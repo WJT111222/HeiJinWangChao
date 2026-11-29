@@ -155,7 +155,7 @@ for (const mode of ['day', 'night'] as const) {
     expect(requests).toHaveLength(0);
     await field.dispatchEvent('compositionend');
     await field.press('Enter');
-    await expect(phone.getByText('对方正在输入…')).toBeVisible();
+    await expect(phone.getByRole('status').filter({ hasText: '对方正在输入…' })).toBeInViewport();
     await expect(actionButton).toBeDisabled();
     await expect(actionButton).toHaveAttribute('title', '手机消息还在等回复');
     await screenshot('typing');
@@ -213,6 +213,8 @@ for (const mode of ['day', 'night'] as const) {
     await expect(field).toBeEnabled();
     await expect(field).toHaveValue('这条先不发');
     await expect(phone.getByRole('alert')).toContainText('已取消');
+    await expect(phone.getByRole('alert')).toContainText('消息已保留，可再次发送');
+    await expect(phone.getByRole('status').filter({ hasText: '对方正在输入…' })).toHaveCount(0);
     expect((await read()).draft.phonePending).toEqual(attached.draft.phonePending);
     expect((await read()).state).toEqual(before.state);
     await second.close();
@@ -267,6 +269,12 @@ for (const mode of ['day', 'night'] as const) {
   test('群聊与小黑书按需浏览 · ' + mode, async ({ page, context }, info) => {
     await seedChat(page, mode, true);
     const calls: string[] = [];
+    let finishInvitations!: () => void;
+    const invitations = new Promise<void>((resolve) => { finishInvitations = resolve; });
+    let finishAddingMember!: () => void;
+    const addingMember = new Promise<void>((resolve) => { finishAddingMember = resolve; });
+    let finishReply!: () => void;
+    const reply = new Promise<void>((resolve) => { finishReply = resolve; });
     const capture = async (label: string) => {
       if (process.env.PHONE_SCREENSHOTS)
         await page.screenshot({
@@ -317,12 +325,18 @@ for (const mode of ['day', 'night'] as const) {
         }));
       } else if (payload.npc) {
         calls.push(payload.npc.id);
+        if (payload.group.action.type === 'create') await invitations;
+        if (payload.group.action.type === 'invite') await addingMember;
         result =
           payload.group.action.type === 'message'
             ? { npcId: payload.npc.id, status: 'replied', text: '明天江边见。' }
             : { npcId: payload.npc.id, status: 'joined' };
       } else {
         calls.push('schedule');
+        if (calls.indexOf('schedule') === calls.length - 1) {
+          await reply;
+          if (mode === 'night') return route.fulfill({ status: 401, json: { error: { message: 'fixture failure' } } });
+        }
         result = [
           { npcId: 'partner', status: 'reply' },
           { npcId: 'colleague', status: mode === 'day' ? 'unread' : 'later' },
@@ -344,21 +358,55 @@ for (const mode of ['day', 'night'] as const) {
     await phone.getByRole('checkbox', { name: '许舟' }).check();
     await expect(phone.getByRole('checkbox', { name: /顾远/ })).toBeDisabled();
     await capture('邀请成员');
-    await phone.getByRole('button', { name: '建群（待结算）' }).click();
+    const create = phone.getByRole('button', { name: '建群（待结算）' });
+    await create.click();
+    try {
+      const inviteStatus = phone.getByRole('dialog', { name: '新建群聊' }).getByRole('status');
+      await expect(inviteStatus).toHaveText('AI 正在生成入群回应…');
+      await expect(inviteStatus).toBeInViewport();
+      await expect(create).toBeDisabled();
+      await expect.poll(() => calls.length).toBe(1);
+    } finally {
+      finishInvitations();
+    }
     const edit = phone.getByRole('textbox', { name: '群聊消息' });
+    const groupPreview = phone.getByRole('button', { name: /江边工作群/ });
+    const inProgress = phone.getByRole('status').filter({ hasText: 'AI 正在生成群聊回复…' });
     await edit.fill('明天几点？');
     await edit.press('Enter');
+    try {
+      await expect(inProgress).toBeInViewport();
+      await expect(edit).toBeDisabled();
+      await expect.poll(() => calls.length).toBe(3);
+      await phone.locator('.ph-appbar button').first().click();
+      await expect(inProgress).toBeInViewport();
+      if (mode === 'day') {
+        await groupPreview.click();
+        await expect(inProgress).toBeInViewport();
+      }
+    } finally {
+      finishReply();
+    }
+    if (mode === 'night') {
+      await expect(phone.getByRole('alert')).toContainText('可返回对应页面重试');
+      await expect(inProgress).toHaveCount(0);
+      await groupPreview.click();
+      await expect(phone.getByRole('alert')).toContainText('消息已保留，可再次发送');
+      await expect(edit).toHaveValue('明天几点？');
+      await phone.getByRole('button', { name: '发送', exact: true }).click();
+    }
     await expect(phone.getByText('明天江边见。', { exact: true })).toBeVisible();
+    await expect(inProgress).toHaveCount(0);
+    await expect(phone.getByRole('alert')).toHaveCount(0);
     await capture('群会话');
-    expect(calls).toEqual(['partner', 'colleague', 'schedule', 'partner']);
+    expect(calls).toEqual(['partner', 'colleague', 'schedule', ...(mode === 'night' ? ['schedule'] : []), 'partner']);
     await phone.locator('.ph-appbar button').first().click();
-    const groupPreview = phone.getByRole('button', { name: /江边工作群/ });
     await expect(groupPreview).toContainText('待结算');
     await expect(groupPreview.locator('.ph-preview')).toContainText('方宁：明天江边见。');
     await phone.locator('.ph-appbar button').first().click();
     await phone.getByRole('button', { name: '小黑书', exact: true }).click();
     if (mode === 'night') {
-      await expect(phone.getByRole('status')).toContainText('展开失败');
+      await expect(phone.getByRole('alert')).toContainText('展开失败，请重试');
       expect(calls.filter((k) => k === 'book')).toHaveLength(1);
       await phone.getByRole('button', { name: '重试', exact: true }).click();
     }
@@ -390,6 +438,37 @@ for (const mode of ['day', 'night'] as const) {
     expect(live.state.phone.groups).toBeUndefined();
     expect(live.draft.phonePending).toHaveLength(2);
     expect(live.state.worldClock).toBe('2026-10-18T21:40:00+08:00');
+
+    const back = phone.locator('.ph-appbar button').first();
+    await back.click();
+    await back.click();
+    await phone.getByRole('button', { name: /^信息/ }).click();
+    await groupPreview.click();
+    await phone.getByRole('button', { name: '邀请成员', exact: true }).click();
+    const invitation = phone.getByRole('dialog', { name: '邀请成员' });
+    await invitation.getByRole('checkbox', { name: '林安' }).check();
+    const previousCalls = calls.length;
+    const invite = invitation.getByRole('button', { name: '邀请（待结算）' });
+    await invite.click();
+    try {
+      const status = invitation.getByRole('status');
+      await expect(status).toHaveText('AI 正在生成入群回应…');
+      await expect(status).toBeInViewport();
+      await expect(invite).toBeDisabled();
+      await expect.poll(() => calls.slice(previousCalls)).toEqual(['daughter']);
+    } finally {
+      finishAddingMember();
+    }
+    await expect(phone.getByText('林安 · 加入了群聊')).toBeVisible();
+    await expect(invitation).toHaveCount(0);
+    page.once('dialog', (dialog) => dialog.accept());
+    await phone.getByRole('button', { name: '退出群聊' }).click();
+    await expect(phone.getByRole('textbox', { name: '群聊消息' })).toHaveCount(0);
+    expect(calls.slice(previousCalls)).toEqual(['daughter']);
+    const afterLeave = await readChat(page);
+    expect(afterLeave.draft.phonePending.map((row: { action?: { type: string }}) => row.action?.type))
+      .toEqual(['create', 'message', 'invite', 'leave']);
+    expect(afterLeave.state).toEqual(live.state);
   });
 }
 
@@ -442,11 +521,13 @@ test('小黑书切换推荐、热榜及返回时接续同一在途请求', async
   try {
     await expect.poll(() => calls).toBe(1);
     await button('热榜').click();
+    await expect(phone.getByRole('status')).toBeInViewport();
     await phone.locator('ol button').click();
     await expect(phone.getByRole('status')).toContainText('AI 正在生成新帖子…');
     await back.click();
     await button('推荐').click();
     await back.click();
+    await expect(phone.getByRole('status')).toHaveText('AI 正在生成新帖子…');
     await button('小黑书').click();
     await expect(phone.getByRole('status')).toContainText('AI 正在生成新帖子…');
   } finally {

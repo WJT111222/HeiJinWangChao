@@ -340,6 +340,30 @@
 
 .ph-invite label { display:flex; align-items:center; gap:.6rem; min-height:44px; }
 .ph-invite input:not([type=checkbox]) { min-width:0; flex:1; }
+.ph-invite-actions { position:sticky; bottom:0; background:var(--panel); }
+.ph-background-generation { padding: 4px 14px; }
+.ph-generation, .ph-generation-error {
+  margin:0;
+  padding:6px 9px;
+  border-inline-start:3px solid var(--gold);
+  background:var(--os-card);
+  overflow-wrap:anywhere;
+}
+.ph-generation { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 8px; }
+.ph-compose .ph-generation { position:sticky; top:0; z-index:1; }
+.ph-generation [role=status] { display:flex; align-items:center; gap:8px; font-weight:600; }
+.ph-generation button { min-height:34px; }
+.ph-generation-indicator {
+  width:9px;
+  height:9px;
+  flex:none;
+  border-radius:50%;
+  background:var(--gold);
+  animation:ph-wait 1s ease-in-out alternate infinite;
+}
+.ph-generation-error { border-color:var(--warning); }
+@keyframes ph-wait { to { opacity:.4; } }
+@media (prefers-reduced-motion:reduce) { .ph-generation-indicator { animation:none; } }
 .ph-members,.ph-feed { padding:.8rem; }
 .ph-members,.ph-feed small { color:var(--muted); }
 .ph-book-refresh { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }

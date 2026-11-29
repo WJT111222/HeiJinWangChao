@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { PhoneGenerationStatus } from './PhoneGenerationStatus';
 import type { usePrivateChat } from './usePrivateChat';
 
 export interface PrivateChatControls {
@@ -34,11 +35,12 @@ export function PrivateChatComposer({
       {frozen && <p className="ph-warning">回合正在生成，手机只能查看。完成或放弃本回合后才能继续发消息。</p>}
       <>
         {!enabled && <p className="ph-foot">手机聊天已关闭，可在运行设置中开启。</p>}
-        {chat.peer === npcId && (
-          <div role="status">
-            对方正在输入… <button onClick={chat.cancel}>取消发送</button>
-          </div>
+        {chat.operation?.kind === 'private' && chat.operation.target === npcId && (
+          <PhoneGenerationStatus kind="private" cancel={chat.cancel} />
         )}
+        {chat.error?.target === npcId && <p className="ph-generation-error" role="alert">
+          {chat.error.message}{value.trim() && !frozen && ' 消息已保留，可再次发送。'}
+        </p>}
         <div className="ph-input-row">
           <input
             aria-label="私聊消息"
@@ -69,7 +71,6 @@ export function PrivateChatComposer({
           </button>
         </div>
       </>
-      {chat.error?.npcId === npcId && <p role="alert">{chat.error.message}</p>}
       {frozen && controls.canAbandon && (
         <button disabled={inactive || chat.busy} onClick={() => void chat.abandon(npcId)}>
           放弃本回合，继续聊天

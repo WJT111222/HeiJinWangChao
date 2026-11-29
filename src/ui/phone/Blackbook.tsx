@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BookSource } from '../../domain/blackbook';
 import type { CachedPost, RefreshedBook } from '../../services/storage/bookCache';
 import type { PrivateChatControls } from './PrivateChatComposer';
+import { PhoneGenerationStatus } from './PhoneGenerationStatus';
 import { phoneDateTime } from './phoneView';
 
 const covers = ['#634b48', '#385157', '#435845', '#554866', '#655139'];
@@ -39,7 +40,7 @@ export function Blackbook({
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState<number[]>([]);
   const [retry, bump] = useState(0);
-  const refreshing = controls.chat.peer === 'blackbook-refresh';
+  const refreshing = controls.chat.operation?.target === 'blackbook-refresh';
   const { books } = controls.chat;
   const { saveId, version } = scope;
   useEffect(() => {
@@ -88,7 +89,10 @@ export function Blackbook({
       store((old) => ({ ...old, ...cached }));
       markBookRead(Object.keys(cached));
       const missing = wanted.filter((s) => !cached[s.key]);
-      if (!missing.length || controls.frozen || controls.inactive || latest.current.controls.chat.peer === 'blackbook-refresh') return;
+      const current = latest.current.controls;
+      const operation = current.chat.operation;
+      if (!missing.length || current.frozen || current.inactive ||
+        (current.chat.busy && operation?.target !== 'blackbook')) return;
       setStatus('loading');
       const result = await controls.chat.book(wanted, () => active);
       if (!active) return;
@@ -107,9 +111,11 @@ export function Blackbook({
   const busy = controls.chat.busy || controls.inactive;
   const cards = tab === '推荐' ? [...manual, ...topics] : manual;
   const record = refreshedPost?.entry ?? (topic && records[topic.key]);
-  const refreshFailed = controls.chat.error?.npcId === 'blackbook-refresh';
+  const refreshError = controls.chat.error?.target === 'blackbook-refresh' ? controls.chat.error.message : undefined;
+  const expansionError = controls.chat.error?.target === 'blackbook' ? controls.chat.error.message : undefined;
   async function refresh() {
     if (busy || controls.frozen) return;
+    setStatus('');
     const updated = await controls.chat.refreshBook();
     if (updated) setBatch(updated);
   }
@@ -151,30 +157,35 @@ export function Blackbook({
           </div>
         </>
       )}
-      {(refreshing || status === 'loading') && (
-        <div role="status">
-          AI 正在生成新帖子…
+      {(controls.chat.operation?.kind === 'book' || status === 'loading') && (
+        <div>
+          <PhoneGenerationStatus kind="book" />
           <div className="ph-cards" aria-hidden="true">
             <span className="ph-skeleton" />
             <span className="ph-skeleton" />
           </div>
         </div>
       )}
-      {refreshFailed && (
-        <div role="alert">
-          刷新失败，请重试。{controls.chat.error?.message}
+      {refreshError && (
+        <div className="ph-generation-error" role="alert">
+          刷新失败，请重试。{refreshError}
           <button disabled={busy || controls.frozen} onClick={() => void refresh()}>重试刷新</button>
         </div>
       )}
-      {status && status !== 'loading' && (
-        <div role="status">
-          {status}
-          {status === '展开失败' ? (
-            <button disabled={busy || controls.frozen} onClick={() => bump((n) => n + 1)}>
-              重试
-            </button>
-          ) : null}
+      {(status === '展开失败' || expansionError) && (
+        <div className="ph-generation-error" role="alert">
+          展开失败，请重试。{expansionError}
+          <button disabled={busy || controls.frozen} onClick={() => {
+            if (!wanted.length) {
+              select(undefined);
+              setTab('推荐');
+            }
+            bump((n) => n + 1);
+          }}>重试</button>
         </div>
+      )}
+      {status && status !== 'loading' && status !== '展开失败' && (
+        <p className="ph-generation-error" role="alert">{status}</p>
       )}
       {detail && !selected && <p>当前时间线已无此话题。</p>}
       {selected && record && (

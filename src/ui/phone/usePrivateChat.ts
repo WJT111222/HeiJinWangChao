@@ -13,6 +13,7 @@ import type { GroupAction } from '../../domain/phoneGroup';
 import { sendPrivateChat } from '../../workflows/phoneChat';
 import { StageGuard, withHeldStageLock } from '../../workflows/stageGuard';
 import type { Settings } from '../settings/model';
+import type { PhoneOperationKind } from './PhoneGenerationStatus';
 
 export function usePrivateChat(
   repository: SaveRepository,
@@ -22,9 +23,9 @@ export function usePrivateChat(
   settings: Settings,
   onSaved: (draft: TurnDraft) => void,
 ) {
-  const [peer, setPeer] = useState(''),
-    [remoteBusy, setRemoteBusy] = useState(false);
-  const [error, setError] = useState<{ npcId: string; message: string }>();
+  const [operation, setOperation] = useState<{ target: string; kind: PhoneOperationKind }>();
+  const [remoteBusy, setRemoteBusy] = useState(false);
+  const [error, setError] = useState<{ target: string; kind?: PhoneOperationKind; message: string }>();
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const cancelled = useRef<StageGuard | null>(null);
   const active = useRef<StageGuard | null>(null);
@@ -40,7 +41,7 @@ export function usePrivateChat(
   const marker = 'heijin.phone:' + state.saveId;
   useEffect(() => {
     let alive = true;
-    setPeer('');
+    setOperation(undefined);
     setError(undefined);
     setInputs({});
     setRemoteBusy(false);
@@ -94,16 +95,16 @@ export function usePrivateChat(
     }, 1000);
     return () => clearInterval(timer);
   }, [remoteBusy, marker]);
-  async function run<T>(npcId: string, work: (guard: StageGuard) => Promise<T>): Promise<T | undefined> {
+  async function run<T>(npcId: string, kind: PhoneOperationKind, work: (guard: StageGuard) => Promise<T>): Promise<T | undefined> {
     if (active.current) return undefined;
     const guard = new StageGuard();
     active.current = guard;
-    setPeer(npcId);
+    setOperation({ target: npcId, kind });
     setError(undefined);
     try {
       if (!navigator.locks) throw new AiError('concurrency_unavailable');
       const saved = await navigator.locks.request(marker, { ifAvailable: true }, async (lock) => {
-        if (!lock) throw new DataError('STORY_BUSY', '其他标签正在发送手机消息。');
+        if (!lock) throw new DataError('STORY_BUSY', '其他标签正在使用手机，请等操作完成后重试。');
         if (active.current !== guard || cancelled.current === guard) throw new AiError('cancelled');
         channel.current?.postMessage('busy');
         return work(guard);
@@ -113,17 +114,18 @@ export function usePrivateChat(
     } catch (failure) {
       if (active.current === guard)
         setError({
-          npcId,
+          target: npcId,
+          kind,
           message:
             failure instanceof AiError || failure instanceof DataError
               ? failure.message
-              : '手机消息未保存，请重试。',
+              : '手机操作未保存，请重试。',
         });
       return undefined;
     } finally {
       if (active.current === guard) {
         active.current = null;
-        setPeer('');
+        setOperation(undefined);
         setRemoteBusy(false);
         channel.current?.postMessage('idle');
       }
@@ -140,14 +142,16 @@ export function usePrivateChat(
     };
   }
   async function send(npcId: string, text: string) {
-    const saved = await run(npcId, (guard) =>
+    const saved = await run(npcId, 'private', (guard) =>
       sendPrivateChat(repository, guard, { ...input(), npcId, text }),
     );
     if (saved) onSaved(saved);
     return Boolean(saved);
   }
-  async function group(groupId: string, action: GroupAction) {
-    const saved = await run(groupId, (guard) =>
+  async function group(groupId: string, action: GroupAction, hasAudience = true) {
+    const kind = action.type === 'create' || action.type === 'invite' ? 'invite'
+      : action.type === 'message' && hasAudience ? 'group' : 'local';
+    const saved = await run(groupId, kind, (guard) =>
       sendGroupChat(repository, guard, { ...input(), groupId, action }),
     );
     if (saved) onSaved(saved);
@@ -165,7 +169,7 @@ export function usePrivateChat(
     // expandBook rechecks the current timeline and reads the cache before requesting missing posts.
     const flight = {
       keys: new Set(keys),
-      result: run('blackbook', (guard) => expandBook(repository, guard, input(), sources)),
+      result: run('blackbook', 'book', (guard) => expandBook(repository, guard, input(), sources)),
     };
     bookFlight.current = flight;
     try {
@@ -184,21 +188,21 @@ export function usePrivateChat(
       if (restored && live.current.instance === instance) onSaved(restored);
       channel.current?.postMessage('idle');
     } catch {
-      setError({ npcId, message: '草稿版本已变化，请重新读取后再试。' });
+      setError({ target: npcId, message: '草稿版本已变化，请重新读取后再试。' });
     }
   }
   return {
     send,
     group,
     book,
-    refreshBook: () => run('blackbook-refresh', (guard) => refreshBook(repository, guard, input())),
+    refreshBook: () => run('blackbook-refresh', 'book', (guard) => refreshBook(repository, guard, input())),
     books: repository.books,
     abandon,
-    peer,
+    operation,
     error,
     inputs,
     edit: (id: string, value: string) => setInputs((old) => ({ ...old, [id]: value })),
-    busy: Boolean(peer) || remoteBusy,
+    busy: Boolean(operation) || remoteBusy,
     cancel: () => {
       if (active.current?.cancel()) cancelled.current = active.current;
     },
