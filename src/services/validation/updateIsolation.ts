@@ -2,6 +2,9 @@ import { SettlementFieldSchema } from '../../domain/updateSettlement';
 import type { SkippedUpdate } from '../../domain/updateSettlement';
 import { AiError } from '../ai/errors';
 
+// A mandatory common input failed; trying smaller optional groups cannot repair it.
+export class BatchBasisFailure { constructor(readonly error: AiError) {} }
+
 export interface UpdateUnit<T> {
   input: T;
   position: Omit<SkippedUpdate, 'reason'>;
@@ -10,7 +13,7 @@ export interface UpdateUnit<T> {
   atomicKeys?: readonly string[];
   atomicRefs?: readonly string[];
   verifyAfter?: readonly number[];
-  invalid?: 'syntax' | 'schema';
+  invalid?: 'syntax' | 'schema' | 'dependency';
 }
 
 export function settlementField(paths: readonly (string | undefined)[]) {
@@ -125,6 +128,13 @@ function reason(error: AiError): SkippedUpdate['reason'] {
   return 'constraint';
 }
 
+function isCandidateFailure(error: unknown): error is AiError {
+  return error instanceof AiError && error.details?.domainRule !== 'revision_conflict' &&
+    error.details?.fieldPath !== 'text.revision_conflict' && error.details?.worldRule !== 'request_basis' &&
+    ['schema_fields','invalid_output','time_data','time_preflight','data_integrity','amount_balance','permission',
+      'candidate_conflict','event_entry','money_unit','variable_text_syntax'].includes(error.code);
+}
+
 /** Each attempt is against the original snapshot and uses the same strict batch verifier. */
 export async function isolateUpdates<T, R>(units: readonly UpdateUnit<T>[],
   verify: (selected: readonly UpdateUnit<T>[]) => R | Promise<R>) {
@@ -149,7 +159,7 @@ export async function isolateUpdates<T, R>(units: readonly UpdateUnit<T>[],
     const selected = units.filter(unit => active.has(unit));
     try { return finish(await verify(selected)); }
     catch (error) {
-      if (!(error instanceof AiError) || error.code === 'variable_runtime' || selected.length === 0) throw error;
+      if (!isCandidateFailure(error) || selected.length === 0) throw error;
       const index = error.details?.commandIndex;
       const primary = typeof index === 'number' ? selected[index] : undefined;
       if (primary) {
@@ -174,7 +184,7 @@ export async function isolateUpdates<T, R>(units: readonly UpdateUnit<T>[],
             for (const unit of group) accepted.add(unit);
             progress = true;
           } catch (failure) {
-            if (!(failure instanceof AiError) || failure.code === 'variable_runtime') throw failure;
+            if (!isCandidateFailure(failure)) throw failure;
             const index = failure.details?.commandIndex;
             const primary = typeof index === 'number' ? attempted[index] : undefined;
             failures.set(group, { error: failure, primary });

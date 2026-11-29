@@ -79,6 +79,16 @@ export function requestSnapshot(
   const { channel, model } = resolveModelRoute(config, options?.route ?? stage);
   return channelSnapshot(channel, vault, model, stage);
 }
+/** Narrow an existing request's output budget without re-reading routing or credentials. */
+export function cappedSnapshot(snapshot: RequestSnapshot, max: number): RequestSnapshot {
+  if (!Number.isSafeInteger(max) || max < 1 || !snapshot.channel.compatibility.maxOutputTokens) throw new AiError('configuration');
+  const parameters = snapshot.channel.parameters;
+  const capped = freeze({ ...snapshot, channel: { ...snapshot.channel, parameters: { ...parameters,
+    maxOutputTokens: Math.min(parameters.maxOutputTokens ?? max, max) } } });
+  secrets.set(capped, secretFor(snapshot));
+  return capped;
+}
+
 export function secretFor(snapshot: RequestSnapshot) {
   const key = secrets.get(snapshot);
   if (!key) throw new AiError('credentials');

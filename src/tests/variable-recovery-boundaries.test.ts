@@ -1,0 +1,101 @@
+import { expect, it, vi } from 'vitest';
+import { AiClient } from '../services/ai/client';
+import { parseSceneWithClockRepair } from '../services/ai/clockRepair';
+import { newChannel, type Protocol } from '../services/ai/configuration';
+import { CredentialVault } from '../services/ai/credentials';
+import { AiError, manualRetryOnly } from '../services/ai/errors';
+import { channelSnapshot } from '../services/ai/snapshot';
+import { stageResponses } from '../services/ai/stageResponses';
+import { CommandDataError, DataError } from '../domain/common';
+import { parsePartialEntities, parsePartialWorld } from '../services/validation/partialOutputs';
+import { isolateUpdates } from '../services/validation/updateIsolation';
+import { worldValidationError } from '../services/validation/worldDiagnostics';
+import { worldProjectionError } from '../services/validation/worldProjectionDiagnostics';
+import { defaultSettings } from '../ui/settings/model';
+import { worldDraft, worldResult, worldState, projectedTime } from './fixtures/world';
+import { historyState } from './fixtures/history';
+import { npc } from './fixtures/game';
+
+const section = (body: string) => '<命令>\n' + body + '\n</命令>';
+const invalid = 'set worldClock = "十分钟后"';
+function context() {
+  const state = { ...worldState(), revision:1, turnNumber:1, journal:historyState(1).journal };
+  const draft = {...worldDraft(false),baseSaveRevision:1};
+  return {state,draft};
+}
+function repair(protocol:Protocol, fetcher:typeof fetch, input = section(invalid), options: {
+  aborted?: boolean; budget?: boolean; canCap?: boolean; story?: string;
+} = {}) {
+  const {state,draft}=context(), settings=defaultSettings();
+  if (options.story) draft.story!.narrative=options.story;
+  settings.runtime.failureAutoRetry=true;
+  const channel=newChannel(protocol);
+  channel.baseUrl='https://repair.mock.invalid';
+  channel.compatibility.maxOutputTokens=options.canCap??true;
+  channel.parameters.maxOutputTokens=61;
+  const store={ getItem:()=> 'private-fixture-key', setItem:()=>{}, removeItem:()=>{} };
+  const vault=new CredentialVault(store,store), snapshot=channelSnapshot(channel,vault,'fixture-model','variables');
+  return parseSceneWithClockRepair(input,{ state, draft, settings, snapshot, client:new AiClient(fetcher), secrets:['private-fixture-key'],
+    signal:options.aborted?AbortSignal.abort():undefined, budgetAvailable:options.budget??true, originalResponseId:'fixture-primary', generation:stageResponses.generation() });
+}
+
+it.each(['openai','deepseek','gemini','anthropic'] as const)('%s 单字段补算使用当前渠道及更低的玩家限额', async protocol=>{
+  let wire:Record<string,unknown>={};
+  const result=await repair(protocol, async (_url,init)=>{
+    wire=JSON.parse(String(init?.body));
+    const text=JSON.stringify(projectedTime);
+    return Response.json(protocol==='gemini'?{candidates:[{content:{parts:[{text}]},finishReason:'STOP'}]}
+      :protocol==='anthropic'?{content:[{type:'text',text}],stop_reason:'end_turn'}
+      :{choices:[{message:{content:text},finish_reason:'stop'}]});
+  },section('set protagonist.emotionText = "十分钟后"\n'+invalid));
+  expect(protocol==='gemini'?wire.generationConfig:wire).toMatchObject(protocol==='gemini'?{maxOutputTokens:61}:{max_tokens:61});
+  expect(JSON.stringify(wire)).not.toContain('private-fixture-key');
+  expect(result.result.commands).toMatchObject([{type:'SetWorldClock',worldClock:projectedTime},
+    {type:'UpdateProtagonist',changes:{emotionText:'十分钟后'}}]);
+});
+it.each([
+  {budget:false}, {canCap:false}, {aborted:true}, {story:'甲'.repeat(3000)}, {story:'原文中有 private-fixture-key'},
+  {input:section(invalid+'\n'+invalid)},
+])('预算、上下文、取消或歧义阻止额外请求 %j', async options=>{
+  const fetcher=vi.fn<typeof fetch>();
+  await expect(repair('deepseek',fetcher,'input' in options?options.input:undefined,options)).rejects.toBeInstanceOf(AiError);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+it('补算的故障不触发整段重发',async()=>{
+  const failure=await repair('deepseek',async()=>new Response('',{status:503})).catch(error=>error);
+  expect(failure).toMatchObject({code:'server',status:503});
+  expect(manualRetryOnly.has(failure)).toBe(true);
+});
+it('程序、存储和并发故障不归责给候选命令',async()=>{
+  const unit={input:1,position:{group:'variables' as const,category:'state' as const,commandIndex:0,groupIndex:0},writes:[],refs:[]};
+  for(const failure of [worldValidationError(new TypeError('fixture-private')), new AiError('storage'),
+    new AiError('candidate_conflict',undefined,{fieldPath:'text.revision_conflict'})]) {
+    const verify=vi.fn(()=>{throw failure;});
+    await expect(isolateUpdates([unit],verify)).rejects.toBe(failure);
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect(failure.message).not.toContain('fixture-private');
+  }
+});
+it('场外错误位置扣除实际生效的人物前缀，即使现场阶段已关闭',async()=>{
+  const {state,draft}=context();
+  const {contactedNpcIds,...result}=await parsePartialEntities(section('set npc[scene].healthText = "精神好"'),state,draft);
+  const first={...draft,entities:{contactedNpcIds,result,storyRevision:1,candidateRevision:1,requestRevision:0,
+    validation:'structural' as const},useVariableStage:false};
+  const raw=worldResult(['one','two'].map(id=>({type:'CreateLocation',commandId:id,location:{id,name:id},evidence:'记录'})));
+  const actual=new CommandDataError(new DataError('NOT_FOUND','fixture'),1,'CreateLocation');
+  expect(worldProjectionError(actual,raw,state,first).details).toMatchObject({fieldPath:'worldCommands.0',commandIndex:0});
+});
+it('重排不授予接触权限，冲突 ID 与明确剧情计划不进入局部丢弃路径',async()=>{
+  const {state,draft}=context();
+  const person=npc('visitor'), update='set npc[visitor].healthText = "好转"';
+  const invalid=await parsePartialEntities(section(update+'\nset npc[visitor] = '+JSON.stringify(person)),state,draft);
+  expect(invalid.commands).toHaveLength(0);
+  const mismatched=await parsePartialEntities('<接触者>["visitor"]</接触者>'+section('set npc[visitor] = '+JSON.stringify({...person,id:'wrong'})),state,draft);
+  expect(mismatched.commands).toHaveLength(0);
+  const { contactedNpcIds, ...result } = mismatched;
+  const first={...draft,entities:{contactedNpcIds,result,storyRevision:1,candidateRevision:1,requestRevision:0,validation:'structural' as const}};
+  first.story!.variableGuideRaw='来访者的状况是本幕的重要事实。';
+  const world=worldResult([{type:'UpdateNpc',commandId:'x',npcId:'visitor',expectedRevision:1,changes:{healthText:'好转'},evidence:'诊断'},
+    {type:'CreateLocation',commandId:'annex',location:{id:'annex',name:'附楼'},evidence:'背景'}]);
+  await expect(parsePartialWorld(JSON.stringify(world),state,first)).rejects.toMatchObject({code:'ENTITY_DEPENDENCY'});
+});

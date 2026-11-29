@@ -125,7 +125,7 @@ describe('三段依赖与权限', () => {
     const world = {...worldResult(),taskCommands:[{type:'SaveTask',commandId:'orphan',evidence:'记录',task:{...task(),actorRef:{kind:'npc',id}}}]};
     await expect(parsePartialWorld(JSON.stringify(world),state,ready)).rejects.toMatchObject({code:'ENTITY_DEPENDENCY'});
     expect(() => effectiveEntityCandidate(state,ready,[{type:'SaveTask',commandId:'orphan',evidence:'记录',task:{...task(),actorRef:{kind:'npc',id}}}])).toThrow();
-    const both = await parseEntities(envelope('set npc[scene].onScene = true\nset npc[scene].locationId = null'),state,draft);
+    const both = await parseEntities(envelope('set npc[scene].onScene = false\nset npc[scene].onScene = true\nset npc[scene].locationId = null'),state,draft);
     const ambiguous = {...ready,entities:{...ready.entities!,contactedNpcIds:both.contactedNpcIds,result:both}};
     expect(() => effectiveEntityCandidate(state,ambiguous,[]))
       .toThrowError(expect.objectContaining({code:'ENTITY_DEPENDENCY',reason:'ambiguous_scene_location'}));
@@ -233,8 +233,9 @@ describe('第一轮复审的跨阶段反例', () => {
     const scene=await parsePartialVariables(envelope(''),state,first);
     const ready=TurnDraftSchema.parse({...first,useWorldStage:false,variables:{storyRevision:1,candidateRevision:2,basedOnEntityRevision:1,validation:'validated',result:scene},stageStatus:{...first.stageStatus,variables:'ready',world:'skipped'}});
     const off=configureTurnStages(ready,{useVariableStage:false});
-    expect.soft(settleTurn(state,off,state.updatedAt).worldClock).toBe(state.worldClock);
-    expect(settleTurn(state,off,state.updatedAt).npc.scene.lastInteractionAt).toBeUndefined();
+    expect(projectTurn(state,off).worldClock).toBe(state.worldClock);
+    expect(projectTurn(state,off).npc.scene.lastInteractionAt).toBeUndefined();
+    expect(() => settleTurn(state,off,state.updatedAt)).toThrowError(expect.objectContaining({code:'ALL_UPDATES_ISOLATED'}));
     const restored=configureTurnStages(off,{useVariableStage:true});
     for (const current of [ready,restored]){
       const next=settleTurn(state,current,state.updatedAt);

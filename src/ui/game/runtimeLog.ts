@@ -82,6 +82,7 @@ const diagnosticRules = new Set<DiagnosticRule>([
 ]);
 
 const safeCommitCodes: Record<string, string> = {
+  ALL_UPDATES_ISOLATED: '本回合候选更新全部被隔离，草稿保留，可按阶段重算。',
   TURN_TIME_REQUIRED: '时间条件未满足，当前回合未正式结算。',
   MISSING_SUMMARY: '正文缺少有效摘要，当前回合未正式结算。',
   REVISION_CONFLICT: '正式存档版本发生冲突。',
