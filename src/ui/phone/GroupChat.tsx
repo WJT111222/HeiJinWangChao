@@ -1,6 +1,7 @@
 import { Fragment, useState, useRef, useLayoutEffect } from 'react';
 import { groupLabel, groupTypes, type GroupAction, type GroupThread } from '../../domain/phoneGroup';
 import type { GameState } from '../../domain/state';
+import { PhoneGenerationStatus } from './PhoneGenerationStatus';
 import type { PrivateChatControls } from './PrivateChatComposer';
 import { phoneDateTime } from './phoneView';
 
@@ -21,6 +22,7 @@ export function GroupInvitation({
   const [name, setName] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [id] = useState(() => thread?.id ?? crypto.randomUUID());
+  const sending = controls.chat.operation?.kind === 'invite' && controls.chat.operation.target === id;
   const disabled = controls.frozen || controls.inactive || controls.chat.busy || !controls.enabled;
   const people = Object.values(state.npc).filter(
     (n) => n.phoneContact && n.phoneContact.status !== 'unknown' && !thread?.members.includes(n.id),
@@ -60,7 +62,7 @@ export function GroupInvitation({
       onCancel={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (controls.chat.peer === id) controls.chat.cancel();
+        if (sending) controls.chat.cancel();
         cancel();
       }}
     >
@@ -103,18 +105,16 @@ export function GroupInvitation({
           ? '拉进群的人会互相看到对方。原本互不知情的人被拉进同一个群，等于当众摊牌，下一回合会写出各人的反应。'
           : '建群算一次行动：群里的人会互相看到对方，下一回合会写出各人的反应。被拉的人可以拒绝或退群。'}
       </p>
-      {controls.chat.peer === id && (
-        <p role="status">
-          正在等待成员回应… <button onClick={controls.chat.cancel}>取消请求</button>
-        </p>
-      )}
-      {controls.chat.error?.npcId === id && <p role="alert">{controls.chat.error.message}</p>}
-      <button disabled={controls.chat.peer === id} onClick={cancel}>
-        取消
-      </button>
-      <button disabled={disabled || selected.length < (thread ? 1 : 2)} onClick={() => void submit()}>
-        {thread ? '邀请（待结算）' : '建群（待结算）'}
-      </button>
+      <div className="ph-invite-actions">
+        {sending && <PhoneGenerationStatus kind="invite" cancel={controls.chat.cancel} />}
+        {controls.chat.error?.target === id && <p className="ph-generation-error" role="alert">
+          {controls.chat.error.message} 可再次提交。
+        </p>}
+        <button disabled={sending} onClick={cancel}>取消</button>
+        <button disabled={disabled || selected.length < (thread ? 1 : 2)} onClick={() => void submit()}>
+          {thread ? '邀请（待结算）' : '建群（待结算）'}
+        </button>
+      </div>
     </dialog>
   );
 }
@@ -131,23 +131,11 @@ export function GroupConversation({
   state,
   group,
   pending,
-  controls,
-  invite,
 }: {
   state: GameState;
   group: GroupThread;
   pending: Set<string>;
-  controls: PrivateChatControls;
-  invite: () => void;
 }) {
-  const { chat } = controls;
-  const disabled =
-    controls.frozen || controls.inactive || chat.busy || !controls.enabled || group.playerLeft;
-  const text = chat.inputs[group.id] ?? '';
-  async function send() {
-    if (!disabled && text.trim() && (await chat.group(group.id, { type: 'message', text })))
-      chat.edit(group.id, '');
-  }
   return (
     <>
       <div className="ph-members">{group.members.map((id) => state.npc[id].name).join('、')}</div>
@@ -174,58 +162,76 @@ export function GroupConversation({
           </Fragment>
         ))}
       </div>
-      <section className="ph-compose" aria-label="群聊操作">
-        {controls.frozen && (
-          <p className="ph-warning">回合正在生成，手机只能查看。完成或放弃本回合后才能继续发消息。</p>
-        )}
-        {chat.peer === group.id && (
-          <p role="status">
-            对方正在输入… <button onClick={chat.cancel}>取消发送</button>
-          </p>
-        )}
-        {chat.error?.npcId === group.id && <p role="alert">{chat.error.message}</p>}
-        {!group.playerLeft && (
-          <>
-            <div className="ph-input-row">
-              <input
-                aria-label="群聊消息"
-                disabled={disabled}
-                value={text}
-                onChange={(e) => chat.edit(group.id, e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
-                    e.preventDefault();
-                    void send();
-                  }
-                }}
-              />
-              <button onClick={() => void send()} disabled={disabled || !text.trim()}>
-                发送
-              </button>
-            </div>
-            <button disabled={disabled} onClick={invite}>
-              邀请成员
-            </button>
-            <button
-              disabled={disabled}
-              onClick={() => {
-                if (window.confirm('退出这个群聊？此操作将在下一回合结算。'))
-                  void chat.group(group.id, { type: 'leave' });
-              }}
-            >
-              退出群聊
-            </button>
-          </>
-        )}
-        {controls.frozen && controls.canAbandon && (
-          <button disabled={controls.inactive || chat.busy} onClick={() => void chat.abandon(group.id)}>
-            放弃本回合，继续聊天
-          </button>
-        )}
-        <button disabled={!controls.canEnd} onClick={controls.end}>
-          结束聊天
-        </button>
-      </section>
     </>
+  );
+}
+
+export function GroupChatComposer({ group, controls, invite, inviteOpen }: {
+  group: GroupThread;
+  controls: PrivateChatControls;
+  invite: () => void;
+  inviteOpen: boolean;
+}) {
+  const { chat } = controls;
+  const operation = chat.operation;
+  const disabled = controls.frozen || controls.inactive || chat.busy || !controls.enabled || group.playerLeft;
+  const text = chat.inputs[group.id] ?? '';
+  async function send() {
+    if (!disabled && text.trim() && (await chat.group(group.id, { type: 'message', text }, group.members.length > 0)))
+      chat.edit(group.id, '');
+  }
+  return (
+    <section className="ph-compose" aria-label="群聊操作">
+      {controls.frozen && (
+        <p className="ph-warning">回合正在生成，手机只能查看。完成或放弃本回合后才能继续发消息。</p>
+      )}
+      {operation?.target === group.id && (operation.kind === 'group' || operation.kind === 'local') && (
+        <PhoneGenerationStatus kind={operation.kind} cancel={operation.kind === 'group' ? chat.cancel : undefined} />
+      )}
+      {!inviteOpen && chat.error?.target === group.id && <p className="ph-generation-error" role="alert">
+        {chat.error.message}{chat.error.kind === 'group' && text.trim() && !controls.frozen && ' 消息已保留，可再次发送。'}
+      </p>}
+      {!group.playerLeft && (
+        <>
+          <div className="ph-input-row">
+            <input
+              aria-label="群聊消息"
+              disabled={disabled}
+              value={text}
+              onChange={(e) => chat.edit(group.id, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+            />
+            <button onClick={() => void send()} disabled={disabled || !text.trim()}>
+              发送
+            </button>
+          </div>
+          <button disabled={disabled} onClick={invite}>
+            邀请成员
+          </button>
+          <button
+            disabled={disabled}
+            onClick={() => {
+              if (window.confirm('退出这个群聊？此操作将在下一回合结算。'))
+                void chat.group(group.id, { type: 'leave' });
+            }}
+          >
+            退出群聊
+          </button>
+        </>
+      )}
+      {controls.frozen && controls.canAbandon && (
+        <button disabled={controls.inactive || chat.busy} onClick={() => void chat.abandon(group.id)}>
+          放弃本回合，继续聊天
+        </button>
+      )}
+      <button disabled={!controls.canEnd} onClick={controls.end}>
+        结束聊天
+      </button>
+    </section>
   );
 }

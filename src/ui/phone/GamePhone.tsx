@@ -5,13 +5,14 @@ import { locationText } from '../game/atmosphere';
 import type { PlayerView } from '../panels/playerView';
 import { bookRefreshScope, bookSources } from '../../domain/blackbook';
 import { chatBase } from '../../domain/phone';
-import { GroupConversation, GroupInvitation } from './GroupChat';
+import { GroupChatComposer, GroupConversation, GroupInvitation } from './GroupChat';
 import { PhoneMoments, type MomentControls } from './PhoneMoments';
 import { Blackbook } from './Blackbook';
 import { isPrivate, type PhoneOperation } from '../../domain/phoneChat';
 import { PrivateChatComposer, type PrivateChatControls } from './PrivateChatComposer';
 import { PhoneChats, PhoneThread } from './PhoneChats';
 import { PhoneAssets } from './PhoneAssets';
+import { PhoneGenerationStatus, type PhoneOperationKind } from './PhoneGenerationStatus';
 import { contactGroups, phoneDate, phoneDateTime, phoneMoney } from './phoneView';
 import type { usePhoneReminders } from './usePhoneReminders';
 import './phone.css';
@@ -134,6 +135,12 @@ export function GamePhone({
   const [momentId, selectMoment] = useState<string>();
   const [post, selectPost] = useState<string>();
   const [sheet, setSheet] = useState<'create' | 'invite'>();
+  const { operation, error } = controls.chat;
+  function showsOperationHere(kind: PhoneOperationKind, target: string) {
+    if (kind === 'book') return page === '小黑书';
+    if (kind === 'invite') return Boolean(sheet) || (page === '群聊' && peer === target);
+    return peer === target && (kind === 'private' ? page === '会话' : page === '群聊');
+  }
   const openGroup = (id: string) => {
     setPeer(id);
     go('群聊');
@@ -354,6 +361,16 @@ export function GamePhone({
             )}
           </header>
         )}
+        {operation && !showsOperationHere(operation.kind, operation.target) && (
+          <div className="ph-background-generation">
+            <PhoneGenerationStatus kind={operation.kind} cancel={operation.kind === 'book' || operation.kind === 'local' ? undefined : controls.chat.cancel} />
+          </div>
+        )}
+        {error?.kind && !showsOperationHere(error.kind, error.target) && (
+          <div className="ph-background-generation">
+            <p className="ph-generation-error" role="alert">{error.message} 可返回对应页面重试。</p>
+          </div>
+        )}
         <div className="ph-scroll" key={page} ref={scroller}>
           {page === '锁屏' && (
             <div className="ph-lock">
@@ -440,9 +457,7 @@ export function GamePhone({
             <GroupConversation
               state={state}
               group={group}
-              controls={controls}
               pending={new Set(pending.map((row) => row.id))}
-              invite={() => setSheet('invite')}
             />
           )}
           {page === '资产' && (
@@ -528,6 +543,7 @@ export function GamePhone({
             </>
           )}
         </div>
+        {page === '群聊' && group && <GroupChatComposer group={group} controls={controls} invite={() => setSheet('invite')} inviteOpen={sheet === 'invite'} />}
         {page === '会话' && npc && (
           <PrivateChatComposer
             npcId={npc.id}
