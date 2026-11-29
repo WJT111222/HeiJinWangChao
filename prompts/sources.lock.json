@@ -930,6 +930,11 @@
       },
       "threeStageVariables": {
         "sha256": "b2fe612bebef7695f97f921e56de486d0c894cfe4508351358a72b1bf2f72ca3"
+      },
+      "entityDependencyAudit": {
+        "baseCommit": "104e9e46b78d5864555ab506ed290d1cf0be92b6",
+        "notes": "明确稳定 ID、同一人物只写一次最终地点，以及人物候选须经时钟和地点复核。",
+        "sha256": "73abb463bac914dce7acd703259b299ad45289149da4ad7eb0d96bb31a392677"
       }
     },
     "stages/opening/world.md": {
@@ -996,6 +1001,11 @@
       },
       "threeStageVariables": {
         "sha256": "e6278f9ce959129be871411df820d8ee8e168cba439f0e2d010d84c0a4541d83"
+      },
+      "entityDependencyAudit": {
+        "baseCommit": "104e9e46b78d5864555ab506ed290d1cf0be92b6",
+        "notes": "明确稳定 ID、同一人物只写一次最终地点，以及人物候选须经时钟和地点复核。",
+        "sha256": "158842a57aed8a4ef41b96124f37bdcd6c5b20d808e9aaf237fdd55ee787d068"
       }
     },
     "stages/regular/world.md": {
@@ -1847,6 +1857,11 @@
         "baseCommit": "9f66b36da5247ef76cbcc1981e66cd449323f7ae",
         "notes": "澄清新建人物与重新到场的已有 NPC 均需接触声明。",
         "sha256": "1456b9797a4f26093f7b7dfaf55936df5be441cb6b3fcba17e37baae71f8b344"
+      },
+      "entityDependencyAudit": {
+        "baseCommit": "104e9e46b78d5864555ab506ed290d1cf0be92b6",
+        "notes": "明确稳定 ID、同一人物只写一次最终地点，以及人物候选须经时钟和地点复核。",
+        "sha256": "7e340be554ab88a909feb6256b8244bef04d45509f70213418a257acd391c3ab"
       }
     },
     "stages/regular/entities.md": {
@@ -1857,6 +1872,11 @@
         "baseCommit": "9f66b36da5247ef76cbcc1981e66cd449323f7ae",
         "notes": "澄清新建人物与重新到场的已有 NPC 均需接触声明。",
         "sha256": "f20a00fece973d6a5015061275438d2738225378af1014c0de5420226ca8a1fd"
+      },
+      "entityDependencyAudit": {
+        "baseCommit": "104e9e46b78d5864555ab506ed290d1cf0be92b6",
+        "notes": "明确稳定 ID、同一人物只写一次最终地点，以及人物候选须经时钟和地点复核。",
+        "sha256": "18e18ba99504fcada00dd41026a3acfc13f6a2a4ef2decea646af21aac84cbd8"
       }
     },
     "shared/entity_output.md": {

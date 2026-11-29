@@ -1,4 +1,5 @@
-import { assertWorldEntityDependencies, effectiveEntityCandidate, EntityDependencyError, isolatedEntityReason, rejectedEntityIds } from '../../domain/entityCandidate';
+import { EntityDependencyError } from '../../domain/entityDependencyError';
+import { assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntityReason, rejectedEntityIds } from '../../domain/entityCandidate';
 import { z } from 'zod';
 import { IdSchema } from '../../domain/common';
 import { allEntityIds, DomainCommandSchema } from '../../domain/commands';
@@ -276,8 +277,13 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   }
   const newContacts = new Set([...creations.values()].filter(target => target.root === 'npc' && !Object.hasOwn(state.npc, target.id)).map(target => target.id));
   if (phase === 'scene' && draft.entities) {
-    const missing = rejectedEntityIds(draft.entities.result);
-    if (units.some(unit => [...unit.refs, ...unit.writes].some(id => missing.has(id)))) throw new EntityDependencyError();
+    const isolated = rejectedEntityIds(draft.entities.result);
+    for (const unit of units) {
+      if (unit.writes.some(id => isolated.has(id)))
+        throw new EntityDependencyError('isolated_identity', unit.position.commandIndex);
+      if (unit.refs.some(id => isolated.has(id)))
+        throw new EntityDependencyError('isolated_reference', unit.position.commandIndex);
+    }
   }
   addSceneDependencies(state, units);
   // A world-clock statement is the temporal basis shared by application groups.

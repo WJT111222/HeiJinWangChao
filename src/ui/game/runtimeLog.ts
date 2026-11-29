@@ -1,3 +1,4 @@
+import { isEntityDependencyReason, type EntityDependencyReason } from '../../domain/entityDependencyError';
 import { isStoryRule, storyRuleNames, safeStoryDiagnostic, storyDiagnosticMessage } from '../../domain/storyDiagnostics';
 import type { StoryDiagnostic } from '../../domain/storyDiagnostics';
 import { storyFailure } from '../../services/validation/storyDiagnostics';
@@ -50,6 +51,7 @@ export interface RuntimeLogEntry extends Partial<StoryDiagnostic> {
   actualType?: DiagnosticType;
   validationRule?: DiagnosticRule;
   domainRule?: DomainRule;
+  dependencyReason?: EntityDependencyReason;
   /** 仅 scene_location 可携带经 IdSchema 校验的 NPC ID。 */
   relatedNpcId?: string;
   worldRule?: WorldRule;
@@ -141,6 +143,8 @@ export function runtimeLogEvent(
     ...(details?.actualType && diagnosticTypes.has(details.actualType) ? { actualType: details.actualType } : {}),
     ...(details?.validationRule && diagnosticRules.has(details.validationRule) ? { validationRule: details.validationRule } : {}),
     ...(isDomainRule(details?.domainRule) ? { domainRule: details.domainRule } : {}),
+    ...(details?.domainRule === 'entity_dependency' && isEntityDependencyReason(details.dependencyReason)
+      ? { dependencyReason: details.dependencyReason } : {}),
     ...(details?.relatedNpcId &&
       details.domainRule === 'scene_location' &&
       IdSchema.safeParse(details.relatedNpcId).success

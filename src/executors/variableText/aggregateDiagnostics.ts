@@ -1,3 +1,4 @@
+import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { z } from 'zod';
 import { DataError, IdSchema } from '../../domain/common';
 import type { ExecutionDiagnostic } from './diagnostics';
@@ -157,6 +158,8 @@ export function stateIssueDiagnostic(issue: z.core.$ZodIssue) {
 }
 
 export function aggregateDomainDiagnostic(error: z.ZodError | DataError): ExecutionDiagnostic {
+  if (error instanceof EntityDependencyError)
+    return { validationRule: 'domain_schema', domainRule: 'entity_dependency', dependencyReason: error.reason };
   let rule: DomainRule = 'invalid_domain_state';
   let relatedNpcId: string | undefined;
   if (error instanceof DataError) {

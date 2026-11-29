@@ -1,3 +1,4 @@
+import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { z } from 'zod';
 import { CommandDataError, DataError, IdSchema } from '../../domain/common';
 import { aggregateDomainDiagnostic, isTimeDomainRule } from '../../executors/variableText/aggregateDiagnostics';
@@ -45,6 +46,7 @@ export function variableValidationError(error: unknown, input?: unknown): AiErro
       return new AiError(code, undefined, { domainRule, ...(relatedNpcId ? { relatedNpcId } : {}) });
     }
     return new AiError(code, undefined, { ...diagnostic,
+      ...(error instanceof EntityDependencyError && error.commandIndex !== undefined ? { commandIndex: error.commandIndex } : {}),
       ...(error.code === 'ENTITY_CONTACT_MISSING' ? { fieldPath: 'contactedNpcIds' } : {}) });
   }
   return new AiError('data_integrity');
