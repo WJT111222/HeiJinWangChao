@@ -133,6 +133,19 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     const common = { commandId, evidence: `文本变量指令第${i + 1}条` };
     let mapped: DomainCommand;
     const [root,node,field]=command.path.nodes;
+    function missingNpcDiagnostic(commandType: 'UpdateNpc' | 'RecordNpcMemory') {
+      // Only diagnose ordering when a later statement actually maps to a creation
+      // of this ID. This does not establish contact or grant permission to execute it.
+      const laterCreation = node?.kind === 'id' && ast.slice(i + 1).some(entry => {
+        const later = normalizeSourcePath(entry);
+        const [target, subject] = later.path.nodes;
+        if (target.name !== 'npc' || subject?.kind !== 'id' || subject.id !== node.id || later.path.nodes.length !== 2) return false;
+        const mapped = compileEntity(later, common, context.expectedRevision);
+        return mapped?.ok && mapped.value.type === 'CreateNpc';
+      });
+      return { ...diagnosticForRule(command, 'domain_schema'), commandType,
+        domainRule: laterCreation ? 'npc_creation_order' as const : 'missing_person' as const };
+    }
     const sceneEvent=command.path.nodes.length===3 && root.name==='events' && node?.kind==='id' && field?.kind==='field'&&field.name==='sceneState';
     const orgKnown=command.path.nodes.length===3 && root.name==='organizations' && node?.kind==='id' && field?.kind==='field'&&field.name==='protagonistKnown';
     const transaction = await compileSourceOperation(command, values, base, quantities, prior, common, context.expectedRevision)
@@ -177,7 +190,11 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
       const id = `text-orgknow:${await digest([base.saveId, draft.turnId, draft.storyRevision, i + 1, node.id])}`;
       mapped = { ...common, type: 'RecordOrgKnowledge', organizationId: node.id, entry: { ...entry.data, id, learnedAt: clock } };
     } else if (transaction) {
-      if (!transaction.ok) return failed(transaction.error.code, origin, [], transaction.error.diagnostic ?? diagnosticForRule(command, 'value_constraint'));
+      if (!transaction.ok) {
+        const diagnostic = transaction.error.diagnostic;
+        return failed(transaction.error.code, origin, [], diagnostic?.domainRule === 'missing_person'
+          ? missingNpcDiagnostic('UpdateNpc') : diagnostic ?? diagnosticForRule(command, 'value_constraint'));
+      }
       mapped = transaction.value;
     } else {
       const found = lookup(command);
@@ -195,10 +212,7 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
           mapped = { ...common, type: 'UpdateProtagonist', expectedRevision: context.expectedRevision,
             protagonistId: base.protagonist.id, changes: changes.data };
         } else {
-          if (!id || !npcIds.has(id)) return failed('entity_not_found', origin, [], {
-            ...diagnosticForRule(command, 'domain_schema'), domainRule: 'missing_person',
-            commandType: 'UpdateNpc',
-          });
+          if (!id || !npcIds.has(id)) return failed('entity_not_found', origin, [], missingNpcDiagnostic('UpdateNpc'));
           const changes = variableCommandSchemas[1].shape.changes.safeParse({ [mapping.field]: command.value });
           if (!changes.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error, mapping.field));
           mapped = { ...common, type: 'UpdateNpc', npcId: id, expectedRevision: context.expectedRevision, changes: changes.data };
@@ -236,9 +250,7 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
         // 余额按原领域引擎的交易顺序统一检查，不能在这里仅看初始余额。
         mapped = { ...common, type: 'SpendFunds', account, amount: -command.value, purpose: '剧情消费' };
       } else {
-        if (!id || !npcIds.has(id)) return failed('entity_not_found', origin, [], {
-          ...diagnosticForRule(command, 'domain_schema'), domainRule: 'missing_person', commandType: 'RecordNpcMemory',
-        });
+        if (!id || !npcIds.has(id)) return failed('entity_not_found', origin, [], missingNpcDiagnostic('RecordNpcMemory'));
         const memory = await mapMemory(command, base, id, clock, context, common, i + 1, mapping.field);
         if (!memory.ok) return failed(memory.error.code, origin, [], memory.error.diagnostic);
         mapped = memory.value;
