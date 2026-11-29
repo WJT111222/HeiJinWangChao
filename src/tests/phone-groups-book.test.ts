@@ -11,8 +11,10 @@ import { CredentialVault } from '../services/ai/credentials';
 import { defaultSettings } from '../ui/settings/model';
 import { StageGuard } from '../workflows/stageGuard';
 import { sendGroupChat } from '../workflows/groupChat';
-import { expandBook } from '../workflows/blackbook';
-import { bookSources } from '../domain/blackbook';
+import { expandBook, refreshBook } from '../workflows/blackbook';
+import { bookRefreshScope, bookSources } from '../domain/blackbook';
+import { composePrompt } from '../prompts/composer';
+import { sentContext } from './fixtures/contextAssertions';
 import { type GroupAction } from '../domain/phoneGroup';
 import { chatBase } from '../domain/phone';
 import { frozenChatContext } from '../prompts/phoneContext';
@@ -289,6 +291,62 @@ it('阶段三每回合零到五条，整批展开与点赞只写本机，时间�
     code: 'DRAFT_CONFLICT',
   });
   expect(calls).toHaveBeenCalledTimes(1);
+});
+
+it.each([60, 86400])('场外出站话题规则按经过的游戏时间选数量 · %s 秒', async seconds => {
+  const { state, draft } = await input();
+  const action = '在窗边等候';
+  await repo.bindTurnAction(draft!, action, true, true, true);
+  const ready = await completeDraft(repo, { variables: await elapsedVariables(repo, action, seconds) });
+  const { messages } = await composePrompt({ stage: 'world', mode: 'regular', state, draft: ready, userInput: action, settings });
+  const { TIME_WINDOW, COMMAND_CATALOG } = sentContext(messages);
+  const { from, to } = TIME_WINDOW as { from: string; to: string };
+  expect(Date.parse(to) - Date.parse(from)).toBe(seconds * 1000);
+  expect(JSON.stringify(COMMAND_CATALOG)).toContain('按 TIME_WINDOW 的游戏时间跨度定数量，短则少写或不写，长可多写');
+});
+
+it('手动刷新先核对正式时间线，取消和无效输出均不覆盖最新一批本机帖子', async () => {
+  const live = await input();
+  const scope = bookRefreshScope(live.state, live.instance);
+  const post = {
+    author: '沿江人', title: '夜市', subtitle: '江岸', body: '新一批城市见闻。', tags: [],
+    at: live.state.worldClock, location: '江边', likes: 0, saves: 0, comments: [],
+  };
+  const posts = [post, { ...post, title: '渡口' }, { ...post, title: '园林' }];
+  const client = new AiClient();
+  const calls = vi.spyOn(client, 'generate').mockResolvedValueOnce(responses(posts));
+  const batch = await refreshBook(repo, new StageGuard(), live, client);
+  expect(calls).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(calls.mock.calls[0][1].at(-1)!.content)).toEqual({
+    worldClock: live.state.worldClock, city: '重庆', topics: [],
+  });
+  expect(batch.posts.map(row => row.post)).toEqual(posts);
+  const liked = await repo.books.likeRefreshed(scope, batch.id, 0, 'post');
+  expect(await repo.books.refreshed(scope)).toEqual(liked);
+
+  calls.mockResolvedValueOnce(responses(posts.slice(0, 2)));
+  await expect(refreshBook(repo, new StageGuard(), live, client)).rejects.toMatchObject({ code: 'invalid_output' });
+  let markStarted!: () => void;
+  const started = new Promise<void>(resolve => { markStarted = resolve; });
+  let finish!: (response: ReturnType<typeof responses>) => void;
+  const fetched = new Promise<ReturnType<typeof responses>>(resolve => { finish = resolve; });
+  calls.mockImplementationOnce(() => {
+    markStarted();
+    return fetched;
+  });
+  const guard = new StageGuard();
+  const cancelled = refreshBook(repo, guard, live, client);
+  await started;
+  guard.cancel();
+  finish(responses([{ ...post, title: '取消的数据' }, ...posts.slice(1)]));
+  await expect(cancelled).rejects.toMatchObject({ code: 'cancelled' });
+  expect(await repo.books.refreshed(scope)).toEqual(liked);
+
+  const stale = { ...live, state: { ...live.state, revision: live.state.revision + 1 } };
+  await expect(refreshBook(repo, new StageGuard(), stale, client)).rejects.toMatchObject({ code: 'DRAFT_CONFLICT' });
+  expect(await repo.books.refreshed(bookRefreshScope(stale.state, stale.instance))).toBeUndefined();
+  expect(calls).toHaveBeenCalledTimes(3);
+  expect((await input()).state).toEqual(live.state);
 });
 
 it('恢复群聊所在历史节点只消费完全匹配的操作，恢复较早分支时按玩家选择处理', async () => {

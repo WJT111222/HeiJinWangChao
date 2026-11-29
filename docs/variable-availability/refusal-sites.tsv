@@ -1,0 +1,1434 @@
+范围	源码行列	函数或绑定	出口或委托	表达式
+传输和请求依据	src/services/ai/client.ts:97:32	operation	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/client.ts:103:5	operation	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/client.ts:105:79	operation	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/client.ts:138:25	operation	reject	reject(new AiError(timedOut ? 'timeout' : 'cancelled'))
+传输和请求依据	src/services/ai/client.ts:145:36	operation	throw	throw new AiError(timedOut ? 'timeout' : 'cancelled');
+传输和请求依据	src/services/ai/client.ts:146:35	operation	throw	throw error;
+传输和请求依据	src/services/ai/client.ts:147:5	operation	throw	throw new AiError('network');
+传输和请求依据	src/services/ai/client.ts:164:36	observeMemorySse	throw	throw rejectedUpstream(ssePayload(event.data), 'sse', response.status, true);
+传输和请求依据	src/services/ai/client.ts:167:27	observeMemorySse	parse	JSON.parse(event.data)
+传输和请求依据	src/services/ai/client.ts:167:62	observeMemorySse	throw	throw new AiError('invalid_json');
+传输和请求依据	src/services/ai/client.ts:168:48	observeMemorySse	throw	throw rejectedUpstream(data, 'sse', response.status);
+传输和请求依据	src/services/ai/client.ts:194:16	ssePayload	parse	JSON.parse(data)
+传输和请求依据	src/services/ai/client.ts:209:16	date	parse	Date.parse(trimmed)
+传输和请求依据	src/services/ai/client.ts:257:7	response	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/client.ts:271:9	response	throw	throw failure;
+传输和请求依据	src/services/ai/client.ts:276:9	response	throw	throw failure;
+传输和请求依据	src/services/ai/client.ts:288:13	note	throw	throw failure;
+传输和请求依据	src/services/ai/client.ts:294:67	sentBody	parse	JSON.parse(init.body)
+传输和请求依据	src/services/ai/client.ts:307:57	response	throw	throw error;
+传输和请求依据	src/services/ai/client.ts:334:7	response	throw	throw failure;
+传输和请求依据	src/services/ai/client.ts:389:29	generate	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/client.ts:441:13	generate	throw	throw failure;
+传输和请求依据	src/services/ai/client.ts:444:76	generate	throw	throw rejectedUpstream(record(data), 'json', response.status);
+传输和请求依据	src/services/ai/client.ts:445:70	generate	throw	throw new AiError('invalid_output');
+传输和请求依据	src/services/ai/client.ts:446:51	generate	throw	throw new AiError('invalid_output', undefined, { fieldPath: 'tavern.unhandled_tool' });
+传输和请求依据	src/services/ai/client.ts:462:13	generate	throw	throw failure;
+传输和请求依据	src/services/ai/client.ts:478:31	generate	throw	throw new AiError('stream_interrupted');
+传输和请求依据	src/services/ai/client.ts:491:42	generate	throw	throw rejectedUpstream(ssePayload(event.data), 'sse', response.status, true);
+传输和请求依据	src/services/ai/client.ts:499:29	generate	parse	JSON.parse(event.data)
+传输和请求依据	src/services/ai/client.ts:501:15	generate	throw	throw new AiError('invalid_json');
+传输和请求依据	src/services/ai/client.ts:505:15	generate	throw	throw rejectedUpstream(data, 'sse', response.status);
+传输和请求依据	src/services/ai/client.ts:506:71	generate	throw	throw new AiError('invalid_output');
+传输和请求依据	src/services/ai/client.ts:517:15	generate	throw	throw failure;
+传输和请求依据	src/services/ai/client.ts:527:84	generate	throw	throw new AiError('invalid_output');
+传输和请求依据	src/services/ai/client.ts:528:57	generate	throw	throw new AiError('unsupported');
+传输和请求依据	src/services/ai/client.ts:543:17	generate	throw	throw failure;
+传输和请求依据	src/services/ai/client.ts:571:47	generate	throw	throw new AiError('invalid_output');
+传输和请求依据	src/services/ai/client.ts:578:42	generate	throw	throw new AiError('invalid_output');
+传输和请求依据	src/services/ai/client.ts:589:26	generate	throw	throw new AiError('stream_interrupted', undefined, trace ? { fieldPath: 'tavern.wrapper.missing_finish' } : undefined);
+传输和请求依据	src/services/ai/client.ts:592:70	generate	throw	throw new AiError('invalid_output');
+传输和请求依据	src/services/ai/client.ts:594:28	generate	throw	throw trace.error;
+传输和请求依据	src/services/ai/client.ts:595:53	generate	throw	throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.incomplete' });
+传输和请求依据	src/services/ai/client.ts:596:30	generate	throw	throw new AiError('invalid_output', undefined, { fieldPath: 'tavern.unhandled_tool' });
+传输和请求依据	src/services/ai/client.ts:600:13	generate	throw	throw new AiError(outputLimited ? 'output_limit' : 'unsupported', undefined, outputLimited ? undefined : { fieldPath: 'tavern.native_delivery.response' });
+传输和请求依据	src/services/ai/client.ts:603:27	generate	throw	throw new AiError('empty');
+传输和请求依据	src/services/ai/client.ts:604:35	generate	throw	throw new AiError('stream_interrupted');
+传输和请求依据	src/services/ai/client.ts:676:7	generate	throw	throw failure;
+传输和请求依据	src/services/ai/client.ts:695:29	read	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/client.ts:702:63	read	throw	throw new AiError('network');
+传输和请求依据	src/services/ai/client.ts:704:11	read	throw	throw error;
+传输和请求依据	src/services/ai/client.ts:706:29	read	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/client.ts:709:55	read	throw	throw new AiError('invalid_json', response.status);
+传输和请求依据	src/services/ai/client.ts:710:29	read	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/client.ts:712:55	read	throw	throw new AiError(error.code, response.status);
+传输和请求依据	src/services/ai/client.ts:712:103	read	throw	throw error;
+传输和请求依据	src/services/ai/client.ts:719:77	listModels	throw	throw error;
+传输和请求依据	src/services/ai/client.ts:725:19	listModels	throw	throw failure;
+传输和请求依据	src/services/ai/client.ts:734:59	listModels	throw	throw new AiError('model_list_pagination');
+传输和请求依据	src/services/ai/client.ts:737:47	listModels	throw	throw new AiError('model_list_pagination');
+传输和请求依据	src/services/ai/client.ts:749:7	listModels	throw	throw new AiError('model_list_pagination');
+传输和请求依据	src/services/ai/client.ts:754:7	listModels	throw	throw error;
+传输和请求依据	src/services/ai/clockRepair.ts:33:71	validateReplacement	throw	throw error;
+传输和请求依据	src/services/ai/clockRepair.ts:42:93	parseSceneWithClockRepair	throw	throw error;
+传输和请求依据	src/services/ai/clockRepair.ts:43:26	parseSceneWithClockRepair	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/clockRepair.ts:49:116	parseSceneWithClockRepair	throw	throw error;
+传输和请求依据	src/services/ai/clockRepair.ts:54:143	parseSceneWithClockRepair	throw	throw error;
+传输和请求依据	src/services/ai/clockRepair.ts:55:26	parseSceneWithClockRepair	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/clockRepair.ts:69:28	parseSceneWithClockRepair	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/clockRepair.ts:71:20	parseSceneWithClockRepair	parse	JSON.parse(reply.text)
+传输和请求依据	src/services/ai/clockRepair.ts:71:54	parseSceneWithClockRepair	throw	throw error;
+传输和请求依据	src/services/ai/clockRepair.ts:72:21	valid	safeParse	GameTimeSchema.safeParse(time)
+传输和请求依据	src/services/ai/clockRepair.ts:73:52	parseSceneWithClockRepair	parse	Date.parse(valid.data)
+传输和请求依据	src/services/ai/clockRepair.ts:73:77	parseSceneWithClockRepair	parse	Date.parse(state.worldClock)
+传输和请求依据	src/services/ai/clockRepair.ts:73:107	parseSceneWithClockRepair	throw	throw error;
+传输和请求依据	src/services/ai/clockRepair.ts:82:7	parseSceneWithClockRepair	throw	throw stopped;
+传输和请求依据	src/services/ai/compat.ts:20:29	checkFinish	throw	throw new AiError('output_limit');
+传输和请求依据	src/services/ai/compat.ts:21:28	checkFinish	throw	throw new AiError('content_filter');
+传输和请求依据	src/services/ai/compat.ts:22:3	checkFinish	throw	throw new AiError('stream_interrupted');
+传输和请求依据	src/services/ai/compat.ts:41:45	checkProviderFinish	throw	throw new AiError('content_filter');
+传输和请求依据	src/services/ai/compat.ts:43:3	checkProviderFinish	throw	throw new AiError('stream_interrupted');
+传输和请求依据	src/services/ai/compat.ts:117:111	officialOpenAi	否决返回	return false;
+传输和请求依据	src/services/ai/compat.ts:173:86	knownSamplingLimit	否决返回	return false;
+传输和请求依据	src/services/ai/compat.ts:188:16	skipsPresetSampling	否决返回	return false;
+传输和请求依据	src/services/ai/compat.ts:200:67	rememberPresetSamplingRejection	否决返回	return false;
+传输和请求依据	src/services/ai/compat.ts:203:89	rememberPresetSamplingRejection	否决返回	return false;
+传输和请求依据	src/services/ai/compat.ts:214:96	rememberPresetSamplingRejection	否决返回	return false;
+传输和请求依据	src/services/ai/compat.ts:216:34	rememberPresetSamplingRejection	否决返回	return false;
+传输和请求依据	src/services/ai/compat.ts:226:5	rememberPresetSamplingRejection	否决返回	return false;
+传输和请求依据	src/services/ai/compat.ts:232:37	rememberPresetSamplingRejection	否决返回	return false;
+传输和请求依据	src/services/ai/compat.ts:237:5	rememberPresetSamplingRejection	否决返回	return false;
+传输和请求依据	src/services/ai/compat.ts:240:16	rememberPresetSamplingRejection	否决返回	return false;
+传输和请求依据	src/services/ai/corsRelay.ts:23:5	networkFailure	否决返回	return false;
+传输和请求依据	src/services/ai/corsRelay.ts:71:9	fetchWithRelay	throw	throw new AiError('configuration', undefined, { fieldPath: 'channel.confirmed_relay_unavailable' });
+传输和请求依据	src/services/ai/corsRelay.ts:82:87	fetchWithRelay	throw	throw error;
+传输和请求依据	src/services/ai/corsRelay.ts:88:5	fetchWithRelay	throw	throw new AiError('network', undefined, { fieldPath: 'channel.relay' });
+传输和请求依据	src/services/ai/protocols.ts:52:91	officialAnthropic	否决返回	return false;
+传输和请求依据	src/services/ai/protocols.ts:72:44	wireRequest	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/protocols.ts:78:7	wireRequest	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/protocols.ts:80:47	wireRequest	throw	throw new AiError('unsupported');
+传输和请求依据	src/services/ai/protocols.ts:82:66	wireRequest	throw	throw new AiError('unsupported');
+传输和请求依据	src/services/ai/protocols.ts:141:31	wireRequest	throw	throw new AiError('unsupported');
+传输和请求依据	src/services/ai/protocols.ts:248:5	responseText	throw	throw failure;
+传输和请求依据	src/services/ai/protocols.ts:262:50	responseText	throw	throw new AiError('content_filter');
+传输和请求依据	src/services/ai/runtime.ts:87:19	runStageRequest	throw	throw input.stage === 'variables' ? variableFailure(error, 'context') : error;
+传输和请求依据	src/services/ai/runtime.ts:92:57	runStageRequestUnchecked	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/runtime.ts:93:55	runStageRequestUnchecked	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/runtime.ts:102:99	runStageRequestUnchecked	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/runtime.ts:113:9	runStageRequestUnchecked	throw	throw new AiError('configuration', undefined, { fieldPath: 'tavern.writing_unknown' });
+传输和请求依据	src/services/ai/runtime.ts:115:9	runStageRequestUnchecked	throw	throw new AiError('configuration', undefined, { fieldPath: 'tavern.writing_changed' });
+传输和请求依据	src/services/ai/runtime.ts:119:9	runStageRequestUnchecked	throw	throw new AiError('configuration', undefined, { fieldPath: 'tavern.writing_changed' });
+传输和请求依据	src/services/ai/runtime.ts:127:85	runStageRequestUnchecked	throw	throw missingWorldview();
+传输和请求依据	src/services/ai/runtime.ts:129:32	runStageRequestUnchecked	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/runtime.ts:162:32	executePrepared	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/runtime.ts:206:34	executePrepared	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/runtime.ts:217:34	executePrepared	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/runtime.ts:220:5	executePrepared	throw	throw new AiError('configuration', undefined, { fieldPath: 'tavern.native_delivery.action' });
+传输和请求依据	src/services/ai/runtime.ts:223:32	executePrepared	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/runtime.ts:304:9	envelope	throw	throw limited;
+传输和请求依据	src/services/ai/runtime.ts:306:7	envelope	throw	throw error;
+传输和请求依据	src/services/ai/runtime.ts:314:42	executePrepared	throw	throw error;
+传输和请求依据	src/services/ai/runtime.ts:320:81	executePrepared	throw	throw storyFailure(error);
+传输和请求依据	src/services/ai/runtime.ts:425:5	executePrepared	throw	throw failure;
+传输和请求依据	src/services/ai/runtime.ts:432:18	previewTavernStory	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/snapshot.ts:30:18	parsed	safeParse	ChannelSchema.safeParse(channel)
+传输和请求依据	src/services/ai/snapshot.ts:31:24	channelSnapshot	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/snapshot.ts:32:17	channelSnapshot	safeParse	modelIdSchema.safeParse(model)
+传输和请求依据	src/services/ai/snapshot.ts:32:57	channelSnapshot	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/snapshot.ts:34:16	channelSnapshot	throw	throw new AiError('credentials');
+传输和请求依据	src/services/ai/snapshot.ts:36:5	channelSnapshot	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/snapshot.ts:57:3	selectedModelRoute	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/snapshot.ts:60:19	checked	safeParse	AiConfigSchema.safeParse(config)
+传输和请求依据	src/services/ai/snapshot.ts:61:25	resolveModelRoute	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/snapshot.ts:64:17	resolveModelRoute	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/snapshot.ts:66:8	resolveModelRoute	safeParse	modelIdSchema.safeParse(model)
+传输和请求依据	src/services/ai/snapshot.ts:66:48	resolveModelRoute	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/snapshot.ts:84:97	cappedSnapshot	throw	throw new AiError('configuration');
+传输和请求依据	src/services/ai/snapshot.ts:94:13	secretFor	throw	throw new AiError('credentials');
+传输和请求依据	src/services/ai/sse.ts:23:27	readSse	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/sse.ts:35:72	readSse	throw	throw error;
+传输和请求依据	src/services/ai/sse.ts:37:27	readSse	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/sse.ts:39:43	readSse	throw	throw new AiError('stream_interrupted');
+传输和请求依据	src/services/ai/sse.ts:41:81	readSse	throw	throw new AiError('stream_interrupted');
+传输和请求依据	src/services/ai/sse.ts:48:15	readSse	throw	throw new AiError('stream_interrupted', undefined, options?.utf8 ? { fieldPath: options.utf8 } : undefined);
+传输和请求依据	src/services/ai/sse.ts:49:38	readSse	throw	throw new AiError('invalid_output');
+传输和请求依据	src/services/ai/sse.ts:68:29	readSse	throw	throw new AiError('cancelled');
+传输和请求依据	src/services/ai/sse.ts:73:56	readSse	throw	throw new AiError('stream_interrupted', undefined, options?.tail ? { fieldPath: options.tail } : undefined);
+传输和请求依据	src/services/ai/sse.ts:79:35	readSse	throw	throw error;
+传输和请求依据	src/services/ai/sse.ts:80:5	readSse	throw	throw new AiError('stream_interrupted');
+执行权和阶段恢复	src/workflows/automaticTurn.ts:9:3	generateAndSettleTurn	check	control.check()
+执行权和阶段恢复	src/workflows/automaticTurn.ts:12:3	generateAndSettleTurn	check	control.check()
+执行权和阶段恢复	src/workflows/stageGuard.ts:14:5	reserveStageSession	throw	throw new DataError('STORY_BUSY', '此存档已有阶段请求，请等待或取消。');
+执行权和阶段恢复	src/workflows/stageGuard.ts:20:40	reserveStageSession	throw	throw new AiError('cancelled');
+执行权和阶段恢复	src/workflows/stageGuard.ts:31:31	cancel	否决返回	return false;
+执行权和阶段恢复	src/workflows/stageGuard.ts:51:7	run	throw	throw new DataError('STORY_BUSY', '此存档已有阶段请求，请等待或取消。');
+执行权和阶段恢复	src/workflows/stageGuard.ts:56:7	run	throw	throw new AiError('cancelled');
+执行权和阶段恢复	src/workflows/stageGuard.ts:72:9	check	throw	throw new AiError('cancelled');
+执行权和阶段恢复	src/workflows/stageGuard.ts:76:9	run	check	check()
+执行权和阶段恢复	src/workflows/stageGuard.ts:78:27	run	check	check()
+执行权和阶段恢复	src/workflows/stageGuard.ts:82:60	run	throw	throw new AiError('concurrency_unavailable');
+执行权和阶段恢复	src/workflows/stageGuard.ts:109:20	withBrowserLock	throw	throw new DataError('STORY_BUSY', '其他标签正在执行此存档的工作流');
+执行权和阶段恢复	src/workflows/stageGuard.ts:115:54	withBrowserLock	throw	throw new AiError('concurrency_unavailable');
+执行权和阶段恢复	src/workflows/stageGuard.ts:116:7	withBrowserLock	throw	throw error;
+执行权和阶段恢复	src/workflows/stageGuard.ts:121:59	withBrowserLock	throw	throw new AiError('concurrency_unavailable');
+执行权和阶段恢复	src/workflows/stageRetry.ts:55:99	extendedStageRetryable	否决返回	return false;
+执行权和阶段恢复	src/workflows/stageRetry.ts:56:57	extendedStageRetryable	否决返回	return false;
+执行权和阶段恢复	src/workflows/stageRetry.ts:58:144	extendedStageRetryable	否决返回	return false;
+执行权和阶段恢复	src/workflows/stageRetry.ts:60:74	extendedStageRetryable	否决返回	return false;
+执行权和阶段恢复	src/workflows/stageRetry.ts:71:27	settings	parse	SettingsSchema.parse(input.settings)
+执行权和阶段恢复	src/workflows/stageRetry.ts:72:25	config	parse	AiConfigSchema.parse(input.config)
+执行权和阶段恢复	src/workflows/stageRetry.ts:92:18	parsed	safeParse	SettingsSchema.safeParse(settings)
+执行权和阶段恢复	src/workflows/stageRetry.ts:93:24	recordedRetryable	否决返回	return false;
+执行权和阶段恢复	src/workflows/stageRetry.ts:130:23	waitForRetry	throw	throw new AiError('cancelled');
+执行权和阶段恢复	src/workflows/stageRetry.ts:137:25	waitForRetry	throw	throw new AiError('cancelled');
+执行权和阶段恢复	src/workflows/stageRetry.ts:148:9	abort	reject	reject(new AiError('cancelled'))
+执行权和阶段恢复	src/workflows/stageRetry.ts:164:20	settings	parse	SettingsSchema.parse(options.settings)
+执行权和阶段恢复	src/workflows/stageRetry.ts:167:33	executeWithAutoRetry	throw	throw new AiError('cancelled');
+执行权和阶段恢复	src/workflows/stageRetry.ts:173:9	executeWithAutoRetry	throw	throw error instanceof AiError ? error : new AiError('cancelled');
+执行权和阶段恢复	src/workflows/stageRetry.ts:181:35	executeWithAutoRetry	throw	throw reported;
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:83:51	cancel	否决返回	return false;
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:98:23	generate	throw	throw new DataError('STORY_BUSY', '此存档已有工作流');
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:99:5	generate	check	input.consent?.check(input.draft)
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:108:7	check	check	session.check()
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:109:58	check	throw	throw new AiError('cancelled');
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:113:31	settings	parse	SettingsSchema.parse(input.settings)
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:114:29	config	parse	AiConfigSchema.parse(input.config)
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:132:19	draft	parse	TurnDraftSchema.parse(input.draft)
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:139:11	reread	check	check()
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:147:13	reread	throw	throw new DataError('DRAFT_CONFLICT', '存档或草稿已改变，请重新读取');
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:153:62	generate	throw	throw new DataError('DRAFT_CONFLICT','存档已被替换，请重新读取。');
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:157:11	saved	check	check()
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:188:11	generate	throw	throw new AiError('configuration', undefined, { fieldPath: 'tavern.writing_unknown' });
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:192:11	generate	check	check()
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:204:13	generate	check	check()
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:207:15	onProgress	check	check()
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:222:23	generate	check	check()
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:237:15	generate	check	check()
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:241:15	generate	check	check()
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:243:78	generate	throw	throw error;
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:252:95	generate	throw	throw error;
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:254:138	generate	throw	throw error;
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:259:17	generate	throw	throw stopped;
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:265:17	generate	check	check()
+执行权和阶段恢复	src/workflows/turnCoordinator.ts:278:56	generate	requireOpeningSettlement	requireOpeningSettlement(finalState, settlementDraft(draft))
+执行权和阶段恢复	src/workflows/variableStage.ts:55:22	expected	parse	TurnDraftSchema.parse(input.draft)
+执行权和阶段恢复	src/workflows/variableStage.ts:57:24	settings	parse	SettingsSchema.parse(input.settings)
+执行权和阶段恢复	src/workflows/variableStage.ts:58:18	config	parse	AiConfigSchema.parse(input.config)
+执行权和阶段恢复	src/workflows/variableStage.ts:60:106	generate	throw	throw new AiError('configuration');
+执行权和阶段恢复	src/workflows/variableStage.ts:66:7	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/variableStage.ts:74:9	generate	throw	throw new DataError('DRAFT_CONFLICT', '草稿或正式状态已改变');
+执行权和阶段恢复	src/workflows/variableStage.ts:76:9	generate	throw	throw new AiError('configuration');
+执行权和阶段恢复	src/workflows/variableStage.ts:82:7	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/variableStage.ts:88:9	generate	throw	throw new AiError('candidate_conflict');
+执行权和阶段恢复	src/workflows/variableStage.ts:91:7	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/variableStage.ts:115:9	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/variableStage.ts:127:11	generate	throw	throw new AiError('candidate_conflict');
+执行权和阶段恢复	src/workflows/variableStage.ts:131:24	result	parse	VariableResultSchema.parse(payload)
+执行权和阶段恢复	src/workflows/variableStage.ts:140:11	generate	throw	throw new AiError('invalid_output', undefined, { worldRule: 'secret_in_output' });
+执行权和阶段恢复	src/workflows/variableStage.ts:141:22	next	parse	TurnDraftSchema.parse({ ...draft, draftRevision: draft.draftRevision + 1, [stage]: { ...(stage === 'entities' ? { contactedNpcIds } : { basedOnEntityRevision: draft.entities?.candidateRevision }), storyRevision: draft.s…
+执行权和阶段恢复	src/workflows/variableStage.ts:162:9	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/variableStage.ts:169:11	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/variableStage.ts:171:26	failed	parse	TurnDraftSchema.parse({ ...draft, draftRevision: draft.draftRevision + 1, stageStatus: { ...draft.stageStatus, [stage]: 'failed' }, failures: [ ...draft.failures, { stage, attempt: draft.executionRevision, storyRevision…
+执行权和阶段恢复	src/workflows/variableStage.ts:193:11	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/variableStage.ts:198:9	generate	throw	throw failure;
+执行权和阶段恢复	src/workflows/variableStage.ts:201:23	generate	throw	throw stageFailure(error, step);
+执行权和阶段恢复	src/workflows/worldStage.ts:46:22	expected	parse	TurnDraftSchema.parse(input.draft)
+执行权和阶段恢复	src/workflows/worldStage.ts:48:24	settings	parse	SettingsSchema.parse(input.settings)
+执行权和阶段恢复	src/workflows/worldStage.ts:49:18	config	parse	AiConfigSchema.parse(input.config)
+执行权和阶段恢复	src/workflows/worldStage.ts:51:44	generate	throw	throw new AiError('configuration');
+执行权和阶段恢复	src/workflows/worldStage.ts:56:7	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/worldStage.ts:64:9	generate	throw	throw new DataError('DRAFT_CONFLICT', '草稿或正式状态已改变');
+执行权和阶段恢复	src/workflows/worldStage.ts:66:9	generate	throw	throw new AiError('configuration');
+执行权和阶段恢复	src/workflows/worldStage.ts:69:7	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/worldStage.ts:75:56	generate	throw	throw new AiError('candidate_conflict');
+执行权和阶段恢复	src/workflows/worldStage.ts:79:7	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/worldStage.ts:102:9	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/worldStage.ts:117:11	generate	throw	throw new AiError('candidate_conflict', undefined, { worldRule: 'request_basis' });
+执行权和阶段恢复	src/workflows/worldStage.ts:118:24	result	parse	WorldResultSchema.parse(response.result)
+执行权和阶段恢复	src/workflows/worldStage.ts:120:25	generate	throw	throw worldValidationError(error, { worldRule: 'domain_modules' });
+执行权和阶段恢复	src/workflows/worldStage.ts:129:11	generate	throw	throw new AiError('invalid_output', undefined, { worldRule: 'secret_in_output' });
+执行权和阶段恢复	src/workflows/worldStage.ts:130:22	next	parse	TurnDraftSchema.parse({ ...draft, draftRevision: draft.draftRevision + 1, world: { storyRevision: draft.storyRevision, candidateRevision: Math.max( (current.world?.candidateRevision ?? 0) + 1, draft.executionRevision, )…
+执行权和阶段恢复	src/workflows/worldStage.ts:150:9	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/worldStage.ts:155:11	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/worldStage.ts:157:26	failed	parse	TurnDraftSchema.parse({ ...draft, draftRevision: draft.draftRevision + 1, stageStatus: { ...draft.stageStatus, world: 'failed' }, failures: [ ...draft.failures, { stage: 'world', attempt: draft.executionRevision, storyR…
+执行权和阶段恢复	src/workflows/worldStage.ts:184:11	generate	check	attempt.check()
+执行权和阶段恢复	src/workflows/worldStage.ts:189:9	generate	throw	throw error;
+候选封套及隔离	src/services/validation/aiOutputs.ts:51:21	parseTextVariables	throw	throw new AiError('variable_text_syntax', undefined, { variableStep: 'envelope', fieldPath: `text.${envelope.error.code}` });
+候选封套及隔离	src/services/validation/aiOutputs.ts:53:16	parseTextVariables	throw	throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands', fieldPath: `text.${ast.error.code}.line${ast.error.position.line}.column${ast.error.position.column}`, ...(ast.error.commandIndex === null…
+候选封套及隔离	src/services/validation/aiOutputs.ts:61:26	entityEnvelope	safeParse	IdSchema.array().safeParse(json(tag[1]))
+候选封套及隔离	src/services/validation/aiOutputs.ts:62:38	entityEnvelope	throw	throw new AiError('schema_fields');
+候选封套及隔离	src/services/validation/aiOutputs.ts:69:16	parseEntities	throw	throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands' });
+候选封套及隔离	src/services/validation/aiOutputs.ts:77:17	validateEntityStatements	throw	throw textExecutionError(plan.error, 'mapping');
+候选封套及隔离	src/services/validation/aiOutputs.ts:84:47	validateEntityStatements	throw	throw failure;
+候选封套及隔离	src/services/validation/aiOutputs.ts:87:5	validateEntityStatements	throw	throw new AiError(failure.code, failure.status, { ...failure.details, commandIndex: index, commandType: error.commandType, valuePath: index === undefined ? undefined : safeVariablePath(ast[index]) });
+候选封套及隔离	src/services/validation/aiOutputs.ts:90:10	validateEntityStatements	parse	VariableResultSchema.parse({ commands, rejectedSuggestions: [], unresolved: [] })
+候选封套及隔离	src/services/validation/aiOutputs.ts:96:21	validateVariableStatements	throw	throw textExecutionError(compiled.error, 'mapping');
+候选封套及隔离	src/services/validation/aiOutputs.ts:102:9	validateVariableStatements	throw	throw new AiError('permission', undefined, { commandIndex: origin ? origin.commandIndex - 1 : undefined, commandType: command.type });
+候选封套及隔离	src/services/validation/aiOutputs.ts:106:19	validateVariableStatements	throw	throw variableFailure(error, 'simulation');
+候选封套及隔离	src/services/validation/aiOutputs.ts:109:22	validateVariableStatements	throw	throw textExecutionError(simulated.error, 'simulation');
+候选封套及隔离	src/services/validation/aiOutputs.ts:115:7	validateVariableStatements	throw	throw new AiError(failure.code, failure.status, { ...failure.details, commandType: command.type, ...(origin ? { commandIndex: origin.commandIndex - 1 } : {}) });
+候选封套及隔离	src/services/validation/aiOutputs.ts:120:10	validateVariableStatements	parse	VariableResultSchema.parse({ commands: compiled.value.commands, rejectedSuggestions: [], unresolved: hasDescription ? ['模型附带非执行说明；说明未转为命令或存档事实，只有列出的领域命令通过模拟。'] : [] })
+候选封套及隔离	src/services/validation/aiOutputs.ts:126:12	json	parse	JSON.parse(text)
+候选封套及隔离	src/services/validation/aiOutputs.ts:128:5	json	throw	throw new AiError('invalid_json');
+候选封套及隔离	src/services/validation/aiOutputs.ts:170:5	fail	throw	throw error;
+候选封套及隔离	src/services/validation/aiOutputs.ts:196:18	parsed	safeParse	StorySchema.safeParse({ turnKind: mode, narrative, summary, ...guide, ...(actions ? { actionOptions } : {}), })
+候选封套及隔离	src/services/validation/aiOutputs.ts:212:19	checked	safeParse	VariableResultSchema.safeParse(raw)
+候选封套及隔离	src/services/validation/aiOutputs.ts:213:25	parseVariables	throw	throw variableValidationError(checked.error, raw);
+候选封套及隔离	src/services/validation/aiOutputs.ts:214:161	parseVariables	throw	throw new AiError('candidate_conflict');
+候选封套及隔离	src/services/validation/aiOutputs.ts:215:96	parseVariables	throw	throw new AiError('permission');
+候选封套及隔离	src/services/validation/aiOutputs.ts:216:21	parseVariables	throw	throw new AiError('candidate_conflict');
+候选封套及隔离	src/services/validation/aiOutputs.ts:217:89	parseVariables	throw	throw variableValidationError(error);
+候选封套及隔离	src/services/validation/aiOutputs.ts:218:101	parseVariables	throw	throw new AiError('candidate_conflict');
+候选封套及隔离	src/services/validation/aiOutputs.ts:227:21	parseVariables	throw	throw variableValidationError(error);
+候选封套及隔离	src/services/validation/aiOutputs.ts:234:39	validateWorldCandidate	throw	throw new AiError('time_preflight');
+候选封套及隔离	src/services/validation/aiOutputs.ts:235:7	validateWorldCandidate	throw	throw error;
+候选封套及隔离	src/services/validation/aiOutputs.ts:239:5	validateWorldCandidate	throw	throw worldValidationError(error);
+候选封套及隔离	src/services/validation/aiOutputs.ts:246:50	parseWorld	throw	throw worldValidationError(error);
+候选封套及隔离	src/services/validation/aiOutputs.ts:248:5	parseWorld	throw	throw new AiError('invalid_output', undefined, { worldRule: 'command_structure' });
+候选封套及隔离	src/services/validation/aiOutputs.ts:255:5	revalidateWorld	throw	throw new AiError('candidate_conflict');
+候选封套及隔离	src/services/validation/aiOutputs.ts:257:5	revalidateWorld	throw	throw new AiError('candidate_conflict');
+候选封套及隔离	src/services/validation/clockCandidate.ts:21:7	normalizeClockCandidate	safeParse	GameTimeSchema.safeParse(iso)
+候选封套及隔离	src/services/validation/commandEnvelope.ts:9:30	commandEnvelope	命令区不可恢复	return;
+候选封套及隔离	src/services/validation/commandEnvelope.ts:12:77	commandEnvelope	命令区不可恢复	return;
+候选封套及隔离	src/services/validation/commandEnvelope.ts:16:85	commandEnvelope	命令区不可恢复	return;
+候选封套及隔离	src/services/validation/partialOutputs.ts:52:19	checked	safeParse	DomainCommandSchema.safeParse(input)
+候选封套及隔离	src/services/validation/partialOutputs.ts:61:33	parsePartialWorld	throw	throw new AiError('invalid_output', undefined, { fieldPath: 'worldEnvelope.commandBlock' });
+候选封套及隔离	src/services/validation/partialOutputs.ts:63:72	parsePartialWorld	throw	throw worldValidationError(error);
+候选封套及隔离	src/services/validation/partialOutputs.ts:64:18	parsed	safeParse	rawWorldSchema.safeParse(raw)
+候选封套及隔离	src/services/validation/partialOutputs.ts:65:24	parsePartialWorld	throw	throw worldValidationError(parsed.error, {}, raw);
+候选封套及隔离	src/services/validation/partialOutputs.ts:81:13	parsePartialWorld	assertWorldEntityDependencies	assertWorldEntityDependencies(effective, [unit.input], state.tasks)
+候选封套及隔离	src/services/validation/partialOutputs.ts:83:25	checked	safeParse	DomainCommandSchema.safeParse(unit.input)
+候选封套及隔离	src/services/validation/partialOutputs.ts:85:179	parsePartialWorld	throw	throw error;
+候选封套及隔离	src/services/validation/partialOutputs.ts:97:28	parsePartialWorld	throw	throw orphan;
+候选封套及隔离	src/services/validation/partialOutputs.ts:247:59	creationTarget	safeParse	IdSchema.safeParse(target.id)
+候选封套及隔离	src/services/validation/partialOutputs.ts:255:18	isolateVariableBatch	throw	throw new AiError('variable_text_syntax', undefined, { variableStep: 'envelope', fieldPath: 'text.block_structure' });
+候选封套及隔离	src/services/validation/partialOutputs.ts:257:23	isolateVariableBatch	throw	throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands', fieldPath: `text.${statements.error.code}` });
+候选封套及隔离	src/services/validation/partialOutputs.ts:264:58	unknownFamilySource	否决返回	return false;
+候选封套及隔离	src/services/validation/partialOutputs.ts:268:32	unknownFamilySource	否决返回	return false;
+候选封套及隔离	src/services/validation/partialOutputs.ts:304:9	isolateVariableBatch	throw	throw new EntityDependencyError('isolated_identity', unit.position.commandIndex);
+候选封套及隔离	src/services/validation/partialOutputs.ts:310:103	isolateVariableBatch	throw	throw conflict;
+候选封套及隔离	src/services/validation/partialOutputs.ts:324:42	isolateVariableBatch	throw	throw new AiError('variable_text_syntax', undefined, { fieldPath:'worldClock', commandIndex:unit.position.commandIndex });
+候选封套及隔离	src/services/validation/partialOutputs.ts:326:10	isolateVariableBatch	safeParse	GameTimeSchema.safeParse(ast.value)
+候选封套及隔离	src/services/validation/partialOutputs.ts:327:7	isolateVariableBatch	throw	throw new InvalidClockCandidate(envelope.text, ast, unit.position.commandIndex, clocks.length === 1);
+候选封套及隔离	src/services/validation/partialOutputs.ts:344:40	isolateVariableBatch	throw	throw error;
+候选封套及隔离	src/services/validation/partialOutputs.ts:347:46	isolateVariableBatch	throw	throw new BatchBasisFailure(new AiError(error.code, error.status, { ...error.details, commandIndex: failed.position.commandIndex }));
+候选封套及隔离	src/services/validation/partialOutputs.ts:349:7	isolateVariableBatch	throw	throw new AiError(error.code, error.status, { ...error.details, commandIndex: local });
+候选封套及隔离	src/services/validation/partialOutputs.ts:351:34	isolateVariableBatch	throw	throw error instanceof BatchBasisFailure ? error.error : error;
+候选封套及隔离	src/services/validation/partialOutputs.ts:355:47	isolateVariableBatch	throw	throw orphan;
+候选封套及隔离	src/services/validation/updateIsolation.ts:21:19	field	safeParse	SettlementFieldSchema.safeParse(part)
+候选封套及隔离	src/services/validation/updateIsolation.ts:162:64	isolateUpdates	throw	throw error;
+候选封套及隔离	src/services/validation/updateIsolation.ts:187:47	isolateUpdates	throw	throw failure;
+候选封套及隔离	src/services/validation/variableDiagnostics.ts:43:30	variableValidationError	safeParse	IdSchema.safeParse(match[1])
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:23:5	normalizeStageEntryHandoffs	requireWorld	requireWorld(Date.parse(source.resolvedAt!) === Date.parse(source.fixedEndAt!), 'invalid_output', 'event_time')
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:23:18	normalizeStageEntryHandoffs	parse	Date.parse(source.resolvedAt!)
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:23:53	normalizeStageEntryHandoffs	parse	Date.parse(source.fixedEndAt!)
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:31:7	normalizeStageEntryHandoffs	requireEventEntry	requireEventEntry(!source.protagonistEntry || fingerprint(source.protagonistEntry) === fingerprint(entry) || fingerprint(source.protagonistEntry) === fingerprint(closed), 'permission', 'forged_entry', sourceScope)
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:38:7	normalizeStageEntryHandoffs	requireEventEntry	requireEventEntry(referencing.length, 'invalid_output', 'missing_successor', sourceScope)
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:40:7	normalizeStageEntryHandoffs	requireEventEntry	requireEventEntry(eligible.length, 'invalid_output', 'invalid_successor', scope(first.index, first.event.eventKind ? 'eventKind' : 'status'))
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:42:7	normalizeStageEntryHandoffs	requireEventEntry	requireEventEntry(false, 'invalid_output', 'mismatched_direction', scope(eligible[0].index, 'continuation.direction'))
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:44:5	normalizeStageEntryHandoffs	requireEventEntry	requireEventEntry(targets.length === 1, 'invalid_output', 'multiple_successors', sourceScope)
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:46:5	normalizeStageEntryHandoffs	requireEventEntry	requireEventEntry(!base.events[target.id], 'permission', 'invalid_successor', scope(targetIndex, 'id'))
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:47:5	normalizeStageEntryHandoffs	requireEventEntry	requireEventEntry(target.entryIntent === old.entryIntent, 'permission', 'mismatched_entry', scope(targetIndex, 'entryIntent'))
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:49:19	normalizeStageEntryHandoffs	requireEventEntry	requireEventEntry(false, 'permission', 'mismatched_entry', scope(targetIndex, `continuation.entry.${mismatch}`))
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:52:5	normalizeStageEntryHandoffs	requireEventEntry	requireEventEntry(!normalized.has(target.id), 'invalid_output', 'reused_successor', scope(targetIndex, 'predecessorEventIds'))
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:54:5	normalizeStageEntryHandoffs	requireWorld	requireWorld(transferred.id.length <= 128, 'invalid_output', 'event_entry')
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:55:5	normalizeStageEntryHandoffs	requireEventEntry	requireEventEntry(!source.protagonistEntry || fingerprint(source.protagonistEntry) === fingerprint(entry) || fingerprint(source.protagonistEntry) === fingerprint(invalidated), 'permission', 'forged_entry', sourceScope)
+正文授权和领域投影	src/services/validation/stageEntryHandoff.ts:57:5	normalizeStageEntryHandoffs	requireEventEntry	requireEventEntry(!target.protagonistEntry || fingerprint(target.protagonistEntry) === fingerprint(transferred), 'permission', 'forged_entry', scope(targetIndex, 'protagonistEntry'))
+正文授权和领域投影	src/services/validation/turnCommit.ts:24:100	openingSettlementIssue	throw	throw error;
+正文授权和领域投影	src/services/validation/turnCommit.ts:48:5	requireOpeningSettlement	throw	throw issue.error;
+正文授权和领域投影	src/services/validation/turnCommit.ts:54:3	validateTurnCandidates	requireData	requireData(completeTurnDraft(input), 'TURN_INCOMPLETE', '正文或已启用阶段尚未完整完成')
+正文授权和领域投影	src/services/validation/turnCommit.ts:56:3	validateTurnCandidates	requireOpeningSettlement	requireOpeningSettlement(state, draft)
+正文授权和领域投影	src/services/validation/turnCommit.ts:62:5	validateTurnCandidates	requireData	requireData(fingerprint(world) === fingerprint(draft.world.result), 'WORLD_NORMALIZATION', '世界候选需先保存程序校验后的完整成果元数据')
+正文授权和领域投影	src/services/validation/turnCommit.ts:68:3	validateTurnCandidates	requireData	requireData( new Set(commands.map((c) => c.commandId)).size === commands.length, 'DUPLICATE_COMMAND', '跨阶段命令 ID 重复', )
+正文授权和领域投影	src/services/validation/variableWork.ts:15:13	validateVariableWork	requireData	requireData( task.actorRef.kind !== 'npc' || Boolean(projected.npc[task.actorRef.id]?.onScene), 'SCENE_PERMISSION', '场外任务必须由世界阶段处理', )
+正文授权和领域投影	src/services/validation/variableWork.ts:21:5	validateVariableWork	requireData	requireData( old.startAt === work.startAt && old.completionCondition === work.completionCondition, 'WORK_CONTEXT', '既有任务起点和完成条件不可改写', )
+正文授权和领域投影	src/services/validation/variableWork.ts:27:7	validateVariableWork	requireData	requireData( fingerprint(old.actorRef) === fingerprint(task.actorRef) && old.goal === task.goal, 'TASK_ACTOR', '任务不能改派', )
+正文授权和领域投影	src/services/validation/variableWork.ts:33:7	validateVariableWork	requireData	requireData( !['planned', 'scheduled'].includes(work.status), 'WORK_STATUS', '活动不能退回计划', )
+正文授权和领域投影	src/services/validation/variableWork.ts:40:5	validateVariableWork	requireData	requireData( Date.parse(work.startAt) <= Date.parse(projected.worldClock), 'WORK_TIME', '未来行动尚未发生', )
+正文授权和领域投影	src/services/validation/variableWork.ts:41:7	validateVariableWork	parse	Date.parse(work.startAt)
+正文授权和领域投影	src/services/validation/variableWork.ts:41:35	validateVariableWork	parse	Date.parse(projected.worldClock)
+正文授权和领域投影	src/services/validation/variableWork.ts:46:5	validateVariableWork	requireData	requireData(old, 'WORK_CONTEXT', '取消必须关联已有任务或事件')
+正文授权和领域投影	src/services/validation/variableWork.ts:48:5	validateVariableWork	requireData	requireData( event.sourceTurnIds.includes(draft.turnId) && event.sourceTurnIds.every( (id) => id === draft.turnId || state.journal.some((entry) => entry.turnId === id), ) && (!old || !('sourceTurnIds' in old) || old.sou…
+正文授权和领域投影	src/services/validation/variableWork.ts:60:7	validateVariableWork	requireData	requireData( event.resolvedAt && event.resolutionText?.trim() && Date.parse(event.resolvedAt) <= Date.parse(projected.worldClock), 'EVENT_TIME', '事件缺少实际结案信息', )
+正文授权和领域投影	src/services/validation/variableWork.ts:63:11	validateVariableWork	parse	Date.parse(event.resolvedAt)
+正文授权和领域投影	src/services/validation/variableWork.ts:63:43	validateVariableWork	parse	Date.parse(projected.worldClock)
+正文授权和领域投影	src/services/validation/variableWork.ts:68:7	validateVariableWork	requireData	requireData( event.resolvedAt === undefined && event.resolutionText === undefined, 'EVENT_TIME', '非结案事件不能预存结局', )
+正文授权和领域投影	src/services/validation/variableWork.ts:74:7	validateVariableWork	requireData	requireData( Date.parse(event.resolvedAt) <= Date.parse(projected.worldClock), 'EVENT_TIME', '实际终止时间超出窗口', )
+正文授权和领域投影	src/services/validation/variableWork.ts:75:9	validateVariableWork	parse	Date.parse(event.resolvedAt)
+正文授权和领域投影	src/services/validation/variableWork.ts:75:41	validateVariableWork	parse	Date.parse(projected.worldClock)
+正文授权和领域投影	src/services/validation/worldDependencies.ts:14:5	visit	requireWorld	requireWorld(!visiting.has(command))
+正文授权和领域投影	src/services/validation/worldDependencies.ts:30:7	visit	requireWorld	requireWorld(prior !== command)
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:7:3	module	公开原因枚举	json: '世界响应不是合法JSON'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:7:25	module	公开原因枚举	schema: '世界输出字段缺失或类型不符'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:8:3	module	公开原因枚举	constraint: '世界命令未满足执行约束'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:8:30	module	公开原因枚举	command_structure: '世界命令的分组、类型或批内唯一性不合法'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:9:3	module	公开原因枚举	task_state: '任务状态、成果或执行时间不合法'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:10:3	module	公开原因枚举	task_plan: '任务必须提供 dueAt 或非空 completionCondition'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:11:3	module	公开原因枚举	task_immutable: '既有任务的目标、开始时间或完成条件不可改写'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:12:3	module	公开原因枚举	task_duplicate: '同一行动者已有相同目标与开始时间的任务，请复用原任务ID'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:13:3	module	公开原因枚举	memory_time_window: 'NPC 记忆记录时间必须位于正式起始时间与本轮投影停止时间之间'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:14:3	module	公开原因枚举	event_sources: '事件来源须包含当前回合、保留全部旧来源，且只能引用正式历史或当前回合'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:15:3	module	公开原因枚举	event_immutable: '事件类型或父子字段组合不合法，或既有起点、固定结束时间、完成条件被改写'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:16:3	module	公开原因枚举	actor_permission: '行动者或字段超出场外权限'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:16:37	module	公开原因枚举	event_plan: '事件规划字段不完整'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:16:62	module	公开原因枚举	event_time: '事件开始、预计或结案时间冲突'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:17:3	module	公开原因枚举	organization_initialization: 'World 新建组织的 relationHistory 必须为空，关系变化请使用独立关系命令'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:18:3	module	公开原因枚举	event_transition: '事件状态转换不合法'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:18:34	module	公开原因枚举	completion_conditions: '完成所需前置条件尚未满足'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:19:3	module	公开原因枚举	stage_due:'固定到期阶段尚未结案'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:19:26	module	公开原因枚举	stage_result:'阶段结案成果不完整'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:19:51	module	公开原因枚举	stage_early_write:'未到期阶段不能例行改写'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:19:83	module	公开原因枚举	stage_entry:'阶段入场承接记录不合法'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:20:3	module	公开原因枚举	due_event_unhandled: '到期事件未结案或未重新安排预计时间'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:21:3	module	公开原因枚举	event_entry: '事件入场安排或正文处理回执不合法'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:21:36	module	公开原因枚举	event_continuation: '事件承接计划或调整依据不合法'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:22:3	module	公开原因枚举	domain_state: '世界投影的数据引用或状态不合法'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:23:3	module	公开原因枚举	task_event_link: '任务与事件关联冲突：同一任务不能指向多个事件'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:24:3	module	公开原因枚举	task_event_reference: '关联的任务或事件不存在，不能自动创建'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:25:3	module	公开原因枚举	location_reference: '地点或父地点引用不存在'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:25:38	module	公开原因枚举	location_cycle: '地点父级引用形成循环'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:26:3	module	公开原因枚举	entity_id: '实体ID或稳定身份重复，请复用已有实体'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:26:37	module	公开原因枚举	actor_reference: '参与者引用不存在'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:27:3	module	公开原因枚举	event_reference: '引用的事件不存在'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:27:32	module	公开原因枚举	history_reference: '历史关联不存在、自引用、重复或因果关系成环'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:28:3	module	公开原因枚举	history_structure: '重大纪事字段超出结构上限'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:28:38	module	公开原因枚举	history_duplicate: '同一重大事实与类别已记录'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:29:3	module	公开原因枚举	history_source: '纪事来源回合不存在'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:29:32	module	公开原因枚举	history_event: '世界纪事归档依据与事件终态不符'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:30:3	module	公开原因枚举	scene_write_conflict: 'World不能重复覆盖本轮Variables已经写入的NPC或组织字段'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:31:3	module	公开原因枚举	request_basis: '世界响应依赖的版本已失效'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:31:34	module	公开原因枚举	domain_modules: '世界命令缺少对应领域模块'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:32:3	module	公开原因枚举	secret_in_output: '输出含系统凭证，已阻止保存'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:36:3	module	公开原因枚举	missing_successor: '缺少承接原安排的后继互动；只有存在真实待处理事项时才提交后继'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:37:3	module	公开原因枚举	multiple_successors: '原入场安排对应多个后继互动，须由一个后继承接'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:38:3	module	公开原因枚举	invalid_successor: '后继互动须为本批新建、非终态且无 eventKind 的事件'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:39:3	module	公开原因枚举	mismatched_direction: '后继互动的 continuation.direction 须为 protagonist'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:40:3	module	公开原因枚举	mismatched_entry: '后继互动的入场字段与原安排不一致（含入场类型）'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:41:3	module	公开原因枚举	forged_entry: '入场状态由程序根据合法回执维护，World 不得自行填写处理结果'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:42:3	module	公开原因枚举	reused_successor: '一个后继互动不能承接多个原入场身份'
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:88:12	requireWorld	throw	throw new AiError(code, undefined, worldRule || fieldPath ? {worldRule, fieldPath} : undefined);
+正文授权和领域投影	src/services/validation/worldDiagnostics.ts:92:12	requireEventEntry	throw	throw new AiError(code, undefined, { ...scope, worldRule: 'event_entry', eventEntryReason });
+正文授权和领域投影	src/services/validation/worldEventContinuation.ts:12:5	normalizeEventContinuation	requireWorld	requireWorld(locations[plan.entry.locationId], 'invalid_output','event_continuation')
+正文授权和领域投影	src/services/validation/worldEventContinuation.ts:14:47	normalizeEventContinuation	parse	Date.parse(event.startAt)
+正文授权和领域投影	src/services/validation/worldEventContinuation.ts:14:74	normalizeEventContinuation	parse	Date.parse(base.worldClock)
+正文授权和领域投影	src/services/validation/worldEventContinuation.ts:15:51	normalizeEventContinuation	parse	Date.parse(event.estimatedEndAt)
+正文授权和领域投影	src/services/validation/worldEventContinuation.ts:15:85	normalizeEventContinuation	parse	Date.parse(base.worldClock)
+正文授权和领域投影	src/services/validation/worldEventContinuation.ts:25:5	normalizeEventContinuation	requireWorld	requireWorld(event.status!=='resolved', 'invalid_output','event_entry')
+正文授权和领域投影	src/services/validation/worldEventContinuation.ts:27:10	normalizeEventContinuation	requireWorld	requireWorld(plan?.direction==='protagonist', 'invalid_output','event_entry')
+正文授权和领域投影	src/services/validation/worldEventContinuation.ts:30:3	normalizeEventContinuation	requireEventEntry	requireEventEntry(!event.protagonistEntry || fingerprint(event.protagonistEntry)===fingerprint(old?.protagonistEntry) || fingerprint(event.protagonistEntry)===fingerprint(expected),'permission','forged_entry',{fieldPath…
+正文授权和领域投影	src/services/validation/worldOutput.ts:39:19	validateWorldOutput	throw	throw worldValidationError(error, {}, raw);
+正文授权和领域投影	src/services/validation/worldOutput.ts:44:53	result	parse	WorldResultSchema.omit({ settlement: true, deferredEvents: true }).parse(raw)
+正文授权和领域投影	src/services/validation/worldOutput.ts:45:3	validateWorldOutputChecked	requireWorld	requireWorld(draft.story, 'invalid_output', 'command_structure')
+正文授权和领域投影	src/services/validation/worldOutput.ts:46:52	now	parse	Date.parse(base.worldClock)
+正文授权和领域投影	src/services/validation/worldOutput.ts:58:7	validateWorldOutputChecked	requireWorld	requireWorld(allowedOffscreenCommand(group,command.type,draft.turnKind), 'permission', 'command_structure')
+正文授权和领域投影	src/services/validation/worldOutput.ts:60:7	validateWorldOutputChecked	throw	throw worldValidationError(error, scope(command));
+正文授权和领域投影	src/services/validation/worldOutput.ts:65:3	validateWorldOutputChecked	requireWorld	requireWorld(ids.size === variableIds.length, 'invalid_output', 'command_structure', 'state.appliedCommands')
+正文授权和领域投影	src/services/validation/worldOutput.ts:68:7	validateWorldOutputChecked	requireWorld	requireWorld(!ids.has(command.commandId), 'invalid_output', 'command_structure', 'commandId')
+正文授权和领域投影	src/services/validation/worldOutput.ts:74:9	validateWorldOutputChecked	requireWorld	requireWorld(!entities.has(entity.key), 'invalid_output', 'command_structure', entity.path)
+正文授权和领域投影	src/services/validation/worldOutput.ts:78:7	validateWorldOutputChecked	requireWorld	requireWorld(!effects.has(effect), 'invalid_output', 'command_structure')
+正文授权和领域投影	src/services/validation/worldOutput.ts:82:9	validateWorldOutputChecked	requireWorld	requireWorld(!newTaskPayloads.has(payload), 'invalid_output', 'task_duplicate', 'task.goal')
+正文授权和领域投影	src/services/validation/worldOutput.ts:86:7	validateWorldOutputChecked	throw	throw worldValidationError(error, scope(command));
+正文授权和领域投影	src/services/validation/worldOutput.ts:100:5	validateWorldOutputChecked	否决返回	return false;
+正文授权和领域投影	src/services/validation/worldOutput.ts:120:11	validateWorldOutputChecked	requireWorld	requireWorld(!historicalPerspective(state,draft),'permission','actor_permission','type')
+正文授权和领域投影	src/services/validation/worldOutput.ts:123:11	validateWorldOutputChecked	requireWorld	requireWorld(!historicalPerspective(state,draft) && causal.npc[command.npcId] && !causal.npc[command.npcId].onScene, 'permission','actor_permission','npcId')
+正文授权和领域投影	src/services/validation/worldOutput.ts:129:11	validateWorldOutputChecked	requireWorld	requireWorld(!forbidden, 'permission','actor_permission', forbidden && `changes.${forbidden[0]}`)
+正文授权和领域投影	src/services/validation/worldOutput.ts:130:11	validateWorldOutputChecked	requireWorld	requireWorld(causal.npc[command.npcId] && actorAllowed({kind:'npc', id:command.npcId}), 'permission','actor_permission','npcId')
+正文授权和领域投影	src/services/validation/worldOutput.ts:131:11	validateWorldOutputChecked	requireWorld	requireWorld(!command.affinityChange, 'permission','actor_permission','affinityChange')
+正文授权和领域投影	src/services/validation/worldOutput.ts:136:11	validateWorldOutputChecked	requireWorld	requireWorld(causal.npc[command.npcId] && actorAllowed({kind:'npc', id:command.npcId}), 'permission','actor_permission','npcId')
+正文授权和领域投影	src/services/validation/worldOutput.ts:137:11	validateWorldOutputChecked	requireWorld	requireWorld(Date.parse(command.memory.createdAtGameTime) >= Date.parse(state.worldClock) && Date.parse(command.memory.createdAtGameTime) <= now, 'invalid_output', 'memory_time_window', 'memory.createdAtGameTime')
+正文授权和领域投影	src/services/validation/worldOutput.ts:137:24	validateWorldOutputChecked	parse	Date.parse(command.memory.createdAtGameTime)
+正文授权和领域投影	src/services/validation/worldOutput.ts:137:72	validateWorldOutputChecked	parse	Date.parse(state.worldClock)
+正文授权和领域投影	src/services/validation/worldOutput.ts:138:16	validateWorldOutputChecked	parse	Date.parse(command.memory.createdAtGameTime)
+正文授权和领域投影	src/services/validation/worldOutput.ts:149:11	validateWorldOutputChecked	requireWorld	requireWorld(!invalidField,'permission','actor_permission',invalidField ? `npc.${invalidField}` : undefined)
+正文授权和领域投影	src/services/validation/worldOutput.ts:154:11	validateWorldOutputChecked	requireWorld	requireWorld(!org.relationHistory.length && !org.protagonistKnown?.length, 'permission', 'organization_initialization')
+正文授权和领域投影	src/services/validation/worldOutput.ts:155:11	validateWorldOutputChecked	requireWorld	requireWorld(!Object.values(base.organizations).some(known => known.kind === org.kind && known.name === org.name), 'invalid_output','entity_id','organization.name')
+正文授权和领域投影	src/services/validation/worldOutput.ts:157:11	validateWorldOutputChecked	requireWorld	requireWorld((org.kind !== 'gang' || org.funds === undefined) && (org.kind !== 'business' || (org.assetsEstimate === undefined && org.liquidityEstimate === undefined)), 'permission','actor_permission','organization')
+正文授权和领域投影	src/services/validation/worldOutput.ts:163:11	validateWorldOutputChecked	requireWorld	requireWorld(causal.organizations[command.organizationId], 'permission','actor_permission','organizationId')
+正文授权和领域投影	src/services/validation/worldOutput.ts:168:11	validateWorldOutputChecked	requireWorld	requireWorld(causal.organizations[command.organizationId], 'permission','actor_permission','organizationId')
+正文授权和领域投影	src/services/validation/worldOutput.ts:170:11	validateWorldOutputChecked	requireWorld	requireWorld(!command.faction, 'permission','actor_permission','faction')
+正文授权和领域投影	src/services/validation/worldOutput.ts:178:11	validateWorldOutputChecked	requireWorld	requireWorld(!conflict, 'permission', 'actor_permission', conflict ? `task.${conflict}` : undefined)
+正文授权和领域投影	src/services/validation/worldOutput.ts:179:11	validateWorldOutputChecked	requireWorld	requireWorld(!formal || sameActor(formal.actorRef, task.actorRef), 'permission','actor_permission','task.actorRef')
+正文授权和领域投影	src/services/validation/worldOutput.ts:180:11	validateWorldOutputChecked	requireWorld	requireWorld(taskActorAllowed(task.actorRef) && (!old || sameActor(old.actorRef, task.actorRef)), 'permission', 'actor_permission', 'task.actorRef')
+正文授权和领域投影	src/services/validation/worldOutput.ts:183:13	validateWorldOutputChecked	requireWorld	requireWorld(prior?.resolution && ['completed','cancelled'].includes(prior.status), 'invalid_output', 'task_state','task.handoff.fromTaskId')
+正文授权和领域投影	src/services/validation/worldOutput.ts:184:13	validateWorldOutputChecked	requireWorld	requireWorld(taskActorAllowed(prior.actorRef), 'permission','actor_permission','task.handoff.fromTaskId')
+正文授权和领域投影	src/services/validation/worldOutput.ts:185:13	validateWorldOutputChecked	requireWorld	requireWorld(Date.parse(transfer.at) >= Date.parse(state.worldClock) && Date.parse(prior.resolution.at) <= Date.parse(transfer.at) && Date.parse(transfer.at) <= Date.parse(task.startAt) && Date.parse(transfer.at) <= now…
+正文授权和领域投影	src/services/validation/worldOutput.ts:185:26	validateWorldOutputChecked	parse	Date.parse(transfer.at)
+正文授权和领域投影	src/services/validation/worldOutput.ts:185:53	validateWorldOutputChecked	parse	Date.parse(state.worldClock)
+正文授权和领域投影	src/services/validation/worldOutput.ts:186:18	validateWorldOutputChecked	parse	Date.parse(prior.resolution.at)
+正文授权和领域投影	src/services/validation/worldOutput.ts:186:53	validateWorldOutputChecked	parse	Date.parse(transfer.at)
+正文授权和领域投影	src/services/validation/worldOutput.ts:187:18	validateWorldOutputChecked	parse	Date.parse(transfer.at)
+正文授权和领域投影	src/services/validation/worldOutput.ts:187:45	validateWorldOutputChecked	parse	Date.parse(task.startAt)
+正文授权和领域投影	src/services/validation/worldOutput.ts:187:73	validateWorldOutputChecked	parse	Date.parse(transfer.at)
+正文授权和领域投影	src/services/validation/worldOutput.ts:194:15	validateWorldOutputChecked	requireWorld	requireWorld(false, 'invalid_output', 'task_state',changedRecordField('task',old,task))
+正文授权和领域投影	src/services/validation/worldOutput.ts:195:60	validateWorldOutputChecked	requireWorld	requireWorld(task.status !== 'planned', 'invalid_output', 'task_state', 'task.status')
+正文授权和领域投影	src/services/validation/worldOutput.ts:196:18	validateWorldOutputChecked	requireWorld	requireWorld(!Object.values(base.tasks).some(known => sameActor(known.actorRef,task.actorRef) && sameTaskText(known.goal, task.goal) && sameTaskInstant(known.startAt, task.startAt)), 'invalid_output', 'task_duplicate', …
+正文授权和领域投影	src/services/validation/worldOutput.ts:198:71	validateWorldOutputChecked	requireWorld	requireWorld(Date.parse(task.startAt) <= now, 'invalid_output','task_state', 'task.startAt')
+正文授权和领域投影	src/services/validation/worldOutput.ts:198:84	validateWorldOutputChecked	parse	Date.parse(task.startAt)
+正文授权和领域投影	src/services/validation/worldOutput.ts:201:15	validateWorldOutputChecked	requireWorld	requireWorld(task.resolution && task.resolution.sourceTurnId === draft.turnId, 'invalid_output','task_state', 'task.resolution')
+正文授权和领域投影	src/services/validation/worldOutput.ts:202:15	validateWorldOutputChecked	requireWorld	requireWorld(Date.parse(task.resolution.at) >= Date.parse(state.worldClock) && Date.parse(task.resolution.at) <= now, 'invalid_output','event_time', 'task.resolution.at')
+正文授权和领域投影	src/services/validation/worldOutput.ts:202:28	validateWorldOutputChecked	parse	Date.parse(task.resolution.at)
+正文授权和领域投影	src/services/validation/worldOutput.ts:202:62	validateWorldOutputChecked	parse	Date.parse(state.worldClock)
+正文授权和领域投影	src/services/validation/worldOutput.ts:203:20	validateWorldOutputChecked	parse	Date.parse(task.resolution.at)
+正文授权和领域投影	src/services/validation/worldOutput.ts:205:18	validateWorldOutputChecked	requireWorld	requireWorld(task.resolution === undefined, 'invalid_output','task_state', 'task.resolution')
+正文授权和领域投影	src/services/validation/worldOutput.ts:212:11	validateWorldOutputChecked	requireWorld	requireWorld(!conflict, 'permission', 'actor_permission', conflict ? `event.${conflict}` : undefined)
+正文授权和领域投影	src/services/validation/worldOutput.ts:214:13	validateWorldOutputChecked	requireWorld	requireWorld(false,'invalid_output','event_transition',changedRecordField('event',old,event))
+正文授权和领域投影	src/services/validation/worldOutput.ts:217:15	validateWorldOutputChecked	requireWorld	requireWorld(false,'permission','event_transition',changedRecordField('event',old,event))
+正文授权和领域投影	src/services/validation/worldOutput.ts:218:38	validateWorldOutputChecked	requireWorld	requireWorld(Date.parse(event.resolvedAt!)===Date.parse(event.fixedEndAt!), 'invalid_output','event_time','event.resolvedAt')
+正文授权和领域投影	src/services/validation/worldOutput.ts:218:51	validateWorldOutputChecked	parse	Date.parse(event.resolvedAt!)
+正文授权和领域投影	src/services/validation/worldOutput.ts:218:83	validateWorldOutputChecked	parse	Date.parse(event.fixedEndAt!)
+正文授权和领域投影	src/services/validation/worldOutput.ts:221:29	checked	safeParse	plannedEventSchema(event).safeParse(event)
+正文授权和领域投影	src/services/validation/worldOutput.ts:222:35	validateWorldOutputChecked	throw	throw worldValidationError(checked.error,{fieldPath:'event',worldRule:'event_plan'});
+正文授权和领域投影	src/services/validation/worldOutput.ts:224:11	validateWorldOutputChecked	requireWorld	requireWorld(!event.estimatedEndAt || Date.parse(event.estimatedEndAt) >= Date.parse(event.startAt), 'invalid_output','event_time', 'event.estimatedEndAt')
+正文授权和领域投影	src/services/validation/worldOutput.ts:224:49	validateWorldOutputChecked	parse	Date.parse(event.estimatedEndAt)
+正文授权和领域投影	src/services/validation/worldOutput.ts:224:85	validateWorldOutputChecked	parse	Date.parse(event.startAt)
+正文授权和领域投影	src/services/validation/worldOutput.ts:226:13	validateWorldOutputChecked	requireWorld	requireWorld(event[field] === undefined, 'invalid_output','event_transition',`event.${field}`)
+正文授权和领域投影	src/services/validation/worldOutput.ts:227:33	validateWorldOutputChecked	requireWorld	requireWorld(Date.parse(event.resolvedAt) <= now, 'invalid_output','event_time', 'event.resolvedAt')
+正文授权和领域投影	src/services/validation/worldOutput.ts:227:46	validateWorldOutputChecked	parse	Date.parse(event.resolvedAt)
+正文授权和领域投影	src/services/validation/worldOutput.ts:229:51	validateWorldOutputChecked	requireWorld	requireWorld(ref.kind === 'protagonist' ? ref.id === base.protagonist.id : ref.kind === 'organization' ? Boolean(causal.organizations[ref.id]) : Boolean(causal.npc[ref.id]), 'permission', 'actor_permission', `event.acto…
+正文授权和领域投影	src/services/validation/worldOutput.ts:232:11	validateWorldOutputChecked	requireWorld	requireWorld(old ? old.entryIntent === event.entryIntent : !event.entryIntent || event.continuation?.direction === 'protagonist', 'invalid_output','event_immutable','event.entryIntent')
+正文授权和领域投影	src/services/validation/worldOutput.ts:235:13	validateWorldOutputChecked	requireWorld	requireWorld(old.startAt === event.startAt && old.completionCondition === event.completionCondition, 'invalid_output', 'event_immutable', old.startAt !== event.startAt ? 'event.startAt' : 'event.completionCondition')
+正文授权和领域投影	src/services/validation/worldOutput.ts:238:15	validateWorldOutputChecked	requireWorld	requireWorld(false, 'invalid_output','event_transition',changedRecordField('event',old,event))
+正文授权和领域投影	src/services/validation/worldOutput.ts:239:60	validateWorldOutputChecked	requireWorld	requireWorld(event.status !== 'scheduled', 'invalid_output','event_transition', 'event.status')
+正文授权和领域投影	src/services/validation/worldOutput.ts:240:18	validateWorldOutputChecked	requireWorld	requireWorld(!Object.values(base.events).some(known => known.title === event.title && known.startAt === event.startAt && fingerprint(known.actorRefs) === fingerprint(event.actorRefs)), 'invalid_output','entity_id','even…
+正文授权和领域投影	src/services/validation/worldOutput.ts:246:13	validateWorldOutputChecked	requireWorld	requireWorld(prior,'invalid_output','event_reference',path)
+正文授权和领域投影	src/services/validation/worldOutput.ts:247:13	validateWorldOutputChecked	requireWorld	requireWorld(terminalEvent(prior) && prior.resolvedAt && Date.parse(prior.resolvedAt) <= Date.parse(event.startAt), 'invalid_output','event_transition',path)
+正文授权和领域投影	src/services/validation/worldOutput.ts:248:18	validateWorldOutputChecked	parse	Date.parse(prior.resolvedAt)
+正文授权和领域投影	src/services/validation/worldOutput.ts:248:50	validateWorldOutputChecked	parse	Date.parse(event.startAt)
+正文授权和领域投影	src/services/validation/worldOutput.ts:251:11	validateWorldOutputChecked	requireWorld	requireWorld(event.sourceTurnIds.includes(draft.turnId) && event.sourceTurnIds.every(id => knownTurns.has(id)) && (old?.sourceTurnIds ?? []).every(id => event.sourceTurnIds.includes(id)), 'invalid_output', 'event_source…
+正文授权和领域投影	src/services/validation/worldOutput.ts:253:71	validateWorldOutputChecked	requireWorld	requireWorld(Date.parse(event.startAt) <= now, 'invalid_output','event_time','event.startAt')
+正文授权和领域投影	src/services/validation/worldOutput.ts:253:84	validateWorldOutputChecked	parse	Date.parse(event.startAt)
+正文授权和领域投影	src/services/validation/worldOutput.ts:254:44	validateWorldOutputChecked	requireWorld	requireWorld(event.resolvedAt && event.resolutionText?.trim(), 'invalid_output','event_transition',event.resolvedAt ? 'event.resolutionText' : 'event.resolvedAt')
+正文授权和领域投影	src/services/validation/worldOutput.ts:262:13	validateWorldOutputChecked	requireWorld	requireWorld(!event.protagonistKnowledge || fingerprint(event.protagonistKnowledge) === fingerprint(old?.protagonistKnowledge) || fingerprint(event.protagonistKnowledge) === fingerprint(snapshot), 'permission','actor_pe…
+正文授权和领域投影	src/services/validation/worldOutput.ts:280:15	validateWorldOutputChecked	requireWorld	requireWorld(worldNpcAllowed(base, draft, edit.npcId, original), 'permission','actor_permission', `changes.${index}.npcId`)
+正文授权和领域投影	src/services/validation/worldOutput.ts:281:15	validateWorldOutputChecked	requireWorld	requireWorld(!variableEdits.some(v => v.op === 'plan' && v.npcId === edit.npcId), 'permission','actor_permission', `changes.${index}.npcId`)
+正文授权和领域投影	src/services/validation/worldOutput.ts:283:15	validateWorldOutputChecked	requireWorld	requireWorld(worldNpcAllowed(base, draft, edit.value.leftNpcId, original) && worldNpcAllowed(base, draft, edit.value.rightNpcId, original), 'permission','actor_permission', `changes.${index}.value`)
+正文授权和领域投影	src/services/validation/worldOutput.ts:286:15	validateWorldOutputChecked	requireWorld	requireWorld(!variableEdits.some(v => v.op === 'pair' && pairKey(v.value.leftNpcId, v.value.rightNpcId) === key), 'permission','actor_permission', `changes.${index}.value`)
+正文授权和领域投影	src/services/validation/worldOutput.ts:288:20	validateWorldOutputChecked	requireWorld	requireWorld(!variableEdits.some(v => v.op === 'overview'), 'permission','actor_permission', `changes.${index}`)
+正文授权和领域投影	src/services/validation/worldOutput.ts:294:11	validateWorldOutputChecked	requireWorld	requireWorld(event && terminalEvent(event), 'invalid_output','event_transition','eventId')
+正文授权和领域投影	src/services/validation/worldOutput.ts:295:11	validateWorldOutputChecked	requireWorld	requireWorld(causal.events[command.eventId]?.status === command.expectedStatus, 'invalid_output','event_transition','expectedStatus')
+正文授权和领域投影	src/services/validation/worldOutput.ts:299:18	validateWorldOutputChecked	requireWorld	requireWorld(false,'permission')
+正文授权和领域投影	src/services/validation/worldOutput.ts:301:70	validateWorldOutputChecked	parse	NpcSchema.parse(command.npc.kind === 'special' ? { ...command.npc, longTermMemories: command.npc.longTermMemories ?? [] } : command.npc)
+正文授权和领域投影	src/services/validation/worldOutput.ts:307:23	validateWorldOutputChecked	throw	throw worldValidationError(error,scope(command));
+正文授权和领域投影	src/services/validation/worldOutput.ts:311:19	validateWorldOutputChecked	throw	throw worldProjectionError(error, result, original, draft, source);
+正文授权和领域投影	src/services/validation/worldOutput.ts:322:13	validateWorldOutputChecked	requireWorld	requireWorld(!retainedEffects.has(effect),'invalid_output','command_structure')
+正文授权和领域投影	src/services/validation/worldOutput.ts:323:23	validateWorldOutputChecked	throw	throw worldValidationError(error,scope(command));
+正文授权和领域投影	src/services/validation/worldOutput.ts:327:21	validateWorldOutputChecked	throw	throw worldProjectionError(error, result, original, draft, source);
+正文授权和领域投影	src/services/validation/worldOutput.ts:338:7	validateWorldOutputChecked	requireWorld	requireWorld(after && (terminalEvent(after) || ('estimatedEndAt' in after && after.estimatedEndAt && Date.parse(after.estimatedEndAt) > now) || ('protagonistEntry' in after && ['pending','presented'].includes(after.prot…
+正文授权和领域投影	src/services/validation/worldOutput.ts:339:66	validateWorldOutputChecked	parse	Date.parse(after.estimatedEndAt)
+正文授权和领域投影	src/services/validation/worldOutput.ts:351:7	validateWorldOutputChecked	requireWorld	requireWorld(['pending','presented'].includes(command.event.protagonistEntry?.status??'') || (end && Date.parse(end)>Date.parse(base.worldClock)), 'invalid_output','event_time',command.event.eventKind==='sub' ? 'event.f…
+正文授权和领域投影	src/services/validation/worldOutput.ts:351:108	validateWorldOutputChecked	parse	Date.parse(end)
+正文授权和领域投影	src/services/validation/worldOutput.ts:351:124	validateWorldOutputChecked	parse	Date.parse(base.worldClock)
+正文授权和领域投影	src/services/validation/worldOutput.ts:353:23	validateWorldOutputChecked	throw	throw worldValidationError(error,scope(command));
+正文授权和领域投影	src/services/validation/worldOutput.ts:357:5	validateWorldOutputChecked	requireWorld	requireWorld(result.eventCommands.some(c=>c.type==='SaveEvent' && !c.event.eventKind && !terminalEvent(c.event) && c.event.predecessorEventIds?.includes(command.event.id) && c.event.continuation?.direction==='protagonis…
+正文授权和领域投影	src/services/validation/worldOutput.ts:362:5	validateWorldOutputChecked	requireWorld	requireWorld(successors.length>0 && (command.event.eventKind==='sub' || successors.every(c=>c.type==='SaveEvent' && !terminalEvent(c.event))), 'invalid_output','event_continuation')
+正文授权和领域投影	src/services/validation/worldSceneWrites.ts:80:7	keep	否决返回	return false;
+正文授权和领域投影	src/services/validation/worldTaskIdentity.ts:14:16	left	parse	Date.parse(a)
+正文授权和领域投影	src/services/validation/worldTaskIdentity.ts:14:39	right	parse	Date.parse(b)
+正文授权和领域投影	src/services/validation/worldTaskIdentity.ts:30:5	keepTaskIdentity	requireWorld	requireWorld(same, 'invalid_output', 'task_immutable', `task.${key}`)
+命令语法	src/parsers/variableText/block.ts:28:68	extractCommandBlock	failure	failure('block_structure', text, i)
+命令语法	src/parsers/variableText/block.ts:36:74	extractCommandBlock	failure	failure('limit_exceeded', text, i, 'blockDepth')
+命令语法	src/parsers/variableText/block.ts:39:43	extractCommandBlock	failure	failure('block_structure', text, i)
+命令语法	src/parsers/variableText/block.ts:43:48	extractCommandBlock	failure	failure('block_structure', text, i)
+命令语法	src/parsers/variableText/block.ts:47:25	extractCommandBlock	failure	failure('block_structure', text, i)
+命令语法	src/parsers/variableText/block.ts:52:36	extractCommandBlock	failure	failure('block_structure', text, text.length)
+命令语法	src/parsers/variableText/block.ts:53:56	extractCommandBlock	failure	failure('missing_block', text)
+命令语法	src/parsers/variableText/common.ts:59:3	failure	否决返回	return { ok: false, error: { code, commandIndex: null, position: positionAt(text, offset), message: messages[code], ...(limit ? { limit } : {}) } };
+命令语法	src/parsers/variableText/common.ts:62:40	inputFailure	failure	failure('input_type', '')
+命令语法	src/parsers/variableText/common.ts:63:60	inputFailure	failure	failure('limit_exceeded', text, 0, 'inputLength')
+命令语法	src/parsers/variableText/index.ts:21:20	result	failure	failure(code, text, base + offset, limit)
+命令语法	src/parsers/variableText/isolation.ts:15:37	error	failure	failure('json_value', text, source.start.offset + offset)
+命令语法	src/parsers/variableText/isolation.ts:56:12	variableStatements	failure	failure('limit_exceeded', text, source.start.offset, 'commandCount')
+命令语法	src/parsers/variableText/path.ts:11:59	parseVariablePath	failure	failure('limit_exceeded', text, 0, 'pathLength')
+命令语法	src/parsers/variableText/path.ts:14:35	parseVariablePath	failure	failure('unsafe_path', text)
+命令语法	src/parsers/variableText/path.ts:15:38	parseVariablePath	failure	failure('path_syntax', text)
+命令语法	src/parsers/variableText/path.ts:20:67	parseVariablePath	failure	failure('limit_exceeded', text, offset, 'pathDepth')
+命令语法	src/parsers/variableText/path.ts:26:39	parseVariablePath	failure	failure('unsafe_path', text, start)
+命令语法	src/parsers/variableText/path.ts:27:42	parseVariablePath	failure	failure('path_syntax', text, start)
+命令语法	src/parsers/variableText/path.ts:31:27	parseVariablePath	failure	failure('path_syntax', text, index)
+命令语法	src/parsers/variableText/path.ts:33:37	parseVariablePath	failure	failure('unsafe_path', text, index + 1)
+命令语法	src/parsers/variableText/path.ts:36:86	parseVariablePath	failure	failure('path_syntax', text, index + 1)
+命令语法	src/parsers/variableText/path.ts:39:72	parseVariablePath	failure	failure('path_syntax', text, index + 1)
+命令语法	src/parsers/variableText/path.ts:43:85	parseVariablePath	failure	failure('path_syntax', text, index)
+命令语法	src/parsers/variableText/path.ts:44:19	parseVariablePath	failure	failure('path_syntax', text, index)
+命令语法	src/parsers/variableText/response.ts:17:78	parseVariableResponse	failure	failure('block_structure', text)
+命令语法	src/parsers/variableText/value.ts:8:63	finiteJson	否决返回	return false;
+命令语法	src/parsers/variableText/value.ts:17:83	readJsonValue	failure	failure('json_value', text)
+命令语法	src/parsers/variableText/value.ts:19:37	readJsonValue	failure	failure('json_value', text, start)
+命令语法	src/parsers/variableText/value.ts:24:63	readJsonValue	failure	failure('limit_exceeded', text, end, 'valueLength')
+命令语法	src/parsers/variableText/value.ts:30:55	readJsonValue	failure	failure('json_value', text, end)
+命令语法	src/parsers/variableText/value.ts:36:63	readJsonValue	failure	failure('limit_exceeded', text, end, 'jsonDepth')
+命令语法	src/parsers/variableText/value.ts:38:40	readJsonValue	failure	failure('json_value', text, end)
+命令语法	src/parsers/variableText/value.ts:42:60	readJsonValue	failure	failure('limit_exceeded', text, end, 'valueLength')
+命令语法	src/parsers/variableText/value.ts:43:38	readJsonValue	failure	failure('json_value', text, end)
+命令语法	src/parsers/variableText/value.ts:45:30	value	parse	JSON.parse(text.slice(start, end))
+命令语法	src/parsers/variableText/value.ts:46:36	readJsonValue	failure	failure('json_value', text, start)
+命令语法	src/parsers/variableText/value.ts:48:20	readJsonValue	failure	failure('json_value', text, start)
+命令语法	src/parsers/variableText/value.ts:53:76	parseJsonValue	failure	failure('json_value', text, result.value.endOffset)
+命令编译与模拟	src/executors/variableText/aggregateDiagnostics.ts:178:30	aggregateDomainDiagnostic	safeParse	IdSchema.safeParse(match[1])
+命令编译与模拟	src/executors/variableText/ast.ts:17:33	command	refine	z.tuple([root]).rest(child).refine((nodes) => nodes.length <= variableTextLimits.pathDepth)
+命令编译与模拟	src/executors/variableText/ast.ts:22:87	validateAst	failed	failed('type_mismatch')
+命令编译与模拟	src/executors/variableText/ast.ts:25:20	parsed	safeParse	command.safeParse(input[i])
+命令编译与模拟	src/executors/variableText/ast.ts:26:33	validateAst	failed	failed('type_mismatch')
+命令编译与模拟	src/executors/variableText/ast.ts:28:104	validateAst	failed	failed('type_mismatch', origin)
+命令编译与模拟	src/executors/variableText/ast.ts:32:89	validateAst	failed	failed('unsupported_path', origin)
+命令编译与模拟	src/executors/variableText/ast.ts:34:27	validateAst	failed	failed('type_mismatch', origin)
+命令编译与模拟	src/executors/variableText/ast.ts:36:51	validateAst	failed	failed('type_mismatch', origin)
+命令编译与模拟	src/executors/variableText/ast.ts:39:40	validateAst	failed	failed('type_mismatch', origin)
+命令编译与模拟	src/executors/variableText/ast.ts:53:61	safeValue	否决返回	return { ok: false as const };
+命令编译与模拟	src/executors/variableText/ast.ts:56:67	safeValue	否决返回	return { ok: false as const };
+命令编译与模拟	src/executors/variableText/ast.ts:57:89	safeValue	否决返回	return { ok: false as const };
+命令编译与模拟	src/executors/variableText/ast.ts:60:54	safeValue	否决返回	return { ok: false as const };
+命令编译与模拟	src/executors/variableText/ast.ts:64:63	safeValue	否决返回	return { ok: false as const };
+命令编译与模拟	src/executors/variableText/catalog.ts:23:18	positive	refine	MoneySchema.refine(n=>n>0)
+命令编译与模拟	src/executors/variableText/catalog.ts:87:77	module	refine	z.number().int().refine(n=>n!==0)
+命令编译与模拟	src/executors/variableText/compile.ts:54:96	lookup	safeParse	IdSchema.safeParse(middle.id)
+命令编译与模拟	src/executors/variableText/compile.ts:64:85	lookup	safeParse	IdSchema.safeParse(middle.id)
+命令编译与模拟	src/executors/variableText/compile.ts:71:24	parsed	safeParse	DomainCommandSchema.safeParse(JSON.parse(record.fingerprint))
+命令编译与模拟	src/executors/variableText/compile.ts:71:54	parsed	parse	JSON.parse(record.fingerprint)
+命令编译与模拟	src/executors/variableText/compile.ts:78:18	compileVariableCommands	failed	failed('transaction_failed')
+命令编译与模拟	src/executors/variableText/compile.ts:85:22	stateCheck	safeParse	GameStateSchema.safeParse(state)
+命令编译与模拟	src/executors/variableText/compile.ts:85:71	contextCheck	safeParse	ExecutionContextSchema.safeParse(inputContext)
+命令编译与模拟	src/executors/variableText/compile.ts:86:35	compileChecked	failed	failed('domain_validation_failed')
+命令编译与模拟	src/executors/variableText/compile.ts:87:37	compileChecked	failed	failed('type_mismatch')
+命令编译与模拟	src/executors/variableText/compile.ts:90:126	compileChecked	failed	failed('revision_conflict')
+命令编译与模拟	src/executors/variableText/compile.ts:91:136	compileChecked	failed	failed('revision_conflict')
+命令编译与模拟	src/executors/variableText/compile.ts:93:86	compileChecked	failed	failed('domain_validation_failed')
+命令编译与模拟	src/executors/variableText/compile.ts:105:93	compileChecked	failed	failed('duplicate_or_conflicting_command')
+命令编译与模拟	src/executors/variableText/compile.ts:109:71	compileChecked	throw	throw error;
+命令编译与模拟	src/executors/variableText/compile.ts:110:12	compileChecked	failed	failed('domain_validation_failed', null, [], aggregateDomainDiagnostic(error))
+命令编译与模拟	src/executors/variableText/compile.ts:117:43	compileChecked	failed	failed('unsupported_operation', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:118:18	time	safeParse	GameTimeSchema.safeParse(entry.value)
+命令编译与模拟	src/executors/variableText/compile.ts:119:31	compileChecked	failed	failed('type_mismatch', origin, [], diagnosticForSchema(entry, time.error))
+命令编译与模拟	src/executors/variableText/compile.ts:121:25	compileChecked	parse	Date.parse(time.data)
+命令编译与模拟	src/executors/variableText/compile.ts:121:51	compileChecked	parse	Date.parse(openingClock.worldClock)
+命令编译与模拟	src/executors/variableText/compile.ts:121:95	compileChecked	failed	failed('domain_validation_failed', origin, [], { validationRule: 'domain_schema', domainRule: 'opening_clock_conflict', valuePath: 'worldClock', commandType: 'SetWorldClock', })
+命令编译与模拟	src/executors/variableText/compile.ts:148:121	missingNpcDiagnostic	否决返回	return false;
+命令编译与模拟	src/executors/variableText/compile.ts:161:47	compileChecked	failed	failed('unsupported_operation', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:162:48	compileChecked	failed	failed('permission_denied', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:163:23	changes	safeParse	OpeningInitialStateSchema.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/compile.ts:164:36	compileChecked	failed	failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error))
+命令编译与模拟	src/executors/variableText/compile.ts:167:47	compileChecked	failed	failed('unsupported_operation', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:168:48	compileChecked	failed	failed('permission_denied', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:169:21	value	safeParse	SaveShape[root.name].safeParse(command.value)
+命令编译与模拟	src/executors/variableText/compile.ts:170:34	compileChecked	failed	failed('type_mismatch', origin, [], diagnosticForSchema(command, value.error))
+命令编译与模拟	src/executors/variableText/compile.ts:173:47	compileChecked	failed	failed('unsupported_operation', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:174:23	changes	safeParse	HaremChangesSchema.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/compile.ts:175:36	compileChecked	failed	failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error))
+命令编译与模拟	src/executors/variableText/compile.ts:176:70	compileChecked	failed	failed('duplicate_or_conflicting_command', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:179:47	compileChecked	failed	failed('unsupported_operation', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:180:44	compileChecked	failed	failed('duplicate_or_conflicting_command', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:181:21	event	safeParse	SceneEventCreationSchema.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/compile.ts:182:34	compileChecked	failed	failed('type_mismatch', origin, [], diagnosticForSchema(command, event.error))
+命令编译与模拟	src/executors/variableText/compile.ts:186:43	compileChecked	failed	failed('unsupported_operation',origin)
+命令编译与模拟	src/executors/variableText/compile.ts:187:48	delta	safeParse	SceneEventStateSchema.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/compile.ts:188:22	compileChecked	failed	failed('entity_not_found',origin)
+命令编译与模拟	src/executors/variableText/compile.ts:189:32	compileChecked	failed	failed('type_mismatch',origin,[],diagnosticForSchema(command,delta.error))
+命令编译与模拟	src/executors/variableText/compile.ts:193:48	compileChecked	failed	failed('unsupported_operation', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:194:21	entry	safeParse	orgKnowledgeInputSchema.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/compile.ts:195:34	compileChecked	failed	failed('type_mismatch', origin, [], diagnosticForSchema(command, entry.error))
+命令编译与模拟	src/executors/variableText/compile.ts:201:16	compileChecked	failed	failed(transaction.error.code, origin, [], diagnostic?.domainRule === 'missing_person' ? missingNpcDiagnostic('UpdateNpc') : diagnostic ?? diagnosticForRule(command, 'value_constraint'))
+命令编译与模拟	src/executors/variableText/compile.ts:207:26	compileChecked	failed	failed('unsupported_path', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:209:59	compileChecked	failed	failed('unsupported_operation', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:212:24	text	safeParse	textValue.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/compile.ts:213:37	compileChecked	failed	failed('type_mismatch', origin, [], diagnosticForSchema(command, text.error))
+命令编译与模拟	src/executors/variableText/compile.ts:216:27	changes	safeParse	variableCommandSchemas[0].shape.changes.safeParse({ [mapping.field]: command.value })
+命令编译与模拟	src/executors/variableText/compile.ts:217:40	compileChecked	failed	failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error, mapping.field))
+命令编译与模拟	src/executors/variableText/compile.ts:221:46	compileChecked	failed	failed('entity_not_found', origin, [], missingNpcDiagnostic('UpdateNpc'))
+命令编译与模拟	src/executors/variableText/compile.ts:222:27	changes	safeParse	variableCommandSchemas[1].shape.changes.safeParse({ [mapping.field]: command.value })
+命令编译与模拟	src/executors/variableText/compile.ts:223:40	compileChecked	failed	failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error, mapping.field))
+命令编译与模拟	src/executors/variableText/compile.ts:228:22	time	safeParse	GameTimeSchema.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/compile.ts:229:35	compileChecked	failed	failed('type_mismatch', origin, [], diagnosticForSchema(command, time.error))
+命令编译与模拟	src/executors/variableText/compile.ts:232:25	compileChecked	failed	failed('unsupported_path', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:233:26	location	safeParse	LocationSchema.omit({ id: true }).safeParse(command.value)
+命令编译与模拟	src/executors/variableText/compile.ts:234:39	compileChecked	failed	failed('type_mismatch', origin, [], diagnosticForSchema(command, location.error))
+命令编译与模拟	src/executors/variableText/compile.ts:237:25	compileChecked	failed	failed('unsupported_path', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:240:52	compileChecked	failed	failed('entity_not_found', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:243:94	compileChecked	failed	failed('invalid_quantity', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:247:27	changes	safeParse	variableCommandSchemas[6].shape.changes.safeParse({[mapping.field]:command.value})
+命令编译与模拟	src/executors/variableText/compile.ts:248:40	compileChecked	failed	failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error, mapping.field))
+命令编译与模拟	src/executors/variableText/compile.ts:253:118	compileChecked	failed	failed('invalid_amount', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:255:39	compileChecked	failed	failed('unsupported_operation', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:259:44	compileChecked	failed	failed('entity_not_found', origin, [], missingNpcDiagnostic('RecordNpcMemory'))
+命令编译与模拟	src/executors/variableText/compile.ts:261:32	compileChecked	failed	failed(memory.error.code, origin, [], memory.error.diagnostic)
+命令编译与模拟	src/executors/variableText/compile.ts:265:20	parsed	safeParse	DomainCommandSchema.safeParse(mapped)
+命令编译与模拟	src/executors/variableText/compile.ts:266:33	compileChecked	failed	failed('domain_validation_failed', origin, [], diagnosticForRule(command, 'domain_schema'))
+命令编译与模拟	src/executors/variableText/compile.ts:267:74	compileChecked	failed	failed('duplicate_or_conflicting_command', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:270:93	compileChecked	failed	failed('permission_denied', origin)
+命令编译与模拟	src/executors/variableText/compile.ts:277:43	compileChecked	failed	failed('duplicate_or_conflicting_command', origin, [], { ...diagnosticForRule(command, 'domain_schema'), domainRule: 'duplicate_entity_id', commandType: c.type, })
+命令编译与模拟	src/executors/variableText/compile.ts:300:90	compileChecked	failed	failed('duplicate_or_conflicting_command')
+命令编译与模拟	src/executors/variableText/compile.ts:301:77	compileChecked	failed	failed('revision_conflict')
+命令编译与模拟	src/executors/variableText/compile.ts:309:17	value	safeParse	memoryInputSchema.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/compile.ts:310:30	mapMemory	failed	failed('type_mismatch', null, [], diagnosticForSchema(command, value.error))
+命令编译与模拟	src/executors/variableText/entities.ts:25:29	compileEntity	safeParse	IdSchema.safeParse(id.id)
+命令编译与模拟	src/executors/variableText/entities.ts:27:46	compileEntity	failed	failed('unsupported_operation')
+命令编译与模拟	src/executors/variableText/entities.ts:28:19	input	safeParse	StoryPhoneInput.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/entities.ts:30:9	compileEntity	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'domain_schema'))
+命令编译与模拟	src/executors/variableText/entities.ts:38:43	compileEntity	failed	failed('unsupported_operation')
+命令编译与模拟	src/executors/variableText/entities.ts:41:19	value	safeParse	object.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/entities.ts:42:32	compileEntity	failed	failed('type_mismatch')
+命令编译与模拟	src/executors/variableText/entities.ts:50:19	value	safeParse	object.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/entities.ts:51:32	compileEntity	failed	failed('type_mismatch', null, [], diagnosticForObject(command))
+命令编译与模拟	src/executors/variableText/entities.ts:54:45	compileEntity	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'path_identity'))
+命令编译与模拟	src/executors/variableText/entities.ts:62:101	compileEntity	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'schema_constraint'))
+命令编译与模拟	src/executors/variableText/entities.ts:65:69	compileEntity	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'schema_constraint'))
+命令编译与模拟	src/executors/variableText/entities.ts:69:14	compileEntity	failed	failed('unsupported_path')
+命令编译与模拟	src/executors/variableText/entities.ts:72:18	parsed	safeParse	DomainCommandSchema.safeParse(raw)
+命令编译与模拟	src/executors/variableText/entities.ts:73:62	compileEntity	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'domain_schema'))
+命令编译与模拟	src/executors/variableText/index.ts:22:18	simulateVariablePlan	failed	failed('transaction_failed')
+命令编译与模拟	src/executors/variableText/index.ts:28:22	stateCheck	safeParse	GameStateSchema.safeParse(state)
+命令编译与模拟	src/executors/variableText/index.ts:28:71	contextCheck	safeParse	ExecutionContextSchema.safeParse(context)
+命令编译与模拟	src/executors/variableText/index.ts:29:35	simulateChecked	failed	failed('domain_validation_failed')
+命令编译与模拟	src/executors/variableText/index.ts:30:37	simulateChecked	failed	failed('type_mismatch')
+命令编译与模拟	src/executors/variableText/index.ts:32:56	simulateChecked	failed	failed('type_mismatch')
+命令编译与模拟	src/executors/variableText/index.ts:36:12	simulateChecked	failed	failed('revision_conflict')
+命令编译与模拟	src/executors/variableText/index.ts:38:12	simulateChecked	failed	failed('duplicate_or_conflicting_command')
+命令编译与模拟	src/executors/variableText/index.ts:51:81	simulateChecked	throw	throw error;
+命令编译与模拟	src/executors/variableText/index.ts:52:16	simulateChecked	failed	failed('permission_denied', checked.value.origins[index], [], { ...aggregateDomainDiagnostic(error), commandType: 'SaveEvent', valuePath: 'events[id].sceneState', })
+命令编译与模拟	src/executors/variableText/index.ts:69:28	simulateChecked	failed	failed('domain_validation_failed', origin, [], { validationRule:'domain_schema', domainRule:issue.rule, valuePath:issue.valuePath, commandType:writer.type })
+命令编译与模拟	src/executors/variableText/index.ts:72:14	simulateChecked	failed	failed('domain_validation_failed', null, related, aggregateDomainDiagnostic(error))
+命令编译与模拟	src/executors/variableText/index.ts:90:18	simulateChecked	failed	failed(code, origin, [], { ...diagnostic, commandType: command.type })
+命令编译与模拟	src/executors/variableText/index.ts:92:14	simulateChecked	failed	failed(code, null, related, diagnostic)
+命令编译与模拟	src/executors/variableText/index.ts:94:12	simulateChecked	failed	failed('transaction_failed', null, related)
+命令编译与模拟	src/executors/variableText/index.ts:122:7	writesLocationPath	否决返回	return false;
+命令编译与模拟	src/executors/variableText/model.ts:50:3	failed	否决返回	return { ok: false, error: { code, commandIndex: origin?.commandIndex ?? null, source: origin ? structuredClone(origin.source) : null, message: messages[code], relatedCommands: structuredClone([...relatedCommands]), ...…
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:59:80	compileSourceOperation	failed	failed('duplicate_or_conflicting_command')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:63:45	compileSourceOperation	failed	failed('unsupported_operation')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:64:21	changes	safeParse	variableCommandSchemas[0].shape.changes.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:65:34	compileSourceOperation	failed	failed('type_mismatch')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:67:49	compileSourceOperation	safeParse	textInputSchema.safeParse(changes.data[field])
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:67:112	compileSourceOperation	failed	failed('type_mismatch')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:73:9	compileSourceOperation	failed	failed('entity_not_found', null, [], { ...diagnosticForRule(command, 'domain_schema'), commandType:'UpdateNpc', domainRule:'missing_person' })
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:74:9	compileSourceOperation	failed	failed('unsupported_path')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:78:20	text	safeParse	z.string().trim().min(1).safeParse(command.value)
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:79:33	compileSourceOperation	failed	failed('type_mismatch')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:81:46	compileSourceOperation	failed	failed('entity_not_found')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:84:22	text	safeParse	z.string().trim().min(1).safeParse(command.value)
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:85:35	compileSourceOperation	failed	failed('type_mismatch')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:86:21	compileSourceOperation	failed	failed('unsupported_operation')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:87:19	compileSourceOperation	failed	failed('unsupported_operation')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:90:17	compileSourceOperation	failed	failed('unsupported_path')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:93:25	compileSourceOperation	failed	failed('entity_not_found', null, [], { ...diagnosticForRule(command, 'domain_schema'), commandType:'UpdateNpc', domainRule:'missing_person' })
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:94:45	compileSourceOperation	failed	failed('unsupported_operation')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:97:20	change	safeParse	affinityChangeInput.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:98:33	compileSourceOperation	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'schema_constraint'))
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:105:64	compileSourceOperation	failed	failed('entity_not_found')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:107:18	id	safeParse	z.string().safeParse(command.value)
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:107:79	compileSourceOperation	failed	failed('type_mismatch')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:111:19	compileSourceOperation	failed	failed('unsupported_operation')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:112:19	compileSourceOperation	failed	failed('unsupported_path')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:113:21	checked	safeParse	EquipmentSchema.safeParse(next)
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:113:83	compileSourceOperation	failed	failed('type_mismatch')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:117:27	compileSourceOperation	failed	failed('entity_not_found')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:119:106	compileSourceOperation	failed	failed('invalid_quantity')
+命令编译与模拟	src/executors/variableText/sourceSemantics.ts:122:17	compileSourceOperation	failed	failed('unsupported_path')
+命令编译与模拟	src/executors/variableText/transactions.ts:23:57	target	safeParse	IdSchema.safeParse(second.id)
+命令编译与模拟	src/executors/variableText/transactions.ts:33:32	target	safeParse	IdSchema.safeParse(third.id)
+命令编译与模拟	src/executors/variableText/transactions.ts:46:18	parsed	safeParse	object.safeParse(value)
+命令编译与模拟	src/executors/variableText/transactions.ts:53:52	compileTransaction	failed	failed('unsupported_operation')
+命令编译与模拟	src/executors/variableText/transactions.ts:54:17	value	safeParse	object.safeParse(command.value)
+命令编译与模拟	src/executors/variableText/transactions.ts:55:30	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForObject(command))
+命令编译与模拟	src/executors/variableText/transactions.ts:58:105	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'reserved_field'))
+命令编译与模拟	src/executors/variableText/transactions.ts:62:68	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'path_identity'))
+命令编译与模拟	src/executors/variableText/transactions.ts:66:64	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'path_identity'))
+命令编译与模拟	src/executors/variableText/transactions.ts:70:69	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'domain_schema'))
+命令编译与模拟	src/executors/variableText/transactions.ts:74:69	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'domain_schema'))
+命令编译与模拟	src/executors/variableText/transactions.ts:78:78	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'domain_schema'))
+命令编译与模拟	src/executors/variableText/transactions.ts:82:81	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'domain_schema'))
+命令编译与模拟	src/executors/variableText/transactions.ts:86:72	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'domain_schema'))
+命令编译与模拟	src/executors/variableText/transactions.ts:90:66	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'path_identity'))
+命令编译与模拟	src/executors/variableText/transactions.ts:93:85	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'domain_schema'))
+命令编译与模拟	src/executors/variableText/transactions.ts:97:48	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'reserved_field'))
+命令编译与模拟	src/executors/variableText/transactions.ts:100:48	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'reserved_field'))
+命令编译与模拟	src/executors/variableText/transactions.ts:103:48	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'reserved_field'))
+命令编译与模拟	src/executors/variableText/transactions.ts:108:18	parsed	safeParse	DomainCommandSchema.safeParse(raw)
+命令编译与模拟	src/executors/variableText/transactions.ts:113:12	compileTransaction	failed	failed('type_mismatch', null, [], { validationRule: 'invalid_type', valuePath: `${valuePath}.ownerRef` })
+命令编译与模拟	src/executors/variableText/transactions.ts:114:10	compileTransaction	failed	failed('type_mismatch', null, [], diagnosticForRule(command, 'domain_schema'))
+实体与跨阶段权限	src/domain/entityCandidate.ts:34:18	commandCheck	throw	throw new CommandDataError(error, commands.indexOf(command), command.type);
+实体与跨阶段权限	src/domain/entityCandidate.ts:35:5	commandCheck	throw	throw error;
+实体与跨阶段权限	src/domain/entityCandidate.ts:37:35	checkEntityCommands	commandCheck	commandCheck(command, allowed.has(command.type), 'STAGE_PERMISSION', '人物与实体阶段命令越权')
+实体与跨阶段权限	src/domain/entityCandidate.ts:41:5	checkPerson	commandCheck	commandCheck(command, Object.hasOwn(entities.npc, id), 'ENTITY_PERSON_MISSING', '人物引用不存在')
+实体与跨阶段权限	src/domain/entityCandidate.ts:43:5	checkLocation	commandCheck	commandCheck(command, Object.hasOwn(entities.locations, id), 'ENTITY_LOCATION_MISSING', '地点引用不存在')
+实体与跨阶段权限	src/domain/entityCandidate.ts:44:3	checkEntityCommands	requireData	requireData(new Set(commands.map(command => command.commandId)).size === commands.length, 'DUPLICATE_COMMAND', '候选命令 ID 重复')
+实体与跨阶段权限	src/domain/entityCandidate.ts:47:7	checkEntityCommands	requireData	requireData(!people.has(command.npc.id), 'DUPLICATE_ID', '新建人物 ID 重复')
+实体与跨阶段权限	src/domain/entityCandidate.ts:49:7	checkEntityCommands	commandCheck	commandCheck(command, ids.has(command.npc.id), 'ENTITY_CONTACT_PERMISSION', '新人物须列入本回合接触名单')
+实体与跨阶段权限	src/domain/entityCandidate.ts:53:7	checkEntityCommands	commandCheck	commandCheck(command, people.has(command.npcId), 'ENTITY_PERSON_MISSING', '人物引用不存在')
+实体与跨阶段权限	src/domain/entityCandidate.ts:54:7	checkEntityCommands	commandCheck	commandCheck(command, ids.has(command.npcId) || mentionOnly, 'ENTITY_CONTACT_PERMISSION', '人物不在本回合接触名单中')
+实体与跨阶段权限	src/domain/entityCandidate.ts:63:11	checkEntityCommands	requireData	requireData(actor?.kind === 'npc' && actor.id === command.npc.id, 'NOT_FOUND', '场外任务引用或归属无效')
+实体与跨阶段权限	src/domain/entityCandidate.ts:73:9	checkEntityCommands	requireData	requireData(!seen.has(parent), 'LOCATION_CYCLE', '地点层级存在环')
+实体与跨阶段权限	src/domain/entityCandidate.ts:85:9	checkEntityCommands	requireData	requireData(!member.departmentId || departments.has(member.departmentId), 'NOT_FOUND', '成员所属部门不存在')
+实体与跨阶段权限	src/domain/entityCandidate.ts:89:9	checkEntityCommands	requireData	requireData(actor?.kind === 'organization' && actor.id === org.id, 'NOT_FOUND', '组织任务引用或归属无效')
+实体与跨阶段权限	src/domain/entityCandidate.ts:92:37	checkEntityCommands	requireData	requireData(ref.organizationId !== org.id && Object.hasOwn(entities.organizations, ref.organizationId), 'NOT_FOUND', '组织引用不存在')
+实体与跨阶段权限	src/domain/entityCandidate.ts:103:7	checkEntityCommands	commandCheck	commandCheck(command, ref.npcId !== command.npcId, 'ENTITY_RELATION_SELF', '人物关系不能引用自身')
+实体与跨阶段权限	src/domain/entityCandidate.ts:112:30	checkEntityCommands	requireData	requireData(people.has(id), 'ENTITY_CONTACT_MISSING', '接触名单中的人物不存在')
+实体与跨阶段权限	src/domain/entityCandidate.ts:140:70	assertTaskActors	throw	throw new EntityDependencyError('isolated_actor_permission');
+实体与跨阶段权限	src/domain/entityCandidate.ts:145:78	assertTaskActors	throw	throw new EntityDependencyError('isolated_actor_permission');
+实体与跨阶段权限	src/domain/entityCandidate.ts:164:63	checkSceneEventDependencies	throw	throw error;
+实体与跨阶段权限	src/domain/entityCandidate.ts:167:76	checkSceneEventDependencies	throw	throw new EntityDependencyError('isolated_actor_permission');
+实体与跨阶段权限	src/domain/entityCandidate.ts:168:7	checkSceneEventDependencies	throw	throw error;
+实体与跨阶段权限	src/domain/entityCandidate.ts:174:3	assertWorldEntityDependencies	assertEntityDependencies	assertEntityDependencies(effective.removedIds, commands)
+实体与跨阶段权限	src/domain/entityCandidate.ts:175:3	assertWorldEntityDependencies	assertTaskActors	assertTaskActors(effective.lostWorldActors, commands, tasks)
+实体与跨阶段权限	src/domain/entityCandidate.ts:187:94	optionalOrphanUpdate	否决返回	return false;
+实体与跨阶段权限	src/domain/entityCandidate.ts:196:65	assertEntityDependencies	throw	throw new EntityDependencyError('isolated_reference');
+实体与跨阶段权限	src/domain/entityCandidate.ts:200:86	assertEntityDependencies	throw	throw new EntityDependencyError('isolated_identity');
+实体与跨阶段权限	src/domain/entityCandidate.ts:215:3	effectiveEntityCandidate	assertEntityDependencies	assertEntityDependencies(removedIds, scene)
+实体与跨阶段权限	src/domain/entityCandidate.ts:229:17	effectiveEntityCandidate	parse	Date.parse(time)
+实体与跨阶段权限	src/domain/entityCandidate.ts:229:36	effectiveEntityCandidate	parse	Date.parse(clock)
+实体与跨阶段权限	src/domain/entityCandidate.ts:241:5	effectiveEntityCandidate	assertEntityDependencies	assertEntityDependencies(removedIds, [...commands, ...scene])
+实体与跨阶段权限	src/domain/entityCandidate.ts:249:51	effectiveEntityCandidate	throw	throw error;
+实体与跨阶段权限	src/domain/entityCandidate.ts:256:69	effectiveEntityCandidate	throw	throw error;
+实体与跨阶段权限	src/domain/entityCandidate.ts:263:9	effectiveEntityCandidate	assertTaskActors	assertTaskActors(lostSceneActors, scene)
+实体与跨阶段权限	src/domain/entityCandidate.ts:264:9	effectiveEntityCandidate	checkSceneEventDependencies	checkSceneEventDependencies(state, draft, prior, projection, scene, lostSceneActors)
+实体与跨阶段权限	src/domain/entityCandidate.ts:280:18	effectiveEntityCandidate	throw	throw new EntityDependencyError(sources.length ? 'ambiguous_scene_location' : 'unattributed_scene_location');
+实体与跨阶段权限	src/domain/entityCandidate.ts:296:7	sceneAndEntityCommands	requireData	requireData(!initial || Object.keys(command.changes).every(field => !Object.hasOwn(initial, field)), 'STAGE_PERMISSION', '现场阶段不能覆盖本回合新组织已写入的字段')
+实体与跨阶段权限	src/domain/entityCandidate.ts:300:7	sceneAndEntityCommands	requireData	requireData(command.faction?.action === 'bind' && command.relation === created.get(command.organizationId)!.protagonistRelation, 'STAGE_PERMISSION', '现场阶段不能覆盖本回合新组织已记录的主角关系')
+实体与跨阶段权限	src/domain/entityDependencyError.ts:4:3	module	公开原因枚举	isolated_reference: '命令引用了已隔离的实体'
+实体与跨阶段权限	src/domain/entityDependencyError.ts:5:3	module	公开原因枚举	isolated_identity: '命令使用了已隔离实体的 ID'
+实体与跨阶段权限	src/domain/entityDependencyError.ts:6:3	module	公开原因枚举	isolated_actor_permission: '候选隔离后，原有参与者或任务交接失去权限'
+实体与跨阶段权限	src/domain/entityDependencyError.ts:7:3	module	公开原因枚举	ambiguous_scene_location: '多条仍有效的人物命令可能造成地点冲突'
+实体与跨阶段权限	src/domain/entityDependencyError.ts:8:3	module	公开原因枚举	unattributed_scene_location: '地点冲突无法定位到人物候选命令'
+实体与跨阶段权限	src/domain/sceneTransitions.ts:33:47	maintainSceneTransition	throw	throw new SceneLocationError(command.npcId);
+时钟与开局	src/domain/openingInitialization.ts:10:42	OpeningInitialStateSchema	refine	z.strictObject({ weatherText: TextSchema.optional(), environmentText: TextSchema.optional(), cash: MoneySchema.optional(), onlineBalance: MoneySchema.optional(), expectedIncomes: z.array(OpeningExpectedIncomeSchema).max…
+时钟与开局	src/domain/openingInitialization.ts:17:3	initializeOpeningState	requireData	requireData(state.openingInitializationPending && state.turnNumber === 0 && state.revision === 0 && state.journal.length === 0, 'OPENING_INITIALIZATION', '仅新创建且尚未结算的开局可初始化一次')
+时钟与开局	src/domain/openingInitialization.ts:20:5	initializeOpeningState	requireData	requireData(state[field] === '' || state[field] === changes[field], 'INITIAL_VALUE_CONFLICT', '不能覆盖已有明确初始数据')
+时钟与开局	src/domain/openingInitialization.ts:24:5	initializeOpeningState	requireData	requireData(state.economy[account] === null || state.economy[account] === changes[account], 'INITIAL_VALUE_CONFLICT', '不能覆盖已有明确初始数据')
+时钟与开局	src/domain/openingInitialization.ts:30:5	initializeOpeningState	requireData	requireData(!income.expectedAt || Date.parse(income.expectedAt) >= Date.parse(state.worldClock), 'INCOME_TIME', '初始预期收入日期不能早于当前游戏时间')
+时钟与开局	src/domain/openingInitialization.ts:30:39	initializeOpeningState	parse	Date.parse(income.expectedAt)
+时钟与开局	src/domain/openingInitialization.ts:30:72	initializeOpeningState	parse	Date.parse(state.worldClock)
+时钟与开局	src/domain/openingTime.ts:22:3	chinaCalendar	parse	GameTimeSchema.parse(time)
+时钟与开局	src/domain/openingTime.ts:23:26	chinaCalendar	parse	Date.parse(time)
+时钟与开局	src/domain/openingTime.ts:30:18	parsed	safeParse	OpeningTimeSchema.safeParse(raw)
+时钟与开局	src/domain/openingTime.ts:31:3	parseOpeningTimeFact	requireStoryData	requireStoryData(parsed.success, 'OPENING_TIME', '开局时间格式或日历日期无效', { storyRule: 'opening_format', fieldPath: storyFieldPath(['openingTime', ...(parsed.success ? [] : parsed.error.issues[0]?.path ?? [])]) })
+时钟与开局	src/domain/openingTime.ts:34:3	parseOpeningTimeFact	requireStoryData	requireStoryData(startAt.endsWith('+08:00') && endAt.endsWith('+08:00') && Date.parse(endAt) >= Date.parse(startAt), 'OPENING_TIME', '开局须采用中国标准时间，结束时间不可早于起点。', { storyRule: !startAt.endsWith('+08:00') || !endAt.endsWith…
+时钟与开局	src/domain/openingTime.ts:34:78	parseOpeningTimeFact	parse	Date.parse(endAt)
+时钟与开局	src/domain/openingTime.ts:34:99	parseOpeningTimeFact	parse	Date.parse(startAt)
+时钟与开局	src/domain/openingTime.ts:37:3	parseOpeningTimeFact	requireStoryData	requireStoryData(chinaCalendar(startAt).year >= 1, 'OPENING_TIME', '开局年份必须是合法公历年份', { storyRule: 'opening_year' })
+时钟与开局	src/domain/openingTime.ts:38:3	parseOpeningTimeFact	requireStoryData	requireStoryData(Date.parse(startAt) !== Date.parse(pendingOpeningClock), 'OPENING_TIME', '不能使用待定时钟占位值', { storyRule: 'opening_format' })
+时钟与开局	src/domain/openingTime.ts:38:20	parseOpeningTimeFact	parse	Date.parse(startAt)
+时钟与开局	src/domain/openingTime.ts:38:44	parseOpeningTimeFact	parse	Date.parse(pendingOpeningClock)
+时钟与开局	src/domain/openingTime.ts:43:3	openingTimeSelection	requireStoryData	requireStoryData(draft.turnKind === 'opening' && state.turnNumber === 0, 'OPENING_TIME', '待定时钟只能用于新开局', { storyRule: 'opening_context' })
+时钟与开局	src/domain/openingTime.ts:48:5	openingTimeSelection	requireStoryData	requireStoryData(clocks.length <= 2, 'OPENING_TIME', '开局只需给出本幕起点与终点', { storyRule: 'opening_duplicate' })
+时钟与开局	src/domain/openingTime.ts:52:3	openingTimeSelection	requireStoryData	requireStoryData(!draft.story?.variableGuide.some((entry) => entry.group === 'time' && entry.subjectHint?.startsWith('time:') && entry.subjectHint !== 'time:opening'), 'OPENING_TIME', '待定开局不能混用普通回合的时间停止或历史回顾协议', { story…
+时钟与开局	src/domain/openingTime.ts:55:3	openingTimeSelection	requireStoryData	requireStoryData(entries.length === 1, 'OPENING_TIME', '开局尚无可提交的时间。可启用变量管理，按已选正文确定时间。', { storyRule: entries.length === 0 ? 'opening_missing' : 'opening_duplicate' })
+时钟与开局	src/domain/openingTime.ts:57:15	openingTimeSelection	parse	JSON.parse(entries[0].observedFact)
+时钟与开局	src/domain/openingTime.ts:57:62	openingTimeSelection	requireStoryData	requireStoryData(false, 'OPENING_TIME', '开局时间不是合法JSON', { storyRule: 'opening_json' })
+时钟与开局	src/domain/timePreflight.ts:39:24	calendarIntent	parse	Date.parse(clock)
+时钟与开局	src/domain/timePreflight.ts:48:15	now	parse	Date.parse(clock)
+时钟与开局	src/domain/timePreflight.ts:77:19	timeIntent	safeParse	GameTimeSchema.safeParse(iso[0])
+时钟与开局	src/domain/timePreflight.ts:77:69	timeIntent	parse	Date.parse(iso[0])
+时钟与开局	src/domain/timePreflight.ts:82:12	timeIntent	safeParse	GameTimeSchema.safeParse(value)
+时钟与开局	src/domain/timePreflight.ts:82:61	timeIntent	parse	Date.parse(value)
+时钟与开局	src/domain/timePreflight.ts:104:3	timePreflight	requireData	requireData(!state.openingTimePending, 'OPENING_TIME', '尚未确定开局时间，不能执行普通时间预检')
+时钟与开局	src/domain/timePreflight.ts:110:7	timePreflight	parse	Date.parse(event.startAt)
+时钟与开局	src/domain/timePreflight.ts:110:35	timePreflight	parse	Date.parse(end)
+时钟与开局	src/domain/timePreflight.ts:113:23	timePreflight	parse	Date.parse(event.startAt)
+时钟与开局	src/domain/timePreflight.ts:113:52	timePreflight	parse	Date.parse(state.worldClock)
+时钟与开局	src/domain/timePreflight.ts:114:33	timePreflight	parse	Date.parse(event.estimatedEndAt)
+时钟与开局	src/domain/timePreflight.ts:114:69	timePreflight	parse	Date.parse(state.worldClock)
+时钟与开局	src/domain/timePreflight.ts:114:101	timePreflight	parse	Date.parse(event.estimatedEndAt)
+时钟与开局	src/domain/timePreflight.ts:114:137	timePreflight	parse	Date.parse(end)
+时钟与开局	src/domain/timePreflight.ts:118:61	timePreflight	parse	Date.parse(guide.observedFact)
+时钟与开局	src/domain/timePreflight.ts:118:96	timePreflight	parse	Date.parse(triggerAt)
+时钟与开局	src/domain/timePreflight.ts:130:29	timePreflight	parse	Date.parse(a.at)
+时钟与开局	src/domain/timePreflight.ts:130:48	timePreflight	parse	Date.parse(b.at)
+时钟与开局	src/domain/timePreflight.ts:146:3	historicalPerspective	requireData	requireData(records.length === 1, 'TIME_PREFLIGHT', '历史视角声明无效')
+时钟与开局	src/domain/timePreflight.ts:148:15	historicalPerspective	parse	JSON.parse(records[0].observedFact)
+时钟与开局	src/domain/timePreflight.ts:148:62	historicalPerspective	requireData	requireData(false, 'TIME_PREFLIGHT', '历史视角声明不是合法JSON')
+时钟与开局	src/domain/timePreflight.ts:149:18	parsed	safeParse	HistoricalPerspectiveSchema.safeParse(raw)
+时钟与开局	src/domain/timePreflight.ts:150:3	historicalPerspective	requireData	requireData(parsed.success, 'TIME_PREFLIGHT', '历史视角必须是玩家明确要求的纯过去回顾')
+时钟与开局	src/domain/timePreflight.ts:152:3	historicalPerspective	requireData	requireData(npc && proof.npcId !== state.protagonist.id && [npc.id, npc.name, ...npc.aliases].some((name) => proof.perspectiveRequest.includes(name)) && proof.perspectiveRequest !== proof.pastRequest && draft.userInput.…
+时钟与开局	src/domain/timePreflight.ts:157:3	historicalPerspective	requireData	requireData(draft.story?.variableGuideRaw !== undefined || !draft.story?.variableGuide.some((guide) => guide.group === 'time' && guide.subjectHint?.startsWith('time:') && guide.subjectHint !== 'time:retrospective'), 'TI…
+时钟与开局	src/domain/timePreflight.ts:178:3	timeOutcome	requireData	requireData(guides.length === 1, 'TIME_PREFLIGHT', '时间结果不唯一')
+时钟与开局	src/domain/timePreflight.ts:179:33	at	parse	Date.parse(guide.observedFact)
+时钟与开局	src/domain/timePreflight.ts:180:3	timeOutcome	requireData	requireData(GameTimeSchema.safeParse(guide.observedFact).success && at >= Date.parse(plan.from), 'TIME_PREFLIGHT', '时间结果非法或倒退')
+时钟与开局	src/domain/timePreflight.ts:180:15	timeOutcome	safeParse	GameTimeSchema.safeParse(guide.observedFact)
+时钟与开局	src/domain/timePreflight.ts:180:77	timeOutcome	parse	Date.parse(plan.from)
+时钟与开局	src/domain/timePreflight.ts:183:5	timeOutcome	requireData	requireData(end && at <= Date.parse(end) && plan.candidates.some((candidate) => guide.subjectHint === `time:interrupt:${candidate.id}` && at === Date.parse(candidate.at)), 'TIME_PREFLIGHT', '中断事件已失效或不具备触达条件')
+时钟与开局	src/domain/timePreflight.ts:183:30	timeOutcome	parse	Date.parse(end)
+时钟与开局	src/domain/timePreflight.ts:183:150	timeOutcome	parse	Date.parse(candidate.at)
+时钟与开局	src/domain/timePreflight.ts:185:8	timeOutcome	requireData	requireData(guide.subjectHint === 'time:end' || guide.subjectHint === 'time:pause', 'TIME_PREFLIGHT', '未知时间结果类型')
+时钟与开局	src/domain/timePreflight.ts:202:5	validateTimeCommands	requireData	requireData(!historicalPerspective(state, draft), 'TIME_PREFLIGHT', '纯历史回顾不能初始化当前世界时钟')
+时钟与开局	src/domain/timePreflight.ts:203:5	validateTimeCommands	requireStoryData	requireStoryData(openingTimeSelection(state, draft, commands), 'OPENING_TIME', '请在变量命令中给出本幕实际开局时钟', { storyRule: 'opening_missing' })
+时钟与开局	src/domain/timePreflight.ts:208:5	validateTimeCommands	requireStoryData	requireStoryData(commands.filter((c) => c.type === 'SetWorldClock').every((c) => Date.parse(c.worldClock) === Date.parse(opening.endAt)), 'OPENING_TIME', '变量时钟与Story开局候选冲突', { storyRule: 'opening_clock_conflict' })
+时钟与开局	src/domain/timePreflight.ts:208:86	validateTimeCommands	parse	Date.parse(c.worldClock)
+时钟与开局	src/domain/timePreflight.ts:208:115	validateTimeCommands	parse	Date.parse(opening.endAt)
+时钟与开局	src/domain/timePreflight.ts:213:5	validateTimeCommands	requireData	requireData(commands.every((command) => command.type === 'SetWorldClock' && Date.parse(command.worldClock) === Date.parse(state.worldClock)), 'TIME_PREFLIGHT', '历史回顾不能更改当前世界或时钟')
+时钟与开局	src/domain/timePreflight.ts:213:81	validateTimeCommands	parse	Date.parse(command.worldClock)
+时钟与开局	src/domain/timePreflight.ts:213:116	validateTimeCommands	parse	Date.parse(state.worldClock)
+时钟与开局	src/domain/timePreflight.ts:221:5	validateTimeCommands	requireData	requireData(commands.filter(c=>c.type==='SetWorldClock').every(c=>Date.parse(c.worldClock)===Date.parse(outcome.at)), 'TIME_PREFLIGHT','变量时钟与Story实际暂停时间冲突')
+时钟与开局	src/domain/timePreflight.ts:221:71	validateTimeCommands	parse	Date.parse(c.worldClock)
+时钟与开局	src/domain/timePreflight.ts:221:98	validateTimeCommands	parse	Date.parse(outcome.at)
+时钟与开局	src/domain/timePreflight.ts:226:5	validateTimeCommands	requireData	requireData(!outcome || commands.filter((c) => c.type === 'SetWorldClock').every((c) => Date.parse(c.worldClock) <= Date.parse(outcome.at)), 'TIME_PREFLIGHT', '时钟越过实际中断停止点')
+时钟与开局	src/domain/timePreflight.ts:226:93	validateTimeCommands	parse	Date.parse(c.worldClock)
+时钟与开局	src/domain/timePreflight.ts:226:121	validateTimeCommands	parse	Date.parse(outcome.at)
+时钟与开局	src/domain/timePreflight.ts:233:3	validateHistoricalWorld	requireData	requireData(result.worldCommands.every(command => command.type === 'RecordHistory') && [result.taskCommands, result.eventCommands, result.visibleHooks].every(entries => entries.length === 0), 'TIME_PREFLIGHT', '纯历史视角不能执…
+终态和领域命令	src/domain/commands.ts:26:23	positiveMoney	refine	MoneySchema.refine((amount) => amount > 0, '金额必须为正')
+终态和领域命令	src/domain/commands.ts:78:3	newEntity	requireData	requireData(!allEntityIds(s).includes(id), 'DUPLICATE_ID', `实体 ID 已存在：${id}`)
+终态和领域命令	src/domain/commands.ts:82:3	balance	requireData	requireData(old !== null, 'UNKNOWN_BALANCE', '余额未定，不能执行交易')
+终态和领域命令	src/domain/commands.ts:84:3	balance	requireData	requireData(Number.isSafeInteger(next) && next >= 0, 'INSUFFICIENT_FUNDS', '资金不足或金额超出安全范围')
+终态和领域命令	src/domain/commands.ts:88:3	ownedByProtagonist	requireData	requireData(ref?.kind === 'protagonist' && ref.id === s.protagonist.id, 'OWNERSHIP', '购买对象必须归主角持有')
+终态和领域命令	src/domain/commands.ts:122:7	apply	requireData	requireData(c.from !== c.to, 'SAME_ACCOUNT', '内部转账需要两个不同账户')
+终态和领域命令	src/domain/commands.ts:126:7	apply	requireData	requireData(Date.parse(c.income.receivedAt) <= Date.parse(s.worldClock), 'FUTURE_INCOME', '未来收入不能提前入账')
+终态和领域命令	src/domain/commands.ts:126:19	apply	parse	Date.parse(c.income.receivedAt)
+终态和领域命令	src/domain/commands.ts:126:54	apply	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/commands.ts:130:7	apply	requireData	requireData(c.debt.principal === c.debt.outstanding, 'DEBT_AMOUNT', '新借款本金与未偿本金不一致')
+终态和领域命令	src/domain/commands.ts:134:7	apply	requireData	requireData(debt && debt.status === 'active' && debt.outstanding !== null && debt.outstanding >= c.amount, 'DEBT_AMOUNT', '债务不存在、未定或还款金额过大')
+终态和领域命令	src/domain/commands.ts:143:9	apply	requireData	requireData(c.npc.gender === 'female' && (c.npc.age === undefined || c.npc.age >= 18), 'NPC_KIND', '仅重要成年女性 NPC 可持有私密档案')
+终态和领域命令	src/domain/commands.ts:147:7	apply	requireData	requireData(!Object.values(s.npc).some((npc) => npc.identityKey === c.npc.identityKey), 'DUPLICATE_NPC', 'NPC 稳定身份已存在')
+终态和领域命令	src/domain/commands.ts:148:7	apply	requireData	requireData(!Object.values(s.npc).some((npc) => npc.aliases.includes(c.npc.name) || c.npc.aliases.includes(npc.name) || npc.aliases.some((alias) => c.npc.aliases.includes(alias)) || (npc.id === s.initialCompanionId && n…
+终态和领域命令	src/domain/commands.ts:152:25	apply	parse	NpcSchema.parse(c.npc.kind === 'special' ? { ...c.npc, memories: [...c.npc.memories, ...(c.npc.longTermMemories ?? [])], longTermMemories: [] } : c.npc)
+终态和领域命令	src/domain/commands.ts:158:7	apply	requireData	requireData(s.npc[c.npcId], 'NOT_FOUND', '联系人不存在')
+终态和领域命令	src/domain/commands.ts:164:7	apply	requireData	requireData(item && (c.from === null ? item.ownerRef === undefined : fingerprint(item.ownerRef) === fingerprint(c.from)), 'OWNERSHIP', '物品前持有人不符')
+终态和领域命令	src/domain/commands.ts:172:7	apply	requireData	requireData(s.turnNumber > 0, 'OPENING_INITIALIZATION', '开局天气与环境须通过开局初始化写入')
+终态和领域命令	src/domain/commands.ts:176:7	apply	requireData	requireData(Date.parse(c.worldClock) >= Date.parse(s.worldClock), 'TIME_REVERSED', '游戏时间不可倒退')
+终态和领域命令	src/domain/commands.ts:176:19	apply	parse	Date.parse(c.worldClock)
+终态和领域命令	src/domain/commands.ts:176:47	apply	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/commands.ts:181:7	apply	requireData	requireData(!old || !['resolved', 'cancelled'].includes(old.status) || fingerprint(old) === fingerprint(c.event), 'TERMINAL_EVENT', '已结案或取消事件不能再次变更')
+终态和领域命令	src/domain/commands.ts:185:7	apply	requireData	requireData(previous?.status !== 'acknowledged' || sameEntry, 'EVENT_ENTRY', '已收悉的回执不可改写')
+终态和领域命令	src/domain/commands.ts:187:9	apply	requireData	requireData(acknowledgedReceipts.has(c.commandId) && (old?.entryIntent === 'notification' || (old?.entryIntent === undefined && old?.eventKind === 'sub' && previous?.status === 'presented' && entry.recoverySource === 'p…
+终态和领域命令	src/domain/commands.ts:201:7	apply	requireData	requireData(c.task.dueAt || c.task.completionCondition?.trim(),'TASK_PLAN','任务新写入需要截止时间或完成条件')
+终态和领域命令	src/domain/commands.ts:204:7	apply	requireData	requireData(!old || !['completed', 'cancelled'].includes(old.status) || fingerprint(old) === fingerprint(c.task), 'TERMINAL_TASK', '已完成或取消任务不能再次变更')
+终态和领域命令	src/domain/commands.ts:210:7	apply	requireData	requireData(!c.organization.protagonistKnown?.length, 'ORGANIZATION_KNOWLEDGE', '主角已知条目只能用RecordOrgKnowledge逐条记录')
+终态和领域命令	src/domain/commands.ts:211:7	apply	requireData	requireData(!Object.values(s.organizations).some(org => org.kind === c.organization.kind && org.name === c.organization.name), 'DUPLICATE_ORGANIZATION', '同类组织名称已存在，应复用稳定ID')
+终态和领域命令	src/domain/commands.ts:215:7	apply	requireData	requireData(old, 'NOT_FOUND', '组织不存在')
+终态和领域命令	src/domain/commands.ts:216:7	apply	requireData	requireData(s.revision === c.expectedRevision, 'ENTITY_CONFLICT', '组织更新版本冲突')
+终态和领域命令	src/domain/commands.ts:217:7	apply	requireData	requireData(Object.keys(c.changes).every(key => organizationChangeFields[old.kind].includes(key)), 'ORGANIZATION_FIELD', '字段不属于该类组织')
+终态和领域命令	src/domain/commands.ts:218:41	apply	requireData	requireData(!Object.values(s.organizations).some(org => org.id !== old.id && org.kind === old.kind && org.name === c.changes.name), 'DUPLICATE_ORGANIZATION', '同类组织名称已存在')
+终态和领域命令	src/domain/commands.ts:220:7	apply	requireData	requireData(!financial || c.financialBasis, 'ORGANIZATION_FINANCE', '组织金额更新需要结构化时间与依据说明')
+终态和领域命令	src/domain/commands.ts:221:29	apply	requireData	requireData(Date.parse(c.financialBasis.at) <= Date.parse(s.worldClock), 'FUTURE_ORGANIZATION_FINANCE', '组织财务依据时间不能晚于当前游戏时间')
+终态和领域命令	src/domain/commands.ts:221:41	apply	parse	Date.parse(c.financialBasis.at)
+终态和领域命令	src/domain/commands.ts:221:76	apply	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/commands.ts:237:33	apply	parse	OrganizationSchema.parse({ ...old, ...changes })
+终态和领域命令	src/domain/commands.ts:242:7	apply	requireData	requireData(org, 'NOT_FOUND', '组织不存在')
+终态和领域命令	src/domain/commands.ts:249:7	apply	requireData	requireData(org, 'NOT_FOUND', '组织不存在')
+终态和领域命令	src/domain/commands.ts:250:7	apply	requireData	requireData(!(org.protagonistKnown ?? []).some(row => row.id === c.entry.id), 'DUPLICATE_ORGANIZATION_KNOWLEDGE', '已知条目ID重复')
+终态和领域命令	src/domain/commands.ts:251:7	apply	requireData	requireData(Date.parse(c.entry.learnedAt) <= Date.parse(s.worldClock), 'ORGANIZATION_KNOWLEDGE', '得知时间不能晚于当前游戏时间')
+终态和领域命令	src/domain/commands.ts:251:19	apply	parse	Date.parse(c.entry.learnedAt)
+终态和领域命令	src/domain/commands.ts:251:52	apply	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/commands.ts:270:3	applyFactionBinding	requireData	requireData(current?.organizationId === organizationId, 'FACTION_BINDING', '主角当前不以该组织为主势力')
+终态和领域命令	src/domain/commands.ts:284:3	projectEntityChanges	requireData	requireData(family.length <= 1, 'HAREM_BATCH', '同阶段只能提交一组家庭变更')
+终态和领域命令	src/domain/commands.ts:289:39	projectEntityChanges	throw	throw new CommandDataError(error, commands.indexOf(command), command.type);
+终态和领域命令	src/domain/commands.ts:290:7	projectEntityChanges	throw	throw error;
+终态和领域命令	src/domain/commands.ts:301:19	current	parse	GameStateSchema.parse(state)
+终态和领域命令	src/domain/commands.ts:302:3	commitCommands	requireData	requireData(!current.openingTimePending, 'OPENING_TIME', '开局时间待确认，不能将内部占位时钟用于命令执行')
+终态和领域命令	src/domain/commands.ts:303:3	commitCommands	parse	IdSchema.parse(turnId)
+终态和领域命令	src/domain/commands.ts:304:3	commitCommands	parse	CountSchema.parse(expectedRevision)
+终态和领域命令	src/domain/commands.ts:305:18	parsed	parse	z.array(DomainCommandSchema).parse([...commands, ...worldCommands])
+终态和领域命令	src/domain/commands.ts:306:3	commitCommands	requireData	requireData(new Set(parsed.map((c) => c.commandId)).size === parsed.length, 'DUPLICATE_COMMAND', '同批命令 ID 重复')
+终态和领域命令	src/domain/commands.ts:310:5	fresh	requireData	requireData(prior.fingerprint === fingerprint(command), 'COMMAND_CONFLICT', '相同命令 ID 的内容发生变化')
+终态和领域命令	src/domain/commands.ts:311:5	fresh	否决返回	return false;
+终态和领域命令	src/domain/commands.ts:314:3	commitCommands	requireData	requireData(current.revision === expectedRevision, 'REVISION_CONFLICT', '存档版本已变化，请重新读取')
+终态和领域命令	src/domain/commands.ts:321:3	commitCommands	requireData	requireData(household.length <= 1 && background.length <= 1, 'HAREM_BATCH', '同一批次每个阶段只能提交一组家庭变更')
+终态和领域命令	src/domain/commands.ts:326:39	execute	throw	throw new CommandDataError(error, parsed.indexOf(command), command.type);
+终态和领域命令	src/domain/commands.ts:327:7	execute	throw	throw error;
+终态和领域命令	src/domain/commands.ts:351:10	commitCommands	parse	GameStateSchema.parse(current)
+终态和领域命令	src/domain/common.ts:4:25	IdSchema	refine	z.string().min(1).max(128) .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$/) .refine((id) => !['__proto__', 'prototype', 'constructor'].includes(id))
+终态和领域命令	src/domain/common.ts:11:31	GameTimeSchema	refine	z.iso.datetime({ offset: true }).refine( (time) => Number.isFinite(Date.parse(time)), '无效游戏时间', )
+终态和领域命令	src/domain/common.ts:12:29	GameTimeSchema	parse	Date.parse(time)
+终态和领域命令	src/domain/common.ts:21:26	IdsSchema	refine	z.array(IdSchema).refine((ids) => new Set(ids).size === ids.length, '重复引用')
+终态和领域命令	src/domain/common.ts:23:10	entityTable	refine	z.record(IdSchema, schema).refine( (table) => Object.entries(table).every(([id, value]) => id === value.id), '实体键与 ID 不一致', )
+终态和领域命令	src/domain/common.ts:43:19	requireData	throw	throw new DataError(code, message);
+终态和领域命令	src/domain/drafts.ts:27:50	module	refine	CountSchema.refine((n) => n > 0)
+终态和领域命令	src/domain/drafts.ts:32:31	RequestedStagesSchema	refine	z.array(StageSchema).refine((stages) => new Set(stages).size === stages.length, '补算阶段重复')
+终态和领域命令	src/domain/drafts.ts:42:21	draftSchema	superRefine	z.strictObject({ saveId: IdSchema, turnId: IdSchema, baseSaveRevision: CountSchema, draftRevision: CountSchema, phonePending: ChatPending.optional(), phoneFreeze: ChatFreeze.optional(), storyRevision: CountSchema, turnK…
+终态和领域命令	src/domain/drafts.ts:73:59	check	addIssue	ctx.addIssue({ code: 'custom', message })
+终态和领域命令	src/domain/drafts.ts:74:35	draftSchema	check	check(draft.turnKind === 'regular' && (draft.userInput || (!draft.storyRevision && !draft.executionRevision && !draft.failures.length)), '待结算聊天需要普通待输入回合或绑定行动')
+终态和领域命令	src/domain/drafts.ts:75:75	draftSchema	check	check(draft.turnKind === 'regular' && Boolean(draft.userInput) && sameChatFreeze(draft.phonePending ?? [], draft.phoneFreeze), '私聊冻结清单与待结算操作不一致')
+终态和领域命令	src/domain/drafts.ts:76:41	draftSchema	check	check( draft.turnKind === 'regular' && draft.stageStatus.story === 'ready' && draft.useVariableStage && draft.useWorldStage && recoveryMatchesDraft(draft.legacyNotificationRecovery,draft), '旧通知恢复授权引用过期的正文或回合')
+终态和领域命令	src/domain/drafts.ts:80:5	draftSchema	check	check(!draft.story, '已有完整正文时不能保留截断正文')
+终态和领域命令	src/domain/drafts.ts:81:5	draftSchema	check	check(draft.storyPartial.storyRevision === draft.storyRevision, '截断正文引用旧正文版本')
+终态和领域命令	src/domain/drafts.ts:83:27	draftSchema	check	check(draft.story, '文学归属需要对应的正文候选')
+终态和领域命令	src/domain/drafts.ts:84:20	draftSchema	check	check(draft.story.turnKind === draft.turnKind, '正文回合类型不符')
+终态和领域命令	src/domain/drafts.ts:85:3	draftSchema	check	check(draft.stageStatus.story !== 'ready' || draft.story, '正文未完成')
+终态和领域命令	src/domain/drafts.ts:90:5	draftSchema	check	check(enabled ? draft.stageStatus[stage] !== 'skipped' : draft.stageStatus[stage] === 'skipped' && !candidate, '运行开关与阶段状态不符')
+终态和领域命令	src/domain/drafts.ts:91:48	draftSchema	check	check(enabled, '补算阶段必须启用')
+终态和领域命令	src/domain/drafts.ts:92:5	draftSchema	check	check(draft.stageRequestRevisions[stage] <= draft.executionRevision, '阶段请求版本超前')
+终态和领域命令	src/domain/drafts.ts:95:7	draftSchema	check	check(!candidate && draft.story && cached.storyRevision === draft.storyRevision, '缓存引用过期正文或与当前候选重复')
+终态和领域命令	src/domain/drafts.ts:96:7	draftSchema	check	check(cached.requestRevision === draft.stageRequestRevisions[stage], '缓存引用过期阶段请求')
+终态和领域命令	src/domain/drafts.ts:97:7	draftSchema	check	check(cached.validation === (stage === 'entities' ? 'structural' : 'validated'), '仅成功的候选可以缓存')
+终态和领域命令	src/domain/drafts.ts:100:7	draftSchema	check	check(draft.story && candidate.storyRevision === draft.storyRevision, '候选引用旧正文')
+终态和领域命令	src/domain/drafts.ts:101:7	draftSchema	check	check(candidate.requestRevision === draft.stageRequestRevisions[stage], '候选引用过期阶段请求')
+终态和领域命令	src/domain/drafts.ts:102:7	draftSchema	check	check(['preview', 'ready'].includes(draft.stageStatus[stage]), '失败或待执行阶段不能保留候选')
+终态和领域命令	src/domain/drafts.ts:103:49	draftSchema	check	check(candidate.validation === (stage === 'entities' ? 'structural' : 'validated'), '阶段尚未通过校验')
+终态和领域命令	src/domain/drafts.ts:104:12	draftSchema	check	check(!['ready', 'preview'].includes(draft.stageStatus[stage]), '阶段缺少候选')
+终态和领域命令	src/domain/drafts.ts:106:39	draftSchema	check	check(!draft.useEntityStage || Boolean(draft.entities), '缺少已启用的人物与实体候选')
+终态和领域命令	src/domain/drafts.ts:107:24	draftSchema	check	check(draft.variables.basedOnEntityRevision === draft.entities?.candidateRevision, '现场候选引用过期实体')
+终态和领域命令	src/domain/drafts.ts:109:5	draftSchema	check	check(draft.world.basedOnEntityRevision === draft.entities?.candidateRevision, '场外候选引用过期实体')
+终态和领域命令	src/domain/drafts.ts:110:5	draftSchema	check	check(draft.world.basedOnVariableRevision === draft.variables?.candidateRevision, '世界候选依赖已失效变量')
+终态和领域命令	src/domain/drafts.ts:112:7	draftSchema	check	check(draft.world.validation === 'preview' && draft.stageStatus.world === 'preview', '缺失变量时世界只能预览')
+终态和领域命令	src/domain/drafts.ts:131:10	createTurnDraft	parse	TurnDraftSchema.parse({ saveId, baseSaveRevision, turnId, turnKind, userInput, useEntityStage, useVariableStage, useWorldStage, draftRevision: 0, storyRevision: 0, failures: [], stageStatus: { story: 'pending', entities…
+终态和领域命令	src/domain/drafts.ts:141:10	rerollStory	parse	TurnDraftSchema.parse({ ...next, draftRevision: draft.draftRevision + 1, storyRevision: draft.storyRevision + 1, story, storyWriting: writing, inactiveCandidates: undefined, entities: undefined, variables: undefined, wo…
+终态和领域命令	src/domain/drafts.ts:151:19	current	parse	TurnDraftSchema.parse(draft)
+终态和领域命令	src/domain/drafts.ts:152:27	requestedStages	parse	RequestedStagesSchema.min(1).parse(stages)
+终态和领域命令	src/domain/drafts.ts:153:3	startStageAttempt	requireData	requireData(current.story && current.stageStatus.story === 'ready', 'STORY_NOT_READY', '补算需要已选定的正文')
+终态和领域命令	src/domain/drafts.ts:201:10	resetStageCandidates	parse	TurnDraftSchema.parse(next)
+终态和领域命令	src/domain/drafts.ts:205:19	current	parse	TurnDraftSchema.parse(draft)
+终态和领域命令	src/domain/drafts.ts:206:3	configureTurnStages	requireData	requireData(!current.legacyNotificationRecovery || ((config.useVariableStage ?? current.useVariableStage) && (config.useWorldStage ?? current.useWorldStage)), 'LEGACY_RECOVERY_STAGES', '结算旧通知需要主角与现场、场外与网络阶段。')
+终态和领域命令	src/domain/drafts.ts:214:3	validateDraftUpdate	requireData	requireData(next.draftRevision === old.draftRevision + 1, 'DRAFT_CONFLICT', '草稿版本冲突')
+终态和领域命令	src/domain/drafts.ts:215:3	validateDraftUpdate	requireData	requireData(fingerprint(old.phonePending) === fingerprint(next.phonePending) && fingerprint(old.phoneFreeze) === fingerprint(next.phoneFreeze), 'DRAFT_CONFLICT', '私聊清单只能随行动绑定或通过私聊事务更新')
+终态和领域命令	src/domain/drafts.ts:217:5	validateDraftUpdate	requireData	requireData(old[key] === next[key], 'DRAFT_CONTEXT', '同次草稿的输入不可悄然改变')
+终态和领域命令	src/domain/drafts.ts:219:3	validateDraftUpdate	requireData	requireData(fingerprint(next.legacyNotificationRecovery) === fingerprint( next.storyRevision === old.storyRevision ? old.legacyNotificationRecovery : undefined), 'DRAFT_CONTEXT', '只能通过明确确认的旧通知恢复创建授权')
+终态和领域命令	src/domain/drafts.ts:225:5	validateDraftUpdate	requireData	requireData(next.executionRevision === old.executionRevision + 1, 'ATTEMPT_CONFLICT', '执行尝试版本不连续')
+终态和领域命令	src/domain/drafts.ts:227:5	validateDraftUpdate	requireData	requireData(fingerprint(next) === fingerprint(expected), 'ATTEMPT_CONFLICT', '新执行尝试必须保留正文并按依赖清除候选')
+终态和领域命令	src/domain/drafts.ts:231:5	validateDraftUpdate	requireData	requireData(fingerprint(old[key]) === fingerprint(next[key]), 'DRAFT_CONTEXT', '同次执行尝试的运行配置不可悄然改变')
+终态和领域命令	src/domain/drafts.ts:234:5	validateDraftUpdate	requireData	requireData(hasVisibleNarrative(next.story.narrative), 'STORY_NOT_READY', '正文没有可见内容')
+终态和领域命令	src/domain/drafts.ts:235:3	validateDraftUpdate	requireData	requireData(next.storyRevision === old.storyRevision || next.storyRevision === old.storyRevision + 1, 'STORY_CONFLICT', '正文版本不连续')
+终态和领域命令	src/domain/drafts.ts:237:5	validateDraftUpdate	requireData	requireData(fingerprint(next.story) === fingerprint(old.story) && fingerprint(next.storyWriting) === fingerprint(old.storyWriting), 'STORY_CONFLICT', '正文变化必须创建新版本')
+终态和领域命令	src/domain/drafts.ts:238:5	validateDraftUpdate	requireData	requireData(fingerprint(old.inactiveCandidates) === fingerprint(next.inactiveCandidates), 'STALE_CANDIDATE', '缓存只能通过阶段设置或显式重做更新')
+终态和领域命令	src/domain/drafts.ts:243:24	validateDraftUpdate	requireData	requireData(enabled && (next.executionRevision === 0 || next.requestedStages.includes(stage)), 'STALE_RESPONSE', '未请求或已被新尝试取代的阶段不能写入候选')
+终态和领域命令	src/domain/drafts.ts:245:39	validateDraftUpdate	requireData	requireData(stage === 'world' && fingerprint(old.variables) !== fingerprint(next.variables), 'ATTEMPT_REQUIRED', '重新生成候选需要显式创建执行尝试')
+终态和领域命令	src/domain/drafts.ts:249:7	validateDraftUpdate	requireData	requireData(!next.variables && !next.world, 'STALE_CANDIDATE', '实体候选变化后需要重算后段')
+终态和领域命令	src/domain/drafts.ts:250:42	validateDraftUpdate	requireData	requireData(next.entities.candidateRevision > old.entities.candidateRevision, 'CANDIDATE_CONFLICT', '实体候选版本必须递增')
+终态和领域命令	src/domain/drafts.ts:254:7	validateDraftUpdate	requireData	requireData(!next.world, 'STALE_WORLD', '变量候选变化后世界候选必须失效')
+终态和领域命令	src/domain/drafts.ts:255:44	validateDraftUpdate	requireData	requireData(next.variables.candidateRevision > old.variables.candidateRevision, 'CANDIDATE_CONFLICT', '变量候选版本必须递增')
+终态和领域命令	src/domain/drafts.ts:258:88	validateDraftUpdate	requireData	requireData( next.world.candidateRevision > old.world.candidateRevision, 'CANDIDATE_CONFLICT', '世界候选版本必须递增')
+终态和领域命令	src/domain/drafts.ts:260:10	validateDraftUpdate	requireData	requireData(!next.inactiveCandidates && !next.entities && !next.variables && !next.world, 'STALE_CANDIDATE', '重新 Roll 必须丢弃旧候选')
+终态和领域命令	src/domain/phone.ts:66:22	unique	否决返回	return false;
+终态和领域命令	src/domain/phone.ts:74:77	validPhone	否决返回	return false;
+终态和领域命令	src/domain/phone.ts:77:63	validPhone	否决返回	return false;
+终态和领域命令	src/domain/phone.ts:79:13	validPhone	否决返回	return false;
+终态和领域命令	src/domain/phone.ts:83:28	validPhone	parse	Date.parse(topic.at)
+终态和领域命令	src/domain/phone.ts:83:50	validPhone	parse	Date.parse(topic.expiresAt)
+终态和领域命令	src/domain/phone.ts:83:100	validPhone	否决返回	return false;
+终态和领域命令	src/domain/phone.ts:129:5	chatBase	requireData	requireData(row.baseTurnId === state.journal.at(-1)?.turnId && Date.parse(row.at) === Date.parse(state.worldClock), 'PHONE_TIMELINE', '待结算私聊的基准回合或游戏时间与存档不符')
+终态和领域命令	src/domain/phone.ts:129:68	chatBase	parse	Date.parse(row.at)
+终态和领域命令	src/domain/phone.ts:129:91	chatBase	parse	Date.parse(state.worldClock)
+终态和领域命令	src/domain/phone.ts:136:5	chatBase	requireData	requireData(Object.hasOwn(state.npc, peer), 'PHONE_CONFLICT', '待结算私聊引用的人物不存在')
+终态和领域命令	src/domain/phone.ts:139:3	chatBase	requireData	requireData(validPhone(next), 'PHONE_CONFLICT', '私聊消息 ID 或会话引用冲突')
+终态和领域命令	src/domain/phone.ts:153:3	recordPhone	requireData	requireData(Object.hasOwn(s.npc, npcId), 'NOT_FOUND', '消息引用的人物不存在')
+终态和领域命令	src/domain/phone.ts:154:3	recordPhone	requireData	requireData( value.sender === 'protagonist' || !value.status, 'PHONE_STATUS', '送达状态仅适用于主角发出的消息', )
+终态和领域命令	src/domain/phone.ts:162:5	recordPhone	requireData	requireData( prior.npcId === npcId && m.sender === value.sender && m.medium === value.medium && m.text === value.text && (!value.status || m.status === value.status) && (!value.at || Date.parse(m.at) === Date.parse(valu…
+终态和领域命令	src/domain/phone.ts:168:23	recordPhone	parse	Date.parse(m.at)
+终态和领域命令	src/domain/phone.ts:168:44	recordPhone	parse	Date.parse(value.at)
+终态和领域命令	src/domain/phone.ts:174:3	recordPhone	requireData	requireData( !s.phone.scheduled.some((m) => m.messageId === value.messageId), 'PHONE_CONFLICT', '此来信尚未投递', )
+终态和领域命令	src/domain/phone.ts:180:3	recordPhone	requireData	requireData( pendingClock || Date.parse(at) <= Date.parse(s.worldClock), 'PHONE_TIME', '正文消息不能晚于结束时钟', )
+终态和领域命令	src/domain/phone.ts:181:21	recordPhone	parse	Date.parse(at)
+终态和领域命令	src/domain/phone.ts:181:39	recordPhone	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/phone.ts:199:3	schedulePhone	requireData	requireData( Object.hasOwn(s.npc, npcId) && !s.npc[npcId].onScene, 'PHONE_TARGET', '场外来信须引用已离场人物', )
+终态和领域命令	src/domain/phone.ts:207:5	schedulePhone	requireData	requireData( prior ? prior.npcId === npcId && prior.text === text && Date.parse(prior.dueAt) === Date.parse(dueAt) : sent?.npcId === npcId && sent.message.source === 'offscreen' && sent.message.text === text && Date.par…
+终态和领域命令	src/domain/phone.ts:209:59	schedulePhone	parse	Date.parse(prior.dueAt)
+终态和领域命令	src/domain/phone.ts:209:87	schedulePhone	parse	Date.parse(dueAt)
+终态和领域命令	src/domain/phone.ts:213:13	schedulePhone	parse	Date.parse(sent.message.at)
+终态和领域命令	src/domain/phone.ts:213:45	schedulePhone	parse	Date.parse(dueAt)
+终态和领域命令	src/domain/phone.ts:219:3	schedulePhone	requireData	requireData(Date.parse(dueAt) >= Date.parse(s.worldClock), 'PHONE_TIME', '投递时间不能早于本回合结束')
+终态和领域命令	src/domain/phone.ts:219:15	schedulePhone	parse	Date.parse(dueAt)
+终态和领域命令	src/domain/phone.ts:219:36	schedulePhone	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/phone.ts:224:15	now	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/phone.ts:226:20	due	parse	Date.parse(m.dueAt)
+终态和领域命令	src/domain/phone.ts:227:21	due	parse	Date.parse(a.dueAt)
+终态和领域命令	src/domain/phone.ts:227:43	due	parse	Date.parse(b.dueAt)
+终态和领域命令	src/domain/phone.ts:239:71	deliverPhone	parse	Date.parse(m.dueAt)
+终态和领域命令	src/domain/phoneChat.ts:26:28	ChatPending	refine	PhoneOperation.array().refine( (rows) => new Set(rows.map((r) => r.id)).size === rows.length, '私聊操作 ID 重复', )
+终态和领域命令	src/domain/phoneChat.ts:49:49	restoreChat	parse	Date.parse(row.at)
+终态和领域命令	src/domain/phoneChat.ts:49:72	restoreChat	parse	Date.parse(state.worldClock)
+终态和领域命令	src/domain/phoneChat.ts:54:9	restoreChat	requireData	requireData(canonicalJson({...row,turnId:found.turnId}) === canonicalJson(found),'PHONE_CONFLICT','历史群聊与待结算操作冲突')
+终态和领域命令	src/domain/phoneChat.ts:65:7	restoreChat	requireData	requireData(matches, 'PHONE_CONFLICT', '历史会话中同一消息 ID 的原文、回执或时间线与待结算私聊不符')
+终态和领域命令	src/domain/phoneChat.ts:70:7	restoreChat	requireData	requireData(choice, 'PHONE_TIMELINE', '请选择丢弃待结算聊天，或视为在恢复后的时间重新发生。')
+终态和领域命令	src/domain/phoneChat.ts:71:7	restoreChat	requireData	requireData(base && participants(row).every(id=>Object.hasOwn(state.npc,id)), 'PHONE_TIMELINE', '此历史节点没有聊天对象，请选择丢弃该批聊天。')
+终态和领域命令	src/domain/phoneChat.ts:76:5	restoreChat	requireData	requireData(!previous || canonicalJson(previous) === canonicalJson(restored), 'PHONE_CONFLICT', '恢复点中同一操作 ID 的待结算私聊存在冲突')
+终态和领域命令	src/domain/phoneGroup.ts:60:3	appendGroup	requireData	requireData( create ? !group && groupId === row.id : group && !group.playerLeft, 'PHONE_CONFLICT', '群聊或成员状态已变化', )
+终态和领域命令	src/domain/phoneGroup.ts:67:3	appendGroup	requireData	requireData( audience.length === row.audience.length && audience.every((id, i) => Object.hasOwn(npc, id) && id === row.audience[i]), 'PHONE_CONFLICT', '群成员清单与操作不符', )
+终态和领域命令	src/domain/phoneGroup.ts:74:3	appendGroup	requireData	requireData( new Set(audience).size === audience.length && (!inviting || recipients.length >= (create ? 2 : 1)), 'PHONE_CONFLICT', '邀请人数不足或成员重复', )
+终态和领域命令	src/domain/phoneGroup.ts:79:3	appendGroup	requireData	requireData( outcomes.length === recipients.length && new Set(outcomes.map((o) => o.npcId)).size === outcomes.length && outcomes.every( (o) => recipients.includes(o.npcId) && inviting === (o.status === 'joined' || o.sta…
+终态和领域命令	src/domain/phoneTopic.ts:31:3	seedTopic	requireData	requireData( state.phone.topics.filter((t) => t.turnId === turnId).length < topicLimit, 'PHONE_TOPIC', '每回合最多五条话题种子', )
+终态和领域命令	src/domain/phoneTopic.ts:36:3	seedTopic	requireData	requireData( Date.parse(value.expiresAt) > Date.parse(state.worldClock), 'PHONE_TIME', '话题有效期须晚于本回合时钟', )
+终态和领域命令	src/domain/phoneTopic.ts:37:5	seedTopic	parse	Date.parse(value.expiresAt)
+终态和领域命令	src/domain/phoneTopic.ts:37:35	seedTopic	parse	Date.parse(state.worldClock)
+终态和领域命令	src/domain/phoneTopic.ts:41:3	seedTopic	requireData	requireData( !value.eventId || Object.hasOwn(state.events, value.eventId), 'NOT_FOUND', '话题引用的事件不存在', )
+终态和领域命令	src/domain/state.ts:69:32	GameStateSchema	superRefine	z.strictObject(SaveShape).superRefine((s, ctx) => { function check(ok: unknown, message: string, path: (string | number)[] = [], integrityRule = 'domain_state') { if (!ok) ctx.addIssue({ code: 'custom', message, path, p…
+终态和领域命令	src/domain/state.ts:71:14	check	addIssue	ctx.addIssue({ code: 'custom', message, path, params: { integrityRule } })
+终态和领域命令	src/domain/state.ts:73:3	GameStateSchema	check	check(validPhone(s), '手机会话人物引用或消息 ID 无效', ['phone'])
+终态和领域命令	src/domain/state.ts:76:16	GameStateSchema	check	check(false,issue,['harem'],'harem_integrity')
+终态和领域命令	src/domain/state.ts:79:39	GameStateSchema	check	check(s.revision === 0 && s.turnNumber === 0 && s.journal.length === 0 && s.appliedCommands.length === 0, '开局初始化标记仅限尚未执行命令的新存档')
+终态和领域命令	src/domain/state.ts:81:29	GameStateSchema	check	check(s.worldClock === pendingOpeningClock && s.revision === 0 && s.turnNumber === 0 && s.journal.length === 0 && s.appliedCommands.length === 0 && Object.keys(s.events).length === 0 && Object.keys(s.retiredEvents).leng…
+终态和领域命令	src/domain/state.ts:92:3	GameStateSchema	check	check(new Set(allIds).size === allIds.length, '实体 ID 必须在存档内全局唯一', ['entities'], 'entity_id')
+终态和领域命令	src/domain/state.ts:94:5	actor	check	check(ref.kind === 'protagonist' ? ref.id === s.protagonist.id : ref.kind === 'npc' ? Object.hasOwn(s.npc, ref.id) : Object.hasOwn(s.organizations, ref.id), '参与者引用不存在', path, 'actor_reference')
+终态和领域命令	src/domain/state.ts:97:76	location	check	check(Object.hasOwn(s.locations, id), '地点引用不存在', path, 'location_reference')
+终态和领域命令	src/domain/state.ts:99:14	timeRange	check	check(Date.parse(end) >= Date.parse(start), '结束时间早于开始时间', path, 'event_time')
+终态和领域命令	src/domain/state.ts:99:20	timeRange	parse	Date.parse(end)
+终态和领域命令	src/domain/state.ts:99:39	timeRange	parse	Date.parse(start)
+终态和领域命令	src/domain/state.ts:103:29	GameStateSchema	check	check(Boolean(s.npc[s.initialCompanionId]), '初始同伴必须保留正式身份')
+终态和领域命令	src/domain/state.ts:104:37	GameStateSchema	check	check(Object.hasOwn(s.npc, id), '联系人必须保留完整 NPC')
+终态和领域命令	src/domain/state.ts:106:3	GameStateSchema	check	check(new Set(identities).size === identities.length, 'NPC 稳定身份重复', ['npc'], 'entity_id')
+终态和领域命令	src/domain/state.ts:112:34	GameStateSchema	check	check(false, '地点层级存在环', ['locations', node.id, 'parentId'], 'location_cycle')
+终态和领域命令	src/domain/state.ts:117:5	GameStateSchema	check	check(!npc.importancePreference || npc.importancePreference === npc.kind, '玩家重要性意图与人物身份不一致', ['npc',npc.id,'importancePreference'])
+终态和领域命令	src/domain/state.ts:121:40	GameStateSchema	check	check(npc.locationId === s.protagonist.locationId, '在场 NPC 与主角地点不一致', ['npc', npc.id, 'locationId'], 'npc_scene_location')
+终态和领域命令	src/domain/state.ts:130:7	validateSpecialProfile	check	check(s.tasks[id]?.actorRef.kind === 'npc' && s.tasks[id]?.actorRef.id === npcId, 'NPC 任务归属错误', [...path, 'offscreenTaskIds', index], 'actor_reference')
+终态和领域命令	src/domain/state.ts:133:7	validateSpecialProfile	check	check(relation.npcId !== npcId && Object.hasOwn(s.npc, relation.npcId), '人物关系引用不存在或指向自身', [...path, 'relationshipNetwork', index, 'npcId'], 'actor_reference')
+终态和领域命令	src/domain/state.ts:138:5	GameStateSchema	check	check(npc?.kind === 'ordinary' && npc.identityKey === archived.identityKey, '休眠专属档案必须属于同一稳定身份的普通人物', path, 'npc_profile_owner')
+终态和领域命令	src/domain/state.ts:146:3	GameStateSchema	check	check(new Set(equipped).size === equipped.length, '同一物品不能重复装备')
+终态和领域命令	src/domain/state.ts:152:5	GameStateSchema	check	check(item?.category === category && item?.ownerRef?.kind === 'protagonist' && item?.ownerRef?.id === s.protagonist.id, '装备类别或物品归属错误')
+终态和领域命令	src/domain/state.ts:157:5	GameStateSchema	check	check(vehicle?.ownerRef.kind === 'protagonist' && vehicle?.ownerRef.id === s.protagonist.id, '载具引用归属错误')
+终态和领域命令	src/domain/state.ts:167:60	GameStateSchema	check	check(Object.hasOwn(s.economy.debts, asset.mortgageDebtId), '房贷不存在')
+终态和领域命令	src/domain/state.ts:170:47	GameStateSchema	check	check(assets.some((a) => a.id === id), '抵押资产不存在')
+终态和领域命令	src/domain/state.ts:171:63	GameStateSchema	check	check(debt.outstanding <= debt.principal, '未偿本金超过本金')
+终态和领域命令	src/domain/state.ts:172:35	GameStateSchema	check	check(debt.outstanding === 0, '已还清债务余额必须为零')
+终态和领域命令	src/domain/state.ts:175:5	GameStateSchema	check	check(income.amount !== null && income.receivedAt && Date.parse(income.receivedAt) <= Date.parse(s.worldClock), '已入账收入缺少实际金额或合法到账时间')
+终态和领域命令	src/domain/state.ts:175:58	GameStateSchema	parse	Date.parse(income.receivedAt)
+终态和领域命令	src/domain/state.ts:175:91	GameStateSchema	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/state.ts:178:56	GameStateSchema	check	check(Object.hasOwn(s.npc, id), '组织成员不存在', ['organizations', org.id, 'keyNpcIds', index], 'actor_reference')
+终态和领域命令	src/domain/state.ts:180:7	GameStateSchema	check	check(Object.hasOwn(s.npc, leader.npcId), '组织管理者不存在', ['organizations', org.id, 'leadership', index, 'npcId'], 'actor_reference')
+终态和领域命令	src/domain/state.ts:182:7	GameStateSchema	check	check(relation.organizationId !== org.id && Object.hasOwn(s.organizations, relation.organizationId), '组织关系目标不存在或为自身', ['organizations', org.id, 'relations', index, 'organizationId'], 'actor_reference')
+终态和领域命令	src/domain/state.ts:183:42	GameStateSchema	check	check(s.tasks[id]?.actorRef.kind === 'organization' && s.tasks[id]?.actorRef.id === org.id, '组织任务归属错误')
+终态和领域命令	src/domain/state.ts:187:7	GameStateSchema	check	check(Object.hasOwn(s.npc, row.headNpcId), '部门负责人不存在', ['organizations', org.id, 'departments', index, 'headNpcId'], 'actor_reference')
+终态和领域命令	src/domain/state.ts:189:7	GameStateSchema	check	check(Object.hasOwn(s.npc, row.npcId), '组织成员不存在', ['organizations', org.id, 'members', index, 'npcId'], 'actor_reference')
+终态和领域命令	src/domain/state.ts:190:29	GameStateSchema	check	check(departmentIds.has(row.departmentId), '成员所属部门不存在', ['organizations', org.id, 'members', index, 'departmentId'], 'organization_department')
+终态和领域命令	src/domain/state.ts:197:5	GameStateSchema	check	check(org, '主角势力不存在', ['protagonistFaction', 'organizationId'], 'actor_reference')
+终态和领域命令	src/domain/state.ts:198:38	GameStateSchema	check	check((org.departments ?? []).some(row => row.id === faction.departmentId), '主角所属部门不存在', ['protagonistFaction', 'departmentId'], 'organization_department')
+终态和领域命令	src/domain/state.ts:204:7	GameStateSchema	check	check(Boolean(event.parentEventId && eventById(s,event.parentEventId)?.eventKind==='main' && event.parentEventId!==event.id), '小事件父事件不存在或不是主事件', path('parentEventId'), 'event_reference')
+终态和领域命令	src/domain/state.ts:212:33	GameStateSchema	check	check(entry.status === 'acknowledged' && !event.entryIntent && event.eventKind === 'sub', '旧通知恢复来源不合法', [...path('protagonistEntry'), 'recoverySource'], 'event_entry')
+终态和领域命令	src/domain/state.ts:214:44	GameStateSchema	check	check(event.entryIntent === 'notification' || entry.recoverySource, '收悉需要纯通知类型或已确认的旧通知来源', path('entryIntent'), 'event_entry')
+终态和领域命令	src/domain/state.ts:216:7	GameStateSchema	check	check(Date.parse(entry.queuedAt)<=Date.parse(s.worldClock) && event.sourceTurnIds.includes(entry.sourceTurnId), '入场安排时间或来源不合法')
+终态和领域命令	src/domain/state.ts:216:13	GameStateSchema	parse	Date.parse(entry.queuedAt)
+终态和领域命令	src/domain/state.ts:216:41	GameStateSchema	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/state.ts:217:7	GameStateSchema	check	check(entry.status==='pending' ? !entry.handledTurnId && !entry.textEvidence && !['resolved','cancelled'].includes(event.status) : Boolean(entry.handledTurnId && entry.textEvidence && event.sourceTurnIds.includes(entry.…
+终态和领域命令	src/domain/state.ts:220:32	GameStateSchema	check	check(['resolved', 'cancelled'].includes(event.status), '未结案事件不能预存成果分类', path('resultKnowledge'), 'event_transition')
+终态和领域命令	src/domain/state.ts:223:25	GameStateSchema	check	check(Date.parse(event.resolvedAt)<=Date.parse(s.worldClock),'事件实际终止时间在未来', path('resolvedAt'), 'event_time')
+终态和领域命令	src/domain/state.ts:223:31	GameStateSchema	parse	Date.parse(event.resolvedAt)
+终态和领域命令	src/domain/state.ts:223:61	GameStateSchema	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/state.ts:224:38	GameStateSchema	check	check(event.resolvedAt && event.resolutionText && Date.parse(event.resolvedAt) <= Date.parse(s.worldClock), '已完成事件缺少合法结案时间或结局', path('status'), 'event_transition')
+终态和领域命令	src/domain/state.ts:225:10	GameStateSchema	parse	Date.parse(event.resolvedAt)
+终态和领域命令	src/domain/state.ts:225:42	GameStateSchema	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/state.ts:226:48	GameStateSchema	check	check(s.tasks[id]?.linkedEventId === event.id, '事件关联任务错误', [s.events[event.id] ? 'events' : 'retiredEvents', event.id, 'linkedTaskIds', index], 'task_event_link')
+终态和领域命令	src/domain/state.ts:232:7	GameStateSchema	check	check(['completed', 'cancelled'].includes(task.status), '未终结任务不能预存成果', path('resolution'), 'task_state')
+终态和领域命令	src/domain/state.ts:233:7	GameStateSchema	check	check((task.status === 'completed') === (task.resolution.outcome === 'success'), '成果与任务终态不符', [...path('resolution'), 'outcome'], 'task_state')
+终态和领域命令	src/domain/state.ts:234:7	GameStateSchema	check	check(Date.parse(task.resolution.at) <= Date.parse(s.worldClock), '任务成果时间在未来', [...path('resolution'), 'at'], 'event_time')
+终态和领域命令	src/domain/state.ts:234:13	GameStateSchema	parse	Date.parse(task.resolution.at)
+终态和领域命令	src/domain/state.ts:234:47	GameStateSchema	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/state.ts:239:7	GameStateSchema	check	check(prior && ['completed', 'cancelled'].includes(prior.status) && prior.resolution, '交接缺少已成立的前序成果', [...path('handoff'), 'fromTaskId'], 'task_state')
+终态和领域命令	src/domain/state.ts:240:7	GameStateSchema	check	check(prior?.resolution && Date.parse(prior.resolution.at) <= Date.parse(task.handoff.at) && Date.parse(task.handoff.at) <= Date.parse(task.startAt), '交接时间不合法', [...path('handoff'), 'at'], 'event_time')
+终态和领域命令	src/domain/state.ts:240:34	GameStateSchema	parse	Date.parse(prior.resolution.at)
+终态和领域命令	src/domain/state.ts:240:69	GameStateSchema	parse	Date.parse(task.handoff.at)
+终态和领域命令	src/domain/state.ts:241:12	GameStateSchema	parse	Date.parse(task.handoff.at)
+终态和领域命令	src/domain/state.ts:241:43	GameStateSchema	parse	Date.parse(task.startAt)
+终态和领域命令	src/domain/state.ts:245:39	GameStateSchema	check	check(false, '任务交接存在环', [...path('handoff'), 'fromTaskId'], 'task_state')
+终态和领域命令	src/domain/state.ts:249:29	GameStateSchema	check	check(eventById(s, task.linkedEventId)?.linkedTaskIds.includes(task.id), '任务关联事件错误', path('linkedEventId'), 'task_event_link')
+终态和领域命令	src/domain/state.ts:254:5	GameStateSchema	check	check(Date.parse(entry.recordedAt) <= Date.parse(s.worldClock), '历史记录时间在未来', path('recordedAt'), 'event_time')
+终态和领域命令	src/domain/state.ts:254:11	GameStateSchema	parse	Date.parse(entry.recordedAt)
+终态和领域命令	src/domain/state.ts:254:43	GameStateSchema	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/state.ts:255:27	GameStateSchema	check	check(Date.parse(entry.occurredAt) <= Date.parse(entry.recordedAt), '历史发生时间晚于记录时间', path('occurredAt'), 'event_time')
+终态和领域命令	src/domain/state.ts:255:33	GameStateSchema	parse	Date.parse(entry.occurredAt)
+终态和领域命令	src/domain/state.ts:255:65	GameStateSchema	parse	Date.parse(entry.recordedAt)
+终态和领域命令	src/domain/state.ts:256:24	GameStateSchema	check	check(Boolean(eventById(s, entry.eventId)), '历史关联事件不存在', path('eventId'), 'event_reference')
+终态和领域命令	src/domain/state.ts:257:45	GameStateSchema	check	check(id !== entry.id && historyIds.has(id), '关联历史记录不存在或自引用', path('relatedEntryIds'), 'history_reference')
+终态和领域命令	src/domain/state.ts:263:5	GameStateSchema	check	check(Date.parse(event.retiredAt) <= Date.parse(s.worldClock), '事件清理时间在未来')
+终态和领域命令	src/domain/state.ts:263:11	GameStateSchema	parse	Date.parse(event.retiredAt)
+终态和领域命令	src/domain/state.ts:263:42	GameStateSchema	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/state.ts:268:36	GameStateSchema	check	check(Date.parse(event.detail.resolvedAt) <= Date.parse(s.worldClock), '事件结案时间在未来')
+终态和领域命令	src/domain/state.ts:268:42	GameStateSchema	parse	Date.parse(event.detail.resolvedAt)
+终态和领域命令	src/domain/state.ts:268:81	GameStateSchema	parse	Date.parse(s.worldClock)
+终态和领域命令	src/domain/state.ts:270:48	GameStateSchema	check	check(s.tasks[id]?.linkedEventId === event.id, '事件关联任务错误', [s.events[event.id] ? 'events' : 'retiredEvents', event.id, 'linkedTaskIds', index], 'task_event_link')
+终态和领域命令	src/domain/state.ts:273:55	GameStateSchema	check	check(Boolean(eventById(s, id)), '事件前序来源不存在')
+终态和领域命令	src/domain/state.ts:275:42	GameStateSchema	check	check(false,'事件承接来源无效或成环')
+终态和领域命令	src/domain/state.ts:277:3	GameStateSchema	check	check(new Set(memoryIds).size === memoryIds.length, '记忆ID冲突，无法确定唯一原始来源', ['memories'], 'memory_id')
+终态和领域命令	src/domain/state.ts:278:58	GameStateSchema	check	check(Object.hasOwn(s.npc, id), '记忆所属 NPC 不存在')
+终态和领域命令	src/domain/state.ts:281:5	GameStateSchema	check	check(new Set(covered).size === covered.length, '私人总结重复覆盖原始来源')
+终态和领域命令	src/domain/state.ts:286:7	GameStateSchema	check	check(npc && source.npcId === id && source.identityKey === npc.identityKey, '私人总结所属身份不符')
+终态和领域命令	src/domain/state.ts:287:7	GameStateSchema	check	check(summary.visibility === (source.sourceVisibility === 'internal' ? 'internal' : 'npc_private'), '私人总结权限升级')
+终态和领域命令	src/domain/state.ts:292:9	GameStateSchema	check	check(entries.length === 1 && entries[0].visibility === source.sourceVisibility && npcKnowledgeKind(entries[0]) === source.knowledgeKind, '私人总结来源或认知性质不符')
+终态和领域命令	src/domain/state.ts:294:7	GameStateSchema	check	check(selected.every((entry) => entry.affectedEntityRefs.some((ref) => ref.kind === 'npc' && ref.id === id)), '私人总结缺少原始所属引用')
+终态和领域命令	src/domain/state.ts:296:7	GameStateSchema	check	check(sameIds(summary.sourceTurnIds, selected.flatMap((entry) => entry.sourceTurnIds)), '私人总结回合来源不符')
+终态和领域命令	src/domain/state.ts:297:7	GameStateSchema	check	check(sameIds(summary.affectedEntityRefs.map((ref) => `${ref.kind}:${ref.id}`), selected.flatMap((entry) => entry.affectedEntityRefs.map((ref) => `${ref.kind}:${ref.id}`))), '私人总结对象来源不符')
+终态和领域命令	src/domain/state.ts:298:7	GameStateSchema	check	check(Date.parse(summary.createdAtGameTime) === Math.max(...selected.map((entry) => Date.parse(entry.createdAtGameTime))), '私人总结时间来源不符')
+终态和领域命令	src/domain/state.ts:298:13	GameStateSchema	parse	Date.parse(summary.createdAtGameTime)
+终态和领域命令	src/domain/state.ts:298:91	GameStateSchema	parse	Date.parse(entry.createdAtGameTime)
+终态和领域命令	src/domain/state.ts:302:3	GameStateSchema	check	check(new Set(s.journal.map((entry) => entry.turnId)).size === s.journal.length, '回合原文重复')
+终态和领域命令	src/domain/state.ts:303:3	GameStateSchema	check	check(s.turnNumber === s.journal.length, '已提交回合数与永久原文数量不一致')
+终态和领域命令	src/domain/state.ts:304:3	GameStateSchema	check	check(!s.openingCityProfile || isCustomCityId(s.openingCityId), '自定义开局城市资料缺少城市身份', ['openingCityProfile'])
+终态和领域命令	src/domain/state.ts:305:36	GameStateSchema	check	check(entry.revision <= s.revision, '回合版本超前')
+终态和领域命令	src/domain/state.ts:306:3	GameStateSchema	check	check(new Set(s.appliedCommands.map((c) => JSON.stringify([c.turnId, c.commandId]))).size === s.appliedCommands.length, '幂等凭据重复')
+终态和领域命令	src/domain/state.ts:318:10	createGameState	parse	GameStateSchema.parse({ schemaVersion: 11, phone: emptyPhone(), saveId: input.saveId, title: input.title, worldClock: input.worldClock, openingCityId: input.openingCityId ?? null, ...(input.openingCityProfile ? { openin…
+终态和领域命令	src/domain/turnCommit.ts:21:15	TurnSubmissionSchema	refine	z.string().max(100000).refine(value => value === '' || value.trim().length > 0)
+终态和领域命令	src/domain/turnCommit.ts:44:18	parsed	safeParse	TurnDraftSchema.safeParse(draft)
+终态和领域命令	src/domain/turnCommit.ts:45:24	completeTurnDraft	否决返回	return false;
+终态和领域命令	src/domain/turnCommit.ts:58:10	settlementDraft	parse	TurnDraftSchema.parse({ ...draft, variables: useVariables ? draft.variables : undefined, world: draft.useWorldStage ? draft.world : undefined, stageStatus: { ...draft.stageStatus, variables: useVariables ? draft.stageSt…
+终态和领域命令	src/domain/turnCommit.ts:78:19	current	parse	GameStateSchema.parse(state)
+终态和领域命令	src/domain/turnCommit.ts:79:19	storedDraft	parse	TurnDraftSchema.parse(input)
+终态和领域命令	src/domain/turnCommit.ts:80:3	settleTurn	requireData	requireData(completeTurnDraft(storedDraft), 'TURN_INCOMPLETE', '需要合法正文与所有已启用阶段的候选')
+终态和领域命令	src/domain/turnCommit.ts:83:3	settleTurn	requireData	requireData(draft.variables?.result.commands.every(command => allowed.has(command.type)) ?? true, 'STAGE_PERMISSION', '主角与现场阶段命令越权')
+终态和领域命令	src/domain/turnCommit.ts:85:3	settleTurn	requireData	requireData( current.saveId === draft.saveId && current.revision === draft.baseSaveRevision, 'REVISION_CONFLICT', '正式版本已改变', )
+终态和领域命令	src/domain/turnCommit.ts:90:3	settleTurn	requireData	requireData( !current.journal.some((entry) => entry.turnId === draft.turnId), 'TURN_ALREADY_COMMITTED', '回合已提交', )
+终态和领域命令	src/domain/turnCommit.ts:95:3	settleTurn	requireData	requireData( draft.turnKind === (current.turnNumber === 0 ? 'opening' : 'regular'), 'TURN_CONTEXT', '回合模式不符', )
+终态和领域命令	src/domain/turnCommit.ts:100:3	settleTurn	requireData	requireData(completeTurnDraft(draft), 'TURN_INCOMPLETE', '需要合法正文与所有已启用阶段的候选')
+终态和领域命令	src/domain/turnCommit.ts:103:3	settleTurn	requireData	requireData( !current.appliedCommands.some((entry) => entry.turnId === draft.turnId), 'TURN_CONTEXT', '回合已有独立命令记录', )
+终态和领域命令	src/domain/turnCommit.ts:111:7	settleTurn	requireData	requireData(world[group].every(c => allowedOffscreenCommand(group,c.type,draft.turnKind)), 'STAGE_PERMISSION', '场外命令分组或回合权限无效')
+终态和领域命令	src/domain/turnCommit.ts:130:3	settleTurn	requireData	requireData(!rejected.length || hasEffect, 'ALL_UPDATES_ISOLATED', '本回合的候选更新全部被隔离，已保留正文和草稿。请重新生成' + rejected.map(([, name]) => name).join('、') + '候选。')
+终态和领域命令	src/domain/turnCommit.ts:136:3	settleTurn	requireData	requireData(draft.story!.summary.trim(), 'MISSING_SUMMARY', '正文缺少有效摘要，请重新生成正文后重试')
+终态和领域命令	src/domain/turnCommit.ts:137:23	shortMemory	parse	MemoryEntrySchema.parse({ id: draft.turnId, text: draft.story!.summary, sourceTurnIds: [draft.turnId], affectedEntityRefs: [], visibility: 'player_known', createdAtGameTime: projected.worldClock, })
+终态和领域命令	src/domain/turnCommit.ts:145:3	settleTurn	requireData	requireData(!projected.memories.short.some((entry) => entry.id === shortMemory.id || entry.sourceTurnIds.includes(draft.turnId)), 'MEMORY_ID_CONFLICT', '短期记忆 ID 冲突')
+终态和领域命令	src/domain/turnCommit.ts:169:10	settleTurn	parse	GameStateSchema.parse(next)
+终态和领域命令	src/domain/turnProjection.ts:19:3	variableCommandsForTurn	requireData	requireData(commands.filter((c) => c.type === 'SetWorldClock').every((c) => Date.parse(c.worldClock) === Date.parse(selected.endAt)), 'OPENING_TIME', '变量时钟与Story开局候选冲突')
+终态和领域命令	src/domain/turnProjection.ts:19:79	variableCommandsForTurn	parse	Date.parse(c.worldClock)
+终态和领域命令	src/domain/turnProjection.ts:19:108	variableCommandsForTurn	parse	Date.parse(selected.endAt)
+终态和领域命令	src/domain/turnProjection.ts:28:3	prepareVariableProjection	requireData	requireData(draft.turnKind === 'opening' || commands.every(c => c.type !== 'InitializeOpeningState'), 'OPENING_INITIALIZATION', '普通回合不能初始化原有生活状态')
+终态和领域命令	src/domain/turnProjection.ts:31:3	prepareVariableProjection	requireData	requireData(draft.turnKind === 'regular' || commands.every(c => c.type !== 'RecordOrgRelation' || !c.faction), 'FACTION_BINDING', '开局回合不能绑定主势力')
+终态和领域命令	src/domain/turnProjection.ts:75:26	projectTurnCandidates	assertWorldEntityDependencies	assertWorldEntityDependencies(prepared.entities, worldCommands, state.tasks)
+终态和领域命令	src/domain/updateSettlement.ts:29:39	DeferredEventIdsSchema	refine	z.array(IdSchema).refine(ids => ids.every((id, i) => i === 0 || ids[i - 1] < id))
+终态和领域命令	src/domain/variableCommands.ts:74:14	module	refine	protagonistChanges.refine((v) => Object.keys(v).length > 0, '没有变化字段')
+终态和领域命令	src/domain/variableCommands.ts:76:3	module	refine	z .strictObject({ ...base, ...version, type: z.literal('UpdateNpc'), npcId: IdSchema, changes: npcChanges, affinityChange: z .strictObject({ from: affinity.nullable(), to: affinity, reason: TextSchema }) .optional(), ac…
+终态和领域命令	src/domain/variableCommands.ts:107:13	module	refine	MoneySchema.refine((n) => n > 0)
+终态和领域命令	src/domain/variableCommands.ts:111:3	module	refine	z .strictObject({ ...base, ...version, type: z.literal('UpdateItem'), itemId: IdSchema, expectedQuantity: CountSchema.refine((n) => n > 0), changes: itemChanges.refine((v) => Object.keys(v).length > 0, '没有变化字段'), quanti…
+终态和领域命令	src/domain/variableCommands.ts:117:25	module	refine	CountSchema.refine((n) => n > 0)
+终态和领域命令	src/domain/variableCommands.ts:118:16	module	refine	itemChanges.refine((v) => Object.keys(v).length > 0, '没有变化字段')
+终态和领域命令	src/domain/variableCommands.ts:152:3	assertImportantItem	requireData	requireData( !(item.category === 'other' && /汽车|轿车|跑车|摩托车|房产|住宅|公寓/.test(item.name)) && ![...Object.values(state.economy.vehicles), ...Object.values(state.economy.properties)].some( (asset) => asset.name === item.name, …
+终态和领域命令	src/domain/variableCommands.ts:170:5	applyVariableCommand	requireData	requireData( state.revision === command.expectedRevision, 'ENTITY_CONFLICT', '实体更新依赖的正式版本已过期', )
+终态和领域命令	src/domain/variableCommands.ts:177:7	applyVariableCommand	requireData	requireData(state.protagonist.id === command.protagonistId, 'NOT_FOUND', '主角 ID 不符')
+终态和领域命令	src/domain/variableCommands.ts:189:7	applyVariableCommand	requireData	requireData(npc?.identityKey === command.identityKey, 'NPC_IDENTITY', '人物身份已改变')
+终态和领域命令	src/domain/variableCommands.ts:190:7	applyVariableCommand	requireData	requireData(npc.importancePreference !== 'ordinary', 'NPC_PLAYER_CHOICE', '玩家已取消特殊身份，AI不能重新升级')
+终态和领域命令	src/domain/variableCommands.ts:193:9	applyVariableCommand	requireData	requireData(!archived.profile.privateProfile || npc.gender === 'female' && (npc.age === undefined || npc.age >= 18), 'NPC_KIND', '私密档案恢复资格不符')
+终态和领域命令	src/domain/variableCommands.ts:194:9	applyVariableCommand	requireData	requireData(!command.profile, 'NPC_PROFILE_EXISTS', '已有专属档案，恢复时不得重新生成')
+终态和领域命令	src/domain/variableCommands.ts:198:9	applyVariableCommand	requireData	requireData(command.profile && (npc.kind === 'ordinary' || npc.profilePending), 'NPC_KIND', '仅升级普通人物或完善待补资料')
+终态和领域命令	src/domain/variableCommands.ts:201:11	applyVariableCommand	requireData	requireData(!old || Array.isArray(old) && !old.length || old === '' || JSON.stringify(old) === JSON.stringify(value), 'NPC_PROFILE_EXISTS', '补齐不能覆盖已有专属资料')
+终态和领域命令	src/domain/variableCommands.ts:211:7	applyVariableCommand	requireData	requireData(npc, 'NOT_FOUND', 'NPC 不存在')
+终态和领域命令	src/domain/variableCommands.ts:215:9	applyVariableCommand	requireData	requireData(old === command.affinityChange.from, 'ENTITY_CONFLICT', '关系前值不符')
+终态和领域命令	src/domain/variableCommands.ts:216:9	applyVariableCommand	requireData	requireData( command.changes.relationshipText, 'RELATION_REASON', '好感变化必须同时说明关系', )
+终态和领域命令	src/domain/variableCommands.ts:225:9	applyVariableCommand	requireData	requireData(npc.kind === 'special', 'NPC_KIND', '普通 NPC 无特殊目标字段')
+终态和领域命令	src/domain/variableCommands.ts:229:9	applyVariableCommand	requireData	requireData( (pendingSceneClock || Date.parse(command.changes.lastInteractionAt) <= Date.parse(state.worldClock)) && (!npc.lastInteractionAt || Date.parse(command.changes.lastInteractionAt) >= Date.parse(npc.lastInterac…
+终态和领域命令	src/domain/variableCommands.ts:230:33	applyVariableCommand	parse	Date.parse(command.changes.lastInteractionAt)
+终态和领域命令	src/domain/variableCommands.ts:230:82	applyVariableCommand	parse	Date.parse(state.worldClock)
+终态和领域命令	src/domain/variableCommands.ts:232:15	applyVariableCommand	parse	Date.parse(command.changes.lastInteractionAt)
+终态和领域命令	src/domain/variableCommands.ts:232:64	applyVariableCommand	parse	Date.parse(npc.lastInteractionAt)
+终态和领域命令	src/domain/variableCommands.ts:238:9	applyVariableCommand	requireData	requireData(npc.kind === 'special', 'NPC_KIND', '普通人物不能写入休眠专属资料')
+终态和领域命令	src/domain/variableCommands.ts:247:9	applyVariableCommand	requireData	requireData(isEligible, 'NPC_KIND', '仅重要成年女性 NPC 可持有私密档案')
+终态和领域命令	src/domain/variableCommands.ts:272:7	applyVariableCommand	requireData	requireData(npc, 'NOT_FOUND', 'NPC 不存在')
+终态和领域命令	src/domain/variableCommands.ts:280:7	applyVariableCommand	requireData	requireData(!memoryIds.includes(memory.id), 'DUPLICATE_MEMORY', '记忆 ID 重复')
+终态和领域命令	src/domain/variableCommands.ts:281:7	applyVariableCommand	requireData	requireData( memory.sourceTurnIds.length === 1 && memory.sourceTurnIds[0] === turnId && memory.affectedEntityRefs.some((ref) => ref.kind === 'npc' && ref.id === npc.id) && (pendingSceneClock || Date.parse(memory.created…
+终态和领域命令	src/domain/variableCommands.ts:285:33	applyVariableCommand	parse	Date.parse(memory.createdAtGameTime)
+终态和领域命令	src/domain/variableCommands.ts:285:73	applyVariableCommand	parse	Date.parse(state.worldClock)
+终态和领域命令	src/domain/variableCommands.ts:289:7	applyVariableCommand	requireData	requireData( command.knowledgeKind === 'observed' ? !/^\[(?:转述|推测)\]/.test(memory.text.trimStart()) : memory.text.trimStart().startsWith(command.knowledgeKind === 'reported' ? '[转述]' : '[推测]'), 'KNOWLEDGE_KIND', '转述或猜测必…
+终态和领域命令	src/domain/variableCommands.ts:296:7	applyVariableCommand	requireData	requireData(memory.knowledgeKind === undefined || memory.knowledgeKind === command.knowledgeKind, 'KNOWLEDGE_KIND', '记忆认知类型与命令不符')
+终态和领域命令	src/domain/variableCommands.ts:301:9	applyVariableCommand	requireData	requireData( !npc.knownInformation.some( (entry) => entry.text === memory.text && entry.source === memory.knowledgeSource, ), 'DUPLICATE_MEMORY', '知晓信息重复', )
+终态和领域命令	src/domain/variableCommands.ts:326:7	applyVariableCommand	requireData	requireData(command.item.ownerRef, 'OWNERSHIP', '获得物品需明确归属')
+终态和领域命令	src/domain/variableCommands.ts:331:7	applyVariableCommand	requireData	requireData( item && item.quantity === command.expectedQuantity, 'ENTITY_CONFLICT', '物品不存在或数量前值不符', )
+终态和领域命令	src/domain/variableCommands.ts:338:9	applyVariableCommand	requireData	requireData( command.quantityReason === 'gain' ? quantity > item.quantity : quantity < item.quantity, 'ITEM_QUANTITY', '数量变化方向不符', )
+终态和领域命令	src/domain/variableCommands.ts:360:7	applyVariableCommand	requireData	requireData( item?.ownerRef?.kind === command.expectedOwner.kind && item.ownerRef.id === command.expectedOwner.id, 'OWNERSHIP', '遗失物品归属不符', )
+领域约束	src/domain/events/interactions.ts:19:18	pendingEventEntries	parse	Date.parse(a.queuedAt)
+领域约束	src/domain/events/interactions.ts:19:41	pendingEventEntries	parse	Date.parse(b.queuedAt)
+领域约束	src/domain/events/interactions.ts:30:5	validateStoryEventInteractions	requireStoryData	requireStoryData(guide.group==='event' && !seen.has(receipt.eventId) && entry && entry.id===receipt.entryId, 'EVENT_ENTRY','事件承接回执不存在、重复或已过期', { storyRule: guide.group !== 'event' ? 'receipt_group' : seen.has(receipt.ev…
+领域约束	src/domain/events/interactions.ts:33:5	validateStoryEventInteractions	requireStoryData	requireStoryData(!terminalEvent(event) && (entry.status==='pending' || entry.status==='presented'),'EVENT_ENTRY','已关闭的入场不能再次处理', { storyRule: 'receipt_closed', guideIndex, fieldPath })
+领域约束	src/domain/events/interactions.ts:34:5	validateStoryEventInteractions	requireStoryData	requireStoryData(!(entry.status==='presented' && receipt.action==='presented'),'EVENT_ENTRY','已呈现入场不能重播', { storyRule: 'receipt_repeated', guideIndex, fieldPath })
+领域约束	src/domain/events/interactions.ts:38:7	validateStoryEventInteractions	requireStoryData	requireStoryData((event.entryIntent === 'notification' || selectedLegacy) && !pastOnly, 'EVENT_ENTRY', '只能收悉本幕的纯通知', { storyRule: 'receipt_notification', guideIndex, fieldPath: `${fieldPath}.action` })
+领域约束	src/domain/events/interactions.ts:41:5	validateStoryEventInteractions	requireStoryData	requireStoryData(guide.textEvidence?.trim(),'EVENT_ENTRY','承接回执说明不能为空', { storyRule: 'receipt_evidence_empty', guideIndex, fieldPath: `variableGuide.${guideIndex}.textEvidence` })
+领域约束	src/domain/events/interactions.ts:53:5	eventInteractionCommands	requireData	requireData(event?.protagonistEntry?.id===receipt.entryId,'EVENT_ENTRY','候选不能删除或替换待处理入场')
+领域约束	src/domain/events/interactions.ts:54:5	eventInteractionCommands	requireData	requireData(fingerprint(event.protagonistEntry)===fingerprint(original.protagonistEntry) && fingerprint(event.protagonistKnowledge)===fingerprint(original.protagonistKnowledge), 'SCENE_PERMISSION','模型不能改写程序维护的入场或知情快照')
+领域约束	src/domain/events/legacyNotification.ts:29:3	existingLegacyRecovery	requireData	requireData(recoveryMatchesDraft(recovery, draft) && state.saveId === recovery.saveId && state.revision === recovery.baseSaveRevision && legacyPresentedEntry(state, recovery), 'DRAFT_CONFLICT', '旧通知恢复授权与当前存档或入场不符')
+领域约束	src/domain/events/lifecycle.ts:21:5	validateEventWrite	parse	plannedEventSchema(event).parse(event)
+领域约束	src/domain/events/lifecycle.ts:22:5	validateEventWrite	requireData	requireData(!event.entryIntent || event.continuation?.direction === 'protagonist', 'EVENT_CONTEXT', '入场类型须随新建主角入场规划确定')
+领域约束	src/domain/events/lifecycle.ts:26:5	validateEventWrite	requireData	requireData(old.entryIntent === event.entryIntent, 'EVENT_CONTEXT', '既有入场类型不可改写')
+领域约束	src/domain/events/lifecycle.ts:27:5	validateEventWrite	requireData	requireData(old.eventKind===event.eventKind && old.parentEventId===event.parentEventId && old.fixedEndAt===event.fixedEndAt, 'EVENT_CONTEXT','事件类型、父事件与固定终止时间不可改写')
+领域约束	src/domain/events/lifecycle.ts:29:5	validateEventWrite	requireData	requireData(old.startAt===event.startAt && old.completionCondition===event.completionCondition, 'EVENT_CONTEXT','既有事件身份、起点和条件不可改写')
+领域约束	src/domain/events/lifecycle.ts:31:5	validateEventWrite	requireData	requireData(!terminalEvent(old) || same(old,event),'TERMINAL_EVENT','终态事件不能再次改写')
+领域约束	src/domain/events/lifecycle.ts:32:5	validateEventWrite	requireData	requireData(!['active','blocked'].includes(old.status)||event.status!=='scheduled','EVENT_STATUS','活动不能退回计划')
+领域约束	src/domain/events/lifecycle.ts:34:42	validateEventWrite	requireData	requireData(Date.parse(event.estimatedEndAt)>=Date.parse(event.startAt),'EVENT_TIME','预计终止早于开始')
+领域约束	src/domain/events/lifecycle.ts:34:54	validateEventWrite	parse	Date.parse(event.estimatedEndAt)
+领域约束	src/domain/events/lifecycle.ts:34:88	validateEventWrite	parse	Date.parse(event.startAt)
+领域约束	src/domain/events/lifecycle.ts:36:30	validateEventWrite	requireData	requireData(event.resolvedAt===undefined && event.resolutionText===undefined && event.resultKnowledge===undefined && event.outcome===undefined,'EVENT_TIME','未结束事件不能预填结果')
+领域约束	src/domain/events/lifecycle.ts:37:27	validateEventWrite	requireData	requireData(Date.parse(event.estimatedEndAt)>=Date.parse(event.startAt),'EVENT_TIME','预计终止早于开始')
+领域约束	src/domain/events/lifecycle.ts:37:39	validateEventWrite	parse	Date.parse(event.estimatedEndAt)
+领域约束	src/domain/events/lifecycle.ts:37:73	validateEventWrite	parse	Date.parse(event.startAt)
+领域约束	src/domain/events/lifecycle.ts:41:26	validateEventLinks	parse	plannedEventSchema(event).parse(event)
+领域约束	src/domain/events/lifecycle.ts:42:10	validateEventLinks	requireData	requireData(!event.parentEventId && !event.fixedEndAt,'EVENT_CONTEXT','旧事件不能单独填写主子事件字段')
+领域约束	src/domain/events/lifecycle.ts:47:7	validateEventLinks	requireData	requireData(parent && parent.eventKind==='main' && parent.id!==event.id,'EVENT_PARENT','小事件必须关联现存主事件')
+领域约束	src/domain/events/lifecycle.ts:48:7	validateEventLinks	requireData	requireData(event.startAt && event.fixedEndAt && Date.parse(event.fixedEndAt)>=Date.parse(event.startAt) && Date.parse(event.startAt)>=Date.parse(parent.startAt!),'EVENT_TIME','小事件时间范围不合法')
+领域约束	src/domain/events/lifecycle.ts:48:56	validateEventLinks	parse	Date.parse(event.fixedEndAt)
+领域约束	src/domain/events/lifecycle.ts:48:86	validateEventLinks	parse	Date.parse(event.startAt)
+领域约束	src/domain/events/lifecycle.ts:49:12	validateEventLinks	parse	Date.parse(event.startAt)
+领域约束	src/domain/events/lifecycle.ts:49:39	validateEventLinks	parse	Date.parse(parent.startAt!)
+领域约束	src/domain/events/lifecycle.ts:50:12	validateEventLinks	requireData	requireData(!event.parentEventId && !event.fixedEndAt,'EVENT_CONTEXT','非小事件不能填写父事件或固定终止时间')
+领域约束	src/domain/events/lifecycle.ts:54:5	visit	requireData	requireData(!visiting.has(id),'EVENT_CYCLE','事件承接存在环')
+领域约束	src/domain/events/lifecycle.ts:55:37	visit	requireData	requireData(event,'EVENT_SOURCE','事件前序不存在')
+领域约束	src/domain/events/lifecycle.ts:57:44	visit	requireData	requireData(prior && terminalEvent(prior),'EVENT_SOURCE','承接必须引用已结束事件')
+领域约束	src/domain/events/lifecycle.ts:61:9	visit	requireData	requireData(end && Date.parse(end)<=Date.parse(event.startAt),'EVENT_TIME','后续事件必须晚于已成立的前序终止')
+领域约束	src/domain/events/lifecycle.ts:61:28	visit	parse	Date.parse(end)
+领域约束	src/domain/events/lifecycle.ts:61:45	visit	parse	Date.parse(event.startAt)
+领域约束	src/domain/events/lifecycle.ts:108:3	deleteEvent	requireData	requireData(event && event.status===expectedStatus && terminalEvent(event),'EVENT_NOT_TERMINAL','只能清理已结束事件')
+领域约束	src/domain/events/lifecycle.ts:110:3	deleteEvent	requireData	requireData(!state.retiredEvents[eventId],'DUPLICATE_ID','事件已清理')
+领域约束	src/domain/events/lifecycle.ts:112:3	deleteEvent	requireData	requireData(!['pending','presented'].includes(event.protagonistEntry?.status??'') && !(event.eventKind ? hasOpaqueReferences(state,event) : hasReferences(state,event)), 'EVENT_RETAINED','存在未处理入场或必要引用的事件不能直接清理')
+领域约束	src/domain/events/narration.ts:14:64	at	parse	Date.parse(n.at)
+领域约束	src/domain/events/narration.ts:17:5	storyEventNarrations	requireStoryData	requireStoryData(guide.group==='event' && e && !seen.has(n.eventId) && !guide.eventInteraction && (n.mode!=='enter'||!activeEntry), 'EVENT_ENTRY','事件叙事裁定引用不存在、重复或混用旧回执',{storyRule:'narration_reference',guideIndex,fieldP…
+领域约束	src/domain/events/narration.ts:19:5	storyEventNarrations	requireStoryData	requireStoryData(at>=Date.parse(state.worldClock) && at>=Date.parse(e.startAt) && (n.mode!=='enter'||!terminalEvent(e)) && (n.mode!=='enter'||e.eventKind!=='sub'||at<=Date.parse(e.fixedEndAt!)), 'EVENT_ENTRY','事件叙事裁定时间或…
+领域约束	src/domain/events/narration.ts:19:26	storyEventNarrations	parse	Date.parse(state.worldClock)
+领域约束	src/domain/events/narration.ts:19:62	storyEventNarrations	parse	Date.parse(e.startAt)
+领域约束	src/domain/events/narration.ts:21:54	storyEventNarrations	parse	Date.parse(e.fixedEndAt!)
+领域约束	src/domain/events/narration.ts:24:5	storyEventNarrations	requireStoryData	requireStoryData(!story.variableGuide.some(g=>g.group==='time'&&g.subjectHint==='time:retrospective'), 'EVENT_ENTRY','纯历史视角不能声明当前事件接触',{storyRule:'narration_time',guideIndex,fieldPath})
+领域约束	src/domain/events/narration.ts:40:5	validateNarrationClock	requireData	requireData(Date.parse(guide.eventNarration!.at)<=Date.parse(clock),'TIME_PREFLIGHT','时钟未到Story实际事件接触时刻')
+领域约束	src/domain/events/narration.ts:40:17	validateNarrationClock	parse	Date.parse(guide.eventNarration!.at)
+领域约束	src/domain/events/narration.ts:40:55	validateNarrationClock	parse	Date.parse(clock)
+领域约束	src/domain/events/scenePermission.ts:23:5	validateSceneEventUpdate	requireData	requireData(sceneRelated && allNpcsPresent && !event.protagonistEntry && !event.protagonistKnowledge && !event.continuation && !event.eventKind && !event.predecessorEventIds && !event.entryIntent && event.sourceTurnIds.…
+领域约束	src/domain/events/scenePermission.ts:33:3	validateSceneEventUpdate	requireData	requireData((sceneRelated && allNpcsPresent) || intervention || authored, 'SCENE_PERMISSION', '变量只能更新与主角或本幕在场人物相关的现场事件')
+领域约束	src/domain/events/scenePermission.ts:36:3	validateSceneEventUpdate	requireData	requireData(fingerprint(fixed(original)) === fingerprint(fixed(event)), 'SCENE_PERMISSION', '变量不能修改事件规划、影响或关联字段')
+领域约束	src/domain/events/scenePermission.ts:38:3	validateSceneEventUpdate	requireData	requireData(fingerprint(event.sourceTurnIds) === fingerprint(sources), 'SCENE_PERMISSION', '现场来源只能由程序保留旧来源并追加本回合')
+领域约束	src/domain/events/schedule.ts:6:12	to	parse	Date.parse(projected.worldClock)
+领域约束	src/domain/events/schedule.ts:10:21	due	parse	Date.parse(deadline(e)!)
+领域约束	src/domain/events/schedule.ts:11:18	due	parse	Date.parse(deadline(a)!)
+领域约束	src/domain/events/schedule.ts:11:43	due	parse	Date.parse(deadline(b)!)
+领域约束	src/domain/events/schedule.ts:21:15	actions	parse	Date.parse(deadline(e)!)
+领域约束	src/domain/events/schedule.ts:21:40	actions	parse	Date.parse(before.worldClock)
+领域约束	src/domain/events/stages.ts:11:3	validateStageResult	requireData	requireData(event.eventKind==='sub' && event.parentEventId && event.startAt && event.fixedEndAt && ended(event) && detail?.resolvedAt && detail.resolutionText?.trim() && detail.outcome, 'STAGE_RESULT','子事件结案必须保留实际时间、结果及…
+领域约束	src/domain/events/stages.ts:14:27	validateStageResult	requireData	requireData(event.startAt===detail.startAt,'STAGE_RESULT','退役阶段起点与成果记录冲突')
+领域约束	src/domain/events/stages.ts:15:3	validateStageResult	requireData	requireData(event.status==='cancelled' ? detail.outcome==='cancelled' : detail.outcome!=='cancelled', 'STAGE_RESULT','子事件终态与结果不一致')
+领域约束	src/domain/events/stages.ts:26:5	validateStageWrite	requireData	requireData(Date.parse(event.resolvedAt!)===Date.parse(event.fixedEndAt!) || ((scene || (intervention?.eventId===event.id && Date.parse(event.resolvedAt!)===Date.parse(intervention.at))) && Date.parse(event.resolvedAt!)…
+领域约束	src/domain/events/stages.ts:26:17	validateStageWrite	parse	Date.parse(event.resolvedAt!)
+领域约束	src/domain/events/stages.ts:26:49	validateStageWrite	parse	Date.parse(event.fixedEndAt!)
+领域约束	src/domain/events/stages.ts:27:58	validateStageWrite	parse	Date.parse(event.resolvedAt!)
+领域约束	src/domain/events/stages.ts:27:90	validateStageWrite	parse	Date.parse(intervention.at)
+领域约束	src/domain/events/stages.ts:28:12	validateStageWrite	parse	Date.parse(event.resolvedAt!)
+领域约束	src/domain/events/stages.ts:28:42	validateStageWrite	parse	Date.parse(event.fixedEndAt!)
+领域约束	src/domain/events/stages.ts:31:54	validateStageWrite	parse	StoredWorldEventSchema.parse(old)
+领域约束	src/domain/events/stages.ts:32:7	validateStageWrite	parse	StoredWorldEventSchema.parse({ ...event, sourceTurnIds:old.sourceTurnIds, protagonistEntry:old.protagonistEntry, protagonistKnowledge:old.protagonistKnowledge })
+领域约束	src/domain/events/stages.ts:34:5	validateStageWrite	requireData	requireData(metadataOnly || same(old,event),'STAGE_EARLY_WRITE','场外小事件不可例行改写，须到固定时间结案')
+领域约束	src/domain/events/stages.ts:35:19	validateStageWrite	requireData	requireData(Date.parse(clock)<Date.parse(event.fixedEndAt!),'STAGE_DUE','本窗口已到期的新阶段须保存最终结案对象')
+领域约束	src/domain/events/stages.ts:35:31	validateStageWrite	parse	Date.parse(clock)
+领域约束	src/domain/events/stages.ts:35:49	validateStageWrite	parse	Date.parse(event.fixedEndAt!)
+领域约束	src/domain/events/stages.ts:39:15	now	parse	Date.parse(after.worldClock)
+领域约束	src/domain/events/stages.ts:41:51	deferredStageIds	parse	Date.parse(event.fixedEndAt!)
+领域约束	src/domain/events/stages.ts:51:5	validateStageSettlement	requireData	requireData(deferred.every(id => eligible.has(id)), 'STAGE_DUE', '暂缓阶段必须是本轮原样保留的到期记录')
+领域约束	src/domain/events/stages.ts:53:13	now	parse	Date.parse(after.worldClock)
+领域约束	src/domain/events/stages.ts:56:47	validateStageSettlement	parse	Date.parse(event.fixedEndAt!)
+领域约束	src/domain/events/stages.ts:58:5	validateStageSettlement	requireData	requireData(result && ended(result),'STAGE_DUE','到期子事件必须结案，不能以待入场或新预计时间无限延期')
+领域约束	src/domain/events/stages.ts:61:8	validateStageSettlement	parse	Date.parse(('title' in record ? record.resolvedAt : record.detail?.resolvedAt)!)
+领域约束	src/domain/events/stages.ts:61:91	validateStageSettlement	parse	Date.parse(event.fixedEndAt!)
+领域约束	src/domain/events/stages.ts:62:7	validateStageSettlement	requireData	requireData(false,'STAGE_TIME','World不能覆盖尚未结案的子事件为提前结案')
+领域约束	src/domain/events/stages.ts:69:7	validateStageSettlement	requireData	requireData(!source || same(source.protagonistEntry,{...entry,status:'invalidated',handledTurnId:turnId, textEvidence:closed?'阶段到期，未呈现的原入场安排已结束':'阶段固定到期，入场职责转交后续事件'}),'STAGE_ENTRY','阶段不能伪造玩家处理回执')
+领域约束	src/domain/events/stages.ts:72:7	validateStageSettlement	requireData	requireData(next.length===1 && next[0].entryIntent===event.entryIntent && same(next[0].protagonistEntry,{...entry,id:`stage-entry:${before.revision}`}), 'STAGE_ENTRY','到期入场必须由唯一后继互动事件承接，不能伪造接受或丢失参与')
+领域约束	src/domain/events/stages.ts:87:20	stageResults	parse	Date.parse(a.resolvedAt??a.fixedEndAt!)
+领域约束	src/domain/events/stages.ts:87:60	stageResults	parse	Date.parse(b.resolvedAt??b.fixedEndAt!)
+领域约束	src/domain/events/taskLinks.ts:10:5	fail	throw	throw new z.ZodError([{ code: 'custom', path, message: '任务与事件关联不合法', params: { integrityRule: rule } }]);
+领域约束	src/domain/npc/lifecycle.ts:12:5	validateTaskTransitions	requireData	requireData(!old || (sameActor(old, task) && old.goal === task.goal && old.startAt === task.startAt && old.completionCondition === task.completionCondition), 'TASK_ACTOR', '历史任务身份与职责不能改派')
+领域约束	src/domain/npc/lifecycle.ts:15:7	validateTaskTransitions	requireData	requireData(!old || JSON.stringify(old.handoff) === JSON.stringify(task.handoff), 'HANDOFF_IMMUTABLE', '不能事后补造或改写交接')
+领域约束	src/domain/npc/lifecycle.ts:18:7	validateTaskTransitions	requireData	requireData(repeated.length === 1, 'DUPLICATE_HANDOFF', '不能重复交接同一成果与职责')
+领域约束	src/domain/npc/profiles.ts:9:16	next	parse	GameStateSchema.parse(state)
+领域约束	src/domain/npc/profiles.ts:10:3	hibernateNpcProfile	requireData	requireData(npc?.kind === 'special' && npc.identityKey === identityKey, 'NPC_IDENTITY', '人物专属身份已改变')
+领域约束	src/domain/npc/profiles.ts:12:19	profile	parse	SpecialProfileSchema.parse({ profilePending, detailedBackground, activeGoals, habits, longTermMemories, offscreenTaskIds, ...(privateProfile === undefined ? {} : { privateProfile }), ...(relationshipNetwork === undefine…
+领域约束	src/domain/npc/profiles.ts:17:10	hibernateNpcProfile	parse	GameStateSchema.parse(next)
+领域约束	src/domain/npc/profiles.ts:21:16	next	parse	GameStateSchema.parse(state)
+领域约束	src/domain/npc/profiles.ts:22:3	restoreNpcProfile	requireData	requireData(npc?.kind === 'ordinary' && npc.identityKey === identityKey && archive?.identityKey === identityKey, 'NPC_IDENTITY', '没有属于当前人物身份的专属档案')
+领域约束	src/domain/npc/profiles.ts:24:3	restoreNpcProfile	requireData	requireData(!archive.profile.privateProfile || npc.gender === 'female' && (npc.age === undefined || npc.age >= 18), 'NPC_KIND', '当前人物不符合私密档案恢复资格，原档案继续保留')
+领域约束	src/domain/npc/profiles.ts:28:10	restoreNpcProfile	parse	GameStateSchema.parse(next)
+领域约束	src/domain/npc/profiles.ts:34:14	next	parse	GameStateSchema.parse(state)
+领域约束	src/domain/npc/profiles.ts:36:3	setNpcImportance	requireData	requireData(npc?.identityKey === identityKey, 'NPC_IDENTITY', '人物身份已改变')
+领域约束	src/domain/npc/profiles.ts:43:10	setNpcImportance	parse	GameStateSchema.parse(next)
+领域约束	src/domain/npc/profiles.ts:51:10	retainNpcChoices	parse	GameStateSchema.parse({...next,...(current.npcManagementRevision === undefined ? {} : {npcManagementRevision:current.npcManagementRevision})})
+领域约束	src/domain/harem/apply.ts:9:3	applyHarem	requireData	requireData(command.expectedRevision === state.revision, 'REVISION_CONFLICT', '后宫候选的存档版本已改变')
+领域约束	src/domain/harem/apply.ts:15:3	applyHaremBackground	requireData	requireData(state.harem && Object.values(state.harem.members).some((m) => currentStanding(m) !== null), 'HAREM_STATE', '没有现役后宫成员，World 不能推进家庭事务')
+领域约束	src/domain/harem/apply.ts:30:7	applyHouseholdEdits	requireData	requireData( !h.children.some((c) => c.childNpcId === edit.value.childNpcId), 'HAREM_CHILD', '子女已经登记', )
+领域约束	src/domain/harem/apply.ts:40:7	applyHouseholdEdits	requireData	requireData( child && child.visibility === 'internal', 'HAREM_CHILD', '只有已登记且尚未公开的亲子关系可确认知情', )
+领域约束	src/domain/harem/apply.ts:52:7	applyHouseholdEdits	requireData	requireData( !editedPairs.has(key) && [leftNpcId, rightNpcId].every( (id) => Object.hasOwn(h.members, id) && currentStanding(h.members[id]) !== null, ), 'HAREM_PAIR', '须指定现役成员，同批不能重复登记成员对', )
+领域约束	src/domain/harem/apply.ts:71:7	applyHouseholdEdits	requireData	requireData( person && person.age !== undefined && person.age >= 18 && person.gender === 'female' && person.identityKey === edit.identityKey && from === null, 'HAREM_MEMBER', '加入需要已确认的成年女性身份且不能重复', )
+领域约束	src/domain/harem/apply.ts:86:5	applyHouseholdEdits	requireData	requireData(member, 'HAREM_MEMBER', '人物没有正式成员记录')
+领域约束	src/domain/harem/apply.ts:91:5	applyHouseholdEdits	requireData	requireData(from !== null, 'HAREM_MEMBER', '操作需要现役成员')
+领域约束	src/domain/harem/apply.ts:97:5	applyHouseholdEdits	requireData	requireData(from === edit.from, 'HAREM_STANDING', '地位前值与正式记录不符')
+领域约束	src/domain/harem/apply.ts:102:3	applyHouseholdEdits	requireData	requireData(!issue, 'HAREM_STATE', issue ?? '')
+领域约束	src/domain/harem/schema.ts:69:9	activeMembers	parse	Date.parse(a.changes[0].at)
+领域约束	src/domain/harem/schema.ts:69:39	activeMembers	parse	Date.parse(b.changes[0].at)
+领域约束	src/domain/harem/validation.ts:6:15	now	parse	Date.parse(clock)
+领域约束	src/domain/harem/validation.ts:16:18	at	parse	Date.parse(c.at)
+领域约束	src/domain/harem/validation.ts:28:19	householdIssue	parse	Date.parse(m.plan.at)
+领域约束	src/domain/harem/validation.ts:31:16	at	parse	Date.parse(p.at)
+领域约束	src/domain/harem/validation.ts:32:30	householdIssue	parse	Date.parse(p.startedAt)
+领域约束	src/domain/harem/validation.ts:33:36	householdIssue	parse	Date.parse(p.confirmedAt)
+领域约束	src/domain/harem/validation.ts:34:30	householdIssue	parse	Date.parse(p.endedAt)
+领域约束	src/domain/harem/validation.ts:35:33	householdIssue	parse	Date.parse(p.estimatedDueAt)
+领域约束	src/domain/harem/validation.ts:48:21	householdIssue	parse	Date.parse(h.overview.at)
+领域约束	src/domain/harem/validation.ts:57:7	householdIssue	parse	Date.parse(p.at)
+领域约束	src/domain/harem/validation.ts:69:7	householdIssue	parse	Date.parse(c.at)
+领域约束	src/domain/harem/validation.ts:70:53	householdIssue	parse	Date.parse(c.bornAt)
+领域约束	src/domain/harem/validation.ts:70:76	householdIssue	parse	Date.parse(c.at)
+领域约束	src/domain/harem/validation.ts:79:9	householdIssue	parse	Date.parse(c.disclosure.at)
+领域约束	src/domain/harem/validation.ts:79:39	householdIssue	parse	Date.parse(c.at)
+领域约束	src/domain/harem/validation.ts:80:9	householdIssue	parse	Date.parse(c.disclosure.at)
+领域约束	src/domain/history/projection.ts:10:63	ordered	parse	Date.parse(a.recordedAt)
+领域约束	src/domain/history/projection.ts:10:90	ordered	parse	Date.parse(b.recordedAt)
+领域约束	src/domain/history/projection.ts:20:20	historyProjection	parse	Date.parse(point.at)
+领域约束	src/domain/history/time.ts:32:56	historyBounds	parse	Date.parse(time.at)
+领域约束	src/domain/history/time.ts:32:85	historyBounds	parse	Date.parse(time.at)
+领域约束	src/domain/history/time.ts:52:54	historyOrder	parse	Date.parse(time.at)
+领域约束	src/domain/history/time.ts:68:55	historyTimeKey	parse	Date.parse(time.at)
+领域约束	src/domain/history/time.ts:81:46	[y, m, d, h, min, sec, ms]	parse	Date.parse(time.at)
+领域约束	src/domain/history/validation.ts:19:5	validateChronicles	check	check(entry.knowledgeKind === knowledge, '纪事信息性质与原历史认知分类冲突', path('nature'), 'history_structure')
+领域约束	src/domain/history/validation.ts:20:5	validateChronicles	check	check(entry.title.length <= 120 && entry.summary.length <= 600, '重大纪事标题或简述超出长度上限', ['timeline', index], 'history_structure')
+领域约束	src/domain/history/validation.ts:23:7	time	check	check(!bounds || bounds.earliest <= Date.parse(entry.recordedAt), '历史发生时间在记录时间之后', path(field), 'event_time')
+领域约束	src/domain/history/validation.ts:23:43	time	parse	Date.parse(entry.recordedAt)
+领域约束	src/domain/history/validation.ts:24:40	time	check	check(historyBounds(value.from)!.earliest <= historyBounds(value.to)!.latest, '历史时间范围倒置', path(field), 'event_time')
+领域约束	src/domain/history/validation.ts:29:5	validateChronicles	check	check(!start || !end || start.earliest <= end.latest, '历史开始晚于结束', path('endTime'), 'event_time')
+领域约束	src/domain/history/validation.ts:30:27	validateChronicles	check	check(c.time.precision === 'instant' && Date.parse(entry.occurredAt) === Date.parse(c.time.at), '历史发生时间与结构化时间冲突', path('time'), 'event_time')
+领域约束	src/domain/history/validation.ts:30:67	validateChronicles	parse	Date.parse(entry.occurredAt)
+领域约束	src/domain/history/validation.ts:30:100	validateChronicles	parse	Date.parse(c.time.at)
+领域约束	src/domain/history/validation.ts:33:5	validateChronicles	check	check(!prior?.categories.has(c.category), '同一重大事实与类别重复记录', path('milestoneId'), 'history_duplicate')
+领域约束	src/domain/history/validation.ts:34:5	validateChronicles	check	check(!prior || prior.time === key, '同一重大事实的双视角时间不一致', path('time'), 'event_time')
+领域约束	src/domain/history/validation.ts:37:52	validateChronicles	check	check(id === entry.sourceTurnId || turns.has(id), '历史来源回合不存在', [...path('supportingTurnIds'), i], 'history_source')
+领域约束	src/domain/history/validation.ts:40:5	validateChronicles	check	check(new Set(relations.map(r => `${r.kind}:${r.entryId}`)).size === relations.length, '历史关系重复', path('relations'), 'history_reference')
+领域约束	src/domain/history/validation.ts:42:33	validateChronicles	check	check(r.entryId !== entry.id && records.has(r.entryId), '历史关系不存在或自引用', [...path('relations'), i, 'entryId'], 'history_reference')
+领域约束	src/domain/history/validation.ts:47:9	validateChronicles	check	check(!entry.eventId, '已有事件的纪事必须使用事件结果或撤销决定依据', path('basis'), 'history_event')
+领域约束	src/domain/history/validation.ts:52:9	validateChronicles	check	check(event && ['resolved', 'cancelled'].includes(event.status) && detail?.resolvedAt, '世界重大纪事需要有实际结束时间的终态事件', path('basis'), 'history_event')
+领域约束	src/domain/history/validation.ts:56:11	validateChronicles	check	check(!decision || event.status === 'cancelled', '撤销决定必须关联已取消事件', path('basis'), 'history_event')
+领域约束	src/domain/history/validation.ts:57:11	validateChronicles	check	check(decision || Date.parse(detail.resolvedAt) >= Date.parse(detail.startAt), '尚未开始即取消的计划不能作为已发生事件归档', path('basis'), 'history_event')
+领域约束	src/domain/history/validation.ts:57:29	validateChronicles	parse	Date.parse(detail.resolvedAt)
+领域约束	src/domain/history/validation.ts:57:62	validateChronicles	parse	Date.parse(detail.startAt)
+领域约束	src/domain/history/validation.ts:60:11	validateChronicles	check	check(c.time.precision === 'instant' && Date.parse(c.time.at) === Date.parse(expectedStart), '已记录事件须使用实际开始时间；撤销决定使用实际撤销时间', path('time'), 'event_time')
+领域约束	src/domain/history/validation.ts:60:51	validateChronicles	parse	Date.parse(c.time.at)
+领域约束	src/domain/history/validation.ts:60:77	validateChronicles	parse	Date.parse(expectedStart)
+领域约束	src/domain/history/validation.ts:62:11	validateChronicles	check	check(c.endTime.precision === 'instant' && Date.parse(c.endTime.at) === Date.parse(detail.resolvedAt), '纪事结束时间必须与事件实际终止时间一致', path('endTime'), 'event_time')
+领域约束	src/domain/history/validation.ts:62:54	validateChronicles	parse	Date.parse(c.endTime.at)
+领域约束	src/domain/history/validation.ts:62:83	validateChronicles	parse	Date.parse(detail.resolvedAt)
+领域约束	src/domain/history/validation.ts:75:3	validateChronicles	check	check(ready.length === records.size, '历史前序或更正关系成环', ['timeline'], 'history_reference')
+领域约束	src/domain/protagonist/talents.ts:95:18	parsed	safeParse	TalentIdSchema.safeParse(id)
+领域约束	src/domain/organizations/schema.ts:5:33	LeadershipSchema	refine	z.strictObject({ position: TextSchema, publicName: TextSchema.nullable(), description: z.string().optional(), npcId: IdSchema.optional(), }).refine(row => row.publicName !== null || row.npcId === undefined, '身份未公开的职位不绑定…
+领域约束	src/domain/organizations/schema.ts:12:19	relations	refine	z.array(OrganizationRelationSchema).refine(rows => new Set(rows.map(r => r.organizationId)).size === rows.length, '同一组织仅保留一个当前关系')
+领域约束	src/domain/organizations/schema.ts:14:33	DepartmentSchema	refine	z.strictObject({ id: IdSchema, name: TextSchema, duty: z.string(), headPosition: TextSchema.optional(), headPublicName: TextSchema.nullable().optional(), headNpcId: IdSchema.optional(), scaleText: z.string().optional(),…
+领域约束	src/domain/organizations/schema.ts:19:21	departments	refine	z.array(DepartmentSchema).refine(rows => new Set(rows.map(r => r.id)).size === rows.length, '部门ID重复')
+领域约束	src/domain/organizations/schema.ts:22:17	members	refine	z.array(OrganizationMemberSchema).refine(rows => new Set(rows.map(r => r.npcId)).size === rows.length, '同一人物仅保留一个成员记录')
+领域约束	src/domain/organizations/schema.ts:29:26	protagonistKnown	refine	z.array(ProtagonistOrgKnowledgeSchema).refine(rows => new Set(rows.map(r => r.id)).size === rows.length, '已知条目ID重复')
+领域约束	src/domain/organizations/schema.ts:75:42	OrganizationChangesSchema	refine	z.strictObject({ ...commonChanges, ...gangChanges, ...governmentChanges, ...civilChanges, ...businessChanges }).partial() .refine(value => Object.keys(value).length > 0, '组织更新不能为空')
+存档事务	src/services/storage/idb.ts:6:31	request	reject	reject(operation.error)
+存档事务	src/services/storage/idb.ts:16:24	transaction	reject	reject(tx.error ?? new DataError('TRANSACTION_ABORTED', '事务已回滚'))
+存档事务	src/services/storage/idb.ts:30:5	transaction	throw	throw error;
+存档事务	src/services/storage/saveRepository.ts:123:3	readState	requireData	requireData(raw !== undefined, 'NOT_FOUND', '存档不存在')
+存档事务	src/services/storage/saveRepository.ts:125:3	readState	requireData	requireData(state.saveId === saveId, 'CORRUPT_SAVE', '存档主键与内容不一致')
+存档事务	src/services/storage/saveRepository.ts:142:5	listRecord	requireData	requireData(typeof key === 'string', 'CORRUPT_SAVE', '存档主键不是有效 ID')
+存档事务	src/services/storage/saveRepository.ts:179:83	sameValue	否决返回	return false;
+存档事务	src/services/storage/saveRepository.ts:180:62	sameValue	否决返回	return false;
+存档事务	src/services/storage/saveRepository.ts:192:61	sameValue	否决返回	return false;
+存档事务	src/services/storage/saveRepository.ts:232:49	variableSnapshot	parse	TurnDraftSchema.parse(raw)
+存档事务	src/services/storage/saveRepository.ts:233:3	variableSnapshot	requireData	requireData(!draft || (draft.saveId === saveId && draft.baseSaveRevision === state.revision), 'DRAFT_CONFLICT', '当前草稿与正式存档版本不符，请先恢复草稿。')
+存档事务	src/services/storage/saveRepository.ts:241:3	checkStoryLease	requireData	requireData(control && lease.saveId === saveId && lease.instance === controlInstance(control) && lease.epoch === control.epoch, 'DRAFT_CONFLICT', '正文请求所属存档实例已经变化，请重新读取。')
+存档事务	src/services/storage/saveRepository.ts:247:3	checkStoryPublication	requireData	requireData(base.saveId === lease.saveId && base.turnId === lease.turnId && base.baseSaveRevision === lease.baseRevision && base.storyRevision === lease.storyRevision && base.draftRevision === lease.draftRevision, 'DRAF…
+存档事务	src/services/storage/saveRepository.ts:275:26	open	reject	Promise.reject(new DataError('STORAGE_UNAVAILABLE', '当前环境不支持 IndexedDB'))
+存档事务	src/services/storage/saveRepository.ts:306:33	open	reject	reject(schemaError ?? operation.error)
+存档事务	src/services/storage/saveRepository.ts:308:53	open	reject	reject(new DataError('STORAGE_BLOCKED', '数据库升级被其他页面阻塞，请关闭旧版游戏标签后重试。原存档未修改。'))
+存档事务	src/services/storage/saveRepository.ts:318:11	open	reject	reject(error)
+存档事务	src/services/storage/saveRepository.ts:331:23	current	parse	TurnDraftSchema.parse(await request(tx.objectStore('drafts').get(draft.saveId)))
+存档事务	src/services/storage/saveRepository.ts:332:7	prepareWorldview	requireData	requireData(state.revision === draft.baseSaveRevision && fingerprint(current) === fingerprint(draft), 'DRAFT_CONFLICT', '草稿或存档已变化，请重新读取。')
+存档事务	src/services/storage/saveRepository.ts:336:7	prepareWorldview	requireData	requireData(expectedInstance === undefined || expectedInstance === instance, 'DRAFT_CONFLICT',replacedMessage)
+存档事务	src/services/storage/saveRepository.ts:338:9	prepareWorldview	throw	throw missingWorldview();
+存档事务	src/services/storage/saveRepository.ts:349:7	prepareWorldview	requireData	requireData(!resume && this.pendingWorldviews.get(pending) === fingerprint(draft) && Object.entries(basis).every(([key, value]) => pending[key as keyof typeof basis] === value), 'DRAFT_CONFLICT', '重试来源已变化，请重新读取存档。')
+存档事务	src/services/storage/saveRepository.ts:357:20	prepareWorldview	throw	throw missingWorldview();
+存档事务	src/services/storage/saveRepository.ts:584:5	load	parse	IdSchema.parse(saveId)
+存档事务	src/services/storage/saveRepository.ts:592:5	loadGame	parse	IdSchema.parse(saveId)
+存档事务	src/services/storage/saveRepository.ts:596:58	loadGame	parse	TurnDraftSchema.parse(rawDraft)
+存档事务	src/services/storage/saveRepository.ts:597:7	loadGame	requireData	requireData(!draft || draft.saveId === saveId, 'CORRUPT_DRAFT', '草稿主键不符')
+存档事务	src/services/storage/saveRepository.ts:849:20	parsed	parse	TurnSubmissionSchema.parse(input)
+存档事务	src/services/storage/saveRepository.ts:875:13	commit	check	session.check()
+存档事务	src/services/storage/saveRepository.ts:881:29	current	parse	TurnDraftSchema.parse(rawDraft)
+存档事务	src/services/storage/saveRepository.ts:883:15	commit	requireData	requireData(await storedInstance(tx,state.saveId) === expectedInstance,'DRAFT_CONFLICT',replacedMessage)
+存档事务	src/services/storage/saveRepository.ts:886:31	receipt	parse	ReceiptSchema.parse(prior)
+存档事务	src/services/storage/saveRepository.ts:887:15	commit	requireData	requireData( receipt.requestHash === requestHash, 'TURN_CONFLICT', '相同回合的提交内容不同', )
+存档事务	src/services/storage/saveRepository.ts:892:15	commit	requireData	requireData( state.journal.some( (entry) => entry.turnId === receipt.turnId && entry.revision === receipt.revision, ) && (current.turnId === receipt.nextTurnId || state.journal.some((entry) => entry.turnId === receipt.n…
+存档事务	src/services/storage/saveRepository.ts:905:13	commit	requireData	requireData( current.saveId === state.saveId && fingerprint(current) === fingerprint(parsed.draft), 'DRAFT_CONFLICT', '草稿已变化，请重新读取', )
+存档事务	src/services/storage/saveRepository.ts:910:13	commit	requireData	requireData( state.revision === current.baseSaveRevision, 'REVISION_CONFLICT', '正式版本已改变', )
+存档事务	src/services/storage/saveRepository.ts:920:15	commit	throw	throw error;
+存档事务	src/services/storage/saveRepository.ts:925:15	commit	throw	throw missingWorldview();
+存档事务	src/services/storage/saveRepository.ts:930:15	commit	throw	throw error;
+存档事务	src/services/storage/saveRepository.ts:932:13	commit	requireData	requireData(!next.journal.some((entry) => entry.turnId === nextTurnId), 'DUPLICATE_TURN', '下一回合 ID 重复')
+存档事务	src/services/storage/saveRepository.ts:942:29	receipt	parse	ReceiptSchema.parse({ saveId: state.saveId, turnId: current.turnId, requestHash, revision: next.revision, nextTurnId, })
+存档事务	src/services/storage/saveRepository.ts:958:88	commitTurn	throw	throw error;
+存档事务	src/services/storage/saveRepository.ts:1022:22	snapshot	parse	TurnDraftSchema.parse(expected)
+存档事务	src/services/storage/saveRepository.ts:1022:67	userInput	parse	z.string().trim().min(1).max(100000).parse(action)
+存档事务	src/services/storage/saveRepository.ts:1026:9	bindTurnAction	check	session.check()
+存档事务	src/services/storage/saveRepository.ts:1028:59	current	parse	TurnDraftSchema.parse(await request(store.get(snapshot.saveId)))
+存档事务	src/services/storage/saveRepository.ts:1029:9	bindTurnAction	requireData	requireData(fingerprint(current) === fingerprint(snapshot), 'DRAFT_CONFLICT', '行动草稿已被其他操作更新')
+存档事务	src/services/storage/saveRepository.ts:1030:45	bindTurnAction	requireData	requireData(await storedInstance(tx,state.saveId) === expectedInstance,'DRAFT_CONFLICT',replacedMessage)
+存档事务	src/services/storage/saveRepository.ts:1031:9	bindTurnAction	requireData	requireData(awaitingPlayerAction(state, current) || rebindableAfterStoryStop(state, current), 'DRAFT_CONFLICT', '只能为未生成的待输入回合绑定行动')
+存档事务	src/services/storage/saveRepository.ts:1032:22	next	parse	TurnDraftSchema.parse({ ...createTurnDraft(current.saveId, state.revision, current.turnId, 'regular', userInput, useVariableStage, useWorldStage, useEntityStage), ...(current.phonePending?.length ? {phonePending:current…
+存档事务	src/services/storage/saveRepository.ts:1110:18	next	parse	TurnDraftSchema.parse(draft)
+存档事务	src/services/storage/saveRepository.ts:1111:54	saveDraft	parse	TurnDraftSchema.parse(basedOn)
+存档事务	src/services/storage/saveRepository.ts:1112:16	saveDraft	requireData	requireData(lease.turnId === next.turnId && lease.baseRevision === next.baseSaveRevision, 'DRAFT_CONFLICT', '请求来源与当前回合不符。')
+存档事务	src/services/storage/saveRepository.ts:1119:7	saveDraft	requireData	requireData(current.revision === next.baseSaveRevision, 'REVISION_CONFLICT', '草稿依赖的正式版本已失效')
+存档事务	src/services/storage/saveRepository.ts:1123:9	saveDraft	requireData	requireData(raw === undefined && next.draftRevision === 0 && next.storyRevision === 0 && next.executionRevision === 0 && next.requestedStages.length === 0 && next.stageRequestRevisions.variables === 0 && next.stageReque…
+存档事务	src/services/storage/saveRepository.ts:1128:21	old	parse	TurnDraftSchema.parse(raw)
+存档事务	src/services/storage/saveRepository.ts:1129:9	saveDraft	requireData	requireData(old.draftRevision === expectedDraftRevision, 'DRAFT_CONFLICT', '草稿已被其他操作更新')
+存档事务	src/services/storage/saveRepository.ts:1130:9	saveDraft	requireData	requireData(!base || fingerprint(old) === fingerprint(base), 'DRAFT_CONFLICT', '草稿已被其他操作更新')
+存档事务	src/services/storage/saveRepository.ts:1139:13	saveDraft	throw	throw missingWorldview();
+存档事务	src/services/storage/saveRepository.ts:1148:5	loadDraft	parse	IdSchema.parse(saveId)
+存档事务	src/services/storage/saveRepository.ts:1152:22	parsed	safeParse	TurnDraftSchema.safeParse(raw)
+存档事务	src/services/storage/saveRepository.ts:1153:61	loadDraft	throw	throw new DataError('CORRUPT_DRAFT', '草稿数据损坏，原始数据已保留');

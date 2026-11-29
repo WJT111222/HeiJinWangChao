@@ -4,15 +4,20 @@ import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { closeWorkflowSheet, openGameTools, openWorkflowDiagnostics, openStageRaw, openStageTab } from './helpers/gameLayout';
 
-async function seed(page: Page, remoteLocation = false, organization = false, adventure: boolean | 'scale' = false) {
+async function seed(page: Page, remoteLocation = false, organization = false, transport?: { stream: boolean; relay: 'off' | 'auto' }, adventure: boolean | 'scale' = false) {
   await page.goto('/');
-  await page.evaluate(async ([remoteLocation, organization, adventure]) => {
+  await page.evaluate(async ([remoteLocation, organization, transport, adventure]) => {
     const storage = '/src/services/storage/saveRepository.ts', fixtures = '/src/tests/fixtures/world.ts', drafts = '/src/domain/drafts.ts',
       configuration = '/src/services/ai/configuration.ts', gameFixtures = '/src/tests/fixtures/game.ts', credentials = '/src/services/ai/credentials.ts', settingsPath = '/src/ui/settings/model.ts';
     const { SaveRepository } = await import(storage), { worldState } = await import(fixtures), { createTurnDraft } = await import(drafts),
       { defaultAiConfig, newChannel, saveAiConfig } = await import(configuration), { CredentialVault } = await import(credentials), { defaultSettings, settingsKey } = await import(settingsPath);
     const settings = defaultSettings(); settings.prompts.minNarrativeChars = 5; settings.prompts.actionOptions = false; localStorage.setItem(settingsKey, JSON.stringify(settings));
-    const channel = newChannel(), config = defaultAiConfig(); channel.baseUrl = 'https://auto-settlement.mock.invalid/v1'; channel.compatibility.jsonMode = true;
+    if (transport) {
+      settings.runtime.streamVariables = transport.stream;
+      localStorage.setItem(settingsKey, JSON.stringify(settings));
+      localStorage.setItem('heijin.ai.corsRelay', transport.relay);
+    }
+    const channel = newChannel(transport ? 'deepseek' : 'openai'), config = defaultAiConfig(); channel.baseUrl = 'https://auto-settlement.mock.invalid/v1'; channel.compatibility.jsonMode = true;
     config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: 'story' }; config.routes.entities = {mode:'independent',channelId:channel.id,modelId:'entities'}; config.routes.variables = { mode: 'independent', channelId: channel.id, modelId: 'variables' }; config.routes.world = { mode: 'independent', channelId: channel.id, modelId: 'world' };
     saveAiConfig(localStorage, config); new CredentialVault(sessionStorage, localStorage).set(channel.id, 'mock-auto-settlement-key');
     const state = worldState();
@@ -21,15 +26,17 @@ async function seed(page: Page, remoteLocation = false, organization = false, ad
     if (remoteLocation) state.locations.remote = { id: 'remote', name: '诊所' };
     if (organization) { const { organizations } = await import(gameFixtures); state.organizations['org-shop'] = { ...organizations[3], id: 'org-shop', name: '街口商行' }; }
     const repo = await SaveRepository.open(); try { await repo.create(state); await repo.saveDraft(createTurnDraft('save-a', 0, 'auto-opening', 'opening', ''), null); } finally { repo.close(); }
-  }, [remoteLocation, organization, adventure] as const);
+  }, [remoteLocation, organization, transport, adventure] as const);
   await page.goto('/#game/save-a'); await page.reload(); await openGameTools(page);
 }
 async function stored(page: Page) { return page.evaluate(async () => { const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open(); try { return await repo.loadGame('save-a'); } finally { repo.close(); } }); }
 async function mock(page: Page) {
-  const calls: string[] = [], responses = { entities: '', variables: '', world: '' };
+  const calls: string[] = [], variableStreaming: boolean[] = [], responses = { entities: '', variables: '', world: '' };
   const control: { bad?: boolean; hold?: Promise<void>; variables?: string; entities?: string; world?: string } = {};
   await page.route('https://auto-settlement.mock.invalid/**', async route => {
-    const stage = String(route.request().postDataJSON().model); calls.push(stage);
+    const request = route.request().postDataJSON();
+    const stage = String(request.model); calls.push(stage);
+    if (stage === 'variables') variableStreaming.push(request.stream === true);
     const turn = calls.filter(stage => stage === 'story').length;
     const variables = variableTextEnvelope(control.variables ?? `<说明>原始说明：第${turn}轮消费，保留换行。🟡</说明>\n<命令>\nset worldClock = "2026-10-18T08:${turn === 1 ? '10' : '20'}:00+08:00"\nadd economy.cash = -3000\n</命令>`);
     const world = control.world ?? (control.bad ? '{\n "worldCommands": [], "taskCommands": [], "eventCommands": [ {"type":"SaveEvent","commandId":"missing-end","evidence":"{}","event":{"id":"review","title":"清点","status":"scheduled","startAt":"2026-10-19T08:00:00+08:00","actorRefs":[{"kind":"npc","id":"npc-a"}],"linkedTaskIds":[],"prerequisites":[],"blockers":[],"visibility":"hidden","impact":"minor","sourceTurnIds":["auto-opening"],"backgroundText":"值班清点","goalText":"完成清点"}} ], "visibleHooks": [], "unresolved": []\n}'
@@ -38,11 +45,12 @@ async function mock(page: Page) {
     const text = stage === 'story' ? `<thinking>保持当前行动连续。</thinking>\n<正文>第${turn}幕：主角在街边用餐，观察来往行人。</正文>\n<短期记忆>在街边用餐。</短期记忆>\n<变量规划>[]</变量规划>` : (stage === 'entities' || stage === 'variables') ? (stage === 'entities' && control.entities !== undefined ? control.entities : stageFixtureReply(stage,variables)) : worldText;
     if (stage === 'variables' || stage === 'entities') responses[stage] = text;
     if (stage === 'world') { responses.world = text; if (control.hold) await control.hold; }
-    await route.fulfill({ contentType: stage === 'story' ? 'text/event-stream' : 'application/json', body: stage === 'story'
-      ? `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`
+    const streaming = stage === 'story' || stage === 'variables' && request.stream === true;
+    await route.fulfill({ contentType: streaming ? 'text/event-stream' : 'application/json', body: streaming
+      ? `data: ${JSON.stringify({ choices: [{ delta: { content: text }, ...(stage === 'variables' ? { finish_reason:'stop' } : {}) }] })}\n\ndata: [DONE]\n\n`
       : JSON.stringify({ choices: [{ message: { content: text }, finish_reason: 'stop' }] }) }).catch(() => undefined);
   });
-  return { calls, control, responses };
+  return { calls, control, responses, variableStreaming };
 }
 const settled = (page: Page) => expect(page.getByRole('region', { name: '四阶段工作流' }).getByRole('status')).toContainText('本回合已结算');
 
@@ -176,6 +184,58 @@ test('隔离建档后：World 依赖阻止正式结算，刷新后只补 World',
   expect(saved.state.npc.scene.healthText).toBe('精神良好');
   expect(server.calls).toEqual(['story','entities','variables','world','world']);
 });
+
+for (const stream of [false, true]) {
+  test(`DeepSeek ${stream ? 'SSE' : 'JSON'}：地点覆盖可隔离并结算，失效实体引用保留正式存档`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await seed(page, true, false, { stream, relay: stream ? 'off' : 'auto' });
+    const server = await mock(page);
+    const relayed: string[] = [];
+    await page.route('**/api/ai-relay?**', async route => {
+      relayed.push(route.request().method());
+      await route.abort();
+    });
+    const before = await stored(page);
+    server.control.entities = '<接触者>[]</接触者>' + variableTextEnvelope('<命令>\n' + [
+      'set npc[scene].locationId = "' + before.state.protagonist.locationId + '"',
+      'set npc[scene].locationId = null',
+      'set npc[scene].healthText = "精神好"',
+    ].join('\n') + '\n</命令>');
+    await page.getByRole('button', {name:'自动生成开局',exact:true}).click();
+    await expect.poll(async () => (await stored(page)).state.turnNumber, {timeout:20_000}).toBe(1);
+    const first = await stored(page);
+    expect(first.state.revision).toBe(before.state.revision + 1);
+    expect(first.state.npc.scene).toMatchObject({locationId:before.state.protagonist.locationId,onScene:true,healthText:'精神好'});
+    expect(first.state.journal[0].settlement?.entities).toMatchObject({accepted:2,skipped:[{commandIndex:1,field:'locationId'}]});
+
+    server.control.entities = '<接触者>[]</接触者>' + variableTextEnvelope(
+      '<命令>\nset locations[private-place] = {"name":null}\n</命令>');
+    server.control.variables = '<命令>\nset protagonist.emotionText = "安心"\nset protagonist.locationId = "private-place"\n</命令>';
+    await closeWorkflowSheet(page);
+    await page.getByLabel('你的行动', {exact:true}).fill('继续在街边用餐');
+    const submit = page.getByRole('button', {name:'发送',exact:true});
+    await submit.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+    await expect.poll(async () => (await stored(page)).draft.stageStatus.variables, {timeout:15_000}).toBe('failed');
+    const failed = await stored(page);
+    expect(failed.state).toEqual(first.state);
+    expect(failed.draft.variables).toBeUndefined();
+    expect(failed.draft.entities?.result).toMatchObject({commands:[],settlement:{accepted:0,skipped:[{commandIndex:0}]}});
+    expect(server.calls).toEqual(['story','entities','variables','world','story','entities','variables']);
+    await page.reload();
+    await openGameTools(page);
+    expect(await stored(page)).toEqual(failed);
+    server.control.variables = undefined;
+    await page.getByRole('button',{name:'继续未完成阶段',exact:true}).click();
+    await expect.poll(async () => (await stored(page)).state.turnNumber, {timeout:15_000}).toBe(2);
+    const saved = await stored(page);
+    expect(saved.state.revision).toBe(first.state.revision + 1);
+    expect(saved.state.locations['private-place']).toBeUndefined();
+    expect(saved.state.economy.cash).toBe(first.state.economy.cash - 3000);
+    expect(server.calls).toEqual(['story','entities','variables','world','story','entities','variables','variables','world']);
+    expect(server.variableStreaming).toEqual([stream,stream,stream]);
+    expect(relayed).toEqual([]);
+  });
+}
 
 test('NPC场景位置与World字段错误各自隔离，独立主角状态照常结算', async ({page}) => {
   await seed(page, true); const server = await mock(page);
@@ -448,15 +508,20 @@ test('后宫 Variables 开局登记、下一轮非法双正宫拒绝；刷新保
   server.control.variables='<命令>\n'+[person('family-a'),person('family-b'),changes([join('family-a',100),join('family-b',70)])].join('\n')+'\n</命令>';
   await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
   await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(1);
-  const before=(await stored(page)).state.harem;
-  expect(before?.members['family-a'].changes[0].to).toBe(100);
+  const before=(await stored(page)).state;
+  expect(before.harem?.members['family-a'].changes[0].to).toBe(100);
   expect(server.calls).toEqual(['story','entities','variables','world']);
   await closeWorkflowSheet(page);
   server.control.variables='<命令>\n'+changes([{op:'score',npcId:'family-b',from:70,to:100,reason:'合成无效候选'}])+'\n</命令>';
   await page.getByLabel('你的行动',{exact:true}).fill('继续商议安排');
   await page.getByRole('button',{name:'发送',exact:true}).click();
-  await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(2);
-  await page.reload();expect((await stored(page)).state.harem).toEqual(before);
+  await expect(page.getByText(/本回合的?候选更新全部被隔离/u).first()).toBeAttached();
+  const stopped=await stored(page);
+  expect(stopped.state).toEqual(before);
+  expect(stopped.draft.entities.result.settlement).toMatchObject({accepted:0,skipped:[{group:'entities'}]});
+  expect(stopped.draft.story.narrative).toContain('第2幕');
+  await page.reload();
+  expect(await stored(page)).toEqual(stopped);
   expect(server.calls).toEqual(['story','entities','variables','world','story','entities','variables','world']);
 });
 
@@ -511,7 +576,7 @@ test('文生图等待不阻断正式结算，跨标签重复通知和关闭开�
 
 
 for (const manual of [false,true]) test('冒险空开局保留上游，刷新后补齐港务记录再正式结算 · '+(manual?'指定规模':'自主规模'),async({page})=>{
-  await seed(page,false,false,manual?'scale':true);
+  await seed(page,false,false,undefined,manual?'scale':true);
   const server=await mock(page);
   const before=await stored(page);
   await page.getByRole('button',{name:'自动生成开局',exact:true}).click();

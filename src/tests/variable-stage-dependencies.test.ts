@@ -93,6 +93,28 @@ describe('三段依赖与权限', () => {
     expect(ready).toEqual(pristine);
     expect(state.npc.scene.healthText).not.toBe('精神好');
   });
+  it('前一条合法地点写入保留，只隔离覆盖它的最后一条非法写入', async () => {
+    const {state,draft} = turn();
+    const before = structuredClone(state);
+    const {contactedNpcIds,...result} = await parsePartialEntities(envelope([
+      'set npc[scene].locationId = ' + JSON.stringify(state.protagonist.locationId),
+      'set npc[scene].locationId = null',
+      'set npc[scene].healthText = "精神好"',
+    ].join('\n')), state, draft);
+    const withEntities = TurnDraftSchema.parse({...draft,useWorldStage:false,
+      entities:{storyRevision:1,requestRevision:0,candidateRevision:1,validation:'structural',contactedNpcIds,result},
+      stageStatus:{...draft.stageStatus,entities:'ready',world:'skipped'}});
+    const scene = await parsePartialVariables(envelope('set protagonist.emotionText = "安心"'),state,withEntities);
+    const ready = TurnDraftSchema.parse({...withEntities,variables:{storyRevision:1,requestRevision:0,candidateRevision:2,
+      basedOnEntityRevision:1,validation:'validated',result:scene},stageStatus:{...withEntities.stageStatus,variables:'ready'}});
+    validateTurnCandidates(state,ready);
+    const next = settleTurn(state,ready,state.updatedAt);
+    expect(next.npc.scene).toMatchObject({healthText:'精神好',locationId:state.protagonist.locationId,onScene:true});
+    expect(next.journal.at(-1)?.settlement?.entities).toMatchObject({accepted:2,skipped:[
+      {commandIndex:1,reason:'constraint',field:'locationId'},
+    ]});
+    expect(state).toEqual(before);
+  });
   it('无法定位地点冲突或移除建档会破坏后续引用时，明确失败并保留原始候选', async () => {
     const {state,draft} = turn();
     const person = {...state.npc.scene,id:'late-new',name:'新来者',identityKey:'late-new',lastInteractionAt:'2026-10-18T12:00:00+08:00'};
@@ -103,9 +125,10 @@ describe('三段依赖与权限', () => {
     const world = {...worldResult(),taskCommands:[{type:'SaveTask',commandId:'orphan',evidence:'记录',task:{...task(),actorRef:{kind:'npc',id}}}]};
     await expect(parsePartialWorld(JSON.stringify(world),state,ready)).rejects.toMatchObject({code:'ENTITY_DEPENDENCY'});
     expect(() => effectiveEntityCandidate(state,ready,[{type:'SaveTask',commandId:'orphan',evidence:'记录',task:{...task(),actorRef:{kind:'npc',id}}}])).toThrow();
-    const both = await parseEntities(envelope('set npc[scene].onScene = true\nset npc[scene].locationId = null'),state,draft);
+    const both = await parseEntities(envelope('set npc[scene].onScene = false\nset npc[scene].onScene = true\nset npc[scene].locationId = null'),state,draft);
     const ambiguous = {...ready,entities:{...ready.entities!,contactedNpcIds:both.contactedNpcIds,result:both}};
-    expect(() => effectiveEntityCandidate(state,ambiguous,[])).toThrow();
+    expect(() => effectiveEntityCandidate(state,ambiguous,[]))
+      .toThrowError(expect.objectContaining({code:'ENTITY_DEPENDENCY',reason:'ambiguous_scene_location'}));
     const takeover = {...worldResult(),worldCommands:[{type:'CreateNpc',commandId:'takeover',evidence:'登记',npc:person}]};
     await expect(parsePartialWorld(JSON.stringify(takeover),state,ready)).rejects.toMatchObject({code:'ENTITY_DEPENDENCY'});
     const departure = {...ready,entities:{...ready.entities!,contactedNpcIds:['scene'],result:{...result,commands:[{
@@ -210,8 +233,9 @@ describe('第一轮复审的跨阶段反例', () => {
     const scene=await parsePartialVariables(envelope(''),state,first);
     const ready=TurnDraftSchema.parse({...first,useWorldStage:false,variables:{storyRevision:1,candidateRevision:2,basedOnEntityRevision:1,validation:'validated',result:scene},stageStatus:{...first.stageStatus,variables:'ready',world:'skipped'}});
     const off=configureTurnStages(ready,{useVariableStage:false});
-    expect.soft(settleTurn(state,off,state.updatedAt).worldClock).toBe(state.worldClock);
-    expect(settleTurn(state,off,state.updatedAt).npc.scene.lastInteractionAt).toBeUndefined();
+    expect(projectTurn(state,off).worldClock).toBe(state.worldClock);
+    expect(projectTurn(state,off).npc.scene.lastInteractionAt).toBeUndefined();
+    expect(() => settleTurn(state,off,state.updatedAt)).toThrowError(expect.objectContaining({code:'ALL_UPDATES_ISOLATED'}));
     const restored=configureTurnStages(off,{useVariableStage:true});
     for (const current of [ready,restored]){
       const next=settleTurn(state,current,state.updatedAt);

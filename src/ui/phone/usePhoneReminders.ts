@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useReducer } from 'react';
 import type { GameState } from '../../domain/state';
+import { hash53 } from '../../domain/worldbook/triggerSupport';
 import { bookSources } from '../../domain/blackbook';
 import { loanReminderDays, upcomingLoans } from './phoneView';
 
 const prefix = 'heijin.phone.loan-read.v1:';
 const messagePrefix = 'heijin.phone.message-read.v1:';
+const bookPrefix = 'book-feed:';
 const volatileReads = new Set<string>();
 const changed = 'heijin-phone-read';
 
@@ -42,10 +44,25 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
         .sort((a, b) => Date.parse(b.message.at) - Date.parse(a.message.at)),
     [state],
   );
-  const topics = useMemo(
-    () => bookSources(state, instance).topics.filter((s) => s.related),
-    [state, instance],
-  );
+  const bookTopics = useMemo(() => bookSources(state, instance).topics, [state, instance]);
+  const topics = bookTopics.filter((s) => s.related);
+  const moments = useMemo(() => {
+    if (preferences?.momentsEnabled === false) return [];
+    return (state.phone.moments ?? []).flatMap(post => {
+      const identity = 'moment:' + JSON.stringify([state.saveId, state.createdAt, instance, post.id, post.at]);
+      const own = post.author.kind === 'protagonist';
+      return [
+        ...(post.related && !own ? [{ key: identity + ':related', id: post.id, at: post.at,
+          title: state.npc[post.author.id].name + ' · 与你有关', text: post.text }] : []),
+        ...(own ? post.npcLikes.map(id => ({ key: identity + ':like:' + id, id: post.id, at: post.at,
+          title: state.npc[id].name + ' · 赞了你的动态', text: post.text })) : []),
+        ...post.npcComments.flatMap((row, i) => own || row.replyToCommentId ? [{
+          key: identity + ':comment:' + i + ':' + hash53(JSON.stringify(row)), id: post.id, at: row.at,
+          title: state.npc[row.npcId].name + (row.replyToCommentId ? ' · 回复了你的评论' : ' · 评论了你的动态'), text: row.text,
+        }] : []),
+      ];
+    }).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  }, [state, instance, preferences?.momentsEnabled]);
   const [readVersion, refresh] = useReducer((n) => n + 1, 0);
   useEffect(() => {
     const storage = (e: StorageEvent) => {
@@ -66,25 +83,33 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
     [messages, readVersion],
   );
   const unreadTopics = topics.filter((s) => !seen(prefix + s.key));
+  const unreadMoments = moments.filter(row => !seen(prefix + row.key));
+  function markRead(...keys: string[]) {
+    for (const id of keys) {
+      const key = id.startsWith(messagePrefix) ? id : prefix + id;
+      try {
+        localStorage.setItem(key, '1');
+      } catch {
+        volatileReads.add(key);
+      }
+    }
+    window.dispatchEvent(new Event(changed));
+  }
   return {
+    moments, unreadMoments,
     messages,
     unreadMessages,
     unread,
     topics,
     unreadTopics,
-    unreadCount: unreadMessages.length + unread.length + unreadTopics.length,
+    newBookPosts: bookTopics.some((topic) => !seen(prefix + bookPrefix + topic.key)),
+    markBookRead(keys: string[]) {
+      const unread = keys.map((key) => bookPrefix + key).filter((key) => !seen(prefix + key));
+      if (unread.length) markRead(...unread);
+    },
+    unreadCount: unreadMessages.length + unread.length + unreadTopics.length + unreadMoments.length,
     loans,
     reminders,
-    markRead(...keys: string[]) {
-      for (const id of keys) {
-        const key = id.startsWith(messagePrefix) ? id : prefix + id;
-        try {
-          localStorage.setItem(key, '1');
-        } catch {
-          volatileReads.add(key);
-        }
-      }
-      window.dispatchEvent(new Event(changed));
-    },
+    markRead,
   };
 }

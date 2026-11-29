@@ -1,7 +1,9 @@
 import { openingPopulation, scaleCountingRule, scaleConflictRule } from '../domain/openingScale';
 import { missingCityFramework } from '../domain/adventureCity';
+import { EntityDependencyError } from '../domain/entityDependencyError';
+import { partitionMomentActions } from '../domain/momentActions';
 import { frozenChatContext, phoneContext } from './phoneContext';
-import { checkEntityCommands, EntityDependencyError } from '../domain/entityCandidate';
+import { checkEntityCommands } from '../domain/entityCandidate';
 import { historyCatalogReason } from './historyCatalog';
 import { storyEventIndex } from '../domain/events/narration';
 import { stageResults } from '../domain/events/stages';
@@ -114,6 +116,13 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       ...(!withheld ? { CITY_PLAN: candidate.cityPlan } : {}),
     };
   }
+  const momentActions = settings.phone?.momentsEnabled !== false && draft?.userInput && draft.momentPending?.length
+    && !historicalPerspective(original, draft) ? partitionMomentActions(original, draft.momentPending).eligible : [];
+  const playerMoments = momentActions.length ? { PLAYER_MOMENTS: momentActions.map(row => {
+    if (row.kind === 'publish') return row;
+    const target = original.phone.moments?.find(post => post.id === row.momentId);
+    return target ? { ...row, author: target.author, originalText: target.text } : row;
+  }) } : {};
   const frozenChat = draft?.phoneFreeze ? draft.phonePending : undefined;
   const candidateStage = stage === 'variables' || stage === 'world';
   const selected = candidateStage && original.openingTimePending && draft
@@ -132,6 +141,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       ...sharedContext(state, settings.memory.immediateWindowSize, input.userInput, input.mode === 'regular'),
       ...phoneContext(state, 'story', input.userInput, frozenChat),
       ...frozenChatContext(state,draft,'story'),
+      ...playerMoments,
       CREATION_PROFILE:
         input.mode === 'opening'
           ? {
@@ -191,6 +201,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       HISTORICAL_PERSPECTIVE: historicalPerspective(state, draft!),
       PLAYER_ACTION: draft!.userInput,
       ...frozenChatContext(state,draft,stage),
+      ...playerMoments,
       ...(stage === 'entities' ? phoneContext(state, 'entities', draft!.userInput + '\n' + draft!.story!.narrative,frozenChat) : {}),
       SELECTED_VARIABLE_DOMAINS: input.domains ?? [],
       ...sharedContext(selected ? { ...entities, worldClock: selected.endAt } : entities,
@@ -222,6 +233,8 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       }
     }
     const temporary = projection?.state ?? state;
+    const historical = historicalPerspective(state, draft!);
+    const moments = settings.phone?.momentsEnabled !== false && !historical;
     return {
       ...cityContext(temporary, variablePending ? 'preview' : 'effective'),
       ...cityPlan(variablePending ? 'preview' : 'effective', Boolean(projection?.entities?.settlement?.skipped.length)),
@@ -297,7 +310,15 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
         locations: temporary.locations,
         }),
       },
-      COMMAND_CATALOG: commandCatalog('world', Boolean(historyCatalogReason(state, draft!)), draft!.turnKind === 'regular' && !historicalPerspective(state,draft!)),
+      ...playerMoments,
+      ...(moments ? {
+        PHONE_MOMENTS: {
+          publishers: Object.values(temporary.npc).filter(npc => npc.phoneContact?.status === 'known').map(npc => npc.id),
+          recent: [...(temporary.phone.moments ?? [])].reverse().sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+            .slice(0, 12).map(({ npcComments, ...post }) => ({ ...post, npcComments: npcComments.slice(-3) })),
+        },
+      } : {}),
+      COMMAND_CATALOG: commandCatalog('world', Boolean(historyCatalogReason(state, draft!)), draft!.turnKind === 'regular' && !historical, moments),
     };
   }
   if (input.memoryTask === 'memory.npc_summarize') {

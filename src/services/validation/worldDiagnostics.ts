@@ -29,6 +29,9 @@ export const worldRuleNames = {
   history_source: '纪事来源回合不存在', history_event: '世界纪事归档依据与事件终态不符',
   scene_write_conflict: 'World不能重复覆盖本轮Variables已经写入的NPC或组织字段',
   request_basis: '世界响应依赖的版本已失效', domain_modules: '世界命令缺少对应领域模块',
+  moment_time: '朋友圈发布时间和互动时间须位于本回合，且互动不能早于发布',
+  moment_reference: '朋友圈人物或动态引用不存在',
+  moment_duplicate: '朋友圈动态ID已存在',
   secret_in_output: '输出含系统凭证，已阻止保存',
 } as const;
 export type WorldRule = keyof typeof worldRuleNames;
@@ -46,7 +49,7 @@ export const isEventEntryReason = (value: unknown): value is EventEntryReason =>
   typeof value === 'string' && Object.hasOwn(eventEntryReasonNames, value);
 
 export const isWorldRule = (value: unknown): value is WorldRule => typeof value === 'string' && Object.hasOwn(worldRuleNames, value);
-const fields = new Set(('eventKind entryIntent parentEventId fixedEndAt chronicle category scope scopeText basis milestoneId time endTime precision date year month season from to narrative process results impacts nature supportingTurnIds relations entryId locationText state entities locations tasks events retiredEvents organizations parentId location actorRef linkedEventId fromTaskId worldCommands taskCommands eventCommands visibleHooks unresolved timeline recordedAt occurredAt occurredTimeText sourceTurnId sourceRef sourceText relatedEntryIds summary eventId event task type commandId evidence kind at outcome status reason result resultKnowledge facts reported suspected id title startAt estimatedEndAt resolvedAt resolutionText backgroundText goalText actorRefs linkedTaskIds prerequisites blockers visibility impact sourceTurnIds predecessorEventIds protagonistKnowledge worldUpdateTurnId continuation direction reason entry channel cue followup protagonistEntry queuedAt handledTurnId recoverySource notice textEvidence npcId expectedRevision changes healthText locationId onScene activeGoals memory text knowledgeKind knowledgeSource createdAtGameTime affectedEntityRefs ownerRef saveId revision npc identityKey name memories knownInformation goals resolution handoff dueAt completionCondition layer addToKnownInformation organization organizationId relationText').split(' '));
+const fields = new Set(('eventKind entryIntent parentEventId fixedEndAt chronicle category scope scopeText basis milestoneId time endTime precision date year month season from to narrative process results impacts nature supportingTurnIds relations entryId locationText state entities locations tasks events retiredEvents organizations parentId location actorRef linkedEventId fromTaskId worldCommands taskCommands eventCommands visibleHooks unresolved timeline recordedAt occurredAt occurredTimeText sourceTurnId sourceRef sourceText relatedEntryIds summary eventId event task type commandId evidence kind at outcome status reason result resultKnowledge facts reported suspected id title startAt estimatedEndAt resolvedAt resolutionText backgroundText goalText actorRefs linkedTaskIds prerequisites blockers visibility impact sourceTurnIds predecessorEventIds protagonistKnowledge worldUpdateTurnId continuation direction reason entry channel cue followup protagonistEntry queuedAt handledTurnId recoverySource notice textEvidence npcId expectedRevision changes healthText locationId onScene activeGoals memory text knowledgeKind knowledgeSource createdAtGameTime affectedEntityRefs ownerRef saveId revision npc identityKey name memories knownInformation goals resolution handoff dueAt completionCondition layer addToKnownInformation organization organizationId relationText momentId imageDescription related replyToCommentId').split(' '));
 export const safeWorldPath = (path: readonly PropertyKey[]) => path.map(part => typeof part === 'number' ? part : fields.has(String(part)) ? String(part) : 'field').join('.');
 interface Scope { fieldPath?: string; commandIndex?: number; commandType?: string; worldRule?: WorldRule }
 export function worldValidationError(error: unknown, scope: Scope = {}, raw?: unknown): AiError {
@@ -64,9 +67,13 @@ export function worldValidationError(error: unknown, scope: Scope = {}, raw?: un
       fieldPath: [scope.fieldPath, safeWorldPath(path)].filter(Boolean).join('.'),
       ...(scope.commandIndex === undefined && local !== undefined ? { commandIndex: offset + local } : {}), ...(type ? { commandType: type } : {}) });
   }
+  if (!(error instanceof AiError || error instanceof DataError)) return new AiError('variable_runtime');
+  if (error instanceof AiError && error.code === 'variable_runtime') return error;
   const original = error instanceof AiError ? error : undefined;
   const rule: WorldRule = original?.details?.worldRule ?? (error instanceof DataError
-    ? error.code==='TASK_PLAN'?'task_plan':error.code==='EVENT_CONTEXT'?'event_immutable':error.code==='STAGE_DUE'?'stage_due':error.code==='STAGE_RESULT'?'stage_result':error.code==='STAGE_EARLY_WRITE'?'stage_early_write':error.code==='STAGE_ENTRY'?'stage_entry':/TIME|REVERSED/.test(error.code) ? 'event_time'
+    ? error.code==='TASK_PLAN'?'task_plan':error.code==='EVENT_CONTEXT'?'event_immutable':error.code==='STAGE_DUE'?'stage_due':error.code==='STAGE_RESULT'?'stage_result':error.code==='STAGE_EARLY_WRITE'?'stage_early_write':error.code==='STAGE_ENTRY'?'stage_entry':error.code==='MOMENT_TIME' ? 'moment_time' : error.code==='MOMENT_CONTACT' ? 'actor_permission'
+      : ['MOMENT_NPC', 'MOMENT_REFERENCE'].includes(error.code) ? 'moment_reference'
+      : error.code==='MOMENT_DUPLICATE' ? 'moment_duplicate' : /TIME|REVERSED/.test(error.code) ? 'event_time'
       : ['DUPLICATE_ID','DUPLICATE_NPC','NPC_IDENTITY','AMBIGUOUS_NPC'].includes(error.code) ? 'entity_id'
       : ['TASK_ACTOR','TERMINAL_TASK','DUPLICATE_HANDOFF','HANDOFF_IMMUTABLE'].includes(error.code) ? 'task_state'
       : ['TERMINAL_EVENT','EVENT_STATUS','EVENT_NOT_TERMINAL'].includes(error.code) ? 'event_transition' : 'domain_state'
@@ -74,7 +81,7 @@ export function worldValidationError(error: unknown, scope: Scope = {}, raw?: un
   const field = original?.details?.fieldPath ?? (error instanceof DataError
     ? error.code === 'TASK_PLAN' && scope.commandType === 'SaveTask' ? 'task'
       : error.code === 'EVENT_CONTEXT' && scope.commandType === 'SaveEvent' ? 'event' : undefined : undefined);
-  return new AiError((rule === 'event_time' || rule === 'memory_time_window') ? 'time_data' : original?.code ?? 'data_integrity', original?.status, {
+  return new AiError((rule === 'event_time' || rule === 'memory_time_window' || rule === 'moment_time') ? 'time_data' : original?.code ?? 'data_integrity', original?.status, {
     ...scope, ...original?.details, worldRule: rule,
     fieldPath: field && scope.fieldPath && !field.startsWith(scope.fieldPath) ? `${scope.fieldPath}.${field}` : field ?? scope.fieldPath,
     commandIndex: scope.commandIndex ?? original?.details?.commandIndex,

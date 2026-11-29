@@ -12,7 +12,8 @@ import { captureAssistantPreferences, ensureNativeDeliveryHost, withTavernReques
 import { promptReady, tavernGeneration, type GenerationType } from '../../presets/tavern/events';
 import { nativeDeliveryId } from '../../presets/settings';
 import { captureStoryWriting, canResumeWriting, type AssistantSelection } from '../../presets/library';
-import { parsePartialVariables, parsePartialWorld } from '../validation/partialOutputs';
+import { parseSceneWithClockRepair } from './clockRepair';
+import { parsePartialWorld } from '../validation/partialOutputs';
 import { worldNormalizationNotes } from '../validation/worldSceneWrites';
 import type { LegacyContinuationConsent } from '../../workflows/legacyContinuation';
 import type { StoryWriting } from '../../domain/storyWriting';
@@ -44,14 +45,25 @@ import type { StoryFailureText } from '../../domain/storyContinuation';
 import { splitLeadingThink } from './compat';
 
 /** 正文续写：已写出的截断原文（已隐藏凭证）。只用于正文阶段。 */
-export interface StageRequestOptions extends Omit<RequestOptions, 'tavernType' | 'playerWorldbook'> { frozenStoryChannel?: RequestSnapshot; presetSelection?: AssistantSelection; continuation?: { partial: string; consent?: LegacyContinuationConsent } }
+export interface StageRequestOptions extends Omit<RequestOptions, 'tavernType' | 'playerWorldbook'> { candidateFailure?: unknown; allowClockRepair?: boolean; frozenStoryChannel?: RequestSnapshot; presetSelection?: AssistantSelection; continuation?: { partial: string; consent?: LegacyContinuationConsent } }
 /**
  * 正文请求失败时收到的内容（去掉前导 <think> 推理；续写时为与已写部分拼接后的全文），供上层保存为可续写的截断正文。
  * 以失败对象为键，不进入错误消息或诊断展示。
  */
 export const storyFailureText = new WeakMap<object, StoryFailureText>();
 
-// 独立阶段请求入口；没有 SaveRepository、写库、重试或自动执行下游阶段。
+// Only append fixed feedback on an already authorized retry of an unreadable candidate.
+function candidateRetryInstruction(stage: AiStage, failure: unknown) {
+  if (!(failure instanceof AiError) || stage === 'story') return;
+  if (stage === 'world' && (failure.details?.worldRule === 'json' || failure.details?.fieldPath === 'worldEnvelope.commandBlock'))
+    return '上次场外命令区未能解析。请重新交付完整场外候选，保留 worldCommands、taskCommands、eventCommands 分组，只填写本阶段有权写入的事实。';
+  if (stage !== 'world' && failure.code === 'variable_text_syntax')
+    return '上次文本命令区无法完整解析。请依据同一正文重新交付本阶段命令，使用一个完整的 <命令> 区块，每条操作单列，右侧值使用合法 JSON。';
+  if (stage === 'entities' && failure.details?.domainRule === 'missing_contact_declaration_target')
+    return '上次接触名单含没有档案的人物。接触者只能使用正式 NPC 的稳定 ID，或本批有合法建档的同一 ID；保持已发生的正文与接触权限。';
+}
+
+// 阶段请求只返回候选。一次受预算约束的时钟补算复用同一渠道，写库仍由工作流负责。
 export async function runStageRequest(
   input: ComposeInput & { stage: AiStage },
   config: AiConfig,
@@ -129,7 +141,8 @@ async function runStageRequestUnchecked(input: ComposeInput & { stage: AiStage }
 
 async function executePrepared(captured: ComposeInput & { stage: AiStage }, snapshot: RequestSnapshot,
   presetSelection: AssistantSelection | undefined, type: GenerationType, config: AiConfig, vault: CredentialVault,
-  options: RequestOptions, requestedContinuation: StageRequestOptions['continuation'], client: AiClient, generation: number, writing?: StoryWriting, prepared?: () => void) {
+  stageOptions: StageRequestOptions, requestedContinuation: StageRequestOptions['continuation'], client: AiClient, generation: number, writing?: StoryWriting, prepared?: () => void) {
+  const { allowClockRepair = true, candidateFailure, ...options } = stageOptions;
   const prompt = captured.stage === 'variables'
     ? await composeTextVariablesPrompt({ ...captured, stage: 'variables', cotAllowed: snapshot.useCot })
     : await composePrompt({ ...captured, cotAllowed: snapshot.useCot }, presetSelection);
@@ -138,12 +151,13 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   const isolatedLiterature = captured.stage === 'story' && usesSpreset(presetSelection);
   const scripted = captured.stage === 'story' && !!presetSelection && !isolatedLiterature;
   const composed = captured.stage === 'story' && prompt.foundation ? prompt.messages.filter(message => message !== prompt.foundation) : prompt.messages;
+  const hint = candidateRetryInstruction(captured.stage, candidateFailure);
   const messages = continuation
     ? [...composed, { role: 'assistant' as const, content: continuation.partial },
       { role: 'user' as const, content: continuationInstruction({ actionOptions: captured.settings.prompts.actionOptions,
         minNarrativeChars: writing?.source === 'native' ? writing.min : undefined, maxNarrativeChars: writing?.source === 'native' ? writing.max : undefined,
         partial: continuation.partial }) }]
-    : composed;
+    : hint ? [...composed, {role:'user' as const, content:hint}] : composed;
   const merged = (text: string) => continuation ? mergeContinuation(continuation.partial, text) : text;
   if (options.signal?.aborted) throw new AiError('cancelled');
   const responseId = stageResponses.begin({ saveId: captured.state.saveId, turnId: captured.draft?.turnId, stage: captured.stage, storyRevision: captured.draft?.storyRevision, protocol: snapshot.channel.protocol, baseSaveRevision: captured.state.revision,
@@ -310,10 +324,11 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       envelope.notes.push('本幕事件回执未通过核验，未授予事件操作。');
     }
   }
-  const result = story ?? (captured.stage === 'entities' ? await parsePartialEntities(responseText, captured.state, captured.draft!) : captured.stage === 'variables'
-        ? await parsePartialVariables(responseText, captured.state, captured.draft!)
-        : await parsePartialWorld(responseText, captured.state, captured.draft!));
-  const notes = envelope ? [...storyNotes, ...envelope.notes] : worldNormalizationNotes.get(result);
+  const scene = captured.stage === 'variables' ? await parseSceneWithClockRepair(responseText, {
+    state: captured.state, draft: captured.draft!, settings: captured.settings, snapshot, client, secrets,
+    signal: options.signal, budgetAvailable: allowClockRepair, generation, originalResponseId: responseId }) : undefined;
+  const result = story ?? scene?.result ?? (captured.stage === 'entities' ? await parsePartialEntities(responseText, captured.state, captured.draft!) : await parsePartialWorld(responseText, captured.state, captured.draft!, captured.settings.phone?.momentsEnabled !== false));
+  const notes = envelope ? [...storyNotes, ...envelope.notes] : scene?.notes ?? worldNormalizationNotes.get(result);
   stageResponses.update(responseId, { status: 'validated', normalized: JSON.stringify(result, null, 2), ...(notes ? { notes } : {}) }, secrets);
   return {
     result,

@@ -23,6 +23,9 @@ export function PhoneSettings({ editing, change, navigate }: Editor) {
     <h4>通知</h4><label className="settings-form-row"><span>贷款到期提醒<small>提前几天进入手机通知</small></span>
       <input type="number" min="0" max="30" aria-label="贷款到期提醒天数" value={Number.isNaN(phone.loanReminderDays) ? '' : phone.loanReminderDays}
         onChange={event => change({ ...editing, phone: { ...phone, loanReminderDays: event.target.valueAsNumber } })}/></label>
+    <label className="settings-form-row">朋友圈<input type="checkbox"
+      checked={editing.phone?.momentsEnabled !== false}
+      onChange={event => change({ ...editing, phone: { ...phone, momentsEnabled: event.target.checked } })}/></label>
     <h4>用哪个模型</h4>{([['phone', '私聊回复'], ['phoneGroup', '群聊回复'], ['blackbook', '小黑书刷新']] as const).map(([route, name]) =>
       <div key={route} className="settings-form-row"><span>{name}</span><ModelRouteLabel route={route}/></div>)}
     <p className="field-hint">在 <button className="ai-link" onClick={() => navigate('routing')}>模型分配</button> 里分别修改。</p>

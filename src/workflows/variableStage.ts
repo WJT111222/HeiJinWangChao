@@ -39,6 +39,8 @@ export class VariableStage {
     this.guard.dispose();
   }
   async generate(input: {
+    allowClockRepair?: boolean;
+    candidateFailure?: unknown;
     expectedInstance?: string | null;
     draft: TurnDraft;
     settings: Settings;
@@ -108,7 +110,7 @@ export class VariableStage {
           },
           config,
           input.vault,
-          { signal: attempt.signal, stream: stage === 'entities' ? settings.runtime.streamEntities : settings.runtime.streamVariables },
+          { candidateFailure: input.candidateFailure, allowClockRepair: input.allowClockRepair, signal: attempt.signal, stream: stage === 'entities' ? settings.runtime.streamEntities : settings.runtime.streamVariables },
           this.client,
         );
         responseInspectionId = response.responseInspectionId;

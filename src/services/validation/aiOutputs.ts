@@ -1,6 +1,6 @@
 import { declaredScaleConflict } from '../../domain/openingScale';
 import { checkEntityCommands, effectiveEntityCandidate } from '../../domain/entityCandidate';
-import { CommandDataError, IdSchema } from '../../domain/common';
+import { CommandDataError, DataError, IdSchema } from '../../domain/common';
 import { commandsForPhase } from '../../domain/stageCommands';
 import { hasVisibleNarrative } from '../../domain/storyContent';
 import { storySceneAuthority, validateNarrationClock } from '../../domain/events/narration';
@@ -87,8 +87,9 @@ export async function parseEntities(text: string, state: GameState, draft: TurnD
   return { ...result, ...cityPlanFor(state, envelope.text), contactedNpcIds: envelope.contactedNpcIds };
 }
 
-export async function validateEntityStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, contactedNpcIds: string[]) {
-  const plan = await compileVariableCommands(ast, state, { draft, expectedRevision: state.revision, phase: 'entities' });
+export async function validateEntityStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, contactedNpcIds: string[], declarations?: ReadonlySet<string>) {
+  const plan = await compileVariableCommands(ast, state, { draft, expectedRevision: state.revision, phase: 'entities',
+    ...(declarations?.size ? { adjacentDeclarations: [...declarations] } : {}) });
   if (!plan.ok) throw textExecutionError(plan.error, 'mapping');
   // System opening clocks belong to the scene/Story path, never to this candidate.
   const origins = plan.value.origins.filter(origin => origin !== null);
@@ -242,10 +243,13 @@ export function parseVariables(text: string, state: GameState, draft: TurnDraft)
   } catch (error) { throw variableValidationError(error); }
   return checked.data;
 }
-export function validateWorldCandidate(raw: unknown, state: GameState, draft: TurnDraft, allowDeferred = false) {
+export function validateWorldCandidate(raw: unknown, state: GameState, draft: TurnDraft, allowDeferred = false, allowMoments = true) {
   try {
-    const result = validateWorldOutput(raw, state, draft, allowDeferred);
-    try { validateHistoricalWorld(state, draft, result); } catch { throw new AiError('time_preflight'); }
+    const result = validateWorldOutput(raw, state, draft, allowDeferred, allowMoments);
+    try { validateHistoricalWorld(state, draft, result); } catch (error) {
+      if (error instanceof DataError) throw new AiError('time_preflight');
+      throw error;
+    }
     return result;
   } catch (error) {
     throw worldValidationError(error);

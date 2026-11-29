@@ -403,6 +403,7 @@ export function GameScreen({
     : retainedOpeningVariables ? '重新启用主角与现场，继续时重新校验并尝试复用已有候选。' : '启用主角与现场后主动补算时间。'}`;
   const openingReuse = Boolean(openingTime && useVariableStage && effectiveOpening?.variables?.validation === 'validated');
   const awaitingAction = awaitingPlayerAction(state, draft);
+  const canEditMoments = Boolean(state.turnNumber && (!draft || awaitingAction) && !busy && settings.phone?.momentsEnabled !== false);
   // 正文失败或被取消、尚无候选时：原行动放回输入框，玩家可原样或修改后直接重新发送。
   const rebindAction = !busy && rebindableAfterStoryStop(state, draft);
   // 正文被截断：显示已写出的部分（只取正文，不显示规划和尾部标签）；续写次数用完后仍显示，只是不能再续写。
@@ -1180,6 +1181,20 @@ export function GameScreen({
         <button data-settings-open aria-current={renderSettings?'page':undefined} onClick={onOpenSettings}><span className="mobile-seal" aria-hidden="true">设</span>设置</button>
       </nav>
       {phoneOpen && <GamePhone key={JSON.stringify([state.saveId,state.createdAt,instance])} state={state} view={view} mobile={compactSidebars} instance={instance ?? null} data={phone} pending={draft?.phonePending ?? []}
+        moments={{
+          enabled: settings.phone?.momentsEnabled !== false,
+          canEdit: canEditMoments,
+          pending: draft?.momentPending ?? [],
+          change: async edit => {
+            if (!canEditMoments) throw new Error('请在回合之间管理朋友圈。');
+            const token = submitToken.current;
+            const result = await repository.changeMoment(state, draft, instance ?? null, edit);
+            if (submitToken.current === token) {
+              if (edit.kind === 'delete') onCommitted(result);
+              else onDraftSaved(result.draft);
+            }
+          },
+        }}
         controls={{
           chat: privateChat,
           frozen: Boolean(draft && !awaitingAction) || !state.turnNumber,

@@ -2,6 +2,7 @@ import { validateOpeningCity } from './adventureCity';
 import { allowedOffscreenCommand, commandsForPhase } from './stageCommands';
 import { hasVisibleNarrative } from './storyContent';
 import { validateStageSettlement } from './events/stages';
+import { isMomentCommand } from './phoneMoments';
 import { deliverPhone } from './phone';
 import { historicalPerspective } from './timePreflight';
 import { z } from 'zod';
@@ -126,6 +127,15 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
   const variableSettlement = draft.variables?.result.settlement;
   const worldSettlement = world?.settlement;
   const deferred = world?.deferredEvents?.length;
+  const skippedStage = [
+    [entitySettlement, '人物与实体'], [variableSettlement, '主角与现场'], [worldSettlement, '场外与网络'],
+  ] as const;
+  const rejected = skippedStage.filter(([report]) => report?.skipped.length);
+  const hasEffect = entities?.commands.length || draft.variables?.result.commands.some(command => command.type !== 'SetWorldClock' || command.commandId !== `opening-clock:${draft.storyRevision}`) ||
+    world?.worldCommands.length || world?.taskCommands.length || world?.eventCommands.length ||
+    draft.entities?.contactedNpcIds.some(id => !entities?.removedIds.has(id) && !current.npc[id]?.appearedInStory && projected.npc[id]?.appearedInStory);
+  requireData(!rejected.length || hasEffect, 'ALL_UPDATES_ISOLATED',
+    '本回合的候选更新全部被隔离，已保留正文和草稿。请重新生成' + rejected.map(([, name]) => name).join('、') + '候选。');
   const settlement = entitySettlement || variableSettlement || worldSettlement || deferred
     ? { entities: entitySettlement, variables: variableSettlement, world: worldSettlement, deferred } : undefined;
   projected.updatedAt = now;
@@ -141,8 +151,12 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
   });
   requireData(!projected.memories.short.some((entry) => entry.id === shortMemory.id || entry.sourceTurnIds.includes(draft.turnId)),
     'MEMORY_ID_CONFLICT', '短期记忆 ID 冲突');
+  // The committed journal/receipt already protects replay of this turn.
+  // Avoid retaining pruned social text indefinitely in command fingerprints.
+  const momentIds = new Set(world?.worldCommands.filter(command => isMomentCommand(command.type)).map(command => command.commandId));
   const next = {
     ...projected,
+    appliedCommands: projected.appliedCommands.filter(entry => entry.turnId !== draft.turnId || !momentIds.has(entry.commandId)),
     memories: { ...projected.memories, short: [...projected.memories.short, shortMemory] },
     revision: current.revision + 1,
     updatedAt: now,

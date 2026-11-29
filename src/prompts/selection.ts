@@ -1,3 +1,4 @@
+import { historicalPerspective } from '../domain/timePreflight';
 import { historyCatalogReason } from './historyCatalog';
 import { type OfficialId } from '../domain/worldbook/mainWorldbook';
 import { promptManifest } from './manifest';
@@ -14,6 +15,8 @@ export function moduleActivation(module: PromptModule, input: SelectionInput) {
     return { status: 'not-applicable', reason: '参考/文档资源，永不注入' } as const;
   if (module.activation === 'creation-action')
     return { status: 'not-applicable', reason: '仅点击创角 AI 补全时使用' } as const;
+  if (module.activation === 'phone-action')
+    return { status: 'not-applicable', reason: '仅点击小黑书刷新时使用' } as const;
   if (!module.applicableStages.includes(input.stage) || !module.modes.includes(input.mode))
     return { status: 'not-applicable', reason: '不适用当前阶段或回合模式' } as const;
   let enabled = false;
@@ -25,6 +28,16 @@ export function moduleActivation(module: PromptModule, input: SelectionInput) {
   if (module.activation === 'always') {
     enabled = true;
     reason = '在所属阶段常驻，无关闭开关';
+  }
+  if (module.activation === 'phone-moment-actions') {
+    enabled = input.settings.phone?.momentsEnabled !== false && Boolean(input.draft?.userInput && input.draft.momentPending?.length)
+      && !(input.state && input.draft && historicalPerspective(input.state, input.draft));
+    reason = '当前行动关联已排队的朋友圈操作';
+  }
+  if (module.activation === 'phone-moments') {
+    enabled = input.settings.phone?.momentsEnabled !== false &&
+      !(input.state && input.draft && historicalPerspective(input.state, input.draft));
+    reason = '扩展功能 → 手机 → 朋友圈（回顾往事停用）';
   }
   if (module.activation === 'history-recording') {
     const use = input.state && input.draft && historyCatalogReason(input.state, input.draft);
