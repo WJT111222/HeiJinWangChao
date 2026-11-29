@@ -29,7 +29,7 @@ describe('创角 V2 正式人物资料', () => {
     expect([form.profession, form.appearanceTemplate, form.personalityTemplate]).toEqual(['custom', 'custom', 'custom']);
     expect([form.skills, form.professionDescription, form.professionLongTermImpact, form.customProfession]).toEqual(['', '', '', '']);
     const html = renderToStaticMarkup(<CreationWizard form={form} onChange={noChange} onCreate={noChange} onExit={noChange} busy={false} />);
-    expect(html.match(/type="radio"/g)).toHaveLength(2);
+    expect(html.match(/<input\b(?=[^>]*type="radio")(?=[^>]*name="gender")[^>]*>/g)).toHaveLength(2);
     expect(html).toContain('value="男性"'); expect(html).toContain('value="女性"');
   });
   it.each(['', '-1', '1.5', 'abc', '9007199254740992'])('年龄 %s 延续原整数校验', (age) => {

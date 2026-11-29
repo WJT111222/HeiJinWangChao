@@ -18,6 +18,10 @@ export function moduleActivation(module: PromptModule, input: SelectionInput) {
     return { status: 'not-applicable', reason: '不适用当前阶段或回合模式' } as const;
   let enabled = false;
   let reason: string = module.activation;
+  if (module.activation === 'adventure-mode') {
+    enabled = input.state?.playMode?.kind === 'adventure';
+    reason = '当前存档的冒险模式';
+  }
   if (module.activation === 'always') {
     enabled = true;
     reason = '在所属阶段常驻，无关闭开关';

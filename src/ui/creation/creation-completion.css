@@ -30,3 +30,6 @@
 @media (max-width: 900px) {
   .creation-card .creation-completion-button { min-height: 34px; }
 }
+
+.creation-mode-choice { display: grid; gap: .3rem; padding: .5rem 0; }
+.creation-mode-choice small { line-height: 1.6; }

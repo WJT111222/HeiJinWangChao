@@ -1,3 +1,4 @@
+import { openingStageSettings } from '../settings/model';
 import type { ContinuationRoute } from '../../services/ai/corsRelay';
 import { canRelayLegacyStory, prepareLegacyContinuation } from '../../workflows/legacyContinuation';
 import { readDocument } from '../../services/local/documents';
@@ -124,7 +125,7 @@ export function GameScreen({
   state,
   draft,
   companionProfile,
-  settings,
+  settings: savedSettings,
   onSettings,
   onSaves,
   repository,
@@ -156,6 +157,8 @@ export function GameScreen({
   instance?: string;
   renderSettings?: (maintenance: ReactNode) => ReactNode;
 }) {
+  const settings = useMemo(() => openingStageSettings(savedSettings, state), [savedSettings,state]);
+  const adventureOpening = state.playMode?.kind === 'adventure' && state.turnNumber === 0;
   const [archiveTarget, setArchiveTarget] = useState<{panel: 'NPC' | '势力组织' | '世界事件' | '地图' | '物品栏'; id: string}>();
   const archiveReading=useRef<{events?:WorldEventsUiState;history?:HistoryUiState;memory?:MemoryUiState;map?:MapUiState}>({});
   const changeOpener=useRef<HTMLElement|null>(null);
@@ -281,7 +284,7 @@ export function GameScreen({
     linkMemoryFeedback(entry, failure.responseId);
     setRuntimeLogs(current => [...current.slice(-49), entry]);
   }, []);
-  const memory = useMemoryMaintenance(repository, state.saveId, settings, onMemorySaved, onSettings, reportMemoryFailure);
+  const memory = useMemoryMaintenance(repository, state.saveId, savedSettings, onMemorySaved, onSettings, reportMemoryFailure);
   const summaryFailure = memory.popup;
   const memoryState = memory.snapshot.state;
   const settingsMemoryState = memoryState?.saveId === state.saveId && memoryState.createdAt === state.createdAt &&
@@ -676,7 +679,7 @@ export function GameScreen({
   const rawTurnId = awaitingAction ? state.journal.at(-1)?.turnId : draft?.turnId;
   const staleDraftMessage = draft ? '当前草稿已过期，请重新读取存档。' : '没有可执行的回合草稿。请重新读取存档；暂时无法生成或结算。';
   const setStageEnabled = (key: 'useEntityStage' | 'useVariableStage' | 'useWorldStage', checked: boolean) =>
-    onSettings({ ...settings, runtime: { ...settings.runtime, [key]: checked } });
+    onSettings({ ...savedSettings, runtime: { ...savedSettings.runtime, [key]: checked } });
   const followLatest = () => {
     follow.current = true;
     setFollowing(true);
@@ -896,6 +899,7 @@ export function GameScreen({
                         onView={(view) => { setWorkflowView(view); setWorkflowTab("overview"); }}
                         tab={workflowTab}
                         onTab={setWorkflowTab}
+                        switchesLocked={adventureOpening}
                         switches={{
                           entities: { checked: useEntityStage, onChange: checked => setStageEnabled("useEntityStage", checked) },
                           variables: { checked: settings.runtime.useVariableStage, onChange: (checked) => setStageEnabled("useVariableStage", checked) },
@@ -1246,6 +1250,7 @@ export function GameScreen({
         <Dialog title={panel} mobileVariant="sheet" sheetFull seal={{NPC:'人',势力组织:'势',我的势力:'盟',地图:'图',物品栏:'物',世界事件:'事',历史时间轴:'史',记忆:'忆',后宫:'家',人物档案:'人',经济与资产:'财'}[panel]} eyebrow="WORLD · ARCHIVE" returnFocus={()=>changeOpener.current?.isConnected?changeOpener.current:mobileReturnFocus(panel==='人物档案'||panel==='经济与资产'?'hero':'world')} className={`mobile-archive ${panel === 'NPC' ? 'npc-dialog' : panel === '物品栏' ? 'inventory-dialog' : panel === '历史时间轴' ? 'history-dialog' : panel === '世界事件' ? 'world-events-dialog' : panel === '势力组织' ? 'organization-dialog' : panel === '我的势力' ? 'faction-dialog' : ''}`} onClose={() => { setPanel(undefined); setArchiveTarget(undefined); }}>
           {panel === '人物档案' ? (
             <>
+            <p>游玩模式 · {state.playMode?.kind === 'adventure' ? '冒险模式' : '探索模式'}</p>
             <ImageAvatar kind="player" id={hero.id}/><Portraits kind="player" id={hero.id}/>
             <dl className="profile-details">
               {Object.entries({
@@ -1297,7 +1302,7 @@ export function GameScreen({
           )}
         </Dialog>
       )}
-      {renderSettings?.(<MemorySummarySettings state={settingsMemoryState} settings={settings} onSave={(next, base) => {
+      {renderSettings?.(<MemorySummarySettings state={settingsMemoryState} settings={savedSettings} onSave={(next, base) => {
         onSettings(next, base);
         const saved = SettingsSchema.parse(JSON.parse(localStorage.getItem(settingsKey) || 'null'));
         if (fingerprint(saved.memory) !== fingerprint(next.memory)) throw new Error('memory settings not saved');

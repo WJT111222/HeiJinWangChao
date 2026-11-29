@@ -1,3 +1,4 @@
+import { openingStageSettings } from '../ui/settings/model';
 import { DataError } from '../domain/common';
 import { fingerprint } from '../domain/commands';
 import { startStageAttempt, TurnDraftSchema, WorldResultSchema } from '../domain/drafts';
@@ -44,14 +45,15 @@ export class WorldStage {
   }): Promise<TurnDraft> {
     const expected = TurnDraftSchema.parse(input.draft);
     return this.guard.run(expected.saveId, async (attempt) => {
-      const settings = SettingsSchema.parse(input.settings),
+      const savedSettings = SettingsSchema.parse(input.settings),
         config = AiConfigSchema.parse(input.config);
       const secrets = config.channels.map((channel) => input.vault.get(channel.id)).filter(Boolean);
-      if (!settings.runtime.useWorldStage) throw new AiError('configuration');
       const [state, current] = await Promise.all([
         this.repository.load(expected.saveId),
         this.repository.loadDraft(expected.saveId),
       ]);
+      const settings = openingStageSettings(savedSettings, state);
+      if (!settings.runtime.useWorldStage) throw new AiError('configuration');
       attempt.check();
       if (
         !current ||

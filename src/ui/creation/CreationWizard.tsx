@@ -115,8 +115,8 @@ export function CreationWizard({
         {error && <span role="alert" className="creation-completion-error">{error}</span>}
         <button type="button" className="creation-completion-button" aria-label={`AI补全${label.replace(/（可选）$/u, '')}`}
           aria-busy={generating || undefined} disabled={busy || generating || options.disabled}
-          title={options.disabled ? '请先填写职业名称' : undefined} onClick={() => void generate(field)}>
-          {generating ? '生成中…' : 'AI补全'}
+          title={options.disabled ? field === 'worldview' ? '可先修改已确认的设定' : '请先填写职业名称' : undefined} onClick={() => void generate(field)}>
+          {generating ? '生成中…' : field === 'worldview' ? value.trim() ? 'AI 扩写' : 'AI 起草' : 'AI补全'}
         </button>
       </div>
     </div>;
@@ -252,6 +252,9 @@ export function CreationWizard({
                 return;
               }
             }
+            if (form.playMode === 'adventure' && (!form.worldviewConfirmed || !form.cityWorldview?.trim())) {
+              setError('请先确认城市世界观，再开始初始化。'); return;
+            }
             submitted.current=true;
             onCreate(difficulty);
           }
@@ -271,6 +274,12 @@ export function CreationWizard({
               {error}
             </p>
           )}
+          {form.step === 1 && <fieldset className="creation-mode"><legend>游玩模式</legend>
+            {([['exploration','探索模式','从未知走向已知，在真实而复杂的都市社会中体验属于自己的人生。世界将随着你的经历、认知与探索逐渐展开。'],
+              ['adventure','冒险模式','从入局走向破局，在一个拥有完整社会格局、明暗势力与独立发展轨迹的动态世界中书写自己的人生。即使你尚未参与，世界也始终在运转。']] as const).map(([id,name,intro]) =>
+              <label key={id} className="creation-mode-choice"><span><input type="radio" name="play-mode" checked={(form.playMode ?? 'exploration') === id}
+                onChange={() => change({ playMode: id, worldviewConfirmed: false })}/> {name}</span><small>{intro}</small></label>)}
+          </fieldset>}
           {form.step === 1 && (mobile ? (
             <div className="form-grid">
               {person('name', '姓名')}
@@ -534,6 +543,16 @@ export function CreationWizard({
                   placeholder="对故事起点的期待，将随开局草稿保存。"
                 />
               </label>
+              {form.playMode === 'adventure' && <fieldset className="creation-mode"><legend>城市世界观 · {creationCityName(form)}</legend>
+                {completionField('worldview','城市世界观',form.cityWorldview ?? '', value => change({ cityWorldview: value, worldviewConfirmed: false }), 12,
+                  {placeholder:'写下一句构思或完整设定，也可以让 AI 起草、扩写，编辑后确认。',disabled:form.worldviewConfirmed})}
+                <button type="button" disabled={!form.cityWorldview?.trim() || form.worldviewConfirmed || Boolean(statuses.worldview && 'pending' in statuses.worldview)}
+                  onClick={() => void generate('worldview',true)}>重新生成城市世界观</button>
+                <button type="button" onClick={() => change({ cityWorldview: '', worldviewConfirmed:false })}>清空重写</button>
+                <button type="button" disabled={!form.cityWorldview?.trim()}
+                  onClick={() => { change({ worldviewConfirmed:!form.worldviewConfirmed }); setError(''); }}>{form.worldviewConfirmed ? '已确认 · 重新编辑' : '确认城市世界观'}</button>
+                <p>确认创建后，人物与实体、主角与现场、场外与网络将依次初始化。游玩模式随本档锁定。</p>
+              </fieldset>}
               <p className="notice" id="opening-generation-notice">
                 确认后创建存档并自动开始开局。生成可能产生费用。按已启用的阶段顺序生成候选，不会自动结算；未配置 AI 时会安全停止，设置后由你主动继续。
               </p>
@@ -549,7 +568,7 @@ export function CreationWizard({
             {mobile?'上一步':<><span aria-hidden="true">← </span>上一步</>}
           </button>
           <span>{mobile?(form.step===5?'生成可能产生费用':<>0{form.step} / 05</>):<><b>0{form.step} / 05</b>{form.step<5?`下一步：${steps[form.step]}`:'确认后立档并自动开局'}</>}</span>
-          <button className="primary" disabled={busy||tear.torn} type="submit" aria-describedby={form.step === 5 ? 'opening-generation-notice' : undefined}>
+          <button className="primary" disabled={busy||tear.torn||(form.step === 5 && form.playMode === 'adventure' && !form.worldviewConfirmed)} type="submit" aria-describedby={form.step === 5 ? 'opening-generation-notice' : undefined}>
             {busy ? '正在保存…' : form.step === 5 ? '确认并创建存档' : '下一步 →'}
           </button>
         </footer>

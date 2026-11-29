@@ -1,3 +1,4 @@
+import { assertPlayMode } from '../../domain/playMode';
 import { BookCache, bookStore } from './bookCache';
 import { oracleStore, createOracleStore, readSheet, writeSheet, rememberPaper, consumeOracleNote } from './oracleNotes';
 import { validatePendingChat } from '../../domain/phone';
@@ -531,6 +532,7 @@ export class SaveRepository {
         requireData(fingerprint(draft) === fingerprint(input.expectedDraft), 'DRAFT_CONFLICT', '草稿已改变，请重新确认撤回');
         requireData(Boolean(control), 'UNDO_UNAVAILABLE', '此存档没有可靠恢复点');
         const restored = await restoreSnapshot(tx, state, control!);
+        assertPlayMode(state, restored.state);
         const next = createTurnDraft(saveId, restored.state.revision, `turn-${crypto.randomUUID()}`, 'regular', '',
           draft?.useVariableStage ?? true, draft?.useWorldStage ?? true, draft?.useEntityStage ?? true);
         const pending = restoreChat(restored.state, draft?.phonePending ?? [], input.chatChoice, restored.phonePending);
@@ -719,6 +721,7 @@ export class SaveRepository {
     let local: GameState;
     // 解析用副本：迁移与校验绝不能改动作为确认依据的原始快照。
     try { local = readState(structuredClone(snapshot.saves[0].value), backup.saveId); } catch { return { kind: 'overwrite-unreadable', confirmation }; }
+    assertPlayMode(local, backup);
     const rawDraft = snapshot.drafts[0]?.value === undefined ? undefined : structuredClone(snapshot.drafts[0].value);
     const localDraft = rawDraft === undefined ? undefined : TurnDraftSchema.safeParse(rawDraft);
     const differences = {

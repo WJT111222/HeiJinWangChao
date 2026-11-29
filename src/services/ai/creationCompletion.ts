@@ -1,3 +1,5 @@
+import { officialIds } from '../../domain/worldbook/mainWorldbook';
+import { loadMainWorldview } from '../worldbook/mainWorldview';
 import { z } from 'zod';
 import { readPromptResource } from '../../prompts/loader';
 import { AiClient } from './client';
@@ -12,6 +14,7 @@ export type CreationCompletionInput = { person: Readonly<{ name: string; age: st
   | { kind: 'background'; background: string; profession: string; personality: string }
   | { kind: 'profession'; profession: string; professionDescription: string; professionSkills: string; professionLongTermImpact: string }
   /** 自定义开局城市的地域介绍；城市身份已由本地行政区划目录确认，模型只写介绍。 */
+  | { kind: 'worldview'; action: 'draft' | 'expand' | 'regenerate'; cityName: string; cityDescription: string; era: string; profession: string; background: string; opening: string; companion: string; brief: string }
   | { kind: 'city'; cityName: string; cityRegion: string; cityIntro: string }
 );
 
@@ -22,7 +25,7 @@ const professionResult = z.strictObject({
   professionLongTermImpact: nonempty,
 });
 
-const defaultBudget = { appearance: 2048, personality: 2048, profession: 4096, background: 4096, city: 2048 };
+const defaultBudget = { appearance: 2048, personality: 2048, profession: 4096, background: 4096, city: 2048, worldview: 8192 };
 function outputBudget(kind: CreationCompletionInput['kind'], fields: Record<string, string>) {
   const briefs = Object.entries(fields).filter(([key]) => (kind !== 'background' || key === 'background') && (kind !== 'city' || key === 'cityIntro'));
   let characters = 0, skills = 0;
@@ -72,10 +75,13 @@ export async function completeCreation(
   if ([...Object.values(person), ...Object.values(fields)].some(containsCredential)) throw new AiError('credentials');
 
   const prompt = await readPromptResource(`creation.${kind}`);
+  const view = kind === 'worldview' ? await loadMainWorldview() : undefined;
+  const foundation = view ? { official: await Promise.all(officialIds.filter(id => view.official[id]).map(readPromptResource)), books: view.books } : undefined;
+  if (foundation && containsCredential(JSON.stringify(foundation))) throw new AiError('credentials');
   if (options.signal.aborted) throw new AiError('cancelled');
   const response = await client.generate(snapshot, [
     { role: 'system', content: prompt },
-    { role: 'user', content: JSON.stringify(kind === 'city' ? fields : { person, ...fields }) },
+    { role: 'user', content: JSON.stringify(kind === 'city' ? fields : { person, ...fields, foundation }) },
   ], { ...options, stream: false, recordInspection: false });
   const text = response.text.trim();
   if (!text || containsCredential(text)) throw new AiError('invalid_output');
@@ -86,6 +92,7 @@ export async function completeCreation(
       throw new AiError('invalid_output');
     return { kind, fields };
   }
+  if (kind === 'worldview') return { kind, text };
   if (text.startsWith('```') || text.startsWith('{') || text.startsWith('[')) throw new AiError('invalid_output');
   return { kind, text };
 }

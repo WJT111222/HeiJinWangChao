@@ -35,7 +35,7 @@ export const candidateStages = StageSchema.options;
 export const stageSwitch = { entities: 'useEntityStage', variables: 'useVariableStage', world: 'useWorldStage' } as const;
 const candidateStatus = z.enum(['pending', 'preview', 'ready', 'failed', 'skipped']);
 const candidateFields = {
-  entities: z.strictObject({ ...candidateBase, validation: z.literal('structural'), contactedNpcIds: z.array(IdSchema), result: VariableResultSchema }).optional(),
+  entities: z.strictObject({ ...candidateBase, validation: z.literal('structural'), cityPlan: z.string().optional(), contactedNpcIds: z.array(IdSchema), result: VariableResultSchema }).optional(),
   variables: z.strictObject({ ...candidateBase, basedOnEntityRevision: CountSchema.optional(), result: VariableResultSchema }).optional(),
   world: z.strictObject({ ...candidateBase, basedOnEntityRevision: CountSchema.optional(), basedOnVariableRevision: CountSchema.optional(), result: WorldResultSchema }).optional(),
 };

@@ -24,6 +24,7 @@ const ModuleSchema = z.strictObject({
     'history-recording',
     'memory-task',
     'protocol-compatibility',
+    'adventure-mode',
     'creation-action',
     'never',
   ]),

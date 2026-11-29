@@ -1,3 +1,4 @@
+import { assertPlayMode } from '../../../domain/playMode';
 import { oracleStore } from '../oracleNotes';
 import { z } from 'zod';
 import { DataError, IdSchema, requireData } from '../../../domain/common';
@@ -213,6 +214,7 @@ export class HistoryRepository {
           requireData(same(observed, expected), 'HISTORY_CONFLICT', '正式存档、草稿或时间线已改变，请重新预览；本次没有覆盖，也没有请求模型');
           requireData(sameSource(await source(tx, saveId, selection), selected), 'HISTORY_CONFLICT', '历史节点已改变或被删除，请重新预览');
           const state = checkedState(observed.state, saveId), oldDraft = observed.draft === undefined ? undefined : TurnDraftSchema.parse(observed.draft);
+          assertPlayMode(state, restored);
           const nextState = GameStateSchema.parse({ ...restored, revision: Math.max(state.revision, restored.revision) + 1, updatedAt: new Date().toISOString() });
           const original = selection.kind === 'automatic' ? SnapshotSchema.parse(selected.record).phonePending ?? [] : [];
           const pending = restoreChat(nextState, oldDraft?.phonePending ?? [], chatChoice, original);

@@ -33,6 +33,9 @@ const PersonFormSchema = z.strictObject({
 });
 export const CreationSchema = z.strictObject({
   version: z.literal(1),
+  playMode: z.enum(['exploration', 'adventure']).optional(),
+  cityWorldview: z.string().optional(),
+  worldviewConfirmed: z.boolean().optional(),
   saveId: IdSchema,
   worldClock: GameTimeSchema,
   openingTimePending: z.literal(true).optional(),
@@ -201,6 +204,7 @@ export const creationCityName = (form: Pick<Creation, 'city' | 'customCity'>) =>
 export function buildCreationState(form: Creation, settings: Settings) {
   for (let i = 1; i <= 4; i++) validateStep(form, i);
   const city = creationCityChoice(form);
+  if (form.playMode === 'adventure') requireData(form.worldviewConfirmed && form.cityWorldview?.trim(), 'WORLDVIEW_REQUIRED', '请先确认城市世界观，再开始初始化。');
   const companion = form.hasCompanion
     ? SpecialNpcSchema.parse({
         id: 'companion',
@@ -258,6 +262,9 @@ export function buildCreationState(form: Creation, settings: Settings) {
   });
   return GameStateSchema.parse({
     ...state,
+    playMode: form.playMode === 'adventure'
+      ? { kind: 'adventure', cityWorldview: form.cityWorldview }
+      : { kind: 'exploration' },
     openingInitializationPending: true,
     ...(form.openingTimePending ? { openingTimePending: true } : {}),
     memories: { ...state.memories, immediateWindowSize: settings.memory.immediateWindowSize },
@@ -296,9 +303,9 @@ export async function createProfileSave(
         `opening-${form.saveId}`,
         'opening',
         form.openingPreference,
-        settings.runtime.useVariableStage,
-        settings.runtime.useWorldStage,
-        settings.runtime.useEntityStage,
+        state.playMode?.kind === 'adventure' || settings.runtime.useVariableStage,
+        state.playMode?.kind === 'adventure' || settings.runtime.useWorldStage,
+        state.playMode?.kind === 'adventure' || settings.runtime.useEntityStage,
       ),
       null,
     );

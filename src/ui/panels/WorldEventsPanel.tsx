@@ -64,6 +64,7 @@ function EventFile({event,view,archive,onSelect,onOpenHistory,children,desktop=f
 }
 export function WorldEventsPanel({view,onOpenHistory,initialId,desktop=false,uiState,onUiStateChange,links}:{view:PlayerView;onOpenHistory?:()=>void;initialId?:string;desktop?:boolean;uiState?:WorldEventsUiState;onUiStateChange?:(state:WorldEventsUiState)=>void;links?:ArchiveLinks}) {
   const archive=useMemo(()=>eventArchive(view),[view]),[query,setQuery]=useState(uiState?.query??''),[page,setPage]=useState(uiState?.page??0),[selection,setSelection]=useState<Selection|undefined>(uiState?.selection);
+  const names = useMemo(() => view.playMode?.kind === 'adventure' ? new Map(view.npc.map(person => [person.id,person.name])) : undefined,[view]);
   const root=useRef<HTMLDivElement>(null),pane=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(desktop)onUiStateChange?.({query,page,selection,positions:positions.current});},[desktop,query,page,selection,onUiStateChange]);
   const positions=useRef<{list?:Position;family?:Position}>(uiState?.positions??{});
@@ -108,6 +109,12 @@ export function WorldEventsPanel({view,onOpenHistory,initialId,desktop=false,uiS
       <details className="event-secondary"><summary>任务进展</summary><RecordList label="世界任务" entries={view.tasks} render={t=><article className="card"><h4>{t.goal}</h4><p>{{planned:'计划中',active:'进行中',blocked:'受阻',completed:'已完成',cancelled:'已取消'}[t.status]}</p><WorldRecord title="完整任务记录" value={t}/></article>}/></details>
     </div>;
   return <div ref={root} className="world-events-panel" data-level={level}>
+    {level === 'list' && view.playMode?.kind === 'adventure' && <details className="event-prose"><summary>城市格局 · 客观档案</summary>
+      <p>已结算 {view.organizations.length} 个组织、{view.npc.length} 位人物。查阅档案不改变角色知情。</p>
+      <ul>{view.organizations.map(org => <li key={org.id}>{org.name} · {org.description}
+        {org.keyNpcIds.length > 0 && <> · 相关人物 {org.keyNpcIds.map(id => names?.get(id) ?? id).join('、')}</>}</li>)}</ul>
+      <details><summary>查阅开局城市设定</summary><p style={{whiteSpace:'pre-wrap'}}>{view.playMode.cityWorldview}</p></details>
+    </details>}
     <div className="event-archive-layout">
       <section className="event-directory" aria-label="活动主事件目录"><DesktopGroup desktop={desktop} className="event-directory-tools"><h3>正在发展的主事件{desktop&&<small>{archive.active.length}</small>}</h3>
         <label className="search">搜索活动主事件<input maxLength={400} value={query} placeholder="标题或背景" onChange={e=>{setQuery(e.target.value);setPage(0);setSelection(undefined);}}/></label></DesktopGroup>

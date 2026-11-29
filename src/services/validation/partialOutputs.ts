@@ -10,7 +10,7 @@ import { parseVariablePath } from '../../parsers/variableText';
 import { variableStatements } from '../../parsers/variableText/isolation';
 import type { VariableStatement } from '../../parsers/variableText/isolation';
 import { AiError } from '../ai/errors';
-import { entityEnvelope, validateEntityStatements, parseVariables, validateVariableStatements, validateWorldCandidate, worldJson } from './aiOutputs';
+import { cityPlanFor, entityEnvelope, validateEntityStatements, parseVariables, validateVariableStatements, validateWorldCandidate, worldJson } from './aiOutputs';
 import { worldValidationError } from './worldDiagnostics';
 import { commandEnvelope } from './commandEnvelope';
 import { isolateUpdates, settlementField, structuredRefs } from './updateIsolation';
@@ -213,7 +213,7 @@ function addSceneDependencies(state: GameState, units: UpdateUnit<VariableStatem
 export async function parsePartialEntities(text: string, state: GameState, draft: TurnDraft) {
   const { text: body, contactedNpcIds } = entityEnvelope(text);
   const batch = await isolateVariableBatch(body, state, draft, 'entities', contactedNpcIds);
-  return { ...batch.result, contactedNpcIds: batch.contacts };
+  return { ...batch.result, ...cityPlanFor(state, body), contactedNpcIds: batch.contacts };
 }
 
 export function parsePartialVariables(text: string, state: GameState, draft: TurnDraft) {

@@ -1891,6 +1891,36 @@
       "threeStageVariables": {
         "sha256": "ee49bf9535aefb5a43ace743daca645d3933a8aeb41dcac363b7c25f65dea544"
       }
+    },
+    "creation/worldview.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/creation/worldview.md",
+      "sourceSha256": "b35d31dceb4c5db2bf9529569b6d653919fc45389f97747fb6d0965aae31f8c2"
+    },
+    "adventure/story.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/adventure/story.md",
+      "sourceSha256": "7c376c0345d5f2395606f67fd15df3816f7b23e3576a077827341f2fddc9baed"
+    },
+    "adventure/entities.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/adventure/entities.md",
+      "sourceSha256": "836963275eb752ff50a6bc3d8f1fae61ddcef0668a0d84cc9b3ea12ad0f8f0a7"
+    },
+    "adventure/variables.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/adventure/variables.md",
+      "sourceSha256": "96610078c05482f1bd7dd4855b344dc83ee94e6ccdd62634f69a193aac5506a0"
+    },
+    "adventure/world.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/adventure/world.md",
+      "sourceSha256": "5e99c0f43c2b3215de08e08f1d4f37ca442c3c3261b56c9c76b5f1ef2afc9a0f"
     }
   },
   "m5P6": {

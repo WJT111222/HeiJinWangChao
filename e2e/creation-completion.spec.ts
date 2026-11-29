@@ -248,3 +248,45 @@ test('失败保留数据，编辑和跨步骤的迟到响应失效，普通建�
   await expect(page.locator('.game-layout')).toBeVisible();
   expect(requests).toBe(4);
 });
+
+test('冒险城市设定手填、AI 起草与扩写、清空、确认和刷新恢复', async ({page}) => {
+  let calls = 0;
+  const drafted = '两家物流企业以旧港为中心发展，市监局审查市场准入。';
+  await page.route(url+'/**', async route => {
+    const body = route.request().postDataJSON(), data = JSON.parse(body.messages.at(-1).content);
+    expect(data.cityName).toBe('重庆'); expect(data.person.name).toBe('林禾');
+    expect(data.foundation.official.length).toBeGreaterThan(0);
+    expect(data.action).toBe(['draft','draft','expand','regenerate'][calls]);
+    expect(data.brief).toBe(calls < 2 ? '' : calls === 2 ? '手动补入行业协会' : drafted+'3');
+    calls++;
+    await route.fulfill({json:reply(calls === 1 ? '' : drafted + calls)});
+  });
+  await start(page,false);
+  await page.evaluate(async () => {
+    const path='/src/ui/creation/model.ts', {newCreation,creationKey}=await import(path);
+    const form=newCreation();
+    Object.assign(form,{customProfession:'研究员',person:{...form.person,name:'林禾',age:'25',gender:'女性'}});
+    localStorage.setItem(creationKey,JSON.stringify(form));
+  });
+  await page.goto('/#create'); await page.reload();
+  await expect(page.getByRole('radio',{name:/探索模式/})).toBeChecked();
+  await page.getByRole('radio',{name:/冒险模式/}).check();
+  for(let i=0;i<4;i++) await next(page);
+  const city=page.getByRole('textbox',{name:'城市世界观',exact:true});
+  const create=page.getByRole('button',{name:'确认并创建存档',exact:true});
+  await expect(create).toBeDisabled();
+  await button(page,'城市世界观').click(); await expect(page.getByRole('alert')).toBeVisible();
+  await expect(city).toHaveValue(''); await expect(create).toBeDisabled();
+  await button(page,'城市世界观').click(); await expect(city).toHaveValue(drafted+'2');
+  await city.fill('手动补入行业协会');
+  await button(page,'城市世界观').click(); await expect(city).toHaveValue(drafted+'3');
+  await page.getByRole('button',{name:'重新生成城市世界观'}).click(); await expect(city).toHaveValue(drafted+'4');
+  await page.getByRole('button',{name:'清空重写'}).click();
+  await expect(city).toHaveValue(''); await expect(create).toBeDisabled();
+  await city.fill('  手工保留的城市原稿。\n另一行。');
+  await page.getByRole('button',{name:'确认城市世界观'}).click(); await expect(create).toBeEnabled();
+  await page.reload(); await expect(create).toBeEnabled();
+  await expect(city).toHaveValue('  手工保留的城市原稿。\n另一行。');
+  await city.fill('改稿'); await expect(create).toBeDisabled();
+  expect(calls).toBe(4);
+});

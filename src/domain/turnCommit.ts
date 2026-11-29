@@ -78,6 +78,8 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
   const current = GameStateSchema.parse(state),
     storedDraft = TurnDraftSchema.parse(input);
   requireData(completeTurnDraft(storedDraft), 'TURN_INCOMPLETE', '需要合法正文与所有已启用阶段的候选');
+  requireData(current.playMode?.kind !== 'adventure' || storedDraft.turnKind !== 'opening' ||
+    (storedDraft.useEntityStage && storedDraft.useVariableStage && storedDraft.useWorldStage), 'TURN_INCOMPLETE', '冒险模式开局需要三个初始化阶段');
   const draft = settlementDraft(storedDraft);
   const allowed = new Set(commandsForPhase('scene', draft.turnKind));
   requireData(draft.variables?.result.commands.every(command => allowed.has(command.type)) ?? true,

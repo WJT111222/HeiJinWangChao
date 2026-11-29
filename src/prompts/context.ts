@@ -93,6 +93,11 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
   const { stage, settings, draft } = input;
   const { variableGuideRaw, variableGuideRawTruncated, variableGuideReferences, ...story } = draft?.story ?? {};
   const original = input.state;
+  const adventure = original.playMode?.kind === 'adventure' ? original.playMode : undefined;
+  const cityContext = adventure ? {
+    ...(input.mode === 'opening' && original.turnNumber === 0 ? { CITY_WORLDVIEW: adventure.cityWorldview } : {}),
+    ...(draft?.useEntityStage && (stage === 'variables' || stage === 'world') && draft.entities?.cityPlan ? { CITY_PLAN: draft.entities.cityPlan } : {}),
+  } : {};
   const frozenChat = draft?.phoneFreeze ? draft.phonePending : undefined;
   const candidateStage = stage === 'variables' || stage === 'world';
   const selected = candidateStage && original.openingTimePending && draft
@@ -108,6 +113,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     const archive = input.companionProfile ?? initialCompanionProfile(state);
     const preflight = input.mode === 'regular' ? timePreflight(state, input.userInput) : undefined;
     return {
+      ...cityContext,
       ...sharedContext(state, settings.memory.immediateWindowSize, input.userInput, input.mode === 'regular'),
       ...phoneContext(state, 'story', input.userInput, frozenChat),
       ...frozenChatContext(state,draft,'story'),
@@ -151,6 +157,11 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
   if (stage === 'variables' || stage === 'entities') {
     const entities = stage === 'variables' && draft?.entities ? checkEntityCommands(state, draft, draft.entities.contactedNpcIds, draft.entities.result.commands) : state;
     return {
+      ...cityContext,
+      ...(adventure && stage === 'entities' && input.mode === 'regular' ? {
+        CITY_TIME_BASIS: { from:state.worldClock, requested:timePreflight(state,draft!.userInput).targetAt,
+          policy:'结合已选正文的实际停止点做条件规划。申请时间只是意向，最终窗口由现场候选确定。' },
+      } : {}),
       TURN_CONTEXT: {
         turnId: draft!.turnId,
         turnKind: draft!.turnKind,
@@ -196,6 +207,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     }
     const temporary = projection?.state ?? state;
     return {
+      ...cityContext,
       TURN_CONTEXT: {
         turnId: draft!.turnId,
         turnKind: draft!.turnKind,
@@ -247,6 +259,12 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
           (npc) => worldNpcAllowed(temporary, draft!, npc.id, original),
         ).map(npc=>npc.id),
         taskNpcIds: Object.values(temporary.npc).filter(npc => worldTaskNpcAllowed(temporary, draft!, npc.id)).map(npc => npc.id),
+        ...(adventure ? {
+          source: 'SAVE_STATE 的对应表提供可用详情；此处只列出场外可处理对象。',
+          organizationIds: Object.keys(temporary.organizations),
+          taskIds: Object.values(temporary.tasks).filter(task => task.actorRef.kind === 'organization' ||
+            (task.actorRef.kind === 'npc' && worldTaskNpcAllowed(temporary,draft!,task.actorRef.id))).map(task => task.id),
+        } : {
         organizations: temporary.organizations,
         tasks: Object.values(temporary.tasks).filter(
           (task) =>
@@ -258,6 +276,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
         history: temporary.timeline,
         retiredEvents: Object.fromEntries(Object.entries(temporary.retiredEvents).filter(([,record])=>record.detail)),
         locations: temporary.locations,
+        }),
       },
       COMMAND_CATALOG: commandCatalog('world', Boolean(historyCatalogReason(state, draft!)), draft!.turnKind === 'regular' && !historicalPerspective(state,draft!)),
     };

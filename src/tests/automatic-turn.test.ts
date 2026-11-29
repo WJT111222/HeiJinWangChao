@@ -32,10 +32,10 @@ function setup() {
   return { config, vault, settings };
 }
 const jsonWire = (text: string) => Response.json({ choices: [{ message: { content: text }, finish_reason: 'stop' }] });
-function server() {
+function server(inspect?: (stage:string, request:string) => void) {
   const calls: string[] = []; let badWorld = false;
   const fetcher: typeof fetch = async (_url, init) => {
-    const stage = String(record(JSON.parse(String(init?.body))).model); calls.push(stage);
+    const stage = String(record(JSON.parse(String(init?.body))).model); calls.push(stage); inspect?.(stage,String(init?.body));
     if (stage === 'story') return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: `<thinking>保持场景连续。</thinking><正文>${worldNarrative}</正文><短期记忆>已完成用餐</短期记忆><变量规划>[]</变量规划>` } }] })}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } });
     if (stage === 'entities') return jsonWire('<接触者>[]</接触者><thinking>盘点人物</thinking><说明>在场人物无变化</说明><命令></命令>');
     if (stage === 'world') return jsonWire(badWorld ? '{ "eventCommands": [\n invalid }' : JSON.stringify(worldResult()));
@@ -51,6 +51,26 @@ async function run(value: ReturnType<typeof server>, options = setup()) {
   return generateAndSettleTurn(value.runner, repo, { ...options, draft }, { check: () => undefined, onSettling: () => undefined });
 }
 describe('真实协调器→自动正式结算→等待玩家', () => {
+  it('冒险开局全局开关全关仍依次初始化；场外失败后复用冻结规划并只提交一次', async () => {
+    repo.close();
+    repo=await SaveRepository.open('adventure-auto',new IDBFactory());
+    const playMode={kind:'adventure' as const,cityWorldview:'旧港藏书馆正在扩建。'};
+    await repo.create({...worldState(),playMode});
+    await repo.saveDraft(createTurnDraft('save-a',0,'opening','opening','',true,true,true),null);
+    const options=setup(), captured=new Map<string,string>();
+    Object.assign(options.settings.runtime,{useEntityStage:false,useVariableStage:false,useWorldStage:false,failureAutoRetry:false});
+    const value=server((stage,wire)=>captured.set(stage,wire)); value.setBad(true);
+    await expect(run(value,options)).rejects.toMatchObject({code:'invalid_json'});
+    expect((await repo.load('save-a')).turnNumber).toBe(0);
+    expect((await repo.loadDraft('save-a'))?.entities?.cityPlan).toBe('在场人物无变化');
+    value.setBad(false); const count=value.calls.length;
+    const recovered=await run(value,options);
+    expect(value.calls.slice(count)).toEqual(['world']);
+    expect(recovered.committed?.state).toMatchObject({turnNumber:1,playMode,economy:{cash:7000}});
+    expect([...captured.keys()]).toEqual(['story','entities','variables','world']);
+    for(const wire of captured.values()) expect(wire).toContain(playMode.cityWorldview);
+    for(const stage of ['variables','world']) { expect(captured.get(stage)).toContain('CITY_PLAN'); expect(captured.get(stage)).toContain('在场人物无变化'); }
+  });
   it.each(Array.from({ length: 8 }, (_, mask) => mask))('三段独立开关掩码 %i，按序请求且只提交一次', async mask => {
     const options = setup();
     Object.assign(options.settings.runtime, { useEntityStage: Boolean(mask & 1), useVariableStage: Boolean(mask & 2), useWorldStage: Boolean(mask & 4) });

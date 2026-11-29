@@ -53,6 +53,7 @@ export function DesktopWorkflowPanel(props: {
   onView: (view: WorkflowView) => void;
   tab: WorkflowTab;
   onTab: (tab: WorkflowTab) => void;
+  switchesLocked?: boolean;
   switches: Record<'entities' | 'variables' | 'world', StageSwitch>;
   switchesRef: RefObject<HTMLOListElement | null>;
   actions: Record<'entities' | 'variables' | 'world', StageAction>;
@@ -114,6 +115,8 @@ export function DesktopWorkflowPanel(props: {
                       {/* 开关与左侧导航按钮是兄弟元素：切换只改启用设置，不切换阶段视图。 */}
                       <input
                         type="checkbox"
+                        disabled={props.switchesLocked}
+                        title={props.switchesLocked ? '冒险开局使用全部三个初始化阶段' : undefined}
                         data-stage={step.stage}
                         aria-label={stageNames[step.stage]}
                         checked={props.switches[step.stage].checked}

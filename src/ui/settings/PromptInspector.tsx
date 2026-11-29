@@ -101,6 +101,7 @@ function usage(item: PromptModule) {
   if (item.toggle?.startsWith('difficulty:'))
     return `只在「提示词」页的剧情难度选中这一档时发送给${used}阶段；宽松不发送任何难度规则。`;
   return {
+    'adventure-mode': '仅冒险模式的本阶段生效。',
     'main-worldbook': '随设置 → 世界书中的独立开关生效。',
     always: `每次${used}请求都会带上。`,
     setting: `随设置开关，发送给${used}阶段。`,

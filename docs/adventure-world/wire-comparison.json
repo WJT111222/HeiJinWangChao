@@ -1,0 +1,512 @@
+{
+  "baselineCommit": "104e9e46b78d5864555ab506ed290d1cf0be92b6",
+  "baselineVerified": 36,
+  "exploration": [
+    {
+      "scenario": "ordinary",
+      "stage": "story",
+      "sha256": "ed7d15643fb17014ca299036e6392694b588c766e416fe393ae47ddaa6f91d5f",
+      "characters": 40579,
+      "estimatedTokens": 44674
+    },
+    {
+      "scenario": "ordinary",
+      "stage": "entities",
+      "sha256": "0576839a63c8202b8d6de900a7f1221f9cde1485491b5e4bca821eac6272b583",
+      "characters": 62503,
+      "estimatedTokens": 39814
+    },
+    {
+      "scenario": "ordinary",
+      "stage": "variables",
+      "sha256": "eee254fec5e928c625bb6f883b565fb457412ba2fd8f794df904e43a4085bb46",
+      "characters": 73402,
+      "estimatedTokens": 42635
+    },
+    {
+      "scenario": "ordinary",
+      "stage": "world",
+      "sha256": "e2b681c9084cd986af00f7c2b7f63191a4185f99dabe2e9a3c2edbdab6cf47a0",
+      "characters": 78947,
+      "estimatedTokens": 50613
+    },
+    {
+      "scenario": "scene-closure",
+      "stage": "story",
+      "sha256": "91ec0b288bd9b9a5a7e39ac4773b393b8ec8f8a160a51e992841b4971f555d46",
+      "characters": 41145,
+      "estimatedTokens": 44833
+    },
+    {
+      "scenario": "scene-closure",
+      "stage": "entities",
+      "sha256": "d1ce76a01a32cbf2c9448e4a2565d4ef36d63caf6c25190fd604996b840b433a",
+      "characters": 62891,
+      "estimatedTokens": 39956
+    },
+    {
+      "scenario": "scene-closure",
+      "stage": "variables",
+      "sha256": "3a5abcc2110824933833c1897419dc5b50cbb04759220554009b8707e557a6d3",
+      "characters": 73790,
+      "estimatedTokens": 42777
+    },
+    {
+      "scenario": "scene-closure",
+      "stage": "world",
+      "sha256": "1e75787131d344c8f2532d5ddaed8c8427c5ace6269076c6030947ec268b9c9e",
+      "characters": 80374,
+      "estimatedTokens": 51070
+    },
+    {
+      "scenario": "historical",
+      "stage": "story",
+      "sha256": "2d602479688063fdc5c604720416e508403487fd54fab0ae9796a8cd3c852322",
+      "characters": 40584,
+      "estimatedTokens": 44681
+    },
+    {
+      "scenario": "historical",
+      "stage": "entities",
+      "sha256": "43871f292ee871666803b5805efc56103caaa80b531790a65de24f7a53f1dc92",
+      "characters": 63117,
+      "estimatedTokens": 40017
+    },
+    {
+      "scenario": "historical",
+      "stage": "variables",
+      "sha256": "ace5f931bf69f7d8f0d55ddfeb130af33685bed650b7ca28800898c1d3002a98",
+      "characters": 74016,
+      "estimatedTokens": 42838
+    },
+    {
+      "scenario": "historical",
+      "stage": "world",
+      "sha256": "1035957f451c62f2c4c95f4d4b4bfbdb78d7e0a2d0f13d4669f1ef55caedbe9d",
+      "characters": 77561,
+      "estimatedTokens": 49888
+    },
+    {
+      "scenario": "opening",
+      "stage": "story",
+      "sha256": "63622c4e266c4812c7eb31da37f8536ab1f2c4aba262b269cc05f00c91e471f7",
+      "characters": 38300,
+      "estimatedTokens": 42264
+    },
+    {
+      "scenario": "opening",
+      "stage": "entities",
+      "sha256": "77d32cb75305eed6e6d43649333496ef63c283ce70dee97348794463bba1ceae",
+      "characters": 62424,
+      "estimatedTokens": 39845
+    },
+    {
+      "scenario": "opening",
+      "stage": "variables",
+      "sha256": "d00ccae9026024944210dbc28fe5e26f5b030fdf65faa48211c1846db81b762a",
+      "characters": 74411,
+      "estimatedTokens": 43121
+    },
+    {
+      "scenario": "opening",
+      "stage": "world",
+      "sha256": "f6acdea86e3a4c7f0f90145dec080742539abbfec76b7e1212011e201bf31f8d",
+      "characters": 77221,
+      "estimatedTokens": 49659
+    },
+    {
+      "scenario": "organizations",
+      "stage": "story",
+      "sha256": "5b91880fed47e4fe55127a561e90e57aa5752d986604713f5cbaaacbc53723ab",
+      "characters": 41457,
+      "estimatedTokens": 44988
+    },
+    {
+      "scenario": "organizations",
+      "stage": "entities",
+      "sha256": "cd3abcba489f074922df98a96cd73c081550e155ac3f6c09685589ae42099a2b",
+      "characters": 69047,
+      "estimatedTokens": 43886
+    },
+    {
+      "scenario": "organizations",
+      "stage": "variables",
+      "sha256": "b11f5390cad4a94ea2915b30f4c26ce430b70d5e78c15aadeffdaf68b1d710d1",
+      "characters": 79946,
+      "estimatedTokens": 46707
+    },
+    {
+      "scenario": "organizations",
+      "stage": "world",
+      "sha256": "7a61bf55ed620a3f19d53b5df18e3480eb5e17c60057841bf9e4fd2f1d2cdbb6",
+      "characters": 83211,
+      "estimatedTokens": 54187
+    },
+    {
+      "scenario": "opening-organizations",
+      "stage": "story",
+      "sha256": "30bd6f18c95506c773ff03e967310d30dd34fbfdae183237189b23950c62eb15",
+      "characters": 39178,
+      "estimatedTokens": 42579
+    },
+    {
+      "scenario": "opening-organizations",
+      "stage": "entities",
+      "sha256": "07494fd4e3e2a63e94cc18ad2caf078441c7c3576f63ea343d40987aeb6af4e0",
+      "characters": 67584,
+      "estimatedTokens": 42951
+    },
+    {
+      "scenario": "opening-organizations",
+      "stage": "variables",
+      "sha256": "757408e661ee9556a750de5532a92064b4ac515b0315a09d87255568335b60d6",
+      "characters": 79571,
+      "estimatedTokens": 46227
+    },
+    {
+      "scenario": "opening-organizations",
+      "stage": "world",
+      "sha256": "9212b4250c22da3b2e0901c78062b5ec32fcff8f5c3b2e4e0af2cb9be221c920",
+      "characters": 82800,
+      "estimatedTokens": 55103
+    },
+    {
+      "scenario": "phone-inbox",
+      "stage": "story",
+      "sha256": "e3ce673a3123d68b5477a65ace9204789bdffebc5363410997ca00057e58adea",
+      "characters": 43880,
+      "estimatedTokens": 45799
+    },
+    {
+      "scenario": "phone-inbox",
+      "stage": "entities",
+      "sha256": "58456fa50c204f6aeb2ca7d5a1981afd64670f7af756323f2f8b0721c9dd1241",
+      "characters": 65804,
+      "estimatedTokens": 40939
+    },
+    {
+      "scenario": "phone-inbox",
+      "stage": "variables",
+      "sha256": "f9377fbdaf34255b24414a4522576c09a2318f948a49316b9922d17fda609284",
+      "characters": 73448,
+      "estimatedTokens": 42646
+    },
+    {
+      "scenario": "phone-inbox",
+      "stage": "world",
+      "sha256": "37bc2b7741e07b11909b13be2cb2736a916d64a9a34b43fef6dc0f35107a3978",
+      "characters": 80703,
+      "estimatedTokens": 51201
+    },
+    {
+      "scenario": "private-chat",
+      "stage": "story",
+      "sha256": "a41fdaf691761dc89351430a5d3cca8a4ed9b6844c8a8b7c7fc527538371824d",
+      "characters": 46464,
+      "estimatedTokens": 46398
+    },
+    {
+      "scenario": "private-chat",
+      "stage": "entities",
+      "sha256": "90881f8b158d46dca55f8c6b0aaff94801d0dae96e8e9560e17e5af494c9872c",
+      "characters": 68381,
+      "estimatedTokens": 41527
+    },
+    {
+      "scenario": "private-chat",
+      "stage": "variables",
+      "sha256": "dd071f5937f9fa80761399fa9825512544f0cafddadb289875c8ef105df794fb",
+      "characters": 73545,
+      "estimatedTokens": 42719
+    },
+    {
+      "scenario": "private-chat",
+      "stage": "world",
+      "sha256": "8bb9f291699710c256a38232494bd61ea33d72b9df8e68f2a879bd3389d9240c",
+      "characters": 81185,
+      "estimatedTokens": 51295
+    },
+    {
+      "scenario": "group-chat",
+      "stage": "story",
+      "sha256": "12dffa8204e830a75994cdf79e80effb18ebafa361b9585d8461697655909ea4",
+      "characters": 41337,
+      "estimatedTokens": 45057
+    },
+    {
+      "scenario": "group-chat",
+      "stage": "entities",
+      "sha256": "6de762c9b684139defa45bbd8beccaec647023be14bfea91118f8ce457885be0",
+      "characters": 63254,
+      "estimatedTokens": 40186
+    },
+    {
+      "scenario": "group-chat",
+      "stage": "variables",
+      "sha256": "8f27687729ef835358738c638474b5a1dbf75cc41f02e2ac143c4b66c56dd5f9",
+      "characters": 73518,
+      "estimatedTokens": 42712
+    },
+    {
+      "scenario": "group-chat",
+      "stage": "world",
+      "sha256": "0660114126b0028da84ef10fbfdcf1f9945bc72a80ac87337781690333cc2601",
+      "characters": 78948,
+      "estimatedTokens": 50614
+    }
+  ],
+  "adventure": [
+    {
+      "scenario": "ordinary",
+      "stage": "story",
+      "sha256": "a80cca3099340e0b7faa2de3adeae48b84e1b1f56ee275435878d95b927f3b1d",
+      "characters": 40768,
+      "estimatedTokens": 44949
+    },
+    {
+      "scenario": "ordinary",
+      "stage": "entities",
+      "sha256": "e7eb6c6b2635e397a69937eac7fa4cf7fbac4182e572df865d8d0f71eb0547c9",
+      "characters": 68833,
+      "estimatedTokens": 44444
+    },
+    {
+      "scenario": "ordinary",
+      "stage": "variables",
+      "sha256": "dbeaa7f754018ce6400497ff84dbbd8171551ffcc1a9b379e295f209c587622f",
+      "characters": 73623,
+      "estimatedTokens": 42961
+    },
+    {
+      "scenario": "ordinary",
+      "stage": "world",
+      "sha256": "dde5c43d7e55b6912d16deac2ea14b17ce9b22e9f57953c0276f438c4a7fd399",
+      "characters": 81966,
+      "estimatedTokens": 54319
+    },
+    {
+      "scenario": "scene-closure",
+      "stage": "story",
+      "sha256": "6ab133f2386bce3a4d92bfd7304d9beb31172ac618ea73f9895ca091a9ab451d",
+      "characters": 41334,
+      "estimatedTokens": 45108
+    },
+    {
+      "scenario": "scene-closure",
+      "stage": "entities",
+      "sha256": "1f6bfc0998a7deaba1fb8677a201f726632efbadb02a076653c3a8af9b436585",
+      "characters": 69221,
+      "estimatedTokens": 44586
+    },
+    {
+      "scenario": "scene-closure",
+      "stage": "variables",
+      "sha256": "e8472f188a3d52a9c718dd49203960eecd9535d6cc89babf8350eeab69756354",
+      "characters": 74011,
+      "estimatedTokens": 43103
+    },
+    {
+      "scenario": "scene-closure",
+      "stage": "world",
+      "sha256": "d14f488140e8b1b375db02c2300f50486b32243a3889767b5df997f82ba54c7c",
+      "characters": 82945,
+      "estimatedTokens": 54642
+    },
+    {
+      "scenario": "historical",
+      "stage": "story",
+      "sha256": "a19d3421c3b9150ca6117b7d2097464c51f85251cee9bec35c0a07d49a5225e8",
+      "characters": 40773,
+      "estimatedTokens": 44956
+    },
+    {
+      "scenario": "historical",
+      "stage": "entities",
+      "sha256": "64207982449de78f127326ee6b67571ed4291aa77035c0cedb1813f3e609df7b",
+      "characters": 69447,
+      "estimatedTokens": 44647
+    },
+    {
+      "scenario": "historical",
+      "stage": "variables",
+      "sha256": "2ab94f89f55411e34aec399fe61db5e014cad1a5409c2d18c9c97ce5bd64d5d2",
+      "characters": 74237,
+      "estimatedTokens": 43165
+    },
+    {
+      "scenario": "historical",
+      "stage": "world",
+      "sha256": "9234556571f26f92750b754144065f4796348857cf3657cdc42da7a34f32ed71",
+      "characters": 80580,
+      "estimatedTokens": 53594
+    },
+    {
+      "scenario": "opening",
+      "stage": "story",
+      "sha256": "acdf6e352eda2694a899cfa3974cebece8af45df51925eca16b3e855e992fdc7",
+      "characters": 38535,
+      "estimatedTokens": 42583
+    },
+    {
+      "scenario": "opening",
+      "stage": "entities",
+      "sha256": "d00346401a507989600c3e681d57073eb84dc7122418e05cd9d4e722d2707314",
+      "characters": 67384,
+      "estimatedTokens": 43581
+    },
+    {
+      "scenario": "opening",
+      "stage": "variables",
+      "sha256": "75775abca7978a5885dab3d3c2a1c189f8851e7d0024b8c09c88ac22942731e4",
+      "characters": 74711,
+      "estimatedTokens": 43529
+    },
+    {
+      "scenario": "opening",
+      "stage": "world",
+      "sha256": "371d20b38e3069695876bd67a38ca95d58008fa3b9637a835021355b97af048c",
+      "characters": 81603,
+      "estimatedTokens": 55282
+    },
+    {
+      "scenario": "organizations",
+      "stage": "story",
+      "sha256": "8f18d1e7c2364d93383ccf0517b1b2895ccd35eabee8b44afbe36f19256fc939",
+      "characters": 41646,
+      "estimatedTokens": 45263
+    },
+    {
+      "scenario": "organizations",
+      "stage": "entities",
+      "sha256": "e226a9a15082058baf1c6585c84fafd3e196808f8b8ea69b2fcc85adaafc95d7",
+      "characters": 69711,
+      "estimatedTokens": 44758
+    },
+    {
+      "scenario": "organizations",
+      "stage": "variables",
+      "sha256": "b9d85f7250b98f728a803c5fe85b6e8a84f833760bb6598995c1fb394252d619",
+      "characters": 80167,
+      "estimatedTokens": 47033
+    },
+    {
+      "scenario": "organizations",
+      "stage": "world",
+      "sha256": "c8041633a454cfa32e8dc7b0a781435841a8247885f93d90b00f2b6bbd2d139f",
+      "characters": 82914,
+      "estimatedTokens": 54651
+    },
+    {
+      "scenario": "opening-organizations",
+      "stage": "story",
+      "sha256": "06d48f82e547ce2c6b06b77a94dcbbc9d79194152607429dea099a28e5937a14",
+      "characters": 39413,
+      "estimatedTokens": 42897
+    },
+    {
+      "scenario": "opening-organizations",
+      "stage": "entities",
+      "sha256": "a5d8c7c5351cf9e21ac4700240c272f0752a6269fc53ed2fe9a54e5bf26c1a0a",
+      "characters": 68262,
+      "estimatedTokens": 43896
+    },
+    {
+      "scenario": "opening-organizations",
+      "stage": "variables",
+      "sha256": "508b5784631c9a016edff9a6edf612c5f6374a3473bd96cfb8311d3326ce930b",
+      "characters": 79907,
+      "estimatedTokens": 46690
+    },
+    {
+      "scenario": "opening-organizations",
+      "stage": "world",
+      "sha256": "90ccd0383898b6de1d98c4d4a056dc61a35f2595f4a8235984fe9ecbbecce8c3",
+      "characters": 82551,
+      "estimatedTokens": 55614
+    },
+    {
+      "scenario": "phone-inbox",
+      "stage": "story",
+      "sha256": "16fb78c708cc28652d24b996f124746a9fc08b1b3e388477eef45f3fc9e343b6",
+      "characters": 44069,
+      "estimatedTokens": 46074
+    },
+    {
+      "scenario": "phone-inbox",
+      "stage": "entities",
+      "sha256": "cb9e9a47372d4a559188e670d36cccbda116aaeba88e13a415eff7e935733861",
+      "characters": 72134,
+      "estimatedTokens": 45569
+    },
+    {
+      "scenario": "phone-inbox",
+      "stage": "variables",
+      "sha256": "9575b6a159dbf91f96157af080f5de3054e05dfac408e62671bec28cb5d9a83a",
+      "characters": 73669,
+      "estimatedTokens": 42973
+    },
+    {
+      "scenario": "phone-inbox",
+      "stage": "world",
+      "sha256": "6fb86d8e957ace24e4ed341dbf42b97fb3e5ebd6220139a6d547fa9652a2e9ee",
+      "characters": 83722,
+      "estimatedTokens": 54907
+    },
+    {
+      "scenario": "private-chat",
+      "stage": "story",
+      "sha256": "394a63164b6b582b9a82ea2bc910061242bcca1983ec8b4a85b226cd8281b4fd",
+      "characters": 46653,
+      "estimatedTokens": 46672
+    },
+    {
+      "scenario": "private-chat",
+      "stage": "entities",
+      "sha256": "f3b6583bea500ccddb0a3bde3cb6af6c3bb20b3239af11b28d35c7388cee6590",
+      "characters": 74711,
+      "estimatedTokens": 46157
+    },
+    {
+      "scenario": "private-chat",
+      "stage": "variables",
+      "sha256": "dfb1d600e6a968ffa127394d96ea59aabe82c00068b1f7d252faeb622d2c685e",
+      "characters": 73766,
+      "estimatedTokens": 43046
+    },
+    {
+      "scenario": "private-chat",
+      "stage": "world",
+      "sha256": "384b0f3df655b25994f22cb7ce5c97d19f90390f7d9f284f9260bb44a2505b5e",
+      "characters": 84204,
+      "estimatedTokens": 55001
+    },
+    {
+      "scenario": "group-chat",
+      "stage": "story",
+      "sha256": "d8c443839b41f66b8e847bcb7a1b13ceb79a508aa182d242a5553c318fcbf45f",
+      "characters": 41526,
+      "estimatedTokens": 45332
+    },
+    {
+      "scenario": "group-chat",
+      "stage": "entities",
+      "sha256": "ca5914fa469fe9f286ff9d11e7d8c841376cc22add1590fc29bd3a03a8521762",
+      "characters": 69584,
+      "estimatedTokens": 44816
+    },
+    {
+      "scenario": "group-chat",
+      "stage": "variables",
+      "sha256": "a8d63cee5a644e5bfa55887f0e3e813519394519ae4fa24882ecef5472fc1be8",
+      "characters": 73739,
+      "estimatedTokens": 43039
+    },
+    {
+      "scenario": "group-chat",
+      "stage": "world",
+      "sha256": "2fe1a0d223ff14d2f73437d5972abdfb3420e612da09c4b477af4ff6631e63e9",
+      "characters": 81967,
+      "estimatedTokens": 54320
+    }
+  ]
+}

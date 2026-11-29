@@ -63,12 +63,19 @@ export function entityEnvelope(text: string) {
   return { contactedNpcIds: declared?.data ?? [], text: tag ? text.slice(tag[0].length) : text };
 }
 
+export function cityPlanFor(state: GameState, body: string): {cityPlan?: string} {
+  if (state.playMode?.kind !== 'adventure') return {};
+  const envelope = parseVariableResponse(body);
+  const cityPlan = envelope.ok && envelope.value.description.trim();
+  return cityPlan ? { cityPlan } : {};
+}
+
 export async function parseEntities(text: string, state: GameState, draft: TurnDraft) {
   const envelope = entityEnvelope(text);
   const ast = parseVariableText(envelope.text);
   if (!ast.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands' });
   const result = await validateEntityStatements(ast.value, state, draft, envelope.contactedNpcIds);
-  return { ...result, contactedNpcIds: envelope.contactedNpcIds };
+  return { ...result, ...cityPlanFor(state, envelope.text), contactedNpcIds: envelope.contactedNpcIds };
 }
 
 export async function validateEntityStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, contactedNpcIds: string[]) {

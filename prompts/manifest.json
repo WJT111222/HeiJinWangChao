@@ -2686,6 +2686,136 @@
       "category": "output",
       "contentSha256": "ee49bf9535aefb5a43ace743daca645d3933a8aeb41dcac363b7c25f65dea544",
       "placeholders": []
+    },
+    {
+      "id": "creation.worldview",
+      "path": "creation/worldview.md",
+      "title": "冒险模式城市世界观",
+      "kind": "prompt",
+      "applicableStages": [],
+      "modes": [],
+      "toggle": null,
+      "domain": null,
+      "characters": 415,
+      "version": "1",
+      "messageRole": "system",
+      "activation": "creation-action",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 901,
+      "orderGroup": "creation",
+      "reorderable": false,
+      "category": "creation",
+      "contentSha256": "b35d31dceb4c5db2bf9529569b6d653919fc45389f97747fb6d0965aae31f8c2",
+      "placeholders": []
+    },
+    {
+      "id": "adventure.story",
+      "path": "adventure/story.md",
+      "title": "冒险模式 · 叙事认知",
+      "kind": "prompt",
+      "applicableStages": [
+        "story"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 149,
+      "version": "0.5.6-story-tags",
+      "messageRole": "system",
+      "activation": "adventure-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 305,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "7c376c0345d5f2395606f67fd15df3816f7b23e3576a077827341f2fddc9baed",
+      "placeholders": []
+    },
+    {
+      "id": "adventure.entities",
+      "path": "adventure/entities.md",
+      "title": "冒险模式 · 城市规划与实体",
+      "kind": "prompt",
+      "applicableStages": [
+        "entities"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 567,
+      "version": "0.1.0-m3-p1",
+      "messageRole": "system",
+      "activation": "adventure-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 305,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "836963275eb752ff50a6bc3d8f1fae61ddcef0668a0d84cc9b3ea12ad0f8f0a7",
+      "placeholders": []
+    },
+    {
+      "id": "adventure.variables",
+      "path": "adventure/variables.md",
+      "title": "冒险模式 · 现场联动",
+      "kind": "prompt",
+      "applicableStages": [
+        "variables"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 227,
+      "version": "0.1.0-m3-p1",
+      "messageRole": "system",
+      "activation": "adventure-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 305,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "96610078c05482f1bd7dd4855b344dc83ee94e6ccdd62634f69a193aac5506a0",
+      "placeholders": []
+    },
+    {
+      "id": "adventure.world",
+      "path": "adventure/world.md",
+      "title": "冒险模式 · 世界演化",
+      "kind": "prompt",
+      "applicableStages": [
+        "world"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 546,
+      "version": "1.0.0-world-freedom",
+      "messageRole": "system",
+      "activation": "adventure-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 305,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "5e99c0f43c2b3215de08e08f1d4f37ca442c3c3261b56c9c76b5f1ef2afc9a0f",
+      "placeholders": []
     }
   ]
 }
