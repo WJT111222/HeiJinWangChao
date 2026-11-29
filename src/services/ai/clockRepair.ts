@@ -1,3 +1,4 @@
+import { historicalPerspective, timeOutcome } from '../../domain/timePreflight';
 import { GameTimeSchema } from '../../domain/common';
 import type { TurnDraft } from '../../domain/drafts';
 import type { GameState } from '../../domain/state';
@@ -25,13 +26,27 @@ interface ClockRepairContext {
   originalResponseId: string;
 }
 
+async function validateReplacement(error: InvalidClockCandidate, time: string, state: GameState, draft: TurnDraft) {
+  const result = await parsePartialVariables(error.replace(time), state, draft);
+  // A different clock can invalidate another action. Never credit a repair that loses a companion write.
+  if (result.settlement?.skipped.length || !result.commands.some(command =>
+    command.type === 'SetWorldClock' && command.worldClock === time)) throw error;
+  return result;
+}
+
 export async function parseSceneWithClockRepair(text: string, context: ClockRepairContext) {
   const { state, draft, settings, snapshot, client, secrets, signal, budgetAvailable, generation } = context;
   try { return { result: await parsePartialVariables(text, state, draft) }; }
   catch (error) {
-    if (!(error instanceof InvalidClockCandidate) || !error.unique || !settings.runtime.failureAutoRetry || !budgetAvailable ||
-        draft.turnKind !== 'regular' || !draft.story || !snapshot.channel.compatibility.maxOutputTokens ||
+    if (!(error instanceof InvalidClockCandidate) || !error.unique || draft.turnKind !== 'regular' || !draft.story ||
         draft.story.variableGuideRawTruncated || typeof error.statement.value !== 'string') throw error;
+    if (signal?.aborted) throw new AiError('cancelled');
+    // These two domain contracts already prescribe an exact value. An interrupt deadline is only an upper bound.
+    const fixed = historicalPerspective(state, draft) ? state.worldClock :
+      draft.story.variableGuide.some(guide => guide.group === 'time' && guide.subjectHint === 'time:pause')
+        ? timeOutcome(state, draft)?.at : undefined;
+    if (fixed) return { result: await validateReplacement(error, fixed, state, draft), notes:['已使用本幕已核验的固定时钟重新校验原候选。'] };
+    if (!settings.runtime.failureAutoRetry || !budgetAvailable || !snapshot.channel.compatibility.maxOutputTokens) throw error;
     const material = JSON.stringify({ start: state.worldClock, attempted: error.statement.value,
       narrative: draft.story.narrative, guide: draft.story.variableGuideRaw ?? draft.story.variableGuide,
       action: draft.userInput });
@@ -56,11 +71,7 @@ export async function parseSceneWithClockRepair(text: string, context: ClockRepa
       try { time = JSON.parse(reply.text); } catch { throw error; }
       const valid = GameTimeSchema.safeParse(time);
       if (!valid.success || reply.outputLimited || Date.parse(valid.data) < Date.parse(state.worldClock)) throw error;
-      const result = await parsePartialVariables(error.replace(valid.data), state, draft);
-      // A different clock can invalidate an otherwise sound action. Don't credit a
-      // repaired batch if any companion write was lost during the full simulation.
-      if (result.settlement?.skipped.length || !result.commands.some(command =>
-        command.type === 'SetWorldClock' && command.worldClock === valid.data)) throw error;
+      const result = await validateReplacement(error, valid.data, state, draft);
       stageResponses.update(responseId, { status:'validated', notes:[note] }, secrets);
       return { result, notes:[note] };
     } catch (failure) {

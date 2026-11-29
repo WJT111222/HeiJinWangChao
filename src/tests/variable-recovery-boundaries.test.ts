@@ -24,11 +24,17 @@ function context() {
   return {state,draft};
 }
 function repair(protocol:Protocol, fetcher:typeof fetch, input = section(invalid), options: {
-  aborted?: boolean; budget?: boolean; canCap?: boolean; story?: string;
+  aborted?: boolean; budget?: boolean; canCap?: boolean; story?: string; fixed?: 'pause' | 'past';
 } = {}) {
   const {state,draft}=context(), settings=defaultSettings();
   if (options.story) draft.story!.narrative=options.story;
-  settings.runtime.failureAutoRetry=true;
+  if (options.fixed === 'pause') draft.story!.variableGuide=[{group:'time',subjectHint:'time:pause',observedFact:projectedTime,textEvidence:'停下'}];
+  if (options.fixed === 'past') {
+    draft.userInput='从现场人物的视角回顾去年';
+    draft.story!.variableGuide=[{group:'time',subjectHint:'time:retrospective',textEvidence:'回顾去年',observedFact:
+      JSON.stringify({npcId:'scene',perspectiveRequest:'现场人物的视角',pastRequest:'回顾去年',temporalScope:'past_only',currentPlotAdvances:false})}];
+  }
+  settings.runtime.failureAutoRetry=!options.fixed;
   const channel=newChannel(protocol);
   channel.baseUrl='https://repair.mock.invalid';
   channel.compatibility.maxOutputTokens=options.canCap??true;
@@ -59,6 +65,12 @@ it.each([
 ])('预算、上下文、取消或歧义阻止额外请求 %j', async options=>{
   const fetcher=vi.fn<typeof fetch>();
   await expect(repair('deepseek',fetcher,'input' in options?options.input:undefined,options)).rejects.toBeInstanceOf(AiError);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+it.each(['pause','past'] as const)('已获领域确认的时钟 %s 只在本地恢复',async fixed=>{
+  const fetcher=vi.fn<typeof fetch>();
+  const result=await repair('deepseek',fetcher,section(invalid),{fixed,budget:false});
+  expect(result.result.commands).toMatchObject([{type:'SetWorldClock',worldClock:fixed==='past'?context().state.worldClock:projectedTime}]);
   expect(fetcher).not.toHaveBeenCalled();
 });
 it('补算的故障不触发整段重发',async()=>{

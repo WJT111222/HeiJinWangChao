@@ -506,15 +506,20 @@ test('后宫 Variables 开局登记、下一轮非法双正宫拒绝；刷新保
   server.control.variables='<命令>\n'+[person('family-a'),person('family-b'),changes([join('family-a',100),join('family-b',70)])].join('\n')+'\n</命令>';
   await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
   await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(1);
-  const before=(await stored(page)).state.harem;
-  expect(before?.members['family-a'].changes[0].to).toBe(100);
+  const before=(await stored(page)).state;
+  expect(before.harem?.members['family-a'].changes[0].to).toBe(100);
   expect(server.calls).toEqual(['story','entities','variables','world']);
   await closeWorkflowSheet(page);
   server.control.variables='<命令>\n'+changes([{op:'score',npcId:'family-b',from:70,to:100,reason:'合成无效候选'}])+'\n</命令>';
   await page.getByLabel('你的行动',{exact:true}).fill('继续商议安排');
   await page.getByRole('button',{name:'发送',exact:true}).click();
-  await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(2);
-  await page.reload();expect((await stored(page)).state.harem).toEqual(before);
+  await expect(page.getByText(/本回合的?候选更新全部被隔离/u).first()).toBeAttached();
+  const stopped=await stored(page);
+  expect(stopped.state).toEqual(before);
+  expect(stopped.draft.entities.result.settlement).toMatchObject({accepted:0,skipped:[{group:'entities'}]});
+  expect(stopped.draft.story.narrative).toContain('第2幕');
+  await page.reload();
+  expect(await stored(page)).toEqual(stopped);
   expect(server.calls).toEqual(['story','entities','variables','world','story','entities','variables','world']);
 });
 

@@ -50,7 +50,7 @@ export function transientStageError(error: unknown) {
 
 /** 开启扩展后：生成失败都会重试，不限于 500/502/503/504。
  * 模型内容没通过业务校验会重试。存档、权限、事务、渠道参数配置、额度耗尽不会。
- * manualRetryOnly 只留给真正走了中转或酒馆包装、必须手动处理的失败。 */
+ * manualRetryOnly 保留中转、包装器及限定补算已经停止的手动恢复边界。 */
 export function extendedStageRetryable(error: unknown) {
   if (!(error instanceof AiError) || manualRetryOnly.has(error) || error.details?.quota === true) return false;
   if (CHANNEL_STOP.has(error.details?.fieldPath ?? '')) return false;
