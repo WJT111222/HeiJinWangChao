@@ -1,3 +1,4 @@
+import { isEntityDependencyReason } from '../../domain/entityDependencyError';
 import { z } from 'zod';
 import { buildVersionSchema, memoryDiagnosticSchema } from '../../domain/memories/diagnostics';
 import { failureDiagnosticSchema } from '../ai/failureDiagnostic';
@@ -55,6 +56,7 @@ const error = z.strictObject({
   actualType: code.optional(),
   validationRule: code.optional(),
   domainRule: code.optional(),
+  dependencyReason: z.custom(isEntityDependencyReason).optional(),
   storyRule: code.optional(),
   storyTag: z.enum(['thinking', '正文', '短期记忆', '变量规划', '行动选项', 'think', 'judge']).optional(),
   storyIssue: code.optional(),

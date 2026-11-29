@@ -33,6 +33,7 @@ export class WorldStage {
     this.guard.dispose();
   }
   async generate(input: {
+    candidateFailure?: unknown;
     expectedInstance?: string | null;
     draft: TurnDraft;
     settings: Settings;
@@ -94,7 +95,7 @@ export class WorldStage {
           },
           config,
           input.vault,
-          { signal: attempt.signal, stream: settings.runtime.streamWorld },
+          { candidateFailure: input.candidateFailure, signal: attempt.signal, stream: settings.runtime.streamWorld },
           this.client,
         );
         responseInspectionId = response.responseInspectionId;
