@@ -1,6 +1,6 @@
 import { settingsCategory } from './helpers/aiSettings';
 import { openWorldArchive } from './helpers/gameLayout';
-import { openStoredSave } from './helpers/home';
+import { openLibrary, openStoredSave } from './helpers/home';
 import { writeFile } from 'node:fs/promises';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
@@ -597,4 +597,57 @@ test('四开关取消旧组装：列表与原文修改立即失效，迟到成�
   }
   await page.evaluate(() => (window as unknown as { __pr124Restore: () => void }).__pr124Restore());
   expect(await readFormal(page)).toBe(before);
+});
+
+test('冒险开局验收备份可导入，离线预览提示窗口及下游依赖', async ({ page }) => {
+  const posts: string[] = [];
+  await page.route('**/*', route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    posts.push(route.request().url());
+    return route.abort('blockedbyclient');
+  });
+  await page.goto('/');
+  await openLibrary(page);
+  const trigger = page.getByRole('button', { name: '导入备份', exact: true });
+  const dialog = page.locator('.backup-import-dialog');
+  const fixture = 'docs/adventure-world/live-opening.json';
+  if (await page.locator('.mobile-home').isVisible()) {
+    const chooser = page.waitForEvent('filechooser');
+    await trigger.click();
+    await (await chooser).setFiles(fixture);
+  } else {
+    await trigger.click();
+    await dialog.locator('input[type=file]').setInputFiles(fixture);
+  }
+  await expect(dialog).toContainText('林言 · 重庆');
+  await dialog.getByRole('button', { name: '导入存档', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const saveId = 'acceptance-pr270-riverport';
+  const snapshot = () => page.evaluate(async id => {
+    const path = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open();
+    try { return await repo.loadGame(id); } finally { repo.close(); }
+  }, saveId);
+  const before = await snapshot();
+  expect(before.state).toMatchObject({ turnNumber: 0, playMode: { kind: 'adventure' }, journal: [] });
+  expect(before.draft.stageStatus).toMatchObject({ story: 'pending', entities: 'pending', variables: 'pending', world: 'pending' });
+  await page.reload();
+  await inspector(page);
+  await page.getByRole('combobox', { name: '预览存档', exact: true }).selectOption(saveId);
+  await page.getByRole('combobox', { name: '回合模式', exact: true }).selectOption('opening');
+  await page.getByRole('button', { name: '生成四阶段组装预览（不联网）' }).click();
+  await expect(page.getByText('预览已组装；未发送 API 请求、未执行回合、未写入正式存档。')).toBeVisible();
+  const stats = page.getByRole('region', { name: '上下文与统计' });
+  const stagePicker = page.getByRole('combobox', { name: '检查阶段', exact: true });
+  await stagePicker.selectOption('story');
+  await expect(stats).toContainText('当前模型上下文窗口未知，无法确认请求是否超限。');
+  await expect(stats).toContainText('供应商输入 Token未提供');
+  for (const stage of ['entities', 'variables', 'world']) {
+    await stagePicker.selectOption(stage);
+    await expect(stats).toContainText('缺少已选定的正文草稿');
+    await expect(stats).toContainText('供应商输入 Token未提供');
+  }
+  expect(await snapshot()).toEqual(before);
+  expect(posts).toEqual([]);
 });

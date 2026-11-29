@@ -1,3 +1,8 @@
+import { requestInspections } from '../services/ai/inspection';
+import { previewRoute } from '../prompts/preview';
+import { windowRisk } from '../prompts/budgetInspection';
+import { contextStatistics } from '../prompts/statistics';
+import { retryDelays } from '../workflows/stageRetry';
 import { joinFamily } from './fixtures/harem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
@@ -34,10 +39,13 @@ function setup() {
   return { config, vault, settings };
 }
 const jsonWire = (text: string) => Response.json({ choices: [{ message: { content: text }, finish_reason: 'stop' }] });
-function server(inspect?: (stage:string, request:string) => void, world = () => worldResult()) {
+function server(inspect?: (stage:string, request:string) => void, world = () => worldResult(),
+  reject?: (stage:string, url:string, body:string) => Response | undefined) {
   const calls: string[] = []; let badWorld = false;
   const fetcher: typeof fetch = async (_url, init) => {
     const stage = String(record(JSON.parse(String(init?.body))).model); calls.push(stage); inspect?.(stage,String(init?.body));
+    const failure = reject?.(stage,String(_url),String(init?.body));
+    if (failure) return failure;
     if (stage === 'story') return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: `<thinking>保持场景连续。</thinking><正文>${worldNarrative}</正文><短期记忆>已完成用餐</短期记忆><变量规划>[]</变量规划>` } }] })}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } });
     if (stage === 'entities') return jsonWire('<接触者>[]</接触者><thinking>盘点人物</thinking><说明>在场人物无变化</说明><命令></命令>');
     if (stage === 'world') return jsonWire(badWorld ? '{ "eventCommands": [\n invalid }' : JSON.stringify(world()));
@@ -85,6 +93,60 @@ describe('真实协调器→自动正式结算→等待玩家', () => {
     expect([...captured.keys()]).toEqual(['story','entities','variables','world']);
     for(const wire of captured.values()) expect(wire).toContain(playMode.cityWorldview);
     for(const stage of ['variables','world']) { expect(captured.get(stage)).toContain('CITY_PLAN'); expect(captured.get(stage)).toContain('在场人物无变化'); }
+  });
+  it.each([
+    ['story',false],['entities',false],['variables',false],['world',false],['world',true],
+  ] as const)('冒险 %s 被供应商拒绝超窗，扩展重试 %s，重开草稿换路由后一次结算',async(stage,extended)=>{
+    const factory=new IDBFactory(), db='window-recovery';
+    repo.close();
+    repo=await SaveRepository.open(db,factory);
+    const state=await repo.create({...worldState(),playMode:{kind:'adventure',cityWorldview:'港务局负责新港修缮。'}});
+    await repo.saveDraft(createTurnDraft(state.saveId,0,'port-opening','opening',''),null);
+    const options=setup();
+    options.settings.runtime.failureAutoRetry=extended;
+    options.settings.runtime.maxAutoRetries=3;
+    const stages=['story','entities','variables','world'] as const, index=stages.indexOf(stage);
+    const route=previewRoute(options.config,stage);
+    expect(route.window).toMatchObject({known:false,message:expect.stringContaining('窗口未知')});
+    requestInspections.clear();
+    const checks:number[]=[];
+    const validWorld=()=>worldResult([{type:'CreateOrganization',commandId:'port',evidence:'修缮',organization:{
+      ...organizations[1],id:'port',kind:'government',lawfulPowers:['港务管理'],cases:[],administrativeAffairs:['修缮码头'],relationHistory:[]}}]);
+    const makeServer=()=>server(undefined,validWorld,(current,url,body)=>{
+      if(current!==stage || !url.startsWith('https://automatic.mock.invalid/')) return;
+      const estimated=contextStatistics(JSON.parse(body).messages).estimatedTokens;
+      checks.push(estimated);
+      return Response.json({error:{type:'invalid_request_error',code:'context_length_exceeded',message:'fixture window exceeded'}},{status:400});
+    });
+    const value=makeServer();
+    const original=retryDelays.scale;
+    retryDelays.scale=0;
+    try {
+      await expect(run(value,options)).rejects.toMatchObject({code:'rejected',status:400});
+      const attempts=extended?4:1;
+      expect(checks).toHaveLength(attempts);
+      expect(windowRisk(checks[0],4096,1024).estimatedRemaining).toBeLessThan(0);
+      const record=requestInspections.getSnapshot().find(item=>item.stage===stage);
+      expect(record).toMatchObject({status:'failed',errorCode:'rejected',statistics:{estimatedTokens:checks.at(-1)}});
+      expect(record!.statistics.actual.inputTokens).toBeUndefined();
+      expect(record!.statistics.actual.totalTokens).toBeUndefined();
+      expect(value.calls).toEqual([...stages.slice(0,index),...Array.from({length:attempts},()=>stage)]);
+      const failed=await repo.loadGame(state.saveId);
+      expect(failed.state).toEqual(state);
+      expect(failed.draft?.stageStatus[stage]).toBe('failed');
+      expect(failed.draft?.failures.at(-1)).toMatchObject({stage,errorCode:'rejected'});
+      repo.close();
+      repo=await SaveRepository.open(db,factory);
+      expect(await repo.loadDraft(state.saveId)).toEqual(failed.draft);
+      options.config.channels[0].baseUrl='https://larger-window.mock.invalid/v1';
+      const next=makeServer();
+      const done=await run(next,options);
+      expect(next.calls).toEqual(stages.slice(index));
+      expect(done.committed?.state.journal).toHaveLength(1);
+      expect(done.committed?.state.economy.cash).toBe(state.economy.cash!-3000);
+      expect(done.committed?.state.organizations.port).toBeDefined();
+      for(const upstream of stages.slice(0,index)) expect(done.outcome.draft[upstream]).toEqual(failed.draft?.[upstream]);
+    } finally {retryDelays.scale=original;requestInspections.clear();}
   });
   it.each(Array.from({ length: 8 }, (_, mask) => mask))('三段独立开关掩码 %i，按序请求且只提交一次', async mask => {
     const options = setup();

@@ -1,5 +1,7 @@
 // Run from the checkout root. Every measurement uses the production prompt composer, offline.
 import assert from 'node:assert/strict';
+import process from 'node:process';
+import { adventureBreakdown } from './adventure-context-breakdown.mjs';
 import { log } from 'node:console';
 import { performance } from 'node:perf_hooks';
 import { createServer } from 'vite';
@@ -13,6 +15,10 @@ try {
     'tests/fixtures/game','tests/fixtures/history','domain/state','prompts/composer','ui/settings/model',
     'prompts/variableDomains','prompts/worldDomains','domain/turnProjection','prompts/statistics',
   ].map(load));
+  const breakdown = process.argv.includes('--breakdown');
+  const metrics = breakdown ? Object.assign({}, ...await Promise.all([
+    load('prompts/budgetInspection'), load('prompts/contextMessage'), load('prompts/statistics'),
+  ])) : undefined;
   const stages = ['story','entities','variables','world'];
   const rows = [];
   for (const size of [1,8,32]) {
@@ -53,11 +59,19 @@ try {
     const formal=GameStateSchema.parse(state);
     const counts={people:Object.keys(formal.npc).length,organizations:Object.keys(formal.organizations).length,events:Object.keys(formal.events).length,
       tasks:Object.keys(formal.tasks).length,history:formal.timeline.length,longMemories:formal.memories.long.length,turns};
+    // Same ownership, prose and counts. Distribute old archive provenance over the same formal journal.
+    const distributed = metrics && size===32 ? globalThis.structuredClone(formal) : undefined;
+    if (distributed) {
+      const source = i => distributed.journal[i % turns].turnId;
+      distributed.timeline.forEach((entry,i)=>{entry.sourceTurnId=source(i);});
+      Object.values(distributed.events).filter(event=>event.status==='resolved').forEach((event,i)=>{event.sourceTurnIds=[source(i)];});
+      GameStateSchema.parse(distributed);
+    }
     for (const stage of stages) {
       if(stage==='variables') fixedEntityCandidate(draft);
       if(stage==='world') fixedSceneCandidate(draft,scene);
       const times=[];
-      let stats;
+      let stats, analysis;
       // One warm-up, then the median of three independent assemblies. Domain selection and projection included.
       for(let i=0;i<4;i++) {
         const began=performance.now();
@@ -73,9 +87,24 @@ try {
         assert.equal(context.SAVE_STATE.memories.long.length,counts.longMemories);
         if(stage==='world') assert.ok(context.EVENT_SCHEDULE.due.some(entry=>entry.eventId==='case-0'));
         stats=contextStatistics(messages);
+        if (metrics && i===3) analysis=adventureBreakdown(messages,context,metrics);
+      }
+      if (distributed) {
+        const domains=stage==='world'?selectWorldDomains(projectTurn(distributed,draft),draft).domains:
+          stage==='story'?[]:selectVariableDomains(distributed,draft,stage).domains;
+        const {messages}=await composePrompt({stage,state:distributed,draft,mode:'regular',domains,settings:defaultSettings(),userInput:draft.userInput});
+        const context=JSON.parse(messages.find(m=>m.content.startsWith('<GAME_CONTEXT>')).content.slice('<GAME_CONTEXT>\n'.length,-'\n</GAME_CONTEXT>'.length));
+        const control=contextStatistics(messages);
+        analysis.distributedSources={characters:control.characters,estimatedTokens:control.estimatedTokens,
+          fullHistory:context.SAVE_STATE.timeline.filter(entry=>'summary' in entry).length,
+          terminalFull:Object.values(context.SAVE_STATE.events).filter(event=>event.status==='resolved' && 'backgroundText' in event).length,
+          recalledTurns:context.MEMORY_CONTEXT.recalledTurns.map(turn=>turn.turnId)};
+        assert.equal(context.SAVE_STATE.timeline.length,counts.history);
+        assert.equal(Object.keys(context.SAVE_STATE.events).length,counts.events);
+        if (stage==='world') assert.ok(context.EVENT_SCHEDULE.due.some(entry=>entry.eventId==='case-0'));
       }
       rows.push({counts,stage,characters:stats.characters,estimatedTokens:stats.estimatedTokens,
-        medianAssemblyMs:Number(times.sort((a,b)=>a-b)[1].toFixed(1))});
+        medianAssemblyMs:Number(times.sort((a,b)=>a-b)[1].toFixed(1)), ...(analysis ? {analysis} : {})});
     }
   }
   for(const stage of stages) {
