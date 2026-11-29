@@ -18,6 +18,7 @@ async function start(page: Page) {
     for(const stage of ['entities','variables','world']) config.routes[stage]={mode:'independent',channelId:channel.id,modelId:stage};
     saveAiConfig(localStorage,config); new CredentialVault(sessionStorage,localStorage).set(channel.id,'mock-availability');
     const state={...worldState(),revision:1,turnNumber:1,journal:historyState(1).journal};
+    state.npc['npc-a'].phoneContact = { status: 'known' };
     const draft=rerollStory(createTurnDraft(state.saveId,1,'availability-turn','regular','在原地等候'),{
       turnKind:'regular',narrative:'主角等待了十分钟，心情平静下来。',summary:'等候',variableGuide:[],variableGuideRaw:'[]'});
     const repo=await SaveRepository.open();
@@ -45,7 +46,13 @@ for (const bad of [false,true]) {
       const text=repair ? bad ? '{}' : JSON.stringify(end)
         : body.model==='entities' ? '<接触者>[]</接触者><命令>\n</命令>'
         : body.model==='variables' ? '<命令>\nset protagonist.emotionText = "安心"\nset worldClock = '+JSON.stringify(resumed?end:'十分钟后')+'\n</命令>'
-        : JSON.stringify({worldCommands:[],eventCommands:[],taskCommands:[],visibleHooks:[],unresolved:[]});
+        : JSON.stringify({worldCommands:[
+          { type:'PublishMoment', commandId:'post', momentId:'rain', npcId:'npc-a', at:end,
+            text:'雨后路边有积水。', evidence:'公开见闻' },
+          { type:'PublishMoment', commandId:'invalid-post', momentId:'invalid', npcId:'scene', at:end,
+            text:'无号码人物的动态。', evidence:'公开见闻' },
+          { type:'LikeMoment', commandId:'like', momentId:'rain', npcId:'scene', at:end, evidence:'熟人看到动态' },
+        ],eventCommands:[],taskCommands:[],visibleHooks:[],unresolved:[]});
       await route.fulfill({json:{choices:[{message:{content:text},finish_reason:'stop'}]}});
     });
     const resume=page.getByRole('button',{name:'继续未完成阶段',exact:true});
@@ -65,6 +72,7 @@ for (const bad of [false,true]) {
     const saved=await stored(page);
     expect(saved.state.worldClock).toBe(end);
     expect(saved.state.protagonist.emotionText).toBe('安心');
+    expect(saved.state.phone.moments).toMatchObject([{ id:'rain', npcLikes:['scene'] }]);
     expect(saved.state.journal.at(-1).story).toEqual(before.draft.story);
     expect(calls).toEqual(bad?['entities','variables','clock','variables','world']:['entities','variables','clock','world']);
     await page.reload(); await openGameTools(page); expect(await stored(page)).toEqual(saved);

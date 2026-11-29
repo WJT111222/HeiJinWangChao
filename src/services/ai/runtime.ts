@@ -327,7 +327,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   const scene = captured.stage === 'variables' ? await parseSceneWithClockRepair(responseText, {
     state: captured.state, draft: captured.draft!, settings: captured.settings, snapshot, client, secrets,
     signal: options.signal, budgetAvailable: allowClockRepair, generation, originalResponseId: responseId }) : undefined;
-  const result = story ?? scene?.result ?? (captured.stage === 'entities' ? await parsePartialEntities(responseText, captured.state, captured.draft!) : await parsePartialWorld(responseText, captured.state, captured.draft!));
+  const result = story ?? scene?.result ?? (captured.stage === 'entities' ? await parsePartialEntities(responseText, captured.state, captured.draft!) : await parsePartialWorld(responseText, captured.state, captured.draft!, captured.settings.phone?.momentsEnabled !== false));
   const notes = envelope ? [...storyNotes, ...envelope.notes] : scene?.notes ?? worldNormalizationNotes.get(result);
   stageResponses.update(responseId, { status: 'validated', normalized: JSON.stringify(result, null, 2), ...(notes ? { notes } : {}) }, secrets);
   return {

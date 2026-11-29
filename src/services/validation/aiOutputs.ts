@@ -227,9 +227,9 @@ export function parseVariables(text: string, state: GameState, draft: TurnDraft)
   } catch (error) { throw variableValidationError(error); }
   return checked.data;
 }
-export function validateWorldCandidate(raw: unknown, state: GameState, draft: TurnDraft, allowDeferred = false) {
+export function validateWorldCandidate(raw: unknown, state: GameState, draft: TurnDraft, allowDeferred = false, allowMoments = true) {
   try {
-    const result = validateWorldOutput(raw, state, draft, allowDeferred);
+    const result = validateWorldOutput(raw, state, draft, allowDeferred, allowMoments);
     try { validateHistoricalWorld(state, draft, result); } catch (error) {
       if (error instanceof DataError) throw new AiError('time_preflight');
       throw error;

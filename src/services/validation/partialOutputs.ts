@@ -55,7 +55,7 @@ function worldUnit(
     invalid: checked.success ? undefined : 'schema' };
 }
 
-export async function parsePartialWorld(text: string, state: GameState, draft: TurnDraft) {
+export async function parsePartialWorld(text: string, state: GameState, draft: TurnDraft, allowMoments = true) {
   const legacyJson = /^\s*(?:\{|```)/u.test(text);
   const envelope = legacyJson ? undefined : commandEnvelope(text);
   if (!envelope && !legacyJson) throw new AiError('invalid_output', undefined, { fieldPath: 'worldEnvelope.commandBlock' });
@@ -91,7 +91,7 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
   const { result, skipped } = await isolateUpdates(units, selected => {
     const raw = { ...parsed.data };
     for (const group of worldGroups) raw[group] = selected.filter(unit => unit.position.group === group).map(unit => unit.input);
-    return validateWorldCandidate(raw, state, draft, true);
+    return validateWorldCandidate(raw, state, draft, true, allowMoments);
   });
   const accepted = worldGroups.reduce((total, group) => total + result[group].length, 0);
   if (orphan && !accepted) throw orphan;

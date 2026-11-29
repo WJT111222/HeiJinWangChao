@@ -474,6 +474,33 @@
       "placeholders": []
     },
     {
+      "id": "shared.phone_moments",
+      "path": "shared/phone_moments.md",
+      "title": "场外与网络 · 朋友圈",
+      "kind": "prompt",
+      "applicableStages": [
+        "world"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 202,
+      "version": "1.1.0",
+      "messageRole": "system",
+      "activation": "phone-moments",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 301,
+      "orderGroup": "output",
+      "reorderable": false,
+      "category": "output",
+      "contentSha256": "7787beba3304b1f747b8e2d0c1f3bd444e4667b94158fce77453e1e8119c0c25",
+      "placeholders": []
+    },
+    {
       "id": "shared.10_world_difficulty_hardcore",
       "path": "shared/10_world_difficulty_hardcore.md",
       "title": "剧情难度：硬核 · 场外反制",
@@ -1846,7 +1873,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 15612,
+      "characters": 15773,
       "version": "1.2.0-variable-source-port",
       "messageRole": null,
       "activation": "never",
@@ -1856,7 +1883,7 @@
       "orderGroup": "reference",
       "reorderable": false,
       "category": "documentation",
-      "contentSha256": "fdb96294f29c6288d8fb3fdd5aa3eba55efd217c33e4a2ab12f43268ee21ad9b",
+      "contentSha256": "fc7d8f1b574059125f06c46121fdc72ee41032f6ba4b2c770bda8cf797089a78",
       "placeholders": [
         "immediateMemoryTurns",
         "maxNarrativeChars",

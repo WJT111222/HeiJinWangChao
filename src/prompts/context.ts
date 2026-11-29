@@ -196,6 +196,8 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       }
     }
     const temporary = projection?.state ?? state;
+    const historical = historicalPerspective(state, draft!);
+    const moments = settings.phone?.momentsEnabled !== false && !historical;
     return {
       TURN_CONTEXT: {
         turnId: draft!.turnId,
@@ -260,7 +262,14 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
         retiredEvents: Object.fromEntries(Object.entries(temporary.retiredEvents).filter(([,record])=>record.detail)),
         locations: temporary.locations,
       },
-      COMMAND_CATALOG: commandCatalog('world', Boolean(historyCatalogReason(state, draft!)), draft!.turnKind === 'regular' && !historicalPerspective(state,draft!)),
+      ...(moments ? {
+        PHONE_MOMENTS: {
+          publishers: Object.values(temporary.npc).filter(npc => npc.phoneContact?.status === 'known').map(npc => npc.id),
+          recent: [...(temporary.phone.moments ?? [])].reverse().sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+            .slice(0, 12).map(({ npcComments, ...post }) => ({ ...post, npcComments: npcComments.slice(-3) })),
+        },
+      } : {}),
+      COMMAND_CATALOG: commandCatalog('world', Boolean(historyCatalogReason(state, draft!)), draft!.turnKind === 'regular' && !historical, moments),
     };
   }
   if (input.memoryTask === 'memory.npc_summarize') {

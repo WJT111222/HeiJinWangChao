@@ -1,3 +1,4 @@
+import { historicalPerspective } from '../domain/timePreflight';
 import { historyCatalogReason } from './historyCatalog';
 import { type OfficialId } from '../domain/worldbook/mainWorldbook';
 import { promptManifest } from './manifest';
@@ -21,6 +22,11 @@ export function moduleActivation(module: PromptModule, input: SelectionInput) {
   if (module.activation === 'always') {
     enabled = true;
     reason = '在所属阶段常驻，无关闭开关';
+  }
+  if (module.activation === 'phone-moments') {
+    enabled = input.settings.phone?.momentsEnabled !== false &&
+      !(input.state && input.draft && historicalPerspective(input.state, input.draft));
+    reason = '扩展功能 → 手机 → 朋友圈（回顾往事停用）';
   }
   if (module.activation === 'history-recording') {
     const use = input.state && input.draft && historyCatalogReason(input.state, input.draft);

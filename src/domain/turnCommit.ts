@@ -1,6 +1,7 @@
 import { allowedOffscreenCommand, commandsForPhase } from './stageCommands';
 import { hasVisibleNarrative } from './storyContent';
 import { validateStageSettlement } from './events/stages';
+import { isMomentCommand } from './phoneMoments';
 import { deliverPhone } from './phone';
 import { historicalPerspective } from './timePreflight';
 import { z } from 'zod';
@@ -144,8 +145,12 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
   });
   requireData(!projected.memories.short.some((entry) => entry.id === shortMemory.id || entry.sourceTurnIds.includes(draft.turnId)),
     'MEMORY_ID_CONFLICT', '短期记忆 ID 冲突');
+  // The committed journal/receipt already protects replay of this turn.
+  // Avoid retaining pruned social text indefinitely in command fingerprints.
+  const momentIds = new Set(world?.worldCommands.filter(command => isMomentCommand(command.type)).map(command => command.commandId));
   const next = {
     ...projected,
+    appliedCommands: projected.appliedCommands.filter(entry => entry.turnId !== draft.turnId || !momentIds.has(entry.commandId)),
     memories: { ...projected.memories, short: [...projected.memories.short, shortMemory] },
     revision: current.revision + 1,
     updatedAt: now,
