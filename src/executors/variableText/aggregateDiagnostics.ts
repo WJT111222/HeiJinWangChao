@@ -1,9 +1,11 @@
+import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { z } from 'zod';
 import { DataError, IdSchema } from '../../domain/common';
 import type { ExecutionDiagnostic } from './diagnostics';
 
 // 固定代码词典不带出异常原文；仅下方场景错误允许带出经 IdSchema 校验的 NPC ID。
 export const domainRuleNames = {
+  npc_creation_order: '人物引用早于同批建档命令',
   contact_permission: '人物未获本回合接触权限',
   stage_permission: '此阶段无权执行该命令',
   missing_contact_declaration_target: '接触名单中的人物既无正式档案，也没有参与验证的建档命令',
@@ -157,6 +159,8 @@ export function stateIssueDiagnostic(issue: z.core.$ZodIssue) {
 }
 
 export function aggregateDomainDiagnostic(error: z.ZodError | DataError): ExecutionDiagnostic {
+  if (error instanceof EntityDependencyError)
+    return { validationRule: 'domain_schema', domainRule: 'entity_dependency', dependencyReason: error.reason };
   let rule: DomainRule = 'invalid_domain_state';
   let relatedNpcId: string | undefined;
   if (error instanceof DataError) {

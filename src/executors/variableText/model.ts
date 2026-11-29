@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CountSchema } from '../../domain/common';
+import { CountSchema, IdSchema } from '../../domain/common';
 import type { DomainCommand } from '../../domain/commands';
 import { TurnDraftSchema } from '../../domain/drafts';
 import type { ParsedVariableCommand, SourceSpan } from '../../parsers/variableText';
@@ -8,6 +8,7 @@ import type { ExecutionDiagnostic } from './diagnostics';
 export const ExecutionContextSchema = z.strictObject({
   draft: TurnDraftSchema,
   phase: z.literal('entities').optional(),
+  adjacentDeclarations: z.array(IdSchema).max(128).optional(),
   expectedRevision: CountSchema,
 });
 export type VariableExecutionContext = z.infer<typeof ExecutionContextSchema>;

@@ -1,3 +1,4 @@
+import { isEntityDependencyReason, type EntityDependencyReason } from '../../domain/entityDependencyError';
 import { isStoryRule, storyRuleNames, safeStoryDiagnostic, storyDiagnosticMessage } from '../../domain/storyDiagnostics';
 import type { StoryDiagnostic } from '../../domain/storyDiagnostics';
 import { storyFailure } from '../../services/validation/storyDiagnostics';
@@ -50,6 +51,7 @@ export interface RuntimeLogEntry extends Partial<StoryDiagnostic> {
   actualType?: DiagnosticType;
   validationRule?: DiagnosticRule;
   domainRule?: DomainRule;
+  dependencyReason?: EntityDependencyReason;
   /** 仅 scene_location 可携带经 IdSchema 校验的 NPC ID。 */
   relatedNpcId?: string;
   worldRule?: WorldRule;
@@ -80,6 +82,7 @@ const diagnosticRules = new Set<DiagnosticRule>([
 ]);
 
 const safeCommitCodes: Record<string, string> = {
+  ALL_UPDATES_ISOLATED: '本回合候选更新全部被隔离，草稿保留，可按阶段重算。',
   TURN_TIME_REQUIRED: '时间条件未满足，当前回合未正式结算。',
   MISSING_SUMMARY: '正文缺少有效摘要，当前回合未正式结算。',
   REVISION_CONFLICT: '正式存档版本发生冲突。',
@@ -141,6 +144,8 @@ export function runtimeLogEvent(
     ...(details?.actualType && diagnosticTypes.has(details.actualType) ? { actualType: details.actualType } : {}),
     ...(details?.validationRule && diagnosticRules.has(details.validationRule) ? { validationRule: details.validationRule } : {}),
     ...(isDomainRule(details?.domainRule) ? { domainRule: details.domainRule } : {}),
+    ...(details?.domainRule === 'entity_dependency' && isEntityDependencyReason(details.dependencyReason)
+      ? { dependencyReason: details.dependencyReason } : {}),
     ...(details?.relatedNpcId &&
       details.domainRule === 'scene_location' &&
       IdSchema.safeParse(details.relatedNpcId).success

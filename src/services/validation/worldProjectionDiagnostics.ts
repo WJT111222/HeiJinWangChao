@@ -16,10 +16,10 @@ export function worldProjectionError(error: unknown, result: WorldResult, state:
   const scope = (index: number) => ({fieldPath:entries[index].fieldPath,
     commandIndex:original.indexOf(entries[index].command),commandType:entries[index].command.type});
   if (error instanceof CommandDataError) {
-    const variables = draft.variables?.validation === 'validated'
-      ? preparedVariableCommands(state,draft,draft.variables.result.commands) : variableCommandsForTurn(state,draft,[]);
+    const scene = draft.variables?.validation === 'validated' ? draft.variables.result.commands : undefined;
+    const variables = scene || draft.entities ? preparedVariableCommands(state, draft, scene ?? []) : variableCommandsForTurn(state,draft,[]);
     const index = error.commandIndex - variables.length;
-    if (entries[index]) return worldValidationError(error,scope(index));
+    if (entries[index]?.command.type === error.commandType) return worldValidationError(error,scope(index));
   }
   if (error instanceof z.ZodError) {
     const path = error.issues[0]?.path ?? [], [table, id, ...rest] = path;

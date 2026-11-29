@@ -353,7 +353,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 168,
+      "characters": 275,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "always",
@@ -363,7 +363,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "b2fe612bebef7695f97f921e56de486d0c894cfe4508351358a72b1bf2f72ca3",
+      "contentSha256": "73abb463bac914dce7acd703259b299ad45289149da4ad7eb0d96bb31a392677",
       "placeholders": []
     },
     {
@@ -434,7 +434,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 124,
+      "characters": 231,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "always",
@@ -444,7 +444,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "e6278f9ce959129be871411df820d8ee8e168cba439f0e2d010d84c0a4541d83",
+      "contentSha256": "158842a57aed8a4ef41b96124f37bdcd6c5b20d808e9aaf237fdd55ee787d068",
       "placeholders": []
     },
     {
@@ -2672,7 +2672,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 382,
+      "characters": 459,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "always",
@@ -2682,7 +2682,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "1456b9797a4f26093f7b7dfaf55936df5be441cb6b3fcba17e37baae71f8b344",
+      "contentSha256": "7e340be554ab88a909feb6256b8244bef04d45509f70213418a257acd391c3ab",
       "placeholders": []
     },
     {
@@ -2698,7 +2698,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 310,
+      "characters": 387,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "always",
@@ -2708,7 +2708,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "f20a00fece973d6a5015061275438d2738225378af1014c0de5420226ca8a1fd",
+      "contentSha256": "18e18ba99504fcada00dd41026a3acfc13f6a2a4ef2decea646af21aac84cbd8",
       "placeholders": []
     },
     {

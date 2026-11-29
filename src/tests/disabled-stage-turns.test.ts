@@ -300,11 +300,12 @@ it('纯小说请求中第二标签会话不能发出第二笔请求；取消后�
 
 it('Variables-only跳过越权命令，正文及安全结果仍可提交', async () => {
   const { state, draft } = await seed(); const commit = vi.spyOn(repo, 'commitTurn');
-  const r = runner(async (_url, init) => json(JSON.parse(String(init!.body)).model === 'story' ? story() : variableReply({ commands: [{ type: 'UpdateProtagonist', commandId: 'bad', changes: { talentId: 'cyber_tyrant' } }], rejectedSuggestions: [], unresolved: [] })));
+  const r = runner(async (_url, init) => json(JSON.parse(String(init!.body)).model === 'story' ? story() : variableReply({ commands: [{ type: 'UpdateProtagonist', commandId: 'bad', changes: { talentId: 'cyber_tyrant' } }, { type:'SpendFunds',account:'cash',amount:100 }], rejectedSuggestions: [], unresolved: [] })));
   const saved = (await run(r, draft, setup(true, false))).committed!;
   expect(commit).toHaveBeenCalledTimes(1);
   expect(saved.state.protagonist).toEqual(state.protagonist);
   expect(saved.state.journal.at(-1)?.settlement?.variables?.skipped).toHaveLength(1);
+  expect(saved.state.economy.cash).toBe(state.economy.cash! - 100);
 });
 
 it('已定钟后普通回合继承时钟；历史回溯恢复节点时钟并保留普通草稿身份', async () => {

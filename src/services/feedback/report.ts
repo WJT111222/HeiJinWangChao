@@ -1,3 +1,4 @@
+import { isEntityDependencyReason } from '../../domain/entityDependencyError';
 import { PRODUCT_VERSION } from '../../app/product';
 import type { RuntimeLogEntry } from '../../ui/game/runtimeLog';
 import { splitLeadingThink } from '../ai/compat';
@@ -113,6 +114,8 @@ function logData(entry: RuntimeLogEntry, ref: number, sanitize: ReturnType<typeo
     storyTag: entry.storyTag, storyIssue: safe(entry.storyIssue), guideIndex: entry.guideIndex,
     actualCount: entry.actualCount, minimumCount: entry.minimumCount, maximumCount: entry.maximumCount,
     worldRule: safe(entry.worldRule), domainRule: safe(entry.domainRule), variableStep: safe(entry.variableStep),
+    ...(entry.domainRule === 'entity_dependency' && isEntityDependencyReason(entry.dependencyReason)
+      ? { dependencyReason: entry.dependencyReason } : {}),
     ...(diagnostic ? { diagnostic } : {}),
   };
 }
