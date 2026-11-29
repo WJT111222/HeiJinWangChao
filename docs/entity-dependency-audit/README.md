@@ -6,7 +6,7 @@
 
 玩家给出的诊断显示手机 Chrome 使用 DeepSeek 非流式响应。HTTP 200、`finishReason=stop`、`complete=true` 表明传输正常结束，程序在 `variables/simulation` 报 `candidate_conflict/domain_schema/entity_dependency`，随后按程序校验失败停止重试。原始回包、演算前存档和候选命令均未取得。该日志与下述多个触发点相容，无法锁定涉事实体或确认玩家故障的唯一根因。
 
-相关开发线 #270 的检出版本为 `a99d2e4e344706a3539c86e443a3c8ed046c642c`。该分支改变冒险模式建档权限、结构/有效城市规划交接和开局阶段开关，在 `entityCandidate.ts`、`context.ts` 和部分回归资源与本修复相交。其地点归责仍使用旧逻辑。本 PR 从 `main` 独立开发。
+相关开发线 #270 的检出版本为 `a99d2e4e344706a3539c86e443a3c8ed046c642c`。该分支改变冒险模式建档权限、结构/有效城市规划交接和开局阶段开关，在 `entityCandidate.ts`、`context.ts` 和部分回归资源与本修复相交。其地点归责仍使用旧逻辑。本 PR 从 `main` 独立开发。本地 `git merge-tree` 确认未来合流需处理 `e2e/automatic-settlement.spec.ts`、`src/domain/entityCandidate.ts` 和 `src/prompts/context.ts` 的文本冲突，合流时应同时保留冒险权限及本次地点归责。
 
 ## 历史源码与触发点
 
@@ -89,6 +89,6 @@ set npc[scene].healthText = "精神好"
 
 ## 验收记录
 
-Node 24.19.0，依赖由锁文件安装。修复前同一专项用例在历史 SHA 上失败，堆栈命中 `entityCandidate.ts:254`。本地定向后的历史隔离、三段依赖与反馈报告为 42 通过。提示词专项为 93 通过。
+Node 24.19.0，依赖由锁文件安装。修复前同一专项用例在历史 SHA 上失败，堆栈命中 `entityCandidate.ts:254`。本地定向后的历史隔离、三段依赖与反馈报告为 42 通过。提示词专项为 93 通过。54 组出站对照只变化四个涉事模块的文本及元数据，上下文和其它阶段逐字节一致。复核后更新对应的严格请求摘要，天赋上下文用例 29 通过。
 
 其余结果随 Draft PR 的当前 HEAD 和 Checks 更新。真实供应商、真实玩家原始故障回放、实体手机与全仓浏览器矩阵未包含在本次专项证据中。
