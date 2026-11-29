@@ -372,7 +372,6 @@ for (const mode of ['day', 'night'] as const) {
       'aria-pressed',
       'true',
     );
-    await phone.getByRole('button', { name: '刷新小黑书' }).click();
     await phone.locator('.ph-appbar button').first().click();
     await phone.getByRole('button', { name: '热榜', exact: true }).click();
     await expect(phone.locator('ol li')).toHaveCount(1);
@@ -437,17 +436,19 @@ test('小黑书切换推荐、热榜及返回时接续同一在途请求', async
   const back = phone.locator('.ph-appbar button').first();
   await page.locator('[data-phone-entry]:visible').click();
   await button('点按进入').click();
+  await expect(button('小黑书')).toContainText('有新帖');
+  expect(calls).toBe(0);
   await button('小黑书').click();
   try {
     await expect.poll(() => calls).toBe(1);
     await button('热榜').click();
     await phone.locator('ol button').click();
-    await expect(phone.getByRole('status')).toContainText('正在把');
+    await expect(phone.getByRole('status')).toContainText('AI 正在生成新帖子…');
     await back.click();
     await button('推荐').click();
     await back.click();
     await button('小黑书').click();
-    await expect(phone.getByRole('status')).toContainText('正在把');
+    await expect(phone.getByRole('status')).toContainText('AI 正在生成新帖子…');
   } finally {
     finish();
   }
@@ -456,5 +457,76 @@ test('小黑书切换推荐、热榜及返回时接续同一在途请求', async
   await button('热榜').click();
   await phone.locator('ol button').click();
   await expect(phone.getByText('沿江见闻', { exact: true })).toBeVisible();
+  await back.click();
+  await back.click();
+  await expect(button('小黑书')).not.toContainText('有新帖');
+  await button('信息').click();
+  await expect(button('小黑书')).not.toContainText('有新帖');
   expect(calls).toBe(1);
+});
+
+test('小黑书手动刷新只发送一条请求，失败保留帖子，重试后更新本机缓存', async ({ page, context }) => {
+  await seedChat(page, 'day');
+  const calls: { model: string; messages: { content: string }[] }[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await context.route('https://phone-fixture.invalid/**', async route => {
+    const wire = route.request().postDataJSON();
+    const call = calls.push(wire);
+    const { worldClock } = JSON.parse(wire.messages.at(-1).content);
+    if (call === 1) await gate;
+    const posts = Array.from({ length: 3 }, (_, i) => ({
+      title: `第${call}批城市见闻 ${i + 1}`, subtitle: '沿江散步见闻', author: '小舟', at: worldClock,
+      body: '新开的摊位摆着热汤。', location: '江畔', tags: [], likes: 1, saves: 0, comments: [],
+    }));
+    const content = call === 2 ? 'bad response' : JSON.stringify(posts);
+    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content } }] } });
+  });
+  await page.goto('/#game/phone-fixture');
+  await page.reload();
+  const before = await readChat(page);
+  const phone = page.getByRole('dialog', { name: '林舟的手机 · 游戏内' });
+  const button = (name: string) => phone.getByRole('button', { name, exact: true });
+  async function openBook() {
+    await page.locator('[data-phone-entry]:visible').click();
+    if (await button('点按进入').count()) await button('点按进入').click();
+    await button('小黑书').click();
+  }
+  await openBook();
+  await expect(phone.getByText('暂无话题')).toBeVisible();
+  await expect(phone.getByText('会调用一次模型')).toBeVisible();
+  expect(calls).toHaveLength(0);
+  const refresh = button('刷新小黑书');
+  await refresh.click();
+  try {
+    await expect.poll(() => calls.length).toBe(1);
+    await expect(refresh).toBeDisabled();
+    await expect(phone.getByRole('status')).toHaveText('AI 正在生成新帖子…');
+    expect(calls[0].model).toBe('phone-fixture');
+    expect(JSON.parse(calls[0].messages.at(-1)!.content)).toEqual({
+      city: '重庆', worldClock: before.state.worldClock, topics: [],
+    });
+  } finally {
+    release();
+  }
+  await expect(phone.getByRole('button', { name: /第1批城市见闻/ })).toHaveCount(3);
+  await expect(phone.getByRole('status')).toHaveCount(0);
+  await phone.getByRole('button', { name: /第1批城市见闻 1/ }).click();
+  await expect(phone.getByText('新开的摊位摆着热汤。')).toBeVisible();
+  await button('赞 1').click();
+  await expect(button('赞 2')).toHaveAttribute('aria-pressed', 'true');
+  await phone.locator('.ph-appbar button').first().click();
+  await refresh.click();
+  await expect(phone.getByRole('alert')).toContainText('刷新失败，请重试');
+  await expect(phone.getByRole('button', { name: /第1批城市见闻/ })).toHaveCount(3);
+  expect(calls).toHaveLength(2);
+  await button('重试刷新').click();
+  await expect(phone.getByRole('button', { name: /第3批城市见闻/ })).toHaveCount(3);
+  await expect(phone.getByRole('button', { name: /第1批城市见闻/ })).toHaveCount(0);
+  await expect(phone.getByRole('alert')).toHaveCount(0);
+  await page.reload();
+  await openBook();
+  await expect(phone.getByRole('button', { name: /第3批城市见闻/ })).toHaveCount(3);
+  expect(calls).toHaveLength(3);
+  expect(await readChat(page)).toEqual(before);
 });

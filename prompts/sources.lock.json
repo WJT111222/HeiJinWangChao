@@ -1523,6 +1523,12 @@
       "sourceSha256": "305d289bc786fdbfc50d5a29fb553c9768feb967eec06c3b308c772fc4d38dfb",
       "treatment": "verbatim"
     },
+    "phone/blackbook_refresh.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/phone/blackbook_refresh.md",
+      "sourceSha256": "90857999d81b234469613ce3dffec25fa0239ab52b3107159471a242ed7ad729"
+    },
     "docs/OUTPUT_CONTRACT.md": {
       "origin": "project",
       "treatment": "project-authored",
@@ -1592,6 +1598,10 @@
         "baseCommit": "4e14d924b75ffedcf95b876cda000ad90d0d8d78",
         "notes": "追加后宫文本协议及事务边界。",
         "sha256": "c9cf0a0226a26122d15d9b51f5423eb19df302303c33df7aee58a7a46432ac23"
+      },
+      "blackbookRefresh": {
+        "notes": "明确小黑书话题按游戏时长生成，并记录按需展开和手动刷新边界。",
+        "sha256": "d7f6eee173773d0ab9e2090efd751f5fee174dfdef693b1621f6b2680de41587"
       }
     },
     "docs/ASSEMBLY.md": {

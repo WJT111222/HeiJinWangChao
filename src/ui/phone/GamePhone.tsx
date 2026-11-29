@@ -3,7 +3,7 @@ import type { GameState } from '../../domain/state';
 import { chinaCalendar } from '../../domain/openingTime';
 import { locationText } from '../game/atmosphere';
 import type { PlayerView } from '../panels/playerView';
-import { bookSources } from '../../domain/blackbook';
+import { bookRefreshScope, bookSources } from '../../domain/blackbook';
 import { chatBase } from '../../domain/phone';
 import { GroupConversation, GroupInvitation } from './GroupChat';
 import { PhoneMoments, type MomentControls } from './PhoneMoments';
@@ -134,7 +134,6 @@ export function GamePhone({
   const [momentId, selectMoment] = useState<string>();
   const [post, selectPost] = useState<string>();
   const [sheet, setSheet] = useState<'create' | 'invite'>();
-  const [bookRefresh, refreshBook] = useState(0);
   const openGroup = (id: string) => {
     setPeer(id);
     go('群聊');
@@ -353,15 +352,6 @@ export function GamePhone({
                 ＋
               </button>
             )}
-            {page === '小黑书' && (
-              <button
-                aria-label="刷新小黑书"
-                disabled={controls.chat.busy || controls.inactive || controls.frozen}
-                onClick={() => refreshBook((n) => n + 1)}
-              >
-                ↻
-              </button>
-            )}
           </header>
         )}
         <div className="ph-scroll" key={page} ref={scroller}>
@@ -393,6 +383,8 @@ export function GamePhone({
                   <button
                     key={app}
                     disabled={app === '日程'}
+                    aria-label={app === '小黑书' ? app : undefined}
+                    aria-description={app === '小黑书' && data.newBookPosts ? '有新帖' : undefined}
                     onClick={() => {
                       if (app === '信息') setContacts(false);
                       if (app === '小黑书') {
@@ -409,6 +401,7 @@ export function GamePhone({
                       {['资', '信', '书', '通', '程'][i]}
                     </span>
                     {app}
+                    {app === '小黑书' && data.newBookPosts && <small className="ph-book-new">有新帖</small>}
                     {app === '信息' && <Badge count={data.unreadMessages.length} />}
                     {app === '通知' && <Badge count={data.unreadCount} />}
                   </button>
@@ -437,7 +430,8 @@ export function GamePhone({
                 selectPost(key);
                 if (key && data.unreadTopics.some((t) => t.key === key)) data.markRead(key);
               }}
-              refresh={bookRefresh}
+              scope={bookRefreshScope(state, instance)}
+              markBookRead={data.markBookRead}
               controls={controls}
             />
           )}
@@ -476,7 +470,10 @@ export function GamePhone({
                 {moments.enabled && <button onClick={() => { selectMoment(undefined); go('朋友圈'); }}>
                   朋友圈 <Badge count={data.unreadMoments.length}/>
                 </button>}
-                <button onClick={() => { selectPost(undefined); go('小黑书'); }}>小黑书</button>
+                <button aria-label="小黑书" aria-description={data.newBookPosts ? '有新帖' : undefined}
+                  onClick={() => { selectPost(undefined); go('小黑书'); }}>
+                  小黑书 {data.newBookPosts && <small className="ph-book-new">有新帖</small>}
+                </button>
               </div>
               {contacts ? (
                 <Contacts view={view} showNpc={showNpc} open={openThread} />

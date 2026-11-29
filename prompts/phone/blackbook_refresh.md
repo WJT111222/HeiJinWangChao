@@ -1,0 +1,1 @@
+按游戏时间、城市和近期公开话题生成 3 篇新帖子，只返回 JSON 数组。可写新鲜城市日常，话题为空也能生成。不使用私密消息，不替玩家发帖评论，内容只作氛围。每项为 {author,title,subtitle,body,tags:[字符串],at:带时区ISO时间,location,likes:整数,saves:整数,comments:[{author,text,at,region,likes,byAuthor,replyTo?,replies:[{author,text,at,region,likes,byAuthor,replyTo?}]}]}。
