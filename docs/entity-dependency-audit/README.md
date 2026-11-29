@@ -75,14 +75,15 @@ set npc[scene].healthText = "精神好"
 | `isolated_actor_permission` | 隔离后失去原有场景、任务执行者或交接权限 |
 | `ambiguous_scene_location` | 多条仍有效的人物命令参与地点冲突 |
 | `unattributed_scene_location` | 没有候选写入能解释地点不一致，需检查输入基线与投影 |
-| 既有 `missing_person`、`missing_location`、`missing_reference`、`path_identity`、`location_cycle` | 提供缺失、路径身份和层级错误的原有分类。缺失可能是未创建或顺序错误时，仅报告可证实的缺失。 |
+| `npc_creation_order` | 编译器确认同一 ID 的人物建档文本可映射，但它排在需要读取该人物的命令之后。该诊断不授权建档。 |
+| 既有 `missing_person`、`missing_location`、`missing_reference`、`path_identity`、`location_cycle` | 提供缺失、路径身份和层级错误的原有分类。 |
 
 新增诊断无实际实体 ID、原始值、正文、完整推理、存档或凭据。仅在开发环境用合成 fixture 和 Mock 验证。
 
 ## 代码范围
 
 - `src/domain/entityCandidate.ts` 与 `entityDependencyError.ts` 修正同字段地点归责，并提供固定的依赖错误原因。
-- `src/services/validation/partialOutputs.ts`、`variableDiagnostics.ts`、`src/executors/variableText/*Diagnostics.ts` 传递程序已确认的原因与原始位置。
+- `src/services/validation/partialOutputs.ts`、`variableDiagnostics.ts`、变量编译与诊断模块传递程序已确认的原因与原始位置，区分缺失 NPC 和有明确后置建档的命令。
 - `src/ui/game/RuntimeLogPanel.tsx`、`runtimeLog.ts`、`src/services/feedback/{contract,report}.ts` 接入安全的诊断显示和反馈。
 - `prompts/stages/{opening,regular}/{entities,variables}.md` 对齐契约，`prompts/manifest.json` 和 `prompts/sources.lock.json` 记录本次文本变更。
 - `e2e/automatic-settlement.spec.ts` 与 Vitest 扩展覆盖地点命令、依赖传播、失败恢复、反馈和提示词来源。

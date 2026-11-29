@@ -119,7 +119,7 @@ function reason(error: AiError): SkippedUpdate['reason'] {
   if (error.code === 'variable_text_syntax') return 'syntax';
   if (/time|clock/u.test(detail) || error.code === 'time_data' || error.code === 'time_preflight') return 'time';
   if (/permission|ownership/u.test(detail) || error.code === 'permission') return 'permission';
-  if (/reference|missing/u.test(detail)) return 'reference';
+  if (detail === 'npc_creation_order' || /reference|missing/u.test(detail)) return 'reference';
   if (/duplicate|conflict/u.test(detail) || error.code === 'candidate_conflict') return 'conflict';
   if (/schema|structure/u.test(detail) || error.code === 'schema_fields') return 'schema';
   return 'constraint';

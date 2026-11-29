@@ -169,6 +169,19 @@ describe('人物阶段的接触声明和有效候选', () => {
     expect(cycle.settlement?.skipped.map(row => row.commandIndex)).toEqual([1,2]);
   });
 
+  it('区分人物从未建档与同批先引用后建档，且继续要求原始命令顺序', async () => {
+    const {state,draft} = context();
+    const update = 'set npc[visitor].healthText = "健康"';
+    await expect(parseEntities(response([], [update]),state,draft))
+      .rejects.toMatchObject({details:{domainRule:'missing_person',commandIndex:0}});
+    for (const reference of [update, memory('visitor'), 'push npc[visitor].activeGoals = "检查"']) {
+      await expect(parseEntities(response(['visitor'], [reference,create()]),state,draft))
+        .rejects.toMatchObject({details:{domainRule:'npc_creation_order',commandIndex:0}});
+    }
+    const legal = await parseEntities(response(['visitor'], [create(),update]),state,draft);
+    expect(legal.commands.map(command=>command.type)).toEqual(['CreateNpc','UpdateNpc']);
+  });
+
   it('地点父链允许合法前向引用，缺失或身份不一致时逐层隔离', async () => {
     const {state,draft} = context();
     const leaf = 'set locations[leaf] = {"name":"展厅","parentId":"middle"}';
