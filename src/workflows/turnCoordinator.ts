@@ -232,7 +232,7 @@ export class TurnCoordinator {
               } else {
                 const runner = stage === 'entities' ? entities : stage === 'variables' ? variables : world;
                 attempt.stage = runner;
-                saved(await runner.generate({ ...common, onDraft: saved, onProgress }));
+                saved(await runner.generate({ ...common, candidateFailure: previousFailure, allowClockRepair: number <= settings.runtime.maxAutoRetries, onDraft: saved, onProgress }));
               }
               check();
               attempt.stage = undefined;

@@ -74,7 +74,8 @@ export function useWorldGeneration(
               setRetry(notice);
               setPhase('retrying');
             },
-            run: () => stage.generate({
+            run: (_number, candidateFailure) => stage.generate({
+              candidateFailure,
               draft: current, expectedInstance,
               settings: frozen.settings,
               config: frozen.config,

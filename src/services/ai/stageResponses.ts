@@ -23,6 +23,8 @@ export interface StageResponse {
   memoryDiagnostic?: MemoryDiagnostic;
   /** Ledger join key used only in the local response cache. */
   memoryRetryId?: string;
+  /** A scoped supplement has its own wire record. The stage preview stays on its original candidate. */
+  repairOf?: string;
   model?: string;
   requestedAt?: string;
   baseSaveRevision?: number; draftRevision?: number; executionRevision?: number; stageRequestRevision?: number;
@@ -82,7 +84,7 @@ export class StageResponseStore {
   }
   clear = () => { this.epoch++; this.publish([]); };
   clearSave = (saveId: string) => { this.epoch++; this.publish(this.records.filter(item => item.saveId !== saveId)); };
-  begin(scope: Pick<StageResponse, 'saveId' | 'turnId' | 'stage' | 'storyRevision' | 'protocol' | 'baseSaveRevision' | 'draftRevision' | 'executionRevision' | 'stageRequestRevision' | 'basedOnEntityRevision' | 'basedOnVariableRevision' | 'memoryTask' | 'memoryRetryId' | 'model' | 'requestedAt'>, generation = this.epoch) {
+  begin(scope: Pick<StageResponse, 'saveId' | 'turnId' | 'stage' | 'storyRevision' | 'protocol' | 'baseSaveRevision' | 'draftRevision' | 'executionRevision' | 'stageRequestRevision' | 'basedOnEntityRevision' | 'basedOnVariableRevision' | 'memoryTask' | 'memoryRetryId' | 'repairOf' | 'model' | 'requestedAt'>, generation = this.epoch) {
     const id = crypto.randomUUID();
     if (generation !== this.epoch) return id; // A cleared/unmounted request cannot resurrect its record.
     this.publish([freeze({ ...scope, id, status: 'pending' as const }), ...this.records].slice(0, 6));
@@ -119,7 +121,7 @@ export const stageResponses = new StageResponseStore();
 export function selectStageResponse(records: readonly StageResponse[], saveId: string, turnId: string | undefined,
   stage: AiStage, draft?: TurnDraft | null) {
   return records.find(item => {
-    if (item.saveId !== saveId || item.turnId !== turnId || item.stage !== stage) return false;
+    if (item.repairOf || item.saveId !== saveId || item.turnId !== turnId || item.stage !== stage) return false;
     if (!draft || draft.turnId !== turnId) return true;
     if (item.baseSaveRevision !== undefined && item.baseSaveRevision !== draft.baseSaveRevision) return false;
     if (stage === 'story') return item.storyRevision === undefined || item.storyRevision === draft.storyRevision

@@ -175,6 +175,21 @@ export function assertWorldEntityDependencies(effective: ReturnType<typeof effec
   assertTaskActors(effective.lostWorldActors, commands, tasks);
 }
 
+// A discarded new dossier cannot receive private notes or descriptive updates.
+// Keep actions, money, presence, identity reuse and any explicit Story plan on the strict path.
+export function allowsOrphanIsolation(draft: TurnDraft) {
+  const story = draft.story;
+  return Boolean(story && !story.variableGuide.length && !story.variableGuideReferences?.length &&
+    !story.variableGuideRawTruncated && /^\s*(?:\[\s*\])?\s*$/u.test(story.variableGuideRaw ?? ''));
+}
+
+export function optionalOrphanUpdate(command: DomainCommand, removed: ReadonlySet<string>, draft: TurnDraft) {
+  if (!('npcId' in command) || !removed.has(command.npcId) || !allowsOrphanIsolation(draft)) return false;
+  if (command.type === 'RecordNpcMemory') return command.memory.visibility === 'npc_private' && !command.addToKnownInformation;
+  return command.type === 'UpdateNpc' && !command.affinityChange && !command.activeGoals &&
+    Object.keys(command.changes).length === 1 && command.changes.healthText !== undefined;
+}
+
 function assertEntityDependencies(removedIds: ReadonlySet<string>, commands: readonly unknown[]) {
   if (!removedIds.size) return;
   for (const command of commands) {
@@ -219,6 +234,10 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
   let commands: DomainCommand[];
   for (;;) {
     commands = original.filter(command => !skipped.has(command));
+    for (const command of commands) {
+      if (optionalOrphanUpdate(command, removedIds, draft)) isolate(command, undefined, 'dependency');
+    }
+    commands = commands.filter(command => !skipped.has(command));
     assertEntityDependencies(removedIds, [...commands, ...scene]);
     const entities = skipped.size ? checkEntityCommands(state, draft, contactedNpcIds.filter(id => !removedIds.has(id)), commands) : before;
     const projection = { ...entities, protagonist: { ...entities.protagonist, locationId:location }, npc: structuredClone(entities.npc) };
@@ -246,12 +265,17 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
       }
       break;
     }
+    // At an unchanged scene an already-present person's repeated true is not a transition.
+    // A move or an intervening departure makes presence an independent cause again.
+    const repeatedPresence = location === state.protagonist.locationId && state.npc[invalid]?.onScene &&
+      state.npc[invalid].locationId === location &&
+      !commands.some(command => command.type === 'UpdateNpc' && command.npcId === invalid && command.changes.onScene === false);
     const sources = commands.filter(command => command.type === 'CreateNpc' && command.npc.id === invalid ||
-      command.type === 'UpdateNpc' && command.npcId === invalid && (command.changes.locationId !== undefined || command.changes.onScene === true));
+      command.type === 'UpdateNpc' && command.npcId === invalid && (command.changes.locationId !== undefined || !repeatedPresence && command.changes.onScene === true));
     // Earlier writes to the same location field do not determine the final location.
     // Keep distinct sources (creation or explicit presence) ambiguous. After removing
     // the final writer, recompute all constraints against the remaining commands.
-    const onlyLocationWrites = sources.every(command => command.type === 'UpdateNpc' && command.changes.onScene !== true);
+    const onlyLocationWrites = sources.every(command => command.type === 'UpdateNpc' && (repeatedPresence || command.changes.onScene !== true));
     const source = sources.length === 1 || onlyLocationWrites ? sources.at(-1) : undefined;
     if (!source) throw new EntityDependencyError(sources.length ? 'ambiguous_scene_location' : 'unattributed_scene_location');
     isolate(source, 'locationId', 'constraint');

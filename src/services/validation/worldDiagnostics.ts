@@ -64,6 +64,8 @@ export function worldValidationError(error: unknown, scope: Scope = {}, raw?: un
       fieldPath: [scope.fieldPath, safeWorldPath(path)].filter(Boolean).join('.'),
       ...(scope.commandIndex === undefined && local !== undefined ? { commandIndex: offset + local } : {}), ...(type ? { commandType: type } : {}) });
   }
+  if (!(error instanceof AiError || error instanceof DataError)) return new AiError('variable_runtime');
+  if (error instanceof AiError && error.code === 'variable_runtime') return error;
   const original = error instanceof AiError ? error : undefined;
   const rule: WorldRule = original?.details?.worldRule ?? (error instanceof DataError
     ? error.code==='TASK_PLAN'?'task_plan':error.code==='EVENT_CONTEXT'?'event_immutable':error.code==='STAGE_DUE'?'stage_due':error.code==='STAGE_RESULT'?'stage_result':error.code==='STAGE_EARLY_WRITE'?'stage_early_write':error.code==='STAGE_ENTRY'?'stage_entry':/TIME|REVERSED/.test(error.code) ? 'event_time'

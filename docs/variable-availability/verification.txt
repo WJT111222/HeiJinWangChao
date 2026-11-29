@@ -1,0 +1,104 @@
+Node 24.19.0 · Chromium 154.0.8037.57 · npm ci（两个检出各自安装锁文件依赖）
+应用的 Mock 参数和每个请求的次数见 fault-results.json。下面仅摘录测试工具输出。
+
+继承的 #271 基线，新增验收探针的预期失败
+ Test Files  1 failed (1)
+      Tests  13 failed | 7 passed (20)
+   Duration  16.88s (tests 62%, transform 27%, import 9%, setup 1%)
+
+本次修复，同一回合探针
+ Test Files  1 passed (1)
+      Tests  20 passed (20)
+   Duration  14.72s (tests 57%, transform 27%, import 15%, setup 1%)
+
+回合探针和单字段恢复边界
+ Test Files  2 passed (2)
+      Tests  36 passed (36)
+   Duration  3.04s (tests 55%, transform 22%, import 21%, setup 2%)
+
+本分支提示词校验
+ Test Files  3 passed (3)
+      Tests  93 passed (93)
+   Duration  4.59s (tests 42%, transform 28%, import 27%, setup 2%)
+
+本分支 Chromium 自动结算 / 单字段补算
+  ✓   2 [desktop] › e2e/automatic-settlement.spec.ts:82:1 › World字段错误定位为跳过，临时原文可读，合规更新一次结算 (19.0s)
+  ✓   1 [desktop] › e2e/automatic-settlement.spec.ts:65:1 › 完整原文可读，开局与下一条行动各自动结算一次，刷新和空待输入不调用模型 (32.2s)
+  ✓   3 [desktop] › e2e/automatic-settlement.spec.ts:95:1 › 发送下一条行动仅绑定草稿，commit日志必须等到三阶段完成才开始 (27.9s)
+  ✓   4 [desktop] › e2e/automatic-settlement.spec.ts:125:1 › 同批新建接触者和无权限更新：草稿保留有效名单，一次请求后四阶段结算 (19.1s)
+  ✓   5 [desktop] › e2e/automatic-settlement.spec.ts:158:1 › 隔离建档后：World 依赖阻止正式结算，刷新后只补 World (22.1s)
+  ✓   6 [desktop] › e2e/automatic-settlement.spec.ts:187:3 › DeepSeek JSON：地点覆盖可隔离并结算，失效实体引用保留正式存档 (29.4s)
+  ✓   8 [desktop] › e2e/automatic-settlement.spec.ts:238:1 › NPC场景位置与World字段错误各自隔离，独立主角状态照常结算 (15.7s)
+  ✓   7 [desktop] › e2e/automatic-settlement.spec.ts:187:3 › DeepSeek SSE：地点覆盖可隔离并结算，失效实体引用保留正式存档 (30.3s)
+  ✓  10 [desktop] › e2e/automatic-settlement.spec.ts:274:1 › 候选写库配额失败显示具体步骤而非unknown，保留正文后只补失败阶段 (16.2s)
+  ✓   9 [desktop] › e2e/automatic-settlement.spec.ts:256:1 › 源三标签截断保留正文；明确恢复后四操作自动结算并完整显示原文 (27.6s)
+  ✓  11 [desktop] › e2e/automatic-settlement.spec.ts:298:1 › 时间诊断保留重排前文本编号，原文可读，独立更新刷新后仍在 (26.3s)
+  ✓  12 [desktop] › e2e/automatic-settlement.spec.ts:313:1 › 认知与组织字段错误各自隔离，World外层不合法时只重试World (19.1s)
+  ✓  13 [desktop] › e2e/automatic-settlement.spec.ts:340:1 › #186 World重复写入Variables本轮组织字段：以Variables为准剔除，阶段不失败，只在诊断页说明 (21.6s)
+  ✓  14 [desktop] › e2e/automatic-settlement.spec.ts:361:3 › #190 taskCommands 的非法分组命令跳过，独立 World 字段仍保存 (21.4s)
+  ✓  15 [desktop] › e2e/automatic-settlement.spec.ts:361:3 › #190 eventCommands 的非法分组命令跳过，独立 World 字段仍保存 (18.9s)
+  ✓  16 [desktop] › e2e/automatic-settlement.spec.ts:381:1 › #193 刷新后只重试World，取消、重复点击与跨标签竞争不重跑上游或重复结算 (43.6s)
+  ✓  17 [desktop] › e2e/automatic-settlement.spec.ts:469:1 › 普通回合天气与环境结算后重载，下一次 Story 使用已保存的两个字段 (30.4s)
+  ✓  18 [desktop] › e2e/automatic-settlement.spec.ts:500:1 › 后宫 Variables 开局登记、下一轮非法双正宫拒绝；刷新保留且没有第四次调用 (24.5s)
+  ✓  19 [desktop] › e2e/automatic-settlement.spec.ts:526:1 › 文生图等待不阻断正式结算，跨标签重复通知和关闭开关不重发付费请求 (23.5s)
+  ✓  20 [desktop] › e2e/variable-availability.spec.ts:35:3 › 只补现场时钟 · 有效补算一次结算 (20.4s)
+  -  22 [mobile] › e2e/automatic-settlement.spec.ts:65:1 › 完整原文可读，开局与下一条行动各自动结算一次，刷新和空待输入不调用模型
+  ✓  21 [desktop] › e2e/variable-availability.spec.ts:35:3 › 只补现场时钟 · 无效补算保留草稿，刷新后由玩家继续 (30.3s)
+  -  24 [mobile] › e2e/automatic-settlement.spec.ts:95:1 › 发送下一条行动仅绑定草稿，commit日志必须等到三阶段完成才开始
+  ✓  23 [mobile] › e2e/automatic-settlement.spec.ts:82:1 › World字段错误定位为跳过，临时原文可读，合规更新一次结算 (18.7s)
+  ✓  25 [mobile] › e2e/automatic-settlement.spec.ts:125:1 › 同批新建接触者和无权限更新：草稿保留有效名单，一次请求后四阶段结算 (32.4s)
+  ✓  26 [mobile] › e2e/automatic-settlement.spec.ts:158:1 › 隔离建档后：World 依赖阻止正式结算，刷新后只补 World (35.2s)
+  ✓  27 [mobile] › e2e/automatic-settlement.spec.ts:187:3 › DeepSeek JSON：地点覆盖可隔离并结算，失效实体引用保留正式存档 (25.1s)
+  ✓  28 [mobile] › e2e/automatic-settlement.spec.ts:187:3 › DeepSeek SSE：地点覆盖可隔离并结算，失效实体引用保留正式存档 (20.2s)
+  -  30 [mobile] › e2e/automatic-settlement.spec.ts:256:1 › 源三标签截断保留正文；明确恢复后四操作自动结算并完整显示原文
+  -  31 [mobile] › e2e/automatic-settlement.spec.ts:274:1 › 候选写库配额失败显示具体步骤而非unknown，保留正文后只补失败阶段
+  ✓  29 [mobile] › e2e/automatic-settlement.spec.ts:238:1 › NPC场景位置与World字段错误各自隔离，独立主角状态照常结算 (14.3s)
+  ✓  32 [mobile] › e2e/automatic-settlement.spec.ts:298:1 › 时间诊断保留重排前文本编号，原文可读，独立更新刷新后仍在 (20.1s)
+  ✓  33 [mobile] › e2e/automatic-settlement.spec.ts:313:1 › 认知与组织字段错误各自隔离，World外层不合法时只重试World (15.6s)
+  ✓  34 [mobile] › e2e/automatic-settlement.spec.ts:340:1 › #186 World重复写入Variables本轮组织字段：以Variables为准剔除，阶段不失败，只在诊断页说明 (18.5s)
+  ✓  35 [mobile] › e2e/automatic-settlement.spec.ts:361:3 › #190 taskCommands 的非法分组命令跳过，独立 World 字段仍保存 (17.0s)
+  ✓  36 [mobile] › e2e/automatic-settlement.spec.ts:361:3 › #190 eventCommands 的非法分组命令跳过，独立 World 字段仍保存 (15.5s)
+  ✓  38 [mobile] › e2e/automatic-settlement.spec.ts:469:1 › 普通回合天气与环境结算后重载，下一次 Story 使用已保存的两个字段 (37.2s)
+  ✓  37 [mobile] › e2e/automatic-settlement.spec.ts:381:1 › #193 刷新后只重试World，取消、重复点击与跨标签竞争不重跑上游或重复结算 (52.6s)
+  ✓  39 [mobile] › e2e/automatic-settlement.spec.ts:500:1 › 后宫 Variables 开局登记、下一轮非法双正宫拒绝；刷新保留且没有第四次调用 (24.5s)
+  ✓  40 [mobile] › e2e/automatic-settlement.spec.ts:526:1 › 文生图等待不阻断正式结算，跨标签重复通知和关闭开关不重发付费请求 (25.8s)
+  ✓  41 [mobile] › e2e/variable-availability.spec.ts:35:3 › 只补现场时钟 · 有效补算一次结算 (20.9s)
+  ✓  42 [mobile] › e2e/variable-availability.spec.ts:35:3 › 只补现场时钟 · 无效补算保留草稿，刷新后由玩家继续 (23.8s)
+  4 skipped
+  38 passed (8.1m)
+
+本分支 Chromium 原生 / 浪潮 1124 正文
+  ✓  1 [desktop] › e2e/story-literary-ownership.spec.ts:8:3 › 原生：相同存档与 4000 字设置的实际请求和候选 (19.9s)
+  ✓  2 [desktop] › e2e/story-literary-ownership.spec.ts:8:3 › 文学预设 1124：相同存档与 4000 字设置的实际请求和候选 (19.5s)
+  ✓  3 [mobile] › e2e/story-literary-ownership.spec.ts:8:3 › 原生：相同存档与 4000 字设置的实际请求和候选 (16.0s)
+  ✓  4 [mobile] › e2e/story-literary-ownership.spec.ts:8:3 › 文学预设 1124：相同存档与 4000 字设置的实际请求和候选 (13.2s)
+  4 passed (1.4m)
+
+隔离合流 #270 1564e8c3 提示词
+ Test Files  3 passed (3)
+      Tests  93 passed (93)
+   Duration  18.72s (transform 56%, tests 31%, import 11%, setup 1%)
+
+隔离合流 #270 1564e8c3 核心冒险、恢复及依赖用例
+ Test Files  5 passed (5)
+      Tests  120 passed (120)
+   Duration  29.47s (tests 64%, transform 18%, import 15%, setup 2%)
+
+隔离合流 #270 1564e8c3 Chromium 冒险开局
+  ✓  1 [desktop] › e2e/automatic-settlement.spec.ts:578:36 › 冒险空开局保留上游，刷新后补齐港务记录再正式结算 · 自主规模 (29.3s)
+  ✓  2 [desktop] › e2e/automatic-settlement.spec.ts:578:36 › 冒险空开局保留上游，刷新后补齐港务记录再正式结算 · 指定规模 (33.4s)
+  ✓  3 [mobile] › e2e/automatic-settlement.spec.ts:578:36 › 冒险空开局保留上游，刷新后补齐港务记录再正式结算 · 自主规模 (31.3s)
+  ✓  4 [mobile] › e2e/automatic-settlement.spec.ts:578:36 › 冒险空开局保留上游，刷新后补齐港务记录再正式结算 · 指定规模 (33.6s)
+  4 passed (2.4m)
+
+本分支 npm run check（退出状态 0）
+> node scripts/check-source-filenames.mjs
+> eslint . --max-warnings=0
+> node scripts/measure-variable-prompts.mjs
+> vitest run
+Test Files  259 passed (259)
+Tests  5977 passed (5977)
+> node scripts/check-source-filenames.mjs
+World/Variables display schemas match current runtime schemas.
+> tsc --noEmit
+✓ built in 1.96s

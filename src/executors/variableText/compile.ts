@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { entityDeclarationOrder } from './declarationOrder';
 import { checkEntityCommands } from '../../domain/entityCandidate';
 import { HaremChangesSchema } from '../../domain/harem/schema';
 import { compileSourceOperation, normalizeSourcePath, sourceValues, trackSourceValues } from './sourceSemantics';
@@ -103,7 +105,10 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
       if (replay.length !== 1 || fingerprint(replay[0]) !== fingerprint(priorClock)) return failed('duplicate_or_conflicting_command');
       systemCommands = replay;
     }
-  } catch (error) { return failed('domain_validation_failed', null, [], error instanceof DataError ? aggregateDomainDiagnostic(error) : undefined); }
+  } catch (error) {
+    if (!(error instanceof DataError || error instanceof z.ZodError)) throw error;
+    return failed('domain_validation_failed', null, [], aggregateDomainDiagnostic(error));
+  }
   const openingClock = systemCommands.find((command) => command.type === 'SetWorldClock');
   for (let i = 0; i < ast.length; i++) {
     const entry = normalizeSourcePath(ast[i]);
@@ -126,7 +131,8 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
   const npcIds = new Set(Object.keys(base.npc));
   const npcIdentities = new Map(Object.values(base.npc).map(npc=>[npc.id,npc.identityKey]));
   const sceneEvents = new Map(Object.entries(base.events));
-  for (let i = 0; i < ast.length; i++) {
+  const order = context.phase === 'entities' && context.adjacentDeclarations?.length ? entityDeclarationOrder(ast, new Set(context.adjacentDeclarations)) : ast.keys();
+  for (const i of order) {
     const command = normalizeSourcePath(ast[i]), origin = { commandIndex: i + 1, source: command.source };
     const commandId = `${context.phase === 'entities' ? 'entity-v1' : 'text-v1'}:s${draft.storyRevision}:c${i + 1}`;
     const prior = priorCommand(current, draft.turnId, commandId);
