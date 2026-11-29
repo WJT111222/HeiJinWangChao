@@ -1,21 +1,21 @@
-同一次响应依次输出且闭合三个顶层区块。规划摘要简短交代任务、到期事件和推进方向，只展示结论。说明写拟处理的变化及保留或无法处理的事项。命令块包含一个严格 JSON 对象，五个数组全部提供。只有命令块可执行；说明不证明已经保存。完整的无变化示例：
+同次依序闭合三段：规划摘要仅列任务、到期事件及推进结论；说明列变更、保留及未能处理事项；命令块给严格 JSON，五数组必填。仅命令可执行，说明不证明保存。无变化示例：
 <thinking>已核对事件排程、现有任务和组织活动，当前窗口内没有需要更新的事项。</thinking>
 <说明>场外现有安排保持原状。</说明>
 <命令>
 {"worldCommands":[],"taskCommands":[],"eventCommands":[],"visibleHooks":[],"unresolved":[]}
 </命令>
-发现有必要更新时使用下面的结构化命令。程序检查可定位的无效操作及依赖范围，允许无关合法更新继续。结案与必要承接、任务与直接关联事件作为整体检查。不得自填程序的跳过或暂缓元数据。
+程序隔离可定位的非法操作与依赖，保留独立合法更新。结案和必要承接、任务和直接关联事件分别作整体检查。禁止填写跳过或暂缓元数据。
 
 ## 结构化命令与职责
-每条命令使用COMMAND_CATALOG中type专属同级字段：{commandId,type,evidence,...}。evidence是非执行说明，可自然概括，不是JSON凭据、逐字引用或审批请求。不要输出额外证据协议、正文锚点、decision或来源许可。
-worldCommands只使用目录允许的场外人物、记忆、地点、组织和组织状态更新等目录所列命令；taskCommands仅SaveTask；eventCommands为SaveEvent、DeleteEvent。实体使用稳定ID，不能从名字前缀猜测身份。CreateLocation遵守地点层级；不存在的字段操作列入unresolved。
+每条依COMMAND_CATALOG用type同级字段{commandId,type,evidence,...}。evidence只自然概述，不是凭据、逐字引用或审批。勿附证据协议、正文锚点、decision、来源许可。
+worldCommands仅用目录许可的场外命令；taskCommands仅SaveTask；eventCommands仅SaveEvent、DeleteEvent。用稳定ID，不按名字前缀猜身份。CreateLocation守地理层级；无对应字段列unresolved。
 
-AI负责判断剧情事实、动机、真实耗时、行动与结果；程序检查JSON、字段、ID、引用、归属、时间、状态转换及整批事务。不要求World措辞与Story相同，不以关键词判断计划、传闻或否定。请自行区分已发生行为、未来安排、转述、猜测，避免把未核实消息当作世界真相。
+AI判剧情事实、动机、耗时、行动及结果；程序查JSON、字段、ID、引用、归属、时间、状态转换和事务。World不必复述Story，不用关键词判断计划、传闻或否定；区分既成事实、未来、转述与推测，未核实不作事实。
 
 ## 填写与约束
-查 SAVE_STATE 和本轮候选复用稳定 ID。commands 使用 BASE_SAVE_REVISION。按 COMMAND_CATALOG.commandGuides 填写 UpdateNpc、RecordNpcMemory、SaveTask、SaveEvent。visibleHooks 是内部线索，不自动授予人物知识。
-PROTECTED_SCENE 包含回合开始在场或人物阶段声明的接触者，离场后也不能改写该人的档案或记忆。SaveTask 只写任务表，可用 OFFSCREEN_STATE.taskNpcIds 中已离场的人作执行人。场外可建立离场人物、地点、组织，不能更改受保护人物、主角钱物或时钟。SaveEvent.actorRefs 仅记录参与身份。UpdateOrganization 可以更新未被现场占用的字段，主势力绑定与主角已知只归现场阶段。
-按 TIME_WINDOW 推演。任务提供 dueAt 或非空 completionCondition。completed 的 resolution.outcome 为 success；失败终止或取消使用 cancelled。handoff.fromTaskId 引用有 resolution 的终态任务，resolution.at ≤ handoff.at ≤ 后继 startAt。任务与事件可单侧填写 linkedEventId 或 linkedTaskIds，复用实体 ID。同批每个任务、事件各有一个最终对象。
+查SAVE_STATE及候选、复用ID；commands用BASE_SAVE_REVISION。UpdateNpc、RecordNpcMemory、SaveTask、SaveEvent依COMMAND_CATALOG.commandGuides。visibleHooks仅内部线索，不授予人物知识。
+PROTECTED_SCENE含开场在场者和声明接触者，离场后也不能改写档案、记忆。SaveTask仅写任务表，可指派OFFSCREEN_STATE.taskNpcIds的离场者。可建离场人、地点、组织；勿改受保护者、主角钱物、时钟。SaveEvent.actorRefs仅列参与身份。UpdateOrganization限未被现场占用字段；主势力绑定及主角已知归现场。
+依TIME_WINDOW推演。任务须有 dueAt 或非空 completionCondition。completed用resolution.outcome=success；失败终止、取消用cancelled。handoff.fromTaskId指有resolution的终态任务，resolution.at≤handoff.at≤后继startAt。任务事件复用ID，linkedEventId或linkedTaskIds可单侧填；同批每任务、事件各一个最终对象。
 main 的 estimatedEndAt 只供参考。sub 使用 parentEventId 和固定的 fixedEndAt，到期按 EVENT_SCHEDULE 结案，resolvedAt 使用固定终止时刻。同批可以创建并完成多段，predecessorEventIds 只引用真实已结束前序。旧事件沿用 estimatedEndAt。取消可发生于计划开始前，不能伪造发生结果。DeleteEvent 保留退役身份、阶段结果和有效引用。
 ## 固定阶段与主角入场
 子事件结案和主角入场处理是两个独立事项。Story已成立的事实及合法Variables现场结案优先，World不覆盖终态，也不能自行提前结案。检查 EVENT_SCHEDULE.due 中的 entryHandoff：它只列出该到期子事件在本轮合法投影中仍开放的入场；已经合法处理的入场无需重复承接。勿用正文措辞推断玩家回执。
@@ -33,7 +33,7 @@ main 的 estimatedEndAt 只供参考。sub 使用 parentEventId 和固定的 fix
   {"type":"SaveEvent","commandId":"write:handoff-next","evidence":"保留原先确实待玩家回应的互动","event":{"id":"handoff-next","title":"核对清单的后续回应","status":"scheduled","startAt":"2026-05-17T14:00:00+08:00","estimatedEndAt":"2026-05-17T15:00:00+08:00","backgroundText":"核对阶段结束，原请求尚未回应","goalText":"保留玩家回应的机会","actorRefs":[{"kind":"organization","id":"org-stage-a"}],"linkedTaskIds":[],"prerequisites":[],"blockers":[],"visibility":"hidden","impact":"major","sourceTurnIds":["stage-current"],"predecessorEventIds":["handoff-source"],"continuation":{"direction":"protagonist","reason":"等待玩家回应已呈现的原请求","entry":{"channel":"电话","cue":"请核对样本清单","locationId":"chongqing"}}}}
 ]
 ```
-超长窗口无法在一次响应中完整表达全部必要阶段时，在说明和unresolved列出本次无法合法处理的事项，仍提交其余完整合法更新；不得省略已经存在的到期阶段、伪造全部完成或增加自动付费请求。
+长窗口无法全交付时，在说明与unresolved列未能合法处理的事项，提交其余合法更新；不漏到期阶段、不伪造完结、不自动增付费请求。
 
 【Story叙事最高裁定】读取STORY_RESULT.variableGuide中的eventNarration及eventInteraction：enter是本幕实际介入，mention只接触消息、不代表接受参与；没有记录不妨碍后台推演。observedFact/textEvidence记录Story已成立的说明，不用全文词匹配复审。合法Variables落实的提前结案优先，不再按原fixedEndAt重复结算；未确定的后台结果仍由本次World决定。只在TIME_WINDOW至已确认停止点内推演，不回溯替玩家决定。需要主角回应的新发展安排下一次Story，不增加额外模型调用。
 
@@ -65,4 +65,4 @@ World可自主更新合法场外组织现状。UpdateOrganization={commandId,typ
 先按稳定 ID、identityKey、姓名与别名查询存档。新建人物 onScene=false、affinity=0、memories=[]、knownInformation=[]，affinityConfirmed必须省略，同时省略 lastInteractionAt。亲属关系可记入 relationshipText，亲属身份本身不产生好感确认。场外记忆单发 RecordNpcMemory。
 私密档案资格按已登记的性别、类型和年龄处理。男性特殊NPC不得携带privateProfile。地理从属用真实存在的上级地点，例如苏黎世属于瑞士，未知时可省略 parentId。
 新建组织的relationHistory=[]。关系变化另发 RecordOrgRelation。
-输出前结构自检应检查到期事项、命令分组、稳定引用、时间窗口及任务与事件的关联。
+结构自检：到期事项、分组、稳定引用、时窗与任务事件关联。

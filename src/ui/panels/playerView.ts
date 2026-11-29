@@ -57,6 +57,7 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
   }));
   return {
     ...(state.harem ? {harem:playerHousehold(state.harem)} : {}),
+    playMode: state.playMode,
     worldClock:state.worldClock,
     npc, organizations: Object.values(state.organizations), items: Object.values(state.items),
     locations: Object.values(state.locations), events: Object.values(state.events),

@@ -138,3 +138,15 @@ describe('开局包独立本地文档', () => {
     expect(html).toContain('保存为开局包');
   });
 });
+
+it('冒险开局包保留手动零、较大目标和原稿，应用后必须重新确认，旧包沿用自主规模', () => {
+  const store = new OpeningPackStore(new MemoryStorage());
+  const base = packForm();
+  const form = {...base, playMode:'adventure' as const, initialScale:{coreNpc:64,government:1,business:0},cityWorldview:'港务社群。',worldviewConfirmed:true};
+  const packed = store.save('规模',form);
+  const applied = applyOpeningPack(packed);
+  expect(applied.initialScale).toEqual(form.initialScale);
+  expect(applied.cityWorldview).toBe(form.cityWorldview);
+  expect(applied.worldviewConfirmed).toBeFalsy();
+  expect(applyOpeningPack(store.save('旧包',base)).initialScale).toBeUndefined();
+});

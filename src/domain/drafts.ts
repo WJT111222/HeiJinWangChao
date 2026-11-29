@@ -1,3 +1,4 @@
+import { CityScaleDiagnosticSchema } from './openingScale';
 import { MomentPending } from './momentActions';
 import { ChatPending, ChatFreeze, sameChatFreeze } from './phoneChat';
 import { hasVisibleNarrative } from './storyContent';
@@ -36,7 +37,7 @@ export const candidateStages = StageSchema.options;
 export const stageSwitch = { entities: 'useEntityStage', variables: 'useVariableStage', world: 'useWorldStage' } as const;
 const candidateStatus = z.enum(['pending', 'preview', 'ready', 'failed', 'skipped']);
 const candidateFields = {
-  entities: z.strictObject({ ...candidateBase, validation: z.literal('structural'), contactedNpcIds: z.array(IdSchema), result: VariableResultSchema }).optional(),
+  entities: z.strictObject({ ...candidateBase, validation: z.literal('structural'), cityPlan: z.string().optional(), contactedNpcIds: z.array(IdSchema), result: VariableResultSchema }).optional(),
   variables: z.strictObject({ ...candidateBase, basedOnEntityRevision: CountSchema.optional(), result: VariableResultSchema }).optional(),
   world: z.strictObject({ ...candidateBase, basedOnEntityRevision: CountSchema.optional(), basedOnVariableRevision: CountSchema.optional(), result: WorldResultSchema }).optional(),
 };
@@ -61,7 +62,7 @@ const draftSchema = z.strictObject({
   legacyNotificationRecovery: LegacyNotificationRecoverySchema.optional(),
   failures: z.array(z.strictObject({
     stage: z.enum(['story', 'entities', 'variables', 'world']), attempt: CountSchema,
-    storyRevision: CountSchema, errorCode: TextSchema, retryable: z.boolean(),
+    storyRevision: CountSchema, errorCode: TextSchema, retryable: z.boolean(), cityScale: CityScaleDiagnosticSchema.optional(),
   })),
   // 正文被截断时已收到的原始输出（已隐藏凭证），供玩家点「续写正文」从断点接着写。可选字段：旧草稿没有它照常可用。
   storyWriting: StoryWritingSchema.optional(),

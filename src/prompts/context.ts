@@ -1,3 +1,5 @@
+import { openingPopulation, scaleCountingRule, scaleConflictRule } from '../domain/openingScale';
+import { missingCityFramework } from '../domain/adventureCity';
 import { EntityDependencyError } from '../domain/entityDependencyError';
 import { partitionMomentActions } from '../domain/momentActions';
 import { frozenChatContext, phoneContext } from './phoneContext';
@@ -95,6 +97,25 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
   const { stage, settings, draft } = input;
   const { variableGuideRaw, variableGuideRawTruncated, variableGuideReferences, ...story } = draft?.story ?? {};
   const original = input.state;
+  const adventure = original.playMode?.kind === 'adventure' ? original.playMode : undefined;
+  function cityContext(state: GameState, basis: 'formal' | 'structural' | 'preview' | 'effective') {
+    if (!adventure || input.mode !== 'opening' || original.turnNumber !== 0) return {};
+    return { CITY_WORLDVIEW: adventure.cityWorldview, ...(adventure.initialScale && Object.keys(adventure.initialScale).length ? {
+      CITY_INITIAL_SCALE: { targets: adventure.initialScale, basis, current: openingPopulation(state),
+        counting: scaleCountingRule, policy: '有数字的项目须在首次最终有效投影中恰好达标，零也生效。未指定项自主。current 按 basis 表示正式档、人物初验、预览或有效上游投影；现场复验后仍可能隔离。结合已有 ID 补余量，保留各段写入权限。' +
+          (stage === 'world' ? '在 unresolved 的单独一项中报告。' : '在<说明>中报告。') + scaleConflictRule },
+    } : {}) };
+  }
+  function cityPlan(stageBasis: 'structural' | 'effective' | 'preview', isolated = false) {
+    const candidate = draft?.useEntityStage && draft.entities;
+    if (!adventure || !candidate || !candidate.cityPlan) return {};
+    const withheld = stageBasis === 'preview' || isolated || Boolean(candidate.result.settlement?.skipped.length || candidate.result.rejectedSuggestions.length);
+    return {
+      CITY_PLAN_BASIS: { status: withheld ? 'withheld' : stageBasis, storyRevision: candidate.storyRevision,
+        entityRevision: candidate.candidateRevision, authority: 'planning_only' },
+      ...(!withheld ? { CITY_PLAN: candidate.cityPlan } : {}),
+    };
+  }
   const momentActions = settings.phone?.momentsEnabled !== false && draft?.userInput && draft.momentPending?.length
     && !historicalPerspective(original, draft) ? partitionMomentActions(original, draft.momentPending).eligible : [];
   const playerMoments = momentActions.length ? { PLAYER_MOMENTS: momentActions.map(row => {
@@ -161,6 +182,12 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
   if (stage === 'variables' || stage === 'entities') {
     const entities = stage === 'variables' && draft?.entities ? checkEntityCommands(state, draft, draft.entities.contactedNpcIds, draft.entities.result.commands) : state;
     return {
+      ...cityContext(entities, stage === 'entities' ? 'formal' : 'structural'),
+      ...(stage === 'variables' ? cityPlan('structural') : {}),
+      ...(adventure && stage === 'entities' && input.mode === 'regular' ? {
+        CITY_TIME_BASIS: { from:state.worldClock, requested:timePreflight(state,draft!.userInput).targetAt,
+          policy:'结合已选正文的实际停止点做条件规划。申请时间只是意向，最终窗口由现场候选确定。' },
+      } : {}),
       TURN_CONTEXT: {
         turnId: draft!.turnId,
         turnKind: draft!.turnKind,
@@ -209,6 +236,10 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     const historical = historicalPerspective(state, draft!);
     const moments = settings.phone?.momentsEnabled !== false && !historical;
     return {
+      ...cityContext(temporary, variablePending ? 'preview' : 'effective'),
+      ...cityPlan(variablePending ? 'preview' : 'effective', Boolean(projection?.entities?.settlement?.skipped.length)),
+      ...(adventure && draft?.turnKind === 'opening' && !variablePending ?
+        { CITY_FRAMEWORK: { missing: missingCityFramework(temporary) ?? null } } : {}),
       TURN_CONTEXT: {
         turnId: draft!.turnId,
         turnKind: draft!.turnKind,
@@ -260,6 +291,12 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
           (npc) => worldNpcAllowed(temporary, draft!, npc.id, original),
         ).map(npc=>npc.id),
         taskNpcIds: Object.values(temporary.npc).filter(npc => worldTaskNpcAllowed(temporary, draft!, npc.id)).map(npc => npc.id),
+        ...(adventure ? {
+          source: 'SAVE_STATE 的对应表提供可用详情；此处只列出场外可处理对象。',
+          organizationIds: Object.keys(temporary.organizations),
+          taskIds: Object.values(temporary.tasks).filter(task => task.actorRef.kind === 'organization' ||
+            (task.actorRef.kind === 'npc' && worldTaskNpcAllowed(temporary,draft!,task.actorRef.id))).map(task => task.id),
+        } : {
         organizations: temporary.organizations,
         tasks: Object.values(temporary.tasks).filter(
           (task) =>
@@ -271,6 +308,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
         history: temporary.timeline,
         retiredEvents: Object.fromEntries(Object.entries(temporary.retiredEvents).filter(([,record])=>record.detail)),
         locations: temporary.locations,
+        }),
       },
       ...playerMoments,
       ...(moments ? {

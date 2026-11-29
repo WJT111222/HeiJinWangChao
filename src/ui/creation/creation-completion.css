@@ -30,3 +30,10 @@
 @media (max-width: 900px) {
   .creation-card .creation-completion-button { min-height: 34px; }
 }
+
+.creation-mode-choice { display: grid; gap: .3rem; padding: .5rem 0; }
+.creation-mode-choice small { line-height: 1.6; }
+
+.creation-worldview { display: grid; gap: 1rem; min-width: 0; }
+.creation-scale-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .75rem 1rem; }
+.creation-scale-fields label { display: grid; gap: .3rem; }

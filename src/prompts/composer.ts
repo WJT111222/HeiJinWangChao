@@ -1,3 +1,4 @@
+import { adventureText } from './adventureText';
 import { literaryPreset, captureAssistantSelection, resolveStoryPreset, type AssistantSelection, type PresetSelection } from '../presets/library';
 import { sha256Hex } from '../domain/worldbook/canonical';
 import { storyModuleText } from './literaryStory';
@@ -106,6 +107,7 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
     const original = await readPromptResource(module.id);
     let content = storyModuleText(module, original, Boolean(preset));
     if (content === undefined) continue;
+    if (input.state.playMode?.kind === 'adventure') content = adventureText(module.id, content);
     const templateHash = content === original ? module.contentSha256 : await sha256Hex(content);
     content = content.replace(/\{\{([A-Za-z][A-Za-z0-9]*)\}\}/g, (_, key: string) => {
       const value = replacements[key];

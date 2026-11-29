@@ -1,3 +1,4 @@
+import { validateOpeningCity } from './adventureCity';
 import { allowedOffscreenCommand, commandsForPhase } from './stageCommands';
 import { hasVisibleNarrative } from './storyContent';
 import { validateStageSettlement } from './events/stages';
@@ -79,6 +80,8 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
   const current = GameStateSchema.parse(state),
     storedDraft = TurnDraftSchema.parse(input);
   requireData(completeTurnDraft(storedDraft), 'TURN_INCOMPLETE', '需要合法正文与所有已启用阶段的候选');
+  requireData(current.playMode?.kind !== 'adventure' || storedDraft.turnKind !== 'opening' ||
+    (storedDraft.useEntityStage && storedDraft.useVariableStage && storedDraft.useWorldStage), 'TURN_INCOMPLETE', '冒险模式开局需要三个初始化阶段');
   const draft = settlementDraft(storedDraft);
   const allowed = new Set(commandsForPhase('scene', draft.turnKind));
   requireData(draft.variables?.result.commands.every(command => allowed.has(command.type)) ?? true,
@@ -112,6 +115,9 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
       requireData(world[group].every(c => allowedOffscreenCommand(group,c.type,draft.turnKind)), 'STAGE_PERMISSION', '场外命令分组或回合权限无效');
   }
   const { state:projected, entities } = projectTurnCandidates(current, draft, world ? [...world.worldCommands, ...world.taskCommands, ...world.eventCommands] : []);
+  if (current.playMode?.kind === 'adventure' && draft.turnKind === 'opening') {
+    validateOpeningCity(projected, draft.entities?.cityPlan, world?.unresolved);
+  }
   if (world && !historicalPerspective(current, draft)) {
     const beforeWorld = projectTurn(current, draft);
     validateStageSettlement(beforeWorld, projected, draft.turnId, world.deferredEvents?.filter(id => beforeWorld.events[id]?.eventKind === 'sub'));

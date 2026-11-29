@@ -761,6 +761,10 @@
     },
     "shared/08_world_output.md": {
       "origin": "baseline",
+      "release11Budget": {
+        "notes": "合流后压缩重复的外层协议、字段说明与场外自检措辞，保留时间窗、权限、结案、认知及任务规则。",
+        "sha256": "4c25ab3d21f786f29c4d0c6fe08c7928df4b6a9294c0b4e24a5dc65b8dae85d8"
+      },
       "sourceSha256": "ff9d4ebdfa6575ccbd9f3228334688c70220ebd3d16ae425c0bfa33526e5f2da",
       "treatment": "command-contract-alignment",
       "notes": "M3-P2 精确更新命令结构/名称、整数分与阶段权限；保留原外层输出字段，不改变世界书、身份、NSFW 或 M1 Schema。",
@@ -1932,6 +1936,40 @@
       "treatment": "project-authored",
       "threeStageVariables": {
         "sha256": "ee49bf9535aefb5a43ace743daca645d3933a8aeb41dcac363b7c25f65dea544"
+      }
+    },
+    "creation/worldview.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/creation/worldview.md",
+      "sourceSha256": "b35d31dceb4c5db2bf9529569b6d653919fc45389f97747fb6d0965aae31f8c2"
+    },
+    "adventure/story.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/adventure/story.md",
+      "sourceSha256": "7c376c0345d5f2395606f67fd15df3816f7b23e3576a077827341f2fddc9baed"
+    },
+    "adventure/entities.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/adventure/entities.md",
+      "sourceSha256": "62c9ea504f1c077a18f9e66d2d081e9784a9fb019e8830dcf5be556b06c469c7"
+    },
+    "adventure/variables.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/adventure/variables.md",
+      "sourceSha256": "1a20b12bbf62d5a42d155505815f1559dc46a2e90af117f181408ae11dcbbd12"
+    },
+    "adventure/world.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/adventure/world.md",
+      "sourceSha256": "dda21ec15d296d0332eb85ec197106d8dbe60074951112bbc658079039e56568",
+      "release11Budget": {
+        "notes": "压缩城市因果、计划交接、开局缺项和未接触人物规则的表述，保留实际校验及原始来源。",
+        "sha256": "e5993d6f11c261ad9368b8d05adae4069e99afcf5169ac68712659d978e68762"
       }
     }
   },

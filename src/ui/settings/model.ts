@@ -136,3 +136,9 @@ export function mergeSettingsChanges(base: Settings, edited: Settings, latest: S
     notifications: section(base.notifications, edited.notifications, latest.notifications),
   };
 }
+
+/** 开局快照，避免更改玩家其他存档及普通回合的阶段偏好。 */
+export function openingStageSettings(settings: Settings, state: Pick<import('../../domain/state').GameState, 'playMode' | 'turnNumber'>): Settings {
+  if (state.playMode?.kind !== 'adventure' || state.turnNumber !== 0) return settings;
+  return { ...settings, runtime: { ...settings.runtime, useEntityStage: true, useVariableStage: true, useWorldStage: true } };
+}

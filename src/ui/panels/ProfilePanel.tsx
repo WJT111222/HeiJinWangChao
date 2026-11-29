@@ -26,7 +26,7 @@ export function ProfilePanel({ state, equipment, candidateTime, onEconomy, onNpc
     <section className="pf-id">
       <div className="pf-photo"><ImageAvatar kind="player" id={hero.id}>{Array.from(hero.name)[0]}</ImageAvatar></div>
       <div className="pf-name"><h3>{hero.name}</h3><p className="line">{hero.age} 岁 · {hero.gender} · {hero.profession}</p>
-        <p className="no">PROTAGONIST · {place.city || '城市未确认'} · 第 {state.turnNumber} 回合</p></div>
+        <p className="no">PROTAGONIST · {place.city || '城市未确认'} · 第 {state.turnNumber} 回合 · {state.playMode?.kind === 'adventure' ? '冒险模式' : '探索模式'}</p></div>
       <span className="pf-stamp" aria-hidden="true">主角</span>
       <div className="pf-entry profile-entrypoints">
         <ImageEntry kind="player" id={hero.id}/>

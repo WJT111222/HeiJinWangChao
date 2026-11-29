@@ -1,3 +1,5 @@
+import { describeScaleIssue, type CityScaleDiagnostic } from '../../domain/openingScale';
+import { frameworkFailureMessage, frameworkMessages, OpeningCityError } from '../../domain/adventureCity';
 import { withdrawnPresetNotice } from '../../presets/withdrawnPreset';
 import { safeStoryDiagnostic, storyDiagnosticMessage } from '../../domain/storyDiagnostics';
 import type { StoryDiagnostic } from '../../domain/storyDiagnostics';
@@ -14,6 +16,7 @@ export const variableStepNames = {
 export type VariableStep = keyof typeof variableStepNames;
 export const isVariableStep = (value: unknown): value is VariableStep => typeof value === 'string' && Object.hasOwn(variableStepNames, value);
 export type AiErrorCode =
+  | keyof typeof frameworkMessages
   | 'concurrency_unavailable'
   | 'storage'
   | 'variable_runtime'
@@ -50,6 +53,7 @@ export type AiErrorCode =
   | 'content_filter'
   | 'parameter_adjusted';
 const messages: Record<AiErrorCode, string> = {
+  ...frameworkMessages,
   concurrency_unavailable: '当前浏览器无法使用 Web Locks，不能安全确认其他标签页是否正在生成，已阻止重新绑定和模型请求；输入未清除。请使用支持 Web Locks 的浏览器并重新读取存档后主动发送。',
   storage: '浏览器存储读取或保存失败，未接受新的变量候选。请检查存储空间及权限后明确重试。',
   variable_runtime: '变量处理未完成，请查看处理步骤定位错误；合法正文及正式存档仍保留。',
@@ -121,9 +125,10 @@ export class AiError extends Error {
   constructor(
     public readonly code: AiErrorCode,
     public readonly status?: number,
-    public readonly details?: { fieldPath?: string; commandType?: string; commandIndex?: number; relatedCommandIndices?: number[]; worldRule?: WorldRule; eventEntryReason?: EventEntryReason; variableStep?: VariableStep; retryAfterMs?: number; quota?: boolean } & Partial<ExecutionDiagnostic> & Partial<StoryDiagnostic>,
+    public readonly details?: { cityScale?: CityScaleDiagnostic; fieldPath?: string; commandType?: string; commandIndex?: number; relatedCommandIndices?: number[]; worldRule?: WorldRule; eventEntryReason?: EventEntryReason; variableStep?: VariableStep; retryAfterMs?: number; quota?: boolean } & Partial<ExecutionDiagnostic> & Partial<StoryDiagnostic>,
   ) {
     super(details?.storyRule ? storyDiagnosticMessage(safeStoryDiagnostic(details)) : (fieldMessages.get(details?.fieldPath ?? '') ?? messages[code])
+      + describeScaleIssue(details?.cityScale)
       + (isTimeDomainRule(details?.domainRule) ? ` ${details?.commandIndex === undefined ? '整批约束' : `第${details.commandIndex + 1}条命令`}：${domainRuleNames[details!.domainRule!]}。` : '')
       + (details?.fieldPath ? ` 字段：${details.fieldPath}${details.commandType ? `（${details.commandType}${details.commandIndex === undefined ? '' : `，第${details.commandIndex + 1}条`}）` : ''}。` : ''));
     if (details?.storyRule) this.details = safeStoryDiagnostic(details);
@@ -135,6 +140,11 @@ export function isContinuationDeliveryUnknown(error: unknown) {
 }
 // 不返回供应商正文、URL、请求头、原始异常或 Zod 错误内容。
 export function safeAiError(error: unknown) {
+  if (error instanceof OpeningCityError) return { code: error.reason, message: error.message, status: undefined };
+  if (error instanceof DataError) {
+    const message = frameworkFailureMessage(error.code);
+    if (message) return {code:error.code, message, status:undefined};
+  }
   return error instanceof AiError
     ? { code: error.code, message: error.message, status: error.status, ...(error.details ? { details: error.details } : {}) }
     : error instanceof DataError && error.code==='EVENT_ENTRY'

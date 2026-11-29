@@ -1,3 +1,4 @@
+import { declaredScaleConflict } from '../../domain/openingScale';
 import { checkEntityCommands, effectiveEntityCandidate } from '../../domain/entityCandidate';
 import { CommandDataError, DataError, IdSchema } from '../../domain/common';
 import { commandsForPhase } from '../../domain/stageCommands';
@@ -49,6 +50,7 @@ function textExecutionError(error: ExecutionError, variableStep: 'mapping' | 'si
 export async function parseTextVariables(text: string, state: GameState, draft: TurnDraft) {
   const envelope = parseVariableResponse(text);
   if (!envelope.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'envelope', fieldPath: `text.${envelope.error.code}` });
+  checkOpeningScaleReport(state, envelope.value.description);
   const ast = parseVariableText(text);
   if (!ast.ok) throw new AiError('variable_text_syntax', undefined, {
     variableStep: 'commands', fieldPath: `text.${ast.error.code}.line${ast.error.position.line}.column${ast.error.position.column}`,
@@ -63,12 +65,26 @@ export function entityEnvelope(text: string) {
   return { contactedNpcIds: declared?.data ?? [], text: tag ? text.slice(tag[0].length) : text };
 }
 
+export function checkOpeningScaleReport(state: GameState, description: string) {
+  if (state.turnNumber !== 0 || state.playMode?.kind !== 'adventure' || !state.playMode.initialScale) return;
+  const conflict = declaredScaleConflict(description, state.playMode.initialScale);
+  if (conflict) throw new AiError('city_scale_blueprint', undefined, { cityScale: { blueprintConflict: conflict } });
+}
+
+export function cityPlanFor(state: GameState, body: string): {cityPlan?: string} {
+  if (state.playMode?.kind !== 'adventure') return {};
+  const envelope = parseVariableResponse(body);
+  const cityPlan = envelope.ok && envelope.value.description.trim();
+  if (cityPlan) checkOpeningScaleReport(state, cityPlan);
+  return cityPlan ? { cityPlan } : {};
+}
+
 export async function parseEntities(text: string, state: GameState, draft: TurnDraft) {
   const envelope = entityEnvelope(text);
   const ast = parseVariableText(envelope.text);
   if (!ast.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands' });
   const result = await validateEntityStatements(ast.value, state, draft, envelope.contactedNpcIds);
-  return { ...result, contactedNpcIds: envelope.contactedNpcIds };
+  return { ...result, ...cityPlanFor(state, envelope.text), contactedNpcIds: envelope.contactedNpcIds };
 }
 
 export async function validateEntityStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, contactedNpcIds: string[], declarations?: ReadonlySet<string>) {

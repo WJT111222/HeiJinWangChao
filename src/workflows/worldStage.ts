@@ -1,3 +1,5 @@
+import { OpeningCityError, validateOpeningCity } from '../domain/adventureCity';
+import { openingStageSettings } from '../ui/settings/model';
 import { DataError } from '../domain/common';
 import { fingerprint } from '../domain/commands';
 import { startStageAttempt, TurnDraftSchema, WorldResultSchema } from '../domain/drafts';
@@ -45,14 +47,15 @@ export class WorldStage {
   }): Promise<TurnDraft> {
     const expected = TurnDraftSchema.parse(input.draft);
     return this.guard.run(expected.saveId, async (attempt) => {
-      const settings = SettingsSchema.parse(input.settings),
+      const savedSettings = SettingsSchema.parse(input.settings),
         config = AiConfigSchema.parse(input.config);
       const secrets = config.channels.map((channel) => input.vault.get(channel.id)).filter(Boolean);
-      if (!settings.runtime.useWorldStage) throw new AiError('configuration');
       const [state, current] = await Promise.all([
         this.repository.load(expected.saveId),
         this.repository.loadDraft(expected.saveId),
       ]);
+      const settings = openingStageSettings(savedSettings, state);
+      if (!settings.runtime.useWorldStage) throw new AiError('configuration');
       attempt.check();
       if (
         !current ||
@@ -144,6 +147,15 @@ export class WorldStage {
           },
           stageStatus: { ...draft.stageStatus, world: preview ? 'preview' : 'ready' },
         });
+        if (!preview && state.playMode?.kind === 'adventure' && draft.turnKind === 'opening') {
+          const effective = projectTurn(state, next, [...result.worldCommands, ...result.taskCommands, ...result.eventCommands]);
+          try { validateOpeningCity(effective, next.entities?.cityPlan, result.unresolved); }
+          catch (error) {
+            if (error instanceof OpeningCityError)
+              throw new AiError(error.reason, undefined, error.cityScale ? { cityScale: error.cityScale } : undefined);
+            throw error;
+          }
+        }
         attempt.saving();
         input.onProgress?.('saving');
         const saved = await this.repository.saveDraft(next, draft.draftRevision, attempt.signal, draft, lease);
@@ -165,6 +177,7 @@ export class WorldStage {
                 attempt: draft.executionRevision,
                 storyRevision: draft.storyRevision,
                 errorCode: safe.code,
+                ...(error instanceof AiError && error.details?.cityScale ? { cityScale: error.details.cityScale } : {}),
                 retryable: ![
                   'configuration',
                   'credentials',

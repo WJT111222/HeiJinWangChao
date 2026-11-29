@@ -299,7 +299,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 7631,
+      "characters": 7366,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -309,7 +309,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "b827884472d6284db9995c0a5c334a557c8a40d9133d1bf56cb5093824327031",
+      "contentSha256": "4c25ab3d21f786f29c4d0c6fe08c7928df4b6a9294c0b4e24a5dc65b8dae85d8",
       "placeholders": []
     },
     {
@@ -2763,6 +2763,136 @@
       "reorderable": false,
       "category": "output",
       "contentSha256": "ee49bf9535aefb5a43ace743daca645d3933a8aeb41dcac363b7c25f65dea544",
+      "placeholders": []
+    },
+    {
+      "id": "creation.worldview",
+      "path": "creation/worldview.md",
+      "title": "冒险模式城市世界观",
+      "kind": "prompt",
+      "applicableStages": [],
+      "modes": [],
+      "toggle": null,
+      "domain": null,
+      "characters": 495,
+      "version": "1",
+      "messageRole": "system",
+      "activation": "creation-action",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 901,
+      "orderGroup": "creation",
+      "reorderable": false,
+      "category": "creation",
+      "contentSha256": "8e55b8c65d94daf81c0de6ffd20fa09ef0b2698c795d4bf3bcf464d8587a9b61",
+      "placeholders": []
+    },
+    {
+      "id": "adventure.story",
+      "path": "adventure/story.md",
+      "title": "冒险模式 · 叙事认知",
+      "kind": "prompt",
+      "applicableStages": [
+        "story"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 149,
+      "version": "0.5.6-story-tags",
+      "messageRole": "system",
+      "activation": "adventure-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 305,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "7c376c0345d5f2395606f67fd15df3816f7b23e3576a077827341f2fddc9baed",
+      "placeholders": []
+    },
+    {
+      "id": "adventure.entities",
+      "path": "adventure/entities.md",
+      "title": "冒险模式 · 城市规划与实体",
+      "kind": "prompt",
+      "applicableStages": [
+        "entities"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 691,
+      "version": "0.1.0-m3-p1",
+      "messageRole": "system",
+      "activation": "adventure-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 305,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "62c9ea504f1c077a18f9e66d2d081e9784a9fb019e8830dcf5be556b06c469c7",
+      "placeholders": []
+    },
+    {
+      "id": "adventure.variables",
+      "path": "adventure/variables.md",
+      "title": "冒险模式 · 现场联动",
+      "kind": "prompt",
+      "applicableStages": [
+        "variables"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 329,
+      "version": "0.1.0-m3-p1",
+      "messageRole": "system",
+      "activation": "adventure-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 305,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "1a20b12bbf62d5a42d155505815f1559dc46a2e90af117f181408ae11dcbbd12",
+      "placeholders": []
+    },
+    {
+      "id": "adventure.world",
+      "path": "adventure/world.md",
+      "title": "冒险模式 · 世界演化",
+      "kind": "prompt",
+      "applicableStages": [
+        "world"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 583,
+      "version": "1.0.0-world-freedom",
+      "messageRole": "system",
+      "activation": "adventure-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 305,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "e5993d6f11c261ad9368b8d05adae4069e99afcf5169ac68712659d978e68762",
       "placeholders": []
     }
   ]

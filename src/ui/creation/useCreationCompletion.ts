@@ -1,23 +1,32 @@
+import { blueprintScaleConflict, scaleLabels } from '../../domain/openingScale';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { completeCreation } from '../../services/ai/creationCompletion';
 import type { CreationCompletionInput } from '../../services/ai/creationCompletion';
 import { readAiConfig } from '../../services/ai/configuration';
 import { CredentialVault } from '../../services/ai/credentials';
 import { AiError } from '../../services/ai/errors';
-import { creationCustomCity, professionName } from './model';
+import { creationCityName, creationCustomCity, cities, professionName } from './model';
 import { cityIntroTooLong, openingCityIntroLimit } from '../../domain/openingCity';
 import type { Creation } from './model';
 
 type Field = CreationCompletionInput['kind'];
 type Attempt = { controller: AbortController; basis: string };
 type Status = { pending: true } | { error: string };
-const steps: Record<Field, number> = { appearance: 1, personality: 1, profession: 2, background: 3, city: 3 };
+const steps: Record<Field, number> = { appearance: 1, personality: 1, profession: 2, background: 3, city: 3, worldview: 5 };
 
 function inputFor(field: Field, form: Creation): CreationCompletionInput | undefined {
   if (steps[field] !== form.step) return;
   const { name, age, gender, appearance, personality } = form.person;
   const person = { name, age, gender };
   switch (field) {
+    case 'worldview':
+      if (form.playMode !== 'adventure' || form.worldviewConfirmed) return;
+      return { kind: field, action: form.cityWorldview?.trim() ? 'expand' : 'draft', person, cityName: creationCityName(form),
+        cityDescription: form.city === 'custom' ? [form.customCity?.region, form.cityIntro].filter(Boolean).join(' · ') : cities.find(city => city.id === form.city)?.description ?? '',
+        era: form.openingTimePending ? '由玩家开局设定决定，默认现代中国' : form.worldClock,
+        profession: professionName(form), background: form.background, opening: form.openingPreference,
+        initialScale: form.initialScale,
+        companion: form.hasCompanion ? JSON.stringify(form.companion) : '', brief: form.cityWorldview ?? '' };
     case 'appearance': return { kind: field, person, appearance };
     case 'personality': return { kind: field, person, personality };
     case 'background': return { kind: field, person, background: form.background, profession: professionName(form), personality };
@@ -91,11 +100,19 @@ export function useCreationCompletion(
 
   function changeForm(next: Creation) {
     // Capture user writes synchronously, including edits that return to the old value before React renders.
+    const { step: previousStep, worldviewConfirmed: previousConfirmation, ...previous } = latest.current;
+    const { step: nextStep, worldviewConfirmed: nextConfirmation, ...fields } = next;
+    void previousStep; void nextStep;
+    if (previousConfirmation && nextConfirmation && JSON.stringify(previous) !== JSON.stringify(fields))
+      next = { ...next, worldviewConfirmed: false };
+    if (statuses.worldview && 'error' in statuses.worldview &&
+        basisFor(latest.current, inputFor('worldview', latest.current)) !== basisFor(next, inputFor('worldview', next)))
+      setStatuses(current => ({ ...current, worldview: undefined }));
     invalidate(next);
     saveForm(next);
   }
 
-  async function generate(field: Field) {
+  async function generate(field: Field, regenerate = false) {
     const input = inputFor(field, latest.current);
     if (!input || busy || attempts.current.has(field)) return;
     const controller = new AbortController();
@@ -105,7 +122,8 @@ export function useCreationCompletion(
     const isCurrent = () => attempts.current.get(field) === attempt && !controller.signal.aborted;
     let status: Status | undefined;
     try {
-      const result = await completeCreation(input, readAiConfig(localStorage), new CredentialVault(sessionStorage, localStorage), {
+      const request = input.kind === 'worldview' && regenerate ? { ...input, action:'regenerate' as const } : input;
+      const result = await completeCreation(request, readAiConfig(localStorage), new CredentialVault(sessionStorage, localStorage), {
         signal: controller.signal, timeoutSeconds,
       });
       const current = latest.current;
@@ -118,6 +136,14 @@ export function useCreationCompletion(
         skillsSource: 'manual',
         professionLongTermImpact: result.fields.professionLongTermImpact,
       });
+      else if (result.kind === 'worldview') {
+        const conflict = blueprintScaleConflict(result.text, current.initialScale);
+        if (conflict) {
+          status = { error: scaleLabels[conflict] + '的指定数量与原稿冲突。原稿已保留，请调整数量或修改设定后重新生成。' };
+          return;
+        }
+        changeForm({ ...current, cityWorldview: result.text, worldviewConfirmed: false });
+      }
       else if (result.kind === 'background') changeForm({ ...current, background: result.text });
       else if (result.kind === 'city') {
         if (cityIntroTooLong(result.text)) { status = { error: `生成的介绍超过 ${openingCityIntroLimit} 字，请重试或手动精简。` }; return; }

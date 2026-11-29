@@ -1,3 +1,4 @@
+import { PlayModeSchema } from './playMode';
 import { validMoments } from './phoneMoments';
 import { PhoneSchema, emptyPhone, validPhone } from './phone';
 import { HaremSchema } from './harem/schema';
@@ -38,6 +39,7 @@ export const StorySchema = z.strictObject({
   actionOptions: z.array(TextSchema).optional(),
 });
 export const SaveShape = {
+  playMode: PlayModeSchema.optional(),
   schemaVersion: z.literal(11),
   phone: PhoneSchema, saveId: IdSchema, title: TextSchema,
   openingCityId: IdSchema.nullable().optional(),

@@ -13,9 +13,20 @@ try {
     load('prompts/statistics'), load('prompts/manifest'), load('prompts/variableDomains'), load('prompts/worldDomains'), load('domain/turnProjection')]);
   const { contextMessage } = await load('prompts/contextMessage');
   const settings = defaultSettings(), rows = [];
-  for (const scenario of ['ordinary', 'scene-closure', 'historical', 'opening', 'organizations', 'opening-organizations', 'phone-inbox', 'private-chat', 'group-chat', 'organizations-moments']) {
-    const { state, draft, scene } = await comparisonFixture(load, scenario);
-    if (scenario === 'organizations-moments')
+  const scenarios = ['ordinary', 'scene-closure', 'historical', 'opening', 'organizations', 'opening-organizations', 'phone-inbox', 'private-chat', 'group-chat', 'organizations-moments'];
+  const adventureScenarios = new Map([
+    ['adventure-ordinary', 'ordinary'],
+    ['adventure-organizations-moments', 'organizations-moments'],
+    ['adventure-opening-organizations', 'opening-organizations'],
+  ]);
+  for (const scenario of [...scenarios, ...adventureScenarios.keys()]) {
+    const fixture = adventureScenarios.get(scenario) ?? scenario;
+    const { state, draft, scene } = await comparisonFixture(load, fixture);
+    if (adventureScenarios.has(scenario)) {
+      state.playMode = { kind: 'adventure', cityWorldview: '旧港的港务局负责码头修缮。',
+        ...(draft.turnKind === 'opening' ? { initialScale: { government: 1, business: 1 } } : {}) };
+    }
+    if (fixture === 'organizations-moments')
       draft.momentPending = [{ kind: 'publish', id: 'compare-moment', text: '今日雨后见到了江边的晚霞。' }];
     const stages = 'useEntityStage' in draft ? ['entities', 'variables', 'world'] : ['variables', 'world'];
     for (const stage of stages) {
@@ -25,12 +36,13 @@ try {
       const { messages, context, modules } = await composePrompt({ stage, mode: draft.turnKind, state, draft, settings, userInput: draft.userInput, domains });
       const special = modules.flatMap((record, index) => {
         const category = promptManifest.modules.find(module => module.id === record.id).category;
-        return (['stage', 'output', 'variable_group'].includes(category) || record.id === 'shared.moment_actions') ? [messages[index].content] : [];
+        return (['stage', 'output', 'variable_group'].includes(category) || record.id.startsWith('adventure.') || record.id === 'shared.moment_actions') ? [messages[index].content] : [];
       });
       const catalog = contextMessage(context.TEXT_COMMAND_CATALOG ?? context.COMMAND_CATALOG);
       const wireCatalog = catalog.slice(catalog.indexOf('\n') + 1, catalog.lastIndexOf('\n'));
       const chatRules = [context.PHONE_CHAT?.rule, context.PHONE_CHAT?.groupRule, context.PHONE_CHAT_TIME?.rule, context.PHONE_CHAT_FOLLOWUP?.rule].filter(Boolean);
-      const dedicated = [...special, wireCatalog, ...chatRules, ...(context.PHONE_INBOX?.rule ? [context.PHONE_INBOX.rule] : []), ...(context.PHONE_STORY?.rule ? [context.PHONE_STORY.rule] : []), messages.at(-1).content].join('\n');
+      const adventureRules = [context.CITY_INITIAL_SCALE?.counting, context.CITY_INITIAL_SCALE?.policy, context.CITY_TIME_BASIS?.policy].filter(Boolean);
+      const dedicated = [...special, wireCatalog, ...chatRules, ...adventureRules, ...(context.PHONE_INBOX?.rule ? [context.PHONE_INBOX.rule] : []), ...(context.PHONE_STORY?.rule ? [context.PHONE_STORY.rule] : []), messages.at(-1).content].join('\n');
       const all = messages.map(message => message.content).join('\n');
       rows.push({ scenario, stage, dedicatedChars: Array.from(dedicated).length, dedicatedTokenEstimate: estimateTokens(dedicated).estimatedTokens,
         totalChars: Array.from(all).length, totalTokenEstimate: estimateTokens(all).estimatedTokens });

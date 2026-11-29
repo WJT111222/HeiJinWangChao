@@ -1,3 +1,4 @@
+import { offscreenCreationViolation } from './adventureCity';
 import { EntityDependencyError } from './entityDependencyError';
 import { participants } from './phoneChat';
 import { chatBase } from './phone';
@@ -20,7 +21,7 @@ export function contactIds(state: GameState, declared: readonly string[]) {
 }
 
 export function markStoryPeople(state:GameState, declared:readonly string[], commands:readonly DomainCommand[]) {
-  for (const id of [...declared, ...commands.flatMap(c => c.type === 'CreateNpc' ? [c.npc.id] : 'npcId' in c ? [c.npcId] : [])]) {
+  for (const id of [...declared, ...commands.flatMap(c => c.type === 'CreateNpc' ? (state.playMode?.kind !== 'adventure' || c.npc.onScene ? [c.npc.id] : []) : 'npcId' in c ? [c.npcId] : [])]) {
     if (Object.hasOwn(state.npc,id)) state.npc[id].appearedInStory = true;
   }
 }
@@ -36,6 +37,11 @@ export function checkEntityCommands(state: GameState, draft: TurnDraft, declared
     throw error;
   }
   for (const command of commands) commandCheck(command, allowed.has(command.type), 'STAGE_PERMISSION', '人物与实体阶段命令越权');
+  if (state.playMode?.kind === 'adventure') for (const command of commands) {
+    if (command.type !== 'CreateNpc' || ids.has(command.npc.id)) continue;
+    const field = offscreenCreationViolation(state, command.npc);
+    commandCheck(command, !field, 'ENTITY_CONTACT_PERMISSION', `未接触人物不能写入该字段：npc.${field}`);
+  }
   const base = draft.phoneFreeze && commands.some(command => command.type === 'RecordPhoneMessage') ? chatBase(state, draft.phonePending ?? [], draft.turnId) : state;
   const entities = commands.length ? projectEntityChanges(base, draft.turnId, commands) : declared.length ? structuredClone(state) : state;
   const checkPerson = (id: string, command?: DomainCommand) =>
@@ -47,7 +53,8 @@ export function checkEntityCommands(state: GameState, draft: TurnDraft, declared
     if (command.type === 'CreateNpc') {
       requireData(!people.has(command.npc.id), 'DUPLICATE_ID', '新建人物 ID 重复');
       people.add(command.npc.id);
-      commandCheck(command, ids.has(command.npc.id), 'ENTITY_CONTACT_PERMISSION', '新人物须列入本回合接触名单');
+      const objective = state.playMode?.kind === 'adventure' && !command.npc.onScene;
+      commandCheck(command, ids.has(command.npc.id) || objective, 'ENTITY_CONTACT_PERMISSION', '新人物须列入本回合接触名单');
     } else if ('npcId' in command) {
       const mentionOnly = command.type === 'UpdateNpc' && command.changes.appearedInStory === true &&
         Object.keys(command.changes).length === 1 && !command.affinityChange && !command.activeGoals;
