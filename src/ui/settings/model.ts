@@ -74,6 +74,7 @@ export const SettingsSchema = z.strictObject({
   // 外观：夜间（原黑金）、日间（档案纸）、跟随系统。旧设置缺字段时为夜间，原样保持现有观感。
   phone: z.strictObject({
     groupReplyLimit: z.union([z.literal(2), z.literal(3), z.literal(5)]).optional(),
+    momentsEnabled: z.boolean().optional(), // Missing in 1.0 settings; defaults to enabled at use sites.
     loanReminderDays: z.number().int().min(0).max(30).default(3),
   }).optional(),
   theater: z.strictObject({

@@ -26,6 +26,12 @@
     }
   },
   "resources": {
+    "shared/phone_moments.md": {
+      "origin": "project",
+      "sourcePath": "prompts/shared/phone_moments.md",
+      "sourceSha256": "7787beba3304b1f747b8e2d0c1f3bd444e4667b94158fce77453e1e8119c0c25",
+      "treatment": "verbatim"
+    },
     "identity/fusheng.md": {
       "origin": "m3-review",
       "sourcePath": "prompts/shared/role_fusheng.md",

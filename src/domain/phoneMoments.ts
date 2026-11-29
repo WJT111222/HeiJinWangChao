@@ -1,0 +1,83 @@
+import { z } from 'zod';
+import { GameTimeSchema, IdSchema, IdsSchema, TextSchema, requireData } from './common';
+import type { GameState } from './state';
+
+const momentLimit = 100;
+const commentLimit = 30;
+const likeLimit = 100;
+
+const post = z.strictObject({
+  at: GameTimeSchema,
+  text: TextSchema.max(280),
+  imageDescription: TextSchema.max(160).optional(),
+});
+const reaction = { momentId: IdSchema, npcId: IdSchema, at: GameTimeSchema };
+export const MomentPublishInput = post.extend({ momentId: IdSchema, npcId: IdSchema, related: z.boolean().optional() });
+export const MomentLikeInput = z.strictObject(reaction);
+export const MomentCommentInput = z.strictObject({ ...reaction, text: TextSchema.max(140) });
+const Comment = MomentCommentInput.omit({ momentId: true });
+const Moment = post.extend({
+  id: IdSchema,
+  author: z.strictObject({ kind: z.enum(['npc', 'protagonist']), id: IdSchema }),
+  related: z.boolean().optional(),
+  npcLikes: IdsSchema.max(likeLimit),
+  npcComments: Comment.array().max(commentLimit),
+});
+export const MomentsSchema = Moment.array().max(momentLimit);
+
+export const momentCommandTypes = ['PublishMoment', 'LikeMoment', 'CommentMoment'] as const;
+type MomentCommandType = typeof momentCommandTypes[number];
+export function isMomentCommand(type: unknown): type is MomentCommandType {
+  return momentCommandTypes.some(command => command === type);
+}
+type MomentCommand =
+  | ({ type: 'PublishMoment' } & z.infer<typeof MomentPublishInput>)
+  | ({ type: 'LikeMoment' } & z.infer<typeof MomentLikeInput>)
+  | ({ type: 'CommentMoment' } & z.infer<typeof MomentCommentInput>);
+
+export function validMoments({ phone, npc, protagonist, worldClock }: Pick<GameState, 'phone' | 'npc' | 'protagonist' | 'worldClock'>) {
+  const moments = phone.moments ?? [];
+  return new Set(moments.map(post => post.id)).size === moments.length && moments.every(post =>
+    (post.author.kind === 'npc' ? Object.hasOwn(npc, post.author.id) : post.author.id === protagonist.id) &&
+    Date.parse(post.at) <= Date.parse(worldClock) &&
+    post.npcLikes.every(id => Object.hasOwn(npc, id)) &&
+    post.npcComments.every(comment => Object.hasOwn(npc, comment.npcId) &&
+      Date.parse(comment.at) >= Date.parse(post.at) && Date.parse(comment.at) <= Date.parse(worldClock)),
+  );
+}
+
+export function applyMomentCommand(state: GameState, command: MomentCommand, from: string) {
+  const at = Date.parse(command.at);
+  requireData(at >= Date.parse(from) && at <= Date.parse(state.worldClock), 'MOMENT_TIME', '朋友圈时间须在本回合内');
+  requireData(Object.hasOwn(state.npc, command.npcId), 'MOMENT_NPC', '朋友圈人物不存在');
+  const moments = state.phone.moments ?? [];
+  const target = moments.find(post => post.id === command.momentId);
+  if (command.type === 'PublishMoment') {
+    requireData(state.npc[command.npcId].phoneContact?.status === 'known', 'MOMENT_CONTACT', '朋友圈发布者须有有效号码');
+    requireData(!target, 'MOMENT_DUPLICATE', '朋友圈动态 ID 已存在');
+    const { momentId: id, npcId, text, imageDescription, related } = command;
+    (state.phone.moments ??= []).push({
+      id, author: { kind: 'npc', id: npcId }, at: command.at, text,
+      ...(imageDescription === undefined ? {} : { imageDescription }),
+      ...(related === undefined ? {} : { related }),
+      npcLikes: [], npcComments: [],
+    });
+    return;
+  }
+  requireData(target, 'MOMENT_REFERENCE', '朋友圈互动引用的动态不存在');
+  requireData(at >= Date.parse(target.at), 'MOMENT_TIME', '互动不可早于动态发布时间');
+  if (command.type === 'LikeMoment') {
+    if (target.npcLikes.includes(command.npcId)) return;
+    requireData(target.npcLikes.length < likeLimit, 'MOMENT_CAPACITY', '朋友圈点赞数已达上限');
+    target.npcLikes.push(command.npcId);
+  } else {
+    requireData(target.npcComments.length < commentLimit, 'MOMENT_CAPACITY', '朋友圈评论数已达上限');
+    target.npcComments.push({ at: command.at, npcId: command.npcId, text: command.text });
+  }
+}
+
+/** Trim once after applying the batch so old posts can still be referenced during this turn. */
+export function retainRecentMoments(phone: GameState['phone']) {
+  if (phone.moments && phone.moments.length > momentLimit)
+    phone.moments = [...phone.moments].reverse().sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, momentLimit).reverse();
+}

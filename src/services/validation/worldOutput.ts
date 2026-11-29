@@ -16,6 +16,7 @@ import type { TurnDraft } from '../../domain/drafts';
 import type { GameState } from '../../domain/state';
 import { projectTurn } from '../../domain/turnProjection';
 import { protagonistKnownEvent } from '../../domain/events/knowledge';
+import { isMomentCommand } from '../../domain/phoneMoments';
 import { allowedOffscreenCommand } from '../../domain/stageCommands';
 import { requireWorld, safeWorldPath, worldValidationError } from './worldDiagnostics';
 import { worldProjectionError } from './worldProjectionDiagnostics';
@@ -34,11 +35,11 @@ function changedRecordField(prefix: 'task' | 'event', previous: Record<string, u
     .sort().find(key => fingerprint(previous[key]) !== fingerprint(candidate[key]));
   return field ? safeWorldPath([prefix,field]) : prefix;
 }
-export function validateWorldOutput(raw: unknown, state: GameState, draft: TurnDraft, allowDeferred = false) {
-  try { return validateWorldOutputChecked(raw, state, draft, allowDeferred); }
+export function validateWorldOutput(raw: unknown, state: GameState, draft: TurnDraft, allowDeferred = false, allowMoments = true) {
+  try { return validateWorldOutputChecked(raw, state, draft, allowDeferred, allowMoments); }
   catch (error) { throw worldValidationError(error, {}, raw); }
 }
-function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnDraft, allowDeferred: boolean) {
+function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnDraft, allowDeferred: boolean, allowMoments: boolean) {
   const original = state;
   state = openingTimeBase(state, draft);
   const result: z.infer<typeof WorldResultSchema> = WorldResultSchema.omit({ settlement: true, deferredEvents: true }).parse(raw);
@@ -55,7 +56,9 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
   // Validate the original groups before any normalization can remove commands.
   for (const {command,group} of entries) {
     try {
-      requireWorld(allowedOffscreenCommand(group,command.type,draft.turnKind), 'permission', 'command_structure');
+      requireWorld(allowedOffscreenCommand(group, command.type, draft.turnKind), 'permission', 'command_structure');
+      if (isMomentCommand(command.type))
+        requireWorld(allowMoments && !historicalPerspective(state, draft), 'permission', 'actor_permission', 'type');
     } catch (error) {
       throw worldValidationError(error, scope(command));
     }
@@ -116,6 +119,7 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
   for (const command of orderWorldCommands(commands)) {
     try {
       switch (command.type) {
+        case 'PublishMoment': case 'LikeMoment': case 'CommentMoment': break; // Validated on the shared settlement projection.
         case 'SeedTopic':
           requireWorld(!historicalPerspective(state,draft),'permission','actor_permission','type');
           break;

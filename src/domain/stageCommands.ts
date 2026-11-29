@@ -1,11 +1,14 @@
 import type { DomainCommand } from './commands';
 
+import { momentCommandTypes } from './phoneMoments';
+
 type CommandType = DomainCommand['type'];
 
 export const offscreenGroups = {
   worldCommands: [
     'CreateNpc', 'UpdateNpc', 'RecordNpcMemory', 'CreateLocation', 'CreateOrganization',
     'UpdateOrganization', 'RecordOrgRelation', 'RecordHistory', 'SchedulePhoneMessage', 'SeedTopic', 'ApplyHaremBackground',
+    ...momentCommandTypes,
   ],
   taskCommands: ['SaveTask'],
   eventCommands: ['SaveEvent', 'DeleteEvent'],

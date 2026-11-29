@@ -18,6 +18,7 @@ import type { Protocol } from '../services/ai/configuration';
 import { newChannel, defaultAiConfig } from '../services/ai/configuration';
 import { rerollStory, TurnDraftSchema, startStageAttempt } from '../domain/drafts';
 import { StorySchema } from '../domain/state';
+import { isMomentCommand } from '../domain/phoneMoments';
 import { DomainCommandSchema } from '../domain/commands';
 import type { DomainCommand } from '../domain/commands';
 import { SaveRepository } from '../services/storage/saveRepository';
@@ -531,7 +532,7 @@ describe('只读世界星期派生', () => {
 describe('真实命令目录、解析与安全候选验证', () => {
   it('扩展命令直接来自实际 Schema，支持类型专属字段而非旧包装', () => {
     expect(commandCatalog('variables').commandTypes).toEqual(
-      DomainCommandSchema.options.map((option) => option.shape.type.value).filter((type) => !['RetireNpc','DeleteEvent','RecordHistory','ApplyHaremChanges','ApplyHaremBackground','RecordPhoneMessage','SchedulePhoneMessage','SeedTopic'].includes(type)),
+      DomainCommandSchema.options.map((option) => option.shape.type.value).filter((type) => !isMomentCommand(type) && !['RetireNpc','DeleteEvent','RecordHistory','ApplyHaremChanges','ApplyHaremBackground','RecordPhoneMessage','SchedulePhoneMessage','SeedTopic'].includes(type)),
     );
     expect(commandCatalog('variables').commandTypes).toHaveLength(31);
     expect(commandCatalog('world').commandTypes).not.toContain('InitializeOpeningState');

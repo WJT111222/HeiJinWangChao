@@ -101,7 +101,7 @@ function collect(roots: Array<[string[], Json]>): Map<string, Candidate> {
  * 把重复结构抽到 definitions。每轮选择节省最多的结构，直到再抽不出明显收益；
  * 只是等价改写，展开后与原内联 JSON 完全相同。
  */
-export function factorRepeatedSchemas<T>(schema: { $schema?: string; oneOf: T[] }): { $schema?: string; definitions: Record<string, T>; oneOf: T[] } {
+export function factorRepeatedSchemas<T>(schema: { $schema?: string; oneOf: T[] }, compactNames = false): { $schema?: string; definitions: Record<string, T>; oneOf: T[] } {
   let options = structuredClone(schema.oneOf) as Json[];
   const definitions = new Map<string, JsonObject>();
   const names = new Map<string, string>();
@@ -111,10 +111,13 @@ export function factorRepeatedSchemas<T>(schema: { $schema?: string; oneOf: T[] 
       ...options.map((option, index): [string[], Json] => [['oneOf', String(index)], option]),
       ...[...definitions.entries()].map(([ref, def]): [string[], Json] => [['definitions', names.get(ref) ?? ref], def]),
     ];
+    // World sends this catalog in every request. Short aliases leave the
+    // expanded definitions and the JSON Pointer format intact.
+    const alias = String.fromCharCode(97 + round % 26) + (round < 26 ? '' : String(Math.floor(round / 26)));
     let best: [string, Candidate, number] | undefined;
     for (const [key, candidate] of collect(roots)) {
       if (candidate.count < 2) continue;
-      const name = suggestName(JSON.parse(key), candidate.firstPath, names);
+      const name = compactNames ? alias : suggestName(JSON.parse(key), candidate.firstPath, names);
       const refChars = JSON.stringify({ $ref: '#/definitions/' + name }).length;
       const definitionChars = JSON.stringify(name).length + 2 + candidate.length;
       const saving = candidate.count * (candidate.length - refChars) - definitionChars;
@@ -123,7 +126,7 @@ export function factorRepeatedSchemas<T>(schema: { $schema?: string; oneOf: T[] 
     if (!best) break;
     const [target, candidate] = best;
     const node = JSON.parse(target) as JsonObject;
-    let name = suggestName(node, candidate.firstPath, names);
+    let name = compactNames ? alias : suggestName(node, candidate.firstPath, names);
     for (let suffix = 2; used.has(name); suffix += 1) name = `${suggestName(node, candidate.firstPath, names)}${suffix}`;
     used.add(name);
     const ref = `#/definitions/${name}`;

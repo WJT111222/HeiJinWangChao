@@ -4,6 +4,7 @@ import { worldTaskNpcAllowed } from './npc/worldAccess';
 import { eventInteractionCommands } from './events/interactions';
 import { validateSceneEventUpdate } from './events/scenePermission';
 import { structuredRefs } from './commandRefs';
+import { isMomentCommand } from './phoneMoments';
 import { maintainSceneTransition, SceneLocationError } from './sceneTransitions';
 import type { SkippedUpdate } from './updateSettlement';
 import { CommandDataError, DataError, requireData } from './common';
@@ -174,7 +175,10 @@ function checkSceneEventDependencies(
 }
 
 export function assertWorldEntityDependencies(effective: ReturnType<typeof effectiveEntityCandidate>, commands: readonly unknown[], tasks: GameState['tasks']) {
-  assertEntityDependencies(effective.removedIds, commands);
+  // Social posts and reactions have no formal-world dependents. The World
+  // projector isolates a reference to a missing NPC like any other bad post.
+  assertEntityDependencies(effective.removedIds, commands.filter(command =>
+    !(command && typeof command === 'object' && 'type' in command && isMomentCommand(command.type))));
   assertTaskActors(effective.lostWorldActors, commands, tasks);
 }
 
