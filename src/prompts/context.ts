@@ -1,4 +1,5 @@
 import { EntityDependencyError } from '../domain/entityDependencyError';
+import { partitionMomentActions } from '../domain/momentActions';
 import { frozenChatContext, phoneContext } from './phoneContext';
 import { checkEntityCommands } from '../domain/entityCandidate';
 import { historyCatalogReason } from './historyCatalog';
@@ -94,6 +95,13 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
   const { stage, settings, draft } = input;
   const { variableGuideRaw, variableGuideRawTruncated, variableGuideReferences, ...story } = draft?.story ?? {};
   const original = input.state;
+  const momentActions = settings.phone?.momentsEnabled !== false && draft?.userInput && draft.momentPending?.length
+    && !historicalPerspective(original, draft) ? partitionMomentActions(original, draft.momentPending).eligible : [];
+  const playerMoments = momentActions.length ? { PLAYER_MOMENTS: momentActions.map(row => {
+    if (row.kind === 'publish') return row;
+    const target = original.phone.moments?.find(post => post.id === row.momentId);
+    return target ? { ...row, author: target.author, originalText: target.text } : row;
+  }) } : {};
   const frozenChat = draft?.phoneFreeze ? draft.phonePending : undefined;
   const candidateStage = stage === 'variables' || stage === 'world';
   const selected = candidateStage && original.openingTimePending && draft
@@ -112,6 +120,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       ...sharedContext(state, settings.memory.immediateWindowSize, input.userInput, input.mode === 'regular'),
       ...phoneContext(state, 'story', input.userInput, frozenChat),
       ...frozenChatContext(state,draft,'story'),
+      ...playerMoments,
       CREATION_PROFILE:
         input.mode === 'opening'
           ? {
@@ -165,6 +174,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       HISTORICAL_PERSPECTIVE: historicalPerspective(state, draft!),
       PLAYER_ACTION: draft!.userInput,
       ...frozenChatContext(state,draft,stage),
+      ...playerMoments,
       ...(stage === 'entities' ? phoneContext(state, 'entities', draft!.userInput + '\n' + draft!.story!.narrative,frozenChat) : {}),
       SELECTED_VARIABLE_DOMAINS: input.domains ?? [],
       ...sharedContext(selected ? { ...entities, worldClock: selected.endAt } : entities,
@@ -262,6 +272,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
         retiredEvents: Object.fromEntries(Object.entries(temporary.retiredEvents).filter(([,record])=>record.detail)),
         locations: temporary.locations,
       },
+      ...playerMoments,
       ...(moments ? {
         PHONE_MOMENTS: {
           publishers: Object.values(temporary.npc).filter(npc => npc.phoneContact?.status === 'known').map(npc => npc.id),

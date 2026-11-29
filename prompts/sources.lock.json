@@ -26,6 +26,12 @@
     }
   },
   "resources": {
+    "shared/moment_actions.md": {
+      "origin": "project",
+      "sourcePath": "prompts/shared/moment_actions.md",
+      "sourceSha256": "2f81588b217939381686df6f0f8832e27f4ede04a7b455650e3b0ac9d3e50ed8",
+      "treatment": "verbatim"
+    },
     "shared/phone_moments.md": {
       "origin": "project",
       "sourcePath": "prompts/shared/phone_moments.md",

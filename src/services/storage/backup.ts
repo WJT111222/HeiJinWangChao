@@ -103,6 +103,7 @@ export function compatibleDraft(state: GameState, raw: unknown, exportLocalRecov
   if (raw === undefined || raw === null) return {};
   function incompatible(reason: string, notice = '已跳过草稿。') {
     if (raw && typeof raw === 'object') {
+      if ('momentPending' in raw && raw.momentPending) throw new DataError('MOMENT_DRAFT_CONFLICT', `无法完整恢复待结算朋友圈：${reason}。`);
       const pending = 'phonePending' in raw && raw.phonePending;
       if ((Array.isArray(pending) ? pending.length : pending) || ('phoneFreeze' in raw && raw.phoneFreeze))
         throw new DataError('PHONE_DRAFT_CONFLICT', `无法完整恢复待结算私聊：${reason}。`);
@@ -124,7 +125,7 @@ export async function serializeBackup(entries: readonly BackupEntry[], app: stri
     throw new DataError('BACKUP_TOO_LARGE', `单个备份文件最多容纳 ${maxBackupEntries} 份存档。请分别导出，原存档保持完整。`);
   // A node without chat or side collections remains portable in the original format.
   // V6 distinguishes an omitted collection from an explicitly exported empty one.
-  const hasMoments = entries.some(({state, draft}) => state.phone.moments !== undefined ||
+  const hasMoments = entries.some(({state, draft}) => state.phone.moments !== undefined || draft?.momentPending?.length ||
     [draft?.world, draft?.inactiveCandidates?.world].some(candidate =>
       candidate?.result.worldCommands.some(command => isMomentCommand(command.type))));
   const hasGroupsOrTopics = entries.some(({ state, draft }) =>

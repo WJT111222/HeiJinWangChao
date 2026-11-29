@@ -6,6 +6,7 @@ import type { PlayerView } from '../panels/playerView';
 import { bookSources } from '../../domain/blackbook';
 import { chatBase } from '../../domain/phone';
 import { GroupConversation, GroupInvitation } from './GroupChat';
+import { PhoneMoments, type MomentControls } from './PhoneMoments';
 import { Blackbook } from './Blackbook';
 import { isPrivate, type PhoneOperation } from '../../domain/phoneChat';
 import { PrivateChatComposer, type PrivateChatControls } from './PrivateChatComposer';
@@ -15,7 +16,7 @@ import { contactGroups, phoneDate, phoneDateTime, phoneMoney } from './phoneView
 import type { usePhoneReminders } from './usePhoneReminders';
 import './phone.css';
 
-type Page = '锁屏' | '主屏' | '资产' | '信息' | '通知' | '会话' | '群聊' | '小黑书';
+type Page = '锁屏' | '主屏' | '资产' | '信息' | '通知' | '会话' | '群聊' | '小黑书' | '朋友圈';
 function Badge({ count }: { count: number }) {
   return count > 0 ? (
     <span className="ph-badge" aria-label={count + ' 条未读'}>
@@ -107,9 +108,11 @@ export function GamePhone({
   showNpc,
   controls,
   pending,
+  moments,
   instance,
 }: {
   controls: PrivateChatControls;
+  moments: Omit<MomentControls, 'selected'>;
   pending: PhoneOperation[];
   instance: string | null;
   state: GameState;
@@ -128,6 +131,7 @@ export function GamePhone({
   );
   const group = groups[peer];
   const sources = useMemo(() => bookSources(state, instance), [state, instance]);
+  const [momentId, selectMoment] = useState<string>();
   const [post, selectPost] = useState<string>();
   const [sheet, setSheet] = useState<'create' | 'invite'>();
   const [bookRefresh, refreshBook] = useState(0);
@@ -250,6 +254,17 @@ export function GamePhone({
   );
   const turnTopics = data.topics.filter((topic) => currentTopicIds.has(topic.id));
   const nearest = data.loans[0];
+  const momentNote = (row: (typeof data.moments)[number]) => (
+    <button key={row.key} className="ph-note" onClick={() => {
+      data.markRead(row.key);
+      selectMoment(row.id);
+      go('朋友圈');
+    }}>
+      <span className="ph-icon" aria-hidden="true">圈</span>
+      <span><b>{row.title}</b><time dateTime={row.at}>{phoneDateTime(row.at)}</time>
+        <small className="ph-preview">{row.text}</small></span>
+    </button>
+  );
   const topicNote = (topic: (typeof data.topics)[number]) => (
     <button
       key={topic.key}
@@ -298,20 +313,21 @@ export function GamePhone({
           <header className="ph-appbar">
             <button
               aria-label={
-                ['会话', '群聊'].includes(page) || (page === '小黑书' && post)
+                ['会话', '群聊', '朋友圈'].includes(page) || (page === '小黑书' && post)
                   ? '返回上一页'
                   : '返回手机主屏'
               }
               onClick={() =>
                 page === '小黑书' && post
                   ? selectPost(undefined)
-                  : go(page === '群聊' ? '信息' : page === '会话' ? previous : '主屏')
+                  : go(page === '群聊' || page === '朋友圈' ? '信息' : page === '会话' ? previous : '主屏')
               }
             >
               ‹
             </button>
             <h3 ref={heading} tabIndex={-1}>
-              {page === '群聊' && group ? (
+              {page === '朋友圈' && moments.enabled && <PhoneMoments state={state} controls={{ ...moments, selected: momentId }}/>}
+          {page === '群聊' && group ? (
                 <>
                   {group.name}{' '}
                   <small>
@@ -360,6 +376,7 @@ export function GamePhone({
               </p>
               {data.unreadMessages.map(notification)}
               {data.unreadTopics.map(topicNote)}
+              {data.unreadMoments.map(momentNote)}
               {data.unread.map(note)}
               <button className="ph-unlock" onClick={() => go('主屏')}>
                 点按进入
@@ -455,6 +472,12 @@ export function GamePhone({
                   </button>
                 ))}
               </div>
+              <div className="ph-tabs">
+                {moments.enabled && <button onClick={() => { selectMoment(undefined); go('朋友圈'); }}>
+                  朋友圈 <Badge count={data.unreadMoments.length}/>
+                </button>}
+                <button onClick={() => { selectPost(undefined); go('小黑书'); }}>小黑书</button>
+              </div>
               {contacts ? (
                 <Contacts view={view} showNpc={showNpc} open={openThread} />
               ) : (
@@ -500,6 +523,10 @@ export function GamePhone({
                 <h4>提醒</h4>
                 {data.reminders.length ? data.reminders.map(note) : <small>暂无</small>}
               </section>
+              {data.moments.length > 0 && <section className="ph-group">
+                <h4>朋友圈</h4>
+                {data.moments.map(momentNote)}
+              </section>}
               <p className="ph-foot">通知在每回合结算后汇总，不调用 AI。</p>
             </>
           )}

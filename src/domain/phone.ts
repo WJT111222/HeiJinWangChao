@@ -53,6 +53,7 @@ export const PhoneSchema = z.strictObject({
   scheduled: ScheduledPhoneInput.extend({ sourceTurnId: IdSchema }).array(),
   topics: Topic.array(),
   moments: MomentsSchema.optional(),
+  momentEditVersion: IdSchema.optional(),
   groups: z.record(z.uuid(),GroupThread).optional(),
 });
 export const emptyPhone = (): z.infer<typeof PhoneSchema> => ({

@@ -474,6 +474,35 @@
       "placeholders": []
     },
     {
+      "id": "shared.moment_actions",
+      "path": "shared/moment_actions.md",
+      "title": "主角待结算朋友圈",
+      "kind": "prompt",
+      "applicableStages": [
+        "story",
+        "entities",
+        "variables",
+        "world"
+      ],
+      "modes": [
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 194,
+      "version": "1.1.0",
+      "messageRole": "system",
+      "activation": "phone-moment-actions",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 302,
+      "orderGroup": "shared",
+      "reorderable": false,
+      "category": "shared",
+      "contentSha256": "2f81588b217939381686df6f0f8832e27f4ede04a7b455650e3b0ac9d3e50ed8",
+      "placeholders": []
+    },
+    {
       "id": "shared.phone_moments",
       "path": "shared/phone_moments.md",
       "title": "场外与网络 · 朋友圈",

@@ -13,8 +13,10 @@ try {
     load('prompts/statistics'), load('prompts/manifest'), load('prompts/variableDomains'), load('prompts/worldDomains'), load('domain/turnProjection')]);
   const { contextMessage } = await load('prompts/contextMessage');
   const settings = defaultSettings(), rows = [];
-  for (const scenario of ['ordinary', 'scene-closure', 'historical', 'opening', 'organizations', 'opening-organizations', 'phone-inbox', 'private-chat', 'group-chat']) {
+  for (const scenario of ['ordinary', 'scene-closure', 'historical', 'opening', 'organizations', 'opening-organizations', 'phone-inbox', 'private-chat', 'group-chat', 'organizations-moments']) {
     const { state, draft, scene } = await comparisonFixture(load, scenario);
+    if (scenario === 'organizations-moments')
+      draft.momentPending = [{ kind: 'publish', id: 'compare-moment', text: '今日雨后见到了江边的晚霞。' }];
     const stages = 'useEntityStage' in draft ? ['entities', 'variables', 'world'] : ['variables', 'world'];
     for (const stage of stages) {
       if (stage === 'variables') fixedEntityCandidate(draft);
@@ -23,7 +25,7 @@ try {
       const { messages, context, modules } = await composePrompt({ stage, mode: draft.turnKind, state, draft, settings, userInput: draft.userInput, domains });
       const special = modules.flatMap((record, index) => {
         const category = promptManifest.modules.find(module => module.id === record.id).category;
-        return ['stage', 'output', 'variable_group'].includes(category) ? [messages[index].content] : [];
+        return (['stage', 'output', 'variable_group'].includes(category) || record.id === 'shared.moment_actions') ? [messages[index].content] : [];
       });
       const catalog = contextMessage(context.TEXT_COMMAND_CATALOG ?? context.COMMAND_CATALOG);
       const wireCatalog = catalog.slice(catalog.indexOf('\n') + 1, catalog.lastIndexOf('\n'));

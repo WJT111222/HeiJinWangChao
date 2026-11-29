@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer } from 'react';
 import type { GameState } from '../../domain/state';
+import { hash53 } from '../../domain/worldbook/triggerSupport';
 import { bookSources } from '../../domain/blackbook';
 import { loanReminderDays, upcomingLoans } from './phoneView';
 
@@ -46,6 +47,23 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
     () => bookSources(state, instance).topics.filter((s) => s.related),
     [state, instance],
   );
+  const moments = useMemo(() => {
+    if (preferences?.momentsEnabled === false) return [];
+    return (state.phone.moments ?? []).flatMap(post => {
+      const identity = 'moment:' + JSON.stringify([state.saveId, state.createdAt, instance, post.id, post.at]);
+      const own = post.author.kind === 'protagonist';
+      return [
+        ...(post.related && !own ? [{ key: identity + ':related', id: post.id, at: post.at,
+          title: state.npc[post.author.id].name + ' · 与你有关', text: post.text }] : []),
+        ...(own ? post.npcLikes.map(id => ({ key: identity + ':like:' + id, id: post.id, at: post.at,
+          title: state.npc[id].name + ' · 赞了你的动态', text: post.text })) : []),
+        ...post.npcComments.flatMap((row, i) => own || row.replyToCommentId ? [{
+          key: identity + ':comment:' + i + ':' + hash53(JSON.stringify(row)), id: post.id, at: row.at,
+          title: state.npc[row.npcId].name + (row.replyToCommentId ? ' · 回复了你的评论' : ' · 评论了你的动态'), text: row.text,
+        }] : []),
+      ];
+    }).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  }, [state, instance, preferences?.momentsEnabled]);
   const [readVersion, refresh] = useReducer((n) => n + 1, 0);
   useEffect(() => {
     const storage = (e: StorageEvent) => {
@@ -66,13 +84,15 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
     [messages, readVersion],
   );
   const unreadTopics = topics.filter((s) => !seen(prefix + s.key));
+  const unreadMoments = moments.filter(row => !seen(prefix + row.key));
   return {
+    moments, unreadMoments,
     messages,
     unreadMessages,
     unread,
     topics,
     unreadTopics,
-    unreadCount: unreadMessages.length + unread.length + unreadTopics.length,
+    unreadCount: unreadMessages.length + unread.length + unreadTopics.length + unreadMoments.length,
     loans,
     reminders,
     markRead(...keys: string[]) {
