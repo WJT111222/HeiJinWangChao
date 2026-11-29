@@ -23,6 +23,7 @@ const ModuleSchema = z.strictObject({
     'relevant-domain',
     'history-recording',
     'phone-moments',
+    'phone-moment-actions',
     'memory-task',
     'protocol-compatibility',
     'creation-action',

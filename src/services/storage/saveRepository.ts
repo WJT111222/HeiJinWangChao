@@ -1,5 +1,8 @@
 import { BookCache, bookStore } from './bookCache';
 import { oracleStore, createOracleStore, readSheet, writeSheet, rememberPaper, consumeOracleNote } from './oracleNotes';
+import { MomentEdit, editMomentActions, mergeMomentActions, partitionMomentActions } from '../../domain/momentActions';
+import type { MomentEdit as MomentEditInput } from '../../domain/momentActions';
+import { historicalPerspective } from '../../domain/timePreflight';
 import { validatePendingChat } from '../../domain/phone';
 import { PhoneOperation, isPrivate, freezeChat, restoreChat } from '../../domain/phoneChat';
 import { withWorldbookLibrary, restoreWorldview, worldviewDigest, missingWorldview, storySourceHash, type StoryWorldview } from '../worldbook/mainWorldview';
@@ -140,8 +143,9 @@ async function readStoredState(tx: IDBTransaction, saveId: string): Promise<Game
 function listRecord(key: IDBValidKey, raw: unknown): SaveSummary {
   try {
     requireData(typeof key === 'string', 'CORRUPT_SAVE', '存档主键不是有效 ID');
-    const { saveId, title, revision, turnNumber, schemaVersion, updatedAt, npcManagementRevision, openingCityId, openingCityProfile } = readState(raw, key as string);
+    const { saveId, title, revision, turnNumber, schemaVersion, updatedAt, npcManagementRevision, openingCityId, openingCityProfile, phone } = readState(raw, key as string);
     return { status: 'readable', storageKey: key, saveId, title, revision, turnNumber, schemaVersion, updatedAt,
+      ...(phone.momentEditVersion ? { momentEditVersion: phone.momentEditVersion } : {}),
       ...(npcManagementRevision === undefined ? {} : { npcManagementRevision }),
       ...(openingCityId === undefined ? {} : { openingCityId }), ...(openingCityProfile ? { openingCityProfile } : {}) };
   } catch {
@@ -399,6 +403,7 @@ export class SaveRepository {
         const old = current.draft;
         const draft = old && TurnDraftSchema.parse({
           ...createTurnDraft(saveId, state.revision, old.turnId, old.turnKind, old.userInput, old.useVariableStage, old.useWorldStage, old.useEntityStage),
+          momentPending: old.momentPending,
           phonePending: old.phonePending,
           phoneFreeze: old.phoneFreeze,
           draftRevision: old.draftRevision + 1,
@@ -535,6 +540,8 @@ export class SaveRepository {
           draft?.useVariableStage ?? true, draft?.useWorldStage ?? true, draft?.useEntityStage ?? true);
         const pending = restoreChat(restored.state, draft?.phonePending ?? [], input.chatChoice, restored.phonePending);
         if (pending.length) next.phonePending = pending;
+        const moments = mergeMomentActions(restored.momentPending ?? [], draft?.momentPending ?? []);
+        if (moments.length) next.momentPending = moments;
         validatePendingChat(restored.state, next);
         // Retire receipts from the previous branch, including a predecessor receipt
         // whose next-draft ID is now obsolete. Keep the restored appliedCommands.
@@ -939,6 +946,11 @@ export class SaveRepository {
               parsed.useVariableStage,
               parsed.useWorldStage, parsed.useEntityStage ?? current.useEntityStage,
             );
+            if (current.momentPending?.length) {
+              const carry = historicalPerspective(state, current) ? current.momentPending
+                : partitionMomentActions(state, current.momentPending).unavailable;
+              if (carry.length) draft.momentPending = carry;
+            }
             const receipt = ReceiptSchema.parse({
               saveId: state.saveId,
               turnId: current.turnId,
@@ -1016,6 +1028,40 @@ export class SaveRepository {
     }, signal);
   }
 
+  async changeMoment(state: GameState, basedOn: TurnDraft | undefined, instance: string | null, value: MomentEditInput) {
+    const edit = MomentEdit.parse(value);
+    const session = reserveStageSession(state.saveId);
+    try {
+      return await withBrowserLock(state.saveId, () => transaction(this.database, ['saves', 'drafts', 'saveControls'], 'readwrite', async tx => {
+        session.check();
+        const current = await readStoredState(tx, state.saveId);
+        const store = tx.objectStore('drafts'), raw = await request(store.get(state.saveId));
+        const draft = raw === undefined ? undefined : TurnDraftSchema.parse(raw);
+        requireData(await storedInstance(tx, state.saveId) === instance && current.revision === state.revision
+          && current.phone.momentEditVersion === state.phone.momentEditVersion
+          && fingerprint(draft) === fingerprint(basedOn), 'DRAFT_CONFLICT', '存档已变化，请重新读取后再试');
+        requireData(current.turnNumber > 0 && (!draft || awaitingPlayerAction(current, draft)), 'STORY_BUSY', '请在回合之间管理朋友圈');
+        const next = { ...(draft ?? createTurnDraft(state.saveId, state.revision, 'turn-' + crypto.randomUUID(), 'regular', '')),
+          draftRevision: (draft?.draftRevision ?? 0) + 1 };
+        if (edit.kind === 'delete') {
+          const target = current.phone.moments?.find(post => post.id === edit.id);
+          requireData(target?.author.kind === 'protagonist', 'MOMENT_PERMISSION', '只能删除自己的朋友圈');
+          current.phone.moments = current.phone.moments?.filter(post => post.id !== edit.id);
+          current.phone.momentEditVersion = crypto.randomUUID();
+          current.updatedAt = new Date().toISOString();
+          await request(tx.objectStore('saves').put(GameStateSchema.parse(current)));
+        } else {
+          const pending = editMomentActions(current, draft?.momentPending ?? [], edit);
+          if (pending.length) next.momentPending = pending;
+          else delete next.momentPending;
+        }
+        const saved = TurnDraftSchema.parse(next);
+        await request(store.put(saved));
+        return { state: current, draft: saved, replayed: true };
+      }), { required: true });
+    } finally { session.release(); }
+  }
+
   // 唯一允许绑定行动的入口：空待输入草稿，或正文失败/取消且尚无任何候选的已绑定草稿（重新绑定为全新草稿）。
   // 输入绑定后仍不可由saveDraft改写；不提升正式revision。
   async bindTurnAction(expected: TurnDraft, action: string, useVariableStage: boolean, useWorldStage: boolean, useEntityStage = expected.useEntityStage, expectedInstance?: string | null): Promise<TurnDraft> {
@@ -1029,7 +1075,7 @@ export class SaveRepository {
         requireData(fingerprint(current) === fingerprint(snapshot), 'DRAFT_CONFLICT', '行动草稿已被其他操作更新');
         if (expectedInstance !== undefined) requireData(await storedInstance(tx,state.saveId) === expectedInstance,'DRAFT_CONFLICT',replacedMessage);
         requireData(awaitingPlayerAction(state, current) || rebindableAfterStoryStop(state, current), 'DRAFT_CONFLICT', '只能为未生成的待输入回合绑定行动');
-        const next = TurnDraftSchema.parse({ ...createTurnDraft(current.saveId, state.revision, current.turnId, 'regular', userInput, useVariableStage, useWorldStage, useEntityStage), ...(current.phonePending?.length ? {phonePending:current.phonePending,phoneFreeze:freezeChat(current.phonePending)} : {}), draftRevision: current.draftRevision + 1 });
+        const next = TurnDraftSchema.parse({ ...createTurnDraft(current.saveId, state.revision, current.turnId, 'regular', userInput, useVariableStage, useWorldStage, useEntityStage), ...(current.phonePending?.length ? {phonePending:current.phonePending,phoneFreeze:freezeChat(current.phonePending)} : {}), momentPending: current.momentPending, draftRevision: current.draftRevision + 1 });
         const control = await readControl(tx, state.saveId) ?? newSaveControl(state.saveId);
         control.input = ''; control.memoryPaused = false; delete control.lastUndo; delete control.storyOrigin;
         await writeControl(tx, control);
@@ -1123,7 +1169,7 @@ export class SaveRepository {
         requireData(raw === undefined && next.draftRevision === 0 && next.storyRevision === 0
           && next.executionRevision === 0 && next.requestedStages.length === 0
           && next.stageRequestRevisions.variables === 0 && next.stageRequestRevisions.world === 0
-          && !next.story && !next.entities && !next.variables && !next.world, 'DRAFT_CONFLICT', '初始草稿已存在或版本不为零');
+          && !next.story && !next.entities && !next.variables && !next.world && !next.momentPending?.length, 'DRAFT_CONFLICT', '初始草稿已存在或版本不为零');
       } else {
         const old = TurnDraftSchema.parse(raw);
         requireData(old.draftRevision === expectedDraftRevision, 'DRAFT_CONFLICT', '草稿已被其他操作更新');
@@ -1168,9 +1214,9 @@ export class SaveRepository {
         control.epoch = `epoch-${crypto.randomUUID()}`;
         await writeControl(tx, control);
       }
-      if (old.phonePending?.length || (expected && old.turnKind === 'regular')) {
+      if (old.phonePending?.length || old.momentPending?.length || (expected && old.turnKind === 'regular')) {
         const reset = createTurnDraft(saveId,old.baseSaveRevision,'turn-'+crypto.randomUUID(),'regular','',old.useVariableStage,old.useWorldStage,old.useEntityStage);
-        await request(store.put({ ...reset, draftRevision:old.draftRevision+1, phonePending:old.phonePending }));
+        await request(store.put({ ...reset, draftRevision:old.draftRevision+1, phonePending:old.phonePending, momentPending:old.momentPending }));
       } else await request(store.delete(saveId));
     });
   }

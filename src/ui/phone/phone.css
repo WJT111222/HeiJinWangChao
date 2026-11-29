@@ -406,3 +406,16 @@
   margin-bottom:8px;
   break-inside:avoid;
 }
+
+.ph-moments { display: grid; gap: 0.65rem; min-width: 0; }
+.ph-moment, .ph-moment-editor { display: grid; gap: 0.45rem; padding: 0.75rem; margin: 0; border: 1px solid var(--line); background: var(--os-card); border-radius: 0.65rem; }
+.ph-moment-header, .ph-moment-line { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.ph-moment-header time { display: block; font-size: 0.76rem; }
+.ph-moment-header .ph-moment-pending { margin-inline-start: auto; }
+.ph-moment p, .ph-moment-comments { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ph-moment-image, .ph-moment-pending { opacity: 0.85; font-size: 0.8rem; }
+.ph-moment-comments { list-style: none; padding: 0; display: grid; gap: 0.3rem; }
+.ph-moment-comments small, .ph-moment-comments button { margin-inline-start: 0.4rem; }
+.ph-moment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.ph-moment-editor label { display: grid; gap: 0.2rem; }
+.ph-moment-editor :is(input, textarea) { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; color: inherit; }

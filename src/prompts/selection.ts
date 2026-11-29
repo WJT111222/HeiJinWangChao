@@ -23,6 +23,11 @@ export function moduleActivation(module: PromptModule, input: SelectionInput) {
     enabled = true;
     reason = '在所属阶段常驻，无关闭开关';
   }
+  if (module.activation === 'phone-moment-actions') {
+    enabled = input.settings.phone?.momentsEnabled !== false && Boolean(input.draft?.userInput && input.draft.momentPending?.length)
+      && !(input.state && input.draft && historicalPerspective(input.state, input.draft));
+    reason = '当前行动关联已排队的朋友圈操作';
+  }
   if (module.activation === 'phone-moments') {
     enabled = input.settings.phone?.momentsEnabled !== false &&
       !(input.state && input.draft && historicalPerspective(input.state, input.draft));

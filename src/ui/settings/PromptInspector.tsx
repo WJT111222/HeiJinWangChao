@@ -106,6 +106,7 @@ function usage(item: PromptModule) {
     setting: `随设置开关，发送给${used}阶段。`,
     'relevant-domain': `本回合涉及「${domainNames[item.domain ?? ''] ?? item.domain}」时，才会加进${used}请求。`,
     'phone-moments': '手机朋友圈',
+    'phone-moment-actions': '回合有待结算朋友圈操作',
     'history-recording': '回顾往事或场外阶段可能记录当回合结案时加载。',
     'memory-task': '只在记忆维护任务里使用。',
     'protocol-compatibility': '模型协议需要兼容处理时才会带上。',

@@ -6,23 +6,31 @@ const momentLimit = 100;
 const commentLimit = 30;
 const likeLimit = 100;
 
+export const MomentText = TextSchema.max(280);
+export const MomentImageDescription = TextSchema.max(160);
+export const MomentCommentText = TextSchema.max(140);
+
 const post = z.strictObject({
   at: GameTimeSchema,
-  text: TextSchema.max(280),
-  imageDescription: TextSchema.max(160).optional(),
+  text: MomentText,
+  imageDescription: MomentImageDescription.optional(),
 });
 const reaction = { momentId: IdSchema, npcId: IdSchema, at: GameTimeSchema };
 export const MomentPublishInput = post.extend({ momentId: IdSchema, npcId: IdSchema, related: z.boolean().optional() });
 export const MomentLikeInput = z.strictObject(reaction);
-export const MomentCommentInput = z.strictObject({ ...reaction, text: TextSchema.max(140) });
+export const MomentCommentInput = z.strictObject({ ...reaction, text: MomentCommentText, replyToCommentId: IdSchema.optional() });
 const Comment = MomentCommentInput.omit({ momentId: true });
+const PlayerComment = z.strictObject({ id: IdSchema, text: MomentCommentText, at: GameTimeSchema });
 const Moment = post.extend({
   id: IdSchema,
   author: z.strictObject({ kind: z.enum(['npc', 'protagonist']), id: IdSchema }),
   related: z.boolean().optional(),
   npcLikes: IdsSchema.max(likeLimit),
   npcComments: Comment.array().max(commentLimit),
+  playerLiked: z.boolean().optional(),
+  playerComments: PlayerComment.array().max(commentLimit).optional(),
 });
+export type PhoneMoment = z.infer<typeof Moment>;
 export const MomentsSchema = Moment.array().max(momentLimit);
 
 export const momentCommandTypes = ['PublishMoment', 'LikeMoment', 'CommentMoment'] as const;
@@ -41,8 +49,11 @@ export function validMoments({ phone, npc, protagonist, worldClock }: Pick<GameS
     (post.author.kind === 'npc' ? Object.hasOwn(npc, post.author.id) : post.author.id === protagonist.id) &&
     Date.parse(post.at) <= Date.parse(worldClock) &&
     post.npcLikes.every(id => Object.hasOwn(npc, id)) &&
+    (post.playerComments ?? []).every(row => Date.parse(row.at) >= Date.parse(post.at) && Date.parse(row.at) <= Date.parse(worldClock)) &&
+    new Set(post.playerComments?.map(row => row.id)).size === (post.playerComments?.length ?? 0) &&
     post.npcComments.every(comment => Object.hasOwn(npc, comment.npcId) &&
-      Date.parse(comment.at) >= Date.parse(post.at) && Date.parse(comment.at) <= Date.parse(worldClock)),
+      Date.parse(comment.at) >= Date.parse(post.at) && Date.parse(comment.at) <= Date.parse(worldClock) &&
+      (!comment.replyToCommentId || post.playerComments?.some(row => row.id === comment.replyToCommentId && Date.parse(row.at) <= Date.parse(comment.at)))),
   );
 }
 
@@ -71,8 +82,11 @@ export function applyMomentCommand(state: GameState, command: MomentCommand, fro
     requireData(target.npcLikes.length < likeLimit, 'MOMENT_CAPACITY', '朋友圈点赞数已达上限');
     target.npcLikes.push(command.npcId);
   } else {
+    const reply = command.replyToCommentId && target.playerComments?.find(row => row.id === command.replyToCommentId);
+    requireData(!command.replyToCommentId || reply, 'MOMENT_REFERENCE', '回复所引用的主角评论不存在');
+    requireData(!reply || at >= Date.parse(reply.at), 'MOMENT_TIME', '回复不可早于主角评论');
     requireData(target.npcComments.length < commentLimit, 'MOMENT_CAPACITY', '朋友圈评论数已达上限');
-    target.npcComments.push({ at: command.at, npcId: command.npcId, text: command.text });
+    target.npcComments.push({ at: command.at, npcId: command.npcId, text: command.text, ...(command.replyToCommentId ? { replyToCommentId: command.replyToCommentId } : {}) });
   }
 }
 
