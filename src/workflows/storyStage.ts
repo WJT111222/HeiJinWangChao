@@ -340,6 +340,7 @@ export function storyError(error: unknown): string {
     return error.code === 'STORY_BUSY'
       ? '此存档已有阶段请求，请等待或取消。'
       : '存档或草稿版本已变化，本次结果未保存。请重新读取存档。';
+  if (error instanceof DataError && error.code === 'ALL_UPDATES_ISOLATED') return error.message;
   if (error instanceof DataError && error.code === 'LEGACY_RECOVERY_STAGES')
     return '结算旧通知需要启用变量管理和动态世界。';
   if (error instanceof DataError && error.code === 'LEGACY_RECOVERY_RECEIPT')
