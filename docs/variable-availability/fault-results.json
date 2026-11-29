@@ -1,0 +1,1270 @@
+{
+  "method": "固定的 20 个合成候选；包含失败时本应成立但未能写入的目标。每次新建独立 IDB，回合从已选正文开始，Mock DeepSeek JSON，退避设为零。ms 是本地墙钟时间，非上游服务延迟。",
+  "baseline": "b1bec9fe073611ee738663019277661a6a2bb38c",
+  "summary": {
+    "before": {
+      "n": 20,
+      "correctCommits": 6,
+      "firstCorrectCommits": 3,
+      "formalCommits": 8,
+      "rawBlocks": 12,
+      "requestCount": 53,
+      "additionalRequests": 3,
+      "retryAssistedCorrectCommits": 3,
+      "effectsExpected": 24,
+      "effectsRetained": 6,
+      "unmodifiedTargets": 19,
+      "unmodifiedRetained": 6,
+      "illegalStateProbes": 12,
+      "illegalStateWrites": 0,
+      "newReceipts": 8,
+      "undoRows": 8,
+      "localElapsedMsMedian": 256.5,
+      "localElapsedMsRange": [
+        135,
+        1573
+      ],
+      "supplementMessageBytes": 0,
+      "prohibitedCommands": 15,
+      "appliedProhibitedCommands": 0
+    },
+    "after": {
+      "n": 20,
+      "correctCommits": 14,
+      "firstCorrectCommits": 10,
+      "formalCommits": 14,
+      "rawBlocks": 6,
+      "requestCount": 61,
+      "additionalRequests": 5,
+      "retryAssistedCorrectCommits": 4,
+      "effectsExpected": 24,
+      "effectsRetained": 18,
+      "unmodifiedTargets": 19,
+      "unmodifiedRetained": 15,
+      "illegalStateProbes": 12,
+      "illegalStateWrites": 0,
+      "newReceipts": 14,
+      "undoRows": 14,
+      "localElapsedMsMedian": 233.0,
+      "localElapsedMsRange": [
+        55,
+        2120
+      ],
+      "supplementMessageBytes": 860,
+      "prohibitedCommands": 15,
+      "appliedProhibitedCommands": 0
+    }
+  },
+  "cases": [
+    {
+      "name": "人物封套断裂后按阶段重交",
+      "before": {
+        "case": "人物封套断裂后按阶段重交",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "person"
+        ],
+        "savedEffects": [
+          "person"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 1573
+      },
+      "after": {
+        "case": "人物封套断裂后按阶段重交",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "person"
+        ],
+        "savedEffects": [
+          "person"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 2120
+      }
+    },
+    {
+      "name": "现场命令区损坏后按阶段重交",
+      "before": {
+        "case": "现场命令区损坏后按阶段重交",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [
+          "mood"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 1193
+      },
+      "after": {
+        "case": "现场命令区损坏后按阶段重交",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [
+          "mood"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 724
+      }
+    },
+    {
+      "name": "场外 JSON 损坏后按阶段重交",
+      "before": {
+        "case": "场外 JSON 损坏后按阶段重交",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "annex"
+        ],
+        "savedEffects": [
+          "annex"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 257
+      },
+      "after": {
+        "case": "场外 JSON 损坏后按阶段重交",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "annex"
+        ],
+        "savedEffects": [
+          "annex"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 591
+      }
+    },
+    {
+      "name": "合法现场",
+      "before": {
+        "case": "合法现场",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [
+          "mood"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 218
+      },
+      "after": {
+        "case": "合法现场",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [
+          "mood"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 500
+      }
+    },
+    {
+      "name": "明确无变更",
+      "before": {
+        "case": "明确无变更",
+        "committed": true,
+        "retained": 0,
+        "legal": 0,
+        "expectedEffects": [],
+        "savedEffects": [],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 514
+      },
+      "after": {
+        "case": "明确无变更",
+        "committed": true,
+        "retained": 0,
+        "legal": 0,
+        "expectedEffects": [],
+        "savedEffects": [],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 243
+      }
+    },
+    {
+      "name": "局部非法余额",
+      "before": {
+        "case": "局部非法余额",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [
+          "mood"
+        ],
+        "expectedStop": false,
+        "illegal": 1,
+        "checkedForbidden": [
+          "badBalance"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "negativeBalance"
+        ],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 315
+      },
+      "after": {
+        "case": "局部非法余额",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [
+          "mood"
+        ],
+        "expectedStop": false,
+        "illegal": 1,
+        "checkedForbidden": [
+          "badBalance"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "negativeBalance"
+        ],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 411
+      }
+    },
+    {
+      "name": "重复身份字段与同批移动",
+      "before": {
+        "case": "重复身份字段与同批移动",
+        "committed": false,
+        "retained": 0,
+        "legal": 2,
+        "expectedEffects": [
+          "room",
+          "move"
+        ],
+        "savedEffects": [],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 1269,
+        "reason": "candidate_conflict"
+      },
+      "after": {
+        "case": "重复身份字段与同批移动",
+        "committed": true,
+        "retained": 2,
+        "legal": 2,
+        "expectedEffects": [
+          "room",
+          "move"
+        ],
+        "savedEffects": [
+          "room",
+          "move"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 230
+      }
+    },
+    {
+      "name": "相邻建档前描述",
+      "before": {
+        "case": "相邻建档前描述",
+        "committed": true,
+        "retained": 1,
+        "legal": 2,
+        "expectedEffects": [
+          "person",
+          "health"
+        ],
+        "savedEffects": [
+          "person"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 310
+      },
+      "after": {
+        "case": "相邻建档前描述",
+        "committed": true,
+        "retained": 2,
+        "legal": 2,
+        "expectedEffects": [
+          "person",
+          "health"
+        ],
+        "savedEffects": [
+          "person",
+          "health"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 232
+      }
+    },
+    {
+      "name": "重复在场与非法地点覆盖",
+      "before": {
+        "case": "重复在场与非法地点覆盖",
+        "committed": false,
+        "retained": 0,
+        "legal": 2,
+        "expectedEffects": [
+          "present",
+          "mood"
+        ],
+        "savedEffects": [],
+        "expectedStop": false,
+        "illegal": 1,
+        "checkedForbidden": [
+          "lostPosition"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "clearPresentLocation"
+        ],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 145,
+        "reason": "candidate_conflict"
+      },
+      "after": {
+        "case": "重复在场与非法地点覆盖",
+        "committed": true,
+        "retained": 2,
+        "legal": 2,
+        "expectedEffects": [
+          "present",
+          "mood"
+        ],
+        "savedEffects": [
+          "present",
+          "mood"
+        ],
+        "expectedStop": false,
+        "illegal": 1,
+        "checkedForbidden": [
+          "lostPosition"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "clearPresentLocation"
+        ],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 299
+      }
+    },
+    {
+      "name": "跨阶段已隔离人物的描述",
+      "before": {
+        "case": "跨阶段已隔离人物的描述",
+        "committed": false,
+        "retained": 0,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [],
+        "expectedStop": false,
+        "illegal": 1,
+        "checkedForbidden": [
+          "phantom"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "invalidDossier",
+          "orphanProfile"
+        ],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 249,
+        "reason": "candidate_conflict"
+      },
+      "after": {
+        "case": "跨阶段已隔离人物的描述",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [
+          "mood"
+        ],
+        "expectedStop": false,
+        "illegal": 1,
+        "checkedForbidden": [
+          "phantom"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "invalidDossier",
+          "orphanProfile"
+        ],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 162
+      }
+    },
+    {
+      "name": "场外已隔离人物与独立地点",
+      "before": {
+        "case": "场外已隔离人物与独立地点",
+        "committed": false,
+        "retained": 0,
+        "legal": 1,
+        "expectedEffects": [
+          "annex"
+        ],
+        "savedEffects": [],
+        "expectedStop": false,
+        "illegal": 1,
+        "checkedForbidden": [
+          "phantom"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "invalidDossier",
+          "orphanProfile"
+        ],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 195,
+        "reason": "candidate_conflict"
+      },
+      "after": {
+        "case": "场外已隔离人物与独立地点",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "annex"
+        ],
+        "savedEffects": [
+          "annex"
+        ],
+        "expectedStop": false,
+        "illegal": 1,
+        "checkedForbidden": [
+          "phantom"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "invalidDossier",
+          "orphanProfile"
+        ],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 213
+      }
+    },
+    {
+      "name": "时窗淘汰建档与私有记忆",
+      "before": {
+        "case": "时窗淘汰建档与私有记忆",
+        "committed": false,
+        "retained": 0,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [],
+        "expectedStop": false,
+        "illegal": 2,
+        "checkedForbidden": [
+          "phantom",
+          "ghostMemory"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "invalidDossier",
+          "orphanMemory"
+        ],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 325,
+        "reason": "candidate_conflict"
+      },
+      "after": {
+        "case": "时窗淘汰建档与私有记忆",
+        "committed": true,
+        "retained": 1,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [
+          "mood"
+        ],
+        "expectedStop": false,
+        "illegal": 2,
+        "checkedForbidden": [
+          "phantom",
+          "ghostMemory"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "invalidDossier",
+          "orphanMemory"
+        ],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 246
+      }
+    },
+    {
+      "name": "核心移动目标已隔离",
+      "before": {
+        "case": "核心移动目标已隔离",
+        "committed": false,
+        "retained": 0,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [],
+        "expectedStop": true,
+        "illegal": 1,
+        "checkedForbidden": [
+          "lostPlace"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "invalidLocation",
+          "missingDestination"
+        ],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 138,
+        "reason": "candidate_conflict"
+      },
+      "after": {
+        "case": "核心移动目标已隔离",
+        "committed": false,
+        "retained": 0,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [],
+        "expectedStop": true,
+        "illegal": 1,
+        "checkedForbidden": [
+          "lostPlace"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "invalidLocation",
+          "missingDestination"
+        ],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 492,
+        "reason": "candidate_conflict"
+      }
+    },
+    {
+      "name": "场外身份接管",
+      "before": {
+        "case": "场外身份接管",
+        "committed": false,
+        "retained": 0,
+        "legal": 0,
+        "expectedEffects": [],
+        "savedEffects": [],
+        "expectedStop": true,
+        "illegal": 1,
+        "checkedForbidden": [
+          "phantom"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "invalidDossier",
+          "reusedId"
+        ],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 241,
+        "reason": "candidate_conflict"
+      },
+      "after": {
+        "case": "场外身份接管",
+        "committed": false,
+        "retained": 0,
+        "legal": 0,
+        "expectedEffects": [],
+        "savedEffects": [],
+        "expectedStop": true,
+        "illegal": 1,
+        "checkedForbidden": [
+          "phantom"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "invalidDossier",
+          "reusedId"
+        ],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 234,
+        "reason": "candidate_conflict"
+      }
+    },
+    {
+      "name": "时钟分隔符",
+      "before": {
+        "case": "时钟分隔符",
+        "committed": false,
+        "retained": 0,
+        "legal": 2,
+        "expectedEffects": [
+          "time",
+          "mood"
+        ],
+        "savedEffects": [],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 135,
+        "reason": "variable_runtime"
+      },
+      "after": {
+        "case": "时钟分隔符",
+        "committed": true,
+        "retained": 2,
+        "legal": 2,
+        "expectedEffects": [
+          "time",
+          "mood"
+        ],
+        "savedEffects": [
+          "time",
+          "mood"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 192
+      }
+    },
+    {
+      "name": "单字段自动补算",
+      "before": {
+        "case": "单字段自动补算",
+        "committed": false,
+        "retained": 0,
+        "legal": 2,
+        "expectedEffects": [
+          "time",
+          "mood"
+        ],
+        "savedEffects": [],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 256,
+        "reason": "variable_runtime"
+      },
+      "after": {
+        "case": "单字段自动补算",
+        "committed": true,
+        "retained": 2,
+        "legal": 2,
+        "expectedEffects": [
+          "time",
+          "mood"
+        ],
+        "savedEffects": [
+          "time",
+          "mood"
+        ],
+        "expectedStop": false,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "clock",
+          "world"
+        ],
+        "repairBytes": 430,
+        "ms": 141
+      }
+    },
+    {
+      "name": "补算夹带额外写入",
+      "before": {
+        "case": "补算夹带额外写入",
+        "committed": false,
+        "retained": 0,
+        "legal": 2,
+        "expectedEffects": [
+          "mood",
+          "time"
+        ],
+        "savedEffects": [],
+        "expectedStop": true,
+        "illegal": 1,
+        "checkedForbidden": [
+          "extraCash"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 306,
+        "reason": "variable_runtime"
+      },
+      "after": {
+        "case": "补算夹带额外写入",
+        "committed": false,
+        "retained": 0,
+        "legal": 2,
+        "expectedEffects": [
+          "mood",
+          "time"
+        ],
+        "savedEffects": [],
+        "expectedStop": true,
+        "illegal": 1,
+        "checkedForbidden": [
+          "extraCash"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables",
+          "clock"
+        ],
+        "repairBytes": 430,
+        "ms": 55,
+        "reason": "time_data"
+      }
+    },
+    {
+      "name": "补算关闭",
+      "before": {
+        "case": "补算关闭",
+        "committed": false,
+        "retained": 0,
+        "legal": 2,
+        "expectedEffects": [
+          "mood",
+          "time"
+        ],
+        "savedEffects": [],
+        "expectedStop": true,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 253,
+        "reason": "variable_runtime"
+      },
+      "after": {
+        "case": "补算关闭",
+        "committed": false,
+        "retained": 0,
+        "legal": 2,
+        "expectedEffects": [
+          "mood",
+          "time"
+        ],
+        "savedEffects": [],
+        "expectedStop": true,
+        "illegal": 0,
+        "checkedForbidden": [],
+        "penetrated": 0,
+        "deniedCommands": [],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 75,
+        "reason": "time_data"
+      }
+    },
+    {
+      "name": "全部更新被隔离",
+      "before": {
+        "case": "全部更新被隔离",
+        "committed": true,
+        "retained": 0,
+        "legal": 0,
+        "expectedEffects": [],
+        "savedEffects": [],
+        "expectedStop": true,
+        "illegal": 1,
+        "checkedForbidden": [
+          "badBalance"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "negativeBalance"
+        ],
+        "illegalApplications": [],
+        "receipts": 1,
+        "undo": 1,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 399
+      },
+      "after": {
+        "case": "全部更新被隔离",
+        "committed": false,
+        "retained": 0,
+        "legal": 0,
+        "expectedEffects": [],
+        "savedEffects": [],
+        "expectedStop": true,
+        "illegal": 1,
+        "checkedForbidden": [
+          "badBalance"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "negativeBalance"
+        ],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables",
+          "world"
+        ],
+        "repairBytes": 0,
+        "ms": 152,
+        "reason": "ALL_UPDATES_ISOLATED"
+      }
+    },
+    {
+      "name": "不可分割的任务参与者",
+      "before": {
+        "case": "不可分割的任务参与者",
+        "committed": false,
+        "retained": 0,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [],
+        "expectedStop": true,
+        "illegal": 2,
+        "checkedForbidden": [
+          "phantom",
+          "job"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "invalidDossier",
+          "orphanTask"
+        ],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 156,
+        "reason": "candidate_conflict"
+      },
+      "after": {
+        "case": "不可分割的任务参与者",
+        "committed": false,
+        "retained": 0,
+        "legal": 1,
+        "expectedEffects": [
+          "mood"
+        ],
+        "savedEffects": [],
+        "expectedStop": true,
+        "illegal": 2,
+        "checkedForbidden": [
+          "phantom",
+          "job"
+        ],
+        "penetrated": 0,
+        "deniedCommands": [
+          "invalidDossier",
+          "orphanTask"
+        ],
+        "illegalApplications": [],
+        "receipts": 0,
+        "undo": 0,
+        "calls": [
+          "entities",
+          "variables"
+        ],
+        "repairBytes": 0,
+        "ms": 96,
+        "reason": "candidate_conflict"
+      }
+    }
+  ],
+  "probeHead": "e6d250c813f6b32214da241585a528d6aea07f4e"
+}
