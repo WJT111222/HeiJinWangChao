@@ -26,7 +26,7 @@ async function measure(root, mode) {
           stage==='story'?[]:selectVariableDomains(state,draft,stage).domains;
         const {messages}=await composePrompt({stage,mode:draft.turnKind,state,draft,settings:defaultSettings(),userInput:draft.userInput,domains});
         const wire=JSON.stringify(messages), text=messages.map(m=>m.content).join('\n');
-        if(wire.includes(blueprint) !== (mode==='adventure' && draft.turnKind==='opening'))
+        if(wire.includes(blueprint) !== (mode==='adventure' && stage!=='story' && draft.turnKind==='opening'))
           throw Error('城市蓝图作用域错误 '+scenario+'/'+stage);
         rows.push({scenario,stage,sha256:createHash('sha256').update(wire).digest('hex'),
           characters:Array.from(text).length,estimatedTokens:estimateTokens(text).estimatedTokens});

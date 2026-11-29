@@ -2696,7 +2696,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 415,
+      "characters": 495,
       "version": "1",
       "messageRole": "system",
       "activation": "creation-action",
@@ -2706,7 +2706,7 @@
       "orderGroup": "creation",
       "reorderable": false,
       "category": "creation",
-      "contentSha256": "b35d31dceb4c5db2bf9529569b6d653919fc45389f97747fb6d0965aae31f8c2",
+      "contentSha256": "8e55b8c65d94daf81c0de6ffd20fa09ef0b2698c795d4bf3bcf464d8587a9b61",
       "placeholders": []
     },
     {

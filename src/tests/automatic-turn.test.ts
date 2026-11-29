@@ -91,8 +91,55 @@ describe('真实协调器→自动正式结算→等待玩家', () => {
     expect(value.calls.slice(count)).toEqual(['world']);
     expect(recovered.committed?.state).toMatchObject({turnNumber:1,playMode,economy:{cash:7000}});
     expect([...captured.keys()]).toEqual(['story','entities','variables','world']);
-    for(const wire of captured.values()) expect(wire).toContain(playMode.cityWorldview);
+    expect(captured.get('story')).not.toContain(playMode.cityWorldview);
+    for(const stage of ['entities','variables','world']) expect(captured.get(stage)).toContain(playMode.cityWorldview);
     for(const stage of ['variables','world']) { expect(captured.get(stage)).toContain('CITY_PLAN'); expect(captured.get(stage)).toContain('在场人物无变化'); }
+  });
+  it.each([0, 1, 32])('指定商业势力 %i，按有效投影对账，重开后只重试场外', async expected => {
+    const factory = new IDBFactory(), name = 'scale-retry';
+    repo.close();
+    repo = await SaveRepository.open(name, factory);
+    const playMode = { kind: 'adventure' as const, cityWorldview: '旧港的经营许可由港务处处理。',
+      initialScale: { government: 1, business: expected, civil: 0, gang: 0, coreNpc: 0, worldEvent: 0 } };
+    const initial = await repo.create({ ...worldState(), initialCompanionId: 'npc-a', playMode });
+    await repo.saveDraft(createTurnDraft(initial.saveId, 0, 'opening', 'opening', ''), null);
+    let firms = 0;
+    const bodies = new Map<string, string>();
+    const makeServer = () => server((stage, body) => bodies.set(stage, body), () => worldResult([
+      { type:'CreateOrganization', commandId:'port', evidence:'港区经营许可',
+        organization:{ ...organizations[1], id:'port', name:'港务处', kind:'government', lawfulPowers:['港务管理'], cases:[], administrativeAffairs:['核验许可'], relationHistory:[] } },
+      ...Array.from({length: firms}, (_, i) => ({type:'CreateOrganization' as const, commandId:'firm-'+i, evidence:'港区有运输业务',
+        organization:{ ...organizations[3], id:'firm-'+i, name:'航运'+i, kind:'business' as const, sectors:['航运'], businessRelations:[], relationHistory:[] }})),
+    ]));
+    const options = setup();
+    let upstream: Awaited<ReturnType<typeof repo.loadDraft>>;
+    for (const actual of expected === 0 ? [1] : [0, expected + 1]) {
+      firms = actual;
+      const value = makeServer();
+      await expect(run(value, options)).rejects.toMatchObject({ code:'city_scale_mismatch',
+        details:{ cityScale:{ differences:[{key:'business',expected,actual}] } } });
+      expect(value.calls).toEqual(upstream ? ['world'] : ['story','entities','variables','world']);
+      const failed = await repo.loadGame(initial.saveId);
+      expect(failed.state).toEqual(initial);
+      expect(failed.draft?.failures.at(-1)?.cityScale).toEqual({differences:[{key:'business',expected,actual}]});
+      if (upstream) expect(failed.draft?.entities).toEqual(upstream.entities);
+      upstream = failed.draft;
+      repo.close(); repo = await SaveRepository.open(name, factory);
+    }
+    firms = expected;
+    const corrected = makeServer();
+    const done = await run(corrected, options);
+    expect(corrected.calls).toEqual(['world']);
+    expect(done.committed?.state).toMatchObject({turnNumber:1,playMode,economy:{cash:7000}});
+    expect(done.committed?.state.journal).toHaveLength(1);
+    expect(Object.keys(done.committed!.state.organizations)).toHaveLength(1 + expected);
+    expect(done.committed!.state.npc['npc-a'].kind).toBe('special');
+    expect(bodies.get('story')).not.toContain(playMode.cityWorldview);
+    expect(bodies.get('story')).not.toContain('CITY_INITIAL_SCALE');
+    for (const stage of ['entities', 'variables', 'world']) {
+      expect(bodies.get(stage)).toContain(playMode.cityWorldview);
+      expect(bodies.get(stage)).toContain('CITY_INITIAL_SCALE');
+    }
   });
   it.each([
     ['story',false],['entities',false],['variables',false],['world',false],['world',true],
@@ -162,7 +209,7 @@ describe('真实协调器→自动正式结算→等待玩家', () => {
   });
   it.each(Array.from({length:8},(_,mask)=>mask))('普通冒险开关 %i 通过实际协调器按权属入账',async mask=>{
     const state=historyState(1);
-    state.playMode={kind:'adventure',cityWorldview:'港区'};
+    state.playMode={kind:'adventure',cityWorldview:'港区',initialScale:{business:0}};
     const draft=createTurnDraft('save-a',1,'adventure-turn','regular','用现金吃饭');
     repo.close();repo=await SaveRepository.open('adventure-switch-'+mask,new IDBFactory());
     const entry={state,draft};

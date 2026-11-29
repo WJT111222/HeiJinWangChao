@@ -4,6 +4,7 @@ import { useDesktopFeedback } from '../Feedback';
 import { Dialog } from '../Dialog';
 import { MiniCreationTicket, FullCreationTicket, TemplateChips, CreationReviewCard } from './MobileCreation';
 import { CityCards, CityDetail, creationCityVisual } from './CityChoice';
+import { blueprintScaleConflict, scaleKeys, scaleLabels, scaleMaximum } from '../../domain/openingScale';
 import { officialCityForCode } from '../../domain/openingCity';
 import { cnCityRegion } from '../../domain/cities/catalog';
 import { useCreationTear } from './useCreationTear';
@@ -92,6 +93,8 @@ export function CreationWizard({
       setError(e instanceof Error ? e.message : '请检查填写内容');
     }
   }
+  const blueprintConflict = form.playMode === 'adventure' ? blueprintScaleConflict(form.cityWorldview ?? '', form.initialScale) : undefined;
+  const needsBlueprint = form.playMode === 'adventure' && (!form.worldviewConfirmed || !form.cityWorldview?.trim() || Boolean(blueprintConflict));
   const profile = professionProfile(form);
   const category = form.professionCategory ?? professionCategories[0];
   const completionField = (
@@ -252,7 +255,7 @@ export function CreationWizard({
                 return;
               }
             }
-            if (form.playMode === 'adventure' && (!form.worldviewConfirmed || !form.cityWorldview?.trim())) {
+            if (needsBlueprint) {
               setError('请先确认城市世界观，再开始初始化。'); return;
             }
             submitted.current=true;
@@ -274,13 +277,6 @@ export function CreationWizard({
               {error}
             </p>
           )}
-          {form.step === 1 && <fieldset className="creation-mode"><legend>游玩模式</legend>
-            {([['exploration','探索模式','从未知走向已知，在真实而复杂的都市社会中体验属于自己的人生。世界将随着你的经历、认知与探索逐渐展开。'],
-              ['adventure','冒险模式','从入局走向破局，在一个拥有完整社会格局、明暗势力与独立发展轨迹的动态世界中书写自己的人生。即使你尚未参与，世界也始终在运转。']] as const).map(([id,name,intro]) =>
-              <label key={id} className="creation-mode-choice"><span><input type="radio" name="play-mode" checked={(form.playMode ?? 'exploration') === id}
-                onChange={() => change({ playMode: id, worldviewConfirmed: false })}/> {name}</span><small>{intro}</small></label>)}
-            {form.playMode === 'adventure' && <small>正式开局后可分别开关三个阶段。关闭「场外与网络」会暂停后台组织、任务和事件的自主更新。</small>}
-          </fieldset>}
           {form.step === 1 && (mobile ? (
             <div className="form-grid">
               {person('name', '姓名')}
@@ -544,18 +540,50 @@ export function CreationWizard({
                   placeholder="对故事起点的期待，将随开局草稿保存。"
                 />
               </label>
-              {form.playMode === 'adventure' && <fieldset className="creation-mode"><legend>城市世界观 · {creationCityName(form)}</legend>
-                {completionField('worldview','城市世界观',form.cityWorldview ?? '', value => change({ cityWorldview: value, worldviewConfirmed: false }), 12,
-                  {placeholder:'写下一句构思或完整设定，也可以让 AI 起草、扩写，编辑后确认。',disabled:form.worldviewConfirmed})}
-                <button type="button" disabled={!form.cityWorldview?.trim() || form.worldviewConfirmed || Boolean(statuses.worldview && 'pending' in statuses.worldview)}
-                  onClick={() => void generate('worldview',true)}>重新生成城市世界观</button>
-                <button type="button" onClick={() => change({ cityWorldview: '', worldviewConfirmed:false })}>清空重写</button>
-                <button type="button" disabled={!form.cityWorldview?.trim()}
-                  onClick={() => { change({ worldviewConfirmed:!form.worldviewConfirmed }); setError(''); }}>{form.worldviewConfirmed ? '已确认 · 重新编辑' : '确认城市世界观'}</button>
-                <p>确认创建后，人物与实体、主角与现场、场外与网络将依次初始化。游玩模式随本档锁定。</p>
-              </fieldset>}
+              <section aria-label="世界观" className="creation-worldview">
+                <fieldset className="creation-mode"><legend>游玩模式</legend>
+                  {([['exploration','探索模式','从未知走向已知，在真实而复杂的都市社会中体验属于自己的人生。世界将随着你的经历、认知与探索逐渐展开。'],
+                    ['adventure','冒险模式','从入局走向破局，在一个拥有完整社会格局、明暗势力与独立发展轨迹的动态世界中书写自己的人生。在正式回合中，各方也会推进独立事务。']] as const).map(([id,name,intro]) =>
+                    <label key={id} className="creation-mode-choice"><span><input type="radio" name="play-mode" checked={(form.playMode ?? 'exploration') === id}
+                      onChange={() => change({ playMode: id, worldviewConfirmed: false })}/> {name}</span><small>{intro}</small></label>)}
+                  {form.playMode === 'adventure' && <small>正式开局后可分别开关三个阶段。关闭「场外与网络」会暂停后台组织、任务和事件的自主更新。</small>}
+                </fieldset>
+                {form.playMode === 'adventure' && <fieldset className="creation-mode"><legend>初始世界规模</legend>
+                  <p>各项留给 AI 自主决定，也可选择首次建城的确切数量。官方机构需承担城市必要职能。</p>
+                  <div className="creation-scale-fields">{scaleKeys.map(key => {
+                    const minimum = key === 'government' ? 1 : 0;
+                    return <label key={key}>{scaleLabels[key]}
+                      <select value={form.initialScale?.[key] ?? ''} onChange={event => {
+                        const scale = { ...form.initialScale };
+                        if (event.target.value === '') delete scale[key];
+                        else scale[key] = Number(event.target.value);
+                        change({ initialScale: scale, worldviewConfirmed: false });
+                      }}>
+                        <option value="">AI 自主决定</option>
+                        {Array.from({length: scaleMaximum[key] - minimum + 1}, (_, i) => minimum + i)
+                          .map(n => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </label>;
+                  })}</div>
+                  <p>核心 NPC 统计城市特殊人物，创角同伴与普通生活人物单列。初始世界事件统计有非主角行动者的城市主事件，任务、子事件和日常记录单列。</p>
+                  {Object.values(form.initialScale ?? {}).reduce<number>((sum, n) => sum + (n ?? 0), 0) >= 20 &&
+                    <p role="status">较大规模的首次建城可能需要更多生成时间和 Token。</p>}
+                </fieldset>}
+                {form.playMode === 'adventure' && <fieldset className="creation-mode"><legend>城市世界观 · {creationCityName(form)}</legend>
+                  {completionField('worldview','城市世界观',form.cityWorldview ?? '', value => change({ cityWorldview: value, worldviewConfirmed: false }), 12,
+                    {placeholder:'写下一句构思或完整设定，也可以让 AI 起草、扩写，编辑后确认。',disabled:form.worldviewConfirmed})}
+                  <button type="button" disabled={!form.cityWorldview?.trim() || form.worldviewConfirmed || Boolean(statuses.worldview && 'pending' in statuses.worldview)}
+                    onClick={() => void generate('worldview',true)}>重新生成城市世界观</button>
+                  <button type="button" onClick={() => change({ cityWorldview: '', worldviewConfirmed:false })}>清空重写</button>
+                  {blueprintConflict && <p role="alert">{scaleLabels[blueprintConflict]}的数量与原稿冲突，请修改数量或原稿后重新确认。</p>}
+                  <button type="button" disabled={!form.cityWorldview?.trim() || Boolean(blueprintConflict)}
+                    onClick={() => { change({ worldviewConfirmed:!form.worldviewConfirmed }); setError(''); }}>{form.worldviewConfirmed ? '已确认 · 重新编辑' : '确认城市世界观'}</button>
+                  <p>请核对原稿与所选数量。确认创建后，两者随存档锁定，仅供首次三个变量阶段建城；后续可在城市档案查阅原稿。</p>
+                </fieldset>}
+              </section>
               <p className="notice" id="opening-generation-notice">
-                确认后创建存档并自动开始开局。生成可能产生费用。按已启用的阶段顺序生成候选，不会自动结算；未配置 AI 时会安全停止，设置后由你主动继续。
+                {form.playMode === 'adventure' ? '确认后创建存档并生成开局正文，三个变量阶段完成且有效规模符合设定后一次结算。生成可能产生费用。' :
+                  '确认后创建存档并自动开始开局。生成可能产生费用。按已启用的阶段顺序生成候选，不会自动结算；未配置 AI 时会安全停止，设置后由你主动继续。'}
               </p>
             </>
           )}
@@ -569,7 +597,7 @@ export function CreationWizard({
             {mobile?'上一步':<><span aria-hidden="true">← </span>上一步</>}
           </button>
           <span>{mobile?(form.step===5?'生成可能产生费用':<>0{form.step} / 05</>):<><b>0{form.step} / 05</b>{form.step<5?`下一步：${steps[form.step]}`:'确认后立档并自动开局'}</>}</span>
-          <button className="primary" disabled={busy||tear.torn||(form.step === 5 && form.playMode === 'adventure' && !form.worldviewConfirmed)} type="submit" aria-describedby={form.step === 5 ? 'opening-generation-notice' : undefined}>
+          <button className="primary" disabled={busy||tear.torn||(form.step === 5 && needsBlueprint)} type="submit" aria-describedby={form.step === 5 ? 'opening-generation-notice' : undefined}>
             {busy ? '正在保存…' : form.step === 5 ? '确认并创建存档' : '下一步 →'}
           </button>
         </footer>

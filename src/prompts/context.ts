@@ -1,3 +1,4 @@
+import { openingPopulation, scaleCountingRule, scaleConflictRule } from '../domain/openingScale';
 import { missingCityFramework } from '../domain/adventureCity';
 import { frozenChatContext, phoneContext } from './phoneContext';
 import { checkEntityCommands, EntityDependencyError } from '../domain/entityCandidate';
@@ -95,8 +96,14 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
   const { variableGuideRaw, variableGuideRawTruncated, variableGuideReferences, ...story } = draft?.story ?? {};
   const original = input.state;
   const adventure = original.playMode?.kind === 'adventure' ? original.playMode : undefined;
-  const cityContext = adventure && input.mode === 'opening' && original.turnNumber === 0
-    ? { CITY_WORLDVIEW: adventure.cityWorldview } : {};
+  function cityContext(state: GameState, basis: 'formal' | 'structural' | 'preview' | 'effective') {
+    if (!adventure || input.mode !== 'opening' || original.turnNumber !== 0) return {};
+    return { CITY_WORLDVIEW: adventure.cityWorldview, ...(adventure.initialScale && Object.keys(adventure.initialScale).length ? {
+      CITY_INITIAL_SCALE: { targets: adventure.initialScale, basis, current: openingPopulation(state),
+        counting: scaleCountingRule, policy: '有数字的项目须在首次最终有效投影中恰好达标，零也生效。未指定项自主。current 按 basis 表示正式档、人物初验、预览或有效上游投影；现场复验后仍可能隔离。结合已有 ID 补余量，保留各段写入权限。' +
+          (stage === 'world' ? '在 unresolved 的单独一项中报告。' : '在<说明>中报告。') + scaleConflictRule },
+    } : {}) };
+  }
   function cityPlan(stageBasis: 'structural' | 'effective' | 'preview', isolated = false) {
     const candidate = draft?.useEntityStage && draft.entities;
     if (!adventure || !candidate || !candidate.cityPlan) return {};
@@ -122,7 +129,6 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     const archive = input.companionProfile ?? initialCompanionProfile(state);
     const preflight = input.mode === 'regular' ? timePreflight(state, input.userInput) : undefined;
     return {
-      ...cityContext,
       ...sharedContext(state, settings.memory.immediateWindowSize, input.userInput, input.mode === 'regular'),
       ...phoneContext(state, 'story', input.userInput, frozenChat),
       ...frozenChatContext(state,draft,'story'),
@@ -166,7 +172,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
   if (stage === 'variables' || stage === 'entities') {
     const entities = stage === 'variables' && draft?.entities ? checkEntityCommands(state, draft, draft.entities.contactedNpcIds, draft.entities.result.commands) : state;
     return {
-      ...cityContext,
+      ...cityContext(entities, stage === 'entities' ? 'formal' : 'structural'),
       ...(stage === 'variables' ? cityPlan('structural') : {}),
       ...(adventure && stage === 'entities' && input.mode === 'regular' ? {
         CITY_TIME_BASIS: { from:state.worldClock, requested:timePreflight(state,draft!.userInput).targetAt,
@@ -217,7 +223,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     }
     const temporary = projection?.state ?? state;
     return {
-      ...cityContext,
+      ...cityContext(temporary, variablePending ? 'preview' : 'effective'),
       ...cityPlan(variablePending ? 'preview' : 'effective', Boolean(projection?.entities?.settlement?.skipped.length)),
       ...(adventure && draft?.turnKind === 'opening' && !variablePending ?
         { CITY_FRAMEWORK: { missing: missingCityFramework(temporary) ?? null } } : {}),

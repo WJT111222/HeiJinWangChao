@@ -1,4 +1,5 @@
-import { frameworkFailureMessage, frameworkMessages } from '../../domain/adventureCity';
+import { describeScaleIssue, type CityScaleDiagnostic } from '../../domain/openingScale';
+import { frameworkFailureMessage, frameworkMessages, OpeningCityError } from '../../domain/adventureCity';
 import { withdrawnPresetNotice } from '../../presets/withdrawnPreset';
 import { safeStoryDiagnostic, storyDiagnosticMessage } from '../../domain/storyDiagnostics';
 import type { StoryDiagnostic } from '../../domain/storyDiagnostics';
@@ -124,9 +125,10 @@ export class AiError extends Error {
   constructor(
     public readonly code: AiErrorCode,
     public readonly status?: number,
-    public readonly details?: { fieldPath?: string; commandType?: string; commandIndex?: number; relatedCommandIndices?: number[]; worldRule?: WorldRule; eventEntryReason?: EventEntryReason; variableStep?: VariableStep; retryAfterMs?: number; quota?: boolean } & Partial<ExecutionDiagnostic> & Partial<StoryDiagnostic>,
+    public readonly details?: { cityScale?: CityScaleDiagnostic; fieldPath?: string; commandType?: string; commandIndex?: number; relatedCommandIndices?: number[]; worldRule?: WorldRule; eventEntryReason?: EventEntryReason; variableStep?: VariableStep; retryAfterMs?: number; quota?: boolean } & Partial<ExecutionDiagnostic> & Partial<StoryDiagnostic>,
   ) {
     super(details?.storyRule ? storyDiagnosticMessage(safeStoryDiagnostic(details)) : (fieldMessages.get(details?.fieldPath ?? '') ?? messages[code])
+      + describeScaleIssue(details?.cityScale)
       + (isTimeDomainRule(details?.domainRule) ? ` ${details?.commandIndex === undefined ? '整批约束' : `第${details.commandIndex + 1}条命令`}：${domainRuleNames[details!.domainRule!]}。` : '')
       + (details?.fieldPath ? ` 字段：${details.fieldPath}${details.commandType ? `（${details.commandType}${details.commandIndex === undefined ? '' : `，第${details.commandIndex + 1}条`}）` : ''}。` : ''));
     if (details?.storyRule) this.details = safeStoryDiagnostic(details);
@@ -138,6 +140,7 @@ export function isContinuationDeliveryUnknown(error: unknown) {
 }
 // 不返回供应商正文、URL、请求头、原始异常或 Zod 错误内容。
 export function safeAiError(error: unknown) {
+  if (error instanceof OpeningCityError) return { code: error.reason, message: error.message, status: undefined };
   if (error instanceof DataError) {
     const message = frameworkFailureMessage(error.code);
     if (message) return {code:error.code, message, status:undefined};

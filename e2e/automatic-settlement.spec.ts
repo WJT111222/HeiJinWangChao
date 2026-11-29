@@ -4,7 +4,7 @@ import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { closeWorkflowSheet, openGameTools, openWorkflowDiagnostics, openStageRaw, openStageTab } from './helpers/gameLayout';
 
-async function seed(page: Page, remoteLocation = false, organization = false, adventure = false) {
+async function seed(page: Page, remoteLocation = false, organization = false, adventure: boolean | 'scale' = false) {
   await page.goto('/');
   await page.evaluate(async ([remoteLocation, organization, adventure]) => {
     const storage = '/src/services/storage/saveRepository.ts', fixtures = '/src/tests/fixtures/world.ts', drafts = '/src/domain/drafts.ts',
@@ -16,7 +16,8 @@ async function seed(page: Page, remoteLocation = false, organization = false, ad
     config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: 'story' }; config.routes.entities = {mode:'independent',channelId:channel.id,modelId:'entities'}; config.routes.variables = { mode: 'independent', channelId: channel.id, modelId: 'variables' }; config.routes.world = { mode: 'independent', channelId: channel.id, modelId: 'world' };
     saveAiConfig(localStorage, config); new CredentialVault(sessionStorage, localStorage).set(channel.id, 'mock-auto-settlement-key');
     const state = worldState();
-    if (adventure) state.playMode = {kind:'adventure',cityWorldview:'旧港的港务局负责码头修缮。'};
+    if (adventure) state.playMode = {kind:'adventure',cityWorldview:'旧港的港务局负责码头修缮。',
+      ...(adventure === 'scale' ? {initialScale:{government:1,business:0}} : {})};
     if (remoteLocation) state.locations.remote = { id: 'remote', name: '诊所' };
     if (organization) { const { organizations } = await import(gameFixtures); state.organizations['org-shop'] = { ...organizations[3], id: 'org-shop', name: '街口商行' }; }
     const repo = await SaveRepository.open(); try { await repo.create(state); await repo.saveDraft(createTurnDraft('save-a', 0, 'auto-opening', 'opening', ''), null); } finally { repo.close(); }
@@ -509,18 +510,23 @@ test('文生图等待不阻断正式结算，跨标签重复通知和关闭开�
 });
 
 
-test('冒险空开局保留上游，刷新后补齐港务记录再正式结算',async({page})=>{
-  await seed(page,false,false,true);
+for (const manual of [false,true]) test('冒险空开局保留上游，刷新后补齐港务记录再正式结算 · '+(manual?'指定规模':'自主规模'),async({page})=>{
+  await seed(page,false,false,manual?'scale':true);
   const server=await mock(page);
   const before=await stored(page);
   await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
-  await expect.poll(async()=>(await stored(page)).draft.failures.at(-1)?.errorCode).toBe('city_framework_both');
+  await expect.poll(async()=>(await stored(page)).draft.failures.at(-1)?.errorCode).toBe(manual?'city_scale_mismatch':'city_framework_both');
   const failed=await stored(page);
   expect(failed.state).toEqual(before.state);
   expect(server.calls).toEqual(['story','entities','variables','world']);
   await page.reload();
   await openGameTools(page);
   expect((await stored(page)).draft).toEqual(failed.draft);
+  if (manual) {
+    await openWorkflowDiagnostics(page);
+    await expect(page.getByRole('region',{name:'持久失败摘要'})).toContainText('官方势力要求 1，有效 0（不足）');
+    await page.reload(); await openGameTools(page);
+  }
   server.control.world=JSON.stringify({worldCommands:[{type:'CreateOrganization',commandId:'port-office',evidence:'港务局负责码头维护',organization:{
     id:'port-office',kind:'government',name:'港务局',description:'管理港口',protagonistRelation:'未接触',relationHistory:[],
     keyNpcIds:[],currentTaskIds:[],lawfulPowers:['管理港口'],cases:[],administrativeAffairs:['修缮码头']}}],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[]});

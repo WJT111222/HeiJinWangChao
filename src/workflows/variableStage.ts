@@ -178,6 +178,7 @@ export class VariableStage {
                 attempt: draft.executionRevision,
                 storyRevision: draft.storyRevision,
                 errorCode: safe.code,
+                ...(failure instanceof AiError && failure.details?.cityScale ? { cityScale: failure.details.cityScale } : {}),
                 retryable: true,
               },
             ],

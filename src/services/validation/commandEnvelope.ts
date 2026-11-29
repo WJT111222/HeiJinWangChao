@@ -18,6 +18,7 @@ export function commandEnvelope(text: string) {
   return {
     text,
     commands: block.value.text,
+    description: full.ok ? full.value.description : undefined,
     hasDescription: full.ok && Boolean(full.value.description.trim()),
     formatWarning: !full.ok || !full.value.analysis.trim() || !full.value.description.trim(),
   };

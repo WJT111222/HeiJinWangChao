@@ -1,3 +1,4 @@
+import { CityScaleDiagnosticSchema } from './openingScale';
 import { ChatPending, ChatFreeze, sameChatFreeze } from './phoneChat';
 import { hasVisibleNarrative } from './storyContent';
 import { DeferredEventIdsSchema, UpdateSettlementSchema } from './updateSettlement';
@@ -59,7 +60,7 @@ const draftSchema = z.strictObject({
   legacyNotificationRecovery: LegacyNotificationRecoverySchema.optional(),
   failures: z.array(z.strictObject({
     stage: z.enum(['story', 'entities', 'variables', 'world']), attempt: CountSchema,
-    storyRevision: CountSchema, errorCode: TextSchema, retryable: z.boolean(),
+    storyRevision: CountSchema, errorCode: TextSchema, retryable: z.boolean(), cityScale: CityScaleDiagnosticSchema.optional(),
   })),
   // 正文被截断时已收到的原始输出（已隐藏凭证），供玩家点「续写正文」从断点接着写。可选字段：旧草稿没有它照常可用。
   storyWriting: StoryWritingSchema.optional(),

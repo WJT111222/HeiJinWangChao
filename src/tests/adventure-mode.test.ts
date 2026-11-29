@@ -1,3 +1,4 @@
+import { blueprintScaleConflict, openingPopulation, OpeningScaleSchema, scaleDifferences } from '../domain/openingScale';
 import { historyState } from './fixtures/history';
 import { adventureTextContracts } from '../prompts/adventureText';
 import { missingCityFramework } from '../domain/adventureCity';
@@ -14,7 +15,7 @@ import { SaveRepository } from '../services/storage/saveRepository';
 import { composePrompt } from '../prompts/composer';
 import { selectVariableDomains } from '../prompts/variableDomains';
 import { selectWorldDomains } from '../prompts/worldDomains';
-import { parsePartialEntities } from '../services/validation/partialOutputs';
+import { parsePartialEntities, parsePartialVariables } from '../services/validation/partialOutputs';
 import { parseWorld } from '../services/validation/aiOutputs';
 import { buildCreationState, newCreation } from '../ui/creation/model';
 import { defaultSettings, openingStageSettings } from '../ui/settings/model';
@@ -71,9 +72,10 @@ it('无模式旧档与显式探索的四个实际出站消息逐字相同',async
     expect(JSON.stringify(native.messages)).not.toMatch(/CITY_WORLDVIEW|CITY_PLAN|作为场外世界的执行者/);
   }
 });
-it('同一蓝图经三段，场外机构及陌生人物建档不授予接触，承接规划且重复实体隔离', async()=>{
-  const state={...game(),playMode:mode},draft=draftFor(state);
-  const person={...npc('chief'),name:'赵禾',onScene:false,affinity:0,relationshipText:'未接触'};
+it.each([false,true])('同一蓝图经三段，按实际实体和事件结算，手动规模 %s', async manual=>{
+  const scale = {government:1, business:1, gang:1, civil:0, coreNpc:1, worldEvent:1};
+  const state={...game(),playMode:manual ? {...mode,initialScale:scale} : mode},draft=draftFor(state);
+  const person={...npc('chief'), ...(manual ? {kind:'special',detailedBackground:'本地港务',activeGoals:[],habits:[],longTermMemories:[],offscreenTaskIds:[]} : {}),name:'赵禾',onScene:false,affinity:0,relationshipText:'未接触'};
   const {id,...fields}=person;
   const bureaucracy={...organizations[1],name:'市市场监管局',protagonistRelation:'未接触',relationHistory:[],keyNpcIds:[id]};
   const {id:orgId,...org}=bureaucracy;
@@ -89,7 +91,13 @@ it('同一蓝图经三段，场外机构及陌生人物建档不授予接触，�
   const scene=readyScene(withPeople,gameTime);
   for(const stage of ['story','entities','variables','world'] as const) {
     const assembled=await prompt(stage,state,stage==='entities' || stage==='story' ? draft:scene), context=sentContext(assembled.messages);
-    expect(context.CITY_WORLDVIEW).toBe(blueprint);
+    if (stage === 'story') {
+      expect(context.CITY_WORLDVIEW).toBeUndefined();
+      expect(JSON.stringify(assembled.messages)).not.toContain('旧港监管');
+    }
+    else expect(context.CITY_WORLDVIEW).toBe(blueprint);
+    if (!manual || stage === 'story') expect(context.CITY_INITIAL_SCALE).toBeUndefined();
+    else expect(context.CITY_INITIAL_SCALE).toMatchObject({targets:scale,current:{coreNpc:stage === 'entities' ? 0 : 1,worldEvent:0}});
     if(stage==='variables' || stage==='world') {
       expect(context.CITY_PLAN).toBe(plan); expect(context.SAVE_STATE).toMatchObject({organizations:{[orgId]:{name:org.name}},npc:{chief:{name:'赵禾'}}});
     }
@@ -102,9 +110,10 @@ it('同一蓝图经三段，场外机构及陌生人物建档不授予接触，�
   const settled=settleTurn(state,TurnDraftSchema.parse({...scene,world:{validation:'validated',storyRevision:1,candidateRevision:1,
     basedOnEntityRevision:1,basedOnVariableRevision:1,result:openingWorld},stageStatus:{...scene.stageStatus,world:'ready'}}),state.updatedAt);
   expect(settled.npc.chief.appearedInStory).toBeUndefined(); expect(settled.contactNpcIds).not.toContain(id);
+  if (manual) expect(openingPopulation(settled)).toEqual(scale);
   expect(settled.events['harbour-check']).toMatchObject({visibility:'hidden'});
   expect(settled.organizations['dock-guild'].kind).toBe('gang'); expect(settled.organizations.shipper.kind).toBe('business');
-  expect(settled.playMode).toEqual(mode); expect(state.organizations).toEqual({});
+  expect(settled.playMode).toEqual(state.playMode); expect(state.organizations).toEqual({});
   const repeated=await parsePartialEntities(envelope(commands),settled,draftFor(settled));
   expect(repeated.commands).toHaveLength(0);
   const ordinary=await parsePartialEntities(envelope('set npc[chief] = '+JSON.stringify(fields)),game(),draft);
@@ -132,12 +141,16 @@ it('数日无人介入的企业合作同时写入双边关系和隐藏事件，�
   expect(JSON.stringify(next.messages)).not.toContain('旧港监管');
 });
 it('同 ID 导入不能切换模式或覆盖蓝图，导出恢复保留确认原文', async()=>{
+  const mode = { kind: 'adventure' as const, cityWorldview: blueprint, initialScale: { government: 1, gang: 0 } };
   const repo=await SaveRepository.open('adventure-backup',new IDBFactory());
   try {
     const state=await repo.create({...game(),playMode:mode});
     const [entry]=await repo.exportBackup([state.saveId]); expect(entry.state.playMode).toEqual(mode);
     await expect(repo.compareBackup({...entry,state:{...entry.state,playMode:undefined}})).rejects.toThrow(/模式/);
     await expect(repo.compareBackup({...entry,state:{...entry.state,playMode:{kind:'adventure',cityWorldview:'另一个城市'}}})).rejects.toThrow(/模式/);
+    const altered = { ...entry.state, playMode: { ...mode, initialScale:{ government:2, gang:0 } } };
+    await expect(repo.compareBackup({...entry,state:altered})).rejects.toThrow(/初始规模/);
+    expect(() => validateVariableEdit(state,altered)).toThrow(/只读/);
     const portable=await parseBackup(await serializeBackup([entry],'test'));
     expect(portable.entries[0]).toMatchObject({ok:true,state:{playMode:mode}});
     const other=await SaveRepository.open('restored',new IDBFactory());
@@ -146,6 +159,7 @@ it('同 ID 导入不能切换模式或覆盖蓝图，导出恢复保留确认原
 });
 
 it('中途关闭与恢复、正文重做、原子提交重放、普通撤回和历史回溯保持同档模式',async()=>{
+  const mode = { kind: 'adventure' as const, cityWorldview: blueprint, initialScale: { government: 1, gang: 0 } };
   const factory=new IDBFactory(), name='adventure-lineage';
   let repo=await SaveRepository.open(name,factory);
   try {
@@ -206,6 +220,10 @@ it('初始设定中的亲属或旧识原文可以保留，不能借关系开通�
     const world=organizationWorld();
     world.worldCommands=parsed.commands;
     expect(parseWorld(JSON.stringify(world),state,readyScene(configureTurnStages(draft,{useEntityStage:false}),gameTime)).worldCommands).toHaveLength(1);
+    const later = {...historyState(1), playMode:state.playMode};
+    expect((await parsePartialEntities(envelope(cmd({})),later,draftFor(later))).commands).toHaveLength(0);
+    later.protagonist.background = setting;
+    expect((await parsePartialEntities(envelope(cmd({})),later,draftFor(later))).commands).toHaveLength(1);
     for(const fields of [{name:'陈林'},{relationshipText:'深交多年的朋友'},{affinity:1}]){
       expect((await parsePartialEntities(envelope(cmd(fields)),state,draft)).commands).toHaveLength(0);
       const original=parsed.commands[0];
@@ -307,4 +325,85 @@ it('只写在规划中的组织没有正式 ID；依赖未建档组织的场外�
     basedOnVariableRevision:1,validation:'validated',result:world},stageStatus:{...scene.stageStatus,world:'ready'}}),state.updatedAt);
   expect(settled.organizations).toEqual(state.organizations);
   expect(JSON.stringify(settled)).not.toContain('org-north');
+});
+
+it('规模只统计正式城市实体及主事件，空缺自主，零与边界有效', () => {
+  const state = game();
+  const specialist = { ...npc('chief'), kind:'special' as const, detailedBackground:'任职', activeGoals:[], habits:[], longTermMemories:[], offscreenTaskIds:[] };
+  state.npc = {chief:specialist, friend:{...specialist,id:'friend',identityKey:'family'}, clerk:npc('clerk')};
+  state.initialCompanionId = 'friend';
+  for (const org of organizations) state.organizations[org.kind] = {...org,id:org.kind};
+  const main = { ...event('harbour'), eventKind:'main' as const, actorRefs:[{kind:'organization' as const,id:'government'}] };
+  state.events = {harbour:main, branch:{...main,id:'branch',eventKind:'sub',parentEventId:'harbour'},
+    legacy:{...main,id:'legacy',eventKind:undefined}, personal:{...event('personal'),eventKind:'main'}};
+  expect(openingPopulation(state)).toEqual({government:1,business:1,civil:1,gang:1,coreNpc:1,worldEvent:1});
+  expect(scaleDifferences({}, state)).toEqual([]);
+  expect(scaleDifferences({gang:0,coreNpc:2,worldEvent:1},state)).toEqual([
+    {key:'gang',expected:0,actual:1},{key:'coreNpc',expected:2,actual:1}]);
+  expect(OpeningScaleSchema.safeParse({government:0}).success).toBe(false);
+  expect(OpeningScaleSchema.safeParse({government:32,coreNpc:64,worldEvent:24,gang:0}).success).toBe(true);
+  for (const scale of [{civil:33},{worldEvent:-1},{business:0.5}]) expect(OpeningScaleSchema.safeParse(scale).success).toBe(false);
+});
+
+it('原稿明确总数与生成阶段报告的冲突可恢复，自主项及普通回合不触发', async () => {
+  const scale = {business:0};
+  expect(blueprintScaleConflict('商业势力数量：3家。',scale)).toBe('business');
+  expect(blueprintScaleConflict('商业势力数量：0家。',scale)).toBeUndefined();
+  expect(blueprintScaleConflict('该行业将来可能有3家企业。',scale)).toBeUndefined();
+  const state = {...game(),playMode:{...mode,initialScale:scale}};
+  const reply = envelope('').replace(plan,'CITY_SCALE_CONFLICT business\n保留原稿');
+  await expect(parsePartialEntities(reply,state,draftFor(state))).rejects.toMatchObject({code:'city_scale_blueprint',details:{cityScale:{blueprintConflict:'business'}}});
+  await expect(parsePartialVariables(reply.replace('<接触者>[]</接触者>',''),state,draftFor(state))).rejects.toMatchObject({code:'city_scale_blueprint'});
+  expect((await parsePartialEntities(envelope(''),state,draftFor(state))).cityPlan).toBe(plan);
+  expect((await parsePartialEntities(reply,{...state,playMode:mode},draftFor(state))).cityPlan).toContain('CITY_SCALE_CONFLICT');
+  const regular = {...historyState(1),playMode:state.playMode};
+  const draft = draftFor(regular);
+  const withEntities = TurnDraftSchema.parse({...draft,entities:{validation:'structural',storyRevision:1,candidateRevision:1,
+    contactedNpcIds:[],result:{commands:[],rejectedSuggestions:[],unresolved:[]}},stageStatus:{...draft.stageStatus,entities:'ready'}});
+  const scene = readyScene(withEntities,regular.worldClock);
+  for (const stage of ['story','entities','variables','world'] as const) {
+    const wire = JSON.stringify((await prompt(stage,regular,scene)).messages);
+    expect(wire).not.toContain('CITY_INITIAL_SCALE');
+    expect(wire).not.toContain('旧港监管');
+  }
+});
+
+it('被隔离和仅在规划中的企业不能补足开局规模，复验拒绝已保存的就绪候选', async () => {
+  const state = {...game(),playMode:{...mode,initialScale:{business:1}},
+    organizations:{port:{ ...organizations[1],id:'port',kind:'government' as const,lawfulPowers:['港务管理'],cases:[],administrativeAffairs:['修缮'] }}};
+  const repo = await SaveRepository.open('scale-quarantine',new IDBFactory());
+  try {
+    await repo.create(state);
+    const original = await completeDraft(repo);
+    const conflicting = TurnDraftSchema.parse({...original,world:{...original.world,result:{...original.world!.result,unresolved:['CITY_SCALE_CONFLICT business']}}});
+    expect(()=>settleTurn(state,conflicting,state.updatedAt)).toThrow(/商业势力的指定数量与城市原稿冲突/);
+    const invalid = 'set organizations[ghost] = '+JSON.stringify({...organizations[3],keyNpcIds:['unknown']});
+    const { contactedNpcIds, cityPlan, ...rejected } = await parsePartialEntities(envelope(invalid),state,original);
+    expect(rejected.commands).toEqual([]);
+    expect(rejected.settlement?.skipped.length).toBeGreaterThan(0);
+    const draft = TurnDraftSchema.parse({...original,entities:{...original.entities,contactedNpcIds,result:rejected,cityPlan:cityPlan+'，计划建立一家企业'}});
+    expect(()=>settleTurn(state,draft,state.updatedAt)).toThrow(/商业势力要求 1，有效 0/);
+    await expect(repo.commitTurn(submission(original))).rejects.toThrow(/商业势力要求 1，有效 0/);
+    expect((await repo.loadGame(state.saveId)).state.journal).toEqual([]);
+  } finally {repo.close();}
+});
+
+it('普通回合可按既有清理命令减少开局指定的主事件，历史身份保留', async () => {
+  const repo = await SaveRepository.open('scale-after-opening',new IDBFactory());
+  try {
+    const state = historyState(1);
+    state.playMode = {...mode,initialScale:{worldEvent:1}};
+    state.organizations.port = {...organizations[1], id:'port'};
+    state.events.closed = {...event('closed'),eventKind:'main',status:'resolved',actorRefs:[{kind:'organization',id:'port'}],
+      startAt:gameTime,resolvedAt:gameTime,estimatedEndAt:gameTime,resolutionText:'港口检修已验收',outcome:'success',sourceTurnIds:['history-1']};
+    const entry = {state};
+    await repo.importBackup(entry,(await repo.compareBackup(entry)).confirmation);
+    const world = organizationWorld();
+    world.eventCommands.push({type:'DeleteEvent',commandId:'archive',eventId:'closed',expectedStatus:'resolved',reason:'检修完成',evidence:'已验收'});
+    const draft = await completeDraft(repo,{world,variables:await elapsedVariables(repo,'日常整理',600)});
+    const committed = await repo.commitTurn(submission(draft));
+    expect(openingPopulation(committed.state).worldEvent).toBe(0);
+    expect(committed.state.retiredEvents.closed.status).toBe('resolved');
+    expect(committed.state.playMode).toEqual(state.playMode);
+  } finally {repo.close();}
 });

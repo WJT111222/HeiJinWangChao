@@ -1,3 +1,4 @@
+import { scaleKeys, scaleLabels, type OpeningScale } from '../../domain/openingScale';
 import type { ReactNode } from 'react';
 import type { ArchiveLinks } from './OrganizationPanel';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -10,6 +11,9 @@ import type { ArchiveEvent } from './eventArchive';
 import { historyTimeLabel } from '../../domain/history/time';
 
 export type Selection={id:string;origin:'active'|'other'|'legacy'|'unassigned';stageId?:string};
+function InitialScaleSummary({scale}: {scale: OpeningScale}) {
+  return <p>开局指定数量 · {scaleKeys.flatMap(key => scale[key] === undefined ? [] : [scaleLabels[key] + ' ' + scale[key]]).join('、')}</p>;
+}
 function DesktopGroup({desktop,className="bg-goal",children}:{desktop:boolean;className?:string;children:ReactNode}) { return desktop ? <div className={className}>{children}</div> : <>{children}</>; }
 function EventTime({time,desktop}:{time:string;desktop:boolean}) {return desktop ? <time dateTime={time} title={time}>{dateTime(time)}</time> : dateTime(time);}
 function LongText({text,label}:{text?:string;label:string}) {
@@ -113,7 +117,8 @@ export function WorldEventsPanel({view,onOpenHistory,initialId,desktop=false,uiS
       <p>已结算 {view.organizations.length} 个组织、{view.npc.length} 位人物。查阅档案不改变角色知情。</p>
       <ul>{view.organizations.map(org => <li key={org.id}>{org.name} · {org.description}
         {org.keyNpcIds.length > 0 && <> · 相关人物 {org.keyNpcIds.map(id => names?.get(id) ?? id).join('、')}</>}</li>)}</ul>
-      <details><summary>查阅开局城市设定</summary><p style={{whiteSpace:'pre-wrap'}}>{view.playMode.cityWorldview}</p></details>
+      <details><summary>查阅开局城市设定</summary>
+        {view.playMode.initialScale && Object.keys(view.playMode.initialScale).length > 0 && <InitialScaleSummary scale={view.playMode.initialScale}/>}<p style={{whiteSpace:'pre-wrap'}}>{view.playMode.cityWorldview}</p></details>
     </details>}
     <div className="event-archive-layout">
       <section className="event-directory" aria-label="活动主事件目录"><DesktopGroup desktop={desktop} className="event-directory-tools"><h3>正在发展的主事件{desktop&&<small>{archive.active.length}</small>}</h3>

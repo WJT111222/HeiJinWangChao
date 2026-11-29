@@ -1,4 +1,4 @@
-import { missingCityFramework } from '../domain/adventureCity';
+import { OpeningCityError, validateOpeningCity } from '../domain/adventureCity';
 import { openingStageSettings } from '../ui/settings/model';
 import { DataError } from '../domain/common';
 import { fingerprint } from '../domain/commands';
@@ -148,8 +148,12 @@ export class WorldStage {
         });
         if (!preview && state.playMode?.kind === 'adventure' && draft.turnKind === 'opening') {
           const effective = projectTurn(state, next, [...result.worldCommands, ...result.taskCommands, ...result.eventCommands]);
-          const missing = missingCityFramework(effective);
-          if (missing) throw new AiError(`city_framework_${missing}`);
+          try { validateOpeningCity(effective, next.entities?.cityPlan, result.unresolved); }
+          catch (error) {
+            if (error instanceof OpeningCityError)
+              throw new AiError(error.reason, undefined, error.cityScale ? { cityScale: error.cityScale } : undefined);
+            throw error;
+          }
         }
         attempt.saving();
         input.onProgress?.('saving');
@@ -172,6 +176,7 @@ export class WorldStage {
                 attempt: draft.executionRevision,
                 storyRevision: draft.storyRevision,
                 errorCode: safe.code,
+                ...(error instanceof AiError && error.details?.cityScale ? { cityScale: error.details.cityScale } : {}),
                 retryable: ![
                   'configuration',
                   'credentials',

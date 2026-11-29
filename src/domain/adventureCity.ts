@@ -1,3 +1,5 @@
+import { DataError } from './common';
+import { describeScaleIssue, openingScaleIssue, type CityScaleDiagnostic } from './openingScale';
 import type { DomainCommand } from './commands';
 import type { GameState } from './state';
 
@@ -26,10 +28,25 @@ export function missingCityFramework(state: GameState) {
 }
 
 export const frameworkMessages = {
+  city_scale_mismatch: '开局规模未满足。请按差额补算场外，若上游已超额或需调整核心人物，请重做人物与实体，再重新生成下游。原存档和已选正文保留。',
+  city_scale_blueprint: '原稿与指定规模无法同时成立。请核对原稿后重做人物阶段；如需更改已锁定的设定，请在新存档调整并重新确认。',
   city_framework_both: '开局缺少有职责的官方机构和城市运作记录。请补算场外候选，也可重做人物与实体。',
   city_framework_government: '开局缺少有管辖范围或职责的官方机构。请补算场外候选，也可重做人物与实体。',
   city_framework_activity: '开局缺少组织人员、部门、业务、事务或有场外主体的任务与事件。请补算场外候选，也可重做人物与实体。',
 };
+
+export class OpeningCityError extends DataError {
+  constructor(readonly reason: keyof typeof frameworkMessages, readonly cityScale?: CityScaleDiagnostic) {
+    super(reason, frameworkMessages[reason] + describeScaleIssue(cityScale));
+  }
+}
+
+export function validateOpeningCity(projected: GameState, plan?: string, unresolved?: readonly string[]) {
+  const issue = openingScaleIssue(projected, plan, unresolved);
+  if (issue) throw new OpeningCityError('differences' in issue ? 'city_scale_mismatch' : 'city_scale_blueprint', issue);
+  const missing = missingCityFramework(projected);
+  if (missing) throw new OpeningCityError(`city_framework_${missing}`);
+}
 
 export function frameworkFailureMessage(code: string) {
   return Object.hasOwn(frameworkMessages, code) ? frameworkMessages[code as keyof typeof frameworkMessages] : undefined;
@@ -43,7 +60,7 @@ function sourcedRelationship(state: GameState, npc: CreatedNpc) {
   if (['未接触','尚未接触','未相识','陌生人','素未谋面','互不相识'].includes(quote)) return true;
   // Bind the relationship to a named, complete passage in the confirmed setup. Model-authored
   // evidence, NPC biography, the current Story and CITY_PLAN cannot grant contact privileges.
-  const sentences = [state.playMode.cityWorldview, state.protagonist.background ?? ''].flatMap(text => text.split(/[。！？!?；;\n]/u));
+  const sentences = [state.turnNumber === 0 ? state.playMode.cityWorldview : '', state.protagonist.background ?? ''].flatMap(text => text.split(/[。！？!?；;\n]/u));
   return quote.length > 0 && sentences.some(sentence => {
     const source = sentence.trim();
     return (source === quote && quote !== npc.name && quote.includes(npc.name)) ||
