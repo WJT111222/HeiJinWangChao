@@ -1,7 +1,10 @@
+import { historyState } from './fixtures/history';
+import { adventureTextContracts } from '../prompts/adventureText';
+import { missingCityFramework } from '../domain/adventureCity';
 import { expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { GameStateSchema, type GameState } from '../domain/state';
-import { createTurnDraft, rerollStory, TurnDraftSchema, type TurnDraft } from '../domain/drafts';
+import { configureTurnStages, createTurnDraft, startStageAttempt, rerollStory, TurnDraftSchema, type TurnDraft } from '../domain/drafts';
 import { settleTurn } from '../domain/turnCommit';
 import { validateVariableEdit } from '../domain/playerVariables';
 import { migrateSave } from '../services/storage/migrations';
@@ -146,7 +149,7 @@ it('中途关闭与恢复、正文重做、原子提交重放、普通撤回和�
   const factory=new IDBFactory(), name='adventure-lineage';
   let repo=await SaveRepository.open(name,factory);
   try {
-    await repo.create({...game(),playMode:mode});
+    await repo.create({...game(),playMode:mode,organizations:{port:{...organizations[1],id:'port',kind:'government',lawfulPowers:['港务管理'],cases:[],administrativeAffairs:['港口检修']}}});
     const opening=await completeDraft(repo);
     repo.close(); repo=await SaveRepository.open(name,factory);
     expect((await repo.loadDraft('save-a'))?.entities).toEqual(opening.entities);
@@ -165,4 +168,143 @@ it('中途关闭与恢复、正文重做、原子提交重放、普通撤回和�
     const restored=await repo.history.restore(preview.confirmation,'继续生活',true,true,true);
     expect(restored.state.playMode).toEqual(mode);
   } finally {repo.close();}
+});
+
+it.each([
+  {affinity:85}, {affinityConfirmed:true}, {relationshipText:'互相信赖的密友'}, {lastInteractionAt:gameTime},
+  {addressing:{npcToPlayer:'老友'}}, {knownInformation:[{text:'秘密',source:'主角',learnedAt:gameTime}]},
+  {memories:[{id:'secret',text:'主角透露了秘密',knowledgeKind:'observed',knowledgeSource:'现场',visibility:'npc_private',
+    createdAtGameTime:gameTime,sourceTurnIds:['current-0'],affectedEntityRefs:[{kind:'npc',id:'unknown'}]}]},
+  {kind:'special',detailedBackground:'在港务局任职',habits:[],activeGoals:[],offscreenTaskIds:[],longTermMemories:[
+    {id:'private',text:'隐含的互动记录',knowledgeKind:'observed',knowledgeSource:'当面',visibility:'npc_private',
+      sourceTurnIds:['current-0'],createdAtGameTime:gameTime,affectedEntityRefs:[{kind:'npc',id:'unknown'}]}]},
+])('客观建档隔离未经接触授权的字段 %o，保留同批合法人物',async patch=>{
+  const state={...game(),playMode:mode},draft=draftFor(state);
+  const command=(id:string,fields:object)=>{const {id:key,...profile}=npc(id);return 'set npc['+key+'] = '+JSON.stringify({
+    ...profile,name:id,onScene:false,affinity:0,relationshipText:'未接触',...fields});};
+  const parsed=await parsePartialEntities(envelope([command('unknown',patch),command('keeper',{})].join('\n')),state,draft);
+  expect(parsed.commands.map(c=>c.type==='CreateNpc' && c.npc.id)).toEqual(['keeper']);
+  expect(parsed.settlement?.skipped).toHaveLength(1);
+  expect(state.npc.unknown).toBeUndefined();
+  const {cityPlan,contactedNpcIds,...result}=parsed;
+  const next=TurnDraftSchema.parse({...draft,entities:{validation:'structural',storyRevision:1,candidateRevision:1,cityPlan,contactedNpcIds,result},stageStatus:{...draft.stageStatus,entities:'ready'}});
+  for(const stage of ['variables','world'] as const){
+    const context=sentContext((await prompt(stage,state,readyScene(next,gameTime))).messages);
+    expect(context.CITY_PLAN).toBeUndefined();
+    expect(context.ENTITY_CANDIDATE).toMatchObject([{npc:{id:'keeper'}}]);
+  }
+});
+
+it('初始设定中的亲属或旧识原文可以保留，不能借关系开通互动权限',async()=>{
+  for(const [setting,relation] of [['沈宁是主角的姐姐。','沈宁是主角的姐姐'],['沈宁：旧同事','旧同事']]){
+    const state={...game(),playMode:{kind:'adventure' as const,cityWorldview:setting}},draft=draftFor(state);
+    const {id,...profile}=npc('sen');
+    const cmd=(fields:object)=>'set npc['+id+'] = '+JSON.stringify({...profile,name:'沈宁',onScene:false,affinity:0,relationshipText:relation,...fields});
+    const parsed=await parsePartialEntities(envelope(cmd({})),state,draft);
+    expect(parsed.commands).toMatchObject([{npc:{relationshipText:relation,affinity:0,onScene:false}}]);
+    expect(parsed.contactedNpcIds).toEqual([]);
+    const world=organizationWorld();
+    world.worldCommands=parsed.commands;
+    expect(parseWorld(JSON.stringify(world),state,readyScene(configureTurnStages(draft,{useEntityStage:false}),gameTime)).worldCommands).toHaveLength(1);
+    for(const fields of [{name:'陈林'},{relationshipText:'深交多年的朋友'},{affinity:1}]){
+      expect((await parsePartialEntities(envelope(cmd(fields)),state,draft)).commands).toHaveLength(0);
+      const original=parsed.commands[0];
+      if(original.type!=='CreateNpc') throw Error('fixture');
+      world.worldCommands=[{...original,npc:{...original.npc,...fields}}];
+      expect(()=>parseWorld(JSON.stringify(world),state,readyScene(configureTurnStages(draft,{useEntityStage:false}),gameTime))).toThrow();
+    }
+  }
+});
+
+it('重新打开不完整的就绪草稿也不能绕过正式结算，原候选与正式档保留',async()=>{
+  const repo=await SaveRepository.open('stale-city',new IDBFactory());
+  try {
+    const state={...game(),playMode:mode};
+    await repo.create(state);
+    const draft=await completeDraft(repo);
+    await expect(repo.commitTurn(submission(draft))).rejects.toThrow(/缺少/);
+    expect((await repo.load(state.saveId)).journal).toEqual([]);
+    expect(await repo.loadDraft(state.saveId)).toEqual(draft);
+  }finally{repo.close();}
+});
+
+it('CITY_PLAN 服从候选版本、预览和最终时钟隔离，不作为世界事实提交',async()=>{
+  const state={...game(),playMode:mode};
+  const start=draftFor(state);
+  const {id,...profile}=npc('arrived');
+  const command='set npc['+id+'] = '+JSON.stringify({...profile,lastInteractionAt:'2026-10-18T15:00:00+08:00'});
+  const parsed=await parsePartialEntities(envelope(command).replace('[]</接触者>','["arrived"]</接触者>'),state,start);
+  const {cityPlan,contactedNpcIds,...result}=parsed;
+  expect(result.commands).toHaveLength(1);
+  const entities=TurnDraftSchema.parse({...start,entities:{storyRevision:1,candidateRevision:1,validation:'structural',cityPlan,contactedNpcIds,result},stageStatus:{...start.stageStatus,entities:'ready'}});
+  const scene=readyScene(entities,gameTime);
+  const read=async(stage:'variables'|'world',d:TurnDraft)=>sentContext((await prompt(stage,state,d)).messages);
+  expect((await read('variables',entities)).CITY_PLAN_BASIS).toMatchObject({status:'structural',entityRevision:1});
+  expect((await read('world',entities)).CITY_PLAN).toBeUndefined();
+  const world=await read('world',scene);
+  expect(world.CITY_PLAN_BASIS).toMatchObject({status:'withheld'});
+  expect(world.CITY_PLAN).toBeUndefined();
+  expect(world.ENTITY_CANDIDATE).toEqual([]);
+  expect(world.SAVE_STATE).not.toHaveProperty('npc.arrived');
+  const disabled=configureTurnStages(scene,{useEntityStage:false});
+  expect((await read('variables',disabled)).CITY_PLAN).toBeUndefined();
+  const restored=configureTurnStages(disabled,{useEntityStage:true});
+  expect((await read('variables',restored)).CITY_PLAN).toBe(plan);
+  const redone=startStageAttempt(restored,['entities']);
+  expect((await read('variables',redone)).CITY_PLAN).toBeUndefined();
+  expect((await read('variables',JSON.parse(JSON.stringify(redone)))).ENTITY_CANDIDATE).toBeUndefined();
+  expect(state.npc).not.toHaveProperty('arrived');
+});
+
+it('冒险和探索最终四段消息按模板和阶段分流',async()=>{
+  for(const turn of [0,1]){
+    const state=turn?historyState(turn):game();
+    const draft=draftFor(state),scene=readyScene(configureTurnStages(draft,{useEntityStage:false}),gameTime);
+    for(const stage of ['story','entities','variables','world'] as const){
+      const input=stage==='entities'?draft:scene;
+      const legacy=(await prompt(stage,state,input)).messages.map(m=>m.content).join('\n');
+      const adventure=(await prompt(stage,{...state,playMode:mode},input)).messages.map(m=>m.content).join('\n');
+      for(const {from,to} of adventureTextContracts){
+        if(legacy.includes(from)){expect(adventure).toContain(to);expect(adventure).not.toContain(from);}
+      }
+    }
+  }
+});
+
+it('诊断分别报告缺失的职责与城市运作，隔离的官方机构不能充数',async()=>{
+  const state={...game(),playMode:mode},draft=draftFor(state);
+  const {id,...org}=organizations[1];
+  const response=await parsePartialEntities(envelope('set organizations['+id+'] = '+JSON.stringify({
+    ...org,keyNpcIds:['missing-person'],lawfulPowers:['港务管理']})),state,draft);
+  expect(response.commands).toHaveLength(0);
+  expect(response.settlement?.skipped).toHaveLength(1);
+  const {cityPlan,contactedNpcIds,...result}=response;
+  const scene=readyScene({...draft,entities:{validation:'structural',storyRevision:1,candidateRevision:1,requestRevision:0,cityPlan,contactedNpcIds,result},
+    stageStatus:{...draft.stageStatus,entities:'ready'}},gameTime);
+  expect(sentContext((await prompt('world',state,scene)).messages).CITY_FRAMEWORK).toEqual({missing:'both'});
+  const office={...org,kind:'government' as const,id,lawfulPowers:['检验货单'],cases:[],administrativeAffairs:[]};
+  state.organizations[id]=office;
+  expect(missingCityFramework(state)).toBe('activity');
+  state.organizations[id]={...office,lawfulPowers:[],administrativeAffairs:['登记货船']};
+  expect(missingCityFramework(state)).toBe('government');
+  state.organizations[id]={...office,administrativeAffairs:['登记货船']};
+  expect(missingCityFramework(state)).toBeUndefined();
+});
+
+it('只写在规划中的组织没有正式 ID；依赖未建档组织的场外命令不能执行',async()=>{
+  const state=historyState(1);
+  state.playMode=mode;
+  const draft=draftFor(state);
+  const {cityPlan,contactedNpcIds,...result}=await parsePartialEntities(envelope('').replace(plan,'拟建北港公司（org-north）。'),state,draft);
+  const scene=readyScene({...draft,entities:{storyRevision:1,candidateRevision:1,requestRevision:0,validation:'structural',cityPlan,contactedNpcIds,result},
+    stageStatus:{...draft.stageStatus,entities:'ready'}},state.worldClock);
+  const context=sentContext((await prompt('world',state,scene)).messages);
+  expect(context.CITY_PLAN).toContain('org-north');
+  expect(context.SAVE_STATE).not.toHaveProperty('organizations.org-north');
+  expect(()=>parseWorld(JSON.stringify(organizationWorld([organizationUpdate('org-north',{operatingStatus:'投入运营'},state.revision)])),state,scene)).toThrow();
+  const world=parseWorld(JSON.stringify(organizationWorld()),state,scene);
+  const settled=settleTurn(state,TurnDraftSchema.parse({...scene,world:{storyRevision:1,candidateRevision:1,basedOnEntityRevision:1,
+    basedOnVariableRevision:1,validation:'validated',result:world},stageStatus:{...scene.stageStatus,world:'ready'}}),state.updatedAt);
+  expect(settled.organizations).toEqual(state.organizations);
+  expect(JSON.stringify(settled)).not.toContain('org-north');
 });

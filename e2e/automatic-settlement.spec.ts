@@ -4,9 +4,9 @@ import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { closeWorkflowSheet, openGameTools, openWorkflowDiagnostics, openStageRaw, openStageTab } from './helpers/gameLayout';
 
-async function seed(page: Page, remoteLocation = false, organization = false) {
+async function seed(page: Page, remoteLocation = false, organization = false, adventure = false) {
   await page.goto('/');
-  await page.evaluate(async ([remoteLocation, organization]) => {
+  await page.evaluate(async ([remoteLocation, organization, adventure]) => {
     const storage = '/src/services/storage/saveRepository.ts', fixtures = '/src/tests/fixtures/world.ts', drafts = '/src/domain/drafts.ts',
       configuration = '/src/services/ai/configuration.ts', gameFixtures = '/src/tests/fixtures/game.ts', credentials = '/src/services/ai/credentials.ts', settingsPath = '/src/ui/settings/model.ts';
     const { SaveRepository } = await import(storage), { worldState } = await import(fixtures), { createTurnDraft } = await import(drafts),
@@ -16,10 +16,11 @@ async function seed(page: Page, remoteLocation = false, organization = false) {
     config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: 'story' }; config.routes.entities = {mode:'independent',channelId:channel.id,modelId:'entities'}; config.routes.variables = { mode: 'independent', channelId: channel.id, modelId: 'variables' }; config.routes.world = { mode: 'independent', channelId: channel.id, modelId: 'world' };
     saveAiConfig(localStorage, config); new CredentialVault(sessionStorage, localStorage).set(channel.id, 'mock-auto-settlement-key');
     const state = worldState();
+    if (adventure) state.playMode = {kind:'adventure',cityWorldview:'旧港的港务局负责码头修缮。'};
     if (remoteLocation) state.locations.remote = { id: 'remote', name: '诊所' };
     if (organization) { const { organizations } = await import(gameFixtures); state.organizations['org-shop'] = { ...organizations[3], id: 'org-shop', name: '街口商行' }; }
     const repo = await SaveRepository.open(); try { await repo.create(state); await repo.saveDraft(createTurnDraft('save-a', 0, 'auto-opening', 'opening', ''), null); } finally { repo.close(); }
-  }, [remoteLocation, organization] as const);
+  }, [remoteLocation, organization, adventure] as const);
   await page.goto('/#game/save-a'); await page.reload(); await openGameTools(page);
 }
 async function stored(page: Page) { return page.evaluate(async () => { const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open(); try { return await repo.loadGame('save-a'); } finally { repo.close(); } }); }
@@ -505,4 +506,29 @@ test('文生图等待不阻断正式结算，跨标签重复通知和关闭开�
     expect(count).toBe(1);expect(await stored(page)).toEqual(saved);
     await second.close();
   }finally{releaseWorld();release();}
+});
+
+
+test('冒险空开局保留上游，刷新后补齐港务记录再正式结算',async({page})=>{
+  await seed(page,false,false,true);
+  const server=await mock(page);
+  const before=await stored(page);
+  await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
+  await expect.poll(async()=>(await stored(page)).draft.failures.at(-1)?.errorCode).toBe('city_framework_both');
+  const failed=await stored(page);
+  expect(failed.state).toEqual(before.state);
+  expect(server.calls).toEqual(['story','entities','variables','world']);
+  await page.reload();
+  await openGameTools(page);
+  expect((await stored(page)).draft).toEqual(failed.draft);
+  server.control.world=JSON.stringify({worldCommands:[{type:'CreateOrganization',commandId:'port-office',evidence:'港务局负责码头维护',organization:{
+    id:'port-office',kind:'government',name:'港务局',description:'管理港口',protagonistRelation:'未接触',relationHistory:[],
+    keyNpcIds:[],currentTaskIds:[],lawfulPowers:['管理港口'],cases:[],administrativeAffairs:['修缮码头']}}],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[]});
+  await page.getByRole('button',{name:'继续未完成阶段',exact:true}).click();
+  await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(1);
+  const completed=await stored(page);
+  expect(completed.state.organizations['port-office'].administrativeAffairs).toEqual(['修缮码头']);
+  expect(completed.state.journal).toHaveLength(1);
+  expect(completed.state.economy.cash).toBe(before.state.economy.cash-3000);
+  expect(server.calls).toEqual(['story','entities','variables','world','world']);
 });

@@ -271,6 +271,7 @@ test('冒险城市设定手填、AI 起草与扩写、清空、确认和刷新�
   await page.goto('/#create'); await page.reload();
   await expect(page.getByRole('radio',{name:/探索模式/})).toBeChecked();
   await page.getByRole('radio',{name:/冒险模式/}).check();
+  await expect(page.getByText(/关闭「场外与网络」会暂停/)).toBeVisible();
   for(let i=0;i<4;i++) await next(page);
   const city=page.getByRole('textbox',{name:'城市世界观',exact:true});
   const create=page.getByRole('button',{name:'确认并创建存档',exact:true});

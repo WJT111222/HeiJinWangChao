@@ -1,3 +1,4 @@
+import { missingCityFramework } from '../domain/adventureCity';
 import { frozenChatContext, phoneContext } from './phoneContext';
 import { checkEntityCommands, EntityDependencyError } from '../domain/entityCandidate';
 import { historyCatalogReason } from './historyCatalog';
@@ -94,10 +95,18 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
   const { variableGuideRaw, variableGuideRawTruncated, variableGuideReferences, ...story } = draft?.story ?? {};
   const original = input.state;
   const adventure = original.playMode?.kind === 'adventure' ? original.playMode : undefined;
-  const cityContext = adventure ? {
-    ...(input.mode === 'opening' && original.turnNumber === 0 ? { CITY_WORLDVIEW: adventure.cityWorldview } : {}),
-    ...(draft?.useEntityStage && (stage === 'variables' || stage === 'world') && draft.entities?.cityPlan ? { CITY_PLAN: draft.entities.cityPlan } : {}),
-  } : {};
+  const cityContext = adventure && input.mode === 'opening' && original.turnNumber === 0
+    ? { CITY_WORLDVIEW: adventure.cityWorldview } : {};
+  function cityPlan(stageBasis: 'structural' | 'effective' | 'preview', isolated = false) {
+    const candidate = draft?.useEntityStage && draft.entities;
+    if (!adventure || !candidate || !candidate.cityPlan) return {};
+    const withheld = stageBasis === 'preview' || isolated || Boolean(candidate.result.settlement?.skipped.length || candidate.result.rejectedSuggestions.length);
+    return {
+      CITY_PLAN_BASIS: { status: withheld ? 'withheld' : stageBasis, storyRevision: candidate.storyRevision,
+        entityRevision: candidate.candidateRevision, authority: 'planning_only' },
+      ...(!withheld ? { CITY_PLAN: candidate.cityPlan } : {}),
+    };
+  }
   const frozenChat = draft?.phoneFreeze ? draft.phonePending : undefined;
   const candidateStage = stage === 'variables' || stage === 'world';
   const selected = candidateStage && original.openingTimePending && draft
@@ -158,6 +167,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     const entities = stage === 'variables' && draft?.entities ? checkEntityCommands(state, draft, draft.entities.contactedNpcIds, draft.entities.result.commands) : state;
     return {
       ...cityContext,
+      ...(stage === 'variables' ? cityPlan('structural') : {}),
       ...(adventure && stage === 'entities' && input.mode === 'regular' ? {
         CITY_TIME_BASIS: { from:state.worldClock, requested:timePreflight(state,draft!.userInput).targetAt,
           policy:'结合已选正文的实际停止点做条件规划。申请时间只是意向，最终窗口由现场候选确定。' },
@@ -208,6 +218,9 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     const temporary = projection?.state ?? state;
     return {
       ...cityContext,
+      ...cityPlan(variablePending ? 'preview' : 'effective', Boolean(projection?.entities?.settlement?.skipped.length)),
+      ...(adventure && draft?.turnKind === 'opening' && !variablePending ?
+        { CITY_FRAMEWORK: { missing: missingCityFramework(temporary) ?? null } } : {}),
       TURN_CONTEXT: {
         turnId: draft!.turnId,
         turnKind: draft!.turnKind,

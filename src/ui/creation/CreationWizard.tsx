@@ -279,6 +279,7 @@ export function CreationWizard({
               ['adventure','冒险模式','从入局走向破局，在一个拥有完整社会格局、明暗势力与独立发展轨迹的动态世界中书写自己的人生。即使你尚未参与，世界也始终在运转。']] as const).map(([id,name,intro]) =>
               <label key={id} className="creation-mode-choice"><span><input type="radio" name="play-mode" checked={(form.playMode ?? 'exploration') === id}
                 onChange={() => change({ playMode: id, worldviewConfirmed: false })}/> {name}</span><small>{intro}</small></label>)}
+            {form.playMode === 'adventure' && <small>正式开局后可分别开关三个阶段。关闭「场外与网络」会暂停后台组织、任务和事件的自主更新。</small>}
           </fieldset>}
           {form.step === 1 && (mobile ? (
             <div className="form-grid">

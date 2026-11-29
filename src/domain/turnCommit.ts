@@ -1,3 +1,4 @@
+import { missingCityFramework, frameworkMessages } from './adventureCity';
 import { allowedOffscreenCommand, commandsForPhase } from './stageCommands';
 import { hasVisibleNarrative } from './storyContent';
 import { validateStageSettlement } from './events/stages';
@@ -5,7 +6,7 @@ import { deliverPhone } from './phone';
 import { historicalPerspective } from './timePreflight';
 import { z } from 'zod';
 import { projectTurn, projectTurnCandidates, preparedVariableCommands, variableCommandsForTurn } from './turnProjection';
-import { requireData } from './common';
+import { DataError, requireData } from './common';
 import type { DomainCommand } from './commands';
 import { TurnDraftSchema } from './drafts';
 import type { TurnDraft } from './drafts';
@@ -113,6 +114,10 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
       requireData(world[group].every(c => allowedOffscreenCommand(group,c.type,draft.turnKind)), 'STAGE_PERMISSION', '场外命令分组或回合权限无效');
   }
   const { state:projected, entities } = projectTurnCandidates(current, draft, world ? [...world.worldCommands, ...world.taskCommands, ...world.eventCommands] : []);
+  if (current.playMode?.kind === 'adventure' && draft.turnKind === 'opening') {
+    const missing = missingCityFramework(projected);
+    if (missing) throw new DataError('city_framework_' + missing, frameworkMessages[`city_framework_${missing}`]);
+  }
   if (world && !historicalPerspective(current, draft)) {
     const beforeWorld = projectTurn(current, draft);
     validateStageSettlement(beforeWorld, projected, draft.turnId, world.deferredEvents?.filter(id => beforeWorld.events[id]?.eventKind === 'sub'));

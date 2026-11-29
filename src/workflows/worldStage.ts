@@ -1,3 +1,4 @@
+import { missingCityFramework } from '../domain/adventureCity';
 import { openingStageSettings } from '../ui/settings/model';
 import { DataError } from '../domain/common';
 import { fingerprint } from '../domain/commands';
@@ -145,6 +146,11 @@ export class WorldStage {
           },
           stageStatus: { ...draft.stageStatus, world: preview ? 'preview' : 'ready' },
         });
+        if (!preview && state.playMode?.kind === 'adventure' && draft.turnKind === 'opening') {
+          const effective = projectTurn(state, next, [...result.worldCommands, ...result.taskCommands, ...result.eventCommands]);
+          const missing = missingCityFramework(effective);
+          if (missing) throw new AiError(`city_framework_${missing}`);
+        }
         attempt.saving();
         input.onProgress?.('saving');
         const saved = await this.repository.saveDraft(next, draft.draftRevision, attempt.signal, draft, lease);

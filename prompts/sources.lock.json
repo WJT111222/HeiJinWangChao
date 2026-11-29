@@ -1908,19 +1908,19 @@
       "origin": "project",
       "treatment": "project-authored",
       "sourcePath": "prompts/adventure/entities.md",
-      "sourceSha256": "836963275eb752ff50a6bc3d8f1fae61ddcef0668a0d84cc9b3ea12ad0f8f0a7"
+      "sourceSha256": "62c9ea504f1c077a18f9e66d2d081e9784a9fb019e8830dcf5be556b06c469c7"
     },
     "adventure/variables.md": {
       "origin": "project",
       "treatment": "project-authored",
       "sourcePath": "prompts/adventure/variables.md",
-      "sourceSha256": "96610078c05482f1bd7dd4855b344dc83ee94e6ccdd62634f69a193aac5506a0"
+      "sourceSha256": "1a20b12bbf62d5a42d155505815f1559dc46a2e90af117f181408ae11dcbbd12"
     },
     "adventure/world.md": {
       "origin": "project",
       "treatment": "project-authored",
       "sourcePath": "prompts/adventure/world.md",
-      "sourceSha256": "5e99c0f43c2b3215de08e08f1d4f37ca442c3c3261b56c9c76b5f1ef2afc9a0f"
+      "sourceSha256": "dda21ec15d296d0332eb85ec197106d8dbe60074951112bbc658079039e56568"
     }
   },
   "m5P6": {

@@ -831,6 +831,8 @@ export function GameScreen({
     : '';
   const desktopNotices = (
     <>
+      {state.playMode?.kind === 'adventure' && state.turnNumber > 0 && !useWorldStage &&
+        <p>场外与网络已关闭，本回合不会生成后台组织、任务和事件的自主变化。</p>}
       {hasWorkflowError && workflowError && errorSignature !== dismissedError && (
         <div className="wf-banner workflow-errors" data-level="err" role="alert">
           <span className="wf-banner-tag" aria-hidden="true">误</span>
