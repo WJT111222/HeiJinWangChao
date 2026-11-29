@@ -59,7 +59,8 @@ describe('PR-B 条件式单项天赋上下文', () => {
   });
 
   it('有天赋 Variables/World 完整请求保留通用与专属规则及已核对的入场提示', async () => {
-    // 人物阶段说明区分新建和重新接触；其余阶段的请求及天赋内容沿用原基线。
+    // 场外基线新增朋友圈规则、材料和命令；展开目录后旧命令结构与天赋内容一致。
+    // 人物阶段说明保留新建和重新接触的区别，现场阶段沿用原基线。
     const requests = [];
     for (const definition of talentDefinitions) {
       for (const stage of ['entities','variables', 'world'] as const) for (const mode of ['opening', 'regular'] as const) {
