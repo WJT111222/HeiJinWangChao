@@ -1,3 +1,4 @@
+import { entityDependencyReasons } from '../../domain/entityDependencyError';
 import { summaryNames } from '../../domain/memories/configuration';
 import { memorySteps } from '../../domain/memories/diagnostics';
 import { ErrorFeedbackDialog } from '../feedback/FeedbackForms';
@@ -101,7 +102,7 @@ export function RuntimeLogPanel({
                 {entry.expectedType && <small>期望类型：{entry.expectedType}</small>}
                 {entry.actualType && <small>实际类型：{entry.actualType}</small>}
                 {entry.validationRule && <small>校验规则：{ruleNames[entry.validationRule]}</small>}
-                {entry.domainRule && <small>{entry.commandIndex ? '命令' : '整批'}校验原因：{domainRuleNames[entry.domainRule]}{entry.relatedNpcId ? `（NPC：${entry.relatedNpcId}）` : ''}</small>}
+                {entry.domainRule && <small>{entry.commandIndex ? '命令' : '整批'}校验原因：{entry.dependencyReason ? entityDependencyReasons[entry.dependencyReason] : domainRuleNames[entry.domainRule]}{entry.relatedNpcId ? `（NPC：${entry.relatedNpcId}）` : ''}</small>}
                 {entry.relatedNpcId && !entry.domainRule && <small>相关 NPC：{entry.relatedNpcId}</small>}
                 {entry.variableStep && <small>处理步骤：{variableStepNames[entry.variableStep]}</small>}
                 {entry.worldRule && <small>世界校验：{entry.worldRule} · {worldRuleNames[entry.worldRule]}</small>}

@@ -1,5 +1,6 @@
+import { EntityDependencyError } from '../domain/entityDependencyError';
 import { frozenChatContext, phoneContext } from './phoneContext';
-import { checkEntityCommands, EntityDependencyError } from '../domain/entityCandidate';
+import { checkEntityCommands } from '../domain/entityCandidate';
 import { historyCatalogReason } from './historyCatalog';
 import { storyEventIndex } from '../domain/events/narration';
 import { stageResults } from '../domain/events/stages';

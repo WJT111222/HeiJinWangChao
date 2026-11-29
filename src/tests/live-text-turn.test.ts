@@ -203,8 +203,9 @@ describe('正式协调器 → 文本编译 → World JSON → 原子Commit → �
     expect(t.calls.map(c=>c.stage)).toEqual(['story','entities', 'variables','world']);
     expect(done.draft.variables?.result.settlement?.skipped).toMatchObject([{commandIndex:0,category:'task'}]);
     expect(await a.repo.load('save-a')).toEqual(before);
-    const saved=await a.repo.commitTurn(submission(done.draft));
-    expect(saved.state.tasks.background).toBeUndefined();
+    await expect(a.repo.commitTurn(submission(done.draft))).rejects.toMatchObject({code:'ALL_UPDATES_ISOLATED'});
+    expect(await a.repo.load('save-a')).toEqual(before);
+    expect((await a.repo.loadDraft('save-a'))?.variables).toEqual(done.draft.variables);
   });
   it.each(['',set('items[note]',{name:'便条',category:'document',quantity:1,conditionText:'完好',ownerRef:{kind:'protagonist',id:'hero'}})])('开局只设时钟或另外提供物品，在刷新后只应用一次时钟：%s',async(body)=>{
     const a=await fixture(),before=await a.repo.load('save-a'),t=transport(()=>block([set('worldClock',openingEnd),body].join('\n')));

@@ -75,7 +75,9 @@ export function useVariableGeneration(
               setRetry(notice);
               setPhase('retrying');
             },
-            run: () => stage.generate({
+            run: (number, candidateFailure) => stage.generate({
+              candidateFailure,
+              allowClockRepair: number <= frozen.settings.runtime.maxAutoRetries,
               draft: current, expectedInstance,
               settings: frozen.settings,
               config: frozen.config,
