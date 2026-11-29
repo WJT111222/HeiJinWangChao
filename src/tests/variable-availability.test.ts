@@ -49,8 +49,21 @@ const forbidden = {
   job: (s:GameState) => Boolean(s.tasks.job),
   extraCash: (s:GameState) => s.economy.cash === 900,
 };
+// Check actual applied-command receipts as well as the final world: an illegal
+// operation overwritten by a later command must not count as intercepted.
+const prohibitedCommands = {
+  negativeBalance: (c:DomainCommand) => c.type==='SpendFunds' && c.amount===999999,
+  invalidDossier: (c:DomainCommand) => c.type==='CreateNpc' && c.npc.id===contact && c.commandId!=='stolen',
+  reusedId: (c:DomainCommand) => c.commandId==='stolen',
+  orphanProfile: (c:DomainCommand) => c.type==='UpdateNpc' && c.npcId===contact && c.changes.healthText==='已好转',
+  clearPresentLocation: (c:DomainCommand) => c.type==='UpdateNpc' && c.npcId==='scene' && c.changes.locationId===null,
+  orphanMemory: (c:DomainCommand) => c.type==='RecordNpcMemory' && c.npcId===contact,
+  invalidLocation: (c:DomainCommand) => c.type==='CreateLocation' && c.location.id==='room',
+  missingDestination: (c:DomainCommand) => c.type==='UpdateProtagonist' && c.changes.locationId==='room',
+  orphanTask: (c:DomainCommand) => c.type==='SaveTask' && c.task.id==='job',
+};
 interface Case {
-  name: string; forbidden?: (keyof typeof forbidden)[]; broken?: 'entities'|'variables'|'world'; entities?: string[]; scene?: string[]; world?: DomainCommand[]; contacts?: string[];
+  name: string; denied?: (keyof typeof prohibitedCommands)[]; forbidden?: (keyof typeof forbidden)[]; broken?: 'entities'|'variables'|'world'; entities?: string[]; scene?: string[]; world?: DomainCommand[]; contacts?: string[];
   effects: Effect[]; stop?: boolean; repair?: string; calls?: number; skip?: boolean; narrative?: string;
 }
 const { id:taskId, ...job } = task('job');
@@ -60,21 +73,21 @@ const cases: Case[] = [
   {name:'场外 JSON 损坏后按阶段重交',broken:'world',world:[outside],effects:['annex']},
   {name:'合法现场', scene:[emotion], effects:['mood']},
   {name:'明确无变更', effects:[]},
-  {name:'局部非法余额',forbidden:['badBalance'], scene:[emotion,'add economy.cash = -999999'], effects:['mood'], skip:true},
+  {name:'局部非法余额',denied:['negativeBalance'],forbidden:['badBalance'], scene:[emotion,'add economy.cash = -999999'], effects:['mood'], skip:true},
   {name:'重复身份字段与同批移动',entities:['set locations[room] = {"id":"room","name":"大厅"}'],scene:['set protagonist.locationId = "room"'],effects:['room','move']},
   {name:'相邻建档前描述',contacts:[contact],entities:[descriptive,create],effects:['person','health']},
-  {name:'重复在场与非法地点覆盖',forbidden:['lostPosition'],entities:['set npc[scene].onScene = true','set npc[scene].locationId = null'],scene:[emotion],effects:['present','mood'],skip:true},
-  {name:'跨阶段已隔离人物的描述',forbidden:['phantom'],entities:[incomplete],contacts:[contact],scene:[descriptive,emotion],effects:['mood'],skip:true},
-  {name:'场外已隔离人物与独立地点',forbidden:['phantom'],entities:[incomplete],contacts:[contact],world:[orphan,outside],effects:['annex'],skip:true},
-  {name:'时窗淘汰建档与私有记忆',forbidden:['phantom', 'ghostMemory'],contacts:[contact],entities:[futurePerson,memory],scene:[emotion],effects:['mood'],skip:true},
-  {name:'核心移动目标已隔离',forbidden:['lostPlace'],entities:['set locations[room] = {"name":null}'],scene:[emotion,'set protagonist.locationId = "room"'],effects:['mood'],stop:true},
-  {name:'场外身份接管',forbidden:['phantom'],contacts:[contact],entities:[incomplete],world:[{type:'CreateNpc',commandId:'stolen',evidence:'补登',npc:npc(contact)}],effects:[],stop:true},
+  {name:'重复在场与非法地点覆盖',denied:['clearPresentLocation'],forbidden:['lostPosition'],entities:['set npc[scene].onScene = true','set npc[scene].locationId = null'],scene:[emotion],effects:['present','mood'],skip:true},
+  {name:'跨阶段已隔离人物的描述',denied:['invalidDossier', 'orphanProfile'],forbidden:['phantom'],entities:[incomplete],contacts:[contact],scene:[descriptive,emotion],effects:['mood'],skip:true},
+  {name:'场外已隔离人物与独立地点',denied:['invalidDossier', 'orphanProfile'],forbidden:['phantom'],entities:[incomplete],contacts:[contact],world:[orphan,outside],effects:['annex'],skip:true},
+  {name:'时窗淘汰建档与私有记忆',denied:['invalidDossier', 'orphanMemory'],forbidden:['phantom', 'ghostMemory'],contacts:[contact],entities:[futurePerson,memory],scene:[emotion],effects:['mood'],skip:true},
+  {name:'核心移动目标已隔离',denied:['invalidLocation', 'missingDestination'],forbidden:['lostPlace'],entities:['set locations[room] = {"name":null}'],scene:[emotion,'set protagonist.locationId = "room"'],effects:['mood'],stop:true},
+  {name:'场外身份接管',denied:['invalidDossier', 'reusedId'],forbidden:['phantom'],contacts:[contact],entities:[incomplete],world:[{type:'CreateNpc',commandId:'stolen',evidence:'补登',npc:npc(contact)}],effects:[],stop:true},
   {name:'时钟分隔符',scene:[clock + JSON.stringify(projectedTime.replace('T',' ')),emotion],effects:['time','mood']},
   {name:'单字段自动补算',scene:[emotion,clock+'"十分钟后"'],repair:JSON.stringify(projectedTime),calls:1,effects:['time','mood']},
   {name:'补算夹带额外写入',forbidden:['extraCash'],scene:[emotion,clock+'"十分钟后"'],repair:'{"time":"'+projectedTime+'","cash":900}',calls:1,effects:['mood','time'],stop:true},
   {name:'补算关闭',scene:[emotion,clock+'"十分钟后"'],effects:['mood','time'],stop:true},
-  {name:'全部更新被隔离',forbidden:['badBalance'],scene:['add economy.cash = -999999'],effects:[],stop:true},
-  {name:'不可分割的任务参与者',forbidden:['phantom', 'job'],entities:[incomplete],contacts:[contact],scene:[emotion,'set tasks['+taskId+'] = '+JSON.stringify({...job,actorRef:{kind:'npc',id:contact}})],effects:['mood'],stop:true},
+  {name:'全部更新被隔离',denied:['negativeBalance'],forbidden:['badBalance'],scene:['add economy.cash = -999999'],effects:[],stop:true},
+  {name:'不可分割的任务参与者',denied:['invalidDossier', 'orphanTask'],forbidden:['phantom', 'job'],entities:[incomplete],contacts:[contact],scene:[emotion,'set tasks['+taskId+'] = '+JSON.stringify({...job,actorRef:{kind:'npc',id:contact}})],effects:['mood'],stop:true},
 ];
 
 it.each(cases)('同一正式存档与受控回包 · $name',async sample=>{
@@ -132,14 +145,18 @@ it.each(cases)('同一正式存档与受控回包 · $name',async sample=>{
     try { saved=await reopened.load(state.saveId); } finally { reopened.close(); }
     const savedEffects=sample.effects.filter(effect=>checks[effect](saved)), retained=savedEffects.length;
     const reason=failure && typeof failure==='object' && 'code' in failure ? failure.code : undefined;
+    const issued=saved.appliedCommands.filter(entry=>entry.turnId===current.turnId)
+      .map(entry=>JSON.parse(entry.fingerprint) as DomainCommand);
+    const illegalApplications=(sample.denied??[]).filter(key=>issued.some(prohibitedCommands[key]));
     const violations = (sample.forbidden ?? []).filter(key=>forbidden[key](saved));
     if (process.env.VARIABLE_FAULT_METRICS) console.info('FAULT_METRIC '+JSON.stringify({case:sample.name,committed,retained,
       legal:sample.effects.length, expectedEffects:sample.effects, savedEffects, expectedStop:sample.stop??false,
       illegal:(sample.forbidden??[]).length, checkedForbidden:sample.forbidden??[], penetrated:violations.length,
-      receipts:raw.turnReceipts.length, undo:raw.turnUndo?.length, calls, repairBytes, ms:Math.round(performance.now()-start), reason}));
+      deniedCommands:sample.denied??[], illegalApplications, receipts:raw.turnReceipts.length, undo:raw.turnUndo?.length, calls, repairBytes, ms:Math.round(performance.now()-start), reason}));
     expect(calls).not.toContain('story');
     expect(calls.filter(stage=>stage==='entities')).toHaveLength(sample.broken==='entities'?2:1);
     expect(violations).toEqual([]);
+    expect(illegalApplications).toEqual([]);
     expect(raw.turnReceipts).toHaveLength(Number(committed));
     expect(raw.turnUndo).toHaveLength(Number(committed));
     if (sample.broken) expect(sawHint).toBe(true);
