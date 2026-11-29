@@ -7,7 +7,7 @@ import { CredentialVault } from '../../services/ai/credentials';
 import { AiError } from '../../services/ai/errors';
 import type { SaveRepository } from '../../services/storage/saveRepository';
 import { sendGroupChat } from '../../workflows/groupChat';
-import { expandBook } from '../../workflows/blackbook';
+import { expandBook, refreshBook } from '../../workflows/blackbook';
 import type { BookSource } from '../../domain/blackbook';
 import type { GroupAction } from '../../domain/phoneGroup';
 import { sendPrivateChat } from '../../workflows/phoneChat';
@@ -191,6 +191,7 @@ export function usePrivateChat(
     send,
     group,
     book,
+    refreshBook: () => run('blackbook-refresh', (guard) => refreshBook(repository, guard, input())),
     books: repository.books,
     abandon,
     peer,

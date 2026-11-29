@@ -6,6 +6,7 @@ import { loanReminderDays, upcomingLoans } from './phoneView';
 
 const prefix = 'heijin.phone.loan-read.v1:';
 const messagePrefix = 'heijin.phone.message-read.v1:';
+const bookPrefix = 'book-feed:';
 const volatileReads = new Set<string>();
 const changed = 'heijin-phone-read';
 
@@ -43,10 +44,8 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
         .sort((a, b) => Date.parse(b.message.at) - Date.parse(a.message.at)),
     [state],
   );
-  const topics = useMemo(
-    () => bookSources(state, instance).topics.filter((s) => s.related),
-    [state, instance],
-  );
+  const bookTopics = useMemo(() => bookSources(state, instance).topics, [state, instance]);
+  const topics = bookTopics.filter((s) => s.related);
   const moments = useMemo(() => {
     if (preferences?.momentsEnabled === false) return [];
     return (state.phone.moments ?? []).flatMap(post => {
@@ -85,6 +84,17 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
   );
   const unreadTopics = topics.filter((s) => !seen(prefix + s.key));
   const unreadMoments = moments.filter(row => !seen(prefix + row.key));
+  function markRead(...keys: string[]) {
+    for (const id of keys) {
+      const key = id.startsWith(messagePrefix) ? id : prefix + id;
+      try {
+        localStorage.setItem(key, '1');
+      } catch {
+        volatileReads.add(key);
+      }
+    }
+    window.dispatchEvent(new Event(changed));
+  }
   return {
     moments, unreadMoments,
     messages,
@@ -92,19 +102,14 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
     unread,
     topics,
     unreadTopics,
+    newBookPosts: bookTopics.some((topic) => !seen(prefix + bookPrefix + topic.key)),
+    markBookRead(keys: string[]) {
+      const unread = keys.map((key) => bookPrefix + key).filter((key) => !seen(prefix + key));
+      if (unread.length) markRead(...unread);
+    },
     unreadCount: unreadMessages.length + unread.length + unreadTopics.length + unreadMoments.length,
     loans,
     reminders,
-    markRead(...keys: string[]) {
-      for (const id of keys) {
-        const key = id.startsWith(messagePrefix) ? id : prefix + id;
-        try {
-          localStorage.setItem(key, '1');
-        } catch {
-          volatileReads.add(key);
-        }
-      }
-      window.dispatchEvent(new Event(changed));
-    },
+    markRead,
   };
 }

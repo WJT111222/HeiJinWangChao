@@ -216,6 +216,6 @@ UpdateNpc新增phoneContact/usualLocations、特殊人物detailedBackground/habi
 
 **后宫家庭事务**：Variables 的正式文本路径是 `set harem.changes = [...]`，编译为 `ApplyHaremChanges`。子女建档与家庭关系共用结算，现役正宫在整组变更后验证。World 不能写 `ApplyHaremChanges`；它只读家庭事实，并可用 `ApplyHaremBackground`（changes 仅含 plan、pair、overview）推进离场成员的计划、离场成员之间的关系和家庭总体局势，不碰在场成员和本回合 Variables 已写的同一项。地位、加入退出、妊娠、子女与亲子知情只属于 Variables。
 
-普通回合的场外与网络阶段可通过 `worldCommands` 提交零到五条 `SeedTopic`。每条提供公开标题、概要、是否与主角有关、过期时间和可选来源事件 ID。热榜只展示关联现存主事件的有效公开种子。场外阶段根据剧情判断信息是否已经公开；主角私下获知的详情不能据此登榜。同一主事件只展示最新公开种子的标题与概要。开局和回顾往事不加载此命令。帖子、评论与楼中楼仅在玩家打开时由手机模型展开，存入本机缓存。
+普通回合的场外与网络阶段可通过 `worldCommands` 提交零到五条 `SeedTopic`，参考 `TIME_WINDOW` 的游戏时间跨度决定数量。每条提供公开标题、概要、是否与主角有关、过期时间和可选来源事件 ID。热榜只展示关联现存主事件的有效公开种子。场外阶段根据剧情判断信息是否已经公开；主角私下获知的详情不能据此登榜。同一主事件只展示最新公开种子的标题与概要。开局和回顾往事不加载此命令。帖子、评论与楼中楼在玩家打开话题时按需展开，或由玩家手动刷新另生成一批，两者均存入本机缓存。
 
 **朋友圈**：在场外与网络阶段的 `worldCommands` 中，`PublishMoment` 发布动态，`LikeMoment` 添加 NPC 点赞，`CommentMoment` 写入 NPC 评论。按本回合游戏时间窗口执行，引用不存在或越界的单条命令按部分结算隔离。开关关闭或回顾往事时不提供这三条命令。

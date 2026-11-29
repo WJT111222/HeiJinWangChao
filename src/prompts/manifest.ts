@@ -27,6 +27,7 @@ const ModuleSchema = z.strictObject({
     'memory-task',
     'protocol-compatibility',
     'creation-action',
+    'phone-action',
     'never',
   ]),
   permanent: z.boolean(),
@@ -60,6 +61,7 @@ const ModuleSchema = z.strictObject({
     'variable_group',
     'memory',
     'compatibility',
+    'phone',
     'planning',
     'documentation',
     'example',
@@ -154,13 +156,14 @@ export const PromptManifestSchema = z
             !module.reorderable,
           `${module.id} 非注入项不能具备运行配置`,
         );
-      } else if (module.activation === 'creation-action') {
+      } else if (module.activation === 'creation-action' || module.activation === 'phone-action') {
+        const creation = module.activation === 'creation-action';
         check(
           module.kind === 'prompt' && module.messageRole === 'system' &&
-            module.category === 'creation' && module.orderGroup === 'creation' &&
+            module.category === (creation ? 'creation' : 'phone') && module.orderGroup === (creation ? 'creation' : 'shared') &&
             !module.applicableStages.length && !module.modes.length &&
             !module.configurable && !module.reorderable,
-          `${module.id} 创角资源只能由按钮直接加载`,
+          `${module.id} 操作提示词只能由对应入口直接加载`,
         );
       } else {
         check(

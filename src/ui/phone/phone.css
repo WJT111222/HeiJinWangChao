@@ -342,6 +342,8 @@
 .ph-invite input:not([type=checkbox]) { min-width:0; flex:1; }
 .ph-members,.ph-feed { padding:.8rem; }
 .ph-members,.ph-feed small { color:var(--muted); }
+.ph-book-refresh { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.ph-book-new { color:var(--gold); font-size:.75rem; white-space:nowrap; }
 .ph-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; align-items:start; }
 .ph-cards button { min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:.7rem; padding:0; text-align:left; background:var(--os-card); }
 .ph-cards span,.ph-cards small,.ph-feed li small { display:block; padding:.35rem .5rem; }

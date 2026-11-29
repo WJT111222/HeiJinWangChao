@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CountSchema, GameTimeSchema } from './common';
+import { isCustomCityId, openingCity, openingCityIdentity } from './openingCity';
 import { eventCacheVersion } from './phoneTopic';
 import type { GameState } from './state';
 
@@ -37,6 +38,30 @@ export interface BookSource {
   related: boolean;
   at: string;
 }
+
+export function bookRefreshScope(state: GameState, instance: string | null) {
+  return {
+    saveId: state.saveId,
+    version: JSON.stringify([
+      state.createdAt, instance, state.revision, state.npcManagementRevision ?? 0, state.worldClock,
+    ]),
+  };
+}
+
+export function bookCity(state: GameState) {
+  const seen = new Set<string>();
+  let place = state.locations[state.protagonist.locationId];
+  let area: string | undefined;
+  while (place && place.id !== 'china' && !seen.has(place.id)) {
+    if (openingCity(place.id) || isCustomCityId(place.id)) return place.name;
+    seen.add(place.id);
+    area = place.name;
+    if (!place.parentId) break;
+    place = state.locations[place.parentId];
+  }
+  return openingCityIdentity(state)?.name ?? (seen.size > 1 ? area : undefined);
+}
+
 export function bookSources(state: GameState, instance: string | null) {
   function source(
     topic: GameState['phone']['topics'][number],
