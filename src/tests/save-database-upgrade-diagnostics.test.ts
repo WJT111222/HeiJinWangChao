@@ -52,9 +52,14 @@ it('captures the error from an upgrade transaction whose asynchronous request fa
 
 it('keeps an unknown embedded legacy note without preventing the database upgrade', async () => {
   const fixture = structuredClone(storageHistory.find(item => item.label === 'saves-234641d2')!);
-  const row = fixture.stores.find(store => store.name === 'saveControls')!.rows[0];
-  const control = row.value as Record<string, unknown>;
+  const { rows } = fixture.stores.find(store => store.name === 'saveControls')!;
+  const control = rows[0].value as Record<string, unknown>;
+  const validNote = control.oracleNote;
   control.oracleNote = { format: 'unknown', text: '仍可从旧记录恢复' };
+  rows.push(
+    { key: 'save-b', value: { ...control, saveId: 'save-b', oracleNote: validNote } },
+    { key: 7, value: { ...control, saveId: 7, oracleNote: validNote } },
+  );
   const factory = new IDBFactory();
   await installHistoricalDatabase(fixture, factory);
   const repo = await SaveRepository.open(fixture.name, factory);
@@ -63,7 +68,9 @@ it('keeps an unknown embedded legacy note without preventing the database upgrad
     expect((await repo.readOracleNote('save-a')).note).toBeNull();
     const db = await request(factory.open(fixture.name));
     try {
+      expect(await request(db.transaction('oracleNotes').objectStore('oracleNotes').get('save-b'))).toMatchObject({ note: validNote });
       expect(await request(db.transaction('saveControls').objectStore('saveControls').get('save-a'))).toEqual(control);
+      expect(await request(db.transaction('saveControls').objectStore('saveControls').get(7))).toEqual(rows[2].value);
       await transaction(db, ['saveControls'], 'readwrite', async tx => {
         const current = await readControl(tx, 'save-a');
         await writeControl(tx, { ...current!, input: '正常写入' });

@@ -8,7 +8,7 @@ import { installHistoricalDatabase, storageHistory } from './fixtures/storageHis
 
 it('covers every recorded historical structure version in the captured database history', () => {
   expect([...new Set(storageHistory.filter(item => item.kind === 'saves').map(item => item.version))])
-    .toEqual(Array.from({ length: 13 }, (_, i) => i + 1));
+    .toEqual(Array.from({ length: saveDatabaseVersion }, (_, i) => i + 1));
   expect(storageHistory.filter(item => item.kind === 'worldbook').map(item => item.version))
     .toEqual(Array.from({ length: 4 }, (_, i) => i + 1));
 });

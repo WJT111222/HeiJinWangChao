@@ -1,4 +1,4 @@
-import captured from './storage-history.json';
+import captured from './storage-history.json' with { type: 'json' };
 
 export interface HistoricalStore {
   name: string;

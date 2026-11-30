@@ -1,7 +1,7 @@
-import type { UpgradeProgress } from './saveDatabaseOpen';
 import { z } from 'zod';
 import { IdSchema } from '../../domain/common';
 import { request } from './idb';
+import type { UpgradeProgress } from './saveDatabaseOpen';
 
 export const oracleStore = 'oracleNotes';
 const Note = z.strictObject({ id: z.uuid(), text: z.string().max(100000), once: z.boolean() });
@@ -46,7 +46,7 @@ export function createOracleStore(db: IDBDatabase, tx: IDBTransaction, progress?
         const { oracleNote, ...control } = cursor.value;
         const note = Note.safeParse(oracleNote);
         // Preserve an unreadable or unbound note in its original record for raw recovery.
-        if (control.saveId === cursor.primaryKey && note.success) {
+        if (control.saveId === cursor.primaryKey && IdSchema.safeParse(control.saveId).success && note.success) {
           notes.add(Sheet.parse({ saveId: control.saveId, version: crypto.randomUUID(), note: note.data, history: [note.data.text] }));
           cursor.update(control);
         }

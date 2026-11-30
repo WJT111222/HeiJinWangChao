@@ -87,3 +87,20 @@ test('旧纸条的未知格式不会中止整库升级', async ({ page }) => {
   expect(await readDatabase(page, { name: fixture.name, store: 'saveControls', key: row.key }))
     .toEqual({ version: process.env.STORAGE_BASELINE ? fixture.version : saveDatabaseVersion, value: control });
 });
+
+test('首页诊断同时显示升级回调异常和打开失败', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = IDBObjectStore.prototype.createIndex;
+    IDBObjectStore.prototype.createIndex = function (name, keyPath, options) {
+      if (this.name === 'imageJobs' && name === 'subject') throw new TypeError('测试：无法创建图片索引');
+      return original.call(this, name, keyPath, options);
+    };
+  });
+  await page.goto('/');
+  const diagnostics = page.locator('details').filter({ hasText: '存档库诊断' });
+  await diagnostics.locator('summary').click();
+  await expect(diagnostics.getByText('AbortError', { exact: false }).first()).toBeVisible();
+  await expect(diagnostics.getByText(`0 → ${saveDatabaseVersion}`, { exact: true }).first()).toBeVisible();
+  await expect(diagnostics.getByText('imageJobs.subject · 检查或创建索引', { exact: true }).first()).toBeVisible();
+  await expect(diagnostics.getByText('TypeError · 测试：无法创建图片索引', { exact: true }).first()).toBeVisible();
+});
