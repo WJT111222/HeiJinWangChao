@@ -12,7 +12,7 @@ import { parseVariablePath } from '../../parsers/variableText';
 import { variableStatements } from '../../parsers/variableText/isolation';
 import type { VariableStatement } from '../../parsers/variableText/isolation';
 import { AiError } from '../ai/errors';
-import { checkOpeningScaleReport, cityPlanFor, entityEnvelope, validateEntityStatements, parseVariables, validateVariableStatements, validateWorldCandidate, worldJson } from './aiOutputs';
+import { cityPlanFor, entityEnvelope, validateEntityStatements, parseVariables, validateVariableStatements, validateWorldCandidate, worldJson } from './aiOutputs';
 import { worldValidationError } from './worldDiagnostics';
 import { commandEnvelope } from './commandEnvelope';
 import { BatchBasisFailure, isolateUpdates, settlementField, structuredRefs } from './updateIsolation';
@@ -253,7 +253,6 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   phase: 'combined' | 'scene' | 'entities', contacts: readonly string[] = []) {
   const envelope = commandEnvelope(text);
   if (!envelope) throw new AiError('variable_text_syntax', undefined, { variableStep: 'envelope', fieldPath: 'text.block_structure' });
-  if (phase === 'scene' && envelope.description) checkOpeningScaleReport(state, envelope.description);
   const statements = variableStatements(envelope.text);
   if (!statements.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands', fieldPath: `text.${statements.error.code}` });
   const hasLooseBalanceChange = statements.value.some(unit =>

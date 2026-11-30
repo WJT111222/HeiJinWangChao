@@ -1,4 +1,3 @@
-import { blueprintScaleConflict, scaleLabels } from '../../domain/openingScale';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { completeCreation } from '../../services/ai/creationCompletion';
 import type { CreationCompletionInput } from '../../services/ai/creationCompletion';
@@ -20,7 +19,7 @@ function inputFor(field: Field, form: Creation): CreationCompletionInput | undef
   const person = { name, age, gender };
   switch (field) {
     case 'worldview':
-      if (form.playMode !== 'adventure' || form.worldviewConfirmed) return;
+      if (form.playMode !== 'adventure') return;
       return { kind: field, action: form.cityWorldview?.trim() ? 'expand' : 'draft', person, cityName: creationCityName(form),
         cityDescription: form.city === 'custom' ? [form.customCity?.region, form.cityIntro].filter(Boolean).join(' · ') : cities.find(city => city.id === form.city)?.description ?? '',
         era: form.openingTimePending ? '由玩家开局设定决定，默认现代中国' : form.worldClock,
@@ -100,11 +99,6 @@ export function useCreationCompletion(
 
   function changeForm(next: Creation) {
     // Capture user writes synchronously, including edits that return to the old value before React renders.
-    const { step: previousStep, worldviewConfirmed: previousConfirmation, ...previous } = latest.current;
-    const { step: nextStep, worldviewConfirmed: nextConfirmation, ...fields } = next;
-    void previousStep; void nextStep;
-    if (previousConfirmation && nextConfirmation && JSON.stringify(previous) !== JSON.stringify(fields))
-      next = { ...next, worldviewConfirmed: false };
     if (statuses.worldview && 'error' in statuses.worldview &&
         basisFor(latest.current, inputFor('worldview', latest.current)) !== basisFor(next, inputFor('worldview', next)))
       setStatuses(current => ({ ...current, worldview: undefined }));
@@ -136,14 +130,7 @@ export function useCreationCompletion(
         skillsSource: 'manual',
         professionLongTermImpact: result.fields.professionLongTermImpact,
       });
-      else if (result.kind === 'worldview') {
-        const conflict = blueprintScaleConflict(result.text, current.initialScale);
-        if (conflict) {
-          status = { error: scaleLabels[conflict] + '的指定数量与原稿冲突。原稿已保留，请调整数量或修改设定后重新生成。' };
-          return;
-        }
-        changeForm({ ...current, cityWorldview: result.text, worldviewConfirmed: false });
-      }
+      else if (result.kind === 'worldview') changeForm({ ...current, cityWorldview: result.text });
       else if (result.kind === 'background') changeForm({ ...current, background: result.text });
       else if (result.kind === 'city') {
         if (cityIntroTooLong(result.text)) { status = { error: `生成的介绍超过 ${openingCityIntroLimit} 字，请重试或手动精简。` }; return; }

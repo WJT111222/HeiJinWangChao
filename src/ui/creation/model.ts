@@ -1,4 +1,4 @@
-import { blueprintScaleConflict, OpeningScaleSchema } from '../../domain/openingScale';
+import { OpeningScaleSchema } from '../../domain/openingScale';
 import { z } from 'zod';
 import { pendingOpeningClock } from '../../domain/openingTime';
 import { IdSchema, GameTimeSchema, requireData, DataError } from '../../domain/common';
@@ -206,8 +206,6 @@ export const creationCityName = (form: Pick<Creation, 'city' | 'customCity'>) =>
 export function buildCreationState(form: Creation, settings: Settings) {
   for (let i = 1; i <= 4; i++) validateStep(form, i);
   const city = creationCityChoice(form);
-  if (form.playMode === 'adventure') requireData(form.worldviewConfirmed && form.cityWorldview?.trim(), 'WORLDVIEW_REQUIRED', '请先确认城市世界观，再开始初始化。');
-  if (form.playMode === 'adventure') requireData(!blueprintScaleConflict(form.cityWorldview ?? '', form.initialScale), 'CITY_SCALE_CONFLICT', '请先协调初始规模和城市原稿，再确认开局。');
   const companion = form.hasCompanion
     ? SpecialNpcSchema.parse({
         id: 'companion',
@@ -266,7 +264,7 @@ export function buildCreationState(form: Creation, settings: Settings) {
   return GameStateSchema.parse({
     ...state,
     playMode: form.playMode === 'adventure'
-      ? { kind: 'adventure', cityWorldview: form.cityWorldview, ...(form.initialScale && Object.keys(form.initialScale).length ? { initialScale: form.initialScale } : {}) }
+      ? { kind: 'adventure', cityWorldview: form.cityWorldview ?? '', ...(form.initialScale && Object.keys(form.initialScale).length ? { initialScale: form.initialScale } : {}) }
       : { kind: 'exploration' },
     openingInitializationPending: true,
     ...(form.openingTimePending ? { openingTimePending: true } : {}),

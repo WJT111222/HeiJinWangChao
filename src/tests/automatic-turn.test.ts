@@ -1,3 +1,4 @@
+import { sentContext } from './fixtures/contextAssertions';
 import { requestInspections } from '../services/ai/inspection';
 import { previewRoute } from '../prompts/preview';
 import { windowRisk } from '../prompts/budgetInspection';
@@ -61,85 +62,69 @@ async function run(value: ReturnType<typeof server>, options = setup()) {
   return generateAndSettleTurn(value.runner, repo, { ...options, draft }, { check: () => undefined, onSettling: () => undefined });
 }
 describe('真实协调器→自动正式结算→等待玩家', () => {
-  it('冒险开局全局开关全关仍依次初始化；场外失败后复用冻结规划并只提交一次', async () => {
+  it('真实场外格式失败可继续，空城市候选正常结算', async () => {
     repo.close();
     repo=await SaveRepository.open('adventure-auto',new IDBFactory());
     const playMode={kind:'adventure' as const,cityWorldview:'旧港藏书馆正在扩建。'};
     await repo.create({...worldState(),playMode});
-    await repo.saveDraft(createTurnDraft('save-a',0,'opening','opening','',true,true,true),null);
+    await repo.saveDraft(createTurnDraft('save-a',0,'opening','opening',''),null);
     const options=setup(), captured=new Map<string,string>();
-    Object.assign(options.settings.runtime,{useEntityStage:false,useVariableStage:false,useWorldStage:false,failureAutoRetry:false});
-    let supplement = false;
-    const response = () => worldResult(supplement ? [{type:'CreateOrganization',commandId:'city-port',evidence:'蓝图中的旧港建设',
-      organization:{...organizations[1],kind:'government',id:'port',name:'港务局',lawfulPowers:['港务管理'],cases:[],
-        administrativeAffairs:['建设藏书馆'],relationHistory:[]}}] : []);
-    const value=server((stage,wire)=>captured.set(stage,wire),response); value.setBad(true);
+    const value=server((stage,wire)=>captured.set(stage,wire));
+    value.setBad(true);
     await expect(run(value,options)).rejects.toMatchObject({code:'invalid_json'});
     expect((await repo.load('save-a')).turnNumber).toBe(0);
-    expect((await repo.loadDraft('save-a'))?.entities?.cityPlan).toBe('在场人物无变化');
+    const saved = (await repo.loadDraft('save-a'))!;
+    expect(saved.entities?.cityPlan).toBe('在场人物无变化');
     value.setBad(false);
-    const upstream=(await repo.loadDraft('save-a'))!;
-    await expect(run(value,options)).rejects.toMatchObject({code:'city_framework_both'});
-    const failed=await repo.loadGame('save-a');
-    expect(failed.state.journal).toHaveLength(0);
-    expect(failed.draft?.entities).toEqual(upstream.entities);
-    expect(failed.draft?.variables).toEqual(upstream.variables);
-    expect(failed.draft?.stageStatus.world).toBe('failed');
-    expect(failed.draft?.failures.at(-1)).toMatchObject({stage:'world',errorCode:'city_framework_both',retryable:true});
-    supplement=true; const count=value.calls.length;
     const recovered=await run(value,options);
-    expect(value.calls.slice(count)).toEqual(['world']);
-    expect(recovered.committed?.state).toMatchObject({turnNumber:1,playMode,economy:{cash:7000}});
-    expect([...captured.keys()]).toEqual(['story','entities','variables','world']);
+    expect(value.calls).toEqual(['story','entities','variables','world','world']);
+    expect(recovered.outcome.draft.entities).toEqual(saved.entities);
+    expect(recovered.outcome.draft.variables).toEqual(saved.variables);
+    expect(recovered.committed?.state).toMatchObject({turnNumber:1,playMode,economy:{cash:7000},organizations:{}});
     expect(captured.get('story')).not.toContain(playMode.cityWorldview);
     for(const stage of ['entities','variables','world']) expect(captured.get(stage)).toContain(playMode.cityWorldview);
-    for(const stage of ['variables','world']) { expect(captured.get(stage)).toContain('CITY_PLAN'); expect(captured.get(stage)).toContain('在场人物无变化'); }
+    for(const stage of ['variables','world']) expect(captured.get(stage)).toContain('在场人物无变化');
   });
-  it.each([0, 1, 32])('指定商业势力 %i，按有效投影对账，重开后只重试场外', async expected => {
-    const factory = new IDBFactory(), name = 'scale-retry';
+  it.each([[10,9],[10,11],[0,1],[32,0]] as const)('指定商业势力 %i 而实际生成 %i，首次运行就正式结算', async (expected, actual) => {
     repo.close();
-    repo = await SaveRepository.open(name, factory);
-    const playMode = { kind: 'adventure' as const, cityWorldview: '旧港的经营许可由港务处处理。',
+    repo = await SaveRepository.open('scale-generation', new IDBFactory());
+    const playMode = { kind: 'adventure' as const, cityWorldview: '商业势力数量：3家。',
       initialScale: { government: 1, business: expected, civil: 0, gang: 0, coreNpc: 0, worldEvent: 0 } };
     const initial = await repo.create({ ...worldState(), initialCompanionId: 'npc-a', playMode });
     await repo.saveDraft(createTurnDraft(initial.saveId, 0, 'opening', 'opening', ''), null);
-    let firms = 0;
     const bodies = new Map<string, string>();
-    const makeServer = () => server((stage, body) => bodies.set(stage, body), () => worldResult([
-      { type:'CreateOrganization', commandId:'port', evidence:'港区经营许可',
-        organization:{ ...organizations[1], id:'port', name:'港务处', kind:'government', lawfulPowers:['港务管理'], cases:[], administrativeAffairs:['核验许可'], relationHistory:[] } },
-      ...Array.from({length: firms}, (_, i) => ({type:'CreateOrganization' as const, commandId:'firm-'+i, evidence:'港区有运输业务',
+    const value = server((stage, body) => bodies.set(stage, body), () => worldResult(
+      Array.from({length: actual}, (_, i) => ({type:'CreateOrganization' as const, commandId:'firm-'+i, evidence:'港区有运输业务',
         organization:{ ...organizations[3], id:'firm-'+i, name:'航运'+i, kind:'business' as const, sectors:['航运'], businessRelations:[], relationHistory:[] }})),
-    ]));
-    const options = setup();
-    let upstream: Awaited<ReturnType<typeof repo.loadDraft>>;
-    for (const actual of expected === 0 ? [1] : [0, expected + 1]) {
-      firms = actual;
-      const value = makeServer();
-      await expect(run(value, options)).rejects.toMatchObject({ code:'city_scale_mismatch',
-        details:{ cityScale:{ differences:[{key:'business',expected,actual}] } } });
-      expect(value.calls).toEqual(upstream ? ['world'] : ['story','entities','variables','world']);
-      const failed = await repo.loadGame(initial.saveId);
-      expect(failed.state).toEqual(initial);
-      expect(failed.draft?.failures.at(-1)?.cityScale).toEqual({differences:[{key:'business',expected,actual}]});
-      if (upstream) expect(failed.draft?.entities).toEqual(upstream.entities);
-      upstream = failed.draft;
-      repo.close(); repo = await SaveRepository.open(name, factory);
-    }
-    firms = expected;
-    const corrected = makeServer();
-    const done = await run(corrected, options);
-    expect(corrected.calls).toEqual(['world']);
+    ));
+    const done = await run(value, setup());
+    expect(value.calls).toEqual(['story','entities','variables','world']);
     expect(done.committed?.state).toMatchObject({turnNumber:1,playMode,economy:{cash:7000}});
     expect(done.committed?.state.journal).toHaveLength(1);
-    expect(Object.keys(done.committed!.state.organizations)).toHaveLength(1 + expected);
+    expect(Object.keys(done.committed!.state.organizations)).toHaveLength(actual);
     expect(done.committed!.state.npc['npc-a'].kind).toBe('special');
     expect(bodies.get('story')).not.toContain(playMode.cityWorldview);
     expect(bodies.get('story')).not.toContain('CITY_INITIAL_SCALE');
     for (const stage of ['entities', 'variables', 'world']) {
-      expect(bodies.get(stage)).toContain(playMode.cityWorldview);
-      expect(bodies.get(stage)).toContain('CITY_INITIAL_SCALE');
+      const wire = bodies.get(stage);
+      expect(wire).toContain(playMode.cityWorldview);
+      expect(wire).toContain('CITY_INITIAL_SCALE');
+      const context=sentContext(JSON.parse(wire!).messages);
+      expect(context.CITY_INITIAL_SCALE).toMatchObject({targets:playMode.initialScale});
+      expect(wire).not.toContain('CITY_SCALE_CONFLICT');
     }
+  });
+  it('冒险开局尊重关闭的阶段，无补算或额外模型请求',async()=>{
+    repo.close();
+    repo=await SaveRepository.open('adventure-stage-switches',new IDBFactory());
+    await repo.create({...worldState(),playMode:{kind:'adventure',cityWorldview:''}});
+    await repo.saveDraft(createTurnDraft('save-a',0,'opening','opening',''),null);
+    const options=setup(),value=server();
+    Object.assign(options.settings.runtime,{useEntityStage:false,useVariableStage:false,useWorldStage:false});
+    const result=await run(value,options);
+    expect(value.calls).toEqual(['story']);
+    expect(result.committed?.state.turnNumber).toBe(1);
+    expect(result.outcome.draft.stageStatus).toMatchObject({entities:'skipped',variables:'skipped',world:'skipped'});
   });
   it.each([
     ['story',false],['entities',false],['variables',false],['world',false],['world',true],

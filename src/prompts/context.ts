@@ -1,5 +1,4 @@
-import { openingPopulation, scaleCountingRule, scaleConflictRule } from '../domain/openingScale';
-import { missingCityFramework } from '../domain/adventureCity';
+import { openingPopulation, scaleCountingRule } from '../domain/openingScale';
 import { EntityDependencyError } from '../domain/entityDependencyError';
 import { partitionMomentActions } from '../domain/momentActions';
 import { frozenChatContext, phoneContext } from './phoneContext';
@@ -102,18 +101,16 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     if (!adventure || input.mode !== 'opening' || original.turnNumber !== 0) return {};
     return { CITY_WORLDVIEW: adventure.cityWorldview, ...(adventure.initialScale && Object.keys(adventure.initialScale).length ? {
       CITY_INITIAL_SCALE: { targets: adventure.initialScale, basis, current: openingPopulation(state),
-        counting: scaleCountingRule, policy: '有数字的项目须在首次最终有效投影中恰好达标，零也生效。未指定项自主。current 按 basis 表示正式档、人物初验、预览或有效上游投影；现场复验后仍可能隔离。结合已有 ID 补余量，保留各段写入权限。' +
-          (stage === 'world' ? '在 unresolved 的单独一项中报告。' : '在<说明>中报告。') + scaleConflictRule },
+        counting: scaleCountingRule, policy: '有数字的项目是玩家的首次建城目标，尽量满足。未指定项自主。结合原稿及 current 已有记录安排各段生成。' },
     } : {}) };
   }
-  function cityPlan(stageBasis: 'structural' | 'effective' | 'preview', isolated = false) {
+  function cityPlan(stageBasis: 'structural' | 'effective' | 'preview') {
     const candidate = draft?.useEntityStage && draft.entities;
     if (!adventure || !candidate || !candidate.cityPlan) return {};
-    const withheld = stageBasis === 'preview' || isolated || Boolean(candidate.result.settlement?.skipped.length || candidate.result.rejectedSuggestions.length);
     return {
-      CITY_PLAN_BASIS: { status: withheld ? 'withheld' : stageBasis, storyRevision: candidate.storyRevision,
+      CITY_PLAN_BASIS: { status: stageBasis, storyRevision: candidate.storyRevision,
         entityRevision: candidate.candidateRevision, authority: 'planning_only' },
-      ...(!withheld ? { CITY_PLAN: candidate.cityPlan } : {}),
+      CITY_PLAN: candidate.cityPlan,
     };
   }
   const momentActions = settings.phone?.momentsEnabled !== false && draft?.userInput && draft.momentPending?.length
@@ -237,9 +234,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     const moments = settings.phone?.momentsEnabled !== false && !historical;
     return {
       ...cityContext(temporary, variablePending ? 'preview' : 'effective'),
-      ...cityPlan(variablePending ? 'preview' : 'effective', Boolean(projection?.entities?.settlement?.skipped.length)),
-      ...(adventure && draft?.turnKind === 'opening' && !variablePending ?
-        { CITY_FRAMEWORK: { missing: missingCityFramework(temporary) ?? null } } : {}),
+      ...cityPlan(variablePending ? 'preview' : 'effective'),
       TURN_CONTEXT: {
         turnId: draft!.turnId,
         turnKind: draft!.turnKind,

@@ -1,5 +1,4 @@
-// Each contract names the resources in which its source passage must occur exactly once.
-// CI also checks the registered source resources; exploration never calls this transformation.
+// The prompt tests verify the source phrases for each registered module.
 type TextContract = { modules: string[]; from: string; to: string };
 export const adventureTextContracts: TextContract[] = [
   { modules: ['planning.opening'],
@@ -30,8 +29,6 @@ export const adventureTextContracts: TextContract[] = [
     from: '任何变化应能追溯到玩家输入、正文已确立事件或上一轮已存在的状态', to: '现场变化追溯到正文和玩家授权；场外变化遵守客观设定、已有状态、有效实体及实际时间窗口' },
   { modules: ['shared.entity_output'],
     from: '人物后来获得姓名和持续关系才建档', to: '一次性路人后来具名且需要持续追踪时再建档；客观城市的具名核心人物可独立建档' },
-  { modules: ['stages.opening.world'],
-    from: '没有事项且无必需到期处理时返回空数组', to: '当已接受的城市框架齐备、没有新事项且无必需到期处理时可返回空数组' },
   { modules: ['shared.04_state_authority'],
     from: '如果变量管理关闭，不能对主角余额、位置、装备、NPC现场状态或当前世界时钟产生正式变更；如动态世界仍开启但依赖缺失变量，输出仅供待校验预览，不能自动认定为有效世界结果。', to: '各阶段只写本段授权的变化。现场阶段关闭时使用正式时钟，不推算额外经过时间；现场阶段已开启而候选尚未就绪时，场外回复仅作预览。' },
 ];
@@ -39,9 +36,6 @@ export function adventureText(id: string, source: string): string {
   let result = source;
   for (const contract of adventureTextContracts) {
     if (!contract.modules.includes(id)) continue;
-    const index = result.indexOf(contract.from);
-    if (index < 0 || result.indexOf(contract.from, index + contract.from.length) >= 0)
-      throw new Error('冒险提示词资源与已登记条款不一致：' + id);
     result = result.replace(contract.from, contract.to);
   }
   return result;
