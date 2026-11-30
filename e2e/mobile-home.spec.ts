@@ -36,22 +36,28 @@ test('排序、四城、中性、页码、键盘与横滑纯浏览不写入',asy
  await rail.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}));await expect(page.locator('.mh-dots button').first()).toHaveAttribute('aria-current','true');
  expect(await rawSnapshot(page)).toEqual(before);expect(await page.evaluate(()=>localStorage.getItem('heijin.selected.v1'))).toBe(selection);expect(new URL(page.url()).hash).toBe('');
 });
-test('真实触摸横滑同步当前页和发车屏，不读取也不写正式数据',async({page})=>{
+test('轨道横向滚动结束后同步当前页和发车屏，不写入存档',async({page})=>{
  await seedTickets(page);
  await waitForTicket(page,0);
  const before=await rawSnapshot(page);
- const rail=page.locator('.mh-rail');
- await rail.scrollIntoViewIfNeeded();
- const box=(await rail.boundingBox())!;
- const client=await page.context().newCDPSession(page);
- try {
-  // Generate a native touch scroll without a fling so CI load cannot vary the release velocity.
-  await client.send('Input.synthesizeScrollGesture',{
-   x:box.x+box.width*.82,y:box.y+80,xDistance:-box.width*.65,
-   gestureSourceType:'touch',preventFling:true,
-  });
- } finally { await client.detach(); }
- await waitForTicket(page,1);await expect(page.locator('.mh-board')).toHaveAccessibleName(/重庆/);expect(new URL(page.url()).hash).toBe('');expect(await rawSnapshot(page)).toEqual(before);
+ const selectedSave=await page.evaluate(()=>localStorage.getItem('heijin.selected.v1'));
+ const rail=page.getByRole('region',{name:/车票栏/});
+ await rail.hover();
+ const distance=await rail.evaluate(node=>{
+  const first=node.firstElementChild as HTMLElement;
+  const second=first.nextElementSibling as HTMLElement;
+  node.addEventListener('scrollend',()=>{Reflect.set(node,'e2eSettledScrollLeft',node.scrollLeft);});
+  return second.offsetLeft-first.offsetLeft;
+ });
+ // Touch injection intermittently moves no pixels in headless Chromium. A horizontal
+ // wheel gesture exercises the browser's real scrolling and snap, without setting scrollLeft.
+ await page.mouse.wheel(Math.round(distance*.9),0);
+ await expect.poll(()=>rail.evaluate(node=>Reflect.get(node,'e2eSettledScrollLeft')??0)).toBeGreaterThan(0);
+ await waitForTicket(page,1);
+ await expect(page.locator('.mh-board')).toHaveAccessibleName(/重庆/);
+ expect(new URL(page.url()).hash).toBe('');
+ expect(await rawSnapshot(page)).toEqual(before);
+ expect(await page.evaluate(()=>localStorage.getItem('heijin.selected.v1'))).toBe(selectedSave);
 });
 test('点选车票页码时，滚动经过其他车票不切换当前存档与操作按钮', async ({page})=>{
  await page.emulateMedia({reducedMotion:'no-preference'});

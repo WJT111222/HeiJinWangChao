@@ -92,6 +92,8 @@ test('窄屏长姓名、多行气泡与长文本可滚动，输入区仍可触�
   await seed(page, { draft: `【旁白】${'雨声与脚步声交错。'.repeat(60)}\n【名字很长的临时来访者】“${'A'.repeat(160)}”\n【吴杰】“第一行。\n第二行。”` });
   for (const width of [320, 390, 820]) {
     await page.setViewportSize({ width, height: 650 });
+    // CSS can resize before React has switched the desktop reading shell.
+    await expect(page.getByRole('button', { name: '此时此地与主角状态', exact: true })).toBeVisible();
     expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= innerWidth)).toBe(true);
     expect(await page.getByTestId('story-reader').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.getByTestId('story-reader').evaluate(el => { el.scrollTop = el.scrollHeight; });
