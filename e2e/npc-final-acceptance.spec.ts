@@ -40,7 +40,9 @@ test('千人轻量名录与300回合：多视口实际布局、分页、关系�
     detail = await selectNpc(page, '许岸'); await expect(detail).toContainText('尚未确认');
     for (const value of Object.values(fullPrivateProfile)) if (typeof value === 'string') expect(await detail.locator('.detail dd').allTextContents()).toContain(value);
     const star = detail.getByRole('button', { name: '取消特殊身份：许岸', exact: true }), box = await star.boundingBox();
-    expect(box!.width).toBeGreaterThanOrEqual(44); expect(box!.height).toBeGreaterThanOrEqual(44);
+    // Chromium reports transformed sheet bounds at a fractional device pixel.
+    expect(Math.round(box!.width * 64) / 64).toBeGreaterThanOrEqual(44);
+    expect(Math.round(box!.height * 64) / 64).toBeGreaterThanOrEqual(44);
     if (width === widths[1]) {
       await page.screenshot({ path: `docs/assets/npc-v2-final/${info.project.name}-special.png` });
       await detail.getByRole('heading', { name: '人物关系网', exact: true }).scrollIntoViewIfNeeded();

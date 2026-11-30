@@ -108,7 +108,7 @@ test('手机选择抽屉：选项多时可以用手指滑到底并选中最后�
     return { route: config.routes.story, channelId: config.channels[0].id };
   });
   expect(savedRoute.route).toEqual({ channelId: savedRoute.channelId, modelId: ids[47] });
-  await page.keyboard.press('Escape');
+  await settings.getByRole('button', { name: '关闭资料界面', exact: true }).click();
   await expect(settings).toHaveCount(0);
   const reopened = await openAiSettings(page);
   await aiPage(reopened, 'routing');
@@ -116,7 +116,7 @@ test('手机选择抽屉：选项多时可以用手指滑到底并选中最后�
   await expect(reopened.getByRole('combobox', { name: '正文生成模型', exact: true })).toContainText(ids[47]);
   await expect(reopened.getByRole('combobox', { name: '正文生成模型', exact: true })).toHaveAttribute('value', ids[47]);
   await page.screenshot({ path: info.outputPath('last-model-saved-reopened.png'), animations: 'disabled' });
-  await page.keyboard.press('Escape');
+  await reopened.getByRole('button', { name: '关闭资料界面', exact: true }).click();
   await expect(reopened).toHaveCount(0);
   await page.reload();
   const reloaded = await openAiSettings(page);

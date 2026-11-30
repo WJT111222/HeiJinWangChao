@@ -25,13 +25,19 @@ test('物品分类、只读搜索、三栏和选中详情，901边界、原槽�
  for(const [name,count] of groups){await dialog.getByRole('button',{name:`${name}，${count}种物品`,exact:true}).click();await expect(dialog.locator('.inventory-tile')).toHaveCount(count);}
  await dialog.getByRole('button',{name:'全部，9种物品',exact:true}).click();
  if(desktop){await dialog.getByLabel('搜索物品',{exact:true}).fill('日常棉布');await expect(dialog.locator('.inventory-tile')).toHaveCount(1);await dialog.getByLabel('搜索物品',{exact:true}).fill('');}
- const tile=dialog.locator('.inventory-tile').filter({hasText:'日常棉布外套'});await tile.focus();await page.keyboard.press('Enter');await expect(dialog.getByRole('heading',{name:'日常棉布外套',exact:true})).toBeFocused();
+ const tile=dialog.locator('.inventory-tile').filter({hasText:'日常棉布外套'});
+ await tile.press('Enter');
+ const detail=desktop?dialog:page.getByRole('dialog',{name:'日常棉布外套',exact:true});
+ await expect(detail.getByRole('region',{name:'物品详情',exact:true}).getByRole('heading',{name:'日常棉布外套',exact:true})).toBeFocused();
  await expect(dialog).toContainText('120.00 元');await expect(dialog).toContainText('材质');await expect(dialog).not.toContainText('不适用字段不可见');
  for(const size of desktop?sizes:[{width:390,height:844}]){
   await page.setViewportSize(size);await fit(page);await page.screenshot({animations:'disabled',path:`docs/desktop-archive-step3/screenshots/inventory-${desktop?size.width:'mobile'}.png`});
   if(desktop){await expect(tile).toHaveAttribute('aria-pressed','true');const rail=(await dialog.locator('.inv-rail').boundingBox())!,mid=(await dialog.locator('.inv-mid').boundingBox())!,detail=(await dialog.locator('.inv-detail').boundingBox())!;expect(rail.x+rail.width).toBeLessThanOrEqual(mid.x+1);if(size.width>=1200)expect(mid.x+mid.width).toBeLessThanOrEqual(detail.x+1);else expect(detail.y).toBeGreaterThanOrEqual(mid.y+mid.height-1);}
  }
  if(desktop){await expect(page.locator('.story-column')).toHaveAttribute('inert');await dialog.press('1');await dialog.press('Control+Enter');await dialog.getByText('来源与归属',{exact:true}).click();await expect(dialog).toContainText('roster-turn-0');await page.screenshot({animations:'disabled',path:'docs/desktop-archive-step3/screenshots/inventory-provenance-901.png'});await dialog.getByRole('button',{name:'林舟 · 主角档案',exact:true}).click();await expect(page.getByRole('dialog',{name:'人物档案',exact:true})).toBeVisible();dialog=await inventory(page);await expect(dialog.getByRole('heading',{name:'日常棉布外套',exact:true})).toBeVisible();}
+ if(!desktop){
+  await page.keyboard.press('Escape');await expect(detail).toHaveCount(0);await expect(tile).toBeFocused();
+ }
  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);if(desktop)await expect(page.locator('[data-archive-panel="物品栏"]')).toBeFocused();
  expect(await rosterGame(page)).toEqual(before);verify();
 });

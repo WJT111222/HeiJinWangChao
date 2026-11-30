@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { waitForTicket } from './home';
 export async function seedTickets(page:Page, count=5, draft=true, long=false){
  await page.goto('/');
  await page.evaluate(async({count,draft,long})=>{
@@ -14,7 +15,7 @@ export async function seedTickets(page:Page, count=5, draft=true, long=false){
 }
 export async function ticketAt(page:Page,index:number){
  await page.getByRole('button',{name:new RegExp(`^第 ${index+1} 张`)}).click();
- await expect(page.locator('.mh-ticket-wrap').nth(index)).toHaveAttribute('aria-current','true');
+ await waitForTicket(page,index);
 }
 export async function rawSnapshot(page:Page){
  return page.evaluate(async()=>{

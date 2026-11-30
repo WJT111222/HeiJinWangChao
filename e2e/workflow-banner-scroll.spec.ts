@@ -27,7 +27,11 @@ test('电脑端：错误横幅可关闭，新错误会重新出现；日志上�
   await page.setViewportSize({ width: 1440, height: 760 });
   await seed(page);
   let calls = 0;
-  await page.route('https://workflow.mock.invalid/**', async route => { calls++; await route.fulfill({ status: calls % 2 ? 401 : 500, body: 'provider-private' }); });
+  await page.route('https://workflow.mock.invalid/**', async route => {
+    calls++;
+    // Exercise separate button presses and banners with a non-retryable reply.
+    await route.fulfill({ status: 401, body: 'provider-private' });
+  });
 
   // 连续失败几次，让错误日志超过一屏。
   await openWorkflowStage(page, 'variables');
@@ -51,9 +55,9 @@ test('电脑端：错误横幅可关闭，新错误会重新出现；日志上�
   // ④ 完整诊断与底栏入口不受影响。
   await openWorkflowDiagnostics(page);
   await expect(page.locator('.runtime-log li')).toHaveCount(4);
-  await expect(page.locator('.runtime-log li').first()).toContainText('变量管理');
-  await expect(page.getByRole('status').filter({ hasText: '变量生成失败 · 查看详情' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '变量生成失败 · 查看详情' })).toBeVisible();
+  await expect(page.locator('.runtime-log li').first()).toContainText('主角与现场');
+  await expect(page.getByRole('status').filter({ hasText: '主角与现场生成失败 · 查看详情' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '主角与现场生成失败 · 查看详情' })).toBeVisible();
   await page.getByRole('button', { name: '清空日志' }).click();
   await expect(page.locator('.runtime-log li')).toHaveCount(0);
   await expect(banner).toHaveCount(0);
@@ -68,17 +72,22 @@ test('电脑端：错误横幅可关闭，新错误会重新出现；日志上�
   const body = page.locator('.wf-dt-body');
   await expect(page.locator('.runtime-log li')).toHaveCount(1);
   expect(await body.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(50);
-  // 把第一条日志滚到诊断区顶部，再把鼠标停在诊断区正中（正好压在日志内容上）滚动。
-  const start = await page.locator('.runtime-log ol').evaluate(list => {
-    const body = list.closest('.wf-dt-body')!;
-    body.scrollTop = list.getBoundingClientRect().top - body.getBoundingClientRect().top;
-    return body.scrollTop;
+  // Use the actual visible intersection of the log card and the scroll area.
+  const item = page.locator('.runtime-log li').first();
+  await item.scrollIntoViewIfNeeded();
+  const point = await item.evaluate(entry => {
+    const body = entry.closest('.wf-dt-body')!;
+    const item = entry.getBoundingClientRect(), area = body.getBoundingClientRect();
+    return {
+      x: (Math.max(item.left, area.left) + Math.min(item.right, area.right)) / 2,
+      y: (Math.max(item.top, area.top) + Math.min(item.bottom, area.bottom)) / 2,
+      start: body.scrollTop,
+      direction: body.scrollTop < body.scrollHeight - body.clientHeight - 1 ? 1 : -1,
+    };
   });
-  const area = (await body.boundingBox())!;
-  const point = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
-  expect(await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('.runtime-log li')), point)).toBe(true);
+  expect(await item.evaluate((entry, { x, y }) => entry.contains(document.elementFromPoint(x, y)), point)).toBe(true);
   await page.mouse.move(point.x, point.y);
-  await page.mouse.wheel(0, 300);
-  await expect.poll(() => body.evaluate(element => element.scrollTop)).toBeGreaterThan(start);
+  await page.mouse.wheel(0, 300 * point.direction);
+  await expect.poll(async () => ((await body.evaluate(element => element.scrollTop)) - point.start) * point.direction).toBeGreaterThan(0);
   await page.screenshot({ path: test.info().outputPath('diagnostics-scrolled.png') });
 });

@@ -1,8 +1,8 @@
 # 自动测试（GitHub Actions；公开仓库免费）。只读权限，不使用任何 Secrets，不部署、不发布。
 #
 # 什么时候跑什么：
-# - PR 每次推送：只跑「检查、单元测试与构建」（约 4 分钟），作为合并前的正式把关。
-# - 合并 / 推送到 main：检查 + 全量 e2e；只改了说明文档（docs/、根目录 *.md、公告）时不跑 e2e。
+# - PR 每次推送：检查、单元测试与构建 + 双端核心关卡。
+# - 合并 / 推送到 main：检查 + 双端核心关卡。全量 e2e 维持参考项，纯文档改动跳过。
 # - 每天北京时间 03:17：在 main 上跑一次检查 + 全量 e2e。
 # - 手动：Actions →「自动测试」→ Run workflow，可选任意分支（包括 PR 分支），并选择是否同时跑 e2e。
 name: 自动测试
@@ -56,6 +56,37 @@ jobs:
       # 依次运行：文件名检查、lint、Vitest 单元测试、命令目录检查、类型检查、Vite 构建
       - name: npm run check
         run: npm run check
+
+  core:
+    name: 核心关卡（电脑端和手机端）
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 安装 Chromium 浏览器
+        run: npx playwright install --with-deps chromium
+
+      - name: 运行双端核心关卡
+        run: npm run test:e2e:core
+
+      - name: 上传失败证据
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: core-browser-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
 
   # 推送到 main 时判断这次是否只改了说明文档；只改文档就不跑 e2e。
   # 注意：单元测试会读取部分 docs 文件（例如 docs/OUTPUT_CONTRACT.md），所以「检查」始终运行，不受此影响。

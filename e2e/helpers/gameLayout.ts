@@ -2,6 +2,12 @@ import { expect } from '@playwright/test';
 import { openLibrary } from './home';
 import type { Page } from '@playwright/test';
 
+/** The preview and the candidate also display a chapter number. Wait for the saved entry. */
+export async function waitForCommittedTurn(page: Page, turn: number) {
+  const committed = page.getByTestId('story-reader').locator('article.story-entry:not(:has(.preview-tag))');
+  await committed.getByRole('heading', { name: `第 ${turn} 回合`, exact: true }).waitFor();
+}
+
 // 原有高级工作流/资料测试显式打开折叠区，继续验证原操作；默认折叠由独立布局测试覆盖。
 export async function openGameTools(page: Page, entering = false) {
   if (entering) await expect.poll(() => new URL(page.url()).hash.startsWith('#game/')).toBe(true);

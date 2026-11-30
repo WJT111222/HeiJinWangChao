@@ -8,25 +8,35 @@ import {mkdir} from 'node:fs/promises';
 test.describe.configure({timeout:60000});
 const evidence='docs/stage-diagnostics/screenshots';
 const action=(p:Page)=>p.locator('.composer-workflow-action');
-async function setup(page:Page,mode:'settled'|'pending'='settled'){
- await page.goto('/');await page.evaluate(async mode=>{
+async function setup(page:Page,mode:'settled'|'pending'='settled',useEntityStage=false){
+ await page.goto('/');await page.evaluate(async ({mode,useEntityStage})=>{
   const paths=['/src/services/storage/saveRepository.ts','/src/tests/fixtures/world.ts','/src/tests/fixtures/turn.ts','/src/services/ai/configuration.ts','/src/services/ai/credentials.ts','/src/ui/settings/model.ts'];
   const [{SaveRepository},{worldState},{completeDraft},{defaultAiConfig,newChannel,saveAiConfig},{CredentialVault},{defaultSettings,settingsKey}]=await Promise.all(paths.map(p=>import(p)));
-  const settings=defaultSettings(); settings.runtime.useEntityStage = false;settings.prompts.minNarrativeChars=5;settings.prompts.actionOptions=false;
+  const settings=defaultSettings(); settings.runtime.useEntityStage = useEntityStage;settings.prompts.minNarrativeChars=5;settings.prompts.actionOptions=false;
   for(const c of Object.values(settings.memory.summaries) as {automatic:boolean}[])c.automatic=false;
-  localStorage.setItem(settingsKey,JSON.stringify(settings));const channel=newChannel(),config=defaultAiConfig();channel.baseUrl='https://failure-summary.mock.invalid/v1';config.channels=[channel];config.routes.story={channelId:channel.id,modelId:'story'};for(const stage of ['variables','world'])config.routes[stage]={mode:'independent',channelId:channel.id,modelId:stage};saveAiConfig(localStorage,config);new CredentialVault(sessionStorage,localStorage).set(channel.id,'synthetic-not-a-real-key');
+  localStorage.setItem(settingsKey,JSON.stringify(settings));const channel=newChannel(),config=defaultAiConfig();channel.baseUrl='https://failure-summary.mock.invalid/v1';config.channels=[channel];config.routes.story={channelId:channel.id,modelId:'story'};for(const stage of ['entities','variables','world'])config.routes[stage]={mode:'independent',channelId:channel.id,modelId:stage};saveAiConfig(localStorage,config);new CredentialVault(sessionStorage,localStorage).set(channel.id,'synthetic-not-a-real-key');
   const repo=await SaveRepository.open();try{const s=worldState();s.protagonist.name='合成调查角色';s.openingCityId='chongqing';await repo.create(s);const done=await repo.commitTurn({draft:await completeDraft(repo),nextAction:'',useVariableStage:true,useWorldStage:true});if(mode==='pending')await repo.bindTurnAction(done.draft,'到街边观察',true,true);const second=worldState();second.saveId='save-b';second.title='另一隔离存档';await repo.create(second);}finally{repo.close();}
- },mode);await page.goto('/#game/save-a');await page.reload();await expect(page.getByTestId('story-reader')).toBeVisible();
+ },{mode,useEntityStage});await page.goto('/#game/save-a');await page.reload();await expect(page.getByTestId('story-reader')).toBeVisible();
 }
 async function stored(page:Page){return page.evaluate(async()=>{const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p),r=await SaveRepository.open();try{return await r.loadGame('save-a');}finally{r.close();}});}
 async function server(page:Page){const calls:string[]=[];const plan:{ok:boolean;hold?:Promise<void>}={ok:false};await page.route('https://failure-summary.mock.invalid/**',async route=>{
  const request=route.request().postDataJSON() as {model:string;messages:{content:string}[]};const stage=request.model,ok=plan.ok,hold=plan.hold;calls.push(stage);if(hold)await hold;
  const content=request.messages.map(m=>m.content).join('\n'),match=content.match(/<GAME_CONTEXT>\n([\s\S]*?)\n<\/GAME_CONTEXT>/);if(!match)throw new Error('Missing composed context');const ctx=JSON.parse(match[1]) as {SAVE_STATE:{worldClock:string}};
- const text=stage==='story'?`<thinking>合成计划</thinking><正文>${ok?'主角在街边观察，经过一分钟，继续等候。':'短'}</正文><短期记忆>主角观察街道。</短期记忆><变量规划>[]</变量规划>`:stage==='variables'?variableReply({commands:[{type:'SetWorldClock',commandId:'clock',worldClock:new Date(Date.parse(ctx.SAVE_STATE.worldClock)+60000).toISOString(),evidence:'经过一分钟'}],rejectedSuggestions:[],unresolved:[]}):JSON.stringify({worldCommands:[],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[]});
+ const text=stage==='entities'?'<接触者>[]</接触者><说明>没有人物更新。</说明><命令></命令>':stage==='story'?`<thinking>合成计划</thinking><正文>${ok?'主角在街边观察，经过一分钟，继续等候。':'短'}</正文><短期记忆>主角观察街道。</短期记忆><变量规划>[]</变量规划>`:stage==='variables'?variableReply({commands:[{type:'SetWorldClock',commandId:'clock',worldClock:new Date(Date.parse(ctx.SAVE_STATE.worldClock)+60000).toISOString(),evidence:'经过一分钟'}],rejectedSuggestions:[],unresolved:[]}):JSON.stringify({worldCommands:[],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[]});
  await route.fulfill({contentType:stage==='story'?'text/event-stream':'application/json',body:stage==='story'?`data: ${JSON.stringify({choices:[{delta:{content:text}}]})}\n\ndata: [DONE]\n\n`:JSON.stringify({choices:[{message:{content:text},finish_reason:'stop'}]})}).catch(()=>{});
  });return {calls,plan};}
-async function closeDiagnostics(page:Page){const modal=page.locator('dialog.mobile-diagnostics-sheet[open]');if(await modal.isVisible())await page.keyboard.press('Escape');}
-async function diagnostic(page:Page){await closeDiagnostics(page);await openWorkflowDiagnostics(page);return page.locator('.workflow-diagnostics');}
+async function closeDiagnostics(page:Page){const modal=page.locator('dialog.mobile-diagnostics-sheet[open]');if(await modal.isVisible()){
+ await modal.getByRole('button',{name:'关闭资料界面',exact:true}).click();
+ await expect(modal).toHaveCount(0);
+}}
+async function diagnostic(page:Page, fullMobile=false){
+ await closeDiagnostics(page);await openWorkflowDiagnostics(page);
+ if(!fullMobile)return page.locator('.workflow-diagnostics');
+ await page.getByRole('button',{name:'重试与变更详情',exact:true}).click();
+ const sheet=page.getByRole('dialog',{name:'重试与变更详情',exact:true});
+ await sheet.getByRole('tab',{name:/^运行日志/}).click();
+ return sheet;
+}
 async function send(page:Page,text='到街边观察'){await closeDiagnostics(page);await page.locator('#player-input').fill(text);await page.getByRole('button',{name:'发送',exact:true}).click();}
 async function failed(page:Page,mobile:boolean){await expect.poll(async()=>(await stored(page)).draft?.stageStatus.story).toBe('failed');await expect(action(page)).toHaveAttribute('data-kind','continue');if(mobile)await expect(page.locator('dialog.mobile-diagnostics-sheet[open]')).toBeVisible();}
 async function screenshot(page:Page,name:string){await mkdir(evidence,{recursive:true});await page.screenshot({path:`${evidence}/${name}.png`,fullPage:true});}
@@ -35,12 +45,11 @@ for(const mode of ['automatic','manual'] as const)test(`${mode} invalid_output�
  const mobile=info.project.name==='mobile';await setup(page,mode==='manual'?'pending':'settled');const before=await stored(page),mock=await server(page);
  if(mode==='manual')await action(page).click();else await send(page);
  await failed(page,mobile);const after=await stored(page);expect(after.state).toEqual(before.state);expect(after.draft?.failures).toEqual([{stage:'story',attempt:1,storyRevision:0,errorCode:'invalid_output',retryable:false}]);expect(after.draft?.story).toBeUndefined();expect(after.draft?.userInput).toBe('到街边观察');expect(mock.calls).toEqual(['story']);
- const diag=await diagnostic(page);await expect(diag.getByRole('region',{name:'持久失败摘要',exact:true})).toContainText('第 1 次尝试');await expect(diag).toContainText('当前可主动生成本回合正文');const log=diag.getByTestId('runtime-log');await expect(log).toContainText('narrative_short');await expect(log).toContainText('错误 1 条');await screenshot(page,`${mode}-before-refresh-${info.project.name}`);
+ const diag=await diagnostic(page,mobile);await expect(diag.getByRole('region',{name:'持久失败摘要',exact:true})).toContainText('第 1 次尝试');await expect(diag).toContainText('当前可主动生成本回合正文');const log=diag.getByTestId('runtime-log');await expect(log).toContainText('narrative_short');await expect(log).toContainText('错误 1 条');await screenshot(page,`${mode}-before-refresh-${info.project.name}`);
  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(t:string)=>{(window as typeof window&{diagnosticCopy?:string}).diagnosticCopy=t;}}}));await log.getByRole('button',{name:'复制此条',exact:true}).click();const copied=await page.evaluate(()=>(window as typeof window&{diagnosticCopy?:string}).diagnosticCopy);expect(copied).toContain('narrative_short');expect(copied).toContain('saveRef');expect(copied).toContain('turnRef');expect(copied).not.toMatch(/synthetic-not-a-real-key|save-a|到街边观察|合成计划/);expect(await stored(page)).toEqual(after);
  await log.getByRole('button',{name:'清空日志',exact:true}).click();await expect(diag).toContainText('本页没有该次请求的详细运行日志');await expect(diag).not.toContainText('narrative_short');await expect(diag).not.toContainText('本次页面尚无错误');await expect(log).toContainText('错误 0 条');expect(await stored(page)).toEqual(after);expect(mock.calls).toHaveLength(1);await screenshot(page,`${mode}-cleared-${info.project.name}`);
- await page.reload();const refreshed=await diagnostic(page);await expect(refreshed).toContainText('invalid_output');await expect(refreshed).toContainText('本页没有该次请求的详细运行日志');await expect(refreshed).not.toContainText('narrative_short');expect(await stored(page)).toEqual(after);expect(mock.calls).toHaveLength(1);await screenshot(page,`${mode}-refreshed-${info.project.name}`);
- await openStageRaw(page,'story');await expect(page.locator('.wf-stage')).toContainText('本页面没有可恢复的模型原文');expect(await stored(page)).toEqual(after);expect(mock.calls).toHaveLength(1);
- if(mobile){await diagnostic(page);await page.getByRole('button',{name:'重试与变更详情',exact:true}).click();const sheet=page.getByRole('dialog',{name:'重试与变更详情',exact:true});await sheet.getByRole('tab',{name:/运行日志/}).click();await expect(sheet.getByRole('region',{name:'持久失败摘要',exact:true})).toContainText('invalid_output');await expect(sheet).toContainText('本页没有该次请求的详细运行日志');}
+ await page.reload();const refreshed=await diagnostic(page,mobile);await expect(refreshed.getByRole('region',{name:'持久失败摘要',exact:true})).toContainText('invalid_output');await expect(refreshed).toContainText('本页没有该次请求的详细运行日志');await expect(refreshed).not.toContainText('narrative_short');expect(await stored(page)).toEqual(after);expect(mock.calls).toHaveLength(1);await screenshot(page,`${mode}-refreshed-${info.project.name}`);
+ await closeDiagnostics(page);await openStageRaw(page,'story');await expect(page.locator('.wf-stage')).toContainText('本页面没有可恢复的模型原文');expect(await stored(page)).toEqual(after);expect(mock.calls).toHaveLength(1);
 });
 
 test('修改失败输入重新发送、成功结算与撤回；旧回合错误不冒认新回合',async({page},info)=>{
@@ -61,7 +70,11 @@ test('待生成、无 Web Locks 与过期草稿不伪造模型输出失败',asyn
 });
 
 test('自动失败后手动正文重试成功：清除过期当前错误，后续阶段仍需主动继续',async({page},info)=>{
- await setup(page);const initial=await stored(page),mock=await server(page);await send(page);await failed(page,info.project.name==='mobile');mock.plan.ok=true;await closeDiagnostics(page);await action(page).click();await expect.poll(async()=>(await stored(page)).draft?.stageStatus.story).toBe('ready');await expect(action(page)).toHaveAttribute('data-kind','continue');expect(mock.calls).toEqual(['story','story']);const ready=await stored(page);expect(ready.state).toEqual(initial.state);expect(ready.draft?.failures).toHaveLength(1);expect(ready.draft?.stageStatus.variables).toBe('pending');
- const diag=await diagnostic(page);await expect(diag.getByRole('region',{name:'持久失败摘要',exact:true})).toHaveCount(0);await expect(page.locator('.workflow-errors')).toHaveCount(0);await diag.getByTestId('runtime-log').locator('summary').click();await expect(diag).toContainText('错误 0 条');await expect(diag).not.toContainText('invalid_output');await expect(page.locator('.workflow-summary')).not.toContainText('生成失败');expect(await stored(page)).toEqual(ready);
- await closeDiagnostics(page);await action(page).click();await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(2);expect(mock.calls).toEqual(['story','story','variables','world']);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await setup(page,'settled',true);const initial=await stored(page),mock=await server(page);await send(page);await failed(page,info.project.name==='mobile');mock.plan.ok=true;await closeDiagnostics(page);await action(page).click();await expect.poll(async()=>(await stored(page)).draft?.stageStatus.story).toBe('ready');await expect(action(page)).toHaveAttribute('data-kind','continue');expect(mock.calls).toEqual(['story','story']);const ready=await stored(page);expect(ready.state).toEqual(initial.state);expect(ready.draft?.failures).toHaveLength(1);expect(ready.draft?.stageStatus.variables).toBe('pending');
+ const diag=await diagnostic(page);await expect(diag.getByRole('region',{name:'持久失败摘要',exact:true})).toHaveCount(0);await expect(page.locator('.workflow-errors')).toHaveCount(0);
+ // The attempt is kept for diagnostics, while the recovered Story no longer blocks progress.
+ const log=diag.getByTestId('runtime-log');await expect(log).toContainText('错误 1 条');await expect(log).toContainText('invalid_output');
+ await expect(page.locator('.workflow-summary')).not.toContainText('生成失败');expect(await stored(page)).toEqual(ready);
+ await closeDiagnostics(page);await action(page).click();await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(2);expect(mock.calls).toEqual(['story','story','entities','variables','world']);
+ await expect((await diagnostic(page)).getByTestId('runtime-log')).toContainText('错误 0 条');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

@@ -39,7 +39,8 @@ async function seed(page: Page) {
     const settings = defaultSettings();
     settings.memory.immediateWindowSize = 1;
     settings.prompts.minNarrativeChars = 1; settings.prompts.actionOptions = false;
-    settings.runtime.useEntityStage = false; settings.runtime.useVariableStage = false; settings.runtime.useWorldStage = false;
+    // With all stages on, the Story button generates only the Story candidate.
+    // Disabled stages use automatic settlement through the same button.
     localStorage.setItem(settingsKey, JSON.stringify(settings));
     const channel = newChannel(), config = defaultAiConfig();
     channel.baseUrl = 'https://memory.mock.invalid/v1'; config.channels = [channel];
@@ -109,7 +110,7 @@ test('旧M4七十回合档案：搜索约定、读取来源原文、分页和窗
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('真实正文请求使用设置N=1/10/20，并独立召回第3回合；查看记忆不中断生成', async ({ page }) => {
+for (const size of [1, 10, 20]) test(`真实正文请求使用设置 N=${size}，并独立召回第3回合；查看记忆不中断生成`, async ({ page }) => {
   test.setTimeout(60000);
   const contexts: Record<string, unknown>[] = [];
   let release: (() => void) | undefined;
@@ -121,41 +122,39 @@ test('真实正文请求使用设置N=1/10/20，并独立召回第3回合；查�
     contexts.push(record(JSON.parse(text)));
     await new Promise<void>((resolve) => { release = resolve; });
     const output = '<thinking>本轮创作提纲：保持人物与场景连续，按行动呈现事实。</thinking><正文>主角阅读先前留下的约定，等待对方回复。</正文><短期记忆>查看约定</短期记忆><变量规划>[]</变量规划>';
-    await route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify({ choices: [{ delta: { content: output } }] })}\n\ndata: [DONE]\n\n` });
+    await route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify({ choices: [{ delta: { content: output } }] })}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n` });
   });
   await seed(page);
-  let before = await load(page);
-  for (const size of [1, 10, 20]) {
-    if (size !== 1) { await seed(page); await windowSize(page, size); before = await load(page); }
-    const count = contexts.length;
-    await page.getByRole('button', { name: '生成本回合正文', exact: true }).click();
-    await expect.poll(() => contexts.length).toBe(count + 1);
-    const memory = record(contexts.at(-1)!.MEMORY_CONTEXT);
-    expect(memory.immediateWindowSize).toBe(size);
-    expect(array(memory.recentTurns).map((entry) => record(entry).turnId)).toEqual(before.journal.slice(-size).map((entry) => entry.turnId));
-    expect(array(memory.recalledTurns).map((entry) => record(entry).turnId)).toEqual(['history-3']);
-    const context = contexts.at(-1)!;
-    const state = record(context.SAVE_STATE), npc = record(record(state.npc)['npc-a']);
-    expect(array(npc.memories).map(entry => record(entry).text)).toContain('保密调查口令');
-    expect(context).not.toHaveProperty('NPC_KNOWLEDGE');
-    expect(array(npc.memories).filter(entry => record(entry).id === 'npc-private')).toHaveLength(1);
-    expect(array(memory.recentTurns).map(entry => record(entry).narrative).join('')).not.toContain('保密调查口令');
-    const panel = await memoryPanel(page);
-    await expect(panel).toContainText(`即时窗口：最近 ${size} 回合`);
-    await panel.getByLabel('搜索历史回合').fill('社区诊所');
-    await expect(panel.locator('details')).toHaveCount(1);
-    await panel.getByRole('button', { name: '关闭资料界面' }).click();
-    await openGameTools(page);
-    release?.();
-    await expect(page.getByTestId('story-reader')).toContainText('主角阅读先前留下的约定');
-    await expect(page.getByRole('button', { name: '重新 Roll', exact: true })).toHaveCount(0);
-    await openWorkflowDiagnostics(page);
-    await expect(page.getByTestId('summary-length')).toBeVisible();
-    await expect(page.getByTestId('summary-length')).toContainText('4 汉字');
-    await expect(page.getByTestId('summary-length')).toContainText('可继续');
-    expect(await load(page)).toEqual(before);
-  }
-  expect(contexts).toHaveLength(3);
+  if (size !== 1) await windowSize(page, size);
+  const before = await load(page);
+  await page.getByRole('button', { name: '生成本回合正文', exact: true }).click();
+  await expect.poll(() => contexts.length).toBe(1);
+  const memory = record(contexts.at(-1)!.MEMORY_CONTEXT);
+  expect(memory.immediateWindowSize).toBe(size);
+  expect(array(memory.recentTurns).map((entry) => record(entry).turnId)).toEqual(before.journal.slice(-size).map((entry) => entry.turnId));
+  expect(array(memory.recalledTurns).map((entry) => record(entry).turnId)).toEqual(['history-3']);
+  const context = contexts.at(-1)!;
+  const state = record(context.SAVE_STATE), npc = record(record(state.npc)['npc-a']);
+  expect(array(npc.memories).map(entry => record(entry).text)).toContain('保密调查口令');
+  expect(context).not.toHaveProperty('NPC_KNOWLEDGE');
+  expect(array(npc.memories).filter(entry => record(entry).id === 'npc-private')).toHaveLength(1);
+  expect(array(memory.recentTurns).map(entry => record(entry).narrative).join('')).not.toContain('保密调查口令');
+  const panel = await memoryPanel(page);
+  await expect(panel).toContainText(`即时窗口：最近 ${size} 回合`);
+  await panel.getByLabel('搜索历史回合').fill('社区诊所');
+  await expect(panel.locator('details')).toHaveCount(1);
+  await panel.getByRole('button', { name: '关闭资料界面' }).click();
+  await openGameTools(page);
+  release?.();
+  const reader = page.getByTestId('story-reader');
+  await expect(reader.locator('article').filter({hasText:'正文草稿 · 世界状态尚未确认'})).toContainText('主角阅读先前留下的约定');
+  await expect(page.getByRole('button', { name: '重新 Roll', exact: true })).toHaveCount(0);
+  await openWorkflowDiagnostics(page);
+  await expect(page.getByTestId('summary-length')).toBeVisible();
+  await expect(page.getByTestId('summary-length')).toContainText('4 汉字');
+  await expect(page.getByTestId('summary-length')).toContainText('可继续');
+  expect(await load(page)).toEqual(before);
+  expect(contexts).toHaveLength(1);
   await page.reload(); await openGameTools(page);
   expect(await load(page)).toEqual(before);
 });

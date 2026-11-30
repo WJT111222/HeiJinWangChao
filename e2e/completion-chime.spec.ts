@@ -1,7 +1,7 @@
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
-import { openGameTools, openSettings, openStageSwitches, openWorkflowStage } from './helpers/gameLayout';
+import { openGameTools, openSettings, openStageSwitches, openWorkflowStage, waitForCommittedTurn } from './helpers/gameLayout';
 
 // 以下 seed/mock 与 automatic-settlement 相同：预置存档与三阶段模型替身。
 async function seed(page: Page, remoteLocation = false, organization = false) {
@@ -72,14 +72,6 @@ async function useChime(page: Page, mode: 'always' | 'off') {
 const startOpening = (page: Page) => page.getByRole('button', { name: '自动生成开局', exact: true }).click();
 const DONE = [523.25, 1046.5, 783.99, 1567.98], ATTENTION = [392, 784, 329.63, 659.26];
 
-test('正式结算成功只响一次完成提示（开始生成的点击解锁音频）', async ({ page }) => {
-  await fakeAudio(page); await seed(page); await useChime(page, 'always'); await mock(page);
-  await startOpening(page);
-  await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(1);
-  await expect.poll(() => chimes(page)).toEqual(DONE);
-  await page.waitForTimeout(300); expect(await chimes(page)).toEqual(DONE);
-});
-
 test('生成失败响失败提示，不响完成提示', async ({ page }) => {
   await fakeAudio(page); await seed(page); await useChime(page, 'always'); await mock(page);
   await page.route('https://auto-settlement.mock.invalid/**', route => route.fulfill({ status: 401, body: 'mock-only' }));
@@ -107,7 +99,8 @@ test('生成中经跨标签同步关闭提示音，结算后不响', async ({ pa
   await expect.poll(() => server.calls).toContain('world');
   await useChime(page, 'off');
   server.control.hold = undefined; release();
-  await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(1);
+  await waitForCommittedTurn(page, 1);
+  expect((await stored(page)).state.turnNumber).toBe(1);
   await page.waitForTimeout(300); expect(await chimes(page)).toEqual([]);
 });
 
@@ -137,11 +130,13 @@ async function failStage(page: Page, stage: string, fail: () => number | undefin
 test('正常回合：开局与下一条行动各结算一次，各响一次完成提示', async ({ page }) => {
   await fakeAudio(page); await seed(page); await useChime(page, 'always'); await mock(page);
   await startOpening(page);
-  await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(1);
+  await waitForCommittedTurn(page, 1);
+  expect((await stored(page)).state.turnNumber).toBe(1);
   await expect.poll(() => chimes(page)).toEqual(DONE);
   await page.getByLabel('你的行动', { exact: true }).fill('继续在街边用餐');
   await page.getByRole('button', { name: '发送', exact: true }).click();
-  await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(2);
+  await waitForCommittedTurn(page, 2);
+  expect((await stored(page)).state.turnNumber).toBe(2);
   await expect.poll(() => chimes(page)).toEqual([...DONE, ...DONE]);
   await page.waitForTimeout(300); expect(await chimes(page)).toEqual([...DONE, ...DONE]);
 });

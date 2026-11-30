@@ -3,19 +3,19 @@ import { VariableStateProjectionSchema } from '../src/tests/fixtures/variableSta
 import { variableReply } from '../src/tests/fixtures/variableReply';
 import { closeWorkflowSheet, openGameTools } from './helpers/gameLayout';
 import { expect, test } from './helpers/test';
-import type { Page } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import { GameStateSchema, StorySchema } from '../src/domain/state';
 import { TurnDraftSchema } from '../src/domain/drafts';
 import { record, array, string } from '../src/services/ai/protocols';
 import type { DomainCommand } from '../src/domain/commands';
-// Three release scenarios now exercise the mobile composer and status drawer as well.
+// These scenarios exercise the mobile composer and status drawer as well.
 test.beforeEach(({ isMobile }, info) => {
-  test.skip(isMobile && !/连续正式游玩十回合|提交事务中途失败|快速双击与另一标签/.test(info.title), '其余场景使用电脑端专用工作台');
+  test.skip(isMobile && !/连续正式游玩|提交事务中途失败|快速双击与另一标签/.test(info.title), '其余场景使用电脑端专用工作台');
 });
 
-async function configure(page: Page, useWorldStage = true) {
+async function configure(page: Page, useWorldStage = true, preset1124 = false) {
   await page.goto('/');
-  await page.evaluate(async (useWorldStage) => {
+  await page.evaluate(async ({ useWorldStage, preset1124 }) => {
     const configPath = '/src/services/ai/configuration.ts',
       vaultPath = '/src/services/ai/credentials.ts',
       settingsPath = '/src/ui/settings/model.ts';
@@ -35,10 +35,12 @@ async function configure(page: Page, useWorldStage = true) {
     settings.prompts.minNarrativeChars = 5;
     settings.runtime.useWorldStage = useWorldStage;
     localStorage.setItem(settingsKey, JSON.stringify(settings));
-  }, useWorldStage);
+    if (preset1124)
+      localStorage.setItem('heijin.story-presets.v1', JSON.stringify({ enabled: true, selected: 'peinture-1124', packages: {} }));
+  }, { useWorldStage, preset1124 });
   await page.reload(); await openGameTools(page);
 }
-async function createCharacter(page: Page) {
+async function createCharacter(page: Page, playMode: 'exploration' | 'adventure' = 'exploration') {
   await page.getByRole('button', { name: /开始新游戏/ }).click();
   for (const [label, value] of Object.entries({
     姓名: '林舟',
@@ -58,6 +60,9 @@ async function createCharacter(page: Page) {
   await page.getByLabel('同伴身份', { exact: true }).fill('记者');
   await page.getByLabel('与主角的关系', { exact: true }).fill('多年朋友');
   await page.getByRole('button', { name: /下一步/ }).click();
+  const mode = page.getByRole('radio', { name: playMode === 'adventure' ? /冒险模式/ : /探索模式/ });
+  if (playMode === 'adventure') await mode.check();
+  await expect(mode).toBeChecked();
   await page.getByRole('button', { name: '确认并创建存档' }).click(); await openGameTools(page, true);
 }
 function contextFrom(body: unknown) {
@@ -68,7 +73,7 @@ function contextFrom(body: unknown) {
 }
 const variableRequestState = VariableStateProjectionSchema.extend({ worldClock: GameTimeSchema.nullable() });
 
-async function mock(page: Page) {
+async function mock(page: Page, preset1124 = false) {
   const plan = { badStoryNumber: 0, holdWorld: undefined as Promise<void> | undefined };
   const stories: { number: number; action: string; context: string }[] = [],
     calls: string[] = [];
@@ -79,9 +84,20 @@ async function mock(page: Page) {
     calls.push(stage);
     let text: string;
     if (stage === 'story') {
+      const tools = array(record(body).tools).map(entry => record(record(entry).function));
+      const tool = tools.find(entry => entry.name === 'actual_content');
+      const reference = tools.find(entry => entry.name === 'wave_context_reference');
+      const messages = array(record(body).messages).map(record);
+      const wrapper = messages.some(message => string(message.content).includes('<wave_delivery>'));
+      // 1124 starts with its text envelope when the opening has no tool declaration.
+      if (preset1124) expect(Boolean(tool) || wrapper).toBe(true);
       const state = record(ctx.SAVE_STATE),
         number = Number(state.turnNumber) + 1;
-      stories.push({ number, action: string(ctx.PLAYER_ACTION), context: JSON.stringify(ctx) });
+      // 1124's reference tool stores the conversation followed by the current action.
+      const recent = reference ? array(JSON.parse(string(reference.description).split('\n').at(-1)!)).map(record) : [];
+      const action = preset1124 ? string(recent.reverse().find(message => message.role === 'user')?.content)
+        : string(ctx.PLAYER_ACTION);
+      stories.push({ number, action, context: JSON.stringify(ctx) });
       const paid = typeof record(state.economy).cash === 'number';
       const pending = Boolean(ctx.OPENING_TIME && record(ctx.OPENING_TIME).status === 'pending');
       const anchor = pending ? '2015年7月8日14:00，重庆街头。' : '';
@@ -92,9 +108,15 @@ async function mock(page: Page) {
         plan.badStoryNumber === number
           ? '{bad-output'
           : `<thinking>本轮创作提纲：保持人物与场景连续，按行动呈现事实。</thinking><正文>${narrative}</正文><短期记忆>第${number}幕的街边休息</短期记忆><变量规划>${JSON.stringify(timeGuide)}</变量规划><行动选项>留在街边\n看看四周\n询问路线</行动选项>`;
+      const delivery = tool ? [{ index: 0, type: 'function', id: `mock-delivery-${number}`,
+        function: { name: 'actual_content', arguments: JSON.stringify({ content: text }) } }] : null;
+      const frames = [
+        { choices: [{ delta: delivery ? { tool_calls: delivery } : { content: wrapper ? '<wave_delivery>' + text + '</wave_delivery>' : text } }] },
+        { choices: [{ delta: {}, finish_reason: delivery ? 'tool_calls' : 'stop' }] },
+      ];
       await route.fulfill({
         contentType: 'text/event-stream',
-        body: `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`,
+        body: frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('') + 'data: [DONE]\n\n',
       });
       return;
     }
@@ -201,14 +223,16 @@ async function opening(page: Page) {
   await ready(page);
 }
 
-test('真实创角后连续正式游玩十回合；输入、资料、正文历史与刷新一致', async ({ page, isMobile }, info) => {
+async function playConsecutiveTurns(page: Page, isMobile: boolean, info: TestInfo,
+  playMode: 'exploration' | 'adventure', preset1124: boolean, turns: number) {
   test.setTimeout(120000);
-  await configure(page);
-  const server = await mock(page);
-  await createCharacter(page);
+  await configure(page, true, preset1124);
+  const server = await mock(page, preset1124);
+  await createCharacter(page, playMode);
   await ready(page);
   const initial = await stored(page),
     start = Date.parse('2015-07-08T14:00:00+08:00');
+  expect(initial.state.playMode?.kind).toBe(playMode);
   expect(initial.state.openingTimePending).toBeUndefined(); // 开局自动正式结算，待下一条行动。
   expect(initial.state.turnNumber).toBe(1);
   expect(initial.state.economy.cash).toBeNull();
@@ -218,7 +242,7 @@ test('真实创角后连续正式游玩十回合；输入、资料、正文历�
     await expect(status.getByRole('region', { name: '主角信息' })).toContainText('未确认');
     await page.keyboard.press('Escape');
   } else await expect(page.getByRole('complementary', { name: '主角信息' })).toContainText('未确认');
-  for (let index = 1; index <= 9; index++) {
+  for (let index = 1; index < turns; index++) {
     const action = `行动${index}：在街边等待一分钟`;
     await page.getByLabel('你的行动', { exact: true }).fill(action);
     await page.getByRole('button', { name: '发送', exact: true }).click();
@@ -244,17 +268,18 @@ test('真实创角后连续正式游玩十回合；输入、资料、正文历�
     await expect(page.getByTestId('story-reader').locator('.chapter-heading').last()).toHaveText(
       `第 ${index + 1} 回合`,
     );
-    expect(server.stories.find((s) => s.number === index + 1)?.action).toBe(action);
-    expect(server.stories.find((s) => s.number === index + 1)?.context).toContain(
+    const received = server.stories.find((s) => s.number === index + 1);
+    expect(received?.action).toBe(action);
+    expect(received?.context).toContain(
       `第${index}幕的街边休息`,
     );
-    if (index === 5) {
+    if (index === Math.floor(turns / 2)) {
       await page.reload(); await openGameTools(page);
-      await ready(page, 6);
+      await ready(page, index + 1);
     }
   }
   const final = await stored(page);
-  expect(server.calls).toHaveLength(40);
+  expect(server.calls).toHaveLength(turns * 4);
   expect(final.state.journal[0].story.turnKind).toBe('opening');
   expect(final.state.journal.slice(1).every((j) => j.story.turnKind === 'regular')).toBe(true);
   expect(JSON.stringify(final.state)).not.toContain('绝不自动发布的后台线索');
@@ -262,9 +287,17 @@ test('真实创角后连续正式游玩十回合；输入、资料、正文历�
   await expect(page.locator('main')).not.toContainText('绝不自动发布的后台线索');
   await page.reload(); await openGameTools(page);
   expect(await stored(page)).toEqual(final);
-  await ready(page, 10);
+  await ready(page, turns);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: info.outputPath('ten-committed-turns.png'), fullPage: true });
+  await page.screenshot({ path: info.outputPath('committed-turns.png'), fullPage: true });
+}
+
+test('真实创角后连续正式游玩十回合；输入、资料、正文历史与刷新一致', { tag: '@core' }, async ({ page, isMobile }, info) => {
+  await playConsecutiveTurns(page, isMobile, info, 'exploration', false, 10);
+});
+
+test('冒险模式开局与浪潮 1124 连续正式游玩三回合，历史刷新一致', { tag: '@core' }, async ({ page, isMobile }, info) => {
+  await playConsecutiveTurns(page, isMobile, info, 'adventure', true, 3);
 });
 
 test('下一轮生成失败不回滚上轮结算；刷新后只恢复尚未完成的新回合', async ({ page }) => {

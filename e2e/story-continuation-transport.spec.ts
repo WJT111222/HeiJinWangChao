@@ -71,9 +71,18 @@ for (const scenario of cases) {
     }
     expect(dialogs).toHaveLength(1);
     expect(dialogs[0]).toContain(scenario.choice === 'direct' ? '直连模型服务' : '通过本站中转');
-    const success = scenario.mode === 'success' || scenario.mode === 'reset-then-success';
+    const failure = '模型服务可能已受理请求并计费';
+    const replayCanSucceed = scenario.mode === 'reset-then-success';
+    if (replayCanSucceed) {
+      // Chromium may choose a fresh connection instead of reusing the one that ran OPTIONS.
+      // Wait for its actual outcome, then verify the exact corresponding settlement below.
+      const preserved = partial.filter({ hasText: failure });
+      await expect.poll(async () => network.modelPosts.length > 0 &&
+        ((await readSave(page)).turn > before.turn || await preserved.isVisible())).toBe(true);
+    }
+    const success = scenario.mode === 'success' || (replayCanSucceed && network.modelPosts.length === 2);
     if (success) await expect.poll(async () => (await readSave(page)).turn).toBe(before.turn + 1);
-    else await expect(partial).toContainText('模型服务可能已受理请求并计费');
+    else await expect(partial).toContainText(failure);
     const after = await readSave(page);
     if (success) {
       expect(after.revision).toBe(before.revision + 1);
@@ -89,10 +98,13 @@ for (const scenario of cases) {
       preservedDraft: JSON.stringify(after.draft) === JSON.stringify(before.draft),
     }) });
     // A reused HTTP/1.1 preflight connection can replay a POST before any response is readable.
-    const networkReplay = scenario.choice === 'direct' && (scenario.mode === 'reset' || scenario.mode === 'reset-then-success');
-    expect(first).toEqual({ direct: Number(scenario.choice === 'direct'), worker: Number(scenario.choice === 'relay'),
-      model: networkReplay ? 2 : Number(scenario.mode !== 'deny-preflight') });
-    if (networkReplay) expect(new Set(network.modelPosts).size).toBe(1);
+    const chromiumMayReplay = scenario.choice === 'direct' && (scenario.mode === 'reset' || replayCanSucceed);
+    expect(first.direct).toBe(Number(scenario.choice === 'direct'));
+    expect(first.worker).toBe(Number(scenario.choice === 'relay'));
+    if (chromiumMayReplay) {
+      expect([1, 2]).toContain(first.model);
+      expect(new Set(network.modelPosts).size).toBe(1);
+    } else expect(first.model).toBe(Number(scenario.mode !== 'deny-preflight'));
     expect(network.callbacks).toBe(network.worker);
     if ('retry' in scenario) {
       if (info.project.name === 'mobile') {

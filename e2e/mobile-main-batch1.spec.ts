@@ -77,7 +77,7 @@ test('长正文、完整状态与金额：内部滚动、城市收窄、输入�
 test('生成中与失败恢复：关闭抽屉不取消，显式取消，不额外请求',async({page})=>{
  await seedWorkflow(page,'opening');let calls=0,release!:()=>void;const hold=new Promise<void>(r=>{release=r;});await page.route('https://mobile.mock.invalid/**',async route=>{calls++;await hold;await route.fulfill({status:401,body:'mock-only'}).catch(()=>undefined);});
  let sheet=await workflow(page);await sheet.getByRole('button',{name:'自动生成开局',exact:true}).click();await expect.poll(()=>calls).toBe(1);await expect(page.locator('.workflow')).toHaveAttribute('data-state','busy');await page.screenshot({path:`${shots}/react-busy-390.png`});await page.keyboard.press('Escape');expect(calls).toBe(1);await expect(page.locator('.workflow')).toHaveAttribute('data-state','busy');
- sheet=await workflow(page);await sheet.getByRole('button',{name:'取消自动执行',exact:true}).click();release();const diagnostics=page.getByRole('dialog',{name:'重试与变更详情',exact:true});await expect(diagnostics).toBeVisible();await page.keyboard.press('Escape');await expect(diagnostics).toHaveCount(0);await expect(sheet).toBeVisible();await expect(sheet.getByRole('button',{name:'继续未完成阶段',exact:true})).toBeEnabled();expect((await nightSealStored(page)).state.turnNumber).toBe(0);expect(calls).toBe(1);
+ sheet=await workflow(page);await sheet.getByRole('button',{name:'取消自动执行',exact:true}).click();release();const diagnostics=page.getByRole('dialog',{name:'重试与变更详情',exact:true});await expect(page.locator('.workflow')).toContainText('已取消');await expect(diagnostics).toBeHidden();await expect(sheet).toBeVisible();await expect(sheet.getByRole('button',{name:'继续未完成阶段',exact:true})).toBeEnabled();expect((await nightSealStored(page)).state.turnNumber).toBe(0);expect(calls).toBe(1);
  await sheet.getByRole('button',{name:'继续未完成阶段',exact:true}).click();await expect.poll(()=>calls).toBe(2);await expect(diagnostics).toBeVisible();await page.keyboard.press('Escape');await expect(diagnostics).toHaveCount(0);await openWorkflowStage(page,'story');await expect(sheet.getByRole('alert').first()).toBeVisible();await expect(sheet.getByRole('button',{name:'继续未完成阶段',exact:true})).toBeEnabled();await page.screenshot({path:`${shots}/react-failure-390.png`});
 });
 
@@ -113,6 +113,7 @@ test('撤回保留原确认、回填与恢复点；回填后仍可发送',async(
 });
 
 test('真实触屏：长内容原生滚动不误关闭，内容顶部下拉不关闭、横条下拉关闭；reduced motion',async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});
  await enter(page,true);const before=await nightSealStored(page);const animations=await page.locator('.atmo *').evaluateAll(es=>es.flatMap(e=>[getComputedStyle(e).animationName,getComputedStyle(e,'::before').animationName,getComputedStyle(e,'::after').animationName]));expect(animations.every(a=>a==='none')).toBe(true);
  await page.locator('.mobile-city-pill').click();const sheet=page.getByRole('dialog',{name:'此时此地'}),body=sheet.locator('.modal-body');const cdp=await page.context().newCDPSession(page);
  async function swipe(y:number,dy:number){await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:200,y}]});for(let i=1;i<=6;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:200,y:y+dy*i/6}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}

@@ -1,6 +1,6 @@
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
-import { openWorkflow, workflowTrigger, openWorkflowStage, openStageCandidates } from './helpers/gameLayout';
+import { closeWorkflowSheet, workflowTrigger, openStageCandidates } from './helpers/gameLayout';
 
 type Mode = 'opening' | 'ready' | 'off' | 'error' | 'settled';
 async function seed(page: Page, mode: Mode) {
@@ -42,11 +42,13 @@ test('最终验收：指定视口长正文、候选、输入与刷新不产生�
  for(const width of desktop?[1440,1280,1100,901]:[390]){
   await page.setViewportSize({width,height:900});
   const input=page.getByLabel('你的行动',{exact:true});await input.fill('尚未发送的验收输入');
-  await openWorkflowStage(page,'variables');
   const area=await openStageCandidates(page,'variables');
   await area.getByRole('button',{name:'主动查看完整变量候选',exact:true}).click();
   await expect(area.getByLabel('完整变量候选')).toContainText('SetWorldClock');
-  if(!desktop)await page.keyboard.press('Escape');
+  if(!desktop){
+   await closeWorkflowSheet(page);
+   await expect(page.getByRole('dialog',{name:'四阶段工作流',exact:true})).toBeHidden();
+  }
   await page.screenshot({path:`docs/pr117-acceptance/react-${width}.png`,fullPage:true});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   if(desktop){
@@ -56,7 +58,6 @@ test('最终验收：指定视口长正文、候选、输入与刷新不产生�
   }
   const reader=page.getByTestId('story-reader');
   expect(await reader.evaluate(el=>{el.scrollTop=0;const before=el.scrollTop;el.scrollTop=el.scrollHeight;return el.scrollTop>before;})).toBe(true);
-  if(!desktop){await openWorkflow(page);await workflowTrigger(page).click();}
   await input.fill('');
  }
  expect(requests).toBe(0);expect(await stored(page)).toEqual(before);

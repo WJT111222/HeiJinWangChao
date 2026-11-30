@@ -140,15 +140,20 @@ test('首页与设置手动查看只开指定公告；返回保留设置内容�
   const length = settings.getByLabel('正文最低字数');
   await length.fill('2222');
   for (const label of ['游玩须知与免责声明', '王朝公告']) {
-    const trigger = settings.getByRole('button', { name: label, exact: true });
+    const back = settings.getByRole('button', { name: '返回设置', exact: true });
+    if (await back.isVisible()) await back.click();
+    const trigger = settings.getByRole('group', { name: '游玩信息' }).getByRole('button', { name: label, exact: true });
     await trigger.click();
     const modal = label === '王朝公告' ? announcement(page) : disclaimer(page);
     await expect(modal).toBeVisible();
-    await modal.getByRole('button', { name: /^关闭/ }).click();
+    await modal.getByRole('button', { name: label === '王朝公告' ? '关闭王朝公告' : '关闭免责声明', exact: true }).click();
     await expect(settings).toBeVisible();
-    await expect(length).toHaveValue('2222');
     await expect(trigger).toBeFocused();
     expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+    const writing = settings.getByRole('button', { name: '正文与风格', exact: true });
+    if (await back.isHidden() && await writing.getAttribute('aria-pressed') !== 'true') await writing.click();
+    await expect(length).toBeVisible();
+    await expect(length).toHaveValue('2222');
   }
   const readSettings = () => page.evaluate(() => localStorage.getItem('heijin.settings.v1'));
   const saved = await readSettings();
@@ -216,15 +221,27 @@ test('直接打开存档仍显示两步公告，关闭与从游戏设置查看�
   expect(externalRequests).toEqual([]);
 });
 
-test('键盘焦点局限于当前弹窗，Escape 按顺序关闭', async ({ page }) => {
+test('键盘焦点局限于当前弹窗，Escape 按顺序关闭', async ({ page, isMobile }) => {
   await page.goto('/');
-  await expect(disclaimer(page).getByRole('button', { name: '关闭免责声明' })).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(disclaimer(page).getByRole('checkbox')).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(disclaimer(page).getByRole('button', { name: '关闭免责声明' })).toBeFocused();
+  const modal = disclaimer(page), close = modal.getByRole('button', { name: '关闭免责声明' });
+  if (isMobile) {
+    await expect(modal).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(modal.getByRole('navigation', { name: '须知章节' }).getByRole('button').first()).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(close).toBeFocused();
+  } else {
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(modal.getByRole('checkbox')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+  }
   await page.keyboard.press('Escape');
   await expect(announcement(page)).toBeVisible();
+  await expect(announcement(page).getByRole('button', { name: '关闭王朝公告' })).toBeEnabled();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });

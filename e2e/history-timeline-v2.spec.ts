@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './helpers/test';
 import { openWorldArchive } from './helpers/gameLayout';
 async function seed(page: Page, extra = 0, scopes = false) {
@@ -27,6 +27,23 @@ async function close(page: Page) {
 }
 async function saved(page:Page) { return page.evaluate(async()=> {const path='/src/services/storage/saveRepository.ts';const {SaveRepository}=await import(path);const repo=await SaveRepository.open();try{return (await repo.loadGame('save-a')).state;}finally{repo.close();}}); }
 
+async function expectTimelineTracks(slot: Locator, mobile: boolean) {
+  await expect(slot.locator('.history-world')).toBeVisible();
+  await expect(slot.locator('.history-protagonist')).toBeVisible();
+  // Read both tracks in the same frame, even while the drawer or scroll position is moving.
+  const [world, hero] = await slot.evaluate(element => ['.history-world', '.history-protagonist'].map(selector => {
+    const { x, y, width, height } = element.querySelector(selector)!.getBoundingClientRect();
+    return { x, y, width, height };
+  }));
+  if (mobile) {
+    expect(Math.abs(world.x - hero.x)).toBeLessThan(1);
+    expect(world.y + world.height).toBeLessThanOrEqual(hero.y + 1);
+  } else {
+    expect(world.x + world.width).toBeLessThan(hero.x);
+    expect(Math.abs(world.y - hero.y)).toBeLessThan(2);
+  }
+}
+
 test('正式scope显示四类世界事件与主角标签，双端仍共用时间槽位且只读', async ({ page }, info) => {
   let calls = 0; await page.route('**/chat/completions', route => { calls++; return route.abort(); });
   await seed(page, 0, true); const before = await saved(page); await open(page);
@@ -49,10 +66,7 @@ test('正式scope显示四类世界事件与主角标签，双端仍共用时间
     await page.getByRole('button', { name: '返回时间轴' }).click();
   }
   const pair = slots.first(); await pair.scrollIntoViewIfNeeded();
-  const world = await pair.locator('.history-world').boundingBox(), hero = await pair.locator('.history-protagonist').boundingBox();
-  if (info.project.name === 'mobile') {
-    expect(world!.x + world!.width).toBeLessThan(hero!.x); expect(Math.abs(world!.y - hero!.y)).toBeLessThan(2);
-  } else { expect(world!.x + world!.width).toBeLessThan(hero!.x); expect(Math.abs(world!.y - hero!.y)).toBeLessThan(2); }
+  await expectTimelineTracks(pair, info.project.name === 'mobile');
   await page.screenshot({ path: info.outputPath('history-scope-labels.png') });
   if (info.project.name === 'mobile') {
     await slots.last().scrollIntoViewIfNeeded();
@@ -70,9 +84,7 @@ test('单轴顺序、同日双视角、冬季、详情与史料；桌面双轨�
     'year:2020','season:2021:summer','day:2021-12-10','month:2021:12','season:2021:winter','year:2021','day:2022-01-01','unknown:unknown',
   ]);
   const paired=slots.nth(2);await expect(paired.locator('[data-history-id]')).toHaveCount(2);
-  const world=await paired.locator('.history-world').boundingBox(),hero=await paired.locator('.history-protagonist').boundingBox();
-  if(info.project.name==='mobile') {expect(world!.x+world!.width).toBeLessThan(hero!.x);expect(Math.abs(world!.y-hero!.y)).toBeLessThan(2);}
-  else {expect(world!.x+world!.width).toBeLessThan(hero!.x);expect(Math.abs(world!.y-hero!.y)).toBeLessThan(2);}
+  await expectTimelineTracks(paired, info.project.name === 'mobile');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:info.outputPath('history-timeline.png')});
   if(info.project.name==='mobile'){await paired.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath('history-paired.png')});}
@@ -108,7 +120,7 @@ test('后补历史统一插入、分页搜索和完整撤回重载，无额外AI
   await expect(page.getByRole('dialog',{name:'撤回上一回合'})).not.toBeVisible();await page.reload();await open(page);
   expect((await saved(page)).timeline).toEqual([]);expect(apiCalls).toBe(0);
 });
-test('长纪事完整详情、同刻大组有界分页与键盘访问',async({page},info)=>{
+test('长纪事完整详情、同刻大组有界分页与键盘访问',async({page})=>{
  await seed(page);
  await page.evaluate(async()=>{
   const paths=['/src/services/storage/saveRepository.ts','/src/tests/fixtures/turn.ts','/src/tests/fixtures/world.ts','/src/tests/fixtures/historyV2.ts'];
@@ -126,6 +138,6 @@ test('长纪事完整详情、同刻大组有界分页与键盘访问',async({pa
  const node=page.locator('[data-history-id="group-03"]');await node.focus();await page.keyboard.press('Enter');
  await expect(page.getByRole('article',{name:'纪事详情'})).toContainText('原文终章');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- await page.getByRole('button',{name:'返回时间轴'}).click();await expect(page.locator(`[data-history-id="${info.project.name==='desktop'?'group-03':'group-00'}"]`)).toBeAttached();if(info.project.name==='desktop')await expect(page.locator('[data-history-id="group-03"]')).toBeFocused();
+ await page.getByRole('button',{name:'返回时间轴'}).click();await expect(node).toBeFocused();
  expect((await saved(page)).timeline).toHaveLength(90);
 });

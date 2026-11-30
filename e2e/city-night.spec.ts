@@ -102,9 +102,11 @@ test('UI-2：旧档身份一次恢复与未知身份的持久降级',async({page
   await expect(page.locator('.city-night')).toHaveAttribute('data-city','other');
 });
 
-test('UI-2：四城五时段五天气、长文本及 reduced-motion',async({page},info)=>{
-  test.skip(info.project.name!=='desktop');test.setTimeout(300000);await enter(page);await page.emulateMedia({reducedMotion:'reduce'});
-  for(const [city,key] of [['chongqing','cq'],['shanghai','sh'],['harbin','hrb'],['guangzhou','gz']]){
+for(const [city,key] of [['chongqing','cq'],['shanghai','sh'],['harbin','hrb'],['guangzhou','gz']]){
+  test(`UI-2：${city} 五时段、五种天气和无指针拦截`,async({page},info)=>{
+    test.skip(info.project.name!=='desktop');
+    test.setTimeout(300000);
+    await enter(page);await page.emulateMedia({reducedMotion:'reduce'});
     for(const [hour,time] of [[6,'dawn'],[14,'day'],[18,'dusk'],[21,'night'],[23,'late']] as const){
       for(const [weather,wx] of [['晴','clear'],['阴','cloud'],['雨夹雪','rain'],['雪','snow'],['雾霾','fog']]){
         await changeScene(page,{city,time:`2026-11-12T${String(hour).padStart(2,'0')}:05:00+08:00`,weather});
@@ -116,12 +118,17 @@ test('UI-2：四城五时段五天气、长文本及 reduced-motion',async({page
       }
     }
     await page.screenshot({path:`${directory}/react-city-${key}.png`});
-  }
+  });
+}
+
+test('UI-2：长状态全文、桌面五尺寸和 reduced-motion',async({page},info)=>{
+  test.skip(info.project.name!=='desktop');
+  await enter(page);await page.emulateMedia({reducedMotion:'reduce'});
   await changeScene(page,{long:true});
   for(const width of [901,1100,1280,1440,1920]){
     await page.setViewportSize({width,height:800});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-    await page.getByRole('button',{name:'查看天气详情',exact:true}).hover();
+    await page.getByRole('button',{name:'查看天气详情',exact:true}).click();
     await expect(page.getByRole('dialog',{name:'天气与环境详情',exact:true}).locator('dd').first()).toContainText('阵雨');
     await page.keyboard.press('Escape');
   }

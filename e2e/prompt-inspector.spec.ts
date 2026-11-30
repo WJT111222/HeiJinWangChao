@@ -420,26 +420,30 @@ for (const count of [300, 1000]) test(`${count} NPC 真实快照按需 Worker �
   await page.getByRole('combobox', { name: '数据来源', exact: true }).selectOption('actual');
   const context = page.getByRole('region', { name: '上下文与统计' });
   expect(workers).toBe(0);
-  await page.getByText('展开数据分类、召回预算与重复诊断', { exact: true }).click();
-  await expect(context).toContainText('正在分析…');
-  await backToList(page);
-  await page.getByLabel('搜索模块', { exact: true }).fill('writing');
-  await expect(page.getByLabel('搜索模块', { exact: true })).toHaveValue('writing');
-  await openAdvanced(page);
-  const progress = await page.evaluate(async () => {
-    const storePath = '/src/services/ai/inspection.ts', analysisPath = '/src/prompts/budgetAnalysis.ts';
-    const { requestInspections } = await import(storePath);
-    const { budgetAnalysis } = await import(analysisPath);
-    const analysis = budgetAnalysis(requestInspections.getSnapshot()[0].messages);
-    let frames = 0;
-    const start = performance.now();
-    await new Promise<void>(resolve => {
-      function frame() { frames++; if (analysis.getSnapshot().status === 'running') requestAnimationFrame(frame); else resolve(); }
-      requestAnimationFrame(frame);
-    });
-    return { frames, analysisMs: performance.now() - start };
+  let releaseWorker!: () => void;
+  const gate = new Promise<void>(resolve => { releaseWorker = resolve; });
+  await page.context().route(/\/budgetInspection\.worker\.ts(?:\?|$)/, async route => {
+    await gate;
+    await route.continue();
   });
-  expect(progress.frames).toBeGreaterThan(1);
+  let framesWhilePending: boolean[];
+  try {
+    await page.getByText('展开数据分类、召回预算与重复诊断', { exact: true }).click();
+    await expect(context).toContainText('正在分析…');
+    await backToList(page);
+    await page.getByLabel('搜索模块', { exact: true }).fill('writing');
+    await expect(page.getByLabel('搜索模块', { exact: true })).toHaveValue('writing');
+    await openAdvanced(page);
+    // Keep the real Worker request pending while the UI responds to editing and renders two frames.
+    framesWhilePending = await page.evaluate(async () => {
+      const stillRunning = () => Boolean(document.querySelector('[aria-label="上下文与统计"]')?.textContent?.includes('正在分析…'));
+      const frames: boolean[] = [];
+      for (let index = 0; index < 2; index++)
+        await new Promise<void>(resolve => requestAnimationFrame(() => { frames.push(stillRunning()); resolve(); }));
+      return frames;
+    });
+  } finally { releaseWorker(); }
+  expect(framesWhilePending).toEqual([true, true]);
   await expect(context).toContainText('分析完成（本会话内存缓存）。');
   await expect(context).toContainText('字符差额 0，字节差额 0');
   expect(workers).toBe(1);
@@ -458,7 +462,7 @@ for (const count of [300, 1000]) test(`${count} NPC 真实快照按需 Worker �
   await page.getByText('展开数据分类、召回预算与重复诊断', { exact: true }).click();
   await expect(context).toContainText('分析完成（本会话内存缓存）。');
   expect(workers).toBe(1);
-  await writeFile(testInfo.outputPath('worker-measurement.json'), JSON.stringify({ count, ...capture, ...progress, workers, equality }, null, 2));
+  await writeFile(testInfo.outputPath('worker-measurement.json'), JSON.stringify({ count, ...capture, framesWhilePending, workers, equality }, null, 2));
   await page.getByRole('button', { name: '清空内存请求记录' }).click();
   await expect(page.getByText(/此阶段\/模式没有实际请求快照/)).toBeVisible();
 });
@@ -491,14 +495,16 @@ test('四开关显式保存：双页联动、未保存刷新丢弃、保存刷�
     await expect(page.locator('.local-save-bar').getByRole('status')).toContainText('本地设置尚未保存');
   }
   expect(await page.evaluate(() => localStorage.getItem('heijin.settings.v1'))).toBe(before);
-  await expect(page.locator('.local-save-bar').getByRole('status')).toBeInViewport();
+  const bar = page.locator('.local-save-bar');
+  if ((page.viewportSize()?.width ?? 0) <= 900) await bar.scrollIntoViewIfNeeded();
+  await expect(bar.getByRole('status')).toBeInViewport();
   await expect(page.getByRole('button', { name: '保存本地设置', exact: true })).toBeInViewport();
   await screenshot(page, 'unsaved');
-  await page.getByRole('button', { name: '提示词开关', exact: true }).click();
+  await settingsCategory(page, '提示词开关');
   for (const label of ['防抢话 NoControl', '自然文风修复', '行动选项', '真实世界模式']) {
     await expect(page.getByLabel(label, { exact: true })).not.toBeChecked();
   }
-  await page.getByRole('button', { name: '提示词管理', exact: true }).click();
+  await settingsCategory(page, '提示词管理');
   await expect(page.locator('.local-save-bar').getByRole('status')).toContainText('本地设置尚未保存');
   await page.reload();
   await inspector(page, false);
@@ -595,7 +601,7 @@ test('四开关取消旧组装：列表与原文修改立即失效，迟到成�
   expect(await readFormal(page)).toBe(before);
 });
 
-test('冒险开局验收备份可导入，离线预览提示窗口及下游依赖', async ({ page }) => {
+test('冒险开局验收备份可导入，离线预览提示窗口及下游依赖', { tag: '@core' }, async ({ page }) => {
   const posts: string[] = [];
   await page.route('**/*', route => {
     if (route.request().method() !== 'POST') return route.continue();

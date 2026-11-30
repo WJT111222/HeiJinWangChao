@@ -4,18 +4,20 @@ import type { Page } from '@playwright/test';
 import { choose, selected } from './helpers/select';
 import { addChannel, backToList, openAiSettings, openChannel, saveAi, stageModel } from './helpers/aiSettings';
 
-async function seed(page: Page) {
+async function seed(page: Page, independentStages = false) {
   await page.goto('/');
-  const ids = await page.evaluate(async () => {
+  const ids = await page.evaluate(async independentStages => {
     const configPath = '/src/services/ai/configuration.ts', keyPath = '/src/services/ai/credentials.ts';
     const { defaultAiConfig, newChannel, saveAiConfig } = await import(configPath), { CredentialVault } = await import(keyPath);
     const config = defaultAiConfig(), a = newChannel(), b = newChannel();
     a.name = '都市渠道'; a.defaultModel = 'city-default'; a.baseUrl = 'https://city.mock.invalid/v1';
     b.name = '备用渠道'; b.defaultModel = 'backup-default'; b.baseUrl = 'https://backup.mock.invalid/v1';
     config.channels = [a, b]; config.routes.story = { channelId: a.id, modelId: 'legacy-story' };
+    if (independentStages) for (const stage of ['entities', 'variables', 'world', 'memory'] as const)
+      config.routes[stage] = { mode: 'independent', channelId: a.id, modelId: `city-${stage}` };
     saveAiConfig(localStorage, config); const vault = new CredentialVault(sessionStorage, localStorage);
     vault.set(a.id, 'ui-mock-secret-a'); vault.set(b.id, 'ui-mock-secret-b'); return [a.id, b.id];
-  });
+  }, independentStages);
   await page.reload(); const settings = await openAiSettings(page); return { ids, settings };
 }
 async function searchChoose(page: Page, label: string, keyword: string, model: string) {
@@ -30,7 +32,7 @@ async function optionContains(page: Page, label: string, text: string) {
 }
 const storedConfig = (page: Page) => page.evaluate(() => ({ config: localStorage.getItem('heijin.ai.v1'), keys: JSON.stringify(sessionStorage) + JSON.stringify(Object.keys(localStorage)) }));
 
-test('填好密钥后自动获取一次、四阶段分别选择、只有被点的刷新按钮转动', async ({ page }) => {
+test('填好密钥后自动获取一次，各阶段模型单独选择、保存后恢复', async ({ page }) => {
   let lists = 0, generated = 0, gate: Promise<void> | undefined, release = () => {};
   const hold = () => { gate = new Promise<void>((resolve) => { release = resolve; }); };
   await page.route('https://city.mock.invalid/**', async (route) => {
@@ -56,20 +58,36 @@ test('填好密钥后自动获取一次、四阶段分别选择、只有被点�
   await saveAi(settings); expect(lists).toBe(1);
   const config = await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.ai.v1')!));
   expect(['story','entities','variables','world','memory'].map(key => config.routes[key].modelId)).toEqual(['city-story', 'city-entities', 'city-variables', 'city-world', 'city-memory']);
-  // 点哪个阶段的刷新，只有那个按钮转。
-  for (const [index, label] of ['正文生成', '主角与现场', '场外与网络', '记忆总结'].entries()) {
-    hold();
-    await settings.getByRole('button', { name: `刷新${label}模型`, exact: true }).click();
-    await expect.poll(() => lists).toBe(index + 2);
-    await expect(settings.locator('.ai-refresh.is-spinning')).toHaveCount(1);
-    await expect(settings.getByRole('button', { name: `刷新${label}模型`, exact: true })).toHaveClass(/is-spinning/);
-    release(); gate = undefined;
-    await expect(settings.locator('.ai-refresh.is-spinning')).toHaveCount(0);
-  }
-  expect(lists).toBe(5); expect(generated).toBe(0);
   await page.reload(); await openAiSettings(page); await settingsCategory(page,'模型分配');
   await selected(page, '正文生成模型', 'city-story'); await selected(page, '人物与实体模型', 'city-entities'); await selected(page, '主角与现场模型', 'city-variables');
   await selected(page, '场外与网络模型', 'city-world'); await selected(page, '记忆总结模型', 'city-memory');
+  expect(lists).toBe(1); expect(generated).toBe(0);
+});
+
+test('手动刷新只获取对应渠道的模型，只有被点的刷新按钮转动', async ({ page }) => {
+  let lists = 0, generated = 0, gate: Promise<void> | undefined;
+  await page.route('https://city.mock.invalid/**', async route => {
+    if (route.request().method() !== 'GET') { generated++; await route.abort(); return; }
+    lists++;
+    if (gate) await gate;
+    await route.fulfill({ json: { data: [{ id: 'city-default' }] } });
+  });
+  const { settings } = await seed(page, true);
+  await settingsCategory(page, '模型分配');
+  expect(lists).toBe(0);
+  for (const [index, label] of ['正文生成', '主角与现场', '场外与网络', '记忆总结'].entries()) {
+    let release!: () => void;
+    gate = new Promise<void>(resolve => { release = resolve; });
+    try {
+      const button = settings.getByRole('button', { name: `刷新${label}模型`, exact: true });
+      await button.click();
+      await expect.poll(() => lists).toBe(index + 1);
+      await expect(settings.locator('.ai-refresh.is-spinning')).toHaveCount(1);
+      await expect(button).toHaveClass(/is-spinning/);
+    } finally { release(); gate = undefined; }
+    await expect(settings.locator('.ai-refresh.is-spinning')).toHaveCount(0);
+  }
+  expect(lists).toBe(4); expect(generated).toBe(0);
 });
 
 test('旧配置恢复、换渠道清除旧模型、跟随显示真实继承，刷新失败保留配置和已有列表', async ({ page }) => {

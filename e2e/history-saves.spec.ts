@@ -95,7 +95,7 @@ async function recoverySnapshot(page: Page) {
   });
 }
 
-test('损坏主档的原始导出不解锁收藏删除；二进制保留并可用已有标准备份恢复', async ({ page }, info) => {
+test('损坏主档的原始导出不解锁收藏删除；二进制保留并可用已有标准备份恢复', { tag: '@core' }, async ({ page }, info) => {
   await seed(page, 2); const server = await mock(page), posts: string[] = [];
   page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
   await open(page);

@@ -51,9 +51,9 @@ test('撤回操作表：取消不写入、回焦，确认仍真正撤回并回�
 });
 
 test('删除操作表：取消与繁忙保护，确认后才删除真实存档',async({page})=>{
- await settled(page);const before=await nightSealStored(page);await page.getByRole('button',{name:'打开游戏菜单'}).click();await page.getByRole('dialog',{name:'游戏菜单'}).getByRole('button',{name:'切换存档',exact:true}).click();await page.locator('.btn-library').click();const row=page.locator('.save-card');await row.getByRole('button',{name:'删除',exact:true}).click();const sheet=page.getByRole('dialog',{name:'删除这份存档？',exact:true});await expect(sheet).toHaveClass(/mobile-confirm/);await page.screenshot({path:`${dir}/react-delete-390.png`});await sheet.getByRole('button',{name:'取消',exact:true}).click();expect(await nightSealStored(page)).toEqual(before);
+ await settled(page);const before=await nightSealStored(page);await page.getByRole('button',{name:'打开游戏菜单'}).click();await page.getByRole('dialog',{name:'游戏菜单'}).getByRole('button',{name:'切换存档',exact:true}).click();await expect(page.getByRole('region',{name:/车票栏/})).toBeVisible();const remove=page.getByRole('button',{name:'删除',exact:true});await remove.click();const sheet=page.getByRole('dialog',{name:'删除这份存档？',exact:true});await expect(sheet).toHaveClass(/mobile-confirm/);await page.screenshot({path:`${dir}/react-delete-390.png`});await sheet.getByRole('button',{name:'取消',exact:true}).click();expect(await nightSealStored(page)).toEqual(before);
  await page.evaluate(async()=>{const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p),old=SaveRepository.prototype.delete;let release!:()=>void;const gate=new Promise<void>(r=>{release=r;});(window as unknown as {releaseDelete:()=>void}).releaseDelete=release;SaveRepository.prototype.delete=async function(...args:unknown[]){await gate;return old.apply(this,args);};});
- await row.getByRole('button',{name:'删除',exact:true}).click();await sheet.getByRole('button',{name:'确认删除',exact:true}).click();await expect(sheet.getByRole('button',{name:'正在删除…',exact:true})).toBeDisabled();await page.keyboard.press('Escape');await expect(sheet).toBeVisible();await expect(sheet.getByRole('button',{name:'取消',exact:true})).toBeDisabled();await page.evaluate(()=>(window as unknown as {releaseDelete:()=>void}).releaseDelete());await expect(sheet).toHaveCount(0);await expect(row).toHaveCount(0);
+ await remove.click();await sheet.getByRole('button',{name:'确认删除',exact:true}).click();await expect(sheet.getByRole('button',{name:'正在删除…',exact:true})).toBeDisabled();await page.keyboard.press('Escape');await expect(sheet).toBeVisible();await expect(sheet.getByRole('button',{name:'取消',exact:true})).toBeDisabled();await page.evaluate(()=>(window as unknown as {releaseDelete:()=>void}).releaseDelete());await expect(sheet).toHaveCount(0);await expect(remove).toHaveCount(0);
 });
 
 test('模型选择：搜索高亮、原键盘语义、缓存及显式刷新，Token 值不改语义',async({page})=>{
@@ -80,7 +80,7 @@ test('诊断纯浏览：不请求模型、不写正式状态或草稿；刷新�
 });
 
 test('记忆失败操作表：保留来源、重试授权与暂停条件',async({page})=>{
- let calls=0;await page.route('https://summary.mock.invalid/**',route=>{calls++;return route.fulfill({status:401,body:'mock-private-only'});});await seedSummary(page,{count:31});const before=await nightSealStored(page),failure=page.getByRole('dialog',{name:'短期 → 中期总结失败',exact:true});await expect(failure).toBeVisible();await expect(failure).toHaveClass(/mobile-confirm/);await expect(failure.getByRole('button',{name:'重新生成',exact:true})).toBeEnabled();await expect(failure.getByRole('button',{name:'暂停自动总结',exact:true})).toBeEnabled();await expect(failure).not.toContainText('mock-private-only');await page.screenshot({path:`${dir}/react-memory-failed-390.png`});await failure.getByRole('button',{name:'关闭',exact:true}).click();await expect(failure).toHaveCount(0);expect(calls).toBe(1);expect(await nightSealStored(page)).toEqual(before);
+ let calls=0;await page.route('https://summary.mock.invalid/**',route=>{calls++;return route.fulfill({status:401,body:'mock-private-only'});});await seedSummary(page,{count:31});const before=await nightSealStored(page),failure=page.getByRole('dialog',{name:'短期 → 中期总结待确认',exact:true});await expect(failure).toBeVisible();await expect(failure).toHaveClass(/mobile-confirm/);await expect(failure.getByRole('button',{name:'重新生成',exact:true})).toBeEnabled();await expect(failure.getByRole('button',{name:'暂停自动总结',exact:true})).toBeEnabled();await expect(failure).toContainText('发送行动不会自动重试');await expect(failure).not.toContainText('mock-private-only');await page.screenshot({path:`${dir}/react-memory-failed-390.png`});await failure.getByRole('button',{name:'关闭',exact:true}).click();await expect(failure).toHaveCount(0);expect(calls).toBe(1);expect(await nightSealStored(page)).toEqual(before);
 });
 
 test('长响应、私有候选与规划：主动展开、凭证脱敏、全文可达和刷新清除',async({page})=>{
@@ -125,7 +125,18 @@ test('第一批菜单与抽屉兼容：版本、四个导航操作、Esc、回�
 });
 
 test('真实触屏横滑：诊断横滑与阶段页签不误关闭，世界版本仍可查看',async({page})=>{
- await page.setViewportSize({width:375,height:667});await seedReady(page);const before=await nightSealStored(page),wf=await workflow(page);await openWorkflowDiagnostics(page);await wf.getByRole('button',{name:'重试与变更详情',exact:true}).click();const diag=page.getByRole('dialog',{name:'重试与变更详情'}),tabs=diag.getByRole('tablist');await expect.poll(()=>diag.evaluate(e=>e.getAnimations().filter(a=>a.playState==='running').length)).toBe(0);const cdp=await page.context().newCDPSession(page);
+ await page.setViewportSize({width:320,height:667});await seedReady(page);const before=await nightSealStored(page),wf=await workflow(page);await openWorkflowDiagnostics(page);await wf.getByRole('button',{name:'重试与变更详情',exact:true}).click();const diag=page.getByRole('dialog',{name:'重试与变更详情'}),tabs=diag.getByRole('tablist');await expect.poll(()=>diag.evaluate(e=>e.getAnimations().filter(a=>a.playState==='running').length)).toBe(0);const cdp=await page.context().newCDPSession(page);
  async function swipe(locator:import('@playwright/test').Locator,overflow=true){const box=(await locator.boundingBox())!,x=box.x+box.width-25,y=box.y+box.height/2;await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});for(let i=1;i<=6;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-170*i/6,y}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});if(overflow)await expect.poll(()=>locator.evaluate(e=>e.scrollLeft)).toBeGreaterThan(0);else await expect.poll(()=>locator.evaluate(e=>e.scrollLeft)).toBe(0);}
- await swipe(tabs);await expect(diag).toBeVisible();await page.keyboard.press('Escape');await expect(diag).toHaveCount(0);await expect(wf).toBeVisible();await openWorkflowStage(page,'world');for(const name of ['正文版本','变量候选版本','世界候选版本'])await expect(wf.locator('.wf-meta')).toContainText(name);const stageTabs=wf.getByRole('tablist',{name:'场外与网络内容',exact:true});await swipe(stageTabs,await stageTabs.evaluate(e=>e.scrollWidth>e.clientWidth));await expect(stageTabs.getByRole('tab',{name:'校验结果',exact:true})).toBeInViewport();await expect(wf).toBeVisible();expect(await nightSealStored(page)).toEqual(before);await fit(page);await cdp.detach();
+ const raw=tabs.getByRole('tab',{name:'模型原文',exact:true});
+ expect(await tabs.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeGreaterThan(0);
+ await expect(raw).not.toBeInViewport({ratio:1});
+ await swipe(tabs);await expect(diag).toBeVisible();await expect(raw).toBeInViewport({ratio:1});
+ await raw.tap();await expect(raw).toHaveAttribute('aria-selected','true');
+ await page.keyboard.press('Escape');await expect(diag).toHaveCount(0);await expect(wf).toBeVisible();await openWorkflowStage(page,'world');
+ for(const name of ['正文版本','变量候选版本','世界候选版本'])await expect(wf.locator('.wf-meta')).toContainText(name);
+ const stageTabs=wf.getByRole('tablist',{name:'场外与网络内容',exact:true});
+ await stageTabs.scrollIntoViewIfNeeded();
+ await expect(stageTabs).toBeInViewport();
+ await swipe(stageTabs,await stageTabs.evaluate(e=>e.scrollWidth>e.clientWidth));
+ await expect(stageTabs.getByRole('tab',{name:'校验结果',exact:true})).toBeInViewport();await expect(wf).toBeVisible();expect(await nightSealStored(page)).toEqual(before);await fit(page);await cdp.detach();
 });

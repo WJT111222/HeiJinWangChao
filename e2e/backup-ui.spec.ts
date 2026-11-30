@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import type { Download, Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import { openLibrary } from './helpers/home';
-import { rawSnapshot } from './helpers/mobileHome';
+import { rawSnapshot, ticketAt } from './helpers/mobileHome';
 
 // 存档备份界面：导出、导入、覆盖、多份与出错。全部只在本机进行，过程中不允许任何 POST。
 let posts = 0;
@@ -185,16 +185,17 @@ test('电脑端：导出全部、多份导入只默认勾选新存档、坏文�
 test('手机端：车票上导出备份并显示状态，导入直接调起系统文件选择', async ({ page }) => {
   mobileOnly();
   await seed(page, [{ id: 'save-a', title: '沈砚 · 重庆', turns: 6 }]);
-  await expect(page.locator('.mobile-home')).toBeVisible();
-  const ticket = page.getByRole('button', { name: '第 1 张', exact: true });
-  await ticket.click();
-  await expect(ticket).toHaveAttribute('aria-current', 'true');
+  await openLibrary(page);
+  await ticketAt(page, 0);
+  const activeTicket = page.locator('.mh-ticket-wrap[aria-current="true"]');
   await expect(page.locator('.mh-reminder')).toHaveText('有 1 份存档从未备份。清除浏览器数据会丢失进度。');
-  await expect(page.locator('.mh-backup').first()).toHaveText('从未备份');
-  const downloading = page.waitForEvent('download');
-  await page.locator('.mh-export').first().click();
-  const { file } = await backupFile(await downloading);
-  await expect(page.locator('.mh-backup').first()).toHaveText('已备份 · 今天');
+  await expect(activeTicket.locator('.mh-backup')).toHaveText('从未备份');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('main', { name: '游戏首页与存档馆' }).getByRole('button', { name: '导出备份', exact: true }).click(),
+  ]);
+  const { file } = await backupFile(download);
+  await expect(activeTicket.locator('.mh-backup')).toHaveText('已备份 · 今天');
   await expect(page.locator('.mh-reminder')).toHaveCount(0);
   await expect(page.locator('.mh-status')).toContainText('已导出「沈砚 · 重庆」第 6 回合的备份');
 

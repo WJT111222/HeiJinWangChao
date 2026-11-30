@@ -2,7 +2,7 @@ import {stageFixtureReply} from '../src/tests/fixtures/variableReply';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
-import { closeWorkflowSheet, openGameTools, openWorkflowDiagnostics, openStageRaw, openStageTab } from './helpers/gameLayout';
+import { closeWorkflowSheet, openGameTools, openWorkflowDiagnostics, openStageRaw, openStageTab, waitForCommittedTurn } from './helpers/gameLayout';
 
 async function seed(page: Page, remoteLocation = false, organization = false, transport?: { stream: boolean; relay: 'off' | 'auto' }, adventure: boolean | 'scale' = false) {
   await page.goto('/');
@@ -586,8 +586,9 @@ for (const scenario of ['自主空开局','指定规模不足','指定规模超�
       keyNpcIds:[],currentTaskIds:[],sectors:['航运'],businessRelations:[]}}],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[]});
     const before=await stored(page);
     await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
-    await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(1);
+    await waitForCommittedTurn(page, 1);
     const completed=await stored(page);
+    expect(completed.state.turnNumber).toBe(1);
     expect(completed.state.journal).toHaveLength(1);
     expect(completed.state.revision).toBe(before.state.revision+1);
     expect(completed.state.economy.cash).toBe(before.state.economy.cash-3000);

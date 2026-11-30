@@ -6,9 +6,13 @@ const title = '黑金王朝 · 游玩须知与免责声明';
 const remote = { version: 'mock-next', title: '王朝公告', theme: '远程合成公告', updates: ['<script>window.remoteExecuted=true</script>', '第二条更新'], message: '测试寄语' };
 test('远程公告迟到仍更新打开的弹窗，顺序/免打扰/手动查看不变，零AI请求', async ({ page }) => {
   let release!: () => void; const hold = new Promise<void>(resolve => { release = resolve; }); let calls = 0, ai = 0;
+  // Release the response after the fallback dialog opens, before the real request deadline.
+  const now = new Date();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
   await page.route('https://**/*', async route => { ai++; await route.abort(); });
-  await page.route('**/api/announcement', async route => { calls++; await hold; await route.fulfill({ json: remote }); });
-  await page.goto('/');
+  await page.route('**/api/announcement', async route => { calls++; await hold; await route.fulfill({ json: remote, headers: { 'X-Announcement-Source': 'kv' } }); });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
   const disclaimer = page.getByRole('dialog', { name: title, exact: true });
   await expect(disclaimer).toContainText('真实地理，架空社会');
   await disclaimer.getByRole('button', { name: '关闭免责声明' }).click();

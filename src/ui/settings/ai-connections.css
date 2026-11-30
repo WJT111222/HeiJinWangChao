@@ -120,6 +120,10 @@
   .ai-conn:not(.is-mobile) .ai-use > .ai-use-controls { grid-column: 1 / -1; }
   .ai-conn:not(.is-mobile) .ai-route-pick { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.3rem; }
 }
+@container ai-settings (max-width: 36rem) {
+  .ai-conn:not(.is-mobile) .ai-chan-wrap { grid-template-columns: minmax(0, 1fr); }
+  .ai-conn:not(.is-mobile) .ai-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @container ai-settings (max-width: 32rem) {
   .app-shell .settings-paper[data-tone=paper] .ai-conn .ai-save-bar .feedback { flex-basis: 100%; }
 }

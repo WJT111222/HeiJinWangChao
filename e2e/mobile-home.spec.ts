@@ -1,5 +1,6 @@
 import {test,expect} from './helpers/test';
 import {seedTickets,ticketAt,rawSnapshot} from './helpers/mobileHome';
+import {waitForTicket} from './helpers/home';
 import {readFile} from 'node:fs/promises';
 import type {Page} from '@playwright/test';
 // 手机专项：只在 mobile 项目（Pixel 7，isMobile）运行；电脑端由各自的 PC 用例覆盖。PC 像素对照用例另由 E2E_PIXEL_COMPARE 控制。
@@ -7,9 +8,15 @@ test.skip(({ isMobile }) => !isMobile, '手机专项，只在 mobile 项目运�
 const shots='docs/mobile-batch3/screenshots';
 async function shot(page:Page,name:string){await page.mouse.move(0,0);await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:`${shots}/${name}.png`,fullPage:true,animations:'disabled'});}
 async function drag(page:Page,dy:number,cancel=false){
- const stub=page.locator('.mh-ticket-wrap[aria-current=true] .mh-stub'),box=(await stub.boundingBox())!;
- await page.mouse.move(box.x+40,box.y+20);await page.mouse.down();await page.mouse.move(box.x+40,box.y+20+dy,{steps:5});
- if(cancel)await stub.dispatchEvent('pointercancel');await page.mouse.up();
+ const stub=page.locator('.mh-ticket-wrap[aria-current=true] .mh-stub');
+ await stub.scrollIntoViewIfNeeded();
+ const box=(await stub.boundingBox())!,x=box.x+40,y=box.y+20;
+ const touch=await page.context().newCDPSession(page);
+ try {
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+  for(let i=1;i<=5;i++)await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+dy*i/5}]});
+  await touch.send('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:[]});
+ } finally { await touch.detach(); }
 }
 const postCalls=new WeakMap<Page,number>();
 test.beforeEach(async({page})=>{postCalls.set(page,0);await page.route('**/*',r=>{if(r.request().method()==='POST'){postCalls.set(page,(postCalls.get(page)??0)+1);return r.abort('blockedbyclient');}return r.continue();});});
@@ -23,20 +30,49 @@ test('排序、四城、中性、页码、键盘与横滑纯浏览不写入',asy
   await ticketAt(page,i);await expect(page.locator('.mh-ticket').nth(i)).toHaveAttribute('data-city',city);await shot(page,`ticket-${city}-390`);
  }
  await expect(page.locator('.mh-ticket').nth(4).locator('.mh-co')).toHaveCount(0);await expect(page.locator('.mh-board')).toHaveAccessibleName(/未知/);
- const rail=page.locator('.mh-rail');await rail.focus();await page.keyboard.press('ArrowRight');await expect(page.locator('.mh-board')).toHaveAccessibleName(/新人生/);await shot(page,'blank-draft-390');
- await page.keyboard.press('ArrowLeft');await expect(page.locator('.mh-ticket-wrap').nth(4)).toHaveAttribute('aria-current','true');
+ const rail=page.locator('.mh-rail');await rail.press('ArrowRight');await waitForTicket(page,5);await expect(page.locator('.mh-board')).toHaveAccessibleName(/新人生/);await shot(page,'blank-draft-390');
+ await page.keyboard.press('ArrowLeft');await waitForTicket(page,4);
  await expect(page.locator('.mh-ticket-content[tabindex="0"]')).toHaveCount(1);await page.locator('.mh-dots [aria-current=true]').focus();await page.keyboard.press('ArrowRight');await expect(page.locator('.mh-dots button').last()).toBeFocused();
  await rail.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}));await expect(page.locator('.mh-dots button').first()).toHaveAttribute('aria-current','true');
  expect(await rawSnapshot(page)).toEqual(before);expect(await page.evaluate(()=>localStorage.getItem('heijin.selected.v1'))).toBe(selection);expect(new URL(page.url()).hash).toBe('');
 });
 test('真实触摸横滑同步当前页和发车屏，不读取也不写正式数据',async({page})=>{
- await seedTickets(page);const before=await rawSnapshot(page),client=await page.context().newCDPSession(page),box=(await page.locator('.mh-rail').boundingBox())!;
- const y=box.y+100;
- await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:300,y}]});
- for(const x of [270,230,190,150,110,70])await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]});
- await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
- await expect(page.locator('.mh-ticket-wrap').nth(1)).toHaveAttribute('aria-current','true');await expect(page.locator('.mh-board')).toHaveAccessibleName(/重庆/);expect(new URL(page.url()).hash).toBe('');expect(await rawSnapshot(page)).toEqual(before);
+ await seedTickets(page);
+ await waitForTicket(page,0);
+ const before=await rawSnapshot(page),client=await page.context().newCDPSession(page),box=(await page.locator('.mh-rail').boundingBox())!;
+ const y=box.y+80,start=box.x+box.width*.84;
+ try {
+  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start,y}]});
+  for(let i=1;i<=10;i++){
+   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
+   await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start-box.width*.62*i/10,y}]});
+  }
+  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ } finally { await client.detach(); }
+ await waitForTicket(page,1);await expect(page.locator('.mh-board')).toHaveAccessibleName(/重庆/);expect(new URL(page.url()).hash).toBe('');expect(await rawSnapshot(page)).toEqual(before);
 });
+test('点选车票页码时，滚动经过其他车票不切换当前存档与操作按钮', async ({page})=>{
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await seedTickets(page);
+ const rail=page.getByRole('region',{name:/车票栏/});
+ await rail.evaluate(node=>{
+  const samples:Array<{ticket:string|null;board:string|null}>=[];
+  node.addEventListener('scroll',()=>{
+   samples.push({ticket:node.querySelector('.mh-ticket-wrap[aria-current=true] .mh-ticket')?.getAttribute('data-city')??null,
+    board:document.querySelector('.mh-board')?.getAttribute('aria-label')??null});
+  });
+  Reflect.set(window,'ticketScroll',new Promise(resolve=>node.addEventListener('scrollend',()=>resolve(samples),{once:true})));
+ });
+ await page.getByRole('button',{name:'第 4 张',exact:true}).click();
+ const samples=await page.evaluate(()=>Reflect.get(window,'ticketScroll'));
+ expect(samples.length).toBeGreaterThan(1);
+ expect(samples.every((sample:{ticket:string;board:string})=>sample.ticket==='gz'&&sample.board.includes('广州'))).toBe(true);
+ await expect(page.locator('.mh-board')).toHaveAccessibleName(/广州/);
+ await page.getByRole('button',{name:'选择',exact:true}).click();
+ await expect(page.locator('.mh-ticket').first()).toHaveAttribute('data-city','gz');
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('heijin.selected.v1')!))).toBe('ticket-3');
+});
+
 test('明确选择持久化、重新排序且重载恢复首张',async({page})=>{
  await seedTickets(page);const before=await rawSnapshot(page);await ticketAt(page,3);await page.getByRole('button',{name:'选择',exact:true}).click();
  await expect(page.locator('.mh-ticket').first()).toHaveAttribute('data-city','gz');await expect(page.locator('.mh-board')).toHaveAccessibleName(/广州.*已选择/);
@@ -55,11 +91,14 @@ test('金色按钮等价读取，快速双击只导航一次',async({page})=>{
 });
 test('真实撕票动画、重复操作锁与切换/刷新/卸载清理',async({page})=>{
  await page.emulateMedia({reducedMotion:'no-preference'});await seedTickets(page);
+ // Control only the navigation delay so the real touch and pager actions keep their order under load.
+ const now=new Date();await page.clock.install({time:now});await page.clock.pauseAt(new Date(now.getTime()+1000));
  await drag(page,72);await expect(page.locator('.mh-stub.torn')).toHaveCount(1);await expect(page.locator('.mh-primary')).toBeDisabled();await shot(page,'tear-action-390');
- await ticketAt(page,2);await expect(page.locator('.mh-stub.torn')).toHaveCount(0);await page.waitForTimeout(800);expect(new URL(page.url()).hash).toBe('');
- await page.locator('.mh-primary').click();await page.getByRole('button',{name:'刷新列表',exact:true}).click();await page.waitForTimeout(800);expect(new URL(page.url()).hash).toBe('');
- await page.locator('.mh-primary').click();await page.goto('/#create');await page.waitForTimeout(800);await expect(page).toHaveURL(/#create$/);
- await page.goto('/');await page.locator('.mh-primary').click();await expect(page).toHaveURL(/#game\/ticket-1$/);
+ await ticketAt(page,2);await expect(page.locator('.mh-stub.torn')).toHaveCount(0);await page.clock.fastForward(700);expect(new URL(page.url()).hash).toBe('');
+ const refresh=page.getByRole('button',{name:'刷新列表',exact:true});
+ await page.locator('.mh-primary').click();await refresh.click();await expect(refresh).toBeEnabled();await expect(page.locator('.mh-stub.torn')).toHaveCount(0);await page.clock.fastForward(700);expect(new URL(page.url()).hash).toBe('');
+ await page.locator('.mh-primary').click();await page.goto('/#create');await page.clock.fastForward(700);await expect(page).toHaveURL(/#create$/);
+ await page.goto('/');await page.locator('.mh-primary').click();await page.clock.fastForward(700);await expect(page).toHaveURL(/#game\/ticket-1$/);
 });
 test('空白车票恢复正式创角草稿；无草稿空态按钮可达',async({page})=>{
  await seedTickets(page,0,true);await expect(page.locator('.mh-draft')).toContainText('尚未完成');await drag(page,70);await expect(page).toHaveURL(/#create$/);await expect(page.getByLabel('姓名',{exact:true})).toHaveValue('待发车的旅人');

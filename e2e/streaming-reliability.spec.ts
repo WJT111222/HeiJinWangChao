@@ -9,7 +9,8 @@ const frame = (delta: object, finish_reason: string | null = null) =>
   'data: ' + JSON.stringify({ choices: [{ delta, finish_reason }] }) + '\n\n';
 const scenarios = ['held-finish', 'slow-output', 'slow-body', 'source-retry', 'disconnect-retry', 'idle-retry', 'retry-off', 'cancel', 'json'] as const;
 for (const literary of [false, true]) for (const scenario of scenarios) {
-  test((literary ? '1118 ' : '原生 ') + scenario, async ({ page }, info) => {
+  const details = !literary && scenario === 'disconnect-retry' ? { tag: '@core' } : {};
+  test((literary ? '1118 ' : '原生 ') + scenario, details, async ({ page }, info) => {
     const posts: { stream: boolean; tool: boolean; originalWorld: boolean; changedWorld: boolean; finishMs?: number; closeMs?: number; finish?: string; closed?: boolean }[] = [];
     let active: ServerResponse | undefined;
     const timers = new Set<ReturnType<typeof setTimeout>>();

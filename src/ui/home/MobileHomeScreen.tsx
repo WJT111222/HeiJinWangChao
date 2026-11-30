@@ -68,6 +68,8 @@ export function MobileHomeScreen(props: Props) {
   const [currentKey,setCurrentKey]=useState(()=>ordered[0]?ticketKey(ordered[0]):BLANK);
   const [ghost,setGhost]=useState<{save:SaveSummary;index:number}>();
   const lastKeys=useRef<string[]>([]),rail=useRef<HTMLDivElement>(null);
+  // Keep the chosen ticket active while a pager click animates across other tickets.
+  const paging=useRef(false);
   const keys=ordered.map(ticketKey);
   if(ghost&&!keys.includes(ticketKey(ghost.save)))keys.splice(Math.min(ghost.index,keys.length),0,ticketKey(ghost.save));
   keys.push(BLANK);
@@ -82,7 +84,15 @@ export function MobileHomeScreen(props: Props) {
     tear.reset();
     const next=Math.max(0,Math.min(keys.length-1,i));setCurrentKey(keys[next]);
     const node=rail.current, first=node?.firstElementChild as HTMLElement|undefined;
-    if(node&&first)node.scrollTo({left:next*(first.offsetWidth+12),behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
+    if(!node||!first)return;
+    const left=next*(first.offsetWidth+12),animated=smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+    paging.current=animated&&Math.abs(node.scrollLeft-left)>1;
+    node.scrollTo({left,behavior:animated?'smooth':'instant'});
+  }
+  function followScroll(node:HTMLDivElement){
+    const first=node.firstElementChild as HTMLElement|null;if(!first)return;
+    const i=Math.max(0,Math.min(keys.length-1,Math.round(node.scrollLeft/(first.offsetWidth+12))));
+    if(keys[i]!==currentKey){tear.reset();setCurrentKey(keys[i]);}
   }
   useLayoutEffect(()=>{
     if(!deletion)return;
@@ -107,7 +117,7 @@ export function MobileHomeScreen(props: Props) {
   const sequence=JSON.stringify(keys), position=useRef(index);position.current=index;
   useLayoutEffect(()=>{
     const node=rail.current;if(!node)return;
-    const align=()=>{const first=node.firstElementChild as HTMLElement|null;if(first)node.scrollTo({left:position.current*(first.offsetWidth+12),behavior:'instant'});};
+    const align=()=>{const first=node.firstElementChild as HTMLElement|null;paging.current=false;if(first)node.scrollTo({left:position.current*(first.offsetWidth+12),behavior:'instant'});};
     align();const observer=new ResizeObserver(align);observer.observe(node);return()=>observer.disconnect();
   },[sequence,loading]);
   return <main className="mobile-home" aria-label="游戏首页与存档馆" data-city={city?.key??'neutral'} style={{'--tint':city?.tint??'#c9a961'} as CSSProperties}>
@@ -116,11 +126,10 @@ export function MobileHomeScreen(props: Props) {
     <div className="mh-board" role="status" aria-live="polite" aria-label={`终点 ${board.dest}，时刻 ${board.time}，${board.status}`}><span className="mh-board-label">终点<b>DEST</b></span><Flaps text={board.dest.padEnd(3,'　')}/><Flaps text={board.time} mono/><span className={`mh-board-status ${board.tone}`}>{board.status}</span></div>
     <div className="mh-meta"><span>车票 <b>{String(saves.length).padStart(2,'0')}</b></span><span>本地保存 · 无需账号</span><span className="mh-spacer"/>{onImport&&<button className="mh-import" disabled={!repository||loading||busy||blocked} onClick={()=>{tear.reset();onImport();}}><span aria-hidden="true">⤓ </span>导入备份</button>}<button disabled={!repository||loading||busy} onClick={()=>{tear.reset();onRefresh();}}>刷新列表</button></div>
     {loading?<><div className="mh-rail mh-skeletons" aria-hidden="true"><div className="mh-ticket mh-skeleton"/><div className="mh-ticket mh-skeleton"/></div><p className="mh-printer" role="status">正在读取本地存档…</p></>:listError?<p className="mh-error">{listError}</p>:<>
-      <div className="mh-rail" ref={rail} tabIndex={0} role="region" aria-label="车票栏，左右方向键切换" aria-roledescription="轮播" onKeyDown={event=>{if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();go(index+(event.key==='ArrowRight'?1:-1));}}} onScroll={event=>{
-        const node=event.currentTarget,first=node.firstElementChild as HTMLElement|null;if(!first)return;
-        const i=Math.max(0,Math.min(keys.length-1,Math.round(node.scrollLeft/(first.offsetWidth+12))));
-        if(keys[i]!==currentKey){tear.reset();setCurrentKey(keys[i]);}
-      }}>
+      <div className="mh-rail" ref={rail} tabIndex={0} role="region" aria-label="车票栏，左右方向键切换" aria-roledescription="轮播" onKeyDown={event=>{if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();go(index+(event.key==='ArrowRight'?1:-1));}}}
+        onPointerDown={()=>{paging.current=false;}} onWheel={()=>{paging.current=false;}}
+        onScroll={event=>{if(!paging.current)followScroll(event.currentTarget);}}
+        onScrollEnd={event=>{paging.current=false;followScroll(event.currentTarget);}}>
         {keys.map((key,i)=>{
           const save=ordered.find(s=>ticketKey(s)===key)??(ghost&&ticketKey(ghost.save)===key?ghost.save:undefined),sel=save?.status==='readable'&&save.saveId===active;
           const unavailable=i!==index||disabled||save?.status==='unreadable';
