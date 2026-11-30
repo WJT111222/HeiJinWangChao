@@ -122,14 +122,27 @@ test('只有坏记录时不显示空档状态、不能继续游戏，正常删�
   await expect(page.getByText('还没有开始的人生。')).toBeVisible(); expect((await snapshot(page)).saves).toEqual([]);
 });
 
-test('存储整体不可用明确报错，关闭提示不会重复弹回或伪装成没有存档', async ({ page }) => {
+test('存储整体不可用时封面和存档馆各只有一处提示，可查看原因并重试', async ({ page }) => {
   await page.addInitScript(() => { IDBFactory.prototype.open = () => { throw new DOMException('denied', 'SecurityError'); }; });
-  await page.goto('/'); await expect(page.getByRole('alert')).toContainText('本地存档无法打开');
-  await page.getByRole('button', { name: '关闭提示' }).click(); await expect(page.getByRole('alert')).toHaveCount(0);
-  await openLibrary(page); await expect(page.getByRole('region', { name: '已有存档' })).toContainText('本地存档无法打开');
+  await page.goto('/');
+  const alert = page.getByRole('alert').filter({ hasText: '本地存档无法打开' });
+  await expect(alert).toHaveCount(1);
+  await expect(alert).toContainText('无痕或隐私浏览');
+  await openLibrary(page);
+  await expect(alert).toHaveCount(1);
+  const library = page.getByRole('region', { name: '已有存档' });
+  await expect(library.getByRole('alert')).toBeVisible();
   await expect(page.getByText('还没有开始的人生。')).toHaveCount(0);
-  await page.getByRole('button', { name: '打开设置 ↗', exact: true }).click(); await page.getByRole('button', { name: '关闭资料界面' }).click();
-  await expect(page.getByRole('alert')).toHaveCount(0); await page.keyboard.press('Escape'); await expect(page.getByRole('button', { name: /开始新游戏/ })).toBeDisabled();
+  await library.getByText('存档库诊断', { exact: true }).click();
+  await expect(library.getByText('SecurityError · denied', { exact: true }).first()).toBeVisible();
+  await library.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(alert).toHaveCount(1);
+  await library.getByRole('button', { name: '打开设置 ↗', exact: true }).click();
+  await page.getByRole('button', { name: '关闭资料界面' }).click();
+  await expect(alert).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /开始新游戏/ })).toBeDisabled();
 });
 
 test('列表请求失败明确提示，手动刷新恢复而不是把数据库错误当作坏记录', async ({ page }) => {

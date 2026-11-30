@@ -1,0 +1,17 @@
+.save-database-open-error {
+  margin-block: .8rem;
+  padding: .75rem;
+  border: 1px solid var(--line-2, #6e4a3d);
+  border-radius: .65rem;
+  background: var(--panel, #241c19);
+  overflow-wrap: anywhere;
+}
+.save-database-open-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem .75rem;
+}
+.save-database-diagnostics { margin-top: .4rem; font-size: .85em; }
+.save-database-diagnostics summary { cursor: pointer; }
+.save-database-diagnostics :is(ol, code) { overflow-wrap: anywhere; white-space: pre-wrap; }

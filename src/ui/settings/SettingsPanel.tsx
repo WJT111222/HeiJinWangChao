@@ -49,6 +49,7 @@ export function SettingsPanel({
   onSummaryDirtyChange,
   onWorldbookDirtyChange,
   onOpenNotice,
+  storageDiagnostics,
 }: {
   settings: Settings;
   repository?: SaveRepository;
@@ -64,6 +65,7 @@ export function SettingsPanel({
   onSummaryDirtyChange?: (dirty: boolean) => void;
   onWorldbookDirtyChange?: (dirty: boolean) => void;
   onOpenNotice?: (kind: NoticeKind) => void;
+  storageDiagnostics?: ReactNode;
   onSave: (settings: Settings, base?: Settings) => Settings | void;
 }) {
   const desktop=useDesktopFeedback();
@@ -390,7 +392,7 @@ export function SettingsPanel({
             </p>
             <p>每个阶段用哪个模型，在 <button className="ai-link" onClick={() => navigate('routing')} aria-label="前往模型分配">模型分配</button> 里设置。</p>
           </>)}
-        {tab === 'timing' && (<><h4>时限</h4><div className="settings-fields">
+        {tab === 'timing' && (<>{storageDiagnostics}<h4>时限</h4><div className="settings-fields">
               <label>
                 请求超时（秒）
                 <input type="number" min="1" max="3600" value={Number.isNaN(editing.runtime.timeoutSeconds) ? '' : editing.runtime.timeoutSeconds}

@@ -7,10 +7,10 @@ import './home.css';
 import '../city-art.css';
 import './backup.css';
 
-export function HomeScreen({ count, loading, canCreate, active, hasDraft, notice, noticeAction, children, onCreate, onContinue, onSettings, onRefresh, notices, onImport, onExportAll, exportAllDisabled = true, backupReminder }: {
+export function HomeScreen({ count, loading, canCreate, active, hasDraft, notice, noticeAction, children, onCreate, onContinue, onSettings, onRefresh, notices, onImport, onExportAll, exportAllDisabled = true, backupReminder, storageOpenNotice }: {
   count: number; loading: boolean; canCreate: boolean; active?: string; hasDraft: boolean; notice: string; noticeAction?: ReactNode; children: ReactNode;
   onCreate: () => void; onContinue: () => void; onSettings: () => void; onRefresh: () => void; notices: ReactNode;
-  onImport?: () => void; onExportAll?: () => void; exportAllDisabled?: boolean; backupReminder?: string;
+  onImport?: () => void; onExportAll?: () => void; exportAllDisabled?: boolean; backupReminder?: string; storageOpenNotice?: ReactNode;
 }) {
   const [library, setLibrary] = useState(false), [city, setCity] = useState<City>('cq');
   const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -65,6 +65,7 @@ export function HomeScreen({ count, loading, canCreate, active, hasDraft, notice
           <button className="btn-continue" disabled={!active || loading} onClick={onContinue}><b>继续游戏</b><small>{active ?? '暂无可继续的存档'}</small><i aria-hidden="true">→</i></button>
           <button className="btn-library" onClick={() => showLibrary(true)}>存档馆<span className="n">{String(count).padStart(2, '0')}</span></button>
         </div>
+        {!library && storageOpenNotice}
         {notices}{hasDraft && <p className="hint">有尚未完成的创角资料，开始新游戏可继续填写。</p>}
       </div>
       <footer className="cover-foot"><div className="notes"><span>八座城市 · 自定义起点 · 开放人生</span><span>四阶段生成 · 原子结算 · 连续回合</span></div><nav className="cities" aria-label="封面城市">{ORDER.map(c => <button key={c} aria-pressed={current === c} disabled={reduced && c !== 'cq'} onClick={() => { setCity(c); restart(); }}>{CITY[c][0]}</button>)}</nav></footer>
@@ -73,6 +74,7 @@ export function HomeScreen({ count, loading, canCreate, active, hasDraft, notice
       <div className="lib-skyline" aria-hidden="true" dangerouslySetInnerHTML={{ __html: skyline('cq', 'aria-hidden="true"') }} />
       <header className="lib-top"><button ref={back} className="back" onClick={() => showLibrary(false)}><span aria-hidden="true">←</span> 封面</button>{brand('YOUR STORIES')}<span className="spacer" style={{flex:1}} />{onImport && <button className="import" disabled={!canCreate || loading} onClick={onImport}><span aria-hidden="true">⤓ </span>导入备份</button>}{onExportAll && <button disabled={exportAllDisabled || loading} onClick={onExportAll}>导出全部</button>}<button disabled={!canCreate || loading} onClick={onRefresh}>刷新列表</button></header>
       <div className="lib-main"><div className="lib-head"><div><p className="eyebrow">YOUR STORIES</p><h2>已有存档 <span className="count">{String(count).padStart(2,'0')}</span></h2><p className="muted">每份存档都是一段独立的人生，保存在当前浏览器。</p></div>{backupReminder && <p className="backup-banner" role="note">{backupReminder}</p>}</div>
+        {library && storageOpenNotice}
         {notice && <p className="status-msg" role="status">{notice}{noticeAction}</p>}
         <div className="grid save-list"><article className="dossier new"><div className="tabline"><span className="tab">NEW</span></div><button className="body" disabled={!canCreate} onClick={onCreate}><div><div className="plus" aria-hidden="true">＋</div><h3>开启新的人生</h3><p>八座城市 · 自定义起点 · 开放人生</p>{hasDraft && <p className="draft">有尚未完成的创角资料，开始新游戏可继续填写。</p>}</div></button></article>
           {children}{loading && Array.from({length:3},(_,i) => <article key={i} className="dossier skeleton" aria-hidden="true"><div className="body" /></article>)}
