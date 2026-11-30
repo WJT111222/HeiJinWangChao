@@ -175,7 +175,7 @@ async function expectFailedStory(page: Page, before: Awaited<ReturnType<typeof s
       stageStatus: { ...draft.stageStatus, story: 'failed' },
       failures: [...draft.failures, { stage: 'story', attempt: draft.failures.length + 1,
         storyRevision: draft.storyRevision, errorCode, retryable: false }],
-      storyPartial: partial === undefined ? undefined : { text: partial, continuations: 0, storyRevision: draft.storyRevision },
+      storyPartial: partial === undefined ? undefined : { text: partial, continuations: 0, storyRevision: draft.storyRevision, writing: expect.objectContaining({ source: 'native' }) },
     },
   });
   return failed;
@@ -242,7 +242,7 @@ test('真实开局流式分片、资料面板不打断、只展示正文，草�
   expect(saved.draft.storyRevision).toBe(1);
   if (await page.locator('.workflow-summary').isVisible()) await workflowTrigger(page).click();
   await page.getByRole('button', { name: '看看站台', exact: true }).click();
-  await expect(page.getByLabel('你的行动')).toHaveValue('看看站台');
+  await expect(page.getByLabel('你的行动')).toHaveValue('仅编辑输入，不能覆盖空开局偏好，看看站台');
   expect(requests).toHaveLength(1);
   await expect(page.getByRole('button', { name: '发送', exact: true })).toBeDisabled();
   await openSettings(page);
@@ -311,7 +311,7 @@ test('已有 regular 草稿生成正确模式，没有草稿时不自动创建�
     repo.close();
   });
   await page.reload(); await openGameTools(page);
-  await expect(page.getByText(/没有可执行的回合草稿/)).toBeVisible();
+  await expect(page.getByRole('region', { name: '四阶段详情' }).getByText(/没有可执行的回合草稿/)).toBeVisible();
   await expect(page.getByRole('button', { name: '生成开局正文', exact: true })).toBeDisabled();
   expect((await stored(page)).draft).toBeUndefined();
   expect(requests).toHaveLength(1);

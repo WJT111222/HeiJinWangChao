@@ -1,6 +1,8 @@
-import { assertWorldEntityDependencies, effectiveEntityCandidate, EntityDependencyError, isolatedEntityReason, rejectedEntityIds } from '../../domain/entityCandidate';
+import { InvalidClockCandidate, normalizeClockCandidate } from './clockCandidate';
+import { EntityDependencyError } from '../../domain/entityDependencyError';
+import { assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntityReason, rejectedEntityIds } from '../../domain/entityCandidate';
 import { z } from 'zod';
-import { IdSchema } from '../../domain/common';
+import { GameTimeSchema, IdSchema } from '../../domain/common';
 import { allEntityIds, DomainCommandSchema } from '../../domain/commands';
 import { WorldResultSchema } from '../../domain/drafts';
 import type { TurnDraft } from '../../domain/drafts';
@@ -10,10 +12,10 @@ import { parseVariablePath } from '../../parsers/variableText';
 import { variableStatements } from '../../parsers/variableText/isolation';
 import type { VariableStatement } from '../../parsers/variableText/isolation';
 import { AiError } from '../ai/errors';
-import { entityEnvelope, validateEntityStatements, parseVariables, validateVariableStatements, validateWorldCandidate, worldJson } from './aiOutputs';
+import { cityPlanFor, entityEnvelope, validateEntityStatements, parseVariables, validateVariableStatements, validateWorldCandidate, worldJson } from './aiOutputs';
 import { worldValidationError } from './worldDiagnostics';
 import { commandEnvelope } from './commandEnvelope';
-import { isolateUpdates, settlementField, structuredRefs } from './updateIsolation';
+import { BatchBasisFailure, isolateUpdates, settlementField, structuredRefs } from './updateIsolation';
 import type { UpdateUnit } from './updateIsolation';
 
 const worldGroups = ['worldCommands', 'taskCommands', 'eventCommands'] as const;
@@ -53,7 +55,7 @@ function worldUnit(
     invalid: checked.success ? undefined : 'schema' };
 }
 
-export async function parsePartialWorld(text: string, state: GameState, draft: TurnDraft) {
+export async function parsePartialWorld(text: string, state: GameState, draft: TurnDraft, allowMoments = true) {
   const legacyJson = /^\s*(?:\{|```)/u.test(text);
   const envelope = legacyJson ? undefined : commandEnvelope(text);
   if (!envelope && !legacyJson) throw new AiError('invalid_output', undefined, { fieldPath: 'worldEnvelope.commandBlock' });
@@ -61,10 +63,6 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
   try { raw = worldJson(envelope?.commands ?? text); } catch (error) { throw worldValidationError(error); }
   const parsed = rawWorldSchema.safeParse(raw);
   if (!parsed.success) throw worldValidationError(parsed.error, {}, raw);
-  if (draft.entities) {
-    const effective = effectiveEntityCandidate(state, draft, draft.variables?.result.commands ?? []);
-    assertWorldEntityDependencies(effective, worldGroups.flatMap(group => parsed.data[group]), state.tasks);
-  }
   const existingLocations = new Set(Object.keys(state.locations));
   for (const command of draft.entities?.result.commands ?? [])
     if (command.type === 'CreateLocation') existingLocations.add(command.location.id);
@@ -76,10 +74,20 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
   let index = 0;
   const units = worldGroups.flatMap(group => parsed.data[group].map((input, groupIndex) =>
     worldUnit(input, group, groupIndex, index++, state, existingLocations)));
+  if (draft.entities) {
+    const effective = effectiveEntityCandidate(state, draft, draft.variables?.result.commands ?? []);
+    for (const unit of units) {
+      try { assertWorldEntityDependencies(effective, [unit.input], state.tasks); }
+      catch (error) {
+        if (!(error instanceof EntityDependencyError)) throw error;
+        unit.invalid ??= 'dependency';
+      }
+    }
+  }
   const { result, skipped } = await isolateUpdates(units, selected => {
     const raw = { ...parsed.data };
     for (const group of worldGroups) raw[group] = selected.filter(unit => unit.position.group === group).map(unit => unit.input);
-    return validateWorldCandidate(raw, state, draft, true);
+    return validateWorldCandidate(raw, state, draft, true, allowMoments);
   });
   const accepted = worldGroups.reduce((total, group) => total + result[group].length, 0);
   if (skipped.length || envelope?.formatWarning || result.deferredEvents?.length)
@@ -213,7 +221,7 @@ function addSceneDependencies(state: GameState, units: UpdateUnit<VariableStatem
 export async function parsePartialEntities(text: string, state: GameState, draft: TurnDraft) {
   const { text: body, contactedNpcIds } = entityEnvelope(text);
   const batch = await isolateVariableBatch(body, state, draft, 'entities', contactedNpcIds);
-  return { ...batch.result, contactedNpcIds: batch.contacts };
+  return { ...batch.result, ...cityPlanFor(state, body), contactedNpcIds: batch.contacts };
 }
 
 export function parsePartialVariables(text: string, state: GameState, draft: TurnDraft) {
@@ -270,18 +278,38 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
     const target = creationTarget(unit.input);
     if (!target) continue;
     creations.set(unit, target);
+    const ast = unit.input.ast;
+    // An echoed path ID is redundant, only for whole entity declarations. An
+    // inconsistent ID stays in the input and is rejected by the strict schema.
+    if (ast?.operation === 'set' && ast.value && typeof ast.value === 'object' &&
+        !Array.isArray(ast.value) && ast.value.id === target.id) delete ast.value.id;
     // A rejected duplicate creation does not own an already existing person's other changes.
     if (target.root === 'npc' && Object.hasOwn(state.npc, target.id) ||
         target.root === 'organizations' && Object.hasOwn(state.organizations, target.id)) unit.writes = [];
   }
   const newContacts = new Set([...creations.values()].filter(target => target.root === 'npc' && !Object.hasOwn(state.npc, target.id)).map(target => target.id));
+  const counts = new Map<string, number>();
+  for (const { id } of creations.values()) counts.set(id, (counts.get(id) ?? 0) + 1);
+  const declarations = new Set(contacts.filter(id => newContacts.has(id) && counts.get(id) === 1));
   if (phase === 'scene' && draft.entities) {
-    const missing = rejectedEntityIds(draft.entities.result);
-    if (units.some(unit => [...unit.refs, ...unit.writes].some(id => missing.has(id)))) throw new EntityDependencyError();
+    const isolated = rejectedEntityIds(draft.entities.result);
+    for (const unit of units) {
+      if ([...unit.writes, ...unit.refs].some(id => isolated.has(id))) unit.invalid ??= 'dependency';
+    }
   }
   addSceneDependencies(state, units);
   // A world-clock statement is the temporal basis shared by application groups.
-  const clocks = entityStage ? [] : units.filter(unit => unit.input.ast?.path.nodes.some(node => (node.kind === 'root' || node.kind === 'field') && node.name === 'worldClock') && unit.position.category === 'state');
+  const clocks = entityStage ? [] : units.filter(unit => {
+    const path = variablePath(unit.input);
+    return path.length === 1 && 'name' in path[0] && path[0].name === 'worldClock';
+  });
+  for (const unit of clocks) {
+    const ast = unit.input.ast;
+    if (!ast || ast.operation !== 'set') throw new AiError('variable_text_syntax', undefined, { fieldPath:'worldClock', commandIndex:unit.position.commandIndex });
+    normalizeClockCandidate(ast);
+    if (!GameTimeSchema.safeParse(ast.value).success)
+      throw new InvalidClockCandidate(envelope.text, ast, unit.position.commandIndex, clocks.length === 1);
+  }
   const optional = units.filter(unit => !clocks.includes(unit));
   const { result: verified, skipped } = await isolateUpdates(optional, async selected => {
     const basis = units.filter(unit => clocks.includes(unit) || selected.includes(unit));
@@ -293,18 +321,18 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
     // Unknown declarations with no creator stay in every trial and fail the domain check.
     const declared = contacts.filter(id => !newContacts.has(id) || included.has(id));
     try {
-      const result = entityStage ? await validateEntityStatements(ast, state, draft, declared)
+      const result = entityStage ? await validateEntityStatements(ast, state, draft, declared, declarations)
         : await validateVariableStatements(ast, state, draft, envelope.hasDescription, phase === 'scene');
       return { result, contacts: declared };
     } catch (error) {
       if (!(error instanceof AiError)) throw error;
       const offset = error.details?.commandIndex;
       const failed = offset === undefined ? undefined : basis[offset];
-      if (failed && clocks.includes(failed)) throw new AiError('variable_runtime');
+      if (failed && clocks.includes(failed)) throw new BatchBasisFailure(new AiError(error.code, error.status, { ...error.details, commandIndex: failed.position.commandIndex }));
       const local = failed ? selected.indexOf(failed) : undefined;
       throw new AiError(error.code, error.status, { ...error.details, commandIndex: local });
     }
-  });
+  }).catch((error: unknown) => { throw error instanceof BatchBasisFailure ? error.error : error; });
   const { result } = verified;
   if (skipped.length || envelope.formatWarning)
     result.settlement = { skipped, accepted: result.commands.filter(command => command.commandId.startsWith(entityStage ? 'entity-v1:' : 'text-v1:')).length, ...(envelope.formatWarning ? { formatWarning: true } : {}) };

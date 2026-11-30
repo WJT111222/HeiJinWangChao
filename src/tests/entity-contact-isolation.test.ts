@@ -79,8 +79,14 @@ describe('人物阶段的接触声明和有效候选', () => {
     const restored = TurnDraftSchema.parse({...draft,entities:{contactedNpcIds,result,storyRevision:1,candidateRevision:1,requestRevision:0,validation:'structural'},stageStatus:{...draft.stageStatus,entities:'ready'}});
     const job = {...task(),actorRef:{kind:'npc',id:'visitor'}};
     const {id,...fields} = job;
-    await expect(parsePartialVariables(envelope(['set tasks['+id+'] = '+JSON.stringify(fields)]),state,restored)).rejects.toMatchObject({code:'ENTITY_DEPENDENCY'});
-    await expect(parsePartialWorld(JSON.stringify({...worldResult(),taskCommands:[{type:'SaveTask',commandId:'job',evidence:'约定',task:job}]}),state,restored)).rejects.toMatchObject({code:'ENTITY_DEPENDENCY'});
+    const variables = await parsePartialVariables(envelope([
+      'set protagonist.emotionText = "安心"', 'set tasks['+id+'] = '+JSON.stringify(fields),
+      'set locations[visitor] = {"name":"尝试复用的身份"}',
+    ]),state,restored);
+    expect(variables.commands).toEqual([expect.objectContaining({ type: 'UpdateProtagonist' })]);
+    expect(variables.settlement).toMatchObject({ accepted: 1, skipped: [{reason:'dependency',commandIndex:1},{reason:'dependency',commandIndex:2}] });
+    await expect(parsePartialWorld(JSON.stringify({...worldResult(),taskCommands:[{type:'SaveTask',commandId:'job',evidence:'约定',task:job}]}),state,restored))
+      .resolves.toMatchObject({taskCommands:[],settlement:{accepted:0,skipped:[{group:'taskCommands',reason:'dependency'}]}});
     const staleScene = TurnDraftSchema.parse({...restored,useWorldStage:false,variables:{
       storyRevision:1,candidateRevision:2,requestRevision:0,basedOnEntityRevision:1,validation:'validated',
       result:{commands:[{type:'SaveTask',commandId:'job',evidence:'约定',task:job}],unresolved:[],rejectedSuggestions:[]},
@@ -164,6 +170,44 @@ describe('人物阶段的接触声明和有效候选', () => {
     expect(cycle.contactedNpcIds).toEqual(['npc-a','visitor']);
     expect(cycle.commands.map(command => command.type)).toEqual(['CreateNpc','RecordNpcMemory']);
     expect(cycle.settlement?.skipped.map(row => row.commandIndex)).toEqual([1,2]);
+  });
+
+  it('区分人物从未建档与同批先引用后建档，且继续要求原始命令顺序', async () => {
+    const {state,draft} = context();
+    const update = 'set npc[visitor].healthText = "健康"';
+    await expect(parseEntities(response([], [update]),state,draft))
+      .rejects.toMatchObject({details:{domainRule:'missing_person',commandIndex:0}});
+    for (const reference of [update, memory('visitor'), 'push npc[visitor].activeGoals = "检查"']) {
+      await expect(parseEntities(response(['visitor'], [reference,create()]),state,draft))
+        .rejects.toMatchObject({details:{domainRule:'npc_creation_order',commandIndex:0}});
+    }
+    const legal = await parseEntities(response(['visitor'], [create(),update]),state,draft);
+    expect(legal.commands.map(command=>command.type)).toEqual(['CreateNpc','UpdateNpc']);
+  });
+
+  it('地点父链允许合法前向引用，缺失或身份不一致时逐层隔离', async () => {
+    const {state,draft} = context();
+    const leaf = 'set locations[leaf] = {"name":"展厅","parentId":"middle"}';
+    const middle = 'set locations[middle] = {"name":"楼层","parentId":"top"}';
+    const valid = await parsePartialEntities(response([], [leaf,middle,'set locations[top] = {"name":"建筑"}']),state,draft);
+    expect(valid.commands).toMatchObject([
+      {type:'CreateLocation',location:{id:'leaf',parentId:'middle'}},
+      {type:'CreateLocation',location:{id:'middle',parentId:'top'}},
+      {type:'CreateLocation',location:{id:'top'}},
+    ]);
+    const invalid = await parsePartialEntities(response([], [
+      leaf, middle, 'set locations[top] = {"name":"建筑","id":"different"}', 'set locations[separate] = {"name":"车站"}',
+    ]),state,draft);
+    expect(invalid.commands).toMatchObject([{type:'CreateLocation',location:{id:'separate'}}]);
+    expect(invalid.settlement?.skipped).toMatchObject([{commandIndex:0,reason:'dependency'},
+      {commandIndex:1,reason:'dependency'}, {commandIndex:2}]);
+    expect(invalid.rejectedSuggestions.map(row => row.reference)).toEqual(['leaf','middle','top']);
+    const missing = await parsePartialEntities(response([], [leaf, middle]), state, draft);
+    expect(missing.settlement).toMatchObject({accepted:0,skipped:[{commandIndex:0},{commandIndex:1}]});
+    expect(missing.rejectedSuggestions.map(row=>row.reference)).toEqual(['leaf','middle']);
+    const empty = await parsePartialEntities(response([],[]),state,draft);
+    expect(empty).toMatchObject({commands:[],rejectedSuggestions:[]});
+    expect(empty).not.toHaveProperty('settlement');
   });
 
   it('重复建档不占用正式人物已有的权限或合法变更', async () => {

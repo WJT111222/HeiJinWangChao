@@ -26,6 +26,18 @@
     }
   },
   "resources": {
+    "shared/moment_actions.md": {
+      "origin": "project",
+      "sourcePath": "prompts/shared/moment_actions.md",
+      "sourceSha256": "2f81588b217939381686df6f0f8832e27f4ede04a7b455650e3b0ac9d3e50ed8",
+      "treatment": "verbatim"
+    },
+    "shared/phone_moments.md": {
+      "origin": "project",
+      "sourcePath": "prompts/shared/phone_moments.md",
+      "sourceSha256": "7787beba3304b1f747b8e2d0c1f3bd444e4667b94158fce77453e1e8119c0c25",
+      "treatment": "verbatim"
+    },
     "identity/fusheng.md": {
       "origin": "m3-review",
       "sourcePath": "prompts/shared/role_fusheng.md",
@@ -749,6 +761,10 @@
     },
     "shared/08_world_output.md": {
       "origin": "baseline",
+      "release11Budget": {
+        "notes": "合流后压缩重复的外层协议、字段说明与场外自检措辞，保留时间窗、权限、结案、认知及任务规则。",
+        "sha256": "4c25ab3d21f786f29c4d0c6fe08c7928df4b6a9294c0b4e24a5dc65b8dae85d8"
+      },
       "sourceSha256": "ff9d4ebdfa6575ccbd9f3228334688c70220ebd3d16ae425c0bfa33526e5f2da",
       "treatment": "command-contract-alignment",
       "notes": "M3-P2 精确更新命令结构/名称、整数分与阶段权限；保留原外层输出字段，不改变世界书、身份、NSFW 或 M1 Schema。",
@@ -930,6 +946,11 @@
       },
       "threeStageVariables": {
         "sha256": "b2fe612bebef7695f97f921e56de486d0c894cfe4508351358a72b1bf2f72ca3"
+      },
+      "entityDependencyAudit": {
+        "baseCommit": "104e9e46b78d5864555ab506ed290d1cf0be92b6",
+        "notes": "明确稳定 ID、同一人物只写一次最终地点，以及人物候选须经时钟和地点复核。",
+        "sha256": "73abb463bac914dce7acd703259b299ad45289149da4ad7eb0d96bb31a392677"
       }
     },
     "stages/opening/world.md": {
@@ -996,6 +1017,11 @@
       },
       "threeStageVariables": {
         "sha256": "e6278f9ce959129be871411df820d8ee8e168cba439f0e2d010d84c0a4541d83"
+      },
+      "entityDependencyAudit": {
+        "baseCommit": "104e9e46b78d5864555ab506ed290d1cf0be92b6",
+        "notes": "明确稳定 ID、同一人物只写一次最终地点，以及人物候选须经时钟和地点复核。",
+        "sha256": "158842a57aed8a4ef41b96124f37bdcd6c5b20d808e9aaf237fdd55ee787d068"
       }
     },
     "stages/regular/world.md": {
@@ -1501,6 +1527,12 @@
       "sourceSha256": "305d289bc786fdbfc50d5a29fb553c9768feb967eec06c3b308c772fc4d38dfb",
       "treatment": "verbatim"
     },
+    "phone/blackbook_refresh.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/phone/blackbook_refresh.md",
+      "sourceSha256": "90857999d81b234469613ce3dffec25fa0239ab52b3107159471a242ed7ad729"
+    },
     "docs/OUTPUT_CONTRACT.md": {
       "origin": "project",
       "treatment": "project-authored",
@@ -1570,6 +1602,10 @@
         "baseCommit": "4e14d924b75ffedcf95b876cda000ad90d0d8d78",
         "notes": "追加后宫文本协议及事务边界。",
         "sha256": "c9cf0a0226a26122d15d9b51f5423eb19df302303c33df7aee58a7a46432ac23"
+      },
+      "blackbookRefresh": {
+        "notes": "明确小黑书话题按游戏时长生成，并记录按需展开和手动刷新边界。",
+        "sha256": "d7f6eee173773d0ab9e2090efd751f5fee174dfdef693b1621f6b2680de41587"
       }
     },
     "docs/ASSEMBLY.md": {
@@ -1847,6 +1883,11 @@
         "baseCommit": "9f66b36da5247ef76cbcc1981e66cd449323f7ae",
         "notes": "澄清新建人物与重新到场的已有 NPC 均需接触声明。",
         "sha256": "1456b9797a4f26093f7b7dfaf55936df5be441cb6b3fcba17e37baae71f8b344"
+      },
+      "entityDependencyAudit": {
+        "baseCommit": "104e9e46b78d5864555ab506ed290d1cf0be92b6",
+        "notes": "明确稳定 ID、同一人物只写一次最终地点，以及人物候选须经时钟和地点复核。",
+        "sha256": "7e340be554ab88a909feb6256b8244bef04d45509f70213418a257acd391c3ab"
       }
     },
     "stages/regular/entities.md": {
@@ -1857,6 +1898,11 @@
         "baseCommit": "9f66b36da5247ef76cbcc1981e66cd449323f7ae",
         "notes": "澄清新建人物与重新到场的已有 NPC 均需接触声明。",
         "sha256": "f20a00fece973d6a5015061275438d2738225378af1014c0de5420226ca8a1fd"
+      },
+      "entityDependencyAudit": {
+        "baseCommit": "104e9e46b78d5864555ab506ed290d1cf0be92b6",
+        "notes": "明确稳定 ID、同一人物只写一次最终地点，以及人物候选须经时钟和地点复核。",
+        "sha256": "18e18ba99504fcada00dd41026a3acfc13f6a2a4ef2decea646af21aac84cbd8"
       }
     },
     "shared/entity_output.md": {
@@ -1890,6 +1936,56 @@
       "treatment": "project-authored",
       "threeStageVariables": {
         "sha256": "ee49bf9535aefb5a43ace743daca645d3933a8aeb41dcac363b7c25f65dea544"
+      }
+    },
+    "creation/worldview.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/creation/worldview.md",
+      "sourceSha256": "b35d31dceb4c5db2bf9529569b6d653919fc45389f97747fb6d0965aae31f8c2",
+      "adventureValidationRectification": {
+        "notes": "规模作为开局目标，删除冲突标记和额外创作条款。",
+        "sha256": "ea697968acdb8781d99d8bbf5b22491fbac8f292b1840f0c1a6d0f9ac96935cf"
+      }
+    },
+    "adventure/story.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/adventure/story.md",
+      "sourceSha256": "7c376c0345d5f2395606f67fd15df3816f7b23e3576a077827341f2fddc9baed"
+    },
+    "adventure/entities.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/adventure/entities.md",
+      "sourceSha256": "62c9ea504f1c077a18f9e66d2d081e9784a9fb019e8830dcf5be556b06c469c7",
+      "adventureValidationRectification": {
+        "notes": "保留客观建档及城市设计，去除额外关系文字匹配要求。",
+        "sha256": "41bd7024535cc08e88c19f72f3718c63d701590e4cfd28450f91ae7b85f66f82"
+      }
+    },
+    "adventure/variables.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/adventure/variables.md",
+      "sourceSha256": "1a20b12bbf62d5a42d155505815f1559dc46a2e90af117f181408ae11dcbbd12",
+      "adventureValidationRectification": {
+        "notes": "明确规划材料和实际有效候选的用途。",
+        "sha256": "7d476542e9de8dde4f43acff032d3df5c9e117805e049771b177be4d3667e564"
+      }
+    },
+    "adventure/world.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/adventure/world.md",
+      "sourceSha256": "dda21ec15d296d0332eb85ec197106d8dbe60074951112bbc658079039e56568",
+      "release11Budget": {
+        "notes": "压缩城市因果、计划交接、开局缺项和未接触人物规则的表述，保留实际校验及原始来源。",
+        "sha256": "e5993d6f11c261ad9368b8d05adae4069e99afcf5169ac68712659d978e68762"
+      },
+      "adventureValidationRectification": {
+        "notes": "开局仍主动建立城市格局，去除以格局齐备为必需结算条件的表述。",
+        "sha256": "2d7d92f3e55549adfb84be0b8d19da74ecd244175e5a7f1d412109fa1f72bb13"
       }
     }
   },

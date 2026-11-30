@@ -1,3 +1,4 @@
+import { applyMomentCommand, MomentCommentInput, MomentLikeInput, MomentPublishInput, isMomentCommand, retainRecentMoments } from './phoneMoments';
 import { TopicInput, seedTopic } from './phoneTopic';
 import { HaremBackgroundCommandSchema, HaremCommandSchema } from './harem/schema';
 import { applyHarem, applyHaremBackground } from './harem/apply';
@@ -52,6 +53,9 @@ export const DomainCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...base, type: z.literal('RecordOrgKnowledge'), organizationId: IdSchema, entry: ProtagonistOrgKnowledgeSchema }),
   z.strictObject({ ...base, type: z.literal('RecordPhoneMessage'), npcId: IdSchema, ...StoryPhoneInput.shape }),
   z.strictObject({ ...base, type: z.literal('SeedTopic'), ...TopicInput.shape }),
+  z.strictObject({ ...base, type: z.literal('PublishMoment'), ...MomentPublishInput.shape }),
+  z.strictObject({ ...base, type: z.literal('LikeMoment'), ...MomentLikeInput.shape }),
+  z.strictObject({ ...base, type: z.literal('CommentMoment'), ...MomentCommentInput.shape }),
   z.strictObject({ ...base, type: z.literal('SchedulePhoneMessage'), ...ScheduledPhoneInput.shape }),
   z.strictObject({ ...base, type: z.literal('RegisterContact'), npcId: IdSchema, reason: TextSchema }),
   // Parse historical drafts/receipts, but never authorize a fresh deletion.
@@ -95,7 +99,7 @@ function linkMortgages(s: GameState, commands: readonly DomainCommand[]) {
     if (property && debt && !debt.collateralAssetIds.includes(property.id)) debt.collateralAssetIds.push(property.id);
   }
 }
-function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedReceipts: ReadonlySet<string>, pendingSceneClock = false) {
+function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedReceipts: ReadonlySet<string>, pendingSceneClock = false, worldStart?: string) {
   switch (c.type) {
     case 'ApplyHaremChanges': applyHarem(s,c,turnId,pendingSceneClock); break;
     case 'ApplyHaremBackground': applyHaremBackground(s,c,turnId); break;
@@ -153,6 +157,9 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
         ? { ...c.npc, memories: [...c.npc.memories, ...(c.npc.longTermMemories ?? [])], longTermMemories: [] } : c.npc); break;
     case 'RecordPhoneMessage': recordPhone(s, c.npcId, c, turnId, pendingSceneClock); break;
     case 'SeedTopic': seedTopic(s,c,turnId); break;
+    case 'PublishMoment': case 'LikeMoment': case 'CommentMoment':
+      requireData(worldStart !== undefined, 'MOMENT_PERMISSION', '朋友圈命令仅可由场外与网络执行');
+      applyMomentCommand(s, c, worldStart); break;
     case 'SchedulePhoneMessage': schedulePhone(s, c, turnId); break;
     case 'RegisterContact':
       requireData(s.npc[c.npcId], 'NOT_FOUND', '联系人不存在');
@@ -320,8 +327,8 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   const household = fresh.filter(c => c.type === 'ApplyHaremChanges'), background = fresh.filter(c => c.type === 'ApplyHaremBackground');
   requireData(household.length <= 1 && background.length <= 1, 'HAREM_BATCH', '同一批次每个阶段只能提交一组家庭变更');
   const ordinary = new Set<DomainCommand>(fresh.filter(c => !cleanup(c) && c.type !== 'ApplyHaremChanges' && c.type !== 'ApplyHaremBackground'));
-  function execute(command: DomainCommand) {
-    try { apply(current, command, turnId, acknowledgedReceipts); }
+  function execute(command: DomainCommand, worldStart?: string) {
+    try { apply(current, command, turnId, acknowledgedReceipts, false, worldStart); }
     catch (error) {
       if (error instanceof DataError) throw new CommandDataError(error, parsed.indexOf(command), command.type);
       throw error;
@@ -329,13 +336,17 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
     current.appliedCommands.push({ turnId, commandId: command.commandId, fingerprint: fingerprint(command) });
   }
   const scene = parsed.slice(0, commands.length).filter(c => ordinary.has(c));
-  scene.forEach(execute);
+  scene.forEach(c => execute(c));
   const world = parsed.slice(commands.length).filter(c => ordinary.has(c));
   // 排期须看到场外提示词使用的现场状态。仍在本次私有投影内，后续命令照原顺序校验和记账。
   if (world.some(c => c.type === 'SchedulePhoneMessage')) maintainSceneTransition(state, current, scene);
-  world.filter(c=>c.type!=='SeedTopic').forEach(execute);
-  world.filter(c=>c.type==='SeedTopic').forEach(execute);
-  [...household, ...background, ...fresh.filter(cleanup)].forEach(execute);
+  const ordinaryWorld = world.filter(c => !isMomentCommand(c.type));
+  ordinaryWorld.filter(c => c.type !== 'SeedTopic').forEach(c => execute(c));
+  ordinaryWorld.filter(c => c.type === 'SeedTopic').forEach(c => execute(c));
+  world.filter(c => c.type === 'PublishMoment').forEach(c => execute(c, state.worldClock));
+  world.filter(c => c.type === 'LikeMoment' || c.type === 'CommentMoment').forEach(c => execute(c, state.worldClock));
+  retainRecentMoments(current.phone);
+  [...household, ...background, ...fresh.filter(cleanup)].forEach(c => execute(c));
   linkMortgages(current, fresh);
   validateTaskTransitions(state, current, fresh.flatMap((c) => c.type === 'SaveTask' ? [c.task] : []));
   completeTaskEventLinks(state, current);

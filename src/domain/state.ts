@@ -1,3 +1,5 @@
+import { PlayModeSchema } from './playMode';
+import { validMoments } from './phoneMoments';
 import { PhoneSchema, emptyPhone, validPhone } from './phone';
 import { HaremSchema } from './harem/schema';
 import { householdIssue } from './harem/validation';
@@ -37,6 +39,7 @@ export const StorySchema = z.strictObject({
   actionOptions: z.array(TextSchema).optional(),
 });
 export const SaveShape = {
+  playMode: PlayModeSchema.optional(),
   schemaVersion: z.literal(11),
   phone: PhoneSchema, saveId: IdSchema, title: TextSchema,
   openingCityId: IdSchema.nullable().optional(),
@@ -70,6 +73,7 @@ export const GameStateSchema = z.strictObject(SaveShape).superRefine((s, ctx) =>
   function check(ok: unknown, message: string, path: (string | number)[] = [], integrityRule = 'domain_state') {
     if (!ok) ctx.addIssue({ code: 'custom', message, path, params: { integrityRule } });
   }
+  check(validMoments(s), '朋友圈人物引用、动态 ID 或游戏时间无效', ['phone', 'moments']);
   check(validPhone(s), '手机会话人物引用或消息 ID 无效', ['phone']);
   if (s.harem) {
     const issue = householdIssue(s.harem,s.npc,s.worldClock);

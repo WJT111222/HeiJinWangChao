@@ -38,6 +38,8 @@ export class VariableStage {
     this.guard.dispose();
   }
   async generate(input: {
+    allowClockRepair?: boolean;
+    candidateFailure?: unknown;
     expectedInstance?: string | null;
     draft: TurnDraft;
     settings: Settings;
@@ -106,7 +108,7 @@ export class VariableStage {
           },
           config,
           input.vault,
-          { signal: attempt.signal, stream: stage === 'entities' ? settings.runtime.streamEntities : settings.runtime.streamVariables },
+          { candidateFailure: input.candidateFailure, allowClockRepair: input.allowClockRepair, signal: attempt.signal, stream: stage === 'entities' ? settings.runtime.streamEntities : settings.runtime.streamVariables },
           this.client,
         );
         responseInspectionId = response.responseInspectionId;
@@ -124,10 +126,9 @@ export class VariableStage {
         )
           throw new AiError('candidate_conflict');
         step = 'simulation';
-        const { contactedNpcIds, ...payload } = response.result && 'contactedNpcIds' in response.result
-          ? response.result : { ...response.result, contactedNpcIds: undefined };
+        const { contactedNpcIds, cityPlan, ...payload } = { contactedNpcIds: undefined, cityPlan: undefined, ...response.result };
         const result = VariableResultSchema.parse(payload);
-        const serialized = JSON.stringify({result, contactedNpcIds});
+        const serialized = JSON.stringify({result, contactedNpcIds, cityPlan});
         if (
           secrets.some((secret) =>
             [secret, encodeURIComponent(secret)].some((value) =>
@@ -140,7 +141,7 @@ export class VariableStage {
           ...draft,
           draftRevision: draft.draftRevision + 1,
           [stage]: {
-            ...(stage === 'entities' ? { contactedNpcIds } : { basedOnEntityRevision: draft.entities?.candidateRevision }),
+            ...(stage === 'entities' ? { contactedNpcIds, ...(cityPlan ? {cityPlan} : {}) } : { basedOnEntityRevision: draft.entities?.candidateRevision }),
             storyRevision: draft.storyRevision,
             candidateRevision: Math.max(
               (current[stage]?.candidateRevision ?? 0) + 1,

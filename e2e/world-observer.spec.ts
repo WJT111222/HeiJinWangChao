@@ -3,14 +3,15 @@ import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { openGameTools } from './helpers/gameLayout';
 
-async function seed(page: Page) {
+async function seed(page: Page, adventure = false) {
   await page.goto('/');
-  await page.evaluate(async () => {
+  await page.evaluate(async (adventure) => {
     const fixture = '/src/tests/fixtures/npcMemory.ts', data = '/src/tests/fixtures/game.ts', memory = '/src/domain/memories/npcMemory.ts',
       storage = '/src/services/storage/saveRepository.ts';
     const { npcMemoryState, npcSummaryOutput } = await import(fixture), { event, task, organizations } = await import(data),
       { planNpcSummary, parseNpcSummary, applyNpcSummary } = await import(memory), { SaveRepository } = await import(storage);
     let state = npcMemoryState(31, true);
+    if (adventure) state.playMode = {kind:'adventure',cityWorldview:'旧城诊所与市场监管部门合作。'};
     const batch = planNpcSummary(state)!;
     state = applyNpcSummary(state, batch, parseNpcSummary(JSON.stringify(npcSummaryOutput(batch)), batch, 'observer-summary'));
     const person = state.npc['npc-a'];
@@ -33,7 +34,7 @@ async function seed(page: Page) {
       request.onsuccess = () => { const db = request.result, tx = db.transaction('saves', 'readwrite');
         tx.objectStore('saves').put(state); tx.oncomplete = () => { db.close(); resolve(); }; tx.onabort = () => { db.close(); reject(tx.error); }; };
     });
-  });
+  }, adventure);
   await page.goto('/#game/save-a'); await openGameTools(page);
 }
 async function snapshot(page: Page) {
@@ -86,11 +87,25 @@ test('全量世界观察：场外人物认知、总结、排程、任务与组�
   await panel.getByText('任务进展', { exact: true }).click(); await expect(panel).toContainText('诊所场外盘点任务');
   await panel.getByRole('button', { name: '关闭资料界面' }).click();
   panel = await open('势力组织'); await expect(panel).toContainText('独立经营诊所');
-  await panel.getByText('完整记录', { exact: true }).click(); await expect(panel).toContainText('正常营业');
+  await panel.getByRole('button', {name:'查看组织：相关组织'}).click(); await expect(panel.getByText('正常营业',{exact:true}).filter({visible:true}).first()).toBeVisible();
   await panel.getByRole('button', { name: '关闭资料界面' }).click();
   expect(await snapshot(page)).toEqual(before);
   for (const content of ['北仓可能缺货', 'B的独占秘密', '仅内部保存的仓库背景', '检查排程'])
     expect(JSON.stringify(before.story)).toContain(content); // PR73全量作者读取；上方正式状态完全不变。
   expect(requests).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('冒险档案呈现客观城市格局，浏览和返回都保持角色知情与正式存档', async ({page}) => {
+  await seed(page,true);
+  const before=await snapshot(page);
+  await openWorldArchive(page);
+  await page.getByRole('complementary',{name:'世界资料'}).getByRole('button',{name:/世界事件/}).click();
+  const panel=page.getByRole('dialog',{name:'世界事件',exact:true});
+  await panel.getByText('城市格局 · 客观档案',{exact:true}).click();
+  await expect(panel.getByText(/独立经营诊所/).first()).toBeVisible();
+  await panel.getByText('查阅开局城市设定',{exact:true}).click();
+  await expect(panel.getByText('旧城诊所与市场监管部门合作。',{exact:true})).toBeVisible();
+  expect(await snapshot(page)).toEqual(before);
+  expect(JSON.stringify(before.story)).not.toContain('旧城诊所与市场监管部门合作。');
 });

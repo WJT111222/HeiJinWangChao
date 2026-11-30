@@ -3,19 +3,21 @@ import type { GameState } from '../../domain/state';
 import { chinaCalendar } from '../../domain/openingTime';
 import { locationText } from '../game/atmosphere';
 import type { PlayerView } from '../panels/playerView';
-import { bookSources } from '../../domain/blackbook';
+import { bookRefreshScope, bookSources } from '../../domain/blackbook';
 import { chatBase } from '../../domain/phone';
-import { GroupConversation, GroupInvitation } from './GroupChat';
+import { GroupChatComposer, GroupConversation, GroupInvitation } from './GroupChat';
+import { PhoneMoments, type MomentControls } from './PhoneMoments';
 import { Blackbook } from './Blackbook';
 import { isPrivate, type PhoneOperation } from '../../domain/phoneChat';
 import { PrivateChatComposer, type PrivateChatControls } from './PrivateChatComposer';
 import { PhoneChats, PhoneThread } from './PhoneChats';
 import { PhoneAssets } from './PhoneAssets';
+import { PhoneGenerationStatus, type PhoneOperationKind } from './PhoneGenerationStatus';
 import { contactGroups, phoneDate, phoneDateTime, phoneMoney } from './phoneView';
 import type { usePhoneReminders } from './usePhoneReminders';
 import './phone.css';
 
-type Page = '锁屏' | '主屏' | '资产' | '信息' | '通知' | '会话' | '群聊' | '小黑书';
+type Page = '锁屏' | '主屏' | '资产' | '信息' | '通知' | '会话' | '群聊' | '小黑书' | '朋友圈';
 function Badge({ count }: { count: number }) {
   return count > 0 ? (
     <span className="ph-badge" aria-label={count + ' 条未读'}>
@@ -107,9 +109,11 @@ export function GamePhone({
   showNpc,
   controls,
   pending,
+  moments,
   instance,
 }: {
   controls: PrivateChatControls;
+  moments: Omit<MomentControls, 'selected'>;
   pending: PhoneOperation[];
   instance: string | null;
   state: GameState;
@@ -128,9 +132,15 @@ export function GamePhone({
   );
   const group = groups[peer];
   const sources = useMemo(() => bookSources(state, instance), [state, instance]);
+  const [momentId, selectMoment] = useState<string>();
   const [post, selectPost] = useState<string>();
   const [sheet, setSheet] = useState<'create' | 'invite'>();
-  const [bookRefresh, refreshBook] = useState(0);
+  const { operation, error } = controls.chat;
+  function showsOperationHere(kind: PhoneOperationKind, target: string) {
+    if (kind === 'book') return page === '小黑书';
+    if (kind === 'invite') return Boolean(sheet) || (page === '群聊' && peer === target);
+    return peer === target && (kind === 'private' ? page === '会话' : page === '群聊');
+  }
   const openGroup = (id: string) => {
     setPeer(id);
     go('群聊');
@@ -250,6 +260,17 @@ export function GamePhone({
   );
   const turnTopics = data.topics.filter((topic) => currentTopicIds.has(topic.id));
   const nearest = data.loans[0];
+  const momentNote = (row: (typeof data.moments)[number]) => (
+    <button key={row.key} className="ph-note" onClick={() => {
+      data.markRead(row.key);
+      selectMoment(row.id);
+      go('朋友圈');
+    }}>
+      <span className="ph-icon" aria-hidden="true">圈</span>
+      <span><b>{row.title}</b><time dateTime={row.at}>{phoneDateTime(row.at)}</time>
+        <small className="ph-preview">{row.text}</small></span>
+    </button>
+  );
   const topicNote = (topic: (typeof data.topics)[number]) => (
     <button
       key={topic.key}
@@ -298,20 +319,21 @@ export function GamePhone({
           <header className="ph-appbar">
             <button
               aria-label={
-                ['会话', '群聊'].includes(page) || (page === '小黑书' && post)
+                ['会话', '群聊', '朋友圈'].includes(page) || (page === '小黑书' && post)
                   ? '返回上一页'
                   : '返回手机主屏'
               }
               onClick={() =>
                 page === '小黑书' && post
                   ? selectPost(undefined)
-                  : go(page === '群聊' ? '信息' : page === '会话' ? previous : '主屏')
+                  : go(page === '群聊' || page === '朋友圈' ? '信息' : page === '会话' ? previous : '主屏')
               }
             >
               ‹
             </button>
             <h3 ref={heading} tabIndex={-1}>
-              {page === '群聊' && group ? (
+              {page === '朋友圈' && moments.enabled && <PhoneMoments state={state} controls={{ ...moments, selected: momentId }}/>}
+          {page === '群聊' && group ? (
                 <>
                   {group.name}{' '}
                   <small>
@@ -337,16 +359,17 @@ export function GamePhone({
                 ＋
               </button>
             )}
-            {page === '小黑书' && (
-              <button
-                aria-label="刷新小黑书"
-                disabled={controls.chat.busy || controls.inactive || controls.frozen}
-                onClick={() => refreshBook((n) => n + 1)}
-              >
-                ↻
-              </button>
-            )}
           </header>
+        )}
+        {operation && !showsOperationHere(operation.kind, operation.target) && (
+          <div className="ph-background-generation">
+            <PhoneGenerationStatus kind={operation.kind} cancel={operation.kind === 'book' || operation.kind === 'local' ? undefined : controls.chat.cancel} />
+          </div>
+        )}
+        {error?.kind && !showsOperationHere(error.kind, error.target) && (
+          <div className="ph-background-generation">
+            <p className="ph-generation-error" role="alert">{error.message} 可返回对应页面重试。</p>
+          </div>
         )}
         <div className="ph-scroll" key={page} ref={scroller}>
           {page === '锁屏' && (
@@ -360,6 +383,7 @@ export function GamePhone({
               </p>
               {data.unreadMessages.map(notification)}
               {data.unreadTopics.map(topicNote)}
+              {data.unreadMoments.map(momentNote)}
               {data.unread.map(note)}
               <button className="ph-unlock" onClick={() => go('主屏')}>
                 点按进入
@@ -376,6 +400,8 @@ export function GamePhone({
                   <button
                     key={app}
                     disabled={app === '日程'}
+                    aria-label={app === '小黑书' ? app : undefined}
+                    aria-description={app === '小黑书' && data.newBookPosts ? '有新帖' : undefined}
                     onClick={() => {
                       if (app === '信息') setContacts(false);
                       if (app === '小黑书') {
@@ -392,6 +418,7 @@ export function GamePhone({
                       {['资', '信', '书', '通', '程'][i]}
                     </span>
                     {app}
+                    {app === '小黑书' && data.newBookPosts && <small className="ph-book-new">有新帖</small>}
                     {app === '信息' && <Badge count={data.unreadMessages.length} />}
                     {app === '通知' && <Badge count={data.unreadCount} />}
                   </button>
@@ -420,7 +447,8 @@ export function GamePhone({
                 selectPost(key);
                 if (key && data.unreadTopics.some((t) => t.key === key)) data.markRead(key);
               }}
-              refresh={bookRefresh}
+              scope={bookRefreshScope(state, instance)}
+              markBookRead={data.markBookRead}
               controls={controls}
             />
           )}
@@ -429,9 +457,7 @@ export function GamePhone({
             <GroupConversation
               state={state}
               group={group}
-              controls={controls}
               pending={new Set(pending.map((row) => row.id))}
-              invite={() => setSheet('invite')}
             />
           )}
           {page === '资产' && (
@@ -454,6 +480,15 @@ export function GamePhone({
                     {name}
                   </button>
                 ))}
+              </div>
+              <div className="ph-tabs">
+                {moments.enabled && <button onClick={() => { selectMoment(undefined); go('朋友圈'); }}>
+                  朋友圈 <Badge count={data.unreadMoments.length}/>
+                </button>}
+                <button aria-label="小黑书" aria-description={data.newBookPosts ? '有新帖' : undefined}
+                  onClick={() => { selectPost(undefined); go('小黑书'); }}>
+                  小黑书 {data.newBookPosts && <small className="ph-book-new">有新帖</small>}
+                </button>
               </div>
               {contacts ? (
                 <Contacts view={view} showNpc={showNpc} open={openThread} />
@@ -500,10 +535,15 @@ export function GamePhone({
                 <h4>提醒</h4>
                 {data.reminders.length ? data.reminders.map(note) : <small>暂无</small>}
               </section>
+              {data.moments.length > 0 && <section className="ph-group">
+                <h4>朋友圈</h4>
+                {data.moments.map(momentNote)}
+              </section>}
               <p className="ph-foot">通知在每回合结算后汇总，不调用 AI。</p>
             </>
           )}
         </div>
+        {page === '群聊' && group && <GroupChatComposer group={group} controls={controls} invite={() => setSheet('invite')} inviteOpen={sheet === 'invite'} />}
         {page === '会话' && npc && (
           <PrivateChatComposer
             npcId={npc.id}

@@ -2,6 +2,7 @@ import { expect, test } from './helpers/test';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { openPaperSettings, seedMobileArchives, storedArchives } from './helpers/mobileArchives';
 import { settingsTextContrast } from './helpers/settingsContrast';
+import { backToList } from './helpers/aiSettings';
 import { writeFile } from 'node:fs/promises';
 
 // Each scenario visits several real settings pages and captures their styles.
@@ -97,11 +98,11 @@ for (const inGame of [false, true]) {
     await readable(root, testInfo, 'ai');
     // Only the model-list GET endpoint is mocked here; never test a paid reply.
     await root.getByRole('button', { name: '获取模型', exact: true }).click();
-    await expect(root.locator('.ai-connect-txt b')).toHaveText('连接正常');
+    await expect(root.locator('.ai-connect-txt b')).toHaveText('模型列表连接正常');
     await readable(root, testInfo, 'ai-connected');
     await page.route('https://contrast.mock.invalid/**', route => route.fulfill({ status: 503, json: { error: { message: '隔离测试连接失败' } } }));
     await root.getByRole('button', { name: '重新获取模型', exact: true }).click();
-    await expect(root.locator('.ai-connect-txt b')).toHaveText('连接失败');
+    await expect(root.locator('.ai-connect-txt b')).toHaveText('模型列表连接失败');
     await readable(root, testInfo, 'ai-connection-error');
     await root.locator('.ai-adv summary').click(); await root.locator('.ai-temp').scrollIntoViewIfNeeded();
     await readable(root, testInfo, 'ai-advanced'); await capture(page, testInfo, 'ai-advanced');
@@ -117,6 +118,7 @@ for (const inGame of [false, true]) {
     // The pre-existing desktop nested Escape issue is intentionally outside this CSS fix.
     await confirm.getByRole('button', { name: '取消', exact: true }).click();
     await expect(root).toBeVisible(); await expect(root.getByLabel('渠道名称', { exact: true })).toHaveValue('可读性测试渠道（修改）');
+    await backToList(root);
     await tab(root, '提示词管理'); await root.locator('.pm-list').first().waitFor();
     await readable(root, testInfo, 'manager'); await capture(page, testInfo, 'manager');
     const inactive = root.locator('.pm-row.off').first(); await expect(inactive.locator('.pm-open')).toBeEnabled();

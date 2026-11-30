@@ -4,6 +4,7 @@ import { useDesktopFeedback } from '../Feedback';
 import { Dialog } from '../Dialog';
 import { MiniCreationTicket, FullCreationTicket, TemplateChips, CreationReviewCard } from './MobileCreation';
 import { CityCards, CityDetail, creationCityVisual } from './CityChoice';
+import { scaleKeys, scaleLabels } from '../../domain/openingScale';
 import { officialCityForCode } from '../../domain/openingCity';
 import { cnCityRegion } from '../../domain/cities/catalog';
 import { useCreationTear } from './useCreationTear';
@@ -116,7 +117,7 @@ export function CreationWizard({
         <button type="button" className="creation-completion-button" aria-label={`AI补全${label.replace(/（可选）$/u, '')}`}
           aria-busy={generating || undefined} disabled={busy || generating || options.disabled}
           title={options.disabled ? '请先填写职业名称' : undefined} onClick={() => void generate(field)}>
-          {generating ? '生成中…' : 'AI补全'}
+          {generating ? '生成中…' : field === 'worldview' ? value.trim() ? 'AI 扩写' : 'AI 起草' : 'AI补全'}
         </button>
       </div>
     </div>;
@@ -534,8 +535,43 @@ export function CreationWizard({
                   placeholder="对故事起点的期待，将随开局草稿保存。"
                 />
               </label>
+              <section aria-label="世界观" className="creation-worldview">
+                <fieldset className="creation-mode"><legend>游玩模式</legend>
+                  {([['exploration','探索模式','从未知走向已知，在真实而复杂的都市社会中体验属于自己的人生。世界将随着你的经历、认知与探索逐渐展开。'],
+                    ['adventure','冒险模式','从入局走向破局，在一个拥有完整社会格局、明暗势力与独立发展轨迹的动态世界中书写自己的人生。在正式回合中，各方也会推进独立事务。']] as const).map(([id,name,intro]) =>
+                    <label key={id} className="creation-mode-choice"><span><input type="radio" name="play-mode" checked={(form.playMode ?? 'exploration') === id}
+                      onChange={() => change({ playMode: id })}/> {name}</span><small>{intro}</small></label>)}
+                  {form.playMode === 'adventure' && <small>正式开局后可分别开关三个阶段。关闭「场外与网络」会暂停后台组织、任务和事件的自主更新。</small>}
+                </fieldset>
+                {form.playMode === 'adventure' && <fieldset className="creation-mode"><legend>初始世界规模</legend>
+                  <p>填写首次建城的目标数量。留空由 AI 自主决定。</p>
+                  <div className="creation-scale-fields">{scaleKeys.map(key => {
+                    return <label key={key}>{scaleLabels[key]}
+                      <input type="number" step="any" value={form.initialScale?.[key] ?? ''} placeholder="AI 自主决定"
+                        onChange={event => {
+                          const scale = { ...form.initialScale };
+                          if (event.target.value === '') delete scale[key];
+                          else scale[key] = event.target.valueAsNumber;
+                          change({ initialScale: scale });
+                        }}/>
+                    </label>;
+                  })}</div>
+                  <p>核心 NPC 统计城市特殊人物，创角同伴与普通生活人物单列。初始世界事件统计有非主角行动者的城市主事件，任务、子事件和日常记录单列。</p>
+                  {Object.values(form.initialScale ?? {}).reduce<number>((sum, n) => sum + (n ?? 0), 0) >= 20 &&
+                    <p role="status">较大规模的首次建城可能需要更多生成时间和 Token。</p>}
+                </fieldset>}
+                {form.playMode === 'adventure' && <fieldset className="creation-mode"><legend>城市世界观 · {creationCityName(form)}</legend>
+                  {completionField('worldview','城市世界观',form.cityWorldview ?? '', value => change({ cityWorldview: value }), 12,
+                    {placeholder:'写下一句构思或完整设定，也可以让 AI 起草或扩写。'})}
+                  <button type="button" disabled={Boolean(statuses.worldview && 'pending' in statuses.worldview)}
+                    onClick={() => void generate('worldview',true)}>重新生成城市世界观</button>
+                  <button type="button" onClick={() => change({ cityWorldview: '' })}>清空重写</button>
+                  <p>原稿和目标数量供首次变量初始化参考。游玩模式在创建存档时确定。</p>
+                </fieldset>}
+              </section>
               <p className="notice" id="opening-generation-notice">
-                确认后创建存档并自动开始开局。生成可能产生费用。按已启用的阶段顺序生成候选，不会自动结算；未配置 AI 时会安全停止，设置后由你主动继续。
+                {form.playMode === 'adventure' ? '确认后创建存档并生成开局正文。按已启用的阶段完成初始化，生成可能产生费用。' :
+                  '确认后创建存档并自动开始开局。生成可能产生费用。按已启用的阶段顺序生成候选，不会自动结算；未配置 AI 时会安全停止，设置后由你主动继续。'}
               </p>
             </>
           )}

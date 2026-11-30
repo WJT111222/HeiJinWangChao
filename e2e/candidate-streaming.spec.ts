@@ -140,7 +140,7 @@ for (const stage of ['variables', 'world'] as const) {
     await expect.poll(async () => (await stored(page)).draft?.stageStatus[stage]).toBe('ready');
     expect((await stored(page)).state).toEqual(before.state);
     await closeWorkflow(page); await openWorkflowStage(page, stage);
-    const controls = stage === 'world' ? page.getByRole('region', { name: '三阶段详情' }) : page;
+    const controls = stage === 'world' ? page.getByRole('region', { name: '四阶段详情' }) : page;
     await controls.getByRole('button', { name: stage === 'variables' ? '继续未完成阶段' : '完成本回合结算', exact: true }).click();
     await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(2);
     expect(calls.map(c => c.model)).toEqual(stage === 'variables' ? ['variables', 'world'] : ['world']);

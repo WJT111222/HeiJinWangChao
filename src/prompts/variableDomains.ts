@@ -8,6 +8,8 @@ export function selectVariableDomains(state: GameState, draft: TurnDraft, stage?
   const add = (domain: string, reason: string) => reasons.set(domain, reason);
   for (const domain of ['protagonist', 'npc_ordinary', 'npc_special', 'items', 'economy'])
     add(domain, '现场基础覆盖：指导可能遗漏人物、消费、物品与时间地点事实');
+  if (state.playMode?.kind === 'adventure' && stage === 'entities')
+    for (const kind of ['government','business','civil','gang']) add('org_' + kind, '城市规划可建立各类客观组织');
   const organizations = [
     ...Object.values(state.organizations),
     ...(draft.entities?.result.commands ?? []).flatMap(command =>

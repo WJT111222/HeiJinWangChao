@@ -25,7 +25,8 @@ export function storyForSubsequentStages(story: GameState['journal'][number]['st
 /** 三阶段共用的模型只读背景。调用方决定正式基线或合法 Variables 投影；
  * 阅读范围不参与任何命令授权。永久 journal 保持现有窗口/检索，幂等凭据不注入。 */
 export function sharedContext(state: GameState, windowSize: number, query: string, recall: boolean, cues: RecallCues = { stage: 'story', playerInput: query }) {
-  const { phone, harem, journal, appliedCommands, dormantNpcProfiles, npc, memories, openingCityProfile, ...snapshot } = state;
+  const { playMode, phone, harem, journal, appliedCommands, dormantNpcProfiles, npc, memories, openingCityProfile, ...snapshot } = state;
+  // 开局蓝图只在三段初始化单独提供。
   void phone; // Stage-specific phone history is selected separately. Never send the raw queue.
   void npc;
   void openingCityProfile; // 由 OPENING_CITY 统一提供，不在 SAVE_STATE 重复。
@@ -34,6 +35,22 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
   const memory = recallJournal(state, windowSize, cues, recall);
   const recent = journal.slice(-windowSize);
   const sources=new Set([...recent.map(t=>t.turnId),...memory.recalledTurns.map(t=>t.turnId)]);
+  // 已结束的档案保留可寻址索引。当前、近期与明确引用的档案保留全文。
+  const cityArchive = playMode?.kind === 'adventure' && state.turnNumber > 0 ? (() => {
+    const query = [cues.playerInput, cues.storyText, JSON.stringify(cues.variableGuide), JSON.stringify(cues.validatedVariables)].join('\n');
+    const relevant = (id: string, title: string, turns: readonly string[]) =>
+      query.includes(id) || Boolean(title && query.includes(title)) || turns.some(turn => sources.has(turn));
+    return {
+      events: Object.fromEntries(Object.values(state.events).map(event => [event.id,
+        !['resolved','cancelled'].includes(event.status) || relevant(event.id,event.title,event.sourceTurnIds) ? event
+          : { id:event.id, title:event.title, status:event.status, actorRefs:event.actorRefs, parentEventId:event.parentEventId, outcome:event.outcome }])),
+      retiredEvents: Object.fromEntries(Object.values(state.retiredEvents).map(event => [event.id,
+        relevant(event.id,event.detail?.title ?? '',event.sourceTurnIds) ? event
+          : { id:event.id, title:event.detail?.title, status:event.status, parentEventId:event.parentEventId, retiredAt:event.retiredAt }])),
+      timeline: state.timeline.map(entry => relevant(entry.id,entry.title,[entry.sourceTurnId]) ? entry
+        : { id:entry.id, title:entry.title, actorRefs:entry.actorRefs, relatedEntryIds:entry.relatedEntryIds }),
+    };
+  })() : undefined;
   const people=npcContext(state,cues,sources);
   const talent = talentContext(state.protagonist.talentId, cues.stage), openingCity = openingCityContext(state);
   const faction = factionContext(state, cues.stage);
@@ -43,7 +60,7 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
     ...(talent ? { PROTAGONIST_TALENT: talent } : {}),
     ...(faction ? { PROTAGONIST_FACTION: faction } : {}),
     ...(householdPolicy ? { HAREM_WORLD_POLICY: householdPolicy } : {}),
-    SAVE_STATE: { ...snapshot, ...(harem ? {harem:householdContext(harem,state.npc,cues.stage!=='story',query)} : {}), npc:people.npc, memories:{...memories,npcSummaries:people.npcSummaries}, worldClock: state.openingTimePending ? null : state.worldClock },
+    SAVE_STATE: { ...snapshot, ...cityArchive, ...(harem ? {harem:householdContext(harem,state.npc,cues.stage!=='story',query)} : {}), npc:people.npc, memories:{...memories,npcSummaries:people.npcSummaries}, worldClock: state.openingTimePending ? null : state.worldClock },
     MEMORY_CONTEXT: {
       ...memory,
       immediateWindowSize: windowSize,

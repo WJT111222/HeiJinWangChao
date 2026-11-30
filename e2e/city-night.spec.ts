@@ -52,7 +52,7 @@ test('UI-2：真实 React 双端截图、五视口对齐与 HTML 对照', async 
       await expect(page.locator('.bar')).toBeVisible();await expect(page.locator('.status-wear dd')).toHaveCount(7);
       measures.push({width,height,reader,composer});
     } else {
-      await expect(page.locator('.bar')).toHaveCount(0);await expect(page.locator('.atmo')).toHaveCount(0);
+      await expect(page.locator('.bar')).toHaveCount(0);await expect(page.locator('.atmo')).toHaveAttribute('aria-hidden','true');
       await expect(page.getByRole('navigation',{name:'底部导航'})).toBeVisible();
     }
     await page.screenshot({path:`${directory}/react-${width}x${height}.png`});

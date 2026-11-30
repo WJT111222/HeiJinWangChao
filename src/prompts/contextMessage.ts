@@ -3,11 +3,15 @@
 // JSON.parse recovers the exact text, including existing backslashes.
 const quoteBraces = (json: string) => json.replaceAll('{{', '\\u007b\\u007b');
 
+const quotedContextFields = new Set([
+  'CITY_WORLDVIEW', 'CITY_PLAN', 'PHONE_CHAT', 'PHONE_STORY', 'PHONE_INBOX', 'PHONE_MOMENTS', 'PLAYER_MOMENTS',
+]);
+
 function wireJson(context: Record<string, unknown>) {
   const json = JSON.stringify(context);
   if (
     !json.includes('{{') ||
-    !('PHONE_CHAT' in context || 'PHONE_STORY' in context || 'PHONE_INBOX' in context || 'ENTITY_CANDIDATE' in context)
+    !Object.keys(context).some(key => quotedContextFields.has(key) || key === 'ENTITY_CANDIDATE')
   )
     return json;
 
@@ -15,7 +19,7 @@ function wireJson(context: Record<string, unknown>) {
   for (const [key, value] of Object.entries(context)) {
     let field = JSON.stringify(value);
     if (field === undefined) continue;
-    if (key === 'PHONE_CHAT' || key === 'PHONE_STORY' || key === 'PHONE_INBOX') {
+    if (quotedContextFields.has(key)) {
       field = quoteBraces(field);
     } else if (key === 'ENTITY_CANDIDATE' && Array.isArray(value)) {
       field =

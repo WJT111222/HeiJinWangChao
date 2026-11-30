@@ -1,3 +1,4 @@
+import { OpeningScaleSchema } from '../../domain/openingScale';
 import { z } from 'zod';
 import { pendingOpeningClock } from '../../domain/openingTime';
 import { IdSchema, GameTimeSchema, requireData, DataError } from '../../domain/common';
@@ -33,6 +34,10 @@ const PersonFormSchema = z.strictObject({
 });
 export const CreationSchema = z.strictObject({
   version: z.literal(1),
+  playMode: z.enum(['exploration', 'adventure']).optional(),
+  cityWorldview: z.string().optional(),
+  initialScale: OpeningScaleSchema.optional(),
+  worldviewConfirmed: z.boolean().optional(),
   saveId: IdSchema,
   worldClock: GameTimeSchema,
   openingTimePending: z.literal(true).optional(),
@@ -258,6 +263,9 @@ export function buildCreationState(form: Creation, settings: Settings) {
   });
   return GameStateSchema.parse({
     ...state,
+    playMode: form.playMode === 'adventure'
+      ? { kind: 'adventure', cityWorldview: form.cityWorldview ?? '', ...(form.initialScale && Object.keys(form.initialScale).length ? { initialScale: form.initialScale } : {}) }
+      : { kind: 'exploration' },
     openingInitializationPending: true,
     ...(form.openingTimePending ? { openingTimePending: true } : {}),
     memories: { ...state.memories, immediateWindowSize: settings.memory.immediateWindowSize },
@@ -296,9 +304,9 @@ export async function createProfileSave(
         `opening-${form.saveId}`,
         'opening',
         form.openingPreference,
-        settings.runtime.useVariableStage,
-        settings.runtime.useWorldStage,
-        settings.runtime.useEntityStage,
+        state.playMode?.kind === 'adventure' || settings.runtime.useVariableStage,
+        state.playMode?.kind === 'adventure' || settings.runtime.useWorldStage,
+        state.playMode?.kind === 'adventure' || settings.runtime.useEntityStage,
       ),
       null,
     );

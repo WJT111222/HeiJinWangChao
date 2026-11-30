@@ -93,7 +93,29 @@ describe('三段依赖与权限', () => {
     expect(ready).toEqual(pristine);
     expect(state.npc.scene.healthText).not.toBe('精神好');
   });
-  it('无法定位地点冲突或移除建档会破坏后续引用时，明确失败并保留原始候选', async () => {
+  it('前一条合法地点写入保留，只隔离覆盖它的最后一条非法写入', async () => {
+    const {state,draft} = turn();
+    const before = structuredClone(state);
+    const {contactedNpcIds,...result} = await parsePartialEntities(envelope([
+      'set npc[scene].locationId = ' + JSON.stringify(state.protagonist.locationId),
+      'set npc[scene].locationId = null',
+      'set npc[scene].healthText = "精神好"',
+    ].join('\n')), state, draft);
+    const withEntities = TurnDraftSchema.parse({...draft,useWorldStage:false,
+      entities:{storyRevision:1,requestRevision:0,candidateRevision:1,validation:'structural',contactedNpcIds,result},
+      stageStatus:{...draft.stageStatus,entities:'ready',world:'skipped'}});
+    const scene = await parsePartialVariables(envelope('set protagonist.emotionText = "安心"'),state,withEntities);
+    const ready = TurnDraftSchema.parse({...withEntities,variables:{storyRevision:1,requestRevision:0,candidateRevision:2,
+      basedOnEntityRevision:1,validation:'validated',result:scene},stageStatus:{...withEntities.stageStatus,variables:'ready'}});
+    validateTurnCandidates(state,ready);
+    const next = settleTurn(state,ready,state.updatedAt);
+    expect(next.npc.scene).toMatchObject({healthText:'精神好',locationId:state.protagonist.locationId,onScene:true});
+    expect(next.journal.at(-1)?.settlement?.entities).toMatchObject({accepted:2,skipped:[
+      {commandIndex:1,reason:'constraint',field:'locationId'},
+    ]});
+    expect(state).toEqual(before);
+  });
+  it('隔离可定位的地点写入、失去权限的任务与实体身份复用', async () => {
     const {state,draft} = turn();
     const person = {...state.npc.scene,id:'late-new',name:'新来者',identityKey:'late-new',lastInteractionAt:'2026-10-18T12:00:00+08:00'};
     const {id,...fields} = person;
@@ -101,27 +123,30 @@ describe('三段依赖与权限', () => {
     const entities = { storyRevision:1, requestRevision:0, candidateRevision:1, validation:'structural', contactedNpcIds, result };
     const ready = TurnDraftSchema.parse({...draft,useVariableStage:false,entities,stageStatus:{...draft.stageStatus,entities:'ready',variables:'skipped'}});
     const world = {...worldResult(),taskCommands:[{type:'SaveTask',commandId:'orphan',evidence:'记录',task:{...task(),actorRef:{kind:'npc',id}}}]};
-    await expect(parsePartialWorld(JSON.stringify(world),state,ready)).rejects.toMatchObject({code:'ENTITY_DEPENDENCY'});
+    const isolated = { accepted:0, skipped:[{reason:'dependency'}] };
+    await expect(parsePartialWorld(JSON.stringify(world),state,ready)).resolves.toMatchObject({taskCommands:[],settlement:isolated});
     expect(() => effectiveEntityCandidate(state,ready,[{type:'SaveTask',commandId:'orphan',evidence:'记录',task:{...task(),actorRef:{kind:'npc',id}}}])).toThrow();
-    const both = await parseEntities(envelope('set npc[scene].onScene = true\nset npc[scene].locationId = null'),state,draft);
+    const both = await parseEntities(envelope('set npc[scene].onScene = false\nset npc[scene].onScene = true\nset npc[scene].locationId = null'),state,draft);
     const ambiguous = {...ready,entities:{...ready.entities!,contactedNpcIds:both.contactedNpcIds,result:both}};
-    expect(() => effectiveEntityCandidate(state,ambiguous,[])).toThrow();
+    const projected = effectiveEntityCandidate(state,ambiguous,[]);
+    expect(projected.commands).toEqual([expect.objectContaining({changes:{onScene:false}})]);
+    expect(projected.settlement).toMatchObject({accepted:1,skipped:[{commandIndex:1,reason:'constraint'},{commandIndex:2,reason:'constraint'}]});
     const takeover = {...worldResult(),worldCommands:[{type:'CreateNpc',commandId:'takeover',evidence:'登记',npc:person}]};
-    await expect(parsePartialWorld(JSON.stringify(takeover),state,ready)).rejects.toMatchObject({code:'ENTITY_DEPENDENCY'});
+    await expect(parsePartialWorld(JSON.stringify(takeover),state,ready)).resolves.toMatchObject({worldCommands:[],settlement:isolated});
     const departure = {...ready,entities:{...ready.entities!,contactedNpcIds:['scene'],result:{...result,commands:[{
       type:'UpdateNpc' as const,npcId:'scene',commandId:'late-departure',evidence:'离场',expectedRevision:state.revision,
       changes:{onScene:false,lastInteractionAt:person.lastInteractionAt},
     }]}}};
     const errand = {...worldResult(),taskCommands:[{...world.taskCommands[0],task:{...task(),actorRef:{kind:'npc',id:'scene'}}}]};
-    await expect(parsePartialWorld(JSON.stringify(errand),state,departure)).rejects.toMatchObject({code:'ENTITY_DEPENDENCY'});
+    await expect(parsePartialWorld(JSON.stringify(errand),state,departure)).resolves.toMatchObject({taskCommands:[],settlement:isolated});
     state.tasks['prior-duty'] = {...task('prior-duty'),actorRef:{kind:'npc',id:'scene'}};
     const handoff = {...errand,taskCommands:[{...errand.taskCommands[0],task:{...task(),actorRef:{kind:'npc',id:'npc-a'},
-      handoff:{fromTaskId:'prior-duty',at:state.worldClock,reason:'工作交接'}}}]};
-    await expect(parsePartialWorld(JSON.stringify(handoff),state,departure)).rejects.toMatchObject({code:'ENTITY_DEPENDENCY'});
+      handoff:{fromTaskId:'prior-duty',at:state.worldClock,channel:'当面交接',content:'已有记录',necessity:'接手未完成工作',knowledgeKind:'reported'}}}]};
+    await expect(parsePartialWorld(JSON.stringify(handoff),state,departure)).resolves.toMatchObject({taskCommands:[],settlement:isolated});
     expect(ready.entities?.result.commands).toHaveLength(1);
     expect(state.npc[id]).toBeUndefined();
   });
-  it('入场更新被隔离后，依赖这名参与者的现场事件阻止整轮结算', async () => {
+  it('入场更新被隔离后，丢弃失去权限的现场事件并保留其余现场命令', async () => {
     const {state,draft} = turn();
     const id = 'npc-a';
     const arrival = {type:'UpdateNpc' as const,commandId:'arrival',npcId:id,evidence:'到场',expectedRevision:state.revision,
@@ -133,6 +158,9 @@ describe('三段依赖与权限', () => {
     state.events.meeting = meeting;
     expect(() => effectiveEntityCandidate(state,ready,[{type:'SaveEvent',commandId:'scene-meeting',evidence:'会面',event:meeting}]))
       .toThrowError(expect.objectContaining({code:'ENTITY_DEPENDENCY'}));
+    const candidate = await parsePartialVariables(envelope('set events[meeting].sceneState = {"status":"active"}\nset protagonist.emotionText = "安心"'),state,ready);
+    expect(candidate.commands).toEqual([expect.objectContaining({type:'UpdateProtagonist'})]);
+    expect(candidate.settlement).toMatchObject({accepted:1,skipped:[{commandIndex:0,reason:'dependency'}]});
     expect(ready.entities?.result.commands).toEqual([arrival]);
   });
   it('同一接触者离场可开始任务，档案和记忆仍归人物阶段',async()=>{
@@ -210,8 +238,13 @@ describe('第一轮复审的跨阶段反例', () => {
     const scene=await parsePartialVariables(envelope(''),state,first);
     const ready=TurnDraftSchema.parse({...first,useWorldStage:false,variables:{storyRevision:1,candidateRevision:2,basedOnEntityRevision:1,validation:'validated',result:scene},stageStatus:{...first.stageStatus,variables:'ready',world:'skipped'}});
     const off=configureTurnStages(ready,{useVariableStage:false});
-    expect.soft(settleTurn(state,off,state.updatedAt).worldClock).toBe(state.worldClock);
-    expect(settleTurn(state,off,state.updatedAt).npc.scene.lastInteractionAt).toBeUndefined();
+    expect(projectTurn(state,off).worldClock).toBe(state.worldClock);
+    expect(projectTurn(state,off).npc.scene.lastInteractionAt).toBeUndefined();
+    const settledOff = settleTurn(state,off,state.updatedAt);
+    expect(settledOff.worldClock).toBe(state.worldClock);
+    expect(settledOff.npc.scene).toEqual(state.npc.scene);
+    expect(settledOff.turnNumber).toBe(state.turnNumber + 1);
+    expect(settledOff.journal.at(-1)?.settlement?.entities).toMatchObject({accepted:0,skipped:[{reason:'time'}]});
     const restored=configureTurnStages(off,{useVariableStage:true});
     for (const current of [ready,restored]){
       const next=settleTurn(state,current,state.updatedAt);

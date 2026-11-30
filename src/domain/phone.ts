@@ -1,4 +1,5 @@
 import { GroupThread, appendGroup, groupIds } from './phoneGroup';
+import { MomentsSchema } from './phoneMoments';
 import { Topic, topicLimit } from './phoneTopic';
 import { isPrivate, type PhoneOperation } from './phoneChat';
 import { canonicalJson } from './worldbook/canonical';
@@ -51,6 +52,8 @@ export const PhoneSchema = z.strictObject({
   threads: z.record(IdSchema, Thread),
   scheduled: ScheduledPhoneInput.extend({ sourceTurnId: IdSchema }).array(),
   topics: Topic.array(),
+  moments: MomentsSchema.optional(),
+  momentEditVersion: IdSchema.optional(),
   groups: z.record(z.uuid(),GroupThread).optional(),
 });
 export const emptyPhone = (): z.infer<typeof PhoneSchema> => ({

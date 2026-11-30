@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   await page.route(/^https:\/\/(?:api\.openai\.com|api\.anthropic\.com|api\.deepseek\.com|generativelanguage\.googleapis\.com)\//, (route) => route.fulfill({ json: { data: [], models: [] } }));
 });
 
-test('真实浏览器加载原文、校验哈希并组装六种模式，记录模块顺序', async ({ page }, testInfo) => {
+test('真实浏览器加载原文、校验哈希并组装开局与普通回合的四阶段，记录模块顺序', async ({ page }, testInfo) => {
   await page.goto('/');
   const examples = await page.evaluate(async () => {
     const composerPath = '/src/prompts/composer.ts';
@@ -61,7 +61,10 @@ test('真实浏览器加载原文、校验哈希并组装六种模式，记录�
     }
     return examples;
   });
-  expect(examples).toHaveLength(6);
+  expect(examples.map(({mode, stage}) => `${mode}:${stage}`)).toEqual([
+    'opening:story', 'opening:entities', 'opening:variables', 'opening:world',
+    'regular:story', 'regular:entities', 'regular:variables', 'regular:world',
+  ]);
   for (const example of examples) {
     const ids = example.modules.map((module) => module.id);
     expect(ids.filter((id) => id.startsWith('stages.'))).toEqual([

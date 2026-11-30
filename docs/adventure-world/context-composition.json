@@ -1,0 +1,1700 @@
+{
+  "method": "unicode-heuristic-v1",
+  "providerUsage": null,
+  "rows": [
+    {
+      "counts": {
+        "people": 14,
+        "organizations": 5,
+        "events": 16,
+        "tasks": 15,
+        "history": 24,
+        "longMemories": 8,
+        "turns": 10
+      },
+      "stage": "story",
+      "characters": 69988,
+      "estimatedTokens": 54535,
+      "medianAssemblyMs": 18.5,
+      "analysis": {
+        "categories": {
+          "system": 34710,
+          "protagonist": 76,
+          "npc": 2240,
+          "npcMemory": 30,
+          "world": 7667,
+          "layeredMemory": 862,
+          "recent": 631,
+          "recall": 272,
+          "candidate": 18,
+          "other": 3639,
+          "structure": 19843
+        },
+        "components": {
+          "SAVE_STATE": 22988,
+          "NPC_CONTEXT": 3625,
+          "EVENT_NARRATION_INDEX": 3308,
+          "MEMORY_CONTEXT": 2863,
+          "TURN_TIME_POLICY": 597,
+          "TIME_PREFLIGHT": 565,
+          "NPC_KNOWLEDGE_POLICY": 320,
+          "PROMPT_SETTINGS": 166,
+          "PHONE_STORY": 67,
+          "CURRENT_TIME": 63,
+          "PLAYER_ACTION": 18,
+          "SCENE_NPC_IDS": 9,
+          "KNOWN_EVENTS": 2,
+          "EVENT_ENTRIES": 2,
+          "EVENT_PARTICIPATION": 2
+        },
+        "saveComponents": {
+          "events": 6576,
+          "timeline": 5861,
+          "npc": 3562,
+          "tasks": 3316,
+          "memories": 1804,
+          "organizations": 1068,
+          "protagonist": 234,
+          "economy": 107,
+          "locations": 44,
+          "worldClock": 27,
+          "createdAt": 26,
+          "updatedAt": 26,
+          "saveId": 8,
+          "title": 6,
+          "openingCityId": 4,
+          "schemaVersion": 2,
+          "revision": 2,
+          "turnNumber": 2,
+          "weatherText": 2,
+          "environmentText": 2,
+          "contactNpcIds": 2,
+          "items": 2,
+          "retiredEvents": 2
+        },
+        "repeatedRepresentationChars": 2927,
+        "largestDuplicateGroups": [
+          {
+            "identity": "exact-content:113",
+            "first": "messages[25][\"NPC_CONTEXT\"][\"selection\"][\"worker-5\"]",
+            "second": "messages[25][\"NPC_CONTEXT\"][\"selection\"][\"worker-6\"]",
+            "count": 7,
+            "exact": true,
+            "extraCharacters": 1344
+          },
+          {
+            "identity": "exact-content:112",
+            "first": "messages[25][\"NPC_CONTEXT\"][\"selection\"][\"worker-0\"]",
+            "second": "messages[25][\"NPC_CONTEXT\"][\"selection\"][\"worker-1\"]",
+            "count": 5,
+            "exact": true,
+            "extraCharacters": 764
+          },
+          {
+            "identity": "event:office-0",
+            "first": "messages[25][\"SAVE_STATE\"][\"events\"][\"case-0\"][\"actorRefs\"][\"0\"]",
+            "second": "messages[25][\"SAVE_STATE\"][\"events\"][\"case-5\"][\"actorRefs\"][\"0\"]",
+            "count": 4,
+            "exact": true,
+            "extraCharacters": 117
+          },
+          {
+            "identity": "event:office-1",
+            "first": "messages[25][\"SAVE_STATE\"][\"events\"][\"case-1\"][\"actorRefs\"][\"0\"]",
+            "second": "messages[25][\"SAVE_STATE\"][\"events\"][\"case-6\"][\"actorRefs\"][\"0\"]",
+            "count": 3,
+            "exact": true,
+            "extraCharacters": 78
+          }
+        ],
+        "projection": {
+          "expandedPeople": 7,
+          "compactPeople": 7,
+          "fullHistory": 24,
+          "indexHistory": 0,
+          "terminalEvents": 8,
+          "terminalFull": 8,
+          "longMemories": 8,
+          "recent": 10,
+          "organizationDuty": 5,
+          "recalledTurns": []
+        },
+        "hypothetical": {
+          "sparseSelection": {
+            "characters": 1771,
+            "estimatedTokens": 443
+          }
+        }
+      }
+    },
+    {
+      "counts": {
+        "people": 14,
+        "organizations": 5,
+        "events": 16,
+        "tasks": 15,
+        "history": 24,
+        "longMemories": 8,
+        "turns": 10
+      },
+      "stage": "entities",
+      "characters": 96741,
+      "estimatedTokens": 53856,
+      "medianAssemblyMs": 16,
+      "analysis": {
+        "categories": {
+          "system": 31482,
+          "protagonist": 76,
+          "npc": 2233,
+          "npcMemory": 30,
+          "world": 7663,
+          "layeredMemory": 862,
+          "recent": 631,
+          "recall": 278,
+          "candidate": 91,
+          "catalog": 15139,
+          "other": 2342,
+          "structure": 35914
+        },
+        "components": {
+          "TEXT_COMMAND_CATALOG": 31544,
+          "SAVE_STATE": 22988,
+          "NPC_CONTEXT": 3625,
+          "MEMORY_CONTEXT": 2869,
+          "NPC_IMPORTANCE": 2134,
+          "TURN_TIME_POLICY": 597,
+          "NPC_KNOWLEDGE_POLICY": 320,
+          "PROMPT_SETTINGS": 166,
+          "TURN_CONTEXT": 128,
+          "STORY_RESULT": 125,
+          "CITY_TIME_BASIS": 87,
+          "SELECTED_VARIABLE_DOMAINS": 85,
+          "PHONE_STORY": 77,
+          "CURRENT_TIME": 63,
+          "PLAYER_ACTION": 18,
+          "VARIABLE_GUIDE": 2
+        },
+        "saveComponents": {
+          "events": 6576,
+          "timeline": 5861,
+          "npc": 3562,
+          "tasks": 3316,
+          "memories": 1804,
+          "organizations": 1068,
+          "protagonist": 234,
+          "economy": 107,
+          "locations": 44,
+          "worldClock": 27,
+          "createdAt": 26,
+          "updatedAt": 26,
+          "saveId": 8,
+          "title": 6,
+          "openingCityId": 4,
+          "schemaVersion": 2,
+          "revision": 2,
+          "turnNumber": 2,
+          "weatherText": 2,
+          "environmentText": 2,
+          "contactNpcIds": 2,
+          "items": 2,
+          "retiredEvents": 2
+        },
+        "repeatedRepresentationChars": 12391,
+        "largestDuplicateGroups": [
+          {
+            "identity": "exact-content:7",
+            "first": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"0\"][\"valueSchema\"][\"properties\"][\"messageId\"]",
+            "second": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"1\"][\"valueSchema\"][\"definitions\"][\"__schema1\"]",
+            "count": 33,
+            "exact": true,
+            "extraCharacters": 2848
+          },
+          {
+            "identity": "exact-content:8",
+            "first": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"0\"][\"valueSchema\"][\"properties\"][\"at\"]",
+            "second": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"26\"][\"valueSchema\"][\"anyOf\"][\"0\"][\"properties\"][\"memories\"][\"items\"][\"properties\"][\"createdAtGameTime\"]",
+            "count": 7,
+            "exact": true,
+            "extraCharacters": 2136
+          },
+          {
+            "identity": "exact-content:247",
+            "first": "messages[16][\"NPC_CONTEXT\"][\"selection\"][\"worker-5\"]",
+            "second": "messages[16][\"NPC_CONTEXT\"][\"selection\"][\"worker-6\"]",
+            "count": 7,
+            "exact": true,
+            "extraCharacters": 1344
+          },
+          {
+            "identity": "exact-content:98",
+            "first": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"26\"][\"valueSchema\"][\"anyOf\"][\"0\"][\"properties\"][\"memories\"]",
+            "second": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"26\"][\"valueSchema\"][\"anyOf\"][\"1\"][\"properties\"][\"memories\"]",
+            "count": 2,
+            "exact": true,
+            "extraCharacters": 1317
+          }
+        ],
+        "projection": {
+          "expandedPeople": 7,
+          "compactPeople": 7,
+          "fullHistory": 24,
+          "indexHistory": 0,
+          "terminalEvents": 8,
+          "terminalFull": 8,
+          "longMemories": 8,
+          "recent": 10,
+          "organizationDuty": 5,
+          "recalledTurns": []
+        },
+        "hypothetical": {
+          "sparseSelection": {
+            "characters": 1771,
+            "estimatedTokens": 443
+          },
+          "importanceReferences": {
+            "characters": 1852,
+            "estimatedTokens": 463
+          }
+        }
+      }
+    },
+    {
+      "counts": {
+        "people": 14,
+        "organizations": 5,
+        "events": 16,
+        "tasks": 15,
+        "history": 24,
+        "longMemories": 8,
+        "turns": 10
+      },
+      "stage": "variables",
+      "characters": 107153,
+      "estimatedTokens": 56031,
+      "medianAssemblyMs": 19.7,
+      "analysis": {
+        "categories": {
+          "system": 31849,
+          "protagonist": 76,
+          "npc": 2233,
+          "npcMemory": 30,
+          "world": 7663,
+          "layeredMemory": 862,
+          "recent": 631,
+          "recall": 279,
+          "candidate": 91,
+          "catalog": 22195,
+          "other": 2368,
+          "structure": 38876
+        },
+        "components": {
+          "TEXT_COMMAND_CATALOG": 41614,
+          "SAVE_STATE": 22988,
+          "NPC_CONTEXT": 3625,
+          "MEMORY_CONTEXT": 2870,
+          "NPC_IMPORTANCE": 2134,
+          "TURN_TIME_POLICY": 597,
+          "NPC_KNOWLEDGE_POLICY": 320,
+          "PROMPT_SETTINGS": 166,
+          "TURN_CONTEXT": 128,
+          "STORY_RESULT": 125,
+          "SELECTED_VARIABLE_DOMAINS": 88,
+          "CURRENT_TIME": 63,
+          "PLAYER_ACTION": 18,
+          "VARIABLE_GUIDE": 2,
+          "ENTITY_CANDIDATE": 2
+        },
+        "saveComponents": {
+          "events": 6576,
+          "timeline": 5861,
+          "npc": 3562,
+          "tasks": 3316,
+          "memories": 1804,
+          "organizations": 1068,
+          "protagonist": 234,
+          "economy": 107,
+          "locations": 44,
+          "worldClock": 27,
+          "createdAt": 26,
+          "updatedAt": 26,
+          "saveId": 8,
+          "title": 6,
+          "openingCityId": 4,
+          "schemaVersion": 2,
+          "revision": 2,
+          "turnNumber": 2,
+          "weatherText": 2,
+          "environmentText": 2,
+          "contactNpcIds": 2,
+          "items": 2,
+          "retiredEvents": 2
+        },
+        "repeatedRepresentationChars": 16475,
+        "largestDuplicateGroups": [
+          {
+            "identity": "exact-content:42",
+            "first": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"20\"][\"valueSchema\"][\"properties\"][\"startAt\"]",
+            "second": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"20\"][\"valueSchema\"][\"properties\"][\"estimatedEndAt\"]",
+            "count": 15,
+            "exact": true,
+            "extraCharacters": 4984
+          },
+          {
+            "identity": "exact-content:15",
+            "first": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"0\"][\"valueSchema\"][\"properties\"][\"locationId\"]",
+            "second": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"20\"][\"valueSchema\"][\"properties\"][\"locationId\"]",
+            "count": 44,
+            "exact": true,
+            "extraCharacters": 3827
+          },
+          {
+            "identity": "exact-content:44",
+            "first": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"20\"][\"valueSchema\"][\"properties\"][\"actorRefs\"][\"items\"]",
+            "second": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"22\"][\"valueSchema\"][\"properties\"][\"actorRef\"]",
+            "count": 10,
+            "exact": true,
+            "extraCharacters": 2250
+          },
+          {
+            "identity": "exact-content:45",
+            "first": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"20\"][\"valueSchema\"][\"properties\"][\"actorRefs\"][\"items\"][\"properties\"]",
+            "second": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"22\"][\"valueSchema\"][\"properties\"][\"actorRef\"][\"properties\"]",
+            "count": 10,
+            "exact": true,
+            "extraCharacters": 1485
+          }
+        ],
+        "projection": {
+          "expandedPeople": 7,
+          "compactPeople": 7,
+          "fullHistory": 24,
+          "indexHistory": 0,
+          "terminalEvents": 8,
+          "terminalFull": 8,
+          "longMemories": 8,
+          "recent": 10,
+          "organizationDuty": 5,
+          "recalledTurns": []
+        },
+        "hypothetical": {
+          "sparseSelection": {
+            "characters": 1771,
+            "estimatedTokens": 443
+          },
+          "importanceReferences": {
+            "characters": 1852,
+            "estimatedTokens": 463
+          }
+        }
+      }
+    },
+    {
+      "counts": {
+        "people": 14,
+        "organizations": 5,
+        "events": 16,
+        "tasks": 15,
+        "history": 24,
+        "longMemories": 8,
+        "turns": 10
+      },
+      "stage": "world",
+      "characters": 108815,
+      "estimatedTokens": 63551,
+      "medianAssemblyMs": 16.7,
+      "analysis": {
+        "categories": {
+          "system": 31197,
+          "protagonist": 129,
+          "npc": 2362,
+          "npcMemory": 30,
+          "world": 7981,
+          "layeredMemory": 862,
+          "recent": 631,
+          "recall": 332,
+          "candidate": 209,
+          "catalog": 22557,
+          "other": 2070,
+          "structure": 40455
+        },
+        "components": {
+          "COMMAND_CATALOG": 43699,
+          "SAVE_STATE": 22987,
+          "NPC_CONTEXT": 3625,
+          "MEMORY_CONTEXT": 2952,
+          "TURN_TIME_POLICY": 597,
+          "OFFSCREEN_STATE": 585,
+          "EVENT_SCHEDULE": 516,
+          "VARIABLE_RESULT": 390,
+          "NPC_KNOWLEDGE_POLICY": 320,
+          "PROTAGONIST_PROFILE": 234,
+          "STORY_RESULT": 169,
+          "PROMPT_SETTINGS": 166,
+          "TURN_CONTEXT": 156,
+          "PHONE_INBOX": 133,
+          "NPC_LIFECYCLE": 100,
+          "TIME_WINDOW": 69,
+          "CURRENT_TIME": 63,
+          "PROTECTED_SCENE": 48,
+          "worldClock": 27,
+          "EVENT_STAGE_RESULTS": 26,
+          "PLAYER_ACTION": 18,
+          "variablePending": 5,
+          "BASE_SAVE_REVISION": 2,
+          "ENTITY_CANDIDATE": 2
+        },
+        "saveComponents": {
+          "events": 6576,
+          "timeline": 5861,
+          "npc": 3562,
+          "tasks": 3316,
+          "memories": 1804,
+          "organizations": 1068,
+          "protagonist": 234,
+          "economy": 106,
+          "locations": 44,
+          "worldClock": 27,
+          "createdAt": 26,
+          "updatedAt": 26,
+          "saveId": 8,
+          "title": 6,
+          "openingCityId": 4,
+          "schemaVersion": 2,
+          "revision": 2,
+          "turnNumber": 2,
+          "weatherText": 2,
+          "environmentText": 2,
+          "contactNpcIds": 2,
+          "items": 2,
+          "retiredEvents": 2
+        },
+        "repeatedRepresentationChars": 3246,
+        "largestDuplicateGroups": [
+          {
+            "identity": "exact-content:296",
+            "first": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-5\"]",
+            "second": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-6\"]",
+            "count": 7,
+            "exact": true,
+            "extraCharacters": 1344
+          },
+          {
+            "identity": "exact-content:295",
+            "first": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-0\"]",
+            "second": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-1\"]",
+            "count": 5,
+            "exact": true,
+            "extraCharacters": 764
+          },
+          {
+            "identity": "exact-content:188",
+            "first": "messages[17][\"SAVE_STATE\"][\"protagonist\"]",
+            "second": "messages[17][\"PROTAGONIST_PROFILE\"]",
+            "count": 2,
+            "exact": true,
+            "extraCharacters": 234
+          },
+          {
+            "identity": "event:office-0",
+            "first": "messages[17][\"SAVE_STATE\"][\"events\"][\"case-0\"][\"actorRefs\"][\"0\"]",
+            "second": "messages[17][\"SAVE_STATE\"][\"events\"][\"case-5\"][\"actorRefs\"][\"0\"]",
+            "count": 4,
+            "exact": true,
+            "extraCharacters": 117
+          }
+        ],
+        "projection": {
+          "expandedPeople": 7,
+          "compactPeople": 7,
+          "fullHistory": 24,
+          "indexHistory": 0,
+          "terminalEvents": 8,
+          "terminalFull": 8,
+          "longMemories": 8,
+          "recent": 10,
+          "organizationDuty": 5,
+          "recalledTurns": []
+        },
+        "hypothetical": {
+          "sparseSelection": {
+            "characters": 1771,
+            "estimatedTokens": 443
+          }
+        }
+      }
+    },
+    {
+      "counts": {
+        "people": 98,
+        "organizations": 40,
+        "events": 128,
+        "tasks": 120,
+        "history": 192,
+        "longMemories": 64,
+        "turns": 80
+      },
+      "stage": "story",
+      "characters": 219439,
+      "estimatedTokens": 98252,
+      "medianAssemblyMs": 33.1,
+      "analysis": {
+        "categories": {
+          "system": 34710,
+          "protagonist": 76,
+          "npc": 14350,
+          "npcMemory": 198,
+          "world": 38546,
+          "layeredMemory": 6952,
+          "recent": 640,
+          "recall": 272,
+          "candidate": 18,
+          "other": 15689,
+          "structure": 107988
+        },
+        "components": {
+          "SAVE_STATE": 129338,
+          "EVENT_NARRATION_INDEX": 26656,
+          "NPC_CONTEXT": 23386,
+          "MEMORY_CONTEXT": 2855,
+          "TURN_TIME_POLICY": 597,
+          "TIME_PREFLIGHT": 565,
+          "NPC_KNOWLEDGE_POLICY": 320,
+          "PROMPT_SETTINGS": 166,
+          "PHONE_STORY": 67,
+          "CURRENT_TIME": 63,
+          "PLAYER_ACTION": 18,
+          "SCENE_NPC_IDS": 9,
+          "KNOWN_EVENTS": 2,
+          "EVENT_ENTRIES": 2,
+          "EVENT_PARTICIPATION": 2
+        },
+        "saveComponents": {
+          "events": 32068,
+          "tasks": 26881,
+          "npc": 24968,
+          "timeline": 21811,
+          "memories": 13998,
+          "organizations": 8811,
+          "protagonist": 234,
+          "economy": 107,
+          "locations": 44,
+          "worldClock": 27,
+          "createdAt": 26,
+          "updatedAt": 26,
+          "saveId": 8,
+          "title": 6,
+          "openingCityId": 4,
+          "schemaVersion": 2,
+          "revision": 2,
+          "turnNumber": 2,
+          "weatherText": 2,
+          "environmentText": 2,
+          "contactNpcIds": 2,
+          "items": 2,
+          "retiredEvents": 2
+        },
+        "repeatedRepresentationChars": 26441,
+        "largestDuplicateGroups": [
+          {
+            "identity": "exact-content:673",
+            "first": "messages[25][\"NPC_CONTEXT\"][\"selection\"][\"worker-40\"]",
+            "second": "messages[25][\"NPC_CONTEXT\"][\"selection\"][\"worker-41\"]",
+            "count": 56,
+            "exact": true,
+            "extraCharacters": 12320
+          },
+          {
+            "identity": "exact-content:672",
+            "first": "messages[25][\"NPC_CONTEXT\"][\"selection\"][\"worker-0\"]",
+            "second": "messages[25][\"NPC_CONTEXT\"][\"selection\"][\"worker-1\"]",
+            "count": 40,
+            "exact": true,
+            "extraCharacters": 7449
+          },
+          {
+            "identity": "event:office-0",
+            "first": "messages[25][\"SAVE_STATE\"][\"events\"][\"case-0\"][\"actorRefs\"][\"0\"]",
+            "second": "messages[25][\"SAVE_STATE\"][\"events\"][\"case-40\"][\"actorRefs\"][\"0\"]",
+            "count": 4,
+            "exact": true,
+            "extraCharacters": 117
+          },
+          {
+            "identity": "event:office-1",
+            "first": "messages[25][\"SAVE_STATE\"][\"events\"][\"case-1\"][\"actorRefs\"][\"0\"]",
+            "second": "messages[25][\"SAVE_STATE\"][\"events\"][\"case-41\"][\"actorRefs\"][\"0\"]",
+            "count": 4,
+            "exact": true,
+            "extraCharacters": 117
+          }
+        ],
+        "projection": {
+          "expandedPeople": 42,
+          "compactPeople": 56,
+          "fullHistory": 0,
+          "indexHistory": 192,
+          "terminalEvents": 64,
+          "terminalFull": 0,
+          "longMemories": 64,
+          "recent": 10,
+          "organizationDuty": 40,
+          "recalledTurns": []
+        },
+        "hypothetical": {
+          "sparseSelection": {
+            "characters": 13412,
+            "estimatedTokens": 3353
+          }
+        }
+      }
+    },
+    {
+      "counts": {
+        "people": 98,
+        "organizations": 40,
+        "events": 128,
+        "tasks": 120,
+        "history": 192,
+        "longMemories": 64,
+        "turns": 80
+      },
+      "stage": "entities",
+      "characters": 283576,
+      "estimatedTokens": 114475,
+      "medianAssemblyMs": 27.6,
+      "analysis": {
+        "categories": {
+          "system": 31482,
+          "protagonist": 76,
+          "npc": 14343,
+          "npcMemory": 198,
+          "world": 62350,
+          "layeredMemory": 6952,
+          "recent": 640,
+          "recall": 795,
+          "candidate": 91,
+          "catalog": 15139,
+          "other": 7550,
+          "structure": 143960
+        },
+        "components": {
+          "SAVE_STATE": 175802,
+          "TEXT_COMMAND_CATALOG": 31544,
+          "NPC_CONTEXT": 23386,
+          "NPC_IMPORTANCE": 15154,
+          "MEMORY_CONTEXT": 4109,
+          "TURN_TIME_POLICY": 597,
+          "NPC_KNOWLEDGE_POLICY": 320,
+          "PROMPT_SETTINGS": 166,
+          "TURN_CONTEXT": 128,
+          "STORY_RESULT": 125,
+          "CITY_TIME_BASIS": 87,
+          "SELECTED_VARIABLE_DOMAINS": 85,
+          "PHONE_STORY": 77,
+          "CURRENT_TIME": 63,
+          "PLAYER_ACTION": 18,
+          "VARIABLE_GUIDE": 2
+        },
+        "saveComponents": {
+          "events": 52996,
+          "timeline": 47347,
+          "tasks": 26881,
+          "npc": 24968,
+          "memories": 13998,
+          "organizations": 8811,
+          "protagonist": 234,
+          "economy": 107,
+          "locations": 44,
+          "worldClock": 27,
+          "createdAt": 26,
+          "updatedAt": 26,
+          "saveId": 8,
+          "title": 6,
+          "openingCityId": 4,
+          "schemaVersion": 2,
+          "revision": 2,
+          "turnNumber": 2,
+          "weatherText": 2,
+          "environmentText": 2,
+          "contactNpcIds": 2,
+          "items": 2,
+          "retiredEvents": 2
+        },
+        "repeatedRepresentationChars": 35905,
+        "largestDuplicateGroups": [
+          {
+            "identity": "exact-content:808",
+            "first": "messages[16][\"NPC_CONTEXT\"][\"selection\"][\"worker-40\"]",
+            "second": "messages[16][\"NPC_CONTEXT\"][\"selection\"][\"worker-41\"]",
+            "count": 56,
+            "exact": true,
+            "extraCharacters": 12320
+          },
+          {
+            "identity": "exact-content:807",
+            "first": "messages[16][\"NPC_CONTEXT\"][\"selection\"][\"worker-0\"]",
+            "second": "messages[16][\"NPC_CONTEXT\"][\"selection\"][\"worker-1\"]",
+            "count": 40,
+            "exact": true,
+            "extraCharacters": 7449
+          },
+          {
+            "identity": "exact-content:7",
+            "first": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"0\"][\"valueSchema\"][\"properties\"][\"messageId\"]",
+            "second": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"1\"][\"valueSchema\"][\"definitions\"][\"__schema1\"]",
+            "count": 33,
+            "exact": true,
+            "extraCharacters": 2848
+          },
+          {
+            "identity": "exact-content:8",
+            "first": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"0\"][\"valueSchema\"][\"properties\"][\"at\"]",
+            "second": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"26\"][\"valueSchema\"][\"anyOf\"][\"0\"][\"properties\"][\"memories\"][\"items\"][\"properties\"][\"createdAtGameTime\"]",
+            "count": 7,
+            "exact": true,
+            "extraCharacters": 2136
+          }
+        ],
+        "projection": {
+          "expandedPeople": 42,
+          "compactPeople": 56,
+          "fullHistory": 192,
+          "indexHistory": 0,
+          "terminalEvents": 64,
+          "terminalFull": 64,
+          "longMemories": 64,
+          "recent": 10,
+          "organizationDuty": 40,
+          "recalledTurns": [
+            "history-1"
+          ]
+        },
+        "hypothetical": {
+          "sparseSelection": {
+            "characters": 13412,
+            "estimatedTokens": 3353
+          },
+          "importanceReferences": {
+            "characters": 13864,
+            "estimatedTokens": 3466
+          }
+        }
+      }
+    },
+    {
+      "counts": {
+        "people": 98,
+        "organizations": 40,
+        "events": 128,
+        "tasks": 120,
+        "history": 192,
+        "longMemories": 64,
+        "turns": 80
+      },
+      "stage": "variables",
+      "characters": 293988,
+      "estimatedTokens": 116649,
+      "medianAssemblyMs": 25.6,
+      "analysis": {
+        "categories": {
+          "system": 31849,
+          "protagonist": 76,
+          "npc": 14343,
+          "npcMemory": 198,
+          "world": 62350,
+          "layeredMemory": 6952,
+          "recent": 640,
+          "recall": 796,
+          "candidate": 91,
+          "catalog": 22195,
+          "other": 7576,
+          "structure": 146922
+        },
+        "components": {
+          "SAVE_STATE": 175802,
+          "TEXT_COMMAND_CATALOG": 41614,
+          "NPC_CONTEXT": 23386,
+          "NPC_IMPORTANCE": 15154,
+          "MEMORY_CONTEXT": 4110,
+          "TURN_TIME_POLICY": 597,
+          "NPC_KNOWLEDGE_POLICY": 320,
+          "PROMPT_SETTINGS": 166,
+          "TURN_CONTEXT": 128,
+          "STORY_RESULT": 125,
+          "SELECTED_VARIABLE_DOMAINS": 88,
+          "CURRENT_TIME": 63,
+          "PLAYER_ACTION": 18,
+          "VARIABLE_GUIDE": 2,
+          "ENTITY_CANDIDATE": 2
+        },
+        "saveComponents": {
+          "events": 52996,
+          "timeline": 47347,
+          "tasks": 26881,
+          "npc": 24968,
+          "memories": 13998,
+          "organizations": 8811,
+          "protagonist": 234,
+          "economy": 107,
+          "locations": 44,
+          "worldClock": 27,
+          "createdAt": 26,
+          "updatedAt": 26,
+          "saveId": 8,
+          "title": 6,
+          "openingCityId": 4,
+          "schemaVersion": 2,
+          "revision": 2,
+          "turnNumber": 2,
+          "weatherText": 2,
+          "environmentText": 2,
+          "contactNpcIds": 2,
+          "items": 2,
+          "retiredEvents": 2
+        },
+        "repeatedRepresentationChars": 39989,
+        "largestDuplicateGroups": [
+          {
+            "identity": "exact-content:848",
+            "first": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-40\"]",
+            "second": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-41\"]",
+            "count": 56,
+            "exact": true,
+            "extraCharacters": 12320
+          },
+          {
+            "identity": "exact-content:847",
+            "first": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-0\"]",
+            "second": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-1\"]",
+            "count": 40,
+            "exact": true,
+            "extraCharacters": 7449
+          },
+          {
+            "identity": "exact-content:42",
+            "first": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"20\"][\"valueSchema\"][\"properties\"][\"startAt\"]",
+            "second": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"20\"][\"valueSchema\"][\"properties\"][\"estimatedEndAt\"]",
+            "count": 15,
+            "exact": true,
+            "extraCharacters": 4984
+          },
+          {
+            "identity": "exact-content:15",
+            "first": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"0\"][\"valueSchema\"][\"properties\"][\"locationId\"]",
+            "second": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"20\"][\"valueSchema\"][\"properties\"][\"locationId\"]",
+            "count": 44,
+            "exact": true,
+            "extraCharacters": 3827
+          }
+        ],
+        "projection": {
+          "expandedPeople": 42,
+          "compactPeople": 56,
+          "fullHistory": 192,
+          "indexHistory": 0,
+          "terminalEvents": 64,
+          "terminalFull": 64,
+          "longMemories": 64,
+          "recent": 10,
+          "organizationDuty": 40,
+          "recalledTurns": [
+            "history-1"
+          ]
+        },
+        "hypothetical": {
+          "sparseSelection": {
+            "characters": 13412,
+            "estimatedTokens": 3353
+          },
+          "importanceReferences": {
+            "characters": 13864,
+            "estimatedTokens": 3466
+          }
+        }
+      }
+    },
+    {
+      "counts": {
+        "people": 98,
+        "organizations": 40,
+        "events": 128,
+        "tasks": 120,
+        "history": 192,
+        "longMemories": 64,
+        "turns": 80
+      },
+      "stage": "world",
+      "characters": 286146,
+      "estimatedTokens": 121794,
+      "medianAssemblyMs": 81.7,
+      "analysis": {
+        "categories": {
+          "system": 31197,
+          "protagonist": 129,
+          "npc": 15396,
+          "npcMemory": 198,
+          "world": 62668,
+          "layeredMemory": 6952,
+          "recent": 640,
+          "recall": 709,
+          "candidate": 209,
+          "catalog": 22557,
+          "other": 4367,
+          "structure": 141124
+        },
+        "components": {
+          "SAVE_STATE": 175801,
+          "COMMAND_CATALOG": 43699,
+          "NPC_CONTEXT": 23386,
+          "OFFSCREEN_STATE": 4086,
+          "MEMORY_CONTEXT": 4021,
+          "TURN_TIME_POLICY": 597,
+          "EVENT_SCHEDULE": 516,
+          "VARIABLE_RESULT": 390,
+          "NPC_KNOWLEDGE_POLICY": 320,
+          "PROTAGONIST_PROFILE": 234,
+          "EVENT_STAGE_RESULTS": 212,
+          "STORY_RESULT": 169,
+          "PROMPT_SETTINGS": 166,
+          "TURN_CONTEXT": 156,
+          "PHONE_INBOX": 133,
+          "NPC_LIFECYCLE": 100,
+          "TIME_WINDOW": 69,
+          "CURRENT_TIME": 63,
+          "PROTECTED_SCENE": 48,
+          "worldClock": 27,
+          "PLAYER_ACTION": 18,
+          "variablePending": 5,
+          "BASE_SAVE_REVISION": 2,
+          "ENTITY_CANDIDATE": 2
+        },
+        "saveComponents": {
+          "events": 52996,
+          "timeline": 47347,
+          "tasks": 26881,
+          "npc": 24968,
+          "memories": 13998,
+          "organizations": 8811,
+          "protagonist": 234,
+          "economy": 106,
+          "locations": 44,
+          "worldClock": 27,
+          "createdAt": 26,
+          "updatedAt": 26,
+          "saveId": 8,
+          "title": 6,
+          "openingCityId": 4,
+          "schemaVersion": 2,
+          "revision": 2,
+          "turnNumber": 2,
+          "weatherText": 2,
+          "environmentText": 2,
+          "contactNpcIds": 2,
+          "items": 2,
+          "retiredEvents": 2
+        },
+        "repeatedRepresentationChars": 26760,
+        "largestDuplicateGroups": [
+          {
+            "identity": "exact-content:857",
+            "first": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-40\"]",
+            "second": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-41\"]",
+            "count": 56,
+            "exact": true,
+            "extraCharacters": 12320
+          },
+          {
+            "identity": "exact-content:856",
+            "first": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-0\"]",
+            "second": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-1\"]",
+            "count": 40,
+            "exact": true,
+            "extraCharacters": 7449
+          },
+          {
+            "identity": "exact-content:188",
+            "first": "messages[17][\"SAVE_STATE\"][\"protagonist\"]",
+            "second": "messages[17][\"PROTAGONIST_PROFILE\"]",
+            "count": 2,
+            "exact": true,
+            "extraCharacters": 234
+          },
+          {
+            "identity": "event:office-0",
+            "first": "messages[17][\"SAVE_STATE\"][\"events\"][\"case-0\"][\"actorRefs\"][\"0\"]",
+            "second": "messages[17][\"SAVE_STATE\"][\"events\"][\"case-40\"][\"actorRefs\"][\"0\"]",
+            "count": 4,
+            "exact": true,
+            "extraCharacters": 117
+          }
+        ],
+        "projection": {
+          "expandedPeople": 42,
+          "compactPeople": 56,
+          "fullHistory": 192,
+          "indexHistory": 0,
+          "terminalEvents": 64,
+          "terminalFull": 64,
+          "longMemories": 64,
+          "recent": 10,
+          "organizationDuty": 40,
+          "recalledTurns": [
+            "history-1"
+          ]
+        },
+        "hypothetical": {
+          "sparseSelection": {
+            "characters": 13412,
+            "estimatedTokens": 3353
+          }
+        }
+      }
+    },
+    {
+      "counts": {
+        "people": 386,
+        "organizations": 160,
+        "events": 512,
+        "tasks": 480,
+        "history": 768,
+        "longMemories": 256,
+        "turns": 320
+      },
+      "stage": "story",
+      "characters": 757758,
+      "estimatedTokens": 257971,
+      "medianAssemblyMs": 93.4,
+      "analysis": {
+        "categories": {
+          "system": 34710,
+          "protagonist": 76,
+          "npc": 57006,
+          "npcMemory": 774,
+          "world": 157390,
+          "layeredMemory": 28096,
+          "recent": 690,
+          "recall": 272,
+          "candidate": 18,
+          "other": 57582,
+          "structure": 421144
+        },
+        "components": {
+          "SAVE_STATE": 518660,
+          "EVENT_NARRATION_INDEX": 107282,
+          "NPC_CONTEXT": 91706,
+          "MEMORY_CONTEXT": 2905,
+          "TURN_TIME_POLICY": 597,
+          "TIME_PREFLIGHT": 566,
+          "NPC_KNOWLEDGE_POLICY": 320,
+          "PROMPT_SETTINGS": 166,
+          "PHONE_STORY": 67,
+          "CURRENT_TIME": 63,
+          "PLAYER_ACTION": 18,
+          "SCENE_NPC_IDS": 9,
+          "KNOWN_EVENTS": 2,
+          "EVENT_ENTRIES": 2,
+          "EVENT_PARTICIPATION": 2
+        },
+        "saveComponents": {
+          "events": 129590,
+          "tasks": 108781,
+          "npc": 99496,
+          "timeline": 88319,
+          "memories": 56070,
+          "organizations": 35601,
+          "protagonist": 234,
+          "economy": 107,
+          "locations": 44,
+          "worldClock": 27,
+          "createdAt": 26,
+          "updatedAt": 26,
+          "saveId": 8,
+          "title": 6,
+          "openingCityId": 4,
+          "revision": 3,
+          "turnNumber": 3,
+          "schemaVersion": 2,
+          "weatherText": 2,
+          "environmentText": 2,
+          "contactNpcIds": 2,
+          "items": 2,
+          "retiredEvents": 2
+        },
+        "repeatedRepresentationChars": 107391,
+        "largestDuplicateGroups": [
+          {
+            "identity": "exact-content:2593",
+            "first": "messages[25][\"NPC_CONTEXT\"][\"selection\"][\"worker-160\"]",
+            "second": "messages[25][\"NPC_CONTEXT\"][\"selection\"][\"worker-161\"]",
+            "count": 224,
+            "exact": true,
+            "extraCharacters": 49952
+          },
+          {
+            "identity": "exact-content:2592",
+            "first": "messages[25][\"NPC_CONTEXT\"][\"selection\"][\"worker-0\"]",
+            "second": "messages[25][\"NPC_CONTEXT\"][\"selection\"][\"worker-1\"]",
+            "count": 160,
+            "exact": true,
+            "extraCharacters": 30369
+          },
+          {
+            "identity": "event:office-10",
+            "first": "messages[25][\"SAVE_STATE\"][\"events\"][\"case-10\"][\"actorRefs\"][\"0\"]",
+            "second": "messages[25][\"SAVE_STATE\"][\"events\"][\"case-170\"][\"actorRefs\"][\"0\"]",
+            "count": 4,
+            "exact": true,
+            "extraCharacters": 120
+          },
+          {
+            "identity": "event:office-11",
+            "first": "messages[25][\"SAVE_STATE\"][\"events\"][\"case-11\"][\"actorRefs\"][\"0\"]",
+            "second": "messages[25][\"SAVE_STATE\"][\"events\"][\"case-171\"][\"actorRefs\"][\"0\"]",
+            "count": 4,
+            "exact": true,
+            "extraCharacters": 120
+          }
+        ],
+        "projection": {
+          "expandedPeople": 162,
+          "compactPeople": 224,
+          "fullHistory": 0,
+          "indexHistory": 768,
+          "terminalEvents": 256,
+          "terminalFull": 0,
+          "longMemories": 256,
+          "recent": 10,
+          "organizationDuty": 160,
+          "recalledTurns": []
+        },
+        "hypothetical": {
+          "sparseSelection": {
+            "characters": 53324,
+            "estimatedTokens": 13331
+          }
+        },
+        "distributedSources": {
+          "characters": 760458,
+          "estimatedTokens": 259196,
+          "fullHistory": 20,
+          "terminalFull": 0,
+          "recalledTurns": []
+        }
+      }
+    },
+    {
+      "counts": {
+        "people": 386,
+        "organizations": 160,
+        "events": 512,
+        "tasks": 480,
+        "history": 768,
+        "longMemories": 256,
+        "turns": 320
+      },
+      "stage": "entities",
+      "characters": 925869,
+      "estimatedTokens": 322748,
+      "medianAssemblyMs": 95.5,
+      "analysis": {
+        "categories": {
+          "system": 31482,
+          "protagonist": 76,
+          "npc": 56999,
+          "npcMemory": 774,
+          "world": 252618,
+          "layeredMemory": 28096,
+          "recent": 690,
+          "recall": 795,
+          "candidate": 91,
+          "catalog": 15139,
+          "other": 25977,
+          "structure": 513132
+        },
+        "components": {
+          "SAVE_STATE": 704516,
+          "NPC_CONTEXT": 91706,
+          "NPC_IMPORTANCE": 60362,
+          "TEXT_COMMAND_CATALOG": 31544,
+          "MEMORY_CONTEXT": 4159,
+          "TURN_TIME_POLICY": 597,
+          "NPC_KNOWLEDGE_POLICY": 320,
+          "PROMPT_SETTINGS": 166,
+          "TURN_CONTEXT": 129,
+          "STORY_RESULT": 125,
+          "CITY_TIME_BASIS": 87,
+          "SELECTED_VARIABLE_DOMAINS": 85,
+          "PHONE_STORY": 77,
+          "CURRENT_TIME": 63,
+          "PLAYER_ACTION": 18,
+          "VARIABLE_GUIDE": 2
+        },
+        "saveComponents": {
+          "events": 213302,
+          "timeline": 190463,
+          "tasks": 108781,
+          "npc": 99496,
+          "memories": 56070,
+          "organizations": 35601,
+          "protagonist": 234,
+          "economy": 107,
+          "locations": 44,
+          "worldClock": 27,
+          "createdAt": 26,
+          "updatedAt": 26,
+          "saveId": 8,
+          "title": 6,
+          "openingCityId": 4,
+          "revision": 3,
+          "turnNumber": 3,
+          "schemaVersion": 2,
+          "weatherText": 2,
+          "environmentText": 2,
+          "contactNpcIds": 2,
+          "items": 2,
+          "retiredEvents": 2
+        },
+        "repeatedRepresentationChars": 116855,
+        "largestDuplicateGroups": [
+          {
+            "identity": "exact-content:2728",
+            "first": "messages[16][\"NPC_CONTEXT\"][\"selection\"][\"worker-160\"]",
+            "second": "messages[16][\"NPC_CONTEXT\"][\"selection\"][\"worker-161\"]",
+            "count": 224,
+            "exact": true,
+            "extraCharacters": 49952
+          },
+          {
+            "identity": "exact-content:2727",
+            "first": "messages[16][\"NPC_CONTEXT\"][\"selection\"][\"worker-0\"]",
+            "second": "messages[16][\"NPC_CONTEXT\"][\"selection\"][\"worker-1\"]",
+            "count": 160,
+            "exact": true,
+            "extraCharacters": 30369
+          },
+          {
+            "identity": "exact-content:7",
+            "first": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"0\"][\"valueSchema\"][\"properties\"][\"messageId\"]",
+            "second": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"1\"][\"valueSchema\"][\"definitions\"][\"__schema1\"]",
+            "count": 33,
+            "exact": true,
+            "extraCharacters": 2848
+          },
+          {
+            "identity": "exact-content:8",
+            "first": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"0\"][\"valueSchema\"][\"properties\"][\"at\"]",
+            "second": "messages[16][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"26\"][\"valueSchema\"][\"anyOf\"][\"0\"][\"properties\"][\"memories\"][\"items\"][\"properties\"][\"createdAtGameTime\"]",
+            "count": 7,
+            "exact": true,
+            "extraCharacters": 2136
+          }
+        ],
+        "projection": {
+          "expandedPeople": 162,
+          "compactPeople": 224,
+          "fullHistory": 768,
+          "indexHistory": 0,
+          "terminalEvents": 256,
+          "terminalFull": 256,
+          "longMemories": 256,
+          "recent": 10,
+          "organizationDuty": 160,
+          "recalledTurns": [
+            "history-1"
+          ]
+        },
+        "hypothetical": {
+          "sparseSelection": {
+            "characters": 53324,
+            "estimatedTokens": 13331
+          },
+          "importanceReferences": {
+            "characters": 55332,
+            "estimatedTokens": 13833
+          }
+        },
+        "distributedSources": {
+          "characters": 773400,
+          "estimatedTokens": 257802,
+          "fullHistory": 80,
+          "terminalFull": 0,
+          "recalledTurns": [
+            "history-310",
+            "history-309",
+            "history-308",
+            "history-307",
+            "history-306",
+            "history-305",
+            "history-304",
+            "history-303",
+            "history-302",
+            "history-301",
+            "history-300",
+            "history-299",
+            "history-298",
+            "history-297",
+            "history-296",
+            "history-295",
+            "history-294",
+            "history-293",
+            "history-292",
+            "history-291",
+            "history-290",
+            "history-289",
+            "history-288",
+            "history-287",
+            "history-286",
+            "history-285",
+            "history-284",
+            "history-283",
+            "history-282",
+            "history-281"
+          ]
+        }
+      }
+    },
+    {
+      "counts": {
+        "people": 386,
+        "organizations": 160,
+        "events": 512,
+        "tasks": 480,
+        "history": 768,
+        "longMemories": 256,
+        "turns": 320
+      },
+      "stage": "variables",
+      "characters": 936281,
+      "estimatedTokens": 324923,
+      "medianAssemblyMs": 136.8,
+      "analysis": {
+        "categories": {
+          "system": 31849,
+          "protagonist": 76,
+          "npc": 56999,
+          "npcMemory": 774,
+          "world": 252618,
+          "layeredMemory": 28096,
+          "recent": 690,
+          "recall": 796,
+          "candidate": 91,
+          "catalog": 22195,
+          "other": 26003,
+          "structure": 516094
+        },
+        "components": {
+          "SAVE_STATE": 704516,
+          "NPC_CONTEXT": 91706,
+          "NPC_IMPORTANCE": 60362,
+          "TEXT_COMMAND_CATALOG": 41614,
+          "MEMORY_CONTEXT": 4160,
+          "TURN_TIME_POLICY": 597,
+          "NPC_KNOWLEDGE_POLICY": 320,
+          "PROMPT_SETTINGS": 166,
+          "TURN_CONTEXT": 129,
+          "STORY_RESULT": 125,
+          "SELECTED_VARIABLE_DOMAINS": 88,
+          "CURRENT_TIME": 63,
+          "PLAYER_ACTION": 18,
+          "VARIABLE_GUIDE": 2,
+          "ENTITY_CANDIDATE": 2
+        },
+        "saveComponents": {
+          "events": 213302,
+          "timeline": 190463,
+          "tasks": 108781,
+          "npc": 99496,
+          "memories": 56070,
+          "organizations": 35601,
+          "protagonist": 234,
+          "economy": 107,
+          "locations": 44,
+          "worldClock": 27,
+          "createdAt": 26,
+          "updatedAt": 26,
+          "saveId": 8,
+          "title": 6,
+          "openingCityId": 4,
+          "revision": 3,
+          "turnNumber": 3,
+          "schemaVersion": 2,
+          "weatherText": 2,
+          "environmentText": 2,
+          "contactNpcIds": 2,
+          "items": 2,
+          "retiredEvents": 2
+        },
+        "repeatedRepresentationChars": 120939,
+        "largestDuplicateGroups": [
+          {
+            "identity": "exact-content:2768",
+            "first": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-160\"]",
+            "second": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-161\"]",
+            "count": 224,
+            "exact": true,
+            "extraCharacters": 49952
+          },
+          {
+            "identity": "exact-content:2767",
+            "first": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-0\"]",
+            "second": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-1\"]",
+            "count": 160,
+            "exact": true,
+            "extraCharacters": 30369
+          },
+          {
+            "identity": "exact-content:42",
+            "first": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"20\"][\"valueSchema\"][\"properties\"][\"startAt\"]",
+            "second": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"20\"][\"valueSchema\"][\"properties\"][\"estimatedEndAt\"]",
+            "count": 15,
+            "exact": true,
+            "extraCharacters": 4984
+          },
+          {
+            "identity": "exact-content:15",
+            "first": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"0\"][\"valueSchema\"][\"properties\"][\"locationId\"]",
+            "second": "messages[17][\"TEXT_COMMAND_CATALOG\"][\"entries\"][\"20\"][\"valueSchema\"][\"properties\"][\"locationId\"]",
+            "count": 44,
+            "exact": true,
+            "extraCharacters": 3827
+          }
+        ],
+        "projection": {
+          "expandedPeople": 162,
+          "compactPeople": 224,
+          "fullHistory": 768,
+          "indexHistory": 0,
+          "terminalEvents": 256,
+          "terminalFull": 256,
+          "longMemories": 256,
+          "recent": 10,
+          "organizationDuty": 160,
+          "recalledTurns": [
+            "history-1"
+          ]
+        },
+        "hypothetical": {
+          "sparseSelection": {
+            "characters": 53324,
+            "estimatedTokens": 13331
+          },
+          "importanceReferences": {
+            "characters": 55332,
+            "estimatedTokens": 13833
+          }
+        },
+        "distributedSources": {
+          "characters": 783812,
+          "estimatedTokens": 259977,
+          "fullHistory": 80,
+          "terminalFull": 0,
+          "recalledTurns": [
+            "history-310",
+            "history-309",
+            "history-308",
+            "history-307",
+            "history-306",
+            "history-305",
+            "history-304",
+            "history-303",
+            "history-302",
+            "history-301",
+            "history-300",
+            "history-299",
+            "history-298",
+            "history-297",
+            "history-296",
+            "history-295",
+            "history-294",
+            "history-293",
+            "history-292",
+            "history-291",
+            "history-290",
+            "history-289",
+            "history-288",
+            "history-287",
+            "history-286",
+            "history-285",
+            "history-284",
+            "history-283",
+            "history-282",
+            "history-281"
+          ]
+        }
+      }
+    },
+    {
+      "counts": {
+        "people": 386,
+        "organizations": 160,
+        "events": 512,
+        "tasks": 480,
+        "history": 768,
+        "longMemories": 256,
+        "turns": 320
+      },
+      "stage": "world",
+      "characters": 896850,
+      "estimatedTokens": 322170,
+      "medianAssemblyMs": 297.1,
+      "analysis": {
+        "categories": {
+          "system": 31197,
+          "protagonist": 129,
+          "npc": 61504,
+          "npcMemory": 774,
+          "world": 252936,
+          "layeredMemory": 28096,
+          "recent": 690,
+          "recall": 715,
+          "candidate": 209,
+          "catalog": 22557,
+          "other": 12899,
+          "structure": 485144
+        },
+        "components": {
+          "SAVE_STATE": 704515,
+          "NPC_CONTEXT": 91706,
+          "COMMAND_CATALOG": 43699,
+          "OFFSCREEN_STATE": 17026,
+          "MEMORY_CONTEXT": 4077,
+          "EVENT_STAGE_RESULTS": 884,
+          "TURN_TIME_POLICY": 597,
+          "EVENT_SCHEDULE": 516,
+          "VARIABLE_RESULT": 390,
+          "NPC_KNOWLEDGE_POLICY": 320,
+          "PROTAGONIST_PROFILE": 234,
+          "STORY_RESULT": 169,
+          "PROMPT_SETTINGS": 166,
+          "TURN_CONTEXT": 157,
+          "PHONE_INBOX": 133,
+          "NPC_LIFECYCLE": 100,
+          "TIME_WINDOW": 69,
+          "CURRENT_TIME": 63,
+          "PROTECTED_SCENE": 48,
+          "worldClock": 27,
+          "PLAYER_ACTION": 18,
+          "variablePending": 5,
+          "BASE_SAVE_REVISION": 3,
+          "ENTITY_CANDIDATE": 2
+        },
+        "saveComponents": {
+          "events": 213302,
+          "timeline": 190463,
+          "tasks": 108781,
+          "npc": 99496,
+          "memories": 56070,
+          "organizations": 35601,
+          "protagonist": 234,
+          "economy": 106,
+          "locations": 44,
+          "worldClock": 27,
+          "createdAt": 26,
+          "updatedAt": 26,
+          "saveId": 8,
+          "title": 6,
+          "openingCityId": 4,
+          "revision": 3,
+          "turnNumber": 3,
+          "schemaVersion": 2,
+          "weatherText": 2,
+          "environmentText": 2,
+          "contactNpcIds": 2,
+          "items": 2,
+          "retiredEvents": 2
+        },
+        "repeatedRepresentationChars": 107710,
+        "largestDuplicateGroups": [
+          {
+            "identity": "exact-content:2777",
+            "first": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-160\"]",
+            "second": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-161\"]",
+            "count": 224,
+            "exact": true,
+            "extraCharacters": 49952
+          },
+          {
+            "identity": "exact-content:2776",
+            "first": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-0\"]",
+            "second": "messages[17][\"NPC_CONTEXT\"][\"selection\"][\"worker-1\"]",
+            "count": 160,
+            "exact": true,
+            "extraCharacters": 30369
+          },
+          {
+            "identity": "exact-content:188",
+            "first": "messages[17][\"SAVE_STATE\"][\"protagonist\"]",
+            "second": "messages[17][\"PROTAGONIST_PROFILE\"]",
+            "count": 2,
+            "exact": true,
+            "extraCharacters": 234
+          },
+          {
+            "identity": "event:office-10",
+            "first": "messages[17][\"SAVE_STATE\"][\"events\"][\"case-10\"][\"actorRefs\"][\"0\"]",
+            "second": "messages[17][\"SAVE_STATE\"][\"events\"][\"case-170\"][\"actorRefs\"][\"0\"]",
+            "count": 4,
+            "exact": true,
+            "extraCharacters": 120
+          }
+        ],
+        "projection": {
+          "expandedPeople": 162,
+          "compactPeople": 224,
+          "fullHistory": 768,
+          "indexHistory": 0,
+          "terminalEvents": 256,
+          "terminalFull": 256,
+          "longMemories": 256,
+          "recent": 10,
+          "organizationDuty": 160,
+          "recalledTurns": [
+            "history-1"
+          ]
+        },
+        "hypothetical": {
+          "sparseSelection": {
+            "characters": 53324,
+            "estimatedTokens": 13331
+          }
+        },
+        "distributedSources": {
+          "characters": 744182,
+          "estimatedTokens": 257054,
+          "fullHistory": 77,
+          "terminalFull": 1,
+          "recalledTurns": [
+            "history-1",
+            "history-310",
+            "history-309",
+            "history-308",
+            "history-307",
+            "history-306",
+            "history-305",
+            "history-304",
+            "history-303",
+            "history-302",
+            "history-301",
+            "history-300",
+            "history-299",
+            "history-298",
+            "history-297",
+            "history-296",
+            "history-295",
+            "history-294",
+            "history-293",
+            "history-292",
+            "history-291",
+            "history-290",
+            "history-289",
+            "history-288",
+            "history-287",
+            "history-286",
+            "history-285",
+            "history-284"
+          ]
+        }
+      }
+    }
+  ]
+}

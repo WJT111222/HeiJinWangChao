@@ -1,3 +1,4 @@
+import { MomentPending } from './momentActions';
 import { ChatPending, ChatFreeze, sameChatFreeze } from './phoneChat';
 import { hasVisibleNarrative } from './storyContent';
 import { DeferredEventIdsSchema, UpdateSettlementSchema } from './updateSettlement';
@@ -35,13 +36,14 @@ export const candidateStages = StageSchema.options;
 export const stageSwitch = { entities: 'useEntityStage', variables: 'useVariableStage', world: 'useWorldStage' } as const;
 const candidateStatus = z.enum(['pending', 'preview', 'ready', 'failed', 'skipped']);
 const candidateFields = {
-  entities: z.strictObject({ ...candidateBase, validation: z.literal('structural'), contactedNpcIds: z.array(IdSchema), result: VariableResultSchema }).optional(),
+  entities: z.strictObject({ ...candidateBase, validation: z.literal('structural'), cityPlan: z.string().optional(), contactedNpcIds: z.array(IdSchema), result: VariableResultSchema }).optional(),
   variables: z.strictObject({ ...candidateBase, basedOnEntityRevision: CountSchema.optional(), result: VariableResultSchema }).optional(),
   world: z.strictObject({ ...candidateBase, basedOnEntityRevision: CountSchema.optional(), basedOnVariableRevision: CountSchema.optional(), result: WorldResultSchema }).optional(),
 };
 const draftSchema = z.strictObject({
   saveId: IdSchema, turnId: IdSchema, baseSaveRevision: CountSchema, draftRevision: CountSchema,
   phonePending: ChatPending.optional(), phoneFreeze: ChatFreeze.optional(),
+  momentPending: MomentPending.optional(),
   storyRevision: CountSchema, turnKind: z.enum(['opening', 'regular']), userInput: z.string(),
   useEntityStage: z.boolean(), useVariableStage: z.boolean(), useWorldStage: z.boolean(), story: StorySchema.optional(),
   // 执行尝试与正文版本独立。默认 0 兼容本 PR 先前保存的草稿，不改变已有正文/候选。
@@ -59,7 +61,7 @@ const draftSchema = z.strictObject({
   legacyNotificationRecovery: LegacyNotificationRecoverySchema.optional(),
   failures: z.array(z.strictObject({
     stage: z.enum(['story', 'entities', 'variables', 'world']), attempt: CountSchema,
-    storyRevision: CountSchema, errorCode: TextSchema, retryable: z.boolean(),
+    storyRevision: CountSchema, errorCode: TextSchema, retryable: z.boolean(), cityScale: z.unknown().optional(), // 兼容移除开局规模验收前已保存的失败详情。
   })),
   // 正文被截断时已收到的原始输出（已隐藏凭证），供玩家点「续写正文」从断点接着写。可选字段：旧草稿没有它照常可用。
   storyWriting: StoryWritingSchema.optional(),
@@ -71,6 +73,7 @@ const draftSchema = z.strictObject({
   }).optional(),
 }).superRefine((draft, ctx) => {
   function check(ok: unknown, message: string) { if (!ok) ctx.addIssue({ code: 'custom', message }); }
+  if (draft.momentPending?.length) check(draft.turnKind === 'regular' && (draft.userInput || (!draft.storyRevision && !draft.executionRevision && !draft.failures.length)), '待结算朋友圈需要普通回合');
   if (draft.phonePending?.length) check(draft.turnKind === 'regular' && (draft.userInput || (!draft.storyRevision && !draft.executionRevision && !draft.failures.length)), '待结算聊天需要普通待输入回合或绑定行动');
   if (draft.phoneFreeze || draft.phonePending?.length && draft.userInput) check(draft.turnKind === 'regular' && Boolean(draft.userInput) && sameChatFreeze(draft.phonePending ?? [], draft.phoneFreeze), '私聊冻结清单与待结算操作不一致');
   if (draft.legacyNotificationRecovery) check(
@@ -213,6 +216,7 @@ export function configureTurnStages(draft: TurnDraft, config: StageConfig): Turn
 export function validateDraftUpdate(old: TurnDraft, next: TurnDraft) {
   requireData(next.draftRevision === old.draftRevision + 1, 'DRAFT_CONFLICT', '草稿版本冲突');
   requireData(fingerprint(old.phonePending) === fingerprint(next.phonePending) && fingerprint(old.phoneFreeze) === fingerprint(next.phoneFreeze), 'DRAFT_CONFLICT', '私聊清单只能随行动绑定或通过私聊事务更新');
+  requireData(fingerprint(old.momentPending) === fingerprint(next.momentPending), 'DRAFT_CONFLICT', '只能从朋友圈修改待结算清单');
   for (const key of ['saveId', 'turnId', 'baseSaveRevision', 'turnKind', 'userInput'] as const) {
     requireData(old[key] === next[key], 'DRAFT_CONTEXT', '同次草稿的输入不可悄然改变');
   }

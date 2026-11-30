@@ -248,3 +248,105 @@ test('失败保留数据，编辑和跨步骤的迟到响应失效，普通建�
   await expect(page.locator('.game-layout')).toBeVisible();
   expect(requests).toBe(4);
 });
+
+test('冒险城市设定手填、AI 起草与扩写、清空及刷新恢复', async ({page}) => {
+  let calls = 0;
+  const drafted = '两家物流企业以旧港为中心发展，市监局审查市场准入。';
+  await page.route(url+'/**', async route => {
+    const body = route.request().postDataJSON(), data = JSON.parse(body.messages.at(-1).content);
+    expect(data.cityName).toBe('重庆'); expect(data.person.name).toBe('林禾');
+    expect(data.foundation.official.length).toBeGreaterThan(0);
+    expect(data.initialScale).toEqual({business:2,gang:0});
+    expect(data.action).toBe(['draft','draft','expand','regenerate'][calls]);
+    expect(data.brief).toBe(calls < 2 ? '' : calls === 2 ? '手动补入行业协会' : drafted+'3');
+    calls++;
+    await route.fulfill({json:reply(calls === 1 ? '' : drafted + calls)});
+  });
+  await start(page,false);
+  await page.evaluate(async () => {
+    const path='/src/ui/creation/model.ts', {newCreation,creationKey}=await import(path);
+    const form=newCreation();
+    Object.assign(form,{customProfession:'研究员',person:{...form.person,name:'林禾',age:'25',gender:'女性'}});
+    localStorage.setItem(creationKey,JSON.stringify(form));
+  });
+  await page.goto('/#create'); await page.reload();
+  for(let i=0;i<4;i++) {
+    await expect(page.getByRole('radio',{name:/探索模式/})).toHaveCount(0);
+    await next(page);
+  }
+  await expect(page.getByRole('radio',{name:/探索模式/})).toBeChecked();
+  await expect(page.getByRole('group',{name:'初始世界规模'})).toHaveCount(0);
+  await page.getByRole('radio',{name:/冒险模式/}).check();
+  await expect(page.getByText(/关闭「场外与网络」会暂停/)).toBeVisible();
+  const business = page.getByRole('spinbutton',{name:'商业势力'});
+  await expect(business).toHaveValue('');
+  await page.getByRole('spinbutton',{name:'地下势力'}).fill('0');
+  await business.fill('2');
+  const city=page.getByRole('textbox',{name:'城市世界观',exact:true});
+  const create=page.getByRole('button',{name:'确认并创建存档',exact:true});
+  await expect(create).toBeEnabled();
+  await button(page,'城市世界观').click(); await expect(page.getByRole('alert')).toBeVisible();
+  await expect(city).toHaveValue(''); await expect(create).toBeEnabled();
+  await button(page,'城市世界观').click(); await expect(city).toHaveValue(drafted+'2');
+  await city.fill('手动补入行业协会');
+  await button(page,'城市世界观').click(); await expect(city).toHaveValue(drafted+'3');
+  await page.getByRole('button',{name:'重新生成城市世界观'}).click(); await expect(city).toHaveValue(drafted+'4');
+  await page.getByRole('button',{name:'清空重写'}).click();
+  await expect(city).toHaveValue(''); await expect(create).toBeEnabled();
+  await city.fill('  手工保留的城市原稿。\n另一行。');
+  await page.reload(); await expect(create).toBeEnabled();
+  await expect(city).toHaveValue('  手工保留的城市原稿。\n另一行。');
+  await expect(business).toHaveValue('2');
+  await business.fill('80'); await expect(create).toBeEnabled();
+  await expect(page.getByText(/较大规模的首次建城/)).toBeVisible();
+  await city.fill('改稿'); await expect(create).toBeEnabled();
+  expect(calls).toBe(4);
+});
+
+test('规模改变时旧回包不覆盖新草稿，数量与原稿有差异时仍能建档', async ({page}) => {
+  await start(page,false);
+  await page.evaluate(async () => {
+    const path = '/src/ui/creation/model.ts', {newCreation,creationKey} = await import(path);
+    const form = newCreation();
+    Object.assign(form,{step:5,playMode:'adventure',cityWorldview:'保留我的港区企业设定。',customProfession:'研究员',
+      person:{...form.person,name:'林禾',age:'25',gender:'女性'}});
+    localStorage.setItem(creationKey,JSON.stringify(form));
+  });
+  await page.goto('/#create'); await page.reload();
+  const business = page.getByRole('spinbutton',{name:'商业势力'}), city = person(page,'城市世界观');
+  const create = page.getByRole('button',{name:'确认并创建存档',exact:true});
+  let release!: () => void;
+  let attempts = 0;
+  await page.route(url+'/**', async route => {
+    const data = JSON.parse(route.request().postDataJSON().messages.at(-1).content);
+    attempts++;
+    if (attempts === 1) {
+      expect(data.initialScale).toEqual({});
+      await new Promise<void>(done => { release = done; });
+      await route.fulfill({json:reply('迟到的旧规模')}).catch(()=>{});
+    } else {
+      expect(data.initialScale).toEqual({business:0});
+      await route.fulfill({json:reply('CITY_SCALE_CONFLICT business\n需要协调原设定。')});
+    }
+  });
+  await button(page,'城市世界观').click();
+  await expect.poll(() => attempts).toBe(1);
+  await business.fill('0'); release();
+  await expect(button(page,'城市世界观')).toBeEnabled();
+  await button(page,'城市世界观').click();
+  await expect(city).toHaveValue('CITY_SCALE_CONFLICT business\n需要协调原设定。');
+  await city.fill('商业势力数量：3家。');
+  await expect(business).toHaveValue('0');
+  await expect(create).toBeEnabled();
+  await page.evaluate(()=>sessionStorage.removeItem('heijin.credential.v1:creation-story'));
+  await create.click();
+  await expect(page.locator('.game-layout')).toBeVisible();
+  const playMode=await page.evaluate(async () => {
+    const path='/src/services/storage/saveRepository.ts', {SaveRepository}=await import(path);
+    const repo=await SaveRepository.open();
+    try { return (await repo.load(location.hash.slice('#game/'.length))).playMode; }
+    finally { repo.close(); }
+  });
+  expect(playMode).toMatchObject({kind:'adventure',initialScale:{business:0},cityWorldview:'商业势力数量：3家。'});
+  expect(attempts).toBe(2);
+});

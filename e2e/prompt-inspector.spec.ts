@@ -1,6 +1,6 @@
 import { settingsCategory } from './helpers/aiSettings';
 import { openWorldArchive } from './helpers/gameLayout';
-import { openStoredSave } from './helpers/home';
+import { openLibrary, openStoredSave } from './helpers/home';
 import { writeFile } from 'node:fs/promises';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
@@ -129,24 +129,19 @@ test('无存档浏览真实模块、过滤与全文，缺少阶段请求时不�
   await groups.getByRole('button', { name: /^变量规则/ }).click();
   await page.getByRole('button', { name: '查看主角常规更新规则', exact: true }).click();
   await expect(source).toContainText('主角 · 变量规则');
-  await expect(source.getByRole('button', { name: '文本变量', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await source.getByRole('button', { name: 'JSON 变量', exact: true }).click();
-  await expect(source).toContainText('variableGroups.protagonist.update');
-  await expect(source).not.toContainText('variableGroups.protagonist.update.text');
-  for (const format of ['json', 'text'] as const) {
-    await source.getByRole('button', { name: format === 'json' ? 'JSON 变量' : '文本变量', exact: true }).click();
-    const id = `variableGroups.protagonist.update${format === 'text' ? '.text' : ''}`;
+  await expect(source.getByRole('group', { name: '变量格式' })).toHaveCount(0);
+  for (const [label, part] of [['初始化', 'init'], ['场外规则', 'offscreen'], ['常规更新', 'update']]) {
+    const tab = source.getByRole('group', { name: '规则阶段' }).getByRole('button', { name: label, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-pressed', 'true');
+    const id = `variableGroups.protagonist.${part}`;
+    await expect(source).toContainText(id);
     const expected = await page.evaluate(async id => {
       const path = '/src/prompts/loader.ts';
       return (await import(path)).readPromptResource(id);
     }, id);
     await expect(page.getByLabel('模块完整原文')).toHaveText(expected);
-    await screenshot(page, `source-${format}`);
-  }
-  for (const label of ['初始化', '场外规则', '常规更新']) {
-    await source.getByRole('group', { name: '规则阶段' }).getByRole('button', { name: label, exact: true }).click();
-    await expect(source.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByLabel('模块完整原文')).not.toBeEmpty();
+    await screenshot(page, `source-${part}`);
   }
   await source.getByRole('button', { name: '高级', exact: true }).click();
   await page.getByRole('combobox', { name: '数据来源', exact: true }).selectOption('actual');
@@ -184,10 +179,10 @@ test('真实存档六种模式预览、内部内容主动揭示、合法排序�
   await page.getByText('展开数据分类、召回预算与重复诊断', { exact: true }).click();
   await expect(page.getByRole('region', { name: '上下文与统计' })).toContainText('召回预算只影响旧journal原文，不影响完整正式世界状态。');
   await expect(page.getByRole('region', { name: '上下文与统计' })).toContainText('字符差额 0，字节差额 0');
-  for (const stage of ['story', 'variables', 'world']) {
+  for (const stage of ['story', 'entities', 'variables', 'world']) {
     await page.getByRole('combobox', { name: '检查阶段', exact: true }).selectOption(stage);
     await expect(
-      page.locator(`.prompt-order-list [data-module-id="stages.regular.${stage}${stage === 'variables' ? '.text' : ''}"]`),
+      page.locator(`.prompt-order-list [data-module-id="stages.regular.${stage}"]`),
     ).toBeVisible();
     await expect(page.getByLabel('完整内部上下文', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('region', { name: '上下文与统计' })).not.toContainText(
@@ -300,6 +295,7 @@ test('已发送阶段快照保留原请求数据与真实 usage，默认隐藏�
         {
           state,
           draft,
+          worldview: (await repo.prepareWorldview(draft, true)).worldview,
           settings: defaultSettings(),
           stage: 'world',
           mode: 'regular',
@@ -597,4 +593,57 @@ test('四开关取消旧组装：列表与原文修改立即失效，迟到成�
   }
   await page.evaluate(() => (window as unknown as { __pr124Restore: () => void }).__pr124Restore());
   expect(await readFormal(page)).toBe(before);
+});
+
+test('冒险开局验收备份可导入，离线预览提示窗口及下游依赖', async ({ page }) => {
+  const posts: string[] = [];
+  await page.route('**/*', route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    posts.push(route.request().url());
+    return route.abort('blockedbyclient');
+  });
+  await page.goto('/');
+  await openLibrary(page);
+  const trigger = page.getByRole('button', { name: '导入备份', exact: true });
+  const dialog = page.locator('.backup-import-dialog');
+  const fixture = 'docs/adventure-world/live-opening.json';
+  if (await page.locator('.mobile-home').isVisible()) {
+    const chooser = page.waitForEvent('filechooser');
+    await trigger.click();
+    await (await chooser).setFiles(fixture);
+  } else {
+    await trigger.click();
+    await dialog.locator('input[type=file]').setInputFiles(fixture);
+  }
+  await expect(dialog).toContainText('林言 · 重庆');
+  await dialog.getByRole('button', { name: '导入存档', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const saveId = 'acceptance-pr270-riverport';
+  const snapshot = () => page.evaluate(async id => {
+    const path = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open();
+    try { return await repo.loadGame(id); } finally { repo.close(); }
+  }, saveId);
+  const before = await snapshot();
+  expect(before.state).toMatchObject({ turnNumber: 0, playMode: { kind: 'adventure' }, journal: [] });
+  expect(before.draft.stageStatus).toMatchObject({ story: 'pending', entities: 'pending', variables: 'pending', world: 'pending' });
+  await page.reload();
+  await inspector(page);
+  await page.getByRole('combobox', { name: '预览存档', exact: true }).selectOption(saveId);
+  await page.getByRole('combobox', { name: '回合模式', exact: true }).selectOption('opening');
+  await page.getByRole('button', { name: '生成四阶段组装预览（不联网）' }).click();
+  await expect(page.getByText('预览已组装；未发送 API 请求、未执行回合、未写入正式存档。')).toBeVisible();
+  const stats = page.getByRole('region', { name: '上下文与统计' });
+  const stagePicker = page.getByRole('combobox', { name: '检查阶段', exact: true });
+  await stagePicker.selectOption('story');
+  await expect(stats).toContainText('当前模型上下文窗口未知，无法确认请求是否超限。');
+  await expect(stats).toContainText('供应商输入 Token未提供');
+  for (const stage of ['entities', 'variables', 'world']) {
+    await stagePicker.selectOption(stage);
+    await expect(stats).toContainText('缺少已选定的正文草稿');
+    await expect(stats).toContainText('供应商输入 Token未提供');
+  }
+  expect(await snapshot()).toEqual(before);
+  expect(posts).toEqual([]);
 });

@@ -30,6 +30,6 @@
   .mobile-workflow-sheet .wf-mobile-content .wf-cmds code { display:block; }
   .mobile-workflow-sheet .wf-mobile-content .candidate-json { max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; }
   .mobile-workflow-sheet .wf-mobile-content .wf-ft { flex:none; padding:12px 0; border-top:1px solid #ffffff18; margin-top:12px; }
-  .mobile-workflow-sheet .wf-mobile-content .workflow-fee { display:block; font-size:11px; color:var(--dim); margin-top:8px; }
+  .mobile-workflow-sheet .wf-mobile-content .workflow-fee { display:block; font-size:11px; color:var(--text); margin-top:8px; }
   .mobile-workflow-sheet .wf-mobile-content .wf-banner { padding:10px 0; overflow-wrap:anywhere; }
 }

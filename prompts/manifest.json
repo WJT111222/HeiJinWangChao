@@ -299,7 +299,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 7631,
+      "characters": 7366,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -309,7 +309,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "b827884472d6284db9995c0a5c334a557c8a40d9133d1bf56cb5093824327031",
+      "contentSha256": "4c25ab3d21f786f29c4d0c6fe08c7928df4b6a9294c0b4e24a5dc65b8dae85d8",
       "placeholders": []
     },
     {
@@ -353,7 +353,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 168,
+      "characters": 275,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "always",
@@ -363,7 +363,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "b2fe612bebef7695f97f921e56de486d0c894cfe4508351358a72b1bf2f72ca3",
+      "contentSha256": "73abb463bac914dce7acd703259b299ad45289149da4ad7eb0d96bb31a392677",
       "placeholders": []
     },
     {
@@ -434,7 +434,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 124,
+      "characters": 231,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "always",
@@ -444,7 +444,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "e6278f9ce959129be871411df820d8ee8e168cba439f0e2d010d84c0a4541d83",
+      "contentSha256": "158842a57aed8a4ef41b96124f37bdcd6c5b20d808e9aaf237fdd55ee787d068",
       "placeholders": []
     },
     {
@@ -471,6 +471,62 @@
       "reorderable": false,
       "category": "stage",
       "contentSha256": "fb55c0063bef1cc3994515b22cf01d029f1d37a41f18bb2995f8d13935fdae8f",
+      "placeholders": []
+    },
+    {
+      "id": "shared.moment_actions",
+      "path": "shared/moment_actions.md",
+      "title": "主角待结算朋友圈",
+      "kind": "prompt",
+      "applicableStages": [
+        "story",
+        "entities",
+        "variables",
+        "world"
+      ],
+      "modes": [
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 194,
+      "version": "1.1.0",
+      "messageRole": "system",
+      "activation": "phone-moment-actions",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 302,
+      "orderGroup": "shared",
+      "reorderable": false,
+      "category": "shared",
+      "contentSha256": "2f81588b217939381686df6f0f8832e27f4ede04a7b455650e3b0ac9d3e50ed8",
+      "placeholders": []
+    },
+    {
+      "id": "shared.phone_moments",
+      "path": "shared/phone_moments.md",
+      "title": "场外与网络 · 朋友圈",
+      "kind": "prompt",
+      "applicableStages": [
+        "world"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 202,
+      "version": "1.1.0",
+      "messageRole": "system",
+      "activation": "phone-moments",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 301,
+      "orderGroup": "output",
+      "reorderable": false,
+      "category": "output",
+      "contentSha256": "7787beba3304b1f747b8e2d0c1f3bd444e4667b94158fce77453e1e8119c0c25",
       "placeholders": []
     },
     {
@@ -1838,6 +1894,28 @@
       ]
     },
     {
+      "id": "phone.blackbook_refresh",
+      "path": "phone/blackbook_refresh.md",
+      "title": "小黑书手动刷新",
+      "kind": "prompt",
+      "applicableStages": [],
+      "modes": [],
+      "toggle": null,
+      "domain": null,
+      "characters": 280,
+      "version": "1.0.0",
+      "messageRole": "system",
+      "activation": "phone-action",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 0,
+      "orderGroup": "shared",
+      "reorderable": false,
+      "category": "phone",
+      "contentSha256": "90857999d81b234469613ce3dffec25fa0239ab52b3107159471a242ed7ad729",
+      "placeholders": []
+    },
+    {
       "id": "docs.OUTPUT_CONTRACT",
       "path": "docs/OUTPUT_CONTRACT.md",
       "title": "数据契约与输出校验",
@@ -1846,7 +1924,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 15612,
+      "characters": 15817,
       "version": "1.2.0-variable-source-port",
       "messageRole": null,
       "activation": "never",
@@ -1856,7 +1934,7 @@
       "orderGroup": "reference",
       "reorderable": false,
       "category": "documentation",
-      "contentSha256": "fdb96294f29c6288d8fb3fdd5aa3eba55efd217c33e4a2ab12f43268ee21ad9b",
+      "contentSha256": "d7f6eee173773d0ab9e2090efd751f5fee174dfdef693b1621f6b2680de41587",
       "placeholders": [
         "immediateMemoryTurns",
         "maxNarrativeChars",
@@ -2594,7 +2672,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 382,
+      "characters": 459,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "always",
@@ -2604,7 +2682,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "1456b9797a4f26093f7b7dfaf55936df5be441cb6b3fcba17e37baae71f8b344",
+      "contentSha256": "7e340be554ab88a909feb6256b8244bef04d45509f70213418a257acd391c3ab",
       "placeholders": []
     },
     {
@@ -2620,7 +2698,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 310,
+      "characters": 387,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "always",
@@ -2630,7 +2708,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "f20a00fece973d6a5015061275438d2738225378af1014c0de5420226ca8a1fd",
+      "contentSha256": "18e18ba99504fcada00dd41026a3acfc13f6a2a4ef2decea646af21aac84cbd8",
       "placeholders": []
     },
     {
@@ -2685,6 +2763,136 @@
       "reorderable": false,
       "category": "output",
       "contentSha256": "ee49bf9535aefb5a43ace743daca645d3933a8aeb41dcac363b7c25f65dea544",
+      "placeholders": []
+    },
+    {
+      "id": "creation.worldview",
+      "path": "creation/worldview.md",
+      "title": "冒险模式城市世界观",
+      "kind": "prompt",
+      "applicableStages": [],
+      "modes": [],
+      "toggle": null,
+      "domain": null,
+      "characters": 463,
+      "version": "1",
+      "messageRole": "system",
+      "activation": "creation-action",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 901,
+      "orderGroup": "creation",
+      "reorderable": false,
+      "category": "creation",
+      "contentSha256": "ea697968acdb8781d99d8bbf5b22491fbac8f292b1840f0c1a6d0f9ac96935cf",
+      "placeholders": []
+    },
+    {
+      "id": "adventure.story",
+      "path": "adventure/story.md",
+      "title": "冒险模式 · 叙事认知",
+      "kind": "prompt",
+      "applicableStages": [
+        "story"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 149,
+      "version": "0.5.6-story-tags",
+      "messageRole": "system",
+      "activation": "adventure-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 305,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "7c376c0345d5f2395606f67fd15df3816f7b23e3576a077827341f2fddc9baed",
+      "placeholders": []
+    },
+    {
+      "id": "adventure.entities",
+      "path": "adventure/entities.md",
+      "title": "冒险模式 · 城市规划与实体",
+      "kind": "prompt",
+      "applicableStages": [
+        "entities"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 542,
+      "version": "0.1.0-m3-p1",
+      "messageRole": "system",
+      "activation": "adventure-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 305,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "41bd7024535cc08e88c19f72f3718c63d701590e4cfd28450f91ae7b85f66f82",
+      "placeholders": []
+    },
+    {
+      "id": "adventure.variables",
+      "path": "adventure/variables.md",
+      "title": "冒险模式 · 现场联动",
+      "kind": "prompt",
+      "applicableStages": [
+        "variables"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 304,
+      "version": "0.1.0-m3-p1",
+      "messageRole": "system",
+      "activation": "adventure-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 305,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "7d476542e9de8dde4f43acff032d3df5c9e117805e049771b177be4d3667e564",
+      "placeholders": []
+    },
+    {
+      "id": "adventure.world",
+      "path": "adventure/world.md",
+      "title": "冒险模式 · 世界演化",
+      "kind": "prompt",
+      "applicableStages": [
+        "world"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 468,
+      "version": "1.0.0-world-freedom",
+      "messageRole": "system",
+      "activation": "adventure-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 305,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "2d7d92f3e55549adfb84be0b8d19da74ecd244175e5a7f1d412109fa1f72bb13",
       "placeholders": []
     }
   ]

@@ -5,8 +5,8 @@ export async function seedLegacyWriting(page: Page, draft: typeof preset.draft, 
   await page.goto('/');
   return page.evaluate(async ({draft, selection, secondSave}) => {
     const paths = ['/src/services/storage/saveRepository.ts','/src/tests/fixtures/talentPrompt.ts','/src/ui/settings/model.ts',
-      '/src/services/ai/configuration.ts','/src/services/ai/credentials.ts','/src/presets/settings.ts'];
-    const [{SaveRepository},{talentPromptInput},{settingsKey},{defaultAiConfig,newChannel,saveAiConfig},{CredentialVault},{savePresetSettings}]
+      '/src/services/ai/configuration.ts','/src/services/ai/credentials.ts','/src/presets/settings.ts','/src/domain/drafts.ts'];
+    const [{SaveRepository},{talentPromptInput},{settingsKey},{defaultAiConfig,newChannel,saveAiConfig},{CredentialVault},{savePresetSettings},{createTurnDraft,TurnDraftSchema}]
       = await Promise.all(paths.map(p => import(p)));
     const {state,settings} = talentPromptInput('story','regular');
     settings.runtime.streamStory = false;
@@ -24,12 +24,23 @@ export async function seedLegacyWriting(page: Page, draft: typeof preset.draft, 
     new CredentialVault(sessionStorage,localStorage).set(channel.id,'fixture-only');
     const repo = await SaveRepository.open();
     try {
-      const pack = {state,draft};
-      await repo.importBackup(pack,(await repo.compareBackup(pack)).confirmation);
+      const seed = async (save: typeof state, fragment: typeof draft) => {
+        const legacy = TurnDraftSchema.parse(fragment);
+        const initial = createTurnDraft(save.saveId, save.revision, legacy.turnId, legacy.turnKind, legacy.userInput,
+          legacy.useVariableStage, legacy.useWorldStage, legacy.useEntityStage);
+        const pack = { state: save, draft: initial };
+        await repo.importBackup(pack, (await repo.compareBackup(pack)).confirmation);
+        // These scenarios exercise a locally retained fragment whose literary source was not recorded.
+        // Detached imports intentionally lack this witness, as covered by worldview-source.spec.ts.
+        const current = await repo.loadDraft(save.saveId);
+        await repo.saveDraft({ ...current, draftRevision: current.draftRevision + 1,
+          stageStatus: { ...current.stageStatus, story: 'failed' }, failures: legacy.failures, storyPartial: legacy.storyPartial,
+        }, current.draftRevision, undefined, current, await repo.prepareWorldview(current, false));
+      };
+      await seed(state, draft);
       if (secondSave) {
-        const other = {state:{...state,saveId:'save-b'},draft:{...draft,saveId:'save-b',turnId:'other-turn',
-          storyPartial:{...draft.storyPartial,text:'<正文>乙档在桥头等车。'}}};
-        await repo.importBackup(other,(await repo.compareBackup(other)).confirmation);
+        await seed({ ...state, saveId: 'save-b' }, { ...draft, saveId: 'save-b', turnId: 'other-turn',
+          storyPartial: { ...draft.storyPartial, text: '<正文>乙档在桥头等车。' } });
       }
       return {draft:await repo.loadDraft(state.saveId),turn:state.turnNumber};
     } finally { repo.close(); }

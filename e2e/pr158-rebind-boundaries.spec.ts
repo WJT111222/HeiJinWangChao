@@ -62,7 +62,8 @@ async function boundState(page: Page, failed: boolean) {
       const d = await repo.bindTurnAction(await repo.loadDraft('save-a'), '原来的行动', true, true);
       if (failed) await repo.saveDraft(TurnDraftSchema.parse({ ...d, draftRevision: d.draftRevision + 1,
         stageStatus: { ...d.stageStatus, story: 'failed' }, failures: [{ stage: 'story', attempt: 1,
-          storyRevision: 0, errorCode: 'authorization', retryable: false }] }), d.draftRevision, undefined, d);
+          storyRevision: 0, errorCode: 'authorization', retryable: false }] }),
+        d.draftRevision, undefined, d, await repo.prepareWorldview(d, false));
     } finally { repo.close(); }
   }, failed);
   await page.reload(); await expect(page.getByTestId('story-reader')).toBeVisible();

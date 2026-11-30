@@ -1,3 +1,4 @@
+import { EntityDependencyError } from '../domain/entityDependencyError';
 import { afterEach, expect, it, vi } from 'vitest';
 import { runtimeLogEvent } from '../ui/game/runtimeLog';
 import { AiError } from '../services/ai/errors';
@@ -149,4 +150,19 @@ it('候选写入失败继续使用旧诊断阶段，反馈接受没有开局字�
   expect(feedbackSchema.safeParse(payload).success).toBe(true);
   expect(payload.errors[0]?.diagnostic).not.toHaveProperty('openingTime');
   expect(JSON.stringify(payload)).not.toContain('private record');
+});
+
+it('实体依赖诊断只向反馈传递受限原因和原始命令序号', () => {
+  const failure = variableFailure(new EntityDependencyError('isolated_reference', 2), 'simulation');
+  const entry = runtimeLogEvent(1, 'variables', 'failed', failure, scope);
+  expect(entry).toMatchObject({ code:'candidate_conflict', validationRule:'domain_schema',
+    domainRule:'entity_dependency', variableStep:'simulation', dependencyReason:'isolated_reference', commandIndex:3 });
+  const forged = runtimeLogEvent(2, 'variables', 'failed', new AiError('candidate_conflict', undefined, {
+    domainRule:'entity_dependency', dependencyReason:'private-entity-id' as 'isolated_reference',
+  }), scope);
+  const payload = prepareErrorPayload([entry, forged], [], {content:false,reasoning:false})('');
+  expect(feedbackSchema.safeParse(payload).success).toBe(true);
+  expect(payload.errors[0]).toMatchObject({ dependencyReason:'isolated_reference', commandIndex:3 });
+  expect(payload.errors[1]).not.toHaveProperty('dependencyReason');
+  expect(JSON.stringify(payload)).not.toMatch(/private-entity-id|private-save-ref|private-turn-ref/);
 });

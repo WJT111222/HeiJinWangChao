@@ -165,7 +165,7 @@ for (const mode of ['opening', 'regular'] as const) {
     expect(calls).toEqual(['story', 'variables', 'world']);
     expect(JSON.parse(after.formal).revision).toBe(JSON.parse(before).revision + 1);
     expect(JSON.parse(after.formal).journal.at(-1).story.narrative).toBe(narrative);
-    expect(after.draft.userInput).toBe(''); expect(after.draft.stageStatus).toEqual({ story: 'pending', variables: 'pending', world: 'pending' });
+    expect(after.draft.userInput).toBe(''); expect(after.draft.stageStatus).toEqual({ story: 'pending', entities: 'skipped', variables: 'pending', world: 'pending' });
     await expect(page.locator('main')).not.toContainText('未发布的后台线索');
     const snapshot = await page.evaluate(async () => {
       const path = '/src/services/ai/inspection.ts',
@@ -260,12 +260,16 @@ test('关闭两个阶段只生成并结算正文，重新启用不会重算已�
   await workflow(page).getByRole('button', { name: '自动生成开局', exact: true }).click();
   await complete(page);
   expect(plan.calls).toEqual(['story']);
+  const settled = await stored(page);
   await page.getByLabel('主角与现场', { exact: true }).check();
   await page.getByLabel('场外与网络', { exact: true }).check();
-  await workflow(page).getByRole('button', { name: '继续未完成阶段', exact: true }).click();
+  await expect(workflow(page).getByRole('button', { name: '继续未完成阶段', exact: true })).toHaveCount(0);
+  await page.reload(); await openGameTools(page);
+  await expect(page.getByLabel('主角与现场', { exact: true })).toBeChecked();
+  await expect(page.getByLabel('场外与网络', { exact: true })).toBeChecked();
   await complete(page);
-  expect(plan.calls).toEqual(['story', 'variables', 'world']);
-  expect(JSON.parse((await stored(page)).formal).revision).toBe(JSON.parse(before).revision + 1);
+  expect((await stored(page)).formal).toBe(settled.formal);
+  expect(JSON.parse(settled.formal).revision).toBe(JSON.parse(before).revision + 1);
   expect(plan.calls).toEqual(['story']);
 });
 test('运行中切换开关不会改变本次冻结配置', async ({ page }) => {

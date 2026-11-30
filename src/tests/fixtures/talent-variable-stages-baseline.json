@@ -1,5 +1,5 @@
 {
-  "withTalent": "0755059d7aede8758a76175f9759a15acdc8f5edd8ba5821c1f755dcba655685",
+  "withTalent": "a142bf5ff83624541625aed3f55265ea70882f3fe4d905e353dfc1e4687b452b",
   "results": [
     {
       "stage": "story",
@@ -32,30 +32,30 @@
     {
       "stage": "variables",
       "mode": "opening",
-      "messages": "05084d3f2d63ddfb34f15b140aa11a8335526c8932149c9097f63a29298acde4",
+      "messages": "88610e00ed8f50864be3e57ad6126b0be176ab9ac9c49314e2a05c160d8a0ec9",
       "context": "0c08dd285a143cb10abfc2851c19ca9342809af6859eae141b708453395c5f8e",
-      "modules": "1aba2622e40f74ff2d6dcd62390fde24dd14880c39a0142f4f9bd7cacda493e8"
+      "modules": "dcc722a4fc976cc2eeb0f7cc92159c6b78b6dc75cf20c3e3363e16e1ac316763"
     },
     {
       "stage": "variables",
       "mode": "regular",
-      "messages": "b93ce70154a30f9b5b5b7b1d8666b1b232d3dd95554b527768d755d1df321e1c",
+      "messages": "44cf4beca572ece6cf8e9068dd773a3a1e2f488c24ecba3ba1e556c5cd47bda9",
       "context": "17aae22f321cde2423851856d0b360b76fe47c41e605597134b08f79efa22312",
-      "modules": "6a8f0af4cbdf5c93284b257a4347cd2847c4cabb135714c5b18ce8e6eada2275"
+      "modules": "31cb72ecf919b580f11eff0f73c029509f4b73cfb1f8da6804415f0455d2b203"
     },
     {
       "stage": "world",
       "mode": "opening",
-      "messages": "38bbcb0a29a56ec61f753650b0448994993e5e7a96c5348e3a4cf91ab64f72a3",
-      "context": "468760b21f334ca76aae2c173db2d0ad42456b9742391ec433cf696206b11d01",
-      "modules": "e33e2b38ce1747dfcbe21d0adf9b4a3d728358d5e594308343ff304e7691a15f"
+      "messages": "40c2d48c1645b0ad610815999ba8fafa9e70aa1e65f4611c404e747707e91148",
+      "context": "0f3793a04503c699a5f20e65c9bc71dd366cf3f7f021c8ff0d77db26bf2c874b",
+      "modules": "1acb4a390528eb4096e385c219bc6225244de9a51e92d9a1e98892e69c70d056"
     },
     {
       "stage": "world",
       "mode": "regular",
-      "messages": "397e2c8eda90e6e15c7b354792c446d8559b447b08a37c8e2e18d48a71d6709e",
-      "context": "82decc6ca5eb492be22c813e78ce52c5d5012ecb1b43cbcaa6d4638c6c0d0b42",
-      "modules": "f1941d4446b19a4d9bcd26883807d0d5ced31febae6829024f70d0a1f5ee4fdf"
+      "messages": "b3a71a436f4c1b318a92ac0d886f9608d7ced61dac4ee093c7a6ec476d44cdc9",
+      "context": "352c13184421a607b3004caf01863c088fb3c6289fd7b8e25c27ad9518465197",
+      "modules": "2b6d02822f12a748fef17c0e5cd8a878c6329764e0f744b24d0a8185601171c2"
     }
   ]
 }

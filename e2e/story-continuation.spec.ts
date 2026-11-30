@@ -88,7 +88,7 @@ test('正文被截断后保留已写部分，刷新仍在；续写从断点接�
   await expect(continueButton(page)).toBeEnabled();
   expect(requests.length).toBe(before);
 
-  await continueButton(page).click();
+  await reader.getByRole('button', { name: '继续写这段', exact: true }).click();
   await expect.poll(async () => (await stored(page)).state.turnNumber, settle).toBe(2);
   const request = requests.at(-1)!;
   expect(request.at(-2)).toMatchObject({ role: 'assistant' });
@@ -117,6 +117,32 @@ test('截断后也可以按「发送」放弃已写部分，从头重新生成',
   expect(requests.slice(before).every((messages) => !String(messages.at(-1)?.content).includes('【续写】'))).toBe(true);
   const settled = await stored(page);
   expect(settled.state.journal.at(-1)!.story.narrative).toContain('第二种写法');
+});
+
+test('未完成卡片可以一键重试，重新生成仍不完整时保留可读旧片段', async ({ page }) => {
+  await seed(page);
+  const requests = await mock(page, [{ text: head, finish: 'length' }, { text: '', finish: 'length' }, { text: fresh, finish: 'stop' }]);
+  await truncate(page);
+  const before = await stored(page);
+  const sourceGeneration = () => page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open();
+    try { return (await repo.prepareWorldview(await repo.loadDraft('save-a'), true)).generation; } finally { repo.close(); }
+  });
+  const source = await sourceGeneration();
+  const partial = page.getByRole('article', { name: '未完成的正文' });
+  const retry = partial.getByRole('button', { name: '重新生成正文', exact: true });
+  await retry.click();
+  await expect.poll(() => requests.length).toBe(2);
+  await expect(retry).toBeEnabled();
+  expect(await stored(page)).toEqual(before);
+  expect(await sourceGeneration()).toBe(source);
+  await closeDiagnostics(page);
+  await expect(partial).toContainText('老周蹲在');
+  await retry.click();
+  await expect.poll(async () => (await stored(page)).draft?.story?.narrative).toContain('第二种写法');
+  expect((await stored(page)).state).toEqual(before.state);
+  expect(requests).toHaveLength(3);
+  expect(requests.slice(1).every(messages => !messages.at(-1)?.content.includes('【续写】'))).toBe(true);
 });
 
 test('连续截断：第二次续写又断了，第三次接着「第一次 + 第二次」的结尾写', async ({ page }) => {

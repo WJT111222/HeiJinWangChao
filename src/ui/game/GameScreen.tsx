@@ -400,6 +400,7 @@ export function GameScreen({
     : retainedOpeningVariables ? '重新启用主角与现场，继续时重新校验并尝试复用已有候选。' : '启用主角与现场后主动补算时间。'}`;
   const openingReuse = Boolean(openingTime && useVariableStage && effectiveOpening?.variables?.validation === 'validated');
   const awaitingAction = awaitingPlayerAction(state, draft);
+  const canEditMoments = Boolean(state.turnNumber && (!draft || awaitingAction) && !busy && settings.phone?.momentsEnabled !== false);
   // 正文失败或被取消、尚无候选时：原行动放回输入框，玩家可原样或修改后直接重新发送。
   const rebindAction = !busy && rebindableAfterStoryStop(state, draft);
   // 正文被截断：显示已写出的部分（只取正文，不显示规划和尾部标签）；续写次数用完后仍显示，只是不能再续写。
@@ -828,6 +829,8 @@ export function GameScreen({
     : '';
   const desktopNotices = (
     <>
+      {state.playMode?.kind === 'adventure' && state.turnNumber > 0 && !useWorldStage &&
+        <p>场外与网络已关闭，本回合不会生成后台组织、任务和事件的自主变化。</p>}
       {hasWorkflowError && workflowError && errorSignature !== dismissedError && (
         <div className="wf-banner workflow-errors" data-level="err" role="alert">
           <span className="wf-banner-tag" aria-hidden="true">误</span>
@@ -975,9 +978,9 @@ export function GameScreen({
               <StoryStreamReading progress={streamingPreview} caret={!compactSidebars} />
             </article>
           ) : partialNarrative !== undefined ? (
-            <article className="story-entry glass latest story-partial">
+            <article className="story-entry glass latest story-partial" aria-label="未完成的正文">
               <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
-              <span className="tag preview-tag">{storyRetryWait
+              <span className="tag preview-tag">未完成 · {storyRetryWait
                 ? '正在自动重试 · 已写出的内容先留在这里'
                 : partialBlock === 'used_up'
                 ? `正文未写完 · 已续写 ${STORY_CONTINUATION_LIMIT} 次，不能再续写；可复制已写内容，按「发送」重新生成`
@@ -997,11 +1000,13 @@ export function GameScreen({
                   onClick={() => void copyPartial(partialNarrative)} title="把已写出的正文复制到剪贴板">
                   <span className="partial-seal" aria-hidden="true">{partialCopy?.text === partialNarrative && partialCopy.ok ? '✓' : '抄'}</span>
                   {partialCopy?.text !== partialNarrative ? '复制已写内容' : partialCopy.ok ? '已复制' : '复制失败，请手动选中'}</button>}
+                {storyContinuable && <button type="button" className="partial-action" disabled={!validDraft || busy}
+                  onClick={() => void continueWorkflow()}>继续写这段</button>}
                 {storyContinuable && !draft?.storyPartial?.writing && canRelayLegacyStory() &&
                   <button type="button" className="partial-action" disabled={busy}
                     onClick={() => void continueWorkflow('relay')}>通过本站中转续写</button>}
-                {!draft?.storyPartial?.writing && <button type="button" className="partial-action" disabled={busy}
-                  onClick={() => void generate()} title="使用当前文学设置重新生成；成功前保留旧片段">重新生成正文</button>}
+                <button type="button" className="partial-action" disabled={!validDraft || busy}
+                  onClick={() => void generate(undefined, 'worldview')} title="使用当前文学设置重新生成。成功前仍可读取这段正文。">重新生成正文</button>
                 <button type="button" className="partial-action partial-discard" disabled={busy} onClick={() => void discardPartial()}
                   title="只丢掉这段没写完的正文，不调用 AI，也不会撤回上一回合；原行动留在输入框里">
                   <span className="partial-seal" aria-hidden="true">弃</span>放弃这段</button>
@@ -1174,6 +1179,20 @@ export function GameScreen({
         <button data-settings-open aria-current={renderSettings?'page':undefined} onClick={onOpenSettings}><span className="mobile-seal" aria-hidden="true">设</span>设置</button>
       </nav>
       {phoneOpen && <GamePhone key={JSON.stringify([state.saveId,state.createdAt,instance])} state={state} view={view} mobile={compactSidebars} instance={instance ?? null} data={phone} pending={draft?.phonePending ?? []}
+        moments={{
+          enabled: settings.phone?.momentsEnabled !== false,
+          canEdit: canEditMoments,
+          pending: draft?.momentPending ?? [],
+          change: async edit => {
+            if (!canEditMoments) throw new Error('请在回合之间管理朋友圈。');
+            const token = submitToken.current;
+            const result = await repository.changeMoment(state, draft, instance ?? null, edit);
+            if (submitToken.current === token) {
+              if (edit.kind === 'delete') onCommitted(result);
+              else onDraftSaved(result.draft);
+            }
+          },
+        }}
         controls={{
           chat: privateChat,
           frozen: Boolean(draft && !awaitingAction) || !state.turnNumber,
@@ -1246,6 +1265,7 @@ export function GameScreen({
         <Dialog title={panel} mobileVariant="sheet" sheetFull seal={{NPC:'人',势力组织:'势',我的势力:'盟',地图:'图',物品栏:'物',世界事件:'事',历史时间轴:'史',记忆:'忆',后宫:'家',人物档案:'人',经济与资产:'财'}[panel]} eyebrow="WORLD · ARCHIVE" returnFocus={()=>changeOpener.current?.isConnected?changeOpener.current:mobileReturnFocus(panel==='人物档案'||panel==='经济与资产'?'hero':'world')} className={`mobile-archive ${panel === 'NPC' ? 'npc-dialog' : panel === '物品栏' ? 'inventory-dialog' : panel === '历史时间轴' ? 'history-dialog' : panel === '世界事件' ? 'world-events-dialog' : panel === '势力组织' ? 'organization-dialog' : panel === '我的势力' ? 'faction-dialog' : ''}`} onClose={() => { setPanel(undefined); setArchiveTarget(undefined); }}>
           {panel === '人物档案' ? (
             <>
+            <p>游玩模式 · {state.playMode?.kind === 'adventure' ? '冒险模式' : '探索模式'}</p>
             <ImageAvatar kind="player" id={hero.id}/><Portraits kind="player" id={hero.id}/>
             <dl className="profile-details">
               {Object.entries({

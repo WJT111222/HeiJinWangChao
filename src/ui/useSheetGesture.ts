@@ -18,7 +18,12 @@ export function useSheetGesture(ref:RefObject<HTMLDialogElement|null>,enabled:bo
   const down=(e:PointerEvent)=>{
    if(!owned(e.target)||e.button!==0)return;
    outside=e.target===dialog&&out(e.clientX,e.clientY);
-   if(outside||interactive(e.target)||!e.target.closest('.mobile-sheet-grab,.modal-heading'))return;
+   if(outside){
+    // Prevent the touch's compatibility mouse events from taking focus back after dismissal.
+    e.preventDefault();
+    return;
+   }
+   if(interactive(e.target)||!e.target.closest('.mobile-sheet-grab,.modal-heading'))return;
    pointer={id:e.pointerId,x:e.clientX,y:e.clientY,dy:0};dialog.setPointerCapture(e.pointerId);
   };
   const pointerMove=(e:PointerEvent)=>{

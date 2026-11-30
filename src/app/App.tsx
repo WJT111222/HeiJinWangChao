@@ -140,6 +140,8 @@ export function App() {
   const [worldbookDirty, setWorldbookDirty] = useState(false);
   const [summarySettingsDirty, setSummarySettingsDirty] = useState(false);
   const settingsDestination=useRef<(()=>void)|undefined>(undefined);
+  const settingsOpenedFromMenu = useRef(false);
+  const mobileMenuToggle = useRef<HTMLButtonElement>(null);
   const [confirmSettingsClose, setConfirmSettingsClose] = useState(false);
   const [historySaveId, setHistorySaveId] = useState<string>();
   const [deleting, setDeleting] = useState<SaveSummary>();
@@ -288,9 +290,13 @@ export function App() {
     if (theaterLeave.current) theaterLeave.current(leave);
     else leave();
   }
-  function openSettings() {
-    if (theaterLeave.current) theaterLeave.current(() => setSettingsOpen(true));
-    else setSettingsOpen(true);
+  function openSettings(fromMenu = false) {
+    const open = () => {
+      settingsOpenedFromMenu.current = fromMenu;
+      setSettingsOpen(true);
+    };
+    if (theaterLeave.current) theaterLeave.current(open);
+    else open();
   }
   function changeRoute(hash: string) {
     navigationRevision.current++;
@@ -463,7 +469,9 @@ export function App() {
   const renderSettings = (memoryMaintenance?: ReactNode) => (
     <ArchivePanel title="设置" seal="设" eyebrow="SYSTEM · 系统" subtitle="本地偏好与 AI 渠道"
       settingsHost={{inGame:Boolean(gameRoute&&loaded)}} onClose={()=>requestSettingsClose()}
-      returnFocus={()=>document.querySelector<HTMLElement>('[data-settings-open]')}>
+      returnFocus={()=>settingsOpenedFromMenu.current && mobileMenuToggle.current?.getClientRects().length
+        ? mobileMenuToggle.current
+        : document.querySelector<HTMLElement>('[data-settings-open]')}>
       <SettingsPanel settings={settings} onSave={saveSettings} repository={repository}
         variableInstance={loaded?.instance} companion={loaded?.companionProfile}
         variableSaveId={gameRoute ? loaded?.state.saveId : undefined}
@@ -489,11 +497,11 @@ export function App() {
         </a>
         <nav className="header-navigation" aria-label="主导航">
           <button onClick={() => navigate()}>游戏首页</button>
-          <button onClick={openSettings}>设置</button>
+          <button onClick={() => openSettings()}>设置</button>
           {gameRoute && <button onClick={() => navigate()}>切换存档</button>}
           <span className="version">{PRODUCT_VERSION}</span>
         </nav>
-        {gameRoute && <button className="mobile-menu-toggle" aria-label="打开游戏菜单" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>☰</button>}
+        {gameRoute && <button ref={mobileMenuToggle} className="mobile-menu-toggle" aria-label="打开游戏菜单" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>☰</button>}
       </header>}
       {gameRoute && <div className="game-corner-brand" aria-label={`黑金王朝 ${PRODUCT_VERSION}`}>
         <span className="brand-mark" aria-hidden="true">黑</span>
@@ -504,7 +512,7 @@ export function App() {
         <nav className="game-menu" aria-label="游戏菜单">
           <button onClick={() => { setMenuOpen(false); navigate(); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">首</span>}游戏首页</button>
           <button onClick={() => { setMenuOpen(false); navigate(); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">票</span>}切换存档</button>
-          <button onClick={() => { setMenuOpen(false); openSettings(); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">设</span>}设置</button>
+          <button onClick={() => { setMenuOpen(false); openSettings(true); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">设</span>}设置</button>
           <span className="version">{!desktopUi&&'黑金王朝 · '}{PRODUCT_VERSION}</span>
         </nav>
         </div>

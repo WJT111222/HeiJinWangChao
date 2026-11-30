@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { BookPost, bookSources, type BookSource } from '../domain/blackbook';
+import { BookPost, bookCity, bookRefreshScope, bookSources, type BookSource } from '../domain/blackbook';
 import { requireData } from '../domain/common';
 import { awaitingPlayerAction } from '../domain/turnCommit';
+import { readPromptResource } from '../prompts/loader';
 import { AiClient } from '../services/ai/client';
 import { AiError } from '../services/ai/errors';
 import { requestSnapshot } from '../services/ai/snapshot';
@@ -10,6 +11,46 @@ import type { sendPrivateChat } from './phoneChat';
 import type { StageGuard } from './stageGuard';
 
 type Input = Omit<Parameters<typeof sendPrivateChat>[2], 'npcId' | 'text'>;
+
+const refreshCount = 3;
+const refreshOutput = BookPost.array().length(refreshCount);
+
+export function refreshBook(repository: SaveRepository, guard: StageGuard, input: Input, client = new AiClient()) {
+  const scope = bookRefreshScope(input.state, input.instance);
+  return guard.run(scope.saveId, async (attempt) => {
+    async function currentState() {
+      const live = await repository.loadGame(scope.saveId);
+      requireData(bookRefreshScope(live.state, live.instance ?? null).version === scope.version,
+        'DRAFT_CONFLICT', '城市状态已变化，请重新打开小黑书。');
+      requireData(!live.draft || awaitingPlayerAction(live.state, live.draft),
+        'PHONE_TARGET', '当前草稿只能浏览已缓存的帖子');
+      attempt.check();
+      return live.state;
+    }
+    const prompt = await readPromptResource('phone.blackbook_refresh');
+    const state = await currentState();
+    const topics = bookSources(state, input.instance).topics.slice(0, 5)
+      .map(({ title, summary }) => ({ title, summary }));
+    const response = await client.generate(
+      requestSnapshot(input.config, 'phone', input.vault, { route: 'blackbook' }),
+      [
+        { role: 'system', content: prompt },
+        { role: 'user', content: JSON.stringify({ worldClock: state.worldClock, city: bookCity(state), topics }) },
+      ],
+      { signal: attempt.signal, stream: false, timeoutSeconds: input.settings.runtime.timeoutSeconds },
+    );
+    let posts: BookPost[];
+    try {
+      posts = refreshOutput.parse(JSON.parse(response.text));
+    } catch {
+      throw new AiError('invalid_output');
+    }
+    await currentState();
+    attempt.saving();
+    return repository.books.replaceRefresh(scope, posts, attempt.signal);
+  });
+}
+
 export async function expandBook(
   repository: SaveRepository,
   guard: StageGuard,

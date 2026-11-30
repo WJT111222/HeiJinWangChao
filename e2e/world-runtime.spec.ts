@@ -1,7 +1,7 @@
 import { openGameTools, openWorkflowStage, openCandidateRaw, openStageCandidates, closeStageCandidates } from './helpers/gameLayout';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
-import { schoolEvidence, schoolResult, schoolTask, syntheticSchoolBatch } from '../src/tests/fixtures/worldChineseFact';
+import { schoolEvidence, schoolTask, syntheticSchoolBatch } from '../src/tests/fixtures/worldChineseFact';
 // 电脑端流程测试：只在 desktop 项目运行。三阶段、存档、校验等逻辑两端共用，手机界面由 mobile-* 专项覆盖。
 test.skip(({ isMobile }) => isMobile, '电脑端流程测试，手机界面由 mobile-* 专项覆盖');
 const result = {
@@ -109,27 +109,29 @@ async function ready(page: Page) {
   await expect(page.getByRole('region', { name: '四阶段工作流' }).locator('.workflow-stages > li[data-stage=world]')).toContainText('已完成');
 }
 
-test('真实迎检准备文本：无效行动者安全失败，明确恢复后任务及合成事件入候选，正式状态不变', async ({ page }) => {
+test('真实迎检准备文本：隔离无效行动者，保留同批事件，明确重生成后可恢复任务', async ({ page }) => {
   const before = await seed(page, true, false, true), initial = await stored(page);
   let valid = false, calls = 0;
   await page.route('https://world.mock.invalid/**', async route => {
     calls++;
-    await route.fulfill({ contentType: 'application/json', body: response(valid ? syntheticSchoolBatch()
-      : schoolResult({...schoolTask(),task:{...schoolTask().task,actorRef:{kind:'organization',id:'missing-org'}}})) });
+    const batch = syntheticSchoolBatch();
+    if (!valid) batch.taskCommands = [{ ...schoolTask(), task: { ...schoolTask().task, actorRef: { kind: 'organization', id: 'missing-org' } } }];
+    await route.fulfill({ contentType: 'application/json', body: response(batch) });
   });
   await openWorkflowStage(page, 'world'); await page.getByRole('button', { name: '生成世界候选', exact: true }).click();
-  const log = page.getByTestId('runtime-log');
-  await expect(log).toContainText('actor_permission');
-  await expect(log).toContainText('行动者或字段超出场外权限');
-  await expect(log).toContainText('taskCommands.0');
+  await ready(page);
   const failed = await stored(page);
   expect(failed.formal).toBe(before);
-  expect(failed.draft.world).toBeUndefined();
+  expect(failed.draft.world.result.taskCommands).toEqual([]);
+  expect(failed.draft.world.result.eventCommands).toHaveLength(2);
+  expect(failed.draft.world.result.settlement).toEqual({ accepted: 2, skipped: [expect.objectContaining({
+    group: 'taskCommands', commandIndex: 0, groupIndex: 0, category: 'task',
+  })] });
   expect(failed.draft.story).toEqual(initial.draft.story);
   expect(failed.draft.variables).toEqual(initial.draft.variables);
   expect(calls).toBe(1);
   valid = true;
-  await openWorkflowStage(page, 'world'); await page.getByRole('button', { name: '生成世界候选', exact: true }).click();
+  await openWorkflowStage(page, 'world'); await page.getByRole('button', { name: '重新生成世界候选', exact: true }).click();
   await ready(page);
   const saved = await stored(page);
   expect(saved.formal).toBe(before);
@@ -272,13 +274,15 @@ test('错误输出可重试；取消后新请求不受旧回包影响；世界�
   expect(count).toBe(3);
 });
 
-test('非法地点与事件预结案拒绝；NPC双任务和合法预计时间可重试保存', async ({
+test('隔离非法地点与事件预结案；保留独立更新，可重生成双任务和预计时间', async ({
   page,
 }) => {
   const before = await seed(page);
+  let calls = 0;
   let mode: 'invalid-location' | 'premature-event' | 'parallel-tasks' | 'valid-event' =
     'invalid-location';
   await page.route('https://world.mock.invalid/**', async (route) => {
+    calls++;
     const e = {
       id: 'event-a',
       title: '诊室器材清点',
@@ -310,7 +314,7 @@ test('非法地点与事件预结案拒绝；NPC双任务和合法预计时间�
       eventCommands: [] as unknown[],
     };
     if (mode === 'invalid-location')
-      value.worldCommands = [
+      value.worldCommands = [...result.worldCommands,
         {
           type: 'CreateLocation',
           commandId: 'loc',
@@ -335,6 +339,7 @@ test('非法地点与事件预结案拒绝；NPC双任务和合法预计时间�
         },
       }));
     else {
+      if (mode === 'premature-event') value.worldCommands = result.worldCommands;
       const event = mode === 'premature-event' ? { ...e, resolutionText: '已取得成功' } : e;
       value.eventCommands = [{ type: 'SaveEvent', commandId: 'event', evidence, event }];
     }
@@ -342,14 +347,18 @@ test('非法地点与事件预结案拒绝；NPC双任务和合法预计时间�
   });
   for (const attempt of ['invalid-location', 'premature-event'] as const) {
     mode = attempt;
-    await openWorkflowStage(page, 'world'); await page.getByRole('button', { name: '生成世界候选', exact: true }).click();
-    await expect(page.getByRole('alert')).toBeVisible();
-    const rejected = await stored(page);
-    expect(rejected.draft.world).toBeUndefined();
-    expect(rejected.formal).toBe(before);
+    await openWorkflowStage(page, 'world'); await page.getByRole('button', { name: /^(?:重新)?生成世界候选$/ }).click();
+    await ready(page);
+    const isolated = await stored(page);
+    expect(isolated.draft.world.result.worldCommands).toEqual([expect.objectContaining({ commandId: 'world-action' })]);
+    expect(isolated.draft.world.result.eventCommands).toEqual([]);
+    expect(isolated.draft.world.result.settlement).toMatchObject({ accepted: 1, skipped: [{
+      group: attempt === 'invalid-location' ? 'worldCommands' : 'eventCommands', commandIndex: 1,
+    }] });
+    expect(isolated.formal).toBe(before);
   }
   mode = 'parallel-tasks';
-  await openWorkflowStage(page, 'world'); await page.getByRole('button', { name: '生成世界候选', exact: true }).click();
+  await openWorkflowStage(page, 'world'); await page.getByRole('button', { name: '重新生成世界候选', exact: true }).click();
   await ready(page);
   const parallel = await stored(page);
   expect(parallel.formal).toBe(before);
@@ -365,4 +374,5 @@ test('非法地点与事件预结案拒绝；NPC双任务和合法预计时间�
   });
   expect(saved.draft.world.result.eventCommands[0].event.resolvedAt).toBeUndefined();
   expect(saved.draft.world.result.eventCommands[0].event.resolutionText).toBeUndefined();
+  expect(calls).toBe(4);
 });

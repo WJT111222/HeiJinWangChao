@@ -1,15 +1,15 @@
 import { test, expect } from './helpers/test';
 import { inlineRecoveryNarrative } from '../src/tests/fixtures/storyRecovery';
+import { describeTimeFormats, resolveCatalogRefs } from '../src/services/validation/catalogCompaction';
 
 for (const mode of ['opening', 'regular'] as const) test(`${mode} 三阶段真实请求：World压缩目录在React检查器完整可读，其他阶段隔离且不写存档`, async ({ page }, info) => {
-  const requests: { messages: { role: string; content: string }[] }[] = [];
+  const requests: { model: string; messages: { role: string; content: string }[] }[] = [];
   await page.route('https://**', route => route.abort());
   await page.route('**/mock-ai/**', async route => {
     const body = route.request().postDataJSON(); requests.push(body);
-    const tail = body.messages.at(-1).content;
-    const content = tail.includes('<短期记忆>')
+    const content = body.model === 'mock-story'
       ? `<正文>${inlineRecoveryNarrative}</正文><短期记忆>主角核对笔记。</短期记忆><变量规划>[]</变量规划><行动选项>继续核对\n看看周围\n留在原处</行动选项>`
-      : tail.includes('<命令>') ? '<thinking>确认没有新增变化。</thinking><说明></说明><命令></命令>'
+      : body.model === 'mock-scene' ? '<thinking>确认没有新增变化。</thinking><说明></说明><命令></命令>'
         : JSON.stringify({ worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [] });
     await route.fulfill({ json: { choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 42, completion_tokens: 7, total_tokens: 49 } } });
   });
@@ -31,15 +31,19 @@ for (const mode of ['opening', 'regular'] as const) test(`${mode} 三阶段真�
   }, mode);
   await page.goto('/#game/format-tail-ui'); await expect(page.locator('.game-layout')).toBeVisible();
   const stateUnchanged = await page.evaluate(async mode => {
-    const paths = ['/src/services/storage/saveRepository.ts','/src/services/ai/runtime.ts','/src/services/ai/configuration.ts','/src/services/ai/credentials.ts','/src/ui/settings/model.ts','/src/domain/drafts.ts'];
-    const [{ SaveRepository }, { runStageRequest }, { newChannel, defaultAiConfig, saveAiConfig }, { CredentialVault }, { defaultSettings }, { rerollStory }] = await Promise.all(paths.map(path => import(path)));
+    const paths = ['/src/services/storage/saveRepository.ts','/src/services/ai/runtime.ts','/src/services/ai/configuration.ts','/src/services/ai/credentials.ts','/src/ui/settings/model.ts','/src/domain/drafts.ts','/src/services/worldbook/mainWorldview.ts'];
+    const [{ SaveRepository }, { runStageRequest }, { newChannel, defaultAiConfig, saveAiConfig }, { CredentialVault }, { defaultSettings }, { rerollStory }, { loadMainWorldview }] = await Promise.all(paths.map(path => import(path)));
     const config = defaultAiConfig(), channel = newChannel(); channel.baseUrl = `${location.origin}/mock-ai/v1`; channel.defaultModel = 'mock-format-tail';
-    config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: '' }; saveAiConfig(localStorage, config);
+    config.channels = [channel];
+    config.routes.story = { channelId: channel.id, modelId: 'mock-story' };
+    config.routes.variables = { mode: 'independent', channelId: channel.id, modelId: 'mock-scene' };
+    config.routes.world = { mode: 'independent', channelId: channel.id, modelId: 'mock-world' };
+    saveAiConfig(localStorage, config);
     const vault = new CredentialVault(sessionStorage, localStorage); vault.set(channel.id, 'fictional-wire-ui-key');
     const repo = await SaveRepository.open();
     try {
       const before = await repo.loadGame('format-tail-ui'), settings = defaultSettings();
-      const input = { state: before.state, draft: before.draft, settings, mode, userInput: '' };
+      const input = { state: before.state, draft: before.draft, settings, mode, userInput: '', worldview: await loadMainWorldview() };
       const story = await runStageRequest({ ...input, stage: 'story' }, config, vault, { stream: false });
       input.draft = rerollStory(before.draft, story.result);
       await runStageRequest({ ...input, stage: 'variables' }, config, vault, { stream: false });
@@ -47,7 +51,7 @@ for (const mode of ['opening', 'regular'] as const) test(`${mode} 三阶段真�
       return JSON.stringify(await repo.loadGame('format-tail-ui')) === JSON.stringify(before);
     } finally { repo.close(); }
   }, mode);
-  expect(stateUnchanged).toBe(true); expect(requests).toHaveLength(3);
+  expect(stateUnchanged).toBe(true); expect(requests.map(request => request.model)).toEqual(['mock-story', 'mock-scene', 'mock-world']);
   for (const body of requests) {
     expect(body.messages.at(-1)).toMatchObject({ role: 'user', content: expect.stringContaining('【最终格式提醒】') });
     const context = body.messages.filter(message => /^<GAME_CONTEXT>\n[\s\S]*\n<\/GAME_CONTEXT>$/.test(message.content));
@@ -68,8 +72,17 @@ for (const mode of ['opening', 'regular'] as const) test(`${mode} 三阶段真�
     const source = shown.messages.find((message: {content:string}) => message.content.startsWith('<GAME_CONTEXT>'));
     const context = JSON.parse(source.content.replace(/^<GAME_CONTEXT>\n|\n<\/GAME_CONTEXT>$/g,''));
     if(stage === 'world') {
-      expect(Object.keys(context.COMMAND_CATALOG.schema.definitions)).toEqual(expect.arrayContaining(['游戏时间','稳定ID','实体引用']));
-      expect(JSON.stringify(context.COMMAND_CATALOG)).toContain('#/definitions/');
+      const catalog = context.COMMAND_CATALOG;
+      const inline = await page.evaluate(async () => {
+        const path = '/src/services/validation/commandCatalog.ts';
+        return (await import(path)).inlineCommandCatalog('world');
+      }) as { commandTypes: string[]; schema: { oneOf: unknown[] } };
+      const types = inline.commandTypes.filter(type => mode === 'regular' || !['SchedulePhoneMessage', 'SeedTopic'].includes(type));
+      const options = inline.schema.oneOf.filter((_, i) => types.includes(inline.commandTypes[i]));
+      expect(catalog.commandTypes).toEqual(types);
+      expect(Object.keys(catalog.schema.definitions).length).toBeGreaterThan(0);
+      expect(JSON.stringify(catalog)).toContain('#/definitions/');
+      expect(resolveCatalogRefs(catalog.schema)).toEqual(describeTimeFormats({ ...inline.schema, oneOf: options }));
     } else expect(context).not.toHaveProperty('COMMAND_CATALOG');
     await raw.evaluate(el => { el.scrollTop = el.scrollHeight; }); await raw.scrollIntoViewIfNeeded();
     await info.attach(`${info.project.name}-${mode}-${stage}-catalog-wire`, { body: await page.screenshot(), contentType: 'image/png' });

@@ -1,0 +1,186 @@
+{
+  "method": "unicode-heuristic-v1",
+  "providerUsage": null,
+  "rows": [
+    {
+      "counts": {
+        "people": 14,
+        "organizations": 5,
+        "events": 16,
+        "tasks": 15,
+        "history": 24,
+        "longMemories": 8,
+        "turns": 10
+      },
+      "stage": "story",
+      "characters": 69988,
+      "estimatedTokens": 54535,
+      "medianAssemblyMs": 23.1
+    },
+    {
+      "counts": {
+        "people": 14,
+        "organizations": 5,
+        "events": 16,
+        "tasks": 15,
+        "history": 24,
+        "longMemories": 8,
+        "turns": 10
+      },
+      "stage": "entities",
+      "characters": 96741,
+      "estimatedTokens": 53856,
+      "medianAssemblyMs": 21.4
+    },
+    {
+      "counts": {
+        "people": 14,
+        "organizations": 5,
+        "events": 16,
+        "tasks": 15,
+        "history": 24,
+        "longMemories": 8,
+        "turns": 10
+      },
+      "stage": "variables",
+      "characters": 107153,
+      "estimatedTokens": 56031,
+      "medianAssemblyMs": 27.6
+    },
+    {
+      "counts": {
+        "people": 14,
+        "organizations": 5,
+        "events": 16,
+        "tasks": 15,
+        "history": 24,
+        "longMemories": 8,
+        "turns": 10
+      },
+      "stage": "world",
+      "characters": 108815,
+      "estimatedTokens": 63551,
+      "medianAssemblyMs": 17.6
+    },
+    {
+      "counts": {
+        "people": 98,
+        "organizations": 40,
+        "events": 128,
+        "tasks": 120,
+        "history": 192,
+        "longMemories": 64,
+        "turns": 80
+      },
+      "stage": "story",
+      "characters": 219439,
+      "estimatedTokens": 98252,
+      "medianAssemblyMs": 25.9
+    },
+    {
+      "counts": {
+        "people": 98,
+        "organizations": 40,
+        "events": 128,
+        "tasks": 120,
+        "history": 192,
+        "longMemories": 64,
+        "turns": 80
+      },
+      "stage": "entities",
+      "characters": 283576,
+      "estimatedTokens": 114475,
+      "medianAssemblyMs": 21.4
+    },
+    {
+      "counts": {
+        "people": 98,
+        "organizations": 40,
+        "events": 128,
+        "tasks": 120,
+        "history": 192,
+        "longMemories": 64,
+        "turns": 80
+      },
+      "stage": "variables",
+      "characters": 293988,
+      "estimatedTokens": 116649,
+      "medianAssemblyMs": 23.5
+    },
+    {
+      "counts": {
+        "people": 98,
+        "organizations": 40,
+        "events": 128,
+        "tasks": 120,
+        "history": 192,
+        "longMemories": 64,
+        "turns": 80
+      },
+      "stage": "world",
+      "characters": 286146,
+      "estimatedTokens": 121794,
+      "medianAssemblyMs": 89.5
+    },
+    {
+      "counts": {
+        "people": 386,
+        "organizations": 160,
+        "events": 512,
+        "tasks": 480,
+        "history": 768,
+        "longMemories": 256,
+        "turns": 320
+      },
+      "stage": "story",
+      "characters": 757758,
+      "estimatedTokens": 257971,
+      "medianAssemblyMs": 109.3
+    },
+    {
+      "counts": {
+        "people": 386,
+        "organizations": 160,
+        "events": 512,
+        "tasks": 480,
+        "history": 768,
+        "longMemories": 256,
+        "turns": 320
+      },
+      "stage": "entities",
+      "characters": 925869,
+      "estimatedTokens": 322748,
+      "medianAssemblyMs": 93.1
+    },
+    {
+      "counts": {
+        "people": 386,
+        "organizations": 160,
+        "events": 512,
+        "tasks": 480,
+        "history": 768,
+        "longMemories": 256,
+        "turns": 320
+      },
+      "stage": "variables",
+      "characters": 936281,
+      "estimatedTokens": 324923,
+      "medianAssemblyMs": 106.4
+    },
+    {
+      "counts": {
+        "people": 386,
+        "organizations": 160,
+        "events": 512,
+        "tasks": 480,
+        "history": 768,
+        "longMemories": 256,
+        "turns": 320
+      },
+      "stage": "world",
+      "characters": 896850,
+      "estimatedTokens": 322170,
+      "medianAssemblyMs": 181.8
+    }
+  ]
+}
