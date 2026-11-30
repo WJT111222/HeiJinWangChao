@@ -1,4 +1,3 @@
-import { offscreenCreationViolation } from './adventureCity';
 import { EntityDependencyError } from './entityDependencyError';
 import { participants } from './phoneChat';
 import { chatBase } from './phone';
@@ -37,11 +36,6 @@ export function checkEntityCommands(state: GameState, draft: TurnDraft, declared
     throw error;
   }
   for (const command of commands) commandCheck(command, allowed.has(command.type), 'STAGE_PERMISSION', '人物与实体阶段命令越权');
-  if (state.playMode?.kind === 'adventure') for (const command of commands) {
-    if (command.type !== 'CreateNpc' || ids.has(command.npc.id)) continue;
-    const field = offscreenCreationViolation(state, command.npc);
-    commandCheck(command, !field, 'ENTITY_CONTACT_PERMISSION', `未接触人物不能写入该字段：npc.${field}`);
-  }
   const base = draft.phoneFreeze && commands.some(command => command.type === 'RecordPhoneMessage') ? chatBase(state, draft.phonePending ?? [], draft.turnId) : state;
   const entities = commands.length ? projectEntityChanges(base, draft.turnId, commands) : declared.length ? structuredClone(state) : state;
   const checkPerson = (id: string, command?: DomainCommand) =>

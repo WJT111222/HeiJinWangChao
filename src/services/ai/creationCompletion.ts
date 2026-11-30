@@ -1,4 +1,4 @@
-import { scaleCountingRule, scaleConflictRule, type OpeningScale } from '../../domain/openingScale';
+import { scaleCountingRule, type OpeningScale } from '../../domain/openingScale';
 import { officialIds } from '../../domain/worldbook/mainWorldbook';
 import { loadMainWorldview } from '../worldbook/mainWorldview';
 import { z } from 'zod';
@@ -26,8 +26,8 @@ const professionResult = z.strictObject({
   professionLongTermImpact: nonempty,
 });
 
-const defaultBudget = { appearance: 2048, personality: 2048, profession: 4096, background: 4096, city: 2048, worldview: 8192 };
-function outputBudget(kind: CreationCompletionInput['kind'], fields: Record<string, unknown>) {
+const defaultBudget = { appearance: 2048, personality: 2048, profession: 4096, background: 4096, city: 2048 };
+function outputBudget(kind: keyof typeof defaultBudget, fields: Record<string, unknown>) {
   const briefs = Object.entries(fields).filter(([key]) => (kind !== 'background' || key === 'background') && (kind !== 'city' || key === 'cityIntro'));
   let characters = 0, skills = 0;
   for (const [, text] of briefs) {
@@ -63,8 +63,8 @@ export async function completeCreation(
   if (input.kind === 'profession' && !input.profession.trim()) throw new AiError('configuration');
   if (input.kind === 'city' && !input.cityName.trim()) throw new AiError('configuration');
   const { channel, model } = resolveModelRoute(config, 'story');
-  const budget = outputBudget(kind, fields);
-  const snapshot = channelSnapshot({
+  const budget = kind === 'worldview' ? undefined : outputBudget(kind, fields);
+  const snapshot = channelSnapshot(budget === undefined ? channel : {
     ...channel,
     parameters: { ...channel.parameters, maxOutputTokens: Math.min(channel.parameters.maxOutputTokens ?? budget, budget) },
   }, vault, model, 'story');
@@ -79,12 +79,11 @@ export async function completeCreation(
   const prompt = await readPromptResource(`creation.${kind}`);
   const view = kind === 'worldview' ? await loadMainWorldview() : undefined;
   const foundation = view ? { official: await Promise.all(officialIds.filter(id => view.official[id]).map(readPromptResource)), books: view.books } : undefined;
-  if (foundation && containsCredential(JSON.stringify(foundation))) throw new AiError('credentials');
   if (options.signal.aborted) throw new AiError('cancelled');
   const payload = kind === 'city' ? fields : { person, ...fields, foundation,
     ...(kind === 'worldview' ? { initialScale: input.initialScale ?? {}, scaleCountingRule } : {}) };
   const response = await client.generate(snapshot, [
-    { role: 'system', content: kind === 'worldview' ? prompt + '\n若必须报告规模冲突，将标记放在原稿首行。' + scaleConflictRule : prompt },
+    { role: 'system', content: prompt },
     { role: 'user', content: JSON.stringify(payload) },
   ], { ...options, stream: false, recordInspection: false });
   const text = response.text.trim();

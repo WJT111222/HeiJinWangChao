@@ -2774,7 +2774,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 495,
+      "characters": 463,
       "version": "1",
       "messageRole": "system",
       "activation": "creation-action",
@@ -2784,7 +2784,7 @@
       "orderGroup": "creation",
       "reorderable": false,
       "category": "creation",
-      "contentSha256": "8e55b8c65d94daf81c0de6ffd20fa09ef0b2698c795d4bf3bcf464d8587a9b61",
+      "contentSha256": "ea697968acdb8781d99d8bbf5b22491fbac8f292b1840f0c1a6d0f9ac96935cf",
       "placeholders": []
     },
     {
@@ -2828,7 +2828,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 691,
+      "characters": 542,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "adventure-mode",
@@ -2838,7 +2838,7 @@
       "orderGroup": "planning",
       "reorderable": false,
       "category": "planning",
-      "contentSha256": "62c9ea504f1c077a18f9e66d2d081e9784a9fb019e8830dcf5be556b06c469c7",
+      "contentSha256": "41bd7024535cc08e88c19f72f3718c63d701590e4cfd28450f91ae7b85f66f82",
       "placeholders": []
     },
     {
@@ -2855,7 +2855,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 329,
+      "characters": 304,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "adventure-mode",
@@ -2865,7 +2865,7 @@
       "orderGroup": "planning",
       "reorderable": false,
       "category": "planning",
-      "contentSha256": "1a20b12bbf62d5a42d155505815f1559dc46a2e90af117f181408ae11dcbbd12",
+      "contentSha256": "7d476542e9de8dde4f43acff032d3df5c9e117805e049771b177be4d3667e564",
       "placeholders": []
     },
     {
@@ -2882,7 +2882,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 583,
+      "characters": 468,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "adventure-mode",
@@ -2892,7 +2892,7 @@
       "orderGroup": "planning",
       "reorderable": false,
       "category": "planning",
-      "contentSha256": "e5993d6f11c261ad9368b8d05adae4069e99afcf5169ac68712659d978e68762",
+      "contentSha256": "2d7d92f3e55549adfb84be0b8d19da74ecd244175e5a7f1d412109fa1f72bb13",
       "placeholders": []
     }
   ]

@@ -1,4 +1,3 @@
-import { offscreenCreationViolation } from '../../domain/adventureCity';
 import type { z } from 'zod';
 import { normalizeStageEntryHandoffs } from './stageEntryHandoff';
 import { deferredStageIds, validateStageSettlement } from '../../domain/events/stages';
@@ -145,7 +144,12 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
         }
         case 'CreateNpc': {
           const npc = command.npc;
-          const invalidField = offscreenCreationViolation(original, npc);
+          const invalidField = [
+            ['addressing',npc.addressing], ['onScene',npc.onScene], ['lastInteractionAt',npc.lastInteractionAt],
+            ['affinity',npc.affinity !== 0], ['affinityConfirmed',npc.affinityConfirmed],
+            ['memories',npc.memories.length], ['knownInformation',npc.knownInformation.length],
+            ['longTermMemories',npc.kind === 'special' && npc.longTermMemories?.length],
+          ].find(([,invalid]) => invalid)?.[0];
           requireWorld(!invalidField,'permission','actor_permission',invalidField ? `npc.${invalidField}` : undefined);
           break;
         }

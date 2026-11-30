@@ -1,4 +1,3 @@
-import { openingStageSettings } from '../ui/settings/model';
 import type { LegacyContinuationConsent } from './legacyContinuation';
 import { completeTurnDraft, settlementDraft } from '../domain/turnCommit';
 import { DataError } from '../domain/common';
@@ -111,7 +110,7 @@ export class TurnCoordinator {
     };
     try {
       // 凭证也复制到独立内存库；后续设置修改、密钥删除不会改变正在执行的尝试。
-      const savedSettings = freeze(SettingsSchema.parse(input.settings));
+      const settings = freeze(SettingsSchema.parse(input.settings));
       const config = freeze(AiConfigSchema.parse(input.config));
       const orderPreferences = freeze(
         structuredClone(input.orderPreferences ?? browserPromptOrder()),
@@ -154,7 +153,6 @@ export class TurnCoordinator {
           if ((instance ?? null) !== input.expectedInstance) throw new DataError('DRAFT_CONFLICT','存档已被替换，请重新读取。');
         }
         const state = await reread();
-        const settings = openingStageSettings(savedSettings, state);
         const saved = (next: TurnDraft) => {
           check();
           draft = next;

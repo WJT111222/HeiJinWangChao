@@ -575,31 +575,39 @@ test('文生图等待不阻断正式结算，跨标签重复通知和关闭开�
 });
 
 
-for (const manual of [false,true]) test('冒险空开局保留上游，刷新后补齐港务记录再正式结算 · '+(manual?'指定规模':'自主规模'),async({page})=>{
-  await seed(page,false,false,undefined,manual?'scale':true);
-  const server=await mock(page);
-  const before=await stored(page);
-  await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
-  await expect.poll(async()=>(await stored(page)).draft.failures.at(-1)?.errorCode).toBe(manual?'city_scale_mismatch':'city_framework_both');
-  const failed=await stored(page);
-  expect(failed.state).toEqual(before.state);
-  expect(server.calls).toEqual(['story','entities','variables','world']);
-  await page.reload();
-  await openGameTools(page);
-  expect((await stored(page)).draft).toEqual(failed.draft);
-  if (manual) {
-    await openWorkflowDiagnostics(page);
-    await expect(page.getByRole('region',{name:'持久失败摘要'})).toContainText('官方势力要求 1，有效 0（不足）');
-    await page.reload(); await openGameTools(page);
-  }
-  server.control.world=JSON.stringify({worldCommands:[{type:'CreateOrganization',commandId:'port-office',evidence:'港务局负责码头维护',organization:{
-    id:'port-office',kind:'government',name:'港务局',description:'管理港口',protagonistRelation:'未接触',relationHistory:[],
-    keyNpcIds:[],currentTaskIds:[],lawfulPowers:['管理港口'],cases:[],administrativeAffairs:['修缮码头']}}],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[]});
-  await page.getByRole('button',{name:'继续未完成阶段',exact:true}).click();
-  await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(1);
-  const completed=await stored(page);
-  expect(completed.state.organizations['port-office'].administrativeAffairs).toEqual(['修缮码头']);
-  expect(completed.state.journal).toHaveLength(1);
-  expect(completed.state.economy.cash).toBe(before.state.economy.cash-3000);
-  expect(server.calls).toEqual(['story','entities','variables','world','world']);
-});
+for (const scenario of ['自主空开局','指定规模不足','指定规模超额'] as const) {
+  test('冒险开局按实际候选一次结算 · '+scenario,async({page})=>{
+    const manual=scenario!=='自主空开局', extra=scenario==='指定规模超额';
+    await seed(page,false,false,undefined,manual?'scale':true);
+    const requests=new Map<string,string>();
+    page.on('request', request=>{
+      if(request.method()!=='POST'||!request.url().startsWith('https://auto-settlement.mock.invalid/')) return;
+      const body=request.postDataJSON();
+      requests.set(body.model,body.messages.map((message:{content:string})=>message.content).join('\n'));
+    });
+    const server=await mock(page);
+    if(extra) server.control.world=JSON.stringify({worldCommands:[{type:'CreateOrganization',commandId:'port-office',evidence:'船运公司承接码头运输',organization:{
+      id:'port-office',kind:'business',name:'旧港船运',description:'承担港区运输',protagonistRelation:'未接触',relationHistory:[],
+      keyNpcIds:[],currentTaskIds:[],sectors:['航运'],businessRelations:[]}}],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[]});
+    const before=await stored(page);
+    await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
+    await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(1);
+    const completed=await stored(page);
+    expect(completed.state.journal).toHaveLength(1);
+    expect(completed.state.revision).toBe(before.state.revision+1);
+    expect(completed.state.economy.cash).toBe(before.state.economy.cash-3000);
+    expect(Object.keys(completed.state.organizations)).toEqual(extra?['port-office']:[]);
+    expect(server.calls).toEqual(['story','entities','variables','world']);
+    expect(requests.get('story')).not.toContain('CITY_WORLDVIEW');
+    for (const stage of ['entities','variables','world']) {
+      expect(requests.get(stage)).toContain('旧港的港务局负责码头修缮。');
+      expect(requests.get(stage)).not.toContain('CITY_SCALE_CONFLICT');
+      if(manual) expect(requests.get(stage)).toContain('"targets":{"government":1,"business":0}');
+      else expect(requests.get(stage)).not.toContain('CITY_INITIAL_SCALE');
+    }
+    await page.reload();
+    await expect(page.getByTestId('story-reader')).toBeVisible();
+    expect((await stored(page)).state).toEqual(completed.state);
+    expect(server.calls).toEqual(['story','entities','variables','world']);
+  });
+}

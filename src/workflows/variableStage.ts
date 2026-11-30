@@ -1,4 +1,3 @@
-import { openingStageSettings } from '../ui/settings/model';
 import { projectTurn } from '../domain/turnProjection';
 import { stageResponses } from '../services/ai/stageResponses';
 import { DataError } from '../domain/common';
@@ -55,16 +54,15 @@ export class VariableStage {
     try {
     const expected = TurnDraftSchema.parse(input.draft);
     return await this.guard.run(expected.saveId, async (attempt) => {
-      const savedSettings = SettingsSchema.parse(input.settings),
+      const settings = SettingsSchema.parse(input.settings),
         config = AiConfigSchema.parse(input.config);
       const secrets = config.channels.map((channel) => input.vault.get(channel.id)).filter(Boolean);
+      if (!(stage === 'entities' ? settings.runtime.useEntityStage : settings.runtime.useVariableStage)) throw new AiError('configuration');
       step = 'load';
       const [state, current] = await Promise.all([
         this.repository.load(expected.saveId),
         this.repository.loadDraft(expected.saveId),
       ]);
-      const settings = openingStageSettings(savedSettings, state);
-      if (!(stage === 'entities' ? settings.runtime.useEntityStage : settings.runtime.useVariableStage)) throw new AiError('configuration');
       attempt.check();
       if (
         !current ||
@@ -180,7 +178,6 @@ export class VariableStage {
                 attempt: draft.executionRevision,
                 storyRevision: draft.storyRevision,
                 errorCode: safe.code,
-                ...(failure instanceof AiError && failure.details?.cityScale ? { cityScale: failure.details.cityScale } : {}),
                 retryable: true,
               },
             ],

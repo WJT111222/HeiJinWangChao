@@ -1942,7 +1942,11 @@
       "origin": "project",
       "treatment": "project-authored",
       "sourcePath": "prompts/creation/worldview.md",
-      "sourceSha256": "b35d31dceb4c5db2bf9529569b6d653919fc45389f97747fb6d0965aae31f8c2"
+      "sourceSha256": "b35d31dceb4c5db2bf9529569b6d653919fc45389f97747fb6d0965aae31f8c2",
+      "adventureValidationRectification": {
+        "notes": "规模作为开局目标，删除冲突标记和额外创作条款。",
+        "sha256": "ea697968acdb8781d99d8bbf5b22491fbac8f292b1840f0c1a6d0f9ac96935cf"
+      }
     },
     "adventure/story.md": {
       "origin": "project",
@@ -1954,13 +1958,21 @@
       "origin": "project",
       "treatment": "project-authored",
       "sourcePath": "prompts/adventure/entities.md",
-      "sourceSha256": "62c9ea504f1c077a18f9e66d2d081e9784a9fb019e8830dcf5be556b06c469c7"
+      "sourceSha256": "62c9ea504f1c077a18f9e66d2d081e9784a9fb019e8830dcf5be556b06c469c7",
+      "adventureValidationRectification": {
+        "notes": "保留客观建档及城市设计，去除额外关系文字匹配要求。",
+        "sha256": "41bd7024535cc08e88c19f72f3718c63d701590e4cfd28450f91ae7b85f66f82"
+      }
     },
     "adventure/variables.md": {
       "origin": "project",
       "treatment": "project-authored",
       "sourcePath": "prompts/adventure/variables.md",
-      "sourceSha256": "1a20b12bbf62d5a42d155505815f1559dc46a2e90af117f181408ae11dcbbd12"
+      "sourceSha256": "1a20b12bbf62d5a42d155505815f1559dc46a2e90af117f181408ae11dcbbd12",
+      "adventureValidationRectification": {
+        "notes": "明确规划材料和实际有效候选的用途。",
+        "sha256": "7d476542e9de8dde4f43acff032d3df5c9e117805e049771b177be4d3667e564"
+      }
     },
     "adventure/world.md": {
       "origin": "project",
@@ -1970,6 +1982,10 @@
       "release11Budget": {
         "notes": "压缩城市因果、计划交接、开局缺项和未接触人物规则的表述，保留实际校验及原始来源。",
         "sha256": "e5993d6f11c261ad9368b8d05adae4069e99afcf5169ac68712659d978e68762"
+      },
+      "adventureValidationRectification": {
+        "notes": "开局仍主动建立城市格局，去除以格局齐备为必需结算条件的表述。",
+        "sha256": "2d7d92f3e55549adfb84be0b8d19da74ecd244175e5a7f1d412109fa1f72bb13"
       }
     }
   },
