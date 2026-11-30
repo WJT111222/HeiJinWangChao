@@ -5,7 +5,8 @@ import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 import { mkdir } from 'node:fs/promises';
 
 const endpoint = 'https://disabled-stage.mock.invalid';
-const guide = [{ group: 'time', subjectHint: 'time:opening', observedFact: JSON.stringify({ startAt: '2015-06-01T08:00:00+08:00', endAt: '2015-06-01T08:03:00+08:00' }) }];
+const openingClock = '2015-06-01T08:03:00+08:00';
+const guide = [{ group: 'time', subjectHint: 'time:opening', observedFact: JSON.stringify({ startAt: '2015-06-01T08:00:00+08:00', endAt: openingClock }) }];
 const narrative = '【旁白】林舟平静地站在门口，望着街边行人。';
 function text(opening: boolean) { return `<正文>${narrative}</正文><短期记忆>林舟观察行人。</短期记忆><变量规划>${JSON.stringify(opening ? guide : [])}</变量规划>`; }
 async function seed(page: Page) {
@@ -65,7 +66,10 @@ async function wire(page: Page, truncated = false) {
       else if(truncated&&stories===2){expect(request.messages.at(-1).content).toContain('【续写】');content=`，望着街边行人。</正文><短期记忆>林舟观察行人。</短期记忆><变量规划>${JSON.stringify(guide)}</变量规划>`;}
       else content=text(stories===1);
     } else if(stage==='entities')content=variableTextEnvelope('<命令></命令>');
-    else if(stage==='variables')content=variableTextEnvelope('<说明>林舟平静地观察行人。</说明><命令>set protagonist.emotionText = "平静"</命令>');
+    else if(stage==='variables'){
+      const openingTime = stories === 1 ? `set worldClock = ${JSON.stringify(openingClock)}\n` : '';
+      content=variableTextEnvelope(`<说明>林舟平静地观察行人。</说明><命令>${openingTime}set protagonist.emotionText = "平静"</命令>`);
+    }
     else {expect(stage).toBe('world');content=JSON.stringify({worldCommands:[],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[]});}
     await route.fulfill({contentType:'application/json',body:JSON.stringify({choices:[{message:{content},finish_reason:finish}]})});
   });return calls;
@@ -78,7 +82,7 @@ test('开局通过真实开关关闭两阶段，连续三章保存、刷新不�
     if(turn>1){await page.locator('#player-input').fill(`继续观察第${turn}次`);await page.getByRole('button',{name:'发送',exact:true}).click();await waitTurn(page,turn);}
     const current=await stored(page);
     expect(current.state.revision).toBe(turn);expect(current.state.journal).toHaveLength(turn);expect(current.state.memories.short).toHaveLength(turn);
-    expect(current.state.worldClock).toBe('2015-06-01T08:03:00+08:00');expect(current.draft.userInput).toBe('');
+    expect(current.state.worldClock).toBe(openingClock);expect(current.draft.userInput).toBe('');
     expect(current.draft.variables).toBeUndefined();expect(current.draft.world).toBeUndefined();
     for(const key of ['protagonist','economy','npc','items','organizations','tasks','events'])expect(current.state[key]).toEqual(initial[key]);
     expect(calls).toEqual(Array(turn).fill('story'));
@@ -92,7 +96,8 @@ test('开局通过真实开关关闭两阶段，连续三章保存、刷新不�
 
 test('只关闭World：变量仍严格执行并正式结算，关闭状态可见',async({page})=>{
   await seed(page);const calls=await wire(page);await switches(page,true,false);await start(page);await waitTurn(page,1);
-  expect(calls).toEqual(['story','entities','variables']);expect((await stored(page)).state.protagonist.emotionText).toBe('平静');
+  expect(calls).toEqual(['story','entities','variables']);
+  expect((await stored(page)).state).toMatchObject({ worldClock: openingClock, protagonist: { emotionText: '平静' } });
   await openStageSwitches(page);await expect(page.locator('.workflow-stages>li').nth(3)).toContainText('已跳过');await shot(page,'variables-only');
 });
 
