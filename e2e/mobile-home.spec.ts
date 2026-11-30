@@ -161,8 +161,38 @@ test('真实 Repository loading 与 listError，刷新恢复，不假冒空列�
  await page.getByRole('button',{name:'刷新列表',exact:true}).click();await expect(page.locator('.mh-error')).toHaveText('存档列表暂时无法访问，请检查浏览器存储权限后重试。原始数据未修改。');await expect(page.locator('.mh-board')).toHaveAccessibleName(/暂停检票/);await shot(page,'list-error-390');await expect(page.getByRole('button',{name:/^开始新游戏/})).toBeEnabled();await expect(page.locator('.mh-empty')).toHaveCount(0);
  await page.evaluate(()=>Reflect.get(window,'restoreList')());await page.getByRole('button',{name:'刷新列表',exact:true}).click();await expect(page.locator('.mh-ticket-wrap')).toHaveCount(6);
 });
-test('Repository 不可用时错误原文保留、创建和票根禁用',async({page})=>{
- await page.addInitScript(()=>{IDBFactory.prototype.open=()=>{throw new DOMException('denied','SecurityError');};});await page.goto('/');await expect(page.locator('.mh-error')).toContainText('本地存档无法打开');await expect(page.getByRole('button',{name:/^开始新游戏/})).toBeDisabled();await expect(page.getByRole('button',{name:'刷新列表'})).toBeDisabled();await shot(page,'repository-disabled-390');
+test('存档连接丢失时只显示一处错误，页内重试可以恢复', async ({ page }) => {
+ await page.addInitScript(() => {
+  const open = IDBFactory.prototype.open;
+  let attempts = 0;
+  IDBFactory.prototype.open = function (...args) {
+   if (args[0] === 'heijinwangchao') {
+    Reflect.set(window, 'saveOpenAttempts', ++attempts);
+    if (attempts <= 3) throw new DOMException('Connection to Indexed Database server lost.', 'UnknownError');
+   }
+   return open.apply(this, args);
+  };
+ });
+ await page.goto('/');
+ const alert = page.getByRole('alert').filter({ hasText: '本地存档无法打开' });
+ const start = page.getByRole('button', { name: /^开始新游戏/ });
+ await expect(alert).toHaveCount(1);
+ await expect(alert).toContainText('请关闭浏览器后重新打开');
+ expect(await page.evaluate(() => Reflect.get(window, 'saveOpenAttempts'))).toBe(3);
+ await expect(start).toBeDisabled();
+ await expect(page.getByRole('button', { name: '刷新列表' })).toBeDisabled();
+ await page.getByText('存档库诊断', { exact: true }).click();
+ await expect(page.locator('.save-database-diagnostics li')).toHaveCount(3);
+ await expect(page.locator('.save-database-diagnostics')).toContainText('UnknownError · Connection to Indexed Database server lost.');
+ await page.screenshot({ path: test.info().outputPath('repository-disabled-390.png') });
+ await page.getByRole('button', { name: '重试', exact: true }).click();
+ await expect(start).toBeEnabled();
+ await expect(alert).toHaveCount(0);
+ expect(await page.evaluate(() => Reflect.get(window, 'saveOpenAttempts'))).toBe(4);
+ await page.getByRole('button', { name: '设置', exact: true }).click();
+ await page.getByRole('button', { name: '超时与重试', exact: true }).click();
+ await page.getByText('存档库诊断', { exact: true }).click();
+ await expect(page.locator('.save-database-diagnostics li')).toHaveCount(3);
 });
 for(const [width,height] of [[375,667],[390,844],[430,932],[750,800],[900,800]])test(`长文本与大量存档 ${width}×${height} 无溢出，底部和设置/公告可达`,async({page})=>{
  await page.setViewportSize({width,height});await seedTickets(page,25,true,true);const before=await rawSnapshot(page);

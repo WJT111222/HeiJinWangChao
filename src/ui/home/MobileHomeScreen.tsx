@@ -16,7 +16,7 @@ import type { BackupStatus } from './backupStatus';
 const BLANK = 'new-life';
 type Props = {
   saves: SaveSummary[]; active?: string; loading: boolean; busy: boolean; blocked: boolean;
-  repository?: SaveRepository; hasDraft: boolean; notice: string; listError: string; notices: ReactNode;
+  repository?: SaveRepository; hasDraft: boolean; notice: string; listError: string; storageOpenNotice?: ReactNode; notices: ReactNode;
   deletion?: SaveSummary; onVoidShown: () => void;
   onCreate: () => void; onOpen: (id:string) => void; onSelect: (id:string) => void;
   onDelete: (save:SaveSummary) => void; onSettings: () => void; onRefresh: () => void;
@@ -63,7 +63,7 @@ function TicketActions({save,selected,repository,disabled,backupExporting=false,
 }
 
 export function MobileHomeScreen(props: Props) {
-  const {saves,active,loading,busy,blocked,repository,hasDraft,notice,listError,deletion,onVoidShown,onCreate,onOpen,onSelect,onDelete,onSettings,onRefresh,notices,onHistory,onImport,onExport,backupExporting,backupOf,noticeAction,backupReminder}=props;
+  const {saves,active,loading,busy,blocked,repository,hasDraft,notice,listError,storageOpenNotice,deletion,onVoidShown,onCreate,onOpen,onSelect,onDelete,onSettings,onRefresh,notices,onHistory,onImport,onExport,backupExporting,backupOf,noticeAction,backupReminder}=props;
   const ordered=useMemo(()=>ticketOrder(saves,active),[saves,active]);
   const [currentKey,setCurrentKey]=useState(()=>ordered[0]?ticketKey(ordered[0]):BLANK);
   const [ghost,setGhost]=useState<{save:SaveSummary;index:number}>();
@@ -125,7 +125,7 @@ export function MobileHomeScreen(props: Props) {
     <div className="mh-hero"><p>MODERN CITY / OPEN WORLD</p><h1>黑金王朝</h1><p>没有既定的终点，只有不断延续的人生。</p></div>
     <div className="mh-board" role="status" aria-live="polite" aria-label={`终点 ${board.dest}，时刻 ${board.time}，${board.status}`}><span className="mh-board-label">终点<b>DEST</b></span><Flaps text={board.dest.padEnd(3,'　')}/><Flaps text={board.time} mono/><span className={`mh-board-status ${board.tone}`}>{board.status}</span></div>
     <div className="mh-meta"><span>车票 <b>{String(saves.length).padStart(2,'0')}</b></span><span>本地保存 · 无需账号</span><span className="mh-spacer"/>{onImport&&<button className="mh-import" disabled={!repository||loading||busy||blocked} onClick={()=>{tear.reset();onImport();}}><span aria-hidden="true">⤓ </span>导入备份</button>}<button disabled={!repository||loading||busy} onClick={()=>{tear.reset();onRefresh();}}>刷新列表</button></div>
-    {loading?<><div className="mh-rail mh-skeletons" aria-hidden="true"><div className="mh-ticket mh-skeleton"/><div className="mh-ticket mh-skeleton"/></div><p className="mh-printer" role="status">正在读取本地存档…</p></>:listError?<p className="mh-error">{listError}</p>:<>
+    {loading?<><div className="mh-rail mh-skeletons" aria-hidden="true"><div className="mh-ticket mh-skeleton"/><div className="mh-ticket mh-skeleton"/></div><p className="mh-printer" role="status">正在读取本地存档…</p></>:listError?(storageOpenNotice || <p className="mh-error">{listError}</p>):<>
       <div className="mh-rail" ref={rail} tabIndex={0} role="region" aria-label="车票栏，左右方向键切换" aria-roledescription="轮播" onKeyDown={event=>{if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();go(index+(event.key==='ArrowRight'?1:-1));}}}
         onPointerDown={()=>{paging.current=false;}} onWheel={()=>{paging.current=false;}}
         onScroll={event=>{if(!paging.current)followScroll(event.currentTarget);}}

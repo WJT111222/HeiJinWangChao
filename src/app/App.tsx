@@ -11,6 +11,8 @@ import type { GameState } from '../domain/state';
 import type { TurnDraft } from '../domain/drafts';
 import { maxBackupEntries } from '../services/storage/backup';
 import { SaveRepository } from '../services/storage/saveRepository';
+import { openSaveDatabase, saveDatabaseOpenMessage } from '../services/storage/saveDatabaseOpen';
+import type { SaveDatabaseOpenDiagnostic } from '../services/storage/saveDatabaseOpen';
 import { imageChange } from '../services/images/library';
 import { theaterChangeKey } from '../services/storage/theaters';
 import { readDocument, writeDocument } from '../services/local/documents';
@@ -28,6 +30,7 @@ import type { Settings } from '../ui/settings/model';
 import type { StoryDifficulty } from '../ui/settings/storyDifficulty';
 import { MobileHomeScreen } from '../ui/home/MobileHomeScreen';
 import { HomeScreen } from '../ui/home/HomeScreen';
+import { SaveDatabaseOpenDiagnostics, SaveDatabaseOpenNotice } from '../ui/home/SaveDatabaseOpenNotice';
 import { BackupImportDialog } from '../ui/home/BackupImportDialog';
 import type { ImportedBackup } from '../ui/home/BackupImportDialog';
 import { canShareFile, shareFile, useBackupExport } from '../ui/home/useBackupExport';
@@ -53,7 +56,6 @@ const GameScreen = lazy(() =>
 type SaveSummary = Awaited<ReturnType<SaveRepository['list']>>[number];
 const selectedKey = 'heijin.selected.v1';
 const listFailure = '存档列表暂时无法访问，请检查浏览器存储权限后重试。原始数据未修改。';
-const openFailure = '本地存档无法打开，请检查浏览器存储权限后刷新重试。';
 const loadFailure = '无法读取此存档。存档可能已删除、版本较新或数据损坏，原始数据未被修改。';
 function orderedSaves(items: SaveSummary[]) {
   return [...items].sort((a, b) => (Date.parse(b.updatedAt ?? '') || 0) - (Date.parse(a.updatedAt ?? '') || 0));
@@ -94,6 +96,9 @@ export function App() {
   const notices = useNotices();
   const [initial] = useState(bootstrap);
   const [repository, setRepository] = useState<SaveRepository>();
+  const [openRequest, setOpenRequest] = useState(0);
+  const [databaseOpenError, setDatabaseOpenError] = useState<string>();
+  const [databaseOpenDiagnostics, setDatabaseOpenDiagnostics] = useState<SaveDatabaseOpenDiagnostic[]>([]);
   const [route, setRoute] = useState(window.location.hash);
   const gameRoute = route.startsWith('#game/');
   const shell = useGameViewport(gameRoute);
@@ -155,36 +160,39 @@ export function App() {
   const backupExport = useBackupExport(repository);
   const backupVersion = useBackupStatusVersion();
   useEffect(() => {
-    let disposed = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     let connection: SaveRepository | undefined;
-    SaveRepository.open(undefined, undefined, () => {
-      if (!disposed) {
+    const open = () => SaveRepository.open(undefined, undefined, () => {
+      if (!signal.aborted) {
         setRepository(undefined);
         setError('其他页面正在升级本机存档库。请刷新本页，载入新版后继续。');
       }
-    })
-      .then((repo) => {
-        connection = repo;
-        if (disposed) repo.close();
-        else {
-          setRepository(repo);
-          if (repo.upgradedFrom) setError('本机存档库已升级，已有数据保留。请刷新其他旧版游戏页面后继续使用。');
-        }
-      })
-      .catch(failure => {
-        if (!disposed) {
-          const message = failure instanceof DataError && ['STORAGE_BLOCKED', 'STORAGE_SCHEMA'].includes(failure.code)
-            ? failure.message : openFailure;
-          setError(message);
-          setListError(message);
-          setLoading(false);
-        }
-      });
+    });
+    void openSaveDatabase(open, signal, diagnostic => {
+      setDatabaseOpenDiagnostics(entries => [...entries.slice(-5), diagnostic]);
+    }).then(repo => {
+      connection = repo;
+      if (signal.aborted) repo.close();
+      else {
+        setRepository(repo);
+        if (repo.upgradedFrom) setError('本机存档库已升级，已有数据保留。请刷新其他旧版游戏页面后继续使用。');
+      }
+    }).catch(failure => {
+      if (signal.aborted) return;
+      setDatabaseOpenError(saveDatabaseOpenMessage(failure));
+      setLoading(false);
+    });
     return () => {
-      disposed = true;
+      controller.abort();
       connection?.close();
     };
-  }, []);
+  }, [openRequest]);
+  function retryDatabaseOpen() {
+    setDatabaseOpenError(undefined);
+    setLoading(true);
+    setOpenRequest(request => request + 1);
+  }
   const settingsDirty = localSettingsDirty || aiSettingsDirty || summarySettingsDirty || variablesDirty || worldbookDirty;
   const onRouteChange = useEffectEvent(() => {
     const nextRoute = window.location.hash;
@@ -280,7 +288,7 @@ export function App() {
   }, [repository, route, gameRoute]);
   function acceptList(items: SaveSummary[]) {
     setSaves(orderedSaves(items)); setListError('');
-    setError(current => [listFailure, openFailure, loadFailure].includes(current) ? '' : current);
+    setError(current => [listFailure, loadFailure].includes(current) ? '' : current);
   }
   function navigate(hash = '') {
     const leave = () => {
@@ -395,7 +403,7 @@ export function App() {
       if (!desktopUi) setDeletedTicket(deleting);
       setSaves(current => current.filter(item => item !== deleting));
       setDeleting(undefined); setSaveNotice('存档及关联草稿、提交回执已删除。');
-      setError(current => [listFailure, openFailure, loadFailure].includes(current) ? '' : current);
+      setError(current => [listFailure, loadFailure].includes(current) ? '' : current);
       if (selected === deleting.storageKey) {
         setSelected('');
         try {
@@ -460,6 +468,9 @@ export function App() {
   const shareAction = shareable && shareable.text === saveNotice
     ? <button className="mh-share" onClick={() => void shareFile(shareable.file)}>分享到…</button> : undefined;
   const active = readableSaves.find((save) => save.saveId === selected) ?? readableSaves[0];
+  const storageOpenNotice = databaseOpenError && <SaveDatabaseOpenNotice message={databaseOpenError}
+    entries={databaseOpenDiagnostics} onRetry={retryDatabaseOpen}/>;
+  const homeLoading = loading && !databaseOpenError;
   // 游戏中由原GameScreen提供唯一维护控制器；设置只是展示，不拥有任务生命周期。
   function requestSettingsClose(afterClose?:()=>void){
     settingsDestination.current=afterClose;
@@ -473,6 +484,7 @@ export function App() {
         ? mobileMenuToggle.current
         : document.querySelector<HTMLElement>('[data-settings-open]')}>
       <SettingsPanel settings={settings} onSave={saveSettings} repository={repository}
+        storageDiagnostics={databaseOpenDiagnostics.length > 0 && <SaveDatabaseOpenDiagnostics entries={databaseOpenDiagnostics}/>}
         variableInstance={loaded?.instance} companion={loaded?.companionProfile}
         variableSaveId={gameRoute ? loaded?.state.saveId : undefined}
         onVariablesDirtyChange={setVariablesDirty}
@@ -524,6 +536,7 @@ export function App() {
           <button onClick={() => setError('')} aria-label="关闭提示">×</button>
         </GlobalFeedback>
       )}
+      {route === '#create' && storageOpenNotice}
       {route === '#create' ? (
         <CreationWizard
           form={form}
@@ -588,27 +601,27 @@ export function App() {
           </Suspense>
         ) : (
           <main className="page">
-            <Empty>{loading ? '正在读取存档…' : '未能打开存档，请返回首页重新选择。'}</Empty>
+            {storageOpenNotice || <Empty>{loading ? '正在读取存档…' : '未能打开存档，请返回首页重新选择。'}</Empty>}
             <button onClick={() => navigate()}>返回存档列表</button>
           </main>
         )
       ) : (
         !desktopUi ? <MobileHomeScreen saves={saves} active={active?.saveId} repository={repository}
-          loading={loading} busy={busy || backupExport.exporting} blocked={settingsOpen || Boolean(deleting) || Boolean(notices.kind) || Boolean(importing)}
+          loading={homeLoading} busy={busy || backupExport.exporting} blocked={settingsOpen || Boolean(deleting) || Boolean(notices.kind) || Boolean(importing)}
           onHistory={setHistorySaveId} onImport={openImport} onExport={save => save.status === 'readable' && void exportBackups([save.saveId])} backupExporting={backupExport.exporting}
           backupOf={backupOf} noticeAction={shareAction} backupReminder={loading ? undefined : backupReminder}
-          hasDraft={hasDraft} notice={saveNotice} listError={listError} notices={<NoticeLinks onOpen={notices.open}/>}
+          hasDraft={hasDraft} notice={saveNotice} listError={databaseOpenError ?? listError} storageOpenNotice={storageOpenNotice} notices={<NoticeLinks onOpen={notices.open}/>}
           deletion={deletedTicket} onVoidShown={()=>setDeletedTicket(undefined)}
           onCreate={()=>{changeForm(form);navigate('create');}} onOpen={openSave} onSelect={selectSave}
           onDelete={requestDelete} onSettings={()=>setSettingsOpen(true)} onRefresh={refreshSaves}/> :
-        <HomeScreen count={saves.length} loading={loading} canCreate={!!repository}
+        <HomeScreen count={saves.length} loading={homeLoading} canCreate={!!repository} storageOpenNotice={storageOpenNotice}
           active={active ? `${active.title} · 保存于 ${dateTime(active.updatedAt)}` : undefined}
           hasDraft={hasDraft} notice={saveNotice} notices={<NoticeLinks onOpen={notices.open} />}
           onCreate={() => { changeForm(form); navigate('create'); }} onContinue={() => active && openSave(active.saveId)}
           onSettings={() => setSettingsOpen(true)} onRefresh={refreshSaves}
           onImport={openImport} onExportAll={() => { setSaveNotice(''); setExportAllError(''); setExportAllOpen(true); }}
           exportAllDisabled={!readableSaves.length || backupExport.exporting} backupReminder={loading ? undefined : backupReminder}>
-          {loading ? <Empty>正在读取本地存档…</Empty> : listError ? <p className="empty err">{listError}</p> : !saves.length ?
+          {homeLoading ? <Empty>正在读取本地存档…</Empty> : databaseOpenError ? null : listError ? <p className="empty err">{listError}</p> : !saves.length ?
             <Empty>还没有开始的人生。<br />创建角色，留下第一份存档。</Empty> : <>
                 {saves.map((save, i) => (
                   <SaveCard key={`${typeof save.storageKey}:${saveKeyText(save.storageKey)}`} save={save} index={i}
