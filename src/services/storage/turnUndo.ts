@@ -21,6 +21,8 @@ const ControlSchema = z.strictObject({
   saveId: IdSchema, epoch: IdSchema,
   records: z.array(DescriptorSchema).max(undoPolicy.maxTurns),
   input: z.string().max(100000), memoryPaused: z.boolean(),
+  // An unreadable legacy note is inert and retained through ordinary control writes.
+  oracleNote: z.unknown().optional(),
   notice: z.enum(['budget', 'quota', 'legacy_write']).optional(),
   lastNpcManagement: z.strictObject({operationId:IdSchema,request:z.string(),managementRevision:CountSchema}).optional(),
   lastUndo: z.strictObject({ operationId: IdSchema, revision: CountSchema, draftTurnId: IdSchema }).optional(),

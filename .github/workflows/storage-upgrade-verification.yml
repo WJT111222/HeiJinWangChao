@@ -1,0 +1,48 @@
+name: 存档升级核心关卡
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/services/storage/**'
+      - 'src/services/images/config.ts'
+      - 'src/services/images/library.ts'
+      - 'src/app/App.tsx'
+      - 'src/ui/home/SaveDatabaseOpenNotice.tsx'
+      - 'e2e/storage-upgrade.browser.ts'
+      - 'src/tests/fixtures/storage-history.json'
+      - 'src/tests/fixtures/storageHistory.ts'
+      - 'scripts/browser/**'
+      - '.github/workflows/storage-upgrade-verification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  storage-upgrades:
+    name: 生产构建历史数据库升级（${{ matrix.browser }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run build
+      - run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }}
+      - name: 五轮验证首次访问和历史升级
+        run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }} --grep '首次打开|saves-3a89994f|旧纸条' --repeat-each=5
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: storage-upgrade-${{ matrix.browser }}-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore

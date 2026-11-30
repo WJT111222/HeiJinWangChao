@@ -1,0 +1,74 @@
+import { IDBFactory } from 'fake-indexeddb';
+import { expect, it, vi } from 'vitest';
+import { savedConfig } from '../services/images/config';
+import { request } from '../services/storage/idb';
+import { SaveRepository, saveDatabaseVersion } from '../services/storage/saveRepository';
+import { WorldbookLibrary } from '../services/storage/worldbookLibrary';
+import { installHistoricalDatabase, storageHistory } from './fixtures/storageHistory';
+
+it('covers every recorded historical structure version in the captured database history', () => {
+  expect([...new Set(storageHistory.filter(item => item.kind === 'saves').map(item => item.version))])
+    .toEqual(Array.from({ length: saveDatabaseVersion }, (_, i) => i + 1));
+  expect(storageHistory.filter(item => item.kind === 'worldbook').map(item => item.version))
+    .toEqual(Array.from({ length: 4 }, (_, i) => i + 1));
+});
+
+it.each(storageHistory.filter(item => item.kind === 'saves'))('upgrades save storage $label and retains historical data', async fixture => {
+  const factory = new IDBFactory();
+  await installHistoricalDatabase(fixture, factory);
+  const repo = await SaveRepository.open(fixture.name, factory);
+  try {
+    const db = await request(factory.open(fixture.name));
+    try {
+      expect(db.version).toBe(saveDatabaseVersion);
+      const sources = fixture.stores;
+      const tx = db.transaction(sources.map(store => store.name));
+      await Promise.all(sources.flatMap(store => store.rows.map(async row => {
+        const { value } = row;
+        // The early Meowssiah preview kept oracleNote embedded. V12 moved it to its own store.
+        const current = await request(tx.objectStore(store.name).get(row.key));
+        if (store.name === 'saveControls' && typeof value === 'object' && value && 'oracleNote' in value) {
+          const { oracleNote, ...control } = value;
+          expect(current).toEqual(control);
+          expect((await repo.readOracleNote('save-a')).note).toEqual(oracleNote);
+        } else {
+          expect(current).toEqual(value);
+        }
+      })));
+      if (fixture.version === 6) {
+        const version = await request(db.transaction('theaterVersions').objectStore('theaterVersions').get('save-a'));
+        expect(version).toEqual(expect.any(String));
+      }
+    } finally { db.close(); }
+    // Physical schema upgrade and save-document migration have separate contracts.
+    const legacySave = fixture.stores.find(store => store.name === 'saves')!.rows[0].value as { schemaVersion: number };
+    if (legacySave.schemaVersion < 10) {
+      expect(await repo.list()).toMatchObject([{ status: 'unreadable', saveId: 'save-a' }]);
+      await expect(repo.load('save-a')).rejects.toMatchObject({ code: 'UNSUPPORTED_VERSION' });
+    } else {
+      expect(await repo.load('save-a')).toMatchObject({ saveId: 'save-a', title: '测试存档' });
+    }
+  } finally { repo.close(); }
+});
+
+it.each(storageHistory.filter(item => item.kind === 'worldbook'))('upgrades worldbook storage $label and keeps its installed release', async fixture => {
+  const factory = new IDBFactory();
+  await installHistoricalDatabase(fixture, factory);
+  const opened = await WorldbookLibrary.open({ name: fixture.name, factory });
+  expect(opened.ok).toBe(true);
+  if (!opened.ok) return;
+  try {
+    expect(await opened.library.listBooks()).toMatchObject({ ok: true, books: [{ title: '历史书库' }] });
+  } finally { opened.library.close(); }
+});
+
+it('reads preferences written by the original image preferences writer', async () => {
+  const fixture = storageHistory.find(item => item.kind === 'images')!;
+  const factory = new IDBFactory();
+  await installHistoricalDatabase(fixture, factory);
+  vi.stubGlobal('indexedDB', factory);
+  try {
+    const config = await savedConfig();
+    expect(config.value.enabled).toBe(true);
+  } finally { vi.unstubAllGlobals(); }
+});

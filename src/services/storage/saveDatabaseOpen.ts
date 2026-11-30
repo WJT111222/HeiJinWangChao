@@ -1,12 +1,31 @@
 import { DataError } from '../../domain/common';
 
-export interface SaveDatabaseOpenDiagnostic {
-  attempt: number;
+interface DatabaseErrorDetails {
   name: string;
   message: string;
 }
 
-function errorDetails(error: unknown) {
+export interface SaveDatabaseUpgradeDiagnostic {
+  oldVersion: number;
+  newVersion: number | null;
+  lastStep: string;
+  transactionError: DatabaseErrorDetails | null;
+  requestError?: DatabaseErrorDetails;
+  exception?: DatabaseErrorDetails;
+  openError: DatabaseErrorDetails;
+}
+
+export interface SaveDatabaseOpenDiagnostic extends DatabaseErrorDetails {
+  attempt: number;
+  upgrade?: SaveDatabaseUpgradeDiagnostic;
+}
+
+export interface UpgradeProgress {
+  step: (name: string) => void;
+  abort: (error: unknown) => void;
+}
+
+export function databaseErrorDetails(error: unknown) {
   if (error instanceof Error || error instanceof DOMException) {
     return { name: error.name, message: error.message };
   }
@@ -17,9 +36,9 @@ function requiresBrowserAction(error: unknown) {
   return error instanceof DataError && (error.code === 'STORAGE_BLOCKED' || error.code === 'STORAGE_SCHEMA');
 }
 
-export function saveDatabaseOpenMessage(error: unknown) {
+export function saveDatabaseOpenMessage(error: unknown, upgrade?: SaveDatabaseUpgradeDiagnostic) {
   if (error instanceof DataError && requiresBrowserAction(error)) return error.message;
-  const { name, message } = errorDetails(error);
+  const { name, message } = upgrade?.transactionError ?? upgrade?.requestError ?? upgrade?.exception ?? databaseErrorDetails(error);
   if (name === 'QuotaExceededError' || /quota exceeded/i.test(message))
     return '本地存档无法打开，浏览器存储空间不足。请释放一些设备空间后重试。';
   if (name === 'SecurityError' || /private (?:browsing|mode)|incognito|inprivate/i.test(message))
@@ -47,7 +66,7 @@ function waitForOpenRetry(ms: number, signal: AbortSignal) {
 const retryDelays = [300, 1000];
 
 export async function openSaveDatabase<T>(
-  open: () => Promise<T>,
+  open: (onUpgradeFailure: (diagnostic: SaveDatabaseUpgradeDiagnostic) => void) => Promise<T>,
   signal: AbortSignal,
   onFailure: (diagnostic: SaveDatabaseOpenDiagnostic) => void,
 ): Promise<T> {
@@ -55,11 +74,12 @@ export async function openSaveDatabase<T>(
   await Promise.resolve();
   for (let attempt = 1; ; attempt++) {
     signal.throwIfAborted();
+    let upgrade: SaveDatabaseUpgradeDiagnostic | undefined;
     try {
-      return await open();
+      return await open(diagnostic => { upgrade = diagnostic; });
     } catch (error) {
       signal.throwIfAborted();
-      onFailure({ attempt, ...errorDetails(error) });
+      onFailure({ attempt, ...(upgrade?.openError ?? databaseErrorDetails(error)), ...(upgrade && { upgrade }) });
       const delay = retryDelays[attempt - 1];
       if (delay === undefined || requiresBrowserAction(error)) throw error;
       await waitForOpenRetry(delay, signal);

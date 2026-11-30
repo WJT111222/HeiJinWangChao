@@ -11,7 +11,7 @@ import { checkDimensions, decode, encode } from './raster';
 export const imageStores = ['imageCollections', 'imageFiles', 'imageJobs', 'imageVersions'] as const;
 export const imageChange = 'heijin.images.changed.v1';
 // An existing V8 may be malformed. Inspect metadata only; creation is restricted to the upgrade transaction.
-export function checkImageStores(db: IDBDatabase, upgrade?: IDBTransaction, createMissing = Boolean(upgrade)) {
+export function checkImageStores(db: IDBDatabase, upgrade?: IDBTransaction, createMissing = Boolean(upgrade), step?: (name: string) => void) {
   function invalid(name: string): never {
     throw new DataError(
       'STORAGE_SCHEMA',
@@ -19,10 +19,14 @@ export function checkImageStores(db: IDBDatabase, upgrade?: IDBTransaction, crea
     );
   }
   if (!createMissing) {
-    for (const name of imageStores) if (!db.objectStoreNames.contains(name)) invalid(name);
+    for (const name of imageStores) {
+      step?.(`${name} · 检查仓库`);
+      if (!db.objectStoreNames.contains(name)) invalid(name);
+    }
   }
   const tx = upgrade ?? db.transaction([...imageStores], 'readonly');
   for (const name of imageStores) {
+    step?.(`${name} · 检查或创建仓库`);
     const compound = name === 'imageJobs' || name === 'imageFiles';
     const keyPath = compound ? ['saveId', 'id'] : null;
     const store = db.objectStoreNames.contains(name)
@@ -30,6 +34,7 @@ export function checkImageStores(db: IDBDatabase, upgrade?: IDBTransaction, crea
       : db.createObjectStore(name, { keyPath });
     if (store.autoIncrement || JSON.stringify(store.keyPath) !== JSON.stringify(keyPath)) invalid(name);
     const checkIndex = (indexName: string, path: string | string[]) => {
+      step?.(`${name}.${indexName} · 检查或创建索引`);
       if (!store.indexNames.contains(indexName)) {
         if (!createMissing) invalid(name + '.' + indexName);
         store.createIndex(indexName, path);

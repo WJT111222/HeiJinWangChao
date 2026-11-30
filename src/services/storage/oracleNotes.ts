@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { IdSchema } from '../../domain/common';
 import { request } from './idb';
+import type { UpgradeProgress } from './saveDatabaseOpen';
 
 export const oracleStore = 'oracleNotes';
 const Note = z.strictObject({ id: z.uuid(), text: z.string().max(100000), once: z.boolean() });
@@ -31,24 +32,29 @@ export async function consumeOracleNote(tx: IDBTransaction, saveId: string, id: 
 }
 
 // This cursor runs inside the exclusive schema upgrade. Both writes roll back on any error.
-export function createOracleStore(db: IDBDatabase, tx: IDBTransaction) {
+export function createOracleStore(db: IDBDatabase, tx: IDBTransaction, progress?: UpgradeProgress) {
+  progress?.step('oracleNotes · 创建仓库');
   const notes = db.createObjectStore(oracleStore, { keyPath: 'saveId' });
+  progress?.step('oracleNotes · 打开旧控制记录游标');
   const scan = tx.objectStore('saveControls').openCursor();
   scan.onsuccess = () => {
-    const cursor = scan.result;
-    if (!cursor) return;
-    if (cursor.value && typeof cursor.value === 'object' && Object.hasOwn(cursor.value, 'oracleNote')) {
-      try {
+    progress?.step('oracleNotes · 迁移旧纸条');
+    try {
+      const cursor = scan.result;
+      if (!cursor) return;
+      if (cursor.value && typeof cursor.value === 'object' && Object.hasOwn(cursor.value, 'oracleNote')) {
         const { oracleNote, ...control } = cursor.value;
-        if (control.saveId !== cursor.primaryKey) throw new Error('纸条与存储主键不匹配');
-        const note = Note.parse(oracleNote);
-        notes.add(Sheet.parse({ saveId: control.saveId, version: crypto.randomUUID(), note, history: [note.text] }));
-        cursor.update(control);
-      } catch {
-        tx.abort();
-        return;
+        const note = Note.safeParse(oracleNote);
+        // Preserve an unreadable or unbound note in its original record for raw recovery.
+        if (control.saveId === cursor.primaryKey && IdSchema.safeParse(control.saveId).success && note.success) {
+          notes.add(Sheet.parse({ saveId: control.saveId, version: crypto.randomUUID(), note: note.data, history: [note.data.text] }));
+          cursor.update(control);
+        }
       }
+      cursor.continue();
+    } catch (error) {
+      if (progress) progress.abort(error);
+      else tx.abort();
     }
-    cursor.continue();
   };
 }

@@ -1,3 +1,4 @@
+import type { UpgradeProgress } from './saveDatabaseOpen';
 import { CountSchema, DataError, IdSchema, requireData } from '../../domain/common';
 import { TheaterRecordSchema, TheaterRoute, TheaterTitle } from '../../domain/theater/record';
 import type { TheaterRecord } from '../../domain/theater/record';
@@ -13,24 +14,37 @@ export type TheaterOwner = { saveId: string; instance: string | null; createdAt:
 export type OpenTheater = { record: TheaterRecord; owner: TheaterOwner };
 export type TheaterCursor = [string, string, string];
 
-export function createTheaterStores(db: IDBDatabase) {
+export function createTheaterStores(db: IDBDatabase, step?: (name: string) => void) {
+  step?.('theaterIndex · 创建仓库');
   const index = db.createObjectStore('theaterIndex', { keyPath: ['saveId', 'id'] });
+  step?.('theaterIndex.recent · 创建索引');
   index.createIndex('recent', ['saveId', 'updatedAt', 'id']);
+  step?.('theaterIndex.saveId · 创建索引');
   index.createIndex('saveId', 'saveId');
+  step?.('theaterBodies · 创建仓库');
   const bodies = db.createObjectStore('theaterBodies', { keyPath: ['saveId', 'id'] });
+  step?.('theaterBodies.saveId · 创建索引');
   bodies.createIndex('saveId', 'saveId');
 }
 
-export function createTheaterVersionStore(tx: IDBTransaction) {
+export function createTheaterVersionStore(tx: IDBTransaction, progress?: UpgradeProgress) {
+  progress?.step('theaterVersions · 创建仓库');
   const versions = tx.db.createObjectStore(theaterVersionStore);
   // Upgrade V6 collections using only their keys. Existing legacy backup marks
   // cannot certify a collection with a version, even if its main revision matches.
+  progress?.step('theaterVersions · 打开旧小剧场游标');
   const cursor = tx.objectStore('theaterIndex').index('saveId').openKeyCursor(null, 'nextunique');
   cursor.onsuccess = () => {
-    const row = cursor.result;
-    if (!row) return;
-    versions.add(crypto.randomUUID(), row.key);
-    row.continue();
+    progress?.step('theaterVersions · 回填旧小剧场版本');
+    try {
+      const row = cursor.result;
+      if (!row) return;
+      versions.add(crypto.randomUUID(), row.key);
+      row.continue();
+    } catch (error) {
+      if (!progress) throw error;
+      progress.abort(error);
+    }
   };
 }
 
