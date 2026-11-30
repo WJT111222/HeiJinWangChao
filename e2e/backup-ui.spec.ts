@@ -186,6 +186,9 @@ test('手机端：车票上导出备份并显示状态，导入直接调起系�
   mobileOnly();
   await seed(page, [{ id: 'save-a', title: '沈砚 · 重庆', turns: 6 }]);
   await expect(page.locator('.mobile-home')).toBeVisible();
+  const ticket = page.getByRole('button', { name: '第 1 张', exact: true });
+  await ticket.click();
+  await expect(ticket).toHaveAttribute('aria-current', 'true');
   await expect(page.locator('.mh-reminder')).toHaveText('有 1 份存档从未备份。清除浏览器数据会丢失进度。');
   await expect(page.locator('.mh-backup').first()).toHaveText('从未备份');
   const downloading = page.waitForEvent('download');

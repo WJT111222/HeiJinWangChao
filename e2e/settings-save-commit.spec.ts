@@ -252,6 +252,7 @@ for (const change of ['删除渠道', '恢复原名'] as const) {
     expect(actual).toEqual({ names: ['a','b'], key: 'fixture-old', session: null, synchronized: true });
     await expect.poll(() => page.evaluate(() => localStorage.getItem('heijin.ai.settings-receipt.v1'))).toBe(marker);
 
+    await page.bringToFront();
     // Both AI pages share the draft and the recovery requirement.
     await aiPage(root, 'routing'); await expect(save).toBeDisabled();
     await aiPage(root, 'channels');
