@@ -155,7 +155,7 @@ export class StoryStage {
         ? { ...draft, storyPartial: { ...draft.storyPartial, writing: confirmedWriting } } : draft;
       if (continuation && !canContinueStory(continuationDraft, settings.prompts.minNarrativeChars))
         throw new DataError('DRAFT_CONFLICT', '这段正文已不能续写，请重新生成。');
-      const retry = !input.freshWorldview && draft.stageStatus.story === 'failed' && Boolean(draft.storyPartial || input.automaticRetry);
+      const retry = !input.freshWorldview && draft.stageStatus.story === 'failed';
       const partial = continuation ? trimIncompleteTag(draft.storyPartial!.text) : '';
       let stream = new StoryStream();
       // 续写：先把已写部分放进显示流；续写开头缓冲到能确定拼接方式，去掉重复后再显示。
@@ -166,8 +166,19 @@ export class StoryStage {
         const shown = preview ? preview.push(delta) : delta;
         return shown ? stream.push(shown) : narrative;
       };
-      const resume = continuation || retry;
-      const lease = await this.repository.prepareWorldview(draft, resume, input.expectedInstance, input.replacementRetry?.pending);
+      let resume = continuation || retry;
+      let lease: StoryWorldview;
+      try {
+        lease = await this.repository.prepareWorldview(draft, resume, input.expectedInstance, input.replacementRetry?.pending);
+      } catch (error) {
+        // Discarding the only fragment can leave an outdated source hash. A new manual
+        // request with no reusable Story text can start afresh after that mismatch.
+        if (!retry || continuation || input.automaticRetry || draft.story || draft.storyPartial ||
+            !(error instanceof AiError) || error.details?.fieldPath !== 'worldbook.unbound') throw error;
+        current();
+        resume = false;
+        lease = await this.repository.prepareWorldview(draft, false, input.expectedInstance);
+      }
       const inspectionId = storyInspections.begin({ saveId: draft.saveId, turnId: draft.turnId,
         baseSaveRevision: draft.baseSaveRevision, basedOnStoryRevision: draft.storyRevision });
       let reasoning = '', inspectionReasoning = '', compatibilityReasoning = '';
