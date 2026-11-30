@@ -4,7 +4,8 @@ const port = process.env.STORAGE_TEST_PORT ?? '5174';
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
-  testMatch: 'storage-upgrade.spec.ts',
+  testDir: '../../e2e',
+  testMatch: 'storage-upgrade.browser.ts',
   retries: 0,
   workers: 2,
   use: { baseURL, trace: 'retain-on-failure' },

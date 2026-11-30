@@ -1,7 +1,7 @@
-import type { Page } from '@playwright/test';
-import { expect, test } from '../../e2e/helpers/test';
-import { saveDatabaseVersion } from '../../src/services/storage/saveRepository';
-import { installHistoricalDatabase, storageHistory, type HistoricalDatabase } from '../../src/tests/fixtures/storageHistory';
+import { type Page, test as firstVisit } from '@playwright/test';
+import { expect, test } from './helpers/test';
+import { saveDatabaseVersion } from '../src/services/storage/saveRepository';
+import { installHistoricalDatabase, storageHistory, type HistoricalDatabase, type HistoricalKey } from '../src/tests/fixtures/storageHistory';
 
 const saveName = 'heijinwangchao';
 
@@ -14,7 +14,7 @@ async function seedDatabase(page: Page, fixture: HistoricalDatabase) {
   await page.evaluate(installHistoricalDatabase, fixture);
 }
 
-function readDatabase(page: Page, { name, store, key }: { name: string; store: string; key: IDBValidKey }) {
+function readDatabase(page: Page, { name, store, key }: { name: string; store: string; key: HistoricalKey }) {
   return page.evaluate(({ name, store, key }) => new Promise<{ version: number; value: unknown }>((resolve, reject) => {
     const open = indexedDB.open(name);
     open.onerror = () => reject(open.error);
@@ -32,8 +32,11 @@ function expectOpenHome(page: Page) {
   return expect(page.getByRole('button', { name: /刷新列表/ })).toBeEnabled();
 }
 
-test('首次打开生产首页时创建空存档库', async ({ page }) => {
+firstVisit('首次打开生产首页时创建空存档库', async ({ page }) => {
+  await page.route('**/api/announcement', route => route.fulfill({ status: 503 }));
   await page.goto('/');
+  await page.getByRole('button', { name: '关闭免责声明' }).click();
+  await page.getByRole('button', { name: '关闭王朝公告' }).click();
   await expect(page.getByRole('button', { name: /开始新游戏/ })).toBeEnabled();
   expect(await readDatabase(page, { name: saveName, store: 'saves', key: 'save-a' }))
     .toEqual({ version: saveDatabaseVersion, value: undefined });
@@ -51,6 +54,15 @@ for (const fixture of storageHistory) {
       const draft = fixture.stores.find(store => store.name === 'drafts')!.rows[0];
       expect(await readDatabase(page, { name: fixture.name, store: 'drafts', key: draft.key }))
         .toEqual({ version: saveDatabaseVersion, value: draft.value });
+      if (fixture.version === 6) {
+        expect(await readDatabase(page, { name: fixture.name, store: 'theaterVersions', key: save.key }))
+          .toEqual({ version: saveDatabaseVersion, value: expect.any(String) });
+      }
+      const legacyControl = fixture.stores.find(store => store.name === 'saveControls')?.rows[0]?.value;
+      if (legacyControl && typeof legacyControl === 'object' && 'oracleNote' in legacyControl) {
+        expect(await readDatabase(page, { name: fixture.name, store: 'oracleNotes', key: save.key }))
+          .toMatchObject({ version: saveDatabaseVersion, value: { note: legacyControl.oracleNote } });
+      }
       return;
     }
 

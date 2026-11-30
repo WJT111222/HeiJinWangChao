@@ -1,4 +1,4 @@
-name: 历史数据库升级
+name: 存档升级核心关卡
 
 on:
   pull_request:
@@ -6,7 +6,12 @@ on:
     paths:
       - 'src/services/storage/**'
       - 'src/services/images/config.ts'
+      - 'src/services/images/library.ts'
+      - 'src/app/App.tsx'
+      - 'src/ui/home/SaveDatabaseOpenNotice.tsx'
+      - 'e2e/storage-upgrade.browser.ts'
       - 'src/tests/fixtures/storage-history.json'
+      - 'src/tests/fixtures/storageHistory.ts'
       - 'scripts/browser/**'
       - '.github/workflows/storage-upgrade-verification.yml'
 
@@ -32,16 +37,8 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
       - run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }}
-      - name: 对照发布基线的升级中止
-        if: github.head_ref == 'fix/indexeddb-upgrade-diagnostics'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          git fetch --depth=1 origin "$BASE_SHA"
-          git worktree add --detach "$RUNNER_TEMP/storage-base" "$BASE_SHA"
-          ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/storage-base/node_modules"
-          (cd "$RUNNER_TEMP/storage-base" && npm run build)
-          STORAGE_BASELINE=1 STORAGE_PREVIEW_ROOT="$RUNNER_TEMP/storage-base" npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }} --grep '旧纸条'
+      - name: 五轮验证首次访问和历史升级
+        run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }} --grep '首次打开|saves-3a89994f|旧纸条' --repeat-each=5
       - uses: actions/upload-artifact@v6
         if: failure()
         with:

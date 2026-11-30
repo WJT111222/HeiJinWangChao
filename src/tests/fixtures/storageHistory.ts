@@ -1,11 +1,14 @@
 import captured from './storage-history.json' with { type: 'json' };
 
+// The captured JSON uses scalar keys and compound array keys.
+export type HistoricalKey = string | number | (string | number)[];
+
 export interface HistoricalStore {
   name: string;
   keyPath: string | string[] | null;
   autoIncrement: boolean;
   indexes: { name: string; keyPath: string | string[]; unique: boolean; multiEntry: boolean }[];
-  rows: { key: IDBValidKey; value: unknown }[];
+  rows: { key: HistoricalKey; value: unknown }[];
 }
 export interface HistoricalDatabase {
   kind: 'saves' | 'worldbook' | 'images';
