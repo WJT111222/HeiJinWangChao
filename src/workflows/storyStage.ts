@@ -166,8 +166,19 @@ export class StoryStage {
         const shown = preview ? preview.push(delta) : delta;
         return shown ? stream.push(shown) : narrative;
       };
-      const resume = continuation || retry;
-      const lease = await this.repository.prepareWorldview(draft, resume, input.expectedInstance, input.replacementRetry?.pending);
+      let resume = continuation || retry;
+      let lease: StoryWorldview;
+      try {
+        lease = await this.repository.prepareWorldview(draft, resume, input.expectedInstance, input.replacementRetry?.pending);
+      } catch (error) {
+        // Discarding the only fragment can leave an outdated source hash. A new manual
+        // request with no reusable Story text can start afresh after that mismatch.
+        if (!retry || continuation || input.automaticRetry || draft.story || draft.storyPartial ||
+            !(error instanceof AiError) || error.details?.fieldPath !== 'worldbook.unbound') throw error;
+        current();
+        resume = false;
+        lease = await this.repository.prepareWorldview(draft, false, input.expectedInstance);
+      }
       const inspectionId = storyInspections.begin({ saveId: draft.saveId, turnId: draft.turnId,
         baseSaveRevision: draft.baseSaveRevision, basedOnStoryRevision: draft.storyRevision });
       let reasoning = '', inspectionReasoning = '', compatibilityReasoning = '';
@@ -293,10 +304,10 @@ export class StoryStage {
             error instanceof AiError && recordedRetryable(error, input.settings)) {
           input.replacementRetry.pending = lease;
         }
-        // An unsuccessful explicit rewrite of an uncredited V10 fragment must leave its only copy intact.
-        const keepLegacyPartial = !continuation && draft.storyPartial && !draft.storyPartial.writing;
+        // A failed replacement must not rebind the old fragment to the replacement's worldview.
+        const keepPartial = !continuation && draft.storyPartial && (input.freshWorldview || !draft.storyPartial.writing);
         // 已有可用正文时重新生成失败，保留原正文，不把草稿标为失败。
-        if (!saving && (!consent || consent.sent) && !recovery && !keepLegacyPartial && !(draft.story && draft.stageStatus.story === 'ready')
+        if (!saving && (!consent || consent.sent) && !recovery && !keepPartial && !(draft.story && draft.stageStatus.story === 'ready')
           && input.onFailureSaved && error instanceof AiError && error.code !== 'cancelled'
           && !isContinuationDeliveryUnknown(error)
           && !(draft.story && (usesSpreset(presetSelection) || error.details?.storyRule === 'narrative_empty'
@@ -307,7 +318,7 @@ export class StoryStage {
           const failed = TurnDraftSchema.parse({
             ...draft, draftRevision: draft.draftRevision + 1,
             storyPartial: storyPartialAfterFailure(draft, error, continuation, secrets) ??
-              (input.automaticRetry && draft.storyPartial?.storyRevision === draft.storyRevision ? draft.storyPartial : undefined),
+              (draft.storyPartial?.storyRevision === draft.storyRevision ? draft.storyPartial : undefined),
             stageStatus: { ...draft.stageStatus, story: 'failed' },
             failures: [...draft.failures, { stage: 'story', attempt: previousAttempt + 1,
               storyRevision: draft.storyRevision, errorCode: error.code, retryable: recordedRetryable(error, input.settings) }],
@@ -340,7 +351,6 @@ export function storyError(error: unknown): string {
     return error.code === 'STORY_BUSY'
       ? '此存档已有阶段请求，请等待或取消。'
       : '存档或草稿版本已变化，本次结果未保存。请重新读取存档。';
-  if (error instanceof DataError && error.code === 'ALL_UPDATES_ISOLATED') return error.message;
   if (error instanceof DataError && error.code === 'LEGACY_RECOVERY_STAGES')
     return '结算旧通知需要启用变量管理和动态世界。';
   if (error instanceof DataError && error.code === 'LEGACY_RECOVERY_RECEIPT')

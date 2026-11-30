@@ -18,8 +18,9 @@ async function seed(page: Page, stage: 'variables' | 'world', deepseekV4?: { str
     const [{ SaveRepository }, { worldState, worldDraft }, { defaultSettings, settingsKey }, { newChannel, defaultAiConfig, saveAiConfig }, { CredentialVault }, { createTurnDraft }] = await Promise.all(paths.map(p => import(p)));
     const repo = await SaveRepository.open(); await repo.create(worldState());
     const mode = deepseekV4 ? 'opening' : 'regular';
-    await repo.saveDraft(createTurnDraft('save-a', 0, 'turn-a', mode, '', true, true, false), null);
-    await repo.saveDraft(worldDraft(false, mode), 0);
+    const initial = createTurnDraft('save-a', 0, 'turn-a', mode, '', true, true, false);
+    await repo.saveDraft(initial, null);
+    await repo.saveDraft(worldDraft(false, mode), 0, undefined, initial, await repo.prepareWorldview(initial, false));
     if (stage === 'world') await repo.saveDraft({ ...worldDraft(true), draftRevision: 2 }, 1);
     repo.close();
     const settings = defaultSettings(); settings.runtime.useEntityStage = false;

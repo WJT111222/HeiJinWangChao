@@ -53,7 +53,7 @@ async function makeModel() {
   } finally { rmSync(directory, { recursive: true, force: true }); }
 }
 
-type Mode = 'success' | 'deny-preflight' | 'opaque' | 'reset';
+type Mode = 'success' | 'deny-preflight' | 'opaque' | 'reset' | 'reset-then-success';
 type Model = Awaited<ReturnType<typeof makeModel>>;
 function barrier() {
   let resolve!: () => void;
@@ -92,7 +92,7 @@ export const test = base.extend<{ network: ReturnType<typeof capture> & { serveR
       const digest = createHash('sha256');
       for await (const chunk of req) digest.update(chunk);
       log.modelPosts.push(digest.digest('hex'));
-      if (log.mode === 'reset') { req.socket.destroy(); return; }
+      if (log.mode === 'reset' || (log.mode === 'reset-then-success' && log.modelPosts.length === 1)) { req.socket.destroy(); return; }
       if (log.mode !== 'opaque') res.setHeader('Access-Control-Allow-Origin', 'http://127.0.0.1:5174');
       res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(completion));
     });

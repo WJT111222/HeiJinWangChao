@@ -21,7 +21,8 @@ async function seed(page: Page, mode: Mode) {
       const next = mode === 'storyFailed'
         ? { ...bound, stageStatus: { ...bound.stageStatus, story: 'failed' }, failures: [{ stage: 'story', attempt: 1, storyRevision: 0, errorCode: 'authorization', retryable: false }] }
         : { ...bound, story: { ...draft.story, turnKind: 'regular' }, storyRevision: 1, stageStatus: { ...bound.stageStatus, story: 'ready' } };
-      await repo.saveDraft(TurnDraftSchema.parse({ ...next, draftRevision: bound.draftRevision + 1 }), bound.draftRevision);
+      await repo.saveDraft(TurnDraftSchema.parse({ ...next, draftRevision: bound.draftRevision + 1 }),
+        bound.draftRevision, undefined, bound, await repo.prepareWorldview(bound, false));
     }
     repo.close();
   }, mode);

@@ -119,6 +119,7 @@ function isolationGroups<T>(units: readonly UpdateUnit<T>[]) {
 
 function reason(error: AiError): SkippedUpdate['reason'] {
   const detail = String(error.details?.worldRule ?? error.details?.domainRule ?? '');
+  if (detail === 'entity_dependency') return 'dependency';
   if (error.code === 'variable_text_syntax') return 'syntax';
   if (/time|clock/u.test(detail) || error.code === 'time_data' || error.code === 'time_preflight') return 'time';
   if (/permission|ownership/u.test(detail) || error.code === 'permission') return 'permission';

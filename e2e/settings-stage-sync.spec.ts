@@ -2,6 +2,7 @@ import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 
 async function settings(page: Page, category: string) {
+  await page.bringToFront();
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).first().click();
   const dialog = page.getByRole('dialog', { name: '设置', exact: true });
@@ -37,6 +38,7 @@ test('跨标签保存叙事视角不会重新打开另一页关闭的动态世�
   await b.getByRole('button', { name: '保存记忆设置' }).click();
   await expect(b.getByText('记忆设置已保存', { exact: false })).toBeVisible();
 
+  await page.bringToFront();
   await category(a, '外观与提示音');
   await page.getByRole('button', { name:'保留草稿并前往' }).click();
   await a.getByRole('radio', { name: /^日间/ }).check();
@@ -85,6 +87,7 @@ test('跨标签保存叙事视角不会重新打开另一页关闭的动态世�
     memory: { immediateWindowSize: 15 },
     display: { appearance: 'day' },
   });
+  await other.bringToFront();
   await category(b, '超时与重试');
   await expect(b.getByLabel('请求超时（秒）')).toHaveValue('150');
   await category(b, '生成阶段');

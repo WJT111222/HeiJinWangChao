@@ -56,7 +56,9 @@ async function mock(page:Page) {
         ];
       } else if(control.failWorld) {
         control.failWorld=false;
-        blank.eventCommands=[{type:'SaveEvent',commandId:'bad-actor',event:{...ctx.OFFSCREEN_STATE.events.contact,sourceTurnIds:[turnId],actorRefs:[{kind:'npc',id:'missing-npc'}]},evidence:'模型提出了一项事件更新。'}];
+        // An invalid envelope fails the stage. A single invalid command can be isolated and settled.
+        await route.fulfill({ json: { choices: [{ message: { content: '{"worldCommands":"invalid"}' }, finish_reason: 'stop' }] } });
+        return;
       } else if(turn===3) {
         const current=ctx.OFFSCREEN_STATE.events.contact;
         expect(current.protagonistEntry.status).toBe('declined');
@@ -94,7 +96,7 @@ test('World失败与刷新不消费入场，恢复只请求World并原子确认�
   await page.getByRole('button',{name:'自动生成开局',exact:true}).click();await settled(page);
   const before=(await stored(page)).state;server.control.failWorld=true;
   await page.getByLabel('你的行动',{exact:true}).fill('接听电话');await page.getByRole('button',{name:'发送',exact:true}).click();
-  await expect(page.getByRole('alert')).toBeVisible();let data=await stored(page);
+  await expect(page.getByRole('region',{name:'四阶段工作流'}).getByRole('status')).toContainText('场外与网络生成失败');let data=await stored(page);
   expect(data.state).toEqual(before);expect(data.draft.story.narrative).toContain(cue);expect(data.draft.variables.validation).toBe('validated');expect(data.draft.world).toBeUndefined();
   expect(server.calls).toHaveLength(6);await page.reload();await openGameTools(page);expect(server.calls).toHaveLength(6);
   await page.getByRole('button',{name:'继续未完成阶段',exact:true}).click();

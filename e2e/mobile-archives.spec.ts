@@ -15,7 +15,7 @@ for(const [width,height] of [[375,667],[390,844],[430,932],[392,420],[900,800]])
  await page.setViewportSize({width,height});await seedMobileArchives(page);const before=await storedArchives(page),verify=await readonly(page);
  for(const name of ['NPC','势力组织','地图','物品栏','世界事件','历史时间轴','记忆']){
   const paper=await openArchive(page,name);await expect(paper).toHaveCSS('background-color','rgb(228, 220, 202)');await expect(paper).toHaveAttribute('aria-modal','true');await archiveFits(page);
-  const rect=(await paper.boundingBox())!;expect(rect.y).toBeGreaterThanOrEqual(9);expect(rect.y+rect.height).toBeLessThanOrEqual(height+1);
+  await expect.poll(async()=>{const rect=await paper.boundingBox();return rect!==null&&rect.y>=9&&rect.y+rect.height<=height+1;}).toBe(true);
   if(name==='地图')await expect(paper.locator('.map-zone')).toHaveCount(1);
   if(name==='物品栏')await expect(paper.locator('.inventory-tile')).toHaveCount(9);
   if(width===390||width===392)await shot(page,`${name}-${width}x${height}`);

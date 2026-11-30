@@ -60,8 +60,9 @@ test('实际处理器与父游戏的存档、草稿、凭证和网络隔离', as
       denied(() => sessionStorage.getItem('c2-test-only')), denied(() => document.cookie)];
   })).toEqual([true, true, true, true]);
   const closed = worker.waitForEvent('close');
+  const detached = page.waitForEvent('framedetached', { predicate: removed => removed === frame });
   await page.evaluate(() => window.dispatchEvent(new Event('dispose-c2')));
-  await closed;
+  await Promise.all([closed, detached]);
   expect(frame.isDetached()).toBe(true);
   const after = await page.evaluate(async saveId => {
     const { SaveRepository } = await import('/src/services/storage/saveRepository.ts' as string);

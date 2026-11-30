@@ -4,7 +4,7 @@ import { openWorkflowDiagnostics, openSettings } from './helpers/gameLayout';
 import { setup, plan, calls, data, closeError, send, button, stopped, record, snapshot, oldOptions } from './helpers/actionRecovery';
 const cases = [
     ['500', ['server', 'server']],
-    ['500-auto', ['server']],
+    ['500-auto', ['server', 'server']],
     ['401', ['authorization']],
     ['429', ['rate_limit']],
     ['invalid', ['invalid_output']],
@@ -18,12 +18,13 @@ const cases = [
 for (const [mode, errorCodes] of cases)
     test(`A ${mode}: inspect stopped state and explicit resend`, async ({ page }, info) => {
         await setup(page, true, ['silence', 'timeout'].includes(mode) ? 5 : 30);
-        // Exercise both documented HTTP 500 policies. The legacy direct-only case retries once.
-        if (mode === '500') {
-            await page.evaluate(async () => {
+        const directHttp500 = mode === '500' || mode === '500-auto';
+        // A confirmed upstream HTTP 500 triggers the existing stage retry in both relay settings.
+        if (directHttp500) {
+            await page.evaluate(async relayMode => {
                 const modulePath = '/src/services/ai/corsRelay.ts';
-                (await import(modulePath)).setRelayMode('off');
-            });
+                (await import(modulePath)).setRelayMode(relayMode);
+            }, mode === '500' ? 'off' : 'auto');
         }
         const relayRequests: string[] = [];
         page.on('request', request => {
@@ -66,12 +67,12 @@ for (const [mode, errorCodes] of cases)
         expect(await data(page)).toEqual(beforeView);
         expect(await calls(page)).toEqual(beforeCalls);
         await expect(page.getByRole('button', { name: '发送', exact: true })).toBeEnabled();
-        expect((await calls(page)).length).toBe(mode === '500' ? 2 : 1);
+        expect((await calls(page)).length).toBe(directHttp500 ? 2 : 1);
         await plan(page, 'ok');
         await send(page, '改去书店看看');
         await expect.poll(async () => (await data(page)).state.turnNumber,{timeout:20_000}).toBe(2);
         await expect(button(page)).toHaveAttribute('data-kind', 'idle');
-        expect((await calls(page)).map(c => c.stage)).toEqual([...(mode === '500' ? ['story', 'story'] : ['story']), 'story', 'entities', 'variables', 'world']);
+        expect((await calls(page)).map(c => c.stage)).toEqual([...(directHttp500 ? ['story', 'story'] : ['story']), 'story', 'entities', 'variables', 'world']);
         expect(relayRequests).toEqual([]);
     });
 for (const stage of ['variables', 'world'])
@@ -222,7 +223,8 @@ test('reference-only old options, shortcuts and no fabricated options preserve b
     // not an authorization to replace the already bound Story/Variables action.
     await page.evaluate(async () => { const p = '/src/services/storage/saveRepository.ts', dp = '/src/domain/drafts.ts', { SaveRepository } = await import(p), { rerollStory } = await import(dp), r = await SaveRepository.open(); try {
         const d = await r.loadDraft('save-a');
-        await r.saveDraft(rerollStory(d, { ...d.story, actionOptions: undefined }), d.draftRevision);
+        const next = rerollStory(d, { ...d.story, actionOptions: undefined });
+        await r.saveDraft(next, d.draftRevision, undefined, d, await r.prepareWorldview(d, false));
     }
     finally {
         r.close();

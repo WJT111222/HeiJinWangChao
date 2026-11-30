@@ -157,7 +157,7 @@ test('同批新建接触者和无权限更新：草稿保留有效名单，一�
   expect(server.calls).toEqual(['story','entities','variables','world']);
 });
 
-test('隔离建档后：World 依赖阻止正式结算，刷新后只补 World', async ({page}) => {
+test('隔离建档后：World 丢掉依赖命令并照常结算', async ({page}) => {
   await seed(page);
   const server = await mock(page);
   const before = await stored(page);
@@ -166,23 +166,18 @@ test('隔离建档后：World 依赖阻止正式结算，刷新后只补 World',
   server.control.world = JSON.stringify({worldCommands:[{type:'UpdateNpc', commandId:'visit-again', evidence:'合成资料',
     npcId:'visitor', expectedRevision:0, changes:{healthText:'良好'}}], taskCommands:[], eventCommands:[], visibleHooks:[], unresolved:[]});
   await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
-  await expect.poll(async () => (await stored(page)).draft.stageStatus.world).toBe('failed');
-  const failed = await stored(page);
-  expect(failed.state).toEqual(before.state);
-  expect(failed.draft.entities.contactedNpcIds).toEqual([]);
-  expect(failed.draft.entities.result.rejectedSuggestions).toContainEqual({reason:'实体建档已隔离',reference:'visitor'});
-  expect(failed.draft.world).toBeUndefined();
-  await page.reload();
-  await openGameTools(page);
-  expect(await stored(page)).toEqual(failed);
-  server.control.world = undefined;
-  await page.getByRole('button',{name:'继续未完成阶段',exact:true}).click();
   await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(before.state.turnNumber + 1);
   const saved = await stored(page);
   expect(saved.state.revision).toBe(before.state.revision + 1);
   expect(saved.state.npc.visitor).toBeUndefined();
   expect(saved.state.npc.scene.healthText).toBe('精神良好');
-  expect(server.calls).toEqual(['story','entities','variables','world','world']);
+  const diagnostics = saved.state.journal.at(-1).settlement;
+  expect(diagnostics.entities).toMatchObject({ accepted: 1, skipped: [{ commandIndex: 0 }] });
+  expect(diagnostics.world).toMatchObject({ accepted: 0, skipped: [{ commandIndex: 0, reason: 'dependency' }] });
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.reload();
+  expect(await stored(page)).toEqual(saved);
+  expect(server.calls).toEqual(['story','entities','variables','world']);
 });
 
 for (const stream of [false, true]) {
@@ -215,24 +210,22 @@ for (const stream of [false, true]) {
     await page.getByLabel('你的行动', {exact:true}).fill('继续在街边用餐');
     const submit = page.getByRole('button', {name:'发送',exact:true});
     await submit.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
-    await expect.poll(async () => (await stored(page)).draft.stageStatus.variables, {timeout:15_000}).toBe('failed');
-    const failed = await stored(page);
-    expect(failed.state).toEqual(first.state);
-    expect(failed.draft.variables).toBeUndefined();
-    expect(failed.draft.entities?.result).toMatchObject({commands:[],settlement:{accepted:0,skipped:[{commandIndex:0}]}});
-    expect(server.calls).toEqual(['story','entities','variables','world','story','entities','variables']);
-    await page.reload();
-    await openGameTools(page);
-    expect(await stored(page)).toEqual(failed);
-    server.control.variables = undefined;
-    await page.getByRole('button',{name:'继续未完成阶段',exact:true}).click();
     await expect.poll(async () => (await stored(page)).state.turnNumber, {timeout:15_000}).toBe(2);
     const saved = await stored(page);
     expect(saved.state.revision).toBe(first.state.revision + 1);
     expect(saved.state.locations['private-place']).toBeUndefined();
-    expect(saved.state.economy.cash).toBe(first.state.economy.cash - 3000);
-    expect(server.calls).toEqual(['story','entities','variables','world','story','entities','variables','variables','world']);
-    expect(server.variableStreaming).toEqual([stream,stream,stream]);
+    expect(saved.state.protagonist.locationId).toBe(first.state.protagonist.locationId);
+    expect(saved.state.protagonist.emotionText).toBe('安心');
+    expect(saved.state.economy.cash).toBe(first.state.economy.cash);
+    expect(saved.state.journal.at(-1).settlement).toMatchObject({
+      entities: { accepted: 0, skipped: [{ commandIndex: 0 }] },
+      variables: { accepted: 1, skipped: [{ commandIndex: 1, reason: 'dependency' }] },
+    });
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.reload();
+    expect(await stored(page)).toEqual(saved);
+    expect(server.calls).toEqual(['story','entities','variables','world','story','entities','variables','world']);
+    expect(server.variableStreaming).toEqual([stream,stream]);
     expect(relayed).toEqual([]);
   });
 }
@@ -499,7 +492,7 @@ test('普通回合天气与环境结算后重载，下一次 Story 使用已保�
   expect(server.calls).toEqual(['story', 'entities', 'variables', 'world', 'story', 'entities', 'variables', 'world', 'story', 'entities', 'variables', 'world']);
 });
 
-test('后宫 Variables 开局登记、下一轮非法双正宫拒绝；刷新保留且没有第四次调用',async({page})=>{
+test('后宫 Variables 开局登记、下一轮隔离非法双正宫更新并结算',async({page})=>{
   await seed(page);const server=await mock(page);
   const person=(id:string)=>'set npc['+id+'] = '+JSON.stringify({kind:'ordinary',identityKey:'identity-'+id,name:'家庭成员'+id,
     age:26,gender:'female',aliases:[],skills:[],onScene:true,locationId:'chongqing',affinity:20,relationshipText:'共同生活',memories:[],knownInformation:[]});
@@ -515,13 +508,15 @@ test('后宫 Variables 开局登记、下一轮非法双正宫拒绝；刷新保
   server.control.variables='<命令>\n'+changes([{op:'score',npcId:'family-b',from:70,to:100,reason:'合成无效候选'}])+'\n</命令>';
   await page.getByLabel('你的行动',{exact:true}).fill('继续商议安排');
   await page.getByRole('button',{name:'发送',exact:true}).click();
-  await expect(page.getByText(/本回合的?候选更新全部被隔离/u).first()).toBeAttached();
-  const stopped=await stored(page);
-  expect(stopped.state).toEqual(before);
-  expect(stopped.draft.entities.result.settlement).toMatchObject({accepted:0,skipped:[{group:'entities'}]});
-  expect(stopped.draft.story.narrative).toContain('第2幕');
+  await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(before.turnNumber + 1);
+  const saved = await stored(page);
+  expect(saved.state.revision).toBe(before.revision + 1);
+  expect(saved.state.harem).toEqual(before.harem);
+  expect(saved.state.journal.at(-1).settlement.entities).toMatchObject({accepted:0,skipped:[{group:'entities'}]});
+  expect(saved.state.journal.at(-1).story.narrative).toContain('第2幕');
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await page.reload();
-  expect(await stored(page)).toEqual(stopped);
+  expect(await stored(page)).toEqual(saved);
   expect(server.calls).toEqual(['story','entities','variables','world','story','entities','variables','world']);
 });
 

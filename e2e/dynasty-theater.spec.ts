@@ -318,11 +318,13 @@ test('备份标记跟随小剧场，另一标签的存档馆即时刷新，V2 �
     }
     const badge = library.locator(isMobile ? '.mh-backup' : '.save-card .backup-line').first();
     const download = async () => {
+      await library.bringToFront();
       const event = library.waitForEvent('download');
       await library.getByRole('button', { name: '导出备份', exact: true }).first().click();
       const file = await (await event).path();
       if (!file) throw new Error('备份未下载');
       await expect(badge).toHaveText('已备份 · 今天');
+      await page.bringToFront();
       return file;
     };
     await expect(badge).toHaveText('从未备份');
@@ -362,6 +364,7 @@ test('备份标记跟随小剧场，另一标签的存档馆即时刷新，V2 �
     await expect(panel.getByText('档案尚空')).toBeVisible();
     await expect(badge).toHaveText('备份后小剧场有变动');
 
+    await library.bringToFront();
     const importButton = library.getByRole('button', { name: '导入备份', exact: true });
     if (isMobile) {
       const chooser = library.waitForEvent('filechooser');

@@ -258,6 +258,7 @@ test('自定义职业、跳过同伴，多存档选择切换与确认删除', as
   await expect(cards).toHaveCount(2);
   async function actionsFor(title: string) {
     if (!mobile) return cards.filter({ hasText: title });
+    await expect(page.getByRole('article', { name: title })).toHaveCount(1);
     const index = await cards.evaluateAll((rows, name) => rows.findIndex(row => row.getAttribute('aria-label')?.includes(name)), title);
     expect(index).toBeGreaterThanOrEqual(0);
     await page.getByRole('button', { name: new RegExp('^第 ' + (index + 1) + ' 张') }).click();

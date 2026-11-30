@@ -40,7 +40,7 @@ test('NPC新字段与休眠档案真实持久化、刷新及原子撤回；零�
   expect(calls).toEqual([]);
 });
 
-test('V6旧档不可读且原样保留；V10档上旧RetireNpc拒绝，刷新不删档案', async ({ page }) => {
+test('V6旧档不可读且原样保留；V11档上旧RetireNpc拒绝，刷新不删档案', async ({ page }) => {
   const calls: string[] = [];
   await page.route('https://**/*', route => { calls.push(route.request().url()); return route.abort(); });
   await page.goto('/');
@@ -66,7 +66,7 @@ test('V6旧档不可读且原样保留；V10档上旧RetireNpc拒绝，刷新不
     await put(state);
     return { status, loadError };
   });
-  expect(legacyChecked.status).toBe('unreadable'); expect(legacyChecked.loadError).toContain('只支持 V10 存档');
+  expect(legacyChecked.status).toBe('unreadable'); expect(legacyChecked.loadError).toContain('仅支持 V10、V11 存档');
   await page.goto('/#game/save-a'); await page.reload(); await expect(page.locator('.game-layout')).toBeVisible();
   const current = (await stored(page)).state;
   expect(current.schemaVersion).toBe(11); expect(current.initialCompanionId).toBe('npc-a'); expect(current.contactNpcIds).toEqual(['npc-a']);

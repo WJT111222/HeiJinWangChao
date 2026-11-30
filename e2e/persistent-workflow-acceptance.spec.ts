@@ -34,7 +34,8 @@ async function setup(page: Page, mode: 'variables' | 'world' | 'failed') {
       if (mode === 'failed') {
         await repo.saveDraft(TurnDraftSchema.parse({ ...bound, draftRevision: bound.draftRevision + 1,
           stageStatus: { ...bound.stageStatus, story: 'failed' }, failures: [{ stage: 'story', attempt: 1,
-            storyRevision: 0, errorCode: 'authorization', retryable: false }] }), bound.draftRevision);
+            storyRevision: 0, errorCode: 'authorization', retryable: false }] }),
+          bound.draftRevision, undefined, bound, await repo.prepareWorldview(bound, false));
       } else {
         const ready = await completeDraft(repo, { variables,
           narrative: '主角在街边观察了十分钟，继续自己的行程。', summary: '观察街道',

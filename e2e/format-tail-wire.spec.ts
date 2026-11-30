@@ -2,14 +2,13 @@ import { test, expect } from './helpers/test';
 import { inlineRecoveryNarrative } from '../src/tests/fixtures/storyRecovery';
 
 test('三阶段真实出站提醒可在正式React检查器读取，原生请求体与独立上下文完整且不写存档', async ({ page }, info) => {
-  const requests: { messages: { role: string; content: string }[] }[] = [];
+  const requests: { model: string; messages: { role: string; content: string }[] }[] = [];
   await page.route('https://**', route => route.abort());
   await page.route('**/mock-ai/**', async route => {
     const body = route.request().postDataJSON(); requests.push(body);
-    const tail = body.messages.at(-1).content;
-    const content = tail.includes('<短期记忆>')
+    const content = body.model === 'mock-story'
       ? `<正文>${inlineRecoveryNarrative}</正文><短期记忆>主角核对笔记。</短期记忆><变量规划>[]</变量规划><行动选项>继续核对\n看看周围\n留在原处</行动选项>`
-      : tail.includes('<命令>') ? '<thinking>确认没有新增变化。</thinking><说明></说明><命令></命令>'
+      : body.model === 'mock-scene' ? '<thinking>确认没有新增变化。</thinking><说明></说明><命令></命令>'
         : JSON.stringify({ worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [] });
     await route.fulfill({ json: { choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 42, completion_tokens: 7, total_tokens: 49 } } });
   });
@@ -23,15 +22,19 @@ test('三阶段真实出站提醒可在正式React检查器读取，原生请求
   });
   await page.goto('/#game/format-tail-ui'); await expect(page.locator('.game-layout')).toBeVisible();
   const stateUnchanged = await page.evaluate(async () => {
-    const paths = ['/src/services/storage/saveRepository.ts','/src/services/ai/runtime.ts','/src/services/ai/configuration.ts','/src/services/ai/credentials.ts','/src/ui/settings/model.ts','/src/domain/drafts.ts'];
-    const [{ SaveRepository }, { runStageRequest }, { newChannel, defaultAiConfig, saveAiConfig }, { CredentialVault }, { defaultSettings }, { rerollStory }] = await Promise.all(paths.map(path => import(path)));
+    const paths = ['/src/services/storage/saveRepository.ts','/src/services/ai/runtime.ts','/src/services/ai/configuration.ts','/src/services/ai/credentials.ts','/src/ui/settings/model.ts','/src/domain/drafts.ts','/src/services/worldbook/mainWorldview.ts'];
+    const [{ SaveRepository }, { runStageRequest }, { newChannel, defaultAiConfig, saveAiConfig }, { CredentialVault }, { defaultSettings }, { rerollStory }, { loadMainWorldview }] = await Promise.all(paths.map(path => import(path)));
     const config = defaultAiConfig(), channel = newChannel(); channel.baseUrl = `${location.origin}/mock-ai/v1`; channel.defaultModel = 'mock-format-tail';
-    config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: '' }; saveAiConfig(localStorage, config);
+    config.channels = [channel];
+    config.routes.story = { channelId: channel.id, modelId: 'mock-story' };
+    config.routes.variables = { mode: 'independent', channelId: channel.id, modelId: 'mock-scene' };
+    config.routes.world = { mode: 'independent', channelId: channel.id, modelId: 'mock-world' };
+    saveAiConfig(localStorage, config);
     const vault = new CredentialVault(sessionStorage, localStorage); vault.set(channel.id, 'fictional-wire-ui-key');
     const repo = await SaveRepository.open();
     try {
       const before = await repo.loadGame('format-tail-ui'), settings = defaultSettings();
-      const input = { state: before.state, draft: before.draft, settings, mode: 'opening', userInput: '' };
+      const input = { state: before.state, draft: before.draft, settings, mode: 'opening', userInput: '', worldview: await loadMainWorldview() };
       const story = await runStageRequest({ ...input, stage: 'story' }, config, vault, { stream: false });
       input.draft = rerollStory(before.draft, story.result);
       await runStageRequest({ ...input, stage: 'variables' }, config, vault, { stream: false });
@@ -39,7 +42,7 @@ test('三阶段真实出站提醒可在正式React检查器读取，原生请求
       return JSON.stringify(await repo.loadGame('format-tail-ui')) === JSON.stringify(before);
     } finally { repo.close(); }
   });
-  expect(stateUnchanged).toBe(true); expect(requests).toHaveLength(3);
+  expect(stateUnchanged).toBe(true); expect(requests.map(request => request.model)).toEqual(['mock-story', 'mock-scene', 'mock-world']);
   for (const body of requests) {
     expect(body.messages.at(-1)).toMatchObject({ role: 'user', content: expect.stringContaining('【最终格式提醒】') });
     const context = body.messages.filter(message => /^<GAME_CONTEXT>\n[\s\S]*\n<\/GAME_CONTEXT>$/.test(message.content));

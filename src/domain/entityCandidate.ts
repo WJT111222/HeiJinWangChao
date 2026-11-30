@@ -1,4 +1,4 @@
-import { EntityDependencyError } from './entityDependencyError';
+import { EntityDependencyError, type EntityDependencyReason } from './entityDependencyError';
 import { participants } from './phoneChat';
 import { chatBase } from './phone';
 import { worldTaskNpcAllowed } from './npc/worldAccess';
@@ -132,19 +132,19 @@ function sourceIndex(command: DomainCommand, index: number, skipped: readonly Sk
 
 function assertTaskActors(lost: ReadonlySet<string>, commands: readonly unknown[], tasks?: GameState['tasks']) {
   if (!lost.size) return;
-  for (const command of commands) {
+  for (const [index, command] of commands.entries()) {
     if (!command || typeof command !== 'object' || !('type' in command) || command.type !== 'SaveTask' ||
         !('task' in command) || !command.task || typeof command.task !== 'object' || !('actorRef' in command.task)) continue;
     if (tasks && 'handoff' in command.task) {
       const handoff = command.task.handoff;
       if (handoff && typeof handoff === 'object' && 'fromTaskId' in handoff && typeof handoff.fromTaskId === 'string') {
         const sourceActor = tasks[handoff.fromTaskId]?.actorRef;
-        if (sourceActor?.kind === 'npc' && lost.has(sourceActor.id)) throw new EntityDependencyError('isolated_actor_permission');
+        if (sourceActor?.kind === 'npc' && lost.has(sourceActor.id)) throw new EntityDependencyError('isolated_actor_permission', index);
       }
     }
     const actor = command.task.actorRef;
     if (actor && typeof actor === 'object' && 'kind' in actor && actor.kind === 'npc' &&
-        'id' in actor && typeof actor.id === 'string' && lost.has(actor.id)) throw new EntityDependencyError('isolated_actor_permission');
+        'id' in actor && typeof actor.id === 'string' && lost.has(actor.id)) throw new EntityDependencyError('isolated_actor_permission', index);
   }
 }
 
@@ -153,20 +153,20 @@ function checkSceneEventDependencies(
   scene: readonly DomainCommand[], lost: ReadonlySet<string>,
 ) {
   if (!lost.size) return;
-  const events = scene.filter(command => command.type === 'SaveEvent').map(command => command.event);
-  const affected = events.filter(event => (state.events[event.id] ?? event).actorRefs.some(ref =>
+  const events = scene.flatMap((command, index) => command.type === 'SaveEvent' ? [{ event: command.event, index }] : []);
+  const affected = events.filter(({ event }) => (state.events[event.id] ?? event).actorRefs.some(ref =>
     ref.kind === 'npc' && lost.has(ref.id) && !state.npc[ref.id]?.onScene));
   if (!affected.length) return;
   // The same Story entry receipt can authorize an existing scene event independently of an NPC.
-  const records = { ...state.events, ...Object.fromEntries(events.map(event => [event.id, event])) };
+  const records = { ...state.events, ...Object.fromEntries(events.map(({ event }) => [event.id, event])) };
   for (const command of eventInteractionCommands(state, draft, records))
     if (command.type === 'SaveEvent') records[command.event.id] = command.event;
-  for (const event of affected) {
+  for (const { event, index } of affected) {
     try { validateSceneEventUpdate(state, { ...original, events:records }, event, draft.turnId, draft.story); }
     catch (error) { if (error instanceof DataError) continue; throw error; }
     try { validateSceneEventUpdate(state, { ...effective, events:records }, event, draft.turnId, draft.story); }
     catch (error) {
-      if (error instanceof DataError && error.code === 'SCENE_PERMISSION') throw new EntityDependencyError('isolated_actor_permission');
+      if (error instanceof DataError && error.code === 'SCENE_PERMISSION') throw new EntityDependencyError('isolated_actor_permission', index);
       throw error;
     }
   }
@@ -180,30 +180,20 @@ export function assertWorldEntityDependencies(effective: ReturnType<typeof effec
   assertTaskActors(effective.lostWorldActors, commands, tasks);
 }
 
-// A discarded new dossier cannot receive private notes or descriptive updates.
-// Keep actions, money, presence, identity reuse and any explicit Story plan on the strict path.
-export function allowsOrphanIsolation(draft: TurnDraft) {
-  const story = draft.story;
-  return Boolean(story && !story.variableGuide.length && !story.variableGuideReferences?.length &&
-    !story.variableGuideRawTruncated && /^\s*(?:\[\s*\])?\s*$/u.test(story.variableGuideRaw ?? ''));
-}
-
-export function optionalOrphanUpdate(command: DomainCommand, removed: ReadonlySet<string>, draft: TurnDraft) {
-  if (!('npcId' in command) || !removed.has(command.npcId) || !allowsOrphanIsolation(draft)) return false;
-  if (command.type === 'RecordNpcMemory') return command.memory.visibility === 'npc_private' && !command.addToKnownInformation;
-  return command.type === 'UpdateNpc' && !command.affinityChange && !command.activeGoals &&
-    Object.keys(command.changes).length === 1 && command.changes.healthText !== undefined;
+function entityDependency(removedIds: ReadonlySet<string>, command: unknown): EntityDependencyReason | undefined {
+  if (!removedIds.size || !command || typeof command !== 'object') return;
+  if (structuredRefs(command).some(id => removedIds.has(id))) return 'isolated_reference';
+  for (const [field, value] of Object.entries(command)) {
+    if (['npc','location','organization','memory','event','task'].includes(field) && value && typeof value === 'object' &&
+        'id' in value && typeof value.id === 'string' && removedIds.has(value.id)) return 'isolated_identity';
+  }
 }
 
 function assertEntityDependencies(removedIds: ReadonlySet<string>, commands: readonly unknown[]) {
   if (!removedIds.size) return;
-  for (const command of commands) {
-    if (structuredRefs(command).some(id => removedIds.has(id))) throw new EntityDependencyError('isolated_reference');
-    if (!command || typeof command !== 'object') continue;
-    for (const [field, value] of Object.entries(command)) {
-      if (['npc','location','organization','memory','event','task'].includes(field) && value && typeof value === 'object' &&
-          'id' in value && typeof value.id === 'string' && removedIds.has(value.id)) throw new EntityDependencyError('isolated_identity');
-    }
+  for (const [index, command] of commands.entries()) {
+    const reason = entityDependency(removedIds, command);
+    if (reason) throw new EntityDependencyError(reason, index);
   }
 }
 
@@ -225,6 +215,8 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
     const index = sourceIndex(command, original.indexOf(command), previous);
     skipped.set(command, { group: 'entities', commandIndex:index, groupIndex:index, category:'person', field, reason });
     if (command.type === 'CreateNpc') removedIds.add(command.npc.id);
+    if (command.type === 'CreateLocation') removedIds.add(command.location.id);
+    if (command.type === 'CreateOrganization') removedIds.add(command.organization.id);
     if (command.type === 'RecordNpcMemory') removedIds.add(command.memory.id);
   }
   for (const command of original) {
@@ -239,11 +231,12 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
   let commands: DomainCommand[];
   for (;;) {
     commands = original.filter(command => !skipped.has(command));
-    for (const command of commands) {
-      if (optionalOrphanUpdate(command, removedIds, draft)) isolate(command, undefined, 'dependency');
+    const dependent = commands.filter(command => entityDependency(removedIds, command));
+    if (dependent.length) {
+      dependent.forEach(command => isolate(command, undefined, 'dependency'));
+      continue;
     }
-    commands = commands.filter(command => !skipped.has(command));
-    assertEntityDependencies(removedIds, [...commands, ...scene]);
+    assertEntityDependencies(removedIds, scene);
     const entities = skipped.size ? checkEntityCommands(state, draft, contactedNpcIds.filter(id => !removedIds.has(id)), commands) : before;
     const projection = { ...entities, protagonist: { ...entities.protagonist, locationId:location }, npc: structuredClone(entities.npc) };
     let invalid: string | undefined;
@@ -282,8 +275,9 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
     // the final writer, recompute all constraints against the remaining commands.
     const onlyLocationWrites = sources.every(command => command.type === 'UpdateNpc' && (repeatedPresence || command.changes.onScene !== true));
     const source = sources.length === 1 || onlyLocationWrites ? sources.at(-1) : undefined;
-    if (!source) throw new EntityDependencyError(sources.length ? 'ambiguous_scene_location' : 'unattributed_scene_location');
-    isolate(source, 'locationId', 'constraint');
+    if (source) isolate(source, 'locationId', 'constraint');
+    else if (sources.length) sources.forEach(command => isolate(command, 'locationId', 'constraint'));
+    else throw new EntityDependencyError('unattributed_scene_location');
   }
   const settlement = skipped.size ? { ...result.settlement, accepted: commands.length,
     skipped: [...previous, ...skipped.values()].sort((a,b) => a.commandIndex - b.commandIndex) } : result.settlement;

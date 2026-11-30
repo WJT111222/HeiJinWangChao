@@ -1,4 +1,5 @@
 import { checkEntityCommands, effectiveEntityCandidate } from '../../domain/entityCandidate';
+import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { CommandDataError, DataError, IdSchema } from '../../domain/common';
 import { commandsForPhase } from '../../domain/stageCommands';
 import { hasVisibleNarrative } from '../../domain/storyContent';
@@ -111,7 +112,15 @@ export async function validateVariableStatements(ast: readonly ParsedVariableCom
   }
   try { validateTimeCommands(state, draft, compiled.value.commands); }
   catch (error) { throw variableFailure(error, 'simulation'); }
-  if (draft.entities) effectiveEntityCandidate(state, draft, compiled.value.commands);
+  if (draft.entities) {
+    try { effectiveEntityCandidate(state, draft, compiled.value.commands); }
+    catch (error) {
+      if (!(error instanceof EntityDependencyError)) throw error;
+      const failure = variableFailure(error, 'simulation');
+      const origin = error.commandIndex === undefined ? undefined : compiled.value.origins[error.commandIndex];
+      throw new AiError(failure.code, failure.status, { ...failure.details, commandIndex: origin ? origin.commandIndex - 1 : undefined });
+    }
+  }
   const simulated = await simulateVariablePlan(compiled.value, state, context);
   if (!simulated.ok) throw textExecutionError(simulated.error, 'simulation');
   for (const [index, command] of compiled.value.commands.entries()) {

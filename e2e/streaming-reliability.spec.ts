@@ -85,8 +85,9 @@ for (const literary of [false, true]) for (const scenario of scenarios) {
           if (scenario === 'source-retry') await (await import(fixturePath)).book('stream-test-world-A');
           const { state, settings } = talentPromptInput('story', 'regular');
           Object.assign(settings.runtime, { streamStory: scenario !== 'json', streamIdleSeconds: scenario === 'cancel' ? 12 : 1, streamTotalSeconds: 12,
-            timeoutSeconds: 5, useVariableStage: false, useWorldStage: false, failureAutoRetry: scenario !== 'retry-off', maxAutoRetries: 1 });
-          const draft = createTurnDraft(state.saveId, state.revision, 'stream-review', 'regular', '阅读资料', false, false);
+            timeoutSeconds: 5, useEntityStage: false, useVariableStage: false, useWorldStage: false,
+            failureAutoRetry: scenario !== 'retry-off', maxAutoRetries: 1 });
+          const draft = createTurnDraft(state.saveId, state.revision, 'stream-review', 'regular', '阅读资料', false, false, false);
           const entry = { state, draft }; await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation);
           const config = defaultAiConfig(), ch = newChannel('openai'); ch.baseUrl = baseUrl; ch.defaultModel = 'gemini-fixture';
           config.channels = [ch]; config.routes.story = { channelId: ch.id, modelId: '' };

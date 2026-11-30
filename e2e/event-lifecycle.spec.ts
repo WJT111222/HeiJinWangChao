@@ -50,12 +50,21 @@ for(const major of [false,true])test(`到期${major?'隐藏重大':'普通'}事�
   await expect(page.locator('main')).not.toContainText('封存清单');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:info.outputPath('event-lifecycle.png'),fullPage:true});
 });
-test('未处理到期事件不能伪装World成功，合法重试仍仅保存候选',async({page})=>{
+test('未处理的到期事件保留原定状态，手动补算仍仅保存候选',async({page})=>{
   const data=await prepare(page);let calls=0;
   await page.route('https://events.mock.invalid/**',async route=>{calls++;await route.fulfill({contentType:'application/json',body:JSON.stringify({choices:[{message:{content:JSON.stringify(calls===1?worldResult():endResult(data))},finish_reason:'stop'}]})});});
-  await openWorkflowStage(page, 'world'); await page.getByRole('button',{name:/^(?:重新)?生成世界候选$/}).click();await expect(page.getByRole('alert')).toBeVisible();expect(calls).toBe(1);expect((await stored(page)).state).toEqual(data.state);
+  const status = page.getByRole('region',{name:'四阶段工作流'}).locator('.workflow-stages > li[data-stage=world]');
+  await openWorkflowStage(page, 'world'); await page.getByRole('button',{name:/^(?:重新)?生成世界候选$/}).click();
+  await expect(status).toContainText('已完成');
+  const first = await stored(page);
+  expect(calls).toBe(1);
+  expect(first.state).toEqual(data.state);
+  expect(first.draft.world.result).toMatchObject({ deferredEvents: ['review'], eventCommands: [], settlement: { accepted: 0, skipped: [] } });
   await openWorkflowStage(page, 'world'); await page.getByRole('button',{name:/^(?:重新)?生成世界候选$/}).click();await expect(page.getByRole('region',{name:'四阶段工作流'}).locator('.workflow-stages > li[data-stage=world]')).toContainText('已完成');
-  expect(calls).toBe(2);expect((await stored(page)).state).toEqual(data.state);
+  const repaired = await stored(page);
+  expect(calls).toBe(2);expect(repaired.state).toEqual(data.state);
+  expect(repaired.draft.world.result.deferredEvents).toBeUndefined();
+  expect(repaired.draft.world.result.eventCommands.map((command: { commandId: string }) => command.commandId)).toEqual(['end-review', 'clean-review']);
 });
 
 for (const visibility of ['known','partially_known','hidden'] as const) test(`${visibility}场外事件自主延期：玩家可查、角色不自动知晓、刷新不重复请求`,async({page},info)=>{
@@ -89,8 +98,12 @@ for (const visibility of ['known','partially_known','hidden'] as const) test(`${
   await page.reload();await openGameTools(page);
   await openWorldArchive(page); await page.getByRole('complementary',{name:'世界资料'}).getByRole('button',{name:/世界事件/}).click();
   const panel=page.getByRole('dialog',{name:'世界事件',exact:true});
-  await expect(panel).toContainText('内部清点');await expect(panel).toContainText('受阻');
-  await expect(panel).toContainText('2026');
+  await panel.locator('summary').filter({hasText: '旧版独立事件资料'}).click();
+  const row = panel.locator('button[data-event-id="review"]');
+  await expect(row).toContainText('内部清点');await expect(row).toContainText('受阻');
+  await row.click();
+  const event = panel.getByRole('article', { name: '事件档案', exact: true });
+  await expect(event.getByText('预计结束', { exact: true }).locator('..').locator('dd')).toContainText(/2026[/.-]10[/.-]19/);
   await page.screenshot({path:info.outputPath('autonomous-event-knowledge.png')});
   await panel.getByRole('button',{name:'关闭资料界面'}).click();
   expect(calls).toBe(1);expect(await knownEvents()).toEqual(known);
@@ -123,7 +136,10 @@ test('Variables拒绝纯组织事件，合法现场更新可恢复；组织事�
     await route.fulfill({contentType:'application/json',body:JSON.stringify({choices:[{message:{content},finish_reason:'stop'}]})});
   });
   await openWorkflowStage(page, 'variables'); await page.getByRole('button',{name:/^(?:重新)?生成变量候选$/}).click();
-  await expect.poll(async()=>(await stored(page)).draft.stageStatus.variables).toBe('ready');
+  await expect.poll(async() => {
+    const { draft } = await stored(page);
+    return { status: draft.stageStatus.variables, revision: draft.variables?.candidateRevision };
+  }).toEqual({ status: 'ready', revision: seeded.draft.variables.candidateRevision + 1 });
   let saved=await stored(page);expect(calls).toEqual(['variables']);expect(saved.state).toEqual(seeded.state);
   expect(saved.draft.variables.result.commands).toEqual([]);
   expect(saved.draft.variables.result.settlement.skipped).toMatchObject([{category:'event',commandIndex:0}]);

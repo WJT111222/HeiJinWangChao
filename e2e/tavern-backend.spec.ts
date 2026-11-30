@@ -19,7 +19,8 @@ test('启动捕获的传输、预设 Story 包装、候选保存与重新生成�
       });
       return data.tools
         ? Response.json({ choices: [{ message: { tool_calls: [{ id: 'fixture-id', type: 'function', function: {
-          name: 'deliver', arguments: JSON.stringify({ scene: '街边电车驶过，主角在站台等候。' }) } }] }, finish_reason: 'tool_calls' }], usage: { completion_tokens: 27 } })
+          name: 'actual_content', arguments: JSON.stringify({ content: '<正文>街边电车驶过，主角在站台等候。</正文><短期记忆>在站台等车</短期记忆><变量规划>[]</变量规划>' }) } }] },
+          finish_reason: 'tool_calls' }], usage: { completion_tokens: 27 } })
         : Response.json({ choices: [{ message: { content: '原生传输' }, finish_reason: 'stop' }] });
     };
   });
@@ -69,12 +70,13 @@ test('启动捕获的传输、预设 Story 包装、候选保存与重新生成�
       const data = JSON.parse(String(init?.body));
       data.messages.push({ role: 'user', content: '包装器修改' });
       data.model = 'ignore-this-model'; data.max_tokens = 3;
-      data.tools = [{ type: 'function', function: { name: 'deliver', parameters: { type: 'object' } } }];
+      data.tools = [{ type: 'function', function: { name: 'actual_content', parameters: {
+        type: 'object', properties: { content: { type: 'string' } }, required: ['content'], additionalProperties: false,
+      } } }];
       const req = new Request(new URL(input, location.href), { ...init, body: JSON.stringify(data) });
       const upstream = await previous(req);
       const json = await upstream.json();
-      const scene = JSON.parse(json.choices[0].message.tool_calls[0].function.arguments).scene;
-      const content = '<正文>' + scene + '</正文><短期记忆>在站台等车</短期记忆><变量规划>[]</变量规划>';
+      const { content } = JSON.parse(json.choices[0].message.tool_calls[0].function.arguments);
       return Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }], usage: { completion_tokens: 999 } });
     };
     try {
