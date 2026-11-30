@@ -1,3 +1,4 @@
+import { databaseErrorDetails, type SaveDatabaseUpgradeDiagnostic, type UpgradeProgress } from './saveDatabaseOpen';
 import { assertPlayMode } from '../../domain/playMode';
 import { BookCache, bookStore } from './bookCache';
 import { oracleStore, createOracleStore, readSheet, writeSheet, rememberPaper, consumeOracleNote } from './oracleNotes';
@@ -276,39 +277,67 @@ export class SaveRepository {
     this.theaters = new TheaterRepository(database, readState);
   }
 
-  static open(name = 'heijinwangchao', factory: IDBFactory = globalThis.indexedDB, onSuperseded?: () => void): Promise<SaveRepository> {
+  static open(name = 'heijinwangchao', factory: IDBFactory = globalThis.indexedDB, onSuperseded?: () => void,
+    onUpgradeFailure?: (diagnostic: SaveDatabaseUpgradeDiagnostic) => void): Promise<SaveRepository> {
     if (!factory) return Promise.reject(new DataError('STORAGE_UNAVAILABLE', '当前环境不支持 IndexedDB'));
     return new Promise((resolve, reject) => {
       // IndexedDB 结构版本独立于每个存档的 schemaVersion。
       const operation = factory.open(name, saveDatabaseVersion);
       let schemaError: DataError | undefined;
       let upgradedFrom: number | undefined;
+      let upgrade: Omit<SaveDatabaseUpgradeDiagnostic, 'openError'> | undefined;
       operation.onupgradeneeded = event => {
         upgradedFrom = event.oldVersion || undefined;
-        const db = operation.result;
-        const tx = operation.transaction!;
+        const db = operation.result, tx = operation.transaction!;
+        const details: NonNullable<typeof upgrade> = {
+          oldVersion: event.oldVersion, newVersion: event.newVersion, lastStep: '开始升级', transactionError: null,
+        };
+        upgrade = details;
+        tx.addEventListener('abort', () => {
+          details.transactionError = tx.error ? databaseErrorDetails(tx.error) : null;
+        }, { once: true });
+        tx.addEventListener('error', event => {
+          const target = event.target;
+          if (details.requestError || !target || target === tx || !('error' in target)) return;
+          const error = target.error;
+          if (error && databaseErrorDetails(error).name !== 'AbortError') details.requestError = databaseErrorDetails(error);
+        });
+        const progress: UpgradeProgress = {
+          step: name => { details.lastStep = name; },
+          abort: error => {
+            details.exception ??= databaseErrorDetails(error);
+            if (error instanceof DataError && error.code === 'STORAGE_SCHEMA') schemaError = error;
+            try { tx.abort(); } catch { /* The upgrade was already aborted. */ }
+          },
+        };
+        const createStore = (name: string, options?: IDBObjectStoreParameters, index?: string) => {
+          if (db.objectStoreNames.contains(name)) return;
+          progress.step(`${name} · 创建仓库`);
+          const store = db.createObjectStore(name, options);
+          if (index) {
+            progress.step(`${name}.${index} · 创建索引`);
+            store.createIndex(index, index);
+          }
+        };
         try {
-          checkImageStores(db, tx, event.oldVersion < 8);
-        } catch (error) {
-          if (error instanceof DataError) schemaError = error;
-          try { tx.abort(); } catch { /* The upgrade was already aborted. */ }
-          return;
-        }
-        if (!db.objectStoreNames.contains('theaterIndex')) createTheaterStores(db);
-        if (!db.objectStoreNames.contains(theaterVersionStore)) createTheaterVersionStore(operation.transaction!);
-        for (const name of historyStores) if (!db.objectStoreNames.contains(name))
-          db.createObjectStore(name, { keyPath: ['saveId', 'id'] }).createIndex('saveId', 'saveId');
-        if (!db.objectStoreNames.contains('saves')) db.createObjectStore('saves', { keyPath: 'saveId' });
-        if (!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts', { keyPath: 'saveId' });
-        if (!db.objectStoreNames.contains('turnUndo'))
-          db.createObjectStore('turnUndo', { keyPath: ['saveId', 'turnId'] }).createIndex('saveId', 'saveId');
-        if (!db.objectStoreNames.contains('saveControls')) db.createObjectStore('saveControls', { keyPath: 'saveId' });
-        if (!db.objectStoreNames.contains(bookStore)) db.createObjectStore(bookStore);
-        if (!db.objectStoreNames.contains(oracleStore)) createOracleStore(db, tx);
-        if (!db.objectStoreNames.contains('turnReceipts'))
-          db.createObjectStore('turnReceipts', { keyPath: ['saveId', 'turnId'] }).createIndex('saveId', 'saveId');
+          checkImageStores(db, tx, event.oldVersion < 8, progress.step);
+          if (!db.objectStoreNames.contains('theaterIndex')) createTheaterStores(db, progress.step);
+          if (!db.objectStoreNames.contains(theaterVersionStore)) createTheaterVersionStore(tx, progress);
+          for (const name of historyStores) createStore(name, { keyPath: ['saveId', 'id'] }, 'saveId');
+          createStore('saves', { keyPath: 'saveId' });
+          createStore('drafts', { keyPath: 'saveId' });
+          createStore('turnUndo', { keyPath: ['saveId', 'turnId'] }, 'saveId');
+          createStore('saveControls', { keyPath: 'saveId' });
+          createStore(bookStore);
+          if (!db.objectStoreNames.contains(oracleStore)) createOracleStore(db, tx, progress);
+          createStore('turnReceipts', { keyPath: ['saveId', 'turnId'] }, 'saveId');
+        } catch (error) { progress.abort(error); }
       };
-      operation.onerror = () => reject(schemaError ?? operation.error);
+      operation.onerror = () => {
+        const error = operation.error;
+        if (upgrade) onUpgradeFailure?.({ ...upgrade, openError: databaseErrorDetails(error) });
+        reject(schemaError ?? error);
+      };
       let blocked = false;
       operation.onblocked = () => { blocked = true; reject(new DataError('STORAGE_BLOCKED', '数据库升级被其他页面阻塞，请关闭旧版游戏标签后重试。原存档未修改。')); };
       operation.onsuccess = () => {

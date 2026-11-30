@@ -1,0 +1,51 @@
+name: 历史数据库升级
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/services/storage/**'
+      - 'src/services/images/config.ts'
+      - 'src/tests/fixtures/storage-history.json'
+      - 'scripts/browser/**'
+      - '.github/workflows/storage-upgrade-verification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  storage-upgrades:
+    name: 生产构建历史数据库升级（${{ matrix.browser }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run build
+      - run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }}
+      - name: 对照发布基线的升级中止
+        if: github.head_ref == 'fix/indexeddb-upgrade-diagnostics'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/storage-base" "$BASE_SHA"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/storage-base/node_modules"
+          (cd "$RUNNER_TEMP/storage-base" && npm run build)
+          STORAGE_BASELINE=1 STORAGE_PREVIEW_ROOT="$RUNNER_TEMP/storage-base" npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }} --grep '旧纸条'
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: storage-upgrade-${{ matrix.browser }}-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore

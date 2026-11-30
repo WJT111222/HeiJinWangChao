@@ -1,0 +1,89 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from '../../e2e/helpers/test';
+import { saveDatabaseVersion } from '../../src/services/storage/saveRepository';
+import { installHistoricalDatabase, storageHistory, type HistoricalDatabase } from '../../src/tests/fixtures/storageHistory';
+
+const saveName = 'heijinwangchao';
+
+async function seedDatabase(page: Page, fixture: HistoricalDatabase) {
+  await page.route('**/storage-fixture-origin', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><title>种档页面</title>',
+  }));
+  await page.goto('/storage-fixture-origin');
+  await page.evaluate(installHistoricalDatabase, fixture);
+}
+
+function readDatabase(page: Page, { name, store, key }: { name: string; store: string; key: IDBValidKey }) {
+  return page.evaluate(({ name, store, key }) => new Promise<{ version: number; value: unknown }>((resolve, reject) => {
+    const open = indexedDB.open(name);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction(store);
+      const row = tx.objectStore(store).get(key);
+      tx.onabort = () => { db.close(); reject(tx.error); };
+      tx.oncomplete = () => { db.close(); resolve({ version: db.version, value: row.result }); };
+    };
+  }), { name, store, key });
+}
+
+function expectOpenHome(page: Page) {
+  return expect(page.getByRole('button', { name: /刷新列表/ })).toBeEnabled();
+}
+
+test('首次打开生产首页时创建空存档库', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /开始新游戏/ })).toBeEnabled();
+  expect(await readDatabase(page, { name: saveName, store: 'saves', key: 'save-a' }))
+    .toEqual({ version: saveDatabaseVersion, value: undefined });
+});
+
+for (const fixture of storageHistory) {
+  test(`启动历史数据库 ${fixture.label} (V${fixture.version})`, async ({ page }) => {
+    await seedDatabase(page, fixture);
+    await page.goto('/');
+    if (fixture.kind === 'saves') {
+      await expectOpenHome(page);
+      const save = fixture.stores.find(store => store.name === 'saves')!.rows[0];
+      expect(await readDatabase(page, { name: fixture.name, store: 'saves', key: save.key }))
+        .toEqual({ version: saveDatabaseVersion, value: save.value });
+      const draft = fixture.stores.find(store => store.name === 'drafts')!.rows[0];
+      expect(await readDatabase(page, { name: fixture.name, store: 'drafts', key: draft.key }))
+        .toEqual({ version: saveDatabaseVersion, value: draft.value });
+      return;
+    }
+
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+    if (fixture.kind === 'worldbook') {
+      await page.getByRole('button', { name: /^世界书/ }).click();
+      await expect(page.getByText('历史书库', { exact: true }).first()).toBeVisible();
+      const books = fixture.stores.find(store => store.name === 'books')!;
+      expect(await readDatabase(page, { name: fixture.name, store: books.name, key: books.rows[0].key }))
+        .toMatchObject({ version: 4, value: { title: '历史书库' } });
+    } else {
+      await page.getByRole('button', { name: '文生图', exact: true }).click();
+      await expect(page.getByLabel('启用文生图')).toBeChecked();
+      const [store] = fixture.stores;
+      expect(await readDatabase(page, { name: fixture.name, store: store.name, key: store.rows[0].key }))
+        .toEqual({ version: 1, value: store.rows[0].value });
+    }
+  });
+}
+
+test('旧纸条的未知格式不会中止整库升级', async ({ page }) => {
+  const fixture = structuredClone(storageHistory.find(item => item.label === 'saves-234641d2')!);
+  const row = fixture.stores.find(store => store.name === 'saveControls')!.rows[0];
+  const control = row.value as Record<string, unknown>;
+  control.oracleNote = { format: 'unknown', text: '仍可从旧记录恢复' };
+  await seedDatabase(page, fixture);
+  await page.goto('/');
+  if (process.env.STORAGE_BASELINE) {
+    await page.getByText('存档库诊断', { exact: true }).click();
+    await expect(page.getByText(/AbortError/).first()).toBeVisible();
+  } else {
+    await expectOpenHome(page);
+  }
+  expect(await readDatabase(page, { name: fixture.name, store: 'saveControls', key: row.key }))
+    .toEqual({ version: process.env.STORAGE_BASELINE ? fixture.version : saveDatabaseVersion, value: control });
+});

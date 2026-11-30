@@ -12,7 +12,7 @@ import type { TurnDraft } from '../domain/drafts';
 import { maxBackupEntries } from '../services/storage/backup';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { openSaveDatabase, saveDatabaseOpenMessage } from '../services/storage/saveDatabaseOpen';
-import type { SaveDatabaseOpenDiagnostic } from '../services/storage/saveDatabaseOpen';
+import type { SaveDatabaseOpenDiagnostic, SaveDatabaseUpgradeDiagnostic } from '../services/storage/saveDatabaseOpen';
 import { imageChange } from '../services/images/library';
 import { theaterChangeKey } from '../services/storage/theaters';
 import { readDocument, writeDocument } from '../services/local/documents';
@@ -163,13 +163,15 @@ export function App() {
     const controller = new AbortController();
     const { signal } = controller;
     let connection: SaveRepository | undefined;
-    const open = () => SaveRepository.open(undefined, undefined, () => {
+    const open = (onUpgradeFailure: (diagnostic: SaveDatabaseUpgradeDiagnostic) => void) => SaveRepository.open(undefined, undefined, () => {
       if (!signal.aborted) {
         setRepository(undefined);
         setError('其他页面正在升级本机存档库。请刷新本页，载入新版后继续。');
       }
-    });
+    }, onUpgradeFailure);
+    let lastOpenFailure: SaveDatabaseOpenDiagnostic | undefined;
     void openSaveDatabase(open, signal, diagnostic => {
+      lastOpenFailure = diagnostic;
       setDatabaseOpenDiagnostics(entries => [...entries.slice(-5), diagnostic]);
     }).then(repo => {
       connection = repo;
@@ -180,7 +182,7 @@ export function App() {
       }
     }).catch(failure => {
       if (signal.aborted) return;
-      setDatabaseOpenError(saveDatabaseOpenMessage(failure));
+      setDatabaseOpenError(saveDatabaseOpenMessage(failure, lastOpenFailure?.upgrade));
       setLoading(false);
     });
     return () => {
