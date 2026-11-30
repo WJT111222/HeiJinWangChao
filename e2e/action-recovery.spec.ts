@@ -223,7 +223,8 @@ test('reference-only old options, shortcuts and no fabricated options preserve b
     // not an authorization to replace the already bound Story/Variables action.
     await page.evaluate(async () => { const p = '/src/services/storage/saveRepository.ts', dp = '/src/domain/drafts.ts', { SaveRepository } = await import(p), { rerollStory } = await import(dp), r = await SaveRepository.open(); try {
         const d = await r.loadDraft('save-a');
-        await r.saveDraft(rerollStory(d, { ...d.story, actionOptions: undefined }), d.draftRevision);
+        const next = rerollStory(d, { ...d.story, actionOptions: undefined });
+        await r.saveDraft(next, d.draftRevision, undefined, d, await r.prepareWorldview(d, false));
     }
     finally {
         r.close();
