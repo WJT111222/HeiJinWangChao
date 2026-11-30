@@ -36,12 +36,28 @@ async function seed(page: Page) {
 async function stored(page: Page) { return page.evaluate(async () => { const p = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(p), repo = await SaveRepository.open(); try { return await repo.loadGame('save-a'); } finally { repo.close(); } }); }
 async function open(page: Page, name: '人物' | '世界资料') { await page.getByRole('navigation', { name: '底部导航' }).getByRole('button', { name, exact: true }).click(); const d = page.getByRole('dialog', { name: name === '人物' ? '此时此地' : name, exact: true }); await expect(d).toBeVisible(); return d; }
 async function swipe(page: Page, target: Locator, dy: number) {
-  const box = (await target.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const { x, y } = await target.evaluate(async element => {
+    // The open and snap-back transitions can move the grab handle after its state changes.
+    const dialog = element.closest('dialog')!;
+    await Promise.allSettled(dialog.getAnimations().map(animation => animation.finished));
+    const box = element.getBoundingClientRect();
+    return {
+      x: box.x + box.width / 2,
+      y: box.y + Math.min(box.height, innerHeight - box.y) / 2,
+    };
+  });
   if (page.context().browser()?.browserType().name() === 'chromium') {
     const session = await page.context().newCDPSession(page);
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    for (let n = 1; n <= 8; n++) { await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: Math.max(2, y + dy * n / 8) }] }); await page.waitForTimeout(15); }
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await session.detach();
+    try {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let n = 1; n <= 8; n++) {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: Math.max(2, y + dy * n / 8) }] });
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+      }
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally {
+      await session.detach();
+    }
   } else { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, Math.max(2, y + dy), { steps: 8 }); await page.mouse.up(); }
 }
 async function bottom(page: Page, dialog: Locator) {

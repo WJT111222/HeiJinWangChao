@@ -39,15 +39,17 @@ test('排序、四城、中性、页码、键盘与横滑纯浏览不写入',asy
 test('真实触摸横滑同步当前页和发车屏，不读取也不写正式数据',async({page})=>{
  await seedTickets(page);
  await waitForTicket(page,0);
- const before=await rawSnapshot(page),client=await page.context().newCDPSession(page),box=(await page.locator('.mh-rail').boundingBox())!;
- const y=box.y+80,start=box.x+box.width*.84;
+ const before=await rawSnapshot(page);
+ const rail=page.locator('.mh-rail');
+ await rail.scrollIntoViewIfNeeded();
+ const box=(await rail.boundingBox())!;
+ const client=await page.context().newCDPSession(page);
  try {
-  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start,y}]});
-  for(let i=1;i<=10;i++){
-   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
-   await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start-box.width*.62*i/10,y}]});
-  }
-  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  // Generate a native touch scroll without a fling so CI load cannot vary the release velocity.
+  await client.send('Input.synthesizeScrollGesture',{
+   x:box.x+box.width*.82,y:box.y+80,xDistance:-box.width*.65,
+   gestureSourceType:'touch',preventFling:true,
+  });
  } finally { await client.detach(); }
  await waitForTicket(page,1);await expect(page.locator('.mh-board')).toHaveAccessibleName(/重庆/);expect(new URL(page.url()).hash).toBe('');expect(await rawSnapshot(page)).toEqual(before);
 });

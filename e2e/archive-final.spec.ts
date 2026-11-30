@@ -53,7 +53,7 @@ test('地图正式层级、当前位置、四入口同步与五尺寸，NPC/事�
 });
 
 test('设置五类、长表单与双端截图，浏览零写入',async({page},info)=>{
- const desktop=info.project.name==='desktop';await page.setViewportSize(desktop?{width:1440,height:900}:{width:390,height:844});await seed(page);const verify=await readonly(page),before=await stored(page),config=await digest(page);await openSettings(page);let settings=page.getByRole('dialog',{name:'设置',exact:true});expect(await settings.evaluate(e=>e.matches(':modal'))).toBe(!desktop);
+ const desktop=info.project.name==='desktop';await page.setViewportSize(desktop?{width:1440,height:900}:{width:390,height:844});await seed(page);const verify=await readonly(page),before=await stored(page),config=await digest(page);await openSettings(page);const settings=page.getByRole('dialog',{name:'设置',exact:true});expect(await settings.evaluate(e=>e.matches(':modal'))).toBe(!desktop);
  if (desktop) {
   await expect(settings).toBeFocused();
   await expect(page.locator('.story-column')).toHaveAttribute('inert');

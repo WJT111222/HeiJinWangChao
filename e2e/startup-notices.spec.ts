@@ -252,13 +252,23 @@ test('localStorage 不可访问时仍能完成顺序并使用首页', async ({ p
   });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/');
-  await disclaimer(page).getByRole('checkbox').check();
-  await finishNotices(page);
-  await expect(page.getByRole('button', { name: /开始新游戏/ })).toBeEnabled();
-  expect(errors).toEqual([]);
-  await page.reload();
-  await expect(disclaimer(page)).toBeVisible();
+  await test.step('在无法访问本地存储时关闭两份公告并进入可操作的首页', async () => {
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const checkbox = disclaimer(page).getByRole('checkbox');
+    await checkbox.check();
+    await expect(checkbox).toBeChecked();
+    const warning = page.locator('.app-error[role="alert"]');
+    await expect(warning).toHaveCount(0);
+    await finishNotices(page);
+    await expect(page.getByRole('button', { name: /开始新游戏/ })).toBeEnabled();
+    await expect(warning).toContainText('本地设置无法读取');
+    await expect(warning).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+  await test.step('刷新后未持久化的免责声明重新显示', async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(disclaimer(page)).toBeVisible();
+  });
 });
 
 for (const method of ['setItem', 'removeItem'] as const) {
