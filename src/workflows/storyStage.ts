@@ -293,10 +293,10 @@ export class StoryStage {
             error instanceof AiError && recordedRetryable(error, input.settings)) {
           input.replacementRetry.pending = lease;
         }
-        // An unsuccessful explicit rewrite of an uncredited V10 fragment must leave its only copy intact.
-        const keepLegacyPartial = !continuation && draft.storyPartial && !draft.storyPartial.writing;
+        // A failed replacement must not rebind the old fragment to the replacement's worldview.
+        const keepPartial = !continuation && draft.storyPartial && (input.freshWorldview || !draft.storyPartial.writing);
         // 已有可用正文时重新生成失败，保留原正文，不把草稿标为失败。
-        if (!saving && (!consent || consent.sent) && !recovery && !keepLegacyPartial && !(draft.story && draft.stageStatus.story === 'ready')
+        if (!saving && (!consent || consent.sent) && !recovery && !keepPartial && !(draft.story && draft.stageStatus.story === 'ready')
           && input.onFailureSaved && error instanceof AiError && error.code !== 'cancelled'
           && !isContinuationDeliveryUnknown(error)
           && !(draft.story && (usesSpreset(presetSelection) || error.details?.storyRule === 'narrative_empty'

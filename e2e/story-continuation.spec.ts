@@ -124,12 +124,18 @@ test('未完成卡片可以一键重试，重新生成仍不完整时保留可�
   const requests = await mock(page, [{ text: head, finish: 'length' }, { text: '', finish: 'length' }, { text: fresh, finish: 'stop' }]);
   await truncate(page);
   const before = await stored(page);
+  const sourceGeneration = () => page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open();
+    try { return (await repo.prepareWorldview(await repo.loadDraft('save-a'), true)).generation; } finally { repo.close(); }
+  });
+  const source = await sourceGeneration();
   const partial = page.getByRole('article', { name: '未完成的正文' });
   const retry = partial.getByRole('button', { name: '重新生成正文', exact: true });
   await retry.click();
-  await expect.poll(async () => (await stored(page)).draft?.failures.length).toBe(2);
-  expect((await stored(page)).state).toEqual(before.state);
-  expect((await stored(page)).draft?.storyPartial).toEqual(before.draft?.storyPartial);
+  await expect.poll(() => requests.length).toBe(2);
+  await expect(retry).toBeEnabled();
+  expect(await stored(page)).toEqual(before);
+  expect(await sourceGeneration()).toBe(source);
   await closeDiagnostics(page);
   await expect(partial).toContainText('老周蹲在');
   await retry.click();
