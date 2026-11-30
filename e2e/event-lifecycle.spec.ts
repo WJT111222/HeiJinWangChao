@@ -89,8 +89,12 @@ for (const visibility of ['known','partially_known','hidden'] as const) test(`${
   await page.reload();await openGameTools(page);
   await openWorldArchive(page); await page.getByRole('complementary',{name:'世界资料'}).getByRole('button',{name:/世界事件/}).click();
   const panel=page.getByRole('dialog',{name:'世界事件',exact:true});
-  await expect(panel).toContainText('内部清点');await expect(panel).toContainText('受阻');
-  await expect(panel).toContainText('2026');
+  await panel.locator('summary').filter({hasText: '旧版独立事件资料'}).click();
+  const row = panel.locator('button[data-event-id="review"]');
+  await expect(row).toContainText('内部清点');await expect(row).toContainText('受阻');
+  await row.click();
+  const event = panel.getByRole('article', { name: '事件档案', exact: true });
+  await expect(event.getByText('预计结束', { exact: true }).locator('..').locator('dd')).toContainText(/2026[/.-]10[/.-]19/);
   await page.screenshot({path:info.outputPath('autonomous-event-knowledge.png')});
   await panel.getByRole('button',{name:'关闭资料界面'}).click();
   expect(calls).toBe(1);expect(await knownEvents()).toEqual(known);

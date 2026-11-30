@@ -56,6 +56,17 @@ async function stored(page: Page) {
     try { return await repo.loadGame('save-a'); } finally { repo.close(); }
   });
 }
+async function expectRejectedWithoutCandidate(page: Page, before: Awaited<ReturnType<typeof stored>>) {
+  await expect.poll(async () => (await stored(page)).draft?.stageStatus.story).toBe('failed');
+  const failed = await stored(page);
+  expect(failed).toEqual({ ...before, draft: {
+    ...before.draft, draftRevision: before.draft.draftRevision + 1,
+    stageStatus: { ...before.draft.stageStatus, story: 'failed' }, storyPartial: undefined,
+    failures: [{ stage: 'story', attempt: 1, storyRevision: before.draft.storyRevision,
+      errorCode: 'invalid_output', retryable: false }],
+  } });
+  return failed;
+}
 async function start(page: Page) {
   await openWorkflowStage(page, 'story');
   if ((page.viewportSize()?.width ?? 0) <= 900) {
@@ -108,7 +119,7 @@ test('DeepSeek真实掉标签结构：Step0–15+明确转入句+旁白+全部�
   await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
   const saved = await stored(page); expect(saved.state).toEqual(before.state);
   expect(saved.draft?.story).toEqual({ turnKind: 'regular', narrative: recoveryNarrative, summary: recoverySummary,
-    variableGuide: recoveryGuide, actionOptions: recoveryActions });
+    variableGuide: recoveryGuide, variableGuideRaw: JSON.stringify(recoveryGuide), actionOptions: recoveryActions });
   expect(saved.draft?.storyRevision).toBe(1); expect(saved.draft?.draftRevision).toBe(1);
   await expect(reader).toContainText('站台边的雨声'); await expect(reader).not.toContainText('规划独有标记');
   await expect(reader).not.toContainText(recoveryTransition); await expect(reader).not.toContainText(native);
@@ -129,7 +140,7 @@ test('可选thinking：无项目规划时标签正文仍实时显示，空白边
   await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
   const saved = await stored(page); expect(saved.state).toEqual(before.state);
   expect(saved.draft?.story).toEqual({ turnKind: 'regular', narrative: recoveryNarrative, summary: recoverySummary,
-    variableGuide: recoveryGuide, actionOptions: recoveryActions });
+    variableGuide: recoveryGuide, variableGuideRaw: JSON.stringify(recoveryGuide), actionOptions: recoveryActions });
   await raw(page, '<正文>' + recoveryNarrative + '</正文>' + recoveryTail, info, 'optional-thinking-raw');
   expect(await stored(page)).toEqual(saved);
 });
@@ -145,7 +156,7 @@ test('同行双旁白：元指令引用标签后同句号起小说，1500字严�
   await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
   const saved = await stored(page); expect(saved.state).toEqual(before.state);
   expect(saved.draft?.story).toEqual({ turnKind: 'regular', narrative: inlineRecoveryNarrative, summary: recoverySummary,
-    variableGuide: recoveryGuide, actionOptions: recoveryActions });
+    variableGuide: recoveryGuide, variableGuideRaw: JSON.stringify(recoveryGuide), actionOptions: recoveryActions });
   expect(Array.from(saved.draft!.story!.narrative.replace(/\s/gu, '')).length).toBeGreaterThanOrEqual(1500);
   await expect(reader).not.toContainText('段落以'); await expect(reader).not.toContainText('规划独有标记');
   await reader.evaluate(el => { el.scrollTop = 0; }); await shot(page, info, 'inline-recovered-novel');
@@ -173,13 +184,13 @@ test('同行短正文：准确显示低于1500的实际小说字数，不猜缺�
   const before = await seed(page, 120, 1500); await start(page);
   const output = inlineRecoveryOutput(recoveryNarrative); send(output); finish();
   await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
-  expect(await stored(page)).toEqual(before);
+  const failed = await expectRejectedWithoutCandidate(page, before);
   const error = await page.evaluate(async () => { const path = '/src/services/ai/stageResponses.ts';
     return (await import(path)).stageResponses.getSnapshot()[0].error;
   });
   expect(error).toMatchObject({ code: 'invalid_output', details: { storyRule: 'narrative_short', minimumCount: 1500,
     actualCount: Array.from(recoveryNarrative.replace(/\s/gu, '')).length } });
-  await raw(page, output, info, 'inline-short-rejected-raw'); expect(await stored(page)).toEqual(before);
+  await raw(page, output, info, 'inline-short-rejected-raw'); expect(await stored(page)).toEqual(failed);
 });
 
 test('PR150 DeepSeek SSE：原生思考分离、无项目thinking且缺正文闭合，一次请求保存且阅读只含小说', async ({ page }, info) => {
@@ -192,7 +203,8 @@ test('PR150 DeepSeek SSE：原生思考分离、无项目thinking且缺正文闭
   send(recoveryTail.slice('<短期'.length)); finish();
   await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
   const saved = await stored(page); expect(saved.state).toEqual(before.state);
-  expect(saved.draft?.story).toEqual({ turnKind: 'regular', narrative: inlineRecoveryNarrative, summary: recoverySummary, variableGuide: recoveryGuide, actionOptions: recoveryActions });
+  expect(saved.draft?.story).toEqual({ turnKind: 'regular', narrative: inlineRecoveryNarrative, summary: recoverySummary,
+    variableGuide: recoveryGuide, variableGuideRaw: JSON.stringify(recoveryGuide), actionOptions: recoveryActions });
   expect(saved.draft?.draftRevision).toBe(before.draft!.draftRevision + 1);
   await expect(reader).not.toContainText(native); await expect(reader).not.toContainText(recoverySummary);
   await reader.evaluate(el => { el.scrollTop = 0; }); await shot(page, info, 'pr150-sse-repaired-novel');
@@ -221,13 +233,13 @@ for (const [name, brokenTag] of [['question', '<正文?bad>'], ['colon', '<正�
     const output = inlineRecoveryOutput().replace('Step 7｜', brokenTag + '\nStep 7｜');
     send(output); finish();
     await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
-    expect(await stored(page)).toEqual(before);
+    const failed = await expectRejectedWithoutCandidate(page, before);
     const error = await page.evaluate(async () => { const path = '/src/services/ai/stageResponses.ts';
       return (await import(path)).stageResponses.getSnapshot()[0].error;
     });
     expect(error).toMatchObject({ code: 'invalid_output' });
     await raw(page, output, info, `malformed-${name}-raw`);
-    expect(await stored(page)).toEqual(before);
+    expect(await stored(page)).toEqual(failed);
   });
 }
 

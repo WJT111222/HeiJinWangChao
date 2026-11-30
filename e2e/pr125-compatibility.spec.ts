@@ -3,6 +3,7 @@ import { seedNightSeal, nightSealStored } from './helpers/nightSeal';
 
 // One navigation smoke only: no send, stage execution or settlement is requested.
 test('#125 兼容：车票主按钮进入存档，#120 双层非模态工作流与行动输入共存', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   let postCalls = 0;
   await page.route('**/*', route => {
     if (route.request().method() === 'POST') { postCalls++; return route.abort('blockedbyclient'); }

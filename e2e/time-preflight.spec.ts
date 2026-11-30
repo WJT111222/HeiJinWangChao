@@ -102,16 +102,20 @@ test('变量失败与刷新恢复保留正文和候选，不提供主动Roll也�
   const ready = await load(page); await expect(page.getByRole('button', { name: '重新 Roll', exact: true })).toHaveCount(0);
   await page.reload(); await openGameTools(page); expect(await load(page)).toEqual(ready); expect(ready.state).toEqual(before);
 });
-test('取消和迟到不推进时间；关闭阶段只保留正文草稿', async ({ page }) => {
+test('取消和迟到不推进时间；显式恢复纯正文不推演关闭的阶段', async ({ page }) => {
   const api = await mock(page); await seed(page, false, true); const before = (await load(page)).state;
   let release!: () => void; api.control.hold = new Promise<void>((resolve) => { release = resolve; });
   await page.getByRole('button', { name: '自动生成本回合', exact: true }).click(); await expect.poll(() => api.calls.length).toBe(1);
   await page.getByRole('button', { name: '取消自动执行', exact: true }).click(); release(); api.control.hold = undefined;
   await expect(page.getByRole('button', { name: /自动生成本回合|继续未完成阶段/, exact: true })).toBeEnabled();
+  expect((await load(page)).state).toEqual(before);
+  expect(api.calls).toEqual(['story']);
   await page.getByRole('button', { name: /自动生成本回合|继续未完成阶段/, exact: true }).click();
-  await expect(page.getByRole('region', { name: '四阶段工作流' }).getByRole('status')).toContainText('阶段已关闭'); const saved = await load(page);
-  expect(saved.state).toEqual(before); expect(saved.draft.variables).toBeUndefined(); expect(saved.draft.world).toBeUndefined();
-  expect(api.calls).toEqual(['story', 'story']); await page.getByLabel('你的行动', { exact: true }).fill('继续观察'); await expect(page.getByRole('button', { name: '发送', exact: true })).toBeDisabled();
+  await expect(page.getByRole('region', { name: '四阶段工作流' }).getByRole('status')).toContainText('本回合已结算');
+  const saved = await load(page);
+  expect(saved.state).toMatchObject({ turnNumber: before.turnNumber + 1, revision: before.revision + 1, worldClock: before.worldClock });
+  expect(saved.draft.variables).toBeUndefined(); expect(saved.draft.world).toBeUndefined();
+  expect(api.calls).toEqual(['story', 'story']);
 });
 
 for (const kind of ['drink', 'chat', 'past'] as const) test(`最新时间规则${kind}：无时间词估时或玩家明确的只读过去视角，真实正式提交`, async ({ page }) => {

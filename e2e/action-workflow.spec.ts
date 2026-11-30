@@ -182,7 +182,8 @@ test('取消中的迟到响应不启动下游，刷新保留待生成草稿且�
   const cancelled = await stored(page); expect(cancelled.draft.story).toBeUndefined(); expect(cancelled.state.revision).toBe(0);
   await page.reload(); await openWorkflow(page); await expect(page.getByRole('button', { name: '自动生成开局', exact: true })).toBeEnabled();
   expect(server.calls).toHaveLength(1); server.plan.hold = undefined;
-  await page.getByRole('button', { name: '自动生成开局', exact: true }).click(); await ready(page); expect(server.calls).toHaveLength(4);
+  await page.getByRole('button', { name: '自动生成开局', exact: true }).click(); await ready(page);
+  expect(server.calls.map(({stage}) => stage)).toEqual(['story', 'story', 'entities', 'variables', 'world']);
 });
 
 test('快速离开并重读同一存档或新标签不能延续开局收费授权', async ({ page, context }) => {
@@ -317,7 +318,7 @@ test('单行状态跟随四个实际请求，展开收起不重发且自动结�
   const complete = await stored(page);
   expect(complete.state.revision).toBe(1); expect(complete.state.journal).toHaveLength(1);
   expect(complete.draft.userInput).toBe(''); expect(server.calls).toHaveLength(4);
-  await openWorkflow(page); await expect(page.locator('.workflow-stages > li')).toHaveCount(3);
+  await openWorkflow(page); await expect(page.locator('.workflow-stages > li')).toHaveCount(4);
   for (const stage of await page.locator('.workflow-stages > li').all()) await expect(stage).toContainText('已结算');
   await workflowTrigger(page).click(); await page.reload(); await ready(page);
   await expect(details).not.toHaveAttribute('open'); expect(await stored(page)).toEqual(complete); expect(server.calls).toHaveLength(4);

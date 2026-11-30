@@ -166,7 +166,7 @@ test('变量正常生成、真实独立路由/模块/usage，完整候选主动�
   await page.getByRole('combobox', { name: '数据来源', exact: true }).selectOption('actual');
   const inspection = page.getByRole('region', { name: '上下文与统计' });
   await expect(inspection).toContainText('variable-browser-model');
-  await expect(inspection).toContainText('stages.opening.variables.text');
+  await expect(inspection).toContainText('stages.opening.variables');
   await expect(inspection).toContainText('61');
   await expect(inspection).toContainText('73');
   await expect(inspection).not.toContainText('mock-var-browser-secret');

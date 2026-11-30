@@ -97,11 +97,11 @@ for (const inGame of [false, true]) {
     await readable(root, testInfo, 'ai');
     // Only the model-list GET endpoint is mocked here; never test a paid reply.
     await root.getByRole('button', { name: '获取模型', exact: true }).click();
-    await expect(root.locator('.ai-connect-txt b')).toHaveText('连接正常');
+    await expect(root.locator('.ai-connect-txt b')).toHaveText('模型列表连接正常');
     await readable(root, testInfo, 'ai-connected');
     await page.route('https://contrast.mock.invalid/**', route => route.fulfill({ status: 503, json: { error: { message: '隔离测试连接失败' } } }));
     await root.getByRole('button', { name: '重新获取模型', exact: true }).click();
-    await expect(root.locator('.ai-connect-txt b')).toHaveText('连接失败');
+    await expect(root.locator('.ai-connect-txt b')).toHaveText('模型列表连接失败');
     await readable(root, testInfo, 'ai-connection-error');
     await root.locator('.ai-adv summary').click(); await root.locator('.ai-temp').scrollIntoViewIfNeeded();
     await readable(root, testInfo, 'ai-advanced'); await capture(page, testInfo, 'ai-advanced');

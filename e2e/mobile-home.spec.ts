@@ -44,6 +44,7 @@ test('明确选择持久化、重新排序且重载恢复首张',async({page})=>
  await page.reload();await expect(page.locator('.mh-ticket').first()).toHaveAttribute('data-city','gz');await expect(page.locator('.mh-ticket-wrap').first()).toHaveAttribute('aria-current','true');
 });
 test('短拖与 pointercancel 不读取；reduced-motion 撕票立即进入同一存档',async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});
  await seedTickets(page);const before=await rawSnapshot(page);await drag(page,40);await expect(page.locator('.mh-stub.torn')).toHaveCount(0);expect(new URL(page.url()).hash).toBe('');
  await drag(page,90,true);expect(new URL(page.url()).hash).toBe('');expect(await rawSnapshot(page)).toEqual(before);
  await drag(page,70);await expect(page).toHaveURL(/#game\/ticket-1$/);await expect(page.locator('.game-layout')).toBeVisible();

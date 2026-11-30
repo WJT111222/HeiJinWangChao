@@ -113,6 +113,7 @@ test('游戏工作流保留中性费用提醒，纯浏览不写入正式状态�
     try {
       const state = await repo.create(worldState());
       await repo.saveDraft(createTurnDraft(state.saveId,state.revision,'copy-preview','regular',''),null);
+      await repo.readOracleNote(state.saveId);
       return repo.exportRaw(state.saveId);
     } finally { repo.close(); }
   });

@@ -129,24 +129,19 @@ test('无存档浏览真实模块、过滤与全文，缺少阶段请求时不�
   await groups.getByRole('button', { name: /^变量规则/ }).click();
   await page.getByRole('button', { name: '查看主角常规更新规则', exact: true }).click();
   await expect(source).toContainText('主角 · 变量规则');
-  await expect(source.getByRole('button', { name: '文本变量', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await source.getByRole('button', { name: 'JSON 变量', exact: true }).click();
-  await expect(source).toContainText('variableGroups.protagonist.update');
-  await expect(source).not.toContainText('variableGroups.protagonist.update.text');
-  for (const format of ['json', 'text'] as const) {
-    await source.getByRole('button', { name: format === 'json' ? 'JSON 变量' : '文本变量', exact: true }).click();
-    const id = `variableGroups.protagonist.update${format === 'text' ? '.text' : ''}`;
+  await expect(source.getByRole('group', { name: '变量格式' })).toHaveCount(0);
+  for (const [label, part] of [['初始化', 'init'], ['场外规则', 'offscreen'], ['常规更新', 'update']]) {
+    const tab = source.getByRole('group', { name: '规则阶段' }).getByRole('button', { name: label, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-pressed', 'true');
+    const id = `variableGroups.protagonist.${part}`;
+    await expect(source).toContainText(id);
     const expected = await page.evaluate(async id => {
       const path = '/src/prompts/loader.ts';
       return (await import(path)).readPromptResource(id);
     }, id);
     await expect(page.getByLabel('模块完整原文')).toHaveText(expected);
-    await screenshot(page, `source-${format}`);
-  }
-  for (const label of ['初始化', '场外规则', '常规更新']) {
-    await source.getByRole('group', { name: '规则阶段' }).getByRole('button', { name: label, exact: true }).click();
-    await expect(source.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByLabel('模块完整原文')).not.toBeEmpty();
+    await screenshot(page, `source-${part}`);
   }
   await source.getByRole('button', { name: '高级', exact: true }).click();
   await page.getByRole('combobox', { name: '数据来源', exact: true }).selectOption('actual');
@@ -184,10 +179,10 @@ test('真实存档六种模式预览、内部内容主动揭示、合法排序�
   await page.getByText('展开数据分类、召回预算与重复诊断', { exact: true }).click();
   await expect(page.getByRole('region', { name: '上下文与统计' })).toContainText('召回预算只影响旧journal原文，不影响完整正式世界状态。');
   await expect(page.getByRole('region', { name: '上下文与统计' })).toContainText('字符差额 0，字节差额 0');
-  for (const stage of ['story', 'variables', 'world']) {
+  for (const stage of ['story', 'entities', 'variables', 'world']) {
     await page.getByRole('combobox', { name: '检查阶段', exact: true }).selectOption(stage);
     await expect(
-      page.locator(`.prompt-order-list [data-module-id="stages.regular.${stage}${stage === 'variables' ? '.text' : ''}"]`),
+      page.locator(`.prompt-order-list [data-module-id="stages.regular.${stage}"]`),
     ).toBeVisible();
     await expect(page.getByLabel('完整内部上下文', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('region', { name: '上下文与统计' })).not.toContainText(
@@ -300,6 +295,7 @@ test('已发送阶段快照保留原请求数据与真实 usage，默认隐藏�
         {
           state,
           draft,
+          worldview: (await repo.prepareWorldview(draft, true)).worldview,
           settings: defaultSettings(),
           stage: 'world',
           mode: 'regular',

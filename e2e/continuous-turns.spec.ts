@@ -400,20 +400,24 @@ test('快速双击与另一标签发送最多结算一次；成功后数据库�
   await other.close();
 });
 
-test('阶段未完成或主动关闭时，即使填写行动也不能部分结算', async ({ page }) => {
-  await configure(page, false);
+test('启用阶段未完成时不能提前结算，明确关闭后下一回合不重跑该阶段', async ({ page }) => {
+  await configure(page);
   const server = await mock(page);
+  let release!: () => void;
+  server.plan.holdWorld = new Promise<void>(resolve => { release = resolve; });
   await createCharacter(page);
-  await expect(page.getByLabel('场外与网络', { exact: true })).not.toBeChecked();
-  await expect(workflow(page).getByRole('status')).toContainText('阶段已关闭');
+  await expect.poll(() => server.calls).toEqual(['story', 'entities', 'variables', 'world']);
   await page.getByLabel('你的行动', { exact: true }).fill('等待');
   await expect(page.getByRole('button', { name: '发送', exact: true })).toBeDisabled();
   expect((await stored(page)).state.turnNumber).toBe(0);
-  await page.getByLabel('场外与网络', { exact: true }).check();
-  await workflow(page).getByRole('button', { name: '继续未完成阶段', exact: true }).click();
+  release();
   await ready(page);
-  await expect(page.getByRole('button', { name: '发送', exact: true })).toBeEnabled();
-  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
+  await page.getByLabel('场外与网络', { exact: true }).uncheck();
+  const send = page.getByRole('button', { name: '发送', exact: true });
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(2);
+  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world', 'story', 'entities', 'variables']);
 });
 
 test('正式资金与时间显示新版本，结算后刷新不重复扣款', async ({ page }) => {

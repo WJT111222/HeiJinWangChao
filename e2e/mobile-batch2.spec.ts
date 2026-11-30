@@ -4,6 +4,8 @@ import {seedNightSeal,nightSealStored} from './helpers/nightSeal';
 import {seedSummary} from './helpers/memorySummary';
 import {openStageCandidates,openStageRaw,openWorkflowDiagnostics,openWorkflowStage} from './helpers/gameLayout';
 import {aiTab,aiPage,openChannel} from './helpers/aiSettings';
+import {openStoredSave} from './helpers/home';
+import {PRODUCT_VERSION} from '../src/app/product';
 // 手机专项：只在 mobile 项目（Pixel 7，isMobile）运行；电脑端由各自的 PC 用例覆盖。PC 像素对照用例另由 E2E_PIXEL_COMPARE 控制。
 test.skip(({ isMobile }) => !isMobile, '手机专项，只在 mobile 项目运行');
 const dir='docs/mobile-batch2/screenshots';
@@ -41,7 +43,7 @@ test('全局提示：抽屉上方、不挤布局、完整文案、不自动消�
 });
 
 test('首页提示位于安全区，不改变公告或存档内容',async({page})=>{
- await settled(page);const before=await nightSealStored(page);await page.evaluate(async()=>{const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p);SaveRepository.prototype.list=async()=>{throw new Error('mock-list-only');};location.hash='';});const alert=page.locator('.app-error');await expect(alert).toContainText('存档列表暂时无法访问');expect((await alert.boundingBox())!.y).toBe(6);await page.screenshot({path:`${dir}/react-home-error-390.png`});await alert.getByRole('button',{name:'关闭提示'}).click();await expect(alert).toHaveCount(0);expect(await nightSealStored(page)).toEqual(before);
+ await settled(page);const before=await nightSealStored(page);await page.evaluate(async()=>{const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p);SaveRepository.prototype.list=async()=>{throw new Error('mock-list-only');};location.hash='';});const alert=page.locator('.app-error');await expect(alert).toContainText('存档列表暂时无法访问');await expect.poll(async()=>(await alert.boundingBox())?.y).toBe(6);await page.screenshot({path:`${dir}/react-home-error-390.png`});await alert.getByRole('button',{name:'关闭提示'}).click();await expect(alert).toHaveCount(0);expect(await nightSealStored(page)).toEqual(before);
 });
 
 test('撤回操作表：取消不写入、回焦，确认仍真正撤回并回填',async({page})=>{
@@ -116,9 +118,9 @@ for(const width of [901,1440])test(`桌面 ${width}px：原工作流、候选、
 test('第一批菜单与抽屉兼容：版本、四个导航操作、Esc、回焦和原状态',async({page})=>{
  await settled(page);const before=await nightSealStored(page),toggle=page.getByRole('button',{name:'打开游戏菜单',exact:true}),menu=page.getByRole('dialog',{name:'游戏菜单',exact:true});
  await page.locator('.mobile-city-pill').click();await expect(page.getByRole('dialog',{name:'此时此地'}).locator('.wear dd')).toHaveCount(7);await page.keyboard.press('Escape');await page.getByRole('navigation',{name:'底部导航'}).getByRole('button',{name:'世界资料',exact:true}).click();await expect(page.getByRole('dialog',{name:'世界资料',exact:true}).getByRole('navigation').getByRole('button')).toHaveCount(10);await page.keyboard.press('Escape');
- await toggle.click();await expect(menu.getByRole('button')).toHaveCount(4);await expect(menu).toContainText('V1.0');await page.screenshot({path:`${dir}/react-menu-compat-390.png`});await page.keyboard.press('Escape');await expect(toggle).toBeFocused();await toggle.click();await menu.getByRole('button',{name:'关闭',exact:true}).click();await expect(toggle).toBeFocused();
+ await toggle.click();await expect(menu.getByRole('button')).toHaveCount(4);await expect(menu.locator('.version')).toHaveText(`黑金王朝 · ${PRODUCT_VERSION}`);await page.screenshot({path:`${dir}/react-menu-compat-390.png`});await page.keyboard.press('Escape');await expect(toggle).toBeFocused();await toggle.click();await menu.getByRole('button',{name:'关闭',exact:true}).click();await expect(toggle).toBeFocused();
  await toggle.click();await menu.getByRole('button',{name:'设置',exact:true}).click();const st=page.getByRole('dialog',{name:'设置',exact:true});await expect(st).toBeVisible();await page.keyboard.press('Escape');await expect(toggle).toBeFocused();
- for(const target of ['游戏首页','切换存档']){await toggle.click();await menu.getByRole('button',{name:target,exact:true}).click();await expect(page.locator('.home-experience')).toBeVisible();expect(new URL(page.url()).hash).toBe('');await page.locator('.btn-library').click();await page.locator('.save-card').getByRole('button',{name:/读取存档/}).click();await expect(page.locator('.game-layout')).toBeVisible();}
+ for(const target of ['游戏首页','切换存档']){await toggle.click();await menu.getByRole('button',{name:target,exact:true}).click();await expect(page.locator('.mobile-home')).toBeVisible();expect(new URL(page.url()).hash).toBe('');await openStoredSave(page);await expect(page.locator('.game-layout')).toBeVisible();}
  expect(await nightSealStored(page)).toEqual(before);await fit(page);
 });
 
