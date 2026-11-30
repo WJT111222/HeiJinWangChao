@@ -1,6 +1,6 @@
 import { InvalidClockCandidate, normalizeClockCandidate } from './clockCandidate';
 import { EntityDependencyError } from '../../domain/entityDependencyError';
-import { allowsOrphanIsolation, assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntityReason, optionalOrphanUpdate, rejectedEntityIds } from '../../domain/entityCandidate';
+import { assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntityReason, rejectedEntityIds } from '../../domain/entityCandidate';
 import { z } from 'zod';
 import { GameTimeSchema, IdSchema } from '../../domain/common';
 import { allEntityIds, DomainCommandSchema } from '../../domain/commands';
@@ -74,17 +74,13 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
   let index = 0;
   const units = worldGroups.flatMap(group => parsed.data[group].map((input, groupIndex) =>
     worldUnit(input, group, groupIndex, index++, state, existingLocations)));
-  let orphan: EntityDependencyError | undefined;
   if (draft.entities) {
     const effective = effectiveEntityCandidate(state, draft, draft.variables?.result.commands ?? []);
     for (const unit of units) {
       try { assertWorldEntityDependencies(effective, [unit.input], state.tasks); }
       catch (error) {
-        const checked = DomainCommandSchema.safeParse(unit.input);
-        if (!(error instanceof EntityDependencyError) || error.reason !== 'isolated_reference' ||
-            unit.position.group !== 'worldCommands' || !checked.success || checked.data.type !== 'UpdateNpc' || !optionalOrphanUpdate(checked.data, effective.removedIds, draft)) throw error;
-        unit.invalid = 'dependency';
-        orphan = error;
+        if (!(error instanceof EntityDependencyError)) throw error;
+        unit.invalid ??= 'dependency';
       }
     }
   }
@@ -94,7 +90,6 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
     return validateWorldCandidate(raw, state, draft, true, allowMoments);
   });
   const accepted = worldGroups.reduce((total, group) => total + result[group].length, 0);
-  if (orphan && !accepted) throw orphan;
   if (skipped.length || envelope?.formatWarning || result.deferredEvents?.length)
     result.settlement = { skipped, accepted, ...(envelope?.formatWarning ? { formatWarning: true } : {}) };
   return result;
@@ -296,21 +291,10 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   const counts = new Map<string, number>();
   for (const { id } of creations.values()) counts.set(id, (counts.get(id) ?? 0) + 1);
   const declarations = new Set(contacts.filter(id => newContacts.has(id) && counts.get(id) === 1));
-  let orphan: EntityDependencyError | undefined;
   if (phase === 'scene' && draft.entities) {
     const isolated = rejectedEntityIds(draft.entities.result);
     for (const unit of units) {
-      if (unit.writes.some(id => isolated.has(id)))
-        throw new EntityDependencyError('isolated_identity', unit.position.commandIndex);
-      if (unit.refs.some(id => isolated.has(id))) {
-        const conflict = new EntityDependencyError('isolated_reference', unit.position.commandIndex);
-        const [root, target, field, extra] = variablePath(unit.input);
-        if (!allowsOrphanIsolation(draft) || !root || !('name' in root) || root.name !== 'npc' ||
-            target?.kind !== 'id' || !isolated.has(target.id) || field?.kind !== 'field' || field.name !== 'healthText' ||
-            extra || unit.input.ast?.operation !== 'set' || typeof unit.input.ast.value !== 'string') throw conflict;
-        unit.invalid = 'dependency';
-        orphan = conflict;
-      }
+      if ([...unit.writes, ...unit.refs].some(id => isolated.has(id))) unit.invalid ??= 'dependency';
     }
   }
   addSceneDependencies(state, units);
@@ -352,7 +336,6 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   const { result } = verified;
   if (skipped.length || envelope.formatWarning)
     result.settlement = { skipped, accepted: result.commands.filter(command => command.commandId.startsWith(entityStage ? 'entity-v1:' : 'text-v1:')).length, ...(envelope.formatWarning ? { formatWarning: true } : {}) };
-  if (orphan && !result.settlement?.accepted) throw orphan;
   if (entityStage && skipped.length) {
     const existing = new Set(allEntityIds(state));
     for (const command of result.commands) {

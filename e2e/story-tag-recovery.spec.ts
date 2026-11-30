@@ -56,12 +56,13 @@ async function stored(page: Page) {
     try { return await repo.loadGame('save-a'); } finally { repo.close(); }
   });
 }
-async function expectRejectedWithoutCandidate(page: Page, before: Awaited<ReturnType<typeof stored>>) {
+async function expectRejectedWithoutCandidate(page: Page, before: Awaited<ReturnType<typeof stored>>, partial?: string) {
   await expect.poll(async () => (await stored(page)).draft?.stageStatus.story).toBe('failed');
   const failed = await stored(page);
   expect(failed).toEqual({ ...before, draft: {
     ...before.draft, draftRevision: before.draft.draftRevision + 1,
-    stageStatus: { ...before.draft.stageStatus, story: 'failed' }, storyPartial: undefined,
+    stageStatus: { ...before.draft.stageStatus, story: 'failed' },
+    storyPartial: partial === undefined ? undefined : { text: partial, storyRevision: before.draft.storyRevision, continuations: 0, writing: expect.objectContaining({ source: 'native' }) },
     failures: [{ stage: 'story', attempt: 1, storyRevision: before.draft.storyRevision,
       errorCode: 'invalid_output', retryable: false }],
   } });
@@ -105,6 +106,12 @@ async function raw(page: Page, expected: string, info: TestInfo, name: string) {
   await shot(page, info, name);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   return { box, panel };
+}
+async function expectFailedInspection(panel: ReturnType<Page['locator']>, storyRule?: string) {
+  const diagnostic = panel.getByText('本次正文响应诊断', { exact: true }).locator('..').locator('pre');
+  await expect(diagnostic).toBeAttached();
+  expect(JSON.parse((await diagnostic.textContent())!)).toMatchObject({ code: 'invalid_output', status: 'failed',
+    storyValidated: false, candidateSaved: false, ...(storyRule ? { storyRule } : {}) });
 }
 test.beforeEach(async ({ context }) => { await context.grantPermissions(['clipboard-read', 'clipboard-write']); });
 
@@ -185,12 +192,11 @@ test('同行短正文：准确显示低于1500的实际小说字数，不猜缺�
   const output = inlineRecoveryOutput(recoveryNarrative); send(output); finish();
   await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
   const failed = await expectRejectedWithoutCandidate(page, before);
-  const error = await page.evaluate(async () => { const path = '/src/services/ai/stageResponses.ts';
-    return (await import(path)).stageResponses.getSnapshot()[0].error;
-  });
-  expect(error).toMatchObject({ code: 'invalid_output', details: { storyRule: 'narrative_short', minimumCount: 1500,
-    actualCount: Array.from(recoveryNarrative.replace(/\s/gu, '')).length } });
-  await raw(page, output, info, 'inline-short-rejected-raw'); expect(await stored(page)).toEqual(failed);
+  const { panel } = await raw(page, output, info, 'inline-short-rejected-raw');
+  await expectFailedInspection(panel, 'narrative_short');
+  await expect(panel).toContainText(`实际：${Array.from(recoveryNarrative.replace(/\s/gu, '')).length} 字符`);
+  await expect(panel).toContainText('最低要求：1500 字符');
+  expect(await stored(page)).toEqual(failed);
 });
 
 test('PR150 DeepSeek SSE：原生思考分离、无项目thinking且缺正文闭合，一次请求保存且阅读只含小说', async ({ page }, info) => {
@@ -213,17 +219,19 @@ test('PR150 DeepSeek SSE：原生思考分离、无项目thinking且缺正文闭
 });
 
 for (const [name, brokenTag] of [['slashes', '<//正文>'], ['backslash', '<\\正文>'], ['prefix-colon', '<:正文>']] as const) {
-  test(`PR150 DeepSeek SSE损坏闭合 ${name}：拒绝补全，失败原文完整且零部分保存`, async ({ page }, info) => {
+  test(`PR150 DeepSeek SSE损坏闭合 ${name}：拒绝补全，保留失败原文及未完成正文`, async ({ page }, info) => {
     const before = await seed(page, 120, 1500); await start(page);
     const output = missingNarrativeCloseOutput.replace('<短期记忆>', `${brokenTag}<短期记忆>`);
     send(native, true); send(output); finish();
     await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
-    expect(await stored(page)).toEqual(before);
-    const error = await page.evaluate(async () => { const path = '/src/services/ai/stageResponses.ts';
-      return (await import(path)).stageResponses.getSnapshot()[0].error;
-    });
-    expect(error).toMatchObject({ code: 'invalid_output', details: { storyRule: 'tag_unclosed', storyTag: '正文' } });
-    await raw(page, native + output, info, `pr150-rejected-${name}-raw`); expect(await stored(page)).toEqual(before);
+    const saved = await expectRejectedWithoutCandidate(page, before, output);
+    const partial = page.getByRole('article', { name: '未完成的正文' });
+    await expect(partial).toContainText('未完成');
+    await expect(partial.getByRole('button', { name: '复制已写内容' })).toBeVisible();
+    const { panel } = await raw(page, native + output, info, `pr150-rejected-${name}-raw`);
+    await expectFailedInspection(panel, 'tag_unclosed');
+    await expect(panel).toContainText('标签：<正文>');
+    expect(await stored(page)).toEqual(saved);
   });
 }
 
@@ -234,11 +242,8 @@ for (const [name, brokenTag] of [['question', '<正文?bad>'], ['colon', '<正�
     send(output); finish();
     await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
     const failed = await expectRejectedWithoutCandidate(page, before);
-    const error = await page.evaluate(async () => { const path = '/src/services/ai/stageResponses.ts';
-      return (await import(path)).stageResponses.getSnapshot()[0].error;
-    });
-    expect(error).toMatchObject({ code: 'invalid_output' });
-    await raw(page, output, info, `malformed-${name}-raw`);
+    const { panel } = await raw(page, output, info, `malformed-${name}-raw`);
+    await expectFailedInspection(panel);
     expect(await stored(page)).toEqual(failed);
   });
 }
@@ -268,8 +273,8 @@ for (const mode of ['ambiguous', 'time', 'event'] as const) {
     expect(failed.state).toEqual(before.state);
     expect(failed.draft.story).toEqual(before.draft.story);
     expect(failed.draft.stageStatus.story).not.toBe('ready');
-    const error = await page.evaluate(async () => { const p = '/src/services/ai/stageResponses.ts'; return (await import(p)).stageResponses.getSnapshot()[0].error; });
-    expect(error).toMatchObject({ code: 'invalid_output' });
-    await raw(page, output, info, `rejected-${mode}-raw`); expect(await stored(page)).toEqual(failed);
+    const { panel } = await raw(page, output, info, `rejected-${mode}-raw`);
+    await expectFailedInspection(panel);
+    expect(await stored(page)).toEqual(failed);
   });
 }

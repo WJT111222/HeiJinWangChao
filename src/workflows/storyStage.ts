@@ -155,7 +155,7 @@ export class StoryStage {
         ? { ...draft, storyPartial: { ...draft.storyPartial, writing: confirmedWriting } } : draft;
       if (continuation && !canContinueStory(continuationDraft, settings.prompts.minNarrativeChars))
         throw new DataError('DRAFT_CONFLICT', '这段正文已不能续写，请重新生成。');
-      const retry = !input.freshWorldview && draft.stageStatus.story === 'failed';
+      const retry = !input.freshWorldview && draft.stageStatus.story === 'failed' && Boolean(draft.storyPartial || input.automaticRetry);
       const partial = continuation ? trimIncompleteTag(draft.storyPartial!.text) : '';
       let stream = new StoryStream();
       // 续写：先把已写部分放进显示流；续写开头缓冲到能确定拼接方式，去掉重复后再显示。
@@ -307,7 +307,7 @@ export class StoryStage {
           const failed = TurnDraftSchema.parse({
             ...draft, draftRevision: draft.draftRevision + 1,
             storyPartial: storyPartialAfterFailure(draft, error, continuation, secrets) ??
-              (input.automaticRetry && draft.storyPartial?.storyRevision === draft.storyRevision ? draft.storyPartial : undefined),
+              (draft.storyPartial?.storyRevision === draft.storyRevision ? draft.storyPartial : undefined),
             stageStatus: { ...draft.stageStatus, story: 'failed' },
             failures: [...draft.failures, { stage: 'story', attempt: previousAttempt + 1,
               storyRevision: draft.storyRevision, errorCode: error.code, retryable: recordedRetryable(error, input.settings) }],
@@ -340,7 +340,6 @@ export function storyError(error: unknown): string {
     return error.code === 'STORY_BUSY'
       ? '此存档已有阶段请求，请等待或取消。'
       : '存档或草稿版本已变化，本次结果未保存。请重新读取存档。';
-  if (error instanceof DataError && error.code === 'ALL_UPDATES_ISOLATED') return error.message;
   if (error instanceof DataError && error.code === 'LEGACY_RECOVERY_STAGES')
     return '结算旧通知需要启用变量管理和动态世界。';
   if (error instanceof DataError && error.code === 'LEGACY_RECOVERY_RECEIPT')

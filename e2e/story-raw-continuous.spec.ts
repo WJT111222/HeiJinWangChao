@@ -141,15 +141,27 @@ test('连续原文：同一SSE事件多字段不伪造生成先后，所有实�
   await expect(panel).toContainText('同一事件'); await expect(panel).toContainText('不代表生成先后'); expect(await stored(page)).toEqual(saved);
 });
 
-test('连续原文：中断响应单框完整可复制且脱敏，正式状态草稿不变', async ({ page }, info) => {
+test('连续原文：中断响应可复制且脱敏，已写正文仅保留为未完成草稿', async ({ page }, info) => {
   const before = await seed(page); await begin(page);
   send({ reasoning_content: thoughts + key.slice(0, 12) });
   const reader = page.getByTestId('story-reader'); await expect(reader).toContainText(thoughts.trim()); await expect(reader).not.toContainText(key.slice(0, 12));
-  send({ reasoning_content: key.slice(12) + '\n' }); send({ content: '<thinking>尚未完成的项目规划' });
-  await expect(reader).toContainText('尚未完成的项目规划'); response!.destroy();
+  const project = '<thinking>保留真实断点，不显示规划。</thinking>';
+  const fragment = project + '<正文>' + body;
+  send({ reasoning_content: key.slice(12) + '\n' }); send({ content: fragment });
+  await expect(reader.getByTestId('stream-narrative')).toContainText(body); response!.destroy();
   await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
-  expect(await stored(page)).toEqual(before);
-  const expected = await page.evaluate(async () => { const p = '/src/services/ai/stageResponses.ts'; return (await import(p)).stageResponses.getSnapshot()[0].displayText; });
-  expect(expected).toContain(thoughts); expect(expected).toContain('<thinking>尚未完成的项目规划'); expect(expected).not.toContain(key);
-  await raw(page, expected, info, 'continuous-interrupted'); expect(await stored(page)).toEqual(before);
+  const partial = page.getByRole('article', { name: '未完成的正文' });
+  await expect(partial).toContainText('未完成'); await expect(partial).toContainText('小说开始，只有实际正文。');
+  await expect(partial).not.toContainText('保留真实断点，不显示规划');
+  const saved = await stored(page);
+  expect(saved).toEqual({ ...before, draft: {
+    ...before.draft, draftRevision: before.draft.draftRevision + 1,
+    stageStatus: { ...before.draft.stageStatus, story: 'failed' },
+    failures: [{ stage: 'story', attempt: 1, storyRevision: 0, errorCode: 'stream_interrupted', retryable: false }],
+    storyPartial: { text: fragment, storyRevision: 0, continuations: 0, writing: expect.objectContaining({ source: 'native' }) },
+  } });
+  const expected = thoughts + '[密钥已隐藏]\n' + fragment;
+  await raw(page, expected, info, 'continuous-interrupted'); expect(await stored(page)).toEqual(saved);
+  await page.reload(); await expect(partial).toContainText('点「续写正文」');
+  await expect(partial).toContainText('小说开始，只有实际正文。'); expect(await stored(page)).toEqual(saved);
 });

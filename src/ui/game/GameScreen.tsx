@@ -978,9 +978,9 @@ export function GameScreen({
               <StoryStreamReading progress={streamingPreview} caret={!compactSidebars} />
             </article>
           ) : partialNarrative !== undefined ? (
-            <article className="story-entry glass latest story-partial">
+            <article className="story-entry glass latest story-partial" aria-label="未完成的正文">
               <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
-              <span className="tag preview-tag">{storyRetryWait
+              <span className="tag preview-tag">未完成 · {storyRetryWait
                 ? '正在自动重试 · 已写出的内容先留在这里'
                 : partialBlock === 'used_up'
                 ? `正文未写完 · 已续写 ${STORY_CONTINUATION_LIMIT} 次，不能再续写；可复制已写内容，按「发送」重新生成`
@@ -1000,11 +1000,13 @@ export function GameScreen({
                   onClick={() => void copyPartial(partialNarrative)} title="把已写出的正文复制到剪贴板">
                   <span className="partial-seal" aria-hidden="true">{partialCopy?.text === partialNarrative && partialCopy.ok ? '✓' : '抄'}</span>
                   {partialCopy?.text !== partialNarrative ? '复制已写内容' : partialCopy.ok ? '已复制' : '复制失败，请手动选中'}</button>}
+                {storyContinuable && <button type="button" className="partial-action" disabled={!validDraft || busy}
+                  onClick={() => void continueWorkflow()}>继续写这段</button>}
                 {storyContinuable && !draft?.storyPartial?.writing && canRelayLegacyStory() &&
                   <button type="button" className="partial-action" disabled={busy}
                     onClick={() => void continueWorkflow('relay')}>通过本站中转续写</button>}
-                {!draft?.storyPartial?.writing && <button type="button" className="partial-action" disabled={busy}
-                  onClick={() => void generate()} title="使用当前文学设置重新生成；成功前保留旧片段">重新生成正文</button>}
+                <button type="button" className="partial-action" disabled={!validDraft || busy}
+                  onClick={() => void generate(undefined, 'worldview')} title="使用当前文学设置重新生成。成功前仍可读取这段正文。">重新生成正文</button>
                 <button type="button" className="partial-action partial-discard" disabled={busy} onClick={() => void discardPartial()}
                   title="只丢掉这段没写完的正文，不调用 AI，也不会撤回上一回合；原行动留在输入框里">
                   <span className="partial-seal" aria-hidden="true">弃</span>放弃这段</button>

@@ -79,11 +79,14 @@ describe('人物阶段的接触声明和有效候选', () => {
     const restored = TurnDraftSchema.parse({...draft,entities:{contactedNpcIds,result,storyRevision:1,candidateRevision:1,requestRevision:0,validation:'structural'},stageStatus:{...draft.stageStatus,entities:'ready'}});
     const job = {...task(),actorRef:{kind:'npc',id:'visitor'}};
     const {id,...fields} = job;
-    await expect(parsePartialVariables(envelope([
+    const variables = await parsePartialVariables(envelope([
       'set protagonist.emotionText = "安心"', 'set tasks['+id+'] = '+JSON.stringify(fields),
-    ]),state,restored)).rejects.toMatchObject({code:'ENTITY_DEPENDENCY',reason:'isolated_reference',commandIndex:1});
+      'set locations[visitor] = {"name":"尝试复用的身份"}',
+    ]),state,restored);
+    expect(variables.commands).toEqual([expect.objectContaining({ type: 'UpdateProtagonist' })]);
+    expect(variables.settlement).toMatchObject({ accepted: 1, skipped: [{reason:'dependency',commandIndex:1},{reason:'dependency',commandIndex:2}] });
     await expect(parsePartialWorld(JSON.stringify({...worldResult(),taskCommands:[{type:'SaveTask',commandId:'job',evidence:'约定',task:job}]}),state,restored))
-      .rejects.toMatchObject({code:'ENTITY_DEPENDENCY',reason:'isolated_reference'});
+      .resolves.toMatchObject({taskCommands:[],settlement:{accepted:0,skipped:[{group:'taskCommands',reason:'dependency'}]}});
     const staleScene = TurnDraftSchema.parse({...restored,useWorldStage:false,variables:{
       storyRevision:1,candidateRevision:2,requestRevision:0,basedOnEntityRevision:1,validation:'validated',
       result:{commands:[{type:'SaveTask',commandId:'job',evidence:'约定',task:job}],unresolved:[],rejectedSuggestions:[]},

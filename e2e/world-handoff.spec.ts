@@ -55,6 +55,16 @@ async function seed(page: Page, variant?: 'mixed-result' | 'unindexed-history' |
   await expect(page.getByRole('heading', { name: '林舟', exact: true })).toBeVisible(); return before;
 }
 async function stored(page: Page) { return page.evaluate(async () => { const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open(); try { return await repo.loadGame('save-a'); } finally { repo.close(); } }); }
+async function commitAndReplay(page: Page) {
+  return page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open();
+    try {
+      const draft = await repo.loadDraft('save-a');
+      const input = { draft, nextAction: '在街边休息', useVariableStage: true, useWorldStage: true };
+      return { first: await repo.commitTurn(input), replay: await repo.commitTurn(input) };
+    } finally { repo.close(); }
+  });
+}
 
 test('真实浏览器：世界成果/交接只是候选，正式原子提交后生效且完整人物永久保留', async ({ page }, info) => {
   const before = await seed(page), state = handoffState(), raw = handoffResult(state);
@@ -77,10 +87,7 @@ test('真实浏览器：世界成果/交接只是候选，正式原子提交后�
   await expect(dialog.getByLabel('完整世界候选')).toContainText('SaveTask'); await expect(dialog.getByLabel('完整世界候选')).toContainText(resultText);
   await closeStageCandidates(page); await page.reload(); await openGameTools(page); saved = await stored(page); expect(saved.state).toEqual(before); expect(calls).toBe(1);
   // 用真实存储提交接口隔离本轮新增生命周期的验证，不发送下一轮付费请求。
-  const final = await page.evaluate(async () => { const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open(); try {
-    const draft = await repo.loadDraft('save-a'); const input = { draft, nextAction: '在街边休息', useVariableStage: true, useWorldStage: true };
-    const first = await repo.commitTurn(input), replay = await repo.commitTurn(input); return { first, replay };
-  } finally { repo.close(); } });
+  const final = await commitAndReplay(page);
   expect(final.first.state.npc['npc-a']).toEqual(before.npc['npc-a']);
   expect(final.first.state.tasks.work.resolution.result).toBe(resultText); expect(final.first.state.tasks.next.actorRef.id).toBe('npc-b');
   expect(final.first.state.tasks.next.handoff).toMatchObject({ content: '登记号318的三份材料均已核对齐全。', knowledgeKind: 'reported' });
@@ -91,66 +98,54 @@ test('真实浏览器：世界成果/交接只是候选，正式原子提交后�
   await page.screenshot({ path: info.outputPath('world-handoff-committed.png'), fullPage: true });
 });
 
-for (const variant of ['event-report', 'refused-confirmation'] as const) test(`第三轮审查${variant}：拒绝无效人物引用或否定授权，合法重试及正式提交保持隔离`, async ({ page }) => {
-  const before = await seed(page, variant), initial = await stored(page), bad = worldResult(), good = worldResult();
+for (const variant of ['event-report', 'refused-confirmation', 'mixed-result', 'unindexed-history'] as const) test(`世界交接 ${variant}：隔离非法命令且仅结算合法同批更新`, async ({ page }) => {
+  const before = await seed(page, variant), initial = await stored(page), batch = worldResult();
+  const currentTurn = initial.draft.turnId;
+  const invalidEvent = variant === 'event-report' || variant === 'mixed-result';
   if (variant === 'event-report') {
-    const makeEvent = (text: string) => ({ type: 'SaveEvent' as const, commandId: 'next-event',
-      event: { ...event('next-event'), title: '后续归档', actorRefs: [{ kind: 'npc' as const, id: 'npc-b' }], status: 'resolved' as const,
-        startAt: before.worldClock, estimatedEndAt: '2026-10-18T08:10:00+08:00', resolvedAt: '2026-10-18T08:05:00+08:00', resolutionText: text, sourceTurnIds: [initial.draft.turnId] },
-      evidence: proof({ kind: 'established', sources: ['event:report', 'npc:npc-b'], fact: text }) });
-    const invalid=makeEvent('蓝仓暗格藏着违禁货物。');invalid.event.actorRefs[0].id='missing-npc';
-    bad.eventCommands = [invalid]; good.eventCommands = [makeEvent('同事归档了一份举报。')];
-  } else {
-    const retirement = retireCommand(before);
-    bad.worldCommands = [retirement]; bad.taskCommands = [finishTask(before)]; good.taskCommands = [finishTask(before)];
+    expect(before.events.report).toBeDefined();
+  } else if (variant === 'refused-confirmation') {
     expect(initial.draft.userInput).toContain('我不确认');
   }
-  const currentTurn=(await stored(page)).draft.turnId;
-  let calls = 0;
-  await page.route('https://handoff.mock.invalid/**', async (route) => { calls++; await route.fulfill({ contentType: 'application/json',
-    body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(worldResultForTurn(calls === 1 ? bad : good,currentTurn)) }, finish_reason: 'stop' }] }) }); });
-  await openWorkflowStage(page, 'world'); await page.getByRole('button', { name: /^(?:重新)?生成世界候选$/ }).click(); await expect(page.getByRole('alert')).toBeVisible();
-  await expect.poll(() => calls).toBe(1);
-  expect((await stored(page)).state).toEqual(before); await page.reload(); await openGameTools(page); expect((await stored(page)).state).toEqual(before);
-  await openWorkflowStage(page, 'world'); await page.getByRole('button', { name: /^(?:重新)?生成世界候选$/ }).click();
-  await expect(page.getByRole('region', { name: '四阶段工作流' }).locator('.workflow-stages > li[data-stage=world]')).toContainText('已完成');
-  expect((await stored(page)).state).toEqual(before);
-  const committed = await page.evaluate(async () => { const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open(); try {
-    const draft = await repo.loadDraft('save-a'), input = { draft, nextAction: '在街边休息', useVariableStage: true, useWorldStage: true };
-    return { result: await repo.commitTurn(input), replay: await repo.commitTurn(input) };
-  } finally { repo.close(); } });
-  expect(committed.result.state.npc['npc-a']).toEqual(before.npc['npc-a']); expect(committed.replay.replayed).toBe(true);
-  if (variant === 'event-report') expect(committed.result.state.events['next-event'].resolutionText).toBe('同事归档了一份举报。');
-  else expect(committed.result.state.tasks.work.resolution).toBeDefined();
-  await page.reload(); await openGameTools(page); await expect(page.locator('main')).not.toContainText('蓝仓暗格'); expect((await stored(page)).state).toEqual(committed.result.state); expect(calls).toBe(2);
-});
-
-for (const variant of ['mixed-result', 'unindexed-history'] as const) test(`第二轮审查${variant}：越权候选拒绝，正式状态不变，可安全重试`, async ({ page }) => {
-  const before = await seed(page, variant), draft = (await stored(page)).draft;
-  const bad = worldResult(), good = worldResult();
-  if (variant === 'mixed-result') {
-    const makeEvent = (text: string) => ({ type: 'SaveEvent' as const, commandId: 'world-event',
-      event: { ...event('world-event'), title: '场外事实', actorRefs: [{ kind: 'npc' as const, id: 'npc-a' }], status: 'resolved' as const,
-        startAt: before.worldClock, estimatedEndAt: '2026-10-18T08:10:00+08:00', resolvedAt: '2026-10-18T08:05:00+08:00', resolutionText: text, sourceTurnIds: [draft.turnId] },
-      evidence: proof({ kind: 'established', sources: ['task:work'], fact: text }) });
-    const invalid=makeEvent('蓝仓暗格藏着违禁货物。');invalid.event.actorRefs[0].id='missing-npc';
-    bad.eventCommands = [invalid]; good.eventCommands = [makeEvent('同事归档了一份举报。')];
+  if (invalidEvent) {
+    const actor = variant === 'event-report' ? 'npc-b' : 'npc-a';
+    const sources = variant === 'event-report' ? ['event:report', 'npc:npc-b'] : ['task:work'];
+    const makeEvent = (id: string, npcId: string, text: string) => ({ type: 'SaveEvent' as const, commandId: id,
+      event: { ...event(id), title: '后续归档', actorRefs: [{ kind: 'npc' as const, id: npcId }], status: 'resolved' as const,
+        startAt: before.worldClock, estimatedEndAt: '2026-10-18T08:10:00+08:00', resolvedAt: '2026-10-18T08:05:00+08:00', resolutionText: text, sourceTurnIds: [currentTurn] },
+      evidence: proof({ kind: 'established', sources, fact: text }) });
+    batch.eventCommands = [makeEvent('invalid-event', 'missing-npc', '蓝仓暗格藏着违禁货物。'), makeEvent('next-event', actor, '同事归档了一份举报。')];
   } else {
-    bad.worldCommands = [retireCommand(before)];
-    bad.taskCommands = [finishTask(before)]; good.taskCommands = [finishTask(before)];
+    batch.worldCommands = [retireCommand(before)];
+    batch.taskCommands = [finishTask(before)];
   }
-  const currentTurn=(await stored(page)).draft.turnId;
   let calls = 0;
   await page.route('https://handoff.mock.invalid/**', async (route) => { calls++; await route.fulfill({ contentType: 'application/json',
-    body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(worldResultForTurn(calls === 1 ? bad : good,currentTurn)) }, finish_reason: 'stop' }] }) }); });
-  await openWorkflowStage(page, 'world'); await page.getByRole('button', { name: /^(?:重新)?生成世界候选$/ }).click(); await expect(page.getByRole('alert')).toBeVisible();
-  expect((await stored(page)).state).toEqual(before); await expect(page.locator('main')).not.toContainText('蓝仓暗格');
-  await page.reload(); await openGameTools(page); expect((await stored(page)).state).toEqual(before);
+    body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(worldResultForTurn(batch,currentTurn)) }, finish_reason: 'stop' }] }) }); });
   await openWorkflowStage(page, 'world'); await page.getByRole('button', { name: /^(?:重新)?生成世界候选$/ }).click();
   await expect(page.getByRole('region', { name: '四阶段工作流' }).locator('.workflow-stages > li[data-stage=world]')).toContainText('已完成');
-  const saved = await stored(page); expect(saved.state).toEqual(before); expect(saved.state.npc['npc-a']).toBeDefined(); expect(calls).toBe(2);
-  if (variant === 'mixed-result') expect(saved.draft.world.result.eventCommands[0].event.resolutionText).toBe('同事归档了一份举报。');
+  const saved = await stored(page);
+  expect(saved.state).toEqual(before);
+  expect(saved.draft.world.result.settlement).toEqual({ accepted: 1, skipped: [expect.objectContaining({
+    group: invalidEvent ? 'eventCommands' : 'worldCommands', groupIndex: 0, commandIndex: 0,
+  })] });
+  if (invalidEvent) expect(saved.draft.world.result.eventCommands.map((command: { commandId: string }) => command.commandId)).toEqual(['next-event']);
   else expect(saved.draft.world.result.worldCommands).toEqual([]);
+  await page.reload(); await openGameTools(page);
+  expect(await stored(page)).toEqual(saved);
+  const { first, replay } = await commitAndReplay(page);
+  expect(first.state.revision).toBe(before.revision + 1);
+  expect(first.state.npc['npc-a']).toEqual(before.npc['npc-a']);
+  expect(first.state.journal.at(-1).settlement.world).toEqual(saved.draft.world.result.settlement);
+  expect(replay.replayed).toBe(true);
+  if (invalidEvent) {
+    expect(first.state.events['invalid-event']).toBeUndefined();
+    expect(first.state.events['next-event'].resolutionText).toBe('同事归档了一份举报。');
+  } else expect(first.state.tasks.work.resolution).toBeDefined();
+  await page.reload(); await openGameTools(page);
+  await expect(page.getByText('本回合已结算，跳过 1 项更新')).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('蓝仓暗格');
+  expect((await stored(page)).state).toEqual(first.state); expect(calls).toBe(1);
 });
 
 test('旧联系人登记保留但不冒充已知电话，刷新后档案仍保留', async ({ page }) => {

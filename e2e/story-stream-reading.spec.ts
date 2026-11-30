@@ -158,12 +158,24 @@ for (const mode of ['cancel', 'network', 'timeout'] as const) {
     }
     if (mode === 'network') response!.destroy();
     await expect(preview).toHaveCount(0);
-    expect(await stored(page)).toEqual(before); await closeDiagnostics(page);
+    const saved = await stored(page);
+    if (mode === 'cancel') expect(saved).toEqual(before);
+    else {
+      expect(saved).toEqual({ ...before, draft: {
+        ...before.draft, draftRevision: before.draft.draftRevision + 1,
+        stageStatus: { ...before.draft.stageStatus, story: 'failed' },
+        failures: [{ stage: 'story', attempt: 1, storyRevision: 0, errorCode: mode === 'timeout' ? 'timeout' : 'stream_interrupted', retryable: false }],
+        storyPartial: { text: '<thinking>尚未完成的项目规划', storyRevision: 0, continuations: 0, writing: expect.objectContaining({ source: 'native' }) },
+      } });
+      await expect(page.getByRole('article', { name: '未完成的正文' })).not.toContainText('尚未完成的项目规划');
+      expect(JSON.stringify(saved)).not.toContain(native);
+    }
+    await closeDiagnostics(page);
     const raw = await openStageRaw(page, 'story');
     await expect(raw).toContainText('尚未完成的项目规划'); await expect(raw).toContainText('公开片段终点');
     await expect(raw).not.toContainText(key);
     if (mode === 'network') await shot(page, info, 'interrupted-raw');
-    expect(await stored(page)).toEqual(before);
+    expect(await stored(page)).toEqual(saved);
   });
 }
 

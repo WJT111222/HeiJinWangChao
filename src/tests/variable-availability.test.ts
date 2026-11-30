@@ -80,14 +80,14 @@ const cases: Case[] = [
   {name:'跨阶段已隔离人物的描述',denied:['invalidDossier', 'orphanProfile'],forbidden:['phantom'],entities:[incomplete],contacts:[contact],scene:[descriptive,emotion],effects:['mood'],skip:true},
   {name:'场外已隔离人物与独立地点',denied:['invalidDossier', 'orphanProfile'],forbidden:['phantom'],entities:[incomplete],contacts:[contact],world:[orphan,outside],effects:['annex'],skip:true},
   {name:'时窗淘汰建档与私有记忆',denied:['invalidDossier', 'orphanMemory'],forbidden:['phantom', 'ghostMemory'],contacts:[contact],entities:[futurePerson,memory],scene:[emotion],effects:['mood'],skip:true},
-  {name:'核心移动目标已隔离',denied:['invalidLocation', 'missingDestination'],forbidden:['lostPlace'],entities:['set locations[room] = {"name":null}'],scene:[emotion,'set protagonist.locationId = "room"'],effects:['mood'],stop:true},
-  {name:'场外身份接管',denied:['invalidDossier', 'reusedId'],forbidden:['phantom'],contacts:[contact],entities:[incomplete],world:[{type:'CreateNpc',commandId:'stolen',evidence:'补登',npc:npc(contact)}],effects:[],stop:true},
+  {name:'核心移动目标已隔离，保留独立状态',denied:['invalidLocation', 'missingDestination'],forbidden:['lostPlace'],entities:['set locations[room] = {"name":null}'],scene:[emotion,'set protagonist.locationId = "room"'],effects:['mood'],skip:true},
+  {name:'场外身份接管仅隔离该命令',denied:['invalidDossier', 'reusedId'],forbidden:['phantom'],contacts:[contact],entities:[incomplete],world:[{type:'CreateNpc',commandId:'stolen',evidence:'补登',npc:npc(contact)}],effects:[],skip:true},
   {name:'时钟分隔符',scene:[clock + JSON.stringify(projectedTime.replace('T',' ')),emotion],effects:['time','mood']},
   {name:'单字段自动补算',scene:[emotion,clock+'"十分钟后"'],repair:JSON.stringify(projectedTime),calls:1,effects:['time','mood']},
   {name:'补算夹带额外写入',forbidden:['extraCash'],scene:[emotion,clock+'"十分钟后"'],repair:'{"time":"'+projectedTime+'","cash":900}',calls:1,effects:['mood','time'],stop:true},
   {name:'补算关闭',scene:[emotion,clock+'"十分钟后"'],effects:['mood','time'],stop:true},
-  {name:'全部更新被隔离',denied:['negativeBalance'],forbidden:['badBalance'],scene:['add economy.cash = -999999'],effects:[],stop:true},
-  {name:'不可分割的任务参与者',denied:['invalidDossier', 'orphanTask'],forbidden:['phantom', 'job'],entities:[incomplete],contacts:[contact],scene:[emotion,'set tasks['+taskId+'] = '+JSON.stringify({...job,actorRef:{kind:'npc',id:contact}})],effects:['mood'],stop:true},
+  {name:'全部更新被隔离仍结算正文',denied:['negativeBalance'],forbidden:['badBalance'],scene:['add economy.cash = -999999'],effects:[],skip:true},
+  {name:'不可分割的任务参与者只隔离对应任务',denied:['invalidDossier', 'orphanTask'],forbidden:['phantom', 'job'],entities:[incomplete],contacts:[contact],scene:[emotion,'set tasks['+taskId+'] = '+JSON.stringify({...job,actorRef:{kind:'npc',id:contact}})],effects:['mood'],skip:true},
 ];
 
 it.each(cases)('同一正式存档与受控回包 · $name',async sample=>{
@@ -175,6 +175,8 @@ it.each(cases)('同一正式存档与受控回包 · $name',async sample=>{
       expect(saved).toEqual(before);
       expect((await repo.loadDraft(state.saveId))?.story).toEqual(current.story);
     } else {
+      expect(calls.filter(stage=>stage==='variables')).toHaveLength(sample.broken==='variables'?2:1);
+      expect(calls.filter(stage=>stage==='world')).toHaveLength(sample.broken==='world'?2:1);
       expect(retained).toBe(sample.effects.length);
       expect(saved.revision).toBe(before.revision+1);
       expect(saved.journal.at(-1)?.story.narrative).toBe(narrative);

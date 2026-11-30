@@ -50,12 +50,21 @@ for(const major of [false,true])test(`到期${major?'隐藏重大':'普通'}事�
   await expect(page.locator('main')).not.toContainText('封存清单');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:info.outputPath('event-lifecycle.png'),fullPage:true});
 });
-test('未处理到期事件不能伪装World成功，合法重试仍仅保存候选',async({page})=>{
+test('未处理的到期事件保留原定状态，手动补算仍仅保存候选',async({page})=>{
   const data=await prepare(page);let calls=0;
   await page.route('https://events.mock.invalid/**',async route=>{calls++;await route.fulfill({contentType:'application/json',body:JSON.stringify({choices:[{message:{content:JSON.stringify(calls===1?worldResult():endResult(data))},finish_reason:'stop'}]})});});
-  await openWorkflowStage(page, 'world'); await page.getByRole('button',{name:/^(?:重新)?生成世界候选$/}).click();await expect(page.getByRole('alert')).toBeVisible();expect(calls).toBe(1);expect((await stored(page)).state).toEqual(data.state);
+  const status = page.getByRole('region',{name:'四阶段工作流'}).locator('.workflow-stages > li[data-stage=world]');
+  await openWorkflowStage(page, 'world'); await page.getByRole('button',{name:/^(?:重新)?生成世界候选$/}).click();
+  await expect(status).toContainText('已完成');
+  const first = await stored(page);
+  expect(calls).toBe(1);
+  expect(first.state).toEqual(data.state);
+  expect(first.draft.world.result).toMatchObject({ deferredEvents: ['review'], eventCommands: [], settlement: { accepted: 0, skipped: [] } });
   await openWorkflowStage(page, 'world'); await page.getByRole('button',{name:/^(?:重新)?生成世界候选$/}).click();await expect(page.getByRole('region',{name:'四阶段工作流'}).locator('.workflow-stages > li[data-stage=world]')).toContainText('已完成');
-  expect(calls).toBe(2);expect((await stored(page)).state).toEqual(data.state);
+  const repaired = await stored(page);
+  expect(calls).toBe(2);expect(repaired.state).toEqual(data.state);
+  expect(repaired.draft.world.result.deferredEvents).toBeUndefined();
+  expect(repaired.draft.world.result.eventCommands.map((command: { commandId: string }) => command.commandId)).toEqual(['end-review', 'clean-review']);
 });
 
 for (const visibility of ['known','partially_known','hidden'] as const) test(`${visibility}场外事件自主延期：玩家可查、角色不自动知晓、刷新不重复请求`,async({page},info)=>{

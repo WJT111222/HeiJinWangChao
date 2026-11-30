@@ -97,7 +97,7 @@ it('场外错误位置扣除实际生效的人物前缀，即使现场阶段已�
   const actual=new CommandDataError(new DataError('NOT_FOUND','fixture'),1,'CreateLocation');
   expect(worldProjectionError(actual,raw,state,first).details).toMatchObject({fieldPath:'worldCommands.0',commandIndex:0});
 });
-it('重排不授予接触权限，冲突 ID 与明确剧情计划不进入局部丢弃路径',async()=>{
+it('明示剧情计划不授予失效人物权限，独立场外更新仍可保存',async()=>{
   const {state,draft}=context();
   const person=npc('visitor'), update='set npc[visitor].healthText = "好转"';
   const invalid=await parsePartialEntities(section(update+'\nset npc[visitor] = '+JSON.stringify(person)),state,draft);
@@ -109,5 +109,7 @@ it('重排不授予接触权限，冲突 ID 与明确剧情计划不进入局部
   first.story!.variableGuideRaw='来访者的状况是本幕的重要事实。';
   const world=worldResult([{type:'UpdateNpc',commandId:'x',npcId:'visitor',expectedRevision:1,changes:{healthText:'好转'},evidence:'诊断'},
     {type:'CreateLocation',commandId:'annex',location:{id:'annex',name:'附楼'},evidence:'背景'}]);
-  await expect(parsePartialWorld(JSON.stringify(world),state,first)).rejects.toMatchObject({code:'ENTITY_DEPENDENCY'});
+  await expect(parsePartialWorld(JSON.stringify(world),state,first)).resolves.toMatchObject({
+    worldCommands:[{type:'CreateLocation',commandId:'annex'}],settlement:{accepted:1,skipped:[{commandIndex:0,reason:'dependency'}]},
+  });
 });

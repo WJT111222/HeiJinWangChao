@@ -10,7 +10,7 @@ async function readSave(page: Page) {
     try {
       const state = await repository.load('save-a');
       return { turn: state.turnNumber, revision: state.revision, draft: await repository.loadDraft('save-a'),
-        narrative: state.journal.at(-1).story.narrative };
+        journal: state.journal.length, narrative: state.journal.at(-1).story.narrative };
     } finally { repository.close(); }
   });
 }
@@ -30,6 +30,7 @@ const cases = [
   { title: '预检期间另一标签改变节奏', choice: 'direct', mode: 'deny-preflight' },
   { title: '直连受理后响应不允许跨域读取', choice: 'direct', mode: 'opaque' },
   { title: '直连受理后断开连接', choice: 'direct', mode: 'reset' },
+  { title: 'Chromium 重放后只采用一次续写并只结算一次', choice: 'direct', mode: 'reset-then-success' },
   { title: '玩家选择中转', choice: 'relay', mode: 'success' },
   { title: '中转上游已接收后连接中断', choice: 'relay', mode: 'reset' },
   { title: '关闭中转时直连失败', choice: 'direct', mode: 'opaque', off: true },
@@ -70,13 +71,16 @@ for (const scenario of cases) {
     }
     expect(dialogs).toHaveLength(1);
     expect(dialogs[0]).toContain(scenario.choice === 'direct' ? '直连模型服务' : '通过本站中转');
-    const success = scenario.mode === 'success';
+    const success = scenario.mode === 'success' || scenario.mode === 'reset-then-success';
     if (success) await expect.poll(async () => (await readSave(page)).turn).toBe(before.turn + 1);
     else await expect(partial).toContainText('模型服务可能已受理请求并计费');
     const after = await readSave(page);
     if (success) {
       expect(after.revision).toBe(before.revision + 1);
+      expect(after.journal).toBe(before.journal + 1);
       expect(after.narrative).toContain('电车抵达站台');
+      expect(after.narrative.split('路牌亮起灯光')).toHaveLength(2);
+      expect(after.narrative.split('电车抵达站台')).toHaveLength(2);
     } else expect(after).toEqual(before);
     const first = { direct: network.direct, worker: network.worker, model: network.modelPosts.length };
     await info.attach('first-send', { contentType: 'application/json', body: JSON.stringify({
@@ -84,8 +88,11 @@ for (const scenario of cases) {
       turn: [before.turn, after.turn], revision: [before.revision, after.revision], confirmations: dialogs.length,
       preservedDraft: JSON.stringify(after.draft) === JSON.stringify(before.draft),
     }) });
+    // A reused HTTP/1.1 preflight connection can replay a POST before any response is readable.
+    const networkReplay = scenario.choice === 'direct' && (scenario.mode === 'reset' || scenario.mode === 'reset-then-success');
     expect(first).toEqual({ direct: Number(scenario.choice === 'direct'), worker: Number(scenario.choice === 'relay'),
-      model: Number(scenario.mode !== 'deny-preflight') });
+      model: networkReplay ? 2 : Number(scenario.mode !== 'deny-preflight') });
+    if (networkReplay) expect(new Set(network.modelPosts).size).toBe(1);
     expect(network.callbacks).toBe(network.worker);
     if ('retry' in scenario) {
       if (info.project.name === 'mobile') {
