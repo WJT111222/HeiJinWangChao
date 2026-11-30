@@ -189,6 +189,6 @@ test('V10 之前的旧档不可读也不迁移，原始数据原样保留', asyn
     } finally { repo.close(); }
   });
   expect(checked.status).toBe('unreadable');
-  expect(checked.loadError).toContain('只支持 V10 存档');
+  expect(checked.loadError).toContain('仅支持 V10、V11 存档');
   expect(checked.keptRaw).toBe(true);
 });
