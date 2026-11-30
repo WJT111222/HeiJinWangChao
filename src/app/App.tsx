@@ -518,7 +518,7 @@ export function App() {
         </div>
         {!desktopUi&&<button className="mobile-menu-close" onClick={()=>setMenuOpen(false)}>关闭</button>}
       </Dialog>}
-      {error && (
+      {error && !notices.kind && (
         <GlobalFeedback disabled={route === '#create'} className={route === '#create' ? 'app-error' : 'app-error feedback l-err'}>
           {route !== '#create' && <span className="feedback-icon global-feedback-icon" aria-hidden="true">误</span>}<span className="feedback-text">{error}</span>
           <button onClick={() => setError('')} aria-label="关闭提示">×</button>

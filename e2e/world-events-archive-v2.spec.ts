@@ -58,7 +58,12 @@ test('双端事件档案尺寸与真实截图，关闭后恢复资料入口焦�
     await panel.getByRole('button',{name:/已退役的纸本修复阶段/}).click();await noOverflow(page);await page.screenshot({path:info.outputPath(`events-stage-${width}x${height}.png`)});
     await panel.getByRole('button',{name:'返回主事件',exact:true}).click();await expect(panel.getByRole('button',{name:/已退役的纸本修复阶段/})).toBeFocused();
     if(width<=900){await panel.getByRole('button',{name:'返回事件列表',exact:true}).click();await expect(panel.getByRole('button',{name:'查看主事件：临江旧城档案修复工程'})).toBeFocused();}
-    await page.keyboard.press('Escape');await expect(page.getByRole('dialog',{name:'世界事件',exact:true})).toHaveCount(0);await expect(page.getByRole('complementary',{name:'世界资料'}).getByRole('button',{name:/世界事件/})).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    const opener = width > 900
+      ? page.getByRole('complementary',{name:'世界资料'}).getByRole('button',{name:/世界事件/})
+      : page.getByRole('navigation',{name:'底部导航'}).getByRole('button',{name:'世界资料',exact:true});
+    await expect(opener).toBeFocused();
   }
   expect(await stored(page)).toEqual(before);expect(requests).toBe(0);
 });

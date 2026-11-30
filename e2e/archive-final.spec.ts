@@ -16,12 +16,30 @@ async function seed(page:Page,extra=0,channels=true){
 const stored=(page:Page)=>page.evaluate(async()=>{const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p),r=await SaveRepository.open();try{return await r.loadGame('save-a');}finally{r.close();}});
 const digest=(page:Page)=>page.evaluate(async()=>{const text=JSON.stringify({local:{...localStorage},session:{...sessionStorage}}),hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');});
 async function panel(page:Page,name:string){await openWorldArchive(page);await page.getByRole('complementary',{name:'世界资料'}).getByRole('button',{name,exact:true}).click();return page.getByRole('dialog',{name,exact:true});}
-async function fit(page:Page){expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);for(const item of await page.locator('.archive,.settings-paper,.mp-tree,.mp-main,.settings-content,.settings-nav').all())if(await item.isVisible())expect(await item.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);}
+async function fit(page: Page) {
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  for (const item of await page.locator('.archive,.settings-paper,.mp-tree,.mp-main,.settings-content,.settings-nav').all()) {
+    if (!await item.isVisible()) continue;
+    const size = await item.evaluate(element => ({ name: element.className, content: element.scrollWidth, available: element.clientWidth, viewport: innerWidth }));
+    expect(size.content, `${size.name} at ${size.viewport}px`).toBeLessThanOrEqual(size.available + 1);
+  }
+}
 async function readonly(page:Page){let calls=0;const errors:string[]=[];await page.route('https://**',async r=>{calls++;await r.abort();});page.on('pageerror',e=>errors.push(e.message));return()=>{expect(calls).toBe(0);expect(errors).toEqual([]);};}
 
 test('地图正式层级、当前位置、四入口同步与五尺寸，NPC/事件关联、缓存和只读性',async({page},info)=>{
  const desktop=info.project.name==='desktop';await page.setViewportSize(desktop?{width:1440,height:900}:{width:390,height:844});await seed(page);const verify=await readonly(page),before=await stored(page),config=await digest(page);let map=await panel(page,'地图');await expect(map).toHaveJSProperty('tagName',desktop?'SECTION':'DIALOG');
- await expect(map).toContainText('街角阅览室');await expect(map).toContainText('海外地点档案');await expect(map).not.toContainText('移动到');await expect(map).not.toContainText('自动寻路');
+ await expect(map).toContainText('街角阅览室');
+ if(desktop)await expect(map).toContainText('海外地点档案');
+ else {
+  await map.getByLabel('搜索地点',{exact:true}).fill('跨城');
+  const found=map.getByRole('region',{name:'地点搜索结果'}).getByRole('button',{name:/跨城关联的旧地点/});
+  await expect(found).toContainText('海外地点档案');
+  await found.click();
+  await expect(map.getByRole('navigation',{name:'地点路径',exact:true})).toContainText('海外地点档案');
+  await map.getByRole('button',{name:'定位到我',exact:true}).click();
+  await expect(map.getByRole('navigation',{name:'地点路径',exact:true})).toContainText('街角阅览室');
+ }
+ await expect(map).not.toContainText('移动到');await expect(map).not.toContainText('自动寻路');
  for(const size of desktop?sizes:[{width:390,height:844}]){await page.setViewportSize(size);await fit(page);await page.screenshot({animations:'disabled',path:`docs/desktop-archive-final/screenshots/map-${desktop?size.width:'mobile'}.png`});}
  if(desktop){
   await expect(page.locator('.story-column')).toHaveAttribute('inert');await map.press('1');await map.press('Control+Enter');await map.press('Meta+Enter');
@@ -34,14 +52,53 @@ test('地图正式层级、当前位置、四入口同步与五尺寸，NPC/事�
  await page.keyboard.press('Escape');await expect(map).toHaveCount(0);if(desktop)await expect(page.locator('[data-archive-panel="地图"]')).toBeFocused();expect(await stored(page)).toEqual(before);expect(await digest(page)).toBe(config);verify();
 });
 
-test('设置全部五类、长表单与双端截图，浏览零写入，显式保存和重新加载',async({page},info)=>{
- const desktop=info.project.name==='desktop';await page.setViewportSize(desktop?{width:1440,height:900}:{width:390,height:844});await seed(page);const verify=await readonly(page),before=await stored(page),config=await digest(page);await openSettings(page);let settings=page.getByRole('dialog',{name:'设置',exact:true});expect(await settings.evaluate(e=>e.matches(':modal'))).toBe(!desktop);if(desktop){await expect(settings).toBeFocused();await expect(page.locator('.story-column')).toHaveAttribute('inert');await settings.press('1');await settings.press('Control+Enter');await settings.press('Meta+Enter');await settings.getByRole('button',{name:'保存 AI 配置',exact:true}).focus();let reached=false;for(let i=0;i<16;i++){await page.keyboard.press('Tab');reached=await page.evaluate(()=>Boolean(document.activeElement?.closest('.world-sidebar')));if(reached)break;}expect(reached).toBe(true);await settings.focus();}
+test('设置五类、长表单与双端截图，浏览零写入',async({page},info)=>{
+ const desktop=info.project.name==='desktop';await page.setViewportSize(desktop?{width:1440,height:900}:{width:390,height:844});await seed(page);const verify=await readonly(page),before=await stored(page),config=await digest(page);await openSettings(page);const settings=page.getByRole('dialog',{name:'设置',exact:true});expect(await settings.evaluate(e=>e.matches(':modal'))).toBe(!desktop);
+ if (desktop) {
+  await expect(settings).toBeFocused();
+  await expect(page.locator('.story-column')).toHaveAttribute('inert');
+  await page.keyboard.press('1');
+  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('Meta+Enter');
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.world-sidebar')))).toBe(true);
+  await page.keyboard.press('Tab');
+  await expect.poll(() => settings.evaluate(dialog => dialog.contains(document.activeElement))).toBe(true);
+ }
  for(const name of ['渠道与密钥','正文与风格','记忆','生成阶段','提示词管理']){await settingsCategory(page,name);await expect(settings.getByRole('heading',{name,exact:true})).toBeVisible();await fit(page);await page.screenshot({animations:'disabled',path:`docs/desktop-archive-final/screenshots/settings-${name}-${desktop?'desktop':'mobile'}.png`});}
- await settings.getByRole('button',{name:'高级',exact:true}).click();await expect(settings.getByRole('button',{name:'保存提示词排序',exact:true})).toBeVisible();await expect(settings.getByRole('button',{name:'生成四阶段组装预览（不联网）',exact:true})).toBeVisible();await settingsCategory(page,'渠道与密钥');
- for(const size of desktop?sizes:[{width:390,height:844}]){await page.setViewportSize(size);await settings.locator('.settings-content').evaluate(e=>{e.scrollTop=0;});await fit(page);await page.screenshot({animations:'disabled',path:`docs/desktop-archive-final/screenshots/settings-${desktop?size.width:'mobile'}.png`});}
+ await settings.getByRole('button',{name:'高级',exact:true}).click();await expect(settings.getByRole('button',{name:'保存提示词排序',exact:true})).toBeVisible();await expect(settings.getByRole('button',{name:'生成四阶段组装预览（不联网）',exact:true})).toBeVisible();
+ expect(await digest(page)).toBe(config);expect(await stored(page)).toEqual(before);verify();
+});
+
+test('设置渠道和模型分配在窄窗口、宽窗口及手机可达',async({page},info)=>{
+ const desktop=info.project.name==='desktop';await seed(page);const before=await stored(page),config=await digest(page),verify=await readonly(page);
+ await openSettings(page);const settings=page.getByRole('dialog',{name:'设置',exact:true});
+ await settingsCategory(page,'渠道与密钥');
+ for(const size of desktop?sizes:[{width:390,height:844}]){
+  await page.setViewportSize(size);
+  const content=settings.locator('.settings-content');
+  await content.evaluate(e=>{e.scrollTop=0;});
+  await fit(page);
+  if(size.width===901){
+   const pane=(await content.boundingBox())!;
+   for(const control of [settings.getByLabel('API 密钥',{exact:true}),settings.getByRole('button',{name:/^测试回复/})]){
+    await control.scrollIntoViewIfNeeded();await expect(control).toBeInViewport({ratio:1});
+    const bounds=(await control.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(pane.x);
+    expect(bounds.x+bounds.width).toBeLessThanOrEqual(pane.x+pane.width);
+   }
+  }
+  await page.screenshot({animations:'disabled',path:`docs/desktop-archive-final/screenshots/settings-${desktop?size.width:'mobile'}.png`});
+ }
  if(desktop){await page.setViewportSize({width:1440,height:900});await settings.locator('.settings-content').evaluate(e=>{const target=e.querySelector('.ai-editor')!;e.scrollTop+=target.getBoundingClientRect().top-e.getBoundingClientRect().top-15;});await page.screenshot({animations:'disabled',path:'docs/desktop-archive-final/screenshots/settings-channel-1440.png'});await settingsCategory(page,'模型分配');await settings.locator('.settings-content').evaluate(e=>{const target=e.querySelector('.ai-uses')!;e.scrollTop+=target.getBoundingClientRect().top-e.getBoundingClientRect().top-15;});await page.screenshot({animations:'disabled',path:'docs/desktop-archive-final/screenshots/settings-routes-1440.png'});}
- expect(await digest(page)).toBe(config);expect(await stored(page)).toEqual(before);
- await settingsCategory(page,'正文与风格');await settings.getByLabel('正文最低字数',{exact:true}).fill('17');for(const name of ['渠道与密钥','记忆']){await settingsCategory(page,name);const keep=page.getByRole('button',{name:'保留草稿并前往'});if(await keep.isVisible())await keep.click();if(desktop)await expect(settings.locator('.local-save-bar')).toBeHidden();await expect(settings.getByRole('button',{name:name==='渠道与密钥'?'保存 AI 配置':'保存记忆设置',exact:true})).toBeVisible();}await settingsCategory(page,'正文与风格');await expect(settings.getByLabel('正文最低字数',{exact:true})).toHaveValue('17');await settings.getByRole('button',{name:'保存本地设置',exact:true}).click();await expect(settings).toContainText('本地偏好已保存');await settingsCategory(page,'超时与重试');await settings.getByLabel('请求超时（秒）',{exact:true}).fill('0');await settings.getByRole('button',{name:'保存本地设置',exact:true}).click();await expect(settings).toContainText('请输入有效的正整数');await settings.getByLabel('请求超时（秒）',{exact:true}).fill('123');await settings.getByRole('button',{name:'保存本地设置',exact:true}).click();await settings.getByRole('button',{name:'关闭资料界面',exact:true}).click();if(desktop)await expect(page.locator('[data-settings-open]')).toBeFocused();await page.reload();await openSettings(page);settings=page.getByRole('dialog',{name:'设置',exact:true});await settingsCategory(page,'正文与风格');await expect(settings.getByLabel('正文最低字数',{exact:true})).toHaveValue('17');await settingsCategory(page,'超时与重试');await expect(settings.getByLabel('请求超时（秒）',{exact:true})).toHaveValue('123');expect(await stored(page)).toEqual(before);verify();
+ expect(await digest(page)).toBe(config);expect(await stored(page)).toEqual(before);verify();
+});
+
+test('设置草稿跨分类保留，显式保存后重新加载',async({page},info)=>{
+ const desktop=info.project.name==='desktop';await seed(page);
+ const verify=await readonly(page),before=await stored(page);
+ await openSettings(page);let settings=page.getByRole('dialog',{name:'设置',exact:true});
+ await settingsCategory(page,'正文与风格');await settings.getByLabel('正文最低字数',{exact:true}).fill('17');for(const name of ['渠道与密钥','记忆']){await settingsCategory(page,name);const keep=page.getByRole('button',{name:'保留草稿并前往'});if(await keep.isVisible())await keep.click();if(desktop)await expect(settings.locator('.local-save-bar')).toBeHidden();await expect(settings.getByRole('button',{name:name==='渠道与密钥'?'保存 AI 配置':'保存记忆设置',exact:true})).toBeVisible();}await settingsCategory(page,'正文与风格');await expect(settings.getByLabel('正文最低字数',{exact:true})).toHaveValue('17');await settings.getByRole('button',{name:'保存本地设置',exact:true}).click();await expect(settings).toContainText('本地偏好已保存');await settingsCategory(page,'超时与重试');await settings.getByLabel('请求超时（秒）',{exact:true}).fill('0');await settings.getByRole('button',{name:'保存本地设置',exact:true}).click();await expect(settings).toContainText('请输入有效的正整数');await settings.getByLabel('请求超时（秒）',{exact:true}).fill('123');await settings.getByRole('button',{name:'保存本地设置',exact:true}).click();await settings.getByRole('button',{name:'关闭资料界面',exact:true}).click();if(desktop)await expect(page.getByRole('button',{name:'设置',exact:true})).toBeFocused();await page.reload();await openSettings(page);settings=page.getByRole('dialog',{name:'设置',exact:true});await settingsCategory(page,'正文与风格');await expect(settings.getByLabel('正文最低字数',{exact:true})).toHaveValue('17');await settingsCategory(page,'超时与重试');await expect(settings.getByLabel('请求超时（秒）',{exact:true})).toHaveValue('123');expect(await stored(page)).toEqual(before);verify();
 });
 
 test('地图大量地点与异常长名称分段可达；展开选择恢复与原文不丢失',async({page},info)=>{

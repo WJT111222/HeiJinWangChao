@@ -54,14 +54,19 @@ async function readingOrder(page: Page) {
     expect(hero).toBe(name === '吴杰');
     const avatar = (await row.locator('.story-avatar').boundingBox())!, bubble = (await row.locator('.story-bubble').boundingBox())!;
     const desktop = (page.viewportSize()?.width ?? 0) > 900;
-    if (hero && !desktop) expect(avatar.x).toBeGreaterThan(bubble.x + bubble.width);
-    else expect(avatar.x + avatar.width).toBeLessThan(bubble.x);
+    const speaker = (await row.locator('.story-speaker').boundingBox())!;
+    expect(avatar.x + avatar.width).toBeLessThan(speaker.x);
+    if (desktop) expect(speaker.x + speaker.width).toBeLessThan(bubble.x);
+    else {
+      expect(bubble.y).toBeGreaterThanOrEqual(Math.max(avatar.y + avatar.height, speaker.y + speaker.height));
+      expect(bubble.x + bubble.width).toBeLessThanOrEqual((await row.boundingBox())!.x + (await row.boundingBox())!.width);
+    }
     await expect(row.locator('.story-avatar')).toHaveAttribute('aria-hidden', 'true');
-    expect(await row.locator('.story-speaker').evaluate(el => getComputedStyle(el).textAlign)).toBe(hero && !desktop ? 'right' : 'start');
+    await expect(row.locator('.story-speaker')).toHaveCSS('text-align', desktop ? 'start' : 'left');
   }
 }
 
-test('历史与草稿共享阅读布局：PC剧本、手机原气泡，顺序和原文持久化不变', async ({ page }, info) => {
+test('历史与草稿共享阅读布局：PC横排剧本、手机分行正文，顺序和原文持久化不变', async ({ page }, info) => {
   let aiCalls = 0;
   page.on('request', request => { if (request.method() === 'POST') aiCalls++; });
   await seed(page, { history: narrative, draft: current });
@@ -87,6 +92,8 @@ test('窄屏长姓名、多行气泡与长文本可滚动，输入区仍可触�
   await seed(page, { draft: `【旁白】${'雨声与脚步声交错。'.repeat(60)}\n【名字很长的临时来访者】“${'A'.repeat(160)}”\n【吴杰】“第一行。\n第二行。”` });
   for (const width of [320, 390, 820]) {
     await page.setViewportSize({ width, height: 650 });
+    // CSS can resize before React has switched the desktop reading shell.
+    await expect(page.getByRole('button', { name: '此时此地与主角状态', exact: true })).toBeVisible();
     expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= innerWidth)).toBe(true);
     expect(await page.getByTestId('story-reader').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.getByTestId('story-reader').evaluate(el => { el.scrollTop = el.scrollHeight; });
@@ -96,7 +103,7 @@ test('窄屏长姓名、多行气泡与长文本可滚动，输入区仍可触�
   }
 });
 
-test('真实流式预览完成后切换气泡，Variables/World收到原标签，自动结算与原文查看不变', async ({ page }) => {
+test('真实流式预览完成后切换阅读布局，Variables/World收到原标签，自动结算与原文查看不变', async ({ page }) => {
   const requests: { model: string; messages: { content: string }[] }[] = [];
   let finishStory: (() => void) | undefined;
   const frame = (content: string) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;

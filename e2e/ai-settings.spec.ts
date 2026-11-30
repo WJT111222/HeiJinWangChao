@@ -259,6 +259,27 @@ test('AI 多渠道：选服务商后自动获取模型、测试回复、阶段�
   expect(config).not.toContain('browser-mock-credential');
   expect(stored.local.filter(([key, value]) => key.startsWith('heijin.credential.v1:') && value === 'browser-mock-credential')).toHaveLength(3);
   expect(stored.session.filter(([key, value]) => key.startsWith('heijin.credential.v1:') && value === 'browser-mock-credential')).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('渠道删除可取消；删掉正文渠道时保存提示，放弃修改后恢复', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const module = '/src/services/ai/configuration.ts';
+    const { defaultAiConfig, newChannel, saveAiConfig } = await import(module);
+    const config = defaultAiConfig();
+    config.channels = ['openai', 'gemini', 'anthropic', 'deepseek'].map(provider => ({
+      ...newChannel(), name: `Mock ${provider}`, baseUrl: `https://api.mock.invalid/${provider}/v1`, defaultModel: 'mock-model',
+    }));
+    config.routes.story = { channelId: config.channels[0].id, modelId: 'mock-model' };
+    config.routes.variables = { mode: 'independent', channelId: config.channels[1].id, modelId: 'variable-override' };
+    saveAiConfig(localStorage, config);
+  });
+  await page.reload();
+  const again = await openAiSettings(page);
+  const readConfig = () => page.evaluate(() => localStorage.getItem('heijin.ai.v1'));
+  const before = await readConfig();
   // 删除：取消不改动；确认后保存才生效；删除正文用的渠道会阻止保存，直到重新选好模型或放弃修改。
   await openChannel(again, 'Mock deepseek');
   await again.getByRole('button', { name: '删除渠道', exact: true }).click();
@@ -279,8 +300,7 @@ test('AI 多渠道：选服务商后自动获取模型、测试回复、阶段�
   await again.getByRole('button', { name: '放弃修改', exact: true }).click();
   await backToList(again);
   await expect(again.getByRole('button', { name: /^编辑渠道：/ })).toHaveCount(4);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect(errors).toEqual([]);
+  expect(await readConfig()).toBe(before);
 });
 
 test('连接授权错误不展示服务详情，网络错误不误报密钥，取消测试有效', async ({ page }) => {

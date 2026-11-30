@@ -58,7 +58,12 @@ test('复审：手机开局包删除赭红、覆盖金色、取消中性；PC �
   await page.evaluate(()=>document.fonts.ready);await page.mouse.move(0,0);
   await page.screenshot({path:'docs/mobile-batch4/screenshots/pack-overwrite-390.png',animations:'disabled'});
   expect(await packSnapshot(page)).toEqual(original);
+  await dialog.getByRole('button',{name:'关闭开局包',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
   await page.setViewportSize({width:901,height:900});
+  await page.getByRole('button',{name:'保存为开局包',exact:true}).click();
+  await dialog.getByLabel('保存方式',{exact:true}).selectOption({label:'覆盖：山城人生'});
+  await dialog.getByRole('button',{name:'保存开局包',exact:true}).click();
   await expect(overwrite).not.toHaveAttribute('class');
   await expect(dialog.getByRole('button',{name:'取消',exact:true})).not.toHaveAttribute('class');
   await expect(dialog).not.toHaveClass(/mobile-opening-pack/);

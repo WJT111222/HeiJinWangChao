@@ -32,12 +32,10 @@ async function seed(page:Page){
   });
 }
 function details(page:Page){return page.getByRole('dialog',{name:'天气与环境详情',exact:true});}
-async function openDetails(page:Page,mobile:boolean){
-  await page.getByRole('button',{name:mobile?'查看天气与环境详情':'查看天气详情',exact:true}).click();
-  await expect(details(page)).toBeVisible();
-}
-async function insideViewport(page:Page){
-  const box=(await details(page).boundingBox())!,viewport=page.viewportSize()!;
+const mobileDetails = (page:Page) => page.getByRole('dialog',{name:'此时此地',exact:true});
+const mobileStatus = (page:Page) => page.getByRole('button',{name:'此时此地与主角状态',exact:true});
+async function insideViewport(page:Page, panel=details(page)){
+  const box=(await panel.boundingBox())!,viewport=page.viewportSize()!;
   expect(box.x).toBeGreaterThanOrEqual(0);expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.x+box.width).toBeLessThanOrEqual(viewport.width+1);expect(box.y+box.height).toBeLessThanOrEqual(viewport.height+1);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -56,11 +54,23 @@ test('四项修复：07:50 与完整状态/资金、双端真实 React 截图',a
       expect(await card.evaluate(e=>getComputedStyle(e).webkitLineClamp)).toBe('none');
     }
     await expect(page.locator('.status-funds strong')).toHaveText(['1,234,567.89 元','123,456,789.01 元']);
-  }else await expect(page.locator('.status-mobile-location')).toContainText('07:50');
-  await page.screenshot({path:`${destination}/${info.project.name}-0750-status.png`});
-  await openDetails(page,mobile);await expect(details(page).locator('dd')).toHaveText([weather,environment]);await insideViewport(page);
-  await page.screenshot({path:`${destination}/${info.project.name}-scene-details.png`});
-  await details(page).getByRole('button',{name:'关闭天气与环境详情'}).click();await expect(details(page)).toHaveCount(0);
+  }else await expect(mobileStatus(page)).toContainText('07:50');
+  await page.screenshot({path:info.outputPath('0750-status.png')});
+  const scene=mobile?mobileDetails(page):details(page);
+  const trigger=mobile?mobileStatus(page):page.getByRole('button',{name:'查看天气详情',exact:true});
+  await trigger.click();
+  if(mobile){
+    const area=scene.getByRole('region',{name:'此时此地详情'});
+    await expect(area.locator('dd')).toHaveText([weather,environment]);
+    await expect(area).toContainText('星期四');
+    const hero=scene.getByRole('region',{name:'主角信息'});
+    await expect(hero.locator('.conds > div')).toHaveText(['身体'+health,'情绪'+emotion]);
+    await expect(hero.locator('.money b')).toHaveText(['1,234,567.89 元','123,456,789.01 元']);
+  }else await expect(scene.locator('dd')).toHaveText([weather,environment]);
+  await insideViewport(page,scene);
+  await page.screenshot({path:info.outputPath('scene-details.png')});
+  await scene.getByRole('button',{name:mobile?'关闭资料界面':'关闭天气与环境详情',exact:true}).click();
+  await expect(scene).toHaveCount(0);
   expect(await nightSealStored(page)).toEqual(before);
 });
 
@@ -143,35 +153,24 @@ test('天气环境详情：悬停跨入可滚动、移出关闭，键盘焦点�
   expect(await nightSealStored(page)).toEqual(before);
 });
 
-test('触控点击详情、再次点击/关闭/外部点击收起，窄屏与缩放视口不溢出',async({page},info)=>{
+test('触控打开并关闭此时此地，窄屏、横屏与桌面切换后内容可达',async({page},info)=>{
   test.skip(info.project.name!=='mobile');await seed(page);const before=await nightSealStored(page);
-  for(const width of [320,390,820,1100]){
-    await page.setViewportSize({width,height:844});const mobile=width<=900;
-    const trigger=page.getByRole('button',{name:mobile?'查看天气与环境详情':'查看天气详情',exact:true});
-    await trigger.tap();await expect(details(page)).toBeVisible();await insideViewport(page);
+  const trigger=mobileStatus(page), panel=mobileDetails(page);
+  for(const [width,height] of [[320,844],[390,844],[820,420]]){
+    await page.setViewportSize({width,height});
+    await trigger.tap();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('region',{name:'此时此地详情'}).locator('dd')).toHaveText([weather,environment]);
+    await insideViewport(page,panel);
+    await panel.getByRole('button',{name:'关闭资料界面',exact:true}).tap();
+    await expect(panel).toHaveCount(0);
+    await expect(trigger).toBeFocused();
     await expect(page.getByRole('button',{name:'发送',exact:true})).toBeInViewport({ratio:1});
-    await trigger.tap();await expect(details(page)).toHaveCount(0);
-    await trigger.tap();await details(page).getByRole('button',{name:'关闭天气与环境详情'}).tap();await expect(details(page)).toHaveCount(0);
-    await trigger.tap();await page.getByLabel('你的行动',{exact:true}).tap();await expect(details(page)).toHaveCount(0);
   }
-  await page.setViewportSize({width:390,height:844});
-  await page.getByRole('button',{name:'查看天气与环境详情',exact:true}).tap();
-  await page.evaluate(()=>{
-    const viewport=window.visualViewport!;
-    for(const [key,value] of Object.entries({width:240,height:360,offsetLeft:24,offsetTop:12}))Object.defineProperty(viewport,key,{configurable:true,value});
-    viewport.dispatchEvent(new Event('resize'));
-  });
-  await expect.poll(async()=>{const b=(await details(page).boundingBox())!;return b.x>=36&&b.x+b.width<=252+1&&b.y>=24&&b.y+b.height<=360+1;}).toBe(true);
-  await page.screenshot({path:`${destination}/mobile-visual-viewport-details.png`});
-  await page.evaluate(()=>{
-    const viewport=window.visualViewport!;
-    for(const key of ['width','height','offsetLeft','offsetTop'])Reflect.deleteProperty(viewport,key);
-    viewport.dispatchEvent(new Event('resize'));
-  });
-  await details(page).getByRole('button',{name:'关闭天气与环境详情'}).tap();
-  await page.getByRole('button',{name:'查看天气与环境详情',exact:true}).tap();
+  await trigger.tap();
+  await page.screenshot({path:info.outputPath('mobile-scene-details.png')});
   await page.setViewportSize({width:1100,height:844});
-  await expect(page.locator('.scene-details-popover:popover-open')).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
   await page.getByRole('button',{name:'查看天气详情',exact:true}).tap();await expect(details(page)).toBeVisible();
   await details(page).getByRole('button',{name:'关闭天气与环境详情'}).tap();
   expect(await nightSealStored(page)).toEqual(before);

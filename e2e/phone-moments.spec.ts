@@ -1,7 +1,7 @@
 import { test, expect } from './helpers/test';
 import { variableReply } from '../src/tests/fixtures/variableReply';
 
-test('朋友圈操作、生成时只读、场外回复与结算通知', async ({ page }, info) => {
+test('朋友圈操作、生成时只读、场外回复与结算通知', { tag: '@core' }, async ({ page }, info) => {
   test.setTimeout(75_000);
   await page.goto('/');
   await page.evaluate(async theme => {

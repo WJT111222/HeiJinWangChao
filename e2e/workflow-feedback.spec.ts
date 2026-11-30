@@ -1,5 +1,6 @@
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
+import { openStoredSave } from './helpers/home';
 import { openWorkflow, workflowTrigger, workflowSummary, openWorkflowDiagnostics, openBoundInput, openWorkflowStage, openStageCandidates, openCandidateRaw, closeStageCandidates } from './helpers/gameLayout';
 
 type Mode = 'opening' | 'ready' | 'off' | 'error' | 'settled';
@@ -87,14 +88,26 @@ test('生成中：浮层关闭不取消请求，显式取消后仍可恢复；re
 test('多个阶段错误完整保留；候选失败重试不重生成已有正文',async({page},info)=>{
   await seed(page,'ready');const initial=await stored(page);let calls=0;
   await page.route('https://workflow.mock.invalid/**',async route=>{calls++;await route.fulfill({status:401,body:'provider-private'});});
+  const mobile = info.project.name === 'mobile';
+  const diagnostics = page.getByRole('dialog', { name: '重试与变更详情', exact: true });
   await openWorkflowStage(page,'variables');await page.getByRole('button',{name:'重新生成变量候选',exact:true}).click();await expect.poll(()=>calls).toBe(1);
-  await expect(page.getByRole('alert')).toBeVisible();
+  if (mobile) {
+    await expect(diagnostics.getByTestId('runtime-log')).toContainText('错误 1 条');
+    await diagnostics.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+    await expect(diagnostics).toBeHidden();
+  } else await expect(page.getByRole('alert')).toBeVisible();
   await openWorkflowStage(page,'world');await page.getByRole('button',{name:'生成世界候选',exact:true}).click();await expect.poll(()=>calls).toBe(2);
   if(info.project.name==='desktop'){
     const group=page.locator('.workflow-errors');await expect(group).toHaveCount(1);await expect(group.locator('.wf-banner-msg > p')).toHaveCount(2);
     await expect(group).not.toContainText('provider-private');
     await page.screenshot({path:'docs/workflow-feedback/screenshots/react-multiple-errors-desktop.png'});
-  }else await expect(page.getByRole('alert')).toHaveCount(2);
+  } else {
+    const log = diagnostics.getByTestId('runtime-log');
+    await expect(log).toContainText('错误 2 条');
+    await expect(log.getByRole('listitem')).toHaveCount(2);
+    await expect(log).not.toContainText('provider-private');
+    await diagnostics.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+  }
   expect((await stored(page)).state).toEqual(initial.state);expect((await stored(page)).draft?.story).toEqual(initial.draft?.story);
   await expect(page.getByRole('button',{name:'重新 Roll',exact:true})).toHaveCount(0);
 });
@@ -121,10 +134,7 @@ for(const failure of ['load','list','selection'] as const)test(`全局${failure}
   if(failure==='load')await page.evaluate(async()=>{const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p);SaveRepository.prototype.loadGame=async()=>{throw new Error('mock-read');};location.hash='';});
   else if(failure==='list')await page.evaluate(async()=>{const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p);SaveRepository.prototype.list=async()=>{throw new Error('mock-list');};location.hash='';});
   else await page.evaluate(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='heijin.selected.v1')throw new Error('mock-selected');return original.call(this,key,value);};location.hash='';});
-  if(failure!=='list'){
-    await expect(page.locator('.home-experience')).toBeVisible();await page.locator('.btn-library').click();
-    await page.locator('.save-card').getByRole('button',{name:/读取存档/}).click();
-  }
+  if(failure!=='list') await openStoredSave(page,'沈砚 · 重庆');
   const alert=page.locator('.app-error');await expect(alert).toHaveAttribute('role','alert');
   await expect(alert).toContainText(failure==='load'?'无法读取此存档':failure==='list'?'存档列表暂时无法访问':'已选择存档，但浏览器未能保存最近选择');
   if(info.project.name==='desktop')await expect(alert).toHaveCSS('position','fixed');

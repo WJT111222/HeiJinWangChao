@@ -420,26 +420,30 @@ for (const count of [300, 1000]) test(`${count} NPC 真实快照按需 Worker �
   await page.getByRole('combobox', { name: '数据来源', exact: true }).selectOption('actual');
   const context = page.getByRole('region', { name: '上下文与统计' });
   expect(workers).toBe(0);
-  await page.getByText('展开数据分类、召回预算与重复诊断', { exact: true }).click();
-  await expect(context).toContainText('正在分析…');
-  await backToList(page);
-  await page.getByLabel('搜索模块', { exact: true }).fill('writing');
-  await expect(page.getByLabel('搜索模块', { exact: true })).toHaveValue('writing');
-  await openAdvanced(page);
-  const progress = await page.evaluate(async () => {
-    const storePath = '/src/services/ai/inspection.ts', analysisPath = '/src/prompts/budgetAnalysis.ts';
-    const { requestInspections } = await import(storePath);
-    const { budgetAnalysis } = await import(analysisPath);
-    const analysis = budgetAnalysis(requestInspections.getSnapshot()[0].messages);
-    let frames = 0;
-    const start = performance.now();
-    await new Promise<void>(resolve => {
-      function frame() { frames++; if (analysis.getSnapshot().status === 'running') requestAnimationFrame(frame); else resolve(); }
-      requestAnimationFrame(frame);
-    });
-    return { frames, analysisMs: performance.now() - start };
+  let releaseWorker!: () => void;
+  const gate = new Promise<void>(resolve => { releaseWorker = resolve; });
+  await page.context().route(/\/budgetInspection\.worker\.ts(?:\?|$)/, async route => {
+    await gate;
+    await route.continue();
   });
-  expect(progress.frames).toBeGreaterThan(1);
+  let framesWhilePending: boolean[];
+  try {
+    await page.getByText('展开数据分类、召回预算与重复诊断', { exact: true }).click();
+    await expect(context).toContainText('正在分析…');
+    await backToList(page);
+    await page.getByLabel('搜索模块', { exact: true }).fill('writing');
+    await expect(page.getByLabel('搜索模块', { exact: true })).toHaveValue('writing');
+    await openAdvanced(page);
+    // Keep the real Worker request pending while the UI responds to editing and renders two frames.
+    framesWhilePending = await page.evaluate(async () => {
+      const stillRunning = () => Boolean(document.querySelector('[aria-label="上下文与统计"]')?.textContent?.includes('正在分析…'));
+      const frames: boolean[] = [];
+      for (let index = 0; index < 2; index++)
+        await new Promise<void>(resolve => requestAnimationFrame(() => { frames.push(stillRunning()); resolve(); }));
+      return frames;
+    });
+  } finally { releaseWorker(); }
+  expect(framesWhilePending).toEqual([true, true]);
   await expect(context).toContainText('分析完成（本会话内存缓存）。');
   await expect(context).toContainText('字符差额 0，字节差额 0');
   expect(workers).toBe(1);
@@ -458,7 +462,7 @@ for (const count of [300, 1000]) test(`${count} NPC 真实快照按需 Worker �
   await page.getByText('展开数据分类、召回预算与重复诊断', { exact: true }).click();
   await expect(context).toContainText('分析完成（本会话内存缓存）。');
   expect(workers).toBe(1);
-  await writeFile(testInfo.outputPath('worker-measurement.json'), JSON.stringify({ count, ...capture, ...progress, workers, equality }, null, 2));
+  await writeFile(testInfo.outputPath('worker-measurement.json'), JSON.stringify({ count, ...capture, framesWhilePending, workers, equality }, null, 2));
   await page.getByRole('button', { name: '清空内存请求记录' }).click();
   await expect(page.getByText(/此阶段\/模式没有实际请求快照/)).toBeVisible();
 });
@@ -475,7 +479,7 @@ async function screenshot(page: Page, name: string) {
   await page.screenshot({ path: `${evidenceDir}/${page.viewportSize()!.width}-${name}.png`, animations: 'disabled', scale: 'css' });
 }
 
-test('四开关显式保存：双页联动、未保存刷新丢弃、保存刷新持久化与再次编辑提示', async ({ page }) => {
+test('四开关未保存时双页联动，刷新丢弃修改', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('https://**', route => route.abort());
@@ -491,18 +495,29 @@ test('四开关显式保存：双页联动、未保存刷新丢弃、保存刷�
     await expect(page.locator('.local-save-bar').getByRole('status')).toContainText('本地设置尚未保存');
   }
   expect(await page.evaluate(() => localStorage.getItem('heijin.settings.v1'))).toBe(before);
-  await expect(page.locator('.local-save-bar').getByRole('status')).toBeInViewport();
+  const bar = page.locator('.local-save-bar');
+  if ((page.viewportSize()?.width ?? 0) <= 900) await bar.scrollIntoViewIfNeeded();
+  await expect(bar.getByRole('status')).toBeInViewport();
   await expect(page.getByRole('button', { name: '保存本地设置', exact: true })).toBeInViewport();
   await screenshot(page, 'unsaved');
-  await page.getByRole('button', { name: '提示词开关', exact: true }).click();
+  await settingsCategory(page, '提示词开关');
   for (const label of ['防抢话 NoControl', '自然文风修复', '行动选项', '真实世界模式']) {
     await expect(page.getByLabel(label, { exact: true })).not.toBeChecked();
   }
-  await page.getByRole('button', { name: '提示词管理', exact: true }).click();
+  await settingsCategory(page, '提示词管理');
   await expect(page.locator('.local-save-bar').getByRole('status')).toContainText('本地设置尚未保存');
   await page.reload();
   await inspector(page, false);
   for (const item of promptSwitches) await expect(page.locator(`[data-prompt-id="${item.id}"] input`)).toBeChecked();
+  expect(errors).toEqual([]);
+});
+
+test('四开关从模块原文保存，刷新后仍保持关闭', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('https://**', route => route.abort());
+  await page.goto('/');
+  await inspector(page, false);
   for (const item of promptSwitches) {
     const row = page.locator(`[data-prompt-id="${item.id}"]`);
     await row.locator('.pm-open').click();
@@ -521,47 +536,60 @@ test('四开关显式保存：双页联动、未保存刷新丢弃、保存刷�
   await page.reload();
   await inspector(page, false);
   for (const item of promptSwitches) await expect(page.locator(`[data-prompt-id="${item.id}"] input`)).not.toBeChecked();
-  await page.locator(`[data-prompt-id="${promptSwitches[0].id}"] input`).check();
-  await save.click();
-  await expect(page.locator('.local-save-bar').getByRole('status')).toContainText('本地偏好已保存');
-  await page.locator(`[data-prompt-id="${promptSwitches[0].id}"] input`).uncheck();
-  await expect(page.locator('.local-save-bar').getByRole('status')).toContainText('本地设置尚未保存');
-  await expect(page.locator('.local-save-bar').getByRole('status')).toHaveClass(/l-info/);
   expect(errors).toEqual([]);
 });
 
-test('四开关取消旧组装：列表与原文修改立即失效，迟到成功不覆盖新任务，重新组装才有效', async ({ page }) => {
-  // Observe completion of the real assembler in this test only; production stays unchanged.
-  await page.route('**/src/prompts/preview.ts', async route => {
-    const response = await route.fetch();
-    const source = await response.text();
-    expect(source).toContain('async function buildStagePreviews(');
-    await route.fulfill({ response, body: source.replace('async function buildStagePreviews(', 'async function buildStagePreviewsForTest(') + '\nexport async function buildStagePreviews(...args) { try { return await buildStagePreviewsForTest(...args); } finally { window.__pr124Builds = (window.__pr124Builds || 0) + 1; } }' });
-  });
+test('已保存的写作开关再次编辑时提示尚未保存', async ({ page }) => {
   await page.route('https://**', route => route.abort());
-  const before = await seed(page);
+  await page.goto('/');
+  await inspector(page, false);
+  const toggle = page.locator(`[data-prompt-id="${promptSwitches[0].id}"] input`);
+  const save = page.getByRole('button', { name: '保存本地设置', exact: true });
+  await toggle.uncheck();
+  await save.click();
+  await expect(page.locator('.local-save-bar').getByRole('status')).toContainText('本地偏好已保存');
   await page.reload();
-  await inspector(page);
-  await page.getByRole('combobox', { name: '预览存档', exact: true }).selectOption('ui-test');
-  const assemble = page.getByRole('button', { name: '生成四阶段组装预览（不联网）', exact: true });
-  await assemble.click();
-  await expect(page.getByText('已按此配置组装预览，尚未发送。', { exact: true })).toBeVisible();
-  await screenshot(page, 'advanced');
-  await page.evaluate(async () => {
-    const path = '/src/services/storage/saveRepository.ts';
-    const { SaveRepository } = await import(path);
-    const target = window as unknown as { __pr124Loads: Array<() => void>; __pr124Restore: () => void };
-    target.__pr124Loads = [];
-    const original = SaveRepository.prototype.load;
-    target.__pr124Restore = () => { SaveRepository.prototype.load = original; };
-    SaveRepository.prototype.load = async function (id: string) {
-      const value = await original.call(this, id);
-      await new Promise<void>(resolve => target.__pr124Loads.push(resolve));
-      return value;
-    };
-  });
-  let completed = 1;
-  for (const [index, item] of promptSwitches.entries()) {
+  await inspector(page, false);
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await save.click();
+  await expect(page.locator('.local-save-bar').getByRole('status')).toContainText('本地偏好已保存');
+  await toggle.uncheck();
+  await expect(page.locator('.local-save-bar').getByRole('status')).toContainText('本地设置尚未保存');
+  await expect(page.locator('.local-save-bar').getByRole('status')).toHaveClass(/l-info/);
+});
+
+for (const [index, item] of promptSwitches.entries()) {
+  test(`四开关取消旧组装：${item.id} 使旧预览失效，迟到成功不能覆盖新任务`, async ({ page }) => {
+    // Observe completion of the real assembler in this test only; production stays unchanged.
+    await page.route('**/src/prompts/preview.ts', async route => {
+      const response = await route.fetch();
+      const source = await response.text();
+      expect(source).toContain('async function buildStagePreviews(');
+      await route.fulfill({ response, body: source.replace('async function buildStagePreviews(', 'async function buildStagePreviewsForTest(') + '\nexport async function buildStagePreviews(...args) { try { return await buildStagePreviewsForTest(...args); } finally { window.__pr124Builds = (window.__pr124Builds || 0) + 1; } }' });
+    });
+    await page.route('https://**', route => route.abort());
+    const before = await seed(page);
+    await page.reload();
+    await inspector(page);
+    await page.getByRole('combobox', { name: '预览存档', exact: true }).selectOption('ui-test');
+    const assemble = page.getByRole('button', { name: '生成四阶段组装预览（不联网）', exact: true });
+    await assemble.click();
+    await expect(page.getByText('已按此配置组装预览，尚未发送。', { exact: true })).toBeVisible();
+    if (!index) await screenshot(page, 'advanced');
+    await page.evaluate(async () => {
+      const path = '/src/services/storage/saveRepository.ts';
+      const { SaveRepository } = await import(path);
+      const target = window as unknown as { __pr124Loads: Array<() => void>; __pr124Restore: () => void };
+      target.__pr124Loads = [];
+      const original = SaveRepository.prototype.load;
+      target.__pr124Restore = () => { SaveRepository.prototype.load = original; };
+      SaveRepository.prototype.load = async function (id: string) {
+        const value = await original.call(this, id);
+        await new Promise<void>(resolve => target.__pr124Loads.push(resolve));
+        return value;
+      };
+    });
     await assemble.click();
     await expect(page.getByRole('button', { name: '组装中…', exact: true })).toBeDisabled();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __pr124Loads: unknown[] }).__pr124Loads.length)).toBe(1);
@@ -570,7 +598,7 @@ test('四开关取消旧组装：列表与原文修改立即失效，迟到成�
     if (index % 2) {
       await row.locator('.pm-open').click();
       await page.getByRole('region', { name: '模块原文' }).getByRole('checkbox').uncheck();
-      await screenshot(page, 'source-unsaved');
+      if (index === 1) await screenshot(page, 'source-unsaved');
     } else await row.getByRole('checkbox').uncheck();
     await openAdvanced(page);
     await expect(page.getByText('已按此配置组装预览，尚未发送。', { exact: true })).toHaveCount(0);
@@ -582,20 +610,20 @@ test('四开关取消旧组装：列表与原文修改立即失效，迟到成�
     await expect.poll(() => page.evaluate(() => (window as unknown as { __pr124Loads: unknown[] }).__pr124Loads.length)).toBe(2);
     // Finish the superseded job first, while the current job remains blocked.
     await page.evaluate(() => (window as unknown as { __pr124Loads: Array<() => void> }).__pr124Loads.shift()!());
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __pr124Builds: number }).__pr124Builds)).toBe(++completed);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __pr124Builds: number }).__pr124Builds)).toBe(2);
     await expect(page.getByRole('button', { name: '组装中…', exact: true })).toBeDisabled();
     await expect(page.getByText('已按此配置组装预览，尚未发送。', { exact: true })).toHaveCount(0);
     await page.evaluate(() => (window as unknown as { __pr124Loads: Array<() => void> }).__pr124Loads.shift()!());
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __pr124Builds: number }).__pr124Builds)).toBe(++completed);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __pr124Builds: number }).__pr124Builds)).toBe(3);
     await expect(page.getByText('已按此配置组装预览，尚未发送。', { exact: true })).toBeVisible();
     await expect(page.locator(`[data-module-id="${item.id}"]`)).toHaveCount(0);
     await expect(page.getByLabel('完整内部上下文', { exact: true })).toHaveCount(0);
-  }
-  await page.evaluate(() => (window as unknown as { __pr124Restore: () => void }).__pr124Restore());
-  expect(await readFormal(page)).toBe(before);
-});
+    await page.evaluate(() => (window as unknown as { __pr124Restore: () => void }).__pr124Restore());
+    expect(await readFormal(page)).toBe(before);
+  });
+}
 
-test('冒险开局验收备份可导入，离线预览提示窗口及下游依赖', async ({ page }) => {
+test('冒险开局验收备份可导入，离线预览提示窗口及下游依赖', { tag: '@core' }, async ({ page }) => {
   const posts: string[] = [];
   await page.route('**/*', route => {
     if (route.request().method() !== 'POST') return route.continue();

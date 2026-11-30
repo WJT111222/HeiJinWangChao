@@ -71,7 +71,7 @@ async function truncate(page: Page, written = '老周蹲在') {
   await closeDiagnostics(page);
 }
 
-test('正文被截断后保留已写部分，刷新仍在；续写从断点接着写，去重拼接后正常结算', async ({ page }) => {
+test('正文被截断后保留已写部分，刷新仍在；续写从断点接着写，去重拼接后正常结算', { tag: '@core' }, async ({ page }) => {
   await seed(page); const requests = await mock(page);
   await truncate(page);
   const failed = await stored(page);

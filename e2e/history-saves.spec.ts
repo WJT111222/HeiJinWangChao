@@ -45,8 +45,14 @@ async function open(page: Page) {
     if (await button.isVisible()) await button.click();
   }
   await page.getByRole('button', { name: '历史存档', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: '历史存档', exact: true })).toBeVisible();
-  await expect(page.getByText('正在读取历史存档…')).toHaveCount(0);
+  const dialog = page.getByRole('dialog', { name: '历史存档', exact: true });
+  // The lazy-loading fallback has the same dialog name, but no history controls.
+  await expect(dialog.getByRole('group', { name: '历史节点分类' })).toBeVisible();
+  await expect(dialog.getByText('正在读取历史存档…', { exact: true })).toHaveCount(0);
+  await dialog.evaluate(async element => {
+    await Promise.allSettled(element.getAnimations().map(animation => animation.finished));
+  });
+  return dialog;
 }
 async function mock(page: Page) {
   const calls: string[] = [], control = { failStory: false };
@@ -95,13 +101,17 @@ async function recoverySnapshot(page: Page) {
   });
 }
 
-test('损坏主档的原始导出不解锁收藏删除；二进制保留并可用已有标准备份恢复', async ({ page }, info) => {
+test('损坏主档的原始导出不解锁收藏删除；二进制保留并可用已有标准备份恢复', { tag: '@core' }, async ({ page }, info) => {
   await seed(page, 2); const server = await mock(page), posts: string[] = [];
   page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
-  await open(page);
-  await page.getByRole('button', { name: '保存当前正式节点' }).click();
-  await page.getByLabel('历史收藏名称').fill('不可丢失的收藏');
-  await page.getByRole('button', { name: '保存收藏', exact: true }).click();
+  const history = await open(page);
+  const collect = history.getByRole('button', { name: '保存当前正式节点', exact: true });
+  if (info.project.name === 'mobile') await collect.tap();
+  else await collect.click();
+  const name = history.getByRole('textbox', { name: '历史收藏名称', exact: true });
+  await expect(name).toBeVisible();
+  await name.fill('不可丢失的收藏');
+  await history.getByRole('button', { name: '保存收藏', exact: true }).click();
   await expect(page.locator('.history-node-list')).toContainText('不可丢失的收藏');
   const original = await read(page);
   expect(original.history.nodes.find((n: { kind: string }) => n.kind === 'manual')).toBeTruthy();

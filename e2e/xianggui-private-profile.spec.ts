@@ -18,9 +18,8 @@ async function seedSave(page: Page, npcs: Record<string, unknown>[]) {
     repo.close();
   }, npcs);
   await page.reload();
-  await openGameTools(page);
   await openStoredSave(page);
-  await openGameTools(page);
+  await openGameTools(page, true);
 }
 
 function baseNpc(id: string, name: string, kind: 'ordinary' | 'special', gender?: string, age?: number) {
@@ -37,6 +36,13 @@ function baseNpc(id: string, name: string, kind: 'ordinary' | 'special', gender?
   return n;
 }
 
+async function openNpcArchive(page: Page) {
+  await openWorldArchive(page);
+  const role = (page.viewportSize()?.width ?? 0) > 900 ? 'complementary' : 'dialog';
+  await page.getByRole(role, { name: '世界资料', exact: true }).getByRole('button', { name: /NPC/ }).click();
+  return page.getByRole('dialog', { name: 'NPC', exact: true });
+}
+
 test.describe('香闺秘档 UI', () => {
   test('资格显示与切换不残留', async ({ page }) => {
     const withProfile = baseNpc('f1', '有档案女', 'special', 'female', 22);
@@ -48,8 +54,7 @@ test.describe('香闺秘档 UI', () => {
 
     await seedSave(page, [withProfile, emptyFemale, ordinary, male, minor]);
 
-    await openWorldArchive(page); await page.getByRole('complementary', { name: '世界资料' }).getByRole('button', { name: /NPC/ }).click();
-    const dialog = page.getByRole('dialog', { name: 'NPC', exact: true });
+    const dialog = await openNpcArchive(page);
 
     // 有档案
     await selectNpc(page, '有档案女');
@@ -82,8 +87,7 @@ test.describe('香闺秘档 UI', () => {
     // 关闭后重新打开
     await dialog.getByRole('button', { name: '关闭资料界面' }).click();
     await expect(dialog).toBeHidden();
-    await openWorldArchive(page); await page.getByRole('complementary', { name: '世界资料' }).getByRole('button', { name: /NPC/ }).click();
-    const reopened = page.getByRole('dialog', { name: 'NPC', exact: true });
+    const reopened = await openNpcArchive(page);
     await selectNpc(page, '有档案女');
     await expect(reopened.getByRole('heading', { name: '香闺秘档' })).toBeVisible();
     await expect(reopened.getByRole('definition').filter({ hasText: '测试胸部' }).first()).toBeVisible();
@@ -92,8 +96,7 @@ test.describe('香闺秘档 UI', () => {
     // 刷新后仍与正式存档一致
     await page.reload();
     await openGameTools(page);
-    await openWorldArchive(page); await page.getByRole('complementary', { name: '世界资料' }).getByRole('button', { name: /NPC/ }).click();
-    const afterRefresh = page.getByRole('dialog', { name: 'NPC', exact: true });
+    const afterRefresh = await openNpcArchive(page);
     await selectNpc(page, '有档案女');
     await expect(afterRefresh.getByRole('heading', { name: '香闺秘档' })).toBeVisible();
     await expect(afterRefresh.getByRole('definition').filter({ hasText: '测试胸部' }).first()).toBeVisible();

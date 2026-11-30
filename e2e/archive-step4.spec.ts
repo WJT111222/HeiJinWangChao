@@ -44,7 +44,11 @@ test('统一正式历史投影、双轨五尺寸、精度与详情全文，回�
  await shots(page,desktop,'history');if(desktop){await page.setViewportSize({width:1440,height:900});await panel.locator('.hp').evaluate(e=>{const target=e.querySelector('[data-time-key="day:2021-12-10"]')!;e.scrollTop+=target.getBoundingClientRect().top-e.getBoundingClientRect().top-80;});await page.screenshot({animations:'disabled',path:'docs/desktop-archive-step4/screenshots/history-paired-1440.png'});await page.setViewportSize({width:901,height:800});}await panel.locator('[data-history-id="hero-opening"]').click();await expect(panel.getByRole('article',{name:'纪事详情'})).toContainText('后续的运营与人员安排仍继续推进');
  if(desktop){await expect(panel.locator('[data-history-heading]')).toBeFocused();await open(page,'记忆');panel=await open(page,'历史时间轴');await expect(panel.getByRole('article',{name:'纪事详情'})).toBeVisible();}
  await page.screenshot({animations:'disabled',path:`docs/desktop-archive-step4/screenshots/history-detail-${desktop?'901':'mobile'}.png`});await panel.getByRole('button',{name:'返回时间轴',exact:true}).click();
- await panel.getByRole('combobox').selectOption('2021');await panel.getByLabel('搜索纪事',{exact:true}).fill('馆长');await expect(panel.locator('[data-history-id]')).toHaveCount(1);await panel.getByRole('button',{name:'史料记录 · 1',exact:true}).click();await expect(panel).toContainText('大学时期');await expect(panel).toContainText('人物陈述');
+ const year=panel.getByRole('combobox',{name:'年代',exact:true});
+ if(desktop)await year.selectOption('2021');else{
+  await year.click();await page.getByRole('listbox',{name:'年代',exact:true}).getByRole('option',{name:'2021年',exact:true}).click();
+  await expect(year).toHaveAttribute('value','2021');
+ }await panel.getByLabel('搜索纪事',{exact:true}).fill('馆长');await expect(panel.locator('[data-history-id]')).toHaveCount(1);await panel.getByRole('button',{name:'史料记录 · 1',exact:true}).click();await expect(panel).toContainText('大学时期');await expect(panel).toContainText('人物陈述');
  if(desktop){const map=await open(page,'地图');await expect(map).toHaveJSProperty('tagName','SECTION');await expect.poll(()=>map.evaluate(e=>e.contains(document.activeElement))).toBe(true);await page.keyboard.press('Escape');panel=await open(page,'历史时间轴');}
  await panel.getByRole('button',{name:'关闭资料界面',exact:true}).click();if(desktop)await expect(page.locator('[data-archive-panel="历史时间轴"]')).toBeFocused();expect(await stored(page)).toEqual(before);verify();
 });

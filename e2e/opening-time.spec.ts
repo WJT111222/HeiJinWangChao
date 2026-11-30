@@ -1,4 +1,4 @@
-import { openWorkflow } from './helpers/gameLayout';
+import { openWorkflow, waitForCommittedTurn } from './helpers/gameLayout';
 import { variableReply, stageFixtureReply } from '../src/tests/fixtures/variableReply';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
@@ -106,8 +106,9 @@ for (const scenario of [
   // 手机侧栏退出后输入区仍可操作；改变设置/读取都不重新授予开局收费权限。
   await page.getByLabel('你的行动', { exact: true }).fill('继续观察街道');
   await page.getByRole('button', { name: '发送', exact: true }).click();
-  await expect.poll(async () => (await stored(page)).state.revision).toBe(2); await ready(page);
+  await waitForCommittedTurn(page, 2); await ready(page);
   const committed = await stored(page);
+  expect(committed.state.revision).toBe(2);
   expect(committed.state.openingTimePending).toBeUndefined(); expect(Date.parse(committed.state.worldClock)).toBe(Date.parse(scenario.endAt) + 15000);
   expect(committed.state.journal).toHaveLength(2); expect(committed.draft.turnKind).toBe('regular');
   await expect((await showClock(page)).locator('time')).not.toHaveText('开局时间待确认');

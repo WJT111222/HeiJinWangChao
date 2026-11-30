@@ -1,4 +1,4 @@
-import { openLibrary, openStoredSave } from './helpers/home';
+import { openLibrary, openStoredSave, waitForTicket } from './helpers/home';
 import { openGameTools, goHome, openWorldArchive, openProfile } from './helpers/gameLayout';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
@@ -36,8 +36,13 @@ async function seed(page: Page) {
 }
 async function begin(page: Page, name: string) {
   await page.goto('/');
-  if (await page.locator('.mobile-home').isVisible())
-    await page.getByRole('button', { name: /空白车票/ }).click();
+  await expect(page.locator('.mobile-home, .home-experience').first()).toBeVisible();
+  if (await page.locator('.mobile-home').isVisible()) {
+    const tickets = page.getByRole('navigation', { name: '车票页码' });
+    const blank = tickets.getByRole('button', { name: /空白车票/ });
+    await blank.click();
+    await waitForTicket(page, (await tickets.getByRole('button').count()) - 1);
+  }
   await page.getByRole('button', { name: /开始新游戏/ }).click();
   await page.getByLabel('姓名', { exact: true }).fill(name);
   await page.getByLabel('年龄', { exact: true }).fill('30');
@@ -357,7 +362,7 @@ test('七面板一键打开、键盘关闭、全量资料只读且保留阅读�
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
-test('四类设置可键盘操作、保存恢复，七项提示词与两个运行开关独立', async ({ page, baseURL }) => {
+test('四类设置可键盘操作、保存恢复，七项提示词与两个运行开关独立', { tag: '@core' }, async ({ page, baseURL }) => {
   const external: string[] = [];
   page.on('request', (request) => {
     if (new URL(request.url()).origin !== new URL(baseURL!).origin) external.push(request.url());

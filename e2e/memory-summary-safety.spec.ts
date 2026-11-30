@@ -300,8 +300,23 @@ test('旧档投影可显示85条短期，但只有30条可自动整理', async (
   const state: GameState = await summaryState(page);
   state.memories.short = state.memories.short.slice(0,30);
   await installSyntheticStateAndEnableShort(page,state);
+  const wakeCompletionKey = 'e2eMemoryWakeCompletion';
+  // Observe the real queue promise on reload. The cursor is written before the check finishes.
+  await page.route('**/src/workflows/memorySummaryQueue.ts', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: await response.text() + `
+      const originalWake = MemorySummaryQueue.prototype.wake;
+      MemorySummaryQueue.prototype.wake = function () {
+        const completion = originalWake.call(this);
+        Reflect.set(window, ${JSON.stringify(wakeCompletionKey)}, completion);
+        return completion;
+      };
+    ` });
+  });
   await page.reload();
   await expect(page.locator('.game-layout')).toBeVisible();
+  await expect.poll(() => page.evaluate(key => Boolean(Reflect.get(window, key)), wakeCompletionKey)).toBe(true);
+  await page.evaluate(key => Reflect.get(window, key), wakeCompletionKey);
   const before=await progress(page);
   expect(before).toMatchObject({journal:85,archived:85,raw:30,eligible:30,mid:0});
   await step(page);

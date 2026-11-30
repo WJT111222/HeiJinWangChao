@@ -85,7 +85,7 @@ async function openConversation(page: Page) {
 }
 
 for (const mode of ['day', 'night'] as const) {
-  test('私聊经过跨标签锁、冻结和解冻 · ' + mode, async ({ page, context }, info) => {
+  test('私聊经过跨标签锁、冻结和解冻 · ' + mode, mode === 'day' ? { tag: '@core' } : {}, async ({ page, context }, info) => {
     test.setTimeout(90000);
     await seedChat(page, mode);
     const requests: { model: string; messages: { content: string }[] }[] = [];
@@ -546,7 +546,7 @@ test('小黑书切换推荐、热榜及返回时接续同一在途请求', async
   expect(calls).toBe(1);
 });
 
-test('小黑书手动刷新只发送一条请求，失败保留帖子，重试后更新本机缓存', async ({ page, context }) => {
+test('小黑书手动刷新只发送一条请求，失败保留帖子，重试后更新本机缓存', { tag: '@core' }, async ({ page, context }) => {
   await seedChat(page, 'day');
   const calls: { model: string; messages: { content: string }[] }[] = [];
   let release!: () => void;
