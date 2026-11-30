@@ -80,3 +80,5 @@ Node 24 的 `npm run check` 通过，Vitest 为 263 个文件、6,054 项通过�
 工程检查的唯一 lint 错误是 `archive-final.spec.ts` 中未重新赋值的 `settings` 使用了 `let`，现已改为 `const`。核心关卡的运行条件为 PR 或 main 推送事件，手动全量运行按此条件跳过核心关卡。
 
 首个 PR 事件的[核心关卡日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/46378885138/job/141712917436)记录了双端 20/20 通过，耗时 2 分钟。
+
+[下一次核心关卡](https://github.com/WJT111222/HeiJinWangChao/actions/runs/46388535390/job/141744885870)为 19 通过、1 失败。手机端点击收藏后没有出现命名框。历史存档的懒加载占位窗和正式窗口名称相同，原等待可能在正式窗口加载前结束。用例现等待正式窗口的分类和加载状态，并在窗口动画结束后以触摸方式操作收藏。原始导出、删除保护和恢复断言保留。
