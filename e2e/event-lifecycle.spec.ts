@@ -127,7 +127,10 @@ test('Variables拒绝纯组织事件，合法现场更新可恢复；组织事�
     await route.fulfill({contentType:'application/json',body:JSON.stringify({choices:[{message:{content},finish_reason:'stop'}]})});
   });
   await openWorkflowStage(page, 'variables'); await page.getByRole('button',{name:/^(?:重新)?生成变量候选$/}).click();
-  await expect.poll(async()=>(await stored(page)).draft.stageStatus.variables).toBe('ready');
+  await expect.poll(async() => {
+    const { draft } = await stored(page);
+    return { status: draft.stageStatus.variables, revision: draft.variables?.candidateRevision };
+  }).toEqual({ status: 'ready', revision: seeded.draft.variables.candidateRevision + 1 });
   let saved=await stored(page);expect(calls).toEqual(['variables']);expect(saved.state).toEqual(seeded.state);
   expect(saved.draft.variables.result.commands).toEqual([]);
   expect(saved.draft.variables.result.settlement.skipped).toMatchObject([{category:'event',commandIndex:0}]);
