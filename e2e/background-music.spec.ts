@@ -1,4 +1,6 @@
-import type { Page } from '@playwright/test';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import { openStoredSave } from './helpers/home';
 
@@ -14,6 +16,22 @@ function wave(filename: string, frequency: number) {
   for (let i = 0; i < samples; ++i)
     bytes.writeInt16LE(Math.round(800 * Math.sin(2 * Math.PI * frequency * i / rate)), 44 + i * 2);
   return { name: filename, mimeType: 'audio/wav', buffer: bytes };
+}
+
+async function importAudio(page: Page, info: TestInfo, files: ReturnType<typeof wave>[]) {
+  const paths = await Promise.all(files.map(async file => {
+    const path = info.outputPath('fixtures', file.name);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, file.buffer);
+    return path;
+  }));
+  await page.getByLabel('导入音乐').setInputFiles(paths);
+  try {
+    await expect(page.getByText(`已导入 ${files.length} 首。`)).toBeVisible();
+  } catch (error) {
+    console.error(await page.evaluate(() => (window as Window & { musicImportTrace?: string[] }).musicImportTrace));
+    throw error;
+  }
 }
 
 async function openMusic(page: Page) {
@@ -41,6 +59,31 @@ const audioNodes = (page: Page) => page.evaluate(() => {
 
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
+    const events: string[] = [];
+    Object.assign(window, { musicImportTrace: events });
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (...args: Parameters<typeof open>) {
+      const request = open.apply(this, args);
+      if (args[0] === 'heijin.background-music.v1') {
+        events.push('open');
+        for (const name of ['upgradeneeded', 'success', 'error', 'blocked']) {
+          request.addEventListener(name, () => events.push(name === 'error' ? name + ':' + request.error?.name : name));
+        }
+      }
+      return request;
+    };
+    const add = IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add = function (...args: Parameters<typeof add>) {
+      const request = add.apply(this, args);
+      if (this.transaction.db.name === 'heijin.background-music.v1') {
+        events.push('add:' + this.name);
+        request.addEventListener('success', () => events.push('add-success:' + this.name));
+        request.addEventListener('error', () => events.push('add-error:' + request.error?.name));
+        this.transaction.addEventListener('abort', () => events.push('abort:' + this.transaction.error?.name));
+        this.transaction.addEventListener('complete', () => events.push('complete:' + this.name));
+      }
+      return request;
+    };
     const constructor = window.Audio;
     const nodes: HTMLAudioElement[] = [];
     Object.assign(window, { observedAudio: nodes });
@@ -70,10 +113,9 @@ test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保�
   await expect(page.getByRole('region', { name: '官方曲目' }).getByRole('listitem')).toHaveCount(10);
   expect(requests.length).toBeLessThanOrEqual(1);
 
-  await page.getByLabel('导入音乐').setInputFiles([
+  await importAudio(page, info, [
     wave('江湾.wav', 220), wave('桥灯.wav', 330), { name: '坏文件.wav', mimeType: 'audio/wav', buffer: Buffer.from('invalid') },
   ]);
-  await expect(page.getByText('已导入 3 首。')).toBeVisible();
   await page.getByRole('button', { name: '试听 坏文件', exact: true }).click();
   await expect(playState(page).getByText(/音乐暂时无法播放|播放中断/)).toBeVisible();
   await page.getByRole('button', { name: '结束试听' }).click();
@@ -134,7 +176,7 @@ test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保�
   await expect(page.getByRole('region', { name: '个人音乐库' }).getByRole('listitem')).toHaveCount(1);
 });
 
-test('按开局城市使用配乐，关闭设置不中断，跨标签只播放一份', async ({ page, context }) => {
+test('按开局城市使用配乐，关闭设置不中断，跨标签只播放一份', async ({ page, context }, info) => {
   await page.goto('/');
   await page.evaluate(async () => {
     const repoPath = '/src/services/storage/saveRepository.ts', fixturePath = '/src/tests/fixtures/game.ts';
@@ -147,8 +189,7 @@ test('按开局城市使用配乐，关闭设置不中断，跨标签只播放�
   await page.reload();
   await openMusic(page);
   await expect(now(page)).toHaveText('Quest For Truth');
-  await page.getByLabel('导入音乐').setInputFiles(wave('北国音轨.wav', 260));
-  await expect(page.getByText('已导入 1 首。')).toBeVisible();
+  await importAudio(page, info, [wave('北国音轨.wav', 260)]);
   await page.getByLabel('哈尔滨配乐').selectOption({ label: '北国音轨' });
   await page.keyboard.press('Escape');
   await openStoredSave(page, '哈尔滨验收存档');
@@ -178,11 +219,10 @@ test('按开局城市使用配乐，关闭设置不中断，跨标签只播放�
   await expect(now(page)).toHaveText('Quest For Truth');
 });
 
-test('浏览器需要额外播放手势时，使用同一个已加载的音轨重试', async ({ page }) => {
+test('浏览器需要额外播放手势时，使用同一个已加载的音轨重试', async ({ page }, info) => {
   await page.goto('/');
   await openMusic(page);
-  await page.getByLabel('导入音乐').setInputFiles(wave('授权音轨.wav', 310));
-  await expect(page.getByText('已导入 1 首。')).toBeVisible();
+  await importAudio(page, info, [wave('授权音轨.wav', 310)]);
   await page.evaluate(() => {
     const play = HTMLMediaElement.prototype.play;
     let first = true;

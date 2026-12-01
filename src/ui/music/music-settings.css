@@ -61,3 +61,7 @@
   border-color: var(--line);
 }
 :root[data-appearance='night'] .app-shell .settings-content .music-console .music-primary { border-color: var(--gold); }
+:root[data-appearance='night'] .app-shell .settings-content .music-console .music-now .toggle {
+  background-color: var(--card);
+  color: var(--head);
+}
