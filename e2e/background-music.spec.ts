@@ -81,6 +81,7 @@ const bundledTracks = [
   ['harbin', 'Winter In The Woods (Piano)', 144],
   ['chongqing', 'Darkening of the Light', 215],
   ['shanghai', 'Jazz Lounge Relaxing Background Music', 138],
+  ['guangzhou', 'Relaxing Acoustic Guitar - "School Buses"', 154],
   ['beijing', 'Quiet Years (Less Is More Mix II)', 157],
   ['hangzhou', 'Crystal Brook', 182],
   ['changsha', 'Dream Diary', 126],
@@ -234,29 +235,29 @@ test('按开局城市使用配乐，关闭设置不中断，跨标签只播放�
     const [{ SaveRepository }, { game }] = await Promise.all([import(repoPath), import(fixturePath)]);
     const repository = await SaveRepository.open();
     try {
-      await repository.create({ ...game('music-harbin'), title: '哈尔滨验收存档', openingCityId: 'harbin' });
+      await repository.create({ ...game('music-guangzhou'), title: '广州验收存档', openingCityId: 'guangzhou' });
     } finally { repository.close(); }
   });
   await page.reload();
   await openMusic(page);
   await expect(now(page)).toHaveText('Quest For Truth');
   await page.keyboard.press('Escape');
-  await openStoredSave(page, '哈尔滨验收存档');
-  await expect(page).toHaveURL(/#game\/music-harbin/);
+  await openStoredSave(page, '广州验收存档');
+  await expect(page).toHaveURL(/#game\/music-guangzhou/);
   await openMusic(page);
-  await expect(now(page)).toHaveText('Winter In The Woods (Piano)');
+  await expect(now(page)).toHaveText('Relaxing Acoustic Guitar - "School Buses"');
   await waitForPlayback(page, playState(page).getByRole('button', { name: '暂停', exact: true }));
-  await expect.poll(async () => (await audioNodes(page)).some(node => node.time > 0 && /harbin[^/]*\.mp3/.test(node.src))).toBe(true);
+  await expect.poll(async () => (await audioNodes(page)).some(node => node.time > 0 && /guangzhou[^/]*\.mp3/.test(node.src))).toBe(true);
   await page.evaluate(() => { location.hash = ''; });
   await expect(page.locator('.mobile-home, .home-experience').first()).toBeVisible();
   await openMusic(page);
-  await importAudio(page, info, [wave('北国音轨.wav', 260)]);
-  await page.getByLabel('哈尔滨配乐').selectOption({ label: '北国音轨' });
+  await importAudio(page, info, [wave('珠江音轨.wav', 260)]);
+  await page.getByLabel('广州配乐').selectOption({ label: '珠江音轨' });
   await page.keyboard.press('Escape');
-  await openStoredSave(page, '哈尔滨验收存档');
-  await expect(page).toHaveURL(/#game\/music-harbin/);
+  await openStoredSave(page, '广州验收存档');
+  await expect(page).toHaveURL(/#game\/music-guangzhou/);
   await openMusic(page);
-  await expect(now(page)).toHaveText('北国音轨');
+  await expect(now(page)).toHaveText('珠江音轨');
   await waitForPlayback(page, playState(page).getByRole('button', { name: '暂停', exact: true }));
   await expect.poll(async () => (await audioNodes(page))[0]?.time ?? 0).toBeGreaterThan(0);
   const before = (await audioNodes(page))[0].time;
@@ -267,9 +268,9 @@ test('按开局城市使用配乐，关闭设置不中断，跨标签只播放�
   try {
     await second.goto('/');
     await openMusic(second);
-    await expect(second.getByRole('region', { name: '个人音乐库' }).getByText('北国音轨', { exact: true })).toBeVisible();
+    await expect(second.getByRole('region', { name: '个人音乐库' }).getByText('珠江音轨', { exact: true })).toBeVisible();
     await second.getByLabel('播放模式').selectOption('library');
-    await second.getByRole('button', { name: '试听 北国音轨', exact: true }).click();
+    await second.getByRole('button', { name: '试听 珠江音轨', exact: true }).click();
     await expect.poll(async () => (await audioNodes(page)).length + (await audioNodes(second)).length).toBe(1);
   } finally { await second.close(); }
 
