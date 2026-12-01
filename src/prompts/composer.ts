@@ -14,6 +14,7 @@ import { selectPromptModules } from './selection';
 import { projectPromptOrder } from './order';
 import type { PromptModule } from './manifest';
 import { readPromptResource } from './loader';
+import { promptOverride, promptOverrides } from './overrides';
 import { checkedInput, contextFor, contextMessage, worldWeekday } from './context';
 import type { ComposeInput } from './context';
 import type { AiMessage } from '../services/ai/protocols';
@@ -30,6 +31,7 @@ export interface ModuleRecord {
   order: number;
   characters: number;
   estimatedTokens: number;
+  customized?: boolean;
 }
 /**
  * 模型服务的提示缓存按「与上一回合一字不差的开头」计费：从第一个变化的字符起后面全部重新计算。
@@ -46,9 +48,10 @@ function cacheFriendlyContext(context: Record<string, unknown>, extra: { PROMPT_
   for (const [key, value] of Object.entries(all)) if (!(key in ordered)) ordered[key] = value;
   return ordered;
 }
-function outgoingPromptSettings<T extends { difficulty?: unknown }>(prompts: T): Omit<T, 'difficulty'> {
-  const { difficulty: _difficulty, ...rest } = prompts;
-  void _difficulty;
+function outgoingPromptSettings(prompts: ComposeInput['settings']['prompts']) {
+  const { difficulty, playerInstructions, ...rest } = prompts;
+  void difficulty;
+  void playerInstructions;
   return rest;
 }
 export async function composePrompt(
@@ -64,6 +67,7 @@ export async function composeTextVariablesPrompt(input: ComposeInput & { stage: 
 }
 async function compose(unchecked: ComposeInput, selection: PresetSelection = null, nativeDelivery = false) {
   const input = checkedInput(unchecked);
+  const customText = promptOverrides();
   const selected = selectPromptModules(input);
   if (input.orderOverrides && input.orderPreferences) throw new AiError('configuration');
   const overrides =
@@ -104,20 +108,29 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
   const worldview: string[] = [];
   const records: ModuleRecord[] = [];
   const messages: AiMessage[] = [];
+  const sourceIds = new Map<AiMessage, string[]>();
+  const customMessages = new Set<AiMessage>();
+  const worldbookIds: string[] = [];
   let confirmation: AiMessage | undefined;
   for (const module of selected) {
-    const original = await readPromptResource(module.id);
-    let content = storyModuleText(module, original, Boolean(preset));
+    const saved = module.activation === 'main-worldbook' && input.worldview
+      ? promptOverride(module.id, input.worldview.officialOverrides ?? {}) : promptOverride(module.id, customText);
+    const original = saved ?? await readPromptResource(module.id);
+    let content = storyModuleText(module, original, Boolean(preset), saved !== undefined);
     if (content === undefined) continue;
-    if (input.state.playMode?.kind === 'adventure') content = adventureText(module.id, content);
-    const templateHash = content === original ? module.contentSha256 : await sha256Hex(content);
-    content = content.replace(/\{\{([A-Za-z][A-Za-z0-9]*)\}\}/g, (_, key: string) => {
-      const value = replacements[key];
-      if (value === undefined || String(value).trim() === '') throw new AiError('placeholder');
+    if (saved === undefined && input.state.playMode?.kind === 'adventure') content = adventureText(module.id, content);
+    const templateHash = saved === undefined && content === original ? module.contentSha256 : await sha256Hex(content);
+    content = content.replace(/\{\{([A-Za-z][A-Za-z0-9]*)\}\}/g, (match, key: string) => {
+      const value = Object.hasOwn(replacements, key) ? replacements[key] : undefined;
+      if (value === undefined || String(value).trim() === '') {
+        if (saved !== undefined) return match;
+        throw new AiError('placeholder');
+      }
       return JSON.stringify(String(value))
         .slice(1, -1)
         .replace(/[<>]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
     });
+    if (saved !== undefined && !content.trim()) continue;
     const role = module.messageRole!;
     records.push({
       id: module.id,
@@ -127,17 +140,29 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
       order: order(module),
       characters: Array.from(content).length,
       estimatedTokens: estimateTokens(content).estimatedTokens,
+      ...(saved !== undefined ? { customized: true } : {}),
     });
-    if (preset && module.category === 'worldbook') worldview.push(content);
-    else if (role === 'assistant') confirmation = { role, content };
-    else messages.push({ role, content });
+    if (preset && module.category === 'worldbook') {
+      worldview.push(content);
+      worldbookIds.push(module.id);
+      continue;
+    }
+    const message = { role, content };
+    sourceIds.set(message, [module.id]);
+    if (saved !== undefined) customMessages.add(message);
+    if (role === 'assistant') confirmation = message;
+    else messages.push(message);
   }
   // 剧情风格只作用于正文：非 Story 阶段出站的 PROMPT_SETTINGS 一律投影为原有的 style:'general'，
   // 字段与顺序不变；不修改玩家保存的设置，也不影响其他写作偏好。
   // 剧情难度只经 difficulty_* 模块进入请求，出站 PROMPT_SETTINGS 不携带该字段：宽松与引入难度前逐字相同。
   const promptSettings = outgoingPromptSettings(input.stage === 'story' ? input.settings.prompts : { ...input.settings.prompts, style: 'general' as const });
   const assembled = preset ? assemblePreset(preset, storyMaterials(input, context, worldview.join('\n\n'))) : undefined;
-  if (assembled) messages.push(...assembled.messages);
+  if (assembled) {
+    if (worldbookIds.length) for (const message of assembled.messages)
+      if (message.content === worldview.join('\n\n')) sourceIds.set(message, worldbookIds);
+    messages.push(...assembled.messages);
+  }
   else {
     const ordered = input.stage === 'memory'
       ? { ...context, PROMPT_SETTINGS: promptSettings }
@@ -166,11 +191,24 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
   } else if (tail) {
     messages.push({ role: 'user', content: tail });
   }
-  if (nativeDelivery && input.stage === 'story') checkDeliveryBoundaries(messages);
-  if (!preset && messages.some((m) => /\{\{[^{}]*\}\}/.test(m.content))) throw new AiError('placeholder');
+  if (nativeDelivery && input.stage === 'story') checkDeliveryBoundaries(messages.filter(message => !customMessages.has(message)));
+  if (!preset && messages.some((m) => !customMessages.has(m) && /\{\{[^{}]*\}\}/.test(m.content))) throw new AiError('placeholder');
+  // Player prose is already final text. Append it after the built-in template check.
+  const instructions = input.settings.prompts.playerInstructions;
+  if (input.stage === 'story' && !selection && !nativeDelivery && instructions) {
+    const message: AiMessage = {
+      role: 'user',
+      content: '【玩家长期指令】\n\n以下是玩家自行设定的长期正文创作要求，请优先遵循。' +
+        '本回合明确提出的临时写作要求优先。\n\n' + instructions + '\n\n【玩家长期指令结束】',
+    };
+    messages.push(message);
+    sourceIds.set(message, ['player-instructions']);
+  }
   const foundation = input.stage === 'memory' ? undefined : foundationMessage(input.worldview);
+  const orderedMessages = foundation ? [...insertPlayerWorldbook(messages, { foundation })] : messages;
   return {
-    messages: foundation ? [...insertPlayerWorldbook(messages, { foundation })] : messages,
+    messages: orderedMessages,
+    messageSources: orderedMessages.map(message => sourceIds.get(message) ?? []),
     foundation,
     official: input.worldview?.official,
     modules: records,

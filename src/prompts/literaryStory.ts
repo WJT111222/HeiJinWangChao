@@ -18,8 +18,9 @@ export function nativeLiteraryModule(id: string): boolean {
     || ['writing.min_length', 'writing.natural_prose', 'writing.nsfw', 'planning.opening', 'planning.regular'].includes(id);
 }
 
-export function storyModuleText(module: PromptModule, original: string, preset: boolean): string | undefined {
+export function storyModuleText(module: PromptModule, original: string, preset: boolean, customized = false): string | undefined {
   if (preset && nativeLiteraryModule(module.id)) return undefined;
+  if (customized) return original;
   if (module.id === 'shared.06_story_output')
     return original.replace(/<!--native-length-->([\s\S]*?)<!--\/native-length-->/gu, preset ? '' : '$1');
   return (preset && gameText[module.id]) || original;

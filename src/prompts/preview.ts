@@ -1,3 +1,6 @@
+import { selectVariableDomains } from './variableDomains';
+import { selectWorldDomains } from './worldDomains';
+import { projectTurn } from '../domain/turnProjection';
 import { usesSpreset } from '../presets/spreset/definition';
 import { captureAssistantSelection } from '../presets/library';
 import { promptReady, tavernGeneration, type GenerationType } from '../presets/tavern/events';
@@ -52,7 +55,7 @@ export function previewRequirement(
   if (!input.state) return '没有已选存档，无法组装游戏上下文。';
   if (input.stage === 'story') return undefined;
   if (!input.draft?.story || input.draft.stageStatus.story !== 'ready')
-    return '缺少已选定的正文草稿；M4 尚未接入，不会伪造阶段请求。';
+    return '缺少已选定的正文草稿。正文就绪后可查看此阶段的组装。';
   if (input.draft.turnKind !== input.mode)
     return '现有草稿的回合模式不匹配，不能伪造另一种模式的阶段数据。';
   if (
@@ -82,13 +85,25 @@ export async function buildStagePreviews(input: Omit<ComposeInput, 'stage'>, con
       const route = previewRoute(config, stage);
       try {
         const draft = stage === 'story' && input.draft?.turnKind !== input.mode ? undefined : input.draft;
-        const captured = { ...selected, draft, worldview: selected.worldview ??
+        const domains = selected.domains ?? (draft && (stage === 'entities' || stage === 'variables')
+          ? selectVariableDomains(input.state, draft, stage).domains
+          : draft && stage === 'world' ? selectWorldDomains(projectTurn(input.state, draft), draft).domains : undefined);
+        const captured = { ...selected, domains, draft, worldview: selected.worldview ??
           (stage !== 'story' && readOriginal ? await (original ??= readOriginal()) : await loadMainWorldview()), cotAllowed: route.cotAllowed };
         const preset = stage === 'story' ? captureAssistantSelection() : null;
         const prompt = await composePrompt(captured, preset);
         if (stage === 'story') {
           const type = draft?.story || draft?.storyPartial || draft?.failures.some(f => f.stage === 'story') ? 'regenerate' : 'normal';
-          prompt.messages = await previewStoryMessages(captured, prompt, type, !!preset && !usesSpreset(preset));
+          const messages = await previewStoryMessages(captured, prompt, type, !!preset && !usesSpreset(preset));
+          // Hooks may clone or change messages. Label exact matches only; preserve the final order.
+          const sources = new Map<string, string[]>();
+          const references = new Map(prompt.messages.map((message, index) => [message, prompt.messageSources[index]]));
+          for (const [message, ids] of references) {
+            const key = JSON.stringify(message);
+            sources.set(key, sources.has(key) ? [] : ids);
+          }
+          prompt.messages = messages;
+          prompt.messageSources = messages.map(message => references.get(message) ?? sources.get(JSON.stringify(message)) ?? []);
         }
         return [stage, { ok: true, prompt, route, statistics: contextStatistics(prompt.messages) }];
       } catch (error) {

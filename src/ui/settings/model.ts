@@ -33,6 +33,7 @@ export const SettingsSchema = z.strictObject({
   version: z.literal(1),
   prompts: z.strictObject({
     perspective: z.enum(['first', 'second', 'third']),
+    playerInstructions: z.string().default(''),
     style: z.enum(STORY_STYLE_IDS),
     // 剧情难度（可选）：缺省按宽松处理，旧设置原样可读；读取一律经 storyDifficulty。
     difficulty: z.enum(STORY_DIFFICULTY_IDS).optional(),
@@ -98,6 +99,7 @@ export function defaultSettings(): Settings {
     version: 1,
     prompts: {
       perspective: 'third',
+      playerInstructions: '',
       style: 'general',
       minNarrativeChars: 1000,
       maxNarrativeChars: 2000,

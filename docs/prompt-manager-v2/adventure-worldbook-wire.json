@@ -1,0 +1,16 @@
+{
+  "fixture": "冒险模式合成开局及 Mock HTTP",
+  "officialWorldbook": "worldbooks.heijin.worldview",
+  "frozen": {
+    "role": "system",
+    "content": "冻结的主世界书原文。林舟"
+  },
+  "nextCapture": {
+    "role": "system",
+    "content": "新回合的主世界书原文。林舟"
+  },
+  "authoredAdventurePlanning": {
+    "role": "system",
+    "content": "由玩家编写的冒险开局规划。保留 {{陌生占位}}。"
+  }
+}

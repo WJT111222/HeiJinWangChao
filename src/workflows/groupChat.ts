@@ -11,7 +11,7 @@ import {
 } from '../domain/phoneGroup';
 import type { GameState } from '../domain/state';
 import { awaitingPlayerAction } from '../domain/turnCommit';
-import { readPromptResource } from '../prompts/loader';
+import { readEffectivePrompt } from '../prompts/loader';
 import { groupTranscript, personalTurnHistory, publicGroupLine } from '../prompts/phoneKnowledge';
 import { recentPhoneHistory } from '../prompts/phoneContext';
 import { AiClient } from '../services/ai/client';
@@ -161,7 +161,7 @@ export async function sendGroupChat(
       [
         'writing.intimacy_boundaries',
         ...(difficulty === 'relaxed' ? [] : ['writing.difficulty_' + difficulty]),
-      ].map(readPromptResource),
+      ].map(id => readEffectivePrompt(id)),
     );
     async function individual(id: string, invite: boolean) {
       const rule = [
@@ -169,7 +169,7 @@ export async function sendGroupChat(
         invite
           ? '回答是否接受邀请：joined 或 refused，不带 text。'
           : '回复用 replied 和原文 text；也可 left 退群或 read_unanswered、later、unread（不带 text）。',
-        ...rules,
+        ...rules.filter(text => text.trim()),
       ].join('\n');
       return ask(
         rule,

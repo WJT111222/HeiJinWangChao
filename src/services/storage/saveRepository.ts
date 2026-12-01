@@ -289,6 +289,10 @@ export class SaveRepository {
       operation.onupgradeneeded = event => {
         upgradedFrom = event.oldVersion || undefined;
         const db = operation.result, tx = operation.transaction!;
+        // Only stores present before this upgrade can have records to migrate.
+        const hasLegacyTheaters = db.objectStoreNames.contains('theaterIndex');
+        const hasLegacyControls = db.objectStoreNames.contains('saveControls');
+        const requestSteps = new WeakMap<EventTarget, string>();
         const details: NonNullable<typeof upgrade> = {
           oldVersion: event.oldVersion, newVersion: event.newVersion, lastStep: '开始升级', transactionError: null,
         };
@@ -299,11 +303,20 @@ export class SaveRepository {
         tx.addEventListener('error', event => {
           const target = event.target;
           if (details.requestError || !target || target === tx || !('error' in target)) return;
-          const error = target.error;
-          if (error && databaseErrorDetails(error).name !== 'AbortError') details.requestError = databaseErrorDetails(error);
+          if (!target.error) return;
+          const error = databaseErrorDetails(target.error);
+          if (error.name === 'AbortError') return;
+          details.requestError = error;
+          details.requestStep = requestSteps.get(target);
         });
         const progress: UpgradeProgress = {
           step: name => { details.lastStep = name; },
+          request: (name, start) => {
+            details.lastStep = name;
+            const request = start();
+            requestSteps.set(request, name);
+            return request;
+          },
           abort: error => {
             details.exception ??= databaseErrorDetails(error);
             if (error instanceof DataError && error.code === 'STORAGE_SCHEMA') schemaError = error;
@@ -322,14 +335,14 @@ export class SaveRepository {
         try {
           checkImageStores(db, tx, event.oldVersion < 8, progress.step);
           if (!db.objectStoreNames.contains('theaterIndex')) createTheaterStores(db, progress.step);
-          if (!db.objectStoreNames.contains(theaterVersionStore)) createTheaterVersionStore(tx, progress);
+          if (!db.objectStoreNames.contains(theaterVersionStore)) createTheaterVersionStore(tx, hasLegacyTheaters, progress);
           for (const name of historyStores) createStore(name, { keyPath: ['saveId', 'id'] }, 'saveId');
           createStore('saves', { keyPath: 'saveId' });
           createStore('drafts', { keyPath: 'saveId' });
           createStore('turnUndo', { keyPath: ['saveId', 'turnId'] }, 'saveId');
           createStore('saveControls', { keyPath: 'saveId' });
           createStore(bookStore);
-          if (!db.objectStoreNames.contains(oracleStore)) createOracleStore(db, tx, progress);
+          if (!db.objectStoreNames.contains(oracleStore)) createOracleStore(tx, hasLegacyControls, progress);
           createStore('turnReceipts', { keyPath: ['saveId', 'turnId'] }, 'saveId');
         } catch (error) { progress.abort(error); }
       };

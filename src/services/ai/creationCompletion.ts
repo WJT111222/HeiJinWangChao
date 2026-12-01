@@ -2,7 +2,7 @@ import { scaleCountingRule, type OpeningScale } from '../../domain/openingScale'
 import { officialIds } from '../../domain/worldbook/mainWorldbook';
 import { loadMainWorldview } from '../worldbook/mainWorldview';
 import { z } from 'zod';
-import { readPromptResource } from '../../prompts/loader';
+import { readEffectivePrompt } from '../../prompts/loader';
 import { AiClient } from './client';
 import type { AiConfig } from './configuration';
 import type { CredentialVault } from './credentials';
@@ -76,14 +76,14 @@ export async function completeCreation(
   const containsCredential = (text: string) => secrets.some(secret => text.includes(secret));
   if ([...Object.values(person), ...Object.values(fields)].some(value => typeof value === 'string' && containsCredential(value))) throw new AiError('credentials');
 
-  const prompt = await readPromptResource(`creation.${kind}`);
+  const prompt = await readEffectivePrompt(`creation.${kind}`);
   const view = kind === 'worldview' ? await loadMainWorldview() : undefined;
-  const foundation = view ? { official: await Promise.all(officialIds.filter(id => view.official[id]).map(readPromptResource)), books: view.books } : undefined;
+  const foundation = view ? { official: await Promise.all(officialIds.filter(id => view.official[id]).map(id => readEffectivePrompt(id, view.officialOverrides ?? {}))), books: view.books } : undefined;
   if (options.signal.aborted) throw new AiError('cancelled');
   const payload = kind === 'city' ? fields : { person, ...fields, foundation,
     ...(kind === 'worldview' ? { initialScale: input.initialScale ?? {}, scaleCountingRule } : {}) };
   const response = await client.generate(snapshot, [
-    { role: 'system', content: prompt },
+    ...(prompt.trim() ? [{ role: 'system' as const, content: prompt }] : []),
     { role: 'user', content: JSON.stringify(payload) },
   ], { ...options, stream: false, recordInspection: false });
   const text = response.text.trim();

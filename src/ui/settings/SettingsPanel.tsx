@@ -42,9 +42,10 @@ function literarySettingsActive() {
 export function SettingsPanel({
   settings,
   onSave,
+  onOpenPlayerInstructions,
   repository,
   activeSaveId,
-  memoryMaintenance, variableSaveId, variableInstance, companion, onVariablesSaved, onVariablesDirtyChange,
+  memoryMaintenance, variableSaveId, variableInstance, currentPromptRevision, companion, onVariablesSaved, onVariablesDirtyChange,
   onAiDirtyChange,
   onLocalDirtyChange,
   onSummaryDirtyChange,
@@ -58,6 +59,7 @@ export function SettingsPanel({
   memoryMaintenance?: ReactNode;
   variableSaveId?: string;
   variableInstance?: string;
+  currentPromptRevision?: string;
   companion?: CompanionProfile;
   onVariablesSaved?: (result: VariableSnapshot) => void;
   onVariablesDirtyChange?: (dirty:boolean) => void;
@@ -67,6 +69,7 @@ export function SettingsPanel({
   onWorldbookDirtyChange?: (dirty: boolean) => void;
   onOpenNotice?: (kind: NoticeKind) => void;
   storageDiagnostics?: ReactNode;
+  onOpenPlayerInstructions: () => void;
   onSave: (settings: Settings, base?: Settings) => Settings | void;
 }) {
   const desktop=useDesktopFeedback();
@@ -132,7 +135,7 @@ export function SettingsPanel({
     channels: aiDirty, routing: aiDirty, variables: variablesDirty, worldbooks: worldbookDirty, images: imageDirty, literary: literaryDirty, memory: summaryDirty,
     writing: promptKeys(['perspective','style','difficulty','minNarrativeChars','maxNarrativeChars']),
     prompts: promptKeys(['actionOptions','naturalProse','realWorld','noControl']),
-    promptmgr: orderDirty || editing.theaterPrompt !== editingBase.theaterPrompt,
+    promptmgr: orderDirty,
     stages: runtimeKeys(['useEntityStage','useVariableStage','useWorldStage','streamEntities','streamVariables','streamWorld','streamStory']),
     timing: runtimeKeys(['timeoutSeconds','streamTotalSeconds','streamIdleSeconds','failureAutoRetry','maxAutoRetries']),
     phone: changed(editing.phone, editingBase.phone) || runtimeKeys(['phoneChat']),
@@ -280,8 +283,12 @@ export function SettingsPanel({
               presetOwnsWriting={presetOwnsWriting}
               repository={repository}
               activeSaveId={activeSaveId}
+              currentSaveId={variableSaveId}
+              currentRevision={currentPromptRevision}
+              savedSettings={settings}
+              onOpenPlayerInstructions={onOpenPlayerInstructions}
+              onClearLegacyTheater={() => onSave({ ...settings, theaterPrompt: undefined })}
               onPromptChange={prompt}
-              onTheaterPromptChange={value => setEditing({ ...editing, theaterPrompt: value })}
             />
           </Suspense></div>
         )}
@@ -311,6 +318,11 @@ export function SettingsPanel({
               />
               <fieldset className="style-fieldset" disabled={presetOwnsWriting} style={{border:0,padding:0,margin:0}}><StyleField value={editing.prompts.style} onChange={(value) => prompt('style', value)} /></fieldset>
               <DifficultyField value={storyDifficulty(editing.prompts)} onChange={(value) => prompt('difficulty', value)} />
+              <div className="settings-form-row">
+                <span>玩家长期指令</span>
+                <button type="button" data-configured={Boolean(settings.prompts.playerInstructions)} className="player-instructions-trigger"
+                  aria-label="编辑玩家长期指令" aria-haspopup="dialog" onClick={onOpenPlayerInstructions}>编辑</button>
+              </div>
             </div>
           </>
         )}

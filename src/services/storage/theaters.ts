@@ -1,4 +1,4 @@
-import type { UpgradeProgress } from './saveDatabaseOpen';
+import { migrationRequest, type UpgradeProgress } from './saveDatabaseOpen';
 import { CountSchema, DataError, IdSchema, requireData } from '../../domain/common';
 import { TheaterRecordSchema, TheaterRoute, TheaterTitle } from '../../domain/theater/record';
 import type { TheaterRecord } from '../../domain/theater/record';
@@ -27,20 +27,24 @@ export function createTheaterStores(db: IDBDatabase, step?: (name: string) => vo
   bodies.createIndex('saveId', 'saveId');
 }
 
-export function createTheaterVersionStore(tx: IDBTransaction, progress?: UpgradeProgress) {
+export function createTheaterVersionStore(tx: IDBTransaction, hasLegacyTheaters: boolean, progress?: UpgradeProgress) {
   progress?.step('theaterVersions · 创建仓库');
   const versions = tx.db.createObjectStore(theaterVersionStore);
+  if (!hasLegacyTheaters) return;
   // Upgrade V6 collections using only their keys. Existing legacy backup marks
   // cannot certify a collection with a version, even if its main revision matches.
-  progress?.step('theaterVersions · 打开旧小剧场游标');
-  const cursor = tx.objectStore('theaterIndex').index('saveId').openKeyCursor(null, 'nextunique');
+  const cursor = migrationRequest(progress, 'theaterIndex.saveId.openKeyCursor · 打开旧小剧场游标',
+    () => tx.objectStore('theaterIndex').index('saveId').openKeyCursor(null, 'nextunique'));
   cursor.onsuccess = () => {
     progress?.step('theaterVersions · 回填旧小剧场版本');
     try {
       const row = cursor.result;
       if (!row) return;
-      versions.add(crypto.randomUUID(), row.key);
-      row.continue();
+      migrationRequest(progress, 'theaterVersions.add · 回填旧小剧场版本', () => versions.add(crypto.randomUUID(), row.key));
+      migrationRequest(progress, 'theaterIndex.saveId.cursor.continue · 读取下一个小剧场存档', () => {
+        row.continue();
+        return cursor;
+      });
     } catch (error) {
       if (!progress) throw error;
       progress.abort(error);

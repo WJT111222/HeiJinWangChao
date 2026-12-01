@@ -45,7 +45,7 @@ it('从旧存储迁入的历史按 trim 去重，当前纸条逐字保留', asyn
     request(tx.objectStore('saveControls').put({ saveId: 'paper', oracleNote: note })));
   db.close();
   const upgrade = indexedDB.open(name, 12);
-  upgrade.onupgradeneeded = () => createOracleStore(upgrade.result, upgrade.transaction!);
+  upgrade.onupgradeneeded = () => createOracleStore(upgrade.transaction!, true);
   const migrated = await request(upgrade);
   try {
     const raw = await transaction(migrated, [oracleStore], 'readonly', tx => request(tx.objectStore(oracleStore).get('paper')));

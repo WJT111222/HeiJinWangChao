@@ -201,7 +201,7 @@ describe('targeted unreadable deletion stays atomic', () => {
           open.result.createObjectStore(name, { keyPath: ['saveId', 'id'] }).createIndex('saveId', 'saveId');
         checkImageStores(open.result, open.transaction!);
         createTheaterStores(open.result);
-        createTheaterVersionStore(open.transaction!);
+        createTheaterVersionStore(open.transaction!, false);
       };
       open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error);
     });

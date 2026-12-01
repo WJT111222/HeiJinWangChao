@@ -11,18 +11,25 @@ export interface SaveDatabaseUpgradeDiagnostic {
   lastStep: string;
   transactionError: DatabaseErrorDetails | null;
   requestError?: DatabaseErrorDetails;
+  requestStep?: string;
   exception?: DatabaseErrorDetails;
   openError: DatabaseErrorDetails;
 }
 
 export interface SaveDatabaseOpenDiagnostic extends DatabaseErrorDetails {
   attempt: number;
+  userAgent: string;
   upgrade?: SaveDatabaseUpgradeDiagnostic;
 }
 
 export interface UpgradeProgress {
   step: (name: string) => void;
+  request: <T>(name: string, start: () => IDBRequest<T>) => IDBRequest<T>;
   abort: (error: unknown) => void;
+}
+
+export function migrationRequest<T>(progress: UpgradeProgress | undefined, name: string, start: () => IDBRequest<T>) {
+  return progress ? progress.request(name, start) : start();
 }
 
 export function databaseErrorDetails(error: unknown) {
@@ -79,7 +86,7 @@ export async function openSaveDatabase<T>(
       return await open(diagnostic => { upgrade = diagnostic; });
     } catch (error) {
       signal.throwIfAborted();
-      onFailure({ attempt, ...(upgrade?.openError ?? databaseErrorDetails(error)), ...(upgrade && { upgrade }) });
+      onFailure({ attempt, userAgent: globalThis.navigator?.userAgent ?? '', ...(upgrade?.openError ?? databaseErrorDetails(error)), ...(upgrade && { upgrade }) });
       const delay = retryDelays[attempt - 1];
       if (delay === undefined || requiresBrowserAction(error)) throw error;
       await waitForOpenRetry(delay, signal);

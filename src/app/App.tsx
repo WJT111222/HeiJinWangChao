@@ -21,6 +21,7 @@ import { CreationWizard } from '../ui/creation/CreationWizard';
 import { CreationSchema, creationKey, newCreation, createProfileSave } from '../ui/creation/model';
 import type { Creation } from '../ui/creation/model';
 import { SettingsPanel } from '../ui/settings/SettingsPanel';
+import { PlayerInstructionsEditor } from '../ui/settings/PlayerInstructionsEditor';
 import { PeintureLauncher } from '../ui/settings/PeintureLauncher';
 import { UnsavedAiChanges } from '../ui/settings/UnsavedAiChanges';
 import { SettingsSchema, defaultSettings, settingsKey, mergeSettingsChanges } from '../ui/settings/model';
@@ -134,6 +135,7 @@ export function App() {
   const theaterLeave = useRef<TheaterLeaveGuard | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [playerInstructionsOpen, setPlayerInstructionsOpen] = useState(false);
   const [localSettingsDirty, setLocalSettingsDirty] = useState(false);
   const [aiSettingsDirty, setAiSettingsDirty] = useState(false);
   const [variablesDirty,setVariablesDirty] = useState(false);
@@ -347,6 +349,10 @@ export function App() {
     setSettings(merged);
     return merged;
   }
+  function savePlayerInstructions(value: string, original: string) {
+    const base = { ...settings, prompts: { ...settings.prompts, playerInstructions: original } };
+    saveSettings({ ...base, prompts: { ...base.prompts, playerInstructions: value } }, base);
+  }
   async function create(difficulty?: StoryDifficulty) {
     if (!repository || lock.current) return;
     // 第五步选的剧情难度就是设置里的同一个全局选项：先写入设置，开局正文按它生成。
@@ -480,10 +486,11 @@ export function App() {
       returnFocus={()=>settingsOpenedFromMenu.current && mobileMenuToggle.current?.getClientRects().length
         ? mobileMenuToggle.current
         : document.querySelector<HTMLElement>('[data-settings-open]')}>
-      <SettingsPanel settings={settings} onSave={saveSettings} repository={repository}
+      <SettingsPanel settings={settings} onSave={saveSettings} onOpenPlayerInstructions={() => setPlayerInstructionsOpen(true)} repository={repository}
         storageDiagnostics={databaseOpenDiagnostics.length > 0 && <SaveDatabaseOpenDiagnostics entries={databaseOpenDiagnostics}/>}
         variableInstance={loaded?.instance} companion={loaded?.companionProfile}
         variableSaveId={gameRoute ? loaded?.state.saveId : undefined}
+        currentPromptRevision={gameRoute && loaded ? JSON.stringify([loaded.instance, loaded.state.revision, loaded.draft?.draftRevision, loaded.state.npcManagementRevision]) : undefined}
         onVariablesDirtyChange={setVariablesDirty}
         onWorldbookDirtyChange={setWorldbookDirty}
         onVariablesSaved={result=>{
@@ -585,6 +592,7 @@ export function App() {
                 current?.state.saveId === state.saveId && current.state.revision < state.revision
                   ? { ...current, state, draft, undoGeneration: (current.undoGeneration ?? 0) + 1 } : current)}
               renderSettings={settingsOpen ? renderSettings : undefined}
+              onOpenPlayerInstructions={() => setPlayerInstructionsOpen(true)}
               companionProfile={loaded.companionProfile}
               settings={settings}
               onSettings={(next, base) => {
@@ -663,6 +671,8 @@ export function App() {
       {notices.kind && <NoticeDialog announcement={notices.announcement} key={desktopUi?notices.kind:'mobile-notice'} automatic={notices.automatic} kind={notices.kind} muted={notices.muted}
         onMutedChange={notices.setMuted} onClose={notices.close} />}
       {settingsOpen && !(gameRoute && loaded) && renderSettings()}
+      {playerInstructionsOpen && <PlayerInstructionsEditor value={settings.prompts.playerInstructions}
+        onSave={savePlayerInstructions} onClose={() => setPlayerInstructionsOpen(false)} />}
       <PeintureLauncher state={loaded && route === `#game/${loaded.state.saveId}` ? loaded.state : undefined} />
       {settingsOpen && confirmSettingsClose && <UnsavedAiChanges subject={variablesDirty ? '存档变量' : worldbookDirty ? '世界书' : summarySettingsDirty ? '记忆设置' : localSettingsDirty ? '本地偏好' : undefined} onContinue={() => {setConfirmSettingsClose(false);settingsDestination.current=undefined;}} onDiscard={() => {
         setConfirmSettingsClose(false);

@@ -1,3 +1,4 @@
+import { promptOverride, promptOverrides } from '../../prompts/overrides';
 import { officialIds, officialSchema, worldviewSchema, type MainWorldview, type OfficialId, type OfficialSelection } from '../../domain/worldbook/mainWorldbook';
 import { canonicalJson, sha256Hex } from '../../domain/worldbook/canonical';
 import { WORLDBOOK_LIMITS, WorldbookReleaseSchema, type ImportNotice, type WorldbookRelease } from '../../domain/worldbook/schema';
@@ -242,12 +243,13 @@ export class WorldbookLibrary {
       catch { settle(fail('unavailable', MESSAGES.unavailable)); return; }
       operation.onupgradeneeded = () => {
         const db = operation.result, tx = operation.transaction!;
+        const hasLegacyReleases = db.objectStoreNames.contains(RELEASES);
         if (!db.objectStoreNames.contains(MAIN_SETTINGS)) {
           const settings = db.createObjectStore(MAIN_SETTINGS);
           for (const id of officialIds) settings.add(true, id);
         }
         if (!db.objectStoreNames.contains(TURN_WORLDS)) db.createObjectStore(TURN_WORLDS);
-        if (!db.objectStoreNames.contains(RELEASES)) {
+        if (!hasLegacyReleases) {
           const releases = db.createObjectStore(RELEASES, { keyPath: ['bookId', 'versionId'] });
           releases.createIndex('contentHash', 'contentHash');
           releases.createIndex('bookId', 'bookId');
@@ -257,6 +259,7 @@ export class WorldbookLibrary {
         if (!db.objectStoreNames.contains(SUMMARIES)) {
           const summaries = db.createObjectStore(SUMMARIES, { keyPath: ['bookId', 'versionId'] });
           summaries.createIndex('bookId', 'bookId');
+          if (!hasLegacyReleases) return;
           // 第 1 版升级上来：从已有版本回填摘要。记录损坏的版本跳过（读取时仍会报告损坏）。
           const cursor = tx.objectStore(RELEASES).openCursor();
           cursor.onsuccess = () => {
@@ -294,6 +297,7 @@ export class WorldbookLibrary {
 
   /** One consistent read of flags and enabled releases. Ordinary books stay on the existing Worker path. */
   async worldview(): Promise<MainWorldview> {
+    const overrides = promptOverrides();
     const captured = await transaction(this.database, [MAIN_SETTINGS, ENABLED, BOOKS, SUMMARIES, RELEASES], 'readonly', async tx => {
       const official = await readOfficial(tx);
       const releases: WorldbookRelease[] = [];
@@ -323,7 +327,11 @@ export class WorldbookLibrary {
       const entries = release.entries.filter(entry => entry.constant && !entry.disabled).map(({entryId, content}) => ({entryId, content}));
       books.push({ bookId: release.bookId, versionId: release.versionId, contentHash: release.contentHash, title: release.metadata.title, entries });
     }
-    return { official: captured.official, books };
+    const officialOverrides = Object.fromEntries(officialIds.flatMap(id => {
+      const text = captured.official[id] ? promptOverride(id, overrides) : undefined;
+      return text === undefined ? [] : [[id, text]];
+    }));
+    return { official: captured.official, books, ...(Object.keys(officialOverrides).length ? { officialOverrides } : {}) };
   }
 
   /** The workflow lock serializes captures for this save. Keep the accepted candidate intact

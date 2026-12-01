@@ -30,7 +30,7 @@ export const TheaterRecordSchema = z.strictObject({
     context: z.string().min(1).max(maxTheaterBackground),
   }),
   config: z.strictObject({
-    prompt: z.string().min(1).max(8000), target: TheaterTarget, perspective: TheaterPerspective, followsPerspective: z.boolean(),
+    prompt: z.string(), target: TheaterTarget, perspective: TheaterPerspective, followsPerspective: z.boolean(),
     route: TheaterRoute, routeMode: z.enum(['story', 'independent']), stream: z.boolean(),
     timeoutSeconds: z.number().int().min(1).max(3600),
   }),
