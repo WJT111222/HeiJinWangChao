@@ -4,7 +4,7 @@
 
 ## 官方曲库与许可
 
-配乐按项目负责人确认的 Free Music Archive 版本登记，许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。广州原始页面当前返回 403，曲名、时长、出处按负责人提供的信息记录。目录内的官方音频待导入，运行时使用游戏构建内的文件。播放器列出待导入的曲目及作者和来源。
+配乐来源和署名按项目负责人确认的 Free Music Archive 版本记录，许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。游戏构建自行托管下表已收录的 MP3，播放时按需请求。播放器保留曲名、艺术家和原始出处。
 
 | 文件 | 场景 | 曲目及作者 | 来源 |
 | --- | --- | --- | --- |
@@ -19,11 +19,27 @@
 | `sanya.mp3` | 三亚 | Ocean — Lucien Kemper × Fachhochschule Dortmund | [FMA](https://freemusicarchive.org/music/lucien-kemper/single/ocean-1/) |
 | `custom.mp3` | 自定义城市 | One And Only — Pamela Yuen | [FMA · Piano Pieces，02:14](https://freemusicarchive.org/music/pamela-yuen/piano-pieces/one-and-only-3/) |
 
-导入时，将原曲转换为浏览器广泛支持的 MP3，做响度统一并听检循环接点，将实际处理内容和文件摘要追加到上表。构建前按文件名保存到 `src/services/music/tracks/`。用 `ffprobe` 核对时长，再分别检查进入存档、返回首页、试听、音量以及切换时的淡入淡出。测试生成的 WAV 只存在于浏览器测试的输入中。
+## 音频处理及校验
+
+已收录曲目转换为 44.1 kHz 双声道、160 kbps MP3。按目标 −20 LUFS 测量并使用每首固定增益，保留原录音的动态及编排。开头施加 80 ms 淡入，结尾施加 180 ms 淡出，让循环回到开头时的电平变化更平缓。两份《Crystal Brook》附件的 SHA-256 相同，仅收录一份。
+
+广州《School Buses》附件的外部文件名、艺术家和 153.704 秒的时长与 FMA 页面一致。其内嵌 ID3 标注了同专辑另一曲《Pumpkin Spice Depression》和第 11 轨，FMA 将后者列为 1:49。广州录音对应关系待确认，当前保留出处及选曲位置。
+
+| 文件 | 成品时长（秒） | LUFS-I | 真峰值 dBTP | 成品 SHA-256 |
+| --- | ---: | ---: | ---: | --- || `home.mp3` | 261.016 | -20.44 | -9.90 | `3450eb015b793fcfe0f4e083c03c4b08155e5aa388f1dd4c50ac5f437dd3fc6d` |
+| `harbin.mp3` | 144.039 | -20.45 | -5.60 | `67fd0d699f38ce8a4e10909b0bb3c685d3442a452b847f10883c5144242f4b5a` |
+| `chongqing.mp3` | 215.406 | -20.44 | -7.41 | `7552bf1648fb54c610325cd4e4d44953c2126481023c78d0c4cd7c112aa14ce3` |
+| `shanghai.mp3` | 138.031 | -20.44 | -9.51 | `3fca0fb91bbf57984813f8d1631d70e359994a592fd6200bcc98bde24a8a71c3` |
+| `beijing.mp3` | 157.388 | -20.45 | -6.66 | `50c4daab08ed931899d2b735d79e02cb62ea597d98c25583a53d8ea32132755f` |
+| `hangzhou.mp3` | 182.387 | -20.44 | -7.23 | `a53b77eca56fcce9263d02168e90703c5d886ca08c4bc3a8be38c86197f1bd2b` |
+| `changsha.mp3` | 126.354 | -20.45 | -12.10 | `b7378052e6010cac9b68ce3e4bfbed494fcf333b0ea6d4c4245b01257c81391f` |
+| `sanya.mp3` | 216.033 | -20.44 | -6.24 | `f23e39a44b3d694d99429c19a63b9f7bdf30f8d6baa2546a563f416aedffff06` |
+| `custom.mp3` | 134.034 | -20.45 | -9.97 | `f441d3c853c80c7f4fbe8decfea354766a707005dcb7c035801c93be8289d393` |
 
 ## 浏览器验收
 
 ```sh
 npm run check
-npx playwright test e2e/background-music.spec.ts --retries=0
+npx playwright test -c playwright.music.config.ts --project=desktop --project=mobile --retries=0
+MUSIC_PRODUCTION=1 npx playwright test -c playwright.music.config.ts --project=desktop --project=mobile --retries=0 -g '官方曲库'
 ```

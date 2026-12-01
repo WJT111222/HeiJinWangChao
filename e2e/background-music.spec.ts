@@ -32,7 +32,7 @@ async function importAudio(page: Page, info: TestInfo, files: ReturnType<typeof 
 async function openMusic(page: Page) {
   const button = page.getByRole('button', { name: '设置', exact: true }).filter({ visible: true }).first();
   const menu = page.getByRole('button', { name: '打开游戏菜单' }).filter({ visible: true });
-  await expect(button.or(menu)).toBeVisible();
+  await expect(button.or(menu).first()).toBeVisible();
   if (!await button.isVisible()) await menu.click();
   await button.click();
   const settings = page.getByRole('dialog', { name: '设置', exact: true });
@@ -49,7 +49,9 @@ const now = (page: Page) => page.getByTestId('music-now-playing');
 const time = (page: Page) => page.getByRole('slider', { name: '播放进度' });
 const audioNodes = (page: Page) => page.evaluate(() => {
   const win = window as typeof window & { observedAudio: HTMLAudioElement[] };
-  return win.observedAudio.filter(node => !node.paused && !node.ended).map(node => ({ time: node.currentTime, duration: node.duration }));
+  return win.observedAudio.filter(node => !node.paused && !node.ended).map(node => ({
+    time: node.currentTime, duration: node.duration, src: node.currentSrc, loop: node.loop,
+  }));
 });
 
 async function waitForPlayback(page: Page, expected: ReturnType<Page['getByRole']>) {
@@ -74,6 +76,64 @@ test.beforeEach(async ({ context }) => {
   });
 });
 
+const bundledTracks = [
+  ['home', 'Quest For Truth', 261],
+  ['harbin', 'Winter In The Woods (Piano)', 144],
+  ['chongqing', 'Darkening of the Light', 215],
+  ['shanghai', 'Jazz Lounge Relaxing Background Music', 138],
+  ['beijing', 'Quiet Years (Less Is More Mix II)', 157],
+  ['hangzhou', 'Crystal Brook', 182],
+  ['changsha', 'Dream Diary', 126],
+  ['sanya', 'Ocean', 216],
+  ['custom', 'One And Only', 134],
+] as const;
+
+test('官方曲库逐首实播并按需请求，主题曲循环回到起点', async ({ page }, info) => {
+  const requested = new Set<string>();
+  page.on('request', request => {
+    if (request.resourceType() === 'media' && new URL(request.url()).pathname.endsWith('.mp3')) requested.add(request.url());
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: '设置', exact: true }).first()).toBeVisible();
+  expect(requested.size).toBe(0);
+  await openMusic(page);
+
+  const track = async (id: string) => (await audioNodes(page)).find(node =>
+    new URL(node.src).pathname.split('/').at(-1)?.match(new RegExp(`^${id}(?:-[^/.]+)?\\.mp3$`)));
+  const playing = playState(page).getByRole('button', { name: '暂停', exact: true });
+  await waitForPlayback(page, playing);
+  await expect.poll(async () => (await track('home'))?.time ?? 0).toBeGreaterThan(0);
+  expect([...requested].map(url => new URL(url).origin)).toEqual([new URL(page.url()).origin]);
+
+  const official = page.getByRole('region', { name: '官方曲目' });
+  for (const [id, title, seconds] of bundledTracks) {
+    await official.getByRole('button', { name: '试听 ' + title, exact: true }).click();
+    await expect(now(page)).toHaveText(title);
+    await waitForPlayback(page, playing);
+    await expect.poll(async () => (await track(id))?.time ?? 0).toBeGreaterThan(0.1);
+    expect(Math.round((await track(id))!.duration)).toBe(seconds);
+  }
+
+  await playState(page).getByRole('button', { name: '结束试听' }).click();
+  await expect(now(page)).toHaveText('Quest For Truth');
+  await waitForPlayback(page, playing);
+  await expect.poll(async () => (await track('home'))?.loop).toBe(true);
+  expect([...requested].every(url => new URL(url).origin === new URL(page.url()).origin)).toBe(true);
+  expect(requested.size).toBe(bundledTracks.length);
+
+  const end = Number(await time(page).getAttribute('max'));
+  await time(page).fill(String(Math.floor(end) - 1));
+  await expect.poll(async () => (await track('home'))?.time ?? 0).toBeGreaterThan(end - 2);
+  await expect.poll(async () => (await track('home'))?.time ?? Infinity).toBeLessThan(3);
+
+  await playState(page).scrollIntoViewIfNeeded();
+  const image = await page.screenshot({ animations: 'disabled' });
+  if (process.env.MUSIC_SCREENSHOTS) {
+    await writeFile(`${process.env.MUSIC_SCREENSHOTS}/official-${info.project.name}.png`, image);
+  }
+  await info.attach('official-music', { contentType: 'image/png', body: image });
+});
+
 test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保留', async ({ page, isMobile }, info) => {
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).first().click();
@@ -81,14 +141,11 @@ test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保�
   await page.getByRole('radio', { name: isMobile ? /夜间/ : /日间/ }).check();
   await expect(page.locator('html')).toHaveAttribute('data-appearance', isMobile ? 'night' : 'day');
   await page.keyboard.press('Escape');
-  const requests: string[] = [];
-  page.on('request', request => { if (/\.mp3(?:\?|$)/.test(request.url())) requests.push(request.url()); });
   await openMusic(page);
   if (isMobile) await expect(page.locator('.music-console')).toHaveCSS('background-color', 'rgb(23, 21, 17)');
   await expect(page.getByRole('slider', { name: '背景音量' })).toHaveValue('25');
   await expect(now(page)).toHaveText('Quest For Truth');
   await expect(page.getByRole('region', { name: '官方曲目' }).getByRole('listitem')).toHaveCount(10);
-  expect(requests.length).toBeLessThanOrEqual(1);
 
   await importAudio(page, info, [
     wave('江湾.wav', 220), wave('桥灯.wav', 330), { name: '坏文件.wav', mimeType: 'audio/wav', buffer: Buffer.from('invalid') },
@@ -168,6 +225,16 @@ test('按开局城市使用配乐，关闭设置不中断，跨标签只播放�
   await page.reload();
   await openMusic(page);
   await expect(now(page)).toHaveText('Quest For Truth');
+  await page.keyboard.press('Escape');
+  await openStoredSave(page, '哈尔滨验收存档');
+  await expect(page).toHaveURL(/#game\/music-harbin/);
+  await openMusic(page);
+  await expect(now(page)).toHaveText('Winter In The Woods (Piano)');
+  await waitForPlayback(page, playState(page).getByRole('button', { name: '暂停', exact: true }));
+  await expect.poll(async () => (await audioNodes(page)).some(node => node.time > 0 && /harbin[^/]*\.mp3/.test(node.src))).toBe(true);
+  await page.evaluate(() => { location.hash = ''; });
+  await expect(page.locator('.mobile-home, .home-experience').first()).toBeVisible();
+  await openMusic(page);
   await importAudio(page, info, [wave('北国音轨.wav', 260)]);
   await page.getByLabel('哈尔滨配乐').selectOption({ label: '北国音轨' });
   await page.keyboard.press('Escape');
