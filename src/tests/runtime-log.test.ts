@@ -9,6 +9,22 @@ import { createTurnDraft, rerollStory } from '../domain/drafts';
 import { game, npc, story } from './fixtures/game';
 
 describe('safe runtime log diagnostics', () => {
+  it('reports only safe exception types and summaries in unknown diagnostic JSON', () => {
+    const missing = runtimeLogEvent(1, 'story', 'failed', new TypeError(
+      "undefined is not a function (evaluating 'AbortSignal.any([signal])')",
+    ));
+    expect(missing).toMatchObject({ code: 'unknown', diagnostic: {
+      exception: { name: 'TypeError', summary: 'AbortSignal.any is not a function' },
+    } });
+    const untrusted = new SyntaxError('upstream body https://private.invalid Authorization: Bearer fixture-secret');
+    untrusted.name = 'fixture-secret';
+    const failure = runtimeLogEvent(2, 'story', 'failed', untrusted);
+    expect(failure).toMatchObject({ code: 'unknown', diagnostic: {
+      exception: { name: 'SyntaxError', summary: '语法解析失败' },
+    } });
+    expect(JSON.stringify(failure)).not.toMatch(/private\.invalid|Authorization|fixture-secret|upstream body/);
+  });
+
   it('shows only allowlisted AI status and field metadata', () => {
     const event = runtimeLogEvent(1, 'variables', 'failed', new AiError('data_integrity', 422, {
       fieldPath: 'text.domain_validation_failed', commandIndex: 2,

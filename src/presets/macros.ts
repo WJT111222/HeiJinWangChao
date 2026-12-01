@@ -71,6 +71,18 @@ export function parsePresetTemplate(source: string, unknown?: Set<string>): Temp
   return read(false, 0);
 }
 
+function randomChoices(text: string) {
+  const choices: string[] = [];
+  let start = 0;
+  for (const comma of text.matchAll(/,/g)) {
+    if (text[comma.index - 1] === '\\') continue;
+    choices.push(text.slice(start, comma.index).replace(/\\,/g, ','));
+    start = comma.index + 1;
+  }
+  choices.push(text.slice(start).replace(/\\,/g, ','));
+  return choices;
+}
+
 /** Each assembly owns its variable table and evaluates random choices exactly once in source order. */
 export function presetMacros(user: string, char: string, random: () => number = Math.random) {
   const vars = new Map<string, string>(), unknown = new Set<string>();
@@ -84,7 +96,7 @@ export function presetMacros(user: string, char: string, random: () => number = 
         case 'user': return user;
         case 'char': return char;
         case 'random': {
-          const values = args.length === 1 ? args[0].split(/(?<!\\),/).map(v => v.replace(/\\,/g, ',')) : args;
+          const values = args.length === 1 ? randomChoices(args[0]) : args;
           return values.length ? values[Math.floor(random() * values.length)].trim() : '';
         }
       }

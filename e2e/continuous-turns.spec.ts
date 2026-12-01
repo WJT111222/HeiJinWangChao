@@ -297,7 +297,12 @@ test('真实创角后连续正式游玩十回合；输入、资料、正文历�
 });
 
 test('冒险模式开局与浪潮 1124 连续正式游玩三回合，历史刷新一致', { tag: '@core' }, async ({ page, isMobile }, info) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(AbortSignal, 'any');
+    Reflect.deleteProperty(AbortSignal, 'timeout');
+  });
   await playConsecutiveTurns(page, isMobile, info, 'adventure', true, 3);
+  expect(await page.evaluate(() => [typeof AbortSignal.any, typeof AbortSignal.timeout])).toEqual(['function', 'function']);
 });
 
 test('下一轮生成失败不回滚上轮结算；刷新后只恢复尚未完成的新回合', async ({ page }) => {

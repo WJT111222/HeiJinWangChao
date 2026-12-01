@@ -149,7 +149,10 @@ it('收藏配额失败不留元数据孤儿，不删除任何已有节点', asyn
 });
 it('压缩损坏、尺寸异常和解压膨胀被拒绝；无压缩 API 安全保存 JSON', async () => {
   const state = worldState(), payload = await encodeHistory(state);
+  expect(payload.encoding).toBe('gzip');
+  vi.stubGlobal('DecompressionStream', undefined);
   expect(await decodeHistory(payload)).toEqual(state);
+  await expect(decodeHistory({ ...payload, data: payload.data.slice(0, -1) })).rejects.toThrow();
   await expect(decodeHistory({ ...payload, rawBytes: maxHistoryBytes + 1 })).rejects.toThrow();
   await expect(decodeHistory({ ...payload, rawBytes: 1 })).rejects.toThrow();
   await expect(decodeHistory({ ...payload, digest: '0'.repeat(64) })).rejects.toThrow();

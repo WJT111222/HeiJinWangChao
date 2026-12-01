@@ -28,6 +28,7 @@
   "dependencies": {
     "jquery": "3.7.1",
     "lodash": "4.17.23",
+    "pako": "^3.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
@@ -42,10 +43,14 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.1.2",
     "eslint": "^10.13.0",
+    "eslint-plugin-compat": "^7.0.2",
     "fake-indexeddb": "^6.0.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.71.2",
     "vite": "^8.3.4",
     "vitest": "^5.0.5"
-  }
+  },
+  "browserslist": [
+    "ios_saf >= 16"
+  ]
 }

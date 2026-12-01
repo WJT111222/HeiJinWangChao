@@ -1,3 +1,4 @@
+import { inflateBounded, nativeDecoder } from '../../compat/inflate';
 // Signature recognition and ZIP central/local header handling adapted from MoRanJiangHu imageTasks.
 export const maxPictureBytes = 16 * 1024 * 1024;
 export async function bounded(response: Response, limit: number): Promise<Uint8Array<ArrayBuffer>> {
@@ -127,14 +128,14 @@ export async function unpack(bytes: Uint8Array<ArrayBuffer>) {
     const start = local + 30 + u16(local + 26) + u16(local + 28);
     if (start + packed > bytes.length || !packed) throw new Error('ZIP 图片数据不完整');
     const slice = bytes.subarray(start, start + packed);
+    const decoder = method === 8 ? nativeDecoder('deflate-raw') : undefined;
     const result =
       method === 0
         ? slice
         : method === 8
-          ? await bounded(
-              new Response(new Blob([slice]).stream().pipeThrough(new DecompressionStream('deflate-raw'))),
-              maxPictureBytes,
-            )
+          ? decoder
+            ? await bounded(new Response(new Blob([slice]).stream().pipeThrough(decoder)), maxPictureBytes)
+            : await inflateBounded(slice, 'deflate-raw', maxPictureBytes, () => { throw new Error('响应超过容量上限'); })
           : undefined;
     if (!result || result.length !== plain) throw new Error('ZIP 压缩格式或图片长度无效');
     rasterMime(result);
