@@ -26,7 +26,7 @@ describe('opening the save database', () => {
 
     await expect(result).resolves.toBe(connection);
     expect(open).toHaveBeenCalledTimes(3);
-    expect(diagnostic.mock.calls).toEqual([1, 2].map(attempt => [{ attempt, name: lost.name, message: lost.message }]));
+    expect(diagnostic.mock.calls).toEqual([1, 2].map(attempt => [{ attempt, name: lost.name, message: lost.message, userAgent: navigator.userAgent }]));
   });
 
   it('stops after two retries and records the final error', async () => {
@@ -41,7 +41,7 @@ describe('opening the save database', () => {
     await vi.runAllTimersAsync();
     await result;
     expect(open).toHaveBeenCalledTimes(3);
-    expect(diagnostic).toHaveBeenLastCalledWith({ attempt: 3, name: 'Error', message: unknown.message });
+    expect(diagnostic).toHaveBeenLastCalledWith({ attempt: 3, name: 'Error', message: unknown.message, userAgent: navigator.userAgent });
   });
 
   it.each(['STORAGE_BLOCKED', 'STORAGE_SCHEMA'])('preserves the %s error without retrying', async code => {
@@ -53,7 +53,7 @@ describe('opening the save database', () => {
     await vi.runAllTimersAsync();
     await result;
     expect(open).toHaveBeenCalledTimes(1);
-    expect(diagnostic).toHaveBeenCalledWith({ attempt: 1, name: error.name, message: error.message });
+    expect(diagnostic).toHaveBeenCalledWith({ attempt: 1, name: error.name, message: error.message, userAgent: navigator.userAgent });
     expect(saveDatabaseOpenMessage(error)).toBe(error.message);
   });
 

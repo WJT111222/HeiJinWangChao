@@ -10,7 +10,8 @@ import { checkDimensions, decode, encode } from './raster';
 
 export const imageStores = ['imageCollections', 'imageFiles', 'imageJobs', 'imageVersions'] as const;
 export const imageChange = 'heijin.images.changed.v1';
-// An existing V8 may be malformed. Inspect metadata only; creation is restricted to the upgrade transaction.
+// An existing V8 may be malformed. Checking store and index metadata issues no read requests.
+// Creation is restricted to the upgrade transaction.
 export function checkImageStores(db: IDBDatabase, upgrade?: IDBTransaction, createMissing = Boolean(upgrade), step?: (name: string) => void) {
   function invalid(name: string): never {
     throw new DataError(
