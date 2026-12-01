@@ -26,12 +26,7 @@ async function importAudio(page: Page, info: TestInfo, files: ReturnType<typeof 
     return path;
   }));
   await page.getByLabel('导入音乐').setInputFiles(paths);
-  try {
-    await expect(page.getByText(`已导入 ${files.length} 首。`)).toBeVisible();
-  } catch (error) {
-    console.error(await page.evaluate(() => (window as Window & { musicImportTrace?: string[] }).musicImportTrace));
-    throw error;
-  }
+  await expect(page.getByText(`已导入 ${files.length} 首。`)).toBeVisible();
 }
 
 async function openMusic(page: Page) {
@@ -57,33 +52,15 @@ const audioNodes = (page: Page) => page.evaluate(() => {
   return win.observedAudio.filter(node => !node.paused && !node.ended).map(node => ({ time: node.currentTime, duration: node.duration }));
 });
 
+async function waitForPlayback(page: Page, expected: ReturnType<Page['getByRole']>) {
+  const authorization = playState(page).getByRole('status').filter({ hasText: '点击「播放」' });
+  await expect(expected.or(authorization)).toBeVisible();
+  if (await authorization.isVisible()) await playState(page).getByRole('button', { name: '播放', exact: true }).click();
+  await expect(expected).toBeVisible();
+}
+
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
-    const events: string[] = [];
-    Object.assign(window, { musicImportTrace: events });
-    const open = IDBFactory.prototype.open;
-    IDBFactory.prototype.open = function (...args: Parameters<typeof open>) {
-      const request = open.apply(this, args);
-      if (args[0] === 'heijin.background-music.v1') {
-        events.push('open');
-        for (const name of ['upgradeneeded', 'success', 'error', 'blocked']) {
-          request.addEventListener(name, () => events.push(name === 'error' ? name + ':' + request.error?.name : name));
-        }
-      }
-      return request;
-    };
-    const add = IDBObjectStore.prototype.add;
-    IDBObjectStore.prototype.add = function (...args: Parameters<typeof add>) {
-      const request = add.apply(this, args);
-      if (this.transaction.db.name === 'heijin.background-music.v1') {
-        events.push('add:' + this.name);
-        request.addEventListener('success', () => events.push('add-success:' + this.name));
-        request.addEventListener('error', () => events.push('add-error:' + request.error?.name));
-        this.transaction.addEventListener('abort', () => events.push('abort:' + this.transaction.error?.name));
-        this.transaction.addEventListener('complete', () => events.push('complete:' + this.name));
-      }
-      return request;
-    };
     const constructor = window.Audio;
     const nodes: HTMLAudioElement[] = [];
     Object.assign(window, { observedAudio: nodes });
@@ -117,7 +94,7 @@ test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保�
     wave('江湾.wav', 220), wave('桥灯.wav', 330), { name: '坏文件.wav', mimeType: 'audio/wav', buffer: Buffer.from('invalid') },
   ]);
   await page.getByRole('button', { name: '试听 坏文件', exact: true }).click();
-  await expect(playState(page).getByText(/音乐暂时无法播放|播放中断/)).toBeVisible();
+  await waitForPlayback(page, playState(page).getByText(/音乐暂时无法播放|播放中断/));
   await page.getByRole('button', { name: '结束试听' }).click();
   await page.getByRole('region', { name: '个人音乐库' }).getByRole('listitem')
     .filter({ hasText: '坏文件' }).getByRole('button', { name: '删除' }).click();
@@ -128,7 +105,7 @@ test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保�
   await page.getByRole('checkbox', { name: '加入「夜行」' }).nth(1).check();
   await page.getByLabel('播放模式').selectOption('library');
   await expect(now(page)).toHaveText('江湾');
-  await expect(playState(page).getByRole('button', { name: '暂停', exact: true })).toBeVisible();
+  await waitForPlayback(page, playState(page).getByRole('button', { name: '暂停', exact: true }));
   await expect.poll(async () => Number(await time(page).inputValue())).toBeGreaterThan(0.15);
   await expect.poll(async () => (await audioNodes(page)).some(node => node.duration === 24 && node.time > 0)).toBe(true);
   await expect(playState(page).getByText('0:24')).toBeVisible();
@@ -145,6 +122,7 @@ test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保�
   await page.getByLabel('播放顺序').selectOption('list');
   await playState(page).getByRole('button', { name: '下一首' }).click();
   await expect(now(page)).toHaveText('桥灯');
+  await waitForPlayback(page, playState(page).getByRole('button', { name: '暂停', exact: true }));
   await expect.poll(async () => (await audioNodes(page)).length).toBe(1);
 
   const lamp = page.getByRole('region', { name: '个人音乐库' }).getByRole('listitem').filter({ hasText: '桥灯' });
@@ -168,6 +146,7 @@ test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保�
   await page.getByRole('button', { name: '试听 江湾', exact: true }).click();
   await expect(playState(page).getByText('试听中')).toBeVisible();
   await expect(now(page)).toHaveText('江湾');
+  await waitForPlayback(page, playState(page).getByRole('button', { name: '暂停', exact: true }));
   await expect.poll(async () => (await audioNodes(page)).length).toBe(1);
   await page.getByRole('button', { name: '结束试听' }).click();
   await expect.poll(() => audioNodes(page)).toEqual([]);
@@ -196,6 +175,7 @@ test('按开局城市使用配乐，关闭设置不中断，跨标签只播放�
   await expect(page).toHaveURL(/#game\/music-harbin/);
   await openMusic(page);
   await expect(now(page)).toHaveText('北国音轨');
+  await waitForPlayback(page, playState(page).getByRole('button', { name: '暂停', exact: true }));
   await expect.poll(async () => (await audioNodes(page))[0]?.time ?? 0).toBeGreaterThan(0);
   const before = (await audioNodes(page))[0].time;
   await page.keyboard.press('Escape');

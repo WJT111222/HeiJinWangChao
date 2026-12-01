@@ -17,7 +17,7 @@ describe('城市配乐', () => {
     expect(defaultMusic()).toMatchObject({ mode: 'city', order: 'single', volume: 0.25 });
   });
 
-  it('曲目及 Blob 保存在独立库，重命名保留音频，删除同步回收音频', async () => {
+  it('曲目及音频字节保存在独立库，重命名保留音频，删除同步回收音频', async () => {
     await request(indexedDB.deleteDatabase(musicDatabaseName));
     const contents = new Uint8Array([42, 12, 9, 6]);
     try {

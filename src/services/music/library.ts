@@ -9,6 +9,7 @@ export interface LocalTrack {
 
 export const musicDatabaseName = 'heijin.background-music.v1';
 const metadata = 'tracks', audio = 'audio';
+interface StoredAudio { bytes: ArrayBuffer; type: string }
 
 async function withMusicLibrary<T>(stores: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
   const open = indexedDB.open(musicDatabaseName, 1);
@@ -26,8 +27,10 @@ export const localTracks = async () =>
   (await withMusicLibrary([metadata], 'readonly', tx => request<LocalTrack[]>(tx.objectStore(metadata).getAll())))
     .sort((a, b) => a.added - b.added);
 
-export function trackAudio(id: string): Promise<Blob | undefined> {
-  return withMusicLibrary([audio], 'readonly', tx => request(tx.objectStore(audio).get(id)));
+export async function trackAudio(id: string): Promise<Blob | undefined> {
+  const stored = await withMusicLibrary([audio], 'readonly', tx => request<StoredAudio | Blob | undefined>(tx.objectStore(audio).get(id)));
+  if (stored instanceof Blob) return stored; // Early preview builds persisted Blobs directly.
+  return stored && new Blob([stored.bytes], { type: stored.type });
 }
 
 export async function addTrack(file: File) {
@@ -36,9 +39,11 @@ export async function addTrack(file: File) {
     id: 'local-' + crypto.randomUUID(), filename: file.name,
     title: i > 0 ? file.name.slice(0, i) : file.name, added: Date.now(),
   };
-  const blob = file.slice(0, file.size, file.type);
+  // Read one file at a time before opening the transaction. WebKit can fail to
+  // persist a File-backed Blob, while IndexedDB stores its raw bytes directly.
+  const content: StoredAudio = { bytes: await file.arrayBuffer(), type: file.type };
   await withMusicLibrary([metadata, audio], 'readwrite', async tx => {
-    await Promise.all([request(tx.objectStore(metadata).add(track)), request(tx.objectStore(audio).add(blob, track.id))]);
+    await Promise.all([request(tx.objectStore(metadata).add(track)), request(tx.objectStore(audio).add(content, track.id))]);
   });
 }
 
