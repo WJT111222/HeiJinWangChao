@@ -328,7 +328,9 @@ export class MusicPlayer {
       } catch { /* Use media-element volume when Web Audio is unavailable. */ }
     }
     node.preload = 'none';
+    node.hidden = true;
     node.src = url;
+    document.body.append(node);
     const observe = () => {
       if (this.foreground === track) this.update({ playing: !node.paused && !node.ended,
         time: node.currentTime, duration: Number.isFinite(node.duration) ? node.duration : 0 });
@@ -397,6 +399,7 @@ export class MusicPlayer {
     track.node.pause();
     track.node.removeAttribute('src');
     track.node.load();
+    track.node.remove();
     track.source?.disconnect();
     track.gain?.disconnect();
     if (track.objectUrl) URL.revokeObjectURL(track.objectUrl);

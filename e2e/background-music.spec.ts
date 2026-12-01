@@ -73,7 +73,13 @@ test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保�
   await page.getByLabel('导入音乐').setInputFiles([
     wave('江湾.wav', 220), wave('桥灯.wav', 330), { name: '坏文件.wav', mimeType: 'audio/wav', buffer: Buffer.from('invalid') },
   ]);
-  await expect(page.getByText('已导入 2 首，1 个文件无法解码。')).toBeVisible();
+  await expect(page.getByText('已导入 3 首。')).toBeVisible();
+  await page.getByRole('button', { name: '试听 坏文件', exact: true }).click();
+  await expect(playState(page).getByText(/音乐暂时无法播放|播放中断/)).toBeVisible();
+  await page.getByRole('button', { name: '结束试听' }).click();
+  await page.getByRole('region', { name: '个人音乐库' }).getByRole('listitem')
+    .filter({ hasText: '坏文件' }).getByRole('button', { name: '删除' }).click();
+  await expect(page.getByRole('button', { name: '试听 坏文件', exact: true })).toHaveCount(0);
   await page.getByLabel('歌单名称').fill('夜行');
   await page.getByRole('button', { name: '新建歌单' }).click();
   await page.getByRole('checkbox', { name: '加入「夜行」' }).nth(0).check();

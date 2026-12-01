@@ -54,22 +54,3 @@ export function removeTrack(id: string) {
     await Promise.all([request(tx.objectStore(metadata).delete(id)), request(tx.objectStore(audio).delete(id))]);
   });
 }
-
-export async function canReadTrack(file: File) {
-  const player = new Audio();
-  const url = URL.createObjectURL(file);
-  try {
-    return await new Promise<boolean>(resolve => {
-      player.preload = 'metadata';
-      player.onloadedmetadata = () => resolve(true);
-      player.onerror = () => resolve(false);
-      player.src = url;
-      player.load();
-    });
-  } finally {
-    player.onloadedmetadata = player.onerror = null;
-    player.removeAttribute('src');
-    player.load();
-    URL.revokeObjectURL(url);
-  }
-}

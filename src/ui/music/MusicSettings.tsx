@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { musicLicense, officialMusic } from '../../services/music/catalog';
-import { addTrack, canReadTrack, removeTrack, renameTrack, type LocalTrack } from '../../services/music/library';
+import { addTrack, removeTrack, renameTrack, type LocalTrack } from '../../services/music/library';
 import type { MusicMode, MusicOrder } from '../../services/music/preferences';
 import { useMusicPlayer, useMusicSnapshot } from './MusicProvider';
 import './music-settings.css';
@@ -33,17 +33,15 @@ export function MusicSettings() {
   async function importFiles(files: File[]) {
     if (!files.length) return;
     setImporting(true);
-    let imported = 0, unreadable = 0, storageError = 0;
+    let imported = 0, storageError = 0;
     for (const file of files) {
       try {
-        if (!await canReadTrack(file)) { ++unreadable; continue; }
         await addTrack(file);
         ++imported;
       } catch { ++storageError; }
     }
     await player.refreshLibrary(true);
-    setStatus([`已导入 ${imported} 首`, unreadable ? `${unreadable} 个文件无法解码` : '',
-      storageError ? `${storageError} 个文件未能保存` : ''].filter(Boolean).join('，') + '。');
+    setStatus(`已导入 ${imported} 首` + (storageError ? `，${storageError} 个文件未能保存。` : '。'));
     setImporting(false);
   }
 
