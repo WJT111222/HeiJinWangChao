@@ -1,3 +1,5 @@
+import process from 'node:process';
+import { URL } from 'node:url';
 import { createServer, preview } from 'vite';
 
 const tracks = new Set();
