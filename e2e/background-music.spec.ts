@@ -130,7 +130,11 @@ test('首次拒播后成功播放才从零渐入，重开设置不重复渐入',
   await observeRamps(page, true);
   await page.goto('/');
   await openMusic(page);
-  await expect(playState(page).getByRole('status').filter({ hasText: '等待播放授权' })).toBeVisible();
+  const gestureNotice = playState(page).getByRole('status').filter({ hasText: '等待播放授权' });
+  await expect(gestureNotice).toBeVisible();
+  await page.keyboard.press('Escape');
+  await openMusic(page);
+  await expect(gestureNotice).toBeVisible();
   expect(await ramps(page)).toEqual([]);
   await playState(page).getByRole('button', { name: '播放', exact: true }).click();
   await expect.poll(() => ramps(page)).toEqual([{ from: 0, to: 0.25, milliseconds: 3000 }]);

@@ -42,6 +42,7 @@ export class MusicPlayer {
   private sequence = 0;
   private running = false;
   private interacted = false;
+  private needsGesture = false;
   private firstPlayback = true;
   private paused = false;
   private manual?: string;
@@ -93,6 +94,7 @@ export class MusicPlayer {
     if (this.context) void this.context.close().catch(() => undefined);
     this.context = undefined;
     this.interacted = false;
+    this.needsGesture = false;
     this.update({ id: undefined, preview: undefined, time: 0, duration: 0, playing: false });
   }
 
@@ -285,6 +287,7 @@ export class MusicPlayer {
 
   private engage() {
     this.interacted = true;
+    this.needsGesture = false;
     try {
       this.context ??= typeof AudioContext === 'function' ? new AudioContext() : undefined;
       if (this.context?.state !== 'running') void this.context?.resume().catch(() => undefined);
@@ -310,7 +313,7 @@ export class MusicPlayer {
   }
 
   private reconcile() {
-    if (!this.running || !this.interacted || this.paused || !this.snapshot.owned ||
+    if (!this.running || !this.interacted || this.needsGesture || this.paused || !this.snapshot.owned ||
         (!this.snapshot.preferences.enabled && !this.snapshot.preview)) return;
     const id = this.target();
     if (!id) {
@@ -373,8 +376,9 @@ export class MusicPlayer {
     } catch (error) {
       if (!valid()) return;
       if (error instanceof DOMException && error.name === 'NotAllowedError') {
-        // Safari can require another gesture after an asynchronous Blob read. Keep that
-        // media element so the next Play action can call play() within the gesture.
+        // Asset or settings updates can reconcile while the player is awaiting a gesture.
+        // Keep the element ready for the next explicit playback action.
+        this.needsGesture = true;
         this.clearFade();
         if (this.foreground) {
           this.adjust(this.foreground, 0);
