@@ -41,3 +41,23 @@
   .music-track-list li { flex-wrap: wrap; }
   .music-track-list .music-actions { flex-shrink: 1; }
 }
+:root[data-appearance='night'] .music-console {
+  --card: #211b15;
+  --head: #f5e6c9;
+  --muted: #c9bba3;
+  --line: #e6c69440;
+  --info: #a9cfdf;
+  --gold: #bf9655;
+  --gold-hi: #ddba80;
+  border-radius: .65rem;
+  padding: .75rem;
+  background: #171511;
+  color: var(--head);
+  color-scheme: dark;
+}
+:root[data-appearance='night'] .app-shell .settings-content .music-console :is(button, select, input:not([type=checkbox]):not([type=range])) {
+  background-color: var(--card);
+  color: var(--head);
+  border-color: var(--line);
+}
+:root[data-appearance='night'] .app-shell .settings-content .music-console .music-primary { border-color: var(--gold); }

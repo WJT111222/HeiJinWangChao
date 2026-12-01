@@ -64,6 +64,7 @@ test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保�
   const requests: string[] = [];
   page.on('request', request => { if (/\.mp3(?:\?|$)/.test(request.url())) requests.push(request.url()); });
   await openMusic(page);
+  if (isMobile) await expect(page.locator('.music-console')).toHaveCSS('background-color', 'rgb(23, 21, 17)');
   await expect(page.getByRole('slider', { name: '背景音量' })).toHaveValue('25');
   await expect(now(page)).toHaveText('Quest For Truth');
   await expect(page.getByRole('region', { name: '官方曲目' }).getByRole('listitem')).toHaveCount(10);
@@ -188,7 +189,7 @@ test('浏览器需要额外播放手势时，使用同一个已加载的音轨�
     };
   });
   await page.getByRole('button', { name: '试听 授权音轨', exact: true }).click();
-  await expect(playState(page).getByRole('status')).toContainText('点击「播放」');
+  await expect(playState(page).getByRole('status').filter({ hasText: '点击「播放」' })).toBeVisible();
   const count = () => page.evaluate(() => {
     const win = window as typeof window & { observedAudio: HTMLAudioElement[] };
     return win.observedAudio.length;

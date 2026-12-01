@@ -15,6 +15,8 @@ export function MusicSettings() {
   const selectedId = state.playing ? state.id ?? player.target() : player.target() ?? state.id;
   const official = officialMusic.find(track => track.id === selectedId);
   const current = official ?? library.find(track => track.id === selectedId);
+  const duration = state.id === selectedId ? state.duration : 0;
+  const position = duration ? state.time : 0;
   const playlist = preferences.playlists.find(item => item.id === preferences.playlist);
   const [playlistName, setPlaylistName] = useState('');
   const [importing, setImporting] = useState(false);
@@ -92,10 +94,10 @@ export function MusicSettings() {
             onChange={event => player.change({ enabled: event.target.checked })}/>背景音乐</label>
         </div>
         <div className="music-progress">
-          <span>{timeText(state.time)}</span>
-          <input type="range" min={0} max={state.duration || 1} step={0.05} value={state.time} disabled={!state.duration}
-            aria-label="播放进度" onInput={event => player.seek(Number(event.target.value))}/>
-          <span>{timeText(state.duration)}</span>
+          <span>{timeText(position)}</span>
+          <input type="range" min={0} max={duration || 1} step={0.05} value={position} disabled={!duration}
+            aria-label="播放进度" onInput={event => player.seek(Number(event.currentTarget.value))}/>
+          <span>{timeText(duration)}</span>
         </div>
         <div className="music-controls">
           <button type="button" disabled={!queue.length} onClick={() => player.step(-1)}>上一首</button>
@@ -105,7 +107,7 @@ export function MusicSettings() {
           {state.preview && <button type="button" onClick={() => player.stopAudition()}>结束试听</button>}
         </div>
         <div className="music-volume"><span>背景音量</span><input type="range" aria-label="背景音量" min={0} max={100} value={Math.round(preferences.volume * 100)}
-          onInput={event => player.change({ volume: Number(event.target.value) / 100 })}/><output>{Math.round(preferences.volume * 100)}%</output></div>
+          onInput={event => player.change({ volume: Number(event.currentTarget.value) / 100 })}/><output>{Math.round(preferences.volume * 100)}%</output></div>
         {state.notice && <p role="status">{state.notice}</p>}
         {!state.owned && preferences.enabled && !state.notice && <p className="muted">仅在一个标签页播放。可切回播放中的页面或关闭该页面。</p>}
       </section>
