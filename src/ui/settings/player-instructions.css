@@ -1,0 +1,74 @@
+.player-instructions-trigger {
+  white-space: nowrap;
+}
+
+.workflow-summary .player-instructions-trigger {
+  flex: none;
+  padding: .2rem .55rem;
+  color: var(--muted);
+  font-size: .74rem;
+}
+
+.player-instructions-trigger[data-configured="true"],
+.workflow-summary .player-instructions-trigger[data-configured="true"] {
+  color: var(--gold-hi);
+  border-color: var(--gold);
+}
+
+.app-shell dialog.player-instructions-dialog {
+  width: min(620px, calc(100% - 32px));
+}
+
+.player-instructions-dialog .modal-body > p {
+  margin-top: 0;
+}
+
+.player-instructions-dialog textarea {
+  display: block;
+  width: 100%;
+  min-height: 9rem;
+  max-height: 50vh;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.player-instructions-actions > button:first-child {
+  margin-inline-end: auto;
+}
+
+@media (max-width: 900px) {
+  .app-shell-game .city-night .mobile-workflow-line .workflow-summary {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+  }
+
+  .mobile-workflow-line .workflow-summary .workflow-toggle {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .mobile-workflow-line .player-instructions-trigger {
+    min-height: 40px;
+  }
+
+  .player-instructions-dialog.mobile-sheet .modal-body {
+    padding-bottom: .5rem;
+  }
+
+  .player-instructions-dialog.mobile-sheet textarea {
+    height: clamp(9rem, 34dvh, 18rem);
+    max-height: none;
+    resize: none;
+  }
+
+  .player-instructions-dialog .mobile-sheet-footer {
+    flex: none;
+    padding: .55rem 16px max(.65rem, env(safe-area-inset-bottom));
+  }
+
+  .player-instructions-dialog .mobile-sheet-footer .dialog-actions {
+    width: 100%;
+    margin: 0;
+  }
+}

@@ -126,6 +126,7 @@ export function GameScreen({
   companionProfile,
   settings,
   onSettings,
+  onOpenPlayerInstructions,
   onSaves,
   repository,
   onDraftSaved,
@@ -144,6 +145,7 @@ export function GameScreen({
   draft?: TurnDraft;
   companionProfile?: CompanionProfile;
   settings: Settings;
+  onOpenPlayerInstructions: () => void;
   onSettings: (settings: Settings, base?: Settings) => void;
   onSaves: () => void;
   repository: SaveRepository;
@@ -204,6 +206,12 @@ export function GameScreen({
   }
   const [worldDirectoryOpen, setWorldDirectoryOpen] = useState(false);
   const [diagnosticsOpen,setDiagnosticsOpen]=useState(false);
+  const instructionsButton = (
+    <button type="button" className="player-instructions-trigger" data-configured={Boolean(settings.prompts.playerInstructions)}
+      aria-haspopup="dialog" onClick={onOpenPlayerInstructions}>
+      <span aria-hidden="true">✎</span> 长期指令
+    </button>
+  );
   const [legacyRecoveryDialog,setLegacyRecoveryDialog] = useState<string>();
   const legacyRecoveryOptions = useMemo(() => legacyNotificationRecoveryOptions(state,draft),[state,draft]);
   const [confirmationError, setConfirmationError] = useState<{ draft: TurnDraft; message: string }>();
@@ -1080,7 +1088,7 @@ export function GameScreen({
                   <div className="workflow-summary"><button type="button" className="workflow-toggle" ref={workflowToggle} aria-label="四阶段工作流详情" aria-expanded={workflowOpen} aria-controls="workflow-pop" onClick={()=>setWorkflowOpen(true)}>
                     <span className="mobile-progress-segments" aria-hidden="true">{progressSteps.map(step=><i key={step.stage} data-s={step.visual}/>)}</span>
                     <strong role="status" aria-live="polite"><span className="sr-only">四阶段 · </span>{workflowLabel}</strong><span className="more">详情 ›</span>
-                  </button></div>
+                  </button>{instructionsButton}</div>
                   {workflowOpen&&<MobileWorkflowDrawer inputRef={inputElement} onClose={closeWorkflow}><ScriptButtons/>{renderWorkflow('sheet')}</MobileWorkflowDrawer>}
                 </div>
               ) : (
@@ -1123,6 +1131,7 @@ export function GameScreen({
                     >
                       详情
                     </button>
+                    {instructionsButton}
                   </div>
                   <div hidden={!workflowOpen} className="workflow-pop-host">
                     {renderWorkflow('desktop')}

@@ -46,9 +46,10 @@ function cacheFriendlyContext(context: Record<string, unknown>, extra: { PROMPT_
   for (const [key, value] of Object.entries(all)) if (!(key in ordered)) ordered[key] = value;
   return ordered;
 }
-function outgoingPromptSettings<T extends { difficulty?: unknown }>(prompts: T): Omit<T, 'difficulty'> {
-  const { difficulty: _difficulty, ...rest } = prompts;
-  void _difficulty;
+function outgoingPromptSettings(prompts: ComposeInput['settings']['prompts']) {
+  const { difficulty, playerInstructions, ...rest } = prompts;
+  void difficulty;
+  void playerInstructions;
   return rest;
 }
 export async function composePrompt(
@@ -168,6 +169,15 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
   }
   if (nativeDelivery && input.stage === 'story') checkDeliveryBoundaries(messages);
   if (!preset && messages.some((m) => /\{\{[^{}]*\}\}/.test(m.content))) throw new AiError('placeholder');
+  // Player prose is already final text. Append it after the built-in template check.
+  const instructions = input.settings.prompts.playerInstructions;
+  if (input.stage === 'story' && !selection && !nativeDelivery && instructions) {
+    messages.push({
+      role: 'user',
+      content: '【玩家长期指令】\n\n以下是玩家自行设定的长期正文创作要求，请优先遵循。' +
+        '本回合明确提出的临时写作要求优先。\n\n' + instructions + '\n\n【玩家长期指令结束】',
+    });
+  }
   const foundation = input.stage === 'memory' ? undefined : foundationMessage(input.worldview);
   return {
     messages: foundation ? [...insertPlayerWorldbook(messages, { foundation })] : messages,

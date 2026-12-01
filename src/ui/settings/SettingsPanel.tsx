@@ -41,6 +41,7 @@ function literarySettingsActive() {
 export function SettingsPanel({
   settings,
   onSave,
+  onOpenPlayerInstructions,
   repository,
   activeSaveId,
   memoryMaintenance, variableSaveId, variableInstance, companion, onVariablesSaved, onVariablesDirtyChange,
@@ -66,6 +67,7 @@ export function SettingsPanel({
   onWorldbookDirtyChange?: (dirty: boolean) => void;
   onOpenNotice?: (kind: NoticeKind) => void;
   storageDiagnostics?: ReactNode;
+  onOpenPlayerInstructions: () => void;
   onSave: (settings: Settings, base?: Settings) => Settings | void;
 }) {
   const desktop=useDesktopFeedback();
@@ -310,6 +312,11 @@ export function SettingsPanel({
               />
               <fieldset className="style-fieldset" disabled={presetOwnsWriting} style={{border:0,padding:0,margin:0}}><StyleField value={editing.prompts.style} onChange={(value) => prompt('style', value)} /></fieldset>
               <DifficultyField value={storyDifficulty(editing.prompts)} onChange={(value) => prompt('difficulty', value)} />
+              <div className="settings-form-row">
+                <span>玩家长期指令</span>
+                <button type="button" data-configured={Boolean(settings.prompts.playerInstructions)} className="player-instructions-trigger"
+                  aria-label="编辑玩家长期指令" aria-haspopup="dialog" onClick={onOpenPlayerInstructions}>编辑</button>
+              </div>
             </div>
           </>
         )}

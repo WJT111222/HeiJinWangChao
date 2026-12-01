@@ -1,6 +1,7 @@
 import { expect, test } from './helpers/test';
 
 const story = '<正文>林舟核对笔记，留在车站等车。</正文><短期记忆>核对笔记。</短期记忆><变量规划>[]</变量规划>';
+const instructions = '回合之外的持久写作偏好。';
 const usualCases = ['完整短正文', '空正文', '截断', '拒答', '无效协议', '不可见正文'] as const;
 
 for (const mode of ['原生', '独立防截断', '文学预设', '文学预设 1124'] as const) {
@@ -33,14 +34,14 @@ for (const mode of ['原生', '独立防截断', '文学预设', '文学预设 1
       savePresetSettings(settings);
     }, mode);
     await page.reload();
-    const result = await page.evaluate(async count => {
+    const result = await page.evaluate(async ({ count, instructions }) => {
       const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/talentPrompt.ts', '/src/domain/drafts.ts',
         '/src/workflows/storyStage.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts'];
       const [{SaveRepository},{talentPromptInput},{createTurnDraft},{StoryStage},{newChannel,defaultAiConfig},{CredentialVault}] =
         await Promise.all(paths.map(path => import(path)));
       const input = talentPromptInput('story','regular');
       Object.assign(input.settings.runtime, {streamStory:false, useEntityStage:false, useVariableStage:false, useWorldStage:false});
-      Object.assign(input.settings.prompts, { minNarrativeChars:4000, maxNarrativeChars:5678, style:'noir', perspective:'first' });
+      Object.assign(input.settings.prompts, { minNarrativeChars:4000, maxNarrativeChars:5678, style:'noir', perspective:'first', playerInstructions:instructions });
       let draft = createTurnDraft(input.state.saveId,input.state.revision,'writing-compare','regular',input.userInput,false,false,false);
       const repo = await SaveRepository.open(), stage = new StoryStage(repo);
       try {
@@ -73,7 +74,7 @@ for (const mode of ['原生', '独立防截断', '文学预设', '文学预设 1
         return {rows, revisionUnchanged, committed:{narrative:saved.journal.at(-1).story.narrative,
           advanced:saved.turnNumber - initialState.turnNumber, replayed:submitted.replayed}};
       } finally { stage.dispose(); repo.close(); }
-    }, cases.length);
+    }, { count: cases.length, instructions });
     expect(wires.length, JSON.stringify(result.rows)).toBe(cases.length);
     expect(result.revisionUnchanged).toBe(true);
     expect(result.rows[0]).toMatchObject(mode.startsWith('文学预设') ? {saved:'林舟核对笔记，留在车站等车。',source:'preset'}
@@ -86,6 +87,7 @@ for (const mode of ['原生', '独立防截断', '文学预设', '文学预设 1
     for (const [index, expected] of outcomes.entries()) expect(result.rows[index + 1]).toMatchObject({code:expected,preserved:true});
     const requests = wires.map(text => {
       const body = JSON.parse(text);
+      expect(text.split(instructions).length - 1).toBe(mode === '原生' ? 1 : 0);
       return { nativeRange:text.includes('4000～5678'), nativePerspective:text.includes('本文叙事始终以主角的“我”为第一人称镜头'),
         nativeStyle:text.includes('剧情风格：冷硬黑色'), presetRange:text.includes('800至1000字'), gameProtocol:text.includes('time:opening') && text.includes('eventNarration'),
         tools:body.tools?.map((t:{function:{name:string}}) => t.function.name) ?? [], model:body.model, maxOutput:body.max_completion_tokens ?? body.max_tokens,
