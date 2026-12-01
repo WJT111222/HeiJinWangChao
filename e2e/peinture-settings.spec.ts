@@ -93,7 +93,7 @@ function upstream(protocol: Protocol, stream: boolean, content = envelope) {
 }
 
 // Synthetic save and opening draft produced with game() and createTurnDraft(); no production test hooks.
-async function prepare(page: Page, protocol: Protocol, stream: boolean, active: boolean, actionOptions = false, action?: string, regular = false, tideMaterials = false) {
+async function prepare(page: Page, protocol: Protocol, stream: boolean, active: boolean | 'peinture-1124', actionOptions = false, action?: string, regular = false, tideMaterials = false) {
   const sent: string[] = [];
   await page.route('**/*', (route) => {
     const u = new URL(route.request().url());
@@ -184,7 +184,7 @@ async function prepare(page: Page, protocol: Protocol, stream: boolean, active: 
       if (active)
         localStorage.setItem(
           'heijin.story-presets.v1',
-          JSON.stringify({ enabled: true, selected: pack, packages: {} }),
+          JSON.stringify({ enabled: true, selected: active === true ? pack : active, packages: {} }),
         );
     },
     { fixture, protocol, stream, active, pack, actionOptions, action, regular, historicalAction: playerAction, tideMaterials },
@@ -823,8 +823,7 @@ for (const { version, min, max } of [
   { version: '1118', min: '4000', max: '5000' },
   { version: '1124', min: '5200', max: '6400' },
 ]) test('浪潮 ' + version + ' 自定义正文篇幅进入实际请求', { tag: '@core' }, async ({ page, isMobile }, info) => {
-  const sent = await prepare(page, 'openai', false, version === '1118');
-  if (version === '1124') await choose1124(page);
+  const sent = await prepare(page, 'openai', false, version === '1118' ? true : 'peinture-1124');
   const { panel, group } = await openLength(page);
   await expect(group.getByRole('button', { name: '默认字数：800～1000 字' })).toHaveAttribute('aria-pressed', 'true');
   await group.getByRole('button', { name: '自定义字数', exact: true }).click();
@@ -847,7 +846,8 @@ for (const { version, min, max } of [
   await page.screenshot({ path: info.outputPath('wave-' + version + '.png'), animations: 'disabled' });
   await saveWave(panel);
   expect(sent).toEqual([]);
-  await page.reload();
+  await panel.getByRole('button', { name: '关闭预设设置' }).click();
+  await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '关闭资料界面', exact: true }).click();
   await generate(page);
   expect(sent).toHaveLength(1);
   const target = '本轮正文目标：' + min + '至' + max + '字。';
@@ -946,7 +946,7 @@ test('浪潮字数方案真实导入导出、切换与恢复；保留旧手动�
   expect(sent).toEqual([]);
 });
 
-test('浪潮自定义篇幅进入完整组装、实际请求记录和重新生成', async ({ page }) => {
+test('浪潮自定义篇幅进入完整组装、实际请求记录和重新生成', async ({ page, isMobile }) => {
   test.slow();
   await prepare(page, 'openai', false, true, false, museumAction, true, true);
   const wire: string[] = [];
@@ -978,6 +978,12 @@ test('浪潮自定义篇幅进入完整组装、实际请求记录和重新生�
   await expect(page.getByRole('article', { name: '未完成的正文' })).toBeVisible();
   expect(wire).toHaveLength(1);
   expect(wire[0]).toContain('本轮正文目标：6100至7200字。');
+  const diagnostics = page.locator('dialog.mobile-diagnostics-sheet[open]');
+  if (isMobile) {
+    await expect(diagnostics).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(diagnostics).toBeHidden();
+  }
 
   ({ panel, group } = await openLength(page));
   await group.getByLabel('目标最低字数').fill('7100');
@@ -985,7 +991,11 @@ test('浪潮自定义篇幅进入完整组装、实际请求记录和重新生�
   await saveWave(panel);
   expect(wire).toHaveLength(1);
   await page.reload();
-  await generate(page, 'peinture-smoke', undefined, '重新生成正文');
+  const retry = page.getByRole('article', { name: '未完成的正文' }).getByRole('button', { name: '重新生成正文', exact: true });
+  await expect(retry).toBeVisible();
+  if (await diagnostics.isVisible()) await page.keyboard.press('Escape');
+  await retry.click();
+  await expect(page.getByTestId('story-reader').getByText('船靠岸了，林舟沿着石阶往上走。', { exact: true })).toBeVisible();
   expect(wire).toHaveLength(2);
   expect(wire[1]).toContain('本轮正文目标：7100至8300字。');
   expect(wire[1]).not.toContain('本轮正文目标：6100至7200字。');
@@ -994,7 +1004,9 @@ test('浪潮自定义篇幅进入完整组装、实际请求记录和重新生�
   await assembly.getByRole('button', { name: '最近实际请求' }).click();
   const advanced = page.getByRole('region', { name: '高级' });
   await expect(advanced.getByText('收到完整文本响应', { exact: false })).toBeVisible();
-  await expect(advanced).toContainText('本轮正文目标：7100至8300字。');
+  await advanced.getByRole('button', { name: '主动查看完整内部上下文' }).click();
+  await advanced.getByLabel('内部内容视图').selectOption('body');
+  await expect(advanced.getByLabel('完整内部上下文')).toContainText('本轮正文目标：7100至8300字。');
   await page.reload();
   await generate(page, 'peinture-second', undefined, '生成本回合正文');
   expect(wire).toHaveLength(3);
