@@ -248,7 +248,6 @@ for (const mode of ['exploration', 'adventure'] as const) {
           await info.attach('oracle-wire', {
             contentType: 'application/json',
             body: JSON.stringify({
-              mode,
               protocol,
               stream,
               request: wire,
