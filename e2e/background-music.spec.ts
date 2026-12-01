@@ -89,13 +89,24 @@ const bundledTracks = [
 ] as const;
 
 test('官方曲库逐首实播并按需请求，主题曲循环回到起点', async ({ page }, info) => {
-  const requested = new Set<string>();
-  page.on('request', request => {
-    if (request.resourceType() === 'media' && new URL(request.url()).pathname.endsWith('.mp3')) requested.add(request.url());
-  });
+  const urls = new Set<string>();
+  async function requested(): Promise<string[]> {
+    if (!process.env.MUSIC_CAPTURE_HTTP) return [...urls];
+    const response = await page.request.get('/__music-test/requests');
+    expect(response.ok()).toBe(true);
+    return response.json();
+  }
+  if (process.env.MUSIC_CAPTURE_HTTP) {
+    const response = await page.request.post('/__music-test/requests');
+    expect(response.ok()).toBe(true);
+  } else {
+    page.on('request', request => {
+      if (request.resourceType() === 'media' && new URL(request.url()).pathname.endsWith('.mp3')) urls.add(request.url());
+    });
+  }
   await page.goto('/');
   await expect(page.getByRole('button', { name: '设置', exact: true }).first()).toBeVisible();
-  expect(requested.size).toBe(0);
+  expect(await requested()).toEqual([]);
   await openMusic(page);
 
   const track = async (id: string) => (await audioNodes(page)).find(node =>
@@ -103,7 +114,10 @@ test('官方曲库逐首实播并按需请求，主题曲循环回到起点', as
   const playing = playState(page).getByRole('button', { name: '暂停', exact: true });
   await waitForPlayback(page, playing);
   await expect.poll(async () => (await track('home'))?.time ?? 0).toBeGreaterThan(0);
-  expect([...requested].map(url => new URL(url).origin)).toEqual([new URL(page.url()).origin]);
+  const origin = new URL(page.url()).origin;
+  const initial = await requested();
+  expect(initial.map(url => new URL(url, origin).origin)).toEqual([origin]);
+  expect(initial[0]).toMatch(/\/home(?:-[^/]+)?\.mp3$/);
 
   const official = page.getByRole('region', { name: '官方曲目' });
   for (const [id, title, seconds] of bundledTracks) {
@@ -111,15 +125,16 @@ test('官方曲库逐首实播并按需请求，主题曲循环回到起点', as
     await expect(now(page)).toHaveText(title);
     await waitForPlayback(page, playing);
     await expect.poll(async () => (await track(id))?.time ?? 0).toBeGreaterThan(0.1);
-    expect(Math.round((await track(id))!.duration)).toBe(seconds);
+    const active = (await track(id))!;
+    expect(Math.round(active.duration)).toBe(seconds);
+    expect(new URL(active.src).origin).toBe(origin);
   }
 
   await playState(page).getByRole('button', { name: '结束试听' }).click();
   await expect(now(page)).toHaveText('Quest For Truth');
   await waitForPlayback(page, playing);
   await expect.poll(async () => (await track('home'))?.loop).toBe(true);
-  expect([...requested].every(url => new URL(url).origin === new URL(page.url()).origin)).toBe(true);
-  expect(requested.size).toBe(bundledTracks.length);
+  expect(await requested()).toHaveLength(bundledTracks.length);
 
   const end = Number(await time(page).getAttribute('max'));
   await time(page).fill(String(Math.floor(end) - 1));

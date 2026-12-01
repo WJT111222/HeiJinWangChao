@@ -9,6 +9,7 @@ on:
       - 'src/ui/settings/SettingsPanel.tsx'
       - 'src/ui/settings/settingsPages.ts'
       - 'e2e/background-music.spec.ts'
+      - 'e2e/helpers/musicTestServer.mjs'
       - 'playwright.music.config.ts'
       - '.github/workflows/background-music.yml'
 

@@ -1,11 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 import base from './playwright.config';
 
+process.env.MUSIC_CAPTURE_HTTP = '1';
+
 export default defineConfig({
   ...base,
-  ...(process.env.MUSIC_PRODUCTION && {
-    webServer: { command: 'npm run preview -- --host 127.0.0.1 --port 5174 --strictPort', port: 5174 },
-  }),
-  testMatch: '**/background-music.spec.ts',
+  // Each official-catalog test owns this local server's request history.
+  workers: 1,
+  webServer: { command: 'node e2e/helpers/musicTestServer.mjs', port: 5174 },
   projects: [ ...base.projects!, { name: 'mobile-webkit', use: { ...devices['iPhone 13'], launchOptions: {} } } ],
+  testMatch: '**/background-music.spec.ts',
 });
