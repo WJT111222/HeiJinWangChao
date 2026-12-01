@@ -133,3 +133,29 @@
 }
 .prompt-inspector.pm .pm-columns label { display: grid; gap: .3rem; font-size: .72rem; letter-spacing: .06em; color: var(--muted); opacity: 1; }
 .prompt-inspector.pm .pm-columns .muted, .prompt-inspector.pm .pm-columns > section > p { font-size: .76rem; line-height: 1.7; }
+
+.pm .pm-pagebar { flex-wrap: wrap; }
+.pm .pm-assembly-tools, .pm .pm-assembly-tools > [role="group"], .pm .pm-stage-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+  margin-block: .55rem;
+}
+.pm .pm-scheme { padding: .5rem .7rem; background: var(--pm-card); border: 1px solid var(--pm-line); border-radius: .6rem; }
+.pm .pm-scheme-unknown { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; overflow-wrap: anywhere; }
+.pm .pm-message-list { display: grid; list-style: none; padding: 0; gap: .4rem; }
+.pm .pm-message-list li { min-width: 0; border: 1px solid var(--pm-line); border-radius: .55rem; background: var(--pm-card); }
+.pm .pm-message-list details { padding: .55rem .65rem; }
+.pm .pm-message-list summary { cursor: pointer; }
+.pm .pm-message-list summary span { font-family: var(--font-mono); color: var(--pm-info); }
+.pm .pm-message-list summary small { color: var(--pm-dim); }
+.pm .pm-current-assembly pre, .pm-content-editor pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 65dvh; overflow: auto; }
+.app-shell dialog.pm-content-editor { width: min(56rem, calc(100% - 2rem)); }
+.pm-content-editor textarea { width: 100%; height: clamp(10rem, 48dvh, 32rem); resize: vertical; line-height: 1.55; }
+.pm-content-editor .mobile-sheet-footer .pm-editor-actions { width: 100%; margin: 0; }
+:root[data-appearance="day"] .pm-content-editor .primary { color: #fffaf0; }
+@media (max-width: 900px) {
+  .pm .pm-stage-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pm-content-editor.mobile-sheet textarea { height: clamp(8rem, 45dvh, 23rem); resize: none; }
+}

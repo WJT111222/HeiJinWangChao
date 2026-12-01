@@ -4,7 +4,7 @@ import { ChatReply } from '../domain/phoneChat';
 import type { GameState } from '../domain/state';
 import { awaitingPlayerAction } from '../domain/turnCommit';
 import type { TurnDraft } from '../domain/drafts';
-import { readPromptResource } from '../prompts/loader';
+import { readEffectivePrompt } from '../prompts/loader';
 import { personalTurnHistory } from '../prompts/phoneKnowledge';
 import { recentCount, recentPhoneHistory } from '../prompts/phoneContext';
 import { AiClient } from '../services/ai/client';
@@ -63,7 +63,7 @@ export async function privateChatMessages(
     [
       'writing.intimacy_boundaries',
       ...(difficulty === 'relaxed' ? [] : ['writing.difficulty_' + difficulty]),
-    ].map(readPromptResource),
+    ].map(id => readEffectivePrompt(id)),
   );
   return [
     {
@@ -71,7 +71,7 @@ export async function privateChatMessages(
       content: [
         '你只扮演这位收信人，用本人的口吻私聊。依据自己的性格、经历、记忆、知情范围和当前处境回应。区分本人所见、他人转述、推测与未读消息。不要替主角发言、作决定、执行交易、移动人物或推进时间。承诺只是说过的话。',
         '只返回 JSON 对象，npcId 为收信人 ID。status 可为 replied（另带 text 原文）、read_unanswered（已读不回）、later（稍后回复）或 unread（未读）。后三种省略 text。',
-        ...rules,
+        ...rules.filter(text => text.trim()),
       ].join('\n\n'),
     },
     {

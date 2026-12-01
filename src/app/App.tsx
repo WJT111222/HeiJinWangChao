@@ -489,6 +489,7 @@ export function App() {
         storageDiagnostics={databaseOpenDiagnostics.length > 0 && <SaveDatabaseOpenDiagnostics entries={databaseOpenDiagnostics}/>}
         variableInstance={loaded?.instance} companion={loaded?.companionProfile}
         variableSaveId={gameRoute ? loaded?.state.saveId : undefined}
+        currentPromptRevision={gameRoute && loaded ? JSON.stringify([loaded.instance, loaded.state.revision, loaded.draft?.draftRevision, loaded.state.npcManagementRevision]) : undefined}
         onVariablesDirtyChange={setVariablesDirty}
         onWorldbookDirtyChange={setWorldbookDirty}
         onVariablesSaved={result=>{

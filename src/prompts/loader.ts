@@ -1,3 +1,4 @@
+import { promptOverride, promptOverrides } from "./overrides";
 import { promptManifest } from './manifest';
 import { AiError } from '../services/ai/errors';
 const resources = import.meta.glob('../../prompts/**/*.{md,txt,json}', {
@@ -18,4 +19,10 @@ export async function readPromptResource(id: string): Promise<string> {
   if (hash !== metadata.contentSha256 || Array.from(content).length !== metadata.characters)
     throw new AiError('resource');
   return content;
+}
+
+/** Runtime callers accept the saved player text verbatim, including an empty override. */
+export function readEffectivePrompt(id: string, overrides = promptOverrides(), legacy?: string) {
+  const custom = promptOverride(id, overrides) ?? legacy;
+  return custom === undefined ? readPromptResource(id) : Promise.resolve(custom);
 }

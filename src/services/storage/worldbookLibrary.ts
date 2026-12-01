@@ -1,3 +1,4 @@
+import { promptOverride, promptOverrides } from '../../prompts/overrides';
 import { officialIds, officialSchema, worldviewSchema, type MainWorldview, type OfficialId, type OfficialSelection } from '../../domain/worldbook/mainWorldbook';
 import { canonicalJson, sha256Hex } from '../../domain/worldbook/canonical';
 import { WORLDBOOK_LIMITS, WorldbookReleaseSchema, type ImportNotice, type WorldbookRelease } from '../../domain/worldbook/schema';
@@ -294,6 +295,7 @@ export class WorldbookLibrary {
 
   /** One consistent read of flags and enabled releases. Ordinary books stay on the existing Worker path. */
   async worldview(): Promise<MainWorldview> {
+    const overrides = promptOverrides();
     const captured = await transaction(this.database, [MAIN_SETTINGS, ENABLED, BOOKS, SUMMARIES, RELEASES], 'readonly', async tx => {
       const official = await readOfficial(tx);
       const releases: WorldbookRelease[] = [];
@@ -323,7 +325,11 @@ export class WorldbookLibrary {
       const entries = release.entries.filter(entry => entry.constant && !entry.disabled).map(({entryId, content}) => ({entryId, content}));
       books.push({ bookId: release.bookId, versionId: release.versionId, contentHash: release.contentHash, title: release.metadata.title, entries });
     }
-    return { official: captured.official, books };
+    const officialOverrides = Object.fromEntries(officialIds.flatMap(id => {
+      const text = captured.official[id] ? promptOverride(id, overrides) : undefined;
+      return text === undefined ? [] : [[id, text]];
+    }));
+    return { official: captured.official, books, ...(Object.keys(officialOverrides).length ? { officialOverrides } : {}) };
   }
 
   /** The workflow lock serializes captures for this save. Keep the accepted candidate intact

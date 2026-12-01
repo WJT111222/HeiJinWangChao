@@ -44,7 +44,7 @@ export function SettingsPanel({
   onOpenPlayerInstructions,
   repository,
   activeSaveId,
-  memoryMaintenance, variableSaveId, variableInstance, companion, onVariablesSaved, onVariablesDirtyChange,
+  memoryMaintenance, variableSaveId, variableInstance, currentPromptRevision, companion, onVariablesSaved, onVariablesDirtyChange,
   onAiDirtyChange,
   onLocalDirtyChange,
   onSummaryDirtyChange,
@@ -58,6 +58,7 @@ export function SettingsPanel({
   memoryMaintenance?: ReactNode;
   variableSaveId?: string;
   variableInstance?: string;
+  currentPromptRevision?: string;
   companion?: CompanionProfile;
   onVariablesSaved?: (result: VariableSnapshot) => void;
   onVariablesDirtyChange?: (dirty:boolean) => void;
@@ -133,7 +134,7 @@ export function SettingsPanel({
     channels: aiDirty, routing: aiDirty, variables: variablesDirty, worldbooks: worldbookDirty, images: imageDirty, literary: literaryDirty, memory: summaryDirty,
     writing: promptKeys(['perspective','style','difficulty','minNarrativeChars','maxNarrativeChars']),
     prompts: promptKeys(['actionOptions','naturalProse','realWorld','noControl']),
-    promptmgr: orderDirty || editing.theaterPrompt !== editingBase.theaterPrompt,
+    promptmgr: orderDirty,
     stages: runtimeKeys(['useEntityStage','useVariableStage','useWorldStage','streamEntities','streamVariables','streamWorld','streamStory']),
     timing: runtimeKeys(['timeoutSeconds','streamTotalSeconds','streamIdleSeconds','failureAutoRetry','maxAutoRetries']),
     phone: changed(editing.phone, editingBase.phone) || runtimeKeys(['phoneChat']),
@@ -281,8 +282,12 @@ export function SettingsPanel({
               presetOwnsWriting={presetOwnsWriting}
               repository={repository}
               activeSaveId={activeSaveId}
+              currentSaveId={variableSaveId}
+              currentRevision={currentPromptRevision}
+              savedSettings={settings}
+              onOpenPlayerInstructions={onOpenPlayerInstructions}
+              onClearLegacyTheater={() => onSave({ ...settings, theaterPrompt: undefined })}
               onPromptChange={prompt}
-              onTheaterPromptChange={value => setEditing({ ...editing, theaterPrompt: value })}
             />
           </Suspense></div>
         )}

@@ -1,4 +1,4 @@
-import { nativeLiteraryModule, storyModuleText } from '../../prompts/literaryStory';
+import { nativeLiteraryModule } from '../../prompts/literaryStory';
 import { narrativeRange } from './model';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { promptManifest } from '../../prompts/manifest';
@@ -26,6 +26,13 @@ import { loadCompanionProfile } from '../../services/local/companionProfile';
 import type { Settings } from './model';
 import { ContextInspection, TokenStatistics } from './ContextInspection';
 import type { PromptModule } from '../../prompts/manifest';
+import { editablePrompt, parsePromptScheme, promptOverride, promptOverrides, savePromptOverrides, subscribePromptOverrides } from '../../prompts/overrides';
+import { nativeDeliveryId, presetSettingsKey } from '../../presets/settings';
+import { listenForMode } from './TavernAssistant';
+import { captureAssistantSelection } from '../../presets/library';
+import { oracleId } from '../../presets/meowssiah/definition';
+import { PromptAssembly } from './PromptAssembly';
+import { PromptModuleEditor } from './PromptModuleEditor';
 import './prompt-manager.css';
 
 const stages: Record<AiTask, string> = {
@@ -140,33 +147,42 @@ function configuration() {
     return defaultAiConfig();
   }
 }
+function currentPresetSettings() {
+  try { return localStorage.getItem(presetSettingsKey); } catch { return null; }
+}
+
 export function PromptInspector({
   settings, presetOwnsWriting = false,
   repository,
-  activeSaveId,
+  activeSaveId, currentSaveId, currentRevision, savedSettings = settings,
+  onOpenPlayerInstructions, onClearLegacyTheater,
   onPromptChange,
   onOrderDirtyChange,
-  onTheaterPromptChange,
 }: {
   settings: Settings;
   presetOwnsWriting?: boolean;
   onOrderDirtyChange?: (value: boolean) => void;
   repository?: SaveRepository;
   activeSaveId?: string;
-  onTheaterPromptChange?: (value?: string) => void;
+  currentSaveId?: string;
+  currentRevision?: string;
+  savedSettings?: Settings;
+  onOpenPlayerInstructions?: () => void;
+  onClearLegacyTheater?: () => void;
   onPromptChange?: <K extends keyof PromptSettings>(key: K, value: PromptSettings[K]) => void;
 }) {
   const [initial] = useState(initialOrder);
-  const [theaterDefault, setTheaterDefault] = useState<string>();
-  const [theaterResourceError, setTheaterResourceError] = useState(false);
-  const editTheater = Boolean(onTheaterPromptChange);
-  useEffect(() => {
-    if (!editTheater) return;
-    let active = true;
-    void readPromptResource('theater.novel').then(text => { if (active) setTheaterDefault(text); },
-      () => { if (active) setTheaterResourceError(true); });
-    return () => { active = false; };
-  }, [editTheater]);
+  const overrides = useSyncExternalStore(subscribePromptOverrides, promptOverrides, promptOverrides);
+  const presetConfiguration = useSyncExternalStore(listenForMode, currentPresetSettings);
+  const [editId, setEditId] = useState<string>();
+  const [editingTextDirty, setEditingTextDirty] = useState(false);
+  const [schemeOpen, setSchemeOpen] = useState(false);
+  const importSchemeFile = useRef<HTMLInputElement>(null);
+  const [worldbookRevision, setWorldbookRevision] = useState(0);
+  const custom = (id: string) => promptOverride(id, overrides)
+    ?? (id === 'theater.novel' ? savedSettings.theaterPrompt : undefined);
+  const label = (id: string) => editId === id && editingTextDirty ? '尚未保存'
+    : custom(id) === undefined ? '官方默认' : '已自定义';
   const [orders, setOrders] = useState(initial.orders);
   const [dirty, setDirty] = useState(false);
   useLayoutEffect(() => { onOrderDirtyChange?.(dirty); }, [dirty, onOrderDirtyChange]);
@@ -175,10 +191,11 @@ export function PromptInspector({
   const [mode, setMode] = useState<'opening' | 'regular'>('opening');
   const [domains, setDomains] = useState<string[]>([]);
   const [query, setQuery] = useState('');
-  const [page, setPage] = useState<'list' | 'read' | 'advanced'>('list');
+  const [page, setPage] = useState<'list' | 'read' | 'advanced' | 'assembled'>(currentSaveId ? 'assembled' : 'list');
   const [group, setGroup] = useState<GroupKey | 'all'>('all');
   const [variable, setVariable] = useState<{ domain: string; part: VariablePart; format: 'json' | 'text' } | null>(null);
   const [moduleId, setModuleId] = useState('');
+  const [editorSource, setEditorSource] = useState<{ id: string; official: string; current: string }>();
   const [source, setSource] = useState('');
   const [sourceModuleId, setSourceModuleId] = useState('');
   const [saves, setSaves] = useState<Awaited<ReturnType<SaveRepository['list']>>>([]);
@@ -211,7 +228,7 @@ export function PromptInspector({
       } finally { opened.library.close(); }
     }
     void refresh();
-    const stop = watchWorldbookChanges(() => { generation.current++; setBusy(false); setPreviews({}); void refresh(); });
+    const stop = watchWorldbookChanges(() => { generation.current++; setBusy(false); setPreviews({}); setWorldbookRevision(value => value + 1); void refresh(); });
     return () => { ticket++; stop(); };
   }, []);
   const preview = previews[stage];
@@ -229,7 +246,7 @@ export function PromptInspector({
       record.scope?.kind === 'stage' &&
       record.stage === stage &&
       record.scope.mode === mode &&
-      (!saveId || record.scope.saveId === saveId),
+      (!(page === 'assembled' ? currentSaveId : saveId) || record.scope.saveId === (page === 'assembled' ? currentSaveId : saveId)),
   );
   const connectionRecords = records.filter((record) => !record.scope);
   const memoryRecords = records.filter((record) => record.scope?.kind === 'memory' && (!saveId || record.scope.saveId === saveId));
@@ -264,8 +281,7 @@ export function PromptInspector({
     readPromptResource(moduleId)
       .then((text) => {
         if (!disposed) {
-          const selected = promptManifest.modules.find(item => item.id === moduleId);
-          setSource(selected ? storyModuleText(selected, text, presetOwnsWriting) ?? text : text);
+          setSource(text);
           setSourceModuleId(moduleId);
         }
       })
@@ -275,7 +291,7 @@ export function PromptInspector({
     return () => {
       disposed = true;
     };
-  }, [moduleId, presetOwnsWriting]);
+  }, [moduleId]);
   function invalidate() {
     generation.current++;
     setPreviews({});
@@ -288,8 +304,9 @@ export function PromptInspector({
     setNotice('写作偏好已修改，请重新组装预览。');
     onPromptChange?.(field, value);
   }
-  async function assemble() {
-    if (!repository || !saveId) {
+  async function assemble(live = false) {
+    const target = live ? currentSaveId : saveId;
+    if (!repository || !target) {
       setNotice('没有已选存档，无法组装游戏上下文。仍可浏览模块原文与固定顺序。');
       return;
     }
@@ -297,29 +314,36 @@ export function PromptInspector({
     setPreviews({});
     setBusy(true);
     setNotice('正在读取存档并组装预览，不发送模型请求。');
-    const captured = structuredClone({ settings, mode, domains, orders, config });
+    const captured = structuredClone({ settings: live ? savedSettings : settings, mode, domains, orders, config: configuration() });
     try {
-      const [state, draft] = await Promise.all([
-        repository.load(saveId),
-        repository.loadDraft(saveId),
-      ]);
+      const { state, draft } = await repository.loadGame(target);
+      const actualMode = draft?.turnKind ?? (state.turnNumber ? 'regular' : 'opening');
       const companionProfile = loadCompanionProfile(localStorage, state);
+      const preset = live && captureAssistantSelection();
+      const [historyActions, oracle] = await Promise.all([
+        preset && preset !== nativeDeliveryId && state.journal.length
+          ? repository.recentStoryActions(state, captured.settings.memory.immediateWindowSize) : undefined,
+        typeof preset === 'object' && preset?.definition.id === oracleId ? repository.readOracleNote(target) : undefined,
+      ]);
       const result = await buildStagePreviews(
         {
           state,
           draft,
           settings: captured.settings,
-          mode: captured.mode,
-          domains: captured.domains,
-          orderPreferences: captured.orders,
+          mode: live ? actualMode : captured.mode,
+          domains: live ? undefined : captured.domains,
+          orderPreferences: live ? browserPromptOrder() : captured.orders,
           userInput: draft?.userInput ?? '',
           companionProfile,
+          historyActions,
+          oracleNote: oracle?.note?.text,
         },
         captured.config,
         draft && (() => repository.prepareWorldview(draft,true).then(source => source.worldview)),
       );
       if (ticket !== generation.current) return;
-      const safeResult = redactInspection(result, secrets);
+      if (live) setMode(actualMode);
+      const safeResult = redactInspection(result, browserCredentials());
       for (const value of inspectionStages) {
         const original = result[value], safePreview = safeResult[value];
         if (original.ok && safePreview.ok) safePreview.contentRedacted = safePreview.prompt.messages.some((message, index) => message.content !== original.prompt.messages[index].content);
@@ -331,6 +355,56 @@ export function PromptInspector({
     } finally {
       if (ticket === generation.current) setBusy(false);
     }
+  }
+  useEffect(() => {
+    if (page === 'assembled') void assemble(true);
+    return () => { generation.current++; };
+    // Only a new saved basis triggers reassembly; progress and selected stage reuse the result.
+  }, [page, currentSaveId, currentRevision, savedSettings, overrides, worldbookRevision, presetOwnsWriting, presetConfiguration]);
+  function openRecentRequest() {
+    const record = records.find(item => item.stage === stage && item.scope?.kind === 'stage' && item.scope.saveId === currentSaveId);
+    setSaveId(currentSaveId ?? '');
+    if (record?.scope) setMode(record.scope.mode);
+    setRequestId(record?.id ?? '');
+    setView('actual');
+    setPage('advanced');
+  }
+  async function copy(text: string) {
+    try { await navigator.clipboard.writeText(text); setNotice('已复制。'); }
+    catch { setNotice('未能访问剪贴板，可选中文本复制。'); }
+  }
+  async function edit(id: string) {
+    try {
+      const official = await readPromptResource(id);
+      setEditorSource({ id, official, current: custom(id) ?? official });
+      setEditId(id);
+    } catch (error) { setNotice(safeAiError(error).message); }
+  }
+  function restore(id?: string) {
+    try {
+      if ((id === undefined || id === 'theater.novel') && savedSettings.theaterPrompt !== undefined) onClearLegacyTheater?.();
+      const next = { ...promptOverrides() };
+      if (id === undefined) savePromptOverrides({});
+      else { delete next[id]; savePromptOverrides(next); }
+      setNotice(id === undefined ? '已恢复全部提示词默认内容。' : '已恢复当前官方默认内容。');
+    } catch { setNotice('浏览器未能保存恢复操作。'); }
+  }
+  async function importScheme(file: File) {
+    try {
+      const added = parsePromptScheme(JSON.parse(await file.text()));
+      savePromptOverrides({ ...promptOverrides(), ...added });
+      setNotice('已导入 ' + Object.keys(added).length + ' 项覆盖。');
+    } catch { setNotice('未能读取或保存提示词方案。'); }
+  }
+  function exportScheme() {
+    const theater = savedSettings.theaterPrompt;
+    const next = { ...(theater === undefined ? {} : { 'theater.novel': theater }), ...promptOverrides() };
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ overrides: next }, null, 2) + '\n'], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'heijin-prompt-overrides.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   function move(id: string, direction: number) {
     const item = ordered.find((entry) => entry.id === id)!;
@@ -429,25 +503,25 @@ export function PromptInspector({
       {/* 列表 */}
       <section aria-label="模块库" className="pm-page pm-library" hidden={page !== 'list'}>
         <div className="pm-pagebar">
-          <p className="pm-sub">游戏实际发给模型的提示词 · 原文只读</p>
+          <p className="pm-sub">提示词模块库</p>
+          {currentSaveId && <button type="button" onClick={() => setPage('assembled')}>完整组装</button>}
+          <button type="button" aria-expanded={schemeOpen} onClick={() => setSchemeOpen(!schemeOpen)}>提示词方案</button>
           <button className="pm-advanced" onClick={() => setPage('advanced')}>
             <span aria-hidden="true">⚙</span>高级
           </button>
         </div>
-        {onTheaterPromptChange && <details className="card">
-          <summary>小剧场提示词</summary>
-          <label>小剧场创作提示词
-            <textarea rows={7} maxLength={8000} value={settings.theaterPrompt ?? theaterDefault ?? ''}
-              disabled={!theaterDefault} onChange={event => onTheaterPromptChange(event.target.value)} />
-          </label>
-          {theaterResourceError && <p role="alert">无法读取默认小剧场提示词。</p>}
-          <button type="button" onClick={() => onTheaterPromptChange()}>恢复小剧场默认提示词</button>
-        </details>}
-        {initial.error && notice === initial.error && (
-          <p className="notice" role="alert">
-            {notice}
-          </p>
-        )}
+        {schemeOpen && <section className="pm-scheme" aria-label="提示词方案">
+          <div className="pm-assembly-tools">
+            <button type="button" onClick={exportScheme}>导出全部自定义</button>
+            <button type="button" onClick={() => importSchemeFile.current?.click()}>导入方案</button>
+            <button type="button" onClick={() => restore()}>全部恢复默认</button>
+          </div>
+          <input ref={importSchemeFile} type="file" accept=".json,application/json" aria-label="提示词方案文件" hidden
+            onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importScheme(file); }} />
+          {Object.keys(overrides).filter(id => !promptManifest.modules.some(item => item.id === id && editablePrompt(item))).map(id =>
+            <div className="pm-scheme-unknown" key={id}><span>{id} · 当前版本未使用</span><button type="button" onClick={() => restore(id)}>移除此项</button></div>)}
+        </section>}
+        {notice && page === 'list' && <p className="notice" role="status">{notice}</p>}
         <div className="pm-bar">
           <div className="pm-groups" role="group" aria-label="提示词分类">
             {(['all', ...groups.map((entry) => entry.key)] as const).map((key) => (
@@ -495,9 +569,10 @@ export function PromptInspector({
                             <button
                               key={part}
                               aria-label={`查看${name}${label}规则`}
+                              data-content-status={items.filter(item => item.id.includes('.' + part)).some(item => custom(item.id) !== undefined) ? '已自定义' : '官方默认'}
                               onClick={() => openVariable(domain, part)}
                             >
-                              {label}
+                              {label}{items.filter(item => item.id.includes('.' + part)).some(item => custom(item.id) !== undefined) ? ' · 已自定义' : ''}
                             </button>
                           ))}
                         </span>
@@ -514,7 +589,7 @@ export function PromptInspector({
                       <button className="pm-open" onClick={() => openModule(item.id)}>
                         <span className="pm-text">
                           <strong>{item.title}</strong>
-                          <small>{meta(item)}</small>
+                          <small>{meta(item)}{editablePrompt(item) && ' · ' + label(item.id)}</small>
                         </span>
                         <span className="pm-view" aria-hidden="true">
                           查看
@@ -595,9 +670,21 @@ export function PromptInspector({
                 />
               </label>
             )}
-            <pre tabIndex={0} aria-label="模块完整原文">
-              {safe(source)}
-            </pre>
+            {editablePrompt(module) && sourceModuleId === module.id &&
+              <div className="pm-assembly-tools">
+                <span>{label(module.id)}</span>
+                <button type="button" onClick={() => void edit(module.id)}>编辑</button>
+                <button type="button" onClick={() => copy(custom(module.id) ?? source)}>复制内容</button>
+                <button type="button" disabled={custom(module.id) === undefined} onClick={() => restore(module.id)}>恢复默认</button>
+              </div>}
+            {notice && page === 'read' && <p role="status">{notice}</p>}
+            {sourceModuleId === module.id && custom(module.id) !== undefined && <details open>
+              <summary>当前内容</summary><pre tabIndex={0} aria-label="当前模块内容">{safe(custom(module.id))}</pre>
+            </details>}
+            <details open={custom(module.id) === undefined}>
+              <summary>官方原文</summary>
+              <pre tabIndex={0} aria-label="模块完整原文">{safe(source)}</pre>
+            </details>
             <p className="pm-foot">
               <span>
                 {sourceModuleId === module.id
@@ -652,6 +739,28 @@ export function PromptInspector({
         )}
       </section>
 
+      {page === 'assembled' && <section aria-label="完整组装" className="pm-page pm-current-assembly">
+        <div className="pm-pagebar">
+          <h4 className="pm-title">完整组装</h4>
+          <button type="button" onClick={() => setPage('list')}>模块库</button>
+          <button type="button" onClick={openRecentRequest}>最近实际请求</button>
+          <button type="button" className="pm-advanced" onClick={() => setPage('advanced')}>高级</button>
+        </div>
+        <div className="pm-seg pm-stage-tabs" role="group" aria-label="当前组装阶段">
+          {inspectionStages.map(value => <button type="button" key={value} aria-pressed={stage === value} onClick={() => setStage(value)}>{stages[value]}</button>)}
+        </div>
+        <p className="pm-sub">当前存档 · 本地组装，尚未发送</p>
+        {busy ? <p role="status">正在组装当前存档…</p> : preview?.ok
+          ? <PromptAssembly result={preview} onEdit={id => void edit(id)} onLongTerm={onOpenPlayerInstructions} onCopy={copy} />
+          : <p role="status">{preview?.reason ?? (notice || '正在读取当前存档…')}</p>}
+        {notice && /复制/u.test(notice) && <p role="status">{notice}</p>}
+      </section>}
+      {editorSource && <PromptModuleEditor key={editorSource.id}
+        title={'编辑提示词 · ' + (promptManifest.modules.find(item => item.id === editorSource.id)?.title ?? editorSource.id)}
+        current={editorSource.current} official={editorSource.official} onDirty={setEditingTextDirty}
+        onClose={() => { setEditorSource(undefined); setEditId(undefined); }}
+        onSave={text => savePromptOverrides({ ...promptOverrides(), [editorSource.id]: text })} />}
+
       {/* 高级：原有的检查、预览、排序与统计，全部保留 */}
       <section aria-label="高级" className="pm-page pm-advanced-page" hidden={page !== 'advanced'}>
         <div className="pm-pagebar">
@@ -659,9 +768,10 @@ export function PromptInspector({
             ‹ 返回列表
           </button>
           <h4 className="pm-title">高级</h4>
+          {currentSaveId && <button type="button" onClick={() => setPage('assembled')}>完整组装</button>}
         </div>
         <p className="muted">
-          真实注册资源 · 只读原文 · 无网络组装预览 ·
+          真实注册资源 · 无网络组装预览 ·
           仅内存请求记录。当前使用本窗口编辑的七项写作偏好；排序独立保存。
         </p>
         <div className="inspector-toolbar">

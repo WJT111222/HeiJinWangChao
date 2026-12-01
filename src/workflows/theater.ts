@@ -4,7 +4,7 @@ import type { TheaterRecord, TheaterRoute } from '../domain/theater/record';
 import { theaterBackground, theaterInputTokens } from '../domain/theater/background';
 import type { GameState } from '../domain/state';
 import { contextMessage } from '../prompts/contextMessage';
-import { readPromptResource } from '../prompts/loader';
+import { readEffectivePrompt } from '../prompts/loader';
 import { contextStatistics } from '../prompts/statistics';
 import { AiClient } from '../services/ai/client';
 import { readAiConfig, modelIdSchema } from '../services/ai/configuration';
@@ -62,7 +62,7 @@ export async function prepareTheater(input: { title: string; theme: string; targ
   const target = TheaterTarget.parse(input.target);
   const perspective = TheaterPerspective.parse(input.perspective === 'follow' ? settings.prompts.perspective : input.perspective);
   const title = TheaterTitle.parse(input.title.trim() || Array.from(theme.replace(/\s+/g, ' ')).slice(0, 24).join(''));
-  const prompt = settings.theaterPrompt ?? await readPromptResource('theater.novel');
+  const prompt = await readEffectivePrompt('theater.novel', undefined, settings.theaterPrompt);
   const secrets = keysFor(config, vault);
   assertPrivate(JSON.stringify({ title, theme, prompt }), secrets);
   const route = await theaterRoute(config, vault, input.choice);
@@ -88,7 +88,7 @@ export function theaterMessages(record: TheaterRecord, action: TheaterAction): A
     ...(action === 'continue' ? { existingCharacters: Array.from(record.body).length } : {}),
   };
   const messages = (continuation?: { full: string } | { opening: string; recent: string; omitted: boolean }): AiMessage[] => [
-    { role: 'system', content: prompt },
+    ...(prompt.trim() ? [{ role: 'system' as const, content: prompt }] : []),
     { role: 'user', content: record.background.context + '\n\n' +
       contextMessage({ ...base, ...(continuation ? { continuation } : {}) }, 'THEATER_TASK') },
   ];

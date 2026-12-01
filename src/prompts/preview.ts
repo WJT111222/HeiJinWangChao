@@ -1,3 +1,6 @@
+import { selectVariableDomains } from './variableDomains';
+import { selectWorldDomains } from './worldDomains';
+import { projectTurn } from '../domain/turnProjection';
 import { usesSpreset } from '../presets/spreset/definition';
 import { captureAssistantSelection } from '../presets/library';
 import { promptReady, tavernGeneration, type GenerationType } from '../presets/tavern/events';
@@ -82,13 +85,24 @@ export async function buildStagePreviews(input: Omit<ComposeInput, 'stage'>, con
       const route = previewRoute(config, stage);
       try {
         const draft = stage === 'story' && input.draft?.turnKind !== input.mode ? undefined : input.draft;
-        const captured = { ...selected, draft, worldview: selected.worldview ??
+        const domains = selected.domains ?? (draft && (stage === 'entities' || stage === 'variables')
+          ? selectVariableDomains(input.state, draft, stage).domains
+          : draft && stage === 'world' ? selectWorldDomains(projectTurn(input.state, draft), draft).domains : undefined);
+        const captured = { ...selected, domains, draft, worldview: selected.worldview ??
           (stage !== 'story' && readOriginal ? await (original ??= readOriginal()) : await loadMainWorldview()), cotAllowed: route.cotAllowed };
         const preset = stage === 'story' ? captureAssistantSelection() : null;
         const prompt = await composePrompt(captured, preset);
         if (stage === 'story') {
           const type = draft?.story || draft?.storyPartial || draft?.failures.some(f => f.stage === 'story') ? 'regenerate' : 'normal';
-          prompt.messages = await previewStoryMessages(captured, prompt, type, !!preset && !usesSpreset(preset));
+          const messages = await previewStoryMessages(captured, prompt, type, !!preset && !usesSpreset(preset));
+          // Hooks may clone or change messages. Label exact matches only; preserve the final order.
+          const sources = new Map<string, string[]>();
+          prompt.messages.forEach((message, index) => {
+            const key = JSON.stringify(message);
+            sources.set(key, sources.has(key) ? [] : prompt.messageSources[index]);
+          });
+          prompt.messages = messages;
+          prompt.messageSources = messages.map(message => sources.get(JSON.stringify(message)) ?? []);
         }
         return [stage, { ok: true, prompt, route, statistics: contextStatistics(prompt.messages) }];
       } catch (error) {

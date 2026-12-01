@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BookPost, bookCity, bookRefreshScope, bookSources, type BookSource } from '../domain/blackbook';
 import { requireData } from '../domain/common';
 import { awaitingPlayerAction } from '../domain/turnCommit';
-import { readPromptResource } from '../prompts/loader';
+import { readEffectivePrompt } from '../prompts/loader';
 import { AiClient } from '../services/ai/client';
 import { AiError } from '../services/ai/errors';
 import { requestSnapshot } from '../services/ai/snapshot';
@@ -27,14 +27,14 @@ export function refreshBook(repository: SaveRepository, guard: StageGuard, input
       attempt.check();
       return live.state;
     }
-    const prompt = await readPromptResource('phone.blackbook_refresh');
+    const prompt = await readEffectivePrompt('phone.blackbook_refresh');
     const state = await currentState();
     const topics = bookSources(state, input.instance).topics.slice(0, 5)
       .map(({ title, summary }) => ({ title, summary }));
     const response = await client.generate(
       requestSnapshot(input.config, 'phone', input.vault, { route: 'blackbook' }),
       [
-        { role: 'system', content: prompt },
+        ...(prompt.trim() ? [{ role: 'system' as const, content: prompt }] : []),
         { role: 'user', content: JSON.stringify({ worldClock: state.worldClock, city: bookCity(state), topics }) },
       ],
       { signal: attempt.signal, stream: false, timeoutSeconds: input.settings.runtime.timeoutSeconds },
