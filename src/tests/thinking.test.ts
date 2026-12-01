@@ -89,7 +89,7 @@ describe('P6 原创资源与兼容历史', () => {
     for (const item of ['普通家庭', '富裕家庭', '幸福成长', '稳定工作', '玩家可以自主选择', '不是必须逐项填写的设定表']) expect(text).toContain(item);
     expect(Object.keys(SettingsSchema.parse(defaultSettings()).prompts).sort()).toEqual([
       'actionOptions', 'maxNarrativeChars', 'minNarrativeChars', 'naturalProse',
-      'noControl', 'perspective', 'realWorld', 'style',
+      'noControl', 'perspective', 'playerInstructions', 'realWorld', 'style',
     ]);
   });
   it.each(protocols)('%s通用历史无模型白名单，以user收尾，无未经确认的原生参数/Prefix', async (protocol) => {

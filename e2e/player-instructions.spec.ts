@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import { openSettings } from './helpers/gameLayout';
@@ -32,8 +33,7 @@ async function seed(page: Page) {
       }
     } finally { repo.close(); }
   });
-  await page.goto('/#game/save-a');
-  await page.reload();
+  await page.goto('/?fixture=first#game/save-a');
 }
 
 async function openWriting(page: Page) {
@@ -76,8 +76,7 @@ test('行动区和设置共用长期指令，取消及清空由玩家确认，�
   await editor.getByRole('button', { name: '保存', exact: true }).click();
   const saved = instructions + '\n继续保留段落。';
 
-  await page.reload();
-  await page.goto('/#game/save-b');
+  await page.goto('/?fixture=second#game/save-b');
   await trigger.click();
   await expect(text).toHaveValue(saved);
   expect(wires).toHaveLength(0);
@@ -90,13 +89,21 @@ test('行动区和设置共用长期指令，取消及清空由玩家确认，�
   expect(wires[0].at(-1)).toEqual(sent[0]);
   expect(JSON.stringify(wires)).not.toContain('例如：正文结尾自然收束');
   expect(JSON.stringify(wires[0].filter(message => message !== sent[0]))).not.toContain('playerInstructions');
-  await info.attach('原生开局实际请求中的独立消息', { contentType: 'application/json', body: JSON.stringify(sent[0], null, 2) });
+  const inspected = await page.evaluate(async () => {
+    const path = '/src/services/ai/inspection.ts';
+    const { requestInspections } = await import(path);
+    return requestInspections.getSnapshot().find((record: { stage: string }) => record.stage === 'story')?.messages.at(-1);
+  });
+  expect(inspected).toEqual(sent[0]);
+  const wirePath = info.outputPath('native-opening-wire.json');
+  await writeFile(wirePath, JSON.stringify(sent[0], null, 2) + '\n');
+  await info.attach('原生开局实际请求中的独立消息', { contentType: 'application/json', path: wirePath });
 
   await trigger.click();
   await editor.getByRole('button', { name: '清空', exact: true }).click();
   await editor.getByRole('button', { name: '保存', exact: true }).click();
   await expect(trigger).toHaveAttribute('data-configured', 'false');
-  await page.reload();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.settings.v1')!).prompts.playerInstructions)).toBe('');
   await trigger.click();
   await expect(text).toHaveValue('');
   expect(wires).toHaveLength(1);
@@ -139,6 +146,13 @@ test('日夜编辑器与跨标签同步', async ({ page, context, isMobile }, in
     }
     await editor.getByRole('button', { name: '保存', exact: true }).click();
     await expect(otherTrigger).toHaveAttribute('data-configured', 'true');
+    if (!isMobile) {
+      const viewport = page.viewportSize()!;
+      await page.setViewportSize({ ...viewport, width: 901 });
+      await expect(trigger).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(901);
+      await page.setViewportSize(viewport);
+    }
   }
   await otherTrigger.click();
   await expect(other.getByRole('textbox', { name: '长期指令内容', exact: true })).toHaveValue(instructions);

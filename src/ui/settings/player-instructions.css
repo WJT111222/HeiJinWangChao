@@ -32,6 +32,10 @@
   line-height: 1.6;
 }
 
+:root[data-appearance='day'] .player-instructions-actions > .primary {
+  color: #fffaf0;
+}
+
 .player-instructions-actions > button:first-child {
   margin-inline-end: auto;
 }
