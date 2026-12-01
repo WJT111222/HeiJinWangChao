@@ -56,13 +56,11 @@ test.beforeEach(async ({ context }) => {
 
 test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保留', async ({ page, isMobile }, info) => {
   await page.goto('/');
-  if (!isMobile) {
-    await page.getByRole('button', { name: '设置', exact: true }).first().click();
-    await page.getByRole('button', { name: '外观与提示音', exact: true }).click();
-    await page.getByRole('radio', { name: /日间/ }).check();
-    await expect(page.locator('html')).toHaveAttribute('data-appearance', 'day');
-    await page.keyboard.press('Escape');
-  }
+  await page.getByRole('button', { name: '设置', exact: true }).first().click();
+  await page.getByRole('button', { name: '外观与提示音', exact: true }).click();
+  await page.getByRole('radio', { name: isMobile ? /夜间/ : /日间/ }).check();
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', isMobile ? 'night' : 'day');
+  await page.keyboard.press('Escape');
   const requests: string[] = [];
   page.on('request', request => { if (/\.mp3(?:\?|$)/.test(request.url())) requests.push(request.url()); });
   await openMusic(page);
@@ -171,4 +169,32 @@ test('按开局城市使用配乐，关闭设置不中断，跨标签只播放�
   // The second tab updated the shared preference. Restore automatic mode and verify the exact home mapping.
   await page.getByLabel('播放模式').selectOption('city');
   await expect(now(page)).toHaveText('Quest For Truth');
+});
+
+test('浏览器需要额外播放手势时，使用同一个已加载的音轨重试', async ({ page }) => {
+  await page.goto('/');
+  await openMusic(page);
+  await page.getByLabel('导入音乐').setInputFiles(wave('授权音轨.wav', 310));
+  await expect(page.getByText('已导入 1 首。')).toBeVisible();
+  await page.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    let first = true;
+    HTMLMediaElement.prototype.play = function () {
+      if (first && this.src.startsWith('blob:')) {
+        first = false;
+        return Promise.reject(new DOMException('需要手势', 'NotAllowedError'));
+      }
+      return play.call(this);
+    };
+  });
+  await page.getByRole('button', { name: '试听 授权音轨', exact: true }).click();
+  await expect(playState(page).getByRole('status')).toContainText('点击「播放」');
+  const count = () => page.evaluate(() => {
+    const win = window as typeof window & { observedAudio: HTMLAudioElement[] };
+    return win.observedAudio.length;
+  });
+  const loaded = await count();
+  await playState(page).getByRole('button', { name: '播放', exact: true }).click();
+  await expect.poll(async () => (await audioNodes(page))[0]?.time ?? 0).toBeGreaterThan(0);
+  expect(await count()).toBe(loaded);
 });

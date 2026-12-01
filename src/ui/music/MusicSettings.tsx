@@ -12,7 +12,7 @@ export function MusicSettings() {
   const player = useMusicPlayer();
   const state = useMusicSnapshot(player);
   const { preferences, library, scene } = state;
-  const selectedId = state.id ?? player.target();
+  const selectedId = state.playing ? state.id ?? player.target() : player.target() ?? state.id;
   const official = officialMusic.find(track => track.id === selectedId);
   const current = official ?? library.find(track => track.id === selectedId);
   const playlist = preferences.playlists.find(item => item.id === preferences.playlist);
@@ -84,7 +84,7 @@ export function MusicSettings() {
       <section className="music-player" aria-label="背景音乐播放器">
         <div className="music-now">
           <div>
-            <span className="music-label">{state.preview ? '试听中' : scene.label + ' · 背景音乐'}</span>
+            <span className="music-label">{state.preview ? '试听中' : preferences.mode === 'city' ? scene.label + ' · 背景音乐' : preferences.mode === 'fixed' ? '指定曲目' : '个人音乐库'}</span>
             <h4 data-testid="music-now-playing">{current?.title ?? '暂无曲目'}</h4>
             {official && <p>{official.artist}</p>}
           </div>
@@ -104,8 +104,8 @@ export function MusicSettings() {
           <button type="button" disabled={!queue.length} onClick={() => player.step(1)}>下一首</button>
           {state.preview && <button type="button" onClick={() => player.stopAudition()}>结束试听</button>}
         </div>
-        <label className="music-volume"><span>背景音量</span><input type="range" aria-label="背景音量" min={0} max={100} value={Math.round(preferences.volume * 100)}
-          onInput={event => player.change({ volume: Number(event.target.value) / 100 })}/><output>{Math.round(preferences.volume * 100)}%</output></label>
+        <div className="music-volume"><span>背景音量</span><input type="range" aria-label="背景音量" min={0} max={100} value={Math.round(preferences.volume * 100)}
+          onInput={event => player.change({ volume: Number(event.target.value) / 100 })}/><output>{Math.round(preferences.volume * 100)}%</output></div>
         {state.notice && <p role="status">{state.notice}</p>}
         {!state.owned && preferences.enabled && !state.notice && <p className="muted">仅在一个标签页播放。可切回播放中的页面或关闭该页面。</p>}
       </section>

@@ -257,14 +257,16 @@ export class MusicPlayer {
     }
     if (this.pending === id) return;
     this.pending = id;
-    this.disposeAudio(this.candidate);
-    this.candidate = undefined;
+    if (this.candidate?.id !== id) {
+      this.disposeAudio(this.candidate);
+      this.candidate = undefined;
+    }
     void this.load(id, ++this.sequence);
   }
 
   private async load(id: string, sequence: number) {
     const valid = () => this.running && sequence === this.sequence;
-    let target = this.foreground?.id === id ? this.foreground : undefined;
+    let target = this.foreground?.id === id ? this.foreground : this.candidate;
     try {
       if (!target) {
         const track = officialMusic.find(item => item.id === id);
@@ -298,10 +300,17 @@ export class MusicPlayer {
         duration: Number.isFinite(target.node.duration) ? target.node.duration : 0, notice: undefined });
     } catch (error) {
       if (!valid()) return;
-      if (target !== this.foreground) this.disposeAudio(target);
-      this.candidate = undefined;
-      this.update({ notice: error instanceof DOMException && error.name === 'NotAllowedError'
-        ? '浏览器等待播放授权，点击「播放」即可。' : '音乐暂时无法播放，请重试或选择另一首。' });
+      if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        // Safari can require another gesture after an asynchronous Blob read. Keep that
+        // media element so the next Play action can call play() within the gesture.
+        this.clearFade();
+        this.foreground?.node.pause();
+        this.update({ playing: false, notice: '浏览器等待播放授权，点击「播放」即可。' });
+      } else {
+        if (target !== this.foreground) this.disposeAudio(target);
+        this.candidate = undefined;
+        this.update({ notice: '音乐暂时无法播放，请重试或选择另一首。' });
+      }
     } finally {
       if (valid()) this.pending = undefined;
     }
