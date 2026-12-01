@@ -97,12 +97,13 @@ export async function buildStagePreviews(input: Omit<ComposeInput, 'stage'>, con
           const messages = await previewStoryMessages(captured, prompt, type, !!preset && !usesSpreset(preset));
           // Hooks may clone or change messages. Label exact matches only; preserve the final order.
           const sources = new Map<string, string[]>();
-          prompt.messages.forEach((message, index) => {
+          const references = new Map(prompt.messages.map((message, index) => [message, prompt.messageSources[index]]));
+          for (const [message, ids] of references) {
             const key = JSON.stringify(message);
-            sources.set(key, sources.has(key) ? [] : prompt.messageSources[index]);
-          });
+            sources.set(key, sources.has(key) ? [] : ids);
+          }
           prompt.messages = messages;
-          prompt.messageSources = messages.map(message => sources.get(JSON.stringify(message)) ?? []);
+          prompt.messageSources = messages.map(message => references.get(message) ?? sources.get(JSON.stringify(message)) ?? []);
         }
         return [stage, { ok: true, prompt, route, statistics: contextStatistics(prompt.messages) }];
       } catch (error) {

@@ -358,6 +358,7 @@ export function PromptInspector({
   }
   useEffect(() => {
     if (page === 'assembled') void assemble(true);
+    else setBusy(false);
     return () => { generation.current++; };
     // Only a new saved basis triggers reassembly; progress and selected stage reuse the result.
   }, [page, currentSaveId, currentRevision, savedSettings, overrides, worldbookRevision, presetOwnsWriting, presetConfiguration]);
@@ -589,7 +590,7 @@ export function PromptInspector({
                       <button className="pm-open" onClick={() => openModule(item.id)}>
                         <span className="pm-text">
                           <strong>{item.title}</strong>
-                          <small>{meta(item)}{editablePrompt(item) && ' · ' + label(item.id)}</small>
+                          <small>{editablePrompt(item) && label(item.id) + ' · '}{meta(item)}</small>
                         </span>
                         <span className="pm-view" aria-hidden="true">
                           查看
@@ -1054,7 +1055,7 @@ export function PromptInspector({
                     <ol>
                       {actual.scope?.modules.map((item) => (
                         <li key={item.id}>
-                          {item.order} · {item.id} · {item.role} · {item.characters} 字符 · 估算 ≈{' '}
+                          {item.order} · {item.id}{item.customized ? ' · 已自定义' : ''} · {item.role} · {item.characters} 字符 · 估算 ≈{' '}
                           {item.estimatedTokens} Token
                         </li>
                       ))}

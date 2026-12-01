@@ -1,0 +1,99 @@
+模块 ID	标题	官方资源路径	阶段或功能入口	消息角色	激活条件	排序
+shared.01_agency	玩家自主权与因果	shared/01_agency.md	story,entities,variables,world	system	always	固定
+shared.02_knowledge	信息域和保密分层	shared/02_knowledge.md	story,entities,variables,world	system	always	固定
+shared.03_time_events	统一时间与事件预检	shared/03_time_events.md	story,entities,variables,world	system	always	固定
+shared.04_state_authority	状态真值与执行边界（文本变量）	shared/04_state_authority.md	story,entities,variables,world	system	always	固定
+shared.05_context_protocol	上下文容器与可信度（文本变量）	shared/05_context_protocol.md	story,entities,variables,world	system	always	固定
+shared.06_story_output	正文输出协议（标签与JSON规划）	shared/06_story_output.md	story	system	always	固定
+shared.07_command_output	变量更新输出协议（文本变量）	shared/07_command_output.md	variables	system	always	固定
+shared.08_world_output	动态世界输出协议（严格JSON）	shared/08_world_output.md	world	system	always	固定
+stages.opening.story	开局正文生成主提示词	stages/opening/story.md	story	system	always	固定
+stages.opening.variables	开局变量初始化主提示词（文本变量）	stages/opening/variables.md	variables	system	always	固定
+stages.opening.world	开局动态世界初始化主提示词	stages/opening/world.md	world	system	always	固定
+stages.regular.story	普通回合正文主提示词	stages/regular/story.md	story	system	always	固定
+stages.regular.variables	普通回合变量更新主提示词（文本变量）	stages/regular/variables.md	variables	system	always	固定
+stages.regular.world	普通回合动态世界主提示词	stages/regular/world.md	world	system	always	固定
+shared.moment_actions	主角待结算朋友圈	shared/moment_actions.md	story,entities,variables,world	system	phone-moment-actions	固定
+shared.phone_moments	场外与网络 · 朋友圈	shared/phone_moments.md	world	system	phone-moments	固定
+shared.10_world_difficulty_hardcore	剧情难度：硬核 · 场外反制	shared/10_world_difficulty_hardcore.md	world	system	setting	固定
+variableGroups.protagonist.init	主角｜初始化（文本变量）	variableGroups/protagonist/init.md	variables	system	relevant-domain	固定
+variableGroups.protagonist.update	主角｜常规更新（文本变量）	variableGroups/protagonist/update.md	variables	system	relevant-domain	固定
+variableGroups.protagonist.offscreen	主角｜场外规则	variableGroups/protagonist/offscreen.md	world	system	relevant-domain	固定
+variableGroups.npc_ordinary.init	普通NPC｜初始化（文本变量）	variableGroups/npc_ordinary/init.md	entities	system	relevant-domain	固定
+variableGroups.npc_ordinary.update	普通NPC｜常规更新（文本变量）	variableGroups/npc_ordinary/update.md	entities	system	relevant-domain	固定
+variableGroups.npc_ordinary.offscreen	普通NPC｜场外规则	variableGroups/npc_ordinary/offscreen.md	world	system	relevant-domain	固定
+variableGroups.npc_special.init	特殊NPC｜初始化（文本变量）	variableGroups/npc_special/init.md	entities	system	relevant-domain	固定
+variableGroups.npc_special.update	特殊NPC｜常规更新（文本变量）	variableGroups/npc_special/update.md	entities	system	relevant-domain	固定
+variableGroups.npc_special.offscreen	特殊NPC｜场外规则	variableGroups/npc_special/offscreen.md	world	system	relevant-domain	固定
+variableGroups.items.init	重要物品｜初始化（文本变量）	variableGroups/items/init.md	variables	system	relevant-domain	固定
+variableGroups.items.update	重要物品｜常规更新（文本变量）	variableGroups/items/update.md	variables	system	relevant-domain	固定
+variableGroups.items.offscreen	重要物品｜场外规则	variableGroups/items/offscreen.md	world	system	relevant-domain	固定
+variableGroups.economy.init	经济与资产｜初始化（文本变量）	variableGroups/economy/init.md	variables	system	relevant-domain	固定
+variableGroups.economy.update	经济与资产｜常规更新（文本变量）	variableGroups/economy/update.md	variables	system	relevant-domain	固定
+variableGroups.economy.offscreen	经济与资产｜场外规则	variableGroups/economy/offscreen.md	world	system	relevant-domain	固定
+variableGroups.org_gang.init.world	黑帮势力｜初始化	variableGroups/org_gang/init_world.md	world	system	relevant-domain	固定
+variableGroups.org_gang.update	黑帮势力｜常规更新（文本变量）	variableGroups/org_gang/update.md	entities,variables	system	relevant-domain	固定
+variableGroups.org_gang.offscreen	黑帮势力｜场外规则	variableGroups/org_gang/offscreen.md	world	system	relevant-domain	固定
+variableGroups.org_government.init.world	官方势力｜初始化	variableGroups/org_government/init_world.md	world	system	relevant-domain	固定
+variableGroups.org_government.update	官方势力｜常规更新（文本变量）	variableGroups/org_government/update.md	entities,variables	system	relevant-domain	固定
+variableGroups.org_government.offscreen	官方势力｜场外规则	variableGroups/org_government/offscreen.md	world	system	relevant-domain	固定
+variableGroups.org_civil.init.world	民间组织｜初始化	variableGroups/org_civil/init_world.md	world	system	relevant-domain	固定
+variableGroups.org_civil.update	民间组织｜常规更新（文本变量）	variableGroups/org_civil/update.md	entities,variables	system	relevant-domain	固定
+variableGroups.org_civil.offscreen	民间组织｜场外规则	variableGroups/org_civil/offscreen.md	world	system	relevant-domain	固定
+variableGroups.org_business.init.world	企业与资本势力｜初始化	variableGroups/org_business/init_world.md	world	system	relevant-domain	固定
+variableGroups.org_business.update	企业与资本势力｜常规更新（文本变量）	variableGroups/org_business/update.md	entities,variables	system	relevant-domain	固定
+variableGroups.org_business.offscreen	企业与资本势力｜场外规则	variableGroups/org_business/offscreen.md	world	system	relevant-domain	固定
+writing.perspective_first	人称：第一人称	writing/perspective_first.md	story	system	setting	固定
+writing.perspective_second	人称：第二人称	writing/perspective_second.md	story	system	setting	固定
+writing.perspective_third	人称：第三人称	writing/perspective_third.md	story	system	setting	固定
+writing.style_general	剧情风格：一般	writing/style_general.md	story	system	setting	固定
+writing.style_jianghu	剧情风格：江湖义气	writing/style_jianghu.md	story	system	setting	固定
+writing.style_noir	剧情风格：冷硬黑色	writing/style_noir.md	story	system	setting	固定
+writing.style_power	剧情风格：权谋暗流	writing/style_power.md	story	system	setting	固定
+writing.style_docu	剧情风格：纪实白描	writing/style_docu.md	story	system	setting	固定
+writing.style_shuang	剧情风格：快意爽文	writing/style_shuang.md	story	system	setting	固定
+writing.style_absurd	剧情风格：荒诞喜剧	writing/style_absurd.md	story	system	setting	固定
+writing.min_length	正文篇幅（硬性最低 + 建议上限）	writing/min_length.md	story	system	always	固定
+writing.no_control	防抢话 NoControl（可开关增强版）	writing/no_control.md	story	system	setting	同组
+writing.natural_prose	自然文风修复（黑金王朝适配稿）	writing/natural_prose.md	story	system	setting	同组
+writing.action_options	行动选项（开启时3～5条）	writing/action_options.md	story	system	setting	同组
+writing.real_world	真实世界模式协议（开启时）	writing/real_world.md	story	system	setting	同组
+memory.short_to_medium	短期→中期记忆压缩	memory/short_to_medium.md	memory	system	memory-task	固定
+memory.medium_to_long	中期→长期记忆压缩	memory/medium_to_long.md	memory	system	memory-task	固定
+memory.npc_summarize	NPC独立记忆总结	memory/npc_summarize.md	memory	system	memory-task	固定
+memory.recall_select	历史剧情回忆检索辅助	memory/recall_select.md	memory	system	memory-task	固定
+memory.timeline_entry	重大结案事件历史时间轴条目整理	memory/timeline_entry.md	memory	system	memory-task	固定
+shared.09_dialogue_labels	正文旁白／人物对白标记协议	shared/09_dialogue_labels.md	story	system	always	固定
+phone.blackbook_refresh	小黑书手动刷新	phone/blackbook_refresh.md	phone-action	system	phone-action	固定
+identity.fusheng	万界叙事官·浮生	identity/fusheng.md	story	system	always	固定
+worldbooks.heijin.worldview	黑金王朝·世界观 V2.0	worldbooks/heijin/01_worldview.md	story,entities,variables,world	system	main-worldbook	固定
+worldbooks.heijin.modern_underworld	现代现实基本逻辑与地下社会生态 V2.0	worldbooks/heijin/02_modern_underworld.md	story,entities,variables,world	system	main-worldbook	固定
+writing.conflict_pacing	现代现实冲突节奏	writing/conflict_pacing.md	story	system	always	同组
+writing.emotion_guard	人物情绪真实性	writing/emotion_guard.md	story	system	always	同组
+writing.action_feasibility	现实行动可行性	writing/action_feasibility.md	story	system	always	同组
+writing.difficulty_standard	剧情难度：标准（防口胡）	writing/difficulty_standard.md	story	system	setting	固定
+writing.difficulty_hardcore	剧情难度：硬核	writing/difficulty_hardcore.md	story	system	setting	固定
+writing.nsfw	成人题材常驻规则（用户手动适配版，非原版逐字移植）	writing/nsfw.md	story	system	always	固定
+writing.intimacy_boundaries	人物亲密与自愿边界（关系发展审阅版）	writing/intimacy_boundaries.md	story	system	always	固定
+compatibility.cot_format_ack	原创完整格式确认历史（不依赖尾部预填充）	compatibility/cot_format_ack.md	story	assistant	protocol-compatibility	固定
+planning.opening	开局原创叙事规划（Step 0–8）	planning/opening.md	story	system	always	固定
+planning.regular	普通回合原创叙事规划（Step 0–14）	planning/regular.md	story	system	always	固定
+variableGroups.org_gang.init	黑帮势力｜初始化（文本变量）	variableGroups/org_gang/init.md	entities,variables	system	relevant-domain	固定
+variableGroups.org_government.init	官方势力｜初始化（文本变量）	variableGroups/org_government/init.md	entities,variables	system	relevant-domain	固定
+variableGroups.org_civil.init	民间组织｜初始化（文本变量）	variableGroups/org_civil/init.md	entities,variables	system	relevant-domain	固定
+variableGroups.org_business.init	企业与资本势力｜初始化（文本变量）	variableGroups/org_business/init.md	entities,variables	system	relevant-domain	固定
+creation.appearance	创角外貌补全	creation/appearance.md	creation-action	system	creation-action	固定
+creation.personality	创角性格补全	creation/personality.md	creation-action	system	creation-action	固定
+creation.profession	创角职业资料补全	creation/profession.md	creation-action	system	creation-action	固定
+creation.background	创角人物背景补全	creation/background.md	creation-action	system	creation-action	固定
+creation.city	创角开局城市介绍补全	creation/city.md	creation-action	system	creation-action	固定
+theater.novel	王朝小剧场创作	theater/novel.md	theater	system	always	固定
+stages.opening.entities	人物与实体	stages/opening/entities.md	entities	system	always	固定
+stages.regular.entities	人物与实体	stages/regular/entities.md	entities	system	always	固定
+shared.entity_output	人物与实体输出规则	shared/entity_output.md	entities	system	always	固定
+shared.history_output	回顾往事输出规则	shared/history_output.md	world	system	history-recording	固定
+creation.worldview	冒险模式城市世界观	creation/worldview.md	creation-action	system	creation-action	固定
+adventure.story	冒险模式 · 叙事认知	adventure/story.md	story	system	adventure-mode	固定
+adventure.entities	冒险模式 · 城市规划与实体	adventure/entities.md	entities	system	adventure-mode	固定
+adventure.variables	冒险模式 · 现场联动	adventure/variables.md	variables	system	adventure-mode	固定
+adventure.world	冒险模式 · 世界演化	adventure/world.md	world	system	adventure-mode	固定

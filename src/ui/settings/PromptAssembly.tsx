@@ -30,9 +30,10 @@ export function PromptAssembly({ result, onEdit, onLongTerm, onCopy }: {
           (message.content.startsWith('<MAIN_WORLDBOOK>') || message.content.startsWith('<PLAYER_WORLDBOOK>') ? '玩家世界书' :
             message.content.startsWith('<GAME_CONTEXT>') ? '当前存档、人物、记忆与剧情' : '运行时消息');
         const size = estimateTokens(message.content);
+        const own = items.length === 1 && modules.find(record => record.id === items[0].id)?.customized;
         return <li key={index} data-prompt-sources={sources.join(' ')}>
           <details>
-            <summary><span>{message.role}</span> {name} <small>{Array.from(message.content).length.toLocaleString()} 字符 · 约 {size.estimatedTokens.toLocaleString()} Token</small></summary>
+            <summary><span>{message.role}</span> {name} <small>{items.length === 1 && (own ? '已自定义 · ' : '官方默认 · ')}{Array.from(message.content).length.toLocaleString()} 字符 · 约 {size.estimatedTokens.toLocaleString()} Token</small></summary>
             {items.map(item => <button type="button" key={item.id} onClick={() => onEdit(item.id)}>
               编辑{item.title} · {modules.find(record => record.id === item.id)?.customized ? '已自定义' : '官方默认'}
             </button>)}

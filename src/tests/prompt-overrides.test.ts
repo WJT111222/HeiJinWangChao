@@ -192,7 +192,8 @@ it('同一请求输入的 HTTP 正文对照只替换一个模块', async () => {
     rows.push(JSON.parse(String(request?.body)).messages);
     return Response.json({}, { status: 400 });
   });
-  for (const override of [{}, { [identity]: custom }]) {
+  const variants: Record<string, string>[] = [{}, { [identity]: custom }];
+  for (const override of variants) {
     savePromptOverrides(override);
     const count = rows.length;
     await runStageRequest(input, config, vault, { stream: false, presetSelection: null }, client).catch(error => {
@@ -211,4 +212,46 @@ it('同一请求输入的 HTTP 正文对照只替换一个模块', async () => {
       module:identity, before:rows[0][0], after:rows[1][0], unchangedMessages:rows[0].length - 1,
     }, null, 2) + '\n');
   }
+});
+
+it('冒险模式实际请求分别读取已冻结和新捕获的内置世界书', async () => {
+  const { config, vault } = settings();
+  const opened = await WorldbookLibrary.open();
+  if (!opened.ok) throw Error('fixture worldbooks');
+  const lib = opened.library;
+  const input = { ...talentPromptInput('story', 'opening'), orderPreferences: {} };
+  input.state.playMode = { kind:'adventure', cityWorldview:'合成的山城渡口' };
+  const packets: { role:string; content:string }[][] = [];
+  const client = new AiClient(async (_url, request) => {
+    packets.push(JSON.parse(String(request?.body)).messages);
+    return Response.json({}, { status: 400 });
+  });
+  const frozenText = '冻结的主世界书原文。{{playerName}}';
+  const latestText = '新回合的主世界书原文。{{playerName}}';
+  const playerPlan = '由玩家编写的冒险开局规划。保留 {{陌生占位}}。';
+  try {
+    savePromptOverrides({ [worldbook]:frozenText, ['planning.opening']:playerPlan });
+    const source = await lib.captureWorldview(input.state.saveId, 'fixture', 'before');
+    savePromptOverrides({ [worldbook]:latestText, ['planning.opening']:playerPlan });
+    const current = await lib.worldview();
+    for (const worldview of [await restoreWorldview(input.state.saveId, 'fixture', 'before', await worldviewDigest(source)), current]) {
+      const count = packets.length;
+      await runStageRequest({ ...input, worldview }, config, vault, { stream:false, presetSelection:null }, client).catch(error => {
+        if (packets.length === count) throw error;
+      });
+    }
+    const player = input.state.protagonist.name;
+    const worldbookMessages = [frozenText,latestText].map((text,index) => packets[index].find(message => message.content === text.replace('{{playerName}}',player)));
+    expect(worldbookMessages.map(message => message?.role)).toEqual(['system','system']);
+    expect(packets[0].some(message => message.content.includes('新回合的主世界书原文'))).toBe(false);
+    expect(packets.every(packet => packet.some(message => message.content === playerPlan))).toBe(true);
+    if (process.env.PROMPT_V2_WORLD_EVIDENCE) {
+      const { writeFile } = await import('node:fs/promises');
+      await writeFile(process.env.PROMPT_V2_WORLD_EVIDENCE, JSON.stringify({
+        fixture:'冒险模式合成开局及 Mock HTTP',
+        officialWorldbook:worldbook, frozen:worldbookMessages[0], nextCapture:worldbookMessages[1],
+        authoredAdventurePlanning:packets[1].find(message => message.content === playerPlan),
+      }, null, 2) + '\n');
+    }
+  } finally { lib.close(); }
 });

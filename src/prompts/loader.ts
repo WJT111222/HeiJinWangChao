@@ -1,4 +1,4 @@
-import { promptOverride, promptOverrides } from "./overrides";
+import { promptOverride, promptOverrides } from './overrides';
 import { promptManifest } from './manifest';
 import { AiError } from '../services/ai/errors';
 const resources = import.meta.glob('../../prompts/**/*.{md,txt,json}', {
