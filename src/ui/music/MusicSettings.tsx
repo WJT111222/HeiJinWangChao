@@ -146,7 +146,10 @@ export function MusicSettings() {
         <h4 id="music-library-title">个人音乐库</h4>
         <p className="muted">音乐文件与歌单保存在本机浏览器。</p>
         <label className="music-upload">导入音乐<input type="file" multiple accept="audio/*,.mp3,.ogg,.opus,.m4a,.aac,.wav,.flac,.weba" disabled={importing}
-          onChange={event => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ''; void importFiles(files); }}/></label>
+          onChange={event => {
+            const input = event.currentTarget;
+            void importFiles(Array.from(input.files ?? [])).finally(() => { input.value = ''; });
+          }}/></label>
         {(importing || status || state.libraryError) && <p role="status">{importing ? '正在导入音乐…' : state.libraryError ?? status}</p>}
         {!library.length && <p className="muted">还没有本地曲目。</p>}
         <ul className="music-track-list">{library.map(track => <LibraryTrack key={track.id} track={track}

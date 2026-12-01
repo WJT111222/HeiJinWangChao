@@ -36,8 +36,9 @@ export async function addTrack(file: File) {
     id: 'local-' + crypto.randomUUID(), filename: file.name,
     title: i > 0 ? file.name.slice(0, i) : file.name, added: Date.now(),
   };
+  const blob = file.slice(0, file.size, file.type);
   await withMusicLibrary([metadata, audio], 'readwrite', async tx => {
-    await Promise.all([request(tx.objectStore(metadata).add(track)), request(tx.objectStore(audio).add(file, track.id))]);
+    await Promise.all([request(tx.objectStore(metadata).add(track)), request(tx.objectStore(audio).add(blob, track.id))]);
   });
 }
 
