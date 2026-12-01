@@ -1,3 +1,4 @@
+import { MusicHeaderActions } from '../music/MusicToggle';
 import type { ContinuationRoute } from '../../services/ai/corsRelay';
 import { canRelayLegacyStory, prepareLegacyContinuation } from '../../workflows/legacyContinuation';
 import { readDocument } from '../../services/local/documents';
@@ -939,7 +940,7 @@ export function GameScreen({
         }
       }}>
       <CityAtmosphere state={state} />
-      {compactSidebars?<MobileCityBar state={state} mini={mobileMini} onStatus={()=>setMobileStatusOpen(true)}/>:<CityBar state={state} phone={phoneButton(false)} />}
+      {compactSidebars?<MobileCityBar state={state} mini={mobileMini} onStatus={()=>setMobileStatusOpen(true)}/>:<CityBar state={state} phone={phoneButton(false)} actions={<MusicHeaderActions onSettings={onOpenSettings}/>} />}
       {!compactSidebars&&<PlayerStatus state={state} equipment={equipment} activePanel={compactSidebars || desktopSettings || panel === '手机' ? undefined : panel} onProfile={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined); setPanel(desktopArchive === '人物档案' ? undefined : '人物档案'); })} onEconomy={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined);setPanel(desktopArchive === '经济与资产' ? undefined : '经济与资产'); })} />}
       <section inert={Boolean(desktopArchive || desktopSettings || theaterActive)} className="story-column" aria-label="剧情与行动">
         <div

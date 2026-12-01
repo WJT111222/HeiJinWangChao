@@ -19,7 +19,7 @@ type Props = {
   repository?: SaveRepository; hasDraft: boolean; notice: string; listError: string; storageOpenNotice?: ReactNode; notices: ReactNode;
   deletion?: SaveSummary; onVoidShown: () => void;
   onCreate: () => void; onOpen: (id:string) => void; onSelect: (id:string) => void;
-  onDelete: (save:SaveSummary) => void; onSettings: () => void; onRefresh: () => void;
+  onDelete: (save:SaveSummary) => void; onSettings: () => void; music?: ReactNode; onRefresh: () => void;
   /** 存档备份：导入、单份导出、票面状态与提醒；状态只存在本机。 */
   onHistory?: (saveId: string) => void; onImport?: () => void; onExport?: (save:SaveSummary) => void; backupExporting?: boolean;
   backupOf?: (save:SaveSummary) => BackupStatus|undefined; noticeAction?: ReactNode; backupReminder?: string;
@@ -63,7 +63,7 @@ function TicketActions({save,selected,repository,disabled,backupExporting=false,
 }
 
 export function MobileHomeScreen(props: Props) {
-  const {saves,active,loading,busy,blocked,repository,hasDraft,notice,listError,storageOpenNotice,deletion,onVoidShown,onCreate,onOpen,onSelect,onDelete,onSettings,onRefresh,notices,onHistory,onImport,onExport,backupExporting,backupOf,noticeAction,backupReminder}=props;
+  const {saves,active,loading,busy,blocked,repository,hasDraft,notice,listError,storageOpenNotice,deletion,onVoidShown,onCreate,onOpen,onSelect,onDelete,onSettings,music,onRefresh,notices,onHistory,onImport,onExport,backupExporting,backupOf,noticeAction,backupReminder}=props;
   const ordered=useMemo(()=>ticketOrder(saves,active),[saves,active]);
   const [currentKey,setCurrentKey]=useState(()=>ordered[0]?ticketKey(ordered[0]):BLANK);
   const [ghost,setGhost]=useState<{save:SaveSummary;index:number}>();
@@ -121,7 +121,7 @@ export function MobileHomeScreen(props: Props) {
     align();const observer=new ResizeObserver(align);observer.observe(node);return()=>observer.disconnect();
   },[sequence,loading]);
   return <main className="mobile-home" aria-label="游戏首页与存档馆" data-city={city?.key??'neutral'} style={{'--tint':city?.tint??'#c9a961'} as CSSProperties}>
-    <header className="mh-top"><span className="mh-seal" aria-hidden="true">黑</span><span className="mh-brand">黑金王朝<small>HEIJINWANGCHAO</small></span><span className="mh-spacer"/><button data-settings-open onClick={onSettings}>设置</button><span className="mh-version">{PRODUCT_VERSION}</span></header>
+    <header className="mh-top"><span className="mh-seal" aria-hidden="true">黑</span><span className="mh-brand">黑金王朝<small>HEIJINWANGCHAO</small></span><span className="mh-spacer"/><button data-settings-open onClick={onSettings}>设置</button>{music}<span className="mh-version">{PRODUCT_VERSION}</span></header>
     <div className="mh-hero"><p>MODERN CITY / OPEN WORLD</p><h1>黑金王朝</h1><p>没有既定的终点，只有不断延续的人生。</p></div>
     <div className="mh-board" role="status" aria-live="polite" aria-label={`终点 ${board.dest}，时刻 ${board.time}，${board.status}`}><span className="mh-board-label">终点<b>DEST</b></span><Flaps text={board.dest.padEnd(3,'　')}/><Flaps text={board.time} mono/><span className={`mh-board-status ${board.tone}`}>{board.status}</span></div>
     <div className="mh-meta"><span>车票 <b>{String(saves.length).padStart(2,'0')}</b></span><span>本地保存 · 无需账号</span><span className="mh-spacer"/>{onImport&&<button className="mh-import" disabled={!repository||loading||busy||blocked} onClick={()=>{tear.reset();onImport();}}><span aria-hidden="true">⤓ </span>导入备份</button>}<button disabled={!repository||loading||busy} onClick={()=>{tear.reset();onRefresh();}}>刷新列表</button></div>

@@ -29,8 +29,8 @@ async function importAudio(page: Page, info: TestInfo, files: ReturnType<typeof 
   await expect(page.getByText(`已导入 ${files.length} 首。`)).toBeVisible();
 }
 
-async function openMusic(page: Page) {
-  const button = page.getByRole('button', { name: '设置', exact: true }).filter({ visible: true }).first();
+async function openMusic(page: Page, fromHeader = false) {
+  const button = page.getByRole('button', { name: fromHeader ? /^(?:设置|设置快捷入口)$/ : '设置', exact: true }).filter({ visible: true }).first();
   const menu = page.getByRole('button', { name: '打开游戏菜单' }).filter({ visible: true });
   await expect(button.or(menu).first()).toBeVisible();
   if (!await button.isVisible()) await menu.click();
@@ -88,6 +88,111 @@ const bundledTracks = [
   ['sanya', 'Ocean', 216],
   ['custom', 'One And Only', 134],
 ] as const;
+
+const shortcut = (page: Page) => page.locator('button.music-quick-button[aria-pressed]').filter({ visible: true });
+type Ramp = { from: number; to: number; milliseconds: number };
+
+async function observeRamps(page: Page, rejectFirst = false) {
+  await page.addInitScript(reject => {
+    const ramps: Ramp[] = [];
+    Object.assign(window, { observedMusicRamps: ramps });
+    const starts = new WeakMap<AudioParam, { value: number; time: number }>();
+    const set = AudioParam.prototype.setValueAtTime;
+    const ramp = AudioParam.prototype.linearRampToValueAtTime;
+    AudioParam.prototype.setValueAtTime = function (value, time) {
+      starts.set(this, { value, time });
+      return set.call(this, value, time);
+    };
+    AudioParam.prototype.linearRampToValueAtTime = function (value, time) {
+      const start = starts.get(this);
+      if (start) ramps.push({ from: start.value, to: value, milliseconds: Math.round((time - start.time) * 1000) });
+      return ramp.call(this, value, time);
+    };
+    if (reject) {
+      const play = HTMLMediaElement.prototype.play;
+      let first = true;
+      HTMLMediaElement.prototype.play = function () {
+        if (first) {
+          first = false;
+          return Promise.reject(new DOMException('测试浏览器播放手势限制', 'NotAllowedError'));
+        }
+        return play.call(this);
+      };
+    }
+  }, rejectFirst);
+}
+
+function ramps(page: Page) {
+  return page.evaluate(() => (window as Window & { observedMusicRamps?: Ramp[] }).observedMusicRamps ?? []);
+}
+
+test('首次拒播后成功播放才从零渐入，重开设置不重复渐入', async ({ page }) => {
+  await observeRamps(page, true);
+  await page.goto('/');
+  await openMusic(page);
+  await expect(playState(page).getByRole('status').filter({ hasText: '等待播放授权' })).toBeVisible();
+  expect(await ramps(page)).toEqual([]);
+  await playState(page).getByRole('button', { name: '播放', exact: true }).click();
+  await expect.poll(() => ramps(page)).toEqual([{ from: 0, to: 0.25, milliseconds: 3000 }]);
+  await expect.poll(async () => (await audioNodes(page))[0]?.time ?? 0).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await openMusic(page);
+  expect(await ramps(page)).toEqual([{ from: 0, to: 0.25, milliseconds: 3000 }]);
+});
+
+test('全局快捷开关在首页和创角共享设置，淡出后保留播放位置', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 700 });
+  await observeRamps(page);
+  await page.goto('/');
+  await openMusic(page);
+  await waitForPlayback(page, playState(page).getByRole('button', { name: '暂停', exact: true }));
+  const volume = page.getByRole('slider', { name: '背景音量' });
+  await volume.fill('39');
+  await expect(volume).toHaveValue('39');
+  await page.keyboard.press('Escape');
+  const toggle = shortcut(page);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => (await audioNodes(page))[0]?.time ?? 0).toBeGreaterThan(0.5);
+
+  const homeAudio = () => page.evaluate(() => {
+    const nodes = (window as Window & { observedAudio?: HTMLAudioElement[] }).observedAudio ?? [];
+    return nodes.map(node => ({ paused: node.paused, time: node.currentTime }));
+  });
+  const before = (await homeAudio())[0].time;
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(async () => (await ramps(page)).some(r => r.to === 0 && r.milliseconds === 220)).toBe(true);
+  await expect.poll(() => audioNodes(page)).toEqual([]);
+  const paused = (await homeAudio())[0].time;
+  expect(paused).toBeGreaterThanOrEqual(before);
+
+  await page.getByRole('button', { name: /开始新游戏/ }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/#create$/);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await openMusic(page, true);
+  const enabled = playState(page).getByRole('checkbox', { name: '背景音乐' });
+  await expect(enabled).not.toBeChecked();
+  await expect(volume).toHaveValue('39');
+  await expect.poll(() => homeAudio()).toEqual([{ paused: true, time: paused }]);
+  await page.keyboard.press('Escape');
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => (await homeAudio())[0]?.time ?? 0).toBeGreaterThan(paused);
+  expect(await homeAudio()).toHaveLength(1);
+  await expect.poll(async () => (await ramps(page)).some(r => r.from === 0 && r.to === 0.39 && r.milliseconds === 450)).toBe(true);
+  expect((await ramps(page)).filter(r => r.milliseconds === 3000)).toHaveLength(1);
+  await toggle.click();
+  await expect.poll(() => audioNodes(page)).toEqual([]);
+  await page.reload();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(await audioNodes(page)).toEqual([]);
+  await openMusic(page, true);
+  await enabled.check();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await waitForPlayback(page, playState(page).getByRole('button', { name: '暂停', exact: true }));
+  await expect(volume).toHaveValue('39');
+});
 
 test('官方曲库逐首实播并按需请求，主题曲循环回到起点', async ({ page }, info) => {
   const urls = new Set<string>();
@@ -229,6 +334,7 @@ test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保�
 });
 
 test('按开局城市使用配乐，关闭设置不中断，跨标签只播放一份', async ({ page, context }, info) => {
+  await observeRamps(page);
   await page.goto('/');
   await page.evaluate(async () => {
     const repoPath = '/src/services/storage/saveRepository.ts', fixturePath = '/src/tests/fixtures/game.ts';
@@ -241,16 +347,30 @@ test('按开局城市使用配乐，关闭设置不中断，跨标签只播放�
   await page.reload();
   await openMusic(page);
   await expect(now(page)).toHaveText('Quest For Truth');
+  await waitForPlayback(page, playState(page).getByRole('button', { name: '暂停', exact: true }));
   await page.keyboard.press('Escape');
+  const toggle = shortcut(page);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => audioNodes(page)).toEqual([]);
   await openStoredSave(page, '广州验收存档');
   await expect(page).toHaveURL(/#game\/music-guangzhou/);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(await audioNodes(page)).toEqual([]);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await openMusic(page);
   await expect(now(page)).toHaveText('Relaxing Acoustic Guitar - "School Buses"');
   await waitForPlayback(page, playState(page).getByRole('button', { name: '暂停', exact: true }));
   await expect.poll(async () => (await audioNodes(page)).some(node => node.time > 0 && /guangzhou[^/]*\.mp3/.test(node.src))).toBe(true);
+  await expect.poll(async () => (await ramps(page)).some(r => r.from === 0 && r.to === 0.25 && r.milliseconds === 450)).toBe(true);
+  const beforeSwitch = (await ramps(page)).length;
   await page.evaluate(() => { location.hash = ''; });
   await expect(page.locator('.mobile-home, .home-experience').first()).toBeVisible();
   await openMusic(page);
+  await expect(now(page)).toHaveText('Quest For Truth');
+  await expect.poll(async () => (await ramps(page)).slice(beforeSwitch)
+    .filter(r => r.milliseconds === 450).map(r => r.to)).toEqual([0.25, 0]);
   await importAudio(page, info, [wave('珠江音轨.wav', 260)]);
   await page.getByLabel('广州配乐').selectOption({ label: '珠江音轨' });
   await page.keyboard.press('Escape');

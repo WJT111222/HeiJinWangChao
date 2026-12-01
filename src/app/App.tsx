@@ -1,4 +1,5 @@
 import { MusicProvider } from '../ui/music/MusicProvider';
+import { MusicHeaderActions, MusicToggle } from '../ui/music/MusicToggle';
 import { authorizeHistoryStart } from '../ui/history/authorize';
 import {GlobalFeedback} from '../ui/GlobalFeedback';
 import { canAcceptNpcView } from '../ui/game/npcManagement';
@@ -515,9 +516,11 @@ export function App() {
         <nav className="header-navigation" aria-label="主导航">
           <button onClick={() => navigate()}>游戏首页</button>
           <button onClick={() => openSettings()}>设置</button>
+          {!gameRoute && <MusicToggle/>}
           {gameRoute && <button onClick={() => navigate()}>切换存档</button>}
           <span className="version">{PRODUCT_VERSION}</span>
         </nav>
+        {gameRoute && <div className="mobile-game-top-actions"><MusicHeaderActions onSettings={() => openSettings()}/></div>}
         {gameRoute && <button ref={mobileMenuToggle} className="mobile-menu-toggle" aria-label="打开游戏菜单" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>☰</button>}
       </header>}
       {gameRoute && <div className="game-corner-brand" aria-label={`黑金王朝 ${PRODUCT_VERSION}`}>
@@ -551,6 +554,7 @@ export function App() {
           difficulty={settings.prompts.difficulty}
           busy={busy || !repository}
           onExit={() => navigate()}
+          topControls={<MusicHeaderActions onSettings={() => openSettings()}/>}
         />
       ) : route.startsWith('#game/') ? (
         loaded ? (
@@ -619,12 +623,12 @@ export function App() {
           hasDraft={hasDraft} notice={saveNotice} listError={databaseOpenError ?? listError} storageOpenNotice={storageOpenNotice} notices={<NoticeLinks onOpen={notices.open}/>}
           deletion={deletedTicket} onVoidShown={()=>setDeletedTicket(undefined)}
           onCreate={()=>{changeForm(form);navigate('create');}} onOpen={openSave} onSelect={selectSave}
-          onDelete={requestDelete} onSettings={()=>setSettingsOpen(true)} onRefresh={refreshSaves}/> :
+          onDelete={requestDelete} onSettings={()=>setSettingsOpen(true)} music={<MusicToggle/>} onRefresh={refreshSaves}/> :
         <HomeScreen count={saves.length} loading={homeLoading} canCreate={!!repository} storageOpenNotice={storageOpenNotice}
           active={active ? `${active.title} · 保存于 ${dateTime(active.updatedAt)}` : undefined}
           hasDraft={hasDraft} notice={saveNotice} notices={<NoticeLinks onOpen={notices.open} />}
           onCreate={() => { changeForm(form); navigate('create'); }} onContinue={() => active && openSave(active.saveId)}
-          onSettings={() => setSettingsOpen(true)} onRefresh={refreshSaves}
+          onSettings={() => setSettingsOpen(true)} music={<MusicToggle/>} onRefresh={refreshSaves}
           onImport={openImport} onExportAll={() => { setSaveNotice(''); setExportAllError(''); setExportAllOpen(true); }}
           exportAllDisabled={!readableSaves.length || backupExport.exporting} backupReminder={loading ? undefined : backupReminder}>
           {homeLoading ? <Empty>正在读取本地存档…</Empty> : databaseOpenError ? null : listError ? <p className="empty err">{listError}</p> : !saves.length ?

@@ -89,7 +89,7 @@ export function MusicSettings() {
             {official && <p>{official.artist}</p>}
           </div>
           <label className="toggle"><input type="checkbox" checked={preferences.enabled}
-            onChange={event => player.change({ enabled: event.target.checked })}/>背景音乐</label>
+            onChange={event => player.setEnabled(event.target.checked)}/>背景音乐</label>
         </div>
         <div className="music-progress">
           <span>{timeText(position)}</span>

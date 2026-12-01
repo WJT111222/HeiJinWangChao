@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useDesktopFeedback } from '../Feedback';
 import { Dialog } from '../Dialog';
 import { MiniCreationTicket, FullCreationTicket, TemplateChips, CreationReviewCard } from './MobileCreation';
@@ -36,6 +36,7 @@ export function CreationWizard({
   onCreate,
   busy,
   onExit,
+  topControls,
   timeoutSeconds,
   difficulty: savedDifficulty,
 }: {
@@ -45,6 +46,7 @@ export function CreationWizard({
   onCreate: (difficulty: StoryDifficulty) => void;
   busy: boolean;
   onExit: () => void;
+  topControls?: ReactNode;
   timeoutSeconds?: number;
   /** 设置里已保存的剧情难度；从未选过时第五步默认「标准」。 */
   difficulty?: StoryDifficulty;
@@ -596,10 +598,9 @@ export function CreationWizard({
       className={`creation-page${mobile?' mobile-creation':' desktop-creation'}`}
       style={{'--tint':mobile?(form.step>=3?creationCityVisual(form).tint:'#c9a961'):tint} as CSSProperties}>
       {mobile ? <>
-        <header className="creation-mobile-bar"><button type="button" disabled={busy} onClick={onExit}>‹ 首页</button><span><small>NEW LIFE</small>空白车票</span></header><MiniCreationTicket form={form} onPreview={()=>setPreview(true)}/>
+        <header className="creation-mobile-bar"><button type="button" disabled={busy} onClick={onExit}>‹ 首页</button><span><small>NEW LIFE</small>空白车票</span>{packs}{topControls}</header><MiniCreationTicket form={form} onPreview={()=>setPreview(true)}/>
         {heading}
         {stepNav}
-        {packs}
         {formElement}
       </> : <>
         <div className="creation-dossier-col">

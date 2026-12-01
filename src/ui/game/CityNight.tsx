@@ -18,7 +18,7 @@ export function CityAtmosphere({ state }: { state: GameState }) {
   </div>;
 }
 
-export function CityBar({ state, phone }: { state: GameState; phone?: ReactNode }) {
+export function CityBar({ state, phone, actions }: { state: GameState; phone?: ReactNode; actions?: ReactNode }) {
   const city = openingCityIdentity(state), atmo = deriveAtmosphere(state);
   const place = locationText(state.locations, state.protagonist.locationId);
   const calendar = state.openingTimePending ? undefined : chinaCalendar(state.worldClock);
@@ -31,6 +31,7 @@ export function CityBar({ state, phone }: { state: GameState; phone?: ReactNode 
       <div className="clock" title={`${date} ${clock}`}><time dateTime={calendar ? state.worldClock : undefined}>{clock}</time><div className="date"><span>{date}</span>{calendar && <span className="tod">{timeOfDayLabel(state)}</span>}</div></div>
       {phone}
       <SceneDetails weatherText={state.weatherText} environmentText={state.environmentText} weatherSeal={weatherSeals[atmo.weather]} />
+      {actions}
     </div>
   </header>;
 }

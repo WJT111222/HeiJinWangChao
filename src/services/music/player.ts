@@ -6,9 +6,13 @@ import { defaultMusic, musicKey, musicLibraryKey, readMusicPreferences, type Mus
 type PlayingAudio = {
   id: string; node: HTMLAudioElement; objectUrl?: string;
   source?: MediaElementAudioSourceNode; gain?: GainNode;
+  animation?: number;
+  ramp?: { start: number; end: number; from: number; to: number };
 };
 
 const fadeTime = 450;
+const firstFadeTime = 3000;
+const muteFadeTime = 220;
 export interface MusicSnapshot {
   preferences: MusicPreferences;
   scene: MusicScene;
@@ -33,11 +37,12 @@ export class MusicPlayer {
   private candidate?: PlayingAudio;
   private pending?: string;
   private context?: AudioContext;
-  private animation?: number;
+  private muteTimer?: number;
   private fadeFinish?: number;
   private sequence = 0;
   private running = false;
   private interacted = false;
+  private firstPlayback = true;
   private paused = false;
   private manual?: string;
   private ownership?: MusicOwnership;
@@ -60,7 +65,10 @@ export class MusicPlayer {
     this.ownership = new MusicOwnership(owned => {
       this.update({ owned });
       if (owned) this.reconcile();
-      else this.suspend();
+      else {
+        this.suspend();
+        if (!this.snapshot.preferences.enabled && !this.snapshot.preview) this.syncOwnership();
+      }
     });
     this.ownership.start();
     this.ownership.setEnabled(this.snapshot.preferences.enabled);
@@ -97,8 +105,13 @@ export class MusicPlayer {
     if (scene.id === this.snapshot.scene.id && scene.label === this.snapshot.scene.label) return;
     this.manual = undefined;
     this.update({ scene, preview: undefined });
-    this.ownership?.setEnabled(this.snapshot.preferences.enabled);
+    this.syncOwnership();
     this.reconcile();
+  }
+
+  setEnabled(enabled: boolean) {
+    if (enabled) this.engage();
+    this.change({ enabled });
   }
 
   change(patch: Partial<MusicPreferences>) {
@@ -112,14 +125,55 @@ export class MusicPlayer {
     const previous = this.snapshot.preferences;
     const newSource = previous.mode !== preferences.mode || previous.track !== preferences.track ||
       previous.playlist !== preferences.playlist;
+    const turningOff = previous.enabled && !preferences.enabled;
     if (newSource) this.manual = undefined;
-    this.update({ preferences, ...(newSource || !preferences.enabled ? { preview: undefined } : {}) });
-    this.ownership?.setEnabled(preferences.enabled || Boolean(this.snapshot.preview));
-    if (this.foreground) {
-      this.foreground.node.loop = preferences.order === 'single' && !this.snapshot.preview;
-      this.adjust(this.foreground, preferences.volume);
+    this.update({ preferences, ...(newSource || turningOff ? { preview: undefined } : {}) });
+    if (turningOff) {
+      this.fadeOutAndPause();
+      return;
     }
+    const unmuting = preferences.enabled && !previous.enabled;
+    const interruptingMute = unmuting && this.cancelMute();
+    if (unmuting) this.paused = false;
+    const track = this.foreground;
+    if (track) {
+      track.node.loop = preferences.order === 'single' && !this.snapshot.preview;
+      if (interruptingMute && track.id === this.target()) {
+        this.adjust(track, preferences.volume, fadeTime);
+      } else if (preferences.volume !== previous.volume && (preferences.enabled || this.snapshot.preview)) {
+        this.adjust(track, preferences.volume, Math.max(0, (track.ramp?.end ?? 0) - this.audioTime(track)));
+      }
+    }
+    this.syncOwnership();
     this.reconcile();
+  }
+
+  private syncOwnership() {
+    this.ownership?.setEnabled(this.snapshot.preferences.enabled || Boolean(this.snapshot.preview) || this.muteTimer !== undefined);
+  }
+
+  private fadeOutAndPause() {
+    this.cancelLoad();
+    const track = this.foreground;
+    if (!track || track.node.paused || !this.snapshot.owned) {
+      this.suspend();
+      this.syncOwnership();
+      return;
+    }
+    this.adjust(track, 0, muteFadeTime);
+    if (this.fading) this.adjust(this.fading, 0, muteFadeTime);
+    // Hold the existing playback lease until the last audible track has paused.
+    this.muteTimer = window.setTimeout(() => {
+      this.suspend();
+      this.syncOwnership();
+    }, muteFadeTime);
+  }
+
+  private cancelMute() {
+    if (this.muteTimer === undefined) return false;
+    window.clearTimeout(this.muteTimer);
+    this.muteTimer = undefined;
+    return true;
   }
 
   async refreshLibrary(notify = false) {
@@ -194,20 +248,23 @@ export class MusicPlayer {
   pause() {
     this.paused = true;
     this.suspend();
+    this.syncOwnership();
   }
 
   audition(id: string) {
     this.engage();
     this.paused = false;
+    const interruptingMute = this.cancelMute();
     this.update({ preview: id });
-    this.ownership?.setEnabled(true);
+    if (interruptingMute && this.foreground?.id === id) this.adjust(this.foreground, this.snapshot.preferences.volume, fadeTime);
+    this.syncOwnership();
     this.reconcile();
   }
 
   stopAudition() {
     if (!this.snapshot.preview) return;
     this.update({ preview: undefined });
-    this.ownership?.setEnabled(this.snapshot.preferences.enabled);
+    this.syncOwnership();
     this.reconcile();
   }
 
@@ -234,13 +291,21 @@ export class MusicPlayer {
     } catch { /* HTMLAudioElement remains available if the gain graph cannot start. */ }
   }
 
-  private suspend() {
+  private cancelLoad() {
     ++this.sequence;
     this.pending = undefined;
     this.disposeAudio(this.candidate);
     this.candidate = undefined;
+  }
+
+  private suspend() {
+    this.cancelLoad();
+    this.cancelMute();
     this.clearFade();
-    this.foreground?.node.pause();
+    if (this.foreground) {
+      this.adjust(this.foreground, 0);
+      this.foreground.node.pause();
+    }
     this.update({ playing: false });
   }
 
@@ -256,6 +321,10 @@ export class MusicPlayer {
       return;
     }
     if (this.pending === id) return;
+    if (!this.pending && this.foreground?.id === id && !this.foreground.node.paused && !this.foreground.node.ended) {
+      this.foreground.node.loop = this.snapshot.preferences.order === 'single' && !this.snapshot.preview;
+      return;
+    }
     this.pending = id;
     if (this.candidate?.id !== id) {
       this.disposeAudio(this.candidate);
@@ -288,14 +357,17 @@ export class MusicPlayer {
         this.candidate = target;
         this.adjust(target, 0);
       }
-      if (target.node.paused) await target.node.play();
+      const resuming = target.node.paused;
+      if (resuming) await target.node.play();
       if (!valid()) return;
       const previous = this.foreground;
       this.foreground = target;
       this.candidate = undefined;
       target.node.loop = this.snapshot.preferences.order === 'single' && !this.snapshot.preview;
-      if (previous !== target) this.crossfade(previous, target);
-      else this.adjust(target, this.snapshot.preferences.volume);
+      const startFade = this.firstPlayback ? firstFadeTime : fadeTime;
+      this.firstPlayback = false;
+      if (previous !== target) this.crossfade(previous, target, startFade);
+      else if (resuming) this.adjust(target, this.snapshot.preferences.volume, startFade);
       this.update({ id, playing: !target.node.paused, time: target.node.currentTime,
         duration: Number.isFinite(target.node.duration) ? target.node.duration : 0, notice: undefined });
     } catch (error) {
@@ -304,7 +376,10 @@ export class MusicPlayer {
         // Safari can require another gesture after an asynchronous Blob read. Keep that
         // media element so the next Play action can call play() within the gesture.
         this.clearFade();
-        this.foreground?.node.pause();
+        if (this.foreground) {
+          this.adjust(this.foreground, 0);
+          this.foreground.node.pause();
+        }
         this.update({ playing: false, notice: '浏览器等待播放授权，点击「播放」即可。' });
       } else {
         if (target !== this.foreground) this.disposeAudio(target);
@@ -339,8 +414,9 @@ export class MusicPlayer {
     node.onended = () => {
       if (this.foreground !== track) return;
       observe();
+      if (!this.snapshot.preferences.enabled && !this.snapshot.preview) return;
       if (this.snapshot.preview) this.stopAudition();
-      else if (this.snapshot.preferences.order !== 'single') this.step(1);
+      else if (this.snapshot.preferences.enabled && this.snapshot.preferences.order !== 'single') this.step(1);
     };
     node.onerror = () => {
       if (this.foreground === track) this.update({ playing: false, notice: '播放中断，请重试或选择另一首。' });
@@ -348,52 +424,58 @@ export class MusicPlayer {
     return track;
   }
 
-  private adjust(track: PlayingAudio, volume: number, delay = 0) {
-    if (track.gain && this.context) {
-      const gain = track.gain.gain, now = this.context.currentTime;
-      gain.cancelScheduledValues(now);
-      gain.setValueAtTime(gain.value, now);
-      if (delay) gain.linearRampToValueAtTime(volume, now + delay / 1000);
-      else gain.setValueAtTime(volume, now);
-    } else {
-      try { track.node.volume = volume; } catch { /* Hardware volume only on some devices. */ }
-    }
+  private audioTime(track: PlayingAudio) {
+    return track.gain && this.context ? this.context.currentTime * 1000 : performance.now();
   }
 
-  private crossfade(previous: PlayingAudio | undefined, current: PlayingAudio) {
-    this.clearFade();
-    this.fading = previous;
-    if (!previous || previous.node.paused) {
-      this.adjust(current, this.snapshot.preferences.volume, fadeTime);
-      this.clearFade();
+  private rampLevel(track: PlayingAudio, now: number) {
+    const ramp = track.ramp;
+    if (!ramp) return track.gain?.gain.value ?? track.node.volume;
+    const progress = ramp.end > ramp.start ? Math.min(1, Math.max(0, (now - ramp.start) / (ramp.end - ramp.start))) : 1;
+    return ramp.from + (ramp.to - ramp.from) * progress;
+  }
+
+  private adjust(track: PlayingAudio, volume: number, delay = 0) {
+    const start = this.audioTime(track);
+    const from = this.rampLevel(track, start);
+    track.ramp = { start, end: start + delay, from, to: volume };
+    if (track.gain) {
+      const parameter = track.gain.gain;
+      parameter.cancelScheduledValues(start / 1000);
+      parameter.setValueAtTime(delay ? from : volume, start / 1000);
+      if (delay) parameter.linearRampToValueAtTime(volume, (start + delay) / 1000);
       return;
     }
-    if (current.gain && previous.gain) {
-      this.adjust(current, this.snapshot.preferences.volume, fadeTime);
-      this.adjust(previous, 0, fadeTime);
-    } else {
-      const started = performance.now(), previousVolume = previous.node.volume;
-      const frame = (now: number) => {
-        const part = Math.min((now - started) / fadeTime, 1);
-        this.adjust(current, this.snapshot.preferences.volume * part);
-        this.adjust(previous, previousVolume * (1 - part));
-        if (part < 1) this.animation = requestAnimationFrame(frame);
-      };
-      this.animation = requestAnimationFrame(frame);
+    if (track.animation !== undefined) cancelAnimationFrame(track.animation);
+    const frame = () => {
+      const now = this.audioTime(track);
+      try { track.node.volume = this.rampLevel(track, now); } catch { /* Hardware volume only on some devices. */ }
+      track.animation = now < start + delay ? requestAnimationFrame(frame) : undefined;
+    };
+    frame();
+  }
+
+  private crossfade(previous: PlayingAudio | undefined, current: PlayingAudio, fadeIn: number) {
+    this.clearFade();
+    this.adjust(current, this.snapshot.preferences.volume, fadeIn);
+    if (!previous || previous.node.paused) {
+      this.disposeAudio(previous);
+      return;
     }
+    this.fading = previous;
+    this.adjust(previous, 0, fadeTime);
     this.fadeFinish = window.setTimeout(() => this.clearFade(), fadeTime + 40);
   }
 
   private clearFade() {
     window.clearTimeout(this.fadeFinish);
-    if (this.animation !== undefined) cancelAnimationFrame(this.animation);
-    this.animation = undefined;
     this.disposeAudio(this.fading);
     this.fading = undefined;
   }
 
   private disposeAudio(track?: PlayingAudio) {
     if (!track) return;
+    if (track.animation !== undefined) cancelAnimationFrame(track.animation);
     track.node.onplay = track.node.onpause = track.node.ontimeupdate = track.node.ondurationchange = track.node.onseeked = null;
     track.node.onended = track.node.onerror = null;
     track.node.pause();
