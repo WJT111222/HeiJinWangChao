@@ -9,9 +9,10 @@ const head = '<thinking>保持当前行动连续。</thinking>\n<正文>第一�
 const tail = '老周蹲在缆桩边上，烟头一明一灭。</正文>\n<短期记忆>码头见老周。</短期记忆>\n<变量规划>[]</变量规划>';
 const fresh = '<thinking>重新开始。</thinking>\n<正文>第二种写法：主角直接走进货场。</正文>\n<短期记忆>走进货场。</短期记忆>\n<变量规划>[]</变量规划>';
 
-async function seed(page: Page, baseUrl = 'https://continuation.mock.invalid/v1', minChars = 5) {
+async function seed(page: Page, baseUrl = 'https://continuation.mock.invalid/v1', minChars = 5,
+  oracleMode?: 'exploration' | 'adventure') {
   await page.goto('/');
-  await page.evaluate(async ({ baseUrl, minChars }) => {
+  await page.evaluate(async ({ baseUrl, minChars, oracleMode }) => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/tests/fixtures/turn.ts', '/src/ui/settings/model.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts'];
     const [{ SaveRepository }, { worldState }, { completeDraft }, { defaultSettings, settingsKey }, { defaultAiConfig, newChannel, saveAiConfig }, { CredentialVault }] = await Promise.all(paths.map((p) => import(p)));
     const settings = defaultSettings(); settings.runtime.useEntityStage = false; settings.prompts.minNarrativeChars = minChars; settings.prompts.actionOptions = false;
@@ -23,9 +24,14 @@ async function seed(page: Page, baseUrl = 'https://continuation.mock.invalid/v1'
     saveAiConfig(localStorage, config);
     new CredentialVault(sessionStorage, localStorage).set(channel.id, 'mock-continuation-key');
     const repo = await SaveRepository.open(), state = worldState(); state.openingCityId = 'chongqing'; state.protagonist.name = '沈砚';
+    if (oracleMode) {
+      const { savePresetSettings } = await import('/src/presets/settings.ts' as string);
+      savePresetSettings({ enabled: true, selected: 'meowssiah', packages: {} });
+      state.playMode = oracleMode === 'adventure' ? { kind: oracleMode, cityWorldview: '虚构港城' } : { kind: oracleMode };
+    }
     await repo.create(state); const draft = await completeDraft(repo);
     await repo.commitTurn({ draft, nextAction: '', useVariableStage: true, useWorldStage: true }); repo.close();
-  }, { baseUrl, minChars });
+  }, { baseUrl, minChars, oracleMode });
   await page.goto('/#game/save-a'); await page.reload(); await expect(page.getByTestId('story-reader')).toBeVisible();
 }
 type Message = { role: string; content: string };
@@ -106,6 +112,40 @@ test('正文被截断后保留已写部分，刷新仍在；续写从断点接�
   expect(settled.draft?.storyPartial).toBeUndefined();
   await expect(page.getByTestId('story-reader').getByText('正文未写完', { exact: false })).toHaveCount(0);
 });
+
+for (const mode of ['exploration', 'adventure'] as const) {
+  test('小猫之神 ' + mode + '：刷新续写、变量结算及下回合', async ({ page }) => {
+    await seed(page, undefined, undefined, mode);
+    const requests = await mock(page);
+    await truncate(page);
+    const before = await stored(page);
+    expect(before.draft?.storyPartial?.writing).toMatchObject({ source: 'preset', id: 'meowssiah' });
+    expect(before.state.turnNumber).toBe(1);
+
+    await page.reload();
+    const reader = page.getByTestId('story-reader');
+    await expect(reader).toContainText('老周蹲在');
+    await closeDiagnostics(page);
+    expect(requests).toHaveLength(1);
+    await reader.getByRole('button', { name: '继续写这段', exact: true }).click();
+    await expect.poll(async () => (await stored(page)).state.turnNumber, settle).toBe(2);
+    const resumed = await stored(page);
+    expect(resumed.state.journal.at(-1)!.story.narrative).toContain('老周蹲在缆桩边上');
+    expect(resumed.state.journal.at(-1)!.story.narrative).not.toContain('老周蹲在老周蹲在');
+    expect(resumed.draft?.storyPartial).toBeUndefined();
+    expect(requests).toHaveLength(2);
+    expect(requests[1].at(-2)?.content).toBe(head);
+    expect(requests[1].at(-1)?.content).toContain('【续写】');
+
+    await page.locator('#player-input').fill('去货场核对下一笔账');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await expect.poll(async () => (await stored(page)).state.turnNumber, settle).toBe(3);
+    const settled = await stored(page);
+    expect(settled.state.playMode.kind).toBe(mode);
+    expect(settled.state.journal.at(-1)!.story.narrative).toContain('主角直接走进货场');
+    expect(requests).toHaveLength(3);
+  });
+}
 
 test('截断后也可以按「发送」放弃已写部分，从头重新生成', async ({ page }) => {
   await seed(page); const requests = await mock(page);
