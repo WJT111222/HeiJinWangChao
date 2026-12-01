@@ -168,6 +168,7 @@ describe('M3-P1 静态资源注册（不是提示词组装或 API 请求）', ()
     expect(Object.keys(defaultSettings().prompts).sort()).toEqual(
       [
         'perspective',
+        'playerInstructions',
         'style',
         'minNarrativeChars',
         'maxNarrativeChars',
@@ -183,7 +184,7 @@ describe('M3-P1 静态资源注册（不是提示词组装或 API 请求）', ()
       .map((m) => m.toggle!.split(':')[0]);
     // 正文建议上限与最低字数同属 writing.min_length 一个模块（toggle 记在 minNarrativeChars 上）。
     // 剧情难度是可选设置：默认不写入（按宽松处理），只有标准/硬核两档登记了模块。
-    expect([...new Set(toggles)].sort()).toEqual([...Object.keys(defaultSettings().prompts).filter((key) => key !== 'maxNarrativeChars'), 'difficulty'].sort());
+    expect([...new Set(toggles)].sort()).toEqual([...Object.keys(defaultSettings().prompts).filter((key) => key !== 'maxNarrativeChars' && key !== 'playerInstructions'), 'difficulty'].sort());
     expect(SettingsSchema.shape.prompts.shape.difficulty.safeParse(undefined).success).toBe(true);
     expect(JSON.stringify(promptManifest.globalDefaults)).not.toMatch(/nsfw/i);
     for (const id of ['writing.nsfw', 'writing.intimacy_boundaries']) {

@@ -152,9 +152,14 @@ test('截断后也可以按「发送」放弃已写部分，从头重新生成',
   await truncate(page);
   await expect(page.locator('#player-input')).toHaveValue('去码头找老周');
   const before = requests.length;
+  await changeInstructions(page, '重写时从人物行动开场。');
+  expect(requests).toHaveLength(before);
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect.poll(async () => (await stored(page)).state.turnNumber, settle).toBe(2);
   expect(requests.slice(before).every((messages) => !String(messages.at(-1)?.content).includes('【续写】'))).toBe(true);
+  expect(requests.at(-1)?.filter(message => message.content.startsWith('【玩家长期指令】'))).toEqual([
+    { role: 'user', content: expect.stringContaining('重写时从人物行动开场。') },
+  ]);
   const settled = await stored(page);
   expect(settled.state.journal.at(-1)!.story.narrative).toContain('第二种写法');
 });
@@ -327,4 +332,32 @@ test('正文已闭合但字数不足：不给续写（补不了字数），仍�
   expect(requests).toHaveLength(2);
   expect(requests[1]!.at(-1)!.content).toContain('<正文> 已经完整结束，共 5 字');
   expect((await stored(page)).state.journal.at(-1)!.story.narrative).toBe('老周不在。');
+});
+
+async function changeInstructions(page: Page, text: string) {
+  await page.getByRole('button', { name: '长期指令', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '玩家长期指令' });
+  await dialog.getByRole('textbox', { name: '长期指令内容' }).fill(text);
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+}
+
+test('原生正文续写读取刚保存的长期指令并保留原有断点', async ({ page }) => {
+  await seed(page);
+  const requests = await mock(page);
+  await changeInstructions(page, '初稿用短句。');
+  expect(requests).toHaveLength(0);
+  await truncate(page);
+  expect(requests[0].filter(message => message.content.startsWith('【玩家长期指令】'))).toEqual([
+    { role: 'user', content: expect.stringContaining('初稿用短句。') },
+  ]);
+  await changeInstructions(page, '续写从环境变化展开。');
+  expect(requests).toHaveLength(1);
+  await page.getByTestId('story-reader').getByRole('button', { name: '继续写这段', exact: true }).click();
+  await expect.poll(async () => (await stored(page)).state.turnNumber, settle).toBe(2);
+  expect(requests).toHaveLength(2);
+  expect(requests[1].filter(message => message.content.startsWith('【玩家长期指令】'))).toEqual([
+    { role: 'user', content: expect.stringContaining('续写从环境变化展开。') },
+  ]);
+  expect(requests[1].at(-2)?.content).toBe(head);
+  expect((await stored(page)).state.journal.at(-1)?.story.narrative).toContain('老周蹲在缆桩边上');
 });
