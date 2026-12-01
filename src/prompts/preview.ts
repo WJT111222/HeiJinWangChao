@@ -55,7 +55,7 @@ export function previewRequirement(
   if (!input.state) return '没有已选存档，无法组装游戏上下文。';
   if (input.stage === 'story') return undefined;
   if (!input.draft?.story || input.draft.stageStatus.story !== 'ready')
-    return '缺少已选定的正文草稿；M4 尚未接入，不会伪造阶段请求。';
+    return '缺少已选定的正文草稿。正文就绪后可查看此阶段的组装。';
   if (input.draft.turnKind !== input.mode)
     return '现有草稿的回合模式不匹配，不能伪造另一种模式的阶段数据。';
   if (

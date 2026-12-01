@@ -39,3 +39,5 @@
 | 从消息直接编辑模块 | [截图](desktop-editor.png) | [截图](mobile-editor.png) |
 
 保存后直接刷新当前组装，历史实际请求使用既存快照。测试使用合成存档、Mock 供应商、真实浏览器 IndexedDB 和 localStorage。
+
+自动测试与生产构建的历史数据库升级门禁以 PR Checks 为准。历史数据库用例在 Node 端直接加载存储模块，覆盖层因此只依赖浏览器存储，提示词清单留在装配和编辑入口。[Draft PR 与测试记录](https://github.com/WJT111222/HeiJinWangChao/pull/288) · [Cloudflare 分支体验服](https://feat-prompt-manager-v2.preview.heijinwangchao.de5.net)

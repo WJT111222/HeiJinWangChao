@@ -152,10 +152,24 @@
 .pm .pm-message-list summary small { color: var(--pm-dim); }
 .pm .pm-current-assembly pre, .pm-content-editor pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 65dvh; overflow: auto; }
 .app-shell dialog.pm-content-editor { width: min(56rem, calc(100% - 2rem)); }
-.pm-content-editor textarea { width: 100%; height: clamp(10rem, 48dvh, 32rem); resize: vertical; line-height: 1.55; }
+.app-shell .settings-paper dialog.pm-content-editor > .modal-body { display: block; overflow: auto; }
+.pm-content-editor .pm-editor-fields { display: grid; align-content: start; gap: .7rem; width: 100%; min-width: 0; padding-block: .7rem; }
+.pm-content-editor .pm-editor-fields > p { margin: 0; }
+.pm-content-editor textarea { display: block; box-sizing: border-box; width: 100%; height: clamp(10rem, 48dvh, 32rem); resize: vertical; line-height: 1.55; }
+.pm-content-editor .pm-editor-actions { margin: 0; }
 .pm-content-editor .mobile-sheet-footer .pm-editor-actions { width: 100%; margin: 0; }
 :root[data-appearance="day"] .pm-content-editor .primary { color: #fffaf0; }
 @media (max-width: 900px) {
   .pm .pm-stage-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-shell .settings-mobile-paper dialog.pm-content-editor.mobile-sheet {
+    --pm-editor-ink: #2B2723;
+    --pm-editor-line: #2a262233;
+    background: var(--sheet, #E4DCCA);
+    color: var(--pm-editor-ink);
+    color-scheme: light;
+  }
+  .settings-mobile-paper .pm-content-editor .mobile-sheet-grab i { background: var(--pm-editor-line); }
+  .settings-mobile-paper .pm-content-editor .mobile-sheet-footer { border-color: var(--pm-editor-line); }
+  .settings-mobile-paper .pm-content-editor .pm-editor-actions > button:not(.primary) { color: var(--pm-editor-ink); border-color: var(--pm-editor-line); }
   .pm-content-editor.mobile-sheet textarea { height: clamp(8rem, 45dvh, 23rem); resize: none; }
 }

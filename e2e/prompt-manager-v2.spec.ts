@@ -108,10 +108,14 @@ test('存档直接组装，编辑静态来源立即刷新且实际出站保持�
   const edit = block.getByRole('button', { name: /^编辑/u });
   await edit.click();
   const editor = page.getByRole('dialog', { name: /^编辑提示词/u });
-  await editor.getByRole('textbox', { name: '自定义提示词正文' }).fill(own);
-  await expect(editor.getByRole('button', { name: '保存修改' })).toBeInViewport();
+  const text = editor.getByRole('textbox', { name: '自定义提示词正文' });
+  const save = editor.getByRole('button', { name: '保存修改' });
+  await text.fill(own);
+  await expect(save).toBeInViewport();
+  const textBounds = (await text.boundingBox())!;
+  expect((await save.boundingBox())!.y).toBeGreaterThan(textBounds.y + textBounds.height);
   await page.screenshot({ path: info.outputPath('edit-from-assembly.png'), animations: 'disabled' });
-  await editor.getByRole('button', { name: '保存修改' }).click();
+  await save.click();
   const expected = own.replace('{{playerName}}', '沈砚');
   await assembly.getByRole('button', { name: '完整视图' }).click();
   const full = assembly.getByLabel('完整组装全文');

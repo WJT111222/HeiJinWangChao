@@ -25,10 +25,12 @@ export function PromptModuleEditor({ title, current, official, onSave, onClose, 
   </div>;
   return <Dialog title={title} className="pm-content-editor" mobileVariant="sheet" fitVisualViewport
     footer={desktop ? undefined : actions} closeLabel="关闭提示词编辑" onClose={onClose}>
-    <textarea rows={15} aria-label="自定义提示词正文" value={text} onChange={event => setText(event.target.value)} />
-    {text !== current && <p>尚未保存</p>}
-    {issue && <p role="alert">{issue}</p>}
-    <details><summary>官方原文</summary><pre tabIndex={0}>{official}</pre></details>
-    {desktop && actions}
+    <div className="pm-editor-fields">
+      <textarea rows={15} aria-label="自定义提示词正文" value={text} onChange={event => setText(event.target.value)} />
+      {text !== current && <p>尚未保存</p>}
+      {issue && <p role="alert">{issue}</p>}
+      <details><summary>官方原文</summary><pre tabIndex={0}>{official}</pre></details>
+      {desktop && actions}
+    </div>
   </Dialog>;
 }
