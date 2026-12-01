@@ -1,7 +1,7 @@
 import { nativeLiteraryModule } from '../../prompts/literaryStory';
 import { narrativeRange } from './model';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { promptManifest } from '../../prompts/manifest';
+import { editablePrompt, promptManifest } from '../../prompts/manifest';
 import type { OfficialId, OfficialSelection } from '../../domain/worldbook/mainWorldbook';
 import { WorldbookLibrary } from '../../services/storage/worldbookLibrary';
 import { watchWorldbookChanges } from './worldbookChanges';
@@ -26,7 +26,7 @@ import { loadCompanionProfile } from '../../services/local/companionProfile';
 import type { Settings } from './model';
 import { ContextInspection, TokenStatistics } from './ContextInspection';
 import type { PromptModule } from '../../prompts/manifest';
-import { editablePrompt, parsePromptScheme, promptOverride, promptOverrides, savePromptOverrides, subscribePromptOverrides } from '../../prompts/overrides';
+import { parsePromptScheme, promptOverride, promptOverrides, savePromptOverrides, subscribePromptOverrides } from '../../prompts/overrides';
 import { nativeDeliveryId, presetSettingsKey } from '../../presets/settings';
 import { listenForMode } from './TavernAssistant';
 import { captureAssistantSelection } from '../../presets/library';

@@ -1,14 +1,7 @@
-import { promptManifest } from './manifest';
-import type { PromptModule } from './manifest';
-
 export const promptOverridesKey = 'heijin.prompt-overrides.v1';
 const empty: Readonly<Record<string, string>> = Object.freeze({});
 let previousRaw: string | null = null;
 let previousOverrides = empty;
-
-export function editablePrompt(module: PromptModule) {
-  return module.kind === 'prompt' && module.activation !== 'never';
-}
 
 export function parsePromptScheme(input: unknown): Record<string, string> {
   if (!input || typeof input !== 'object' || !('overrides' in input) || !input.overrides ||
@@ -42,7 +35,6 @@ export function savePromptOverrides(next: Readonly<Record<string, string>>) {
   window.dispatchEvent(new Event(promptOverridesKey));
 }
 
-const available = new Set(promptManifest.modules.filter(editablePrompt).map(module => module.id));
 export function promptOverride(id: string, overrides = promptOverrides()) {
-  return available.has(id) && Object.hasOwn(overrides, id) ? overrides[id] : undefined;
+  return Object.hasOwn(overrides, id) ? overrides[id] : undefined;
 }

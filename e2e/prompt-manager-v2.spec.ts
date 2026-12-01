@@ -13,14 +13,15 @@ async function manager(page: Page) {
   await page.getByRole('button', { name: '提示词管理', exact: true }).click();
 }
 
-async function seed(page: Page) {
+async function seed(page: Page, appearance?: 'day') {
   await page.goto('/');
-  await page.evaluate(async () => {
+  await page.evaluate(async (appearance) => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/domain/drafts.ts',
       '/src/ui/settings/model.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts'];
     const [{ SaveRepository }, { worldState }, { createTurnDraft }, { defaultSettings, settingsKey },
       { defaultAiConfig, newChannel, saveAiConfig }, { CredentialVault }] = await Promise.all(paths.map(path => import(path)));
     const settings = defaultSettings();
+    if (appearance) settings.display.appearance = appearance;
     Object.assign(settings.runtime, { useEntityStage: false, useVariableStage: false, useWorldStage: false, streamStory: false });
     Object.assign(settings.prompts, { minNarrativeChars: 5, actionOptions: false, playerInstructions: '原生正文保持自然的对白。' });
     localStorage.setItem(settingsKey, JSON.stringify(settings));
@@ -38,7 +39,7 @@ async function seed(page: Page) {
         await repo.saveDraft(createTurnDraft(saveId, state.revision, saveId + '-opening', 'opening', '', false, false, false), null);
       }
     } finally { repo.close(); }
-  });
+  }, appearance);
   await page.goto('/?prompt-manager-fixture=first#game/save-a');
 }
 
@@ -130,14 +131,7 @@ test('存档直接组装，编辑静态来源立即刷新且实际出站保持�
 });
 
 test('日间编辑器在窄视口中保持保存操作可见，长文可滚动', async ({ page, isMobile }) => {
-  await seed(page);
-  await page.evaluate(() => {
-    const key = 'heijin.settings.v1';
-    const settings = JSON.parse(localStorage.getItem(key)!);
-    settings.display.appearance = 'day';
-    localStorage.setItem(key, JSON.stringify(settings));
-  });
-  await page.reload();
+  await seed(page, 'day');
   await expect(page.locator('html')).toHaveAttribute('data-appearance', 'day');
   await manager(page);
   const block = page.locator('[data-prompt-sources~="' + id + '"]');

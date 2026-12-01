@@ -1,5 +1,5 @@
 import { promptOverride, promptOverrides } from './overrides';
-import { promptManifest } from './manifest';
+import { editablePrompt, promptManifest } from './manifest';
 import { AiError } from '../services/ai/errors';
 const resources = import.meta.glob('../../prompts/**/*.{md,txt,json}', {
   query: '?raw',
@@ -21,8 +21,10 @@ export async function readPromptResource(id: string): Promise<string> {
   return content;
 }
 
+const editableIds = new Set(promptManifest.modules.filter(editablePrompt).map(module => module.id));
+
 /** Runtime callers accept the saved player text verbatim, including an empty override. */
 export function readEffectivePrompt(id: string, overrides = promptOverrides(), legacy?: string) {
-  const custom = promptOverride(id, overrides) ?? legacy;
+  const custom = editableIds.has(id) ? promptOverride(id, overrides) ?? legacy : undefined;
   return custom === undefined ? readPromptResource(id) : Promise.resolve(custom);
 }
