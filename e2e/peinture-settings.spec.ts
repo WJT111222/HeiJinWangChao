@@ -2,10 +2,12 @@ import { expect, test } from './helpers/test';
 import type { Locator, Page } from '@playwright/test';
 import { openGameTools, openSettings, openStageRaw } from './helpers/gameLayout';
 import { settingsTextContrast } from './helpers/settingsContrast';
+import { settingsCategory } from './helpers/aiSettings';
 import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { readFile, writeFile } from 'node:fs/promises';
 import controls from '../src/presets/resources/peinture-controls.json' with { type: 'json' };
+import animeDefinition from '../src/presets/resources/peinture-1124-manifest.json' with { type: 'json' };
 import fixture from './fixtures/peinture-game.json' with { type: 'json' };
 
 type Protocol = 'openai' | 'deepseek' | 'anthropic' | 'gemini';
@@ -805,6 +807,199 @@ async function choose1124(page: Page) {
   await applyMode(page, settings);
   await expect(page.locator('iframe[data-tavern-script]')).toHaveCount(3);
 }
+
+async function openLength(page: Page) {
+  const panel = await editPreset(page);
+  await sectionButton(panel, '篇幅与文风').click();
+  return { panel, group: panel.getByRole('group', { name: '正文篇幅', exact: true }) };
+}
+
+async function saveWave(panel: Locator) {
+  await panel.getByRole('button', { name: '保存调整' }).click();
+  await expect(panel.getByRole('status').filter({ hasText: '已保存' })).toBeVisible();
+}
+
+for (const { version, min, max } of [
+  { version: '1118', min: '4000', max: '5000' },
+  { version: '1124', min: '5200', max: '6400' },
+]) test('浪潮 ' + version + ' 自定义正文篇幅进入实际请求', { tag: '@core' }, async ({ page, isMobile }, info) => {
+  const sent = await prepare(page, 'openai', false, version === '1118');
+  if (version === '1124') await choose1124(page);
+  const { panel, group } = await openLength(page);
+  await expect(group.getByRole('button', { name: '默认字数：800～1000 字' })).toHaveAttribute('aria-pressed', 'true');
+  await group.getByRole('button', { name: '自定义字数', exact: true }).click();
+  const lower = group.getByLabel('目标最低字数'), upper = group.getByLabel('目标建议上限');
+  await expect(lower).toHaveValue('4000');
+  await expect(upper).toHaveValue('5000');
+  await lower.fill(min);
+  await upper.fill(max);
+  await expect(group).toContainText('本轮正文目标：' + min + '～' + max + ' 字。');
+  await expect(upper).toHaveAttribute('inputmode', 'numeric');
+  const save = panel.getByRole('button', { name: '保存调整' });
+  if (isMobile) {
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: viewport.width, height: 400 });
+    await expect(save).toBeInViewport();
+    await page.setViewportSize(viewport);
+  }
+  await group.scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('wave-' + version + '.png'), animations: 'disabled' });
+  await saveWave(panel);
+  expect(sent).toEqual([]);
+  await page.reload();
+  await generate(page);
+  expect(sent).toHaveLength(1);
+  const target = '本轮正文目标：' + min + '至' + max + '字。';
+  expect(sent[0].split(target)).toHaveLength(2);
+  expect(sent[0]).not.toContain('本轮正文目标：800至1000字。');
+  expect(sent[0].includes('目标到3000字及以上时')).toBe(version === '1124');
+  await writeFile(info.outputPath('wave-' + version + '-wire.json'), JSON.stringify({
+    version, device: info.project.name, target, requests: sent.length, targetOccurrences: 1,
+    defaultTargetPresent: false, longScenePlanningPresent: version === '1124',
+    sha256: createHash('sha256').update(sent[0]).digest('hex'), savedMockStory: '船靠岸了，林舟沿着石阶往上走。',
+  }, null, 2));
+});
+
+test('浪潮字数方案真实导入导出、切换与恢复；保留旧手动条目及原生篇幅', async ({ page }) => {
+  test.slow();
+  const sent = await prepare(page, 'openai', false, true);
+  await page.evaluate(({ id, version }) => {
+    const key = 'heijin.story-presets.v1';
+    const settings = JSON.parse(localStorage.getItem(key)!);
+    settings.packages[id] = { version, scripts: {}, entries: {
+      'wave-length-800-1000': { content: '{{setvar::wave_fixed_target::本轮正文目标：2600字。}}\n旧手动篇幅原稿。' },
+    } };
+    localStorage.setItem(key, JSON.stringify(settings));
+  }, animeDefinition);
+  let { panel, group } = await openLength(page);
+  const option = (name: string) => group.getByRole('button', { name, exact: true });
+  const lower = () => group.getByLabel('目标最低字数');
+  const upper = () => group.getByLabel('目标建议上限');
+  await option('自定义字数').click();
+  await lower().fill('4300');
+  await upper().fill('5600');
+  for (const mode of ['动态字数·多', '动态字数·少', '不指定']) {
+    await option(mode).click();
+    await expect(option(mode)).toHaveAttribute('aria-pressed', 'true');
+    await expect(lower()).toHaveCount(0);
+  }
+  await option('自定义字数').click();
+  await expect(lower()).toHaveValue('4300');
+  await expect(upper()).toHaveValue('5600');
+  await saveWave(panel);
+  await sectionButton(panel, '我的方案').click();
+  const download = page.waitForEvent('download');
+  await panel.getByRole('button', { name: '导出当前方案' }).click();
+  const buffer = await readFile((await (await download).path())!);
+  expect(JSON.parse(buffer.toString()).peintureLength).toMatchObject({ mode: 'custom', min: '4300', max: '5600' });
+  await panel.getByRole('button', { name: '恢复默认', exact: true }).click();
+  await panel.getByRole('button', { name: '确认恢复默认', exact: true }).click();
+  await saveWave(panel);
+  await page.reload();
+  ({ panel, group } = await openLength(page));
+  await expect(option('默认字数：800～1000 字')).toHaveAttribute('aria-pressed', 'true');
+  await sectionButton(panel, '我的方案').click();
+  await panel.getByLabel('导入方案 JSON').setInputFiles({ name: '1118-篇幅.json', mimeType: 'application/json', buffer });
+  await panel.getByRole('button', { name: '载入编辑区' }).click();
+  await saveWave(panel);
+
+  await page.reload();
+  await choose1124(page);
+  ({ panel, group } = await openLength(page));
+  const manual = option('手动篇幅条目');
+  await expect(manual).toHaveAttribute('aria-pressed', 'true');
+  await option('自定义字数').click();
+  await expect(lower()).toHaveValue('4000');
+  await lower().fill('6100');
+  await upper().fill('8500');
+  await option('默认字数：800～1000 字').click();
+  await manual.click();
+  await panel.getByText('编辑本组条目', { exact: true }).click();
+  await panel.getByLabel('文学条目', { exact: true }).selectOption('wave-length-800-1000');
+  const editor = panel.getByLabel('条目正文', { exact: true });
+  await expect(editor).toHaveValue(/旧手动篇幅原稿。/);
+  await editor.fill((await editor.inputValue()) + '\n手动续改。');
+  await expect(manual).toHaveAttribute('aria-pressed', 'true');
+  await option('自定义字数').click();
+  await expect(lower()).toHaveValue('6100');
+  await saveWave(panel);
+  await page.reload();
+  const settings = await runtimeSettings(page);
+  await settingsCategory(page, '正文与风格');
+  await expect(settings.getByLabel('正文最低字数')).toBeDisabled();
+  await expect(settings.getByLabel('正文最低字数')).toHaveValue('5');
+  await settingsCategory(page, '文学预设');
+  await settings.getByLabel('正文预设').selectOption(pack);
+  await applyMode(page, settings);
+  ({ group } = await openLength(page));
+  await expect(lower()).toHaveValue('4300');
+  await expect(upper()).toHaveValue('5600');
+  await page.reload();
+  const native = await runtimeSettings(page);
+  await native.getByLabel('正文预设').selectOption('');
+  await applyMode(page, native);
+  await openSettings(page);
+  await settingsCategory(page, '正文与风格');
+  await expect(page.getByLabel('正文最低字数')).toBeEnabled();
+  await expect(page.getByLabel('正文最低字数')).toHaveValue('5');
+  expect(sent).toEqual([]);
+});
+
+test('浪潮自定义篇幅进入完整组装、实际请求记录和重新生成', async ({ page }) => {
+  test.slow();
+  await prepare(page, 'openai', false, true, false, museumAction, true, true);
+  const wire: string[] = [];
+  await page.route('https://peinture.mock.invalid/**', async route => {
+    wire.push(route.request().postData()!);
+    await route.fulfill({ json: { choices: [{
+      message: { content: wire.length === 1 ? '<正文>林舟沿着石阶往上走，前面是半段故事。' : envelope },
+      finish_reason: wire.length === 1 ? 'length' : 'stop',
+    }] } });
+  });
+  let { panel, group } = await openLength(page);
+  await group.getByRole('button', { name: '自定义字数', exact: true }).click();
+  await group.getByLabel('目标最低字数').fill('6100');
+  await group.getByLabel('目标建议上限').fill('7200');
+  await sectionButton(panel, '采样与输出').click();
+  await delivery(panel, '普通正文').click();
+  await saveWave(panel);
+  await page.reload();
+  await page.goto('/#game/peinture-smoke');
+  await openSettings(page);
+  await settingsCategory(page, '提示词管理');
+  const assembly = page.getByRole('region', { name: '完整组装' });
+  await assembly.getByRole('button', { name: '完整视图' }).click();
+  await expect(assembly.getByLabel('完整组装全文')).toContainText('本轮正文目标：6100至7200字。');
+  expect(wire).toEqual([]);
+  await page.reload();
+  await openGameTools(page);
+  await page.getByRole('button', { name: '生成本回合正文', exact: true }).click();
+  await expect(page.getByRole('article', { name: '未完成的正文' })).toBeVisible();
+  expect(wire).toHaveLength(1);
+  expect(wire[0]).toContain('本轮正文目标：6100至7200字。');
+
+  ({ panel, group } = await openLength(page));
+  await group.getByLabel('目标最低字数').fill('7100');
+  await group.getByLabel('目标建议上限').fill('8300');
+  await saveWave(panel);
+  expect(wire).toHaveLength(1);
+  await page.reload();
+  await generate(page, 'peinture-smoke', undefined, '重新生成正文');
+  expect(wire).toHaveLength(2);
+  expect(wire[1]).toContain('本轮正文目标：7100至8300字。');
+  expect(wire[1]).not.toContain('本轮正文目标：6100至7200字。');
+  await openSettings(page);
+  await settingsCategory(page, '提示词管理');
+  await assembly.getByRole('button', { name: '最近实际请求' }).click();
+  const advanced = page.getByRole('region', { name: '高级' });
+  await expect(advanced.getByText('收到完整文本响应', { exact: false })).toBeVisible();
+  await expect(advanced).toContainText('本轮正文目标：7100至8300字。');
+  await page.reload();
+  await generate(page, 'peinture-second', undefined, '生成本回合正文');
+  expect(wire).toHaveLength(3);
+  expect(wire[2]).toContain('本轮正文目标：7100至8300字。');
+});
 
 function textDelivery(protocol: Protocol, stream: boolean, content: string) {
   if (protocol === 'gemini') {
