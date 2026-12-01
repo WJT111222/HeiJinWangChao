@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadPreset, exportWithOverrides } from '../presets/package';
 import { enableNativeDelivery, resetPresetSelection, nativeDeliveryId, storyMode, readPresetSettings, resetPackage, savePresetSettings } from '../presets/settings';
 import { builtInPresets, captureStoryPreset, captureAssistantSelection, loadNativeDeliveryScript } from '../presets/library';
+import { oracleDefinition } from '../presets/meowssiah/definition';
+import { directionId } from '../presets/meowssiah/config';
 import { presetMacros } from '../presets/macros';
 import { assemblePreset } from '../presets/messages';
 import { composePrompt } from '../prompts/composer';
@@ -735,21 +737,23 @@ describe('预设正文采样兼容', () => {
   });
 });
 
-describe('已下架的文学预设', () => {
-  it.each(['', '?safe=1', '?spreset=prototype'])('旧选择必须重新确认，普通或恢复入口 %s 均不派发替代请求', async search => {
+describe('恢复小猫之神的现存选择', () => {
+  it.each(['', '?safe=1', '?spreset=prototype'])('旧选择和玩家配置在入口 %s 保留', async search => {
     vi.stubGlobal('location', new URL('http://localhost/' + search));
     const preferences = { enabled: true, selected: 'meowssiah', packages: {
-      meowssiah: { version: 'previous', scripts: {}, entries: { custom: { content: '玩家的原稿' } } },
+      meowssiah: { version: oracleDefinition.version, scripts: {}, entries: { [directionId]: { content: '玩家的原稿' } } },
     } };
     savePresetSettings(preferences);
-    expect(builtInPresets.map(p => p.id)).not.toContain('meowssiah');
-    expect(() => captureAssistantSelection()).toThrow(/重新选择正文预设/);
+    expect(builtInPresets).toContain(oracleDefinition);
+    const selected = captureAssistantSelection();
     const input = talentPromptInput('story', 'regular');
-    const client = new AiClient();
-    const generate = vi.spyOn(client, 'generate');
-    await expect(runStageRequest({ ...input, stage: 'story' }, defaultAiConfig(), new CredentialVault(store, store), {}, client))
-      .rejects.toMatchObject({details:{fieldPath:'tavern.preset_withdrawn'}});
-    expect(generate).not.toHaveBeenCalled();
+    if (search === '?safe=1') {
+      expect(selected).toBeNull();
+      expect((await composePrompt(input, selected)).preset).toBeUndefined();
+    } else {
+      expect(selected).toMatchObject({ definition: oracleDefinition, overrides: preferences.packages.meowssiah });
+      expect((await composePrompt(input, selected)).preset?.id).toBe('meowssiah');
+    }
     expect(readPresetSettings()).toEqual(preferences);
   });
 });
