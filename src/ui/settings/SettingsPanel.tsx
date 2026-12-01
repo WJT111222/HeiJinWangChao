@@ -25,6 +25,7 @@ import { NoticeLinks } from '../notices/Notices';
 import './settings-paper.css';
 import type { NoticeKind } from '../notices/useNotices';
 
+const MusicSettings = lazy(() => import('../music/MusicSettings').then(module => ({ default: module.MusicSettings })));
 const ImageSettings=lazy(()=>import('../images/ImageSettings').then(m=>({default:m.ImageSettings})));
 const PromptInspector = lazy(() =>
   import('./PromptInspector').then((module) => ({ default: module.PromptInspector })),
@@ -338,6 +339,7 @@ export function SettingsPanel({
           ? cloneElement(memoryMaintenance, { onDirtyChange: summaryDirtyChanged })
           : <MemorySummarySettings settings={settings} onSave={onSave} onDirtyChange={summaryDirtyChanged} />)}
         {tab==='images'&&<Suspense fallback={<p>读取配置…</p>}><ImageSettings repository={repository} openRouting={() => navigate('routing')} onDirtyChange={setImageDirty}/></Suspense>}
+        {tab === 'music' && <Suspense fallback={<p>正在打开音乐设置…</p>}><MusicSettings /></Suspense>}
         {tab === 'look' && (
           <>
             <div className="appearance-options" role="radiogroup" aria-label="外观">

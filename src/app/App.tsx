@@ -1,3 +1,4 @@
+import { MusicProvider } from '../ui/music/MusicProvider';
 import { authorizeHistoryStart } from '../ui/history/authorize';
 import {GlobalFeedback} from '../ui/GlobalFeedback';
 import { canAcceptNpcView } from '../ui/game/npcManagement';
@@ -495,6 +496,7 @@ export function App() {
     </ArchivePanel>
   );
   return (
+    <MusicProvider save={loaded && route === `#game/${loaded.state.saveId}` ? loaded.state : undefined}>
     <div ref={shell} className={gameRoute ? 'app-shell app-shell-game' : route === '#create' ? 'app-shell' : 'app-shell app-shell-home'}>
       {(gameRoute || route === '#create') && <header className="app-header">
         <a className="brand" href="#" aria-label="黑金王朝首页">
@@ -692,5 +694,6 @@ export function App() {
         </Dialog>
       )}
     </div>
+    </MusicProvider>
   );
 }
