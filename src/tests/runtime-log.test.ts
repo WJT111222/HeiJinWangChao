@@ -16,9 +16,13 @@ describe('safe runtime log diagnostics', () => {
     expect(missing).toMatchObject({ code: 'unknown', diagnostic: {
       exception: { name: 'TypeError', summary: 'AbortSignal.any is not a function' },
     } });
+    const safari = runtimeLogEvent(2, 'story', 'failed', new TypeError(
+      "AbortSignal.timeout is not a function. (In 'AbortSignal.timeout(5000)', 'AbortSignal.timeout' is undefined)",
+    ));
+    expect(safari.diagnostic?.exception).toEqual({ name: 'TypeError', summary: 'AbortSignal.timeout is not a function' });
     const untrusted = new SyntaxError('upstream body https://private.invalid Authorization: Bearer fixture-secret');
     untrusted.name = 'fixture-secret';
-    const failure = runtimeLogEvent(2, 'story', 'failed', untrusted);
+    const failure = runtimeLogEvent(3, 'story', 'failed', untrusted);
     expect(failure).toMatchObject({ code: 'unknown', diagnostic: {
       exception: { name: 'SyntaxError', summary: '语法解析失败' },
     } });

@@ -21,7 +21,7 @@ export function unexpectedException(error: unknown): z.infer<typeof unexpectedEx
   // Do not copy any part of an untrusted exception into diagnostics. A failed
   // fetch, parser or preset can include arbitrary provider data in its message.
   if (error instanceof TypeError) {
-    const api = /^(?:undefined is not a function \(evaluating ['"])?AbortSignal\.(any|timeout)(?: is not a function$|\()/.exec(error.message)?.[1];
+    const api = /^(?:undefined is not a function \(evaluating ['"])?AbortSignal\.(any|timeout)(?: is not a function(?:$|[. (])|\()/.exec(error.message)?.[1];
     return { name: 'TypeError', summary: api === 'any' ? 'AbortSignal.any is not a function'
       : api === 'timeout' ? 'AbortSignal.timeout is not a function' : '浏览器 API 调用失败' };
   }
