@@ -243,12 +243,13 @@ export class WorldbookLibrary {
       catch { settle(fail('unavailable', MESSAGES.unavailable)); return; }
       operation.onupgradeneeded = () => {
         const db = operation.result, tx = operation.transaction!;
+        const hasLegacyReleases = db.objectStoreNames.contains(RELEASES);
         if (!db.objectStoreNames.contains(MAIN_SETTINGS)) {
           const settings = db.createObjectStore(MAIN_SETTINGS);
           for (const id of officialIds) settings.add(true, id);
         }
         if (!db.objectStoreNames.contains(TURN_WORLDS)) db.createObjectStore(TURN_WORLDS);
-        if (!db.objectStoreNames.contains(RELEASES)) {
+        if (!hasLegacyReleases) {
           const releases = db.createObjectStore(RELEASES, { keyPath: ['bookId', 'versionId'] });
           releases.createIndex('contentHash', 'contentHash');
           releases.createIndex('bookId', 'bookId');
@@ -258,6 +259,7 @@ export class WorldbookLibrary {
         if (!db.objectStoreNames.contains(SUMMARIES)) {
           const summaries = db.createObjectStore(SUMMARIES, { keyPath: ['bookId', 'versionId'] });
           summaries.createIndex('bookId', 'bookId');
+          if (!hasLegacyReleases) return;
           // 第 1 版升级上来：从已有版本回填摘要。记录损坏的版本跳过（读取时仍会报告损坏）。
           const cursor = tx.objectStore(RELEASES).openCursor();
           cursor.onsuccess = () => {

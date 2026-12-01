@@ -4,6 +4,33 @@ import { saveDatabaseVersion } from '../src/services/storage/saveRepository';
 import { installHistoricalDatabase, storageHistory, type HistoricalDatabase, type HistoricalKey } from '../src/tests/fixtures/storageHistory';
 
 const saveName = 'heijinwangchao';
+const worldbookName = 'heijinwangchao-worldbooks';
+
+function recordUpgradeReads(page: Page, database: string) {
+  return page.addInitScript(database => {
+    const reads: string[] = [];
+    Reflect.set(window, 'upgradeReads', reads);
+    for (const prototype of [IDBObjectStore.prototype, IDBIndex.prototype]) {
+      for (const method of ['openCursor', 'openKeyCursor', 'get', 'getKey', 'getAll', 'getAllKeys', 'getAllRecords', 'count']) {
+        const descriptor = Object.getOwnPropertyDescriptor(prototype, method);
+        if (!descriptor || typeof descriptor.value !== 'function') continue;
+        const original = descriptor.value;
+        Object.defineProperty(prototype, method, { ...descriptor, value(this: IDBObjectStore | IDBIndex, ...args: unknown[]) {
+          const source = this instanceof IDBIndex ? this.objectStore : this;
+          if (source.transaction.mode === 'versionchange' && source.transaction.db.name === database) {
+            const name = this instanceof IDBIndex ? `${source.name}.${this.name}` : source.name;
+            reads.push(`${name}.${method}`);
+          }
+          return Reflect.apply(original, this, args);
+        } });
+      }
+    }
+  }, database);
+}
+
+function upgradeReads(page: Page): Promise<string[]> {
+  return page.evaluate(() => Reflect.get(window, 'upgradeReads'));
+}
 
 async function seedDatabase(page: Page, fixture: HistoricalDatabase) {
   await page.route('**/storage-fixture-origin', route => route.fulfill({
@@ -33,6 +60,7 @@ function expectOpenHome(page: Page) {
 }
 
 firstVisit('首次打开生产首页时创建空存档库', async ({ page }) => {
+  await recordUpgradeReads(page, saveName);
   await page.route('**/api/announcement', route => route.fulfill({ status: 503 }));
   await page.goto('/');
   await page.getByRole('button', { name: '关闭免责声明' }).click();
@@ -40,10 +68,23 @@ firstVisit('首次打开生产首页时创建空存档库', async ({ page }) => 
   await expect(page.getByRole('button', { name: /开始新游戏/ })).toBeEnabled();
   expect(await readDatabase(page, { name: saveName, store: 'saves', key: 'save-a' }))
     .toEqual({ version: saveDatabaseVersion, value: undefined });
+  expect(await upgradeReads(page)).toEqual([]);
+});
+
+test('首次打开世界书时建库不读取刚创建的版本仓库', async ({ page }) => {
+  await recordUpgradeReads(page, worldbookName);
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('button', { name: /^世界书/ }).click();
+  await expect(page.getByText('还没有导入任何世界书。')).toBeVisible();
+  const setting = await readDatabase(page, { name: worldbookName, store: 'mainSettings', key: 'worldbooks.heijin.worldview' });
+  expect(setting.value).toBe(true);
+  expect(await upgradeReads(page)).toEqual([]);
 });
 
 for (const fixture of storageHistory) {
   test(`启动历史数据库 ${fixture.label} (V${fixture.version})`, async ({ page }) => {
+    if (fixture.kind === 'saves') await recordUpgradeReads(page, fixture.name);
     await seedDatabase(page, fixture);
     await page.goto('/');
     if (fixture.kind === 'saves') {
@@ -63,6 +104,11 @@ for (const fixture of storageHistory) {
         expect(await readDatabase(page, { name: fixture.name, store: 'oracleNotes', key: save.key }))
           .toMatchObject({ version: saveDatabaseVersion, value: { note: legacyControl.oracleNote } });
       }
+      const names = fixture.stores.map(store => store.name);
+      expect((await upgradeReads(page)).sort()).toEqual([
+        ...(names.includes('saveControls') && !names.includes('oracleNotes') ? ['saveControls.openCursor'] : []),
+        ...(names.includes('theaterIndex') && !names.includes('theaterVersions') ? ['theaterIndex.saveId.openKeyCursor'] : []),
+      ]);
       return;
     }
 
@@ -115,4 +161,36 @@ test('首页诊断同时显示升级回调异常和打开失败', async ({ page 
   await expect(diagnostics.getByText(`0 → ${saveDatabaseVersion}`, { exact: true }).first()).toBeVisible();
   await expect(diagnostics.getByText('imageJobs.subject · 检查或创建索引', { exact: true }).first()).toBeVisible();
   await expect(diagnostics.getByText('TypeError · 测试：无法创建图片索引', { exact: true }).first()).toBeVisible();
+  const userAgent = await page.evaluate(() => navigator.userAgent);
+  await expect(diagnostics.getByText(userAgent, { exact: true }).first()).toBeVisible();
 });
+
+for (const { label, store, step } of [
+  { label: 'saves-112c8d06', store: 'theaterVersions', step: 'theaterVersions.add · 回填旧小剧场版本' },
+  { label: 'saves-234641d2', store: 'oracleNotes', step: 'oracleNotes.add · 写入旧纸条' },
+]) {
+  test(`异步迁移失败按请求归责并回滚旧库：${store}`, async ({ page }) => {
+    const fixture = storageHistory.find(item => item.label === label)!;
+    await page.addInitScript(({ database, store }) => {
+      const createObjectStore = IDBDatabase.prototype.createObjectStore;
+      IDBDatabase.prototype.createObjectStore = function (name, options) {
+        const created = createObjectStore.call(this, name, options);
+        if (this.name === database && name === store) {
+          if (name === 'theaterVersions') created.add('duplicate', 'save-a');
+          else created.add({ saveId: 'save-a' });
+        }
+        return created;
+      };
+    }, { database: fixture.name, store });
+    await seedDatabase(page, fixture);
+    await page.goto('/');
+    const diagnostics = page.locator('details').filter({ hasText: '存档库诊断' });
+    await diagnostics.locator('summary').click();
+    await expect(diagnostics.getByText('失败的迁移请求', { exact: true }).first()).toBeVisible();
+    await expect(diagnostics.getByText(step, { exact: true }).first()).toBeVisible();
+    await expect(diagnostics.getByText(/ConstraintError/).first()).toBeVisible();
+    const save = fixture.stores.find(store => store.name === 'saves')!.rows[0];
+    expect(await readDatabase(page, { name: fixture.name, store: 'saves', key: save.key }))
+      .toEqual({ version: fixture.version, value: save.value });
+  });
+}
