@@ -293,3 +293,7 @@ export const PromptManifestSchema = z
 
 // 只有元数据校验；不读取正文，不替换占位符，不产生 API 消息或“实际组装结果”。
 export const promptManifest = PromptManifestSchema.parse(source);
+
+export function editablePrompt(module: PromptModule) {
+  return module.kind === 'prompt' && module.activation !== 'never';
+}

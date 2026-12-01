@@ -272,9 +272,16 @@ test('设置可编辑与恢复独立提示词，非流式请求沿用冻结值',
     await openSettings(page);
     const settings = page.getByRole('dialog', { name: '设置', exact: true });
     await settings.getByRole('button', { name: '提示词管理', exact: true }).click();
-    await settings.locator('summary').filter({ hasText: '小剧场提示词' }).click();
-    await settings.getByLabel('小剧场创作提示词').fill('测试创作规则，只使用这份独立提示词。');
-    await settings.getByRole('button', { name: '保存本地设置' }).click();
+    const openModule = async () => {
+      await settings.getByRole('region', { name: '完整组装' }).getByRole('button', { name: '模块库', exact: true }).click();
+      const row = settings.locator('[data-prompt-id="theater.novel"]');
+      await settings.getByLabel('搜索模块').fill('theater.novel');
+      await row.getByRole('button').click();
+    };
+    await openModule();
+    await settings.getByRole('button', { name: '编辑', exact: true }).click();
+    await page.getByLabel('自定义提示词正文').fill('测试创作规则，只使用这份独立提示词。');
+    await page.getByRole('button', { name: '保存修改', exact: true }).click();
     await settings.getByRole('button', { name: '关闭资料界面', exact: true }).click();
     const panel = await openTheater(page);
     api.set('日已西斜。');
@@ -289,9 +296,9 @@ test('设置可编辑与恢复独立提示词，非流式请求沿用冻结值',
     await page.keyboard.press('Escape');
     await openSettings(page);
     await settings.getByRole('button', { name: '提示词管理', exact: true }).click();
-    await settings.locator('summary').filter({ hasText: '小剧场提示词' }).click();
-    await settings.getByRole('button', { name: '恢复小剧场默认提示词' }).click();
-    await settings.getByRole('button', { name: '保存本地设置' }).click();
+    await openModule();
+    await settings.getByRole('button', { name: '恢复默认', exact: true }).click();
+    await expect(settings.getByRole('button', { name: '恢复默认', exact: true })).toBeDisabled();
     await settings.getByRole('button', { name: '关闭资料界面', exact: true }).click();
     const saved = await openTheater(page);
     await saved.getByRole('button', { name: '日暮', exact: true }).click();

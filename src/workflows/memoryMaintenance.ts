@@ -4,7 +4,9 @@ import { fingerprint } from '../domain/commands';
 import { npcSummaryCandidates, planNpcSummary, npcSummaryInput, parseNpcSummary } from '../domain/memories/npcMemory';
 import { compressionCandidates, planCompression, compressionInput, parseCompression, memoryTask, compressionPolicy, sourceUnion } from '../domain/memories/compression';
 import { selectPromptModules } from '../prompts/selection';
-import { readPromptResource } from '../prompts/loader';
+import { sha256Hex } from '../domain/worldbook/canonical';
+import { promptOverride, promptOverrides } from '../prompts/overrides';
+import { readEffectivePrompt } from '../prompts/loader';
 import { contextMessage } from '../prompts/context';
 import { contextStatistics, estimateTokens } from '../prompts/statistics';
 import { defaultSettings } from '../ui/settings/model';
@@ -124,14 +126,23 @@ export class MemoryMaintenance {
           // Old receipts have no source list. Only an exact batch fingerprint can authorize reuse of the receipt.
           requireData(!retry?.legacy || id === retry.resultId, 'MEMORY_LEGACY_BATCH_MISMATCH', legacyBatchMismatchMessage);
           const selected = selectPromptModules({ stage: 'memory', mode: 'regular', settings: defaultSettings(), memoryTask: task });
-          const resources = await Promise.all(selected.map(async (module) => ({ module, text: (await readPromptResource(module.id)).replace(/\{\{(npcId|npcSummaryThreshold)\}\}/g, (_, key: string) =>
-            key === 'npcId' && 'npcId' in batch ? batch.npcId : String(config.threshold)) })));
-          const modules = resources.map(({ module, text }) => ({ id: module.id, version: module.version, contentSha256: module.contentSha256,
-            role: 'system' as const, order: module.defaultOrder, characters: Array.from(text).length, estimatedTokens: estimateTokens(text).estimatedTokens }));
+          const overrides = promptOverrides();
+          const resources = await Promise.all(selected.map(async module => {
+            const saved = promptOverride(module.id, overrides);
+            const raw = saved ?? await readEffectivePrompt(module.id, overrides);
+            const text = raw.replace(/\{\{(npcId|npcSummaryThreshold)\}\}/g, (_, key: string) =>
+              key === 'npcId' && 'npcId' in batch ? batch.npcId : String(config.threshold));
+            return { module, text, ...(saved !== undefined ? { customHash: await sha256Hex(saved) } : {}) };
+          }));
+          const modules = resources.filter(({ text }) => text.trim()).map(({ module, text, customHash }) => ({
+            id: module.id, version: module.version, contentSha256: customHash ?? module.contentSha256,
+            role: 'system' as const, order: module.defaultOrder, characters: Array.from(text).length, estimatedTokens: estimateTokens(text).estimatedTokens,
+            ...(customHash ? { customized: true } : {}),
+          }));
           const contentPrompt = settings.summaryConfig?.prompt ?? defaultSummaryConfig('npcId' in batch ? 'npc' : batch.layer).prompt;
           const memoryInput = 'npcId' in batch ? npcSummaryInput(batch) : compressionInput(batch);
           if ('groups' in memoryInput) observation.expectedGroups = memoryInput.groups.length;
-          const messages = [{ role: 'system' as const, content: contentPrompt }, ...resources.map(({ text }) => ({ role: 'system' as const, content: text })),
+          const messages = [{ role: 'system' as const, content: contentPrompt }, ...resources.flatMap(({ text }) => text.trim() ? [{ role: 'system' as const, content: text }] : []),
             { role: 'user' as const, content: contextMessage({ MEMORY_TASK: memoryInput }) }];
           const size = contextStatistics(messages);
           requireData(size.characters <= compressionPolicy.requestCharacters && size.estimatedTokens <= compressionPolicy.requestEstimatedTokens, 'MEMORY_BUDGET', '完整请求超出预算，未调用模型');

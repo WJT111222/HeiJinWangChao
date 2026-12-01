@@ -9,6 +9,7 @@ export const officialSchema = z.strictObject({
 export type OfficialSelection = z.infer<typeof officialSchema>;
 export const worldviewSchema = z.strictObject({
   official: officialSchema,
+  officialOverrides: z.partialRecord(z.enum(officialIds), z.string()).optional(),
   books: z.array(z.strictObject({
     bookId: IdentifierSchema, versionId: IdentifierSchema, contentHash: z.string().regex(/^[0-9a-f]{64}$/),
     title: z.string(), entries: z.array(z.strictObject({ entryId: IdentifierSchema, content: z.string() })),

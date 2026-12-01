@@ -59,6 +59,8 @@ async function seed(page: Page, ready = true) {
 async function inspector(page: Page, advanced = true) {
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '提示词管理', exact: true }).click();
+  const assembly = page.getByRole('region', { name: '完整组装' });
+  if (page.url().includes('#game/')) await assembly.getByRole('button', { name: '模块库', exact: true }).click();
   await expect(page.getByRole('region', { name: '模块库' })).toBeVisible();
   if (advanced) await openAdvanced(page);
 }

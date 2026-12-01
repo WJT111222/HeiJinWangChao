@@ -42,11 +42,11 @@ async function hashSource(value: unknown) {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-// Enabled built-ins are bundled resources. The loader verifies these manifest hashes before composing.
+// The frozen document already includes the exact player text; bundled defaults retain their original witness.
 export async function worldviewDigest(worldview: MainWorldview) {
   const { promptManifest } = await import('../../prompts/manifest');
   const officialHashes = officialIds
-    .filter((id) => worldview.official[id])
+    .filter((id) => worldview.official[id] && worldview.officialOverrides?.[id] === undefined)
     .map((id) => {
       const resource = promptManifest.modules.find((module) => module.id === id);
       if (!resource) throw new AiError('resource');

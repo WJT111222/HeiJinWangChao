@@ -1,0 +1,6 @@
+{
+  "overrides": {
+    "identity.fusheng": "承接{{playerName}}的行动。使用简洁自然的语言。\n\n遇到重要决定时，把选择留给玩家。",
+    "stages.regular.world": "根据已成立的事实推演场外人物与事件，沿用本次请求的输出协议。"
+  }
+}
