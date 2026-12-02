@@ -612,3 +612,17 @@ describe('记忆总结的安全诊断与原文', () => {
     expect(a.transport).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each(['fence', 'prose'])('%s 包装不改变公共总结或 NPC 总结的正文、来源和内容要求', format => {
+  function wrap(value: unknown) {
+    const json = JSON.stringify(value);
+    return format === 'fence' ? ['```json', json, '```'].join('\n') : '整理如下。\n' + json + '\n以上。';
+  }
+  const batch = planCompression(compressionState())!;
+  expect(parseCompression(wrap(publicOutput), batch, 'test')).toEqual(parseCompression(JSON.stringify(publicOutput), batch, 'test'));
+  for (const bad of [{...publicOutput, summary: ' '}, {...publicOutput, importantEvents: []}, {...publicOutput, summary: '字'.repeat(64001)}])
+    expect(() => parseCompression(wrap(bad), batch, 'test')).toThrow();
+  const npc = planNpcSummary(npcMemoryState())!, output = npcSummaryOutput(npc);
+  expect(parseNpcSummary(wrap(output), npc, 'test')).toEqual(parseNpcSummary(JSON.stringify(output), npc, 'test'));
+  expect(() => parseNpcSummary(wrap({...output, summaries: []}), npc, 'test')).toThrow();
+});

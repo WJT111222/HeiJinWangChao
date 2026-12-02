@@ -437,3 +437,18 @@ it('含已结算私聊的历史节点 v6 恢复原文，节点未携带的独立
   expect(restored).not.toHaveProperty('theaters');
   expect(restored).not.toHaveProperty('images');
 });
+
+it.each(['fence', 'prose'])('私聊保留 %s 包装内当前人物的逐字回复，只生成一次', async format => {
+  const client = new AiClient(), start = await input();
+  const json = JSON.stringify(reply);
+  const wrapped = format === 'fence' ? ['```json', json, '```'].join('\n') : '本次回复如下\n' + json + '\n以上。';
+  const calls = vi.spyOn(client, 'generate').mockResolvedValue({ ...wire(reply), text: wrapped });
+  const saved = await sendPrivateChat(repo, new StageGuard(), start, client);
+  expect(saved.phonePending).toMatchObject([{ reply }]);
+  expect(calls).toHaveBeenCalledTimes(1);
+  calls.mockResolvedValue({ ...wire(reply), text: '回复：' + JSON.stringify({ ...reply, npcId: 'other' }) });
+  await expect(sendPrivateChat(repo, new StageGuard(), await input(), client)).rejects.toMatchObject({code:'invalid_output'});
+  calls.mockResolvedValue({ ...wire(reply), text: 'fixture-key-only\n' + json });
+  await expect(sendPrivateChat(repo, new StageGuard(), await input(), client)).rejects.toMatchObject({code:'invalid_output'});
+  expect((await repo.loadDraft(saveId))?.phonePending).toEqual(saved.phonePending);
+});

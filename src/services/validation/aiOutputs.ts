@@ -1,3 +1,4 @@
+import { unwrapCodeFence } from './codeFence';
 import { checkEntityCommands, effectiveEntityCandidate } from '../../domain/entityCandidate';
 import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { CommandDataError, DataError, IdSchema } from '../../domain/common';
@@ -157,15 +158,16 @@ export function worldJson(text: string): unknown {
 export function parseStoryEnvelope(text: string, mode: 'opening' | 'regular', settings: Settings, minimum: number | null = settings.prompts.minNarrativeChars) {
   const actions = settings.prompts.actionOptions;
   const pattern = actions
-    ? /^\s*(?:<thinking>([\s\S]*?)<\/thinking>\s*)?<正文>([\s\S]*?)<\/正文>\s*<短期记忆>([\s\S]*?)<\/短期记忆>\s*(?:<变量规划>([\s\S]*?)<\/变量规划>)?\s*<行动选项>([\s\S]*?)<\/行动选项>\s*$/
+    ? /^\s*(?:<thinking>([\s\S]*?)<\/thinking>\s*)?<正文>([\s\S]*?)<\/正文>\s*<短期记忆>([\s\S]*?)<\/短期记忆>\s*(?:<变量规划>([\s\S]*?)<\/变量规划>)?\s*(?:<行动选项>([\s\S]*?)<\/行动选项>\s*)?$/
     : /^\s*(?:<thinking>([\s\S]*?)<\/thinking>\s*)?<正文>([\s\S]*?)<\/正文>\s*<短期记忆>([\s\S]*?)<\/短期记忆>\s*(?:<变量规划>([\s\S]*?)<\/变量规划>)?\s*$/;
   // 顺序：严格解析（含 #149 的双正文标签缺失恢复）→ 漏写闭合标签的确定性补全；诊断仍基于原始输出。
-  const recovered = recoverStoryEnvelope(text, actions);
-  const primary = (recovered ?? text).match(pattern);
-  const repaired = primary ? undefined : repairUnclosedTags(text, actions);
+  const source = unwrapCodeFence(text);
+  const recovered = recoverStoryEnvelope(source, actions);
+  const primary = (recovered ?? source).match(pattern);
+  const repaired = primary ? undefined : repairUnclosedTags(source, actions);
   const repairedMatch = repaired?.match(pattern);
   const envelope = primary ?? repairedMatch;
-  const strict = text.match(pattern);
+  const strict = source.match(pattern);
   const strictMatched = strict !== null;
   const recoverMatched = recovered !== undefined && primary !== null;
   const repairMatched = repairedMatch != null;
@@ -182,7 +184,7 @@ export function parseStoryEnvelope(text: string, mode: 'opening' | 'regular', se
     attempted: !strictMatched, ...(rule ? { rule } : {}), succeeded: !strictMatched && Boolean(envelope), ...(reason ? { reason } : {}),
   };
   function fail(error: AiError): never {
-    attachFailureDiagnostic(error, { phase: 'story_validation', storyTags: scanStoryTags(text, actions), parseInputChars: text.length, recovery });
+    attachFailureDiagnostic(error, { phase: 'story_validation', storyTags: scanStoryTags(text), parseInputChars: text.length, recovery });
     throw error;
   }
   if (!envelope) fail(new AiError('invalid_output', undefined, storyEnvelopeDiagnostic(text, actions)));
@@ -201,13 +203,8 @@ export function parseStoryEnvelope(text: string, mode: 'opening' | 'regular', se
   if (minimum !== null && narrativeChars < minimum)
     fail(new AiError('invalid_output', undefined, { storyRule: 'narrative_short', actualCount: narrativeChars, minimumCount: minimum }));
   const actionOptions = actions
-    ? envelope[5]
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean)
+    ? (envelope[5] ?? '').split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 5)
     : undefined;
-  if (actions && (!actionOptions || actionOptions.length < 3 || actionOptions.length > 5))
-    fail(new AiError('invalid_output', undefined, { storyRule: 'actions_count', actualCount: actionOptions?.length ?? 0, minimumCount: 3, maximumCount: 5 }));
   const { notes, guide } = parseStoryGuide(envelope[4] ?? '');
   const parsed = StorySchema.safeParse({
     turnKind: mode,

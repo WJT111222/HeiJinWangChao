@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 
 // 行动建议可叠加：点第二个建议会用中文逗号接在后面，不再替换掉前一个；已包含的不重复添加。
 const options = ['先去泊位看货', '打电话给调度科', '追问老周货主是谁'];
-async function seed(page: Page) {
+async function seed(page: Page, suggestions = options) {
   await page.goto('/');
   await page.evaluate(async (actionOptions) => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/tests/fixtures/turn.ts'];
@@ -11,7 +11,7 @@ async function seed(page: Page) {
     const repo = await SaveRepository.open(), state = worldState(); state.openingCityId = 'shanghai'; state.protagonist.name = '沈砚';
     await repo.create(state); const draft = await completeDraft(repo, { actionOptions });
     await repo.commitTurn({ draft, nextAction: '', useVariableStage: true, useWorldStage: true }); repo.close();
-  }, options);
+  }, suggestions);
   await page.goto('/#game/save-a'); await page.reload(); await expect(page.getByTestId('story-reader')).toBeVisible();
 }
 function option(page: Page, index: number, mobile: boolean) {
@@ -50,3 +50,18 @@ test('电脑端数字快捷键同样叠加', async ({ page }, info) => {
   await page.getByTestId('story-reader').click({ position: { x: 5, y: 5 } });
   await page.keyboard.press('3'); await expect(input).toHaveValue('先去泊位看货，追问老周货主是谁');
 });
+
+for (const count of [0, 1, 2]) {
+  test(`只返回 ${count} 条行动建议时可以自由输入或选择现有建议`, async ({page}, info) => {
+    const suggestions = options.slice(0, count);
+    await seed(page, suggestions);
+    const input = page.locator('#player-input');
+    await expect(page.locator('.action-options button')).toHaveCount(count);
+    if (count) {
+      await pick(page, count - 1, info.project.name === 'mobile');
+      await expect(input).toHaveValue(suggestions[count - 1]);
+    }
+    await input.fill('去附近走走');
+    await expect(page.getByRole('button', {name:'发送', exact:true})).toBeEnabled();
+  });
+}

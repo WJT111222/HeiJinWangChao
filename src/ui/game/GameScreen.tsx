@@ -935,7 +935,7 @@ export function GameScreen({
         }
         if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
           (event.target as HTMLElement).closest('input, textarea, select, [contenteditable], .game-phone')) return;
-        if (/^[1-5]$/.test(event.key) && settings.prompts.actionOptions && !busy && !progress && !referenceOptions && options && options.length >= 3 && options.length <= 5) {
+        if (/^[1-5]$/.test(event.key) && settings.prompts.actionOptions && !busy && !progress && !referenceOptions && options) {
           const option = options[Number(event.key) - 1];
           if (option) { event.preventDefault(); setInput((current) => appendActionOption(current, option)); document.getElementById('player-input')?.focus(); }
         }
@@ -1045,7 +1045,7 @@ export function GameScreen({
             )
           )}
           {settings.prompts.actionOptions &&
-            (!progress && options && options.length >= 3 && options.length <= 5 ? (
+            (!progress && options ? (
               compactSidebars?<MobileActions options={options} value={input} onChoose={(option) => setInput((current) => appendActionOption(current, option))} source={suggestions!.label} referenceOnly={referenceOptions}/>:<div className="action-options" aria-label="行动建议">
                 <p>{suggestions!.label}</p>
                 {referenceOptions && <p className="field-hint">仅供参考；请先完成当前回合，不能替换已绑定行动。</p>}

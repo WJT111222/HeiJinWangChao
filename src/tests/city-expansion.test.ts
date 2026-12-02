@@ -218,11 +218,12 @@ describe('城市介绍 AI 补全', () => {
     expect(JSON.parse(body.messages[1].content)).toEqual({ cityName: '苏州', cityRegion: '江苏', cityIntro: '' });
     expect(promptManifest.modules.find(module => module.id === 'creation.city')).toMatchObject({ activation: 'creation-action', category: 'creation' });
   });
-  it('没有城市名不发请求；代码块或 JSON 输出视为无效', async () => {
+  it('没有城市名不发请求；带围栏的城市介绍正常回填', async () => {
     const { config, vault, transport } = setup('```\n介绍\n```');
     await expect(completeCreation({ ...input, cityName: ' ' }, config, vault, { signal: new AbortController().signal }, new AiClient(transport))).rejects.toMatchObject({ code: 'configuration' });
     expect(transport).not.toHaveBeenCalled();
-    await expect(completeCreation(input, config, vault, { signal: new AbortController().signal }, new AiClient(transport))).rejects.toMatchObject({ code: 'invalid_output' });
+    await expect(completeCreation(input, config, vault, { signal: new AbortController().signal }, new AiClient(transport))).resolves.toEqual({ kind: 'city', text: '介绍' });
+    expect(transport).toHaveBeenCalledTimes(1);
   });
 });
 

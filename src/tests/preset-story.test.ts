@@ -520,7 +520,7 @@ describe('正式组装入口', () => {
     expect(body.messages.at(-1).role).toBe('user');
     expect(fetcher).toHaveBeenCalledTimes(1);
     input.settings.prompts.actionOptions = true;
-    await expect(run()).rejects.toThrow();
+    expect((await run()).result).toMatchObject({ narrative: recoveryNarrative, actionOptions: [] });
     output = '<正文>孤立正文</正文>';
     await expect(run()).rejects.toThrow();
     expect(fetcher).toHaveBeenCalledTimes(3);

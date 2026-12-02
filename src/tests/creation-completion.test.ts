@@ -158,3 +158,29 @@ describe('创角独立请求',()=>{
         expect(moduleActivation(module,{stage,mode,settings}).status).toBe('not-applicable');
   });
 });
+
+it('带代码块或说明的职业对象沿用原字段要求，只发一次', async () => {
+  for (const wrap of [fence, (s: string) => '整理如下：\n' + s + '\n说明完毕。']) {
+    const {run, transport} = setup(wrap(JSON.stringify(validJob)));
+    await expect(run(freshJob)).resolves.toEqual({ kind: 'profession', fields: validJob });
+    expect(transport).toHaveBeenCalledTimes(1);
+  }
+  const leak = setup('fixture-creation-token\n' + JSON.stringify(validJob));
+  await expect(leak.run(freshJob)).rejects.toMatchObject({code:'invalid_output'});
+  expect(leak.transport).toHaveBeenCalledTimes(1);
+});
+
+function fence(text: string) {
+  return ['```text', text, '```'].join('\r\n');
+}
+
+it('只拆文字补全的外层围栏，保留段落，仍拒绝 JSON 与空结果', async () => {
+  const input = { kind: 'appearance', person, appearance: '' } as const;
+  const prose = '[街景] 她收起雨伞。\n\n  风停了。';
+  await expect(setup(fence(prose)).run(input)).resolves.toEqual({kind: input.kind, text: prose});
+  for (const raw of ['{}', '["叙述"]', '"只是 JSON 字符串"', 'null', '  ']) {
+    const {run, transport} = setup(fence(raw));
+    await expect(run(input)).rejects.toMatchObject({code:'invalid_output'});
+    expect(transport).toHaveBeenCalledTimes(1);
+  }
+});

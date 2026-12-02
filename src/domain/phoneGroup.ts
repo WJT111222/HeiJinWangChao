@@ -76,8 +76,10 @@ export function appendGroup(
     'PHONE_CONFLICT',
     '邀请人数不足或成员重复',
   );
+  const countMatches = action.type === 'message' && recipients.length > 0
+    ? outcomes.length > 0 : outcomes.length === recipients.length;
   requireData(
-    outcomes.length === recipients.length &&
+    countMatches &&
       new Set(outcomes.map((o) => o.npcId)).size === outcomes.length &&
       outcomes.every(
         (o) =>

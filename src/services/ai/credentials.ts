@@ -1,4 +1,4 @@
-import { readAiConfig } from './configuration';
+import { readAiConfig, type AiConfig } from './configuration';
 // 密钥独立于渠道配置、游戏状态及提示词。默认 sessionStorage；长期保留只由显式用户选择触发。
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const keyFor = (id: string) => `heijin.credential.v1:${id}`;
@@ -93,4 +93,14 @@ export function browserCredentials(): string[] {
   } catch {
     return [];
   }
+}
+
+/** Compare both the original wire text and decoded model fields against configured keys. */
+export function responseCredentialCheck(config: AiConfig, vault: CredentialVault) {
+  const secrets = config.channels.map(route => vault.get(route.id)).filter(Boolean).flatMap(secret => {
+    const textForms = [secret, JSON.stringify(secret).slice(1, -1)];
+    try { return [...textForms, encodeURIComponent(secret)]; }
+    catch { return textForms; }
+  });
+  return (text: string) => secrets.some(secret => text.includes(secret));
 }

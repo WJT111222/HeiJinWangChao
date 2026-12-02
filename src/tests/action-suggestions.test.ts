@@ -27,11 +27,14 @@ test('当前正文缺少有效建议时仍可查看旧参考，但不会搜寻�
   expect(actionSuggestions({ ...state, journal: [...state.journal, { ...state.journal[0], story: { ...story, actionOptions: undefined } }] })).toBeUndefined();
 });
 
-test('3～5条有效建议保持原文、顺序及完整长度，不截断、不补齐', () => {
+test('当前与历史建议均保留前五条的完整原文，空列表可自由输入', () => {
   const long = '这是很长的玩家行动，'.repeat(300);
   const five = [...options, long, '留在原地'];
   expect(actionSuggestions(state, { ...story, actionOptions: five })?.options).toEqual(five);
-  for (const invalid of [[], ['一', '二'], [...five, '六']]) {
-    expect(actionSuggestions({ ...state, journal: [] }, { ...story, actionOptions: invalid })).toBeUndefined();
+  expect(actionSuggestions(state, { ...story, actionOptions: [] })).toBeUndefined();
+  for (const actions of [['一'], ['一', '二'], [...five, '六']]) {
+    const entry = { ...story, actionOptions: actions };
+    expect(actionSuggestions(state, entry)?.options).toEqual(actions.slice(0, 5));
+    expect(actionSuggestions({ ...state, journal: [{ ...state.journal[0], story: entry }] })?.options).toEqual(actions.slice(0, 5));
   }
 });
