@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { resolveOpeningShopClock } from './systemFlow/openingClock';
 import { GameTimeSchema } from './common';
 import { requireStoryData, storyFieldPath } from './storyDiagnostics';
 import type { GameState } from './state';
@@ -66,7 +67,7 @@ export function openingTimeBase(state: GameState, draft: OpeningDraft, commands?
   if (!selected) return state;
   const base = { ...state, worldClock: selected.startAt };
   delete base.openingTimePending;
-  return base;
+  return resolveOpeningShopClock(base, pendingOpeningClock);
 }
 export function openingTimeContext(state: GameState, input: string) {
   if (!state.openingTimePending) return undefined;

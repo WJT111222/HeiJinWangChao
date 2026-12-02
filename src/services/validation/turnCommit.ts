@@ -52,7 +52,7 @@ export function requireOpeningSettlement(state: GameState, effective: TurnDraft)
 // 提交边界重新验证，不信任持久化 validated；同一事务内仅运行同步纯计算。
 export function validateTurnCandidates(state: GameState, input: TurnDraft) {
   requireData(completeTurnDraft(input), 'TURN_INCOMPLETE', '正文或已启用阶段尚未完整完成');
-  const draft = settlementDraft(input);
+  const draft = settlementDraft(input, state);
   requireOpeningSettlement(state, draft);
   validateStoryEventInteractions(state, draft.story!,existingLegacyRecovery(state,draft));
   timeOutcome(state, draft, true);

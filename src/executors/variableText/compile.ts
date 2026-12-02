@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { entityDeclarationOrder } from './declarationOrder';
-import { checkEntityCommands } from '../../domain/entityCandidate';
+import { projectStoredEntities } from '../../domain/entityCandidate';
 import { HaremChangesSchema } from '../../domain/harem/schema';
 import { compileSourceOperation, normalizeSourcePath, sourceValues, trackSourceValues } from './sourceSemantics';
 import { SceneEventCreationSchema, SceneEventStateSchema } from '../../domain/events/schema';
@@ -17,6 +17,7 @@ import { variableCommandsForTurn } from '../../domain/turnProjection';
 import type { ParsedVariableCommand } from '../../parsers/variableText';
 import { compileTransaction } from './transactions';
 import { compileEntity, memoryInputSchema, orgKnowledgeInputSchema, textInputSchema as textValue } from './entities';
+import { compileSystemOperation } from './systemFlow';
 import { validateAst } from './ast';
 import { digest, ExecutionContextSchema, failed } from './model';
 import { diagnosticForRule, diagnosticForSchema } from './diagnostics';
@@ -94,7 +95,7 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
   let base: GameState, clock: string, systemCommands: DomainCommand[];
   try {
     base = openingTimeBase(current, draft, []);
-    if (context.phase !== 'entities' && draft.entities) base = checkEntityCommands(base, draft, draft.entities.contactedNpcIds, draft.entities.result.commands);
+    if (context.phase !== 'entities' && draft.entities) base = projectStoredEntities(base, draft);
     clock = openingTimeSelection(current, draft, [])?.endAt ?? base.worldClock;
     systemCommands = variableCommandsForTurn(current, draft, []);
     // 开局投影的精确重放：占位标记已在模拟副本清除，但保留原程序时钟幂等凭据。
@@ -155,6 +156,7 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     const sceneEvent=command.path.nodes.length===3 && root.name==='events' && node?.kind==='id' && field?.kind==='field'&&field.name==='sceneState';
     const orgKnown=command.path.nodes.length===3 && root.name==='organizations' && node?.kind==='id' && field?.kind==='field'&&field.name==='protagonistKnown';
     const transaction = await compileSourceOperation(command, values, base, quantities, prior, common, context.expectedRevision)
+      ?? compileSystemOperation(command, common, Boolean(base.system) && context.phase !== 'entities')
       ?? compileTransaction(command, common, context.expectedRevision)
       ?? compileEntity(command, common, context.expectedRevision, node?.kind === 'id' ? npcIdentities.get(node.id) : undefined);
     if (command.path.nodes.length === 2 && root.name === 'opening' && node?.kind === 'field' && node.name === 'initialState') {

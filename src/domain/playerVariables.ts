@@ -1,3 +1,5 @@
+import { systemDollId } from './systemFlow/doll';
+import { isProtagonistOnly } from './systemFlow/publicity';
 import { assertImportantItem } from './variableCommands';
 import { GameStateSchema } from './state';
 import type { GameState } from './state';
@@ -121,6 +123,15 @@ export function editableVariablePath(path: Path): boolean {
   return isTable(section) && (field === undefined || tableFields[section].includes(field));
 }
 export function validateVariableEdit(original: GameState, input: unknown): GameState {
+  const dollId = systemDollId(original);
+  if (dollId && isProtagonistOnly(original.npc[dollId]) && record(input) && record(input.protagonist) && record(input.npc)) {
+    const doll = input.npc[dollId], heroLocation = input.protagonist.locationId;
+    if (record(doll) && typeof heroLocation === 'string') {
+      if (doll.onScene !== true || (doll.locationId !== original.npc[dollId].locationId && doll.locationId !== heroLocation))
+        throw new Error('灵偶始终跟随主角，请修改主角的位置。');
+      input = { ...input, npc: { ...input.npc, [dollId]: { ...doll, locationId: heroLocation } } };
+    }
+  }
   const parsed = GameStateSchema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
@@ -148,6 +159,10 @@ export function validateVariableEdit(original: GameState, input: unknown): GameS
       ) {
         throw new Error('此修改与该人物已有专属档案的年龄或性别资格冲突。');
       }
+    }
+    if ((section === 'contactNpcIds' && parsed.data.contactNpcIds.some(id => isProtagonistOnly(parsed.data.npc[id]))) ||
+        (section === 'npc' && field === 'phoneContact' && isProtagonistOnly(parsed.data.npc[key]) && parsed.data.npc[key].phoneContact !== undefined)) {
+      throw new Error('仅主角可见的人物不会登记为手机联系人。');
     }
     const existingEntityField =
       !isTable(section) || (field !== '' && Object.hasOwn(original[section], key));

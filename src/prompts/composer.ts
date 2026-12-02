@@ -21,6 +21,7 @@ import type { AiMessage } from '../services/ai/protocols';
 import { estimateTokens } from './statistics';
 import { foundationMessage, insertPlayerWorldbook } from './playerWorldbook';
 import { formatTailMessage } from './formatTail';
+import { systemFlowBlock } from './systemFlow';
 import { AiError } from '../services/ai/errors';
 
 export interface ModuleRecord {
@@ -130,7 +131,8 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
         .slice(1, -1)
         .replace(/[<>]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
     });
-    if (saved !== undefined && !content.trim()) continue;
+    if (module.activation === 'system-bound') content = systemFlowBlock(input, content);
+    else if (saved !== undefined && !content.trim()) continue;
     const role = module.messageRole!;
     records.push({
       id: module.id,

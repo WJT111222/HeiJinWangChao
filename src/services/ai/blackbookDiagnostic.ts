@@ -6,6 +6,12 @@ export const blackbookOperations = {
 } as const;
 export type BlackbookOperation = keyof typeof blackbookOperations;
 
+export const auxiliaryModelOperations = { ...blackbookOperations, 'system-shop-refresh': '系统商城进货' } as const;
+export type AuxiliaryModelOperation = keyof typeof auxiliaryModelOperations;
+export function isAuxiliaryModelOperation(stage: string): stage is AuxiliaryModelOperation {
+  return Object.hasOwn(auxiliaryModelOperations, stage);
+}
+
 export function isBlackbookOperation(stage: string): stage is BlackbookOperation {
   return stage === 'blackbook-refresh' || stage === 'blackbook-posts';
 }

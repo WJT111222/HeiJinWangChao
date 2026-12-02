@@ -1,3 +1,4 @@
+import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GameState } from '../../domain/state';
 import { chinaCalendar } from '../../domain/openingTime';
@@ -152,11 +153,12 @@ export function GamePhone({
   }, [page, peer, pending.length]);
   const [previous, setPrevious] = useState<Page>('信息');
   const openThread = (id: string) => {
+    if (isProtagonistOnly(state.npc[id])) return;
     setPrevious(page);
     setPeer(id);
     go('会话');
   };
-  const npc = Object.hasOwn(state.npc, peer) ? state.npc[peer] : undefined;
+  const npc = Object.hasOwn(state.npc, peer) && !isProtagonistOnly(state.npc[peer]) ? state.npc[peer] : undefined;
   const relation = useMemo(
     () =>
       Object.entries(contactGroups(view)).find(([, people]) => people.some((p) => p.id === peer))?.[0],

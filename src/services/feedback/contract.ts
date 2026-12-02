@@ -1,4 +1,4 @@
-import { blackbookOperations } from '../ai/blackbookDiagnostic';
+import { auxiliaryModelOperations } from '../ai/blackbookDiagnostic';
 import { isEntityDependencyReason } from '../../domain/entityDependencyError';
 import { z } from 'zod';
 import { buildVersionSchema, memoryDiagnosticSchema } from '../../domain/memories/diagnostics';
@@ -26,7 +26,7 @@ export const feedbackStatuses = {
 export const categorySchema = z.enum(Object.keys(feedbackCategories) as (keyof typeof feedbackCategories)[]);
 export const statusSchema = z.enum(Object.keys(feedbackStatuses) as (keyof typeof feedbackStatuses)[]);
 export const feedbackErrorStages = { story: '正文生成', entities: '人物与实体', variables: '主角与现场', world: '场外与网络',
-  workflow: '自动工作流', commit: '正式结算', memory: '记忆总结', ...blackbookOperations } as const;
+  workflow: '自动工作流', commit: '正式结算', memory: '记忆总结', ...auxiliaryModelOperations } as const;
 export const feedbackStageSchema = z.enum(Object.keys(feedbackErrorStages) as (keyof typeof feedbackErrorStages)[]);
 const protocol = z.enum(['openai', 'deepseek', 'gemini', 'anthropic']);
 const code = z.string().regex(/^[a-zA-Z0-9_]{1,64}$/);

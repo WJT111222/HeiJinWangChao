@@ -1,3 +1,4 @@
+import { isProtagonistOnly } from '../domain/systemFlow/publicity';
 import { isPrivate, isGroup, participants, type PhoneOperation } from '../domain/phoneChat';
 import { groupTranscript } from './phoneKnowledge';
 import type { GroupThread } from '../domain/phoneGroup';
@@ -109,10 +110,11 @@ export function phoneContext(
   const frozenPeers = new Set(frozen.filter(isPrivate).map(row => row.reply.npcId));
   const frozenGroups = new Set(frozen.filter(isGroup).map(row => row.groupId));
   const lastTurn = state.journal.at(-1)?.turnId;
-  const scheduled = stage === 'world' ? state.phone.scheduled : [];
+  const scheduled = stage === 'world' ? state.phone.scheduled.filter(message => !isProtagonistOnly(state.npc[message.npcId])) : [];
   const pendingPeers = new Set(scheduled.map((m) => m.npcId));
   const threads = Object.values(state.phone.threads).flatMap((thread) => {
     const npc = state.npc[thread.npcId];
+    if (isProtagonistOnly(npc)) return [];
     if (frozenPeers.has(npc.id)) return []; // Included once in PHONE_CHAT with the same history window.
     const incoming = thread.messages.some((m) => m.sender === 'npc' && m.deliveredTurnId === lastTurn);
     const mentioned = [npc.name, ...npc.aliases].some((name) => name && text.includes(name));
@@ -129,7 +131,7 @@ export function phoneContext(
     return {
       PHONE_INBOX: {
         appearedNpcIds: Object.values(state.npc)
-          .filter((n) => n.appearedInStory && !n.onScene)
+          .filter((n) => n.appearedInStory && !n.onScene && !isProtagonistOnly(n))
           .map((n) => n.id),
         scheduled: scheduled.map(({ messageId, npcId, dueAt }) => ({ messageId, npcId, dueAt })),
         threads,

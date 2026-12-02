@@ -1,3 +1,5 @@
+import { SystemStateSchema } from './systemFlow/schema';
+import { validPendingShopIncome } from './systemFlow/openingClock';
 import { PlayModeSchema } from './playMode';
 import { validMoments } from './phoneMoments';
 import { PhoneSchema, emptyPhone, validPhone } from './phone';
@@ -39,7 +41,7 @@ export const StorySchema = z.strictObject({
   actionOptions: z.array(TextSchema).optional(),
 });
 export const SaveShape = {
-  playMode: PlayModeSchema.optional(),
+  playMode: PlayModeSchema.optional(), system: SystemStateSchema.optional(),
   schemaVersion: z.literal(11),
   phone: PhoneSchema, saveId: IdSchema, title: TextSchema,
   openingCityId: IdSchema.nullable().optional(),
@@ -88,7 +90,7 @@ export const GameStateSchema = z.strictObject(SaveShape).superRefine((s, ctx) =>
     && [...s.memories.short, ...s.memories.medium, ...s.memories.long, ...Object.values(s.memories.npcSummaries).flat(),
       ...Object.values(s.npc).flatMap((npc) => npc.memories)].length === 0
     && Object.values(s.npc).every((npc) => !npc.lastInteractionAt)
-    && Object.keys(s.economy.incomes).length === 0, '待定开局只能保留无已发生时间事实的初始存档');
+    && validPendingShopIncome(s, pendingOpeningClock), '待定开局只能保留无已发生时间事实的初始存档');
   const allIds = [s.protagonist.id, ...s.timeline.map(entry => entry.id)];
   const tables = [s.npc, s.items, s.organizations, s.locations, s.events, s.retiredEvents, s.tasks,
     s.economy.incomes, s.economy.debts, s.economy.properties, s.economy.vehicles, s.economy.otherAssets];

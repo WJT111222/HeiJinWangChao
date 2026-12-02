@@ -1,3 +1,4 @@
+import { dollCommand } from '../../domain/systemFlow/dollCommands';
 import type { z } from 'zod';
 import { normalizeStageEntryHandoffs } from './stageEntryHandoff';
 import { deferredStageIds, validateStageSettlement } from '../../domain/events/stages';
@@ -57,6 +58,7 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
   for (const {command,group} of entries) {
     try {
       requireWorld(allowedOffscreenCommand(group, command.type, draft.turnKind), 'permission', 'command_structure');
+      requireWorld(dollCommand(base, command, 'world'), 'permission', 'actor_permission');
       if (isMomentCommand(command.type))
         requireWorld(allowMoments && !historicalPerspective(state, draft), 'permission', 'actor_permission', 'type');
     } catch (error) {

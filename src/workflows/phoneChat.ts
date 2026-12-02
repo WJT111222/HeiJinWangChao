@@ -1,3 +1,4 @@
+import { isProtagonistOnly, refersToProtagonistOnly } from '../domain/systemFlow/publicity';
 import { fingerprint } from '../domain/commands';
 import { requireData } from '../domain/common';
 import { ChatReply } from '../domain/phoneChat';
@@ -37,9 +38,9 @@ export function phonePersona(state: GameState, npcId: string) {
     health: npc.healthText,
     location: npc.locationId && state.locations[npc.locationId]?.name,
     knowledge: npc.knownInformation,
-    memories: npc.memories.filter((m) => m.visibility !== 'internal').slice(-recentCount),
+    memories: npc.memories.filter((m) => m.visibility !== 'internal' && !refersToProtagonistOnly(state, m.affectedEntityRefs)).slice(-recentCount),
     summaries: state.memories.npcSummaries[npcId]?.filter(
-      (m) => m.visibility !== 'internal' && m.npcProvenance?.sourceVisibility !== 'internal',
+      (m) => m.visibility !== 'internal' && m.npcProvenance?.sourceVisibility !== 'internal' && !refersToProtagonistOnly(state, m.affectedEntityRefs),
     ),
     ...(npc.kind === 'special'
       ? { experience: npc.detailedBackground, habits: npc.habits, goals: npc.activeGoals }
@@ -62,6 +63,7 @@ export async function privateChatMessages(
     .map((m) => ({ sender: m.sender, text: m.text, at: m.at, status: m.chatOutcome ?? m.status }));
   const rules = await Promise.all(
     [
+      ...(state.system?.templateId === 'doll' ? ['phone.doll_chat'] : []),
       'writing.intimacy_boundaries',
       ...(difficulty === 'relaxed' ? [] : ['writing.difficulty_' + difficulty]),
     ].map(id => readEffectivePrompt(id)),
@@ -121,7 +123,7 @@ export async function sendPrivateChat(
         settings.runtime.phoneChat !== false &&
           text.trim() &&
           live.state.turnNumber > 0 &&
-          Object.hasOwn(live.state.npc, npcId) &&
+          Object.hasOwn(live.state.npc, npcId) && !isProtagonistOnly(live.state.npc[npcId]) &&
           live.state.npc[npcId].phoneContact?.status === 'known' &&
           (!live.draft || awaitingPlayerAction(live.state, live.draft)),
         'PHONE_TARGET',

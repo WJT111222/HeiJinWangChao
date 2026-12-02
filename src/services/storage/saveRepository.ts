@@ -1,5 +1,9 @@
 import { databaseErrorDetails, type SaveDatabaseUpgradeDiagnostic, type UpgradeProgress } from './saveDatabaseOpen';
-import { assertPlayMode } from '../../domain/playMode';
+import { convertAttention, redeemSystemProduct, restockSystemShop } from '../../domain/systemFlow/rules';
+import { checkShopView, type SystemShopBasis, type SystemShopAction } from '../../domain/systemFlow/shop';
+import { applySystemDelivery } from '../../domain/commands';
+import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
+import { assertSaveBindings } from '../../domain/playMode';
 import { BookCache, bookStore } from './bookCache';
 import { oracleStore, createOracleStore, readSheet, writeSheet, rememberPaper, consumeOracleNote } from './oracleNotes';
 import { MomentEdit, editMomentActions, mergeMomentActions, partitionMomentActions } from '../../domain/momentActions';
@@ -467,6 +471,34 @@ export class SaveRepository {
     }
   }
 
+  /** The shop workflow holds the same per-save lock as turns. Check the captured view again in the write transaction. */
+  async updateSystemShop(basis: SystemShopBasis, action: SystemShopAction, operationId: string) {
+    IdSchema.parse(operationId);
+    return transaction(this.database, ['saves', 'drafts', 'saveControls'], 'readwrite', async tx => {
+      const live = await variableSnapshot(tx, basis.saveId);
+      checkShopView(live, basis);
+      const state = live.state;
+      if (action.kind === 'redeem') redeemSystemProduct(state, action.productId, operationId, applySystemDelivery);
+      else if (action.kind === 'restock') restockSystemShop(state, action.products, operationId);
+      else convertAttention(state, operationId);
+      // The selected Story already went out. The next Story on this timeline still needs this receipt.
+      const receipt = state.system!.records.at(-1);
+      if (live.draft?.story && receipt?.operationId === operationId) receipt.afterStoryTurnId = live.draft.turnId;
+      state.npcManagementRevision = (state.npcManagementRevision ?? 0) + 1;
+      state.updatedAt = new Date().toISOString();
+      const next = GameStateSchema.parse(state);
+      const draft = live.draft && TurnDraftSchema.parse({ ...live.draft, draftRevision: live.draft.draftRevision + 1 });
+      const control = await readControl(tx, basis.saveId) ?? newSaveControl(basis.saveId);
+      control.epoch = 'epoch-' + crypto.randomUUID();
+      delete control.lastUndo;
+      delete control.lastNpcManagement;
+      await request(tx.objectStore('saves').put(next));
+      if (draft) await request(tx.objectStore('drafts').put(draft));
+      await writeControl(tx, control);
+      return { state: next, draft, instance: control.instanceId };
+    });
+  }
+
   async setNpcImportance(input: {saveId:string;expectedRevision:number;expectedManagementRevision:number;
     expectedDraftRevision?:number;expectedTurnId?:string;npcId:string;identityKey:string;choice:'ordinary'|'special';operationId:string;
     expectedInstance?:string|null}) {
@@ -579,7 +611,7 @@ export class SaveRepository {
         requireData(fingerprint(draft) === fingerprint(input.expectedDraft), 'DRAFT_CONFLICT', '草稿已改变，请重新确认撤回');
         requireData(Boolean(control), 'UNDO_UNAVAILABLE', '此存档没有可靠恢复点');
         const restored = await restoreSnapshot(tx, state, control!);
-        assertPlayMode(state, restored.state);
+        assertSaveBindings(state, restored.state);
         const next = createTurnDraft(saveId, restored.state.revision, `turn-${crypto.randomUUID()}`, 'regular', '',
           draft?.useVariableStage ?? true, draft?.useWorldStage ?? true, draft?.useEntityStage ?? true);
         const pending = restoreChat(restored.state, draft?.phonePending ?? [], input.chatChoice, restored.phonePending);
@@ -770,7 +802,7 @@ export class SaveRepository {
     let local: GameState;
     // 解析用副本：迁移与校验绝不能改动作为确认依据的原始快照。
     try { local = readState(structuredClone(snapshot.saves[0].value), backup.saveId); } catch { return { kind: 'overwrite-unreadable', confirmation }; }
-    assertPlayMode(local, backup);
+    assertSaveBindings(local, backup);
     const rawDraft = snapshot.drafts[0]?.value === undefined ? undefined : structuredClone(snapshot.drafts[0].value);
     const localDraft = rawDraft === undefined ? undefined : TurnDraftSchema.safeParse(rawDraft);
     const differences = {
@@ -1062,7 +1094,7 @@ export class SaveRepository {
       const contacts = isPrivate(exchange) ? [exchange.reply.npcId]
         : 'invitees' in exchange.action ? exchange.action.invitees : [];
       requireData(current.turnNumber > 0 && (!draft || awaitingPlayerAction(current,draft)) &&
-        contacts.every(id => current.npc[id]?.phoneContact?.status === 'known') &&
+        contacts.every(id => !isProtagonistOnly(current.npc[id]) && current.npc[id]?.phoneContact?.status === 'known') &&
         exchange.baseTurnId === current.journal.at(-1)?.turnId && exchange.at === current.worldClock,
         'PHONE_TARGET','当前回合或号码不能发送消息');
       const next = TurnDraftSchema.parse({ ...(draft ?? createTurnDraft(state.saveId,state.revision,'turn-'+crypto.randomUUID(),'regular','')),

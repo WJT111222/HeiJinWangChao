@@ -1,14 +1,26 @@
 import { useState } from 'react';
+import type { GameState } from '../../domain/state';
+import { composeSystemShop } from '../../workflows/systemShop';
+import { redactInspection } from '../../services/ai/inspection';
+import { browserCredentials } from '../../services/ai/credentials';
 import { promptManifest } from '../../prompts/manifest';
-import { estimateTokens } from '../../prompts/statistics';
+import { contextStatistics, estimateTokens } from '../../prompts/statistics';
 import type { StagePreview } from '../../prompts/preview';
 
-export function PromptAssembly({ result, onEdit, onLongTerm, onCopy }: {
-  result: Extract<StagePreview, { ok: true }>;
+type Preview = Extract<StagePreview, { ok: true }>;
+type ReadablePreview = {
+  prompt: Pick<Preview['prompt'], 'messages' | 'messageSources'> & {
+    modules: Pick<Preview['prompt']['modules'][number], 'id' | 'customized'>[];
+  };
+  statistics: Preview['statistics'];
+};
+
+type AssemblyActions = {
   onEdit: (id: string) => void;
   onLongTerm?: () => void;
   onCopy: (text: string) => void;
-}) {
+};
+export function PromptAssembly({ result, onEdit, onLongTerm, onCopy }: AssemblyActions & { result: ReadablePreview }) {
   const [full, setFull] = useState(false);
   const { messages, messageSources, modules } = result.prompt;
   const fullText = () => messages.map((message, index) => '[' + (index + 1) + ' · ' + message.role + ']\n' + message.content).join('\n\n');
@@ -44,4 +56,16 @@ export function PromptAssembly({ result, onEdit, onLongTerm, onCopy }: {
       })}
     </ol>}
   </>;
+}
+
+export async function shopPromptPreview(state: GameState): Promise<ReadablePreview> {
+  const { messages, modules } = await composeSystemShop(state);
+  return {
+    prompt: {
+      messages: redactInspection(messages, browserCredentials()),
+      messageSources: messages.map(message => modules.filter(module => module.role === message.role).map(module => module.id)),
+      modules,
+    },
+    statistics: contextStatistics(messages),
+  };
 }

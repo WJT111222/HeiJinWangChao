@@ -1,3 +1,4 @@
+import { isSystemCommandType } from '../../domain/systemFlow/protocol';
 import { variableCommandSchemas } from '../../domain/variableCommands';
 import { StoredWorldEventSchema, WorldEventSchema } from '../../domain/events/schema';
 import { z } from 'zod';
@@ -42,7 +43,7 @@ export function commandCatalog(stage: CatalogStage, historical = true, allowLett
 export function inlineCommandCatalog(stage: CatalogStage, historical = true) {
   // The legacy JSON Variables catalog predates the household text operation.
   const types = new Set<string>(stage === 'world' ? stageCommands.offscreen :
-    [...stageCommands.entities, ...stageCommands.scene].filter(type => type !== 'ApplyHaremChanges' && type !== 'RecordPhoneMessage'));
+    [...stageCommands.entities, ...stageCommands.scene].filter(type => type !== 'ApplyHaremChanges' && type !== 'RecordPhoneMessage' && !isSystemCommandType(type)));
   if (!historical) types.delete('RecordHistory');
   const worldCommands = worldTypes.filter(type => historical || type !== 'RecordHistory');
   const options = DomainCommandSchema.options.filter(option => types.has(option.shape.type.value));

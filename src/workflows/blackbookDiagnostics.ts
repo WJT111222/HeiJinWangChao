@@ -1,22 +1,14 @@
 import type { z } from 'zod';
 import { DataError } from '../domain/common';
 import type { BlackbookDiagnostic, BlackbookOperation, BlackbookStep } from '../services/ai/blackbookDiagnostic';
-import type { AiClient, AiResponse } from '../services/ai/client';
-import { AiError, safeAiError } from '../services/ai/errors';
-import { attachFailureDiagnostic, carryFailureDiagnostic, diagnosticSecrets } from '../services/ai/failureDiagnostic';
-import { browserCredentials } from '../services/ai/credentials';
-import { requestSnapshot } from '../services/ai/snapshot';
-import { stageResponses } from '../services/ai/stageResponses';
+import type { AiClient } from '../services/ai/client';
+import { AiError } from '../services/ai/errors';
 import { embeddedJson } from '../services/validation/embeddedJson';
 import type { AiMessage } from '../services/ai/protocols';
-import type { sendPrivateChat } from './phoneChat';
+import { AuxiliaryModelResponse, type AuxiliaryModelInput } from './auxiliaryModelResponse';
 
-export type BlackbookInput = Omit<Parameters<typeof sendPrivateChat>[2], 'npcId' | 'text'>;
-const failedResponses = new WeakMap<object, string>();
-
-export function blackbookFailureResponse(error: unknown) {
-  return error && typeof error === 'object' ? failedResponses.get(error) : undefined;
-}
+export { auxiliaryFailureResponse as blackbookFailureResponse } from './auxiliaryModelResponse';
+export type BlackbookInput = AuxiliaryModelInput;
 
 type Issue = NonNullable<BlackbookDiagnostic['issues']>[number];
 function inputType(value: unknown): Issue['actualType'] {
@@ -30,37 +22,23 @@ function inputType(value: unknown): Issue['actualType'] {
 export class BlackbookObservation {
   private step: BlackbookStep = 'preparation';
   private issues?: Issue[];
-  private id?: string;
-  private response?: AiResponse;
-  private secrets: readonly string[] = [];
-  private generation = stageResponses.generation();
-  private contentChars?: number;
-  private bytes?: number;
+  private capture: AuxiliaryModelResponse;
 
-  constructor(private input: BlackbookInput, private stage: BlackbookOperation) {}
+  constructor(input: BlackbookInput, private stage: BlackbookOperation) {
+    this.capture = new AuxiliaryModelResponse(input, stage);
+  }
 
   async run<T>(work: () => Promise<T>) {
     try {
       const value = await work();
-      if (this.id) stageResponses.update(this.id, { status: 'validated' }, this.secrets);
+      this.capture.complete();
       return value;
     } catch (error) {
       const failure = error instanceof Error ? error : new Error('Blackbook operation failed');
       const step = error instanceof DataError && ['DRAFT_CONFLICT', 'REVISION_CONFLICT', 'PHONE_TARGET', 'NOT_FOUND'].includes(error.code)
         ? 'timeline' : this.step;
-      if (this.response) carryFailureDiagnostic(this.response, failure);
-      const parseInput = ['json', 'structure'].includes(step) ? this.response?.text.length : undefined;
-      attachFailureDiagnostic(failure, {
-        blackbook: { step, ...(this.issues ? { issues: this.issues } : {}) },
-        ...(this.contentChars !== undefined ? { contentChars: this.contentChars } :
-          failure instanceof AiError && failure.code === 'empty' ? { contentChars: 0 } : {}),
-        ...(this.bytes !== undefined ? { bytes: this.bytes } : {}),
-        ...(parseInput !== undefined ? { parseInputChars: parseInput } : {}),
-      }, this.secrets);
-      if (this.id) {
-        stageResponses.update(this.id, { status: 'failed', error: safeAiError(failure) }, this.secrets);
-        failedResponses.set(failure, this.id);
-      }
+      this.capture.fail(failure, { blackbook: { step, ...(this.issues ? { issues: this.issues } : {}) } },
+        step === 'json' || step === 'structure');
       throw failure;
     }
   }
@@ -72,34 +50,7 @@ export class BlackbookObservation {
 
   async generate(client: AiClient, messages: AiMessage[], signal: AbortSignal) {
     this.step = 'request';
-    const { config, vault, state, draft, settings } = this.input;
-    const snapshot = requestSnapshot(config, 'phone', vault, { route: 'blackbook' });
-    this.secrets = [...diagnosticSecrets(snapshot), ...browserCredentials()];
-    const id = stageResponses.begin({
-      saveId: state.saveId, turnId: draft?.turnId, stage: this.stage,
-      protocol: snapshot.channel.protocol, baseSaveRevision: state.revision,
-    }, this.generation);
-    this.id = id;
-    let text = '';
-    const response = await client.generate(snapshot, messages, {
-      signal, stream: false, timeoutSeconds: settings.runtime.timeoutSeconds,
-      inspection: { kind: 'blackbook', bookOperation: this.stage, responseId: id, saveId: state.saveId,
-        mode: draft?.turnKind ?? 'regular', revision: state.revision, modules: [] },
-      onRawTextDelta: delta => {
-        text += delta;
-        this.contentChars = text.length;
-        stageResponses.update(id, { text }, this.secrets);
-      },
-      onResponseBody: observation => {
-        if (observation.wireState === 'complete') this.bytes = observation.wireBytes;
-        stageResponses.update(id, observation, this.secrets);
-      },
-    });
-    this.response = response;
-    this.contentChars ??= response.text.length;
-    if (!text) stageResponses.update(id, { text: response.text }, this.secrets);
-    stageResponses.update(id, { status: 'received' }, this.secrets);
-    return response.text;
+    return this.capture.generate(client, messages, signal);
   }
 
   readOutput<T>(text: string, accept: (rows: readonly unknown[]) => T[]): T[] {

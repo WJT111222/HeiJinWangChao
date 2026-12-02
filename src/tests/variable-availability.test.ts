@@ -180,7 +180,7 @@ it.each(cases)('同一正式存档与受控回包 · $name',async sample=>{
       expect(retained).toBe(sample.effects.length);
       expect(saved.revision).toBe(before.revision+1);
       expect(saved.journal.at(-1)?.story.narrative).toBe(narrative);
-      if (sample.skip) expect(Object.values(saved.journal.at(-1)!.settlement??{}).some(report=>typeof report==='object' && report.skipped.length)).toBe(true);
+      if (sample.skip) expect(Object.values(saved.journal.at(-1)!.settlement??{}).some(report=>typeof report==='object' && 'skipped' in report && report.skipped.length)).toBe(true);
     }
   } finally { retryDelays.scale=backoff; runner.dispose(); repo.close(); }
 });

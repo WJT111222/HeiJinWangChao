@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { GameTimeSchema, IdSchema, IdsSchema, TextSchema, requireData } from './common';
+import { isProtagonistOnly } from './systemFlow/publicity';
 import type { GameState } from './state';
 
 const momentLimit = 100;
@@ -46,12 +47,12 @@ type MomentCommand =
 export function validMoments({ phone, npc, protagonist, worldClock }: Pick<GameState, 'phone' | 'npc' | 'protagonist' | 'worldClock'>) {
   const moments = phone.moments ?? [];
   return new Set(moments.map(post => post.id)).size === moments.length && moments.every(post =>
-    (post.author.kind === 'npc' ? Object.hasOwn(npc, post.author.id) : post.author.id === protagonist.id) &&
+    (post.author.kind === 'npc' ? Object.hasOwn(npc, post.author.id) && !isProtagonistOnly(npc[post.author.id]) : post.author.id === protagonist.id) &&
     Date.parse(post.at) <= Date.parse(worldClock) &&
-    post.npcLikes.every(id => Object.hasOwn(npc, id)) &&
+    post.npcLikes.every(id => Object.hasOwn(npc, id) && !isProtagonistOnly(npc[id])) &&
     (post.playerComments ?? []).every(row => Date.parse(row.at) >= Date.parse(post.at) && Date.parse(row.at) <= Date.parse(worldClock)) &&
     new Set(post.playerComments?.map(row => row.id)).size === (post.playerComments?.length ?? 0) &&
-    post.npcComments.every(comment => Object.hasOwn(npc, comment.npcId) &&
+    post.npcComments.every(comment => Object.hasOwn(npc, comment.npcId) && !isProtagonistOnly(npc[comment.npcId]) &&
       Date.parse(comment.at) >= Date.parse(post.at) && Date.parse(comment.at) <= Date.parse(worldClock) &&
       (!comment.replyToCommentId || post.playerComments?.some(row => row.id === comment.replyToCommentId && Date.parse(row.at) <= Date.parse(comment.at)))),
   );
@@ -61,6 +62,8 @@ export function applyMomentCommand(state: GameState, command: MomentCommand, fro
   const at = Date.parse(command.at);
   requireData(at >= Date.parse(from) && at <= Date.parse(state.worldClock), 'MOMENT_TIME', '朋友圈时间须在本回合内');
   requireData(Object.hasOwn(state.npc, command.npcId), 'MOMENT_NPC', '朋友圈人物不存在');
+  requireData(!isProtagonistOnly(state.npc[command.npcId]),
+    'MOMENT_CONTACT', '仅主角可见的人物不会出现于朋友圈');
   const moments = state.phone.moments ?? [];
   const target = moments.find(post => post.id === command.momentId);
   if (command.type === 'PublishMoment') {
