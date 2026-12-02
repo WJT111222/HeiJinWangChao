@@ -7,6 +7,8 @@ import { seedTopic } from '../domain/phoneTopic';
 import { validateVariableEdit } from '../domain/playerVariables';
 import { initializeSystemDoll } from '../domain/systemFlow/doll';
 import { createSystemConfig, initializeSystem } from '../domain/systemFlow/templates';
+import { editablePrompt, promptManifest } from '../prompts/manifest';
+import { promptOverridesKey } from '../prompts/overrides';
 import { phoneContext } from '../prompts/phoneContext';
 import { AiClient } from '../services/ai/client';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
@@ -55,7 +57,13 @@ beforeEach(async () => {
   await repo.create(withDoll());
   await repo.commitTurn(submission(await completeDraft(repo), ''));
 });
-afterEach(() => repo.close());
+afterEach(() => { repo.close(); vi.unstubAllGlobals(); });
+
+function useSocialOverrides() {
+  const overrides = { 'phone.doll_chat': '自定义手机知情规则', 'phone.doll_blackbook': '自定义公开帖子规则' };
+  vi.stubGlobal('localStorage', { getItem: (key: string) => key === promptOverridesKey ? JSON.stringify({ overrides }) : null });
+  return overrides;
+}
 
 async function input() {
   const live = await repo.loadGame('save-a');
@@ -91,6 +99,35 @@ it('keeps a program NPC in the dossier and excludes her from the address book, p
   expect(messages.at(-1)?.content).toContain('渡口重新开放');
 });
 
+it('V2 手机模块仅随绑定模板装配，私聊、群聊调度与各回复共用玩家保存的原文', async () => {
+  const overrides = useSocialOverrides();
+  for (const id of Object.keys(overrides)) {
+    const module = promptManifest.modules.find(m => m.id === id)!;
+    expect(module).toMatchObject({ activation: 'phone-action', templateId: 'doll', applicableStages: [] });
+    expect(editablePrompt(module)).toBe(true);
+  }
+  const live = await input(), rule = overrides['phone.doll_chat'];
+  const privateMessages = await privateChatMessages(live.state, live.draft, 'npc-a', '渡口如何？', settings);
+  expect(privateMessages[0].content).toContain(rule);
+  expect((await privateChatMessages(worldState(), undefined, 'npc-a', '渡口如何？', settings))[0].content).not.toContain(rule);
+
+  const groupId = crypto.randomUUID(), members = ['npc-a','scene'];
+  const client = new AiClient();
+  const calls = vi.spyOn(client, 'generate').mockImplementation(async (_route, messages) => {
+    const data = JSON.parse(messages.at(-1)!.content);
+    const reply = !data.npc ? members.map(npcId => ({ npcId, status: 'reply' }))
+      : data.group.action.type === 'message' ? { npcId: data.npc.id, status: 'replied', text: '已收到' }
+        : { npcId: data.npc.id, status: 'joined' };
+    return { text: JSON.stringify(reply), protocol: 'openai', model: 'mock', diagnostics: [] };
+  });
+  await sendGroupChat(repo, new StageGuard(), { ...live, groupId,
+    action: { type: 'create', invitees: members, name: '渡口', category: '工作' } }, client);
+  await sendGroupChat(repo, new StageGuard(), { ...await input(), groupId,
+    action: { type: 'message', text: '渡口如何？' } }, client);
+  expect(calls).toHaveBeenCalledTimes(5);
+  for (const [, messages] of calls.mock.calls) expect(messages[0].content).toContain(rule);
+});
+
 it('rejects generated messaging, moments, and topic references while preserving unrelated public rows', async () => {
   const state = (await input()).state;
   const at = state.worldClock;
@@ -112,6 +149,7 @@ it('rejects generated messaging, moments, and topic references while preserving 
 });
 
 it('sends only public Blackbook seeds, accepts an unrelated post, and drops a generated private-identity reply', async () => {
+  const overrides = useSocialOverrides();
   const live = await input();
   const seed = { commandId: 'market', title: '广场市集', summary: '已经开门。', related: false, expiresAt: '2099-06-01T10:00:00Z' };
   await repo.bindTurnAction(live.draft!, '在窗边等候', true, true, true);
@@ -135,7 +173,10 @@ it('sends only public Blackbook seeds, accepts an unrelated post, and drops a ge
   const expanded = await expandBook(repo, new StageGuard(), ready, sources, client);
   expect(expanded[sources[0].key].post).toEqual(result);
   expect(send).toHaveBeenCalledTimes(2);
-  for (const [, messages] of send.mock.calls) expect(JSON.stringify(messages)).not.toContain(dollName);
+  for (const [, messages] of send.mock.calls) {
+    expect(JSON.stringify(messages)).not.toContain(dollName);
+    expect(messages.some(m => m.content === overrides['phone.doll_blackbook'])).toBe(true);
+  }
 });
 
 it('restores the program-created identity, portrait and album together through the existing backup', async () => {

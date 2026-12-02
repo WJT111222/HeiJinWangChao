@@ -46,8 +46,7 @@ export function refreshBook(repository: SaveRepository, guard: StageGuard, input
       .map(({ title, summary }) => ({ title, summary }));
     const response = await observed.generate(client,
       [
-        ...([prompt].filter(rule => rule.trim())
-          .map(content => ({ role: 'system' as const, content }))),
+        ...(prompt.trim() ? [{ role: 'system' as const, content: prompt }] : []),
         ...await publicBookRules(state),
         { role: 'user', content: JSON.stringify({ worldClock: state.worldClock, city: bookCity(state), topics }) },
       ],

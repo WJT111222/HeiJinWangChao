@@ -66,7 +66,7 @@ it('同一回合先升档再回落时，只给已经采纳过的真实关系写�
   const before = structuredClone(s);
   const changes = { relationshipText: '如实记录本次关系变化' };
   const batch = [[19, 40], [40, 19]].map(([from, to], i) => ({
-    commandId: 'rel-' + i, type: 'UpdateNpc' as const, npcId: 'person', changes, evidence: '本回合相处',
+    commandId: 'rel-' + i, type: 'UpdateNpc' as const, npcId: 'person', expectedRevision: s.revision, changes, evidence: '本回合相处',
     affinityChange: { from, to, reason: '实际相处后的态度' },
   }));
   settleSystemSources(s, before, 'turn', batch);
