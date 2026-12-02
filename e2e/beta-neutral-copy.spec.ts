@@ -1,10 +1,11 @@
 import { creationStepNames } from './helpers/creation';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import releaseNotice from '../announcements/current.json' with { type: 'json' };
 import { openWorkflow } from './helpers/gameLayout';
 import { addChannel, backToList, openAiSettings, settingsCategory } from './helpers/aiSettings';
 
-const cloud = readFileSync(new URL('../announcements/current.json', import.meta.url), 'utf8');
+const cloud = JSON.stringify(releaseNotice);
 const approved = readFileSync(new URL('../src/tests/fixtures/disclaimer-v1.md', import.meta.url), 'utf8');
 const privacy = approved.split('### 四、个人信息与数据安全\n\n')[1].split('\n\n### 五、')[0].trim().split('\n\n');
 let posts = 0;
@@ -39,21 +40,22 @@ test('中性须知第四章与云端公告：保留六章、完整隐私提醒�
   await page.screenshot({ path: info.outputPath('privacy.png'), animations: 'disabled' });
   await dialog.getByRole('button', { name: '关闭免责声明' }).click();
   const notice = page.getByRole('dialog', { name: '王朝公告', exact: true });
-  await expect(notice.getByRole('heading', { name: '《黑金王朝》1.1.8 正式版上线' })).toBeVisible();
-  await expect(notice.getByRole('listitem')).toHaveCount(9);
-  await expect(notice).toContainText('更新前先导出备份');
-  await expect(notice).toContainText('【城市之声】');
-  await expect(notice).toContainText('【玩家长期指令】');
-  await expect(notice).toContainText('【提示词管理中心 V2】');
-  await expect(notice).toContainText('1500～3000 字');
-  await expect(notice).toContainText('【iOS 16 Safari】');
-  await expect(notice).toContainText('存档库诊断');
+  await expect(notice.getByRole('heading', { name: releaseNotice.theme, exact: true })).toBeVisible();
+  const updates = notice.getByRole('listitem');
+  await expect(updates).toHaveCount(releaseNotice.updates.length);
+  await expect(updates.first()).toContainText('【更新须知】');
+  await expect(updates.first()).toContainText('更新前先导出备份重要存档');
+  await expect(updates.first()).toContainText('根据玩家反馈继续调整');
+  for (const title of ['【系统流开局】', '【六步创角】', '【小黑书】']) {
+    await expect(updates.filter({ hasText: title })).toHaveCount(1);
+  }
   await expect(notice).not.toContainText('服务商收取');
   await expect(notice).not.toContainText('收费的第三方');
   const lastUpdate = notice.getByText(/^【API 消耗说明】/);
   await lastUpdate.scrollIntoViewIfNeeded();
   await expect(lastUpdate).toBeInViewport();
-  const message = notice.getByText('愿每座城市都有属于自己的声音，每段人生都能写出自己的风格。感谢各位音乐创作者，也感谢大家一直以来的反馈与陪伴！更新部署完成后，请刷新游戏页面。遇到问题，欢迎通过「设置 → 反馈建议」告诉我们，或者直接在群里说。', { exact: true });
+  const message = notice.getByText(releaseNotice.message, { exact: true });
+  await expect(message).toContainText('设置 → 反馈建议');
   await message.scrollIntoViewIfNeeded();
   await expect(message).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath('announcement.png'), animations: 'disabled' });
