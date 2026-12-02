@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { officialCityIds } from '../domain/openingCity';
 import { musicScene, officialMusic } from '../services/music/catalog';
 import { addTrack, localTracks, musicDatabaseName, removeTrack, renameTrack, trackAudio } from '../services/music/library';
 import { request } from '../services/storage/idb';
 import { defaultMusic } from '../services/music/preferences';
+import { MusicPlayer } from '../services/music/player';
 
 describe('城市配乐', () => {
   it('首页、八座官方城市及自定义城市使用开局身份配乐', () => {
@@ -32,5 +33,59 @@ describe('城市配乐', () => {
       expect(await trackAudio(saved.id)).toBeUndefined();
       expect(await localTracks()).toEqual([]);
     } finally { await request(indexedDB.deleteDatabase(musicDatabaseName)); }
+  });
+});
+
+describe('背景音乐快速切换', () => {
+  it('上一段淡出未结束时，先回收更早的音轨再启动后续曲目', async () => {
+    const decks: AudioDouble[] = [];
+    const simultaneous: number[] = [];
+    class AudioDouble {
+      paused = true;
+      duration = 60;
+      currentTime = 0;
+      constructor() { decks.push(this); }
+      async play() {
+        this.paused = false;
+        simultaneous.push(decks.filter(deck => !deck.paused).length);
+      }
+      pause() { this.paused = true; }
+      removeAttribute() {}
+      load() {}
+      remove() {}
+    }
+
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('Audio', AudioDouble);
+      vi.stubGlobal('AudioContext', undefined);
+      vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout, clearTimeout, setInterval, clearInterval }));
+      vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false, body: { append() {} } }));
+      vi.stubGlobal('navigator', {});
+      const storage = new Map<string, string>();
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+        removeItem: (key: string) => storage.delete(key),
+      });
+      vi.stubGlobal('requestAnimationFrame', (frame: () => void) => setTimeout(frame, 16));
+      vi.stubGlobal('cancelAnimationFrame', clearTimeout);
+
+      const player = new MusicPlayer();
+      player.start();
+      try {
+        for (const id of ['home', 'hangzhou', 'sanya']) {
+          player.audition(id);
+          await vi.advanceTimersByTimeAsync(0);
+          expect(player.snapshotOf()).toMatchObject({ id, playing: true });
+        }
+        expect(simultaneous).toEqual([1, 2, 2]);
+      } finally {
+        player.stop();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 });

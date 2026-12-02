@@ -234,7 +234,17 @@ test('官方曲库逐首实播并按需请求，主题曲循环回到起点', as
     await official.getByRole('button', { name: '试听 ' + title, exact: true }).click();
     await expect(now(page)).toHaveText(title);
     await waitForPlayback(page, playing);
-    await expect.poll(async () => (await track(id))?.time ?? 0).toBeGreaterThan(0.1);
+    try {
+      await expect.poll(async () => (await track(id))?.time ?? 0).toBeGreaterThan(0.1);
+    } catch (error) {
+      const media = await page.evaluate(() => Array.from(document.querySelectorAll('audio'), node => ({
+        src: node.currentSrc, time: node.currentTime, paused: node.paused, seeking: node.seeking,
+        ready: node.readyState, network: node.networkState, error: node.error?.code,
+        buffered: Array.from({ length: node.buffered.length }, (_, i) => [node.buffered.start(i), node.buffered.end(i)]),
+      })));
+      console.error('试听进度未推进', id, JSON.stringify({ media, requested: await requested() }));
+      throw error;
+    }
     const active = (await track(id))!;
     expect(Math.round(active.duration)).toBe(seconds);
     expect(new URL(active.src).origin).toBe(origin);
@@ -335,6 +345,16 @@ test('批量导入、实际播放、暂停进度、歌单和偏好跨刷新保�
 
   await page.getByRole('region', { name: '个人音乐库' }).getByRole('listitem').filter({ hasText: '桥畔灯火' }).getByRole('button', { name: '删除' }).click();
   await expect(page.getByRole('region', { name: '个人音乐库' }).getByRole('listitem')).toHaveCount(1);
+
+  await page.getByLabel('导入音乐').setInputFiles('src/services/music/tracks/sanya.mp3');
+  await expect(page.getByText('已导入 1 首。')).toBeVisible();
+  await page.reload();
+  await openMusic(page);
+  await page.getByRole('button', { name: '试听 sanya', exact: true }).click();
+  await expect(now(page)).toHaveText('sanya');
+  await waitForPlayback(page, playState(page).getByRole('button', { name: '暂停', exact: true }));
+  await expect.poll(async () => (await audioNodes(page)).some(node =>
+    node.src.startsWith('blob:') && Math.round(node.duration) === 216 && node.time > 0.1)).toBe(true);
 });
 
 test('按开局城市使用配乐，关闭设置不中断，跨标签只播放一份', async ({ page, context }, info) => {

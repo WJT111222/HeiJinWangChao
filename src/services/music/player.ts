@@ -328,6 +328,9 @@ export class MusicPlayer {
       this.foreground.node.loop = this.snapshot.preferences.order === 'single' && !this.snapshot.preview;
       return;
     }
+    // A new overlapping switch only needs the foreground and its replacement.
+    // Retire the older outgoing source before starting another media pipeline.
+    this.clearFade();
     this.pending = id;
     if (this.candidate?.id !== id) {
       this.disposeAudio(this.candidate);
