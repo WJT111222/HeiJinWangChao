@@ -5,6 +5,10 @@ import { parseStory } from '../services/validation/aiOutputs';
 import { configureTurnStages, rerollStory } from '../domain/drafts';
 import type { TurnDraft } from '../domain/drafts';
 import { completeTurnDraft, settlementDraft } from '../domain/turnCommit';
+import { projectTurn } from '../domain/turnProjection';
+import { needsOpeningStoryReroll } from '../domain/openingTime';
+import { systemShopBasis } from '../domain/systemFlow/shop';
+import { createSystemConfig } from '../domain/systemFlow/templates';
 import { openingSettlementIssue } from '../services/validation/turnCommit';
 import { runtimeLogEvent } from '../ui/game/runtimeLog';
 import { prepareErrorPayload } from '../services/feedback/report';
@@ -156,6 +160,66 @@ it.each(['entities', 'world'] as const)('开局独立启用 %s，变量关闭且
   expect(transport.mock.calls.map(([, init]) => JSON.parse(String(init!.body)).model)).toEqual(['story']);
   expect(await repo.exportRaw(state.saveId)).toEqual(before);
   expect(await repo.load(state.saveId)).toEqual(state);
+});
+
+it.each(['复用正文时间', '只重试变量', '手动启用变量', '纯小说用正文时间'] as const)('系统流开局已兑换收入：%s，候选预览与正式提交只归正一次', async recovery => {
+  const input = setup(recovery === '复用正文时间' || recovery === '只重试变量');
+  const hasStoryClock = recovery === '复用正文时间' || recovery === '纯小说用正文时间';
+  input.settings.runtime.failureAutoRetry = true;
+  input.settings.runtime.maxAutoRetries = 3;
+  const state = buildCreationState({ ...newCreation(), systemConfig: createSystemConfig('faction'),
+    person: { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' }, profession: '教师' }, input.settings);
+  state.economy.onlineBalance = 500; // 有已知余额的开局允许商城现金发货。
+  await repo.create(state);
+  await repo.saveDraft(createTurnDraft(state.saveId, state.revision, 'shop-opening', 'opening', '', input.settings.runtime.useVariableStage, false), null);
+  const stocked = await repo.updateSystemShop(systemShopBasis(await repo.loadGame(state.saveId)), {
+    kind: 'restock', products: [{ id: 'travel-money', name: '路费', description: '出行补贴', price: 3, delivery: { kind: 'money', amount: 50 } }],
+  }, 'stock');
+  const bought = await repo.updateSystemShop(systemShopBasis(stocked), { kind: 'redeem', productId: 'travel-money' }, 'buy');
+  const [income] = Object.values(bought.state.economy.incomes);
+  expect(bought.state.openingTimePending).toBe(true);
+  expect(bought.state.economy.onlineBalance).toBe(550);
+  expect(bought.state.system!.records).toMatchObject([
+    { operationId: 'stock', at: state.worldClock }, { operationId: 'buy', at: state.worldClock, openingDelivery: { id: income.id } },
+  ]);
+  expect(income.receivedAt).toBe(state.worldClock);
+
+  let supplyVariableClock = false;
+  const calls: string[] = [];
+  const engine = runner(async (_url, init) => {
+    const model = JSON.parse(String(init!.body)).model;
+    calls.push(model);
+    return json(model === 'story' ? (hasStoryClock ? story(openingGuide) : noGuide)
+      : variableReply({ commands: (supplyVariableClock ? [startAt, endAt] : []).map(worldClock => ({ type: 'SetWorldClock', worldClock })) }));
+  });
+  let draft = bought.draft!;
+  if (!hasStoryClock) {
+    await expect(engine.generate({ ...input, draft })).rejects.toMatchObject(recovery === '手动启用变量'
+      ? { code: 'OPENING_TIME' } : { code: 'time_data', details: { domainRule: 'opening_time_unavailable' } });
+    draft = (await repo.loadDraft(state.saveId))!;
+    expect(draft).toMatchObject({ story: { narrative: body }, stageStatus: { story: 'ready' } });
+    if (recovery === '只重试变量') expect(needsOpeningStoryReroll(bought.state, draft)).toBe(true);
+    expect(await repo.load(state.saveId)).toEqual(bought.state);
+    input.settings.runtime.useVariableStage = true;
+    supplyVariableClock = true;
+  }
+  const ready = (await engine.generate({ ...input, draft })).draft;
+  expect(ready.story?.narrative).toBe(body);
+  if (draft.story) expect(ready.story).toEqual(draft.story);
+  const expectedCalls = recovery === '只重试变量' ? ['story', 'variables', 'variables']
+    : recovery === '纯小说用正文时间' ? ['story'] : ['story', 'variables'];
+  expect(calls).toEqual(expectedCalls);
+  const preview = projectTurn(bought.state, ready);
+  expect(await repo.load(state.saveId)).toEqual(bought.state);
+  const committed = await repo.commitTurn(request(ready));
+  expect(committed.state.journal).toMatchObject([{ story: ready.story, scene: { worldClock: startAt } }]);
+  expect(committed.state).toMatchObject({ revision: 1, turnNumber: 1, worldClock: endAt, economy: { onlineBalance: 550 } });
+  expect(committed.state.system).toEqual(preview.system);
+  expect(committed.state.economy).toEqual(preview.economy);
+  expect(committed.state.system!.records.map(r => [r.operationId, r.at])).toEqual([['stock', startAt], ['buy', startAt]]);
+  expect(committed.state.economy.incomes).toEqual({ [income.id]: { ...income, receivedAt: startAt } });
+  expect((await repo.commitTurn(request(ready))).replayed).toBe(true);
+  expect(await repo.load(state.saveId)).toEqual(committed.state);
 });
 
 it('切换为纯小说独立重验时间；重新启用 Variables 时零请求复用未被删除的候选', async () => {
