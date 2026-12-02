@@ -56,8 +56,8 @@
 .app-shell dialog.mobile-confirm[data-tone=paper] > :is(.modal-body,.mobile-sheet-footer) {
   background-color: var(--panel);
 }
-.app-shell dialog.modal[data-tone=paper] > .dialog-heading {
-  background: var(--panel, #efe8d9);
+.app-shell dialog[data-tone=paper] > .dialog-heading {
+  background: #efe8d9;
   color: var(--head, #241f19);
 }
 .app-shell dialog.modal[data-tone=paper] > .dialog-heading .dialog-title .eyebrow { color: #8b392c; }
@@ -68,7 +68,7 @@
 .app-shell dialog.modal[data-tone=paper] > .dialog-heading > .dialog-close {
   border-color: var(--line-2); background: transparent; color: var(--muted);
 }
-.app-shell dialog.modal[data-tone=paper] > .modal-body :is(textarea, input:not([type=checkbox],[type=radio])) {
+.app-shell dialog.modal[data-tone=paper]:where(:not(.settings-paper, .settings-mobile-paper)) > .modal-body :where(textarea, input:not([type=checkbox],[type=radio])) {
   color: var(--text); background-color: var(--panel-strong); border-color: var(--line-2);
 }
 :root .app-shell :is(dialog.modal,section.archive,.game-phone,.ph-invite)[data-tone=ink],

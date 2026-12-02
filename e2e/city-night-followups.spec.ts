@@ -178,3 +178,47 @@ test('触控打开并关闭此时此地，窄屏、横屏与桌面切换后内�
   await details(page).getByRole('button',{name:'关闭天气与环境详情'}).tap();
   expect(await nightSealStored(page)).toEqual(before);
 });
+
+test('没有 Popover API 的 Safari 仍可读档、切换布局并查看天气详情 @ui-webkit', async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const name of ['showPopover', 'hidePopover']) Reflect.deleteProperty(HTMLElement.prototype, name);
+    const matches = Element.prototype.matches;
+    Element.prototype.matches = function (selector) {
+      if (selector.includes(':popover-open')) throw new DOMException('Unsupported selector', 'SyntaxError');
+      return matches.call(this, selector);
+    };
+  });
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await seed(page);
+  await page.setViewportSize({ width: 1100, height: 780 });
+  const before = await nightSealStored(page);
+  const trigger = page.getByRole('button', { name: '查看天气详情', exact: true });
+  const environmentButton = page.getByRole('button', { name: '查看环境详情', exact: true });
+  await trigger.click();
+  const panel = details(page);
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('dd')).toHaveText([weather, environment]);
+  await insideViewport(page);
+  expect(await panel.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom - 4));
+  })).toBe(true);
+
+  await trigger.focus();
+  await page.keyboard.press('Tab');
+  await expect(environmentButton).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(panel.getByRole('button')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(environmentButton).toBeFocused();
+  await trigger.click();
+  await page.getByTestId('story-reader').click({ position: { x: 5, y: 40 } });
+  await expect(panel).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mobileStatus(page).click();
+  await expect(mobileDetails(page)).toContainText(weather);
+  expect(await nightSealStored(page)).toEqual(before);
+  expect(errors).toEqual([]);
+});

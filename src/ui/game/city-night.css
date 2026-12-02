@@ -742,7 +742,7 @@ to {transform:translateX(250%)}
   .city-night .compact-scene-details { display: block; min-width: 0; }
   .city-night .compact-scene-details .status-mobile-location { display: block; width: 100%; max-width: 100%; min-height: 0; margin: 3px 0 0; padding: 0; border: 0; background: none; font: .65rem/1.5 var(--font-mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 }
-.city-night .scene-details-popover {
+.scene-details-popover {
   position: fixed; inset: auto; margin: 0; box-sizing: border-box;
   width: min(28rem, calc(100vw - 24px)); max-height: min(480px, calc(100dvh - 24px));
   padding: 0; border: 1px solid #9e834a; border-radius: 10px;
@@ -750,14 +750,17 @@ to {transform:translateX(250%)}
   color: #ece7da; backdrop-filter: blur(18px); box-shadow: 0 12px 44px #000a, inset 0 1px 0 #e8d19616;
   font: .84rem/1.75 var(--font-body); overflow: hidden;
 }
-.city-night .scene-details-popover:popover-open { display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.city-night .scene-details-popover > header { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .65rem .9rem; border-bottom: 1px solid #c9a96133; }
-.city-night .scene-details-popover > header > span { color: #e8d196; font-family: var(--font-title); letter-spacing: .16em; }
-.city-night .scene-details-popover > header > button { flex: none; min-height: 36px; padding: .25rem .6rem; font-size: .75rem; color: #e8d196; }
-.city-night .scene-details-popover dl { display: block; min-height: 0; margin: 0; padding: .85rem 1rem 1rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.city-night .scene-details-popover dl > div + div { margin-top: .9rem; padding-top: .9rem; border-top: 1px solid #ffffff14; }
-.city-night .scene-details-popover dt { color: #c9a961; font-size: .7rem; letter-spacing: .2em; }
-.city-night .scene-details-popover dd { margin: .25rem 0 0; color: #ece7da; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* iOS 16 has no native Popover API. Its body portal sits above the city chrome
+   without trapping focus or clipping the panel to the blurred header. */
+.scene-details-popover[data-fallback-open] { display: grid; grid-template-rows: auto minmax(0, 1fr); z-index: 30; }
+.scene-details-popover:popover-open { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.scene-details-popover > header { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .65rem .9rem; border-bottom: 1px solid #c9a96133; }
+.scene-details-popover > header > span { color: #e8d196; font-family: var(--font-title); letter-spacing: .16em; }
+.scene-details-popover > header > button { flex: none; min-height: 36px; padding: .25rem .6rem; font-size: .75rem; color: #e8d196; }
+.scene-details-popover dl { display: block; min-height: 0; margin: 0; padding: .85rem 1rem 1rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.scene-details-popover dl > div + div { margin-top: .9rem; padding-top: .9rem; border-top: 1px solid #ffffff14; }
+.scene-details-popover dt { color: #c9a961; font-size: .7rem; letter-spacing: .2em; }
+.scene-details-popover dd { margin: .25rem 0 0; color: #ece7da; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (min-width: 901px) and (max-width: 1199px) {
   .app-shell-game .city-night .clock .date:has(.tod) { display: grid; }
   .app-shell-game .city-night .clock .date > span:not(.tod) { display: none; }

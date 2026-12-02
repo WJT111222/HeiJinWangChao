@@ -254,7 +254,7 @@
     --muted: #5f574c;
     --text: #2b2723;
   }
-  .feedback-paper .feedback-dialog-actions {
+  .feedback-dialog[data-tone=paper] .feedback-dialog-actions {
     background: #e8e0cf;
     border-top-color: #2a26221f;
   }

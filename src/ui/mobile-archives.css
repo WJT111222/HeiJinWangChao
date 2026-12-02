@@ -247,5 +247,8 @@
  .mobile-archive .eco .metric.derived {grid-column:1/-1;}
 }
 
-.mobile-archive[data-tone=ink] .mobile-map-box { --dim:#635847; --line-2:#a59b88; color:#302a23; }
-.mobile-archive[data-tone=ink] .mobile-map-box > h4 { color:#302a23; }
+.mobile-archive[data-tone=ink] .mobile-map-box {
+  --head:#302a23; --text:#302a23; --muted:#534b40; --dim:#635847;
+  --bg:#eee7d6; --neg:#963726; --line-2:#a59b88; color:var(--text);
+}
+.mobile-archive[data-tone=ink] .mobile-map-box > h4 { color:var(--head); }

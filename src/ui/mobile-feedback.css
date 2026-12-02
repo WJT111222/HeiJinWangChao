@@ -17,7 +17,7 @@
  .mobile-confirm>.mobile-sheet-footer{padding:0;margin-top:8px;border:1px solid var(--line-2);border-radius:18px;background:#151a18;overflow:hidden}.mobile-confirm .mobile-sheet-footer>button{border:0;min-height:52px;background:none;font-weight:600}
  .app-shell dialog.modal.mobile-sheet.feedback-paper{--text:#2B2723;--muted:#5F574C;--dim:#857B6C;--line:#2a26221f;--line-2:#2a262233;--gold:#8E6C25;--gold-hi:#8E6C25;--gold-lo:#8E6C25;--feedback-err:#A3412E;--feedback-warn:#8E6C25;--feedback-info:#2D5E7D;--feedback-ok:#2F7A58;color:#2B2723;color-scheme:light;background:#EFE8D9}
  .mobile-sheet.feedback-paper .mobile-sheet-grab i{background:#2a262233}.mobile-sheet.feedback-paper .modal-heading{background:#EFE8D9;color:#1F1B17}.mobile-sheet.feedback-paper .dialog-seal{color:#F4EDE0;background:#A3412E;border-color:#A3412E;box-shadow:inset 0 0 0 2px #A3412E,inset 0 0 0 3px #F4EDE066}.mobile-sheet.feedback-paper .modal-heading>button{background:#2a26220d;color:#5F574C}
- .app-shell dialog.modal.mobile-confirm.feedback-paper{background:transparent}.mobile-confirm.feedback-paper>.modal-body,.mobile-confirm.feedback-paper>.mobile-sheet-footer{background:#EFE8D9}.mobile-confirm.feedback-paper .modal-body button.feedback-danger-outline{color:#A3412E}.mobile-confirm.feedback-paper .mobile-sheet-footer .primary{background:#1F1B17;color:#F4EDE0}
+ .app-shell dialog.modal.mobile-confirm.feedback-paper{background:transparent}.mobile-confirm.feedback-paper>.modal-body,.mobile-confirm.feedback-paper>.mobile-sheet-footer{background:#EFE8D9}.mobile-confirm[data-tone=paper] .modal-body button:is(.feedback-danger,.feedback-danger-outline):not(:hover){color:#8a3726}.mobile-confirm.feedback-paper .mobile-sheet-footer .primary{background:#1F1B17;color:#F4EDE0}
  .app-shell dialog.modal.mobile-select-sheet{max-height:min(72dvh,calc(var(--game-viewport-height,100dvh) * .72));border-radius:20px 20px 0 0}
  /* iOS 26 Safari：悬浮工具栏会盖住、键盘收起后视口偏移会下推贴底抽屉。选项很少时抽屉也保持一定高度，
     并在列表末尾留出工具栏高度的空白，保证选项始终落在可见区域，最后一项也能滚到工具栏上方。 */
@@ -47,7 +47,7 @@
 }
 @media(max-width:900px){.mobile-confirm .mobile-sheet-footer>button{width:100%;max-width:none;min-height:52px;flex:1}.mobile-confirm .dialog-consequences{margin:.5rem 0 .8rem;padding-left:1.1rem;font-size:.78rem;color:var(--muted);line-height:1.75}}
 @media(max-width:900px){
- .app-shell dialog.modal.mobile-confirm.feedback-paper>.modal-body,.app-shell dialog.modal.mobile-confirm.feedback-paper>.mobile-sheet-footer{background:#EFE8D9;color:#2B2723}
+ .app-shell dialog.modal.mobile-confirm[data-tone=paper]>.modal-body,.app-shell dialog.modal.mobile-confirm[data-tone=paper]>.mobile-sheet-footer{background:var(--panel);color:var(--text)}
  .mobile-diagnostics-sheet .runtime-log{border:0;background:none;padding:0}.mobile-diagnostics-sheet .runtime-log-content{max-height:none;overflow:visible;padding:0}
  .model-picker[data-list-status=idle]>.field-hint::before{background:#857B6C}.model-picker[data-list-status=loading]>.field-hint::before{background:#8EC1E0}.model-picker[data-list-status=error]>.field-hint::before{background:#D47C60}.model-picker[data-list-status=empty]>.field-hint::before{background:#E0C27A}
 }

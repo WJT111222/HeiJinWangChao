@@ -12,8 +12,8 @@
 .app-shell-game .city-night .archive .ev-st.active::before{box-shadow:0 0 0 3px color-mix(in srgb,var(--info) 25%,transparent);animation:archive-reading-breathe 1.8s ease-in-out infinite}
 .app-shell-game .city-night .archive .impact{font-size:.68rem;padding:.06rem .55rem;border-radius:3px;white-space:nowrap}
 .app-shell-game .city-night .archive .impact.minor{color:var(--muted);background:#2a26220d}
-.app-shell-game .city-night .archive .impact.significant{color:#F6F0E2;background:var(--gold)}
-.app-shell-game .city-night .archive .impact.major{color:#F6F0E2;background:var(--neg)}
+.app-shell-game .city-night .archive .impact.significant{color:var(--sheet);background:var(--gold)}
+.app-shell-game .city-night .archive .impact.major{color:var(--sheet);background:var(--neg)}
 .app-shell-game .city-night .archive .ev-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.3rem .6rem;width:100%;text-align:left;border:0;border-radius:6px;padding:.8rem .7rem;border-bottom:1px solid var(--hair);position:relative}
 .app-shell-game .city-night .archive .ev-row:hover:not(:disabled){background:#2a262208}
 .app-shell-game .city-night .archive .ev-row[aria-pressed=true]{background:linear-gradient(90deg,#8E6C2516,transparent 85%)}
@@ -38,8 +38,8 @@
 .app-shell-game .city-night .archive .facts-grid dd{margin:.25rem 0 0;font-size:.86rem;color:var(--text);line-height:1.65}
 .app-shell-game .city-night .archive .facts-grid dd.mono{font-family:var(--font-mono);font-size:.82rem}
 .app-shell-game .city-night .archive .actor{display:inline-flex;align-items:center;gap:.3rem;margin:.1rem .3rem .1rem 0;font-size:.78rem;padding:.05rem .5rem .05rem .15rem;border-radius:999px;background:#2a26220b;border:1px solid var(--line)}
-.app-shell-game .city-night .archive .actor i{width:1.1rem;height:1.1rem;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:.56rem;color:#F6F0E2;background:var(--muted)}
-.app-shell-game .city-night .archive .actor.a-org i{border-radius:3px;background:var(--k,var(--muted))}
+.app-shell-game .city-night .archive .actor i{width:1.1rem;height:1.1rem;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:.56rem;color:var(--sheet);background:var(--muted)}
+.app-shell-game .city-night .archive .actor.a-org i{border-radius:3px;color:#f6f0e2;background:var(--k,#5f574c)}
 .app-shell-game .city-night .archive .actor.a-me i{background:var(--gold)}
 .app-shell-game .city-night .archive .event-prose{font-family:var(--font-title);font-size:.95rem;line-height:1.95;color:var(--text);margin:0}
 .app-shell-game .city-night .archive .bg-goal{display:grid;grid-template-columns:1fr 1fr;gap:0 1rem}
@@ -74,7 +74,7 @@
 .app-shell-game .city-night .archive .hp{flex:1;min-height:0;padding:1.2rem 0 2rem}
 .app-shell-game .city-night .archive .seg-tabs{display:inline-flex;padding:3px;border:1px solid var(--line-2);border-radius:8px;background:var(--card, #f6f1e6)}
 .app-shell-game .city-night .archive .seg-tabs button{border:0;border-radius:6px;padding:.4rem 1rem;font-size:.84rem;color:var(--muted)}
-.app-shell-game .city-night .archive .seg-tabs button[aria-pressed=true]{background:var(--head);color:#F4EDE0}
+.app-shell-game .city-night .archive .seg-tabs button[aria-pressed=true]{background:var(--head);color:var(--sheet)}
 .app-shell-game .city-night .archive .hp-bar{display:flex;align-items:end;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
 .app-shell-game .city-night .archive .hp-bar .f-label{min-width:13rem}
 .app-shell-game .city-night .archive .history-legend{display:grid;grid-template-columns:1fr 7.5rem 1fr;align-items:center;margin:.4rem 0 .2rem;font-size:.74rem;letter-spacing:.22em}
@@ -297,7 +297,7 @@
 
  .app-shell-game .city-night .archive .history-tabs button {border:0;border-radius:6px;padding:.4rem 1rem;font-size:.84rem;color:var(--muted);}
 
- .app-shell-game .city-night .archive .history-tabs button[aria-pressed=true] {background:var(--head);color:#F4EDE0;}
+ .app-shell-game .city-night .archive .history-tabs button[aria-pressed=true] {background:var(--head);color:var(--sheet);}
 
  .app-shell-game .city-night .archive .history-filters {display:inline-flex;vertical-align:bottom;margin-left:1rem;gap:1rem;max-width:100%;}
 

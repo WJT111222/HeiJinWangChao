@@ -156,8 +156,6 @@
   }
 }
 @media (max-width:900px) {
-  /* 仅可用的工作流主操作使用浅字配深金底；夜间、禁用态与其他按钮保持原样。 */
-  :root[data-appearance=day] .app-shell-game .workflow-floating-drawer .workflow-primary .primary:not(:disabled) { color:#FFFBF2; }
   :root[data-appearance=day] .app-shell-game dialog.modal.mobile-sheet:where(:not(.system-flow-dialog))::backdrop { background:#1f1b1773; backdrop-filter:none; }
   :root[data-appearance=day] .app-shell-game dialog.modal.mobile-sheet:not(.mobile-actions,.system-flow-dialog) {
     box-shadow:inset 0 3px 0 #8E6C25,0 0 0 1px #1F1B17,0 -12px 40px -10px #1f1b17aa;

@@ -222,12 +222,12 @@
 
 /* Dark confirmations keep their existing dark surface. Reset their text theme at
    their own root instead of inheriting paper ink; paper confirmations keep their own ink. */
-.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog:not(:where(.feedback-paper)) {
+.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog[data-tone=ink] {
  --text:#ECE7DA;--muted:#B5B1A6;--dim:#B5B1A6;--status-bg:#0E110F;
  --feedback-err:#D47C60;--feedback-warn:#E0C27A;--feedback-info:#8EC1E0;--feedback-ok:#7DBB9C;
  color:var(--text);color-scheme:dark;
 }
-.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog:not(:where(.feedback-paper))>.modal-heading :is(h2,button) {color:var(--text);}
+.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog[data-tone=ink]>.modal-heading :is(h2,button) {color:var(--text);}
 .app-shell dialog:is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog .feedback-danger:hover:not(:disabled) {background:var(--settings-negative);color:#fff;}
 /* 外观：单选卡片（两端设置通用；设置页对 label 有更高优先级的通用排版，这里显式覆盖布局）。 */
 .app-shell .settings-layout .appearance-options{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:.6rem;max-width:34rem;margin:.2rem 0 .8rem}

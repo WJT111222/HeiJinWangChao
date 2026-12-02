@@ -6,6 +6,8 @@ on:
     paths:
       - 'src/ui/Dialog*'
       - 'src/ui/dialog-heading.css'
+      - 'src/ui/game/SceneDetails.tsx'
+      - 'src/ui/game/city-night.css'
       - 'src/ui/game/SystemFlowPanel.tsx'
       - 'src/ui/game/system-flow.css'
       - 'src/ui/game/GameScreen.tsx'
@@ -16,6 +18,7 @@ on:
       - 'src/ui/settings/Prompt*'
       - 'src/ui/settings/prompt-manager.css'
       - 'src/app/styles.css'
+      - 'e2e/city-night-followups.spec.ts'
       - 'e2e/system-flow.spec.ts'
       - 'e2e/prompt-manager-v2.spec.ts'
       - 'e2e/story-reading.spec.ts'
