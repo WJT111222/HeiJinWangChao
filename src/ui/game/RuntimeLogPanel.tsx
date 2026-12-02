@@ -47,7 +47,7 @@ export function RuntimeLogPanel({
   const latestErrorId = latestError?.id;
   const cancelled = entries.filter(entry => entry.kind === 'cancelled').at(-1);
   const failures = currentDraftFailures(draft);
-  const responses = useSyncExternalStore(stageResponses.subscribe, stageResponses.getSnapshot);
+  const responses = useSyncExternalStore(stageResponses.subscribe, stageResponses.getSnapshot, stageResponses.getSnapshot);
   const responseFor = (entry: RuntimeLogEntry) =>
     responses.find(response => response.id === runtimeLogResponseId(entry) && response.stage === entry.stage && response.status === 'failed');
   function diagnosticFor(entry: RuntimeLogEntry) {
