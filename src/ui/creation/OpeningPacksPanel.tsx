@@ -48,9 +48,9 @@ export function OpeningPacks({ form, onApply, busy }: {
     {form.step === creationStep.confirm && <button type="button" disabled={busy} onClick={() => open('save')}>保存为开局包</button>}
     {!view && error && <p role="alert" className="error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {view && <Dialog title={view === 'browse' ? '我的开局包' : view === 'save' ? '保存为开局包' :
+    {view && <Dialog tone="paper" title={view === 'browse' ? '我的开局包' : view === 'save' ? '保存为开局包' :
       view === 'rename' ? '重命名开局包' : view === 'delete' ? '删除开局包' : view === 'apply' ? '套用开局包' : '覆盖开局包'}
-      onClose={() => { setView(undefined); setError(''); }} closeLabel="关闭开局包" small mobileVariant="sheet" seal={mobile?'包':undefined} className={mobile?'mobile-opening-pack':undefined}>
+      onClose={() => { setView(undefined); setError(''); }} closeLabel="关闭开局包" small mobileVariant="sheet" seal="包" eyebrow="OPENING PACKS" className={mobile?'mobile-opening-pack':undefined}>
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {invalidCount > 0 && <p role="status">{invalidCount} 份开局包无法读取，原始数据已保留。</p>}

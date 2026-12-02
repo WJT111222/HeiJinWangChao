@@ -571,7 +571,7 @@ export function CreationWizard({
         </div>
       </>}
       {mobile&&preview&&<Dialog title="车票预览" seal="票" mobileVariant="sheet" onClose={()=>setPreview(false)}><FullCreationTicket form={form} stub={<div className="creation-ticket-stub preview-only"><span>STATION 0{form.step} / 0{creationSteps.length}<small>填完第 {creationStep.confirm} 站即可撕票</small></span><i aria-hidden="true"/></div>}/></Dialog>}
-      {confirmReset && <Dialog title="清空重填" className="creation-reset-dialog" small feedback="warn" mobileVariant="confirm"
+      {confirmReset && <Dialog tone="paper" eyebrow="CHARACTER CREATION" title="清空重填" className="creation-reset-dialog" small feedback="warn" mobileVariant="confirm"
         onClose={() => setConfirmReset(false)} closeLabel="关闭清空确认">
         <p>清空所有已填写的创角内容，回到第 1 步？</p>
         <div className="dialog-actions feedback-dialog-actions">

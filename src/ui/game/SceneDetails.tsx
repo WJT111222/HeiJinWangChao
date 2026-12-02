@@ -1,3 +1,4 @@
+import { DialogHeading } from '../DialogHeading';
 import { useEffect, useId, useRef, useState } from 'react';
 
 /** Nonmodal top-layer details: the backdrop-filtered header must not clip the panel. */
@@ -97,10 +98,12 @@ export function SceneDetails({ weatherText, environmentText, weatherSeal = '天'
       }}>
       {compactLabel ? text : <><span className="seal" aria-hidden="true">{seal}</span><small>{label}</small><span>{text}</span></>}
     </button>)}
-    <div ref={panel} id={id} popover="manual" className="scene-details-popover" role="dialog" aria-label="天气与环境详情"
+    <div ref={panel} id={id} popover="manual" className="scene-details-popover" data-tone="ink" role="dialog" aria-label="天气与环境详情"
       onPointerEnter={event => { if (event.pointerType === 'mouse') enter(); }} onPointerLeave={event => { if (event.pointerType === 'mouse') leave(); }}
       onFocus={cancelClose} onBlur={scheduleClose} onKeyDown={event => event.stopPropagation()}>
-      <header><span>城市此刻</span><button type="button" aria-label="关闭天气与环境详情" onClick={() => close(true)}>关闭 ×</button></header>
+      <DialogHeading title="城市此刻" seal="景" eyebrow="CITY CONDITIONS" level={3}>
+        <button type="button" aria-label="关闭天气与环境详情" onClick={() => close(true)}>关闭 ×</button>
+      </DialogHeading>
       <dl>{fields.map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}</dl>
     </div>
   </div>;

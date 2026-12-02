@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { StoryWordCount } from '../game/StoryReadingView';
 import { Empty } from '../Dialog';
 import { dateTime } from './playerView';
 import type { PlayerView } from './playerView';
@@ -95,6 +96,7 @@ export function MemoryPanel({ view,desktop=false,uiState,onUiStateChange }: { vi
       <RecordedTime time={turnTime(source.turnId)} />
       <p>摘要：{source.summary || '未提供摘要，原文仍完整保留'}</p>
       <p className="prose" tabIndex={desktop?0:undefined}>{source.narrative}</p>
+      <StoryWordCount narrative={source.narrative} />
       <button onClick={() => closeSource()}>关闭来源原文</button>
     </section>}
     {sources.length > 0 && <section ref={sourcePicker} tabIndex={-1} className={desktop ? "source-drawer" : "card entry"} aria-label="来源回合选择">
@@ -118,6 +120,7 @@ export function MemoryPanel({ view,desktop=false,uiState,onUiStateChange }: { vi
           <RecordedTime time={turnTime(entry.turnId)} />
           <details><summary>第 {entry.turnNumber} 回合 · {entry.summary || '未提供摘要，正文记录'}</summary>
             <p className="prose">{entry.narrative}</p>
+            <StoryWordCount narrative={entry.narrative} />
           </details>
           <button onClick={event => { sourceOpener.current=event.currentTarget;if(!desktop)sourceScroll.current=mobileRoot.current?.closest<HTMLElement>('.modal-body')?.scrollTop??0;setSources([]); setSourceId(entry.turnId); }}>查看第 {entry.turnNumber} 回合原文</button>
         </article>)}

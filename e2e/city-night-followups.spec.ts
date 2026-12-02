@@ -1,3 +1,4 @@
+import { expectSingleLineText } from './helpers/singleLine';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, test } from './helpers/test';
 import { seedNightSeal, nightSealStored } from './helpers/nightSeal';
@@ -66,6 +67,7 @@ test('四项修复：07:50 与完整状态/资金、双端真实 React 截图',a
     const hero=scene.getByRole('region',{name:'主角信息'});
     await expect(hero.locator('.conds > div')).toHaveText(['身体'+health,'情绪'+emotion]);
     await expect(hero.locator('.money b')).toHaveText(['1,234,567.89 元','123,456,789.01 元']);
+    await expectSingleLineText(hero.locator('.money b'), '.money > div');
   }else await expect(scene.locator('dd')).toHaveText([weather,environment]);
   await insideViewport(page,scene);
   await page.screenshot({path:info.outputPath('scene-details.png')});
@@ -109,15 +111,16 @@ test('PC 长段落/异常长字符串完整换行，左栏独立滚动且资金�
   await writeFile('docs/main-screen-city-night/followups/status-measurements.json',JSON.stringify(measurements,null,2)+'\n');
 });
 
-test('PC 普通/百万/亿级/极大金额随容器调整字号，下限后排版换行不省略',async({page},info)=>{
+test('PC 普通/百万/亿级/极大金额随容器调整字号，数字与单位保持同一行且完整可见',async({page},info)=>{
   test.skip(info.project.name!=='desktop');test.setTimeout(120000);await seed(page);
   const state=(await nightSealStored(page)).state,measurements=[];
-  for(const [amount,expected] of [[138600,'1,386.00 元'],[123456789,'1,234,567.89 元'],[12345678901,'123,456,789.01 元'],[Number.MAX_SAFE_INTEGER,'90,071,992,547,409.91 元']] as const){
+  for(const [amount,expected] of [[4691520,'46,915.20 元'],[138600,'1,386.00 元'],[123456789,'1,234,567.89 元'],[12345678901,'123,456,789.01 元'],[Number.MAX_SAFE_INTEGER,'90,071,992,547,409.91 元']] as const){
     await update(page,{economy:{...state.economy,cash:amount,onlineBalance:amount}});
     const before=await nightSealStored(page);
     for(const width of [1920,1440,1280,1100,901]){
       await page.setViewportSize({width,height:900});
       await expect(page.locator('.status-funds strong')).toHaveText([expected,expected]);
+      await expectSingleLineText(page.locator('.status-funds strong'), '.status-funds > span');
       for(const field of await page.locator('.status-funds strong').all()){
         const geometry=await field.evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth,height:e.clientHeight,font:parseFloat(getComputedStyle(e).fontSize),overflow:getComputedStyle(e).overflow,textOverflow:getComputedStyle(e).textOverflow,whiteSpace:getComputedStyle(e).whiteSpace}));
         expect(geometry.scroll).toBeLessThanOrEqual(geometry.width+1);expect(geometry.overflow).toBe('visible');expect(geometry.textOverflow).toBe('clip');expect(geometry.font).toBeGreaterThanOrEqual(12);expect(geometry.font).toBeLessThanOrEqual(18);

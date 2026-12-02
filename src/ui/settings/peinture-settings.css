@@ -211,7 +211,6 @@
   .peinture-panel.mobile-sheet .mobile-sheet-grab i { background: var(--line); }
   .peinture-panel.mobile-sheet .modal-heading { padding: 0 14px 7px; }
   .peinture-panel.mobile-sheet .modal-heading h2 { font-size: 18px; }
-  .peinture-panel.mobile-sheet .dialog-seal { display: none; }
   .peinture-panel.mobile-sheet .modal-heading button { min-width: 44px; width: 44px; min-height: 44px; font-size: 0; padding: 0; }
   .peinture-panel.mobile-sheet .dialog-subtitle { font-size: 12px; }
   .peinture-identity { margin: 7px 14px 4px; padding: 6px 9px; display: grid; gap: 2px; }

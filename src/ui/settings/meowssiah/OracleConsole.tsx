@@ -154,7 +154,7 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
   );
   return (
     <Dialog
-      title="神域控制台"
+      tone="paper" eyebrow="MEOWSSIAH" title="神域控制台"
       subtitle="小猫之神 · SoliUmbra"
       seal="喵"
       className="oracle-console"

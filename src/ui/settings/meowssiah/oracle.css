@@ -5,13 +5,6 @@
   --oracle-paper: #fffafd;
   --oracle-line: #dfbcca;
 }
-:root:not([data-appearance='day']) .oracle-console {
-  --oracle-ink: #f0dfe6;
-  --oracle-paper: #30232c;
-  --oracle-petal: #4c3544;
-  --oracle-line: #715463;
-  --oracle-rose: #f2b8cb;
-}
 .oracle-console .modal-body {
   background: var(--oracle-paper);
   color: var(--oracle-ink);

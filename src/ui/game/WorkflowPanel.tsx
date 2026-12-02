@@ -79,17 +79,18 @@ export function DesktopWorkflowPanel(props: {
   return (
     <div
       className={`workflow-details wf-v2${sheet ? ' wf-mobile-content' : ''}`}
-      id="workflow-pop"
+      id="workflow-pop" data-tone="ink"
       role="region"
       aria-label="四阶段详情"
       data-level={sheet ? (inner ? 'detail' : 'home') : undefined}
     >
-      <header className="wf-hd" data-state={props.state}>
+      <header className="wf-hd dialog-heading" data-state={props.state}>
         {inner
           ? <button className="wf-back" onClick={returnHome} aria-label="返回四阶段列表">四阶段</button>
           : <span className="dot" aria-hidden="true" />}
-        <div className="wf-hd-title">
-          <span className="wf-eyebrow">{inner ? viewEyebrows[view as Exclude<WorkflowView, 'home'>] : 'FOUR STAGES · 四阶段'}</span>
+        <span className="dialog-seal" aria-hidden="true">序</span>
+        <div className="wf-hd-title dialog-title">
+          <span className="wf-eyebrow eyebrow">{inner ? viewEyebrows[view as Exclude<WorkflowView, 'home'>] : 'FOUR STAGES · 四阶段'}</span>
           <h3>{inner ? viewTitles[view as Exclude<WorkflowView, 'home'>] : props.label}</h3>
         </div>
         {props.onFollow && <button className="wf-follow" onClick={props.onFollow}>跟随最新正文 ↓</button>}

@@ -543,7 +543,7 @@ export function App() {
         <span className="brand-mark" aria-hidden="true">黑</span>
         <span className="game-corner-name">黑金王朝<small>{PRODUCT_VERSION}</small></span>
       </div>}
-      {gameRoute && menuOpen && <Dialog title="游戏菜单" small mobileVariant="actions" className="mobile-game-menu" onClose={() => setMenuOpen(false)}>
+      {gameRoute && menuOpen && <Dialog title="游戏菜单" seal="游" eyebrow="GAME MENU" closeLabel="关闭" small mobileVariant="actions" className="mobile-game-menu" onClose={() => setMenuOpen(false)}>
         <div className="mobile-menu-card">
         <nav className="game-menu" aria-label="游戏菜单">
           <button onClick={() => { setMenuOpen(false); navigate(); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">首</span>}游戏首页</button>
@@ -552,7 +552,6 @@ export function App() {
           <span className="version">{!desktopUi&&'黑金王朝 · '}{PRODUCT_VERSION}</span>
         </nav>
         </div>
-        {!desktopUi&&<button className="mobile-menu-close" onClick={()=>setMenuOpen(false)}>关闭</button>}
       </Dialog>}
       {error && !notices.kind && (
         <GlobalFeedback disabled={route === '#create'} className={route === '#create' ? 'app-error' : 'app-error feedback l-err'}>

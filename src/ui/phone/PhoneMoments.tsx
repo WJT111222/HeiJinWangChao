@@ -1,3 +1,4 @@
+import { DialogHeading } from '../DialogHeading';
 import { useLayoutEffect, useState, type FormEvent } from 'react';
 import { applyMomentActions, partitionMomentActions, type MomentAction, type MomentEdit } from '../../domain/momentActions';
 import type { GameState } from '../../domain/state';
@@ -53,6 +54,9 @@ export function PhoneMoments({ state, controls }: { state: GameState; controls: 
       {!canEdit && <p className="ph-foot">回合进行中可以查看，等结算后再互动。</p>}
       {failure && <p role="alert">{failure}</p>}
       {editor && <form className="ph-moment-editor" onSubmit={submit}>
+        <DialogHeading title={editor.kind === 'publish' ? '发朋友圈' : '写评论'} seal="圈" eyebrow="MOMENTS" level={4}>
+          <button type="button" onClick={() => setEditor(undefined)}>取消</button>
+        </DialogHeading>
         <label>{editor.kind === 'publish' ? '朋友圈正文' : '评论内容'}
           <textarea value={editor.text} onChange={event => setEditor({ ...editor, text: event.target.value })}
             maxLength={editor.kind === 'publish' ? 280 : 140} rows={3} autoFocus disabled={locked}/>
@@ -66,7 +70,6 @@ export function PhoneMoments({ state, controls }: { state: GameState; controls: 
         </>}
         <div className="ph-moment-actions">
           <button disabled={locked || !editor.text.trim()} type="submit">保存到待结算</button>
-          <button type="button" onClick={() => setEditor(undefined)}>取消</button>
         </div>
       </form>}
       {unavailable.length > 0 && <section className="ph-group">

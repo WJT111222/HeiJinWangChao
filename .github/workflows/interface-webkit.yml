@@ -1,0 +1,48 @@
+name: 手机界面 WebKit 验收
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/ui/Dialog*'
+      - 'src/ui/dialog-heading.css'
+      - 'src/ui/game/SystemFlowPanel.tsx'
+      - 'src/ui/game/system-flow.css'
+      - 'src/ui/game/GameScreen.tsx'
+      - 'src/ui/game/StoryReadingView.tsx'
+      - 'src/ui/game/mobile-game.css'
+      - 'src/ui/game/day-appearance.css'
+      - 'src/ui/mobile-sheet.css'
+      - 'src/ui/settings/Prompt*'
+      - 'src/ui/settings/prompt-manager.css'
+      - 'src/app/styles.css'
+      - 'e2e/system-flow.spec.ts'
+      - 'e2e/prompt-manager-v2.spec.ts'
+      - 'e2e/story-reading.spec.ts'
+      - 'playwright.interface.config.ts'
+      - '.github/workflows/interface-webkit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui-webkit:
+    name: 系统面板、提示词编辑与正文阅读（iPhone WebKit）
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npx playwright test -c playwright.interface.config.ts --workers=1 --retries=0
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: interface-webkit-failures
+          path: test-results/
+          retention-days: 7

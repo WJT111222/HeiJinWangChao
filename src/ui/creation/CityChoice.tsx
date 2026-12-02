@@ -1,3 +1,4 @@
+import { DialogHeading } from '../DialogHeading';
 // 创角第 3 步的城市选择：官方八城卡片 + 自定义城市入口，以及下方的城市详情。
 import { useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
@@ -128,7 +129,10 @@ function CityPicker({ mobile, selectedId, intro, onPick, onCancel }: {
       {results.length ? <ul aria-label="城市">{results.map(row)}</ul>
         : <p className="creation-city-empty">没有找到。本期支持中国大陆的直辖市、地级市和县级市，自治州、地区、盟和县暂不支持。</p>}
     </div>
-    {pending && <div className="creation-city-confirm" role="alertdialog" aria-label="更换城市">
+    {pending && <div className="creation-city-confirm" role="alertdialog" aria-label="更换城市" data-tone="paper">
+      <DialogHeading title="更换城市" seal="城" eyebrow="CITY SELECTION" level={3}>
+        <button type="button" aria-label="关闭更换城市" onClick={() => setPending(undefined)}>关闭 ×</button>
+      </DialogHeading>
       <p>{officialCityForCode(pending.code) ? `「${pending.name}」是官方城市，切换后会清空已选的自定义城市和已写的城市介绍。` : `更换为「${pending.name}」会清空已写的城市介绍。`}</p>
       <button type="button" onClick={() => setPending(undefined)}>保留原城市</button>
       <button type="button" className="primary" onClick={() => { const next = pending; setPending(undefined); onPick(next); }}>确认更换</button>

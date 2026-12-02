@@ -366,7 +366,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
   const elapsedMinutes = clockState && lastScene && !clockState.openingTimePending
     ? Math.floor((Date.parse(clockState.worldClock) - Date.parse(lastScene.worldClock)) / 60000) : undefined;
   const searchMatches = term ? controls.sections.map(renderSection).filter(Boolean) : [];
-  return <Dialog title="王朝预设设置" subtitle="内置正文预设 · 只作用于正文阶段" seal="设"
+  return <Dialog tone="paper" eyebrow="PEINTURE" title="王朝预设设置" subtitle="内置正文预设 · 只作用于正文阶段" seal="设"
     closeLabel="关闭预设设置" className={anime ? `peinture-panel peinture-anime tide-${theme}` : "peinture-panel"} mobileVariant="sheet" sheetFull fitVisualViewport
     onClose={() => {
       if (confirmReset) closeReset();

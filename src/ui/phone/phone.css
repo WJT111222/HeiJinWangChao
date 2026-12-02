@@ -67,6 +67,7 @@
   padding: 4px 14px;
   border-bottom: 1px solid var(--line);
 }
+.ph-sheet.dialog-heading { padding: .6rem 1rem; background: var(--status-bg); }
 .ph-sheet {
   color: var(--muted);
   font-size: 13px;

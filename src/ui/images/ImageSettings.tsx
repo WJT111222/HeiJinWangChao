@@ -511,7 +511,7 @@ export function ImageSettings({ repository, openRouting, onDirtyChange }: {
       )}
       {notice && <p role="status">{notice}</p>}
       {gallery && c.enabled && (
-        <Dialog title="图片管理器" onClose={() => setGallery(false)}>
+        <Dialog tone="paper" seal="图" eyebrow="IMAGE LIBRARY" title="图片管理器" onClose={() => setGallery(false)}>
           {active ? <Gallery view={active} /> : <SavedGallery repo={repository} />}
         </Dialog>
       )}

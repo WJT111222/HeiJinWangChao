@@ -1,80 +1,186 @@
-.app-shell-game .city-night .system-flow-entry {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0,1fr) auto;
-  align-items: baseline;
-  gap: .35rem .5rem;
-  width: 100%;
-  padding: .72rem 1.4rem .72rem .72rem;
-  text-align: left;
-  border: 1px solid var(--gold-lo);
-  border-radius: 6px;
-  color: var(--text);
-  background: linear-gradient(105deg, #c9a96114, transparent 85%), var(--glass-2);
-}
-.system-flow-entry strong, .system-summary {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.system-flow-entry strong { font: 600 .94rem var(--font-title); }
-.system-flow-entry .system-summary { grid-column: 1 / -1; font-size: .74rem; color: var(--muted); }
-.system-entry-arrow { position: absolute; right: .44rem; top: 50%; transform: translateY(-50%); color: var(--gold); }
-.system-points { color: var(--gold-hi); font-size: .78rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The system HUD keeps its own glass and phosphor palette in both game themes. */
+.system-faction { --signal-rgb: 224, 179, 84; }
+.system-checkin { --signal-rgb: 63, 209, 165; }
+.system-clown { --signal-rgb: 255, 79, 179; }
+.system-red { --signal-rgb: 255, 122, 144; }
+.system-doll { --signal-rgb: 79, 227, 255; }
+.system-custom { --signal-rgb: 201, 209, 217; }
 
-dialog.system-flow-dialog { width: min(36rem, calc(100vw - 2rem)); }
-.system-flow-dialog .modal-body { min-width: 0; }
-.system-flow-content { display: grid; gap: 1rem; color: var(--text); }
+.system-hud {
+  --signal: rgb(var(--signal-rgb));
+  --hud-glass: #0d171e;
+  --hud-edge: rgba(var(--signal-rgb), .5);
+  --hud-line: rgba(var(--signal-rgb), .25);
+  --hud-ink: #eaf6ff;
+  --hud-muted: #afc1cd;
+  --hud-card: rgba(5, 10, 14, .58);
+  --hud-coating: repeating-linear-gradient(0deg, transparent 0 3px, rgba(255,255,255,.022) 3px 4px),
+    linear-gradient(125deg, rgba(var(--signal-rgb), .08), transparent 66%);
+  --hud-shadow: inset 0 0 0 1px #0006, 0 0 24px rgba(var(--signal-rgb), .14);
+  color-scheme: dark;
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .system-hud {
+    --hud-glass: rgba(9, 17, 24, .91);
+    -webkit-backdrop-filter: blur(12px) saturate(1.2);
+    backdrop-filter: blur(12px) saturate(1.2);
+  }
+}
+.app-shell-game .city-night .system-flow-entry,
+.app-shell-game .city-night .system-flow-notice,
+.app-shell-game dialog.modal.system-flow-dialog {
+  color: var(--hud-ink);
+  border: 1px solid var(--hud-edge);
+  background: var(--hud-coating), var(--hud-glass);
+  box-shadow: var(--hud-shadow);
+}
+.system-hud::after {
+  content: ""; position: absolute; inset: 2px; pointer-events: none;
+  --stroke: linear-gradient(var(--signal), var(--signal));
+  background:
+    var(--stroke) left top / 9px 1px, var(--stroke) left top / 1px 9px,
+    var(--stroke) right top / 9px 1px, var(--stroke) right top / 1px 9px,
+    var(--stroke) left bottom / 9px 1px, var(--stroke) left bottom / 1px 9px,
+    var(--stroke) right bottom / 9px 1px, var(--stroke) right bottom / 1px 9px;
+  background-repeat: no-repeat;
+}
+.system-glyph, .app-shell-game dialog.system-flow-dialog .modal-heading > .dialog-seal {
+  display: inline-grid; place-items: center; flex: none; width: 1.7rem; height: 1.7rem;
+  color: var(--signal); border: 1px solid var(--hud-edge); border-radius: 2px;
+  background: #09121a; box-shadow: inset 0 0 12px rgba(var(--signal-rgb), .24);
+  font: 600 .9rem var(--font-title);
+}
+.system-label, .app-shell-game dialog.system-flow-dialog .eyebrow {
+  color: var(--signal); font: 600 .65rem/1.5 var(--font-mono);
+  letter-spacing: .14em; overflow-wrap: anywhere;
+}
+.app-shell-game .city-night .system-flow-entry {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center; gap: .4rem .35rem; width: 100%; padding: .6rem; text-align: left; border-radius: 3px;
+}
+.system-flow-entry strong { font: 600 .875rem/1.3 var(--font-title); letter-spacing: 0; overflow-wrap: anywhere; color: var(--hud-ink); }
+.system-points { color: var(--signal); font: 600 .8rem/1.4 var(--font-mono); white-space: nowrap; }
+.system-flow-entry .system-label, .system-flow-entry .system-summary { grid-column: 1 / -1; }
+.system-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25em .55em; color: var(--hud-muted); font-size: .74rem; }
+.system-summary span { white-space: nowrap; }
+.app-shell-game .city-night button.system-flow-entry:hover:not(:disabled) {
+  outline: 1px solid var(--signal); outline-offset: 1px; border-color: var(--signal);
+  background: var(--hud-coating), #0e1921;
+}
+@media (min-width: 901px) {
+  .system-flow-entry .system-glyph { width: 1.45rem; height: 1.45rem; }
+  .app-shell-game dialog.modal.system-flow-dialog {
+    position: fixed; inset: 0; margin: auto; height: fit-content;
+  }
+}
+
+.app-shell-game dialog.modal.system-flow-dialog {
+  width: min(40rem, calc(100vw - 2rem)); border-radius: 4px;
+  --text: var(--hud-ink); --muted: var(--hud-muted); --gold: var(--signal); --gold-hi: var(--signal);
+  --surface: var(--hud-card); --line: var(--hud-line);
+}
+.app-shell-game dialog.system-flow-dialog[open] { animation: system-panel-in .28s cubic-bezier(.2,.7,.2,1); }
+.app-shell-game dialog.system-flow-dialog::backdrop {
+  background: rgba(2,5,8,.64); -webkit-backdrop-filter: none; backdrop-filter: none; animation: system-veil-in .22s ease;
+}
+@keyframes system-panel-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes system-veil-in { from { opacity: 0; } }
+.app-shell-game dialog.system-flow-dialog .modal-heading {
+  display: flex; align-items: flex-start; justify-content: flex-start; padding: 1.15rem 1.3rem .9rem;
+  gap: .8rem; border-bottom: 1px solid var(--hud-line); background: transparent; color: var(--hud-ink);
+}
+.app-shell-game dialog.system-flow-dialog .modal-heading > .dialog-seal { width: 2.75rem; height: 2.75rem; font-size: 1.35rem; }
+.system-flow-dialog .modal-heading > div { flex: 1; min-width: 0; }
+.app-shell-game dialog.system-flow-dialog .modal-heading h2 {
+  margin: .15rem 0 .25rem; font: 600 1.35rem/1.25 var(--font-title); letter-spacing: .04em; color: var(--hud-ink);
+  white-space: normal; overflow-wrap: anywhere;
+}
+.app-shell-game dialog.system-flow-dialog .dialog-subtitle { margin: 0; color: var(--hud-muted); font: .8rem/1.55 var(--font-body); }
+.app-shell-game dialog.system-flow-dialog .modal-heading > button {
+  flex: none; align-self: flex-start; color: var(--hud-ink); background: var(--hud-card); border: 1px solid var(--hud-line);
+}
+.system-flow-dialog .modal-body { min-width: 0; padding: 1rem 1.3rem 1.3rem; }
+.system-flow-content { display: grid; gap: .8rem; color: var(--hud-ink); }
 .system-flow-content :is(p,dl,ul,ol) { margin: 0; }
 .system-flow-content :is(ul,ol), .system-flow-notice ul { list-style: none; padding: 0; }
 .system-flow-content [role=tabpanel] { min-width: 0; }
-.system-balances { display: flex; align-items: baseline; gap: .5rem 2rem; flex-wrap: wrap; }
-.system-balances > div { display: flex; flex-direction: column-reverse; max-width: 100%; overflow-wrap: anywhere; }
-.system-balances dt, .system-flow-content small, .system-task dt, .system-record-list time { font-size: .78rem; color: var(--muted); }
-.system-balances dd { font: 600 1.5rem var(--font-title); color: var(--gold-hi); margin: 0; }
-.system-flow-tabs { display: flex; gap: .4rem; border-bottom: 1px solid var(--line-2); }
-.system-flow-dialog .system-flow-tabs button { flex: 1; min-height: 44px; padding: .5rem; border: none; border-radius: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); }
-.system-flow-dialog .system-flow-tabs [aria-selected=true] { color: var(--gold-hi); border-bottom-color: var(--gold); font-weight: 700; }
-.system-task-list, .system-product-list { display: grid; gap: .7rem; }
-.system-task-list > li, .system-product-list > li { padding: .9rem; display: grid; gap: .5rem; background: var(--surface); border: 1px solid var(--line-2); border-radius: 6px; }
+.system-balances { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); gap: .5rem; }
+.system-balances > div {
+  display: grid; grid-template-rows: auto 1fr auto; padding: .65rem .75rem; min-width: 0;
+  background: rgba(var(--signal-rgb), .05); border: 1px solid var(--hud-line);
+}
+.system-balances dt { grid-row: 2; overflow-wrap: anywhere; }
+.system-balances dt, .system-flow-content small, .system-task dt, .system-record-list time {
+  font-size: .76rem; color: var(--hud-muted);
+}
+.system-balances dd { margin: 0; overflow-wrap: anywhere; color: var(--signal); font: 500 1.4rem/1.4 var(--font-mono); }
+.system-balances .system-meter { height: 3px; margin-top: .4rem; background: #ffffff25; }
+.system-meter i { display: block; height: 100%; background: var(--signal); box-shadow: 0 0 6px var(--signal); }
+.system-flow-tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--hud-line); }
+.system-flow-dialog .system-flow-tabs button {
+  flex: 1; min-height: 44px; padding: .45rem; border: none; border-radius: 0; border-bottom: 2px solid transparent;
+  background: transparent; color: var(--hud-muted); font-family: var(--font-mono);
+}
+.system-flow-dialog .system-flow-tabs [aria-selected=true] { color: var(--hud-ink); border-bottom-color: var(--signal); }
+.system-task-list, .system-product-list { display: grid; gap: .65rem; }
+.system-product-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.system-task-list > li, .system-product-list > li { display: grid; align-content: start; gap: .45rem; padding: .8rem; background: var(--hud-card); border: 1px solid var(--hud-line); }
 .system-task-list header, .system-product-list header, .system-record-list header {
   display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; flex-wrap: wrap;
 }
-.system-flow-content header strong { font: 600 1rem var(--font-title); overflow-wrap: anywhere; }
-.system-flow-content p, .system-task dd { font-size: .89rem; line-height: 1.6; overflow-wrap: anywhere; }
-.system-task-status { color: var(--muted); font-size: .76rem; }
-.system-task[data-status=active] .system-task-status { color: var(--gold-hi); }
+.system-flow-content header strong { font: 600 .98rem/1.4 var(--font-title); overflow-wrap: anywhere; }
+.system-flow-content p, .system-task dd { font-size: .86rem; line-height: 1.6; overflow-wrap: anywhere; }
+.system-task-status { color: var(--hud-muted); font-size: .75rem; }
+.system-task[data-status=active] .system-task-status, .system-task-clock dd { color: var(--signal); }
+.system-task-penalty dd { color: #ff9c9c; }
 .system-task dl { display: grid; gap: .25rem; }
 .system-task dl > div { display: grid; grid-template-columns: 4rem minmax(0,1fr); gap: .4rem; align-items: baseline; }
 .system-task dd { margin: 0; }
-.system-flow-content .empty { padding: 1.3rem .45rem; color: var(--muted); }
-.system-stock-tools, .system-exchange { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.system-flow-content .empty { padding: 1.2rem .45rem; color: var(--hud-muted); }
+.system-stock-tools, .system-exchange, .system-attention-exchange { display: flex; align-items: center; gap: .5rem .65rem; flex-wrap: wrap; }
 .system-stock-tools { margin-bottom: .65rem; }
-.system-attention-exchange { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; padding-bottom: .75rem; margin-bottom: .75rem; border-bottom: 1px solid var(--line); }
-.system-attention-exchange small { line-height: 1.5; }
-.system-attention-exchange button { min-height: 44px; }
-.system-flow-content .field-hint, .system-shop-result { margin: 0 0 .7rem; }
-.system-stock-tools button, .system-exchange button { min-height: 40px; }
-.system-exchange button:disabled { opacity: .6; }
-.system-record-list > li { padding: .7rem 0; border-bottom: 1px solid var(--line); }
+.system-attention-exchange { padding-bottom: .75rem; margin-bottom: .75rem; border-bottom: 1px solid var(--hud-line); }
+.system-flow-content .field-hint, .system-shop-result { margin: 0 0 .65rem; color: var(--hud-muted); }
+.system-flow-content :is(.system-stock-tools,.system-exchange,.system-attention-exchange) button {
+  min-height: 40px; border: 1px solid var(--hud-edge); color: var(--signal); background: rgba(var(--signal-rgb), .08); border-radius: 2px;
+}
+.system-flow-content .system-stock-tools button { border-style: dashed; }
+.system-exchange button:disabled { opacity: .55; }
+.system-record-list > li { padding: .65rem 0; border-bottom: 1px solid var(--hud-line); }
 .system-record-list p { margin-top: .2rem; }
-.system-flow-notice { margin: 1rem 0; padding: .7rem .9rem; color: var(--text); border-inline-start: 2px solid var(--gold); background: linear-gradient(110deg, #c9a96117, transparent); }
-.system-flow-notice h3 { font: 600 .95rem var(--font-title); color: var(--gold-hi); }
-.system-flow-notice ul { margin: .4rem 0 0; display: grid; gap: .25rem; }
-.system-flow-notice li { font-size: .86rem; line-height: 1.6; overflow-wrap: anywhere; }
+.system-flow-notice { position: relative; margin: 1.2rem 0; padding: .85rem 1rem; border-radius: 2px; animation: system-materialize .7s ease-out; }
+.system-flow-notice header { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.system-flow-notice h3 { margin: 0; color: var(--signal); font: 600 .94rem var(--font-mono); }
+.system-flow-notice ul { margin: .55rem 0 0; }
+.system-flow-notice li { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: baseline; gap: .65rem; border-top: 1px dashed var(--hud-line); padding: .35rem 0; font-size: .86rem; line-height: 1.55; overflow-wrap: anywhere; }
+.system-flow-notice li:first-child { border-top: 0; }
+.system-flow-notice .system-signature { margin: .4rem 0 0; text-align: right; color: var(--signal); font: .84rem var(--font-title); }
+.system-hud [data-event=completed] { --event-color: #7dffb2; }
+.system-hud [data-event=failed], .system-hud [data-event=reward_undelivered] { --event-color: #ff8b8b; }
+.system-hud [data-event=restocked] { --event-color: #afc2ff; }
+.system-hud [data-event=redeemed] { --event-color: #ffd27d; }
+.system-hud .system-event-tag { display: inline-block; justify-self: start; padding: .05em .45em; color: var(--event-color, var(--signal)); border: 1px solid currentColor; font: .72rem/1.6 var(--font-mono); white-space: nowrap; }
+@keyframes system-materialize { from { opacity: 0; clip-path: inset(0 0 100%); } 60% { opacity: 1; } to { clip-path: inset(0); } }
 
 @media (max-width: 900px) {
-  .app-shell-game .mobile-city-top .system-flow-entry {
-    width: calc(100vw - 24px);
-    min-height: 34px;
-    margin-top: 3px;
-    padding: .3rem 1.25rem .3rem .7rem;
-    grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr);
-    align-items: center;
-    gap: .5rem;
-    border-radius: 10px;
-    background-color: var(--panel, #101412);
+  .app-shell-game .city-night .mobile-city-top .system-flow-entry {
+    width: calc(100vw - 24px); min-height: 35px; margin-top: 3px; padding: .28rem .55rem;
+    grid-template-columns: auto minmax(0,auto) auto minmax(0,1fr); gap: .38rem; border-radius: 2px;
   }
-  .system-flow-entry strong { font-size: .84rem; }
-  .system-flow-entry .system-summary { grid-column: auto; text-align: right; }
+  .system-flow-entry .system-glyph { width: 1.38rem; height: 1.38rem; font-size: .75rem; }
+  .system-flow-entry strong { font-size: .82rem; }
+  .system-flow-entry .system-label { display: none; }
+  .system-flow-entry .system-summary { grid-column: auto; justify-content: flex-end; font-size: .67rem; }
   .app-shell-game .city-night[data-system-bound] .reader { padding-top: calc(env(safe-area-inset-top,0px) + 115px); scroll-padding-top: 115px; }
-  dialog.system-flow-dialog.mobile-sheet { width: 100%; }
+  .app-shell-game dialog.modal.system-flow-dialog.mobile-sheet { width: 100%; border-radius: 8px 8px 0 0; border-bottom: 0; }
+  .app-shell-game dialog.system-flow-dialog.mobile-sheet[open]:not(.sheet-interacted,.sheet-dragging) { animation: system-sheet-in .34s cubic-bezier(.2,.7,.2,1); }
+  .app-shell-game dialog.system-flow-dialog.mobile-sheet .modal-heading { padding: .35rem 1rem .7rem; gap: .55rem; }
+  .app-shell-game dialog.system-flow-dialog.mobile-sheet .modal-heading > .dialog-seal { width: 2.1rem; height: 2.1rem; font-size: 1.05rem; }
+  .system-product-list { grid-template-columns: minmax(0, 1fr); }
+  .system-flow-dialog.mobile-sheet .modal-body { padding: .75rem 1rem calc(env(safe-area-inset-bottom,0px) + 1rem); }
+  @keyframes system-sheet-in { from { transform: translateY(38%); opacity: 0; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .system-flow-notice, .app-shell-game dialog.system-flow-dialog[open], .app-shell-game dialog.system-flow-dialog.mobile-sheet[open]:not(.sheet-interacted,.sheet-dragging),
+  .app-shell-game dialog.system-flow-dialog::backdrop { animation: none; }
 }

@@ -19,6 +19,33 @@ function panel(state: ReturnType<typeof bound>, sceneEnabled = true) {
     busy={false} shop={shop} onClose={() => {}} />);
 }
 
+it.each([
+  ['faction', '黑'], ['checkin', '签'], ['clown', '丑'], ['red', '颜'], ['doll', '零'], ['custom', '自'],
+] as const)('系统面板按存档模板 %s 呈现印章、主人格和数值', (template, seal) => {
+  const state = bound(template);
+  state.system.personality = '只在这一个存档中出现的介绍';
+  const html = panel(state);
+  expect(html).toContain('system-' + template);
+  expect(html).toContain('>' + seal + '</span>');
+  expect(html).toContain('SYSTEM // 仅你可见');
+  expect(html).toContain(state.system.personality);
+  expect(html).toContain('class="system-meter"');
+});
+
+it('商城兑换与回合间提示使用存档时间线，灵偶按存档名字署名', () => {
+  const state = bound('doll');
+  const purchase: SystemState['records'][number] = { id: 'shop', kind: 'redeemed', at: state.worldClock,
+    afterTurnNumber: 0, revision: 0, text: '兑换笔记本' };
+  const records = [purchase, { ...purchase, id: 'later', afterStoryTurnId: 'later-turn', text: '兑换纸条' }];
+  const groups = systemTurnNotices(records, []);
+  expect(groups.get(undefined)).toEqual([purchase]);
+  const card = renderToStaticMarkup(<SystemTurnNotice system={state.system} records={groups.get('later-turn')} dollName="纸鸢" />);
+  expect(card).toContain('兑换纸条');
+  expect(card).not.toContain('兑换笔记本');
+  expect(card).toContain('data-event="redeemed"');
+  expect(card).toContain('—— 纸鸢');
+});
+
 it('系统面板仅在主角与现场关闭时提示任务暂停，并明确程序签到与到期仍生效', () => {
   const state = bound('checkin');
   expect(panel(state, false)).toContain('主角与现场阶段已关闭，系统任务暂停。签到和到期仍按游戏时间正常结算。');
@@ -61,7 +88,7 @@ it.each([true, false])('电脑模式 %s：灵偶复用正式人物名录和详�
   expect(detailHeader).toContain('人物档案');
   expect(detailHeader).toContain('记忆与总结');
   expect(targetFor(state, 'npc', id)).toMatchObject({ id, kind: 'npc', title: doll.name });
-  expect(panel(state)).toContain(`${doll.name}好感</dt><dd>42`);
+  expect(panel(state)).toContain(`${doll.name}好感</dt><dd>42<small> / 100</small>`);
   expect(state.system.stats).toHaveLength(1);
 });
 
@@ -76,7 +103,7 @@ it('本回合的积分、好感奖励和衰减逐项显示在系统提示，普�
     { ...base, id: 'e', text: '模型调整' },
     { ...base, id: 'f', turnId: 'previous', source: 'periodic', text: '上一回合发放' },
   ];
-  const card = renderToStaticMarkup(<SystemTurnNotice records={systemTurnNotices(records).get('current')} />);
+  const card = renderToStaticMarkup(<SystemTurnNotice system={state.system} records={systemTurnNotices(records, state.journal).get('current')} />);
   for (const r of records.slice(0, 4)) expect(card).toContain(r.text);
   expect(card).not.toMatch(/模型调整|上一回合发放/u);
 });
@@ -89,7 +116,7 @@ it('同一回合的系统提示分别显示已完成的任务和每项未发放�
     { ...base, id: 'missing', kind: 'reward_undelivered', taskId: 'plaza', deliveryIndex: 1, reason: 'INVALID_LOCATION', text: '任务「抵达广场」第 2 项「办公室」：资产发货地点不存在' },
     { ...base, turnId: 'yesterday', id: 'older', kind: 'reward_undelivered', text: '上回合的一项奖励' },
   ];
-  const card = renderToStaticMarkup(<SystemTurnNotice records={systemTurnNotices(records).get('today')} />);
+  const card = renderToStaticMarkup(<SystemTurnNotice system={state.system} records={systemTurnNotices(records, state.journal).get('today')} />);
   expect(card).toContain(records[0].text);
   expect(card).toContain('奖励未发放');
   expect(card).toContain(records[1].text);

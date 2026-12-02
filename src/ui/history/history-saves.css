@@ -27,20 +27,6 @@
   box-shadow: 0 24px 70px #0008;
   isolation: isolate;
 }
-:root[data-appearance=day] .app-shell dialog.modal.history-saves {
-  --history-bg: #e9e1cf;
-  --history-card: #f7f1e5;
-  --history-text: #30291f;
-  --history-muted: #66563b;
-  --history-line: #897047;
-  --history-hair: #89704760;
-  --history-gold: #73531b;
-  --history-selected: #ded0ae;
-  --history-danger: #873827;
-  --history-danger-bg: #f5e5dc;
-  --history-danger-line: #a15a43;
-  color-scheme: light;
-}
 .app-shell dialog.modal.history-saves > .modal-heading {
   background: var(--history-bg);
   color: var(--history-text);
@@ -182,9 +168,10 @@ dialog.history-saves :is(button, input, select, textarea) { transition: box-shad
 .history-saves .history-preview-layout .pf-entry button:last-child { display: none; }
 
 /* Embedded character and economy panels keep their existing read-only contents. */
-.history-saves .history-preview-layout .metric-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
-.history-saves .history-preview-layout .metric { min-width: 0; background: var(--history-card); border: 1px solid var(--history-line); padding: 14px; color: var(--history-text); border-radius: 6px; }
+.history-saves .history-preview-layout .metric-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.25rem), 1fr)); gap: 12px; }
+.history-saves .history-preview-layout .metric { container-type: inline-size; min-width: 0; background: var(--history-card); border: 1px solid var(--history-line); padding: 14px; color: var(--history-text); border-radius: 6px; }
 .history-saves .history-preview-layout .metric :is(b, em, p) { color: var(--history-text); overflow-wrap: anywhere; }
+.history-saves .history-preview-layout .metric-amount { display: block; font: 500 clamp(.75rem,calc((100cqi - 2px) / var(--amount-width)),1.15rem) var(--font-mono); }
 .history-saves .history-preview-layout .metric small { color: var(--history-muted); }
 @media (min-width: 901px) {
   .app-shell dialog.modal.history-saves { width: min(1120px, calc(100vw - 40px)); height: min(880px, calc(100dvh - 40px)); max-height: calc(100dvh - 40px); }

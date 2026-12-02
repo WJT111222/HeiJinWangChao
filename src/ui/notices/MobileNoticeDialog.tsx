@@ -60,7 +60,7 @@ export function MobileNoticeDialog({kind,announcement,muted,automatic,onMutedCha
       const b=body.current,h=b?.querySelector<HTMLElement>(`[data-notice-chapter="${i}"]`);if(b&&h)b.scrollTo({top:b.scrollTop+h.getBoundingClientRect().top-b.getBoundingClientRect().top-10,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
     }}><i aria-hidden="true">{'一二三四五六'[i]}</i>{section.title.replace(/^[一二三四五六]+、/,'')}</button>)}</div><span className="notice-percent">已阅读 {progress}%</span><span className="notice-progress" style={{'--read':`${progress}%`} as CSSProperties}/></nav>}
   </>;
-  return <Dialog title={kind==='disclaimer'?disclaimer.title:announcement.title} className={`notice-modal mobile-notice-document notice-page-${phase}`}
+  return <Dialog tone="document" title={kind==='disclaimer'?disclaimer.title:announcement.title} className={`notice-modal mobile-notice-document notice-page-${phase}`}
     mobileVariant="sheet" sheetFull seal={kind==='disclaimer'?'须':'诏'} eyebrow={kind==='disclaimer'?'HEIJIN · NOTICE':'HEIJIN · BULLETIN'}
     closeLabel={kind==='disclaimer'?'关闭免责声明':'关闭王朝公告'} onClose={requestClose} closeDisabled={phase!=='idle'} beforeBody={navigation} footer={footer}>
     <div className="notice-content" ref={body} tabIndex={0} onScroll={readProgress} aria-label={kind==='disclaimer'?'免责声明内容':'公告内容'}>

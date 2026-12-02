@@ -1098,6 +1098,14 @@ fieldset label {
   margin-top: 1rem;
 }
 .story-narration { margin: 0; }
+.story-word-count {
+  margin: .65rem 0 .3rem;
+  color: var(--muted);
+  font-size: .76rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
 .story-dialogue {
   display: flex;
   align-items: flex-start;
@@ -1792,6 +1800,15 @@ summary {
 .failed-book-response summary { cursor: pointer; }
 .failed-book-response button { margin-block: .35rem; }
 .failed-book-response pre { margin: .25rem 0 .65rem; max-height: 26dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Source text stays selectable and readable inside either paper or dark panels. */
+.app-shell :is(pre,textarea).response-code {
+  box-sizing: border-box; display: block; width: 100%; min-width: 0; max-width: 100%;
+  max-height: 45vh; max-height: 45dvh; padding: .75rem .9rem;
+  overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
+  border: 1px solid #746c57; border-radius: .4rem; background: #171916; color: #e7e2d6;
+  font: .87rem/1.65 var(--font-mono, ui-monospace, monospace);
+}
+
 
 
 /* 主角背包：分类常驻，长列表/详情在现有资料弹窗内滚动。 */

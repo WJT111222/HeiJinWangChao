@@ -1,3 +1,4 @@
+import { DialogHeading } from '../DialogHeading';
 import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GameState } from '../../domain/state';
@@ -295,6 +296,7 @@ export function GamePhone({
     <dialog
       ref={dialog}
       className={'game-phone ' + (mobile ? 'ph-mobile' : 'ph-desktop')}
+      data-tone="ink"
       aria-label={label}
       tabIndex={-1}
       onCancel={(e) => {
@@ -302,12 +304,9 @@ export function GamePhone({
         close();
       }}
     >
-      {mobile && (
-        <header className="ph-sheet">
-          <span>{label}</span>
-          <button onClick={() => close()}>返回游戏</button>
-        </header>
-      )}
+      <DialogHeading className="ph-sheet" title={label} seal="讯" eyebrow="PHONE">
+        <button type="button" onClick={() => close()}>返回游戏</button>
+      </DialogHeading>
       <div className="ph-os">
         <div className="ph-status">
           <time>{clock}</time>
@@ -334,8 +333,7 @@ export function GamePhone({
               ‹
             </button>
             <h3 ref={heading} tabIndex={-1}>
-              {page === '朋友圈' && moments.enabled && <PhoneMoments state={state} controls={{ ...moments, selected: momentId }}/>}
-          {page === '群聊' && group ? (
+              {page === '群聊' && group ? (
                 <>
                   {group.name}{' '}
                   <small>
@@ -374,6 +372,7 @@ export function GamePhone({
           </div>
         )}
         <div className="ph-scroll" key={page} ref={scroller}>
+          {page === '朋友圈' && moments.enabled && <PhoneMoments state={state} controls={{ ...moments, selected: momentId }}/>}
           {page === '锁屏' && (
             <div className="ph-lock">
               <h3 ref={heading} tabIndex={-1}>

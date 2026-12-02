@@ -353,3 +353,18 @@
 .app-shell .settings-layout.st-wrap .settings-content .image-tools input[type='checkbox'] {
   width:1.05rem; min-width:1.05rem; flex:0 0 auto;
 }
+
+.stage-controls { width: 100%; border-collapse: collapse; color: var(--head, var(--text)); }
+.stage-controls th, .stage-controls td { padding: .55rem .4rem; vertical-align: middle; text-align: center; }
+.stage-controls th:first-child { text-align: start; }
+.stage-controls thead th { font-size: .8rem; color: var(--muted); border-bottom: 1px solid var(--line-2, var(--line)); }
+.stage-controls tbody th, .stage-controls td { border-bottom: 1px solid var(--line); }
+.stage-controls tbody th { font-size: .92rem; font-weight: 600; }
+.stage-controls th small { display: block; margin-top: .23rem; font-weight: 400; color: var(--muted); }
+.stage-controls th:not(:first-child) { white-space: nowrap; width: 5rem; }
+.app-shell .stage-controls label.toggle {
+  min-height: 44px; min-width: 44px; display: inline-flex; justify-content: center; align-items: center; margin: 0; cursor: pointer;
+}
+.app-shell :is(.settings-paper,.settings-mobile-paper) .stage-controls input[type=checkbox]:not(:checked) {
+  opacity: 1; background: var(--settings-switch-off, #6b655c);
+}

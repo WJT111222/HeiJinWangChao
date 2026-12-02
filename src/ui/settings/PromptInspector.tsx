@@ -1,3 +1,4 @@
+import { DialogHeading } from '../DialogHeading';
 import { nativeLiteraryModule } from '../../prompts/literaryStory';
 import { narrativeRange } from './model';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -105,6 +106,13 @@ function moduleState(item: PromptModule, prompts: PromptSettings, presetOwnsWrit
   if (item.activation === 'phone-action') return { kind: 'ondemand', label: '手动刷新' };
   if (item.activation === 'never') return { kind: 'never', label: '不注入' };
   return { kind: 'always', label: '常驻' };
+}
+function moduleStages(item: PromptModule) {
+  if (item.applicableStages.length) return item.applicableStages.map(value => value === 'theater' ? '小剧场' : stageNames[value]).join(' / ');
+  if (item.activation === 'creation-action') return '创角';
+  if (item.activation === 'phone-action') return item.templateId ? '手机应用' : '小黑书';
+  if (item.activation === 'system-shop-action') return '系统商城';
+  return '不注入';
 }
 function usage(item: PromptModule) {
   const used = item.applicableStages.map((value) => value === 'theater' ? '小剧场' : stageNames[value]).join('、');
@@ -510,6 +518,7 @@ export function PromptInspector({
     ]
       .filter(Boolean)
       .join(' · ');
+  const editingModule = editorSource && promptManifest.modules.find(item => item.id === editorSource.id);
   const currentState = module ? moduleState(module, settings.prompts, presetOwnsWriting, flags) : undefined;
   const variableFormats = variable
     ? (['json', 'text'] as const).filter((format) => {
@@ -530,6 +539,9 @@ export function PromptInspector({
           </button>
         </div>
         {schemeOpen && <section className="pm-scheme" aria-label="提示词方案">
+          <DialogHeading title="提示词方案" seal="案" eyebrow="PROMPT PRESETS" level={4}>
+            <button type="button" aria-label="关闭提示词方案" onClick={() => setSchemeOpen(false)}>关闭 ×</button>
+          </DialogHeading>
           <div className="pm-assembly-tools">
             <button type="button" onClick={exportScheme}>导出全部自定义</button>
             <button type="button" onClick={() => importSchemeFile.current?.click()}>导入方案</button>
@@ -640,7 +652,7 @@ export function PromptInspector({
             <p className="pm-chips">
               <span>{groupOf(module).label}</span>
               <span>{module.characters.toLocaleString()} 字</span>
-              <span>{module.applicableStages.map((value) => value === 'theater' ? '小剧场' : stageNames[value]).join(' / ') || (module.activation === 'creation-action' ? '创角' : module.activation === 'phone-action' ? (module.templateId ? '手机应用' : '小黑书') : module.activation === 'system-shop-action' ? '系统商城' : '不注入')}</span>
+              <span>{moduleStages(module)}</span>
               <span>{currentState?.kind === 'switch' ? '可开关' : currentState?.label}</span>
             </p>
             {variable && (
@@ -780,7 +792,8 @@ export function PromptInspector({
         {notice && /复制/u.test(notice) && <p role="status">{notice}</p>}
       </section>}
       {editorSource && <PromptModuleEditor key={editorSource.id}
-        title={'编辑提示词 · ' + (promptManifest.modules.find(item => item.id === editorSource.id)?.title ?? editorSource.id)}
+        title={'编辑提示词 · ' + (editingModule?.title ?? editorSource.id)}
+        stages={editingModule && moduleStages(editingModule)}
         current={editorSource.current} official={editorSource.official} onDirty={setEditingTextDirty}
         onClose={() => { setEditorSource(undefined); setEditId(undefined); }}
         onSave={text => savePromptOverrides({ ...promptOverrides(), [editorSource.id]: text })} />}

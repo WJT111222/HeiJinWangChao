@@ -6,7 +6,7 @@ import { checkEntityCommands, effectiveEntityCandidate } from '../../domain/enti
 import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { CommandDataError, DataError, IdSchema } from '../../domain/common';
 import { commandsForPhase } from '../../domain/stageCommands';
-import { hasVisibleNarrative, storyActionOptionRange } from '../../domain/storyContent';
+import { hasVisibleNarrative, narrativeCharacterCount, storyActionOptionRange } from '../../domain/storyContent';
 import { storySceneAuthority, validateNarrationClock } from '../../domain/events/narration';
 import { nestedStoryTag, storyEnvelopeDiagnostic, storySchemaError } from './storyDiagnostics';
 import { recoverStoryEnvelope, repairUnclosedTags } from './storyEnvelopeRecovery';
@@ -200,7 +200,7 @@ export function parseStoryEnvelope(
   const lines = actions ? (envelope[5] ?? '').split('\n').map((line) => line.trim()).filter(Boolean) : undefined;
   const choices = lines?.filter((line, index) => !line.startsWith('每行一条') && !(index === 0 && /[：:]$/.test(line)));
   removedActionLines = (lines?.length ?? 0) - (choices?.length ?? 0);
-  const narrativeChars = Array.from(narrative.replace(/\s/gu, '')).length;
+  const narrativeChars = narrativeCharacterCount(narrative);
   if (minimum !== null && narrativeChars < minimum)
     fail(new AiError('invalid_output', undefined, { storyRule: 'narrative_short', actualCount: narrativeChars, minimumCount: minimum }));
   const actionOptions = choices?.slice(0, storyActionOptionRange.max);

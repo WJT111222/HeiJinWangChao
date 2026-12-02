@@ -29,12 +29,12 @@ export function FailedBookResponse({ response, linked }: { response?: StageRespo
         {copied !== undefined && <p role="status">{copied ? '已复制报错原文' : '复制失败，请检查浏览器剪贴板权限'}</p>}
         {response?.text && <>
           <p>模型输出</p>
-          <pre tabIndex={0} aria-label="模型输出原文">{response.text}</pre>
+          <pre className="response-code" tabIndex={0} aria-label="模型输出原文">{response.text}</pre>
         </>}
         {response?.wireBody && <>
           <p>供应商响应（HTTP 正文）</p>
           {response.text && <button type="button" onClick={() => void copy(response.wireBody!)}>复制供应商响应原文</button>}
-          <pre tabIndex={0} aria-label="供应商响应原文">{response.wireBody}</pre>
+          <pre className="response-code" tabIndex={0} aria-label="供应商响应原文">{response.wireBody}</pre>
         </>}
       </>}
     </details>

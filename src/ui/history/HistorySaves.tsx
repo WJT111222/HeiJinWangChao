@@ -13,7 +13,7 @@ import { Panels, panelNames } from '../panels/Panels';
 import type { PanelName } from '../panels/Panels';
 import { ProfilePanel } from '../panels/ProfilePanel';
 import { EconomyPanel } from '../panels/EconomyPanel';
-import { StoryReading } from '../game/StoryReadingView';
+import { StoryReading, StoryWordCount } from '../game/StoryReadingView';
 import type { Settings } from '../settings/model';
 import './history-saves.css';
 
@@ -54,7 +54,10 @@ function HistoryWorld({ preview, actions }: { preview: HistoryPreview; actions: 
         </select></label> : <strong>{panel}</strong>}
         <span className="history-badge">只读</span>
       </div>
-      {panel === '正文' ? <article className="history-story">{story && <StoryReading narrative={story.narrative} protagonistName={state.protagonist.name}/>}</article>
+      {panel === '正文' ? <article className="history-story">{story && <>
+        <StoryReading narrative={story.narrative} protagonistName={state.protagonist.name} />
+        <StoryWordCount narrative={story.narrative} />
+      </>}</article>
         : panel === '人物档案' ? <ProfilePanel state={state} equipment={equipment} onEconomy={() => setPanel('经济与资产')} onNpc={() => setPanel('NPC')} onSaves={() => setPanel('正文')}/>
           : panel === '经济与资产' ? <EconomyPanel view={view}/> : <Panels name={panel as PanelName} view={view} initialId={reading.id}
             links={panel === '地图' ? {

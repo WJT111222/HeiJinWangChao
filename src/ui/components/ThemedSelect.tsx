@@ -82,7 +82,7 @@ export function ThemedSelect({ label, value, options, onChange, disabled = false
       onClick={() => expanded ? close() : show()} onKeyDown={(event) => {
         if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) { event.preventDefault(); if (!expanded) show(); }
       }}><span>{selected?.label ?? (value || '请选择')}</span><span aria-hidden="true">⌄</span></button>
-    {expanded && createPortal(desktop?content:<Dialog title={label} seal="选" eyebrow={`SELECT · ${label}`} className="feedback-paper" mobileVariant="select" onClose={()=>close(true)} returnFocus={()=>button.current}>{content}</Dialog>, button.current?.closest('dialog') ?? (desktop?document.body:button.current?.closest('.app-shell')??document.body))}
+    {expanded && createPortal(desktop?content:<Dialog tone="paper" title={label} seal="选" eyebrow={`SELECT · ${label}`} className="feedback-paper" mobileVariant="select" onClose={()=>close(true)} returnFocus={()=>button.current}>{content}</Dialog>, button.current?.closest('dialog') ?? (desktop?document.body:button.current?.closest('.app-shell')??document.body))}
   </div>;
 }
 

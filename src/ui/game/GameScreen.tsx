@@ -46,7 +46,7 @@ import { ImageAvatar, ImageEntry, Portraits } from '../images/ImageGallery';
 import { ImageScope } from '../images/ImageScope';
 import { config as imageConfig } from '../../services/images/config';
 import { afterSettlement } from '../../services/images/queue';
-import { StoryReading } from './StoryReadingView';
+import { StoryReading, StoryWordCount } from './StoryReadingView';
 import { TheaterPanel } from './TheaterPanel';
 import type { TheaterLeaveGuard } from './TheaterPanel';
 import { StoryStreamReading } from './StoryStreamReading';
@@ -538,7 +538,9 @@ export function GameScreen({
   useEffect(() => {
     if (follow.current && reader.current) reader.current.scrollTop = reader.current.scrollHeight;
   }, [progress?.narrative, progress?.nativeReasoning, progress?.compatibilityReasoning, progress?.planning, progress?.readingPhase, draft?.storyRevision]);
-  const systemNotices = useMemo(() => state.system && systemTurnNotices(state.system.records), [state.system]);
+  const systemNotices = useMemo(() => systemTurnNotices(state.system?.records, state.journal), [state.system, state.journal]);
+  const doll = state.system?.specialFeatures.doll;
+  const dollName = (doll?.npcId && state.npc[doll.npcId]?.name) || doll?.name;
   const view = useMemo(() => playerView(state, companionProfile, settings.memory.immediateWindowSize), [state, companionProfile, settings.memory.immediateWindowSize]);
   const showChanges=Boolean(view.journal.length)&&!workflowBusy&&!draft?.story&&(!draft||awaitingAction);
   const turnComparison=useTurnComparison(state,repository,showChanges);
@@ -982,12 +984,14 @@ export function GameScreen({
                     : '等待开局'}
             </span>
           </div>
+          {state.system && <SystemTurnNotice records={systemNotices.get(undefined)} system={state.system} dollName={dollName} />}
           {view.journal.map((entry, index) => (
             <article className={`story-entry glass ${index < view.journal.length - 1 || draft?.story || streamingPreview || storyRetryWait ? 'past' : 'latest'}`} key={entry.turnId}>
               <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
               <StoryReading narrative={entry.narrative} protagonistName={hero.name} />
+              <StoryWordCount narrative={entry.narrative} />
               <SettlementNotice settlement={state.journal[index]?.settlement} />
-              {systemNotices && <SystemTurnNotice records={systemNotices.get(entry.turnId)} />}
+              {state.system && <SystemTurnNotice records={systemNotices.get(entry.turnId)} system={state.system} dollName={dollName} />}
               <ImageEntry kind="story" id={entry.turnId}/>
               {index===view.journal.length-1&&showChanges&&<TurnChanges state={state} comparison={turnComparison} mobile={compactSidebars} onOpen={openChange}/>}
             </article>
@@ -1038,6 +1042,7 @@ export function GameScreen({
               <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
               <span className="tag preview-tag">正文草稿 · 世界状态尚未确认</span>
               <StoryReading narrative={draft.story.narrative} protagonistName={hero.name} />
+              <StoryWordCount narrative={draft.story.narrative} minimum={draft.storyWriting?.source === 'native' ? draft.storyWriting.min : undefined} />
             </article>
           ) : (
             !view.journal.length && (
