@@ -102,7 +102,9 @@ async function openReport(page: Page, mobile: boolean) {
   }
   const log = (mobile ? page.getByRole('tabpanel', { name: '运行日志' })
     : page.getByRole('region', { name: '运行诊断' })).getByTestId('runtime-log');
-  await expect(log.locator('summary')).toContainText('错误 1 条');
+  const summary = log.locator(':scope > summary');
+  await expect(summary).toContainText('错误 1 条');
+  if (!(await log.evaluate(details => details.hasAttribute('open')))) await summary.click();
   await log.getByRole('button', { name: '上报错误', exact: true }).click();
   return page.getByRole('dialog', { name: '上报错误', exact: true });
 }
