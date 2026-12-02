@@ -1,4 +1,4 @@
-/* 第五步「剧情难度」：沿用性别分段按钮的样式，扩成三档，并在下方显示当前档位说明。 */
+/* 玩法页「剧情难度」：沿用性别分段按钮的样式，扩成三档，并在下方显示当前档位说明。 */
 .creation-card .creation-difficulty { margin: 1.1rem 0 1rem; }
 .creation-card .creation-difficulty-text { margin: .6rem 0 0; font-size: .88rem; line-height: 1.75; }
 .creation-card .creation-difficulty-hint { margin: .3rem 0 0; font-size: .78rem; }

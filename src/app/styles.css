@@ -435,7 +435,7 @@ a {
 }
 .steps {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   margin-bottom: 2rem;
   border-bottom: 1px solid var(--line);
   gap: 0.8rem;

@@ -1,3 +1,4 @@
+import { goToCreationStep } from './helpers/creation';
 import { expect, test } from './helpers/test';
 import { workflowTrigger, workflowSummary, openWorkflow, openWorkflowDiagnostics, openWorldArchive, openProfile, goHome, openWorkflowStage, closeWorkflowSheet } from './helpers/gameLayout';
 import type { Page } from '@playwright/test';
@@ -270,6 +271,7 @@ test('设置、历史检索及创角长页仍可滚动，关闭资料保留阅�
   if (compact(page)) await page.getByRole('button', { name: /空白车票/ }).click();
   else await page.locator('.lib-top .back').click();
   await page.getByRole('button', { name: /开始新游戏/ }).click();
+  await goToCreationStep(page, 3);
   await page.getByLabel('姓名', { exact: true }).fill('布局测试'); await page.getByLabel('年龄', { exact: true }).fill('28'); await page.getByRole('radio', { name: '女性', exact: true }).check();
   await page.getByRole('button', { name: /下一步/ }).click();
   await expect(page.getByRole('heading', { name: '职业与能力', exact: true })).toBeVisible();

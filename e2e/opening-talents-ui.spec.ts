@@ -33,18 +33,18 @@ async function frameCard(target: Locator) {
     if (scroller) scroller.scrollTop += element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 12;
   });
 }
-async function seedCreation(page: Page, step = 2) {
+async function seedCreation(page: Page, legacy = false) {
   await page.goto('/');
-  await page.evaluate(async step => {
+  await page.evaluate(async legacy => {
     const path = '/src/ui/creation/model.ts', { newCreation, creationKey } = await import(path), form = newCreation();
-    form.saveId = 'talent-ui-save'; form.step = step;
+    form.saveId = 'talent-ui-save'; form.step = 4;
     form.person = { name: '林岚', age: '29', gender: '女性', appearance: '旧外貌。', personality: '审慎。' };
     form.customProfession = '旧籍修复师'; form.professionDescription = '修补旧籍，保存社区资料。';
     form.professionLongTermImpact = '与社区图书馆保持联系。'; form.skills = '修补\n沟通'; form.skillsSource = 'manual';
     form.background = '原有背景\n第二行'; form.hasCompanion = true;
     form.companion = { name: '许宁', age: '28', identity: '同事', appearance: '短发', personality: '直率', skills: '排版', background: '原有经历', relationship: '老朋友' };
-    localStorage.setItem(creationKey, JSON.stringify(form));
-  }, step);
+    localStorage.setItem(creationKey, JSON.stringify(legacy ? { ...form, version: 1, step: 2 } : form));
+  }, legacy);
   await page.goto('/#create'); await page.reload(); await expect(page.locator('.creation-page')).toBeVisible();
 }
 const draft = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!));
@@ -117,11 +117,11 @@ test('八张正式全文卡片、原生单选键盘、取消与刷新；没有�
 });
 
 for (const withTalent of [true, false]) test(`五步旧草稿与正式建档：${withTalent ? '有天赋' : '清除后无天赋'}，双端档案只读`, async ({ page }, info) => {
-  const unchangedRequests = noModelCalls(page); await seedCreation(page); const original = await draft(page);
+  const unchangedRequests = noModelCalls(page); await seedCreation(page, true); const original = await draft(page);
   await choice(page, '天工奇才').check();
   if (!withTalent) await none(page).check();
-  await step(page, '城市与背景'); await page.getByRole('radio', { name: /上海/ }).check();
-  await step(page, '初始同伴'); await expect(page.getByLabel('同伴姓名')).toHaveValue(original.companion.name);
+  await step(page, '城市与世界'); await page.getByRole('radio', { name: /上海/ }).check();
+  await step(page, '同伴'); await expect(page.getByLabel('同伴姓名')).toHaveValue(original.companion.name);
   await step(page, '确认与开局'); await showCreationReview(page);
   if (withTalent) {
     await expect(profile(page)).toContainText('天工奇才');
@@ -163,7 +163,7 @@ test('开局包仍完整覆盖：有天赋保存与套用，旧包回到无天�
   await page.getByRole('button', { name: '保存为开局包', exact: true }).click();
   await page.getByLabel('开局包名称').fill('地下人才包'); await page.getByRole('button', { name: '保存开局包', exact: true }).click();
   for (const [name, id] of [['旧无天赋包', undefined], ['地下人才包', 'underworld_aura']] as const) {
-    await step(page, '基本信息'); await page.getByRole('button', { name: '我的开局包', exact: true }).click();
+    await step(page, '玩法'); await page.getByRole('button', { name: '我的开局包', exact: true }).click();
     await page.getByRole('radio', { name: new RegExp(name) }).check(); await page.getByRole('button', { name: '套用开局包', exact: true }).click();
     await page.getByRole('button', { name: '确认替换并套用', exact: true }).click();
     const current = await draft(page); if (id) expect(current.talentId).toBe(id); else expect(current).not.toHaveProperty('talentId');

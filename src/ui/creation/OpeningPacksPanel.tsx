@@ -1,7 +1,7 @@
 import { useDesktopFeedback } from '../Feedback';
 import { useState } from 'react';
 import { Dialog } from '../Dialog';
-import { creationCityName } from './model';
+import { creationCityName, creationStep } from './model';
 import type { Creation } from './model';
 import { OpeningPackStore, applyOpeningPack, openingSettings } from './openingPacks';
 import type { OpeningPack } from './openingPacks';
@@ -44,8 +44,8 @@ export function OpeningPacks({ form, onApply, busy }: {
     });
   }
   return <div className="opening-packs">
-    {form.step === 1 && <button type="button" disabled={busy} onClick={() => open('browse')}>我的开局包</button>}
-    {form.step === 5 && <button type="button" disabled={busy} onClick={() => open('save')}>保存为开局包</button>}
+    {form.step === creationStep.playMode && <button type="button" disabled={busy} onClick={() => open('browse')}>我的开局包</button>}
+    {form.step === creationStep.confirm && <button type="button" disabled={busy} onClick={() => open('save')}>保存为开局包</button>}
     {!view && error && <p role="alert" className="error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {view && <Dialog title={view === 'browse' ? '我的开局包' : view === 'save' ? '保存为开局包' :

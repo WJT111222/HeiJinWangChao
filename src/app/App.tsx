@@ -19,7 +19,7 @@ import { readDocument, writeDocument } from '../services/local/documents';
 import { loadCompanionProfile, companionProfileKey } from '../services/local/companionProfile';
 import type { CompanionProfile } from '../services/local/companionProfile';
 import { CreationWizard } from '../ui/creation/CreationWizard';
-import { CreationSchema, creationKey, newCreation, createProfileSave } from '../ui/creation/model';
+import { CreationDraftSchema, CreationSchema, creationKey, newCreation, createProfileSave } from '../ui/creation/model';
 import type { Creation } from '../ui/creation/model';
 import { SettingsPanel } from '../ui/settings/SettingsPanel';
 import { PlayerInstructionsEditor } from '../ui/settings/PlayerInstructionsEditor';
@@ -73,7 +73,7 @@ function bootstrap() {
     warnings.push('本地设置无法读取，当前使用默认偏好；原数据未被覆盖。');
   }
   try {
-    const saved = readDocument(localStorage, creationKey, CreationSchema);
+    const saved = readDocument(localStorage, creationKey, CreationDraftSchema);
     if (saved) {
       form = saved;
       hasDraft = true;
@@ -115,6 +115,7 @@ export function App() {
   useAppearance(settings.display.appearance);
   const [form, setForm] = useState(initial.form);
   const [hasDraft, setHasDraft] = useState(initial.hasDraft);
+  const [creationWizardKey, setCreationWizardKey] = useState(initial.form.saveId);
   const [selected, setSelected] = useState(initial.selected);
   const [loaded, setLoaded] = useState<{
     state: GameState;
@@ -343,6 +344,21 @@ export function App() {
       setError('填写内容暂未保存，刷新可能丢失。请检查浏览器存储空间或权限。');
     }
   }
+  function resetCreationDraft() {
+    if (lock.current) return false;
+    const fresh = newCreation();
+    try {
+      localStorage.removeItem(creationKey);
+    } catch {
+      setError('创角草稿未能清空，请检查浏览器存储权限后重试。');
+      return false;
+    }
+    setForm(fresh);
+    setHasDraft(false);
+    setCreationWizardKey(fresh.saveId);
+    setError('');
+    return true;
+  }
   function saveSettings(next: Settings, base = settings) {
     const latest = readDocument(localStorage, settingsKey, SettingsSchema) ?? settings;
     const merged = mergeSettingsChanges(base, next, latest);
@@ -356,7 +372,7 @@ export function App() {
   }
   async function create(difficulty?: StoryDifficulty) {
     if (!repository || lock.current) return;
-    // 第五步选的剧情难度就是设置里的同一个全局选项：先写入设置，开局正文按它生成。
+    // 创角选择的剧情难度就是设置里的同一个全局选项：先写入设置，开局正文按它生成。
     if (difficulty && difficulty !== settings.prompts.difficulty) {
       try {
         saveSettings({ ...settings, prompts: { ...settings.prompts, difficulty } });
@@ -547,8 +563,10 @@ export function App() {
       {route === '#create' && storageOpenNotice}
       {route === '#create' ? (
         <CreationWizard
+          key={creationWizardKey}
           form={form}
           onChange={changeForm}
+          onResetDraft={resetCreationDraft}
           timeoutSeconds={settings.runtime.timeoutSeconds}
           onCreate={(difficulty) => void create(difficulty)}
           difficulty={settings.prompts.difficulty}

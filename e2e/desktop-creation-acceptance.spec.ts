@@ -1,7 +1,7 @@
 import { test, expect } from './helpers/test';
 import type { Page, TestInfo } from '@playwright/test';
 import { appearanceTemplates } from '../src/ui/creation/personTemplates';
-import { chooseCustomProfession, chooseProfession } from './helpers/creation';
+import { chooseCustomProfession, chooseProfession, goToCreationStep } from './helpers/creation';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://**/*', route => route.abort());
@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 const evidence = 'docs/desktop-creation/acceptance/screenshots';
 async function shot(page: Page, info: TestInfo, name: string) {
   await page.evaluate(() => document.fonts.ready);
-  if (/-(01|02-preset|02-custom|03|04|05)$/.test(name)) {
+  if (/-(01|02|03|04-preset|04-custom|05|06)$/.test(name)) {
     await page.locator('.creation-card').evaluate(element => { element.scrollTop = 0; });
     await page.evaluate(() => scrollTo(0, 0));
   }
@@ -35,14 +35,27 @@ async function stored(page: Page) {
 }
 
 for (const [width, height] of [[901, 768], [1100, 800], [1440, 900], [1100, 580]]) {
-  test(`PC 正式五步、实时档案、键盘、滚动与错误 ${width}x${height}`, async ({ page }, info) => {
-    // Five complete UI steps, keyboard navigation and eight real screenshots per viewport.
+  test(`PC 正式六步、实时档案、键盘、滚动与错误 ${width}x${height}`, async ({ page }, info) => {
+    // Exercise each creation step, keyboard navigation and viewport layout.
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height });
     let posts = 0;
     page.on('request', request => { if (request.method() === 'POST') posts++; });
     await enter(page);
     await expect(page.locator('.desktop-creation')).toBeVisible();
+    const dossier = page.locator('.creation-dossier');
+    await expect(heading(page, '玩法')).toBeVisible();
+    await shot(page, info, `${width}x${height}-01`);
+    await next(page);
+    await expect(heading(page, '城市与世界')).toBeVisible();
+    for (const name of ['重庆', '上海', '哈尔滨', '广州']) {
+      await page.getByRole('radio', { name: new RegExp(name) }).check();
+      await expect(dossier.locator('.dz-city-seal')).toHaveClass(/on/);
+      await expect(dossier).toContainText(name);
+    }
+    await noOverflow(page); await shot(page, info, `${width}x${height}-02`);
+    await next(page);
+    await expect(heading(page, '主角')).toBeVisible();
     await page.getByLabel('姓名', { exact: true }).fill('林序');
     await page.getByLabel('年龄', { exact: true }).fill('29');
     await page.getByRole('radio', { name: '女性', exact: true }).check();
@@ -56,30 +69,22 @@ for (const [width, height] of [[901, 768], [1100, 800], [1440, 900], [1100, 580]
     await page.keyboard.press('Home'); await expect(custom).toBeFocused();
     await page.getByLabel('外貌', { exact: true }).fill('深色外套，袖口有修补痕迹。');
     await page.getByLabel('性格', { exact: true }).fill('谨慎而不失好奇，遇事先观察。');
-    const dossier = page.locator('.creation-dossier');
+    await page.getByLabel('人物背景（可选）').fill('在旧街区长大，后来参与社区档案整理。\n背景全文末行。');
     await expect(dossier).toContainText('林序'); await expect(dossier).toContainText('29 岁');
     await expect(dossier).toContainText('深色外套');
-    await noOverflow(page); await shot(page, info, `${width}x${height}-01`);
+    await noOverflow(page); await shot(page, info, `${width}x${height}-03`);
     await next(page); await expect(heading(page, '职业与能力')).toBeVisible();
     await page.getByRole('button', { name: '技术与生产', exact: true }).click();
     await chooseProfession(page, '程序员');
     await expect(dossier).toContainText('程序员'); await noOverflow(page);
-    await shot(page, info, `${width}x${height}-02-preset`);
+    await shot(page, info, `${width}x${height}-04-preset`);
     await chooseCustomProfession(page);
     await page.getByLabel('职业名称', { exact: true }).fill('旧籍修复师');
     await page.getByLabel('职业介绍', { exact: true }).fill('修复旧籍，保存社区资料。');
     await page.getByLabel('内置职业技能').fill('纸张修复\n记录');
     await page.getByLabel('长期影响', { exact: true }).fill('与社区合作，长期保存地方记忆。');
     await expect(dossier).toContainText('旧籍修复师');
-    await shot(page, info, `${width}x${height}-02-custom`);
-    await next(page);
-    for (const name of ['重庆', '上海', '哈尔滨', '广州']) {
-      await page.getByRole('radio', { name: new RegExp(name) }).check();
-      await expect(dossier.locator('.dz-city-seal')).toHaveClass(/on/);
-      await expect(dossier).toContainText(name);
-    }
-    await page.getByLabel('人物背景（可选）').fill('在旧街区长大，后来参与社区档案整理。\n背景全文末行。');
-    await noOverflow(page); await shot(page, info, `${width}x${height}-03`);
+    await shot(page, info, `${width}x${height}-04-custom`);
     await next(page);
     await page.getByRole('checkbox', { name: '创建一名初始同伴' }).check();
     await page.getByLabel('同伴姓名', { exact: true }).fill(' ');
@@ -87,11 +92,11 @@ for (const [width, height] of [[901, 768], [1100, 800], [1440, 900], [1100, 580]
     await next(page);
     await expect(page.getByRole('alert')).toContainText('同伴');
     await page.getByRole('alert').scrollIntoViewIfNeeded();
-    await shot(page, info, `${width}x${height}-04-error`);
+    await shot(page, info, `${width}x${height}-05-error`);
     for (const [label, value] of Object.entries({ 同伴姓名: '许宁', '同伴年龄（可选）': '28', 同伴身份: '同事',
       与主角的关系: '相识多年的朋友', 同伴外貌: '短发', 同伴性格: '直率', '同伴能力（一行一项）': '排版\n沟通', 同伴个人经历: '曾在外地求学，后来回城。' }))
       await page.getByLabel(label, { exact: true }).fill(value);
-    await noOverflow(page); await shot(page, info, `${width}x${height}-04`);
+    await noOverflow(page); await shot(page, info, `${width}x${height}-05`);
     await next(page);
     await page.getByLabel('开局偏好（可选）').fill('2008年秋天，从平常的一天开始。\n开局偏好末行。');
     await expect(page.locator('.creation-review')).toContainText('背景全文末行');
@@ -99,11 +104,13 @@ for (const [width, height] of [[901, 768], [1100, 800], [1440, 900], [1100, 580]
     await expect(page.locator('.creation-review')).toContainText('修复旧籍');
     await page.getByLabel('开局偏好（可选）').scrollIntoViewIfNeeded();
     await expect(page.getByRole('button', { name: '确认并创建存档', exact: true })).toBeInViewport();
-    await noOverflow(page); await shot(page, info, `${width}x${height}-05-input`);
-    await shot(page, info, `${width}x${height}-05`);
-    await page.getByRole('button', { name: '修改基本信息', exact: true }).click();
+    await noOverflow(page); await shot(page, info, `${width}x${height}-06-input`);
+    await shot(page, info, `${width}x${height}-06`);
+    await page.getByRole('button', { name: '修改主角', exact: true }).click();
     await expect(page.getByLabel('姓名', { exact: true })).toHaveValue('林序');
-    await step(page, '城市与背景'); await expect(heading(page, '城市与背景')).toBeVisible();
+    await page.getByRole('button', { name: '返回确认', exact: true }).click();
+    await expect(heading(page, '确认与开局')).toBeVisible();
+    await step(page, '同伴'); await expect(heading(page, '同伴')).toBeVisible();
     await page.getByRole('button', { name: '上一步', exact: true }).click();
     await expect(page.getByLabel('职业名称', { exact: true })).toHaveValue('旧籍修复师');
     await step(page, '确认与开局');
@@ -122,21 +129,22 @@ for (const width of [375, 390]) test(`手机人生车票保持、断点切换及
   await page.setViewportSize({ width, height: 844 }); await enter(page);
   await expect(page.locator('.mobile-creation')).toBeVisible();
   await expect(page.locator('.creation-dossier')).toHaveCount(0);
+  await goToCreationStep(page, 3);
   await page.getByLabel('姓名', { exact: true }).fill('车票旅人');
   await page.getByLabel('年龄', { exact: true }).fill('30');
   await page.getByRole('radio', { name: '男性', exact: true }).check();
-  await shot(page, info, `${width}-ticket-01`);
+  await shot(page, info, `${width}-ticket-03`);
   await page.setViewportSize({ width: 901, height: 844 });
   await expect(page.locator('.creation-dossier')).toContainText('车票旅人');
   await page.setViewportSize({ width, height: 844 });
   await expect(page.getByLabel('姓名', { exact: true })).toHaveValue('车票旅人');
-  await next(page);
+  await page.getByRole('button', { name: '跳过背景，继续' }).click();
   await page.getByLabel('职业名称', { exact: true }).fill('修复师');
-  await next(page); await page.getByRole('button', { name: '跳过背景，继续' }).click();
+  await next(page);
   await page.getByRole('button', { name: '跳过同伴，继续' }).click();
   await expect(page.locator('.creation-ticket-stub').first()).toBeVisible();
   await page.getByLabel('开局偏好（可选）').fill('2015年秋天');
-  await noOverflow(page); await shot(page, info, `${width}-ticket-05`);
+  await noOverflow(page); await shot(page, info, `${width}-ticket-06`);
   expect(await stored(page)).toEqual([]);
 });
 
@@ -160,6 +168,7 @@ test('PC 保存中印章与首次建档失败恢复；已有存档不变且只�
     const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open();
     try { return await repo.loadGame(id); } finally { repo.close(); }
   }, before[0].saveId);
+  await goToCreationStep(page, 3);
   await page.getByLabel('姓名', { exact: true }).fill('新旅人');
   await page.getByLabel('年龄', { exact: true }).fill('28');
   await page.getByRole('radio', { name: '女性', exact: true }).check();

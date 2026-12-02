@@ -1,6 +1,6 @@
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
-import type { Creation } from '../src/ui/creation/model';
+import { goToCreationStep } from './helpers/creation';
 
 const url = 'https://creation-completion.mock.invalid/v1';
 const appearanceText = '身形高大，站姿挺拔。方形眼镜下目光专注，衣着素净，偏爱深色外套和轻便皮鞋。';
@@ -31,6 +31,7 @@ async function start(page:Page, fillBasics = true) {
   await configure(page);
   await page.goto('/');
   await page.getByRole('button',{name:/开始新游戏/}).click();
+  await goToCreationStep(page, 3);
   if (fillBasics) {
     await person(page,'姓名').fill(basicInfo.name);
     await person(page,'年龄').fill(basicInfo.age);
@@ -123,19 +124,19 @@ test('四个独立入口，原样传入已有要求，职业默认与显式技�
   await button(page,'职业介绍').scrollIntoViewIfNeeded();
   await page.screenshot({path:info.outputPath('profession.png')});
 
-  await next(page);
+  await page.getByRole('button',{name:'上一步',exact:true}).click();
   const backgroundLabel='人物背景（可选）';
   await person(page,backgroundLabel).fill('社区长大，扩写到 800 字。');
   await checkPlacement(page,backgroundLabel);
   await button(page,backgroundLabel).click();
   await expect(person(page,backgroundLabel)).toHaveValue(backgroundText);
   expect(requests[4].system).toContain('300–500');
-  expect(requests[4].input).toEqual({person:basicInfo,background:'社区长大，扩写到 800 字。',profession:'社区律师',personality:personalityText});
+  expect(requests[4].input).toEqual({person:basicInfo,city:'尚未确定',background:'社区长大，扩写到 800 字。',profession:'社区律师',personality:personalityText});
   await button(page,backgroundLabel).scrollIntoViewIfNeeded();
   await page.screenshot({path:info.outputPath('background.png')});
   await page.reload();
   await expect(person(page,backgroundLabel)).toHaveValue(backgroundText);
-  await page.getByRole('button',{name:'上一步',exact:true}).click();
+  await next(page);
   await expect(job).toHaveValue('社区律师');
   await page.getByRole('button',{name:'上一步',exact:true}).click();
   await expect(person(page,'姓名')).toHaveValue(basicInfo.name);
@@ -164,9 +165,8 @@ test('基本资料和补全文本可以留空，随后的姓名、年龄、性�
   await expect(appearances).toHaveValue('');
   await buttonAppearance.click();
   await expect(appearances).toHaveValue(appearanceText);
-  expect(requestBodies).toEqual([{person:{name:'',age:'',gender:''},appearance:''}]);
-
-  const current={name:'',age:'',gender:''};
+  const current={name:'尚未确定',age:'尚未确定',gender:'尚未确定'};
+  expect(requestBodies).toEqual([{person:current,appearance:''}]);
   const changes=[
     ['name','林舟',()=>person(page,'姓名').fill('林舟')],
     ['age','30',()=>person(page,'年龄').fill('30')],
@@ -238,13 +238,14 @@ test('失败保留数据，编辑和跨步骤的迟到响应失效，普通建�
   await expect(person(page,'内置职业技能')).toHaveValue('原技能一\n原技能二');
   await expect(person(page,'长期影响')).toHaveValue('原影响');
 
-  await next(page);
+  await page.getByRole('button',{name:'上一步',exact:true}).click();
   const backgroundLabel='人物背景（可选）';
   await person(page,backgroundLabel).fill('保留的短背景');
   await button(page,backgroundLabel).click();
   await expect(page.getByRole('alert').filter({hasText:'AI 补全失败'})).toBeVisible();
   await expect(person(page,backgroundLabel)).toHaveValue('保留的短背景');
   await page.getByRole('button',{name:'跳过背景，继续'}).click();
+  await next(page);
   await page.getByRole('button',{name:'跳过同伴，继续'}).click();
   // Remove only the Mock credential. Creating a save without an available model
   // follows the existing manual creation path and cannot reach the mock endpoint.
@@ -259,7 +260,9 @@ test('冒险城市设定手填、AI 起草与扩写、清空及刷新恢复', as
   const drafted = '两家物流企业以旧港为中心发展，市监局审查市场准入。';
   await page.route(url+'/**', async route => {
     const body = route.request().postDataJSON(), data = JSON.parse(body.messages.at(-1).content);
-    expect(data.cityName).toBe('重庆'); expect(data.person.name).toBe('林禾');
+    expect(data.cityName).toBe(calls ? '重庆' : '尚未确定');
+    if (!calls) expect(data.cityDescription).toBe('尚未确定');
+    expect(data.person.name).toBe('林禾');
     expect(data.foundation.official.length).toBeGreaterThan(0);
     expect(data.initialScale).toEqual({business:2,gang:0});
     expect(data.action).toBe(['draft','draft','expand','regenerate'][calls]);
@@ -275,36 +278,37 @@ test('冒险城市设定手填、AI 起草与扩写、清空及刷新恢复', as
     localStorage.setItem(creationKey,JSON.stringify(form));
   });
   await page.goto('/#create'); await page.reload();
-  for(let i=0;i<4;i++) {
-    await expect(page.getByRole('radio',{name:/探索模式/})).toHaveCount(0);
-    await next(page);
-  }
   await expect(page.getByRole('radio',{name:/探索模式/})).toBeChecked();
   await expect(page.getByRole('group',{name:'初始世界规模'})).toHaveCount(0);
   await page.getByRole('radio',{name:/冒险模式/}).check();
   await expect(page.getByText(/关闭「场外与网络」会暂停/)).toBeVisible();
+  await next(page);
+  await expect(page.getByRole('radio',{name:/探索模式/})).toHaveCount(0);
   const business = page.getByRole('spinbutton',{name:'商业势力'});
   await expect(business).toHaveValue('');
   await page.getByRole('spinbutton',{name:'地下势力'}).fill('0');
   await business.fill('2');
   const city=page.getByRole('textbox',{name:'城市世界观',exact:true});
-  const create=page.getByRole('button',{name:'确认并创建存档',exact:true});
-  await expect(create).toBeEnabled();
+  const advance=page.getByRole('button',{name:/下一步/});
+  await expect(advance).toBeEnabled();
   await button(page,'城市世界观').click(); await expect(page.getByRole('alert')).toBeVisible();
-  await expect(city).toHaveValue(''); await expect(create).toBeEnabled();
+  await expect(city).toHaveValue(''); await expect(advance).toBeEnabled();
+  await page.locator('label.city-card').filter({ has: page.getByRole('radio', { name: '重庆', exact:true }) }).click();
   await button(page,'城市世界观').click(); await expect(city).toHaveValue(drafted+'2');
   await city.fill('手动补入行业协会');
   await button(page,'城市世界观').click(); await expect(city).toHaveValue(drafted+'3');
   await page.getByRole('button',{name:'重新生成城市世界观'}).click(); await expect(city).toHaveValue(drafted+'4');
   await page.getByRole('button',{name:'清空重写'}).click();
-  await expect(city).toHaveValue(''); await expect(create).toBeEnabled();
+  await expect(city).toHaveValue(''); await expect(advance).toBeEnabled();
   await city.fill('  手工保留的城市原稿。\n另一行。');
-  await page.reload(); await expect(create).toBeEnabled();
+  await page.reload(); await expect(advance).toBeEnabled();
   await expect(city).toHaveValue('  手工保留的城市原稿。\n另一行。');
   await expect(business).toHaveValue('2');
-  await business.fill('80'); await expect(create).toBeEnabled();
+  await business.fill('80'); await expect(advance).toBeEnabled();
   await expect(page.getByText(/较大规模的首次建城/)).toBeVisible();
-  await city.fill('改稿'); await expect(create).toBeEnabled();
+  await city.fill('改稿'); await expect(advance).toBeEnabled();
+  await goToCreationStep(page, 6);
+  await expect(page.getByRole('button',{name:'确认并创建存档',exact:true})).toBeEnabled();
   expect(calls).toBe(4);
 });
 
@@ -313,7 +317,7 @@ test('规模改变时旧回包不覆盖新草稿，数量与原稿有差异时�
   await page.evaluate(async () => {
     const path = '/src/ui/creation/model.ts', {newCreation,creationKey} = await import(path);
     const form = newCreation();
-    Object.assign(form,{step:5,playMode:'adventure',cityWorldview:'保留我的港区企业设定。',customProfession:'研究员',
+    Object.assign(form,{step:2,playMode:'adventure',cityWorldview:'保留我的港区企业设定。',customProfession:'研究员',
       person:{...form.person,name:'林禾',age:'25',gender:'女性'}});
     localStorage.setItem(creationKey,JSON.stringify(form));
   });
@@ -342,6 +346,7 @@ test('规模改变时旧回包不覆盖新草稿，数量与原稿有差异时�
   await expect(city).toHaveValue('CITY_SCALE_CONFLICT business\n需要协调原设定。');
   await city.fill('商业势力数量：3家。');
   await expect(business).toHaveValue('0');
+  await goToCreationStep(page, 6);
   await expect(create).toBeEnabled();
   await page.evaluate(()=>sessionStorage.removeItem('heijin.credential.v1:creation-story'));
   await create.click();
@@ -358,23 +363,12 @@ test('规模改变时旧回包不覆盖新草稿，数量与原稿有差异时�
 
 async function openSystemStep(page: Page) {
   await configure(page);
-  await page.addInitScript(() => {
-    // Seed the selected creation step once, before the app opens. Reload then reads the real edited draft.
-    if (sessionStorage.getItem('system-creation-seeded')) return;
-    sessionStorage.setItem('system-creation-seeded', '1');
-    const form: Creation = {
-      version: 1, saveId: 'creation-system-fixture', step: 5, worldClock: '2026-10-18T00:00:00.000Z',
-      person: { name: '林禾', age: '28', gender: '女性', appearance: '', personality: '' },
-      profession: 'custom', customProfession: '修复师', skills: '', city: 'chongqing', background: '',
-      hasCompanion: false, companion: { name: '', age: '', identity: '', appearance: '', personality: '',
-        skills: '', background: '', relationship: '' }, openingPreference: '',
-    };
-    localStorage.setItem('heijin.creation.v1', JSON.stringify(form));
-  });
-  await page.goto('/#create');
+  await page.goto('/');
+  await page.getByRole('button', { name: /开始新游戏/ }).click();
+  await expect(page.getByRole('heading', { name: '玩法', exact: true, level: 2 })).toBeVisible();
 }
 
-test('第五步系统补全只写当前模板，修改数值时丢弃迟到回包，刷新保留手工设置', async ({page}) => {
+test('玩法步骤系统补全只写当前模板，修改数值时丢弃迟到回包，刷新保留手工设置', async ({page}) => {
   await openSystemStep(page);
   const picker = page.getByRole('group', { name: '系统（可选）', exact: true });
   const expand = picker.getByText('编辑系统设定', { exact: true });
@@ -389,11 +383,14 @@ test('第五步系统补全只写当前模板，修改数值时丢弃迟到回�
     const request = route.request().postDataJSON();
     const input = JSON.parse(request.messages[1].content);
     expect(request.model).toBe('story-creation-mock');
-    expect(input.config.templateId).toBe('checkin');
+    expect(input).toMatchObject({ person: { name: '尚未确定', age: '尚未确定', gender: '尚未确定' },
+      city: calls < 2 ? '尚未确定' : '上海', profession: '尚未确定', config: { templateId: 'checkin' } });
     if (++calls === 1) {
       await first;
       await route.fulfill({ json: reply('{"name":"迟到的名称"}') }).catch(() => {});
-    } else await route.fulfill({ json: reply('{"name":"城市邮差","taskRules":{"preference":"在旧街区签到"}}') });
+    } else await route.fulfill({ json: reply(JSON.stringify({
+      name: calls === 2 ? '城市邮差' : '上海邮差', taskRules: { preference: '在旧街区签到' },
+    })) });
   });
   await complete.click();
   await expect.poll(() => calls).toBe(1);
@@ -409,6 +406,15 @@ test('第五步系统补全只写当前模板，修改数值时丢弃迟到回�
   await expect(points).toHaveValue('71');
   await expect(person(page, '系统名称')).toHaveValue('城市邮差');
   expect(calls).toBe(2);
+  await next(page);
+  await page.getByRole('radio', { name: '上海', exact:true }).check();
+  await page.getByRole('button',{ name:'上一步', exact:true }).click();
+  await page.reload();
+  await expand.click();
+  expect(calls).toBe(2);
+  await complete.click();
+  await expect(person(page, '系统名称')).toHaveValue('上海邮差');
+  expect(calls).toBe(3);
 });
 
 test('一句话补全自定义规则，刷新可继续编辑，删除数值同时移除对应换算规则', async ({ page }) => {

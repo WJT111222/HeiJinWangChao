@@ -3,11 +3,12 @@ import type { Page } from '@playwright/test';
 import { appearanceTemplates, personalityTemplates } from '../src/ui/creation/personTemplates';
 import professions from '../src/ui/creation/professions.json' with { type: 'json' };
 const professionCategories = [...new Set(professions.map(job => job.category))];
-import { chooseCustomProfession, chooseProfession, mobileCreation, showPersonalSkills, showCreationReview } from './helpers/creation';
+import { chooseCustomProfession, chooseProfession, goToCreationStep, mobileCreation, showPersonalSkills, showCreationReview } from './helpers/creation';
 import { closeWorkflowSheet, openGameTools, openProfile } from './helpers/gameLayout';
 
 async function begin(page: Page) {
   await page.goto('/'); await page.getByRole('button', { name: /开始新游戏/ }).click();
+  await goToCreationStep(page, 3);
   await page.getByLabel('姓名', { exact: true }).fill('林舟');
   await page.getByLabel('年龄', { exact: true }).fill('30');
   await page.getByRole('radio', { name: '女性', exact: true }).check();
@@ -19,7 +20,6 @@ const template = (page: Page, label: string, value: string) =>
   page.getByRole('radiogroup', { name: label, exact: true }).getByRole('radio', { name: value, exact: true });
 async function confirm(page: Page) {
   await page.getByRole('button', { name: /下一步/ }).click();
-  await page.getByRole('button', { name: '跳过背景，继续' }).click();
   await page.getByRole('button', { name: '跳过同伴，继续' }).click();
   await showCreationReview(page);
 }

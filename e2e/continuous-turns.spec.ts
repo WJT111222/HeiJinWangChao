@@ -1,3 +1,4 @@
+import { goToCreationStep } from './helpers/creation';
 import { GameTimeSchema } from '../src/domain/common';
 import { VariableStateProjectionSchema } from '../src/tests/fixtures/variableState';
 import { variableReply } from '../src/tests/fixtures/variableReply';
@@ -42,6 +43,10 @@ async function configure(page: Page, useWorldStage = true, preset1124 = false) {
 }
 async function createCharacter(page: Page, playMode: 'exploration' | 'adventure' = 'exploration') {
   await page.getByRole('button', { name: /开始新游戏/ }).click();
+  const mode = page.getByRole('radio', { name: playMode === 'adventure' ? /冒险模式/ : /探索模式/ });
+  if (playMode === 'adventure') await mode.check();
+  await expect(mode).toBeChecked();
+  await goToCreationStep(page, 3);
   for (const [label, value] of Object.entries({
     姓名: '林舟',
     年龄: '30',
@@ -54,15 +59,11 @@ async function createCharacter(page: Page, playMode: 'exploration' | 'adventure'
   await page.getByRole('button', { name: '专业与公共服务', exact: true }).click();
   await page.getByRole('radio', { name: /^教师/ }).check();
   await page.getByRole('button', { name: /下一步/ }).click();
-  await page.getByRole('button', { name: '跳过背景，继续' }).click();
   await page.getByLabel('创建一名初始同伴').check();
   await page.getByLabel('同伴姓名', { exact: true }).fill('陈宁');
   await page.getByLabel('同伴身份', { exact: true }).fill('记者');
   await page.getByLabel('与主角的关系', { exact: true }).fill('多年朋友');
   await page.getByRole('button', { name: /下一步/ }).click();
-  const mode = page.getByRole('radio', { name: playMode === 'adventure' ? /冒险模式/ : /探索模式/ });
-  if (playMode === 'adventure') await mode.check();
-  await expect(mode).toBeChecked();
   await page.getByRole('button', { name: '确认并创建存档' }).click(); await openGameTools(page, true);
 }
 function contextFrom(body: unknown) {

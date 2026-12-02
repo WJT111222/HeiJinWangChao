@@ -4,7 +4,7 @@ import { GameStateSchema } from '../domain/state';
 import { ProtagonistSchema } from '../domain/protagonist/schema';
 import { talentDefinitions } from '../domain/protagonist/talents';
 import type { TalentId } from '../domain/protagonist/talents';
-import { buildCreationState, CreationSchema, creationKey, createProfileSave, newCreation, selectProfession } from '../ui/creation/model';
+import { buildCreationState, CreationDraftSchema, CreationSchema, creationKey, creationStep, createProfileSave, newCreation, selectProfession } from '../ui/creation/model';
 import { applyOpeningPack, OpeningPackStore, openingPackPrefix } from '../ui/creation/openingPacks';
 import { readDocument, writeDocument } from '../services/local/documents';
 import { SaveRepository } from '../services/storage/saveRepository';
@@ -30,7 +30,7 @@ afterEach(() => { expect(network).not.toHaveBeenCalled(); vi.unstubAllGlobals();
 
 function talentForm(talentId?: TalentId) {
   const form = selectProfession(newCreation(), '教师');
-  form.saveId = 'save-a'; form.step = 5;
+  form.saveId = 'save-a'; form.step = creationStep.confirm;
   form.worldClock = gameTime; delete form.openingTimePending;
   form.person = { name: '林岚', age: '29', gender: '女性', appearance: '旧外貌\n第二行', personality: '保持原性格' };
   form.background = '旧背景\n第二行'; form.skills = '手动技能\n沟通'; form.skillsSource = 'manual';
@@ -74,13 +74,23 @@ describe('创角数据、旧草稿、开局包 T03–T08', () => {
     },
   );
 
-  it.each([1, 2, 3, 4, 5])('旧 heijin.creation.v1 第 %i 步草稿读取不丢字段、不清空、不回写', step => {
-    const storage = new MemoryStorage(), legacy = { ...talentForm(), step };
+  it.each([[1, 3], [2, 4], [3, 2], [4, 5], [5, 6]])('旧 heijin.creation.v1 第 %i 步恢复到第 %i 步，字段和本地原文保留', (step, next) => {
+    const storage = new MemoryStorage(), legacy = { ...talentForm(), version: 1, step };
     const original = JSON.stringify(legacy); storage.setItem(creationKey, original);
     expect(creationKey).toBe('heijin.creation.v1');
-    expect(readDocument(storage, creationKey, CreationSchema)).toEqual(legacy);
+    const restored = readDocument(storage, creationKey, CreationDraftSchema)!;
+    expect(restored).toEqual({ ...legacy, version: 2, step: next });
     expect(storage.getItem(creationKey)).toBe(original);
-    expect(readDocument(storage, creationKey, CreationSchema)).not.toHaveProperty('talentId');
+    expect(restored).not.toHaveProperty('talentId');
+    writeDocument(storage, creationKey, CreationSchema, restored);
+    expect(readDocument(storage, creationKey, CreationDraftSchema)).toEqual(restored);
+  });
+
+  it.each([{ version: 1, step: 6 }, { version: 1, step: 2.5 }, { version: 2, step: 0 },
+    { version: 2, step: '5' }, { version: 1 }, { step: 2 }])('步号或索引版本不明确时保留所有资料，回到玩法页 %j', navigation => {
+    const form = talentForm(talentDefinitions[0].id);
+    const raw = JSON.stringify({ ...form, version: navigation.version, step: navigation.step });
+    expect(CreationDraftSchema.parse(JSON.parse(raw))).toEqual({ ...form, version: 2, step: 1 });
   });
 
   it.each(talentDefinitions)('$id 经职业切换、草稿保存与刷新仍保留且可清除', ({ id }) => {
@@ -88,7 +98,7 @@ describe('创角数据、旧草稿、开局包 T03–T08', () => {
     const changed = selectProfession(selectProfession(talentForm(id), '程序员'), 'custom');
     expect(changed.talentId).toBe(id);
     writeDocument(storage, creationKey, CreationSchema, changed);
-    const refreshed = readDocument(storage, creationKey, CreationSchema)!;
+    const refreshed = readDocument(storage, creationKey, CreationDraftSchema)!;
     expect(refreshed).toEqual(changed);
     delete refreshed.talentId;
     const cleared = writeDocument(storage, creationKey, CreationSchema, refreshed);
@@ -103,7 +113,7 @@ describe('创角数据、旧草稿、开局包 T03–T08', () => {
     const list = store.list(); expect(list).toEqual({ packs: [saved], invalidCount: 0 });
     const applied = applyOpeningPack(list.packs[0]); expectTalent(applied, id);
     expect(applied.person).toEqual(form.person); expect(applied.skills).toBe(form.skills); expect(applied.companion).toEqual(form.companion);
-    expect(applied.step).toBe(5); expect(applied.saveId).not.toBe(form.saveId);
+    expect(applied.step).toBe(6); expect(applied.saveId).not.toBe(form.saveId);
     expect([...storage.data]).toEqual(before);
     // Existing applyOpeningPack replaces the entire form; no merge from previous talent.
     const legacy = store.save('旧开局包', talentForm());

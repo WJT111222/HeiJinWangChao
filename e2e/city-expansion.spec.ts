@@ -14,12 +14,6 @@ async function start(page: Page) {
   }, url);
   await page.goto('/');
   await page.getByRole('button', { name: /开始新游戏/ }).click();
-  await page.getByLabel('姓名', { exact: true }).fill('林舟');
-  await page.getByLabel('年龄', { exact: true }).fill('30');
-  await page.getByRole('radio', { name: '男性', exact: true }).check();
-  await page.getByRole('button', { name: /下一步/ }).click();
-  await page.getByRole('button', { name: '专业与公共服务', exact: true }).click();
-  await page.getByRole('radio', { name: /^教师/ }).check();
   await page.getByRole('button', { name: /下一步/ }).click();
 }
 async function stored(page: Page) {
@@ -66,6 +60,13 @@ test('八座官方城市与自定义城市：选省市、AI补全介绍一次、
   expect(requests).toEqual([{ cityName: '苏州', cityRegion: '江苏', cityIntro: '' }]);
   await noOverflow(page);
 
+  await page.getByRole('button', { name: /下一步/ }).click();
+  await page.getByLabel('姓名', { exact: true }).fill('林舟');
+  await page.getByLabel('年龄', { exact: true }).fill('30');
+  await page.getByRole('radio', { name: '男性', exact: true }).check();
+  await page.getByRole('button', { name: /下一步/ }).click();
+  await page.getByRole('button', { name: '专业与公共服务', exact: true }).click();
+  await page.getByRole('radio', { name: /^教师/ }).check();
   await page.getByRole('button', { name: /下一步/ }).click();
   await page.getByRole('button', { name: /下一步/ }).click();
   await expect(page.locator('.creation-review, .creation-card').first()).toContainText('苏州');
@@ -124,10 +125,10 @@ test('搜到官方城市时直接选官方卡；换城会先确认清空已写�
 
   await page.getByRole('radio', { name: '北京', exact: true }).check();
   await page.getByRole('button', { name: /下一步/ }).click();
-  await expect(page.getByRole('heading', { name: '初始同伴', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '主角', exact: true })).toBeVisible();
 });
 
-test('超长粘贴的城市介绍照常存进草稿、刷新恢复，只在第 3 步按统一字数提示', async ({ page }) => {
+test('超长粘贴的城市介绍照常存进草稿、刷新恢复，只在第 2 步按统一字数提示', async ({ page }) => {
   await start(page);
   await page.getByRole('radio', { name: '自定义城市', exact: true }).check();
   const detail = page.getByRole('region', { name: '自定义城市' });
@@ -145,7 +146,7 @@ test('超长粘贴的城市介绍照常存进草稿、刷新恢复，只在第 3
   await expect(page.getByRole('alert')).toContainText('400');
   await page.getByLabel('城市介绍（可选）').fill('🏙'.repeat(400));
   await page.getByRole('button', { name: /下一步/ }).click();
-  await expect(page.getByRole('heading', { name: '初始同伴', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '主角', exact: true })).toBeVisible();
 });
 
 test('首页封面城市导航四个一排、两排', async ({ page, isMobile }) => {

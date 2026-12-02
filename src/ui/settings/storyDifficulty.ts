@@ -11,7 +11,7 @@ export type StoryDifficulty = (typeof STORY_DIFFICULTY_IDS)[number];
 
 /** 旧设置没有选过难度：维持原有体验。 */
 export const DEFAULT_STORY_DIFFICULTY: StoryDifficulty = 'relaxed';
-/** 新开局第五步默认选中的难度。 */
+/** 新开局玩法页默认选中的难度。 */
 export const OPENING_STORY_DIFFICULTY: StoryDifficulty = 'standard';
 
 export const STORY_DIFFICULTIES: readonly { id: StoryDifficulty; name: string; text: string }[] = [

@@ -1,3 +1,4 @@
+import { creationStepNames } from './helpers/creation';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { openWorkflow } from './helpers/gameLayout';
@@ -58,7 +59,7 @@ test('中性须知第四章与云端公告：保留六章、完整隐私提醒�
   await page.screenshot({ path: info.outputPath('announcement.png'), animations: 'disabled' });
 });
 
-test('五站创角与模型设置：中性费用提示、技术字段及密钥安全仍完整', async ({ page }, info) => {
+test('六站创角与模型设置：中性费用提示、技术字段及密钥安全仍完整', async ({ page }, info) => {
   await mute(page); await page.goto('/');
   await page.evaluate(async () => {
     const path = '/src/ui/creation/model.ts', { newCreation } = await import(path);
@@ -69,9 +70,8 @@ test('五站创角与模型设置：中性费用提示、技术字段及密钥�
     localStorage.setItem('heijin.creation.v1', JSON.stringify(form));
   });
   await page.goto('/#create'); await page.reload();
-  const steps = ['基本信息','职业与能力','城市与背景','初始同伴','确认与开局'];
-  for (let i=0;i<steps.length;i++) {
-    await page.getByRole('navigation', { name: '角色创建步骤' }).getByRole('button', { name: new RegExp(`${steps[i]}$`) }).click();
+  for (const [i, name] of creationStepNames.entries()) {
+    await page.getByRole('navigation', { name: '角色创建步骤' }).getByRole('button', { name, exact: true }).click();
     await expect(page.locator('.creation-card')).toBeVisible();
     await page.screenshot({ path: info.outputPath(`creation-step${i+1}.png`), animations: 'disabled' });
   }

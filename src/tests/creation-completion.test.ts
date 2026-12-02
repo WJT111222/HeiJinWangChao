@@ -11,6 +11,8 @@ import { moduleActivation } from '../prompts/selection';
 import sourceLock from '../../prompts/sources.lock.json';
 import { createSystemConfig } from '../domain/systemFlow/templates';
 import { defaultSettings } from '../ui/settings/model';
+import { newCreation, CreationDraftSchema, creationStep } from '../ui/creation/model';
+import { creationCompletionInput } from '../ui/creation/useCreationCompletion';
 
 const validJob = {
   professionDescription:'处理合同与咨询事项。',
@@ -209,6 +211,38 @@ describe('系统创角补全沿用已有独立请求', () => {
     expect(fixture.sent()).toMatchObject({ model: 'explicit-story', stream: false });
     expect(JSON.parse(fixture.sent().messages[1].content)).toMatchObject({ person, config, city: '北京' });
     expect(config).toEqual(createSystemConfig('faction'));
+  });
+  it.each([
+    [false, '尚未确定'], [true, '重庆'],
+  ] as const)('创角首步系统补全仅传已确认的城市（确认=%s），主角仍可稍后填写', async (cityConfirmed, city) => {
+    const fixture = setup(JSON.stringify({ name: '旧书铺', personality: '记得每本书的来路' }));
+    const idea = '通过搜集旧书获得积分';
+    const form = { ...newCreation(), cityConfirmed, systemConfig: config, systemIdea: idea };
+    const request = creationCompletionInput('system', form);
+    if (!request) throw Error('创角首步应能补全系统');
+    const result = await fixture.run(request);
+    expect(fixture.transport).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fixture.sent().messages[1].content)).toMatchObject({
+      person: { name: '尚未确定', age: '尚未确定', gender: '尚未确定' },
+      config, idea, city, profession: '尚未确定', background: '尚未确定',
+    });
+    expect(result).toEqual({ kind: 'system', config: { ...config, name: '旧书铺', personality: '记得每本书的来路' } });
+  });
+  it('人物背景补全使用所选城市，保留尚未填写的职业与性格', async () => {
+    const { run, sent } = setup('从上海一间旧书铺开始。');
+    const request = creationCompletionInput('background', { ...newCreation(), step: creationStep.protagonist,
+      city: 'shanghai', cityConfirmed: true });
+    if (!request) throw Error('人物页应能补全背景');
+    await run(request);
+    expect(JSON.parse(sent().messages[1].content)).toMatchObject({ city: '上海', profession: '尚未确定', personality: '尚未确定' });
+  });
+  it.each([1, 2])('旧 v%s 草稿缺少城市确认标记：跳站不能证明已选重庆，非默认选择在返回玩法页后保留', version => {
+    const old = { ...newCreation(), systemConfig: config };
+    delete old.cityConfirmed;
+    for (const [city, expected] of [['chongqing', '尚未确定'], ['shanghai', '上海']] as const) {
+      const restored = CreationDraftSchema.parse({ ...old, version, step: 5, city });
+      expect(creationCompletionInput('system', { ...restored, step: creationStep.playMode })).toMatchObject({ city: expected });
+    }
   });
   it('只补全人格时保留玩家尚未填完的系统名', async () => {
     const fixture = setup(JSON.stringify({ personality: '新的系统人格' }));

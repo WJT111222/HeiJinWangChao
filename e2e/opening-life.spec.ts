@@ -1,3 +1,4 @@
+import { goToCreationStep } from './helpers/creation';
 import { openWorkflow } from './helpers/gameLayout';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
@@ -23,12 +24,13 @@ async function prepare(page: Page) {
 }
 async function create(page: Page) {
   await page.getByRole('button', { name: /开始新游戏/ }).click();
+  await goToCreationStep(page, 3);
   await page.getByLabel('姓名', { exact: true }).fill('林舟'); await page.getByLabel('年龄', { exact: true }).fill('30');
+  await page.getByLabel('人物背景（可选）').fill(openingLives[0].background);
   await page.getByRole('radio', { name: '男性', exact: true }).check(); await page.getByRole('button', { name: /下一步/ }).click();
   await page.getByRole('button', { name: '专业与公共服务', exact: true }).click();
   await page.getByRole('radio', { name: /^教师/ }).check(); await page.getByRole('button', { name: /下一步/ }).click();
-  await page.getByLabel('人物背景（可选）').fill(openingLives[0].background);
-  await page.getByRole('button', { name: '跳过背景，继续' }).click(); await page.getByRole('button', { name: '跳过同伴，继续' }).click();
+  await page.getByRole('button', { name: '跳过同伴，继续' }).click();
   await page.getByRole('button', { name: '确认并创建存档', exact: true }).click();
 }
 async function stored(page: Page) {

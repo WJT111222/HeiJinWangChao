@@ -1,20 +1,19 @@
 import { useEffect, useRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { creationCityName, professionProfile } from './model';
+import { creationCityName, creationStep, professionProfile } from './model';
 import type { Creation } from './model';
 import { getTalentDefinition } from '../../domain/protagonist/talents';
 import { CreationGuilloche, creationCityVisual, ticketBand } from './CityChoice';
 
 export function MiniCreationTicket({form,onPreview}:{form:Creation;onPreview:()=>void}) {
  const profile=professionProfile(form),city=creationCityVisual(form),band=ticketBand[city.key],cityName=creationCityName(form)||'？',talent=getTalentDefinition(form.talentId);
- const completed=[form.person.name&&form.person.age&&form.person.gender,profile.name,form.step>3||form.background,form.step>4||form.hasCompanion,form.openingPreference].filter(Boolean).length;
- return <button type="button" className="creation-mini-ticket" onClick={onPreview} aria-label="展开完整车票预览" style={{'--band':form.step>=3?band:'#c9a961'} as CSSProperties}>
-  <span className="creation-color-strip"/><span className="mini-ticket-body"><span className="mini-route"><span><small>FROM</small><b title={form.person.name}>{form.person.name||'？'}</b></span><i aria-hidden="true"/><span><small>TO</small><b>{form.step>=3?cityName:'？'}</b></span></span><span className="mini-info" title={`${form.person.age} · ${form.person.gender} · ${profile.name}${talent?` · 天赋 ${talent.name}`:''}`}>{form.person.age?`${form.person.age} 岁`:'年龄'} · {form.person.gender||'性别'} · {profile.name||'职业'}{talent?` · ${talent.name}`:''}{form.hasCompanion&&form.companion.name?` · 同伴 ${form.companion.name}`:''}</span></span>
-  <span className="mini-station"><small>STATION</small><b>0{form.step}</b><span><i style={{width:`${completed*20}%`}}/></span></span><span className="mini-expand" aria-hidden="true">展开 ›</span>
+ return <button type="button" className="creation-mini-ticket" onClick={onPreview} aria-label="展开完整车票预览" style={{'--band':form.step >= creationStep.city?band:'#c9a961'} as CSSProperties}>
+  <span className="creation-color-strip"/><span className="mini-ticket-body"><span className="mini-route"><span><small>FROM</small><b title={form.person.name}>{form.person.name||'？'}</b></span><i aria-hidden="true"/><span><small>TO</small><b>{form.step >= creationStep.city?cityName:'？'}</b></span></span><span className="mini-info" title={`${form.person.age} · ${form.person.gender} · ${profile.name}${talent?` · 天赋 ${talent.name}`:''}`}>{form.person.age?`${form.person.age} 岁`:'年龄'} · {form.person.gender||'性别'} · {profile.name||'职业'}{talent?` · ${talent.name}`:''}{form.hasCompanion&&form.companion.name?` · 同伴 ${form.companion.name}`:''}</span></span>
+  <span className="mini-station"><small>STATION</small><b>0{form.step}</b><span><i style={{width:`${100 * form.step / creationStep.confirm}%`}}/></span></span><span className="mini-expand" aria-hidden="true">展开 ›</span>
  </button>;
 }
 export function FullCreationTicket({form,stub}:{form:Creation;stub:ReactNode}) {
- const city=creationCityVisual(form),band=ticketBand[city.key],cityName=creationCityName(form)||'？',on=form.step>=3,profile=professionProfile(form),talent=getTalentDefinition(form.talentId);
+ const city=creationCityVisual(form),band=ticketBand[city.key],cityName=creationCityName(form)||'？',on=form.step >= creationStep.city,profile=professionProfile(form),talent=getTalentDefinition(form.talentId);
  return <article className="creation-full-ticket" aria-label="人生车票" style={{'--band':on?band:'#c9a961','--tint':on?city.tint:'#c9a961'} as CSSProperties}>
   <div className="creation-ticket-paper"><div className="creation-ticket-band"><b>{on?cityName:'空白车票'}</b><small>{on?city.line.split(' · ')[1]:'NEW LIFE'}</small><span>NEW LIFE</span></div>
   <div className="creation-ticket-route"><span><small>FROM</small><b>{form.person.name||'？'}</b></span><i aria-hidden="true">单程</i><span><small>TO</small><b>{on?cityName:'？'}</b></span></div>

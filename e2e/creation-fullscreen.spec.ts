@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 
 const phase = process.env.CREATION_LAYOUT_PHASE ?? 'after';
 const root = resolve(process.env.CREATION_LAYOUT_EVIDENCE ?? 'test-results/creation-fullscreen', phase);
-const steps = ['基本信息','职业与能力','城市与背景','初始同伴','确认与开局'];
+const steps = ['玩法','城市与世界','主角','职业与能力','同伴','确认与开局'];
 async function shot(page: Page, name: string) {
   mkdirSync(root,{recursive:true}); await page.evaluate(()=>document.fonts.ready); await page.mouse.move(0,0);
   await page.screenshot({path:resolve(root,`${name}.png`),animations:'disabled'});
@@ -34,13 +34,13 @@ let posts=0;
 test.beforeEach(async({page})=>{posts=0;await page.route('**/*',r=>{if(r.request().method()==='POST'){posts++;return r.abort();}if(r.request().url().startsWith('https://')||r.request().url().endsWith('/api/announcement'))return r.abort();return r.continue();});});
 test.afterEach(()=>expect(posts).toBe(0));
 for(const [width,height] of [[901,800],[1100,800],[1440,900],[1600,900],[1920,1080],[901,500],[1100,420],[1440,500]]) {
- test(`视口边界与五步 ${width}x${height}`,async({page},info)=>{
+ test(`视口边界与六步 ${width}x${height}`,async({page},info)=>{
   await page.setViewportSize({width,height});await seed(page);
   const all=[];
   for(let i=0;i<steps.length;i++){
     await page.getByRole('navigation',{name:'角色创建步骤'}).getByRole('button',{name:new RegExp(`${steps[i]}$`)}).click();
     const m=await metrics(page);all.push({step:i+1,...m});
-    if(i===0||(width===1440&&height===900&&(i===1||i===4)))await shot(page,`${width}x${height}-step${i+1}`);
+    if(i===0||(width===1440&&height===900&&(i===3||i===5)))await shot(page,`${width}x${height}-step${i+1}`);
     expect.soft(Math.abs(m.main.left),`step ${i+1} left`).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(m.main.right-width),`step ${i+1} right`).toBeLessThanOrEqual(2);
     expect.soft(Math.abs(m.main.top-m.header.bottom),`step ${i+1} header join`).toBeLessThanOrEqual(2);
@@ -53,16 +53,11 @@ for(const [width,height] of [[901,800],[1100,800],[1440,900],[1600,900],[1920,10
  });
 }
 
-test('短屏：独立滚动、五步按钮与表单交互可达',async({page})=>{
+test('短屏：独立滚动、六步按钮与表单交互可达',async({page})=>{
  await page.setViewportSize({width:1100,height:420});await seed(page);
  const card=page.locator('.creation-card'),dossier=page.locator('.creation-dossier');
- await page.getByLabel('姓名',{exact:true}).fill('布局验收');
  await page.getByRole('button',{name:/下一步/}).click();
- await expect(page.getByRole('heading',{name:'职业与能力',exact:true})).toBeVisible();
- await page.getByRole('radio',{name:'自由选择',exact:true}).check();
- await page.getByLabel('职业名称',{exact:true}).fill('文献修复师');
- await page.getByRole('button',{name:/下一步/}).click();
- await expect(page.getByRole('heading',{name:'城市与背景',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'城市与世界',exact:true})).toBeVisible();
  const bounds=await metrics(page);
  await card.evaluate(el=>{el.scrollTop=el.scrollHeight;});
  expect(await card.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
@@ -71,7 +66,13 @@ test('短屏：独立滚动、五步按钮与表单交互可达',async({page})=>
  expect((await metrics(page)).footer).toEqual(bounds.footer);
  expect(await page.evaluate(()=>scrollY)).toBe(0);
  await page.getByRole('button',{name:/下一步/}).click();
- await expect(page.getByRole('heading',{name:'初始同伴',exact:true})).toBeVisible();
+ await page.getByLabel('姓名',{exact:true}).fill('布局验收');
+ await page.getByRole('button',{name:/下一步/}).click();
+ await expect(page.getByRole('heading',{name:'职业与能力',exact:true})).toBeVisible();
+ await page.getByRole('radio',{name:'自由选择',exact:true}).check();
+ await page.getByLabel('职业名称',{exact:true}).fill('文献修复师');
+ await page.getByRole('button',{name:/下一步/}).click();
+ await expect(page.getByRole('heading',{name:'同伴',exact:true})).toBeVisible();
  await page.getByRole('button',{name:/下一步/}).click();
  await page.getByLabel('开局偏好（可选）').fill('短屏仍可输入，不发送请求。');
  await expect(page.getByRole('button',{name:'确认并创建存档',exact:true})).toBeInViewport();
@@ -79,14 +80,14 @@ test('短屏：独立滚动、五步按钮与表单交互可达',async({page})=>
  await page.reload();await expect(page.getByLabel('开局偏好（可选）')).toHaveValue('短屏仍可输入，不发送请求。');
 });
 
-test.describe('未改手机',()=>{
+test.describe('手机布局',()=>{
  test.use({isMobile:true,hasTouch:true,deviceScaleFactor:1});
  for(const width of [390,900])test(`人生车票与断点 ${width}`,async({page})=>{
   await page.setViewportSize({width,height:844});await seed(page);
   await expect(page.locator('.mobile-creation')).toBeVisible();await expect(page.locator('.desktop-creation')).toHaveCount(0);
   await shot(page,`mobile-${width}-step1`);
   await page.getByRole('button',{name:'确认与开局',exact:true}).click();
-  await expect(page.locator('.creation-ticket-stub')).toBeVisible();await shot(page,`mobile-${width}-step5`);
+  await expect(page.locator('.creation-ticket-stub')).toBeVisible();await shot(page,`mobile-${width}-step6`);
   await expect(page.locator('.wizard-footer button.primary')).toBeInViewport();
   await page.setViewportSize({width:901,height:844});await expect(page.locator('.desktop-creation')).toBeVisible();
   await page.setViewportSize({width,height:844});await expect(page.locator('.mobile-creation')).toBeVisible();
@@ -120,7 +121,7 @@ async function rootScrollState(page: Page) {
 }
 
 for (const [width, height] of [[901, 500], [1100, 420]]) {
-  test(`第五步根滚动隔离 ${width}x${height}`, async ({ page }, info) => {
+  test(`第六步根滚动隔离 ${width}x${height}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height });
     await seed(page);
     await page.getByRole('navigation', { name: '角色创建步骤' })
@@ -143,10 +144,10 @@ for (const [width, height] of [[901, 500], [1100, 420]]) {
       return state;
     }
     await record('initial');
-    await shot(page, `${width}x${height}-step5-initial`);
+    await shot(page, `${width}x${height}-step6-initial`);
     await page.evaluate(() => scrollTo(0, 9999));
     await record('window.scrollTo(0,9999)');
-    await shot(page, `${width}x${height}-step5-scrollTo`);
+    await shot(page, `${width}x${height}-step6-scrollTo`);
     await page.evaluate(() => scrollTo(0, 0));
     await page.locator('.creation-rail').hover();
     await page.mouse.wheel(0, 9999);
@@ -156,7 +157,7 @@ for (const [width, height] of [[901, 500], [1100, 420]]) {
     await record('Control+End');
     await page.evaluate(() => scrollTo(0, 0));
     const preference = page.getByLabel('开局偏好（可选）');
-    await preference.fill('第五步长内容下输入与聚焦仍可操作。');
+    await preference.fill('第六步长内容下输入与聚焦仍可操作。');
     await expect(preference).toBeInViewport();
     await record('focus and fill opening preference');
     await page.keyboard.press('Tab');
@@ -177,11 +178,11 @@ for (const [width, height] of [[901, 500], [1100, 420]]) {
     const create = page.getByRole('button', { name: '确认并创建存档', exact: true });
     await expect(create).toBeInViewport();
     await create.click({ trial: true });
-    await shot(page, `${width}x${height}-step5-input`);
+    await shot(page, `${width}x${height}-step6-input`);
     mkdirSync(root, { recursive: true });
     writeFileSync(resolve(root, `${width}x${height}-root-scroll.json`), JSON.stringify(samples, null, 2) + '\n');
     await info.attach('root-scroll-samples', { body: JSON.stringify(samples), contentType: 'application/json' });
     await back.click();
-    await expect(page.getByRole('heading', { name: '初始同伴', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '同伴', exact: true })).toBeVisible();
   });
 }

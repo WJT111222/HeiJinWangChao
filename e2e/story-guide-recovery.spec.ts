@@ -1,6 +1,6 @@
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
-import { chooseCustomProfession } from './helpers/creation';
+import { goToCreationStep, chooseCustomProfession } from './helpers/creation';
 import { openingGuideTimes, openingGuideEntry, wrappedOpeningGuide, ordinaryGuideRaw } from '../src/tests/fixtures/storyGuide';
 
 const narrative = '【旁白】主角走进资料室，核对今天的安排。他只询问费用，没有付款。';
@@ -35,6 +35,7 @@ async function startOpening(page: Page, actionOptions: boolean) {
   }, { baseUrl: url, actionOptions });
   await page.reload();
   await page.getByRole('button', { name: /开始新游戏/ }).click();
+  await goToCreationStep(page, 3);
   await page.getByLabel('姓名', { exact: true }).fill('林舟');
   await page.getByLabel('年龄', { exact: true }).fill('30');
   await page.getByRole('radio', { name: '女性', exact: true }).check();
@@ -43,7 +44,6 @@ async function startOpening(page: Page, actionOptions: boolean) {
   await chooseCustomProfession(page);
   await page.getByLabel('职业名称', { exact: true }).fill('档案整理员');
   await next();
-  await page.getByRole('button', { name: '跳过背景，继续' }).click();
   await page.getByRole('button', { name: '跳过同伴，继续' }).click();
   await page.getByRole('button', { name: '确认并创建存档', exact: true }).click();
   await expect(page.locator('.game-layout')).toBeVisible();

@@ -2,7 +2,7 @@ import { test, expect } from './helpers/test';
 import type { Page } from '@playwright/test';
 import type { Creation } from '../src/ui/creation/model';
 import type { OpeningPack } from '../src/ui/creation/openingPacks';
-import { chooseCustomProfession, chooseProfession, mobileCreation, showPersonalSkills, showCreationReview } from './helpers/creation';
+import { goToCreationStep, chooseCustomProfession, chooseProfession, mobileCreation, showPersonalSkills, showCreationReview } from './helpers/creation';
 import { goHome } from './helpers/gameLayout';
 
 const draft = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!) as Creation);
@@ -29,14 +29,19 @@ async function seeded(page: Page) {
   await page.reload(); await page.getByRole('button', { name: /开始新游戏/ }).click();
 }
 
-test('完整五步保存、再次套用直达第五步、编辑刷新与正式建档隔离', async ({ page }, info) => {
+test('完整六步保存、再次套用直达确认页、编辑刷新与正式建档隔离', async ({ page }, info) => {
   const requests: string[] = [];
   await page.route('https://**/*', route => { requests.push(route.request().url()); return route.abort(); });
   await page.goto('/'); await page.getByRole('button', { name: /开始新游戏/ }).click();
+  await goToCreationStep(page, 2);
+  await page.getByRole('radio', { name: /上海/ }).check();
+  await page.getByRole('button', { name: /下一步/ }).click();
   await page.getByLabel('姓名', { exact: true }).fill('林岚');
   await page.getByLabel('年龄', { exact: true }).fill('29');
   await page.getByRole('radio', { name: '女性', exact: true }).check();
   await page.getByLabel('外貌', { exact: true }).fill('  衣着素净\n手上有淡淡的墨痕。  ');
+  const background = '  成长经历\n' + '家庭、求学与工作经历。\n'.repeat(100) + '背景末行  ';
+  await page.getByLabel('人物背景（可选）').fill(background);
   await page.getByLabel('性格', { exact: true }).fill('认真\n偶尔冲动');
   await page.getByRole('button', { name: /下一步/ }).click();
   await page.getByLabel('职业名称', { exact: true }).fill('旧书修复师');
@@ -47,10 +52,6 @@ test('完整五步保存、再次套用直达第五步、编辑刷新与正式�
   await chooseProfession(page, '程序员');
   await showPersonalSkills(page);
   await page.getByLabel('个人技能与专长').fill('手工编程\n记录工作');
-  await page.getByRole('button', { name: /下一步/ }).click();
-  await page.getByRole('radio', { name: /上海/ }).check();
-  const background = '  成长经历\n' + '家庭、求学与工作经历。\n'.repeat(100) + '背景末行  ';
-  await page.getByLabel('人物背景（可选）').fill(background);
   await page.getByRole('button', { name: /下一步/ }).click();
   await page.getByRole('checkbox', { name: '创建一名初始同伴' }).check();
   for (const [label, value] of Object.entries({ 同伴姓名: '许宁', '同伴年龄（可选）': '28', 同伴身份: '同事',
@@ -65,11 +66,11 @@ test('完整五步保存、再次套用直达第五步、编辑刷新与正式�
   await page.getByLabel('开局包名称').fill('上海普通人生');
   await page.getByRole('button', { name: '保存开局包', exact: true }).click();
   await expect(page.getByRole('status')).toHaveText('开局包已保存');
-  expect(await saves(page)).toEqual([]); expect((await draft(page)).step).toBe(5);
+  expect(await saves(page)).toEqual([]); expect((await draft(page)).step).toBe(6);
   const originalPacks = await packs(page);
   await page.getByRole('button', { name: mobileCreation(page) ? '‹ 首页' : '返回首页', exact: true }).click();
   await page.getByRole('button', { name: /开始新游戏/ }).click();
-  await page.getByRole('navigation', { name: '角色创建步骤' }).getByRole('button', { name: /基本信息/ }).click();
+  await page.getByRole('navigation', { name: '角色创建步骤' }).getByRole('button', { name: /玩法/ }).click();
   await page.getByRole('button', { name: '我的开局包', exact: true }).click();
   await page.getByRole('radio', { name: /上海普通人生/ }).check();
   await page.screenshot({ path: `docs/opening-packs/screenshots/${info.project.name}-select.png`, fullPage: true });
@@ -92,13 +93,13 @@ test('完整五步保存、再次套用直达第五步、编辑刷新与正式�
   await page.screenshot({ path: `docs/opening-packs/screenshots/${info.project.name}-review.png`, fullPage: true });
   await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: `docs/opening-packs/screenshots/${info.project.name}-review-viewport.png` });
-  await page.getByRole('button', { name: '修改职业', exact: true }).click();
+  await page.getByRole('button', { name: '修改职业与能力', exact: true }).click();
   await chooseCustomProfession(page);
   await expect(page.getByLabel('内置职业技能')).toHaveValue(original.customProfile!.skills);
   await page.getByLabel('内置职业技能').fill('新编辑技能\n修补');
-  await page.getByRole('button', { name: '确认与开局', exact: false }).click();
+  await page.getByRole('button', { name: '返回确认', exact: true }).click();
   await page.reload();
-  expect(await draft(page)).toMatchObject({ saveId: applied.saveId, step: 5, skills: '新编辑技能\n修补', background, openingPreference: preference });
+  expect(await draft(page)).toMatchObject({ saveId: applied.saveId, step: 6, skills: '新编辑技能\n修补', background, openingPreference: preference });
   expect(await packs(page)).toEqual(originalPacks); expect(await saves(page)).toEqual([]);
   await page.getByRole('button', { name: '确认并创建存档', exact: true }).click();
   await expect(page.locator('.game-layout')).toBeVisible();
@@ -128,7 +129,7 @@ test('完整五步保存、再次套用直达第五步、编辑刷新与正式�
   }
   else await page.locator('.library .dossier.new button').click();
   // The mobile blank ticket finishes its existing tear animation before onCreate runs.
-  await expect(page.getByRole('heading', { name: '基本信息', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '玩法', exact: true })).toBeVisible();
   expect((await draft(page)).step).toBe(1);
   await page.getByRole('button', { name: '我的开局包', exact: true }).click();
   await page.getByRole('radio', { name: /上海普通人生/ }).check();
@@ -165,7 +166,7 @@ test('同名包独立管理：重命名、取消删除、明确覆盖及确认�
   const updated = await packs(page);
   expect(updated[0]).toMatchObject({ id: original[0].id, name: '重命名包', settings: { openingPreference: '新的偏好' } });
   expect(updated[1]).toEqual(original[1]);
-  await page.getByRole('navigation', { name: '角色创建步骤' }).getByRole('button', { name: /基本信息/ }).click();
+  await page.getByRole('navigation', { name: '角色创建步骤' }).getByRole('button', { name: /玩法/ }).click();
   await page.getByRole('button', { name: '我的开局包', exact: true }).click();
   await page.getByRole('radio', { name: /重命名包/ }).check();
   await page.getByRole('button', { name: '删除', exact: true }).click();
@@ -195,7 +196,7 @@ test('损坏包隔离，存储拒绝不误报成功、不丢失有效包或当�
   await page.getByRole('button', { name: '保存开局包', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('操作未完成');
   await expect(page.getByText('开局包已保存', { exact: true })).toHaveCount(0);
-  expect(await draft(page)).toEqual({ ...original, step: 5 });
+  expect(await draft(page)).toEqual({ ...original, step: 6 });
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('heijin.opening-pack.v1:')).length)).toBe(3);
   await page.getByRole('button', { name: '关闭开局包' }).click(); await page.reload();
   expect(await page.evaluate(() => localStorage.getItem('heijin.opening-pack.v1:broken'))).toBe('{');

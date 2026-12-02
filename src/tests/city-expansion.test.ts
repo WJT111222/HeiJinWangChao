@@ -4,7 +4,7 @@ import { cnCitiesIn, cnCityRegion, cnProvinces, findCnCity, searchCnCities } fro
 import { cnCitySource } from '../domain/cities/cnCitySource';
 import { OpeningCityProfileSchema, cityIntroLength, officialCityForCode, officialCityIds, openingCities, openingCityContext, openingCityIdentity } from '../domain/openingCity';
 import { GameStateSchema } from '../domain/state';
-import { CreationSchema, buildCreationState, creationCityChoice, creationCityName, newCreation, validateStep } from '../ui/creation/model';
+import { CreationSchema, buildCreationState, creationCityChoice, creationCityName, creationStep, newCreation, validateStep } from '../ui/creation/model';
 import type { Creation } from '../ui/creation/model';
 import { applyOpeningPack, openingSettings } from '../ui/creation/openingPacks';
 import { defaultSettings } from '../ui/settings/model';
@@ -77,16 +77,16 @@ describe('创角写入城市身份', () => {
     expect(buildCreationState(form({ city: 'custom', customCity: suzhou, cityIntro: ' ' }), defaultSettings()).openingCityProfile)
       .toEqual({ name: '苏州', region: '江苏' });
   });
-  it('未选城市、目录外代码、超长介绍都不能通过第 3 步', () => {
-    expect(() => validateStep(form({ city: 'custom' }), 3)).toThrow('请选择一座自定义城市');
-    expect(() => validateStep(form({ city: 'custom', customCity: { ...suzhou, id: 'cn-999999' } }), 3)).toThrow('请选择一座自定义城市');
-    expect(() => validateStep(form({ city: 'custom', customCity: suzhou, cityIntro: '字'.repeat(401) }), 3)).toThrow('400');
-    expect(() => validateStep(form({ city: 'custom', customCity: suzhou, cityIntro: '' }), 3)).not.toThrow();
+  it('未选城市、目录外代码、超长介绍都不能通过城市步骤', () => {
+    expect(() => validateStep(form({ city: 'custom' }), creationStep.city)).toThrow('请选择一座自定义城市');
+    expect(() => validateStep(form({ city: 'custom', customCity: { ...suzhou, id: 'cn-999999' } }), creationStep.city)).toThrow('请选择一座自定义城市');
+    expect(() => validateStep(form({ city: 'custom', customCity: suzhou, cityIntro: '字'.repeat(401) }), creationStep.city)).toThrow('400');
+    expect(() => validateStep(form({ city: 'custom', customCity: suzhou, cityIntro: '' }), creationStep.city)).not.toThrow();
     expect(creationCityName(form({ city: 'custom' }))).toBe('');
     expect(creationCityName(form({ city: 'sanya' }))).toBe('三亚');
   });
   it('开局包带着自定义城市与介绍往返，套用时不重新生成', () => {
-    const settings = openingSettings(form({ step: 5, city: 'custom', customCity: suzhou, cityIntro: '园林与工业园区。' }));
+    const settings = openingSettings(form({ step: creationStep.confirm, city: 'custom', customCity: suzhou, cityIntro: '园林与工业园区。' }));
     const applied = applyOpeningPack({ version: 1, id: crypto.randomUUID(), name: '苏州开局', settings });
     expect(applied).toMatchObject({ city: 'custom', customCity: suzhou, cityIntro: '园林与工业园区。' });
     expect(buildCreationState(applied, defaultSettings()).openingCityProfile?.intro).toBe('园林与工业园区。');
@@ -99,22 +99,22 @@ describe('城市介绍字数口径一致', () => {
     expect(cityIntroLength(`  ${emoji.repeat(3)}江南  `)).toBe(5);
     expect(emoji.repeat(400).length).toBe(800);
   });
-  it('第 3 步、建档与存档字段同一口径：400 个 Emoji 能建档，401 个三处都拒绝', () => {
+  it('城市步骤、建档与存档字段同一口径：400 个 Emoji 能建档，401 个三处都拒绝', () => {
     const ok = form({ city: 'custom', customCity: suzhou, cityIntro: emoji.repeat(400) });
-    expect(() => validateStep(ok, 3)).not.toThrow();
+    expect(() => validateStep(ok, creationStep.city)).not.toThrow();
     expect(buildCreationState(ok, defaultSettings()).openingCityProfile?.intro).toBe(emoji.repeat(400));
     expect(OpeningCityProfileSchema.safeParse({ name: '苏州', region: '江苏', intro: emoji.repeat(400) }).success).toBe(true);
     const long = form({ city: 'custom', customCity: suzhou, cityIntro: emoji.repeat(401) });
-    expect(() => validateStep(long, 3)).toThrow('400');
+    expect(() => validateStep(long, creationStep.city)).toThrow('400');
     expect(() => buildCreationState(long, defaultSettings())).toThrow('400');
     expect(OpeningCityProfileSchema.safeParse({ name: '苏州', region: '江苏', intro: emoji.repeat(401) }).success).toBe(false);
   });
-  it('超长粘贴不影响草稿保存与恢复，只在第 3 步提示', () => {
+  it('超长粘贴不影响草稿保存与恢复，只在城市步骤提示', () => {
     const pasted = form({ city: 'custom', customCity: suzhou, cityIntro: '长'.repeat(20000) });
     const restored = CreationSchema.parse(JSON.parse(JSON.stringify(pasted)));
     expect(restored.cityIntro).toHaveLength(20000);
-    expect(() => validateStep(restored, 3)).toThrow('400');
-    expect(() => validateStep({ ...restored, cityIntro: `  ${'字'.repeat(400)}\n ` }, 3)).not.toThrow();
+    expect(() => validateStep(restored, creationStep.city)).toThrow('400');
+    expect(() => validateStep({ ...restored, cityIntro: `  ${'字'.repeat(400)}\n ` }, creationStep.city)).not.toThrow();
   });
 });
 
@@ -138,7 +138,7 @@ describe('建档以本地城市目录为准', () => {
     }
   });
   it('开局包带着被改过的名称套用，建档仍以目录为准', () => {
-    const settings = openingSettings(form({ step: 5, city: 'custom', customCity: suzhou }));
+    const settings = openingSettings(form({ step: creationStep.confirm, city: 'custom', customCity: suzhou }));
     const pack = { version: 1 as const, id: crypto.randomUUID(), name: '改过的包', settings: { ...settings, customCity: { id: 'cn-320500', name: '别名', region: '别处' } } };
     expect(buildCreationState(applyOpeningPack(pack), defaultSettings()).openingCityProfile).toEqual({ name: '苏州', region: '江苏' });
   });

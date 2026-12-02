@@ -1,0 +1,62 @@
+/* 与游戏日间档案纸使用相同的底色和墨色。仅在创角页面内切换。 */
+:root[data-appearance=day] .creation-page {
+  color-scheme: light;
+  --bg: #f1eee7; --panel: #f8f6f1; --surface: #fffdf8; --status-bg: #f8f6f1;
+  --text: #2b2723; --muted: #5c5549; --dim: #6b6253;
+  --gold: #765817; --gold-hi: #65490e; --gold-lo: #ac925b;
+  --line: #cdc6b8; --line-2: #b5ac99; --hover: #e9e4d8;
+  --line-selected: #8e6c25; --cr-well: var(--surface);
+  --cr-line: var(--line); --cr-line-2: var(--line-2); --cr-dim: var(--dim); --cr-prose: var(--text);
+  --cr-gold-hi: var(--gold-hi); --cr-gold-lo: var(--gold); --cr-err: #983720;
+  color: var(--text); background: var(--bg);
+}
+:root[data-appearance=day] .creation-page .wizard-footer { background: var(--panel); }
+:root[data-appearance=day] .creation-page .wizard-footer .primary { background: #e7cf92; color: #292318; }
+:root[data-appearance=day] .creation-page .creation-card label { color: var(--text); }
+:root[data-appearance=day] .creation-page .creation-card :is(input:not([type=checkbox]):not([type=radio]), textarea, select) {
+  color: var(--text); background: var(--surface); border-color: var(--line-2);
+}
+:root[data-appearance=day] .creation-page :is(.talent-picker, .talent-profile) {
+  --talent-paper: var(--panel); --talent-text: var(--text); --talent-muted: var(--muted);
+  --talent-accent: var(--gold); --talent-line: var(--line-2);
+}
+:root[data-appearance=day] .creation-page .creation-card > .notice { color: #64491a; background: #f4e9cc; }
+:root[data-appearance=day] .creation-page .creation-card > .error { color: #83341e; background: #f9e7df; }
+:root[data-appearance=day] .creation-page .steps button.done > span { color: #fffdf8; }
+:root[data-appearance=day] .creation-page :is(.toggle, .creation-switch-card) input:not(:checked) { background: #afa694; }
+@media (max-width: 900px) {
+  :root[data-appearance=day] .mobile-creation :is(.creation-review-fold, .creation-profession-card, .city-card, .toggle, .opening-pack-choice, .creation-options label) {
+    background: var(--panel);
+  }
+  :root[data-appearance=day] .mobile-creation .creation-options label:has(:checked) { background: #eee0b9; border-color: var(--gold); }
+  :root[data-appearance=day] .mobile-creation :is(.creation-template-chips, .profession-categories) button {
+    color: var(--text); border-color: var(--line-2); background-color: var(--panel);
+  }
+  :root[data-appearance=day] .mobile-creation .steps::before {
+    background: linear-gradient(90deg, var(--gold) var(--route-progress), var(--line-2) var(--route-progress));
+  }
+  :root[data-appearance=day] .mobile-creation .steps button > span { background-color: var(--panel); border-color: var(--line-2); }
+  :root[data-appearance=day] .mobile-creation .steps button.done > span { background-color: var(--gold); border-color: var(--gold); }
+  :root[data-appearance=day] .mobile-creation :is(.mini-station, .creation-ticket-perf)::before,
+  :root[data-appearance=day] .mobile-creation :is(.mini-station, .creation-ticket-perf)::after { background: var(--bg); }
+  :root[data-appearance=day] .mobile-creation :is(.text-button, .creation-review .section-heading > button, .creation-manual-skills summary, .skill-tags li) { color: #2d5e7d; }
+}
+.creation-draft-actions {
+  display: inline-flex; align-items: center; gap: .65rem; justify-self: end;
+}
+.creation-draft-actions .creation-reset-button {
+  min-height: 2rem; padding: .25rem .65rem; border: 1px solid var(--line-2);
+  background: transparent; color: var(--muted); font-size: .76rem; white-space: nowrap;
+}
+.creation-draft-actions .creation-reset-button:hover { color: var(--text); border-color: var(--gold); }
+:root[data-appearance=day] .creation-page .creation-reset-dialog {
+  --text: inherit; --muted: inherit; --line: inherit; --line-2: inherit;
+  color: var(--text); background: var(--panel); border-color: var(--line);
+}
+:root[data-appearance=day] .creation-page .creation-reset-dialog :is(.modal-heading, .modal-body, .feedback-dialog-actions) {
+  background: var(--panel); border-color: var(--line);
+}
+@media (max-width: 900px) {
+  .mobile-creation .creation-card > .section-heading { flex-wrap: wrap; }
+  .mobile-creation .creation-draft-actions { margin-inline-start: auto; }
+}

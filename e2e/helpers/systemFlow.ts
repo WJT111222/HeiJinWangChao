@@ -1,3 +1,4 @@
+import { goToCreationStep } from './creation';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
@@ -56,7 +57,7 @@ export async function mockSystemModel(page: Page, script: Script) {
 }
 
 export async function configure(page: Page, theme: 'day' | 'night', withCreationDraft = false) {
-  // Configure the model and appearance before boot. The short core case resumes a real fifth-step draft.
+  // Configure the model and appearance before boot. The short core case restores a draft with the protagonist and profession already filled in.
   await page.goto('/prompts/manifest.json');
   await page.evaluate(async ({ theme, withCreationDraft }) => {
     const ai = '/src/services/ai/configuration.ts', key = '/src/services/ai/credentials.ts', ui = '/src/ui/settings/model.ts';
@@ -78,7 +79,7 @@ export async function configure(page: Page, theme: 'day' | 'night', withCreation
       const { newCreation, creationKey, CreationSchema, selectProfession } = await import(creation);
       const form = selectProfession(newCreation(), '教师');
       Object.assign(form.person, { name: '林舟', age: '30', gender: '女性' });
-      localStorage.setItem(creationKey, JSON.stringify(CreationSchema.parse({ ...form, step: 5 })));
+      localStorage.setItem(creationKey, JSON.stringify(CreationSchema.parse(form)));
     }
   }, { theme, withCreationDraft });
   await page.goto('/');
@@ -97,19 +98,8 @@ export async function shot(page: Page, info: TestInfo, theme: string, view: stri
   await info.attach(view, { path, contentType: 'image/png' });
 }
 
-export async function createBoundGame(page: Page, radioName: string, edit?: (page: Page) => Promise<void>, capture?: () => Promise<void>, fromStep: 1 | 5 = 1) {
+export async function createBoundGame(page: Page, radioName: string, edit?: (page: Page) => Promise<void>, capture?: () => Promise<void>, prefilled = false) {
   await page.getByRole('button', { name: /开始新游戏/ }).click();
-  if (fromStep === 1) {
-    await page.getByLabel('姓名', { exact: true }).fill('林舟');
-    await page.getByLabel('年龄', { exact: true }).fill('30');
-    await page.getByRole('radio', { name: '女性', exact: true }).check();
-    await page.getByRole('button', { name: /下一步/ }).click();
-    await page.getByRole('button', { name: '专业与公共服务', exact: true }).click();
-    await page.getByRole('radio', { name: /^教师/ }).check();
-    await page.getByRole('button', { name: /下一步/ }).click();
-    await page.getByRole('button', { name: '跳过背景，继续' }).click();
-    await page.getByRole('button', { name: '跳过同伴，继续' }).click();
-  }
   await expect(page.getByRole('radio', { name: '不绑定系统', exact: true })).toBeChecked();
   const radio = page.getByRole('radio', { name: radioName, exact: true });
   await radio.check();
@@ -121,6 +111,19 @@ export async function createBoundGame(page: Page, radioName: string, edit?: (pag
     await page.getByRole('group', { name: '系统（可选）', exact: true })
       .evaluate(element => element.scrollIntoView({ block: 'center' }));
     await capture();
+  }
+  if (!prefilled) {
+    await goToCreationStep(page, 3);
+    await page.getByLabel('姓名', { exact: true }).fill('林舟');
+    await page.getByLabel('年龄', { exact: true }).fill('30');
+    await page.getByRole('radio', { name: '女性', exact: true }).check();
+    await page.getByRole('button', { name: /下一步/ }).click();
+    await page.getByRole('button', { name: '专业与公共服务', exact: true }).click();
+    await page.getByRole('radio', { name: /^教师/ }).check();
+    await page.getByRole('button', { name: /下一步/ }).click();
+    await page.getByRole('button', { name: '跳过同伴，继续' }).click();
+  } else {
+    await goToCreationStep(page, 6);
   }
   await page.getByRole('button', { name: '确认并创建存档', exact: true }).click();
   await waitForCommittedTurn(page, 1);

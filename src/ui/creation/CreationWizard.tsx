@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useDesktopFeedback } from '../Feedback';
 import { Dialog } from '../Dialog';
-import { MiniCreationTicket, FullCreationTicket, TemplateChips, CreationReviewCard } from './MobileCreation';
+import { MiniCreationTicket, FullCreationTicket, TemplateChips } from './MobileCreation';
+import { CreationReview } from './CreationReview';
 import { CreationSystemPicker } from './CreationSystemPicker';
 import { CityCards, CityDetail, creationCityVisual } from './CityChoice';
 import { scaleKeys, scaleLabels } from '../../domain/openingScale';
@@ -12,28 +13,28 @@ import { useCreationTear } from './useCreationTear';
 import { useCreationCompletion } from './useCreationCompletion';
 import './creation-completion.css';
 import './mobile-creation.css';
-import { creationCityName, professions, professionCategories, professionProfile, validateStep, selectProfession } from './model';
+import { creationCityName, creationStep, professions, professionCategories, professionProfile, validateStep, selectProfession } from './model';
 import type { Creation } from './model';
-import { Detail } from '../Dialog';
 import { dateTime } from '../panels/playerView';
-import { TalentProfile } from '../components/TalentProfile';
 import { TalentPicker } from './TalentPicker';
 import type { TalentId } from '../../domain/protagonist/talents';
 
 import { appearanceTemplates, personalityTemplates } from './personTemplates';
 import { ProfessionProfile } from '../components/ProfessionProfile';
 import { OpeningPacks } from './OpeningPacksPanel';
-import { CreationDossier, TemplateCards, creationStepHints, creationTint } from './DesktopCreation';
+import { CreationDossier, TemplateCards, creationSteps, creationStepHints, creationTint } from './DesktopCreation';
 import './desktop-creation.css';
 import '../city-art.css';
 import './creation-difficulty.css';
+import './creation-appearance.css';
 import { OPENING_STORY_DIFFICULTY, STORY_DIFFICULTIES } from '../settings/storyDifficulty';
 import type { StoryDifficulty } from '../settings/storyDifficulty';
 
-const steps = ['基本信息', '职业与能力', '城市与背景', '初始同伴', '确认与开局'];
+const shortSteps = ['玩法', '城市', '主角', '职业', '同伴', '确认'];
 export function CreationWizard({
   form,
   onChange: saveForm,
+  onResetDraft,
   onCreate,
   busy,
   onExit,
@@ -43,24 +44,21 @@ export function CreationWizard({
 }: {
   form: Creation;
   onChange: (form: Creation) => void;
-  /** 确认创建时带上第五步选中的剧情难度（全局设置，由调用方写入）。 */
+  onResetDraft?: () => boolean;
+  /** 确认创建时带上玩法页选中的剧情难度（全局设置，由调用方写入）。 */
   onCreate: (difficulty: StoryDifficulty) => void;
   busy: boolean;
   onExit: () => void;
   topControls?: ReactNode;
   timeoutSeconds?: number;
-  /** 设置里已保存的剧情难度；从未选过时第五步默认「标准」。 */
+  /** 设置里已保存的剧情难度；从未选过时玩法页默认「标准」。 */
   difficulty?: StoryDifficulty;
 }) {
   const [error, setError] = useState('');
-  const [difficulty, setDifficulty] = useState<StoryDifficulty>(savedDifficulty ?? OPENING_STORY_DIFFICULTY);
-  // 创角途中在设置里（或另一个标签页）改了难度：第五步跟随最新设置，确认创建时不会把它改回旧值。
-  // 之后在第五步再点选，以第五步为准——谁最后改，听谁的。
-  const [syncedDifficulty, setSyncedDifficulty] = useState(savedDifficulty);
-  if (syncedDifficulty !== savedDifficulty) {
-    setSyncedDifficulty(savedDifficulty);
-    setDifficulty(savedDifficulty ?? OPENING_STORY_DIFFICULTY);
-  }
+  const [confirmReset, setConfirmReset] = useState(false);
+  const pendingDifficulty = form.pendingDifficulty;
+  const difficulty = pendingDifficulty && pendingDifficulty.basedOn === savedDifficulty
+    ? pendingDifficulty.selected : savedDifficulty ?? OPENING_STORY_DIFFICULTY;
   const mobile=!useDesktopFeedback(),[preview,setPreview]=useState(false),[direction,setDirection]=useState('forward'),[showPreset,setShowPreset]=useState(form.profession!=='custom');
   const main=useRef<HTMLElement>(null),formRef=useRef<HTMLFormElement>(null),card=useRef<HTMLDivElement>(null),submitted=useRef(false);
   const resetTear=useRef<()=>void>(()=>{});
@@ -78,20 +76,30 @@ export function CreationWizard({
     update();window.visualViewport?.addEventListener('resize',update);window.visualViewport?.addEventListener('scroll',update);return()=>{window.visualViewport?.removeEventListener('resize',update);window.visualViewport?.removeEventListener('scroll',update);};
   },[mobile]);
   useLayoutEffect(()=>{if(mobile&&card.current)card.current.scrollTop=0;},[form.step,mobile]);
-  const { changeForm: onChange, statuses, generate } = useCreationCompletion(form, saveForm, busy, timeoutSeconds);
+  const { changeForm: onChange, statuses, generate, cancelPending } = useCreationCompletion(form, saveForm, busy, timeoutSeconds);
   const change = (patch: Partial<Creation>) => onChange({ ...form, ...patch });
+  // 另一标签页或设置面板后来选定的难度优先；确认创建前只编辑本地草稿。
+  useEffect(() => {
+    if (!pendingDifficulty || pendingDifficulty.basedOn === savedDifficulty) return;
+    const next = { ...form };
+    delete next.pendingDifficulty;
+    onChange(next);
+  }, [form, onChange, pendingDifficulty, savedDifficulty]);
   const chooseTalent = (id?: TalentId) => {
     const next = { ...form };
     if (id === undefined) delete next.talentId;
     else next.talentId = id;
     onChange(next);
   };
-  function move(step: number) {
+  const [editingReview, setEditingReview] = useState(false);
+  const nextStep = editingReview ? creationStep.confirm : form.step + 1;
+  function move(step: number, fromReview = false) {
     try {
       if (step > form.step) validateStep(form);
       setError('');
       setDirection(step<form.step?'back':'forward');
-      change({ step });
+      setEditingReview(fromReview);
+      change({ step, ...(form.step === creationStep.city && step > form.step && { cityConfirmed: true }) });
     } catch (e) {
       setError(e instanceof Error ? e.message : '请检查填写内容');
     }
@@ -222,8 +230,8 @@ export function CreationWizard({
     </div>
   );
   const stepNav = (
-    <nav className="steps" aria-label="角色创建步骤" style={mobile?{'--route-progress':`${(form.step-1)*25}%`} as CSSProperties:undefined}>
-      {steps.map((label, index) => (
+    <nav className="steps" aria-label="角色创建步骤" style={mobile?{'--route-progress':`${(form.step-1)*100/(creationSteps.length-1)}%`} as CSSProperties:undefined}>
+      {creationSteps.map((label, index) => (
         <button
           disabled={busy}
           key={label}
@@ -233,25 +241,30 @@ export function CreationWizard({
           onClick={() => move(index + 1)}
         >
           {mobile?<span>{index+1<form.step?'✓':''}</span>:<span aria-hidden="true">{index+1<form.step?'✓':<>0{index+1}</>}</span>}
-          {mobile?['基本','职业','城市','同伴','确认'][index]:label}
+          {mobile?shortSteps[index]:label}
         </button>
       ))}
     </nav>
   );
-  const packs = <OpeningPacks form={form} onApply={onChange} busy={busy} />;
+  const packs = <OpeningPacks form={form} busy={busy} onApply={next => {
+    // 开局包只替换人物等开局资料，沿用当前草稿选中的全局难度。
+    onChange(pendingDifficulty && pendingDifficulty.basedOn === savedDifficulty ? { ...next, pendingDifficulty } : next);
+    setEditingReview(false);
+  }} />;
   const formElement = (
       <form ref={formRef}
         inert={busy}
         onSubmit={(e) => {
           e.preventDefault();
           if(busy||submitted.current)return;
-          if (form.step < 5) move(form.step + 1);
+          if (form.step < creationStep.confirm) move(nextStep);
           else {
-            for (let step = 1; step <= 4; step++) {
+            for (let step = 1; step < creationStep.confirm; step++) {
               try {
                 validateStep(form, step);
               } catch (e) {
                 setError(e instanceof Error ? e.message : '请检查填写内容');
+                setEditingReview(true);
                 change({ step });
                 return;
               }
@@ -264,18 +277,108 @@ export function CreationWizard({
         <div className={`creation-card ${mobile?`creation-step-${direction}`:`creation-stage creation-stage-${direction}`}`} key={form.step} ref={card}>
           <div className="section-heading">
             <div>
-              <p className="eyebrow">STEP 0{form.step} / 05</p>
-              <h2>{steps[form.step - 1]}</h2>
+              <p className="eyebrow">STEP 0{form.step} / 0{creationSteps.length}</p>
+              <h2>{creationSteps[form.step - 1]}</h2>
             </div>
             {!mobile&&<p className="creation-step-hint">{creationStepHints[form.step - 1]}</p>}
-            <span className="tag">填写内容自动保留</span>
+            <span className="creation-draft-actions">
+              <span className="tag">填写内容自动保留</span>
+              {onResetDraft && <button type="button" className="creation-reset-button" disabled={busy}
+                onClick={() => setConfirmReset(true)}>清空重填</button>}
+            </span>
           </div>
           {error && (
             <p role="alert" className="error">
               {error}
             </p>
           )}
-          {form.step === 1 && (mobile ? (
+          {form.step === creationStep.playMode && (
+            <div className="creation-worldview">
+              <fieldset className="creation-mode"><legend>游玩模式</legend>
+                {([['exploration','探索模式','从未知走向已知，在真实而复杂的都市社会中体验属于自己的人生。世界将随着你的经历、认知与探索逐渐展开。'],
+                  ['adventure','冒险模式','从入局走向破局，在一个拥有完整社会格局、明暗势力与独立发展轨迹的动态世界中书写自己的人生。在正式回合中，各方也会推进独立事务。']] as const).map(([id,name,intro]) =>
+                  <label key={id} className="creation-mode-choice"><span><input type="radio" name="play-mode" checked={(form.playMode ?? 'exploration') === id}
+                    onChange={() => change({ playMode: id })}/> {name}</span><small>{intro}</small></label>)}
+                {form.playMode === 'adventure' && <small>正式开局后可分别开关三个阶段。关闭「场外与网络」会暂停后台组织、任务和事件的自主更新。</small>}
+              </fieldset>
+              <fieldset className="creation-gender creation-difficulty">
+                <legend>剧情难度</legend>
+                <div className="creation-options" role="radiogroup" aria-label="剧情难度">
+                  {STORY_DIFFICULTIES.map((item) => (
+                    <label key={item.id} className="creation-choice">
+                      <input type="radio" name="creation-difficulty" value={item.id} checked={item.id === difficulty}
+                        onChange={() => change({ pendingDifficulty: { selected: item.id, basedOn: savedDifficulty } })} />{item.name}
+                    </label>
+                  ))}
+                </div>
+                <p className="creation-difficulty-text" aria-live="polite">{STORY_DIFFICULTIES.find((item) => item.id === difficulty)?.text}</p>
+                <p className="muted creation-difficulty-hint">所有存档共用这一档，确认创建时写入设置；之后可以在「设置 → 提示词」随时修改。</p>
+              </fieldset>
+              <CreationSystemPicker config={form.systemConfig} disabled={busy} idea={form.systemIdea ?? ''} onIdea={systemIdea => change({ systemIdea })}
+                completion={statuses.system} onComplete={() => void generate('system')}
+                onChange={systemConfig => {
+                  const next = { ...form };
+                  if (systemConfig?.templateId !== form.systemConfig?.templateId) delete next.systemIdea;
+                  if (systemConfig) next.systemConfig = systemConfig;
+                  else delete next.systemConfig;
+                  onChange(next);
+                }} />
+            </div>
+          )}
+          {form.step === creationStep.city && (
+            <div className="city-stage">
+              <section>
+                {mobile&&<p className="muted">选择起点，不限制未来的目的地。</p>}
+                <CityCards form={form} mobile={mobile} onPick={city => change({ city, cityConfirmed: true })} />
+                <CityDetail form={form} mobile={mobile}
+                  onCustomCity={picked => {
+                    const official = officialCityForCode(picked.code);
+                    if (official) {
+                      // 从自定义选择切到官方城市：与确认文案一致，清掉旧的自定义城市和介绍。
+                      const next = { ...form, city: official, cityConfirmed: true, cityIntro: '' };
+                      delete next.customCity;
+                      onChange(next);
+                      return;
+                    }
+                    const same = form.customCity?.id === picked.id;
+                    change({ city: 'custom', cityConfirmed: true, customCity: { id: picked.id, name: picked.name, region: cnCityRegion(picked) }, cityIntro: same ? form.cityIntro : '' });
+                  }}
+                  introField={completionField('city', '城市介绍（可选）', form.cityIntro ?? '', value => change({ cityIntro: value }), mobile ? 4 : 3, {
+                    showLabel: true, placeholder: '可以留空：只写城市名也能开局。也可以自己写几句，或点「AI补全」生成约 50～100 字的地域介绍。',
+                  })} />
+              </section>
+              {form.playMode === 'adventure' && (
+                <section aria-label="世界观" className="creation-worldview">
+                  <fieldset className="creation-mode"><legend>初始世界规模</legend>
+                    <p>填写首次建城的目标数量。留空由 AI 自主决定。</p>
+                    <div className="creation-scale-fields">{scaleKeys.map(key => {
+                      return <label key={key}>{scaleLabels[key]}
+                        <input type="number" step="any" value={form.initialScale?.[key] ?? ''} placeholder="AI 自主决定"
+                          onChange={event => {
+                            const scale = { ...form.initialScale };
+                            if (event.target.value === '') delete scale[key];
+                            else scale[key] = event.target.valueAsNumber;
+                            change({ initialScale: scale });
+                          }}/>
+                      </label>;
+                    })}</div>
+                    <p>核心 NPC 统计城市特殊人物，创角同伴与普通生活人物单列。初始世界事件统计有非主角行动者的城市主事件，任务、子事件和日常记录单列。</p>
+                    {Object.values(form.initialScale ?? {}).reduce<number>((sum, n) => sum + (n ?? 0), 0) >= 20 &&
+                      <p role="status">较大规模的首次建城可能需要更多生成时间和 Token。</p>}
+                  </fieldset>
+                  <fieldset className="creation-mode"><legend>城市世界观 · {creationCityName(form)}</legend>
+                    {completionField('worldview','城市世界观',form.cityWorldview ?? '', value => change({ cityWorldview: value }), 12,
+                      {placeholder:'写下一句构思或完整设定，也可以让 AI 起草或扩写。'})}
+                    <button type="button" disabled={Boolean(statuses.worldview && 'pending' in statuses.worldview)}
+                      onClick={() => void generate('worldview',true)}>重新生成城市世界观</button>
+                    <button type="button" onClick={() => change({ cityWorldview: '' })}>清空重写</button>
+                    <p>原稿和目标数量供首次变量初始化参考。游玩模式在创建存档时确定。</p>
+                  </fieldset>
+                </section>
+              )}
+            </div>
+          )}
+          {form.step === creationStep.protagonist && (mobile ? (
             <div className="form-grid">
               {person('name', '姓名')}
               {person('age', '年龄')}
@@ -305,7 +408,18 @@ export function CreationWizard({
               </div>
             </div>
           ))}
-          {form.step === 2 && (mobile ? (
+          {form.step === creationStep.protagonist && (
+            <section className="background-box">
+              {completionField('background','人物背景（可选）',form.background,
+                value => change({ background: value }),mobile ? 5 : 4,{
+                  showLabel:true,placeholder:'家庭、工作经历、个人秘密……也可以留白。切换城市不会改写这里的内容。',
+                })}
+              <button type="button" className="text-button" onClick={() => move(nextStep)}>
+                跳过背景，继续
+              </button>
+            </section>
+          )}
+          {form.step === creationStep.profession && (mobile ? (
             <>
               <fieldset className="profession-picker">
                 <legend className="sr-only">选择职业</legend>
@@ -362,41 +476,8 @@ export function CreationWizard({
                   onChange={(e) => change({ skills: e.target.value, skillsSource: 'manual' })} /></label>}
             </>
           ))}
-          {form.step === 2 && <TalentPicker value={form.talentId} onChange={chooseTalent} />}
-          {form.step === 3 && (
-            <div className="city-stage">
-              <section>
-                {mobile&&<p className="muted">选择起点，不限制未来的目的地。</p>}
-                <CityCards form={form} mobile={mobile} onPick={city => change({ city })} />
-                <CityDetail form={form} mobile={mobile}
-                  onCustomCity={picked => {
-                    const official = officialCityForCode(picked.code);
-                    if (official) {
-                      // 从自定义选择切到官方城市：与确认文案一致，清掉旧的自定义城市和介绍。
-                      const next = { ...form, city: official, cityIntro: '' };
-                      delete next.customCity;
-                      onChange(next);
-                      return;
-                    }
-                    const same = form.customCity?.id === picked.id;
-                    change({ city: 'custom', customCity: { id: picked.id, name: picked.name, region: cnCityRegion(picked) }, cityIntro: same ? form.cityIntro : '' });
-                  }}
-                  introField={completionField('city', '城市介绍（可选）', form.cityIntro ?? '', value => change({ cityIntro: value }), mobile ? 4 : 3, {
-                    showLabel: true, placeholder: '可以留空：只写城市名也能开局。也可以自己写几句，或点「AI补全」生成约 50～100 字的地域介绍。',
-                  })} />
-              </section>
-              <section className="background-box">
-                {completionField('background','人物背景（可选）',form.background,
-                  value => change({ background: value }),mobile ? 5 : 4,{
-                    showLabel:true,placeholder:'家庭、工作经历、个人秘密……也可以留白。切换城市不会改写这里的内容。',
-                  })}
-                <button type="button" className="text-button" onClick={() => move(4)}>
-                  跳过背景，继续
-                </button>
-              </section>
-            </div>
-          )}
-          {form.step === 4 && (
+          {form.step === creationStep.profession && <TalentPicker value={form.talentId} onChange={chooseTalent} />}
+          {form.step === creationStep.companion && (
             <>
               {mobile ? <>{companionToggle}{companionHint}</> : <div className="creation-switch-card">{companionToggle}{companionHint}</div>}
               {form.hasCompanion && (
@@ -416,170 +497,34 @@ export function CreationWizard({
                 className="text-button"
                 onClick={() => {
                   setError('');
-                  change({ hasCompanion: false, step: 5 });
+                  setDirection('forward');
+                  setEditingReview(false);
+                  change({ hasCompanion: false, step: creationStep.confirm });
                 }}
               >
                 跳过同伴，继续
               </button>
             </>
           )}
-          {form.step === 5 && (
+          {form.step === creationStep.confirm && (
             <>
               {mobile&&<FullCreationTicket form={form} stub={<div className={`creation-ticket-stub ${tear.torn?'torn':''}`} {...tear.handlers} style={tear.drag?{transform:`translateY(${tear.drag*.6}px) rotate(${-tear.drag/12}deg)`}:undefined} aria-disabled={busy}><span>确认并创建存档<small>↓ 按住票根往下撕 · 生成可能产生费用</small></span><i aria-hidden="true"/></div>}/>}
-              <div className="two-grid creation-review">
-                <CreationReviewCard mobile={mobile} title="人物资料" index={1}>
-                  <div className="section-heading">
-                    <h3>人物资料</h3>
-                    <button type="button" onClick={() => move(1)}>
-                      修改基本信息
-                    </button>
-                  </div>
-                  <dl>
-                    <Detail label="姓名">{form.person.name}</Detail>
-                    <Detail label="年龄">{form.person.age}</Detail>
-                    <Detail label="性别">{form.person.gender}</Detail>
-                    <Detail label="外貌">{form.person.appearance}</Detail>
-                    <Detail label="性格">{form.person.personality}</Detail>
-                    <Detail label="外貌模板">{form.appearanceTemplate === 'custom' ? '自由选择' : form.appearanceTemplate}</Detail>
-                    <Detail label="性格模板">{form.personalityTemplate === 'custom' ? '自由选择' : form.personalityTemplate}</Detail>
-                  </dl>
-                </CreationReviewCard>
-                <CreationReviewCard mobile={mobile} title="职业与起点" index={2}>
-                  <div className="section-heading">
-                    <h3>职业与起点</h3>
-                    <button type="button" onClick={() => move(2)}>
-                      修改职业
-                    </button>
-                  </div>
-                  <ProfessionProfile hero={{ profession: profile.name, professionDescription: profile.description,
-                    professionLongTermImpact: profile.longTermImpact, skills: profile.skills }} />
-                  <TalentProfile talentId={form.talentId} />
-                  <details>
-                    <summary>完整职业表单</summary>
-                    <dl>
-                      <Detail label="职业分类">{form.professionCategory}</Detail>
-                      <Detail label="技能模式">{form.skillsSource === 'manual' ? '手动技能' : form.skillsSource === 'automatic' ? '自动技能' : '未设置'}</Detail>
-                      <Detail label="技能原文">{form.skills}</Detail>
-                      <Detail label="自定义职业">{form.customProfession}</Detail>
-                      <Detail label="自定义介绍">{form.professionDescription}</Detail>
-                      <Detail label="自定义长期影响">{form.professionLongTermImpact}</Detail>
-                    </dl>
-                    {form.customProfile && <section aria-label="保留的自定义职业">
-                      <h4>保留的自定义职业</h4>
-                      <dl>{Object.entries({ 名称: form.customProfile.name, 介绍: form.customProfile.description,
-                        技能: form.customProfile.skills, 长期影响: form.customProfile.longTermImpact }).map(([label, value]) =>
-                        <Detail label={label} key={label}>{value}</Detail>)}</dl>
-                    </section>}
-                  </details>
-                  <dl>
-                    <Detail label="城市">{creationCityName(form) || '未选择'}</Detail>
-                    {form.city === 'custom' && form.cityIntro?.trim() && <Detail label="城市介绍">{form.cityIntro.trim()}</Detail>}
-                    <Detail label="人物背景">{form.background}</Detail>
-                  </dl>
-                  <button type="button" onClick={() => move(3)}>
-                    修改城市与背景
-                  </button>
-                </CreationReviewCard>
-                <CreationReviewCard mobile={mobile} title="初始同伴" index={3}>
-                  <div className="section-heading">
-                    <h3>初始同伴</h3>
-                    <button type="button" onClick={() => move(4)}>
-                      修改同伴
-                    </button>
-                  </div>
-                  {form.hasCompanion ? (
-                    <dl>
-                      {Object.entries({
-                        姓名: form.companion.name,
-                        年龄: form.companion.age,
-                        身份: form.companion.identity,
-                        外貌: form.companion.appearance,
-                        性格: form.companion.personality,
-                        能力: form.companion.skills,
-                        个人经历: form.companion.background,
-                        与主角的关系: form.companion.relationship,
-                      }).map(([label, value]) => (
-                        <Detail key={label} label={label}>
-                          {value}
-                        </Detail>
-                      ))}
-                    </dl>
-                  ) : (
-                    <p className="muted">未创建同伴</p>
-                  )}
-                </CreationReviewCard>
-                <CreationReviewCard mobile={mobile} title="开局准备" index={4}>
-                  <h3>开局准备</h3>
-                  <p>{form.openingTimePending ? '开局时间待确认' : `初始游戏时间：${dateTime(form.worldClock)}`}</p>
-                  <p className="muted">
-                    可以在开局偏好中指定故事年份、季节或日期；未指定时由 AI 在开局正文中根据剧情安排。请用明确年份，不以设备日期解释“今年”。首次正式结算后时间成为存档事实。资产、健康与天气等待开局确认，同伴关系倾向暂不作推断。
-                  </p>
-                </CreationReviewCard>
-              </div>
-              <fieldset className="creation-gender creation-difficulty">
-                <legend>剧情难度</legend>
-                <div className="creation-options" role="radiogroup" aria-label="剧情难度">
-                  {STORY_DIFFICULTIES.map((item) => (
-                    <label key={item.id} className="creation-choice">
-                      <input type="radio" name="creation-difficulty" value={item.id} checked={item.id === difficulty}
-                        onChange={() => setDifficulty(item.id)} />{item.name}
-                    </label>
-                  ))}
-                </div>
-                <p className="creation-difficulty-text" aria-live="polite">{STORY_DIFFICULTIES.find((item) => item.id === difficulty)?.text}</p>
-                <p className="muted creation-difficulty-hint">所有存档共用这一档，确认创建时写入设置；之后可以在「设置 → 提示词」随时修改。</p>
-              </fieldset>
-              <label>
-                开局偏好（可选）
-                <textarea
-                  value={form.openingPreference}
-                  onChange={(e) => change({ openingPreference: e.target.value })}
-                  rows={4}
-                  placeholder="对故事起点的期待，将随开局草稿保存。"
-                />
-              </label>
-              <section aria-label="世界观" className="creation-worldview">
-                <fieldset className="creation-mode"><legend>游玩模式</legend>
-                  {([['exploration','探索模式','从未知走向已知，在真实而复杂的都市社会中体验属于自己的人生。世界将随着你的经历、认知与探索逐渐展开。'],
-                    ['adventure','冒险模式','从入局走向破局，在一个拥有完整社会格局、明暗势力与独立发展轨迹的动态世界中书写自己的人生。在正式回合中，各方也会推进独立事务。']] as const).map(([id,name,intro]) =>
-                    <label key={id} className="creation-mode-choice"><span><input type="radio" name="play-mode" checked={(form.playMode ?? 'exploration') === id}
-                      onChange={() => change({ playMode: id })}/> {name}</span><small>{intro}</small></label>)}
-                  {form.playMode === 'adventure' && <small>正式开局后可分别开关三个阶段。关闭「场外与网络」会暂停后台组织、任务和事件的自主更新。</small>}
-                </fieldset>
-                <CreationSystemPicker config={form.systemConfig} disabled={busy} idea={form.systemIdea ?? ''} onIdea={systemIdea => change({ systemIdea })}
-                  completion={statuses.system} onComplete={() => void generate('system')}
-                  onChange={systemConfig => {
-                    const next = { ...form };
-                    if (systemConfig?.templateId !== form.systemConfig?.templateId) delete next.systemIdea;
-                    if (systemConfig) next.systemConfig = systemConfig;
-                    else delete next.systemConfig;
-                    onChange(next);
-                  }} />
-                {form.playMode === 'adventure' && <fieldset className="creation-mode"><legend>初始世界规模</legend>
-                  <p>填写首次建城的目标数量。留空由 AI 自主决定。</p>
-                  <div className="creation-scale-fields">{scaleKeys.map(key => {
-                    return <label key={key}>{scaleLabels[key]}
-                      <input type="number" step="any" value={form.initialScale?.[key] ?? ''} placeholder="AI 自主决定"
-                        onChange={event => {
-                          const scale = { ...form.initialScale };
-                          if (event.target.value === '') delete scale[key];
-                          else scale[key] = event.target.valueAsNumber;
-                          change({ initialScale: scale });
-                        }}/>
-                    </label>;
-                  })}</div>
-                  <p>核心 NPC 统计城市特殊人物，创角同伴与普通生活人物单列。初始世界事件统计有非主角行动者的城市主事件，任务、子事件和日常记录单列。</p>
-                  {Object.values(form.initialScale ?? {}).reduce<number>((sum, n) => sum + (n ?? 0), 0) >= 20 &&
-                    <p role="status">较大规模的首次建城可能需要更多生成时间和 Token。</p>}
-                </fieldset>}
-                {form.playMode === 'adventure' && <fieldset className="creation-mode"><legend>城市世界观 · {creationCityName(form)}</legend>
-                  {completionField('worldview','城市世界观',form.cityWorldview ?? '', value => change({ cityWorldview: value }), 12,
-                    {placeholder:'写下一句构思或完整设定，也可以让 AI 起草或扩写。'})}
-                  <button type="button" disabled={Boolean(statuses.worldview && 'pending' in statuses.worldview)}
-                    onClick={() => void generate('worldview',true)}>重新生成城市世界观</button>
-                  <button type="button" onClick={() => change({ cityWorldview: '' })}>清空重写</button>
-                  <p>原稿和目标数量供首次变量初始化参考。游玩模式在创建存档时确定。</p>
-                </fieldset>}
+              <CreationReview form={form} difficulty={difficulty} mobile={mobile} onEdit={step => move(step, true)} />
+              <section aria-label="开局准备">
+                <h3>开局准备</h3>
+                <p>{form.openingTimePending ? '开局时间待确认' : `初始游戏时间：${dateTime(form.worldClock)}`}</p>
+                <p className="muted">
+                  可以在开局偏好中指定故事年份、季节或日期；未指定时由 AI 在开局正文中根据剧情安排。请用明确年份，不以设备日期解释“今年”。首次正式结算后时间成为存档事实。资产、健康与天气等待开局确认，同伴关系倾向暂不作推断。
+                </p>
+                <label>
+                  开局偏好（可选）
+                  <textarea
+                    value={form.openingPreference}
+                    onChange={(e) => change({ openingPreference: e.target.value })}
+                    rows={4}
+                    placeholder="对故事起点的期待，将随开局草稿保存。"
+                  />
+                </label>
               </section>
               <p className="notice" id="opening-generation-notice">
                 {form.playMode === 'adventure' ? '确认后创建存档并生成开局正文。按已启用的阶段完成初始化，生成可能产生费用。' :
@@ -596,9 +541,9 @@ export function CreationWizard({
           >
             {mobile?'上一步':<><span aria-hidden="true">← </span>上一步</>}
           </button>
-          <span>{mobile?(form.step===5?'生成可能产生费用':<>0{form.step} / 05</>):<><b>0{form.step} / 05</b>{form.step<5?`下一步：${steps[form.step]}`:'确认后立档并自动开局'}</>}</span>
-          <button className="primary" disabled={busy||tear.torn} type="submit" aria-describedby={form.step === 5 ? 'opening-generation-notice' : undefined}>
-            {busy ? '正在保存…' : form.step === 5 ? '确认并创建存档' : '下一步 →'}
+          <span>{mobile?(form.step===creationStep.confirm?'生成可能产生费用':<>0{form.step} / 0{creationSteps.length}</>):<><b>0{form.step} / 0{creationSteps.length}</b>{form.step<creationStep.confirm?`下一步：${creationSteps[nextStep-1]}`:'确认后立档并自动开局'}</>}</span>
+          <button className="primary" disabled={busy||tear.torn} type="submit" aria-describedby={form.step === creationStep.confirm ? 'opening-generation-notice' : undefined}>
+            {busy ? '正在保存…' : form.step === creationStep.confirm ? '确认并创建存档' : editingReview ? '返回确认' : '下一步 →'}
           </button>
         </footer>
       </form>
@@ -606,7 +551,7 @@ export function CreationWizard({
   return (
     <main ref={main} data-profession-view={mobile?(showPreset?'preset':'custom'):undefined}
       className={`creation-page${mobile?' mobile-creation':' desktop-creation'}`}
-      style={{'--tint':mobile?(form.step>=3?creationCityVisual(form).tint:'#c9a961'):tint} as CSSProperties}>
+      style={{'--tint':mobile?(form.step>=creationStep.city?creationCityVisual(form).tint:'#c9a961'):tint} as CSSProperties}>
       {mobile ? <>
         <header className="creation-mobile-bar"><button type="button" disabled={busy} onClick={onExit}>‹ 首页</button><span><small>NEW LIFE</small>空白车票</span>{packs}{topControls}</header><MiniCreationTicket form={form} onPreview={()=>setPreview(true)}/>
         {heading}
@@ -625,7 +570,18 @@ export function CreationWizard({
           {formElement}
         </div>
       </>}
-      {mobile&&preview&&<Dialog title="车票预览" seal="票" mobileVariant="sheet" onClose={()=>setPreview(false)}><FullCreationTicket form={form} stub={<div className="creation-ticket-stub preview-only"><span>STATION 0{form.step} / 05<small>填完第 5 站即可撕票</small></span><i aria-hidden="true"/></div>}/></Dialog>}
+      {mobile&&preview&&<Dialog title="车票预览" seal="票" mobileVariant="sheet" onClose={()=>setPreview(false)}><FullCreationTicket form={form} stub={<div className="creation-ticket-stub preview-only"><span>STATION 0{form.step} / 0{creationSteps.length}<small>填完第 {creationStep.confirm} 站即可撕票</small></span><i aria-hidden="true"/></div>}/></Dialog>}
+      {confirmReset && <Dialog title="清空重填" className="creation-reset-dialog" small feedback="warn" mobileVariant="confirm"
+        onClose={() => setConfirmReset(false)} closeLabel="关闭清空确认">
+        <p>清空所有已填写的创角内容，回到第 1 步？</p>
+        <div className="dialog-actions feedback-dialog-actions">
+          <button type="button" onClick={() => setConfirmReset(false)}>取消</button>
+          <button type="button" onClick={() => {
+            if (onResetDraft?.()) cancelPending();
+            setConfirmReset(false);
+          }}>确认清空</button>
+        </div>
+      </Dialog>}
     </main>
   );
 }

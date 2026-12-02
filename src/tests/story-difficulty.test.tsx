@@ -11,7 +11,7 @@ import type { Settings } from '../ui/settings/model';
 import { STORY_DIFFICULTIES, STORY_DIFFICULTY_IDS, storyDifficulty } from '../ui/settings/storyDifficulty';
 import type { StoryDifficulty } from '../ui/settings/storyDifficulty';
 import { CreationWizard } from '../ui/creation/CreationWizard';
-import { newCreation, selectProfession } from '../ui/creation/model';
+import { creationStep, newCreation } from '../ui/creation/model';
 import { game } from './fixtures/game';
 import { stageContext } from './fixtures/eventStages';
 
@@ -118,32 +118,25 @@ describe('组装：宽松与引入难度前逐字相同', () => {
   });
 });
 
-describe('开局第五步选择难度', () => {
+describe('玩法页选择难度', () => {
   const noop = () => {};
-  function review() {
-    const form = selectProfession(newCreation(), '教师');
-    form.step = 5;
-    form.person = { name: '林岚', age: '29', gender: '女性', appearance: '', personality: '' };
-    return form;
-  }
   const checked = (html: string) => html.match(/<input\b[^>]*name="creation-difficulty"[^>]*>/g)!
     .filter((tag) => tag.includes('checked=""')).map((tag) => /value="([a-z]+)"/.exec(tag)![1]);
 
   it('从未选过难度时默认选中「标准」，三档都可选', () => {
-    const html = renderToStaticMarkup(<CreationWizard form={review()} onChange={noop} onCreate={noop} onExit={noop} busy={false} />);
+    const html = renderToStaticMarkup(<CreationWizard form={newCreation()} onChange={noop} onCreate={noop} onExit={noop} busy={false} />);
     expect(html).toContain('剧情难度');
     expect(html.match(/name="creation-difficulty"/g)).toHaveLength(3);
     expect(checked(html)).toEqual(['standard']);
   });
   it('已在设置里选过时沿用设置里的档位', () => {
     for (const difficulty of STORY_DIFFICULTY_IDS) {
-      const html = renderToStaticMarkup(<CreationWizard form={review()} difficulty={difficulty} onChange={noop} onCreate={noop} onExit={noop} busy={false} />);
+      const html = renderToStaticMarkup(<CreationWizard form={newCreation()} difficulty={difficulty} onChange={noop} onCreate={noop} onExit={noop} busy={false} />);
       expect(checked(html)).toEqual([difficulty]);
     }
   });
   it('其他步骤不显示难度选项', () => {
-    const form = review();
-    form.step = 1;
+    const form = { ...newCreation(), step: creationStep.confirm };
     const html = renderToStaticMarkup(<CreationWizard form={form} onChange={noop} onCreate={noop} onExit={noop} busy={false} />);
     expect(html).not.toContain('creation-difficulty');
   });
