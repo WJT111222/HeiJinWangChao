@@ -10,11 +10,11 @@ import { nestedStoryTag, storyEnvelopeDiagnostic, storySchemaError } from './sto
 import { recoverStoryEnvelope, repairUnclosedTags } from './storyEnvelopeRecovery';
 import { attachFailureDiagnostic, scanStoryTags } from '../ai/failureDiagnostic';
 import type { FailureDiagnostic } from '../ai/failureDiagnostic';
-import { parseStoryGuide } from './storyGuide';
+import { discardedOpeningTimeReason, parseStoryGuide } from './storyGuide';
 import { validateVariableWork } from './variableWork';
 import { validateSceneEventUpdate } from '../../domain/events/scenePermission';
 import { StoryValidationError, storyRuleNames } from '../../domain/storyDiagnostics';
-import { openingTimeFailureReasons, openingTimeBase, storyOpeningWindow } from '../../domain/openingTime';
+import { openingTimeBase, storyOpeningWindow } from '../../domain/openingTime';
 import { StorySchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { VariableResultSchema } from '../../domain/drafts';
@@ -216,12 +216,11 @@ export function parseStoryEnvelope(
     try { storyOpeningWindow(parsed.data.variableGuide); }
     catch (error) {
       if (!(error instanceof StoryValidationError)) throw error;
-      const discarded = rawGuide.trimStart().startsWith('[') && failureRule;
-      const storyRule = discarded === 'guide_json' ? 'opening_json'
-        : discarded && openingTimeFailureReasons.some(rule => rule === discarded) ? discarded : error.diagnostic.storyRule;
-      if (!settings.runtime.useVariableStage)
-        fail(new AiError('time_data', undefined, { ...error.diagnostic, storyRule, storyTag: '变量规划' }));
-      notes.push(`正文未提供合法开局时间，交由变量阶段确立（${storyRuleNames[storyRule]}）。`);
+      const storyRule = discardedOpeningTimeReason(rawGuide, failureRule) ?? error.diagnostic.storyRule;
+      const reason = storyRuleNames[storyRule];
+      notes.push(settings.runtime.useVariableStage
+        ? `正文未提供合法开局时间，交由变量阶段确立（${reason}）。`
+        : `保留正文候选，结算前需确立开局时间（${reason}，${storyRule}）。`);
     }
   }
   if (removedActionLines) notes.push(`已忽略 ${removedActionLines} 条行动选项格式说明行。`);

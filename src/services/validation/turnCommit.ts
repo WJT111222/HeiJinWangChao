@@ -12,7 +12,7 @@ import { validateCommittedTime, timeOutcome, validateTimeCommands } from '../../
 import { openingTimeFailureReasons, variablesChooseOpening } from '../../domain/openingTime';
 import { StoryValidationError } from '../../domain/storyDiagnostics';
 import { attachFailureDiagnostic, type FailureDiagnostic } from '../ai/failureDiagnostic';
-import { parseStoryGuide } from './storyGuide';
+import { discardedOpeningTimeReason, parseStoryGuide } from './storyGuide';
 
 /** Only inspect the effective draft, after the same stage projection used at commit. */
 export function openingSettlementIssue(state: GameState, effective: TurnDraft) {
@@ -26,11 +26,11 @@ export function openingSettlementIssue(state: GameState, effective: TurnDraft) {
     const raw = story.variableGuideRaw;
     // The optional notes parser deliberately drops invalid hint batches. On the Story
     // clock path alone, recover its safe failure category without accepting those hints.
-    const discarded = !useVariables && story.variableGuide.length === 0 && raw?.trim()
-      ? parseStoryGuide(raw).failureRule : undefined;
-    const rule = discarded ?? (error instanceof StoryValidationError ? error.diagnostic.storyRule : undefined);
-    const reason = openingTimeFailureReasons.find(value => value === rule)
-      ?? (rule === 'guide_json' ? 'opening_json' : error.code === 'TIME_PREFLIGHT' ? 'opening_protocol' : 'opening_format');
+    const discarded = !useVariables && story.variableGuide.length === 0 && raw
+      ? discardedOpeningTimeReason(raw, parseStoryGuide(raw).failureRule) : undefined;
+    const rule = error instanceof StoryValidationError ? error.diagnostic.storyRule : undefined;
+    const reason = discarded ?? openingTimeFailureReasons.find(value => value === rule)
+      ?? (error.code === 'TIME_PREFLIGHT' ? 'opening_protocol' : 'opening_format');
     const hasVariableClock = commands.some(command => command.type === 'SetWorldClock');
     const hasStoryClock = Boolean(discarded || story.variableGuide.some(entry => entry.group === 'time' && entry.subjectHint?.startsWith('time:')));
     const diagnostic: NonNullable<FailureDiagnostic['openingTime']> = {
@@ -47,6 +47,12 @@ export function requireOpeningSettlement(state: GameState, effective: TurnDraft)
     attachFailureDiagnostic(issue.error, { phase: 'commit_validation', openingTime: issue.diagnostic });
     throw issue.error;
   }
+}
+
+// 变量关闭时，人物与场外都无法补时。沿用结算诊断，在更改草稿或发出请求前进入原开局恢复流程。
+export function requireStoryOpeningBeforeDownstream(state: GameState, draft: TurnDraft) {
+  if (!draft.useVariableStage && state.openingTimePending)
+    requireOpeningSettlement(state, settlementDraft(draft));
 }
 
 // 提交边界重新验证，不信任持久化 validated；同一事务内仅运行同步纯计算。

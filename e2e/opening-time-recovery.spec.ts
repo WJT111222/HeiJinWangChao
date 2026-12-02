@@ -5,9 +5,12 @@ import { closeWorkflowSheet, openWorkflowDiagnostics, openStageSwitches } from '
 const saveId = 'synthetic-opening-recovery';
 const opening = '2015-07-08T14:00:00+08:00', ending = '2015-07-08T14:02:00+08:00';
 const text = '<正文>林舟走到站台，在雨棚下停住。</正文><短期记忆>林舟来到站台。</短期记忆>';
-const validStory = `${text}<变量规划>${JSON.stringify([{ group: 'time', subjectHint: 'time:opening', observedFact: { startAt: opening, endAt: ending } }])}</变量规划>`;
+function timedStory(startAt: string, endAt: string) {
+  return `${text}<变量规划>${JSON.stringify([{ group: 'time', subjectHint: 'time:opening', observedFact: { startAt, endAt } }])}</变量规划>`;
+}
+const validStory = timedStory(opening, ending);
 
-async function prepare(page: Page, mode?: 'retained' | 'failed' | 'missingBoth') {
+async function prepare(page: Page, mode?: 'retained' | 'failed' | 'missingBoth', invalidStory = text) {
   const calls: string[] = [];
   let missing = mode === undefined || mode === 'missingBoth';
   let missingVariable = mode === 'missingBoth';
@@ -15,7 +18,7 @@ async function prepare(page: Page, mode?: 'retained' | 'failed' | 'missingBoth')
   await page.route('https://opening-recovery.mock.invalid/v1/chat/completions', async route => {
     const { model, messages } = route.request().postDataJSON();
     calls.push(model);
-    const content = model === 'story' ? (missing ? text : validStory)
+    const content = model === 'story' ? (missing ? invalidStory : validStory)
       : missingVariable ? '<thinking>本幕暂未定钟。</thinking><说明></说明><命令></命令>'
       : `<thinking>选定开局时钟。</thinking><说明></说明><命令>\nset worldClock = "${opening}"\nset worldClock = "${ending}"\n</命令>`;
     if (model === 'story') expect(messages.at(-1).content).toContain(mode ? '开局时间只作参考' : '<变量规划>必填');
@@ -33,7 +36,7 @@ async function prepare(page: Page, mode?: 'retained' | 'failed' | 'missingBoth')
     settings.runtime.streamStory = false;
     settings.runtime.useVariableStage = Boolean(mode);
     settings.runtime.useWorldStage = false;
-    settings.runtime.failureAutoRetry = mode === 'missingBoth';
+    settings.runtime.failureAutoRetry = mode === undefined || mode === 'missingBoth';
     settings.runtime.maxAutoRetries = 3;
     const channel = newChannel();
     channel.baseUrl = 'https://opening-recovery.mock.invalid/v1';
@@ -92,40 +95,64 @@ const recovery = (page: Page) => page.getByRole('note', { name: '开局时间恢
 const action = (page: Page) => page.locator('.composer-workflow-action');
 
 async function openReport(page: Page, mobile: boolean) {
+  await openWorkflowDiagnostics(page);
   if (mobile) {
-    const sheet = page.getByRole('dialog', { name: '重试与变更详情', exact: true });
-    await expect(sheet).toBeVisible();
-    await sheet.getByRole('tab', { name: /^运行日志/ }).click();
-  } else await openWorkflowDiagnostics(page);
-  await page.getByRole('button', { name: '上报错误', exact: true }).click();
+    await page.getByRole('button', { name: '重试与变更详情', exact: true }).click();
+    await page.getByRole('dialog', { name: '重试与变更详情', exact: true }).getByRole('tab', { name: /^运行日志/ }).click();
+  }
+  const log = (mobile ? page.getByRole('tabpanel', { name: '运行日志' })
+    : page.getByRole('region', { name: '运行诊断' })).getByTestId('runtime-log');
+  await expect(log.locator('summary')).toContainText('错误 1 条');
+  await log.getByRole('button', { name: '上报错误', exact: true }).click();
   return page.getByRole('dialog', { name: '上报错误', exact: true });
 }
 
-test('缺少开局时间在正文报错，刷新后可重新生成并结算', async ({ page, isMobile }) => {
-  const mock = await prepare(page), before = await stored(page);
-  await action(page).click();
-  await expect.poll(async () => (await stored(page)).draft.stageStatus.story).toBe('failed');
-  const failed = await stored(page);
-  expect(failed.state).toEqual(before.state);
-  expect(failed.draft.story).toBeUndefined();
-  expect(mock.calls).toEqual(['story']);
-  const report = await openReport(page, isMobile);
-  await report.getByText('预览上传内容', { exact: true }).click();
-  const preview = JSON.parse(await report.getByRole('textbox', { name: '上传内容预览' }).inputValue());
-  expect(preview.errors).toEqual([expect.objectContaining({ stage: 'story', code: 'time_data', storyRule: 'opening_missing' })]);
-  expect(preview).not.toHaveProperty('attachments');
-  expect(JSON.stringify(preview)).not.toContain(saveId);
-  expect(JSON.stringify(preview)).not.toContain('走到站台');
-  await page.reload();
-  await expect(action(page)).toHaveAccessibleName('生成开局正文');
-  expect(await stored(page)).toEqual(failed);
-  expect(mock.calls).toEqual(['story']);
-  mock.supplyValidStory();
-  await action(page).click();
-  await expect.poll(async () => (await stored(page)).state.worldClock).toBe(ending);
-  expect((await stored(page)).state.journal).toHaveLength(1);
-  expect(mock.calls).toEqual(['story', 'story']);
-});
+for (const [reason, message, reply] of [
+  ['opening_missing', '开局时间未填写', text],
+  ['opening_format', '日历日期无效', timedStory('2015-02-30T14:00:00+08:00', ending)],
+  ['opening_timezone', '中国标准时间 +08:00', timedStory('2015-07-08T06:00:00Z', ending)],
+  ['opening_reversed', '结束时间早于开始时间', timedStory(ending, opening)],
+] as const) {
+  test(`关闭变量且开启自动重试：${reason} 保留完整正文并只请求一次`, async ({ page, isMobile }) => {
+    const mock = await prepare(page, undefined, reply), before = await stored(page);
+    await action(page).click();
+    await expect(recovery(page)).toContainText(message);
+    await expect(page.getByTestId('story-reader')).toContainText('林舟走到站台，在雨棚下停住。');
+    const blocked = await stored(page);
+    expect(blocked.state).toEqual(before.state);
+    expect(blocked.draft.stageStatus.story).toBe('ready');
+    expect(blocked.draft.story).toMatchObject({ narrative: '林舟走到站台，在雨棚下停住。', summary: '林舟来到站台。' });
+    expect(mock.calls).toEqual(['story']);
+    const report = await openReport(page, isMobile);
+    await report.getByText('预览上传内容', { exact: true }).click();
+    const preview = JSON.parse(await report.getByRole('textbox', { name: '上传内容预览' }).inputValue());
+    expect(preview.errors).toEqual([expect.objectContaining({ stage: 'commit', code: 'time_data', domainRule: 'opening_time_unavailable',
+      diagnostic: expect.objectContaining({ phase: 'commit_validation', openingTime: {
+        pending: true, useVariableStage: false, useWorldStage: false, clockSource: reason === 'opening_missing' ? 'none' : 'story', reason,
+      } }),
+    })]);
+    expect(preview).not.toHaveProperty('attachments');
+    expect(JSON.stringify(preview)).not.toContain(saveId);
+    expect(JSON.stringify(preview)).not.toContain('走到站台');
+    await page.reload();
+    await expect(recovery(page)).toContainText(message);
+    expect(await stored(page)).toEqual(blocked);
+    expect(mock.calls).toEqual(['story']);
+    if (reason === 'opening_missing') {
+      await recovery(page).getByRole('button', { name: '前往变量开关' }).click();
+      await page.locator('#workflow-runtime-switches input[data-stage="variables"]').check();
+      await closeWorkflowSheet(page);
+      await expect(action(page)).toHaveAccessibleName('继续生成主角与现场');
+      expect(mock.calls).toEqual(['story']);
+      await action(page).click();
+      await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(1);
+      const settled = await stored(page);
+      expect(settled.state.worldClock).toBe(ending);
+      expect(settled.state.journal[0].story).toEqual(blocked.draft.story);
+      expect(mock.calls).toEqual(['story', 'variables']);
+    }
+  });
+}
 
 test('关闭 Variables 排除其时钟，重新启用并主动继续时零请求复用', async ({ page }, info) => {
   const mock = await prepare(page, 'retained');

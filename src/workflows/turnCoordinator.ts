@@ -24,7 +24,7 @@ import { canContinueStory, storyPartialVisible } from '../domain/storyContinuati
 import { VariableStage } from './variableStage';
 import { WorldStage } from './worldStage';
 import { planRetry, retryStopError, waitForRetry, extendedStageRetryable, transientStageError } from './stageRetry';
-import { carryFailureDiagnostic, markRetryIssued, noteRetryDecision } from '../services/ai/failureDiagnostic';
+import { carryFailureDiagnostic, markRetryIssued, noteRetryDecision, readFailureDiagnostic } from '../services/ai/failureDiagnostic';
 import type { RetryNotice } from './stageRetry';
 
 export { transientStageError } from './stageRetry';
@@ -240,6 +240,7 @@ export class TurnCoordinator {
             } catch (error) {
               check();
               attempt.stage = undefined;
+              if (error instanceof DataError && readFailureDiagnostic(error)?.openingTime) throw error;
               if (stage === 'story' && input.consent && !input.consent.sent) throw error;
               // StoryStage 已在同一请求依据下保存失败草稿（含世界观来源），这里读取的是保存后的草稿。
               const continuationStops = stage === 'story' && (Boolean(input.consent) || continueStory && error instanceof AiError && error.code !== 'cancelled'

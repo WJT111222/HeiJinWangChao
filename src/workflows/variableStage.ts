@@ -1,3 +1,5 @@
+import { readFailureDiagnostic } from '../services/ai/failureDiagnostic';
+import { requireStoryOpeningBeforeDownstream } from '../services/validation/turnCommit';
 import { projectTurn } from '../domain/turnProjection';
 import { stageResponses } from '../services/ai/stageResponses';
 import { DataError } from '../domain/common';
@@ -78,12 +80,13 @@ export class VariableStage {
       step = 'context';
       requestSnapshot(config, stage, input.vault);
       // 每次手动启动都是显式尝试。正文/输入不变，清除旧变量及其世界依赖。
-      const lease = await this.repository.prepareWorldview(current, true, input.expectedInstance);
-      attempt.check();
       const started = startStageAttempt(current, [stage], {
         useEntityStage: settings.runtime.useEntityStage, useVariableStage: settings.runtime.useVariableStage,
         useWorldStage: settings.runtime.useWorldStage,
       });
+      requireStoryOpeningBeforeDownstream(state, started);
+      const lease = await this.repository.prepareWorldview(current, true, input.expectedInstance);
+      attempt.check();
       if (stage === 'variables' && started.useEntityStage && !started.entities)
         throw new AiError('candidate_conflict');
       step = 'draft_start';
@@ -197,6 +200,9 @@ export class VariableStage {
         throw failure;
       }
     });
-    } catch (error) { throw stageFailure(error, step); }
+    } catch (error) {
+      if (error instanceof DataError && readFailureDiagnostic(error)?.openingTime) throw error;
+      throw stageFailure(error, step);
+    }
   }
 }

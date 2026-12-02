@@ -97,8 +97,11 @@ it.each([true, false])('待定开局的骨架须填写真实时间，变量阶�
     .replace('<正文></正文>', '<正文>林舟走到站台。</正文>').replace('<短期记忆></短期记忆>', '<短期记忆>林舟到站。</短期记忆>');
   expect(skeleton).toContain('[{"group":"time","subjectHint":"time:opening","observedFact":{"startAt":"","endAt":""}}]');
   const parse = (s: string) => parseStoryEnvelope(s, 'opening', settings, 1, true, true);
-  if (useVariableStage) expect(parse(skeleton).notes.join(' ')).toMatch(/交由变量阶段确立.*开局时间未填写/);
-  else expect(() => parse(skeleton)).toThrow(/开局时间未填写/);
+  const unfilled = parse(skeleton);
+  expect(unfilled.story.narrative).toBe('林舟走到站台。');
+  expect(unfilled.notes.join(' ')).toMatch(useVariableStage
+    ? /交由变量阶段确立.*开局时间未填写/
+    : /结算前需确立开局时间.*开局时间未填写.*opening_missing/);
   const filled = skeleton.replace('"startAt":""', '"startAt":"2015-06-01T08:00:00+08:00"').replace('"endAt":""', '"endAt":"2015-06-01T08:03:00+08:00"');
   expect(parse(filled).story.variableGuide[0]).toMatchObject({ group: 'time', subjectHint: 'time:opening' });
 });

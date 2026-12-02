@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import type { StoryRule } from '../../domain/storyDiagnostics';
-import { parseOpeningTimeFact } from '../../domain/openingTime';
+import { openingTimeFailureReasons, parseOpeningTimeFact } from '../../domain/openingTime';
 import { ordinaryGuideGroup, StorySchema, storyGuideReferenceChars, storyGuideReferenceLimit, storyGuideRawLimit } from '../../domain/state';
 import { AiError } from '../ai/errors';
 import { storyFailure, storySchemaError } from './storyDiagnostics';
@@ -211,4 +211,10 @@ export function parseStoryGuide(source: string): {
     if (!(error instanceof AiError)) throw error;
     return { guide: { variableGuideRaw: source, variableGuide: [] }, notes: [], failureRule: error.details?.storyRule };
   }
+}
+
+/** Free-form notes carry no structured opening time. Only an attempted guide array can supply a discarded clock diagnostic. */
+export function discardedOpeningTimeReason(raw: string, failureRule: StoryRule | undefined) {
+  if (!raw.trimStart().startsWith('[')) return undefined;
+  return failureRule === 'guide_json' ? 'opening_json' : openingTimeFailureReasons.find(rule => rule === failureRule);
 }

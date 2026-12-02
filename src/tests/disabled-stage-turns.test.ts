@@ -14,6 +14,8 @@ import { AiClient } from '../services/ai/client';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
 import { TurnCoordinator } from '../workflows/turnCoordinator';
+import { VariableStage } from '../workflows/variableStage';
+import { WorldStage } from '../workflows/worldStage';
 import { generateAndSettleTurn } from '../workflows/automaticTurn';
 import { buildCreationState, newCreation } from '../ui/creation/model';
 
@@ -84,43 +86,76 @@ const startAt = '2015-06-01T08:00:00+08:00', endAt = '2015-06-01T08:03:00+08:00'
 it.each([
   [noGuide, 'opening_missing', 'none'],
   [story(), 'opening_missing', 'none'],
+  [rawGuide('时间另核。'), 'opening_missing', 'none'],
   [rawGuide('[{"group":"time",'), 'opening_json', 'story'],
   [story([{ ...openingGuide[0], observedFact: '{' }]), 'opening_json', 'story'],
   [story([{ ...openingGuide[0], observedFact: { startAt: '2015-02-30T08:00:00+08:00', endAt } }]), 'opening_format', 'story'],
+  [story([{ ...openingGuide[0], observedFact: { startAt: '2015-06-01T00:00:00Z', endAt } }]), 'opening_timezone', 'story'],
   [story([{ ...openingGuide[0], observedFact: JSON.stringify({ startAt: endAt, endAt: startAt }) }]), 'opening_reversed', 'story'],
   [story([...openingGuide, ...openingGuide]), 'opening_duplicate', 'story'],
-])('新开局在正文拒绝时间问题，旧候选在结算仍受保护 %s / %s；重载不重发、正式事务仍校验', async (reply, reason, clockSource) => {
+])('关闭变量管理，扩展重试开启时仍保存开局正文并诊断时钟 %s / %s', async (reply, reason, clockSource) => {
   const { state, draft } = await seed(true), commit = vi.spyOn(repo, 'commitTurn');
-  const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(json(reply));
-  const failure = await run(runner(transport), draft).catch((error: unknown) => error);
-  expect(failure).toMatchObject({ code: 'time_data', details: { storyRule: reason, storyTag: '变量规划' } });
+  const input = setup();
+  input.settings.runtime.failureAutoRetry = true;
+  input.settings.runtime.maxAutoRetries = 3;
+  const transport = vi.fn<typeof fetch>(async () => json(reply));
+  const failure = await run(runner(transport), draft, input).catch((error: unknown) => error);
+  const saved = (await repo.loadDraft(state.saveId))!;
+  expect(saved).toMatchObject({ story: { narrative: body, summary: '观察行人。' }, stageStatus: { story: 'ready' } });
+  expect(transport.mock.calls.map(([, init]) => JSON.parse(String(init!.body)).model)).toEqual(['story']);
   expect(commit).not.toHaveBeenCalled();
-  expect(transport).toHaveBeenCalledTimes(1);
-  const log = runtimeLogEvent(1, 'story', 'failed', failure);
-  expect(log).toMatchObject({ stage: 'story', code: 'time_data', storyRule: reason });
+  expect(failure).toMatchObject({ code: 'OPENING_TIME' });
   const expected = { phase: 'commit_validation', openingTime: { pending: true, useVariableStage: false, useWorldStage: false, reason, clockSource } };
+  const log = runtimeLogEvent(1, 'commit', 'failed', failure);
+  expect(log.diagnostic).toMatchObject(expected);
   const payload = prepareErrorPayload([log], [], { content: false, reasoning: false })('');
   expect(feedbackSchema.safeParse(payload).success).toBe(true);
+  expect(payload.errors[0].diagnostic).toMatchObject(expected);
   expect(payload).not.toHaveProperty('attachments');
   expect(JSON.stringify(payload)).not.toContain(state.saveId);
   expect(JSON.stringify(payload)).not.toContain(body);
   expect(JSON.stringify(payload)).not.toContain(endAt);
-  const failed = (await repo.loadDraft(state.saveId))!;
-  expect(failed.story).toBeUndefined();
-  // Pre-fix builds could persist this malformed candidate. Its commit-time check must still run.
-  await saveFixtureStory(repo, rerollStory(failed, parseStory(reply, 'opening', setup().settings)), failed.draftRevision);
   const before = await repo.exportRaw(state.saveId);
   expect(before.records).toMatchObject({ turnReceipts: [], turnUndo: [] });
   expect(await repo.load(state.saveId)).toEqual(state);
   repo.close(); repo = await SaveRepository.open('disabled-stages', factory);
-  const saved = (await repo.loadDraft(state.saveId))!;
-  expect(saved).toMatchObject({ story: { narrative: body }, stageStatus: { story: 'ready' } });
+  const restored = (await repo.loadDraft(state.saveId))!;
+  expect(restored).toEqual(saved);
   const noTransport = vi.fn<typeof fetch>();
-  await expect(run(runner(noTransport), saved)).rejects.toMatchObject({ code: 'OPENING_TIME' });
+  await expect(run(runner(noTransport), restored, input)).rejects.toMatchObject({ code: 'OPENING_TIME' });
   expect(noTransport).not.toHaveBeenCalled();
-  const transactionFailure = await repo.commitTurn(request(saved)).catch((error: unknown) => error);
+  const transactionFailure = await repo.commitTurn(request(restored)).catch((error: unknown) => error);
   expect(runtimeLogEvent(2, 'commit', 'failed', transactionFailure).diagnostic).toMatchObject(expected);
   expect(await repo.exportRaw(state.saveId)).toEqual(before);
+});
+
+it.each(['entities', 'world'] as const)('开局独立启用 %s，变量关闭且缺时间时保留正文并等待恢复', async stage => {
+  const { state, draft } = await seed(true);
+  const input = setup(false, stage === 'world');
+  input.settings.runtime.useEntityStage = stage === 'entities';
+  input.settings.runtime.failureAutoRetry = true;
+  input.settings.runtime.maxAutoRetries = 3;
+  input.config.routes.entities = { mode: 'independent', channelId: input.config.channels[0].id, modelId: 'entities' };
+  const transport = vi.fn<typeof fetch>(async (_url, init) => {
+    const model = JSON.parse(String(init!.body)).model;
+    if (model === 'story') return json(noGuide);
+    return json(model === 'entities' ? '<接触者>[]</接触者><thinking>没有新人物。</thinking><说明></说明><命令></命令>' : JSON.stringify(worldResult()));
+  });
+  const failure = await run(runner(transport), draft, input).catch((error: unknown) => error);
+  const diagnostic = { phase: 'commit_validation', openingTime: { reason: 'opening_missing', clockSource: 'none', useVariableStage: false } };
+  expect(runtimeLogEvent(1, stage, 'failed', failure).diagnostic).toMatchObject(diagnostic);
+  const saved = (await repo.loadDraft(state.saveId))!;
+  expect(saved).toMatchObject({ story: { narrative: body }, stageStatus: { story: 'ready', [stage]: 'pending' } });
+  const before = await repo.exportRaw(state.saveId);
+  const client = new AiClient(transport);
+  const manual = stage === 'entities' ? new VariableStage(repo, client, undefined, stage) : new WorldStage(repo, client);
+  try {
+    const manualFailure = await manual.generate({ ...input, draft: saved }).catch((error: unknown) => error);
+    expect(runtimeLogEvent(2, stage, 'failed', manualFailure).diagnostic).toMatchObject(diagnostic);
+  } finally { manual.dispose(); }
+  expect(transport.mock.calls.map(([, init]) => JSON.parse(String(init!.body)).model)).toEqual(['story']);
+  expect(await repo.exportRaw(state.saveId)).toEqual(before);
+  expect(await repo.load(state.saveId)).toEqual(state);
 });
 
 it('切换为纯小说独立重验时间；重新启用 Variables 时零请求复用未被删除的候选', async () => {
