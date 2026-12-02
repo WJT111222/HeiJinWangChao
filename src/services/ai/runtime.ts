@@ -306,7 +306,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       completeTransport = false;
     else if (finishReason === 'stop' && terminalEvidence === 'done')
       completeTransport = true;
-    try { return parseStoryEnvelope(responseText, captured.mode, captured.settings, writing?.source === 'native' ? writing.min : null, completeTransport); }
+    try { return parseStoryEnvelope(responseText, captured.mode, captured.settings, writing?.source === 'native' ? writing.min : null, completeTransport, captured.state.openingTimePending); }
     catch (error) {
       // Genuine missing tail/body retains the established partial/continuation path.
       // Complete but invalid content keeps its precise strict validation error.

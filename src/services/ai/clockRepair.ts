@@ -1,3 +1,4 @@
+import { storyOpeningStartId } from '../../domain/openingTime';
 import { historicalPerspective, timeOutcome } from '../../domain/timePreflight';
 import { GameTimeSchema } from '../../domain/common';
 import type { TurnDraft } from '../../domain/drafts';
@@ -37,7 +38,11 @@ async function validateReplacement(error: InvalidClockCandidate, time: string, s
 
 export async function parseSceneWithClockRepair(text: string, context: ClockRepairContext) {
   const { state, draft, settings, snapshot, client, secrets, signal, budgetAvailable, generation } = context;
-  try { return { result: await parsePartialVariables(text, state, draft) }; }
+  try {
+    const result = await parsePartialVariables(text, state, draft);
+    const reused = result.commands.some(c => c.type === 'SetWorldClock' && c.commandId === storyOpeningStartId(draft.storyRevision));
+    return { result, ...(reused ? { notes: ['复用正文开局时间'] } : {}) };
+  }
   catch (error) {
     if (!(error instanceof InvalidClockCandidate) || !error.unique || draft.turnKind !== 'regular' || !draft.story ||
         draft.story.variableGuideRawTruncated || typeof error.statement.value !== 'string') throw error;

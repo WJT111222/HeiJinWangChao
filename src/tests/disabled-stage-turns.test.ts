@@ -1,9 +1,14 @@
 import { sceneWorldSettings as defaultSettings, sceneWorldDraft as createTurnDraft } from './fixtures/stageScope';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { parseStory } from '../services/validation/aiOutputs';
 import { configureTurnStages, rerollStory } from '../domain/drafts';
 import type { TurnDraft } from '../domain/drafts';
 import { completeTurnDraft, settlementDraft } from '../domain/turnCommit';
+import { projectTurn } from '../domain/turnProjection';
+import { needsOpeningStoryReroll } from '../domain/openingTime';
+import { systemShopBasis } from '../domain/systemFlow/shop';
+import { createSystemConfig } from '../domain/systemFlow/templates';
 import { openingSettlementIssue } from '../services/validation/turnCommit';
 import { runtimeLogEvent } from '../ui/game/runtimeLog';
 import { prepareErrorPayload } from '../services/feedback/report';
@@ -13,6 +18,8 @@ import { AiClient } from '../services/ai/client';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
 import { TurnCoordinator } from '../workflows/turnCoordinator';
+import { VariableStage } from '../workflows/variableStage';
+import { WorldStage } from '../workflows/worldStage';
 import { generateAndSettleTurn } from '../workflows/automaticTurn';
 import { buildCreationState, newCreation } from '../ui/creation/model';
 
@@ -83,23 +90,31 @@ const startAt = '2015-06-01T08:00:00+08:00', endAt = '2015-06-01T08:03:00+08:00'
 it.each([
   [noGuide, 'opening_missing', 'none'],
   [story(), 'opening_missing', 'none'],
+  [rawGuide('时间另核。'), 'opening_missing', 'none'],
   [rawGuide('[{"group":"time",'), 'opening_json', 'story'],
   [story([{ ...openingGuide[0], observedFact: '{' }]), 'opening_json', 'story'],
   [story([{ ...openingGuide[0], observedFact: { startAt: '2015-02-30T08:00:00+08:00', endAt } }]), 'opening_format', 'story'],
+  [story([{ ...openingGuide[0], observedFact: { startAt: '2015-06-01T00:00:00Z', endAt } }]), 'opening_timezone', 'story'],
   [story([{ ...openingGuide[0], observedFact: JSON.stringify({ startAt: endAt, endAt: startAt }) }]), 'opening_reversed', 'story'],
   [story([...openingGuide, ...openingGuide]), 'opening_duplicate', 'story'],
-])('纯小说开局保留正文，拦截时间问题 %s / %s；重载不重发、正式事务仍校验', async (reply, reason, clockSource) => {
+])('关闭变量管理，扩展重试开启时仍保存开局正文并诊断时钟 %s / %s', async (reply, reason, clockSource) => {
   const { state, draft } = await seed(true), commit = vi.spyOn(repo, 'commitTurn');
-  const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(json(reply));
-  const failure = await run(runner(transport), draft).catch((error: unknown) => error);
-  expect(failure).toMatchObject({ code: 'OPENING_TIME' });
+  const input = setup();
+  input.settings.runtime.failureAutoRetry = true;
+  input.settings.runtime.maxAutoRetries = 3;
+  const transport = vi.fn<typeof fetch>(async () => json(reply));
+  const failure = await run(runner(transport), draft, input).catch((error: unknown) => error);
+  const saved = (await repo.loadDraft(state.saveId))!;
+  expect(saved).toMatchObject({ story: { narrative: body, summary: '观察行人。' }, stageStatus: { story: 'ready' } });
+  expect(transport.mock.calls.map(([, init]) => JSON.parse(String(init!.body)).model)).toEqual(['story']);
   expect(commit).not.toHaveBeenCalled();
-  expect(transport).toHaveBeenCalledTimes(1);
+  expect(failure).toMatchObject({ code: 'OPENING_TIME' });
   const expected = { phase: 'commit_validation', openingTime: { pending: true, useVariableStage: false, useWorldStage: false, reason, clockSource } };
   const log = runtimeLogEvent(1, 'commit', 'failed', failure);
-  expect(log).toMatchObject({ stage: 'commit', code: 'time_data', domainRule: 'opening_time_unavailable', variableStep: 'commit', diagnostic: expected });
-  const payload = prepareErrorPayload([log], [], { content: true, reasoning: true })('');
+  expect(log.diagnostic).toMatchObject(expected);
+  const payload = prepareErrorPayload([log], [], { content: false, reasoning: false })('');
   expect(feedbackSchema.safeParse(payload).success).toBe(true);
+  expect(payload.errors[0].diagnostic).toMatchObject(expected);
   expect(payload).not.toHaveProperty('attachments');
   expect(JSON.stringify(payload)).not.toContain(state.saveId);
   expect(JSON.stringify(payload)).not.toContain(body);
@@ -108,22 +123,112 @@ it.each([
   expect(before.records).toMatchObject({ turnReceipts: [], turnUndo: [] });
   expect(await repo.load(state.saveId)).toEqual(state);
   repo.close(); repo = await SaveRepository.open('disabled-stages', factory);
-  const saved = (await repo.loadDraft(state.saveId))!;
-  expect(saved).toMatchObject({ story: { narrative: body }, stageStatus: { story: 'ready' } });
+  const restored = (await repo.loadDraft(state.saveId))!;
+  expect(restored).toEqual(saved);
   const noTransport = vi.fn<typeof fetch>();
-  await expect(run(runner(noTransport), saved)).rejects.toMatchObject({ code: 'OPENING_TIME' });
+  await expect(run(runner(noTransport), restored, input)).rejects.toMatchObject({ code: 'OPENING_TIME' });
   expect(noTransport).not.toHaveBeenCalled();
-  const transactionFailure = await repo.commitTurn(request(saved)).catch((error: unknown) => error);
+  const transactionFailure = await repo.commitTurn(request(restored)).catch((error: unknown) => error);
   expect(runtimeLogEvent(2, 'commit', 'failed', transactionFailure).diagnostic).toMatchObject(expected);
   expect(await repo.exportRaw(state.saveId)).toEqual(before);
 });
 
+it.each(['entities', 'world'] as const)('开局独立启用 %s，变量关闭且缺时间时保留正文并等待恢复', async stage => {
+  const { state, draft } = await seed(true);
+  const input = setup(false, stage === 'world');
+  input.settings.runtime.useEntityStage = stage === 'entities';
+  input.settings.runtime.failureAutoRetry = true;
+  input.settings.runtime.maxAutoRetries = 3;
+  input.config.routes.entities = { mode: 'independent', channelId: input.config.channels[0].id, modelId: 'entities' };
+  const transport = vi.fn<typeof fetch>(async (_url, init) => {
+    const model = JSON.parse(String(init!.body)).model;
+    if (model === 'story') return json(noGuide);
+    return json(model === 'entities' ? '<接触者>[]</接触者><thinking>没有新人物。</thinking><说明></说明><命令></命令>' : JSON.stringify(worldResult()));
+  });
+  const failure = await run(runner(transport), draft, input).catch((error: unknown) => error);
+  const diagnostic = { phase: 'commit_validation', openingTime: { reason: 'opening_missing', clockSource: 'none', useVariableStage: false } };
+  expect(runtimeLogEvent(1, stage, 'failed', failure).diagnostic).toMatchObject(diagnostic);
+  const saved = (await repo.loadDraft(state.saveId))!;
+  expect(saved).toMatchObject({ story: { narrative: body }, stageStatus: { story: 'ready', [stage]: 'pending' } });
+  const before = await repo.exportRaw(state.saveId);
+  const client = new AiClient(transport);
+  const manual = stage === 'entities' ? new VariableStage(repo, client, undefined, stage) : new WorldStage(repo, client);
+  try {
+    const manualFailure = await manual.generate({ ...input, draft: saved }).catch((error: unknown) => error);
+    expect(runtimeLogEvent(2, stage, 'failed', manualFailure).diagnostic).toMatchObject(diagnostic);
+  } finally { manual.dispose(); }
+  expect(transport.mock.calls.map(([, init]) => JSON.parse(String(init!.body)).model)).toEqual(['story']);
+  expect(await repo.exportRaw(state.saveId)).toEqual(before);
+  expect(await repo.load(state.saveId)).toEqual(state);
+});
+
+it.each(['复用正文时间', '只重试变量', '手动启用变量', '纯小说用正文时间'] as const)('系统流开局已兑换收入：%s，候选预览与正式提交只归正一次', async recovery => {
+  const input = setup(recovery === '复用正文时间' || recovery === '只重试变量');
+  const hasStoryClock = recovery === '复用正文时间' || recovery === '纯小说用正文时间';
+  input.settings.runtime.failureAutoRetry = true;
+  input.settings.runtime.maxAutoRetries = 3;
+  const state = buildCreationState({ ...newCreation(), systemConfig: createSystemConfig('faction'),
+    person: { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' }, profession: '教师' }, input.settings);
+  state.economy.onlineBalance = 500; // 有已知余额的开局允许商城现金发货。
+  await repo.create(state);
+  await repo.saveDraft(createTurnDraft(state.saveId, state.revision, 'shop-opening', 'opening', '', input.settings.runtime.useVariableStage, false), null);
+  const stocked = await repo.updateSystemShop(systemShopBasis(await repo.loadGame(state.saveId)), {
+    kind: 'restock', products: [{ id: 'travel-money', name: '路费', description: '出行补贴', price: 3, delivery: { kind: 'money', amount: 50 } }],
+  }, 'stock');
+  const bought = await repo.updateSystemShop(systemShopBasis(stocked), { kind: 'redeem', productId: 'travel-money' }, 'buy');
+  const [income] = Object.values(bought.state.economy.incomes);
+  expect(bought.state.openingTimePending).toBe(true);
+  expect(bought.state.economy.onlineBalance).toBe(550);
+  expect(bought.state.system!.records).toMatchObject([
+    { operationId: 'stock', at: state.worldClock }, { operationId: 'buy', at: state.worldClock, openingDelivery: { id: income.id } },
+  ]);
+  expect(income.receivedAt).toBe(state.worldClock);
+
+  let supplyVariableClock = false;
+  const calls: string[] = [];
+  const engine = runner(async (_url, init) => {
+    const model = JSON.parse(String(init!.body)).model;
+    calls.push(model);
+    return json(model === 'story' ? (hasStoryClock ? story(openingGuide) : noGuide)
+      : variableReply({ commands: (supplyVariableClock ? [startAt, endAt] : []).map(worldClock => ({ type: 'SetWorldClock', worldClock })) }));
+  });
+  let draft = bought.draft!;
+  if (!hasStoryClock) {
+    await expect(engine.generate({ ...input, draft })).rejects.toMatchObject(recovery === '手动启用变量'
+      ? { code: 'OPENING_TIME' } : { code: 'time_data', details: { domainRule: 'opening_time_unavailable' } });
+    draft = (await repo.loadDraft(state.saveId))!;
+    expect(draft).toMatchObject({ story: { narrative: body }, stageStatus: { story: 'ready' } });
+    if (recovery === '只重试变量') expect(needsOpeningStoryReroll(bought.state, draft)).toBe(true);
+    expect(await repo.load(state.saveId)).toEqual(bought.state);
+    input.settings.runtime.useVariableStage = true;
+    supplyVariableClock = true;
+  }
+  const ready = (await engine.generate({ ...input, draft })).draft;
+  expect(ready.story?.narrative).toBe(body);
+  if (draft.story) expect(ready.story).toEqual(draft.story);
+  const expectedCalls = recovery === '只重试变量' ? ['story', 'variables', 'variables']
+    : recovery === '纯小说用正文时间' ? ['story'] : ['story', 'variables'];
+  expect(calls).toEqual(expectedCalls);
+  const preview = projectTurn(bought.state, ready);
+  expect(await repo.load(state.saveId)).toEqual(bought.state);
+  const committed = await repo.commitTurn(request(ready));
+  expect(committed.state.journal).toMatchObject([{ story: ready.story, scene: { worldClock: startAt } }]);
+  expect(committed.state).toMatchObject({ revision: 1, turnNumber: 1, worldClock: endAt, economy: { onlineBalance: 550 } });
+  expect(committed.state.system).toEqual(preview.system);
+  expect(committed.state.economy).toEqual(preview.economy);
+  expect(committed.state.system!.records.map(r => [r.operationId, r.at])).toEqual([['stock', startAt], ['buy', startAt]]);
+  expect(committed.state.economy.incomes).toEqual({ [income.id]: { ...income, receivedAt: startAt } });
+  expect((await repo.commitTurn(request(ready))).replayed).toBe(true);
+  expect(await repo.load(state.saveId)).toEqual(committed.state);
+});
+
 it('切换为纯小说独立重验时间；重新启用 Variables 时零请求复用未被删除的候选', async () => {
   const { state, draft } = await seed(true);
-  const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(json(noGuide)).mockResolvedValueOnce(json(variableReply({
+  const old = await saveFixtureStory(repo, rerollStory(draft, parseStory(noGuide, 'opening', setup().settings)), draft.draftRevision);
+  const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(json(variableReply({
     commands: [startAt, endAt].map(worldClock => ({ type: 'SetWorldClock', worldClock })),
   })));
-  const generated = await runner(transport).generate({ ...setup(true), draft });
+  const generated = await runner(transport).generate({ ...setup(true), draft: old });
   expect(generated.status).toBe('complete');
   const noTransport = vi.fn<typeof fetch>(), resumed = runner(noTransport);
   await expect(run(resumed, generated.draft)).rejects.toMatchObject({ code: 'OPENING_TIME' });
@@ -136,7 +241,7 @@ it('切换为纯小说独立重验时间；重新启用 Variables 时零请求�
   expect(recovery.state.journal[0].scene?.worldClock).toBe(startAt);
   expect(recovery.state.openingTimePending).toBeUndefined();
   expect(noTransport).not.toHaveBeenCalled();
-  expect(transport).toHaveBeenCalledTimes(2);
+  expect(transport).toHaveBeenCalledTimes(1);
 });
 
 it.each([true, false])('普通回合结构化 time:pause=%s 也不更新纯小说世界；重新开启后恢复三阶段', async pause => {

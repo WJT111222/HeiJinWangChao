@@ -4,6 +4,7 @@ import { createTurnDraft } from '../domain/drafts';
 import { GameStateSchema } from '../domain/state';
 import type { GameState } from '../domain/state';
 import { DataError } from '../domain/common';
+import { storyRuleNames } from '../domain/storyDiagnostics';
 import { pendingOpeningClock } from '../domain/openingTime';
 import { StoryStage, storyError } from '../workflows/storyStage';
 import { SaveRepository } from '../services/storage/saveRepository';
@@ -35,9 +36,10 @@ function route(text: string) {
 function pending() { const state = game(); state.openingTimePending = true; state.worldClock = pendingOpeningClock; return GameStateSchema.parse(state); }
 const startAt = '2015-07-08T09:00:00+08:00', endAt = '2015-07-08T09:01:00+08:00';
 const opening = (value: unknown) => ({ group: 'time', subjectHint: 'time:opening', observedFact: typeof value === 'string' ? value : JSON.stringify(value) });
-async function acceptedNotes(state: GameState, guide: unknown, mode: 'opening' | 'regular' = 'opening') {
+async function acceptedNotes(state: GameState, guide: unknown, mode: 'opening' | 'regular' = 'opening', useVariableStage = true) {
   const text = envelope(guide), r = route(text), before = structuredClone(state);
-  const draft = createTurnDraft(state.saveId, state.revision, 'test-story', mode, '');
+  r.settings.runtime.useVariableStage = useVariableStage;
+  const draft = createTurnDraft(state.saveId, state.revision, 'test-story', mode, '', useVariableStage);
   const response = await runStageRequest({ stage: 'story', mode, state, draft, userInput: '', settings: r.settings }, r.config, r.vault, {}, r.client);
   expect(response.result).toMatchObject({ narrative: '【旁白】主角在街边等候。', variableGuideRaw: JSON.stringify(guide) });
   expect(stageResponses.getSnapshot()[0]).toMatchObject({ status: 'validated', text });
@@ -49,16 +51,26 @@ afterEach(() => { stageResponses.clear(); vi.restoreAllMocks(); });
 
 describe('Story diagnostics through real Composer / client / validation', () => {
   it.each([
-    ['missing', []],
-    ['duplicate', [opening({ startAt, endAt }), opening({ startAt, endAt })]],
-    ['bad JSON', [opening('{隐私材料')]],
-    ['missing date', [opening({ endAt })]],
-    ['bad calendar', [opening({ startAt: '2015-02-30T09:00:00+08:00', endAt })]],
-    ['wrong type', [opening({ startAt: 42, endAt })]],
-    ['timezone', [opening({ startAt: '2015-07-08T01:00:00Z', endAt: '2015-07-08T01:01:00Z' })]],
-    ['reversed', [opening({ startAt: endAt, endAt: startAt })]],
-    ['mixed protocol', [opening({ startAt, endAt }), { group: 'time', subjectHint: 'time:end', observedFact: endAt }]],
-  ] as const)('opening %s', async (_name, guide) => { await acceptedNotes(pending(), guide); });
+    ['opening_missing', []],
+    ['opening_duplicate', [opening({ startAt, endAt }), opening({ startAt, endAt })]],
+    ['opening_json', [opening('{隐私材料')]],
+    ['opening_format', [opening({ endAt })]],
+    ['opening_format', [opening({ startAt: '2015-02-30T09:00:00+08:00', endAt })]],
+    ['opening_format', [opening({ startAt: 42, endAt })]],
+    ['opening_timezone', [opening({ startAt: '2015-07-08T01:00:00Z', endAt: '2015-07-08T01:01:00Z' })]],
+    ['opening_reversed', [opening({ startAt: endAt, endAt: startAt })]],
+    ['opening_protocol', [opening({ startAt, endAt }), { group: 'time', subjectHint: 'time:end', observedFact: endAt }]],
+  ] as const)('opening %s', async (storyRule, guide) => {
+    const state = pending();
+    await acceptedNotes(state, guide, 'opening', false);
+    expect(stageResponses.getSnapshot()[0].notes).toContain(
+      `保留正文候选，结算前需确立开局时间（${storyRuleNames[storyRule]}，${storyRule}）。`,
+    );
+    await acceptedNotes(state, guide);
+    expect(stageResponses.getSnapshot()[0].notes).toContain(
+      `正文未提供合法开局时间，交由变量阶段确立（${storyRuleNames[storyRule]}）。`,
+    );
+  });
 
   it.each([
     ['time_duplicate', [{ group: 'time', subjectHint: 'time:end', observedFact: '2026-10-18T08:01:00+08:00' }, { group: 'time', subjectHint: 'time:pause', observedFact: '2026-10-18T08:02:00+08:00' }]],

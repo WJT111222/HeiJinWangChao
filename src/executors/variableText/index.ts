@@ -5,7 +5,7 @@ import type { DomainCommand } from '../../domain/commands';
 import { CommandDataError, DataError } from '../../domain/common';
 import { validateSceneEventUpdate } from '../../domain/events/scenePermission';
 import { prepareVariableProjection } from '../../domain/turnProjection';
-import { openingTimeBase } from '../../domain/openingTime';
+import { openingTimeBase, storyOpeningStartId } from '../../domain/openingTime';
 import { GameStateSchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { compileVariableCommands } from './compile';
@@ -73,6 +73,10 @@ async function simulateChecked(plan: VariableExecutionPlan, state: GameState,
     }
     if (error instanceof DataError) {
       const diagnostic = aggregateDomainDiagnostic(error);
+      // A borrowed window is only usable if the normal time preflight also accepts it.
+      if (error.code === 'TIME_PREFLIGHT' && state.openingTimePending && checked.value.commands.some(command =>
+        command.type === 'SetWorldClock' && command.commandId === storyOpeningStartId(context.draft.storyRevision)))
+        diagnostic.domainRule = 'opening_time_unavailable';
       const code = ['REVISION_CONFLICT', 'ENTITY_CONFLICT'].includes(error.code) ? 'revision_conflict'
         : ['DUPLICATE_COMMAND', 'COMMAND_CONFLICT', 'DUPLICATE_MEMORY'].includes(error.code) ? 'duplicate_or_conflicting_command'
         : ['UNKNOWN_BALANCE', 'INSUFFICIENT_FUNDS'].includes(error.code) ? 'invalid_amount'

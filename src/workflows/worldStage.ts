@@ -1,3 +1,4 @@
+import { requireStoryOpeningBeforeDownstream } from '../services/validation/turnCommit';
 import { DataError } from '../domain/common';
 import { fingerprint } from '../domain/commands';
 import { startStageAttempt, TurnDraftSchema, WorldResultSchema } from '../domain/drafts';
@@ -65,13 +66,14 @@ export class WorldStage {
       if (!current.story || current.stageStatus.story !== 'ready')
         throw new AiError('configuration');
       requestSnapshot(config, 'world', input.vault);
-      const lease = await this.repository.prepareWorldview(current, true, input.expectedInstance);
-      attempt.check();
       const started = startStageAttempt(current, ['world'], {
         useEntityStage: settings.runtime.useEntityStage,
         useVariableStage: settings.runtime.useVariableStage,
         useWorldStage: true,
       });
+      requireStoryOpeningBeforeDownstream(state, started);
+      const lease = await this.repository.prepareWorldview(current, true, input.expectedInstance);
+      attempt.check();
       if (started.useEntityStage && !started.entities) throw new AiError('candidate_conflict');
       if (started.variables?.validation === 'validated')
         revalidateVariables(state, started);

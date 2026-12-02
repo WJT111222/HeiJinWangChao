@@ -12,10 +12,11 @@ import { nestedStoryTag, storyEnvelopeDiagnostic, storySchemaError } from './sto
 import { recoverStoryEnvelope, repairUnclosedTags } from './storyEnvelopeRecovery';
 import { attachFailureDiagnostic, scanStoryTags } from '../ai/failureDiagnostic';
 import type { FailureDiagnostic } from '../ai/failureDiagnostic';
-import { parseStoryGuide } from './storyGuide';
+import { discardedOpeningTimeReason, parseStoryGuide } from './storyGuide';
 import { validateVariableWork } from './variableWork';
 import { validateSceneEventUpdate } from '../../domain/events/scenePermission';
-import { openingTimeBase } from '../../domain/openingTime';
+import { StoryValidationError, storyRuleNames } from '../../domain/storyDiagnostics';
+import { openingTimeBase, storyOpeningWindow } from '../../domain/openingTime';
 import { StorySchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { VariableResultSchema } from '../../domain/drafts';
@@ -152,7 +153,7 @@ function json(text: string): unknown {
 // 可选项目规划与确定性标签恢复只影响封套解析，原文仍在临时原文视图保留。
 export function parseStoryEnvelope(
   text: string, mode: 'opening' | 'regular', settings: Settings,
-  minimum: number | null = settings.prompts.minNarrativeChars, completeTransport?: boolean,
+  minimum: number | null = settings.prompts.minNarrativeChars, completeTransport?: boolean, openingTimePending = false,
 ) {
   const actions = settings.prompts.actionOptions;
   const pattern = actions
@@ -203,7 +204,8 @@ export function parseStoryEnvelope(
   if (minimum !== null && narrativeChars < minimum)
     fail(new AiError('invalid_output', undefined, { storyRule: 'narrative_short', actualCount: narrativeChars, minimumCount: minimum }));
   const actionOptions = choices?.slice(0, storyActionOptionRange.max);
-  const { notes, guide } = parseStoryGuide(envelope[4] ?? '');
+  const rawGuide = envelope[4] ?? '';
+  const { notes, guide, failureRule } = parseStoryGuide(rawGuide);
   const parsed = StorySchema.safeParse({
     turnKind: mode,
     narrative,
@@ -212,6 +214,17 @@ export function parseStoryEnvelope(
     ...(actions ? { actionOptions } : {}),
   });
   if (!parsed.success) fail(storySchemaError(parsed.error));
+  if (mode === 'opening' && openingTimePending) {
+    try { storyOpeningWindow(parsed.data.variableGuide); }
+    catch (error) {
+      if (!(error instanceof StoryValidationError)) throw error;
+      const storyRule = discardedOpeningTimeReason(rawGuide, failureRule) ?? error.diagnostic.storyRule;
+      const reason = storyRuleNames[storyRule];
+      notes.push(settings.runtime.useVariableStage
+        ? `正文未提供合法开局时间，交由变量阶段确立（${reason}）。`
+        : `保留正文候选，结算前需确立开局时间（${reason}，${storyRule}）。`);
+    }
+  }
   if (removedActionLines) notes.push(`已忽略 ${removedActionLines} 条行动选项格式说明行。`);
   if (repairMatched) notes.push('正文封套已补全明确缺失的闭合标签。');
   return {
