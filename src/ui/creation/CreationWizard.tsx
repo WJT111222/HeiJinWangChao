@@ -34,6 +34,7 @@ const shortSteps = ['玩法', '城市', '主角', '职业', '同伴', '确认'];
 export function CreationWizard({
   form,
   onChange: saveForm,
+  onResetDraft,
   onCreate,
   busy,
   onExit,
@@ -43,6 +44,7 @@ export function CreationWizard({
 }: {
   form: Creation;
   onChange: (form: Creation) => void;
+  onResetDraft?: () => boolean;
   /** 确认创建时带上玩法页选中的剧情难度（全局设置，由调用方写入）。 */
   onCreate: (difficulty: StoryDifficulty) => void;
   busy: boolean;
@@ -53,6 +55,7 @@ export function CreationWizard({
   difficulty?: StoryDifficulty;
 }) {
   const [error, setError] = useState('');
+  const [confirmReset, setConfirmReset] = useState(false);
   const pendingDifficulty = form.pendingDifficulty;
   const difficulty = pendingDifficulty && pendingDifficulty.basedOn === savedDifficulty
     ? pendingDifficulty.selected : savedDifficulty ?? OPENING_STORY_DIFFICULTY;
@@ -73,7 +76,7 @@ export function CreationWizard({
     update();window.visualViewport?.addEventListener('resize',update);window.visualViewport?.addEventListener('scroll',update);return()=>{window.visualViewport?.removeEventListener('resize',update);window.visualViewport?.removeEventListener('scroll',update);};
   },[mobile]);
   useLayoutEffect(()=>{if(mobile&&card.current)card.current.scrollTop=0;},[form.step,mobile]);
-  const { changeForm: onChange, statuses, generate } = useCreationCompletion(form, saveForm, busy, timeoutSeconds);
+  const { changeForm: onChange, statuses, generate, cancelPending } = useCreationCompletion(form, saveForm, busy, timeoutSeconds);
   const change = (patch: Partial<Creation>) => onChange({ ...form, ...patch });
   // 另一标签页或设置面板后来选定的难度优先；确认创建前只编辑本地草稿。
   useEffect(() => {
@@ -96,7 +99,7 @@ export function CreationWizard({
       setError('');
       setDirection(step<form.step?'back':'forward');
       setEditingReview(fromReview);
-      change({ step });
+      change({ step, ...(form.step === creationStep.city && step > form.step && { cityConfirmed: true }) });
     } catch (e) {
       setError(e instanceof Error ? e.message : '请检查填写内容');
     }
@@ -278,7 +281,11 @@ export function CreationWizard({
               <h2>{creationSteps[form.step - 1]}</h2>
             </div>
             {!mobile&&<p className="creation-step-hint">{creationStepHints[form.step - 1]}</p>}
-            <span className="tag">填写内容自动保留</span>
+            <span className="creation-draft-actions">
+              <span className="tag">填写内容自动保留</span>
+              {onResetDraft && <button type="button" className="creation-reset-button" disabled={busy}
+                onClick={() => setConfirmReset(true)}>清空重填</button>}
+            </span>
           </div>
           {error && (
             <p role="alert" className="error">
@@ -322,19 +329,19 @@ export function CreationWizard({
             <div className="city-stage">
               <section>
                 {mobile&&<p className="muted">选择起点，不限制未来的目的地。</p>}
-                <CityCards form={form} mobile={mobile} onPick={city => change({ city })} />
+                <CityCards form={form} mobile={mobile} onPick={city => change({ city, cityConfirmed: true })} />
                 <CityDetail form={form} mobile={mobile}
                   onCustomCity={picked => {
                     const official = officialCityForCode(picked.code);
                     if (official) {
                       // 从自定义选择切到官方城市：与确认文案一致，清掉旧的自定义城市和介绍。
-                      const next = { ...form, city: official, cityIntro: '' };
+                      const next = { ...form, city: official, cityConfirmed: true, cityIntro: '' };
                       delete next.customCity;
                       onChange(next);
                       return;
                     }
                     const same = form.customCity?.id === picked.id;
-                    change({ city: 'custom', customCity: { id: picked.id, name: picked.name, region: cnCityRegion(picked) }, cityIntro: same ? form.cityIntro : '' });
+                    change({ city: 'custom', cityConfirmed: true, customCity: { id: picked.id, name: picked.name, region: cnCityRegion(picked) }, cityIntro: same ? form.cityIntro : '' });
                   }}
                   introField={completionField('city', '城市介绍（可选）', form.cityIntro ?? '', value => change({ cityIntro: value }), mobile ? 4 : 3, {
                     showLabel: true, placeholder: '可以留空：只写城市名也能开局。也可以自己写几句，或点「AI补全」生成约 50～100 字的地域介绍。',
@@ -564,6 +571,17 @@ export function CreationWizard({
         </div>
       </>}
       {mobile&&preview&&<Dialog title="车票预览" seal="票" mobileVariant="sheet" onClose={()=>setPreview(false)}><FullCreationTicket form={form} stub={<div className="creation-ticket-stub preview-only"><span>STATION 0{form.step} / 0{creationSteps.length}<small>填完第 {creationStep.confirm} 站即可撕票</small></span><i aria-hidden="true"/></div>}/></Dialog>}
+      {confirmReset && <Dialog title="清空重填" className="creation-reset-dialog" small feedback="warn" mobileVariant="confirm"
+        onClose={() => setConfirmReset(false)} closeLabel="关闭清空确认">
+        <p>清空所有已填写的创角内容，回到第 1 步？</p>
+        <div className="dialog-actions feedback-dialog-actions">
+          <button type="button" onClick={() => setConfirmReset(false)}>取消</button>
+          <button type="button" onClick={() => {
+            if (onResetDraft?.()) cancelPending();
+            setConfirmReset(false);
+          }}>确认清空</button>
+        </div>
+      </Dialog>}
     </main>
   );
 }

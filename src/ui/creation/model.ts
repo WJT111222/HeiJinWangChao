@@ -39,6 +39,7 @@ const PersonFormSchema = z.strictObject({
 export const creationStep = {
   playMode: 1, city: 2, protagonist: 3, profession: 4, companion: 5, confirm: 6,
 } as const;
+const defaultCity = 'chongqing';
 export const CreationSchema = z.strictObject({
   version: z.literal(2),
   // 难度仍在确认建档时写入全局设置；此前只保留本次表单的选择和依据。
@@ -70,6 +71,7 @@ export const CreationSchema = z.strictObject({
     name: z.string(), description: z.string(), skills: z.string(), longTermImpact: z.string(),
   }).optional(),
   city: z.enum(['chongqing', 'shanghai', 'harbin', 'guangzhou', 'beijing', 'hangzhou', 'changsha', 'sanya', 'custom']),
+  cityConfirmed: z.boolean().optional(),
   customCity: CustomCityChoiceSchema.optional(),
   /** 自定义城市的可选介绍（玩家手填或 AI 补全）；官方城市不使用。草稿不设上限，超长只在城市步骤提示，避免草稿存不下。 */
   cityIntro: z.string().optional(),
@@ -100,7 +102,8 @@ export const CreationDraftSchema = CreationSchema.extend({
     if (version === 1) restoredStep = legacySteps[index.data - 1] ?? creationStep.playMode;
     if (version === 2) restoredStep = index.data;
   }
-  return { ...fields, version: 2, step: restoredStep };
+  // 旧草稿允许跳站；步号不能证明玩家选过默认城市，非默认城市本身可以证明。
+  return { ...fields, version: 2, step: restoredStep, cityConfirmed: fields.cityConfirmed ?? fields.city !== defaultCity };
 });
 export function newCreation(): Creation {
   return {
@@ -118,7 +121,8 @@ export function newCreation(): Creation {
     customProfession: '',
     skills: '',
     skillsSource: 'automatic',
-    city: 'chongqing',
+    city: defaultCity,
+    cityConfirmed: false,
     background: '',
     hasCompanion: false,
     companion: {

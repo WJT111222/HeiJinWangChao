@@ -131,7 +131,7 @@ test('四个独立入口，原样传入已有要求，职业默认与显式技�
   await button(page,backgroundLabel).click();
   await expect(person(page,backgroundLabel)).toHaveValue(backgroundText);
   expect(requests[4].system).toContain('300–500');
-  expect(requests[4].input).toEqual({person:basicInfo,background:'社区长大，扩写到 800 字。',profession:'社区律师',personality:personalityText});
+  expect(requests[4].input).toEqual({person:basicInfo,city:'尚未确定',background:'社区长大，扩写到 800 字。',profession:'社区律师',personality:personalityText});
   await button(page,backgroundLabel).scrollIntoViewIfNeeded();
   await page.screenshot({path:info.outputPath('background.png')});
   await page.reload();
@@ -165,9 +165,8 @@ test('基本资料和补全文本可以留空，随后的姓名、年龄、性�
   await expect(appearances).toHaveValue('');
   await buttonAppearance.click();
   await expect(appearances).toHaveValue(appearanceText);
-  expect(requestBodies).toEqual([{person:{name:'',age:'',gender:''},appearance:''}]);
-
-  const current={name:'',age:'',gender:''};
+  const current={name:'尚未确定',age:'尚未确定',gender:'尚未确定'};
+  expect(requestBodies).toEqual([{person:current,appearance:''}]);
   const changes=[
     ['name','林舟',()=>person(page,'姓名').fill('林舟')],
     ['age','30',()=>person(page,'年龄').fill('30')],
@@ -261,7 +260,9 @@ test('冒险城市设定手填、AI 起草与扩写、清空及刷新恢复', as
   const drafted = '两家物流企业以旧港为中心发展，市监局审查市场准入。';
   await page.route(url+'/**', async route => {
     const body = route.request().postDataJSON(), data = JSON.parse(body.messages.at(-1).content);
-    expect(data.cityName).toBe('重庆'); expect(data.person.name).toBe('林禾');
+    expect(data.cityName).toBe(calls ? '重庆' : '尚未确定');
+    if (!calls) expect(data.cityDescription).toBe('尚未确定');
+    expect(data.person.name).toBe('林禾');
     expect(data.foundation.official.length).toBeGreaterThan(0);
     expect(data.initialScale).toEqual({business:2,gang:0});
     expect(data.action).toBe(['draft','draft','expand','regenerate'][calls]);
@@ -292,6 +293,7 @@ test('冒险城市设定手填、AI 起草与扩写、清空及刷新恢复', as
   await expect(advance).toBeEnabled();
   await button(page,'城市世界观').click(); await expect(page.getByRole('alert')).toBeVisible();
   await expect(city).toHaveValue(''); await expect(advance).toBeEnabled();
+  await page.locator('label.city-card').filter({ has: page.getByRole('radio', { name: '重庆', exact:true }) }).click();
   await button(page,'城市世界观').click(); await expect(city).toHaveValue(drafted+'2');
   await city.fill('手动补入行业协会');
   await button(page,'城市世界观').click(); await expect(city).toHaveValue(drafted+'3');
@@ -381,11 +383,14 @@ test('玩法步骤系统补全只写当前模板，修改数值时丢弃迟到�
     const request = route.request().postDataJSON();
     const input = JSON.parse(request.messages[1].content);
     expect(request.model).toBe('story-creation-mock');
-    expect(input).toMatchObject({ person: { name: '', age: '', gender: '' }, profession: '', config: { templateId: 'checkin' } });
+    expect(input).toMatchObject({ person: { name: '尚未确定', age: '尚未确定', gender: '尚未确定' },
+      city: calls < 2 ? '尚未确定' : '上海', profession: '尚未确定', config: { templateId: 'checkin' } });
     if (++calls === 1) {
       await first;
       await route.fulfill({ json: reply('{"name":"迟到的名称"}') }).catch(() => {});
-    } else await route.fulfill({ json: reply('{"name":"城市邮差","taskRules":{"preference":"在旧街区签到"}}') });
+    } else await route.fulfill({ json: reply(JSON.stringify({
+      name: calls === 2 ? '城市邮差' : '上海邮差', taskRules: { preference: '在旧街区签到' },
+    })) });
   });
   await complete.click();
   await expect.poll(() => calls).toBe(1);
@@ -401,6 +406,15 @@ test('玩法步骤系统补全只写当前模板，修改数值时丢弃迟到�
   await expect(points).toHaveValue('71');
   await expect(person(page, '系统名称')).toHaveValue('城市邮差');
   expect(calls).toBe(2);
+  await next(page);
+  await page.getByRole('radio', { name: '上海', exact:true }).check();
+  await page.getByRole('button',{ name:'上一步', exact:true }).click();
+  await page.reload();
+  await expand.click();
+  expect(calls).toBe(2);
+  await complete.click();
+  await expect(person(page, '系统名称')).toHaveValue('上海邮差');
+  expect(calls).toBe(3);
 });
 
 test('一句话补全自定义规则，刷新可继续编辑，删除数值同时移除对应换算规则', async ({ page }) => {

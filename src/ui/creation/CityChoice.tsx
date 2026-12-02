@@ -44,7 +44,8 @@ export function CityCards({ form, mobile, onPick }: { form: Creation; mobile: bo
     const selected = form.city === id, placeholder = id === 'custom' && !customChoice;
     return <label className={`choice-card city-card ${selected ? 'selected' : ''} ${id === 'custom' ? 'custom' : ''}`} key={id}
       style={{ '--c': city.tint, '--tint': city.tint } as CSSProperties}>
-      <input type="radio" name="city" value={id} checked={selected} onChange={() => onPick(id)} aria-label={id === 'custom' ? '自定义城市' : name} />
+      <input type="radio" name="city" value={id} checked={selected} onChange={() => onPick(id)}
+        onClick={() => { if (selected && !form.cityConfirmed) onPick(id); }} aria-label={id === 'custom' ? '自定义城市' : name} />
       {mobile ? <span className="creation-city-art"><CreationGuilloche city={city} /><span className="creation-city-seal" aria-hidden="true">{selected ? '起点' : city.seal}</span></span>
         : <CityCardArt city={city} selected={selected} placeholder={placeholder} />}
       <small>{label}</small>

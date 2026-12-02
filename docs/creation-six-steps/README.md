@@ -24,3 +24,15 @@
 
 
 对照用例在 [live-text-turn.test.ts](../../src/tests/live-text-turn.test.ts)。在两个干净工作树放置同一份测试，分别指定 `CREATION_COMPARISON_DIR` 运行 `npx vitest run src/tests/live-text-turn.test.ts -t 固定创角输入`，再用 `diff -qr` 比较输出目录。固定时间和随机源仅在本组测试中生效。
+
+## 核心关卡复跑
+
+`npm run test:e2e:core` 包含本页两种开局。定向验收时连续执行以下命令五次，每轮在桌面和手机项目各运行探索与冒险两项，使用本地 Mock，关闭自动重试。
+
+```sh
+for round in 1 2 3 4 5; do
+  npx playwright test e2e/creation-six-steps.spec.ts --grep @core --forbid-only --retries=0 --project=desktop --project=mobile || exit 1
+done
+```
+
+额外运行 `npx playwright test e2e/creation-completion.spec.ts e2e/creation-draft-reset.spec.ts --retries=0`，可检查未选城市时的 AI 补全请求、确认后返回补全、清空后刷新、在途补全失效，以及开局包和正式存档的保留。

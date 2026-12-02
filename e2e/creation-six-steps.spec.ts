@@ -6,7 +6,7 @@ import { waitForCommittedTurn } from './helpers/gameLayout';
 
 const steps = ['玩法', '城市与世界', '主角', '职业与能力', '同伴', '确认与开局'];
 for (const mode of ['exploration', 'adventure'] as const) {
-  test(`六步创角：${mode} 回顾修改后提交原有资料并结算首回合`, async ({ page, isMobile }, info) => {
+  test(`六步创角：${mode} 回顾修改后提交原有资料并结算首回合`, { tag: '@core' }, async ({ page, isMobile }, info) => {
     const adventure = mode === 'adventure';
     const theme = adventure ? 'night' : 'day';
     const mock = await mockSystemModel(page, {

@@ -115,6 +115,7 @@ export function App() {
   useAppearance(settings.display.appearance);
   const [form, setForm] = useState(initial.form);
   const [hasDraft, setHasDraft] = useState(initial.hasDraft);
+  const [creationWizardKey, setCreationWizardKey] = useState(initial.form.saveId);
   const [selected, setSelected] = useState(initial.selected);
   const [loaded, setLoaded] = useState<{
     state: GameState;
@@ -343,6 +344,21 @@ export function App() {
       setError('填写内容暂未保存，刷新可能丢失。请检查浏览器存储空间或权限。');
     }
   }
+  function resetCreationDraft() {
+    if (lock.current) return false;
+    const fresh = newCreation();
+    try {
+      localStorage.removeItem(creationKey);
+    } catch {
+      setError('创角草稿未能清空，请检查浏览器存储权限后重试。');
+      return false;
+    }
+    setForm(fresh);
+    setHasDraft(false);
+    setCreationWizardKey(fresh.saveId);
+    setError('');
+    return true;
+  }
   function saveSettings(next: Settings, base = settings) {
     const latest = readDocument(localStorage, settingsKey, SettingsSchema) ?? settings;
     const merged = mergeSettingsChanges(base, next, latest);
@@ -547,8 +563,10 @@ export function App() {
       {route === '#create' && storageOpenNotice}
       {route === '#create' ? (
         <CreationWizard
+          key={creationWizardKey}
           form={form}
           onChange={changeForm}
+          onResetDraft={resetCreationDraft}
           timeoutSeconds={settings.runtime.timeoutSeconds}
           onCreate={(difficulty) => void create(difficulty)}
           difficulty={settings.prompts.difficulty}

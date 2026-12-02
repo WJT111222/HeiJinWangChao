@@ -21,25 +21,29 @@ const steps: Record<Field, number> = {
   profession: creationStep.profession,
 };
 
-function inputFor(field: Field, form: Creation): CreationCompletionInput | undefined {
+const undetermined = '尚未确定';
+const known = (text: string | undefined) => text?.trim() ? text : undetermined;
+
+export function creationCompletionInput(field: Field, form: Creation): CreationCompletionInput | undefined {
   if (steps[field] !== form.step) return;
   const { name, age, gender, appearance, personality } = form.person;
-  const person = { name, age, gender };
+  const person = { name: known(name), age: known(age), gender: known(gender) };
+  const cityName = form.cityConfirmed ? known(creationCityName(form)) : undetermined;
   switch (field) {
     case 'system':
       return form.systemConfig && { kind: field, person, config: form.systemConfig, ...(form.systemIdea?.trim() ? { idea: form.systemIdea } : {}),
-        city: creationCityName(form), profession: professionName(form), background: form.background };
+        city: cityName, profession: known(professionName(form)), background: known(form.background) };
     case 'worldview':
       if (form.playMode !== 'adventure') return;
-      return { kind: field, action: form.cityWorldview?.trim() ? 'expand' : 'draft', person, cityName: creationCityName(form),
-        cityDescription: form.city === 'custom' ? [form.customCity?.region, form.cityIntro].filter(Boolean).join(' · ') : cities.find(city => city.id === form.city)?.description ?? '',
+      return { kind: field, action: form.cityWorldview?.trim() ? 'expand' : 'draft', person, cityName,
+        cityDescription: cityName === undetermined ? undetermined : form.city === 'custom' ? [form.customCity?.region, form.cityIntro].filter(Boolean).join(' · ') : cities.find(city => city.id === form.city)?.description ?? '',
         era: form.openingTimePending ? '由玩家开局设定决定，默认现代中国' : form.worldClock,
-        profession: professionName(form), background: form.background, opening: form.openingPreference,
+        profession: known(professionName(form)), background: known(form.background), opening: known(form.openingPreference),
         initialScale: form.initialScale,
-        companion: form.hasCompanion ? JSON.stringify(form.companion) : '', brief: form.cityWorldview ?? '' };
+        companion: form.hasCompanion ? JSON.stringify(form.companion) : undetermined, brief: form.cityWorldview ?? '' };
     case 'appearance': return { kind: field, person, appearance };
     case 'personality': return { kind: field, person, personality };
-    case 'background': return { kind: field, person, background: form.background, profession: professionName(form), personality };
+    case 'background': return { kind: field, person, city: cityName, background: form.background, profession: known(professionName(form)), personality: known(personality) };
     case 'city':
       // 绑定城市身份：换城市后旧请求的结果不会写进新城市。
       { const city = form.city === 'custom' ? creationCustomCity(form) : undefined;
@@ -85,7 +89,7 @@ export function useCreationCompletion(
     latest.current = next;
     const invalidated: Field[] = [];
     for (const [field, attempt] of attempts.current) {
-      if (stop || attempt.basis !== basisFor(next, inputFor(field, next))) {
+      if (stop || attempt.basis !== basisFor(next, creationCompletionInput(field, next))) {
         attempt.controller.abort();
         attempts.current.delete(field);
         invalidated.push(field);
@@ -113,14 +117,14 @@ export function useCreationCompletion(
     if (statuses.system && 'error' in statuses.system && next.systemConfig !== latest.current.systemConfig)
       setStatuses(current => ({ ...current, system: undefined }));
     if (statuses.worldview && 'error' in statuses.worldview &&
-        basisFor(latest.current, inputFor('worldview', latest.current)) !== basisFor(next, inputFor('worldview', next)))
+        basisFor(latest.current, creationCompletionInput('worldview', latest.current)) !== basisFor(next, creationCompletionInput('worldview', next)))
       setStatuses(current => ({ ...current, worldview: undefined }));
     invalidate(next);
     saveForm(next);
   }
 
   async function generate(field: Field, regenerate = false) {
-    const input = inputFor(field, latest.current);
+    const input = creationCompletionInput(field, latest.current);
     if (!input || busy || attempts.current.has(field)) return;
     const controller = new AbortController();
     const attempt = { controller, basis: basisFor(latest.current, input) };
@@ -134,7 +138,7 @@ export function useCreationCompletion(
         signal: controller.signal, timeoutSeconds,
       });
       const current = latest.current;
-      if (!isCurrent() || attempt.basis !== basisFor(current, inputFor(field, current))) return;
+      if (!isCurrent() || attempt.basis !== basisFor(current, creationCompletionInput(field, current))) return;
       attempts.current.delete(field);
       if (result.kind === 'profession') changeForm({
         ...current,
@@ -159,5 +163,5 @@ export function useCreationCompletion(
     }
   }
 
-  return { changeForm, generate, statuses };
+  return { changeForm, generate, statuses, cancelPending: () => invalidate(latest.current, true) };
 }

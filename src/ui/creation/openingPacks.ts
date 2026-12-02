@@ -5,7 +5,7 @@ import { readDocument, writeDocument } from '../../services/local/documents';
 
 // Only editable creation data. Runtime identity and the opening clock never enter a pack.
 export const OpeningSettingsSchema = CreationSchema.omit({
-  worldviewConfirmed: true, pendingDifficulty: true, version: true, saveId: true, worldClock: true, openingTimePending: true, step: true,
+  worldviewConfirmed: true, cityConfirmed: true, pendingDifficulty: true, version: true, saveId: true, worldClock: true, openingTimePending: true, step: true,
 });
 export const OpeningPackSchema = z.strictObject({
   version: z.literal(1),
@@ -27,7 +27,7 @@ export function openingSettings(form: Creation) {
 }
 export function applyOpeningPack(pack: OpeningPack): Creation {
   const parsed = OpeningPackSchema.parse(pack);
-  const form = { ...newCreation(), ...parsed.settings, step: creationStep.confirm };
+  const form = { ...newCreation(), ...parsed.settings, step: creationStep.confirm, cityConfirmed: true };
   openingSettings(form);
   return form;
 }

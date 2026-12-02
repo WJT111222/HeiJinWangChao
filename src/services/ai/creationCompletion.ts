@@ -17,7 +17,7 @@ export type CreationCompletionInput = { person: Readonly<{ name: string; age: st
   | { kind: 'system'; idea?: string; config: SystemConfig; city: string; profession: string; background: string }
   | { kind: 'appearance'; appearance: string }
   | { kind: 'personality'; personality: string }
-  | { kind: 'background'; background: string; profession: string; personality: string }
+  | { kind: 'background'; background: string; profession: string; personality: string; city?: string }
   | { kind: 'profession'; profession: string; professionDescription: string; professionSkills: string; professionLongTermImpact: string }
   /** 自定义开局城市的地域介绍；城市身份已由本地行政区划目录确认，模型只写介绍。 */
   | { kind: 'worldview'; initialScale?: OpeningScale; action: 'draft' | 'expand' | 'regenerate'; cityName: string; cityDescription: string; era: string; profession: string; background: string; opening: string; companion: string; brief: string }
