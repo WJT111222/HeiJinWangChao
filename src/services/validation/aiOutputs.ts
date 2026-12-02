@@ -185,8 +185,6 @@ export function parseStoryEnvelope(
     throw error;
   }
   if (!envelope) fail(new AiError('invalid_output', undefined, storyEnvelopeDiagnostic(text, actions)));
-  if (envelope[1] !== undefined && !envelope[1].trim())
-    fail(new AiError('invalid_output', undefined, { storyRule: 'planning_empty', storyTag: 'thinking' }));
   const nested = envelope.slice(1).filter((part): part is string => part !== undefined).map(nestedStoryTag).find(Boolean);
   if (nested) fail(new AiError('invalid_output', undefined, { storyRule: 'tag_nested', storyTag: nested }));
   const planning = envelope[1]?.trim() ?? '';

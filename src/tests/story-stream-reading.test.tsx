@@ -67,7 +67,7 @@ function runner(repo: SaveRepository, transport: typeof fetch) {
   const s = new StoryStage(repo, new AiClient(transport)); stages.push(s); return s;
 }
 
-it('任意标签切点、空规划仍不合法，但直接正文通过正式校验', () => {
+it('任意标签切点均只显示正文，空规划与省略规划的校验结果相同', () => {
   for (const text of [output(), output(''), `<正文>${body}</正文>${tail}`]) {
     for (let i = 0; i <= text.length; i++) {
       const stream = new StoryStream(); stream.push(text.slice(0, i));
@@ -79,14 +79,15 @@ it('任意标签切点、空规划仍不合法，但直接正文通过正式校�
   stream.push('<thinking>实际规划</thinking><正'); expect(stream.bodyStarted).toBe(false);
   expect(stream.planning).toBe('实际规划'); stream.push('文>'); expect(stream.bodyStarted).toBe(true);
   const settings = defaultSettings(); settings.prompts.minNarrativeChars = 1; settings.prompts.actionOptions = false;
-  expect(() => parseStoryEnvelope(output(''), 'opening', settings)).toThrow();
+  expect(parseStoryEnvelope(output(''), 'opening', settings)).toEqual(parseStoryEnvelope(`<正文>${body}</正文>${tail}`, 'opening', settings));
   expect(parseStoryEnvelope(`<正文>${body}</正文>${tail}`, 'opening', settings)).toMatchObject({ planning: '', story: { narrative: body } });
   expect(parseStoryEnvelope(output(), 'opening', settings).story.narrative).toBe(body);
 });
 
 it.each([
   ['仅项目规划', output(), '', true], ['仅公开原生思考', `<正文>${body}</正文>${tail}`, native, true],
-  ['两种思考', output(), native, true], ['空规划且无公开思考', output(''), '', false],
+  ['两种思考', output(), native, true], ['空规划且无公开思考', output(''), '', true],
+  ['空短期记忆', output('').replace('主角等车。', ''), '', false],
   ['没有任何思考', `<正文>${body}</正文>${tail}`, '', true],
 ] as const)('%s：收到正文开标签才清空思考，不改变最终成功/失败', async (_name, text, reasoning, valid) => {
   const a = await fixture(), progress: StoryProgress[] = [], before = await a.repo.loadGame('save-a');

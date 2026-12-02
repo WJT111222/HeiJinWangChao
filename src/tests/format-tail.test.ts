@@ -74,12 +74,11 @@ it('正文模板把说明放在骨架外，填入各区内容后可直接解析'
   expect(tail.slice(tail.indexOf('</行动选项>') + '</行动选项>'.length))
     .toContain(`行动选项写 ${min}～${max} 行，每行一条短行动。`);
   const filled = skeleton
-    .replace('<thinking></thinking>', '<thinking>规划核对场景</thinking>')
     .replace('<正文></正文>', '<正文>一路继续走到街尽头</正文>')
     .replace('<短期记忆></短期记忆>', '<短期记忆>已走到街尽头。</短期记忆>')
     .replace('<行动选项>\n</行动选项>', '<行动选项>查看周围\n继续交谈\n离开房间</行动选项>');
   expect(parseStoryEnvelope(filled, 'regular', settings)).toMatchObject({
-    planning: '规划核对场景',
+    planning: '',
     story: { narrative: '一路继续走到街尽头', variableGuide: [], actionOptions: ['查看周围', '继续交谈', '离开房间'] },
   });
   const noThinking = filled.slice(filled.indexOf('<正文>'));
