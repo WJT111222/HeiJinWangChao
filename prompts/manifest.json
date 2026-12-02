@@ -2894,6 +2894,129 @@
       "category": "planning",
       "contentSha256": "2d7d92f3e55549adfb84be0b8d19da74ecd244175e5a7f1d412109fa1f72bb13",
       "placeholders": []
+    },
+    {
+      "id": "system_flow.opening",
+      "path": "system_flow/opening.md",
+      "title": "系统开局 · 首次绑定",
+      "kind": "prompt",
+      "applicableStages": [
+        "story"
+      ],
+      "modes": [
+        "opening"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 73,
+      "version": "1.0.0",
+      "messageRole": "user",
+      "activation": "system-bound",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 998,
+      "orderGroup": "shared",
+      "reorderable": false,
+      "category": "system_flow",
+      "contentSha256": "23a4da5e0f795d1834526328b923226c97297cb9c9bd73172e88ecee5d081267",
+      "placeholders": []
+    },
+    {
+      "id": "system_flow.story",
+      "path": "system_flow/story.md",
+      "title": "系统正文 · 私下交流",
+      "kind": "prompt",
+      "applicableStages": [
+        "story"
+      ],
+      "modes": [
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 59,
+      "version": "1.0.0",
+      "messageRole": "user",
+      "activation": "system-bound",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 998,
+      "orderGroup": "shared",
+      "reorderable": false,
+      "category": "system_flow",
+      "contentSha256": "9584b57ba2ad69c79820644adf2ea76d0232eccc58f7e78bfcdafac96ada9c79",
+      "placeholders": []
+    },
+    {
+      "id": "system_flow.scene",
+      "path": "system_flow/scene.md",
+      "title": "主角与现场 · 系统结算",
+      "kind": "prompt",
+      "applicableStages": [
+        "variables"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 159,
+      "version": "1.0.0",
+      "messageRole": "user",
+      "activation": "system-bound",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 998,
+      "orderGroup": "shared",
+      "reorderable": false,
+      "category": "system_flow",
+      "contentSha256": "6cb23f9a899355b03e69156374c27fbfd722b5ac0ed204489cedc98f1dddaa42",
+      "placeholders": []
+    },
+    {
+      "id": "system_flow.shop_refresh",
+      "path": "system_flow/shop_refresh.md",
+      "title": "系统商城 · 手动刷新",
+      "kind": "prompt",
+      "applicableStages": [],
+      "modes": [],
+      "toggle": null,
+      "domain": null,
+      "characters": 285,
+      "version": "1.0.0",
+      "messageRole": "system",
+      "activation": "system-shop-action",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 0,
+      "orderGroup": "shared",
+      "reorderable": false,
+      "category": "system_flow",
+      "contentSha256": "c72d6bb1ce8b8b8d97294dc9abe9e953f8fc056d872d8f10160b97616ae4e441",
+      "placeholders": []
+    },
+    {
+      "id": "creation.system",
+      "path": "creation/system.md",
+      "title": "创角系统配置补全",
+      "kind": "prompt",
+      "applicableStages": [],
+      "modes": [],
+      "toggle": null,
+      "domain": null,
+      "characters": 416,
+      "version": "2",
+      "messageRole": "system",
+      "activation": "creation-action",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 560,
+      "orderGroup": "creation",
+      "reorderable": false,
+      "category": "creation",
+      "contentSha256": "a32b878659b2af91b472cbf7d51d7c6701c0d58a3142c4063e3aa764909f5a88",
+      "placeholders": []
     }
   ]
 }

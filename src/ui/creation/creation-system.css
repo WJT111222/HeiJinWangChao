@@ -1,0 +1,67 @@
+.creation-card .creation-system {
+  min-width: 0;
+}
+.creation-system-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: .5rem;
+}
+.creation-card .creation-system-choices label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .65rem .75rem;
+  border: 1px solid var(--cr-line, var(--line));
+  border-radius: .5rem;
+  cursor: pointer;
+}
+.creation-card .creation-system-choices label:has(input:checked) {
+  border-color: var(--gold);
+  color: var(--text);
+}
+.creation-system input[type=radio], .creation-system input[type=checkbox] {
+  width: 1rem;
+  flex: none;
+  accent-color: var(--gold);
+}
+.creation-system-note {
+  margin: .65rem 0;
+  font-size: .85rem;
+  color: var(--muted);
+}
+.creation-system-editor {
+  min-width: 0;
+}
+.creation-system-editor summary {
+  cursor: pointer;
+  padding: .4rem 0;
+  color: var(--gold);
+}
+.creation-card .creation-system-editor fieldset {
+  display: grid;
+  gap: .65rem;
+  margin: .8rem 0;
+  padding: .8rem .95rem;
+  min-width: 0;
+  border: 1px solid var(--cr-line, var(--line));
+  border-radius: .5rem;
+}
+.creation-card .creation-system-editor legend {
+  padding: 0 .35rem;
+}
+.creation-system-sources {
+  display: grid;
+  gap: .4rem;
+}
+.creation-card .creation-system-sources label, .creation-card .creation-system-penalty {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+.creation-card .creation-system-sources label:has(input[type=number]) {
+  display: grid;
+  margin-top: .4rem;
+}
+@media (max-width: 600px) {
+  .creation-system-choices { grid-template-columns: 1fr; }
+}

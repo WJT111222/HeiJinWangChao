@@ -1,3 +1,4 @@
+import { systemLimits, type SystemConfig } from '../../domain/systemFlow/schema';
 import { scaleCountingRule, type OpeningScale } from '../../domain/openingScale';
 import { officialIds } from '../../domain/worldbook/mainWorldbook';
 import { loadMainWorldview } from '../worldbook/mainWorldview';
@@ -12,6 +13,7 @@ import { AiError } from './errors';
 import { channelSnapshot, resolveModelRoute } from './snapshot';
 
 export type CreationCompletionInput = { person: Readonly<{ name: string; age: string; gender: string }> } & (
+  | { kind: 'system'; config: SystemConfig; city: string; profession: string; background: string }
   | { kind: 'appearance'; appearance: string }
   | { kind: 'personality'; personality: string }
   | { kind: 'background'; background: string; profession: string; personality: string }
@@ -28,7 +30,7 @@ const professionResult = z.strictObject({
   professionLongTermImpact: nonempty,
 });
 
-const defaultBudget = { appearance: 2048, personality: 2048, profession: 4096, background: 4096, city: 2048 };
+const defaultBudget = { appearance: 2048, personality: 2048, profession: 4096, background: 4096, city: 2048, system: 4096 };
 function outputBudget(kind: keyof typeof defaultBudget, fields: Record<string, unknown>) {
   const briefs = Object.entries(fields).filter(([key]) => (kind !== 'background' || key === 'background') && (kind !== 'city' || key === 'cityIntro'));
   let characters = 0, skills = 0;
@@ -71,11 +73,13 @@ export async function completeCreation(
   const containsCredential = responseCredentialCheck(config, vault);
   if ([...Object.values(person), ...Object.values(fields)].some(value => typeof value === 'string' && containsCredential(value))) throw new AiError('credentials');
 
+  if (input.kind === 'system' && containsCredential(JSON.stringify(input.config))) throw new AiError('credentials');
   const prompt = await readEffectivePrompt(`creation.${kind}`);
   const view = kind === 'worldview' ? await loadMainWorldview() : undefined;
   const foundation = view ? { official: await Promise.all(officialIds.filter(id => view.official[id]).map(id => readEffectivePrompt(id, view.officialOverrides ?? {}))), books: view.books } : undefined;
   if (options.signal.aborted) throw new AiError('cancelled');
   const payload = kind === 'city' ? fields : { person, ...fields, foundation,
+    ...(kind === 'system' ? { limits: systemLimits } : {}),
     ...(kind === 'worldview' ? { initialScale: input.initialScale ?? {}, scaleCountingRule } : {}) };
   const response = await client.generate(snapshot, [
     ...(prompt.trim() ? [{ role: 'system' as const, content: prompt }] : []),
@@ -83,6 +87,12 @@ export async function completeCreation(
   ], { ...options, stream: false, recordInspection: false });
   const text = response.text.trim();
   if (!text || containsCredential(text)) throw new AiError('invalid_output');
+  if (input.kind === 'system') {
+    const { applySystemCompletion } = await import('./systemCreationCompletion');
+    const completed = applySystemCompletion(text, input.config);
+    if (containsCredential(JSON.stringify(completed))) throw new AiError('invalid_output');
+    return { kind: input.kind, config: completed };
+  }
   if (kind === 'profession') {
     const fields = parseProfession(text);
     if (containsCredential(fields.professionDescription) || containsCredential(fields.professionLongTermImpact)

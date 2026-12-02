@@ -20,10 +20,10 @@ import type { AiTask } from '../../services/ai/configuration';
 import { eventEntryReasonNames, isEventEntryReason, isWorldRule } from '../../services/validation/worldDiagnostics';
 import type { WorldRule } from '../../services/validation/worldDiagnostics';
 
-import { blackbookOperations, blackbookSteps, isBlackbookOperation, type BlackbookOperation } from '../../services/ai/blackbookDiagnostic';
-import { blackbookFailureResponse } from '../../workflows/blackbookDiagnostics';
+import { auxiliaryModelOperations, isAuxiliaryModelOperation, blackbookSteps, isBlackbookOperation, type AuxiliaryModelOperation } from '../../services/ai/blackbookDiagnostic';
+import { auxiliaryFailureResponse } from '../../workflows/auxiliaryModelResponse';
 
-export type RuntimeLogStage = AiTask | BlackbookOperation | 'workflow' | 'commit';
+export type RuntimeLogStage = AiTask | AuxiliaryModelOperation | 'workflow' | 'commit';
 const responseLinks = new WeakMap<RuntimeLogEntry, string>();
 export const runtimeLogResponseId = (entry: RuntimeLogEntry) => responseLinks.get(entry);
 export type RuntimeLogKind = 'started' | 'completed' | 'failed' | 'cancelled';
@@ -76,7 +76,7 @@ export const runtimeStageNames: Record<RuntimeLogStage, string> = {
   workflow: '自动工作流',
   commit: '正式结算',
   memory: '记忆总结',
-  ...blackbookOperations,
+  ...auxiliaryModelOperations,
 };
 
 const diagnosticTypes = new Set<DiagnosticType>([
@@ -116,9 +116,18 @@ export function runtimeLogEvent(
       : `${label}失败`,
   };
   if (kind !== 'failed') return entry;
+  if (stage === 'system-shop-refresh') {
+    const link = auxiliaryFailureResponse(failure);
+    if (link) responseLinks.set(entry, link);
+    const safe = safeAiError(failure), diagnostic = safeFailureDiagnostic(failure);
+    const step = diagnostic?.systemShopStep;
+    const message = step === 'json' ? '商城回包中没有可解析的 JSON。'
+      : step === 'products' ? '商城回包中没有可用的商品。' : safe.message;
+    return Object.assign(entry, { code: safe.code, message, diagnostic, httpStatus: safe.status ?? diagnostic?.httpStatus });
+  }
   if (isBlackbookOperation(stage)) {
     const safe = safeAiError(failure);
-    const id = blackbookFailureResponse(failure);
+    const id = auxiliaryFailureResponse(failure);
     if (id) responseLinks.set(entry, id);
     if (!safeFailureDiagnostic(failure)?.blackbook)
       attachFailureDiagnostic(failure, { blackbook: { step: 'preparation' } });
@@ -200,7 +209,7 @@ export function markRecoveredFailures(entries: readonly RuntimeLogEntry[], compl
   if (completed.kind !== 'completed' || !completed.scope) return entries;
   const completedAt = entries.indexOf(completed);
   return entries.map((entry, index) => {
-    if (isBlackbookOperation(entry.stage)) return entry;
+    if (isAuxiliaryModelOperation(entry.stage)) return entry;
     const retry = entry.diagnostic?.retry;
     if (entry.kind !== 'failed' || !retry?.issued || retry.recovered || !sameLogScope(entry, completed)) return entry;
     if (!(completed.stage === entry.stage || completed.stage === 'workflow' || completed.stage === 'story')) return entry;
@@ -215,9 +224,9 @@ export function markRecoveredFailures(entries: readonly RuntimeLogEntry[], compl
 
 /** Retain session records in memory, but show only this turn's still-relevant events. */
 export function currentRuntimeLogs(entries: readonly RuntimeLogEntry[], scope: RuntimeLogScope) {
-  const scoped = entries.filter(e => e.stage === 'memory' ? e.memorySaveRef === scope.saveRef : e.scope?.saveRef === scope.saveRef && (isBlackbookOperation(e.stage) || e.scope.turnRef === scope.turnRef));
+  const scoped = entries.filter(e => e.stage === 'memory' ? e.memorySaveRef === scope.saveRef : e.scope?.saveRef === scope.saveRef && (isAuxiliaryModelOperation(e.stage) || e.scope.turnRef === scope.turnRef));
   return scoped.filter((entry, index) => {
-    if (entry.kind !== 'failed' || entry.stage === 'memory' || isBlackbookOperation(entry.stage) || entry.retained) return true;
+    if (entry.kind !== 'failed' || entry.stage === 'memory' || isAuxiliaryModelOperation(entry.stage) || entry.retained) return true;
     return !scoped.slice(index + 1).some(later => later.kind === 'completed' &&
       (later.stage === entry.stage || later.stage === 'workflow' || later.stage === 'story'));
   });

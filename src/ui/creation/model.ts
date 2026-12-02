@@ -1,3 +1,5 @@
+import { SystemDraftConfigSchema } from '../../domain/systemFlow/schema';
+import { createSystemConfig, initializeSystem } from '../../domain/systemFlow/templates';
 import { OpeningScaleSchema } from '../../domain/openingScale';
 import { z } from 'zod';
 import { pendingOpeningClock } from '../../domain/openingTime';
@@ -35,6 +37,7 @@ const PersonFormSchema = z.strictObject({
 export const CreationSchema = z.strictObject({
   version: z.literal(1),
   playMode: z.enum(['exploration', 'adventure']).optional(),
+  systemConfig: SystemDraftConfigSchema.optional(),
   cityWorldview: z.string().optional(),
   initialScale: OpeningScaleSchema.optional(),
   worldviewConfirmed: z.boolean().optional(),
@@ -263,6 +266,9 @@ export function buildCreationState(form: Creation, settings: Settings) {
   });
   return GameStateSchema.parse({
     ...state,
+    ...(form.systemConfig ? { system: initializeSystem({ ...form.systemConfig,
+      name: form.systemConfig.name.trim() || createSystemConfig(form.systemConfig.templateId).name,
+    }) } : {}),
     playMode: form.playMode === 'adventure'
       ? { kind: 'adventure', cityWorldview: form.cityWorldview ?? '', ...(form.initialScale && Object.keys(form.initialScale).length ? { initialScale: form.initialScale } : {}) }
       : { kind: 'exploration' },

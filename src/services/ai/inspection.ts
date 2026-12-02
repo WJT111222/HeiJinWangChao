@@ -12,7 +12,7 @@ import { cancelBudgetAnalyses } from '../../prompts/budgetAnalysis';
 export interface InspectionScope {
   /** Joins the temporary response by exact request, without storing response values here. */
   responseId?: string;
-  kind: 'stage' | 'memory' | 'blackbook';
+  kind: 'stage' | 'memory' | 'blackbook' | 'system-shop';
   memoryTask?: string;
   bookOperation?: import('./blackbookDiagnostic').BlackbookOperation;
   mode: 'opening' | 'regular';

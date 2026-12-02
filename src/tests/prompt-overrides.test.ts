@@ -3,6 +3,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { projectTurn } from '../domain/turnProjection';
 import { selectVariableDomains } from '../prompts/variableDomains';
 import { selectWorldDomains } from '../prompts/worldDomains';
+import { createSystemConfig } from '../domain/systemFlow/templates';
 import { completeCreation } from '../services/ai/creationCompletion';
 import { privateChatMessages } from '../workflows/phoneChat';
 import { prepareTheater, theaterMessages } from '../workflows/theater';
@@ -149,6 +150,24 @@ it('独立创角请求发送玩家原文，空覆盖只省略该模块', async (
   }
   expect(rows[0][0].content).toBe(await readPromptResource('creation.appearance'));
   expect(rows[1]).toEqual([{ role:'system',content:custom }, rows[0][1]]);
+  expect(rows[2]).toEqual(rows[0].slice(1));
+});
+
+it('独立系统创角补全使用 V2 当前模块，空覆盖只保留表单输入', async () => {
+  const { config, vault } = settings();
+  const rows: { role: string; content: string }[][] = [];
+  const client = new AiClient(async (_url, request) => {
+    rows.push(JSON.parse(String(request?.body)).messages);
+    return Response.json({ choices: [{ message: { content: '{"personality":"爽快的向导"}' }, finish_reason: 'stop' }] });
+  });
+  const input = { kind:'system' as const, person:{ name:'沈砚', age:'30', gender:'男' }, config:createSystemConfig('checkin'),
+    city:'重庆', profession:'修复师', background:'' };
+  for (const text of [undefined, custom, '']) {
+    savePromptOverrides(text === undefined ? {} : { 'creation.system': text });
+    await completeCreation(input, config, vault, { signal:new AbortController().signal }, client);
+  }
+  expect(rows[0][0].content).toBe(await readPromptResource('creation.system'));
+  expect(rows[1]).toEqual([{ role:'system', content:custom }, rows[0][1]]);
   expect(rows[2]).toEqual(rows[0].slice(1));
 });
 

@@ -9,6 +9,7 @@ import { promptManifest } from '../prompts/manifest';
 import { readPromptResource } from '../prompts/loader';
 import { moduleActivation } from '../prompts/selection';
 import sourceLock from '../../prompts/sources.lock.json';
+import { createSystemConfig } from '../domain/systemFlow/templates';
 import { defaultSettings } from '../ui/settings/model';
 
 const validJob = {
@@ -183,4 +184,49 @@ it('只拆文字补全的外层围栏，保留段落，仍拒绝 JSON 与空结�
     await expect(run(input)).rejects.toMatchObject({code:'invalid_output'});
     expect(transport).toHaveBeenCalledTimes(1);
   }
+});
+
+describe('系统创角补全沿用已有独立请求', () => {
+  const config = createSystemConfig('faction');
+  const input: CreationCompletionInput = { kind: 'system', person, config, city: '北京', profession: '律师', background: '' };
+  it('同一次请求填写三层可编辑字段，模板身份、发货与数值范围由程序保留', async () => {
+    const fixture = setup(fence(JSON.stringify({
+      name: '春秤', personality: '谨慎的账房', restrictions: '只在主角心中说话',
+      taskRules: { preference: '经营旧书生意', maxActive: 2, penaltyEnabled: false }, rewardCaps: { money: 12500 },
+      pointSources: [{ kind: 'stat', statId: 'influence', unitsPerPoint: 3 }],
+      stats: [{ id: 'points', min: -999, max: 99999999, value: 17 }, { id: 'forged', value: 1 }],
+      templateId: 'checkin', shop: { products: ['未进货的商品'] },
+    })));
+    const result = await fixture.run(input);
+    expect(result).toMatchObject({ kind: 'system', config: {
+      ...config, name: '春秤', personality: '谨慎的账房', restrictions: '只在主角心中说话',
+      taskRules: { ...config.taskRules, preference: '经营旧书生意', maxActive: 2, penaltyEnabled: false },
+      rewardCaps: { ...config.rewardCaps, money: 12500 }, pointSources: [{ kind: 'stat', statId: 'influence', unitsPerPoint: 3 }],
+      stats: config.stats.map(stat => stat.id === 'points' ? { ...stat, value: 17 } : stat),
+    } });
+    expect(result.config).not.toHaveProperty('shop');
+    expect(fixture.transport).toHaveBeenCalledTimes(1);
+    expect(fixture.sent()).toMatchObject({ model: 'explicit-story', stream: false });
+    expect(JSON.parse(fixture.sent().messages[1].content)).toMatchObject({ person, config, city: '北京' });
+    expect(config).toEqual(createSystemConfig('faction'));
+  });
+  it('只补全人格时保留玩家尚未填完的系统名', async () => {
+    const fixture = setup(JSON.stringify({ personality: '新的系统人格' }));
+    await expect(fixture.run({ ...input, config: { ...config, name: '' } })).resolves.toMatchObject({
+      kind: 'system', config: { ...config, name: '', personality: '新的系统人格' },
+    });
+  });
+  it.each([
+    { taskRules: { maxActive: 1_000_000 } },
+    { stats: [{ id: 'points', value: -1 }] },
+    { pointSources: [{ kind: 'free-variable' }] },
+    { pointSources: [{ kind: 'periodic', intervalHours: 1, points: 100 }] },
+    { pointSources: [{ kind: 'stat', statId: 'points', unitsPerPoint: 1 }] },
+    { tasks: [{ id: 'extra' }] },
+  ])('无法执行的数值或程序未提供的规则不写进表单 %#', async patch => {
+    const fixture = setup(JSON.stringify(patch));
+    await expect(fixture.run(input)).rejects.toMatchObject({ code: 'invalid_output' });
+    expect(fixture.transport).toHaveBeenCalledTimes(1);
+    expect(config).toEqual(createSystemConfig('faction'));
+  });
 });

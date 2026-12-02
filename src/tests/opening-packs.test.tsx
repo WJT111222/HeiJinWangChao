@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { IDBFactory } from 'fake-indexeddb';
 import { OpeningPackStore, OpeningPackSchema, openingPackPrefix, openingSettings, applyOpeningPack } from '../ui/creation/openingPacks';
-import { newCreation, selectProfession, CreationSchema, creationKey, createProfileSave } from '../ui/creation/model';
+import { newCreation, selectProfession, CreationSchema, creationKey, createProfileSave, buildCreationState } from '../ui/creation/model';
 import { CreationWizard } from '../ui/creation/CreationWizard';
 import { readDocument, writeDocument } from '../services/local/documents';
+import { createSystemConfig, initializeSystem } from '../domain/systemFlow/templates';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { defaultSettings } from '../ui/settings/model';
 
@@ -149,4 +150,39 @@ it('冒险开局包保留手动零、较大目标和原稿，应用后必须重�
   expect(applied.cityWorldview).toBe(form.cityWorldview);
   expect(applied.worldviewConfirmed).toBeFalsy();
   expect(applyOpeningPack(store.save('旧包',base)).initialScale).toBeUndefined();
+});
+
+describe('创角草稿和开局包中的可选系统', () => {
+  it.each(['faction', 'checkin'] as const)('%s 配置读写及首次建档；创建后重试不能替换系统', async templateId => {
+    const storage = new MemoryStorage(), store = new OpeningPackStore(storage), oldForm = packForm();
+    expect(oldForm).not.toHaveProperty('systemConfig');
+    expect(applyOpeningPack(store.save('旧版默认', oldForm))).not.toHaveProperty('systemConfig');
+    const config = createSystemConfig(templateId);
+    config.personality = '  偶尔用一句诗说话。\n保留这句设定。  ';
+    config.rewardCaps.money = 1200;
+    const form = applyOpeningPack(store.save('我的系统', { ...oldForm, systemConfig: config }));
+    expect(form.systemConfig).toEqual(config);
+    expect(form.systemConfig).not.toHaveProperty('tasks');
+    writeDocument(storage, creationKey, CreationSchema, form);
+    const refreshed = readDocument(storage, creationKey, CreationSchema)!;
+    expect(refreshed.systemConfig).toEqual(config);
+    const repo = await SaveRepository.open('creation-system-' + templateId, new IDBFactory());
+    try {
+      const state = await createProfileSave(repo, refreshed, defaultSettings());
+      expect(state.system).toEqual(initializeSystem(config));
+      expect((await createProfileSave(repo, refreshed, defaultSettings())).system).toEqual(state.system);
+      await expect(createProfileSave(repo, { ...refreshed, systemConfig: undefined }, defaultSettings()))
+        .rejects.toMatchObject({ code: 'CREATION_CONFLICT' });
+      expect((await repo.load(refreshed.saveId)).system).toEqual(state.system);
+    } finally { repo.close(); }
+  });
+  it('草稿可以暂时清空名称，开局存档沿用该模板名称；包不导入运行中的任务或库存', () => {
+    const config = createSystemConfig('faction'), form = { ...packForm(), systemConfig: { ...config, name: '' } };
+    expect(CreationSchema.parse(form).systemConfig?.name).toBe('');
+    expect(buildCreationState(form, defaultSettings()).system?.name).toBe(config.name);
+    expect(OpeningPackSchema.safeParse({ version: 1, id: crypto.randomUUID(), name: '非法库存',
+      settings: { ...openingSettings(form), systemConfig: { ...config, shop: { products: [] } } },
+    }).success).toBe(false);
+    expect(buildCreationState(packForm(), defaultSettings())).not.toHaveProperty('system');
+  });
 });

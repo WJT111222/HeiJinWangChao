@@ -105,7 +105,7 @@ export async function validateVariableStatements(ast: readonly ParsedVariableCom
   const compiled = await compileVariableCommands(ast, state, context);
   if (!compiled.ok) throw textExecutionError(compiled.error, 'mapping');
   if (sceneOnly || draft.requestedStages.includes('variables')) {
-    const allowed = new Set(commandsForPhase('scene', draft.turnKind));
+    const allowed = new Set(commandsForPhase('scene', draft.turnKind, false, Boolean(state.system)));
     for (const [index, command] of compiled.value.commands.entries())
       if (!allowed.has(command.type)) {
         const origin = compiled.value.origins[index];

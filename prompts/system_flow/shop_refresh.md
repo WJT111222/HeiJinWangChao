@@ -1,0 +1,1 @@
+系统商城进货。按此系统的人格、限制和当前游戏时间生成一批可兑换的商品，返回 JSON 数组。商品 {id,name,description,price,delivery}。price 为整数积分。delivery 三选一：{kind:"money",amount:分}、{kind:"item",name,quantity:正整数,category?,description?}、{kind:"asset",name,assetKind?:"property"|"vehicle"|"other",value?:分,locationId?,description?}。

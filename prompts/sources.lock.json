@@ -1987,6 +1987,36 @@
         "notes": "开局仍主动建立城市格局，去除以格局齐备为必需结算条件的表述。",
         "sha256": "2d7d92f3e55549adfb84be0b8d19da74ecd244175e5a7f1d412109fa1f72bb13"
       }
+    },
+    "system_flow/opening.md": {
+      "origin": "project",
+      "sourcePath": "prompts/system_flow/opening.md",
+      "sourceSha256": "23a4da5e0f795d1834526328b923226c97297cb9c9bd73172e88ecee5d081267",
+      "treatment": "verbatim"
+    },
+    "system_flow/story.md": {
+      "origin": "project",
+      "sourcePath": "prompts/system_flow/story.md",
+      "sourceSha256": "9584b57ba2ad69c79820644adf2ea76d0232eccc58f7e78bfcdafac96ada9c79",
+      "treatment": "verbatim"
+    },
+    "system_flow/scene.md": {
+      "origin": "project",
+      "sourcePath": "prompts/system_flow/scene.md",
+      "sourceSha256": "6cb23f9a899355b03e69156374c27fbfd722b5ac0ed204489cedc98f1dddaa42",
+      "treatment": "verbatim"
+    },
+    "system_flow/shop_refresh.md": {
+      "origin": "project",
+      "sourcePath": "prompts/system_flow/shop_refresh.md",
+      "sourceSha256": "c72d6bb1ce8b8b8d97294dc9abe9e953f8fc056d872d8f10160b97616ae4e441",
+      "treatment": "verbatim"
+    },
+    "creation/system.md": {
+      "origin": "project",
+      "sourcePath": "prompts/creation/system.md",
+      "sourceSha256": "a32b878659b2af91b472cbf7d51d7c6701c0d58a3142c4063e3aa764909f5a88",
+      "treatment": "verbatim"
     }
   },
   "m5P6": {

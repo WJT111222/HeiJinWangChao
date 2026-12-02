@@ -39,6 +39,8 @@ import type { RawResponseObservation, ResponseDiagnostics } from './responseCont
 import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, classifyUpstreamPayload, diagnosticSecrets, failurePhase, readFailureDiagnostic } from './failureDiagnostic';
 
 export interface RequestOptions {
+  /** A player-authorized single POST must not be replayed on an ambiguous network failure. */
+  singleTransport?: boolean;
   /** One-use dispatch gate for an explicitly confirmed, uncredited Story fragment. */
   confirmedTransmission?: ConfirmedTransmission;
   storyClock?: import('../../presets/tavern/timing').StoryClock;
@@ -350,7 +352,7 @@ export class AiClient {
     const oracle = options.oracleStory && snapshot.stage === 'story';
     let session: LiterarySession | undefined;
     // Theater keeps a single paid transport. A failed direct POST is not replayed through a relay.
-    const relay = theater || snapshot.stage === 'phone' || ((prototype || oracle) && !options.confirmedTransmission) ? { origin: undefined, eligible: false, used: false } : relayAttempt(snapshot.channel.protocol);
+    const relay = options.singleTransport || theater || snapshot.stage === 'phone' || ((prototype || oracle) && !options.confirmedTransmission) ? { origin: undefined, eligible: false, used: false } : relayAttempt(snapshot.channel.protocol);
     const allowOutputLimit = options.validateStoryOutputLimit === true || theater;
     const relayEnabled = relayMode() === 'auto';
     const started = performance.now();

@@ -350,3 +350,47 @@ test('规模改变时旧回包不覆盖新草稿，数量与原稿有差异时�
   expect(playMode).toMatchObject({kind:'adventure',initialScale:{business:0},cityWorldview:'商业势力数量：3家。'});
   expect(attempts).toBe(2);
 });
+
+test('第五步系统补全只写当前模板，修改数值时丢弃迟到回包，刷新保留手工设置', async ({page}) => {
+  await start(page, false);
+  await page.evaluate(async () => {
+    const path = '/src/ui/creation/model.ts', { newCreation, creationKey } = await import(path);
+    const form = newCreation();
+    localStorage.setItem(creationKey, JSON.stringify({ ...form, step: 5, customProfession: '修复师',
+      person: { ...form.person, name: '林禾', age: '28', gender: '女性' } }));
+  });
+  await page.goto('/#create'); await page.reload();
+  const picker = page.getByRole('group', { name: '系统（可选）', exact: true });
+  const expand = picker.getByText('编辑系统设定', { exact: true });
+  const complete = button(page, '系统设定');
+  const points = page.getByRole('spinbutton', { name: '初始积分', exact: true });
+  await expect(picker.getByRole('radio', { name: '不绑定系统' })).toBeChecked();
+  await picker.getByRole('radio', { name: '打卡签到系统' }).check(); await expand.click();
+  let release!: () => void;
+  const first = new Promise<void>(resolve => { release = resolve; });
+  let calls = 0;
+  await page.route(url + '/**', async route => {
+    const request = route.request().postDataJSON();
+    const input = JSON.parse(request.messages[1].content);
+    expect(request.model).toBe('story-creation-mock');
+    expect(input.config.templateId).toBe('checkin');
+    if (++calls === 1) {
+      await first;
+      await route.fulfill({ json: reply('{"name":"迟到的名称"}') }).catch(() => {});
+    } else await route.fulfill({ json: reply('{"name":"城市邮差","taskRules":{"preference":"在旧街区签到"}}') });
+  });
+  await complete.click();
+  await expect.poll(() => calls).toBe(1);
+  await points.fill('71');
+  release();
+  await expect(complete).toBeEnabled();
+  await expect(person(page, '系统名称')).toHaveValue('打卡签到系统');
+  await complete.click();
+  await expect(person(page, '系统名称')).toHaveValue('城市邮差');
+  await expect(picker.getByRole('textbox', { name: '任务偏好', exact: true })).toHaveValue('在旧街区签到');
+  await page.reload();
+  await expect(picker.getByRole('radio', { name: '打卡签到系统' })).toBeChecked(); await expand.click();
+  await expect(points).toHaveValue('71');
+  await expect(person(page, '系统名称')).toHaveValue('城市邮差');
+  expect(calls).toBe(2);
+});

@@ -31,7 +31,7 @@ import { nativeDeliveryId, presetSettingsKey } from '../../presets/settings';
 import { listenForMode } from './TavernAssistant';
 import { captureAssistantSelection } from '../../presets/library';
 import { oracleId } from '../../presets/meowssiah/definition';
-import { PromptAssembly } from './PromptAssembly';
+import { PromptAssembly, shopPromptPreview } from './PromptAssembly';
 import { PromptModuleEditor } from './PromptModuleEditor';
 import './prompt-manager.css';
 
@@ -51,6 +51,7 @@ const categories: Record<string, string> = {
   stage: '阶段模板',
   creation: '创角补全',
   phone: '手机应用',
+  system_flow: '开局系统',
   output: '输出协议',
   variable_group: '变量域',
   memory: '记忆模块',
@@ -63,7 +64,7 @@ const categories: Record<string, string> = {
 const groups = [
   { key: 'core', label: '核心设定', categories: ['identity', 'worldbook', 'shared', 'narrative_core'], note: '身份、世界观和每个阶段都会用到的共享规则' },
   { key: 'writing', label: '写作设定', categories: ['writing'], note: '正文怎么写：人称、风格和几项可开关的写法' },
-  { key: 'flow', label: '流程与输出', categories: ['planning', 'stage', 'output', 'compatibility', 'creation', 'phone'], note: '流程提示词、规划、输出格式及按需操作' },
+  { key: 'flow', label: '流程与输出', categories: ['planning', 'stage', 'output', 'compatibility', 'creation', 'phone', 'system_flow'], note: '流程提示词、规划、输出格式及按需操作' },
   { key: 'variables', label: '变量规则', categories: ['variable_group'], note: '涉及哪类对象，就带上哪组规则' },
   { key: 'memory', label: '记忆', categories: ['memory'], note: '只在记忆维护任务里使用' },
   { key: 'reference', label: '参考资料', categories: ['documentation', 'example', 'reference'], note: '说明文档和示例，不会发给模型' },
@@ -97,6 +98,8 @@ function moduleState(item: PromptModule, prompts: PromptSettings, presetOwnsWrit
   if (item.activation === 'memory-task') return { kind: 'ondemand', label: '记忆任务' };
   if (item.activation === 'protocol-compatibility') return { kind: 'ondemand', label: '兼容时' };
   if (item.activation === 'creation-action') return { kind: 'ondemand', label: '创角补全' };
+  if (item.activation === 'system-bound') return { kind: 'ondemand', label: '已绑定存档' };
+  if (item.activation === 'system-shop-action') return { kind: 'ondemand', label: '刷新商城' };
   if (item.activation === 'phone-action') return { kind: 'ondemand', label: '手动刷新' };
   if (item.activation === 'never') return { kind: 'never', label: '不注入' };
   return { kind: 'always', label: '常驻' };
@@ -122,6 +125,8 @@ function usage(item: PromptModule) {
     'protocol-compatibility': '模型协议需要兼容处理时才会带上。',
     'creation-action': '仅点击对应的创角 AI 补全按钮时使用。',
     'phone-action': '仅点击小黑书刷新时使用。',
+    'system-bound': '仅在已绑定系统的存档，按回合模式和当前阶段加载。',
+    'system-shop-action': '仅在已绑定系统的存档，玩家点击刷新商品时加载。',
     never: '只是参考资料，不会发送给模型。',
   }[item.activation];
 }
@@ -201,6 +206,8 @@ export function PromptInspector({
   const [saves, setSaves] = useState<Awaited<ReturnType<SaveRepository['list']>>>([]);
   const [saveId, setSaveId] = useState(activeSaveId ?? '');
   const [previews, setPreviews] = useState<Partial<Record<AiStage, StagePreview>>>({});
+  const [shopPreview, setShopPreview] = useState<{ saveId: string; result?: Awaited<ReturnType<typeof shopPromptPreview>> }>();
+  const [shopSelected, setShopSelected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState('preview');
   const [requestId, setRequestId] = useState('');
@@ -249,8 +256,10 @@ export function PromptInspector({
       (!(page === 'assembled' ? currentSaveId : saveId) || record.scope.saveId === (page === 'assembled' ? currentSaveId : saveId)),
   );
   const connectionRecords = records.filter((record) => !record.scope);
+  const selectedShop = shopSelected && !!shopPreview && currentSaveId === shopPreview.saveId;
+  const shopRecords = records.filter(record => record.scope?.kind === 'system-shop' && record.scope.saveId === (page === 'assembled' ? currentSaveId : saveId));
   const memoryRecords = records.filter((record) => record.scope?.kind === 'memory' && (!saveId || record.scope.saveId === saveId));
-  const availableRecords = [...stageRecords, ...memoryRecords, ...connectionRecords];
+  const availableRecords = [...stageRecords, ...shopRecords, ...memoryRecords, ...connectionRecords];
   const actual = availableRecords.find((record) => record.id === requestId) ?? stageRecords[0];
   const safe = <T,>(value: T) => redactInspection(value, secrets);
   useEffect(() => {
@@ -312,11 +321,17 @@ export function PromptInspector({
     }
     const ticket = ++generation.current;
     setPreviews({});
+    if (live) setShopPreview(undefined);
     setBusy(true);
     setNotice('正在读取存档并组装预览，不发送模型请求。');
     const captured = structuredClone({ settings: live ? savedSettings : settings, mode, domains, orders, config: configuration() });
     try {
       const { state, draft } = await repository.loadGame(target);
+      if (live && state.system) {
+        const result = await shopPromptPreview(state).catch(() => undefined);
+        if (ticket !== generation.current) return;
+        setShopPreview({ saveId: target, result });
+      }
       const actualMode = draft?.turnKind ?? (state.turnNumber ? 'regular' : 'opening');
       const companionProfile = loadCompanionProfile(localStorage, state);
       const preset = live && captureAssistantSelection();
@@ -363,7 +378,7 @@ export function PromptInspector({
     // Only a new saved basis triggers reassembly; progress and selected stage reuse the result.
   }, [page, currentSaveId, currentRevision, savedSettings, overrides, worldbookRevision, presetOwnsWriting, presetConfiguration]);
   function openRecentRequest() {
-    const record = records.find(item => item.stage === stage && item.scope?.kind === 'stage' && item.scope.saveId === currentSaveId);
+    const record = selectedShop ? shopRecords[0] : records.find(item => item.stage === stage && item.scope?.kind === 'stage' && item.scope.saveId === currentSaveId);
     setSaveId(currentSaveId ?? '');
     if (record?.scope) setMode(record.scope.mode);
     setRequestId(record?.id ?? '');
@@ -622,7 +637,7 @@ export function PromptInspector({
             <p className="pm-chips">
               <span>{groupOf(module).label}</span>
               <span>{module.characters.toLocaleString()} 字</span>
-              <span>{module.applicableStages.map((value) => value === 'theater' ? '小剧场' : stageNames[value]).join(' / ') || (module.activation === 'creation-action' ? '创角' : module.activation === 'phone-action' ? '小黑书' : '不注入')}</span>
+              <span>{module.applicableStages.map((value) => value === 'theater' ? '小剧场' : stageNames[value]).join(' / ') || (module.activation === 'creation-action' ? '创角' : module.activation === 'phone-action' ? '小黑书' : module.activation === 'system-shop-action' ? '系统商城' : '不注入')}</span>
               <span>{currentState?.kind === 'switch' ? '可开关' : currentState?.label}</span>
             </p>
             {variable && (
@@ -711,7 +726,7 @@ export function PromptInspector({
                 </dd>
                 <dt>阶段 / 模式</dt>
                 <dd>
-                  {module.applicableStages.join('、') || (module.activation === 'creation-action' ? '创角' : module.activation === 'phone-action' ? '小黑书' : '非注入')} /{' '}
+                  {module.applicableStages.join('、') || (module.activation === 'creation-action' ? '创角' : module.activation === 'phone-action' ? '小黑书' : module.activation === 'system-shop-action' ? '系统商城' : '非注入')} /{' '}
                   {module.modes.join('、') || '非注入'}
                 </dd>
                 <dt>激活条件</dt>
@@ -744,14 +759,19 @@ export function PromptInspector({
         <div className="pm-pagebar">
           <h4 className="pm-title">完整组装</h4>
           <button type="button" onClick={() => setPage('list')}>模块库</button>
-          <button type="button" onClick={openRecentRequest}>最近实际请求</button>
+          <button type="button" onClick={openRecentRequest} disabled={selectedShop && !shopRecords.length}>最近实际请求</button>
           <button type="button" className="pm-advanced" onClick={() => setPage('advanced')}>高级</button>
         </div>
         <div className="pm-seg pm-stage-tabs" role="group" aria-label="当前组装阶段">
-          {inspectionStages.map(value => <button type="button" key={value} aria-pressed={stage === value} onClick={() => setStage(value)}>{stages[value]}</button>)}
+          {inspectionStages.map(value => <button type="button" key={value} aria-pressed={!selectedShop && stage === value} onClick={() => { setShopSelected(false); setStage(value); }}>{stages[value]}</button>)}
+          {shopPreview && shopPreview.saveId === currentSaveId && <button type="button" aria-pressed={selectedShop} onClick={() => setShopSelected(true)}>商城刷新</button>}
         </div>
         <p className="pm-sub">当前存档 · 本地组装，尚未发送</p>
-        {busy ? <p role="status">正在组装当前存档…</p> : preview?.ok
+        {busy ? <p role="status">正在组装当前存档…</p> : selectedShop && shopPreview
+          ? shopPreview.result
+            ? <PromptAssembly result={shopPreview.result} onEdit={id => void edit(id)} onCopy={copy} />
+            : <p role="status">无法读取商城刷新提示词。</p>
+          : preview?.ok
           ? <PromptAssembly result={preview} onEdit={id => void edit(id)} onLongTerm={onOpenPlayerInstructions} onCopy={copy} />
           : <p role="status">{preview?.reason ?? (notice || '正在读取当前存档…')}</p>}
         {notice && /复制/u.test(notice) && <p role="status">{notice}</p>}
@@ -993,7 +1013,7 @@ export function PromptInspector({
                   只记录客户端真实发送尝试的脱敏副本，不代表服务已收到或游戏已结算。最多保留本会话内存中的
                   12 条，刷新即清空。
                 </p>
-                {!stageRecords.length && (
+                {!stageRecords.length && actual?.scope?.kind !== 'system-shop' && (
                   <p className="notice">
                     此阶段/模式没有实际请求快照。正文、变量和世界支持手动生成；不会用组装预览冒充发送。
                   </p>
@@ -1009,7 +1029,7 @@ export function PromptInspector({
                     {availableRecords.map((record) => (
                       <option key={record.id} value={record.id}>
                         {record.scope
-                          ? record.scope.kind === 'memory' ? `记忆维护 ${record.scope.memoryTask}` : `${record.scope.mode} ${record.stage === 'imagePrompt' ? '生图提示词' : record.stage === 'theater' ? '小剧场' : record.stage === 'phone' ? '手机私聊' : stages[record.stage]}`
+                          ? record.scope.kind === 'system-shop' ? '系统商城刷新' : record.scope.kind === 'memory' ? `记忆维护 ${record.scope.memoryTask}` : `${record.scope.mode} ${record.stage === 'imagePrompt' ? '生图提示词' : record.stage === 'theater' ? '小剧场' : record.stage === 'phone' ? '手机私聊' : stages[record.stage]}`
                           : '连接测试（非游戏阶段）'}{' '}
                         · {record.createdAt} · {record.status}
                       </option>
@@ -1033,7 +1053,7 @@ export function PromptInspector({
                     </p>
                     <p>
                       {actual.scope
-                        ? actual.scope.kind === 'memory' ? `记忆维护 / ${actual.scope.memoryTask} / 存档版本 ${actual.scope.revision}` : `${actual.scope.mode} / ${actual.stage === 'imagePrompt' ? '生图提示词' : actual.stage === 'theater' ? '小剧场' : actual.stage === 'phone' ? '手机私聊' : stages[actual.stage]} / 存档版本 ${actual.scope.revision}`
+                        ? actual.scope.kind === 'system-shop' ? `系统商城刷新 / 存档版本 ${actual.scope.revision}` : actual.scope.kind === 'memory' ? `记忆维护 / ${actual.scope.memoryTask} / 存档版本 ${actual.scope.revision}` : `${actual.scope.mode} / ${actual.stage === 'imagePrompt' ? '生图提示词' : actual.stage === 'theater' ? '小剧场' : actual.stage === 'phone' ? '手机私聊' : stages[actual.stage]} / 存档版本 ${actual.scope.revision}`
                         : '连接测试；没有游戏阶段或模块组装'}
                     </p>
                     <p>

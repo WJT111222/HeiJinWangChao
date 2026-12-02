@@ -1,3 +1,4 @@
+import { isSystemCommandType, systemFlowCommandTypes } from './systemFlow/protocol';
 import type { DomainCommand } from './commands';
 
 import { momentCommandTypes } from './phoneMoments';
@@ -23,7 +24,7 @@ export const stageCommands = {
     'UpdateProtagonist', 'SetEquipment', 'SpendFunds', 'TransferFunds', 'ReceiveIncome',
     'Borrow', 'RepayDebt', 'PurchaseItem', 'PurchaseVehicle', 'PurchaseProperty', 'PurchaseOtherAsset', 'AcquireAsset', 'AcquireItem', 'UpdateItem',
     'LoseItem', 'TransferItem', 'SetWorldClock', 'SetSceneDescription', 'InitializeOpeningState',
-    'UpdateOrganization', 'RecordOrgRelation', 'RecordOrgKnowledge', 'SaveEvent', 'SaveTask',
+    'UpdateOrganization', 'RecordOrgRelation', 'RecordOrgKnowledge', 'SaveEvent', 'SaveTask', ...systemFlowCommandTypes,
   ],
   offscreen: Object.values(offscreenGroups).flat(),
 } as const satisfies Record<string, readonly CommandType[]>;
@@ -35,9 +36,10 @@ export function allowedOffscreenCommand(group: keyof typeof offscreenGroups, typ
 
 export type VariablePhase = keyof typeof stageCommands;
 
-export function commandsForPhase(phase: VariablePhase, mode: 'opening' | 'regular', historical = false) {
+export function commandsForPhase(phase: VariablePhase, mode: 'opening' | 'regular', historical = false, systemBound = false) {
   const registered: readonly CommandType[] = stageCommands[phase];
   return registered.filter(type =>
+    (systemBound || !isSystemCommandType(type)) &&
     (!['SchedulePhoneMessage','SeedTopic'].includes(type) || mode === 'regular') &&
     (type !== 'InitializeOpeningState' || mode === 'opening') &&
     (type !== 'RecordHistory' || historical));

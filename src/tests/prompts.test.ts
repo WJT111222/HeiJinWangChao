@@ -1,3 +1,4 @@
+import { isSystemCommandType, systemFlowCommandTypes } from '../domain/systemFlow/protocol';
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -446,8 +447,10 @@ describe('M3-P1 审阅修订与 P2 协议差异记录', () => {
     ).toBe(false);
     const todo = text('docs/OUTPUT_CONTRACT.md');
     expect(todo).toContain('M3-P2 待办');
-    expect(DomainCommandSchema.options).toHaveLength(41);
-    for (const option of DomainCommandSchema.options)
+    const baseCommands = DomainCommandSchema.options.filter(option => !isSystemCommandType(option.shape.type.value));
+    expect(baseCommands).toHaveLength(41);
+    expect(DomainCommandSchema.options).toHaveLength(baseCommands.length + systemFlowCommandTypes.length);
+    for (const option of baseCommands)
       expect(todo).toContain(option.shape.type.value);
     for (const required of [
       'group/entityId/payload',

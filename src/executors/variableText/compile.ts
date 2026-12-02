@@ -17,6 +17,7 @@ import { variableCommandsForTurn } from '../../domain/turnProjection';
 import type { ParsedVariableCommand } from '../../parsers/variableText';
 import { compileTransaction } from './transactions';
 import { compileEntity, memoryInputSchema, orgKnowledgeInputSchema, textInputSchema as textValue } from './entities';
+import { compileSystemOperation } from './systemFlow';
 import { validateAst } from './ast';
 import { digest, ExecutionContextSchema, failed } from './model';
 import { diagnosticForRule, diagnosticForSchema } from './diagnostics';
@@ -155,6 +156,7 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     const sceneEvent=command.path.nodes.length===3 && root.name==='events' && node?.kind==='id' && field?.kind==='field'&&field.name==='sceneState';
     const orgKnown=command.path.nodes.length===3 && root.name==='organizations' && node?.kind==='id' && field?.kind==='field'&&field.name==='protagonistKnown';
     const transaction = await compileSourceOperation(command, values, base, quantities, prior, common, context.expectedRevision)
+      ?? compileSystemOperation(command, common, Boolean(base.system) && context.phase !== 'entities')
       ?? compileTransaction(command, common, context.expectedRevision)
       ?? compileEntity(command, common, context.expectedRevision, node?.kind === 'id' ? npcIdentities.get(node.id) : undefined);
     if (command.path.nodes.length === 2 && root.name === 'opening' && node?.kind === 'field' && node.name === 'initialState') {
