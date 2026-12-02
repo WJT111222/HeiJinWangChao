@@ -14,7 +14,7 @@ import type { DiagnosticType, DiagnosticRule } from '../../executors/variableTex
 import { memoryFailureReasons } from '../../domain/memories/diagnostics';
 import type { MemoryDiagnostic } from '../../domain/memories/diagnostics';
 import type { MemoryFailureObservation } from '../../services/ai/memoryObservation';
-import { safeFailureDiagnostic } from '../../services/ai/failureDiagnostic';
+import { attachFailureDiagnostic, safeFailureDiagnostic } from '../../services/ai/failureDiagnostic';
 import type { FailureDiagnostic } from '../../services/ai/failureDiagnostic';
 import type { AiTask } from '../../services/ai/configuration';
 import { eventEntryReasonNames, isEventEntryReason, isWorldRule } from '../../services/validation/worldDiagnostics';
@@ -120,10 +120,11 @@ export function runtimeLogEvent(
   }
   const presented = stage === 'commit' ? variableFailure(failure, 'commit') : stage === 'variables' ? variableFailure(failure, 'context') : stage === 'story' ? storyFailure(failure, true) : failure;
   const safe = safeAiError(presented);
-  const diagnostic = safeFailureDiagnostic(presented);
+  const diagnosticTarget = presented && typeof presented === 'object' ? presented : {};
+  if (safe.exception) attachFailureDiagnostic(diagnosticTarget, { exception: safe.exception });
+  const diagnostic = safeFailureDiagnostic(diagnosticTarget);
   if (safe.code === 'cancelled') return { ...entry, kind: 'cancelled', code: 'cancelled', message: `${label}已取消，未计入生成失败。` };
-  const details = 'details' in safe ? safe.details : undefined;
-  const status = 'status' in safe ? safe.status : undefined;
+  const { details, status } = safe;
   const path = details?.fieldPath;
   const type = details?.commandType;
   const entryReason = details?.worldRule === 'event_entry' && isEventEntryReason(details.eventEntryReason)

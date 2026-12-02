@@ -27,6 +27,7 @@ export function useTicketTear(identity: string, blocked: boolean, action: () => 
     };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {run(); return;}
     setTorn(true);
+    // eslint-disable-next-line compat/compat -- Optional haptics on platforms that expose it.
     try {navigator.vibrate?.([10,30,18]);} catch { /* Optional device feedback. */ }
     timer.current = setTimeout(() => {timer.current = undefined; run();}, 700);
   }

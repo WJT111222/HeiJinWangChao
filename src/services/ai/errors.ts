@@ -1,3 +1,4 @@
+import { unexpectedException } from './unexpectedException';
 import { safeStoryDiagnostic, storyDiagnosticMessage } from '../../domain/storyDiagnostics';
 import type { StoryDiagnostic } from '../../domain/storyDiagnostics';
 import { DataError } from '../../domain/common';
@@ -133,12 +134,19 @@ export function isContinuationDeliveryUnknown(error: unknown) {
   return error instanceof AiError && error.details?.fieldPath === 'channel.continuation_delivery_unknown';
 }
 // 不返回供应商正文、URL、请求头、原始异常或 Zod 错误内容。
-export function safeAiError(error: unknown) {
+interface SafeAiFailure {
+  code: AiErrorCode | 'unknown';
+  message: string;
+  status?: number;
+  details?: AiError['details'];
+  exception?: ReturnType<typeof unexpectedException>;
+}
+export function safeAiError(error: unknown): SafeAiFailure {
   return error instanceof AiError
     ? { code: error.code, message: error.message, status: error.status, ...(error.details ? { details: error.details } : {}) }
     : error instanceof DataError && error.code==='EVENT_ENTRY'
       ? {code:'event_entry',message:messages.event_entry,status:undefined}
     : error instanceof DataError && ['STORY_BUSY', 'REVISION_CONFLICT', 'DRAFT_CONFLICT', 'ENTITY_CONFLICT', 'COMMAND_CONFLICT', 'DUPLICATE_COMMAND'].includes(error.code)
       ? { code: 'candidate_conflict', message: messages.candidate_conflict, status: undefined }
-    : { code: 'unknown', message: '操作失败，请检查配置或浏览器存储权限后重试。' };
+    : { code: 'unknown', message: '操作失败，请检查配置或浏览器存储权限后重试。', exception: unexpectedException(error) };
 }
