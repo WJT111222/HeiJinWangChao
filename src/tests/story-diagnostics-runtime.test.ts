@@ -201,16 +201,16 @@ describe('DeepSeek 正文封套使用实际传输证据', () => {
     expect(stageResponses.getSnapshot()[0]?.diagnostics?.storyFormatting?.recovery).toBeUndefined();
   });
 
-  it('去掉占位后仍超限的失败诊断与原文分开', async () => {
+  it('去掉占位后取前五条，临时原文仍保留第六条与说明', async () => {
     const reply = text.replace('</行动选', '留下便条\n</行动选项>');
-    const { run } = request('stop', 'data: [DONE]\n\n', reply);
-    const failure = await run().catch(error => error);
-    expect(failure).toMatchObject({ details: { storyRule: 'actions_count', actualCount: 6 } });
+    const { r, run } = request('stop', 'data: [DONE]\n\n', reply);
+    const output = await run();
+    expect(output.result).toMatchObject({ actionOptions: actions });
     expect(stageResponses.getSnapshot()[0]).toMatchObject({
-      status: 'failed', text: reply,
+      status: 'validated', text: reply,
       diagnostics: { storyFormatting: { removedActionLines: 1 } },
     });
-    expect(JSON.stringify(runtimeLogEvent(1, 'story', 'failed', failure).diagnostic)).not.toContain('留下便条');
+    expect(r.fetcher).toHaveBeenCalledTimes(1);
   });
 
 });

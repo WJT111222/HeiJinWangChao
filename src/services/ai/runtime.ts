@@ -402,7 +402,6 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       : presetSelection === nativeDeliveryId ? 'native' as const : 'script' as const;
     const field = failure instanceof AiError ? failure.details?.fieldPath : path;
     if (response && failure !== response) carryFailureDiagnostic(response, failure);
-    const actions = captured.settings.prompts.actionOptions;
     // 提取前原文只来自 onRawTextDelta。response.text 已去掉前导思考，不能当成原文。
     const observedRaw = rawObserved && !truncated ? (addition ?? received) : undefined;
     const extracted = modelText;
@@ -418,14 +417,14 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     }, requestSecrets);
     if (captured.stage === 'story') {
       const patch: Partial<FailureDiagnostic> = {};
-      if (observedRaw !== undefined) patch.storyTags = scanStoryTags(observedRaw, actions);
+      if (observedRaw !== undefined) patch.storyTags = scanStoryTags(observedRaw);
       if (extracted !== undefined && extracted !== observedRaw) {
         patch.extractedChars = extracted.length;
-        patch.extractedTags = scanStoryTags(extracted, actions);
+        patch.extractedTags = scanStoryTags(extracted);
       }
       if (parsedInput !== undefined && parsedInput !== observedRaw && parsedInput !== extracted) {
         patch.parseInputChars = parsedInput.length;
-        patch.parseTags = scanStoryTags(parsedInput, actions);
+        patch.parseTags = scanStoryTags(parsedInput);
       }
       if (Object.keys(patch).length) attachFailureDiagnostic(failure, patch, requestSecrets);
       if (reasoningText) attachFailureDiagnostic(failure, { reasoningTags: reasoningTagPresence(reasoningText) }, requestSecrets);

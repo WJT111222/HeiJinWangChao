@@ -535,12 +535,12 @@ it('模型名同时对照本次请求快照的凭证，本地密钥删掉后也�
 });
 
 it('开闭边界能分开单侧、嵌套、重复和交叉标签', () => {
-  expect(scanStoryTags('<正文>只有开头', false).find(tag => tag.tag === '正文')).toMatchObject({ open: true, close: false, malformed: true, duplicate: false, nested: false });
-  expect(scanStoryTags('<正文>外<短期记忆>内</短期记忆>外</正文>', false).find(tag => tag.tag === '短期记忆')).toMatchObject({ nested: true, open: true, close: true, order: 'ok' });
-  expect(scanStoryTags('<正文>一</正文><正文>二</正文>', false).find(tag => tag.tag === '正文')).toMatchObject({ duplicate: true, open: true, close: true });
-  expect(scanStoryTags('</正文>颠倒<正文>', false).find(tag => tag.tag === '正文')).toMatchObject({ order: 'early', open: true, close: true });
-  expect(scanStoryTags('<正文>头<短期记忆>记</正文></短期记忆>', false).find(tag => tag.tag === '短期记忆')).toMatchObject({ order: 'early', nested: false, open: true, close: true });
-  expect(scanStoryTags('<正文>头</正文><短期记忆>记</短期记忆>', false).find(tag => tag.tag === '短期记忆')).toMatchObject({ order: 'ok', nested: false, malformed: false });
+  expect(scanStoryTags('<正文>只有开头').find(tag => tag.tag === '正文')).toMatchObject({ open: true, close: false, malformed: true, duplicate: false, nested: false });
+  expect(scanStoryTags('<正文>外<短期记忆>内</短期记忆>外</正文>').find(tag => tag.tag === '短期记忆')).toMatchObject({ nested: true, open: true, close: true, order: 'ok' });
+  expect(scanStoryTags('<正文>一</正文><正文>二</正文>').find(tag => tag.tag === '正文')).toMatchObject({ duplicate: true, open: true, close: true });
+  expect(scanStoryTags('</正文>颠倒<正文>').find(tag => tag.tag === '正文')).toMatchObject({ order: 'early', open: true, close: true });
+  expect(scanStoryTags('<正文>头<短期记忆>记</正文></短期记忆>').find(tag => tag.tag === '短期记忆')).toMatchObject({ order: 'early', nested: false, open: true, close: true });
+  expect(scanStoryTags('<正文>头</正文><短期记忆>记</短期记忆>').find(tag => tag.tag === '短期记忆')).toMatchObject({ order: 'ok', nested: false, malformed: false });
 });
 
 it('取消等待时只记下已计划，下一次尝试还没开始', async () => {

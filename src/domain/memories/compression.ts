@@ -1,3 +1,4 @@
+import { readModelJson } from '../../services/validation/embeddedJson';
 import { z } from 'zod';
 import { IdSchema, requireData } from '../common';
 import { MemoryValidationError, memorySchemaFailure } from './diagnostics';
@@ -73,11 +74,10 @@ function entryFromText(text: string, batch: CompressionBatch, id: string) {
 }
 
 export function parseCompression(text: string, batch: CompressionBatch, id: string) {
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new MemoryValidationError('总结不是完整JSON，原始记忆已保留', { reason: 'invalid_json' }); }
-  const parsed = CompressionOutputSchema.safeParse(raw);
-  if (!parsed.success) throw new MemoryValidationError('总结缺少非空阶段概括或重要事件清单，原记录保留',
-    memorySchemaFailure(parsed.error.issues[0], raw));
+  const parsed = readModelJson(text, CompressionOutputSchema);
+  if (parsed.kind === 'json') throw new MemoryValidationError('总结不是完整JSON，原始记忆已保留', { reason: 'invalid_json' });
+  if (parsed.kind === 'schema') throw new MemoryValidationError('总结缺少非空阶段概括或重要事件清单，原记录保留',
+    memorySchemaFailure(parsed.error.issues[0], parsed.raw));
   return entryFromText(`阶段概括\n${parsed.data.summary}\n\n重要事件\n${parsed.data.importantEvents.map(event => `- ${event}`).join('\n')}`, batch, id);
 }
 

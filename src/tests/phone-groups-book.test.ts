@@ -18,6 +18,7 @@ import { sentContext } from './fixtures/contextAssertions';
 import { type GroupAction } from '../domain/phoneGroup';
 import { chatBase } from '../domain/phone';
 import { frozenChatContext } from '../prompts/phoneContext';
+import { groupTranscript } from '../prompts/phoneKnowledge';
 import { parseWorld } from '../services/validation/aiOutputs';
 import { commandsForPhase } from '../domain/stageCommands';
 import type { DomainCommand } from '../domain/commands';
@@ -839,4 +840,47 @@ it('合法事件更新将最新来源放在首位时，热榜重新展开且不�
   const edited = bookSources(legacy, current.instance);
   expect(edited.hot[0].key).not.toBe(old.hot[0].key);
   expect(edited.topics[0].key).toBe(old.topics[0].key);
+});
+
+it.each(['说明', '围栏'])('群聊从%s中逐条接收合法回执，保留请求与发言顺序', async format => {
+  const { client, calls } = model();
+  await sendGroupChat(repo, new StageGuard(), { ...(await input()), groupId, action: create }, client);
+  calls.mockClear();
+  const wrap = (data: unknown) => {
+    const response = responses(data);
+    return { ...response, text: format === '说明' ? '本轮结果：\n' + response.text + '\n完毕。'
+      : ['```json', response.text, '```'].join('\n') };
+  };
+  calls.mockResolvedValueOnce(wrap([{npcId:'extra',status:'reply'}, {npcId:'scene',status:'invalid'},
+    {npcId:'npc-a',status:'reply'}, {npcId:'npc-a',status:'unread'}]))
+    .mockResolvedValueOnce(wrap({npcId:'npc-a',status:'replied',text:'  回音。\n'}));
+  const waiting = await sendGroupChat(repo, new StageGuard(), {
+    ...(await input()), groupId, action:{type:'message',text:'集合'},
+  }, client);
+  const row = chatBase((await input()).state,waiting.phonePending!,'preview').phone.groups![groupId].history.at(-1)!;
+  expect(row.outcomes).toEqual([{npcId:'npc-a',status:'replied',text:'  回音。\n'}]);
+  expect(groupTranscript(row)[0].readers).toEqual(['npc-a']);
+  expect(calls).toHaveBeenCalledTimes(2);
+});
+
+it('成员回复始终不合格时保留独立回执，全无有效回执则不写入', async () => {
+  const {client, calls} = model();
+  await sendGroupChat(repo,new StageGuard(),{...(await input()),groupId,action:create},client);
+  const malformed = responses({npcId:'outsider',status:'replied',text:'不能冒名'});
+  const send = async () => sendGroupChat(repo,new StageGuard(),{
+    ...(await input()), settings:{...settings,runtime:{...settings.runtime,failureAutoRetry:false}},
+    groupId,action:{type:'message',text:'集合'},
+  },client);
+  calls.mockClear().mockResolvedValue(malformed).mockResolvedValueOnce(responses([
+    {npcId:'npc-a',status:'reply'}, {npcId:'scene',status:'later'},
+  ]));
+  const saved = await send();
+  expect(saved.phonePending?.at(-1)).toMatchObject({outcomes:[{npcId:'scene',status:'later'}]});
+  expect(calls).toHaveBeenCalledTimes(3); // 调度一次，沿用原有的两次成员尝试。
+  calls.mockClear().mockResolvedValue(responses([{npcId:'outsider',status:'reply'}]));
+  await expect(send()).rejects.toMatchObject({code:'invalid_output'});
+  expect(calls).toHaveBeenCalledTimes(2);
+  calls.mockResolvedValue({ ...responses([]), text: 'synthetic-key-only\n' + JSON.stringify([{npcId:'scene',status:'later'}]) });
+  await expect(send()).rejects.toMatchObject({code:'invalid_output'});
+  expect((await input()).draft?.phonePending).toEqual(saved.phonePending);
 });

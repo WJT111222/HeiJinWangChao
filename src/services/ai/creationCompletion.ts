@@ -3,9 +3,11 @@ import { officialIds } from '../../domain/worldbook/mainWorldbook';
 import { loadMainWorldview } from '../worldbook/mainWorldview';
 import { z } from 'zod';
 import { readEffectivePrompt } from '../../prompts/loader';
+import { readModelJson } from '../validation/embeddedJson';
+import { unwrapCodeFence } from '../validation/codeFence';
 import { AiClient } from './client';
 import type { AiConfig } from './configuration';
-import type { CredentialVault } from './credentials';
+import { responseCredentialCheck, type CredentialVault } from './credentials';
 import { AiError } from './errors';
 import { channelSnapshot, resolveModelRoute } from './snapshot';
 
@@ -45,10 +47,8 @@ function outputBudget(kind: keyof typeof defaultBudget, fields: Record<string, u
 }
 
 function parseProfession(text: string) {
-  let value: unknown;
-  try { value = JSON.parse(text); } catch { throw new AiError('invalid_output'); }
-  const checked = professionResult.safeParse(value);
-  if (!checked.success) throw new AiError('invalid_output');
+  const checked = readModelJson(text, professionResult);
+  if (checked.kind !== 'valid') throw new AiError('invalid_output');
   return checked.data;
 }
 
@@ -68,12 +68,7 @@ export async function completeCreation(
     ...channel,
     parameters: { ...channel.parameters, maxOutputTokens: Math.min(channel.parameters.maxOutputTokens ?? budget, budget) },
   }, vault, model, 'story');
-  const secrets = config.channels.map(route => vault.get(route.id)).filter(Boolean).flatMap(secret => {
-    const textForms = [secret, JSON.stringify(secret).slice(1, -1)];
-    try { return [...textForms, encodeURIComponent(secret)]; }
-    catch { return textForms; }
-  });
-  const containsCredential = (text: string) => secrets.some(secret => text.includes(secret));
+  const containsCredential = responseCredentialCheck(config, vault);
   if ([...Object.values(person), ...Object.values(fields)].some(value => typeof value === 'string' && containsCredential(value))) throw new AiError('credentials');
 
   const prompt = await readEffectivePrompt(`creation.${kind}`);
@@ -96,6 +91,14 @@ export async function completeCreation(
     return { kind, fields };
   }
   if (kind === 'worldview') return { kind, text };
+  const unwrapped = unwrapCodeFence(text);
+  if (unwrapped !== text) {
+    const body = unwrapped.trim();
+    if (!body) throw new AiError('invalid_output');
+    try { JSON.parse(body); }
+    catch { return { kind, text: body }; }
+    throw new AiError('invalid_output');
+  }
   if (text.startsWith('```') || text.startsWith('{') || text.startsWith('[')) throw new AiError('invalid_output');
   return { kind, text };
 }

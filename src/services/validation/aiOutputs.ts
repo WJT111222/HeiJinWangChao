@@ -1,3 +1,5 @@
+import { readWorldResponse } from './worldResponse';
+import { unwrapCodeFence } from './codeFence';
 import { checkEntityCommands, effectiveEntityCandidate } from '../../domain/entityCandidate';
 import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { CommandDataError, DataError, IdSchema } from '../../domain/common';
@@ -144,14 +146,6 @@ function json(text: string): unknown {
     throw new AiError('invalid_json');
   }
 }
-/** Strip only a whole World JSON fence, never extract/repair a partial object. */
-export function worldJson(text: string): unknown {
-  const trimmed = text.trim();
-  const opening = /^```(?:json)?[ \t]*\r?\n/i.exec(trimmed);
-  if (!opening) return json(text);
-  const body = trimmed.slice(opening[0].length).replace(/\r?\n```[ \t]*$/u, '');
-  return json(body);
-}
 // 只解析结构；叙事规划不属于 StorySchema，也不检查文学步骤的内容质量。
 // 可选项目规划与确定性标签恢复只影响封套解析，原文仍在临时原文视图保留。
 export function parseStoryEnvelope(
@@ -160,15 +154,16 @@ export function parseStoryEnvelope(
 ) {
   const actions = settings.prompts.actionOptions;
   const pattern = actions
-    ? /^\s*(?:<thinking>([\s\S]*?)<\/thinking>\s*)?<正文>([\s\S]*?)<\/正文>\s*<短期记忆>([\s\S]*?)<\/短期记忆>\s*(?:<变量规划>([\s\S]*?)<\/变量规划>)?\s*<行动选项>([\s\S]*?)<\/行动选项>\s*$/
+    ? /^\s*(?:<thinking>([\s\S]*?)<\/thinking>\s*)?<正文>([\s\S]*?)<\/正文>\s*<短期记忆>([\s\S]*?)<\/短期记忆>\s*(?:<变量规划>([\s\S]*?)<\/变量规划>)?\s*(?:<行动选项>([\s\S]*?)<\/行动选项>\s*)?$/
     : /^\s*(?:<thinking>([\s\S]*?)<\/thinking>\s*)?<正文>([\s\S]*?)<\/正文>\s*<短期记忆>([\s\S]*?)<\/短期记忆>\s*(?:<变量规划>([\s\S]*?)<\/变量规划>)?\s*$/;
   // 顺序：严格解析（含 #149 的双正文标签缺失恢复）→ 漏写闭合标签的确定性补全；诊断仍基于原始输出。
-  const recovered = completeTransport === false ? undefined : recoverStoryEnvelope(text, actions);
-  const primary = (recovered ?? text).match(pattern);
-  const repaired = primary ? undefined : repairUnclosedTags(text, actions, completeTransport);
+  const source = unwrapCodeFence(text);
+  const recovered = completeTransport === false ? undefined : recoverStoryEnvelope(source, actions);
+  const primary = (recovered ?? source).match(pattern);
+  const repaired = primary ? undefined : repairUnclosedTags(source, actions, completeTransport);
   const repairedMatch = repaired?.match(pattern);
   const envelope = primary ?? repairedMatch;
-  const strict = text.match(pattern);
+  const strict = source.match(pattern);
   const strictMatched = strict !== null;
   const recoverMatched = recovered !== undefined && primary !== null;
   const repairMatched = repairedMatch != null;
@@ -186,7 +181,7 @@ export function parseStoryEnvelope(
   };
   let removedActionLines = 0;
   function fail(error: AiError): never {
-    attachFailureDiagnostic(error, { ...(removedActionLines ? { removedActionLines } : {}), phase: 'story_validation', storyTags: scanStoryTags(text, actions), parseInputChars: text.length, recovery });
+    attachFailureDiagnostic(error, { ...(removedActionLines ? { removedActionLines } : {}), phase: 'story_validation', storyTags: scanStoryTags(text), parseInputChars: text.length, recovery });
     throw error;
   }
   if (!envelope) fail(new AiError('invalid_output', undefined, storyEnvelopeDiagnostic(text, actions)));
@@ -201,15 +196,13 @@ export function parseStoryEnvelope(
   if (assessSummary(summary).status === 'empty') fail(new AiError('invalid_output', undefined, { storyRule: 'summary_empty', storyTag: '短期记忆' }));
   if (!hasVisibleNarrative(narrative))
     fail(new AiError('invalid_output', undefined, { storyRule: 'narrative_empty', storyTag: '正文' }));
-  const lines = actions ? envelope[5].split('\n').map((line) => line.trim()).filter(Boolean) : undefined;
-  const actionOptions = lines?.filter((line, index) => !line.startsWith('每行一条') && !(index === 0 && /[：:]$/.test(line)));
-  removedActionLines = (lines?.length ?? 0) - (actionOptions?.length ?? 0);
+  const lines = actions ? (envelope[5] ?? '').split('\n').map((line) => line.trim()).filter(Boolean) : undefined;
+  const choices = lines?.filter((line, index) => !line.startsWith('每行一条') && !(index === 0 && /[：:]$/.test(line)));
+  removedActionLines = (lines?.length ?? 0) - (choices?.length ?? 0);
   const narrativeChars = Array.from(narrative.replace(/\s/gu, '')).length;
   if (minimum !== null && narrativeChars < minimum)
     fail(new AiError('invalid_output', undefined, { storyRule: 'narrative_short', actualCount: narrativeChars, minimumCount: minimum }));
-  const { min, max } = storyActionOptionRange;
-  if (actionOptions && (actionOptions.length < min || actionOptions.length > max))
-    fail(new AiError('invalid_output', undefined, { storyRule: 'actions_count', actualCount: actionOptions.length, minimumCount: min, maximumCount: max }));
+  const actionOptions = choices?.slice(0, storyActionOptionRange.max);
   const { notes, guide } = parseStoryGuide(envelope[4] ?? '');
   const parsed = StorySchema.safeParse({
     turnKind: mode,
@@ -268,8 +261,9 @@ export function validateWorldCandidate(raw: unknown, state: GameState, draft: Tu
 export function parseWorld(text: string, state: GameState, draft: TurnDraft) {
   if (draft.variables?.validation === 'validated')
     parseVariables(JSON.stringify(draft.variables.result), state, draft);
-  let raw: unknown;
-  try { raw = worldJson(text); } catch (error) { throw worldValidationError(error); }
+  const response = readWorldResponse(text);
+  if (!response) throw worldValidationError(new AiError('invalid_json'));
+  const { raw } = response;
   if (raw && typeof raw === 'object' && ('settlement' in raw || 'deferredEvents' in raw))
     throw new AiError('invalid_output', undefined, { worldRule: 'command_structure' });
   return validateWorldCandidate(raw, state, draft);

@@ -35,9 +35,19 @@ describe('Story failures report the actual existing rejection branch', () => {
     expect(error).toMatchObject({ code: 'invalid_output', details: { storyRule: 'narrative_short', actualCount: 3, minimumCount: 10 } });
     expect(error.message).toContain('3 字符'); expect(error.message).toContain('10 字符');
   });
-  it.each([0, 2, 6])('reports %i action options without changing the 3–5 rule', count => {
-    const error = failure(body.replace('等候\n离开\n询问', Array.from({ length: count }, () => '等候').join('\n')));
-    expect(error.details).toMatchObject({ storyRule: 'actions_count', actualCount: count, minimumCount: 3, maximumCount: 5 });
+  it('完整围栏只包裹既有正文协议，空摘要和正文最低字数仍然有效', () => {
+    const wrap = (raw: string) => ['```xml', raw, '```'].join('\r\n');
+    expect(parseStoryEnvelope(wrap(body), 'regular', settings())).toEqual(parseStoryEnvelope(body, 'regular', settings()));
+    expect(failure(wrap(body.replace('已到站。', ' '))).details?.storyRule).toBe('summary_empty');
+    expect(failure(wrap(body.replace('一二三四五六七八九十', '短'))).details?.storyRule).toBe('narrative_short');
+    expect(failure(wrap(body) + '\n额外小说').code).toBe('invalid_output');
+  });
+  it.each([0, 1, 2, 6])('accepts %i action options and keeps the first five in order', count => {
+    const options = Array.from({ length: count }, (_, i) => '行动' + i);
+    const raw = body.replace('等候\n离开\n询问', options.join('\n'));
+    expect(parseStoryEnvelope(raw, 'regular', settings()).story).toMatchObject({
+      narrative: '一二三四五六七八九十', summary: '已到站。', actionOptions: options.slice(0, 5),
+    });
   });
   it.each([
     '[{"group":"time","observedFact":42}]',

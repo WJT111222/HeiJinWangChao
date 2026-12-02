@@ -326,10 +326,10 @@ function tagFacts(text: string, tag: (typeof tags)[number], required: boolean, p
   else if (previous.close >= 0 && !inside && start < previous.close) order = 'early';
   return { tag, required, open: open >= 0, close: close >= 0, duplicate, malformed: oneSided || spelled, nested: inside, order, at: start, end: close >= 0 ? close : open };
 }
-export function scanStoryTags(text: string, actions: boolean) {
+export function scanStoryTags(text: string) {
   const previous = { open: -1, close: -1 };
   return tags.map(tag => {
-    const required = tag === '正文' || tag === '短期记忆' || (tag === '行动选项' && actions);
+    const required = tag === '正文' || tag === '短期记忆';
     const fact = tagFacts(text, tag, required, previous);
     if (fact.open && fact.close && fact.end >= previous.close) {
       previous.open = fact.at;

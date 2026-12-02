@@ -38,8 +38,14 @@ describe('whole JSON and unchanged Schema boundary', () => {
   const raw = JSON.stringify({ ...worldResult(), visibleHooks: [] });
   it.each([
     ['prefix', `解释：${raw}`], ['suffix', `${raw}完毕`],
-    ['two objects', `${raw} ${raw}`], ['two blocks', `\`\`\`json\n${raw}\n\`\`\`\n\`\`\`json\n${raw}\n\`\`\``],
-    ['text outside fence', `\`\`\`json\n${raw}\n\`\`\`\n解释`],
+    ['both', `[说明] 本回合的更新如下：\n${raw}\n以上为本回合结果。`],
+    ['fence with prose', ['本回合：', '```json', raw, '```', '完毕'].join('\n')],
+    ['command envelope', `以下是本回合结果：\n<thinking>思考</thinking><说明>记录</说明><命令>${raw}</命令>\n完毕`],
+  ])('extracts one complete delivery with %s', (_name, text) => {
+    expect(parseWorld(text, worldState(), worldDraft())).toEqual(parseWorld(raw, worldState(), worldDraft()));
+  });
+  it.each([
+    ['two objects', `${raw} ${raw}`], ['two blocks', ['```json',raw,'```','```json',raw,'```'].join('\n')],
     ['truncated', `\`\`\`json\n${raw.slice(0, -5)}\n\`\`\``],
     ['trailing comma', `\`\`\`json\n${raw.slice(0, -1)},}\n\`\`\``],
     ['other language', `\`\`\`javascript\n${raw}\n\`\`\``],

@@ -14,8 +14,10 @@ import { awaitingPlayerAction } from '../domain/turnCommit';
 import { readEffectivePrompt } from '../prompts/loader';
 import { groupTranscript, personalTurnHistory, publicGroupLine } from '../prompts/phoneKnowledge';
 import { recentPhoneHistory } from '../prompts/phoneContext';
+import { responseCredentialCheck } from '../services/ai/credentials';
 import { AiClient } from '../services/ai/client';
 import { AiError } from '../services/ai/errors';
+import { modelJsonCandidates } from '../services/validation/embeddedJson';
 import { requestSnapshot } from '../services/ai/snapshot';
 import type { SaveRepository } from '../services/storage/saveRepository';
 import { storyDifficulty } from '../ui/settings/storyDifficulty';
@@ -27,9 +29,20 @@ type GroupInput = Omit<Parameters<typeof sendPrivateChat>[2], 'text' | 'npcId'> 
   groupId: string;
   action: GroupAction;
 };
-const schedule = z.array(
-  z.strictObject({ npcId: IdSchema, status: z.enum(['reply', 'unread', 'later', 'read_unanswered']) }),
-);
+const scheduleRow = z.strictObject({ npcId: IdSchema, status: z.enum(['reply', 'unread', 'later', 'read_unanswered']) });
+type ScheduledReply = z.infer<typeof scheduleRow>;
+class InvalidGroupOutput extends AiError {}
+
+function readSchedule(value: unknown, recipients: ReadonlySet<string>) {
+  if (!Array.isArray(value)) return undefined;
+  const planned = new Map<string, ScheduledReply>();
+  for (const row of value) {
+    const checked = scheduleRow.safeParse(row);
+    if (checked.success && recipients.has(checked.data.npcId) && !planned.has(checked.data.npcId))
+      planned.set(checked.data.npcId, checked.data);
+  }
+  if (planned.size) return [...planned.values()];
+}
 
 function publicMember(state: GameState, id: string) {
   const roles = Object.values(state.organizations).flatMap((org) => {
@@ -123,7 +136,8 @@ export async function sendGroupChat(
       outcomes: [],
     };
 
-    async function ask<T>(rule: string, data: unknown, parse: (value: unknown) => T) {
+    const containsCredential = responseCredentialCheck(input.config, input.vault);
+    async function ask<T>(rule: string, data: unknown, parse: (value: unknown) => T | undefined) {
       const snapshot = requestSnapshot(input.config, 'phone', input.vault, { route: 'phoneGroup' });
       for (let n = 1; ; n++) {
         await check();
@@ -136,11 +150,12 @@ export async function sendGroupChat(
             ],
             { signal: attempt.signal, timeoutSeconds: settings.runtime.timeoutSeconds, stream: false },
           );
-          try {
-            return parse(JSON.parse(response.text));
-          } catch {
-            throw new AiError('invalid_output');
+          if (containsCredential(response.text)) throw new AiError('invalid_output');
+          for (const value of modelJsonCandidates(response.text)) {
+            const result = parse(value);
+            if (result !== undefined) return result;
           }
+          throw new InvalidGroupOutput('invalid_output');
         } catch (error) {
           attempt.check();
           if (
@@ -189,45 +204,44 @@ export async function sendGroupChat(
           preceding: row.outcomes.filter((o) => o.status === 'replied' || o.status === 'left'),
         },
         (value) => {
-          const result = GroupOutcome.parse(value);
-          if (
-            result.npcId !== id ||
-            invite !== (result.status === 'joined' || result.status === 'refused')
-          )
-            throw Error('回执不匹配');
-          return result;
+          const result = GroupOutcome.safeParse(value);
+          if (result.success && result.data.status === 'replied' && containsCredential(result.data.text)) throw new AiError('invalid_output');
+          if (result.success && result.data.npcId === id &&
+              invite === (result.data.status === 'joined' || result.data.status === 'refused'))
+            return result.data;
         },
       );
     }
     if ('invitees' in action) {
       for (const id of action.invitees) row.outcomes.push(await individual(id, true));
     } else if (action.type === 'message' && audience.length) {
+      const recipients = new Set(audience);
       const plan = await ask(
         '你是群聊调度。仅根据群内公开资料给出 JSON 数组 [{npcId,status}]。列出所有成员各一次，按发言顺序排列。status 为 reply、read_unanswered、later 或 unread。不得代写发言。',
         { group: groupPublic, history: visibleHistory(group, audience) },
-        (value) => {
-          const result = schedule.parse(value);
-          if (
-            result.length !== audience.length ||
-            new Set(result.map((o) => o.npcId)).size !== audience.length ||
-            result.some((o) => !audience.includes(o.npcId))
-          )
-            throw Error('成员不匹配');
-          return result;
-        },
+        (value) => readSchedule(value, recipients),
       );
       let replies = 0;
+      let replyAttemptsExhausted = false;
       for (const item of plan) {
-        if (item.status === 'reply' && settings.phone?.groupReplyLimit !== undefined && replies++ >= settings.phone.groupReplyLimit) {
+        if (item.status !== 'reply') {
+          row.outcomes.push({ npcId: item.npcId, status: item.status });
+          continue;
+        }
+        if (replyAttemptsExhausted) continue;
+        if (settings.phone?.groupReplyLimit !== undefined && replies++ >= settings.phone.groupReplyLimit) {
           row.outcomes.push({ npcId: item.npcId, status: 'unread' });
           continue;
         }
-        row.outcomes.push(
-          item.status === 'reply'
-            ? await individual(item.npcId, false)
-            : { npcId: item.npcId, status: item.status },
-        );
+        try {
+          row.outcomes.push(await individual(item.npcId, false));
+        } catch (error) {
+          // Keep independent, valid member outcomes after an unusable generated reply.
+          if (!(error instanceof InvalidGroupOutput)) throw error;
+          replyAttemptsExhausted = true;
+        }
       }
+      if (!row.outcomes.length) throw new AiError('invalid_output');
     }
     await check();
     attempt.saving();

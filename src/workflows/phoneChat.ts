@@ -9,9 +9,10 @@ import { personalTurnHistory } from '../prompts/phoneKnowledge';
 import { recentCount, recentPhoneHistory } from '../prompts/phoneContext';
 import { AiClient } from '../services/ai/client';
 import type { AiConfig } from '../services/ai/configuration';
-import type { CredentialVault } from '../services/ai/credentials';
+import { responseCredentialCheck, type CredentialVault } from '../services/ai/credentials';
 import { AiError } from '../services/ai/errors';
 import type { AiMessage } from '../services/ai/protocols';
+import { readModelJson } from '../services/validation/embeddedJson';
 import { requestSnapshot } from '../services/ai/snapshot';
 import type { SaveRepository } from '../services/storage/saveRepository';
 import type { Settings } from '../ui/settings/model';
@@ -131,6 +132,7 @@ export async function sendPrivateChat(
     const source = await checkSource();
     const snapshot = requestSnapshot(input.config, 'phone', input.vault);
     const messages = await privateChatMessages(source, draft, npcId, text, settings);
+    const containsCredential = responseCredentialCheck(input.config, input.vault);
     const id = crypto.randomUUID();
     for (let n = 1; ; n++) {
       await checkSource();
@@ -149,15 +151,11 @@ export async function sendPrivateChat(
             modules: [],
           },
         });
-        let value;
-        try {
-          value = JSON.parse(response.text);
-        } catch {
-          throw new AiError('invalid_output');
-        }
-        const result = ChatReply.safeParse(value);
-        if (!result.success || result.data.npcId !== npcId) throw new AiError('invalid_output');
+        if (containsCredential(response.text)) throw new AiError('invalid_output');
+        const result = readModelJson(response.text, ChatReply);
+        if (result.kind !== 'valid' || result.data.npcId !== npcId) throw new AiError('invalid_output');
         reply = result.data;
+        if (reply.status === 'replied' && containsCredential(reply.text)) throw new AiError('invalid_output');
       } catch (error) {
         attempt.check();
         // A malformed reply gets one fresh generation. All attempts share the same lock, ID and draft witness.

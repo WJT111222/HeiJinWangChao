@@ -1,3 +1,4 @@
+import { readModelJson } from '../../services/validation/embeddedJson';
 import { z } from 'zod';
 import { DataError, GameTimeSchema, IdSchema, requireData, TextSchema } from '../common';
 import { MemoryValidationError, memorySchemaFailure } from './diagnostics';
@@ -84,11 +85,12 @@ export const NpcSummaryOutputSchema = z.strictObject({
 });
 const labels = { observed: '[亲历]', reported: '[转述]', suspected: '[推测]', unknown: '[来源未分类]' };
 export function parseNpcSummary(text: string, batch: NpcMemoryBatch, id: string) {
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new MemoryValidationError('整理结果不是完整JSON，原始记忆已保留', { reason: 'invalid_json' }); }
-  const parsed = NpcSummaryOutputSchema.safeParse(raw), groups = npcSummaryInput(batch).groups;
+  const parsed = readModelJson(text, NpcSummaryOutputSchema);
+  if (parsed.kind === 'json') throw new MemoryValidationError('整理结果不是完整JSON，原始记忆已保留', { reason: 'invalid_json' });
+  const groups = npcSummaryInput(batch).groups;
   const schemaMessage = '整理输出存在非法字段、未解决事项或矛盾，原始记忆已保留';
-  if (!parsed.success) throw new MemoryValidationError(schemaMessage, memorySchemaFailure(parsed.error.issues[0], raw, groups.length));
+  if (parsed.kind === 'schema') throw new MemoryValidationError(schemaMessage,
+    memorySchemaFailure(parsed.error.issues[0], parsed.raw, groups.length));
   const { summaries, unresolved, contradictions } = parsed.data;
   const counts = { expectedGroups: groups.length, actualGroups: summaries.length };
   if (unresolved.length) throw new MemoryValidationError(schemaMessage, { reason: 'unresolved', fieldPath: 'unresolved', ...counts });

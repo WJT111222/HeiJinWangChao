@@ -12,8 +12,9 @@ import { parseVariablePath } from '../../parsers/variableText';
 import { variableStatements } from '../../parsers/variableText/isolation';
 import type { VariableStatement } from '../../parsers/variableText/isolation';
 import { AiError } from '../ai/errors';
-import { cityPlanFor, entityEnvelope, validateEntityStatements, parseVariables, validateVariableStatements, validateWorldCandidate, worldJson } from './aiOutputs';
+import { cityPlanFor, entityEnvelope, validateEntityStatements, parseVariables, validateVariableStatements, validateWorldCandidate } from './aiOutputs';
 import { worldValidationError } from './worldDiagnostics';
+import { readWorldResponse } from './worldResponse';
 import { commandEnvelope } from './commandEnvelope';
 import { BatchBasisFailure, isolateUpdates, settlementField, structuredRefs } from './updateIsolation';
 import type { UpdateUnit } from './updateIsolation';
@@ -56,11 +57,9 @@ function worldUnit(
 }
 
 export async function parsePartialWorld(text: string, state: GameState, draft: TurnDraft, allowMoments = true) {
-  const legacyJson = /^\s*(?:\{|```)/u.test(text);
-  const envelope = legacyJson ? undefined : commandEnvelope(text);
-  if (!envelope && !legacyJson) throw new AiError('invalid_output', undefined, { fieldPath: 'worldEnvelope.commandBlock' });
-  let raw: unknown;
-  try { raw = worldJson(envelope?.commands ?? text); } catch (error) { throw worldValidationError(error); }
+  const response = readWorldResponse(text);
+  if (!response) throw new AiError('invalid_output', undefined, { fieldPath: 'worldEnvelope.commandBlock' });
+  const { raw, formatWarning } = response;
   const parsed = rawWorldSchema.safeParse(raw);
   if (!parsed.success) throw worldValidationError(parsed.error, {}, raw);
   const existingLocations = new Set(Object.keys(state.locations));
@@ -90,8 +89,8 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
     return validateWorldCandidate(raw, state, draft, true, allowMoments);
   });
   const accepted = worldGroups.reduce((total, group) => total + result[group].length, 0);
-  if (skipped.length || envelope?.formatWarning || result.deferredEvents?.length)
-    result.settlement = { skipped, accepted, ...(envelope?.formatWarning ? { formatWarning: true } : {}) };
+  if (skipped.length || formatWarning || result.deferredEvents?.length)
+    result.settlement = { skipped, accepted, ...(formatWarning ? { formatWarning: true } : {}) };
   return result;
 }
 

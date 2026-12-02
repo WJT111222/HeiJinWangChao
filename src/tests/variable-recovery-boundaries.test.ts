@@ -113,3 +113,19 @@ it('明示剧情计划不授予失效人物权限，独立场外更新仍可保�
     worldCommands:[{type:'CreateLocation',commandId:'annex'}],settlement:{accepted:1,skipped:[{commandIndex:0,reason:'dependency'}]},
   });
 });
+
+it('时钟单字段补算接受完整 JSON 围栏，保留时间、凭证与单次请求边界', async () => {
+  const respond = (text: string) => vi.fn<typeof fetch>(async () => Response.json({
+    choices: [{ message: { content: text }, finish_reason: 'stop' }],
+  }));
+  const text = JSON.stringify(projectedTime);
+  const ok = respond(['```json', text, '```'].join('\n'));
+  const result = await repair('openai', ok);
+  expect(result.result.commands).toMatchObject([{type:'SetWorldClock',worldClock:projectedTime}]);
+  expect(ok).toHaveBeenCalledTimes(1);
+  for (const raw of [['```json', '"1900-01-01T00:00:00Z"', '```'], ['```private-fixture-key', text, '```']]) {
+    const send = respond(raw.join('\n'));
+    await expect(repair('openai', send)).rejects.toBeInstanceOf(AiError);
+    expect(send).toHaveBeenCalledTimes(1);
+  }
+});

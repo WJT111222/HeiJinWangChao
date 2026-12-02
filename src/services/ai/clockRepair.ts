@@ -3,6 +3,7 @@ import { GameTimeSchema } from '../../domain/common';
 import type { TurnDraft } from '../../domain/drafts';
 import type { GameState } from '../../domain/state';
 import type { Settings } from '../../ui/settings/model';
+import { unwrapCodeFence } from '../validation/codeFence';
 import { parsePartialVariables } from '../validation/partialOutputs';
 import { InvalidClockCandidate } from '../validation/clockCandidate';
 import { AiError, manualRetryOnly, safeAiError } from './errors';
@@ -68,7 +69,10 @@ export async function parseSceneWithClockRepair(text: string, context: ClockRepa
       stageResponses.update(responseId, { text:reply.text, status:'received', notes:[note] }, secrets);
       if (signal?.aborted) throw new AiError('cancelled');
       let time: unknown;
-      try { time = JSON.parse(reply.text); } catch { throw error; }
+      const body = unwrapCodeFence(reply.text);
+      if (body !== reply.text && secrets.some(secret => [secret, encodeURIComponent(secret), JSON.stringify(secret).slice(1, -1)]
+        .some(key => reply.text.includes(key)))) throw error;
+      try { time = JSON.parse(body); } catch { throw error; }
       const valid = GameTimeSchema.safeParse(time);
       if (!valid.success || reply.outputLimited || Date.parse(valid.data) < Date.parse(state.worldClock)) throw error;
       const result = await validateReplacement(error, valid.data, state, draft);

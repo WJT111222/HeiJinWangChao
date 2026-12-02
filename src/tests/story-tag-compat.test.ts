@@ -58,11 +58,11 @@ describe('Story optional project planning, without relaxing mandatory payloads',
     const raw = inlineRecoveryOutput().replace(/<变量规划>[\s\S]*?<\/变量规划>/, guide);
     expect(parseStoryEnvelope(raw, 'regular', settings(true)).story.variableGuideRaw).toBe(guide.slice(6, -7));
   });
-  it('同行恢复仍拒绝空摘要和不合法行动数量', () => {
+  it('同行恢复仍拒绝空摘要，保留单条行动', () => {
     expect(fails(inlineRecoveryOutput().replace(/<短期记忆>[\s\S]*?<\/短期记忆>/, '<短期记忆> </短期记忆>')).details)
       .toMatchObject({ storyRule: 'summary_empty' });
-    expect(fails(inlineRecoveryOutput().replace(/<行动选项>[\s\S]*?<\/行动选项>/, '<行动选项>只有一项</行动选项>')).details)
-      .toMatchObject({ storyRule: 'actions_count', actualCount: 1 });
+    expect(parseStoryEnvelope(inlineRecoveryOutput().replace(/<行动选项>[\s\S]*?<\/行动选项>/, '<行动选项>只有一项</行动选项>'), 'regular', settings(true)).story.actionOptions)
+      .toEqual(['只有一项']);
   });
   it.each([
     ['多个同行候选', inlineRecoveryOutput('【旁白】候选甲。【旁白】候选乙。')],
@@ -107,13 +107,12 @@ describe('Story optional project planning, without relaxing mandatory payloads',
       .toMatchObject({ storyRule: 'tag_nested', storyTag: '正文' });
   });
 
-  it('缺少真正的正文/摘要/规划/启用选项仍严格失败，不凭空补写', () => {
+  it('正文及摘要必需，缺少规划或行动选项时不补写', () => {
     expect(fails(tail + choices).details).toMatchObject({ storyRule: 'tag_missing', storyTag: '正文' });
     expect(fails(`<正文>${narrative}</正文><变量规划>[]</变量规划>${choices}`).details)
       .toMatchObject({ storyRule: 'tag_missing', storyTag: '短期记忆' });
     expect(parseStoryEnvelope(`<正文>${narrative}</正文><短期记忆>已核对。</短期记忆>${choices}`, 'regular', settings(true)).story.variableGuideRaw).toBe('');
-    expect(fails(`<正文>${narrative}</正文>${tail}`).details)
-      .toMatchObject({ storyRule: 'tag_missing', storyTag: '行动选项' });
+    expect(parseStoryEnvelope(`<正文>${narrative}</正文>${tail}`, 'regular', settings(true)).story.actionOptions).toEqual([]);
     expect(fails(`<正文>${narrative}</正文>${tail}${choices}`, false).details)
       .toMatchObject({ storyRule: 'tag_unexpected', storyTag: '行动选项' });
   });
@@ -296,7 +295,6 @@ describe('Unclosed closing-tag repair keeps every boundary unambiguous', () => {
     ['guide_json', (raw: string) => raw.replace('<变量规划>[]</变量规划>', '<变量规划>{broken}</变量规划>')],
     ['story_schema', (raw: string) => raw.replace('<变量规划>[]</变量规划>', '<变量规划>[{"group":"time","observedFact":42}]</变量规划>')],
     ['summary_empty', (raw: string) => raw.replace('<短期记忆>两人一起核对本周生活费。</短期记忆>', '<短期记忆> </短期记忆>')],
-    ['actions_count', (raw: string) => raw.replace(choices, '<行动选项>继续核对\n留在原处</行动选项>')],
     ['narrative_short', (raw: string) => raw.replace(narrative, '短')],
   ] as const)('补回中间闭合后仍执行%s业务校验', (rule, change) => {
     const raw = change(drop(full(false), '正文'));
@@ -323,18 +321,18 @@ describe('正文格式误判回归', () => {
       expect(parsed.formatting).toEqual({ removedActionLines: 1 });
     });
 
-  it('第六条有效选项依旧失败，后续以冒号结尾的选项不作标题移除', () => {
-    const raw = envelope([...actions, '留一张写着下一步的便条：']);
-    expect(fails(raw).details).toMatchObject({ storyRule: 'actions_count', actualCount: 6, maximumCount: 5 });
+  it('先剔除说明再取前五条，后续以冒号结尾的真实行动保留', () => {
+    const options = ['写下行动计划：', ...actions];
+    const parsed = parseStoryEnvelope(envelope(['可选行动：', ...options]), 'regular', settings(true));
+    expect(parsed.story.actionOptions).toEqual(options.slice(0, 5));
+    expect(parsed.formatting).toEqual({ removedActionLines: 1 });
   });
 
-  it('选项不足依旧失败，诊断只提供被移除的行数', () => {
-    const raw = envelope(['可选行动：', '继续讨论', '每行一条仅测试字符串', '准备晚饭']);
-    const error = fails(raw);
-    expect(error.details).toMatchObject({ storyRule: 'actions_count', actualCount: 2, minimumCount: 3 });
-    const diagnostic = safeFailureDiagnostic(error);
-    expect(diagnostic).toMatchObject({ removedActionLines: 2 });
-    expect(JSON.stringify(diagnostic)).not.toContain('仅测试字符串');
+  it.each([0, 1, 2])('去掉两条说明后保留 %i 条有效行动，诊断只记说明行数', count => {
+    const raw = envelope(['可选行动：', '每行一条仅测试字符串', ...actions.slice(0, count)]);
+    const parsed = parseStoryEnvelope(raw, 'regular', settings(true));
+    expect(parsed.story.actionOptions).toEqual(actions.slice(0, count));
+    expect(parsed.formatting).toEqual({ removedActionLines: 2 });
   });
 
   it.each(['', '</行动选', '</行动选项'])('完整传输下补回尾标签 · %j', ending => {

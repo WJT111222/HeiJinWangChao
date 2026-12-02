@@ -5,6 +5,11 @@ import { groupLabel, type GroupExchange } from '../domain/phoneGroup';
 export function groupTranscript(row: GroupExchange) {
   const { action, at, outcomes } = row;
   const unread = new Set(outcomes.filter((o) => o.status === 'unread').map((o) => o.npcId));
+  if (action.type === 'message') {
+    // A missing outcome carries no evidence that this member read the exchange.
+    const confirmed = new Set(outcomes.map((outcome) => outcome.npcId));
+    for (const id of row.audience) if (!confirmed.has(id)) unread.add(id);
+  }
   const members = new Set(
     row.audience.filter((id) => !('invitees' in action && action.invitees.includes(id))),
   );

@@ -40,7 +40,7 @@ export function recoverStoryEnvelope(text: string, actions: boolean): string | u
   if (!source || /<\s*\/?\s*正文/u.test(source)) return undefined;
 
   const tailPattern = actions
-    ? /<短期记忆>[\s\S]*?<\/短期记忆>\s*<变量规划>[\s\S]*?<\/变量规划>\s*<行动选项>[\s\S]*?<\/行动选项>\s*$/u
+    ? /<短期记忆>[\s\S]*?<\/短期记忆>\s*<变量规划>[\s\S]*?<\/变量规划>\s*(?:<行动选项>[\s\S]*?<\/行动选项>\s*)?$/u
     : /<短期记忆>[\s\S]*?<\/短期记忆>\s*<变量规划>[\s\S]*?<\/变量规划>\s*$/u;
   const tail = tailPattern.exec(source);
   if (!tail) return undefined;

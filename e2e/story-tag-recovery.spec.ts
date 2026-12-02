@@ -283,7 +283,7 @@ test('DeepSeek 正常结束的正文尾标签补全，行动选项去掉占位�
   const before = await seed(page, 120, 1000);
   await start(page);
   const options = ['询问值班员', '查看告示', '在原地等等', '走到门边', '打开手机'];
-  const responseText = `<正文>${inlineRecoveryNarrative}</正文><短期记忆>${recoverySummary}</短期记忆><行动选项>每行一条短行动：\n${options.join('\n')}\n</行动选`;
+  const responseText = `<正文>${inlineRecoveryNarrative}</正文><短期记忆>${recoverySummary}</短期记忆><行动选项>每行一条短行动：\n${options.join('\n')}\n第六条实际行动\n</行动选`;
   send(responseText);
   finish();
   await expect.poll(async () => (await stored(page)).draft?.story?.actionOptions).toEqual(options);
