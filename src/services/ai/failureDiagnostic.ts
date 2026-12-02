@@ -1,3 +1,4 @@
+import { blackbookDiagnosticSchema } from './blackbookDiagnostic';
 import { unexpectedExceptionSchema } from './unexpectedException';
 import { timeoutKinds } from '../../presets/tavern/timing';
 import { z } from 'zod';
@@ -78,6 +79,7 @@ const tagScan = z.strictObject({
   order: z.enum(['ok', 'early', 'missing', 'unknown']),
 });
 export const failureDiagnosticSchema = z.strictObject({
+  blackbook: blackbookDiagnosticSchema.optional(),
   exception: unexpectedExceptionSchema.optional(),
   version: z.string().regex(/^[A-Za-z0-9 ._+-]{1,40}$/),
   build: z.union([z.string().regex(/^[0-9a-f]{40}$/), z.enum(['development', 'unavailable', 'unknown'])]).optional(),

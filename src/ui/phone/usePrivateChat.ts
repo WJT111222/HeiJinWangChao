@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DataError } from '../../domain/common';
 import type { TurnDraft } from '../../domain/drafts';
 import type { GameState } from '../../domain/state';
 import { readAiConfig } from '../../services/ai/configuration';
 import { CredentialVault } from '../../services/ai/credentials';
+import type { BlackbookOperation } from '../../services/ai/blackbookDiagnostic';
+import { attachFailureDiagnostic } from '../../services/ai/failureDiagnostic';
 import { AiError } from '../../services/ai/errors';
 import type { SaveRepository } from '../../services/storage/saveRepository';
 import { sendGroupChat } from '../../workflows/groupChat';
@@ -13,6 +15,7 @@ import type { GroupAction } from '../../domain/phoneGroup';
 import { sendPrivateChat } from '../../workflows/phoneChat';
 import { StageGuard, withHeldStageLock } from '../../workflows/stageGuard';
 import type { Settings } from '../settings/model';
+import type { RuntimeLogReporter } from '../game/runtimeLog';
 import type { PhoneOperationKind } from './PhoneGenerationStatus';
 
 export function usePrivateChat(
@@ -22,6 +25,7 @@ export function usePrivateChat(
   instance: string | null,
   settings: Settings,
   onSaved: (draft: TurnDraft) => void,
+  reportRuntime: RuntimeLogReporter,
 ) {
   const [operation, setOperation] = useState<{ target: string; kind: PhoneOperationKind }>();
   const [remoteBusy, setRemoteBusy] = useState(false);
@@ -39,6 +43,10 @@ export function usePrivateChat(
     live.current = { state, draft, instance, onSaved };
   });
   const marker = 'heijin.phone:' + state.saveId;
+  const reportBookCacheRead = useCallback((stage: BlackbookOperation, error: unknown) => {
+    attachFailureDiagnostic(error, { blackbook: { step: 'cache_read' } });
+    reportRuntime(stage, 'failed', error);
+  }, [reportRuntime]);
   useEffect(() => {
     let alive = true;
     setOperation(undefined);
@@ -112,7 +120,9 @@ export function usePrivateChat(
       if (active.current !== guard) return undefined;
       return saved;
     } catch (failure) {
-      if (active.current === guard)
+      if (active.current === guard) {
+        if (kind === 'book' && !(failure instanceof AiError && failure.code === 'cancelled'))
+          reportRuntime(npcId === 'blackbook-refresh' ? 'blackbook-refresh' : 'blackbook-posts', 'failed', failure);
         setError({
           target: npcId,
           kind,
@@ -121,6 +131,7 @@ export function usePrivateChat(
               ? failure.message
               : '手机操作未保存，请重试。',
         });
+      }
       return undefined;
     } finally {
       if (active.current === guard) {
@@ -197,6 +208,7 @@ export function usePrivateChat(
     book,
     refreshBook: () => run('blackbook-refresh', 'book', (guard) => refreshBook(repository, guard, input())),
     books: repository.books,
+    reportBookCacheRead,
     abandon,
     operation,
     error,

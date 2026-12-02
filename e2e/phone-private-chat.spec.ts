@@ -1,11 +1,13 @@
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect } from './helpers/test';
-import { openSettings } from './helpers/gameLayout';
+import { variableReply } from '../src/tests/fixtures/variableReply';
+import { closeWorkflowSheet, openWorkflowDiagnostics, openSettings } from './helpers/gameLayout';
 
-async function seedChat(page: Page, mode: 'day' | 'night', withTopics=false) {
+async function seedChat(page: Page, mode: 'day' | 'night', withTopics=false, withSettlement=false, timeoutSeconds=120) {
   await page.goto('/');
-  await page.evaluate(async ({mode,withTopics}) => {
+  await page.evaluate(async ({mode,withTopics,withSettlement,timeoutSeconds}) => {
     const [
       { SaveRepository },
       { phoneGame },
@@ -34,6 +36,13 @@ async function seedChat(page: Page, mode: 'day' | 'night', withTopics=false) {
     }
     settings.display.appearance = mode;
     settings.runtime.streamStory = false;
+    settings.runtime.timeoutSeconds = timeoutSeconds;
+    if (withSettlement) {
+      settings.runtime.useEntityStage = false;
+      settings.runtime.useWorldStage = false;
+      settings.prompts.minNarrativeChars = 5;
+      settings.prompts.actionOptions = false;
+    }
     for (const summary of Object.values(settings.memory.summaries) as { automatic: boolean }[])
       summary.automatic = false;
     localStorage.setItem(settingsKey, JSON.stringify(settings));
@@ -45,20 +54,22 @@ async function seedChat(page: Page, mode: 'day' | 'night', withTopics=false) {
       };
     config.channels.push(channel);
     config.routes.story = { channelId: channel.id, modelId: 'story-fixture' };
-    config.routes.phone = { mode: 'independent', channelId: channel.id, modelId: 'phone-fixture' };
+    if (withSettlement) config.routes.variables = { mode: 'independent', channelId: channel.id, modelId: 'variables-fixture' };
+    config.routes.phone = { mode: 'independent', channelId: channel.id, modelId: withSettlement ? 'book-model-fixture' : 'phone-fixture' };
     saveAiConfig(localStorage, config);
     new CredentialVault(sessionStorage, localStorage).set(channel.id, 'private-chat-fixture');
     const repo = await SaveRepository.open();
     try {
       const entry = {
         state,
-        draft: createTurnDraft(state.saveId, state.revision, 'following', 'regular', ''),
+        draft: withSettlement ? createTurnDraft(state.saveId, state.revision, 'following', 'regular', '', true, false, false)
+          : createTurnDraft(state.saveId, state.revision, 'following', 'regular', ''),
       };
       await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation);
     } finally {
       repo.close();
     }
-  }, {mode,withTopics});
+  }, {mode,withTopics,withSettlement,timeoutSeconds});
 }
 
 function readChat(page: Page) {
@@ -610,4 +621,189 @@ test('小黑书手动刷新只发送一条请求，失败保留帖子，重试�
   await expect(phone.getByRole('button', { name: /第3批城市见闻/ })).toHaveCount(3);
   expect(calls).toHaveLength(3);
   expect(await readChat(page)).toEqual(before);
+});
+
+async function openBlackbook(page: Page) {
+  const phone = page.getByRole('dialog', { name: '林舟的手机 · 游戏内' });
+  const button = (name: string) => phone.getByRole('button', { name, exact: true });
+  await page.locator('[data-phone-entry]:visible').click();
+  await expect(phone).toBeVisible();
+  if (await button('点按进入').count()) await button('点按进入').click();
+  await button('小黑书').click();
+  return { phone, button };
+}
+
+async function bookDiagnostics(page: Page, phone: Awaited<ReturnType<typeof openBlackbook>>['phone']) {
+  await phone.getByRole('button', { name: '回到行动框', exact: true }).click();
+  await expect(phone).toBeHidden();
+  await openWorkflowDiagnostics(page);
+  const launcher = page.getByRole('button', { name: '重试与变更详情', exact: true });
+  if ((page.viewportSize()?.width ?? 0) <= 900) {
+    await launcher.click();
+    await page.getByRole('tab', { name: '运行日志' }).click();
+  }
+  const log = (page.viewportSize()!.width <= 900 ? page.getByRole('tabpanel', { name: '运行日志' }) : page.getByRole('region', { name: '运行诊断' })).getByTestId('runtime-log');
+  await expect(log).toBeVisible();
+  return log;
+}
+
+function bookReply(content: string, finish = 'stop') {
+  return { choices: [{ finish_reason: finish, message: { content } }] };
+}
+
+test('小黑书错误日志保留连续失败原文，重试成功后主回合仍可结算', async ({ page, context }, info) => {
+  await seedChat(page, info.project.name === 'mobile' ? 'day' : 'night', false, true);
+  const text = '  这是错误回复\n  ```text\n    <img src=x onerror=alert(1)>\n    {"access_token":"echoed-token","example":"private-chat-fixture"}\n  ```  ';
+  const redacted = text.replace('echoed-token', '[凭证已隐藏]').replace('private-chat-fixture', '[密钥已隐藏]');
+  const calls: string[] = [];
+  let books = 0;
+  await context.route('https://phone-fixture.invalid/**', async route => {
+    const payload = route.request().postDataJSON();
+    calls.push(payload.model);
+    if (payload.model !== 'book-model-fixture') {
+      const story = '<正文>林舟望向江边，安静地等了一分钟。</正文><短期记忆>在江边等候。</短期记忆><变量规划>[]</变量规划>';
+      const content = payload.model === 'story-fixture' ? story : variableReply({
+        commands: [{ type: 'SetWorldClock', commandId: 'clock', worldClock: '2026-10-18T21:41:00+08:00', evidence: '过去了一分钟' }],
+        rejectedSuggestions: [], unresolved: [],
+      });
+      return route.fulfill({ json: bookReply(content) });
+    }
+    const { worldClock } = JSON.parse(payload.messages.at(-1).content);
+    const posts = Array.from({ length: 3 }, (_, i) => ({ title: `民间见闻 ${i + 1}`, subtitle: '市集',
+      author: '小舟', at: worldClock, body: '摊位摆着热汤。', location: '江畔', tags: [], likes: 1, saves: 0, comments: [] }));
+    const content = ++books === 1 ? text : books === 2 ? JSON.stringify([{ ...posts[0], likes: 'not-number' }, posts[1], posts[2]]) : JSON.stringify(posts);
+    return route.fulfill({ body: JSON.stringify(bookReply(content), null, 2), contentType: 'application/json' });
+  });
+  await page.goto('/#game/phone-fixture');
+  await page.reload();
+  const before = await readChat(page);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async (value: string) => { Reflect.set(window, 'bookClipboard', value); },
+    } });
+  });
+  const clipboard = () => page.evaluate(() => Reflect.get(window, 'bookClipboard') as string);
+  const { phone, button } = await openBlackbook(page);
+  await button('刷新小黑书').click();
+  await expect(phone.getByRole('alert')).toContainText('刷新失败');
+  await button('重试刷新').click();
+  await expect(phone.getByRole('alert')).toContainText('刷新失败');
+  await expect.poll(() => books).toBe(2);
+  await button('重试刷新').click();
+  await expect(phone.getByRole('button', { name: /民间见闻/ })).toHaveCount(3);
+  expect(books).toBe(3);
+  expect(await readChat(page)).toEqual(before);
+  const log = await bookDiagnostics(page, phone);
+  const rows = log.getByRole('listitem');
+  await expect(rows).toHaveCount(2);
+  const second = rows.first(), first = rows.last();
+  await expect(first.getByLabel('模型输出原文')).toHaveCount(0);
+  await first.getByText('查看报错原文', { exact: true }).click();
+  await expect.poll(() => first.getByLabel('模型输出原文').textContent()).toBe(redacted);
+  await expect(first.locator('img')).toHaveCount(0);
+  await expect(first.getByLabel('供应商响应原文')).toBeVisible();
+  for (const credential of ['echoed-token', 'private-chat-fixture'])
+    await expect(first).not.toContainText(credential);
+  await first.getByRole('button', { name: '复制报错原文', exact: true }).click();
+  expect(await clipboard()).toBe(redacted);
+  await info.attach('matched-model-output', { body: redacted, contentType: 'text/plain' });
+  await first.getByRole('button', { name: '复制此条' }).click();
+  const firstLog = await clipboard();
+  expect(firstLog).not.toContain('这是错误回复');
+  expect(JSON.parse(firstLog)).toMatchObject({ stage: 'blackbook-refresh', code: 'invalid_json', diagnostic: {
+    model: 'book-model-fixture', protocol: 'openai', stream: false, relayUsed: false, httpStatus: 200, finishReason: 'stop',
+    contentChars: text.length, parseInputChars: text.length, bytes: Buffer.byteLength(JSON.stringify(bookReply(text), null, 2)), blackbook: { step: 'json' },
+  } });
+  await info.attach('structured-error-log', { body: firstLog, contentType: 'application/json' });
+  await first.getByText('查看报错原文', { exact: true }).click();
+  await second.getByText('查看报错原文', { exact: true }).click();
+  await expect(second.getByLabel('模型输出原文')).toContainText('not-number');
+  await expect(second.getByLabel('模型输出原文')).not.toContainText('这是错误回复');
+  await second.getByRole('button', { name: '复制此条' }).click();
+  expect(JSON.parse(await clipboard())).toMatchObject({ stage: 'blackbook-refresh', code: 'invalid_output',
+    diagnostic: { blackbook: { step: 'structure', issues: [{ path: '[0].likes', code: 'invalid_type', expectedType: 'number', actualType: 'string' }] } },
+  });
+  await second.getByText('查看报错原文', { exact: true }).click();
+  await first.getByText('查看报错原文', { exact: true }).click();
+  await first.getByRole('button', { name: '复制报错原文', exact: true }).scrollIntoViewIfNeeded();
+  if (process.env.BLACKBOOK_EVIDENCE) {
+    const folder = process.env.BLACKBOOK_EVIDENCE, label = info.project.name;
+    await page.screenshot({ path: join(folder, label + '.jpg'), quality: 85 });
+    if (label === 'desktop') {
+      await writeFile(join(folder, 'mock-error.json'), firstLog);
+      await writeFile(join(folder, 'mock-response.json'), JSON.stringify({ content: redacted }, null, 2) + '\n');
+    }
+  }
+
+  if (info.project.name === 'mobile') {
+    await page.getByRole('dialog', { name: '重试与变更详情' }).getByRole('button', { name: '关闭资料界面' }).click();
+    await closeWorkflowSheet(page);
+  }
+  await page.locator('#player-input').fill('在江边等一分钟');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect.poll(async () => (await readChat(page)).state.turnNumber).toBe(before.state.turnNumber + 1);
+  expect(calls).toEqual(['book-model-fixture', 'book-model-fixture', 'book-model-fixture', 'story-fixture', 'variables-fixture']);
+  if (info.project.name === 'mobile') {
+    await openWorkflowDiagnostics(page);
+    await page.getByRole('button', { name: '重试与变更详情', exact: true }).click();
+    await page.getByRole('tab', { name: '运行日志' }).click();
+  }
+  await expect(log.getByRole('listitem').filter({ hasText: '小黑书刷新' })).toHaveCount(2);
+});
+
+test('小黑书错误日志区分网络、HTTP、空响应、超时与热榜生成', async ({ page, context }) => {
+  await seedChat(page, 'day', true, false, 1);
+  let releaseTimeout!: () => void;
+  const timeout = new Promise<void>(resolve => { releaseTimeout = resolve; });
+  const calls: string[] = [];
+  await context.route('https://phone-fixture.invalid/**', async route => {
+    const { topics } = JSON.parse(route.request().postDataJSON().messages.at(-1).content);
+    const expansion = topics.some((item: { index?: number }) => item.index !== undefined);
+    calls.push(expansion ? 'post' : 'refresh');
+    if (expansion) return route.fulfill({ json: calls.length === 1 ? bookReply('[]') : bookReply('[{"index":0', 'length') });
+    switch (calls.filter(call => call === 'refresh').length) {
+      case 1: return route.abort('failed');
+      case 2: return route.fulfill({ status: 503, body: '  upstream temporarily offline\n', contentType: 'text/plain' });
+      case 3: return route.fulfill({ json: bookReply('') });
+      default:
+        await timeout;
+        await route.abort().catch(() => {});
+    }
+  });
+  await page.goto('/#game/phone-fixture');
+  await page.reload();
+  const { phone, button } = await openBlackbook(page);
+  await expect(phone.getByRole('alert')).toContainText('展开失败');
+  await button('热榜').click();
+  await phone.locator('ol button').first().click();
+  await expect(phone.getByRole('alert')).toContainText('模型达到输出上限');
+  await phone.locator('.ph-appbar button').first().click();
+  await button('刷新小黑书').click();
+  for (const expected of ['网络请求失败', '服务', '服务没有返回可用文本', '超时']) {
+    await expect(phone.getByRole('alert').filter({ hasText: '刷新失败' })).toContainText(expected);
+    if (expected !== '超时') await button('重试刷新').click();
+  }
+  releaseTimeout();
+  const log = await bookDiagnostics(page, phone);
+  expect(calls).toEqual(['post', 'post', 'refresh', 'refresh', 'refresh', 'refresh']);
+  const get = (code: string) => log.getByRole('listitem').filter({ hasText: `错误码：${code}` }).first();
+  for (const code of ['timeout', 'network']) {
+    const row = get(code);
+    await row.getByText('查看报错原文', { exact: true }).click();
+    await expect(row).toContainText('未收到可查看的响应正文');
+  }
+  const server = get('server');
+  await expect(server).toContainText('HTTP 503');
+  await server.getByText('查看报错原文', { exact: true }).click();
+  await expect.poll(() => server.getByLabel('供应商响应原文').textContent()).toBe('  upstream temporarily offline\n');
+  await get('empty').getByText('诊断详情').click();
+  await expect(get('empty')).toContainText('"contentChars": 0');
+  const postLogs = log.getByRole('listitem').filter({ hasText: '小黑书帖子生成' });
+  await expect(postLogs).toHaveCount(2);
+  await postLogs.first().getByText('诊断详情').click();
+  await expect(postLogs.first()).toContainText('"finishReason": "length"');
+  await postLogs.first().getByText('查看报错原文').click();
+  await expect(postLogs.first().getByLabel('模型输出原文')).toHaveText('[{"index":0');
+  await postLogs.last().getByText('诊断详情').click();
+  await expect(postLogs.last()).toContainText('"code": "post_count"');
 });

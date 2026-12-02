@@ -6,6 +6,7 @@ import { continuationMinimum } from '../../domain/storyWriting';
 import { FeedbackCorrelation, linkMemoryFeedback } from '../../services/feedback/report';
 import { assistantView, bindTavernPage, enterTavernChat } from '../../presets/tavern/hostState';
 import { ScriptButtons } from '../settings/TavernAssistant';
+import { isBlackbookOperation } from '../../services/ai/blackbookDiagnostic';
 import { stageResponses } from '../../services/ai/stageResponses';
 import { MobileWorkflowDrawer } from './MobileWorkflowDrawer';
 import {MobileDiagnostics} from './MobileDiagnostics';
@@ -254,7 +255,7 @@ export function GameScreen({
     const entry = runtimeLogEvent(++runtimeLogId.current, stage, kind, failure, diagnosticScope, options);
     feedbackCorrelation.record(entry, state.saveId, turnId);
     setRuntimeLogs((current) => [...markRecoveredFailures(current, entry).slice(-49), entry]);
-    if (entry.kind === 'failed') setFailureSeq((current) => current + 1);
+    if (entry.kind === 'failed' && !isBlackbookOperation(stage)) setFailureSeq((current) => current + 1);
   }, [diagnosticScope, feedbackCorrelation, state.saveId, draft?.turnId]);
   useEffect(
     () => () => {
@@ -313,7 +314,7 @@ export function GameScreen({
   const workflowBusy = Boolean(
     submitting || automatic.running || progress || storyRetry || entities.phase || variables.phase || world.phase,
   );
-  const privateChat = usePrivateChat(repository, state, draft, instance ?? null, settings, onDraftSaved);
+  const privateChat = usePrivateChat(repository, state, draft, instance ?? null, settings, onDraftSaved, reportRuntimeEvent);
   const npcManagement = useNpcManagement(repository, state, draft, workflowBusy || privateChat.busy, onNpcManaged, instance);
   const busy = workflowBusy || privateChat.busy || Boolean(npcManagement.pendingId);
   useEffect(() => { enterTavernChat(state.saveId, instance); }, [state.saveId, instance]);
@@ -614,7 +615,7 @@ export function GameScreen({
   const activePhase = automatic.running ? automatic.progress?.phase
     : progress?.phase || entities.phase || variables.phase || world.phase;
   // Hook 错误可能在其他入口恢复成功后仍保留；展示优先使用最新运行结果。
-  const latestResult = [...runtimeLogs].reverse().find((entry) => entry.stage !== 'memory' && entry.kind !== 'started');
+  const latestResult = [...runtimeLogs].reverse().find((entry) => entry.stage !== 'memory' && !isBlackbookOperation(entry.stage) && entry.kind !== 'started');
   const currentFailure = latestResult && latestResult.kind !== 'completed' ? latestResult : undefined;
   const hasWorkflowError = Boolean(failedStage || (workflowError && (!latestResult || currentFailure)));
   const errorStage = currentFailure?.stage
