@@ -64,7 +64,7 @@ for (const mode of ['exploration', 'adventure'] as const) {
     const review = page.locator('.creation-review');
     for (const title of steps.slice(0, 5)) {
       if (isMobile) {
-        const fold = review.locator('details.creation-review-fold').filter({ has: page.getByText(title, { selector: 'summary b', exact: true }) });
+        const fold = review.locator('details.creation-review-fold').filter({ has: page.locator('summary').getByText(title, { exact: true }) });
         if (await fold.getAttribute('open') === null) await fold.locator(':scope > summary').click();
       }
       await review.getByRole('button', { name: '修改' + title, exact: true }).click();

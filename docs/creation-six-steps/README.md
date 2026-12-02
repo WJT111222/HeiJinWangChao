@@ -23,4 +23,4 @@
 | 探索 | 打卡签到 | 462,928 | `194d3b8e51b8022200729abc98900ad5bf48e4b0a27dd37e8464fbfe13418990` | 7 份均相同 |
 
 
-对照用例在 [live-text-turn.test.ts](../../src/tests/live-text-turn.test.ts)。在两个干净工作树放置同一份测试，分别指定 `CREATION_COMPARISON_DIR` 运行 `npx vitest run src/tests/live-text-turn.test.ts -t 固定创角输入`，再用 `diff -qr` 比较输出目录。仅生成对照文件时覆盖系统时间及随机源。
+对照用例在 [live-text-turn.test.ts](../../src/tests/live-text-turn.test.ts)。在两个干净工作树放置同一份测试，分别指定 `CREATION_COMPARISON_DIR` 运行 `npx vitest run src/tests/live-text-turn.test.ts -t 固定创角输入`，再用 `diff -qr` 比较输出目录。固定时间和随机源仅在本组测试中生效。
