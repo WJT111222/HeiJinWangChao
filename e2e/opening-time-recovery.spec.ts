@@ -7,20 +7,22 @@ const opening = '2015-07-08T14:00:00+08:00', ending = '2015-07-08T14:02:00+08:00
 const text = '<正文>林舟走到站台，在雨棚下停住。</正文><短期记忆>林舟来到站台。</短期记忆>';
 const validStory = `${text}<变量规划>${JSON.stringify([{ group: 'time', subjectHint: 'time:opening', observedFact: { startAt: opening, endAt: ending } }])}</变量规划>`;
 
-async function prepare(page: Page, legacy?: 'retained' | 'failed') {
+async function prepare(page: Page, mode?: 'retained' | 'failed' | 'missingBoth') {
   const calls: string[] = [];
-  let missing = !legacy;
+  let missing = mode === undefined || mode === 'missingBoth';
+  let missingVariable = mode === 'missingBoth';
   await page.route('https://**', route => route.abort());
   await page.route('https://opening-recovery.mock.invalid/v1/chat/completions', async route => {
     const { model, messages } = route.request().postDataJSON();
     calls.push(model);
     const content = model === 'story' ? (missing ? text : validStory)
+      : missingVariable ? '<thinking>本幕暂未定钟。</thinking><说明></说明><命令></命令>'
       : `<thinking>选定开局时钟。</thinking><说明></说明><命令>\nset worldClock = "${opening}"\nset worldClock = "${ending}"\n</命令>`;
-    if (model === 'story') expect(messages.at(-1).content).toContain('<变量规划>必填');
+    if (model === 'story') expect(messages.at(-1).content).toContain(mode ? '开局时间只作参考' : '<变量规划>必填');
     await route.fulfill({ json: { choices: [{ message: { content }, finish_reason: 'stop' }] } });
   });
   await page.goto('/');
-  await page.evaluate(async ({ saveId, legacy }) => {
+  await page.evaluate(async ({ saveId, mode }) => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/ui/settings/model.ts', '/src/ui/creation/model.ts',
       '/src/domain/drafts.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts', '/src/workflows/turnCoordinator.ts'];
     const [{ SaveRepository }, { defaultSettings, settingsKey }, { newCreation, buildCreationState }, { createTurnDraft, rerollStory, startStageAttempt },
@@ -29,8 +31,10 @@ async function prepare(page: Page, legacy?: 'retained' | 'failed') {
     settings.prompts.minNarrativeChars = 1;
     settings.prompts.actionOptions = false;
     settings.runtime.streamStory = false;
-    settings.runtime.useVariableStage = Boolean(legacy);
+    settings.runtime.useVariableStage = Boolean(mode);
     settings.runtime.useWorldStage = false;
+    settings.runtime.failureAutoRetry = mode === 'missingBoth';
+    settings.runtime.maxAutoRetries = 3;
     const channel = newChannel();
     channel.baseUrl = 'https://opening-recovery.mock.invalid/v1';
     const config = defaultAiConfig();
@@ -44,19 +48,19 @@ async function prepare(page: Page, legacy?: 'retained' | 'failed') {
     const state = buildCreationState({ ...newCreation(), saveId, person: { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' }, profession: '教师' }, settings);
     try {
       await repo.create(state);
-      const draft = createTurnDraft(saveId, 0, 'synthetic-opening', 'opening', '', Boolean(legacy), false, false);
+      const draft = createTurnDraft(saveId, 0, 'synthetic-opening', 'opening', '', Boolean(mode), false, false);
       await repo.saveDraft(draft, null);
-      if (legacy) {
+      if (mode === 'retained' || mode === 'failed') {
         // A pre-fix opening could persist this Story without a clock.
         const selected = rerollStory(draft, { turnKind: 'opening', narrative: '林舟走到站台，在雨棚下停住。', summary: '林舟来到站台。', variableGuide: [], variableGuideRaw: '' });
         const lease = await repo.prepareWorldview(draft, false);
         const saved = await repo.saveDraft(selected, draft.draftRevision, undefined, draft, lease);
-        if (legacy === 'failed') {
+        if (mode === 'failed') {
           const started = await repo.saveDraft(startStageAttempt(saved, ['variables']), saved.draftRevision);
           await repo.saveDraft({
             ...started, draftRevision: started.draftRevision + 1,
             stageStatus: { ...started.stageStatus, variables: 'failed' },
-            failures: [{ stage: 'variables', storyRevision: started.storyRevision, attempt: started.executionRevision, errorCode: 'time_data', retryable: true }],
+            failures: [{ stage: 'variables', storyRevision: started.storyRevision, attempt: started.executionRevision, errorCode: 'time_data', retryable: false }],
           }, started.draftRevision);
         } else {
           const runner = new TurnCoordinator(repo);
@@ -68,11 +72,11 @@ async function prepare(page: Page, legacy?: 'retained' | 'failed') {
       }
     } finally { repo.close(); }
     localStorage.setItem(settingsKey, JSON.stringify(settings));
-  }, { saveId, legacy });
-  await page.goto(`/#game/${saveId}`);
-  await page.reload();
+  }, { saveId, mode });
+  // Load the seeded settings and game together on a fresh document.
+  await page.goto(`/?opening-fixture=ready#game/${saveId}`);
   await expect(page.getByTestId('story-reader')).toBeVisible();
-  return { calls, supplyValidStory: () => { missing = false; } };
+  return { calls, supplyValidStory: () => { missing = false; }, supplyClock: () => { missingVariable = false; } };
 }
 
 async function stored(page: Page) {
@@ -149,23 +153,47 @@ test('关闭 Variables 排除其时钟，重新启用并主动继续时零请求
   expect(mock.calls).toEqual(['variables']);
 });
 
-test('旧开局变量时间失败，刷新后只提供重新生成正文，再继续结算', async ({ page }) => {
+test('旧草稿只有 time_data 时按原入口重试变量，无需重写正文', async ({ page }) => {
   const mock = await prepare(page, 'failed');
   const before = await stored(page);
-  await expect(recovery(page)).toContainText('开局时间未确立，请重新生成正文');
-  await expect(action(page)).toHaveAccessibleName('重新 Roll 开局正文');
-  await expect(page.getByTestId('story-reader')).toContainText('林舟走到站台');
-  await expect(page.getByRole('button', { name: '继续生成主角与现场' })).toHaveCount(0);
-  await page.reload();
-  await expect(recovery(page)).toBeVisible();
-  expect(await stored(page)).toEqual(before);
+  await expect(action(page)).toHaveAccessibleName('继续生成主角与现场');
+  await expect(recovery(page)).toHaveCount(0);
   expect(mock.calls).toEqual([]);
   await action(page).click();
-  await expect(action(page)).toHaveAccessibleName('继续生成主角与现场');
-  expect(mock.calls).toEqual(['story']);
-  expect((await stored(page)).draft.storyRevision).toBe(before.draft.storyRevision + 1);
-  await action(page).click();
   await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(1);
-  expect((await stored(page)).state.worldClock).toBe(ending);
-  expect(mock.calls).toEqual(['story', 'variables']);
+  const after = await stored(page);
+  expect(after.state.journal[0].story).toEqual(before.draft.story);
+  expect(after.state.worldClock).toBe(ending);
+  expect(mock.calls).toEqual(['variables']);
 });
+
+for (const choice of ['重试变量', '重新生成正文'] as const) {
+  test(`双方都缺开局时间时保留正文，刷新后可主动${choice}`, async ({ page }) => {
+    const mock = await prepare(page, 'missingBoth');
+    await action(page).click();
+    await expect.poll(async () => (await stored(page)).draft.stageStatus.variables).toBe('failed');
+    const before = await stored(page);
+    expect(before.state).toMatchObject({ turnNumber: 0, revision: 0 });
+    expect(before.draft.story.narrative).toContain('林舟走到站台');
+    await expect(recovery(page)).toBeVisible();
+    await page.reload();
+    await expect(recovery(page)).toContainText('建议重新生成开局正文，也可单独重试主角与现场');
+    await expect(action(page)).toHaveAccessibleName('继续生成主角与现场');
+    const reroll = recovery(page).getByRole('button', { name: '重新生成开局正文' });
+    await expect(reroll).toBeVisible();
+    expect(await stored(page)).toEqual(before);
+    expect(mock.calls).toEqual(['story', 'variables']);
+    if (choice === '重新生成正文') {
+      mock.supplyValidStory();
+      await reroll.click();
+      await expect.poll(async () => (await stored(page)).draft.storyRevision).toBe(before.draft.storyRevision + 1);
+    } else mock.supplyClock();
+    await action(page).click();
+    await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(1);
+    const after = await stored(page);
+    expect(after.state.worldClock).toBe(ending);
+    expect(after.state.journal).toHaveLength(1);
+    if (choice === '重试变量') expect(after.state.journal[0].story).toEqual(before.draft.story);
+    expect(mock.calls).toEqual(choice === '重试变量' ? ['story', 'variables', 'variables'] : ['story', 'variables', 'story', 'variables']);
+  });
+}

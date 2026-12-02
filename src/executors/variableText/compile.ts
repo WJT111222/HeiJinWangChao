@@ -12,7 +12,7 @@ import { aggregateDomainDiagnostic } from './aggregateDiagnostics';
 import { variableCommandSchemas } from '../../domain/variableCommands';
 import { GameStateSchema, LocationSchema, SaveShape } from '../../domain/state';
 import type { GameState } from '../../domain/state';
-import { openingTimeBase, openingTimeSelection } from '../../domain/openingTime';
+import { openingTimeBase, openingTimeSelection, storyOpeningStartId, validStoryOpeningWindow, variablesChooseOpening } from '../../domain/openingTime';
 import { variableCommandsForTurn } from '../../domain/turnProjection';
 import type { ParsedVariableCommand } from '../../parsers/variableText';
 import { compileTransaction } from './transactions';
@@ -109,10 +109,12 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     if (!(error instanceof DataError || error instanceof z.ZodError)) throw error;
     return failed('domain_validation_failed', null, [], aggregateDomainDiagnostic(error));
   }
+  let hasTextClock = false;
   const openingClock = systemCommands.find((command) => command.type === 'SetWorldClock');
   for (let i = 0; i < ast.length; i++) {
     const entry = normalizeSourcePath(ast[i]);
     if (lookup(entry)?.mapping.kind !== 'clock') continue;
+    hasTextClock = true;
     const origin = { commandIndex: i + 1, source: entry.source };
     if (entry.operation !== 'set') return failed('unsupported_operation', origin);
     const time = GameTimeSchema.safeParse(entry.value);
@@ -122,6 +124,19 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
       validationRule: 'domain_schema', domainRule: 'opening_clock_conflict', valuePath: 'worldClock', commandType: 'SetWorldClock',
     });
     clock = openingClock?.worldClock ?? time.data;
+  }
+  // 变量的显式时钟优先。只在整批没有声明时复用已选正文，与其他程序命令一样没有文本行号。
+  const startId = storyOpeningStartId(draft.storyRevision);
+  if (draft.turnKind === 'opening' && context.phase !== 'entities' && !hasTextClock && variablesChooseOpening(draft)
+      && (current.openingTimePending || priorCommand(current, draft.turnId, startId))) {
+    const window = validStoryOpeningWindow(draft);
+    if (window) {
+      clock = window.endAt;
+      systemCommands = [
+        { type: 'SetWorldClock', commandId: startId, worldClock: window.startAt, evidence: '复用正文开局时间' },
+        { type: 'SetWorldClock', commandId: `story-opening-end:${draft.storyRevision}`, worldClock: window.endAt, evidence: '复用正文开局时间' },
+      ];
+    }
   }
   const commands: DomainCommand[] = [...systemCommands];
   const origins: Array<CommandOrigin | null> = systemCommands.map(() => null);

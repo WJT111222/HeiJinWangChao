@@ -1,4 +1,4 @@
-import { VariableStage } from '../workflows/variableStage';
+import { needsOpeningStoryReroll } from '../domain/openingTime';
 import { stageFixtureReply } from './fixtures/variableReply';
 import { WorldbookLibrary } from '../services/storage/worldbookLibrary';
 import { officialIds } from '../domain/worldbook/mainWorldbook';
@@ -574,16 +574,57 @@ it('真实错误引号与普通坏项经正式三阶段进入开局，原文只�
   expect(t.calls).toHaveLength(4);
 });
 
-it('正文时间倒退时只请求正文，正式存档不推进', async () => {
-  const a = await fixture(), before = await a.repo.load('save-a');
-  const t = transport(() => block(set('worldClock', openingEnd)), () => worldResult(), () => ({
-    narrative: '主角核对资料，准备开始一天的工作。',
-    guide: '[' + ordinaryGuideRaw + ',' + wrappedOpeningGuide({ ...openingGuideTimes, endAt: '2026-10-15T16:05:00+08:00' }) + ']',
-  }));
-  await expect(coordinator(a.repo, t.fetcher).generate(a)).rejects.toMatchObject({ details: { storyRule: 'opening_reversed' } });
-  expect((await a.repo.loadDraft('save-a'))?.story).toBeUndefined();
-  expect(await a.repo.load('save-a')).toEqual(before);
-  expect(t.calls.map(call => call.stage)).toEqual(['story']);
+it.each([
+  ['正文时间倒退', [openingGuideEntry({ startAt: openingEnd, endAt: initialAt })], '结束'],
+  ['正文缺少时间', [], '未填写'],
+] as const)('%s时保留正文，由变量确立开局时钟', async (_label, guide, reason) => {
+  const a = await fixture();
+  const t = transport(() => block(set('worldClock', openingEnd)), () => worldResult(),
+    () => ({ narrative: '主角核对资料，准备开始一天的工作。', guide: [...guide] }));
+  const result = await coordinator(a.repo, t.fetcher).generate(a);
+  const record = stageResponses.getSnapshot().find(r => r.stage === 'story');
+  expect(record?.notes?.join(' ')).toContain('正文未提供合法开局时间，交由变量阶段确立');
+  expect(record?.notes?.join(' ')).toContain(reason);
+  expect(result.draft.story?.narrative).toBe('主角核对资料，准备开始一天的工作。');
+  const saved = await a.repo.commitTurn(submission(result.draft));
+  expect(saved.state.worldClock).toBe(openingEnd);
+  expect(saved.state.journal).toHaveLength(1);
+  expect(t.calls.map(c => c.stage)).toEqual(['story', 'entities', 'variables', 'world']);
+});
+
+it('变量漏写时复用已验证的正文起止，World 与提交使用同一窗口', async () => {
+  const a = await fixture();
+  const t = transport(() => block(set('protagonist.emotionText', '平静')));
+  const { draft } = await coordinator(a.repo, t.fetcher).generate(a);
+  const variables = stageResponses.getSnapshot().find(r => r.stage === 'variables');
+  expect(variables?.notes).toContain('复用正文开局时间');
+  expect(variables?.text).not.toContain('set worldClock');
+  expect(t.calls[3].context.TIME_WINDOW).toEqual({ from: initialAt, to: openingEnd });
+  expect(draft.variables?.result.commands.filter(c => c.type === 'SetWorldClock').map(c => c.worldClock)).toEqual([initialAt, openingEnd]);
+  const saved = await a.repo.commitTurn(submission((await a.repo.loadDraft('save-a'))!));
+  expect(saved.state).toMatchObject({ turnNumber: 1, revision: 1, worldClock: openingEnd, protagonist: { emotionText: '平静' } });
+  expect(saved.state.journal[0].scene?.worldClock).toBe(initialAt);
+  expect((await a.repo.commitTurn(submission(draft))).replayed).toBe(true);
+  expect(t.calls.map(c => c.stage)).toEqual(['story', 'entities', 'variables', 'world']);
+});
+
+it('变量显式给出倒退的窗口时不以正文掩盖冲突，可保留正文重试变量', async () => {
+  const a = await fixture(), state = await a.repo.load('save-a');
+  let corrected = false;
+  const t = transport(() => block(corrected ? set('worldClock', openingEnd) :
+    [set('worldClock', openingEnd), set('worldClock', initialAt)].join('\n')));
+  const runner = coordinator(a.repo, t.fetcher);
+  await expect(runner.generate(a)).rejects.toMatchObject({ code: 'time_data' });
+  const draft = (await a.repo.loadDraft('save-a'))!;
+  expect(draft.story).toBeDefined();
+  expect(needsOpeningStoryReroll(state, draft)).toBe(false);
+  expect(await a.repo.load('save-a')).toEqual(state);
+  corrected = true;
+  const retry = await runner.generate({ ...a, draft });
+  const saved = await a.repo.commitTurn(submission(retry.draft));
+  expect(saved.state.worldClock).toBe(openingEnd);
+  expect(saved.state.journal[0].story).toEqual(draft.story);
+  expect(t.calls.map(c => c.stage)).toEqual(['story', 'entities', 'variables', 'variables', 'world']);
 });
 
 it('旧通知恢复保留其他事件裁定，当轮坏项原文只进入 Variables 请求', async () => {
@@ -628,35 +669,29 @@ it('旧通知恢复保留其他事件裁定，当轮坏项原文只进入 Variab
   } finally { stage.dispose(); }
 });
 
-it('变量缺少开局时钟时不再自动或手动单独重试，重生成正文后可结算', async () => {
+it('双方均无开局时间时保留正文与实体，等待玩家重试变量，合计五次请求', async () => {
   const a = await fixture(), original = await a.repo.load('save-a');
   a.settings.runtime.failureAutoRetry = true;
   a.settings.runtime.maxAutoRetries = 3;
   let clockConfirmed = false;
-  const t = transport(() => block(clockConfirmed ? set('worldClock', openingEnd) : ''));
+  const t = transport(() => block(clockConfirmed ? set('worldClock', openingEnd) : ''), undefined,
+    () => ({ narrative: '主角站在门口核对行程。', guide: '时间另核。' }));
   const runner = coordinator(a.repo, t.fetcher);
-  const issue = { code: 'time_data', details: { domainRule: 'opening_time_unavailable' } };
-  await expect(runner.generate(a)).rejects.toMatchObject(issue);
+  await expect(runner.generate(a)).rejects.toMatchObject({ code: 'time_data', details: { domainRule: 'opening_time_unavailable' } });
   const saved = (await a.repo.loadGame('save-a')).draft!;
-  expect(saved.story).toBeDefined();
-  expect(saved.failures.at(-1)).toMatchObject({ stage: 'variables', errorCode: 'time_data', retryable: false });
+  expect(saved.story).toMatchObject({ narrative: '主角站在门口核对行程。', variableGuideRaw: '时间另核。' });
+  expect(saved.failures.at(-1)).toMatchObject({ stage: 'variables', errorCode: 'opening_time_unavailable', retryable: true });
   expect(saved.variables).toBeUndefined();
   expect(saved.world).toBeUndefined();
-  await expect(runner.generate({ ...a, draft: saved })).rejects.toMatchObject(issue);
-  const vars = new VariableStage(a.repo, new AiClient(t.fetcher));
-  try { await expect(vars.generate({ ...a, draft: saved })).rejects.toMatchObject(issue); }
-  finally { vars.dispose(); }
-  expect(await a.repo.loadDraft('save-a')).toEqual(saved);
   expect(await a.repo.load('save-a')).toEqual(original);
   expect(t.calls.map(c => c.stage)).toEqual(['story', 'entities', 'variables']);
   clockConfirmed = true;
-  const stage = new StoryStage(a.repo, new AiClient(t.fetcher));
-  try { await stage.generate({ ...a, draft: saved }); }
-  finally { stage.dispose(); }
-  const recovered = await runner.generate({ ...a, draft: (await a.repo.loadDraft('save-a'))! });
-  expect(recovered.draft.storyRevision).toBe(saved.storyRevision + 1);
+  const recovered = await runner.generate({ ...a, draft: saved });
+  expect(recovered.draft.story).toEqual(saved.story);
+  expect(recovered.draft.entities).toEqual(saved.entities);
+  expect(recovered.draft.storyRevision).toBe(saved.storyRevision);
   const committed = await a.repo.commitTurn(submission(recovered.draft));
   expect(committed.state.worldClock).toBe(openingEnd);
   expect(committed.state.journal).toHaveLength(1);
-  expect(t.calls.map(c => c.stage)).toEqual(['story','entities','variables','story','entities','variables','world']);
+  expect(t.calls.map(c => c.stage)).toEqual(['story', 'entities', 'variables', 'variables', 'world']);
 });

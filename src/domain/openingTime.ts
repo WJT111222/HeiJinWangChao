@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { GameTimeSchema } from './common';
-import { StoryValidationError, requireStoryData, storyFieldPath } from './storyDiagnostics';
+import { DataError, GameTimeSchema } from './common';
+import { requireStoryData, storyFieldPath } from './storyDiagnostics';
 import type { GameState } from './state';
 import type { TurnDraft } from './drafts';
 import type { DomainCommand } from './commands';
@@ -11,7 +11,7 @@ export const openingTimeFailureReasons = [
 ] as const;
 export type OpeningTimeFailureReason = typeof openingTimeFailureReasons[number];
 
-type OpeningDraft = Pick<TurnDraft, 'turnKind' | 'story' | 'userInput'> & Partial<Pick<TurnDraft, 'variables' | 'useVariableStage'>>;
+type OpeningDraft = Pick<TurnDraft, 'turnKind' | 'story' | 'userInput'> & Partial<Pick<TurnDraft, 'variables' | 'useVariableStage' | 'storyRevision'>>;
 export function variablesChooseOpening(draft: OpeningDraft) {
   return draft.story?.variableGuideRaw !== undefined && (draft.useVariableStage === true || draft.variables?.validation === 'validated');
 }
@@ -52,7 +52,8 @@ export function openingTimeSelection(state: GameState, draft: OpeningDraft, comm
     if (!clocks.length) return undefined; // Variables has not supplied a window yet.
     requireStoryData(clocks.length <= 2, 'OPENING_TIME', '开局只需给出本幕起点与终点', { storyRule: 'opening_duplicate' });
     const selected = parseOpeningTimeFact({ startAt: clocks[0].worldClock, endAt: clocks.at(-1)!.worldClock });
-    return { ...selected, evidence: 'Variables 开局时钟', weekday: chinaCalendar(selected.startAt).weekday };
+    const fromStory = draft.storyRevision !== undefined && clocks[0].commandId === storyOpeningStartId(draft.storyRevision);
+    return { ...selected, evidence: fromStory ? '复用正文开局时间' : 'Variables 开局时钟', weekday: chinaCalendar(selected.startAt).weekday };
   }
   return storyOpeningWindow(draft.story?.variableGuide ?? []);
 }
@@ -78,21 +79,34 @@ export function openingTimeBase(state: GameState, draft: OpeningDraft, commands?
   delete base.openingTimePending;
   return base;
 }
-// A persisted failure belongs only to the selected Story revision. Older drafts
-// stored just time_data; for those, verify the Story window before routing recovery.
-export function needsOpeningStoryReroll(state: GameState, draft: TurnDraft) {
+// 缺少或不合法的 Story 参考不能替代正式时钟。
+export function validStoryOpeningWindow(draft: OpeningDraft) {
+  try {
+    return storyOpeningWindow(draft.story?.variableGuide ?? []);
+  } catch (error) {
+    if (error instanceof DataError && error.code === 'OPENING_TIME') return undefined;
+    throw error;
+  }
+}
+
+export function storyOpeningStartId(revision: number) {
+  return `story-opening-start:${revision}`;
+}
+
+// 旧摘要仅记录 time_data，不能据此判断需要重写正文。
+export function openingTimeUnresolved(state: GameState, draft: TurnDraft) {
   if (!state.openingTimePending || draft.turnKind !== 'opening' || !draft.story || draft.variables?.validation === 'validated') return false;
   const failure = draft.failures.filter(f => f.stage === 'variables' && f.storyRevision === draft.storyRevision).at(-1);
-  if (failure?.errorCode !== 'time_data') return false;
-  if (!failure.retryable) return true;
-  try { storyOpeningWindow(draft.story.variableGuide); }
-  catch (error) { if (error instanceof StoryValidationError) return true; throw error; }
-  return false;
+  return draft.stageStatus.variables === 'failed' && failure?.errorCode === 'opening_time_unavailable';
+}
+
+export function needsOpeningStoryReroll(state: GameState, draft: TurnDraft) {
+  return openingTimeUnresolved(state, draft) && !validStoryOpeningWindow(draft);
 }
 
 export function openingTimeContext(state: GameState, input: string) {
   if (!state.openingTimePending) return undefined;
   return { status: 'pending', playerBackground: state.protagonist.background ?? '', playerPreference: input,
     policy: '优先遵守玩家明确的年代/日期/季节；无设定时由本次Story合理安排，不使用设备或模型当前日期。人物履历不等于开局年代，矛盾或含糊设定如实说明，不按现实年份猜测。',
-    guideContract: '开局正文须给出一条合法 time:opening（observedFact 为 {startAt,endAt}，中国标准时间 +08:00）。启用变量管理时由 Variables 根据正文、玩家年代设定和当前存档确定正式窗口。' };
+    guideContract: '开局时间结构示例见最终格式提醒。启用变量管理时，正文时间只作参考；由 Variables 确立正式窗口，漏写时可复用合法的正文起止时间。关闭变量管理时须由正文提供合法 time:opening。' };
 }

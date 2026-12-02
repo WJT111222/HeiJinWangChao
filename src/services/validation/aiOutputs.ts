@@ -13,7 +13,7 @@ import type { FailureDiagnostic } from '../ai/failureDiagnostic';
 import { parseStoryGuide } from './storyGuide';
 import { validateVariableWork } from './variableWork';
 import { validateSceneEventUpdate } from '../../domain/events/scenePermission';
-import { StoryValidationError } from '../../domain/storyDiagnostics';
+import { StoryValidationError, storyRuleNames } from '../../domain/storyDiagnostics';
 import { openingTimeFailureReasons, openingTimeBase, storyOpeningWindow } from '../../domain/openingTime';
 import { StorySchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
@@ -219,7 +219,9 @@ export function parseStoryEnvelope(
       const discarded = rawGuide.trimStart().startsWith('[') && failureRule;
       const storyRule = discarded === 'guide_json' ? 'opening_json'
         : discarded && openingTimeFailureReasons.some(rule => rule === discarded) ? discarded : error.diagnostic.storyRule;
-      fail(new AiError('time_data', undefined, { ...error.diagnostic, storyRule, storyTag: '变量规划' }));
+      if (!settings.runtime.useVariableStage)
+        fail(new AiError('time_data', undefined, { ...error.diagnostic, storyRule, storyTag: '变量规划' }));
+      notes.push(`正文未提供合法开局时间，交由变量阶段确立（${storyRuleNames[storyRule]}）。`);
     }
   }
   if (removedActionLines) notes.push(`已忽略 ${removedActionLines} 条行动选项格式说明行。`);

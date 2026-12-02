@@ -92,12 +92,13 @@ it.each([true, false])('待定开局的骨架须填写真实时间，变量阶�
   const state = buildCreationState({ ...newCreation(), person: { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' }, profession: '教师' }, settings);
   const prompt = await composePrompt({ stage: 'story', mode: 'opening', state, userInput: '', settings });
   const tail = prompt.messages.at(-1)!.content;
-  expect(tail).toContain('<变量规划>必填');
+  expect(tail).toContain(useVariableStage ? '开局时间只作参考' : '<变量规划>必填');
   const skeleton = slice(tail, '<thinking>', '</变量规划>')
     .replace('<正文></正文>', '<正文>林舟走到站台。</正文>').replace('<短期记忆></短期记忆>', '<短期记忆>林舟到站。</短期记忆>');
   expect(skeleton).toContain('[{"group":"time","subjectHint":"time:opening","observedFact":{"startAt":"","endAt":""}}]');
   const parse = (s: string) => parseStoryEnvelope(s, 'opening', settings, 1, true, true);
-  expect(() => parse(skeleton)).toThrow(/开局时间未填写/);
+  if (useVariableStage) expect(parse(skeleton).notes.join(' ')).toMatch(/交由变量阶段确立.*开局时间未填写/);
+  else expect(() => parse(skeleton)).toThrow(/开局时间未填写/);
   const filled = skeleton.replace('"startAt":""', '"startAt":"2015-06-01T08:00:00+08:00"').replace('"endAt":""', '"endAt":"2015-06-01T08:03:00+08:00"');
   expect(parse(filled).story.variableGuide[0]).toMatchObject({ group: 'time', subjectHint: 'time:opening' });
 });

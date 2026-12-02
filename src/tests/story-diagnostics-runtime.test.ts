@@ -4,6 +4,7 @@ import { createTurnDraft } from '../domain/drafts';
 import { GameStateSchema } from '../domain/state';
 import type { GameState } from '../domain/state';
 import { DataError } from '../domain/common';
+import { storyRuleNames } from '../domain/storyDiagnostics';
 import { pendingOpeningClock } from '../domain/openingTime';
 import { StoryStage, storyError } from '../workflows/storyStage';
 import { SaveRepository } from '../services/storage/saveRepository';
@@ -60,11 +61,16 @@ describe('Story diagnostics through real Composer / client / validation', () => 
     ['opening_protocol', [opening({ startAt, endAt }), { group: 'time', subjectHint: 'time:end', observedFact: endAt }]],
   ] as const)('opening %s', async (storyRule, guide) => {
     const text = envelope(guide), r = route(text), state = pending(), before = structuredClone(state);
+    r.settings.runtime.useVariableStage = false;
     await expect(runStageRequest({ stage: 'story', mode: 'opening', state, userInput: '', settings: r.settings },
       r.config, r.vault, {}, r.client)).rejects.toMatchObject({ code: 'time_data', details: { storyRule, storyTag: '变量规划' } });
     expect(stageResponses.getSnapshot()[0]).toMatchObject({ status: 'failed', text });
     expect(r.fetcher).toHaveBeenCalledTimes(1);
     expect(state).toEqual(before);
+    await acceptedNotes(state, guide);
+    expect(stageResponses.getSnapshot()[0].notes).toContain(
+      `正文未提供合法开局时间，交由变量阶段确立（${storyRuleNames[storyRule]}）。`,
+    );
   });
 
   it.each([

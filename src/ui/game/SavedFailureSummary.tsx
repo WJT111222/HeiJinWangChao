@@ -16,7 +16,7 @@ export function SavedFailureSummary({ draft, entries, recovery }: {
 }) {
   const failures = currentDraftFailures(draft);
   if (!failures.length) return null;
-  const missing = failures.some(f => !entries.some(e => e.kind === 'failed' && e.stage === f.stage && e.code === f.errorCode));
+  const missing = failures.some(f => !entries.some(e => e.kind === 'failed' && e.stage === f.stage && (e.code === f.errorCode || e.domainRule === f.errorCode)));
   return <section aria-label="持久失败摘要" className="saved-failure-summary">
     <h5>持久失败摘要</h5>
     {failures.map((f, i) => <p key={i}>{runtimeStageNames[f.stage]} · 安全失败码：{f.errorCode} · {failureAttemptLabel(f)}</p>)}
