@@ -109,25 +109,29 @@ function hasMalformedReservedTag(text: string): boolean {
 }
 
 /**
- * 模型偶尔漏写某段的闭合标签就直接开下一段。只补一种情况：该段完全没有对应的
- * 闭合标签，且下一段的开标签已经出现——此时这段在哪里结束没有歧义，在下一段
- * 开标签前补上闭合，再交回原有严格正则与全部校验。连续多段漏写同样适用。
- *
- * 一律不补的情况：
- * - 文本任何位置存在畸形或疑似保留标签（见 hasMalformedReservedTag）：损坏的
- *   闭合标签不能靠补一个正常闭合被伪装成合法响应，边界有歧义就拒绝；
- * - 最后一段缺闭合：通常意味着输出被截断，内容可能不完整，仍按原规则拒绝；
- * - 闭合标签存在但位置不对（乱序、重复、嵌套）：由原有诊断处理。
- *
- * 只作用于内部解析副本；不生成任何正文、摘要、变量或行动选项，原始响应不变。
+ * 闭合段落的边界来自下一个开标签，或经调用方确认完整的回复尾部。
+ * 显式不完整的传输保持原样。缺少传输证据时仅允许原有的段间补全。
  */
-export function repairUnclosedTags(text: string, actions: boolean): string | undefined {
+export function repairUnclosedTags(text: string, actions: boolean, completeTransport?: boolean): string | undefined {
+  if (completeTransport === false) return undefined;
   const order = ['thinking', '正文', '短期记忆', '变量规划', ...(actions ? ['行动选项'] : [])];
+  const finalTag = actions ? '行动选项' : text.includes('<变量规划>') ? '变量规划' : '短期记忆';
+  const finalClose = `</${finalTag}>`;
+  const closeTail = completeTransport && text.includes(`<${finalTag}>`) && !text.includes(finalClose);
+  if (closeTail) {
+    const end = text.trimEnd();
+    // Only remove the exact incomplete spelling of the expected tag at the end.
+    const partial = /<\/[^<>\r\n]*$/u.exec(end);
+    if (partial) {
+      if (partial[0].length <= 2 || !finalClose.startsWith(partial[0])) return undefined;
+      text = end.slice(0, partial.index);
+    }
+  }
   if (hasMalformedReservedTag(text)) return undefined;
   let repaired = text, inserted = false;
   for (const [index, tag] of order.entries()) {
     const next = order[index + 1];
-    if (!next) break; // 最后一段不补。
+    if (tag === finalTag || !next) break;
     const open = repaired.indexOf(`<${tag}>`);
     if (open < 0 || repaired.includes(`</${tag}>`)) continue;
     const nextOpen = repaired.indexOf(`<${next}>`, open + tag.length + 2);
@@ -135,5 +139,6 @@ export function repairUnclosedTags(text: string, actions: boolean): string | und
     repaired = `${repaired.slice(0, nextOpen)}</${tag}>\n${repaired.slice(nextOpen)}`;
     inserted = true;
   }
+  if (closeTail) return repaired + finalClose;
   return inserted ? repaired : undefined;
 }

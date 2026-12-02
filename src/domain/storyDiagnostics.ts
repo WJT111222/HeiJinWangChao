@@ -63,7 +63,8 @@ export function storyDiagnosticMessage(raw: StoryDiagnostic) {
   return `正文生成失败：${storyRuleNames[d.storyRule]}。${d.storyTag ? ` 标签：<${d.storyTag}>。` : ''}${counts}`
     + (d.guideIndex === undefined ? '' : ` 变量规划第 ${d.guideIndex + 1} 项。`)
     + (d.storyIssue ? ` ${ { invalid_type: '字段值类型错误', invalid_value: '字段值不在允许范围', too_small: '必需内容为空或不足', unrecognized_keys: '存在不支持的字段（名称不公开）', invalid_format: '字段格式无效', constraint: '字段约束不满足' }[d.storyIssue]}。` : '')
-    + (d.fieldPath ? ` 字段：${d.fieldPath}。` : '') + ' 本次正文未保存。';
+    + (d.fieldPath ? ` 字段：${d.fieldPath}。` : '') + ' 本次正文未保存。'
+    + (d.storyRule === 'narrative_short' ? ' 可开启自动重试，或在设置中调低最低正文字数。' : '');
 }
 export class StoryValidationError extends DataError {
   constructor(code: string, message: string, public readonly diagnostic: StoryDiagnostic) { super(code, message); }

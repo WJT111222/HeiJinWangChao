@@ -278,3 +278,23 @@ for (const mode of ['ambiguous', 'time', 'event'] as const) {
     expect(await stored(page)).toEqual(failed);
   });
 }
+
+test('DeepSeek 正常结束的正文尾标签补全，行动选项去掉占位行且原文保真', { tag: '@core' }, async ({ page }, info) => {
+  const before = await seed(page, 120, 1000);
+  await start(page);
+  const options = ['询问值班员', '查看告示', '在原地等等', '走到门边', '打开手机'];
+  const responseText = `<正文>${inlineRecoveryNarrative}</正文><短期记忆>${recoverySummary}</短期记忆><行动选项>每行一条短行动：\n${options.join('\n')}\n</行动选`;
+  send(responseText);
+  finish();
+  await expect.poll(async () => (await stored(page)).draft?.story?.actionOptions).toEqual(options);
+  const saved = await stored(page);
+  expect(saved.state).toEqual(before.state);
+  expect(saved.draft?.story?.narrative).toBe(inlineRecoveryNarrative);
+  const { panel } = await raw(page, responseText, info, 'tail-recovery-raw');
+  await panel.getByText('本次正文响应诊断', { exact: true }).click();
+  const report = await panel.locator('pre').textContent();
+  expect(JSON.parse(report!)).toMatchObject({
+    storyFormatting: { removedActionLines: 1, recovery: { rule: 'unclosed_tags', succeeded: true } },
+  });
+  expect(await stored(page)).toEqual(saved);
+});

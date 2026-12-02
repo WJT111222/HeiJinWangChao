@@ -106,6 +106,7 @@ export const failureDiagnosticSchema = z.strictObject({
   reasoningChars: count.optional(),
   extractedChars: count.optional(),
   parseInputChars: count.optional(),
+  removedActionLines: count.optional(),
   complete: z.boolean().optional(),
   phase: z.enum(failurePhases).optional(),
   openingTime: z.strictObject({
