@@ -297,12 +297,15 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   const responseText = merged(response.text);
   const envelope = (() => {
     if (captured.stage !== 'story') return undefined;
-    const transport = readFailureDiagnostic(response);
-    const incomplete = response.outputLimited || transport?.complete === false || transport?.finishReason === 'length' || transport?.finishReason === 'content_filter'
-      || transport?.readError || transport?.readerEof || transport?.terminalEvidence === 'eof' || transport?.terminalEvidence === 'finish_reason';
-    // Only a stop with an explicit [DONE] authorizes end-of-reply repair.
-    // Other valid transports (e.g. non-streaming JSON) retain existing between-tag recovery.
-    const completeTransport = incomplete ? false : transport?.finishReason === 'stop' && transport.terminalEvidence === 'done' ? true : undefined;
+    const { finishReason, terminalEvidence, readerEof, readError } = readFailureDiagnostic(response) ?? {};
+    const eofWithoutFinish = !finishReason && (terminalEvidence === 'eof' || (!terminalEvidence && readerEof));
+    // false：明确截断，关闭封套恢复。true：stop 加完整 [DONE] 帧，可补末段。
+    // undefined：保留原有段间闭合和 #149 双正文标签恢复，包括正常 stop 后的 EOF。
+    let completeTransport: boolean | undefined;
+    if (response.outputLimited || finishReason === 'length' || finishReason === 'content_filter' || readError || eofWithoutFinish)
+      completeTransport = false;
+    else if (finishReason === 'stop' && terminalEvidence === 'done')
+      completeTransport = true;
     try { return parseStoryEnvelope(responseText, captured.mode, captured.settings, writing?.source === 'native' ? writing.min : null, completeTransport); }
     catch (error) {
       // Genuine missing tail/body retains the established partial/continuation path.

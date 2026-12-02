@@ -15,7 +15,9 @@ function send(text: string, thought = false) {
   const bytes = Buffer.from(frame({ [thought ? 'reasoning_content' : 'content']: text }));
   for (let i = 0; i < bytes.length; i += 3) response.write(bytes.subarray(i, i + 3));
 }
-function finish() { response!.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'); }
+function finish(endMarker = 'data: [DONE]\n\n') {
+  response!.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n' + endMarker);
+}
 test.beforeEach(async ({ page }) => {
   calls = 0; response = undefined;
   await page.route('https://**', route => route.abort());
@@ -199,14 +201,14 @@ test('同行短正文：准确显示低于1500的实际小说字数，不猜缺�
   expect(await stored(page)).toEqual(failed);
 });
 
-test('PR150 DeepSeek SSE：原生思考分离、无项目thinking且缺正文闭合，一次请求保存且阅读只含小说', async ({ page }, info) => {
+test('PR150 DeepSeek 中转 stop 后 EOF：原生思考分离、无项目thinking且缺正文闭合，一次请求保存且阅读只含小说', async ({ page }, info) => {
   const before = await seed(page, 120, 1500); await start(page); const reader = page.getByTestId('story-reader');
   send(native, true); await expect(reader).toContainText(native);
   send('<正'); send('文>' + inlineRecoveryNarrative.slice(0, 35));
   await expect(reader.getByTestId('stream-narrative')).toContainText('站台边的雨声');
   await expect(reader).not.toContainText(native);
   send(inlineRecoveryNarrative.slice(35) + '\n<短期');
-  send(recoveryTail.slice('<短期'.length)); finish();
+  send(recoveryTail.slice('<短期'.length)); finish('');
   await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
   const saved = await stored(page); expect(saved.state).toEqual(before.state);
   expect(saved.draft?.story).toEqual({ turnKind: 'regular', narrative: inlineRecoveryNarrative, summary: recoverySummary,
@@ -283,7 +285,7 @@ test('DeepSeek 正常结束的正文尾标签补全，行动选项去掉占位�
   const before = await seed(page, 120, 1000);
   await start(page);
   const options = ['询问值班员', '查看告示', '在原地等等', '走到门边', '打开手机'];
-  const responseText = `<正文>${inlineRecoveryNarrative}</正文><短期记忆>${recoverySummary}</短期记忆><行动选项>每行一条短行动：\n${options.join('\n')}\n第六条实际行动\n</行动选`;
+  const responseText = `<thinking></thinking><正文>${inlineRecoveryNarrative}</正文><短期记忆>${recoverySummary}</短期记忆><行动选项>每行一条短行动：\n${options.join('\n')}\n第六条实际行动\n</行动选`;
   send(responseText);
   finish();
   await expect.poll(async () => (await stored(page)).draft?.story?.actionOptions).toEqual(options);

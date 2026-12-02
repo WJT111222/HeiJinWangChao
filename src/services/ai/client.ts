@@ -364,12 +364,15 @@ export class AiClient {
     const observeLifecycle = (target: unknown) => {
       if (!limits || !clock) return;
       const m = clock.marks;
+      const eof = trace?.readerEof ?? readerEof;
+      const boundary = trace ? (trace.complete ? trace.boundary : undefined) : terminalEvidence;
       attachFailureDiagnostic(target, {
         timeoutKind: m.timeoutKind, idleTimeoutSeconds: limits.idle, totalTimeoutSeconds: limits.total,
         firstByteMs: m.firstByteMs, firstContentMs: m.firstContentMs, firstReasoningMs: m.firstReasoningMs,
         firstArgumentsMs: m.firstArgumentsMs, lastProgressMs: m.lastProgressMs,
-        readerEof: trace?.readerEof ?? readerEof, readError: trace?.readError ?? readError,
-        terminalEvidence: trace ? (trace.complete ? trace.boundary : undefined) : terminalEvidence,
+        readerEof: eof, readError: trace?.readError ?? readError,
+        // readSse 也会在 EOF 交出缓冲中的最后一行；此时 [DONE] 没有完整的 SSE 帧边界。
+        terminalEvidence: eof && boundary === 'done' ? 'eof' : boundary,
         wrapperComplete: trace ? trace.restored === true : undefined,
       });
     };

@@ -8,6 +8,8 @@ import { pendingOpeningClock } from '../domain/openingTime';
 import { StoryStage, storyError } from '../workflows/storyStage';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { AiClient } from '../services/ai/client';
+import { readFailureDiagnostic, type FailureDiagnostic } from '../services/ai/failureDiagnostic';
+import { deepSeekUntagged, recoveryNarrative, recoveryTail } from './fixtures/storyRecovery';
 import { runStageRequest } from '../services/ai/runtime';
 import * as runtime from '../services/ai/runtime';
 import { stageResponses } from '../services/ai/stageResponses';
@@ -159,12 +161,13 @@ describe('DeepSeek 正文封套使用实际传输证据', () => {
     return { r, run: () => runStageRequest({ stage: 'story', mode: 'opening', state, draft, userInput: '', settings: r.settings }, r.config, r.vault, {}, r.client) };
   }
 
-  it('stop + DONE 补全尾标签并保留原文，临时诊断记录过滤行数和修复结果', async () => {
-    const { r, run } = request('stop', 'data: [DONE]\n\n');
+  it.each(['', '</行动选'])('stop + DONE 补全缺失或半截尾标签 %j 并保留原文和诊断', async ending => {
+    const reply = text.replace('</行动选', ending);
+    const { r, run } = request('stop', 'data: [DONE]\n\n', reply);
     const output = await run();
     expect(output.result).toMatchObject({ actionOptions: actions, narrative: '【旁白】主角在街边等候。' });
     expect(stageResponses.getSnapshot().find(record => record.id === output.responseInspectionId)).toMatchObject({
-      status: 'validated', text,
+      status: 'validated', text: reply,
       diagnostics: { storyFormatting: { removedActionLines: 1, recovery: { rule: 'unclosed_tags', succeeded: true } } },
     });
     expect(r.fetcher).toHaveBeenCalledTimes(1);
@@ -213,4 +216,94 @@ describe('DeepSeek 正文封套使用实际传输证据', () => {
     expect(r.fetcher).toHaveBeenCalledTimes(1);
   });
 
+});
+
+describe('正文封套按原始渠道的结束方式恢复', () => {
+  const middle = `<正文>${recoveryNarrative}${recoveryTail}`;
+  const missingTail = `<正文>${recoveryNarrative}</正文>${recoveryTail.replace('</行动选项>', '')}`;
+  const frame = (value: unknown) => 'data: ' + JSON.stringify(value) + '\n\n';
+  const sse = (payload: string) => new Response(payload, { headers: { 'content-type': 'text/event-stream' } });
+  const gemini = (text: string, finishReason?: string) => sse(frame({ candidates: [{ content: { parts: [{ text }] }, finishReason }] }));
+  const openai = (text: string, finish_reason: string) => frame({ choices: [{ delta: { content: text }, finish_reason }] });
+
+  async function request(protocol: 'gemini' | 'anthropic' | 'openai', response: Response, evidence: Partial<FailureDiagnostic>, stream = true) {
+    const r = route(''), state = game();
+    r.settings.prompts.actionOptions = true;
+    r.config.channels[0].protocol = protocol;
+    r.fetcher.mockResolvedValueOnce(response);
+    const observed = vi.spyOn(r.client, 'generate');
+    const draft = createTurnDraft(state.saveId, state.revision, 'transport', 'regular', '');
+    const run = runStageRequest({ stage: 'story', mode: 'regular', state, draft, userInput: '', settings: r.settings },
+      r.config, r.vault, { stream }, r.client);
+    try {
+      return await run;
+    } finally {
+      expect(r.fetcher).toHaveBeenCalledTimes(1);
+      const call = observed.mock.settledResults[0];
+      expect(readFailureDiagnostic(call.value)).toMatchObject({ protocol, ...evidence });
+    }
+  }
+
+  const channels = [
+    {
+      label: 'Gemini STOP 后 EOF', protocol: 'gemini', stream: true,
+      response: (text: string) => gemini(text, 'STOP'),
+      evidence: { finishReason: 'stop', terminalEvidence: 'eof', readerEof: true },
+    },
+    {
+      label: 'OpenAI 中转 stop 后 EOF', protocol: 'openai', stream: true,
+      response: (text: string) => sse(openai(text, 'stop')),
+      evidence: { finishReason: 'stop', terminalEvidence: 'eof', readerEof: true },
+    },
+    {
+      label: 'OpenAI stop 后等待尾帧期满', protocol: 'openai', stream: true,
+      response: (text: string) => {
+        const chunk = new TextEncoder().encode(openai(text, 'stop'));
+        return new Response(new ReadableStream({ start(controller) { controller.enqueue(chunk); } }), {
+          headers: { 'content-type': 'text/event-stream' },
+        });
+      },
+      evidence: { finishReason: 'stop', terminalEvidence: 'finish_reason', readerEof: false },
+    },
+    {
+      label: 'Anthropic message_stop', protocol: 'anthropic', stream: true,
+      response: (text: string) => sse(frame({ type: 'content_block_delta', delta: { type: 'text_delta', text } })
+        + frame({ type: 'message_delta', delta: { stop_reason: 'end_turn' } }) + frame({ type: 'message_stop' })),
+      evidence: { finishReason: 'end_turn', terminalEvidence: 'message_stop' },
+    },
+    {
+      label: '非流式 JSON', protocol: 'openai', stream: false,
+      response: (text: string) => Response.json({ choices: [{ message: { content: text }, finish_reason: 'stop' }] }),
+      evidence: { finishReason: 'stop', stream: false },
+    },
+  ] as const;
+  it.each(channels)('$label 段间缺闭合时恢复', async ({ protocol, response, evidence, stream }) => {
+    const output = await request(protocol, response(middle), evidence, stream);
+    expect(output.result).toMatchObject({ narrative: recoveryNarrative });
+    expect(stageResponses.getSnapshot()[0]).toMatchObject({
+      text: middle, diagnostics: { storyFormatting: { recovery: { rule: 'unclosed_tags', succeeded: true } } },
+    });
+  });
+  it.each(channels)('$label 末段缺闭合时拒绝补全', async ({ protocol, response, evidence, stream }) => {
+    await expect(request(protocol, response(missingTail), evidence, stream)).rejects.toMatchObject({
+      code: 'invalid_output', details: { storyRule: 'tag_unclosed', storyTag: '行动选项' },
+    });
+  });
+  it('Gemini STOP 后 EOF 恢复 #149 双正文标签缺失', async () => {
+    const output = await request('gemini', gemini(deepSeekUntagged, 'STOP'), { terminalEvidence: 'eof', finishReason: 'stop' });
+    expect(deepSeekUntagged).not.toContain('<正文>');
+    expect(output.result).toMatchObject({ narrative: recoveryNarrative });
+    expect(stageResponses.getSnapshot()[0]).toMatchObject({ status: 'validated', text: deepSeekUntagged });
+  });
+  it('length 时段间缺闭合仍走截断路径', async () => {
+    await expect(request('openai', sse(openai(middle, 'length') + 'data: [DONE]\n\n'), { finishReason: 'length' })).rejects.toMatchObject({ code: 'output_limit' });
+    expect(stageResponses.getSnapshot()[0].diagnostics?.storyFormatting?.recovery?.succeeded).not.toBe(true);
+  });
+  it('无结束原因就 EOF，客户端报告中断，正文不执行恢复', async () => {
+    const error = await request('gemini', gemini(middle), { readerEof: true }).catch(failure => failure);
+    expect(error).toMatchObject({ code: 'stream_interrupted' });
+    expect(readFailureDiagnostic(error)).toMatchObject({ readerEof: true });
+    expect(readFailureDiagnostic(error)?.finishReason).toBeUndefined();
+    expect(stageResponses.getSnapshot()[0].diagnostics?.storyFormatting?.recovery).toBeUndefined();
+  });
 });

@@ -19,7 +19,6 @@ describe('Story failures report the actual existing rejection branch', () => {
     ['wrong order', body.replace('<正文>一二三四五六七八九十</正文><短期记忆>已到站。</短期记忆>', '<短期记忆>已到站。</短期记忆><正文>一二三四五六七八九十</正文>'), 'tag_order', '短期记忆'],
     ['duplicate', body.replace('</正文>', '</正文><正文>额外</正文>'), 'tag_nested', '正文'],
     ['nested', body.replace('一二三四五六七八九十', '<judge>私密内容</judge>一二三四五六七八九十'), 'tag_nested', 'judge'],
-    ['empty planning', body.replace('>规划<', '> \n <'), 'planning_empty', 'thinking'],
     ['empty summary', body.replace('已到站。', ' \n '), 'summary_empty', '短期记忆'],
     ['unrecognized', 'secret-prefix' + body, 'structure_unrecognized', undefined],
   ])('%s', (_name, text, rule, tag) => {
@@ -29,6 +28,12 @@ describe('Story failures report the actual existing rejection branch', () => {
     expect(log).toMatchObject({ stage: 'story', storyRule: rule });
     expect(log.message).toContain('本次正文未保存');
     expect(JSON.stringify(log)).not.toContain('secret-');
+  });
+  it('历史 planning_empty 诊断仍可读取', () => {
+    const error = new AiError('invalid_output', undefined, { storyRule: 'planning_empty', storyTag: 'thinking' });
+    expect(runtimeLogEvent(1, 'story', 'failed', error)).toMatchObject({
+      storyRule: 'planning_empty', message: expect.stringContaining('正文规划区块为空'),
+    });
   });
   it('counts non-whitespace Unicode characters exactly; other blocks cannot compensate', () => {
     const error = failure(body.replace('一二三四五六七八九十', '一 \n😀二'));

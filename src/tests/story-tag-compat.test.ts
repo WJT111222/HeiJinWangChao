@@ -94,9 +94,14 @@ describe('Story optional project planning, without relaxing mandatory payloads',
     }
   });
 
-  it('显式空规划仍不能冒充合法规划；嵌套与重复保留原诊断', () => {
-    expect(fails(`<thinking> \n </thinking><正文>${narrative}</正文>${tail}${choices}`).details)
-      .toMatchObject({ storyRule: 'planning_empty', storyTag: 'thinking' });
+  it.each(['', '   \n  '])('空提纲与省略提纲得到相同的完整正文和选项：%j', whitespace => {
+    const story = `<正文>${narrative}</正文>${tail}${choices}`;
+    const parsed = parseStoryEnvelope(`<thinking>${whitespace}</thinking>${story}`, 'regular', settings(true));
+    expect(parsed.planning).toBe('');
+    expect(parsed).toEqual(parseStoryEnvelope(story, 'regular', settings(true)));
+  });
+
+  it('未闭合的规划可按段间边界恢复，嵌套与重复保留原诊断', () => {
     // 本轮返修（PR #150 审查第二节）：<thinking> 缺闭合但 <正文> 已出现属于边界明确的漏写，
     // 补回后规划归规划、小说归小说，不再整回合作废。
     {

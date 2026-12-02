@@ -208,7 +208,6 @@ describe('结构隔离、流式与事务', () => {
     output().replace(narrative, '<judge>判定</judge>'),
     '<thinking>只有规划</thinking>',
     output().replace('</变量规划>', ''),
-    output().replace(planning, ''),
   ])('缺失/重复/嵌套/截断输出不得保存（%#）', (text) => {
     expect(() => parseStory(text, 'regular', setup().settings)).toThrow();
   });
