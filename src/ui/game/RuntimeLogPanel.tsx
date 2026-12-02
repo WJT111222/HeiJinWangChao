@@ -5,7 +5,7 @@ import { ErrorFeedbackDialog } from '../feedback/FeedbackForms';
 import { storyRuleNames } from '../../domain/storyDiagnostics';
 import { variableStepNames } from '../../services/ai/errors';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { isBlackbookOperation, blackbookSteps } from '../../services/ai/blackbookDiagnostic';
+import { isBlackbookOperation } from '../../services/ai/blackbookDiagnostic';
 import { stageResponses } from '../../services/ai/stageResponses';
 import { FailedBookResponse } from './FailedBookResponse';
 import type { RuntimeLogEntry } from './runtimeLog';
@@ -100,7 +100,6 @@ export function RuntimeLogPanel({
                 )}
                 <p>{entry.message}</p>
                 {entry.diagnostic && <p>{failureDiagnosticSummary(entry.diagnostic)}</p>}
-                {entry.diagnostic?.blackbook && <p>失败环节：{blackbookSteps[entry.diagnostic.blackbook.step]}</p>}
                 {entry.diagnostic && <details><summary>诊断详情</summary><pre>{JSON.stringify(diagnosticFor(entry), null, 2)}</pre></details>}
                 {isBlackbookOperation(entry.stage) && <FailedBookResponse response={responseFor(entry)} linked={Boolean(runtimeLogResponseId(entry))} />}
                 {entry.scope && <small>本页存档标识：{entry.scope.saveRef} · 本页回合标识：{entry.scope.turnRef}（匿名关联标识）</small>}

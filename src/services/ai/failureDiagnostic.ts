@@ -1,4 +1,4 @@
-import { blackbookDiagnosticSchema } from './blackbookDiagnostic';
+import { blackbookDiagnosticSchema, blackbookSteps } from './blackbookDiagnostic';
 import { unexpectedExceptionSchema } from './unexpectedException';
 import { timeoutKinds } from '../../presets/tavern/timing';
 import { z } from 'zod';
@@ -402,13 +402,14 @@ export function failureDiagnosticSummary(diagnostic: FailureDiagnostic) {
   const parts = [
     diagnostic.exception ? `${diagnostic.exception.name}: ${diagnostic.exception.summary}` : undefined,
     diagnostic.timeoutKind ? timeoutNames[diagnostic.timeoutKind] + '超时' : undefined,
-    diagnostic.phase ? `环节：${phaseNames[diagnostic.phase]}` : '环节：未知',
+    diagnostic.blackbook ? `失败环节：${blackbookSteps[diagnostic.blackbook.step]}`
+      : diagnostic.phase ? `环节：${phaseNames[diagnostic.phase]}` : '环节：未知',
     diagnostic.upstreamClass ? `上游：${classNames[diagnostic.upstreamClass]}` : undefined,
     diagnostic.httpStatus ? `HTTP ${diagnostic.httpStatus}` : undefined,
     diagnostic.errorInBody === true && diagnostic.httpError === false ? 'HTTP 成功响应里带有错误对象' : undefined,
     diagnostic.errorInBody === true && diagnostic.httpError === true ? 'HTTP 错误响应里带有错误对象' : undefined,
     diagnostic.errorInBody === true && diagnostic.httpError === undefined ? '看到错误对象，HTTP 状态未知' : undefined,
-    diagnostic.relayUsed === true ? '本次经过中转' : diagnostic.relayEnabled === true ? '允许中转，本次未经过中转' : diagnostic.relayEnabled === false ? '未开启自动中转' : undefined,
+    diagnostic.relayUsed === true ? '本次经过中转' : diagnostic.blackbook && diagnostic.relayUsed === false ? '本次未经过中转' : diagnostic.relayEnabled === true ? '允许中转，本次未经过中转' : diagnostic.relayEnabled === false ? '未开启自动中转' : undefined,
     diagnostic.retry ? (diagnostic.retry.issued
       ? `已开始重试尝试，本次是第 ${diagnostic.retry.attempt} 次`
       : diagnostic.retry.scheduled
