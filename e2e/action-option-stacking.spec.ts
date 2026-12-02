@@ -57,6 +57,7 @@ for (const count of [0, 1, 2]) {
     await seed(page, suggestions);
     const input = page.locator('#player-input');
     await expect(page.locator('.action-options button')).toHaveCount(count);
+    await expect(page.getByText('行动建议将在正文生成后显示。', {exact:true})).toHaveCount(0);
     if (count) {
       await pick(page, count - 1, info.project.name === 'mobile');
       await expect(input).toHaveValue(suggestions[count - 1]);

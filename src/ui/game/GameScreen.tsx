@@ -1055,9 +1055,12 @@ export function GameScreen({
                   </button>
                 ))}
               </div>
-            ) : (
-              <p className="field-hint">{progress ? '正文生成中暂时隐藏行动建议；停止后可查看已有建议。' : '行动建议将在正文生成后显示。'}</p>
-            ))}
+            ) : progress ? (
+              <p className="field-hint">正文生成中暂时隐藏行动建议；停止后可查看已有建议。</p>
+            ) : (validDraft ? draft?.story?.actionOptions : undefined) === undefined &&
+              state.journal.at(-1)?.story.actionOptions === undefined && (
+                <p className="field-hint">行动建议将在正文生成后显示。</p>
+              ))}
         </div>
         <div className="composer">
           <div className="composer-tools">
