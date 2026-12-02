@@ -429,7 +429,7 @@ test('Story标签与变量规划诊断分别定位；只有玩家明确重试才
     if (last.draft.storyPartial) last = await discardForRetry(page, last);
   }
   // 模型漏写 </正文> 直接开 <短期记忆>：边界无歧义，整回合照常保存，正文不混入后续段落（合法原协议的成功在本文件其他用例覆盖）。
-  plans.push({ chunks: [result().replace('看看站台\n留在原地\n询问路线', '等候\n离开').replace('</正文>', '').replace(/<变量规划>.*?<\/变量规划>/s, '<变量规划>[private-game-detail</变量规划>')] });
+  plans.push({ finishReason: 'stop', chunks: [result().replace('看看站台\n留在原地\n询问路线', '等候\n离开').replace('</正文>', '').replace(/<变量规划>.*?<\/变量规划>/s, '<变量规划>[private-game-detail</变量规划>')] });
   await page.getByRole('button', { name: '生成开局正文', exact: true }).click(); await generated(page);
   expect((await stored(page)).draft.story.narrative).toBe(story);
   expect((await stored(page)).draft.story.summary).toBe('等车');

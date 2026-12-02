@@ -184,6 +184,8 @@ async function mock(page: Page, preset1124 = false) {
         visibleHooks: [{ text: '绝不自动发布的后台线索', revealAfter: string(ctx.worldClock) }],
         unresolved: ['内部未解决事项不可变成正文日志'],
       });
+      if (stories.length === 1) text = '本回合更新如下：\n' + text + '\n以上。';
+      if (stories.length === 2) text = '本回合记录：\n<thinking>整理</thinking><说明>场外记录</说明><命令>' + text + '</命令>\n完毕。';
     }
     await route
       .fulfill({

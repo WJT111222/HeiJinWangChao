@@ -131,6 +131,8 @@ describe('隔离结构、依赖和事务', () => {
     expect([...result.worldCommands,...result.taskCommands].map(c=>c.commandId)).toEqual(['good-org','good-task']);
     expect(result.settlement?.skipped).toMatchObject([{commandIndex:0},{commandIndex:1},{commandIndex:3,field:'expectedRevision'}]);
     expect(JSON.stringify(result.settlement)).not.toContain('secret-test-npc');
+    for (const delivery of [JSON.stringify(raw), wrap(JSON.stringify(raw)), wrap('更新如下：\n'+JSON.stringify(raw)+'\n完毕。')])
+      expect(await parsePartialWorld('本回合结算：\n'+delivery+'\n处理完毕。',state,draft)).toEqual(result);
   });
 
   it('完整三段式和旧 JSON 语义相同，说明缺失可提示，多个块或截断禁止执行',async()=>{
@@ -141,6 +143,14 @@ describe('隔离结构、依赖和事务', () => {
     expect((await parsePartialVariables(`<命令>${emotion}</命令>`,state,draft)).settlement?.formatWarning).toBe(true);
     for(const bad of [`<命令>${text}</命令><命令>${text}</命令>`,wrap(text.slice(0,-1))])
       await expect(parsePartialWorld(bad,state,draft)).rejects.toThrow();
+    for (const incomplete of [
+      '只有说明。', '说明：'+text.slice(0,-1), '说明：<命令>'+text, '说明：'+text+'</命令>',
+      '<thinking>'+text+'</thinking>', '<说明>示例：<命令>'+text+'</命令></说明>',
+      '如下：'+wrap(text)+'\n'+wrap(text)+'\n完毕', '说明：'+text+' '+text, wrap(text)+'\n另一份结果：'+text,
+      '先交付：'+text+'\n另一份结果：'+wrap(text),
+    ]) await expect(parsePartialWorld(incomplete,state,draft)).rejects.toThrow();
+    expect((await parsePartialWorld('结果：'+JSON.stringify({...worldResult(),unresolved:['文本中的 </命令>、{、[ 与 " 引号保留']})+'\n结束',state,draft)).unresolved)
+      .toEqual(['文本中的 </命令>、{、[ 与 " 引号保留']);
     await expect(parsePartialVariables(wrap('set protagonist.skills = [\n'+emotion),state,draft)).rejects.toThrow();
     await expect(parsePartialWorld(JSON.stringify({...worldResult(),deferredEvents:['invented']}),state,draft)).rejects.toThrow();
   });

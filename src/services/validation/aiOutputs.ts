@@ -1,3 +1,4 @@
+import { readWorldResponse } from './worldResponse';
 import { unwrapCodeFence } from './codeFence';
 import { checkEntityCommands, effectiveEntityCandidate } from '../../domain/entityCandidate';
 import { EntityDependencyError } from '../../domain/entityDependencyError';
@@ -145,14 +146,6 @@ function json(text: string): unknown {
     throw new AiError('invalid_json');
   }
 }
-/** Strip only a whole World JSON fence, never extract/repair a partial object. */
-export function worldJson(text: string): unknown {
-  const trimmed = text.trim();
-  const opening = /^```(?:json)?[ \t]*\r?\n/i.exec(trimmed);
-  if (!opening) return json(text);
-  const body = trimmed.slice(opening[0].length).replace(/\r?\n```[ \t]*$/u, '');
-  return json(body);
-}
 // 只解析结构；叙事规划不属于 StorySchema，也不检查文学步骤的内容质量。
 // 可选项目规划与确定性标签恢复只影响封套解析，原文仍在临时原文视图保留。
 export function parseStoryEnvelope(
@@ -268,8 +261,9 @@ export function validateWorldCandidate(raw: unknown, state: GameState, draft: Tu
 export function parseWorld(text: string, state: GameState, draft: TurnDraft) {
   if (draft.variables?.validation === 'validated')
     parseVariables(JSON.stringify(draft.variables.result), state, draft);
-  let raw: unknown;
-  try { raw = worldJson(text); } catch (error) { throw worldValidationError(error); }
+  const response = readWorldResponse(text);
+  if (!response) throw worldValidationError(new AiError('invalid_json'));
+  const { raw } = response;
   if (raw && typeof raw === 'object' && ('settlement' in raw || 'deferredEvents' in raw))
     throw new AiError('invalid_output', undefined, { worldRule: 'command_structure' });
   return validateWorldCandidate(raw, state, draft);
