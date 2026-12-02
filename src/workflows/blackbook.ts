@@ -9,7 +9,6 @@ import { BlackbookObservation, type BlackbookInput } from './blackbookDiagnostic
 import type { StageGuard } from './stageGuard';
 
 const refreshCount = 3;
-const refreshOutput = BookPost.array().length(refreshCount);
 
 export function refreshBook(repository: SaveRepository, guard: StageGuard, input: BlackbookInput, client = new AiClient()) {
   const scope = bookRefreshScope(input.state, input.instance);
@@ -35,7 +34,16 @@ export function refreshBook(repository: SaveRepository, guard: StageGuard, input
       ],
       attempt.signal,
     );
-    const posts = observed.parse(response, refreshOutput);
+    const posts = observed.readOutput(response, (rows) => {
+      const accepted: BookPost[] = [];
+      for (const [index, row] of rows.entries()) {
+        const post = observed.readRow(BookPost, row, index);
+        if (!post.success) continue;
+        accepted.push(post.data);
+        if (accepted.length === refreshCount) break;
+      }
+      return accepted;
+    });
     await currentState();
     attempt.saving();
     return observed.at('cache_save', () => repository.books.replaceRefresh(scope, posts, attempt.signal));
@@ -88,13 +96,20 @@ export async function expandBook(
         ],
         attempt.signal,
       );
-      const rows = observed.parse(response, z.array(z.strictObject({
+      const rowSchema = z.strictObject({
         index: z.number().int().min(0).max(missing.length - 1),
         post: BookPost,
-      })));
-      if (rows.length !== missing.length || new Set(rows.map((r) => r.index)).size !== missing.length)
-        observed.invalidBatch(missing.length, rows.length);
-      const entries = rows.map((r) => ({ key: missing[r.index].key, post: r.post }));
+      });
+      const entries = observed.readOutput(response, (rows) => {
+        const byKey = new Map<string, BookPost>();
+        for (const [index, row] of rows.entries()) {
+          const entry = observed.readRow(rowSchema, row, index);
+          if (!entry.success) continue;
+          const key = missing[entry.data.index].key;
+          if (!byKey.has(key)) byKey.set(key, entry.data.post);
+        }
+        return [...byKey].map(([key, post]) => ({ key, post }));
+      });
       await check();
       attempt.check();
       attempt.saving();

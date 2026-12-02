@@ -27,11 +27,12 @@ export const blackbookDiagnosticSchema = z.strictObject({
   issues: z.array(z.strictObject({
     path: z.string().regex(/^(?:\$|[A-Za-z0-9_.[\]-]{1,160})$/),
     code: z.enum(['invalid_type', 'too_small', 'too_big', 'invalid_format', 'unrecognized_keys',
-      'post_count', 'duplicate_index', 'constraint']),
+      'post_count', 'constraint']),
     expectedType: z.enum(['string', 'number', 'boolean', 'object', 'array', 'integer', 'null', 'undefined', 'other']).optional(),
     actualType: z.enum(['string', 'number', 'boolean', 'object', 'array', 'integer', 'null', 'undefined', 'other']).optional(),
     expectedCount: z.number().int().nonnegative().optional(),
     actualCount: z.number().int().nonnegative().optional(),
+    indexBound: z.number().int().nonnegative().optional(),
   })).max(8).optional(),
 });
 export type BlackbookDiagnostic = z.infer<typeof blackbookDiagnosticSchema>;

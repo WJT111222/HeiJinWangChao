@@ -1,14 +1,14 @@
 {
   "id": 1,
-  "timestamp": "2026-12-02T05:27:41.158Z",
+  "timestamp": "2026-12-02T05:44:27.032Z",
   "stage": "blackbook-refresh",
   "kind": "failed",
   "scope": {
-    "saveRef": "3be5c1e8-bb47-44e3-bd5f-23751a4d68ec",
-    "turnRef": "181c2d1d-f46e-4a6f-b199-64fbed86c522"
+    "saveRef": "e5fe4ece-9c77-407a-80ef-4abbf1520cd6",
+    "turnRef": "6783d3e4-c477-47ee-8771-99549383bada"
   },
   "message": "模型文本无法解析为 JSON。",
-  "code": "invalid_json",
+  "code": "invalid_output",
   "httpStatus": 200,
   "diagnostic": {
     "blackbook": {
@@ -25,11 +25,11 @@
     "httpError": false,
     "errorInBody": false,
     "timeoutSeconds": 120,
-    "elapsedMs": 66,
-    "bytes": 266,
+    "elapsedMs": 17,
+    "bytes": 248,
     "finishReason": "stop",
-    "contentChars": 128,
-    "parseInputChars": 128,
+    "contentChars": 118,
+    "parseInputChars": 118,
     "complete": true
   }
 }

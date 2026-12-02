@@ -7,6 +7,7 @@ import { attachFailureDiagnostic, carryFailureDiagnostic, diagnosticSecrets } fr
 import { browserCredentials } from '../services/ai/credentials';
 import { requestSnapshot } from '../services/ai/snapshot';
 import { stageResponses } from '../services/ai/stageResponses';
+import { embeddedJson } from '../services/validation/embeddedJson';
 import type { AiMessage } from '../services/ai/protocols';
 import type { sendPrivateChat } from './phoneChat';
 
@@ -101,41 +102,53 @@ export class BlackbookObservation {
     return response.text;
   }
 
-  parse<T>(text: string, schema: z.ZodType<T>): T {
+  readOutput<T>(text: string, accept: (rows: readonly unknown[]) => T[]): T[] {
     this.step = 'json';
-    let value: unknown;
-    try { value = JSON.parse(text); }
-    catch { throw new AiError('invalid_json'); }
-    this.step = 'structure';
-    const result = schema.safeParse(value, { reportInput: true });
-    if (result.success) return result.data;
-    this.issues = result.error.issues.slice(0, 8).map(issue => {
-      const path = issue.path.map(key => typeof key === 'number' ? `[${key}]` : String(key))
-        .join('.').replaceAll('.[', '[') || '$';
-      switch (issue.code) {
-        case 'invalid_type': {
-          const expectedType = ['string', 'number', 'boolean', 'object', 'array', 'integer', 'null', 'undefined']
-            .includes(issue.expected) ? issue.expected as Issue['expectedType']
-            : issue.expected === 'safeint' ? 'integer' : 'other';
-          return { path, code: issue.code, expectedType, actualType: inputType(issue.input) };
-        }
-        case 'too_small': case 'too_big': {
-          const boundary = issue.code === 'too_small' ? issue.minimum : issue.maximum;
-          if (path === '$' && Array.isArray(issue.input) && typeof boundary === 'number')
-            return { path, code: 'post_count', expectedCount: boundary, actualCount: issue.input.length };
-          return { path, code: issue.code };
-        }
-        case 'invalid_format': case 'unrecognized_keys':
-          return { path, code: issue.code };
-        default:
-          return { path, code: 'constraint' };
-      }
-    });
-    throw new AiError('invalid_output');
+    for (const json of embeddedJson(text)) {
+      this.step = 'structure';
+      const rows = Array.isArray(json) ? json : 'posts' in json && Array.isArray(json.posts) ? json.posts : [json];
+      const accepted = accept(rows);
+      if (accepted.length) return accepted;
+      if (!rows.length) this.addIssue({ path: '$', code: 'post_count', expectedCount: 1, actualCount: 0 });
+    }
+    const operation = this.stage === 'blackbook-refresh' ? 'refresh' : 'expand';
+    throw new AiError('invalid_output', undefined, { fieldPath: `blackbook.${operation}.${this.step === 'json' ? 'json' : 'posts'}` });
   }
 
-  invalidBatch(expectedCount: number, actualCount: number): never {
-    this.issues = [{ path: '$', code: expectedCount !== actualCount ? 'post_count' : 'duplicate_index', expectedCount, actualCount }];
-    throw new AiError('invalid_output');
+  readRow<T>(schema: z.ZodType<T>, input: unknown, index: number) {
+    const result = schema.safeParse(input, { reportInput: true });
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        if ((this.issues?.length ?? 0) >= 8) break;
+        const path = [index, ...issue.path].map(key => typeof key === 'number' ? `[${key}]` : String(key))
+          .join('.').replaceAll('.[', '[');
+        switch (issue.code) {
+          case 'invalid_type': {
+            const expectedType = ['string', 'number', 'boolean', 'object', 'array', 'integer', 'null', 'undefined']
+              .includes(issue.expected) ? issue.expected as Issue['expectedType']
+              : issue.expected === 'safeint' ? 'integer' : 'other';
+            this.addIssue({ path, code: issue.code, expectedType, actualType: inputType(issue.input) });
+            break;
+          }
+          case 'too_small': case 'too_big': {
+            const bound = issue.code === 'too_small' ? issue.minimum : issue.maximum;
+            this.addIssue({ path, code: issue.code, ...(typeof bound === 'number' && path === `[${index}].index`
+              ? { indexBound: bound } : {}) });
+            break;
+          }
+          case 'invalid_format': case 'unrecognized_keys':
+            this.addIssue({ path, code: issue.code });
+            break;
+          default:
+            this.addIssue({ path, code: 'constraint' });
+        }
+      }
+    }
+    return result;
+  }
+
+  private addIssue(issue: Issue) {
+    const issues = this.issues ??= [];
+    if (issues.length < 8) issues.push(issue);
   }
 }
