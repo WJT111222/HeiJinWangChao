@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { GameTimeSchema, IdSchema, requireData } from './common';
 import { canonicalJson } from './worldbook/canonical';
 import { hash53 } from './worldbook/triggerSupport';
-import { mentionsProtagonistOnly } from './systemFlow/publicity';
 import type { GameState } from './state';
 
 export const topicLimit = 5;
@@ -45,8 +44,6 @@ export function seedTopic(
     '话题引用的事件不存在',
   );
   const { title, summary, related, expiresAt, eventId } = value;
-  requireData(!mentionsProtagonistOnly(state, title, summary),
-    'PHONE_TOPIC', '仅主角可见的人物不会出现于公开话题');
   state.phone.topics.push({
     id: JSON.stringify([turnId, value.commandId]),
     turnId,

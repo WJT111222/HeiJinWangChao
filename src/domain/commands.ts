@@ -1,7 +1,7 @@
 import { dollCommand } from './systemFlow/dollCommands';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { systemCommandSchemas } from './systemFlow/schema';
-import { applySystemCommand, isSystemCommand, systemFlags, type SystemDeliveryCommand } from './systemFlow/rules';
+import { applySystemCommand, isSystemCommand, type SystemDeliveryCommand } from './systemFlow/rules';
 import { applyMomentCommand, MomentCommentInput, MomentLikeInput, MomentPublishInput, isMomentCommand, retainRecentMoments } from './phoneMoments';
 import { TopicInput, seedTopic } from './phoneTopic';
 import { HaremBackgroundCommandSchema, HaremCommandSchema } from './harem/schema';
@@ -119,10 +119,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
   }
   if (isSystemCommand(c)) {
     requireData(systemBase?.system, 'STAGE_PERMISSION', '系统命令仅属于已绑定的主角与现场阶段');
-    const gate = systemFlags(systemBase.system, systemBase.worldClock);
-    requireData(c.type !== 'ProposeSystemTask' || gate.canIssue, 'SYSTEM_ISSUE', '本回合尚未开放新任务');
-    requireData(c.type !== 'RestockSystemShop' || gate.needsStock, 'SYSTEM_STOCK', '本回合尚未开放进货');
-    applySystemCommand(s, c, turnId, applySystemDelivery, systemBase.worldClock);
+    applySystemCommand(s, c, turnId, applySystemDelivery, systemBase.worldClock, systemBase.system);
     return;
   }
   switch (c.type) {

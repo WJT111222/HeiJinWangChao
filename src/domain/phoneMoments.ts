@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { GameTimeSchema, IdSchema, IdsSchema, TextSchema, requireData } from './common';
-import { isProtagonistOnly, mentionsProtagonistOnly } from './systemFlow/publicity';
+import { isProtagonistOnly } from './systemFlow/publicity';
 import type { GameState } from './state';
 
 const momentLimit = 100;
@@ -62,8 +62,7 @@ export function applyMomentCommand(state: GameState, command: MomentCommand, fro
   const at = Date.parse(command.at);
   requireData(at >= Date.parse(from) && at <= Date.parse(state.worldClock), 'MOMENT_TIME', '朋友圈时间须在本回合内');
   requireData(Object.hasOwn(state.npc, command.npcId), 'MOMENT_NPC', '朋友圈人物不存在');
-  requireData(!isProtagonistOnly(state.npc[command.npcId]) &&
-    (command.type === 'LikeMoment' || !mentionsProtagonistOnly(state, command.text, command.type === 'PublishMoment' ? command.imageDescription : undefined)),
+  requireData(!isProtagonistOnly(state.npc[command.npcId]),
     'MOMENT_CONTACT', '仅主角可见的人物不会出现于朋友圈');
   const moments = state.phone.moments ?? [];
   const target = moments.find(post => post.id === command.momentId);

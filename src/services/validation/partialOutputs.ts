@@ -13,7 +13,7 @@ import { parseVariablePath } from '../../parsers/variableText';
 import { variableStatements } from '../../parsers/variableText/isolation';
 import type { VariableStatement } from '../../parsers/variableText/isolation';
 import { AiError } from '../ai/errors';
-import { cityPlanFor, entityEnvelope, validateEntityStatements, parseVariables, validateVariableStatements, validateWorldCandidate } from './aiOutputs';
+import { cityPlanFor, entityEnvelope, validateEntityStatements, revalidateVariables, validateVariableStatements, validateWorldCandidate } from './aiOutputs';
 import { worldValidationError } from './worldDiagnostics';
 import { readWorldResponse } from './worldResponse';
 import { commandEnvelope } from './commandEnvelope';
@@ -68,7 +68,7 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
   for (const command of draft.entities?.result.commands ?? [])
     if (command.type === 'CreateLocation') existingLocations.add(command.location.id);
   if (draft.variables?.validation === 'validated') {
-    const variables = parseVariables(JSON.stringify(draft.variables.result), state, draft);
+    const variables = revalidateVariables(state, draft);
     for (const command of variables.commands)
       if (command.type === 'CreateLocation') existingLocations.add(command.location.id);
   }

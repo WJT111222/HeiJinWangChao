@@ -29,7 +29,7 @@ import { completeDraft, elapsedVariables, submission } from './fixtures/turn';
 import { worldResult, worldState } from './fixtures/world';
 
 const dollId = 'system-doll';
-const dollName = '雾玲';
+const dollName = '长安';
 const settings = defaultSettings();
 const channel = { ...newChannel(), defaultModel: 'mock' };
 const config = defaultAiConfig();
@@ -92,10 +92,18 @@ it('keeps a program NPC in the dossier and excludes her from the address book, p
   }, client)).rejects.toMatchObject({ code: 'PHONE_TARGET' });
   expect(send).not.toHaveBeenCalled();
 
-  edit.npc['npc-a'].knownInformation.push({ text: '看到了' + dollName, source: '本人才知道', learnedAt: edit.worldClock },
+  const peer = edit.npc['npc-a'];
+  peer.memories.push({ id: 'public-road', text: '在长安街等车', visibility: 'npc_private', knowledgeSource: '亲历',
+    sourceTurnIds: [], affectedEntityRefs: [{ kind: 'npc', id: peer.id }], createdAtGameTime: edit.worldClock },
+    { id: 'structured-doll', text: '一条不能分享的记忆', visibility: 'npc_private', knowledgeSource: '亲历',
+      sourceTurnIds: [], affectedEntityRefs: [{ kind: 'npc', id: dollId }], createdAtGameTime: edit.worldClock });
+  peer.knownInformation.push({ text: '长安区有车展', source: '长安汽车海报', learnedAt: edit.worldClock },
     { text: '渡口重新开放', source: '城市公示', learnedAt: edit.worldClock });
   const messages = await privateChatMessages(edit, live.draft, 'npc-a', '渡口如何？', settings);
-  expect(messages.map(message => message.content).join('')).not.toContain(dollName);
+  const data = JSON.parse(messages.at(-1)!.content).npc;
+  expect(data.knowledge).toContainEqual({ text: '长安区有车展', source: '长安汽车海报', learnedAt: edit.worldClock });
+  expect(data.memories.map((m: { id: string }) => m.id)).toContain('public-road');
+  expect(data.memories.map((m: { id: string }) => m.id)).not.toContain('structured-doll');
   expect(messages.at(-1)?.content).toContain('渡口重新开放');
 });
 
@@ -128,27 +136,30 @@ it('V2 手机模块仅随绑定模板装配，私聊、群聊调度与各回复�
   for (const [, messages] of calls.mock.calls) expect(messages[0].content).toContain(rule);
 });
 
-it('rejects generated messaging, moments, and topic references while preserving unrelated public rows', async () => {
+it('按账号 ID 限制短信与朋友圈，地名、品牌和没有人物引用的种子原文均保留', async () => {
   const state = (await input()).state;
   const at = state.worldClock;
   state.npc[dollId].onScene = false;
   expect(() => recordPhone(state, dollId, { messageId: 'direct', text: '在吗', sender: 'npc', medium: 'text' }, 'turn', false)).toThrow();
   expect(() => schedulePhone(state, { npcId: dollId, messageId: 'later', text: '在吗', dueAt: at }, 'turn')).toThrow();
-  const post = { momentId: 'square', at, text: '广场开门', npcId: 'npc-a' };
+  const post = { momentId: 'square', at, text: '长安汽车在长安区开门', npcId: 'npc-a' };
   applyMomentCommand(state, { type: 'PublishMoment', ...post }, at);
   expect(() => applyMomentCommand(state, { type: 'LikeMoment', momentId: post.momentId, npcId: dollId, at }, at)).toThrow();
-  expect(() => applyMomentCommand(state, { type: 'CommentMoment', momentId: post.momentId, npcId: 'npc-a', at, text: dollName + '也到了。' }, at)).toThrow();
+  expect(() => applyMomentCommand(state, { type: 'PublishMoment', ...post, npcId: dollId, momentId: 'ghost' }, at)).toThrow();
+  expect(() => applyMomentCommand(state, { type: 'CommentMoment', momentId: post.momentId, npcId: dollId, at, text: '到了' }, at)).toThrow();
+  applyMomentCommand(state, { type: 'CommentMoment', momentId: post.momentId, npcId: 'npc-a', at, text: '长安街还有一家。' }, at);
+  expect(state.phone.moments![0].npcComments[0].text).toBe('长安街还有一家。');
   expect(state.phone.moments?.map(row => row.text)).toEqual([post.text]);
   const topic = { commandId: 'market', title: '广场市集', summary: '雨已经停了。', related: false, expiresAt: '2099-06-01T10:00:00Z' };
   state.events.hidden = { ...event('hidden'), actorRefs: [{ kind: 'npc', id: dollId }] };
-  expect(() => seedTopic(state, { ...topic, title: dollName + '的活动' }, 'turn')).toThrow();
+  seedTopic(state, { ...topic, commandId: 'district', title: '长安区的长安汽车展' }, 'turn');
   seedTopic(state, { ...topic, eventId: 'hidden' }, 'turn');
-  expect(bookSources(state, null).topics.map(row => row.title)).toEqual([topic.title]);
+  expect(bookSources(state, null).topics.map(row => row.title)).toEqual([topic.title, '长安区的长安汽车展']);
   expect(state.phone.threads).toEqual({});
   expect(state.phone.scheduled).toEqual([]);
 });
 
-it('sends only public Blackbook seeds, accepts an unrelated post, and drops a generated private-identity reply', async () => {
+it('小黑书刷新、展开与楼中楼原样保留同名作者和含有地名、品牌的文字', async () => {
   const overrides = useSocialOverrides();
   const live = await input();
   const seed = { commandId: 'market', title: '广场市集', summary: '已经开门。', related: false, expiresAt: '2099-06-01T10:00:00Z' };
@@ -160,18 +171,17 @@ it('sends only public Blackbook seeds, accepts an unrelated post, and drops a ge
   expect(ready.state.phone.topics).toHaveLength(1);
   const at = ready.state.worldClock;
   const client = new AiClient();
-  const row = { author: '园区来客', text: '明天继续', at, region: '市区', likes: 0, byAuthor: false };
+  const row = { author: '长安汽车', text: '明天长安街继续', at, region: '长安区', likes: 0, byAuthor: false };
   const post = { author: '园区来客', title: '广场市集', subtitle: '市区', body: '早已开门。', tags: [], at,
     location: '广场', likes: 0, saves: 0, comments: [{ ...row, replies: [{ ...row, author: dollName }, row] }] };
-  const result = { ...post, comments: [{ ...row, replies: [row] }] };
   const send = vi.spyOn(client, 'generate')
     .mockResolvedValueOnce({ text: JSON.stringify([{ ...post, author: dollName }, post]), protocol: 'openai', model: 'mock', diagnostics: [] })
     .mockResolvedValueOnce({ text: JSON.stringify([{ index: 0, post }]), protocol: 'openai', model: 'mock', diagnostics: [] });
   const batch = await refreshBook(repo, new StageGuard(), ready, client);
-  expect(batch.posts.map(row => row.post)).toEqual([result]);
+  expect(batch.posts.map(row => row.post)).toEqual([{ ...post, author: dollName }, post]);
   const sources = bookSources(ready.state, ready.instance).topics;
   const expanded = await expandBook(repo, new StageGuard(), ready, sources, client);
-  expect(expanded[sources[0].key].post).toEqual(result);
+  expect(expanded[sources[0].key].post).toEqual(post);
   expect(send).toHaveBeenCalledTimes(2);
   for (const [, messages] of send.mock.calls) {
     expect(JSON.stringify(messages)).not.toContain(dollName);

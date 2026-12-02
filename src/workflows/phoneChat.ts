@@ -1,4 +1,4 @@
-import { isProtagonistOnly, mentionsProtagonistOnly } from '../domain/systemFlow/publicity';
+import { isProtagonistOnly, refersToProtagonistOnly } from '../domain/systemFlow/publicity';
 import { fingerprint } from '../domain/commands';
 import { requireData } from '../domain/common';
 import { ChatReply } from '../domain/phoneChat';
@@ -23,10 +23,6 @@ import { planRetry, waitForRetry } from './stageRetry';
 
 export function phonePersona(state: GameState, npcId: string) {
   const npc = state.npc[npcId];
-  const publicMemory = (memory: { text: string; source?: string; knowledgeSource?: string;
-    affectedEntityRefs?: GameState['memories']['short'][number]['affectedEntityRefs'] }) =>
-    !memory.affectedEntityRefs?.some(ref => ref.kind === 'npc' && isProtagonistOnly(state.npc[ref.id])) &&
-    !mentionsProtagonistOnly(state, memory.text, memory.source, memory.knowledgeSource);
   return {
     id: npc.id,
     name: npc.name,
@@ -41,10 +37,10 @@ export function phonePersona(state: GameState, npcId: string) {
     affinity: npc.affinity,
     health: npc.healthText,
     location: npc.locationId && state.locations[npc.locationId]?.name,
-    knowledge: npc.knownInformation.filter(publicMemory),
-    memories: npc.memories.filter((m) => m.visibility !== 'internal' && publicMemory(m)).slice(-recentCount),
+    knowledge: npc.knownInformation,
+    memories: npc.memories.filter((m) => m.visibility !== 'internal' && !refersToProtagonistOnly(state, m.affectedEntityRefs)).slice(-recentCount),
     summaries: state.memories.npcSummaries[npcId]?.filter(
-      (m) => m.visibility !== 'internal' && m.npcProvenance?.sourceVisibility !== 'internal' && publicMemory(m),
+      (m) => m.visibility !== 'internal' && m.npcProvenance?.sourceVisibility !== 'internal' && !refersToProtagonistOnly(state, m.affectedEntityRefs),
     ),
     ...(npc.kind === 'special'
       ? { experience: npc.detailedBackground, habits: npc.habits, goals: npc.activeGoals }

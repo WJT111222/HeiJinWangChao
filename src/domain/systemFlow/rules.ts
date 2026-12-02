@@ -18,6 +18,10 @@ export function isSystemCommand(command: { type: string }): command is SystemCom
   return isSystemCommandType(command.type);
 }
 
+export function systemTaskDeadlinePassed(deadline: string, publicationClock: string) {
+  return Date.parse(deadline) <= Date.parse(publicationClock);
+}
+
 export function systemFlags(system: SystemState, clock: string) {
   const now = Date.parse(clock);
   const interval = system.taskRules.intervalHours;
@@ -84,11 +88,24 @@ function deliveryCommand(state: GameState, id: string, delivery: SystemDelivery,
   return { ...fields, type: 'AcquireAsset', asset: { ...common, kind: 'other', category: '系统奖励', details: delivery.description ?? '' } };
 }
 
-// The three existing delivery commands only write these ledgers. Publish the batch after all deliveries succeed.
+// Run each ledger command on its own copy. ReceiveIncome can write a balance and a receipt together.
+function postDelivery(state: GameState, command: SystemDeliveryCommand, turnId: string, deliver: Deliver) {
+  const pending = { ...state, economy: { ...state.economy } };
+  if (command.type === 'AcquireItem') pending.items = { ...state.items };
+  else if (command.type === 'ReceiveIncome') pending.economy.incomes = { ...state.economy.incomes };
+  else {
+    const table = command.asset.kind === 'property' ? 'properties' : command.asset.kind === 'vehicle' ? 'vehicles' : 'otherAssets';
+    // All three asset commands create a new row and leave the existing rows alone.
+    pending.economy = { ...pending.economy, [table]: { ...state.economy[table] } };
+  }
+  deliver(pending, command, turnId);
+  state.economy = pending.economy;
+  state.items = pending.items;
+}
+
 function grant(state: GameState, origin: GrantOrigin, deliveries: readonly SystemDelivery[], turnId: string, reason: string, deliver: Deliver) {
   const delivered: { id: string; type: SystemDeliveryCommand['type'] }[] = [];
   if (!deliveries.length) return delivered;
-  const pending = { ...state, economy: structuredClone(state.economy), items: structuredClone(state.items), appliedCommands: [...state.appliedCommands] };
   const used = new Set(allEntityIds(state));
   // An accepted downstream command can reference these IDs before the transaction commits.
   // Manual purchases must never occupy a projected task reward's slot.
@@ -99,14 +116,18 @@ function grant(state: GameState, origin: GrantOrigin, deliveries: readonly Syste
     const baseId = `sys-${source}-${index + 1}`;
     let id = baseId;
     for (let suffix = 1; used.has(id); suffix++) id = `${baseId}-${suffix}`;
-    used.add(id);
-    const command = deliveryCommand(pending, id, delivery, state.worldClock, reason);
-    deliver(pending, command, turnId);
-    delivered.push({ id, type: command.type });
+    try {
+      const command = deliveryCommand(state, id, delivery, state.worldClock, reason);
+      postDelivery(state, command, turnId, deliver);
+      used.add(id);
+      delivered.push({ id, type: command.type });
+    } catch (error) {
+      if (!(error instanceof DataError) || !('taskId' in origin)) throw error;
+      const label = delivery.kind === 'money' ? `${(delivery.amount / 100).toFixed(2)} 元` : delivery.name;
+      addRecord(state, 'reward_undelivered', `${reason}，第 ${index + 1} 项「${label}」：${error.message}`,
+        { turnId, taskId: origin.taskId, deliveryIndex: index, reason: error.code });
+    }
   }
-  state.economy = pending.economy;
-  state.items = pending.items;
-  state.appliedCommands = pending.appliedCommands;
   return delivered;
 }
 
@@ -116,7 +137,6 @@ function resolve(state: GameState, task: SystemTask, outcome: 'completed' | 'fai
   const previous = points.value;
   if (outcome === 'completed') {
     checkRedParticipants(state, task);
-    grant(state, { taskId: task.id }, task.reward.deliveries, turnId, '系统任务完成：' + task.goal, deliver);
     points.value = Math.min(points.max, points.value + task.reward.points);
   } else if (system.taskRules.penaltyEnabled) {
     points.value = Math.max(points.min, points.value - system.taskRules.penaltyPoints);
@@ -125,6 +145,7 @@ function resolve(state: GameState, task: SystemTask, outcome: 'completed' | 'fai
   const change = points.value - previous;
   const delta = change ? `（积分${change > 0 ? '+' : ''}${change}）` : '';
   addRecord(state, outcome, (outcome === 'completed' ? '完成任务：' : '任务失败：') + task.goal + delta, { turnId });
+  if (outcome === 'completed') grant(state, { taskId: task.id }, task.reward.deliveries, turnId, '系统任务完成：' + task.goal, deliver);
 }
 
 function stock(state: GameState, products: readonly SystemProduct[], origin: { turnId?: string; operationId?: string }) {
@@ -188,11 +209,14 @@ export function redeemSystemProduct(state: GameState, productId: string, operati
     ...(state.openingTimePending && delivery ? { openingDelivery: delivery } : {}) });
 }
 
-export function applySystemCommand(state: GameState, command: SystemCommand, turnId: string, deliver: Deliver, gateClock = state.worldClock) {
+export function applySystemCommand(state: GameState, command: SystemCommand, turnId: string, deliver: Deliver,
+  gateClock = state.worldClock, gateSystem?: SystemState) {
   const system = boundSystem(state);
   switch (command.type) {
     case 'ProposeSystemTask': {
       const task = command.task;
+      requireData(!systemTaskDeadlinePassed(task.deadline, state.worldClock), 'SYSTEM_TASK_DEADLINE', '任务截止时间必须晚于发布时间');
+      requireData(!gateSystem || systemFlags(gateSystem, gateClock).canIssue, 'SYSTEM_ISSUE', '本回合尚未开放新任务');
       requireData(systemFlags(system, gateClock).canIssue, 'SYSTEM_ISSUE', '任务栏已满或尚未达到发任务间隔');
       requireData(!system.tasks.some(t => t.id === task.id), 'SYSTEM_TASK', '任务 ID 已存在');
       checkRedParticipants(state, task);
@@ -227,6 +251,7 @@ export function applySystemCommand(state: GameState, command: SystemCommand, tur
       break;
     }
     case 'RestockSystemShop':
+      requireData(!gateSystem || systemFlags(gateSystem, gateClock).needsStock, 'SYSTEM_STOCK', '本回合尚未开放进货');
       requireData(systemFlags(system, gateClock).needsStock, 'SYSTEM_STOCK', '距上次进货尚未满一个游戏日');
       stock(state, command.products, { turnId });
       break;

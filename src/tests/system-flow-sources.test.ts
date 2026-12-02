@@ -106,10 +106,10 @@ it('关注度只衰减已过的完整游戏日，跨日逐期取整，先衰减�
   expect(systemPoints(fresh.system).value).toBe(30);
 });
 
-it('红颜任务引用全部为年满十八岁的女性，原文明确指向未成年或年龄未知的人物不会混入任务', () => {
+it('红颜资格按目标和参与者 ID 判定，同名、地名及品牌不影响合法任务', () => {
   const s = bound('red');
   s.npc.ok = adult('ok', '林棠', 40);
-  s.npc.young = { ...adult('young', '陈小花', 80), age: 17 };
+  s.npc.young = { ...adult('young', '长安', 80), age: 17 };
   s.npc.unknown = { ...adult('unknown', '方暮', 80), age: undefined };
   s.npc.man = { ...npc('man'), gender: 'male', age: 30, affinity: 80 };
   const task = { npcId: 'ok', goal: '了解林棠的工作', condition: '完成会面' };
@@ -118,8 +118,8 @@ it('红颜任务引用全部为年满十八岁的女性，原文明确指向未�
     expect(() => checkRedParticipants(s, { ...task, npcId: id })).toThrow();
     expect(() => checkRedParticipants(s, { ...task, participantNpcIds: [id] })).toThrow();
   }
-  expect(() => checkRedParticipants(s, { ...task, goal: '带陈小花散步' })).toThrow();
-  expect(() => checkRedParticipants(s, { ...task, condition: '与方暮见面' })).toThrow();
+  const visit = { ...task, goal: '参观长安汽车', condition: '在长安街了解方暮工作室' };
+  expect(() => checkRedParticipants(s, visit)).not.toThrow();
   s.npc.young.name = '林棠';
   expect(() => checkRedParticipants(s, task)).not.toThrow();
   settleSystemSources(s, structuredClone(s), 'one');

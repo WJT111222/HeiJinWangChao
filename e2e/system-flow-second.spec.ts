@@ -153,28 +153,96 @@ test('自定义系统定时发积分并延续任务', async ({ page }, info) => 
   await panelShot(page, info, 'night', 'custom', '城市档案员', '记录');
 });
 
+test('已过期的新任务被跳过，混合奖励只记录未发项并继续结算', async ({ page }) => {
+  test.setTimeout(60_000);
+  await configure(page, 'day', true);
+  const goal = '整理本日展品入库单';
+  const title = '装订完毕的入库单';
+  const mock = await mockSystemModel(page, {
+    narrative, scene: turn => [
+      ...clockLines(turn),
+      ...(turn === 1 ? [
+        cmd('opening.initialState', { cash: 1000, onlineBalance: 0 }),
+        task('too-late', '递交昨日的展签', { deadline: clock(0) }),
+        task('valid', goal, { reward: { points: 7, deliveries: [
+          { kind: 'money', amount: 350 },
+          { kind: 'asset', assetKind: 'property', name: '未登记地点的库房', locationId: 'missing-depot' },
+          { kind: 'item', name: title, quantity: 1 },
+        ] } }),
+      ] : []),
+      ...(turn === 2 ? [cmd('system.resolveTask', { taskId: 'valid', outcome: 'completed' }),
+        cmd('protagonist.emotionText', '完成交接后放松下来')] : []),
+    ],
+  });
+  await createBoundGame(page, '黑道养成系统', async page => {
+    await page.getByLabel('初始积分', { exact: true }).fill('30');
+    await page.getByLabel('发任务间隔（游戏小时）', { exact: true }).fill('0');
+  }, undefined, 5);
+  const opened = await state(page);
+  const issued = opened.system!.tasks.find(row => row.goal === goal)!;
+  expect(issued).toMatchObject({ status: 'active' });
+  expect(opened.economy).toMatchObject({ cash: 1000, onlineBalance: 0 });
+  expect.soft(opened.system!.tasks.map(row => row.goal)).toEqual([goal]);
+  expect.soft(await points(page)).toBe(30);
+  expect.soft(opened.journal[0].settlement?.variables?.skipped).toContainEqual(expect.objectContaining({ reason: 'system_task_deadline' }));
+  await nextTurn(page, 2, '整理好入库单，和展馆工作人员交接。');
+  const saved = await state(page);
+  expect(saved.protagonist.emotionText).toBe('完成交接后放松下来');
+  expect.soft(saved.system!.tasks.find(row => row.id === issued.id)?.status).toBe('completed');
+  expect.soft(await points(page)).toBe(37);
+  expect.soft(Object.values(saved.items).filter(item => item.name === title)).toHaveLength(1);
+  expect.soft(saved.economy.onlineBalance).toBe(350);
+  expect.soft(Object.values(saved.economy.incomes).filter(income => income.amount === 350 && income.source.includes('系统'))).toHaveLength(1);
+  const notice = page.getByRole('region', { name: '系统提示' }).last();
+  await expect.soft(notice).toContainText('奖励未发放');
+  const failures = saved.system!.records.filter(record => record.kind === 'reward_undelivered');
+  expect.soft(failures).toEqual([expect.objectContaining({ taskId: issued.id, deliveryIndex: 1, reason: 'SYSTEM_DELIVERY' })]);
+  await page.getByRole('button', { name: '打开系统面板' }).click();
+  const panel = page.getByRole('dialog', { name: '黑道养成系统' });
+  await panel.getByRole('tab', { name: '记录' }).click();
+  await expect(panel).toContainText(goal);
+  await expect(panel).toContainText('未登记地点的库房');
+  await page.keyboard.press('Escape');
+  await nextTurn(page, 3, '收起入库单，继续下一项工作。');
+  const after = await state(page);
+  expect(after.system!.records).toEqual(saved.system!.records);
+  expect(after.items).toEqual(saved.items);
+  expect(after.economy.incomes).toEqual(saved.economy.incomes);
+  expect(mock.calls).toEqual(threeTurns);
+});
+
 test('赛博灵偶是仅主角可见的正式人物，记忆与位置延续且手机不公开', async ({ page }, info) => {
   test.setTimeout(60_000);
   await configure(page, 'day');
   let dollId = '';
   const mock = await mockSystemModel(page, {
-    narrative, contacts: turn => turn === 1 ? ['clerk'] : [dollId, 'clerk'],
-    entities: turn => turn === 1 ? [person('clerk', '向远', 26), cmd('locations[plaza]', { name: '钟楼广场' })] :
+    narrative, contacts: turn => turn === 1 ? ['clerk'] : turn === 2 ? [dollId, 'clerk'] : [dollId],
+    entities: turn => turn === 1 ? [person('clerk', '向远', 26), cmd('npc[clerk].phoneContact', { status: 'known' }), cmd('locations[plaza]', { name: '钟楼广场' })] :
       turn === 2 ? [memory(dollId, '和林舟一起选了一本行程手册。'), affinity(dollId, 22),
-        memory('clerk', '已整理今天的货架。'), memory('clerk', '看见隐灯在货架旁说话。'),
+        memory('clerk', '已整理今天的货架。'), memory('clerk', '长安街的书摊今天开门了。'),
         cmd(`npc[${dollId}].phoneContact`, { status: 'known' })] : [],
     scene: turn => [...clockLines(turn), ...(turn === 2 ? [cmd('protagonist.locationId', 'plaza')] : [])],
     world: (turn, messages) => {
       const context = JSON.parse(messages.find(m => m.content.startsWith('<GAME_CONTEXT>'))!.content.slice('<GAME_CONTEXT>'.length).split('</GAME_CONTEXT>')[0]);
+      const localMemory = (id: string, text: string, references: string[]) => ({
+        type: 'RecordNpcMemory', commandId: id, npcId: 'clerk', expectedRevision: context.BASE_SAVE_REVISION,
+        evidence: '书商收到供货资料', knowledgeKind: 'observed', addToKnownInformation: false,
+        memory: { id, text, knowledgeSource: '书商营业记录', visibility: 'npc_private', createdAtGameTime: clock(3),
+          sourceTurnIds: [context.TURN_CONTEXT.turnId], affectedEntityRefs: references.map(npcId => ({ kind: 'npc', id: npcId })) },
+      });
       return { worldCommands: turn === 2 ? [
         { type: 'UpdateNpc', commandId: 'move-doll-offscreen', npcId: dollId, expectedRevision: context.BASE_SAVE_REVISION,
           changes: { onScene: false, locationId: 'chongqing' }, evidence: '独自返回街区' },
+        { type: 'PublishMoment', commandId: 'post-clerk', npcId: 'clerk', momentId: 'street-news', at: clock(2), text: '长安街的书摊今天开门了。', evidence: '书商发布开门消息' },
         { type: 'PublishMoment', commandId: 'post-doll', npcId: dollId, momentId: 'doll-post', at: clock(2), text: '广场见。', evidence: '公开动态' },
+      ] : turn === 3 ? [
+        localMemory('public-street-memory', '长安街收到新书。', ['clerk']),
+        localMemory('private-identity-memory', '还收到一份私人资料。', ['clerk', dollId]),
       ] : [], eventCommands: [], taskCommands: [], visibleHooks: [], unresolved: [] };
     },
   });
   await createBoundGame(page, '赛博灵偶系统', async page => {
-    await page.getByLabel('灵偶名字', { exact: true }).fill('隐灯');
+    await page.getByLabel('灵偶名字', { exact: true }).fill('长安');
     await page.getByLabel('灵偶外貌', { exact: true }).fill('银灰色短发，蓝色投影。');
     await page.getByLabel('灵偶性格', { exact: true }).fill('安静，偶尔打趣。');
     await page.getByLabel('初始积分', { exact: true }).fill('0');
@@ -183,22 +251,25 @@ test('赛博灵偶是仅主角可见的正式人物，记忆与位置延续且�
   const dolls = Object.values(first.npc).filter(npc => npc.protagonistOnly);
   expect(dolls).toHaveLength(1);
   dollId = dolls[0].id;
-  expect(dolls[0]).toMatchObject({ name: '隐灯', locationId: first.protagonist.locationId });
+  expect(dolls[0]).toMatchObject({ name: '长安', locationId: first.protagonist.locationId });
   expect(dolls[0].appearance).toContain('银灰色短发');
-  await nextTurn(page, 2, '和隐灯一起到钟楼广场，再看看书摊。');
+  await nextTurn(page, 2, '和长安一起到钟楼广场，再看看书摊。');
   const saved = await state(page);
   expect(saved.npc[dollId]).toMatchObject({ affinity: 22, onScene: true, locationId: 'plaza' });
   expect(saved.npc[dollId].memories.map(row => row.text)).toContain('和林舟一起选了一本行程手册。');
   const otherMemories = saved.npc.clerk.memories.map(row => row.text);
   expect(otherMemories).toContain('已整理今天的货架。');
-  expect(otherMemories).not.toContain('看见隐灯在货架旁说话。');
+  expect(otherMemories).toContain('长安街的书摊今天开门了。');
   expect(await points(page)).toBe(5);
-  await nextTurn(page, 3, '留在广场与隐灯聊聊。');
-  expect((await state(page)).npc[dollId].locationId).toBe('plaza');
+  await nextTurn(page, 3, '留在广场与长安聊聊。');
+  const third = await state(page);
+  expect(third.npc[dollId].locationId).toBe('plaza');
+  expect(third.npc.clerk.memories.map(row => row.id)).toContain('public-street-memory');
+  expect(third.npc.clerk.memories.map(row => row.id)).not.toContain('private-identity-memory');
   expect(await points(page)).toBe(5);
   const roster = await openNpcRoster(page);
   await expect(roster).toContainText('灵偶 · 仅你可见');
-  await selectNpc(page, '隐灯');
+  await selectNpc(page, '长安');
   await shot(page, info, 'day', 'doll');
   await closeNpcRoster(page);
   await page.locator('[data-phone-entry]:visible').click();
@@ -207,9 +278,10 @@ test('赛博灵偶是仅主角可见的正式人物，记忆与位置延续且�
   if (await unlock.isVisible()) await unlock.click();
   await phone.getByRole('button', { name: /^信息/ }).click();
   await phone.getByRole('button', { name: '通讯录', exact: true }).click();
-  await expect(phone).not.toContainText('隐灯');
+  await expect(phone).not.toContainText('长安');
   await phone.getByRole('button', { name: '聊天', exact: true }).click();
   await phone.getByRole('button', { name: /^朋友圈/ }).click();
+  await expect(phone.getByRole('article', { name: '向远的动态' })).toContainText('长安街的书摊今天开门了。');
   await expect(phone).not.toContainText('广场见。');
   expect(mock.calls).toEqual(threeTurns);
 });

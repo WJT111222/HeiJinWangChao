@@ -5,6 +5,7 @@ import { initializeSystemDoll, systemDollId } from '../domain/systemFlow/doll';
 import type { SystemState, SystemTemplateId } from '../domain/systemFlow/schema';
 import { SystemFlowPanel, SystemTurnNotice, systemTurnNotices } from '../ui/game/SystemFlowPanel';
 import { targetFor } from '../services/images/model';
+import { SettlementNotice } from '../ui/game/SettlementNotice';
 import { NpcPanel } from '../ui/panels/NpcPanel';
 import { playerView } from '../ui/panels/playerView';
 import { game, npc } from './fixtures/game';
@@ -78,4 +79,29 @@ it('本回合的积分、好感奖励和衰减逐项显示在系统提示，普�
   const card = renderToStaticMarkup(<SystemTurnNotice records={systemTurnNotices(records).get('current')} />);
   for (const r of records.slice(0, 4)) expect(card).toContain(r.text);
   expect(card).not.toMatch(/模型调整|上一回合发放/u);
+});
+
+it('同一回合的系统提示分别显示已完成的任务和每项未发放的奖励', () => {
+  const state = bound('checkin');
+  const base = { at: state.worldClock, turnId: 'today', afterTurnNumber: 1, revision: 1 };
+  const records: SystemState['records'] = [
+    { ...base, id: 'done', kind: 'completed', text: '完成任务：抵达广场，积分 +5。' },
+    { ...base, id: 'missing', kind: 'reward_undelivered', taskId: 'plaza', deliveryIndex: 1, reason: 'INVALID_LOCATION', text: '任务「抵达广场」第 2 项「办公室」：资产发货地点不存在' },
+    { ...base, turnId: 'yesterday', id: 'older', kind: 'reward_undelivered', text: '上回合的一项奖励' },
+  ];
+  const card = renderToStaticMarkup(<SystemTurnNotice records={systemTurnNotices(records).get('today')} />);
+  expect(card).toContain(records[0].text);
+  expect(card).toContain('奖励未发放');
+  expect(card).toContain(records[1].text);
+  expect(card).not.toMatch(/待结算|上回合的一项奖励/u);
+});
+
+it('无效的任务提议显示截止时间原因，旧存档的整任务待结算记录仍然可读', () => {
+  const result = renderToStaticMarkup(<SettlementNotice settlement={{
+    systemTaskIssues: [{ taskId: 'legacy', message: '旧版未完成整项任务' }],
+    variables: { accepted: 2, skipped: [{ commandIndex: 1, group: 'variables', groupIndex: 1, category: 'task', reason: 'system_task_deadline' }] },
+  }} />);
+  expect(result).toContain('跳过 1 项更新，1 个系统任务待结算');
+  expect(result).toContain('任务截止时间必须晚于实际发布时间');
+  expect(result).toContain('系统任务 legacy · 旧版未完成整项任务');
 });

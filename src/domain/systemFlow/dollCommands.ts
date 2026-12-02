@@ -3,20 +3,11 @@ import { structuredRefs } from '../commandRefs';
 import type { TurnDraft } from '../drafts';
 import type { GameState } from '../state';
 import type { SkippedUpdate } from '../updateSettlement';
-import { isProtagonistOnly, mentionsProtagonistOnly, privateNpcMemory } from './publicity';
+import { isProtagonistOnly, privateNpcMemory, refersToProtagonistOnly } from './publicity';
 
 type Phase = 'entities' | 'variables' | 'world';
 type VariableCandidate = NonNullable<TurnDraft['variables']>;
 type WorldResult = NonNullable<TurnDraft['world']>['result'];
-
-// Only the data that actually goes into other people's memories and organization files is inspected.
-function organizationText(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  if (Array.isArray(value)) return value.flatMap(organizationText);
-  if (!value || typeof value !== 'object') return [];
-  return Object.entries(value).flatMap(([key, item]) =>
-    key === 'id' || /Ids?$/.test(key) || key === 'learnedAt' ? [] : organizationText(item));
-}
 
 export function dollCommand(state: GameState, command: DomainCommand, phase: Phase): DomainCommand | undefined {
   if (state.system?.templateId !== 'doll') return command;
@@ -38,14 +29,12 @@ export function dollCommand(state: GameState, command: DomainCommand, phase: Pha
       ...(command.npc.kind === 'special' ? command.npc.longTermMemories ?? [] : [])];
     const owner = command.type === 'RecordNpcMemory' ? command.npcId : command.npc.id;
     if (memories.some(memory => privateNpcMemory(state, owner, memory))) return;
-    if (command.type === 'CreateNpc' && command.npc.knownInformation.some(row => mentionsProtagonistOnly(state, row.text, row.source))) return;
   }
-  const org = command.type === 'CreateOrganization' ? command.organization : command.type === 'UpdateOrganization' ? command.changes
-    : command.type === 'RecordOrgKnowledge' ? command.entry : command.type === 'RecordOrgRelation' ? { reason: command.reason, relation: command.relation } : undefined;
-  if (org && (structuredRefs(org).some(privateId) || mentionsProtagonistOnly(state, ...organizationText(org)))) return;
+  const org = command.type === 'CreateOrganization' ? command.organization : command.type === 'UpdateOrganization' ? command.changes : undefined;
+  if (org && structuredRefs(org).some(privateId)) return;
   if (phase === 'world' && (command.type === 'ApplyHaremBackground' && structuredRefs(command).some(privateId)
     || command.type === 'SaveTask' && command.task.actorRef.kind === 'npc' && privateId(command.task.actorRef.id)
-    || command.type === 'SaveEvent' && command.event.actorRefs.some(ref => ref.kind === 'npc' && privateId(ref.id)))) return;
+    || command.type === 'SaveEvent' && refersToProtagonistOnly(state, command.event.actorRefs))) return;
   return command;
 }
 

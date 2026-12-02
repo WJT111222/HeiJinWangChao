@@ -10,7 +10,7 @@ import { openingTimeBase, openingTimeSelection, variablesChooseOpening } from '.
 import { applySystemDelivery, commitCommands } from './commands';
 import { settleSystemTasks } from './systemFlow/rules';
 import { systemTaskVisits } from './systemFlow/visits';
-import { effectiveShopDraft } from './systemFlow/shop';
+import { effectiveSystemSceneDraft } from './systemFlow/sceneCandidate';
 import type { DomainCommand } from './commands';
 import type { TurnDraft } from './drafts';
 import type { GameState } from './state';
@@ -74,7 +74,7 @@ export function projectTurn(state: GameState, draft: TurnDraft, worldCommands: r
 }
 
 export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldCommands: readonly DomainCommand[] = []) {
-  draft = effectiveDollDraft(state, effectiveShopDraft(state, draft));
+  draft = effectiveSystemSceneDraft(state, effectiveDollDraft(state, draft));
   const validated = draft.variables?.validation === 'validated';
   const variables = draft.variables?.validation === 'validated' ? draft.variables.result.commands : [];
   const prepared = validated || draft.entities ? prepareVariableProjection(state,draft,variables)

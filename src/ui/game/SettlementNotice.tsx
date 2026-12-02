@@ -7,6 +7,7 @@ const reasons = {
   syntax: '语法错误', schema: '缺少必填字段或字段格式错误', permission: '超出操作权限',
   reference: '关联记录无效', conflict: '与其他更新或现有记录冲突', time: '时间不符合规则',
   constraint: '未通过状态校验', dependency: '关联操作未执行', manual_restock: '已由玩家手动进货替代',
+  system_task_deadline: '任务截止时间必须晚于实际发布时间',
 };
 
 export function SettlementNotice({ settlement }: { settlement: GameState['journal'][number]['settlement'] }) {

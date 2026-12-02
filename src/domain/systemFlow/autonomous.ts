@@ -2,7 +2,6 @@ import { requireData } from '../common';
 import type { DomainCommand } from '../commands';
 import { pendingOpeningClock } from '../openingTime';
 import type { GameState } from '../state';
-import { namesPerson } from './publicity';
 import { addSystemRecord, systemPoints } from './records';
 import type { SystemState, SystemTask } from './schema';
 
@@ -10,16 +9,11 @@ export function isAdultWoman(npc?: { age?: number; gender?: string }) {
   return npc?.gender === 'female' && npc.age !== undefined && npc.age >= 18;
 }
 
-export function checkRedParticipants(state: GameState, task: Pick<SystemTask, 'npcId' | 'participantNpcIds' | 'goal' | 'condition'>) {
+export function checkRedParticipants(state: GameState, task: Pick<SystemTask, 'npcId' | 'participantNpcIds'>) {
   if (state.system?.templateId !== 'red') return;
   const ids = [task.npcId, ...(task.participantNpcIds ?? [])];
   requireData(ids.every(id => id && Object.hasOwn(state.npc, id) && isAdultWoman(state.npc[id])),
     'SYSTEM_TASK_TARGET', '红颜任务的目标和参与者须引用已明确成年的女性人物');
-  const people = Object.values(state.npc);
-  const eligibleNames = new Set(people.filter(isAdultWoman).map(p => p.name));
-  const namedMinor = people.some(p => (p.age === undefined || p.age < 18) && !eligibleNames.has(p.name)
-    && (namesPerson(task.goal, p.name) || namesPerson(task.condition, p.name)));
-  requireData(!namedMinor, 'SYSTEM_TASK_TARGET', '红颜任务中出现了未成年或年龄未确认的人物');
 }
 
 const hourMs = 3_600_000;

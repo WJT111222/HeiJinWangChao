@@ -1,3 +1,4 @@
+import { effectiveSystemSceneDraft } from '../../domain/systemFlow/sceneCandidate';
 import { dollVariableResult, effectiveDollDraft } from '../../domain/systemFlow/dollCommands';
 import { readWorldResponse } from './worldResponse';
 import { unwrapCodeFence } from './codeFence';
@@ -245,6 +246,13 @@ export function parseVariables(text: string, state: GameState, draft: TurnDraft)
   } catch (error) { throw variableValidationError(error); }
   return checked.data;
 }
+export function revalidateVariables(state: GameState, input: TurnDraft) {
+  try {
+    const draft = effectiveSystemSceneDraft(state, effectiveDollDraft(state, input));
+    if (!draft.variables) throw new AiError('candidate_conflict');
+    return parseVariables(JSON.stringify(draft.variables.result), state, draft);
+  } catch (error) { throw variableValidationError(error); }
+}
 export function validateWorldCandidate(raw: unknown, state: GameState, draft: TurnDraft, allowDeferred = false, allowMoments = true) {
   try {
     const result = validateWorldOutput(raw, state, draft, allowDeferred, allowMoments);
@@ -260,7 +268,7 @@ export function validateWorldCandidate(raw: unknown, state: GameState, draft: Tu
 export function parseWorld(text: string, state: GameState, draft: TurnDraft) {
   draft = effectiveDollDraft(state, draft);
   if (draft.variables?.validation === 'validated')
-    parseVariables(JSON.stringify(draft.variables.result), state, draft);
+    revalidateVariables(state, draft);
   const response = readWorldResponse(text);
   if (!response) throw worldValidationError(new AiError('invalid_json'));
   const { raw } = response;

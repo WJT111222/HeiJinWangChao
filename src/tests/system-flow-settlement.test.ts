@@ -78,9 +78,10 @@ it('关闭现场且无模型命令时，当前位置的签到、到期惩罚与�
   state.system.tasks.push({ ...checkin, id: 'bad', reward: { points: 10, deliveries: [{ kind: 'asset', name: '无址仓库', assetKind: 'property', locationId: 'missing' }] } },
     { ...checkin, id: 'good' }, { ...task, id: 'expired', status: 'active', issuedAt: gameTime, deadline: gameTime });
   const settled = settleTurn(state, draft, state.updatedAt);
-  expect(settled.system?.tasks.map(t => t.status)).toEqual(['active', 'completed', 'failed']);
-  expect(systemPoints(settled.system!).value).toBe(35);
-  expect(settled.journal.at(-1)?.settlement?.systemTaskIssues).toMatchObject([{ taskId: 'bad' }]);
+  expect(settled.system?.tasks.map(t => t.status)).toEqual(['completed', 'completed', 'failed']);
+  expect(systemPoints(settled.system!).value).toBe(45);
+  expect(settled.system?.records.filter(record => record.kind === 'reward_undelivered')).toMatchObject([{ taskId: 'bad', deliveryIndex: 0 }]);
+  expect(settled.journal.at(-1)?.settlement?.systemTaskIssues).toBeUndefined();
   expect(Object.values(settled.economy.incomes)).toHaveLength(1);
   expect(settled.economy.properties).toEqual({});
 });

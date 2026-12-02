@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applySystemDelivery } from '../domain/commands';
-import { IdSchema } from '../domain/common';
+import { DataError, IdSchema } from '../domain/common';
 import { GameStateSchema } from '../domain/state';
 import { openingTimeBase, pendingOpeningClock } from '../domain/openingTime';
 import { applySystemCommand, redeemSystemProduct, restockSystemShop, settleSystemTasks, systemFlags, systemPoints } from '../domain/systemFlow/rules';
@@ -47,6 +47,19 @@ describe('系统流规则与正式账本', () => {
     run(s, { type: 'ResolveSystemTask', taskId: 'job', outcome: 'completed' });
     expect(systemFlags(s.system, clock(7.9)).canIssue).toBe(false);
     expect(systemFlags(s.system, clock(8)).canIssue).toBe(true);
+  });
+  it.each([normal, checkin])('拒绝发布时已到期的 $kind 任务，旧开闸时钟不会让它入账', task => {
+    const s = bound();
+    s.worldClock = clock(4);
+    const before = structuredClone(s);
+    const requestSystem = { ...s.system, lastIssuedAt: gameTime };
+    for (const deadline of [clock(3), clock(4)]) {
+      expect(() => applySystemCommand(s, { type: 'ProposeSystemTask', commandId: 'late', evidence: '发布',
+        task: { ...task, deadline } }, 'turn', applySystemDelivery, gameTime, requestSystem)).toThrow('截止时间');
+      expect(s).toEqual(before);
+    }
+    issue(s, { ...task, deadline: clock(5) });
+    expect(s.system.tasks).toMatchObject([{ status: 'active', issuedAt: clock(4) }]);
   });
   it('一个任务多笔奖励合计截顶，完成后通过正式收入、物品及资产命令发货', () => {
     const s = bound();
@@ -108,7 +121,7 @@ describe('系统流规则与正式账本', () => {
     issue(s, checkin);
     issue(s, { ...checkin, id: 'missed', locationId: 'elsewhere' });
     s.worldClock = clock(4);
-    issue(s, { ...checkin, id: 'late-issue' });
+    expect(() => issue(s, { ...checkin, id: 'late-issue' })).toThrow('截止时间');
     const route = [
       { locationId: 'chongqing', from: clock(0), until: clock(1) },
       { locationId: 'station', from: clock(1), until: clock(3.5) },
@@ -116,7 +129,7 @@ describe('系统流规则与正式账本', () => {
     ];
     settleSystemTasks(s, 'travel', applySystemDelivery, route);
     settleSystemTasks(s, 'travel', applySystemDelivery, route);
-    expect(s.system.tasks.map(t => t.status)).toEqual(['completed', 'failed', 'failed']);
+    expect(s.system.tasks.map(t => t.status)).toEqual(['completed', 'failed']);
     expect(systemPoints(s.system).value).toBe(35);
   });
   it('待定开局的商城操作与指定发货实体归正为真实开场时间，正式库和无关资产原样保留', () => {
@@ -225,19 +238,54 @@ describe('系统流规则与正式账本', () => {
     run(s, { type: 'ResolveSystemTask', taskId: normal.id, outcome: 'completed' });
     expect(systemPoints(s.system).value).toBe(32);
   });
-  it('单个任务多项发货失败整体回滚，其他同位置签到可继续结算', () => {
+  it('签到完成即结算积分，单个奖项失败只跳过该项，其他奖励和同位置签到均保留', () => {
     const s = bound('checkin');
     s.system.taskRules.intervalHours = 0;
     const arrival = { ...checkin, locationId: 'chongqing' };
     issue(s, { ...arrival, reward: { points: 50, deliveries: [
       { kind: 'money', amount: 50 }, { kind: 'asset', assetKind: 'property', name: '办公室', locationId: 'missing-location' },
+      { kind: 'item', name: '办公凭条', quantity: 1 },
     ] } });
     issue(s, { ...arrival, id: 'second' });
     s.worldClock = clock(2);
-    expect(settleSystemTasks(s, 'visit', applySystemDelivery)).toMatchObject([{ taskId: 'job' }]);
+    settleSystemTasks(s, 'visit', applySystemDelivery);
+    expect(s.economy.onlineBalance).toBe(20050);
+    expect(Object.values(s.economy.incomes)).toHaveLength(1);
+    expect(s.economy.properties).toEqual({});
+    expect(Object.values(s.items)).toMatchObject([{ name: '办公凭条', id: expect.stringMatching(/-3$/) }]);
+    expect(s.system.tasks.map(t => t.status)).toEqual(['completed', 'completed']);
+    expect(systemPoints(s.system).value).toBe(85);
+    expect(s.system.records.filter(r => r.kind === 'reward_undelivered')).toMatchObject([{
+      turnId: 'visit', taskId: 'job', deliveryIndex: 1, reason: 'SYSTEM_DELIVERY', text: expect.stringContaining('办公室'),
+    }]);
+    const before = structuredClone(s);
+    settleSystemTasks(s, 'again', applySystemDelivery);
+    expect(s).toEqual(before);
+    s.worldClock = clock(24);
+    settleSystemTasks(s, 'later', applySystemDelivery);
+    expect(s.system).toEqual(before.system);
+    expect(GameStateSchema.safeParse(s).success).toBe(true);
+  });
+  it('发货指令部分写入后失败仍回滚该行；普通任务与商城使用各自的结算规则', () => {
+    const s = bound();
+    const failIncome: typeof applySystemDelivery = (state, command, turnId) => {
+      applySystemDelivery(state, command, turnId);
+      if (command.type === 'ReceiveIncome') throw new DataError('INCOME_FAILURE', '本次入账失败');
+    };
+    issue(s, { ...normal, reward: { points: 7, deliveries: [
+      { kind: 'money', amount: 100 }, { kind: 'item', name: '签收单', quantity: 1 },
+    ] } });
+    applySystemCommand(s, { type: 'ResolveSystemTask', taskId: normal.id, outcome: 'completed',
+      commandId: 'complete', evidence: '签收' }, 'turn', failIncome);
+    expect(s.system.tasks[0].status).toBe('completed');
+    expect(systemPoints(s.system).value).toBe(37);
     expect(s.economy.onlineBalance).toBe(20000);
     expect(s.economy.incomes).toEqual({});
-    expect(s.system.tasks.map(t => t.status)).toEqual(['active', 'completed']);
-    expect(systemPoints(s.system).value).toBe(35);
+    expect(Object.values(s.items)).toMatchObject([{ name: '签收单', id: expect.stringMatching(/-2$/) }]);
+    expect(s.system.records.filter(r => r.kind === 'reward_undelivered')).toMatchObject([{ reason: 'INCOME_FAILURE', deliveryIndex: 0 }]);
+    restockSystemShop(s, [{ ...product, delivery: { kind: 'money', amount: 100 } }], 'stock');
+    const before = structuredClone(s);
+    expect(() => redeemSystemProduct(s, product.id, 'failed-exchange', failIncome)).toThrow('本次入账失败');
+    expect(s).toEqual(before);
   });
 });

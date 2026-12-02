@@ -46,42 +46,53 @@ function setScene(draft: TurnDraft, result: Vars) {
   } });
 }
 it('灵偶自己的好感与记忆通过，他人记忆逐行隔离，移动后人物档始终随主角', async () => {
-  const state = setup('doll'), id = systemDollId(state)!, name = state.npc[id].name;
+  const state = setup('doll'), id = systemDollId(state)!, name = '长安';
+  state.npc[id].name = name;
   state.npc.peer = npc('peer');
   const draft = begin(state);
-  const result = await parsePartialEntities(wrap(memory(id, `${name}记得这次陪主角去码头。`), memory('peer', `目睹${name}向主角说话。`),
+  const result = await parsePartialEntities(wrap(memory(id, `${name}记得这次陪主角去码头。`), memory('peer', '在长安街看到长安汽车。'),
     memory('peer', '我听见主角像在自言自语。'), affinity(id, 42)), state, draft);
-  expect(result.settlement?.skipped).toMatchObject([{ commandIndex: 1, group: 'entities', reason: 'permission' }]);
-  const selected = setEntities(draft, result);
+  expect(result.settlement?.skipped).toEqual([]);
+  const peerMemory = result.commands.find(c => c.type === 'RecordNpcMemory' && c.npcId === 'peer');
+  if (peerMemory?.type !== 'RecordNpcMemory') throw Error('缺少普通人物记忆样本');
+  const explicitRef = { ...peerMemory, commandId: 'entity-v1:s1:c5', memory: { ...peerMemory.memory, id: 'peer-explicit-private',
+    text: '只有结构化引用能识别这次见面', affectedEntityRefs: [{ kind: 'npc' as const, id }] } };
+  const selected = setEntities(draft, { ...result, commands: [...result.commands, explicitRef] });
   const scene = await parsePartialVariables(wrap(assign('protagonist.locationId', 'dock')), state, selected);
   const ready = setScene(selected, scene), projected = projectTurn(state, ready), settled = settleTurn(state, ready, state.updatedAt);
   expect(settled.system).toEqual(projected.system);
   expect(settled.npc[id]).toMatchObject({ affinity: 42, onScene: true, locationId: 'dock', protagonistOnly: true });
   expect(settled.npc[id].memories.map(m => m.text)).toEqual([`${name}记得这次陪主角去码头。`]);
-  expect(settled.npc.peer.memories.map(m => m.text)).toEqual(['我听见主角像在自言自语。']);
+  expect(settled.npc.peer.memories.map(m => m.text)).toEqual(['在长安街看到长安汽车。','我听见主角像在自言自语。']);
+  expect(settled.journal.at(-1)?.settlement?.entities?.skipped).toMatchObject([{ commandIndex: 4, reason: 'permission' }]);
   expect(settled.npc.peer.onScene).toBe(false);
   expect(systemPoints(settled.system!).value).toBe(45);
   expect(state.npc[id].affinity).toBe(0);
 });
 
-it('规范化持久化候选时同条好感更新保留，灵偶联系方式、离场和组织对她的认知单独跳过', () => {
-  const state = setup('doll'), id = systemDollId(state)!, name = state.npc[id].name;
+it('组织保留文字记录，显式关联灵偶的成员变更和灵偶联系方式仍隔离', () => {
+  const state = setup('doll'), id = systemDollId(state)!;
+  state.npc[id].name = '长安';
   state.organizations[organizations[0].id] = organizations[0];
   const entity = { type: 'UpdateNpc' as const, commandId: 'entity-v1:s1:c1', expectedRevision: state.revision, npcId: id,
     evidence: '持续陪伴', changes: { phoneContact: { status: 'known' as const }, onScene: false, locationId: 'dock', relationshipText: '熟悉了' },
     affinityChange: { from: 0, to: 20, reason: '关心她' } };
   const org: DomainCommand = { type: 'RecordOrgKnowledge', organizationId: organizations[0].id, commandId: 'text-v1:s1:c1', evidence: '对话',
-    entry: { id: 'org-note', category: 'intel', learnedAt: state.worldClock, knowledgeKind: 'reported', source: '会议', text: `众人记住了${name}。` } };
+    entry: { id: 'org-note', category: 'intel', learnedAt: state.worldClock, knowledgeKind: 'reported', source: '会议', text: '到长安区走访长安汽车。' } };
   const selected = setEntities(begin(state), { ...empty, commands: [entity] });
-  const ready = setScene(selected, { ...empty, commands: [org] });
+  const membership: DomainCommand = { type: 'UpdateOrganization', commandId: 'text-v1:s1:c2',
+    organizationId: org.organizationId, expectedRevision: state.revision, evidence: '登记成员',
+    changes: { keyNpcIds: [id] } };
+  const ready = setScene(selected, { ...empty, commands: [org, membership] });
   const settled = settleTurn(state, ready, state.updatedAt);
   expect(ready.entities?.result.commands[0]).toEqual(entity);
   expect(settled.npc[id]).toMatchObject({ affinity: 20, onScene: true, locationId: 'chongqing' });
   expect(settled.npc[id].phoneContact).toBeUndefined();
-  expect(settled.organizations[organizations[0].id].protagonistKnown).toBeUndefined();
+  expect(settled.organizations[organizations[0].id].protagonistKnown).toEqual([org.entry]);
+  expect(settled.organizations[organizations[0].id].keyNpcIds).not.toContain(id);
   const report = settled.journal.at(-1)!.settlement!;
   expect(report.entities).toMatchObject({ accepted: 1, skipped: [{ reason: 'permission', commandIndex: 0 }] });
-  expect(report.variables).toMatchObject({ accepted: 0, skipped: [{ reason: 'permission', commandIndex: 0 }] });
+  expect(report.variables).toMatchObject({ accepted: 1, skipped: [{ reason: 'permission', commandIndex: 1 }] });
 });
 
 it('场外不能移动灵偶，合法地点同批生效；变量管理移动主角时自动跟随', async () => {
@@ -200,21 +211,24 @@ it('纯历史回顾不结算人物好感、周期或衰减，即使当前档存�
 
 it('NPC 摘要事务按权限保留原始记录，灵偶自己的摘要和其他模板不受影响', async () => {
   for (const template of ['doll', 'custom'] as const) {
-    const state = setup(template), doll = systemDollId(state), name = doll ? state.npc[doll].name : '零音';
+    const state = setup(template), doll = systemDollId(state);
+    if (doll) state.npc[doll].name = '长安';
     state.npc.peer = npc('peer');
-    for (const owner of doll ? ['peer', doll] : ['peer'])
+    state.npc.linked = npc('linked');
+    const owners = doll ? ['peer', 'linked', doll] : ['peer'];
+    for (const owner of owners)
       state.npc[owner].memories.push({ id: 'raw-' + owner, text: '记得这次谈话。', knowledgeSource: '亲历', createdAtGameTime: gameTime,
-        visibility: 'npc_private', sourceTurnIds: [], affectedEntityRefs: [{ kind: 'npc', id: owner }] });
+        visibility: 'npc_private', sourceTurnIds: [], affectedEntityRefs: [{ kind: 'npc', id: owner }, ...(owner === 'linked' && doll ? [{ kind: 'npc' as const, id: doll }] : [])] });
     const repo = await SaveRepository.open('summary-' + template, new IDBFactory());
     try {
       await repo.create(state);
-      for (const id of doll ? ['peer', doll] : ['peer']) {
+      for (const id of owners) {
         const { state: live, lineage } = await repo.loadMemoryContext(state.saveId);
         const batch = planNpcSummary(live, id, { sourceIds: ['raw-' + id] })!;
         const output = npcSummaryOutput(batch);
-        output.summaries[0].text = name + '记得那次谈话。';
+        output.summaries[0].text = '长安街车展的消息。';
         const summaries = parseNpcSummary(JSON.stringify(output), batch, 'sum-' + id);
-        if (doll && id !== doll) {
+        if (id === 'linked') {
           await expect(repo.saveNpcSummary(batch, summaries, lineage)).rejects.toMatchObject({ code: 'MEMORY_OUTPUT', diagnostic: { reason: 'source_permission' } });
           expect(await repo.load(state.saveId)).toEqual(live);
         } else {

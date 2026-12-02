@@ -20,7 +20,7 @@ const tabs = ['任务', '商城', '记录'] as const;
 type SystemTab = typeof tabs[number];
 const taskStatus = { active: '进行中', completed: '已完成', failed: '已失败' };
 const recordSource = { affinity: '好感档位奖励', periodic: '定时发放', decay: '数值衰减', conversion: '积分换算' };
-const recordKind = { issued: '发布任务', completed: '完成任务', failed: '任务失败', restocked: '商城进货', redeemed: '兑换商品', stat: '数值变化' };
+const recordKind = { issued: '发布任务', completed: '完成任务', failed: '任务失败', restocked: '商城进货', redeemed: '兑换商品', stat: '数值变化', reward_undelivered: '奖励未发放' };
 
 function taskSummary(tasks: Task[], clock: string) {
   let count = 0;
@@ -47,7 +47,7 @@ export function SystemFlowEntry({ system, clock, onOpen }: { system: System; clo
 export function systemTurnNotices(records: SystemRecord[] | undefined) {
   const byTurn = new Map<string, SystemRecord[]>();
   for (const record of records ?? []) {
-    if (!record.turnId || (!record.source && !['issued', 'completed', 'failed', 'restocked'].includes(record.kind))) continue;
+    if (!record.turnId || (!record.source && !['issued', 'completed', 'failed', 'restocked', 'reward_undelivered'].includes(record.kind))) continue;
     const existing = byTurn.get(record.turnId);
     if (existing) existing.push(record);
     else byTurn.set(record.turnId, [record]);
@@ -58,7 +58,7 @@ export function SystemTurnNotice({ records }: { records?: SystemRecord[] }) {
   if (!records?.length) return null;
   return <section className="system-flow-notice" data-testid="system-flow-notice" aria-label="系统提示">
     <h3>系统提示</h3>
-    <ul>{records.map(record => <li key={record.id}>{record.text}</li>)}</ul>
+    <ul>{records.map(record => <li key={record.id}>{record.kind === 'reward_undelivered' && <strong>{recordKind.reward_undelivered} · </strong>}{record.text}</li>)}</ul>
   </section>;
 }
 

@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { BookPost, bookCity, bookRefreshScope, bookSources, type BookSource } from '../domain/blackbook';
 import type { GameState } from '../domain/state';
-import { mentionsProtagonistOnly } from '../domain/systemFlow/publicity';
 import { requireData } from '../domain/common';
 import { awaitingPlayerAction } from '../domain/turnCommit';
 import { readEffectivePrompt } from '../prompts/loader';
@@ -15,16 +14,6 @@ async function publicBookRules(state: GameState) {
   if (state.system?.templateId !== 'doll') return [];
   const content = await readEffectivePrompt('phone.doll_blackbook');
   return content.trim() ? [{ role: 'system' as const, content }] : [];
-}
-
-function publicBookPost(state: GameState, post: BookPost) {
-  if (state.system?.templateId !== 'doll') return post;
-  if (mentionsProtagonistOnly(state, post.author, post.title, post.subtitle, post.body, post.location, ...post.tags)) return;
-  const publicComment = (row: BookPost['comments'][number]['replies'][number]) =>
-    !mentionsProtagonistOnly(state, row.author, row.text, row.region, row.replyTo);
-  return { ...post, comments: post.comments.filter(publicComment).map(comment => ({
-    ...comment, replies: comment.replies.filter(publicComment),
-  })) };
 }
 
 export function refreshBook(repository: SaveRepository, guard: StageGuard, input: BlackbookInput, client = new AiClient()) {
@@ -57,9 +46,7 @@ export function refreshBook(repository: SaveRepository, guard: StageGuard, input
       for (const [index, row] of rows.entries()) {
         const post = observed.readRow(BookPost, row, index);
         if (!post.success) continue;
-        const visible = publicBookPost(state, post.data);
-        if (!visible) continue;
-        accepted.push(visible);
+        accepted.push(post.data);
         if (accepted.length === refreshCount) break;
       }
       return accepted;
@@ -127,8 +114,7 @@ export async function expandBook(
           const entry = observed.readRow(rowSchema, row, index);
           if (!entry.success) continue;
           const key = missing[entry.data.index].key;
-          const visible = publicBookPost(live.state, entry.data.post);
-          if (visible && !byKey.has(key)) byKey.set(key, visible);
+          if (!byKey.has(key)) byKey.set(key, entry.data.post);
         }
         return [...byKey].map(([key, post]) => ({ key, post }));
       });

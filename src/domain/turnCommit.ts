@@ -16,7 +16,7 @@ import type { GameState } from './state';
 import { MemoryEntrySchema } from './memories/schema';
 import { validateCommittedTime } from './timePreflight';
 import { openingTimeSelection } from './openingTime';
-import { effectiveShopDraft } from './systemFlow/shop';
+import { effectiveSystemSceneDraft } from './systemFlow/sceneCandidate';
 
 export const TurnSubmissionSchema = z.strictObject({
   draft: TurnDraftSchema,
@@ -58,7 +58,7 @@ export function completeTurnDraft(draft: TurnDraft) {
 // World 仍可复用原有合法 Variables 依赖；纯小说模式不应用任何下游候选。
 export function settlementDraft(draft: TurnDraft, state?: GameState): TurnDraft {
   if (state) draft = effectiveDollDraft(state, draft);
-  if (state && draft.useVariableStage) draft = effectiveShopDraft(state, draft);
+  if (state && draft.useVariableStage) draft = effectiveSystemSceneDraft(state, draft);
   const useVariables = draft.useVariableStage;
   return TurnDraftSchema.parse({ ...draft,
     variables: useVariables ? draft.variables : undefined,

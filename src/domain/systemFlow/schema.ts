@@ -73,10 +73,11 @@ export const SystemTaskSchema = SystemTaskProposalSchema.safeExtend({
 });
 export type SystemTask = z.infer<typeof SystemTaskSchema>;
 const SystemRecord = z.strictObject({
-  id: IdSchema, kind: z.enum(['issued','completed','failed','redeemed','restocked','stat']), at: GameTimeSchema,
+  id: IdSchema, kind: z.enum(['issued','completed','failed','redeemed','restocked','stat','reward_undelivered']), at: GameTimeSchema,
   text: z.string(), turnId: IdSchema.optional(), operationId: IdSchema.optional(), productId: IdSchema.optional(),
   revision: CountSchema, afterTurnNumber: CountSchema, afterStoryTurnId: IdSchema.optional(),
   source: z.enum(['affinity', 'periodic', 'decay', 'conversion']).optional(),
+  taskId: IdSchema.optional(), deliveryIndex: CountSchema.optional(), reason: TextSchema.optional(),
   openingDelivery: z.strictObject({ id: IdSchema, type: z.enum(['ReceiveIncome','AcquireItem','AcquireAsset']) }).optional(),
 });
 export const SystemStateSchema = SystemConfigSchema.safeExtend({

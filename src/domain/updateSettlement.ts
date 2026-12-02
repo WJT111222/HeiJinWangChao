@@ -12,7 +12,7 @@ export const SkippedUpdateSchema = z.strictObject({
   groupIndex: CountSchema,
   category: z.enum(['item', 'economy', 'person', 'task', 'event', 'world', 'state']),
   field: SettlementFieldSchema.optional(),
-  reason: z.enum(['syntax', 'schema', 'permission', 'reference', 'conflict', 'time', 'constraint', 'dependency', 'manual_restock']),
+  reason: z.enum(['syntax', 'schema', 'permission', 'reference', 'conflict', 'time', 'constraint', 'dependency', 'manual_restock', 'system_task_deadline']),
 });
 export type SkippedUpdate = z.infer<typeof SkippedUpdateSchema>;
 export const UpdateSettlementSchema = z.strictObject({
