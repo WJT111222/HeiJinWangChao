@@ -27,6 +27,7 @@ export default defineConfig(({ command }) => ({
     'import.meta.env.VITE_FEEDBACK_BUILD': JSON.stringify(command === 'build' ? buildVersion() : 'development'),
   },
   plugins: [react(), prototypeSandbox(), oracleSandbox()],
+  build: { target: ['ios16', 'safari16', 'chrome111', 'edge111', 'firefox114'] },
   test: {
     environment: 'node',
     setupFiles: ['fake-indexeddb/auto'],

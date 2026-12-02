@@ -1,3 +1,4 @@
+import { inflateBounded, nativeDecoder } from '../../../compat/inflate';
 import { z } from 'zod';
 import { DataError, requireData } from '../../../domain/common';
 import type { GameState } from '../../../domain/state';
@@ -54,10 +55,12 @@ export async function encodeHistory(state: GameState): Promise<HistoryPayload> {
 export async function decodeHistory(raw: HistoryPayload): Promise<GameState> {
   const payload = PayloadSchema.parse(raw);
   requireData(payload.data.byteLength > 0 && payload.data.byteLength <= maxHistoryBytes, 'HISTORY_TOO_LARGE', '历史节点大小非法');
-  if (payload.encoding === 'gzip' && typeof DecompressionStream === 'undefined')
-    throw new DataError('HISTORY_COMPRESSION_UNAVAILABLE', '此浏览器无法解压历史节点，请使用支持 gzip 解压的新版浏览器；原节点保留');
+  const decoder = payload.encoding === 'gzip' ? nativeDecoder('gzip') : undefined;
   const bytes = payload.encoding === 'json' ? new Uint8Array(payload.data)
-    : await boundedStream(new Blob([payload.data]).stream().pipeThrough(new DecompressionStream('gzip')), payload.rawBytes);
+    : decoder ? await boundedStream(new Blob([payload.data]).stream().pipeThrough(decoder), payload.rawBytes)
+    : await inflateBounded(new Uint8Array(payload.data), 'gzip', payload.rawBytes, () => {
+      throw new DataError('HISTORY_TOO_LARGE', '历史节点超过安全读取上限，原数据未修改');
+    });
   requireData(bytes.byteLength === payload.rawBytes && await digestBytes(bytes) === payload.digest,
     'HISTORY_CORRUPT', '历史节点完整性校验失败，未修改任何存档');
   return migrateSave(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));

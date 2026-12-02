@@ -1,3 +1,4 @@
+import { unexpectedExceptionSchema } from './unexpectedException';
 import { timeoutKinds } from '../../presets/tavern/timing';
 import { z } from 'zod';
 import { openingTimeFailureReasons } from '../../domain/openingTime';
@@ -77,6 +78,7 @@ const tagScan = z.strictObject({
   order: z.enum(['ok', 'early', 'missing', 'unknown']),
 });
 export const failureDiagnosticSchema = z.strictObject({
+  exception: unexpectedExceptionSchema.optional(),
   version: z.string().regex(/^[A-Za-z0-9 ._+-]{1,40}$/),
   build: z.union([z.string().regex(/^[0-9a-f]{40}$/), z.enum(['development', 'unavailable', 'unknown'])]).optional(),
   model: z.union([modelIdSchema, z.literal('unknown')]).optional(),
@@ -396,6 +398,7 @@ export function failurePhase(fieldPath?: string, deadline?: string): (typeof fai
 
 export function failureDiagnosticSummary(diagnostic: FailureDiagnostic) {
   const parts = [
+    diagnostic.exception ? `${diagnostic.exception.name}: ${diagnostic.exception.summary}` : undefined,
     diagnostic.timeoutKind ? timeoutNames[diagnostic.timeoutKind] + '超时' : undefined,
     diagnostic.phase ? `环节：${phaseNames[diagnostic.phase]}` : '环节：未知',
     diagnostic.upstreamClass ? `上游：${classNames[diagnostic.upstreamClass]}` : undefined,

@@ -2,8 +2,7 @@ import { useState } from 'react';
 import type { LoadedPreset, PackageOverride } from '../../presets/package';
 import { applyScheme, parseScheme, snapshotScheme, type PeintureScheme } from '../../presets/peintureScheme';
 
-const storageKey = 'heijin.peinture-1124.schemes';
-function savedSchemes(): PeintureScheme[] {
+function savedSchemes(storageKey: string): PeintureScheme[] {
   const list: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
   if (!Array.isArray(list)) throw new Error('此浏览器中的浪潮方案列表无法读取。');
   return list.map(parseScheme);
@@ -25,15 +24,17 @@ export function PeintureSchemes({ preset, edits, change }: {
   const [name, setName] = useState('');
   const [preview, setPreview] = useState<PeintureScheme>();
   const [notice, setNotice] = useState('');
+  const version = preset.definition.id === 'peinture-1124' ? '1124' : '1118';
+  const storageKey = 'heijin.peinture-' + version + '.schemes';
   let schemes: PeintureScheme[];
-  try { schemes = savedSchemes(); }
+  try { schemes = savedSchemes(storageKey); }
   catch { return <p role="alert">无法读取本地方案。浏览器中的原数据仍然保留。</p>; }
   function run(action: () => void) {
     try { setNotice(''); action(); }
     catch (error) { setNotice(error instanceof Error ? error.message : '方案操作失败。'); }
   }
   function save(scheme: PeintureScheme) {
-    const latest = savedSchemes();
+    const latest = savedSchemes(storageKey);
     if (latest.some(item => item.name === scheme.name)) throw new Error('已有同名方案，请更换名称。');
     localStorage.setItem(storageKey, JSON.stringify([...latest, scheme]));
     setNotice('已保存方案「' + scheme.name + '」。');
@@ -44,7 +45,7 @@ export function PeintureSchemes({ preset, edits, change }: {
     <label>方案名称<input value={name} maxLength={80} onChange={event => setName(event.target.value)}/></label>
     <div className="peinture-chips">
       <button type="button" disabled={!name.trim()} onClick={() => run(() => save(snapshotScheme(preset, edits, name)))}>保存当前方案</button>
-      <button type="button" onClick={() => run(() => download(snapshotScheme(preset, edits, name.trim() || '浪潮1124')))}>导出当前方案</button>
+      <button type="button" onClick={() => run(() => download(snapshotScheme(preset, edits, name.trim() || '浪潮' + version)))}>导出当前方案</button>
     </div>
     <label>导入方案 JSON<input type="file" accept=".json,application/json" onChange={async event => {
       const file = event.target.files?.[0];
@@ -62,14 +63,14 @@ export function PeintureSchemes({ preset, edits, change }: {
       <button type="button" onClick={() => setPreview(item)}>调用</button>
       <button type="button" onClick={() => run(() => download(item))}>导出</button>
       <button type="button" disabled={!name.trim() || name.trim() === item.name} onClick={() => run(() => {
-        const latest = savedSchemes(), renamed = parseScheme({ ...item, name });
+        const latest = savedSchemes(storageKey), renamed = parseScheme({ ...item, name });
         if (latest.some(s => s.name === renamed.name)) throw new Error('已有同名方案。');
         localStorage.setItem(storageKey, JSON.stringify(latest.map(s => s.name === item.name ? renamed : s)));
         setNotice('已重命名。');
       })}>以填写名称重命名</button>
       <button type="button" onClick={() => run(() => {
         if (!window.confirm('删除方案「' + item.name + '」？')) return;
-        localStorage.setItem(storageKey, JSON.stringify(savedSchemes().filter(s => s.name !== item.name)));
+        localStorage.setItem(storageKey, JSON.stringify(savedSchemes(storageKey).filter(s => s.name !== item.name)));
         setNotice('已删除方案。');
       })}>删除</button>
     </div>)}

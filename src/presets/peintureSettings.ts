@@ -67,6 +67,58 @@ export function toggleEntry(preset: LoadedPreset, edits: PackageOverride, id: st
   if (lockedByWritingStyle(preset, edits, id)) throw new Error('请先切换意识流文风，再调整视角、心声或纯对白。');
   return applyMenuChoices(preset, edits, new Map([[id, on]]));
 }
+
+export const fixedLengthId = 'wave-length-800-1000';
+const suggestedLength = { min: '1500', max: '3000' };
+type FixedLength = NonNullable<PackageOverride['peintureLength']>;
+
+function officialFixedLength(preset: LoadedPreset) {
+  return preset.entries.find(row => row.identifier === fixedLengthId)!.content;
+}
+
+export function fixedLengthPreference(preset: LoadedPreset, edits: PackageOverride): FixedLength {
+  if (edits.peintureLength) return edits.peintureLength;
+  const content = edits.entries[fixedLengthId]?.content;
+  return content !== undefined && content !== officialFixedLength(preset)
+    ? { mode: 'manual', ...suggestedLength, manual: content }
+    : { mode: 'default', ...suggestedLength };
+}
+
+export function fixedLengthRange(preference: FixedLength) {
+  function digits(value: string, fallback: string) {
+    const text = value.trim();
+    return /^[0-9]+$/u.test(text) ? text.replace(/^0+(?=\d)/u, '') : fallback;
+  }
+  const min = digits(preference.min, suggestedLength.min), max = digits(preference.max, suggestedLength.max);
+  return min.length > max.length || (min.length === max.length && min > max) ? [max, min] as const : [min, max] as const;
+}
+
+/** Store the actual macro template in the existing fixed entry. Other modes retain it while disabled. */
+export function editFixedLength(preset: LoadedPreset, edits: PackageOverride, preference: FixedLength): PackageOverride {
+  const entry = { ...edits.entries[fixedLengthId] };
+  if (preference.mode === 'custom') {
+    const [min, max] = fixedLengthRange(preference);
+    entry.content = officialFixedLength(preset).replace(
+      '{{setvar::wave_fixed_target::本轮正文目标：800至1000字。}}',
+      '{{setvar::wave_fixed_target::本轮正文目标：' + min + '至' + max + '字。}}',
+    );
+  } else if (preference.mode === 'manual' && preference.manual !== undefined) {
+    entry.content = preference.manual;
+  } else delete entry.content;
+  const entries = { ...edits.entries };
+  if (entry.enabled === undefined && entry.content === undefined) delete entries[fixedLengthId];
+  else entries[fixedLengthId] = entry;
+  return { ...edits, entries, peintureLength: preference };
+}
+
+/** A raw edit keeps its exact text and retains the previously entered numeric values. */
+export function editFixedLengthText(preset: LoadedPreset, edits: PackageOverride, content: string) {
+  const previous = fixedLengthPreference(preset, edits);
+  return editFixedLength(preset, edits, content === officialFixedLength(preset)
+    ? { ...previous, mode: 'default' }
+    : { ...previous, mode: 'manual', manual: content });
+}
+
 export function checkSelection(preset: LoadedPreset, edits: PackageOverride) {
   if (edits.version !== preset.definition.version) throw new Error('预设覆盖版本不匹配，请先恢复默认。');
   packageOverride.parse(edits);
