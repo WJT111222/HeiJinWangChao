@@ -49,16 +49,23 @@ afterEach(() => { stageResponses.clear(); vi.restoreAllMocks(); });
 
 describe('Story diagnostics through real Composer / client / validation', () => {
   it.each([
-    ['missing', []],
-    ['duplicate', [opening({ startAt, endAt }), opening({ startAt, endAt })]],
-    ['bad JSON', [opening('{隐私材料')]],
-    ['missing date', [opening({ endAt })]],
-    ['bad calendar', [opening({ startAt: '2015-02-30T09:00:00+08:00', endAt })]],
-    ['wrong type', [opening({ startAt: 42, endAt })]],
-    ['timezone', [opening({ startAt: '2015-07-08T01:00:00Z', endAt: '2015-07-08T01:01:00Z' })]],
-    ['reversed', [opening({ startAt: endAt, endAt: startAt })]],
-    ['mixed protocol', [opening({ startAt, endAt }), { group: 'time', subjectHint: 'time:end', observedFact: endAt }]],
-  ] as const)('opening %s', async (_name, guide) => { await acceptedNotes(pending(), guide); });
+    ['opening_missing', []],
+    ['opening_duplicate', [opening({ startAt, endAt }), opening({ startAt, endAt })]],
+    ['opening_json', [opening('{隐私材料')]],
+    ['opening_format', [opening({ endAt })]],
+    ['opening_format', [opening({ startAt: '2015-02-30T09:00:00+08:00', endAt })]],
+    ['opening_format', [opening({ startAt: 42, endAt })]],
+    ['opening_timezone', [opening({ startAt: '2015-07-08T01:00:00Z', endAt: '2015-07-08T01:01:00Z' })]],
+    ['opening_reversed', [opening({ startAt: endAt, endAt: startAt })]],
+    ['opening_protocol', [opening({ startAt, endAt }), { group: 'time', subjectHint: 'time:end', observedFact: endAt }]],
+  ] as const)('opening %s', async (storyRule, guide) => {
+    const text = envelope(guide), r = route(text), state = pending(), before = structuredClone(state);
+    await expect(runStageRequest({ stage: 'story', mode: 'opening', state, userInput: '', settings: r.settings },
+      r.config, r.vault, {}, r.client)).rejects.toMatchObject({ code: 'time_data', details: { storyRule, storyTag: '变量规划' } });
+    expect(stageResponses.getSnapshot()[0]).toMatchObject({ status: 'failed', text });
+    expect(r.fetcher).toHaveBeenCalledTimes(1);
+    expect(state).toEqual(before);
+  });
 
   it.each([
     ['time_duplicate', [{ group: 'time', subjectHint: 'time:end', observedFact: '2026-10-18T08:01:00+08:00' }, { group: 'time', subjectHint: 'time:pause', observedFact: '2026-10-18T08:02:00+08:00' }]],

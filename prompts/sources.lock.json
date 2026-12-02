@@ -125,6 +125,10 @@
         "baseCommit": "801ff4b05e72b293fc4d98185ae1a87d80b22c57",
         "notes": "变量规划为可选参考；Variables 独立核对事实及正式时钟。",
         "sha256": "c979702a82352de76fdc2796321be5c3035deff5f9303c0acf6476a6063b0d0a"
+      },
+      "openingStoryWindow": {
+        "sha256": "cfd843557672b09e43a557b33482d58c14caec42d7931ea29acc8d0c382e5851",
+        "note": "待定开局由正文提供结构化窗口，Variables 仍负责启用时的正式定钟。"
       }
     },
     "writing/natural_prose.md": {

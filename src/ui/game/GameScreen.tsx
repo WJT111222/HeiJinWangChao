@@ -1,3 +1,4 @@
+import { failureAttemptLabel } from './SavedFailureSummary';
 import { MusicHeaderActions } from '../music/MusicToggle';
 import type { ContinuationRoute } from '../../services/ai/corsRelay';
 import { canRelayLegacyStory, prepareLegacyContinuation } from '../../workflows/legacyContinuation';
@@ -47,7 +48,7 @@ import { StoryReading } from './StoryReadingView';
 import { TheaterPanel } from './TheaterPanel';
 import type { TheaterLeaveGuard } from './TheaterPanel';
 import { StoryStreamReading } from './StoryStreamReading';
-import { openingTimeSelection } from '../../domain/openingTime';
+import { needsOpeningStoryReroll, openingTimeSelection } from '../../domain/openingTime';
 import { storyRuleNames } from '../../domain/storyDiagnostics';
 import { openingSettlementIssue } from '../../services/validation/turnCommit';
 import { configureTurnStages } from '../../domain/drafts';
@@ -395,6 +396,7 @@ export function GameScreen({
     if (!state.openingTimePending || !validDraft || !draft?.story || draft.legacyNotificationRecovery) return undefined;
     return settlementDraft(configureTurnStages(draft, { useEntityStage, useVariableStage, useWorldStage }));
   }, [state.openingTimePending, validDraft, draft, useEntityStage, useVariableStage, useWorldStage]);
+  const rerollOpening = Boolean(useVariableStage && effectiveOpening && needsOpeningStoryReroll(state, effectiveOpening));
   const openingIssue = useMemo(() => {
     if (!effectiveOpening || (useVariableStage && effectiveOpening.variables?.validation !== 'validated')) return undefined;
     return openingSettlementIssue(state, effectiveOpening)?.diagnostic;
@@ -403,9 +405,9 @@ export function GameScreen({
     if (!effectiveOpening || openingIssue) return undefined;
     try { return openingTimeSelection(state, effectiveOpening); } catch { return undefined; }
   }, [state, effectiveOpening, openingIssue]);
-  const canCommit = Boolean(validDraft && draft && !stageSettingsChanged && !openingIssue && completeTurnDraft(draft));
+  const canCommit = Boolean(validDraft && draft && !stageSettingsChanged && !rerollOpening && !openingIssue && completeTurnDraft(draft));
   const retainedOpeningVariables = (draft?.variables ?? draft?.inactiveCandidates?.variables)?.validation === 'validated';
-  const openingGuidance = openingIssue && `${storyRuleNames[openingIssue.reason]}，正文已保留。可重新 Roll 开局正文，或${useVariableStage
+  const openingGuidance = rerollOpening ? '开局时间未确立，请重新生成正文。' : openingIssue && `${storyRuleNames[openingIssue.reason]}，正文已保留。可重新 Roll 开局正文，或${useVariableStage
     ? '在主角与现场重新生成候选。'
     : retainedOpeningVariables ? '重新启用主角与现场，继续时重新校验并尝试复用已有候选。' : '启用主角与现场后主动补算时间。'}`;
   const openingReuse = Boolean(openingTime && useVariableStage && effectiveOpening?.variables?.validation === 'validated');
@@ -570,7 +572,7 @@ export function GameScreen({
     && (draft.stageStatus.world === 'failed' || draft.failures.some(failure =>
       failure.stage === 'world' && failure.storyRevision === draft.storyRevision)));
   const worldRetryHint = '本次仅重试场外与网络，保留已通过的正文和变量。重新请求可能产生模型费用。';
-  const canGenerate = Boolean(validDraft && !awaitingAction && !openingIssue && (storyNeeded || entitiesNeeded || variablesNeeded || worldNeeded || stageSettingsChanged));
+  const canGenerate = Boolean(validDraft && !awaitingAction && !rerollOpening && !openingIssue && (storyNeeded || entitiesNeeded || variablesNeeded || worldNeeded || stageSettingsChanged));
   const recoveryStagesOff = Boolean(draft?.legacyNotificationRecovery
     && ( !settings.runtime.useVariableStage || !settings.runtime.useWorldStage));
   const disabledGuidance = recoveryStagesOff
@@ -632,7 +634,7 @@ export function GameScreen({
     : automatic.settling ? '正在正式结算'
     : activeStage ? `${stageLabels[activeStage]}${activePhase === 'saving' ? '保存中' : activePhase === 'retrying' ? `自动重试 ${retryNotice?.count ?? ''}/${retryNotice?.max ?? ''}` : '生成中'} · ${{ story: 1, entities: 2, variables: 3, world: 4 }[activeStage]}/4`
     : automatic.running ? '正在准备生成'
-    : openingIssue ? '开局时间待补齐'
+    : (rerollOpening || openingIssue) ? '开局时间待补齐'
     : hasWorkflowError && submitError ? `${awaitingAction || rebindAction ? '行动发送' : '结算'}失败 · 查看详情`
     : hasWorkflowError && (currentFailure?.kind === 'cancelled' || currentFailure?.code === 'cancelled') ? '已取消 · 可恢复'
     : hasWorkflowError ? `${errorLabel}${errorStage === 'commit' ? '' : '生成'}失败 · 查看详情`
@@ -699,6 +701,7 @@ export function GameScreen({
       onClick: entities.phase ? entities.cancel : () => void entities.generate() },
     variables: variables.phase
       ? { label: '取消变量生成', cancel: true, disabled: variables.phase === 'saving', onClick: variables.cancel }
+      : rerollOpening ? { label: '重新生成开局正文', cancel: false, disabled: busy, onClick: () => void generate(undefined, 'openingTime') }
       : {
           label: draft?.variables ? '重新生成变量候选' : draft?.useVariableStage === false ? '启用并补算变量' : '生成变量候选',
           cancel: false,
@@ -793,7 +796,7 @@ export function GameScreen({
     : nextStage === 'story' ? { kind: 'continue', label: storyLabel, short: '续', disabled: !validDraft || busy || !mayStartStory(draft),
         title: !validDraft ? staleDraftMessage : '生成本回合正文（使用已绑定的行动）', onClick: continueStory }
     : !validDraft ? { kind: 'idle', label: '继续', short: '续', disabled: true, title: staleDraftMessage }
-    : openingIssue ? { kind: 'continue', label: '重新 Roll 开局正文', short: '重', disabled: busy,
+    : (rerollOpening || openingIssue) ? { kind: 'continue', label: '重新 Roll 开局正文', short: '重', disabled: busy,
         title: '重新生成开局正文。当前正文保留到新正文保存成功。', onClick: () => void generate(undefined, 'openingTime') }
     : canCommit && !nextStage ? { kind: 'continue', label: '完成本回合结算', short: '结', disabled: busy, title: '候选已完成，保存本回合结果', onClick: () => void continueWorkflow() }
     : stageSettingsChanged && !nextStage ? { kind: 'continue', label: '应用阶段设置并继续', short: '续', disabled: busy, title: '在执行锁内保存本次阶段选择，再校验并结算', onClick: () => void continueWorkflow() }
@@ -805,7 +808,7 @@ export function GameScreen({
     : busy ? `${activeStage ? stageLabels[activeStage] : '当前操作'}正在处理，请等待完成或使用原有取消按钮。`
     : !validDraft ? staleDraftMessage
     : !navigator.locks ? '当前浏览器缺少 Web Locks，不能安全启动请求。输入仍保留，请使用支持的浏览器重新读档。'
-    : openingIssue ? undefined
+    : (rerollOpening || openingIssue) ? undefined
     : openingReuse ? '继续时会重新校验已有变量候选，通过后直接复用。'
     : workflowGuidance || (awaitingAction ? undefined
       : canCommit ? '候选已完成，可点击左侧按钮完成本回合结算；发送新行动将先结算，再绑定下一回合。'
@@ -846,7 +849,7 @@ export function GameScreen({
           <span className="wf-banner-tag" aria-hidden="true">误</span>
           <div className="wf-banner-msg">
             {errorMessages.map((message, i) => <p key={i}>{message}</p>)}
-            {errorFailures.map((failure, i) => <small key={`code-${i}`}>{stageLabels[failure.stage]} · 安全失败码：{failure.errorCode} · {failure.attempt} 次尝试</small>)}
+            {errorFailures.map((failure, i) => <small key={`code-${i}`}>{stageLabels[failure.stage]} · 安全失败码：{failure.errorCode} · {failureAttemptLabel(failure)}</small>)}
           </div>
           {automatic.error && <button onClick={onOpenSettings}>打开 AI 设置</button>}
           <button type="button" className="wf-banner-close" aria-label="关闭错误提示" title="关闭提示（运行诊断里仍保留完整记录）"
@@ -1166,7 +1169,7 @@ export function GameScreen({
               </button>
             </ComposerTools>
             <label className="sr-only" htmlFor="player-input">你的行动</label>
-            <textarea id="player-input" ref={inputElement} aria-describedby={[concurrencyBlocked && 'action-concurrency-error', (actionGuidance || openingIssue) && 'action-recovery-guidance'].filter(Boolean).join(' ') || undefined} disabled={submitting} value={input}
+            <textarea id="player-input" ref={inputElement} aria-describedby={[concurrencyBlocked && 'action-concurrency-error', (actionGuidance || openingGuidance) && 'action-recovery-guidance'].filter(Boolean).join(' ') || undefined} disabled={submitting} value={input}
               onChange={(e) => setInput(e.target.value)} rows={compactSidebars?1:2}
               placeholder={compactSidebars ? '填写你的行动' : !settings.runtime.useEntityStage || !settings.runtime.useVariableStage || !settings.runtime.useWorldStage
                 ? '填写你的行动；发送后完成已启用阶段并自动结算' : '填写你的行动；发送后生成四阶段并自动结算'} />
@@ -1178,7 +1181,7 @@ export function GameScreen({
           </div>
           {!busy && openingGuidance && <div id="action-recovery-guidance" className="wf-banner" data-level="warn" role="note" aria-label="开局时间恢复">
             <div className="wf-banner-msg"><p>{openingGuidance}</p></div>
-            <button type="button" onClick={() => useVariableStage ? openWorkflowView('variables') : openRuntimeSettings('variables')}>{useVariableStage ? '查看变量阶段' : '前往变量开关'}</button>
+            {!rerollOpening && <button type="button" onClick={() => useVariableStage ? openWorkflowView('variables') : openRuntimeSettings('variables')}>{useVariableStage ? '查看变量阶段' : '前往变量开关'}</button>}
           </div>}
           {actionGuidance && <p id="action-recovery-guidance" className="field-hint" role="status">{actionGuidance}</p>}
         </div>

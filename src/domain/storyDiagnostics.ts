@@ -10,7 +10,7 @@ export const storyRuleNames = {
   guide_reference_limit: '需保留的普通变量参考超过容量限制',
   actions_count: '行动选项数量不符合要求',
   opening_context: '待定开局时间与回合状态不一致', opening_protocol: '待定开局混用了普通回合时间声明',
-  opening_missing: '缺少结构化开局时间', opening_duplicate: '结构化开局时间重复',
+  opening_missing: '开局时间未填写，缺少有效的起止时间', opening_duplicate: '结构化开局时间重复',
   opening_json: '开局时间不是合法 JSON', opening_format: '开局时间字段、格式或日历日期无效',
   opening_timezone: '开局时间必须使用中国标准时间 +08:00', opening_reversed: '开局结束时间早于开始时间',
   opening_year: '开局年份不是合法公历年份', opening_clock_conflict: '变量时钟与正文开局时间不一致',

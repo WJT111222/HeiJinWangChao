@@ -1,3 +1,4 @@
+import { needsOpeningStoryReroll } from '../domain/openingTime';
 import { projectTurn } from '../domain/turnProjection';
 import { stageResponses } from '../services/ai/stageResponses';
 import { DataError } from '../domain/common';
@@ -74,6 +75,8 @@ export class VariableStage {
         throw new DataError('DRAFT_CONFLICT', '草稿或正式状态已改变');
       if (!current.story || current.stageStatus.story !== 'ready')
         throw new AiError('configuration');
+      if (stage === 'variables' && needsOpeningStoryReroll(state, current))
+        throw new AiError('time_data', undefined, { domainRule: 'opening_time_unavailable' });
       // 配置/凭证不完整时不清空已有候选。真实请求仍由 runtime 生成其不可变快照。
       step = 'context';
       requestSnapshot(config, stage, input.vault);
@@ -178,7 +181,7 @@ export class VariableStage {
                 attempt: draft.executionRevision,
                 storyRevision: draft.storyRevision,
                 errorCode: safe.code,
-                retryable: true,
+                retryable: !(failure instanceof AiError && failure.details?.domainRule === 'opening_time_unavailable'),
               },
             ],
           });

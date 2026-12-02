@@ -156,7 +156,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 3553,
+      "characters": 3575,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -166,7 +166,7 @@
       "orderGroup": "shared",
       "reorderable": false,
       "category": "shared",
-      "contentSha256": "c979702a82352de76fdc2796321be5c3035deff5f9303c0acf6476a6063b0d0a",
+      "contentSha256": "cfd843557672b09e43a557b33482d58c14caec42d7931ea29acc8d0c382e5851",
       "placeholders": []
     },
     {

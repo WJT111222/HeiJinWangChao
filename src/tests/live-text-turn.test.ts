@@ -1,3 +1,4 @@
+import { VariableStage } from '../workflows/variableStage';
 import { stageFixtureReply } from './fixtures/variableReply';
 import { WorldbookLibrary } from '../services/storage/worldbookLibrary';
 import { officialIds } from '../domain/worldbook/mainWorldbook';
@@ -573,18 +574,16 @@ it('真实错误引号与普通坏项经正式三阶段进入开局，原文只�
   expect(t.calls).toHaveLength(4);
 });
 
-it('错误的开局建议不影响变量独立定钟，三个阶段各请求一次', async () => {
+it('正文时间倒退时只请求正文，正式存档不推进', async () => {
   const a = await fixture(), before = await a.repo.load('save-a');
   const t = transport(() => block(set('worldClock', openingEnd)), () => worldResult(), () => ({
     narrative: '主角核对资料，准备开始一天的工作。',
     guide: '[' + ordinaryGuideRaw + ',' + wrappedOpeningGuide({ ...openingGuideTimes, endAt: '2026-10-15T16:05:00+08:00' }) + ']',
   }));
-  const finished = await coordinator(a.repo, t.fetcher).generate(a);
-  expect(finished.draft.story?.variableGuideRaw).toContain(ordinaryGuideRaw);
-  expect(finished.draft.stageStatus).toMatchObject({ story: 'ready', variables: 'ready', world: 'ready' });
-  expect(t.calls[3].context.TIME_WINDOW).toEqual({ from: openingEnd, to: openingEnd });
+  await expect(coordinator(a.repo, t.fetcher).generate(a)).rejects.toMatchObject({ details: { storyRule: 'opening_reversed' } });
+  expect((await a.repo.loadDraft('save-a'))?.story).toBeUndefined();
   expect(await a.repo.load('save-a')).toEqual(before);
-  expect(t.calls.map(call => call.stage)).toEqual(['story','entities', 'variables','world']);
+  expect(t.calls.map(call => call.stage)).toEqual(['story']);
 });
 
 it('旧通知恢复保留其他事件裁定，当轮坏项原文只进入 Variables 请求', async () => {
@@ -629,24 +628,35 @@ it('旧通知恢复保留其他事件裁定，当轮坏项原文只进入 Variab
   } finally { stage.dispose(); }
 });
 
-it('开局未提供正式时钟时保留正文，重读草稿后只重试下游并原子结算', async () => {
+it('变量缺少开局时钟时不再自动或手动单独重试，重生成正文后可结算', async () => {
   const a = await fixture(), original = await a.repo.load('save-a');
+  a.settings.runtime.failureAutoRetry = true;
+  a.settings.runtime.maxAutoRetries = 3;
   let clockConfirmed = false;
-  const t = transport(() => block(clockConfirmed ? set('worldClock', openingEnd) : ''), undefined,
-    () => ({ narrative: '主角站在门口核对行程。', guide: '时间另核。' }));
+  const t = transport(() => block(clockConfirmed ? set('worldClock', openingEnd) : ''));
   const runner = coordinator(a.repo, t.fetcher);
-  await expect(runner.generate(a)).rejects.toThrow();
+  const issue = { code: 'time_data', details: { domainRule: 'opening_time_unavailable' } };
+  await expect(runner.generate(a)).rejects.toMatchObject(issue);
   const saved = (await a.repo.loadGame('save-a')).draft!;
-  expect(await a.repo.load('save-a')).toEqual(original);
-  expect(saved.story).toMatchObject({ narrative: '主角站在门口核对行程。', variableGuideRaw: '时间另核。' });
+  expect(saved.story).toBeDefined();
+  expect(saved.failures.at(-1)).toMatchObject({ stage: 'variables', errorCode: 'time_data', retryable: false });
   expect(saved.variables).toBeUndefined();
   expect(saved.world).toBeUndefined();
+  await expect(runner.generate({ ...a, draft: saved })).rejects.toMatchObject(issue);
+  const vars = new VariableStage(a.repo, new AiClient(t.fetcher));
+  try { await expect(vars.generate({ ...a, draft: saved })).rejects.toMatchObject(issue); }
+  finally { vars.dispose(); }
+  expect(await a.repo.loadDraft('save-a')).toEqual(saved);
+  expect(await a.repo.load('save-a')).toEqual(original);
   expect(t.calls.map(c => c.stage)).toEqual(['story', 'entities', 'variables']);
   clockConfirmed = true;
-  const recovered = await runner.generate({ ...a, draft: saved });
-  expect(recovered.draft.story).toEqual(saved.story);
+  const stage = new StoryStage(a.repo, new AiClient(t.fetcher));
+  try { await stage.generate({ ...a, draft: saved }); }
+  finally { stage.dispose(); }
+  const recovered = await runner.generate({ ...a, draft: (await a.repo.loadDraft('save-a'))! });
+  expect(recovered.draft.storyRevision).toBe(saved.storyRevision + 1);
   const committed = await a.repo.commitTurn(submission(recovered.draft));
   expect(committed.state.worldClock).toBe(openingEnd);
   expect(committed.state.journal).toHaveLength(1);
-  expect(t.calls.map(c => c.stage)).toEqual(['story', 'entities', 'variables', 'variables', 'world']);
+  expect(t.calls.map(c => c.stage)).toEqual(['story','entities','variables','story','entities','variables','world']);
 });

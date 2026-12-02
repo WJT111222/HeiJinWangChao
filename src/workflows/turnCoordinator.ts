@@ -1,3 +1,4 @@
+import { needsOpeningStoryReroll } from '../domain/openingTime';
 import type { LegacyContinuationConsent } from './legacyContinuation';
 import { completeTurnDraft, settlementDraft } from '../domain/turnCommit';
 import { DataError } from '../domain/common';
@@ -166,6 +167,8 @@ export class TurnCoordinator {
           draft.stageStatus.variables === 'ready' && draft.variables?.validation === 'validated';
         const worldReady = () =>
           ['ready', 'preview'].includes(draft.stageStatus.world) && Boolean(draft.world);
+        if (settings.runtime.useVariableStage && needsOpeningStoryReroll(state, draft))
+          throw new AiError('time_data', undefined, { domainRule: 'opening_time_unavailable' });
         // 世界观来源按库中草稿核对；本次阶段配置尚未保存，不参与比对。
         if (storyReady() || draft.storyPartial)
           await this.repository.prepareWorldview(beforeConfiguration,true);

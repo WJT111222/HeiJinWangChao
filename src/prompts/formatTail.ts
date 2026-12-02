@@ -14,7 +14,7 @@ import type { AiStage } from '../services/ai/configuration';
  */
 export function formatTailMessage(
   stage: AiStage | 'memory',
-  options: { actionOptions: boolean; minNarrativeChars?: number; maxNarrativeChars?: number; openingTime?: 'required' | 'reference' },
+  options: { actionOptions: boolean; minNarrativeChars?: number; maxNarrativeChars?: number; openingTime?: 'required' },
 ): string | undefined {
   if (stage === 'story') {
     const actionsSkeleton = options.actionOptions ? '\n<行动选项>\n</行动选项>' : '';
@@ -22,9 +22,9 @@ export function formatTailMessage(
       ? `行动选项写 ${storyActionOptionRange.min}～${storyActionOptionRange.max} 行，每行一条短行动。`
       : '行动选项未启用，不要输出<行动选项>块。';
     const openingTimeRequired = options.openingTime === 'required';
-    const guideSkeleton = openingTimeRequired ? '<变量规划></变量规划>' : '<变量规划>[]</变量规划>';
+    const guideSkeleton = openingTimeRequired ? '<变量规划>[{"group":"time","subjectHint":"time:opening","observedFact":{"startAt":"","endAt":""}}]</变量规划>' : '<变量规划>[]</变量规划>';
     const guideRule = openingTimeRequired
-      ? '<变量规划>必填，须为 JSON 数组，含唯一一条 time:opening，不能混用其他 time: 协议。该项 group 为 time，subjectHint 为 time:opening，observedFact 直接填 JSON 对象，包含 startAt、endAt。起止均为合法公历日期时间（ISO 8601，+08:00），结束不得早于开始。'
+      ? '<变量规划>必填，须为 JSON 数组，含唯一一条 time:opening，不能混用其他 time: 协议。该项 group 为 time，subjectHint 为 time:opening，observedFact 直接填 JSON 对象，包含 startAt、endAt。把两个空字符串换成本幕实际起止时间。起止均为合法公历日期时间（ISO 8601，+08:00），结束不得早于开始。'
       : '<变量规划>只作参考，可用文字或数组，也可留空或省略。';
     const lengthRule = options.minNarrativeChars === undefined ? '' : `<正文>纯文本不少于 ${options.minNarrativeChars} 字${options.maxNarrativeChars && options.maxNarrativeChars > options.minNarrativeChars ? `（目标约 ${options.minNarrativeChars}～${options.maxNarrativeChars} 字，写到自然收束点即可）` : ''}；`;
     return [
@@ -33,7 +33,6 @@ export function formatTailMessage(
       '<正文></正文>',
       '<短期记忆></短期记忆>',
       `${guideSkeleton}${actionsSkeleton}`,
-      ...(options.openingTime === 'reference' ? ['可用 time:opening 建议开局窗口；observedFact 直接填含 startAt、endAt 的 JSON 对象。'] : []),
       `要求：顶层标签顺序固定、各至多一次、打开必须闭合，各块内容中不得再出现顶层标签字面量。thinking 写创作提纲，正文写完整连续的小说，短期记忆写本回合事实摘要。${lengthRule}${guideRule}${actionsRule}写完最后一个闭合标签立即结束输出。`,
     ].join('\n');
   }

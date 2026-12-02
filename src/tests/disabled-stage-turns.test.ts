@@ -1,6 +1,7 @@
 import { sceneWorldSettings as defaultSettings, sceneWorldDraft as createTurnDraft } from './fixtures/stageScope';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { parseStory } from '../services/validation/aiOutputs';
 import { configureTurnStages, rerollStory } from '../domain/drafts';
 import type { TurnDraft } from '../domain/drafts';
 import { completeTurnDraft, settlementDraft } from '../domain/turnCommit';
@@ -88,22 +89,26 @@ it.each([
   [story([{ ...openingGuide[0], observedFact: { startAt: '2015-02-30T08:00:00+08:00', endAt } }]), 'opening_format', 'story'],
   [story([{ ...openingGuide[0], observedFact: JSON.stringify({ startAt: endAt, endAt: startAt }) }]), 'opening_reversed', 'story'],
   [story([...openingGuide, ...openingGuide]), 'opening_duplicate', 'story'],
-])('纯小说开局保留正文，拦截时间问题 %s / %s；重载不重发、正式事务仍校验', async (reply, reason, clockSource) => {
+])('新开局在正文拒绝时间问题，旧候选在结算仍受保护 %s / %s；重载不重发、正式事务仍校验', async (reply, reason, clockSource) => {
   const { state, draft } = await seed(true), commit = vi.spyOn(repo, 'commitTurn');
   const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(json(reply));
   const failure = await run(runner(transport), draft).catch((error: unknown) => error);
-  expect(failure).toMatchObject({ code: 'OPENING_TIME' });
+  expect(failure).toMatchObject({ code: 'time_data', details: { storyRule: reason, storyTag: '变量规划' } });
   expect(commit).not.toHaveBeenCalled();
   expect(transport).toHaveBeenCalledTimes(1);
+  const log = runtimeLogEvent(1, 'story', 'failed', failure);
+  expect(log).toMatchObject({ stage: 'story', code: 'time_data', storyRule: reason });
   const expected = { phase: 'commit_validation', openingTime: { pending: true, useVariableStage: false, useWorldStage: false, reason, clockSource } };
-  const log = runtimeLogEvent(1, 'commit', 'failed', failure);
-  expect(log).toMatchObject({ stage: 'commit', code: 'time_data', domainRule: 'opening_time_unavailable', variableStep: 'commit', diagnostic: expected });
-  const payload = prepareErrorPayload([log], [], { content: true, reasoning: true })('');
+  const payload = prepareErrorPayload([log], [], { content: false, reasoning: false })('');
   expect(feedbackSchema.safeParse(payload).success).toBe(true);
   expect(payload).not.toHaveProperty('attachments');
   expect(JSON.stringify(payload)).not.toContain(state.saveId);
   expect(JSON.stringify(payload)).not.toContain(body);
   expect(JSON.stringify(payload)).not.toContain(endAt);
+  const failed = (await repo.loadDraft(state.saveId))!;
+  expect(failed.story).toBeUndefined();
+  // Pre-fix builds could persist this malformed candidate. Its commit-time check must still run.
+  await saveFixtureStory(repo, rerollStory(failed, parseStory(reply, 'opening', setup().settings)), failed.draftRevision);
   const before = await repo.exportRaw(state.saveId);
   expect(before.records).toMatchObject({ turnReceipts: [], turnUndo: [] });
   expect(await repo.load(state.saveId)).toEqual(state);
@@ -120,10 +125,11 @@ it.each([
 
 it('切换为纯小说独立重验时间；重新启用 Variables 时零请求复用未被删除的候选', async () => {
   const { state, draft } = await seed(true);
-  const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(json(noGuide)).mockResolvedValueOnce(json(variableReply({
+  const old = await saveFixtureStory(repo, rerollStory(draft, parseStory(noGuide, 'opening', setup().settings)), draft.draftRevision);
+  const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(json(variableReply({
     commands: [startAt, endAt].map(worldClock => ({ type: 'SetWorldClock', worldClock })),
   })));
-  const generated = await runner(transport).generate({ ...setup(true), draft });
+  const generated = await runner(transport).generate({ ...setup(true), draft: old });
   expect(generated.status).toBe('complete');
   const noTransport = vi.fn<typeof fetch>(), resumed = runner(noTransport);
   await expect(run(resumed, generated.draft)).rejects.toMatchObject({ code: 'OPENING_TIME' });
@@ -136,7 +142,7 @@ it('切换为纯小说独立重验时间；重新启用 Variables 时零请求�
   expect(recovery.state.journal[0].scene?.worldClock).toBe(startAt);
   expect(recovery.state.openingTimePending).toBeUndefined();
   expect(noTransport).not.toHaveBeenCalled();
-  expect(transport).toHaveBeenCalledTimes(2);
+  expect(transport).toHaveBeenCalledTimes(1);
 });
 
 it.each([true, false])('普通回合结构化 time:pause=%s 也不更新纯小说世界；重新开启后恢复三阶段', async pause => {

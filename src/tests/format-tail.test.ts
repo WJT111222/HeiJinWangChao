@@ -85,23 +85,21 @@ it('正文模板把说明放在骨架外，填入各区内容后可直接解析'
   expect(parseStoryEnvelope(noThinking, 'regular', settings).story.narrative).toBe('一路继续走到街尽头');
 });
 
-it('待定纯小说开局的最终格式以一个结构化时间为必填；有 Variables 时笔记可省略', async () => {
+it.each([true, false])('待定开局的骨架须填写真实时间，变量阶段开启=%s', async useVariableStage => {
   const settings = defaultSettings();
-  const pending = buildCreationState({ ...newCreation(), person: { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' }, profession: '教师' }, settings);
-  settings.runtime.useVariableStage = false;
-  settings.runtime.useWorldStage = false;
-  const compose = () => composePrompt({ stage: 'story', mode: 'opening', state: pending, userInput: '', settings });
-  const tail = (await compose()).messages.at(-1)?.content;
+  settings.runtime.useVariableStage = useVariableStage;
+  settings.prompts.actionOptions = false;
+  const state = buildCreationState({ ...newCreation(), person: { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' }, profession: '教师' }, settings);
+  const prompt = await composePrompt({ stage: 'story', mode: 'opening', state, userInput: '', settings });
+  const tail = prompt.messages.at(-1)!.content;
   expect(tail).toContain('<变量规划>必填');
-  expect(tail).toContain('subjectHint 为 time:opening');
-  expect(tail).toContain('<变量规划></变量规划>');
-  expect(tail).not.toContain('<变量规划>[]');
-  expect(tail).not.toContain('可留空或省略');
-  settings.runtime.useVariableStage = true;
-  const withVariables = (await compose()).messages.at(-1)?.content;
-  expect(withVariables).toContain('<变量规划>[]');
-  expect(withVariables).toContain('可留空或省略');
-  expect(withVariables).not.toContain('<变量规划>必填');
+  const skeleton = slice(tail, '<thinking>', '</变量规划>')
+    .replace('<正文></正文>', '<正文>林舟走到站台。</正文>').replace('<短期记忆></短期记忆>', '<短期记忆>林舟到站。</短期记忆>');
+  expect(skeleton).toContain('[{"group":"time","subjectHint":"time:opening","observedFact":{"startAt":"","endAt":""}}]');
+  const parse = (s: string) => parseStoryEnvelope(s, 'opening', settings, 1, true, true);
+  expect(() => parse(skeleton)).toThrow(/开局时间未填写/);
+  const filled = skeleton.replace('"startAt":""', '"startAt":"2015-06-01T08:00:00+08:00"').replace('"endAt":""', '"endAt":"2015-06-01T08:03:00+08:00"');
+  expect(parse(filled).story.variableGuide[0]).toMatchObject({ group: 'time', subjectHint: 'time:opening' });
 });
 
 it('变量模板可被严格解析：无变化骨架经正式解析返回 0 条命令', () => {

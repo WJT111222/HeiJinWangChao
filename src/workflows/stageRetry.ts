@@ -54,6 +54,7 @@ export function transientStageError(error: unknown) {
 export function extendedStageRetryable(error: unknown) {
   if (!(error instanceof AiError) || manualRetryOnly.has(error) || error.details?.quota === true) return false;
   if (CHANNEL_STOP.has(error.details?.fieldPath ?? '')) return false;
+  if (error.details?.domainRule === 'opening_time_unavailable') return false;
   const storyRule = error.details?.storyRule;
   if (storyRule === 'credential_output' || storyRule === 'request_basis' || storyRule === 'draft_conflict' || storyRule === 'opening_missing') return false;
   const worldRule = error.details?.worldRule;

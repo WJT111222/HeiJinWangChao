@@ -39,7 +39,7 @@ export const domainRuleNames = {
   income_received_future: '实际到账时间晚于该命令执行时的游戏时钟',
   opening_income_past: '开局预期收入日期早于候选游戏时间',
   opening_clock_conflict: '文本时钟与 Story 已确定的开局结束时间不同',
-  opening_time_unavailable: '开局结构化时间尚未合法确立',
+  opening_time_unavailable: '开局时间未确立，请重新生成正文',
   event_time_order: '事件预计终止时间早于开始时间',
   event_result_before_end: '未结束事件提前填写了结案结果',
   event_predecessor_time: '后续事件开始时间早于已成立的前序终止时间，或前序缺少终止时间',
