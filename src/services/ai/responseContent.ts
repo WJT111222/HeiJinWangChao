@@ -67,6 +67,7 @@ export function responseContent(value: unknown, protocol: Protocol, streaming = 
 /** A whitelist of shapes and public termination signals, never an arbitrary
  * provider object, error message, URL, signature or hidden reasoning block. */
 export interface ResponseDiagnostics {
+  storyFormatting?: Pick<import('./failureDiagnostic').FailureDiagnostic, 'recovery' | 'removedActionLines'>;
   transport?: 'json' | 'sse' | 'http';
   memorySseFailure?: import('./errors').AiErrorCode | 'unexpected_transport' | 'unknown';
   httpStatus?: number;

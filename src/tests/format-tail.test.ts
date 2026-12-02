@@ -4,6 +4,7 @@ import { formatTailMessage } from '../prompts/formatTail';
 import { parseStoryEnvelope } from '../services/validation/aiOutputs';
 import { parseVariableText } from '../parsers/variableText';
 import { parseVariableResponse } from '../parsers/variableText/response';
+import { storyActionOptionRange } from '../domain/storyContent';
 import { defaultSettings } from '../ui/settings/model';
 import { stageContext } from './fixtures/eventStages';
 import { buildCreationState, newCreation } from '../ui/creation/model';
@@ -16,7 +17,6 @@ const regular = () => {
   a.draft.story!.turnKind = 'regular';
   return a;
 };
-const reserved = /<\s*\/?\s*(?:thinking|think|judge|正文|短期记忆|变量规划|行动选项)/iu;
 const slice = (text: string, from: string, to: string) =>
   text.slice(text.indexOf(from), text.indexOf(to) + to.length);
 
@@ -64,29 +64,26 @@ it('变量与世界阶段：末尾分别是三区块骨架与五数组空形状�
   expect(worldTail.content).not.toContain('<正文>');
 });
 
-it('正文模板可被严格解析：骨架按字面解析成功，占位文字不含任何保留标签', () => {
+it('正文模板把说明放在骨架外，填入各区内容后可直接解析', () => {
   const settings = defaultSettings();
   settings.prompts.minNarrativeChars = 5;
-  settings.prompts.actionOptions = false;
-  const tail = formatTailMessage('story', { actionOptions: false, minNarrativeChars: 5 })!;
-  const skeleton = slice(tail, '<thinking>', '</变量规划>');
-  // 占位文字里不得出现保留标签字面量（照抄不会触发 tag_nested）。
-  for (const content of ['创作要点提纲', '完整连续的小说正文', '本回合事实摘要']) {
-    expect(skeleton).toContain(content);
-    expect(reserved.test(content)).toBe(false);
-  }
-  const parsed = parseStoryEnvelope(skeleton, 'regular', settings);
-  expect(parsed.planning).toBe('创作要点提纲');
-  expect(parsed.story.narrative).toBe('完整连续的小说正文');
-  expect(parsed.story.variableGuide).toEqual([]);
-  // thinking 可选：骨架去掉第一行后仍可解析（#149 行为）。
-  const withoutThinking = skeleton.slice(skeleton.indexOf('<正文>'));
-  expect(parseStoryEnvelope(withoutThinking, 'regular', settings).story.narrative).toBe('完整连续的小说正文');
-  // 启用行动选项的骨架：标签结构按字面合法，填入真实行动后整体可解析。
-  const actionTail = formatTailMessage('story', { actionOptions: true, minNarrativeChars: 5 })!;
-  const actionSkeleton = slice(actionTail, '<thinking>', '</行动选项>').replace('每行一条短行动', '查看周围\n继续交谈\n离开房间');
-  settings.prompts.actionOptions = true;
-  expect(parseStoryEnvelope(actionSkeleton, 'regular', settings).story.actionOptions).toEqual(['查看周围', '继续交谈', '离开房间']);
+  const tail = formatTailMessage('story', { ...settings.prompts })!;
+  const skeleton = slice(tail, '<thinking>', '</行动选项>');
+  expect(skeleton).toBe('<thinking></thinking>\n<正文></正文>\n<短期记忆></短期记忆>\n<变量规划>[]</变量规划>\n<行动选项>\n</行动选项>');
+  const { min, max } = storyActionOptionRange;
+  expect(tail.slice(tail.indexOf('</行动选项>') + '</行动选项>'.length))
+    .toContain(`行动选项写 ${min}～${max} 行，每行一条短行动。`);
+  const filled = skeleton
+    .replace('<thinking></thinking>', '<thinking>规划核对场景</thinking>')
+    .replace('<正文></正文>', '<正文>一路继续走到街尽头</正文>')
+    .replace('<短期记忆></短期记忆>', '<短期记忆>已走到街尽头。</短期记忆>')
+    .replace('<行动选项>\n</行动选项>', '<行动选项>查看周围\n继续交谈\n离开房间</行动选项>');
+  expect(parseStoryEnvelope(filled, 'regular', settings)).toMatchObject({
+    planning: '规划核对场景',
+    story: { narrative: '一路继续走到街尽头', variableGuide: [], actionOptions: ['查看周围', '继续交谈', '离开房间'] },
+  });
+  const noThinking = filled.slice(filled.indexOf('<正文>'));
+  expect(parseStoryEnvelope(noThinking, 'regular', settings).story.narrative).toBe('一路继续走到街尽头');
 });
 
 it('待定纯小说开局的最终格式以一个结构化时间为必填；有 Variables 时笔记可省略', async () => {
@@ -97,7 +94,8 @@ it('待定纯小说开局的最终格式以一个结构化时间为必填；有 
   const compose = () => composePrompt({ stage: 'story', mode: 'opening', state: pending, userInput: '', settings });
   const tail = (await compose()).messages.at(-1)?.content;
   expect(tail).toContain('<变量规划>必填');
-  expect(tail).toContain('"subjectHint":"time:opening"');
+  expect(tail).toContain('subjectHint 为 time:opening');
+  expect(tail).toContain('<变量规划></变量规划>');
   expect(tail).not.toContain('<变量规划>[]');
   expect(tail).not.toContain('可留空或省略');
   settings.runtime.useVariableStage = true;

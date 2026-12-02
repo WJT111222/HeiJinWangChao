@@ -33,6 +33,7 @@ function StoryDiagnostics({ record }: { record: StageResponse }) {
     storyRule: details?.storyRule, storyValidated: record.storyValidated === true, candidateSaved: record.candidateSaved === true,
     validationEndMs: record.validationEndMs, draftSavedMs: record.draftSavedMs,
     httpStatus: record.diagnostics?.httpStatus, transport: record.diagnostics?.transport, tavern: record.diagnostics?.tavern,
+    storyFormatting: record.diagnostics?.storyFormatting,
   }, null, 2);
   async function copy() {
     try { await navigator.clipboard.writeText(report); setMessage('已复制本次诊断'); }
