@@ -1,14 +1,24 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import raw from '../presets/resources/peinture-1118.json?raw';
 import manifest from '../presets/resources/peinture-manifest.json';
+import anime from '../presets/resources/peinture-1124-manifest.json';
 import { loadPreset, packageOverride } from '../presets/package';
+import { assemblePreset } from '../presets/messages';
+import { canResumeWriting, captureStoryWriting, legacyWritingDigest, resolveStoryPreset } from '../presets/library';
+import { applyScheme, parseScheme, snapshotScheme } from '../presets/peintureScheme';
+import { talentPromptInput } from './fixtures/talentPrompt';
 import {
   customSlot,
   checkSelection,
   controls,
+  editFixedLength,
+  editFixedLengthText,
   editOutput,
   emptyOverride,
   enabled,
+  fixedLengthId,
+  fixedLengthPreference,
+  fixedLengthRange,
   outputPreferences,
   samplingFields,
   toggleEntry,
@@ -16,6 +26,76 @@ import {
 
 const preset = loadPreset(raw, manifest);
 const defaults = emptyOverride(preset);
+const materials = { user: '林舟', char: '馆员', markers: {}, history: [{ role: 'user' as const, content: '核对编号' }] };
+
+it.each([manifest, anime])('$id 的数字目标复用本版固定规划，动态及不指定沿用原有互斥组', async definition => {
+  const base = await resolveStoryPreset({ definition });
+  const plain = emptyOverride(base);
+  const render = async (overrides = plain) => JSON.stringify(assemblePreset(await resolveStoryPreset({ definition, overrides }), materials, () => 0.5).messages);
+  const shipped = await render();
+  const custom = editFixedLength(base, plain, { mode: 'custom', min: '4000', max: '5000' });
+  const wire = await render(packageOverride.parse(JSON.parse(JSON.stringify(custom))));
+  const target = '本轮正文目标：4000至5000字。';
+  expect(wire.split(target)).toHaveLength(2);
+  expect(wire).toBe(shipped.replace('本轮正文目标：800至1000字。', target));
+  expect(wire.includes('目标到3000字及以上时')).toBe(definition.id === anime.id);
+  const group = controls.groups.find(group => group.name === '正文篇幅')!;
+  for (const id of group.ids.filter(id => id !== fixedLengthId)) {
+    const dynamic = toggleEntry(base, custom, id, true);
+    expect(await render(dynamic)).toBe(await render(toggleEntry(base, plain, id, true)));
+    expect(fixedLengthPreference(base, dynamic)).toMatchObject({ min: '4000', max: '5000' });
+  }
+  expect(await render(toggleEntry(base, custom, fixedLengthId, false)))
+    .toBe(await render(toggleEntry(base, plain, fixedLengthId, false)));
+  expect(await render(editFixedLength(base, custom, { ...fixedLengthPreference(base, custom), mode: 'default' }))).toBe(shipped);
+});
+
+it('留空使用建议值，倒序时整理目标范围，保留完整的整数字符串', () => {
+  expect(fixedLengthRange({ mode: 'custom', min: '', max: '' })).toEqual(['1500', '3000']);
+  expect(fixedLengthRange({ mode: 'custom', min: '0012000', max: '6250' })).toEqual(['6250', '12000']);
+  expect(fixedLengthRange({ mode: 'custom', min: '123', max: '999999999999999999999999' }))
+    .toEqual(['123', '999999999999999999999999']);
+});
+
+it('保留 1124 历史手动模板，方案在两个版本使用各自的固定规划', async () => {
+  const modern = await resolveStoryPreset({ definition: anime });
+  const manualText = '{{setvar::wave_fixed_target::本轮正文目标：2600字。}}\n手动原稿。';
+  const legacy = { ...emptyOverride(modern), entries: { [fixedLengthId]: { content: manualText } } };
+  const preference = fixedLengthPreference(modern, legacy);
+  expect(preference).toMatchObject({ mode: 'manual', manual: manualText });
+  const numeric = editFixedLength(modern, legacy, { ...preference, mode: 'custom', min: '5200', max: '6400' });
+  const scheme = parseScheme(JSON.parse(JSON.stringify(snapshotScheme(modern, numeric, '数字篇幅'))));
+  const older = applyScheme(preset, defaults, scheme).edits;
+  expect(older.entries[fixedLengthId].content).toContain('5200至6400字');
+  expect(older.entries[fixedLengthId].content).not.toContain('目标到3000字及以上时');
+  const next = applyScheme(modern, legacy, parseScheme(snapshotScheme(preset, older, '交换数字篇幅'))).edits;
+  expect(next.entries[fixedLengthId].content).toContain('目标到3000字及以上时');
+  const mode = fixedLengthPreference(modern, next);
+  expect(editFixedLength(modern, next, { ...mode, mode: 'manual' }).entries[fixedLengthId].content).toBe(manualText);
+  const inactive = toggleEntry(modern, numeric, fixedLengthId, false);
+  const roundTrip = applyScheme(modern, emptyOverride(modern), parseScheme(snapshotScheme(modern, inactive, '不指定'))).edits;
+  expect(enabled(modern, roundTrip, fixedLengthId)).toBe(false);
+  expect(fixedLengthPreference(modern, roundTrip)).toEqual(mode);
+  const oldScheme = parseScheme({ ...scheme, peintureLength: undefined, prompts: [{ id: fixedLengthId, enabled: true, content: manualText }] });
+  expect(applyScheme(modern, numeric, oldScheme).edits.entries[fixedLengthId].content).toBe(manualText);
+  expect(editFixedLengthText(modern, numeric, manualText).peintureLength).toMatchObject({ mode: 'manual', min: '5200', max: '6400' });
+});
+
+it('沿用旧续写见证，改动有效字数才改变当前指纹', async () => {
+  const definition = anime, base = await resolveStoryPreset({ definition });
+  const prompts = talentPromptInput('story', 'regular').settings.prompts;
+  const shipped = await captureStoryWriting({ definition }, prompts);
+  if (shipped.source !== 'preset') throw new Error('expected preset witness');
+  const legacy = { ...shipped, configurationVersion: undefined, configuration: await legacyWritingDigest({ definition }) };
+  const overrides = editFixedLength(base, emptyOverride(base), { mode: 'default', min: '6400', max: '7200' });
+  const untouched = { definition, overrides };
+  expect(await captureStoryWriting(untouched, prompts)).toEqual(shipped);
+  expect(await canResumeWriting(legacy, shipped, untouched)).toBe(true);
+  const changed = { definition, overrides: editFixedLength(base, overrides, { ...fixedLengthPreference(base, overrides), mode: 'custom' }) };
+  const current = await captureStoryWriting(changed, prompts);
+  expect(await canResumeWriting(legacy, current, changed)).toBe(false);
+  expect(await canResumeWriting(current, current, changed)).toBe(true);
+});
 it('面板仅列出已排序、可用的内容条目，互斥组成员均有入口', () => {
   const ids = controls.sections.flatMap((section) => section.ids);
   expect(new Set(ids).size).toBe(ids.length);

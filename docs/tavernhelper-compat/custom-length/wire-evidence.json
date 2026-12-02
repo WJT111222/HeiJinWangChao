@@ -1,0 +1,46 @@
+[
+  {
+    "version": "1118",
+    "device": "desktop",
+    "target": "本轮正文目标：4000至5000字。",
+    "requests": 1,
+    "targetOccurrences": 1,
+    "defaultTargetPresent": false,
+    "longScenePlanningPresent": false,
+    "sha256": "88211b7c75ef3824855d0697098de9e69455e1d3ef9a0823207c3474ffc81f2f",
+    "savedMockStory": "船靠岸了，林舟沿着石阶往上走。"
+  },
+  {
+    "version": "1118",
+    "device": "mobile",
+    "target": "本轮正文目标：4000至5000字。",
+    "requests": 1,
+    "targetOccurrences": 1,
+    "defaultTargetPresent": false,
+    "longScenePlanningPresent": false,
+    "sha256": "88211b7c75ef3824855d0697098de9e69455e1d3ef9a0823207c3474ffc81f2f",
+    "savedMockStory": "船靠岸了，林舟沿着石阶往上走。"
+  },
+  {
+    "version": "1124",
+    "device": "desktop",
+    "target": "本轮正文目标：5200至6400字。",
+    "requests": 1,
+    "targetOccurrences": 1,
+    "defaultTargetPresent": false,
+    "longScenePlanningPresent": true,
+    "sha256": "fa4d7ee05cc1197a37e76465acea38220bfb4dfe95cebc2bc2a0d7b1c3cbb53f",
+    "savedMockStory": "船靠岸了，林舟沿着石阶往上走。"
+  },
+  {
+    "version": "1124",
+    "device": "mobile",
+    "target": "本轮正文目标：5200至6400字。",
+    "requests": 1,
+    "targetOccurrences": 1,
+    "defaultTargetPresent": false,
+    "longScenePlanningPresent": true,
+    "sha256": "fa4d7ee05cc1197a37e76465acea38220bfb4dfe95cebc2bc2a0d7b1c3cbb53f",
+    "savedMockStory": "船靠岸了，林舟沿着石阶往上走。"
+  }
+]

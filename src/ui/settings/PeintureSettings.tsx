@@ -9,9 +9,14 @@ import {
   controlsFor,
   lockedByWritingStyle,
   checkSelection,
+  editFixedLength,
+  editFixedLengthText,
   editOutput,
   emptyOverride,
   enabled,
+  fixedLengthId,
+  fixedLengthPreference,
+  fixedLengthRange,
   outputPreferences,
   samplingFields,
   toggleEntry,
@@ -43,6 +48,7 @@ const deliveryModes = [
 const customSection = '自定义';
 const clockSection = '主线时序';
 const themeKey = 'heijin.peinture-1124.theme';
+const lengthSection = '正文篇幅';
 
 function EntryName({ name }: { name: string }) {
   const author = /^(.*?)\s+(@.+)$/u.exec(name);
@@ -61,6 +67,40 @@ function ToggleCard({ label, entryId, checked, onChange, hint, modified = false 
 function rangeValue(raw: string, fallback: number, min: number, max: number) {
   const number = Number(raw);
   return raw.trim() && Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
+}
+
+function PeintureLength({ preset, edit, ids, label, change }: {
+  preset: LoadedPreset; edit: PackageOverride; ids: string[]; label(id: string): string; change(next: PackageOverride): void;
+}) {
+  const selected = ids.find(id => enabled(preset, edit, id));
+  const fixed = fixedLengthPreference(preset, edit);
+  const mode = selected === fixedLengthId ? fixed.mode : selected;
+  const [min, max] = fixedLengthRange(fixed);
+  function chooseFixed(next: typeof fixed.mode) {
+    change(editFixedLength(preset, toggleEntry(preset, edit, fixedLengthId, true), { ...fixed, mode: next }));
+  }
+  return <div className="peinture-choice-group" role="group" aria-label={lengthSection}>
+    <div><strong>{lengthSection}</strong><small>单选 · 可不指定</small></div>
+    <div className="peinture-chips">
+      <button type="button" value={fixedLengthId} aria-pressed={mode === 'default'} onClick={() => chooseFixed('default')}>默认字数：800～1000 字</button>
+      {ids.filter(id => id !== fixedLengthId).map(id => <button key={id} type="button" value={id} aria-pressed={mode === id}
+        onClick={() => change(toggleEntry(preset, edit, id, true))}>{label(id)}</button>)}
+      <button type="button" aria-pressed={mode === 'custom'} onClick={() => chooseFixed('custom')}>自定义字数</button>
+      <button type="button" className="peinture-none" aria-pressed={!selected}
+        onClick={() => { if (selected) change(toggleEntry(preset, edit, selected, false)); }}>不指定</button>
+      {fixed.manual !== undefined && <button type="button" aria-pressed={mode === 'manual'} onClick={() => chooseFixed('manual')}>手动篇幅条目</button>}
+    </div>
+    {mode === 'custom' && <div className="peinture-length-fields">
+      <div>
+        <label>目标最低字数<input type="text" inputMode="numeric" value={fixed.min} placeholder="1500"
+          onChange={event => change(editFixedLength(preset, edit, { ...fixed, min: event.target.value }))}/></label>
+        <label>目标建议上限<input type="text" inputMode="numeric" value={fixed.max} placeholder="3000"
+          onChange={event => change(editFixedLength(preset, edit, { ...fixed, max: event.target.value }))}/></label>
+      </div>
+      <p>本轮正文目标：{min}～{max} 字。</p>
+    </div>}
+    {mode === 'manual' && <p className="peinture-lead peinture-length-manual">当前使用手动篇幅条目。选用数字篇幅后，仍可切回手动条目。</p>}
+  </div>;
 }
 
 export default function PeintureSettings({ close, definition, state, showClock = false }: { close(): void; state?: GameState; showClock?: boolean; definition: (typeof builtInPresets)[number] }) {
@@ -160,7 +200,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
         reset &&
         !Object.keys(next.entries).length &&
         !Object.keys(next.sampling ?? {}).length &&
-        !next.scriptVariables;
+        !next.scriptVariables && !next.peintureLength;
       const saved = discard ? undefined : next;
       const reload = storeEditorOverride(definition.id, base, saved);
       setBase(saved);
@@ -220,7 +260,8 @@ export default function PeintureSettings({ close, definition, state, showClock =
     if (!preset || !edit || !saved) return false;
     const original = preset.entries.find(row => row.identifier === id)?.content;
     return enabled(preset, saved, id) !== enabledNow(id)
-      || (edit.entries[id]?.content ?? original) !== (saved.entries[id]?.content ?? original);
+      || (edit.entries[id]?.content ?? original) !== (saved.entries[id]?.content ?? original)
+      || (id === fixedLengthId && JSON.stringify(edit.peintureLength) !== JSON.stringify(saved.peintureLength));
   };
   const samplingChanged = (key: typeof samplingFields[number]['key']) => {
     if (!preset) return false;
@@ -264,13 +305,15 @@ export default function PeintureSettings({ close, definition, state, showClock =
   function renderSection(section: typeof controls.sections[number]) {
     if (!preset || !edit) return null;
     const groups = controls.groups.filter(group => section.ids.includes(group.ids[0])
-      && (!term || matches(group.name) || group.ids.some(id => matches(label(id)))));
+      && (!term || matches(group.name) || group.ids.some(id => matches(label(id)))
+        || (group.name === lengthSection && ['自定义字数', '手动篇幅条目', '800～1000'].some(matches))));
     const toggles = section.ids.filter(id => !groupedEntries.has(id) && (!term || matches(label(id))));
     const customIds = section.name === customSection ? section.ids.filter(id => !term || matches(label(id))) : [];
     if (term && !groups.length && !toggles.length && !customIds.length) return null;
     return <section key={section.name} className="peinture-section">
       <header><h3>{section.name}</h3><span className="peinture-count">已启用 {enabledCount(section.ids)} / {section.ids.length}</span></header>
       {groups.map(group => {
+        if (group.name === lengthSection) return <PeintureLength key={group.name} preset={preset} edit={edit} ids={group.ids} label={label} change={change}/>;
         const selected = group.ids.find(enabledNow);
         const locked = group.ids.every(id => lockedByWritingStyle(preset, edit, id));
         return <div className="peinture-choice-group" key={group.name} role="group" aria-label={group.name}>
@@ -312,7 +355,8 @@ export default function PeintureSettings({ close, definition, state, showClock =
         </select></label>
         {section.ids.includes(editingEntry) && <label>条目正文<textarea aria-label="条目正文" rows={6}
           value={edit.entries[editingEntry]?.content ?? preset.entries.find(row => row.identifier === editingEntry)?.content ?? ''}
-          onChange={event => change({ ...edit, entries: { ...edit.entries, [editingEntry]: { ...edit.entries[editingEntry], content: event.target.value } } })}/></label>}
+          onChange={event => change(editingEntry === fixedLengthId ? editFixedLengthText(preset, edit, event.target.value)
+            : { ...edit, entries: { ...edit.entries, [editingEntry]: { ...edit.entries[editingEntry], content: event.target.value } } })}/></label>}
       </details>}
     </section>;
   }
@@ -348,7 +392,8 @@ export default function PeintureSettings({ close, definition, state, showClock =
           <input type="search" aria-label="搜索预设条目" placeholder="搜索条目或选项" value={search} onChange={event => setSearch(event.target.value)}/>
           {sectionButton(samplingSection, undefined, samplingChanges > 0)}
           {controls.sections.map(section => sectionButton(section.name, section.ids, sectionChanged(section.ids) > 0))}
-          {anime && <>{sectionButton('我的方案')}{sectionButton('潮汐外观')}{sectionButton(clockSection)}</>}
+          {sectionButton('我的方案')}
+          {anime && <>{sectionButton('潮汐外观')}{sectionButton(clockSection)}</>}
           {sectionButton(compatibilitySection)}
         </nav>}
         <div className="peinture-content" key={sectionName} aria-label="预设分区内容">
@@ -379,7 +424,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
               </div>
               <ToggleCard label="还原额外转义" checked={prefs.unescape} modified={prefs.unescape !== previousOutput?.unescape}
                 onChange={unescape => change(editOutput(edit, { ...prefs, unescape }))}/>
-            </section> : anime && preset && edit && sectionName === '我的方案' ? <PeintureSchemes preset={preset} edits={edit} change={change}/>
+            </section> : preset && edit && sectionName === '我的方案' ? <PeintureSchemes preset={preset} edits={edit} change={change}/>
               : anime && sectionName === '潮汐外观' ? <TideAppearance appearance={appearance} theme={theme}/>
               : anime && sectionName === clockSection ? <section className="peinture-section">
               <header><h3>主线时序</h3></header>
