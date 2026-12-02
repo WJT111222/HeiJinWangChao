@@ -556,11 +556,13 @@ test('小黑书手动刷新只发送一条请求，失败保留帖子，重试�
     const call = calls.push(wire);
     const { worldClock } = JSON.parse(wire.messages.at(-1).content);
     if (call === 1) await gate;
-    const posts = Array.from({ length: 3 }, (_, i) => ({
+    const posts = Array.from({ length: call === 1 ? 4 : 2 }, (_, i) => ({
       title: `第${call}批城市见闻 ${i + 1}`, subtitle: '沿江散步见闻', author: '小舟', at: worldClock,
       body: '新开的摊位摆着热汤。', location: '江畔', tags: [], likes: 1, saves: 0, comments: [],
     }));
-    const content = call === 2 ? 'bad response' : JSON.stringify(posts);
+    const content = call === 2
+      ? JSON.stringify([{ title: '字段缺失' }])
+      : '今天的动态。\n```json\n' + JSON.stringify(posts) + '\n```\n以上。';
     await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content } }] } });
   });
   await page.goto('/#game/phone-fixture');
@@ -591,6 +593,7 @@ test('小黑书手动刷新只发送一条请求，失败保留帖子，重试�
     release();
   }
   await expect(phone.getByRole('button', { name: /第1批城市见闻/ })).toHaveCount(3);
+  await expect(phone.getByRole('button', { name: /第1批城市见闻 4/ })).toHaveCount(0);
   await expect(phone.getByRole('status')).toHaveCount(0);
   await phone.getByRole('button', { name: /第1批城市见闻 1/ }).click();
   await expect(phone.getByText('新开的摊位摆着热汤。')).toBeVisible();
@@ -598,16 +601,16 @@ test('小黑书手动刷新只发送一条请求，失败保留帖子，重试�
   await expect(button('赞 2')).toHaveAttribute('aria-pressed', 'true');
   await phone.locator('.ph-appbar button').first().click();
   await refresh.click();
-  await expect(phone.getByRole('alert')).toContainText('刷新失败，请重试');
+  await expect(phone.getByRole('alert')).toContainText('刷新回包中没有结构合格的帖子');
   await expect(phone.getByRole('button', { name: /第1批城市见闻/ })).toHaveCount(3);
   expect(calls).toHaveLength(2);
   await button('重试刷新').click();
-  await expect(phone.getByRole('button', { name: /第3批城市见闻/ })).toHaveCount(3);
+  await expect(phone.getByRole('button', { name: /第3批城市见闻/ })).toHaveCount(2);
   await expect(phone.getByRole('button', { name: /第1批城市见闻/ })).toHaveCount(0);
   await expect(phone.getByRole('alert')).toHaveCount(0);
   await page.reload();
   await openBook();
-  await expect(phone.getByRole('button', { name: /第3批城市见闻/ })).toHaveCount(3);
+  await expect(phone.getByRole('button', { name: /第3批城市见闻/ })).toHaveCount(2);
   expect(calls).toHaveLength(3);
   expect(await readChat(page)).toEqual(before);
 });

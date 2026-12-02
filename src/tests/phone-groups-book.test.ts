@@ -324,8 +324,10 @@ it('手动刷新先核对正式时间线，取消和无效输出均不覆盖最�
   const liked = await repo.books.likeRefreshed(scope, batch.id, 0, 'post');
   expect(await repo.books.refreshed(scope)).toEqual(liked);
 
-  calls.mockResolvedValueOnce(responses(posts.slice(0, 2)));
-  await expect(refreshBook(repo, new StageGuard(), live, client)).rejects.toMatchObject({ code: 'invalid_output' });
+  calls.mockResolvedValueOnce(responses([{ title: '字段缺失' }]));
+  await expect(refreshBook(repo, new StageGuard(), live, client)).rejects.toMatchObject({
+    code: 'invalid_output', details: { fieldPath: 'blackbook.refresh.posts' },
+  });
   let markStarted!: () => void;
   const started = new Promise<void>(resolve => { markStarted = resolve; });
   let finish!: (response: ReturnType<typeof responses>) => void;
@@ -346,6 +348,90 @@ it('手动刷新先核对正式时间线，取消和无效输出均不覆盖最�
   await expect(refreshBook(repo, new StageGuard(), stale, client)).rejects.toMatchObject({ code: 'DRAFT_CONFLICT' });
   expect(await repo.books.refreshed(bookRefreshScope(stale.state, stale.instance))).toBeUndefined();
   expect(calls).toHaveBeenCalledTimes(3);
+  expect((await input()).state).toEqual(live.state);
+});
+
+it.each([
+  { wrapped: true, count: 2, expected: ['夜市 1'] },
+  { wrapped: false, count: 2, expected: ['夜市 0', '夜市 1'] },
+  { wrapped: false, count: 4, expected: ['夜市 0', '夜市 1', '夜市 2'] },
+])('刷新从说明或代码块提取并保留前三条有效帖子 · $count 条', async ({ wrapped, count, expected }) => {
+  const live = await input();
+  const client = new AiClient();
+  const post = {
+    author: '沿江人', subtitle: '江岸', body: '原文包含 ]、{ 和引号 "，还有\n代码符号 `。',
+    tags: [], at: live.state.worldClock, location: '江边', likes: 0, saves: 0, comments: [],
+  };
+  const valid = Array.from({ length: count }, (_, index) => ({ ...post, title: '夜市 ' + index }));
+  const rows = wrapped ? [{ title: '字段缺失' }, ...valid.slice(1)] : valid;
+  const reply = JSON.stringify(rows);
+  const text = wrapped
+    ? '按你的要求 [手机动态]：\n```JSON\n' + reply + '\n```\n（以上为故事氛围。）'
+    : '以下是今天的见闻 [1]。\n' + reply + '\n整理完毕。';
+  const calls = vi.spyOn(client, 'generate').mockResolvedValue({ ...responses(null), text });
+  const batch = await refreshBook(repo, new StageGuard(), live, client);
+  expect(batch.posts.map(row => row.post.title)).toEqual(expected);
+  expect(batch.posts.every(row => row.post.body === post.body)).toBe(true);
+  expect(await repo.books.refreshed(bookRefreshScope(live.state, live.instance))).toEqual(batch);
+  expect(calls).toHaveBeenCalledTimes(1);
+});
+
+it('刷新支持单篇对象，坏 JSON 和无有效帖使用不同诊断并保留缓存', async () => {
+  const live = await input(), client = new AiClient();
+  const post = { author:'沿江人',title:'夜市',subtitle:'江岸',body:'夜市见闻',tags:[],at:live.state.worldClock,
+    location:'江边',likes:0,saves:0,comments:[] };
+  const calls = vi.spyOn(client, 'generate').mockResolvedValueOnce(responses(post))
+    .mockResolvedValueOnce({ ...responses(null), text: '以下是未完成 JSON\n[{"title":"半截"}' })
+    .mockResolvedValueOnce(responses([]));
+  const original = await refreshBook(repo, new StageGuard(), live, client);
+  expect(original.posts.map(item => item.post)).toEqual([post]);
+  await expect(refreshBook(repo, new StageGuard(), live, client)).rejects.toMatchObject({
+    code:'invalid_output', details:{ fieldPath:'blackbook.refresh.json' },
+  });
+  await expect(refreshBook(repo, new StageGuard(), live, client)).rejects.toMatchObject({
+    code:'invalid_output', details:{ fieldPath:'blackbook.refresh.posts' },
+  });
+  expect(await repo.books.refreshed(bookRefreshScope(live.state, live.instance))).toEqual(original);
+  expect(calls).toHaveBeenCalledTimes(3);
+});
+
+it('展开逐条按索引写入，保留已有点赞和未返回话题，失败诊断不触发重发', async () => {
+  const start = await input();
+  await repo.bindTurnAction(start.draft!, '在窗边等候', true, true, true);
+  await repo.commitTurn(submission(await completeDraft(repo, { world: worldResult([seed(0), seed(1), seed(2), seed(3)]) }), ''));
+  const live = await input();
+  const sources = bookSources(live.state, live.instance).topics;
+  expect(sources).toHaveLength(4);
+  const post = { author:'沿江人',title:'市集',subtitle:'江岸',body:'沿江动态',tags:[],at:live.state.worldClock,
+    location:'江边',likes:0,saves:0,comments:[] };
+  const client = new AiClient(), calls = vi.spyOn(client, 'generate').mockResolvedValueOnce(responses({ index:0, post }));
+  await expandBook(repo, new StageGuard(), live, [sources[0]], client);
+  const liked = await repo.books.like(sources[0].key, 'post');
+  const rows = [
+    { index: 0, post: { title: '字段缺失' } },
+    { index: 1, post: { ...post, title: '保留这个' } },
+    { index: 1, post: { ...post, title: '重复索引' } },
+    { index: 30, post },
+  ];
+  calls.mockResolvedValueOnce({ ...responses(null), text: '列出正文\n```json\n' + JSON.stringify({ posts: rows }) + '\n```\n结束。' });
+  const partial = await expandBook(repo, new StageGuard(), live, sources, client);
+  expect(partial).toEqual({
+    [sources[0].key]: liked,
+    [sources[2].key]: {post:{ ...post, title:'保留这个' },liked:[]},
+  });
+  expect(JSON.parse(calls.mock.calls[1][1].at(-1)!.content).topics.map((topic: { title:string }) => topic.title))
+    .toEqual(sources.slice(1).map(source => source.title));
+  expect(calls).toHaveBeenCalledTimes(2);
+  calls.mockResolvedValueOnce(responses([{ index: 0, post: {} }]));
+  await expect(expandBook(repo, new StageGuard(), live, sources, client)).rejects.toMatchObject({
+    code:'invalid_output', details:{ fieldPath:'blackbook.expand.posts' },
+  });
+  calls.mockResolvedValueOnce({ ...responses(null), text: '无法生成完整的 JSON。' });
+  await expect(expandBook(repo, new StageGuard(), live, sources, client)).rejects.toMatchObject({
+    code:'invalid_output', details:{ fieldPath:'blackbook.expand.json' },
+  });
+  expect(await repo.books.read(sources.map(source => source.key))).toEqual(partial);
+  expect(calls).toHaveBeenCalledTimes(4);
   expect((await input()).state).toEqual(live.state);
 });
 

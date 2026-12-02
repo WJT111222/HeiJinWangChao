@@ -6,6 +6,7 @@ import { readEffectivePrompt } from '../prompts/loader';
 import { AiClient } from '../services/ai/client';
 import { AiError } from '../services/ai/errors';
 import { requestSnapshot } from '../services/ai/snapshot';
+import { embeddedJson } from '../services/validation/embeddedJson';
 import type { SaveRepository } from '../services/storage/saveRepository';
 import type { sendPrivateChat } from './phoneChat';
 import type { StageGuard } from './stageGuard';
@@ -13,7 +14,18 @@ import type { StageGuard } from './stageGuard';
 type Input = Omit<Parameters<typeof sendPrivateChat>[2], 'npcId' | 'text'>;
 
 const refreshCount = 3;
-const refreshOutput = BookPost.array().length(refreshCount);
+type Operation = 'refresh' | 'expand';
+
+function readBookOutput<T>(text: string, operation: Operation, accept: (rows: readonly unknown[]) => T[]): T[] {
+  let foundJson = false;
+  for (const json of embeddedJson(text)) {
+    foundJson = true;
+    const rows = Array.isArray(json) ? json : 'posts' in json && Array.isArray(json.posts) ? json.posts : [json];
+    const accepted = accept(rows);
+    if (accepted.length) return accepted;
+  }
+  throw new AiError('invalid_output', undefined, { fieldPath: `blackbook.${operation}.${foundJson ? 'posts' : 'json'}` });
+}
 
 export function refreshBook(repository: SaveRepository, guard: StageGuard, input: Input, client = new AiClient()) {
   const scope = bookRefreshScope(input.state, input.instance);
@@ -39,12 +51,16 @@ export function refreshBook(repository: SaveRepository, guard: StageGuard, input
       ],
       { signal: attempt.signal, stream: false, timeoutSeconds: input.settings.runtime.timeoutSeconds },
     );
-    let posts: BookPost[];
-    try {
-      posts = refreshOutput.parse(JSON.parse(response.text));
-    } catch {
-      throw new AiError('invalid_output');
-    }
+    const posts = readBookOutput(response.text, 'refresh', (rows) => {
+      const accepted: BookPost[] = [];
+      for (const row of rows) {
+        const post = BookPost.safeParse(row);
+        if (!post.success) continue;
+        accepted.push(post.data);
+        if (accepted.length === refreshCount) break;
+      }
+      return accepted;
+    });
     await currentState();
     attempt.saving();
     return repository.books.replaceRefresh(scope, posts, attempt.signal);
@@ -96,26 +112,20 @@ export async function expandBook(
       ],
       { signal: attempt.signal, stream: false, timeoutSeconds: input.settings.runtime.timeoutSeconds },
     );
-    let entries;
-    try {
-      const rows = z
-        .array(
-          z.strictObject({
-            index: z
-              .number()
-              .int()
-              .min(0)
-              .max(missing.length - 1),
-            post: BookPost,
-          }),
-        )
-        .parse(JSON.parse(response.text));
-      if (rows.length !== missing.length || new Set(rows.map((r) => r.index)).size !== missing.length)
-        throw Error();
-      entries = rows.map((r) => ({ key: missing[r.index].key, post: r.post }));
-    } catch {
-      throw new AiError('invalid_output');
-    }
+    const rowSchema = z.strictObject({
+      index: z.number().int().min(0).max(missing.length - 1),
+      post: BookPost,
+    });
+    const entries = readBookOutput(response.text, 'expand', (rows) => {
+      const byKey = new Map<string, BookPost>();
+      for (const row of rows) {
+        const entry = rowSchema.safeParse(row);
+        if (!entry.success) continue;
+        const key = missing[entry.data.index].key;
+        if (!byKey.has(key)) byKey.set(key, entry.data.post);
+      }
+      return [...byKey].map(([key, post]) => ({ key, post }));
+    });
     await check();
     attempt.check();
     attempt.saving();
