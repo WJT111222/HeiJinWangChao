@@ -103,7 +103,7 @@
  .app-shell .settings-paper[data-tone=paper] .ar-title .sub {margin-left:.8rem;font-size:.8rem;letter-spacing:.1em;color:var(--muted);}
  .app-shell .settings-paper[data-tone=paper] .ar-head .esc {margin-left:auto;font:.62rem var(--font-mono);border:1px solid var(--line-2);border-radius:3px;padding:.05rem .35rem;color:var(--dim);}
  .app-shell .settings-paper[data-tone=paper] .ar-close {padding:.45rem .9rem;font-size:.84rem;white-space:nowrap;}
- .app-shell .settings-paper[data-tone=paper] .modal-body,.app-shell .settings-paper[data-tone=paper] .ar-body {flex:1;min-height:0;display:flex;overflow:hidden;padding:0 1.6rem;}
+ .app-shell .settings-paper[data-tone=paper] :is(.modal-body,.ar-body):not(:where(.settings-paper dialog *)) {flex:1;min-height:0;display:flex;overflow:hidden;padding:0 1.6rem;}
  .app-shell .settings-paper[data-tone=paper] .settings-layout {flex:1;min-height:0;min-width:0;display:grid;grid-template-columns:12.5rem minmax(0,1fr);gap:0;}
  .app-shell .settings-paper[data-tone=paper] .settings-layout .settings-nav {overflow-x:hidden;overflow-y:auto;min-height:0;flex-flow:column nowrap;margin:0;}
  .app-shell .settings-paper[data-tone=paper] .settings-layout .settings-nav>button {margin:0;white-space:normal;min-width:0;}
@@ -220,14 +220,14 @@
 .app-shell :is(.settings-paper,.settings-mobile-paper) .pm {--pm-pos:var(--settings-positive);}
 .app-shell :is(.settings-paper,.settings-mobile-paper) .pm-switch:checked {background:var(--pm-pos);}
 
-/* Confirmations keep their existing dark surface. Reset their text theme at
-   their own root instead of inheriting paper ink or styling other dialogs. */
-.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog {
+/* Dark confirmations keep their existing dark surface. Reset their text theme at
+   their own root instead of inheriting paper ink; paper confirmations keep their own ink. */
+.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog:not(:where(.feedback-paper)) {
  --text:#ECE7DA;--muted:#B5B1A6;--dim:#B5B1A6;--status-bg:#0E110F;
  --feedback-err:#D47C60;--feedback-warn:#E0C27A;--feedback-info:#8EC1E0;--feedback-ok:#7DBB9C;
  color:var(--text);color-scheme:dark;
 }
-.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog>.modal-heading :is(h2,button) {color:var(--text);}
+.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog:not(:where(.feedback-paper))>.modal-heading :is(h2,button) {color:var(--text);}
 .app-shell dialog:is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog .feedback-danger:hover:not(:disabled) {background:var(--settings-negative);color:#fff;}
 /* 外观：单选卡片（两端设置通用；设置页对 label 有更高优先级的通用排版，这里显式覆盖布局）。 */
 .app-shell .settings-layout .appearance-options{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:.6rem;max-width:34rem;margin:.2rem 0 .8rem}
