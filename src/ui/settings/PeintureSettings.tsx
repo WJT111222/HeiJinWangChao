@@ -92,9 +92,9 @@ function PeintureLength({ preset, edit, ids, label, change }: {
     </div>
     {mode === 'custom' && <div className="peinture-length-fields">
       <div>
-        <label>目标最低字数<input type="text" inputMode="numeric" value={fixed.min} placeholder="4000"
+        <label>目标最低字数<input type="text" inputMode="numeric" value={fixed.min} placeholder="1500"
           onChange={event => change(editFixedLength(preset, edit, { ...fixed, min: event.target.value }))}/></label>
-        <label>目标建议上限<input type="text" inputMode="numeric" value={fixed.max} placeholder="5000"
+        <label>目标建议上限<input type="text" inputMode="numeric" value={fixed.max} placeholder="3000"
           onChange={event => change(editFixedLength(preset, edit, { ...fixed, max: event.target.value }))}/></label>
       </div>
       <p>本轮正文目标：{min}～{max} 字。</p>

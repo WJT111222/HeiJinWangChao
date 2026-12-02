@@ -828,8 +828,8 @@ for (const { version, min, max } of [
   await expect(group.getByRole('button', { name: '默认字数：800～1000 字' })).toHaveAttribute('aria-pressed', 'true');
   await group.getByRole('button', { name: '自定义字数', exact: true }).click();
   const lower = group.getByLabel('目标最低字数'), upper = group.getByLabel('目标建议上限');
-  await expect(lower).toHaveValue('4000');
-  await expect(upper).toHaveValue('5000');
+  await expect(lower).toHaveValue('1500');
+  await expect(upper).toHaveValue('3000');
   await lower.fill(min);
   await upper.fill(max);
   await expect(group).toContainText('本轮正文目标：' + min + '～' + max + ' 字。');
@@ -910,7 +910,7 @@ test('浪潮字数方案真实导入导出、切换与恢复；保留旧手动�
   const manual = option('手动篇幅条目');
   await expect(manual).toHaveAttribute('aria-pressed', 'true');
   await option('自定义字数').click();
-  await expect(lower()).toHaveValue('4000');
+  await expect(lower()).toHaveValue('1500');
   await lower().fill('6100');
   await upper().fill('8500');
   await option('默认字数：800～1000 字').click();

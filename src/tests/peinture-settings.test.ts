@@ -51,7 +51,7 @@ it.each([manifest, anime])('$id 的数字目标复用本版固定规划，动态
 });
 
 it('留空使用建议值，倒序时整理目标范围，保留完整的整数字符串', () => {
-  expect(fixedLengthRange({ mode: 'custom', min: '', max: '' })).toEqual(['4000', '5000']);
+  expect(fixedLengthRange({ mode: 'custom', min: '', max: '' })).toEqual(['1500', '3000']);
   expect(fixedLengthRange({ mode: 'custom', min: '0012000', max: '6250' })).toEqual(['6250', '12000']);
   expect(fixedLengthRange({ mode: 'custom', min: '123', max: '999999999999999999999999' }))
     .toEqual(['123', '999999999999999999999999']);

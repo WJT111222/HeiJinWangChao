@@ -69,7 +69,7 @@ export function toggleEntry(preset: LoadedPreset, edits: PackageOverride, id: st
 }
 
 export const fixedLengthId = 'wave-length-800-1000';
-const suggestedLength = { min: '4000', max: '5000' };
+const suggestedLength = { min: '1500', max: '3000' };
 type FixedLength = NonNullable<PackageOverride['peintureLength']>;
 
 function officialFixedLength(preset: LoadedPreset) {
