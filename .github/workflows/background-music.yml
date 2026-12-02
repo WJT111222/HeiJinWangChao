@@ -1,0 +1,42 @@
+name: 背景音乐浏览器验收
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/services/music/**'
+      - 'src/ui/music/**'
+      - 'src/ui/settings/SettingsPanel.tsx'
+      - 'src/ui/settings/settingsPages.ts'
+      - 'e2e/background-music.spec.ts'
+      - 'e2e/helpers/musicTestServer.mjs'
+      - 'playwright.music.config.ts'
+      - '.github/workflows/background-music.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  music-webkit:
+    name: iPhone WebKit 背景音乐
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npx playwright test -c playwright.music.config.ts --project=mobile-webkit --workers=1 --retries=0
+      - name: 输出失败时的页面快照
+        if: failure()
+        run: find test-results -name error-context.md -exec cat {} \;
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: background-music-webkit-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore

@@ -4,7 +4,7 @@
 @media(max-width:900px){
  .app-shell-game{--bg:#08090a;--text:#ECE7DA;--prose:#DCD6C8;--muted:#A3A396;--dim:#77796f;--gold:#C9A961;--gold-hi:#E8D196;--gold-lo:#7d6a3e;--line:#ffffff14;--line-2:#ffffff22;--info:#8EC1E0;--warn:#C26A4A;--ease:cubic-bezier(.22,.7,.2,1);--font-title:'Noto Serif SC','Noto Serif CJK SC','Source Han Serif SC','Songti SC','STSong',serif;background:var(--bg);color:var(--text);}
  .app-shell-game>.app-header{position:absolute;inset:0 0 auto;height:0;min-height:0;padding:0;border:0;background:none;z-index:25;pointer-events:none;}
- .app-shell-game>.app-header>:not(.mobile-menu-toggle){display:none}
+ .app-shell-game>.app-header>:not(.mobile-menu-toggle,.mobile-game-top-actions){display:none}
  .app-shell-game .mobile-menu-toggle{position:absolute;top:calc(env(safe-area-inset-top,0px) + 6px);right:12px;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:1px solid var(--line-2);background:#0e1110e6;color:var(--gold);font-size:1.05rem;pointer-events:auto;backdrop-filter:blur(14px);}
  .app-shell-game .city-night{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;height:100%;min-height:0;--tint:#7FA7A0;--sky-1:#040506;--sky-2:#080b0c;--sky-3:#0c1111;--lights:.5;}
  .city-night[data-city=sh]{--tint:#8E9BD8}.city-night[data-city=hrb]{--tint:#A9C3D8}.city-night[data-city=gz]{--tint:#D08A6A}

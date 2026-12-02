@@ -1,0 +1,35 @@
+.music-header-actions { display:flex; flex:none; align-items:center; gap:4px; }
+.app-shell button.music-quick-button {
+  display:inline-grid; flex:none; place-items:center;
+  inline-size:44px; block-size:44px; min-block-size:44px; padding:0;
+  border:1px solid var(--line-2, var(--line, #ffffff22)); border-radius:50%;
+  background:var(--glass-2, #0e1110e6); color:var(--gold, #c9a961);
+  cursor:pointer; touch-action:manipulation;
+}
+.app-shell button.music-quick-button[aria-pressed=false] { color:var(--muted, #a3a396); }
+.app-shell button.music-quick-button:is(:hover,:focus-visible) { border-color:var(--gold, #c9a961); }
+.app-shell button.music-quick-button:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.music-quick-button svg { inline-size:20px; block-size:20px; }
+:root[data-appearance=day] .app-shell button.music-quick-button {
+  border-color:#70644d60; background:#f8f6f1ed; color:#6b4c10;
+}
+:root[data-appearance=day] .app-shell button.music-quick-button[aria-pressed=false] { color:#5f584b; }
+.mobile-game-top-actions { display:none; }
+@media (max-width:900px) {
+  .app-shell-game .mobile-city-top { right:154px; }
+  .app-shell-game > .app-header > .mobile-game-top-actions {
+    position:absolute; display:block; pointer-events:auto;
+    top:calc(env(safe-area-inset-top,0px) + 6px); right:60px;
+  }
+  .app-shell-game .mobile-city-top { right:152px; }
+}
+@media (max-width:370px) {
+  .app-shell-game .mobile-city-pill .mobile-weather { display:none; }
+  .mobile-home .mh-top { gap:4px; padding-inline:12px; }
+  .mobile-home .mh-brand { letter-spacing:.12em; }
+}
+@media (max-width:375px) {
+  .app-shell-game .mobile-city-top .mobile-weather { display:none; }
+  .creation-mobile-bar > span { font-size:.8rem; letter-spacing:.1em; white-space:nowrap; }
+  .creation-mobile-bar { gap:.3rem; }
+}
