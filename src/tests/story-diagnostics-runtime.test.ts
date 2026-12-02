@@ -144,3 +144,73 @@ describe('late Story failure remains safe and synchronizes temporary response di
     expect(runtimeLogEvent(1, 'story', 'failed', caught)).toMatchObject({ code: 'DRAFT_CONFLICT', storyRule: 'draft_conflict' });
   });
 });
+
+describe('DeepSeek 正文封套使用实际传输证据', () => {
+  const actions = ['继续等车', '询问路线', '查看告示', '离开站台', '打开手机'];
+  const text = envelope([], '【旁白】主角在街边等候。') + '<行动选项>每行一条短行动：\n' + actions.join('\n') + '\n</行动选';
+
+  function request(finishReason: 'stop' | 'length' | 'content_filter' | null, end: string, reply = text) {
+    const r = route(reply), state = game();
+    r.config.channels[0].protocol = 'deepseek';
+    r.settings.prompts.actionOptions = true;
+    const payload = 'data: ' + JSON.stringify({ choices: [{ delta: { content: reply }, finish_reason: finishReason }] }) + '\n\n';
+    r.fetcher.mockResolvedValueOnce(new Response(payload + end, { headers: { 'content-type': 'text/event-stream' } }));
+    const draft = createTurnDraft(state.saveId, state.revision, 'transport-recovery-story', 'opening', '');
+    return { r, run: () => runStageRequest({ stage: 'story', mode: 'opening', state, draft, userInput: '', settings: r.settings }, r.config, r.vault, {}, r.client) };
+  }
+
+  it('stop + DONE 补全尾标签并保留原文，临时诊断记录过滤行数和修复结果', async () => {
+    const { r, run } = request('stop', 'data: [DONE]\n\n');
+    const output = await run();
+    expect(output.result).toMatchObject({ actionOptions: actions, narrative: '【旁白】主角在街边等候。' });
+    expect(stageResponses.getSnapshot().find(record => record.id === output.responseInspectionId)).toMatchObject({
+      status: 'validated', text,
+      diagnostics: { storyFormatting: { removedActionLines: 1, recovery: { rule: 'unclosed_tags', succeeded: true } } },
+    });
+    expect(r.fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['stop 缺 DONE', 'stop', '', 'invalid_output'],
+    ['DONE 但无 stop', null, 'data: [DONE]\n\n', 'invalid_output'],
+    ['读至 EOF 才交付缺空行的 DONE', 'stop', 'data: [DONE]', 'invalid_output'],
+    ['length 加 DONE', 'length', 'data: [DONE]\n\n', 'output_limit'],
+    ['content_filter 加 DONE', 'content_filter', 'data: [DONE]\n\n', 'content_filter'],
+  ] as const)('%s 不补尾标签', async (_name, finish, end, code) => {
+    const { r, run } = request(finish, end);
+    const caught = await run().catch(error => error);
+    expect(caught).toMatchObject({ code });
+    if (code === 'invalid_output') expect(caught.details).toMatchObject({ storyRule: 'tag_unclosed', storyTag: '行动选项' });
+    expect(runtimeLogEvent(1, 'story', 'failed', caught).diagnostic?.recovery?.succeeded).not.toBe(true);
+    expect(stageResponses.getSnapshot()[0]?.status).toBe('failed');
+    expect(r.fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('读取上游异常保留传输失败，未完成的末段不交给恢复', async () => {
+    const { r, run } = request('stop', '');
+    let delivered = false;
+    const chunk = new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: 'stop' }] })}\n\n`);
+    r.fetcher.mockReset().mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (delivered) controller.error(new TypeError('fixture read error'));
+        else { delivered = true; controller.enqueue(chunk); }
+      },
+    }), { headers: { 'content-type': 'text/event-stream' } }));
+    const failure = await run().catch(error => error);
+    expect(failure).toMatchObject({ code: 'stream_interrupted' });
+    expect(runtimeLogEvent(1, 'story', 'failed', failure).diagnostic).toMatchObject({ readError: true });
+    expect(stageResponses.getSnapshot()[0]?.diagnostics?.storyFormatting?.recovery).toBeUndefined();
+  });
+
+  it('去掉占位后取前五条，临时原文仍保留第六条与说明', async () => {
+    const reply = text.replace('</行动选', '留下便条\n</行动选项>');
+    const { r, run } = request('stop', 'data: [DONE]\n\n', reply);
+    const output = await run();
+    expect(output.result).toMatchObject({ actionOptions: actions });
+    expect(stageResponses.getSnapshot()[0]).toMatchObject({
+      status: 'validated', text: reply,
+      diagnostics: { storyFormatting: { removedActionLines: 1 } },
+    });
+    expect(r.fetcher).toHaveBeenCalledTimes(1);
+  });
+
+});

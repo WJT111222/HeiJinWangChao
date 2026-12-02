@@ -253,7 +253,8 @@ describe('结构隔离、流式与事务', () => {
     const a = setup(), state = game(), repo = await SaveRepository.open('p6-rollback', new IDBFactory()); repositories.push(repo); await repo.create(state);
     const draft = createTurnDraft(state.saveId, 0, 'p6-turn', 'opening', '喝水'); await repo.saveDraft(draft, null);
     const stage = new StoryStage(repo, new AiClient(async () => stream(frames('openai')))); runners.push(stage); const saved = await stage.generate({ ...a, draft });
-    const broken = new StoryStage(repo, new AiClient(async () => stream(frames('openai', output(narrative, 'p6-test-credential').replace('</变量规划>', ''))))); runners.push(broken);
+    const brokenOutput = output(narrative, 'p6-test-credential').replace('</变量规划>', '</短期记忆>');
+    const broken = new StoryStage(repo, new AiClient(async () => stream(frames('openai', brokenOutput)))); runners.push(broken);
     await expect(broken.generate({ ...a, draft: saved })).rejects.toMatchObject({ code: 'invalid_output' });
     expect(await repo.loadDraft(state.saveId)).toEqual(saved); expect(await repo.load(state.saveId)).toEqual(state);
     expect(JSON.stringify(storyInspections.getSnapshot())).not.toContain('p6-test-credential');

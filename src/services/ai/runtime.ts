@@ -35,7 +35,7 @@ import { AiClient } from './client';
 import type { RequestOptions } from './client';
 import { variableFailure } from '../validation/variableDiagnostics';
 import { storyFailure } from '../validation/storyDiagnostics';
-import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, diagnosticSecrets, failurePhase, reasoningTagPresence, scanStoryTags } from './failureDiagnostic';
+import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, diagnosticSecrets, failurePhase, reasoningTagPresence, readFailureDiagnostic, scanStoryTags } from './failureDiagnostic';
 import type { FailureDiagnostic } from './failureDiagnostic';
 import { stageResponses, safeStreamResponseText, responseLimitsFor } from './stageResponses';
 import { safeAiError } from './errors';
@@ -297,7 +297,13 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   const responseText = merged(response.text);
   const envelope = (() => {
     if (captured.stage !== 'story') return undefined;
-    try { return parseStoryEnvelope(responseText, captured.mode, captured.settings, writing?.source === 'native' ? writing.min : null); }
+    const transport = readFailureDiagnostic(response);
+    const incomplete = response.outputLimited || transport?.complete === false || transport?.finishReason === 'length' || transport?.finishReason === 'content_filter'
+      || transport?.readError || transport?.readerEof || transport?.terminalEvidence === 'eof' || transport?.terminalEvidence === 'finish_reason';
+    // Only a stop with an explicit [DONE] authorizes end-of-reply repair.
+    // Other valid transports (e.g. non-streaming JSON) retain existing between-tag recovery.
+    const completeTransport = incomplete ? false : transport?.finishReason === 'stop' && transport.terminalEvidence === 'done' ? true : undefined;
+    try { return parseStoryEnvelope(responseText, captured.mode, captured.settings, writing?.source === 'native' ? writing.min : null, completeTransport); }
     catch (error) {
       // Genuine missing tail/body retains the established partial/continuation path.
       // Complete but invalid content keeps its precise strict validation error.
@@ -332,7 +338,11 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     signal: options.signal, budgetAvailable: allowClockRepair, generation, originalResponseId: responseId }) : undefined;
   const result = story ?? scene?.result ?? (captured.stage === 'entities' ? await parsePartialEntities(responseText, captured.state, captured.draft!) : await parsePartialWorld(responseText, captured.state, captured.draft!, captured.settings.phone?.momentsEnabled !== false));
   const notes = envelope ? [...storyNotes, ...envelope.notes] : scene?.notes ?? worldNormalizationNotes.get(result);
-  stageResponses.update(responseId, { status: 'validated', normalized: JSON.stringify(result, null, 2), ...(notes ? { notes } : {}) }, secrets);
+  stageResponses.update(responseId, {
+    status: 'validated', normalized: JSON.stringify(result, null, 2),
+    ...(notes ? { notes } : {}),
+    ...(envelope?.formatting ? { diagnostics: { ...diagnostics, storyFormatting: envelope.formatting } } : {}),
+  }, secrets);
   return {
     result,
     storyWriting: writing,
@@ -418,6 +428,9 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       }
       if (Object.keys(patch).length) attachFailureDiagnostic(failure, patch, requestSecrets);
       if (reasoningText) attachFailureDiagnostic(failure, { reasoningTags: reasoningTagPresence(reasoningText) }, requestSecrets);
+      const formatting = readFailureDiagnostic(failure);
+      if (formatting?.recovery || formatting?.removedActionLines !== undefined)
+        diagnostics = { ...diagnostics, storyFormatting: { recovery: formatting.recovery, removedActionLines: formatting.removedActionLines } };
     }
     stageResponses.update(responseId, { status: 'failed',
       ...(captured.stage === 'story' ? { failureLayer: storyLayer } : {}),

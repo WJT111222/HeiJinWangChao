@@ -1,3 +1,4 @@
+import { safeFailureDiagnostic } from '../services/ai/failureDiagnostic';
 import { describe, expect, it } from 'vitest';
 import { parseStoryEnvelope } from '../services/validation/aiOutputs';
 import { recoverStoryEnvelope, repairUnclosedTags } from '../services/validation/storyEnvelopeRecovery';
@@ -16,8 +17,8 @@ function settings(actions: boolean) {
   const value = defaultSettings(); value.prompts.minNarrativeChars = 10; value.prompts.actionOptions = actions;
   return value;
 }
-function fails(raw: string, actions = true) {
-  try { parseStoryEnvelope(raw, 'regular', settings(actions)); }
+function fails(raw: string, actions = true, completeTransport?: boolean) {
+  try { parseStoryEnvelope(raw, 'regular', settings(actions), undefined, completeTransport); }
   catch (error) { expect(error).toBeInstanceOf(AiError); return error as AiError; }
   throw Error('预期正文结构不应通过');
 }
@@ -303,5 +304,75 @@ describe('Unclosed closing-tag repair keeps every boundary unambiguous', () => {
   it('结构完整或无从补起时不产出修补副本', () => {
     expect(repairUnclosedTags(full(), true)).toBeUndefined();
     expect(repairUnclosedTags(`${plan}<正文>${narrative}`, true)).toBeUndefined(); // 后续开标签不存在
+  });
+});
+
+describe('正文格式误判回归', () => {
+  const actions = ['继续讨论', '准备晚饭', '查看课表', '询问账本', '走到窗边'];
+  const envelope = (lines: string[], close = '</行动选项>') =>
+    `<正文>${narrative}</正文>${tail}<行动选项>${lines.join('\n')}${close}`;
+
+  it.each(['每行一条短行动', '每行一条短行动：', '每行一条：', '可选行动：', '可选行动:'])(
+    '移除占位或首行标题「%s」后保留五条原样选项', header => {
+      const raw = envelope([header, ...actions]);
+      const parsed = parseStoryEnvelope(raw, 'regular', settings(true));
+      expect(parsed.story.actionOptions).toEqual(actions);
+      expect(parsed.story.narrative).toBe(narrative);
+      expect(parsed.formatting).toEqual({ removedActionLines: 1 });
+    });
+
+  it('先剔除说明再取前五条，后续以冒号结尾的真实行动保留', () => {
+    const options = ['写下行动计划：', ...actions];
+    const parsed = parseStoryEnvelope(envelope(['可选行动：', ...options]), 'regular', settings(true));
+    expect(parsed.story.actionOptions).toEqual(options.slice(0, 5));
+    expect(parsed.formatting).toEqual({ removedActionLines: 1 });
+  });
+
+  it.each([0, 1, 2])('去掉两条说明后保留 %i 条有效行动，诊断只记说明行数', count => {
+    const raw = envelope(['可选行动：', '每行一条仅测试字符串', ...actions.slice(0, count)]);
+    const parsed = parseStoryEnvelope(raw, 'regular', settings(true));
+    expect(parsed.story.actionOptions).toEqual(actions.slice(0, count));
+    expect(parsed.formatting).toEqual({ removedActionLines: 2 });
+  });
+
+  it.each(['', '</行动选', '</行动选项'])('完整传输下补回尾标签 · %j', ending => {
+    const raw = envelope(['每行一条短行动：', ...actions], ending);
+    const parsed = parseStoryEnvelope(raw, 'regular', settings(true), undefined, true);
+    expect(parsed.story.actionOptions).toEqual(actions);
+    expect(parsed.formatting).toMatchObject({
+      removedActionLines: 1, recovery: { rule: 'unclosed_tags', attempted: true, succeeded: true },
+    });
+  });
+
+  it.each(['', '</行动选'])('传输不完整时保留 tag_unclosed · %j', ending => {
+    const raw = envelope(['每行一条短行动：', ...actions], ending);
+    const failure = fails(raw, true, false);
+    expect(failure.details).toMatchObject({ storyRule: 'tag_unclosed', storyTag: '行动选项' });
+    expect(safeFailureDiagnostic(failure)?.recovery).toMatchObject({ succeeded: false, reason: 'not_applicable' });
+  });
+
+  it('行动选项关闭时只补当前实际最后一段', () => {
+    const prefix = `<正文>${narrative}</正文><短期记忆>两人在一起。`;
+    expect(parseStoryEnvelope(prefix + '</短期记', 'regular', settings(false), undefined, true).story.summary).toBe('两人在一起。');
+    const withGuide = prefix + '</短期记忆><变量规划>[]';
+    expect(parseStoryEnvelope(withGuide, 'regular', settings(false), undefined, true).story.variableGuide).toEqual([]);
+    expect(fails(prefix, true, true).details).toMatchObject({ storyRule: 'tag_unclosed', storyTag: '短期记忆' });
+  });
+
+  it('既有正文闭合恢复仍保留所有字段，畸形尾标签及不完整传输不触发恢复', () => {
+    const raw = envelope(['每行一条：', ...actions]).replace('</正文>', '');
+    expect(parseStoryEnvelope(raw, 'regular', settings(true)).story.narrative).toBe(narrative);
+    expect(fails(raw, true, false).details).toMatchObject({ storyRule: 'tag_unclosed', storyTag: '正文' });
+    expect(fails(envelope(actions, '</行动选项?损坏'), true, true).details).toMatchObject({ storyRule: 'tag_unclosed', storyTag: '行动选项' });
+  });
+
+  it('712 字仍不通过 1000 字最低要求，并展示两项操作建议', () => {
+    const raw = envelope(actions).replace(narrative, '文'.repeat(712));
+    expect(() => parseStoryEnvelope(raw, 'regular', settings(true), 1000, true)).toThrow(
+      expect.objectContaining({
+        details: expect.objectContaining({ storyRule: 'narrative_short', actualCount: 712, minimumCount: 1000 }),
+        message: expect.stringMatching(/开启自动重试.*在设置中调低最低正文字数/),
+      }),
+    );
   });
 });
