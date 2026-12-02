@@ -24,7 +24,7 @@ export function formatTailMessage(
     const openingTimeRequired = options.openingTime === 'required';
     const guideSkeleton = openingTimeRequired ? '<变量规划></变量规划>' : '<变量规划>[]</变量规划>';
     const guideRule = openingTimeRequired
-      ? '<变量规划>必填，须为 JSON 数组，含唯一一条 time:opening，不能混用其他 time: 协议。该项 group 为 time，subjectHint 为 time:opening，observedFact 直接填含 startAt、endAt 的 JSON 对象。起止均为合法公历日期时间（ISO 8601，+08:00），结束不得早于开始。'
+      ? '<变量规划>必填，须为 JSON 数组，含唯一一条 time:opening，不能混用其他 time: 协议。该项 group 为 time，subjectHint 为 time:opening，observedFact 直接填 JSON 对象，包含 startAt、endAt。起止均为合法公历日期时间（ISO 8601，+08:00），结束不得早于开始。'
       : '<变量规划>只作参考，可用文字或数组，也可留空或省略。';
     const lengthRule = options.minNarrativeChars === undefined ? '' : `<正文>纯文本不少于 ${options.minNarrativeChars} 字${options.maxNarrativeChars && options.maxNarrativeChars > options.minNarrativeChars ? `（目标约 ${options.minNarrativeChars}～${options.maxNarrativeChars} 字，写到自然收束点即可）` : ''}；`;
     return [
