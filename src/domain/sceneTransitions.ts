@@ -1,3 +1,4 @@
+import { isProtagonistOnly } from './systemFlow/publicity';
 import type { DomainCommand } from './commands';
 import type { GameState } from './state';
 import { DataError } from './common';
@@ -8,16 +9,27 @@ export class SceneLocationError extends DataError {
   }
 }
 
+export function followProtagonist(state: GameState) {
+  if (state.system?.templateId !== 'doll') return;
+  for (const person of Object.values(state.npc)) {
+    if (isProtagonistOnly(person)) {
+      person.locationId = state.protagonist.locationId;
+      person.onScene = true;
+    }
+  }
+}
+
 // 只维护“主角现场”的成员关系，不推断人物移动、行动或认知。
 export function maintainSceneTransition(
   before: GameState,
   after: GameState,
   commands: readonly DomainCommand[],
 ) {
+  followProtagonist(after);
   if (after.protagonist.locationId !== before.protagonist.locationId) {
     for (const old of Object.values(before.npc).filter(person => person.onScene)) {
       const person = after.npc[old.id];
-      if (!person) continue;
+      if (!person || isProtagonistOnly(person)) continue;
       const updates = commands.filter((command): command is Extract<DomainCommand, {type: 'UpdateNpc'}> => command.type === 'UpdateNpc' && command.npcId === old.id);
       const explicitlyPresent = updates.some(command => command.changes.onScene === true);
       const movedAlong = person.locationId === after.protagonist.locationId

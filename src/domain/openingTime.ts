@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DataError, GameTimeSchema } from './common';
+import { resolveOpeningShopClock } from './systemFlow/openingClock';
 import { requireStoryData, storyFieldPath } from './storyDiagnostics';
 import type { GameState } from './state';
 import type { TurnDraft } from './drafts';
@@ -77,7 +78,7 @@ export function openingTimeBase(state: GameState, draft: OpeningDraft, commands?
   if (!selected) return state;
   const base = { ...state, worldClock: selected.startAt };
   delete base.openingTimePending;
-  return base;
+  return resolveOpeningShopClock(base, pendingOpeningClock);
 }
 // 缺少或不合法的 Story 参考不能替代正式时钟。
 export function validStoryOpeningWindow(draft: OpeningDraft) {

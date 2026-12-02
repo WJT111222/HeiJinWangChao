@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BookPost, bookCity, bookRefreshScope, bookSources, type BookSource } from '../domain/blackbook';
+import type { GameState } from '../domain/state';
 import { requireData } from '../domain/common';
 import { awaitingPlayerAction } from '../domain/turnCommit';
 import { readEffectivePrompt } from '../prompts/loader';
@@ -9,6 +10,11 @@ import { BlackbookObservation, type BlackbookInput } from './blackbookDiagnostic
 import type { StageGuard } from './stageGuard';
 
 const refreshCount = 3;
+async function publicBookRules(state: GameState) {
+  if (state.system?.templateId !== 'doll') return [];
+  const content = await readEffectivePrompt('phone.doll_blackbook');
+  return content.trim() ? [{ role: 'system' as const, content }] : [];
+}
 
 export function refreshBook(repository: SaveRepository, guard: StageGuard, input: BlackbookInput, client = new AiClient()) {
   const scope = bookRefreshScope(input.state, input.instance);
@@ -30,6 +36,7 @@ export function refreshBook(repository: SaveRepository, guard: StageGuard, input
     const response = await observed.generate(client,
       [
         ...(prompt.trim() ? [{ role: 'system' as const, content: prompt }] : []),
+        ...await publicBookRules(state),
         { role: 'user', content: JSON.stringify({ worldClock: state.worldClock, city: bookCity(state), topics }) },
       ],
       attempt.signal,
@@ -92,6 +99,7 @@ export async function expandBook(
             content:
               '根据给出的公开话题一次生成整批城市氛围帖子，只返回 JSON 数组，按 index 对应。传闻不产生正式事件，不替玩家发帖评论。每项为 {index,post:{author,title,subtitle,body,tags:[字符串],at:带时区ISO时间,location,likes:整数,saves:整数,comments:[{author,text,at,region,likes,byAuthor,replyTo?,replies:[{author,text,at,region,likes,byAuthor,replyTo?}]}]}}。包含自然的楼中楼与作者回复。',
           },
+          ...await publicBookRules(live.state),
           { role: 'user', content: JSON.stringify({ worldClock: live.state.worldClock, topics: wire }) },
         ],
         attempt.signal,

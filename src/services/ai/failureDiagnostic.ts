@@ -79,6 +79,7 @@ const tagScan = z.strictObject({
   order: z.enum(['ok', 'early', 'missing', 'unknown']),
 });
 export const failureDiagnosticSchema = z.strictObject({
+  systemShopStep: z.enum(['preparation', 'request', 'json', 'products', 'save']).optional(),
   blackbook: blackbookDiagnosticSchema.optional(),
   exception: unexpectedExceptionSchema.optional(),
   version: z.string().regex(/^[A-Za-z0-9 ._+-]{1,40}$/),

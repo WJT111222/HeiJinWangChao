@@ -1,7 +1,7 @@
 const referenceFields = new Set([
   'locationId', 'parentId', 'npcId', 'organizationId', 'itemId', 'taskId', 'eventId', 'parentEventId',
   'linkedEventId', 'linkedTaskIds', 'predecessorEventIds', 'fromTaskId', 'offscreenTaskIds',
-  'currentTaskIds', 'keyNpcIds', 'mortgageDebtId', 'collateralAssetIds', 'debtId', 'relatedEntryIds',
+  'currentTaskIds', 'participantNpcIds', 'keyNpcIds', 'mortgageDebtId', 'collateralAssetIds', 'debtId', 'relatedEntryIds',
   'topItemId', 'bottomItemId', 'shoesItemId', 'primaryWeaponItemId', 'secondaryWeaponItemId',
   'accessoryItemIds', 'currentVehicleAssetId', 'leftNpcId', 'rightNpcId', 'parentNpcId', 'childNpcId', 'headNpcId', 'memoryId', 'sourceMemoryIds',
 ]);

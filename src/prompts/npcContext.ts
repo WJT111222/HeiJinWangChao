@@ -1,3 +1,4 @@
+import { isProtagonistOnly } from '../domain/systemFlow/publicity';
 import type { GameState } from '../domain/state';
 import { rawNpcMemories, validNpcSummary, npcMemoryPolicy } from '../domain/memories/npcMemory';
 import type { RecallCues } from '../domain/memories/recall';
@@ -10,6 +11,7 @@ export function npcContext(state: GameState, cues: RecallCues, sourceTurns: Read
  const projected:Record<string,unknown>={},summaries:GameState['memories']['npcSummaries']={},selection:Record<string,unknown>={};
  const query=[cues.playerInput,cues.storyText,...(Array.isArray(cues.variableGuide)?cues.variableGuide:[]).map(g=>typeof g?.subjectHint==='string'?g.subjectHint:'')].filter(Boolean).join('\n');
  for(const person of Object.values(state.npc)){
+  if (cues.stage === 'world' && isProtagonistOnly(person)) continue;
   const tier=person.onScene?(person.kind==='special'?'sceneSpecial':'sceneOrdinary'):(person.kind==='special'?'offsceneSpecial':'offsceneOrdinary');
   groups[tier].push(person.id);
   const taskIds=Object.values(state.tasks).filter(t=>t.actorRef.kind==='npc'&&t.actorRef.id===person.id&&!['completed','cancelled'].includes(t.status)).map(t=>t.id);

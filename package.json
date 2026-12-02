@@ -23,7 +23,7 @@
     "prompts:check": "vitest run src/tests/prompts.test.ts src/tests/prompt-runtime.test.ts src/tests/prompt-inspector.test.ts",
     "catalog:refresh": "node scripts/refresh-command-catalog.mjs",
     "catalog:check": "node scripts/refresh-command-catalog.mjs --check",
-    "prompts:budget": "node scripts/measure-variable-prompts.mjs"
+    "prompts:budget": "node scripts/measure-variable-prompts.mjs && node scripts/measure-system-flow.mjs"
   },
   "dependencies": {
     "jquery": "3.7.1",

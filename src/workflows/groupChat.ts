@@ -17,6 +17,7 @@ import { recentPhoneHistory } from '../prompts/phoneContext';
 import { responseCredentialCheck } from '../services/ai/credentials';
 import { AiClient } from '../services/ai/client';
 import { AiError } from '../services/ai/errors';
+import { isProtagonistOnly } from '../domain/systemFlow/publicity';
 import { modelJsonCandidates } from '../services/validation/embeddedJson';
 import { requestSnapshot } from '../services/ai/snapshot';
 import type { SaveRepository } from '../services/storage/saveRepository';
@@ -108,6 +109,7 @@ export async function sendGroupChat(
     const create = action.type === 'create';
     requireData(create ? !group : group && !group.playerLeft, 'PHONE_TARGET', '当前群聊已发生变化');
     const audience = groupAudience(group, action);
+    requireData(audience.every(id => !isProtagonistOnly(state.npc[id])), 'PHONE_TARGET', '仅主角可见的人物不会参加群聊');
     if ('invitees' in action)
       requireData(
         action.invitees.length >= (create ? 2 : 1) &&
@@ -172,6 +174,7 @@ export async function sendGroupChat(
       }
     }
     const difficulty = storyDifficulty(settings.prompts);
+    const identity = state.system?.templateId === 'doll' ? await readEffectivePrompt('phone.doll_chat') : '';
     const rules = await Promise.all(
       [
         'writing.intimacy_boundaries',
@@ -184,6 +187,7 @@ export async function sendGroupChat(
         invite
           ? '回答是否接受邀请：joined 或 refused，不带 text。'
           : '回复用 replied 和原文 text；也可 left 退群或 read_unanswered、later、unread（不带 text）。',
+        ...(identity.trim() ? [identity] : []),
         ...rules.filter(text => text.trim()),
       ].join('\n');
       return ask(
@@ -217,7 +221,8 @@ export async function sendGroupChat(
     } else if (action.type === 'message' && audience.length) {
       const recipients = new Set(audience);
       const plan = await ask(
-        '你是群聊调度。仅根据群内公开资料给出 JSON 数组 [{npcId,status}]。列出所有成员各一次，按发言顺序排列。status 为 reply、read_unanswered、later 或 unread。不得代写发言。',
+        '你是群聊调度。仅根据群内公开资料给出 JSON 数组 [{npcId,status}]。列出所有成员各一次，按发言顺序排列。status 为 reply、read_unanswered、later 或 unread。不得代写发言。' +
+          (identity.trim() ? identity : ''),
         { group: groupPublic, history: visibleHistory(group, audience) },
         (value) => readSchedule(value, recipients),
       );

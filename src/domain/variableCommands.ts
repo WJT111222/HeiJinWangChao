@@ -1,3 +1,4 @@
+import { isProtagonistOnly } from './systemFlow/publicity';
 import { z } from 'zod';
 import {
   ActorRefSchema,
@@ -209,6 +210,8 @@ export function applyVariableCommand(
     case 'UpdateNpc': {
       const npc = state.npc[command.npcId];
       requireData(npc, 'NOT_FOUND', 'NPC 不存在');
+      requireData(!isProtagonistOnly(npc) || command.changes.phoneContact === undefined,
+        'PHONE_TARGET', '仅主角可见的人物没有电话号码');
       if (command.affinityChange) {
         const old =
           npc.id === state.initialCompanionId && !npc.affinityConfirmed ? null : npc.affinity;

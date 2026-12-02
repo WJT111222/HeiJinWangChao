@@ -2,8 +2,12 @@ import { openingPopulation, scaleCountingRule } from '../domain/openingScale';
 import { EntityDependencyError } from '../domain/entityDependencyError';
 import { partitionMomentActions } from '../domain/momentActions';
 import { frozenChatContext, phoneContext } from './phoneContext';
-import { checkEntityCommands } from '../domain/entityCandidate';
+import { projectStoredEntities } from '../domain/entityCandidate';
 import { historyCatalogReason } from './historyCatalog';
+import { isProtagonistOnly } from '../domain/systemFlow/publicity';
+import { isAdultWoman } from '../domain/systemFlow/autonomous';
+import { systemFlags } from '../domain/systemFlow/rules';
+import { isSystemCommandType } from '../domain/systemFlow/protocol';
 import { storyEventIndex } from '../domain/events/narration';
 import { stageResults } from '../domain/events/stages';
 import { worldNpcAllowed, worldTaskNpcAllowed } from '../domain/npc/worldAccess';
@@ -178,9 +182,13 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     };
   }
   if (stage === 'variables' || stage === 'entities') {
-    const entities = stage === 'variables' && draft?.entities ? checkEntityCommands(state, draft, draft.entities.contactedNpcIds, draft.entities.result.commands) : state;
+    const entities = stage === 'variables' && draft?.entities ? projectStoredEntities(state, draft) : state;
     return {
       ...cityContext(entities, stage === 'entities' ? 'formal' : 'structural'),
+      ...(stage === 'variables' && state.system?.templateId === 'red' && !historicalPerspective(state, draft!)
+        && systemFlags(state.system, original.worldClock).canIssue ? {
+        SYSTEM_TASK_TARGET_IDS: Object.values(entities.npc).filter(isAdultWoman).map(npc => npc.id),
+      } : {}),
       ...(stage === 'variables' ? cityPlan('structural') : {}),
       ...(adventure && stage === 'entities' && input.mode === 'regular' ? {
         CITY_TIME_BASIS: { from:state.worldClock, requested:timePreflight(state,draft!.userInput).targetAt,
@@ -220,7 +228,11 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     if (original.openingTimePending && !selected)
       throw new AiError('time_data', undefined, { storyRule: 'opening_missing', fieldPath: 'worldClock' });
     const variablePending = Boolean(draft?.useVariableStage && draft.variables?.validation !== 'validated');
-    const worldVariables = variablePending ? undefined : draft!.variables;
+    const scene = variablePending ? undefined : draft!.variables;
+    // World reads the projected world effects (money, items, etc.) but not the protagonist's private system commands.
+    const worldVariables = scene && state.system ? {
+      ...scene, result: { ...scene.result, commands: scene.result.commands.filter(c => !isSystemCommandType(c.type)) },
+    } : scene;
     let projection: ReturnType<typeof projectTurnCandidates> | undefined;
     if (!variablePending || original.openingTimePending) {
       try {
@@ -231,6 +243,10 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       }
     }
     const temporary = projection?.state ?? state;
+    const entityCommands = projection?.entities?.commands;
+    const worldEntityCommands = temporary.system?.templateId === 'doll' && entityCommands
+      ? entityCommands.filter(command => !('npcId' in command && isProtagonistOnly(temporary.npc[command.npcId])))
+      : entityCommands;
     const historical = historicalPerspective(state, draft!);
     const moments = settings.phone?.momentsEnabled !== false && !historical;
     return {
@@ -258,7 +274,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       variablePending,
       PLAYER_ACTION: draft!.userInput,
       STORY_RESULT: { ...storyForSubsequentStages(draft!.story!), eventInteractions: draft!.story!.variableGuide.filter(guide=>guide.eventInteraction), eventNarrations: draft!.story!.variableGuide.filter(guide=>guide.eventNarration) },
-      ENTITY_CANDIDATE: draft!.entities && projection?.entities?.commands,
+      ENTITY_CANDIDATE: draft!.entities && worldEntityCommands,
       VARIABLE_RESULT: worldVariables,
       // 投影提供候选内容，不产生新的正式版本；模型的expectedRevision仍须使用正式基线。
       ...sharedContext({ ...temporary, revision: original.revision }, settings.memory.immediateWindowSize, draft!.userInput, input.mode === 'regular', {
@@ -309,7 +325,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       ...playerMoments,
       ...(moments ? {
         PHONE_MOMENTS: {
-          publishers: Object.values(temporary.npc).filter(npc => npc.phoneContact?.status === 'known').map(npc => npc.id),
+          publishers: Object.values(temporary.npc).filter(npc => !isProtagonistOnly(npc) && npc.phoneContact?.status === 'known').map(npc => npc.id),
           recent: [...(temporary.phone.moments ?? [])].reverse().sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
             .slice(0, 12).map(({ npcComments, ...post }) => ({ ...post, npcComments: npcComments.slice(-3) })),
         },

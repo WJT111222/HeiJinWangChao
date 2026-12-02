@@ -1,3 +1,7 @@
+import { dollCommand } from './systemFlow/dollCommands';
+import { isProtagonistOnly } from './systemFlow/publicity';
+import { systemCommandSchemas } from './systemFlow/schema';
+import { applySystemCommand, isSystemCommand, type SystemDeliveryCommand } from './systemFlow/rules';
 import { applyMomentCommand, MomentCommentInput, MomentLikeInput, MomentPublishInput, isMomentCommand, retainRecentMoments } from './phoneMoments';
 import { TopicInput, seedTopic } from './phoneTopic';
 import { HaremBackgroundCommandSchema, HaremCommandSchema } from './harem/schema';
@@ -60,6 +64,7 @@ export const DomainCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...base, type: z.literal('RegisterContact'), npcId: IdSchema, reason: TextSchema }),
   // Parse historical drafts/receipts, but never authorize a fresh deletion.
   ...variableCommandSchemas,
+  ...systemCommandSchemas,
   HaremCommandSchema,
   HaremBackgroundCommandSchema,
 ]);
@@ -99,7 +104,24 @@ function linkMortgages(s: GameState, commands: readonly DomainCommand[]) {
     if (property && debt && !debt.collateralAssetIds.includes(property.id)) debt.collateralAssetIds.push(property.id);
   }
 }
-function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedReceipts: ReadonlySet<string>, pendingSceneClock = false, worldStart?: string) {
+export function applySystemDelivery(state: GameState, command: SystemDeliveryCommand, turnId: string) {
+  const parsed = DomainCommandSchema.safeParse(command);
+  requireData(parsed.success && ['ReceiveIncome', 'AcquireItem', 'AcquireAsset'].includes(parsed.data.type),
+    'SYSTEM_DELIVERY', '系统发货数据无效');
+  apply(state, parsed.data, turnId, new Set());
+}
+
+function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedReceipts: ReadonlySet<string>, pendingSceneClock = false, worldStart?: string, systemBase?: GameState) {
+  if (s.system?.templateId === 'doll') {
+    const allowed = dollCommand(s, c, 'variables');
+    requireData(allowed, 'STAGE_PERMISSION', '仅主角可见的人物不能写入他人认知或独立更改所在位置');
+    c = allowed;
+  }
+  if (isSystemCommand(c)) {
+    requireData(systemBase?.system, 'STAGE_PERMISSION', '系统命令仅属于已绑定的主角与现场阶段');
+    applySystemCommand(s, c, turnId, applySystemDelivery, systemBase.worldClock, systemBase.system);
+    return;
+  }
   switch (c.type) {
     case 'ApplyHaremChanges': applyHarem(s,c,turnId,pendingSceneClock); break;
     case 'ApplyHaremBackground': applyHaremBackground(s,c,turnId); break;
@@ -163,6 +185,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
     case 'SchedulePhoneMessage': schedulePhone(s, c, turnId); break;
     case 'RegisterContact':
       requireData(s.npc[c.npcId], 'NOT_FOUND', '联系人不存在');
+      requireData(!isProtagonistOnly(s.npc[c.npcId]), 'PHONE_TARGET', '仅主角可见的人物不会登记为联系人');
       if (!s.contactNpcIds.includes(c.npcId)) s.contactNpcIds.push(c.npcId);
       break;
     case 'SetEquipment': s.protagonist.currentWear = c.equipment; break;
@@ -304,7 +327,8 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   commands: readonly DomainCommand[], now = new Date().toISOString(),
   sceneAuthority: ReadonlyMap<string,SceneIntervention> = new Map(),
   acknowledgedReceipts: ReadonlySet<string> = new Set(),
-  worldCommands: readonly DomainCommand[] = []): GameState {
+  worldCommands: readonly DomainCommand[] = [],
+  afterScene?: (projected: GameState) => void): GameState {
   const current = GameStateSchema.parse(state);
   requireData(!current.openingTimePending, 'OPENING_TIME', '开局时间待确认，不能将内部占位时钟用于命令执行');
   IdSchema.parse(turnId);
@@ -319,7 +343,10 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   });
   if (parsed.length > 0 && fresh.length === 0) return current;
   requireData(current.revision === expectedRevision, 'REVISION_CONFLICT', '存档版本已变化，请重新读取');
-  if (fresh.length === 0) return current;
+  if (fresh.length === 0) {
+    afterScene?.(current);
+    return current;
+  }
   // 事件清理在引用写入后执行。
   const cleanup = (c: DomainCommand) => c.type==='DeleteEvent';
   // Family references and timestamps use the final NPCs and clock of this batch.
@@ -327,8 +354,8 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   const household = fresh.filter(c => c.type === 'ApplyHaremChanges'), background = fresh.filter(c => c.type === 'ApplyHaremBackground');
   requireData(household.length <= 1 && background.length <= 1, 'HAREM_BATCH', '同一批次每个阶段只能提交一组家庭变更');
   const ordinary = new Set<DomainCommand>(fresh.filter(c => !cleanup(c) && c.type !== 'ApplyHaremChanges' && c.type !== 'ApplyHaremBackground'));
-  function execute(command: DomainCommand, worldStart?: string) {
-    try { apply(current, command, turnId, acknowledgedReceipts, false, worldStart); }
+  function execute(command: DomainCommand, worldStart?: string, systemBase?: GameState) {
+    try { apply(current, command, turnId, acknowledgedReceipts, false, worldStart, systemBase); }
     catch (error) {
       if (error instanceof DataError) throw new CommandDataError(error, parsed.indexOf(command), command.type);
       throw error;
@@ -336,10 +363,17 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
     current.appliedCommands.push({ turnId, commandId: command.commandId, fingerprint: fingerprint(command) });
   }
   const scene = parsed.slice(0, commands.length).filter(c => ordinary.has(c));
-  scene.forEach(c => execute(c));
+  scene.filter(c => !isSystemCommand(c)).forEach(c => execute(c));
+  // 发货和任务时间以本回合有效现场为准，开放标记仍来自请求时的正式快照。
+  scene.filter(isSystemCommand).forEach(c => execute(c, undefined, state));
+  afterScene?.(current);
   const world = parsed.slice(commands.length).filter(c => ordinary.has(c));
   // 排期须看到场外提示词使用的现场状态。仍在本次私有投影内，后续命令照原顺序校验和记账。
   if (world.some(c => c.type === 'SchedulePhoneMessage')) maintainSceneTransition(state, current, scene);
+  for (const command of parsed.slice(commands.length)) {
+    if (!dollCommand(current, command, 'world')) throw new CommandDataError(
+      new DataError('STAGE_PERMISSION', '场外不能更新仅主角可见的人物或将她写入其他人物与组织的认知'), parsed.indexOf(command), command.type);
+  }
   const ordinaryWorld = world.filter(c => !isMomentCommand(c.type));
   ordinaryWorld.filter(c => c.type !== 'SeedTopic').forEach(c => execute(c));
   ordinaryWorld.filter(c => c.type === 'SeedTopic').forEach(c => execute(c));

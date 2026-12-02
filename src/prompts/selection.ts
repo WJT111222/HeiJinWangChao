@@ -15,12 +15,19 @@ export function moduleActivation(module: PromptModule, input: SelectionInput) {
     return { status: 'not-applicable', reason: '参考/文档资源，永不注入' } as const;
   if (module.activation === 'creation-action')
     return { status: 'not-applicable', reason: '仅点击创角 AI 补全时使用' } as const;
+  if (module.activation === 'system-shop-action')
+    return { status: 'not-applicable', reason: '仅手动刷新绑定系统的商城时使用' } as const;
   if (module.activation === 'phone-action')
-    return { status: 'not-applicable', reason: '仅点击小黑书刷新时使用' } as const;
+    return { status: 'not-applicable', reason: module.templateId ? '仅对应系统的手机操作使用' : '仅点击小黑书刷新时使用' } as const;
   if (!module.applicableStages.includes(input.stage) || !module.modes.includes(input.mode))
     return { status: 'not-applicable', reason: '不适用当前阶段或回合模式' } as const;
   let enabled = false;
   let reason: string = module.activation;
+  if (module.activation === 'system-bound' || module.activation === 'system-template') {
+    const system = input.state?.system;
+    enabled = Boolean(system && (!module.templateId || module.templateId === system.templateId)) && !(input.stage === 'variables' && input.state && input.draft && historicalPerspective(input.state, input.draft));
+    reason = '当前存档已绑定系统，按回合与阶段加载';
+  }
   if (module.activation === 'adventure-mode') {
     enabled = input.state?.playMode?.kind === 'adventure';
     reason = '当前存档的冒险模式';

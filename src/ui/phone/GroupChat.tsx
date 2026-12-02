@@ -1,3 +1,4 @@
+import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
 import { Fragment, useState, useRef, useLayoutEffect } from 'react';
 import { groupLabel, groupTypes, type GroupAction, type GroupThread } from '../../domain/phoneGroup';
 import type { GameState } from '../../domain/state';
@@ -25,7 +26,7 @@ export function GroupInvitation({
   const sending = controls.chat.operation?.kind === 'invite' && controls.chat.operation.target === id;
   const disabled = controls.frozen || controls.inactive || controls.chat.busy || !controls.enabled;
   const people = Object.values(state.npc).filter(
-    (n) => n.phoneContact && n.phoneContact.status !== 'unknown' && !thread?.members.includes(n.id),
+    (n) => !isProtagonistOnly(n) && n.phoneContact && n.phoneContact.status !== 'unknown' && !thread?.members.includes(n.id),
   );
   async function submit() {
     const action: GroupAction = thread

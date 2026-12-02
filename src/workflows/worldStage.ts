@@ -11,7 +11,7 @@ import type { CredentialVault } from '../services/ai/credentials';
 import { AiError, safeAiError } from '../services/ai/errors';
 import { runStageRequest } from '../services/ai/runtime';
 import { requestSnapshot } from '../services/ai/snapshot';
-import { parseVariables } from '../services/validation/aiOutputs';
+import { revalidateVariables } from '../services/validation/aiOutputs';
 import { projectTurn } from '../domain/turnProjection';
 import { SettingsSchema } from '../ui/settings/model';
 import type { Settings } from '../ui/settings/model';
@@ -76,7 +76,7 @@ export class WorldStage {
       attempt.check();
       if (started.useEntityStage && !started.entities) throw new AiError('candidate_conflict');
       if (started.variables?.validation === 'validated')
-        parseVariables(JSON.stringify(started.variables.result), state, started);
+        revalidateVariables(state, started);
       const draft = await this.repository.saveDraft(started, current.draftRevision, attempt.signal, current, lease);
       attempt.check();
       input.onDraft?.(draft);

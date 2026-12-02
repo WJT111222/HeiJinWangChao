@@ -93,7 +93,7 @@ export function bookSources(state: GameState, instance: string | null) {
     };
   }
   const published = state.phone.topics
-    .filter((t) => Date.parse(t.expiresAt) > Date.parse(state.worldClock))
+    .filter(t => Date.parse(t.expiresAt) > Date.parse(state.worldClock))
     .reverse()
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const hot: BookSource[] = [];

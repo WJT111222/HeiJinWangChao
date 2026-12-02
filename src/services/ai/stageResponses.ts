@@ -1,5 +1,5 @@
 import { redactFeedbackCredentials } from '../feedback/textSafety';
-import { isBlackbookOperation, type BlackbookOperation } from './blackbookDiagnostic';
+import { isAuxiliaryModelOperation, type AuxiliaryModelOperation } from './blackbookDiagnostic';
 import { redactInspection } from './inspection';
 import { safeAiError } from './errors';
 import type { AiStage, AiTask, Protocol } from './configuration';
@@ -20,7 +20,7 @@ export function responseSize(record: StageResponse) {
     + (record.wireBody?.length ?? 0) + (record.normalized?.length ?? 0) + (record.diagnostics ? JSON.stringify(record.diagnostics).length : 0);
 }
 export interface StageResponse {
-  id: string; saveId: string; turnId?: string; storyRevision?: number; stage: AiTask | BlackbookOperation;
+  id: string; saveId: string; turnId?: string; storyRevision?: number; stage: AiTask | AuxiliaryModelOperation;
   memoryTask?: SummaryKind;
   memoryDiagnostic?: MemoryDiagnostic;
   /** Ledger join key used only in the local response cache. */
@@ -108,7 +108,7 @@ export class StageResponseStore {
     if (!current) return;
     const limits = responseLimitsFor(current.stage);
     const safe = { ...patch };
-    const redact = isBlackbookOperation(current.stage) ? safeBookResponseText : safeStreamResponseText;
+    const redact = isAuxiliaryModelOperation(current.stage) ? safeBookResponseText : safeStreamResponseText;
     for (const field of ['text', 'nativeReasoning', 'displayText', 'normalized'] as const) {
       if (patch[field] === undefined) continue;
       // Bound work before redaction; partial credentials at the clipped edge are also hidden.

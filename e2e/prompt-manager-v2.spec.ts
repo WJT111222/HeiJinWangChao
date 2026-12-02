@@ -13,9 +13,9 @@ async function manager(page: Page) {
   await page.getByRole('button', { name: '提示词管理', exact: true }).click();
 }
 
-async function seed(page: Page, appearance?: 'day') {
+async function seed(page: Page, appearance?: 'day', bindFirst = false) {
   await page.goto('/');
-  await page.evaluate(async (appearance) => {
+  await page.evaluate(async ({ appearance, bindFirst }) => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/domain/drafts.ts',
       '/src/ui/settings/model.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts'];
     const [{ SaveRepository }, { worldState }, { createTurnDraft }, { defaultSettings, settingsKey },
@@ -35,11 +35,16 @@ async function seed(page: Page, appearance?: 'day') {
       for (const saveId of ['save-a','save-b']) {
         const state = { ...worldState(), saveId };
         state.protagonist.name = '沈砚';
+        if (bindFirst && saveId === 'save-a') {
+          const modulePath = '/src/domain/systemFlow/templates.ts';
+          const { initializeSystem, createSystemConfig } = await import(modulePath);
+          state.system = initializeSystem(createSystemConfig('checkin'));
+        }
         await repo.create(state);
         await repo.saveDraft(createTurnDraft(saveId, state.revision, saveId + '-opening', 'opening', '', false, false, false), null);
       }
     } finally { repo.close(); }
-  }, appearance);
+  }, { appearance, bindFirst });
   await page.goto('/?prompt-manager-fixture=first#game/save-a');
 }
 
@@ -149,4 +154,34 @@ test('日间编辑器在窄视口中保持保存操作可见，长文可滚动',
   await expect(editor.getByRole('button', { name: '保存修改' })).toBeInViewport();
   await editor.getByRole('button', { name: '取消修改' }).click();
   expect(await page.evaluate(key => localStorage.getItem(key), store)).toBeNull();
+});
+
+test('绑定档商城刷新展示实际使用的完整组装，保存模块后原地更新，未绑定档没有该入口', async ({ page }) => {
+  test.setTimeout(120_000);
+  const requests: string[] = [];
+  await page.route('https://manager-v2.mock.invalid/**', route => {
+    requests.push(route.request().method());
+    return route.abort();
+  });
+  await seed(page, 'day', true);
+  await manager(page);
+  const assembly = page.getByRole('region', { name: '完整组装' });
+  const shop = assembly.getByRole('button', { name: '商城刷新', exact: true });
+  await shop.click();
+  const source = assembly.locator('[data-prompt-sources~="system_flow.shop_refresh"]');
+  await source.locator('summary').click();
+  await source.getByRole('button', { name: /^编辑/u }).click();
+  const editor = page.getByRole('dialog', { name: /^编辑提示词/u });
+  await editor.getByRole('textbox', { name: '自定义提示词正文' }).fill('货架只陈列纸质札记。');
+  await editor.getByRole('button', { name: '保存修改' }).click();
+  await assembly.getByRole('button', { name: '完整视图' }).click();
+  const full = assembly.getByLabel('完整组装全文');
+  await expect(full).toContainText('货架只陈列纸质札记。');
+  await expect(full).toContainText('打卡签到系统');
+  expect(requests).toEqual([]);
+  await page.goto('/?prompt-manager-fixture=second#game/save-b');
+  await manager(page);
+  await expect(assembly.getByRole('button', { name: '完整视图' })).toBeVisible({ timeout: 30_000 });
+  await expect(shop).toHaveCount(0);
+  expect(requests).toEqual([]);
 });

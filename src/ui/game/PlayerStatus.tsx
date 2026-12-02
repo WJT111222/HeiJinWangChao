@@ -1,7 +1,7 @@
 import { ImageAvatar } from '../images/ImageGallery';
 import type { GameState } from '../../domain/state';
 import { dateTime, money } from '../panels/playerView';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { SceneDetails } from './SceneDetails';
 
 // Numbers use the existing tabular monospace face; the CJK unit occupies a full em.
@@ -11,14 +11,15 @@ export function fundStyle(text: string, labelCharacters: number): CSSProperties 
 }
 
 // A read-only projection of the same save shown in the profile/economy dialogs.
-export function PlayerStatus({ state, equipment, onProfile, onEconomy, activePanel }: {
+export function PlayerStatus({ state, equipment, onProfile, onEconomy, activePanel, systemEntry }: {
   state: GameState; equipment: [string, string][]; onProfile: () => void; onEconomy: () => void;
-  activePanel?: string;
+  activePanel?: string; systemEntry?: ReactNode;
 }) {
   const hero = state.protagonist;
   const clock = state.openingTimePending ? '开局时间待确认' : dateTime(state.worldClock);
   const place = state.locations[hero.locationId]?.name || '地点未确认';
   return <aside className="player-status" aria-label="主角信息">
+    {systemEntry}
     <div className="status-identity">
       <span className="status-seal"><ImageAvatar kind="player" id={hero.id}>{Array.from(hero.name)[0] || '人'}</ImageAvatar></span>
       <div>

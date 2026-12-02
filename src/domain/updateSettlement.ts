@@ -12,7 +12,7 @@ export const SkippedUpdateSchema = z.strictObject({
   groupIndex: CountSchema,
   category: z.enum(['item', 'economy', 'person', 'task', 'event', 'world', 'state']),
   field: SettlementFieldSchema.optional(),
-  reason: z.enum(['syntax', 'schema', 'permission', 'reference', 'conflict', 'time', 'constraint', 'dependency']),
+  reason: z.enum(['syntax', 'schema', 'permission', 'reference', 'conflict', 'time', 'constraint', 'dependency', 'manual_restock', 'system_task_deadline']),
 });
 export type SkippedUpdate = z.infer<typeof SkippedUpdateSchema>;
 export const UpdateSettlementSchema = z.strictObject({
@@ -25,5 +25,6 @@ export const JournalSettlementSchema = z.strictObject({
   variables: UpdateSettlementSchema.optional(),
   world: UpdateSettlementSchema.optional(),
   deferred: CountSchema.optional(),
+  systemTaskIssues: z.array(z.strictObject({ taskId: IdSchema, message: z.string() })).optional(),
 });
 export const DeferredEventIdsSchema = z.array(IdSchema).refine(ids => ids.every((id, i) => i === 0 || ids[i - 1] < id));

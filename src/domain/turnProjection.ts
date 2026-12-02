@@ -1,3 +1,5 @@
+import { effectiveDollDraft } from './systemFlow/dollCommands';
+import { settleSystemSources } from './systemFlow/autonomous';
 import { applyMomentActions } from './momentActions';
 import { chatBase } from './phone';
 import { assertWorldEntityDependencies, effectiveEntityCandidate, markStoryPeople, sceneAndEntityCommands } from './entityCandidate';
@@ -5,7 +7,10 @@ import { storySceneAuthority, validateNarrationClock } from './events/narration'
 import { effectiveTurnClock, historicalPerspective, validateTimeCommands } from './timePreflight';
 import { eventInteractionCommands } from './events/interactions';
 import { openingTimeBase, openingTimeSelection, variablesChooseOpening } from './openingTime';
-import { commitCommands } from './commands';
+import { applySystemDelivery, commitCommands } from './commands';
+import { settleSystemTasks } from './systemFlow/rules';
+import { systemTaskVisits } from './systemFlow/visits';
+import { effectiveSystemSceneDraft } from './systemFlow/sceneCandidate';
 import type { DomainCommand } from './commands';
 import type { TurnDraft } from './drafts';
 import type { GameState } from './state';
@@ -69,6 +74,7 @@ export function projectTurn(state: GameState, draft: TurnDraft, worldCommands: r
 }
 
 export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldCommands: readonly DomainCommand[] = []) {
+  draft = effectiveSystemSceneDraft(state, effectiveDollDraft(state, draft));
   const validated = draft.variables?.validation === 'validated';
   const variables = draft.variables?.validation === 'validated' ? draft.variables.result.commands : [];
   const prepared = validated || draft.entities ? prepareVariableProjection(state,draft,variables)
@@ -77,10 +83,18 @@ export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldC
   const chat = chatBase(openingTimeBase(state, draft), draft.phoneFreeze ? draft.phonePending ?? [] : [], draft.turnId);
   const baseline = draft.momentPending?.length && draft.userInput && !historicalPerspective(state, draft)
     ? applyMomentActions(chat, draft.momentPending) : chat;
+  let systemTaskIssues: ReturnType<typeof settleSystemTasks> = [];
+  const settleAfterScene = baseline.system && !historicalPerspective(state, draft) ? (scene: GameState) => {
+    settleSystemSources(scene, baseline, draft.turnId, prepared.commands);
+    if (scene.system?.tasks.some(task => task.status === 'active')) {
+      const visits = systemTaskVisits(baseline, scene, prepared.commands);
+      systemTaskIssues = settleSystemTasks(scene, draft.turnId, applySystemDelivery, visits);
+    }
+  } : undefined;
   const projected = commitCommands(baseline, draft.turnId, state.revision,
     prepared.commands, state.updatedAt, validated ? storySceneAuthority(state,draft,variables) : undefined,
-    prepared.acknowledgedReceipts, worldCommands);
+    prepared.acknowledgedReceipts, worldCommands, settleAfterScene);
   if (draft.entities && prepared.entities && !historicalPerspective(state,draft)) markStoryPeople(projected, draft.entities.contactedNpcIds.filter(id => !prepared.entities?.removedIds.has(id)), prepared.entities.commands);
   if(validated) validateNarrationClock(state,draft,projected.worldClock);
-  return { state:projected, entities:prepared.entities };
+  return { state:projected, entities:prepared.entities, systemTaskIssues };
 }

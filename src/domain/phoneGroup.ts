@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { GameTimeSchema, IdSchema, IdsSchema, requireData } from './common';
+import { isProtagonistOnly } from './systemFlow/publicity';
 import type { GameState } from './state';
 
 export const groupTypes = ['家庭', '后宫', '工作', '自定义'] as const;
@@ -66,7 +67,7 @@ export function appendGroup(
   const audience = groupAudience(group, action);
   requireData(
     audience.length === row.audience.length &&
-      audience.every((id, i) => Object.hasOwn(npc, id) && id === row.audience[i]),
+      audience.every((id, i) => Object.hasOwn(npc, id) && !isProtagonistOnly(npc[id]) && id === row.audience[i]),
     'PHONE_CONFLICT',
     '群成员清单与操作不符',
   );

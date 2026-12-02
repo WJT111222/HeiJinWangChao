@@ -14,7 +14,7 @@ import { AiError, isContinuationDeliveryUnknown } from '../services/ai/errors';
 import { freeze, requestSnapshot } from '../services/ai/snapshot';
 import type { CompanionProfile } from '../services/local/companionProfile';
 import type { SaveRepository } from '../services/storage/saveRepository';
-import { parseVariables, revalidateWorld } from '../services/validation/aiOutputs';
+import { revalidateVariables, revalidateWorld } from '../services/validation/aiOutputs';
 import { requireOpeningSettlement } from '../services/validation/turnCommit';
 import { SettingsSchema } from '../ui/settings/model';
 import type { Settings } from '../ui/settings/model';
@@ -170,7 +170,7 @@ export class TurnCoordinator {
         if (storyReady() || draft.storyPartial)
           await this.repository.prepareWorldview(beforeConfiguration,true);
         // 复用之前的结果前重新执行安全验证，不只信任持久化的 validated 字样。
-        if (variableReady()) parseVariables(JSON.stringify(draft.variables!.result), state, draft);
+        if (variableReady()) revalidateVariables(state, draft);
         if (worldReady()) revalidateWorld(state, draft);
         const needed: AiStage[] = [];
         if (!storyReady()) needed.push('story');

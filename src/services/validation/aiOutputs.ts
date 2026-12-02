@@ -1,3 +1,5 @@
+import { effectiveSystemSceneDraft } from '../../domain/systemFlow/sceneCandidate';
+import { dollVariableResult, effectiveDollDraft } from '../../domain/systemFlow/dollCommands';
 import { readWorldResponse } from './worldResponse';
 import { unwrapCodeFence } from './codeFence';
 import { checkEntityCommands, effectiveEntityCandidate } from '../../domain/entityCandidate';
@@ -79,7 +81,7 @@ export async function parseEntities(text: string, state: GameState, draft: TurnD
   const ast = parseVariableText(envelope.text);
   if (!ast.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands' });
   const result = await validateEntityStatements(ast.value, state, draft, envelope.contactedNpcIds);
-  return { ...result, ...cityPlanFor(state, envelope.text), contactedNpcIds: envelope.contactedNpcIds };
+  return { ...dollVariableResult(state, result, 'entities'), ...cityPlanFor(state, envelope.text), contactedNpcIds: envelope.contactedNpcIds };
 }
 
 export async function validateEntityStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, contactedNpcIds: string[], declarations?: ReadonlySet<string>) {
@@ -106,7 +108,7 @@ export async function validateVariableStatements(ast: readonly ParsedVariableCom
   const compiled = await compileVariableCommands(ast, state, context);
   if (!compiled.ok) throw textExecutionError(compiled.error, 'mapping');
   if (sceneOnly || draft.requestedStages.includes('variables')) {
-    const allowed = new Set(commandsForPhase('scene', draft.turnKind));
+    const allowed = new Set(commandsForPhase('scene', draft.turnKind, false, Boolean(state.system)));
     for (const [index, command] of compiled.value.commands.entries())
       if (!allowed.has(command.type)) {
         const origin = compiled.value.origins[index];
@@ -257,6 +259,13 @@ export function parseVariables(text: string, state: GameState, draft: TurnDraft)
   } catch (error) { throw variableValidationError(error); }
   return checked.data;
 }
+export function revalidateVariables(state: GameState, input: TurnDraft) {
+  try {
+    const draft = effectiveSystemSceneDraft(state, effectiveDollDraft(state, input));
+    if (!draft.variables) throw new AiError('candidate_conflict');
+    return parseVariables(JSON.stringify(draft.variables.result), state, draft);
+  } catch (error) { throw variableValidationError(error); }
+}
 export function validateWorldCandidate(raw: unknown, state: GameState, draft: TurnDraft, allowDeferred = false, allowMoments = true) {
   try {
     const result = validateWorldOutput(raw, state, draft, allowDeferred, allowMoments);
@@ -270,8 +279,9 @@ export function validateWorldCandidate(raw: unknown, state: GameState, draft: Tu
   }
 }
 export function parseWorld(text: string, state: GameState, draft: TurnDraft) {
+  draft = effectiveDollDraft(state, draft);
   if (draft.variables?.validation === 'validated')
-    parseVariables(JSON.stringify(draft.variables.result), state, draft);
+    revalidateVariables(state, draft);
   const response = readWorldResponse(text);
   if (!response) throw worldValidationError(new AiError('invalid_json'));
   const { raw } = response;
@@ -280,6 +290,7 @@ export function parseWorld(text: string, state: GameState, draft: TurnDraft) {
   return validateWorldCandidate(raw, state, draft);
 }
 export function revalidateWorld(state: GameState, draft: TurnDraft) {
+  draft = effectiveDollDraft(state, draft);
   const { settlement, deferredEvents, ...commands } = draft.world!.result;
   const result = validateWorldCandidate(commands, state, draft, Boolean(deferredEvents));
   if (fingerprint(result.deferredEvents) !== fingerprint(deferredEvents))

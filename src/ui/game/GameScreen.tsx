@@ -7,7 +7,7 @@ import { continuationMinimum } from '../../domain/storyWriting';
 import { FeedbackCorrelation, linkMemoryFeedback } from '../../services/feedback/report';
 import { assistantView, bindTavernPage, enterTavernChat } from '../../presets/tavern/hostState';
 import { ScriptButtons } from '../settings/TavernAssistant';
-import { isBlackbookOperation } from '../../services/ai/blackbookDiagnostic';
+import { isAuxiliaryModelOperation } from '../../services/ai/blackbookDiagnostic';
 import { stageResponses } from '../../services/ai/stageResponses';
 import { MobileWorkflowDrawer } from './MobileWorkflowDrawer';
 import {MobileDiagnostics} from './MobileDiagnostics';
@@ -30,6 +30,8 @@ import type { MapUiState } from '../panels/mapView';
 import { MemoryPanel } from '../panels/MemoryPanel';
 import type { MemoryUiState } from '../panels/MemoryPanel';
 import { SettlementNotice } from './SettlementNotice';
+import { SystemFlowEntry, SystemFlowPanel, SystemTurnNotice, systemTurnNotices } from './SystemFlowPanel';
+import { useSystemShop } from './useSystemShop';
 import { TurnChanges } from './TurnChangesView';
 import { useTurnComparison } from './useTurnComparison';
 import { turnChangeBadges } from './turnChangeBadges';
@@ -169,7 +171,7 @@ export function GameScreen({
     if (panel !== '世界事件') archiveSelection.current[panel] = id;
     setArchiveTarget({panel,id}); setPanel(panel);
   };
-  const [panel, setPanel] = useState<PanelName | '人物档案' | '经济与资产' | '小剧场' | '手机'>();
+  const [panel, setPanel] = useState<PanelName | '人物档案' | '经济与资产' | '小剧场' | '手机' | '系统'>();
   useEffect(() => () => stageResponses.clearSave(state.saveId), [state.saveId]);
   const compactSidebars = useSyncExternalStore(subscribeSidebarSize, () => window.matchMedia(sidebarMedia).matches, () => false);
   const desktopSettings=!compactSidebars&&Boolean(renderSettings);
@@ -256,7 +258,7 @@ export function GameScreen({
     const entry = runtimeLogEvent(++runtimeLogId.current, stage, kind, failure, diagnosticScope, options);
     feedbackCorrelation.record(entry, state.saveId, turnId);
     setRuntimeLogs((current) => [...markRecoveredFailures(current, entry).slice(-49), entry]);
-    if (entry.kind === 'failed' && !isBlackbookOperation(stage)) setFailureSeq((current) => current + 1);
+    if (entry.kind === 'failed' && !isAuxiliaryModelOperation(stage)) setFailureSeq((current) => current + 1);
   }, [diagnosticScope, feedbackCorrelation, state.saveId, draft?.turnId]);
   useEffect(
     () => () => {
@@ -316,8 +318,9 @@ export function GameScreen({
     submitting || automatic.running || progress || storyRetry || entities.phase || variables.phase || world.phase,
   );
   const privateChat = usePrivateChat(repository, state, draft, instance ?? null, settings, onDraftSaved, reportRuntimeEvent);
-  const npcManagement = useNpcManagement(repository, state, draft, workflowBusy || privateChat.busy, onNpcManaged, instance);
-  const busy = workflowBusy || privateChat.busy || Boolean(npcManagement.pendingId);
+  const shop = useSystemShop(repository, state, draft, instance ?? null, settings, onNpcManaged, reportRuntimeEvent);
+  const npcManagement = useNpcManagement(repository, state, draft, workflowBusy || privateChat.busy || Boolean(shop.operation), onNpcManaged, instance);
+  const busy = workflowBusy || privateChat.busy || Boolean(npcManagement.pendingId) || Boolean(shop.operation);
   useEffect(() => { enterTavernChat(state.saveId, instance); }, [state.saveId, instance]);
   const recentActions = useRef<{ state: GameState; actions: Record<string, string> }>(undefined);
   useEffect(() => {
@@ -535,6 +538,7 @@ export function GameScreen({
   useEffect(() => {
     if (follow.current && reader.current) reader.current.scrollTop = reader.current.scrollHeight;
   }, [progress?.narrative, progress?.nativeReasoning, progress?.compatibilityReasoning, progress?.planning, progress?.readingPhase, draft?.storyRevision]);
+  const systemNotices = useMemo(() => state.system && systemTurnNotices(state.system.records), [state.system]);
   const view = useMemo(() => playerView(state, companionProfile, settings.memory.immediateWindowSize), [state, companionProfile, settings.memory.immediateWindowSize]);
   const showChanges=Boolean(view.journal.length)&&!workflowBusy&&!draft?.story&&(!draft||awaitingAction);
   const turnComparison=useTurnComparison(state,repository,showChanges);
@@ -619,7 +623,7 @@ export function GameScreen({
   const activePhase = automatic.running ? automatic.progress?.phase
     : progress?.phase || entities.phase || variables.phase || world.phase;
   // Hook 错误可能在其他入口恢复成功后仍保留；展示优先使用最新运行结果。
-  const latestResult = [...runtimeLogs].reverse().find((entry) => entry.stage !== 'memory' && !isBlackbookOperation(entry.stage) && entry.kind !== 'started');
+  const latestResult = [...runtimeLogs].reverse().find((entry) => entry.stage !== 'memory' && !isAuxiliaryModelOperation(entry.stage) && entry.kind !== 'started');
   const currentFailure = latestResult && latestResult.kind !== 'completed' ? latestResult : undefined;
   const hasWorkflowError = Boolean(failedStage || (workflowError && (!latestResult || currentFailure)));
   const errorStage = currentFailure?.stage
@@ -930,8 +934,10 @@ export function GameScreen({
                         onClearLogs={() => setRuntimeLogs([])}
                       />
   );
+  const systemEntry = state.system && <SystemFlowEntry system={state.system} clock={state.worldClock}
+    onOpen={() => outsideSettings(() => setPanel('系统'))} />;
   return (
-    <ImageScope key={JSON.stringify([state.saveId,state.createdAt,instance])} lib={repository.images} state={state} instance={instance}><main className="game-layout city-night" data-city={atmosphere.city} data-time={atmosphere.time} data-wx={atmosphere.weather}
+    <ImageScope key={JSON.stringify([state.saveId,state.createdAt,instance])} lib={repository.images} state={state} instance={instance}><main className="game-layout city-night" data-system-bound={state.system ? true : undefined} data-city={atmosphere.city} data-time={atmosphere.time} data-wx={atmosphere.weather}
       onKeyDown={event => {
         if (compactSidebars || desktopArchive || desktopSettings || theaterActive || event.nativeEvent.isComposing || event.repeat || (event.target as HTMLElement).closest('dialog, .archive')) return;
         if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey) {
@@ -945,8 +951,8 @@ export function GameScreen({
         }
       }}>
       <CityAtmosphere state={state} />
-      {compactSidebars?<MobileCityBar state={state} mini={mobileMini} onStatus={()=>setMobileStatusOpen(true)}/>:<CityBar state={state} phone={phoneButton(false)} actions={<MusicHeaderActions onSettings={onOpenSettings}/>} />}
-      {!compactSidebars&&<PlayerStatus state={state} equipment={equipment} activePanel={compactSidebars || desktopSettings || panel === '手机' ? undefined : panel} onProfile={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined); setPanel(desktopArchive === '人物档案' ? undefined : '人物档案'); })} onEconomy={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined);setPanel(desktopArchive === '经济与资产' ? undefined : '经济与资产'); })} />}
+      {compactSidebars?<MobileCityBar state={state} systemEntry={systemEntry} mini={mobileMini} onStatus={()=>setMobileStatusOpen(true)}/>:<CityBar state={state} phone={phoneButton(false)} actions={<MusicHeaderActions onSettings={onOpenSettings}/>} />}
+      {!compactSidebars&&<PlayerStatus state={state} systemEntry={systemEntry} equipment={equipment} activePanel={compactSidebars || desktopSettings || panel === '手机' ? undefined : panel} onProfile={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined); setPanel(desktopArchive === '人物档案' ? undefined : '人物档案'); })} onEconomy={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined);setPanel(desktopArchive === '经济与资产' ? undefined : '经济与资产'); })} />}
       <section inert={Boolean(desktopArchive || desktopSettings || theaterActive)} className="story-column" aria-label="剧情与行动">
         <div
           className={`reader ${!view.journal.length && !draft?.story && !streamingPreview && !storyRetryWait ? 'reader-empty' : ''}`}
@@ -981,6 +987,7 @@ export function GameScreen({
               <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
               <StoryReading narrative={entry.narrative} protagonistName={hero.name} />
               <SettlementNotice settlement={state.journal[index]?.settlement} />
+              {systemNotices && <SystemTurnNotice records={systemNotices.get(entry.turnId)} />}
               <ImageEntry kind="story" id={entry.turnId}/>
               {index===view.journal.length-1&&showChanges&&<TurnChanges state={state} comparison={turnComparison} mobile={compactSidebars} onOpen={openChange}/>}
             </article>
@@ -1280,7 +1287,10 @@ export function GameScreen({
           repository={repository.theaters} owner={{ saveId: state.saveId, createdAt: state.createdAt, instance: instance ?? null }} settings={settings}
           latest={{ turn: state.turnNumber, time: state.openingTimePending ? null : state.worldClock }} />
       </Dialog>}
-      {panel && panel !== '手机' && panel !== '小剧场' && !desktopArchive && !desktopSettings && (
+      {panel === '系统' && state.system && !desktopSettings && (
+        <SystemFlowPanel system={state.system} state={state} shop={shop} busy={busy} sceneEnabled={settings.runtime.useVariableStage} onClose={() => setPanel(undefined)} />
+      )}
+      {panel && panel !== '系统' && panel !== '手机' && panel !== '小剧场' && !desktopArchive && !desktopSettings && (
         <Dialog title={panel} mobileVariant="sheet" sheetFull seal={{NPC:'人',势力组织:'势',我的势力:'盟',地图:'图',物品栏:'物',世界事件:'事',历史时间轴:'史',记忆:'忆',后宫:'家',人物档案:'人',经济与资产:'财'}[panel]} eyebrow="WORLD · ARCHIVE" returnFocus={()=>changeOpener.current?.isConnected?changeOpener.current:mobileReturnFocus(panel==='人物档案'||panel==='经济与资产'?'hero':'world')} className={`mobile-archive ${panel === 'NPC' ? 'npc-dialog' : panel === '物品栏' ? 'inventory-dialog' : panel === '历史时间轴' ? 'history-dialog' : panel === '世界事件' ? 'world-events-dialog' : panel === '势力组织' ? 'organization-dialog' : panel === '我的势力' ? 'faction-dialog' : ''}`} onClose={() => { setPanel(undefined); setArchiveTarget(undefined); }}>
           {panel === '人物档案' ? (
             <>

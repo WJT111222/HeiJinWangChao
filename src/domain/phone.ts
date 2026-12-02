@@ -1,3 +1,4 @@
+import { isProtagonistOnly } from './systemFlow/publicity';
 import { GroupThread, appendGroup, groupIds } from './phoneGroup';
 import { MomentsSchema } from './phoneMoments';
 import { Topic, topicLimit } from './phoneTopic';
@@ -90,14 +91,14 @@ export function validPhone(state: Pick<GameState, 'phone' | 'npc'>) {
     Object.entries(state.phone.threads).every(
       ([id, t]) =>
         id === t.npcId &&
-        Object.hasOwn(state.npc, id) &&
+        Object.hasOwn(state.npc, id) && !isProtagonistOnly(state.npc[id]) &&
         t.messages.every(
           (m) =>
             unique(m.id) &&
             (!m.status || m.sender === 'protagonist') &&
             (m.source !== 'offscreen' || (m.sender === 'npc' && m.medium === 'text')),
         ),
-    ) && state.phone.scheduled.every((m) => Object.hasOwn(state.npc, m.npcId) && unique(m.messageId))
+    ) && state.phone.scheduled.every((m) => Object.hasOwn(state.npc, m.npcId) && !isProtagonistOnly(state.npc[m.npcId]) && unique(m.messageId))
   );
 }
 function findMessage(s: GameState, id: string) {
@@ -154,6 +155,7 @@ export function recordPhone(
   pendingClock: boolean,
 ) {
   requireData(Object.hasOwn(s.npc, npcId), 'NOT_FOUND', '消息引用的人物不存在');
+  requireData(!isProtagonistOnly(s.npc[npcId]), 'PHONE_TARGET', '仅主角可见的人物不会出现于手机消息');
   requireData(
     value.sender === 'protagonist' || !value.status,
     'PHONE_STATUS',
@@ -200,7 +202,7 @@ export function recordPhone(
 export function schedulePhone(s: GameState, value: z.infer<typeof ScheduledPhoneInput>, turnId: string) {
   const { messageId, npcId, dueAt, text } = value;
   requireData(
-    Object.hasOwn(s.npc, npcId) && !s.npc[npcId].onScene,
+    Object.hasOwn(s.npc, npcId) && !isProtagonistOnly(s.npc[npcId]) && !s.npc[npcId].onScene,
     'PHONE_TARGET',
     '场外来信须引用已离场人物',
   );

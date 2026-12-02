@@ -29,8 +29,12 @@ const ModuleSchema = z.strictObject({
     'adventure-mode',
     'creation-action',
     'phone-action',
+    'system-bound',
+    'system-template',
+    'system-shop-action',
     'never',
   ]),
+  templateId: z.enum(['clown', 'red', 'doll']).optional(),
   permanent: z.boolean(),
   configurable: z.boolean(),
   defaultOrder: z.number().int().nonnegative(),
@@ -63,6 +67,7 @@ const ModuleSchema = z.strictObject({
     'memory',
     'compatibility',
     'phone',
+    'system_flow',
     'planning',
     'documentation',
     'example',
@@ -157,11 +162,11 @@ export const PromptManifestSchema = z
             !module.reorderable,
           `${module.id} 非注入项不能具备运行配置`,
         );
-      } else if (module.activation === 'creation-action' || module.activation === 'phone-action') {
+      } else if (module.activation === 'creation-action' || module.activation === 'phone-action' || module.activation === 'system-shop-action') {
         const creation = module.activation === 'creation-action';
         check(
           module.kind === 'prompt' && module.messageRole === 'system' &&
-            module.category === (creation ? 'creation' : 'phone') && module.orderGroup === (creation ? 'creation' : 'shared') &&
+            module.category === (creation ? 'creation' : module.activation === 'system-shop-action' ? 'system_flow' : 'phone') && module.orderGroup === (creation ? 'creation' : 'shared') &&
             !module.applicableStages.length && !module.modes.length &&
             !module.configurable && !module.reorderable,
           `${module.id} 操作提示词只能由对应入口直接加载`,
@@ -175,6 +180,8 @@ export const PromptManifestSchema = z
           `${module.id} 运行作用域不完整`,
         );
       }
+      if (module.activation === 'system-template')
+        check(module.templateId && module.category === 'system_flow', module.id + ' 缺少所属系统模板');
       if (module.kind !== 'prompt')
         check(module.activation === 'never', `${module.id} 审核/参考资料不能注入`);
       if (module.activation === 'setting')

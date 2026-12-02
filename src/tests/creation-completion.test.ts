@@ -9,6 +9,7 @@ import { promptManifest } from '../prompts/manifest';
 import { readPromptResource } from '../prompts/loader';
 import { moduleActivation } from '../prompts/selection';
 import sourceLock from '../../prompts/sources.lock.json';
+import { createSystemConfig } from '../domain/systemFlow/templates';
 import { defaultSettings } from '../ui/settings/model';
 
 const validJob = {
@@ -183,4 +184,84 @@ it('只拆文字补全的外层围栏，保留段落，仍拒绝 JSON 与空结�
     await expect(run(input)).rejects.toMatchObject({code:'invalid_output'});
     expect(transport).toHaveBeenCalledTimes(1);
   }
+});
+
+describe('系统创角补全沿用已有独立请求', () => {
+  const config = createSystemConfig('faction');
+  const input: CreationCompletionInput = { kind: 'system', person, config, city: '北京', profession: '律师', background: '' };
+  it('同一次请求填写三层可编辑字段，模板身份、发货与数值范围由程序保留', async () => {
+    const fixture = setup(fence(JSON.stringify({
+      name: '春秤', personality: '谨慎的账房', restrictions: '只在主角心中说话',
+      taskRules: { preference: '经营旧书生意', maxActive: 2, penaltyEnabled: false }, rewardCaps: { money: 12500 },
+      pointSources: [{ kind: 'stat', statId: 'influence', unitsPerPoint: 3 }],
+      stats: [{ id: 'points', min: -999, max: 99999999, value: 17 }, { id: 'forged', value: 1 }],
+      templateId: 'checkin', shop: { products: ['未进货的商品'] },
+    })));
+    const result = await fixture.run(input);
+    expect(result).toMatchObject({ kind: 'system', config: {
+      ...config, name: '春秤', personality: '谨慎的账房', restrictions: '只在主角心中说话',
+      taskRules: { ...config.taskRules, preference: '经营旧书生意', maxActive: 2, penaltyEnabled: false },
+      rewardCaps: { ...config.rewardCaps, money: 12500 }, pointSources: [{ kind: 'stat', statId: 'influence', unitsPerPoint: 3 }],
+      stats: config.stats.map(stat => stat.id === 'points' ? { ...stat, value: 17 } : stat),
+    } });
+    expect(result.config).not.toHaveProperty('shop');
+    expect(fixture.transport).toHaveBeenCalledTimes(1);
+    expect(fixture.sent()).toMatchObject({ model: 'explicit-story', stream: false });
+    expect(JSON.parse(fixture.sent().messages[1].content)).toMatchObject({ person, config, city: '北京' });
+    expect(config).toEqual(createSystemConfig('faction'));
+  });
+  it('只补全人格时保留玩家尚未填完的系统名', async () => {
+    const fixture = setup(JSON.stringify({ personality: '新的系统人格' }));
+    await expect(fixture.run({ ...input, config: { ...config, name: '' } })).resolves.toMatchObject({
+      kind: 'system', config: { ...config, name: '', personality: '新的系统人格' },
+    });
+  });
+  it('空白自定义按一句话设想填写整套表单，只使用两个程序槽，不能借用灵偶', async () => {
+    const custom = createSystemConfig('custom');
+    const idea = '靠修书积累灵感，关注店员好感，每两天得积分。';
+    const sources = [{ kind: 'periodic', intervalHours: 48, points: 15 }, { kind: 'stat', statId: 'custom-2', unitsPerPoint: 4 },
+      { kind: 'affinity', threshold: 20, points: 3 }, { kind: 'affinity', threshold: 80, points: 12 }];
+    const fixture = setup(JSON.stringify({ name: '藏书阁', personality: '爱惜纸张', restrictions: '只提示宿主',
+      stats: [{ id: 'points', value: 27 }, { id: 'custom-2', name: '灵感', min: -3, max: 200, value: 8 },
+        { id: 'custom-1', name: '书缘', min: 3, max: 99 }, { id: 'unknown-slot', name: '自由变量', value: 99 }],
+      pointSources: sources, taskRules: { preference: '修书与寻访', penaltyEnabled: false }, rewardCaps: { money: 1000 },
+      specialFeatures: { doll: { name: '虚构能力', npcId: 'companion' } }, templateId: 'doll',
+    }));
+    const result = await fixture.run({ ...input, config: custom, idea });
+    expect(JSON.parse(fixture.sent().messages[1].content)).toMatchObject({ idea, customStatIds: ['custom-1', 'custom-2'] });
+    expect(fixture.transport).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ kind: 'system', config: {
+      name: '藏书阁', templateId: 'custom', personality: '爱惜纸张', restrictions: '只提示宿主', specialFeatures: {}, pointSources: sources,
+      stats: [{ ...custom.stats[0], value: 27 }, { id: 'custom-1', name: '书缘', min: 3, max: 99, value: 3 },
+        { id: 'custom-2', name: '灵感', min: -3, max: 200, value: 8 }],
+      taskRules: { preference: '修书与寻访', penaltyEnabled: false }, rewardCaps: { money: 1000 },
+    } });
+  });
+  it('灵偶补全名字、外貌、性格，模型不可指定她的 NPC ID、修改好感或创建自由数值', async () => {
+    const config = createSystemConfig('doll');
+    const fixture = setup(JSON.stringify({ specialFeatures: { doll: { name: '澄光', appearance: '浅蓝虚影', personality: '机敏好奇', npcId: 'companion' } },
+      stats: [{ id: 'dollAffinity', value: 100 }] }));
+    const result = await fixture.run({ ...input, config, idea: '创造一名活泼的向导。' });
+    expect(result.config?.specialFeatures).toEqual({ doll: { name: '澄光', appearance: '浅蓝虚影', personality: '机敏好奇' } });
+    expect(result.config?.stats).toEqual(config.stats);
+  });
+  it('小丑调整积分兑换比例仍保留消费关注度的模板规则', async () => {
+    const result = await setup(JSON.stringify({ pointSources: [{ kind: 'stat', statId: 'attention', unitsPerPoint: 12 }] }))
+      .run({ ...input, config: createSystemConfig('clown') });
+    expect(result.config?.pointSources).toEqual([{ kind: 'stat', statId: 'attention', unitsPerPoint: 12, consume: true }]);
+  });
+  it.each([
+    { taskRules: { maxActive: 1_000_000 } },
+    { stats: [{ id: 'points', value: -1 }] },
+    { pointSources: [{ kind: 'free-variable' }] },
+    { pointSources: [{ kind: 'periodic', intervalHours: 0, points: 100 }] },
+    { pointSources: [{ kind: 'affinity', threshold: 101, points: 1 }] },
+    { pointSources: [{ kind: 'stat', statId: 'points', unitsPerPoint: 1 }] },
+    { tasks: [{ id: 'extra' }] },
+  ])('无法执行的数值或程序未提供的规则不写进表单 %#', async patch => {
+    const fixture = setup(JSON.stringify(patch));
+    await expect(fixture.run(input)).rejects.toMatchObject({ code: 'invalid_output' });
+    expect(fixture.transport).toHaveBeenCalledTimes(1);
+    expect(config).toEqual(createSystemConfig('faction'));
+  });
 });

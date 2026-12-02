@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useDesktopFeedback } from '../Feedback';
 import { Dialog } from '../Dialog';
 import { MiniCreationTicket, FullCreationTicket, TemplateChips, CreationReviewCard } from './MobileCreation';
+import { CreationSystemPicker } from './CreationSystemPicker';
 import { CityCards, CityDetail, creationCityVisual } from './CityChoice';
 import { scaleKeys, scaleLabels } from '../../domain/openingScale';
 import { officialCityForCode } from '../../domain/openingCity';
@@ -545,6 +546,15 @@ export function CreationWizard({
                       onChange={() => change({ playMode: id })}/> {name}</span><small>{intro}</small></label>)}
                   {form.playMode === 'adventure' && <small>正式开局后可分别开关三个阶段。关闭「场外与网络」会暂停后台组织、任务和事件的自主更新。</small>}
                 </fieldset>
+                <CreationSystemPicker config={form.systemConfig} disabled={busy} idea={form.systemIdea ?? ''} onIdea={systemIdea => change({ systemIdea })}
+                  completion={statuses.system} onComplete={() => void generate('system')}
+                  onChange={systemConfig => {
+                    const next = { ...form };
+                    if (systemConfig?.templateId !== form.systemConfig?.templateId) delete next.systemIdea;
+                    if (systemConfig) next.systemConfig = systemConfig;
+                    else delete next.systemConfig;
+                    onChange(next);
+                  }} />
                 {form.playMode === 'adventure' && <fieldset className="creation-mode"><legend>初始世界规模</legend>
                   <p>填写首次建城的目标数量。留空由 AI 自主决定。</p>
                   <div className="creation-scale-fields">{scaleKeys.map(key => {
