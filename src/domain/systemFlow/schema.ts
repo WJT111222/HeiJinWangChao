@@ -2,9 +2,10 @@ import { z } from 'zod';
 import { CountSchema, GameTimeSchema, IdSchema, TextSchema } from '../common';
 import { ItemCategorySchema } from '../items/schema';
 
-export const systemTemplateIds = ['faction', 'checkin'] as const;
+export const systemTemplateIds = ['faction', 'checkin', 'clown', 'red', 'doll', 'custom'] as const;
 export type SystemTemplateId = typeof systemTemplateIds[number];
-export const systemPriceRanges = { faction: { min: 5, max: 120 }, checkin: { min: 2, max: 60 } } as const;
+export const systemPriceRanges = { faction: { min: 5, max: 120 }, checkin: { min: 2, max: 60 },
+  clown: { min: 3, max: 60 }, red: { min: 5, max: 80 }, doll: { min: 5, max: 80 }, custom: { min: 2, max: 100 } } as const;
 export const systemLimits = {
   points: 1_000_000, activeTasks: 20, intervalHours: 720,
   money: 100_000_000, items: 100, assets: 10,
@@ -15,7 +16,7 @@ const Stat = z.strictObject({
 }).refine(s => s.min <= s.value && s.value <= s.max);
 const Source = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('task') }), z.strictObject({ kind: z.literal('checkin') }),
-  z.strictObject({ kind: z.literal('stat'), statId: IdSchema, unitsPerPoint: z.int().positive() }),
+  z.strictObject({ kind: z.literal('stat'), statId: IdSchema, unitsPerPoint: z.int().positive(), consume: z.literal(true).optional() }),
   z.strictObject({ kind: z.literal('affinity'), threshold: z.number().min(-100).max(100), points: CountSchema }),
   z.strictObject({ kind: z.literal('periodic'), intervalHours: z.number().positive(), points: CountSchema }),
 ]);
@@ -30,7 +31,9 @@ export const SystemConfigSchema = z.strictObject({
   rewardCaps: z.strictObject({
     money: CountSchema.max(systemLimits.money), items: CountSchema.max(systemLimits.items), assets: CountSchema.max(systemLimits.assets),
   }),
-  specialFeatures: z.strictObject({}),
+  specialFeatures: z.strictObject({
+    doll: z.strictObject({ name: z.string(), appearance: z.string(), personality: z.string(), npcId: IdSchema.optional() }).optional(),
+  }),
 }).refine(config => {
   const points = config.stats.find(s => s.id === 'points');
   const ids = new Set(config.stats.map(s => s.id));
@@ -40,7 +43,9 @@ export const SystemConfigSchema = z.strictObject({
 }, '积分或换算配置无效');
 export type SystemConfig = z.infer<typeof SystemConfigSchema>;
 // An unfinished creation form may leave the name blank. The opening uses the template name in that case.
-export const SystemDraftConfigSchema = SystemConfigSchema.safeExtend({ name: z.string() });
+export const SystemDraftConfigSchema = SystemConfigSchema.safeExtend({
+  name: z.string(), stats: z.array(Stat.safeExtend({ name: z.string() })).min(1).max(3),
+});
 
 export const SystemDeliverySchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('money'), amount: CountSchema }),
@@ -61,6 +66,7 @@ export type SystemReward = z.infer<typeof RewardSchema>;
 export const SystemTaskProposalSchema = z.strictObject({
   id: IdSchema, kind: z.enum(['normal','checkin']), goal: TextSchema, condition: TextSchema,
   deadline: GameTimeSchema, startsAt: GameTimeSchema.optional(), locationId: IdSchema.optional(), reward: RewardSchema,
+  npcId: IdSchema.optional(), participantNpcIds: z.array(IdSchema).optional(),
 }).refine(t => t.kind !== 'checkin' || (!!t.locationId && !!t.startsAt && Date.parse(t.startsAt) <= Date.parse(t.deadline)), '签到需要地点和有效时段');
 export const SystemTaskSchema = SystemTaskProposalSchema.safeExtend({
   status: z.enum(['active','completed','failed']), issuedAt: GameTimeSchema,
@@ -70,12 +76,18 @@ const SystemRecord = z.strictObject({
   id: IdSchema, kind: z.enum(['issued','completed','failed','redeemed','restocked','stat']), at: GameTimeSchema,
   text: z.string(), turnId: IdSchema.optional(), operationId: IdSchema.optional(), productId: IdSchema.optional(),
   revision: CountSchema, afterTurnNumber: CountSchema, afterStoryTurnId: IdSchema.optional(),
+  source: z.enum(['affinity', 'periodic', 'decay', 'conversion']).optional(),
   openingDelivery: z.strictObject({ id: IdSchema, type: z.enum(['ReceiveIncome','AcquireItem','AcquireAsset']) }).optional(),
 });
 export const SystemStateSchema = SystemConfigSchema.safeExtend({
   tasks: z.array(SystemTaskSchema), lastIssuedAt: GameTimeSchema.optional(),
   shop: z.strictObject({ products: z.array(SystemProductSchema), lastStockAt: GameTimeSchema.optional() }),
   records: z.array(SystemRecord), conversionRemainders: z.record(IdSchema, CountSchema),
+  sourceProgress: z.strictObject({
+    affinity: z.record(IdSchema, z.array(z.number())).optional(),
+    periodic: z.record(z.string(), GameTimeSchema).optional(),
+    decayAt: GameTimeSchema.optional(),
+  }).optional(),
 }).refine(system => new Set(system.tasks.map(t => t.id)).size === system.tasks.length
   && new Set(system.shop.products.map(p => p.id)).size === system.shop.products.length, '系统任务或商品 ID 重复');
 export type SystemState = z.infer<typeof SystemStateSchema>;

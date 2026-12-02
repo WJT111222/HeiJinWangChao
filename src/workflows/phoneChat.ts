@@ -1,3 +1,4 @@
+import { isProtagonistOnly, mentionsProtagonistOnly } from '../domain/systemFlow/publicity';
 import { fingerprint } from '../domain/commands';
 import { requireData } from '../domain/common';
 import { ChatReply } from '../domain/phoneChat';
@@ -22,6 +23,10 @@ import { planRetry, waitForRetry } from './stageRetry';
 
 export function phonePersona(state: GameState, npcId: string) {
   const npc = state.npc[npcId];
+  const publicMemory = (memory: { text: string; source?: string; knowledgeSource?: string;
+    affectedEntityRefs?: GameState['memories']['short'][number]['affectedEntityRefs'] }) =>
+    !memory.affectedEntityRefs?.some(ref => ref.kind === 'npc' && isProtagonistOnly(state.npc[ref.id])) &&
+    !mentionsProtagonistOnly(state, memory.text, memory.source, memory.knowledgeSource);
   return {
     id: npc.id,
     name: npc.name,
@@ -36,10 +41,10 @@ export function phonePersona(state: GameState, npcId: string) {
     affinity: npc.affinity,
     health: npc.healthText,
     location: npc.locationId && state.locations[npc.locationId]?.name,
-    knowledge: npc.knownInformation,
-    memories: npc.memories.filter((m) => m.visibility !== 'internal').slice(-recentCount),
+    knowledge: npc.knownInformation.filter(publicMemory),
+    memories: npc.memories.filter((m) => m.visibility !== 'internal' && publicMemory(m)).slice(-recentCount),
     summaries: state.memories.npcSummaries[npcId]?.filter(
-      (m) => m.visibility !== 'internal' && m.npcProvenance?.sourceVisibility !== 'internal',
+      (m) => m.visibility !== 'internal' && m.npcProvenance?.sourceVisibility !== 'internal' && publicMemory(m),
     ),
     ...(npc.kind === 'special'
       ? { experience: npc.detailedBackground, habits: npc.habits, goals: npc.activeGoals }
@@ -62,6 +67,7 @@ export async function privateChatMessages(
     .map((m) => ({ sender: m.sender, text: m.text, at: m.at, status: m.chatOutcome ?? m.status }));
   const rules = await Promise.all(
     [
+      ...(state.system?.templateId === 'doll' ? ['phone.doll_chat'] : []),
       'writing.intimacy_boundaries',
       ...(difficulty === 'relaxed' ? [] : ['writing.difficulty_' + difficulty]),
     ].map(id => readEffectivePrompt(id)),
@@ -121,7 +127,7 @@ export async function sendPrivateChat(
         settings.runtime.phoneChat !== false &&
           text.trim() &&
           live.state.turnNumber > 0 &&
-          Object.hasOwn(live.state.npc, npcId) &&
+          Object.hasOwn(live.state.npc, npcId) && !isProtagonistOnly(live.state.npc[npcId]) &&
           live.state.npc[npcId].phoneContact?.status === 'known' &&
           (!live.draft || awaitingPlayerAction(live.state, live.draft)),
         'PHONE_TARGET',

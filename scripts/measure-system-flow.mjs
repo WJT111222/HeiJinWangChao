@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { log } from 'node:console';
 import { resolve } from 'node:path';
@@ -23,7 +24,9 @@ const baselineHashes = {
   "regular/world": "bc98746572c6a4a176d73d82d90084929d3ae29ce87d42afbe6a4b2bed1fc26c"
 };
 
-async function measure(root, withSystems) {
+const originalSystems = ['faction', 'checkin'];
+const allSystems = [...originalSystems, 'clown', 'red', 'doll', 'custom'];
+async function measure(root, systems = []) {
   const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   const results = new Map(), rows = [];
   try {
@@ -31,34 +34,54 @@ async function measure(root, withSystems) {
     const [{ composePrompt }, { talentPromptInput }, { estimateTokens }] = await Promise.all([
       load('prompts/composer'), load('tests/fixtures/talentPrompt'), load('prompts/statistics'),
     ]);
-    const templates = withSystems ? await load('domain/systemFlow/templates') : undefined;
+    const templates = systems.length ? await load('domain/systemFlow/templates') : undefined;
+    const doll = systems.includes('doll') ? await load('domain/systemFlow/doll') : undefined;
     for (const mode of modes) for (const stage of stages) {
       const input = talentPromptInput(stage, mode);
       const { messages } = await composePrompt(input, null);
       results.set(key(mode, stage), messages);
       if (!templates) continue;
-      const plain = content(messages);
-      for (const id of ['faction', 'checkin']) {
+      for (const id of systems) {
         const system = templates.initializeSystem(templates.createSystemConfig(id));
+        const state = globalThis.structuredClone(input.state);
+        state.system = system;
+        if (id === 'doll') doll.initializeSystemDoll(state);
+        // Keep the red sample's structured age and gender present in both halves.
+        let comparison = messages;
+        if (id === 'red') {
+          Object.assign(state.npc['npc-a'], { gender: 'female', age: 36 });
+          comparison = (await composePrompt({ ...input, state: { ...state, system: undefined } }, null)).messages;
+        }
+        const plain = content(comparison);
         if (mode === 'regular') {
           const now = input.state.worldClock;
           const task = { id: 'trial-task', kind: 'normal', goal: '交接业务材料', condition: '已当面交接', status: 'active',
             issuedAt: now, deadline: '2026-10-21T08:00:00+08:00', reward: { points: 10, deliveries: [] } };
           if (id === 'checkin') Object.assign(task, { kind: 'checkin', goal: '拜访办公室', condition: '在规定时段抵达',
             startsAt: '2026-10-20T08:00:00+08:00', locationId: input.state.protagonist.locationId });
+          if (id === 'red') task.npcId = 'npc-a';
           system.tasks.push(task);
           system.lastIssuedAt = now;
           system.shop.lastStockAt = now;
           system.records.push({ id: 'trial-log', kind: 'issued', at: now, text: '发布任务：' + task.goal,
             turnId: input.state.journal.at(-1).turnId, revision: 0, afterTurnNumber: 0 });
         }
-        const bound = await composePrompt({ ...input, state: { ...input.state, system } }, null);
-        const systemMessages = bound.messages.filter(m => m.content.startsWith('<SYSTEM_FLOW>\n'));
-        assert.equal(systemMessages.length, stage === 'story' || stage === 'variables' ? 1 : 0);
-        assert.ok(JSON.stringify(bound.messages.filter(m => !systemMessages.includes(m))) === JSON.stringify(messages), key(mode, stage) + ' 稳定消息有差异');
+        const bound = await composePrompt({ ...input, state }, null);
+        results.set(key(mode, stage) + '/' + id, bound.messages);
+        const systemIndexes = bound.messageSources.flatMap((sources, index) =>
+          sources.some(source => source.startsWith('system_flow.')) ? [index] : []);
+        const systemMessages = systemIndexes.map(index => bound.messages[index]);
+        const expected = (stage === 'story' || stage === 'variables' ? 1 : 0) +
+          (id === 'doll' || (['clown','red'].includes(id) && ['story','variables'].includes(stage)) ? 1 : 0);
+        assert.equal(systemMessages.length, expected);
         const full = content(bound.messages), delta = characters(full) - characters(plain);
-        assert.equal(delta, systemMessages.length ? characters(systemMessages[0].content) + 1 : 0);
-        rows.push({ mode, stage, template: id, unbound: characters(plain), bound: characters(full), delta,
+        if (id !== 'red' && id !== 'doll') {
+          const existing = bound.messages.filter((_m, index) => !systemIndexes.includes(index));
+          assert.ok(JSON.stringify(existing) === JSON.stringify(messages), key(mode, stage) + ' 稳定消息有差异');
+          assert.equal(delta, systemMessages.reduce((sum, message) => sum + characters(message.content) + 1, 0));
+        }
+        const moduleChars = systemMessages.reduce((sum, message) => sum + characters(message.content) + 1, 0);
+        rows.push({ mode, stage, template: id, unbound: characters(plain), bound: characters(full), delta, moduleChars,
           estimatedTokenDelta: estimateTokens(full).estimatedTokens - estimateTokens(plain).estimatedTokens });
       }
     }
@@ -66,15 +89,19 @@ async function measure(root, withSystems) {
   } finally { await server.close(); }
 }
 
-const current = await measure(resolve('.'), true);
-for (const [scenario, messages] of current.results) {
+const current = await measure(resolve('.'), allSystems);
+for (const scenario of Object.keys(baselineHashes)) {
+  const messages = current.results.get(scenario);
   const digest = createHash('sha256').update(JSON.stringify(messages)).digest('hex');
   assert.equal(digest, baselineHashes[scenario], scenario + ' 未绑定存档出站消息漂移');
 }
 if (process.argv[2]) {
-  const baseline = await measure(resolve(process.argv[2]), false);
-  for (const [scenario, messages] of current.results)
-    assert.ok(JSON.stringify(messages) === JSON.stringify(baseline.results.get(scenario)), scenario + ' 与基线消息有差异');
-  log('未绑定存档的八组完整出站消息与给定基线逐字相同。');
+  // Accept either pre-feature main or the first batch, whose original template requests are also comparable.
+  const root = resolve(process.argv[2]);
+  const firstBatch = existsSync(resolve(root, 'src/domain/systemFlow/templates.ts'));
+  const baseline = await measure(root, firstBatch ? originalSystems : []);
+  for (const [scenario, messages] of baseline.results)
+    assert.ok(JSON.stringify(messages) === JSON.stringify(current.results.get(scenario)), scenario + ' 与基线消息有差异');
+  log('与给定基线逐字比对通过，共 ' + baseline.results.size + ' 组完整出站消息。');
 }
 log(JSON.stringify(current.rows, null, 2));

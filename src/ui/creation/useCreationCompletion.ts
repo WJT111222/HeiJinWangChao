@@ -19,7 +19,7 @@ function inputFor(field: Field, form: Creation): CreationCompletionInput | undef
   const person = { name, age, gender };
   switch (field) {
     case 'system':
-      return form.systemConfig && { kind: field, person, config: form.systemConfig,
+      return form.systemConfig && { kind: field, person, config: form.systemConfig, ...(form.systemIdea?.trim() ? { idea: form.systemIdea } : {}),
         city: creationCityName(form), profession: professionName(form), background: form.background };
     case 'worldview':
       if (form.playMode !== 'adventure') return;

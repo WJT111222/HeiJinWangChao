@@ -1,3 +1,4 @@
+import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
 import type { GameState } from '../../domain/state';
 import { chinaCalendar } from '../../domain/openingTime';
 import { activeMembers } from '../../domain/harem/schema';
@@ -61,7 +62,7 @@ export function contactGroups(view: PlayerView) {
     其他: [],
   };
   for (const p of view.npc) {
-    if (p.phoneContact?.status !== 'known' && p.phoneContact?.status !== 'invalid') continue;
+    if (isProtagonistOnly(p) || (p.phoneContact?.status !== 'known' && p.phoneContact?.status !== 'invalid')) continue;
     const group = children.has(p.id)
       ? '家人'
       : harem.has(p.id)

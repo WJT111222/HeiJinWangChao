@@ -7,7 +7,7 @@ import type { GameState } from '../domain/state';
 import { readEffectivePrompt } from '../prompts/loader';
 import type { AiMessage } from '../services/ai/protocols';
 import { systemPriceRanges, SystemProductSchema, type SystemProduct } from '../domain/systemFlow/schema';
-import { checkShopView, systemShopBasis } from '../domain/systemFlow/shop';
+import { checkShopView, systemShopBasis, type ShopView } from '../domain/systemFlow/shop';
 import { AiClient } from '../services/ai/client';
 import { AiError } from '../services/ai/errors';
 import type { FailureDiagnostic } from '../services/ai/failureDiagnostic';
@@ -50,6 +50,14 @@ export function redeemSystemShop(repository: SaveRepository, guard: StageGuard, 
   return guard.run(basis.saveId, async attempt => {
     attempt.saving();
     return repository.updateSystemShop(basis, { kind: 'redeem', productId }, crypto.randomUUID());
+  });
+}
+
+export function convertSystemAttention(repository: SaveRepository, guard: StageGuard, input: ShopView) {
+  const basis = systemShopBasis(input);
+  return guard.run(basis.saveId, async attempt => {
+    attempt.saving();
+    return repository.updateSystemShop(basis, { kind: 'convertAttention' }, crypto.randomUUID());
   });
 }
 

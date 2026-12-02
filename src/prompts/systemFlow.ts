@@ -4,8 +4,10 @@ import { systemDeliveryFormat, systemPriceRanges } from '../domain/systemFlow/sc
 import type { ComposeInput } from './context';
 import { contextMessage } from './contextMessage';
 
+const taskPayload = (targetFields = '') =>
+  '{task:{id,kind:"normal"|"checkin",' + targetFields + 'goal,condition,deadline,reward:{points,deliveries:[]},startsAt?,locationId?}}';
 const textPaths = {
-  proposeTask: '{task:{id,kind:"normal"|"checkin",goal,condition,deadline,reward:{points,deliveries:[]},startsAt?,locationId?}}',
+  proposeTask: taskPayload(),
   resolveTask: '{taskId,outcome:"completed"|"failed"}',
   adjustStat: '{statId,delta,reason}',
   restockShop: '{products:[{id,name,description,price,delivery}]}',
@@ -16,7 +18,12 @@ export function systemFlowBlock(input: ComposeInput, rule: string): string {
   const system = state.system!; // selected exclusively by the system-bound manifest activation
   const { name, personality, restrictions, stats, pointSources, taskRules, rewardCaps } = system;
   const activeTasks = system.tasks.filter(task => task.status === 'active');
-  const data = { name, personality, restrictions, stats, activeTasks };
+  const doll = system.templateId === 'doll' ? system.specialFeatures.doll : undefined;
+  const person = doll?.npcId ? state.npc[doll.npcId] : undefined;
+  const data = { name, personality, restrictions, stats, activeTasks, ...(doll ? { doll: {
+    npcId: doll.npcId, name: person?.name ?? doll.name, appearance: person?.appearance ?? doll.appearance,
+    personality: person?.temperament ?? doll.personality, affinity: person?.affinity,
+  } } : {}) };
   let block: Record<string, unknown>;
   if (stage === 'story') {
     const lastTurn = state.journal.at(-1)?.turnId;
@@ -31,7 +38,9 @@ export function systemFlowBlock(input: ComposeInput, rule: string): string {
     const entries = Object.entries(textPaths).flatMap(([path, value]) => {
       if (path === 'proposeTask' && !canIssue || path === 'restockShop' && !needsStock ||
           path === 'adjustStat' && !stats.some(stat => stat.id !== 'points')) return [];
-      return [`set system.${path} = ${value}`];
+      const schema = path === 'proposeTask' && system.templateId === 'red'
+        ? taskPayload('npcId,participantNpcIds?,') : value;
+      return [`set system.${path} = ${schema}`];
     });
     block = {
       rule,

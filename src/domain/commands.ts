@@ -1,3 +1,5 @@
+import { dollCommand } from './systemFlow/dollCommands';
+import { isProtagonistOnly } from './systemFlow/publicity';
 import { systemCommandSchemas } from './systemFlow/schema';
 import { applySystemCommand, isSystemCommand, systemFlags, type SystemDeliveryCommand } from './systemFlow/rules';
 import { applyMomentCommand, MomentCommentInput, MomentLikeInput, MomentPublishInput, isMomentCommand, retainRecentMoments } from './phoneMoments';
@@ -110,6 +112,11 @@ export function applySystemDelivery(state: GameState, command: SystemDeliveryCom
 }
 
 function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedReceipts: ReadonlySet<string>, pendingSceneClock = false, worldStart?: string, systemBase?: GameState) {
+  if (s.system?.templateId === 'doll') {
+    const allowed = dollCommand(s, c, 'variables');
+    requireData(allowed, 'STAGE_PERMISSION', '仅主角可见的人物不能写入他人认知或独立更改所在位置');
+    c = allowed;
+  }
   if (isSystemCommand(c)) {
     requireData(systemBase?.system, 'STAGE_PERMISSION', '系统命令仅属于已绑定的主角与现场阶段');
     const gate = systemFlags(systemBase.system, systemBase.worldClock);
@@ -181,6 +188,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
     case 'SchedulePhoneMessage': schedulePhone(s, c, turnId); break;
     case 'RegisterContact':
       requireData(s.npc[c.npcId], 'NOT_FOUND', '联系人不存在');
+      requireData(!isProtagonistOnly(s.npc[c.npcId]), 'PHONE_TARGET', '仅主角可见的人物不会登记为联系人');
       if (!s.contactNpcIds.includes(c.npcId)) s.contactNpcIds.push(c.npcId);
       break;
     case 'SetEquipment': s.protagonist.currentWear = c.equipment; break;
@@ -365,6 +373,10 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   const world = parsed.slice(commands.length).filter(c => ordinary.has(c));
   // 排期须看到场外提示词使用的现场状态。仍在本次私有投影内，后续命令照原顺序校验和记账。
   if (world.some(c => c.type === 'SchedulePhoneMessage')) maintainSceneTransition(state, current, scene);
+  for (const command of parsed.slice(commands.length)) {
+    if (!dollCommand(current, command, 'world')) throw new CommandDataError(
+      new DataError('STAGE_PERMISSION', '场外不能更新仅主角可见的人物或将她写入其他人物与组织的认知'), parsed.indexOf(command), command.type);
+  }
   const ordinaryWorld = world.filter(c => !isMomentCommand(c.type));
   ordinaryWorld.filter(c => c.type !== 'SeedTopic').forEach(c => execute(c));
   ordinaryWorld.filter(c => c.type === 'SeedTopic').forEach(c => execute(c));

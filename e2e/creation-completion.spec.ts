@@ -1,5 +1,6 @@
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
+import type { Creation } from '../src/ui/creation/model';
 
 const url = 'https://creation-completion.mock.invalid/v1';
 const appearanceText = '身形高大，站姿挺拔。方形眼镜下目光专注，衣着素净，偏爱深色外套和轻便皮鞋。';
@@ -16,7 +17,7 @@ const person = (page:Page,label:string)=>page.getByLabel(label,{exact:true});
 const button = (page:Page,label:string)=>page.getByRole('button',{name:'AI补全'+label.replace('（可选）',''),exact:true});
 const next = (page:Page)=>page.getByRole('button',{name:/下一步/}).click();
 
-async function start(page:Page, fillBasics = true) {
+async function configure(page: Page) {
   await page.addInitScript((baseUrl)=>{
     const channel={id:'creation-story',name:'正文测试渠道',baseUrl,protocol:'openai',defaultModel:'wrong-default',
       parameters:{temperature:0.68,maxOutputTokens:9000},compatibility:{temperature:true,maxOutputTokens:true,jsonMode:true,cotMode:'confirmation',cotModels:[]}};
@@ -24,6 +25,10 @@ async function start(page:Page, fillBasics = true) {
       routes:{story:{channelId:channel.id,modelId:'story-creation-mock'},variables:{mode:'follow-story'},world:{mode:'follow-story'},memory:{mode:'follow-story'}}}));
     sessionStorage.setItem('heijin.credential.v1:'+channel.id,'fixture-browser-creation-key');
   },url);
+}
+
+async function start(page:Page, fillBasics = true) {
+  await configure(page);
   await page.goto('/');
   await page.getByRole('button',{name:/开始新游戏/}).click();
   if (fillBasics) {
@@ -351,15 +356,26 @@ test('规模改变时旧回包不覆盖新草稿，数量与原稿有差异时�
   expect(attempts).toBe(2);
 });
 
-test('第五步系统补全只写当前模板，修改数值时丢弃迟到回包，刷新保留手工设置', async ({page}) => {
-  await start(page, false);
-  await page.evaluate(async () => {
-    const path = '/src/ui/creation/model.ts', { newCreation, creationKey } = await import(path);
-    const form = newCreation();
-    localStorage.setItem(creationKey, JSON.stringify({ ...form, step: 5, customProfession: '修复师',
-      person: { ...form.person, name: '林禾', age: '28', gender: '女性' } }));
+async function openSystemStep(page: Page) {
+  await configure(page);
+  await page.addInitScript(() => {
+    // Seed the selected creation step once, before the app opens. Reload then reads the real edited draft.
+    if (sessionStorage.getItem('system-creation-seeded')) return;
+    sessionStorage.setItem('system-creation-seeded', '1');
+    const form: Creation = {
+      version: 1, saveId: 'creation-system-fixture', step: 5, worldClock: '2026-10-18T00:00:00.000Z',
+      person: { name: '林禾', age: '28', gender: '女性', appearance: '', personality: '' },
+      profession: 'custom', customProfession: '修复师', skills: '', city: 'chongqing', background: '',
+      hasCompanion: false, companion: { name: '', age: '', identity: '', appearance: '', personality: '',
+        skills: '', background: '', relationship: '' }, openingPreference: '',
+    };
+    localStorage.setItem('heijin.creation.v1', JSON.stringify(form));
   });
-  await page.goto('/#create'); await page.reload();
+  await page.goto('/#create');
+}
+
+test('第五步系统补全只写当前模板，修改数值时丢弃迟到回包，刷新保留手工设置', async ({page}) => {
+  await openSystemStep(page);
   const picker = page.getByRole('group', { name: '系统（可选）', exact: true });
   const expand = picker.getByText('编辑系统设定', { exact: true });
   const complete = button(page, '系统设定');
@@ -388,9 +404,52 @@ test('第五步系统补全只写当前模板，修改数值时丢弃迟到回�
   await complete.click();
   await expect(person(page, '系统名称')).toHaveValue('城市邮差');
   await expect(picker.getByRole('textbox', { name: '任务偏好', exact: true })).toHaveValue('在旧街区签到');
-  await page.reload();
-  await expect(picker.getByRole('radio', { name: '打卡签到系统' })).toBeChecked(); await expand.click();
+  await page.reload(); await expand.click();
+  await expect(picker.getByRole('radio', { name: '打卡签到系统' })).toBeChecked();
   await expect(points).toHaveValue('71');
   await expect(person(page, '系统名称')).toHaveValue('城市邮差');
   expect(calls).toBe(2);
+});
+
+test('一句话补全自定义规则，刷新可继续编辑，删除数值同时移除对应换算规则', async ({ page }) => {
+  await openSystemStep(page);
+  const picker = page.getByRole('group', { name: '系统（可选）', exact: true });
+  const expand = picker.getByText('编辑系统设定', { exact: true });
+  await picker.getByRole('radio', { name: '自定义系统', exact: true }).check();
+  await expand.click();
+  const idea = '靠修好旧书获得灵感，认识朋友加分，每两天收到奖励。';
+  await picker.getByRole('textbox', { name: '一句话设想', exact: true }).fill(idea);
+  let calls = 0;
+  await page.route(url + '/**', async route => {
+    calls++;
+    const body = route.request().postDataJSON(), request = JSON.parse(body.messages.at(-1).content);
+    expect(request).toMatchObject({ idea, config: { templateId: 'custom' }, customStatIds: ['custom-1', 'custom-2'] });
+    await route.fulfill({ json: reply(JSON.stringify({
+      name: '旧书馆', taskRules: { preference: '修复旧书' },
+      stats: [{ id: 'custom-1', name: '灵感', min: -10, max: 75, value: 12 },
+        { id: 'custom-2', name: '书缘', min: 0, max: 20, value: 7 }],
+      pointSources: [{ kind: 'affinity', threshold: 35, points: 2 }, { kind: 'periodic', intervalHours: 48, points: 8 },
+        { kind: 'stat', statId: 'custom-1', unitsPerPoint: 5 }],
+      specialFeatures: { doll: { name: '无权添加' } },
+    })) });
+  });
+  await button(page, '系统设定').click();
+  await expect(picker.getByRole('textbox', { name: '系统名称', exact: true })).toHaveValue('旧书馆');
+  await expect(picker.getByRole('button', { name: '添加自定义数值' })).toHaveCount(0);
+  await expect(picker.getByRole('spinbutton', { name: '自定义数值 1 初始值' })).toHaveValue('12');
+  await expect(picker.getByRole('spinbutton', { name: '发放间隔（游戏小时）' })).toHaveValue('48');
+  await expect(picker.getByRole('textbox', { name: '灵偶名字' })).toHaveCount(0);
+  await picker.getByRole('button', { name: '添加好感档位' }).click();
+  await expect(picker.getByRole('spinbutton', { name: '好感档位', exact: true })).toHaveCount(2);
+  await picker.getByRole('button', { name: '移除自定义数值 1' }).click();
+  await expect(picker.getByRole('checkbox', { name: '按灵感增长换算积分' })).toHaveCount(0);
+  await page.reload(); await expand.click();
+  await expect(picker.getByRole('textbox', { name: '一句话设想' })).toHaveValue(idea);
+  await expect(picker.getByRole('textbox', { name: '自定义数值 1 名称' })).toHaveValue('书缘');
+  await expect(picker.getByRole('spinbutton', { name: '每次发放积分' })).toHaveValue('8');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!).systemConfig);
+  expect(saved.stats.map((row: { id: string }) => row.id)).toEqual(['points', 'custom-2']);
+  expect(saved.pointSources.some((row: { kind: string }) => row.kind === 'stat')).toBe(false);
+  expect(saved.specialFeatures).toEqual({});
+  expect(calls).toBe(1);
 });

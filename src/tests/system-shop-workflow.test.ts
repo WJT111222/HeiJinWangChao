@@ -12,7 +12,7 @@ import { SaveRepository } from '../services/storage/saveRepository';
 import { runtimeLogEvent, runtimeLogResponseId } from '../ui/game/runtimeLog';
 import { defaultSettings } from '../ui/settings/model';
 import { StageGuard } from '../workflows/stageGuard';
-import { composeSystemShop, redeemSystemShop, refreshSystemShop } from '../workflows/systemShop';
+import { composeSystemShop, convertSystemAttention, redeemSystemShop, refreshSystemShop } from '../workflows/systemShop';
 import { purchase } from './fixtures/game';
 import { completeDraft, elapsedVariables, submission } from './fixtures/turn';
 import { worldState } from './fixtures/world';
@@ -147,4 +147,36 @@ it('undo restores the shelf, points and receipts at the preceding turn boundary,
   expect(undo.state.system).toEqual(first.state.system);
   expect(undo.state.items).toEqual(first.state.items);
   expect(undo.state.economy).toEqual(first.state.economy);
+});
+
+it('exchanges clown attention without a model call and restores the pre-turn balance on undo', async () => {
+  const previous = await input();
+  const clown = await SaveRepository.open('clown-shop', factory);
+  try {
+    const state = worldState();
+    state.system = initializeSystem(createSystemConfig('clown'));
+    state.system.stats.find(stat => stat.id === 'attention')!.value = 82;
+    await clown.create(state);
+    await clown.commitTurn(submission(await completeDraft(clown), ''));
+    const before = await clown.loadGame(state.saveId);
+    await clown.bindTurnAction(before.draft!, '在街口等待', true, true);
+    const draft = await completeDraft(clown, { variables: await elapsedVariables(clown, '等待', 60) });
+    await clown.commitTurn(submission(draft, ''));
+
+    const opening = await clown.loadGame(state.saveId);
+    const converted = await convertSystemAttention(clown, new StageGuard(), opening);
+    expect(converted.state.system!.stats.find(stat => stat.id === 'attention')!.value).toBe(2);
+    expect(systemPoints(converted.state.system!).value).toBe(38);
+    expect(converted.state.system!.records).toMatchObject([{ kind: 'stat', source: 'conversion', operationId: expect.any(String) }]);
+    expect(converted.state.worldClock).toBe(opening.state.worldClock);
+    await expect(convertSystemAttention(clown, new StageGuard(), opening)).rejects.toMatchObject({ code: 'DRAFT_CONFLICT' });
+    expect((await clown.load(state.saveId)).system).toEqual(converted.state.system);
+
+    const undone = await clown.undoTurn({ saveId: state.saveId, expectedRevision: converted.state.revision,
+      expectedDraft: converted.draft, operationId: 'undo-clown-conversion' });
+    expect(undone.state.system).toEqual(before.state.system);
+    expect((await input()).state).toEqual(previous.state);
+  } finally {
+    clown.close();
+  }
 });

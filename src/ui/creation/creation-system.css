@@ -65,3 +65,10 @@
 @media (max-width: 600px) {
   .creation-system-choices { grid-template-columns: 1fr; }
 }
+.creation-system-stat, .creation-system-tier {
+  display: grid;
+  gap: .45rem;
+}
+.creation-system-stat { grid-column: 1 / -1; }
+.creation-system-tier { grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); align-items: end; }
+.creation-system-sources > button, .creation-system-stat button, .creation-scale-fields > button { justify-self: start; }

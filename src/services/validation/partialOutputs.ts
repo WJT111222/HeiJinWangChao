@@ -1,3 +1,4 @@
+import { dollVariableResult, effectiveDollDraft } from '../../domain/systemFlow/dollCommands';
 import { InvalidClockCandidate, normalizeClockCandidate } from './clockCandidate';
 import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntityReason, rejectedEntityIds } from '../../domain/entityCandidate';
@@ -57,6 +58,7 @@ function worldUnit(
 }
 
 export async function parsePartialWorld(text: string, state: GameState, draft: TurnDraft, allowMoments = true) {
+  draft = effectiveDollDraft(state, draft);
   const response = readWorldResponse(text);
   if (!response) throw new AiError('invalid_output', undefined, { fieldPath: 'worldEnvelope.commandBlock' });
   const { raw, formatWarning } = response;
@@ -351,5 +353,5 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
       }
     }
   }
-  return verified;
+  return entityStage ? { ...verified, result: dollVariableResult(state, result, 'entities') } : verified;
 }

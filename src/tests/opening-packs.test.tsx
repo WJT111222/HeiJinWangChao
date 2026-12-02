@@ -5,6 +5,7 @@ import { OpeningPackStore, OpeningPackSchema, openingPackPrefix, openingSettings
 import { newCreation, selectProfession, CreationSchema, creationKey, createProfileSave, buildCreationState } from '../ui/creation/model';
 import { CreationWizard } from '../ui/creation/CreationWizard';
 import { readDocument, writeDocument } from '../services/local/documents';
+import { systemTemplateIds } from '../domain/systemFlow/schema';
 import { createSystemConfig, initializeSystem } from '../domain/systemFlow/templates';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { defaultSettings } from '../ui/settings/model';
@@ -153,14 +154,15 @@ it('冒险开局包保留手动零、较大目标和原稿，应用后必须重�
 });
 
 describe('创角草稿和开局包中的可选系统', () => {
-  it.each(['faction', 'checkin'] as const)('%s 配置读写及首次建档；创建后重试不能替换系统', async templateId => {
+  it.each(systemTemplateIds)('%s 配置读写及首次建档；创建后重试不能替换系统', async templateId => {
     const storage = new MemoryStorage(), store = new OpeningPackStore(storage), oldForm = packForm();
     expect(oldForm).not.toHaveProperty('systemConfig');
     expect(applyOpeningPack(store.save('旧版默认', oldForm))).not.toHaveProperty('systemConfig');
     const config = createSystemConfig(templateId);
     config.personality = '  偶尔用一句诗说话。\n保留这句设定。  ';
     config.rewardCaps.money = 1200;
-    const form = applyOpeningPack(store.save('我的系统', { ...oldForm, systemConfig: config }));
+    const form = applyOpeningPack(store.save('我的系统', { ...oldForm, systemConfig: config, systemIdea: '旧书修复' }));
+    expect(form.systemIdea).toBe('旧书修复');
     expect(form.systemConfig).toEqual(config);
     expect(form.systemConfig).not.toHaveProperty('tasks');
     writeDocument(storage, creationKey, CreationSchema, form);
@@ -169,12 +171,44 @@ describe('创角草稿和开局包中的可选系统', () => {
     const repo = await SaveRepository.open('creation-system-' + templateId, new IDBFactory());
     try {
       const state = await createProfileSave(repo, refreshed, defaultSettings());
-      expect(state.system).toEqual(initializeSystem(config));
+      const expected = initializeSystem(config);
+      if (templateId === 'doll') {
+        const id = state.system!.specialFeatures.doll!.npcId!;
+        expect(id).toBeTruthy();
+        expect(config.specialFeatures.doll).not.toHaveProperty('npcId');
+        expected.specialFeatures.doll!.npcId = id;
+        expect(state.npc[id]).toMatchObject({ name: config.specialFeatures.doll!.name, locationId: state.protagonist.locationId, protagonistOnly: true });
+      }
+      expect(state.system).toEqual(expected);
+      expect(state).not.toHaveProperty('systemIdea');
       expect((await createProfileSave(repo, refreshed, defaultSettings())).system).toEqual(state.system);
       await expect(createProfileSave(repo, { ...refreshed, systemConfig: undefined }, defaultSettings()))
         .rejects.toMatchObject({ code: 'CREATION_CONFLICT' });
       expect((await repo.load(refreshed.saveId)).system).toEqual(state.system);
     } finally { repo.close(); }
+  });
+  it('开局包恢复后用手填名字、外貌、性格建真 NPC；初始同伴及通讯录归属不变', () => {
+    const systemConfig = createSystemConfig('doll');
+    systemConfig.specialFeatures.doll = { name: '阿霁', appearance: '窗边漂浮的蓝影', personality: '爱讲城市典故' };
+    const form = applyOpeningPack(new OpeningPackStore(new MemoryStorage()).save('夜航', { ...packForm(), systemConfig }));
+    const state = buildCreationState(form, defaultSettings()), id = state.system!.specialFeatures.doll!.npcId!;
+    expect(state.npc[id]).toMatchObject({ name: '阿霁', appearance: '窗边漂浮的蓝影', temperament: '爱讲城市典故',
+      protagonistOnly: true, onScene: true, locationId: state.protagonist.locationId, affinity: 0, memories: [] });
+    expect(state.contactNpcIds).not.toContain(id);
+    expect(state.npc.companion.name).toBe(form.companion.name);
+    expect(state.system?.stats.map(stat => stat.id)).toEqual(['points']);
+    expect(form.systemConfig?.specialFeatures.doll).not.toHaveProperty('npcId');
+  });
+  it('开局包保留自定义数值 ID、数值范围、换算、好感级档和定时规则', () => {
+    const config = createSystemConfig('custom');
+    config.stats.push({ id: 'custom-2', name: '书缘', min: -5, max: 20, value: 7 });
+    config.pointSources = [{ kind: 'stat', statId: 'custom-2', unitsPerPoint: 3 },
+      { kind: 'periodic', intervalHours: 48, points: 1 }, { kind: 'affinity', threshold: 30, points: 1 }];
+    const form = applyOpeningPack(new OpeningPackStore(new MemoryStorage()).save('修书人', { ...packForm(), systemConfig: config }));
+    expect(form.systemConfig).toEqual(config);
+    const state = buildCreationState(form, defaultSettings());
+    expect(state.system).toEqual(initializeSystem(config));
+    expect(Object.values(state.npc).some(npc => npc.protagonistOnly)).toBe(false);
   });
   it('草稿可以暂时清空名称，开局存档沿用该模板名称；包不导入运行中的任务或库存', () => {
     const config = createSystemConfig('faction'), form = { ...packForm(), systemConfig: { ...config, name: '' } };

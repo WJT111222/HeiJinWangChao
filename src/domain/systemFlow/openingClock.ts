@@ -3,7 +3,8 @@ import type { SystemState } from './schema';
 
 type ShopRecord = SystemState['records'][number];
 function beforeOpening(record: ShopRecord, placeholder: string) {
-  return !!record.operationId && (record.kind === 'restocked' || record.kind === 'redeemed') && record.at === placeholder;
+  return !!record.operationId && (record.kind === 'restocked' || record.kind === 'redeemed' || record.source === 'conversion')
+    && record.at === placeholder;
 }
 
 /** Only these specific, already posted shop receipts may exist before an opening clock is chosen. */

@@ -30,9 +30,11 @@ const ModuleSchema = z.strictObject({
     'creation-action',
     'phone-action',
     'system-bound',
+    'system-template',
     'system-shop-action',
     'never',
   ]),
+  templateId: z.enum(['clown', 'red', 'doll']).optional(),
   permanent: z.boolean(),
   configurable: z.boolean(),
   defaultOrder: z.number().int().nonnegative(),
@@ -178,6 +180,8 @@ export const PromptManifestSchema = z
           `${module.id} 运行作用域不完整`,
         );
       }
+      if (module.activation === 'system-template')
+        check(module.templateId && module.category === 'system_flow', module.id + ' 缺少所属系统模板');
       if (module.kind !== 'prompt')
         check(module.activation === 'never', `${module.id} 审核/参考资料不能注入`);
       if (module.activation === 'setting')

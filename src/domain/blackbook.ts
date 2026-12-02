@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CountSchema, GameTimeSchema } from './common';
 import { isCustomCityId, openingCity, openingCityIdentity } from './openingCity';
 import { eventCacheVersion } from './phoneTopic';
+import { mentionsProtagonistOnly } from './systemFlow/publicity';
 import type { GameState } from './state';
 
 const text = z.string().min(1);
@@ -93,7 +94,8 @@ export function bookSources(state: GameState, instance: string | null) {
     };
   }
   const published = state.phone.topics
-    .filter((t) => Date.parse(t.expiresAt) > Date.parse(state.worldClock))
+    .filter(t => Date.parse(t.expiresAt) > Date.parse(state.worldClock) &&
+      !mentionsProtagonistOnly(state, t.title, t.summary))
     .reverse()
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const hot: BookSource[] = [];

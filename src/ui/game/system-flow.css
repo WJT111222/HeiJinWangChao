@@ -27,7 +27,7 @@ dialog.system-flow-dialog { width: min(36rem, calc(100vw - 2rem)); }
 .system-flow-content :is(ul,ol), .system-flow-notice ul { list-style: none; padding: 0; }
 .system-flow-content [role=tabpanel] { min-width: 0; }
 .system-balances { display: flex; align-items: baseline; gap: .5rem 2rem; flex-wrap: wrap; }
-.system-balances > div { display: flex; flex-direction: column-reverse; }
+.system-balances > div { display: flex; flex-direction: column-reverse; max-width: 100%; overflow-wrap: anywhere; }
 .system-balances dt, .system-flow-content small, .system-task dt, .system-record-list time { font-size: .78rem; color: var(--muted); }
 .system-balances dd { font: 600 1.5rem var(--font-title); color: var(--gold-hi); margin: 0; }
 .system-flow-tabs { display: flex; gap: .4rem; border-bottom: 1px solid var(--line-2); }
@@ -48,6 +48,9 @@ dialog.system-flow-dialog { width: min(36rem, calc(100vw - 2rem)); }
 .system-flow-content .empty { padding: 1.3rem .45rem; color: var(--muted); }
 .system-stock-tools, .system-exchange { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
 .system-stock-tools { margin-bottom: .65rem; }
+.system-attention-exchange { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; padding-bottom: .75rem; margin-bottom: .75rem; border-bottom: 1px solid var(--line); }
+.system-attention-exchange small { line-height: 1.5; }
+.system-attention-exchange button { min-height: 44px; }
 .system-flow-content .field-hint, .system-shop-result { margin: 0 0 .7rem; }
 .system-stock-tools button, .system-exchange button { min-height: 40px; }
 .system-exchange button:disabled { opacity: .6; }

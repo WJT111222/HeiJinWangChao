@@ -98,8 +98,10 @@ function moduleState(item: PromptModule, prompts: PromptSettings, presetOwnsWrit
   if (item.activation === 'memory-task') return { kind: 'ondemand', label: '记忆任务' };
   if (item.activation === 'protocol-compatibility') return { kind: 'ondemand', label: '兼容时' };
   if (item.activation === 'creation-action') return { kind: 'ondemand', label: '创角补全' };
+  if (item.activation === 'system-template') return { kind: 'ondemand', label: '选用该系统时' };
   if (item.activation === 'system-bound') return { kind: 'ondemand', label: '已绑定存档' };
   if (item.activation === 'system-shop-action') return { kind: 'ondemand', label: '刷新商城' };
+  if (item.activation === 'phone-action' && item.templateId) return { kind: 'ondemand', label: '灵偶档手机' };
   if (item.activation === 'phone-action') return { kind: 'ondemand', label: '手动刷新' };
   if (item.activation === 'never') return { kind: 'never', label: '不注入' };
   return { kind: 'always', label: '常驻' };
@@ -124,7 +126,8 @@ function usage(item: PromptModule) {
     'memory-task': '只在记忆维护任务里使用。',
     'protocol-compatibility': '模型协议需要兼容处理时才会带上。',
     'creation-action': '仅点击对应的创角 AI 补全按钮时使用。',
-    'phone-action': '仅点击小黑书刷新时使用。',
+    'phone-action': item.templateId ? '仅绑定灵偶的存档，在对应的手机操作中加载。' : '仅点击小黑书刷新时使用。',
+    'system-template': '仅在绑定对应系统模板的存档，按模块所属阶段加载。',
     'system-bound': '仅在已绑定系统的存档，按回合模式和当前阶段加载。',
     'system-shop-action': '仅在已绑定系统的存档，玩家点击刷新商品时加载。',
     never: '只是参考资料，不会发送给模型。',
@@ -637,7 +640,7 @@ export function PromptInspector({
             <p className="pm-chips">
               <span>{groupOf(module).label}</span>
               <span>{module.characters.toLocaleString()} 字</span>
-              <span>{module.applicableStages.map((value) => value === 'theater' ? '小剧场' : stageNames[value]).join(' / ') || (module.activation === 'creation-action' ? '创角' : module.activation === 'phone-action' ? '小黑书' : module.activation === 'system-shop-action' ? '系统商城' : '不注入')}</span>
+              <span>{module.applicableStages.map((value) => value === 'theater' ? '小剧场' : stageNames[value]).join(' / ') || (module.activation === 'creation-action' ? '创角' : module.activation === 'phone-action' ? (module.templateId ? '手机应用' : '小黑书') : module.activation === 'system-shop-action' ? '系统商城' : '不注入')}</span>
               <span>{currentState?.kind === 'switch' ? '可开关' : currentState?.label}</span>
             </p>
             {variable && (
@@ -726,7 +729,7 @@ export function PromptInspector({
                 </dd>
                 <dt>阶段 / 模式</dt>
                 <dd>
-                  {module.applicableStages.join('、') || (module.activation === 'creation-action' ? '创角' : module.activation === 'phone-action' ? '小黑书' : module.activation === 'system-shop-action' ? '系统商城' : '非注入')} /{' '}
+                  {module.applicableStages.join('、') || (module.activation === 'creation-action' ? '创角' : module.activation === 'phone-action' ? (module.templateId ? '手机应用' : '小黑书') : module.activation === 'system-shop-action' ? '系统商城' : '非注入')} /{' '}
                   {module.modes.join('、') || '非注入'}
                 </dd>
                 <dt>激活条件</dt>

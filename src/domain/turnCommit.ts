@@ -1,3 +1,4 @@
+import { effectiveDollDraft } from './systemFlow/dollCommands';
 import { allowedOffscreenCommand, commandsForPhase } from './stageCommands';
 import { hasVisibleNarrative } from './storyContent';
 import { validateStageSettlement } from './events/stages';
@@ -56,6 +57,7 @@ export function completeTurnDraft(draft: TurnDraft) {
 // 只读结算投影：保留草稿内可复用候选，但关闭阶段不应用其结果。
 // World 仍可复用原有合法 Variables 依赖；纯小说模式不应用任何下游候选。
 export function settlementDraft(draft: TurnDraft, state?: GameState): TurnDraft {
+  if (state) draft = effectiveDollDraft(state, draft);
   if (state && draft.useVariableStage) draft = effectiveShopDraft(state, draft);
   const useVariables = draft.useVariableStage;
   return TurnDraftSchema.parse({ ...draft,

@@ -1,24 +1,16 @@
-import { mkdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import type { Locator, Page, TestInfo } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import { waitForCommittedTurn } from './helpers/gameLayout';
-import { GameStateSchema } from '../src/domain/state';
-import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
+import { clock, cmd, configure, createBoundGame, mockSystemModel, nextTurn, shot, stages, state } from './helpers/systemFlow';
 
 type Template = 'faction' | 'checkin';
 const names = { faction: '黑道养成系统', checkin: '打卡签到系统' } as const;
-const stages = ['story', 'entities', 'variables', 'world'];
 const stock = { id: 'notebook', name: '线装笔记本', description: '夹页留着一张街区便笺，用来记下沿途的消息。', price: 5,
   delivery: { kind: 'item', name: '线装笔记本', quantity: 1, category: 'tool' } };
 const costlyStock = { ...stock, id: 'leather-bag', name: '皮革公文包', price: 60, description: '加固的内袋能放下整本账册。',
   delivery: { ...stock.delivery, name: '皮革公文包' } };
 const freshStock = { ...stock, id: 'pen', name: '黄铜钢笔', description: '小巧的钢笔，笔帽有些斑驳。',
   delivery: { ...stock.delivery, name: '黄铜钢笔' } };
-const clock = (minute: number) => `2026-11-08T09:${String(minute).padStart(2, '0')}:00+08:00`;
-const cmd = (path: string, value: unknown) => `set ${path} = ${JSON.stringify(value)}`;
-const commandBlock = (lines: string[]) => variableTextEnvelope('<命令>\n' + lines.join('\n') + '\n</命令>');
-
 function sceneCommands(template: Template, turn: number) {
   const end = turn === 4 ? 5 : turn;
   const lines = [cmd('worldClock', clock(end))];
@@ -41,130 +33,26 @@ function sceneCommands(template: Template, turn: number) {
   return lines;
 }
 
-async function mockModel(page: Page, template: Template) {
-  const calls: string[] = [];
-  const plan: { shopText?: string } = {};
-  const storyMessages: string[] = [];
+async function bind(page: Page, template: Template, info: TestInfo, evidence: boolean) {
+  const theme = template === 'faction' ? 'night' : 'day';
+  await configure(page, theme);
   const narratives = [
     '十一月八日上午九点，林舟穿过早市。只有她听见了那道声音，约定从此刻开始。',
     '林舟走进钟楼广场，和商户核对了街区的联络事项。钟面上的分针轻轻一动。',
     '路口又响起自行车的铃声。林舟停在钟楼下，把下一桩约定写在纸上。',
     '她留在广场等候迟到的商户，抬头时已经错过了花街的约定。',
   ];
-  await page.context().route('https://system-flow.mock.invalid/**', async route => {
-    const { messages, model } = route.request().postDataJSON() as { messages: { role: string; content: string }[]; model: string };
-    const shop = messages.some(message => message.role === 'system' && message.content.includes('系统商城进货'));
-    const stage = shop ? 'shop' : model;
-    calls.push(stage);
-    let text: string;
-    if (shop) {
-      expect(model).toBe('variables');
-      text = plan.shopText ?? '本次到货如下。\n```json\n' + JSON.stringify({ products: [freshStock] }) + '\n```\n已清点。';
-    } else if (stage === 'story') {
-      storyMessages.push(messages.map(m => m.content).join('\n'));
-      const n = storyMessages.length;
-      const guide = n === 1 ? [{ group: 'time', subjectHint: 'time:opening',
-        observedFact: { startAt: clock(0), endAt: clock(1) }, textEvidence: '上午九点' }] : [];
-      text = `<正文>${narratives[n - 1]}</正文><短期记忆>${narratives[n - 1]}</短期记忆><变量规划>${JSON.stringify(guide)}</变量规划>`;
-      await route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n' });
-      return;
-    } else if (stage === 'entities') {
-      const locations = storyMessages.length === 1
-        ? [cmd('locations[clock-plaza]', { name: '钟楼广场' }), cmd('locations[flower-gate]', { name: '花街门楼' })] : [];
-      text = '<接触者>[]</接触者>' + commandBlock(locations);
-    } else if (stage === 'variables') {
-      text = commandBlock(sceneCommands(template, storyMessages.length));
-    } else {
-      expect(stage).toBe('world');
-      text = JSON.stringify({ worldCommands: [], eventCommands: [], taskCommands: [], visibleHooks: [], unresolved: [] });
-    }
-    await route.fulfill({ json: { choices: [{ message: { content: text }, finish_reason: 'stop' }] } });
+  const model = await mockSystemModel(page, {
+    narrative: turn => narratives[turn - 1], scene: turn => sceneCommands(template, turn),
+    entities: turn => turn === 1 ? [cmd('locations[clock-plaza]', { name: '钟楼广场' }), cmd('locations[flower-gate]', { name: '花街门楼' })] : [],
+    shop: '本次到货如下。\n```json\n' + JSON.stringify({ products: [freshStock] }) + '\n```\n已清点。',
   });
-  return { calls, storyMessages, plan };
-}
-
-async function configure(page: Page, theme: 'day' | 'night') {
-  // Seed only the model and display settings on this origin before the first app boot.
-  await page.goto('/prompts/manifest.json');
-  await page.evaluate(async theme => {
-    const ai = '/src/services/ai/configuration.ts', key = '/src/services/ai/credentials.ts', ui = '/src/ui/settings/model.ts';
-    const [{ defaultAiConfig, newChannel, saveAiConfig }, { CredentialVault }, { defaultSettings, settingsKey }] =
-      await Promise.all([import(ai), import(key), import(ui)]);
-    const channel = newChannel('openai'), config = defaultAiConfig();
-    channel.baseUrl = 'https://system-flow.mock.invalid/v1';
-    config.channels = [channel];
-    config.routes.story = { channelId: channel.id, modelId: 'story' };
-    for (const stage of ['entities', 'variables', 'world'])
-      config.routes[stage] = { mode: 'independent', channelId: channel.id, modelId: stage };
-    saveAiConfig(localStorage, config);
-    new CredentialVault(sessionStorage, localStorage).set(channel.id, 'system-flow-mock');
-    const settings = defaultSettings();
-    settings.display.appearance = theme; settings.prompts.minNarrativeChars = 5; settings.prompts.actionOptions = false;
-    localStorage.setItem(settingsKey, JSON.stringify(settings));
-  }, theme);
-  await page.goto('/');
-  await page.getByRole('button', { name: /开始新游戏/ }).waitFor();
-  await expect(page.locator('html')).toHaveAttribute('data-appearance', theme);
-}
-
-async function shot(page: Page, info: TestInfo, theme: string, view: string, focus?: Locator) {
-  if (!process.env.SYSTEM_FLOW_SCREENSHOTS) return;
-  const directory = resolve(process.env.SYSTEM_FLOW_SCREENSHOTS);
-  await mkdir(directory, { recursive: true });
-  await page.evaluate(() => document.fonts.ready);
-  await page.mouse.move(0, 0);
-  const path = resolve(directory, `${info.project.name}-${theme}-${view}.png`);
-  await (focus ?? page).screenshot({ path, animations: 'disabled', scale: 'css' });
-  await info.attach(view, { path, contentType: 'image/png' });
-}
-
-async function bind(page: Page, template: Template, info: TestInfo, evidence: boolean) {
-  const theme = template === 'faction' ? 'night' : 'day';
-  await configure(page, theme);
-  const model = await mockModel(page, template);
-  await page.getByRole('button', { name: /开始新游戏/ }).click();
-  await page.getByLabel('姓名', { exact: true }).fill('林舟');
-  await page.getByLabel('年龄', { exact: true }).fill('30');
-  await page.getByRole('radio', { name: '女性', exact: true }).check();
-  await page.getByRole('button', { name: /下一步/ }).click();
-  await page.getByRole('button', { name: '专业与公共服务', exact: true }).click();
-  await page.getByRole('radio', { name: /^教师/ }).check();
-  await page.getByRole('button', { name: /下一步/ }).click();
-  await page.getByRole('button', { name: '跳过背景，继续' }).click();
-  await page.getByRole('button', { name: '跳过同伴，继续' }).click();
-  await expect(page.getByRole('radio', { name: '不绑定系统', exact: true })).toBeChecked();
-  const radio = page.getByRole('radio', { name: names[template], exact: true });
-  await radio.check();
-  const editor = page.getByText('编辑系统设定', { exact: true });
-  await editor.click();
-  await page.getByLabel('初始积分', { exact: true }).fill('30');
-  await page.getByLabel('发任务间隔（游戏小时）', { exact: true }).fill('0');
-  await editor.click();
-  if (evidence && process.env.SYSTEM_FLOW_SCREENSHOTS) {
-    await page.getByRole('group', { name: '系统（可选）', exact: true })
-      .evaluate(element => element.scrollIntoView({ block: 'center' }));
-    await shot(page, info, theme, 'creation');
-  }
-  await page.getByRole('button', { name: '确认并创建存档', exact: true }).click();
-  await waitForCommittedTurn(page, 1);
-  await expect(page.getByTestId('system-flow-entry')).toBeVisible();
+  await createBoundGame(page, names[template], async () => {
+    await page.getByLabel('初始积分', { exact: true }).fill('30');
+    await page.getByLabel('发任务间隔（游戏小时）', { exact: true }).fill('0');
+  }, evidence ? () => shot(page, info, theme, 'creation') : undefined);
   expect(model.calls).toEqual(stages);
   return model;
-}
-
-async function state(page: Page) {
-  const saved = await page.evaluate(async () => {
-    const path = '/src/services/storage/saveRepository.ts';
-    const { SaveRepository } = await import(path), repo = await SaveRepository.open();
-    try { return await repo.load(location.hash.slice('#game/'.length)); } finally { repo.close(); }
-  });
-  return GameStateSchema.parse(saved);
-}
-
-async function nextTurn(page: Page, number: number, action: string) {
-  await page.getByLabel('你的行动', { exact: true }).fill(action);
-  await page.getByRole('button', { name: '发送', exact: true }).click();
-  await waitForCommittedTurn(page, number);
 }
 
 test('绑定系统后从创角完成首回合，任务和商品同轮结算', { tag: '@core' }, async ({ page }, info) => {

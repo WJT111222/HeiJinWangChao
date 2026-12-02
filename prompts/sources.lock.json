@@ -2015,7 +2015,49 @@
     "creation/system.md": {
       "origin": "project",
       "sourcePath": "prompts/creation/system.md",
-      "sourceSha256": "a32b878659b2af91b472cbf7d51d7c6701c0d58a3142c4063e3aa764909f5a88",
+      "sourceSha256": "b4f9246252177440eaa040ffcaf3d9e51e96cd9a4624fa070a4b4467cb51a536",
+      "treatment": "verbatim"
+    },
+    "system_flow/clown.md": {
+      "origin": "project",
+      "sourcePath": "prompts/system_flow/clown.md",
+      "sourceSha256": "f1d12cf0fc4cf18cbd55bfb9a6431da70b387ddd579a14cbc157c2a4f10a971f",
+      "treatment": "verbatim"
+    },
+    "system_flow/red.md": {
+      "origin": "project",
+      "sourcePath": "prompts/system_flow/red.md",
+      "sourceSha256": "789eca5444094923be1621ea9b97057f5006a1acceac4fc01984777c00834806",
+      "treatment": "verbatim"
+    },
+    "system_flow/doll.md": {
+      "origin": "project",
+      "sourcePath": "prompts/system_flow/doll.md",
+      "sourceSha256": "6b84a052faacd7104df05c76e0d42352d174df92786f675871ffbb55afdf6281",
+      "treatment": "verbatim"
+    },
+    "system_flow/doll_entities.md": {
+      "origin": "project",
+      "sourcePath": "prompts/system_flow/doll_entities.md",
+      "sourceSha256": "ac562d913cd9979442280b85844481049a0f40e396f63af0564c761e228d0c91",
+      "treatment": "verbatim"
+    },
+    "system_flow/doll_world.md": {
+      "origin": "project",
+      "sourcePath": "prompts/system_flow/doll_world.md",
+      "sourceSha256": "a8496f5c8bacdc8f6bed49ec2d539938d1150f011c77548612d9a4302be5bfca",
+      "treatment": "verbatim"
+    },
+    "phone/doll_chat.md": {
+      "origin": "project",
+      "sourcePath": "prompts/phone/doll_chat.md",
+      "sourceSha256": "e30e6fe77cdcb1d8f4ea8f0c133de57be3c49bee7e7b8fb086d7ba4e39338ffd",
+      "treatment": "verbatim"
+    },
+    "phone/doll_blackbook.md": {
+      "origin": "project",
+      "sourcePath": "prompts/phone/doll_blackbook.md",
+      "sourceSha256": "221cf7244ee26e25633ae1c81ba92ae45bed420b7d78b05580ab6047528a797d",
       "treatment": "verbatim"
     }
   },

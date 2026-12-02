@@ -1,3 +1,4 @@
+import { initializeSystemDoll } from '../../domain/systemFlow/doll';
 import { SystemDraftConfigSchema } from '../../domain/systemFlow/schema';
 import { createSystemConfig, initializeSystem } from '../../domain/systemFlow/templates';
 import { OpeningScaleSchema } from '../../domain/openingScale';
@@ -38,6 +39,7 @@ export const CreationSchema = z.strictObject({
   version: z.literal(1),
   playMode: z.enum(['exploration', 'adventure']).optional(),
   systemConfig: SystemDraftConfigSchema.optional(),
+  systemIdea: z.string().optional(),
   cityWorldview: z.string().optional(),
   initialScale: OpeningScaleSchema.optional(),
   worldviewConfirmed: z.boolean().optional(),
@@ -264,11 +266,20 @@ export function buildCreationState(form: Creation, settings: Settings) {
     },
     companion,
   });
+  const config = form.systemConfig;
+  if (config) {
+    const template = createSystemConfig(config.templateId);
+    const doll = config.specialFeatures.doll;
+    state.system = initializeSystem({
+      ...config, name: config.name.trim() || template.name,
+      stats: config.stats.map((stat, i) => ({ ...stat, name: stat.name.trim() || (i ? `自定义数值 ${i}` : '积分') })),
+      specialFeatures: template.specialFeatures.doll && doll ? { doll: { name: doll.name.trim() || template.specialFeatures.doll.name,
+        appearance: doll.appearance, personality: doll.personality } } : {},
+    });
+    initializeSystemDoll(state);
+  }
   return GameStateSchema.parse({
     ...state,
-    ...(form.systemConfig ? { system: initializeSystem({ ...form.systemConfig,
-      name: form.systemConfig.name.trim() || createSystemConfig(form.systemConfig.templateId).name,
-    }) } : {}),
     playMode: form.playMode === 'adventure'
       ? { kind: 'adventure', cityWorldview: form.cityWorldview ?? '', ...(form.initialScale && Object.keys(form.initialScale).length ? { initialScale: form.initialScale } : {}) }
       : { kind: 'exploration' },

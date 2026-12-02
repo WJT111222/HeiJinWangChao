@@ -1,3 +1,4 @@
+import { dollVariableResult, effectiveDollDraft } from '../../domain/systemFlow/dollCommands';
 import { readWorldResponse } from './worldResponse';
 import { unwrapCodeFence } from './codeFence';
 import { checkEntityCommands, effectiveEntityCandidate } from '../../domain/entityCandidate';
@@ -78,7 +79,7 @@ export async function parseEntities(text: string, state: GameState, draft: TurnD
   const ast = parseVariableText(envelope.text);
   if (!ast.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands' });
   const result = await validateEntityStatements(ast.value, state, draft, envelope.contactedNpcIds);
-  return { ...result, ...cityPlanFor(state, envelope.text), contactedNpcIds: envelope.contactedNpcIds };
+  return { ...dollVariableResult(state, result, 'entities'), ...cityPlanFor(state, envelope.text), contactedNpcIds: envelope.contactedNpcIds };
 }
 
 export async function validateEntityStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, contactedNpcIds: string[], declarations?: ReadonlySet<string>) {
@@ -257,6 +258,7 @@ export function validateWorldCandidate(raw: unknown, state: GameState, draft: Tu
   }
 }
 export function parseWorld(text: string, state: GameState, draft: TurnDraft) {
+  draft = effectiveDollDraft(state, draft);
   if (draft.variables?.validation === 'validated')
     parseVariables(JSON.stringify(draft.variables.result), state, draft);
   const response = readWorldResponse(text);
@@ -267,6 +269,7 @@ export function parseWorld(text: string, state: GameState, draft: TurnDraft) {
   return validateWorldCandidate(raw, state, draft);
 }
 export function revalidateWorld(state: GameState, draft: TurnDraft) {
+  draft = effectiveDollDraft(state, draft);
   const { settlement, deferredEvents, ...commands } = draft.world!.result;
   const result = validateWorldCandidate(commands, state, draft, Boolean(deferredEvents));
   if (fingerprint(result.deferredEvents) !== fingerprint(deferredEvents))

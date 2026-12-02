@@ -7,11 +7,11 @@ import { CredentialVault } from '../../services/ai/credentials';
 import { AiError } from '../../services/ai/errors';
 import type { SaveRepository } from '../../services/storage/saveRepository';
 import { StageGuard } from '../../workflows/stageGuard';
-import { redeemSystemShop, refreshSystemShop, systemShopFailureResponse } from '../../workflows/systemShop';
+import { convertSystemAttention, redeemSystemShop, refreshSystemShop, systemShopFailureResponse } from '../../workflows/systemShop';
 import type { Settings } from '../settings/model';
 import type { RuntimeLogReporter } from './runtimeLog';
 
-type Operation = { kind: 'refresh' } | { kind: 'redeem'; productId: string };
+type Operation = { kind: 'refresh' } | { kind: 'convert' } | { kind: 'redeem'; productId: string };
 type ShopFeedback = { message: string; error?: boolean; raw?: { responseId?: string } };
 
 export function useSystemShop(
@@ -38,13 +38,14 @@ export function useSystemShop(
     setOperation(next);
     setFeedback(undefined);
     try {
-      const input = { state, draft, instance, settings, config: readAiConfig(localStorage), vault: new CredentialVault(sessionStorage, localStorage) };
-      const saved = next.kind === 'refresh'
-        ? await refreshSystemShop(repository, guard, input)
-        : await redeemSystemShop(repository, guard, input, next.productId);
+      const view = { state, draft, instance };
+      const saved = next.kind === 'convert'
+        ? await convertSystemAttention(repository, guard, view)
+        : await runShop(next, view, guard);
       if (guardRef.current !== guard || (saved.instance ?? null) !== instance) return;
       onSaved(saved);
-      setFeedback({ message: next.kind === 'refresh' ? '商品已刷新。' : '兑换成功，奖励已发放。' });
+      setFeedback({ message: next.kind === 'refresh' ? '商品已刷新。'
+        : next.kind === 'convert' ? '关注度已换成积分。' : '兑换成功，奖励已发放。' });
     } catch (failure) {
       if (guardRef.current !== guard) return;
       const refreshing = next.kind === 'refresh';
@@ -63,5 +64,11 @@ export function useSystemShop(
       }
     }
   }
-  return { operation, feedback, refresh: () => run({ kind: 'refresh' }), redeem: (productId: string) => run({ kind: 'redeem', productId }) };
+  function runShop(next: { kind: 'refresh' } | { kind: 'redeem'; productId: string }, view: { state: GameState; draft?: TurnDraft; instance: string | null }, guard: StageGuard) {
+    const input = { ...view, settings, config: readAiConfig(localStorage), vault: new CredentialVault(sessionStorage, localStorage) };
+    return next.kind === 'refresh' ? refreshSystemShop(repository, guard, input)
+      : redeemSystemShop(repository, guard, input, next.productId);
+  }
+  return { operation, feedback, refresh: () => run({ kind: 'refresh' }), redeem: (productId: string) => run({ kind: 'redeem', productId }),
+    convertAttention: () => run({ kind: 'convert' }) };
 }

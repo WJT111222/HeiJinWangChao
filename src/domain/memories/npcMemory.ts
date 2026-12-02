@@ -1,3 +1,4 @@
+import { privateNpcMemory } from '../systemFlow/publicity';
 import { readModelJson } from '../../services/validation/embeddedJson';
 import { z } from 'zod';
 import { DataError, GameTimeSchema, IdSchema, requireData, TextSchema } from '../common';
@@ -124,6 +125,8 @@ export function applyNpcSummary(state: GameState, input: NpcMemoryBatch, summari
     requireData(!allIds.includes(summary.id), 'NPC_MEMORY_CONFLICT', '整理结果已存在');
     const group = groups[index], label = labels[group.knowledgeKind];
     if (!summary.text.startsWith(label)) throw new MemoryValidationError('认知性质丢失', { reason: 'source_permission' });
+    if (privateNpcMemory(state, npc.id, summary))
+      throw new MemoryValidationError('摘要包含该人物无权获知的灵偶信息，已保留原始记忆', { reason: 'source_permission' });
     return { groupId: group.groupId, text: summary.text.slice(label.length) };
   });
   const expected = parseNpcSummary(JSON.stringify({ summaries: texts, unresolved: [], contradictions: [] }), batch, 'validate');

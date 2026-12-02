@@ -4,11 +4,13 @@ import type { DomainCommand } from '../commands';
 import { DataError, requireData } from '../common';
 import type { GameState } from '../state';
 import { hash53 } from '../worldbook/triggerSupport';
+import { checkRedParticipants, settleAttentionDecay } from './autonomous';
+import { addSystemRecord as addRecord, systemPoints } from './records';
 import type { SystemCommand, SystemDelivery, SystemProduct, SystemReward, SystemState, SystemTask } from './schema';
+export { systemPoints } from './records';
 
 export type SystemDeliveryCommand = Extract<DomainCommand, { type: 'ReceiveIncome' | 'AcquireItem' | 'AcquireAsset' }>;
 type Deliver = (state: GameState, command: SystemDeliveryCommand, turnId: string) => void;
-type RecordKind = SystemState['records'][number]['kind'];
 type GrantOrigin = { taskId: string } | { operationId: string; productId: string };
 const hour = 3_600_000;
 
@@ -30,17 +32,6 @@ function boundSystem(state: GameState) {
   requireData(state.system, 'SYSTEM_UNBOUND', '此存档没有绑定系统');
   return state.system;
 }
-export function systemPoints(system: SystemState) {
-  return system.stats.find(stat => stat.id === 'points')!;
-}
-
-function addRecord(state: GameState, kind: RecordKind, text: string,
-    origin: Pick<SystemState['records'][number], 'turnId' | 'operationId' | 'productId' | 'openingDelivery'>) {
-  const system = boundSystem(state);
-  system.records.push({ id: 'sys-log-' + (system.records.length + 1), at: state.worldClock, kind, text,
-    revision: state.revision, afterTurnNumber: state.turnNumber, ...origin });
-}
-
 function paysTaskPoints(system: SystemState, kind: SystemTask['kind']) {
   return system.pointSources.some(rule => rule.kind === 'task' || (rule.kind === 'checkin' && kind === 'checkin'));
 }
@@ -124,6 +115,7 @@ function resolve(state: GameState, task: SystemTask, outcome: 'completed' | 'fai
   const points = systemPoints(system);
   const previous = points.value;
   if (outcome === 'completed') {
+    checkRedParticipants(state, task);
     grant(state, { taskId: task.id }, task.reward.deliveries, turnId, '系统任务完成：' + task.goal, deliver);
     points.value = Math.min(points.max, points.value + task.reward.points);
   } else if (system.taskRules.penaltyEnabled) {
@@ -153,6 +145,32 @@ export function restockSystemShop(state: GameState, products: readonly SystemPro
   stock(state, products, { operationId, ...(turnId ? { turnId } : {}) });
 }
 
+export function attentionConversion(system: SystemState) {
+  if (system.templateId !== 'clown') return undefined;
+  const rate = system.pointSources.find(source => source.kind === 'stat' && source.statId === 'attention' && source.consume);
+  const stat = system.stats.find(s => s.id === 'attention');
+  if (!stat || rate?.kind !== 'stat') return undefined;
+  const points = systemPoints(system);
+  const convertible = Math.min(points.max - points.value, Math.floor((stat.value - stat.min) / rate.unitsPerPoint));
+  return { points: convertible, units: convertible * rate.unitsPerPoint, unitsPerPoint: rate.unitsPerPoint };
+}
+
+export function convertAttention(state: GameState, operationId: string) {
+  const system = boundSystem(state);
+  const old = system.records.find(r => r.operationId === operationId);
+  if (old) {
+    requireData(old.source === 'conversion', 'SYSTEM_CONFLICT', '此操作 ID 已经用于其他交易');
+    return;
+  }
+  const quote = attentionConversion(system);
+  requireData(quote && quote.points > 0, 'SYSTEM_POINTS', '当前没有可兑换的关注度，或积分已达到上限');
+  const stat = system.stats.find(s => s.id === 'attention')!;
+  stat.value -= quote.units;
+  systemPoints(system).value += quote.points;
+  addRecord(state, 'stat', `消耗 ${quote.units} 关注度兑换 ${quote.points} 积分，剩余关注度 ${stat.value}。`,
+    { source: 'conversion', operationId });
+}
+
 export function redeemSystemProduct(state: GameState, productId: string, operationId: string, deliver: Deliver) {
   const system = boundSystem(state);
   const old = system.records.find(r => r.operationId === operationId);
@@ -177,6 +195,7 @@ export function applySystemCommand(state: GameState, command: SystemCommand, tur
       const task = command.task;
       requireData(systemFlags(system, gateClock).canIssue, 'SYSTEM_ISSUE', '任务栏已满或尚未达到发任务间隔');
       requireData(!system.tasks.some(t => t.id === task.id), 'SYSTEM_TASK', '任务 ID 已存在');
+      checkRedParticipants(state, task);
       const reward = cappedReward(system, task.reward, task.kind);
       system.tasks.push({ ...task, status: 'active', reward, issuedAt: state.worldClock });
       system.lastIssuedAt = state.worldClock;
@@ -193,10 +212,11 @@ export function applySystemCommand(state: GameState, command: SystemCommand, tur
     case 'AdjustSystemStat': {
       const stat = system.stats.find(s => s.id === command.statId);
       requireData(stat && stat.id !== 'points', 'SYSTEM_STAT', '只能调整已配置的非积分数值，积分按来源结算');
+      if (stat.id === 'attention') settleAttentionDecay(state, gateClock, turnId);
       const previous = stat.value;
       stat.value = Math.max(stat.min, Math.min(stat.max, previous + command.delta));
       const conversion = system.pointSources.find(rule => rule.kind === 'stat' && rule.statId === stat.id);
-      if (conversion?.kind === 'stat' && stat.value > previous) {
+      if (conversion?.kind === 'stat' && !conversion.consume && stat.value > previous) {
         const remainder = Object.hasOwn(system.conversionRemainders, stat.id) ? system.conversionRemainders[stat.id] : 0;
         const units = remainder + (stat.value - previous);
         const points = systemPoints(system);

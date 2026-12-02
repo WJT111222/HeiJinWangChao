@@ -10,7 +10,10 @@ export function systemShopBasis({ state, draft, instance }: ShopView) {
     instance: instance ?? null, turnId: draft?.turnId, draftRevision: draft?.draftRevision };
 }
 export type SystemShopBasis = ReturnType<typeof systemShopBasis>;
-export type SystemShopAction = { kind: 'redeem'; productId: string } | { kind: 'restock'; products: SystemProduct[] };
+export type SystemShopAction =
+  | { kind: 'redeem'; productId: string }
+  | { kind: 'restock'; products: SystemProduct[] }
+  | { kind: 'convertAttention' };
 
 export function checkShopView(live: ShopView, basedOn: SystemShopBasis) {
   const current = systemShopBasis(live);

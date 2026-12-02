@@ -216,11 +216,46 @@ describe('系统创角补全沿用已有独立请求', () => {
       kind: 'system', config: { ...config, name: '', personality: '新的系统人格' },
     });
   });
+  it('空白自定义按一句话设想填写整套表单，只使用两个程序槽，不能借用灵偶', async () => {
+    const custom = createSystemConfig('custom');
+    const idea = '靠修书积累灵感，关注店员好感，每两天得积分。';
+    const sources = [{ kind: 'periodic', intervalHours: 48, points: 15 }, { kind: 'stat', statId: 'custom-2', unitsPerPoint: 4 },
+      { kind: 'affinity', threshold: 20, points: 3 }, { kind: 'affinity', threshold: 80, points: 12 }];
+    const fixture = setup(JSON.stringify({ name: '藏书阁', personality: '爱惜纸张', restrictions: '只提示宿主',
+      stats: [{ id: 'points', value: 27 }, { id: 'custom-2', name: '灵感', min: -3, max: 200, value: 8 },
+        { id: 'custom-1', name: '书缘', min: 3, max: 99 }, { id: 'unknown-slot', name: '自由变量', value: 99 }],
+      pointSources: sources, taskRules: { preference: '修书与寻访', penaltyEnabled: false }, rewardCaps: { money: 1000 },
+      specialFeatures: { doll: { name: '虚构能力', npcId: 'companion' } }, templateId: 'doll',
+    }));
+    const result = await fixture.run({ ...input, config: custom, idea });
+    expect(JSON.parse(fixture.sent().messages[1].content)).toMatchObject({ idea, customStatIds: ['custom-1', 'custom-2'] });
+    expect(fixture.transport).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ kind: 'system', config: {
+      name: '藏书阁', templateId: 'custom', personality: '爱惜纸张', restrictions: '只提示宿主', specialFeatures: {}, pointSources: sources,
+      stats: [{ ...custom.stats[0], value: 27 }, { id: 'custom-1', name: '书缘', min: 3, max: 99, value: 3 },
+        { id: 'custom-2', name: '灵感', min: -3, max: 200, value: 8 }],
+      taskRules: { preference: '修书与寻访', penaltyEnabled: false }, rewardCaps: { money: 1000 },
+    } });
+  });
+  it('灵偶补全名字、外貌、性格，模型不可指定她的 NPC ID、修改好感或创建自由数值', async () => {
+    const config = createSystemConfig('doll');
+    const fixture = setup(JSON.stringify({ specialFeatures: { doll: { name: '澄光', appearance: '浅蓝虚影', personality: '机敏好奇', npcId: 'companion' } },
+      stats: [{ id: 'dollAffinity', value: 100 }] }));
+    const result = await fixture.run({ ...input, config, idea: '创造一名活泼的向导。' });
+    expect(result.config?.specialFeatures).toEqual({ doll: { name: '澄光', appearance: '浅蓝虚影', personality: '机敏好奇' } });
+    expect(result.config?.stats).toEqual(config.stats);
+  });
+  it('小丑调整积分兑换比例仍保留消费关注度的模板规则', async () => {
+    const result = await setup(JSON.stringify({ pointSources: [{ kind: 'stat', statId: 'attention', unitsPerPoint: 12 }] }))
+      .run({ ...input, config: createSystemConfig('clown') });
+    expect(result.config?.pointSources).toEqual([{ kind: 'stat', statId: 'attention', unitsPerPoint: 12, consume: true }]);
+  });
   it.each([
     { taskRules: { maxActive: 1_000_000 } },
     { stats: [{ id: 'points', value: -1 }] },
     { pointSources: [{ kind: 'free-variable' }] },
-    { pointSources: [{ kind: 'periodic', intervalHours: 1, points: 100 }] },
+    { pointSources: [{ kind: 'periodic', intervalHours: 0, points: 100 }] },
+    { pointSources: [{ kind: 'affinity', threshold: 101, points: 1 }] },
     { pointSources: [{ kind: 'stat', statId: 'points', unitsPerPoint: 1 }] },
     { tasks: [{ id: 'extra' }] },
   ])('无法执行的数值或程序未提供的规则不写进表单 %#', async patch => {

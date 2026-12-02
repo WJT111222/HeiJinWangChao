@@ -1,3 +1,4 @@
+import { customStatIds } from '../../domain/systemFlow/configEditing';
 import { systemLimits, type SystemConfig } from '../../domain/systemFlow/schema';
 import { scaleCountingRule, type OpeningScale } from '../../domain/openingScale';
 import { officialIds } from '../../domain/worldbook/mainWorldbook';
@@ -13,7 +14,7 @@ import { AiError } from './errors';
 import { channelSnapshot, resolveModelRoute } from './snapshot';
 
 export type CreationCompletionInput = { person: Readonly<{ name: string; age: string; gender: string }> } & (
-  | { kind: 'system'; config: SystemConfig; city: string; profession: string; background: string }
+  | { kind: 'system'; idea?: string; config: SystemConfig; city: string; profession: string; background: string }
   | { kind: 'appearance'; appearance: string }
   | { kind: 'personality'; personality: string }
   | { kind: 'background'; background: string; profession: string; personality: string }
@@ -79,7 +80,7 @@ export async function completeCreation(
   const foundation = view ? { official: await Promise.all(officialIds.filter(id => view.official[id]).map(id => readEffectivePrompt(id, view.officialOverrides ?? {}))), books: view.books } : undefined;
   if (options.signal.aborted) throw new AiError('cancelled');
   const payload = kind === 'city' ? fields : { person, ...fields, foundation,
-    ...(kind === 'system' ? { limits: systemLimits } : {}),
+    ...(input.kind === 'system' ? { limits: systemLimits, ...(input.config.templateId === 'custom' ? { customStatIds } : {}) } : {}),
     ...(kind === 'worldview' ? { initialScale: input.initialScale ?? {}, scaleCountingRule } : {}) };
   const response = await client.generate(snapshot, [
     ...(prompt.trim() ? [{ role: 'system' as const, content: prompt }] : []),

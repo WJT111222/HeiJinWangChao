@@ -1,7 +1,8 @@
 import { databaseErrorDetails, type SaveDatabaseUpgradeDiagnostic, type UpgradeProgress } from './saveDatabaseOpen';
-import { redeemSystemProduct, restockSystemShop } from '../../domain/systemFlow/rules';
+import { convertAttention, redeemSystemProduct, restockSystemShop } from '../../domain/systemFlow/rules';
 import { checkShopView, type SystemShopBasis, type SystemShopAction } from '../../domain/systemFlow/shop';
 import { applySystemDelivery } from '../../domain/commands';
+import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
 import { assertSaveBindings } from '../../domain/playMode';
 import { BookCache, bookStore } from './bookCache';
 import { oracleStore, createOracleStore, readSheet, writeSheet, rememberPaper, consumeOracleNote } from './oracleNotes';
@@ -478,7 +479,8 @@ export class SaveRepository {
       checkShopView(live, basis);
       const state = live.state;
       if (action.kind === 'redeem') redeemSystemProduct(state, action.productId, operationId, applySystemDelivery);
-      else restockSystemShop(state, action.products, operationId);
+      else if (action.kind === 'restock') restockSystemShop(state, action.products, operationId);
+      else convertAttention(state, operationId);
       // The selected Story already went out. The next Story on this timeline still needs this receipt.
       const receipt = state.system!.records.at(-1);
       if (live.draft?.story && receipt?.operationId === operationId) receipt.afterStoryTurnId = live.draft.turnId;
@@ -1092,7 +1094,7 @@ export class SaveRepository {
       const contacts = isPrivate(exchange) ? [exchange.reply.npcId]
         : 'invitees' in exchange.action ? exchange.action.invitees : [];
       requireData(current.turnNumber > 0 && (!draft || awaitingPlayerAction(current,draft)) &&
-        contacts.every(id => current.npc[id]?.phoneContact?.status === 'known') &&
+        contacts.every(id => !isProtagonistOnly(current.npc[id]) && current.npc[id]?.phoneContact?.status === 'known') &&
         exchange.baseTurnId === current.journal.at(-1)?.turnId && exchange.at === current.worldClock,
         'PHONE_TARGET','当前回合或号码不能发送消息');
       const next = TurnDraftSchema.parse({ ...(draft ?? createTurnDraft(state.saveId,state.revision,'turn-'+crypto.randomUUID(),'regular','')),

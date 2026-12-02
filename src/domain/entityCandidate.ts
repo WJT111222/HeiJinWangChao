@@ -1,3 +1,4 @@
+import { effectiveDollDraft } from './systemFlow/dollCommands';
 import { EntityDependencyError, type EntityDependencyReason } from './entityDependencyError';
 import { participants } from './phoneChat';
 import { chatBase } from './phone';
@@ -116,6 +117,11 @@ export function checkEntityCommands(state: GameState, draft: TurnDraft, declared
   return entities;
 }
 
+export function projectStoredEntities(state: GameState, draft: TurnDraft) {
+  const entities = effectiveDollDraft(state, draft).entities;
+  return entities ? checkEntityCommands(state, draft, entities.contactedNpcIds, entities.result.commands) : state;
+}
+
 // Persist only the rejected stable reference in the candidate's existing rejection list.
 export const isolatedEntityReason = '实体建档已隔离';
 export function rejectedEntityIds(result: NonNullable<TurnDraft['entities']>['result']) {
@@ -200,7 +206,7 @@ function assertEntityDependencies(removedIds: ReadonlySet<string>, commands: rea
 /** Recompute from immutable candidates and the formal save. Only attributable entity failures may be isolated. */
 export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, scene: readonly DomainCommand[],
   clock = effectiveTurnClock(state, draft, scene).endAt) {
-  const candidate = draft.entities;
+  const candidate = effectiveDollDraft(state, draft).entities;
   const removedIds = candidate ? rejectedEntityIds(candidate.result) : new Set<string>();
   const lostWorldActors = new Set<string>();
   if (!candidate) return { commands: [] as DomainCommand[], settlement: undefined, removedIds, lostWorldActors };

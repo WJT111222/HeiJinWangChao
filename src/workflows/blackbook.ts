@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { BookPost, bookCity, bookRefreshScope, bookSources, type BookSource } from '../domain/blackbook';
+import type { GameState } from '../domain/state';
+import { mentionsProtagonistOnly } from '../domain/systemFlow/publicity';
 import { requireData } from '../domain/common';
 import { awaitingPlayerAction } from '../domain/turnCommit';
 import { readEffectivePrompt } from '../prompts/loader';
@@ -9,6 +11,21 @@ import { BlackbookObservation, type BlackbookInput } from './blackbookDiagnostic
 import type { StageGuard } from './stageGuard';
 
 const refreshCount = 3;
+async function publicBookRules(state: GameState) {
+  if (state.system?.templateId !== 'doll') return [];
+  const content = await readEffectivePrompt('phone.doll_blackbook');
+  return content.trim() ? [{ role: 'system' as const, content }] : [];
+}
+
+function publicBookPost(state: GameState, post: BookPost) {
+  if (state.system?.templateId !== 'doll') return post;
+  if (mentionsProtagonistOnly(state, post.author, post.title, post.subtitle, post.body, post.location, ...post.tags)) return;
+  const publicComment = (row: BookPost['comments'][number]['replies'][number]) =>
+    !mentionsProtagonistOnly(state, row.author, row.text, row.region, row.replyTo);
+  return { ...post, comments: post.comments.filter(publicComment).map(comment => ({
+    ...comment, replies: comment.replies.filter(publicComment),
+  })) };
+}
 
 export function refreshBook(repository: SaveRepository, guard: StageGuard, input: BlackbookInput, client = new AiClient()) {
   const scope = bookRefreshScope(input.state, input.instance);
@@ -29,7 +46,9 @@ export function refreshBook(repository: SaveRepository, guard: StageGuard, input
       .map(({ title, summary }) => ({ title, summary }));
     const response = await observed.generate(client,
       [
-        ...(prompt.trim() ? [{ role: 'system' as const, content: prompt }] : []),
+        ...([prompt].filter(rule => rule.trim())
+          .map(content => ({ role: 'system' as const, content }))),
+        ...await publicBookRules(state),
         { role: 'user', content: JSON.stringify({ worldClock: state.worldClock, city: bookCity(state), topics }) },
       ],
       attempt.signal,
@@ -39,7 +58,9 @@ export function refreshBook(repository: SaveRepository, guard: StageGuard, input
       for (const [index, row] of rows.entries()) {
         const post = observed.readRow(BookPost, row, index);
         if (!post.success) continue;
-        accepted.push(post.data);
+        const visible = publicBookPost(state, post.data);
+        if (!visible) continue;
+        accepted.push(visible);
         if (accepted.length === refreshCount) break;
       }
       return accepted;
@@ -92,6 +113,7 @@ export async function expandBook(
             content:
               '根据给出的公开话题一次生成整批城市氛围帖子，只返回 JSON 数组，按 index 对应。传闻不产生正式事件，不替玩家发帖评论。每项为 {index,post:{author,title,subtitle,body,tags:[字符串],at:带时区ISO时间,location,likes:整数,saves:整数,comments:[{author,text,at,region,likes,byAuthor,replyTo?,replies:[{author,text,at,region,likes,byAuthor,replyTo?}]}]}}。包含自然的楼中楼与作者回复。',
           },
+          ...await publicBookRules(live.state),
           { role: 'user', content: JSON.stringify({ worldClock: live.state.worldClock, topics: wire }) },
         ],
         attempt.signal,
@@ -106,7 +128,8 @@ export async function expandBook(
           const entry = observed.readRow(rowSchema, row, index);
           if (!entry.success) continue;
           const key = missing[entry.data.index].key;
-          if (!byKey.has(key)) byKey.set(key, entry.data.post);
+          const visible = publicBookPost(live.state, entry.data.post);
+          if (visible && !byKey.has(key)) byKey.set(key, visible);
         }
         return [...byKey].map(([key, post]) => ({ key, post }));
       });

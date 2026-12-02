@@ -1,14 +1,81 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { createSystemConfig, initializeSystem } from '../domain/systemFlow/templates';
-import { SystemFlowPanel } from '../ui/game/SystemFlowPanel';
-import { game } from './fixtures/game';
+import { initializeSystemDoll, systemDollId } from '../domain/systemFlow/doll';
+import type { SystemState, SystemTemplateId } from '../domain/systemFlow/schema';
+import { SystemFlowPanel, SystemTurnNotice, systemTurnNotices } from '../ui/game/SystemFlowPanel';
+import { targetFor } from '../services/images/model';
+import { NpcPanel } from '../ui/panels/NpcPanel';
+import { playerView } from '../ui/panels/playerView';
+import { game, npc } from './fixtures/game';
+
+function bound(template: SystemTemplateId) {
+  return { ...game(), system: initializeSystem(createSystemConfig(template)) };
+}
+function panel(state: ReturnType<typeof bound>, sceneEnabled = true) {
+  const shop = { convertAttention: async () => {}, refresh: async () => {}, redeem: async () => {}, operation: undefined, feedback: undefined };
+  return renderToStaticMarkup(<SystemFlowPanel state={state} system={state.system} sceneEnabled={sceneEnabled}
+    busy={false} shop={shop} onClose={() => {}} />);
+}
 
 it('系统面板仅在主角与现场关闭时提示任务暂停，并明确程序签到与到期仍生效', () => {
-  const state = { ...game(), system: initializeSystem(createSystemConfig('checkin')) };
-  const shop = { refresh: async () => {}, redeem: async () => {}, operation: undefined, feedback: undefined };
-  const render = (sceneEnabled: boolean) => renderToStaticMarkup(<SystemFlowPanel
-    state={state} system={state.system} sceneEnabled={sceneEnabled} busy={false} shop={shop} onClose={() => {}} />);
-  expect(render(false)).toContain('主角与现场阶段已关闭，系统任务暂停。签到和到期仍按游戏时间正常结算。');
-  expect(render(true)).not.toContain('系统任务暂停');
+  const state = bound('checkin');
+  expect(panel(state, false)).toContain('主角与现场阶段已关闭，系统任务暂停。签到和到期仍按游戏时间正常结算。');
+  expect(panel(state)).not.toContain('系统任务暂停');
+  const custom = bound('custom');
+  custom.system.pointSources = [{ kind: 'periodic', intervalHours: 12, points: 4 }];
+  expect(panel(custom, false)).toContain('定时发放也照常结算。');
+  expect(panel(bound('clown'), false)).toContain('关注度衰减也照常结算。');
+});
+
+it('红颜任务只补充已交往人物的名字，不展示未结识人物身份、后台 ID 或私有信息', () => {
+  const state = bound('red');
+  state.npc.a = { ...npc('a'), name: '苏晴', gender: 'female', age: 25, lastInteractionAt: state.worldClock };
+  state.npc.secret = { ...npc('secret'), name: '幕后姓名', gender: 'female', age: 31, appearedInStory: true, background: '未公开的过往' };
+  state.system.tasks.push({
+    id: 'delivery', kind: 'normal', npcId: 'a', participantNpcIds: ['a', 'secret'],
+    goal: '为朋友送文件', condition: '确认签收', deadline: state.worldClock, issuedAt: state.worldClock,
+    status: 'active', reward: { points: 2, deliveries: [] },
+  });
+  const html = panel(state);
+  expect(html).toContain('任务对象</dt><dd>苏晴');
+  expect(html).toContain('其他参与者</dt><dd>姓名待确认');
+  expect(html).not.toMatch(/幕后姓名|未公开的过往|secret/u);
+});
+
+it.each([true, false])('电脑模式 %s：灵偶复用正式人物名录和详情、档案记忆与形象图入口', desktop => {
+  const state = bound('doll');
+  initializeSystemDoll(state);
+  const id = systemDollId(state)!;
+  const doll = state.npc[id];
+  doll.affinity = 42;
+  state.npc.ordinary = npc('ordinary');
+  const view = playerView(state);
+  const directory = renderToStaticMarkup(<NpcPanel view={view} desktop={desktop} />);
+  expect(directory).toContain(`aria-label="查看人物：${doll.name}"`);
+  expect(directory).toContain('灵偶 · 仅你可见');
+  const detail = renderToStaticMarkup(<NpcPanel view={view} initialId={id} desktop={desktop} />);
+  const detailHeader = detail.slice(detail.indexOf('npc-detail"'));
+  expect(detailHeader).toContain('灵偶 · 仅你可见');
+  expect(detailHeader).toContain('人物档案');
+  expect(detailHeader).toContain('记忆与总结');
+  expect(targetFor(state, 'npc', id)).toMatchObject({ id, kind: 'npc', title: doll.name });
+  expect(panel(state)).toContain(`${doll.name}好感</dt><dd>42`);
+  expect(state.system.stats).toHaveLength(1);
+});
+
+it('本回合的积分、好感奖励和衰减逐项显示在系统提示，普通数值调整继续只在记录页展示', () => {
+  const state = bound('custom');
+  const base = { kind: 'stat' as const, at: state.worldClock, turnId: 'current', afterTurnNumber: 0, revision: 0 };
+  const records: SystemState['records'] = [
+    { ...base, id: 'a', source: 'affinity', text: '首次达到 20 好感，获得 2 积分' },
+    { ...base, id: 'b', source: 'periodic', text: '按时发放 3 积分' },
+    { ...base, id: 'c', source: 'decay', text: '关注度 20 → 18' },
+    { ...base, id: 'd', source: 'conversion', text: '10 点关注度兑换 1 积分' },
+    { ...base, id: 'e', text: '模型调整' },
+    { ...base, id: 'f', turnId: 'previous', source: 'periodic', text: '上一回合发放' },
+  ];
+  const card = renderToStaticMarkup(<SystemTurnNotice records={systemTurnNotices(records).get('current')} />);
+  for (const r of records.slice(0, 4)) expect(card).toContain(r.text);
+  expect(card).not.toMatch(/模型调整|上一回合发放/u);
 });

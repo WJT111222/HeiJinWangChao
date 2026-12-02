@@ -1,3 +1,5 @@
+import { effectiveDollDraft } from './systemFlow/dollCommands';
+import { settleSystemSources } from './systemFlow/autonomous';
 import { applyMomentActions } from './momentActions';
 import { chatBase } from './phone';
 import { assertWorldEntityDependencies, effectiveEntityCandidate, markStoryPeople, sceneAndEntityCommands } from './entityCandidate';
@@ -72,7 +74,7 @@ export function projectTurn(state: GameState, draft: TurnDraft, worldCommands: r
 }
 
 export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldCommands: readonly DomainCommand[] = []) {
-  draft = effectiveShopDraft(state, draft);
+  draft = effectiveDollDraft(state, effectiveShopDraft(state, draft));
   const validated = draft.variables?.validation === 'validated';
   const variables = draft.variables?.validation === 'validated' ? draft.variables.result.commands : [];
   const prepared = validated || draft.entities ? prepareVariableProjection(state,draft,variables)
@@ -83,6 +85,7 @@ export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldC
     ? applyMomentActions(chat, draft.momentPending) : chat;
   let systemTaskIssues: ReturnType<typeof settleSystemTasks> = [];
   const settleAfterScene = baseline.system && !historicalPerspective(state, draft) ? (scene: GameState) => {
+    settleSystemSources(scene, baseline, draft.turnId, prepared.commands);
     if (scene.system?.tasks.some(task => task.status === 'active')) {
       const visits = systemTaskVisits(baseline, scene, prepared.commands);
       systemTaskIssues = settleSystemTasks(scene, draft.turnId, applySystemDelivery, visits);
