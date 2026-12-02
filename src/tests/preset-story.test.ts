@@ -1,3 +1,5 @@
+import { installAbortSignalPolyfills } from '../compat/abortSignal';
+import { historyForSending } from '../presets/history';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadPreset, exportWithOverrides } from '../presets/package';
 import { enableNativeDelivery, resetPresetSelection, nativeDeliveryId, storyMode, readPresetSettings, resetPackage, savePresetSettings } from '../presets/settings';
@@ -463,6 +465,33 @@ describe('正式组装入口', () => {
     expect(JSON.stringify(wire[1])).not.toMatch(/4000～5678|不少于 4000|最低正文长度为4000|最低字数4000|minNarrativeChars/);
     expect(wire[1].at(-1)?.content).toContain('<短期记忆>');
   });
+  it('Safari 缺少两个 AbortSignal 静态方法时，预设开局仍通过真实正文请求并解析', async () => {
+    const properties = ['any', 'timeout'] as const;
+    const descriptors = properties.map(key => Object.getOwnPropertyDescriptor(AbortSignal, key)!);
+    try {
+      for (const key of properties) Reflect.deleteProperty(AbortSignal, key);
+      expect(AbortSignal.any).toBeUndefined();
+      expect(AbortSignal.timeout).toBeUndefined();
+      installAbortSignalPolyfills();
+      const { config, vault } = channelSetup();
+      savePresetSettings(selection());
+      const input = talentPromptInput('story', 'opening');
+      const parent = new AbortController();
+      const output = '<正文>' + recoveryNarrative + '</正文><短期记忆>' + recoverySummary +
+        '</短期记忆><变量规划>' + JSON.stringify(recoveryGuide) + '</变量规划>';
+      const fetcher = vi.fn<typeof fetch>(async () => Response.json({
+        choices: [{ message: { content: output }, finish_reason: 'stop' }],
+      }));
+      const result = await runStageRequest(input, config, vault,
+        { signal: AbortSignal.any([parent.signal, AbortSignal.timeout(5_000)]), stream: false }, new AiClient(fetcher));
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(result.result).toMatchObject({ narrative: recoveryNarrative });
+      parent.abort();
+    } finally {
+      properties.forEach((key, index) => Object.defineProperty(AbortSignal, key, descriptors[index]));
+    }
+  });
+
   it('真实 Runtime 单次 Mock，保留渠道预算、严格解析和行动选项规则', async () => {
     savePresetSettings(selection());
     const { config, vault } = channelSetup();
@@ -756,4 +785,24 @@ describe('恢复小猫之神的现存选择', () => {
     }
     expect(readPresetSettings()).toEqual(preferences);
   });
+});
+
+it('小猫之神发往模型的思考裁剪在无后行断言时与原件等效', async () => {
+  const rawOracle = (await import('../presets/meowssiah/literature.json?raw')).default;
+  const preset = loadPreset(rawOracle, oracleDefinition);
+  const messages = [
+    '<think>删掉</think> 正文',
+    '<!--  <think>注释中的标签</think> -->正文',
+    '<!--  <think>注释 <think>真实标签</think> --> <think>另一个</think>正文',
+    '<think>未闭合<report_nya>独立报告</report_nya>正文',
+  ];
+  const reference = preset.data.extensions!.regex_scripts!.filter(rule => !rule.disabled && rule.promptOnly && rule.placement.includes(2));
+  expect(reference[0]?.findRegex).toContain('(?<!');
+  const original = (text: string, index: number) => reference.reduce((value, rule) => {
+    if (rule.minDepth != null && messages.length - 1 - index < rule.minDepth) return value;
+    const parsed = /^\/(.*)\/([a-z]*)$/s.exec(rule.findRegex)!;
+    return value.replace(new RegExp(parsed[1], parsed[2]), rule.replaceString);
+  }, text);
+  expect(historyForSending(messages.map(content => ({ role:'assistant', content })), preset).map(m => m.content))
+    .toEqual(messages.map(original));
 });

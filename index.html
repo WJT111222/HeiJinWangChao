@@ -8,7 +8,14 @@
     <title>黑金王朝 · HeiJinWangChao</title>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="root" data-browser-upgrade="当前浏览器版本过低，请将 iOS 更新到 16 或以上。"></div>
+    <script>
+      if (typeof window.structuredClone !== 'function') {
+        var gameRoot = document.getElementById('root');
+        gameRoot.textContent = gameRoot.getAttribute('data-browser-upgrade');
+        gameRoot.setAttribute('role', 'alert');
+      }
+    </script>
+    <script type="module" src="/src/bootstrap.ts"></script>
   </body>
 </html>

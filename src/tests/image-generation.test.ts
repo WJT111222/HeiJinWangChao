@@ -51,6 +51,7 @@ function zip() {
 }
 describe('后端协议（Mock）', () => {
   it.each(['openai', 'sd', 'novelai', 'comfy'] as const)('%s 单次生成及原生响应', async (backend) => {
+    if (backend === 'novelai') vi.stubGlobal('DecompressionStream', undefined);
     const c = structuredClone(defaults);
     c.backend = backend;
     const p = c.connections[backend];

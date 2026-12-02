@@ -12,7 +12,8 @@ export function isNegatedFact(text: string, start = 0, end = text.length): boole
   let left = 0,
     boundary = '';
   // 转折另起事实；不把“不但”误识别成转折。逗号保留省略主语的否定延续。
-  for (const match of text.matchAll(/[，,；;。！？\n]|(?<!不)但(?:是)?|而是|然而|不过|却/g)) {
+  for (const match of text.matchAll(/[，,；;。！？\n]|但(?:是)?|而是|然而|不过|却/g)) {
+    if (match[0].startsWith('但') && text[match.index - 1] === '不') continue;
     clauses.push({
       start: left,
       end: match.index,
