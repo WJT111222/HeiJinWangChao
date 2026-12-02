@@ -67,7 +67,7 @@ test('首次访问按序展示完整内容；关闭后导航不重播，未勾�
   await expect(announcement(page)).toHaveCount(0);
   await disclaimer(page).getByRole('button', { name: '关闭免责声明' }).click();
   const notice = announcement(page);
-  await expect(notice.getByRole('heading', { name: '《黑金王朝》1.1.5 正式版上线' })).toBeVisible();
+  await expect(notice.getByRole('heading', { name: '《黑金王朝》1.1.8 正式版上线' })).toBeVisible();
   const content = notice.getByLabel('公告内容');
   const paragraphs = content.locator('ul > li, ol > li > p');
   await expect(paragraphs).toHaveCount(9);
