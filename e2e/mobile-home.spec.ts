@@ -1,3 +1,4 @@
+import { goToCreationStep } from './helpers/creation';
 import {test,expect} from './helpers/test';
 import {seedTickets,ticketAt,rawSnapshot} from './helpers/mobileHome';
 import {waitForTicket} from './helpers/home';
@@ -111,7 +112,8 @@ test('真实撕票动画、重复操作锁与切换/刷新/卸载清理',async({
 test('空白车票恢复正式创角草稿；无草稿空态按钮可达',async({page})=>{
  await seedTickets(page,0,true);await expect(page.locator('.mh-draft')).toContainText('尚未完成');await drag(page,70);await expect(page).toHaveURL(/#create$/);await expect(page.getByLabel('姓名',{exact:true})).toHaveValue('待发车的旅人');
  await page.evaluate(()=>localStorage.removeItem('heijin.creation.v1'));await page.goto('/');await page.reload();await expect(page.locator('.mh-draft')).toHaveCount(0);await expect(page.locator('.mh-dots button')).toHaveCount(1);await shot(page,'empty-390');
- await page.getByRole('button',{name:/^开始新游戏/}).click();await expect(page.getByLabel('姓名',{exact:true})).toHaveValue('');
+ await page.getByRole('button',{name:/^开始新游戏/}).click();await expect(page.getByRole('heading',{name:'玩法',level:2})).toBeVisible();
+ await goToCreationStep(page,3);await expect(page.getByLabel('姓名',{exact:true})).toHaveValue('');
 });
 test('删除取消不写；只有原子删除成功才作废，关联记录和选择保护',async({page})=>{
  await seedTickets(page);const before=await rawSnapshot(page);await page.getByRole('button',{name:'删除',exact:true}).click();const dialog=page.getByRole('dialog',{name:'删除这份存档？'});

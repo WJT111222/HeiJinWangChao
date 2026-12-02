@@ -12,6 +12,7 @@ import { createTurnDraft } from '../../domain/drafts';
 import { fingerprint } from '../../domain/commands';
 import { SaveRepository } from '../../services/storage/saveRepository';
 import type { Settings } from '../settings/model';
+import { STORY_DIFFICULTY_IDS } from '../settings/storyDifficulty';
 import professions from './professions.json';
 import { loadCompanionProfile } from '../../services/local/companionProfile';
 import { cityIntroTooLong, officialCityForCode, officialCityIds, openingCities, openingCityIntroLimit } from '../../domain/openingCity';
@@ -35,8 +36,15 @@ const PersonFormSchema = z.strictObject({
   appearance: z.string(),
   personality: z.string(),
 });
+export const creationStep = {
+  playMode: 1, city: 2, protagonist: 3, profession: 4, companion: 5, confirm: 6,
+} as const;
 export const CreationSchema = z.strictObject({
-  version: z.literal(1),
+  version: z.literal(2),
+  // 难度仍在确认建档时写入全局设置；此前只保留本次表单的选择和依据。
+  pendingDifficulty: z.strictObject({
+    selected: z.enum(STORY_DIFFICULTY_IDS), basedOn: z.enum(STORY_DIFFICULTY_IDS).optional(),
+  }).optional(),
   playMode: z.enum(['exploration', 'adventure']).optional(),
   systemConfig: SystemDraftConfigSchema.optional(),
   systemIdea: z.string().optional(),
@@ -46,7 +54,7 @@ export const CreationSchema = z.strictObject({
   saveId: IdSchema,
   worldClock: GameTimeSchema,
   openingTimePending: z.literal(true).optional(),
-  step: z.number().int().min(1).max(5),
+  step: z.number().int().min(creationStep.playMode).max(creationStep.confirm),
   person: PersonFormSchema,
   profession: z.string(),
   customProfession: z.string(),
@@ -63,7 +71,7 @@ export const CreationSchema = z.strictObject({
   }).optional(),
   city: z.enum(['chongqing', 'shanghai', 'harbin', 'guangzhou', 'beijing', 'hangzhou', 'changsha', 'sanya', 'custom']),
   customCity: CustomCityChoiceSchema.optional(),
-  /** 自定义城市的可选介绍（玩家手填或 AI 补全）；官方城市不使用。草稿不设上限，超长只在第 3 步提示，避免草稿存不下。 */
+  /** 自定义城市的可选介绍（玩家手填或 AI 补全）；官方城市不使用。草稿不设上限，超长只在城市步骤提示，避免草稿存不下。 */
   cityIntro: z.string().optional(),
   background: z.string(),
   hasCompanion: z.boolean(),
@@ -81,13 +89,26 @@ export const CreationSchema = z.strictObject({
 });
 export type Creation = z.infer<typeof CreationSchema>;
 export const creationKey = 'heijin.creation.v1';
+// 已发行的 v1 草稿用从 1 开始的步号；存储键不变，读取时只迁移导航位置。
+const legacySteps = [creationStep.protagonist, creationStep.profession, creationStep.city, creationStep.companion, creationStep.confirm];
+export const CreationDraftSchema = CreationSchema.extend({
+  version: z.unknown().optional(), step: z.unknown().optional(),
+}).transform(({ version, step, ...fields }): Creation => {
+  const index = CreationSchema.shape.step.safeParse(step);
+  let restoredStep: number = creationStep.playMode;
+  if (index.success) {
+    if (version === 1) restoredStep = legacySteps[index.data - 1] ?? creationStep.playMode;
+    if (version === 2) restoredStep = index.data;
+  }
+  return { ...fields, version: 2, step: restoredStep };
+});
 export function newCreation(): Creation {
   return {
-    version: 1,
+    version: 2,
     saveId: crypto.randomUUID(),
     worldClock: pendingOpeningClock,
     openingTimePending: true,
-    step: 1,
+    step: creationStep.playMode,
     person: { name: '', age: '', gender: '', appearance: '', personality: '' },
     profession: 'custom',
     appearanceTemplate: 'custom',
@@ -161,7 +182,7 @@ function age(value: string) {
   return Number(value);
 }
 export function validateStep(form: Creation, step = form.step) {
-  if (step === 1) {
+  if (step === creationStep.protagonist) {
     requireData(
       form.person.name.trim() && ['男性', '女性'].includes(form.person.gender),
       'PROFILE',
@@ -169,18 +190,18 @@ export function validateStep(form: Creation, step = form.step) {
     );
     age(form.person.age);
   }
-  if (step === 2)
+  if (step === creationStep.profession)
     requireData(
       (form.profession === 'custom' && form.customProfession.trim()) ||
         professions.some((p) => p.name === form.profession),
       'PROFESSION',
       '请选择职业或填写自定义职业',
     );
-  if (step === 3 && form.city === 'custom') {
+  if (step === creationStep.city && form.city === 'custom') {
     requireData(creationCustomCity(form), 'CITY', '请选择一座自定义城市');
     requireData(!cityIntroTooLong(form.cityIntro ?? ''), 'CITY', `城市介绍请控制在 ${openingCityIntroLimit} 字以内`);
   }
-  if (step === 4 && form.hasCompanion) {
+  if (step === creationStep.companion && form.hasCompanion) {
     requireData(
       form.companion.name.trim() && form.companion.relationship.trim(),
       'COMPANION',
@@ -188,6 +209,9 @@ export function validateStep(form: Creation, step = form.step) {
     );
     if (form.companion.age.trim()) age(form.companion.age);
   }
+}
+export function validateCreation(form: Creation) {
+  for (let step: number = creationStep.playMode; step < creationStep.confirm; step++) validateStep(form, step);
 }
 /** 草稿里的自定义城市以本地目录为准：只认区划代码，名称与地区从目录取，不信任草稿或开局包里存的文字。 */
 export function creationCustomCity(form: Pick<Creation, 'customCity'>) {
@@ -209,7 +233,7 @@ export function creationCityChoice(form: Pick<Creation, 'city' | 'customCity' | 
 export const creationCityName = (form: Pick<Creation, 'city' | 'customCity'>) =>
   form.city === 'custom' ? creationCustomCity(form)?.name ?? '' : openingCities[form.city].name;
 export function buildCreationState(form: Creation, settings: Settings) {
-  for (let i = 1; i <= 4; i++) validateStep(form, i);
+  validateCreation(form);
   const city = creationCityChoice(form);
   const companion = form.hasCompanion
     ? SpecialNpcSchema.parse({

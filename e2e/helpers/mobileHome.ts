@@ -9,7 +9,7 @@ export async function seedTickets(page:Page, count=5, draft=true, long=false){
   for(let i=0;i<count;i++)await repo.create({...game(`ticket-${i}`),title:`${long?'长姓名与存档资料'.repeat(15):['沈砚','周远','林舟','陆遥','阿宁'][i%5]} · ${['重庆','上海','哈尔滨','广州','未知城市'][i%5]}`,createdAt:'2026-10-01T00:00:00Z',updatedAt:`2026-11-${String(10-i%9).padStart(2,'0')}T15:41:00Z`});
   repo.close();
   localStorage.setItem('heijin.selected.v1',JSON.stringify(count?'ticket-1':''));
-  if(draft){const creation=newCreation();creation.person.name='待发车的旅人';localStorage.setItem(creationKey,JSON.stringify(creation));}
+  if(draft){const creation=newCreation();creation.step=3;creation.person.name='待发车的旅人';localStorage.setItem(creationKey,JSON.stringify(creation));}
  },{count,draft,long});
  await page.reload();await expect(page.locator('.mobile-home')).toBeVisible();await expect(page.locator('.mh-ticket')).toHaveCount(count+1);
 }

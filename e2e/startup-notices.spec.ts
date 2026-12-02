@@ -79,7 +79,7 @@ test('首次访问按序展示完整内容；关闭后导航不重播，未勾�
   await expect(message).toBeInViewport({ ratio: 1 });
   await announcement(page).getByRole('button', { name: '关闭王朝公告' }).click();
   await page.getByRole('button', { name: /开始新游戏/ }).click();
-  await expect(page.getByLabel('姓名', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '玩法', level: 2 })).toBeVisible();
   await page.getByRole('button', { name: /^(返回首页|‹ 首页)$/ }).click();
   await expect(page.locator('.home-experience, .mobile-home')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);

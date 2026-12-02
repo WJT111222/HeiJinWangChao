@@ -4,14 +4,22 @@ import type { CreationCompletionInput } from '../../services/ai/creationCompleti
 import { readAiConfig } from '../../services/ai/configuration';
 import { CredentialVault } from '../../services/ai/credentials';
 import { AiError } from '../../services/ai/errors';
-import { creationCityName, creationCustomCity, cities, professionName } from './model';
+import { creationCityName, creationCustomCity, creationStep, cities, professionName } from './model';
 import { cityIntroTooLong, openingCityIntroLimit } from '../../domain/openingCity';
 import type { Creation } from './model';
 
 type Field = CreationCompletionInput['kind'];
 type Attempt = { controller: AbortController; basis: string };
 type Status = { pending: true } | { error: string };
-const steps: Record<Field, number> = { appearance: 1, personality: 1, profession: 2, background: 3, city: 3, worldview: 5, system: 5 };
+const steps: Record<Field, number> = {
+  system: creationStep.playMode,
+  city: creationStep.city,
+  worldview: creationStep.city,
+  appearance: creationStep.protagonist,
+  personality: creationStep.protagonist,
+  background: creationStep.protagonist,
+  profession: creationStep.profession,
+};
 
 function inputFor(field: Field, form: Creation): CreationCompletionInput | undefined {
   if (steps[field] !== form.step) return;

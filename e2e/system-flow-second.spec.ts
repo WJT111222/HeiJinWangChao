@@ -110,8 +110,8 @@ test('红颜系统只为明确成年女性发布任务，同一好感档不会�
   expect(mock.calls).toEqual([...threeTurns, ...stages]);
 });
 
-async function openCustomSystem(page: Page, fromStep: 1 | 5 = 1) {
-  await configure(page, 'night', fromStep === 5);
+async function openCustomSystem(page: Page, withCreationDraft = false) {
+  await configure(page, 'night', withCreationDraft);
   const mock = await mockSystemModel(page, { narrative, scene: turn => [
     ...clockLines(turn, turn === 1 ? clock(turn) : later(8, 9 + turn - 1)),
     ...(turn === 1 ? [task('library', '整理资料卡', { deadline: later(8, 12) })] : []),
@@ -125,7 +125,7 @@ async function openCustomSystem(page: Page, fromStep: 1 | 5 = 1) {
     await page.getByLabel('定时发放积分', { exact: true }).check();
     await page.getByLabel('发放间隔（游戏小时）', { exact: true }).fill('1');
     await page.getByLabel('每次发放积分', { exact: true }).fill('4');
-  }, undefined, fromStep);
+  }, undefined, withCreationDraft);
   const opened = (await state(page)).system!;
   expect(opened.name).toBe('城市档案员');
   expect(opened.stats.map(stat => stat.id)).toEqual(['points']);
@@ -135,7 +135,7 @@ async function openCustomSystem(page: Page, fromStep: 1 | 5 = 1) {
 }
 
 test('空白自定义系统采用玩家配置完成首回合结算', { tag: '@core' }, async ({ page }) => {
-  const mock = await openCustomSystem(page, 5);
+  const mock = await openCustomSystem(page, true);
   expect((await state(page)).system!.pointSources).toContainEqual({ kind: 'periodic', intervalHours: 1, points: 4 });
   expect(mock.calls).toEqual(stages);
 });
@@ -177,7 +177,7 @@ test('已过期的新任务被跳过，混合奖励只记录未发项并继续�
   await createBoundGame(page, '黑道养成系统', async page => {
     await page.getByLabel('初始积分', { exact: true }).fill('30');
     await page.getByLabel('发任务间隔（游戏小时）', { exact: true }).fill('0');
-  }, undefined, 5);
+  }, undefined, true);
   const opened = await state(page);
   const issued = opened.system!.tasks.find(row => row.goal === goal)!;
   expect(issued).toMatchObject({ status: 'active' });

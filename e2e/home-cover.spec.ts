@@ -36,7 +36,7 @@ test('真实存档与封面/存档馆、键盘、继续和创角入口保持',as
  await page.keyboard.press('Escape');await expect(page.locator('.cover button:visible').first()).toBeFocused();
  await expect(page.locator('.btn-continue')).toContainText('人生1');
  await page.locator('.btn-continue').click();await expect(page.locator('.game-layout')).toBeVisible();
- await page.goto('/');await page.locator('.btn-start').click();await expect(page.getByLabel('姓名',{exact:true})).toBeVisible();
+ await page.goto('/');await page.locator('.btn-start').click();await expect(page.getByRole('heading', { name: '玩法', level: 2 })).toBeVisible();
 });
 
 test('设计稿对应的双端真实页面截图、空态及全部真实信息入口',async({page},info)=>{

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { IDBFactory } from 'fake-indexeddb';
 import { OpeningPackStore, OpeningPackSchema, openingPackPrefix, openingSettings, applyOpeningPack } from '../ui/creation/openingPacks';
-import { newCreation, selectProfession, CreationSchema, creationKey, createProfileSave, buildCreationState } from '../ui/creation/model';
+import { newCreation, selectProfession, CreationDraftSchema, CreationSchema, creationKey, creationStep, createProfileSave, buildCreationState, validateStep } from '../ui/creation/model';
 import { CreationWizard } from '../ui/creation/CreationWizard';
 import { readDocument, writeDocument } from '../services/local/documents';
 import { systemTemplateIds } from '../domain/systemFlow/schema';
@@ -13,7 +13,7 @@ import { defaultSettings } from '../ui/settings/model';
 export function packForm() {
   const form = newCreation();
   Object.assign(form, {
-    step: 5, appearanceTemplate: '干净利落', personalityTemplate: '温和内敛',
+    step: creationStep.confirm, appearanceTemplate: '干净利落', personalityTemplate: '温和内敛',
     person: { name: '林岚', age: '29', gender: '女性', appearance: '  外貌首行\n衣着素净。  ', personality: '认真\n偶尔冲动' },
     customProfession: '旧书修复师', professionDescription: '  修复纸本\n保存档案。  ',
     professionLongTermImpact: '与社区合作\n保持独立', skills: '修复\n\n  手写记录  \n技能末行', skillsSource: 'manual',
@@ -36,7 +36,31 @@ export class MemoryStorage {
   removeItem(key: string) { this.data.delete(key); }
 }
 describe('开局包独立本地文档', () => {
-  it('完整表单、长文本与全部同伴字段无损恢复，时钟/存档身份重建且直达第五步', () => {
+  it('创角暂选的全局难度只随本次草稿恢复，套用旧包不会带入难度', () => {
+    const storage = new MemoryStorage(), form = packForm();
+    form.pendingDifficulty = { selected: 'hardcore', basedOn: 'relaxed' };
+    writeDocument(storage, creationKey, CreationSchema, form);
+    expect(readDocument(storage, creationKey, CreationDraftSchema)).toEqual(form);
+    const pack = new OpeningPackStore(storage).save('我的世界', form);
+    expect(pack.settings).not.toHaveProperty('pendingDifficulty');
+    expect(applyOpeningPack(pack)).not.toHaveProperty('pendingDifficulty');
+    expect(buildCreationState(form, defaultSettings())).not.toHaveProperty('pendingDifficulty');
+  });
+  it('旧确认页保留冒险、商城模板和所有填写资料，新确认页仍会核对同伴', () => {
+    const original = { ...packForm(), playMode: 'adventure' as const, initialScale: { coreNpc: 0, business: 12 },
+      cityWorldview: '沿江商贸城市', systemConfig: createSystemConfig('faction'), systemIdea: '经营商会' };
+    const restored = CreationDraftSchema.parse({ ...original, version: 1, step: 5 });
+    expect(restored).toEqual(original);
+    const incomplete = { ...restored, companion: { ...restored.companion, relationship: '' } };
+    expect(() => validateStep(incomplete, creationStep.playMode)).not.toThrow();
+    expect(() => validateStep(incomplete, creationStep.companion)).toThrow('同伴姓名及与主角的关系');
+    expect(() => openingSettings(incomplete)).toThrow('同伴姓名及与主角的关系');
+    expect(() => buildCreationState(incomplete, defaultSettings())).toThrow('同伴姓名及与主角的关系');
+    expect(buildCreationState(restored, defaultSettings()).playMode).toEqual({
+      kind: 'adventure', cityWorldview: original.cityWorldview, initialScale: original.initialScale,
+    });
+  });
+  it('完整表单、长文本与全部同伴字段无损恢复，时钟/存档身份重建且直达确认页', () => {
     const storage = new MemoryStorage(), store = new OpeningPackStore(storage), form = packForm();
     form.worldClock = '2001-01-01T00:00:00+08:00'; delete form.openingTimePending;
     const pack = store.save('城市生活', form);
@@ -47,7 +71,7 @@ describe('开局包独立本地文档', () => {
     const first = applyOpeningPack(loaded), second = applyOpeningPack(loaded);
     expect(openingSettings(first)).toEqual(openingSettings(form));
     expect(first.background).toBe(form.background); expect(first.openingPreference).toBe(form.openingPreference);
-    expect(first.companion).toEqual(form.companion); expect(first.step).toBe(5);
+    expect(first.companion).toEqual(form.companion); expect(first.step).toBe(6);
     expect(new Set([form.saveId, first.saveId, second.saveId]).size).toBe(3);
     expect(first.worldClock).toBe(newCreation().worldClock); expect(first.openingTimePending).toBe(true);
     expect(storage.getItem(creationKey)).toBeNull();
@@ -123,7 +147,7 @@ describe('开局包独立本地文档', () => {
     try {
       const form = applyOpeningPack(pack);
       writeDocument(storage, creationKey, CreationSchema, form);
-      const refreshed = readDocument(storage, creationKey, CreationSchema)!;
+      const refreshed = readDocument(storage, creationKey, CreationDraftSchema)!;
       expect(refreshed).toEqual(form); expect(await repo.list()).toEqual([]);
       await createProfileSave(repo, refreshed, defaultSettings());
       const saved = await repo.load(form.saveId);
@@ -133,7 +157,7 @@ describe('开局包独立本地文档', () => {
       expect(store.list().packs).toEqual([pack]);
     } finally { repo.close(); }
   });
-  it('第五步核对保留长文本、自定义缓存和全部同伴字段', () => {
+  it('确认页核对保留长文本、自定义缓存和全部同伴字段', () => {
     const form = selectProfession(packForm(), '程序员');
     const html = renderToStaticMarkup(<CreationWizard form={form} onChange={() => {}} onCreate={() => {}} onExit={() => {}} busy={false} />);
     for (const text of [form.background, form.openingPreference, form.skills, ...Object.values(form.companion), ...Object.values(form.customProfile!)]) expect(html).toContain(text);
@@ -166,7 +190,7 @@ describe('创角草稿和开局包中的可选系统', () => {
     expect(form.systemConfig).toEqual(config);
     expect(form.systemConfig).not.toHaveProperty('tasks');
     writeDocument(storage, creationKey, CreationSchema, form);
-    const refreshed = readDocument(storage, creationKey, CreationSchema)!;
+    const refreshed = readDocument(storage, creationKey, CreationDraftSchema)!;
     expect(refreshed.systemConfig).toEqual(config);
     const repo = await SaveRepository.open('creation-system-' + templateId, new IDBFactory());
     try {

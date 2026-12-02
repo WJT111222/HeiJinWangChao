@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 // 手机专项：只在 mobile 项目（Pixel 7，isMobile）运行；电脑端由各自的 PC 用例覆盖。PC 像素对照用例另由 E2E_PIXEL_COMPARE 控制。
 test.skip(({ isMobile }) => !isMobile, '手机专项，只在 mobile 项目运行');
 
-async function seed(page:Page, step:1|5, withPack=false) {
+async function seed(page:Page, step:1|6, withPack=false) {
   await page.goto('/');
   const form=await page.evaluate(async({step,withPack})=>{
     const modelPath='/src/ui/creation/model.ts',packPath='/src/ui/creation/openingPacks.ts';
@@ -71,8 +71,8 @@ test('复审：手机开局包删除赭红、覆盖金色、取消中性；PC �
   expect(await packSnapshot(page)).toEqual(original);expect(await savedGames(page)).toEqual([]);
 });
 
-test('复审：第五站 CDP 真实触摸短拉与 touchCancel 零建档，超过60px松开只建一份原开局草稿',async({page})=>{
-  const form=await seed(page,5);
+test('复审：第六站 CDP 真实触摸短拉与 touchCancel 零建档，超过60px松开只建一份原开局草稿',async({page})=>{
+  const form=await seed(page,6);
   // Browser-generated pointer events confirm this test does not use a mouse.
   await page.evaluate(()=>{
     Reflect.set(window,'tearTouchEvidence',[]);Reflect.set(window,'creationSubmitCount',0);

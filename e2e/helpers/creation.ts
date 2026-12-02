@@ -1,4 +1,11 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+
+export const creationStepNames = ['玩法', '城市与世界', '主角', '职业与能力', '同伴', '确认与开局'] as const;
+export async function goToCreationStep(page: Page, step: 1 | 2 | 3 | 4 | 5 | 6) {
+  const name = creationStepNames[step - 1];
+  await page.getByRole('navigation', { name: '角色创建步骤' }).getByRole('button', { name, exact: true }).click();
+  await expect(page.getByRole('heading', { name, exact: true, level: 2 })).toBeVisible();
+}
 
 export const mobileCreation = (page: Page) => (page.viewportSize()?.width ?? 0) <= 900;
 

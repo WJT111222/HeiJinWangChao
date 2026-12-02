@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { IDBFactory } from 'fake-indexeddb';
-import { CreationSchema, newCreation, selectProfession, professionProfile, professions, professionCategories, buildCreationState, createProfileSave, validateStep } from '../ui/creation/model';
+import { CreationSchema, creationStep, newCreation, selectProfession, professionProfile, professions, professionCategories, buildCreationState, createProfileSave, validateStep } from '../ui/creation/model';
 import { appearanceTemplates, personalityTemplates } from '../ui/creation/personTemplates';
 import { CreationWizard } from '../ui/creation/CreationWizard';
 import { ProfessionProfile } from '../ui/components/ProfessionProfile';
@@ -28,22 +28,23 @@ describe('创角 V2 正式人物资料', () => {
     const form = newCreation();
     expect([form.profession, form.appearanceTemplate, form.personalityTemplate]).toEqual(['custom', 'custom', 'custom']);
     expect([form.skills, form.professionDescription, form.professionLongTermImpact, form.customProfession]).toEqual(['', '', '', '']);
+    form.step = creationStep.protagonist;
     const html = renderToStaticMarkup(<CreationWizard form={form} onChange={noChange} onCreate={noChange} onExit={noChange} busy={false} />);
     expect(html.match(/<input\b(?=[^>]*type="radio")(?=[^>]*name="gender")[^>]*>/g)).toHaveLength(2);
     expect(html).toContain('value="男性"'); expect(html).toContain('value="女性"');
   });
   it.each(['', '-1', '1.5', 'abc', '9007199254740992'])('年龄 %s 延续原整数校验', (age) => {
-    const form = filled(); form.person.age = age; expect(() => validateStep(form, 1)).toThrow();
+    const form = filled(); form.person.age = age; expect(() => validateStep(form, creationStep.protagonist)).toThrow();
   });
   it('姓名仍必填，不接受性别自由文本，NPC定义不受影响', () => {
-    const form = filled(); form.person.name = ' '; expect(() => validateStep(form, 1)).toThrow();
-    form.person.name = '林舟'; form.person.gender = '自由文本'; expect(() => validateStep(form, 1)).toThrow();
-    for (const gender of ['男性', '女性']) { form.person.gender = gender; expect(() => validateStep(form, 1)).not.toThrow(); }
+    const form = filled(); form.person.name = ' '; expect(() => validateStep(form, creationStep.protagonist)).toThrow();
+    form.person.name = '林舟'; form.person.gender = '自由文本'; expect(() => validateStep(form, creationStep.protagonist)).toThrow();
+    for (const gender of ['男性', '女性']) { form.person.gender = gender; expect(() => validateStep(form, creationStep.protagonist)).not.toThrow(); }
   });
   it.each([...appearanceTemplates, ...personalityTemplates])('$name 是可编辑的完整文字，无属性分值', (template) => {
     expect([...template.description].length).toBeGreaterThanOrEqual(100); expect([...template.description].length).toBeLessThanOrEqual(180);
     expect(Object.keys(template).sort()).toEqual(['description', 'name']);
-    const form = filled(); form.person.appearance = template.description + ' 玩家修改。'; form.step = 3;
+    const form = filled(); form.person.appearance = template.description + ' 玩家修改。'; form.step = creationStep.city;
     expect(CreationSchema.parse(JSON.parse(JSON.stringify(form))).person.appearance).toBe(form.person.appearance);
   });
   it('五个方向各六套，顺序固定', () => {
@@ -72,7 +73,7 @@ describe('创角 V2 正式人物资料', () => {
     expect(professionProfile(selectProfession(selectProfession(filled(), '教师'), 'custom')).skills).toEqual([]);
   });
   it('确认页与档案完整展示长文本和独立技能，展示不修改资料', () => {
-    const form = { ...selectProfession(filled(), '企业经营者'), step: 5 }, before = structuredClone(form);
+    const form = { ...selectProfession(filled(), '企业经营者'), step: creationStep.confirm }, before = structuredClone(form);
     const hero = buildCreationState(form, defaultSettings()).protagonist;
     const confirmation = renderToStaticMarkup(<CreationWizard form={form} onChange={noChange} onCreate={noChange} onExit={noChange} busy={false} />);
     const profile = renderToStaticMarkup(<ProfessionProfile hero={hero} />);

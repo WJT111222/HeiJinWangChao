@@ -75,7 +75,7 @@ test('混合存档列表独立展示，坏记录不触发全局错误，正常�
     await expect(page.locator('.save-card')).toHaveCount(3);
   }
   await page.reload(); await openLibrary(page); await expect(page.locator('.save-card')).toHaveCount(3); expect(await snapshot(page)).toEqual(before);
-  await page.getByRole('button', { name: /开启新的人生/ }).click(); await expect(page.getByLabel('姓名', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /开启新的人生/ }).click(); await expect(page.getByRole('heading', { name: '玩法', level: 2 })).toBeVisible();
 });
 
 test('下载 JSON 完整保留坏记录、草稿和回执，读取下载不改库', async ({ page }) => {

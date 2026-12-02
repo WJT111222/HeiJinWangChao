@@ -19,7 +19,7 @@ import { readDocument, writeDocument } from '../services/local/documents';
 import { loadCompanionProfile, companionProfileKey } from '../services/local/companionProfile';
 import type { CompanionProfile } from '../services/local/companionProfile';
 import { CreationWizard } from '../ui/creation/CreationWizard';
-import { CreationSchema, creationKey, newCreation, createProfileSave } from '../ui/creation/model';
+import { CreationDraftSchema, CreationSchema, creationKey, newCreation, createProfileSave } from '../ui/creation/model';
 import type { Creation } from '../ui/creation/model';
 import { SettingsPanel } from '../ui/settings/SettingsPanel';
 import { PlayerInstructionsEditor } from '../ui/settings/PlayerInstructionsEditor';
@@ -73,7 +73,7 @@ function bootstrap() {
     warnings.push('本地设置无法读取，当前使用默认偏好；原数据未被覆盖。');
   }
   try {
-    const saved = readDocument(localStorage, creationKey, CreationSchema);
+    const saved = readDocument(localStorage, creationKey, CreationDraftSchema);
     if (saved) {
       form = saved;
       hasDraft = true;
@@ -356,7 +356,7 @@ export function App() {
   }
   async function create(difficulty?: StoryDifficulty) {
     if (!repository || lock.current) return;
-    // 第五步选的剧情难度就是设置里的同一个全局选项：先写入设置，开局正文按它生成。
+    // 创角选择的剧情难度就是设置里的同一个全局选项：先写入设置，开局正文按它生成。
     if (difficulty && difficulty !== settings.prompts.difficulty) {
       try {
         saveSettings({ ...settings, prompts: { ...settings.prompts, difficulty } });

@@ -1,28 +1,29 @@
-// 电脑端（≥901px）创角五步的展示组件。只读取 Creation 草稿，不写入任何新字段。
-import { creationCityName, professionProfile } from './model';
+// 电脑端（≥901px）创角六步的展示组件。只读取 Creation 草稿，不写入任何新字段。
+import { creationCityName, creationStep, professionProfile } from './model';
 import type { Creation } from './model';
 import { creationCityVisual } from './CityChoice';
 import { getTalentDefinition } from '../../domain/protagonist/talents';
 
-export const creationSteps = ['基本信息', '职业与能力', '城市与背景', '初始同伴', '确认与开局'] as const;
-const stampMarks = ['基', '职', '城', '伴', '启'];
+export const creationSteps = ['玩法', '城市与世界', '主角', '职业与能力', '同伴', '确认与开局'] as const;
+const stampMarks = ['玩', '城', '人', '职', '伴', '启'];
 export const creationStepHints = [
-  '姓名、年龄、性别是必填；外貌与性格可选模板后改写。',
+  '选择游玩模式和剧情难度，也可以绑定系统。',
+  '选择起点城市。冒险模式还可设定城市世界观与初始规模。',
+  '填写姓名、年龄和性别。外貌、性格和背景可选填。',
   '选择一种职业，或自由填写。职业影响 AI 对人物经历与能力的理解。',
-  '人物从哪座城市开始，以及可选的人物背景。',
   '可选。同伴会作为特殊 NPC 进入故事。',
   '核对档案。确认后立档并自动开始开局。',
 ];
 
-/** 城市色只在走到第 3 步（城市与背景）之后才写上档案，和手机端车票一致。 */
+/** 城市色只在走到第 2 步（城市与世界）之后才写上档案，和手机端车票一致。 */
 export function creationTint(form: Creation) {
-  return form.step >= 3 ? creationCityVisual(form).tint : '#C9A961';
+  return form.step >= creationStep.city ? creationCityVisual(form).tint : '#C9A961';
 }
 
 /** 左侧人物档案：右侧填什么，这里就实时写上什么。纯展示，屏幕阅读器直接读右侧表单。 */
 export function CreationDossier({ form, busy }: { form: Creation; busy: boolean }) {
   const profile = professionProfile(form), talent = getTalentDefinition(form.talentId);
-  const meta = creationCityVisual(form), cityOn = form.step >= 3;
+  const meta = creationCityVisual(form), cityOn = form.step >= creationStep.city;
   const companion = [form.companion.name, form.companion.identity, form.companion.relationship].filter(text => text.trim()).join(' · ');
   const text = (value: string, pending = '（待填）') => value.trim() ? <dd>{value}</dd> : <dd className="pending">{pending}</dd>;
   const para = (value: string, pending = '（待填）') => <p className={`dz-text${value.trim() ? '' : ' pending'}`}>{value.trim() || pending}</p>;
@@ -50,11 +51,11 @@ export function CreationDossier({ form, busy }: { form: Creation; busy: boolean 
       <h3 className="dz-sec">初始同伴</h3>{form.hasCompanion ? para(companion) : <p className="dz-text pending">未创建同伴</p>}
       <div className="dz-stamps">
         {stampMarks.map((mark, index) => <span key={mark} title={creationSteps[index]}
-          className={`dz-stamp${index + 1 < form.step || (busy && index === 4) ? ' done' : form.step === index + 1 ? ' current' : ''}`}>{mark}</span>)}
+          className={`dz-stamp${index + 1 < form.step || (busy && index + 1 === creationStep.confirm) ? ' done' : form.step === index + 1 ? ' current' : ''}`}>{mark}</span>)}
         <span className="dz-stamp-note">每完成一步<br />盖一枚章</span>
       </div>
     </div>
-    <div className={`dz-big-seal${busy && form.step === 5 ? ' on' : form.step === 5 ? ' wait' : ''}`}>立档<small>HEIJIN</small></div>
+    <div className={`dz-big-seal${busy && form.step === creationStep.confirm ? ' on' : form.step === creationStep.confirm ? ' wait' : ''}`}>立档<small>HEIJIN</small></div>
   </aside>;
 }
 

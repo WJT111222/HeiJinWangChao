@@ -1,3 +1,5 @@
+import { createSystemConfig } from '../domain/systemFlow/templates';
+import { createProfileSave, newCreation, selectProfession } from '../ui/creation/model';
 import { needsOpeningStoryReroll } from '../domain/openingTime';
 import { stageFixtureReply } from './fixtures/variableReply';
 import { WorldbookLibrary } from '../services/storage/worldbookLibrary';
@@ -84,6 +86,59 @@ function transport(reply:(context:Record<string,unknown>)=>string, world:(contex
   return {fetcher,calls};
 }
 function coordinator(repo:SaveRepository,fetcher:typeof fetch) {const runner=new TurnCoordinator(repo,new AiClient(fetcher));runners.push(runner);return runner;}
+
+// 固定时间和标识，可把本组用例复制到旧发行源码，对照完整请求体、创角数据及结算结果。
+describe.each(['exploration', 'adventure'] as const)('固定创角输入的实际开局 %s', playMode => {
+  it.each([false, true])('绑定系统 %s：四阶段使用同一份创角资料并完成首回合', async bound => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-01T00:00:00Z'));
+    let id = 0;
+    vi.spyOn(crypto, 'randomUUID').mockImplementation(() => `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}`);
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const factory = new IDBFactory();
+      vi.stubGlobal('indexedDB', factory);
+      const repo = await SaveRepository.open('creation-equivalence', factory);
+      repos.push(repo);
+      const form = selectProfession(newCreation(), '律师');
+      Object.assign(form, {
+        playMode, city: 'shanghai', background: '借住上海老街。', openingPreference: '先去书摊看看',
+        person: { name: '林舟', age: '32', gender: '女性', appearance: '卷发', personality: '沉静' },
+        hasCompanion: true, companion: { ...form.companion, name: '乔乔', relationship: '旧友' },
+        ...(playMode === 'adventure' && { cityWorldview: '浦江沿岸的新旧书店。', initialScale: { business: 3 } }),
+        ...(bound && { systemConfig: createSystemConfig('checkin') }),
+      });
+      const route = settingsAndRoute();
+      const created = await createProfileSave(repo, form, route.settings);
+      const draft = await repo.loadDraft(form.saveId);
+      if (!draft) throw new Error('创角后缺少首回合草稿');
+      expect(created).toMatchObject({ playMode: { kind: playMode }, openingCityId: 'shanghai', protagonist: { name: '林舟', profession: '律师' } });
+      expect(Boolean(created.system)).toBe(bound);
+      expect(draft.userInput).toBe(form.openingPreference);
+      const t = transport(() => block(set('worldClock', openingEnd)));
+      const result = await coordinator(repo, t.fetcher).generate({ ...route, draft });
+      expect(result.status).toBe('complete');
+      expect(t.calls.map(call => call.stage)).toEqual(['story', 'entities', 'variables', 'world']);
+      const committed = await repo.commitTurn(submission(result.draft, '走进书摊'));
+      expect(committed.state).toMatchObject({ turnNumber: 1, revision: 1, worldClock: openingEnd });
+      expect(await repo.load(form.saveId)).toEqual(committed.state);
+      const dir = process.env.CREATION_COMPARISON_DIR;
+      if (dir) {
+        const { mkdir, writeFile } = await import('node:fs/promises');
+        const { join } = await import('node:path');
+        const target = join(dir, playMode + (bound ? '-system' : '-plain'));
+        await mkdir(target, { recursive: true });
+        const outputs = { created, draft, committed: committed.state };
+        for (const [name, value] of Object.entries(outputs)) await writeFile(join(target, name + '.json'), JSON.stringify(value));
+        for (const [index, request] of t.fetcher.mock.calls.entries()) {
+          await writeFile(join(target, t.calls[index].stage + '.http.json'), String(request[1]?.body));
+        }
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe('正式协调器 → 文本编译 → World JSON → 原子Commit → 重载',()=>{
   it.each(['opening','regular'] as const)('%s 正文发出后修改世界观，变量与动态世界继续原配置，提交后新回合切换', async mode => {

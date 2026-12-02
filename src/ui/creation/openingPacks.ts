@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { CreationSchema, newCreation, validateStep } from './model';
+import { CreationSchema, creationStep, newCreation, validateCreation } from './model';
 import type { Creation } from './model';
 import { readDocument, writeDocument } from '../../services/local/documents';
 
 // Only editable creation data. Runtime identity and the opening clock never enter a pack.
 export const OpeningSettingsSchema = CreationSchema.omit({
-  worldviewConfirmed: true, version: true, saveId: true, worldClock: true, openingTimePending: true, step: true,
+  worldviewConfirmed: true, pendingDifficulty: true, version: true, saveId: true, worldClock: true, openingTimePending: true, step: true,
 });
 export const OpeningPackSchema = z.strictObject({
   version: z.literal(1),
@@ -19,7 +19,7 @@ type PackStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 
 
 export function openingSettings(form: Creation) {
   const parsed = CreationSchema.parse(form);
-  for (let step = 1; step <= 4; step++) validateStep(parsed, step);
+  validateCreation(parsed);
   return OpeningSettingsSchema.parse(Object.fromEntries(
     Object.keys(OpeningSettingsSchema.shape).filter(key => key in parsed)
       .map(key => [key, parsed[key as keyof Creation]]),
@@ -27,7 +27,7 @@ export function openingSettings(form: Creation) {
 }
 export function applyOpeningPack(pack: OpeningPack): Creation {
   const parsed = OpeningPackSchema.parse(pack);
-  const form = { ...newCreation(), ...parsed.settings, step: 5 };
+  const form = { ...newCreation(), ...parsed.settings, step: creationStep.confirm };
   openingSettings(form);
   return form;
 }

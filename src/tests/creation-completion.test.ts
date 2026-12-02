@@ -11,6 +11,7 @@ import { moduleActivation } from '../prompts/selection';
 import sourceLock from '../../prompts/sources.lock.json';
 import { createSystemConfig } from '../domain/systemFlow/templates';
 import { defaultSettings } from '../ui/settings/model';
+import { newCreation, creationCityName, professionName } from '../ui/creation/model';
 
 const validJob = {
   professionDescription:'处理合同与咨询事项。',
@@ -209,6 +210,19 @@ describe('系统创角补全沿用已有独立请求', () => {
     expect(fixture.sent()).toMatchObject({ model: 'explicit-story', stream: false });
     expect(JSON.parse(fixture.sent().messages[1].content)).toMatchObject({ person, config, city: '北京' });
     expect(config).toEqual(createSystemConfig('faction'));
+  });
+  it('创角首步尚未填写主角时，只凭系统模板和设想即可完成一次补全', async () => {
+    const fixture = setup(JSON.stringify({ name: '旧书铺', personality: '记得每本书的来路' }));
+    const form = newCreation();
+    const { name, age, gender } = form.person;
+    const idea = '通过搜集旧书获得积分';
+    const result = await fixture.run({ kind: 'system', person: { name, age, gender }, config, idea,
+      city: creationCityName(form), profession: professionName(form), background: form.background });
+    expect(fixture.transport).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fixture.sent().messages[1].content)).toMatchObject({
+      person: { name: '', age: '', gender: '' }, config, idea, city: '重庆', profession: '', background: '',
+    });
+    expect(result).toEqual({ kind: 'system', config: { ...config, name: '旧书铺', personality: '记得每本书的来路' } });
   });
   it('只补全人格时保留玩家尚未填完的系统名', async () => {
     const fixture = setup(JSON.stringify({ personality: '新的系统人格' }));

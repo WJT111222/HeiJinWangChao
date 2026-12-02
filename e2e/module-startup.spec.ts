@@ -1,9 +1,10 @@
+import { creationStepNames } from './helpers/creation';
 import { test, expect } from './helpers/test';
 import { writeFile } from 'node:fs/promises';
 import { seed, raw } from './helpers/turnChanges';
 
 // Actual Vite dev server + React entry/lazy game modules; no model calls.
-test('首页、五步创角与开局包、懒加载游戏正文和回合变化正常启动', async ({ page }, info) => {
+test('首页、六步创角与开局包、懒加载游戏正文和回合变化正常启动', async ({ page }, info) => {
   const errors: string[] = [], moduleErrors: string[] = []; let posts = 0;
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
@@ -15,7 +16,7 @@ test('首页、五步创角与开局包、懒加载游戏正文和回合变化�
   await expect(page.getByRole('button', { name: /开始新游戏/ })).toBeVisible();
   await page.screenshot({ path: info.outputPath('home.png') });
   await page.getByRole('button', { name: /开始新游戏/ }).click();
-  await expect(page.getByLabel('姓名', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '玩法', level: 2 })).toBeVisible();
   await page.getByRole('button', { name: '我的开局包', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '我的开局包', exact: true })).toContainText('暂无可用开局包');
   await page.getByRole('button', { name: '关闭开局包', exact: true }).click();
@@ -32,9 +33,9 @@ test('首页、五步创角与开局包、懒加载游戏正文和回合变化�
   await page.getByRole('radio', { name: /跨平台开局包/ }).check();
   await page.getByRole('button', { name: '套用开局包', exact: true }).click();
   await page.getByRole('button', { name: '确认替换并套用', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!).step)).toBe(5);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!).step)).toBe(6);
   const nav = page.getByRole('navigation', { name: '角色创建步骤' });
-  for (const [i, name] of ['基本信息', '职业与能力', '城市与背景', '初始同伴', '确认与开局'].entries()) {
+  for (const [i, name] of creationStepNames.entries()) {
     await nav.getByRole('button', { name: new RegExp(name) }).click();
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!).step)).toBe(i + 1);
   }

@@ -1,3 +1,4 @@
+import { goToCreationStep, showCreationReview } from './helpers/creation';
 import { openLibrary, openStoredSave, waitForTicket } from './helpers/home';
 import { openGameTools, goHome, openWorldArchive, openProfile } from './helpers/gameLayout';
 import { expect, test } from './helpers/test';
@@ -44,6 +45,7 @@ async function begin(page: Page, name: string) {
     await waitForTicket(page, (await tickets.getByRole('button').count()) - 1);
   }
   await page.getByRole('button', { name: /开始新游戏/ }).click();
+  await goToCreationStep(page, 3);
   await page.getByLabel('姓名', { exact: true }).fill(name);
   await page.getByLabel('年龄', { exact: true }).fill('30');
   await page.getByRole('radio', { name: '女性', exact: true }).check();
@@ -77,7 +79,7 @@ async function readSave(page: Page) {
     }
   });
 }
-test('五步完整创建、返回修改及刷新恢复，保存特殊同伴和开局偏好', async ({ page }) => {
+test('六步完整创建、返回修改及刷新恢复，保存特殊同伴和开局偏好', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await begin(page, '林舟');
@@ -100,24 +102,23 @@ test('五步完整创建、返回修改及刷新恢复，保存特殊同伴和�
   const skillDisclosure = page.locator('.creation-manual-skills > summary');
   if (await skillDisclosure.isVisible()) await skillDisclosure.click();
   await page.getByLabel('个人技能与专长').fill('我填写的技能\n沟通');
-  await page.getByRole('button', { name: /下一步/ }).click();
+  await goToCreationStep(page, 3);
+  const background = '已婚，有明确家庭经历，不应被覆盖。';
+  await page.getByLabel('人物背景（可选）').fill(background);
+  await goToCreationStep(page, 2);
   await expect(page.getByRole('group', { name: '初始城市' }).getByRole('radio')).toHaveCount(9);
-  await page.getByLabel('人物背景（可选）').fill('已婚，有明确家庭经历，不应被覆盖。');
   for (const city of ['上海', '哈尔滨', '广州', '重庆']) {
     await page.getByRole('radio', { name: new RegExp(city) }).check();
-    await expect(page.getByLabel('人物背景（可选）')).toHaveValue(
-      '已婚，有明确家庭经历，不应被覆盖。',
-    );
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!).background)).toBe(background);
   }
+  await page.getByRole('button', { name: /下一步/ }).click();
   await page.reload(); await openGameTools(page);
-  await expect(page.getByLabel('人物背景（可选）')).toHaveValue(
-    '已婚，有明确家庭经历，不应被覆盖。',
-  );
-  await page.getByRole('button', { name: '上一步', exact: true }).click();
+  await expect(page.getByLabel('人物背景（可选）')).toHaveValue(background);
+  await page.getByRole('button', { name: /下一步/ }).click();
   await expect(page.getByLabel('个人技能与专长')).toHaveValue('我填写的技能\n沟通');
+  await page.getByRole('button', { name: '专业与公共服务', exact: true }).click();
   await page.getByRole('radio', { name: /^律师/ }).check();
   await expect(page.getByLabel('个人技能与专长')).toHaveValue('我填写的技能\n沟通');
-  await page.getByRole('button', { name: /下一步/ }).click();
   await page.getByRole('button', { name: /下一步/ }).click();
   await page.getByLabel('创建一名初始同伴').check();
   for (const [label, value] of Object.entries({
@@ -132,12 +133,11 @@ test('五步完整创建、返回修改及刷新恢复，保存特殊同伴和�
   }))
     await page.getByLabel(label, { exact: true }).fill(value);
   await page.getByRole('button', { name: /下一步/ }).click();
-  const companionReview = page.locator('.creation-review-fold > summary').filter({ hasText: '初始同伴' });
-  if (await companionReview.isVisible()) await companionReview.click();
+  await showCreationReview(page);
   await expect(page.getByText('大学时期相识', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '修改基本信息' }).click();
+  await page.getByRole('button', { name: '修改主角' }).click();
   await expect(page.getByLabel('姓名', { exact: true })).toHaveValue('林舟');
-  await page.getByRole('button', { name: /确认与开局/ }).click();
+  await page.getByRole('button', { name: '返回确认', exact: true }).click();
   await page.getByLabel('开局偏好（可选）').fill('从日常工作开始。');
   await finishCreation(page);
   await expect(page.getByRole('heading', { name: '故事，尚未落笔。' })).toBeVisible();
@@ -250,7 +250,6 @@ test('自定义职业、跳过同伴，多存档选择切换与确认删除', as
   else await page.getByRole('radio', { name: '自由选择', exact: true }).check();
   await page.getByLabel('职业名称', { exact: true }).fill('独立策展人');
   await page.getByRole('button', { name: /下一步/ }).click();
-  await page.getByRole('button', { name: '跳过背景，继续' }).click();
   await page.getByRole('button', { name: '跳过同伴，继续' }).click();
   await finishCreation(page);
   const { state } = await readSave(page);

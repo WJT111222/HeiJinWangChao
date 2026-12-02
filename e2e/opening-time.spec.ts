@@ -1,3 +1,4 @@
+import { goToCreationStep } from './helpers/creation';
 import { openWorkflow, waitForCommittedTurn } from './helpers/gameLayout';
 import { variableReply, stageFixtureReply } from '../src/tests/fixtures/variableReply';
 import { expect, test } from './helpers/test';
@@ -27,12 +28,13 @@ async function prepare(page: Page) {
 }
 async function creation(page: Page, preference: string, background = '') {
   await page.getByRole('button', { name: /开始新游戏/ }).click();
+  await goToCreationStep(page, 3);
   await page.getByLabel('姓名', { exact: true }).fill('林舟'); await page.getByLabel('年龄', { exact: true }).fill('30');
+  if (background) await page.getByLabel('人物背景（可选）').fill(background);
   await page.getByRole('radio', { name: '女性', exact: true }).check(); await page.getByRole('button', { name: /下一步/ }).click();
   await page.getByRole('button', { name: '专业与公共服务', exact: true }).click();
   await page.getByRole('radio', { name: /^教师/ }).check(); await page.getByRole('button', { name: /下一步/ }).click();
-  if (background) await page.getByLabel('人物背景（可选）').fill(background);
-  await page.getByRole('button', { name: '跳过背景，继续' }).click(); await page.getByRole('button', { name: '跳过同伴，继续' }).click();
+  await page.getByRole('button', { name: '跳过同伴，继续' }).click();
   await expect(page.getByText('开局时间待确认', { exact: true })).toBeVisible();
   await expect(page.locator('.creation-card')).not.toContainText('时间以创角开始时刻初始化');
   await page.getByLabel('开局偏好（可选）').fill(preference);
