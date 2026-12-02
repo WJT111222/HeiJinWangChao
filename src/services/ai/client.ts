@@ -1,3 +1,4 @@
+import { observeResponseBody, type ResponseBodyObservation } from './responseBodyObservation';
 import type { LiterarySession } from '../../presets/spreset/literarySession';
 import { fetchWithRelay, relayAttempt, relayMode, type ConfirmedTransmission } from './corsRelay';
 import { relayUpstreamHeader } from './relayTarget';
@@ -53,6 +54,7 @@ export interface RequestOptions {
   validateStoryOutputLimit?: boolean;
   playerWorldbook?: PlayerWorldbook;
   onResponseDiagnostics?: (diagnostics: ResponseDiagnostics) => void;
+  onResponseBody?: (observation: ResponseBodyObservation) => void;
   signal?: AbortSignal;
   timeoutSeconds?: number;
   streamTimeouts?: { idle: number; total: number };
@@ -236,7 +238,7 @@ export class AiClient {
   constructor(private transport: typeof fetch = nativeFetch) {}
   private async response(
     url: string, init: RequestInit, signal: AbortSignal, relay: ReturnType<typeof relayAttempt>, snapshot?: RequestSnapshot,
-    observe?: (value: ResponseDiagnostics) => void, presetSampling = false, trace?: UpstreamTrace, confirmed?: ConfirmedTransmission, clock = trace?.clock,
+    observe?: (value: ResponseDiagnostics) => void, presetSampling = false, trace?: UpstreamTrace, confirmed?: ConfirmedTransmission, clock = trace?.clock, onResponse?: (response: Response) => void,
   ) {
     const markSent = () => {
       if (trace) { trace.calls++; trace.clock.first('sentMs'); }
@@ -258,6 +260,7 @@ export class AiClient {
       void response.body?.cancel().catch(() => {});
       throw new AiError('cancelled');
     }
+    onResponse?.(response);
     clock?.first('headersMs');
     if (trace) { trace.status = response.status; trace.contentType = safeMime(response.headers); }
     const relayError = relay.used && response.headers.get('X-Heijin-Relay-Error') === '1';
@@ -397,7 +400,11 @@ export class AiClient {
           // 酒馆路径在真正发出时由 response() 记录；确认续写的请求也要等到实际发送。
           if (!trace) clock?.first('sentMs');
           return this.response(wire.url, wire.init, requestSignal, relay, snapshot, observe,
-            wire.presetSamplingInspection !== undefined, trace, options.confirmedTransmission, clock).catch(error => {
+            wire.presetSamplingInspection !== undefined, trace, options.confirmedTransmission, clock,
+            options.onResponseBody && ((response) => {
+              void observeResponseBody(response, requestSignal, options.onResponseBody!, options.timeoutSeconds ?? 120)
+                .catch(() => { /* Inspection cannot affect transport. */ });
+            })).catch(error => {
             if (oracle && !options.confirmedTransmission && !requestSignal.aborted &&
                 (error instanceof TypeError || error instanceof DOMException && error.name === 'NetworkError'))
               throw new AiError('network', undefined, { fieldPath: 'channel.oracle_direct_network' });

@@ -1,0 +1,35 @@
+{
+  "id": 1,
+  "timestamp": "2026-12-02T05:47:05.171Z",
+  "stage": "blackbook-refresh",
+  "kind": "failed",
+  "scope": {
+    "saveRef": "74a9935c-9bc2-4c1b-9206-f6aab5c0617d",
+    "turnRef": "b4021612-f931-4da9-b6ae-50ef987efe98"
+  },
+  "message": "模型文本无法解析为 JSON。",
+  "code": "invalid_output",
+  "httpStatus": 200,
+  "diagnostic": {
+    "blackbook": {
+      "step": "json"
+    },
+    "version": "V1.1.8",
+    "build": "development",
+    "model": "book-model-fixture",
+    "protocol": "openai",
+    "stream": false,
+    "relayEnabled": true,
+    "relayUsed": false,
+    "httpStatus": 200,
+    "httpError": false,
+    "errorInBody": false,
+    "timeoutSeconds": 120,
+    "elapsedMs": 26,
+    "bytes": 248,
+    "finishReason": "stop",
+    "contentChars": 118,
+    "parseInputChars": 118,
+    "complete": true
+  }
+}

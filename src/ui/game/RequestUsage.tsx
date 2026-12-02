@@ -1,5 +1,6 @@
 import {useDesktopFeedback} from '../Feedback';
 import { useSyncExternalStore } from 'react';
+import { blackbookOperations } from '../../services/ai/blackbookDiagnostic';
 import { requestInspections } from '../../services/ai/inspection';
 
 const names = { story: '正文', entities: '人物与实体', variables: '主角与现场', world: '场外与网络', memory: '记忆维护', theater: '小剧场', imagePrompt: '生图提示词', phone: '手机私聊' };
@@ -17,7 +18,7 @@ export function RequestUsage({ saveId, memoryOnly = false, stage }: { saveId: st
   if (!selected.length) return null;
   return <section className="request-usage" aria-label={stage ? '本阶段请求 Token 用量' : memoryOnly ? '记忆请求 Token 用量' : '本次请求 Token 用量'}>
     {selected.map((item) => <div key={item.id}>
-      <p>{names[item.stage]} · {item.route.model} · {item.status === 'pending' ? '请求中' : item.status === 'failed' ? '请求失败' : '响应已接收'}
+      <p>{item.scope?.bookOperation ? blackbookOperations[item.scope.bookOperation] : names[item.stage]} · {item.route.model} · {item.status === 'pending' ? '请求中' : item.status === 'failed' ? '请求失败' : '响应已接收'}
         <br />本次请求输入：≈ {item.statistics.estimatedTokens.toLocaleString('zh-CN')} Token（估算输入 Token）
         <br />最大输出设置：{item.outputTokenLimit?.toLocaleString('zh-CN') ?? '服务默认（未发送上限）'}
       </p>

@@ -1,3 +1,5 @@
+import { redactFeedbackCredentials } from '../feedback/textSafety';
+import { isBlackbookOperation, type BlackbookOperation } from './blackbookDiagnostic';
 import { redactInspection } from './inspection';
 import { safeAiError } from './errors';
 import type { AiStage, AiTask, Protocol } from './configuration';
@@ -12,13 +14,13 @@ export const responseLimits = { text: 8_000_000, nativeReasoning: 2_000_000, dis
 // Candidate raw output is a diagnostic preview, never the parser input.
 export const candidateResponseLimits = { text: 256_000, nativeReasoning: 64_000, displayText: 0, normalized: 256_000, diagnostics: 16_000 } as const;
 export const responseStoreBudget = 32_000_000;
-export const responseLimitsFor = (stage: AiTask) => stage === 'story' ? responseLimits : candidateResponseLimits;
+export const responseLimitsFor = (stage: StageResponse['stage']) => stage === 'story' ? responseLimits : candidateResponseLimits;
 export function responseSize(record: StageResponse) {
   return (record.text?.length ?? 0) + (record.nativeReasoning?.length ?? 0) + (record.displayText?.length ?? 0)
-    + (record.normalized?.length ?? 0) + (record.diagnostics ? JSON.stringify(record.diagnostics).length : 0);
+    + (record.wireBody?.length ?? 0) + (record.normalized?.length ?? 0) + (record.diagnostics ? JSON.stringify(record.diagnostics).length : 0);
 }
 export interface StageResponse {
-  id: string; saveId: string; turnId?: string; storyRevision?: number; stage: AiTask;
+  id: string; saveId: string; turnId?: string; storyRevision?: number; stage: AiTask | BlackbookOperation;
   memoryTask?: SummaryKind;
   memoryDiagnostic?: MemoryDiagnostic;
   /** Ledger join key used only in the local response cache. */
@@ -40,6 +42,10 @@ export interface StageResponse {
   status: 'pending' | 'received' | 'validated' | 'failed';
   text?: string; normalized?: string; error?: ReturnType<typeof safeAiError>;
   protocol?: Protocol;
+  /** Browser-visible supplier body (decoded from bytes), kept only for the page inspector. */
+  wireBody?: string;
+  wireBytes?: number;
+  wireState?: 'reading' | 'complete' | 'partial' | 'limited' | 'unavailable';
   /** Only actual independent provider fields, never extracted project <thinking>. */
   nativeReasoning?: string;
   /** Single display transcript only; text remains the untouched model content. */
@@ -67,6 +73,13 @@ export function safeStreamResponseText(text: string, secrets: readonly string[])
   }
   return tail ? safe.slice(0, -tail) + '[凭证片段已隐藏]' : safe;
 }
+// Also hide incomplete JSON values and fields inside a serialized model reply.
+function safeBookResponseText(text: string, secrets: readonly string[]) {
+  const safe = safeStreamResponseText(text, secrets)
+    .replace(/("(?:authorization|proxy-authorization|x-api-key|x-goog-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token)"\s*:\s*")(?:\\.|[^"\\])*(?="|$)/gi, '$1[凭证已隐藏]')
+    .replace(/(\\"(?:authorization|proxy-authorization|x-api-key|x-goog-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token)\\"\s*:\s*\\")(?:\\\\|[^"\\]|\\[^"])*(?=\\"|$)/gi, '$1[凭证已隐藏]');
+  return redactFeedbackCredentials(safe);
+}
 // 最近最多六次请求；超过总字符预算时更早淘汰最旧记录。Story 单次上限保留，候选预览另有限制。
 // 没有 Storage/IndexedDB 或普通日志写入。
 export class StageResponseStore {
@@ -90,17 +103,23 @@ export class StageResponseStore {
     this.publish([freeze({ ...scope, id, status: 'pending' as const }), ...this.records].slice(0, 6));
     return id;
   }
-  update(id: string, patch: Partial<Pick<StageResponse, 'text' | 'nativeReasoning' | 'displayText' | 'displayOrder' | 'normalized' | 'status' | 'error' | 'diagnostics' | 'truncated' | 'notes' | 'storyValidated' | 'candidateSaved' | 'failureLayer' | 'validationEndMs' | 'draftSavedMs' | 'memoryDiagnostic'>>, secrets: readonly string[]) {
+  update(id: string, patch: Partial<Pick<StageResponse, 'wireBody' | 'wireBytes' | 'wireState' | 'text' | 'nativeReasoning' | 'displayText' | 'displayOrder' | 'normalized' | 'status' | 'error' | 'diagnostics' | 'truncated' | 'notes' | 'storyValidated' | 'candidateSaved' | 'failureLayer' | 'validationEndMs' | 'draftSavedMs' | 'memoryDiagnostic'>>, secrets: readonly string[]) {
     const current = this.records.find(item => item.id === id);
     if (!current) return;
     const limits = responseLimitsFor(current.stage);
     const safe = { ...patch };
+    const redact = isBlackbookOperation(current.stage) ? safeBookResponseText : safeStreamResponseText;
     for (const field of ['text', 'nativeReasoning', 'displayText', 'normalized'] as const) {
       if (patch[field] === undefined) continue;
       // Bound work before redaction; partial credentials at the clipped edge are also hidden.
-      const value = safeStreamResponseText(patch[field].slice(0, limits[field]), secrets);
+      const value = redact(patch[field].slice(0, limits[field]), secrets);
       safe[field] = value.slice(0, limits[field]);
       if (patch[field].length > limits[field] || value.length > limits[field]) safe.truncated = true;
+    }
+    if (patch.wireBody !== undefined) {
+      const wire = safeBookResponseText(patch.wireBody, secrets);
+      safe.wireBody = wire.slice(0, limits.text);
+      if (wire.length > limits.text) safe.wireState = 'limited';
     }
     if (patch.notes) safe.notes = Object.freeze(patch.notes.slice(0, 20).map((note) => safeResponseText(note, secrets).slice(0, 600)));
     if (patch.diagnostics) {

@@ -1788,6 +1788,11 @@ summary {
 .runtime-log li time, .runtime-log li strong, .runtime-log li span { display: inline-block; margin-right: .55rem; }
 .runtime-log li p { margin: .25rem 0; }
 .runtime-log li small { display: inline-block; margin-right: .7rem; color: var(--muted); }
+.runtime-log .failed-book-response { grid-column: 1/-1; min-width: 0; margin-block: .35rem; }
+.failed-book-response summary { cursor: pointer; }
+.failed-book-response button { margin-block: .35rem; }
+.failed-book-response pre { margin: .25rem 0 .65rem; max-height: 26dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 
 /* 主角背包：分类常驻，长列表/详情在现有资料弹窗内滚动。 */
 .inventory-dialog { width: min(960px, calc(100vw - 2rem)); }

@@ -4,9 +4,12 @@ import { memorySteps } from '../../domain/memories/diagnostics';
 import { ErrorFeedbackDialog } from '../feedback/FeedbackForms';
 import { storyRuleNames } from '../../domain/storyDiagnostics';
 import { variableStepNames } from '../../services/ai/errors';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { isBlackbookOperation } from '../../services/ai/blackbookDiagnostic';
+import { stageResponses } from '../../services/ai/stageResponses';
+import { FailedBookResponse } from './FailedBookResponse';
 import type { RuntimeLogEntry } from './runtimeLog';
-import { runtimeStageNames } from './runtimeLog';
+import { runtimeLogResponseId, runtimeStageNames } from './runtimeLog';
 import { failureDiagnosticSummary } from '../../services/ai/failureDiagnostic';
 import { domainRuleNames } from '../../executors/variableText/aggregateDiagnostics';
 import { worldRuleNames } from '../../services/validation/worldDiagnostics';
@@ -44,6 +47,14 @@ export function RuntimeLogPanel({
   const latestErrorId = latestError?.id;
   const cancelled = entries.filter(entry => entry.kind === 'cancelled').at(-1);
   const failures = currentDraftFailures(draft);
+  const responses = useSyncExternalStore(stageResponses.subscribe, stageResponses.getSnapshot, stageResponses.getSnapshot);
+  const responseFor = (entry: RuntimeLogEntry) =>
+    responses.find(response => response.id === runtimeLogResponseId(entry) && response.stage === entry.stage && response.status === 'failed');
+  function diagnosticFor(entry: RuntimeLogEntry) {
+    const response = responseFor(entry);
+    return entry.diagnostic && response?.wireState === 'complete' && response.wireBytes !== undefined
+      ? { ...entry.diagnostic, bytes: response.wireBytes } : entry.diagnostic;
+  }
   // Only new failures reopen the log; the player can still collapse it manually.
   useEffect(() => {
     if (latestErrorId !== undefined && logElement.current) logElement.current.open = true;
@@ -51,7 +62,7 @@ export function RuntimeLogPanel({
   async function copyOne(entry: RuntimeLogEntry) {
     try {
       // Copy exactly one already-sanitized failed event; never include earlier workflow events.
-      await navigator.clipboard.writeText(JSON.stringify(entry.diagnostic ? entry : entry.memory ?? entry, null, 2));
+      await navigator.clipboard.writeText(JSON.stringify(entry.diagnostic ? { ...entry, diagnostic: diagnosticFor(entry) } : entry.memory ?? entry, null, 2));
       setCopyFeedback({ id: entry.id, ok: true });
     } catch {
       setCopyFeedback({ id: entry.id, ok: false });
@@ -65,7 +76,7 @@ export function RuntimeLogPanel({
         {latestError?.code && <strong className="runtime-log-error-count">最近错误 · {latestError.code}</strong>}
       </summary>
       <div className="runtime-log-content">
-        <p className="field-hint">显示当前回合的本页临时日志及当前存档的记忆总结错误。自动重试里的每次失败都会留下，包括后来恢复成功的请求；其他已恢复的回合失败不再计为当前错误。每条可单独复制安全诊断，不含原始模型响应、请求正文或密钥。刷新即清空。</p>
+        <p className="field-hint">显示当前回合的本页临时日志及当前存档的记忆总结、小黑书错误。自动重试里的每次失败都会留下，包括后来恢复成功的请求；其他已恢复的回合失败不再计为当前错误。每条可单独复制安全诊断，不含原始模型响应、请求正文或密钥。刷新即清空。</p>
         {cancelled && <p className="field-hint">最近操作已取消，未计入生成失败。</p>}
         <div className="runtime-log-actions">
           {feedbackLogs && <button type="button" disabled={!feedbackLogs.some(entry => entry.kind === 'failed')}
@@ -89,7 +100,8 @@ export function RuntimeLogPanel({
                 )}
                 <p>{entry.message}</p>
                 {entry.diagnostic && <p>{failureDiagnosticSummary(entry.diagnostic)}</p>}
-                {entry.diagnostic && <details><summary>诊断详情</summary><pre>{JSON.stringify(entry.diagnostic, null, 2)}</pre></details>}
+                {entry.diagnostic && <details><summary>诊断详情</summary><pre>{JSON.stringify(diagnosticFor(entry), null, 2)}</pre></details>}
+                {isBlackbookOperation(entry.stage) && <FailedBookResponse response={responseFor(entry)} linked={Boolean(runtimeLogResponseId(entry))} />}
                 {entry.scope && <small>本页存档标识：{entry.scope.saveRef} · 本页回合标识：{entry.scope.turnRef}（匿名关联标识）</small>}
                 {entry.memory && <small>步骤：{memorySteps[entry.memory.step]}{entry.memory.httpStatus && ` · HTTP ${entry.memory.httpStatus}`}</small>}
                 {entry.code && <small>错误码：{entry.code}</small>}

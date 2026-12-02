@@ -20,7 +20,12 @@ import type { AiTask } from '../../services/ai/configuration';
 import { eventEntryReasonNames, isEventEntryReason, isWorldRule } from '../../services/validation/worldDiagnostics';
 import type { WorldRule } from '../../services/validation/worldDiagnostics';
 
-export type RuntimeLogStage = AiTask | 'workflow' | 'commit';
+import { blackbookOperations, blackbookSteps, isBlackbookOperation, type BlackbookOperation } from '../../services/ai/blackbookDiagnostic';
+import { blackbookFailureResponse } from '../../workflows/blackbookDiagnostics';
+
+export type RuntimeLogStage = AiTask | BlackbookOperation | 'workflow' | 'commit';
+const responseLinks = new WeakMap<RuntimeLogEntry, string>();
+export const runtimeLogResponseId = (entry: RuntimeLogEntry) => responseLinks.get(entry);
 export type RuntimeLogKind = 'started' | 'completed' | 'failed' | 'cancelled';
 export type RuntimeLogReporter = (
   stage: RuntimeLogStage,
@@ -71,6 +76,7 @@ export const runtimeStageNames: Record<RuntimeLogStage, string> = {
   workflow: '自动工作流',
   commit: '正式结算',
   memory: '记忆总结',
+  ...blackbookOperations,
 };
 
 const diagnosticTypes = new Set<DiagnosticType>([
@@ -110,6 +116,23 @@ export function runtimeLogEvent(
       : `${label}失败`,
   };
   if (kind !== 'failed') return entry;
+  if (isBlackbookOperation(stage)) {
+    const safe = safeAiError(failure);
+    const id = blackbookFailureResponse(failure);
+    if (id) responseLinks.set(entry, id);
+    if (!safeFailureDiagnostic(failure)?.blackbook)
+      attachFailureDiagnostic(failure, { blackbook: { step: 'preparation' } });
+    if (safe.exception) attachFailureDiagnostic(failure, { exception: safe.exception });
+    const diagnostic = safeFailureDiagnostic(failure);
+    const step = diagnostic?.blackbook?.step;
+    const storage = step === 'cache_read' || step === 'cache_save' || step === 'state_read';
+    const message = step === 'json' ? '模型文本无法解析为 JSON。'
+      : step === 'structure' ? '模型返回的帖子不符合现有结构要求。'
+      : step === 'timeline' ? '无法确认当前存档或话题的时间线状态。'
+      : storage ? `${blackbookSteps[step]}失败。`
+      : safe.message;
+    return Object.assign(entry, { code: storage && safe.code === 'unknown' ? 'storage' : safe.code, message, httpStatus: safe.status ?? diagnostic?.httpStatus, diagnostic });
+  }
   if (failure instanceof DataError && safeCommitCodes[failure.code]) {
     if (stage === 'story' && ['DRAFT_CONFLICT', 'REVISION_CONFLICT'].includes(failure.code)) {
       const diagnostic = { storyRule: 'draft_conflict' as const };
@@ -177,6 +200,7 @@ export function markRecoveredFailures(entries: readonly RuntimeLogEntry[], compl
   if (completed.kind !== 'completed' || !completed.scope) return entries;
   const completedAt = entries.indexOf(completed);
   return entries.map((entry, index) => {
+    if (isBlackbookOperation(entry.stage)) return entry;
     const retry = entry.diagnostic?.retry;
     if (entry.kind !== 'failed' || !retry?.issued || retry.recovered || !sameLogScope(entry, completed)) return entry;
     if (!(completed.stage === entry.stage || completed.stage === 'workflow' || completed.stage === 'story')) return entry;
@@ -191,9 +215,9 @@ export function markRecoveredFailures(entries: readonly RuntimeLogEntry[], compl
 
 /** Retain session records in memory, but show only this turn's still-relevant events. */
 export function currentRuntimeLogs(entries: readonly RuntimeLogEntry[], scope: RuntimeLogScope) {
-  const scoped = entries.filter(e => e.stage === 'memory' ? e.memorySaveRef === scope.saveRef : e.scope?.saveRef === scope.saveRef && e.scope.turnRef === scope.turnRef);
+  const scoped = entries.filter(e => e.stage === 'memory' ? e.memorySaveRef === scope.saveRef : e.scope?.saveRef === scope.saveRef && (isBlackbookOperation(e.stage) || e.scope.turnRef === scope.turnRef));
   return scoped.filter((entry, index) => {
-    if (entry.kind !== 'failed' || entry.stage === 'memory' || entry.retained) return true;
+    if (entry.kind !== 'failed' || entry.stage === 'memory' || isBlackbookOperation(entry.stage) || entry.retained) return true;
     return !scoped.slice(index + 1).some(later => later.kind === 'completed' &&
       (later.stage === entry.stage || later.stage === 'workflow' || later.stage === 'story'));
   });

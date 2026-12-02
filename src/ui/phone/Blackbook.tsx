@@ -41,17 +41,19 @@ export function Blackbook({
   const [open, setOpen] = useState<number[]>([]);
   const [retry, bump] = useState(0);
   const refreshing = controls.chat.operation?.target === 'blackbook-refresh';
-  const { books } = controls.chat;
+  const { books, reportBookCacheRead } = controls.chat;
   const { saveId, version } = scope;
   useEffect(() => {
     let active = true;
     void books.refreshed({ saveId, version }).then((value) => {
       if (active) setBatch(value);
-    }).catch(() => {
-      if (active) setStatus('读取缓存失败');
+    }).catch(error => {
+      if (!active) return;
+      reportBookCacheRead('blackbook-refresh', error);
+      setStatus('读取缓存失败');
     });
     return () => { active = false; };
-  }, [books, saveId, version, refreshing]);
+  }, [books, saveId, version, refreshing, reportBookCacheRead]);
   const manual = batch?.version === version ? batch.posts.map((entry, index) => ({
     key: `refresh:${batch.id}:${index}`,
     seedId: `${batch.id}:${index}`,
@@ -84,7 +86,10 @@ export function Blackbook({
     setStatus('');
     async function read() {
       if (!wanted.length) return;
-      const cached = await controls.chat.books.read(wanted.map((s) => s.key));
+      const cached = await controls.chat.books.read(wanted.map((s) => s.key)).catch(error => {
+        if (active) controls.chat.reportBookCacheRead('blackbook-posts', error);
+        throw error;
+      });
       if (!active) return;
       store((old) => ({ ...old, ...cached }));
       markBookRead(Object.keys(cached));
