@@ -8,6 +8,7 @@ import { prepareStoryWorldbook, storyTriggerInput } from '../services/worldbook/
 import { insertPlayerWorldbook } from './playerWorldbook';
 import { loadMainWorldview } from '../services/worldbook/mainWorldview';
 import { composePrompt } from './composer';
+import { isStableContextMessage } from './contextMessage';
 import type { ComposeInput } from './context';
 import { contextStatistics } from './statistics';
 import { windowRisk } from './budgetInspection';
@@ -104,6 +105,15 @@ export async function buildStagePreviews(input: Omit<ComposeInput, 'stage'>, con
           }
           prompt.messages = messages;
           prompt.messageSources = messages.map(message => references.get(message) ?? sources.get(JSON.stringify(message)) ?? []);
+        }
+        if ((route.protocol === 'gemini' || route.protocol === 'anthropic') &&
+            prompt.messages.some(message => message.role === 'user' && isStableContextMessage(message.content))) {
+          // These protocols send system rules in a standalone field before the conversation.
+          const entries = prompt.messages.map((message, index) => ({ message, sources: prompt.messageSources[index] }));
+          const ordered = [...entries.filter(({ message }) => message.role === 'system'),
+            ...entries.filter(({ message }) => message.role !== 'system')];
+          prompt.messages = ordered.map(({ message }) => message);
+          prompt.messageSources = ordered.map(({ sources }) => sources);
         }
         return [stage, { ok: true, prompt, route, statistics: contextStatistics(prompt.messages) }];
       } catch (error) {

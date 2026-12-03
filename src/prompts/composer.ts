@@ -184,9 +184,8 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
       messages.push(...deliveryContext({ ...stable, ...dynamic }, input.draft));
     } else {
       const firstUser = messages.findIndex(message => message.role !== 'system');
-      // Keep the split data block between system rules in every wire format, including Gemini and Claude.
       messages.splice(firstUser < 0 ? messages.length : firstUser, 0,
-        { role: 'system', content: contextMessage(stable, STABLE_CONTEXT_TAG) }, ...turnMessages);
+        { role: 'user', content: contextMessage(stable, STABLE_CONTEXT_TAG) }, ...turnMessages);
       messages.push({ role: 'user', content: contextMessage(dynamic) });
     }
   }

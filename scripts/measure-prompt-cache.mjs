@@ -7,7 +7,8 @@ import { comparisonFixture, fixedEntityCandidate, fixedSceneCandidate } from './
 
 // Measure the actual native assembly against a checkout: node scripts/measure-prompt-cache.mjs [checkout].
 // No provider requests are made. Prefixes include role and message separators; tokens are estimates.
-const stages = ['story', 'variables', 'world'];
+const stages = ['story', 'entities', 'variables', 'world'];
+const protocols = ['openai', 'deepseek', 'gemini', 'anthropic'];
 const samples = [
   { name: 'ordinary-1' }, { name: 'ordinary-2' },
   { name: 'moment', moment: true }, { name: 'after-moment' },
@@ -35,18 +36,53 @@ function contentDigest(messages) {
   return createHash('sha256').update(JSON.stringify([remaining.sort(), Object.keys(context).sort().map(key => [key, context[key]])])).digest('hex');
 }
 
+function claudeBreakpoints(body, count) {
+  const marks = [];
+  let characters = 0;
+  function blocks(location, content) {
+    if (typeof content === 'string') characters += count(content);
+    else for (const block of content) {
+      characters += count(block.text);
+      if (block.cache_control) marks.push({ location, characters });
+    }
+  }
+  blocks('system', body.system);
+  for (const [index, message] of body.messages.entries()) blocks('message-' + index, message.content);
+  return marks;
+}
+
 const server = await createServer({
   logLevel: 'error', root: resolve(process.argv[2] ?? '.'), server: { middlewareMode: true }, appType: 'custom',
 });
 try {
   const load = (path) => server.ssrLoadModule('/src/' + path + '.ts');
   const [{ composePrompt }, { defaultSettings }, { characterCount, estimateTokens },
-    { selectVariableDomains }, { selectWorldDomains }, { projectTurn }, { historyState }] = await Promise.all([
+    { selectVariableDomains }, { selectWorldDomains }, { projectTurn }, { historyState },
+    { wireRequest }, { payloadMessages }, { channelSnapshot }, { newChannel }, { CredentialVault }] = await Promise.all([
     load('prompts/composer'), load('ui/settings/model'), load('prompts/statistics'),
     load('prompts/variableDomains'), load('prompts/worldDomains'), load('domain/turnProjection'), load('tests/fixtures/history'),
+    load('services/ai/protocols'), load('services/ai/inspection'), load('services/ai/snapshot'),
+    load('services/ai/configuration'), load('services/ai/credentials'),
   ]);
   const settings = defaultSettings();
   const preceding = new Map(), rows = [];
+  const data = new Map();
+  const storage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) };
+  const vault = new CredentialVault(storage, storage);
+  const channels = protocols.map(protocol => {
+    const channel = newChannel(protocol);
+    vault.set(channel.id, 'fixture-cache-key');
+    return channel;
+  });
+  function measure(key, messages, includeRoles = true) {
+    const request = messages.map(({ role, content }) => includeRoles ? role + '\n' + content : content).join('\n');
+    const previous = preceding.get(key), prefix = previous ? commonPrefix(previous, request) : '';
+    preceding.set(key, request);
+    const prefixChars = characterCount(prefix), totalChars = characterCount(request);
+    const prefixTokens = estimateTokens(prefix).estimatedTokens, totalTokens = estimateTokens(request).estimatedTokens;
+    return { prefixChars, totalChars, prefixTokens, totalTokens,
+      sharedCharRatio: prefixChars / totalChars, sharedTokenRatio: prefixTokens / totalTokens };
+  }
   function offset(time, index) { return new Date(Date.parse(time) + index * 600_000).toISOString(); }
   for (const [index, sample] of samples.entries()) {
     const fixture = sample.organizations ? 'organizations' : sample.closure ? 'scene-closure' : 'ordinary';
@@ -66,18 +102,20 @@ try {
       if (stage === 'variables') fixedEntityCandidate(draft);
       if (stage === 'world') fixedSceneCandidate(draft, scene);
       const domains = stage === 'world' ? selectWorldDomains(projectTurn(state, draft), draft).domains
-        : stage === 'variables' ? selectVariableDomains(state, draft, stage).domains : undefined;
+        : stage === 'story' ? undefined : selectVariableDomains(state, draft, stage).domains;
       const { messages, modules } = await composePrompt({ stage, mode: draft.turnKind, state, draft, settings,
         userInput: draft.userInput, domains }, null);
-      const request = messages.map(({ role, content }) => role + '\n' + content).join('\n');
-      const previous = preceding.get(stage), prefix = previous ? commonPrefix(previous, request) : '';
+      const wire = Object.fromEntries(channels.map(channel => {
+        const { protocol } = channel;
+        const snapshot = channelSnapshot(channel, vault, 'cache-fixture', stage);
+        const body = JSON.parse(wireRequest(snapshot, messages, false).init.body);
+        return [protocol, {
+          ...measure(stage + '/' + protocol, payloadMessages(body, protocol)),
+          ...(protocol === 'anthropic' ? { cacheBreakpoints: claudeBreakpoints(body, characterCount) } : {}),
+        }];
+      }));
       rows.push({ stage, sample: sample.name, domains, modules: modules.map(module => module.id),
-        prefixChars: characterCount(prefix), totalChars: characterCount(request),
-        prefixTokens: estimateTokens(prefix).estimatedTokens, totalTokens: estimateTokens(request).estimatedTokens,
-        sharedCharRatio: characterCount(prefix) / characterCount(request),
-        sharedTokenRatio: estimateTokens(prefix).estimatedTokens / estimateTokens(request).estimatedTokens,
-        digest: contentDigest(messages) });
-      preceding.set(stage, request);
+        ...measure(stage, messages), text: measure(stage + '/text', messages, false), wire, digest: contentDigest(messages) });
     }
   }
   log(JSON.stringify(rows, null, 2));

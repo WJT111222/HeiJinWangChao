@@ -110,16 +110,14 @@ export function payloadMessages(
 export function inspectedContext(messages: readonly AiMessage[]) {
   let stable: Record<string, unknown> = {};
   for (const message of messages) {
+    if (message.role !== 'user') continue;
     try {
-      if (message.role === 'system') {
-        const span = stableContextRange(message.content);
-        if (span) stable = JSON.parse(message.content.slice(span.jsonStart, span.jsonEnd));
-      } else if (message.role === 'user') {
-        const match = message.content.match(/^<GAME_CONTEXT>\s*([\s\S]*)\s*<\/GAME_CONTEXT>$/);
-        if (match) {
-          const dynamic = JSON.parse(match[1]) as Record<string, unknown>;
-          return { ...stable, ...dynamic };
-        }
+      const span = stableContextRange(message.content);
+      if (span) stable = JSON.parse(message.content.slice(span.jsonStart, span.jsonEnd));
+      const match = message.content.match(/^<GAME_CONTEXT>\s*([\s\S]*)\s*<\/GAME_CONTEXT>$/);
+      if (match) {
+        const dynamic = JSON.parse(match[1]) as Record<string, unknown>;
+        return { ...stable, ...dynamic };
       }
     } catch {
       return undefined;

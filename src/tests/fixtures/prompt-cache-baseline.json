@@ -9,6 +9,15 @@
     "digest": "2d01ae663744178cba9b87659fcfd05e3c831e802c580ba2b54ca7351954faec"
   },
   {
+    "stage": "entities",
+    "sample": "ordinary-1",
+    "prefixChars": 0,
+    "totalChars": 62665,
+    "prefixTokens": 0,
+    "totalTokens": 39918,
+    "digest": "42eff82540b4a532747c9e4a909e98a661063f4a88c467dfe7d9bd573336604c"
+  },
+  {
     "stage": "variables",
     "sample": "ordinary-1",
     "prefixChars": 0,
@@ -34,6 +43,15 @@
     "prefixTokens": 42324,
     "totalTokens": 44787,
     "digest": "a6e2074e5e6c36c94858d8b7e5e611274b2cbe2243d8ef10cc093ccfaa420541"
+  },
+  {
+    "stage": "entities",
+    "sample": "ordinary-2",
+    "prefixChars": 58128,
+    "totalChars": 62835,
+    "prefixTokens": 38036,
+    "totalTokens": 39989,
+    "digest": "a4369533bc1b462d1382b8d0560fe2d21197d79e70541d1869c178536ed404a9"
   },
   {
     "stage": "variables",
@@ -63,6 +81,15 @@
     "digest": "e418607fa4b1f3a6409d755a5d2dcfe144e8c03fffeafa762b1cf95cc653dba3"
   },
   {
+    "stage": "entities",
+    "sample": "moment",
+    "prefixChars": 15081,
+    "totalChars": 63341,
+    "prefixTokens": 19032,
+    "totalTokens": 40398,
+    "digest": "eb6cd82c48a474d70c9f825234ddff5a33d1e382123848c4f8880cdf45faa7d5"
+  },
+  {
     "stage": "variables",
     "sample": "moment",
     "prefixChars": 14925,
@@ -88,6 +115,15 @@
     "prefixTokens": 29542,
     "totalTokens": 44982,
     "digest": "be34b71dd71d6bf1c2a5e2787788fcb7214047bc8fe5736b70595c3b468f0d22"
+  },
+  {
+    "stage": "entities",
+    "sample": "after-moment",
+    "prefixChars": 15081,
+    "totalChars": 63228,
+    "prefixTokens": 19032,
+    "totalTokens": 40185,
+    "digest": "2d7096b473fd6c1279d751d3001c499c0429189ca78253a3fa3bb35bf0c7841e"
   },
   {
     "stage": "variables",
@@ -117,6 +153,15 @@
     "digest": "061a328a91ea1ce89dd4b1c8baea712636f66843f97c929c153f1f7e90733323"
   },
   {
+    "stage": "entities",
+    "sample": "organizations",
+    "prefixChars": 25349,
+    "totalChars": 69970,
+    "prefixTokens": 28051,
+    "totalTokens": 44335,
+    "digest": "f1a734305f8f681de992cb90bbf8f874303c10c45120ece1687bad3bf2515090"
+  },
+  {
     "stage": "variables",
     "sample": "organizations",
     "prefixChars": 26134,
@@ -142,6 +187,15 @@
     "prefixTokens": 42324,
     "totalTokens": 45284,
     "digest": "d9a08d83893c4d003f59a822e3905547f25321a72f6f34389b1597c3c85d5bb8"
+  },
+  {
+    "stage": "entities",
+    "sample": "scene-closure",
+    "prefixChars": 25349,
+    "totalChars": 63956,
+    "prefixTokens": 28051,
+    "totalTokens": 40469,
+    "digest": "23c07127069891bad4193b7132da61b2e59b836d7bf6993b44e518158af79898"
   },
   {
     "stage": "variables",

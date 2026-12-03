@@ -91,7 +91,8 @@ async function mock(page: Page, preset1124 = false) {
         const dynamic = messages.findIndex(message => string(message.content).startsWith('<GAME_CONTEXT>'));
         expect(stable).toBeGreaterThan(0);
         expect(dynamic).toBeGreaterThan(stable);
-        expect(messages[stable].role).toBe('system');
+        expect(messages[stable].role).toBe('user');
+        expect(messages[dynamic].role).toBe('user');
         expect(string(messages[dynamic].content)).toMatch(/^<GAME_CONTEXT>\n\{"CURRENT_TIME":/);
       }
     }

@@ -142,7 +142,7 @@ test('存档直接组装，编辑静态来源立即刷新且实际出站保持�
   expect(calls[0][0]).toEqual({ role:'system', content:expected });
   const stable = calls[0].filter(message => message.content.startsWith('<STABLE_GAME_CONTEXT>'));
   expect(stable).toHaveLength(1);
-  expect(stable[0].role).toBe('system');
+  expect(stable[0].role).toBe('user');
   expect(rendered).toContain(stable[0].content);
   expect(calls[0].map((message,index) => '['+(index+1)+' · '+message.role+']').every(header => rendered?.includes(header))).toBe(true);
   await manager(page);

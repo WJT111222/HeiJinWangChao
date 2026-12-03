@@ -80,7 +80,7 @@ export function inspectBudget(messages: readonly AiMessage[]) {
       add('player_worldbook', message.content);
       return;
     }
-    const stable = message.role === 'system' ? stableContextRange(message.content) : undefined;
+    const stable = message.role === 'user' ? stableContextRange(message.content) : undefined;
     const marker = message.role === 'user' ? message.content.match(/^<GAME_CONTEXT>\s*/) : null;
     if (!marker && !stable) { add(message.role === 'system' ? 'system' : 'other', message.content); return; }
     const previousAmounts = structuredClone(amounts), previousIdentities = new Map(identities), previousExact = new Map(exact);
@@ -123,13 +123,9 @@ export function inspectBudget(messages: readonly AiMessage[]) {
         for (const child of node.children) { add('structure', message.content.slice(cursor, child.start)); visit(child, owner); cursor = child.end; }
         add('structure', message.content.slice(cursor, node.end));
       }
-      if (stable) {
-        add('system', message.content.slice(0, stable.start));
-        add('system', message.content.slice(stable.end));
-      }
-      add('structure', message.content.slice(stable?.start ?? 0, root.start));
+      add('structure', message.content.slice(0, root.start));
       visit(root);
-      add('structure', message.content.slice(root.end, stable?.end));
+      add('structure', message.content.slice(root.end));
       const fields = root.value as Record<string, unknown>;
       if (stable) fixedContext = fields;
       else context = fixedContext ? { ...fixedContext, ...fields } : fields;
