@@ -233,7 +233,8 @@ for (const mode of ['exploration', 'adventure'] as const) {
             { output: body, receipt: { id, bytes: Buffer.byteLength(body), result: '{"ok":true}' } },
           ]);
           expect(result.raw).toContain('合成猫猫悄悄话');
-          expect(result.extracted).toBe(body);
+          // The raw response inspector keeps the provider text even when the candidate ignores it.
+          expect(result.extracted).toBe((recovered ? '这是工具之外的说明。' : '') + body);
           expect(result.reasoning ?? '').not.toContain('合成作者附注');
           expect(wires).toHaveLength(1);
           const raw = wires[0],
