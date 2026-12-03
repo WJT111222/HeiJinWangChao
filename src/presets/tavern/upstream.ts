@@ -58,7 +58,7 @@ export class UpstreamFrames {
   private tools = new Map<number, TrackedTool>();
   // A closed index remains reserved for the rest of this message.
   private blocks = new Map<number, { type: string; toolIndex?: number } | null>();
-  private snapshots = new Map<string, { name: string; args: unknown }>();
+  private snapshots = new Map<string, { name: unknown; args: unknown }>();
   private anonymousGeminiCalls = new Set<string>();
   private hasText = false;
   private companionText = '';
@@ -389,7 +389,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
     if (!requiredTextFields) return Response.json(json);
     const message = frames.literaryMessage();
     return Response.json({ ...json, choices: [{ index: 0,
-      message: { role: 'assistant', reasoning_content: json.choices[0].message?.reasoning_content, ...message },
+      message: { role: 'assistant', reasoning_content: record(json.choices[0].message).reasoning_content, ...message },
       finish_reason: message.tool_calls ? 'tool_calls' : 'stop',
     }] });
   }
@@ -426,7 +426,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
               trace.clock.beginTail();
             }
             const output = requiredTextFields ? { ...frame, choices: [{ index: 0,
-              delta: { reasoning_content: frame.choices[0].delta?.reasoning_content }, finish_reason: null }] } : frame;
+              delta: { reasoning_content: record(frame.choices[0].delta).reasoning_content }, finish_reason: null }] } : frame;
             controller.enqueue(encoder.encode('data: ' + JSON.stringify(output) + '\n\n'));
             // Anthropic can leave the HTTP body open after its terminal message_stop.
             if (!frames.boundary) return;
