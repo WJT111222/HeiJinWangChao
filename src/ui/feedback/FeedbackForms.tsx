@@ -106,6 +106,7 @@ export function ErrorFeedbackDialog({ entries, onClose }: { entries: readonly Ru
       </label>
       <label className="feedback-option"><input type="checkbox" checked={content} disabled={disabled}
         onChange={event => setContent(event.target.checked)} />附带最近保留的报错环节模型原文</label>
+      {!content && <p className="field-hint feedback-content-advice">建议勾选：只看错误日志有时无法完整复现问题，附带模型原文能帮助开发者更快定位。提交前可在「预览上传内容」中查看将要上传的内容。</p>}
       <label className="feedback-option"><input type="checkbox" checked={reasoning} disabled={disabled}
         onChange={event => setReasoning(event.target.checked)} />附带最近保留的报错环节公开思考</label>
       {((content && !report.attachments?.some(item => item.content))
