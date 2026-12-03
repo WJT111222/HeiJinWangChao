@@ -420,7 +420,7 @@ export class AiClient {
         if (oracle) {
           const { LiterarySession } = await import('../../presets/spreset/literarySession');
           session = new LiterarySession(signal, { title: '神域文学处理器', path: '/literature/meowssiah/sandbox.html',
-            tool: 'soliumbra_reply', field: 'game_content', optionalTextFields: options.oracleComment ? ['think_nya', 'comment'] : ['think_nya'], result: JSON.stringify({ ok:true }) }, options.presetSampling);
+            tool: 'soliumbra_reply', field: 'game_content', optionalTextFields: options.oracleComment ? ['think_nya', 'comment'] : ['think_nya'], result: JSON.stringify({ ok:true }), recoverDelivery: true }, options.presetSampling);
         } else if (import.meta.env.DEV && prototype) {
           const { PrototypeSession } = await import('../../presets/spreset/session');
           session = new PrototypeSession(signal);
@@ -447,7 +447,7 @@ export class AiClient {
           signal.throwIfAborted();
           if (reasoning) options.onReasoningDelta?.(reasoning);
           options.onDelta?.(text);
-          observe({ transport: delivered.transport, complete: true, finishReasons: [delivered.finish] });
+          observe({ transport: delivered.transport, complete: true, finishReasons: [delivered.finish], deliveryRecovery: delivered.deliveryRecovery });
         } else if (!streaming) {
           // Inspect an unsolicited SSE copy without accepting it as a summary or
           // changing the ordinary JSON path (including mislabeled valid JSON).
@@ -700,7 +700,7 @@ export class AiClient {
       throw failure;
     } finally {
       trace?.clock.first('clientEndMs');
-      if (trace) observe({ tavern: { timeline: { ...trace.clock.marks }, calls: trace.calls, bytes: trace.bytes, complete: trace.complete,
+      if (trace) observe({ deliveryRecovery: trace.deliveryRecovery, tavern: { timeline: { ...trace.clock.marks }, calls: trace.calls, bytes: trace.bytes, complete: trace.complete,
         upstreamStatus: trace.status, upstreamFinish: trace.finish, upstreamUsage: trace.usage, upstreamError: trace.error?.code,
         requestedStream: trace.requestedStream, contentType: trace.contentType, formatEvidence: trace.formatEvidence,
         cancelled: trace.cancelled === true, readerEof: trace.readerEof === true, readError: trace.readError === true, rawFinish: trace.rawFinish,

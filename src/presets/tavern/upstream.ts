@@ -25,6 +25,7 @@ export interface UpstreamTrace {
   restored?: boolean;
   /** Match a wrapper's restored output, or verify the body and its separate prefix for C2. */
   matchesDelivery?: (restored: string, leadingPadding?: string) => boolean;
+  deliveryRecovery?: string[];
   rawFinish?: string;
   calls: number;
   bytes: number;
@@ -51,17 +52,21 @@ function normalizedUsage(u?: Usage) {
   return u && { prompt_tokens: u.inputTokens, completion_tokens: u.outputTokens, total_tokens: u.totalTokens,
     prompt_tokens_details: { cached_tokens: u.cacheReadTokens }, completion_tokens_details: { reasoning_tokens: u.reasoningTokens } };
 }
+type TrackedTool = { id: string; name: string; args: string; malformed?: boolean };
+
 export class UpstreamFrames {
-  private tools = new Map<number, { id: string; name: string; args: string }>();
+  private tools = new Map<number, TrackedTool>();
   // A closed index remains reserved for the rest of this message.
   private blocks = new Map<number, { type: string; toolIndex?: number } | null>();
   private snapshots = new Map<string, { name: string; args: unknown }>();
   private anonymousGeminiCalls = new Set<string>();
   private hasText = false;
+  private companionText = '';
+  private deliveryTool?: { id: string; name: string; args: Record<string, unknown> };
   // Exact visible text observed before the first tool. null means its position or content disqualifies it.
   private leadingPadding: string | null = '';
   boundary = false;
-  constructor(private protocol: Protocol, private trace: UpstreamTrace, private expectedContentTool?: string | null, private contentField = 'content', private optionalTextFields: readonly string[] = []) {}
+  constructor(private protocol: Protocol, private trace: UpstreamTrace, private expectedContentTool?: string | null, private contentField = 'content', private optionalTextFields: readonly string[] = [], private requiredTextFields?: readonly string[]) {}
   private observeCompanionText(text: string, sharesToolFields = false) {
     if (!this.expectedContentTool || !text || this.leadingPadding === null) return;
     if (this.tools.size || sharesToolFields || /[^ \t\r\n]/u.test(text)) this.leadingPadding = null;
@@ -70,23 +75,24 @@ export class UpstreamFrames {
   private track(index: number, id: unknown, name: unknown, args: unknown) {
     if (!Number.isSafeInteger(index) || index < 0) invalid();
     if ((id != null && (typeof id !== 'string' || !id.trim())) || (name != null && typeof name !== 'string')
-      || (args != null && typeof args !== 'string')) invalid();
-    const tool = this.tools.get(index) ?? { id: '', name: '', args: '' };
+      || (!this.requiredTextFields && args != null && typeof args !== 'string')) invalid();
+    const tool: TrackedTool = this.tools.get(index) ?? { id: '', name: '', args: '' };
     if (typeof id === 'string' && id) {
       if (tool.id && tool.id !== id) invalid();
       tool.id = id;
     }
     if (typeof name === 'string') tool.name += name;
     if (typeof args === 'string') tool.args += args;
+    else if (args != null) tool.malformed = true;
     if (tool.args.length > 8_000_000) invalid();
     this.tools.set(index, tool);
     return { index, type: 'function', id, function: { name, arguments: args } };
   }
   private startAnthropicTool(block: Record<string, unknown>, streaming: boolean) {
-    if (!objectArgs(block.input)) invalid();
+    if (!objectArgs(block.input) && !this.requiredTextFields) invalid();
     const hasInput = !streaming || Object.keys(record(block.input)).length > 0;
     if (hasInput) this.trace.clock.progress('firstArgumentsMs');
-    return this.track(this.tools.size, block.id, block.name, hasInput ? JSON.stringify(block.input) : '');
+    return this.track(this.tools.size, block.id, block.name, hasInput && objectArgs(block.input) ? JSON.stringify(block.input) : '');
   }
   private anthropicBlockEvent(event: Record<string, unknown>) {
     const { type, index } = event;
@@ -160,6 +166,10 @@ export class UpstreamFrames {
       : streaming ? record(d.message).role : d.role;
     if (role !== undefined && role !== (p === 'gemini' ? 'model' : 'assistant')) invalid();
     const text = responseContent(d, p, streaming), reasoning = nativeReasoning(d, p, streaming);
+    if (this.requiredTextFields) {
+      this.companionText += text;
+      if (this.companionText.length > 8_000_000) invalid();
+    }
     if (text.trim()) {
       this.hasText = true;
       this.trace.clock.progress('firstContentMs');
@@ -195,8 +205,8 @@ export class UpstreamFrames {
         if (functionCall.partialArgs !== undefined || functionCall.willContinue === true)
           throw new AiError('unsupported', undefined, { fieldPath: 'tavern.gemini.partialArgs' });
         const args = Object.hasOwn(functionCall, 'args') ? functionCall.args : {};
-        if (typeof name !== 'string' || !objectArgs(args)) invalid();
-        const encoded = JSON.stringify(args);
+        if (!this.requiredTextFields && (typeof name !== 'string' || !objectArgs(args))) invalid();
+        const encoded = objectArgs(args) ? JSON.stringify(args) : '';
         if (id !== undefined && (typeof id !== 'string' || !id.trim())) invalid();
         if (typeof id === 'string') {
           if (frameIds.has(id)) invalid();
@@ -214,7 +224,7 @@ export class UpstreamFrames {
         }
         if (Object.hasOwn(functionCall, 'args')) this.trace.clock.progress('firstArgumentsMs');
         const index = this.tools.size;
-        calls.push(this.track(index, id ?? 'gemini-call-' + index, name, encoded));
+        calls.push(this.track(index, id ?? (this.requiredTextFields ? undefined : 'gemini-call-' + index), name, encoded));
       }
       for (const identity of anonymousThisFrame) this.anonymousGeminiCalls.add(identity);
     } else if (streaming) {
@@ -230,6 +240,10 @@ export class UpstreamFrames {
       }
     }
     if (reason != null && reason !== '') {
+      if (this.requiredTextFields && ['length', 'max_tokens'].includes(String(reason).toLowerCase())) {
+        this.trace.finish = String(reason);
+        throw new AiError('output_limit', undefined, { fieldPath: 'tavern.upstream.finish_reason' });
+      }
       try { checkProviderFinish(p, reason); }
       catch (error) {
         this.trace.finish = info.finishReasons?.[0] ?? 'unrecognized';
@@ -253,9 +267,63 @@ export class UpstreamFrames {
     const tool = this.tools.values().next().value;
     return tool && tool.name === this.expectedContentTool ? tool.args : undefined;
   }
-  /** Read only after finish validated the provider's original tool-call structure. */
+  /** Select a completed literary delivery without executing any upstream tool. */
+  private selectDelivery(finish: string, required: readonly string[]) {
+    const tools = [...this.tools.values()];
+    const expected = this.expectedContentTool!;
+    const valid = tools.flatMap(tool => {
+      if (tool.malformed || (tools.length > 1 && tool.name !== expected)) return [];
+      let value: unknown;
+      try { value = JSON.parse(tool.args); } catch { return []; }
+      if (!objectArgs(value)) return [];
+      const args = record(value);
+      const content = args[this.contentField];
+      if (typeof content !== 'string' || !content.trim() ||
+        required.some(key => !Object.hasOwn(args, key)) ||
+        Object.entries(args).some(([key, item]) =>
+          key !== this.contentField && (!this.optionalTextFields.includes(key) || typeof item !== 'string'))) return [];
+      return [{ tool, args, content }];
+    });
+    if (valid.length > 1) invalid();
+    const selected = valid[0];
+    if (!selected) {
+      if (!this.hasText || required.some(key => key !== this.contentField)) {
+        if (this.hasText || tools.length || (providerToolFinish(this.protocol, finish) && this.protocol !== 'gemini')) invalid();
+        return;
+      }
+      this.trace.deliveryRecovery = [tools.length ? '工具参数不可用，已从普通文字恢复正文' : '未收到工具调用，已从普通文字恢复正文'];
+      this.trace.matchesDelivery = restored => restored === this.companionText || restored === splitLeadingThink(this.companionText).content;
+      return;
+    }
+    const { tool, args, content } = selected;
+    const notes: string[] = [];
+    if (this.leadingPadding === null && this.companionText) notes.push('工具包装不规范：已忽略附带的普通文字');
+    if (tools.length > 1) notes.push('工具包装不规范：已忽略其他工具调用');
+    if (!tool.id && this.protocol !== 'gemini') notes.push('工具包装不规范：工具缺少 ID');
+    if (tool.name !== expected) notes.push('工具包装不规范：工具名称缺失或不同');
+    if (!providerToolFinish(this.protocol, finish)) notes.push('工具包装不规范：工具以普通结束标记交付');
+    if (notes.length) this.trace.deliveryRecovery = notes;
+    // This identifier correlates the local receipt only. The provider frames stay intact.
+    this.deliveryTool = { id: tool.id || 'literary-delivery-0', name: expected, args };
+    const padding = this.leadingPadding;
+    this.trace.matchesDelivery = (restored, leadingPadding) => {
+      if (leadingPadding !== undefined) return !!padding && leadingPadding === padding && restored === content;
+      return restored === content || restored === splitLeadingThink(content).content ||
+        (!!padding && restored === padding + content);
+    };
+  }
+  /** Single OpenAI-compatible delivery consumed by the literary wrapper. */
+  literaryMessage() {
+    const tool = this.deliveryTool;
+    const content = tool ? this.leadingPadding : this.companionText;
+    return { ...(content ? { content } : {}), ...(tool ? { tool_calls: [{ index: 0, type: 'function',
+      id: tool.id, function: { name: tool.name, arguments: JSON.stringify(tool.args) } }] } : {}) };
+  }
+  /** Read only after finish validated the original transport and selected a delivery. */
   singleCompletedCall() {
-    if (!this.trace.complete || this.trace.error || this.tools.size > 1 || (this.hasText && this.tools.size)) invalid();
+    if (!this.trace.complete || this.trace.error) invalid();
+    if (this.requiredTextFields) return this.deliveryTool;
+    if (this.tools.size > 1 || (this.hasText && this.tools.size)) invalid();
     const call = this.tools.values().next().value;
     return call && { id: call.id, name: call.name, args: parse(call.args) };
   }
@@ -266,7 +334,9 @@ export class UpstreamFrames {
       if (!this.boundary) throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.message_stop' });
       for (const block of this.blocks.values()) if (block !== null) invalid();
     }
-    if (this.tools.size || finish === 'tool_use' || finish === 'tool_calls') {
+    if (this.requiredTextFields) {
+      this.selectDelivery(finish, this.requiredTextFields);
+    } else if (this.tools.size || finish === 'tool_use' || finish === 'tool_calls') {
       if (!this.tools.size || !providerToolFinish(this.protocol, finish)) {
         throw new AiError(['length', 'max_tokens'].includes(finish.toLowerCase()) ? 'output_limit' : 'invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' });
       }
@@ -298,11 +368,11 @@ export class UpstreamFrames {
     this.trace.clock.first('upstreamCompleteMs');
   }
 }
-export async function normalizeUpstream(response: Response, protocol: Protocol, stream: boolean, signal: AbortSignal, trace: UpstreamTrace, expectedContentTool?: string | null) {
+export async function normalizeUpstream(response: Response, protocol: Protocol, stream: boolean, signal: AbortSignal, trace: UpstreamTrace, expectedContentTool?: string | null, requiredTextFields?: readonly string[]) {
   trace.status = response.status;
   trace.contentType = safeMime(response.headers);
   trace.requestedStream = stream;
-  const frames = new UpstreamFrames(protocol, trace, expectedContentTool);
+  const frames = new UpstreamFrames(protocol, trace, expectedContentTool, 'content', [], requiredTextFields);
   if (!response.body) throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.missing_body' });
   const stopped = new AbortController();
   const reading = AbortSignal.any([signal, stopped.signal]);
@@ -316,7 +386,12 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
     trace.boundary = 'json';
     const json = frames.project(data, false);
     frames.finish(false);
-    return Response.json(json);
+    if (!requiredTextFields) return Response.json(json);
+    const message = frames.literaryMessage();
+    return Response.json({ ...json, choices: [{ index: 0,
+      message: { role: 'assistant', reasoning_content: json.choices[0].message?.reasoning_content, ...message },
+      finish_reason: message.tool_calls ? 'tool_calls' : 'stop',
+    }] });
   }
   let tailDeadline: number | undefined;
   const iterator = readSse(counted, reading, { tailDeadline: () => tailDeadline,
@@ -350,7 +425,9 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
               tailDeadline = performance.now() + FINISH_TAIL_MS;
               trace.clock.beginTail();
             }
-            controller.enqueue(encoder.encode('data: ' + JSON.stringify(frame) + '\n\n'));
+            const output = requiredTextFields ? { ...frame, choices: [{ index: 0,
+              delta: { reasoning_content: frame.choices[0].delta?.reasoning_content }, finish_reason: null }] } : frame;
+            controller.enqueue(encoder.encode('data: ' + JSON.stringify(output) + '\n\n'));
             // Anthropic can leave the HTTP body open after its terminal message_stop.
             if (!frames.boundary) return;
           }
@@ -358,6 +435,16 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
         frames.finish(true);
         await iterator.return(undefined);
         if (!downstreamCancelled) {
+          if (requiredTextFields) {
+            const { content, ...tool } = frames.literaryMessage();
+            // Send proven leading padding as a separate event, as it arrived upstream.
+            if (content && tool.tool_calls) controller.enqueue(encoder.encode('data: ' + JSON.stringify({
+              choices: [{ index: 0, delta: { content }, finish_reason: null }],
+            }) + '\n\n'));
+            const delta = tool.tool_calls ? tool : { content };
+            controller.enqueue(encoder.encode('data: ' + JSON.stringify({ choices: [{ index: 0, delta,
+              finish_reason: tool.tool_calls ? 'tool_calls' : 'stop' }] }) + '\n\n'));
+          }
           controller.enqueue(done);
           controller.close();
         }

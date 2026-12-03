@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { newTrace, normalizeUpstream } from '../presets/tavern/upstream';
+import { readLiteraryResponse } from '../presets/spreset/readLiteraryResponse';
+import { parseStoryEnvelope } from '../services/validation/aiOutputs';
+import { defaultSettings } from '../ui/settings/model';
 import type { Protocol } from '../services/ai/configuration';
 
 const delivery = { id: 'provider-id-21', name: 'actual_content', args: { content: '港口交班。' } };
-function frames(protocol: Protocol, stream: boolean, reason: string | null, calls = [delivery], text = '') {
+type Call = { id?: string; name?: string; args: unknown; rawArgs?: string };
+function frames(protocol: Protocol, stream: boolean, reason: string | null, calls: Call[] = [delivery], text = '') {
   if (protocol === 'gemini') return [{ candidates: [{ content: { role: 'model', parts: [
-    ...calls.map(functionCall => ({ functionCall })), ...(text ? [{ text }] : []),
+    ...calls.map(({id, name, args}) => ({ functionCall: {id, name, args} })), ...(text ? [{ text }] : []),
   ] }, finishReason: reason }] }];
   if (protocol === 'anthropic') {
     const content = calls.map(c => ({ type: 'tool_use', id: c.id, name: c.name, input: c.args }));
@@ -19,7 +23,7 @@ function frames(protocol: Protocol, stream: boolean, reason: string | null, call
     ] : []),
     {type:'message_delta',delta:{stop_reason:reason}}, {type:'message_stop'}];
   }
-  const tool_calls = calls.map((c,index) => ({index,id:c.id,type:'function',function:{name:c.name,arguments:JSON.stringify(c.args)}}));
+  const tool_calls = calls.map((c,index) => ({index,id:c.id,type:'function',function:{name:c.name,arguments:c.rawArgs ?? JSON.stringify(c.args)}}));
   return [{choices:[{[stream ? 'delta' : 'message']:{role:'assistant',content:text,tool_calls},finish_reason:reason}]}];
 }
 async function receive(protocol: Protocol, stream: boolean, packets: unknown[], expectedTool?: string) {
@@ -60,3 +64,66 @@ it('Gemini 相同带 ID 快照可跨事件重现，不能在单个事件里重�
   const first = frames('gemini',true,null), end = frames('gemini',true,'STOP');
   expect((await receive('gemini',true,[...first,...end],delivery.name)).finish).toBe('STOP');
 });
+
+const envelope = '<thinking>在码头遇见熟人。</thinking><正文>港口交班。</正文><短期记忆>已交班。</短期记忆><变量规划>[]</变量规划><行动选项>去看看\n先回家</行动选项>';
+const waveTool = { name: 'actual_content', args: { content: envelope } };
+const oracleTool = { ...waveTool, name: 'soliumbra_reply', args: { game_content: envelope } };
+
+function payload(protocol: Protocol, stream: boolean, packets: unknown[]) {
+  return stream ? new Response(packets.map(data => 'data: ' + JSON.stringify(data) + '\n\n').join('')
+    + (['openai', 'deepseek'].includes(protocol) ? 'data: [DONE]\n\n' : ''))
+    : Response.json(packets[0]);
+}
+
+for (const protocol of ['openai', 'deepseek', 'gemini', 'anthropic'] as const) {
+  const stop = { openai: 'stop', deepseek: 'stop', gemini: 'STOP', anthropic: 'end_turn' }[protocol];
+  const toolStop = { openai: 'tool_calls', deepseek: 'tool_calls', gemini: 'STOP', anthropic: 'tool_use' }[protocol];
+  for (const stream of [false, true]) describe(`${protocol} ${stream ? 'SSE' : 'JSON'} 文学交付`, () => {
+    it.each([
+      ['附带文本及缺 ID', [{ ...waveTool }], toolStop, '附带说明。', true],
+      ['缺名字', [{ ...waveTool, id: 'a', name: undefined }], toolStop, '', true],
+      ['普通结束', [{ ...waveTool, id: 'a' }], stop, '', true],
+      ['多个工具', [{ id: 'a', name: 'other', args: {} }, { ...waveTool, id: 'b' }], toolStop, '', true],
+      ['只有普通文字', [], stop, envelope, false],
+      ['参数损坏但普通文字完整', [{ ...waveTool, id: 'a', args: null, rawArgs: '{' }], toolStop, envelope, false],
+    ] as const)('%s 可恢复且候选仍经同一正文解析', async (_, calls, finish, plain, tool) => {
+      const trace = newTrace();
+      const upstream = payload(protocol, stream, frames(protocol, stream, finish, [...calls], plain));
+      const response = await normalizeUpstream(upstream, protocol, stream, new AbortController().signal, trace, waveTool.name, ['content']);
+      const body = await response.text();
+      const data = stream ? body.split('\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6))).at(-1) : JSON.parse(body);
+      const message = data.choices[0][stream ? 'delta' : 'message'];
+      const received = tool ? JSON.parse(message.tool_calls[0].function.arguments).content : message.content;
+      expect(message.tool_calls?.length ?? 0).toBe(Number(tool));
+      expect(received).toBe(envelope);
+      expect(trace).toMatchObject({ finish, complete: true });
+      if (finish !== stop || protocol !== 'gemini' || plain) expect(trace.deliveryRecovery?.length ?? 0).toBeGreaterThan(0);
+      const settings = defaultSettings();
+      settings.prompts.actionOptions = true;
+      expect(parseStoryEnvelope(received, 'regular', settings, null).story).toMatchObject({ narrative: '港口交班。' });
+    });
+    it('猫神保留实际附注，忽略并列的普通文字', async () => {
+      const args = { ...oracleTool.args, comment: '船来了。' };
+      const upstream = payload(protocol, stream, frames(protocol, stream, stop, [{ ...oracleTool, args }], '多余正文'));
+      const parsed = await readLiteraryResponse(upstream, protocol, new AbortController().signal,
+        oracleTool.name, 'game_content', {}, ['comment'], undefined, ['game_content']);
+      expect(parsed.text).toBe('');
+      expect(parsed.call).toMatchObject({ name: oracleTool.name, args });
+      expect(parsed.deliveryRecovery?.join('')).toContain('已忽略');
+    });
+    it.each(['length', 'max_tokens', null] as const)('有完整文本时结束状态 %s 仍阻止交付', async finish => {
+      const upstream = payload(protocol, stream, frames(protocol, stream, finish, [oracleTool], envelope));
+      await expect(readLiteraryResponse(upstream, protocol, new AbortController().signal,
+        oracleTool.name, 'game_content', {}, [], undefined, ['game_content']))
+        .rejects.toMatchObject({ code: finish ? 'output_limit' : 'stream_interrupted' });
+    });
+    it('缺失必填工具字段不可由普通文字代替，残缺正文仍然被拒绝', async () => {
+      const read = (text: string, fields: string[]) => readLiteraryResponse(payload(protocol, stream,
+        frames(protocol, stream, stop, [], text)), protocol, new AbortController().signal, oracleTool.name,
+        'game_content', {}, ['comment'], undefined, fields);
+      await expect(read(envelope, ['game_content', 'comment'])).rejects.toMatchObject({ code: 'invalid_output' });
+      const incomplete = await read('<正文>码头', ['game_content']);
+      expect(() => parseStoryEnvelope(incomplete.text, 'regular', defaultSettings(), null)).toThrow();
+    });
+  });
+}

@@ -15,11 +15,11 @@ function json(text: string): unknown {
 
 // Only completed calls enter the processor. Trace, credentials and the transport stay in the host.
 export async function readLiteraryResponse(response: Response, protocol: Protocol, signal: AbortSignal,
-  tool: string, contentField: string, observer: Pick<RequestOptions, 'onRawTextDelta' | 'onNativeReasoningDelta' | 'onRawResponse' | 'onUnverifiedTool'> = {}, optionalTextFields: readonly string[] = [], onPlainProgress?: (text: string) => void) {
+  tool: string, contentField: string, observer: Pick<RequestOptions, 'onRawTextDelta' | 'onNativeReasoningDelta' | 'onRawResponse' | 'onUnverifiedTool'> = {}, optionalTextFields: readonly string[] = [], onPlainProgress?: (text: string) => void, requiredFields?: readonly string[]) {
   if (!response.body) throw new AiError('stream_interrupted');
   const trace = newTrace();
   trace.status = response.status;
-  const frames = new UpstreamFrames(protocol, trace, tool, contentField, optionalTextFields);
+  const frames = new UpstreamFrames(protocol, trace, tool, contentField, optionalTextFields, requiredFields);
   const body = await identifyBody(response.body, signal, trace);
   const streaming = trace.normalized === 'sse';
   let text = '', reasoning = '';
@@ -99,8 +99,8 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
   if (!providerToolFinish(protocol, trace.finish)) checkFinish(trace.finish);
   frames.finish(streaming);
   if (trace.error) throw trace.error;
-  // #252 validates the original protocol, the unique terminal call and its content schema.
   const call = frames.singleCompletedCall();
-  return { text, reasoning, call, matchesDelivery: trace.matchesDelivery, usage: trace.usage, finish: trace.finish,
+  return { text: requiredFields && call ? '' : text, reasoning, call, deliveryRecovery: trace.deliveryRecovery,
+    matchesDelivery: trace.matchesDelivery, usage: trace.usage, finish: trace.finish,
     transport: streaming ? 'sse' as const : 'json' as const };
 }
