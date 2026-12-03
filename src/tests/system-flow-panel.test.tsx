@@ -29,7 +29,10 @@ it.each([
   expect(html).toContain('>' + seal + '</span>');
   expect(html).toContain('SYSTEM // 仅你可见');
   expect(html).toContain(state.system.personality);
-  expect(html).toContain('class="system-meter"');
+  expect(html).toContain('<dt>积分</dt><dd>30</dd></div>');
+  const bounded = state.system.stats.filter(stat => stat.id !== 'points');
+  expect(html.match(/class="system-meter"/g) ?? []).toHaveLength(bounded.length);
+  for (const stat of bounded) expect(html).toContain('<small> / ' + stat.max + '</small>');
 });
 
 it('商城兑换与回合间提示使用存档时间线，灵偶按存档名字署名', () => {

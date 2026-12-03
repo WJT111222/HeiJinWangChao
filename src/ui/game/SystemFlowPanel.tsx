@@ -142,8 +142,8 @@ export function SystemFlowPanel({ system, state, shop, busy, sceneEnabled, onClo
       {!sceneEnabled && <p role="note" className="field-hint">主角与现场阶段已关闭，系统任务暂停。签到和到期仍按游戏时间正常结算。{automaticRules && `${automaticRules}也照常结算。`}</p>}
       <dl className="system-balances">
         {system.stats.map(stat => <div key={stat.id}><dt>{stat.name}</dt><dd>{stat.value}
-          <small> / {stat.max}</small></dd>
-          <dd className="system-meter" aria-hidden="true"><i style={{ width: `${stat.max === stat.min ? 100 : (stat.value - stat.min) / (stat.max - stat.min) * 100}%` }} /></dd></div>)}
+          {stat.id !== 'points' && <small> / {stat.max}</small>}</dd>
+          {stat.id !== 'points' && <dd className="system-meter" aria-hidden="true"><i style={{ width: `${stat.max === stat.min ? 100 : (stat.value - stat.min) / (stat.max - stat.min) * 100}%` }} /></dd>}</div>)}
         {doll && <div><dt>{doll.name}好感</dt><dd>{doll.affinity}<small> / 100</small></dd>
           <dd className="system-meter" aria-hidden="true"><i style={{ width: `${(doll.affinity + 100) / 2}%` }} /></dd></div>}
       </dl>
