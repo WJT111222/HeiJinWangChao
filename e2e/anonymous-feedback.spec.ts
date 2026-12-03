@@ -93,6 +93,8 @@ test('错误日志统一上报：完整日志、可选字段严格分离、原�
   const preview = () => form.getByRole('textbox', { name: '上传内容预览' }).inputValue();
   await expect(content()).not.toBeChecked();
   await expect(reasoning()).not.toBeChecked();
+  const contentAdvice = form.getByText(/^建议勾选：只看错误日志有时无法完整复现问题/);
+  await expect(contentAdvice).toBeVisible();
   await expect(form).toContainText('2 条错误日志');
   await showPreview();
   expect(JSON.parse(await preview())).not.toHaveProperty('attachments');
@@ -101,6 +103,7 @@ test('错误日志统一上报：完整日志、可选字段严格分离、原�
   expect(projected.attachments).toEqual([{ errorRef: 2, reasoning: '公开思考 2' }, { errorRef: 1, reasoning: '公开思考 1' }]);
   await reasoning().uncheck();
   await content().check();
+  await expect(contentAdvice).toBeHidden();
   await form.getByText('预览上传内容', { exact: true }).click();
   await form.screenshot({ path: info.outputPath('error-report.png') });
   await showPreview();
