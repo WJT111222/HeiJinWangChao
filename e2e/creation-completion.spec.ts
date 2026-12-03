@@ -55,6 +55,66 @@ function reply(content:string) {
   return {choices:[{message:{content},finish_reason:'stop'}]};
 }
 
+test('同伴梗概补全八项资料、保留手填值并沿用失败反馈', { tag: '@core' }, async ({ page }) => {
+  const profile = {
+    name: '模型姓名', age: 28, identity: '修车铺老板', relationship: '青梅竹马', appearance: '常穿深蓝工服',
+    personality: '嘴硬心软', skills: ['车辆检修', '零件采购'], background: '在运河边的修车铺做过学徒。',
+  };
+  const requests: { system: string; input: Record<string, unknown> }[] = [];
+  let resume!: () => void;
+  const holdSecond = new Promise<void>(resolve => { resume = resolve; });
+  await page.route(url + '/**', async route => {
+    const body = route.request().postDataJSON();
+    const [system, user] = body.messages;
+    expect(body).toMatchObject({ model: 'story-creation-mock', stream: false });
+    requests.push({ system: system.content, input: JSON.parse(user.content) });
+    if (requests.length === 2) await holdSecond;
+    await route.fulfill({ json: reply(requests.length === 1 ? '{}' : JSON.stringify(profile)) });
+  });
+
+  await start(page);
+  await person(page, '人物背景（可选）').fill('搬到运河边教书。');
+  await goToCreationStep(page, 2);
+  await page.getByRole('radio', { name: /杭州/ }).check();
+  await goToCreationStep(page, 4);
+  await person(page, '职业名称').fill('教师');
+  await next(page);
+  const brief = person(page, '同伴梗概');
+  await expect(brief).toHaveCount(0);
+  await page.getByRole('checkbox', { name: '创建一名初始同伴' }).check();
+  await brief.fill('青梅竹马，开修车铺的，嘴硬心软');
+  await person(page, '同伴姓名').fill('  沈桥  ');
+  const complete = button(page, '同伴梗概');
+  const briefBounds = (await brief.boundingBox())!;
+  expect((await complete.boundingBox())!.x).toBeGreaterThanOrEqual(briefBounds.x + briefBounds.width);
+  await complete.click();
+  await expect(page.getByRole('alert').filter({ hasText: '返回内容格式不正确' })).toBeVisible();
+  await expect(person(page, '同伴姓名')).toHaveValue('  沈桥  ');
+  await expect(person(page, '同伴年龄（可选）')).toHaveValue('');
+  try {
+    await complete.click();
+    await expect(complete).toHaveText('生成中…');
+    await expect(complete).toBeDisabled();
+    await expect.poll(() => requests.length).toBe(2);
+  } finally { resume(); }
+  const fields = {
+    同伴姓名: '  沈桥  ', 同伴身份: profile.identity, 与主角的关系: profile.relationship,
+    同伴外貌: profile.appearance, 同伴性格: profile.personality, '同伴能力（一行一项）': profile.skills.join('\n'), 同伴个人经历: profile.background,
+  };
+  for (const [name, value] of Object.entries(fields)) {
+    await expect(page.getByRole('textbox', { name, exact: true })).toHaveValue(value);
+  }
+  await expect(person(page, '同伴年龄（可选）')).toHaveValue('28');
+  expect(requests[1].system).toContain('两处均未指定年龄时，给同伴设定 18 岁或以上');
+  expect(requests[1].input).toMatchObject({ person: basicInfo, city: '杭州', profession: '教师', background: '搬到运河边教书。',
+    brief: '青梅竹马，开修车铺的，嘴硬心软', companion: { name: '  沈桥  ', age: '' } });
+  await page.reload();
+  await expect(brief).toHaveValue('青梅竹马，开修车铺的，嘴硬心软');
+  await expect(person(page, '同伴姓名')).toHaveValue('  沈桥  ');
+  await expect(page.getByRole('textbox', { name: '同伴能力（一行一项）', exact: true })).toHaveValue(profile.skills.join('\n'));
+  expect(requests).toHaveLength(2);
+});
+
 test('四个独立入口，原样传入已有要求，职业默认与显式技能数量一次补齐',async({page},info)=>{
   const requests: {system:string;input:Record<string,unknown>}[]=[];
   let resumeAppearance!:()=>void;

@@ -27,6 +27,14 @@
   color: var(--danger, #e6a18a);
   overflow-wrap: anywhere;
 }
+.creation-companion-brief .creation-completion-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .35rem .65rem;
+}
+.creation-companion-brief .creation-completion-actions { display: contents; }
+.creation-companion-brief .creation-completion-button { grid-area: 1 / 2; align-self: end; }
+.creation-companion-brief .creation-completion-error { grid-column: 1 / -1; }
 @media (max-width: 900px) {
   .creation-card .creation-completion-button { min-height: 34px; }
 }

@@ -2612,6 +2612,28 @@
       "placeholders": []
     },
     {
+      "id": "creation.companion",
+      "path": "creation/companion.md",
+      "title": "创角同伴资料补全",
+      "kind": "prompt",
+      "applicableStages": [],
+      "modes": [],
+      "toggle": null,
+      "domain": null,
+      "characters": 481,
+      "version": "1",
+      "messageRole": "system",
+      "activation": "creation-action",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 564,
+      "orderGroup": "creation",
+      "reorderable": false,
+      "category": "creation",
+      "contentSha256": "2688636ada4252b8b6bbacbbeff23a5f2bb5e6e4388fd26d5194cd4ca8f5a0ff",
+      "placeholders": []
+    },
+    {
       "id": "creation.city",
       "path": "creation/city.md",
       "title": "创角开局城市介绍补全",

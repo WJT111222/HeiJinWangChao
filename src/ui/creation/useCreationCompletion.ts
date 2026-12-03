@@ -19,6 +19,7 @@ const steps: Record<Field, number> = {
   personality: creationStep.protagonist,
   background: creationStep.protagonist,
   profession: creationStep.profession,
+  companion: creationStep.companion,
 };
 
 const undetermined = '尚未确定';
@@ -44,6 +45,10 @@ export function creationCompletionInput(field: Field, form: Creation): CreationC
     case 'appearance': return { kind: field, person, appearance };
     case 'personality': return { kind: field, person, personality };
     case 'background': return { kind: field, person, city: cityName, background: form.background, profession: known(professionName(form)), personality: known(personality) };
+    case 'companion':
+      if (!form.hasCompanion) return;
+      return { kind: field, person, brief: form.companionBrief ?? '', companion: form.companion,
+        city: cityName, profession: known(professionName(form)), background: known(form.background) };
     case 'city':
       // 绑定城市身份：换城市后旧请求的结果不会写进新城市。
       { const city = form.city === 'custom' ? creationCustomCity(form) : undefined;
@@ -150,6 +155,13 @@ export function useCreationCompletion(
       else if (result.kind === 'system') changeForm({ ...current, systemConfig: result.config });
       else if (result.kind === 'worldview') changeForm({ ...current, cityWorldview: result.text });
       else if (result.kind === 'background') changeForm({ ...current, background: result.text });
+      else if (result.kind === 'companion') {
+        const companion = { ...current.companion };
+        for (const key of Object.keys(result.fields) as (keyof Creation['companion'])[]) {
+          if (!companion[key].trim()) companion[key] = result.fields[key];
+        }
+        changeForm({ ...current, companion });
+      }
       else if (result.kind === 'city') {
         if (cityIntroTooLong(result.text)) { status = { error: `生成的介绍超过 ${openingCityIntroLimit} 字，请重试或手动精简。` }; return; }
         changeForm({ ...current, cityIntro: result.text });
