@@ -83,6 +83,18 @@ async function mock(page: Page, preset1124 = false) {
       stage = string(record(body).model),
       ctx = contextFrom(body);
     calls.push(stage);
+    if (['story', 'entities', 'variables', 'world'].includes(stage)) {
+      const messages = array(record(body).messages).map(record);
+      const stable = messages.findIndex(message => string(message.content).startsWith('<STABLE_GAME_CONTEXT>'));
+      if (preset1124 && stage === 'story') expect(stable).toBe(-1);
+      else {
+        const dynamic = messages.findIndex(message => string(message.content).startsWith('<GAME_CONTEXT>'));
+        expect(stable).toBeGreaterThan(0);
+        expect(dynamic).toBeGreaterThan(stable);
+        expect(messages[stable].role).toBe('system');
+        expect(string(messages[dynamic].content)).toMatch(/^<GAME_CONTEXT>\n\{"CURRENT_TIME":/);
+      }
+    }
     let text: string;
     if (stage === 'story') {
       const tools = array(record(body).tools).map(entry => record(record(entry).function));

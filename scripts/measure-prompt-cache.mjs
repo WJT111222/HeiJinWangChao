@@ -27,8 +27,9 @@ function commonPrefix(left, right) {
 function contentDigest(messages) {
   const context = {}, remaining = [];
   for (const { role, content } of messages) {
-    if (content.startsWith('<GAME_CONTEXT>\n') && content.endsWith('\n</GAME_CONTEXT>')) {
-      Object.assign(context, JSON.parse(content.slice('<GAME_CONTEXT>\n'.length, -'\n</GAME_CONTEXT>'.length)));
+    const envelope = content.match(/^<(GAME_CONTEXT|STABLE_GAME_CONTEXT)>\n([\s\S]+)\n<\/\1>$/);
+    if (envelope) {
+      Object.assign(context, JSON.parse(envelope[2]));
     } else remaining.push(JSON.stringify([role, content]));
   }
   return createHash('sha256').update(JSON.stringify([remaining.sort(), Object.keys(context).sort().map(key => [key, context[key]])])).digest('hex');

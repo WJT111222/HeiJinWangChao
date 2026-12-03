@@ -1,3 +1,4 @@
+import { isStableContextMessage } from '../../prompts/contextMessage';
 import { compatibleBase } from './compatibleEndpoints';
 import type { Sampling } from '../../presets/package';
 import type { RequestSnapshot } from './snapshot';
@@ -43,8 +44,8 @@ export function authHeaders(snapshot: RequestSnapshot): Record<string, string> {
   };
 }
 /**
- * Claude 格式需要显式缓存标记：系统提示词整体一个，GAME_CONTEXT 里固定字段结束处一个
- * （第一个会变的字段 CURRENT_TIME 之前，见 composer.ts）。内容不变，只把同一段文字拆成两块。
+ * Claude 格式需要显式缓存标记。原生请求标在常驻系统模块和固定上下文之后，
+ * 未拆分的请求沿用原来的标记方式。
  * 只对官方地址 api.anthropic.com 启用：兼容 Claude 格式的中转不一定认这些字段，
  * 一律保持原来的纯文本请求体，也不会因此额外重发请求。其他格式按前缀自动缓存，不发送这些字段。
  */
@@ -53,6 +54,15 @@ export function officialAnthropic(baseUrl: string) {
 }
 const CACHE_MARK = { type: 'ephemeral' } as const;
 const DYNAMIC_CONTEXT_MARKER = ',"CURRENT_TIME":';
+
+function anthropicSystem(messages: readonly AiMessage[], text: string, boundary: number) {
+  if (!text) return text;
+  const prefix = boundary < 0 ? text : messages.slice(0, boundary + 1).map(message => message.content).join('\n\n');
+  return [
+    { type: 'text', text: prefix, cache_control: CACHE_MARK },
+    ...(prefix.length < text.length ? [{ type: 'text', text: text.slice(prefix.length) }] : []),
+  ];
+}
 export function anthropicMessage(message: AiMessage) {
   const boundary = message.role === 'user' && message.content.startsWith('<GAME_CONTEXT>')
     ? message.content.indexOf(DYNAMIC_CONTEXT_MARKER) : -1;
@@ -106,10 +116,8 @@ export function wireRequest(
   if (snapshot.stage === 'variables' && cap.jsonMode) diagnostics.push('VARIABLE_TEXT_MODE_JSON_DISABLED');
   if (structured && (!cap.jsonMode || protocol === 'anthropic'))
     diagnostics.push('NATIVE_JSON_MODE_SKIPPED_STRICT_PROMPT_RETAINED');
-  const system = ordered
-    .filter((m) => m.role === 'system')
-    .map((m) => m.content)
-    .join('\n\n');
+  const systemMessages = ordered.filter((m) => m.role === 'system');
+  const system = systemMessages.map((m) => m.content).join('\n\n');
   const conversation = ordered.filter((m) => m.role !== 'system');
   let path: string, body: Record<string, unknown>;
   if (isOpenAiCompatible(protocol)) {
@@ -140,11 +148,13 @@ export function wireRequest(
   } else {
     if (!cap.maxOutputTokens) throw new AiError('unsupported');
     path = 'messages';
+    const cacheBoundary = systemMessages.findIndex(message => isStableContextMessage(message.content));
     body = {
       model: snapshot.model,
       // 空系统块会被 Claude 接口拒绝；没有系统提示词时保持原来的空字符串。
       ...(officialAnthropic(snapshot.channel.baseUrl)
-        ? { system: system ? [{ type: 'text', text: system, cache_control: CACHE_MARK }] : system, messages: conversation.map(anthropicMessage) }
+        ? { system: anthropicSystem(systemMessages, system, cacheBoundary),
+          messages: cacheBoundary < 0 ? conversation.map(anthropicMessage) : conversation }
         : { system, messages: conversation }),
       stream,
       max_tokens: max ?? 4096,

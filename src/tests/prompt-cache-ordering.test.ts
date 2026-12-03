@@ -10,7 +10,8 @@ import { CredentialVault } from '../services/ai/credentials';
 import { channelSnapshot } from '../services/ai/snapshot';
 import { anthropicMessage, wireRequest } from '../services/ai/protocols';
 import type { AiMessage } from '../services/ai/protocols';
-import { payloadMessages } from '../services/ai/inspection';
+import { inspectedContext, payloadMessages } from '../services/ai/inspection';
+import { isStableContextMessage } from '../prompts/contextMessage';
 import { game, story } from './fixtures/game';
 
 type Stage = 'story' | 'variables' | 'world';
@@ -29,12 +30,19 @@ const parsed = (content: string) => JSON.parse(content.replace(/^<GAME_CONTEXT>\
 const joined = (messages: readonly AiMessage[]) => messages.map((m) => `\n<<${m.role}>>\n${m.content}`).join('');
 
 describe.each(['story', 'variables', 'world'] as const)('%s 提示词按缓存友好顺序组装', (stage: Stage) => {
-  it('固定字段排在 GAME_CONTEXT 最前面，CURRENT_TIME 是第一个会变的字段，内容不增不减', async () => {
+  it('固定字段独立组装，动态上下文从 CURRENT_TIME 开始，字段和值完整', async () => {
     const { prompt, state } = await turn(stage, 3);
-    const context = parsed(contextOf(prompt.messages)), keys = Object.keys(context);
-    const stable = STABLE_CONTEXT_KEYS.filter((key) => key in context);
-    expect(keys.slice(0, stable.length)).toEqual(stable);
-    expect(keys[stable.length]).toBe(FIRST_DYNAMIC_CONTEXT_KEY);
+    const { messages } = prompt;
+    const stableMessage = messages.find(message => isStableContextMessage(message.content))!;
+    const stableFields = JSON.parse(stableMessage.content.split('\n')[1]) as Record<string, unknown>;
+    const dynamic = parsed(contextOf(messages));
+    const context = inspectedContext(messages)!, keys = Object.keys(context);
+    const stable = STABLE_CONTEXT_KEYS.filter(key => key in context);
+    expect(stableMessage.role).toBe('system');
+    expect(Object.keys(stableFields)).toEqual(stable);
+    expect(Object.keys(dynamic)[0]).toBe(FIRST_DYNAMIC_CONTEXT_KEY);
+    expect(Object.keys(dynamic).some(key => key in stableFields)).toBe(false);
+    expect(messages.indexOf(stableMessage)).toBeLessThan(messages.findIndex(m => m.content.startsWith('<GAME_CONTEXT>')));
     expect(context.CURRENT_TIME).toEqual({ worldClock: state.worldClock, worldWeekday: worldWeekday(state.worldClock) });
     // 除新增的 CURRENT_TIME 与原本就附加的 PROMPT_SETTINGS 外，字段集合与组装器返回的上下文完全一致。
     // 值为 undefined 的字段本来就不会被 JSON 发送，比较时同样排除。
@@ -101,25 +109,21 @@ describe('Claude 格式的缓存标记', () => {
       expect(sent.messages).toEqual(prompt.messages.filter((m) => m.role !== 'system'));
     }
   });
-  it('系统提示词一个标记，GAME_CONTEXT 固定部分末尾一个标记；拼回来与原文一字不差', async () => {
+  it('官方 Claude 在固定上下文末尾打标，按回合启用的规则留在标记之后', async () => {
     const { prompt } = await turn('world', 3);
     const sent = body('anthropic', prompt.messages);
-    const system = sent.system as Array<Record<string, unknown>>;
-    expect(system).toEqual([{ type: 'text', text: prompt.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n'), cache_control: { type: 'ephemeral' } }]);
-    const conversation = sent.messages as Array<{ role: string; content: unknown }>;
-    const split = conversation.filter((m) => Array.isArray(m.content));
-    expect(split).toHaveLength(1);
-    const blocks = split[0].content as Array<Record<string, unknown>>;
-    expect(blocks.map((b) => b.cache_control)).toEqual([{ type: 'ephemeral' }, undefined]);
-    expect(String(blocks[0].text)).toContain('"COMMAND_CATALOG":');
-    expect(String(blocks[0].text)).not.toContain('CURRENT_TIME');
-    expect(String(blocks[1].text).startsWith('"CURRENT_TIME":')).toBe(true);
-    expect(blocks.map((b) => b.text).join('')).toBe(contextOf(prompt.messages));
-    // 提示词检查器能把带缓存标记的请求体还原成原始消息。
-    expect(payloadMessages(sent, 'anthropic')).toEqual([
-      { role: 'system', content: prompt.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n') },
-      ...prompt.messages.filter((m) => m.role !== 'system'),
+    const stable = prompt.messages.findIndex(message => isStableContextMessage(message.content));
+    const fixed = prompt.messages.slice(0, stable + 1).map(message => message.content).join('\n\n');
+    const allSystem = prompt.messages.filter(message => message.role === 'system').map(message => message.content).join('\n\n');
+    expect(fixed).toContain('"COMMAND_CATALOG":');
+    expect(sent.system).toEqual([
+      { type: 'text', text: fixed, cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: allSystem.slice(fixed.length) },
     ]);
+    expect(sent.messages).toEqual(prompt.messages.filter(message => message.role !== 'system'));
+    const inspected = payloadMessages(sent, 'anthropic');
+    expect(inspected).toEqual([{ role: 'system', content: allSystem }, ...prompt.messages.filter(message => message.role !== 'system')]);
+    expect(inspectedContext(inspected)).toEqual(inspectedContext(prompt.messages));
   });
   it('没有固定字段或不是 GAME_CONTEXT 的消息保持纯文本；没有系统提示词时不发空文本块', () => {
     expect(anthropicMessage({ role: 'user', content: '<GAME_CONTEXT>\n{"CURRENT_TIME":{}}\n</GAME_CONTEXT>' })).toEqual({ role: 'user', content: '<GAME_CONTEXT>\n{"CURRENT_TIME":{}}\n</GAME_CONTEXT>' });

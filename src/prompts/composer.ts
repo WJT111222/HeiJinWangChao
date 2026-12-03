@@ -17,6 +17,7 @@ import { readPromptResource } from './loader';
 import { promptOverride, promptOverrides } from './overrides';
 import { checkedInput, contextFor, contextMessage, worldWeekday } from './context';
 import type { ComposeInput } from './context';
+import { STABLE_CONTEXT_TAG } from './contextMessage';
 import type { AiMessage } from '../services/ai/protocols';
 import { estimateTokens } from './statistics';
 import { foundationMessage, insertPlayerWorldbook } from './playerWorldbook';
@@ -36,18 +37,22 @@ export interface ModuleRecord {
 }
 /**
  * 模型服务的提示缓存按「与上一回合一字不差的开头」计费：从第一个变化的字符起后面全部重新计算。
- * 因此每回合都不变的上下文字段排在 GAME_CONTEXT 最前面，CURRENT_TIME 是第一个会变的字段。
- * Claude 格式据此在 CURRENT_TIME 之前打缓存标记（见 protocols.ts）。只调整字段顺序，不增删内容。
+ * 原生请求将这些字段放在独立容器中，后接按回合启用的模块及动态上下文。
  */
 export const STABLE_CONTEXT_KEYS = ['COMMAND_CATALOG', 'TEXT_COMMAND_CATALOG', 'OPENING_CITY', 'PROTAGONIST_TALENT', 'PROTAGONIST_FACTION', 'HAREM_WORLD_POLICY', 'NPC_KNOWLEDGE_POLICY', 'TURN_TIME_POLICY', 'PROMPT_SETTINGS'] as const;
 export const FIRST_DYNAMIC_CONTEXT_KEY = 'CURRENT_TIME';
 function cacheFriendlyContext(context: Record<string, unknown>, extra: { PROMPT_SETTINGS: unknown; CURRENT_TIME: unknown }) {
   const all: Record<string, unknown> = { ...context, PROMPT_SETTINGS: extra.PROMPT_SETTINGS };
-  const ordered: Record<string, unknown> = {};
-  for (const key of STABLE_CONTEXT_KEYS) if (key in all) ordered[key] = all[key];
-  ordered[FIRST_DYNAMIC_CONTEXT_KEY] = extra.CURRENT_TIME;
-  for (const [key, value] of Object.entries(all)) if (!(key in ordered)) ordered[key] = value;
-  return ordered;
+  const stable: Record<string, unknown> = {};
+  const dynamic: Record<string, unknown> = { [FIRST_DYNAMIC_CONTEXT_KEY]: extra.CURRENT_TIME };
+  for (const key of STABLE_CONTEXT_KEYS) if (key in all) stable[key] = all[key];
+  for (const [key, value] of Object.entries(all)) if (!(key in stable) && !(key in dynamic)) dynamic[key] = value;
+  return { stable, dynamic };
+}
+
+function turnScoped(module: PromptModule) {
+  return module.activation === 'phone-moment-actions' || module.activation === 'phone-moments'
+    || module.activation === 'history-recording' || module.activation === 'relevant-domain';
 }
 function outgoingPromptSettings(prompts: ComposeInput['settings']['prompts']) {
   const { difficulty, playerInstructions, ...rest } = prompts;
@@ -106,9 +111,11 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
     npcSummaryThreshold: input.npcSummaryThreshold,
   };
   const preset = input.stage === 'story' && selection ? await resolveStoryPreset(selection) : undefined;
+  const useCacheOrder = !preset && !nativeDelivery && input.stage !== 'memory';
   const worldview: string[] = [];
   const records: ModuleRecord[] = [];
   const messages: AiMessage[] = [];
+  const turnMessages: AiMessage[] = [];
   const sourceIds = new Map<AiMessage, string[]>();
   const customMessages = new Set<AiMessage>();
   const worldbookIds: string[] = [];
@@ -153,6 +160,7 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
     sourceIds.set(message, [module.id]);
     if (saved !== undefined) customMessages.add(message);
     if (role === 'assistant') confirmation = message;
+    else if (useCacheOrder && turnScoped(module)) turnMessages.push(message);
     else messages.push(message);
   }
   // 剧情风格只作用于正文：非 Story 阶段出站的 PROMPT_SETTINGS 一律投影为原有的 style:'general'，
@@ -165,15 +173,22 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
       if (message.content === worldview.join('\n\n')) sourceIds.set(message, worldbookIds);
     messages.push(...assembled.messages);
   }
-  else {
-    const ordered = input.stage === 'memory'
-      ? { ...context, PROMPT_SETTINGS: promptSettings }
-      : cacheFriendlyContext(context, {
-        PROMPT_SETTINGS: promptSettings,
-        CURRENT_TIME: { worldClock: replacements.worldClock, worldWeekday: replacements.worldWeekday },
-      });
-    if (nativeDelivery && input.stage === 'story') messages.push(...deliveryContext(ordered, input.draft));
-    else messages.push({ role: 'user', content: contextMessage(ordered) });
+  else if (input.stage === 'memory') {
+    messages.push({ role: 'user', content: contextMessage({ ...context, PROMPT_SETTINGS: promptSettings }) });
+  } else {
+    const { stable, dynamic } = cacheFriendlyContext(context, {
+      PROMPT_SETTINGS: promptSettings,
+      CURRENT_TIME: { worldClock: replacements.worldClock, worldWeekday: replacements.worldWeekday },
+    });
+    if (nativeDelivery && input.stage === 'story') {
+      messages.push(...deliveryContext({ ...stable, ...dynamic }, input.draft));
+    } else {
+      const firstUser = messages.findIndex(message => message.role !== 'system');
+      // Keep the split data block between system rules in every wire format, including Gemini and Claude.
+      messages.splice(firstUser < 0 ? messages.length : firstUser, 0,
+        { role: 'system', content: contextMessage(stable, STABLE_CONTEXT_TAG) }, ...turnMessages);
+      messages.push({ role: 'user', content: contextMessage(dynamic) });
+    }
   }
   if (preset?.definition.id === oracleId && input.oracleNote)
     messages.push({ role: 'user', content: '场外小纸条（本次文学创作要求）\n' + input.oracleNote });
@@ -208,12 +223,14 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
   }
   const foundation = input.stage === 'memory' ? undefined : foundationMessage(input.worldview);
   const orderedMessages = foundation ? [...insertPlayerWorldbook(messages, { foundation })] : messages;
+  const messageSources = orderedMessages.map(message => sourceIds.get(message) ?? []);
+  const recordsById = new Map(records.map(record => [record.id, record]));
   return {
     messages: orderedMessages,
-    messageSources: orderedMessages.map(message => sourceIds.get(message) ?? []),
+    messageSources,
     foundation,
     official: input.worldview?.official,
-    modules: records,
+    modules: useCacheOrder ? messageSources.flatMap(ids => ids.flatMap(id => recordsById.get(id) ?? [])) : records,
     ...(preset && assembled ? { preset: {
       id: preset.definition.id, version: preset.definition.version,
       sampling: preset.sampling, unknownMacros: assembled.unknownMacros,

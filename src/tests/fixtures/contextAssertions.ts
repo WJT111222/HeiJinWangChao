@@ -1,12 +1,13 @@
 import { expect } from 'vitest';
 import { array, record } from '../../services/ai/protocols';
 import type { AiMessage } from '../../services/ai/protocols';
+import { inspectedContext } from '../../services/ai/inspection';
 import type { GameState } from '../../domain/state';
 
 export function sentContext(messages: readonly AiMessage[]) {
   const data = messages.filter((m) => m.role === 'user' && m.content.startsWith('<GAME_CONTEXT>'));
   expect(data).toHaveLength(1);
-  return record(JSON.parse(data[0].content.slice('<GAME_CONTEXT>\n'.length, -'\n</GAME_CONTEXT>'.length)));
+  return record(inspectedContext(messages));
 }
 export function expectWorldWithNpcProjection(context: Record<string, unknown>, state: GameState, baseRevision = state.revision) {
   const { phone, journal, appliedCommands, dormantNpcProfiles, npc, memories, ...expected } = state;

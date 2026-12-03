@@ -6,6 +6,7 @@ import { CredentialVault } from '../services/ai/credentials';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
 import { stageResponses } from '../services/ai/stageResponses';
 import { composePrompt } from '../prompts/composer';
+import { inspectedContext, payloadMessages } from '../services/ai/inspection';
 import { contextStatistics, estimateTokens } from '../prompts/statistics';
 import { defaultSettings } from '../ui/settings/model';
 import { worldState } from './fixtures/world';
@@ -46,7 +47,8 @@ for (const stage of ['story', 'variables', 'world'] as const) {
       ? body.contents.map((row:{role:string;parts:{text:string}[]})=>({role:row.role,content:row.parts.map(p=>p.text).join('')})) : body.messages;
     expect(messages.at(-1)?.role).toBe('user'); expect(messages.at(-1)?.content).toContain('【最终格式提醒】');
     const contexts = messages.filter(m=>/^<GAME_CONTEXT>\n[\s\S]*\n<\/GAME_CONTEXT>$/.test(m.content)); expect(contexts).toHaveLength(1);
-    const context = JSON.parse(contexts[0].content.replace(/^<GAME_CONTEXT>\n|\n<\/GAME_CONTEXT>$/g,''));
+    const context = inspectedContext(payloadMessages(body, protocol))!;
+    expect(context).toBeDefined();
     if(stage === 'world') expect(context.COMMAND_CATALOG).toHaveProperty('schema.oneOf');
     else expect(context).not.toHaveProperty('COMMAND_CATALOG');
     expect(JSON.stringify(body)).not.toContain('synthetic-catalog-key');
