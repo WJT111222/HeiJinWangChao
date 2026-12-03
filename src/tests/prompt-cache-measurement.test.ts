@@ -5,6 +5,12 @@ import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import baseline from './fixtures/prompt-cache-baseline.json';
 
+const idleReference = {
+  story: { chars: 35990 / 40984, tokens: 42338 / 44800 },
+  variables: { chars: 69037 / 73825, tokens: 40812 / 42872 },
+  world: { chars: 72361 / 78693, tokens: 46904 / 49649 },
+} as const;
+
 interface PrefixSample {
   stage: 'story' | 'variables' | 'world';
   sample: string;
@@ -31,9 +37,8 @@ it('measures native prefix changes over adjacent fixture turns without invoking 
       'ordinary-1', 'ordinary-2', 'moment', 'after-moment', 'organizations', 'scene-closure',
     ]);
     const [, idle, moment, after, organizations] = samples;
-    const previousIdle = baseline.find(row => row.stage === stage && row.sample === idle.sample)!;
-    expect(idle.sharedCharRatio).toBeGreaterThanOrEqual(previousIdle.prefixChars / previousIdle.totalChars - 0.02);
-    expect(idle.sharedTokenRatio).toBeGreaterThanOrEqual(previousIdle.prefixTokens / previousIdle.totalTokens - 0.02);
+    expect(idle.sharedCharRatio).toBeGreaterThanOrEqual(idleReference[stage].chars - 0.02);
+    expect(idle.sharedTokenRatio).toBeGreaterThanOrEqual(idleReference[stage].tokens - 0.02);
     expect(moment.sharedCharRatio).toBeGreaterThan(baseline.find(row => row.stage === stage && row.sample === moment.sample)!.prefixChars / moment.totalChars);
     expect(moment.modules).toContain('shared.moment_actions');
     expect(after.modules).not.toContain('shared.moment_actions');

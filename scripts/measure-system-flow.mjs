@@ -5,6 +5,7 @@ import { log } from 'node:console';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { createServer } from 'vite';
+import { priorPromptLayout } from '../src/tests/fixtures/priorPromptLayout.ts';
 
 const stages = ['story', 'entities', 'variables', 'world'];
 const modes = ['opening', 'regular'];
@@ -25,28 +26,6 @@ const baselineHashes = {
   "regular/world": "bc98746572c6a4a176d73d82d90084929d3ae29ce87d42afbe6a4b2bed1fc26c"
 };
 
-function beforeCacheOrder({ messages, messageSources, modules }) {
-  const stable = messages.findIndex(message => message.content.startsWith('<STABLE_GAME_CONTEXT>\n'));
-  if (stable < 0) return messages;
-  const dynamic = messages.findIndex(message => message.content.startsWith('<GAME_CONTEXT>\n'));
-  assert.ok(dynamic > stable);
-  const fixedFields = messages[stable].content.split('\n')[1].slice(1, -1);
-  const turnFields = messages[dynamic].content.split('\n')[1].slice(1, -1);
-  const records = new Map(modules.map(module => [module.id, module]));
-  const prefix = messages.slice(0, dynamic).flatMap((message, index) => {
-    if (index === stable) return [];
-    const source = records.get(messageSources[index][0]);
-    assert.ok(source, '前缀中的规则须有原始模块记录');
-    return [{ message, source }];
-  });
-  prefix.sort((left, right) => left.source.order - right.source.order || left.source.id.localeCompare(right.source.id));
-  return [
-    ...prefix.map(item => item.message),
-    { role: messages[dynamic].role, content: '<GAME_CONTEXT>\n{' + fixedFields + ',' + turnFields + '}\n</GAME_CONTEXT>' },
-    ...messages.slice(dynamic + 1),
-  ];
-}
-
 const originalSystems = ['faction', 'checkin'];
 const allSystems = [...originalSystems, 'clown', 'red', 'doll', 'custom'];
 async function measure(root, systems = []) {
@@ -63,7 +42,7 @@ async function measure(root, systems = []) {
       const input = talentPromptInput(stage, mode);
       const prompt = await composePrompt(input, null);
       const { messages } = prompt;
-      results.set(key(mode, stage), beforeCacheOrder(prompt));
+      results.set(key(mode, stage), priorPromptLayout(prompt).messages);
       if (!templates) continue;
       for (const id of systems) {
         const system = templates.initializeSystem(templates.createSystemConfig(id));
@@ -91,7 +70,7 @@ async function measure(root, systems = []) {
             turnId: input.state.journal.at(-1).turnId, revision: 0, afterTurnNumber: 0 });
         }
         const bound = await composePrompt({ ...input, state }, null);
-        results.set(key(mode, stage) + '/' + id, beforeCacheOrder(bound));
+        results.set(key(mode, stage) + '/' + id, priorPromptLayout(bound).messages);
         const systemIndexes = bound.messageSources.flatMap((sources, index) =>
           sources.some(source => source.startsWith('system_flow.')) ? [index] : []);
         const systemMessages = systemIndexes.map(index => bound.messages[index]);

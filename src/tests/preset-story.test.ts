@@ -1,3 +1,4 @@
+import { priorPromptLayout } from './fixtures/priorPromptLayout';
 import { installAbortSignalPolyfills } from '../compat/abortSignal';
 import { historyForSending } from '../presets/history';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -291,7 +292,8 @@ describe('原生正文交付', () => {
   });
   it.each(['opening','regular'] as const)('%s 完整保留原生模块、上下文字段、时间及知识边界', async mode => {
     const input = talentPromptInput('story', mode);
-    const original = await composePrompt(input);
+    const prompt = await composePrompt(input);
+    const original = { ...prompt, ...priorPromptLayout(prompt) };
     savePresetSettings(standalone());
     const delivered = await composePrompt(input);
     expect(delivered.modules).toEqual(original.modules);
