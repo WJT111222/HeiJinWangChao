@@ -1,0 +1,114 @@
+/* A title has the same structure in a paper editor, an ink panel or a nested sheet. */
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  min-width: 0;
+  flex-shrink: 0;
+  text-align: left;
+}
+.dialog-heading .dialog-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.dialog-heading .dialog-title .eyebrow {
+  display: block;
+  margin: 0 0 .2rem;
+  color: var(--gold, #cbb47c);
+  font: 600 .61rem/1.35 var(--font-mono, monospace);
+  letter-spacing: .14em;
+}
+.dialog-heading .dialog-title :is(h2,h3,h4) {
+  margin: 0;
+  font: 600 1.18rem/1.35 var(--font-title, serif);
+  overflow-wrap: anywhere;
+}
+.dialog-heading .dialog-subtitle { display: block; margin-top: .16rem; font-size: .76rem; color: var(--muted); }
+.dialog-heading .dialog-seal {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  flex: none;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  background: var(--stamp-bg, #2e2b23);
+  box-shadow: inset 0 0 0 2px var(--stamp-bg, #2e2b23), inset 0 0 0 3px currentColor;
+  color: var(--stamp-ink, #e6c98c);
+  font: 600 1.09rem/1 var(--font-title, serif);
+}
+.dialog-heading > button { flex: none; white-space: nowrap; }
+.dialog-heading .dialog-close { margin-inline-start: auto; align-self: flex-start; }
+
+[data-tone=paper] {
+  --stamp-bg: #993f32;
+  --stamp-ink: #fff3df;
+}
+
+/* Local palettes also work when one dialog is nested inside another. */
+.app-shell dialog.modal[data-tone=paper]:not(.settings-paper,.settings-mobile-paper,.peinture-panel) {
+  --head: #241f19; --text: #2b2723; --muted: #5f574c; --dim: #6a6156;
+  --panel: #efe8d9; --panel-strong: #f8f4ea; --surface: #f8f4ea; --bg: #e4dcca;
+  --status-bg: #efe8d9; --card: #f8f4ea; --line: #c6bbab; --line-2: #ad9e8b;
+  --gold: #76571c; --gold-hi: #674b15; --info: #2d5e7d;
+  color-scheme: light; color: var(--text); background-color: var(--panel);
+}
+.app-shell dialog.mobile-confirm[data-tone=paper] > :is(.modal-body,.mobile-sheet-footer) {
+  background-color: var(--panel);
+}
+.app-shell dialog[data-tone=paper] > .dialog-heading {
+  background: #efe8d9;
+  color: var(--head, #241f19);
+}
+.app-shell dialog.modal[data-tone=paper] > .dialog-heading .dialog-title .eyebrow { color: #8b392c; }
+.app-shell dialog.modal[data-tone=paper] > .dialog-heading .dialog-seal {
+  background: var(--stamp-bg); border-color: var(--stamp-bg); color: var(--stamp-ink);
+  box-shadow: inset 0 0 0 2px var(--stamp-bg), inset 0 0 0 3px #f4ede099;
+}
+.app-shell dialog.modal[data-tone=paper] > .dialog-heading > .dialog-close {
+  border-color: var(--line-2); background: transparent; color: var(--muted);
+}
+.app-shell dialog.modal[data-tone=paper]:where(:not(.settings-paper, .settings-mobile-paper)) > .modal-body :where(textarea, input:not([type=checkbox],[type=radio])) {
+  color: var(--text); background-color: var(--panel-strong); border-color: var(--line-2);
+}
+:root .app-shell :is(dialog.modal,section.archive,.game-phone,.ph-invite)[data-tone=ink],
+:root .workflow-floating-drawer[data-tone=ink],
+:root .city-night #workflow-pop[data-tone=ink],
+:root .scene-details-popover[data-tone=ink] {
+  --bg: #141817; --sheet: #181e1c; --sheet-solid: #181e1c; --panel: #181e1c;
+  --status-bg: #1d2421; --surface: #222925; --panel-strong: #232a26; --card: #222925; --field: #121715;
+  --head: #f2e9d7; --text: #e6e2d6; --prose: #e6e2d6; --muted: #c5bdae; --dim: #b0aa9e;
+  --gold: #ddbb79; --gold-hi: #f0d79e; --gold-lo: #88744e; --gold-hover: #e8cc95;
+  --line: #4d5149; --line-2: #696d61; --line-soft: #3b413a; --hair: #373e38;
+  --info: #99c9e0; --pos: #92c7a1; --ok: #92c7a1; --neg: #eca591; --warn: #e0bf81;
+  --archive-tag: #262c28; --feedback-err: #eca591; --feedback-info: #99c9e0; --feedback-warn: #e0bf81; --feedback-ok: #92c7a1;
+  --glass: #181e1cf2; --glass-2: #222925fa; --selected: #d4ba7624; --stamp-bg: #2e2b23; --stamp-ink: #e6c98c;
+  color-scheme: dark; color: var(--text); background-color: var(--panel);
+}
+:root .app-shell dialog.modal[data-tone=ink] > .dialog-heading {
+  background: var(--status-bg); color: var(--head); border-bottom: 1px solid var(--line);
+}
+:root .app-shell dialog[data-tone=ink] > .dialog-heading .dialog-seal {
+  color: var(--stamp-ink); border-color: var(--gold-lo); background: var(--stamp-bg);
+  box-shadow: inset 0 0 0 2px var(--stamp-bg), inset 0 0 0 3px var(--gold-lo);
+}
+:root .app-shell dialog.modal[data-tone=ink] > .dialog-heading .dialog-title .eyebrow { color: var(--gold); }
+:root .app-shell dialog.modal[data-tone=ink] > .dialog-heading .dialog-title h2 {
+  color: var(--head); background: none;
+}
+:root .app-shell dialog.modal[data-tone=ink] > .modal-body,
+:root .app-shell dialog.modal[data-tone=ink] > .mobile-sheet-footer { background-color: var(--panel); color: var(--text); }
+:root .app-shell dialog.modal[data-tone=ink] > .dialog-heading > .dialog-close {
+  border-color: var(--line-2); background: transparent; color: var(--muted);
+}
+:root .app-shell dialog.modal:not([data-tone=system]) > .dialog-heading .dialog-title .eyebrow { display: block; }
+:root .app-shell dialog.modal:not([data-tone=system]) > .dialog-heading > .dialog-seal { display: grid; }
+:root .app-shell dialog.modal:not([data-tone=system]) > .dialog-heading > .dialog-close { display: inline-flex; align-items: center; justify-content: center; gap: .25rem; }
+:root .app-shell dialog.mobile-sheet:not([data-tone=system]) > .dialog-heading .dialog-title h2 {
+  white-space: normal; overflow: visible; text-overflow: clip;
+}
+@media (max-width:900px) {
+  .dialog-heading { gap: .6rem; }
+  .dialog-heading .dialog-seal { width: 2.1rem; height: 2.1rem; font-size: .95rem; }
+  .dialog-heading .dialog-title :is(h2,h3,h4) { font-size: 1.05rem; }
+}

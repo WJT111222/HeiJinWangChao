@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
+import { narrativeCharacterCount } from '../../domain/storyContent';
 import { parseStoryReading } from './storyReading';
 
 export function StoryReading({ narrative, protagonistName }: { narrative: string; protagonistName: string }) {
@@ -15,3 +16,11 @@ export function StoryReading({ narrative, protagonistName }: { narrative: string
     ) : <p className="prose story-narration" key={index}>{block.kind === 'plain' ? block.text : block.text.trim()}</p>)}
   </div>;
 }
+
+const wordNumber = new Intl.NumberFormat('zh-CN');
+
+export const StoryWordCount = memo(function StoryWordCount({ narrative, minimum }: { narrative: string; minimum?: number }) {
+  return <p className="story-word-count">
+    本回合正文 · {wordNumber.format(narrativeCharacterCount(narrative))} 字{minimum !== undefined && ` / 最低 ${wordNumber.format(minimum)} 字`}
+  </p>;
+});

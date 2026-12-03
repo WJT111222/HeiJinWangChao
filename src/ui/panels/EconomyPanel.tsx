@@ -50,7 +50,7 @@ export function EconomyPanel({ view,mobile=false }: { view:PlayerView;mobile?:bo
         const progress=debtProgress(debt.principal,debt.outstanding);
         return <article className="debt" data-debt-id={debt.id}>
           <div className="hd"><h4>{debt.creditor}</h4><span className={`st ${debt.status}`}>{debtLabels[debt.status]}</span></div>
-          <div className="nums"><span>本金 <b>{money(debt.principal)}</b></span><span>未偿本金 <b>{money(debt.outstanding)}</b></span>{debt.dueAt&&<span>到期 <b>{dateTime(debt.dueAt)}</b></span>}</div>
+          <div className="nums"><span>本金 <b className="debt-amount">{money(debt.principal)}</b></span><span>未偿本金 <b className="debt-amount">{money(debt.outstanding)}</b></span>{debt.dueAt&&<span>到期 <b>{dateTime(debt.dueAt)}</b></span>}</div>
           {progress.width!==undefined&&<div className="debt-bar" role="progressbar" aria-label="未偿本金占比" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.width} aria-valuetext={`本金 ${money(debt.principal)}；未偿本金 ${money(debt.outstanding)}`}><i style={{width:`${progress.width}%`}}/></div>}
           {progress.note&&<p className="debt-progress-note">{progress.note}</p>}<p>{debt.repaymentTerms}</p>
           <WorldRecord title="债务完整记录" value={debt}/>
@@ -61,7 +61,7 @@ export function EconomyPanel({ view,mobile=false }: { view:PlayerView;mobile?:bo
         const entries=assets.filter(a=>a.kind===kind),label=['房产','车辆','其他资产'][index];
         return <section key={kind}><div className="asset-k"><h4>{label}</h4><span>{entries.length}</span></div>
           {entries.length ? <Records label={`${label}记录`} entries={entries} text={a=>`${a.name} ${a.statusText} ${a.source}`} render={asset=><article className="asset" data-asset-id={asset.id}>
-            <span className="ic"><AssetIcon kind={asset.kind}/></span><h4>{asset.name}</h4><span className={`val ${asset.estimatedValue===null?'null':''}`}>估值 {money(asset.estimatedValue)}</span>
+            <span className="ic"><AssetIcon kind={asset.kind}/></span><h4>{asset.name}</h4><span className={`val ${asset.estimatedValue===null?'null':''}`}>估值 <span className="asset-amount">{money(asset.estimatedValue)}</span></span>
             {asset.kind==='vehicle'&&<ImageEntry kind="vehicle" id={asset.id}/>}
           {asset.kind==='vehicle'&&<span className="src">{asset.model}{asset.plate?` · ${asset.plate}`:''}{asset.id===view.protagonist.currentWear.currentVehicleAssetId?' · 当前载具':''}</span>}
             <span className="st">{asset.statusText}</span><span className="src">来源：{asset.source}</span>

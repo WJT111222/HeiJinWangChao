@@ -621,14 +621,14 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
           onClick={reloadReason ? () => setConfirmReload(true) : discard}>{reloadReason ? '重新读取最新配置' : '放弃修改'}</button>
         <button type="button" className="primary" disabled={Boolean(reloadReason) || !dirty || Boolean(blocked) || !start.vault} title={blocked} onClick={save}>保存 AI 配置</button>
       </div>
-      {confirmReload && <Dialog small title="重新读取最新配置？" feedback="warn" mobileVariant="confirm" onClose={() => setConfirmReload(false)}>
+      {confirmReload && <Dialog tone="paper" eyebrow="CONNECTION SETTINGS" small title="重新读取最新配置？" feedback="warn" mobileVariant="confirm" onClose={() => setConfirmReload(false)}>
         <p>确认后，当前未保存的 AI 配置和密钥草稿将由浏览器中最新保存的值替换。你可以取消并保留草稿。</p>
         <div className="dialog-actions feedback-dialog-actions">
           <button type="button" onClick={() => setConfirmReload(false)}>取消</button>
           <button type="button" onClick={confirmReadLatest}>确认放弃草稿并重新读取</button>
         </div>
       </Dialog>}
-      {confirm && confirmChannel && <Dialog small title={confirm.kind === 'delete' ? `删除「${confirmChannel.name || '未命名渠道'}」？` : '替换服务地址？'}
+      {confirm && confirmChannel && <Dialog tone="paper" eyebrow="CONNECTION SETTINGS" small title={confirm.kind === 'delete' ? `删除「${confirmChannel.name || '未命名渠道'}」？` : '替换服务地址？'}
         feedback="warn" seal={confirm.kind === 'delete' ? '删' : '换'} mobileVariant="confirm" onClose={() => setConfirm(undefined)}>
         <p>{confirm.kind === 'delete'
           ? <>{usedBy(confirmChannel.id).length ? `它正被「${usedBy(confirmChannel.id).join('、')}」使用。使用该渠道的正文模型需要重新选择；受影响的任务改回各自的默认跟随。` : '这个渠道没有被任何阶段使用。'}密钥会一并删除。点「保存 AI 配置」后才真正生效，在那之前可以「放弃修改」。</>

@@ -5,9 +5,9 @@ import type { CSSProperties, ReactNode } from 'react';
 import { SceneDetails } from './SceneDetails';
 
 // Numbers use the existing tabular monospace face; the CJK unit occupies a full em.
-export function fundStyle(text: string, labelCharacters: number): CSSProperties {
+export function fundStyle(text: string): CSSProperties {
   const width = Array.from(text).reduce((sum, character) => sum + (character.charCodeAt(0) > 127 ? 1 : .62), 0);
-  return { '--money-width': width, '--fund-label-space': `${labelCharacters * .68 + .4}rem` } as CSSProperties;
+  return { '--money-width': width } as CSSProperties;
 }
 
 // A read-only projection of the same save shown in the profile/economy dialogs.
@@ -33,8 +33,8 @@ export function PlayerStatus({ state, equipment, onProfile, onEconomy, activePan
     </div>
     <p className="status-section-title">资金</p>
     <div className="status-funds">
-      <span style={fundStyle(money(state.economy.cash), 2)}><small>现金</small><strong>{money(state.economy.cash)}</strong></span>
-      <span className="status-online" style={fundStyle(money(state.economy.onlineBalance), 4)}><small>线上资金</small><strong>{money(state.economy.onlineBalance)}</strong></span>
+      <span style={fundStyle(money(state.economy.cash))}><small>现金</small><strong>{money(state.economy.cash)}</strong></span>
+      <span className="status-online" style={fundStyle(money(state.economy.onlineBalance))}><small>线上资金</small><strong>{money(state.economy.onlineBalance)}</strong></span>
     </div>
     <p className="status-section-title">状态</p>
     <div className="status-condition">

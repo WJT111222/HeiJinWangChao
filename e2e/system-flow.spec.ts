@@ -65,19 +65,32 @@ test('绑定系统后从创角完成首回合，任务和商品同轮结算', { 
 });
 
 for (const template of ['faction', 'checkin'] as const) {
-  test(`${names[template]}四回合：任务完成、到期、兑换与手动进货`, async ({ page }, info) => {
+  test(`${names[template]}四回合：任务完成、到期、兑换与手动进货`, { tag: '@ui-webkit' }, async ({ page, isMobile }, info) => {
     test.setTimeout(120_000);
     const theme = template === 'faction' ? 'night' : 'day';
+    if (template === 'checkin') await page.emulateMedia({ reducedMotion: 'reduce' });
     const model = await bind(page, template, info, true);
     const entry = page.getByRole('button', { name: '打开系统面板' });
     await shot(page, info, theme, 'entry');
     const notice = page.getByRole('region', { name: '系统提示' });
     await expect(notice).toBeVisible();
+    await expect(notice.getByRole('heading', { name: '叮——' })).toBeVisible();
     await notice.scrollIntoViewIfNeeded();
     await shot(page, info, theme, 'notice', notice);
     await entry.click();
     const panel = page.getByRole('dialog', { name: names[template] });
+    await expect(panel.getByText('SYSTEM // 仅你可见')).toBeVisible();
+    if (template === 'checkin') {
+      await expect(notice).toHaveCSS('animation-name', 'none');
+      await expect(panel).toHaveCSS('animation-name', 'none');
+    }
+    await expect.poll(() => panel.evaluate((node, bottomSheet) => {
+      const box = node.getBoundingClientRect();
+      return bottomSheet ? Math.abs(innerHeight - box.bottom) : Math.abs((box.top + box.bottom) / 2 - innerHeight / 2);
+    }, isMobile)).toBeLessThan(2);
     await panel.getByRole('tab', { name: '任务', exact: true }).click();
+    await expect(panel.getByText('倒计时', { exact: true })).toBeVisible();
+    await expect(panel.getByText('失败惩罚', { exact: true })).toHaveCount(template === 'faction' ? 1 : 0);
     await expect(panel).toContainText(template === 'faction' ? '确认商户联络事项' : '前往钟楼广场签到');
     await shot(page, info, theme, 'tasks');
     await panel.getByRole('tab', { name: '商城', exact: true }).click();
@@ -95,7 +108,8 @@ for (const template of ['faction', 'checkin'] as const) {
     await panel.getByRole('tab', { name: '记录', exact: true }).click();
     await expect(panel).toContainText(stock.name);
     await shot(page, info, theme, 'records');
-    await page.keyboard.press('Escape');
+    if (isMobile) await panel.getByRole('button', { name: '关闭系统面板' }).click();
+    else await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
     await nextTurn(page, 2, '前往钟楼广场，与商户核对联络事项。');
     const completed = (await state(page)).system!;

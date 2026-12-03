@@ -65,7 +65,7 @@ function FullPicture({
   const loaded = useResource(resources, p, true, true);
   const [failed, setFailed] = useState(false);
   return (
-    <Dialog title={p.target.title + ' · ' + slots[p.slot]} onClose={close}>
+    <Dialog tone="paper" seal="图" eyebrow="IMAGE LIBRARY" title={p.target.title + ' · ' + slots[p.slot]} onClose={close}>
       {loaded?.url && !failed ? (
         <img className="image-full" src={loaded.url} alt={p.target.title} onError={() => setFailed(true)} />
       ) : (

@@ -175,14 +175,14 @@
 .app-shell-game .city-night .archive .nd-rel .scale{color:var(--ink-3)}
 }
 @media (min-width:901px) {
- .app-shell-game .city-night .archive { opacity:1;transform:none;pointer-events:auto;background-color:#E4DCCA;color:var(--text);--panel:#E4DCCA;--status-bg:#EFE8D9;overflow:hidden;animation:cabinet-in .28s var(--ease); }
+ .app-shell-game .city-night .archive { opacity:1;transform:none;pointer-events:auto;background-color:var(--sheet-solid);color:var(--text);overflow:hidden;animation:cabinet-in .28s var(--ease); }
  .archive .ar-body { overflow:hidden; }
  .app-shell-game .city-night .archive .npc-directory { padding-top:1.1rem; }
- .app-shell-game .city-night .archive .npc-directory-tools { top:-1.1rem;padding-top:1.1rem;margin-top:-1.1rem;background:#E4DCCA;display:grid;gap:.6rem; }
+ .app-shell-game .city-night .archive .npc-directory-tools { top:-1.1rem;padding-top:1.1rem;margin-top:-1.1rem;background:var(--sheet-solid);display:grid;gap:.6rem; }
  .archive .npc-directory-tools label {display:grid;gap:.3rem;}
- .app-shell-game .city-night .archive input,.app-shell-game .city-night .archive select {background:#F8F4EA;color:var(--text);width:100%;min-width:0;border:1px solid var(--line-2);border-radius:7px;padding:.55rem .75rem;font-size:.86rem;}
+ .app-shell-game .city-night .archive input,.app-shell-game .city-night .archive select {background:var(--field, #f8f4ea);color:var(--text);width:100%;min-width:0;border:1px solid var(--line-2);border-radius:7px;padding:.55rem .75rem;font-size:.86rem;}
  .archive .npc-layout {gap:0;}
- .app-shell-game .city-night .archive .npc-detail-heading {background:#E4DCCA;box-shadow:0 10px 15px -15px #403526aa;}
+ .app-shell-game .city-night .archive .npc-detail-heading {background:var(--sheet-solid);box-shadow:0 10px 15px -15px #403526aa;}
  .archive .nd-name h3 {overflow-wrap:anywhere;white-space:normal;}
  .archive .nd-hero {min-width:0;}
  .archive .nd-rel {min-width:0;overflow-wrap:anywhere;}
@@ -196,8 +196,8 @@
  .archive .npc-section .detail {grid-template-columns:5.6rem minmax(0,1fr);border-bottom:1px dashed var(--line);}
  .archive .npc-section .detail:nth-child(10),.archive .npc-section .detail:nth-child(11),.archive .npc-section .detail:nth-child(14),.archive [data-npc-section=special] .detail {grid-column:1/-1;}
  .app-shell-game .city-night .archive .entry {background:var(--card);border:1px solid var(--line);border-radius:7px;padding:.9rem 1rem;}
- .archive .npc-pending {border-left:2px solid var(--gold);padding:.55rem .8rem;background:#8E6C2512;color:#6F5216;}
- .archive .npc-feedback {color:#6F5216;}
+ .archive .npc-pending {border-left:2px solid var(--gold);padding:.55rem .8rem;background:#8E6C2512;color:var(--gold-hi);}
+ .archive .npc-feedback {color:var(--gold-hi);}
  .archive .person-row strong {white-space:normal;overflow-wrap:anywhere;}
  .archive .npc-directory-row small:nth-of-type(-n+2) { -webkit-line-clamp:1; }
  .archive .npc-directory-row small:last-child {display:block;white-space:normal;overflow:visible;}

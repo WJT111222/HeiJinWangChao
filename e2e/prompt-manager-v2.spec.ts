@@ -66,6 +66,11 @@ test('首页模块库编辑常驻规则、保留空覆盖、合并导入未知�
   const input = editor.getByRole('textbox', { name: '自定义提示词正文' });
   await details.getByRole('button', { name: '编辑', exact: true }).click();
   await input.fill(own);
+  await expect(editor.getByText('适用阶段 · 正文')).toBeVisible();
+  await expect(editor.getByText(Array.from(own).length + ' 字', { exact: true })).toBeVisible();
+  await expect(editor.locator('.pm-code-highlights mark')).toHaveText(['{{playerName}}', '{{自建}}']);
+  await expect(input).toHaveValue(own);
+  await expect(editor.locator('.pm-code-highlights')).toHaveCSS('pointer-events', 'none');
   await expect(editor.getByText('尚未保存', { exact: true })).toBeVisible();
   await editor.getByRole('button', { name: '取消修改' }).click();
   expect(await page.evaluate(key => localStorage.getItem(key), store)).toBeNull();
@@ -139,7 +144,7 @@ test('存档直接组装，编辑静态来源立即刷新且实际出站保持�
   await expect(advanced.getByText('收到完整文本响应', {exact:false})).toBeVisible();
 });
 
-test('日间编辑器在窄视口中保持保存操作可见，长文可滚动', async ({ page, isMobile }) => {
+test('日间编辑器在窄视口中保持保存操作可见，长文可滚动', { tag: '@ui-webkit' }, async ({ page, isMobile }) => {
   await seed(page, 'day');
   await expect(page.locator('html')).toHaveAttribute('data-appearance', 'day');
   await manager(page);
@@ -149,6 +154,10 @@ test('日间编辑器在窄视口中保持保存操作可见，长文可滚动',
   const editor = page.getByRole('dialog', { name: /^编辑提示词/u });
   if (isMobile) await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 });
   const text = editor.getByRole('textbox', { name: '自定义提示词正文' });
+  await text.fill(own);
+  await expect(editor.locator('.pm-code-highlights mark')).toHaveText(['{{playerName}}', '{{自建}}']);
+  await expect(editor.locator('.pm-code-highlights mark').first()).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(text).toHaveValue(own);
   await text.fill((own + '\n').repeat(500));
   expect(await text.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
   await expect(editor.getByRole('button', { name: '保存修改' })).toBeInViewport();

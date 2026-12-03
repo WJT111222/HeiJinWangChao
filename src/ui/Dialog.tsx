@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useDesktopFeedback } from './Feedback';
 import type { FeedbackLevel } from './Feedback';
 import './feedback.css';
+import { DialogHeading } from './DialogHeading';
 import { ArchiveHeader } from './ArchiveHeader';
 import { useSheetGesture } from './useSheetGesture';
 import './mobile-sheet.css';
@@ -27,6 +28,7 @@ export function Dialog({
   eyebrow,
   subtitle,
   badge,
+  tone = 'ink',
   nonmodal=false,archiveHeading,returnFocus,mobileVariant,sheetFull=false,sheetExpandable=false,footer,beforeBody,closeDisabled=false,fitVisualViewport=false,
 }: {
   title: string;
@@ -40,6 +42,7 @@ export function Dialog({
   eyebrow?: string;
   subtitle?: ReactNode;
   badge?: ReactNode;
+  tone?: 'ink' | 'paper' | 'system' | 'document';
   nonmodal?:boolean;archiveHeading?:ArchiveHeading;returnFocus?:()=>HTMLElement|null;
   mobileVariant?:'sheet'|'actions'|'confirm'|'select';sheetFull?:boolean;sheetExpandable?:boolean;footer?:ReactNode;beforeBody?:ReactNode;closeDisabled?:boolean;
   fitVisualViewport?: boolean;
@@ -133,7 +136,7 @@ export function Dialog({
       aria-labelledby={titleId}
       aria-modal={nonmodal?false:sheet?true:undefined}
       tabIndex={nonmodal||sheet?-1:undefined}
-      data-tone={nonmodal||archiveHeading?"paper":undefined}
+      data-tone={tone}
       onKeyDown={(event) => {
         if (nonmodal || event.key !== 'Tab' || (!desktop && (event.target as Element).closest('dialog') !== event.currentTarget)) return;
         const controls = [
@@ -161,28 +164,18 @@ export function Dialog({
       }}
     >
       {sheet && mobileVariant!=='actions' && <div className="mobile-sheet-grab" aria-hidden="true"><i/></div>}
-      {sheet && mobileVariant==='actions' ? <h2 id={titleId} className="sr-only">{title}</h2> : archiveHeading ? <ArchiveHeader {...archiveHeading} titleId={titleId} onClose={onClose} closeLabel={closeLabel}/> : <header className="modal-heading">
-        {(desktop||sheet) && seal && (
-          <span className="dialog-seal" aria-hidden="true">
-            {seal}
-          </span>
-        )}
-        <div>
-          {subtitle === undefined && <p className="eyebrow" aria-hidden={(desktop||sheet) && eyebrow ? true : undefined}>
-            {(desktop||sheet) && eyebrow ? eyebrow : 'HEIJIN / ARCHIVE'}
-          </p>}
-          <h2 id={titleId} title={sheet?title:undefined}>{title}</h2>
-          {subtitle && <p className="dialog-subtitle">{subtitle}</p>}
-        </div>
+      {archiveHeading ? <ArchiveHeader {...archiveHeading} titleId={titleId} onClose={onClose} closeLabel={closeLabel}/> :
+        <DialogHeading className="modal-heading" titleId={titleId} title={title} seal={seal ?? '档'}
+          eyebrow={eyebrow ?? (feedback === 'warn' ? 'CONFIRMATION' : tone === 'paper' ? 'EDITOR' : 'HEIJIN / ARCHIVE')} subtitle={subtitle}>
         {desktop && badge}
         {sheet && sheetExpandable && <button type="button" className="mobile-sheet-size-toggle" aria-expanded={expanded}
           aria-controls={`${titleId}-body`} aria-label={expanded ? '收起面板' : '展开面板'} onClick={() => resizeSheet(!expanded)}>
           {expanded ? '收起' : '展开'}
         </button>}
-        <button type="button" onClick={onClose} disabled={closeDisabled||undefined} aria-label={closeLabel}>
+        <button type="button" onClick={onClose} disabled={closeDisabled||undefined} className="dialog-close" aria-label={closeLabel}>
           关闭 <span aria-hidden="true">×</span>
         </button>
-      </header>}
+      </DialogHeading>}
       {sheet&&badge&&<div className="mobile-sheet-badge">{badge}</div>}
       {beforeBody}
       <div id={sheet && sheetExpandable ? `${titleId}-body` : undefined} className={nonmodal?"ar-body":"modal-body"}>{children}</div>

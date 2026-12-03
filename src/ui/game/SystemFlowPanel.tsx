@@ -16,49 +16,57 @@ type Task = System['tasks'][number];
 type Delivery = System['shop']['products'][number]['delivery'];
 type SystemRecord = System['records'][number];
 type Shop = ReturnType<typeof useSystemShop>;
+const systemSeals = { faction: '黑', checkin: '签', clown: '丑', red: '颜', doll: '零', custom: '自' } as const;
+const eventTag = { issued: '发布', completed: '完成', failed: '失败', restocked: '进货', redeemed: '兑换', stat: '数值', reward_undelivered: '奖励未发放' };
 const tabs = ['任务', '商城', '记录'] as const;
 type SystemTab = typeof tabs[number];
 const taskStatus = { active: '进行中', completed: '已完成', failed: '已失败' };
 const recordSource = { affinity: '好感档位奖励', periodic: '定时发放', decay: '数值衰减', conversion: '积分换算' };
 const recordKind = { issued: '发布任务', completed: '完成任务', failed: '任务失败', restocked: '商城进货', redeemed: '兑换商品', stat: '数值变化', reward_undelivered: '奖励未发放' };
 
-function taskSummary(tasks: Task[], clock: string) {
-  let count = 0;
-  let nearest = Infinity;
-  for (const task of tasks) {
-    if (task.status !== 'active') continue;
-    count++;
-    nearest = Math.min(nearest, Date.parse(task.deadline));
-  }
-  if (!count) return '暂无进行中的任务';
-  const minutes = Math.ceil((nearest - Date.parse(clock)) / 60_000);
-  const duration = minutes < 60 ? `${minutes} 分钟` : minutes < 1440 ? `${Math.floor(minutes / 60)} 小时` : `${Math.floor(minutes / 1440)} 天`;
-  return `进行中 ${count} 个 · ${minutes <= 0 ? '已到期限' : '最近还剩 ' + duration}`;
+function remainingTime(deadline: number, clock: string) {
+  const minutes = Math.ceil((deadline - Date.parse(clock)) / 60_000);
+  if (minutes <= 0) return '已到期限';
+  if (minutes < 60) return `剩余 ${minutes} 分钟`;
+  if (minutes < 1440) return `剩余 ${Math.floor(minutes / 60)} 小时`;
+  return `剩余 ${Math.floor(minutes / 1440)} 天`;
 }
 
 export function SystemFlowEntry({ system, clock, onOpen }: { system: System; clock: string; onOpen: () => void }) {
-  return <button type="button" className="system-flow-entry" data-testid="system-flow-entry"
+  const active = system.tasks.filter(task => task.status === 'active');
+  const nearest = active.reduce((earliest, task) => Math.min(earliest, Date.parse(task.deadline)), Infinity);
+  return <button type="button" className={`system-flow-entry system-hud system-${system.templateId}`} data-testid="system-flow-entry"
     aria-label="打开系统面板" aria-haspopup="dialog" onClick={onOpen}>
+    <span className="system-glyph" aria-hidden="true">{systemSeals[system.templateId]}</span>
     <strong>{system.name}</strong><span className="system-points">{systemPoints(system).value} 积分</span>
-    <span className="system-summary">{taskSummary(system.tasks, clock)}</span><span aria-hidden="true" className="system-entry-arrow">›</span>
+    <span className="system-label" aria-hidden="true">SYSTEM // ONLINE</span>
+    <span className="system-summary"><span>{active.length ? `进行中 ${active.length}` : '暂无进行中的任务'}</span>
+      {active.length > 0 && <span>{remainingTime(nearest, clock)}</span>}</span>
   </button>;
 }
 
-export function systemTurnNotices(records: SystemRecord[] | undefined) {
-  const byTurn = new Map<string, SystemRecord[]>();
+export function systemTurnNotices(records: SystemRecord[] | undefined, journal: GameState['journal']) {
+  const byTurn = new Map<string | undefined, SystemRecord[]>();
   for (const record of records ?? []) {
-    if (!record.turnId || (!record.source && !['issued', 'completed', 'failed', 'restocked', 'reward_undelivered'].includes(record.kind))) continue;
-    const existing = byTurn.get(record.turnId);
+    if (!record.source && record.kind === 'stat') continue;
+    // Manual shop receipts occur between turns. Their stored position also covers purchases before turn one.
+    const key = record.turnId ?? record.afterStoryTurnId ?? journal[record.afterTurnNumber - 1]?.turnId;
+    const existing = byTurn.get(key);
     if (existing) existing.push(record);
-    else byTurn.set(record.turnId, [record]);
+    else byTurn.set(key, [record]);
   }
   return byTurn;
 }
-export function SystemTurnNotice({ records }: { records?: SystemRecord[] }) {
+
+export function SystemTurnNotice({ records, system, dollName }: { records?: SystemRecord[]; system: System; dollName?: string }) {
   if (!records?.length) return null;
-  return <section className="system-flow-notice" data-testid="system-flow-notice" aria-label="系统提示">
-    <h3>系统提示</h3>
-    <ul>{records.map(record => <li key={record.id}>{record.kind === 'reward_undelivered' && <strong>{recordKind.reward_undelivered} · </strong>}{record.text}</li>)}</ul>
+  return <section className={`system-flow-notice system-hud system-${system.templateId}`} data-testid="system-flow-notice" aria-label="系统提示">
+    <header><span aria-hidden="true" className="system-glyph">{systemSeals[system.templateId]}</span><h3>叮——</h3>
+      <span className="system-label">SYSTEM NOTICE · {system.name}</span></header>
+    <ul>{records.map(record => <li key={record.id} data-event={record.source === 'conversion' ? 'redeemed' : record.kind}>
+      <span className="system-event-tag">{record.source === 'conversion' ? '兑换' : eventTag[record.kind]}</span>
+      <span>{record.text}</span></li>)}</ul>
+    {system.templateId === 'doll' && dollName && <p className="system-signature">—— {dollName}</p>}
   </section>;
 }
 
@@ -86,7 +94,10 @@ function SystemTask({ task, state }: { task: Task; state: GameState }) {
       {task.kind === 'checkin' && task.locationId && <div><dt>签到地点</dt><dd>{state.locations[task.locationId]?.name ?? task.locationId}</dd></div>}
       {task.startsAt && <div><dt>开始时间</dt><dd><time dateTime={task.startsAt}>{dateTime(task.startsAt)}</time></dd></div>}
       <div><dt>截止时间</dt><dd><time dateTime={task.deadline}>{dateTime(task.deadline)}</time></dd></div>
+      {task.status === 'active' && <div className="system-task-clock"><dt>倒计时</dt><dd>{remainingTime(Date.parse(task.deadline), state.worldClock)}</dd></div>}
       <div><dt>奖励</dt><dd>{rewards.join('、') || '无'}</dd></div>
+      {state.system?.taskRules.penaltyEnabled && state.system.taskRules.penaltyPoints > 0 && <div className="system-task-penalty">
+        <dt>失败惩罚</dt><dd>扣除 {state.system.taskRules.penaltyPoints} 积分</dd></div>}
     </dl>
   </li>;
 }
@@ -124,15 +135,17 @@ export function SystemFlowPanel({ system, state, shop, busy, sceneEnabled, onClo
     setTab(tabs[next]);
     document.getElementById(`${id}-tab-${next}`)?.focus();
   }
-  return <Dialog title={system.name} subtitle="系统面板" closeLabel="关闭系统面板" seal="系"
-    className="system-flow-dialog" mobileVariant="sheet" sheetExpandable onClose={onClose}
+  return <Dialog title={system.name} eyebrow="SYSTEM // 仅你可见" subtitle={system.personality} closeLabel="关闭系统面板" seal={systemSeals[system.templateId]} tone="system"
+    className={`system-flow-dialog system-hud system-${system.templateId}`} mobileVariant="sheet" sheetExpandable onClose={onClose}
     returnFocus={() => document.querySelector<HTMLButtonElement>('[data-testid="system-flow-entry"]')}>
     <div className="system-flow-content" data-testid="system-flow-panel">
       {!sceneEnabled && <p role="note" className="field-hint">主角与现场阶段已关闭，系统任务暂停。签到和到期仍按游戏时间正常结算。{automaticRules && `${automaticRules}也照常结算。`}</p>}
       <dl className="system-balances">
         {system.stats.map(stat => <div key={stat.id}><dt>{stat.name}</dt><dd>{stat.value}
-          {stat.id === 'attention' && <small> / {stat.max}</small>}</dd></div>)}
-        {doll && <div><dt>{doll.name}好感</dt><dd>{doll.affinity}</dd></div>}
+          {stat.id !== 'points' && <small> / {stat.max}</small>}</dd>
+          {stat.id !== 'points' && <dd className="system-meter" aria-hidden="true"><i style={{ width: `${stat.max === stat.min ? 100 : (stat.value - stat.min) / (stat.max - stat.min) * 100}%` }} /></dd>}</div>)}
+        {doll && <div><dt>{doll.name}好感</dt><dd>{doll.affinity}<small> / 100</small></dd>
+          <dd className="system-meter" aria-hidden="true"><i style={{ width: `${(doll.affinity + 100) / 2}%` }} /></dd></div>}
       </dl>
       <div className="system-flow-tabs" role="tablist" aria-label="系统面板">
         {tabs.map((name, i) => <button key={name} type="button" role="tab" aria-selected={tab === name} tabIndex={tab === name ? 0 : -1}
@@ -148,8 +161,8 @@ export function SystemFlowPanel({ system, state, shop, busy, sceneEnabled, onClo
               onClick={() => void shop.convertAttention()}>把关注度换成积分</button>
             <small id={`${id}-rate`}>每 {conversion.unitsPerPoint} 点关注度换 1 积分。当前可换 {conversion.points} 积分，消耗 {conversion.units} 点关注度。</small>
           </div>}
-          <div className="system-stock-tools"><button type="button" disabled={busy} onClick={() => void shop.refresh()}>
-            {shop.operation?.kind === 'refresh' ? '正在刷新…' : '刷新商品'}</button><small>会调用一次模型</small></div>
+          <div className="system-stock-tools"><button type="button" disabled={busy} aria-describedby={`${id}-refresh-cost`} onClick={() => void shop.refresh()}>
+            {shop.operation?.kind === 'refresh' ? '正在刷新…' : '刷新商品'}</button><small id={`${id}-refresh-cost`}>会调用一次模型</small></div>
           {system.shop.lastStockAt && <p className="field-hint">上次进货 <ShopTime value={system.shop.lastStockAt} /></p>}
           {shop.feedback && <ShopResult feedback={shop.feedback}/>}
           {system.shop.products.length ? <ul className="system-product-list">{system.shop.products.map(product => {
@@ -162,8 +175,8 @@ export function SystemFlowPanel({ system, state, shop, busy, sceneEnabled, onClo
             </li>;
           })}</ul> : <p className="empty">暂无商品</p>}
         </>}
-        {tab === '记录' && (system.records.length ? <ol className="system-record-list">{[...system.records].reverse().map(record => <li key={record.id}>
-          <header><strong>{record.source ? recordSource[record.source] : recordKind[record.kind]}</strong><ShopTime value={record.at} /></header>
+        {tab === '记录' && (system.records.length ? <ol className="system-record-list">{[...system.records].reverse().map(record => <li key={record.id} data-event={record.source === 'conversion' ? 'redeemed' : record.kind}>
+          <header><strong className="system-event-tag">{record.source ? recordSource[record.source] : recordKind[record.kind]}</strong><ShopTime value={record.at} /></header>
           <p>{record.text}</p></li>)}</ol> : <p className="empty">暂无系统记录</p>)}
       </section>
     </div>

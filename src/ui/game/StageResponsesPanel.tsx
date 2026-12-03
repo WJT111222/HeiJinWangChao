@@ -15,8 +15,8 @@ export function StageResponseContent({ record, label }: { record?: StageResponse
   return <>
     {story && <StoryDiagnostics key={record.id} record={record} />}
     {!text ? <p>{record?.status === 'pending' ? '请求尚未返回完整内容。' : '本页面没有可恢复的模型原文；已保存的候选不是模型原文，刷新后请查看规范化记录。'}</p>
-      : story ? <textarea className="candidate-json story-raw-text" aria-label={`${label}模型完整原文`} readOnly spellCheck={false} value={text} />
-        : <pre className="candidate-json" tabIndex={0} aria-label={`${label}模型完整原文`}>{text}</pre>}
+      : story ? <textarea className="response-code candidate-json story-raw-text" aria-label={`${label}模型完整原文`} readOnly spellCheck={false} value={text} />
+        : <pre className="response-code candidate-json" tabIndex={0} aria-label={`${label}模型完整原文`}>{text}</pre>}
     {record?.truncated && <p role="note">临时展示已达到容量上限，后续内容未保留；不影响正式解析输入。</p>}
     {story && text && order !== 'events' && <p className="field-hint">{order === 'unknown'
       ? '合并显示公开返回内容；非流式响应或缺少事件记录时，字段间真实返回先后不可知。'
@@ -58,7 +58,7 @@ function StoryDiagnostics({ record }: { record: StageResponse }) {
     <button type="button" onClick={copy}>复制本次诊断</button>
     {message && <small role="status">{message}</small>}
     <details><summary>本次正文响应诊断</summary>
-      <pre className="candidate-json" tabIndex={0}>{report}</pre>
+      <pre className="response-code candidate-json" tabIndex={0}>{report}</pre>
     </details>
   </>;
 }
@@ -81,7 +81,7 @@ function ObservedResponse({ record, label }: { record: StageResponse; label: str
     </select></label>
     {!record.text?.trim() && record.nativeReasoning && <p role="note">供应商未返回可展示的正文；已收到公开思考。</p>}
     {record.status === 'pending' && <p role="status">响应接收中 · 未完成；尚未通过完整校验，不是候选或正式结果。</p>}
-    {text ? <textarea ref={box} onScroll={event => { const e = event.currentTarget; following.current = e.scrollHeight - e.clientHeight - e.scrollTop < 24; }} key={view} className="candidate-json story-raw-text" aria-label={`${label}${view === 'content' ? '模型完整原文' : view === 'reasoning' ? '公开思考原文' : '安全响应诊断'}`} readOnly spellCheck={false} value={text} />
+    {text ? <textarea ref={box} onScroll={event => { const e = event.currentTarget; following.current = e.scrollHeight - e.clientHeight - e.scrollTop < 24; }} key={view} className="response-code candidate-json story-raw-text" aria-label={`${label}${view === 'content' ? '模型完整原文' : view === 'reasoning' ? '公开思考原文' : '安全响应诊断'}`} readOnly spellCheck={false} value={text} />
       : <p>{record.status === 'pending' ? '请求尚未返回完整内容。' : view === 'reasoning' ? '未收到供应商独立公开的思考。' : '供应商未返回当前提取器可展示的正文；可查看安全响应诊断。'}</p>}
     {diagnostic && <p className="field-hint">{diagnostic.complete ? '响应传输已结束；是否可用仍以正式校验为准。' : record.status === 'pending' ? '响应接收中。' : '响应未完整接收或完整性未确认。'}{diagnostic.filtered ? ' 供应商明确返回过滤标识。' : ''}{diagnostic.refusal ? ' 供应商明确返回拒绝标识。' : ''}</p>}
     <p className="field-hint">content 与公开思考按来源分别查看，不代表两者的生成先后。最近最多保留六次，容量超限会提前淘汰旧响应。安全诊断仅保留白名单结构，不展示任意供应商错误文字。</p>
@@ -111,7 +111,7 @@ export function StageResponsesPanel({ saveId, turnId, draft }: { saveId: string;
         {record?.error && <p role="note">{record.error.message}{'details' in record.error && record.error.details?.worldRule ? ` · ${worldRuleNames[record.error.details.worldRule]}` : ''}</p>}
         {record?.error && 'details' in record.error && record.error.details?.storyRule && <small>正文失败类型：{record.error.details.storyRule} · {storyRuleNames[record.error.details.storyRule]}</small>}
         {record?.notes?.length ? <div className="stage-notes" role="note"><b>程序处理说明</b><ul>{record.notes.map((note, index) => <li key={index}>{note}</li>)}</ul></div> : null}
-        {record?.normalized && <details><summary>{label}程序校验后的结果</summary><pre className="candidate-json" tabIndex={0} aria-label={`${label}规范化结果`}>{record.normalized}</pre></details>}
+        {record?.normalized && <details><summary>{label}程序校验后的结果</summary><pre className="response-code candidate-json" tabIndex={0} aria-label={`${label}规范化结果`}>{record.normalized}</pre></details>}
       </ResponseDetail>;
     })}
     {expanded && <MemoryResponses saveId={saveId} />}

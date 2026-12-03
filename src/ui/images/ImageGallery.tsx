@@ -74,7 +74,7 @@ function PictureRow({
         )}
       </div>
       {deleting && (
-        <Dialog small title="删除这张图片？" onClose={() => setDeleting(false)}>
+        <Dialog tone="paper" seal="图" eyebrow="IMAGE LIBRARY" small title="删除这张图片？" onClose={() => setDeleting(false)}>
           <p>这会一并删除该图片的历史记录与收藏。</p>
           <button onClick={() => edit('delete')}>确认删除图片</button>
         </Dialog>
@@ -345,7 +345,7 @@ function EnabledEntry({ kind, id, home, view }: Subject & { home?: boolean; view
         {home ? '管理居家照' : kind === 'story' ? (p ? '插画选项' : '查看或生成插画') : kinds[kind] + '图片'}
       </button>
       {t && (
-        <Dialog title={t.title + ' · 图片'} onClose={() => setOpen(false)}>
+        <Dialog tone="paper" seal="图" eyebrow="IMAGE LIBRARY" title={t.title + ' · 图片'} onClose={() => setOpen(false)}>
           <Gallery
             key={JSON.stringify([id, home])}
             view={view}

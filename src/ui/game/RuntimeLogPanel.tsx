@@ -100,7 +100,7 @@ export function RuntimeLogPanel({
                 )}
                 <p>{entry.message}</p>
                 {entry.diagnostic && <p>{failureDiagnosticSummary(entry.diagnostic)}</p>}
-                {entry.diagnostic && <details><summary>诊断详情</summary><pre>{JSON.stringify(diagnosticFor(entry), null, 2)}</pre></details>}
+                {entry.diagnostic && <details><summary>诊断详情</summary><pre className="response-code" tabIndex={0}>{JSON.stringify(diagnosticFor(entry), null, 2)}</pre></details>}
                 {isAuxiliaryModelOperation(entry.stage) && <FailedBookResponse response={responseFor(entry)} linked={Boolean(runtimeLogResponseId(entry))} />}
                 {entry.scope && <small>本页存档标识：{entry.scope.saveRef} · 本页回合标识：{entry.scope.turnRef}（匿名关联标识）</small>}
                 {entry.memory && <small>步骤：{memorySteps[entry.memory.step]}{entry.memory.httpStatus && ` · HTTP ${entry.memory.httpStatus}`}</small>}

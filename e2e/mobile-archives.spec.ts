@@ -14,14 +14,14 @@ async function shot(page:Page,name:string){await page.mouse.move(0,0);await page
 for(const [width,height] of [[375,667],[390,844],[430,932],[392,420],[900,800]])test(`档案纸 ${width}×${height}：全部资料、单一滚动、只读与手机边界`,async({page})=>{
  await page.setViewportSize({width,height});await seedMobileArchives(page);const before=await storedArchives(page),verify=await readonly(page);
  for(const name of ['NPC','势力组织','地图','物品栏','世界事件','历史时间轴','记忆']){
-  const paper=await openArchive(page,name);await expect(paper).toHaveCSS('background-color','rgb(228, 220, 202)');await expect(paper).toHaveAttribute('aria-modal','true');await archiveFits(page);
+  const paper=await openArchive(page,name);await expect(paper).toHaveCSS('background-color','rgb(24, 30, 28)');await expect(paper).toHaveAttribute('aria-modal','true');await archiveFits(page);
   await expect.poll(async()=>{const rect=await paper.boundingBox();return rect!==null&&rect.y>=9&&rect.y+rect.height<=height+1;}).toBe(true);
   if(name==='地图')await expect(paper.locator('.map-zone')).toHaveCount(1);
   if(name==='物品栏')await expect(paper.locator('.inventory-tile')).toHaveCount(9);
   if(width===390||width===392)await shot(page,`${name}-${width}x${height}`);
   await page.keyboard.press('Escape');await expect(paper).toHaveCount(0);
  }
- const settings=await openPaperSettings(page);await expect(settings.getByRole('navigation',{name:'设置分类'}).locator('button[data-page]')).toHaveText(['连渠道与密钥','配模型分配','网跨域与网络','文正文与风格','预文学预设','词提示词开关','书世界书','段生成阶段','时超时与重试','忆记忆','机手机','图文生图','剧小剧场','色外观与提示音','量变量管理','管提示词管理','言反馈建议'].map(label=>new RegExp(label)));await expect(settings.getByLabel('渠道名称',{exact:true})).toHaveCount(0);await archiveFits(page);await shot(page,`设置首页-${width}x${height}`);await page.keyboard.press('Escape');expect(await storedArchives(page)).toEqual(before);verify();
+ const settings=await openPaperSettings(page);await expect(settings.getByRole('navigation',{name:'设置分类'}).locator('button[data-page]')).toHaveText(['连渠道与密钥','配模型分配','网跨域与网络','文正文与风格','预文学预设','词提示词开关','书世界书','段生成阶段','时超时与重试','忆记忆','机手机','图文生图','剧小剧场','色外观与提示音','乐背景音乐','量变量管理','管提示词管理','言反馈建议'].map(label=>new RegExp(label)));await expect(settings.getByLabel('渠道名称',{exact:true})).toHaveCount(0);await archiveFits(page);await shot(page,`设置首页-${width}x${height}`);await page.keyboard.press('Escape');expect(await storedArchives(page)).toEqual(before);verify();
 });
 test('物品内层子抽屉：网格不卸载、筛选滚动与焦点恢复、未知估值、全部属性',async({page})=>{
  await page.setViewportSize({width:390,height:844});await seedMobileArchives(page,80);const before=await storedArchives(page),verify=await readonly(page),paper=await openArchive(page,'物品栏');
@@ -100,13 +100,34 @@ test('手机设置真实保存 AI 与记忆：无模型 POST，关闭拦截、�
 });
 
 test('手机提示词管理：四开关手动保存、跨分类、刷新及迟到预览隔离',async({page})=>{
- test.setTimeout(60000);await page.route('**/src/prompts/preview.ts',async route=>{const response=await route.fetch(),source=await response.text();expect(source).toContain('async function buildStagePreviews(');await route.fulfill({response,body:source.replace('async function buildStagePreviews(','async function buildStagePreviewsForUi5(')+'\nexport async function buildStagePreviews(...args) { if (window.__ui5Hold) await new Promise(resolve => window.previewGates.push(resolve)); try { return await buildStagePreviewsForUi5(...args); } finally { window.__ui5Builds = (window.__ui5Builds || 0) + 1; } }'});});await page.setViewportSize({width:390,height:844});await seedMobileArchives(page);const before=await storedArchives(page),verify=await readonly(page),paper=await openPaperSettings(page);await paper.getByRole('button',{name:'提示词管理',exact:true}).click();await paper.getByRole('group',{name:'提示词分类'}).getByRole('button',{name:/^写作设定/}).click();
+ test.setTimeout(60000);await page.route('**/src/prompts/preview.ts',async route=>{const response=await route.fetch(),source=await response.text();expect(source).toContain('async function buildStagePreviews(');await route.fulfill({response,body:source.replace('async function buildStagePreviews(','async function buildStagePreviewsForUi5(')+'\nexport async function buildStagePreviews(...args) { if (!args[0].domains) return buildStagePreviewsForUi5(...args); if (window.__ui5Hold) await new Promise(resolve => window.previewGates.push(resolve)); try { return await buildStagePreviewsForUi5(...args); } finally { window.__ui5Builds = (window.__ui5Builds || 0) + 1; } }'});});await page.setViewportSize({width:390,height:844});await seedMobileArchives(page);const before=await storedArchives(page),verify=await readonly(page),paper=await openPaperSettings(page);await paper.getByRole('button',{name:'提示词管理',exact:true}).click();await paper.getByRole('button',{name:'模块库',exact:true}).click();await paper.getByRole('group',{name:'提示词分类'}).getByRole('button',{name:/^写作设定/}).click();
  const rows=paper.locator('[data-prompt-id]').filter({has:page.locator('input[type=checkbox]')});await expect(rows).toHaveCount(4);const old=await page.evaluate(()=>localStorage.getItem('heijin.settings.v1'));for(const row of await rows.all())await row.getByRole('checkbox').uncheck();expect(await page.evaluate(()=>localStorage.getItem('heijin.settings.v1'))).toBe(old);await expect(paper.getByRole('button',{name:'保存本地设置',exact:true})).toBeVisible();await paper.getByRole('button',{name:'保存本地设置',exact:true}).click();await expect(paper).toContainText('本地偏好已保存');
  await paper.getByRole('button',{name:'返回设置',exact:true}).click();await paper.getByRole('button',{name:'提示词开关',exact:true}).click();for(const name of ['防抢话 NoControl','自然文风修复','行动选项','真实世界模式'])await expect(paper.getByRole('checkbox',{name,exact:true})).not.toBeChecked();await paper.getByRole('button',{name:'返回设置',exact:true}).click();await paper.getByRole('button',{name:'提示词管理',exact:true}).click();
- await paper.getByRole('button',{name:/高级/}).click();const assemble=paper.getByRole('button',{name:'生成四阶段组装预览（不联网）',exact:true});await paper.getByRole('combobox',{name:'预览存档',exact:true}).selectOption('save-a');await assemble.click();await expect(paper).toContainText('已按此配置组装预览，尚未发送。');
- // Gate the real preview assembler in the test route, independent of Vite's HMR module identities.
+ await paper.getByRole('button',{name:/高级/}).click();
+ const advanced=paper.getByRole('region',{name:'高级',exact:true});
+ const assemble=advanced.getByRole('button',{name:'生成四阶段组装预览（不联网）',exact:true});
+ await advanced.getByRole('combobox',{name:'预览存档',exact:true}).selectOption('save-a');
+ await advanced.getByRole('combobox',{name:'回合模式',exact:true}).selectOption('opening');
+ await assemble.click();
+ await expect(advanced.getByRole('region',{name:'发送顺序'})).toContainText('已按此配置组装预览，尚未发送。');
+ await expect(advanced.locator('[data-module-id="stages.opening.story"]')).toBeVisible();
+ // Advanced previews pass their selected domains; the default live save preview runs independently.
  await page.evaluate(()=>{const target=window as unknown as {__ui5Hold:boolean;releasePreview:()=>void;previewGates:Array<()=>void>};target.__ui5Hold=true;target.previewGates=[];target.releasePreview=()=>{target.__ui5Hold=false;for(const release of target.previewGates)release();};});
- await assemble.click();await expect.poll(()=>page.evaluate(()=>(window as unknown as {previewGates:Array<()=>void>}).previewGates.length)).toBeGreaterThan(0);await paper.getByRole('button',{name:'返回设置',exact:true}).click();await paper.getByRole('button',{name:'提示词管理',exact:true}).click();await page.evaluate(()=>(window as unknown as {releasePreview:()=>void}).releasePreview());await expect.poll(()=>page.evaluate(()=>(window as unknown as {__ui5Builds:number}).__ui5Builds)).toBe(2);await expect(paper).not.toContainText('已按此配置组装预览，尚未发送。');await paper.getByRole('group',{name:'提示词分类'}).getByRole('button',{name:/^写作设定/}).click();for(const row of await rows.all())await expect(row.getByRole('checkbox')).not.toBeChecked();await page.reload();const next=await openPaperSettings(page);await next.getByRole('button',{name:'提示词开关',exact:true}).click();for(const name of ['防抢话 NoControl','自然文风修复','行动选项','真实世界模式'])await expect(next.getByRole('checkbox',{name,exact:true})).not.toBeChecked();expect(await storedArchives(page)).toEqual(before);verify();
+ await assemble.click();
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {previewGates:Array<()=>void>}).previewGates.length)).toBe(1);
+ await paper.getByRole('button',{name:'返回设置',exact:true}).click();
+ await paper.getByRole('button',{name:'提示词管理',exact:true}).click();
+ const live=paper.getByRole('region',{name:'完整组装',exact:true});
+ const currentStory=live.locator('[data-prompt-sources~="stages.regular.story"]');
+ const staleStory=live.locator('[data-prompt-sources~="stages.opening.story"]');
+ // The save already has a regular-turn draft. Finish its actual preview before releasing the old opening preview.
+ await expect(currentStory).toBeVisible();
+ await page.evaluate(()=>(window as unknown as {releasePreview:()=>void}).releasePreview());
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {__ui5Builds:number}).__ui5Builds)).toBe(2);
+ await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+ await expect(currentStory).toBeVisible();
+ await expect(staleStory).toHaveCount(0);
+ await paper.getByRole('button',{name:'模块库',exact:true}).click();await paper.getByRole('group',{name:'提示词分类'}).getByRole('button',{name:/^写作设定/}).click();for(const row of await rows.all())await expect(row.getByRole('checkbox')).not.toBeChecked();await page.reload();const next=await openPaperSettings(page);await next.getByRole('button',{name:'提示词开关',exact:true}).click();for(const name of ['防抢话 NoControl','自然文风修复','行动选项','真实世界模式'])await expect(next.getByRole('checkbox',{name,exact:true})).not.toBeChecked();expect(await storedArchives(page)).toEqual(before);verify();
 });
 
 test('设计稿参考截图：五个档案面板，演示数据不进入正式界面',async({page})=>{

@@ -1,3 +1,4 @@
+import { DialogHeading } from '../DialogHeading';
 import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
 import { Fragment, useState, useRef, useLayoutEffect } from 'react';
 import { groupLabel, groupTypes, type GroupAction, type GroupThread } from '../../domain/phoneGroup';
@@ -58,7 +59,7 @@ export function GroupInvitation({
   return (
     <dialog
       ref={sheet}
-      className="ph-group ph-invite"
+      className="ph-group ph-invite" data-tone="ink"
       aria-label={thread ? '邀请成员' : '新建群聊'}
       onCancel={(e) => {
         e.preventDefault();
@@ -67,7 +68,9 @@ export function GroupInvitation({
         cancel();
       }}
     >
-      <h4>{thread ? '邀请成员' : '新建群聊'}</h4>
+      <DialogHeading title={thread ? '邀请成员' : '新建群聊'} seal="群" eyebrow="GROUP CHAT" level={4}>
+        <button type="button" aria-label="关闭群聊邀请" disabled={sending} onClick={cancel}>关闭 ×</button>
+      </DialogHeading>
       {!thread && (
         <>
           <label>

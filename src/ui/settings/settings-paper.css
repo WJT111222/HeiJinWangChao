@@ -222,12 +222,12 @@
 
 /* Dark confirmations keep their existing dark surface. Reset their text theme at
    their own root instead of inheriting paper ink; paper confirmations keep their own ink. */
-.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog:not(:where(.feedback-paper)) {
+.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog[data-tone=ink] {
  --text:#ECE7DA;--muted:#B5B1A6;--dim:#B5B1A6;--status-bg:#0E110F;
  --feedback-err:#D47C60;--feedback-warn:#E0C27A;--feedback-info:#8EC1E0;--feedback-ok:#7DBB9C;
  color:var(--text);color-scheme:dark;
 }
-.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog:not(:where(.feedback-paper))>.modal-heading :is(h2,button) {color:var(--text);}
+.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog[data-tone=ink]>.modal-heading :is(h2,button) {color:var(--text);}
 .app-shell dialog:is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog .feedback-danger:hover:not(:disabled) {background:var(--settings-negative);color:#fff;}
 /* 外观：单选卡片（两端设置通用；设置页对 label 有更高优先级的通用排版，这里显式覆盖布局）。 */
 .app-shell .settings-layout .appearance-options{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:.6rem;max-width:34rem;margin:.2rem 0 .8rem}
@@ -352,4 +352,19 @@
 .st-wrap .settings-form-row .toggle {display:inline-flex;align-items:center;gap:.35rem}
 .app-shell .settings-layout.st-wrap .settings-content .image-tools input[type='checkbox'] {
   width:1.05rem; min-width:1.05rem; flex:0 0 auto;
+}
+
+.stage-controls { width: 100%; border-collapse: collapse; color: var(--head, var(--text)); }
+.stage-controls th, .stage-controls td { padding: .55rem .4rem; vertical-align: middle; text-align: center; }
+.stage-controls th:first-child { text-align: start; }
+.stage-controls thead th { font-size: .8rem; color: var(--muted); border-bottom: 1px solid var(--line-2, var(--line)); }
+.stage-controls tbody th, .stage-controls td { border-bottom: 1px solid var(--line); }
+.stage-controls tbody th { font-size: .92rem; font-weight: 600; }
+.stage-controls th small { display: block; margin-top: .23rem; font-weight: 400; color: var(--muted); }
+.stage-controls th:not(:first-child) { white-space: nowrap; width: 5rem; }
+.app-shell .stage-controls label.toggle {
+  min-height: 44px; min-width: 44px; display: inline-flex; justify-content: center; align-items: center; margin: 0; cursor: pointer;
+}
+.app-shell :is(.settings-paper,.settings-mobile-paper) .stage-controls input[type=checkbox]:not(:checked) {
+  opacity: 1; background: var(--settings-switch-off, #6b655c);
 }

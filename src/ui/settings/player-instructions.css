@@ -76,3 +76,7 @@
     margin: 0;
   }
 }
+
+.app-shell dialog.player-instructions-dialog[data-tone=ink] textarea {
+  color: var(--text); background: var(--field); border-color: var(--line-2); caret-color: var(--gold);
+}

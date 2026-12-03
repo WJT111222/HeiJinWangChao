@@ -173,3 +173,41 @@
   .settings-mobile-paper .pm-content-editor .pm-editor-actions > button:not(.primary) { color: var(--pm-editor-ink); border-color: var(--pm-editor-line); }
   .pm-content-editor.mobile-sheet textarea { height: clamp(8rem, 45dvh, 23rem); resize: none; }
 }
+
+/* Keep the editable text, native caret, selection and IME in the textarea.
+   A pointer-transparent layer paints only translucent variable backgrounds. */
+.pm-content-editor .pm-editor-meta {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .6rem; min-height: 1.7rem; color: #575045; font-variant-numeric: tabular-nums;
+}
+.pm-content-editor .pm-editor-stages { font-size: .875rem; color: #554d42; }
+.pm-content-editor .pm-editor-dirty {
+  padding: .12rem .55rem; border: 1px solid #ad8254; border-radius: 1rem;
+  background: #f8e5bf; color: #6d4016; font-size: .78rem;
+}
+.pm-code-input, .pm-content-editor .pm-code-original {
+  border-radius: .5rem; border: 1px solid #a59a88; background: #faf6ed;
+}
+.pm-code-input { position: relative; isolation: isolate; overflow: hidden; }
+.pm-code-input:focus-within { outline: 2px solid #76551e; outline-offset: 2px; }
+.app-shell .settings-content dialog.pm-content-editor .pm-editor-fields .pm-code-text {
+  box-sizing: border-box; display: block; width: 100%; max-width: 100%;
+  padding: .85rem 1rem; margin: 0; white-space: pre-wrap; word-break: normal;
+  overflow-wrap: break-word; tab-size: 4; text-align: start; letter-spacing: normal;
+  font: 1rem/1.65 var(--font-mono, ui-monospace, monospace); color: #302b24;
+}
+.app-shell .settings-content dialog.pm-content-editor .pm-code-input .pm-code-text {
+  border: 0; box-shadow: none; background: transparent; overflow-x: hidden; overflow-y: scroll;
+}
+.app-shell .settings-content dialog.pm-content-editor .pm-code-input textarea.pm-code-text { position: relative; outline: 0; }
+.app-shell .settings-content dialog.pm-content-editor .pm-code-input pre.pm-code-highlights {
+  position: absolute; z-index: 1; inset: 0; height: 100%; max-height: none; pointer-events: none;
+  color: transparent;
+}
+.pm-content-editor .pm-code-text mark {
+  background: #cfe8de; color: inherit; box-decoration-break: clone; -webkit-box-decoration-break: clone;
+}
+.pm-content-editor .pm-code-highlights mark { background: rgba(36, 143, 115, .25); }
+.pm-content-editor .pm-code-original { max-height: 45vh; overflow: auto; }
+.pm-content-editor .pm-code-original mark { color: #134e46; }
+.pm-editor-fields details summary { margin-block: .3rem .55rem; cursor: pointer; }

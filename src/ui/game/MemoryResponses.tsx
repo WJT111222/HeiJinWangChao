@@ -10,7 +10,7 @@ const statuses = { pending: '请求进行中', received: '已收到，待校验�
 
 function MemoryResponse({ record, diagnostic, compact }: { record?: StageResponse; diagnostic?: MemoryDiagnostic; compact?: boolean }) {
   const [message, setMessage] = useState('');
-  const rawClass = compact ? 'candidate-json' : 'candidate-json story-raw-text';
+  const rawClass = compact ? 'response-code candidate-json' : 'response-code candidate-json story-raw-text';
   const metadata = diagnostic ?? (record && { task: record.memoryTask, status: record.status, model: record.model,
     protocol: record.protocol, requestedAt: record.requestedAt, build: import.meta.env.VITE_FEEDBACK_BUILD,
     httpStatus: record.diagnostics?.httpStatus, transport: record.diagnostics?.transport });
@@ -31,7 +31,7 @@ function MemoryResponse({ record, diagnostic, compact }: { record?: StageRespons
     {technical && <>
       <button type="button" onClick={() => void copy(technical, '技术诊断')}>复制技术诊断</button>
       <details><summary>技术诊断</summary>
-        <textarea aria-label="记忆总结技术诊断" className="candidate-json" readOnly spellCheck={false} value={technical} />
+        <textarea aria-label="记忆总结技术诊断" className="response-code candidate-json" readOnly spellCheck={false} value={technical} />
       </details>
     </>}
     {record?.text ? <>

@@ -1,3 +1,4 @@
+import type { StoryWriting } from '../src/domain/storyWriting';
 import { createServer } from 'node:http';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
@@ -5,7 +6,7 @@ import { openGameTools, openStageRaw } from './helpers/gameLayout';
 
 const narrative = '【旁白】十月中旬的重庆，连着下了两天秋雨。\n【吴杰涛】“你还没走啊？”\n【吴杰】“等雨小一点，我就走。”\n【旁白】门帘被风掀起，路灯在积水里晃了晃。\n【陈宁】\n“伞在门边。\n别忘了带。”\n【吴杰】“好，明天见。”';
 const current = '【旁白】雨渐渐停了。\n【吴杰涛】“那我们明天见。”\n【吴杰】“明天见。”';
-async function seed(page: Page, options: { history?: string; draft?: string; baseUrl?: string }) {
+async function seed(page: Page, options: { history?: string; draft?: string; writing?: StoryWriting; baseUrl?: string }) {
   await page.goto('/');
   await page.evaluate(async options => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/domain/drafts.ts', '/src/tests/fixtures/turn.ts', '/src/ui/settings/model.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts'];
@@ -28,7 +29,7 @@ async function seed(page: Page, options: { history?: string; draft?: string; bas
         const complete = await completeDraft(repo, { narrative: options.history, variables: { commands: [], rejectedSuggestions: [], unresolved: [] } });
         draft = (await repo.commitTurn(submission(complete, '看窗外'))).draft;
       } else { draft = createTurnDraft('save-a', 0, 'reading-opening', 'opening', '', true, true, false); await repo.saveDraft(draft, null); }
-      if (options.draft) await repo.saveDraft(rerollStory(draft, { turnKind: draft.turnKind, narrative: options.draft, summary: '等雨停。', variableGuide: [] }), draft.draftRevision);
+      if (options.draft) await repo.saveDraft(rerollStory(draft, { turnKind: draft.turnKind, narrative: options.draft, summary: '等雨停。', variableGuide: [] }, options.writing), draft.draftRevision);
     } finally { repo.close(); }
   }, options);
   await page.goto('/#game/save-a'); await page.reload();
@@ -66,17 +67,25 @@ async function readingOrder(page: Page) {
   }
 }
 
-test('历史与草稿共享阅读布局：PC横排剧本、手机分行正文，顺序和原文持久化不变', async ({ page }, info) => {
+test('历史与草稿共享阅读布局：PC横排剧本、手机分行正文，顺序和原文持久化不变', { tag: '@ui-webkit' }, async ({ page }, info) => {
   let aiCalls = 0;
   page.on('request', request => { if (request.method() === 'POST') aiCalls++; });
-  await seed(page, { history: narrative, draft: current });
+  await seed(page, { history: narrative, draft: current, writing: { source: 'native', min: 20, max: 50, perspective: 'third', style: 'general', naturalProse: true } });
   const before = await stored(page);
   expect(before.state.journal[0].story.narrative).toBe(narrative); expect(before.draft.story.narrative).toBe(current);
   await expect(page.getByTestId('story-reader').locator('.story-reading')).toHaveCount(2);
+  await expect(page.getByTestId('story-reader').locator('.story-word-count')).toHaveText(['本回合正文 · 99 字', '本回合正文 · 34 字 / 最低 20 字']);
   await readingOrder(page);
   await page.getByTestId('story-reader').evaluate(el => { el.scrollTop = 0; });
   await page.screenshot({ path: info.outputPath('story-reading.png') });
   await page.reload(); await readingOrder(page); expect(await stored(page)).toEqual(before); expect(aiCalls).toBe(0);
+});
+
+test('文学预设只显示正文的非空白 Unicode 字符数', async ({ page }) => {
+  await seed(page, { draft: '雨 '.repeat(1234) + '\n🌧\t城', writing: {
+    source: 'preset', id: 'peinture-1124', version: '1124', configurationVersion: 4, configuration: 'a'.repeat(64),
+  } });
+  await expect(page.getByTestId('story-reader').locator('.story-word-count')).toHaveText('本回合正文 · 1,236 字');
 });
 
 test('旧无标签和损坏标签仍为普通小说文字，不执行HTML、不写入存档', async ({ page }) => {
@@ -131,9 +140,11 @@ test('真实流式预览完成后切换阅读布局，Variables/World收到原�
     await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
     const preview = page.getByRole('article', { name: '流式正文预览' });
     await expect(preview).toContainText('【旁白】'); await expect(preview.locator('.story-dialogue')).toHaveCount(0);
+    await expect(preview.locator('.story-word-count')).toHaveCount(0);
     finishStory!();
     await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(1);
     await expect(preview).toHaveCount(0); await readingOrder(page);
+    await expect(page.getByTestId('story-reader').locator('.story-word-count')).toHaveText('本回合正文 · 99 字');
     expect(requests.map(request => request.model)).toEqual(['story', 'variables', 'world']);
     for (const request of requests.slice(1)) {
       const message = request.messages.find(message => message.content.startsWith('<GAME_CONTEXT>'))!;

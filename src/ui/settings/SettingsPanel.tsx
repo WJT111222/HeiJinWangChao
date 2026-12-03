@@ -1,3 +1,4 @@
+import { DialogHeading } from '../DialogHeading';
 import { SuggestionFeedback } from '../feedback/FeedbackForms';
 import { previewChime } from '../game/completionChime';
 import { captureStoryPreset } from '../../presets/library';
@@ -270,7 +271,10 @@ export function SettingsPanel({
         {desktop && tab === 'variables' && <button className="vm-back" onClick={() => variablesDirty ? setPendingTab('channels') : showCategory('channels')}>‹ 返回设置分类</button>}
         {!desktop && <button ref={mobileBack} type="button" className={`paper-back${channelDetail ? ' ai-channel-back' : ''}`}
           aria-label={channelDetail ? '返回渠道列表' : '返回设置'} onClick={back}>{channelDetail ? '‹ 渠道列表' : '‹ 设置'}</button>}
-        <h3 aria-label={!desktop && channelDetail ? channelName : page[2]} ref={categoryHeading} tabIndex={!desktop?-1:undefined}>{!desktop && channelDetail ? channelName : page[2]}{desktop && <small>{page[3]}</small>}</h3>
+        {tab === 'music' ? <DialogHeading title={page[2]} seal={page[1]} eyebrow="CITY SOUNDTRACK" level={3}
+          headingRef={categoryHeading} tabIndex={desktop ? undefined : -1} subtitle={page[3]} /> : (
+          <h3 aria-label={!desktop && channelDetail ? channelName : page[2]} ref={categoryHeading} tabIndex={!desktop?-1:undefined}>{!desktop && channelDetail ? channelName : page[2]}{desktop && <small>{page[3]}</small>}</h3>
+        )}
         {tab === 'variables' && !variableSaveId && <p>打开存档后可在这里查看并修正变量。</p>}
         {tab === 'variables' && variableSaveId && repository && onVariablesSaved && <VariableManager key={variableSaveId} saveId={variableSaveId} instance={variableInstance} companion={companion} repository={repository} onSaved={onVariablesSaved} onDirtyChange={variablesDirtyChanged}/>}
         {tab === 'feedback' && <SuggestionFeedback />}
@@ -387,16 +391,20 @@ export function SettingsPanel({
           <>
             <p>每回合先生成正文，再依次跑三个变量阶段。关闭的阶段会跳过，后面的照常运行。三个变量阶段全部开启时，每回合比旧版多一次模型请求。</p>
             <h4>变量阶段</h4>
-            {([
-              ['useEntityStage', 'streamEntities', '人物与实体', '记录人物、组织、地点和关系'],
-              ['useVariableStage', 'streamVariables', '主角与现场', '记录主角的钱、物、时间和当场事务'],
-              ['useWorldStage', 'streamWorld', '场外与网络', '推进你不在场的世界、来信与话题'],
-            ] as const).map(([enable, stream, name, hint]) => <div className="settings-form-row" key={enable}>
-              <span>{name}<small>{hint}</small></span><div className="settings-segments">
-              {([[enable, '启用', name], [stream, '流式传输', name + ' · 流式传输']] as const).map(([key, label, aria]) =>
-                <label key={key} className="toggle"><input type="checkbox" aria-label={aria} checked={editing.runtime[key]}
-                  onChange={e => setEditing({ ...editing, runtime: { ...editing.runtime, [key]: e.target.checked } })}/>{label}</label>)}</div>
-            </div>)}
+            <table className="stage-controls" aria-label="变量阶段">
+              <thead><tr><th scope="col">阶段</th><th scope="col">启用</th><th scope="col">流式传输</th></tr></thead>
+              <tbody>{([
+                ['useEntityStage', 'streamEntities', '人物与实体', '记录人物、组织、地点和关系'],
+                ['useVariableStage', 'streamVariables', '主角与现场', '记录主角的钱、物、时间和当场事务'],
+                ['useWorldStage', 'streamWorld', '场外与网络', '推进你不在场的世界、来信与话题'],
+              ] as const).map(([enable, stream, name, hint]) => <tr key={enable}>
+                <th scope="row">{name}<small>{hint}</small></th>
+                {([enable, stream] as const).map(key => <td key={key}><label className="toggle">
+                  <input type="checkbox" aria-label={key === enable ? name : name + ' · 流式传输'} checked={editing.runtime[key]}
+                    onChange={e => setEditing({ ...editing, runtime: { ...editing.runtime, [key]: e.target.checked } })}/>
+                </label></td>)}
+              </tr>)}</tbody>
+            </table>
             <h4>正文</h4><div className="settings-form-row"><span>正文流式传输<small>边生成边显示</small></span>
               <label className="toggle"><input type="checkbox" aria-label="正文生成 · 流式传输" checked={editing.runtime.streamStory}
                 onChange={e => setEditing({ ...editing, runtime: { ...editing.runtime, streamStory: e.target.checked } })}/>开启</label></div>
