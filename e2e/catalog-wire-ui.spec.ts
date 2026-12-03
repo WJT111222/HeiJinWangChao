@@ -73,7 +73,7 @@ for (const mode of ['opening', 'regular'] as const) test(`${mode} 三阶段真�
     const context = inspectedContext(shown.messages);
     expect(context).toBeDefined();
     if(stage === 'world') {
-      const catalog = context?.COMMAND_CATALOG as { schema: Parameters<typeof resolveCatalogRefs>[0] };
+      const catalog = context?.COMMAND_CATALOG as { commandTypes: string[]; schema: { definitions: Record<string, unknown> } };
       const inline = await page.evaluate(async () => {
         const path = '/src/services/validation/commandCatalog.ts';
         return (await import(path)).inlineCommandCatalog('world');

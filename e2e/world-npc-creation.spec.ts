@@ -17,6 +17,7 @@ async function mock(page:Page,bad=false){
  const control={bad},calls:string[]=[];
  await page.route('https://summary.mock.invalid/**',async route=>{
   const body=route.request().postDataJSON(),stage=String(body.model);calls.push(stage);
+  const raw=body.messages.find((m:{content:string})=>m.content.startsWith('<GAME_CONTEXT>')).content,ctx=JSON.parse(raw.slice('<GAME_CONTEXT>\n'.length,-'\n</GAME_CONTEXT>'.length));
   if(stage==='story'){
    const text='<thinking>承接当前背景。</thinking><正文>【旁白】主角继续日常工作，远方的亲属处理自己的事务，等待下一封消息。</正文><短期记忆>继续日常。</短期记忆><变量规划>[]</变量规划>';
    await route.fulfill({contentType:'text/event-stream',body:`data: ${JSON.stringify({choices:[{delta:{content:text}}]})}\n\ndata: [DONE]\n\n`});return;
@@ -26,9 +27,9 @@ async function mock(page:Page,bad=false){
   else if(stage==='variables')content=`<thinking>只推进实际时间。</thinking><说明></说明><命令>set worldClock = "${new Date(Date.parse(ctx.SAVE_STATE.worldClock)+600000).toISOString()}"</命令>`;
   else{
    const prompt=body.messages.map((m:{content:string})=>m.content).join('\n');expect(prompt).toContain('affinityConfirmed必须省略');expect(prompt).toContain('男性特殊NPC不得携带privateProfile');
-   const raw=body.messages.find((m:{content:string})=>m.content.startsWith('<STABLE_GAME_CONTEXT>')).content;
-   const ctx=JSON.parse(raw.slice('<STABLE_GAME_CONTEXT>\n'.length,-'\n</STABLE_GAME_CONTEXT>'.length));
-   const createSchema=ctx.COMMAND_CATALOG.schema.oneOf.find((s:{properties:{type:{const:string}}})=>s.properties.type.const==='CreateNpc');
+   const stable=body.messages.find((m:{content:string})=>m.content.startsWith('<STABLE_GAME_CONTEXT>')).content;
+   const fixed=JSON.parse(stable.slice('<STABLE_GAME_CONTEXT>\n'.length,-'\n</STABLE_GAME_CONTEXT>'.length));
+   const createSchema=fixed.COMMAND_CATALOG.schema.oneOf.find((s:{properties:{type:{const:string}}})=>s.properties.type.const==='CreateNpc');
    for(const variant of createSchema.properties.npc.oneOf??createSchema.properties.npc.anyOf){expect(variant.properties.affinityConfirmed).toBeUndefined();expect(variant.properties.affinity.const).toBe(0);}
    const response=worldNpcCreationBatch().result;
    for(const c of response.worldCommands){if(c.type==='CreateNpc'&&c.npc.id==='remote-relative'&&control.bad)c.npc.affinityConfirmed=true;if(c.type==='RecordNpcMemory'){c.expectedRevision=ctx.BASE_SAVE_REVISION;c.memory.sourceTurnIds=[ctx.TURN_CONTEXT.turnId];}}
