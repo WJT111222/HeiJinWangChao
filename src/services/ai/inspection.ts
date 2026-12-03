@@ -1,3 +1,4 @@
+import { stableContextRange } from '../../prompts/contextMessage';
 import type { ModuleRecord } from '../../prompts/composer';
 import type { AiMessage, Usage } from './protocols';
 import type { PresetSamplingInspection } from './compat';
@@ -107,15 +108,19 @@ export function payloadMessages(
   ];
 }
 export function inspectedContext(messages: readonly AiMessage[]) {
+  let stable: Record<string, unknown> = {};
   for (const message of messages) {
     if (message.role !== 'user') continue;
-    const match = message.content.match(/^<GAME_CONTEXT>\s*([\s\S]*)\s*<\/GAME_CONTEXT>$/);
-    if (match) {
-      try {
-        return JSON.parse(match[1]) as Record<string, unknown>;
-      } catch {
-        return undefined;
+    try {
+      const span = stableContextRange(message.content);
+      if (span) stable = JSON.parse(message.content.slice(span.jsonStart, span.jsonEnd));
+      const match = message.content.match(/^<GAME_CONTEXT>\s*([\s\S]*)\s*<\/GAME_CONTEXT>$/);
+      if (match) {
+        const dynamic = JSON.parse(match[1]) as Record<string, unknown>;
+        return { ...stable, ...dynamic };
       }
+    } catch {
+      return undefined;
     }
   }
   return undefined;

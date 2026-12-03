@@ -1,7 +1,7 @@
 import type { MainWorldview } from '../domain/worldbook/mainWorldbook';
 import type { InjectionPlan } from '../domain/worldbook/trigger';
 import type { AiMessage } from '../services/ai/protocols';
-import { contextMessage } from './contextMessage';
+import { contextMessage, isStableContextMessage } from './contextMessage';
 
 export interface PlayerWorldbook {
   plan?: InjectionPlan;
@@ -46,7 +46,8 @@ function historyPositions(messages: readonly AiMessage[], history: readonly AiMe
 /** Insert at the serialization boundary, after preset scripts, so imported text stays in user messages. */
 export function insertPlayerWorldbook(messages: readonly AiMessage[], book?: PlayerWorldbook, originalRoles = messages): readonly AiMessage[] {
   if (!book) return messages;
-  const afterSystem = originalRoles.reduce((boundary, message, index) => message.role === 'system' ? index + 1 : boundary, 0);
+  const afterSystem = originalRoles.reduce((boundary, message, index) =>
+    message.role === 'system' || (message.role === 'user' && isStableContextMessage(message.content)) ? index + 1 : boundary, 0);
   const { plan } = book;
   const entries = plan ? [...plan.before, ...plan.after, ...plan.authorNoteTop, ...plan.authorNoteBottom,
     ...plan.exampleMessages.map(e => e.content)] : [];

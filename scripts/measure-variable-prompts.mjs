@@ -33,9 +33,10 @@ try {
       if (stage === 'variables') fixedEntityCandidate(draft);
       if (stage === 'world') fixedSceneCandidate(draft, scene);
       const { domains } = stage === 'world' ? selectWorldDomains(projectTurn(state, draft), draft) : selectVariableDomains(state, draft, stage);
-      const { messages, context, modules } = await composePrompt({ stage, mode: draft.turnKind, state, draft, settings, userInput: draft.userInput, domains });
-      const special = modules.flatMap((record, index) => {
+      const { messages, context, modules, messageSources } = await composePrompt({ stage, mode: draft.turnKind, state, draft, settings, userInput: draft.userInput, domains });
+      const special = modules.flatMap(record => {
         const category = promptManifest.modules.find(module => module.id === record.id).category;
+        const index = messageSources.findIndex(ids => ids.includes(record.id));
         return (['stage', 'output', 'variable_group'].includes(category) || record.id.startsWith('adventure.') || record.id === 'shared.moment_actions') ? [messages[index].content] : [];
       });
       const catalog = contextMessage(context.TEXT_COMMAND_CATALOG ?? context.COMMAND_CATALOG);

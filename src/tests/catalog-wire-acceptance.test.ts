@@ -6,6 +6,7 @@ import { CredentialVault } from '../services/ai/credentials';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
 import { stageResponses } from '../services/ai/stageResponses';
 import { composePrompt } from '../prompts/composer';
+import { inspectedContext, payloadMessages } from '../services/ai/inspection';
 import { contextStatistics, estimateTokens } from '../prompts/statistics';
 import { defaultSettings } from '../ui/settings/model';
 import { worldState } from './fixtures/world';
@@ -27,7 +28,8 @@ for (const stage of ['story', 'variables', 'world'] as const) {
     const draft = rerollStory(createTurnDraft(state.saveId,state.revision,'catalog-wire',mode,''),{turnKind:mode,narrative:inlineRecoveryNarrative,summary:'核对笔记',variableGuide:[]});
     const input = { state, draft, settings, stage, mode, userInput: '' }, before = structuredClone(input);
     const channel = newChannel(protocol), config = defaultAiConfig(); channel.id = 'catalog-channel';
-    channel.baseUrl = 'http://127.0.0.1:1'; channel.defaultModel = 'mock-catalog';
+    channel.baseUrl = protocol === 'anthropic' ? 'https://api.anthropic.com/v1' : 'http://127.0.0.1:1';
+    channel.defaultModel = 'mock-catalog';
     config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: '' };
     const values = new Map<string,string>(), storage = {getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>{values.set(key,value);},removeItem:(key:string)=>{values.delete(key);}};
     const vault = new CredentialVault(storage, storage); vault.set(channel.id, 'synthetic-catalog-key');
@@ -42,15 +44,16 @@ for (const stage of ['story', 'variables', 'world'] as const) {
     await requestFixtureStage(input, config, vault, {stream:false}, new AiClient(fetcher));
     expect(fetcher).toHaveBeenCalledTimes(1); expect(input).toEqual(before);
     const body = JSON.parse(String(fetcher.mock.calls[0][1]!.body));
-    const messages: {role:string;content:string}[] = protocol === 'gemini'
-      ? body.contents.map((row:{role:string;parts:{text:string}[]})=>({role:row.role,content:row.parts.map(p=>p.text).join('')})) : body.messages;
+    const messages = payloadMessages(body, protocol);
     expect(messages.at(-1)?.role).toBe('user'); expect(messages.at(-1)?.content).toContain('【最终格式提醒】');
     const contexts = messages.filter(m=>/^<GAME_CONTEXT>\n[\s\S]*\n<\/GAME_CONTEXT>$/.test(m.content)); expect(contexts).toHaveLength(1);
-    const context = JSON.parse(contexts[0].content.replace(/^<GAME_CONTEXT>\n|\n<\/GAME_CONTEXT>$/g,''));
+    const context = inspectedContext(messages)!;
+    expect(context).toBeDefined();
     if(stage === 'world') expect(context.COMMAND_CATALOG).toHaveProperty('schema.oneOf');
     else expect(context).not.toHaveProperty('COMMAND_CATALOG');
     expect(JSON.stringify(body)).not.toContain('synthetic-catalog-key');
     const serialized = JSON.stringify(body), promptStats = contextStatistics((await composePrompt(input)).messages);
+    if (protocol === 'anthropic') expect(serialized.match(/"cache_control"/g)).toHaveLength(stage === 'world' ? 3 : 2);
     const catalogChars = context.COMMAND_CATALOG ? JSON.stringify(context.COMMAND_CATALOG).length : null;
     measurements.push({protocol,mode,stage,body,promptStats,catalogChars,utf16:serialized.length,characters:Array.from(serialized).length,bytes:Buffer.byteLength(serialized),heuristic:estimateTokens(serialized)});
   });

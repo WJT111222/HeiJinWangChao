@@ -5,6 +5,7 @@ import { composePrompt, STABLE_CONTEXT_KEYS } from '../prompts/composer';
 import { talentContext } from '../prompts/talentContext';
 import { estimateTokens } from '../prompts/statistics';
 import { sentContext } from './fixtures/contextAssertions';
+import { priorPromptLayout } from './fixtures/priorPromptLayout';
 import { talentPromptInput as currentTalentPromptInput, talentMemoryInput as currentTalentMemoryInput } from './fixtures/talentPrompt';
 import stagesBaseline from './fixtures/talent-variable-stages-baseline.json';
 import baseline from './fixtures/talent-no-selection-baseline.json';
@@ -70,7 +71,8 @@ describe('PR-B 条件式单项天赋上下文', () => {
           expect(sent).toContain('<接触者>["su_min","chen_jun"]</接触者>');
           expect(sent).toContain('未实际接触的场外人物不得列入');
         }
-        requests.push({ messages: prompt.messages, context: prompt.context, modules: prompt.modules });
+        const previous = priorPromptLayout(prompt);
+        requests.push({ messages: previous.messages, context: prompt.context, modules: previous.modules });
       }
       const { commonRules, additionalRules } = talentContext(definition.id, 'story')!;
       requests.push({ definition, commonRules, additionalRules });
@@ -111,9 +113,10 @@ describe('PR-B 条件式单项天赋上下文', () => {
       ?? issue194PromptBaseline.results.find(result => result.stage === expected.stage && result.mode === expected.mode) ?? expected;
     // 逐消息审计仅更新 Story 输出协议和 Variables 的参考材料说明，分别锁定共享时间政策上下文及提示词。
     const expectedText = stagesBaseline.results.find(result=>result.stage===expected.stage && result.mode===expected.mode) ?? sceneBaseline.results.find(result => result.stage === expected.stage && result.mode === expected.mode) ?? storyGuidePromptBaseline.results.find(result => result.stage === expected.stage && result.mode === expected.mode) ?? previous;
-    expect(hash(prompt.messages)).toBe(expectedText.messages);
+    const wire = priorPromptLayout(prompt);
+    expect(hash(wire.messages)).toBe(expectedText.messages);
     expect(hash(prompt.context)).toBe(("context" in expectedText ? expectedText.context : undefined) ?? expected.context);
-    expect(hash(prompt.modules)).toBe(expectedText.modules);
+    expect(hash(wire.modules)).toBe(expectedText.modules);
     expect(input.state.protagonist).not.toHaveProperty('talentId');
   });
 

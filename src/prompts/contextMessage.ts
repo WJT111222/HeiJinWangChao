@@ -46,3 +46,14 @@ export function contextMessage(context: Record<string, unknown>, tag = 'GAME_CON
   );
   return `<${tag}>\n${json}\n</${tag}>`;
 }
+
+export const STABLE_CONTEXT_TAG = 'STABLE_GAME_CONTEXT';
+const stableOpening = '<' + STABLE_CONTEXT_TAG + '>\n';
+const stableClosing = '\n</' + STABLE_CONTEXT_TAG + '>';
+export const isStableContextMessage = (content: string) => content.startsWith(stableOpening) && content.endsWith(stableClosing);
+
+export function stableContextRange(content: string) {
+  return isStableContextMessage(content)
+    ? { jsonStart: stableOpening.length, jsonEnd: content.length - stableClosing.length }
+    : undefined;
+}

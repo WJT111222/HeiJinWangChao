@@ -1,3 +1,4 @@
+import { inspectedContext } from '../src/services/ai/inspection';
 import { test, expect } from './helpers/test';
 import { inlineRecoveryNarrative } from '../src/tests/fixtures/storyRecovery';
 import { describeTimeFormats, resolveCatalogRefs } from '../src/services/validation/catalogCompaction';
@@ -69,10 +70,10 @@ for (const mode of ['opening', 'regular'] as const) test(`${mode} 三阶段真�
     await page.getByRole('combobox', { name: '内部内容视图', exact: true }).selectOption('body');
     const raw = page.getByLabel('完整内部上下文', { exact: true });
     const shown = JSON.parse(await raw.innerText()); expect(shown).toEqual(requests[index]);
-    const source = shown.messages.find((message: {content:string}) => message.content.startsWith('<GAME_CONTEXT>'));
-    const context = JSON.parse(source.content.replace(/^<GAME_CONTEXT>\n|\n<\/GAME_CONTEXT>$/g,''));
+    const context = inspectedContext(shown.messages);
+    expect(context).toBeDefined();
     if(stage === 'world') {
-      const catalog = context.COMMAND_CATALOG;
+      const catalog = context?.COMMAND_CATALOG as { commandTypes: string[]; schema: { definitions: Record<string, unknown> } };
       const inline = await page.evaluate(async () => {
         const path = '/src/services/validation/commandCatalog.ts';
         return (await import(path)).inlineCommandCatalog('world');

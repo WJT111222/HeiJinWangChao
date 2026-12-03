@@ -32,7 +32,7 @@ const regular = () => {
   a.draft.story!.turnKind = 'regular';
   return a;
 };
-const contextOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.content.includes('<GAME_CONTEXT>'))!.content;
+const contextOf = (messages: { role: string; content: string }[]) => messages.find((m) => m.content.startsWith('<STABLE_GAME_CONTEXT>'))!.content;
 
 describe('非 Story 阶段：仅切换剧情风格时完整组包与 general 相同', () => {
   const a = regular();

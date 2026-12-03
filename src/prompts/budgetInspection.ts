@@ -1,3 +1,4 @@
+import { stableContextRange } from './contextMessage';
 import type { AiMessage } from '../services/ai/protocols';
 import { characterCount, estimateTokens } from './statistics';
 
@@ -67,6 +68,7 @@ export function inspectBudget(messages: readonly AiMessage[]) {
   const amounts = Object.fromEntries(Object.keys(dataCategories).map(key => [key, { characters: 0, bytes: 0, weight: 0 }])) as Record<Category, { characters: number; bytes: number; weight: number }>;
   const identities = new Map<string, Occurrence[]>(); const exact = new Map<string, Occurrence[]>();
   let context: Record<string, unknown> | undefined;
+  let fixedContext: Record<string, unknown> | undefined;
   const parseWarnings: string[] = [];
   let npcCount = 0, npcMemoryCount = 0, recentCount = 0, recallCount = 0, recallMetadataCharacters = 0;
   const add = (key: Category, text: string) => {
@@ -78,13 +80,13 @@ export function inspectBudget(messages: readonly AiMessage[]) {
       add('player_worldbook', message.content);
       return;
     }
-    const marker = message.content.match(/^<GAME_CONTEXT>\s*/);
-    if (!marker || message.role !== 'user') { add(message.role === 'system' ? 'system' : 'other', message.content); return; }
+    const stable = message.role === 'user' ? stableContextRange(message.content) : undefined;
+    const marker = message.role === 'user' ? message.content.match(/^<GAME_CONTEXT>\s*/) : null;
+    if (!marker && !stable) { add(message.role === 'system' ? 'system' : 'other', message.content); return; }
     const previousAmounts = structuredClone(amounts), previousIdentities = new Map(identities), previousExact = new Map(exact);
     const previousCounts = { npcCount, npcMemoryCount, recentCount, recallCount, recallMetadataCharacters, context };
     try {
-      const root = jsonNodes(message.content, marker[0].length);
-      context = root.value as Record<string, unknown>;
+      const root = jsonNodes(message.content, stable?.jsonStart ?? marker![0].length);
       function visit(node: Node, owner?: string) {
         const raw = message.content.slice(node.start, node.end); const path = node.path.join('.');
         if (node.value && typeof node.value === 'object' && !Array.isArray(node.value)) {
@@ -121,7 +123,12 @@ export function inspectBudget(messages: readonly AiMessage[]) {
         for (const child of node.children) { add('structure', message.content.slice(cursor, child.start)); visit(child, owner); cursor = child.end; }
         add('structure', message.content.slice(cursor, node.end));
       }
-      add('structure', message.content.slice(0, root.start)); visit(root); add('structure', message.content.slice(root.end));
+      add('structure', message.content.slice(0, root.start));
+      visit(root);
+      add('structure', message.content.slice(root.end));
+      const fields = root.value as Record<string, unknown>;
+      if (stable) fixedContext = fields;
+      else context = fixedContext ? { ...fixedContext, ...fields } : fields;
     } catch {
       Object.assign(amounts, previousAmounts);
       identities.clear(); previousIdentities.forEach((value, key) => identities.set(key, value));

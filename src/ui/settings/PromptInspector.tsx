@@ -937,7 +937,9 @@ export function PromptInspector({
                 : '以下为真实选择器的模块顺序；游戏资料尚未成功组装。'}
             </p>
             <ol className="prompt-order-list">
-              {ordered.map((item) => {
+              {(preview?.ok && !preview.prompt.preset
+                ? preview.prompt.modules.flatMap(record => promptManifest.modules.find(item => item.id === record.id) ?? [])
+                : ordered).map((item) => {
                 const peers = ordered.filter(
                   (entry) => entry.reorderable && entry.orderGroup === item.orderGroup,
                 );

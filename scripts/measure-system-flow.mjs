@@ -5,6 +5,7 @@ import { log } from 'node:console';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { createServer } from 'vite';
+import { priorPromptLayout } from '../src/tests/fixtures/priorPromptLayout.ts';
 
 const stages = ['story', 'entities', 'variables', 'world'];
 const modes = ['opening', 'regular'];
@@ -13,6 +14,7 @@ const characters = text => Array.from(text).length;
 const content = messages => messages.map(m => m.content).join('\n');
 
 // Message order, role and every content byte from main 400f3a76, before system flow.
+// Compare through the former wire layout so the original hashes still cover all payload bytes.
 const baselineHashes = {
   "opening/story": "00532bb6df45d7df13e90ac71cdfaa783f3d3d185789c0ec8702d1d65e9ced16",
   "opening/entities": "f81cec36dc705661b16108efc52c64aee882784bd8a47a3a30233c815772ccd6",
@@ -38,8 +40,9 @@ async function measure(root, systems = []) {
     const doll = systems.includes('doll') ? await load('domain/systemFlow/doll') : undefined;
     for (const mode of modes) for (const stage of stages) {
       const input = talentPromptInput(stage, mode);
-      const { messages } = await composePrompt(input, null);
-      results.set(key(mode, stage), messages);
+      const prompt = await composePrompt(input, null);
+      const { messages } = prompt;
+      results.set(key(mode, stage), priorPromptLayout(prompt).messages);
       if (!templates) continue;
       for (const id of systems) {
         const system = templates.initializeSystem(templates.createSystemConfig(id));
@@ -67,7 +70,7 @@ async function measure(root, systems = []) {
             turnId: input.state.journal.at(-1).turnId, revision: 0, afterTurnNumber: 0 });
         }
         const bound = await composePrompt({ ...input, state }, null);
-        results.set(key(mode, stage) + '/' + id, bound.messages);
+        results.set(key(mode, stage) + '/' + id, priorPromptLayout(bound).messages);
         const systemIndexes = bound.messageSources.flatMap((sources, index) =>
           sources.some(source => source.startsWith('system_flow.')) ? [index] : []);
         const systemMessages = systemIndexes.map(index => bound.messages[index]);

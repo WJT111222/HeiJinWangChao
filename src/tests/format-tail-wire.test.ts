@@ -19,6 +19,7 @@ import { inlineRecoveryNarrative } from './fixtures/storyRecovery';
 import { variableTextEnvelope } from './fixtures/variableReply';
 import { endStage, stageCommand, stageContext } from './fixtures/eventStages';
 import { sentContext } from './fixtures/contextAssertions';
+import { payloadMessages } from '../services/ai/inspection';
 
 const emptyWorld = { worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [] };
 const evidence: { protocol: Protocol; scenario: string; body: Record<string, unknown> }[] = [];
@@ -78,13 +79,14 @@ async function verify(protocol: Protocol, scenario: string, input: ReturnType<ty
   expect(messages.filter(m => m.content.includes('【最终格式提醒】'))).toHaveLength(1);
   const context = messages.filter(m => /^<GAME_CONTEXT>\n[\s\S]*\n<\/GAME_CONTEXT>$/.test(m.content));
   expect(context).toHaveLength(1); expect(context[0].content).not.toContain('【最终格式提醒】');
-  expect(sentContext(messages)).toEqual(sentContext(expected.messages));
+  const wireContext = sentContext(payloadMessages(body, protocol));
+  expect(wireContext).toEqual(sentContext(expected.messages));
   if (input.stage === 'story' && confirmation) expect(messages.at(-2)?.role).toBe('assistant');
   else expect(messages.at(-2)?.content).toBe(context[0].content);
   const budget = inspectBudget(expected.messages);
   expect(budget.reconciliation.characters).toBe(0);
   expect(budget.categories.find(row => row.id === 'other')!.characters).toBeGreaterThanOrEqual(Array.from(tail).length);
-  return { result, context: sentContext(messages) };
+  return { result, context: wireContext };
 }
 
 for (const protocol of ['openai', 'deepseek', 'gemini', 'anthropic'] as const) {

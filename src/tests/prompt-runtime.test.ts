@@ -29,6 +29,7 @@ import { uiFixture } from './fixtures/ui';
 import { buildCreationState, newCreation } from '../ui/creation/model';
 import { initialCompanionProfile } from '../services/local/companionProfile';
 import type { AiMessage } from '../services/ai/protocols';
+import { isStableContextMessage } from '../prompts/contextMessage';
 
 function contextText(messages: readonly AiMessage[]) {
   const contexts = messages.filter(message => message.role === 'user' && /^<GAME_CONTEXT>\n[\s\S]*\n<\/GAME_CONTEXT>$/.test(message.content));
@@ -144,7 +145,7 @@ describe('真实资源加载与消息组装', () => {
       ])
         expect(ids).not.toContain(id);
       expect(result.messages.some((message) => message.content.includes('37'))).toBe(true);
-      expect(contextText(result.messages).includes('"actionOptions":false')).toBe(true);
+      expect(result.messages.find(message => isStableContextMessage(message.content))?.content).toContain('"actionOptions":false');
       expect(ids).toContain('shared.01_agency');
       expect(ids).toContain('writing.nsfw');
     },

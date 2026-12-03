@@ -1,3 +1,4 @@
+import { isStableContextMessage } from '../../prompts/contextMessage';
 import { useState } from 'react';
 import type { GameState } from '../../domain/state';
 import { composeSystemShop } from '../../workflows/systemShop';
@@ -40,7 +41,8 @@ export function PromptAssembly({ result, onEdit, onLongTerm, onCopy }: AssemblyA
         const instructions = sources.includes('player-instructions');
         const name = instructions ? '玩家长期指令' : items.map(item => item.title).join('、') ||
           (message.content.startsWith('<MAIN_WORLDBOOK>') || message.content.startsWith('<PLAYER_WORLDBOOK>') ? '玩家世界书' :
-            message.content.startsWith('<GAME_CONTEXT>') ? '当前存档、人物、记忆与剧情' : '运行时消息');
+            isStableContextMessage(message.content) ? '固定游戏上下文' :
+              message.content.startsWith('<GAME_CONTEXT>') ? '当前存档、人物、记忆与剧情' : '运行时消息');
         const size = estimateTokens(message.content);
         const own = items.length === 1 && modules.find(record => record.id === items[0].id)?.customized;
         return <li key={index} data-prompt-sources={sources.join(' ')}>

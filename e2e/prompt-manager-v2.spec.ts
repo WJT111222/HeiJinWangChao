@@ -113,6 +113,7 @@ test('存档直接组装，编辑静态来源立即刷新且实际出站保持�
   await expect(block).toBeVisible();
   expect(calls).toHaveLength(0);
   await expect(assembly.locator('[data-prompt-sources~="player-instructions"]')).toBeVisible();
+  await expect(assembly.getByText('固定游戏上下文', { exact: false })).toBeVisible();
   await page.screenshot({ path: info.outputPath('active-assembly.png'), animations: 'disabled' });
   await block.locator('summary').click();
   const edit = block.getByRole('button', { name: /^编辑/u });
@@ -130,13 +131,19 @@ test('存档直接组装，编辑静态来源立即刷新且实际出站保持�
   await assembly.getByRole('button', { name: '完整视图' }).click();
   const full = assembly.getByLabel('完整组装全文');
   await expect(full).toContainText('保留 {{自建}}');
-  const rendered = await full.textContent();
+  const rendered = (await full.textContent())!;
+  expect(rendered.indexOf('<STABLE_GAME_CONTEXT>')).toBeGreaterThan(0);
+  expect(rendered.indexOf('<GAME_CONTEXT>')).toBeGreaterThan(rendered.indexOf('</STABLE_GAME_CONTEXT>'));
   expect(calls).toHaveLength(0);
   await page.goto('/?prompt-manager-fixture=second#game/save-b');
   await page.getByRole('button', { name: '生成开局正文', exact: true }).click();
   await expect(page.getByTestId('story-reader')).toContainText('海雾里传来船钟');
   expect(calls).toHaveLength(1);
   expect(calls[0][0]).toEqual({ role:'system', content:expected });
+  const stable = calls[0].filter(message => message.content.startsWith('<STABLE_GAME_CONTEXT>'));
+  expect(stable).toHaveLength(1);
+  expect(stable[0].role).toBe('user');
+  expect(rendered).toContain(stable[0].content);
   expect(calls[0].map((message,index) => '['+(index+1)+' · '+message.role+']').every(header => rendered?.includes(header))).toBe(true);
   await manager(page);
   await assembly.getByRole('button', { name: '最近实际请求' }).click();

@@ -13,6 +13,7 @@ import { AiClient } from '../services/ai/client';
 import { CredentialVault } from '../services/ai/credentials';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
 import { record, array, string } from '../services/ai/protocols';
+import { inspectedContext, payloadMessages } from '../services/ai/inspection';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { TurnCoordinator } from '../workflows/turnCoordinator';
 import { StoryStage } from '../workflows/storyStage';
@@ -69,10 +70,9 @@ function transport(reply:(context:Record<string,unknown>)=>string, world:(contex
   const calls: {stage:string;context:Record<string,unknown>;body:Record<string,unknown>}[]=[];
   const fetcher = vi.fn<typeof fetch>(async(_url,init)=>{
     const body=record(JSON.parse(String(init?.body))), stage=string(body.model);
-    const messages=array(body.messages).map(m=>string(record(m).content)).join('\n');
-    const match=messages.match(/<GAME_CONTEXT>\n([\s\S]*?)\n<\/GAME_CONTEXT>/);
-    if(!match)throw new Error('missing real composed context');
-    const context=record(JSON.parse(match[1]));calls.push({stage,context,body});
+    const context=inspectedContext(payloadMessages(body,'openai'));
+    if(!context)throw new Error('missing real composed context');
+    calls.push({stage,context,body});
     if(stage==='story') {
       const pending=record(context.OPENING_TIME).status==='pending';
       const guides=pending?[{group:'time',subjectHint:'time:opening',observedFact:JSON.stringify({startAt:initialAt,endAt:openingEnd})}]:[];
