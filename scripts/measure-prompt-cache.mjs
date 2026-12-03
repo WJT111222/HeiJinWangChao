@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
+import process from 'node:process';
+import { log } from 'node:console';
 import { createServer } from 'vite';
 import { comparisonFixture, fixedEntityCandidate, fixedSceneCandidate } from './variable-comparison-fixture.mjs';
 
@@ -77,5 +79,5 @@ try {
       preceding.set(stage, request);
     }
   }
-  console.log(JSON.stringify(rows, null, 2));
+  log(JSON.stringify(rows, null, 2));
 } finally { await server.close(); }
