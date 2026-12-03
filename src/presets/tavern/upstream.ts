@@ -224,7 +224,7 @@ export class UpstreamFrames {
         }
         if (Object.hasOwn(functionCall, 'args')) this.trace.clock.progress('firstArgumentsMs');
         const index = this.tools.size;
-        calls.push(this.track(index, id ?? (this.requiredTextFields ? undefined : 'gemini-call-' + index), name, encoded));
+        calls.push(this.track(index, id ?? 'gemini-call-' + index, name, encoded));
       }
       for (const identity of anonymousThisFrame) this.anonymousGeminiCalls.add(identity);
     } else if (streaming) {

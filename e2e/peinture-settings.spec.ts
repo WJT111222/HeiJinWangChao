@@ -1355,3 +1355,29 @@ test('另一标签切换到小猫之神时，在途正文沿用原请求和归�
   })).toEqual(['船靠岸了，林舟沿着石阶往上走。','peinture-1118']);
   expect(sent).toHaveLength(1);
 });
+
+for (const preset of [true, 'peinture-1124'] as const) {
+  test('浪潮 ' + (preset === true ? '1118' : '1124') + ' 从不规范工具交付保存正文', async ({ page }) => {
+    await prepare(page, 'openai', false, preset, false, museumAction, true, true);
+    const sent: unknown[] = [];
+    await page.route('https://peinture.mock.invalid/**', route => {
+      const request = route.request().postDataJSON();
+      sent.push(request);
+      return route.fulfill({ json: { choices: [{ message: {
+        content: '这是正文之外的说明。',
+        tool_calls: [{ type: 'function', function: { arguments: JSON.stringify({ content: envelope }) } }],
+      }, finish_reason: 'stop' }] } });
+    });
+    await generate(page, 'peinture-smoke', undefined, '生成本回合正文');
+    expect(sent).toHaveLength(1);
+    expect(JSON.stringify(sent[0])).toContain(toolName);
+    const recovered = await page.evaluate(async () => {
+      const { stageResponses } = await import('/src/services/ai/stageResponses.ts' as string);
+      return stageResponses.getSnapshot().find((record: { stage: string }) => record.stage === 'story')?.diagnostics?.deliveryRecovery;
+    });
+    expect(recovered).toEqual(expect.arrayContaining([
+      '工具包装不规范：已忽略附带的普通文字', '工具包装不规范：工具缺少 ID',
+      '工具包装不规范：工具名称缺失或不同', '工具包装不规范：工具以普通结束标记交付',
+    ]));
+  });
+}
