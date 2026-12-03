@@ -103,10 +103,31 @@ test('手机提示词管理：四开关手动保存、跨分类、刷新及迟�
  test.setTimeout(60000);await page.route('**/src/prompts/preview.ts',async route=>{const response=await route.fetch(),source=await response.text();expect(source).toContain('async function buildStagePreviews(');await route.fulfill({response,body:source.replace('async function buildStagePreviews(','async function buildStagePreviewsForUi5(')+'\nexport async function buildStagePreviews(...args) { if (!args[0].domains) return buildStagePreviewsForUi5(...args); if (window.__ui5Hold) await new Promise(resolve => window.previewGates.push(resolve)); try { return await buildStagePreviewsForUi5(...args); } finally { window.__ui5Builds = (window.__ui5Builds || 0) + 1; } }'});});await page.setViewportSize({width:390,height:844});await seedMobileArchives(page);const before=await storedArchives(page),verify=await readonly(page),paper=await openPaperSettings(page);await paper.getByRole('button',{name:'提示词管理',exact:true}).click();await paper.getByRole('button',{name:'模块库',exact:true}).click();await paper.getByRole('group',{name:'提示词分类'}).getByRole('button',{name:/^写作设定/}).click();
  const rows=paper.locator('[data-prompt-id]').filter({has:page.locator('input[type=checkbox]')});await expect(rows).toHaveCount(4);const old=await page.evaluate(()=>localStorage.getItem('heijin.settings.v1'));for(const row of await rows.all())await row.getByRole('checkbox').uncheck();expect(await page.evaluate(()=>localStorage.getItem('heijin.settings.v1'))).toBe(old);await expect(paper.getByRole('button',{name:'保存本地设置',exact:true})).toBeVisible();await paper.getByRole('button',{name:'保存本地设置',exact:true}).click();await expect(paper).toContainText('本地偏好已保存');
  await paper.getByRole('button',{name:'返回设置',exact:true}).click();await paper.getByRole('button',{name:'提示词开关',exact:true}).click();for(const name of ['防抢话 NoControl','自然文风修复','行动选项','真实世界模式'])await expect(paper.getByRole('checkbox',{name,exact:true})).not.toBeChecked();await paper.getByRole('button',{name:'返回设置',exact:true}).click();await paper.getByRole('button',{name:'提示词管理',exact:true}).click();
- await paper.getByRole('button',{name:/高级/}).click();const assemble=paper.getByRole('button',{name:'生成四阶段组装预览（不联网）',exact:true});await paper.getByRole('combobox',{name:'预览存档',exact:true}).selectOption('save-a');await assemble.click();await expect(paper).toContainText('已按此配置组装预览，尚未发送。');
+ await paper.getByRole('button',{name:/高级/}).click();
+ const advanced=paper.getByRole('region',{name:'高级',exact:true});
+ const assemble=advanced.getByRole('button',{name:'生成四阶段组装预览（不联网）',exact:true});
+ await advanced.getByRole('combobox',{name:'预览存档',exact:true}).selectOption('save-a');
+ await advanced.getByRole('combobox',{name:'回合模式',exact:true}).selectOption('opening');
+ await assemble.click();
+ await expect(advanced.getByRole('region',{name:'发送顺序'})).toContainText('已按此配置组装预览，尚未发送。');
+ await expect(advanced.locator('[data-module-id="stages.opening.story"]')).toBeVisible();
  // Advanced previews pass their selected domains; the default live save preview runs independently.
  await page.evaluate(()=>{const target=window as unknown as {__ui5Hold:boolean;releasePreview:()=>void;previewGates:Array<()=>void>};target.__ui5Hold=true;target.previewGates=[];target.releasePreview=()=>{target.__ui5Hold=false;for(const release of target.previewGates)release();};});
- await assemble.click();await expect.poll(()=>page.evaluate(()=>(window as unknown as {previewGates:Array<()=>void>}).previewGates.length)).toBeGreaterThan(0);await paper.getByRole('button',{name:'返回设置',exact:true}).click();await paper.getByRole('button',{name:'提示词管理',exact:true}).click();await page.evaluate(()=>(window as unknown as {releasePreview:()=>void}).releasePreview());await expect.poll(()=>page.evaluate(()=>(window as unknown as {__ui5Builds:number}).__ui5Builds)).toBe(2);await expect(paper).not.toContainText('已按此配置组装预览，尚未发送。');await paper.getByRole('button',{name:'模块库',exact:true}).click();await paper.getByRole('group',{name:'提示词分类'}).getByRole('button',{name:/^写作设定/}).click();for(const row of await rows.all())await expect(row.getByRole('checkbox')).not.toBeChecked();await page.reload();const next=await openPaperSettings(page);await next.getByRole('button',{name:'提示词开关',exact:true}).click();for(const name of ['防抢话 NoControl','自然文风修复','行动选项','真实世界模式'])await expect(next.getByRole('checkbox',{name,exact:true})).not.toBeChecked();expect(await storedArchives(page)).toEqual(before);verify();
+ await assemble.click();
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {previewGates:Array<()=>void>}).previewGates.length)).toBe(1);
+ await paper.getByRole('button',{name:'返回设置',exact:true}).click();
+ await paper.getByRole('button',{name:'提示词管理',exact:true}).click();
+ const live=paper.getByRole('region',{name:'完整组装',exact:true});
+ const currentStory=live.locator('[data-prompt-sources~="stages.regular.story"]');
+ const staleStory=live.locator('[data-prompt-sources~="stages.opening.story"]');
+ // The save already has a regular-turn draft. Finish its actual preview before releasing the old opening preview.
+ await expect(currentStory).toBeVisible();
+ await page.evaluate(()=>(window as unknown as {releasePreview:()=>void}).releasePreview());
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {__ui5Builds:number}).__ui5Builds)).toBe(2);
+ await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+ await expect(currentStory).toBeVisible();
+ await expect(staleStory).toHaveCount(0);
+ await paper.getByRole('button',{name:'模块库',exact:true}).click();await paper.getByRole('group',{name:'提示词分类'}).getByRole('button',{name:/^写作设定/}).click();for(const row of await rows.all())await expect(row.getByRole('checkbox')).not.toBeChecked();await page.reload();const next=await openPaperSettings(page);await next.getByRole('button',{name:'提示词开关',exact:true}).click();for(const name of ['防抢话 NoControl','自然文风修复','行动选项','真实世界模式'])await expect(next.getByRole('checkbox',{name,exact:true})).not.toBeChecked();expect(await storedArchives(page)).toEqual(before);verify();
 });
 
 test('设计稿参考截图：五个档案面板，演示数据不进入正式界面',async({page})=>{
