@@ -6,7 +6,7 @@ import { expectStoryRaw } from './helpers/storyRaw';
 import { closeWorkflowSheet, openGameTools, openStageRaw, openWorkflowStage, workflowTrigger, openTurnTools } from './helpers/gameLayout';
 
 let server: Server, response: ServerResponse | undefined, baseUrl: string, calls: number;
-let requestBody: string;
+let requestBody: string, expectedCalls: number;
 type ReadingPreset = 'peinture-1118' | 'peinture-1124' | 'meowssiah';
 const key = 'fictional-stream-browser-key';
 const native = '公开思考标记：先核对已经收到的场景。';
@@ -23,7 +23,7 @@ function finish(reason = 'stop') {
   response!.end('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: reason }] }) + '\n\ndata: [DONE]\n\n');
 }
 test.beforeEach(async ({ page }) => {
-  calls = 0; response = undefined; requestBody = '';
+  calls = 0; expectedCalls = 1; response = undefined; requestBody = '';
   await page.route('https://**', route => route.abort());
   server = createServer(async (request, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', request.headers['access-control-request-headers'] ?? 'content-type,authorization');
@@ -40,11 +40,11 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(async () => {
   server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve()));
-  expect(calls).toBe(1);
+  expect(calls).toBe(expectedCalls);
 });
-async function seed(page: Page, timeout = 120, preset?: ReadingPreset) {
+async function seed(page: Page, timeout = 120, preset?: ReadingPreset, storyOnly = false) {
   await page.goto('/');
-  await page.evaluate(async ({ baseUrl, key, timeout, preset }) => {
+  await page.evaluate(async ({ baseUrl, key, timeout, preset, storyOnly }) => {
     const p = ['/src/services/storage/saveRepository.ts','/src/tests/fixtures/game.ts','/src/domain/drafts.ts','/src/ui/settings/model.ts','/src/services/ai/configuration.ts','/src/services/ai/credentials.ts'];
     const [{ SaveRepository }, { game }, { createTurnDraft }, { defaultSettings, settingsKey }, { defaultAiConfig, newChannel, saveAiConfig }, { CredentialVault }] = await Promise.all(p.map(path => import(path)));
     const repo = await SaveRepository.open();
@@ -63,11 +63,12 @@ async function seed(page: Page, timeout = 120, preset?: ReadingPreset) {
     repo.close();
     const settings = defaultSettings(); settings.prompts.minNarrativeChars = 1; settings.prompts.actionOptions = false; settings.runtime.timeoutSeconds = timeout;
     if (preset) settings.runtime.streamStory = true;
+    if (storyOnly) Object.assign(settings.runtime, { useEntityStage: false, useVariableStage: false, useWorldStage: false });
     localStorage.setItem(settingsKey, JSON.stringify(settings));
     const channel = newChannel('deepseek'), config = defaultAiConfig(); channel.baseUrl = baseUrl; channel.defaultModel = 'mock-stream';
     config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: '' };
     saveAiConfig(localStorage, config); new CredentialVault(sessionStorage, localStorage).set(channel.id, key);
-  }, { baseUrl, key, timeout, preset });
+  }, { baseUrl, key, timeout, preset, storyOnly });
   await page.goto('/#game/save-a'); await page.reload(); await openGameTools(page);
   return stored(page);
 }
@@ -303,6 +304,88 @@ for (const preset of ['peinture-1118', 'peinture-1124', 'meowssiah'] as const) {
       await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
       await expect(page.getByTestId('story-reader')).not.toContainText(competing);
       expect((await stored(page)).state).toEqual(before.state);
+    });
+  }
+}
+
+for (const preset of ['peinture-1118', 'peinture-1124'] as const) {
+  const opening = '渡口只剩几盏灯，最后一盏还亮着。';
+  const ending = '一条小船靠上石阶。';
+  const partial = '<正文>' + opening;
+  const toolText = '工具里有另一段仍未确认的正文。';
+  for (const mode of ['network', 'length', 'complete-length', 'incomplete-tool', 'mixed-interruption', 'timeout'] as const) {
+    test(`浪潮截断恢复 ${preset} ${mode}`, {
+      tag: mode === 'network' ? '@core' : undefined,
+    }, async ({ page }) => {
+      const before = await seed(page, mode === 'timeout' ? 8 : 120, preset, mode !== 'complete-length');
+      await start(page, '生成本回合正文');
+      expect(JSON.parse(requestBody).tools).toEqual(expect.arrayContaining([
+        expect.objectContaining({ function: expect.objectContaining({ name: 'actual_content' }) }),
+      ]));
+      const novel = page.getByTestId('stream-narrative');
+      const onlyTool = mode === 'incomplete-tool';
+      if (!onlyTool) {
+        send(partial);
+        await expect(novel).toHaveText(opening);
+      }
+      if (onlyTool || mode === 'mixed-interruption') {
+        response!.write('data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{
+          index: 0, id: 'unverified-tool', type: 'function',
+          function: { name: 'actual_content', arguments: '{"content":"<正文>' + toolText },
+        }] } }] }) + '\n\n');
+        await expect(novel).toHaveText(toolText);
+      }
+      if (mode === 'complete-length') {
+        send(ending + '</正文>' + tail);
+        await expect(novel).toHaveText(opening + ending);
+        finish('length');
+        await expect.poll(async () => (await stored(page)).draft?.story?.narrative).toBe(opening + ending);
+        const after = await stored(page);
+        expect(after.draft?.storyPartial).toBeUndefined();
+        expect(after.state).toEqual(before.state);
+        const finishReason = await page.evaluate(async () => {
+          const path = '/src/services/ai/stageResponses.ts', { stageResponses } = await import(path);
+          return stageResponses.getSnapshot()[0]?.diagnostics?.tavern?.upstreamFinish;
+        });
+        expect(finishReason).toBe('length');
+        return;
+      }
+      if (mode === 'length') finish('length');
+      else if (mode !== 'timeout') response!.destroy();
+      await expect.poll(async () => (await stored(page)).draft?.stageStatus.story, { timeout: 12_000 }).toBe('failed');
+      const failed = await stored(page);
+      expect(calls).toBe(1);
+      expect(failed.state).toEqual(before.state);
+      expect(failed.draft?.story).toBeUndefined();
+      expect(failed.draft?.failures.at(-1)?.errorCode).toBe(mode === 'length' ? 'output_limit' : mode === 'timeout' ? 'timeout' : 'stream_interrupted');
+      if (onlyTool) {
+        expect(failed.draft?.storyPartial).toBeUndefined();
+        await expect(page.getByRole('button', { name: '继续写这段', exact: true })).toHaveCount(0);
+        return;
+      }
+      expect(failed.draft?.storyPartial).toMatchObject({
+        text: partial, continuations: 0, writing: { source: 'preset', id: preset },
+      });
+      if (mode === 'timeout' || mode === 'mixed-interruption') return;
+
+      await page.reload();
+      await closeDiagnostics(page);
+      const resume = page.getByRole('button', { name: '继续写这段', exact: true });
+      await expect(resume).toBeEnabled();
+      expect(calls).toBe(1);
+      expectedCalls = 2;
+      await resume.click();
+      await expect.poll(() => calls).toBe(2);
+      expect(requestBody).toContain('【续写】');
+      expect(requestBody).toContain(partial);
+      // Deliberately repeat the previous suffix. The existing continuation merger must trim it.
+      send('最后一盏还亮着。' + ending + '</正文>' + tail);
+      finish();
+      await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(before.state.turnNumber + 1);
+      const resumed = await stored(page);
+      expect(resumed.state.journal.at(-1)?.story.narrative).toBe(opening + ending);
+      expect(resumed.state.revision).toBe(before.state.revision + 1);
+      expect(resumed.draft?.storyPartial).toBeUndefined();
     });
   }
 }

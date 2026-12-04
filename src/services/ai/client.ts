@@ -237,6 +237,9 @@ function theaterResidualTool(data: unknown, protocol: Protocol, delta: boolean) 
     || record(root.delta).stop_reason === 'tool_use';
   return root.stop_reason === 'tool_use' || array(root.content).some(block => record(block).type === 'tool_use');
 }
+/** Request-local provider text buffered by the literary wrapper when its upstream fails. */
+export const interruptedTavernText = new WeakMap<AiError, string>();
+
 export class AiClient {
   constructor(private transport: typeof fetch = nativeFetch) {}
   private async response(
@@ -676,6 +679,8 @@ export class AiClient {
           manualRetryOnly.add(failure);
         trace.cancelled = failure.code === 'cancelled' || failure.code === 'timeout';
       }
+      if (trace?.bufferedPlainText && !trace.complete && failure instanceof AiError)
+        interruptedTavernText.set(failure, trace.bufferedPlainText);
       observeLifecycle(failure);
       const status = failure instanceof AiError && typeof failure.status === 'number' && failure.status >= 100 ? failure.status : lastHttp;
       const field = failure instanceof AiError ? failure.details?.fieldPath : undefined;

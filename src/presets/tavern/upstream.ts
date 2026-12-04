@@ -27,6 +27,8 @@ export interface UpstreamTrace {
   /** Match a wrapper's restored output, or verify the body and its separate prefix for C2. */
   matchesDelivery?: (restored: string, leadingPadding?: string) => boolean;
   deliveryRecovery?: string[];
+  /** For an interrupted buffered delivery. Contains provider text only, never tool arguments. */
+  bufferedPlainText?: string;
   rawFinish?: string;
   calls: number;
   bytes: number;
@@ -49,6 +51,7 @@ function parse(text: string): unknown {
   try { return JSON.parse(text); } catch { throw new AiError('invalid_json', undefined, { fieldPath: 'tavern.upstream.json' }); }
 }
 function objectArgs(value: unknown) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
+const outputLimit = (reason: unknown) => typeof reason === 'string' && ['length', 'max_tokens'].includes(reason.toLowerCase());
 function normalizedUsage(u?: Usage) {
   return u && { prompt_tokens: u.inputTokens, completion_tokens: u.outputTokens, total_tokens: u.totalTokens,
     prompt_tokens_details: { cached_tokens: u.cacheReadTokens }, completion_tokens_details: { reasoning_tokens: u.reasoningTokens } };
@@ -67,7 +70,16 @@ export class UpstreamFrames {
   // Exact visible text observed before the first tool. null means its position or content disqualifies it.
   private leadingPadding: string | null = '';
   boundary = false;
-  constructor(private protocol: Protocol, private trace: UpstreamTrace, private expectedContentTool?: string | null, private contentField = 'content', private optionalTextFields: readonly string[] = [], private requiredTextFields?: readonly string[]) {}
+  constructor(
+    private protocol: Protocol,
+    private trace: UpstreamTrace,
+    private expectedContentTool?: string | null,
+    private contentField = 'content',
+    private optionalTextFields: readonly string[] = [],
+    private requiredTextFields?: readonly string[],
+    // The Tavern wrapper buffers plain text for final selection. Isolated sessions retain their own limit policy.
+    private retainPlainDelivery = false,
+  ) {}
   private observeCompanionText(text: string, sharesToolFields = false) {
     if (!this.expectedContentTool || !text || this.leadingPadding === null) return;
     if (this.tools.size || sharesToolFields || /[^ \t\r\n]/u.test(text)) this.leadingPadding = null;
@@ -170,6 +182,7 @@ export class UpstreamFrames {
     if (this.requiredTextFields) {
       this.companionText += text;
       if (this.companionText.length > 8_000_000) invalid();
+      if (this.retainPlainDelivery) this.trace.bufferedPlainText = this.companionText;
     }
     if (text.trim()) {
       this.hasText = true;
@@ -241,7 +254,7 @@ export class UpstreamFrames {
       }
     }
     if (reason != null && reason !== '') {
-      if (this.requiredTextFields && ['length', 'max_tokens'].includes(String(reason).toLowerCase())) {
+      if (this.requiredTextFields && outputLimit(reason) && (!this.retainPlainDelivery || this.tools.size)) {
         this.trace.finish = String(reason);
         throw new AiError('output_limit', undefined, { fieldPath: 'tavern.upstream.finish_reason' });
       }
@@ -254,7 +267,7 @@ export class UpstreamFrames {
       if (this.trace.finish && this.trace.finish !== reason) invalid();
       this.trace.finish = String(reason);
     }
-    const finish = reason == null || reason === '' ? null : ['length','max_tokens'].includes(String(reason).toLowerCase())
+    const finish = reason == null || reason === '' ? null : outputLimit(reason)
       ? 'length' : this.tools.size ? 'tool_calls' : 'stop';
     const payload = { ...(streaming ? {} : { role: 'assistant' }), ...(text ? { content: text } : {}),
       ...(reasoning ? { reasoning_content: reasoning } : {}), ...(calls.length ? { tool_calls: calls } : {}) };
@@ -350,7 +363,7 @@ export class UpstreamFrames {
       this.selectDelivery(finish, this.requiredTextFields);
     } else if (this.tools.size || finish === 'tool_use' || finish === 'tool_calls') {
       if (!this.tools.size || !providerToolFinish(this.protocol, finish)) {
-        throw new AiError(['length', 'max_tokens'].includes(finish.toLowerCase()) ? 'output_limit' : 'invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' });
+        throw new AiError(outputLimit(finish) ? 'output_limit' : 'invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' });
       }
       // Undefined permits generic multi-tool processing. Null means this delivery requested text only.
       if (this.expectedContentTool !== undefined && (this.tools.size !== 1 || this.hasText)) invalid();
@@ -384,7 +397,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
   trace.status = response.status;
   trace.contentType = safeMime(response.headers);
   trace.requestedStream = stream;
-  const frames = new UpstreamFrames(protocol, trace, expectedContentTool, 'content', [], requiredTextFields);
+  const frames = new UpstreamFrames(protocol, trace, expectedContentTool, 'content', [], requiredTextFields, true);
   if (!response.body) throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.missing_body' });
   const stopped = new AbortController();
   const reading = AbortSignal.any([signal, stopped.signal]);
@@ -402,7 +415,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
     const message = frames.literaryMessage();
     return Response.json({ ...json, choices: [{ index: 0,
       message: { role: 'assistant', reasoning_content: record(json.choices[0].message).reasoning_content, ...message },
-      finish_reason: message.tool_calls ? 'tool_calls' : 'stop',
+      finish_reason: outputLimit(trace.finish) ? 'length' : message.tool_calls ? 'tool_calls' : 'stop',
     }] });
   }
   let tailDeadline: number | undefined;
@@ -457,7 +470,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
             }) + '\n\n'));
             const delta = tool.tool_calls ? tool : { content };
             controller.enqueue(encoder.encode('data: ' + JSON.stringify({ choices: [{ index: 0, delta,
-              finish_reason: tool.tool_calls ? 'tool_calls' : 'stop' }] }) + '\n\n'));
+              finish_reason: outputLimit(trace.finish) ? 'length' : tool.tool_calls ? 'tool_calls' : 'stop' }] }) + '\n\n'));
           }
           controller.enqueue(done);
           controller.close();

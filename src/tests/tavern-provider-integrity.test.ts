@@ -102,6 +102,30 @@ for (const protocol of ['openai', 'deepseek', 'gemini', 'anthropic'] as const) {
       settings.prompts.actionOptions = true;
       expect(parseStoryEnvelope(received, 'regular', settings, null).story).toMatchObject({ narrative: '港口交班。' });
     });
+    it('浪潮纯文本保留真实 Token 上限，已收到工具时仍拒绝交付', async () => {
+      const limit = { openai: 'length', deepseek: 'length', gemini: 'MAX_TOKENS', anthropic: 'max_tokens' }[protocol];
+      const trace = newTrace();
+      const signal = new AbortController().signal;
+      const response = await normalizeUpstream(payload(protocol, stream, frames(protocol, stream, limit, [], envelope)),
+        protocol, stream, signal, trace, waveTool.name, ['content']);
+      const raw = await response.text();
+      const frame = stream ? raw.split('\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6))).at(-1) : JSON.parse(raw);
+      const choice = frame.choices[0];
+      expect(choice.finish_reason).toBe('length');
+      expect(choice[stream ? 'delta' : 'message'].content).toBe(envelope);
+      expect(trace).toMatchObject({ complete: true, finish: limit, bufferedPlainText: envelope });
+      expect(trace.matchesDelivery?.(envelope)).toBe(true);
+
+      const limitedTool = newTrace();
+      const reading = async () => {
+        const response = await normalizeUpstream(payload(protocol, stream, frames(protocol, stream, limit, [waveTool], envelope)),
+          protocol, stream, signal, limitedTool, waveTool.name, ['content']);
+        await response.text();
+        if (limitedTool.error) throw limitedTool.error;
+      };
+      await expect(reading()).rejects.toMatchObject({ code: 'output_limit' });
+      expect(limitedTool).toMatchObject({ complete: false, finish: limit, bufferedPlainText: envelope });
+    });
     it('猫神保留实际附注，忽略并列的普通文字', async () => {
       const args = { ...oracleTool.args, comment: '船来了。' };
       const upstream = payload(protocol, stream, frames(protocol, stream, stop, [{ ...oracleTool, args }], '多余正文'));
