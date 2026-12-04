@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test } from './helpers/test';
 import { clock, cmd, configure, mockSystemModel, stages, state } from './helpers/systemFlow';
 import { waitForCommittedTurn } from './helpers/gameLayout';
+import { openArchive } from './helpers/mobileArchives';
 
 const steps = ['玩法', '城市与世界', '主角', '职业与能力', '同伴', '确认与开局'];
 for (const mode of ['exploration', 'adventure'] as const) {
@@ -11,7 +12,17 @@ for (const mode of ['exploration', 'adventure'] as const) {
     const theme = adventure ? 'night' : 'day';
     const mock = await mockSystemModel(page, {
       narrative: () => '早上九点，林舟走过街口，驻足看向旧城的书店。',
-      scene: () => [cmd('worldClock', clock(0)), cmd('worldClock', clock(1))],
+      entities: () => adventure ? [] : [cmd('organizations[opening-family]', {
+        kind: 'civil', name: '李系', description: '主角的家族', protagonistRelation: '家庭成员',
+        relationHistory: [], keyNpcIds: [], currentTaskIds: [], activities: [],
+        departments: [{ id: 'family-office', name: '族务', duty: '联络家族' }],
+      })],
+      scene: () => [cmd('worldClock', clock(0)), cmd('worldClock', clock(1)),
+        ...(adventure ? [] : [cmd('organizations[opening-family].protagonistRelation', {
+          relation: '家庭成员', reason: '长辈认可', faction: {
+            action: 'bind', position: '管事', departmentId: 'family-office', bondText: '经长辈引荐',
+          },
+        })])],
     });
     await configure(page, theme);
     await page.getByRole('button', { name: /开始新游戏/ }).click();
@@ -50,6 +61,12 @@ for (const mode of ['exploration', 'adventure'] as const) {
     await page.getByRole('radio', { name: '女性', exact: true }).check();
     const background = page.getByLabel('人物背景（可选）', { exact: true });
     await background.fill('从旧城搬来，第一次独自开店。');
+    const factionName = page.getByLabel('势力名称', { exact: true });
+    const factionPosition = page.getByLabel('在其中的身份', { exact: true });
+    if (!adventure) {
+      await factionName.fill('李系');
+      await factionPosition.fill('家族子弟');
+    }
     await visit(3);
     await next.click();
     await page.getByRole('button', { name: '专业与公共服务', exact: true }).click();
@@ -67,11 +84,16 @@ for (const mode of ['exploration', 'adventure'] as const) {
         const fold = review.locator('details.creation-review-fold').filter({ has: page.locator('summary').getByText(title, { exact: true }) });
         if (await fold.getAttribute('open') === null) await fold.locator(':scope > summary').click();
       }
+      if (title === '主角' && !adventure) await expect(review.getByText('李系 · 家族子弟', { exact: true })).toBeVisible();
       await review.getByRole('button', { name: '修改' + title, exact: true }).click();
       await expect(card.getByRole('heading', { level: 2, name: title, exact: true })).toBeVisible();
       if (title === '主角') {
         await expect(background).toHaveValue('从旧城搬来，第一次独自开店。');
         await background.fill('以前在旧城教书，如今住在运河边。');
+        if (!adventure) {
+          await expect(factionName).toHaveValue('李系');
+          await expect(factionPosition).toHaveValue('家族子弟');
+        }
       }
       await page.getByRole('button', { name: '返回确认', exact: true }).click();
       await expect(preference).toHaveValue('从清晨的街口开始。');
@@ -85,7 +107,22 @@ for (const mode of ['exploration', 'adventure'] as const) {
     if (adventure) {
       expect(saved.system?.templateId).toBe('checkin');
       expect(saved.playMode).toMatchObject({ kind: 'adventure', cityWorldview: '运河两岸的老店在筹办夜市。' });
-    } else expect(saved.system).toBeUndefined();
+      expect(saved.protagonistFaction).toBeUndefined();
+    } else {
+      expect(saved.system).toBeUndefined();
+      expect(saved.protagonistFaction).toMatchObject({
+        organizationId: 'opening-family', position: '家族子弟', departmentId: 'family-office', bondText: '经长辈引荐',
+      });
+      expect(saved.organizations['opening-family']).toMatchObject({
+        name: '李系', protagonistRelation: '家庭成员',
+      });
+      expect(Object.keys(saved.organizations)).toEqual(['opening-family']);
+      expect(mock.storyMessages[0]).toContain('OPENING_FACTION');
+      expect(mock.storyMessages[0]).toContain('家族子弟');
+      const faction = await openArchive(page, '我的势力');
+      await expect(faction.getByRole('button', { name: '李系', exact: true })).toBeVisible();
+      await expect(faction.getByText('我的身份：家族子弟 · 族务', { exact: true })).toBeVisible();
+    }
     expect(mock.calls).toEqual(stages);
   });
 }

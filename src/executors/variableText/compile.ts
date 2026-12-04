@@ -283,8 +283,6 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     if (!parsed.success) return failed('domain_validation_failed', origin, [], diagnosticForRule(command, 'domain_schema'));
     if (prior && fingerprint(prior) !== fingerprint(parsed.data)) return failed('duplicate_or_conflicting_command', origin);
     const c = parsed.data;
-    // 开局一律孤身一人：主势力只能由玩家在后续剧情里明确建立。
-    if (c.type === 'RecordOrgRelation' && c.faction && draft.turnKind !== 'regular') return failed('permission_denied', origin);
     const created = c.type === 'AcquireItem' || c.type === 'PurchaseItem' ? c.item.id
       : c.type === 'PurchaseVehicle' ? c.vehicle.id : c.type === 'PurchaseProperty' ? c.property.id
       : c.type === 'PurchaseOtherAsset' || c.type === 'AcquireAsset' ? c.asset.id : c.type === 'ReceiveIncome' ? c.income.id

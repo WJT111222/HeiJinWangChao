@@ -252,7 +252,7 @@ export function parseVariables(text: string, state: GameState, draft: TurnDraft)
     validateTimeCommands(timeState, draft, checked.data.commands);
     const prepared = prepareVariableProjection(timeState, draft, checked.data.commands);
     const projected = commitCommands(state, draft.turnId, state.revision, prepared.commands, state.updatedAt,
-      storySceneAuthority(timeState,draft,checked.data.commands), prepared.acknowledgedReceipts);
+      storySceneAuthority(timeState,draft,checked.data.commands), prepared.acknowledgedReceipts, [], { complete: prepared.completeScene });
     validateNarrationClock(timeState,draft,projected.worldClock);
     for (const command of checked.data.commands)
       if (command.type === 'SaveEvent') validateSceneEventUpdate(state, projected, command.event, draft.turnId,draft.story);

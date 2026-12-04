@@ -414,6 +414,13 @@ export function CreationWizard({
                 value => change({ background: value }),mobile ? 5 : 4,{
                   showLabel:true,placeholder:'家庭、工作经历、个人秘密……也可以留白。切换城市不会改写这里的内容。',
                 })}
+              <fieldset className="form-grid">
+                <legend>开局所属势力（可选）</legend>
+                <label>势力名称<input value={form.openingFaction?.name ?? ''}
+                  onChange={e => change({ openingFaction: { name: e.target.value, position: form.openingFaction?.position ?? '' } })} /></label>
+                <label>在其中的身份<input value={form.openingFaction?.position ?? ''}
+                  onChange={e => change({ openingFaction: { name: form.openingFaction?.name ?? '', position: e.target.value } })} /></label>
+              </fieldset>
               <button type="button" className="text-button" onClick={() => move(nextStep)}>
                 跳过背景，继续
               </button>

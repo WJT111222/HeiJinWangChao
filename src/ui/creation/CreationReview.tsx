@@ -49,6 +49,9 @@ export function CreationReview({ form, difficulty, mobile, onEdit }: {
         <Detail label="外貌模板">{form.appearanceTemplate === 'custom' ? '自由选择' : form.appearanceTemplate}</Detail>
         <Detail label="性格模板">{form.personalityTemplate === 'custom' ? '自由选择' : form.personalityTemplate}</Detail>
         <Detail label="人物背景">{form.background}</Detail>
+        <Detail label="开局所属势力">{form.openingFaction?.name.trim()
+          ? [form.openingFaction.name.trim(), form.openingFaction.position.trim()].filter(Boolean).join(' · ')
+          : '未指定'}</Detail>
     </dl>)}
     {card(creationStep.profession, '职业与能力', <>
       <ProfessionProfile hero={{ profession: profile.name, professionDescription: profile.description,

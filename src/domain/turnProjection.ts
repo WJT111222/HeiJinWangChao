@@ -15,6 +15,7 @@ import type { DomainCommand } from './commands';
 import type { TurnDraft } from './drafts';
 import type { GameState } from './state';
 import { requireData } from './common';
+import { playerFactionCommands } from './playerFaction';
 
 // 新正文沿用 Variables 命令；旧草稿及纯小说开局从已验证的结构化时间生成兼容命令。
 // 旧草稿的等值SetWorldClock兼容为同一程序命令；不同值是数据冲突，不能静默丢弃。
@@ -33,9 +34,6 @@ export function variableCommandsForTurn(state: GameState, draft: TurnDraft, comm
 export function prepareVariableProjection(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]) {
   requireData(draft.turnKind === 'opening' || commands.every(c => c.type !== 'InitializeOpeningState'),
     'OPENING_INITIALIZATION', '普通回合不能初始化原有生活状态');
-  // 开局一律孤身一人：正式候选入口同样拒绝开局绑定主势力，不只依赖文本编译。
-  requireData(draft.turnKind === 'regular' || commands.every(c => c.type !== 'RecordOrgRelation' || !c.faction),
-    'FACTION_BINDING', '开局回合不能绑定主势力');
   const clock = effectiveTurnClock(state, draft, commands);
   const entities = effectiveEntityCandidate(state, draft, commands, clock.endAt);
   commands = sceneAndEntityCommands(draft, commands, entities);
@@ -62,7 +60,9 @@ export function prepareVariableProjection(state: GameState, draft: TurnDraft, co
     ...receipts.filter(command=>command.type==='SaveEvent' && !lastWrite.has(command.event.id))];
   // Only commands derived by eventInteractionCommands from the selected Story receive this
   // in-memory permission. Candidate JSON cannot create it, and it is never persisted.
-  return { entities, commands: prepared, acknowledgedReceipts: new Set(prepared.flatMap(command =>
+  return { entities, commands: prepared,
+    completeScene: (effective: Readonly<GameState>) => playerFactionCommands(effective, state, draft, prepared),
+    acknowledgedReceipts: new Set(prepared.flatMap(command =>
     command.type === 'SaveEvent' && acknowledged.has(command.event) ? [command.commandId] : [])) };
 }
 export function preparedVariableCommands(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]) {
@@ -78,7 +78,8 @@ export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldC
   const validated = draft.variables?.validation === 'validated';
   const variables = draft.variables?.validation === 'validated' ? draft.variables.result.commands : [];
   const prepared = validated || draft.entities ? prepareVariableProjection(state,draft,variables)
-    : { commands:variableCommandsForTurn(state,draft,variables), acknowledgedReceipts:undefined, entities:undefined };
+    : { commands:variableCommandsForTurn(state,draft,variables), acknowledgedReceipts:undefined, entities:undefined,
+      completeScene: (effective: Readonly<GameState>) => playerFactionCommands(effective, state, draft, variables) };
   if (prepared.entities) assertWorldEntityDependencies(prepared.entities, worldCommands, state.tasks);
   const chat = chatBase(openingTimeBase(state, draft), draft.phoneFreeze ? draft.phonePending ?? [] : [], draft.turnId);
   const baseline = draft.momentPending?.length && draft.userInput && !historicalPerspective(state, draft)
@@ -93,7 +94,7 @@ export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldC
   } : undefined;
   const projected = commitCommands(baseline, draft.turnId, state.revision,
     prepared.commands, state.updatedAt, validated ? storySceneAuthority(state,draft,variables) : undefined,
-    prepared.acknowledgedReceipts, worldCommands, settleAfterScene);
+    prepared.acknowledgedReceipts, worldCommands, { complete: prepared.completeScene, after: settleAfterScene });
   if (draft.entities && prepared.entities && !historicalPerspective(state,draft)) markStoryPeople(projected, draft.entities.contactedNpcIds.filter(id => !prepared.entities?.removedIds.has(id)), prepared.entities.commands);
   if(validated) validateNarrationClock(state,draft,projected.worldClock);
   return { state:projected, entities:prepared.entities, systemTaskIssues };

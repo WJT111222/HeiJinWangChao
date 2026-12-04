@@ -13,16 +13,16 @@ const key = (mode, stage) => mode + '/' + stage;
 const characters = text => Array.from(text).length;
 const content = messages => messages.map(m => m.content).join('\n');
 
-// Message order, role and every content byte from main 400f3a76, before system flow.
-// Compare through the former wire layout so the original hashes still cover all payload bytes.
+// Message order, roles and body bytes remain pinned in the former wire layout.
+// Story and World retain the original hashes. Entities and Variables include the player faction rules.
 const baselineHashes = {
   "opening/story": "00532bb6df45d7df13e90ac71cdfaa783f3d3d185789c0ec8702d1d65e9ced16",
-  "opening/entities": "f81cec36dc705661b16108efc52c64aee882784bd8a47a3a30233c815772ccd6",
-  "opening/variables": "6058191334f259be1d85ba25dd382dfef2aef94ecae88b453b953be69391d149",
+  "opening/entities": "f39e38113969e38194a230135c30248f723da75113a7cc3bef985caaa071bbe9",
+  "opening/variables": "b3378a8cdfe6a7fbf3f3f1c57c424da8cd17b5d67fbf7cf8ad8faee01a439dbf",
   "opening/world": "02ae06626dccde8b9d779aa05030330dea9e5f52b529e878cf0c23ecf1422fb9",
   "regular/story": "340c207f87ecf27ffc05b91f6daf19834dedd67544dab1df1a6aa4f08b2c10be",
-  "regular/entities": "d4c222712ed448342e610df47cb2ddb7f44ba1f89fc3d0dd1311a547ad1155d7",
-  "regular/variables": "3192ca4564f09eb84752eac2fe2e127c094217261283b85972b068fb1207fce5",
+  "regular/entities": "e08fd4c03f96519befa5b7e3e467afd56a58c6ce493a2cf3f19eb4a8a783ac65",
+  "regular/variables": "6e9ebefa38d8b3c44010f3ddf1652ffd8043071e8c491e0b9df4768c5c576994",
   "regular/world": "bc98746572c6a4a176d73d82d90084929d3ae29ce87d42afbe6a4b2bed1fc26c"
 };
 

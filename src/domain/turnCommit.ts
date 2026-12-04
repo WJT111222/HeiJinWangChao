@@ -130,6 +130,7 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
       ...(systemTaskIssues.length ? { systemTaskIssues } : {}) } : undefined;
   projected.updatedAt = now;
   delete projected.openingInitializationPending;
+  delete projected.openingFaction;
   requireData(draft.story!.summary.trim(), 'MISSING_SUMMARY', '正文缺少有效摘要，请重新生成正文后重试');
   const shortMemory = MemoryEntrySchema.parse({
     id: draft.turnId,
