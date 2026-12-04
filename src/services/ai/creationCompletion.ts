@@ -31,16 +31,23 @@ const professionResult = z.strictObject({
   professionSkills: z.array(nonempty.refine(skill => !/[\r\n\u2028\u2029]/u.test(skill))).min(1),
   professionLongTermImpact: nonempty,
 });
+const companionText = nonempty.optional().catch(undefined);
+function readCompanionAge(value: number | string) {
+  const amount = typeof value === 'number' ? value : Number(value.normalize('NFKC').match(/-?\d+(?:\.\d+)?/u)?.[0]);
+  const age = Math.trunc(amount);
+  return amount >= 0 && Number.isSafeInteger(age) ? String(age) : undefined;
+}
 const companionResult = z.object({
-  name: nonempty,
-  age: z.number().int().nonnegative(),
-  identity: nonempty,
-  relationship: nonempty,
-  appearance: nonempty,
-  personality: nonempty,
-  skills: z.array(nonempty).min(1),
-  background: nonempty,
-});
+  name: companionText,
+  age: z.union([z.number(), z.string()]).transform(readCompanionAge).optional().catch(undefined),
+  identity: companionText,
+  relationship: companionText,
+  appearance: companionText,
+  personality: companionText,
+  skills: z.array(companionText).transform(items => items.filter(item => item !== undefined).join('\n') || undefined)
+    .optional().catch(undefined),
+  background: companionText,
+}).refine(fields => Object.values(fields).some(value => value !== undefined));
 
 const defaultBudget = { appearance: 2048, personality: 2048, profession: 4096, background: 4096, city: 2048, system: 4096, companion: 4096 };
 function outputBudget(kind: keyof typeof defaultBudget, fields: Record<string, unknown>) {
@@ -117,10 +124,9 @@ export async function completeCreation(
   }
   if (kind === 'companion') {
     const checked = readModelJson(text, companionResult);
-    if (checked.kind !== 'valid' || Object.values(checked.data).flat().some(value => typeof value === 'string' && containsCredential(value)))
+    if (checked.kind !== 'valid' || Object.values(checked.data).some(value => value !== undefined && containsCredential(value)))
       throw new AiError('invalid_output');
-    const { age, skills, ...details } = checked.data;
-    return { kind, fields: { ...details, age: String(age), skills: skills.join('\n') } };
+    return { kind, fields: checked.data };
   }
   if (kind === 'worldview') return { kind, text };
   const unwrapped = unwrapCodeFence(text);

@@ -158,7 +158,8 @@ export function useCreationCompletion(
       else if (result.kind === 'companion') {
         const companion = { ...current.companion };
         for (const key of Object.keys(result.fields) as (keyof Creation['companion'])[]) {
-          if (!companion[key].trim()) companion[key] = result.fields[key];
+          const value = result.fields[key];
+          if (value !== undefined && !companion[key].trim()) companion[key] = value;
         }
         changeForm({ ...current, companion });
       }

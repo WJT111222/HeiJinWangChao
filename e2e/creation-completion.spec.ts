@@ -55,9 +55,9 @@ function reply(content:string) {
   return {choices:[{message:{content},finish_reason:'stop'}]};
 }
 
-test('同伴梗概补全八项资料、保留手填值并沿用失败反馈', { tag: '@core' }, async ({ page }) => {
+test('同伴梗概逐项补全、保留已填值并沿用失败反馈', { tag: '@core' }, async ({ page }) => {
   const profile = {
-    name: '模型姓名', age: 28, identity: '修车铺老板', relationship: '青梅竹马', appearance: '常穿深蓝工服',
+    name: '模型姓名', age: '28岁', identity: '其他身份', relationship: '青梅竹马', appearance: '常穿深蓝工服',
     personality: '嘴硬心软', skills: ['车辆检修', '零件采购'], background: '在运河边的修车铺做过学徒。',
   };
   const requests: { system: string; input: Record<string, unknown> }[] = [];
@@ -68,8 +68,10 @@ test('同伴梗概补全八项资料、保留手填值并沿用失败反馈', { 
     const [system, user] = body.messages;
     expect(body).toMatchObject({ model: 'story-creation-mock', stream: false });
     requests.push({ system: system.content, input: JSON.parse(user.content) });
-    if (requests.length === 2) await holdSecond;
-    await route.fulfill({ json: reply(requests.length === 1 ? '{}' : JSON.stringify(profile)) });
+    const index = requests.length;
+    if (index === 2) await holdSecond;
+    const response = index === 1 ? {} : index === 2 ? { name: profile.name, identity: '修车铺老板', age: '不详' } : profile;
+    await route.fulfill({ json: reply(JSON.stringify(response)) });
   });
 
   await start(page);
@@ -97,8 +99,13 @@ test('同伴梗概补全八项资料、保留手填值并沿用失败反馈', { 
     await expect(complete).toBeDisabled();
     await expect.poll(() => requests.length).toBe(2);
   } finally { resume(); }
+  await expect(person(page, '同伴身份')).toHaveValue('修车铺老板');
+  await expect(person(page, '与主角的关系')).toHaveValue('');
+  await expect(person(page, '同伴年龄（可选）')).toHaveValue('');
+  await expect(page.getByRole('alert').filter({ hasText: '返回内容格式不正确' })).toHaveCount(0);
+  await complete.click();
   const fields = {
-    同伴姓名: '  沈桥  ', 同伴身份: profile.identity, 与主角的关系: profile.relationship,
+    同伴姓名: '  沈桥  ', 同伴身份: '修车铺老板', 与主角的关系: profile.relationship,
     同伴外貌: profile.appearance, 同伴性格: profile.personality, '同伴能力（一行一项）': profile.skills.join('\n'), 同伴个人经历: profile.background,
   };
   for (const [name, value] of Object.entries(fields)) {
@@ -112,7 +119,7 @@ test('同伴梗概补全八项资料、保留手填值并沿用失败反馈', { 
   await expect(brief).toHaveValue('青梅竹马，开修车铺的，嘴硬心软');
   await expect(person(page, '同伴姓名')).toHaveValue('  沈桥  ');
   await expect(page.getByRole('textbox', { name: '同伴能力（一行一项）', exact: true })).toHaveValue(profile.skills.join('\n'));
-  expect(requests).toHaveLength(2);
+  expect(requests).toHaveLength(3);
 });
 
 test('四个独立入口，原样传入已有要求，职业默认与显式技能数量一次补齐',async({page},info)=>{

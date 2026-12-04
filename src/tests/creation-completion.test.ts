@@ -211,12 +211,33 @@ describe('创角同伴资料补全', () => {
     });
   });
 
-  it('无效输出沿用原有错误反馈，嵌套同伴字段里的凭证不会发送', async () => {
-    const { run, transport } = setup(JSON.stringify({ name: companion.name }));
+  it.each([
+    [25, '25'], ['25', '25'], ['25岁', '25'], ['约２５岁', '25'], [25.6, '25'],
+  ])('接受年龄 %s，并写回整数字符串', async (age, expected) => {
+    await expect(setup(JSON.stringify({ age })).run(input)).resolves.toEqual({ kind: 'companion', fields: { age: expected } });
+  });
+
+  it('逐项恢复有效字段，无法读取的年龄及其他无效值留空', async () => {
+    const { run, transport } = setup(JSON.stringify({
+      name: '沈桥', age: '不详', identity: ' ', personality: false, relationship: '旧邻居',
+      appearance: null, skills: ['车辆检修', 4, ' ', '零件采购'],
+    }));
+    const result = await run(input);
+    expect(result).toEqual({ kind: 'companion', fields: { name: '沈桥', relationship: '旧邻居', skills: '车辆检修\n零件采购' } });
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['{}', '{broken', '{"unknown":"资料","age":"不详","name":" "}', '{"age":"-25岁"}'])('没有可用同伴字段时沿用失败提示：%s', async raw => {
+    const { run, transport } = setup(raw);
     await expect(run(input)).rejects.toMatchObject({ code: 'invalid_output' });
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it('嵌套同伴字段里的凭证不会发送', async () => {
+    const { run, transport } = setup('{}');
     await expect(run({ ...input, companion: { ...input.companion, background: 'fixture-creation-token' } }))
       .rejects.toMatchObject({ code: 'credentials' });
-    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport).not.toHaveBeenCalled();
   });
 
   it('在提示词管理中心注册为可编辑的按需资源', () => {
