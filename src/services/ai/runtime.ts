@@ -387,7 +387,8 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     sealed = true;
     if (captured.stage === 'story' && failure && typeof failure === 'object') {
       const buffered = error instanceof AiError ? interruptedTavernText.get(error) : undefined;
-      if (buffered !== undefined && !rawObserved) {
+      // A wrapper may already have emitted public thinking while the real prose is buffered.
+      if (buffered !== undefined) {
         received = append('', buffered, responseLimits.text);
         rawObserved = true;
       }

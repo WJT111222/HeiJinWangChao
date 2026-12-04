@@ -324,6 +324,7 @@ for (const preset of ['peinture-1118', 'peinture-1124'] as const) {
       ]));
       const novel = page.getByTestId('stream-narrative');
       const onlyTool = mode === 'incomplete-tool';
+      if (mode === 'network') send(native, true);
       if (!onlyTool) {
         send(partial);
         await expect(novel).toHaveText(opening);
