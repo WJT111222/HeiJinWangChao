@@ -76,6 +76,7 @@ export const CreationSchema = z.strictObject({
   /** 自定义城市的可选介绍（玩家手填或 AI 补全）；官方城市不使用。草稿不设上限，超长只在城市步骤提示，避免草稿存不下。 */
   cityIntro: z.string().optional(),
   background: z.string(),
+  openingFaction: z.strictObject({ name: z.string(), position: z.string() }).optional(),
   hasCompanion: z.boolean(),
   companionBrief: z.string().optional(),
   companion: z.strictObject({
@@ -307,8 +308,10 @@ export function buildCreationState(form: Creation, settings: Settings) {
     });
     initializeSystemDoll(state);
   }
+  const factionName = form.openingFaction?.name.trim();
   return GameStateSchema.parse({
     ...state,
+    ...(factionName ? { openingFaction: { name: factionName, position: form.openingFaction?.position.trim() || '' } } : {}),
     playMode: form.playMode === 'adventure'
       ? { kind: 'adventure', cityWorldview: form.cityWorldview ?? '', ...(form.initialScale && Object.keys(form.initialScale).length ? { initialScale: form.initialScale } : {}) }
       : { kind: 'exploration' },

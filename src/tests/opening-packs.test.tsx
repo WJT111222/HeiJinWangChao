@@ -36,6 +36,18 @@ export class MemoryStorage {
   removeItem(key: string) { this.data.delete(key); }
 }
 describe('开局包独立本地文档', () => {
+  it('势力随创角草稿及开局包往返，旧文档缺省可读', () => {
+    const storage = new MemoryStorage(), store = new OpeningPackStore(storage);
+    const old = packForm(), oldPack = store.save('旧包', old);
+    expect(CreationDraftSchema.parse({ ...old, version: 1, step: 1 }).openingFaction).toBeUndefined();
+    expect(applyOpeningPack(oldPack).openingFaction).toBeUndefined();
+    const value = { name: '李系', position: '家族子弟' };
+    const form = { ...old, openingFaction: value };
+    writeDocument(storage, creationKey, CreationSchema, form);
+    expect(readDocument(storage, creationKey, CreationDraftSchema)?.openingFaction).toEqual(value);
+    expect(applyOpeningPack(store.save('有势力', form)).openingFaction).toEqual(value);
+    expect(newCreation().openingFaction).toBeUndefined();
+  });
   it('创角暂选的全局难度只随本次草稿恢复，套用旧包不会带入难度', () => {
     const storage = new MemoryStorage(), form = packForm();
     form.pendingDifficulty = { selected: 'hardcore', basedOn: 'relaxed' };

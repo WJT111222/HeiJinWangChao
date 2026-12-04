@@ -13,7 +13,7 @@ import { variableCommandSchemas } from '../../domain/variableCommands';
 import { GameStateSchema, LocationSchema, SaveShape } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { openingTimeBase, openingTimeSelection, storyOpeningStartId, validStoryOpeningWindow, variablesChooseOpening } from '../../domain/openingTime';
-import { variableCommandsForTurn } from '../../domain/turnProjection';
+import { withOpeningClock } from '../../domain/turnProjection';
 import type { ParsedVariableCommand } from '../../parsers/variableText';
 import { compileTransaction } from './transactions';
 import { compileEntity, memoryInputSchema, orgKnowledgeInputSchema, textInputSchema as textValue } from './entities';
@@ -97,12 +97,12 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     base = openingTimeBase(current, draft, []);
     if (context.phase !== 'entities' && draft.entities) base = projectStoredEntities(base, draft);
     clock = openingTimeSelection(current, draft, [])?.endAt ?? base.worldClock;
-    systemCommands = variableCommandsForTurn(current, draft, []);
+    systemCommands = withOpeningClock(current, draft, []);
     // 开局投影的精确重放：占位标记已在模拟副本清除，但保留原程序时钟幂等凭据。
     // 仅用同一Story重新校验该凭据，不把早于当前时间的startAt应用到已执行副本。
     const priorClock = priorCommand(current, draft.turnId, `opening-clock:${draft.storyRevision}`);
     if (!current.openingTimePending && priorClock?.type === 'SetWorldClock') {
-      const replay = variableCommandsForTurn({ ...current, openingTimePending: true }, draft, []);
+      const replay = withOpeningClock({ ...current, openingTimePending: true }, draft, []);
       if (replay.length !== 1 || fingerprint(replay[0]) !== fingerprint(priorClock)) return failed('duplicate_or_conflicting_command');
       systemCommands = replay;
     }
@@ -283,8 +283,6 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     if (!parsed.success) return failed('domain_validation_failed', origin, [], diagnosticForRule(command, 'domain_schema'));
     if (prior && fingerprint(prior) !== fingerprint(parsed.data)) return failed('duplicate_or_conflicting_command', origin);
     const c = parsed.data;
-    // 开局一律孤身一人：主势力只能由玩家在后续剧情里明确建立。
-    if (c.type === 'RecordOrgRelation' && c.faction && draft.turnKind !== 'regular') return failed('permission_denied', origin);
     const created = c.type === 'AcquireItem' || c.type === 'PurchaseItem' ? c.item.id
       : c.type === 'PurchaseVehicle' ? c.vehicle.id : c.type === 'PurchaseProperty' ? c.property.id
       : c.type === 'PurchaseOtherAsset' || c.type === 'AcquireAsset' ? c.asset.id : c.type === 'ReceiveIncome' ? c.income.id

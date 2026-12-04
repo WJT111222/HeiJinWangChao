@@ -53,7 +53,9 @@ export const SaveShape = {
   npcManagementRevision: CountSchema.optional(),
   protagonist: ProtagonistSchema, initialCompanionId: IdSchema.optional(),
   contactNpcIds: IdsSchema,
-  // 主角唯一的主势力绑定；缺省（含全部旧档）表示孤身一人。只能由Variables依剧情明确绑定。
+  // 创角指定的归属由首回合现场结算落实，随后移除预设。
+  openingFaction: z.strictObject({ name: TextSchema, position: z.string() }).optional(),
+  // 主角唯一的主势力绑定。只能由 Variables 依玩家指定或已确立的归属写入。
   protagonistFaction: ProtagonistFactionSchema.optional(),
   npc: entityTable(NpcSchema), items: entityTable(ImportantItemSchema), economy: EconomySchema,
   dormantNpcProfiles: entityTable(DormantNpcProfileSchema).optional(),

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { commitCommands } from '../domain/commands';
 import type { DomainCommand } from '../domain/commands';
-import { createTurnDraft, rerollStory } from '../domain/drafts';
-import { prepareVariableProjection } from '../domain/turnProjection';
+import { createTurnDraft, rerollStory, type TurnDraft } from '../domain/drafts';
+import { prepareVariableProjection, projectTurn } from '../domain/turnProjection';
 import { GameStateSchema } from '../domain/state';
 import type { GameState } from '../domain/state';
 import { parseTextVariables, parseWorld } from '../services/validation/aiOutputs';
@@ -11,6 +11,10 @@ import { textVariableCatalog } from '../executors/variableText/catalog';
 import { sharedContext } from '../prompts/sharedContext';
 import { organizationState, organizationUpdate, organizationWorld } from './fixtures/organizations';
 import { organizations } from './fixtures/game';
+import { settleTurn } from '../domain/turnCommit';
+import { buildCreationState, newCreation } from '../ui/creation/model';
+import { defaultSettings } from '../ui/settings/model';
+import { composeTextVariablesPrompt } from '../prompts/composer';
 
 type Relation = Extract<DomainCommand, { type: 'RecordOrgRelation' }>;
 type Knowledge = Extract<DomainCommand, { type: 'RecordOrgKnowledge' }>;
@@ -23,9 +27,9 @@ const knowledge = (state: GameState, id = 'know-1', organizationId = 'org-gang')
     entry: { id, category: 'intel', text: '账由二把手的人亲自来收', source: '夜班时亲眼看到', learnedAt: state.worldClock, knowledgeKind: 'observed' } });
 const departments = [{ id: 'dept-door', name: '看场组', duty: '夜场看场', headPosition: '红棍', headPublicName: '阿虎', headNpcId: 'person' },
   { id: 'dept-books', name: '账房', duty: '收账分钱' }];
-function regularDraft(state: GameState) {
-  return rerollStory(createTurnDraft(state.saveId, state.revision, 'faction-turn', 'regular', '拜码头入会'), {
-    turnKind: 'regular', narrative: '【旁白】主角在堂口正式拜了码头。', summary: '正式入会', variableGuide: [] });
+function regularDraft(state: GameState, action = '拜码头入会', narrative = '【旁白】主角在堂口正式拜了码头。') {
+  return rerollStory(createTurnDraft(state.saveId, state.revision, 'faction-turn', 'regular', action), {
+    turnKind: 'regular', narrative, summary: '本轮行动', variableGuide: [] });
 }
 const body = (...lines: string[]) => `<thinking>只处理实际变化。</thinking><说明></说明><命令>\n${lines.join('\n')}\n</命令>`;
 
@@ -200,7 +204,7 @@ describe('按需加载的势力上下文', () => {
   });
 });
 
-describe('审查修订：部门撤销与开局保护', () => {
+describe('部门撤销与开局归属', () => {
   it('撤销主角所在部门时，成员与主角的部门归属同步清空，职位保留，更新不被拒绝', () => {
     const state = organizationState();
     const roster = commitCommands(state, 'roster', state.revision, [organizationUpdate('org-gang', {
@@ -217,10 +221,92 @@ describe('审查修订：部门撤销与开局保护', () => {
     expect(() => commitCommands(state, 'bad', state.revision, [organizationUpdate('org-gang', { members: [{ npcId: 'person', position: '红棍', departmentId: 'ghost' }] })])).toThrow();
   });
 
-  it('正式候选入口拒绝开局回合绑定主势力，不只依赖文本编译', () => {
+  it('开局候选可落实有依据的主势力绑定', () => {
     const state = organizationState();
     const draft = rerollStory(createTurnDraft(state.saveId, state.revision, 'opening-turn', 'opening', ''), {
       turnKind: 'opening', narrative: '【旁白】开局。', summary: '开局', variableGuide: [] });
-    expect(() => prepareVariableProjection(state, draft, [relation('org-gang', bind())])).toThrow(/开局回合不能绑定主势力/);
+    expect(prepareVariableProjection(state, draft, [relation('org-gang', bind())]).commands).toContainEqual(relation('org-gang', bind()));
+  });
+});
+
+describe('玩家指定的主势力', () => {
+  const sceneOnly = (draft: TurnDraft, commands: DomainCommand[] = []): TurnDraft => ({
+    ...draft, useEntityStage: false, useWorldStage: false,
+    stageStatus: { story: 'ready', entities: 'skipped', variables: 'ready', world: 'skipped' },
+    variables: { validation: 'validated', storyRevision: draft.storyRevision, candidateRevision: 1, requestRevision: 0,
+      result: { commands, rejectedSuggestions: [], unresolved: [] } },
+  });
+  const unrelated = '下雨了，主角坐在窗边看街灯。';
+
+  it('明确指定已建档组织，同回合绑定；再次指定不会重建或变更原加入时间', () => {
+    const state = organizationState(), target = state.organizations['org-gang'];
+    const draft = sceneOnly(regularDraft(state, `【我的势力：${target.name}】`, unrelated));
+    const projected = projectTurn(state, draft);
+    expect(projected.protagonistFaction).toMatchObject({ organizationId: target.id, position: '成员' });
+    expect(Object.keys(projected.organizations)).toEqual(Object.keys(state.organizations));
+    expect(prepareVariableProjection(projected, draft, []).commands).toEqual([]);
+    const mention = sceneOnly(regularDraft(state, `我读到「【我的势力：${target.name}】」这句话。`, unrelated));
+    expect(projectTurn(state, mention).protagonistFaction).toBeUndefined();
+  });
+
+  it('指定未建档组织，同一批次先建档再绑定；改投会解除原主势力', () => {
+    const state = organizationState();
+    const source = commitCommands(state, 'prior-faction', state.revision, [relation('org-gang', bind())]);
+    const draft = sceneOnly(regularDraft(source, '【我的势力：李系】', unrelated));
+    const prepared = prepareVariableProjection(source, draft, []).commands;
+    expect(prepared.map(c => c.type)).toEqual(['CreateOrganization', 'RecordOrgRelation']);
+    const projected = projectTurn(source, draft);
+    expect(projected.organizations[projected.protagonistFaction!.organizationId]).toMatchObject({ name: '李系', kind: 'civil' });
+    expect(projected.protagonistFaction?.position).toBe('成员');
+    expect(projected.organizations['org-gang'].relationHistory.at(-1)).toContain('不再以本组织为主势力');
+  });
+
+  it('明确要求解除时用既有文本命令结算，无须正文演出退会', async () => {
+    const state = organizationState();
+    const source = commitCommands(state, 'prior-faction', state.revision, [relation('org-gang', bind())]);
+    const draft = sceneOnly(regularDraft(source, '解除我当前的主势力', unrelated));
+    expect(projectTurn(source, draft).protagonistFaction).toBeUndefined();
+    const result = await parseTextVariables(body(
+      'set organizations[org-gang].protagonistRelation = {"relation":"已退出","reason":"玩家明确要求解除","faction":{"action":"unbind"}}',
+    ), source, draft);
+    expect(projectTurn(source, sceneOnly(draft, result.commands)).protagonistFaction).toBeUndefined();
+  });
+
+  it('指定和加入的直接表述分别复用已有组织、建档未有组织，并保留已推断身份', () => {
+    const base = organizationState(), known = Object.values(base.organizations)[0];
+    const state = { ...base, organizations: { [known.id]: { ...known, name: '李系' } } };
+    const specified = sceneOnly(regularDraft(state, '把李系设为我的势力', unrelated), [relation(known.id, bind('家族子弟'))]);
+    expect(projectTurn(state, specified).protagonistFaction).toMatchObject({ organizationId: known.id, position: '家族子弟' });
+    const joined = projectTurn(state, sceneOnly(regularDraft(state, '我加入青龙帮', unrelated)));
+    expect(joined.organizations[joined.protagonistFaction!.organizationId]).toMatchObject({ name: '青龙帮', kind: 'gang' });
+    expect(joined.protagonistFaction?.position).toBe('成员');
+  });
+
+  it('自然语言行动作为变量阶段依据，即使没有已建档的组织模块', async () => {
+    const saved = organizationState(), state = { ...saved, organizations: {} };
+    const draft = sceneOnly(regularDraft(state, '我加入青龙帮', unrelated));
+    const prompt = await composeTextVariablesPrompt({ stage: 'variables', mode: 'regular', state, draft,
+      userInput: draft.userInput, settings: defaultSettings() });
+    const request = prompt.messages.map(message => message.content).join('\n');
+    expect(request).toContain('我加入青龙帮');
+    expect(request).toContain('PLAYER_ACTION 明确指定、加入或改投主势力');
+  });
+
+  it('创角归属由开局结算落实，即使变量模型没有生成组织或玩家关闭了变量生成', () => {
+    const form = newCreation();
+    form.person = { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' };
+    form.customProfession = '店员';
+    form.worldClock = organizationState().worldClock;
+    delete form.openingTimePending;
+    form.openingFaction = { name: '李系', position: '家族子弟' };
+    const state = buildCreationState(form, defaultSettings());
+    expect(state.protagonistFaction).toBeUndefined();
+    const draft = rerollStory(createTurnDraft(state.saveId, 0, 'player-opening', 'opening', '', false, false, false),
+      { turnKind: 'opening', narrative: unrelated, summary: unrelated, variableGuide: [] });
+    const settled = settleTurn(state, draft, state.updatedAt);
+    expect(settled.organizations[settled.protagonistFaction!.organizationId]).toMatchObject({ name: '李系', kind: 'civil' });
+    expect(settled.protagonistFaction).toMatchObject({ position: '家族子弟', joinedAt: state.worldClock });
+    expect(settled).not.toHaveProperty('openingFaction');
+    expect(settled.turnNumber).toBe(1);
   });
 });

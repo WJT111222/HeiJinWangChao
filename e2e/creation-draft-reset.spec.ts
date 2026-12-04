@@ -33,7 +33,7 @@ test('取消清空保留全部填写；确认后仅删除创角草稿，刷新�
       cityWorldview: '运河与夜市', initialScale: { government: 3, business: 4, civil: 2, gang: 1, coreNpc: 6, worldEvent: 2 },
       cityConfirmed: true, worldviewConfirmed: true, systemConfig: createSystemConfig('custom'), systemIdea: '收集故事换取线索',
       person: { name: '林舟', age: '31', gender: '女性', appearance: '蓝外套', personality: '沉静' },
-      background: '在运河边长大', appearanceTemplate: '旧外貌', personalityTemplate: '旧性格',
+      background: '在运河边长大', openingFaction: { name: '李系', position: '家族子弟' }, appearanceTemplate: '旧外貌', personalityTemplate: '旧性格',
       profession: '教师', customProfession: '修复师', professionDescription: '修复旧籍', professionLongTermImpact: '保存记录',
       professionCategory: '专业与公共服务', skills: '手工装帧', skillsSource: 'manual', talentId: 'engineering_genius',
       customProfile: { name: '修复师', description: '整理残卷', skills: '装帧', longTermImpact: '传承技术' },
@@ -76,6 +76,8 @@ test('取消清空保留全部填写；确认后仅删除创角草稿，刷新�
   await goToCreationStep(page, 3);
   const fresh: Creation = JSON.parse((await readDraft(page))!);
   expect(fresh.saveId).not.toBe(seed.form.saveId);
+  await expect(page.getByLabel('势力名称', { exact: true })).toBeEmpty();
+  await expect(page.getByLabel('在其中的身份', { exact: true })).toBeEmpty();
   expect(fresh).toEqual({ ...seed.defaults, saveId: fresh.saveId, step: 3 });
   await (await resetDialog(page)).getByRole('button', { name: '确认清空', exact: true }).click();
   await expect(page.getByRole('heading', { name: '玩法', level: 2 })).toBeVisible();

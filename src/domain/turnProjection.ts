@@ -15,10 +15,11 @@ import type { DomainCommand } from './commands';
 import type { TurnDraft } from './drafts';
 import type { GameState } from './state';
 import { requireData } from './common';
+import { playerFactionCommands } from './playerFaction';
 
 // 新正文沿用 Variables 命令；旧草稿及纯小说开局从已验证的结构化时间生成兼容命令。
 // 旧草稿的等值SetWorldClock兼容为同一程序命令；不同值是数据冲突，不能静默丢弃。
-export function variableCommandsForTurn(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]): DomainCommand[] {
+export function withOpeningClock(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]): DomainCommand[] {
   if (variablesChooseOpening(draft)) return [...commands];
   const selected = openingTimeSelection(state, draft);
   if (!selected) return [...commands];
@@ -28,14 +29,15 @@ export function variableCommandsForTurn(state: GameState, draft: TurnDraft, comm
     worldClock: selected.endAt, evidence: 'Story结构化开局时间' };
   return [command, ...commands.filter((c) => c.type !== 'SetWorldClock')];
 }
+export function variableCommandsForTurn(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]) {
+  const timed = withOpeningClock(state, draft, commands);
+  return [...timed, ...playerFactionCommands(state, draft, timed)];
+}
 // Compose before simulation: a scene transition and its Story receipt are one SaveEvent,
 // so no terminal/pending intermediate state is ever executed. Model candidates remain unchanged.
 export function prepareVariableProjection(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]) {
   requireData(draft.turnKind === 'opening' || commands.every(c => c.type !== 'InitializeOpeningState'),
     'OPENING_INITIALIZATION', '普通回合不能初始化原有生活状态');
-  // 开局一律孤身一人：正式候选入口同样拒绝开局绑定主势力，不只依赖文本编译。
-  requireData(draft.turnKind === 'regular' || commands.every(c => c.type !== 'RecordOrgRelation' || !c.faction),
-    'FACTION_BINDING', '开局回合不能绑定主势力');
   const clock = effectiveTurnClock(state, draft, commands);
   const entities = effectiveEntityCandidate(state, draft, commands, clock.endAt);
   commands = sceneAndEntityCommands(draft, commands, entities);

@@ -25,7 +25,7 @@ export function storyForSubsequentStages(story: GameState['journal'][number]['st
 /** 三阶段共用的模型只读背景。调用方决定正式基线或合法 Variables 投影；
  * 阅读范围不参与任何命令授权。永久 journal 保持现有窗口/检索，幂等凭据不注入。 */
 export function sharedContext(state: GameState, windowSize: number, query: string, recall: boolean, cues: RecallCues = { stage: 'story', playerInput: query }) {
-  const { system, playMode, phone, harem, journal, appliedCommands, dormantNpcProfiles, npc, memories, openingCityProfile, ...snapshot } = state;
+  const { system, playMode, phone, harem, journal, appliedCommands, dormantNpcProfiles, npc, memories, openingCityProfile, openingFaction, ...snapshot } = state;
   // 开局蓝图只在三段初始化单独提供。
   void system; // Only Story and the scene receive the private system block.
   void phone; // Stage-specific phone history is selected separately. Never send the raw queue.
@@ -58,6 +58,8 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
   const householdPolicy = harem && cues.stage === 'world' && Object.values(harem.members).some(m => currentStanding(m) !== null) ? HAREM_WORLD_POLICY : undefined;
   return {
     ...(openingCity ? { OPENING_CITY: openingCity } : {}),
+    ...(openingFaction && (cues.stage === 'story' || cues.stage === 'entities' || cues.stage === 'variables')
+      ? { OPENING_FACTION: { ...openingFaction, basis: '玩家在创角时指定的现有归属，可以自然承接，由主角与现场阶段登记。' } } : {}),
     ...(talent ? { PROTAGONIST_TALENT: talent } : {}),
     ...(faction ? { PROTAGONIST_FACTION: faction } : {}),
     ...(householdPolicy ? { HAREM_WORLD_POLICY: householdPolicy } : {}),
