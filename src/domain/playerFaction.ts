@@ -36,14 +36,14 @@ export function playerFactionCommands(state: Readonly<GameState>, before: GameSt
   if (!name) return [];
   const exact = Object.values(state.organizations).filter(org => org.name === name);
   // A name visible when the player typed the action still points to the same
-  // organization if this scene renamed it. Prefer positive ID evidence to a name alone.
+  // organization if this scene renamed it. Name alone must identify one ID across both snapshots.
   const matchingIds = new Set([...exact, ...Object.values(before.organizations).filter(org => org.name === name)].map(org => org.id));
   const confirmed = new Set(commands.flatMap(command => command.type === 'RecordOrgRelation' &&
     command.faction && command.faction.action !== 'unbind' && matchingIds.has(command.organizationId)
     ? [command.organizationId] : []));
   const resolvedId = current && matchingIds.has(current.organizationId) ? current.organizationId
     : confirmed.size === 1 ? [...confirmed][0]
-    : exact.length === 1 ? exact[0].id : matchingIds.size === 1 ? [...matchingIds][0] : undefined;
+    : matchingIds.size === 1 ? [...matchingIds][0] : undefined;
   const org = resolvedId ? state.organizations[resolvedId] : undefined;
   if (!org && matchingIds.size > 0) return [];
 

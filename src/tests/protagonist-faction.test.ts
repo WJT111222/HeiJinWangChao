@@ -373,6 +373,38 @@ describe('玩家指定的主势力', () => {
     expect(recorded(next, draft)).toEqual(draft.variables!.result.commands);
   });
 
+  it.each([
+    ['无绑定证据', undefined],
+    ['已有绑定', 'org-gang'],
+    ['候选绑定', 'org-gang'],
+  ] as const)('原名称在同回合由其他组织接替（%s）', (evidence, expected) => {
+    const base = organizationState(), originalName = base.organizations['org-gang'].name;
+    const state = evidence === '已有绑定'
+      ? commitCommands(base, 'prior-binding', base.revision, [relation('org-gang', bind())]) : base;
+    const commands = [
+      organizationUpdate('org-gang', { name: '新港同盟' }, state.revision),
+      { ...organizationUpdate('org-civil', { name: originalName }, state.revision), commandId: 'adopt-name' },
+      ...(evidence === '候选绑定' ? [relation('org-gang', bind())] : []),
+    ];
+    const draft = sceneOnly(regularDraft(state, `【我的势力：${originalName}】`, unrelated), commands);
+    const next = settledLikeScene(state, draft);
+    expect(next.organizations['org-gang'].name).toBe('新港同盟');
+    expect(next.organizations['org-civil'].name).toBe(originalName);
+    expect(next.protagonistFaction?.organizationId).toBe(expected);
+    expect(recorded(next, draft)).toEqual(commands);
+  });
+
+  it('回合开始时同名的组织之一更名，但没有绑定证据，维持未绑定', () => {
+    const state = organizationState();
+    state.organizations['org-gang'].name = state.organizations['org-civil'].name = '北岸同盟';
+    const commands = [organizationUpdate('org-civil', { name: '新港互助会' }, state.revision)];
+    const draft = sceneOnly(regularDraft(state, '【我的势力：北岸同盟】', unrelated), commands);
+    const next = settledLikeScene(state, draft);
+    expect(next.organizations['org-civil'].name).toBe('新港互助会');
+    expect(next.protagonistFaction).toBeUndefined();
+    expect(recorded(next, draft)).toEqual(commands);
+  });
+
   it.each(['新港公司', '澄川工贸'])('同回合更名时复用原 ID：玩家指定%s', name => {
     const state = organizationState();
     const draft = sceneOnly(regularDraft(state, `【我的势力：${name}】`, unrelated),
