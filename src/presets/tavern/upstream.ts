@@ -254,7 +254,9 @@ export class UpstreamFrames {
       }
     }
     if (reason != null && reason !== '') {
-      if (this.requiredTextFields && outputLimit(reason) && (!this.retainPlainDelivery || this.tools.size)) {
+      // Leave plain text available to the host's existing observation and limit handling.
+      // A token-limited tool still cannot proceed to literary delivery selection.
+      if (this.requiredTextFields && outputLimit(reason) && this.tools.size) {
         this.trace.finish = String(reason);
         throw new AiError('output_limit', undefined, { fieldPath: 'tavern.upstream.finish_reason' });
       }

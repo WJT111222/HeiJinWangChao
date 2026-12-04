@@ -126,6 +126,18 @@ for (const protocol of ['openai', 'deepseek', 'gemini', 'anthropic'] as const) {
       await expect(reading()).rejects.toMatchObject({ code: 'output_limit' });
       expect(limitedTool).toMatchObject({ complete: false, finish: limit, bufferedPlainText: envelope });
     });
+    it('猫神观察 Token 上限前的普通正文，仍拒绝正式交付', async () => {
+      const limit = { openai: 'length', deepseek: 'length', gemini: 'MAX_TOKENS', anthropic: 'max_tokens' }[protocol];
+      const partial = '<正文>港口交班。';
+      for (const plain of [partial, envelope]) {
+        const observed: string[] = [];
+        const response = payload(protocol, stream, frames(protocol, stream, limit, [], plain));
+        await expect(readLiteraryResponse(response, protocol, new AbortController().signal,
+          oracleTool.name, 'game_content', { onRawTextDelta: delta => observed.push(delta) },
+          [], undefined, ['game_content'])).rejects.toMatchObject({ code: 'output_limit' });
+        expect(observed.join('')).toBe(plain);
+      }
+    });
     it('猫神保留实际附注，忽略并列的普通文字', async () => {
       const args = { ...oracleTool.args, comment: '船来了。' };
       const upstream = payload(protocol, stream, frames(protocol, stream, stop, [{ ...oracleTool, args }], '多余正文'));
