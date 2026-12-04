@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { commitCommands } from '../domain/commands';
 import type { DomainCommand } from '../domain/commands';
-import { createTurnDraft, rerollStory, type TurnDraft } from '../domain/drafts';
+import { createTurnDraft, rerollStory, startStageAttempt, type TurnDraft } from '../domain/drafts';
 import { prepareVariableProjection, projectTurn } from '../domain/turnProjection';
 import { GameStateSchema } from '../domain/state';
 import type { GameState } from '../domain/state';
-import { parseTextVariables, parseWorld } from '../services/validation/aiOutputs';
+import { parseEntities, parseTextVariables, parseWorld } from '../services/validation/aiOutputs';
 import { commandCatalog } from '../services/validation/commandCatalog';
 import { textVariableCatalog } from '../executors/variableText/catalog';
 import { sharedContext } from '../prompts/sharedContext';
@@ -15,6 +15,11 @@ import { settleTurn } from '../domain/turnCommit';
 import { buildCreationState, newCreation } from '../ui/creation/model';
 import { defaultSettings } from '../ui/settings/model';
 import { composeTextVariablesPrompt } from '../prompts/composer';
+import { contextFor } from '../prompts/context';
+import { validateTurnCandidates } from '../services/validation/turnCommit';
+import { SaveRepository } from '../services/storage/saveRepository';
+import { IDBFactory } from 'fake-indexeddb';
+import { saveFixtureStory } from './fixtures/turn';
 
 type Relation = Extract<DomainCommand, { type: 'RecordOrgRelation' }>;
 type Knowledge = Extract<DomainCommand, { type: 'RecordOrgKnowledge' }>;
@@ -253,9 +258,8 @@ describe('玩家指定的主势力', () => {
     const state = organizationState();
     const source = commitCommands(state, 'prior-faction', state.revision, [relation('org-gang', bind())]);
     const draft = sceneOnly(regularDraft(source, '【我的势力：李系】', unrelated));
-    const prepared = prepareVariableProjection(source, draft, []).commands;
-    expect(prepared.map(c => c.type)).toEqual(['CreateOrganization', 'RecordOrgRelation']);
     const projected = projectTurn(source, draft);
+    expect(recorded(projected, draft).map(c => c.type)).toEqual(['CreateOrganization', 'RecordOrgRelation']);
     expect(projected.organizations[projected.protagonistFaction!.organizationId]).toMatchObject({ name: '李系', kind: 'civil' });
     expect(projected.protagonistFaction?.position).toBe('成员');
     expect(projected.organizations['org-gang'].relationHistory.at(-1)).toContain('不再以本组织为主势力');
@@ -309,4 +313,165 @@ describe('玩家指定的主势力', () => {
     expect(settled).not.toHaveProperty('openingFaction');
     expect(settled.turnNumber).toBe(1);
   });
+
+  function settledLikeScene(state: GameState, draft: TurnDraft) {
+    const projected = projectTurn(state, draft);
+    const worldDraft = { ...draft, useWorldStage: true, stageStatus: { ...draft.stageStatus, world: 'pending' as const } };
+    const world = contextFor({ stage: 'world', mode: draft.turnKind, state, draft: worldDraft,
+      userInput: draft.userInput, settings: defaultSettings() }).SAVE_STATE as GameState;
+    validateTurnCandidates(state, draft);
+    const settled = settleTurn(state, draft, state.updatedAt);
+    expect(world.protagonistFaction).toEqual(settled.protagonistFaction);
+    expect(projected.protagonistFaction).toEqual(settled.protagonistFaction);
+    expect(world.organizations).toEqual(settled.organizations);
+    expect(projected.organizations).toEqual(settled.organizations);
+    expect(projectTurn(state, draft)).toEqual(projected);
+    return settled;
+  }
+
+  const recorded = (state: GameState, draft: TurnDraft) =>
+    state.appliedCommands.filter(entry => entry.turnId === draft.turnId).map(entry => JSON.parse(entry.fingerprint) as DomainCommand);
+
+  it('重复指定已绑定组织时保留晋升、部门、归属依据和原先加入时间', async () => {
+    const base = organizationState();
+    const roster = commitCommands(base, 'dept-list', base.revision, [organizationUpdate('org-gang', { departments }, base.revision)]);
+    const state = commitCommands(roster, 'joined', roster.revision, [relation('org-gang', bind('看场', 'dept-door'))]);
+    const draft = regularDraft(state, `【我的势力：${state.organizations['org-gang'].name}】`, unrelated);
+    const fields = { position: '账房先生', departmentId: 'dept-books', bondText: '由长辈正式委任' };
+    const newTime = new Date(Date.parse(state.worldClock) + 60_000).toISOString();
+    const reply = body(`set worldClock = ${JSON.stringify(newTime)}`,
+      `set organizations[org-gang].protagonistRelation = ${JSON.stringify({
+        relation: '正式管账', reason: '任命新职', faction: { action: 'update', ...fields },
+      })}`);
+    const result = await parseTextVariables(reply, state, sceneOnly(draft));
+    const next = settledLikeScene(state, sceneOnly(draft, result.commands));
+    expect(next.worldClock).toBe(newTime);
+    expect(next.protagonistFaction).toMatchObject({ ...fields, joinedAt: state.protagonistFaction!.joinedAt });
+    expect(recorded(next, draft)).toEqual(result.commands);
+    expect(next.organizations['org-gang'].relationHistory.slice(-1)).toEqual(['任命新职']);
+  });
+
+  it.each([true, false])('同名组织由合法候选确定稳定 ID，存档顺序不起作用（候选指明：%s）', confirmed => {
+    const state = organizationState();
+    state.organizations['org-gang'].name = state.organizations['org-civil'].name = '北岸同盟';
+    const draft = sceneOnly(regularDraft(state, '把北岸同盟设为我的势力', unrelated),
+      confirmed ? [relation('org-civil', bind('志愿者'))] : []);
+    const next = settledLikeScene(state, draft);
+    expect(next.protagonistFaction?.organizationId).toBe(confirmed ? 'org-civil' : undefined);
+    expect(recorded(next, draft)).toEqual(draft.variables!.result.commands);
+  });
+
+  it('同名组织之一被更名，仍沿用模型确认的稳定 ID', () => {
+    const state = organizationState();
+    state.organizations['org-gang'].name = state.organizations['org-civil'].name = '北岸同盟';
+    const draft = sceneOnly(regularDraft(state, '【我的势力：北岸同盟】', unrelated), [
+      organizationUpdate('org-civil', { name: '新港互助会' }, state.revision), relation('org-civil', bind('成员')),
+    ]);
+    const next = settledLikeScene(state, draft);
+    expect(next.protagonistFaction?.organizationId).toBe('org-civil');
+    expect(next.organizations['org-civil'].name).toBe('新港互助会');
+    expect(recorded(next, draft)).toEqual(draft.variables!.result.commands);
+  });
+
+  it.each(['新港公司', '澄川工贸'])('同回合更名时复用原 ID：玩家指定%s', name => {
+    const state = organizationState();
+    const draft = sceneOnly(regularDraft(state, `【我的势力：${name}】`, unrelated),
+      [organizationUpdate('org-business', { name: '新港公司' }, state.revision)]);
+    const next = settledLikeScene(state, draft);
+    expect(next.protagonistFaction?.organizationId).toBe('org-business');
+    expect(next.organizations['org-business'].name).toBe('新港公司');
+    expect(Object.keys(next.organizations)).toEqual(Object.keys(state.organizations));
+  });
+
+  it.each([true, false])('解除候选的最终势力，bind → update 后可解除（候选已经解除：%s）', removed => {
+    const base = organizationState();
+    const state = commitCommands(base, 'old-binding', base.revision, [relation('org-gang', bind())]);
+    const sequence = [relation('org-civil', bind('理事'), 'switch'), relation('org-civil', { action: 'update', position: '顾问' }, 'update')];
+    if (removed) sequence.push(relation('org-civil', { action: 'unbind' }, 'done'));
+    const draft = sceneOnly(regularDraft(state, '解除我当前的主势力', unrelated), sequence);
+    const next = settledLikeScene(state, draft);
+    expect(next.protagonistFaction).toBeUndefined();
+    const unbind = recorded(next, draft).filter(command => command.type === 'RecordOrgRelation' && command.faction?.action === 'unbind');
+    expect(unbind).toHaveLength(1);
+    expect(unbind[0]).toMatchObject({ organizationId: 'org-civil', commandId: removed ? 'done' : 'player-faction-unbind' });
+  });
+
+  it('实体候选先建组织，创角身份只更正模型的职位，保留部门和关系', async () => {
+    const form = newCreation();
+    form.person = { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' };
+    form.customProfession = '店员'; form.worldClock = organizationState().worldClock;
+    delete form.openingTimePending;
+    form.openingFaction = { name: '李系', position: '家族子弟' };
+    const state = buildCreationState(form, defaultSettings());
+    const draft = rerollStory(createTurnDraft(state.saveId, 0, 'opening-faction', 'opening', '', true, false, true),
+      { turnKind: 'opening', narrative: unrelated, summary: unrelated, variableGuide: [] });
+    const org = { kind: 'civil', name: '李系', description: '主角的家族', protagonistRelation: '家庭成员', relationHistory: [],
+      keyNpcIds: [], currentTaskIds: [], activities: [], departments: [{ id: 'family-office', name: '族务', duty: '联络家族' }] };
+    const entities = await parseEntities('<接触者>[]</接触者>' + body(`set organizations[family] = ${JSON.stringify(org)}`), state, draft);
+    const staged: TurnDraft = { ...draft, stageStatus: { ...draft.stageStatus, entities: 'ready' },
+      entities: { validation: 'structural', storyRevision: draft.storyRevision, candidateRevision: 1, requestRevision: 0,
+        contactedNpcIds: entities.contactedNpcIds, result: { commands: entities.commands, rejectedSuggestions: [], unresolved: [] } } };
+    const reply = body('set organizations[family].protagonistRelation = {"relation":"家庭成员","reason":"长辈认可","faction":{"action":"bind","position":"管事","departmentId":"family-office","bondText":"经长辈引荐"}}');
+    const variables = await parseTextVariables(reply, state, staged);
+    const ready = sceneOnly(staged, variables.commands);
+    ready.useEntityStage = true;
+    ready.stageStatus.entities = 'ready';
+    ready.variables!.basedOnEntityRevision = staged.entities!.candidateRevision;
+    const next = settledLikeScene(state, ready);
+    expect(next.protagonistFaction).toMatchObject({ organizationId: 'family', position: '家族子弟', departmentId: 'family-office',
+      bondText: '经长辈引荐', joinedAt: state.worldClock });
+    expect(next.organizations.family.protagonistRelation).toBe('家庭成员');
+    expect(recorded(next, ready).filter(command => command.type === 'RecordOrgRelation').map(command => command.faction?.action)).toEqual(['bind', 'update']);
+    expect(next).not.toHaveProperty('openingFaction');
+  });
+
+  it('暂不可用的候选不会写正式存档，重试后按同一投影结算一次', async () => {
+    const repo = await SaveRepository.open('faction-retry', new IDBFactory());
+    try {
+      const old = organizationState();
+      const backup = { state: old };
+      await repo.importBackup(backup, (await repo.compareBackup(backup)).confirmation);
+      const state = await repo.load(old.saveId);
+      const rawDraft = createTurnDraft(state.saveId, state.revision, 'faction-retry', 'regular',
+        '【我的势力：新港商会】', true, false, false);
+      const start = await repo.saveDraft(rawDraft, null);
+      const story = await saveFixtureStory(repo, rerollStory(start,
+        { turnKind: 'regular', narrative: unrelated, summary: unrelated, variableGuide: [] }), start.draftRevision);
+      const attempt = await repo.saveDraft(startStageAttempt(story, ['variables']), story.draftRevision);
+      const invalid = sceneOnly(attempt, [relation('missing', bind())]);
+      invalid.variables!.requestRevision = attempt.stageRequestRevisions.variables;
+      expect(() => validateTurnCandidates(state, invalid)).toThrow();
+      expect(await repo.load(state.saveId)).toEqual(state);
+      const retry = await repo.saveDraft(startStageAttempt(attempt, ['variables']), attempt.draftRevision);
+      const accepted = await parseTextVariables(body('set organizations[org-business].state = {"name":"新港商会"}'), state, retry);
+      const ready = sceneOnly({ ...retry, draftRevision: retry.draftRevision + 1 }, accepted.commands);
+      ready.variables!.requestRevision = retry.stageRequestRevisions.variables;
+      const draft = await repo.saveDraft(ready, retry.draftRevision);
+      const snapshot = settledLikeScene(state, draft);
+      const request = { draft, nextAction: '', useEntityStage: false, useVariableStage: true, useWorldStage: false };
+      const final = await repo.commitTurn(request);
+      expect(final.state.protagonistFaction).toEqual(snapshot.protagonistFaction);
+      expect(final.state.protagonistFaction?.organizationId).toBe('org-business');
+      expect(Object.keys(final.state.organizations)).toEqual(Object.keys(state.organizations));
+      const replay = await repo.commitTurn(request);
+      expect(replay).toEqual({ ...final, replayed: true });
+    } finally { repo.close(); }
+  });
+
+  it('关闭场景变量或纯过去回顾时，行动指令不写入主势力', () => {
+    const state = organizationState();
+    const draft = regularDraft(state, '【我的势力：新港商会】', unrelated);
+    const closed = { ...draft, useVariableStage: false, useEntityStage: false, useWorldStage: false,
+      stageStatus: { story: 'ready', entities: 'skipped', variables: 'skipped', world: 'skipped' } as const };
+    expect(settledLikeScene(state, closed).protagonistFaction).toBeUndefined();
+
+    const npc = state.npc.person;
+    const perspectiveRequest = `从${npc.name}的视角`, pastRequest = '回顾去年在码头时的经历';
+    const retrospective = regularDraft(state, `【我的势力：新港商会】\n${perspectiveRequest}${pastRequest}`, unrelated);
+    retrospective.story!.variableGuide = [{ group: 'time', subjectHint: 'time:retrospective',
+      observedFact: JSON.stringify({ npcId: npc.id, perspectiveRequest, pastRequest, temporalScope: 'past_only', currentPlotAdvances: false }) }];
+    const readOnly = sceneOnly(retrospective);
+    expect(settledLikeScene(state, readOnly).protagonistFaction).toBeUndefined();
+  });
+
 });

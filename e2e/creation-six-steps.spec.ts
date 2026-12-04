@@ -12,7 +12,17 @@ for (const mode of ['exploration', 'adventure'] as const) {
     const theme = adventure ? 'night' : 'day';
     const mock = await mockSystemModel(page, {
       narrative: () => '早上九点，林舟走过街口，驻足看向旧城的书店。',
-      scene: () => [cmd('worldClock', clock(0)), cmd('worldClock', clock(1))],
+      entities: () => adventure ? [] : [cmd('organizations[opening-family]', {
+        kind: 'civil', name: '李系', description: '主角的家族', protagonistRelation: '家庭成员',
+        relationHistory: [], keyNpcIds: [], currentTaskIds: [], activities: [],
+        departments: [{ id: 'family-office', name: '族务', duty: '联络家族' }],
+      })],
+      scene: () => [cmd('worldClock', clock(0)), cmd('worldClock', clock(1)),
+        ...(adventure ? [] : [cmd('organizations[opening-family].protagonistRelation', {
+          relation: '家庭成员', reason: '长辈认可', faction: {
+            action: 'bind', position: '管事', departmentId: 'family-office', bondText: '经长辈引荐',
+          },
+        })])],
     });
     await configure(page, theme);
     await page.getByRole('button', { name: /开始新游戏/ }).click();
@@ -100,13 +110,18 @@ for (const mode of ['exploration', 'adventure'] as const) {
       expect(saved.protagonistFaction).toBeUndefined();
     } else {
       expect(saved.system).toBeUndefined();
-      expect(saved.protagonistFaction?.position).toBe('家族子弟');
-      expect(saved.organizations[saved.protagonistFaction!.organizationId].name).toBe('李系');
+      expect(saved.protagonistFaction).toMatchObject({
+        organizationId: 'opening-family', position: '家族子弟', departmentId: 'family-office', bondText: '经长辈引荐',
+      });
+      expect(saved.organizations['opening-family']).toMatchObject({
+        name: '李系', protagonistRelation: '家庭成员',
+      });
+      expect(Object.keys(saved.organizations)).toEqual(['opening-family']);
       expect(mock.storyMessages[0]).toContain('OPENING_FACTION');
       expect(mock.storyMessages[0]).toContain('家族子弟');
       const faction = await openArchive(page, '我的势力');
       await expect(faction.getByRole('button', { name: '李系', exact: true })).toBeVisible();
-      await expect(faction.getByText('我的身份：家族子弟', { exact: true })).toBeVisible();
+      await expect(faction.getByText('我的身份：家族子弟 · 族务', { exact: true })).toBeVisible();
     }
     expect(mock.calls).toEqual(stages);
   });

@@ -19,7 +19,7 @@ import { playerFactionCommands } from './playerFaction';
 
 // 新正文沿用 Variables 命令；旧草稿及纯小说开局从已验证的结构化时间生成兼容命令。
 // 旧草稿的等值SetWorldClock兼容为同一程序命令；不同值是数据冲突，不能静默丢弃。
-export function withOpeningClock(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]): DomainCommand[] {
+export function variableCommandsForTurn(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]): DomainCommand[] {
   if (variablesChooseOpening(draft)) return [...commands];
   const selected = openingTimeSelection(state, draft);
   if (!selected) return [...commands];
@@ -28,10 +28,6 @@ export function withOpeningClock(state: GameState, draft: TurnDraft, commands: r
   const command: DomainCommand = { type: 'SetWorldClock', commandId: `opening-clock:${draft.storyRevision}`,
     worldClock: selected.endAt, evidence: 'Story结构化开局时间' };
   return [command, ...commands.filter((c) => c.type !== 'SetWorldClock')];
-}
-export function variableCommandsForTurn(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]) {
-  const timed = withOpeningClock(state, draft, commands);
-  return [...timed, ...playerFactionCommands(state, draft, timed)];
 }
 // Compose before simulation: a scene transition and its Story receipt are one SaveEvent,
 // so no terminal/pending intermediate state is ever executed. Model candidates remain unchanged.
@@ -64,7 +60,9 @@ export function prepareVariableProjection(state: GameState, draft: TurnDraft, co
     ...receipts.filter(command=>command.type==='SaveEvent' && !lastWrite.has(command.event.id))];
   // Only commands derived by eventInteractionCommands from the selected Story receive this
   // in-memory permission. Candidate JSON cannot create it, and it is never persisted.
-  return { entities, commands: prepared, acknowledgedReceipts: new Set(prepared.flatMap(command =>
+  return { entities, commands: prepared,
+    completeScene: (effective: Readonly<GameState>) => playerFactionCommands(effective, state, draft, prepared),
+    acknowledgedReceipts: new Set(prepared.flatMap(command =>
     command.type === 'SaveEvent' && acknowledged.has(command.event) ? [command.commandId] : [])) };
 }
 export function preparedVariableCommands(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]) {
@@ -80,7 +78,8 @@ export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldC
   const validated = draft.variables?.validation === 'validated';
   const variables = draft.variables?.validation === 'validated' ? draft.variables.result.commands : [];
   const prepared = validated || draft.entities ? prepareVariableProjection(state,draft,variables)
-    : { commands:variableCommandsForTurn(state,draft,variables), acknowledgedReceipts:undefined, entities:undefined };
+    : { commands:variableCommandsForTurn(state,draft,variables), acknowledgedReceipts:undefined, entities:undefined,
+      completeScene: (effective: Readonly<GameState>) => playerFactionCommands(effective, state, draft, variables) };
   if (prepared.entities) assertWorldEntityDependencies(prepared.entities, worldCommands, state.tasks);
   const chat = chatBase(openingTimeBase(state, draft), draft.phoneFreeze ? draft.phonePending ?? [] : [], draft.turnId);
   const baseline = draft.momentPending?.length && draft.userInput && !historicalPerspective(state, draft)
@@ -95,7 +94,7 @@ export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldC
   } : undefined;
   const projected = commitCommands(baseline, draft.turnId, state.revision,
     prepared.commands, state.updatedAt, validated ? storySceneAuthority(state,draft,variables) : undefined,
-    prepared.acknowledgedReceipts, worldCommands, settleAfterScene);
+    prepared.acknowledgedReceipts, worldCommands, { complete: prepared.completeScene, after: settleAfterScene });
   if (draft.entities && prepared.entities && !historicalPerspective(state,draft)) markStoryPeople(projected, draft.entities.contactedNpcIds.filter(id => !prepared.entities?.removedIds.has(id)), prepared.entities.commands);
   if(validated) validateNarrationClock(state,draft,projected.worldClock);
   return { state:projected, entities:prepared.entities, systemTaskIssues };

@@ -328,25 +328,26 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   sceneAuthority: ReadonlyMap<string,SceneIntervention> = new Map(),
   acknowledgedReceipts: ReadonlySet<string> = new Set(),
   worldCommands: readonly DomainCommand[] = [],
-  afterScene?: (projected: GameState) => void): GameState {
+  sceneHooks?: {
+    complete?: (projected: Readonly<GameState>) => readonly DomainCommand[];
+    after?: (projected: GameState) => void;
+  }): GameState {
   const current = GameStateSchema.parse(state);
   requireData(!current.openingTimePending, 'OPENING_TIME', '开局时间待确认，不能将内部占位时钟用于命令执行');
   IdSchema.parse(turnId);
   CountSchema.parse(expectedRevision);
   const parsed = z.array(DomainCommandSchema).parse([...commands, ...worldCommands]);
-  requireData(new Set(parsed.map((c) => c.commandId)).size === parsed.length, 'DUPLICATE_COMMAND', '同批命令 ID 重复');
-  const fresh = parsed.filter((command) => {
+  const commandIds = new Set(parsed.map(c => c.commandId));
+  requireData(commandIds.size === parsed.length, 'DUPLICATE_COMMAND', '同批命令 ID 重复');
+  const unapplied = (command: DomainCommand) => {
     const prior = current.appliedCommands.find((c) => c.turnId === turnId && c.commandId === command.commandId);
     if (!prior) return true;
     requireData(prior.fingerprint === fingerprint(command), 'COMMAND_CONFLICT', '相同命令 ID 的内容发生变化');
     return false;
-  });
+  };
+  const fresh = parsed.filter(unapplied);
   if (parsed.length > 0 && fresh.length === 0) return current;
   requireData(current.revision === expectedRevision, 'REVISION_CONFLICT', '存档版本已变化，请重新读取');
-  if (fresh.length === 0) {
-    afterScene?.(current);
-    return current;
-  }
   // 事件清理在引用写入后执行。
   const cleanup = (c: DomainCommand) => c.type==='DeleteEvent';
   // Family references and timestamps use the final NPCs and clock of this batch.
@@ -366,7 +367,18 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   scene.filter(c => !isSystemCommand(c)).forEach(c => execute(c));
   // 发货和任务时间以本回合有效现场为准，开放标记仍来自请求时的正式快照。
   scene.filter(isSystemCommand).forEach(c => execute(c, undefined, state));
-  afterScene?.(current);
+  // Program-authored follow-ups see the already-applied scene. Keep the original
+  // command indices for diagnostics, including when World follows this scene.
+  const followups = sceneHooks?.complete?.(current);
+  for (const command of followups?.length ? z.array(DomainCommandSchema).parse(followups) : []) {
+    requireData(!commandIds.has(command.commandId), 'DUPLICATE_COMMAND', '同批命令 ID 重复');
+    commandIds.add(command.commandId);
+    if (!unapplied(command)) continue;
+    execute(command);
+    fresh.push(command);
+  }
+  sceneHooks?.after?.(current);
+  if (fresh.length === 0) return current;
   const world = parsed.slice(commands.length).filter(c => ordinary.has(c));
   // 排期须看到场外提示词使用的现场状态。仍在本次私有投影内，后续命令照原顺序校验和记账。
   if (world.some(c => c.type === 'SchedulePhoneMessage')) maintainSceneTransition(state, current, scene);
