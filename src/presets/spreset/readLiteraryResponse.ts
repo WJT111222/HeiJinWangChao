@@ -1,3 +1,4 @@
+import { LiteraryPreview, type LiteraryProgress } from '../literaryPreview';
 import { observedToolString } from './toolObservation';
 import { checkFinish, providerToolFinish } from '../../services/ai/compat';
 import { isOpenAiCompatible, type Protocol } from '../../services/ai/configuration';
@@ -15,7 +16,7 @@ function json(text: string): unknown {
 
 // Only completed calls enter the processor. Trace, credentials and the transport stay in the host.
 export async function readLiteraryResponse(response: Response, protocol: Protocol, signal: AbortSignal,
-  tool: string, contentField: string, observer: Pick<RequestOptions, 'onRawTextDelta' | 'onNativeReasoningDelta' | 'onRawResponse' | 'onUnverifiedTool'> = {}, optionalTextFields: readonly string[] = [], onPlainProgress?: (text: string) => void, requiredFields?: readonly string[]) {
+  tool: string, contentField: string, observer: Pick<RequestOptions, 'onRawTextDelta' | 'onNativeReasoningDelta' | 'onRawResponse' | 'onUnverifiedTool'> = {}, optionalTextFields: readonly string[] = [], onProgress?: LiteraryProgress, requiredFields?: readonly string[]) {
   if (!response.body) throw new AiError('stream_interrupted');
   const trace = newTrace();
   trace.status = response.status;
@@ -23,8 +24,7 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
   const body = await identifyBody(response.body, signal, trace);
   const streaming = trace.normalized === 'sse';
   let text = '', reasoning = '';
-  let previewStart: number | undefined, previewChars = 0;
-  let thinkEndSearch = 0, thinkEnd = -1;
+  const preview = streaming && onProgress ? new LiteraryPreview(contentField, onProgress) : undefined;
   const toolPreview = () => observedToolString(frames.pendingArguments() ?? '', contentField);
   function accept(value: unknown) {
     const payload = record(value);
@@ -43,29 +43,7 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
     text += delta;
     reasoning += thought;
     if (delta) observer.onRawTextDelta?.(delta);
-    if (streaming && delta && onPlainProgress && frames.pendingArguments() === undefined) {
-      // Padding can precede a tool. A leading compatibility <think> block may be
-      // removed by the processor. Only emit a prefix the processor will preserve.
-      if (previewStart === undefined) {
-        const start = text.trimStart();
-        if (/^<think[\s>]/iu.test(start)) {
-          if (thinkEnd < 0) {
-            const close = /<\/think>/igu;
-            close.lastIndex = thinkEndSearch;
-            if (close.exec(text)) thinkEnd = close.lastIndex;
-            thinkEndSearch = Math.max(0, text.length - 7);
-          }
-          if (thinkEnd >= 0) {
-            const envelope = text.slice(thinkEnd).trimStart();
-            if (/^<(?:正文|thinking)>/u.test(envelope)) previewStart = text.length - envelope.length;
-          }
-        } else if (start && !'<think'.startsWith(start.toLowerCase())) previewStart = 0;
-      }
-      if (previewStart !== undefined) {
-        onPlainProgress(text.slice(previewStart + previewChars));
-        previewChars = text.length - previewStart;
-      }
-    }
+    preview?.update(text, frames.previewArguments());
     if (thought) observer.onNativeReasoningDelta?.(thought);
     if (observer.onRawResponse) observer.onRawResponse(rawResponseObservation(value, protocol, streaming));
     if (text.length > 8_000_000 || reasoning.length > 2_000_000) throw new AiError('invalid_output');

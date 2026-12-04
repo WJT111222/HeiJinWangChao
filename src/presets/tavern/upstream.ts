@@ -1,4 +1,5 @@
 import isEqual from 'lodash/isEqual';
+import { LiteraryPreview, type LiteraryProgress } from '../literaryPreview';
 import { checkProviderFinish, normalTextFinish, providerToolFinish, splitLeadingThink } from '../../services/ai/compat';
 import { isOpenAiCompatible, type Protocol } from '../../services/ai/configuration';
 import { AiError, safeAiError } from '../../services/ai/errors';
@@ -267,6 +268,17 @@ export class UpstreamFrames {
     const tool = this.tools.values().next().value;
     return tool && tool.name === this.expectedContentTool ? tool.args : undefined;
   }
+  previewArguments() {
+    if (this.tools.size === 1) {
+      const tool = this.tools.values().next().value;
+      return tool?.malformed ? undefined : tool?.args;
+    }
+    const tools = [...this.tools.values()].filter(tool => tool.name === this.expectedContentTool && !tool.malformed);
+    return tools.length === 1 ? tools[0].args : undefined;
+  }
+  previewLiteraryDelivery(preview: LiteraryPreview) {
+    preview.update(this.companionText, this.previewArguments());
+  }
   /** Select a completed literary delivery without executing any upstream tool. */
   private selectDelivery(finish: string, required: readonly string[]) {
     const tools = [...this.tools.values()];
@@ -368,7 +380,7 @@ export class UpstreamFrames {
     this.trace.clock.first('upstreamCompleteMs');
   }
 }
-export async function normalizeUpstream(response: Response, protocol: Protocol, stream: boolean, signal: AbortSignal, trace: UpstreamTrace, expectedContentTool?: string | null, requiredTextFields?: readonly string[]) {
+export async function normalizeUpstream(response: Response, protocol: Protocol, stream: boolean, signal: AbortSignal, trace: UpstreamTrace, expectedContentTool?: string | null, requiredTextFields?: readonly string[], onLiteraryPreview?: LiteraryProgress) {
   trace.status = response.status;
   trace.contentType = safeMime(response.headers);
   trace.requestedStream = stream;
@@ -399,6 +411,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
   const encoder = new TextEncoder();
   const done = encoder.encode('data: [DONE]\n\n');
   let downstreamCancelled = false;
+  const preview = requiredTextFields && onLiteraryPreview ? new LiteraryPreview('content', onLiteraryPreview) : undefined;
   return new Response(new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
@@ -420,6 +433,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
             trace.boundary = 'done';
           } else {
             const frame = frames.project(parse(next.value.data), true);
+            if (preview) frames.previewLiteraryDelivery(preview);
             if (tailDeadline === undefined && isOpenAiCompatible(protocol) &&
                 (normalTextFinish(trace.finish) || trace.finish === 'tool_calls')) {
               tailDeadline = performance.now() + FINISH_TAIL_MS;

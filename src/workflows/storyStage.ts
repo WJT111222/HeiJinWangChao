@@ -163,6 +163,11 @@ export class StoryStage {
       let narrative = continuation ? stream.push(partial) : '';
       let preview = continuation ? new ContinuationPreview(partial) : undefined;
       let showingProvisional = false;
+      const resetReader = () => {
+        stream = new StoryStream();
+        narrative = continuation ? stream.push(partial) : '';
+        preview = continuation ? new ContinuationPreview(partial) : undefined;
+      };
       const pushDelta = (delta: string) => {
         const shown = preview ? preview.push(delta) : delta;
         return shown ? stream.push(shown) : narrative;
@@ -221,8 +226,9 @@ export class StoryStage {
             presetSelection, frozenStoryChannel,
             signal: attempt.signal,
             ...(continuation ? { continuation: { partial, consent } } : {}),
-            onLiteraryPreview: (delta) => {
+            onLiteraryPreview: (delta, replace) => {
               current();
+              if (replace) resetReader();
               showingProvisional = true;
               narrative = pushDelta(delta);
               progress();
@@ -232,9 +238,7 @@ export class StoryStage {
               // The sandbox delivered its complete, validated output. Replace the temporary
               // reading stream, including continuation overlap state, before displaying it.
               if (showingProvisional) {
-                stream = new StoryStream();
-                narrative = continuation ? stream.push(partial) : '';
-                preview = continuation ? new ContinuationPreview(partial) : undefined;
+                resetReader();
                 showingProvisional = false;
               }
               narrative = pushDelta(delta);

@@ -6,6 +6,8 @@ import { expectStoryRaw } from './helpers/storyRaw';
 import { closeWorkflowSheet, openGameTools, openStageRaw, openWorkflowStage, workflowTrigger, openTurnTools } from './helpers/gameLayout';
 
 let server: Server, response: ServerResponse | undefined, baseUrl: string, calls: number;
+let requestBody: string;
+type ReadingPreset = 'peinture-1118' | 'peinture-1124' | 'meowssiah';
 const key = 'fictional-stream-browser-key';
 const native = '公开思考标记：先核对已经收到的场景。';
 const planning = '项目规划标记：保持人物和场景连续。';
@@ -17,14 +19,18 @@ function send(text: string, thought = false) {
   const bytes = Buffer.from(frame({ [thought ? 'reasoning_content' : 'content']: text }));
   for (let i = 0; i < bytes.length; i += 3) response.write(bytes.subarray(i, i + 3));
 }
-function finish() { response!.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'); }
+function finish(reason = 'stop') {
+  response!.end('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: reason }] }) + '\n\ndata: [DONE]\n\n');
+}
 test.beforeEach(async ({ page }) => {
-  calls = 0; response = undefined;
+  calls = 0; response = undefined; requestBody = '';
   await page.route('https://**', route => route.abort());
   server = createServer(async (request, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', request.headers['access-control-request-headers'] ?? 'content-type,authorization');
     if (request.method === 'OPTIONS') { res.writeHead(204).end(); return; }
-    for await (const chunk of request) { void chunk; /* Never log credentials or prompt contents. */ }
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    requestBody = Buffer.concat(chunks).toString('utf8');
     calls++; response = res;
     res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.flushHeaders();
   });
@@ -36,19 +42,32 @@ test.afterEach(async () => {
   server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve()));
   expect(calls).toBe(1);
 });
-async function seed(page: Page, timeout = 120) {
+async function seed(page: Page, timeout = 120, preset?: ReadingPreset) {
   await page.goto('/');
-  await page.evaluate(async ({ baseUrl, key, timeout }) => {
+  await page.evaluate(async ({ baseUrl, key, timeout, preset }) => {
     const p = ['/src/services/storage/saveRepository.ts','/src/tests/fixtures/game.ts','/src/domain/drafts.ts','/src/ui/settings/model.ts','/src/services/ai/configuration.ts','/src/services/ai/credentials.ts'];
     const [{ SaveRepository }, { game }, { createTurnDraft }, { defaultSettings, settingsKey }, { defaultAiConfig, newChannel, saveAiConfig }, { CredentialVault }] = await Promise.all(p.map(path => import(path)));
     const repo = await SaveRepository.open();
-    await repo.create(game()); await repo.saveDraft(createTurnDraft('save-a', 0, 'stream-read', 'opening', ''), null); repo.close();
+    if (preset) {
+      const { talentPromptInput } = await import('/src/tests/fixtures/talentPrompt.ts' as string);
+      const { savePresetSettings } = await import('/src/presets/settings.ts' as string);
+      const state = talentPromptInput('story', 'regular').state;
+      const draft = createTurnDraft(state.saveId, state.revision, 'stream-read', 'regular', '走到渡口看看。');
+      const backup = { state, draft };
+      await repo.importBackup(backup, (await repo.compareBackup(backup)).confirmation);
+      savePresetSettings({ enabled: true, selected: preset, packages: {} });
+    } else {
+      await repo.create(game());
+      await repo.saveDraft(createTurnDraft('save-a', 0, 'stream-read', 'opening', ''), null);
+    }
+    repo.close();
     const settings = defaultSettings(); settings.prompts.minNarrativeChars = 1; settings.prompts.actionOptions = false; settings.runtime.timeoutSeconds = timeout;
+    if (preset) settings.runtime.streamStory = true;
     localStorage.setItem(settingsKey, JSON.stringify(settings));
     const channel = newChannel('deepseek'), config = defaultAiConfig(); channel.baseUrl = baseUrl; channel.defaultModel = 'mock-stream';
     config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: '' };
     saveAiConfig(localStorage, config); new CredentialVault(sessionStorage, localStorage).set(channel.id, key);
-  }, { baseUrl, key, timeout });
+  }, { baseUrl, key, timeout, preset });
   await page.goto('/#game/save-a'); await page.reload(); await openGameTools(page);
   return stored(page);
 }
@@ -58,13 +77,13 @@ async function stored(page: Page) {
     try { return await repo.loadGame('save-a'); } finally { repo.close(); }
   });
 }
-async function start(page: Page) {
+async function start(page: Page, label = '生成开局正文') {
   await openWorkflowStage(page, 'story');
   if ((page.viewportSize()?.width ?? 0) <= 900) {
     await closeWorkflowSheet(page);
     await openTurnTools(page);
   }
-  await page.getByRole('button', { name: '生成开局正文', exact: true }).click();
+  await page.getByRole('button', { name: label, exact: true }).click();
   await expect.poll(() => Boolean(response)).toBe(true);
   await closeTools(page);
   if ((page.viewportSize()?.width ?? 0) > 900) await workflowTrigger(page).click();
@@ -236,4 +255,54 @@ for (const mode of ['all', 'only', 'mirror'] as const) {
     await expect(await openStageRaw(page, 'story')).toContainText('没有可恢复的模型原文');
     expect(await stored(page)).toEqual(saved);
   });
+}
+
+for (const preset of ['peinture-1118', 'peinture-1124', 'meowssiah'] as const) {
+  for (const mode of ['plain', 'tool', 'mixed'] as const) {
+    test(`文学预设实时预览 ${preset} ${mode}：在两段正文送达后才发送结束帧`, async ({ page }) => {
+      const before = await seed(page, 120, preset);
+      await start(page, '生成本回合正文');
+      const tool = preset === 'meowssiah' ? 'soliumbra_reply' : 'actual_content';
+      const field = preset === 'meowssiah' ? 'game_content' : 'content';
+      const sent = JSON.parse(requestBody);
+      expect(sent.stream).toBe(true);
+      expect(sent.tools).toEqual(expect.arrayContaining([
+        expect.objectContaining({ function: expect.objectContaining({ name: tool }) }),
+      ]));
+      const novel = page.getByTestId('stream-narrative');
+      const opening = '江边灯火初亮。', ending = '渡船靠向石阶。';
+      const competing = '这段普通文字随后会被替换。';
+      const envelope = '<正文>' + opening + ending + '</正文>' + tail;
+      if (mode === 'mixed') {
+        send('<正文>' + competing + '</正文>' + tail);
+        await expect(novel).toHaveText(competing);
+      }
+      if (mode === 'plain') {
+        send('<正文>' + opening);
+      } else {
+        const emit = (args: string, first = false) => response!.write('data: ' + JSON.stringify({ choices: [{
+          delta: { tool_calls: [{ index: 0, ...(first && { id: 'fixture-tool', type: 'function' }),
+            function: { ...(first && { name: tool }), arguments: args } }] },
+        }] }) + '\n\n');
+        const args = JSON.stringify({ [field]: envelope });
+        const firstEnd = args.indexOf(ending);
+        emit(args.slice(0, firstEnd), true);
+        await expect(novel).toHaveText(opening, { timeout: 5000 });
+        emit(args.slice(firstEnd));
+      }
+      if (mode === 'plain') {
+        await expect(novel).toHaveText(opening, { timeout: 5000 });
+        send(ending + '</正文>' + tail);
+      }
+      await expect(novel).toHaveText(opening + ending, { timeout: 5000 });
+      const during = await stored(page);
+      expect(during.state).toEqual(before.state);
+      expect(during.draft?.story).toBeUndefined();
+      finish(mode === 'plain' ? 'stop' : 'tool_calls');
+      await expect.poll(async () => (await stored(page)).draft?.story?.narrative).toBe(opening + ending);
+      await expect(page.getByRole('article', { name: '流式正文预览', exact: true })).toHaveCount(0);
+      await expect(page.getByTestId('story-reader')).not.toContainText(competing);
+      expect((await stored(page)).state).toEqual(before.state);
+    });
+  }
 }

@@ -1,4 +1,5 @@
 import { observeResponseBody, type ResponseBodyObservation } from './responseBodyObservation';
+import type { LiteraryProgress } from '../../presets/literaryPreview';
 import type { LiterarySession } from '../../presets/spreset/literarySession';
 import { fetchWithRelay, relayAttempt, relayMode, type ConfirmedTransmission } from './corsRelay';
 import { relayUpstreamHeader } from './relayTarget';
@@ -69,7 +70,7 @@ export interface RequestOptions {
   onRawTextDelta?: (text: string) => void;
   onNativeReasoningDelta?: (text: string) => void;
   /** Ephemeral Story reader. Only onDelta receives the final processor delivery. */
-  onLiteraryPreview?: (delta: string) => void;
+  onLiteraryPreview?: LiteraryProgress;
   /** Lazily snapshot partial arguments for the diagnostic viewer. Clear after successful verification. */
   onUnverifiedTool?: (read?: () => string) => void;
   /** Read-only event observation; never used as accepted model text. */
@@ -428,7 +429,7 @@ export class AiClient {
         const response = session ? await send(await session.wire(snapshot, messages, options.stream === true, playerWorldbook), signal)
           : trace && cleanup && options.tavernType
           ? await sendTavern(snapshot, options.tavernType, [...messages], options.nativeDeliveryReference !== undefined ? undefined : options.presetSampling ?? {}, options.stream === true,
-            AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost)
+            AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost, options.onLiteraryPreview)
           : await send(wireRequest(snapshot, insertPlayerWorldbook(messages, playerWorldbook), options.stream === true, options.presetSampling), signal);
         const protocol = trace ? 'openai' : snapshot.channel.protocol;
         clock?.first('headersMs');
