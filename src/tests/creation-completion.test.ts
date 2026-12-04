@@ -5,7 +5,7 @@ import type { CreationCompletionInput } from '../services/ai/creationCompletion'
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
 import { requestInspections } from '../services/ai/inspection';
-import { promptManifest } from '../prompts/manifest';
+import { editablePrompt, promptManifest } from '../prompts/manifest';
 import { readPromptResource } from '../prompts/loader';
 import { moduleActivation } from '../prompts/selection';
 import sourceLock from '../../prompts/sources.lock.json';
@@ -176,6 +176,77 @@ it('带代码块或说明的职业对象沿用原字段要求，只发一次', a
 function fence(text: string) {
   return ['```text', text, '```'].join('\r\n');
 }
+
+describe('创角同伴资料补全', () => {
+  const companion = {
+    name: '沈桥', age: 28, identity: '修车铺老板', relationship: '青梅竹马', appearance: '常穿深蓝工服',
+    personality: '嘴硬心软', skills: ['车辆检修', '零件采购'], background: '在老街跟师傅学徒，后来接手修车铺。',
+  };
+  const input: CreationCompletionInput = {
+    kind: 'companion', person, city: '杭州', profession: '教师', background: '搬到运河边教书。',
+    brief: '青梅竹马，开修车铺的，嘴硬心软', companion: { ...newCreation().companion, name: '手填姓名' },
+  };
+
+  it('经正文路由一次提交梗概和现有资料，返回八字段并按行整理能力', async () => {
+    const { run, sent, transport } = setup(JSON.stringify(companion));
+    await expect(run(input)).resolves.toEqual({ kind: 'companion', fields: { ...companion, age: '28', skills: '车辆检修\n零件采购' } });
+    expect(transport).toHaveBeenCalledTimes(1);
+    const { kind, ...payload } = input;
+    const body = sent();
+    expect(body).toMatchObject({ model: 'explicit-story', stream: false });
+    expect(body.messages[0].content).toBe(await readPromptResource('creation.' + kind));
+    expect(body.messages[0].content).toContain('两处均未指定年龄时，给同伴设定 18 岁或以上');
+    expect(JSON.parse(body.messages[1].content)).toEqual(payload);
+    const fixture = setup(JSON.stringify({ ...companion, age: 16 }));
+    await expect(fixture.run({ ...input, brief: '明确设定为 16 岁的表弟' })).resolves.toMatchObject({ fields: { age: '16' } });
+  });
+
+  it('启用同伴并在对应步骤时才允许补全，旧草稿可直接使用', () => {
+    const form = CreationDraftSchema.parse({ ...newCreation(), step: creationStep.companion, city: 'hangzhou', cityConfirmed: true,
+      profession: '教师', background: input.background, person: { ...newCreation().person, ...person } });
+    expect(creationCompletionInput('companion', form)).toBeUndefined();
+    expect(creationCompletionInput('companion', { ...form, hasCompanion: true, step: creationStep.profession })).toBeUndefined();
+    expect(creationCompletionInput('companion', { ...form, hasCompanion: true })).toMatchObject({
+      kind: 'companion', person, city: '杭州', profession: '教师', background: input.background, brief: '', companion: form.companion,
+    });
+  });
+
+  it.each([
+    [25, '25'], ['25', '25'], ['25岁', '25'], ['约２５岁', '25'], [25.6, '25'],
+  ])('接受年龄 %s，并写回整数字符串', async (age, expected) => {
+    await expect(setup(JSON.stringify({ age })).run(input)).resolves.toEqual({ kind: 'companion', fields: { age: expected } });
+  });
+
+  it('逐项恢复有效字段，无法读取的年龄及其他无效值留空', async () => {
+    const { run, transport } = setup(JSON.stringify({
+      name: '沈桥', age: '不详', identity: ' ', personality: false, relationship: '旧邻居',
+      appearance: null, skills: ['车辆检修', 4, ' ', '零件采购'],
+    }));
+    const result = await run(input);
+    expect(result).toEqual({ kind: 'companion', fields: { name: '沈桥', relationship: '旧邻居', skills: '车辆检修\n零件采购' } });
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['{}', '{broken', '{"unknown":"资料","age":"不详","name":" "}', '{"age":"-25岁"}'])('没有可用同伴字段时沿用失败提示：%s', async raw => {
+    const { run, transport } = setup(raw);
+    await expect(run(input)).rejects.toMatchObject({ code: 'invalid_output' });
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it('嵌套同伴字段里的凭证不会发送', async () => {
+    const { run, transport } = setup('{}');
+    await expect(run({ ...input, companion: { ...input.companion, background: 'fixture-creation-token' } }))
+      .rejects.toMatchObject({ code: 'credentials' });
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it('在提示词管理中心注册为可编辑的按需资源', () => {
+    const module = promptManifest.modules.find(item => item.id === 'creation.companion')!;
+    expect(module).toMatchObject({ activation: 'creation-action', category: 'creation', applicableStages: [] });
+    expect(editablePrompt(module)).toBe(true);
+    expect(sourceLock.resources['creation/companion.md'].sourceSha256).toBe(module.contentSha256);
+  });
+});
 
 it('只拆文字补全的外层围栏，保留段落，仍拒绝 JSON 与空结果', async () => {
   const input = { kind: 'appearance', person, appearance: '' } as const;

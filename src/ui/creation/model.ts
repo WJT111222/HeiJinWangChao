@@ -77,6 +77,7 @@ export const CreationSchema = z.strictObject({
   cityIntro: z.string().optional(),
   background: z.string(),
   hasCompanion: z.boolean(),
+  companionBrief: z.string().optional(),
   companion: z.strictObject({
     name: z.string(),
     age: z.string(),

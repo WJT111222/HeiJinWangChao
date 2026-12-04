@@ -480,7 +480,11 @@ export function CreationWizard({
           {form.step === creationStep.companion && (
             <>
               {mobile ? <>{companionToggle}{companionHint}</> : <div className="creation-switch-card">{companionToggle}{companionHint}</div>}
-              {form.hasCompanion && (
+              {form.hasCompanion && <>
+                <div className="creation-companion-brief">
+                  {completionField('companion', '同伴梗概', form.companionBrief ?? '', value => change({ companionBrief: value }), 3,
+                    { showLabel: true, placeholder: '例如：青梅竹马，开修车铺的，嘴硬心软' })}
+                </div>
                 <div className={mobile ? 'form-grid' : 'form-grid creation-companion-grid'}>
                   {companion('name', '同伴姓名')}
                   {companion('age', '同伴年龄（可选）')}
@@ -491,7 +495,7 @@ export function CreationWizard({
                   {companion('skills', '同伴能力（一行一项）', true)}
                   {companion('background', '同伴个人经历', true)}
                 </div>
-              )}
+              </>}
               <button
                 type="button"
                 className="text-button"

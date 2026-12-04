@@ -5,6 +5,7 @@ import { readDocument, writeDocument } from '../../services/local/documents';
 
 // Only editable creation data. Runtime identity and the opening clock never enter a pack.
 export const OpeningSettingsSchema = CreationSchema.omit({
+  companionBrief: true,
   worldviewConfirmed: true, cityConfirmed: true, pendingDifficulty: true, version: true, saveId: true, worldClock: true, openingTimePending: true, step: true,
 });
 export const OpeningPackSchema = z.strictObject({
