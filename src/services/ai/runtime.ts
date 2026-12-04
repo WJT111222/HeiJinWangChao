@@ -31,7 +31,7 @@ import { parseStoryEnvelope, parseVariables } from '../validation/aiOutputs';
 import type { AiConfig, AiStage } from './configuration';
 import type { CredentialVault } from './credentials';
 import { requestSnapshot, secretFor, type RequestSnapshot } from './snapshot';
-import { AiClient } from './client';
+import { AiClient, interruptedTavernText } from './client';
 import type { RequestOptions } from './client';
 import { variableFailure } from '../validation/variableDiagnostics';
 import { storyFailure } from '../validation/storyDiagnostics';
@@ -386,6 +386,12 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     if (captured.stage === 'story' && usesSpreset(presetSelection) && failure instanceof AiError) manualRetryOnly.add(failure);
     sealed = true;
     if (captured.stage === 'story' && failure && typeof failure === 'object') {
+      const buffered = error instanceof AiError ? interruptedTavernText.get(error) : undefined;
+      // A wrapper may already have emitted public thinking while the real prose is buffered.
+      if (buffered !== undefined) {
+        received = append('', buffered, responseLimits.text);
+        rawObserved = true;
+      }
       // 兼容渠道会把推理写成开头的 <think>…</think>：与正式解析一致先去掉，推理不进入可续写的正文。
       const raw = unverifiedTool ? '' : addition ?? received, content = splitLeadingThink(raw).content;
       storyFailureText.set(failure, { writing, produced: raw.trim() !== '',

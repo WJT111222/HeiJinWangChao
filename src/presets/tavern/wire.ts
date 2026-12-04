@@ -2,7 +2,7 @@ import { insertPlayerWorldbook, type PlayerWorldbook } from '../../prompts/playe
 import { z } from 'zod';
 import { isOpenAiCompatible } from '../../services/ai/configuration';
 import { AiError } from '../../services/ai/errors';
-import { type AiMessage, wireRequest } from '../../services/ai/protocols';
+import { array, type AiMessage, wireRequest } from '../../services/ai/protocols';
 import type { RequestSnapshot } from '../../services/ai/snapshot';
 import { nativeOutputTool, referenceTool, finalizeNativeDelivery } from '../nativeDelivery';
 import { packageOverride } from '../package';
@@ -75,5 +75,7 @@ export function tavernWire(snapshot: RequestSnapshot, raw: unknown, nativeRefere
   }
   wire.init.body = JSON.stringify(body);
   const bundledTools = [...names].every(name => name === nativeOutputTool || name === referenceTool);
-  return { ...wire, stream, bundledTools, declaredTools: choice === 'none' ? new Set<string>() : names };
+  const requiredToolFields = new Map(tools.map(({ function: tool }) => [tool.name,
+    array(tool.parameters.required).filter((field): field is string => typeof field === 'string')]));
+  return { ...wire, stream, bundledTools, requiredToolFields, declaredTools: choice === 'none' ? new Set<string>() : names };
 }

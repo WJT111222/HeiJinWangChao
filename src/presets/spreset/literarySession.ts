@@ -16,6 +16,7 @@ export class LiterarySession {
   private readonly id = crypto.randomUUID();
   private sequence = 0;
   private closed = false;
+  private requiredFields?: readonly string[];
   private rejectPending?: (error: AiError) => void;
 
   constructor(
@@ -27,6 +28,7 @@ export class LiterarySession {
       field: string;
       optionalTextFields?: readonly string[];
       result?: string;
+      recoverDelivery?: boolean;
     },
     private sampling?: Sampling,
   ) {
@@ -103,7 +105,9 @@ export class LiterarySession {
       record(record(declarations[0]).function).name !== this.profile.tool
     )
       throw new AiError('unsupported');
-    return tavernWire(snapshot, prepared, undefined, worldbook, this.sampling ? 'preset' : 'channel');
+    const wire = tavernWire(snapshot, prepared, undefined, worldbook, this.sampling ? 'preset' : 'channel');
+    if (this.profile.recoverDelivery) this.requiredFields = wire.requiredToolFields.get(this.profile.tool);
+    return wire;
   }
   async read(response: Response, snapshot: RequestSnapshot, observer: RequestOptions) {
     const { matchesDelivery, ...upstream } = await readLiteraryResponse(
@@ -115,6 +119,7 @@ export class LiterarySession {
       { ...observer, onUnverifiedTool: observer.oracleStory ? observer.onUnverifiedTool : undefined },
       this.profile.optionalTextFields,
       observer.oracleStory ? observer.onLiteraryPreview : undefined,
+      this.requiredFields,
     );
     const content = upstream.call && (record(upstream.call.args)[this.profile.field] as string | undefined);
     // Only the original frames can attest to padding before this completed call.

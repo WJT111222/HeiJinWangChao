@@ -32,8 +32,13 @@ async function control(page: Page) {
 
 for (const mode of ['exploration', 'adventure'] as const) {
   for (const protocol of ['openai', 'deepseek', 'gemini', 'anthropic'] as const) {
-    for (const stream of [false, true])
-      test(mode + ' ' + protocol + (stream ? ' SSE' : ' JSON') + ' 文学菜单到正式正文', async ({ page }, info) => {
+    const cases = [
+      { stream: false, recovered: false },
+      { stream: true, recovered: false },
+      ...(mode === 'exploration' && protocol === 'openai' ? [{ stream: false, recovered: true }] : []),
+    ];
+    for (const { stream, recovered } of cases)
+      test(mode + ' ' + protocol + (stream ? ' SSE' : ' JSON') + (recovered ? ' 工具格式恢复并正式结算' : ' 文学菜单到正式正文'), async ({ page }, info) => {
         const wires: string[] = [];
         const paths: string[] = [];
         const reply = toolReply(
@@ -53,7 +58,14 @@ for (const mode of ['exploration', 'adventure'] as const) {
                 },
               }
             : {};
-        const responseBody = reply.body ?? JSON.stringify({ ...(reply.json as object), ...usageFixture });
+        const responseBody = recovered
+          ? JSON.stringify({ ...usageFixture, choices: [{ message: {
+              content: '这是工具之外的说明。',
+              tool_calls: [{ type: 'function', function: { arguments: JSON.stringify({
+                game_content: body, think_nya: '合成作者附注', comment: '合成猫猫悄悄话',
+              }) } }],
+            }, finish_reason: 'stop' }] })
+          : reply.body ?? JSON.stringify({ ...(reply.json as object), ...usageFixture });
         const server = createServer(async (req, res) => {
           res.setHeader('Access-Control-Allow-Origin', 'http://127.0.0.1:5174');
           res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] ?? '*');
@@ -197,6 +209,7 @@ for (const mode of ['exploration', 'adventure'] as const) {
                   raw: observation.displayText,
                   extracted: observation.text,
                   reasoning: observation.nativeReasoning,
+                  recovery: observation.diagnostics?.deliveryRecovery,
                   deliveries,
                   source: saved.storyWriting,
                   body: saved.story.narrative,
@@ -214,12 +227,14 @@ for (const mode of ['exploration', 'adventure'] as const) {
             },
             { protocol, stream, base, mode },
           );
-          const id = protocol === 'gemini' ? 'gemini-call-0' : 'fixture-tool';
+          const id = recovered ? 'literary-delivery-0' : protocol === 'gemini' ? 'gemini-call-0' : 'fixture-tool';
+          if (recovered) expect(result.recovery).toContain('工具包装不规范：已忽略附带的普通文字');
           expect(result.deliveries).toEqual([
             { output: body, receipt: { id, bytes: Buffer.byteLength(body), result: '{"ok":true}' } },
           ]);
           expect(result.raw).toContain('合成猫猫悄悄话');
-          expect(result.extracted).toBe(body);
+          // The raw response inspector keeps the provider text even when the candidate ignores it.
+          expect(result.extracted).toBe((recovered ? '这是工具之外的说明。' : '') + body);
           expect(result.reasoning ?? '').not.toContain('合成作者附注');
           expect(wires).toHaveLength(1);
           const raw = wires[0],

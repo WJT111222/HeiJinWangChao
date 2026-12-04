@@ -1,4 +1,5 @@
 import { observeResponseBody, type ResponseBodyObservation } from './responseBodyObservation';
+import type { LiteraryProgress } from '../../presets/literaryPreview';
 import type { LiterarySession } from '../../presets/spreset/literarySession';
 import { fetchWithRelay, relayAttempt, relayMode, type ConfirmedTransmission } from './corsRelay';
 import { relayUpstreamHeader } from './relayTarget';
@@ -69,7 +70,7 @@ export interface RequestOptions {
   onRawTextDelta?: (text: string) => void;
   onNativeReasoningDelta?: (text: string) => void;
   /** Ephemeral Story reader. Only onDelta receives the final processor delivery. */
-  onLiteraryPreview?: (delta: string) => void;
+  onLiteraryPreview?: LiteraryProgress;
   /** Lazily snapshot partial arguments for the diagnostic viewer. Clear after successful verification. */
   onUnverifiedTool?: (read?: () => string) => void;
   /** Read-only event observation; never used as accepted model text. */
@@ -236,6 +237,9 @@ function theaterResidualTool(data: unknown, protocol: Protocol, delta: boolean) 
     || record(root.delta).stop_reason === 'tool_use';
   return root.stop_reason === 'tool_use' || array(root.content).some(block => record(block).type === 'tool_use');
 }
+/** Request-local provider text buffered by the literary wrapper when its upstream fails. */
+export const interruptedTavernText = new WeakMap<AiError, string>();
+
 export class AiClient {
   constructor(private transport: typeof fetch = nativeFetch) {}
   private async response(
@@ -420,7 +424,7 @@ export class AiClient {
         if (oracle) {
           const { LiterarySession } = await import('../../presets/spreset/literarySession');
           session = new LiterarySession(signal, { title: '神域文学处理器', path: '/literature/meowssiah/sandbox.html',
-            tool: 'soliumbra_reply', field: 'game_content', optionalTextFields: options.oracleComment ? ['think_nya', 'comment'] : ['think_nya'], result: JSON.stringify({ ok:true }) }, options.presetSampling);
+            tool: 'soliumbra_reply', field: 'game_content', optionalTextFields: options.oracleComment ? ['think_nya', 'comment'] : ['think_nya'], result: JSON.stringify({ ok:true }), recoverDelivery: true }, options.presetSampling);
         } else if (import.meta.env.DEV && prototype) {
           const { PrototypeSession } = await import('../../presets/spreset/session');
           session = new PrototypeSession(signal);
@@ -428,7 +432,7 @@ export class AiClient {
         const response = session ? await send(await session.wire(snapshot, messages, options.stream === true, playerWorldbook), signal)
           : trace && cleanup && options.tavernType
           ? await sendTavern(snapshot, options.tavernType, [...messages], options.nativeDeliveryReference !== undefined ? undefined : options.presetSampling ?? {}, options.stream === true,
-            AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost)
+            AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost, options.onLiteraryPreview)
           : await send(wireRequest(snapshot, insertPlayerWorldbook(messages, playerWorldbook), options.stream === true, options.presetSampling), signal);
         const protocol = trace ? 'openai' : snapshot.channel.protocol;
         clock?.first('headersMs');
@@ -447,7 +451,7 @@ export class AiClient {
           signal.throwIfAborted();
           if (reasoning) options.onReasoningDelta?.(reasoning);
           options.onDelta?.(text);
-          observe({ transport: delivered.transport, complete: true, finishReasons: [delivered.finish] });
+          observe({ transport: delivered.transport, complete: true, finishReasons: [delivered.finish], deliveryRecovery: delivered.deliveryRecovery });
         } else if (!streaming) {
           // Inspect an unsolicited SSE copy without accepting it as a summary or
           // changing the ordinary JSON path (including mislabeled valid JSON).
@@ -675,6 +679,8 @@ export class AiClient {
           manualRetryOnly.add(failure);
         trace.cancelled = failure.code === 'cancelled' || failure.code === 'timeout';
       }
+      if (trace?.bufferedPlainText && !trace.complete && failure instanceof AiError)
+        interruptedTavernText.set(failure, trace.bufferedPlainText);
       observeLifecycle(failure);
       const status = failure instanceof AiError && typeof failure.status === 'number' && failure.status >= 100 ? failure.status : lastHttp;
       const field = failure instanceof AiError ? failure.details?.fieldPath : undefined;
@@ -700,7 +706,7 @@ export class AiClient {
       throw failure;
     } finally {
       trace?.clock.first('clientEndMs');
-      if (trace) observe({ tavern: { timeline: { ...trace.clock.marks }, calls: trace.calls, bytes: trace.bytes, complete: trace.complete,
+      if (trace) observe({ deliveryRecovery: trace.deliveryRecovery, tavern: { timeline: { ...trace.clock.marks }, calls: trace.calls, bytes: trace.bytes, complete: trace.complete,
         upstreamStatus: trace.status, upstreamFinish: trace.finish, upstreamUsage: trace.usage, upstreamError: trace.error?.code,
         requestedStream: trace.requestedStream, contentType: trace.contentType, formatEvidence: trace.formatEvidence,
         cancelled: trace.cancelled === true, readerEof: trace.readerEof === true, readError: trace.readError === true, rawFinish: trace.rawFinish,
