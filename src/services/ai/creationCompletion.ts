@@ -19,6 +19,7 @@ export type CreationCompletionInput = { person: Readonly<{ name: string; age: st
   | { kind: 'personality'; personality: string }
   | { kind: 'background'; background: string; profession: string; personality: string; city?: string }
   | { kind: 'profession'; profession: string; professionDescription: string; professionSkills: string; professionLongTermImpact: string }
+  | { kind: 'companion'; brief: string; companion: Readonly<Record<keyof typeof companionResult.shape, string>>; city: string; profession: string; background: string }
   /** 自定义开局城市的地域介绍；城市身份已由本地行政区划目录确认，模型只写介绍。 */
   | { kind: 'worldview'; initialScale?: OpeningScale; action: 'draft' | 'expand' | 'regenerate'; cityName: string; cityDescription: string; era: string; profession: string; background: string; opening: string; companion: string; brief: string }
   | { kind: 'city'; cityName: string; cityRegion: string; cityIntro: string }
@@ -30,10 +31,29 @@ const professionResult = z.strictObject({
   professionSkills: z.array(nonempty.refine(skill => !/[\r\n\u2028\u2029]/u.test(skill))).min(1),
   professionLongTermImpact: nonempty,
 });
+const companionText = nonempty.optional().catch(undefined);
+function readCompanionAge(value: number | string) {
+  const amount = typeof value === 'number' ? value : Number(value.normalize('NFKC').match(/-?\d+(?:\.\d+)?/u)?.[0]);
+  const age = Math.trunc(amount);
+  return amount >= 0 && Number.isSafeInteger(age) ? String(age) : undefined;
+}
+const companionResult = z.object({
+  name: companionText,
+  age: z.union([z.number(), z.string()]).transform(readCompanionAge).optional().catch(undefined),
+  identity: companionText,
+  relationship: companionText,
+  appearance: companionText,
+  personality: companionText,
+  skills: z.array(companionText).transform(items => items.filter(item => item !== undefined).join('\n') || undefined)
+    .optional().catch(undefined),
+  background: companionText,
+}).refine(fields => Object.values(fields).some(value => value !== undefined));
 
-const defaultBudget = { appearance: 2048, personality: 2048, profession: 4096, background: 4096, city: 2048, system: 4096 };
+const defaultBudget = { appearance: 2048, personality: 2048, profession: 4096, background: 4096, city: 2048, system: 4096, companion: 4096 };
 function outputBudget(kind: keyof typeof defaultBudget, fields: Record<string, unknown>) {
-  const briefs = Object.entries(fields).filter(([key]) => (kind !== 'background' || key === 'background') && (kind !== 'city' || key === 'cityIntro'));
+  const relevantField = { background: 'background', city: 'cityIntro', companion: 'brief' } as const;
+  const briefField = kind in relevantField ? relevantField[kind as keyof typeof relevantField] : undefined;
+  const briefs = Object.entries(fields).filter(([key]) => !briefField || key === briefField);
   let characters = 0, skills = 0;
   for (const [, text] of briefs) {
     if (typeof text !== 'string') continue;
@@ -75,6 +95,7 @@ export async function completeCreation(
   if ([...Object.values(person), ...Object.values(fields)].some(value => typeof value === 'string' && containsCredential(value))) throw new AiError('credentials');
 
   if (input.kind === 'system' && containsCredential(JSON.stringify(input.config))) throw new AiError('credentials');
+  if (input.kind === 'companion' && Object.values(input.companion).some(containsCredential)) throw new AiError('credentials');
   const prompt = await readEffectivePrompt(`creation.${kind}`);
   const view = kind === 'worldview' ? await loadMainWorldview() : undefined;
   const foundation = view ? { official: await Promise.all(officialIds.filter(id => view.official[id]).map(id => readEffectivePrompt(id, view.officialOverrides ?? {}))), books: view.books } : undefined;
@@ -100,6 +121,12 @@ export async function completeCreation(
       || fields.professionSkills.some(containsCredential))
       throw new AiError('invalid_output');
     return { kind, fields };
+  }
+  if (kind === 'companion') {
+    const checked = readModelJson(text, companionResult);
+    if (checked.kind !== 'valid' || Object.values(checked.data).some(value => value !== undefined && containsCredential(value)))
+      throw new AiError('invalid_output');
+    return { kind, fields: checked.data };
   }
   if (kind === 'worldview') return { kind, text };
   const unwrapped = unwrapCodeFence(text);

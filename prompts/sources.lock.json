@@ -1828,6 +1828,12 @@
         "sha256": "e57f52fee1580eacf806b9cdc757cf521bf7a820c90e85bfbb3152f3b99940b5"
       }
     },
+    "creation/companion.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/creation/companion.md",
+      "sourceSha256": "71553fde19a5b7b64a3e2abb33973a90c5dd6a1b1b5666045a75a9a951e0d067"
+    },
     "writing/difficulty_standard.md": {
       "origin": "project",
       "treatment": "project-authored",
