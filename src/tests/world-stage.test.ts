@@ -1,3 +1,4 @@
+import { stageResponses } from '../services/ai/stageResponses';
 import { sceneWorldSettings as defaultSettings, sceneWorldDraft as createTurnDraft } from './fixtures/stageScope';
 import { saveFixtureStory } from './fixtures/turn';
 import { actionTime } from './fixtures/world';
@@ -112,6 +113,27 @@ describe('世界阶段实际 Runtime → 候选，不提交正式状态', () => 
       expect(inspection.scope?.modules.filter((m) => m.id.endsWith('.offscreen'))).toHaveLength(2);
       expect(JSON.stringify(inspection)).not.toContain('mock-world-secret');
       expect(transport).toHaveBeenCalledTimes(1);
+    },
+  );
+  it('Gemini 完整回包先修复语法，再照常校验和保存同一次世界候选', async () => {
+    const input = worldResult([npcUpdate()]);
+    const malformed = JSON.stringify(input).replace(/\}$/u, ',}');
+    const transport = vi.fn<typeof fetch>(async () => wire(malformed, 'gemini'));
+    const saved = await runner(transport).generate({ ...setup('gemini'), draft });
+    expect(saved.world?.result.worldCommands).toEqual(input.worldCommands);
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(requestInspections.getSnapshot()[0]).toMatchObject({ route: { model: 'world-only' }, jsonRepaired: true });
+    expect(stageResponses.getSnapshot()[0]).toMatchObject({ text: malformed, status: 'validated', diagnostics: { jsonRepaired: true } });
+  });
+  it.each([['length', 'output_limit'], ['output_limit', 'stream_interrupted']])(
+    '收到 %s 时不修复也不保存世界候选', async (finishReason, originalError) => {
+      const content = JSON.stringify(worldResult([npcUpdate()])).replace(/\}$/u, ',}');
+      const options = setup();
+      options.settings.runtime.failureAutoRetry = false;
+      const transport = vi.fn<typeof fetch>(async () => Response.json({ choices: [{ message: { content }, finish_reason: finishReason }] }));
+      await expect(runner(transport).generate({ ...options, draft })).rejects.toMatchObject({ code: originalError });
+      expect((await repo.loadDraft('save-a'))?.world).toBeUndefined();
+      expect(requestInspections.getSnapshot()[0]).not.toHaveProperty('jsonRepaired');
     },
   );
   it('关闭变量时复用已有合法变量，不转成预览；重生成不 Roll、不丢变量', async () => {

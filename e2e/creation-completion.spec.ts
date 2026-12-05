@@ -58,7 +58,7 @@ function reply(content:string) {
 test('同伴梗概逐项补全、保留已填值并沿用失败反馈', { tag: '@core' }, async ({ page }) => {
   const profile = {
     name: '模型姓名', age: '28岁', identity: '其他身份', relationship: '青梅竹马', appearance: '常穿深蓝工服',
-    personality: '嘴硬心软', skills: ['车辆检修', '零件采购'], background: '在运河边的修车铺做过学徒。',
+    personality: '嘴硬心软', skills: ['车辆检修', '零件采购'], background: '在运河边的修车铺做过学徒。师傅说："先听发动机的声音"。',
   };
   const requests: { system: string; input: Record<string, unknown> }[] = [];
   let resume!: () => void;
@@ -71,7 +71,8 @@ test('同伴梗概逐项补全、保留已填值并沿用失败反馈', { tag: '
     const index = requests.length;
     if (index === 2) await holdSecond;
     const response = index === 1 ? {} : index === 2 ? { name: profile.name, identity: '修车铺老板', age: '不详' } : profile;
-    await route.fulfill({ json: reply(JSON.stringify(response)) });
+    const content = index === 3 ? JSON.stringify(response).replaceAll(String.raw`\"`, '"').replace(/\}$/u, ',}') : JSON.stringify(response);
+    await route.fulfill({ json: reply(content) });
   });
 
   await start(page);

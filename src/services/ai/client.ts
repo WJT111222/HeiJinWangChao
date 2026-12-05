@@ -637,6 +637,7 @@ export class AiClient {
         try { if (inspectionId) requestInspections.finish(inspectionId, usage); }
         catch { /* 诊断观察器失败不改变响应。 */ }
         const result = { text, ...(outputLimited ? { outputLimited: true } : {}), ...(reasoning ? { nativeReasoning: reasoning } : {}), usage, diagnostics, protocol: snapshot.channel.protocol, model: snapshot.model };
+        if (inspectionId) requestInspections.bindResponse(result, inspectionId);
         observeLifecycle(result);
         // 成功返回后，校验失败仍要带上这次请求已经看见的事实，不能事后从原文猜。
         attachObservedRequest(result, {

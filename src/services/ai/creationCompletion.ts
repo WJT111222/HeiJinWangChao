@@ -1,3 +1,6 @@
+import { modelJsonOptions } from './modelJsonOptions';
+import type { JsonRepairOptions } from '../validation/jsonSyntax';
+import { carryFailureDiagnostic } from './failureDiagnostic';
 import { customStatIds } from '../../domain/systemFlow/configEditing';
 import { systemLimits, type SystemConfig } from '../../domain/systemFlow/schema';
 import { scaleCountingRule, type OpeningScale } from '../../domain/openingScale';
@@ -69,8 +72,8 @@ function outputBudget(kind: keyof typeof defaultBudget, fields: Record<string, u
   return Math.min(1_000_000, Math.max(defaultBudget[kind], characters * 4 + skills * 96 + 768));
 }
 
-function parseProfession(text: string) {
-  const checked = readModelJson(text, professionResult);
+function parseProfession(text: string, repair: JsonRepairOptions) {
+  const checked = readModelJson(text, professionResult, repair);
   if (checked.kind !== 'valid') throw new AiError('invalid_output');
   return checked.data;
 }
@@ -109,24 +112,32 @@ export async function completeCreation(
   ], { ...options, stream: false, recordInspection: false });
   const text = response.text.trim();
   if (!text || containsCredential(text)) throw new AiError('invalid_output');
-  if (input.kind === 'system') {
-    const { applySystemCompletion } = await import('./systemCreationCompletion');
-    const completed = applySystemCompletion(text, input.config);
-    if (containsCredential(JSON.stringify(completed))) throw new AiError('invalid_output');
-    return { kind: input.kind, config: completed };
-  }
-  if (kind === 'profession') {
-    const fields = parseProfession(text);
-    if (containsCredential(fields.professionDescription) || containsCredential(fields.professionLongTermImpact)
-      || fields.professionSkills.some(containsCredential))
-      throw new AiError('invalid_output');
-    return { kind, fields };
-  }
-  if (kind === 'companion') {
-    const checked = readModelJson(text, companionResult);
-    if (checked.kind !== 'valid' || Object.values(checked.data).some(value => value !== undefined && containsCredential(value)))
-      throw new AiError('invalid_output');
-    return { kind, fields: checked.data };
+  let jsonRepaired: true | undefined;
+  const repair = modelJsonOptions(response, () => { jsonRepaired = true; });
+  const observation = () => jsonRepaired ? { jsonRepaired } : {};
+  try {
+    if (input.kind === 'system') {
+      const { applySystemCompletion } = await import('./systemCreationCompletion');
+      const completed = applySystemCompletion(text, input.config, repair);
+      if (containsCredential(JSON.stringify(completed))) throw new AiError('invalid_output');
+      return { kind: input.kind, config: completed, ...observation() };
+    }
+    if (kind === 'profession') {
+      const fields = parseProfession(text, repair);
+      if (containsCredential(fields.professionDescription) || containsCredential(fields.professionLongTermImpact)
+        || fields.professionSkills.some(containsCredential))
+        throw new AiError('invalid_output');
+      return { kind, fields, ...observation() };
+    }
+    if (kind === 'companion') {
+      const checked = readModelJson(text, companionResult, repair);
+      if (checked.kind !== 'valid' || Object.values(checked.data).some(value => value !== undefined && containsCredential(value)))
+        throw new AiError('invalid_output');
+      return { kind, fields: checked.data, ...observation() };
+    }
+  } catch (error) {
+    carryFailureDiagnostic(response, error);
+    throw error;
   }
   if (kind === 'worldview') return { kind, text };
   const unwrapped = unwrapCodeFence(text);

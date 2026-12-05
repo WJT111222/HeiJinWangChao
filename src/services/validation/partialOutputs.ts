@@ -1,3 +1,5 @@
+import { jsonCommandReader } from './commandJson';
+import type { JsonRepairOptions } from './jsonSyntax';
 import { dollVariableResult, effectiveDollDraft } from '../../domain/systemFlow/dollCommands';
 import { InvalidClockCandidate, normalizeClockCandidate } from './clockCandidate';
 import { EntityDependencyError } from '../../domain/entityDependencyError';
@@ -57,9 +59,9 @@ function worldUnit(
     invalid: checked.success ? undefined : 'schema' };
 }
 
-export async function parsePartialWorld(text: string, state: GameState, draft: TurnDraft, allowMoments = true) {
+export async function parsePartialWorld(text: string, state: GameState, draft: TurnDraft, allowMoments = true, repair?: JsonRepairOptions) {
   draft = effectiveDollDraft(state, draft);
-  const response = readWorldResponse(text);
+  const response = readWorldResponse(text, repair);
   if (!response) throw new AiError('invalid_output', undefined, { fieldPath: 'worldEnvelope.commandBlock' });
   const { raw, formatWarning } = response;
   const parsed = rawWorldSchema.safeParse(raw);
@@ -219,14 +221,14 @@ function addSceneDependencies(state: GameState, units: UpdateUnit<VariableStatem
   }
 }
 
-export async function parsePartialEntities(text: string, state: GameState, draft: TurnDraft) {
-  const { text: body, contactedNpcIds } = entityEnvelope(text);
-  const batch = await isolateVariableBatch(body, state, draft, 'entities', contactedNpcIds);
+export async function parsePartialEntities(text: string, state: GameState, draft: TurnDraft, repair?: JsonRepairOptions) {
+  const { text: body, contactedNpcIds } = entityEnvelope(text, repair);
+  const batch = await isolateVariableBatch(body, state, draft, 'entities', contactedNpcIds, repair);
   return { ...batch.result, ...cityPlanFor(state, body), contactedNpcIds: batch.contacts };
 }
 
-export function parsePartialVariables(text: string, state: GameState, draft: TurnDraft) {
-  return parseVariableBatch(text, state, draft, 'scene');
+export async function parsePartialVariables(text: string, state: GameState, draft: TurnDraft, repair?: JsonRepairOptions) {
+  return (await isolateVariableBatch(text, state, draft, 'scene', [], repair)).result;
 }
 
 export async function parseVariableBatch(text: string, state: GameState, draft: TurnDraft, phase: 'combined' | 'scene' | readonly string[]) {
@@ -246,10 +248,10 @@ function creationTarget(input: VariableStatement) {
 }
 
 async function isolateVariableBatch(text: string, state: GameState, draft: TurnDraft,
-  phase: 'combined' | 'scene' | 'entities', contacts: readonly string[] = []) {
+  phase: 'combined' | 'scene' | 'entities', contacts: readonly string[] = [], repair?: JsonRepairOptions) {
   const envelope = commandEnvelope(text);
   if (!envelope) throw new AiError('variable_text_syntax', undefined, { variableStep: 'envelope', fieldPath: 'text.block_structure' });
-  const statements = variableStatements(envelope.text);
+  const statements = variableStatements(envelope.text, jsonCommandReader(repair ?? {}));
   if (!statements.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands', fieldPath: `text.${statements.error.code}` });
   const hasLooseBalanceChange = statements.value.some(unit =>
     /^\s*[^\s=]+\s+(?:gameState\.)?economy\.(?:cash|onlineBalance)\s*=/iu.test(unit.text));

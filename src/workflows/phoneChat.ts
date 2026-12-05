@@ -1,3 +1,4 @@
+import { modelJsonOptions } from '../services/ai/modelJsonOptions';
 import { isProtagonistOnly, refersToProtagonistOnly } from '../domain/systemFlow/publicity';
 import { fingerprint } from '../domain/commands';
 import { requireData } from '../domain/common';
@@ -154,7 +155,7 @@ export async function sendPrivateChat(
           },
         });
         if (containsCredential(response.text)) throw new AiError('invalid_output');
-        const result = readModelJson(response.text, ChatReply);
+        const result = readModelJson(response.text, ChatReply, modelJsonOptions(response));
         if (result.kind !== 'valid' || result.data.npcId !== npcId) throw new AiError('invalid_output');
         reply = result.data;
         if (reply.status === 'replied' && containsCredential(reply.text)) throw new AiError('invalid_output');

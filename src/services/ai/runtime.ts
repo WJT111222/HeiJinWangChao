@@ -1,3 +1,4 @@
+import { modelJsonOptions } from './modelJsonOptions';
 import { oracleId } from '../../presets/meowssiah/definition';
 import { usesSpreset } from '../../presets/spreset/definition';
 import { parsePartialEntities } from '../validation/partialOutputs';
@@ -295,6 +296,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   if (continuation) received = append('', merged(received), responseLimits.text);
   stageResponses.update(responseId, { text: received, nativeReasoning: publicReasoning, diagnostics, truncated, ...display(), status: 'received' }, secrets);
   const responseText = merged(response.text);
+  const jsonRepair = modelJsonOptions(response, () => { diagnostics = { ...diagnostics, jsonRepaired: true }; });
   const envelope = (() => {
     if (captured.stage !== 'story') return undefined;
     const { finishReason, terminalEvidence, readerEof, readError } = readFailureDiagnostic(response) ?? {};
@@ -338,13 +340,13 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   }
   const scene = captured.stage === 'variables' ? await parseSceneWithClockRepair(responseText, {
     state: captured.state, draft: captured.draft!, settings: captured.settings, snapshot, client, secrets,
-    signal: options.signal, budgetAvailable: allowClockRepair, generation, originalResponseId: responseId }) : undefined;
-  const result = story ?? scene?.result ?? (captured.stage === 'entities' ? await parsePartialEntities(responseText, captured.state, captured.draft!) : await parsePartialWorld(responseText, captured.state, captured.draft!, captured.settings.phone?.momentsEnabled !== false));
+    signal: options.signal, budgetAvailable: allowClockRepair, generation, originalResponseId: responseId, jsonRepair }) : undefined;
+  const result = story ?? scene?.result ?? (captured.stage === 'entities' ? await parsePartialEntities(responseText, captured.state, captured.draft!, jsonRepair) : await parsePartialWorld(responseText, captured.state, captured.draft!, captured.settings.phone?.momentsEnabled !== false, jsonRepair));
   const notes = envelope ? [...storyNotes, ...envelope.notes] : scene?.notes ?? worldNormalizationNotes.get(result);
   stageResponses.update(responseId, {
     status: 'validated', normalized: JSON.stringify(result, null, 2),
     ...(notes ? { notes } : {}),
-    ...(envelope?.formatting ? { diagnostics: { ...diagnostics, storyFormatting: envelope.formatting } } : {}),
+    diagnostics: envelope?.formatting ? { ...diagnostics, storyFormatting: envelope.formatting } : diagnostics,
   }, secrets);
   return {
     result,

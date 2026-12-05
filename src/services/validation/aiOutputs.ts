@@ -1,3 +1,5 @@
+import { readJsonSyntax } from './embeddedJson';
+import type { JsonRepairOptions } from './jsonSyntax';
 import { effectiveSystemSceneDraft } from '../../domain/systemFlow/sceneCandidate';
 import { dollVariableResult, effectiveDollDraft } from '../../domain/systemFlow/dollCommands';
 import { readWorldResponse } from './worldResponse';
@@ -62,9 +64,9 @@ export async function parseTextVariables(text: string, state: GameState, draft: 
   return validateVariableStatements(ast.value, state, draft, Boolean(envelope.value.description.trim()));
 }
 
-export function entityEnvelope(text: string) {
+export function entityEnvelope(text: string, repair?: JsonRepairOptions) {
   const tag = /^\s*<接触者>([^<]*)<\/接触者>/u.exec(text);
-  const declared = tag ? IdSchema.array().safeParse(json(tag[1])) : undefined;
+  const declared = tag ? IdSchema.array().safeParse(json(tag[1], repair)) : undefined;
   if (declared && !declared.success) throw new AiError('schema_fields');
   return { contactedNpcIds: declared?.data ?? [], text: tag ? text.slice(tag[0].length) : text };
 }
@@ -142,12 +144,10 @@ export async function validateVariableStatements(ast: readonly ParsedVariableCom
     unresolved: hasDescription ? ['模型附带非执行说明；说明未转为命令或存档事实，只有列出的领域命令通过模拟。'] : [] });
 }
 
-function json(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new AiError('invalid_json');
-  }
+function json(text: string, repair?: JsonRepairOptions): unknown {
+  const candidate = readJsonSyntax(text, repair);
+  if (!candidate) throw new AiError('invalid_json');
+  return candidate.value;
 }
 // 只解析结构；叙事规划不属于 StorySchema，也不检查文学步骤的内容质量。
 // 可选项目规划与确定性标签恢复只影响封套解析，原文仍在临时原文视图保留。
@@ -238,9 +238,9 @@ export function parseStoryEnvelope(
 export function parseStory(text: string, mode: 'opening' | 'regular', settings: Settings) {
   return parseStoryEnvelope(text, mode, settings).story;
 }
-export function parseVariables(text: string, state: GameState, draft: TurnDraft) {
+export function parseVariables(text: string, state: GameState, draft: TurnDraft, repair?: JsonRepairOptions) {
   const timeState = state;
-  const raw = json(text);
+  const raw = json(text, repair);
   const checked = VariableResultSchema.safeParse(raw);
   if (!checked.success) throw variableValidationError(checked.error, raw);
   if (checked.data.settlement && checked.data.settlement.accepted !== checked.data.commands.filter(command => command.commandId.startsWith('text-v1:')).length) throw new AiError('candidate_conflict');
@@ -278,11 +278,11 @@ export function validateWorldCandidate(raw: unknown, state: GameState, draft: Tu
     throw worldValidationError(error);
   }
 }
-export function parseWorld(text: string, state: GameState, draft: TurnDraft) {
+export function parseWorld(text: string, state: GameState, draft: TurnDraft, repair?: JsonRepairOptions) {
   draft = effectiveDollDraft(state, draft);
   if (draft.variables?.validation === 'validated')
     revalidateVariables(state, draft);
-  const response = readWorldResponse(text);
+  const response = readWorldResponse(text, repair);
   if (!response) throw worldValidationError(new AiError('invalid_json'));
   const { raw } = response;
   if (raw && typeof raw === 'object' && ('settlement' in raw || 'deferredEvents' in raw))

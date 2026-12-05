@@ -1,3 +1,4 @@
+import { modelJsonOptions } from '../services/ai/modelJsonOptions';
 import { DataError, requireData } from '../domain/common';
 import type { GameState } from '../domain/state';
 import { fingerprint } from '../domain/commands';
@@ -195,8 +196,9 @@ export class MemoryMaintenance {
           observation.received(response.text);
           if (secrets.some((key) => [key, encodeURIComponent(key), JSON.stringify(key).slice(1, -1)].some((value) => response.text.includes(value))))
             throw new AiError('invalid_output');
+          const repair = modelJsonOptions(response, () => observation.jsonRepaired());
           if ('npcId' in batch) {
-            const results = parseNpcSummary(response.text, batch, id);
+            const results = parseNpcSummary(response.text, batch, id, repair);
             if (secrets.some((key) => results.some((result) => result.text.includes(key)))) throw new AiError('invalid_output');
             check(); attempt.saving = true; observation.step = 'save'; input.onPhase?.('saving');
             const saved = await this.repository.saveNpcSummary(batch, results, lineage, attempt.controller.signal);
@@ -204,7 +206,7 @@ export class MemoryMaintenance {
             observation.validated();
             return saved;
           }
-          const result = parseCompression(response.text, batch, id);
+          const result = parseCompression(response.text, batch, id, repair);
           if (secrets.some((key) => result.text.includes(key))) throw new AiError('invalid_output');
           check(); attempt.saving = true; observation.step = 'save'; input.onPhase?.('saving');
           const saved = await this.repository.saveMemoryCompression(batch, result, lineage, attempt.controller.signal);

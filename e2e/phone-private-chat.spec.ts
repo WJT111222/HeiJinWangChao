@@ -573,7 +573,7 @@ test('小黑书手动刷新只发送一条请求，失败保留帖子，重试�
     }));
     const content = call === 2
       ? JSON.stringify([{ title: '字段缺失' }])
-      : '今天的动态。\n```json\n' + JSON.stringify(posts) + '\n```\n以上。';
+      : '今天的动态。\n```json\n' + (call === 3 ? JSON.stringify(posts).replace(/\]$/u, ',]') : JSON.stringify(posts)) + '\n```\n以上。';
     await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content } }] } });
   });
   await page.goto('/#game/phone-fixture');

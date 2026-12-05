@@ -2,7 +2,7 @@ import { extractCommandBlock } from './block';
 import { failure, positionAt, skipWhitespace, variableTextLimits } from './common';
 import type { ParsedVariableCommand, ParseResult } from './common';
 import { parseVariablePath } from './path';
-import { readJsonValue } from './value';
+import { readJsonValue, type CommandValueReader } from './value';
 export { extractCommandBlock } from './block';
 export { parseVariablePath } from './path';
 export { parseJsonValue } from './value';
@@ -11,7 +11,7 @@ export type { JsonValue, ParsedVariableCommand, ParsedVariablePath, ParseError, 
   ParserLimit, PathNode, SourcePosition, SourceSpan, VariableOperation } from './common';
 
 const forbidden = new Set(['splice', 'eval', 'Function', 'function']);
-export function parseVariableText(text: string): ParseResult<ParsedVariableCommand[]> {
+export function parseVariableText(text: string, readValue: CommandValueReader = readJsonValue): ParseResult<ParsedVariableCommand[]> {
   const block = extractCommandBlock(text);
   if (!block.ok) return block;
   const body = block.value.text, base = block.value.source.start.offset;
@@ -56,7 +56,7 @@ export function parseVariableText(text: string): ParseResult<ParsedVariableComma
     const pathText = body.slice(pathStart, equal).trimEnd();
     const path = parseVariablePath(pathText);
     if (!path.ok) return errorAt(path.error.code, pathStart + path.error.position.offset, path.error.limit);
-    const result = readJsonValue(body, equal + 1);
+    const result = readValue(body, equal + 1);
     if (!result.ok) return errorAt(result.error.code, result.error.position.offset, result.error.limit);
     const { value, endOffset } = result.value;
     if (op === 'add' && typeof value !== 'number') return errorAt('add_number', result.value.startOffset);

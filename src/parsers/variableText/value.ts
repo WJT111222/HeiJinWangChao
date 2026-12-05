@@ -1,7 +1,7 @@
 import { failure, inputFailure, skipWhitespace, variableTextLimits } from './common';
 import type { JsonValue, ParseResult } from './common';
 interface ReadValue { value: JsonValue; startOffset: number; endOffset: number }
-function finiteJson(value: JsonValue): boolean {
+export function finiteJson(value: JsonValue): boolean {
   const queue: JsonValue[] = [value];
   while (queue.length) {
     const entry = queue.pop();
@@ -53,3 +53,5 @@ export function parseJsonValue(text: string): ParseResult<JsonValue> {
   if (skipWhitespace(text, result.value.endOffset) !== text.length) return failure('json_value', text, result.value.endOffset);
   return { ok: true, value: result.value.value };
 }
+
+export type CommandValueReader = (text: string, offset: number, observe?: boolean) => ReturnType<typeof readJsonValue>;

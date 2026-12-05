@@ -28,7 +28,7 @@ export const retryStops = [
 ] as const;
 const storyTagNames = ['thinking', '正文', '短期记忆', '变量规划', '行动选项'] as const;
 const token = /^[A-Za-z0-9_.:-]{1,64}$/;
-const finishToken = /^(?:stop|end_turn|stop_sequence|eos|eos_token|length|max_tokens|content_filter|sensitive|safety|refusal|prohibited_content|blocklist|spii|recitation|image_safety|tool_calls|tool_use|unrecognized)$/;
+const finishToken = /^(?:stop|end_turn|stop_sequence|eos|eos_token|length|output_limit|max_tokens|content_filter|sensitive|safety|refusal|prohibited_content|blocklist|spii|recitation|image_safety|tool_calls|tool_use|unrecognized)$/;
 const classByToken: Record<string, (typeof upstreamClasses)[number]> = {
   overloaded: 'overload', overloaded_error: 'overload', over_capacity: 'overload', server_overloaded: 'overload',
   rate_limit: 'rate_limit', rate_limit_exceeded: 'rate_limit', rate_limit_error: 'rate_limit', too_many_requests: 'rate_limit',
@@ -103,6 +103,7 @@ export const failureDiagnosticSchema = z.strictObject({
   elapsedMs: count.optional(),
   bytes: count.optional(),
   finishReason: z.string().regex(finishToken).optional(),
+  jsonRepaired: z.literal(true).optional(),
   contentChars: count.optional(),
   reasoningChars: count.optional(),
   extractedChars: count.optional(),

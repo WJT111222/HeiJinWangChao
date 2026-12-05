@@ -1,3 +1,4 @@
+import type { JsonRepairOptions } from '../validation/jsonSyntax';
 import { z } from 'zod';
 import { SystemDraftConfigSchema, type SystemConfig } from '../../domain/systemFlow/schema';
 import { customStatIds, newCustomStat } from '../../domain/systemFlow/configEditing';
@@ -53,8 +54,8 @@ function applyStatEdits(config: SystemConfig, patches: z.infer<typeof statPatch>
   return stats;
 }
 
-export function applySystemCompletion(text: string, config: SystemConfig): SystemConfig {
-  const read = readModelJson(text, fields);
+export function applySystemCompletion(text: string, config: SystemConfig, repair?: JsonRepairOptions): SystemConfig {
+  const read = readModelJson(text, fields, repair);
   if (read.kind !== 'valid' || !Object.keys(read.data).length) throw new AiError('invalid_output');
   const { stats, pointSources, specialFeatures, taskRules, rewardCaps, ...words } = read.data;
   const templateSources = createSystemConfig(config.templateId).pointSources;
