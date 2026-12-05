@@ -33,6 +33,7 @@ const StageSchema = z.enum(['entities', 'variables', 'world']);
 const RequestedStagesSchema = z.array(StageSchema).refine((stages) => new Set(stages).size === stages.length, '补算阶段重复');
 export type DraftStage = z.infer<typeof StageSchema>;
 export const candidateStages = StageSchema.options;
+export const workflowStages = ['story', ...candidateStages] as const;
 export const stageSwitch = { entities: 'useEntityStage', variables: 'useVariableStage', world: 'useWorldStage' } as const;
 const candidateStatus = z.enum(['pending', 'preview', 'ready', 'failed', 'skipped']);
 const candidateFields = {

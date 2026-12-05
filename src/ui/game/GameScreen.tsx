@@ -55,7 +55,7 @@ import { StoryStreamReading } from './StoryStreamReading';
 import { needsOpeningStoryReroll, openingTimeUnresolved, openingTimeSelection } from '../../domain/openingTime';
 import { storyRuleNames } from '../../domain/storyDiagnostics';
 import { openingSettlementIssue } from '../../services/validation/turnCommit';
-import { configureTurnStages } from '../../domain/drafts';
+import { configureTurnStages, stageSwitch, workflowStages } from '../../domain/drafts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import type { GameState } from '../../domain/state';
@@ -572,7 +572,7 @@ export function GameScreen({
   // Old suggestions are references until the existing binding/commit rules allow an action.
   const referenceOptions = Boolean(suggestions?.previous && !canCommit && !awaitingAction && !rebindAction);
   const workflowError = error || entities.error || variables.error || world.error || automatic.error || submitError;
-  const failedStage = (['story', 'entities', 'variables', 'world'] as const).some((stage) => draft?.stageStatus[stage] === 'failed');
+  const failedStage = workflowStages.some((stage) => draft?.stageStatus[stage] === 'failed');
   // 仅用于入口展示，与 TurnCoordinator 的 needed 条件保持一致；实际执行仍由协调器重验。
   const storyNeeded = !draft?.story || draft.stageStatus.story !== 'ready';
   const entitiesNeeded = settings.runtime.useEntityStage && (storyNeeded || !draft?.entities);
@@ -634,7 +634,7 @@ export function GameScreen({
   const currentFailure = latestResult && latestResult.kind !== 'completed' ? latestResult : undefined;
   const hasWorkflowError = Boolean(failedStage || (workflowError && (!latestResult || currentFailure)));
   const errorStage = currentFailure?.stage
-    ?? (['story', 'entities', 'variables', 'world'] as const).find((stage) => draft?.stageStatus[stage] === 'failed')
+    ?? workflowStages.find((stage) => draft?.stageStatus[stage] === 'failed')
     ?? (error ? 'story' : entities.error ? 'entities' : variables.error ? 'variables' : world.error ? 'world' : undefined);
   const errorLabel = errorStage && errorStage in stageLabels ? stageLabels[errorStage as keyof typeof stageLabels]
     : errorStage === 'commit' ? '结算' : '';
@@ -660,18 +660,19 @@ export function GameScreen({
   const draftScene = state.openingTimePending
     ? openingTime ? { worldClock: openingTime.startAt, locationId: state.protagonist.locationId } : undefined
     : { worldClock: state.worldClock, locationId: state.protagonist.locationId };
-  const progressSteps = (['story', 'entities', 'variables', 'world'] as const).map((stage, i) => {
+  const progressStageSettings = busy && draft ? draft : settings.runtime;
+  const progressSteps = workflowStages.map((stage) => {
     const status = draft?.stageStatus[stage];
     const auto = automatic.progress?.stage === stage ? automatic.progress : undefined;
     const skipped = automatic.outcome?.draft.draftRevision === draft?.draftRevision && automatic.outcome?.skipped.includes(stage);
-    const enabled = stage === 'story' || (busy && draft ? stage === 'entities' ? draft.useEntityStage : stage === 'variables' ? draft.useVariableStage : draft.useWorldStage : stage === 'entities' ? settings.runtime.useEntityStage : stage === 'variables' ? settings.runtime.useVariableStage : settings.runtime.useWorldStage);
+    const enabled = stage === 'story' || progressStageSettings[stageSwitch[stage]];
     const text = !enabled ? '已跳过' : awaitingAction ? '已结算'
       : auto ? auto.phase === 'saving' ? '保存中' : auto.phase === 'retrying' ? `重试 ${auto.retry?.count ?? ''}/${auto.retry?.max ?? ''}` : '生成中'
       : activeStage === stage ? activePhase === 'saving' ? '保存中' : activePhase === 'retrying' ? `重试 ${retryNotice?.count ?? ''}/${retryNotice?.max ?? ''}` : '生成中'
       : skipped || status === 'skipped' ? '已跳过'
       : status === 'failed' || errorStage === stage && hasWorkflowError ? '失败 · 可重试'
       : status === 'preview' ? '仅预览' : status === 'ready' ? '已完成' : '待生成';
-    return { stage, name: ['正文', '人物与实体', '主角与现场', '场外与网络'][i], text,
+    return { stage, name: stageLabels[stage], text,
       visual: !enabled ? 'off' : awaitingAction ? 'done' : auto || activeStage === stage ? 'run' : text === '失败 · 可重试' ? 'fail' : status === 'ready' ? 'done' : 'idle' };
   });
   const worldNavigation = <aside className="world-sidebar" aria-label="世界资料">
