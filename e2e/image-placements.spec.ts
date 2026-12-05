@@ -253,8 +253,9 @@ test('人物、居家与业务资料仅展示选图，退出家庭后可从图�
     await bag.getByRole('button', { name: '关闭资料界面', exact: true }).click();
   const economy = await openEconomy(page);
   if (isMobile) await economy.getByRole('button', { name: /^资产 \d/ }).click();
-  await expect(economy.locator('[data-asset-id="car"] .thumb-vehicle button')).toBeVisible();
-  await economy.locator('.thumb-vehicle').scrollIntoViewIfNeeded();
+  const vehicle = economy.locator('[data-asset-id="car"] .thumb-vehicle');
+  await vehicle.scrollIntoViewIfNeeded();
+  await expect(vehicle.getByRole('button')).toBeVisible();
   await page.screenshot({ path: prefix + 'vehicle.png' });
   await page.keyboard.press('Escape');
   await page.evaluate(async () => {

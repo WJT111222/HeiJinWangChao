@@ -48,7 +48,8 @@ test('UI-2：真实 React 双端截图、五视口对齐与 HTML 对照', async 
     if(width>900){
       const reader=(await page.locator('.reader-heading').boundingBox())!, composer=(await page.locator('.composer-action-row').boundingBox())!;
       expect(Math.abs(reader.x-composer.x)).toBeLessThan(2);expect(Math.abs(reader.width-composer.width)).toBeLessThan(2);
-      expect(reader.width).toBeLessThanOrEqual(1120);
+      // Match the reader width in whole CSS pixels across fractional sidebar tracks.
+      expect(Math.round(reader.width)).toBeLessThanOrEqual(1120);
       await expect(page.locator('.bar')).toBeVisible();await expect(page.locator('.status-wear dd')).toHaveCount(7);
       measures.push({width,height,reader,composer});
     } else {

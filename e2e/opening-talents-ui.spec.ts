@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { talentDefinitions } from '../src/domain/protagonist/talents';
 import { showCreationReview, mobileCreation } from './helpers/creation';
+import { loadGameReader } from './helpers/gameReader';
 
 const evidence = process.env.TALENT_UI_EVIDENCE ?? 'test-results/opening-talents-ui';
 const picker = (page: Page) => page.getByRole('group', { name: '开局天赋（可选）', exact: true });
@@ -220,13 +221,15 @@ test('日夜正式人物档案：全文、对比度、展开关闭与 Repository
       const path = '/src/ui/settings/model.ts', { defaultSettings, settingsKey } = await import(path), settings = defaultSettings();
       settings.display.appearance = appearance; localStorage.setItem(settingsKey, JSON.stringify(settings));
     }, appearance);
-    await page.goto('/#game/save-a'); await page.reload(); await expect(page.getByTestId('story-reader')).toBeVisible();
+    await loadGameReader(page, () => page.goto(`/?fixture=talent-${appearance}#game/save-a`));
     await expect(page.locator('html')).toHaveAttribute('data-appearance', appearance);
     const before = await raw(page), panel = await archive(page);
     const block = profile(page); await expect(block).toContainText('绝命赌徒'); await block.locator('summary').click();
     for (const [index, field] of (['introduction', 'longTermImpact', 'mechanism', 'boundary'] as const).entries()) {
       await expect(block.locator('dd').nth(index)).toHaveText(talentDefinitions[7][field]);
     }
+    // Measure the painted card after the desktop archive's entrance fade.
+    await expect(panel).toHaveCSS('opacity', '1');
     for (const target of [block.locator('h3'), block.locator('dd').first(), block.locator('dt').first(), block.locator('summary'), block.locator('.talent-readonly')]) {
       const value = await contrast(target); expect(value.ratio).toBeGreaterThanOrEqual(4.5);
       await info.attach(`profile-contrast-${appearance}`, { body: JSON.stringify(value), contentType: 'application/json' });

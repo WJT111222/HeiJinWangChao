@@ -289,9 +289,15 @@ test('工作流默认一行且无外置工具与冗余说明，展开保留入�
   const before = await seed(page), workflow = page.getByRole('region', { name: '四阶段工作流', exact: true });
   const disclosure = page.locator('.workflow-disclosure'), summary = workflowSummary(page);
   await expect(disclosure).not.toHaveAttribute('open'); await expect(summary).toContainText('详情');
-  expect((await workflow.boundingBox())!.height).toBeLessThanOrEqual(44);
-  // PC 收起条：四段进度（可点击、可 Tab 聚焦，直达对应阶段）+ 详情按钮。
-  await expect(workflow.locator('button:visible')).toHaveCount(info.project.name === 'desktop' ? 5 : 1);
+  const instructions = summary.getByRole('button', { name: '长期指令', exact: true });
+  await expect(instructions).toBeVisible();
+  // 长期指令与详情同排。桌面另外保留四段的独立按钮。
+  await expect(workflow.locator('button:visible')).toHaveCount(info.project.name === 'desktop' ? 6 : 2);
+  const controls = await Promise.all([workflowTrigger(page).boundingBox(), instructions.boundingBox()]);
+  expect(controls[0]!.x + controls[0]!.width).toBeLessThanOrEqual(controls[1]!.x);
+  const centerY = (box: NonNullable<typeof controls[number]>) => box.y + box.height / 2;
+  expect(centerY(controls[0]!)).toBeCloseTo(centerY(controls[1]!), 0);
+  expect((await workflow.boundingBox())!.height).toBeLessThanOrEqual(48);
   await expect(page.locator('.composer-tools > .stage-responses, .composer-tools > .runtime-log')).toHaveCount(0);
   for (const text of ['三阶段校验完成后自动原子结算', '自动执行会保留已完成阶段', '高级手动操作：', '手动启动新尝试；', '保留正文及合法变量；', '仅保存后续尝试偏好'])
     await expect(page.getByText(text, { exact: false })).toHaveCount(0);

@@ -563,12 +563,24 @@ test('已保存的写作开关再次编辑时提示尚未保存', async ({ page 
 
 for (const [index, item] of promptSwitches.entries()) {
   test(`四开关取消旧组装：${item.id} 使旧预览失效，迟到成功不能覆盖新任务`, async ({ page }) => {
-    // Observe completion of the real assembler in this test only; production stays unchanged.
+    // Pause the real assembler after the settings and save snapshot have been captured.
     await page.route('**/src/prompts/preview.ts', async route => {
       const response = await route.fetch();
       const source = await response.text();
       expect(source).toContain('async function buildStagePreviews(');
-      await route.fulfill({ response, body: source.replace('async function buildStagePreviews(', 'async function buildStagePreviewsForTest(') + '\nexport async function buildStagePreviews(...args) { try { return await buildStagePreviewsForTest(...args); } finally { window.__pr124Builds = (window.__pr124Builds || 0) + 1; } }' });
+      await route.fulfill({
+        response,
+        body: source.replace('async function buildStagePreviews(', 'async function buildStagePreviewsForTest(') + `
+export async function buildStagePreviews(...args) {
+  if (args[0].domains && window.__pr124Gates) {
+    await new Promise(resolve => window.__pr124Gates.push(resolve));
+  }
+  try { return await buildStagePreviewsForTest(...args); }
+  finally {
+    if (args[0].domains) window.__pr124Builds = (window.__pr124Builds || 0) + 1;
+  }
+}`,
+      });
     });
     await page.route('https://**', route => route.abort());
     const before = await seed(page);
@@ -579,22 +591,12 @@ for (const [index, item] of promptSwitches.entries()) {
     await assemble.click();
     await expect(page.getByText('已按此配置组装预览，尚未发送。', { exact: true })).toBeVisible();
     if (!index) await screenshot(page, 'advanced');
-    await page.evaluate(async () => {
-      const path = '/src/services/storage/saveRepository.ts';
-      const { SaveRepository } = await import(path);
-      const target = window as unknown as { __pr124Loads: Array<() => void>; __pr124Restore: () => void };
-      target.__pr124Loads = [];
-      const original = SaveRepository.prototype.load;
-      target.__pr124Restore = () => { SaveRepository.prototype.load = original; };
-      SaveRepository.prototype.load = async function (id: string) {
-        const value = await original.call(this, id);
-        await new Promise<void>(resolve => target.__pr124Loads.push(resolve));
-        return value;
-      };
-    });
+    await page.evaluate(() => Reflect.set(window, '__pr124Gates', []));
+    const queued = () => page.evaluate(() => (window as unknown as { __pr124Gates: Array<() => void> }).__pr124Gates.length);
+    const complete = () => page.evaluate(() => (window as unknown as { __pr124Gates: Array<() => void> }).__pr124Gates.shift()!());
     await assemble.click();
     await expect(page.getByRole('button', { name: '组装中…', exact: true })).toBeDisabled();
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __pr124Loads: unknown[] }).__pr124Loads.length)).toBe(1);
+    await expect.poll(queued).toBe(1);
     await backToList(page);
     const row = page.locator(`[data-prompt-id="${item.id}"]`);
     if (index % 2) {
@@ -609,18 +611,17 @@ for (const [index, item] of promptSwitches.entries()) {
     await expect(page.getByRole('button', { name: '主动查看完整内部上下文' })).toHaveCount(0);
     if (!index) await screenshot(page, 'preview-invalidated');
     await assemble.click();
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __pr124Loads: unknown[] }).__pr124Loads.length)).toBe(2);
+    await expect.poll(queued).toBe(2);
     // Finish the superseded job first, while the current job remains blocked.
-    await page.evaluate(() => (window as unknown as { __pr124Loads: Array<() => void> }).__pr124Loads.shift()!());
+    await complete();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __pr124Builds: number }).__pr124Builds)).toBe(2);
     await expect(page.getByRole('button', { name: '组装中…', exact: true })).toBeDisabled();
     await expect(page.getByText('已按此配置组装预览，尚未发送。', { exact: true })).toHaveCount(0);
-    await page.evaluate(() => (window as unknown as { __pr124Loads: Array<() => void> }).__pr124Loads.shift()!());
+    await complete();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __pr124Builds: number }).__pr124Builds)).toBe(3);
     await expect(page.getByText('已按此配置组装预览，尚未发送。', { exact: true })).toBeVisible();
     await expect(page.locator(`[data-module-id="${item.id}"]`)).toHaveCount(0);
     await expect(page.getByLabel('完整内部上下文', { exact: true })).toHaveCount(0);
-    await page.evaluate(() => (window as unknown as { __pr124Restore: () => void }).__pr124Restore());
     expect(await readFormal(page)).toBe(before);
   });
 }

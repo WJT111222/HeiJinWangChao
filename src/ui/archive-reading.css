@@ -222,7 +222,7 @@
 
  .app-shell-game .city-night .archive .ev-file-hd .row {padding-right:6rem;}
 
- .app-shell-game .city-night .archive .case-stamp {--c:var(--info);overflow:hidden;overflow-wrap:anywhere;}
+ .app-shell-game .city-night .archive .case-stamp {--c:var(--info);right:.65rem;overflow:hidden;overflow-wrap:anywhere;}
 
  .app-shell-game .city-night .archive .case-stamp.blocked,.app-shell-game .city-night .archive .case-stamp.failure {--c:var(--neg);}
 

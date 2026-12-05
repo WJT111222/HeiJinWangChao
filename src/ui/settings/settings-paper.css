@@ -153,6 +153,7 @@
 @media(min-width:901px) and (max-width:1199px){
  .app-shell .settings-paper[data-tone=paper] .settings-layout {grid-template-columns:10.5rem minmax(0,1fr);}
  .app-shell .settings-paper[data-tone=paper] .settings-content {padding:1.1rem .9rem 0;}
+ .app-shell .settings-paper[data-tone=paper] :is(.ai-save-bar,.local-save-bar,.memory-save-bar) {margin-inline:-.9rem;}
  .app-shell .settings-paper[data-tone=paper] .settings-fields>label:not(.toggle),.app-shell .settings-paper[data-tone=paper] .form-grid>label {grid-template-columns:minmax(0,1fr);gap:.5rem;}
  .app-shell .settings-paper[data-tone=paper] .settings-content .ai-route {grid-template-columns:minmax(0,1fr);}
  .app-shell .settings-paper[data-tone=paper] .ai-route>strong,.app-shell .settings-paper[data-tone=paper] .ai-route>.themed-select,.app-shell .settings-paper[data-tone=paper] .ai-route>.model-picker,.app-shell .settings-paper[data-tone=paper] .ai-route>.toggle,.app-shell .settings-paper[data-tone=paper] .ai-route>.field-hint {grid-column:1;grid-row:auto;}
