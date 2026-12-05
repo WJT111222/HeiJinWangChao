@@ -44,7 +44,7 @@ import { mergeResponseDiagnostics } from './responseContent';
 import type { RawResponseObservation, ResponseDiagnostics } from './responseContent';
 import { continuationInstruction, mergeContinuation, trimIncompleteTag } from '../../domain/storyContinuation';
 import type { StoryFailureText } from '../../domain/storyContinuation';
-import { splitLeadingThink } from './compat';
+import { normalTextFinish, splitLeadingThink } from './compat';
 
 /** 正文续写：已写出的截断原文（已隐藏凭证）。只用于正文阶段。 */
 export interface StageRequestOptions extends Omit<RequestOptions, 'tavernType' | 'playerWorldbook'> { candidateFailure?: unknown; allowClockRepair?: boolean; frozenStoryChannel?: RequestSnapshot; presetSelection?: AssistantSelection; continuation?: { partial: string; consent?: LegacyContinuationConsent } }
@@ -302,13 +302,16 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     const { finishReason, terminalEvidence, readerEof, readError } = readFailureDiagnostic(response) ?? {};
     const eofWithoutFinish = !finishReason && (terminalEvidence === 'eof' || (!terminalEvidence && readerEof));
     // false：明确截断，关闭封套恢复。true：stop 加完整 [DONE] 帧，可补末段。
-    // undefined：保留原有段间闭合和 #149 双正文标签恢复，包括正常 stop 后的 EOF。
+    // 非 [DONE] 的正常结束也可按完整的顶层块边界恢复。既有恢复仍区分尾帧证据。
     let completeTransport: boolean | undefined;
-    if (response.outputLimited || finishReason === 'length' || finishReason === 'content_filter' || readError || eofWithoutFinish)
+    if (response.outputLimited || ['length', 'output_limit', 'max_tokens', 'content_filter'].includes(finishReason ?? '') || readError || eofWithoutFinish)
       completeTransport = false;
     else if (finishReason === 'stop' && terminalEvidence === 'done')
       completeTransport = true;
-    try { return parseStoryEnvelope(responseText, captured.mode, captured.settings, writing?.source === 'native' ? writing.min : null, completeTransport, captured.state.openingTimePending); }
+    try {
+      return parseStoryEnvelope(responseText, captured.mode, captured.settings, writing?.source === 'native' ? writing.min : null,
+        completeTransport, captured.state.openingTimePending, normalTextFinish(finishReason));
+    }
     catch (error) {
       // Genuine missing tail/body retains the established partial/continuation path.
       // Complete but invalid content keeps its precise strict validation error.
@@ -440,8 +443,9 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       if (Object.keys(patch).length) attachFailureDiagnostic(failure, patch, requestSecrets);
       if (reasoningText) attachFailureDiagnostic(failure, { reasoningTags: reasoningTagPresence(reasoningText) }, requestSecrets);
       const formatting = readFailureDiagnostic(failure);
-      if (formatting?.recovery || formatting?.removedActionLines !== undefined)
-        diagnostics = { ...diagnostics, storyFormatting: { recovery: formatting.recovery, removedActionLines: formatting.removedActionLines } };
+      if (formatting?.recovery || formatting?.storyEnvelope || formatting?.removedActionLines !== undefined)
+        diagnostics = { ...diagnostics, storyFormatting: { recovery: formatting.recovery,
+          storyEnvelope: formatting.storyEnvelope, removedActionLines: formatting.removedActionLines } };
     }
     stageResponses.update(responseId, { status: 'failed',
       ...(captured.stage === 'story' ? { failureLayer: storyLayer } : {}),

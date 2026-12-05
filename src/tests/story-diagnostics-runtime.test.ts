@@ -10,7 +10,8 @@ import { StoryStage, storyError } from '../workflows/storyStage';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { AiClient } from '../services/ai/client';
 import { readFailureDiagnostic, type FailureDiagnostic } from '../services/ai/failureDiagnostic';
-import { deepSeekUntagged, recoveryNarrative, recoveryTail } from './fixtures/storyRecovery';
+import { deepSeekUntagged, recoveryActions, recoveryNarrative, recoveryTail } from './fixtures/storyRecovery';
+import { playerUnclosedReply } from './fixtures/storyUnclosedPlayerReply';
 import { runStageRequest } from '../services/ai/runtime';
 import * as runtime from '../services/ai/runtime';
 import { stageResponses } from '../services/ai/stageResponses';
@@ -296,9 +297,11 @@ describe('正文封套按原始渠道的结束方式恢复', () => {
       text: middle, diagnostics: { storyFormatting: { recovery: { rule: 'unclosed_tags', succeeded: true } } },
     });
   });
-  it.each(channels)('$label 末段缺闭合时拒绝补全', async ({ protocol, response, evidence, stream }) => {
-    await expect(request(protocol, response(missingTail), evidence, stream)).rejects.toMatchObject({
-      code: 'invalid_output', details: { storyRule: 'tag_unclosed', storyTag: '行动选项' },
+  it.each(channels)('$label 明确正常结束时可补末段闭合', async ({ protocol, response, evidence, stream }) => {
+    const output = await request(protocol, response(missingTail), evidence, stream);
+    expect(output.result).toMatchObject({ narrative: recoveryNarrative, actionOptions: recoveryActions });
+    expect(stageResponses.getSnapshot()[0]).toMatchObject({
+      text: missingTail, diagnostics: { storyFormatting: { recovery: { rule: 'unclosed_blocks', succeeded: true } } },
     });
   });
   it('Gemini STOP 后 EOF 恢复 #149 双正文标签缺失', async () => {
@@ -307,8 +310,8 @@ describe('正文封套按原始渠道的结束方式恢复', () => {
     expect(output.result).toMatchObject({ narrative: recoveryNarrative });
     expect(stageResponses.getSnapshot()[0]).toMatchObject({ status: 'validated', text: deepSeekUntagged });
   });
-  it('length 时段间缺闭合仍走截断路径', async () => {
-    await expect(request('openai', sse(openai(middle, 'length') + 'data: [DONE]\n\n'), { finishReason: 'length' })).rejects.toMatchObject({ code: 'output_limit' });
+  it.each([['段间缺闭合', middle], ['玩家四块未闭合', playerUnclosedReply]])('length 时%s仍走截断路径', async (_shape, raw) => {
+    await expect(request('openai', sse(openai(raw, 'length') + 'data: [DONE]\n\n'), { finishReason: 'length' })).rejects.toMatchObject({ code: 'output_limit' });
     expect(stageResponses.getSnapshot()[0].diagnostics?.storyFormatting?.recovery?.succeeded).not.toBe(true);
   });
   it('无结束原因就 EOF，客户端报告中断，正文不执行恢复', async () => {

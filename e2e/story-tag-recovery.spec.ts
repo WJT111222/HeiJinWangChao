@@ -3,6 +3,7 @@ import type { Server, ServerResponse } from 'node:http';
 import { test, expect } from './helpers/test';
 import type { Page, TestInfo } from '@playwright/test';
 import { deepSeekUntagged, recoveryPlanning, recoveryTransition, recoveryNarrative, recoverySummary, recoveryGuide, recoveryActions, recoveryTail, inlineRecoveryOutput, inlineRecoveryNarrative, inlineRecoveryTransition, missingNarrativeCloseOutput } from '../src/tests/fixtures/storyRecovery';
+import { playerActions, playerNarrative, playerPreface, playerSummary, playerUnclosedReply } from '../src/tests/fixtures/storyUnclosedPlayerReply';
 import { closeWorkflowSheet, openGameTools, openStageRaw, openWorkflowStage, workflowTrigger, openTurnTools } from './helpers/gameLayout';
 
 let server: Server, response: ServerResponse | undefined, baseUrl: string, calls: number;
@@ -298,5 +299,32 @@ test('DeepSeek 正常结束的正文尾标签补全，行动选项去掉占位�
   expect(JSON.parse(report!)).toMatchObject({
     storyFormatting: { removedActionLines: 1, recovery: { rule: 'unclosed_tags', succeeded: true } },
   });
+  expect(await stored(page)).toEqual(saved);
+});
+
+test('玩家回包缺失四处闭合标签，原文保留且未标记规划不进入阅读区', { tag: '@core' }, async ({ page }, info) => {
+  const before = await seed(page, 120, 1200);
+  await start(page);
+  const reader = page.getByTestId('story-reader');
+  send(playerPreface);
+  await expect(reader).not.toContainText('一 承接与现场');
+  send(playerUnclosedReply.slice(playerPreface.length));
+  finish('');
+
+  await expect.poll(async () => (await stored(page)).draft?.story?.actionOptions).toEqual(playerActions);
+  const saved = await stored(page);
+  expect(saved.state).toEqual(before.state);
+  expect(saved.draft?.story).toMatchObject({ narrative: playerNarrative, summary: playerSummary });
+  await expect(reader).toContainText('雨丝被风卷着飘进来几滴');
+  await expect(reader).not.toContainText('一 承接与现场');
+  await expect(reader).not.toContainText(playerSummary);
+  const { panel } = await raw(page, playerUnclosedReply, info, 'unclosed-player-reply-raw');
+  await panel.getByText('本次正文响应诊断', { exact: true }).click();
+  expect(JSON.parse((await panel.locator('pre').textContent())!)).toMatchObject({
+    storyValidated: true, candidateSaved: true,
+    storyFormatting: { storyEnvelope: ['untagged_preface', 'unclosed_blocks'],
+      recovery: { rule: 'unclosed_blocks', succeeded: true } },
+  });
+  await page.reload();
   expect(await stored(page)).toEqual(saved);
 });

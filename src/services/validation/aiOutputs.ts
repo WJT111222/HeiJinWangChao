@@ -3,15 +3,14 @@ import type { JsonRepairOptions } from './jsonSyntax';
 import { effectiveSystemSceneDraft } from '../../domain/systemFlow/sceneCandidate';
 import { dollVariableResult, effectiveDollDraft } from '../../domain/systemFlow/dollCommands';
 import { readWorldResponse } from './worldResponse';
-import { unwrapCodeFence } from './codeFence';
 import { checkEntityCommands, effectiveEntityCandidate } from '../../domain/entityCandidate';
 import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { CommandDataError, DataError, IdSchema } from '../../domain/common';
 import { commandsForPhase } from '../../domain/stageCommands';
 import { hasVisibleNarrative, narrativeCharacterCount, storyActionOptionRange } from '../../domain/storyContent';
 import { storySceneAuthority, validateNarrationClock } from '../../domain/events/narration';
-import { nestedStoryTag, storyEnvelopeDiagnostic, storySchemaError } from './storyDiagnostics';
-import { recoverStoryEnvelope, repairUnclosedTags } from './storyEnvelopeRecovery';
+import { storyEnvelopeDiagnostic, storySchemaError } from './storyDiagnostics';
+import { splitStoryEnvelope } from './storyEnvelopeRecovery';
 import { attachFailureDiagnostic, scanStoryTags } from '../ai/failureDiagnostic';
 import type { FailureDiagnostic } from '../ai/failureDiagnostic';
 import { discardedOpeningTimeReason, parseStoryGuide } from './storyGuide';
@@ -154,57 +153,46 @@ function json(text: string, repair?: JsonRepairOptions): unknown {
 export function parseStoryEnvelope(
   text: string, mode: 'opening' | 'regular', settings: Settings,
   minimum: number | null = settings.prompts.minNarrativeChars, completeTransport?: boolean, openingTimePending = false,
+  normalFinish = completeTransport === true,
 ) {
   const actions = settings.prompts.actionOptions;
-  const pattern = actions
-    ? /^\s*(?:<thinking>([\s\S]*?)<\/thinking>\s*)?<正文>([\s\S]*?)<\/正文>\s*<短期记忆>([\s\S]*?)<\/短期记忆>\s*(?:<变量规划>([\s\S]*?)<\/变量规划>)?\s*(?:<行动选项>([\s\S]*?)<\/行动选项>\s*)?$/
-    : /^\s*(?:<thinking>([\s\S]*?)<\/thinking>\s*)?<正文>([\s\S]*?)<\/正文>\s*<短期记忆>([\s\S]*?)<\/短期记忆>\s*(?:<变量规划>([\s\S]*?)<\/变量规划>)?\s*$/;
-  // 顺序：严格解析（含 #149 的双正文标签缺失恢复）→ 漏写闭合标签的确定性补全；诊断仍基于原始输出。
-  const source = unwrapCodeFence(text);
-  const recovered = completeTransport === false ? undefined : recoverStoryEnvelope(source, actions);
-  const primary = (recovered ?? source).match(pattern);
-  const repaired = primary ? undefined : repairUnclosedTags(source, actions, completeTransport);
-  const repairedMatch = repaired?.match(pattern);
-  const envelope = primary ?? repairedMatch;
-  const strict = source.match(pattern);
-  const strictMatched = strict !== null;
-  const recoverMatched = recovered !== undefined && primary !== null;
-  const repairMatched = repairedMatch != null;
-  let rule: NonNullable<FailureDiagnostic['recovery']>['rule'];
-  let reason: NonNullable<FailureDiagnostic['recovery']>['reason'];
-  if (strictMatched) reason = 'not_needed';
-  else if (recoverMatched) rule = 'missing_body_delimiters';
-  else if (repairMatched) rule = 'unclosed_tags';
-  else if (recovered !== undefined || repaired !== undefined) {
-    reason = 'rule_mismatch';
-    rule = recovered !== undefined ? 'missing_body_delimiters' : 'unclosed_tags';
-  } else reason = 'not_applicable';
-  const recovery = {
-    attempted: !strictMatched, ...(rule ? { rule } : {}), succeeded: !strictMatched && Boolean(envelope), ...(reason ? { reason } : {}),
+  const { envelope, diagnostic } = splitStoryEnvelope(text, actions, completeTransport, normalFinish);
+  const storyEnvelope = envelope?.storyEnvelope ?? [];
+  const missingBody = storyEnvelope.includes('missing_body_delimiters');
+  const unclosed = storyEnvelope.includes('unclosed_blocks');
+  const expandedClosing = unclosed && !missingBody && (storyEnvelope.includes('untagged_preface') ||
+    (envelope?.tailUnclosed && completeTransport !== true));
+  const rule = missingBody ? 'missing_body_delimiters' as const
+    : unclosed ? (expandedClosing ? 'unclosed_blocks' as const : 'unclosed_tags' as const) : undefined;
+  const attempted = !envelope || storyEnvelope.some(treatment => treatment !== 'code_fence');
+  const recovery: NonNullable<FailureDiagnostic['recovery']> = {
+    attempted, succeeded: attempted && Boolean(envelope), ...(rule ? { rule }
+      : !attempted ? { reason: 'not_needed' } : !envelope ? { reason: 'not_applicable' } : {}),
   };
   let removedActionLines = 0;
   function fail(error: AiError): never {
-    attachFailureDiagnostic(error, { ...(removedActionLines ? { removedActionLines } : {}), phase: 'story_validation', storyTags: scanStoryTags(text), parseInputChars: text.length, recovery });
+    attachFailureDiagnostic(error, { ...(removedActionLines ? { removedActionLines } : {}),
+      ...(storyEnvelope.length ? { storyEnvelope } : {}), phase: 'story_validation',
+      storyTags: scanStoryTags(text), parseInputChars: text.length, recovery });
     throw error;
   }
-  if (!envelope) fail(new AiError('invalid_output', undefined, storyEnvelopeDiagnostic(text, actions)));
-  const nested = envelope.slice(1).filter((part): part is string => part !== undefined).map(nestedStoryTag).find(Boolean);
-  if (nested) fail(new AiError('invalid_output', undefined, { storyRule: 'tag_nested', storyTag: nested }));
-  const planning = envelope[1]?.trim() ?? '';
-  const narrative = envelope[2].trim();
-  const summary = envelope[3].trim();
+  if (!envelope) fail(new AiError('invalid_output', undefined, diagnostic ?? storyEnvelopeDiagnostic(text, actions)));
+  const { blocks } = envelope;
+  const planning = blocks.thinking?.trim() ?? '';
+  const narrative = blocks['正文']?.trim() ?? '';
+  const summary = blocks['短期记忆']?.trim() ?? '';
   // 100～200 汉字为质量目标，偏离仅提示；空摘要不能充当有效的本回合事实记录。
   if (assessSummary(summary).status === 'empty') fail(new AiError('invalid_output', undefined, { storyRule: 'summary_empty', storyTag: '短期记忆' }));
   if (!hasVisibleNarrative(narrative))
     fail(new AiError('invalid_output', undefined, { storyRule: 'narrative_empty', storyTag: '正文' }));
-  const lines = actions ? (envelope[5] ?? '').split('\n').map((line) => line.trim()).filter(Boolean) : undefined;
+  const lines = actions ? (blocks['行动选项'] ?? '').split('\n').map((line) => line.trim()).filter(Boolean) : undefined;
   const choices = lines?.filter((line, index) => !line.startsWith('每行一条') && !(index === 0 && /[：:]$/.test(line)));
   removedActionLines = (lines?.length ?? 0) - (choices?.length ?? 0);
   const narrativeChars = narrativeCharacterCount(narrative);
   if (minimum !== null && narrativeChars < minimum)
     fail(new AiError('invalid_output', undefined, { storyRule: 'narrative_short', actualCount: narrativeChars, minimumCount: minimum }));
   const actionOptions = choices?.slice(0, storyActionOptionRange.max);
-  const rawGuide = envelope[4] ?? '';
+  const rawGuide = blocks['变量规划'] ?? '';
   const { notes, guide, failureRule } = parseStoryGuide(rawGuide);
   const parsed = StorySchema.safeParse({
     turnKind: mode,
@@ -226,11 +214,12 @@ export function parseStoryEnvelope(
     }
   }
   if (removedActionLines) notes.push(`已忽略 ${removedActionLines} 条行动选项格式说明行。`);
-  if (repairMatched) notes.push('正文封套已补全明确缺失的闭合标签。');
+  if (attempted) notes.push('已按明确的顶层标签恢复正文封套。');
   return {
     story: parsed.data, planning, notes,
-    ...(repairMatched || removedActionLines ? { formatting: {
-      ...(repairMatched ? { recovery } : {}),
+    ...(storyEnvelope.length || removedActionLines ? { formatting: {
+      ...(attempted ? { recovery } : {}),
+      ...(storyEnvelope.length ? { storyEnvelope } : {}),
       ...(removedActionLines ? { removedActionLines } : {}),
     } } : {}),
   };

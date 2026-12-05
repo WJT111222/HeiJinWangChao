@@ -1,3 +1,6 @@
+import type { StoryDiagnostic, StoryEnvelopeTreatment, StoryTag } from '../../domain/storyDiagnostics';
+import { unwrapCodeFence } from './codeFence';
+
 const stepHeadings = (value: string) => [...value.matchAll(/(?:^|\r?\n)[ \t]*(?:(?:#{1,6}|[-*+])[ \t]+)?(?:\*\*|__)?Step[ \t]+\d+/giu)];
 function completeStepPrefix(value: string) {
   const steps = [...value.matchAll(/(?:^|\r?\n)[ \t]*(?:(?:#{1,6}|[-*+])[ \t]+)?(?:\*\*|__)?Step[ \t]+(\d{1,2})[ \t]*[｜|:：]/giu)];
@@ -24,44 +27,7 @@ function inlineBodyStart(value: string): number | false | undefined {
   return lineStart + end;
 }
 
-/**
- * Narrow, display-independent recovery for a Story response that contains all
- * post-story blocks but omits BOTH <正文> delimiters.
- *
- * No prose, planning, memory, guide or action option is generated here.
- * An unlabeled planning preface is discarded only when the exact numbered
- * Step 0–15 sequence and explicit transition sentence make the boundary
- * unambiguous. The untouched response remains available as model raw text.
- *
- * This does NOT relax StorySchema, time, event, or atomic draft validation.
- */
-export function recoverStoryEnvelope(text: string, actions: boolean): string | undefined {
-  const source = text.trim();
-  if (!source || /<\s*\/?\s*正文/u.test(source)) return undefined;
-
-  const tailPattern = actions
-    ? /<短期记忆>[\s\S]*?<\/短期记忆>\s*<变量规划>[\s\S]*?<\/变量规划>\s*(?:<行动选项>[\s\S]*?<\/行动选项>\s*)?$/u
-    : /<短期记忆>[\s\S]*?<\/短期记忆>\s*<变量规划>[\s\S]*?<\/变量规划>\s*$/u;
-  const tail = tailPattern.exec(source);
-  if (!tail) return undefined;
-
-  const prefix = source.slice(0, tail.index).trim();
-  let beforeBody = prefix;
-  let wrappedPlanning = '';
-  const plan = /^<thinking>[\s\S]*?<\/thinking>\s*/u.exec(beforeBody);
-  if (plan) {
-    wrappedPlanning = plan[0].trim();
-    beforeBody = beforeBody.slice(plan[0].length).trim();
-  } else if (/<\s*\/?\s*thinking\s*>/u.test(beforeBody)) {
-    return undefined; // Broken planning is never silently repaired or discarded.
-  }
-
-  // A reserved-name prefix is enough to make recovery ambiguous. Requiring a
-  // valid tag delimiter would miss damaged suffixes such as <正文?bad> and let
-  // them disappear along with an otherwise valid Step preface.
-  if (/<\s*\/?\s*(?:thinking|think|正文|短期记忆|变量规划|行动选项|judge)/iu.test(beforeBody))
-    return undefined;
-
+function untaggedNarrative(beforeBody: string, wrappedPlanning: boolean) {
   // Preserve the standalone-line route. An inline hint must not fall back to a
   // later paragraph if it fails: doing that could silently discard real prose.
   const inline = inlineBodyStart(beforeBody);
@@ -89,56 +55,108 @@ export function recoverStoryEnvelope(text: string, actions: boolean): string | u
       return undefined;
   }
 
-  return `${wrappedPlanning ? wrappedPlanning + '\n' : ''}<正文>${narrative}</正文>\n${tail[0].trim()}`;
+  return { narrative, hasPreface: Boolean(preface) };
 }
 
-// —— 漏写闭合标签的确定性补全（与上面的双标签缺失恢复互斥：这里要求开标签已存在） ——
+const order = ['thinking', '正文', '短期记忆', '变量规划', '行动选项'] as const;
+type BlockName = typeof order[number];
+type StoryBlocks = Partial<Record<BlockName, string>>;
 
-const reservedNameSource = '(?:thinking|think|judge|正文|短期记忆|变量规划|行动选项)';
-/** 精确的保留标签：区分大小写、无空格、无多余字符。 */
-const canonicalReservedTag = new RegExp(`^</?${reservedNameSource}>`, 'u');
-/** 名称前只跨过非字母/数字的分隔符，识别 <//正文>、<\\正文>、<:正文> 等损坏结构。
- * 不跨越其他尖括号或普通词语；3<5 等普通比较不含保留名称，不受影响。 */
-const reservedTagProbe = new RegExp(`<[^<>\\p{L}\\p{N}]*${reservedNameSource}`, 'giu');
+/** Probe malformed spellings too, so a damaged reserved tag cannot disappear into prose. */
+const tagProbe = /[<＜][^<>＜＞\p{L}\p{N}]*(thinking|think|judge|正文|短期记忆|变量规划|行动选项)/giu;
+const tagShape = /^([<＜])(\s*)([/／]?)(\s*)(thinking|think|judge|正文|短期记忆|变量规划|行动选项)(\s*)([>＞])/iu;
+const quotedBy: Record<string, string> = { '“': '”', '‘': '’', '「': '」', '『': '』', '"': '"', "'": "'", '`': '`' };
+const markup = /[<＜][\s/／]*[\p{L}_][^<>＜＞]*[>＞]/u;
+type Envelope = { blocks: StoryBlocks; storyEnvelope: StoryEnvelopeTreatment[]; tailUnclosed: boolean };
 
-function hasMalformedReservedTag(text: string): boolean {
-  for (const match of text.matchAll(reservedTagProbe)) {
-    if (!canonicalReservedTag.test(text.slice(match.index))) return true;
+export function splitStoryEnvelope(
+  text: string, actions: boolean, completeTransport?: boolean, normalFinish = completeTransport === true,
+): { envelope?: Envelope; diagnostic?: StoryDiagnostic } {
+  const treatments = new Set<StoryEnvelopeTreatment>();
+  const source = unwrapCodeFence(text);
+  if (source !== text) treatments.add('code_fence');
+  else if (/^\s*(?:`{3,}|~{3,})/u.test(text)) return {};
+
+  const end = source.trimEnd();
+  const partial = /<\/[^<>\r\n]*$/u.exec(end);
+  if (partial && (completeTransport !== true || partial[0].length <= 2)) return {};
+  const input = partial ? end.slice(0, partial.index) : source;
+  const tags: { name: BlockName; close: boolean; start: number; end: number }[] = [];
+  for (const probe of input.matchAll(tagProbe)) {
+    const start = probe.index;
+    const tag = tagShape.exec(input.slice(start));
+    if (!tag) return {};
+    const [spelling, left, beforeSlash, slash, afterSlash, rawName, beforeEnd, right] = tag;
+    const name = rawName.toLowerCase() as StoryTag;
+    const end = start + spelling.length;
+    const quoted = input[end] !== undefined && quotedBy[input[start - 1]] === input[end];
+    if (name === 'think' || name === 'judge' || quoted)
+      return { diagnostic: { storyRule: 'tag_nested', storyTag: name } };
+    if (left === '＜' || right === '＞' || slash === '／') treatments.add('fullwidth_brackets');
+    if (beforeSlash || afterSlash || beforeEnd) treatments.add('tag_whitespace');
+    if (name !== rawName) treatments.add('thinking_case');
+    tags.push({ name, close: Boolean(slash), start, end });
   }
-  return false;
-}
 
-/**
- * 闭合段落的边界来自下一个开标签，或经调用方确认完整的回复尾部。
- * 显式不完整的传输保持原样。缺少传输证据时仅允许原有的段间补全。
- */
-export function repairUnclosedTags(text: string, actions: boolean, completeTransport?: boolean): string | undefined {
-  if (completeTransport === false) return undefined;
-  const order = ['thinking', '正文', '短期记忆', '变量规划', ...(actions ? ['行动选项'] : [])];
-  const finalTag = actions ? '行动选项' : text.includes('<变量规划>') ? '变量规划' : '短期记忆';
-  const finalClose = `</${finalTag}>`;
-  const closeTail = completeTransport && text.includes(`<${finalTag}>`) && !text.includes(finalClose);
-  if (closeTail) {
-    const end = text.trimEnd();
-    // Only remove the exact incomplete spelling of the expected tag at the end.
-    const partial = /<\/[^<>\r\n]*$/u.exec(end);
-    if (partial) {
-      if (partial[0].length <= 2 || !finalClose.startsWith(partial[0])) return undefined;
-      text = end.slice(0, partial.index);
+  const blocks: StoryBlocks = {};
+  const hasBody = tags.some(tag => tag.name === '正文' && !tag.close);
+  const prefix = input.slice(0, tags[0]?.start).trim();
+  let implicitBody = prefix;
+  if (hasBody && prefix) {
+    if (markup.test(prefix)) return {};
+    treatments.add('untagged_preface');
+  }
+
+  let previous = -1, tailUnclosed = false;
+  for (let i = 0; i < tags.length; i++) {
+    const open = tags[i];
+    const position = order.indexOf(open.name);
+    if (open.close) return {};
+    if (open.name === '行动选项' && !actions)
+      return { diagnostic: { storyRule: 'tag_unexpected', storyTag: open.name } };
+    if (position < previous) return { diagnostic: { storyRule: 'tag_order', storyTag: order[previous] } };
+    const candidate = tags[i + 1];
+    if (candidate?.close && candidate.name !== open.name) return {};
+    const close = candidate?.close ? tags[++i] : undefined;
+    const next = tags[i + 1];
+    const content = input.slice(open.end, close?.start ?? next?.start);
+    if (close) {
+      const gap = input.slice(close.end, next?.start).trim();
+      if (gap) {
+        if (open.name !== 'thinking' || hasBody || prefix) return {};
+        implicitBody = gap;
+      }
+    } else {
+      if (completeTransport === false) return {};
+      if (!next) {
+        if (!(completeTransport || normalFinish) || (actions && open.name !== '行动选项')) return {};
+        if (partial && !`</${open.name}>`.startsWith(partial[0])) return {};
+        tailUnclosed = true;
+      }
+      treatments.add('unclosed_blocks');
     }
+    const existing = blocks[open.name];
+    if (existing !== undefined) {
+      if (existing.trim() !== content.trim()) return { diagnostic: { storyRule: 'tag_nested', storyTag: open.name } };
+      treatments.add('identical_blocks');
+    } else blocks[open.name] = content;
+    previous = position;
   }
-  if (hasMalformedReservedTag(text)) return undefined;
-  let repaired = text, inserted = false;
-  for (const [index, tag] of order.entries()) {
-    const next = order[index + 1];
-    if (tag === finalTag || !next) break;
-    const open = repaired.indexOf(`<${tag}>`);
-    if (open < 0 || repaired.includes(`</${tag}>`)) continue;
-    const nextOpen = repaired.indexOf(`<${next}>`, open + tag.length + 2);
-    if (nextOpen < 0) continue;
-    repaired = `${repaired.slice(0, nextOpen)}</${tag}>\n${repaired.slice(nextOpen)}`;
-    inserted = true;
+
+  if (partial) {
+    if (!tailUnclosed) return {};
+    treatments.add('partial_closing_tag');
   }
-  if (closeTail) return repaired + finalClose;
-  return inserted ? repaired : undefined;
+  if (blocks['短期记忆'] === undefined) return {};
+  if (!hasBody) {
+    if (completeTransport === false || blocks['变量规划'] === undefined ||
+        (blocks.thinking !== undefined && (prefix || !tags[1]?.close))) return {};
+    const recovered = untaggedNarrative(implicitBody, blocks.thinking !== undefined);
+    if (!recovered) return {};
+    blocks['正文'] = recovered.narrative;
+    treatments.add('missing_body_delimiters');
+    if (recovered.hasPreface) treatments.add('untagged_preface');
+  }
+  if (completeTransport === false && treatments.size) return {};
+  return { envelope: { blocks, storyEnvelope: [...treatments], tailUnclosed } };
 }
