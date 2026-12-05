@@ -317,11 +317,14 @@ export function GameScreen({
   const workflowBusy = Boolean(
     submitting || automatic.running || progress || storyRetry || entities.phase || variables.phase || world.phase,
   );
-  const privateChat = usePrivateChat(repository, state, draft, instance ?? null, settings, onDraftSaved, reportRuntimeEvent);
+  const privateChat = usePrivateChat(repository, state, draft, instance ?? null, settings, onDraftSaved, onNpcManaged, reportRuntimeEvent);
   const shop = useSystemShop(repository, state, draft, instance ?? null, settings, onNpcManaged, reportRuntimeEvent);
   const npcManagement = useNpcManagement(repository, state, draft, workflowBusy || privateChat.busy || Boolean(shop.operation), onNpcManaged, instance);
   const otherOperationsBusy = workflowBusy || privateChat.busy || Boolean(npcManagement.pendingId) || Boolean(shop.operation);
-  const listRemoval = useListRemoval(repository, { state, draft, instance }, otherOperationsBusy, onNpcManaged);
+  const listRemoval = useListRemoval(repository, { state, draft, instance }, otherOperationsBusy, (result, target) => {
+    onNpcManaged(result);
+    if (target?.kind === 'contact') privateChat.contactRemoved(target.id);
+  });
   const busy = otherOperationsBusy || listRemoval.pending;
   useEffect(() => { enterTavernChat(state.saveId, instance); }, [state.saveId, instance]);
   const recentActions = useRef<{ state: GameState; actions: Record<string, string> }>(undefined);

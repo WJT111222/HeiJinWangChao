@@ -39,7 +39,9 @@ beforeEach(async () => {
   const db = new IDBFactory();
   repo = await SaveRepository.open('inbox', db);
   other = await SaveRepository.open('inbox', db);
-  await repo.create(worldState());
+  const initial = worldState();
+  for (const id of ['npc-a', 'scene']) initial.npc[id].phoneContact = { status: 'known' };
+  await repo.create(initial);
   await repo.commitTurn(submission(await completeDraft(repo), ''));
 });
 afterEach(() => {
@@ -299,6 +301,7 @@ it('四种正文入口可承接含模板字样的手机原话，排队消息仍�
       import('../presets/settings'),
     ]);
   const input = talentPromptInput('story', 'regular');
+  input.state.npc['npc-a'].phoneContact = { status: 'known' };
   const text = '签收编号写着 {{ticket}}，原样带上。';
   const turn = input.state.journal.at(-1)!.turnId;
   recordPhone(

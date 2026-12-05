@@ -11,7 +11,7 @@ export type ListRemovalControls = {
 };
 
 export function useListRemoval(repository: SaveRepository, view: NpcManagementResult,
-  busy: boolean, onChanged: (next: NpcManagementResult) => void) {
+  busy: boolean, onChanged: (next: NpcManagementResult, target?: ListRemoval) => void) {
   const [selection, select] = useState<{ target: Target; basis: NpcManagementResult; opener: HTMLButtonElement }>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -34,7 +34,7 @@ export function useListRemoval(repository: SaveRepository, view: NpcManagementRe
     setPending(true);
     const { id, kind } = selection.target;
     try {
-      onChanged(await repository.removeListEntry(selection.basis, { id, kind }));
+      onChanged(await repository.removeListEntry(selection.basis, { id, kind }), { id, kind });
       select(undefined);
     } catch (cause) {
       const conflict = cause instanceof DataError && ['REVISION_CONFLICT', 'DRAFT_CONFLICT'].includes(cause.code);

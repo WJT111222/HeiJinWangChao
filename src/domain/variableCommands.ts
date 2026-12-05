@@ -1,5 +1,3 @@
-import { releaseItemOwnership } from './items/ownership';
-import { restorePhoneContact } from './npc/contacts';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { z } from 'zod';
 import {
@@ -265,7 +263,6 @@ export function applyVariableCommand(
       if (gender !== undefined) npc.gender = gender;
       if (addressing) npc.addressing = { ...npc.addressing, ...addressing };
       Object.assign(npc, changes);
-      if (changes.phoneContact?.status === 'known') restorePhoneContact(state, npc.id);
       // null 是命令层的显式清除，正式 NPC 仍使用原 Schema 的可选地点。
       if (locationId === null) {
         delete npc.locationId;
@@ -369,7 +366,7 @@ export function applyVariableCommand(
         'OWNERSHIP',
         '遗失物品归属不符',
       );
-      releaseItemOwnership(item);
+      delete item.ownerRef;
       item.locationId = command.locationId;
       item.conditionText = command.conditionText;
       unequipItem(state, item.id);

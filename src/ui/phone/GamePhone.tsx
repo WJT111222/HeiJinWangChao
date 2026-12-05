@@ -1,3 +1,4 @@
+import { pendingContactRemovalReason } from '../../domain/listRemoval';
 import { ListRemovalButton } from '../ListRemoval';
 import type { ListRemovalControls } from '../game/useListRemoval';
 import { importantContactRemovalMessage, isImportantContact } from '../../domain/npc/contacts';
@@ -59,6 +60,7 @@ export function PhoneEntry({
 }
 function Contacts({
   state,
+  pending,
   removal,
   view,
   showNpc,
@@ -66,6 +68,7 @@ function Contacts({
 }: {
   state: GameState;
   removal: ListRemovalControls;
+  pending: PhoneOperation[];
   view: PlayerView;
   open: (id: string) => void;
   showNpc: (id: string) => void;
@@ -98,7 +101,7 @@ function Contacts({
                   查看档案 ›
                 </button>
                 <ListRemovalButton controls={removal} kind="contact" id={p.id} name={p.name}
-                  protection={isImportantContact(state, p.id) ? importantContactRemovalMessage : undefined} />
+                  protection={isImportantContact(state, p.id) ? importantContactRemovalMessage : pendingContactRemovalReason(pending, p.id)} />
               </div>
             ))
           ) : (
@@ -503,7 +506,7 @@ export function GamePhone({
                 </button>
               </div>
               {contacts ? (
-                <Contacts state={state} view={view} showNpc={showNpc} open={openThread} removal={removal} />
+                <Contacts state={state} pending={pending} view={view} showNpc={showNpc} open={openThread} removal={removal} />
               ) : (
                 <>
                   {pending.length > 0 && (

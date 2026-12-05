@@ -1,6 +1,6 @@
 import { hasPhoneContact } from '../../domain/npc/contacts';
 import { DialogHeading } from '../DialogHeading';
-import { Fragment, useState, useRef, useLayoutEffect } from 'react';
+import { Fragment, useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { groupLabel, groupTypes, type GroupAction, type GroupThread } from '../../domain/phoneGroup';
 import type { GameState } from '../../domain/state';
 import { PhoneGenerationStatus } from './PhoneGenerationStatus';
@@ -29,6 +29,13 @@ export function GroupInvitation({
   const people = Object.values(state.npc).filter(
     (n) => hasPhoneContact(state, n.id) && !thread?.members.includes(n.id),
   );
+  useEffect(() => {
+    setSelected(old => {
+      const valid = old.filter(npcId => state.npc[npcId]?.phoneContact?.status === 'known'
+        && hasPhoneContact(state, npcId) && !thread?.members.includes(npcId));
+      return valid.length === old.length ? old : valid;
+    });
+  }, [state, thread]);
   async function submit() {
     const action: GroupAction = thread
       ? { type: 'invite', invitees: selected }

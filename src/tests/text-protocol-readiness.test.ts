@@ -33,7 +33,7 @@ describe('正式文本能力缺口复现',()=>{
     expect(r.after.npc['new-person']).toMatchObject({kind:'special',activeGoals:['参加资格考试'],longTermMemories:[],memories:expect.arrayContaining([expect.objectContaining({text:memory.text})]),knownInformation:[expect.objectContaining({text:'[转述]听说周末下雨'})]});
   });
   it('好感经 affinityChange 在同批建档后记录：终值、具体原因与关系描述',async()=>{
-    const r=await execute([set('npc[new-person]',ordinary()),set('npc[new-person].affinityChange',{to:35,reason:'互相帮助',relationshipText:'愿意互相帮助'}),set('npc[new-person].contact',{reason:'交换联系方式'})].join('\n'));
+    const r=await execute([set('npc[new-person]',ordinary()),set('npc[new-person].affinityChange',{to:35,reason:'互相帮助',relationshipText:'愿意互相帮助'}),set('npc[new-person].phoneContact',{status:'known'}),set('npc[new-person].contact',{reason:'交换联系方式'})].join('\n'));
     expect(r.plan.commands.find(c=>c.type==='UpdateNpc')).toMatchObject({affinityChange:{from:30,to:35,reason:'互相帮助'},changes:{relationshipText:'愿意互相帮助'}});
     expect(r.after.npc['new-person']).toMatchObject({affinity:35,affinityConfirmed:true,relationshipText:'愿意互相帮助'});
     expect(r.after.contactNpcIds).toEqual(['new-person']);
@@ -47,7 +47,7 @@ describe('正式文本能力缺口复现',()=>{
 
 describe('实体映射的执行与安全回归',()=>{
   it('同批连续好感变化依次检查真实前值，精确重放不重复记录',async()=>{
-    const r=await execute([set('npc[new-person]',ordinary()),set('npc[new-person].affinityChange',{to:35,reason:'协作',relationshipText:'愿意协作'}),set('npc[new-person].affinityChange',{to:40,reason:'达成共识',relationshipText:'达成共识'}),set('npc[new-person].contact',{reason:'交换联系方式'}),push('npc[new-person].memories',memory)].join('\n'));
+    const r=await execute([set('npc[new-person]',ordinary()),set('npc[new-person].affinityChange',{to:35,reason:'协作',relationshipText:'愿意协作'}),set('npc[new-person].affinityChange',{to:40,reason:'达成共识',relationshipText:'达成共识'}),set('npc[new-person].phoneContact',{status:'known'}),set('npc[new-person].contact',{reason:'交换联系方式'}),push('npc[new-person].memories',memory)].join('\n'));
     expect(r.after.npc['new-person'].affinity).toBe(40);
     const replay=unwrap(await compileVariableCommands(r.ast,r.after,r.context));
     expect(replay.commands).toEqual(r.plan.commands);

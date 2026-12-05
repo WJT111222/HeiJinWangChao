@@ -32,7 +32,7 @@ export function ListRemovalDialog({ removal }: { removal: ReturnType<typeof useL
   const { target, opener } = selection;
   return <Dialog title={`删除「${target.name}」？`} small feedback="warn" seal="删" mobileVariant="confirm"
     closeDisabled={pending} onClose={cancel} returnFocus={() => opener.isConnected ? opener : null}>
-    <p>{target.kind === 'item' ? '将从物品栏移除全部数量。' : '将从通讯录移除，人物档案和聊天记录会保留。'}</p>
+    <p>{target.kind === 'item' ? '将删除该物品及其全部持有数量。' : '将删除联系方式、私聊会话及未送达私聊消息，人物档案会保留。'}</p>
     {error && <p role="alert">{error}</p>}
     <div className="feedback-actions">
       <button type="button" disabled={pending} onClick={cancel}>取消</button>

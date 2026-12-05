@@ -41,6 +41,8 @@ describe('M5-P5 成果及生命周期缺口', () => {
   it('明确的联系人保护不是人物面板可见性推断', () => {
     const command = DomainCommandSchema.parse({ type: 'RegisterContact', commandId: 'contact', npcId: 'npc-a', reason: '交换联络方式', evidence: '主角与同事交换了联络方式。' });
     const state = worldState();
+    expect(() => commitCommands(state, 'turn-a', 0, [command])).toThrow('须先获得号码');
+    state.npc['npc-a'].phoneContact = { status: 'known' };
     expect(commitCommands(state, 'turn-a', 0, [command]).contactNpcIds).toContain('npc-a');
   });
 });
@@ -242,9 +244,10 @@ describe('真实WorldStage、候选保存和原子正式结算', () => {
     const repo = await repository(), before = await repo.load('save-a');
     const fact = '主角与现场人物交换了联络方式。';
     const d = await completeDraft(repo, { narrative: fact, variables: { ...await elapsedVariables(repo, fact, 60), commands: [...(await elapsedVariables(repo, fact, 60)).commands,
+      { type: 'UpdateNpc', commandId: 'known-number', npcId: 'scene', expectedRevision: before.revision, changes: { phoneContact: { status: 'known' } }, evidence: fact },
       { type: 'RegisterContact', commandId: 'contact', npcId: 'scene', reason: '交换联络方式', evidence: fact }] } });
     const result = await repo.commitTurn(submission(d)); expect(result.state.contactNpcIds).toContain('scene');
-    expect((await repo.load('save-a')).npc.scene).toEqual({...before.npc.scene,appearedInStory:true});
+    expect((await repo.load('save-a')).npc.scene).toEqual({...before.npc.scene,appearedInStory:true,phoneContact:{status:'known'}});
     const world = worldResult([{ type: 'RegisterContact', commandId: 'forged-contact', npcId: 'npc-a', reason: '任意', evidence: proof() }]);
     expect(() => parse(before, world)).toThrow();
   });

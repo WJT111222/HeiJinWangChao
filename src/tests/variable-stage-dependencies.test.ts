@@ -306,7 +306,8 @@ describe('第一轮复审的跨阶段反例', () => {
     const sent=prompt.messages.map(m=>m.content).join('\n');
     expect.soft(sent).not.toMatch(/npc\[[^\]]+\]\.contact\b|RegisterContact/u);
     expect(sent).toContain('phoneContact');
-    const result=await parsePartialEntities(envelope('set npc[scene].contact = {"reason":"既有登记"}'),state,draft);
+    const legacy = { ...state, contactNpcIds: ['scene'] };
+    const result=await parsePartialEntities(envelope('set npc[scene].contact = {"reason":"既有登记"}'),legacy,draft);
     expect(result.commands.map(command=>command.type)).toEqual(['RegisterContact']);
   });
 });

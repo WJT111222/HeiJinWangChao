@@ -515,10 +515,9 @@ export class SaveRepository {
         requireData(live.state.revision === revision && (live.state.npcManagementRevision ?? 0) === (npcManagementRevision ?? 0),
           'REVISION_CONFLICT', '存档已变化，请重新确认删除');
         requireData(fingerprint(live.draft) === draftBasis, 'DRAFT_CONFLICT', '草稿已变化，请重新确认删除');
-        requireData(canRemoveListEntry(live.state, live.draft), 'STORY_BUSY', listRemovalBusyMessage);
-
         // Recheck protection against the live state inside the same transaction as the write.
-        const state = removeListEntry(live.state, action);
+        const state = removeListEntry(live.state, action, live.draft);
+        requireData(canRemoveListEntry(live.state, live.draft), 'STORY_BUSY', listRemovalBusyMessage);
         state.npcManagementRevision = (state.npcManagementRevision ?? 0) + 1;
         state.updatedAt = new Date().toISOString();
         const draft = live.draft && TurnDraftSchema.parse({ ...live.draft, draftRevision: live.draft.draftRevision + 1 });

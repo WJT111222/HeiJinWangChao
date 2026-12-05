@@ -29,7 +29,6 @@ export function npcContext(state: GameState, cues: RecallCues, sourceTurns: Read
   const {longTermMemories: legacy,...full}=person.kind==='special'?person:{...person,longTermMemories:undefined};
   void legacy;
   const active:Record<string,unknown>={...full};
-  if (state.phone.removedContactNpcIds?.includes(person.id)) delete active.phoneContact;
   const {appearance,temperament,background,...compact}=active;
   projected[person.id]={...(expanded?active:compact),memories:selected};
   if(Object.hasOwn(state.memories.npcSummaries,person.id))summaries[person.id]=allSummaries;

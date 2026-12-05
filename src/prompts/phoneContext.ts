@@ -2,7 +2,7 @@ import { isProtagonistOnly } from '../domain/systemFlow/publicity';
 import { isPrivate, isGroup, participants, type PhoneOperation } from '../domain/phoneChat';
 import { groupTranscript } from './phoneKnowledge';
 import type { GroupThread } from '../domain/phoneGroup';
-import { chatMessages } from '../domain/phone';
+import { chatMessages, hasPhoneRoute } from '../domain/phone';
 import type { TurnDraft } from '../domain/drafts';
 import type { GameState } from '../domain/state';
 
@@ -131,7 +131,7 @@ export function phoneContext(
     return {
       PHONE_INBOX: {
         appearedNpcIds: Object.values(state.npc)
-          .filter((n) => n.appearedInStory && !n.onScene && !isProtagonistOnly(n))
+          .filter((n) => n.appearedInStory && !n.onScene && !isProtagonistOnly(n) && hasPhoneRoute(state, n.id))
           .map((n) => n.id),
         scheduled: scheduled.map(({ messageId, npcId, dueAt }) => ({ messageId, npcId, dueAt })),
         threads,

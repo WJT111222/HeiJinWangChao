@@ -129,6 +129,7 @@ for (const mode of ['exploration', 'adventure'] as const) {
               const input = talentPromptInput('story', 'regular');
               input.state.playMode = mode === 'adventure' ? { kind: mode, cityWorldview: '虚构港城' } : { kind: mode };
               const { recordPhone, schedulePhone } = await import('/src/domain/phone.ts' as string);
+              input.state.npc['npc-a'].phoneContact = { status: 'known' };
               const lastTurn = input.state.journal.at(-1)!.turnId;
               recordPhone(input.state, 'npc-a', {
                 messageId: 'oracle-delivered', sender: 'npc', medium: 'text', text: '合成来信：书签已放在柜台。',
