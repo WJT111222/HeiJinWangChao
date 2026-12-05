@@ -1,4 +1,5 @@
 import type { TurnDraft } from '../../domain/drafts';
+import { workflowStages } from '../../domain/drafts';
 import { storyRuleNames } from '../../domain/storyDiagnostics';
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { stageResponses, selectStageResponse } from '../../services/ai/stageResponses';
@@ -105,7 +106,7 @@ export function StageResponsesPanel({ saveId, turnId, draft }: { saveId: string;
   return <details className="stage-responses" onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary>查看四阶段模型完整原文与执行结果</summary>
     <p className="field-hint">仅本页面临时保存，刷新或淘汰后无法恢复；模型原文不等于已执行结果。不会写入正式世界或剧情历史，不会发起请求。系统凭证会隐藏。</p>
-    {expanded && (['story', 'entities', 'variables', 'world'] as const).map(stage => {
+    {expanded && workflowStages.map(stage => {
       const record = selectStageResponse(records, saveId, turnId, stage, draft);
       const label = { story: '正文', entities: '人物与实体', variables: '主角与现场', world: '场外与网络' }[stage];
       return <ResponseDetail key={stage} record={record} label={label}>
