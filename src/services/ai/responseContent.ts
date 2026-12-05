@@ -69,7 +69,7 @@ export function responseContent(value: unknown, protocol: Protocol, streaming = 
 export interface ResponseDiagnostics {
   jsonRepaired?: true;
   deliveryRecovery?: string[];
-  storyFormatting?: Pick<import('./failureDiagnostic').FailureDiagnostic, 'recovery' | 'removedActionLines'>;
+  storyFormatting?: Pick<import('./failureDiagnostic').FailureDiagnostic, 'recovery' | 'removedActionLines' | 'storyEnvelope'>;
   transport?: 'json' | 'sse' | 'http';
   memorySseFailure?: import('./errors').AiErrorCode | 'unexpected_transport' | 'unknown';
   httpStatus?: number;

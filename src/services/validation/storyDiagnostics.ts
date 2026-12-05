@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DataError } from '../../domain/common';
-import { StoryValidationError, storyFieldPath, storyTags } from '../../domain/storyDiagnostics';
+import { StoryValidationError, storyFieldPath } from '../../domain/storyDiagnostics';
 import type { StoryDiagnostic, StoryTag, StoryRule } from '../../domain/storyDiagnostics';
 import { AiError } from '../ai/errors';
 import { carryFailureDiagnostic } from '../ai/failureDiagnostic';
@@ -35,11 +35,6 @@ export function storyEnvelopeDiagnostic(text: string, actions: boolean): StoryDi
     after = close + tag.length + 3;
   }
   return { storyRule: 'structure_unrecognized' };
-}
-export function nestedStoryTag(part: string): StoryTag | undefined {
-  const match = /<\s*\/?\s*(thinking|think|judge|正文|短期记忆|变量规划|行动选项)(?=[\s/>])[^>]*>/i.exec(part);
-  const tag = match?.[1].toLowerCase();
-  return storyTags.find(known => known === tag);
 }
 export function storySchemaError(error: z.ZodError, prefix: readonly PropertyKey[] = []) {
   const issue = error.issues[0], path = [...prefix, ...(issue?.path ?? [])];

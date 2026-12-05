@@ -44,11 +44,11 @@ for(const stream of [false,true])for(const c of cases){it(`matrix stream=${strea
  try{out=await r.generate(f)}catch(e){error=e as AiError}const draft=(await f.repo.loadDraft(f.state.saveId))!;
  const got={stream,id:c.id,strict,status:out?.status,error:error?.code,rule:error?.details?.storyRule,calls,partial:draft.storyPartial?.text===c.text,partialLength:draft.storyPartial?.text.length??0,continuable:canContinueStory(draft,5),block:continuationBlock(draft,5),formalUnchanged:JSON.stringify(await f.repo.load(f.state.saveId))===JSON.stringify(f.state)};evidence.push(got);
  expect(calls).toBe(1);expect(got.formalUnchanged).toBe(true);
- if(c.id==='last-close-missing'&&stream){
+ if(c.id==='last-close-missing'){
    expect(error).toBeUndefined();expect(out?.status).toBe('complete');
    expect(draft.story?.actionOptions).toEqual(['沿街走走','回家休息','询问路人']);
    expect(stageResponses.getSnapshot()[0]).toMatchObject({
-     text:c.text, diagnostics:{storyFormatting:{recovery:{rule:'unclosed_tags',succeeded:true}}},
+     text:c.text, diagnostics:{storyFormatting:{recovery:{rule:stream?'unclosed_tags':'unclosed_blocks',succeeded:true}}},
    });
  }else if(!strict.ok){expect(error).toBeDefined();expect(draft.story).toBeUndefined();}
  if(['body-cut','memory-cut'].includes(c.id)){expect(error!.code).toBe('output_limit');expect(got.partial).toBe(true);expect(got.continuable).toBe(true);}

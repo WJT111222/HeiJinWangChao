@@ -3,6 +3,7 @@ import { unexpectedExceptionSchema } from './unexpectedException';
 import { timeoutKinds } from '../../presets/tavern/timing';
 import { z } from 'zod';
 import { openingTimeFailureReasons } from '../../domain/openingTime';
+import { storyEnvelopeTreatments } from '../../domain/storyDiagnostics';
 import { PRODUCT_VERSION } from '../../app/product';
 import { modelIdSchema } from './configuration';
 import { browserCredentials } from './credentials';
@@ -125,9 +126,10 @@ export const failureDiagnosticSchema = z.strictObject({
   extractedTags: z.array(tagScan).max(5).optional(),
   parseTags: z.array(tagScan).max(5).optional(),
   reasoningTags: z.array(z.strictObject({ tag: z.enum(storyTagNames), present: z.boolean() })).max(5).optional(),
+  storyEnvelope: z.array(z.enum(storyEnvelopeTreatments)).max(storyEnvelopeTreatments.length).optional(),
   recovery: z.strictObject({
     attempted: z.boolean(),
-    rule: z.enum(['missing_body_delimiters', 'unclosed_tags']).optional(),
+    rule: z.enum(['missing_body_delimiters', 'unclosed_tags', 'unclosed_blocks']).optional(),
     succeeded: z.boolean(),
     reason: z.enum(['not_needed', 'not_applicable', 'rule_mismatch', 'unknown']).optional(),
   }).optional(),

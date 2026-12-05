@@ -33,6 +33,11 @@ export const storyRuleNames = {
 export type StoryRule = keyof typeof storyRuleNames;
 export const storyTags = ['thinking', '正文', '短期记忆', '变量规划', '行动选项', 'think', 'judge'] as const;
 export type StoryTag = typeof storyTags[number];
+export const storyEnvelopeTreatments = [
+  'unclosed_blocks', 'untagged_preface', 'tag_whitespace', 'fullwidth_brackets', 'thinking_case',
+  'code_fence', 'missing_body_delimiters', 'identical_blocks', 'partial_closing_tag',
+] as const;
+export type StoryEnvelopeTreatment = typeof storyEnvelopeTreatments[number];
 const issues = ['invalid_type', 'invalid_value', 'too_small', 'unrecognized_keys', 'invalid_format', 'constraint'] as const;
 export interface StoryDiagnostic {
   storyRule: StoryRule; storyTag?: StoryTag; fieldPath?: string; guideIndex?: number;

@@ -20,7 +20,7 @@ describe('Story failures report the actual existing rejection branch', () => {
     ['duplicate', body.replace('</正文>', '</正文><正文>额外</正文>'), 'tag_nested', '正文'],
     ['nested', body.replace('一二三四五六七八九十', '<judge>私密内容</judge>一二三四五六七八九十'), 'tag_nested', 'judge'],
     ['empty summary', body.replace('已到站。', ' \n '), 'summary_empty', '短期记忆'],
-    ['unrecognized', 'secret-prefix' + body, 'structure_unrecognized', undefined],
+    ['unrecognized tagged prefix', '<scratch>secret-prefix</scratch>' + body, 'structure_unrecognized', undefined],
   ])('%s', (_name, text, rule, tag) => {
     const error = failure(text!);
     expect(error.details).toMatchObject({ storyRule: rule, ...(tag ? { storyTag: tag } : {}) });
@@ -42,10 +42,13 @@ describe('Story failures report the actual existing rejection branch', () => {
   });
   it('完整围栏只包裹既有正文协议，空摘要和正文最低字数仍然有效', () => {
     const wrap = (raw: string) => ['```xml', raw, '```'].join('\r\n');
-    expect(parseStoryEnvelope(wrap(body), 'regular', settings())).toEqual(parseStoryEnvelope(body, 'regular', settings()));
+    expect(parseStoryEnvelope(wrap(body), 'regular', settings())).toEqual({
+      ...parseStoryEnvelope(body, 'regular', settings()), formatting: { storyEnvelope: ['code_fence'] },
+    });
     expect(failure(wrap(body.replace('已到站。', ' '))).details?.storyRule).toBe('summary_empty');
     expect(failure(wrap(body.replace('一二三四五六七八九十', '短'))).details?.storyRule).toBe('narrative_short');
     expect(failure(wrap(body) + '\n额外小说').code).toBe('invalid_output');
+    expect(failure('```xml\n' + body).code).toBe('invalid_output');
   });
   it.each([0, 1, 2, 6])('accepts %i action options and keeps the first five in order', count => {
     const options = Array.from({ length: count }, (_, i) => '行动' + i);

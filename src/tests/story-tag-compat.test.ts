@@ -1,10 +1,11 @@
 import { safeFailureDiagnostic } from '../services/ai/failureDiagnostic';
 import { describe, expect, it } from 'vitest';
 import { parseStoryEnvelope } from '../services/validation/aiOutputs';
-import { recoverStoryEnvelope, repairUnclosedTags } from '../services/validation/storyEnvelopeRecovery';
+import { splitStoryEnvelope } from '../services/validation/storyEnvelopeRecovery';
 import { defaultSettings } from '../ui/settings/model';
 import { AiError } from '../services/ai/errors';
 import { inlineRecoveryOutput, inlineRecoveryNarrative, inlineRecoveryTransition, recoveryNarrative, recoveryPlanning, recoveryTail } from './fixtures/storyRecovery';
+import { playerActions, playerGuide, playerNarrative, playerPreface, playerSummary, playerUnclosedReply } from './fixtures/storyUnclosedPlayerReply';
 
 const narrative = '【旁白】雨停了，街边的灯亮起来。\n【吴思源】今晚把账本再看一遍。\n【旁白】两人拿起手机，继续核对生活费用。';
 const tail = '<短期记忆>两人一起核对本周生活费。</短期记忆><变量规划>[]</变量规划>';
@@ -79,7 +80,7 @@ describe('Story optional project planning, without relaxing mandatory payloads',
     ['空小说', inlineRecoveryOutput('【旁白】 \n\t')],
     ['无Step的同行转入', inlineRecoveryTransition + inlineRecoveryNarrative + recoveryTail],
   ])('同行歧义/非法响应拒绝：%s', (_name, raw) => {
-    expect(recoverStoryEnvelope(raw, true)).toBeUndefined();
+    expect(splitStoryEnvelope(raw, true).envelope).toBeUndefined();
     expect(fails(raw).code).toBe('invalid_output');
   });
   it.each(['opening', 'regular'] as const)('%s两种正式模式都接受有/无项目规划', mode => {
@@ -124,8 +125,9 @@ describe('Story optional project planning, without relaxing mandatory payloads',
 
   it('未标记的单一正文仅在明确旁白起点和完整后续结构时恢复，不修改原文', () => {
     const raw = `${narrative}\n${tail}\n${choices}`;
-    const normalized = recoverStoryEnvelope(raw, true);
-    expect(normalized).toBe(`<正文>${narrative}</正文>\n${tail}\n${choices}`);
+    const { envelope } = splitStoryEnvelope(raw, true);
+    expect(envelope).toMatchObject({ blocks: { 正文: narrative, 短期记忆: '两人一起核对本周生活费。', 变量规划: '[]',
+      行动选项: '继续讨论\n准备晚饭\n查看课表' }, storyEnvelope: ['missing_body_delimiters'] });
     const parsed = parseStoryEnvelope(raw, 'regular', settings(true));
     expect(parsed.planning).toBe('');
     expect(parsed.story.narrative).toBe(narrative);
@@ -134,10 +136,10 @@ describe('Story optional project planning, without relaxing mandatory payloads',
 
   it('真实掉格式形状：完整 Step 0–15 + 转入正文句 + 旁白小说 + 完整后续块，可无付费重试地恢复', () => {
     const raw = preface + narrative + '\n' + tail + '\n' + choices;
-    const normalized = recoverStoryEnvelope(raw, true);
-    expect(normalized).toBeDefined();
-    expect(normalized).not.toContain('Step 0');
-    expect(normalized).not.toContain('现在按照这些规划写正文');
+    const { envelope } = splitStoryEnvelope(raw, true);
+    expect(envelope).toMatchObject({ blocks: { 正文: narrative }, storyEnvelope: ['missing_body_delimiters', 'untagged_preface'] });
+    expect(JSON.stringify(envelope?.blocks)).not.toContain('Step 0');
+    expect(JSON.stringify(envelope?.blocks)).not.toContain('现在按照这些规划写正文');
     const result = parseStoryEnvelope(raw, 'regular', settings(true));
     expect(result.planning).toBe('');
     expect(result.story.narrative).toBe(narrative);
@@ -146,7 +148,7 @@ describe('Story optional project planning, without relaxing mandatory payloads',
 
   it('已有完整封套不做恢复；有明确planning但漏正文标签时只包裹现成小说', () => {
     const tagged = plan + `<正文>${narrative}</正文>` + tail + choices;
-    expect(recoverStoryEnvelope(tagged, true)).toBeUndefined();
+    expect(splitStoryEnvelope(tagged, true).envelope?.storyEnvelope).toEqual([]);
     const raw = plan + '\n' + narrative + '\n' + tail + choices;
     expect(parseStoryEnvelope(raw, 'opening', settings(true))).toMatchObject({ planning: '维持已有场景，不代玩家做重大选择。', story: { narrative } });
   });
@@ -161,7 +163,7 @@ describe('Story optional project planning, without relaxing mandatory payloads',
     ['正文中含未闭合保留标签', narrative + '<thinking>坏标签' + tail + choices],
     ['多余顶层前缀', plan + '\n无依据的规划外文字\n' + narrative + tail + choices],
   ])('%s不能模糊猜测、补造或接受截断响应', (_case, raw) => {
-    expect(recoverStoryEnvelope(raw, true)).toBeUndefined();
+    expect(splitStoryEnvelope(raw, true).envelope).toBeUndefined();
     expect(fails(raw).code).toBe('invalid_output');
   });
 
@@ -175,19 +177,19 @@ describe('Story optional project planning, without relaxing mandatory payloads',
 
   it.each(['step 9｜仍在规划', '### Step 9｜仍在规划', '**Step 9｜仍在规划**', '- Step 9：仍在规划'])('恢复正文中的规划标题 %s 必须拒绝，不能混入小说', heading => {
     const raw = preface + narrative + '\n' + heading + '\n- 内部创作预算。\n' + tail + choices;
-    expect(recoverStoryEnvelope(raw, true)).toBeUndefined();
+    expect(splitStoryEnvelope(raw, true).envelope).toBeUndefined();
     expect(fails(raw).code).toBe('invalid_output');
   });
 
   it.each(['Step 16：额外步骤', '### Step 15｜重复步骤', '**Step 15｜重复步骤**'])('完整编号之外的 %s 不能因格式不同被悄然丢弃', heading => {
     const raw = steps + '\n' + heading + '\n现在按照这些规划写正文，保证层次完整。\n' + narrative + tail + choices;
-    expect(recoverStoryEnvelope(raw, true)).toBeUndefined();
+    expect(splitStoryEnvelope(raw, true).envelope).toBeUndefined();
     expect(fails(raw).code).toBe('invalid_output');
   });
 
   it.each(['<thinking private="x">', '<正文 invalid="x">', '<THINKING>'])('无标签规划前缀中的畸形结构 %s 不能被恢复静默抹去', brokenTag => {
     const raw = preface.replace('Step 7｜', brokenTag + '\nStep 7｜') + narrative + tail + choices;
-    expect(recoverStoryEnvelope(raw, true)).toBeUndefined();
+    expect(splitStoryEnvelope(raw, true).envelope).toBeUndefined();
     expect(fails(raw).code).toBe('invalid_output');
   });
 
@@ -201,7 +203,7 @@ describe('Story optional project planning, without relaxing mandatory payloads',
       const output = inline ? inlineRecoveryOutput() : preface + narrative + tail + choices;
       const raw = output.replace('Step 7｜', brokenTag + '\nStep 7｜');
       expect(raw).toContain(brokenTag);
-      expect(recoverStoryEnvelope(raw, true)).toBeUndefined();
+      expect(splitStoryEnvelope(raw, true).envelope).toBeUndefined();
       expect(fails(raw).code).toBe('invalid_output');
       expect(raw).toContain(brokenTag);
     });
@@ -258,7 +260,7 @@ describe('Unclosed closing-tag repair keeps every boundary unambiguous', () => {
   });
   it('复审样例：损坏的</正文?broken>不能靠补一个正常闭合混入小说', () => {
     const raw = `<正文>\n【旁白】两人洗好碗。\n</正文?broken>\n${tail}`;
-    expect(repairUnclosedTags(raw, false)).toBeUndefined();
+    expect(splitStoryEnvelope(raw, false).envelope).toBeUndefined();
     expect(fails(raw, false).details).toMatchObject({ storyRule: 'tag_unclosed', storyTag: '正文' });
   });
   it.each(['thinking', 'think', 'judge', '正文', '短期记忆', '变量规划', '行动选项'].flatMap(
@@ -267,7 +269,7 @@ describe('Unclosed closing-tag repair keeps every boundary unambiguous', () => {
     const raw = drop(full(false), '正文').replace('<短期记忆>', `${brokenTag}\n<短期记忆>`);
     // All payloads otherwise satisfy the configured minimum; failure must be structural.
     expect(Array.from(narrative.replace(/\s/gu, '')).length).toBeGreaterThanOrEqual(settings(true).prompts.minNarrativeChars);
-    expect(repairUnclosedTags(raw, true)).toBeUndefined();
+    expect(splitStoryEnvelope(raw, true).envelope).toBeUndefined();
     expect(fails(raw).details).toMatchObject({ storyRule: 'tag_unclosed', storyTag: '正文' });
     expect(raw).toContain(brokenTag);
   });
@@ -278,16 +280,16 @@ describe('Unclosed closing-tag repair keeps every boundary unambiguous', () => {
     ['<thinking?bad>', `<thinking?bad>${drop(full(false), '正文')}`],
     ['<变量规划?bad>', drop(full(), '变量规划').replace('<行动选项>', '<变量规划?bad><行动选项>')],
     ['带空格的 < 正文 >', drop(full(), '正文').replace('<短期记忆>', '< 正文 ><短期记忆>')],
-    ['大小写变体 <THINKING>', `<THINKING>x</THINKING>${drop(full(false), '正文')}`],
+    ['非法后缀 <THINKING!>', `<THINKING!>x</THINKING>${drop(full(false), '正文')}`],
     ['残缺前缀 </正文（无右尖括号）', drop(full(), '正文').replace('<短期记忆>', '</正文\n<短期记忆>')],
   ])('畸形或疑似保留标签存在时一律不补：%s', (_name, raw) => {
-    expect(repairUnclosedTags(raw, true)).toBeUndefined();
+    expect(splitStoryEnvelope(raw, true).envelope).toBeUndefined();
     expect(() => parsed(raw)).toThrow();
   });
   it('重复、乱序、嵌套照旧拒绝，不因补全改变结论', () => {
     expect(fails(full().replace(narrative, `${narrative}<正文>额外`)).details).toMatchObject({ storyRule: 'tag_nested' });
     const disordered = `${plan}${tail}<正文>${narrative}${choices}`;
-    expect(repairUnclosedTags(disordered, true)).toBeUndefined();
+    expect(splitStoryEnvelope(disordered, true).envelope).toBeUndefined();
     expect(() => parsed(disordered)).toThrow();
     expect(fails(full().replace(narrative, `<judge>判定</judge>${narrative}`)).details).toMatchObject({ storyRule: 'tag_nested', storyTag: 'judge' });
   });
@@ -307,8 +309,95 @@ describe('Unclosed closing-tag repair keeps every boundary unambiguous', () => {
     else expect(fails(raw).details).toMatchObject({ storyRule: rule });
   });
   it('结构完整或无从补起时不产出修补副本', () => {
-    expect(repairUnclosedTags(full(), true)).toBeUndefined();
-    expect(repairUnclosedTags(`${plan}<正文>${narrative}`, true)).toBeUndefined(); // 后续开标签不存在
+    expect(splitStoryEnvelope(full(), true).envelope?.storyEnvelope).toEqual([]);
+    expect(splitStoryEnvelope(`${plan}<正文>${narrative}`, true).envelope).toBeUndefined(); // 后续开标签不存在
+  });
+});
+
+describe('完整回包的顶层块恢复', () => {
+  const parse = (text: string, actions = true, minimum = 1200) =>
+    parseStoryEnvelope(text, 'opening', settings(actions), minimum, undefined, true, true);
+
+  it('玩家回包的四个顶层块都缺闭合，正文前的裸规划不进入正文或公开规划', () => {
+    expect(playerUnclosedReply).not.toMatch(/<\//u);
+    expect(parse(playerUnclosedReply)).toMatchObject({
+      planning: '',
+      story: {
+        narrative: playerNarrative, summary: playerSummary, actionOptions: playerActions,
+        variableGuideRaw: playerGuide + '\n\n',
+        variableGuide: [{ group: 'time', subjectHint: 'time:opening',
+          observedFact: JSON.stringify({ startAt: '2024-09-12T16:10:00+08:00', endAt: '2024-09-12T16:35:00+08:00' }) }],
+      },
+      formatting: { storyEnvelope: ['untagged_preface', 'unclosed_blocks'],
+        recovery: { attempted: true, rule: 'unclosed_blocks', succeeded: true } },
+    });
+  });
+
+  it('已有闭合照常切分，已包裹的正式规划保留，末段可在行动选项关闭时结束', () => {
+    const mixed = playerUnclosedReply.replace('<短期记忆>', '</正文>\n<短期记忆>')
+      .replace('<变量规划>', '</短期记忆>\n<变量规划>').replace('<行动选项>', '</变量规划>\n<行动选项>');
+    expect(parse(mixed.replace(playerPreface, playerPreface + '\n' + plan))).toMatchObject({
+      planning: '维持已有场景，不代玩家做重大选择。', story: { narrative: playerNarrative, actionOptions: playerActions },
+    });
+    expect(parse(mixed + '</行动选项>').story.narrative).toBe(playerNarrative);
+    const withoutActions = playerUnclosedReply.slice(0, playerUnclosedReply.indexOf('<行动选项>'));
+    expect(parse(withoutActions, false).story).toMatchObject({ narrative: playerNarrative, summary: playerSummary });
+  });
+
+  it('全角尖括号、标签间距、thinking 大小写及整份 Markdown 围栏可组合', () => {
+    const variants = (plan + '\n' + playerUnclosedReply.slice(playerPreface.length))
+      .replace(plan, '＜ THINKING ＞核对已有场景＜ / Thinking ＞')
+      .replace('<正文>', '＜ 正文 ＞')
+      .replace('<短期记忆>', '< 短期记忆 >')
+      .replace('<变量规划>', '＜变量规划＞')
+      .replace('<行动选项>', '＜行动选项＞');
+    const raw = '```xml\n' + variants + '\n```';
+    expect(parse(raw)).toMatchObject({
+      planning: '核对已有场景',
+      story: { narrative: playerNarrative, summary: playerSummary, actionOptions: playerActions },
+      formatting: { storyEnvelope: ['code_fence', 'fullwidth_brackets', 'tag_whitespace', 'thinking_case', 'unclosed_blocks'] },
+    });
+    expect(fails(raw, true, false).code).toBe('invalid_output');
+  });
+
+  it('连续重复的等同块只使用一次，引用标签不能用作正文边界', () => {
+    const repeated = playerUnclosedReply.replace('<短期记忆>', `<正文>\n${playerNarrative}\n<短期记忆>`);
+    const parsed = parse(repeated);
+    expect(parsed.story.narrative).toBe(playerNarrative);
+    expect(parsed.formatting?.storyEnvelope).toContain('identical_blocks');
+    for (const quoted of ['“<短期记忆>”', '`<短期记忆>`', '「＜ 短期记忆 ＞」']) {
+      const ambiguous = playerUnclosedReply.replace('<短期记忆>', quoted + '这段文字不确定属于哪一块。');
+      expect(() => parse(ambiguous)).toThrow(expect.objectContaining({
+        details: expect.objectContaining({ storyRule: 'tag_nested', storyTag: '短期记忆' }),
+      }));
+    }
+  });
+
+  it.each([
+    ['块顺序错乱', playerUnclosedReply.replace('<短期记忆>', '<行动选项>').replace('<行动选项>\n冒雨', '<短期记忆>\n冒雨')],
+    ['重复正文', playerUnclosedReply.replace('<短期记忆>', '<正文>重复\n<短期记忆>')],
+    ['重复变量规划', playerUnclosedReply.replace('<行动选项>', '<变量规划>[]\n<行动选项>')],
+    ['摘要为空', playerUnclosedReply.replace(playerSummary, '')],
+    ['畸形闭合', playerUnclosedReply.replace('<行动选项>', '</变量规划?broken>\n<行动选项>')],
+    ['闭合标签后的游离内容', playerUnclosedReply.replace('<短期记忆>', '</正文>游离文本\n<短期记忆>')],
+  ])('%s 时拒绝恢复', (_case, raw) => {
+    expect(() => parse(raw)).toThrow(expect.objectContaining({ code: 'invalid_output' }));
+  });
+
+  it('截断或缺少正常结束证据时保留原错误', () => {
+    for (const completeTransport of [false, undefined]) {
+      expect(fails(playerUnclosedReply, true, completeTransport).details)
+        .toMatchObject({ storyRule: 'tag_unclosed', storyTag: '正文' });
+    }
+  });
+
+  it('恢复标签后仍执行原有字数下限和变量规划解析', () => {
+    expect(() => parse(playerUnclosedReply.replace(playerNarrative, '只有几字。'))).toThrow(expect.objectContaining({
+      details: expect.objectContaining({ storyRule: 'narrative_short', actualCount: 5, minimumCount: 1200 }),
+    }));
+    const invalidGuide = parse(playerUnclosedReply.replace(playerGuide, '[破损'));
+    expect(invalidGuide.story).toMatchObject({ variableGuide: [], variableGuideRaw: '[破损\n\n' });
+    expect(invalidGuide.notes).toContain('正文未提供合法开局时间，交由变量阶段确立（开局时间不是合法 JSON）。');
   });
 });
 
