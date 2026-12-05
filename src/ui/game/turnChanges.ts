@@ -15,7 +15,94 @@ const scope={player_known:'主角已知记录',npc_private:'人物私有记录 �
 const nature={observed:'亲历 / 观察',reported:'转述（未核实）',suspected:'推测（未确认）',unknown:'认知来源未分类'};
 const text=(v:string|undefined)=>v?.trim()?v:'未记录';
 const changed=(a:unknown,b:unknown)=>fingerprint(a)!==fingerprint(b);
-const added=<T>(a:readonly T[],b:readonly T[],key:(v:T)=>string)=>{const seen=new Map<string,number>();for(const v of a){const k=key(v);seen.set(k,(seen.get(k)??0)+1);}return b.filter(v=>{const k=key(v),count=seen.get(k)??0;if(count){seen.set(k,count-1);return false;}return true;});};
+function added<T>(before: readonly T[], after: readonly T[], key: (value: T) => string) {
+ const remaining = new Map<string, number>();
+ for (const value of before) {
+  const id = key(value);
+  remaining.set(id, (remaining.get(id) ?? 0) + 1);
+ }
+ return after.filter(value => {
+  const id = key(value);
+  const count = remaining.get(id) ?? 0;
+  if (!count) return true;
+  remaining.set(id, count - 1);
+  return false;
+ });
+}
+
+function update(rows: ChangeRow[], key: string, subject: string, a: string, b: string, target: ChangeTarget, field?: string, force = false) {
+ if (force || a !== b) {
+  rows.push({ key, subject, field, value: '变更', detail: `${a} → ${b}`, oldValue: a, newValue: b, tone: 'mod', target });
+ }
+}
+
+type Inventory = ReturnType<typeof protagonistInventory>;
+
+function appendInventoryChanges(rows: ChangeRow[], before: Inventory, after: Inventory) {
+ const oldItems = new Map(before.items.map(item => [item.id, item]));
+ const newItems = new Map(after.items.map(item => [item.id, item]));
+ for (const item of after.items) {
+  const old = oldItems.get(item.id);
+  const target: ChangeTarget = { panel: '物品栏', id: item.id };
+  if (!old) {
+   rows.push({ key: `item:${item.id}`, subject: item.name, value: '获得', detail: `×${item.quantity} · ${itemDescription(item)}`, tone: 'add', target });
+   continue;
+  }
+  if (old.quantity !== item.quantity) {
+   const delta = BigInt(item.quantity) - BigInt(old.quantity);
+   rows.push({
+    key: `quantity:${item.id}`, subject: item.name, field: '数量', value: `×${old.quantity} → ×${item.quantity}`,
+    detail: `${delta > 0n ? '+' : ''}${delta} 件`, tone: delta > 0n ? 'up' : 'down', target,
+   });
+  }
+  update(rows, `condition:${item.id}`, item.name, text(old.conditionText), text(item.conditionText), target, '状态');
+  const equipped = after.equipped.has(item.id);
+  if (before.equipped.has(item.id) !== equipped) {
+   rows.push({ key: `equipped:${item.id}`, subject: item.name, value: equipped ? '已装备' : '卸下装备', tone: 'mod', target });
+  }
+ }
+ for (const item of before.items) {
+  if (newItems.has(item.id)) continue;
+  rows.push({
+   key: `lost:${item.id}`, subject: item.name, value: '失去', detail: `×${item.quantity} · 当前主角物品栏中已无此物品`,
+   tone: 'del', target: { panel: '物品栏' },
+  });
+ }
+}
+
+type Organizations = GameState['organizations'];
+
+function appendOrganizationChanges(rows: ChangeRow[], visible: readonly Organizations[string][], before: Organizations, after: Organizations) {
+ for (const org of visible) {
+  const old = before[org.id];
+  const target: ChangeTarget = { panel: '势力组织', id: org.id };
+  if (!old) {
+   rows.push({ key: `org:${org.id}`, subject: org.name, value: '新组织', detail: text(org.description), tone: 'add', target });
+   continue;
+  }
+  update(rows, `org-relation:${org.id}`, org.name, old.protagonistRelation, org.protagonistRelation, target, '与主角关系');
+  for (const relation of org.relations ?? []) {
+   const was = old.relations?.find(entry => entry.organizationId === relation.organizationId);
+   if (!changed(was, relation)) continue;
+   const peerName = after[relation.organizationId]?.name ?? '历史组织';
+   const previous = was ? `${was.relation}${was.description ? ` · ${was.description}` : ''}` : '未记录';
+   const current = `${relation.relation}${relation.description ? ` · ${relation.description}` : ''}`;
+   rows.push({
+    key: `org-peer:${org.id}:${relation.organizationId}`, subject: org.name, field: '势力关系', value: '变更',
+    detail: `${peerName}：${previous} → ${current}`, tone: 'mod', target,
+   });
+  }
+  for (const relation of old.relations ?? []) {
+   if (org.relations?.some(entry => entry.organizationId === relation.organizationId)) continue;
+   const peerName = before[relation.organizationId]?.name ?? '历史组织';
+   rows.push({
+    key: `org-peer-removed:${org.id}:${relation.organizationId}`, subject: org.name, field: '势力关系', value: '移除',
+    detail: `${peerName} · ${relation.relation}`, tone: 'del', target,
+   });
+  }
+ }
+}
+
 function elapsed(a:string,b:string){const ms=Date.parse(b)-Date.parse(a),absolute=Math.abs(ms);
  const units=[['天',86400000],['小时',3600000],['分钟',60000],['秒',1000]] as const;let remaining=absolute;const parts:string[]=[];
  for(const [label,size] of units){const count=size===1000?remaining/1000:Math.floor(remaining/size);if(count){parts.push(`${count}${label}`);remaining-=count*size;}}
@@ -26,7 +113,6 @@ export function diffTurn(before:GameState,after:GameState):ChangeGroup[]{
  const groups:ChangeGroup[]=[{key:'time',label:'时间与地点',rows:[]},{key:'me',label:'主角',rows:[]},{key:'npc',label:'人物',rows:[]},{key:'item',label:'物品',rows:[]},{key:'world',label:'世界',rows:[]},{key:'mem',label:'记忆与历史',rows:[]}];
  const [time,me,people,items,world,memories]=groups.map(g=>g.rows);
  const profile:ChangeTarget={panel:'人物档案'},map:ChangeTarget={panel:'地图',id:after.protagonist.locationId};
- function update(rows:ChangeRow[],key:string,subject:string,a:string,b:string,target:ChangeTarget,field?:string,force=false){if(force||a!==b)rows.push({key,subject,field,value:'变更',detail:`${a} → ${b}`,oldValue:a,newValue:b,tone:'mod',target});}
  const location=(state:GameState,id?:string)=>{if(!id)return '地点未记录';const value=locationText(state.locations,id);return [value.path,value.name].filter(Boolean).join(' › ');};
  if(Date.parse(before.worldClock)!==Date.parse(after.worldClock))time.push({key:'clock',subject:'时间',value:`${dateTime(before.worldClock)} → ${dateTime(after.worldClock)}`,oldValue:dateTime(before.worldClock),newValue:dateTime(after.worldClock),time:true,detail:elapsed(before.worldClock,after.worldClock),tone:'mod',target:profile});
  if(before.protagonist.locationId!==after.protagonist.locationId)update(time,'place','地点',location(before,before.protagonist.locationId),location(after,after.protagonist.locationId),map,undefined,true);
@@ -60,24 +146,10 @@ export function diffTurn(before:GameState,after:GameState):ChangeGroup[]{
    if(entries.length)people.push({key:`npc-memory:${person.id}:${visibility}:${kind}`,subject:person.name,field:'新增人物记忆',value:`+${entries.length} 条`,detail:`${scope[visibility]} · ${nature[kind]} · ${entries[0].text}`,tone:'add',target});
   }
  }
- const oldInventory=protagonistInventory(previousView.items,before.protagonist),newInventory=protagonistInventory(currentView.items,after.protagonist),oldItems=new Map(oldInventory.items.map(i=>[i.id,i])),newItems=new Map(newInventory.items.map(i=>[i.id,i]));
- for(const item of newInventory.items){const old=oldItems.get(item.id),target:ChangeTarget={panel:'物品栏',id:item.id};
-  if(!old)items.push({key:`item:${item.id}`,subject:item.name,value:'获得',detail:`×${item.quantity} · ${itemDescription(item)}`,tone:'add',target});
-  else{
-   if(old.quantity!==item.quantity){const delta=BigInt(item.quantity)-BigInt(old.quantity);items.push({key:`quantity:${item.id}`,subject:item.name,field:'数量',value:`×${old.quantity} → ×${item.quantity}`,detail:`${delta>0n?'+':''}${delta} 件`,tone:delta>0n?'up':'down',target});}
-   update(items,`condition:${item.id}`,item.name,text(old.conditionText),text(item.conditionText),target,'状态');
-   if(oldInventory.equipped.has(item.id)!==newInventory.equipped.has(item.id))items.push({key:`equipped:${item.id}`,subject:item.name,value:newInventory.equipped.has(item.id)?'已装备':'卸下装备',tone:'mod',target});
-  }
- }
- for(const item of oldInventory.items)if(!newItems.has(item.id))items.push({key:`lost:${item.id}`,subject:item.name,value:'失去',detail:`×${item.quantity} · 当前主角物品栏中已无此物品`,tone:'del',target:{panel:'物品栏'}});
- for(const org of currentView.organizations){const old=before.organizations[org.id],target:ChangeTarget={panel:'势力组织',id:org.id};
-  if(!old)world.push({key:`org:${org.id}`,subject:org.name,value:'新组织',detail:text(org.description),tone:'add',target});
-  else{
-   update(world,`org-relation:${org.id}`,org.name,old.protagonistRelation,org.protagonistRelation,target,'与主角关系');
-   for(const relation of org.relations??[]){const was=old.relations?.find(r=>r.organizationId===relation.organizationId);if(changed(was,relation))world.push({key:`org-peer:${org.id}:${relation.organizationId}`,subject:org.name,field:'势力关系',value:'变更',detail:`${after.organizations[relation.organizationId]?.name??'历史组织'}：${was?`${was.relation}${was.description?` · ${was.description}`:''}`:'未记录'} → ${relation.relation}${relation.description?` · ${relation.description}`:''}`,tone:'mod',target});}
-   for(const relation of old.relations??[])if(!org.relations?.some(r=>r.organizationId===relation.organizationId))world.push({key:`org-peer-removed:${org.id}:${relation.organizationId}`,subject:org.name,field:'势力关系',value:'移除',detail:`${before.organizations[relation.organizationId]?.name??'历史组织'} · ${relation.relation}`,tone:'del',target});
-  }
- }
+ const oldInventory = protagonistInventory(previousView.items, before.protagonist);
+ const newInventory = protagonistInventory(currentView.items, after.protagonist);
+ appendInventoryChanges(items, oldInventory, newInventory);
+ appendOrganizationChanges(world, currentView.organizations, before.organizations, after.organizations);
  const priorEvents=eventArchive(previousView),events=eventArchive(currentView),worldNote='客观世界档案 · 不代表主角新增知情';
  for(const event of events.records.values()){const old=priorEvents.records.get(event.id),title=event.detail?.title??old?.detail?.title??'历史事件',target:ChangeTarget={panel:'世界事件',id:event.id};
   if(!old)world.push({key:`event:${event.id}`,subject:title,value:event.eventKind==='sub'?'新阶段':'新事件',detail:`${worldNote} · ${eventStatusLabels[event.status]}${event.fixedEndAt?` · 固定结束：${dateTime(event.fixedEndAt)}`:''}`,tone:event.eventKind==='sub'?'mod':'add',target});
