@@ -25,7 +25,7 @@ async function mute(page: import('@playwright/test').Page) {
   });
 }
 
-test('中性须知第四章与云端公告：保留六章、完整隐私提醒、正式版更新及迁移提醒', async ({ page }, info) => {
+test('中性须知第四章与云端公告：保留六章、完整隐私提醒、正式版更新及备份提醒', async ({ page }, info) => {
   await page.goto('/');
   const dialog = page.getByRole('dialog', { name: '黑金王朝 · 游玩须知与免责声明', exact: true });
   await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(6);
@@ -39,14 +39,14 @@ test('中性须知第四章与云端公告：保留六章、完整隐私提醒�
   } else await dialog.getByRole('heading', { name: '四、个人信息与数据安全' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('privacy.png'), animations: 'disabled' });
   await dialog.getByRole('button', { name: '关闭免责声明' }).click();
-  const notice = page.getByRole('dialog', { name: '王朝公告', exact: true });
+  const notice = page.getByRole('dialog', { name: releaseNotice.title, exact: true });
   await expect(notice.getByRole('heading', { name: releaseNotice.theme, exact: true })).toBeVisible();
   const updates = notice.getByRole('listitem');
   await expect(updates).toHaveCount(releaseNotice.updates.length);
   await expect(updates.first()).toContainText('【更新须知】');
   await expect(updates.first()).toContainText('更新前先导出备份重要存档');
-  await expect(updates.first()).toContainText('根据玩家反馈继续调整');
-  for (const title of ['【系统流开局】', '【六步创角】', '【小黑书】']) {
+  await expect(updates.first()).toContainText('现有存档可以继续游玩');
+  for (const title of ['【主势力】', '【同伴 AI 补全】', '【物品栏与通讯录】', '【模型回复】', '【文学预设】', '【提示词缓存】', '【界面与反馈】']) {
     await expect(updates.filter({ hasText: title })).toHaveCount(1);
   }
   await expect(notice).not.toContainText('服务商收取');

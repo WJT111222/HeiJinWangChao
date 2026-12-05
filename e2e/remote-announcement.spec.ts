@@ -16,8 +16,9 @@ test('远程公告迟到仍更新打开的弹窗，顺序/免打扰/手动查看
   const disclaimer = page.getByRole('dialog', { name: title, exact: true });
   await expect(disclaimer).toContainText('真实地理，架空社会');
   await disclaimer.getByRole('button', { name: '关闭免责声明' }).click();
-  const modal = page.getByRole('dialog', { name: '王朝公告', exact: true });
-  await expect(modal).toContainText(announcement.theme); // No network wait before opening.
+  const fallback = page.getByRole('dialog', { name: announcement.title, exact: true });
+  await expect(fallback).toContainText(announcement.theme); // No network wait before opening.
+  const modal = page.getByRole('dialog', { name: remote.title, exact: true });
   release(); await expect(modal).toContainText(remote.theme);
   await expect(modal).toContainText(remote.updates[0]); expect(await page.evaluate(() => 'remoteExecuted' in window)).toBe(false);
   await modal.getByRole('checkbox', { name: '今日不再弹出' }).check();
@@ -31,7 +32,7 @@ test('远程公告迟到仍更新打开的弹窗，顺序/免打扰/手动查看
 test('接口断网立即可用内置公告，首页照常加载', async ({ page }) => {
   await page.route('**/api/announcement', route => route.abort());
   await page.goto('/'); await page.getByRole('button', { name: '关闭免责声明' }).click();
-  const modal = page.getByRole('dialog', { name: '王朝公告', exact: true });
+  const modal = page.getByRole('dialog', { name: announcement.title, exact: true });
   await expect(modal).toContainText(announcement.theme); await modal.getByRole('button', { name: '关闭王朝公告' }).click();
   await expect(page.locator('.home-experience')).toBeVisible();
 });

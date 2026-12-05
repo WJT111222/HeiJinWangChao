@@ -7,7 +7,7 @@ import releaseNotice from '../announcements/current.json' with { type: 'json' };
 const key = 'heijin.notices.hidden-on.v1';
 const disclaimerTitle = '黑金王朝 · 游玩须知与免责声明';
 const disclaimer = (page: Page) => page.getByRole('dialog', { name: disclaimerTitle, exact: true });
-const announcement = (page: Page) => page.getByRole('dialog', { name: '王朝公告', exact: true });
+const announcement = (page: Page) => page.getByRole('dialog', { name: releaseNotice.title, exact: true });
 const day = new Date('2026-11-07T04:00:00Z');
 const approvedDisclaimer = readFileSync(new URL('../src/tests/fixtures/disclaimer-v1.md', import.meta.url), 'utf8')
   .trim().split('\n\n');
@@ -336,7 +336,7 @@ test.describe('西半球本地日历与 UTC 不同', () => {
 
 test.describe('同一天发布新公告', () => {
   type Reply = { status?: number; source?: 'kv' | 'builtin'; body: string } | 'hang' | undefined;
-  const remote = (version: string) => JSON.stringify({ version, title: '王朝公告', theme: `《黑金王朝》测试公告 ${version}`,
+  const remote = (version: string) => JSON.stringify({ version, title: releaseNotice.title, theme: `《黑金王朝》测试公告 ${version}`,
     updates: [`这是 ${version} 的更新。`], message: '测试寄语。' });
   const kv = (version: string): Reply => ({ source: 'kv', body: remote(version) });
   // 显式返回 X-Announcement-Source：只有 kv 才代表 KV 中的新公告。
