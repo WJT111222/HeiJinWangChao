@@ -7,7 +7,7 @@ import { canonicalJson } from './worldbook/canonical';
 import type { TurnDraft } from './drafts';
 import type { ChatExchange } from './phoneChat';
 import { z } from 'zod';
-import { GameTimeSchema, IdSchema, requireData } from './common';
+import { GameTimeSchema, IdSchema, IdsSchema, requireData } from './common';
 import type { GameState } from './state';
 
 const content = z.string().min(1);
@@ -55,6 +55,7 @@ export const PhoneSchema = z.strictObject({
   topics: Topic.array(),
   moments: MomentsSchema.optional(),
   momentEditVersion: IdSchema.optional(),
+  removedContactNpcIds: IdsSchema.optional(),
   groups: z.record(z.uuid(),GroupThread).optional(),
 });
 export const emptyPhone = (): z.infer<typeof PhoneSchema> => ({
@@ -88,6 +89,7 @@ export function validPhone(state: Pick<GameState, 'phone' | 'npc'>) {
     counts.set(topic.turnId,count);
   }
   return (
+    (state.phone.removedContactNpcIds ?? []).every(id => Object.hasOwn(state.npc, id) && !isProtagonistOnly(state.npc[id])) &&
     Object.entries(state.phone.threads).every(
       ([id, t]) =>
         id === t.npcId &&

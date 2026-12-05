@@ -1,3 +1,4 @@
+import { hasPhoneContact, importantContactRemovalMessage, isImportantContact, restorePhoneContact } from './npc/contacts';
 import { systemDollId } from './systemFlow/doll';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { assertImportantItem } from './variableCommands';
@@ -137,6 +138,12 @@ export function validateVariableEdit(original: GameState, input: unknown): GameS
     const issue = parsed.error.issues[0]!;
     throw new Error(`存档校验失败（${pointer(issue.path.map(String))}）：${issue.message}`);
   }
+  for (const id of Object.keys(original.npc)) {
+    if (isImportantContact(original, id) &&
+        ((original.contactNpcIds.includes(id) && !parsed.data.contactNpcIds.includes(id)) ||
+         (hasPhoneContact(original, id) && !hasPhoneContact(parsed.data, id))))
+      throw new Error(importantContactRemovalMessage);
+  }
   for (const { path } of changesBetween(original, parsed.data)) {
     const [section = '', key = '', field = ''] = path;
     if (section === 'items' && field === 'name')
@@ -168,6 +175,11 @@ export function validateVariableEdit(original: GameState, input: unknown): GameS
       !isTable(section) || (field !== '' && Object.hasOwn(original[section], key));
     if (existingEntityField && editableVariablePath(path)) continue;
     throw new Error(`只读或由专用事务维护的字段：${pointer(path)}。实体身份、财务和历史记录受保护。`);
+  }
+  for (const id of original.phone.removedContactNpcIds ?? []) {
+    const contact = parsed.data.npc[id]?.phoneContact;
+    if (contact?.status === 'known' && changesBetween(original.npc[id].phoneContact, contact).length)
+      restorePhoneContact(parsed.data, id);
   }
   return parsed.data;
 }

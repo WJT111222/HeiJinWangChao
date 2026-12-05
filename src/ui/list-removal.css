@@ -1,0 +1,74 @@
+.inventory-grid li:has(.list-removal-button) {
+  position: relative;
+}
+.inventory-grid .list-removal-button {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+}
+.app-shell-game .city-night .archive .inventory-grid li:has(.list-removal-button) .inventory-tile,
+.app-shell .inventory-grid li:has(.list-removal-button) .inventory-tile {
+  padding-block-end: 44px;
+}
+button.list-removal-button,
+.game-phone button.list-removal-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  touch-action: manipulation;
+}
+button.list-removal-button svg {
+  width: 18px;
+  height: 18px;
+}
+button.list-removal-button:hover:not([aria-disabled='true']),
+button.list-removal-button:focus-visible,
+.game-phone button.list-removal-button:hover:not([aria-disabled='true']),
+.game-phone button.list-removal-button:focus-visible {
+  color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+}
+button.list-removal-button[aria-disabled='true'],
+.game-phone button.list-removal-button[aria-disabled='true'] {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.ph-scroll:has(.list-removal-button),
+.modal-body:has(.inventory-grid .list-removal-button),
+.ar-body:has(.inventory-grid .list-removal-button),
+.inv-mid:has(.list-removal-button) {
+  overflow-anchor: none;
+}
+.list-removal-reason {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0;
+  inset-block-end: 100%;
+  width: max-content;
+  max-width: min(10rem, 40vw);
+  padding: .35rem .5rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: .75rem;
+  text-align: start;
+  pointer-events: none;
+}
+button.list-removal-button:has(.list-removal-reason) {
+  z-index: 2;
+  opacity: 1;
+}
+button.list-removal-button:has(.list-removal-reason) svg {
+  opacity: .55;
+}

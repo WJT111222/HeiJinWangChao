@@ -1,3 +1,4 @@
+import { equippedItemIds } from '../../domain/items/ownership';
 import type { ImportantItem } from '../../domain/items/schema';
 import type { GameState } from '../../domain/state';
 import { itemCategoryGroup, itemDetailFields } from '../../domain/items/details';
@@ -10,9 +11,7 @@ export const inventoryGroups = [
 export type InventoryFilter = typeof inventoryGroups[number]['id'];
 export function protagonistInventory(items: readonly ImportantItem[], hero: GameState['protagonist']) {
   const owned = items.filter(item => item.ownerRef?.kind === 'protagonist' && item.ownerRef.id === hero.id);
-  const wear = hero.currentWear;
-  const equipped = new Set([wear.topItemId, wear.bottomItemId, wear.shoesItemId,
-    wear.primaryWeaponItemId, wear.secondaryWeaponItemId, ...wear.accessoryItemIds].filter(Boolean));
+  const equipped = equippedItemIds(hero);
   return { items: owned, equipped, counts: Object.fromEntries(inventoryGroups.map(group => [group.id,
     group.id === 'all' ? owned.length : owned.filter(item => itemCategoryGroup[item.category] === group.id).length,
   ])) as Record<InventoryFilter, number> };

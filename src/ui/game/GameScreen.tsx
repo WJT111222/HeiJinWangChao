@@ -1,3 +1,5 @@
+import { ListRemovalDialog } from '../ListRemoval';
+import { useListRemoval } from './useListRemoval';
 import { failureAttemptLabel } from './SavedFailureSummary';
 import { MusicHeaderActions } from '../music/MusicToggle';
 import type { ContinuationRoute } from '../../services/ai/corsRelay';
@@ -318,7 +320,9 @@ export function GameScreen({
   const privateChat = usePrivateChat(repository, state, draft, instance ?? null, settings, onDraftSaved, reportRuntimeEvent);
   const shop = useSystemShop(repository, state, draft, instance ?? null, settings, onNpcManaged, reportRuntimeEvent);
   const npcManagement = useNpcManagement(repository, state, draft, workflowBusy || privateChat.busy || Boolean(shop.operation), onNpcManaged, instance);
-  const busy = workflowBusy || privateChat.busy || Boolean(npcManagement.pendingId) || Boolean(shop.operation);
+  const otherOperationsBusy = workflowBusy || privateChat.busy || Boolean(npcManagement.pendingId) || Boolean(shop.operation);
+  const listRemoval = useListRemoval(repository, { state, draft, instance }, otherOperationsBusy, onNpcManaged);
+  const busy = otherOperationsBusy || listRemoval.pending;
   useEffect(() => { enterTavernChat(state.saveId, instance); }, [state.saveId, instance]);
   const recentActions = useRef<{ state: GameState; actions: Record<string, string> }>(undefined);
   useEffect(() => {
@@ -1207,7 +1211,7 @@ export function GameScreen({
         {compactSidebars && phoneButton(true)}
         <button data-settings-open aria-current={renderSettings?'page':undefined} onClick={onOpenSettings}><span className="mobile-seal" aria-hidden="true">设</span>设置</button>
       </nav>
-      {phoneOpen && <GamePhone key={JSON.stringify([state.saveId,state.createdAt,instance])} state={state} view={view} mobile={compactSidebars} instance={instance ?? null} data={phone} pending={draft?.phonePending ?? []}
+      {phoneOpen && <GamePhone key={JSON.stringify([state.saveId,state.createdAt,instance])} state={state} view={view} mobile={compactSidebars} instance={instance ?? null} data={phone} pending={draft?.phonePending ?? []} removal={listRemoval.controls}
         moments={{
           enabled: settings.phone?.momentsEnabled !== false,
           canEdit: canEditMoments,
@@ -1225,7 +1229,7 @@ export function GameScreen({
         controls={{
           chat: privateChat,
           frozen: Boolean(draft && !awaitingAction) || !state.turnNumber,
-          inactive: workflowBusy || Boolean(npcManagement.pendingId),
+          inactive: workflowBusy || Boolean(npcManagement.pendingId) || listRemoval.pending,
           enabled: settings.runtime.phoneChat !== false,
           canAbandon: Boolean(state.turnNumber && draft?.turnKind === 'regular'),
           canEnd: Boolean(awaitingAction && !busy && draft?.phonePending?.length),
@@ -1270,7 +1274,7 @@ export function GameScreen({
         {desktopArchive === '人物档案' ? <ProfilePanel state={state} equipment={equipment} candidateTime={openingTime?.endAt} onEconomy={() => setPanel('经济与资产')} onNpc={() => { setArchiveTarget(undefined); setPanel('NPC'); }} onSaves={onSaves} />
           : desktopArchive === '后宫' ? <HaremPanel view={view} management={npcManagement}/>
           : desktopArchive === 'NPC' ? <NpcPanel view={view} management={npcManagement} initialId={archiveTarget?.panel === 'NPC' ? archiveTarget.id : archiveSelection.current.NPC} onOpenOrganization={id => openArchive('势力组织', id)} onSelect={id => { archiveSelection.current.NPC = id; }} desktop />
-          : desktopArchive === '物品栏' ? <InventoryPanel view={view} desktop initialId={archiveSelection.current['物品栏']} onSelect={id=>{archiveSelection.current['物品栏']=id;}} onOpenProfile={id=>{if(id===hero.id){setArchiveTarget(undefined);setPanel('人物档案');}}} />
+          : desktopArchive === '物品栏' ? <InventoryPanel view={view} removal={listRemoval.controls} desktop initialId={archiveSelection.current['物品栏']} onSelect={id=>{archiveSelection.current['物品栏']=id;}} onOpenProfile={id=>{if(id===hero.id){setArchiveTarget(undefined);setPanel('人物档案');}}} />
           : desktopArchive === '经济与资产' ? <EconomyPanel view={view} />
           : desktopArchive === '世界事件' ? <WorldEventsPanel view={view} desktop initialId={archiveTarget?.panel === '世界事件' ? archiveTarget.id : undefined} uiState={archiveReading.current.events} onUiStateChange={value=>{archiveReading.current.events=value;}} onOpenHistory={()=>{archiveReading.current.history=undefined;setArchiveTarget(undefined);setPanel('历史时间轴');}} />
           : desktopArchive === '历史时间轴' ? <HistoryPanel view={view} desktop uiState={archiveReading.current.history} onUiStateChange={value=>{archiveReading.current.history=value;}} />
@@ -1343,11 +1347,12 @@ export function GameScreen({
             <MapPanel view={view} mobile initialId={archiveTarget?.panel==='地图'?archiveTarget.id:undefined} uiState={archiveReading.current.map} onUiStateChange={value=>{archiveReading.current.map=value;}} onNpc={id=>openArchive('NPC',id)} onEvent={id=>openArchive('世界事件',id)} />
           ) : (
             <>
-              <Panels name={panel} view={view} initialId={archiveTarget?.panel === panel ? archiveTarget.id : undefined} links={{location:id=>{setArchiveTarget({panel:'地图',id});setPanel('地图');},npc:id=>openArchive('NPC',id), organization:id=>openArchive('势力组织',id), event:id=>openArchive('世界事件',id)}} npcManagement={npcManagement} onOpenHistory={()=>setPanel('历史时间轴')} />
+              <Panels name={panel} view={view} initialId={archiveTarget?.panel === panel ? archiveTarget.id : undefined} links={{location:id=>{setArchiveTarget({panel:'地图',id});setPanel('地图');},npc:id=>openArchive('NPC',id), organization:id=>openArchive('势力组织',id), event:id=>openArchive('世界事件',id)}} npcManagement={npcManagement} removal={listRemoval.controls} onOpenHistory={()=>setPanel('历史时间轴')} />
             </>
           )}
         </Dialog>
       )}
+      <ListRemovalDialog removal={listRemoval} />
       {renderSettings?.(<MemorySummarySettings state={settingsMemoryState} settings={settings} onSave={(next, base) => {
         onSettings(next, base);
         const saved = SettingsSchema.parse(JSON.parse(localStorage.getItem(settingsKey) || 'null'));
