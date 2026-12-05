@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { variableStatements } from '../parsers/variableText/isolation';
 import { jsonCommandReader } from '../services/validation/commandJson';
-import { readModelJson } from '../services/validation/embeddedJson';
+import { modelJsonCandidates, readModelJson } from '../services/validation/embeddedJson';
+import { readWorldResponse } from '../services/validation/worldResponse';
 
 const schema = z.strictObject({
   worldCommands: z.array(z.strictObject({
@@ -65,6 +66,44 @@ describe('模型 JSON 的语法兜底', () => {
     const malformed = encoded(narrative).replaceAll(String.raw`\"`, '"').replace(String.raw`\n`, '\n')
       .replace('"taskCommands":[],', "'taskCommands': [/* 暂无 */], // 交接结束\n")
       .replace(/\}$/u, ',}');
+    expect(readModelJson(malformed, schema)).toEqual({ kind: 'valid', data: world(narrative), jsonRepaired: true });
+  });
+
+  it.each([
+    ['后一个对象', '{"commands":[{"type":"A","text":"他"说},{"type":"B","meta":{"x":1}}]}'],
+    ['带注释的后一个对象', '{"commands":[{"type":"A","text":"他"说}, /* 下一条 */ {"type" /* 字段 */: "B","meta":{"x":1}}]}'],
+    ['后一个数组', '{"commands":[["他"说],["B","尾巴"]]}'],
+    ['紧贴的后一个数组', '{"commands":[["他"说]["B","尾巴"]]}'],
+    ['借用后一个数组的左引号', '{"commands":[["他说"对"],[",1,"B"]]}'],
+    ['同一对象的下一个键', '{"commands":[{"type":"A","text":"他"说,"next":"B","meta":{"x":1}}]}'],
+    ['缺少逗号的下一个键', '{"commands":[{"type":"A","text":"他"说 "next":"B","meta":{"x":1}}]}'],
+  ])('拒绝将 JSON 结构拼进字符串：%s', (_name, malformed) => {
+    const onRepaired = vi.fn();
+    const options = { onRepaired, finishReason: 'stop' };
+    const permissive = z.object({ commands: z.array(z.unknown()) });
+    const fenced = '```json\n' + malformed + '\n```';
+    for (const text of [malformed, fenced, inProse(malformed)]) {
+      expect([...modelJsonCandidates(text, options)]).toEqual([]);
+      expect(readModelJson(text, permissive, options)).toEqual({ kind: 'json' });
+    }
+    for (const text of [malformed, fenced])
+      expect(() => readWorldResponse(text, options)).toThrow(expect.objectContaining({ code: 'invalid_json' }));
+    expect(onRepaired).not.toHaveBeenCalled();
+  });
+
+  it.each(['周岚说："等一下"，随后看了看水位。', '周岚说："等一下"'])(
+    '修复中间或紧贴末尾的成对引语：%s', narrative => {
+      const malformed = encoded(narrative).replaceAll(String.raw`\"`, '"');
+      for (const text of [malformed, inProse(malformed)])
+        expect(readModelJson(text, schema)).toEqual({ kind: 'valid', data: world(narrative), jsonRepaired: true });
+    },
+  );
+
+  it('保留同一字符串里已经正确转义的 JSON 片段', () => {
+    const narrative = '周岚说："看文档"。原文是 {"键":1},{"键":2}。';
+    const strict = encoded(narrative);
+    const malformed = strict.replace(JSON.stringify('"看文档"').slice(1, -1), '"看文档"');
+    expect(readModelJson(strict, schema)).toEqual({ kind: 'valid', data: world(narrative) });
     expect(readModelJson(malformed, schema)).toEqual({ kind: 'valid', data: world(narrative), jsonRepaired: true });
   });
 

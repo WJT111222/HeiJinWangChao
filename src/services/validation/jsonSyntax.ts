@@ -12,7 +12,7 @@ export function allowsJsonRepair(options?: JsonRepairOptions) {
 const space = /[ \t\r\n]*/y;
 const scalar = /(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/y;
 const escape = /(?:["\\/bfnrt]|u[0-9a-fA-F]{4})/y;
-const quotedKey = /(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')[ \t\r\n]*:/y;
+const quotedToken = /(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/y;
 
 function trivia(text: string, start: number): number {
   let index = start;
@@ -34,9 +34,29 @@ const isQuote = (char: string) => char === '"' || char === "'";
 const isValueStart = (char: string) => isQuote(char) || /^[{[tfn\d-]$/u.test(char ?? '');
 
 function startsKey(text: string, index: number) {
-  if (index < 0) return false;
-  quotedKey.lastIndex = index;
-  return quotedKey.test(text);
+  quotedToken.lastIndex = index;
+  return quotedToken.test(text) && text[trivia(text, quotedToken.lastIndex)] === ':';
+}
+
+/** An escaped quote cannot start a sibling. A guessed closing quote might. */
+function containsContainerBoundary(text: string, start: number, closingQuote: number) {
+  for (let index = start; index < closingQuote; index++) {
+    const char = text[index];
+    const afterClose = char === '}' || char === ']';
+    if (!afterClose && char !== ',') continue;
+    const separator = afterClose ? trivia(text, index + 1) : index;
+    const comma = text[separator] === ',';
+    const next = comma ? trivia(text, separator + 1) : separator;
+    if (next < 0 || next > closingQuote) continue;
+    const opener = text[next];
+    if (afterClose && comma && isQuote(opener)) return true;
+    if (opener !== '{' && opener !== '[') continue;
+    const first = trivia(text, next + 1);
+    if (first < 0 || first > closingQuote) continue;
+    const token = text[first];
+    if (opener === '{' ? token === '}' || isQuote(token) : token === ']' || isValueStart(token)) return true;
+  }
+  return false;
 }
 
 /** Rewrite only admitted syntax. Every value, separator and closing delimiter
@@ -46,10 +66,11 @@ export function repairJsonSpan(text: string, start: number, rootStringEnds?: (en
   const output: string[] = [];
   const stack: { close: '}' | ']'; state: 'first' | 'next' | 'colon' | 'value' | 'after' }[] = [];
 
-  function readString(closesAt: (end: number) => boolean, objectValue: boolean) {
+  function readString(closesAt: (end: number) => boolean) {
     const quote = text[index++];
+    const contentStart = index;
     output.push('"');
-    let from = index, innerQuote = false;
+    let from = index, innerQuote = false, repairedDelimiter = false;
     while (index < text.length) {
       const char = text[index++];
       if (char === '\\') {
@@ -62,15 +83,15 @@ export function repairJsonSpan(text: string, start: number, rootStringEnds?: (en
           index = escape.lastIndex;
         }
       } else if (char === quote && !innerQuote && closesAt(index)) {
+        if (repairedDelimiter && containsContainerBoundary(text, contentStart, index - 1)) return false;
         output.push(text.slice(from, index - 1), '"');
         return true;
       } else if (char === '"' || char === quote || char.charCodeAt(0) < 32) {
         if (char === quote) {
-          // Keep both ends of an embedded English quotation. Its right quote
-          // must not stand in for the string's own missing right quote.
-          let before = index - 2;
-          while (/[ \t\r\n]/u.test(text[before] ?? '')) before--;
-          if (objectValue && (text[before] === ',' || text[before] === '"') && startsKey(text, index - 1)) return false;
+          // A bare key may belong to a later field or command, even without a comma.
+          if (startsKey(text, index - 1)) return false;
+          repairedDelimiter = true;
+          // Keep both ends of an embedded English quotation.
           if (quote === '"') innerQuote = !innerQuote;
         }
         output.push(text.slice(from, index - 1), JSON.stringify(char).slice(1, -1));
@@ -94,7 +115,7 @@ export function repairJsonSpan(text: string, start: number, rootStringEnds?: (en
         const next = trivia(text, end);
         if (!parent) return rootStringEnds?.(end) ?? next === text.length;
         return text[next] === parent.close || text[next] === ',';
-      }, parent?.close === '}');
+      });
     }
     scalar.lastIndex = index;
     const token = scalar.exec(text);
@@ -127,7 +148,7 @@ export function repairJsonSpan(text: string, start: number, rootStringEnds?: (en
       frame.state = 'value';
       index++;
     } else if (frame.close === '}' && frame.state !== 'value') {
-      if (!isQuote(char) || !readString(end => text[trivia(text, end)] === ':', false)) return;
+      if (!isQuote(char) || !readString(end => text[trivia(text, end)] === ':')) return;
       frame.state = 'colon';
     } else {
       frame.state = 'after';
