@@ -5,13 +5,43 @@ import {GameStateSchema} from '../domain/state';
 const rows=(a:ReturnType<typeof diffTurn>)=>a.flatMap(g=>g.rows);
 const visible=(a:ReturnType<typeof diffTurn>)=>rows(a).map(r=>[r.subject,r.field,r.value,r.detail,r.oldValue,r.newValue].filter(Boolean).join(' ')).join('\n');
 test('正式六组、确定顺序和完整文本，纯函数不改变双方状态',()=>{
- const {before,after}=turnChangesPair(),saved=structuredClone({before,after}),groups=diffTurn(before,after);
- expect(groups.map(g=>g.key)).toEqual(['time','me','npc','item','world','mem']);expect({before,after}).toEqual(saved);expect(diffTurn(before,after)).toEqual(groups);
+ const { before, after } = turnChangesPair();
+ before.organizations['org-stage-a'].relations = [{ organizationId: 'org-stage-b', relation: '曾经协作', description: '' }];
+ before.organizations['org-stage-b'].relations = [{ organizationId: 'org-stage-a', relation: '试行合作', description: '先核对登记' }];
+ after.organizations['org-stage-b'].relations = [
+   { organizationId: 'org-stage-a', relation: '正式合作', description: '保留原始资料' },
+   { organizationId: 'newGroup', relation: '参与协作', description: '' },
+ ];
+ const saved = structuredClone({ before, after });
+ const groups = diffTurn(before, after);
+
+ expect(groups.map(group => group.key)).toEqual(['time', 'me', 'npc', 'item', 'world', 'mem']);
+ expect(rows(groups).filter(row => row.target.panel === '物品栏' || row.target.panel === '势力组织').map(row => row.key)).toEqual([
+   'equipped:jacket', 'quantity:clips', 'condition:clips', 'item:folder', 'lost:oldPaper',
+   'org-peer-removed:org-stage-a:org-stage-b', 'org-relation:org-stage-b',
+   'org-peer:org-stage-b:org-stage-a', 'org-peer:org-stage-b:newGroup', 'org:newGroup',
+ ]);
+ expect(groups).toMatchSnapshot();
+ expect(diffTurn(before, after)).toStrictEqual(groups);
+ expect({ before, after }).toStrictEqual(saved);
  for(const value of ['18分钟','南桥资料室','-28.00 元','+50.00 元','30 → 34','新人物','新组织','新阶段','数量','短期记忆','主角重大纪事'])expect(visible(groups)).toContain(value);
 });
 test('无变化与仅元数据、正文、内部配置变化不产生项目',()=>{
  const {before,after}=turnChangesPair(0,true);expect(diffTurn(before,before)).toEqual([]);expect(diffTurn(before,after)).toEqual([]);
  after.title='标题修改';after.npcManagementRevision=20;after.openingCityId='shanghai';after.npc['npc-a'].importancePreference='special';expect(diffTurn(before,after)).toEqual([]);
+});
+test('仅库存和组织变化时保留两组的顺序并过滤空组', () => {
+ const { before, after } = turnChangesPair(0, true);
+ after.items.clips.quantity = 9;
+ after.organizations['org-stage-b'].protagonistRelation = '校对资料';
+ expect(diffTurn(before, after)).toStrictEqual([
+   { key: 'item', label: '物品', rows: [
+     { key: 'quantity:clips', subject: '资料夹扣', field: '数量', value: '×10 → ×9', detail: '-1 件', tone: 'down', target: { panel: '物品栏', id: 'clips' } },
+   ] },
+   { key: 'world', label: '世界', rows: [
+     { key: 'org-relation:org-stage-b', subject: '青禾修复学社', field: '与主角关系', value: '变更', detail: '无 → 校对资料', oldValue: '无', newValue: '校对资料', tone: 'mod', target: { panel: '势力组织', id: 'org-stage-b' } },
+   ] },
+ ]);
 });
 test('极大金额差值先转 BigInt；未知余额不当零',()=>{
  const {before,after}=turnChangesPair(0,true);before.economy.cash=Number.MAX_SAFE_INTEGER;after.economy.cash=0;before.economy.onlineBalance=null;after.economy.onlineBalance=100;
