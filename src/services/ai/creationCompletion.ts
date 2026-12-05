@@ -78,13 +78,20 @@ function parseProfession(text: string, repair: JsonRepairOptions) {
   return checked.data;
 }
 
+type CreationCompletionOutput = (
+  | { kind: 'system'; config: SystemConfig }
+  | { kind: 'profession'; fields: z.infer<typeof professionResult>; config?: never }
+  | { kind: 'companion'; fields: z.infer<typeof companionResult>; config?: never }
+  | { kind: Exclude<CreationCompletionInput['kind'], 'system' | 'profession' | 'companion'>; text: string; config?: never }
+) & { jsonRepaired?: true };
+
 export async function completeCreation(
   input: CreationCompletionInput,
   config: AiConfig,
   vault: CredentialVault,
   options: { signal: AbortSignal; timeoutSeconds?: number },
   client = new AiClient(),
-) {
+): Promise<CreationCompletionOutput> {
   const { kind, person, ...fields } = input;
   if (input.kind === 'profession' && !input.profession.trim()) throw new AiError('configuration');
   if (input.kind === 'city' && !input.cityName.trim()) throw new AiError('configuration');
@@ -116,7 +123,7 @@ export async function completeCreation(
   const repair = modelJsonOptions(response, () => { jsonRepaired = true; });
   const observation = () => jsonRepaired ? { jsonRepaired } : {};
   try {
-    if (input.kind === 'system') {
+    if (kind === 'system') {
       const { applySystemCompletion } = await import('./systemCreationCompletion');
       const completed = applySystemCompletion(text, input.config, repair);
       if (containsCredential(JSON.stringify(completed))) throw new AiError('invalid_output');
@@ -135,19 +142,19 @@ export async function completeCreation(
         throw new AiError('invalid_output');
       return { kind, fields: checked.data, ...observation() };
     }
+    if (kind === 'worldview') return { kind, text };
+    const unwrapped = unwrapCodeFence(text);
+    if (unwrapped !== text) {
+      const body = unwrapped.trim();
+      if (!body) throw new AiError('invalid_output');
+      try { JSON.parse(body); }
+      catch { return { kind, text: body }; }
+      throw new AiError('invalid_output');
+    }
+    if (text.startsWith('```') || text.startsWith('{') || text.startsWith('[')) throw new AiError('invalid_output');
+    return { kind, text };
   } catch (error) {
     carryFailureDiagnostic(response, error);
     throw error;
   }
-  if (kind === 'worldview') return { kind, text };
-  const unwrapped = unwrapCodeFence(text);
-  if (unwrapped !== text) {
-    const body = unwrapped.trim();
-    if (!body) throw new AiError('invalid_output');
-    try { JSON.parse(body); }
-    catch { return { kind, text: body }; }
-    throw new AiError('invalid_output');
-  }
-  if (text.startsWith('```') || text.startsWith('{') || text.startsWith('[')) throw new AiError('invalid_output');
-  return { kind, text };
 }
