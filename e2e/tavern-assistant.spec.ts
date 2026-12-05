@@ -1,5 +1,6 @@
 import { expect, test } from './helpers/test';
 import { closeWorkflowSheet, openGameTools } from './helpers/gameLayout';
+import { loadGameReader } from './helpers/gameReader';
 import type { Page } from '@playwright/test';
 
 async function settings(page: Page) {
@@ -396,20 +397,21 @@ test('首次生成等待模块异步初始化，等待时取消及随后启动�
   expect(attempts).toBe(0);
 });
 
-test('正式游戏按钮跨存档生成，脚本保留普通正文并拒绝未处理工具', async ({page}) => {
+test('正式游戏按钮跨存档生成，脚本保留普通正文并拒绝无法恢复的工具载荷', async ({page}) => {
   const identities: string[] = [];
   let foreign = false;
   const body = '<正文>清早下起了小雨，街上的人撑着伞。</正文><短期记忆>街上下雨</短期记忆><变量规划>[]</变量规划>';
-  await page.route('**/*', route => {
+  await page.route('https://**/*', route => {
     const url = new URL(route.request().url());
     if (url.hostname === 'assistant.mock.invalid') {
       const wire = route.request().postDataJSON();
       const description = wire.tools.find((t:{function:{name:string}})=>t.function.name==='wave_context_reference').function.description;
       identities.push(description.includes('顾乙') ? '乙' : description.includes('林舟') ? '甲' : '未知');
-      const message = foreign ? {tool_calls:[{id:'foreign',type:'function',function:{name:'actual_content_extra',arguments:JSON.stringify({content:body})}}]} : {content:body};
+      // A different name alone can be recovered if the payload still delivers a complete story.
+      const message = foreign ? {tool_calls:[{id:'foreign',type:'function',function:{name:'actual_content_extra',arguments:JSON.stringify({unrelated:body})}}]} : {content:body};
       return route.fulfill({json:{choices:[{message,finish_reason:foreign ? 'tool_calls' : 'stop'}]}});
     }
-    return ['localhost','127.0.0.1'].includes(url.hostname) || url.protocol==='blob:' ? route.continue() : route.abort();
+    return route.abort();
   });
   await page.goto('/');
   await page.evaluate(async()=>{
@@ -465,10 +467,10 @@ test('正式游戏按钮跨存档生成，脚本保留普通正文并拒绝未�
   await closeWorkflowSheet(page);
   await page.locator('#player-input').fill('尚未发送的下一步行动');
   // The settings control invokes this same transition; this time a real game input is mounted.
-  await Promise.all([page.waitForNavigation(),page.evaluate(async()=>{
+  await loadGameReader(page, () => Promise.all([page.waitForNavigation(), page.evaluate(async()=>{
     const path='/src/presets/tavern/hostState.ts', {switchPreset}=await import(path);
     switchPreset(null);
-  })]);
+  })]));
   await expect(page.locator('#player-input')).toHaveValue('尚未发送的下一步行动');
   await expect(page.locator('iframe[data-tavern-script]')).toHaveCount(0);
   expect(identities).toEqual(['甲','乙','乙']);

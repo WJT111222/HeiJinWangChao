@@ -1,4 +1,5 @@
 import { expect, test } from './helpers/test';
+import { prepareLockLoss, removeWebLocks } from './helpers/withoutWebLocks';
 import type { Page } from '@playwright/test';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 import { writeFile } from 'node:fs/promises';
@@ -145,10 +146,11 @@ test('正文真正保存期间不可取消，失败回填中玩家修改的文�
 });
 
 test('无 Web Locks：常驻按钮和发送均不产生额外模型请求，刷新与输入保持安全', async ({ page, context }, info) => {
+  await prepareLockLoss(context);
   await setup(page, 'failed'); const before = await stored(page); let calls = 0;
   await page.route('https://pr162-acceptance.mock.invalid/**', async route => { calls++; await route.fulfill({ status: 401 }); });
-  await context.addInitScript(() => Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined }));
-  await page.reload(); await expect(page.getByTestId('story-reader')).toBeVisible();
+  // A fresh load without Web Locks stops at the browser compatibility screen.
+  await removeWebLocks(page);
   const input = page.locator('#player-input'); await expect(input).toHaveValue('继续观察街道');
   await input.fill('保留缺锁时的主动编辑'); await action(page).click();
   await expect(page.getByText(/当前浏览器无法使用 Web Locks/).first()).toBeAttached();

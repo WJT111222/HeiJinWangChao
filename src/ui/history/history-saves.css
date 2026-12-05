@@ -35,6 +35,9 @@
   justify-content: flex-start;
 }
 .history-saves .modal-heading > div { flex: 1; min-width: 0; }
+:root .app-shell dialog.modal.history-saves[data-tone=ink] > .dialog-heading > .dialog-close {
+  border-color: var(--history-line);
+}
 .history-saves .modal-heading h2 { font: 600 22px var(--font-title); letter-spacing: .18em; }
 .history-saves .dialog-subtitle { color: var(--history-muted); margin: 4px 0 0; font-size: 13px; }
 .history-saves .dialog-seal {

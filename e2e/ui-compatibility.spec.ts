@@ -48,7 +48,7 @@ async function sealEvidence(dialog: Locator, name: string) {
   const seal = dialog.locator('.modal-heading > .dialog-seal');
   await expect(seal).toBeVisible();
   console.log(name, await seal.evaluate(el => ({ color: getComputedStyle(el).color, box: el.getBoundingClientRect().toJSON() })));
-  await seal.screenshot({ path: test.info().outputPath(name + '.png'), scale: 'css' });
+  await seal.screenshot({ path: test.info().outputPath(name + '.png'), scale: 'css', animations: 'disabled' });
 }
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -188,7 +188,8 @@ for (const theme of ['day', 'night']) {
     await page.goto('/');
     if (!isMobile) await button(page, '存档馆').click();
     await button(page, '历史存档').click();
-    const dialog = page.getByRole('dialog', { name: '历史存档' });
+    // The loading placeholder also has this name and a seal, but it unmounts.
+    const dialog = page.getByRole('dialog', { name: '历史存档' }).and(page.locator('.history-saves'));
     await sealEvidence(dialog, 'history-seal');
     await screenshot(page, 'history-home');
     await button(dialog, '手动收藏').click();

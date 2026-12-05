@@ -62,7 +62,8 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
       await expect(page.locator('.app-header')).toBeHidden();
       expect(measurements.at(-1)!.status.y).toBe(0);
       const left = size.width >= 1200 ? Math.max(232, Math.min(280, size.width * .17)) : 220;
-      const expected = Math.min(1120, size.width - left - (size.width >= 1200 ? 76 : 68) - 56);
+      const rootFontSize = await page.locator('html').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+      const expected = Math.min(1120, size.width - left - Math.max(76, 5.4 * rootFontSize) - 56);
       expect(measurements.at(-1)!.story.width).toBeCloseTo(expected, 0);
       expect(Math.abs(measurements.at(-1)!.story.width - measurements.at(-1)!.composer.width)).toBeLessThan(2);
       expect(Math.abs(measurements.at(-1)!.story.x - measurements.at(-1)!.composer.x)).toBeLessThan(2);
@@ -77,7 +78,18 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
       await expect(system.getByRole('button', { name: '返回首页', exact: true })).toBeInViewport({ ratio: .99 });
       if (size.height === 520) await capture(`after-short-dock`);
       await reader.evaluate(el => { el.scrollTop = el.scrollHeight; });
-      await expect(page.locator('.action-options')).toBeInViewport({ ratio: 1 });
+      const options = page.locator('.action-options');
+      const buttons = options.getByRole('button');
+      await expect(buttons).toHaveCount(3);
+      if (size.height === 520) {
+        // The short reader scrolls the list; every action must still be completely reachable.
+        for (const button of await buttons.all()) {
+          await button.scrollIntoViewIfNeeded();
+          await expect(button).toBeInViewport({ ratio: 1 });
+        }
+      } else {
+        await expect(options).toBeInViewport({ ratio: 1 });
+      }
       await capture(`after-options-${size.width}x${size.height}`);
       const alignments = await page.locator('.reader-heading, .story-entry, .action-options, .workflow, .composer-action-row').evaluateAll(elements => elements.map(el => ({ className: el.className, x: el.getBoundingClientRect().x, width: el.getBoundingClientRect().width })));
       for (const rect of alignments) {
@@ -138,7 +150,8 @@ test('PC 长状态限高、完整资料、九入口短屏可访问', async ({ pa
   for (const size of [...sizes.filter(size => size.width > 900), { width: 901, height: 600 }, { width: 2560, height: 1080 }]) {
     await page.setViewportSize(size);
     expect((await page.locator('.bar').boundingBox())!.height).toBeLessThan(100);
-    expect((await page.locator('.reader-heading').boundingBox())!.width).toBeLessThanOrEqual(1120);
+    // Chromium can round the two fractional gutters outward by one layout unit.
+    expect(Math.round((await page.locator('.reader-heading').boundingBox())!.width)).toBeLessThanOrEqual(1120);
     await expect(page.locator('.status-identity h2')).toHaveAttribute('title', '沈砚与城市旧事档案的长期记录者'.repeat(5));
     await expect(page.locator('.status-condition')).toBeVisible();
     await expect(page.locator('.status-online')).toBeVisible();

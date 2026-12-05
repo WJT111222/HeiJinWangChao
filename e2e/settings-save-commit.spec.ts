@@ -1,4 +1,5 @@
 import { expect, test } from './helpers/test';
+import { prepareLockLoss, removeWebLocks } from './helpers/withoutWebLocks';
 import { addChannel, aiPage, confirmAiReload, openAiSettings, openChannel } from './helpers/aiSettings';
 import type { Page } from '@playwright/test';
 
@@ -160,18 +161,21 @@ test('失败保存与其他标签并发，保留另一渠道并保护后续密�
 
 
 test('没有 Web Locks 时，首次保存中止恢复密钥位置，重试合并另一标签的提交', async ({ page, context }) => {
-  await context.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+  await prepareLockLoss(context);
   await context.route('https://**/*', route => route.fulfill({ json: { data: [] } }));
   await seed(page);
   const other = await context.newPage();
   await other.goto('/');
   const [mine, peer] = await Promise.all([editor(page), editor(other, 'b')]);
+  // Test the IndexedDB writer fallback after both tabs pass the startup check.
+  for (const tab of [page, other]) await removeWebLocks(tab);
   await inject(page, 'abort');
   await mine.name.fill('本页修改');
   await mine.key.fill('fixture-session');
   await mine.remember.uncheck();
   await mine.save.click();
   await expect(mine.status).toContainText('保存失败');
+  expect(await page.evaluate(() => Reflect.get(window, 'fixtureAbort'))).toBe('abort');
   expect(await state(page)).toEqual({ names: ['a', 'b'], key: 'fixture-old', session: null, synchronized: true });
   await expect(mine.remember).not.toBeChecked();
   await expect(mine.save).toBeEnabled();

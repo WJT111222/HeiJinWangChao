@@ -2,6 +2,7 @@ import {test,expect} from './helpers/test';
 import type {Page} from '@playwright/test';
 import {writeFileSync} from 'node:fs';
 import {openWorldArchive,openWorkflow,openSettings,goHome} from './helpers/gameLayout';
+import { loadGameReader } from './helpers/gameReader';
 import {addChannel,aiTab,settingsCategory,openChannel,saveAi,stageModel,testReply} from './helpers/aiSettings';
 test.use({trace:'off'});
 const sizes=[{width:1920,height:1080},{width:1440,height:900},{width:1280,height:800},{width:1100,height:800},{width:901,height:800}];
@@ -11,7 +12,8 @@ async function seed(page:Page,extra=0,channels=true){
   const [{mapArchiveState},{SaveRepository},{createTurnDraft},{defaultSettings,settingsKey},{defaultAiConfig,newChannel,saveAiConfig}]=await Promise.all(paths.map(p=>import(p))),state=mapArchiveState(extra),settings=defaultSettings();for(const cfg of Object.values(settings.memory.summaries) as {automatic:boolean}[])cfg.automatic=false;localStorage.setItem(settingsKey,JSON.stringify(settings));
   const config=defaultAiConfig();if(channels){config.channels=['openai','anthropic','gemini'].map((protocol,index)=>({...newChannel(),protocol,name:`合成通道 ${index+1}`,baseUrl:`https://archive-settings.mock.invalid/${protocol}/v1`,defaultModel:`ui-${protocol}`}));config.routes.story={channelId:config.channels[0].id,modelId:''};}saveAiConfig(localStorage,config);
   const r=await SaveRepository.open();r.close();await new Promise<void>((resolve,reject)=>{const q=indexedDB.open('heijinwangchao');q.onsuccess=()=>{const db=q.result,t=db.transaction(['saves','drafts'],'readwrite');t.objectStore('saves').put(state);t.objectStore('drafts').put(createTurnDraft(state.saveId,state.revision,'map-settings-draft','regular','保留行动草稿'));t.oncomplete=()=>{db.close();resolve();};t.onabort=()=>reject(t.error);};q.onerror=()=>reject(q.error);});
- },{extra,channels});await page.goto('/#game/save-a');await page.reload();await expect(page.locator('.game-layout')).toBeVisible();
+ },{extra,channels});
+ await loadGameReader(page, () => page.goto('/?fixture=archive-final#game/save-a'));
 }
 const stored=(page:Page)=>page.evaluate(async()=>{const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p),r=await SaveRepository.open();try{return await r.loadGame('save-a');}finally{r.close();}});
 const digest=(page:Page)=>page.evaluate(async()=>{const text=JSON.stringify({local:{...localStorage},session:{...sessionStorage}}),hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');});

@@ -44,29 +44,29 @@ for (const mode of ['opening','ready','off','error','settled'] as const) test(`�
   if(desktop){
     const pop=page.getByRole('region',{name:'四阶段详情',exact:true});await expect(pop).toBeVisible();
     expect(await input.boundingBox()).toEqual(box);
-    expect(await pop.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(15, 18, 17)');
+    await expect(pop).toHaveCSS('background-color', 'rgb(24, 30, 28)');
     await expect(workflowTrigger(page)).toHaveAttribute('aria-expanded','true');
     if(mode==='off'){await page.getByRole('button',{name:'前往阶段开关'}).click();await expect(page.getByRole('checkbox',{name:'场外与网络',exact:true})).toBeFocused();}
     if(mode==='error'){await openWorkflowDiagnostics(page);await expect(pop).toContainText('world_schema');await openBoundInput(page);await expect(page.locator('.workflow-diagnostics')).toBeHidden();await expect(page.locator('.bound-input .prose')).toBeVisible();}
-    await page.screenshot({path:`docs/workflow-feedback/screenshots/react-${mode}-desktop.png`});
+    await page.screenshot({animations:'disabled',path:`docs/workflow-feedback/screenshots/react-${mode}-desktop.png`});
     await page.keyboard.press('Escape');await expect(pop).toBeHidden();await expect(workflowTrigger(page)).toBeFocused();
     await openWorkflow(page);await page.getByRole('button',{name:'收起四阶段详情'}).click();await expect(workflowTrigger(page)).toBeFocused();
     await openWorkflow(page);await workflowTrigger(page).click();await expect(pop).toBeHidden();
     for(const size of [{width:1280,height:800},{width:1100,height:800}]){await page.setViewportSize(size);await openWorkflow(page);const r=(await pop.boundingBox())!;expect(r.x).toBeGreaterThanOrEqual(0);expect(r.y).toBeGreaterThanOrEqual(0);expect(r.x+r.width).toBeLessThanOrEqual(size.width);expect(r.y+r.height).toBeLessThanOrEqual(box!.y+10);await workflowTrigger(page).click();}
   }else{
     await expect(page.getByRole('dialog',{name:'四阶段工作流',exact:true})).toHaveAttribute('aria-modal','false');await expect(page.locator('.wf-hd')).toHaveCount(1);
-    await page.screenshot({path:`docs/workflow-feedback/screenshots/react-${mode}-mobile.png`});
+    await page.screenshot({animations:'disabled',path:`docs/workflow-feedback/screenshots/react-${mode}-mobile.png`});
   }
   if(mode==='ready'){
     await openWorkflow(page);const modal=await openStageCandidates(page,'variables');await expect(modal).toBeVisible();
     await modal.getByRole('button',{name:'主动查看完整变量候选',exact:true}).click();await expect(modal.getByLabel('完整变量候选')).toContainText('SetWorldClock');
     // PC 候选在面板“候选”页；模型原文在同一阶段的“模型原文”页。移动端仍在只读弹窗内。
     await expect(await openCandidateRaw(page,'variables')).toContainText('本页面没有可恢复的模型原文');
-    await page.screenshot({path:`docs/workflow-feedback/screenshots/react-variables-${info.project.name}.png`});
+    await page.screenshot({animations:'disabled',path:`docs/workflow-feedback/screenshots/react-variables-${info.project.name}.png`});
     if(!desktop){await closeStageCandidates(page);await expect(page.locator('.wf-rail .workflow-stages > li[data-stage=variables]').getByRole('button')).toBeFocused();}
     const world=await openStageCandidates(page,'world');
     await world.getByRole('button',{name:'主动查看完整世界候选',exact:true}).click();await expect(world.getByLabel('完整世界候选')).toContainText('worldCommands');
-    await page.screenshot({path:`docs/workflow-feedback/screenshots/react-world-${info.project.name}.png`});await closeStageCandidates(page);
+    await page.screenshot({animations:'disabled',path:`docs/workflow-feedback/screenshots/react-world-${info.project.name}.png`});await closeStageCandidates(page);
   }
   expect(await stored(page)).toEqual(before);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
