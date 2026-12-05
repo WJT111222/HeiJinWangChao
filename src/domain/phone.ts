@@ -101,6 +101,11 @@ export function validPhone(state: Pick<GameState, 'phone' | 'npc'>) {
     ) && state.phone.scheduled.every((m) => Object.hasOwn(state.npc, m.npcId) && !isProtagonistOnly(state.npc[m.npcId]) && unique(m.messageId))
   );
 }
+// Earlier saves can contain a thread created before numbers were tracked.
+export function hasPhoneRoute(state: GameState, npcId: string) {
+  return state.npc[npcId]?.phoneContact?.status === 'known' || Object.hasOwn(state.phone.threads, npcId);
+}
+
 function findMessage(s: GameState, id: string) {
   for (const t of Object.values(s.phone.threads)) {
     const message = t.messages.find((m) => m.id === id);
@@ -176,6 +181,7 @@ export function recordPhone(
     );
     return;
   }
+  requireData(hasPhoneRoute(s, npcId), 'PHONE_TARGET', '建立私聊会话前须先获得号码');
   requireData(
     !s.phone.scheduled.some((m) => m.messageId === value.messageId),
     'PHONE_CONFLICT',
@@ -221,6 +227,7 @@ export function schedulePhone(s: GameState, value: z.infer<typeof ScheduledPhone
     );
     return;
   }
+  requireData(hasPhoneRoute(s, npcId), 'PHONE_TARGET', '安排私聊来信前须先获得号码');
   requireData(Date.parse(dueAt) >= Date.parse(s.worldClock), 'PHONE_TIME', '投递时间不能早于本回合结束');
   s.phone.scheduled.push({ messageId, npcId, dueAt, text, sourceTurnId: turnId });
 }

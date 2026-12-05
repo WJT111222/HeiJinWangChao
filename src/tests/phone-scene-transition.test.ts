@@ -17,6 +17,7 @@ describe('场外来信使用现场阶段最终的在场状态', () => {
     const initial = worldState();
     initial.locations.dock = { id: 'dock', name: '码头' };
     initial.npc.scene.appearedInStory = true;
+    for (const id of ['npc-a', 'scene']) initial.npc[id].phoneContact = { status: 'known' };
     await repo.create(initial);
     await repo.commitTurn(submission(await completeDraft(repo), ''));
   });

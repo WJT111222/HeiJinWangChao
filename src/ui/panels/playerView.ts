@@ -1,3 +1,4 @@
+import { hasPhoneContact } from '../../domain/npc/contacts';
 import { playerHousehold } from '../../domain/harem/projection';
 import type { GameState } from '../../domain/state';
 import { initialCompanionProfile, matchesCompanion } from '../../services/local/companionProfile';
@@ -49,6 +50,7 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
   const npc = Object.values(state.npc).map(person => ({
     ...person,
     isContact: state.contactNpcIds.includes(person.id),
+    inPhoneContacts: hasPhoneContact(state, person.id),
     affinity: person.id === state.initialCompanionId && !person.affinityConfirmed ? null : person.affinity,
     storedAffinity: person.affinity,
     profile: person.id === companion?.npcId ? companion.profile : undefined,

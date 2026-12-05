@@ -1,0 +1,384 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './helpers/test';
+import { openWorldArchive } from './helpers/gameLayout';
+
+test.use({ reducedMotion: 'reduce' });
+
+const gameUrl = '/#game/phone-fixture';
+async function seed(page: Page, appearance: 'day' | 'night', mode?: 'timeline' | 'pending') {
+  await page.goto('/');
+  await page.evaluate(async ({ appearance, mode }) => {
+    const [{ SaveRepository }, { listRemovalGame, commitListRemovalTurn }, { createTurnDraft }, { defaultSettings, settingsKey }] =
+      await Promise.all([
+        import('/src/services/storage/saveRepository.ts' as string),
+        import('/src/tests/fixtures/listRemoval.ts' as string),
+        import('/src/domain/drafts.ts' as string),
+        import('/src/ui/settings/model.ts' as string),
+      ]);
+    const settings = defaultSettings();
+    settings.display.appearance = appearance;
+    for (const summary of Object.values(settings.memory.summaries) as { automatic: boolean }[]) summary.automatic = false;
+    if (mode === 'timeline') {
+      Object.assign(settings.runtime, { useEntityStage: false, useVariableStage: false, useWorldStage: false });
+      settings.prompts.minNarrativeChars = 5;
+      settings.prompts.actionOptions = false;
+      const [{ defaultAiConfig, newChannel, saveAiConfig }, { CredentialVault }] = await Promise.all([
+        import('/src/services/ai/configuration.ts' as string), import('/src/services/ai/credentials.ts' as string),
+      ]);
+      const config = defaultAiConfig(), channel = newChannel();
+      channel.baseUrl = 'https://list-undo.mock.invalid/v1';
+      config.channels = [channel];
+      config.routes.story = { channelId: channel.id, modelId: 'story' };
+      saveAiConfig(localStorage, config);
+      new CredentialVault(sessionStorage, localStorage).set(channel.id, 'mock-story-key');
+    }
+    localStorage.setItem(settingsKey, JSON.stringify(settings));
+    const state = listRemovalGame(true);
+    if (mode === 'timeline') state.saveId = 'save-a';
+    const draft = createTurnDraft(state.saveId, state.revision, 'await-list-removal', 'regular', '');
+    const repo = await SaveRepository.open();
+    try {
+      await repo.importBackup({ state, draft }, (await repo.compareBackup({ state, draft })).confirmation);
+      if (mode === 'timeline') await commitListRemovalTurn(repo);
+      if (mode === 'pending') {
+        const live = await repo.loadGame(state.saveId);
+        await repo.appendPhoneExchange(live.state, live.draft, live.instance ?? null, {
+          id: crypto.randomUUID(), baseTurnId: 'evening', at: live.state.worldClock, text: '待结算消息',
+          reply: { npcId: 'colleague', status: 'unread' },
+        }, new AbortController().signal);
+      }
+    } finally { repo.close(); }
+  }, { appearance, mode });
+  await page.goto(mode === 'timeline' ? '/#game/save-a' : gameUrl);
+  await page.reload();
+}
+async function saved(page: Page, saveId = 'phone-fixture') {
+  return page.evaluate(async saveId => {
+    const { SaveRepository } = await import('/src/services/storage/saveRepository.ts' as string);
+    const repo = await SaveRepository.open();
+    try { return await repo.loadGame(saveId); } finally { repo.close(); }
+  }, saveId);
+}
+async function inventory(page: Page) {
+  await expect(page.locator('.game-layout')).toBeVisible();
+  await openWorldArchive(page);
+  await page.getByRole('navigation', { name: '世界资料分类', exact: true })
+    .getByRole('button', { name: '物品栏', exact: true }).click();
+  return page.getByRole('dialog', { name: '物品栏', exact: true });
+}
+async function contacts(page: Page) {
+  const phone = page.getByRole('dialog', { name: '林舟的手机 · 游戏内' });
+  await page.locator('[data-phone-entry]:visible').click();
+  await expect(phone).toBeVisible();
+  const unlock = phone.getByRole('button', { name: '点按进入' });
+  if (await unlock.isVisible()) await unlock.click();
+  await phone.getByRole('button', { name: /^信息(?: \d+ 条未读)?$/ }).click();
+  await phone.getByRole('button', { name: '通讯录', exact: true }).click();
+  return phone;
+}
+function removeItem(panel: Locator, id: string) {
+  return panel.locator(`li:has([data-item-id="${id}"]) .list-removal-button`);
+}
+async function press(button: Locator, mobile: boolean) {
+  if (mobile) await button.tap();
+  else await button.click();
+}
+async function scrollAtTarget(target: Locator, scroller: Locator) {
+  await target.scrollIntoViewIfNeeded();
+  const top = await scroller.evaluate(el => el.scrollTop);
+  expect(top).toBeGreaterThan(0);
+  return top;
+}
+async function blockPosts(page: Page) {
+  const posts: string[] = [];
+  await page.context().route('**/*', route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    posts.push(route.request().url());
+    return route.abort();
+  });
+  return posts;
+}
+async function expectTouchTarget(button: Locator) {
+  const bounds = await button.boundingBox();
+  expect(bounds?.width).toBeGreaterThanOrEqual(44);
+  expect(bounds?.height).toBeGreaterThanOrEqual(44);
+}
+
+for (const appearance of ['night', 'day'] as const) {
+  test('从物品栏删除并保留分类、滚动位置和存档 · ' + appearance, async ({ page, isMobile }) => {
+    await seed(page, appearance);
+    const posts = await blockPosts(page);
+    const original = await saved(page);
+    const panel = await inventory(page);
+    const protectedItem = removeItem(panel, 'shirt');
+    await expect(protectedItem).toBeVisible();
+    await expect(protectedItem).toBeDisabled();
+    await expect(protectedItem).toHaveAccessibleDescription('请先卸下该物品');
+    if (isMobile) {
+      const box = (await protectedItem.boundingBox())!;
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(protectedItem.getByText('请先卸下该物品')).toBeVisible();
+    }
+    await panel.getByRole('button', { name: '衣物穿戴，50种物品', exact: true }).click();
+    const itemButton = removeItem(panel, 'stock-16');
+    const itemScroll = panel.locator(isMobile ? '.modal-body' : '.inv-mid');
+    const itemTop = await scrollAtTarget(itemButton, itemScroll);
+    await expectTouchTarget(itemButton);
+    await press(itemButton, isMobile);
+    const confirmation = page.getByRole('dialog', { name: '删除「备用上衣 16」？', exact: true });
+    await expect(confirmation).toBeVisible();
+    await expect(panel.locator('[data-item-id="stock-16"]')).toHaveAttribute('aria-pressed', 'false');
+    await press(confirmation.getByRole('button', { name: '取消', exact: true }), isMobile);
+    expect(await saved(page)).toEqual(original);
+    expect(await itemScroll.evaluate(el => el.scrollTop)).toBe(itemTop);
+    await press(itemButton, isMobile);
+    await press(confirmation.getByRole('button', { name: '确认删除', exact: true }), isMobile);
+    await expect(confirmation).toBeHidden();
+    await expect(removeItem(panel, 'stock-16')).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: '衣物穿戴，49种物品', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel.getByRole('button', { name: '全部，49种物品', exact: true })).toBeVisible();
+    expect(await itemScroll.evaluate(el => el.scrollTop)).toBe(itemTop);
+    await page.reload();
+    const reopened = await inventory(page);
+    await expect(reopened.getByRole('button', { name: '全部，49种物品', exact: true })).toBeVisible();
+    const final = await saved(page);
+    expect(final.state.items).not.toHaveProperty('stock-16');
+    expect(final.state.economy).toEqual(original.state.economy);
+    expect(final.state.journal).toEqual(original.state.journal);
+    expect(posts).toEqual([]);
+  });
+
+  test('从通讯录删除号码、会话及排期，保留滚动位置和人物档案 · ' + appearance, async ({ page, isMobile }) => {
+    await seed(page, appearance);
+    const posts = await blockPosts(page);
+    const original = await saved(page);
+    const phone = await contacts(page);
+    for (const name of ['顾远', '沈言', '方宁']) {
+      const target = phone.getByRole('button', { name: '删除联系人：' + name, exact: true });
+      await expect(target).toBeDisabled();
+      await expect(target).toHaveAccessibleDescription('重要联系人，不可删除');
+    }
+    const contactButton = phone.getByRole('button', { name: '删除联系人：测试联系人 12', exact: true });
+    const contactScroll = phone.locator('.ph-scroll');
+    const contactTop = await scrollAtTarget(contactButton, contactScroll);
+    await expectTouchTarget(contactButton);
+    await press(contactButton, isMobile);
+    const confirmation = page.getByRole('dialog', { name: '删除「测试联系人 12」？', exact: true });
+    await expect(confirmation).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(confirmation).toBeHidden();
+    await expect(phone.getByRole('button', { name: '通讯录', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect((await saved(page)).state.phone).toEqual(original.state.phone);
+    await press(contactButton, isMobile);
+    await press(confirmation.getByRole('button', { name: '确认删除', exact: true }), isMobile);
+    await expect(confirmation).toBeHidden();
+    await expect(contactButton).toHaveCount(0);
+    await expect(phone.getByRole('button', { name: '通讯录', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect(await contactScroll.evaluate(el => el.scrollTop)).toBe(contactTop);
+    await expect(phone.getByRole('region', { name: '会话记录' })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'NPC', exact: true })).toHaveCount(0);
+
+    const conversation = phone.getByRole('button', { name: '打开与许舟的会话', exact: true });
+    await press(conversation, isMobile);
+    await expect(phone.getByRole('region', { name: '会话记录' })).toContainText('历史消息：上衣已送到');
+    await phone.getByRole('textbox', { name: '私聊消息' }).fill('请清除这条未发送内容');
+    await phone.getByRole('button', { name: '返回上一页' }).click();
+    const withHistory = phone.getByRole('button', { name: '删除联系人：许舟', exact: true });
+    await press(withHistory, isMobile);
+    const confirmWithHistory = page.getByRole('dialog', { name: '删除「许舟」？', exact: true });
+    await press(confirmWithHistory.getByRole('button', { name: '确认删除', exact: true }), isMobile);
+    await expect(confirmWithHistory).toBeHidden();
+    await expect(withHistory).toHaveCount(0);
+    await phone.getByRole('button', { name: '聊天', exact: true }).click();
+    await expect(phone.getByText('暂无聊天', { exact: true })).toBeVisible();
+    await expect(phone.getByRole('button', { name: /许舟.*历史消息/ })).toHaveCount(0);
+    await phone.getByRole('button', { name: '新建群聊', exact: true }).click();
+    const group = phone.getByRole('dialog', { name: '新建群聊', exact: true });
+    await expect(group.getByRole('checkbox', { name: '许舟', exact: true })).toHaveCount(0);
+    await expect(group.getByRole('checkbox', { name: '方宁', exact: true })).toBeEnabled();
+    await group.getByRole('button', { name: '关闭群聊邀请' }).click();
+
+    const final = await saved(page);
+    const expectedNpc = structuredClone(original.state.npc);
+    delete expectedNpc.colleague.phoneContact;
+    delete expectedNpc['peer-12'].phoneContact;
+    expect(final.state.npc).toEqual(expectedNpc);
+    expect(final.state.journal).toEqual(original.state.journal);
+    expect(final.state.phone.threads).toEqual({});
+    expect(final.state.phone.scheduled).toEqual([]);
+    expect(final.state.contactNpcIds).not.toContain('colleague');
+
+    // Reacquire a number without remounting the UI so an unsent-text leak is observable.
+    await page.evaluate(async () => {
+      const { SaveRepository } = await import('/src/services/storage/saveRepository.ts' as string);
+      const repo = await SaveRepository.open();
+      try {
+        const current = await repo.loadVariableSnapshot('phone-fixture');
+        const state = structuredClone(current.state);
+        state.npc.colleague.phoneContact = { status: 'known', note: '重新取得号码' };
+        await repo.savePlayerVariables(current, state);
+      } finally { repo.close(); }
+      window.dispatchEvent(new Event('focus'));
+    });
+    await phone.getByRole('button', { name: '通讯录', exact: true }).click();
+    await press(conversation, isMobile);
+    await expect(phone.getByRole('textbox', { name: '私聊消息' })).toHaveValue('');
+    await expect(phone.getByRole('region', { name: '会话记录' })).toContainText('暂无消息');
+    await page.reload();
+    const reopened = await contacts(page);
+    await expect(reopened.getByRole('button', { name: '打开与许舟的会话', exact: true })).toBeVisible();
+    await reopened.getByRole('button', { name: '聊天', exact: true }).click();
+    await expect(reopened.getByText('暂无聊天', { exact: true })).toBeVisible();
+    expect(posts).toEqual([]);
+  });
+}
+
+test('跨标签工作流锁与过期确认均拒绝写入', async ({ page, context }) => {
+  await seed(page, 'night');
+  const other = await context.newPage();
+  await other.goto(gameUrl);
+  const panel = await inventory(page);
+  const button = removeItem(panel, 'spare');
+  const before = await saved(page);
+  await other.evaluate(() => new Promise<void>(resolve => {
+    void navigator.locks.request('heijin.turn:phone-fixture', async () => {
+      await new Promise<void>(release => {
+        window.addEventListener('release-test-stage', () => release(), { once: true });
+        resolve();
+      });
+    });
+  }));
+  await button.click();
+  const confirm = page.getByRole('dialog', { name: '删除「上衣」？', exact: true });
+  await confirm.getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(confirm.getByRole('alert')).toContainText('其他标签正在执行');
+  expect(await saved(page)).toEqual(before);
+  await confirm.getByRole('button', { name: '取消', exact: true }).click();
+  await other.evaluate(() => window.dispatchEvent(new Event('release-test-stage')));
+  await other.evaluate(() => navigator.locks.request('heijin.turn:phone-fixture', () => {}));
+
+  await button.click();
+  const otherPanel = await inventory(other);
+  await removeItem(otherPanel, 'spare').click();
+  await other.getByRole('dialog', { name: '删除「上衣」？', exact: true })
+    .getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(removeItem(otherPanel, 'spare')).toHaveCount(0);
+  const committed = await saved(other);
+  await confirm.getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(confirm.getByRole('alert')).toContainText('存档已变化');
+  expect(await saved(page)).toEqual(committed);
+  await confirm.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(removeItem(panel, 'spare')).toHaveCount(0);
+});
+
+test('待结算私聊阻止联系人删除，提示先处理待结算操作', async ({ page, isMobile }) => {
+  await seed(page, 'night', 'pending');
+  const before = await saved(page);
+  const phone = await contacts(page);
+  const target = phone.getByRole('button', { name: '删除联系人：许舟', exact: true });
+  await expect(target).toBeDisabled();
+  await expect(target).toHaveAccessibleDescription('该联系人有待结算聊天，请先完成或取消相关操作。');
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  if (isMobile) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  else await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(target.getByText('该联系人有待结算聊天，请先完成或取消相关操作。')).toBeVisible();
+  expect(await saved(page)).toEqual(before);
+});
+
+test('连续删除、多次撤回、刷新及重新生成读取目标回合的快照', async ({ page, isMobile }) => {
+  await seed(page, 'night', 'timeline');
+  const before = (await saved(page, 'save-a')).state;
+  const posts = await blockPosts(page);
+  async function remove(button: Locator, name: string) {
+    await press(button, isMobile);
+    const dialog = page.getByRole('dialog', { name: '删除「' + name + '」？', exact: true });
+    await press(dialog.getByRole('button', { name: '确认删除', exact: true }), isMobile);
+    await expect(dialog).toBeHidden();
+  }
+
+  const panel = await inventory(page);
+  await remove(removeItem(panel, 'spare'), '上衣');
+  await remove(removeItem(panel, 'stock-0'), '备用上衣 0');
+  await panel.getByRole('button', { name: '关闭资料界面' }).click();
+  const phone = await contacts(page);
+  await remove(phone.getByRole('button', { name: '删除联系人：许舟', exact: true }), '许舟');
+  await remove(phone.getByRole('button', { name: '删除联系人：测试联系人 0', exact: true }), '测试联系人 0');
+  const removed = (await saved(page, 'save-a')).state;
+  expect(removed.items).not.toHaveProperty('spare');
+  expect(removed.items).not.toHaveProperty('stock-0');
+  expect(removed.npc.colleague.phoneContact).toBeUndefined();
+  expect(removed.npc['peer-0'].phoneContact).toBeUndefined();
+  expect(removed.phone.threads.colleague).toBeUndefined();
+  expect(removed.phone.scheduled).toEqual([]);
+
+  await page.evaluate(async () => {
+    const [{ SaveRepository }, { commitListRemovalTurn }] = await Promise.all([
+      import('/src/services/storage/saveRepository.ts' as string), import('/src/tests/fixtures/listRemoval.ts' as string),
+    ]);
+    const repo = await SaveRepository.open();
+    try { await commitListRemovalTurn(repo); await commitListRemovalTurn(repo); }
+    finally { repo.close(); }
+  });
+  await page.reload();
+
+  for (const [count, expected] of [[3, removed], [2, removed], [1, before]] as const) {
+    await page.getByRole('button', { name: `撤回（${count}）`, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '撤回上一回合', exact: true });
+    await dialog.getByRole('button', { name: '确认撤回', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    const actual = (await saved(page, 'save-a')).state;
+    expect(actual.items).toEqual(expected.items);
+    expect(actual.contactNpcIds).toEqual(expected.contactNpcIds);
+    expect(actual.npc).toEqual(expected.npc);
+    expect(actual.phone).toEqual(expected.phone);
+  }
+  expect(posts).toEqual([]);
+
+  const storyContexts: Record<string, unknown>[] = [];
+  await page.route('https://list-undo.mock.invalid/**', async route => {
+    const request = route.request().postDataJSON();
+    for (const { content } of request.messages) {
+      const blocks = typeof content === 'string' ? content.matchAll(/<[A-Z_]+>\n(\{[^\n]+\})\n<\/[A-Z_]+>/g) : [];
+      for (const block of blocks) storyContexts.push(JSON.parse(block[1]));
+    }
+    const text = '<thinking>继续日常。</thinking><正文>【旁白】林舟与许舟商量备用上衣，随后照常回家。</正文><短期记忆>讨论备用上衣。</短期记忆><变量规划>[]</变量规划>';
+    await route.fulfill({ contentType: 'text/event-stream',
+      body: `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n` });
+  });
+  await page.getByRole('textbox', { name: '你的行动', exact: true }).fill('与许舟商量备用上衣');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect.poll(() => storyContexts.find(block => block.SAVE_STATE)).toMatchObject({
+    SAVE_STATE: {
+      items: { spare: before.items.spare, 'stock-0': before.items['stock-0'] },
+      npc: { colleague: { phoneContact: before.npc.colleague.phoneContact } },
+    },
+    PHONE_STORY: { threads: [{ npcId: 'colleague', recent: [{ id: 'old-message' }] }] },
+  });
+  await expect.poll(async () => (await saved(page, 'save-a')).state.turnNumber).toBe(2);
+  const regenerated = (await saved(page, 'save-a')).state;
+  expect(regenerated.items).toEqual(before.items);
+  expect(regenerated.phone).toEqual(before.phone);
+  expect(posts).toEqual([]);
+});
+
+test('另一标签删除联系人后，已打开的旧会话失去发送入口', async ({ page, context }) => {
+  await seed(page, 'night');
+  const posts = await blockPosts(page);
+  const firstPhone = await contacts(page);
+  await firstPhone.getByRole('button', { name: '打开与许舟的会话', exact: true }).click();
+  await firstPhone.getByRole('textbox', { name: '私聊消息' }).fill('另一标签有一条未发送内容');
+  const other = await context.newPage();
+  await other.goto(gameUrl);
+  const otherPhone = await contacts(other);
+  await otherPhone.getByRole('button', { name: '删除联系人：许舟', exact: true }).click();
+  const dialog = other.getByRole('dialog', { name: '删除「许舟」？', exact: true });
+  await dialog.getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(firstPhone.getByText('尚未获得号码，不能发送', { exact: true })).toBeVisible();
+  await expect(firstPhone.getByRole('textbox', { name: '私聊消息' })).toHaveCount(0);
+  await expect(firstPhone.getByRole('region', { name: '会话记录' })).toContainText('暂无消息');
+  expect((await saved(page)).state.phone.threads.colleague).toBeUndefined();
+  expect(posts).toEqual([]);
+});

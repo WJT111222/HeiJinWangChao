@@ -1,3 +1,4 @@
+import { canRemoveListEntry, listRemoval, listRemovalBusyMessage, removeListEntry, type ListRemoval } from '../../domain/listRemoval';
 import { databaseErrorDetails, type SaveDatabaseUpgradeDiagnostic, type UpgradeProgress } from './saveDatabaseOpen';
 import { convertAttention, redeemSystemProduct, restockSystemShop } from '../../domain/systemFlow/rules';
 import { checkShopView, type SystemShopBasis, type SystemShopAction } from '../../domain/systemFlow/shop';
@@ -497,6 +498,42 @@ export class SaveRepository {
       await writeControl(tx, control);
       return { state: next, draft, instance: control.instanceId };
     });
+  }
+
+  async removeListEntry(expected: Pick<VariableSnapshot, 'state' | 'draft' | 'instance'>, target: ListRemoval) {
+    const action = listRemoval.parse(target);
+    const { saveId, revision, npcManagementRevision } = expected.state;
+    IdSchema.parse(saveId);
+    const instance = expected.instance;
+    const draftBasis = fingerprint(expected.draft);
+    const session = reserveStageSession(saveId);
+    try {
+      return await withBrowserLock(saveId, () => transaction(this.database, ['saves', 'drafts', 'saveControls'], 'readwrite', async tx => {
+        session.check();
+        const live = await variableSnapshot(tx, saveId);
+        requireData(live.instance === instance, 'REVISION_CONFLICT', replacedMessage);
+        requireData(live.state.revision === revision && (live.state.npcManagementRevision ?? 0) === (npcManagementRevision ?? 0),
+          'REVISION_CONFLICT', '存档已变化，请重新确认删除');
+        requireData(fingerprint(live.draft) === draftBasis, 'DRAFT_CONFLICT', '草稿已变化，请重新确认删除');
+        // Recheck protection against the live state inside the same transaction as the write.
+        const state = removeListEntry(live.state, action, live.draft);
+        requireData(canRemoveListEntry(live.state, live.draft), 'STORY_BUSY', listRemovalBusyMessage);
+        state.npcManagementRevision = (state.npcManagementRevision ?? 0) + 1;
+        state.updatedAt = new Date().toISOString();
+        const draft = live.draft && TurnDraftSchema.parse({ ...live.draft, draftRevision: live.draft.draftRevision + 1 });
+        validatePendingChat(state, draft);
+        const control = await readControl(tx, saveId) ?? newSaveControl(saveId);
+        control.epoch = `epoch-${crypto.randomUUID()}`;
+        delete control.lastUndo;
+        delete control.lastNpcManagement;
+        await request(tx.objectStore('saves').put(GameStateSchema.parse(state)));
+        if (draft) await request(tx.objectStore('drafts').put(draft));
+        await writeControl(tx, control);
+        return { state, draft, instance: control.instanceId };
+      }), { required: true });
+    } finally {
+      session.release();
+    }
   }
 
   async setNpcImportance(input: {saveId:string;expectedRevision:number;expectedManagementRevision:number;

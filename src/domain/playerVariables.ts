@@ -1,3 +1,4 @@
+import { hasPhoneContact, importantContactRemovalMessage, isImportantContact } from './npc/contacts';
 import { systemDollId } from './systemFlow/doll';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { assertImportantItem } from './variableCommands';
@@ -137,6 +138,12 @@ export function validateVariableEdit(original: GameState, input: unknown): GameS
     const issue = parsed.error.issues[0]!;
     throw new Error(`存档校验失败（${pointer(issue.path.map(String))}）：${issue.message}`);
   }
+  for (const id of Object.keys(original.npc)) {
+    if (isImportantContact(original, id) &&
+        ((original.contactNpcIds.includes(id) && !parsed.data.contactNpcIds.includes(id)) ||
+         (hasPhoneContact(original, id) && !hasPhoneContact(parsed.data, id))))
+      throw new Error(importantContactRemovalMessage);
+  }
   for (const { path } of changesBetween(original, parsed.data)) {
     const [section = '', key = '', field = ''] = path;
     if (section === 'items' && field === 'name')
@@ -169,5 +176,8 @@ export function validateVariableEdit(original: GameState, input: unknown): GameS
     if (existingEntityField && editableVariablePath(path)) continue;
     throw new Error(`只读或由专用事务维护的字段：${pointer(path)}。实体身份、财务和历史记录受保护。`);
   }
+  const existingContacts = new Set(original.contactNpcIds);
+  if (parsed.data.contactNpcIds.some(id => !existingContacts.has(id) && parsed.data.npc[id].phoneContact?.status !== 'known'))
+    throw new Error('登记联系人前须先获得号码');
   return parsed.data;
 }

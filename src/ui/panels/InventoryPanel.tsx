@@ -1,3 +1,6 @@
+import { ListRemovalButton } from '../ListRemoval';
+import type { ListRemovalControls } from '../game/useListRemoval';
+import { equippedRemovalMessage } from '../../domain/listRemoval';
 import { ImageEntry } from '../images/ImageGallery';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, Detail, Empty } from '../Dialog';
@@ -18,8 +21,8 @@ function ItemIcon({ group }: { group: ItemGroup | 'all' }) {
   return <svg aria-hidden="true" className="inventory-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"><path d={paths[group]} /></svg>;
 }
 
-export function InventoryPanel({ view, desktop = false, initialId, onSelect, onOpenProfile }: {
-  view: PlayerView; desktop?: boolean; initialId?: string; onSelect?: (id: string) => void; onOpenProfile?: (id: string) => void;
+export function InventoryPanel({ view, desktop = false, initialId, onSelect, onOpenProfile, removal }: {
+  view: PlayerView; removal?: ListRemovalControls; desktop?: boolean; initialId?: string; onSelect?: (id: string) => void; onOpenProfile?: (id: string) => void;
 }) {
   const [filter, setFilter] = useState<InventoryFilter>('all');
   // Defer a phone deep link until the outer native dialog has opened in this commit.
@@ -92,6 +95,8 @@ export function InventoryPanel({ view, desktop = false, initialId, onSelect, onO
             <strong>{item.name}</strong>{desktop && <span className="inventory-condition">{item.conditionText || '未记录'}</span>}<span className="inventory-quantity">×{item.quantity}</span>
             <span className="inventory-badges">{equipped.has(item.id) && <span className={desktop ? 'b-eq' : undefined}>已装备</span>}{item.questItem && <span className={desktop ? 'b-quest' : undefined}>任务</span>}</span>
           </button>
+          {removal && <ListRemovalButton controls={removal} kind="item" id={item.id} name={item.name}
+            protection={equipped.has(item.id) ? equippedRemovalMessage : undefined} />}
         </li>)}
       </ul> : <Empty>{desktop && needle ? '暂无符合条件的物品。' : filter === 'all' ? '背包里暂时没有物品。' : '此分类暂无物品。'}</Empty>}
       {desktop && last>0 && <nav className="memory-pagination" aria-label="物品分页"><button disabled={!current} onClick={()=>setPage(current-1)}>上一页物品</button><span>{current+1}/{last+1}</span><button disabled={current===last} onClick={()=>setPage(current+1)}>下一页物品</button></nav>}

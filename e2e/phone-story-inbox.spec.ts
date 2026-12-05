@@ -47,6 +47,7 @@ for (const mode of ['day', 'night'] as const) {
         'evening',
         false,
       );
+      state.npc.old.phoneContact = { status: 'known' };
       recordPhone(
         state,
         'old',
@@ -54,6 +55,7 @@ for (const mode of ['day', 'night'] as const) {
         'evening',
         false,
       );
+      state.npc.old.phoneContact = { status: 'invalid' };
       state.npc.partner.onScene = false;
       schedulePhone(
         state,

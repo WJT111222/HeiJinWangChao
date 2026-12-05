@@ -65,6 +65,13 @@ export function restoreChat(
       requireData(matches, 'PHONE_CONFLICT', '历史会话中同一消息 ID 的原文、回执或时间线与待结算私聊不符');
       continue;
     }
+    // The snapshot's own exchanges remain valid historical data. A current exchange
+    // can only be brought over if the destination permits that private chat or invite.
+    const newTargets = isPrivate(row) ? [row.reply.npcId] : 'invitees' in row.action ? row.action.invitees : [];
+    if (!pending.has(row.id) && newTargets.some(id => state.npc[id]?.phoneContact?.status !== 'known')) {
+      if (choice === 'discard') continue;
+      requireData(false, 'PHONE_TIMELINE', '恢复点没有相关联系人的有效号码，请选择丢弃待结算聊天。');
+    }
     let restored = row;
     if (!sameTime) {
       requireData(choice, 'PHONE_TIMELINE', '请选择丢弃待结算聊天，或视为在恢复后的时间重新发生。');

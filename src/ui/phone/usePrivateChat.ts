@@ -1,3 +1,4 @@
+import type { NpcManagementResult } from '../game/npcManagement';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DataError } from '../../domain/common';
 import type { TurnDraft } from '../../domain/drafts';
@@ -25,6 +26,7 @@ export function usePrivateChat(
   instance: string | null,
   settings: Settings,
   onSaved: (draft: TurnDraft) => void,
+  onManaged: (result: NpcManagementResult) => void,
   reportRuntime: RuntimeLogReporter,
 ) {
   const [operation, setOperation] = useState<{ target: string; kind: PhoneOperationKind }>();
@@ -38,9 +40,9 @@ export function usePrivateChat(
     result: Promise<Awaited<ReturnType<typeof expandBook>> | undefined>;
   } | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
-  const live = useRef({ state, draft, instance, onSaved });
+  const live = useRef({ state, draft, instance, onSaved, onManaged });
   useLayoutEffect(() => {
-    live.current = { state, draft, instance, onSaved };
+    live.current = { state, draft, instance, onSaved, onManaged };
   });
   const marker = 'heijin.phone:' + state.saveId;
   const reportBookCacheRead = useCallback((stage: BlackbookOperation, error: unknown) => {
@@ -67,13 +69,11 @@ export function usePrivateChat(
     async function refresh() {
       const fresh = await repository.loadGame(state.saveId);
       const current = live.current;
-      if (
-        alive &&
-        current.instance === (fresh.instance ?? null) &&
-        current.state.revision === fresh.state.revision &&
-        fresh.draft &&
-        fresh.draft.draftRevision > (current.draft?.draftRevision ?? -1)
-      )
+      if (!alive || current.instance !== (fresh.instance ?? null) || current.state.revision !== fresh.state.revision) return;
+      const management = fresh.state.npcManagementRevision ?? 0;
+      const currentManagement = current.state.npcManagementRevision ?? 0;
+      if (management > currentManagement) current.onManaged(fresh);
+      else if (management === currentManagement && fresh.draft && fresh.draft.draftRevision > (current.draft?.draftRevision ?? -1))
         current.onSaved(fresh.draft);
     }
     const update = () => {
@@ -142,6 +142,23 @@ export function usePrivateChat(
       }
     }
   }
+  useEffect(() => {
+    setInputs(old => {
+      const entries = Object.entries(old);
+      const kept = entries.filter(([id]) => state.npc[id]?.phoneContact?.status === 'known');
+      return kept.length === entries.length ? old : Object.fromEntries(kept);
+    });
+  }, [state.npc]);
+  function contactRemoved(id: string) {
+    setInputs(old => {
+      if (!Object.hasOwn(old, id)) return old;
+      const next = { ...old };
+      delete next[id];
+      return next;
+    });
+    setError(old => old?.target === id ? undefined : old);
+    channel.current?.postMessage('idle');
+  }
   function input() {
     return {
       state,
@@ -205,6 +222,7 @@ export function usePrivateChat(
   return {
     send,
     group,
+    contactRemoved,
     book,
     refreshBook: () => run('blackbook-refresh', 'book', (guard) => refreshBook(repository, guard, input())),
     books: repository.books,

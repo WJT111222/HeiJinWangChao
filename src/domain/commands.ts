@@ -186,7 +186,10 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
     case 'RegisterContact':
       requireData(s.npc[c.npcId], 'NOT_FOUND', '联系人不存在');
       requireData(!isProtagonistOnly(s.npc[c.npcId]), 'PHONE_TARGET', '仅主角可见的人物不会登记为联系人');
-      if (!s.contactNpcIds.includes(c.npcId)) s.contactNpcIds.push(c.npcId);
+      if (!s.contactNpcIds.includes(c.npcId)) {
+        requireData(s.npc[c.npcId].phoneContact?.status === 'known', 'PHONE_TARGET', '登记联系人前须先获得号码');
+        s.contactNpcIds.push(c.npcId);
+      }
       break;
     case 'SetEquipment': s.protagonist.currentWear = c.equipment; break;
     case 'TransferItem': {

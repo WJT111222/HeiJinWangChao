@@ -150,11 +150,12 @@ describe('V6 → V7与永久人物保留', () => {
     expect(() => parseWorld(JSON.stringify(worldResult([command])), state, worldDraft())).toThrow();
     expect(state).toEqual(before);
   });
-  it('RegisterContact 登记联系人但不设置电话号码', () => {
+  it('旧登记仍可读取，但新登记须先有号码', () => {
     const state = npcV2State();
     const command = { type: 'RegisterContact' as const, commandId: 'register', npcId: 'person', reason: '联系登记', evidence: '联系登记' };
-    const next = commitCommands(state, 'register', 0, [command]);
-    expect(next.contactNpcIds).toContain('person');
+    expect(() => commitCommands(state, 'register', 0, [command])).toThrow('须先获得号码');
+    const next = commitCommands({ ...state, contactNpcIds: ['person'] }, 'register', 0, [command]);
+    expect(next.contactNpcIds).toEqual(['person']);
     expect(next.npc.person.phoneContact).toEqual({ status: 'unknown' });
     expect(next.npc.person.usualLocations).toEqual(state.npc.person.usualLocations);
   });

@@ -7,7 +7,7 @@ import { worldResult, proof, worldResultForTurn } from '../src/tests/fixtures/wo
 // 电脑端流程测试：只在 desktop 项目运行。三阶段、存档、校验等逻辑两端共用，手机界面由 mobile-* 专项覆盖。
 test.skip(({ isMobile }) => isMobile, '电脑端流程测试，手机界面由 mobile-* 专项覆盖');
 
-async function seed(page: Page, variant?: 'mixed-result' | 'unindexed-history' | 'event-report' | 'refused-confirmation') {
+async function seed(page: Page, variant?: 'mixed-result' | 'unindexed-history' | 'event-report' | 'refused-confirmation' | 'legacy-contact') {
   await page.goto('/');
   const before = await page.evaluate(async (variant) => {
     const repoPath = '/src/services/storage/saveRepository.ts', fixturePath = '/src/tests/fixtures/handoff.ts', turnPath = '/src/tests/fixtures/turn.ts',
@@ -18,6 +18,7 @@ async function seed(page: Page, variant?: 'mixed-result' | 'unindexed-history' |
     config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: 'story' }; config.routes.world = { mode: 'independent', channelId: channel.id, modelId: 'world' };
     saveAiConfig(localStorage, config); new CredentialVault(sessionStorage, localStorage).set(channel.id, 'mock-only-secret');
     const initial = handoffState();
+    if (variant === 'legacy-contact') initial.contactNpcIds = ['scene'];
     if (variant === 'mixed-result') {
       initial.tasks.work.status = 'completed';
       initial.tasks.work.resolution = { at: initial.worldClock, outcome: 'success', result: '同事归档了一份未经核实的举报：蓝仓暗格藏着违禁货物。', reason: '登记完成', sourceTurnId: 'past',
@@ -149,11 +150,8 @@ for (const variant of ['event-report', 'refused-confirmation', 'mixed-result', '
 });
 
 test('旧联系人登记保留但不冒充已知电话，刷新后档案仍保留', async ({ page }) => {
-  await seed(page);
-  await page.evaluate(async () => { const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open(); try {
-    await repo.save('save-a', 0, 'contact-fixture', [{ type: 'RegisterContact', commandId: 'contact', npcId: 'scene', reason: '隔离UI测试的明确联络设定', evidence: '主角与现场人物交换了联络方式。' }]);
-  } finally { repo.close(); } });
-  await page.reload(); await openGameTools(page); await openWorldArchive(page); await page.getByRole('complementary', { name: '世界资料' }).getByRole('button', { name: /NPC/ }).click();
+  await seed(page, 'legacy-contact');
+  await openWorldArchive(page); await page.getByRole('complementary', { name: '世界资料' }).getByRole('button', { name: /NPC/ }).click();
   const panel = page.getByRole('dialog', { name: 'NPC', exact: true }); await panel.getByRole('button', { name: '查看人物：现场人物', exact: true }).click();
   await expect(panel).toContainText('尚未掌握'); await expect(panel).not.toContainText('联系人 · 永久保留档案');
   await page.keyboard.press('Escape'); await page.reload(); await openGameTools(page);
