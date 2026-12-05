@@ -1,6 +1,6 @@
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
-import { openStageSwitches, closeWorkflowSheet } from './helpers/gameLayout';
+import { openStageSwitches, closeWorkflowSheet, openWorkflowDiagnostics, workflowSummary } from './helpers/gameLayout';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 import { mkdir } from 'node:fs/promises';
 
@@ -9,11 +9,11 @@ const openingClock = '2015-06-01T08:03:00+08:00';
 const guide = [{ group: 'time', subjectHint: 'time:opening', observedFact: JSON.stringify({ startAt: '2015-06-01T08:00:00+08:00', endAt: openingClock }) }];
 const narrative = '【旁白】林舟平静地站在门口，望着街边行人。';
 function text(opening: boolean) { return `<正文>${narrative}</正文><短期记忆>林舟观察行人。</短期记忆><变量规划>${JSON.stringify(opening ? guide : [])}</变量规划>`; }
-async function seed(page: Page) {
+async function seed(page: Page, withSavedFailures = false) {
   await page.goto('/');
-  await page.evaluate(async () => {
+  await page.evaluate(async withSavedFailures => {
     const paths = ['/src/services/storage/saveRepository.ts','/src/ui/creation/model.ts','/src/domain/drafts.ts','/src/ui/settings/model.ts','/src/services/ai/configuration.ts','/src/services/ai/credentials.ts'];
-    const [{ SaveRepository },{ newCreation, buildCreationState },{ createTurnDraft },{ defaultSettings, settingsKey },{ defaultAiConfig, newChannel, saveAiConfig },{ CredentialVault }] = await Promise.all(paths.map(p => import(p)));
+    const [{ SaveRepository },{ newCreation, buildCreationState },{ createTurnDraft, TurnDraftSchema },{ defaultSettings, settingsKey },{ defaultAiConfig, newChannel, saveAiConfig },{ CredentialVault }] = await Promise.all(paths.map(p => import(p)));
     const settings = defaultSettings(); settings.prompts.minNarrativeChars = 5; settings.prompts.actionOptions = false;
     for (const policy of Object.values(settings.memory.summaries) as { automatic: boolean }[]) policy.automatic = false;
     localStorage.setItem(settingsKey,JSON.stringify(settings));
@@ -23,8 +23,14 @@ async function seed(page: Page) {
     saveAiConfig(localStorage,config); new CredentialVault(sessionStorage,localStorage).set(channel.id,'mock-disabled-key');
     const state = buildCreationState({ ...newCreation(), person: { name:'林舟',age:'30',gender:'女性',appearance:'',personality:'' },profession:'教师' },settings);
     state.saveId = 'pure-novel'; const repo = await SaveRepository.open();
-    try { await repo.create(state); await repo.saveDraft(createTurnDraft(state.saveId,0,'opening','opening',''),null); } finally { repo.close(); }
-  });
+    const draft = createTurnDraft(state.saveId, 0, 'opening', 'opening', '');
+    const savedDraft = withSavedFailures ? TurnDraftSchema.parse({
+      ...draft,
+      stageStatus: { ...draft.stageStatus, variables: 'failed', world: 'failed' },
+      failures: ['world', 'variables'].map(stage => ({ stage, attempt: 1, storyRevision: 0, errorCode: 'server', retryable: true })),
+    }) : draft;
+    try { await repo.create(state); await repo.saveDraft(savedDraft, null); } finally { repo.close(); }
+  }, withSavedFailures);
   await page.goto('/#game/pure-novel'); await page.reload(); await expect(page.getByTestId('story-reader')).toBeVisible();
 }
 async function stored(page: Page) {
@@ -49,7 +55,7 @@ async function shot(page: Page, name: string) {
   await mkdir(process.env.DISABLED_STAGE_SHOTS,{recursive:true});
   await page.screenshot({path:`${process.env.DISABLED_STAGE_SHOTS}/${(page.viewportSize()?.width??0)>900?'desktop':'mobile'}-${name}.png`});
 }
-async function wire(page: Page, truncated = false) {
+async function wire(page: Page, truncated = false, worldGate?: Promise<void>) {
   const calls: string[]=[]; let stories=0;
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url());
@@ -70,7 +76,11 @@ async function wire(page: Page, truncated = false) {
       const openingTime = stories === 1 ? `set worldClock = ${JSON.stringify(openingClock)}\n` : '';
       content=variableTextEnvelope(`<说明>林舟平静地观察行人。</说明><命令>${openingTime}set protagonist.emotionText = "平静"</命令>`);
     }
-    else {expect(stage).toBe('world');content=JSON.stringify({worldCommands:[],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[]});}
+    else {
+      expect(stage).toBe('world');
+      if (worldGate) await worldGate;
+      content=JSON.stringify({worldCommands:[],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[]});
+    }
     await route.fulfill({contentType:'application/json',body:JSON.stringify({choices:[{message:{content},finish_reason:finish}]})});
   });return calls;
 }
@@ -99,6 +109,84 @@ test('只关闭World：变量仍严格执行并正式结算，关闭状态可见
   expect(calls).toEqual(['story','entities','variables']);
   expect((await stored(page)).state).toMatchObject({ worldClock: openingClock, protagonist: { emotionText: '平静' } });
   await openStageSwitches(page);await expect(page.locator('.workflow-stages>li').nth(3)).toContainText('已跳过');await shot(page,'variables-only');
+});
+
+test('跨标签关闭场外阶段：进行中仍显示草稿进度，结算后显示新设置', async ({ page, context }) => {
+  await seed(page);
+  let releaseWorld!: () => void;
+  const worldGate = new Promise<void>(resolve => { releaseWorld = resolve; });
+  const calls = await wire(page, false, worldGate);
+  const other = await context.newPage();
+  const settingsRequests: string[] = [];
+  other.on('request', request => { if (request.method() === 'POST') settingsRequests.push(request.url()); });
+  try {
+    await other.goto('/');
+    await other.getByRole('button', { name: '设置', exact: true }).first().click();
+    const settings = other.getByRole('dialog', { name: '设置', exact: true });
+    await settings.getByRole('button', { name: '生成阶段', exact: true }).click();
+    const worldSwitch = settings.getByRole('checkbox', { name: '场外与网络', exact: true });
+    await expect(worldSwitch).toBeChecked();
+
+    await page.bringToFront();
+    await openStageSwitches(page);
+    await start(page);
+    const activeCalls = ['story', 'entities', 'variables', 'world'];
+    await expect.poll(() => calls).toEqual(activeCalls);
+    const status = workflowSummary(page).getByRole('status');
+    const rail = page.getByRole('navigation', { name: '四阶段导航', exact: true });
+    const steps = rail.locator('.workflow-stages > li');
+    const world = steps.filter({ has: page.getByRole('checkbox', { name: '场外与网络', exact: true }) });
+    await expect(steps.locator('.wf-ri strong')).toHaveText(['01正文生成', '02人物与实体', '03主角与现场', '04场外与网络']);
+    await expect(world).toHaveAttribute('data-s', 'run');
+    await expect(status).toContainText('场外与网络生成中 · 4/4');
+
+    await other.bringToFront();
+    await worldSwitch.uncheck();
+    await settings.getByRole('button', { name: '保存本地设置', exact: true }).click();
+    await expect(settings.getByRole('status').filter({ hasText: '本地偏好已保存' })).toBeVisible();
+
+    await page.bringToFront();
+    await expect(world.getByRole('checkbox')).not.toBeChecked();
+    await expect(world).toHaveAttribute('data-s', 'run');
+    await expect(world.locator('.wf-ri small')).toHaveText('生成中');
+    await expect(status).toContainText('场外与网络生成中 · 4/4');
+    expect((await stored(page)).draft.useWorldStage).toBe(true);
+
+    releaseWorld();
+    await waitTurn(page, 1);
+    await expect(status).toContainText('本回合已结算 · 等待行动');
+    await expect(world).toHaveAttribute('data-s', 'off');
+    await expect(world.locator('.wf-ri small')).toHaveText('已跳过');
+    await expect(steps.first().locator('.wf-ri small')).toHaveText('已结算');
+    expect(calls).toEqual(activeCalls);
+    expect(settingsRequests).toEqual([]);
+  } finally {
+    releaseWorld();
+    await other.close();
+  }
+});
+
+test('多个旧失败按阶段顺序定位，诊断里的四阶段原文顺序一致', async ({ page, isMobile }) => {
+  const posts: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
+  await seed(page, true);
+  await expect(workflowSummary(page).getByRole('status')).toContainText('主角与现场生成失败 · 查看详情');
+  await openStageSwitches(page);
+  const details = page.getByRole('region', { name: '四阶段详情', exact: true });
+  await expect(details.locator('.workflow-stages > li[data-s="fail"] .wf-ri strong')).toHaveText(['03主角与现场', '04场外与网络']);
+  if (isMobile) {
+    await openWorkflowDiagnostics(page);
+    await details.getByRole('button', { name: '重试与变更详情', exact: true }).click();
+    const diagnostics = page.getByRole('dialog', { name: '重试与变更详情', exact: true });
+    await diagnostics.getByRole('tab', { name: '模型原文', exact: true }).click();
+    await diagnostics.getByText('查看四阶段模型完整原文与执行结果', { exact: true }).click();
+    await expect(diagnostics.locator('.stage-responses > details > summary')).toHaveText([
+      '正文模型原文', '人物与实体模型原文', '主角与现场模型原文', '场外与网络模型原文', '记忆总结模型原文',
+    ]);
+  } else {
+    await expect(details.locator('.wf-stage')).toHaveAttribute('data-stage', 'variables');
+  }
+  expect(posts).toEqual([]);
 });
 
 test('只启用场外阶段时直接读取已选正文的合法开局时钟并完成本章',async({page})=>{
