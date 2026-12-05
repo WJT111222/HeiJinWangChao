@@ -36,6 +36,7 @@ export interface RequestInspection {
   scope?: InspectionScope;
   status: 'pending' | 'received' | 'failed';
   errorCode?: string;
+  jsonRepaired?: true;
   body: Record<string, unknown>;
   messages: AiMessage[];
   outputTokenLimit?: number;
@@ -128,6 +129,7 @@ export function inspectedContext(messages: readonly AiMessage[]) {
 export class RequestInspectionStore {
   private records: readonly RequestInspection[] = [];
   private listeners = new Set<() => void>();
+  private responseIds = new WeakMap<object, string>();
   getSnapshot = () => this.records;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -140,6 +142,14 @@ export class RequestInspectionStore {
     for (const listener of this.listeners) listener();
   }
   clear = () => { cancelBudgetAnalyses(); this.publish([]); };
+  bindResponse(response: object, id: string) { this.responseIds.set(response, id); }
+
+  recordJsonRepair(response: object) {
+    const id = this.responseIds.get(response);
+    if (id && this.records.some(record => record.id === id && !record.jsonRepaired))
+      this.publish(this.records.map(record => record.id === id ? freeze({ ...record, jsonRepaired: true as const }) : record));
+  }
+
   start(
     snapshot: RequestSnapshot, serializedBody: string, scope?: InspectionScope,
     presetSampling?: readonly PresetSamplingInspection[],

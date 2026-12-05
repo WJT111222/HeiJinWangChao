@@ -36,7 +36,9 @@ const failure = (worldRule: string) => expect.objectContaining({ details: expect
 function evidenceInto(a: ReturnType<typeof context>) { a.response.eventCommands[0].evidence = JSON.stringify(a.evidence); }
 describe('whole JSON and unchanged Schema boundary', () => {
   const raw = JSON.stringify({ ...worldResult(), visibleHooks: [] });
+  const trailingComma = ['```json', raw.slice(0, -1) + ',}', '```'].join('\n');
   it.each([
+    ['trailing comma', trailingComma],
     ['prefix', `解释：${raw}`], ['suffix', `${raw}完毕`],
     ['both', `[说明] 本回合的更新如下：\n${raw}\n以上为本回合结果。`],
     ['fence with prose', ['本回合：', '```json', raw, '```', '完毕'].join('\n')],
@@ -46,8 +48,8 @@ describe('whole JSON and unchanged Schema boundary', () => {
   });
   it.each([
     ['two objects', `${raw} ${raw}`], ['two blocks', ['```json',raw,'```','```json',raw,'```'].join('\n')],
+    ['two repairable blocks', trailingComma + '\n' + trailingComma],
     ['truncated', `\`\`\`json\n${raw.slice(0, -5)}\n\`\`\``],
-    ['trailing comma', `\`\`\`json\n${raw.slice(0, -1)},}\n\`\`\``],
     ['other language', `\`\`\`javascript\n${raw}\n\`\`\``],
   ])('rejects %s without partial extraction', (_name, text) => {
     expect(() => parseWorld(text, worldState(), worldDraft())).toThrow(failure('json'));

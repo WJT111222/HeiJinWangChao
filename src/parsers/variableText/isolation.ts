@@ -1,11 +1,12 @@
 import { extractCommandBlock, parseVariableText, variableTextLimits } from './index';
 import { failure, positionAt } from './common';
 import type { ParsedVariableCommand, ParseResult } from './common';
+import type { CommandValueReader } from './value';
 
 export interface VariableStatement { text: string; ast?: ParsedVariableCommand }
 
 /** Split only at top-level physical line boundaries; never recover an ambiguous tail. */
-export function variableStatements(text: string): ParseResult<VariableStatement[]> {
+export function variableStatements(text: string, readValue?: CommandValueReader): ParseResult<VariableStatement[]> {
   const block = extractCommandBlock(text);
   if (!block.ok) return block;
   const { text: body, source } = block.value;
@@ -17,7 +18,7 @@ export function variableStatements(text: string): ParseResult<VariableStatement[
     const statement = body.slice(start, end);
     if (!statement.trim()) return;
     const prefix = '<命令>';
-    const parsed = parseVariableText(prefix + statement + '</命令>');
+    const parsed = parseVariableText(prefix + statement + (readValue ? '\n' : '') + '</命令>', readValue);
     const ast = parsed.ok && parsed.value.length === 1 ? parsed.value[0] : undefined;
     if (ast) {
       const base = source.start.offset + start - prefix.length;
@@ -28,7 +29,18 @@ export function variableStatements(text: string): ParseResult<VariableStatement[
     }
     statements.push({ text: statement, ast });
   }
+  const locateValue = /[ \t]*(?:set|add|push)[ \t]+[^=\r\n]+=/iy;
   for (let i = 0; i < body.length; i++) {
+    if (i === start && readValue) {
+      locateValue.lastIndex = i;
+      if (locateValue.test(body)) {
+        const value = readValue(body, locateValue.lastIndex, false);
+        if (value.ok) {
+          i = value.value.endOffset - 1;
+          continue;
+        }
+      }
+    }
     const char = body[i];
     if (quoted) {
       if (char === '\r' || char === '\n') return error(i);

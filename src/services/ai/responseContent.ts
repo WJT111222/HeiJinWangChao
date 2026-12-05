@@ -67,6 +67,7 @@ export function responseContent(value: unknown, protocol: Protocol, streaming = 
 /** A whitelist of shapes and public termination signals, never an arbitrary
  * provider object, error message, URL, signature or hidden reasoning block. */
 export interface ResponseDiagnostics {
+  jsonRepaired?: true;
   deliveryRecovery?: string[];
   storyFormatting?: Pick<import('./failureDiagnostic').FailureDiagnostic, 'recovery' | 'removedActionLines'>;
   transport?: 'json' | 'sse' | 'http';
@@ -87,7 +88,7 @@ export interface ResponseDiagnostics {
 }
 const valueType = (value: unknown) => value === undefined ? 'absent' : value === null ? 'null'
   : Array.isArray(value) ? 'array' : typeof value;
-const finishes = new Set(['stop', 'end_turn', 'stop_sequence', 'eos', 'eos_token', 'length', 'max_tokens',
+const finishes = new Set(['stop', 'end_turn', 'stop_sequence', 'eos', 'eos_token', 'length', 'output_limit', 'max_tokens',
   'content_filter', 'sensitive', 'safety', 'refusal', 'prohibited_content', 'blocklist', 'spii', 'recitation', 'image_safety']);
 const filters = new Set(['content_filter', 'sensitive', 'safety', 'prohibited_content', 'blocklist', 'spii', 'recitation', 'image_safety']);
 export function responseDiagnostics(value: unknown, protocol: Protocol, streaming = false): ResponseDiagnostics {

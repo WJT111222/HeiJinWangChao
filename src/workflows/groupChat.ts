@@ -1,3 +1,4 @@
+import { modelJsonOptions } from '../services/ai/modelJsonOptions';
 import { z } from 'zod';
 import { fingerprint } from '../domain/commands';
 import { IdSchema, requireData } from '../domain/common';
@@ -153,7 +154,7 @@ export async function sendGroupChat(
             { signal: attempt.signal, timeoutSeconds: settings.runtime.timeoutSeconds, stream: false },
           );
           if (containsCredential(response.text)) throw new AiError('invalid_output');
-          for (const value of modelJsonCandidates(response.text)) {
+          for (const value of modelJsonCandidates(response.text, modelJsonOptions(response))) {
             const result = parse(value);
             if (result !== undefined) return result;
           }

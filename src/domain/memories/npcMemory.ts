@@ -1,3 +1,4 @@
+import type { JsonRepairOptions } from '../../services/validation/jsonSyntax';
 import { privateNpcMemory } from '../systemFlow/publicity';
 import { readModelJson } from '../../services/validation/embeddedJson';
 import { z } from 'zod';
@@ -85,8 +86,8 @@ export const NpcSummaryOutputSchema = z.strictObject({
   unresolved: z.array(z.string()), contradictions: z.array(z.string()),
 });
 const labels = { observed: '[亲历]', reported: '[转述]', suspected: '[推测]', unknown: '[来源未分类]' };
-export function parseNpcSummary(text: string, batch: NpcMemoryBatch, id: string) {
-  const parsed = readModelJson(text, NpcSummaryOutputSchema);
+export function parseNpcSummary(text: string, batch: NpcMemoryBatch, id: string, repair?: JsonRepairOptions) {
+  const parsed = readModelJson(text, NpcSummaryOutputSchema, repair);
   if (parsed.kind === 'json') throw new MemoryValidationError('整理结果不是完整JSON，原始记忆已保留', { reason: 'invalid_json' });
   const groups = npcSummaryInput(batch).groups;
   const schemaMessage = '整理输出存在非法字段、未解决事项或矛盾，原始记忆已保留';

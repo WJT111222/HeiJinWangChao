@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { allowsJsonRepair, repairCompleteJson, repairedJsonSpans, type JsonRepairOptions } from './jsonSyntax';
 
 // Yield complete JSON objects and arrays from model prose or a Markdown fence.
 // Delimiters inside JSON strings are data. The caller keeps the original reply.
@@ -31,28 +32,69 @@ export function* embeddedJsonSpans(text: string) {
   }
 }
 
-export function* embeddedJson(text: string): Generator<object> {
-  for (const candidate of embeddedJsonSpans(text)) yield candidate.value;
+export function* embeddedJson(text: string, repair?: JsonRepairOptions): Generator<object> {
+  let found = false;
+  for (const candidate of embeddedJsonSpans(text)) {
+    found = true;
+    yield candidate.value;
+  }
+  if (!found && repair && allowsJsonRepair(repair)) {
+    for (const candidate of repairedJsonSpans(text)) {
+      repair.onRepaired?.();
+      yield candidate.value;
+    }
+  }
+}
+
+export function readJsonSyntax(text: string, repair: JsonRepairOptions = {}): { value: unknown } | undefined {
+  try { return { value: JSON.parse(text) }; }
+  catch {
+    if (!allowsJsonRepair(repair)) return;
+    const candidate = repairCompleteJson(text);
+    if (candidate) repair.onRepaired?.();
+    return candidate;
+  }
 }
 
 /** Keep plain JSON, including scalar values, on its original validation path. */
-export function* modelJsonCandidates(text: string): Generator<unknown> {
+export function* modelJsonCandidates(text: string, repair: JsonRepairOptions = {}): Generator<unknown> {
   let value: unknown;
   try { value = JSON.parse(text); }
   catch {
-    yield* embeddedJson(text);
+    const strict = embeddedJson(text);
+    const first = strict.next();
+    if (!first.done) {
+      yield first.value;
+      yield* strict;
+    } else if (allowsJsonRepair(repair)) {
+      const candidate = repairCompleteJson(text);
+      if (candidate) {
+        repair.onRepaired?.();
+        yield candidate.value;
+      } else {
+        for (const span of repairedJsonSpans(text)) {
+          repair.onRepaired?.();
+          yield span.value;
+        }
+      }
+    }
     return;
   }
   yield value;
 }
 
 /** Use the first complete candidate that satisfies the caller's existing schema. */
-export function readModelJson<T>(text: string, schema: z.ZodType<T>) {
-  let rejected: { kind: 'schema'; error: z.ZodError; raw: unknown } | undefined;
-  for (const raw of modelJsonCandidates(text)) {
+export function readModelJson<T>(text: string, schema: z.ZodType<T>, repair: JsonRepairOptions = {}) {
+  let rejected: { kind: 'schema'; error: z.ZodError; raw: unknown; jsonRepaired?: true } | undefined;
+  let jsonRepaired: true | undefined;
+  for (const raw of modelJsonCandidates(text, { ...repair, onRepaired: () => {
+    jsonRepaired = true;
+    repair.onRepaired?.();
+  } })) {
     const result = schema.safeParse(raw);
-    if (result.success) return { kind: 'valid', data: result.data } as const;
-    rejected ??= { kind: 'schema', error: result.error, raw };
+    const observation = jsonRepaired ? { jsonRepaired } : {};
+    if (result.success) return { kind: 'valid', data: result.data, ...observation } as const;
+    rejected ??= { kind: 'schema', error: result.error, raw, ...observation };
   }
   return rejected ?? { kind: 'json' } as const;
 }

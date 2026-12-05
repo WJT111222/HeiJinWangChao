@@ -55,7 +55,7 @@ export class BlackbookObservation {
 
   readOutput<T>(text: string, accept: (rows: readonly unknown[]) => T[]): T[] {
     this.step = 'json';
-    for (const json of embeddedJson(text)) {
+    for (const json of embeddedJson(text, this.capture.jsonOptions())) {
       this.step = 'structure';
       const rows = Array.isArray(json) ? json : 'posts' in json && Array.isArray(json.posts) ? json.posts : [json];
       const accepted = accept(rows);

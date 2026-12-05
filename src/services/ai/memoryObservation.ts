@@ -2,7 +2,7 @@ import { memoryDiagnosticSchema, memoryRecordCodes, MemoryValidationError } from
 import type { MemoryDiagnostic } from '../../domain/memories/diagnostics';
 import type { SummaryKind } from '../../domain/memories/configuration';
 import { aiErrorCodes, safeAiError } from './errors';
-import { attachObservedRequest, safeFailureDiagnostic } from './failureDiagnostic';
+import { attachFailureDiagnostic, attachObservedRequest, safeFailureDiagnostic } from './failureDiagnostic';
 import type { FailureDiagnostic } from './failureDiagnostic';
 import type { RequestOptions } from './client';
 import type { RequestSnapshot } from './snapshot';
@@ -95,6 +95,8 @@ export class MemoryObservation {
     this.publish('received');
   }
 
+  jsonRepaired() { this.diagnostics.jsonRepaired = true; }
+
   validated() { this.publish('validated'); }
 
   failed(code: string, error: unknown): MemoryFailureObservation {
@@ -121,6 +123,7 @@ export class MemoryObservation {
       ...(this.diagnostics.httpStatus !== undefined ? { httpStatus: this.diagnostics.httpStatus } : {}),
       ...(phase ? { phase } : {}),
     }, this.secrets);
+    if (this.diagnostics.jsonRepaired) attachFailureDiagnostic(error, { jsonRepaired: true }, this.secrets);
     this.publish('failed', diagnostic);
     const request = safeFailureDiagnostic(error);
     return { diagnostic, responseId: this.id, ...(request ? { request } : {}) };

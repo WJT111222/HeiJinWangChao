@@ -76,7 +76,7 @@ export async function refreshSystemShop(repository: SaveRepository, guard: Stage
       const text = await capture.generate(client, messages, attempt.signal, modules);
       step = 'json';
       const products: SystemProduct[] = [];
-      for (const value of embeddedJson(text)) {
+      for (const value of embeddedJson(text, capture.jsonOptions())) {
         step = 'products';
         const rows = Array.isArray(value) ? value : 'products' in value && Array.isArray(value.products) ? value.products : [value];
         const ids = new Set<string>();

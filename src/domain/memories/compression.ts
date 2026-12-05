@@ -1,3 +1,4 @@
+import type { JsonRepairOptions } from '../../services/validation/jsonSyntax';
 import { readModelJson } from '../../services/validation/embeddedJson';
 import { z } from 'zod';
 import { IdSchema, requireData } from '../common';
@@ -73,8 +74,8 @@ function entryFromText(text: string, batch: CompressionBatch, id: string) {
   });
 }
 
-export function parseCompression(text: string, batch: CompressionBatch, id: string) {
-  const parsed = readModelJson(text, CompressionOutputSchema);
+export function parseCompression(text: string, batch: CompressionBatch, id: string, repair?: JsonRepairOptions) {
+  const parsed = readModelJson(text, CompressionOutputSchema, repair);
   if (parsed.kind === 'json') throw new MemoryValidationError('总结不是完整JSON，原始记忆已保留', { reason: 'invalid_json' });
   if (parsed.kind === 'schema') throw new MemoryValidationError('总结缺少非空阶段概括或重要事件清单，原记录保留',
     memorySchemaFailure(parsed.error.issues[0], parsed.raw));
