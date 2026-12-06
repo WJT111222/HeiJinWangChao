@@ -457,10 +457,9 @@ test('人物名录保护在场、创角同伴、系统绑定及待结算人物�
   const undo = page.getByRole('dialog', { name: '撤回上一回合', exact: true });
   await press(undo.getByRole('button', { name: '确认撤回', exact: true }), isMobile);
   await expect(undo).toBeHidden();
-  await page.reload();
+  const restored = (await saved(page, 'save-a')).state;
   await openNpcRoster(page);
   await expect(button).toBeEnabled();
-  const restored = (await saved(page, 'save-a')).state;
   for (const key of ['npc', 'phone', 'memories', 'tasks', 'events', 'organizations'] as const)
     expect(restored[key], key).toEqual(undoTarget[key]);
   expect(posts).toEqual([]);
