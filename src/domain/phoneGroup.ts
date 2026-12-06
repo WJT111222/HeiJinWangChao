@@ -37,7 +37,7 @@ export type GroupExchange = z.infer<typeof GroupExchange>;
 const GroupHistoryRow = GroupExchange.extend({
   turnId: IdSchema,
   detached: z.literal(true).optional(),
-  formerReplies: z.array(z.strictObject({ name: TextSchema, text: TextSchema })).optional(),
+  formerReplies: z.array(z.strictObject({ name: TextSchema, text: z.string().min(1) })).optional(),
 });
 type GroupHistoryDetails = Pick<z.infer<typeof GroupHistoryRow>, 'detached' | 'formerReplies'>;
 export const GroupThread = z.strictObject({

@@ -40,7 +40,7 @@ export function npcRemovalGame(saveId = 'save-a') {
   state.phone.groups = {};
   appendGroup(state.phone.groups, row, 'evening', state.npc);
   appendGroup(state.phone.groups, { ...row, id: '00000000-0000-4000-8000-000000000702',
-    action: { type: 'message', text: '有空再联系' }, outcomes: [{ npcId: id, status: 'replied', text: '我记下了。' }] }, 'evening', state.npc);
+    action: { type: 'message', text: '有空再联系' }, outcomes: [{ npcId: id, status: 'replied', text: ' 我记下了。 ' }] }, 'evening', state.npc);
   state.phone.moments = [{ id: 'colleague-post', author: { kind: 'npc', id }, at: time, text: '许舟的历史动态',
     npcLikes: [id], npcComments: [{ npcId: id, at: time, text: '许舟的历史评论' }] }];
   return GameStateSchema.parse(state);

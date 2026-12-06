@@ -26,7 +26,7 @@ it('解除正式关联后保留人物以外的历史正文、事件、任务和�
   expect(Object.values(next.phone.groups ?? {})[0]).toMatchObject({
     members: ['old'], history: [
       { audience: ['old'], action: { invitees: ['old'] }, outcomes: [{ npcId: 'old', status: 'joined' }] },
-      { audience: ['old'], outcomes: [], formerReplies: [{ name: '许舟', text: '我记下了。' }] },
+      { audience: ['old'], outcomes: [], formerReplies: [{ name: '许舟', text: ' 我记下了。 ' }] },
     ],
   });
   expect(next.phone.moments).toMatchObject([{ author: { kind: 'formerNpc', name: '许舟' },
