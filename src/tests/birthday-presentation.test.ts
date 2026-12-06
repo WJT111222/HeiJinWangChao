@@ -33,19 +33,40 @@ it('创角预览固定生成生日；明确的背景生日与手动修改可写�
   expect(state.npc.companion.age).toBeUndefined();
 });
 
+it('创角只提取本档案人物的生日，亲属生日不会写进主角或同伴档案', () => {
+  const form = newCreation();
+  form.person = { name: '林舟', age: '25', gender: '男性', appearance: '', personality: '' };
+  form.customProfession = '教师';
+  const generated = creationBirthday(form);
+  form.background = '父亲出生于 1970 年 8 月 12 日，我今年 25 岁。林舟的母亲于 1975 年 6 月 10 日出生。';
+  expect(creationBirthday(form)).toEqual(generated);
+  form.background += '\n林舟于公历 2001 年 9 月 10 日出生。我的生日是 9 月 10 日。';
+  expect(creationBirthday(form)).toEqual({ year: 2001, month: 9, day: 10 });
+
+  form.hasCompanion = true;
+  form.companion.name = '许舟';
+  form.companion.relationship = '朋友';
+  form.companion.background = '姐姐的生日是 1999 年 8 月 5 日。';
+  expect(buildCreationState(form, defaultSettings()).npc.companion.birthDate?.year).toBeUndefined();
+  form.companion.background += '\n许舟的出生日期：2000 年 5 月 6 日。';
+  expect(buildCreationState(form, defaultSettings()).npc.companion.birthDate).toEqual({ year: 2000, month: 5, day: 6 });
+});
+
 it('按正式世界时钟展示年龄，正文只提示近期已接触人物的生日', async () => {
   const state = game();
   state.protagonist.birthDate = { year: 1996, month: 10, day: 20 };
   state.protagonist.age = 29;
   state.npc.first = { ...npc('first'), name: '许舟', onScene: false, appearedInStory: true,
     birthDate: { year: 2000, month: 10, day: 18 }, age: 26 };
+  state.npc.former = { ...npc('former'), name: '旧日同事', onScene: false, lastInteractionAt: '2026-10-11T10:00:00+08:00',
+    birthDate: { month: 10, day: 19 } };
   state.npc.anonymous = { ...npc('anonymous'), name: '尚未接触', onScene: false, birthDate: { month: 10, day: 18 } };
   state.npc.withoutYear = { ...npc('withoutYear'), name: '未知年龄', birthDate: { month: 10, day: 25 } };
   state.npc.later = { ...npc('later'), birthDate: { month: 10, day: 26 } };
   const input = { stage: 'story' as const, mode: 'regular' as const, state, settings: defaultSettings(), userInput: '继续' };
   const context = sentContext((await composePrompt(input)).messages);
   expect(context.UPCOMING_BIRTHDAYS).toMatchObject({ people: [
-    { id: 'first', days: 0 }, { id: 'hero', days: 2 }, { id: 'withoutYear', days: 7 },
+    { id: 'first', days: 0 }, { id: 'former', days: 1 }, { id: 'hero', days: 2 }, { id: 'withoutYear', days: 7 },
   ] });
   expect(playerView(state).npc.find(person => person.id === 'first')?.age).toBe(26);
   expect(playerView(state).npc.find(person => person.id === 'withoutYear')?.age).toBeUndefined();

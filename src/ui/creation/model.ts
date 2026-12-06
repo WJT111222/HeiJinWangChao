@@ -190,15 +190,20 @@ function age(value: string) {
   );
   return Number(value);
 }
-function authoredBirthday(text: string): BirthDate | undefined {
-  const date = String.raw`(?<!\d)(?:(\d{1,4})\s*(?:年|[-/])\s*)?(\d{1,2})\s*(?:月|[-/])\s*(\d{1,2})(?!\d)(?:日)?`;
-  const statements = new RegExp(String.raw`(?:(?:生日|出生日期)\s*(?:是|为|[：:])?\s*|出生(?:于|在)\s*|生于\s*)(?:公历\s*)?${date}|${date}\s*出生`, 'gu');
+function authoredBirthday(text: string, name: string, firstPerson = false): BirthDate | undefined {
+  const date = String.raw`(?<!\d)(?:(\d{1,4})\s*(?:年|[-/])\s*)?(\d{1,2})\s*(?:月|[-/])\s*(\d{1,2})(?!\d)(?:\s*日)?`;
+  const statements = new RegExp(String.raw`(?:(?:生日|出生日期)\s*(?:是|为|[：:])?\s*|出生(?:于|在)\s*|生于\s*)(?:公历\s*)?${date}|(?:公历\s*)?${date}\s*出生`, 'gu');
+  const owners = [name.replace(/\s+/gu, ''), ...(firstPerson ? ['我', '本人'] : [])].filter(Boolean);
   const found = new Map<string, BirthDate>();
-  for (const entry of text.matchAll(statements)) {
-    if (/农历\s*$/u.test(text.slice(0, entry.index))) continue;
-    const year = entry[1] ?? entry[4], month = entry[2] ?? entry[5], day = entry[3] ?? entry[6];
-    const parsed = BirthDateSchema.safeParse({ ...(year ? { year: Number(year) } : {}), month: Number(month), day: Number(day) });
-    if (parsed.success) found.set(JSON.stringify(parsed.data), parsed.data);
+  for (const clause of text.split(/[，,。；;！？!?\n\r]/u)) {
+    for (const entry of clause.matchAll(statements)) {
+      const subject = clause.slice(0, entry.index).replace(/\s+/gu, '');
+      // A bare birthday field in this profile is owned by the character. A stated subject must match them.
+      if (subject && !owners.includes(subject) && !owners.includes(subject.replace(/[的于在]$/u, ''))) continue;
+      const year = entry[1] ?? entry[4], month = entry[2] ?? entry[5], day = entry[3] ?? entry[6];
+      const parsed = BirthDateSchema.safeParse({ ...(year ? { year: Number(year) } : {}), month: Number(month), day: Number(day) });
+      if (parsed.success) found.set(JSON.stringify(parsed.data), parsed.data);
+    }
   }
   const dates = [...found.values()];
   const first = dates.find(date => date.year !== undefined) ?? dates[0];
@@ -206,7 +211,7 @@ function authoredBirthday(text: string): BirthDate | undefined {
     && (date.year === undefined || date.year === first.year))) return first;
 }
 export function creationBirthday(form: Creation) {
-  const date = form.person.birthDate ?? authoredBirthday(form.background);
+  const date = form.person.birthDate ?? authoredBirthday(form.background, form.person.name, true);
   const clock = form.openingTimePending ? undefined : form.worldClock;
   const years = Number(form.person.age);
   const knownAge = /^\d+$/.test(form.person.age.trim()) && Number.isSafeInteger(years) ? years : undefined;
@@ -275,7 +280,7 @@ export function buildCreationState(form: Creation, settings: Settings) {
   if (form.hasCompanion) {
     const identityKey = `${form.saveId}:initial-companion`;
     const birthday = { age: form.companion.age.trim() ? age(form.companion.age) : undefined,
-      birthDate: authoredBirthday(form.companion.background) };
+      birthDate: authoredBirthday(form.companion.background, form.companion.name) };
     fillBirthday(birthday, identityKey, clock);
     companion = SpecialNpcSchema.parse({
         id: 'companion',

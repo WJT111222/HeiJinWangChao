@@ -149,7 +149,10 @@ it('越权、失效 ID、无效日期、大幅越龄和非法地点关系不写�
   const apply = (command: DomainCommand) => commitCommands(state, 'invalid', state.revision, [command]);
   expect(() => apply({ ...profile, changes: { ...profile.changes, skills: [...profile.changes.skills] }, npcId: 'unknown' }))
     .toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+  expect(() => apply({ ...profile, changes: { appearance: '不存在的角色' }, npcId: 'toString' }))
+    .toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
   expect(() => apply({ ...place, locationId: 'unknown' })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+  expect(() => apply({ ...place, locationId: 'toString' })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
   expect(() => apply({ ...place, changes: { parentId: 'unknown' } })).toThrow('地点引用不存在');
   expect(() => apply({ ...place, changes: { parentId: 'chongqing' } })).toThrow('地点层级存在环');
   const hero = { type: 'UpdateProtagonist', commandId: 'hero', protagonistId: state.protagonist.id, expectedRevision: state.revision, evidence } as const;

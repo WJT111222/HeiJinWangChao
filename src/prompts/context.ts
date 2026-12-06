@@ -103,7 +103,7 @@ function upcomingBirthdays(state: GameState) {
   if (state.openingTimePending) return [];
   const registered = new Set(state.contactNpcIds);
   const known = Object.values(state.npc).filter(person => !isProtagonistOnly(person) && (
-    person.onScene || person.appearedInStory || person.id === state.initialCompanionId
+    person.onScene || person.appearedInStory || person.lastInteractionAt !== undefined || person.id === state.initialCompanionId
     || registered.has(person.id) || hasPhoneContact(state, person.id)
   ));
   return [state.protagonist, ...known].flatMap(person => {
