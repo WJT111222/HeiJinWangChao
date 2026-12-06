@@ -41,8 +41,9 @@ for (const mode of ['exploration', 'adventure'] as const) {
       { stream: true, recovered: false },
       ...(mode === 'exploration' && protocol === 'openai' ? [{ stream: false, recovered: true }] : []),
     ];
-    for (const { stream, recovered } of cases)
-      test(preset + ' ' + mode + ' ' + protocol + (stream ? ' SSE' : ' JSON') + (recovered ? ' 工具格式恢复并正式结算' : ' 文学菜单到正式正文'), async ({ page }, info) => {
+    for (const { stream, recovered } of cases) {
+      const originalOutputCase = preset === 'meowssiah-219' && mode === 'exploration' && protocol === 'openai' && !stream && !recovered;
+      test(preset + ' ' + mode + ' ' + protocol + (stream ? ' SSE' : ' JSON') + (recovered ? ' 工具格式恢复并正式结算' : ' 文学菜单到正式正文') + (originalOutputCase ? ' @core' : ''), async ({ page }, info) => {
         const wires: string[] = [];
         const paths: string[] = [];
         const sandboxes: string[] = [];
@@ -50,8 +51,7 @@ for (const mode of ['exploration', 'adventure'] as const) {
           const path = new URL(request.url()).pathname;
           if (path.endsWith('/sandbox.html')) sandboxes.push(path);
         });
-        const deliveredBody = preset === 'meowssiah-219' && mode === 'exploration' && protocol === 'openai' && !stream && !recovered
-          ? '<think>SYNTHETIC</think>' + body : body;
+        const deliveredBody = originalOutputCase ? '<think>SYNTHETIC</think>' + body : body;
         const reply = toolReply(
           protocol,
           stream,
@@ -292,6 +292,7 @@ for (const mode of ['exploration', 'adventure'] as const) {
           await new Promise<void>((resolve) => server.close(() => resolve()));
         }
       });
+    }
   }
 }
 }
