@@ -177,6 +177,33 @@ it('正式主事件和子事件失去唯一参与者后，保留原计划并可�
   expect(() => commitCommands(deleted, draft.turnId, deleted.revision, [newActorless])).toThrow();
 });
 
+it('World 可以推进已失去参与者的事件，新增事件和现有参与者仍受保护', () => {
+  const state = npcRemovalGame();
+  const estimatedEndAt = new Date(Date.parse(state.worldClock) + 60_000).toISOString();
+  const original = { ...state.events.handoff, eventKind: 'main' as const, status: 'scheduled' as const,
+    startAt: state.worldClock, estimatedEndAt, backgroundText: '已有清点计划。', goalText: '清点交接材料。' };
+  state.events.handoff = original;
+  const draft = rerollStory(createTurnDraft(state.saveId, state.revision, 'continue-event', 'regular', '继续清点'),
+    { turnKind: 'regular', narrative: '清点工作开始，新的预计结束时间已经确定。', summary: '开始清点', variableGuide: [] });
+  const updated = { ...original, status: 'active' as const, actorRefs: [],
+    estimatedEndAt: new Date(Date.parse(estimatedEndAt) + 120_000).toISOString(), sourceTurnIds: ['evening', draft.turnId] };
+  const response = (event: typeof updated) => JSON.stringify({
+    worldCommands: [], taskCommands: [], eventCommands: [
+      { type: 'SaveEvent', commandId: 'advance-event', evidence: '清点已开始，预计结束时间延后。', event },
+    ], visibleHooks: [], unresolved: [],
+  });
+
+  const invalidPlan = expect.objectContaining({ details: expect.objectContaining({ worldRule: 'event_plan' }) });
+  expect(() => parseWorld(response(updated), state, draft)).toThrow(invalidPlan);
+  const deleted = removeListEntry(state, target);
+  expect(() => parseWorld(response({ ...updated, id: 'new-event' }), deleted, draft)).toThrow(invalidPlan);
+  const result = parseWorld(response(updated), deleted, draft);
+  const next = commitCommands(deleted, draft.turnId, deleted.revision, result.eventCommands);
+  expect(next.events.handoff).toMatchObject({
+    status: 'active', actorRefs: [], estimatedEndAt: updated.estimatedEndAt, linkedTaskIds: ['delivery'],
+  });
+});
+
 it('删除后取消三种未终态任务，保留终态成果、交接及双向事件链接', () => {
   const state = npcRemovalGame(), delivery = state.tasks.delivery;
   for (const status of ['planned', 'active', 'blocked'] as const) {

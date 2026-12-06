@@ -5,7 +5,7 @@ import { deferredStageIds, validateStageSettlement } from '../../domain/events/s
 import { normalizeEventContinuation } from './worldEventContinuation';
 import { historicalEvent, terminalEvent } from '../../domain/events/lifecycle';
 import { worldEventSchedule } from '../../domain/events/schedule';
-import { plannedEventSchema } from '../../domain/events/schema';
+import { plannedEventSchema, storedEventPlanSchema } from '../../domain/events/schema';
 import { historicalPerspective } from '../../domain/timePreflight';
 import { openingTimeBase } from '../../domain/openingTime';
 import { orderWorldCommands } from './worldDependencies';
@@ -224,7 +224,8 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
             if(terminalEvent(event)) requireWorld(Date.parse(event.resolvedAt!)===Date.parse(event.fixedEndAt!), 'invalid_output','event_time','event.resolvedAt');
           }
           if (!old || !terminalEvent(event)) {
-            const checked = plannedEventSchema(event).safeParse(event);
+            const plan = old?.actorRefs.length === 0 ? storedEventPlanSchema(event) : plannedEventSchema(event);
+            const checked = plan.safeParse(event);
             if (!checked.success) throw worldValidationError(checked.error,{fieldPath:'event',worldRule:'event_plan'});
           }
           requireWorld(!event.estimatedEndAt || Date.parse(event.estimatedEndAt) >= Date.parse(event.startAt), 'invalid_output','event_time', 'event.estimatedEndAt');
