@@ -40,7 +40,7 @@ export function describeTimeFormats<T>(schema: T): T {
 }
 
 // A string enum or constant already imposes its value type under JSON Schema draft 7.
-export function compactWorldCommandSchema<T>(schema: T): T {
+export function compactCommandSchema<T>(schema: T): T {
   return mapJson(schema as Json, node => {
     if (node.type !== 'string') return undefined;
     if (typeof node.const !== 'string' && !(Array.isArray(node.enum) && node.enum.length > 0 && node.enum.every(value => typeof value === 'string')))

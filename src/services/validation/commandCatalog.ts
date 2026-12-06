@@ -6,7 +6,7 @@ import { organizationChangeFields } from '../../domain/organizations/schema';
 import { DomainCommandSchema } from '../../domain/commands';
 import { OrdinaryNpcCreationSchema, SpecialNpcCreationSchema } from '../../domain/npc/schema';
 import { WorldResultSchema } from '../../domain/drafts';
-import { compactWorldCommandSchema, type factorRepeatedSchemas } from './catalogCompaction';
+import { compactCommandSchema, type factorRepeatedSchemas } from './catalogCompaction';
 import generatedSchemas from './commandCatalogSchemas.json';
 import { isMomentCommand } from '../../domain/phoneMoments';
 import { offscreenGroups, stageCommands } from '../../domain/stageCommands';
@@ -110,7 +110,7 @@ export function inlineCommandCatalog(stage: CatalogStage, historical = true) {
         }
         // The containing catalog declares the same draft-07 meta-schema once.
         delete schema.$schema;
-        return stage === 'world' ? compactWorldCommandSchema(schema) : schema;
+        return compactCommandSchema(schema);
       }),
     },
     stagePermissions:

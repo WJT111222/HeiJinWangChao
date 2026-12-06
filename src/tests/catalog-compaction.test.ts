@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { commandCatalog, inlineCommandCatalog } from '../services/validation/commandCatalog';
-import { compactWorldCommandSchema, describeTimeFormats, factorRepeatedSchemas, resolveCatalogRefs } from '../services/validation/catalogCompaction';
+import { compactCommandSchema, describeTimeFormats, factorRepeatedSchemas, resolveCatalogRefs } from '../services/validation/catalogCompaction';
 import { composePrompt } from '../prompts/composer';
 import { defaultSettings } from '../ui/settings/model';
 import { worldDraft, worldState } from './fixtures/world';
@@ -72,10 +72,10 @@ describe.each(['world', 'variables'] as const)('%s 命令目录只合并重复�
 });
 
 describe('合并与展开的工具行为', () => {
-  it('World 的字符串常量或枚举保留完整取值约束，混合枚举保留类型约束', () => {
+  it('字符串常量或枚举保留完整取值约束，混合枚举保留类型约束', () => {
     const properties = { status: { type:'string', enum:['planned','active'] }, kind: { type:'string', const:'npc' },
       mixed: { type:'string', enum:[1,'one'] }, text: { type:'string', minLength:1 } };
-    expect(compactWorldCommandSchema({ properties })).toEqual({ properties: {
+    expect(compactCommandSchema({ properties })).toEqual({ properties: {
       ...properties, status: { enum: ['planned','active'] }, kind: { const:'npc' },
     } });
   });
