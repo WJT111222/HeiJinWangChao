@@ -231,8 +231,12 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
         requireData(prior, 'NOT_FOUND', '预期收入不存在');
         prior.status = 'cancelled';
       } else {
-        requireData(!c.schedule.expectedAt || Date.parse(c.schedule.expectedAt) >= Date.parse(s.worldClock),
-          'INCOME_TIME', '预期收入日期不能早于当前游戏时间');
+        if (c.schedule.expectedAt) {
+          const due = Date.parse(c.schedule.expectedAt);
+          const previousDue = prior?.expectedAt && Date.parse(prior.expectedAt);
+          requireData(due === previousDue || due >= Date.parse(s.worldClock),
+            'INCOME_TIME', '新设的预期收入日期不能早于当前游戏时间');
+        }
         s.economy.incomes[c.incomeId] = { id: c.incomeId, status: 'expected', ...c.schedule };
       }
       break;

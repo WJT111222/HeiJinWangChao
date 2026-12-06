@@ -110,6 +110,20 @@ describe('预期收入与其他经济字段', () => {
     expect(next.economy.onlineBalance).toBe(state.economy.onlineBalance);
   });
 
+  it('已过期但仍有效的安排可调整其他字段，原定日期和实际余额均保留', async () => {
+    const { state, draft } = fixture();
+    const expectedAt = '2026-10-01T09:00:00+08:00';
+    state.economy.incomes.wage = { id: 'wage', status: 'expected', ...schedule, expectedAt };
+    const updated = await apply([write('incomes[wage].expected', { ...schedule, expectedAt, amount: 520000 })], { state, draft });
+    expect(updated.economy.incomes.wage).toEqual({ ...state.economy.incomes.wage, amount: 520000 });
+    expect(updated.economy.cash).toBe(state.economy.cash);
+    expect(updated.economy.onlineBalance).toBe(state.economy.onlineBalance);
+    expect(() => commitCommands(state, draft.turnId, state.revision, [{
+      type: 'SetExpectedIncome', commandId: 'new-past-due', evidence: narrative, incomeId: 'new-wage',
+      schedule: { ...schedule, expectedAt },
+    }])).toThrow(expect.objectContaining({ code: 'INCOME_TIME' }));
+  });
+
   it('预期收入不能复用真实到账或不存在的 ID，也不能混入真实入账字段', async () => {
     const params = fixture(), {state, draft} = params;
     const receipt = { source: '旧收入', amount: 200, status: 'received', account: 'cash', receivedAt: state.worldClock };
