@@ -2,6 +2,41 @@ import { expect, test } from './helpers/test';
 import { closeWorkflowSheet, openGameTools, workflowTrigger } from './helpers/gameLayout';
 import fixture from './fixtures/peinture-game.json' with { type: 'json' };
 import manifest from '../src/presets/huluhulu/manifest.json' with { type: 'json' };
+import type { Page } from '@playwright/test';
+
+async function enterSeededGame(page: Page, thinking = false, actionOptions = false, action?: string) {
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).first().waitFor();
+  await page.evaluate(async ({ sample, thinking, actionOptions, action }) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('heijinwangchao');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction(['saves', 'drafts'], 'readwrite');
+      for (const { name, records } of sample.rows)
+        for (const record of records)
+          tx.objectStore(name).put(action !== undefined && 'userInput' in record ? { ...record, userInput: action } : record);
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+    const config = structuredClone(sample.config), settings = structuredClone(sample.settings);
+    settings.runtime.streamStory = false;
+    settings.prompts.actionOptions = actionOptions;
+    localStorage.setItem('heijin.ai.v1', JSON.stringify(config));
+    localStorage.setItem(sample.settingsKey, JSON.stringify(settings));
+    localStorage.setItem('heijin.story-presets.v1', JSON.stringify({ enabled: true, selected: 'huluhulu-120',
+      packages: thinking ? { 'huluhulu-120': { version: sample.manifest.version,
+        entries: { 'show-thinking': { enabled: true } }, scripts: {} } } : {} }));
+    sessionStorage.setItem('heijin.credential.v1:fixture-channel', 'fixture-only');
+  }, { sample: { ...fixture, manifest }, thinking, actionOptions, action });
+  await page.reload();
+  await page.goto('/#game/peinture-smoke');
+  await openGameTools(page);
+}
 
 test('呼噜呼噜预设在双端可启用、编辑缝合槽并保存', async ({ page }) => {
   await page.goto('/');
@@ -64,6 +99,28 @@ test('呼噜呼噜预设在双端可启用、编辑缝合槽并保存', async ({
   expect(saved.packages['huluhulu-120'].entries['slot-top']).toEqual({ enabled: true, content: '测试缝合槽' });
 });
 
+test('空回复触发原脚本副请求并在当前回合自愈重试', async ({ page }) => {
+  test.setTimeout(45_000);
+  const sent: Array<{ model: string }> = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'peinture.mock.invalid') {
+      const body = route.request().postDataJSON() as { model: string };
+      sent.push(body);
+      const content = sent.length === 1 ? '' : sent.length === 2 ? '{"terms":[]}'
+        : '<正文>船靠岸了，林舟沿着石阶往上走。</正文><短期记忆>林舟上岸</短期记忆><变量规划>[]</变量规划>';
+      return route.fulfill({ json: { choices: [{ message: { content }, finish_reason: 'stop' }] } });
+    }
+    return ['localhost', '127.0.0.1'].includes(url.hostname) || url.protocol === 'blob:'
+      ? route.continue() : route.abort();
+  });
+  await enterSeededGame(page, false, false, '我去码头查收船只。');
+  await page.getByRole('button', { name: '生成开局正文', exact: true }).click();
+  await expect(page.locator('.story-entry.latest .story-reading')).toContainText('船靠岸了', { timeout: 20_000 });
+  expect(sent).toHaveLength(3);
+  expect(sent[1].model).toBe('pg/gemini-3.5-flash-lite');
+});
+
 test('呼噜呼噜正式生成走王朝正文格式，成功回合不触发自愈副请求', async ({ page }) => {
   const sent: string[] = [];
   await page.route('**/*', route => {
@@ -77,35 +134,7 @@ test('呼噜呼噜正式生成走王朝正文格式，成功回合不触发自�
     return ['localhost', '127.0.0.1'].includes(url.hostname) || url.protocol === 'blob:'
       ? route.continue() : route.abort();
   });
-  await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).first().waitFor();
-  await page.evaluate(async (sample) => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('heijinwangchao');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const tx = db.transaction(['saves', 'drafts'], 'readwrite');
-      for (const { name, records } of sample.rows)
-        for (const record of records) tx.objectStore(name).put(record);
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(tx.error);
-      });
-    } finally { db.close(); }
-    const config = structuredClone(sample.config), settings = structuredClone(sample.settings);
-    settings.runtime.streamStory = false;
-    settings.prompts.actionOptions = true;
-    localStorage.setItem('heijin.ai.v1', JSON.stringify(config));
-    localStorage.setItem(sample.settingsKey, JSON.stringify(settings));
-    localStorage.setItem('heijin.story-presets.v1', JSON.stringify({ enabled: true, selected: 'huluhulu-120',
-      packages: { 'huluhulu-120': { version: sample.manifest.version, entries: { 'show-thinking': { enabled: true } }, scripts: {} } } }));
-    sessionStorage.setItem('heijin.credential.v1:fixture-channel', 'fixture-only');
-  }, { ...fixture, manifest });
-  await page.reload();
-  await page.goto('/#game/peinture-smoke');
-  await openGameTools(page);
+  await enterSeededGame(page, true, true);
   await page.getByRole('button', { name: '生成开局正文', exact: true }).click();
   await expect(page.locator('.story-entry.latest .hulu-scene-status')).toContainText('状态测试');
   await expect(page.locator('.story-entry.latest .story-reading')).toContainText('船靠岸了');
