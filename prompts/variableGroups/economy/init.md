@@ -5,12 +5,12 @@ set opening.initialState = {"cash":30000,"expectedIncomes":[]}
 </命令>
 按本局事实替换示例。先初始化，再按候选时钟与实际交易顺序执行。负 add 为消费，正 add 不是收入。实际到账用 set economy.incomes[新ID] 写 received，账户互转用 push economy.transfers。
 
-本幕已成立的收入安排用 set economy.incomes[id].expected 登记、调整，终止设 null。借款仅限实际到账，用 set economy.debts[id]，偿还用 push economy.debts[id].repayments。用 .terms 更新已确立的条款，不产生交易。collateralAssetIds 列全部抵押，明确房贷用 mortgagePropertyIds 指定其中的房产，改挂房贷先解除旧链接。
+本幕已成立的收入安排用 set economy.incomes[id].expected 登记、调整，终止设 null。借款仅限实际到账，用 set economy.debts[id]，偿还用 push economy.debts[id].repayments。用 .terms 更新已确立的条款，不产生交易。collateralAssetIds 列全部抵押，明确房贷用 mortgagePropertyIds 指定其中的房产；改挂前先解除 active 或 disputed 的原链接。
 
 确有付款用对应资产表 set [id].purchase 一次扣款登记。房产引用真实地点，按揭先登记借款再按总价购房。玩家明确要求登记或已确立原有、开店、继承、受赠、获奖取得，用对应表 set [id]、写主角 ownerRef，不动余额。房产车辆不再写重要物品，经营组织和店铺互相注明，价值计一次。
 
 出售、转让、遗失、损毁或拆除用 set economy.assets[id].disposition。转让须有接收者，出售可填已知买家和实际到账的 income，避免重复收款。名称及专有资料用 .details。
 
-买回、获返还或找回原资产用 set economy.assets[id].reacquisition，沿用原 ID。sold/transferred 可 purchased 或由当前持有人 returned，lost 用 found。写 reason 和当前 statusText。买回填 from（档案无所有者用 null）、account、price，扣款一次；返还写实际 from，找回不填 from，两者无交易。
+买回、获返还或找回原资产用 set economy.assets[id].reacquisition，沿用原 ID。sold/transferred 可 purchased 或 returned，lost 用 found。写 reason 和当前 statusText。买回、返还的 from 须匹配当前所有者，档案无所有者时用 null；买回另填 account、price 并扣款一次。返还、找回无交易，找回不填 from。
 
 估值、租金、营业额、净收益分开，优先用正文或历史确数。按城市、地段、时代、规模和行业估算缺失值，statusText 标明估算、单位和依据；得知确数用对应表 set [id].valuation 更新，保留有效说明。收益资料不入账。路径和字段按目录。

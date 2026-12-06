@@ -65,7 +65,7 @@ const reacquisition = { reason: TextSchema, statusText: TextSchema };
 export const AssetReacquisitionSchema = z.discriminatedUnion('action', [
   z.strictObject({ ...reacquisition, action: z.literal('purchased'), from: recipient.nullable(), account: AccountSchema,
     price: MoneySchema.refine(amount => amount > 0, '金额必须为正') }),
-  z.strictObject({ ...reacquisition, action: z.literal('returned'), from: recipient }),
+  z.strictObject({ ...reacquisition, action: z.literal('returned'), from: recipient.nullable() }),
   z.strictObject({ ...reacquisition, action: z.literal('found') }),
 ]);
 export const EconomySchema = z.strictObject({

@@ -203,7 +203,12 @@ function updateDebtTerms(s: GameState, command: Extract<DomainCommand, { type: '
   for (const id of mortgages ?? []) {
     const property = Object.hasOwn(s.economy.properties, id) ? s.economy.properties[id] : undefined;
     requireData(property && collateral.includes(id), 'MORTGAGE_REFERENCE', '房贷关联必须指向这笔债务抵押物中的房产');
-    requireData(!property.mortgageDebtId || property.mortgageDebtId === debt.id, 'MORTGAGE_CONFLICT', '房产已关联其他房贷');
+    const previousId = property.mortgageDebtId;
+    if (previousId && previousId !== debt.id) {
+      const previous = s.economy.debts[previousId];
+      requireData(previous?.status === 'repaid' || previous?.status === 'cancelled',
+        'MORTGAGE_CONFLICT', '房产已关联尚未终结的房贷');
+    }
   }
   Object.assign(debt, terms);
   if (dueAt === null) delete debt.dueAt;

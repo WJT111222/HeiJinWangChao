@@ -1197,7 +1197,7 @@
       "economyAssetRecovery": {
         "baseCommit": "580b982930cff833ff27976b363e319427c32554",
         "notes": "PR #323 复审增补原资产按稳定 ID 恢复持有，以及普通抵押与双向房贷链接调整的使用说明。保留此前来源、历史和交易权限。",
-        "sha256": "8adc66b35743477e08f52d51eac757e9b46c47fdda0a18b1f7c56e0634e674ed"
+        "sha256": "0973df095f12daf3ddee1aa32153a0098ef016d5d45c79858cf2dfdae9290054"
       }
     },
     "variableGroups/economy/update.md": {
@@ -1232,7 +1232,7 @@
       "economyAssetRecovery": {
         "baseCommit": "580b982930cff833ff27976b363e319427c32554",
         "notes": "PR #323 复审增补原资产按稳定 ID 恢复持有，以及普通抵押与双向房贷链接调整的使用说明。保留此前来源、历史和交易权限。",
-        "sha256": "420d3ccebc9793f339fac9ad30b36103e642ff207fc3b7e304c97bcded79fe71"
+        "sha256": "30b622db4edf48fffb0f16f5dd52d723f38a673b73d9ea1a970747bfd0bbccae"
       }
     },
     "variableGroups/economy/offscreen.md": {
@@ -1735,7 +1735,7 @@
       "economyAssetRecovery": {
         "baseCommit": "580b982930cff833ff27976b363e319427c32554",
         "notes": "PR #323 复审：补足处置后回购、返还、找回和双向房贷链接的正式文本契约，保留既有接口及来源。",
-        "sha256": "d4b545e3d429264de8235de6ea798e6fe83601272c1c50006e78c255adb3658c"
+        "sha256": "4c1ee93037a51e29899d03e5b0d7bead4fcf0b7de579567072c2368fce744853"
       }
     },
     "docs/ASSEMBLY.md": {

@@ -150,6 +150,16 @@ describe('资产处置和原账目', () => {
     expect(commitCommands(settled, draft.turnId, state.revision, result.commands)).toEqual(settled);
   });
 
+  it('买家当时未登记，确认无偿返还后可恢复原资产和所有权', async () => {
+    const { state, draft } = fixture();
+    const next = await apply([
+      write('assets[car].disposition', { action: 'sold', reason: '未登记买家身份' }),
+      write('assets[car].reacquisition', { action: 'returned', from: null, reason: '原买家同意无偿返还', statusText: '停放中' }),
+    ], { state, draft });
+    expect(next.economy).toEqual(state.economy);
+    expect(next.timeline.at(-1)?.title).toBe('返还 · 银色轿车');
+  });
+
   it('拒绝用状态说明冒充已结算处置、找回已出售或毁损资产、伪造原持有人及资金不足的回购', () => {
     const { state, draft } = fixture();
     state.economy.vehicles.car.statusText = '已遗失。找不到车';
@@ -170,6 +180,8 @@ describe('资产处置和原账目', () => {
     const buy = { ...found, assetId: 'flat', reacquisition: { action: 'purchased', from: null, reason: '回购',
       statusText: '自住', account: 'cash', price: disposed.economy.cash! + 1 } } as const;
     expect(() => commitCommands(disposed, 'next-turn', disposed.revision, [buy])).toThrow(expect.objectContaining({ code: 'OWNERSHIP' }));
+    expect(() => commitCommands(disposed, 'next-turn', disposed.revision, [{ ...found, assetId: 'flat',
+      reacquisition: { ...found.reacquisition, action: 'returned', from: null } }])).toThrow(expect.objectContaining({ code: 'OWNERSHIP' }));
     expect(() => commitCommands(disposed, 'next-turn', disposed.revision, [{ ...buy, reacquisition: { ...buy.reacquisition, from: to } }]))
       .toThrow(expect.objectContaining({ code: 'INSUFFICIENT_FUNDS' }));
     expect(DomainCommandSchema.safeParse({ ...found, reacquisition: { ...found.reacquisition, account: 'cash', price: 100 } }).success).toBe(false);
@@ -180,7 +192,8 @@ describe('资产处置和原账目', () => {
 describe('预期收入与其他经济字段', () => {
   it('明确更换房贷房产时同步双向链接，同时保留普通抵押物', async () => {
     const { state, draft } = fixture();
-    const { mortgageDebtId: _oldMortgage, ...house } = state.economy.properties.flat;
+    const house = { ...state.economy.properties.flat };
+    delete house.mortgageDebtId;
     state.economy.properties.replacement = { ...house, id: 'replacement', name: '新抵押房产' };
     state.economy.properties.ordinary = { ...house, id: 'ordinary', name: '普通抵押房产' };
     const next = await apply([write('debts[mortgage].terms', {
@@ -196,10 +209,10 @@ describe('预期收入与其他经济字段', () => {
 
   it('同批购买的新房产已明确解除房贷时，结算补链不会重新添加', async () => {
     const { state, draft } = fixture();
-    const { id: _oldId, name: _oldName, ...property } = state.economy.properties.flat;
+    const { id, ...property } = state.economy.properties.flat;
     const result = await parsePartialVariables(commandText([
       write('properties[replacement].purchase', { account: 'cash', price: 1000, property: { ...property, name: '新购房产' } }),
-      write('debts[mortgage].terms', { collateralAssetIds: ['flat', 'replacement'], mortgagePropertyIds: ['flat'] }),
+      write('debts[mortgage].terms', { collateralAssetIds: [id, 'replacement'], mortgagePropertyIds: [id] }),
     ]), state, draft);
     expect(result.settlement).toBeUndefined();
     const next = commitCommands(state, draft.turnId, state.revision, result.commands);
@@ -228,6 +241,21 @@ describe('预期收入与其他经济字段', () => {
     expect(reassigned.economy.debts.mortgage.collateralAssetIds).toEqual(['flat']);
     expect(reassigned.economy.cash).toBe(state.economy.cash);
   });
+
+  it.each(['repaid', 'cancelled'] as const)('原房贷为 %s 时可明确建立新房贷，完整保留旧债资料', async status => {
+    const { state, draft } = fixture();
+    const prior = state.economy.debts.mortgage;
+    state.economy.debts.refinanced = { ...prior, id: 'refinanced', collateralAssetIds: [] };
+    prior.status = status;
+    if (status === 'repaid') prior.outstanding = 0;
+    const next = await apply([write('debts[refinanced].terms', { collateralAssetIds: ['flat'], mortgagePropertyIds: ['flat'] })], { state, draft });
+    expect(next.economy.properties.flat.mortgageDebtId).toBe('refinanced');
+    expect(next.economy.debts.refinanced.collateralAssetIds).toEqual(['flat']);
+    expect(next.economy.debts.mortgage).toEqual(prior);
+    expect(next.economy.cash).toBe(state.economy.cash);
+    expect(next.economy.onlineBalance).toBe(state.economy.onlineBalance);
+  });
+
   it('新增、修改、终止预期收入，已有到账和后续独立到账保持原语义', async () => {
     const params = fixture(), {state} = params;
     const receipt = { source: '本月工资已到账', amount: 200000, status: 'received', account: 'cash', receivedAt: state.worldClock };

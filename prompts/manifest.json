@@ -884,7 +884,7 @@
       ],
       "toggle": null,
       "domain": "economy",
-      "characters": 1258,
+      "characters": 1281,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -894,7 +894,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "8adc66b35743477e08f52d51eac757e9b46c47fdda0a18b1f7c56e0634e674ed",
+      "contentSha256": "0973df095f12daf3ddee1aa32153a0098ef016d5d45c79858cf2dfdae9290054",
       "placeholders": []
     },
     {
@@ -910,7 +910,7 @@
       ],
       "toggle": null,
       "domain": "economy",
-      "characters": 1710,
+      "characters": 1730,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -920,7 +920,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "420d3ccebc9793f339fac9ad30b36103e642ff207fc3b7e304c97bcded79fe71",
+      "contentSha256": "30b622db4edf48fffb0f16f5dd52d723f38a673b73d9ea1a970747bfd0bbccae",
       "placeholders": []
     },
     {
@@ -1924,7 +1924,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 17631,
+      "characters": 17669,
       "version": "1.2.0-variable-source-port",
       "messageRole": null,
       "activation": "never",
@@ -1934,7 +1934,7 @@
       "orderGroup": "reference",
       "reorderable": false,
       "category": "documentation",
-      "contentSha256": "d4b545e3d429264de8235de6ea798e6fe83601272c1c50006e78c255adb3658c",
+      "contentSha256": "4c1ee93037a51e29899d03e5b0d7bead4fcf0b7de579567072c2368fce744853",
       "placeholders": [
         "immediateMemoryTurns",
         "maxNarrativeChars",
