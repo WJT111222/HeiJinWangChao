@@ -158,6 +158,7 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
         turnId: draft.turnId,
         revision: current.revision + 1,
         story: draft.story!,
+        ...(draft.storyWriting?.source === 'preset' ? { storyPresetId: draft.storyWriting.id } : {}),
         relatedActorRefs: [],
         ...(settlement ? { settlement } : {}),
         scene: {

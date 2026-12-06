@@ -1,19 +1,22 @@
-import { memo, useMemo } from 'react';
+import { memo } from 'react';
 import { narrativeCharacterCount } from '../../domain/storyContent';
 import { parseStoryReading } from './storyReading';
+import { presetReadingSections } from './presetPresentation';
 
-export function StoryReading({ narrative, protagonistName }: { narrative: string; protagonistName: string }) {
-  const blocks = useMemo(() => parseStoryReading(narrative, protagonistName), [narrative, protagonistName]);
+export function StoryReading({ narrative, protagonistName, presetId }: { narrative: string; protagonistName: string; presetId?: string }) {
+  const sections = presetReadingSections(presetId, narrative);
   return <div className="story-reading">
-    {blocks.map((block, index) => block.kind === 'dialogue' ? (
-      <div className={`story-dialogue${block.isProtagonist ? ' story-dialogue-hero' : ''}`} key={index}>
+    {sections.map((section, part) => section.kind === 'special'
+      ? <div key={part}>{section.content}</div>
+      : parseStoryReading(section.value, protagonistName).map((block, index) => block.kind === 'dialogue' ? (
+      <div className={`story-dialogue${block.isProtagonist ? ' story-dialogue-hero' : ''}`} key={`${part}-${index}`}>
         <span className="avatar story-avatar" aria-hidden="true">{Array.from(block.speaker)[0]}</span>
         <div className="story-speech">
           <p className="story-speaker">{block.speaker}</p>
           <p className="prose story-bubble">{block.text.trim()}</p>
         </div>
       </div>
-    ) : <p className="prose story-narration" key={index}>{block.kind === 'plain' ? block.text : block.text.trim()}</p>)}
+    ) : <p className="prose story-narration" key={`${part}-${index}`}>{block.kind === 'plain' ? block.text : block.text.trim()}</p>))}
   </div>;
 }
 

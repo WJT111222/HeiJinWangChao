@@ -7,7 +7,7 @@ import { canRelayLegacyStory, prepareLegacyContinuation } from '../../workflows/
 import { readDocument } from '../../services/local/documents';
 import { continuationMinimum } from '../../domain/storyWriting';
 import { FeedbackCorrelation, linkMemoryFeedback } from '../../services/feedback/report';
-import { assistantView, bindTavernPage, enterTavernChat } from '../../presets/tavern/hostState';
+import { assistantView, bindTavernPage, enterTavernChat, invalidatePresetRetry } from '../../presets/tavern/hostState';
 import { ScriptButtons } from '../settings/TavernAssistant';
 import { isAuxiliaryModelOperation } from '../../services/ai/blackbookDiagnostic';
 import { stageResponses } from '../../services/ai/stageResponses';
@@ -49,6 +49,7 @@ import { ImageScope } from '../images/ImageScope';
 import { config as imageConfig } from '../../services/images/config';
 import { afterSettlement } from '../../services/images/queue';
 import { StoryReading, StoryWordCount } from './StoryReadingView';
+import { PresetThinking } from './presetPresentation';
 import { TheaterPanel } from './TheaterPanel';
 import type { TheaterLeaveGuard } from './TheaterPanel';
 import { StoryStreamReading } from './StoryStreamReading';
@@ -268,6 +269,7 @@ export function GameScreen({
   );
   const {
     generate: generateStory,
+    requestPresetRetry,
     cancel,
     progress: manualProgress,
     error,
@@ -327,6 +329,7 @@ export function GameScreen({
   });
   const busy = otherOperationsBusy || listRemoval.pending;
   useEffect(() => { enterTavernChat(state.saveId, instance); }, [state.saveId, instance]);
+  useEffect(() => () => invalidatePresetRetry(), []);
   const recentActions = useRef<{ state: GameState; actions: Record<string, string> }>(undefined);
   useEffect(() => {
     if (!assistantView.snapshot().length || !state.journal.length) return;
@@ -344,7 +347,19 @@ export function GameScreen({
       sessionStorage.setItem(inputKey, input);
       return () => sessionStorage.removeItem(inputKey);
     }
-  }), [state,draft,input,settings,companionProfile,busy,inputKey,instance]);
+  }, async (command, lease) => {
+    const sendCommand = /^\/send\s+([\s\S]*?)\s*\|\s*\/trigger\s*$/u.exec(command);
+    if (sendCommand) {
+      const action = sendCommand[1].trim();
+      if (awaitingPlayerAction(state, draft) || rebindableAfterStoryStop(state, draft) || canCommit) await send(action);
+      else {
+        setInput(action);
+        throw new Error('当前回合已绑定行动，附加文字已放入输入框，请手动发送或清空后重试。');
+      }
+    } else if (command.trim() === '/trigger') await requestPresetRetry(false, lease);
+    else if (command.trim() === '/preset-retry-force') await requestPresetRetry(true);
+    else throw new Error('预设命令不受支持');
+  }), [state,draft,input,settings,companionProfile,busy,inputKey,instance,requestPresetRetry]);
   const reader = useRef<HTMLDivElement>(null);
   const runtimeSwitches = useRef<HTMLOListElement | HTMLDivElement>(null);
   const workflowToggle = useRef<HTMLButtonElement>(null);
@@ -994,7 +1009,7 @@ export function GameScreen({
           {view.journal.map((entry, index) => (
             <article className={`story-entry glass ${index < view.journal.length - 1 || draft?.story || streamingPreview || storyRetryWait ? 'past' : 'latest'}`} key={entry.turnId}>
               <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
-              <StoryReading narrative={entry.narrative} protagonistName={hero.name} />
+              <StoryReading narrative={entry.narrative} protagonistName={hero.name} presetId={state.journal[index]?.storyPresetId} />
               <StoryWordCount narrative={entry.narrative} />
               <SettlementNotice settlement={state.journal[index]?.settlement} />
               {state.system && <SystemTurnNotice records={systemNotices.get(entry.turnId)} system={state.system} dollName={dollName} />}
@@ -1022,7 +1037,7 @@ export function GameScreen({
                   : partialCount?.closed
                     ? '正文已写完，只差结尾的记录标签 · 点「续写正文」补齐，或按「发送」重新生成'
                     : '正文未写完 · 点「续写正文」从断点接着写，或按「发送」重新生成'}</span>
-              {partialNarrative ? <StoryReading narrative={partialNarrative} protagonistName={hero.name} />
+              {partialNarrative ? <StoryReading narrative={partialNarrative} protagonistName={hero.name} presetId={draft?.storyPartial?.writing?.source === 'preset' ? draft.storyPartial.writing.id : undefined} />
                 : <p className="field-hint">模型还在写创作提纲时就中断了，{storyContinuable ? '续写会从提纲处接着往下写。' : '没有可阅读的正文。'}</p>}
               {!partialCount?.closed && <p className="story-partial-end" aria-hidden="true">……</p>}
               <div className="story-partial-actions" role="group" aria-label="未写完的正文">
@@ -1047,7 +1062,8 @@ export function GameScreen({
             <article className="story-entry glass latest">
               <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
               <span className="tag preview-tag">正文草稿 · 世界状态尚未确认</span>
-              <StoryReading narrative={draft.story.narrative} protagonistName={hero.name} />
+              <StoryReading narrative={draft.story.narrative} protagonistName={hero.name} presetId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
+              <PresetThinking saveId={draft.saveId} turnId={draft.turnId} writingId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
               <StoryWordCount narrative={draft.story.narrative} minimum={draft.storyWriting?.source === 'native' ? draft.storyWriting.min : undefined} />
             </article>
           ) : (

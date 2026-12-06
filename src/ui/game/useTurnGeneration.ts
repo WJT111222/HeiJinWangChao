@@ -15,6 +15,7 @@ import type { TurnCommitResult } from '../../services/storage/saveRepository';
 import { AiError, isContinuationDeliveryUnknown } from '../../services/ai/errors';
 import { readFailureDiagnostic } from '../../services/ai/failureDiagnostic';
 import { chimeForFailure, chimeForTurn, chimeIfWanted, primeChime } from './completionChime';
+import { invalidatePresetRetry } from '../../presets/tavern/hostState';
 
 export function useTurnGeneration(
   repository: SaveRepository,
@@ -147,6 +148,7 @@ export function useTurnGeneration(
   function cancel() {
     if (saving.current) return;
     if (!runner.cancel()) return;
+    invalidatePresetRetry();
     // 等当前执行器退出后才开放新运行，避免宣称仍在保存的事务已经取消。
     setError('正在取消自动执行；已完整保存的合法候选将保留。');
     onRuntimeEvent?.('workflow', 'cancelled');

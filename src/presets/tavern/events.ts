@@ -31,12 +31,13 @@ interface Events {
   generate_after_data: [{ prompt: AiMessage[] }, boolean];
   chat_completion_settings_ready: [GenerationData];
   generation_stopped: [];
-  generation_ended: [number];
+  generation_ended: [number, boolean?, { status?: number; error?: string }?];
+  story_saved: [{ saveId: string; turnId: string }];
 }
 export const tavernEventTypes = { GENERATION_STARTED: 'generation_started', GENERATION_AFTER_COMMANDS: 'GENERATION_AFTER_COMMANDS',
   GENERATE_AFTER_DATA: 'generate_after_data', CHAT_COMPLETION_PROMPT_READY: 'chat_completion_prompt_ready',
   CHAT_COMPLETION_SETTINGS_READY: 'chat_completion_settings_ready', GENERATION_ENDED: 'generation_ended',
-  GENERATION_STOPPED: 'generation_stopped', CHAT_CHANGED: 'chat_id_changed', OAI_PRESET_CHANGED_AFTER: 'oai_preset_changed_after' };
+  GENERATION_STOPPED: 'generation_stopped', STORY_SAVED: 'story_saved', CHAT_CHANGED: 'chat_id_changed', OAI_PRESET_CHANGED_AFTER: 'oai_preset_changed_after' };
 const knownEvents = new Set<string>(Object.values(tavernEventTypes));
 export function tavernEventName(key: keyof Events) {
   if (typeof key !== 'string') return 'script_event';
@@ -132,6 +133,7 @@ export async function tavernGeneration<T>(
   const options = { signal };
   const check = () => { if (signal?.aborted) throw new AiError('cancelled'); };
   let accepted = false;
+  let failure: unknown;
   let cancel: (() => void) | undefined;
   const generate = async () => {
     check();
@@ -149,12 +151,16 @@ export async function tavernGeneration<T>(
     const result = await Promise.race([generate(), abort]);
     accepted = true;
     return result;
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
     if (cancel) signal?.removeEventListener('abort', cancel);
     // 这两个收尾通知不参与出站，监听失败不覆盖真实的生成结果。
     if (!dryRun) {
       if (signal?.aborted) void tavernEvents.emit('generation_stopped').catch(() => console.warn('酒馆停止监听失败'));
-      void tavernEvents.emit('generation_ended', chatLength + Number(accepted)).catch(() => console.warn('酒馆结束监听失败'));
+      const diagnostic = failure instanceof AiError ? { status: failure.status, error: failure.message } : undefined;
+      void tavernEvents.emit('generation_ended', chatLength + Number(accepted), accepted, diagnostic).catch(() => console.warn('酒馆结束监听失败'));
     }
   }
 }

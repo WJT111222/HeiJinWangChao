@@ -23,7 +23,7 @@ import { CreationDraftSchema, CreationSchema, creationKey, newCreation, createPr
 import type { Creation } from '../ui/creation/model';
 import { SettingsPanel } from '../ui/settings/SettingsPanel';
 import { PlayerInstructionsEditor } from '../ui/settings/PlayerInstructionsEditor';
-import { PeintureLauncher } from '../ui/settings/PeintureLauncher';
+import { PresetEditorLauncher } from '../ui/settings/PresetEditorLauncher';
 import { UnsavedAiChanges } from '../ui/settings/UnsavedAiChanges';
 import { SettingsSchema, defaultSettings, settingsKey, mergeSettingsChanges } from '../ui/settings/model';
 import { useAppearance } from './useAppearance';
@@ -694,7 +694,7 @@ export function App() {
       {settingsOpen && !(gameRoute && loaded) && renderSettings()}
       {playerInstructionsOpen && <PlayerInstructionsEditor value={settings.prompts.playerInstructions}
         onSave={savePlayerInstructions} onClose={() => setPlayerInstructionsOpen(false)} />}
-      <PeintureLauncher state={loaded && route === `#game/${loaded.state.saveId}` ? loaded.state : undefined} />
+      <PresetEditorLauncher state={loaded && route === `#game/${loaded.state.saveId}` ? loaded.state : undefined} />
       {settingsOpen && confirmSettingsClose && <UnsavedAiChanges subject={variablesDirty ? '存档变量' : worldbookDirty ? '世界书' : summarySettingsDirty ? '记忆设置' : localSettingsDirty ? '本地偏好' : undefined} onContinue={() => {setConfirmSettingsClose(false);settingsDestination.current=undefined;}} onDiscard={() => {
         setConfirmSettingsClose(false);
         setLocalSettingsDirty(false); setAiSettingsDirty(false); setSummarySettingsDirty(false); setVariablesDirty(false); setWorldbookDirty(false);

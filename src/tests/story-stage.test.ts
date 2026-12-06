@@ -16,6 +16,7 @@ import { deepSeekUntagged, recoveryNarrative, recoverySummary, recoveryGuide, re
 import { stageResponses } from '../services/ai/stageResponses';
 import { builtInPresets } from '../presets/library';
 import { enableNativeDelivery, savePresetSettings } from '../presets/settings';
+import { tavernEvents } from '../presets/tavern/events';
 
 const narrative = '【旁白】街边的公交车缓缓驶过。\n\n你看着窗外的路灯，没有作出决定。';
 function output(body = narrative, actions = true) {
@@ -802,6 +803,38 @@ it('开始请求后停用预设仍按发出时的归属保存；下一次主动�
     expect(await repo.loadDraft(draft.saveId)).toEqual(saved);
     expect(transport).toHaveBeenCalledTimes(2);
   } finally { vi.unstubAllGlobals(); }
+});
+
+it('预设正文只在草稿实际保存后发出保存通知；写入失败不发出通知', async () => {
+  const values = new Map<string,string>();
+  vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); } });
+  const preset = { enabled: true, selected: 'peinture-1118', packages: {} };
+  savePresetSettings(preset);
+  const fixture = setup();
+  fixture.settings.runtime.streamStory = false;
+  const accepted = deferred<void>(), gate = deferred<void>();
+  const savedEvents: Array<{ saveId: string; turnId: string }> = [];
+  const ended = tavernEvents.on('generation_ended', (_count, ok) => { if (ok) accepted.resolve(); });
+  const written = tavernEvents.on('story_saved', payload => { savedEvents.push(payload); });
+  const original = repo.saveDraft.bind(repo);
+  const save = vi.spyOn(repo, 'saveDraft').mockImplementation(async (...args) => {
+    await gate.promise;
+    return original(...args);
+  });
+  try {
+    const stage = runner(vi.fn<typeof fetch>(async () => Response.json({ choices: [{ message: { content: output() }, finish_reason: 'stop' }] })));
+    const pending = stage.generate({ ...fixture, draft });
+    await accepted.promise;
+    expect(savedEvents).toEqual([]);
+    gate.resolve();
+    const persisted = await pending;
+    expect(savedEvents).toEqual([{ saveId: persisted.saveId, turnId: persisted.turnId }]);
+    expect(await repo.loadDraft(persisted.saveId)).toEqual(persisted);
+    save.mockRejectedValueOnce(new Error('模拟草稿写入失败'));
+    await expect(stage.generate({ ...fixture, draft: persisted })).rejects.toThrow('模拟草稿写入失败');
+    expect(savedEvents).toHaveLength(1);
+  } finally { gate.resolve(); ended.stop(); written.stop(); vi.unstubAllGlobals(); }
 });
 
 it('旧断点未确认或配置变化时零请求；确认后保存候选并标记旧片段来源未知', async () => {

@@ -814,3 +814,10 @@ to {transform:translateX(250%)}
   .app-shell-game .city-night .story-partial .story-partial-actions { justify-content:center; }
   .app-shell-game .city-night .story-partial .story-partial-actions button.partial-action { flex:1 1 0; justify-content:center; min-height:2.6rem; }
 }
+.city-night .hulu-scene-status,
+.city-night .hulu-mini-theater,
+.city-night .hulu-thinking { margin: .65rem 0 1.1rem; padding: .65rem .85rem; border: 1px solid var(--line); border-radius: 10px; background: var(--glass); color: var(--prose); white-space: pre-wrap; line-height: 1.6; }
+.city-night .hulu-mini-theater summary,
+.city-night .hulu-thinking summary { cursor: pointer; font-weight: 600; }
+.city-night .hulu-mini-theater > div,
+.city-night .hulu-thinking > section { margin-top: .65rem; }

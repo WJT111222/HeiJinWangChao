@@ -15,6 +15,7 @@ import { withHeldStageLock } from '../../workflows/stageGuard';
 import type { Settings } from '../settings/model';
 import { mayStartStory } from './storyGenerationPolicy';
 import type { RuntimeLogReporter } from './runtimeLog';
+import { invalidatePresetRetry, isPresetRetryLeaseCurrent, type PresetRetryLease } from '../../presets/tavern/hostState';
 
 export function useStoryGeneration(
   repository: SaveRepository,
@@ -36,6 +37,10 @@ export function useStoryGeneration(
   const latest = useRef<StoryProgress | undefined>(undefined);
   const waitAbort = useRef<AbortController | undefined>(undefined);
   const activeStage = useRef<StoryStage | undefined>(undefined);
+  const currentDraft = useRef(draft);
+  const failedRevision = useRef<{ turnId: string; revision: number } | undefined>(undefined);
+  const latestGenerate = useRef<((selection?: LegacyNotificationSelection, replace?: 'openingTime' | 'worldview') => Promise<void>) | undefined>(undefined);
+  currentDraft.current = draft;
   useEffect(
     () => () => {
       token.current++;
@@ -105,6 +110,7 @@ export function useStoryGeneration(
               orderPreferences: frozen.orderPreferences,
               onFailureSaved: (savedDraft) => {
                 current = savedDraft;
+                failedRevision.current = { turnId: savedDraft.turnId, revision: savedDraft.draftRevision };
                 if (token.current === id) onSaved(savedDraft);
               },
               onProgress: (next) => {
@@ -154,11 +160,32 @@ export function useStoryGeneration(
     const stage = activeStage.current;
     if (stage && !stage.cancel()) return;
     if (!stage && !waitAbort.current) return;
+    invalidatePresetRetry();
     waitAbort.current?.abort();
     token.current++;
     errorTurn.current = turnKey(draft);
     setError('请求已取消，已保存的正文草稿保持不变。');
     onRuntimeEvent?.('story', 'cancelled');
   }
-  return { generate, cancel, progress, retry, error: errorTurn.current === turnKey(draft) ? error : '' };
+  latestGenerate.current = generate;
+  /** Called by the bundled preset's /trigger button after its secondary diagnosis finishes. */
+  async function requestPresetRetry(force = false, lease?: PresetRetryLease) {
+    const turnId = currentDraft.current?.turnId;
+    if (!turnId) throw new Error('当前没有可重新生成的回合');
+    for (let i = 0; i < 200; i++) {
+      if (lease && !isPresetRetryLeaseCurrent(lease)) return;
+      const now = currentDraft.current;
+      if (!now || now.turnId !== turnId) return;
+      const failure = failedRevision.current;
+      if (!running.current && (!failure || failure.turnId !== turnId || now.draftRevision >= failure.revision)) {
+        if (!force && now.story && now.stageStatus.story === 'ready') return;
+        if (lease && !isPresetRetryLeaseCurrent(lease)) return;
+        await latestGenerate.current?.(undefined, 'worldview');
+        return;
+      }
+      await new Promise<void>(resolve => setTimeout(resolve, 50));
+    }
+    throw new Error('等待正文回合结束超时');
+  }
+  return { generate, requestPresetRetry, cancel, progress, retry, error: errorTurn.current === turnKey(draft) ? error : '' };
 }

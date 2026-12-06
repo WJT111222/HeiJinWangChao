@@ -42,7 +42,7 @@ export const StorySchema = z.strictObject({
 });
 export const SaveShape = {
   playMode: PlayModeSchema.optional(), system: SystemStateSchema.optional(),
-  schemaVersion: z.literal(11),
+  schemaVersion: z.literal(12),
   phone: PhoneSchema, saveId: IdSchema, title: TextSchema,
   openingCityId: IdSchema.nullable().optional(),
   /** 自定义开局城市的名称、地区与可选介绍快照；官方城市不写。 */
@@ -65,6 +65,7 @@ export const SaveShape = {
   timeline: z.array(TimelineEntrySchema),
   journal: z.array(z.strictObject({
     turnId: IdSchema, revision: CountSchema, story: StorySchema, relatedActorRefs: z.array(ActorRefSchema),
+    storyPresetId: z.string().optional(),
     scene: z.strictObject({ worldClock: GameTimeSchema, locationId: IdSchema }).optional(),
     settlement: JournalSettlementSchema.optional(),
   })),
@@ -324,7 +325,7 @@ export function createGameState(input: {
   companion?: z.infer<typeof SpecialNpcSchema>;
 }, now = new Date().toISOString()): GameState {
   return GameStateSchema.parse({
-    schemaVersion: 11, phone: emptyPhone(), saveId: input.saveId, title: input.title, worldClock: input.worldClock,
+    schemaVersion: 12, phone: emptyPhone(), saveId: input.saveId, title: input.title, worldClock: input.worldClock,
     openingCityId: input.openingCityId ?? null,
     ...(input.openingCityProfile ? { openingCityProfile: input.openingCityProfile } : {}),
     createdAt: now, updatedAt: now, revision: 0, turnNumber: 0,

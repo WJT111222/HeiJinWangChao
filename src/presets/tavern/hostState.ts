@@ -35,18 +35,39 @@ export function pressScriptButton(id: string, name: string) {
 }
 
 let lastChat: string | undefined;
+let retryEpoch = 0;
 export function enterTavernChat(saveId: string, instance?: string) {
   const key = JSON.stringify([saveId, instance]);
   if (lastChat === key) return;
+  retryEpoch++;
   lastChat = key;
   void tavernEvents.emit('chat_id_changed', saveId).catch(() => console.warn('酒馆聊天切换监听失败'));
 }
 let pageContext: (() => StoryContext | undefined) | undefined;
 let preparePageRefresh: (() => void | (() => void)) | undefined;
-export function bindTavernPage(context: () => StoryContext | undefined, prepare: () => void | (() => void)) {
+export interface PresetRetryLease { epoch: number; saveId: string; saveInstance?: string; turnId: string }
+export function invalidatePresetRetry() { retryEpoch++; }
+export function capturePresetRetryLease(): PresetRetryLease | undefined {
+  const input = request?.input;
+  if (!input?.draft) return undefined;
+  return { epoch: retryEpoch, saveId: input.state.saveId, saveInstance: input.saveInstance, turnId: input.draft.turnId };
+}
+export function isPresetRetryLeaseCurrent(lease: PresetRetryLease | undefined) {
+  const page = pageContext?.();
+  return !!lease && lease.epoch === retryEpoch && page?.state.saveId === lease.saveId
+    && page.saveInstance === lease.saveInstance && page.draft?.turnId === lease.turnId;
+}
+let pagePresetAction: ((command: string, lease?: PresetRetryLease) => Promise<void>) | undefined;
+export function bindTavernPage(context: () => StoryContext | undefined, prepare: () => void | (() => void),
+  presetAction?: (command: string, lease?: PresetRetryLease) => Promise<void>) {
   pageContext = context;
   preparePageRefresh = prepare;
-  return () => { if (pageContext === context) { pageContext = undefined; preparePageRefresh = undefined; } };
+  pagePresetAction = presetAction;
+  return () => { if (pageContext === context) { pageContext = undefined; preparePageRefresh = undefined; pagePresetAction = undefined; } };
+}
+export function runPresetAction(command: string, lease?: PresetRetryLease) {
+  if (lease && !isPresetRetryLeaseCurrent(lease)) return Promise.resolve();
+  return pagePresetAction?.(command, lease) ?? Promise.reject(new Error('当前游戏页面不可执行预设操作'));
 }
 type GenerationSettings = { function_calling: boolean; squash_system_messages: boolean };
 let request: { input: StoryContext; protocol: Protocol; type: GenerationType; settings: GenerationSettings; variables: PackageOverride['scriptVariables'] } | undefined;

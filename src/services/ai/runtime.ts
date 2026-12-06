@@ -11,6 +11,7 @@ import type { PlayerWorldbook } from '../../prompts/playerWorldbook';
 import { isPeinture } from '../../presets/peintureSettings';
 import { nativeOutputTool, nativeReferenceRecords } from '../../presets/nativeDelivery';
 import { captureAssistantPreferences, ensureNativeDeliveryHost, withTavernRequest } from '../../presets/tavern/hostState';
+import { presetResponseText } from '../../presets/tavern/responsePostprocess';
 import { promptReady, tavernGeneration, type GenerationType } from '../../presets/tavern/events';
 import { nativeDeliveryId } from '../../presets/settings';
 import { captureStoryWriting, canResumeWriting, type AssistantSelection } from '../../presets/library';
@@ -286,7 +287,10 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   response = responseResult;
   modelText = response.text;
   responseReasoning = response.nativeReasoning;
-  if (captured.stage === 'story') formalText = merged(response.text);
+  if (captured.stage === 'story') {
+    const presetId = typeof presetSelection === 'object' ? presetSelection?.definition.id : undefined;
+    formalText = presetId ? presetResponseText(presetId, merged(response.text)) : merged(response.text);
+  }
   sealed = true;
   clearTimeout(observationTimer);
   step = 'response';
@@ -295,7 +299,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   // 临时原文视图在续写时改成拼接全文。诊断仍分开记提取前原文、提取后正文和解析输入。
   if (continuation) received = append('', merged(received), responseLimits.text);
   stageResponses.update(responseId, { text: received, nativeReasoning: publicReasoning, diagnostics, truncated, ...display(), status: 'received' }, secrets);
-  const responseText = merged(response.text);
+  const responseText = formalText ?? merged(response.text);
   const jsonRepair = modelJsonOptions(response, () => { diagnostics = { ...diagnostics, jsonRepaired: true }; });
   const envelope = (() => {
     if (captured.stage !== 'story') return undefined;
