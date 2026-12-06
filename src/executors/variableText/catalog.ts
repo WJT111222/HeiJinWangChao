@@ -8,7 +8,7 @@ import { OpeningInitialStateSchema } from '../../domain/openingInitialization';
 import { ActorRefSchema, GameTimeSchema, MoneySchema, TextSchema } from '../../domain/common';
 import { OrdinaryNpcCreationSchema, SpecialNpcCreationSchema } from '../../domain/npc/schema';
 import { GangOrgSchema, GovernmentOrgSchema, CivilOrgSchema, BusinessOrgSchema, OrganizationChangesSchema, FinancialBasisSchema, organizationChangeFields } from '../../domain/organizations/schema';
-import { AccountSchema, IncomeRecordSchema, DebtRecordSchema, OtherAssetSchema, PropertyAssetSchema, VehicleAssetSchema } from '../../domain/economy/schema';
+import { AccountSchema, assetTables, AssetValuationSchema, IncomeRecordSchema, DebtRecordSchema, OtherAssetSchema, PropertyAssetSchema, VehicleAssetSchema } from '../../domain/economy/schema';
 import { OwnedItemInputSchema } from '../../domain/items/schema';
 import { itemDetailFields, itemCategoryGroup } from '../../domain/items/details';
 import { EquipmentSchema } from '../../domain/protagonist/schema';
@@ -93,6 +93,9 @@ const entries:Entry[] = [
   {operation:'set',path:'economy.properties[id]',commandType:'AcquireAsset',value:acquiredProperty},
   {operation:'set',path:'economy.vehicles[id]',commandType:'AcquireAsset',value:acquiredVehicle},
   {operation:'set',path:'economy.otherAssets[id]',commandType:'AcquireAsset',value:acquiredOther},
+  ...assetTables.map((table): Entry => ({
+    operation:'set', path:`economy.${table}[id].valuation`, commandType:'UpdateAssetValuation', value:AssetValuationSchema,
+  })),
 ];
 // The nine operations share IDs, timestamps and reasons. Keep the wire schema
 // resolvable while sending these definitions only once per catalog.

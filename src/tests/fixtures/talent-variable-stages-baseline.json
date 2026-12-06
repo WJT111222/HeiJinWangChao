@@ -1,5 +1,5 @@
 {
-  "withTalent": "6deccf511d417562d0c37b40973058ac44d2fb51fa32e8489c07a59703255fd6",
+  "withTalent": "f6e2e56eeed2799eaa416935f432c367ddc314f8ae74fd1ffe95c2ffb2f142ce",
   "results": [
     {
       "stage": "story",
@@ -32,30 +32,30 @@
     {
       "stage": "variables",
       "mode": "opening",
-      "messages": "779c9091c3a83652ccf741238855f6c452fb506a5b1654e36700ec2d2b8233b2",
-      "context": "d8b60f8ee12d4ad540f0a11a167d357659a23244e1587f8bd0c9b13c7ffdc3bb",
-      "modules": "be4c865333122b7434ea43fe7e3b2559f6356a5bf3c9905de6987b1be368fe59"
+      "messages": "80d812e81e5e3174666d9380f5901beb45ffb6d03affe0d749c6fdfcde5c9323",
+      "context": "884b924eee2301c6cb5fbde7d15d806f4a370398dd0bc770c125f99b840f9c48",
+      "modules": "668a0af1f00481372dd1a436724bdac6d34ab072ace90ba2c765491b04ae0318"
     },
     {
       "stage": "variables",
       "mode": "regular",
-      "messages": "b8deb1e7db1fe9c43766092f7001d50f55328dee076f0a7a60d872c90e15f080",
-      "context": "e7c84f4da8943682e9a10976780fb9eb20a4fe91f992dae90492024be49c9d59",
-      "modules": "0c02ce302a59c480d2772f22c8eaefed92b015a8ff6bc3fc20115826b65c98a7"
+      "messages": "1b1a25fb9f7965b572e12279d789e557127c8a964c36c842b88c4728753f1cb4",
+      "context": "70d019c04db8cc8af7202591d9670b36d8fefd878d4e48586162461e40a7f2bc",
+      "modules": "8058e74cee39868251245368627d994cacc06112f3ce80d6bd77af0292c57f6e"
     },
     {
       "stage": "world",
       "mode": "opening",
-      "messages": "314b514afa2a48a546f4eb03939e71f66ec898dadea181ed38329d53d7030daa",
+      "messages": "94b20bec9bf119d9098121598d151a1ad2aa8c3699e228fceaf53ab4876c9946",
       "context": "ba892a22a9b602d94343fa329c20e8b243f1940d05a6e983c3e582eab3503f4d",
-      "modules": "1acb4a390528eb4096e385c219bc6225244de9a51e92d9a1e98892e69c70d056"
+      "modules": "c48990f23dffc905810a15b98d771be92356b277f7932cf91bcbefac1731bf1c"
     },
     {
       "stage": "world",
       "mode": "regular",
-      "messages": "3d39e6952030c08e7b23805ac539cb6a6002123715cc62e11c910f657b2a0501",
+      "messages": "c6bbf09c79812e87c794b7b395a44e0c33d43dc7e1a45adfb7d527e4cf4f6e90",
       "context": "4a67684cdaa27e7ea7dd337009bc21ba878c3f91cc7ddd700d13b3b5a96d7b4f",
-      "modules": "2b6d02822f12a748fef17c0e5cd8a878c6329764e0f744b24d0a8185601171c2"
+      "modules": "b9cd37f76f2a415edf0e82267f6295a9f5e12b3b4289b5c196f4eb52c871c35f"
     }
   ]
 }

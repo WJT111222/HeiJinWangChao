@@ -909,6 +909,11 @@
       },
       "threeStageVariables": {
         "sha256": "b827884472d6284db9995c0a5c334a557c8a40d9133d1bf56cb5093824327031"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "96af1c2e6775c81d1cd9eefeb713ba52eafa4d202ab437bafe3f40f0b5401247"
       }
     },
     "stages/opening/variables.md": {
@@ -1178,6 +1183,11 @@
       "propertyAssetsV1": {
         "notes": "资产登记补齐：开局购房、购入其他资产及原本持有资产的登记写法；移除已补齐能力的缺口说明，保留历史债务缺口与不得无依据塞入资产的要求。",
         "sha256": "5c2f3735f2920aa8c5fc51b551fa8a775fc1a24f0bdba2e4801f8892787f87bc"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "7f05a660eb3e8c4b1e800b9a58133855ea43505d9614bd258da37907e8b724a6"
       }
     },
     "variableGroups/economy/update.md": {
@@ -1198,6 +1208,11 @@
       "propertyAssetsV1": {
         "notes": "资产登记补齐：购房（含按揭与房贷关联）、购入其他资产、无偿得到资产的登记写法；出售与估值变化仍写说明。",
         "sha256": "9a4afeaa86ef6a79ee38fede3f501efa7b51cae9700e4ab2349caf98199ced80"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "243f5504f395441d12e963f05632f7c056f0ce4b908ed1378b7dcf9c2856f19d"
       }
     },
     "variableGroups/economy/offscreen.md": {
@@ -1225,6 +1240,11 @@
         "previousTreatment": "text-protocol-adaptation",
         "notes": "玩家本轮组织最终完善：低频状态白名单更新、公开管理层、稳定ID关联和可选稀疏关系；保留原来源与历次适配，不增加地图、语义审查或模型阶段。",
         "sha256": "d2c7f97cf13ebcbfeff2960f6528c887d2241fc2023299548ebbec47ae516af4"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "a95d0328376e76ed249e040a312cad01f3cfd9f7a66e904643c4723e9a126ddb"
       }
     },
     "variableGroups/org_gang/update.md": {
@@ -1257,6 +1277,11 @@
         "baseCommit": "ccb55e26569358a66f7f537235aea93981a51c0c",
         "notes": "按负责人要求支持玩家明确指定、创角预设及已有依据的归属，在变量阶段绑定。保留历次来源记录。",
         "sha256": "d14a993faeb96e056fe3eac124933929b50621ad266c7c8a87c6c19df97ac3f9"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "f9e348ea7762981a95785969d253e3a5a7152f6126dc3419d4846e126e53b0ba"
       }
     },
     "variableGroups/org_gang/offscreen.md": {
@@ -1268,6 +1293,11 @@
         "previousTreatment": "verbatim",
         "notes": "玩家本轮组织最终完善：低频状态白名单更新、公开管理层、稳定ID关联和可选稀疏关系；保留原来源与历次适配，不增加地图、语义审查或模型阶段。",
         "sha256": "63b28acd9e3020a0d9b028e82b820b907cb3a1ca3b04b91e716342fdd21693c7"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "3936afd7aa8943a291cca850dc692cd8684c90cf9da0cb9b4fb7971f53dc2395"
       }
     },
     "variableGroups/org_government/init.md": {
@@ -1290,6 +1320,11 @@
         "previousTreatment": "text-protocol-adaptation",
         "notes": "玩家本轮组织最终完善：低频状态白名单更新、公开管理层、稳定ID关联和可选稀疏关系；保留原来源与历次适配，不增加地图、语义审查或模型阶段。",
         "sha256": "62891c378aec2d3e52085833c8848edb365e1786c50ccd706d7cffa2617720a6"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "e86b4d7f1c5ee1b9e6d16575a33e2652a0ca2a0c2a1298b97d650c56e720fc65"
       }
     },
     "variableGroups/org_government/update.md": {
@@ -1322,6 +1357,11 @@
         "baseCommit": "ccb55e26569358a66f7f537235aea93981a51c0c",
         "notes": "按负责人要求支持玩家明确指定、创角预设及已有依据的归属，在变量阶段绑定。保留历次来源记录。",
         "sha256": "a383e48c7dee6e2f3bff582ad089b43d9d31363939d906068fe412c4cd805ecb"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "8319a33cfedd457d5bcf16fe0eda62527f4c6160600c4625d854e2b97ea67299"
       }
     },
     "variableGroups/org_government/offscreen.md": {
@@ -1337,6 +1377,11 @@
         "previousTreatment": "runtime-contract-update",
         "notes": "玩家本轮组织最终完善：低频状态白名单更新、公开管理层、稳定ID关联和可选稀疏关系；保留原来源与历次适配，不增加地图、语义审查或模型阶段。",
         "sha256": "7910f23af505b68cab058048fd8c58a701f37d1ad54598f6f861488dbb788449"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "3b628375b2d2a0c7debaa35a8c52ad914af9410624c0d883791e689b5b22afb9"
       }
     },
     "variableGroups/org_civil/init.md": {
@@ -1359,6 +1404,11 @@
         "previousTreatment": "text-protocol-adaptation",
         "notes": "玩家本轮组织最终完善：低频状态白名单更新、公开管理层、稳定ID关联和可选稀疏关系；保留原来源与历次适配，不增加地图、语义审查或模型阶段。",
         "sha256": "4ee6ff68afb05a349fa0bbdd96b6488e8d550618b59c8f0bbff38a117f8f5877"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "f7b883ebfb092fefa7a1b69274f04eda6610888b625f878546b1e3f21710844e"
       }
     },
     "variableGroups/org_civil/update.md": {
@@ -1391,6 +1441,11 @@
         "baseCommit": "ccb55e26569358a66f7f537235aea93981a51c0c",
         "notes": "按负责人要求支持玩家明确指定、创角预设及已有依据的归属，在变量阶段绑定。保留历次来源记录。",
         "sha256": "0cadd6695e3f9dfe7fa863d7cd305844b7986da30a3ec28ff5cdba98d4a93c7e"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "59f3950c77444876d376d68de16c73e3adbad163c71db6b26dde946d8151b403"
       }
     },
     "variableGroups/org_civil/offscreen.md": {
@@ -1402,6 +1457,11 @@
         "previousTreatment": "verbatim",
         "notes": "玩家本轮组织最终完善：低频状态白名单更新、公开管理层、稳定ID关联和可选稀疏关系；保留原来源与历次适配，不增加地图、语义审查或模型阶段。",
         "sha256": "002794af88e896cc79377caa035ded554864076c93dbf8bfbadf761697a2a5d3"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "d2ceeb27a96db6cfa2ae4b20fa5ff5e465a8665274dc6f2f53c2781d2cd0cdf6"
       }
     },
     "variableGroups/org_business/init.md": {
@@ -1424,6 +1484,11 @@
         "previousTreatment": "text-protocol-adaptation",
         "notes": "玩家本轮组织最终完善：低频状态白名单更新、公开管理层、稳定ID关联和可选稀疏关系；保留原来源与历次适配，不增加地图、语义审查或模型阶段。",
         "sha256": "8b0da47361f471d9ce34281ee930222b8cbbfbfdb9e1c7c8f778d2b248e04195"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "448e8c526ff41fad614fb1c431160f546d4093aae8ecd91ae6f1f7479e650763"
       }
     },
     "variableGroups/org_business/update.md": {
@@ -1456,6 +1521,11 @@
         "baseCommit": "ccb55e26569358a66f7f537235aea93981a51c0c",
         "notes": "按负责人要求支持玩家明确指定、创角预设及已有依据的归属，在变量阶段绑定。保留历次来源记录。",
         "sha256": "b708a948deeea38c6b2b270ecafcd21b16ec82616372ea6db5070de463f2a4b5"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "6104f93905f5b28b02e740680686c7b37507e0c2fee459fee94baee5f1148b9b"
       }
     },
     "variableGroups/org_business/offscreen.md": {
@@ -1471,6 +1541,11 @@
         "previousTreatment": "runtime-contract-update",
         "notes": "玩家本轮组织最终完善：低频状态白名单更新、公开管理层、稳定ID关联和可选稀疏关系；保留原来源与历次适配，不增加地图、语义审查或模型阶段。",
         "sha256": "08bf33c698b44dedff4169aa4cc64750f33e874f2e0e6c9c6b9ef04701700e0b"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "5ccef42e8a3d0b6a2b4b5ed7ad400f20e77b74fa79988d5305a9405bc741e902"
       }
     },
     "writing/perspective_first.md": {
@@ -1974,6 +2049,11 @@
         "baseCommit": "9f66b36da5247ef76cbcc1981e66cd449323f7ae",
         "notes": "澄清新建人物与重新到场的已有 NPC 均需接触声明。",
         "sha256": "6be5143719db0d84ea2a9cd394a26eb8722b1fe2afc562c333dc60eaacfcf46f"
+      },
+      "organizationAssetRegistration": {
+        "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
+        "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
+        "sha256": "e23e8c39fa28c218e8e13d3615aae0ff4f6187ad57554e7c911b17e6c1b78169"
       }
     },
     "shared/history_output.md": {

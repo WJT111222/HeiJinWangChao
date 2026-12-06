@@ -22,7 +22,7 @@ export const stageCommands = {
   ],
   scene: [
     'UpdateProtagonist', 'SetEquipment', 'SpendFunds', 'TransferFunds', 'ReceiveIncome',
-    'Borrow', 'RepayDebt', 'PurchaseItem', 'PurchaseVehicle', 'PurchaseProperty', 'PurchaseOtherAsset', 'AcquireAsset', 'AcquireItem', 'UpdateItem',
+    'Borrow', 'RepayDebt', 'PurchaseItem', 'PurchaseVehicle', 'PurchaseProperty', 'PurchaseOtherAsset', 'AcquireAsset', 'UpdateAssetValuation', 'AcquireItem', 'UpdateItem',
     'LoseItem', 'TransferItem', 'SetWorldClock', 'SetSceneDescription', 'InitializeOpeningState',
     'UpdateOrganization', 'RecordOrgRelation', 'RecordOrgKnowledge', 'SaveEvent', 'SaveTask', ...systemFlowCommandTypes,
   ],

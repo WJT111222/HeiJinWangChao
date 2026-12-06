@@ -28,6 +28,8 @@ export const VehicleAssetSchema = z.strictObject({
 export const OtherAssetSchema = z.strictObject({
   ...assetBase, kind: z.literal('other'), category: TextSchema, details: z.string(),
 });
+export const assetTables = ['properties', 'vehicles', 'otherAssets'] as const;
+export const AssetValuationSchema = z.strictObject({ estimatedValue: MoneySchema, statusText: TextSchema });
 export const EconomySchema = z.strictObject({
   cash: MoneySchema.nullable(), onlineBalance: MoneySchema.nullable(),
   incomes: entityTable(IncomeRecordSchema), debts: entityTable(DebtRecordSchema),

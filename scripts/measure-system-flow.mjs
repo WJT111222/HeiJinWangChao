@@ -17,13 +17,13 @@ const content = messages => messages.map(m => m.content).join('\n');
 // The saved-state version is part of the prompt fixture; all eight hashes pin that payload.
 const baselineHashes = {
   "opening/story": "8f848ab329da4dbdbed755ef9a8b123a2a31df41dabb70126347d8df602c70e1",
-  "opening/entities": "e72acb6b2176513e7ed07fb6f8d2b78add06422194f76685a1126ec6b1005beb",
-  "opening/variables": "e0b5a2fa5fbae54f672d15c99720a4a93163b76fb7c42721db8762247e3d5e53",
-  "opening/world": "716b750007dd3042eb266bd8fea9baec79bcf01a1fb9c4c818fcafea948d3964",
+  "opening/entities": "2a15c7af1b04149daa058c0eaa4fd74943aba63b2d4d8811caa7dfd490bcf26c",
+  "opening/variables": "6dcbc0b3174ae7418a85b081ee6bd20686f48adf1f0ed8a0d01c567fdbd5a84e",
+  "opening/world": "c8defa25f5f309f80f02b6c0ff9f75d04458c753016521c16f408c2bce64acad",
   "regular/story": "b72fdb8108ee83454af4cb0efbe8cfa2d1e2d0f514e36493458d5bc0903f081a",
-  "regular/entities": "bf1a6facf8d22d0735b0981e53e5931554b910156b86053a0aab2297ba62ee18",
-  "regular/variables": "96f4f8bf8f5a14aef297245a056238b4caf419810de9ad643f6aa9b257b6a967",
-  "regular/world": "17de6fe84fd6dcb1f3c78bff67dff4abc17c5fedcd23aa1d648cea44f8f7d0a8"
+  "regular/entities": "560bbe9846f92332a1e03a638b8c2ee52ff65951c1bcb3f8fa743864425efbde",
+  "regular/variables": "45002b9660aae61c9c673463ef2bd2b1b4d472cadacfff02c57f1212e8b8370a",
+  "regular/world": "0dbbc96b24b72f557a0fb0ae4a9c1521eb5078336675179a8b58cae9e030c10b"
 };
 
 const originalSystems = ['faction', 'checkin'];

@@ -11,6 +11,7 @@ const organizationDomains = {
   business: 'org_business',
 };
 export function selectWorldDomains(state: GameState, draft: TurnDraft) {
+  // 共享 World 输出已覆盖四类建档；类型专属场外规则仍按现有组织选择。
   const kinds = new Set(Object.values(state.organizations).map(org => organizationDomains[org.kind]));
   if (state.playMode?.kind === 'adventure') for (const domain of Object.values(organizationDomains)) kinds.add(domain);
   const domains = [...new Set(promptManifest.modules.flatMap(module =>

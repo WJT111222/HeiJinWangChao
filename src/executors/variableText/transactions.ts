@@ -9,7 +9,7 @@ import type { ExecutionResult } from './model';
 
 type TransactionType = 'ReceiveIncome' | 'Borrow' | 'TransferFunds' | 'RepayDebt'
   | 'AcquireItem' | 'PurchaseItem' | 'TransferItem' | 'LoseItem' | 'PurchaseVehicle' | 'SetEquipment'
-  | 'PurchaseProperty' | 'PurchaseOtherAsset' | 'AcquireAsset';
+  | 'PurchaseProperty' | 'PurchaseOtherAsset' | 'AcquireAsset' | 'UpdateAssetValuation';
 // 资产表与资产kind一一对应；路径里的表决定登记到哪一类。
 const assetTables = { properties: 'property', vehicles: 'vehicle', otherAssets: 'other' } as const;
 type AssetTable = keyof typeof assetTables;
@@ -35,6 +35,7 @@ function target(command: ParsedVariableCommand): Target | undefined {
   if (length === 3 && second.name === 'debts') return {type:'Borrow',operation:'set',id:third.id};
   if (length === 3 && isAssetTable(second.name)) return {type:'AcquireAsset',operation:'set',id:third.id,table:second.name};
   if (length === 4 && fourth?.kind === 'field') {
+    if (isAssetTable(second.name) && fourth.name === 'valuation') return {type:'UpdateAssetValuation',operation:'set',id:third.id,table:second.name};
     if (second.name === 'debts' && fourth.name === 'repayments') return {type:'RepayDebt',operation:'push',id:third.id};
     if (second.name === 'vehicles' && fourth.name === 'purchase') return {type:'PurchaseVehicle',operation:'set',id:third.id};
     if (second.name === 'properties' && fourth.name === 'purchase') return {type:'PurchaseProperty',operation:'set',id:third.id};
@@ -93,6 +94,7 @@ export function compileTransaction(command: ParsedVariableCommand, common: {comm
       if (Object.hasOwn(asset,'kind') && Reflect.get(asset,'kind') !== kind) return failed('type_mismatch', null, [], diagnosticForRule(command, 'domain_schema'));
       raw = {...common,type:path.type,asset:{...asset,kind}}; break;
     }
+    case 'UpdateAssetValuation': raw = {...common,type:path.type,table:path.table,assetId:path.id,valuation:data}; break;
     case 'LoseItem':
       if (Object.hasOwn(data,'itemId')) return failed('type_mismatch', null, [], diagnosticForRule(command, 'reserved_field'));
       raw = {...data,...common,type:path.type,itemId:path.id,expectedRevision}; break;
