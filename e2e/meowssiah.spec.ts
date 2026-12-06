@@ -52,10 +52,12 @@ for (const mode of ['exploration', 'adventure'] as const) {
           if (path.endsWith('/sandbox.html')) sandboxes.push(path);
         });
         const deliveredBody = originalOutputCase ? '<think>SYNTHETIC</think>' + body : body;
+        const replyArgs = { game_content: deliveredBody, think_nya: '合成作者附注',
+          ...(preset === 'meowssiah' ? { comment: '合成猫猫悄悄话' } : {}) };
         const reply = toolReply(
           protocol,
           stream,
-          { game_content: deliveredBody, think_nya: '合成作者附注', comment: '合成猫猫悄悄话' },
+          replyArgs,
           'soliumbra_reply',
         );
         const usageFixture =
@@ -73,7 +75,7 @@ for (const mode of ['exploration', 'adventure'] as const) {
           ? JSON.stringify({ ...usageFixture, choices: [{ message: {
               content: '这是工具之外的说明。',
               tool_calls: [{ type: 'function', function: { arguments: JSON.stringify({
-                game_content: deliveredBody, think_nya: '合成作者附注', comment: '合成猫猫悄悄话',
+                ...replyArgs,
               }) } }],
             }, finish_reason: 'stop' }] })
           : reply.body ?? JSON.stringify({ ...(reply.json as object), ...usageFixture });
@@ -244,7 +246,7 @@ for (const mode of ['exploration', 'adventure'] as const) {
           expect(result.deliveries).toEqual([
             { output: body, receipt: { id, bytes: Buffer.byteLength(body), result: '{"ok":true}' } },
           ]);
-          expect(result.raw).toContain('合成猫猫悄悄话');
+          if (preset === 'meowssiah') expect(result.raw).toContain('合成猫猫悄悄话');
           // The raw response inspector keeps the provider text even when the candidate ignores it.
           expect(result.extracted).toBe((recovered ? '这是工具之外的说明。' : '') + deliveredBody);
           expect(result.reasoning ?? '').not.toContain('合成作者附注');

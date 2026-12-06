@@ -130,6 +130,33 @@ pathlib.Path("experiments/meowssiah219/originalOutput.mjs").write_text(
     + s["OutputPreprocessing"]["script"].strip().rstrip(";")
     + ";\n"
 )
+pathlib.Path("experiments/meowssiah219/originalRequest.mjs").write_text(
+    "// SPDX-License-Identifier: GPL-3.0-only\n"
+    "// Extracted unchanged from Meowssiah-2.1.9-3.json FinalRequestProcessing.script.\n"
+    "/* eslint-disable no-undef, @typescript-eslint/no-unused-vars, no-useless-assignment */\n"
+    "const window = { localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },\n"
+    "  dispatchEvent: () => {}, CustomEvent: class {} };\n"
+    "window.top = window;\n"
+    "let hostContext = {};\n"
+    "window.SillyTavern = { getContext: () => hostContext };\n"
+    "export async function processOriginalRequest(request, context = {}) {\n"
+    "  const run = async cache => {\n"
+    "    hostContext = { chat: [], ...context, chatMetadata: cache,\n"
+    "      getCurrentChatId: () => context.chatId ?? 'meowssiah-219',\n"
+    "      saveMetadataDebounced: () => {} };\n"
+    "    const output = await originalFinalRequestProcessing({ request: structuredClone(request) });\n"
+    "    return { request: output, cache: hostContext.chatMetadata };\n"
+    "  };\n"
+    "  try { return await run(context.chatMetadata ?? {}); }\n"
+    "  catch (error) {\n"
+    "    if (!context.chatMetadata || !Object.keys(context.chatMetadata).length) throw error;\n"
+    "    return run({});\n"
+    "  }\n"
+    "}\n"
+    "const originalFinalRequestProcessing = "
+    + s["FinalRequestProcessing"]["script"].strip().rstrip(";")
+    + ";\n"
+)
 pathlib.Path("docs/tavernhelper-compat/meowssiah219/AUTHOR.txt").write_text(
     "\n".join(
         line.rstrip()

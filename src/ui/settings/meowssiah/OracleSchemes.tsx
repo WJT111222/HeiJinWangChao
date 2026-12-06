@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { PackageOverride, PresetDefinition } from '../../../presets/package';
 
-function read(key: string, fallback: string | undefined, parse: (value: unknown) => PackageOverride): Record<string, PackageOverride> {
-  const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? (fallback && localStorage.getItem(fallback)) ?? '{}');
+function read(key: string, fallback: readonly string[], parse: (value: unknown) => PackageOverride): Record<string, PackageOverride> {
+  const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? fallback.map(item => localStorage.getItem(item)).find(value => value !== null) ?? '{}');
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('方案列表损坏');
   return Object.fromEntries(Object.entries(parsed).map(([name, value]) => [name, parse(value)]));
 }
@@ -17,10 +17,11 @@ export function OracleSchemes({
   apply(value: PackageOverride): void;
   definition: PresetDefinition;
   parse(value: unknown): PackageOverride;
-  previousVersion?: string;
+  previousVersion?: string | readonly string[];
 }) {
   const key = 'heijin.' + definition.id + '.schemes.' + definition.version;
-  const fallback = previousVersion && 'heijin.' + definition.id + '.schemes.' + previousVersion;
+  const fallback = (typeof previousVersion === 'string' ? [previousVersion] : previousVersion ?? [])
+    .map(version => 'heijin.' + definition.id + '.schemes.' + version);
   const readSchemes = () => read(key, fallback, parse);
   const [name, setName] = useState(''),
     [notice, setNotice] = useState('');

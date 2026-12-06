@@ -79,6 +79,7 @@ export class UpstreamFrames {
     private requiredTextFields?: readonly string[],
     // The Tavern wrapper buffers plain text for final selection. Isolated sessions retain their own limit policy.
     private retainPlainDelivery = false,
+    private alternateTool?: string,
   ) {}
   private observeCompanionText(text: string, sharesToolFields = false) {
     if (!this.expectedContentTool || !text || this.leadingPadding === null) return;
@@ -349,7 +350,12 @@ export class UpstreamFrames {
   /** Read only after finish validated the original transport and selected a delivery. */
   singleCompletedCall() {
     if (!this.trace.complete || this.trace.error) invalid();
-    if (this.requiredTextFields) return this.deliveryTool;
+    if (this.requiredTextFields) {
+      if (this.deliveryTool) return this.deliveryTool;
+      const alternate = this.tools.values().next().value;
+      return this.alternateTool !== undefined && alternate?.name === this.alternateTool
+        ? { id: alternate.id, name: alternate.name, args: parse(alternate.args) } : undefined;
+    }
     if (this.tools.size > 1 || (this.hasText && this.tools.size)) invalid();
     const call = this.tools.values().next().value;
     return call && { id: call.id, name: call.name, args: parse(call.args) };
@@ -362,7 +368,10 @@ export class UpstreamFrames {
       for (const block of this.blocks.values()) if (block !== null) invalid();
     }
     if (this.requiredTextFields) {
-      this.selectDelivery(finish, this.requiredTextFields);
+      const alternate = this.tools.size === 1 ? this.tools.values().next().value : undefined;
+      if (this.alternateTool !== undefined && alternate?.name === this.alternateTool) {
+        if (this.hasText || !providerToolFinish(this.protocol, finish) || !objectArgs(parse(alternate.args))) invalid();
+      } else this.selectDelivery(finish, this.requiredTextFields);
     } else if (this.tools.size || finish === 'tool_use' || finish === 'tool_calls') {
       if (!this.tools.size || !providerToolFinish(this.protocol, finish)) {
         throw new AiError(outputLimit(finish) ? 'output_limit' : 'invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' });

@@ -5,7 +5,7 @@ import { useDesktopFeedback } from '../../Feedback';
 import { Dialog } from '../../Dialog';
 import { oracleDefinition, oracleId, previousOracleVersion } from '../../../presets/meowssiah/definition';
 import { checkOracle, defaults, directionId, menu, oracleEdits } from '../../../presets/meowssiah/config';
-import { oracle219Definition, oracle219Id, previousOracle219Version } from '../../../presets/meowssiah219/definition';
+import { oracle219Definition, oracle219Id, previousOracle219Version, initialOracle219Version } from '../../../presets/meowssiah219/definition';
 import { checkOracle219, defaults as defaults219, menu as menu219, oracle219Edits } from '../../../presets/meowssiah219/config';
 import { applyPresetOverrides, type LoadedPreset, type PackageOverride, type PresetDefinition } from '../../../presets/package';
 import { readEditorOverride, storeEditorOverride } from '../../../presets/tavern/hostState';
@@ -323,14 +323,14 @@ export default function OracleConsole({ close, saveId, definition }: { close(): 
         </section>
       )}
       {tab === '我的方案' && <OracleSchemes edits={edits} apply={apply} definition={profile.definition} parse={profile.edits}
-        previousVersion={newer ? previousOracle219Version : previousOracleVersion} />}
+        previousVersion={newer ? [previousOracle219Version, initialOracle219Version] : previousOracleVersion} />}
       <details className="oracle-credits">
         <summary>SoliUmbra · 来源及许可</summary>
         <p>
-          {newer ? '2.1.9-3。原件与适配处理器分别提供。下载五份 .mjs 源码，' : '3.0-Preview-01 · 301。下载四份 .mjs 源码，'}使用 Node 24 执行 <code>node build.mjs --standalone</code>{' '}
+          {newer ? '2.1.9-3。原件与适配处理器分别提供。下载六份 .mjs 源码，' : '3.0-Preview-01 · 301。下载四份 .mjs 源码，'}使用 Node 24 执行 <code>node build.mjs --standalone</code>{' '}
           可重建本版隔离处理器。
         </p>
-        {['AUTHOR.txt', 'SOURCES.json', 'COPYING', 'frame.mjs', 'pipeline.mjs', 'worker.mjs', ...(newer ? ['originalOutput.mjs'] : []), 'build.mjs'].map(
+        {['AUTHOR.txt', 'SOURCES.json', 'COPYING', 'frame.mjs', 'pipeline.mjs', 'worker.mjs', ...(newer ? ['originalOutput.mjs', 'originalRequest.mjs'] : []), 'build.mjs'].map(
           (name) => (
             <a key={name} href={'/literature/' + (newer ? 'meowssiah-219' : 'meowssiah') + '/source/' + name} download={name}>
               {name}

@@ -8,6 +8,7 @@ export function oracleAssets() {
   const source = {
     'frame.mjs': read('../spreset/frame.mjs'), 'pipeline.mjs': read('../meowssiah/pipeline.mjs'),
     'worker.mjs': read('worker.mjs'), 'originalOutput.mjs': read('originalOutput.mjs'),
+    'originalRequest.mjs': read('originalRequest.mjs'),
     'COPYING': read('../spreset/COPYING'),
     'SOURCES.json': read('SOURCES.json'), 'AUTHOR.txt': read('../../docs/tavernhelper-compat/meowssiah219/AUTHOR.txt'),
     'Meowssiah-2.1.9-3.json': read('../../src/presets/meowssiah219/v2.1.9-3.json'),
@@ -20,7 +21,8 @@ export function oracleAssets() {
 function sandboxFromSources(source) {
   const definitions = source['pipeline.mjs'].replace(/^export /gm, '');
   const original = source['originalOutput.mjs'].replace(/^export /gm, '');
-  const worker = definitions + '\n' + original + '\n' + source['worker.mjs'].replace(/^import .*from '.*';$/gm, '').replace(/^export /gm, '');
+  const request = source['originalRequest.mjs'].replace(/^export /gm, '');
+  const worker = definitions + '\n' + original + '\n' + request + '\n' + source['worker.mjs'].replace(/^import .*from '.*';$/gm, '').replace(/^export /gm, '');
   const broker = source['frame.mjs'].replace("name: 'spreset-c2'", "name: 'meowssiah-219'");
   const script = broker + '\nstartFrame(' + JSON.stringify(worker).replaceAll('<','\\u003c') + ');';
   const hash = createHash('sha256').update(script).digest('base64');
@@ -30,6 +32,6 @@ function sandboxFromSources(source) {
 
 // With these four modules downloaded from /source/ this rebuild needs only Node.
 if (process.argv[2] === '--standalone' && import.meta.url === new globalThis.URL('file:' + process.argv[1]).href) {
-  const files = ['frame.mjs','pipeline.mjs','worker.mjs','originalOutput.mjs'];
+  const files = ['frame.mjs','pipeline.mjs','worker.mjs','originalOutput.mjs','originalRequest.mjs'];
   writeFileSync('sandbox.html', sandboxFromSources(Object.fromEntries(files.map(name => [name, read(name)]))));
 }

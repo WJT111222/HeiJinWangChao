@@ -232,6 +232,10 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     spresetPrototype: isolatedLiterature && !isOracleId(prompt.preset?.id),
     oracleStory: isolatedLiterature && isOracleId(prompt.preset?.id),
     oracleEdition: isolatedLiterature && prompt.preset?.id === oracle219Id ? '2.1.9-3' : undefined,
+    oracleRequestScope: isolatedLiterature && prompt.preset?.id === oracle219Id ? {
+      saveId: captured.state.saveId, revision: captured.state.revision,
+      historyIds: captured.state.journal.map(entry => entry.turnId),
+    } : undefined,
     confirmedTransmission: requestedContinuation?.consent,
     tavernType: scripted ? type : undefined,
     retryableTavernHost: presetSelection === nativeDeliveryId || presetSelection?.definition.id === 'peinture-1118',

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { builtInPresets, canResumeWriting, captureStoryWriting, resolveStoryPreset } from '../presets/library';
 import { defaultSettings } from '../ui/settings/model';
 import { defaults, menu, oracle219Edits } from '../presets/meowssiah219/config';
-import { oracle219Definition as definition, previousOracle219Version } from '../presets/meowssiah219/definition';
+import { oracle219Definition as definition, previousOracle219Version, initialOracle219Version } from '../presets/meowssiah219/definition';
 import { oracleDefinition } from '../presets/meowssiah/definition';
 import { readPresetSettings, presetSettingsKey } from '../presets/settings';
 import { defaults as oldDefaults } from '../presets/meowssiah/config';
@@ -17,6 +17,12 @@ import { orderResponse, orderSamples } from './fixtures/toolOrder';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { talentPromptInput } from './fixtures/talentPrompt';
 import { createTurnDraft, rerollStory } from '../domain/drafts';
+import { originalRequestWire } from '../presets/meowssiah219/wire';
+import { newChannel } from '../services/ai/configuration';
+import { channelSnapshot } from '../services/ai/snapshot';
+import type { CredentialVault } from '../services/ai/credentials';
+import { toolReply } from '../../e2e/helpers/literaryTool';
+import { OracleRequestCache } from '../presets/meowssiah219/cache';
 
 const prompts = defaultSettings().prompts;
 const signal = new AbortController().signal;
@@ -70,6 +76,7 @@ describe('神域文学配置、权利清单与处理器', () => {
       packages: { [definition.id]: { ...edited, version: previousOracle219Version } } };
     const settings = readPresetSettings({ getItem: key => key === presetSettingsKey ? JSON.stringify(stored) : null });
     expect(settings.packages[definition.id]).toEqual(edited);
+    expect(oracle219Edits({ ...edited, version: initialOracle219Version }).version).toBe(definition.version);
   });
   it('发行沙箱静态包含原件输出预处理函数', async () => {
     const original = JSON.parse(await readFile(new URL('../presets/meowssiah219/v2.1.9-3.json', import.meta.url), 'utf8'));
@@ -78,6 +85,61 @@ describe('神域文学配置、权利清单与处理器', () => {
     const build = (await import('../../experiments/meowssiah219/build.mjs')).oracleAssets();
     expect(build['source/originalOutput.mjs']).toBe(processor);
     expect(build['sandbox.html']).toContain('meowssiah-219');
+  });
+  it('发行沙箱静态包含原件请求处理函数', async () => {
+    const original = JSON.parse(await readFile(new URL('../presets/meowssiah219/v2.1.9-3.json', import.meta.url), 'utf8'));
+    const processor = await readFile(new URL('../../experiments/meowssiah219/originalRequest.mjs', import.meta.url), 'utf8');
+    expect(processor).toContain(original.extensions.SPreset.FinalRequestProcessing.script.trim().replace(/;$/, ''));
+    const build = (await import('../../experiments/meowssiah219/build.mjs')).oracleAssets();
+    expect(build['source/originalRequest.mjs']).toBe(processor);
+    expect(build['sandbox.html']).toContain('originalFinalRequestProcessing');
+  });
+  it('原脚本消息与两个工具按四协议编码，保留全部合成文本', async () => {
+    const { processOriginalRequest } = await import('../../experiments/meowssiah219/originalRequest.mjs' as string);
+    const original = await processOriginalRequest({ messages: [
+      { role: 'system', content: '<run_tool_replacement>' }, { role: 'user', content: 'SYNTHETIC USER' },
+    ], stream: false, n: 1, chat_completion_source: 'custom', custom_prompt_post_processing: '' });
+    const raw = original.request.messages as { role: string; content?: string }[];
+    expect(raw.map(message => message.role)).toContain('tool');
+    expect(original.request.tools.map((tool: { function: { name: string } }) => tool.function.name))
+      .toEqual(['soliumbra_reply', 'context']);
+    const strings = (value: unknown): string[] => typeof value === 'string' ? [value]
+      : Array.isArray(value) ? value.flatMap(strings)
+      : value && typeof value === 'object' ? Object.values(value).flatMap(strings) : [];
+    for (const protocol of ['openai', 'deepseek', 'gemini', 'anthropic'] as const) {
+      const channel = newChannel(protocol);
+      channel.defaultModel = 'fixture';
+      const snapshot = channelSnapshot(channel, { get: () => 'mock-credential' } as unknown as CredentialVault, 'fixture', 'story');
+      const wire = originalRequestWire(snapshot, original.request, false);
+      const body = JSON.parse(wire.init.body);
+      const sent = strings(body);
+      for (const message of raw) if (message.content)
+        expect(sent.some(text => text.includes(message.content!))).toBe(true);
+      expect(sent.some(text => text.includes('SYNTHETIC USER'))).toBe(true);
+      expect(wire.requiredToolFields.get('soliumbra_reply')).toEqual(['think_nya', 'game_content']);
+    }
+  });
+  for (const protocol of ['openai', 'deepseek', 'gemini', 'anthropic'] as const)
+    for (const stream of [false, true])
+      it(`${protocol} ${stream ? 'SSE' : 'JSON'} 可先接收本地 context 工具`, async () => {
+        const fixture = toolReply(protocol, stream, { query: 'SYNTHETIC' }, 'context');
+        const contentType = 'contentType' in fixture && fixture.contentType ? fixture.contentType : 'application/json';
+        const response = new Response(fixture.body ?? JSON.stringify(fixture.json),
+          { headers: { 'content-type': contentType } });
+        const result = await readLiteraryResponse(response, protocol, signal, 'soliumbra_reply', 'game_content',
+          {}, ['think_nya'], undefined, ['think_nya', 'game_content'], 'context');
+        expect(result.call).toMatchObject({ name: 'context', args: { query: 'SYNTHETIC' } });
+      });
+  it('预设缓存损坏、撤回或同回合重试时从正式时间线重建', () => {
+    const cache = new OracleRequestCache();
+    const before = { saveId: 'save-a', revision: 4, historyIds: ['turn-a'] };
+    cache.write(before, { marker: 'SYNTHETIC' });
+    expect(cache.read({ saveId: 'save-a', revision: 5, historyIds: ['turn-a', 'turn-b'] }))
+      .toEqual({ marker: 'SYNTHETIC' });
+    expect(cache.read(before)).toEqual({});
+    expect(cache.read({ saveId: 'save-a', revision: 5, historyIds: ['turn-other'] })).toEqual({});
+    cache.write(before, { broken: () => 'not cloneable' });
+    expect(cache.read({ saveId: 'save-a', revision: 5, historyIds: ['turn-a', 'turn-b'] })).toEqual({});
   });
   it('原版行动引用宏读取本轮真实玩家输入', () => {
     const macros = presetMacros('林舟', '沈宁', () => 0, '翻开账册');

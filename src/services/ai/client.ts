@@ -10,6 +10,7 @@ import { sendTavern } from '../../presets/tavern/backend';
 import { readStoryJson, safeMime } from '../../presets/tavern/responseFormat';
 import { newTrace, type UpstreamTrace } from '../../presets/tavern/upstream';
 import type { Sampling } from '../../presets/package';
+import type { OracleRequestScope } from '../../presets/meowssiah219/cache';
 import { AiError, manualRetryOnly, safeAiError } from './errors';
 import { requestInspections } from './inspection';
 import type { InspectionScope } from './inspection';
@@ -28,6 +29,16 @@ import {
   string,
 } from './protocols';
 import type { AiMessage, Usage } from './protocols';
+function addUsage(first?: Usage, second?: Usage): Usage | undefined {
+  if (!first) return second;
+  if (!second) return first;
+  const result: Usage = {};
+  for (const key of ['inputTokens', 'outputTokens', 'totalTokens', 'reasoningTokens', 'cacheReadTokens', 'cacheWriteTokens'] as const) {
+    if (first[key] !== undefined || second[key] !== undefined)
+      result[key] = (first[key] ?? 0) + (second[key] ?? 0);
+  }
+  return result;
+}
 import { preparationSeconds } from './storyPreparation';
 import { StoryClock, type TimeoutKind } from '../../presets/tavern/timing';
 import { FINISH_TAIL_MS, readSse } from './sse';
@@ -49,6 +60,7 @@ export interface RequestOptions {
   spresetPrototype?: boolean;
   oracleStory?: boolean;
   oracleEdition?: '2.1.9-3';
+  oracleRequestScope?: OracleRequestScope;
   oracleComment?: boolean;
   tavernType?: GenerationType;
   /** Frozen reference records for checking the bundled script’s final tool declaration. */
@@ -386,6 +398,7 @@ export class AiClient {
     const cleanup = compat ? new AbortController() : undefined;
     let diagnostics: string[] = [];
     let inspectionId: string | undefined;
+    let inspectionUsage: Usage | undefined;
     let observedUsage: Usage | undefined;
     let outputLimited = false, unhandledTool = false, missingTheaterFinish = false;
     let lastHttp: number | undefined;
@@ -426,12 +439,14 @@ export class AiClient {
           const { LiterarySession } = await import('../../presets/spreset/literarySession');
           session = new LiterarySession(signal, { title: '神域文学处理器',
             path: options.oracleEdition === '2.1.9-3' ? '/literature/meowssiah-219/sandbox.html' : '/literature/meowssiah/sandbox.html',
-            tool: 'soliumbra_reply', field: 'game_content', optionalTextFields: options.oracleComment ? ['think_nya', 'comment'] : ['think_nya'], result: JSON.stringify({ ok:true }), recoverDelivery: true }, options.presetSampling);
+            tool: 'soliumbra_reply', field: 'game_content', optionalTextFields: options.oracleComment ? ['think_nya', 'comment'] : ['think_nya'], result: JSON.stringify({ ok:true }), recoverDelivery: true,
+            useOriginalRequest: options.oracleEdition === '2.1.9-3',
+            originalRequestScope: options.oracleEdition === '2.1.9-3' ? options.oracleRequestScope : undefined }, options.presetSampling);
         } else if (import.meta.env.DEV && prototype) {
           const { PrototypeSession } = await import('../../presets/spreset/session');
           session = new PrototypeSession(signal);
         }
-        const response = session ? await send(await session.wire(snapshot, messages, options.stream === true, playerWorldbook), signal)
+        let response = session ? await send(await session.wire(snapshot, messages, options.stream === true, playerWorldbook), signal)
           : trace && cleanup && options.tavernType
           ? await sendTavern(snapshot, options.tavernType, [...messages], options.nativeDeliveryReference !== undefined ? undefined : options.presetSampling ?? {}, options.stream === true,
             AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost, options.onLiteraryPreview)
@@ -446,10 +461,25 @@ export class AiClient {
         const wholeJson = options.stream === true && /application\/json/i.test(response.headers.get('content-type') ?? '');
         const streaming = trace ? safeMime(response.headers) === 'text/event-stream' : options.stream && !wholeJson;
         if (session) {
-          const delivered = await session.read(response, snapshot, options);
+          let delivered = await session.read(response, snapshot, options);
+          let priorUsage: Usage | undefined;
+          while ('continuation' in delivered && delivered.continuation) {
+            signal.throwIfAborted();
+            if (inspectionId) requestInspections.finish(inspectionId, delivered.usage);
+            inspectionId = undefined;
+            priorUsage = addUsage(priorUsage, delivered.usage);
+            observe({ transport: delivered.transport, complete: true, finishReasons: [delivered.finish] });
+            const next = session.continueContext(delivered.continuation);
+            signal.throwIfAborted();
+            response = await send(next, signal);
+            signal.throwIfAborted();
+            delivered = await session.read(response, snapshot, options);
+          }
+          if ('continuation' in delivered) throw new AiError('unsupported');
           text = delivered.text;
           reasoning = delivered.reasoning;
-          observedUsage = usage = delivered.usage;
+          inspectionUsage = delivered.usage;
+          observedUsage = usage = addUsage(priorUsage, delivered.usage);
           signal.throwIfAborted();
           if (reasoning) options.onReasoningDelta?.(reasoning);
           options.onDelta?.(text);
@@ -636,7 +666,7 @@ export class AiClient {
           trace.restored = true;
           trace.clock.first('restoredMs');
         }
-        try { if (inspectionId) requestInspections.finish(inspectionId, usage); }
+        try { if (inspectionId) requestInspections.finish(inspectionId, inspectionUsage ?? usage); }
         catch { /* 诊断观察器失败不改变响应。 */ }
         const result = { text, ...(outputLimited ? { outputLimited: true } : {}), ...(reasoning ? { nativeReasoning: reasoning } : {}), usage, diagnostics, protocol: snapshot.channel.protocol, model: snapshot.model };
         if (inspectionId) requestInspections.bindResponse(result, inspectionId);
