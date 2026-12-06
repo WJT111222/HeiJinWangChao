@@ -111,8 +111,8 @@ export function factorRepeatedSchemas<T>(schema: { $schema?: string; oneOf: T[] 
       ...options.map((option, index): [string[], Json] => [['oneOf', String(index)], option]),
       ...[...definitions.entries()].map(([ref, def]): [string[], Json] => [['definitions', names.get(ref) ?? ref], def]),
     ];
-    // World sends this catalog in every request. Short aliases leave the
-    // expanded definitions and the JSON Pointer format intact.
+    // Short aliases keep the catalogs within their size limits while preserving
+    // the expanded definitions and the JSON Pointer format.
     const alias = String.fromCharCode(97 + round % 26) + (round < 26 ? '' : String(Math.floor(round / 26)));
     let best: [string, Candidate, number] | undefined;
     for (const [key, candidate] of collect(roots)) {

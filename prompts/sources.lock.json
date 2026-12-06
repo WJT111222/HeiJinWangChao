@@ -1222,7 +1222,7 @@
       "economyWriteCoverage": {
         "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
         "notes": "补齐有事实依据的资产处置、资产资料更新、预期收入安排及债务条款写入说明。沿用以往资产登记口径、金额权限和来源记录。",
-        "sha256": "2f5cc0c4e50c5cc69ebf6965fd77b41907abfc2fda4a4dc2ff78e81bab72bf5f"
+        "sha256": "aeedfed52b3128c1c604ef4dc745c56d1b992e7c3f92de22806e73fea2fb1402"
       }
     },
     "variableGroups/economy/offscreen.md": {

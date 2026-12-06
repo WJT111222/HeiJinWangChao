@@ -11,7 +11,7 @@ try {
   const { inlineCommandCatalog } = await server.ssrLoadModule('/src/services/validation/commandCatalog.ts');
   const { describeTimeFormats, factorRepeatedSchemas } = await server.ssrLoadModule('/src/services/validation/catalogCompaction.ts');
   const schemas = Object.fromEntries(['world', 'variables', 'regularWorld'].map(stage => [stage,
-    factorRepeatedSchemas(describeTimeFormats(inlineCommandCatalog(stage === 'regularWorld' ? 'world' : stage, stage !== 'regularWorld').schema), stage !== 'variables'),
+    factorRepeatedSchemas(describeTimeFormats(inlineCommandCatalog(stage === 'regularWorld' ? 'world' : stage, stage !== 'regularWorld').schema), true),
   ]));
   const output = new URL('../src/services/validation/commandCatalogSchemas.json', import.meta.url);
   const expected = JSON.stringify(schemas) + '\n';

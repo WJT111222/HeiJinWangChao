@@ -1,7 +1,8 @@
 变量组：economy / update
-按已选正文结算本轮已确立的经济变化，金额为整数人民币分，账户仅 cash 或 onlineBalance。未知余额不当作零。负 add 余额为消费，正 add 不是收入。实际到账用 set economy.incomes[新ID] 写完整 received 记录，含 source、正整数 amount、account、receivedAt。push economy.transfers={from,to,amount} 只在账户间划转。按实际交易顺序输出，不能先花后到的钱。
+普通更新：只记录本回合现场变化，首次出现的重要NPC仍可新建，不重建已有档案。
+经济按已选正文结算，金额为整数人民币分，账户仅 cash 或 onlineBalance。未知余额不当作零。负 add 余额为消费，正 add 不是收入。实际到账用 set economy.incomes[新ID] 写完整 received 记录，含 source、正整数 amount、account、receivedAt。push economy.transfers={from,to,amount} 只在账户间划转。先到账再消费。
 
-工资、生活费、租金或经营收入的安排已明确建立或改变时，用 set economy.incomes[id].expected={source,amount,account,scheduleText,expectedAt?}。调整沿用原 ID，终止用同路径 set 为 null。安排不入账，实际收款用新 ID 单独记录。已到账记录保留。以下 ID、金额和安排按本轮剧情替换。
+工资、生活费、租金或经营收入的安排已明确建立或改变时，用 set economy.incomes[id].expected={source,amount,account,scheduleText,expectedAt?}。原 ID 调整，set 为 null 终止。安排不入账，实际到账另用新 ID，历史保留。例中的 ID、金额和安排须替换。
 <命令>
 set economy.incomes[wage-plan].expected = {"source":"工资","amount":500000,"account":"onlineBalance","scheduleText":"每月十五日"}
 </命令>

@@ -910,7 +910,7 @@
       ],
       "toggle": null,
       "domain": "economy",
-      "characters": 1600,
+      "characters": 1605,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -920,7 +920,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "2f5cc0c4e50c5cc69ebf6965fd77b41907abfc2fda4a4dc2ff78e81bab72bf5f",
+      "contentSha256": "aeedfed52b3128c1c604ef4dc745c56d1b992e7c3f92de22806e73fea2fb1402",
       "placeholders": []
     },
     {

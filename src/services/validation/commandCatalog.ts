@@ -108,12 +108,9 @@ export function inlineCommandCatalog(stage: CatalogStage, historical = true) {
             }
           }
         }
-        if (stage === 'world') {
-          // The containing catalog declares the same draft-07 meta-schema once.
-          delete schema.$schema;
-          return compactWorldCommandSchema(schema);
-        }
-        return schema;
+        // The containing catalog declares the same draft-07 meta-schema once.
+        delete schema.$schema;
+        return stage === 'world' ? compactWorldCommandSchema(schema) : schema;
       }),
     },
     stagePermissions:
