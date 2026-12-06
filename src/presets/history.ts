@@ -1,6 +1,13 @@
 import type { LoadedPreset } from './package';
 import type { AiMessage } from '../services/ai/protocols';
 
+type HistoryTransform = (messages: AiMessage[], parallel: boolean) => AiMessage[];
+const transforms = new Map<string, HistoryTransform>();
+export function setHistoryTransform(id: string, transform?: HistoryTransform) {
+  if (transform) transforms.set(id, transform);
+  else transforms.delete(id);
+}
+
 // The bundled rule ignores an opening <think> immediately inside an HTML
 // comment. Older WebKit cannot compile its negative lookbehind.
 const thinkBody = /<think(?:\s[^>]*)?>(?:(?!(?:<think_nya|<report_nya))[\s\S])*?(?:<\/think>(?!\s*-->)|(?=<(?:think_nya|report_nya)~?>))\s*/gi;
@@ -23,6 +30,10 @@ function trimExtraThinking(content: string) {
 }
 
 export function historyForSending(messages: AiMessage[], preset: LoadedPreset): AiMessage[] {
+  // A preset may project continuity into the outgoing copy. Saved journal pages stay untouched.
+  const transform = transforms.get(preset.definition.id);
+  const outbound = transform ? transform(structuredClone(messages),
+    preset.entries.some(entry => entry.identifier === 'wave-extra-parallel' && entry.enabled)) : messages;
   const rules = (preset.data.extensions?.regex_scripts ?? [])
     .filter((rule) => !rule.disabled && rule.promptOnly && rule.placement.includes(2))
     .map((rule) => {
@@ -34,10 +45,10 @@ export function historyForSending(messages: AiMessage[], preset: LoadedPreset): 
       const replacement = rule.replaceString.replace(/\{\{match\}\}/gi, () => '$&');
       return { rule, replace: (content: string) => content.replace(regex, replacement) };
     });
-  return messages.map((m, index) => {
+  return outbound.map((m, index) => {
     if (m.role !== 'assistant') return m;
     let content = m.content;
-    const depth = messages.length - 1 - index;
+    const depth = outbound.length - 1 - index;
     for (const { rule, replace } of rules) {
       if (
         (rule.minDepth != null && rule.minDepth >= 0 && depth < rule.minDepth) ||

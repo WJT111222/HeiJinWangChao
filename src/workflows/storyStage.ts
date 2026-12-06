@@ -32,6 +32,7 @@ import { preparationSeconds, withStoryPreparation } from '../services/ai/storyPr
 import { SettingsSchema, storyStreamLimits } from '../ui/settings/model';
 import type { Settings } from '../ui/settings/model';
 import { StoryStream } from './storyStream';
+import { presetStreamTags } from '../presets/streaming';
 import { StageGuard } from './stageGuard';
 import type { OrderPreferences } from '../prompts/order';
 
@@ -159,13 +160,14 @@ export class StoryStage {
         throw new DataError('DRAFT_CONFLICT', '这段正文已不能续写，请重新生成。');
       const retry = !input.freshWorldview && draft.stageStatus.story === 'failed';
       const partial = continuation ? trimIncompleteTag(draft.storyPartial!.text) : '';
-      let stream = new StoryStream();
+      const streamTags = presetStreamTags(typeof presetSelection === 'object' ? presetSelection?.definition.id : undefined);
+      let stream = new StoryStream(streamTags);
       // 续写：先把已写部分放进显示流；续写开头缓冲到能确定拼接方式，去掉重复后再显示。
       let narrative = continuation ? stream.push(partial) : '';
       let preview = continuation ? new ContinuationPreview(partial) : undefined;
       let showingProvisional = false;
       const resetReader = () => {
-        stream = new StoryStream();
+        stream = new StoryStream(streamTags);
         narrative = continuation ? stream.push(partial) : '';
         preview = continuation ? new ContinuationPreview(partial) : undefined;
       };

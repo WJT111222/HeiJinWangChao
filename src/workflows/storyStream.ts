@@ -3,8 +3,10 @@ export class StoryStream {
   private phase: 'planning-open' | 'planning' | 'body-open' | 'body' | 'closed' = 'planning-open';
   private pending = '';
   private narrative = '';
+  private planningTag = 'thinking';
   planning = '';
   bodyStarted = false;
+  constructor(private readonly tags: { planning: string[]; body: string[] } = { planning: ['thinking'], body: ['正文'] }) {}
 
   push(delta: string): string {
     if (this.phase === 'closed') return this.narrative;
@@ -14,12 +16,13 @@ export class StoryStream {
         this.pending = this.pending.trimStart();
         // Display-only: a direct body or an empty planning block can be previewed;
         // final acceptance still belongs exclusively to parseStoryEnvelope.
-        const openings = this.phase === 'planning-open' ? ['<thinking>', '<正文>'] : ['<正文>'];
+        const openings = (this.phase === 'planning-open' ? [...this.tags.planning, ...this.tags.body] : this.tags.body).map(tag => `<${tag}>`);
         if (openings.some(opening => this.pending.length < opening.length && opening.startsWith(this.pending))) break;
         const opening = openings.find(opening => this.pending.startsWith(opening));
         if (!opening) { this.phase = 'closed'; break; }
         this.pending = this.pending.slice(opening.length);
-        this.phase = opening === '<thinking>' ? 'planning' : 'body';
+        this.phase = this.tags.planning.some(tag => opening === `<${tag}>`) ? 'planning' : 'body';
+        if (this.phase === 'planning') this.planningTag = opening.slice(1, -1);
         if (this.phase === 'body') this.bodyStarted = true;
       }
       const boundary = this.pending.indexOf('<');
@@ -29,7 +32,7 @@ export class StoryStream {
       this.pending = boundary < 0 ? '' : this.pending.slice(boundary);
       if (boundary < 0) break;
       if (this.phase === 'body') { this.phase = 'closed'; break; }
-      const closing = '</thinking>';
+      const closing = `</${this.planningTag}>`;
       if (closing.startsWith(this.pending)) break;
       if (!this.pending.startsWith(closing)) { this.phase = 'closed'; break; }
       this.pending = this.pending.slice(closing.length);

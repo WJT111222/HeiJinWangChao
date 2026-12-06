@@ -1,4 +1,5 @@
 import controls from './resources/peinture-controls.json';
+import wave1203Controls from './resources/peinture-1203-controls.json';
 import type { LoadedPreset, PackageOverride } from './package';
 import { packageOverride } from './package';
 
@@ -20,8 +21,8 @@ const animeControls = {
   groups: controls.groups.map(group => group.name === '文风'
     ? { ...group, ids: [...group.ids, 'wave-style-xianzi', 'wave-style-stream-of-consciousness'] } : group),
 };
-export const isPeinture = (id: string) => id === 'peinture-1118' || id === 'peinture-1124';
-export const controlsFor = (id: string) => id === 'peinture-1124' ? animeControls : controls;
+export const isPeinture = (id: string) => id === 'peinture-1118' || id === 'peinture-1124' || id === 'peinture-1203';
+export const controlsFor = (id: string) => id === 'peinture-1203' ? wave1203Controls : id === 'peinture-1124' ? animeControls : controls;
 export function emptyOverride(preset: LoadedPreset): PackageOverride {
   return { version: preset.definition.version, entries: {}, scripts: {} };
 }

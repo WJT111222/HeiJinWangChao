@@ -10,7 +10,6 @@ const look = z.object({
   backdrop: z.string().regex(/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/u).optional(),
 });
 type Look = z.infer<typeof look>;
-const key = 'heijin.peinture-1124.appearance';
 function ink(hex: string) {
   const [r,g,b] = hex.slice(1).match(/../gu)!.map(channel => {
     const n = parseInt(channel, 16) / 255;
@@ -19,7 +18,8 @@ function ink(hex: string) {
   return .2126 * r + .7152 * g + .0722 * b > .179 ? '#101316' : '#ffffff';
 }
 
-export function useTideAppearance(active: boolean, theme: 'day' | 'night') {
+export function useTideAppearance(active: boolean, theme: 'day' | 'night', presetId = 'peinture-1124') {
+  const key = `heijin.${presetId}.appearance`;
   const [value, setValue] = useState<Look>(() => {
     try { if (active) return look.parse(JSON.parse(localStorage.getItem(key) ?? '{}')); }
     catch { /* The authored palette is available even when browser storage is unavailable. */ }

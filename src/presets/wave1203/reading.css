@@ -1,0 +1,22 @@
+.wave1203-appendix,
+.wave1203-thinking {
+  margin: .65rem 0 1.1rem;
+  padding: .65rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass);
+  color: var(--prose);
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+.wave1203-appendix summary,
+.wave1203-thinking summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.wave1203-appendix > section,
+.wave1203-thinking > section {
+  margin-top: .65rem;
+}
