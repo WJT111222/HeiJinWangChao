@@ -1,9 +1,9 @@
 import { requireData } from '../common';
 import type { GameState } from '../state';
-import type { WorldTask } from '../events/schema';
+import type { StoredWorldTask, WorldTask } from '../events/schema';
 
-export const terminalTask = (task: WorldTask) => ['completed', 'cancelled'].includes(task.status);
-const sameActor = (a: WorldTask, b: WorldTask) => a.actorRef.kind === b.actorRef.kind && a.actorRef.id === b.actorRef.id;
+export const terminalTask = (task: StoredWorldTask) => ['completed', 'cancelled'].includes(task.status);
+const sameActor = (a: StoredWorldTask, b: WorldTask) => a.actorRef?.kind === b.actorRef.kind && a.actorRef.id === b.actorRef.id;
 
 // 校验真实时间区间，而不是强迫接班等待下一回合。旧终态缺实际结束记录不猜补时间。
 export function validateTaskTransitions(before: GameState, after: GameState, changed: readonly WorldTask[]) {

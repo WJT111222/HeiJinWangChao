@@ -31,7 +31,8 @@ export const OtherAssetSchema = z.strictObject({
 export const EconomySchema = z.strictObject({
   cash: MoneySchema.nullable(), onlineBalance: MoneySchema.nullable(),
   incomes: entityTable(IncomeRecordSchema), debts: entityTable(DebtRecordSchema),
-  properties: entityTable(PropertyAssetSchema), vehicles: entityTable(VehicleAssetSchema),
-  otherAssets: entityTable(OtherAssetSchema),
+  properties: entityTable(PropertyAssetSchema.partial({ ownerRef: true })),
+  vehicles: entityTable(VehicleAssetSchema.partial({ ownerRef: true })),
+  otherAssets: entityTable(OtherAssetSchema.partial({ ownerRef: true })),
 });
 export type Economy = z.infer<typeof EconomySchema>;

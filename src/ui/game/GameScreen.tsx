@@ -325,7 +325,7 @@ export function GameScreen({
   const otherOperationsBusy = workflowBusy || privateChat.busy || Boolean(npcManagement.pendingId) || Boolean(shop.operation);
   const listRemoval = useListRemoval(repository, { state, draft, instance }, otherOperationsBusy, (result, target) => {
     onNpcManaged(result);
-    if (target?.kind === 'contact') privateChat.contactRemoved(target.id);
+    if (target?.kind === 'contact' || target?.kind === 'npc') privateChat.contactRemoved(target.id);
   });
   const busy = otherOperationsBusy || listRemoval.pending;
   useEffect(() => { enterTavernChat(state.saveId, instance); }, [state.saveId, instance]);
@@ -1293,7 +1293,7 @@ export function GameScreen({
         onClose={() => { setPanel(undefined); setArchiveTarget(undefined); }} returnFocus={() => changeOpener.current?.isConnected?changeOpener.current:document.querySelector<HTMLButtonElement>(`[data-archive-panel="${desktopArchive}"]`)}>
         {desktopArchive === '人物档案' ? <ProfilePanel state={state} equipment={equipment} candidateTime={openingTime?.endAt} onEconomy={() => setPanel('经济与资产')} onNpc={() => { setArchiveTarget(undefined); setPanel('NPC'); }} onSaves={onSaves} />
           : desktopArchive === '后宫' ? <HaremPanel view={view} management={npcManagement}/>
-          : desktopArchive === 'NPC' ? <NpcPanel view={view} management={npcManagement} initialId={archiveTarget?.panel === 'NPC' ? archiveTarget.id : archiveSelection.current.NPC} onOpenOrganization={id => openArchive('势力组织', id)} onSelect={id => { archiveSelection.current.NPC = id; }} desktop />
+          : desktopArchive === 'NPC' ? <NpcPanel view={view} management={npcManagement} removal={listRemoval.controls} initialId={archiveTarget?.panel === 'NPC' ? archiveTarget.id : archiveSelection.current.NPC} onOpenOrganization={id => openArchive('势力组织', id)} onSelect={id => { archiveSelection.current.NPC = id; }} desktop />
           : desktopArchive === '物品栏' ? <InventoryPanel view={view} removal={listRemoval.controls} desktop initialId={archiveSelection.current['物品栏']} onSelect={id=>{archiveSelection.current['物品栏']=id;}} onOpenProfile={id=>{if(id===hero.id){setArchiveTarget(undefined);setPanel('人物档案');}}} />
           : desktopArchive === '经济与资产' ? <EconomyPanel view={view} />
           : desktopArchive === '世界事件' ? <WorldEventsPanel view={view} desktop initialId={archiveTarget?.panel === '世界事件' ? archiveTarget.id : undefined} uiState={archiveReading.current.events} onUiStateChange={value=>{archiveReading.current.events=value;}} onOpenHistory={()=>{archiveReading.current.history=undefined;setArchiveTarget(undefined);setPanel('历史时间轴');}} />

@@ -115,6 +115,9 @@ export const WorldTaskSchema = z.strictObject({
   prerequisites: StringsSchema, blockers: StringsSchema,
   resolution: TaskResolutionSchema.optional(), handoff: TaskHandoffSchema.optional(),
 });
+/** Existing tasks can retain their history after a player removes the assignee. */
+export const StoredWorldTaskSchema = WorldTaskSchema.extend({ actorRef: ActorRefSchema.optional() });
+export type StoredWorldTask = z.infer<typeof StoredWorldTaskSchema>;
 // 历史是独立记录。信息性质由模型声明，程序不做可信度/重大程度审批。
 export const HistoryRecordSchema = z.strictObject({
   id: IdSchema, title: TextSchema, summary: TextSchema,

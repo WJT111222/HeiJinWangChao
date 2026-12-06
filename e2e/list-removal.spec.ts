@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import { openWorldArchive } from './helpers/gameLayout';
+import { closeNpcRoster, openNpcRoster } from './helpers/npcRoster';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -380,5 +381,87 @@ test('另一标签删除联系人后，已打开的旧会话失去发送入口',
   await expect(firstPhone.getByRole('textbox', { name: '私聊消息' })).toHaveCount(0);
   await expect(firstPhone.getByRole('region', { name: '会话记录' })).toContainText('暂无消息');
   expect((await saved(page)).state.phone.threads.colleague).toBeUndefined();
+  expect(posts).toEqual([]);
+});
+
+test('人物名录保护在场、创角同伴、系统绑定及待结算人物，撤回恢复已删除档案', { tag: '@core' }, async ({ page, isMobile }) => {
+  await page.goto('/');
+  const undoTarget = await page.evaluate(async () => {
+    const [
+      { SaveRepository }, { npcRemovalGame }, { commitListRemovalTurn }, { createTurnDraft },
+      { createSystemConfig, initializeSystem },
+    ] = await Promise.all([
+      import('/src/services/storage/saveRepository.ts' as string), import('/src/tests/fixtures/npcRemoval.ts' as string),
+      import('/src/tests/fixtures/listRemoval.ts' as string), import('/src/domain/drafts.ts' as string),
+      import('/src/domain/systemFlow/templates.ts' as string),
+    ]);
+    const state = npcRemovalGame();
+    state.npc.hidden.onScene = false;
+    state.npc.partner.onScene = false;
+    state.system = initializeSystem(createSystemConfig('doll'));
+    state.system.specialFeatures.doll.npcId = 'hidden';
+    const draft = createTurnDraft(state.saveId, state.revision, 'npc-directory-start', 'regular', '');
+    const repo = await SaveRepository.open();
+    try {
+      const backup = { state, draft };
+      await repo.importBackup(backup, (await repo.compareBackup(backup)).confirmation);
+      await commitListRemovalTurn(repo);
+      const live = await repo.loadGame(state.saveId);
+      await repo.appendPhoneExchange(live.state, live.draft, live.instance ?? null, {
+        id: crypto.randomUUID(), baseTurnId: live.state.journal.at(-1).turnId, at: live.state.worldClock, text: '待结算消息',
+        reply: { npcId: 'partner', status: 'unread' },
+      }, new AbortController().signal);
+      return state;
+    } finally { repo.close(); }
+  });
+  await page.goto('/#game/save-a');
+  const posts: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
+  const before = await saved(page, 'save-a');
+  const panel = await openNpcRoster(page);
+  const directory = panel.getByRole('list', { name: '人物名录' });
+  const remove = (name: string) => directory.getByRole('button', { name: '删除人物：' + name, exact: true });
+  for (const [name, reason] of [
+    ['沈言', '人物当前在场，离场后才能删除。'], ['顾远', '创角同伴不可删除。'],
+    ['程望', '系统绑定人物不可删除。'], ['方宁', '此人物涉及待结算操作，请先完成或取消相关操作。'],
+  ]) {
+    await expect(remove(name)).toBeDisabled();
+    await expect(remove(name)).toHaveAccessibleDescription(reason);
+  }
+
+  const button = remove('许舟');
+  await expectTouchTarget(button);
+  const confirmation = page.getByRole('dialog', { name: '删除「许舟」？', exact: true });
+  await press(button, isMobile);
+  await press(confirmation.getByRole('button', { name: '取消', exact: true }), isMobile);
+  expect(await saved(page, 'save-a')).toEqual(before);
+  await press(button, isMobile);
+  await press(confirmation.getByRole('button', { name: '确认删除', exact: true }), isMobile);
+  await expect(confirmation).toBeHidden();
+  await expect(panel).toBeVisible();
+  await expect(button).toHaveCount(0);
+  await expect(directory.getByRole('button', { name: '查看人物：方宁', exact: true })).toBeVisible();
+  const after = await saved(page, 'save-a');
+  expect(after.state.npc.colleague).toBeUndefined();
+  expect(after.state.tasks.delivery.actorRef).toBeUndefined();
+  expect(after.state.events.handoff.actorRefs).toEqual([]);
+  expect(after.state.phone.threads.colleague).toBeUndefined();
+  expect(after.state.memories.formerNpcMemories).toMatchObject([{ name: '许舟' }]);
+  expect(after.draft.phonePending).toEqual(before.draft.phonePending);
+
+  await page.reload();
+  await openNpcRoster(page);
+  await expect(button).toHaveCount(0);
+  await closeNpcRoster(page);
+  await page.getByRole('button', { name: '撤回（1）', exact: true }).click();
+  const undo = page.getByRole('dialog', { name: '撤回上一回合', exact: true });
+  await press(undo.getByRole('button', { name: '确认撤回', exact: true }), isMobile);
+  await expect(undo).toBeHidden();
+  await page.reload();
+  await openNpcRoster(page);
+  await expect(button).toBeEnabled();
+  const restored = (await saved(page, 'save-a')).state;
+  for (const key of ['npc', 'phone', 'memories', 'tasks', 'events', 'organizations'] as const)
+    expect(restored[key], key).toEqual(undoTarget[key]);
   expect(posts).toEqual([]);
 });

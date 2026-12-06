@@ -4,13 +4,20 @@ import type { ListRemoval } from '../domain/listRemoval';
 import type { ListRemovalControls, useListRemoval } from './game/useListRemoval';
 import './list-removal.css';
 
+const labels = { item: '物品', contact: '联系人', npc: '人物' };
+const confirmations = {
+  item: '将删除该物品及其全部持有数量。',
+  contact: '将删除联系方式、私聊会话及未送达私聊消息，人物档案会保留。',
+  npc: '将删除人物档案、联系方式与私聊，历史原文和记忆文字会保留。撤回到删除前的回合可恢复。',
+};
+
 export function ListRemovalButton({ controls, kind, id, name, protection }: ListRemoval & {
   controls: ListRemovalControls; name: string; protection?: string;
 }) {
   const reason = protection ?? controls.blocked;
   const [showReason, setShowReason] = useState(false);
   return <button type="button" className="list-removal-button"
-    aria-label={`删除${kind === 'item' ? '物品' : '联系人'}：${name}`}
+    aria-label={`删除${labels[kind]}：${name}`}
     aria-disabled={reason ? true : undefined} aria-description={reason} title={reason}
     onBlur={() => setShowReason(false)}
     onClick={event => {
@@ -32,7 +39,7 @@ export function ListRemovalDialog({ removal }: { removal: ReturnType<typeof useL
   const { target, opener } = selection;
   return <Dialog title={`删除「${target.name}」？`} small feedback="warn" seal="删" mobileVariant="confirm"
     closeDisabled={pending} onClose={cancel} returnFocus={() => opener.isConnected ? opener : null}>
-    <p>{target.kind === 'item' ? '将删除该物品及其全部持有数量。' : '将删除联系方式、私聊会话及未送达私聊消息，人物档案会保留。'}</p>
+    <p>{confirmations[target.kind]}</p>
     {error && <p role="alert">{error}</p>}
     <div className="feedback-actions">
       <button type="button" disabled={pending} onClick={cancel}>取消</button>

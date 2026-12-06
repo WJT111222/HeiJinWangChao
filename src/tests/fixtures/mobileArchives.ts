@@ -8,7 +8,7 @@ export function mobileArchivesState(extra=0) {
  const id=(value:string)=>`ui5-${value}`;
  for(const table of [assets.items,assets.economy.incomes,assets.economy.debts,assets.economy.properties,assets.economy.vehicles,assets.economy.otherAssets])for(const [key,record] of Object.entries(table)){delete (table as Record<string,unknown>)[key];record.id=id(key);(table as Record<string,unknown>)[record.id]=record;}
  for(const item of Object.values(assets.items))if(item.ownerRef?.kind==='npc')item.ownerRef.id='npc-a';
- for(const asset of [...Object.values(assets.economy.properties),...Object.values(assets.economy.vehicles),...Object.values(assets.economy.otherAssets)])if(asset.ownerRef.kind==='npc')asset.ownerRef.id='npc-a';
+ for(const asset of [...Object.values(assets.economy.properties),...Object.values(assets.economy.vehicles),...Object.values(assets.economy.otherAssets)])if(asset.ownerRef?.kind==='npc')asset.ownerRef.id='npc-a';
  for(const debt of Object.values(assets.economy.debts))debt.collateralAssetIds=debt.collateralAssetIds.map(id);
  for(const asset of Object.values(assets.economy.properties))if(asset.mortgageDebtId)asset.mortgageDebtId=id(asset.mortgageDebtId);
  state.items=assets.items;state.economy=assets.economy;

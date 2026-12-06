@@ -21,13 +21,18 @@ export const MomentPublishInput = post.extend({ momentId: IdSchema, npcId: IdSch
 export const MomentLikeInput = z.strictObject(reaction);
 export const MomentCommentInput = z.strictObject({ ...reaction, text: MomentCommentText, replyToCommentId: IdSchema.optional() });
 const Comment = MomentCommentInput.omit({ momentId: true });
+const FormerComment = Comment.omit({ npcId: true }).extend({ formerName: TextSchema });
+const StoredComment = z.union([Comment, FormerComment]);
 const PlayerComment = z.strictObject({ id: IdSchema, text: MomentCommentText, at: GameTimeSchema });
 const Moment = post.extend({
   id: IdSchema,
-  author: z.strictObject({ kind: z.enum(['npc', 'protagonist']), id: IdSchema }),
+  author: z.union([
+    z.strictObject({ kind: z.enum(['npc', 'protagonist']), id: IdSchema }),
+    z.strictObject({ kind: z.literal('formerNpc'), name: TextSchema }),
+  ]),
   related: z.boolean().optional(),
   npcLikes: IdsSchema.max(likeLimit),
-  npcComments: Comment.array().max(commentLimit),
+  npcComments: StoredComment.array().max(commentLimit),
   playerLiked: z.boolean().optional(),
   playerComments: PlayerComment.array().max(commentLimit).optional(),
 });
@@ -47,12 +52,13 @@ type MomentCommand =
 export function validMoments({ phone, npc, protagonist, worldClock }: Pick<GameState, 'phone' | 'npc' | 'protagonist' | 'worldClock'>) {
   const moments = phone.moments ?? [];
   return new Set(moments.map(post => post.id)).size === moments.length && moments.every(post =>
-    (post.author.kind === 'npc' ? Object.hasOwn(npc, post.author.id) && !isProtagonistOnly(npc[post.author.id]) : post.author.id === protagonist.id) &&
+    (post.author.kind === 'formerNpc' || (post.author.kind === 'npc'
+      ? Object.hasOwn(npc, post.author.id) && !isProtagonistOnly(npc[post.author.id]) : post.author.id === protagonist.id)) &&
     Date.parse(post.at) <= Date.parse(worldClock) &&
     post.npcLikes.every(id => Object.hasOwn(npc, id) && !isProtagonistOnly(npc[id])) &&
     (post.playerComments ?? []).every(row => Date.parse(row.at) >= Date.parse(post.at) && Date.parse(row.at) <= Date.parse(worldClock)) &&
     new Set(post.playerComments?.map(row => row.id)).size === (post.playerComments?.length ?? 0) &&
-    post.npcComments.every(comment => Object.hasOwn(npc, comment.npcId) && !isProtagonistOnly(npc[comment.npcId]) &&
+    post.npcComments.every(comment => (!('npcId' in comment) || Object.hasOwn(npc, comment.npcId) && !isProtagonistOnly(npc[comment.npcId])) &&
       Date.parse(comment.at) >= Date.parse(post.at) && Date.parse(comment.at) <= Date.parse(worldClock) &&
       (!comment.replyToCommentId || post.playerComments?.some(row => row.id === comment.replyToCommentId && Date.parse(row.at) <= Date.parse(comment.at)))),
   );

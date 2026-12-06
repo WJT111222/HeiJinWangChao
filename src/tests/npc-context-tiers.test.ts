@@ -43,7 +43,7 @@ it.each(['story','variables','world'] as const)('%s真实messages：四级唯一
  expect(compact.usualLocations).toEqual([{locationId:'chongqing',role:'home',knownToProtagonist:false}]);
  expect(record(record(c.SAVE_STATE).memories).npcSummaries).toEqual(a.state.memories.npcSummaries);
  if(stage==='story')expect(c.SCENE_NPC_IDS).toEqual(Object.values(a.state.npc).filter(n=>n.onScene).map(n=>n.id));
- if(stage==='world'){expect(record(c.OFFSCREEN_STATE)).not.toHaveProperty('npc');expect(array(record(c.OFFSCREEN_STATE).npcIds).every(id=>typeof id==='string')).toBe(true);expect(record(c.OFFSCREEN_STATE).tasks).toEqual(Object.values(a.state.tasks).filter(t=>t.actorRef.kind==='organization'||t.actorRef.kind==='npc'&&!a.state.npc[t.actorRef.id]?.onScene));}
+ if(stage==='world'){expect(record(c.OFFSCREEN_STATE)).not.toHaveProperty('npc');expect(array(record(c.OFFSCREEN_STATE).npcIds).every(id=>typeof id==='string')).toBe(true);expect(record(c.OFFSCREEN_STATE).tasks).toEqual(Object.values(a.state.tasks).filter(t=>t.actorRef?.kind==='organization'||t.actorRef?.kind==='npc'&&!a.state.npc[t.actorRef.id]?.onScene));}
  const measured=inspectBudget(prompt.messages);expect(measured.reconciliation.characters).toBe(0);expect(measured.reconciliation.bytes).toBe(0);
  expect(measured.duplicates.filter(d=>d.identity.startsWith('npc:')||d.identity.startsWith('memory:')&&!d.identity.startsWith('memory:layered:'))).toEqual([]);
  // Only compose is read-only; the synthetic private profile was intentionally assigned above.

@@ -1,3 +1,4 @@
+import { WorldTaskSchema } from '../domain/events/schema';
 import { sceneWorldSettings as defaultSettings, sceneWorldDraft as createTurnDraft } from './fixtures/stageScope';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
@@ -68,7 +69,7 @@ async function repoFor(a:{state:ReturnType<typeof formalState>;draft:TurnDraft})
   await repo.saveDraft(createTurnDraft('save-a',0,'previous','opening',''),null);
   const prior=await completeDraft(repo,{variables:{commands:[],rejectedSuggestions:[],unresolved:[]},world:worldResult()});
   const committed=await repo.commitTurn(submission(prior,''));
-  const commands:DomainCommand[]=[...Object.values(a.state.tasks).map(task=>({type:'SaveTask' as const,commandId:`seed-task:${task.id}`,task,evidence:'测试夹具中的既有正式任务'})),
+  const commands:DomainCommand[]=[...Object.values(a.state.tasks).map(task=>({type:'SaveTask' as const,commandId:`seed-task:${task.id}`,task:WorldTaskSchema.parse(task),evidence:'测试夹具中的既有正式任务'})),
     ...Object.values(a.state.events).map(event=>({type:'SaveEvent' as const,commandId:`seed-event:${event.id}`,event,evidence:'测试夹具中的既有正式事件'}))];
   await repo.save('save-a',committed.state.revision,'seed-domain',commands);
   await repo.deleteDraft('save-a',committed.draft.draftRevision);
@@ -137,7 +138,7 @@ function dependencies(kind:'task'|'event') {
   const draft=rerollStory(createTurnDraft(state.saveId,state.revision,'current','regular','继续等候'),{turnKind:'regular',narrative:'林舟在办公室等候。',summary:'在办公室等候。',variableGuide:[]});
   const withVars=TurnDraftSchema.parse({...draft,variables:{storyRevision:1,candidateRevision:1,requestRevision:0,validation:'validated',result:{commands:[{type:'SetWorldClock',commandId:'clock',worldClock:end,evidence:'本回合时间'}],rejectedSuggestions:[],unresolved:[]}},stageStatus:{...draft.stageStatus,variables:'ready'}});
   const text='同事已经核对完材料并封存了清单。',at='2026-10-18T08:04:00+08:00';
-  const finish:DomainCommand=kind==='task'?{type:'SaveTask',commandId:'finish-prep',task:{...state.tasks.prep,status:'completed',resolution:{at,outcome:'success',result:text,reason:'核对流程实际完成',sourceTurnId:draft.turnId,resultKnowledge:{facts:[text],reported:[],suspected:[]}}},
+  const finish:DomainCommand=kind==='task'?{type:'SaveTask',commandId:'finish-prep',task:{...WorldTaskSchema.parse(state.tasks.prep),status:'completed',resolution:{at,outcome:'success',result:text,reason:'核对流程实际完成',sourceTurnId:draft.turnId,resultKnowledge:{facts:[text],reported:[],suspected:[]}}},
     evidence:proof({sources:['task:prep','npc:npc-a'],at,fact:text,decision:{targetId:'prep',status:'completed',reason:'核对流程已经实际完成',result:text,conditionsSatisfied:true,continues:false,resultKnowledge:{facts:[text],reported:[],suspected:[]}}})}
     :{type:'SaveEvent',commandId:'finish-prep',event:{...state.events.prep,status:'resolved',resolvedAt:at,resolutionText:text},
       evidence:proof({sources:['event:prep','npc:npc-a'],at,fact:text,decision:{targetId:'prep',status:'resolved',reason:'清点流程已经实际完成',result:text,conditionsSatisfied:true,continues:false,resultKnowledge:{facts:[text],reported:[],suspected:[]}}})};

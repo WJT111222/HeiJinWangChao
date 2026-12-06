@@ -1,3 +1,4 @@
+import { WorldTaskSchema } from '../domain/events/schema';
 import { startStageAttempt } from '../domain/drafts';
 import { history } from './fixtures/historyRecord';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -164,7 +165,7 @@ describe('真实 Repository → 候选重验 → 单事务正式结算', () => {
     );
     const result = await repo.commitTurn(submission(stored));
     expect(Object.keys(result.state.events)).toEqual(['event-a']);
-    expect(result.state.tasks['task-a'].actorRef.id).toBe('npc-a');
+    expect(result.state.tasks['task-a'].actorRef?.id).toBe('npc-a');
     expect(result.state.timeline).toEqual([]);
     expect(JSON.stringify(result.state.journal)).not.toContain('内部候选线索');
     expect(JSON.stringify(result.state)).not.toContain('财务与物品经营变化尚无场外授权');
@@ -454,13 +455,13 @@ describe('最终重验与存储兼容', () => {
               fact: '同事已经完成预约。',
               outcome: '所有预约资料归档完毕。',
             }),
-            task: { ...state.tasks['task-a'], status: 'completed' },
+            task: { ...WorldTaskSchema.parse(state.tasks['task-a']), status: 'completed' },
           },
           {
             type: 'SaveTask',
             commandId: 'next',
             evidence: proof({ kind: 'planned' }),
-            task: { ...state.tasks['task-a'], id: 'task-b', goal: '新的任务' },
+            task: { ...WorldTaskSchema.parse(state.tasks['task-a']), id: 'task-b', goal: '新的任务' },
           },
         ],
       },
@@ -565,7 +566,7 @@ describe('最终重验与存储兼容', () => {
             type: 'SaveTask',
             commandId: 'stop',
             evidence,
-            task: { ...state.tasks.future, status: 'cancelled' },
+            task: { ...WorldTaskSchema.parse(state.tasks.future), status: 'cancelled' },
           },
         ],
       },
@@ -590,7 +591,7 @@ describe('最终重验与存储兼容', () => {
             type: 'SaveTask',
             commandId: 'done',
             evidence,
-            task: { ...state.tasks.appointment, status: 'completed' },
+            task: { ...WorldTaskSchema.parse(state.tasks.appointment), status: 'completed' },
           },
         ],
       },

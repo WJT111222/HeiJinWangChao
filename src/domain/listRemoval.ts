@@ -3,11 +3,12 @@ import { IdSchema, requireData } from './common';
 import type { TurnDraft } from './drafts';
 import { equippedItemIds } from './items/ownership';
 import { hasPhoneContact, importantContactRemovalMessage, isImportantContact } from './npc/contacts';
+import { detachNpcReferences } from './npc/removal';
 import { GameStateSchema, type GameState } from './state';
 import { participants, type PhoneOperation } from './phoneChat';
 import { awaitingPlayerAction } from './turnCommit';
 
-export const listRemoval = z.strictObject({ kind: z.enum(['item', 'contact']), id: IdSchema });
+export const listRemoval = z.strictObject({ kind: z.enum(['item', 'contact', 'npc']), id: IdSchema });
 export type ListRemoval = z.infer<typeof listRemoval>;
 
 export const equippedRemovalMessage = '请先卸下该物品';
@@ -26,6 +27,10 @@ export function pendingContactRemovalReason(pending: readonly PhoneOperation[], 
 export function removeListEntry(state: GameState, target: ListRemoval, draft?: TurnDraft): GameState {
   const next = GameStateSchema.parse(state);
   const { id, kind } = listRemoval.parse(target);
+  if (kind === 'npc') {
+    detachNpcReferences(next, id, draft);
+    return GameStateSchema.parse(next);
+  }
   if (kind === 'item') {
     const item = next.items[id];
     requireData(item?.ownerRef?.kind === 'protagonist' && item.ownerRef.id === next.protagonist.id,

@@ -232,7 +232,7 @@ export function afterSettlement(lib: ImageLibrary, before: GameState, s: GameSta
       if (p.ownerRef?.kind === 'protagonist' && before.items[p.id]?.ownerRef?.kind !== 'protagonist')
         add('item', p.id, 'object', 'item');
     for (const v of Object.values(s.economy.vehicles))
-      if (v.ownerRef.kind === 'protagonist' && before.economy.vehicles[v.id]?.ownerRef.kind !== 'protagonist')
+      if (v.ownerRef?.kind === 'protagonist' && before.economy.vehicles[v.id]?.ownerRef?.kind !== 'protagonist')
         add('vehicle', v.id, 'object', 'item');
   }
 }

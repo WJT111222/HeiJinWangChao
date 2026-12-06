@@ -26,7 +26,7 @@ import { NpcSchema } from '../../domain/npc/schema';
 import { conflictingSceneField, sceneEventWriteFields, stripVariableSceneWrites, worldForbiddenNpcChange, worldNormalizationNotes } from './worldSceneWrites';
 import { keepTaskIdentity, sameTaskInstant, sameTaskText } from './worldTaskIdentity';
 
-function sameActor(a: ActorRef, b: ActorRef) { return a.kind === b.kind && a.id === b.id; }
+function sameActor(a: ActorRef | undefined, b: ActorRef) { return a?.kind === b.kind && a.id === b.id; }
 function offscreen(state: GameState, ref: ActorRef) {
   return ref.kind === 'npc' ? Boolean(state.npc[ref.id] && !state.npc[ref.id].onScene)
     : ref.kind === 'organization' && Boolean(state.organizations[ref.id]);
@@ -113,8 +113,8 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
     (ref.kind === 'npc' ? worldNpcAllowed(base, draft, ref.id, original) : offscreen(base, ref))
     || (ref.kind === 'npc' && createdNpcs.has(ref.id) && !createdNpcs.get(ref.id)?.onScene)
     || (ref.kind === 'organization' && createdOrgs.has(ref.id));
-  const taskActorAllowed = (ref: ActorRef) => actorAllowed(ref) ||
-    (ref.kind === 'npc' && worldTaskNpcAllowed(base, draft, ref.id));
+  const taskActorAllowed = (ref?: ActorRef) => ref !== undefined && (actorAllowed(ref) ||
+    (ref.kind === 'npc' && worldTaskNpcAllowed(base, draft, ref.id)));
   const eventWrites = sceneEventWriteFields(state, draft);
   const causal = structuredClone(base);
   // Only structured ID dependencies are ordered. Evidence is a non-executing explanation.

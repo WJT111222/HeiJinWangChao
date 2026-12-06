@@ -11,6 +11,6 @@ export function organizationDynamics(view: PlayerView, id: string) {
   return {
     currentEvents: events.filter(e => !['resolved', 'cancelled'].includes(e.status)),
     endedEvents: events.filter(e => ['resolved', 'cancelled'].includes(e.status)),
-    tasks: view.tasks.filter(task => task.actorRef.kind === 'organization' && task.actorRef.id === id && ['planned','active','blocked'].includes(task.status)),
+    tasks: view.tasks.filter(task => task.actorRef?.kind === 'organization' && task.actorRef.id === id && ['planned','active','blocked'].includes(task.status)),
   };
 }

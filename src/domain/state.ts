@@ -16,7 +16,7 @@ import { NpcSchema, SpecialNpcSchema, DormantNpcProfileSchema, SpecialProfileSch
 import { ImportantItemSchema } from './items/schema';
 import { EconomySchema } from './economy/schema';
 import { OrganizationSchema, ProtagonistFactionSchema } from './organizations/schema';
-import { TimelineEntrySchema, StoredWorldEventSchema, WorldTaskSchema, RetiredEventSchema, EventInteractionSchema } from './events/schema';
+import { TimelineEntrySchema, StoredWorldEventSchema, StoredWorldTaskSchema, RetiredEventSchema, EventInteractionSchema } from './events/schema';
 import { eventById, validateEventLinks } from './events/lifecycle';
 import { MemoryStateSchema, npcKnowledgeKind } from './memories/schema';
 
@@ -60,7 +60,7 @@ export const SaveShape = {
   npc: entityTable(NpcSchema), items: entityTable(ImportantItemSchema), economy: EconomySchema,
   dormantNpcProfiles: entityTable(DormantNpcProfileSchema).optional(),
   organizations: entityTable(OrganizationSchema), locations: entityTable(LocationSchema),
-  events: entityTable(StoredWorldEventSchema), retiredEvents: entityTable(RetiredEventSchema), tasks: entityTable(WorldTaskSchema), memories: MemoryStateSchema,
+  events: entityTable(StoredWorldEventSchema), retiredEvents: entityTable(RetiredEventSchema), tasks: entityTable(StoredWorldTaskSchema), memories: MemoryStateSchema,
   harem: HaremSchema.optional(),
   timeline: z.array(TimelineEntrySchema),
   journal: z.array(z.strictObject({
@@ -136,7 +136,7 @@ export const GameStateSchema = z.strictObject(SaveShape).superRefine((s, ctx) =>
   }
   function validateSpecialProfile(profile: z.infer<typeof SpecialProfileSchema>, npcId: string, path: (string | number)[]) {
     for (const [index, id] of profile.offscreenTaskIds.entries())
-      check(s.tasks[id]?.actorRef.kind === 'npc' && s.tasks[id]?.actorRef.id === npcId,
+      check(s.tasks[id]?.actorRef?.kind === 'npc' && s.tasks[id].actorRef.id === npcId,
         'NPC 任务归属错误', [...path, 'offscreenTaskIds', index], 'actor_reference');
     for (const [index, relation] of (profile.relationshipNetwork ?? []).entries()) if (relation.npcId)
       check(relation.npcId !== npcId && Object.hasOwn(s.npc, relation.npcId),
@@ -163,7 +163,7 @@ export const GameStateSchema = z.strictObject(SaveShape).superRefine((s, ctx) =>
   }
   if (wear.currentVehicleAssetId) {
     const vehicle = s.economy.vehicles[wear.currentVehicleAssetId];
-    check(vehicle?.ownerRef.kind === 'protagonist' && vehicle?.ownerRef.id === s.protagonist.id, '载具引用归属错误');
+    check(vehicle?.ownerRef?.kind === 'protagonist' && vehicle.ownerRef.id === s.protagonist.id, '载具引用归属错误');
   }
   for (const item of Object.values(s.items)) {
     if (item.ownerRef) actor(item.ownerRef, ['items', item.id, 'ownerRef']);
@@ -171,7 +171,7 @@ export const GameStateSchema = z.strictObject(SaveShape).superRefine((s, ctx) =>
   }
   const assets = [...Object.values(s.economy.properties), ...Object.values(s.economy.vehicles), ...Object.values(s.economy.otherAssets)];
   for (const asset of assets) {
-    actor(asset.ownerRef);
+    if (asset.ownerRef) actor(asset.ownerRef);
     if ('locationId' in asset) location(asset.locationId);
     if (asset.kind === 'property' && asset.mortgageDebtId) check(Object.hasOwn(s.economy.debts, asset.mortgageDebtId), '房贷不存在');
   }
@@ -189,8 +189,8 @@ export const GameStateSchema = z.strictObject(SaveShape).superRefine((s, ctx) =>
       check(Object.hasOwn(s.npc, leader.npcId), '组织管理者不存在', ['organizations', org.id, 'leadership', index, 'npcId'], 'actor_reference');
     for (const [index, relation] of (org.relations ?? []).entries())
       check(relation.organizationId !== org.id && Object.hasOwn(s.organizations, relation.organizationId), '组织关系目标不存在或为自身', ['organizations', org.id, 'relations', index, 'organizationId'], 'actor_reference');
-    for (const id of org.currentTaskIds) check(s.tasks[id]?.actorRef.kind === 'organization'
-      && s.tasks[id]?.actorRef.id === org.id, '组织任务归属错误');
+    for (const id of org.currentTaskIds) check(s.tasks[id]?.actorRef?.kind === 'organization'
+      && s.tasks[id].actorRef.id === org.id, '组织任务归属错误');
     const departmentIds = new Set((org.departments ?? []).map(row => row.id));
     for (const [index, row] of (org.departments ?? []).entries()) if (row.headNpcId)
       check(Object.hasOwn(s.npc, row.headNpcId), '部门负责人不存在', ['organizations', org.id, 'departments', index, 'headNpcId'], 'actor_reference');
@@ -236,7 +236,8 @@ export const GameStateSchema = z.strictObject(SaveShape).superRefine((s, ctx) =>
   }
   for (const task of Object.values(s.tasks)) {
     const path = (field: string) => ['tasks', task.id, field];
-    actor(task.actorRef, path('actorRef')); location(task.locationId, path('locationId')); timeRange(task.startAt, task.dueAt, path('dueAt'));
+    if (task.actorRef) actor(task.actorRef, path('actorRef'));
+    location(task.locationId, path('locationId')); timeRange(task.startAt, task.dueAt, path('dueAt'));
     if (task.resolution) {
       check(['completed', 'cancelled'].includes(task.status), '未终结任务不能预存成果', path('resolution'), 'task_state');
       check((task.status === 'completed') === (task.resolution.outcome === 'success'), '成果与任务终态不符', [...path('resolution'), 'outcome'], 'task_state');
@@ -282,7 +283,8 @@ export const GameStateSchema = z.strictObject(SaveShape).superRefine((s, ctx) =>
     for (const id of event.predecessorEventIds ?? []) check(Boolean(eventById(s, id)), '事件前序来源不存在');
   }
   try { validateEventLinks(s); } catch { check(false,'事件承接来源无效或成环'); }
-  const memoryIds = [...Object.values(s.npc).flatMap(npc => npc.memories), ...s.memories.short, ...s.memories.medium, ...s.memories.long, ...Object.values(s.memories.npcSummaries).flat()].map(entry => entry.id);
+  const formerNpcMemories = (s.memories.formerNpcMemories ?? []).flatMap(archive => [...archive.memories, ...archive.summaries]);
+  const memoryIds = [...Object.values(s.npc).flatMap(npc => npc.memories), ...s.memories.short, ...s.memories.medium, ...s.memories.long, ...Object.values(s.memories.npcSummaries).flat(), ...formerNpcMemories].map(entry => entry.id);
   check(new Set(memoryIds).size === memoryIds.length, '记忆ID冲突，无法确定唯一原始来源', ['memories'], 'memory_id');
   for (const id of Object.keys(s.memories.npcSummaries)) check(Object.hasOwn(s.npc, id), '记忆所属 NPC 不存在');
   for (const [id, summaries] of Object.entries(s.memories.npcSummaries)) {
@@ -307,7 +309,7 @@ export const GameStateSchema = z.strictObject(SaveShape).superRefine((s, ctx) =>
       check(Date.parse(summary.createdAtGameTime) === Math.max(...selected.map((entry) => Date.parse(entry.createdAtGameTime))), '私人总结时间来源不符');
     }
   }
-  for (const memory of [...s.memories.short, ...s.memories.medium, ...s.memories.long, ...Object.values(s.memories.npcSummaries).flat()]) memory.affectedEntityRefs.forEach((ref) => actor(ref));
+  for (const memory of [...s.memories.short, ...s.memories.medium, ...s.memories.long, ...Object.values(s.memories.npcSummaries).flat(), ...formerNpcMemories]) memory.affectedEntityRefs.forEach((ref) => actor(ref));
   check(new Set(s.journal.map((entry) => entry.turnId)).size === s.journal.length, '回合原文重复');
   check(s.turnNumber === s.journal.length, '已提交回合数与永久原文数量不一致');
   check(!s.openingCityProfile || isCustomCityId(s.openingCityId), '自定义开局城市资料缺少城市身份', ['openingCityProfile']);
