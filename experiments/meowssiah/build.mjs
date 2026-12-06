@@ -10,6 +10,7 @@ export function oracleAssets() {
     'worker.mjs': read('worker.mjs'), 'COPYING': read('../spreset/COPYING'),
     'SOURCES.json': read('SOURCES.json'), 'AUTHOR.txt': read('../../docs/tavernhelper-compat/meowssiah/AUTHOR.txt'),
     'build.mjs': read('build.mjs'),
+    'Meowssiah-2.1.9-3.json': read('../../src/presets/meowssiah/v2.1.9-3.json'),
   };
   return { ...Object.fromEntries(Object.entries(source).map(([k,v]) => ['source/' + k, v])),
     'sandbox.html': sandboxFromSources(source) };

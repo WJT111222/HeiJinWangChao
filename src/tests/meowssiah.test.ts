@@ -3,10 +3,12 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { canResumeWriting, captureStoryWriting, resolveStoryPreset } from '../presets/library';
 import { defaultSettings } from '../ui/settings/model';
-import { defaults, menu } from '../presets/meowssiah/config';
-import { oracleDefinition as definition } from '../presets/meowssiah/definition';
+import { defaults, menu, oracleEdits } from '../presets/meowssiah/config';
+import { oracleDefinition as definition, previousOracleVersion, legacyOracleVersion } from '../presets/meowssiah/definition';
 import { readLiteraryResponse } from '../presets/spreset/readLiteraryResponse';
 import { assemblePreset } from '../presets/messages';
+import { presetMacros } from '../presets/macros';
+import { scriptOrder } from '../presets/scriptOrder';
 import { composePrompt } from '../prompts/composer';
 import { orderResponse, orderSamples } from './fixtures/toolOrder';
 import { SaveRepository } from '../services/storage/saveRepository';
@@ -28,6 +30,40 @@ describe('神域文学配置、权利清单与处理器', () => {
     expect(definition.version).toContain(
       createHash('sha256').update(Object.values(manifest.localFiles).join('')).digest('hex'),
     );
+  });
+  it('2.1.9-3 原件保留，游戏适配只接管四个输出条目', async () => {
+    const raw = await readFile(new URL('../presets/meowssiah/v2.1.9-3.json', import.meta.url));
+    const original = JSON.parse(raw.toString('utf8'));
+    const pack = await resolveStoryPreset({ definition });
+    expect(createHash('sha256').update(raw).digest('hex')).toBe('1158d862e2dfbfd0a045ff48f1187fa70ac5f8eb4f9d1bc203a661984bcc4f42');
+    const sourceIds = new Set(original.prompt_order.find((table: { character_id: number }) => table.character_id === 100001)
+      .order.map((row: { identifier: string }) => row.identifier));
+    const retained = pack.entries.filter(entry => sourceIds.has(entry.identifier));
+    expect(retained).toHaveLength(50);
+    expect(pack.entries).toHaveLength(52);
+    expect(pack.data.extensions?.regex_scripts).toHaveLength(8);
+    expect(scriptOrder(pack.scripts)).toHaveLength(2);
+    expect(scriptOrder(pack.scripts).every(script => !script.enabled)).toBe(true);
+    for (const [index, script] of pack.scripts.entries())
+      expect(script.content).toBe(original.extensions.tavern_helper.scripts[index].content);
+  });
+  it.each([previousOracleVersion, legacyOracleVersion])('旧版方案 %s 保留玩家改写', version => {
+    const edited = oracleEdits({
+      version,
+      entries: { 'catgod-direction': { content: '保留玩家自定义创作要求' } },
+      scripts: {},
+      sampling: { top_p: 0.71 },
+    });
+    expect(edited).toMatchObject({
+      version: definition.version,
+      entries: { 'catgod-direction': { content: '保留玩家自定义创作要求' } },
+      sampling: { top_p: 0.71 },
+    });
+  });
+  it('原版行动引用宏读取本轮真实玩家输入', () => {
+    const macros = presetMacros('林舟', '沈宁', () => 0, '翻开账册');
+    expect(macros.expand('{{lastUserMessage}} {{trim}}')).toBe('翻开账册 ');
+    expect([...macros.unknown]).toEqual([]);
   });
   it('等效配置、关闭条目的改写、有效采样、提示词和互斥', async () => {
     const pack = await resolveStoryPreset({ definition }),
@@ -66,6 +102,7 @@ describe('神域文学配置、权利清单与处理器', () => {
     ]);
     expect(materials.history[0].content).toContain('旧附注');
     expect(first.unknownMacros).toEqual([]);
+    expect(first.messages.map(message => message.content).join('\n')).not.toMatch(/\{\{(?:trim|lastUserMessage)\}\}/iu);
   });
   it.each(['exploration', 'adventure'] as const)('%s 的三个变量阶段不受猫神选择或纸条内容影响', async kind => {
     for (const mode of ['opening', 'regular'] as const) {

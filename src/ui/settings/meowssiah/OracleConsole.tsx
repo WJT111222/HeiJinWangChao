@@ -5,7 +5,7 @@ import { useDesktopFeedback } from '../../Feedback';
 import { Dialog } from '../../Dialog';
 import { oracleDefinition, oracleId } from '../../../presets/meowssiah/definition';
 import { checkOracle, defaults, directionId, menu, oracleEdits } from '../../../presets/meowssiah/config';
-import { loadPreset, type LoadedPreset, type PackageOverride } from '../../../presets/package';
+import { applyPresetOverrides, type LoadedPreset, type PackageOverride } from '../../../presets/package';
 import { readEditorOverride, storeEditorOverride } from '../../../presets/tavern/hostState';
 import { resolveStoryPreset } from '../../../presets/library';
 import { samplingFields } from '../../../presets/peintureSettings';
@@ -72,11 +72,11 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
   }, []);
   function apply(next: PackageOverride) {
     if (!pack) return;
-    checkOracle(loadPreset(pack.raw, oracleDefinition, oracleEdits(next)));
+    checkOracle(applyPresetOverrides(pack, oracleEdits(next)));
     edit(next);
     notify('');
   }
-  const effective = pack && loadPreset(pack.raw, oracleDefinition, edits);
+  const effective = pack && applyPresetOverrides(pack, edits);
   const entry = (id: string) => effective?.entries.find((e) => e.identifier === id);
   function setEntry(id: string, value: { enabled?: boolean; content?: string }) {
     const entries = { ...edits.entries };
@@ -90,7 +90,7 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
   async function save() {
     try {
       if (!pack) return;
-      checkOracle(loadPreset(pack.raw, oracleDefinition, oracleEdits(edits)));
+      checkOracle(applyPresetOverrides(pack, oracleEdits(edits)));
       const store = () => storeEditorOverride(oracleId, base, edits);
       if (navigator.locks) await navigator.locks.request('heijin.story-presets.mode', store);
       else store();
@@ -209,6 +209,7 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
           <label>
             自定义创作要求
             <textarea
+              disabled={!pack}
               value={entry(directionId)?.content ?? ''}
               onChange={(e) => setEntry(directionId, { content: e.target.value })}
             />
@@ -318,10 +319,10 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
       <details className="oracle-credits">
         <summary>SoliUmbra · 来源及许可</summary>
         <p>
-          3.0-Preview-01 · 301。下载四份 .mjs 源码，使用 Node 24 执行 <code>node build.mjs --standalone</code>{' '}
+          2.1.9-3。下载四份 .mjs 源码，使用 Node 24 执行 <code>node build.mjs --standalone</code>{' '}
           可重建本版隔离处理器。
         </p>
-        {['AUTHOR.txt', 'COPYING', 'SOURCES.json', 'frame.mjs', 'pipeline.mjs', 'worker.mjs', 'build.mjs'].map(
+        {['AUTHOR.txt', 'COPYING', 'SOURCES.json', 'Meowssiah-2.1.9-3.json', 'frame.mjs', 'pipeline.mjs', 'worker.mjs', 'build.mjs'].map(
           (name) => (
             <a key={name} href={'/literature/meowssiah/source/' + name} download={name}>
               {name}

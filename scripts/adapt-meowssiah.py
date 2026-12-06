@@ -8,7 +8,7 @@ parser.add_argument("original", type=pathlib.Path)
 raw = parser.parse_args().original.read_bytes()
 if (
     hashlib.sha256(raw).hexdigest()
-    != "81c74429031e005fec1d0ea0a2cb7b4c35e3a055c3ce2ad4a7f3cf9c2fdf57f0"
+    != "1158d862e2dfbfd0a045ff48f1187fa70ac5f8eb4f9d1bc203a661984bcc4f42"
 ):
     raise SystemExit("原件 SHA-256 不匹配")
 d = json.loads(raw)
@@ -16,6 +16,12 @@ s = d["extensions"]["SPreset"]
 order = d["prompt_order"][1]["order"]
 rows = {r["identifier"]: r["enabled"] for r in order}
 slots = "worldInfoBefore personaDescription charDescription charPersonality scenario worldInfoAfter dialogueExamples chatHistory".split()
+output_ids = {
+    "f65144f0-d39e-43e6-84e7-5c1d78a1a23d",
+    "3867af9e-9bad-4fdf-9ef8-83ca07d8c68e",
+    "046af93d-0c63-4561-b0b2-052cd265fecd",
+    "cb34b310-4802-4f79-8456-85e70aa55721",
+}
 prompts = []
 menu = []
 audit = []
@@ -24,54 +30,24 @@ for p in d["prompts"]:
     n = p["name"]
     raw = p.get("content", "")
     t = raw
-    reason = "停用 · 酒馆控制标记、合成对话或重复协议"
-    keep = False
+    reason = "保留原版条目"
+    keep = i in rows and i not in output_ids
     m = re.match(r"^<<<\|catgodml\|(menu|radio):([^:]+):(.+?)>>>\s*", raw)
     if i in slots:
         keep = True
         t = ""
         reason = "王朝材料槽或正式历史"
-    elif n == "用户角色":
-        keep = True
-        t = "|用户：{{user}}|"
-        reason = "保留真实玩家名字宏；移除编辑说明"
-    elif i == "main":
-        reason = "署名与原声明移至许可文件"
-    elif i == "version_info":
-        reason = "版本清单"
-    elif i == "SPresetSettings":
-        reason = "内联处理器镜像，仅校对"
-    elif i == "enhanceDefinitions":
-        reason = "停用原对话；单独标识 SoliUmbra 文学创作者，游戏规则继续生效"
-    elif i == "catgod-macro-tutorial-doc":
-        reason = "作者教程，不发送"
-    elif i == "catgod-deepthink-steps-base":
-        reason = "停用 · 原包的显式思考模拟"
-    elif m and n == "📏猫猫留言~":
-        keep = True
-        t = "你可以在 soliumbra_reply 的可选 comment 字段里放点想对玩家说的话，或分享对剧情的想法。"
-        reason = "保留可选作者留言；独立 comment 字段在模型原文中以纯文本阅读"
-        menu.append(
-            dict(id=i, kind=m[1], group="猫猫留言", label="📏猫猫悄悄话", name=n)
-        )
-    elif m and m[2] != "输出格式模块":
-        keep = True
+    elif i in output_ids:
+        reason = "王朝正文和行动选项协议接管"
+    elif i not in rows:
+        reason = "原件未排入正文顺序表，保留于原件资源"
+    elif m:
         t = t[m.end() :]
-        reason = "原版文学条目，菜单指令由宿主读取"
-        if i == "eb65ec28-14a7-401c-887a-e6e22c3295c9":
-            t = "在剧情发生处穿插角色的内心活动，以独立的纯文本段落呈现，例如「林舟心想：……」。遵守当前视角和人物知情边界。"
-            reason = "保留原位角色内心话，以阅读器支持的纯文本段落呈现"
+        reason = "保留原版正文，菜单指令由宿主读取"
         menu.append(dict(id=i, kind=m[1], group=m[2], label=m[3], name=n))
-    elif n == "⚙️防全知（带思维链）":
-        t = t.split("<<<")[0].strip()
-        keep = True
-        reason = "保留认知边界，移除注册思考步骤"
-    elif n.startswith("----"):
-        reason = "归入控制台分组，省略模拟角色对话"
-    elif n.startswith("📏") or "留言" in n:
-        reason = "复用王朝标签、行动选项及记忆；不创建额外业务字段"
     if keep:
-        t = re.sub(r"\{\{//.*?\}\}", "", t, flags=re.S).strip()
+        t = re.sub(r"<<<\|\s*catgodml\s*\|[^>]*>>>", "", t, flags=re.I)
+        t = t.strip()
         prompts.append(
             {
                 k: v
@@ -113,8 +89,10 @@ menu.sort(
 )
 reg = d["extensions"]["regex_scripts"]
 assert reg == s["RegexBinding"]["regexes"], "两份正则绑定已分叉，需重新审查"
-# Two history rules operate solely on the derived assistant messages. The third summary rule belongs to the ST summary-only history.
-rules = [reg[i] for i in (0, 5)]
+# Keep every authored rule in the adapted resource. The existing host applies
+# prompt-only rules 0 and 5 to derived assistant history; rule 7 belongs to the
+# original summary channel and remains available in the unmodified source.
+rules = [dict(rule, disabled=i == 7 or rule["disabled"]) for i, rule in enumerate(reg)]
 prompts.append({"identifier": "catgod-direction", "role": "user", "content": ""})
 res = {
     k: d[k] for k in ("temperature", "top_p", "presence_penalty", "frequency_penalty")
@@ -128,7 +106,14 @@ res = {
             + [{"identifier": "catgod-direction", "enabled": True}],
         }
     ],
-    "extensions": {"regex_scripts": rules},
+    "extensions": {
+        **d["extensions"],
+        "regex_scripts": rules,
+        "tavern_helper": {
+            **d["extensions"]["tavern_helper"],
+            "scripts": [dict(script, enabled=False) for script in d["extensions"]["tavern_helper"]["scripts"]],
+        },
+    },
 }
 
 
@@ -148,9 +133,9 @@ pathlib.Path("docs/tavernhelper-compat/meowssiah/AUTHOR.txt").write_text(
     + "\n"
 )
 doc = [
-    "# 原件逐项审计",
+    "# 原件条目映射",
     "",
-    "Meowssiah-2.1.7.json · SHA-256 81c74429031e005fec1d0ea0a2cb7b4c35e3a055c3ce2ad4a7f3cf9c2fdf57f0。100001 表含 54 条；原件其余两条未排入该顺序表。下列摘要按 UTF-8 原文计算。",
+    "Meowssiah-2.1.9-3.json · SHA-256 1158d862e2dfbfd0a045ff48f1187fa70ac5f8eb4f9d1bc203a661984bcc4f42。100001 表含 54 条；原件其余两条未排入该顺序表。下列摘要按 UTF-8 原文计算。",
     "",
     "| 标识 | 名称 | 出厂启用 | 处理 | SHA-256 前 16 位 |",
     "|---|---|---|---|---|",
@@ -202,8 +187,8 @@ edition = hashlib.sha256("".join(manifest["localFiles"].values()).encode()).hexd
 definition = pathlib.Path("src/presets/meowssiah/definition.ts")
 definition.write_text(
     re.sub(
-        r"3\.0-Preview-01\.301-[a-f0-9]{64}",
-        "3.0-Preview-01.301-" + edition,
+        r"(?:3\.0-Preview-01\.301|2\.1\.9-3)-[a-f0-9]{64}",
+        "2.1.9-3-" + edition,
         definition.read_text(), count=1,
     )
 )
