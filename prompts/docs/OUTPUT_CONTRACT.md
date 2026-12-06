@@ -219,3 +219,7 @@ UpdateNpc新增phoneContact/usualLocations、特殊人物detailedBackground/habi
 普通回合的场外与网络阶段可通过 `worldCommands` 提交零到五条 `SeedTopic`，参考 `TIME_WINDOW` 的游戏时间跨度决定数量。每条提供公开标题、概要、是否与主角有关、过期时间和可选来源事件 ID。热榜只展示关联现存主事件的有效公开种子。场外阶段根据剧情判断信息是否已经公开；主角私下获知的详情不能据此登榜。同一主事件只展示最新公开种子的标题与概要。开局和回顾往事不加载此命令。帖子、评论与楼中楼在玩家打开话题时按需展开，或由玩家手动刷新另生成一批，两者均存入本机缓存。
 
 **朋友圈**：在场外与网络阶段的 `worldCommands` 中，`PublishMoment` 发布动态，`LikeMoment` 添加 NPC 点赞，`CommentMoment` 写入 NPC 评论。按本回合游戏时间窗口执行，引用不存在或越界的单条命令按部分结算隔离。开关关闭或回顾往事时不提供这三条命令。
+
+## 已登记资产的估值与经营说明
+
+`set economy.properties[id].valuation`、`economy.vehicles[id].valuation` 与 `economy.otherAssets[id].valuation` 将 {estimatedValue,statusText} 编译为 UpdateAssetValuation。只在主角与现场阶段更新主角已有资产的整数分估值与说明。收益写入说明，实际到账继续使用 ReceiveIncome。
