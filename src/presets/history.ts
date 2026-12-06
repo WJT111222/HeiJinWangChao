@@ -1,7 +1,7 @@
 import type { LoadedPreset } from './package';
 import type { AiMessage } from '../services/ai/protocols';
 
-type HistoryTransform = (messages: AiMessage[], parallel: boolean) => AiMessage[];
+type HistoryTransform = (messages: AiMessage[], preset: LoadedPreset) => AiMessage[];
 const transforms = new Map<string, HistoryTransform>();
 export function setHistoryTransform(id: string, transform?: HistoryTransform) {
   if (transform) transforms.set(id, transform);
@@ -32,8 +32,7 @@ function trimExtraThinking(content: string) {
 export function historyForSending(messages: AiMessage[], preset: LoadedPreset): AiMessage[] {
   // A preset may project continuity into the outgoing copy. Saved journal pages stay untouched.
   const transform = transforms.get(preset.definition.id);
-  const outbound = transform ? transform(structuredClone(messages),
-    preset.entries.some(entry => entry.identifier === 'wave-extra-parallel' && entry.enabled)) : messages;
+  const outbound = transform ? transform(structuredClone(messages), preset) : messages;
   const rules = (preset.data.extensions?.regex_scripts ?? [])
     .filter((rule) => !rule.disabled && rule.promptOnly && rule.placement.includes(2))
     .map((rule) => {

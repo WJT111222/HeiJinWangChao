@@ -24,7 +24,7 @@ export function PeintureSchemes({ preset, edits, change }: {
   const [name, setName] = useState('');
   const [preview, setPreview] = useState<PeintureScheme>();
   const [notice, setNotice] = useState('');
-  const version = preset.definition.id === 'peinture-1203' ? '1203' : preset.definition.id === 'peinture-1124' ? '1124' : '1118';
+  const version = preset.definition.id.replace(/^peinture-/, '');
   const storageKey = 'heijin.peinture-' + version + '.schemes';
   let schemes: PeintureScheme[];
   try { schemes = savedSchemes(storageKey); }

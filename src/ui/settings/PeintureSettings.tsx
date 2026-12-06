@@ -12,6 +12,7 @@ import {
   editFixedLength,
   editFixedLengthText,
   editOutput,
+  editorProfile,
   emptyOverride,
   enabled,
   fixedLengthId,
@@ -31,7 +32,6 @@ import {
 import { estimateTokens } from '../../prompts/statistics';
 import { presetMacros } from '../../presets/macros';
 import { PeintureSchemes } from './PeintureSchemes';
-import { editShieldMode, shieldMode, type ShieldMode } from '../../presets/wave1203/settings';
 import { TideAppearance, TideMark, useTideAppearance } from './PeintureAppearance';
 import { ScriptStatusRows } from './TavernAssistant';
 import './peinture-settings.css';
@@ -104,8 +104,8 @@ function PeintureLength({ preset, edit, ids, label, change }: {
 }
 
 export default function PeintureSettings({ close, definition, state, showClock = false }: { close(): void; state?: GameState; showClock?: boolean; definition: (typeof builtInPresets)[number] }) {
-  const wave1203 = definition.id === 'peinture-1203';
-  const anime = definition.id === 'peinture-1124' || wave1203;
+  const editor = editorProfile(definition.id);
+  const anime = editor.themed;
   const themeKey = `heijin.${definition.id}.theme`;
   const controls = controlsFor(definition.id);
   const entrySection = new Map(controls.sections.flatMap(section => section.ids.map(id => [id, section.name] as const)));
@@ -273,12 +273,12 @@ export default function PeintureSettings({ close, definition, state, showClock =
   const sectionChanged = (ids: string[]) => ids.filter(entryChanged).length;
   const enabledCount = (ids: string[]) => ids.filter(enabledNow).length;
   const previousOutput = saved && outputPreferences(saved);
-  const shield = edit && wave1203 ? shieldMode(edit) : undefined;
-  const previousShield = saved && wave1203 ? shieldMode(saved) : undefined;
+  const extraMode = edit && editor.extra?.read(edit);
+  const previousExtraMode = saved && editor.extra?.read(saved);
   const samplingChanges = samplingFields.filter(({ key }) => samplingChanged(key)).length
     + Number(Boolean(prefs && previousOutput && prefs.mode !== previousOutput.mode))
     + Number(Boolean(prefs && previousOutput && prefs.unescape !== previousOutput.unescape))
-    + Number(Boolean(shield && previousShield && shield !== previousShield));
+    + Number(Boolean(extraMode && previousExtraMode && extraMode !== previousExtraMode));
   const allIds = controls.sections.flatMap(section => section.ids);
   const totalChanges = samplingChanges + sectionChanged(allIds);
   const delivery = deliveryModes.find(mode => mode.id === prefs?.mode);
@@ -318,7 +318,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
     return <section key={section.name} className="peinture-section">
       <header><h3>{section.name}</h3><span className="peinture-count">已启用 {enabledCount(section.ids)} / {section.ids.length}</span></header>
       {groups.map(group => {
-        if (group.name === lengthSection && !wave1203) return <PeintureLength key={group.name} preset={preset} edit={edit} ids={group.ids} label={label} change={change}/>;
+        if (group.name === lengthSection && editor.fixedLength) return <PeintureLength key={group.name} preset={preset} edit={edit} ids={group.ids} label={label} change={change}/>;
         const selected = group.ids.find(enabledNow);
         const locked = group.ids.every(id => lockedByWritingStyle(preset, edit, id));
         return <div className="peinture-choice-group" key={group.name} role="group" aria-label={group.name}>
@@ -343,7 +343,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
         {customIds.map(id => {
           const original = preset.entries.find(row => row.identifier === id)!.content;
           const content = edit.entries[id]?.content ?? original;
-          const slot = wave1203 ? undefined : customSlot(id, original, content);
+          const slot = editor.customSlots ? customSlot(id, original, content) : undefined;
           return <label key={id}>{label(id)}{slot ? '内容' : '（旧版自定义模板）'}
             <textarea rows={4} value={slot ? slot.value : content} onChange={event => change({
               ...edit, entries: { ...edit.entries, [id]: {
@@ -360,7 +360,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
         </select></label>
         {section.ids.includes(editingEntry) && <label>条目正文<textarea aria-label="条目正文" rows={6}
           value={edit.entries[editingEntry]?.content ?? preset.entries.find(row => row.identifier === editingEntry)?.content ?? ''}
-          onChange={event => change(!wave1203 && editingEntry === fixedLengthId ? editFixedLengthText(preset, edit, event.target.value)
+          onChange={event => change(editor.fixedLength && editingEntry === fixedLengthId ? editFixedLengthText(preset, edit, event.target.value)
             : { ...edit, entries: { ...edit.entries, [editingEntry]: { ...edit.entries[editingEntry], content: event.target.value } } })}/></label>}
       </details>}
     </section>;
@@ -429,10 +429,9 @@ export default function PeintureSettings({ close, definition, state, showClock =
               </div>
               <ToggleCard label="还原额外转义" checked={prefs.unescape} modified={prefs.unescape !== previousOutput?.unescape}
                 onChange={unescape => change(editOutput(edit, { ...prefs, unescape }))}/>
-              {wave1203 && shield && <><h4>浪潮护盾</h4><div className="peinture-delivery" role="group" aria-label="浪潮护盾模式">
-                {([['deep', '全量防路由'], ['standard', '只混淆头部'], ['off', '关闭混淆']] as [ShieldMode, string][])
-                  .map(([mode, label]) => <button key={mode} type="button" aria-pressed={shield === mode}
-                    onClick={() => change(editShieldMode(edit, mode))}>{label}</button>)}
+              {editor.extra && extraMode && <><h4>{editor.extra.title}</h4><div className="peinture-delivery" role="group" aria-label={editor.extra.label}>
+                {editor.extra.modes.map(mode => <button key={mode.id} type="button" aria-pressed={extraMode === mode.id}
+                  onClick={() => change(editor.extra!.edit(edit, mode.id))}>{mode.label}</button>)}
               </div></>}
             </section> : preset && edit && sectionName === '我的方案' ? <PeintureSchemes preset={preset} edits={edit} change={change}/>
               : anime && sectionName === '潮汐外观' ? <TideAppearance appearance={appearance} theme={theme}/>

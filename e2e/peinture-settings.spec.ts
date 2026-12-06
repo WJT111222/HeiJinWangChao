@@ -194,6 +194,7 @@ async function prepare(page: Page, protocol: Protocol, stream: boolean, active: 
 }
 async function generate(page: Page, id = 'peinture-smoke', expected = '船靠岸了，林舟沿着石阶往上走。', button = '生成开局正文') {
   await page.goto('/#game/' + id);
+  await page.locator('.game-layout').waitFor({ state: 'visible' });
   await openGameTools(page);
   await page.getByRole('button', { name: button, exact: true }).click();
   await expect
@@ -1405,6 +1406,19 @@ test('浪潮 1203 独立编辑并保存预设格式正文', { tag: '@core' }, as
   expect(body.tools.map(tool => tool.function.name)).toEqual(expect.arrayContaining(['wave_context_reference', toolName]));
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.story-presets.v1')!).packages['peinture-1203']
     .scriptVariables['86ab574f-a083-4590-944d-88e90585034f']['wave_gemini_shield_config_v35'].mode)).toBe('standard');
+});
+
+test('浪潮 1203 流式心声之后继续成文，关闭的行动选项不进入正文', { tag: '@core' }, async ({ page }) => {
+  await prepare(page, 'openai', true, 'peinture-1203');
+  const narrative = '船靠岸了。<wave_mind>她想起昨日的约定。</wave_mind>林舟沿着石阶继续往上走。';
+  const reply = '<wave_plan>提纲</wave_plan><content>' + narrative + '</content>'
+    + '<wave_summary>林舟上岸</wave_summary><变量规划>[]</变量规划>'
+    + '<行动选项>错误的王朝选项</行动选项><wave_options>错误的预设选项</wave_options>未归类尾部';
+  await page.route('https://peinture.mock.invalid/**', route => route.fulfill(upstream('openai', true, reply)));
+  await generate(page, 'peinture-smoke', narrative);
+  await expect(page.locator('details.wave1203-appendix')).toContainText('她想起昨日的约定。');
+  await expect(page.getByText('错误的王朝选项')).toHaveCount(0);
+  await expect(page.getByText('错误的预设选项')).toHaveCount(0);
 });
 
 test('浪潮 1203 历史附页只从出站副本移除', { tag: '@core' }, async ({ page }) => {
