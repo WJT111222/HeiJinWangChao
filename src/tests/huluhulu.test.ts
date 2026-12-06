@@ -47,7 +47,7 @@ it('编辑预设覆盖项时复用已解析资源，原件和其他条目保持�
   } finally { parse.mockRestore(); }
 });
 
-it('V11 预设来源日志升级至 V12；旧版按未来版本保护而非严格字段损坏处理', () => {
+it('V11 预设来源日志可升级至 V13；旧版按未来版本保护而非严格字段损坏处理', () => {
   const current = game();
   current.revision = 1;
   current.turnNumber = 1;
@@ -55,7 +55,7 @@ it('V11 预设来源日志升级至 V12；旧版按未来版本保护而非严�
     story: { turnKind: 'regular', narrative: '正文', summary: '摘要', variableGuide: [] },
     relatedActorRefs: [], storyPresetId: manifest.id });
   const legacy = { ...current, schemaVersion: 11 };
-  expect(migrateSave(legacy)).toMatchObject({ schemaVersion: 12, saveId: current.saveId,
+  expect(migrateSave(legacy)).toMatchObject({ schemaVersion: 13, saveId: current.saveId,
     journal: [{ storyPresetId: manifest.id }] });
   expect(legacy.schemaVersion).toBe(11);
 });

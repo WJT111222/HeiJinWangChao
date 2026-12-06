@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { createTurnDraft } from '../domain/drafts';
+import { createTurnDraft, rerollStory } from '../domain/drafts';
 import { GameStateSchema } from '../domain/state';
+import { commitCommands } from '../domain/commands';
+import { migrateSave } from '../services/storage/migrations';
+import { parseWorld } from '../services/validation/aiOutputs';
+import { npcKnowledgeContext } from '../domain/memories/npcMemory';
 import { removeListEntry } from '../domain/listRemoval';
 import { npcRemovalReason } from '../domain/npc/removal';
 import { setNpcImportance } from '../domain/npc/profiles';
@@ -9,6 +13,7 @@ import { playerView } from '../ui/panels/playerView';
 import { createSystemConfig, initializeSystem } from '../domain/systemFlow/templates';
 import { sharedContext } from '../prompts/sharedContext';
 import { SaveRepository } from '../services/storage/saveRepository';
+import { parseBackup, serializeBackup } from '../services/storage/backup';
 import { commitListRemovalTurn } from './fixtures/listRemoval';
 import { npcRemovalGame } from './fixtures/npcRemoval';
 
@@ -34,7 +39,7 @@ it('解除正式关联后保留人物以外的历史正文、事件、任务和�
   expect(next.organizations.business).toMatchObject({ keyNpcIds: [], members: [], leadership: [{ publicName: '许舟' }] });
   expect(next.organizations.business.leadership?.[0].npcId).toBeUndefined();
   expect(next.organizations.business.departments?.[0].headNpcId).toBeUndefined();
-  expect(next.tasks.delivery).toEqual({ ...state.tasks.delivery, actorRef: undefined });
+  expect(next.tasks.delivery).toEqual({ ...state.tasks.delivery, actorRef: undefined, status: 'cancelled' });
   expect(next.events.handoff).toEqual({ ...state.events.handoff, actorRefs: [] });
   expect(next.retiredEvents.retired.detail).toEqual({ ...state.retiredEvents.retired.detail, actorRefs: [] });
   expect(next.timeline[0]).toEqual({ ...state.timeline[0], sourceRef: undefined, actorRefs: [] });
@@ -108,6 +113,7 @@ it('正式保存、重开、继续回合和两次撤回保留对应时间线', a
     const version = await repo.loadGame(state.saveId);
     for (const id of ['old', 'core']) await expect(repo.removeListEntry(version, { kind: 'npc', id })).rejects.toMatchObject({ code: 'NPC_REMOVAL' });
     const removed = await repo.removeListEntry(version, target);
+    expect(await repo.turnComparison(removed.state)).toEqual({ available: true, before: state });
     await expect(repo.removeListEntry(version, target)).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
     repo.close();
     repo = await SaveRepository.open('npc-removal', factory);
@@ -124,4 +130,125 @@ it('正式保存、重开、继续回合和两次撤回保留对应时间线', a
       expect(restored[key], key).toEqual(state[key]);
     expect((await repo.load(state.saveId)).npc.colleague).toEqual(state.npc.colleague);
   } finally { repo.close(); }
+});
+
+it('正式主事件和子事件失去唯一参与者后，保留原计划并可正常结案', async () => {
+  const state = npcRemovalGame();
+  const clock = state.worldClock, start = '2026-10-18T20:00:00+08:00';
+  const planned = { ...state.events.handoff, startAt: start, estimatedEndAt: clock, status: 'active' as const,
+    backgroundText: '已有阶段计划。', goalText: '完成清点。' };
+  const main = { ...planned, id: 'main-plan', eventKind: 'main' as const, linkedTaskIds: [] };
+  const { estimatedEndAt: fixedEndAt, ...child } = planned;
+  state.events[main.id] = main;
+  state.events.handoff = { ...child, eventKind: 'sub', parentEventId: main.id, fixedEndAt };
+  expect(GameStateSchema.parse(state)).toEqual(state);
+  const deleted = removeListEntry(state, target);
+  expect(deleted.events[main.id]).toEqual({ ...main, actorRefs: [] });
+  expect(deleted.events.handoff).toEqual({ ...state.events.handoff, actorRefs: [] });
+
+  const action = '核对清点结果';
+  const draft = createTurnDraft(state.saveId, state.revision, 'settle-stage', 'regular', '');
+  const finish = (value: typeof deleted.events[string]) => ({
+    type: 'SaveEvent' as const, commandId: 'close-' + value.id, evidence: '现有清点记录已关闭。',
+    event: { ...value, status: 'resolved' as const, resolvedAt: clock, resolutionText: '清点记录结束。',
+      outcome: 'success' as const, sourceTurnIds: ['evening', draft.turnId] },
+  });
+  const repo = await SaveRepository.open('removed-stage-settlement', new IDBFactory());
+  try {
+    const backup = { state: deleted, draft };
+    await repo.importBackup(backup, (await repo.compareBackup(backup)).confirmation);
+    const live = await repo.loadGame(state.saveId);
+    await repo.bindTurnAction(live.draft!, action, true, true, true, live.instance);
+    const narrative = '按已整理的清点记录，确认阶段已经结案。';
+    const parsedDraft = rerollStory((await repo.loadDraft(state.saveId))!,
+      { turnKind: 'regular', narrative, summary: '清点结案', variableGuide: [] });
+    const { completeDraft, elapsedVariables, submission } = await import('./fixtures/turn');
+    const ready = await completeDraft(repo, { narrative, variables: await elapsedVariables(repo, '经过一分钟', 60), world: parseWorld(JSON.stringify({
+      worldCommands: [], taskCommands: [], eventCommands: [finish(deleted.events.handoff), finish(deleted.events[main.id])],
+      visibleHooks: [], unresolved: [],
+    }), deleted, parsedDraft) });
+    const result = await repo.commitTurn(submission(ready, ''), live.instance);
+    expect(result.state.events[main.id]).toMatchObject({ status: 'resolved', actorRefs: [] });
+    expect(result.state.events.handoff).toMatchObject({ status: 'resolved', actorRefs: [], linkedTaskIds: ['delivery'] });
+    expect(result.state.tasks.delivery).toMatchObject({ status: 'cancelled', linkedEventId: 'handoff' });
+    expect(await repo.load(state.saveId)).toEqual(result.state);
+  } finally { repo.close(); }
+  const newActorless = { ...finish(deleted.events.handoff), event: { ...finish(deleted.events.handoff).event, id: 'new-plan' } };
+  expect(() => commitCommands(deleted, draft.turnId, deleted.revision, [newActorless])).toThrow();
+});
+
+it('删除后取消三种未终态任务，保留终态成果、交接及双向事件链接', () => {
+  const state = npcRemovalGame(), delivery = state.tasks.delivery;
+  for (const status of ['planned', 'active', 'blocked'] as const) {
+    state.tasks[status] = { ...delivery, id: status, status };
+    state.events.handoff.linkedTaskIds.push(status);
+  }
+  const resolution = { at: state.worldClock, outcome: 'success' as const,
+    result: '清点表已完成。', reason: '已正式验收。', sourceTurnId: 'evening' };
+  state.tasks.done = { ...delivery, id: 'done', status: 'completed', startAt: state.worldClock,
+    dueAt: state.worldClock, resolution };
+  state.events.handoff.linkedTaskIds.push('done');
+  state.tasks.active.startAt = state.worldClock;
+  state.tasks.active.handoff = { fromTaskId: 'done', at: state.worldClock, channel: '书面',
+    content: '交接清点表。', necessity: '复核资料。', knowledgeKind: 'observed' };
+  const deleted = removeListEntry(state, target);
+  for (const status of ['planned', 'active', 'blocked'] as const)
+    expect(deleted.tasks[status]).toEqual({ ...state.tasks[status], actorRef: undefined, status: 'cancelled' });
+  expect(deleted.tasks.done).toEqual({ ...state.tasks.done, actorRef: undefined });
+  expect(deleted.events.handoff.linkedTaskIds).toEqual(state.events.handoff.linkedTaskIds);
+  expect(() => commitCommands(deleted, 'reassign', deleted.revision, [{ type: 'SaveTask', commandId: 'bad',
+    evidence: '试图改派。', task: { ...deleted.tasks.active, actorRef: { kind: 'protagonist', id: deleted.protagonist.id } } }]))
+    .toThrow();
+});
+
+it('V12 在用和休眠长期记忆迁入统一层，删除后保留有效总结来源', () => {
+  let state = npcRemovalGame();
+  state = setNpcImportance(state, 'hidden', state.npc.hidden.identityKey, 'special');
+  state = setNpcImportance(state, 'hidden', state.npc.hidden.identityKey, 'ordinary');
+  const core = state.npc.core;
+  if (core.kind !== 'special') throw new Error('Expected special NPC');
+  const source = core.memories.pop()!;
+  core.longTermMemories = [source];
+  state.dormantNpcProfiles!.hidden.profile.longTermMemories = [{ ...source, id: 'dormant-memory',
+    affectedEntityRefs: [{ kind: 'npc', id: 'hidden' }, { kind: 'npc', id: 'colleague' }] }];
+  state.memories.npcSummaries.core = [{
+    id: 'legacy-summary', text: '保留的旧总结。', affectedEntityRefs: source.affectedEntityRefs,
+    sourceTurnIds: source.sourceTurnIds, createdAtGameTime: source.createdAtGameTime, visibility: 'npc_private',
+    npcProvenance: { npcId: 'core', identityKey: core.identityKey, sourceMemoryIds: [source.id],
+      knowledgeKind: 'unknown', sourceVisibility: source.visibility },
+  }];
+  const raw = { ...state, schemaVersion: 12 };
+  const original = structuredClone(raw);
+  const migrated = migrateSave(raw);
+  expect(migrated.schemaVersion).toBe(13);
+  expect(raw).toEqual(original);
+  const deleted = removeListEntry(migrated, target);
+  expect(deleted.npc.core.memories.map(memory => memory.affectedEntityRefs)).toEqual([[{ kind: 'npc', id: 'core' }]]);
+  expect(deleted.npc.hidden.memories[0]).toMatchObject({ id: 'dormant-memory', affectedEntityRefs: [{ kind: 'npc', id: 'hidden' }] });
+  expect(deleted.dormantNpcProfiles?.hidden.profile.longTermMemories).toEqual([]);
+  expect(npcKnowledgeContext(deleted, 'core').summaries).toEqual(deleted.memories.npcSummaries.core);
+  expect(deleted.memories.npcSummaries.core[0].npcProvenance).toEqual(raw.memories.npcSummaries.core[0].npcProvenance);
+  expect(JSON.stringify(deleted)).not.toContain('"colleague"');
+});
+
+
+it('V12 备份迁移可回读，V13 删除档导出后可恢复归档和已取消任务', async () => {
+  const old = npcRemovalGame();
+  const raw = { ...old, schemaVersion: 12 };
+  const repo = await SaveRepository.open('npc-version-roundtrip', new IDBFactory());
+  const imported = await SaveRepository.open('npc-restored-roundtrip', new IDBFactory());
+  try {
+    const initial = { state: migrateSave(raw) };
+    await repo.importBackup(initial, (await repo.compareBackup(initial)).confirmation);
+    const before = await repo.loadGame(old.saveId);
+    const deleted = await repo.removeListEntry(before, target);
+    const [entry] = await repo.exportBackup([old.saveId], false);
+    const text = await serializeBackup([entry], '1.2.2');
+    const [readback] = (await parseBackup(text)).entries;
+    expect(readback.ok).toBe(true);
+    if (!readback.ok) throw new Error(readback.error);
+    expect(readback.state).toEqual(deleted.state);
+    await imported.importBackup(readback, (await imported.compareBackup(readback)).confirmation);
+    expect(await imported.load(old.saveId)).toEqual(deleted.state);
+  } finally { repo.close(); imported.close(); }
 });

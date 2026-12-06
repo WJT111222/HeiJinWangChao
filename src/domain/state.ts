@@ -40,9 +40,10 @@ export const StorySchema = z.strictObject({
   })).min(1).max(storyGuideReferenceLimit).optional(),
   actionOptions: z.array(TextSchema).optional(),
 });
+export const currentSaveVersion = 13;
 export const SaveShape = {
   playMode: PlayModeSchema.optional(), system: SystemStateSchema.optional(),
-  schemaVersion: z.literal(12),
+  schemaVersion: z.literal(currentSaveVersion),
   phone: PhoneSchema, saveId: IdSchema, title: TextSchema,
   openingCityId: IdSchema.nullable().optional(),
   /** 自定义开局城市的名称、地区与可选介绍快照；官方城市不写。 */
@@ -237,6 +238,7 @@ export const GameStateSchema = z.strictObject(SaveShape).superRefine((s, ctx) =>
   for (const task of Object.values(s.tasks)) {
     const path = (field: string) => ['tasks', task.id, field];
     if (task.actorRef) actor(task.actorRef, path('actorRef'));
+    else check(task.status === 'completed' || task.status === 'cancelled', '活动任务缺少执行者', path('actorRef'), 'task_state');
     location(task.locationId, path('locationId')); timeRange(task.startAt, task.dueAt, path('dueAt'));
     if (task.resolution) {
       check(['completed', 'cancelled'].includes(task.status), '未终结任务不能预存成果', path('resolution'), 'task_state');
@@ -327,7 +329,7 @@ export function createGameState(input: {
   companion?: z.infer<typeof SpecialNpcSchema>;
 }, now = new Date().toISOString()): GameState {
   return GameStateSchema.parse({
-    schemaVersion: 12, phone: emptyPhone(), saveId: input.saveId, title: input.title, worldClock: input.worldClock,
+    schemaVersion: currentSaveVersion, phone: emptyPhone(), saveId: input.saveId, title: input.title, worldClock: input.worldClock,
     openingCityId: input.openingCityId ?? null,
     ...(input.openingCityProfile ? { openingCityProfile: input.openingCityProfile } : {}),
     createdAt: now, updatedAt: now, revision: 0, turnNumber: 0,

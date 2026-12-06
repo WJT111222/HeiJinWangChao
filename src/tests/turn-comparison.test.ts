@@ -8,6 +8,9 @@ import {reserveStageSession} from '../workflows/stageGuard';
 import {migrateSave} from '../services/storage/migrations';
 import {normalizeOpeningCity} from '../domain/openingCity';
 import {GameStateSchema} from '../domain/state';
+import {npcRemovalGame} from './fixtures/npcRemoval';
+import {commitListRemovalTurn} from './fixtures/listRemoval';
+import {createTurnDraft} from '../domain/drafts';
 import type {GameState} from '../domain/state';
 let factory:IDBFactory,repo:SaveRepository;
 beforeEach(async()=>{factory=new IDBFactory();repo=await SaveRepository.open('comparison',factory);});
@@ -77,4 +80,29 @@ test('缺少可选字段的恢复点只读规范化，不回写存储或开局�
  const before=old(p.before),after=old(p.after),snapshot={...p.snapshot,stateJSON:JSON.stringify(before)};p.control.records[0].bytes=new TextEncoder().encode(JSON.stringify(snapshot)).byteLength;
  await raw(tx=>{tx.objectStore('saves').put(after);tx.objectStore('turnUndo').put(snapshot);tx.objectStore('saveControls').put(p.control);});const original=await repo.exportRaw('save-a');
  const current=normalizeOpeningCity(migrateSave(after));expect(await repo.turnComparison(current)).toEqual({available:true,before:migrateSave(before)});expect(await repo.exportRaw('save-a')).toEqual(original);
+});
+
+
+test('历史比较只接受已删除人物引用的管理清理，拒绝遗漏存续参与者或改写原文', async () => {
+  const state = npcRemovalGame();
+  state.journal[0].relatedActorRefs.push({ kind: 'npc', id: 'core' });
+  const entry = { state, draft: createTurnDraft(state.saveId, state.revision, 'compare-npc', 'regular', '') };
+  await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation);
+  await commitListRemovalTurn(repo);
+  const basis = await repo.loadGame(state.saveId);
+  const rawBefore = await repo.exportRaw(state.saveId);
+  const removed = await repo.removeListEntry(basis, { kind: 'npc', id: 'colleague' });
+  expect(await repo.turnComparison(removed.state)).toEqual({ available: true, before: state });
+  const rawAfter = await repo.exportRaw(state.saveId);
+  expect(rawAfter.records.turnUndo).toEqual(rawBefore.records.turnUndo);
+
+  const bad = structuredClone(removed.state);
+  bad.journal[0].relatedActorRefs = [];
+  await raw(tx => tx.objectStore('saves').put(bad));
+  expect(await repo.turnComparison(bad)).toEqual({ available: false, reason: 'corrupt' });
+
+  const rewritten = structuredClone(removed.state);
+  rewritten.journal[0].story.summary = '历史摘要被改写';
+  await raw(tx => tx.objectStore('saves').put(rewritten));
+  expect(await repo.turnComparison(rewritten)).toEqual({ available: false, reason: 'corrupt' });
 });

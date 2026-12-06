@@ -1,7 +1,7 @@
 import { validateStageResult } from './stages';
 import { requireData } from '../common';
 import type { GameState } from '../state';
-import { plannedEventSchema } from './schema';
+import { plannedEventSchema, storedEventPlanSchema } from './schema';
 import type { WorldEvent, RetiredEvent } from './schema';
 
 type EventState = { events: Record<string,WorldEvent>; retiredEvents: Record<string,RetiredEvent> };
@@ -28,6 +28,8 @@ export function validateEventWrite(old: WorldEvent | undefined, event: WorldEven
       && old.fixedEndAt===event.fixedEndAt, 'EVENT_CONTEXT','事件类型、父事件与固定终止时间不可改写');
     requireData(old.startAt===event.startAt
       && old.completionCondition===event.completionCondition, 'EVENT_CONTEXT','既有事件身份、起点和条件不可改写');
+    requireData(!old.eventKind || !old.actorRefs.length || event.actorRefs.length > 0,
+      'EVENT_CONTEXT', '事件更新须保留至少一名参与者');
     requireData(!terminalEvent(old) || same(old,event),'TERMINAL_EVENT','终态事件不能再次改写');
     requireData(!['active','blocked'].includes(old.status)||event.status!=='scheduled','EVENT_STATUS','活动不能退回计划');
     // 缺规划旧事件可记录已发生现场状态，不编造日期；新增/调整预计时间时必须合法。
@@ -38,7 +40,7 @@ export function validateEventWrite(old: WorldEvent | undefined, event: WorldEven
 }
 export function validateEventLinks(state: EventState) {
   for (const event of Object.values(state.events)) {
-    if (event.eventKind) plannedEventSchema(event).parse(event);
+    if (event.eventKind) storedEventPlanSchema(event).parse(event);
     else requireData(!event.parentEventId && !event.fixedEndAt,'EVENT_CONTEXT','旧事件不能单独填写主子事件字段');
   }
   for (const event of [...Object.values(state.events), ...Object.values(state.retiredEvents)]) {

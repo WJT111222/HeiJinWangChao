@@ -68,8 +68,14 @@ export const WorldEventSchema = z.union([
     fixedEndAt: GameTimeSchema, estimatedEndAt: z.never().optional() }),
 ]);
 // Select the declared shape for precise field diagnostics; the union remains the public JSON contract.
+const planVariant = (event: Pick<WorldEvent, 'eventKind'>) => event.eventKind === 'main' ? 1 : event.eventKind === 'sub' ? 2 : 0;
 export function plannedEventSchema(event: Pick<WorldEvent,'eventKind'>) {
-  return WorldEventSchema.options[event.eventKind==='main' ? 1 : event.eventKind==='sub' ? 2 : 0];
+  return WorldEventSchema.options[planVariant(event)];
+}
+const storedPlans = WorldEventSchema.options.map(schema => schema.extend({ actorRefs: StoredWorldEventSchema.shape.actorRefs }));
+/** 存档允许删除最后一名参与者；计划字段和主子结构继续校验。 */
+export function storedEventPlanSchema(event: Pick<WorldEvent, 'eventKind'>) {
+  return storedPlans[planVariant(event)];
 }
 // Scene creation records an event formed in the scene. Scheduling and entry metadata stay with World.
 export const SceneEventCreationSchema = PlannedEventSchema.pick({

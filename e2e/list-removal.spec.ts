@@ -6,7 +6,7 @@ import { closeNpcRoster, openNpcRoster } from './helpers/npcRoster';
 test.use({ reducedMotion: 'reduce' });
 
 const gameUrl = '/#game/phone-fixture';
-async function seed(page: Page, appearance: 'day' | 'night', mode?: 'timeline' | 'pending') {
+async function seed(page: Page, appearance: 'day' | 'night', mode?: 'timeline' | 'npc-timeline' | 'pending') {
   await page.goto('/');
   await page.evaluate(async ({ appearance, mode }) => {
     const [{ SaveRepository }, { listRemovalGame, commitListRemovalTurn }, { createTurnDraft }, { defaultSettings, settingsKey }] =
@@ -19,7 +19,7 @@ async function seed(page: Page, appearance: 'day' | 'night', mode?: 'timeline' |
     const settings = defaultSettings();
     settings.display.appearance = appearance;
     for (const summary of Object.values(settings.memory.summaries) as { automatic: boolean }[]) summary.automatic = false;
-    if (mode === 'timeline') {
+    if (mode === 'timeline' || mode === 'npc-timeline') {
       Object.assign(settings.runtime, { useEntityStage: false, useVariableStage: false, useWorldStage: false });
       settings.prompts.minNarrativeChars = 5;
       settings.prompts.actionOptions = false;
@@ -34,13 +34,14 @@ async function seed(page: Page, appearance: 'day' | 'night', mode?: 'timeline' |
       new CredentialVault(sessionStorage, localStorage).set(channel.id, 'mock-story-key');
     }
     localStorage.setItem(settingsKey, JSON.stringify(settings));
-    const state = listRemovalGame(true);
-    if (mode === 'timeline') state.saveId = 'save-a';
+    const state = listRemovalGame(mode !== 'npc-timeline');
+    if (mode === 'npc-timeline') state.npc.hidden.onScene = false;
+    if (mode === 'timeline' || mode === 'npc-timeline') state.saveId = 'save-a';
     const draft = createTurnDraft(state.saveId, state.revision, 'await-list-removal', 'regular', '');
     const repo = await SaveRepository.open();
     try {
       await repo.importBackup({ state, draft }, (await repo.compareBackup({ state, draft })).confirmation);
-      if (mode === 'timeline') await commitListRemovalTurn(repo);
+      if (mode === 'timeline' || mode === 'npc-timeline') await commitListRemovalTurn(repo);
       if (mode === 'pending') {
         const live = await repo.loadGame(state.saveId);
         await repo.appendPhoneExchange(live.state, live.draft, live.instance ?? null, {
@@ -50,7 +51,7 @@ async function seed(page: Page, appearance: 'day' | 'night', mode?: 'timeline' |
       }
     } finally { repo.close(); }
   }, { appearance, mode });
-  await page.goto(mode === 'timeline' ? '/#game/save-a' : gameUrl);
+  await page.goto(mode === 'timeline' || mode === 'npc-timeline' ? '/#game/save-a' : gameUrl);
   await page.reload();
 }
 async function saved(page: Page, saveId = 'phone-fixture') {
@@ -463,4 +464,63 @@ test('人物名录保护在场、创角同伴、系统绑定及待结算人物�
   for (const key of ['npc', 'phone', 'memories', 'tasks', 'events', 'organizations'] as const)
     expect(restored[key], key).toEqual(undoTarget[key]);
   expect(posts).toEqual([]);
+});
+
+test('连续删除两名 NPC 后刷新并撤回两次，重新生成读取恢复的人物', { tag: '@core' }, async ({ page, isMobile }) => {
+  await seed(page, 'night', 'npc-timeline');
+  const requests: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST') requests.push(request.url()); });
+  const before = (await saved(page, 'save-a')).state;
+  const panel = await openNpcRoster(page);
+  const directory = panel.getByRole('list', { name: '人物名录' });
+  for (const name of ['许舟', '程望']) {
+    const button = directory.getByRole('button', { name: '删除人物：' + name, exact: true });
+    await press(button, isMobile);
+    const dialog = page.getByRole('dialog', { name: '删除「' + name + '」？', exact: true });
+    await press(dialog.getByRole('button', { name: '确认删除', exact: true }), isMobile);
+    await expect(button).toHaveCount(0);
+  }
+  const removed = (await saved(page, 'save-a')).state;
+  expect(removed.npc.colleague).toBeUndefined();
+  expect(removed.npc.hidden).toBeUndefined();
+  expect(removed.tasks.delivery).toMatchObject({ status: 'cancelled', linkedEventId: 'handoff' });
+
+  await page.evaluate(async () => {
+    const [{ SaveRepository }, { commitListRemovalTurn }] = await Promise.all([
+      import('/src/services/storage/saveRepository.ts' as string), import('/src/tests/fixtures/listRemoval.ts' as string),
+    ]);
+    const repo = await SaveRepository.open();
+    try { await commitListRemovalTurn(repo); } finally { repo.close(); }
+  });
+  await page.reload();
+  expect((await saved(page, 'save-a')).state.npc).toEqual(removed.npc);
+
+  for (const [count, expected] of [[2, removed], [1, before]] as const) {
+    await page.getByRole('button', { name: `撤回（${count}）`, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '撤回上一回合', exact: true });
+    await press(dialog.getByRole('button', { name: '确认撤回', exact: true }), isMobile);
+    await expect(dialog).toBeHidden();
+    const actual = (await saved(page, 'save-a')).state;
+    for (const key of ['npc', 'phone', 'tasks', 'events', 'organizations'] as const)
+      expect(actual[key], key).toEqual(expected[key]);
+  }
+  expect(requests).toEqual([]);
+
+  const contexts: Record<string, unknown>[] = [];
+  await page.route('https://list-undo.mock.invalid/**', async route => {
+    for (const { content } of route.request().postDataJSON().messages) {
+      const blocks = typeof content === 'string' ? content.matchAll(/<[A-Z_]+>\n(\{[^\n]+\})\n<\/[A-Z_]+>/g) : [];
+      for (const block of blocks) contexts.push(JSON.parse(block[1]));
+    }
+    const text = '<thinking>继续日常。</thinking><正文>【旁白】林舟与许舟、程望再次核对交接事项。</正文><短期记忆>已确认交接安排。</短期记忆><变量规划>[]</变量规划>';
+    await route.fulfill({ contentType: 'text/event-stream',
+      body: `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n` });
+  });
+  await page.getByRole('textbox', { name: '你的行动', exact: true }).fill('与许舟和程望核对交接事项');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect.poll(() => contexts.find(block => block.SAVE_STATE)).toMatchObject({
+    SAVE_STATE: { npc: { colleague: { id: 'colleague' }, hidden: { id: 'hidden' } } },
+  });
+  await expect.poll(async () => (await saved(page, 'save-a')).state.turnNumber).toBe(2);
+  expect(requests).toHaveLength(1);
 });

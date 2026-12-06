@@ -3,6 +3,7 @@ import type { TurnDraft } from '../drafts';
 import { participants } from '../phoneChat';
 import type { GameState } from '../state';
 import { isProtagonistOnly } from '../systemFlow/publicity';
+import { cancelUnassignedTask } from './lifecycle';
 
 export function npcRemovalReason(state: GameState, id: string, draft?: TurnDraft) {
   const person = state.npc[id];
@@ -65,7 +66,11 @@ export function detachNpcReferences(state: GameState, id: string, draft?: TurnDr
     for (const department of org.departments ?? []) if (department.headNpcId === id) delete department.headNpcId;
     if (org.members) org.members = org.members.filter(member => member.npcId !== id);
   }
-  for (const task of Object.values(state.tasks)) if (task.actorRef && !keptActor(task.actorRef)) delete task.actorRef;
+  for (const task of Object.values(state.tasks)) {
+    if (!task.actorRef || keptActor(task.actorRef)) continue;
+    delete task.actorRef;
+    cancelUnassignedTask(task);
+  }
   for (const event of Object.values(state.events)) event.actorRefs = event.actorRefs.filter(keptActor);
   for (const event of Object.values(state.retiredEvents))
     if (event.detail) event.detail.actorRefs = event.detail.actorRefs.filter(keptActor);

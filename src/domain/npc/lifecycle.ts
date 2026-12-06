@@ -3,6 +3,11 @@ import type { GameState } from '../state';
 import type { StoredWorldTask, WorldTask } from '../events/schema';
 
 export const terminalTask = (task: StoredWorldTask) => ['completed', 'cancelled'].includes(task.status);
+/** 人物管理可以终止失去执行者的任务，结案成果只能来自实际任务结算。 */
+export function cancelUnassignedTask(task: StoredWorldTask) {
+  if (!task.actorRef && !terminalTask(task)) task.status = 'cancelled';
+}
+
 const sameActor = (a: StoredWorldTask, b: WorldTask) => a.actorRef?.kind === b.actorRef.kind && a.actorRef.id === b.actorRef.id;
 
 // 校验真实时间区间，而不是强迫接班等待下一回合。旧终态缺实际结束记录不猜补时间。
