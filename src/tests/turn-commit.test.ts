@@ -10,6 +10,7 @@ import { completeDraft, submission, elapsedVariables } from './fixtures/turn';
 import { worldState, worldResult, npcUpdate, proof } from './fixtures/world';
 import { gameTime, task, event, purchase, npc } from './fixtures/game';
 import { reserveStageSession } from '../workflows/stageGuard';
+import { settleTurn } from '../domain/turnCommit';
 
 let repo: SaveRepository, factory: IDBFactory;
 const emptyVariables = () => ({ commands: [], rejectedSuggestions: [], unresolved: [] });
@@ -29,6 +30,14 @@ async function unchanged(input: Parameters<SaveRepository['commitTurn']>[0]) {
 }
 
 describe('真实 Repository → 候选重验 → 单事务正式结算', () => {
+  it('正式历史记录保留正文的预设来源，切换当前预设后仍可按原归属显示', async () => {
+    const draft = await completeDraft(repo);
+    const writing = { source: 'preset' as const, id: 'huluhulu-120', version: '1.2.0', configuration: '0'.repeat(64) };
+    const state = await repo.load('save-a');
+    const settled = settleTurn(state, { ...draft, storyWriting: writing }, state.updatedAt);
+    expect(settled.journal[0].storyPresetId).toBe('huluhulu-120');
+    expect(GameStateSchema.parse(settled).journal[0].storyPresetId).toBe('huluhulu-120');
+  });
   it('开局正式扣款、时间、场外 NPC 生效，完整正文与下一输入一起保存', async () => {
     const draft = await completeDraft(repo, { world: worldResult([npcUpdate()]) });
     const result = await repo.commitTurn(submission(draft));

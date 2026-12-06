@@ -14,6 +14,28 @@ export function adaptHuluPreset(raw: string): string {
     'const onGenEnded = function (arg) { settleSelfHealTurn(getCtx(), "GENERATION_ENDED", arg).catch(() => {}); };',
     'const onGenEnded = function (arg, accepted, failure) { if (accepted === true) { if (selfHealState.attemptCount > 0 && selfHealState.trialTerms.length > 0) commitTrialTermsToLexicon(selfHealState.trialTerms, "learned"); selfHealState.consecutiveCircuitBreaks = 0; selfHealState.trialTerms = []; selfHealState.attemptCount = 0; selfHealState.turnState.active = false; selfHealState.turnState.handled = true; } else settleSelfHealTurn(getCtx(), "GENERATION_ENDED", failure || arg).catch(() => {}); };',
   );
+  // The scanner can outlive its generation. Keep its retry on the original save and turn.
+  replaceOnce('  function scheduleSelfHealTrigger() {\n    setTimeout(() => {\n      if (selfHealState.turnState.userStopped || selfHealState.turnState.infraError) {\n        selfHealState.internalRetryPending = false;\n        return;\n      }\n      runSlash("/trigger").catch(() => {});\n    }, 180);\n  }',
+    `  function isRetryTurnCurrent(ts) {
+    return ts === selfHealState.turnState && ts.retryLease && globalThis.huluhuluRetryLeaseCurrent?.(ts.retryLease) === true;
+  }
+  function scheduleSelfHealTrigger(ts) {
+    setTimeout(() => {
+      if (ts !== selfHealState.turnState) return;
+      if (!isRetryTurnCurrent(ts) || ts.userStopped || ts.infraError) {
+        selfHealState.internalRetryPending = false;
+        selfHealState.pendingRetryLease = null;
+        return;
+      }
+      globalThis.huluhuluRetry(ts.retryLease).catch(() => {});
+    }, 180);
+  }`);
+  replaceOnce('if (!cfg.autoSelfHealEnabled || ts.userStopped || ts.infraError || selfHealState.cooldownRemainingTurns > 0)',
+    'if (!cfg.autoSelfHealEnabled || !isRetryTurnCurrent(ts) || ts.userStopped || ts.infraError || selfHealState.cooldownRemainingTurns > 0)');
+  replaceOnce('      if (selfHealState.turnState.userStopped || selfHealState.turnState.infraError) {\n        selfHealState.internalRetryPending = false;',
+    '      if (ts !== selfHealState.turnState) return;\n      if (!isRetryTurnCurrent(ts) || ts.userStopped || ts.infraError) {\n        selfHealState.internalRetryPending = false;\n        selfHealState.pendingRetryLease = null;');
+  replaceOnce('      selfHealState.internalRetryPending = true;\n      scheduleSelfHealTrigger();',
+    '      selfHealState.internalRetryPending = true;\n      selfHealState.pendingRetryLease = ts.retryLease;\n      scheduleSelfHealTrigger(ts);');
   // SillyTavern's local backend path does not exist here. The bridge uses the selected
   // game channel and credential vault for the preset's optional secondary request.
   replaceOnce('const resp = await fetchFn(target.url, init);',
@@ -23,9 +45,11 @@ export function adaptHuluPreset(raw: string): string {
   replaceOnce('if (!eventData || eventData.dryRun || !Array.isArray(eventData.chat)) return;\n    ensureFormatterHook();',
     'if (!eventData || !Array.isArray(eventData.chat)) return;\n    if (!eventData.dryRun) ensureFormatterHook();');
   replaceOnce('    const ctxForTurn = getCtx();\n    if (selfHealState.internalRetryPending) {',
-    '    if (!eventData.dryRun) {\n    const ctxForTurn = getCtx();\n    if (selfHealState.internalRetryPending) {');
+    '    if (!eventData.dryRun) {\n    const ctxForTurn = getCtx();\n    if (selfHealState.internalRetryPending && globalThis.huluhuluRetryLeaseCurrent?.(selfHealState.pendingRetryLease)) {\n      selfHealState.pendingRetryLease = null;');
+  replaceOnce('    } else {\n      selfHealState.attemptCount = 0;\n      selfHealState.trialTerms = [];',
+    '    } else {\n      selfHealState.internalRetryPending = false;\n      selfHealState.pendingRetryLease = null;\n      selfHealState.attemptCount = 0;\n      selfHealState.trialTerms = [];');
   replaceOnce('      createdAt: Date.now(),\n    };\n\n    function extractStitchInner',
-    '      createdAt: Date.now(),\n    };\n    }\n\n    function extractStitchInner');
+    '      createdAt: Date.now(),\n      retryLease: globalThis.huluhuluCaptureRetryLease?.(),\n    };\n    }\n\n    function extractStitchInner');
   replaceOnce('    showThinkingActive = eventData.chat.some((m) =>',
     '    if (eventData.dryRun) { stripRoutingTags(eventData.chat); return; }\n    showThinkingActive = eventData.chat.some((m) =>');
   // In SillyTavern MESSAGE_RECEIVED mutates the saved chat message. This host saves a

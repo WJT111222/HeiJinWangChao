@@ -65,6 +65,7 @@ export const SaveShape = {
   timeline: z.array(TimelineEntrySchema),
   journal: z.array(z.strictObject({
     turnId: IdSchema, revision: CountSchema, story: StorySchema, relatedActorRefs: z.array(ActorRefSchema),
+    storyPresetId: z.string().optional(),
     scene: z.strictObject({ worldClock: GameTimeSchema, locationId: IdSchema }).optional(),
     settlement: JournalSettlementSchema.optional(),
   })),

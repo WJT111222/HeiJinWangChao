@@ -1,11 +1,15 @@
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createElement } from 'react';
 import { AiError } from '../services/ai/errors';
 import { tavernEvents, tavernGeneration } from '../presets/tavern/events';
 import source from '../presets/huluhulu/v1.2.0.json?raw';
 import manifest from '../presets/huluhulu/manifest.json';
 import { adaptHuluPreset } from '../presets/huluhulu/compat';
 import { builtInPresets, resolveStoryPreset } from '../presets/library';
+import { bindTavernPage, capturePresetRetryLease, enterTavernChat, invalidatePresetRetry, isPresetRetryLeaseCurrent, registerRuntimeSettings, runPresetAction, withTavernRequest, type StoryContext } from '../presets/tavern/hostState';
+import { StoryReading } from '../ui/game/StoryReadingView';
 
 it('内置资源完整保留原预设的条目、顺序、正则和脚本', async () => {
   expect(createHash('sha256').update(source).digest('hex')).toBe(manifest.sourceSha256);
@@ -52,4 +56,51 @@ it('生成结束事件区分已接受正文和供应商限流，供自愈脚本�
     })).rejects.toMatchObject({ status: 429 });
     expect(ended).toEqual([{ accepted: true, status: undefined }, { accepted: false, status: 429 }]);
   } finally { listener.stop(); }
+});
+
+it('自愈重试只属于原存档和原回合，离开、切档、取消后均不能转到当前页面', async () => {
+  registerRuntimeSettings(() => false, () => {}, { function_calling: false, squash_system_messages: false }, () => {});
+  const page = (saveId: string, turnId: string) => ({
+    stage: 'story', state: { saveId }, draft: { turnId }, saveInstance: 'instance-1',
+  }) as unknown as StoryContext;
+  let current = page('save-a', 'turn-a');
+  const calls: string[] = [];
+  const unbind = bindTavernPage(() => current, () => {}, async command => { calls.push(command); });
+  try {
+    enterTavernChat('save-a', 'instance-1');
+    const lease = await withTavernRequest(current, 'openai', 'normal', undefined, async () => capturePresetRetryLease());
+    expect(isPresetRetryLeaseCurrent(lease)).toBe(true);
+    await runPresetAction('/trigger', lease);
+    expect(calls).toEqual(['/trigger']);
+    current = page('save-b', 'turn-b');
+    enterTavernChat('save-b', 'instance-1');
+    expect(isPresetRetryLeaseCurrent(lease)).toBe(false);
+    await runPresetAction('/trigger', lease);
+    current = page('save-a', 'turn-a');
+    enterTavernChat('save-a', 'instance-1');
+    await runPresetAction('/trigger', lease);
+    expect(calls).toEqual(['/trigger']);
+    const fresh = await withTavernRequest(current, 'openai', 'normal', undefined, async () => capturePresetRetryLease());
+    current = page('save-a', 'turn-next');
+    expect(isPresetRetryLeaseCurrent(fresh)).toBe(false);
+    current = page('save-a', 'turn-a');
+    invalidatePresetRetry();
+    await runPresetAction('/trigger', fresh);
+    expect(calls).toEqual(['/trigger']);
+  } finally { unbind(); }
+});
+
+it('呼噜正文标签仅按该段正文的预设归属显示', () => {
+  const narrative = '开场。<thinking>提纲</thinking><scene_status>天气</scene_status><mini_theater>番外</mini_theater>';
+  const reading = (presetId?: string) => renderToStaticMarkup(createElement(StoryReading, { narrative, protagonistName: '林舟', presetId }));
+  const hulu = reading(manifest.id), other = reading('meowssiah'), native = reading();
+  expect(hulu).toContain('hulu-scene-status');
+  expect(hulu).toContain('hulu-mini-theater');
+  expect(hulu).not.toContain('提纲');
+  for (const html of [other, native]) {
+    expect(html).not.toContain('hulu-scene-status');
+    expect(html).toContain('&lt;thinking&gt;提纲&lt;/thinking&gt;');
+    expect(html).toContain('&lt;scene_status&gt;天气&lt;/scene_status&gt;');
+    expect(html).toContain('&lt;mini_theater&gt;番外&lt;/mini_theater&gt;');
+  }
 });

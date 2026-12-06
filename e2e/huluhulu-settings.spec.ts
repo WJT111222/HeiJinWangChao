@@ -4,10 +4,11 @@ import fixture from './fixtures/peinture-game.json' with { type: 'json' };
 import manifest from '../src/presets/huluhulu/manifest.json' with { type: 'json' };
 import type { Page } from '@playwright/test';
 
-async function enterSeededGame(page: Page, thinking = false, actionOptions = false, action?: string) {
+async function enterSeededGame(page: Page, thinking = false, actionOptions = false, action?: string,
+  options: { secondSave?: boolean; autoRetry?: boolean } = {}) {
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).first().waitFor();
-  await page.evaluate(async ({ sample, thinking, actionOptions, action }) => {
+  await page.evaluate(async ({ sample, thinking, actionOptions, action, options }) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('heijinwangchao');
       request.onsuccess = () => resolve(request.result);
@@ -16,15 +17,21 @@ async function enterSeededGame(page: Page, thinking = false, actionOptions = fal
     try {
       const tx = db.transaction(['saves', 'drafts'], 'readwrite');
       for (const { name, records } of sample.rows)
-        for (const record of records)
-          tx.objectStore(name).put(action !== undefined && 'userInput' in record ? { ...record, userInput: action } : record);
+        for (const record of records) {
+          const original = action !== undefined && 'userInput' in record ? { ...record, userInput: action } : record;
+          tx.objectStore(name).put(original);
+          if (options.secondSave) tx.objectStore(name).put({ ...original, saveId: 'peinture-smoke-b',
+            ...('title' in original ? { title: '第二存档' } : {}),
+            ...('turnId' in original ? { turnId: 'turn-b' } : {}) });
+        }
       await new Promise<void>((resolve, reject) => {
         tx.oncomplete = () => resolve();
         tx.onabort = () => reject(tx.error);
       });
     } finally { db.close(); }
     const config = structuredClone(sample.config), settings = structuredClone(sample.settings);
-    settings.runtime.streamStory = false;
+    settings.runtime = { ...settings.runtime, streamStory: false,
+      ...(options.autoRetry ? { failureAutoRetry: true, maxAutoRetries: 1 } : {}) };
     settings.prompts.actionOptions = actionOptions;
     localStorage.setItem('heijin.ai.v1', JSON.stringify(config));
     localStorage.setItem(sample.settingsKey, JSON.stringify(settings));
@@ -32,7 +39,7 @@ async function enterSeededGame(page: Page, thinking = false, actionOptions = fal
       packages: thinking ? { 'huluhulu-120': { version: sample.manifest.version,
         entries: { 'show-thinking': { enabled: true } }, scripts: {} } } : {} }));
     sessionStorage.setItem('heijin.credential.v1:fixture-channel', 'fixture-only');
-  }, { sample: { ...fixture, manifest }, thinking, actionOptions, action });
+  }, { sample: { ...fixture, manifest }, thinking, actionOptions, action, options });
   await page.reload();
   await page.goto('/#game/peinture-smoke');
   await openGameTools(page);
@@ -119,6 +126,89 @@ test('空回复触发原脚本副请求并在当前回合自愈重试', async ({
   await expect(page.locator('.story-entry.latest .story-reading')).toContainText('船靠岸了', { timeout: 20_000 });
   expect(sent).toHaveLength(3);
   expect(sent[1].model).toBe('pg/gemini-3.5-flash-lite');
+});
+
+test('A 存档自愈诊断晚到时不会对 B 存档启动正文', async ({ page }) => {
+  test.setTimeout(45_000);
+  let scannerStarted!: () => void, releaseScanner!: () => void;
+  const started = new Promise<void>(resolve => { scannerStarted = resolve; });
+  const released = new Promise<void>(resolve => { releaseScanner = resolve; });
+  const sent: string[] = [];
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'peinture.mock.invalid') {
+      sent.push(route.request().postData() ?? '');
+      if (sent.length === 2) { scannerStarted(); await released; }
+      return route.fulfill({ json: { choices: [{ message: { content: sent.length === 1 ? '' : sent.length === 2 ? '{"terms":[]}'
+        : '<正文>不应生成 B 的正文。</正文><短期记忆>无</短期记忆><变量规划>[]</变量规划>' }, finish_reason: 'stop' }] } });
+    }
+    return ['localhost', '127.0.0.1'].includes(url.hostname) || url.protocol === 'blob:' ? route.continue() : route.abort();
+  });
+  await enterSeededGame(page, false, false, '我去码头。', { secondSave: true });
+  await page.getByRole('button', { name: '生成开局正文', exact: true }).click();
+  await started;
+  await page.goto('/#game/peinture-smoke-b');
+  await expect(page.getByRole('button', { name: '生成开局正文', exact: true })).toBeVisible();
+  releaseScanner();
+  await page.waitForTimeout(300); // Covers the script's 180 ms delayed retry.
+  expect(sent).toHaveLength(2);
+  await expect(page.locator('.story-entry.latest .story-reading')).toHaveCount(0);
+});
+
+test('取消游戏自动重试后，未完成的自愈诊断不能再启动正文', async ({ page }) => {
+  test.setTimeout(45_000);
+  let scannerStarted!: () => void, releaseScanner!: () => void;
+  const started = new Promise<void>(resolve => { scannerStarted = resolve; });
+  const released = new Promise<void>(resolve => { releaseScanner = resolve; });
+  const sent: string[] = [];
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'peinture.mock.invalid') {
+      sent.push(route.request().postData() ?? '');
+      if (sent.length === 2) { scannerStarted(); await released; }
+      return route.fulfill({ json: { choices: [{ message: { content: sent.length === 1 ? '格式错误但非空' : sent.length === 2 ? '{"terms":[]}'
+        : '<正文>不应重新生成。</正文><短期记忆>无</短期记忆><变量规划>[]</变量规划>' }, finish_reason: 'stop' }] } });
+    }
+    return ['localhost', '127.0.0.1'].includes(url.hostname) || url.protocol === 'blob:' ? route.continue() : route.abort();
+  });
+  await enterSeededGame(page, false, false, '我去码头。', { autoRetry: true });
+  await page.getByRole('button', { name: '生成开局正文', exact: true }).click();
+  await closeWorkflowSheet(page);
+  await started;
+  await page.locator('.retry-status button').click();
+  releaseScanner();
+  await page.waitForTimeout(3_300); // Covers both the script timer and native 3 s retry backoff.
+  expect(sent).toHaveLength(2);
+  await expect(page.locator('.story-entry.latest .story-reading')).toHaveCount(0);
+});
+
+test('原生正文含同名标签时按原文显示', async ({ page }) => {
+  await enterSeededGame(page);
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('heijinwangchao');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction('drafts', 'readwrite'), drafts = tx.objectStore('drafts');
+      const draft = await new Promise<Record<string, unknown>>((resolve, reject) => {
+        const request = drafts.get('peinture-smoke');
+        request.onsuccess = () => resolve(request.result as Record<string, unknown>);
+        request.onerror = () => reject(request.error);
+      });
+      drafts.put({ ...draft, story: { turnKind: 'opening', narrative: '开场。<thinking>原文思考</thinking><scene_status>原文状态</scene_status><mini_theater>原文番外</mini_theater>',
+        summary: '开场。', variableGuide: [] }, stageStatus: { ...draft.stageStatus as object, story: 'ready' } });
+      await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onabort = () => reject(tx.error); });
+    } finally { db.close(); }
+    localStorage.setItem('heijin.story-presets.v1', JSON.stringify({ enabled: false, selected: null, packages: {} }));
+  });
+  await page.reload();
+  const reading = page.locator('.story-entry.latest .story-reading');
+  await expect(reading).toContainText('<thinking>原文思考</thinking>');
+  await expect(reading).toContainText('<scene_status>原文状态</scene_status>');
+  await expect(reading).toContainText('<mini_theater>原文番外</mini_theater>');
+  await expect(reading.locator('.hulu-scene-status, .hulu-mini-theater')).toHaveCount(0);
 });
 
 test('呼噜呼噜正式生成走王朝正文格式，成功回合不触发自愈副请求', async ({ page }) => {

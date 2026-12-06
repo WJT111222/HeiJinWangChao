@@ -8,7 +8,7 @@ import { loadNativeDeliveryScript, resolveStoryPreset, type AssistantSelection }
 import type { LoadedPreset } from '../package';
 import { tavernEvents, tavernTools, tavernEventName, tavernEventTypes as names, type FunctionTool } from './events';
 import { nativeDeliveryId } from '../settings';
-import { assistantView, buttonEvent, currentStoryContext, currentTavernRequest, registerRuntimeSettings, runPresetAction, setHuluPostprocess, type ScriptInstance } from './hostState';
+import { assistantView, buttonEvent, capturePresetRetryLease, currentStoryContext, currentTavernRequest, isPresetRetryLeaseCurrent, registerRuntimeSettings, runPresetAction, setHuluPostprocess, type ScriptInstance, type PresetRetryLease } from './hostState';
 import { runtimePreset } from './runtimePreset';
 import huluhulu from '../huluhulu/manifest.json';
 import { huluSecondaryRequest } from '../huluhulu/secondary';
@@ -165,6 +165,9 @@ function instanceApi(script: Script, row: ScriptInstance, preset: LoadedPreset, 
     $: scopedJquery, jQuery: scopedJquery, _: lodash, toastr: { info: notify, warning: notify, success: notify, error: notify } });
   if (preset.definition.id === huluhulu.id) Object.assign(realm, {
     huluhuluFetch: huluSecondaryRequest,
+    huluhuluCaptureRetryLease: capturePresetRetryLease,
+    huluhuluRetryLeaseCurrent: isPresetRetryLeaseCurrent,
+    huluhuluRetry: (lease: PresetRetryLease) => runPresetAction('/trigger', lease),
     ConnectionManagerRequestService: huluConnection,
     triggerSlash: runPresetAction,
   });

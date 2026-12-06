@@ -1,10 +1,12 @@
 import { memo, useMemo } from 'react';
 import { narrativeCharacterCount } from '../../domain/storyContent';
 import { parseStoryReading } from './storyReading';
+import huluhulu from '../../presets/huluhulu/manifest.json';
 
-export function StoryReading({ narrative, protagonistName }: { narrative: string; protagonistName: string }) {
+export function StoryReading({ narrative, protagonistName, presetId }: { narrative: string; protagonistName: string; presetId?: string }) {
   const sections = useMemo(() => {
     const parts: Array<{ kind: 'text'; value: string } | { kind: 'status' | 'theater'; value: string }> = [];
+    if (presetId !== huluhulu.id) return [{ kind: 'text' as const, value: narrative }];
     const visible = narrative.replace(/<(thinking|think|thought|cot)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
     const tags = /<(scene_status|mini_theater)\s*>([\s\S]*?)<\/\1\s*>/gi;
     let start = 0, match: RegExpExecArray | null;
@@ -15,7 +17,7 @@ export function StoryReading({ narrative, protagonistName }: { narrative: string
     }
     if (start < visible.length || !parts.length) parts.push({ kind: 'text', value: visible.slice(start) });
     return parts;
-  }, [narrative]);
+  }, [narrative, presetId]);
   return <div className="story-reading">
     {sections.map((section, part) => section.kind === 'status'
       ? <div className="hulu-scene-status" key={part}>📊 {section.value.trim()}</div>
