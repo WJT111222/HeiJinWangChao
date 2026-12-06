@@ -3,12 +3,15 @@ import lodash from 'lodash';
 import { buttonsSchema, scriptOrder, type Script } from '../scriptOrder';
 export { scriptOrder } from '../scriptOrder';
 import { estimateTokens } from '../../prompts/statistics';
+import { readAiConfig } from '../../services/ai/configuration';
 import { loadNativeDeliveryScript, resolveStoryPreset, type AssistantSelection } from '../library';
 import type { LoadedPreset } from '../package';
 import { tavernEvents, tavernTools, tavernEventName, tavernEventTypes as names, type FunctionTool } from './events';
 import { nativeDeliveryId } from '../settings';
-import { assistantView, buttonEvent, currentStoryContext, currentTavernRequest, registerRuntimeSettings, type ScriptInstance } from './hostState';
+import { assistantView, buttonEvent, currentStoryContext, currentTavernRequest, registerRuntimeSettings, runPresetAction, setHuluPostprocess, type ScriptInstance } from './hostState';
 import { runtimePreset } from './runtimePreset';
+import huluhulu from '../huluhulu/manifest.json';
+import { huluSecondaryRequest } from '../huluhulu/secondary';
 import { storyFloors, variableStore } from './scriptVariables';
 
 type Callback = (...args: unknown[]) => unknown;
@@ -79,6 +82,16 @@ function instanceApi(script: Script, row: ScriptInstance, preset: LoadedPreset, 
   const manager = { get tools() { return tavernTools.tools; } };
   const source = { on: events.eventOn, once: events.eventOnce, removeListener: events.eventRemoveListener,
     makeFirst: events.eventMakeFirst, makeLast: events.eventMakeLast, emit: events.eventEmit, emitAndWait: events.eventEmitAndWait };
+  const huluProfiles = () => {
+    try { return readAiConfig(localStorage).channels.map(channel => ({ id: channel.id, name: channel.name })); }
+    catch { return []; }
+  };
+  const huluConnection = { async sendRequest(id: string, messages: unknown, maxTokens: unknown,
+    _features: unknown, request?: { model?: unknown }) {
+    const response = await huluSecondaryRequest({ channelId: id, model: request?.model }, messages, { maxTokens });
+    if (!response.ok) throw new Error('副请求渠道返回错误');
+    return response.json();
+  } };
   const context = () => ({ mainApi: 'openai', chatCompletionSettings: config.native, eventTypes: names, eventSource: source,
     registerFunctionTool, unregisterFunctionTool, ToolManager: manager, getGenerationSettings: () => currentTavernRequest()?.settings,
     getGenerationScriptVariables: () => structuredClone(currentTavernRequest()?.variables?.[script.id] ?? script.data), canPerformToolCalls(type: string) {
@@ -87,7 +100,10 @@ function instanceApi(script: Script, row: ScriptInstance, preset: LoadedPreset, 
         && ['openai','deepseek','gemini','anthropic'].includes(request.protocol);
     }, generate: preview, getTokenCountAsync: async (text: string) => estimateTokens(text).estimatedTokens,
     saveSettingsDebounced: config.saveSettingsDebounced, name1: currentStoryContext()?.state.protagonist.name,
-    chatId: currentStoryContext()?.state.saveId, chat: storyFloors().map(f => ({ name: f.name, is_user: f.role === 'user', mes: f.message })) });
+    chatId: currentStoryContext()?.state.saveId, isGenerating: !!currentTavernRequest(),
+    ...(preset.definition.id === huluhulu.id ? { extensionSettings: { connectionManager: { profiles: huluProfiles() } },
+      ConnectionManagerRequestService: huluConnection } : {}),
+    chat: storyFloors().map(f => ({ name: f.name, is_user: f.role === 'user', mes: f.message })) });
   const builtin = { promptManager: { render() {
     requireActive(active);
     const count = config.getPreset().prompts.filter(p => p.enabled).length;
@@ -147,6 +163,11 @@ function instanceApi(script: Script, row: ScriptInstance, preset: LoadedPreset, 
   } });
   Object.assign(realm, api, { TavernHelper: api, SillyTavern: { getContext: context }, tavern_events: names, event_types: names,
     $: scopedJquery, jQuery: scopedJquery, _: lodash, toastr: { info: notify, warning: notify, success: notify, error: notify } });
+  if (preset.definition.id === huluhulu.id) Object.assign(realm, {
+    huluhuluFetch: huluSecondaryRequest,
+    ConnectionManagerRequestService: huluConnection,
+    triggerSlash: runPresetAction,
+  });
   return {
     cleanup() {
       if (!active) return;
@@ -176,7 +197,8 @@ function errorSummary(error: unknown, url?: string, position?: string) {
   return [kind, position && '位置 ' + position].filter(Boolean).map(part => ' · ' + part).join('');
 }
 
-async function mount(script: Script, row: ScriptInstance, install: (realm: Window, report: ReportScriptError) => ReturnType<typeof instanceApi>) {
+async function mount(script: Script, row: ScriptInstance, preset: LoadedPreset,
+  install: (realm: Window, report: ReportScriptError) => ReturnType<typeof instanceApi>) {
   const frame = document.createElement('iframe');
   frame.hidden = true;
   frame.title = script.name;
@@ -209,6 +231,7 @@ async function mount(script: Script, row: ScriptInstance, install: (realm: Windo
   realm.addEventListener('unhandledrejection', onRejection);
 
   function dispose() {
+    if (preset.definition.id === huluhulu.id) setHuluPostprocess();
     realm.removeEventListener('error', onError);
     realm.removeEventListener('unhandledrejection', onRejection);
     cleanup?.();
@@ -236,6 +259,10 @@ async function mount(script: Script, row: ScriptInstance, install: (realm: Windo
       realm.document.body.append(element);
     });
     await api.ready();
+    if (preset.definition.id === huluhulu.id) {
+      const bridge = (realm as Window & { huluhuluPostprocess?: (text: string) => string }).huluhuluPostprocess;
+      if (typeof bridge === 'function') setHuluPostprocess(text => bridge(text));
+    }
   }
   try {
     // The same rejection gate covers module evaluation and jQuery ready jobs.
@@ -277,7 +304,7 @@ export async function mountPresetScripts(preset: LoadedPreset) {
       buttons: script.button?.enabled ? script.button.buttons.filter(b => b.visible) : [], phases: {} };
     assistantView.add(row);
     if (!script.enabled) continue;
-    try { await mount(script, row, (realm, report) => instanceApi(script,row,preset,config,variables(script.id, script.data),realm,report)); }
+    try { await mount(script, row, preset, (realm, report) => instanceApi(script,row,preset,config,variables(script.id, script.data),realm,report)); }
     catch (error) { failures.push(error); }
 
   }

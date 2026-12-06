@@ -11,6 +11,8 @@ import { narrativeRange, type Settings } from '../ui/settings/model';
 import peinture1124 from './resources/peinture-1124-manifest.json';
 import controls from './resources/peinture-controls.json';
 import peinture from './resources/peinture-manifest.json';
+import huluhulu from './huluhulu/manifest.json';
+import { adaptHuluPreset } from './huluhulu/compat';
 import { loadPreset, type PresetDefinition, type PackageOverride, type LoadedPreset } from './package';
 import { nativeDeliveryId, readPresetSettings, storyMode } from './settings';
 
@@ -33,6 +35,8 @@ const registry = new Map<string, PresetRegistration>([
     read: async () => (await import('./resources/peinture-1124.json?raw')).default }],
   [oracleId, { definition: oracleDefinition, readsPresetVariables: false,
     read: async () => (await import('./meowssiah/literature.json?raw')).default }],
+  [huluhulu.id, { definition: huluhulu,
+    read: async () => adaptHuluPreset((await import('./huluhulu/v1.2.0.json?raw')).default) }],
 ]);
 export const builtInPresets = [...registry.values()].map((item) => item.definition);
 function registrationFor(id: string): PresetRegistration<PresetDefinition> | undefined {

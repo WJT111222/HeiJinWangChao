@@ -1,0 +1,134 @@
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import isEqual from 'lodash/isEqual';
+import { Dialog } from '../Dialog';
+import { resolveStoryPreset } from '../../presets/library';
+import type { LoadedPreset, PackageOverride, PresetDefinition } from '../../presets/package';
+import { loadPreset } from '../../presets/package';
+import { scriptOrder } from '../../presets/scriptOrder';
+import { samplingFields } from '../../presets/peintureSettings';
+import { assistantView, readEditorOverride, storeEditorOverride } from '../../presets/tavern/hostState';
+import { ScriptButtons, ScriptStatusRows } from './TavernAssistant';
+import './hulu-settings.css';
+
+const empty = (definition: PresetDefinition): PackageOverride => ({ version: definition.version, entries: {}, scripts: {} });
+const entryName = (entry: LoadedPreset['entries'][number]) => {
+  const name = (entry as typeof entry & { name?: unknown }).name;
+  return typeof name === 'string' && name ? name : entry.identifier;
+};
+
+export default function HuluSettings({ definition, close }: { definition: PresetDefinition & { title: string; author: string }; close(): void }) {
+  const [preset, setPreset] = useState<LoadedPreset>();
+  const [base, setBase] = useState<PackageOverride>();
+  const [edit, setEdit] = useState<PackageOverride>(() => empty(definition));
+  const [search, setSearch] = useState('');
+  const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
+  const rows = useSyncExternalStore(assistantView.subscribe, assistantView.snapshot);
+  const dirty = !isEqual(edit, base ?? empty(definition));
+  const view = useMemo(() => preset ? loadPreset(preset.raw, definition, edit) : undefined, [preset, definition, edit]);
+  const scripts = useMemo(() => view ? scriptOrder(view.scripts) : [], [view]);
+  const sections = useMemo(() => {
+    if (!view) return [];
+    const groups: { title: string; entries: LoadedPreset['entries'] }[] = [{ title: '基础', entries: [] }];
+    for (const entry of view.entries) {
+      if (entry.identifier.startsWith('sep-')) groups.push({ title: entryName(entry), entries: [] });
+      else groups[groups.length - 1].entries.push(entry);
+    }
+    return groups.filter(group => group.entries.length > 0);
+  }, [view]);
+
+  useEffect(() => {
+    let active = true;
+    void resolveStoryPreset({ definition }).then(pack => {
+      if (!active) return;
+      const saved = readEditorOverride(definition.id);
+      setPreset(pack);
+      setBase(saved);
+      setEdit(structuredClone(saved?.version === definition.version ? saved : empty(definition)));
+      if (saved && saved.version !== definition.version) setMessage('旧版编辑设置未加载，可重新保存当前版本。');
+    }).catch(error => { if (active) setMessage(String(error)); });
+    return () => { active = false; };
+  }, [definition]);
+
+  function update(next: PackageOverride) {
+    setEdit(next);
+    setMessage('');
+  }
+  function updateEntry(id: string, change: { enabled?: boolean; content?: string }) {
+    update({ ...edit, entries: { ...edit.entries, [id]: { ...edit.entries[id], ...change } } });
+  }
+  async function save() {
+    if (!preset || saving) return;
+    setSaving(true);
+    try {
+      loadPreset(preset.raw, definition, edit);
+      const next = structuredClone(edit);
+      const write = () => storeEditorOverride(definition.id, base, next);
+      const reload = navigator.locks ? await navigator.locks.request('heijin.story-presets.mode', write) : write();
+      setBase(next);
+      setEdit(structuredClone(next));
+      setMessage('已保存，下次生成生效。');
+      if (reload) location.reload();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+  const filtered = sections.map(group => ({ ...group, entries: group.entries.filter(entry =>
+    !search || `${entryName(entry)} ${entry.identifier}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())) }))
+    .filter(group => group.entries.length > 0);
+
+  return <Dialog title={definition.title + '设置'} eyebrow="HULUHULU" subtitle="内置正文预设 · v1.2.0" tone="paper"
+    className="hulu-panel" mobileVariant="sheet" sheetFull fitVisualViewport
+    onClose={() => { if (!dirty || window.confirm('放弃本次未保存的调整？')) close(); }}>
+    <div className="hulu-settings">
+      <p>编辑本预设的条目与脚本。模型渠道和输出预算使用黑金王朝的连接设置。</p>
+      {message && <p role="status">{message}</p>}
+      {!preset ? <p>正在载入预设…</p> : <>
+        <div className="hulu-toolbar">
+          <label>查找条目 <input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
+          <span>已启用 {view?.entries.filter(entry => entry.enabled && !entry.identifier.startsWith('sep-')).length} 项</span>
+        </div>
+        <div className="hulu-sections">
+          {filtered.map(group => <section key={group.title}>
+            <h3>{group.title}</h3>
+            {group.entries.map(entry => <div className="hulu-entry" key={entry.identifier}>
+              <label className="hulu-toggle"><input type="checkbox" checked={entry.enabled}
+                onChange={event => updateEntry(entry.identifier, { enabled: event.target.checked })} />
+                <span>{entryName(entry)}</span></label>
+              {!entry.marker && <details><summary>编辑内容</summary>
+                <textarea aria-label={`${entryName(entry)}内容`} rows={7} value={entry.content}
+                  onChange={event => updateEntry(entry.identifier, { content: event.target.value })} />
+              </details>}
+            </div>)}
+          </section>)}
+        </div>
+        <section className="hulu-options">
+          <h3>采样设置</h3>
+          <div className="hulu-sampling">{samplingFields.map(field => <label key={field.key}>{field.label}
+            <input type="number" step="0.01" min={field.min} max={field.max}
+              value={edit.sampling?.[field.key] ?? preset.sampling[field.key] ?? ''}
+              onChange={event => {
+                const n = event.target.valueAsNumber;
+                if (Number.isFinite(n) && n >= field.min && n <= field.max)
+                  update({ ...edit, sampling: { ...edit.sampling, [field.key]: n } });
+              }} />
+          </label>)}</div>
+          <h3>预设脚本</h3>
+          {scripts.map(script => <label className="hulu-toggle" key={script.id}>
+            <input type="checkbox" checked={script.enabled} onChange={event => update({ ...edit,
+              scripts: { ...edit.scripts, [script.id]: { ...edit.scripts[script.id], enabled: event.target.checked } } })} />
+            <span>{script.name}</span>
+          </label>)}
+          <ScriptButtons />
+          <ScriptStatusRows rows={rows} />
+        </section>
+        <div className="hulu-actions">
+          <button type="button" onClick={() => update(empty(definition))}>恢复预设默认</button>
+          <button type="button" className="primary" disabled={!dirty || saving} onClick={() => void save()}>保存调整</button>
+        </div>
+      </>}
+    </div>
+  </Dialog>;
+}

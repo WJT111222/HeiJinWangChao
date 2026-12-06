@@ -31,7 +31,7 @@ interface Events {
   generate_after_data: [{ prompt: AiMessage[] }, boolean];
   chat_completion_settings_ready: [GenerationData];
   generation_stopped: [];
-  generation_ended: [number];
+  generation_ended: [number, boolean?, { status?: number; error?: string }?];
 }
 export const tavernEventTypes = { GENERATION_STARTED: 'generation_started', GENERATION_AFTER_COMMANDS: 'GENERATION_AFTER_COMMANDS',
   GENERATE_AFTER_DATA: 'generate_after_data', CHAT_COMPLETION_PROMPT_READY: 'chat_completion_prompt_ready',
@@ -132,6 +132,7 @@ export async function tavernGeneration<T>(
   const options = { signal };
   const check = () => { if (signal?.aborted) throw new AiError('cancelled'); };
   let accepted = false;
+  let failure: unknown;
   let cancel: (() => void) | undefined;
   const generate = async () => {
     check();
@@ -149,12 +150,16 @@ export async function tavernGeneration<T>(
     const result = await Promise.race([generate(), abort]);
     accepted = true;
     return result;
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
     if (cancel) signal?.removeEventListener('abort', cancel);
     // 这两个收尾通知不参与出站，监听失败不覆盖真实的生成结果。
     if (!dryRun) {
       if (signal?.aborted) void tavernEvents.emit('generation_stopped').catch(() => console.warn('酒馆停止监听失败'));
-      void tavernEvents.emit('generation_ended', chatLength + Number(accepted)).catch(() => console.warn('酒馆结束监听失败'));
+      const diagnostic = failure instanceof AiError ? { status: failure.status, error: failure.message } : undefined;
+      void tavernEvents.emit('generation_ended', chatLength + Number(accepted), accepted, diagnostic).catch(() => console.warn('酒馆结束监听失败'));
     }
   }
 }

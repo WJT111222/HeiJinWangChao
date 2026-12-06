@@ -43,11 +43,20 @@ export function enterTavernChat(saveId: string, instance?: string) {
 }
 let pageContext: (() => StoryContext | undefined) | undefined;
 let preparePageRefresh: (() => void | (() => void)) | undefined;
-export function bindTavernPage(context: () => StoryContext | undefined, prepare: () => void | (() => void)) {
+let pagePresetAction: ((command: string) => Promise<void>) | undefined;
+export function bindTavernPage(context: () => StoryContext | undefined, prepare: () => void | (() => void),
+  presetAction?: (command: string) => Promise<void>) {
   pageContext = context;
   preparePageRefresh = prepare;
-  return () => { if (pageContext === context) { pageContext = undefined; preparePageRefresh = undefined; } };
+  pagePresetAction = presetAction;
+  return () => { if (pageContext === context) { pageContext = undefined; preparePageRefresh = undefined; pagePresetAction = undefined; } };
 }
+export function runPresetAction(command: string) {
+  return pagePresetAction?.(command) ?? Promise.reject(new Error('当前游戏页面不可执行预设操作'));
+}
+let huluPostprocess: ((text: string) => string) | undefined;
+export function setHuluPostprocess(fn?: (text: string) => string) { huluPostprocess = fn; }
+export function huluResponseText(text: string) { return huluPostprocess?.(text) ?? text; }
 type GenerationSettings = { function_calling: boolean; squash_system_messages: boolean };
 let request: { input: StoryContext; protocol: Protocol; type: GenerationType; settings: GenerationSettings; variables: PackageOverride['scriptVariables'] } | undefined;
 export const currentStoryContext = () => request?.input ?? pageContext?.();

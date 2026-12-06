@@ -49,6 +49,7 @@ import { ImageScope } from '../images/ImageScope';
 import { config as imageConfig } from '../../services/images/config';
 import { afterSettlement } from '../../services/images/queue';
 import { StoryReading, StoryWordCount } from './StoryReadingView';
+import { HuluThinking } from './HuluThinking';
 import { TheaterPanel } from './TheaterPanel';
 import type { TheaterLeaveGuard } from './TheaterPanel';
 import { StoryStreamReading } from './StoryStreamReading';
@@ -268,6 +269,7 @@ export function GameScreen({
   );
   const {
     generate: generateStory,
+    requestPresetRetry,
     cancel,
     progress: manualProgress,
     error,
@@ -344,7 +346,19 @@ export function GameScreen({
       sessionStorage.setItem(inputKey, input);
       return () => sessionStorage.removeItem(inputKey);
     }
-  }), [state,draft,input,settings,companionProfile,busy,inputKey,instance]);
+  }, async command => {
+    const sendCommand = /^\/send\s+([\s\S]*?)\s*\|\s*\/trigger\s*$/u.exec(command);
+    if (sendCommand) {
+      const action = sendCommand[1].trim();
+      if (awaitingPlayerAction(state, draft) || rebindableAfterStoryStop(state, draft) || canCommit) await send(action);
+      else {
+        setInput(action);
+        throw new Error('当前回合已绑定行动，附加文字已放入输入框，请手动发送或清空后重试。');
+      }
+    } else if (command.trim() === '/trigger') await requestPresetRetry();
+    else if (command.trim() === '/hulu-rescue') await requestPresetRetry(true);
+    else throw new Error('预设命令不受支持');
+  }), [state,draft,input,settings,companionProfile,busy,inputKey,instance,requestPresetRetry]);
   const reader = useRef<HTMLDivElement>(null);
   const runtimeSwitches = useRef<HTMLOListElement | HTMLDivElement>(null);
   const workflowToggle = useRef<HTMLButtonElement>(null);
@@ -1048,6 +1062,7 @@ export function GameScreen({
               <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
               <span className="tag preview-tag">正文草稿 · 世界状态尚未确认</span>
               <StoryReading narrative={draft.story.narrative} protagonistName={hero.name} />
+              <HuluThinking saveId={draft.saveId} turnId={draft.turnId} writingId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
               <StoryWordCount narrative={draft.story.narrative} minimum={draft.storyWriting?.source === 'native' ? draft.storyWriting.min : undefined} />
             </article>
           ) : (
