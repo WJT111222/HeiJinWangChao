@@ -4,7 +4,7 @@ import { createSystemConfig, initializeSystem } from '../../domain/systemFlow/te
 import { OpeningScaleSchema } from '../../domain/openingScale';
 import { z } from 'zod';
 import { pendingOpeningClock } from '../../domain/openingTime';
-import { BirthDateSchema, birthdayForAge, fillBirthday, withBirthYear } from '../../domain/birthdays';
+import { BirthDateSchema, birthdayForAge, fillBirthday, personAge, withBirthYear } from '../../domain/birthdays';
 import type { BirthDate } from '../../domain/birthdays';
 import { IdSchema, GameTimeSchema, requireData, DataError } from '../../domain/common';
 import { createGameState, GameStateSchema } from '../../domain/state';
@@ -182,13 +182,14 @@ export function selectProfession(form: Creation, profession: string): Creation {
     skillsSource: form.profession !== 'custom' && manual ? 'manual' : 'automatic',
   };
 }
+function readAge(value: string) {
+  const years = Number(value);
+  return /^\d+$/.test(value.trim()) && Number.isSafeInteger(years) ? years : undefined;
+}
 function age(value: string) {
-  requireData(
-    /^\d+$/.test(value.trim()) && Number.isSafeInteger(Number(value)),
-    'AGE',
-    '年龄请填写非负整数',
-  );
-  return Number(value);
+  const years = readAge(value);
+  requireData(years !== undefined, 'AGE', '年龄请填写非负整数');
+  return years;
 }
 function authoredBirthday(text: string, name: string, firstPerson = false): BirthDate | undefined {
   const date = String.raw`(?<!\d)(?:(\d{1,4})\s*(?:年|[-/])\s*)?(\d{1,2})\s*(?:月|[-/])\s*(\d{1,2})(?!\d)(?:\s*日)?`;
@@ -213,10 +214,25 @@ function authoredBirthday(text: string, name: string, firstPerson = false): Birt
 export function creationBirthday(form: Creation) {
   const date = form.person.birthDate ?? authoredBirthday(form.background, form.person.name, true);
   const clock = form.openingTimePending ? undefined : form.worldClock;
-  const years = Number(form.person.age);
-  const knownAge = /^\d+$/.test(form.person.age.trim()) && Number.isSafeInteger(years) ? years : undefined;
+  const knownAge = readAge(form.person.age);
   if (date) return withBirthYear(date, knownAge, clock);
   if (knownAge !== undefined) return birthdayForAge(`${form.saveId}:protagonist`, knownAge, clock);
+}
+
+export function editCreationAge(form: Creation, value: string): Creation['person'] {
+  const person = { ...form.person, age: value };
+  const years = readAge(value);
+  if (person.birthDate?.year !== undefined && years !== undefined && years !== readAge(form.person.age)) {
+    const { month, day } = person.birthDate;
+    person.birthDate = { month, day };
+  }
+  return person;
+}
+
+export function editCreationBirthday(form: Creation, birthDate: BirthDate): Creation['person'] {
+  const clock = form.openingTimePending ? undefined : form.worldClock;
+  const years = personAge({ birthDate }, clock);
+  return { ...form.person, birthDate, ...(years !== undefined && years >= 0 ? { age: String(years) } : {}) };
 }
 
 export function validateStep(form: Creation, step = form.step) {

@@ -4,10 +4,11 @@ import { SaveRepository, saveDatabaseVersion } from '../services/storage/saveRep
 import { worldState } from './fixtures/world';
 import { completeDraft, elapsedVariables, submission } from './fixtures/turn';
 import { rerollStory } from '../domain/drafts';
-import { decodeHistory, encodeHistory, maxHistoryBytes } from '../services/storage/history/codec';
+import { decodeHistory, digestBytes, encodeHistory, maxHistoryBytes } from '../services/storage/history/codec';
 import { parseBackup } from '../services/storage/backup';
 import * as backup from '../services/storage/backup';
 import { reserveStageSession } from '../workflows/stageGuard';
+import { turnChangesPair } from './fixtures/turnChanges';
 
 let repo: SaveRepository, factory: IDBFactory;
 beforeEach(async () => { factory = new IDBFactory(); repo = await SaveRepository.open('history', factory); await repo.create(worldState()); });
@@ -158,6 +159,43 @@ it('压缩损坏、尺寸异常和解压膨胀被拒绝；无压缩 API 安全�
   await expect(decodeHistory({ ...payload, digest: '0'.repeat(64) })).rejects.toThrow();
   vi.stubGlobal('CompressionStream', undefined);
   const plain = await encodeHistory(state); expect(plain.encoding).toBe('json'); expect(await decodeHistory(plain)).toEqual(state);
+});
+it('完整性校验通过的同一时间线 V13 收藏，用同一基线预览、导出和恢复', async () => {
+  const { before, after } = turnChangesPair(0, true);
+  before.worldClock = '2028-12-24T23:59:00+08:00';
+  after.worldClock = '2029-04-28T00:00:00+08:00';
+  await edit('saves', store => store.put(before));
+  const meta = await repo.history.create(before.saveId, '旧版收藏');
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...before, schemaVersion: 13 }));
+  const payload = { version: 1, digest: await digestBytes(bytes), rawBytes: bytes.byteLength, encoding: 'json', data: bytes.buffer };
+  const selected = { saveId: before.saveId, id: meta.id, payload };
+  const legacyMeta = { ...meta, digest: payload.digest, encoding: payload.encoding, rawBytes: payload.rawBytes };
+  const byteCount = () => new TextEncoder().encode(JSON.stringify(legacyMeta)).byteLength
+    + new TextEncoder().encode(JSON.stringify({ ...selected, payload: { ...payload, data: undefined } })).byteLength + bytes.byteLength;
+  do { legacyMeta.bytes = byteCount(); } while (legacyMeta.bytes !== byteCount());
+  await edit('historyMetadata', store => store.put(legacyMeta));
+  await edit('historyPayloads', store => store.put(selected));
+  await edit('saves', store => store.put({ ...after, schemaVersion: 13 }));
+
+  const node = { kind: 'manual' as const, id: meta.id };
+  const active = await repo.load(before.saveId);
+  expect(active.protagonist.birthDate).toEqual({ year: 1999, month: 4, day: 28 });
+  const expected = { age: 29, birthDate: active.protagonist.birthDate };
+  const exported = await repo.history.exportNode(before.saveId, node, '1.2.2');
+  expect((await parseBackup(exported.text)).entries[0]).toMatchObject({ ok: true, state: { protagonist: expected } });
+  const preview = await repo.history.preview(before.saveId, node);
+  expect(preview.state.protagonist).toMatchObject(expected);
+  preview.state.protagonist.birthDate!.year = 1800;
+  const restored = await repo.history.restore(preview.confirmation, '继续', true, true);
+  expect(restored.state.protagonist).toMatchObject(expected);
+  expect((await repo.load(before.saveId)).protagonist).toMatchObject(expected);
+
+  // Restoring starts a different timeline. The archival record remains unchanged
+  // and when opened independently still uses its recorded legacy age as anchor.
+  const detached = await repo.history.preview(before.saveId, node);
+  expect(detached.node.oldTimeline).toBe(true);
+  expect(detached.state.protagonist).toMatchObject({ age: 30, birthDate: { year: 1998, month: 4, day: 28 } });
+  repo.history.release(detached.confirmation);
 });
 it('开局不能制造正式历史；预览状态被调用方改写不能改变恢复权威数据', async () => {
   await expect(repo.history.create('save-a', '未开局')).rejects.toMatchObject({ code: 'HISTORY_OPENING' });

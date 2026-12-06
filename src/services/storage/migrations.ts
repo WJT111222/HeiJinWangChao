@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { emptyPhone } from '../../domain/phone';
 import { DataError } from '../../domain/common';
-import { fillBirthday } from '../../domain/birthdays';
+import { fillBirthday, personAge, type BirthDate } from '../../domain/birthdays';
 import { currentSaveVersion, GameStateSchema } from '../../domain/state';
 import { StoredWorldTaskSchema } from '../../domain/events/schema';
 import { NpcMemorySchema } from '../../domain/memories/schema';
@@ -47,7 +47,49 @@ function upgradeNpcArchives(raw: unknown) {
   return { ...state, schemaVersion: currentSaveVersion };
 }
 
-export function migrateSave(raw: unknown): GameState {
+export type LegacyBirthdayAnchor = Pick<GameState, 'saveId' | 'createdAt' | 'legacyBirthdayBaseline'>;
+type LegacyBirthdayEntry = { birthDate: BirthDate; recordedAge?: number };
+
+export function legacyBirthdayAnchor(state: GameState): LegacyBirthdayAnchor | undefined {
+  const { saveId, createdAt, legacyBirthdayBaseline } = state;
+  return legacyBirthdayBaseline ? { saveId, createdAt, legacyBirthdayBaseline } : undefined;
+}
+
+function migrateBirthdays(state: GameState, anchor?: LegacyBirthdayAnchor) {
+  const baseline = anchor?.saveId === state.saveId && anchor.createdAt === state.createdAt
+    ? structuredClone(anchor.legacyBirthdayBaseline) : undefined;
+  const clock = state.openingTimePending ? undefined : state.worldClock;
+  const fit = (person: { age?: number; birthDate?: BirthDate }, seed: string, saved?: LegacyBirthdayEntry): LegacyBirthdayEntry => {
+    const recordedAge = person.age;
+    const hadBirthDate = person.birthDate !== undefined;
+    let usableYear = false;
+    if (!hadBirthDate && saved) {
+      const age = personAge(saved, clock);
+      // Keep a recorded unknown age and existing adulthood when the estimate
+      // conflicts with the old profile. Differing old ages could be player edits.
+      const matches = recordedAge === saved.recordedAge || recordedAge === age;
+      usableYear = matches && age !== undefined && age >= 0 && recordedAge !== undefined
+        && (recordedAge < 18) === (age < 18);
+      const { month, day } = saved.birthDate;
+      person.birthDate = usableYear ? { ...saved.birthDate } : { month, day };
+    }
+    fillBirthday(person, seed, clock);
+    if (saved && (usableYear || (!hadBirthDate && recordedAge === undefined))) return saved;
+    return { birthDate: { ...person.birthDate! }, ...(recordedAge === undefined ? {} : { recordedAge }) };
+  };
+  const savedHero = baseline?.protagonist.id === state.protagonist.id ? baseline.protagonist : undefined;
+  const protagonist = fit(state.protagonist, `${state.saveId}:protagonist`, savedHero);
+  const birthdays = new Map<string, LegacyBirthdayEntry>(baseline?.npc.map(person => [person.identityKey, person]));
+  for (const npc of Object.values(state.npc)) {
+    birthdays.set(npc.identityKey, fit(npc, `${state.saveId}:${npc.identityKey}`, birthdays.get(npc.identityKey)));
+  }
+  state.legacyBirthdayBaseline = {
+    protagonist: { ...protagonist, id: state.protagonist.id },
+    npc: [...birthdays].map(([identityKey, saved]) => ({ ...saved, identityKey })),
+  };
+}
+
+export function migrateSave(raw: unknown, anchor?: LegacyBirthdayAnchor): GameState {
   const version = z.object({ schemaVersion: z.number().int() }).safeParse(raw);
   if (!version.success) throw new DataError('CORRUPT_SAVE', '存档缺少合法版本，原始数据已保留');
   const schema = version.data.schemaVersion;
@@ -70,10 +112,6 @@ export function migrateSave(raw: unknown): GameState {
   const parsed = GameStateSchema.safeParse(candidate);
   if (!parsed.success) throw new DataError('CORRUPT_SAVE', '存档结构或来源引用损坏，原始数据已保留');
   const state = parsed.data;
-  if (schema < currentSaveVersion) {
-    const clock = state.openingTimePending ? undefined : state.worldClock;
-    fillBirthday(state.protagonist, `${state.saveId}:protagonist`, clock);
-    for (const npc of Object.values(state.npc)) fillBirthday(npc, `${state.saveId}:${npc.identityKey}`, clock);
-  }
+  if (schema < currentSaveVersion) migrateBirthdays(state, anchor);
   return state;
 }

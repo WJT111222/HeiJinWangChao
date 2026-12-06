@@ -36,7 +36,9 @@ function BirthdayFields({ value, pendingTime, onChange }: {
         {Array.from({ length: daysInMonth(value.year, value.month) }, (_, day) => <option key={day + 1} value={day + 1}>{day + 1}</option>)}
       </select></label>
     </div>
-    {pendingTime && value.year === undefined && <small className="muted">出生年份会在开局时间确定后按填写的年龄推算。</small>}
+    {value.year === undefined && <small className="muted">{pendingTime
+      ? '出生年份会在开局时间确定后按填写的年龄推算。'
+      : '按开局日期和填写的年龄无法推算有效的出生年份，已保留生日月日。'}</small>}
   </>;
 }
 

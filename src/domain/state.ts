@@ -19,6 +19,7 @@ import { OrganizationSchema, ProtagonistFactionSchema } from './organizations/sc
 import { TimelineEntrySchema, StoredWorldEventSchema, StoredWorldTaskSchema, RetiredEventSchema, EventInteractionSchema } from './events/schema';
 import { eventById, validateEventLinks } from './events/lifecycle';
 import { MemoryStateSchema, npcKnowledgeKind } from './memories/schema';
+import { BirthDateSchema } from './birthdays';
 
 export const LocationSchema = z.strictObject({ id: IdSchema, name: TextSchema, description: z.string().optional(), parentId: IdSchema.optional() });
 export const ordinaryGuideGroup = z.enum(['protagonist', 'npc', 'items', 'economy', 'organization']);
@@ -41,6 +42,7 @@ export const StorySchema = z.strictObject({
   actionOptions: z.array(TextSchema).optional(),
 });
 export const currentSaveVersion = 14;
+const legacyBirthdayEntry = z.strictObject({ birthDate: BirthDateSchema, recordedAge: CountSchema.optional() });
 export const SaveShape = {
   playMode: PlayModeSchema.optional(), system: SystemStateSchema.optional(),
   schemaVersion: z.literal(currentSaveVersion),
@@ -53,6 +55,12 @@ export const SaveShape = {
   openingInitializationPending: z.literal(true).optional(),
   npcManagementRevision: CountSchema.optional(),
   protagonist: ProtagonistSchema, initialCompanionId: IdSchema.optional(),
+  // The age and birthday of a live profile are read from that profile. These
+  // estimates are used only when decoding older snapshots with no birth date.
+  legacyBirthdayBaseline: z.strictObject({
+    protagonist: legacyBirthdayEntry.extend({ id: IdSchema }),
+    npc: z.array(legacyBirthdayEntry.extend({ identityKey: TextSchema })),
+  }).optional(),
   contactNpcIds: IdsSchema,
   // 创角指定的归属由首回合现场结算落实，随后移除预设。
   openingFaction: z.strictObject({ name: TextSchema, position: z.string() }).optional(),

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { composePrompt } from '../prompts/composer';
-import { buildCreationState, creationBirthday, newCreation } from '../ui/creation/model';
+import { buildCreationState, creationBirthday, editCreationAge, editCreationBirthday, newCreation } from '../ui/creation/model';
 import { playerView } from '../ui/panels/playerView';
 import { contactBirthdayReminders } from '../ui/phone/phoneView';
 import { defaultSettings } from '../ui/settings/model';
@@ -50,6 +50,26 @@ it('创角只提取本档案人物的生日，亲属生日不会写进主角或�
   expect(buildCreationState(form, defaultSettings()).npc.companion.birthDate?.year).toBeUndefined();
   form.companion.background += '\n许舟的出生日期：2000 年 5 月 6 日。';
   expect(buildCreationState(form, defaultSettings()).npc.companion.birthDate).toEqual({ year: 2000, month: 5, day: 6 });
+});
+
+it('开局时间待定时改年龄会保留生日月日，开局时间已知时最后一次手动编辑生效', () => {
+  const form = newCreation();
+  form.person = { name: '林舟', age: '30', gender: '男性', appearance: '', personality: '' };
+  form.customProfession = '教师';
+  form.person = editCreationBirthday(form, { year: 1996, month: 10, day: 19 });
+  expect(editCreationAge(form, '30').birthDate).toEqual({ year: 1996, month: 10, day: 19 });
+  form.person = editCreationAge(form, '34');
+  expect(buildCreationState(form, defaultSettings()).protagonist).toMatchObject({ age: 34, birthDate: { month: 10, day: 19 } });
+  expect(creationBirthday(form)?.year).toBeUndefined();
+
+  delete form.openingTimePending;
+  form.worldClock = '2026-10-18T12:00:00+08:00';
+  expect(creationBirthday(form)).toEqual({ year: 1991, month: 10, day: 19 });
+  form.person = editCreationBirthday(form, { year: 2000, month: 2, day: 29 });
+  expect(form.person.age).toBe('26');
+  form.person = editCreationAge(form, '25');
+  expect(creationBirthday(form)).toEqual({ month: 2, day: 29 });
+  expect(buildCreationState(form, defaultSettings()).protagonist).toMatchObject({ age: 25, birthDate: { month: 2, day: 29 } });
 });
 
 it('按正式世界时钟展示年龄，正文只提示近期已接触人物的生日', async () => {

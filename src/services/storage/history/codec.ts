@@ -2,7 +2,7 @@ import { inflateBounded, nativeDecoder } from '../../../compat/inflate';
 import { z } from 'zod';
 import { DataError, requireData } from '../../../domain/common';
 import type { GameState } from '../../../domain/state';
-import { migrateSave } from '../migrations';
+import { migrateSave, type LegacyBirthdayAnchor } from '../migrations';
 import { backupSummary, maxBackupBytes, serializeBackup, utf8ByteLength } from '../backup';
 
 // A per-payload safety bound, NOT a count limit or automatic eviction policy.
@@ -52,7 +52,7 @@ export async function encodeHistory(state: GameState): Promise<HistoryPayload> {
   }
   return { version: 1, encoding: 'json', rawBytes: bytes.byteLength, digest, data: bytes.buffer };
 }
-export async function decodeHistory(raw: HistoryPayload): Promise<GameState> {
+export async function decodeHistory(raw: HistoryPayload, birthdayAnchor?: LegacyBirthdayAnchor): Promise<GameState> {
   const payload = PayloadSchema.parse(raw);
   requireData(payload.data.byteLength > 0 && payload.data.byteLength <= maxHistoryBytes, 'HISTORY_TOO_LARGE', '历史节点大小非法');
   const decoder = payload.encoding === 'gzip' ? nativeDecoder('gzip') : undefined;
@@ -63,5 +63,5 @@ export async function decodeHistory(raw: HistoryPayload): Promise<GameState> {
     });
   requireData(bytes.byteLength === payload.rawBytes && await digestBytes(bytes) === payload.digest,
     'HISTORY_CORRUPT', '历史节点完整性校验失败，未修改任何存档');
-  return migrateSave(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+  return migrateSave(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)), birthdayAnchor);
 }

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { DataError, IdSchema } from '../../domain/common';
 import type { GameState } from '../../domain/state';
 import { readControl, SnapshotSchema } from '../storage/turnUndo';
-import { migrateSave } from '../storage/migrations';
+import { legacyBirthdayAnchor, migrateSave } from '../storage/migrations';
 import { request, transaction } from '../storage/idb';
 import { collectionSchema, emptyCollection, person, sameSubject, slotOptions, validTarget } from './model';
 import type { Collection, Picture, Scope, Slot, Target } from './model';
@@ -188,7 +188,7 @@ export class ImageLibrary {
     if (!record) return;
     const raw = SnapshotSchema.parse(record);
     if (raw.saveId !== state.saveId || raw.turnId !== next.turnId || raw.beforeTurnId !== turnId) return;
-    const past = migrateSave(JSON.parse(raw.stateJSON));
+    const past = migrateSave(JSON.parse(raw.stateJSON), legacyBirthdayAnchor(state));
     if (
       past.saveId === state.saveId &&
       past.createdAt === state.createdAt &&

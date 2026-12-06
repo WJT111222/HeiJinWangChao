@@ -24,7 +24,7 @@ const classified = new Set<string>(Object.values(sectionRoots).flat());
 export function rootsFor(state: GameState, section: string) {
   const roots: string[] = sectionRoots[section as keyof typeof sectionRoots] ?? [];
   return section === '存档'
-    ? Object.keys(state).filter((k) => !classified.has(k))
+    ? Object.keys(state).filter((k) => !classified.has(k) && k !== 'legacyBirthdayBaseline')
     : roots.filter((k) => Object.hasOwn(state, k));
 }
 
@@ -112,6 +112,7 @@ export function registeredPaths(state: GameState, search: string, limit: number)
   }
   for (const key of Object.keys(state)) {
     if (rows.length > limit) break;
+    if (key === 'legacyBirthdayBaseline') continue;
     visit([key], atPath(state, [key]));
   }
   return rows;

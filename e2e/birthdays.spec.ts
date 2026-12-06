@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { showCreationReview } from './helpers/creation';
 import { openProfile } from './helpers/gameLayout';
 import { expect, test } from './helpers/test';
 
@@ -89,4 +90,48 @@ test('跨到生日当天，人物档案年龄增加，手机通知从前一天�
   await expect(phone.getByRole('button', { name: /许舟 · 今天生日/ })).toBeVisible();
   await expect(phone.getByRole('button', { name: /许舟 · 明天生日/ })).toHaveCount(0);
   expect(posts).toEqual([]);
+});
+
+test('确认页手改生日后仍可返回修改年龄，保留生日月日并重算年份', { tag: '@core' }, async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const path = '/src/ui/creation/model.ts';
+    const { newCreation, creationKey, creationStep } = await import(path);
+    const form = newCreation();
+    form.step = creationStep.confirm;
+    form.worldClock = '2026-10-18T12:00:00+08:00';
+    delete form.openingTimePending;
+    form.person = { name: '林舟', age: '30', gender: '男性', appearance: '', personality: '' };
+    form.customProfession = '教师';
+    localStorage.setItem(creationKey, JSON.stringify(form));
+  });
+  await page.goto('/#create');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '确认与开局', level: 2 })).toBeVisible();
+  await showCreationReview(page);
+  const year = page.getByRole('spinbutton', { name: '出生年份' });
+  const month = page.getByRole('combobox', { name: '出生月份' });
+  const day = page.getByRole('combobox', { name: '出生日期' });
+  const reviewAge = page.locator('.creation-review dt').filter({ hasText: /^年龄$/ }).locator('..').locator('dd');
+  await month.selectOption('10');
+  await day.selectOption('19');
+  await year.click();
+  await year.fill('1996');
+  await expect(reviewAge).toHaveText('29');
+  await page.getByRole('button', { name: '修改主角', exact: true }).click();
+  const age = page.getByRole('spinbutton', { name: '年龄', exact: true });
+  await age.click();
+  await age.fill('34');
+  await page.getByRole('button', { name: '返回确认', exact: true }).click();
+  await showCreationReview(page);
+  await expect(reviewAge).toHaveText('34');
+  await expect(year).toHaveValue('1991');
+  await expect(month).toHaveValue('10');
+  await expect(day).toHaveValue('19');
+  await expect.poll(() => page.evaluate(async () => {
+    const paths = ['/src/ui/creation/model.ts', '/src/ui/settings/model.ts'];
+    const [{ buildCreationState, creationKey }, { defaultSettings }] = await Promise.all(paths.map(path => import(path)));
+    const { protagonist } = buildCreationState(JSON.parse(localStorage.getItem(creationKey)!), defaultSettings());
+    return { age: protagonist.age, birthDate: protagonist.birthDate };
+  })).toEqual({ age: 34, birthDate: { year: 1991, month: 10, day: 19 } });
 });

@@ -5,7 +5,9 @@ import { commitCommands, type DomainCommand } from '../domain/commands';
 import { createTurnDraft, rerollStory } from '../domain/drafts';
 import { validateVariableEdit } from '../domain/playerVariables';
 import { openingTimeBase, pendingOpeningClock } from '../domain/openingTime';
-import { migrateSave } from '../services/storage/migrations';
+import { detachNpcReferences } from '../domain/npc/removal';
+import { legacyBirthdayAnchor, migrateSave } from '../services/storage/migrations';
+import { sharedContext } from '../prompts/sharedContext';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { parseTextVariables, parseWorld } from '../services/validation/aiOutputs';
 import { game, npc } from './fixtures/game';
@@ -117,6 +119,42 @@ it('NPC 建档可使用已知生日，旧候选缺生日时仍可按年龄补齐
   expect(() => commitCommands(state, 'future', 0, [
     create({ ...npc('future'), birthDate: { year: 2099, month: 4, day: 5 } }),
   ])).toThrow(expect.objectContaining({ code: 'BIRTH_DATE' }));
+});
+
+it('旧日年龄修订和已有生日优先于估算，V14 更正不覆盖旧快照', () => {
+  const prior = current();
+  const active = structuredClone(prior);
+  active.worldClock = '2028-12-24T23:59:00+08:00';
+  active.protagonist.age = 45;
+  active.npc.colleague.age = 45;
+  delete active.protagonist.birthDate;
+  delete active.npc.colleague.birthDate;
+  const migrated = migrateSave({ ...active, schemaVersion: 13 });
+  const originalAnchor = structuredClone(migrated.legacyBirthdayBaseline);
+  const corrected = structuredClone(migrated);
+  corrected.protagonist.birthDate = { year: 1983, month: 9, day: 29 };
+  detachNpcReferences(corrected, 'colleague');
+  expect(migrateSave(corrected, legacyBirthdayAnchor(migrated))).toEqual(corrected);
+  expect(sharedContext(corrected, 5, '', false).SAVE_STATE).not.toHaveProperty('legacyBirthdayBaseline');
+
+  delete prior.protagonist.birthDate;
+  prior.protagonist.age = 30;
+  const restored = migrateSave({ ...prior, schemaVersion: 13 }, legacyBirthdayAnchor(corrected));
+  expect(restored.protagonist).toMatchObject({ age: 30,
+    birthDate: birthdayForAge('save-a:protagonist', 30, prior.worldClock) });
+  expect(restored.npc.colleague).toMatchObject({ birthDate: birthday, age: 29 });
+  expect(corrected.legacyBirthdayBaseline).toEqual(originalAnchor);
+
+  delete prior.npc.colleague.birthDate;
+  prior.npc.colleague.age = 45;
+  const returned = migrateSave({ ...prior, schemaVersion: 13 }, legacyBirthdayAnchor(corrected));
+  expect(returned.npc.colleague.birthDate).toEqual(migrated.npc.colleague.birthDate);
+  expect(returned.npc.colleague.age).toBe(personAge(migrated.npc.colleague, prior.worldClock));
+
+  prior.npc.colleague.identityKey = 'different-colleague';
+  const different = migrateSave({ ...prior, schemaVersion: 13 }, legacyBirthdayAnchor(corrected));
+  expect(different.npc.colleague).toMatchObject({ age: 45,
+    birthDate: birthdayForAge('save-a:different-colleague', 45, prior.worldClock) });
 });
 
 it('文本指令更正生日与人物近况和地点，沿用原身份和地点引用', async () => {

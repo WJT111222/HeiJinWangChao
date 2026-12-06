@@ -6,8 +6,8 @@ self.onmessage = async ({ data }: MessageEvent<CodecJob>) => {
   try {
     const result = data.kind === 'export' ? await exportHistory(data.state, data.app)
       : data.kind === 'encode' ? await encodeHistory(data.state)
-      : data.kind === 'decode' ? await decodeHistory(data.payload)
-        : migrateSave(JSON.parse(data.json));
+      : data.kind === 'decode' ? await decodeHistory(data.payload, data.birthdayAnchor)
+        : migrateSave(JSON.parse(data.json), data.birthdayAnchor);
     self.postMessage({ ok: true, result });
   } catch (error) {
     // Fixed error codes only: never send model text, private profiles or stack traces.
