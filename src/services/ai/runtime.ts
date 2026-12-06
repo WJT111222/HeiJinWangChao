@@ -1,5 +1,6 @@
 import { modelJsonOptions } from './modelJsonOptions';
 import { isOracleId } from '../../presets/meowssiah/versions';
+import { oracle219Id } from '../../presets/meowssiah219/definition';
 import { usesSpreset } from '../../presets/spreset/definition';
 import { parsePartialEntities } from '../validation/partialOutputs';
 import { canonicalJson } from '../../domain/worldbook/canonical';
@@ -230,6 +231,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     oracleComment: prompt.preset?.oracleComment,
     spresetPrototype: isolatedLiterature && !isOracleId(prompt.preset?.id),
     oracleStory: isolatedLiterature && isOracleId(prompt.preset?.id),
+    oracleEdition: isolatedLiterature && prompt.preset?.id === oracle219Id ? '2.1.9-3' : undefined,
     confirmedTransmission: requestedContinuation?.consent,
     tavernType: scripted ? type : undefined,
     retryableTavernHost: presetSelection === nativeDeliveryId || presetSelection?.definition.id === 'peinture-1118',

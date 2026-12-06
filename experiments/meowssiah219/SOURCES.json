@@ -38,10 +38,11 @@
     }
   },
   "localFiles": {
-    "../meowssiah/worker.mjs": "8ae3db5085f9393127a4ff9a89625a794123c2d0b6dee6507c62caaebaddd136",
     "../meowssiah/pipeline.mjs": "1a6927bbad75e48944d32c68d5dc3a6ffbbbe30863aebcf8fc346ba1f48be4d2",
-    "../meowssiah/build.mjs": "24ca1000138d492a20f818a2901b07cca6aad0708cc6fc8893280eec78a77cda",
     "../spreset/frame.mjs": "644182a6661b79ba9b5f781891abc189a151cd7b33ff7de2d1216d3edfe3be7b",
+    "worker.mjs": "ecb90f3a08c989ec657b27beebd517674a146ddc9e9538fcd72befdcc92e827e",
+    "originalOutput.mjs": "ff4c07e6c78e5a950b08e4e0e1e7ea7df66d881a7b2b371e100ffe8e3278af38",
+    "build.mjs": "3e7f077d615875653b84bc8692ebaedee0f3111830c2813df23ca16793e46aee",
     "../../src/presets/meowssiah219/literature.json": "d9809db5da152b49621141a54e1c3f28f14ca458ecc1598c32247b38e939d55a",
     "../../src/presets/meowssiah219/menu.json": "ee510631ed9a21de34c04d603851d383fdc4a37f1f0e0e48d84bf58fa2552bf3",
     "../../src/presets/meowssiah219/v2.1.9-3.json": "1158d862e2dfbfd0a045ff48f1187fa70ac5f8eb4f9d1bc203a661984bcc4f42"
@@ -49,7 +50,8 @@
   "changes": [
     "The 2.1.9-3 original is distributed byte-for-byte; 50 of its 54 ordered entries are adapted for the game story stage.",
     "The original helper scripts remain in the adapted resource with execution disabled; the fixed local story worker remains the active request and response processor.",
-    "The original eight regex records are retained; the game's current history channel applies the two existing history rules."
+    "The original eight regex records are retained; the game's current history channel applies the two existing history rules.",
+    "The original OutputPreprocessing script is statically compiled into the 2.1.9-3 isolated worker and runs on completed story delivery."
   ],
-  "build": "npm ci && npm run build; shared sandbox source: experiments/meowssiah/build.mjs"
+  "build": "npm ci && npm run build; standalone sandbox source: experiments/meowssiah219/build.mjs"
 }

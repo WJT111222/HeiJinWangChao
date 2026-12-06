@@ -4,4 +4,4 @@
 
 新版原件 `Meowssiah-2.1.9-3.json` 的 SHA-256 为 `1158d862e2dfbfd0a045ff48f1187fa70ac5f8eb4f9d1bc203a661984bcc4f42`。适配后的资源保留 54 个排入正文顺序表的条目中的 50 个，以及 8 条正则记录和两份默认禁用的原脚本；4 个输出格式条目由黑金王朝正文协议接管。[逐条映射](inventory.md)与[来源摘要](../../../experiments/meowssiah219/SOURCES.json)记录资源变化。可运行 `python3 scripts/adapt-meowssiah-219.py src/presets/meowssiah219/v2.1.9-3.json` 重建新版资源和摘要。
 
-两个版本共用现有的隔离正文处理器及游戏内正式存档事务。新版原件、来源摘要和作者声明在控制台单独提供，处理器源码及 GPLv3 许可仍由旧版已有的下载入口提供。[作者声明](AUTHOR.txt)与[第三方署名](../../../THIRD_PARTY_NOTICES.md)随仓库保留。
+两个版本沿用游戏内正式存档事务。新版使用独立的隔离正文处理器，并静态执行原件的 `OutputPreprocessing` 函数；固定请求和工具协议仍由游戏处理。原件的 `FinalRequestProcessing` 会重排当前消息并增加工具，两个 TavernHelper 辅助脚本还依赖游戏没有提供的宿主接口，本次没有直接启用。新版原件、来源摘要、作者声明、处理器源码和 GPLv3 许可在控制台单独提供。[作者声明](AUTHOR.txt)与[第三方署名](../../../THIRD_PARTY_NOTICES.md)随仓库保留。

@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { builtInPresets, canResumeWriting, captureStoryWriting, resolveStoryPreset } from '../presets/library';
 import { defaultSettings } from '../ui/settings/model';
 import { defaults, menu, oracle219Edits } from '../presets/meowssiah219/config';
-import { oracle219Definition as definition } from '../presets/meowssiah219/definition';
+import { oracle219Definition as definition, previousOracle219Version } from '../presets/meowssiah219/definition';
 import { oracleDefinition } from '../presets/meowssiah/definition';
+import { readPresetSettings, presetSettingsKey } from '../presets/settings';
 import { defaults as oldDefaults } from '../presets/meowssiah/config';
 import { readLiteraryResponse } from '../presets/spreset/readLiteraryResponse';
 import { assemblePreset } from '../presets/messages';
@@ -59,6 +60,24 @@ describe('神域文学配置、权利清单与处理器', () => {
     expect(oracle219Edits(defaults()).version).toBe(definition.version);
     expect(await captureStoryWriting({ definition: oracleDefinition }, prompts))
       .not.toEqual(await captureStoryWriting({ definition }, prompts));
+  });
+  it('2.1.9-3 旧配置版本升级后保留玩家改写', () => {
+    const edited = oracle219Edits({ ...defaults(), version: previousOracle219Version,
+      entries: { 'catgod-direction': { content: '合成自定义要求' } }, sampling: { top_p: 0.71 } });
+    expect(edited).toMatchObject({ version: definition.version,
+      entries: { 'catgod-direction': { content: '合成自定义要求' } }, sampling: { top_p: 0.71 } });
+    const stored = { enabled: true, selected: definition.id,
+      packages: { [definition.id]: { ...edited, version: previousOracle219Version } } };
+    const settings = readPresetSettings({ getItem: key => key === presetSettingsKey ? JSON.stringify(stored) : null });
+    expect(settings.packages[definition.id]).toEqual(edited);
+  });
+  it('发行沙箱静态包含原件输出预处理函数', async () => {
+    const original = JSON.parse(await readFile(new URL('../presets/meowssiah219/v2.1.9-3.json', import.meta.url), 'utf8'));
+    const processor = await readFile(new URL('../../experiments/meowssiah219/originalOutput.mjs', import.meta.url), 'utf8');
+    expect(processor).toContain(original.extensions.SPreset.OutputPreprocessing.script.trim().replace(/;$/, ''));
+    const build = (await import('../../experiments/meowssiah219/build.mjs')).oracleAssets();
+    expect(build['source/originalOutput.mjs']).toBe(processor);
+    expect(build['sandbox.html']).toContain('meowssiah-219');
   });
   it('原版行动引用宏读取本轮真实玩家输入', () => {
     const macros = presetMacros('林舟', '沈宁', () => 0, '翻开账册');

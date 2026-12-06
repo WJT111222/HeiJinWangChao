@@ -1,5 +1,5 @@
 import { packageOverride, type LoadedPreset, type PackageOverride } from '../package';
-import { oracle219Definition } from './definition';
+import { oracle219Definition, upgradeOracle219Preferences } from './definition';
 import menu from './menu.json';
 
 export { menu };
@@ -13,7 +13,7 @@ export function checkOracle219(preset: LoadedPreset) {
   }
 }
 export function oracle219Edits(value: unknown) {
-  const edits = packageOverride.parse(value);
+  const edits = upgradeOracle219Preferences(packageOverride.parse(value));
   if (edits.version !== oracle219Definition.version || Object.keys(edits.scripts).length
     || edits.scriptVariables || edits.assistant || edits.variables) throw new Error('方案版本或设置不适用');
   for (const [id, edit] of Object.entries(edits.entries)) {

@@ -123,6 +123,13 @@ def write(p, v):
 
 write("src/presets/meowssiah219/literature.json", res)
 write("src/presets/meowssiah219/menu.json", menu)
+pathlib.Path("experiments/meowssiah219/originalOutput.mjs").write_text(
+    "// SPDX-License-Identifier: GPL-3.0-only\n"
+    "// Extracted unchanged from Meowssiah-2.1.9-3.json OutputPreprocessing.script.\n"
+    "export const originalOutputPreprocessing = "
+    + s["OutputPreprocessing"]["script"].strip().rstrip(";")
+    + ";\n"
+)
 pathlib.Path("docs/tavernhelper-compat/meowssiah219/AUTHOR.txt").write_text(
     "\n".join(
         line.rstrip()

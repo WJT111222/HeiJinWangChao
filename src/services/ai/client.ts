@@ -48,6 +48,7 @@ export interface RequestOptions {
   presetSampling?: Sampling;
   spresetPrototype?: boolean;
   oracleStory?: boolean;
+  oracleEdition?: '2.1.9-3';
   oracleComment?: boolean;
   tavernType?: GenerationType;
   /** Frozen reference records for checking the bundled script’s final tool declaration. */
@@ -423,7 +424,8 @@ export class AiClient {
         const playerWorldbook = snapshot.stage === 'story' ? options.playerWorldbook : undefined;
         if (oracle) {
           const { LiterarySession } = await import('../../presets/spreset/literarySession');
-          session = new LiterarySession(signal, { title: '神域文学处理器', path: '/literature/meowssiah/sandbox.html',
+          session = new LiterarySession(signal, { title: '神域文学处理器',
+            path: options.oracleEdition === '2.1.9-3' ? '/literature/meowssiah-219/sandbox.html' : '/literature/meowssiah/sandbox.html',
             tool: 'soliumbra_reply', field: 'game_content', optionalTextFields: options.oracleComment ? ['think_nya', 'comment'] : ['think_nya'], result: JSON.stringify({ ok:true }), recoverDelivery: true }, options.presetSampling);
         } else if (import.meta.env.DEV && prototype) {
           const { PrototypeSession } = await import('../../presets/spreset/session');

@@ -1,4 +1,5 @@
 import { oracleId, upgradeOraclePreferences } from './meowssiah/definition';
+import { oracle219Id, upgradeOracle219Preferences } from './meowssiah219/definition';
 import { z } from 'zod';
 import { packageOverride } from './package';
 import controls from './resources/peinture-controls.json';
@@ -24,6 +25,8 @@ export function readPresetSettings(
   // The previous C3 edition has the same editable IDs. Upgrade preferences only;
   // a frozen draft retains its original version and still requires the normal ownership check.
   if (oracle) settings.packages[oracleId] = upgradeOraclePreferences(oracle);
+  const oracle219 = settings.packages[oracle219Id];
+  if (oracle219) settings.packages[oracle219Id] = upgradeOracle219Preferences(oracle219);
   return settings;
 }
 export function savePresetSettings(
