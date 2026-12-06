@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DataError, GameTimeSchema } from './common';
 import { resolveOpeningShopClock } from './systemFlow/openingClock';
+import { refreshBirthday } from './birthdays';
 import { requireStoryData, storyFieldPath } from './storyDiagnostics';
 import type { GameState } from './state';
 import type { TurnDraft } from './drafts';
@@ -76,7 +77,10 @@ export function storyOpeningWindow(guide: NonNullable<TurnDraft['story']>['varia
 export function openingTimeBase(state: GameState, draft: OpeningDraft, commands?: readonly DomainCommand[]): GameState {
   const selected = openingTimeSelection(state, draft, commands);
   if (!selected) return state;
-  const base = { ...state, worldClock: selected.startAt };
+  const base = { ...state, worldClock: selected.startAt, protagonist: { ...state.protagonist },
+    npc: Object.fromEntries(Object.entries(state.npc).map(([id, npc]) => [id, { ...npc }])) };
+  refreshBirthday(base.protagonist, base.worldClock);
+  for (const npc of Object.values(base.npc)) refreshBirthday(npc, base.worldClock);
   delete base.openingTimePending;
   return resolveOpeningShopClock(base, pendingOpeningClock);
 }

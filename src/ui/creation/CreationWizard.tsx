@@ -13,7 +13,7 @@ import { useCreationTear } from './useCreationTear';
 import { useCreationCompletion } from './useCreationCompletion';
 import './creation-completion.css';
 import './mobile-creation.css';
-import { creationCityName, creationStep, professions, professionCategories, professionProfile, validateStep, selectProfession } from './model';
+import { creationCityName, creationStep, editCreationAge, editCreationBirthday, professions, professionCategories, professionProfile, validateStep, selectProfession } from './model';
 import type { Creation } from './model';
 import { dateTime } from '../panels/playerView';
 import { TalentPicker } from './TalentPicker';
@@ -139,7 +139,7 @@ export function CreationWizard({
       <input
         aria-label={label}
         value={form.person[key]}
-        onChange={(e) => change({ person: { ...form.person, [key]: e.target.value } })}
+        onChange={e => change({ person: key === 'age' ? editCreationAge(form, e.target.value) : { ...form.person, name: e.target.value } })}
         type={key === 'age' ? 'number' : 'text'}
         inputMode={mobile&&key==='age'?'numeric':undefined}
         min={key === 'age' ? 0 : undefined}
@@ -520,7 +520,8 @@ export function CreationWizard({
           {form.step === creationStep.confirm && (
             <>
               {mobile&&<FullCreationTicket form={form} stub={<div className={`creation-ticket-stub ${tear.torn?'torn':''}`} {...tear.handlers} style={tear.drag?{transform:`translateY(${tear.drag*.6}px) rotate(${-tear.drag/12}deg)`}:undefined} aria-disabled={busy}><span>确认并创建存档<small>↓ 按住票根往下撕 · 生成可能产生费用</small></span><i aria-hidden="true"/></div>}/>}
-              <CreationReview form={form} difficulty={difficulty} mobile={mobile} onEdit={step => move(step, true)} />
+              <CreationReview form={form} difficulty={difficulty} mobile={mobile} onEdit={step => move(step, true)}
+                onBirthdayChange={birthDate => change({ person: editCreationBirthday(form, birthDate) })} />
               <section aria-label="开局准备">
                 <h3>开局准备</h3>
                 <p>{form.openingTimePending ? '开局时间待确认' : `初始游戏时间：${dateTime(form.worldClock)}`}</p>

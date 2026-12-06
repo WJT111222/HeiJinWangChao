@@ -11,7 +11,7 @@ import { GameStateSchema } from '../../../domain/state';
 import type { GameState } from '../../../domain/state';
 import { reserveStageSession, withBrowserLock } from '../../../workflows/stageGuard';
 import { request, transaction } from '../idb';
-import { migrateSave } from '../migrations';
+import { legacyBirthdayAnchor, migrateSave, type LegacyBirthdayAnchor } from '../migrations';
 import { clearUndoRecords, controlInstance, inspectUndo, newSaveControl, readControl, SnapshotSchema, timelineStores, writeControl } from '../turnUndo';
 import { notifyImages, imageTimelineChange } from '../../images/library';
 import { historyCodec } from './worker';
@@ -31,7 +31,7 @@ export interface HistoryPreview {
 }
 interface Current { state: unknown; draft: unknown; control: unknown; oracle: unknown }
 interface Selected { metadata?: unknown; record: unknown }
-interface Confirmation { owner: HistoryRepository; saveId: string; selection: HistorySelection; current: Current; source: Selected }
+interface Confirmation { owner: HistoryRepository; saveId: string; selection: HistorySelection; current: Current; source: Selected; birthdayAnchor?: LegacyBirthdayAnchor }
 const confirmations = new WeakMap<HistoryConfirmation, Confirmation>();
 function same(a: unknown, b: unknown) { return fingerprint(a) === fingerprint(b); }
 function sameSource(a: Selected, b: Selected) {
@@ -64,11 +64,13 @@ async function source(tx: IDBTransaction, saveId: string, selection: HistorySele
   return { metadata: await request(tx.objectStore('historyMetadata').get([saveId, selection.id])),
     record: await request(tx.objectStore('historyPayloads').get([saveId, selection.id])) };
 }
+function sharesHistory(meta: ManualHistory, state: GameState) {
+  return meta.sourceCreatedAt === state.createdAt && state.journal.some(entry => entry.turnId === meta.summary.lastTurnId);
+}
 function manualNode(meta: ManualHistory, state: GameState, instance: string | null): HistoryNode {
   return { kind: 'manual', id: meta.id, name: meta.name, bytes: meta.bytes, summary: meta.summary, turnNumber: meta.summary.turnNumber,
     source: meta.sourceInstance ?? '原始时间线', createdAt: meta.createdAt,
-    oldTimeline: meta.sourceCreatedAt !== state.createdAt || meta.sourceInstance !== instance
-      || !state.journal.some(entry => entry.turnId === meta.summary.lastTurnId) };
+    oldTimeline: meta.sourceInstance !== instance || !sharesHistory(meta, state) };
 }
 function storedBytes(meta: ManualHistory, payload: HistoryPayload) {
   // Logical record bytes: two UTF-8 JSON envelopes + the actual encoded buffer.
@@ -81,19 +83,19 @@ function sizeMeta(meta: ManualHistory, payload: HistoryPayload) {
   while (bytes !== meta.bytes) { meta.bytes = bytes; bytes = storedBytes(meta, payload); }
   return ManualHistorySchema.parse(meta);
 }
-async function decode(source: Selected, selection: HistorySelection, saveId: string): Promise<GameState> {
+async function decode(source: Selected, selection: HistorySelection, saveId: string, birthdayAnchor?: LegacyBirthdayAnchor): Promise<GameState> {
   if (selection.kind === 'automatic') {
     const record = SnapshotSchema.parse(source.record);
     requireData(record.saveId === saveId && record.turnId === selection.id, 'HISTORY_CORRUPT', '恢复点身份不一致');
     requireData(record.stateJSON.length <= maxHistoryBytes, 'HISTORY_TOO_LARGE', '历史节点超过安全大小限制');
-    return historyCodec({ kind: 'parse', json: record.stateJSON });
+    return historyCodec({ kind: 'parse', json: record.stateJSON, birthdayAnchor });
   }
   const meta = ManualHistorySchema.parse(source.metadata), raw = z.object({ saveId: IdSchema, id: IdSchema }).parse(source.record);
   const payload = payloadRecord(source.record);
   requireData(meta.saveId === saveId && meta.id === selection.id && raw.saveId === saveId && raw.id === selection.id
     && meta.digest === payload.digest && meta.encoding === payload.encoding && meta.rawBytes === payload.rawBytes
     && meta.bytes === storedBytes(meta, payload), 'HISTORY_CORRUPT', '收藏元数据与内容不一致');
-  const state = await historyCodec({ kind: 'decode', payload });
+  const state = await historyCodec({ kind: 'decode', payload, birthdayAnchor });
   requireData(state.saveId === saveId && state.createdAt === meta.sourceCreatedAt && same(historySummary(state), meta.summary),
     'HISTORY_CORRUPT', '收藏摘要与正式内容不一致');
   return state;
@@ -175,7 +177,10 @@ export class HistoryRepository {
         && control?.records.some(entry => entry.turnId === selection.id), 'HISTORY_UNAVAILABLE', '自动历史已失效，请刷新列表');
       return { saved, selected, state, control };
     });
-    const state = await decode(captured.selected, selection, saveId); settled(state);
+    const manual = selection.kind === 'manual' ? ManualHistorySchema.parse(captured.selected.metadata) : undefined;
+    // Restoring rotates the save instance but keeps the selected turn's lineage.
+    const birthdayAnchor = !manual || sharesHistory(manual, captured.state) ? legacyBirthdayAnchor(captured.state) : undefined;
+    const state = await decode(captured.selected, selection, saveId, birthdayAnchor); settled(state);
     requireData(state.saveId === saveId, 'HISTORY_CORRUPT', '历史存档身份不一致');
     let node: HistoryNode;
     if (selection.kind === 'automatic') {
@@ -190,9 +195,9 @@ export class HistoryRepository {
         && (!entry.summary || same(entry.summary, historySummary(state))), 'HISTORY_CORRUPT', '自动历史与当前时间线不一致，未修改存档');
       node = { kind: 'automatic', id: selection.id, name: `第 ${turnNumber} 回合结束`, bytes: entry.bytes,
         summary: historySummary(state), turnNumber, oldTimeline: false, source: controlInstance(captured.control) ?? '原始时间线' };
-    } else node = manualNode(ManualHistorySchema.parse(captured.selected.metadata), captured.state, controlInstance(captured.control));
+    } else node = manualNode(manual!, captured.state, controlInstance(captured.control));
     const confirmation = Object.freeze({}) as HistoryConfirmation;
-    confirmations.set(confirmation, { owner: this, saveId, selection: { ...selection }, current: captured.saved, source: captured.selected });
+    confirmations.set(confirmation, { owner: this, saveId, selection: { ...selection }, current: captured.saved, source: captured.selected, birthdayAnchor });
     return { state, node, confirmation, currentTurn: captured.state.turnNumber,
       hasPendingChat: Boolean(TurnDraftSchema.safeParse(captured.saved.draft).data?.phonePending?.length),
       hasDraft: Boolean(captured.saved.draft && !same((captured.saved.draft as { userInput?: string }).userInput, '')) };
@@ -204,11 +209,11 @@ export class HistoryRepository {
     const checked = confirmations.get(confirmation);
     confirmations.delete(confirmation); // one-shot: double click or replay cannot replace twice
     requireData(checked?.owner === this, 'HISTORY_CONFIRMATION_INVALID', '历史确认已失效，请重新预览');
-    const { saveId, selection, current: expected, source: selected } = checked;
+    const { saveId, selection, current: expected, source: selected, birthdayAnchor } = checked;
     const userInput = z.string().trim().min(1).max(100000).parse(action), session = reserveStageSession(saveId);
     try {
       const result = await withBrowserLock(saveId, async () => {
-        const restored = await decode(selected, selection, saveId); settled(restored);
+        const restored = await decode(selected, selection, saveId, birthdayAnchor); settled(restored);
         return transaction(this.database, stores, 'readwrite', async tx => {
           session.check();
           const observed = await current(tx, saveId);

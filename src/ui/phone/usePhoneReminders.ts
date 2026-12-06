@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer } from 'react';
 import type { GameState } from '../../domain/state';
 import { hash53 } from '../../domain/worldbook/triggerSupport';
 import { bookSources } from '../../domain/blackbook';
-import { loanReminderDays, upcomingLoans } from './phoneView';
+import { contactBirthdayReminders, loanReminderDays, upcomingLoans } from './phoneView';
 
 const prefix = 'heijin.phone.loan-read.v1:';
 const messagePrefix = 'heijin.phone.message-read.v1:';
@@ -20,6 +20,7 @@ function seen(key: string) {
 
 export function usePhoneReminders(state: GameState, instance: string | null = null, preferences?: import('../settings/model').Settings['phone']) {
   const loans = useMemo(() => upcomingLoans(state), [state]);
+  const birthdays = useMemo(() => contactBirthdayReminders(state, instance), [state, instance]);
   const messages = useMemo(
     () =>
       Object.values(state.phone.threads)
@@ -77,6 +78,7 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
   }, []);
   const reminders = loans.filter((row) => row.days <= loanReminderDays(preferences));
   const unread = reminders.filter((row) => !seen(prefix + row.key));
+  const unreadBirthdays = birthdays.filter((row) => !seen(prefix + row.key));
   // Storage events invalidate the local read index even when the formal save is unchanged.
   const unreadMessages = useMemo(
     () => messages.filter((row) => !seen(row.key)),
@@ -96,6 +98,7 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
     window.dispatchEvent(new Event(changed));
   }
   return {
+    birthdays, unreadBirthdays,
     moments, unreadMoments,
     messages,
     unreadMessages,
@@ -107,7 +110,7 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
       const unread = keys.map((key) => bookPrefix + key).filter((key) => !seen(prefix + key));
       if (unread.length) markRead(...unread);
     },
-    unreadCount: unreadMessages.length + unread.length + unreadTopics.length + unreadMoments.length,
+    unreadCount: unreadMessages.length + unread.length + unreadTopics.length + unreadMoments.length + unreadBirthdays.length,
     loans,
     reminders,
     markRead,

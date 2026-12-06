@@ -110,6 +110,10 @@ World 按三段封套输出，命令块沿用 JSON 和 DomainCommand 结构；ev
 
 World没有主角交易、移动、时钟或现场NPC直接更新权限。合法事件记录可以自然概括场内人物的参与，不意味着执行其动作。详细字段与限制以shared/08_world_output.md和COMMAND_CATALOG为准。本文此前M4来源审批/A5语义取消规则已删除，不作为兼容层保留。
 
+## 人物档案与地点更新
+
+主角与现场阶段使用 UpdateProtagonist 更新主角外貌、性格和有据可查的出生日期，使用 UpdateNpcProfile 更新现有人物的外貌、气质、技能和出生日期。年龄由程序按世界时间推算。UpdateLocation 可修改既有地点的名称、描述及上级地点，保留地点 ID 和已有引用。
+
 ## 旧草稿的结构化时间预检约定
 
 旧版草稿在 TIME_PREFLIGHT 存在 targetAt 或 endWindow 时可包含以下结构化时间提示：
@@ -232,3 +236,9 @@ UpdateNpc新增phoneContact/usualLocations、特殊人物detailedBackground/habi
 | `set economy.debts[id].terms` | 编译为 `UpdateDebtTerms`，只更新既有 active 或 disputed 债务的 creditor、dueAt（可用 null 清除）、repaymentTerms、collateralAssetIds、mortgagePropertyIds、autoPaymentAuthorized 或 status。collateralAssetIds 可含普通房产抵押。明确设置 mortgagePropertyIds 时，以该列表同步属于此债务的双向房贷链接，所列房产必须在更新后的抵押清单中。换挂时，active 或 disputed 的旧房贷须先解除房产链接，repaid 或 cancelled 的旧房贷及其抵押历史保留。省略 mortgagePropertyIds 时仅移除不再抵押的房产链接。可记录 active、disputed、cancelled，保留原本金、未偿历史和来源。借款、实际偿还和还清沿用原结算权限。 |
 
 这些命令用于本轮剧情明确成立的变化，沿用现有正式结算和撤回流程。
+
+### 生日、外貌和地点
+
+创建人物可提供 `birthDate = {year?, month, day}`。主角与现场阶段在剧情确立变化时更新主角的 `appearance`、`personality` 或 `birthDate`，以及已有 NPC 的 `appearance`、`temperament`、`skills` 或 `birthDate`。主角更正生日须包含年份；NPC 年龄未知可仅记录月日。年龄由游戏日历计算。正文阶段可读取近期生日线索。
+
+新地点可带 `description`。主角与现场阶段用 `set locations[id].state = {name?, description?, parentId?}` 修改已存在地点，省略字段保持原值，`parentId: null` 清除上级位置。沿用地点 ID 与已有引用。

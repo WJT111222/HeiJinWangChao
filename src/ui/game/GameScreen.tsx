@@ -1,3 +1,4 @@
+import { formatBirthDate, personAge } from '../../domain/birthdays';
 import { ListRemovalDialog } from '../ListRemoval';
 import { useListRemoval } from './useListRemoval';
 import { failureAttemptLabel } from './SavedFailureSummary';
@@ -1325,7 +1326,8 @@ export function GameScreen({
             <dl className="profile-details">
               {Object.entries({
                 姓名: hero.name,
-                年龄: hero.age,
+                年龄: personAge(hero, state.openingTimePending ? undefined : state.worldClock),
+                生日: hero.birthDate && formatBirthDate(hero.birthDate),
                 性别: hero.gender,
                 外貌: hero.appearance,
                 性格: hero.personality,

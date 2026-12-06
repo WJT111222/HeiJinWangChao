@@ -252,6 +252,15 @@ export function GamePhone({
       </span>
     </button>
   );
+  const birthdayNote = (row: (typeof data.birthdays)[number]) => (
+    <button type="button" key={row.key} className="ph-note" onClick={() => {
+      data.markRead(row.key);
+      showNpc(row.npcId);
+    }}>
+      <span className="ph-icon" aria-hidden="true">生</span>
+      <span><b>{row.title}</b><small>{row.date}</small></span>
+    </button>
+  );
   const notification = ({ npcId, message }: (typeof data.messages)[number]) => (
     <button key={message.id} className="ph-note" onClick={() => openThread(npcId)}>
       <span className="ph-icon" aria-hidden="true">
@@ -400,6 +409,7 @@ export function GamePhone({
               {data.unreadTopics.map(topicNote)}
               {data.unreadMoments.map(momentNote)}
               {data.unread.map(note)}
+              {data.unreadBirthdays.map(birthdayNote)}
               <button className="ph-unlock" onClick={() => go('主屏')}>
                 点按进入
               </button>
@@ -548,7 +558,9 @@ export function GamePhone({
               </section>
               <section className="ph-group">
                 <h4>提醒</h4>
-                {data.reminders.length ? data.reminders.map(note) : <small>暂无</small>}
+                {data.reminders.map(note)}
+                {data.birthdays.map(birthdayNote)}
+                {!data.reminders.length && !data.birthdays.length && <small>暂无</small>}
               </section>
               {data.moments.length > 0 && <section className="ph-group">
                 <h4>朋友圈</h4>

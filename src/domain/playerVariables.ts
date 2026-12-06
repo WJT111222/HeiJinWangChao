@@ -1,3 +1,4 @@
+import { withBirthYear, type BirthDate } from './birthdays';
 import { hasPhoneContact, importantContactRemovalMessage, isImportantContact } from './npc/contacts';
 import { systemDollId } from './systemFlow/doll';
 import { isProtagonistOnly } from './systemFlow/publicity';
@@ -110,7 +111,7 @@ const tableFields = {
     'relationshipNetwork',
   ],
   items: ['name', 'description', 'conditionText', 'itemDetails', 'questItem', 'locationId'],
-  locations: ['name', 'parentId'],
+  locations: ['name', 'description', 'parentId'],
   organizations: ['name', 'description', 'internalStatus', 'missionText', 'operatingStatus'],
 };
 type Table = keyof typeof tableFields;
@@ -179,5 +180,14 @@ export function validateVariableEdit(original: GameState, input: unknown): GameS
   const existingContacts = new Set(original.contactNpcIds);
   if (parsed.data.contactNpcIds.some(id => !existingContacts.has(id) && parsed.data.npc[id].phoneContact?.status !== 'known'))
     throw new Error('登记联系人前须先获得号码');
+  const clock = parsed.data.openingTimePending ? undefined : parsed.data.worldClock;
+  // Keep the existing manual age correction functional by rebasing its year.
+  function rebaseBirthYear(person: { age?: number; birthDate?: BirthDate }, beforeAge?: number) {
+    if (!person.birthDate || person.age === beforeAge) return;
+    const { month, day } = person.birthDate;
+    person.birthDate = withBirthYear({ month, day }, person.age, clock);
+  }
+  rebaseBirthYear(parsed.data.protagonist, original.protagonist.age);
+  for (const [id, person] of Object.entries(parsed.data.npc)) rebaseBirthYear(person, original.npc[id]?.age);
   return parsed.data;
 }

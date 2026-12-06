@@ -269,6 +269,11 @@
         "baseCommit": "f88480a8138f0f76586226512a08e7028346edfe",
         "notes": "生成电话号码使用 phoneContact；兼容解析和重放保留。",
         "sha256": "acc885943d44439d15b35c2d6824804786b341465081103960e68b943528e959"
+      },
+      "peopleWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "补齐人物出生日期、外貌、能力与地点写入说明，保留原来源和既有适配记录。",
+        "sha256": "39c31ee494fde5c222011a0e8be2e5f9f6f671ca7df98eee5ff736606aa4fc52"
       }
     },
     "variableGroups/npc_ordinary/update.md": {
@@ -328,6 +333,11 @@
         "baseCommit": "f88480a8138f0f76586226512a08e7028346edfe",
         "notes": "生成电话号码使用 phoneContact；兼容解析和重放保留。",
         "sha256": "f7060c8e766b9c7fcc35bea944ef7adaa9a1c9ffe659d5067b4228a5d5a84e8c"
+      },
+      "peopleWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "补齐人物出生日期、外貌、能力与地点写入说明，保留原来源和既有适配记录。",
+        "sha256": "5ff8698498f3b4dba24d05acb29b351bbe959b7b7c31f4ab61c3fccb7d9a5122"
       }
     },
     "variableGroups/npc_ordinary/offscreen.md": {
@@ -413,6 +423,11 @@
         "baseCommit": "f88480a8138f0f76586226512a08e7028346edfe",
         "notes": "生成电话号码使用 phoneContact；兼容解析和重放保留。",
         "sha256": "53aab355e6c50a0227035cbb3962bc1cdd682e0293d40924dc2fc56888728930"
+      },
+      "peopleWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "补齐人物出生日期、外貌、能力与地点写入说明，保留原来源和既有适配记录。",
+        "sha256": "916f6d7c47ca9486f499addb8c9d4af8579f0f4c45d90cc7971f5375dd33893c"
       }
     },
     "variableGroups/npc_special/update.md": {
@@ -472,6 +487,11 @@
         "baseCommit": "f88480a8138f0f76586226512a08e7028346edfe",
         "notes": "生成电话号码使用 phoneContact；兼容解析和重放保留。",
         "sha256": "1a4bdf5a380c8c8c08eeac8207b94c96df03edcd9885dc08d0ec6d8de296fc1d"
+      },
+      "peopleWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "补齐人物出生日期、外貌、能力与地点写入说明，保留原来源和既有适配记录。",
+        "sha256": "527e561ed6d65650af0a512ef304ce0c677ab7039e22f95c382d001cbb7eab1f"
       }
     },
     "variableGroups/npc_special/offscreen.md": {
@@ -650,6 +670,11 @@
       "literaryOwnership": {
         "sha256": "7356e2fac5d8c21a607e6603f44a33ef67e549b52bb266f8a12f9adbb02ed27d",
         "change": "仅标记原生篇幅条款；共用标签、摘要、开局时间及事件协议原样保留。"
+      },
+      "peopleWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "补齐人物出生日期、外貌、能力与地点写入说明，保留原来源和既有适配记录。",
+        "sha256": "9e164e941a92569ff49e793703de5c09bdb12306b06a162b8c53a50eaeef166d"
       }
     },
     "shared/07_command_output.md": {
@@ -757,6 +782,11 @@
       "propertyAssetsV1": {
         "notes": "资产登记补齐：车辆、房产、其他资产的购买路径，以及原本持有或无偿得到的资产直接登记路径；车辆房产仍不进重要物品表。",
         "sha256": "f692b54d953c24b5838f1980d5d129ff32b772c631ef11849b6d8483b938b906"
+      },
+      "peopleWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "补齐人物出生日期、外貌、能力与地点写入说明，保留原来源和既有适配记录。",
+        "sha256": "e1a5ca0efc62c99aa632afa20cefc1d2bcb1a19c120b908c55f6177657cf7cb8"
       }
     },
     "shared/08_world_output.md": {
@@ -914,6 +944,11 @@
         "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
         "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
         "sha256": "96af1c2e6775c81d1cd9eefeb713ba52eafa4d202ab437bafe3f40f0b5401247"
+      },
+      "peopleWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "保留现有场外记忆标准并压缩同义表述，为新增人物和地点目录字段留出预算。",
+        "sha256": "b3d5d009469fce9822c9d81c98a66a4bbbd62ff7711ae550f215eb560d724bd4"
       }
     },
     "stages/opening/variables.md": {
@@ -1101,6 +1136,11 @@
       "openingLifeInitialization": {
         "notes": "六代目任务明确批准：开局完整人生叙事与一次性生活初始化；保留此前来源和适配哈希，普通回合与输出协议不变。",
         "sha256": "f4aee53c16be6d5778b5b6c963512cf5905ee05a08969becc7b86282d55bfa43"
+      },
+      "peopleWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "补齐人物出生日期、外貌、能力与地点写入说明，保留原来源和既有适配记录。",
+        "sha256": "ec3afeedee0521579ba2bff692b9f6ab818f416e97fa798a71ed7d3e93f01366"
       }
     },
     "variableGroups/protagonist/update.md": {
@@ -1117,6 +1157,11 @@
         "reference": "variableProtocolReference",
         "sha256": "6a0d0e3f7caafa6b3f3fc986a1b4c2a6404e4bcde4b6e4f2f080e219b4eff668",
         "notes": "沿用源三标签及四操作体例，按现有域的实际目录列明能力，后台规则不变。"
+      },
+      "peopleWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "补齐人物出生日期、外貌、能力与地点写入说明，保留原来源和既有适配记录。",
+        "sha256": "4cf9747957b2f2c42e5b653d1a4902e6cbc84c17807c5c5358c200c066406b13"
       }
     },
     "variableGroups/protagonist/offscreen.md": {
@@ -1736,6 +1781,11 @@
         "baseCommit": "580b982930cff833ff27976b363e319427c32554",
         "notes": "PR #323 复审：补足处置后回购、返还、找回和双向房贷链接的正式文本契约，保留既有接口及来源。",
         "sha256": "4c1ee93037a51e29899d03e5b0d7bead4fcf0b7de579567072c2368fce744853"
+      },
+      "peopleWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "补齐人物与地点更新命令契约，保留此前适配记录。",
+        "sha256": "9f12f1a0714a8a367ae1a9af60d030596dc1ced8c5a60a225fa3f94d596caf4f"
       }
     },
     "docs/ASSEMBLY.md": {
@@ -2079,6 +2129,11 @@
         "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
         "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
         "sha256": "e23e8c39fa28c218e8e13d3615aae0ff4f6187ad57554e7c911b17e6c1b78169"
+      },
+      "peopleWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "补齐人物出生日期、外貌、能力与地点写入说明，保留原来源和既有适配记录。",
+        "sha256": "f4bd6915b423aaf732e82c4c0f46a128854603651d2e7197f7b3208e98dfe2a4"
       }
     },
     "shared/history_output.md": {

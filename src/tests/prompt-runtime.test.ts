@@ -536,7 +536,7 @@ describe('真实命令目录、解析与安全候选验证', () => {
     expect(commandCatalog('variables').commandTypes).toEqual(
       DomainCommandSchema.options.map((option) => option.shape.type.value).filter((type) => !isSystemCommandType(type) && !isMomentCommand(type) && !['RetireNpc','DeleteEvent','RecordHistory','ApplyHaremChanges','ApplyHaremBackground','RecordPhoneMessage','SchedulePhoneMessage','SeedTopic'].includes(type)),
     );
-    expect(commandCatalog('variables').commandTypes).toHaveLength(37);
+    expect(commandCatalog('variables').commandTypes).toHaveLength(39);
     expect(commandCatalog('world').commandTypes).not.toContain('InitializeOpeningState');
     for (const type of ['PurchaseItem', 'PurchaseProperty', 'PurchaseOtherAsset', 'AcquireAsset', 'UpdateAssetValuation'])
       expect(commandCatalog('world').commandTypes).not.toContain(type);

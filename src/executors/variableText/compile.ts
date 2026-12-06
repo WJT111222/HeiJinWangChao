@@ -9,7 +9,7 @@ import { DomainCommandSchema, fingerprint } from '../../domain/commands';
 import type { DomainCommand } from '../../domain/commands';
 import { DataError, GameTimeSchema, IdSchema } from '../../domain/common';
 import { aggregateDomainDiagnostic } from './aggregateDiagnostics';
-import { variableCommandSchemas } from '../../domain/variableCommands';
+import { LocationChangesSchema, NpcProfileChangesSchema, variableCommandSchemas } from '../../domain/variableCommands';
 import { GameStateSchema, LocationSchema, SaveShape } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { openingTimeBase, openingTimeSelection, storyOpeningStartId, validStoryOpeningWindow, variablesChooseOpening } from '../../domain/openingTime';
@@ -26,10 +26,13 @@ import type { CommandOrigin, ExecutionResult, VariableExecutionContext, Variable
 const fields = new Map<string, Mapping>([
   ['protagonist.healthText', { operation: 'set', kind: 'protagonist', field: 'healthText' }],
   ['protagonist.emotionText', { operation: 'set', kind: 'protagonist', field: 'emotionText' }],
-  ...['locationId', 'profession', 'professionDescription', 'professionLongTermImpact', 'publicStatus', 'legalStatus', 'skills'].map((field): [string, Mapping] =>
+  ...['locationId', 'profession', 'professionDescription', 'professionLongTermImpact', 'publicStatus', 'legalStatus', 'skills', 'appearance', 'personality', 'birthDate'].map((field): [string, Mapping] =>
     [`protagonist.${field}`, { operation: 'set', kind: 'protagonist', field }]),
   ['worldClock', { operation: 'set', kind: 'clock', field: 'worldClock' }],
   ['locations', { operation: 'set', kind: 'location', field: 'location' }],
+  ['locations.state', { operation: 'set', kind: 'locationState', field: 'state' }],
+  ...Object.keys(NpcProfileChangesSchema.shape).map((field): [string, Mapping] =>
+    [`npc.${field}`, { operation: 'set', kind: 'npcProfile', field }]),
   ['npc.relationshipText', { operation: 'set', kind: 'npc', field: 'relationshipText' }],
   ['npc.healthText', { operation: 'set', kind: 'npc', field: 'healthText' }],
   ...['name', 'aliases', 'identity', 'locationId', 'onScene', 'lastInteractionAt', 'gender', 'privateProfile', 'addressing', 'phoneContact', 'appearedInStory', 'usualLocations', 'detailedBackground', 'habits', 'relationshipNetwork'].map((field): [string, Mapping] =>
@@ -45,7 +48,7 @@ const fields = new Map<string, Mapping>([
   ['economy.cash', { operation: 'add', kind: 'expense', field: 'cash' }],
   ['economy.onlineBalance', { operation: 'add', kind: 'expense', field: 'onlineBalance' }],
 ] as const);
-interface Mapping { operation: 'set' | 'add' | 'push'; kind: 'protagonist' | 'npc' | 'memory' | 'item' | 'itemState' | 'expense' | 'clock' | 'location'; field: string }
+interface Mapping { operation: 'set' | 'add' | 'push'; kind: 'protagonist' | 'npc' | 'memory' | 'item' | 'itemState' | 'expense' | 'clock' | 'location' | 'locationState' | 'npcProfile'; field: string }
 function lookup(command: ParsedVariableCommand): { mapping: Mapping; id?: string } | undefined {
   const [root, middle, last] = command.path.nodes;
   if (command.path.nodes.length === 1 && root.name === 'worldClock') {
@@ -62,7 +65,7 @@ function lookup(command: ParsedVariableCommand): { mapping: Mapping; id?: string
   }
   if (command.path.nodes.length === 3 && middle?.kind === 'id' && last?.kind === 'field') {
     const mapping = fields.get(`${root.name}.${last.name}`);
-    if (mapping && ['npc', 'memory', 'item', 'itemState'].includes(mapping.kind) && IdSchema.safeParse(middle.id).success) return { mapping, id: middle.id };
+    if (mapping && ['npc', 'npcProfile', 'locationState', 'memory', 'item', 'itemState'].includes(mapping.kind) && IdSchema.safeParse(middle.id).success) return { mapping, id: middle.id };
   }
 }
 function priorCommand(state: GameState, turnId: string, commandId: string) {
@@ -240,6 +243,16 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
           if (!changes.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error, mapping.field));
           mapped = { ...common, type: 'UpdateNpc', npcId: id, expectedRevision: context.expectedRevision, changes: changes.data };
         }
+      } else if (mapping.kind === 'npcProfile') {
+        if (!id || !npcIds.has(id)) return failed('entity_not_found', origin, [], missingNpcDiagnostic('UpdateNpc'));
+        const changes = NpcProfileChangesSchema.safeParse({ [mapping.field]: command.value });
+        if (!changes.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error, mapping.field));
+        mapped = { ...common, type: 'UpdateNpcProfile', npcId: id, expectedRevision: context.expectedRevision, changes: changes.data };
+      } else if (mapping.kind === 'locationState') {
+        if (!id) return failed('unsupported_path', origin);
+        const changes = LocationChangesSchema.safeParse(command.value);
+        if (!changes.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error));
+        mapped = { ...common, type: 'UpdateLocation', locationId: id, expectedRevision: context.expectedRevision, changes: changes.data };
       } else if (mapping.kind === 'clock') {
         if (openingClock) continue;
         const time = GameTimeSchema.safeParse(command.value);

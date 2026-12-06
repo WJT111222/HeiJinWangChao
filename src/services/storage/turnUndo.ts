@@ -9,7 +9,7 @@ import { CountSchema, IdSchema, requireData } from '../../domain/common';
 import { GameStateSchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import type { TurnDraft } from '../../domain/drafts';
-import { migrateSave } from './migrations';
+import { legacyBirthdayAnchor, migrateSave } from './migrations';
 import { request } from './idb';
 
 /** Storage policy, independent of V6 GameState and the snapshot encoding. UTF-8 bytes,
@@ -121,7 +121,7 @@ export async function restoreSnapshot(tx: IDBTransaction, state: GameState, cont
   const status = await inspectUndo(tx, state), head = control.records.at(-1);
   requireData(status.available > 0 && head, 'UNDO_UNAVAILABLE', '没有可靠的已提交回合恢复点');
   const record = SnapshotSchema.parse(await request(tx.objectStore('turnUndo').get([state.saveId, head!.turnId])));
-  const before = migrateSave(JSON.parse(record.stateJSON));
+  const before = migrateSave(JSON.parse(record.stateJSON), legacyBirthdayAnchor(state));
   requireData(record.saveId === state.saveId && record.turnId === head!.turnId && record.beforeTurnId === head!.beforeTurnId
     && before.saveId === state.saveId && before.createdAt === state.createdAt && before.turnNumber >= 1
     && before.turnNumber === state.turnNumber - 1 && before.revision < state.revision
@@ -162,7 +162,7 @@ export async function readTurnComparison(tx:IDBTransaction,state:GameState):Prom
   const status=await inspectUndo(tx,state),offset=state.journal.length-records.length;
   if(!status.available||offset<1||records.some((r,i)=>r.turnId!==state.journal[offset+i]?.turnId||r.beforeTurnId!==state.journal[offset+i-1]?.turnId))return {available:false,reason:'chain'};
   const raw:unknown=await request(tx.objectStore('turnUndo').get([state.saveId,head.turnId]));
-  const record=SnapshotSchema.parse(raw),before=migrateSave(JSON.parse(record.stateJSON));
+  const record=SnapshotSchema.parse(raw),before=migrateSave(JSON.parse(record.stateJSON),legacyBirthdayAnchor(state));
   const scene=latest.scene;
   if(record.saveId!==state.saveId||record.turnId!==latest.turnId||record.turnId!==head.turnId||record.beforeTurnId!==head.beforeTurnId
     ||head.bytes!==new TextEncoder().encode(JSON.stringify(raw)).byteLength

@@ -87,6 +87,7 @@ export function MapPanel({view,initialId,uiState,onUiStateChange,onNpc,onEvent,m
     <ImageEntry kind="place" id={place.id}/>
           <div className="pc-title"><h3 ref={heading} tabIndex={-1}>{place.name}</h3><span className="lv">{path.length===1?'层级根地点':map.children.has(place.id)?`区域 · 第 ${path.length} 级`:'具体地点'}</span></div>
     {me.has(place.id)&&<span className="pc-here">{place.id===view.protagonist.locationId?'你 · 主角当前所在':'主角在此区域内'}</span>}
+    {place.description && <p className="place-description">{place.description}</p>}
     {map.issues.has(place.id)&&<p className="map-issue" role="note">{map.issues.get(place.id)}</p>}
     {Boolean(map.children.get(place.id)?.length)&&<section className="sec"><h4>下级地点</h4><div className="kids">{(map.children.get(place.id)??[]).slice(0,limits['kids']??50).map(p=><button key={p.id} onClick={()=>mobile?drill(p.id):choose(p.id)}>{p.name}<small>{map.descendants.get(p.id)??0}</small></button>)}</div>{!map.children.get(place.id)?.length&&<Empty>暂无下级地点</Empty>}{more('kids',(map.children.get(place.id)??[]).length)}</section>}
     <div className="pc-grid"><section className="sec"><h4>此地人物</h4><p className="derived-note">按人物当前位置汇总</p><MapRecords label="此地人物" entries={people} text={n=>n.name} render={n=><p className="who-row"><span className="seal"><ImageAvatar kind="npc" id={n.id}>{Array.from(n.name)[0]}</ImageAvatar></span><button className="link-btn" onClick={()=>onNpc(n.id)}>{n.name}</button><span className="pill">{n.onScene?'本幕在场':'场外人物'}</span></p>}/>

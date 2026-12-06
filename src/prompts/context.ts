@@ -1,4 +1,6 @@
 import { openingPopulation, scaleCountingRule } from '../domain/openingScale';
+import { daysUntilBirthday } from '../domain/birthdays';
+import { hasPhoneContact } from '../domain/npc/contacts';
 import { EntityDependencyError } from '../domain/entityDependencyError';
 import { partitionMomentActions } from '../domain/momentActions';
 import { frozenChatContext, phoneContext } from './phoneContext';
@@ -97,6 +99,21 @@ export function checkedInput(input: ComposeInput): ComposeInput {
     throw new AiError('configuration');
   }
 }
+function upcomingBirthdays(state: GameState) {
+  if (state.openingTimePending) return [];
+  const registered = new Set(state.contactNpcIds);
+  const known = Object.values(state.npc).filter(person => !isProtagonistOnly(person) && (
+    person.onScene || person.appearedInStory || person.lastInteractionAt !== undefined || person.id === state.initialCompanionId
+    || registered.has(person.id) || hasPhoneContact(state, person.id)
+  ));
+  return [state.protagonist, ...known].flatMap(person => {
+    if (!person.birthDate) return [];
+    const days = daysUntilBirthday(person.birthDate, state.worldClock);
+    return days >= 0 && days <= 7 ? [{
+      id: person.id, name: person.name, month: person.birthDate.month, day: person.birthDate.day, days,
+    }] : [];
+  }).sort((a, b) => a.days - b.days);
+}
 export function contextFor(input: ComposeInput): Record<string, unknown> {
   const { stage, settings, draft } = input;
   const { variableGuideRaw, variableGuideRawTruncated, variableGuideReferences, ...story } = draft?.story ?? {};
@@ -139,11 +156,14 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     });
     const archive = input.companionProfile ?? initialCompanionProfile(state);
     const preflight = input.mode === 'regular' ? timePreflight(state, input.userInput) : undefined;
+    const birthdays = upcomingBirthdays(state);
     return {
       ...sharedContext(state, settings.memory.immediateWindowSize, input.userInput, input.mode === 'regular'),
       ...phoneContext(state, 'story', input.userInput, frozenChat),
       ...frozenChatContext(state,draft,'story'),
       ...playerMoments,
+      ...(birthdays.length ? { UPCOMING_BIRTHDAYS: { people: birthdays,
+        usage: '参考当前游戏日历，可按剧情自然提及生日。' } } : {}),
       CREATION_PROFILE:
         input.mode === 'opening'
           ? {

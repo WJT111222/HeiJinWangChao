@@ -10,6 +10,7 @@ import type { ObservedMemory, PlayerView } from './playerView';
 import { organizationNpcIds } from './organizationView';
 import { RecordList } from './WorldRecord';
 import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
+import { formatBirthDate } from '../../domain/birthdays';
 
 export type NpcManagement = { change: (id: string) => void; pendingId?: string; message: string };
 type Person = PlayerView['npc'][number];
@@ -156,7 +157,7 @@ export function NpcPanel({ view, management, removal, initialId, onOpenOrganizat
           {desktop ? <header className="npc-detail-heading" ref={heading}>
             <div className="nd-hero"><div className="nd-portrait"><span className="seal"><ImageAvatar kind="npc" id={selected.id}>{Array.from(selected.name)[0]}</ImageAvatar></span></div>
             <div className="nd-name"><h3 ref={detailTitle} tabIndex={-1}>{selected.name}</h3><span className="pill gold">{selected.kind === 'special' ? '特殊人物' : '普通人物'}</span>{isProtagonistOnly(selected) && <span className="pill gold">{dollVisibility}</span>}
-            <div className="facts"><span>年龄 <b>{selected.age ?? '未记录'}</b></span><span>性别 <b>{gender[selected.gender ?? 'unknown']}</b></span><span>当前位置 <b>{location(selected.locationId)}</b></span><span>{selected.onScene ? '本幕在场' : '场外人物'}</span><span>最近互动 <b>{selected.lastInteractionAt ? dateTime(selected.lastInteractionAt) : '未记录'}</b></span></div></div>
+            <div className="facts">{selected.age !== undefined && <span>年龄 <b>{selected.age}</b></span>}<span>性别 <b>{gender[selected.gender ?? 'unknown']}</b></span><span>当前位置 <b>{location(selected.locationId)}</b></span><span>{selected.onScene ? '本幕在场' : '场外人物'}</span><span>最近互动 <b>{selected.lastInteractionAt ? dateTime(selected.lastInteractionAt) : '未记录'}</b></span></div></div>
             <div className="nd-rel"><div className="top">关系倾向 <b className={selected.affinity === null ? 'null' : selected.affinity < 0 ? 'neg' : undefined}>{selected.affinity === null ? '尚未确认' : selected.affinity}</b></div><AffinityMeter value={selected.affinity} /><div className="scale" aria-hidden="true"><span>-100</span><span>0</span><span>+100</span></div><p>与主角关系：{selected.relationshipText}</p></div><div className="npc-management-actions"><Star person={selected} management={management} />{deleteButton(selected)}</div></div>
             <nav className="nd-tabs" aria-label="人物资料分节">{[['profile','人物档案'],['contact','联系与地点'],...(selected.kind === 'special' ? [['special','特殊人物资料']] : []),['known','已知信息'],['memory','记忆与总结']].map(([key,label]) => <button key={key} aria-current={activeSection === key ? 'true' : undefined} aria-controls={`${anchorId}-${key}`} onClick={() => { const pane=detail.current, target=document.getElementById(`${anchorId}-${key}`); if(pane && target) { pane.scrollTo({top:pane.scrollTop+target.getBoundingClientRect().top-pane.getBoundingClientRect().top-(heading.current?.dataset.longHeading === 'true' ? 0 : heading.current?.offsetHeight ?? 0)-12,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'}); setActiveSection(key); } }}>{label}</button>)}</nav>
           </header> : <header className="npc-detail-heading">
@@ -169,7 +170,8 @@ export function NpcPanel({ view, management, removal, initialId, onOpenOrganizat
             <Portraits kind="npc" id={selected.id} home={familyMemberId === selected.id}/>
             <dl>
             <Detail label="别名">{selected.aliases.join('、') || '未记录'}</Detail>
-            <Detail label="年龄">{selected.age ?? '未记录'}</Detail><Detail label="性别">{gender[selected.gender ?? 'unknown']}</Detail>
+            {selected.age !== undefined && <Detail label="年龄">{selected.age}</Detail>}
+            {selected.birthDate && <Detail label="生日">{formatBirthDate(selected.birthDate)}</Detail>}<Detail label="性别">{gender[selected.gender ?? 'unknown']}</Detail>
             <Detail label="身份">{selected.identity || '未记录'}</Detail>
             <Detail label="与主角关系">{selected.relationshipText}</Detail><Detail label="关系倾向">{selected.affinity === null ? '尚未确认' : selected.affinity}</Detail>
             <Detail label="场景状态">{selected.onScene ? '本幕在场' : '场外人物'}</Detail><Detail label="当前位置">{location(selected.locationId)}</Detail>

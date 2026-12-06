@@ -79,7 +79,52 @@ test('缺少可选字段的恢复点只读规范化，不回写存储或开局�
  const old=(state:GameState)=>{const {npcManagementRevision:management,openingCityId:city,phone,...rest}=structuredClone(state);void management;void city;void phone;return {...rest,schemaVersion:10 as const};};
  const before=old(p.before),after=old(p.after),snapshot={...p.snapshot,stateJSON:JSON.stringify(before)};p.control.records[0].bytes=new TextEncoder().encode(JSON.stringify(snapshot)).byteLength;
  await raw(tx=>{tx.objectStore('saves').put(after);tx.objectStore('turnUndo').put(snapshot);tx.objectStore('saveControls').put(p.control);});const original=await repo.exportRaw('save-a');
- const current=normalizeOpeningCity(migrateSave(after));expect(await repo.turnComparison(current)).toEqual({available:true,before:migrateSave(before)});expect(await repo.exportRaw('save-a')).toEqual(original);
+ const current=normalizeOpeningCity(migrateSave(after));
+ const expectedBefore={...migrateSave(before),legacyBirthdayBaseline:current.legacyBirthdayBaseline};
+ expect(await repo.turnComparison(current)).toEqual({available:true,before:expectedBefore});expect(await repo.exportRaw('save-a')).toEqual(original);
+});
+
+test.each([10, 11, 12, 13])('V%s 旧档跨年跨生日时，比较、预览及撤回使用同一出生日期', async schemaVersion => {
+  const { before, after } = turnChangesPair(0, true);
+  before.worldClock = '2028-12-24T23:59:00+08:00';
+  after.worldClock = '2029-04-28T00:00:00+08:00';
+  after.journal.at(-1)!.scene!.worldClock = before.worldClock;
+  before.npc['npc-a'].age = after.npc['npc-a'].age = 27;
+  const legacyState = (state: GameState) => {
+    if (schemaVersion !== 10) return { ...state, schemaVersion };
+    const { phone, ...rest } = state; void phone;
+    return { ...rest, schemaVersion };
+  };
+  const point = comparisonCheckpoint(before, after);
+  point.snapshot.stateJSON = JSON.stringify(legacyState(before));
+  point.control.records[0].bytes = new TextEncoder().encode(JSON.stringify(point.snapshot)).byteLength;
+  await raw(tx => {
+    tx.objectStore('saves').put(legacyState(after));
+    tx.objectStore('turnUndo').put(point.snapshot);
+    tx.objectStore('saveControls').put(point.control);
+    tx.objectStore('drafts').put(point.draft);
+  });
+  const original = await repo.exportRaw(after.saveId);
+  const active = await repo.load(after.saveId);
+  expect(active.protagonist.age).toBe(30);
+  expect(active.npc['npc-a'].age).toBe(27);
+  expect(active.protagonist.birthDate).toEqual({ year: 1999, month: 4, day: 28 });
+  expect(active.npc['npc-a'].birthDate).toEqual({ year: 2001, month: 12, day: 25 });
+  const expectedPeople = {
+    protagonist: { age: 29, birthDate: active.protagonist.birthDate },
+    npc: { 'npc-a': { age: 26, birthDate: active.npc['npc-a'].birthDate } },
+  };
+  const comparison = await repo.turnComparison(active);
+  expect(comparison).toMatchObject({ available: true, before: expectedPeople });
+  const preview = await repo.history.preview(after.saveId, { kind: 'automatic', id: point.snapshot.turnId });
+  expect(preview.state).toMatchObject(expectedPeople);
+  repo.history.release(preview.confirmation);
+  expect(await repo.images.storyState(active, point.snapshot.beforeTurnId)).toMatchObject(expectedPeople);
+  expect((await repo.exportRaw(after.saveId)).records.turnUndo).toEqual(original.records.turnUndo);
+  const undone = await repo.undoTurn({ saveId: after.saveId, expectedRevision: active.revision,
+    expectedDraft: point.draft, operationId: 'legacy-birthday-undo' });
+  expect(undone.state).toMatchObject(expectedPeople);
+  expect(await repo.load(after.saveId)).toEqual(undone.state);
 });
 
 

@@ -1,13 +1,14 @@
 import { DataError, requireData } from '../../../domain/common';
 import type { GameState } from '../../../domain/state';
-import { migrateSave } from '../migrations';
+import { migrateSave, type LegacyBirthdayAnchor } from '../migrations';
 import { encodeHistory, decodeHistory, exportHistory } from './codec';
 import type { HistoryPayload } from './codec';
-export type CodecJob = { kind: 'encode'; state: GameState } | { kind: 'decode'; payload: HistoryPayload } | { kind: 'parse'; json: string } | { kind: 'export'; state: GameState; app: string };
+type ReadJob = ({ kind: 'decode'; payload: HistoryPayload } | { kind: 'parse'; json: string }) & { birthdayAnchor?: LegacyBirthdayAnchor };
+export type CodecJob = { kind: 'encode'; state: GameState } | ReadJob | { kind: 'export'; state: GameState; app: string };
 const fallbackBytes = 2 * 1024 * 1024;
 export function historyCodec(job: { kind: 'export'; state: GameState; app: string }): Promise<string>;
 export function historyCodec(job: { kind: 'encode'; state: GameState }): Promise<HistoryPayload>;
-export function historyCodec(job: { kind: 'decode'; payload: HistoryPayload } | { kind: 'parse'; json: string }): Promise<GameState>;
+export function historyCodec(job: ReadJob): Promise<GameState>;
 export async function historyCodec(job: CodecJob): Promise<GameState | HistoryPayload | string> {
   if (typeof Worker === 'undefined') {
     // Node repository tests use the exact codec. A browser without Workers only
@@ -18,7 +19,8 @@ export async function historyCodec(job: CodecJob): Promise<GameState | HistoryPa
       requireData(size <= fallbackBytes, 'HISTORY_WORKER_UNAVAILABLE', '浏览器不支持后台处理，此大节点暂不能保存或读取；请使用新版浏览器');
     }
     return job.kind === 'export' ? exportHistory(job.state, job.app)
-      : job.kind === 'encode' ? encodeHistory(job.state) : job.kind === 'decode' ? decodeHistory(job.payload) : migrateSave(JSON.parse(job.json));
+      : job.kind === 'encode' ? encodeHistory(job.state) : job.kind === 'decode' ? decodeHistory(job.payload, job.birthdayAnchor)
+        : migrateSave(JSON.parse(job.json), job.birthdayAnchor);
   }
   return new Promise((resolve, reject) => {
     let worker: Worker;

@@ -21,7 +21,7 @@ export const stageCommands = {
     'CreateOrganization', 'CreateLocation', 'ApplyHaremChanges',
   ],
   scene: [
-    'UpdateProtagonist', 'SetEquipment', 'SpendFunds', 'TransferFunds', 'ReceiveIncome',
+    'UpdateProtagonist', 'UpdateNpcProfile', 'UpdateLocation', 'SetEquipment', 'SpendFunds', 'TransferFunds', 'ReceiveIncome',
     'Borrow', 'RepayDebt', 'UpdateDebtTerms', 'SetExpectedIncome', 'PurchaseItem', 'PurchaseVehicle', 'PurchaseProperty', 'PurchaseOtherAsset', 'AcquireAsset', 'UpdateAssetValuation', 'UpdateAssetDetails', 'DisposeAsset', 'ReacquireAsset', 'AcquireItem', 'UpdateItem',
     'LoseItem', 'TransferItem', 'SetWorldClock', 'SetSceneDescription', 'InitializeOpeningState',
     'UpdateOrganization', 'RecordOrgRelation', 'RecordOrgKnowledge', 'SaveEvent', 'SaveTask', ...systemFlowCommandTypes,

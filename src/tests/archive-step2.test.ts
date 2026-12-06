@@ -12,13 +12,15 @@ const noop = () => undefined;
 const plain = (html:string) => html.replace(/<[^>]*>/g,'');
 const fields = (html:string) => [...html.matchAll(/<dt>(.*?)<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/g)].map(m=>[m[1],plain(m[2])]);
 
-test('人物档案16字段、职业档案、七槽和三个入口完全由正式状态投影',()=>{
- const state=organizationArchiveState(),hero=state.protagonist,before=structuredClone(state);
+test('人物档案17字段、职业档案、七槽和三个入口完全由正式状态投影',()=>{
+ const state=organizationArchiveState(),hero=state.protagonist;
+ hero.birthDate={year:1996,month:10,day:19};
+ const before=structuredClone(state);
  const candidateTime='2026-10-18T09:05:00+08:00';
  const html=renderToStaticMarkup(createElement(ProfilePanel,{state,equipment,candidateTime,onEconomy:noop,onNpc:noop,onSaves:noop}));
  const profile=[...html.matchAll(/<dl class="[^"]*profile-details[^"]*"[^>]*>([\s\S]*?)<\/dl>/g)].flatMap(m=>fields(m[1]));
- expect(Object.fromEntries(profile)).toEqual({姓名:hero.name,年龄:String(hero.age),性别:hero.gender,职业:hero.profession||'未填写',外貌:hero.appearance||'未填写',性格:hero.personality||'未填写',背景:hero.background||'未填写',当前时间:dateTime(state.worldClock),候选时间:`${dateTime(candidateTime)}（未正式结算）`,地点:state.locations[hero.locationId].name,天气:state.weatherText||'天气待确认',环境:state.environmentText||'环境将由开局正文确立。',身体:hero.healthText||'待开局确认',情绪:hero.emotionText||'待开局确认',社会状态:hero.publicStatus||'未确认',法律状态:hero.legalStatus||'未确认'});
- expect(profile).toHaveLength(16);expect(html).toContain('aria-label="职业档案"');
+ expect(Object.fromEntries(profile)).toEqual({姓名:hero.name,年龄:'29',生日:'1996年10月19日',性别:hero.gender,职业:hero.profession||'未填写',外貌:hero.appearance||'未填写',性格:hero.personality||'未填写',背景:hero.background||'未填写',当前时间:dateTime(state.worldClock),候选时间:`${dateTime(candidateTime)}（未正式结算）`,地点:state.locations[hero.locationId].name,天气:state.weatherText||'天气待确认',环境:state.environmentText||'环境将由开局正文确立。',身体:hero.healthText||'待开局确认',情绪:hero.emotionText||'待开局确认',社会状态:hero.publicStatus||'未确认',法律状态:hero.legalStatus||'未确认'});
+ expect(profile).toHaveLength(17);expect(html).toContain('aria-label="职业档案"');
  expect(fields(html)).toEqual(expect.arrayContaining(equipment));
  for(const label of ['职业介绍','技能','长期影响','经济与资产','NPC 人物资料','切换存档'])expect(html).toContain(label);
  expect(html).toContain('class="pf-stamp" aria-hidden="true"');expect(state).toEqual(before);

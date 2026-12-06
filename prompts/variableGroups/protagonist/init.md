@@ -2,7 +2,8 @@
 初始化：根据玩家与Story建立必要的生活基础和现场记录，保留创角已有数据和同伴，Story时钟由程序注入，不重复计时。
 
 现场主角只更新已有档案，不创建第二个主角。支持set protagonist.healthText、emotionText、locationId、profession、professionDescription、professionLongTermImpact、publicStatus、legalStatus为字符串，skills为字符串数组（整体替换合法技能列表，保留既有能力，不因普通行为自动升级）。不添加力量/智力/经验值。
-地点先set locations[id]={name,parentId?}，再set protagonist.locationId。父级必须存在且无环，主角移动需分别处理同行和留守NPC。穿戴用set protagonist.currentWear完整Equipment，仅引用真实归主角的物品/载具。
+已知的长期外貌与性格变化当回合记录；明确证实生日更正时改 birthDate，年龄由时钟推算。
+地点先set locations[id]={name,description?,parentId?}，再set protagonist.locationId。父级必须存在且无环，主角移动需分别处理同行和留守NPC。穿戴用set protagonist.currentWear完整Equipment，仅引用真实归主角的物品/载具。
 结合年龄、职业和实际处境补足健康、情绪、居住与当前位置；无伤病不必制造受伤，无冲突不必强写紧张。weatherText/environmentText通过一条opening.initialState与经济初始化一起填写，不是protagonist字段。
 示例：
 <命令>
