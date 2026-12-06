@@ -31,6 +31,7 @@ function commandText(value:unknown):string[]{
     case 'PurchaseProperty':return[line('set',`economy.properties[${nested('property').id}].purchase`,{account:c.account,price:c.price,property:withoutId(c.property)})];
     case 'PurchaseOtherAsset':return[line('set',`economy.otherAssets[${nested('asset').id}].purchase`,{account:c.account,price:c.price,asset:withoutId(c.asset)})];
     case 'AcquireAsset':{const a=nested('asset');return[line('set',`economy.${a.kind==='property'?'properties':a.kind==='vehicle'?'vehicles':'otherAssets'}[${a.id}]`,withoutId(c.asset))];}
+    case 'ReacquireAsset':return[line('set',`economy.assets[${c.assetId}].reacquisition`,c.reacquisition)];
     case 'TransferItem':return[line('set',`items[${c.itemId}].transfer`,{from:c.from,to:c.to})];
     case 'LoseItem':return[line('set',`items[${c.itemId}].loss`,{expectedOwner:c.expectedOwner,locationId:c.locationId,conditionText:c.conditionText})];
     case 'SetEquipment':return[line('set','protagonist.currentWear',c.equipment)];

@@ -18,11 +18,11 @@ const content = messages => messages.map(m => m.content).join('\n');
 const baselineHashes = {
   "opening/story": "c6ea93e3e761ec3e6adfb42ae4e83de13171c3890c5413fa129816a8942b1fc5",
   "opening/entities": "674a6e2be6f67d275413860a3e78a759680db6e012d5f734e919072f3c92be2c",
-  "opening/variables": "5d5bf17286a44f6cbb7a72c9377634b00bec51cf670a9033ceee97f72d634153",
+  "opening/variables": "fc51dd9c2e2eb88ba0c3d46e9a839154479ee3e140904721d20d4f16a979e4c8",
   "opening/world": "92bb8aeacea14a9a88f40d16f5e0658b068e84d1c0229524968cf025ff354da4",
   "regular/story": "61d60461f4c620650397b5689832580cc2369acb668d1ad7b1d305005bee9c30",
   "regular/entities": "b5894a46ed037de786950cd8f6de5249fbfe75e2ad0d9e5455cef4ace392aa7f",
-  "regular/variables": "6d3bd0408e7d86eaae7bbe9334b5545100f7b0ad146962946ee17cdbe132f04b",
+  "regular/variables": "1a9298b421a28cf7751e979267534fba58e866cd34bde7461074824b35f94a96",
   "regular/world": "0774980d999e17d3c0f8bf81b2efa22838932d1decb719e480ac0e23162570dc"
 };
 

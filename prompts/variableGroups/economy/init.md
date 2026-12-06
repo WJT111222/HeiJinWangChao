@@ -1,20 +1,16 @@
 变量组：economy / init
-建立与玩家人生背景相符的经济起点，并区分原有资金、预期收入和本幕实际交易。
-
-经济沿用cash/onlineBalance/incomes/debts/properties/vehicles/otherAssets，金额均为整数人民币分，账户仅cash或onlineBalance。SAVE_STATE.openingInitializationPending=true的新开局允许一条set opening.initialState，填写未知余额与初始预期收入，已有明确值包括0不得覆盖。根据年龄、职业、工龄、家庭与城市合理补足，不要求小说逐字报数；资产估值不能当余额。
-expectedIncomes是既有IncomeRecord数组，每条带稳定id、source、amount、status="expected"、account和scheduleText支付安排；可选expectedAt必须不早于开局候选endAt。不填receivedAt/sourceTurnId，不产生到账、借款或交易，不把预期工资再加进存款。稳定职业可以设工资；学生可设家庭生活费/奖学金/兼职，失业者不凭空设工资，可只有存款或已有支持；富裕家庭不必强行从零起步。暂无预期收入用空数组，不编造零薪雇佣关系。
-将天气、环境和经济初始化合在同一条命令，先初始化再实际交易。示例仅展示结构，数字、周期、ID和天气需按当前人物重算：
+开局经济按玩家年龄、职业、家庭和城市设定，不虚构雇佣或债务。金额为整数人民币分，账户仅 cash 或 onlineBalance。openingInitializationPending=true 时可用一次 set opening.initialState 补天气、环境、余额和 expectedIncomes，已有值（含零）不覆盖，未知余额不当零。expectedAt 不早于候选 endAt，无安排用空数组，初始化不入账。
 <命令>
-set opening.initialState = {"weatherText":"夏日多云","environmentText":"住宅楼下早餐铺刚开门，楼道传来邻居的脚步声。","cash":30000,"onlineBalance":3200000,"expectedIncomes":[{"id":"salary_teaching","source":"教师工资","amount":580000,"status":"expected","account":"onlineBalance","scheduleText":"每月15日发薪"}]}
+set opening.initialState = {"cash":30000,"expectedIncomes":[]}
 </命令>
-初始化不是任意经济对象覆盖；仅新开局一次，普通回合或无标记旧档不能调用。历史债务无到账登记仍未支持，写明缺口，不虚构收入/借款。
+按本局事实替换示例。先初始化，再按候选时钟与实际交易顺序执行。负 add 为消费，正 add 不是收入。实际到账用 set economy.incomes[新ID] 写 received，账户互转用 push economy.transfers。
 
-本幕实际交易继续按现有规则：负add economy.cash/onlineBalance为消费；set economy.incomes[id]只接受完整received记录，含source、正整数分amount、status、account、合法receivedAt。它与initialState.expectedIncomes不同，必须确有实际到账，正add余额不是收入。
-push economy.transfers={from,to,amount}只在账户间转账。set economy.debts[id]={account,debt:{creditor,principal,outstanding,status,repaymentTerms,collateralAssetIds,autoPaymentAuthorized,source,...}}为本幕新借款，active且本金等于未偿本金。push economy.debts[id].repayments={account,amount}扣余额、减本金，还清变repaid。
-set economy.vehicles[id].purchase={account,price,vehicle:完整VehicleAsset去掉id}为本幕购车扣款登记，不再创建普通物品；set economy.properties[id].purchase={account,price,property:完整PropertyAsset去掉id}、set economy.otherAssets[id].purchase={account,price,asset:完整OtherAsset去掉id}分别为本幕购房和购入其他资产。
-玩家设定或Story明确原本持有的房产、车辆和其他资产，用set economy.properties[id]、economy.vehicles[id]或economy.otherAssets[id]=完整资产去掉id登记，不扣款、不当作本幕购买；房产须带locationId（先建居住地点）和ownershipText，ownerRef填主角。不得无依据塞入豪宅豪车，也不抹去玩家明确的富裕背景。
-按交易原顺序执行，不提前透支尚未到账的未来收入。时钟使用开局Story候选，不照抄示例日期。
-资产：玩家行动明确要求登记（如“登记资产：麻将馆”）或剧情已确立主角开店、购置、继承、受赠、获奖取得房产、店铺或车辆时，当回合用原ID登记。先查已有资产，避免重复。确有本轮付款才用购买命令；原有、继承、获赠、奖励或明确要求登记用直接登记，不动余额。经营权或店铺设备用适当的其他资产；拥有房产且有真实地点才登记房产。若店铺也是企业组织，双方说明写明对应，资产价值只记一次。
-资产专用：优先按正文、历史已给的价值、租金、营业额或收益登记，区分月收益与营业额。缺数值时按城市、地段、时代、规模和行业合理估算，在 statusText 标明“估算”、单位及依据，如“北京海淀临街小型麻将馆，按附近同类店估算”。estimatedValue 使用整数人民币分，收益或租金列入 statusText，保留原有资产说明。后续出现明确数字时，用 set economy.properties[id].valuation、economy.vehicles[id].valuation 或 economy.otherAssets[id].valuation = {estimatedValue,statusText} 更新原ID。估算与更新均为资产资料，不产生到账或扣款。只有剧情确已到账才写收入。余额、借贷和组织资金沿用原金额规则。
+本幕已成立的收入安排用 set economy.incomes[id].expected 登记、调整，终止设 null。借款仅限实际到账，用 set economy.debts[id]，偿还用 push economy.debts[id].repayments。用 .terms 更新已确立的条款，不产生交易。collateralAssetIds 列全部抵押，明确房贷用 mortgagePropertyIds 指定其中的房产；改挂前先解除 active 或 disputed 的原链接。
 
-只用TEXT_COMMAND_CATALOG列明的set/add/push/delete路径，不输出DomainCommand对象；未支持事项写说明，不伪造成功或另建审批。后台任务与事件交给World。
+确有付款用对应资产表 set [id].purchase 一次扣款登记。房产引用真实地点，按揭先登记借款再按总价购房。玩家明确要求登记或已确立原有、开店、继承、受赠、获奖取得，用对应表 set [id]、写主角 ownerRef，不动余额。房产车辆不再写重要物品，经营组织和店铺互相注明，价值计一次。
+
+出售、转让、遗失、损毁或拆除用 set economy.assets[id].disposition。转让须有接收者，出售可填已知买家和实际到账的 income，避免重复收款。名称及专有资料用 .details。
+
+买回、获返还或找回原资产用 set economy.assets[id].reacquisition，沿用原 ID。sold/transferred 可 purchased 或 returned，lost 用 found。写 reason 和当前 statusText。买回、返还的 from 须匹配当前所有者，档案无所有者时用 null；买回另填 account、price 并扣款一次。返还、找回无交易，找回不填 from。
+
+估值、租金、营业额、净收益分开，优先用正文或历史确数。按城市、地段、时代、规模和行业估算缺失值，statusText 标明估算、单位和依据；得知确数用对应表 set [id].valuation 更新，保留有效说明。收益资料不入账。路径和字段按目录。
