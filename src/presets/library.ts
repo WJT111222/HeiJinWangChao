@@ -1,5 +1,8 @@
 import { oracleDefinition, oracleId } from './meowssiah/definition';
 import { checkOracle, oracleEdits } from './meowssiah/config';
+import { oracle219Definition, oracle219Id } from './meowssiah219/definition';
+import { checkOracle219, oracle219Edits } from './meowssiah219/config';
+import { isOracleId } from './meowssiah/versions';
 import { definition as prototype, prototypeRequested, readPrototype } from './spreset/definition';
 import { peintureWritingVariables } from './peintureSettings';
 import { parsePresetTemplate } from './macros';
@@ -35,6 +38,8 @@ const registry = new Map<string, PresetRegistration>([
     read: async () => (await import('./resources/peinture-1124.json?raw')).default }],
   [oracleId, { definition: oracleDefinition, readsPresetVariables: false,
     read: async () => (await import('./meowssiah/literature.json?raw')).default }],
+  [oracle219Id, { definition: oracle219Definition, readsPresetVariables: false,
+    read: async () => (await import('./meowssiah219/literature.json?raw')).default }],
   [huluhulu.id, { definition: huluhulu,
     read: async () => adaptHuluPreset((await import('./huluhulu/v1.2.0.json?raw')).default) }],
 ]);
@@ -100,7 +105,7 @@ function configurationText(loaded: LoadedPreset, preset: NonNullable<PresetSelec
     return variables === null ? [] : [{ id: script.id, module: script.module, content: script.content, variables }];
   });
   return canonicalJson({ entries, scripts,
-    ...(preset.definition.id === oracleId && { sampling: loaded.sampling }),
+    ...(isOracleId(preset.definition.id) && { sampling: loaded.sampling }),
     variables: registration.readsPresetVariables === false ? undefined : preset.overrides?.variables ?? {} });
 }
 
@@ -145,11 +150,13 @@ export function captureAssistantSelection(): AssistantSelection {
 export async function resolveStoryPreset(selected: NonNullable<PresetSelection>) {
   const item = registrationFor(selected.definition.id);
   if (!item) throw new Error('所选内置预设不存在');
-  if ((item.definition.id === oracleId || import.meta.env.DEV && item.definition.id === prototype.id) && item.definition.version !== selected.definition.version)
+  if ((isOracleId(item.definition.id) || import.meta.env.DEV && item.definition.id === prototype.id) && item.definition.version !== selected.definition.version)
     throw new Error('文学预设版本不匹配');
-  const pack = loadPreset(await item.read(), item.definition, selected.definition.id === oracleId && selected.overrides
-    ? oracleEdits(selected.overrides) : selected.overrides);
+  const pack = loadPreset(await item.read(), item.definition, selected.overrides && isOracleId(selected.definition.id)
+    ? selected.definition.id === oracle219Id ? oracle219Edits(selected.overrides) : oracleEdits(selected.overrides)
+    : selected.overrides);
   if (selected.definition.id === oracleId) checkOracle(pack);
+  if (selected.definition.id === oracle219Id) checkOracle219(pack);
   return pack;
 }
 

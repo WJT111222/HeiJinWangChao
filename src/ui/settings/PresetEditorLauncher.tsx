@@ -1,4 +1,4 @@
-import { oracleId } from '../../presets/meowssiah/definition';
+import { isOracleId } from '../../presets/meowssiah/versions';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { GameState } from '../../domain/state';
 import { isPeinture } from '../../presets/peintureSettings';
@@ -15,7 +15,7 @@ export function PresetEditorLauncher({ state }: { state?: GameState }) {
       let selected;
       try { selected = captureStoryPreset(); } catch { return; }
       const target = builtInPresets.find(preset => preset.id === selected?.definition.id);
-      if (target && (isPeinture(target.id) || target.id === oracleId || target.id === huluhulu.id)) { setClock(event.type === 'heijin:open-preset-clock'); setDefinition(target); }
+      if (target && (isPeinture(target.id) || isOracleId(target.id) || target.id === huluhulu.id)) { setClock(event.type === 'heijin:open-preset-clock'); setDefinition(target); }
     };
     window.addEventListener('heijin:open-preset-settings', show);
     window.addEventListener('heijin:open-preset-clock', show);
@@ -26,7 +26,7 @@ export function PresetEditorLauncher({ state }: { state?: GameState }) {
   }, []);
   return definition ? (
     <Suspense fallback={null}>
-      {definition.id === oracleId ? <OracleConsole key={state?.saveId} saveId={state?.saveId} close={() => setDefinition(undefined)}/>
+      {isOracleId(definition.id) ? <OracleConsole key={definition.id + state?.saveId} definition={definition} saveId={state?.saveId} close={() => setDefinition(undefined)}/>
         : definition.id === huluhulu.id ? <HuluSettings definition={definition} close={() => setDefinition(undefined)} />
           : <Editor definition={definition} state={state} showClock={clock} close={() => setDefinition(undefined)} />}
     </Suspense>

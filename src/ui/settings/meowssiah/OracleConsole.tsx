@@ -3,9 +3,11 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import isEqual from 'lodash/isEqual';
 import { useDesktopFeedback } from '../../Feedback';
 import { Dialog } from '../../Dialog';
-import { oracleDefinition, oracleId } from '../../../presets/meowssiah/definition';
+import { oracleDefinition, oracleId, previousOracleVersion } from '../../../presets/meowssiah/definition';
 import { checkOracle, defaults, directionId, menu, oracleEdits } from '../../../presets/meowssiah/config';
-import { applyPresetOverrides, type LoadedPreset, type PackageOverride } from '../../../presets/package';
+import { oracle219Definition, oracle219Id } from '../../../presets/meowssiah219/definition';
+import { checkOracle219, defaults as defaults219, menu as menu219, oracle219Edits } from '../../../presets/meowssiah219/config';
+import { applyPresetOverrides, type LoadedPreset, type PackageOverride, type PresetDefinition } from '../../../presets/package';
 import { readEditorOverride, storeEditorOverride } from '../../../presets/tavern/hostState';
 import { resolveStoryPreset } from '../../../presets/library';
 import { samplingFields } from '../../../presets/peintureSettings';
@@ -14,11 +16,16 @@ import { estimateTokens } from '../../../prompts/statistics';
 import { OracleSchemes } from './OracleSchemes';
 import './oracle.css';
 
-export default function OracleConsole({ close, saveId }: { close(): void; saveId?: string }) {
+export default function OracleConsole({ close, saveId, definition }: { close(): void; saveId?: string; definition: PresetDefinition }) {
+  const newer = definition.id === oracle219Id;
+  const profile = newer
+    ? { definition: oracle219Definition, id: oracle219Id, menu: menu219, defaults: defaults219,
+      check: checkOracle219, edits: oracle219Edits }
+    : { definition: oracleDefinition, id: oracleId, menu, defaults, check: checkOracle, edits: oracleEdits };
   const desktop = useDesktopFeedback();
   const [leaving, setLeaving] = useState(false);
-  const [base, setBase] = useState(() => readEditorOverride(oracleId));
-  const [edits, edit] = useState<PackageOverride>(() => base ?? defaults());
+  const [base, setBase] = useState(() => readEditorOverride(profile.id));
+  const [edits, edit] = useState<PackageOverride>(() => base ?? profile.defaults());
   const [pack, setPack] = useState<LoadedPreset>();
   const [message, notify] = useState(''),
     [tab, setTab] = useState('创作菜单');
@@ -59,7 +66,7 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
   );
   useEffect(() => {
     let live = true;
-    resolveStoryPreset({ definition: oracleDefinition })
+    resolveStoryPreset({ definition: profile.definition })
       .then((p) => {
         if (live) setPack(p);
       })
@@ -72,7 +79,7 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
   }, []);
   function apply(next: PackageOverride) {
     if (!pack) return;
-    checkOracle(applyPresetOverrides(pack, oracleEdits(next)));
+    profile.check(applyPresetOverrides(pack, profile.edits(next)));
     edit(next);
     notify('');
   }
@@ -80,9 +87,9 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
   const entry = (id: string) => effective?.entries.find((e) => e.identifier === id);
   function setEntry(id: string, value: { enabled?: boolean; content?: string }) {
     const entries = { ...edits.entries };
-    const row = menu.find((r) => r.id === id);
+    const row = profile.menu.find((r) => r.id === id);
     if (row?.kind === 'radio' && value.enabled)
-      for (const other of menu.filter((r) => r.group === row.group))
+      for (const other of profile.menu.filter((r) => r.group === row.group))
         entries[other.id] = { ...entries[other.id], enabled: false };
     entries[id] = { ...entries[id], ...value };
     apply({ ...edits, entries });
@@ -90,8 +97,8 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
   async function save() {
     try {
       if (!pack) return;
-      checkOracle(applyPresetOverrides(pack, oracleEdits(edits)));
-      const store = () => storeEditorOverride(oracleId, base, edits);
+      profile.check(applyPresetOverrides(pack, profile.edits(edits)));
+      const store = () => storeEditorOverride(profile.id, base, edits);
       if (navigator.locks) await navigator.locks.request('heijin.story-presets.mode', store);
       else store();
       setBase(edits);
@@ -129,9 +136,9 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
     if (combined.length > 100000) return notify('回填后超过纸条容量，请先缩短当前纸条。');
     write(combined);
   }
-  const groups = [...new Set(menu.map((row) => row.group))];
+  const groups = [...new Set(profile.menu.map((row) => row.group))];
   const dirty =
-    !isEqual(edits, base ?? defaults()) || paper !== (note?.text ?? '') || once !== (note?.once ?? true);
+    !isEqual(edits, base ?? profile.defaults()) || paper !== (note?.text ?? '') || once !== (note?.once ?? true);
   const leave = () => (dirty ? setLeaving(true) : close());
   const footer = (
     <div className="oracle-footer">
@@ -155,7 +162,7 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
   return (
     <Dialog
       tone="paper" eyebrow="MEOWSSIAH" title="神域控制台"
-      subtitle="小猫之神 · SoliUmbra"
+      subtitle={`${profile.definition.title} · SoliUmbra`}
       seal="喵"
       className="oracle-console"
       mobileVariant="sheet"
@@ -176,7 +183,7 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
             <section key={g}>
               <h3>{g}</h3>
               <div className="oracle-options">
-                {menu
+                {profile.menu
                   .filter((r) => r.group === g)
                   .map((r) => (
                     <div key={r.id}>
@@ -214,7 +221,7 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
               onChange={(e) => setEntry(directionId, { content: e.target.value })}
             />
           </label>
-          <button onClick={() => apply(defaults())}>恢复发行默认值</button>
+          <button onClick={() => apply(profile.defaults())}>恢复发行默认值</button>
         </>
       )}
       {tab === '场外小纸条' && (
@@ -315,20 +322,24 @@ export default function OracleConsole({ close, saveId }: { close(): void; saveId
           )}
         </section>
       )}
-      {tab === '我的方案' && <OracleSchemes edits={edits} apply={apply} />}
+      {tab === '我的方案' && <OracleSchemes edits={edits} apply={apply} definition={profile.definition} parse={profile.edits}
+        previousVersion={newer ? undefined : previousOracleVersion} />}
       <details className="oracle-credits">
         <summary>SoliUmbra · 来源及许可</summary>
         <p>
-          2.1.9-3。下载四份 .mjs 源码，使用 Node 24 执行 <code>node build.mjs --standalone</code>{' '}
+          {newer ? '2.1.9-3。原件与适配处理器分别提供。' : '3.0-Preview-01 · 301。'}下载四份 .mjs 源码，使用 Node 24 执行 <code>node build.mjs --standalone</code>{' '}
           可重建本版隔离处理器。
         </p>
-        {['AUTHOR.txt', 'COPYING', 'SOURCES.json', 'Meowssiah-2.1.9-3.json', 'frame.mjs', 'pipeline.mjs', 'worker.mjs', 'build.mjs'].map(
+        {[...(newer ? [] : ['AUTHOR.txt', 'SOURCES.json']), 'COPYING', 'frame.mjs', 'pipeline.mjs', 'worker.mjs', 'build.mjs'].map(
           (name) => (
             <a key={name} href={'/literature/meowssiah/source/' + name} download={name}>
               {name}
             </a>
           ),
         )}
+        {newer && <a href="/literature/meowssiah-219/source/AUTHOR.txt" download="AUTHOR.txt">AUTHOR.txt</a>}
+        {newer && <a href="/literature/meowssiah-219/source/Meowssiah-2.1.9-3.json" download="Meowssiah-2.1.9-3.json">Meowssiah-2.1.9-3.json</a>}
+        {newer && <a href="/literature/meowssiah-219/source/SOURCES.json" download="SOURCES-2.1.9-3.json">SOURCES-2.1.9-3.json</a>}
       </details>
       {desktop && footer}
     </Dialog>
