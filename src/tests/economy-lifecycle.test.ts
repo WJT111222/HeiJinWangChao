@@ -4,6 +4,7 @@ import { commitCommands, DomainCommandSchema, type DomainCommand } from '../doma
 import { createTurnDraft, rerollStory } from '../domain/drafts';
 import { commandsForPhase } from '../domain/stageCommands';
 import { parseTextVariables } from '../services/validation/aiOutputs';
+import { parsePartialVariables } from '../services/validation/partialOutputs';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { migrateSave } from '../services/storage/migrations';
 import { ownedAssets } from '../ui/panels/economyView';
@@ -15,7 +16,7 @@ const narrative = '资产手续办理完成，各方确认了这次变更。';
 const story = { turnKind: 'regular' as const, narrative, summary: '完成本轮手续', variableGuide: [] };
 const write = (path: string, value: unknown) => `set economy.${path} = ${JSON.stringify(value)}`;
 function commandText(rows: readonly string[]) {
-  return ['<thinking></thinking><说明></说明><命令>', ...rows, '</命令>'].join('\n');
+  return ['<thinking>核对本轮发生的资产与财务变更。</thinking><说明>登记已经完成的事项。</说明><命令>', ...rows, '</命令>'].join('\n');
 }
 function fixture() {
   const state = phoneGame();
@@ -90,9 +91,143 @@ describe('资产处置和原账目', () => {
     expect(DomainCommandSchema.safeParse({ ...disposal, disposition: { action: 'lost', reason: '意外遗失', income } }).success).toBe(false);
     expect(state).toEqual(before);
   });
+
+  it('买回已出售的资产，恢复原 ID 和原有引用并且只扣款一次', async () => {
+    const { state, draft } = fixture();
+    const saved = await apply([write('assets[flat].disposition', { action: 'sold', reason: '原交易交割', to })], { state, draft });
+    const disposed = migrateSave(JSON.parse(JSON.stringify(saved)));
+    const nextDraft = rerollStory(createTurnDraft(disposed.saveId, disposed.revision, 'buy-back', 'regular', action), story);
+    const price = 5000;
+    const buyBack = write('assets[flat].reacquisition', { action: 'purchased', from: to, account: 'cash', price,
+      reason: '完成回购交割', statusText: '主角重新持有' });
+    const { commands } = await parseTextVariables(commandText([buyBack]), disposed, nextDraft);
+    const next = commitCommands(disposed, nextDraft.turnId, disposed.revision, commands);
+    expect(commands.map(command => command.type)).toEqual(['ReacquireAsset']);
+    expect(next.economy.properties).toEqual({ flat: { ...state.economy.properties.flat, statusText: '主角重新持有' } });
+    expect(next.economy.debts).toEqual(state.economy.debts);
+    expect(next.economy.cash).toBe(disposed.economy.cash! - price);
+    expect(next.timeline.slice(0, -1)).toEqual(disposed.timeline);
+    expect(next.timeline.at(-1)?.title).toBe('回购 · 临江公寓');
+    expect(commitCommands(next, nextDraft.turnId, disposed.revision, commands)).toEqual(next);
+  });
+
+  it('同回合转让后接受返还、遗失后找回，保留原资产且不虚构收支', async () => {
+    const { state, draft } = fixture();
+    const result = await parsePartialVariables(commandText([
+      write('assets[studio].disposition', { action: 'transferred', reason: '送给许舟', to }),
+      write('assets[studio].reacquisition', { action: 'returned', from: to, reason: '许舟退回', statusText: '再次持有' }),
+      write('assets[car].disposition', { action: 'lost', reason: '找不到车' }),
+      write('assets[car].reacquisition', { action: 'found', reason: '在旧车库找回', statusText: '停放在旧车库' }),
+    ]), state, draft);
+    expect(result.settlement).toBeUndefined();
+    expect(result.commands.map(command => command.type)).toEqual(['DisposeAsset', 'ReacquireAsset', 'DisposeAsset', 'ReacquireAsset']);
+    const restored = commitCommands(state, draft.turnId, state.revision, result.commands);
+    expect(restored.economy).toEqual({ ...state.economy,
+      vehicles: { car: { ...state.economy.vehicles.car, statusText: '停放在旧车库' } },
+      otherAssets: { studio: { ...state.economy.otherAssets.studio, statusText: '再次持有' } },
+    });
+    expect(restored.protagonist.currentWear.currentVehicleAssetId).toBeUndefined();
+    expect(restored.timeline.map(entry => entry.title)).toEqual([
+      ...state.timeline.map(entry => entry.title), '转让 · 工作室份额', '返还 · 工作室份额', '遗失 · 银色轿车', '找回 · 银色轿车',
+    ]);
+  });
+
+  it('同回合出售与回购各结算一次，重新生成的回购命令不会重复扣款', async () => {
+    const { state, draft } = fixture();
+    const income = { id: 'sale-receipt', source: '旧车已到账款', amount: 8000, account: 'cash', receivedAt: state.worldClock } as const;
+    const result = await parsePartialVariables(commandText([
+      write('assets[car].disposition', { action: 'sold', reason: '出售给未登记的买家', income }),
+      write('assets[car].reacquisition', { action: 'purchased', from: null, reason: '撤回买卖并重新付款', statusText: '停放中', account: 'cash', price: 6000 }),
+    ]), state, draft);
+    expect(result.settlement).toBeUndefined();
+    const settled = commitCommands(state, draft.turnId, state.revision, result.commands);
+    expect(settled.economy.cash).toBe(state.economy.cash! + 2000);
+    expect(settled.economy.vehicles).toEqual(state.economy.vehicles);
+    expect(Object.keys(settled.economy.incomes)).toEqual([...Object.keys(state.economy.incomes), income.id]);
+    const reacquire = result.commands.find(command => command.type === 'ReacquireAsset')!;
+    expect(() => commitCommands(settled, 'duplicate-purchase', settled.revision, [{ ...reacquire, commandId: 'duplicate-purchase' }]))
+      .toThrow(expect.objectContaining({ code: 'OWNERSHIP' }));
+    expect(commitCommands(settled, draft.turnId, state.revision, result.commands)).toEqual(settled);
+  });
+
+  it('拒绝用状态说明冒充已结算处置、找回已出售或毁损资产、伪造原持有人及资金不足的回购', () => {
+    const { state, draft } = fixture();
+    state.economy.vehicles.car.statusText = '已遗失。找不到车';
+    delete state.economy.vehicles.car.ownerRef;
+    delete state.protagonist.currentWear.currentVehicleAssetId;
+    const found = { type: 'ReacquireAsset', commandId: 'find-car', assetId: 'car', evidence: narrative,
+      reacquisition: { action: 'found', reason: '找到并取回', statusText: '在旧车库' } } as const;
+    expect(() => commitCommands(state, draft.turnId, state.revision, [found])).toThrow(expect.objectContaining({ code: 'ASSET_DISPOSITION' }));
+    expect(() => commitCommands(state, draft.turnId, state.revision, [{ ...found, assetId: 'missing' }]))
+      .toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+    const disposed = commitCommands(state, draft.turnId, state.revision, [
+      { type: 'DisposeAsset', commandId: 'sold-flat', assetId: 'flat', evidence: narrative, disposition: { action: 'sold', to, reason: '已交割' } },
+      { type: 'DisposeAsset', commandId: 'destroyed-studio', assetId: 'studio', evidence: narrative, disposition: { action: 'destroyed', reason: '已拆除' } },
+    ]);
+    const before = structuredClone(disposed);
+    for (const assetId of ['flat', 'studio']) expect(() => commitCommands(disposed, 'next-turn', disposed.revision, [{ ...found, assetId }]))
+      .toThrow(expect.objectContaining({ code: 'ASSET_DISPOSITION' }));
+    const buy = { ...found, assetId: 'flat', reacquisition: { action: 'purchased', from: null, reason: '回购',
+      statusText: '自住', account: 'cash', price: disposed.economy.cash! + 1 } } as const;
+    expect(() => commitCommands(disposed, 'next-turn', disposed.revision, [buy])).toThrow(expect.objectContaining({ code: 'OWNERSHIP' }));
+    expect(() => commitCommands(disposed, 'next-turn', disposed.revision, [{ ...buy, reacquisition: { ...buy.reacquisition, from: to } }]))
+      .toThrow(expect.objectContaining({ code: 'INSUFFICIENT_FUNDS' }));
+    expect(DomainCommandSchema.safeParse({ ...found, reacquisition: { ...found.reacquisition, account: 'cash', price: 100 } }).success).toBe(false);
+    expect(disposed).toEqual(before);
+  });
 });
 
 describe('预期收入与其他经济字段', () => {
+  it('明确更换房贷房产时同步双向链接，同时保留普通抵押物', async () => {
+    const { state, draft } = fixture();
+    const { mortgageDebtId: _oldMortgage, ...house } = state.economy.properties.flat;
+    state.economy.properties.replacement = { ...house, id: 'replacement', name: '新抵押房产' };
+    state.economy.properties.ordinary = { ...house, id: 'ordinary', name: '普通抵押房产' };
+    const next = await apply([write('debts[mortgage].terms', {
+      collateralAssetIds: ['replacement', 'ordinary'], mortgagePropertyIds: ['replacement'],
+    })], { state, draft });
+    expect(next.economy.debts.mortgage.collateralAssetIds).toEqual(['replacement', 'ordinary']);
+    expect(next.economy.properties.flat.mortgageDebtId).toBeUndefined();
+    expect(next.economy.properties.replacement.mortgageDebtId).toBe('mortgage');
+    expect(next.economy.properties.ordinary.mortgageDebtId).toBeUndefined();
+    expect(next.economy.cash).toBe(state.economy.cash);
+    expect(next.economy.onlineBalance).toBe(state.economy.onlineBalance);
+  });
+
+  it('同批购买的新房产已明确解除房贷时，结算补链不会重新添加', async () => {
+    const { state, draft } = fixture();
+    const { id: _oldId, name: _oldName, ...property } = state.economy.properties.flat;
+    const result = await parsePartialVariables(commandText([
+      write('properties[replacement].purchase', { account: 'cash', price: 1000, property: { ...property, name: '新购房产' } }),
+      write('debts[mortgage].terms', { collateralAssetIds: ['flat', 'replacement'], mortgagePropertyIds: ['flat'] }),
+    ]), state, draft);
+    expect(result.settlement).toBeUndefined();
+    const next = commitCommands(state, draft.turnId, state.revision, result.commands);
+    expect(next.economy.debts.mortgage.collateralAssetIds).toEqual(['flat', 'replacement']);
+    expect(next.economy.properties.flat.mortgageDebtId).toBe('mortgage');
+    expect(next.economy.properties.replacement.mortgageDebtId).toBeUndefined();
+    expect(next.economy.cash).toBe(state.economy.cash! - 1000);
+  });
+
+  it('普通抵押不抢占其他房贷，只有抵押清单里的房产可成为本次房贷关联', () => {
+    const { state, draft } = fixture();
+    state.economy.debts.consumer = { ...state.economy.debts.mortgage, id: 'consumer', collateralAssetIds: [] };
+    const terms = { type: 'UpdateDebtTerms', commandId: 'linked-property', debtId: 'consumer', evidence: narrative } as const;
+    const next = commitCommands(state, draft.turnId, state.revision, [{ ...terms, terms: { collateralAssetIds: ['flat', 'car'] } }]);
+    expect(next.economy.properties.flat.mortgageDebtId).toBe('mortgage');
+    expect(next.economy.debts.consumer.collateralAssetIds).toEqual(['flat', 'car']);
+    const assign = (mortgagePropertyIds: string[]) => commitCommands(next, 'change-loan', next.revision, [{ ...terms, terms: { mortgagePropertyIds } }]);
+    expect(() => assign(['flat'])).toThrow(expect.objectContaining({ code: 'MORTGAGE_CONFLICT' }));
+    for (const id of ['car', 'missing']) expect(() => assign([id])).toThrow(expect.objectContaining({ code: 'MORTGAGE_REFERENCE' }));
+    const reassigned = commitCommands(next, 'change-loan', next.revision, [
+      { ...terms, commandId: 'release-old-mortgage', debtId: 'mortgage', terms: { mortgagePropertyIds: [] } },
+      { ...terms, terms: { mortgagePropertyIds: ['flat'] } },
+    ]);
+    expect(reassigned.economy.properties.flat.mortgageDebtId).toBe('consumer');
+    expect(reassigned.economy.debts.consumer.collateralAssetIds).toEqual(['flat', 'car']);
+    expect(reassigned.economy.debts.mortgage.collateralAssetIds).toEqual(['flat']);
+    expect(reassigned.economy.cash).toBe(state.economy.cash);
+  });
   it('新增、修改、终止预期收入，已有到账和后续独立到账保持原语义', async () => {
     const params = fixture(), {state} = params;
     const receipt = { source: '本月工资已到账', amount: 200000, status: 'received', account: 'cash', receivedAt: state.worldClock };
@@ -170,7 +305,7 @@ describe('预期收入与其他经济字段', () => {
       evidence: narrative, debtId: 'mortgage', terms: { collateralAssetIds: ['missing'] } }])).toThrow();
     expect(DomainCommandSchema.safeParse({ type: 'UpdateDebtTerms', commandId: 'terms', evidence: narrative,
       debtId: 'mortgage', terms: { outstanding: 0, status: 'repaid' } }).success).toBe(false);
-    const types = ['DisposeAsset', 'UpdateAssetDetails', 'SetExpectedIncome', 'UpdateDebtTerms'];
+    const types = ['DisposeAsset', 'ReacquireAsset', 'UpdateAssetDetails', 'SetExpectedIncome', 'UpdateDebtTerms'];
     for (const type of types) {
       expect(commandsForPhase('scene', 'regular')).toContain(type);
       for (const phase of ['entities', 'offscreen'] as const) expect(commandsForPhase(phase, 'regular')).not.toContain(type);

@@ -9,7 +9,7 @@ import { applyHarem, applyHaremBackground } from './harem/apply';
 import type { SceneIntervention } from './events/narration';
 import { validateStageWrite } from './events/stages';
 import { z } from 'zod';
-import { AccountSchema, assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetValuationSchema,
+import { AccountSchema, assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetReacquisitionSchema, AssetValuationSchema,
   DebtRecordSchema, DebtTermsSchema, ExpectedIncomeChangesSchema, OtherAssetSchema, PropertyAssetSchema,
   ReceivedIncomeSchema, VehicleAssetSchema } from './economy/schema';
 import { ActorRefSchema, CommandDataError, DataError, CountSchema, IdSchema, MoneySchema, TextSchema, GameTimeSchema, requireData } from './common';
@@ -31,6 +31,7 @@ import { recordPhone, schedulePhone, ScheduledPhoneInput, StoryPhoneInput } from
 
 const base = { commandId: IdSchema, evidence: TextSchema };
 const positiveMoney = MoneySchema.refine((amount) => amount > 0, '金额必须为正');
+const DisposeAssetCommandSchema = z.strictObject({ ...base, type: z.literal('DisposeAsset'), assetId: IdSchema, disposition: AssetDispositionSchema });
 export const SceneDescriptionField = z.enum(['weatherText', 'environmentText']);
 export const DomainCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...base, type: z.literal('InitializeOpeningState'), changes: OpeningInitialStateSchema }),
@@ -42,7 +43,8 @@ export const DomainCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...base, type: z.literal('AcquireAsset'), asset: z.discriminatedUnion('kind', [PropertyAssetSchema, VehicleAssetSchema, OtherAssetSchema]) }),
   z.strictObject({ ...base, type: z.literal('UpdateAssetValuation'), table: z.enum(assetTables), assetId: IdSchema, valuation: AssetValuationSchema }),
   z.strictObject({ ...base, type: z.literal('UpdateAssetDetails'), assetId: IdSchema, details: AssetDetailsSchema }),
-  z.strictObject({ ...base, type: z.literal('DisposeAsset'), assetId: IdSchema, disposition: AssetDispositionSchema }),
+  DisposeAssetCommandSchema,
+  z.strictObject({ ...base, type: z.literal('ReacquireAsset'), assetId: IdSchema, reacquisition: AssetReacquisitionSchema }),
   z.strictObject({ ...base, type: z.literal('SetExpectedIncome'), incomeId: IdSchema, schedule: ExpectedIncomeChangesSchema.nullable() }),
   z.strictObject({ ...base, type: z.literal('UpdateDebtTerms'), debtId: IdSchema, terms: DebtTermsSchema }),
   z.strictObject({ ...base, type: z.literal('TransferFunds'), from: AccountSchema, to: AccountSchema, amount: positiveMoney }),
@@ -109,10 +111,14 @@ function receiveIncome(s: GameState, income: z.infer<typeof ReceivedIncomeSchema
   balance(s, income.account, income.amount);
   s.economy.incomes[income.id] = income;
 }
-function ownedAsset(s: GameState, id: string) {
+function assetById(s: GameState, id: string) {
   const table = [s.economy.properties, s.economy.vehicles, s.economy.otherAssets].find(assets => Object.hasOwn(assets, id));
   const asset = table?.[id];
   requireData(asset, 'NOT_FOUND', '资产不存在');
+  return asset;
+}
+function ownedAsset(s: GameState, id: string) {
+  const asset = assetById(s, id);
   requireData(asset.ownerRef?.kind === 'protagonist' && asset.ownerRef.id === s.protagonist.id,
     'OWNERSHIP', '只能变更主角当前持有的资产');
   return asset;
@@ -134,20 +140,78 @@ function disposeAsset(s: GameState, command: Extract<DomainCommand, { type: 'Dis
   else delete asset.ownerRef;
   if (s.protagonist.currentWear.currentVehicleAssetId === asset.id) delete s.protagonist.currentWear.currentVehicleAssetId;
 
-  // Reuse the timeline so the player can look up the disposition while stable
-  // references, loan terms, and the prior asset's acquisition data remain valid.
+  recordAssetChange(s, asset, turnId, 'disposition', dispositionLabel[action.action], action.reason, priorStatus,
+    holder ? '接收方：' + holder.name : '', recipient);
+}
+
+function recordAssetChange(s: GameState, asset: ReturnType<typeof assetById>, turnId: string,
+  change: 'disposition' | 'reacquisition', label: string, reason: string, priorStatus: string,
+  participantText: string, participant?: z.infer<typeof ActorRefSchema>) {
   const occupied = new Set(allEntityIds(s));
   let recordIndex = s.timeline.length;
-  let id = `asset-disposition:${s.revision}:${recordIndex}`;
-  while (occupied.has(id)) id = `asset-disposition:${s.revision}:${++recordIndex}`;
+  let id = `asset-${change}:${s.revision}:${recordIndex}`;
+  while (occupied.has(id)) id = `asset-${change}:${s.revision}:${++recordIndex}`;
   s.timeline.push({
-    id, title: dispositionLabel[action.action] + ' · ' + asset.name,
-    summary: [action.reason, holder ? '接收方：' + holder.name : '', priorStatus ? '处置前状态：' + priorStatus : ''].filter(Boolean).join('。'),
+    id, title: label + ' · ' + asset.name,
+    summary: [reason, participantText, priorStatus ? (change === 'disposition' ? '处置前状态：' : '取回前状态：') + priorStatus : ''].filter(Boolean).join('。'),
     occurredAt: s.worldClock, recordedAt: s.worldClock, sourceTurnId: turnId,
-    knowledgeKind: 'established', actorRefs: [{ kind: 'protagonist', id: s.protagonist.id }, ...(recipient ? [recipient] : [])],
+    knowledgeKind: 'established', actorRefs: [{ kind: 'protagonist', id: s.protagonist.id }, ...(participant ? [participant] : [])],
     ...('locationId' in asset && asset.locationId ? { locationId: asset.locationId } : {}),
     relatedEntryIds: [],
   });
+}
+
+function priorAssetDisposition(s: GameState, assetId: string) {
+  // The verified command receipt is already part of each timeline snapshot. Free
+  // text status and history entries may describe disposal without actually doing it.
+  const idField = `"assetId":${JSON.stringify(assetId)},`;
+  for (let index = s.appliedCommands.length - 1; index >= 0; index -= 1) {
+    const receipt = s.appliedCommands[index];
+    if (!receipt.fingerprint.includes('"type":"DisposeAsset"') || !receipt.fingerprint.includes(idField)) continue;
+    try {
+      const parsed = DisposeAssetCommandSchema.safeParse(JSON.parse(receipt.fingerprint));
+      if (parsed.success && parsed.data.assetId === assetId) return parsed.data.disposition.action;
+    } catch { /* Legacy receipts need not have a JSON fingerprint. */ }
+  }
+}
+
+const reacquisitionLabel = { purchased: '回购', returned: '返还', found: '找回' };
+function reacquireAsset(s: GameState, command: Extract<DomainCommand, { type: 'ReacquireAsset' }>, turnId: string) {
+  const asset = assetById(s, command.assetId);
+  const action = command.reacquisition;
+  const previous = priorAssetDisposition(s, asset.id);
+  requireData(action.action === 'found' ? previous === 'lost' : previous === 'sold' || previous === 'transferred',
+    'ASSET_DISPOSITION', '只能按此前已结算的处置类型重新取得资产');
+  const holder = 'from' in action ? action.from ?? undefined : undefined;
+  requireData(fingerprint(asset.ownerRef) === fingerprint(holder), 'OWNERSHIP', '资产当前持有人不符');
+  if (action.action === 'purchased') balance(s, action.account, -action.price);
+  const priorStatus = asset.statusText;
+  asset.ownerRef = { kind: 'protagonist', id: s.protagonist.id };
+  asset.statusText = action.statusText;
+  const name = holder && (holder.kind === 'npc' ? s.npc : s.organizations)[holder.id]?.name;
+  recordAssetChange(s, asset, turnId, 'reacquisition', reacquisitionLabel[action.action], action.reason, priorStatus,
+    name ? '原持有人：' + name : '', holder);
+}
+
+function updateDebtTerms(s: GameState, command: Extract<DomainCommand, { type: 'UpdateDebtTerms' }>) {
+  const debt = s.economy.debts[command.debtId];
+  requireData(debt && (debt.status === 'active' || debt.status === 'disputed'),
+    'DEBT_STATUS', '只能变更尚未结清或取消的债务');
+  const { dueAt, mortgagePropertyIds, ...terms } = command.terms;
+  const collateral = terms.collateralAssetIds ?? debt.collateralAssetIds;
+  const mortgages = mortgagePropertyIds ? new Set(mortgagePropertyIds) : undefined;
+  for (const id of mortgages ?? []) {
+    const property = Object.hasOwn(s.economy.properties, id) ? s.economy.properties[id] : undefined;
+    requireData(property && collateral.includes(id), 'MORTGAGE_REFERENCE', '房贷关联必须指向这笔债务抵押物中的房产');
+    requireData(!property.mortgageDebtId || property.mortgageDebtId === debt.id, 'MORTGAGE_CONFLICT', '房产已关联其他房贷');
+  }
+  Object.assign(debt, terms);
+  if (dueAt === null) delete debt.dueAt;
+  else if (dueAt !== undefined) debt.dueAt = dueAt;
+  if (mortgages || terms.collateralAssetIds) for (const property of Object.values(s.economy.properties)) {
+    if (mortgages?.has(property.id)) property.mortgageDebtId = debt.id;
+    else if (property.mortgageDebtId === debt.id && (mortgages || !collateral.includes(property.id))) delete property.mortgageDebtId;
+  }
 }
 /** 本批新登记的房产关联了房贷时，由程序把房产补进该房贷的抵押物；不因模型漏写而拒绝。只处理本批新登记的房产。 */
 function linkMortgages(s: GameState, commands: readonly DomainCommand[]) {
@@ -206,6 +270,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       break;
     }
     case 'DisposeAsset': disposeAsset(s, c, turnId); break;
+    case 'ReacquireAsset': reacquireAsset(s, c, turnId); break;
     case 'UpdateAssetDetails': {
       const asset = ownedAsset(s, c.assetId);
       const { kind, changes } = c.details;
@@ -241,21 +306,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       }
       break;
     }
-    case 'UpdateDebtTerms': {
-      const debt = s.economy.debts[c.debtId];
-      requireData(debt && (debt.status === 'active' || debt.status === 'disputed'),
-        'DEBT_STATUS', '只能变更尚未结清或取消的债务');
-      const { dueAt, ...terms } = c.terms;
-      Object.assign(debt, terms);
-      if (dueAt === null) delete debt.dueAt;
-      else if (dueAt !== undefined) debt.dueAt = dueAt;
-      if (terms.collateralAssetIds) {
-        for (const property of Object.values(s.economy.properties)) {
-          if (property.mortgageDebtId === debt.id && !terms.collateralAssetIds.includes(property.id)) delete property.mortgageDebtId;
-        }
-      }
-      break;
-    }
+    case 'UpdateDebtTerms': updateDebtTerms(s, c); break;
     case 'TransferFunds':
       requireData(c.from !== c.to, 'SAME_ACCOUNT', '内部转账需要两个不同账户');
       balance(s, c.from, -c.amount); balance(s, c.to, c.amount); break;

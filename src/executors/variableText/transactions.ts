@@ -10,7 +10,7 @@ import type { ExecutionResult } from './model';
 type TransactionType = 'ReceiveIncome' | 'Borrow' | 'TransferFunds' | 'RepayDebt'
   | 'AcquireItem' | 'PurchaseItem' | 'TransferItem' | 'LoseItem' | 'PurchaseVehicle' | 'SetEquipment'
   | 'PurchaseProperty' | 'PurchaseOtherAsset' | 'AcquireAsset' | 'UpdateAssetValuation'
-  | 'UpdateAssetDetails' | 'DisposeAsset' | 'SetExpectedIncome' | 'UpdateDebtTerms';
+  | 'UpdateAssetDetails' | 'DisposeAsset' | 'ReacquireAsset' | 'SetExpectedIncome' | 'UpdateDebtTerms';
 // 资产表与资产kind一一对应；路径里的表决定登记到哪一类。
 const assetTables = { properties: 'property', vehicles: 'vehicle', otherAssets: 'other' } as const;
 type AssetTable = keyof typeof assetTables;
@@ -37,6 +37,7 @@ function target(command: ParsedVariableCommand): Target | undefined {
   if (length === 3 && isAssetTable(second.name)) return {type:'AcquireAsset',operation:'set',id:third.id,table:second.name};
   if (length === 4 && fourth?.kind === 'field') {
     if (second.name === 'assets' && fourth.name === 'disposition') return {type:'DisposeAsset',operation:'set',id:third.id};
+    if (second.name === 'assets' && fourth.name === 'reacquisition') return {type:'ReacquireAsset',operation:'set',id:third.id};
     if (second.name === 'assets' && fourth.name === 'details') return {type:'UpdateAssetDetails',operation:'set',id:third.id};
     if (second.name === 'incomes' && fourth.name === 'expected') return {type:'SetExpectedIncome',operation:'set',id:third.id};
     if (second.name === 'debts' && fourth.name === 'terms') return {type:'UpdateDebtTerms',operation:'set',id:third.id};
@@ -103,6 +104,7 @@ export function compileTransaction(command: ParsedVariableCommand, common: {comm
     case 'UpdateAssetValuation': raw = {...common,type:path.type,table:path.table,assetId:path.id,valuation:data}; break;
     case 'UpdateAssetDetails': raw = {...common,type:path.type,assetId:path.id,details:data}; break;
     case 'DisposeAsset': raw = {...common,type:path.type,assetId:path.id,disposition:data}; break;
+    case 'ReacquireAsset': raw = {...common,type:path.type,assetId:path.id,reacquisition:data}; break;
     case 'SetExpectedIncome': raw = {...common,type:path.type,incomeId:path.id,schedule:cancellingIncome ? null : data}; break;
     case 'UpdateDebtTerms': raw = {...common,type:path.type,debtId:path.id,terms:data}; break;
     case 'LoseItem':

@@ -8,7 +8,7 @@ import { OpeningInitialStateSchema } from '../../domain/openingInitialization';
 import { ActorRefSchema, GameTimeSchema, MoneySchema, TextSchema } from '../../domain/common';
 import { OrdinaryNpcCreationSchema, SpecialNpcCreationSchema } from '../../domain/npc/schema';
 import { GangOrgSchema, GovernmentOrgSchema, CivilOrgSchema, BusinessOrgSchema, OrganizationChangesSchema, FinancialBasisSchema, organizationChangeFields } from '../../domain/organizations/schema';
-import { AccountSchema, assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetValuationSchema, IncomeRecordSchema,
+import { AccountSchema, assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetReacquisitionSchema, AssetValuationSchema, IncomeRecordSchema,
   DebtRecordSchema, DebtTermsSchema, ExpectedIncomeChangesSchema, OtherAssetSchema, PropertyAssetSchema, VehicleAssetSchema } from '../../domain/economy/schema';
 import { OwnedItemInputSchema } from '../../domain/items/schema';
 import { itemDetailFields, itemCategoryGroup } from '../../domain/items/details';
@@ -43,7 +43,8 @@ const economyValueDescriptions = new Map<z.ZodType, string>([
   [incomeScheduleValue, '开局expectedIncomes单条减去id/status；null终止。'],
   [AssetDetailsSchema, '{kind,changes}。房产name/ownershipText，车辆name/plate/locationId，其他name/category/details。'],
   [AssetDispositionSchema, '{action,reason,to?,income?}。sold可有接收方及实际到账；transferred必须有接收方；lost/destroyed仅有原因。'],
-  [DebtTermsSchema, '{creditor?,dueAt?,repaymentTerms?,collateralAssetIds?,autoPaymentAuthorized?,status?}。'],
+  [AssetReacquisitionSchema, '{action,reason,statusText}；purchased需from/account/price，returned需from，found无额外字段。'],
+  [DebtTermsSchema, '{creditor?,dueAt?,repaymentTerms?,collateralAssetIds?,mortgagePropertyIds?,autoPaymentAuthorized?,status?}。'],
 ]);
 function economyValueSchema(value: z.ZodType) {
   return { $schema: 'http://json-schema.org/draft-07/schema#',
@@ -95,6 +96,7 @@ const entries:Entry[] = [
   {operation:'set',path:'economy.debts[id].terms',commandType:'UpdateDebtTerms',value:DebtTermsSchema},
   {operation:'set',path:'economy.assets[id].details',commandType:'UpdateAssetDetails',value:AssetDetailsSchema},
   {operation:'set',path:'economy.assets[id].disposition',commandType:'DisposeAsset',value:AssetDispositionSchema},
+  {operation:'set',path:'economy.assets[id].reacquisition',commandType:'ReacquireAsset',value:AssetReacquisitionSchema},
   {operation:'push',path:'economy.transfers',commandType:'TransferFunds',value:z.strictObject({from:AccountSchema,to:AccountSchema,amount:positive})},
   {operation:'set',path:'economy.debts[id]',commandType:'Borrow',value:z.strictObject({account:AccountSchema,debt:DebtRecordSchema.omit({id:true}).extend({principal:positive,outstanding:positive,status:z.literal('active')})})},
   {operation:'push',path:'economy.debts[id].repayments',commandType:'RepayDebt',value:z.strictObject({account:AccountSchema,amount:positive})},

@@ -1,7 +1,7 @@
 const referenceFields = new Set([
   'locationId', 'parentId', 'npcId', 'organizationId', 'itemId', 'taskId', 'eventId', 'parentEventId',
   'linkedEventId', 'linkedTaskIds', 'predecessorEventIds', 'fromTaskId', 'offscreenTaskIds',
-  'currentTaskIds', 'participantNpcIds', 'keyNpcIds', 'mortgageDebtId', 'collateralAssetIds', 'debtId', 'relatedEntryIds',
+  'currentTaskIds', 'participantNpcIds', 'keyNpcIds', 'mortgageDebtId', 'mortgagePropertyIds', 'collateralAssetIds', 'debtId', 'relatedEntryIds',
   'topItemId', 'bottomItemId', 'shoesItemId', 'primaryWeaponItemId', 'secondaryWeaponItemId',
   'accessoryItemIds', 'currentVehicleAssetId', 'leftNpcId', 'rightNpcId', 'parentNpcId', 'childNpcId', 'headNpcId', 'memoryId', 'sourceMemoryIds',
 ]);
@@ -9,7 +9,7 @@ const referenceObjects = new Set([
   'location', 'npc', 'organization', 'event', 'task', 'item', 'entry', 'vehicle', 'property', 'asset', 'debt', 'memory', 'actorRef',
   'properties', 'vehicles', 'otherAssets', 'debts',
   'actorRefs', 'ownerRef', 'affectedEntityRefs', 'expectedOwner', 'from', 'to', 'transfer', 'loss', 'changes',
-  'purchase', 'profile', 'specialProfile', 'usualLocations', 'relationshipNetwork', 'relations', 'leadership',
+  'purchase', 'reacquisition', 'terms', 'profile', 'specialProfile', 'usualLocations', 'relationshipNetwork', 'relations', 'leadership',
   'members', 'departments', 'value', 'handoff', 'continuation', 'protagonistEntry', 'currentWear', 'equipment', 'state',
 ]);
 const actorObjects = new Set(['actorRef','actorRefs','ownerRef','affectedEntityRefs','expectedOwner','from','to']);

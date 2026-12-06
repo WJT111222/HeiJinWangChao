@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { IdSchema, MoneySchema, TextSchema, GameTimeSchema, ActorRefSchema, entityTable } from '../common';
+import { IdSchema, IdsSchema, MoneySchema, TextSchema, GameTimeSchema, ActorRefSchema, entityTable } from '../common';
 
 export const AccountSchema = z.enum(['cash', 'onlineBalance']);
 export const IncomeRecordSchema = z.strictObject({
@@ -24,6 +24,7 @@ export const DebtTermsSchema = DebtRecordSchema.pick({
   creditor: true, repaymentTerms: true, collateralAssetIds: true, autoPaymentAuthorized: true,
 }).partial().extend({
   dueAt: GameTimeSchema.nullable().optional(), status: z.enum(['active', 'disputed', 'cancelled']).optional(),
+  mortgagePropertyIds: IdsSchema.optional(),
 }).refine(value => Object.keys(value).length > 0, '至少提供一项债务变更');
 const assetBase = {
   id: IdSchema, name: TextSchema, ownerRef: ActorRefSchema,
@@ -59,6 +60,13 @@ export const AssetDispositionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('transferred'), reason: TextSchema, to: recipient }),
   z.strictObject({ action: z.literal('lost'), reason: TextSchema }),
   z.strictObject({ action: z.literal('destroyed'), reason: TextSchema }),
+]);
+const reacquisition = { reason: TextSchema, statusText: TextSchema };
+export const AssetReacquisitionSchema = z.discriminatedUnion('action', [
+  z.strictObject({ ...reacquisition, action: z.literal('purchased'), from: recipient.nullable(), account: AccountSchema,
+    price: MoneySchema.refine(amount => amount > 0, '金额必须为正') }),
+  z.strictObject({ ...reacquisition, action: z.literal('returned'), from: recipient }),
+  z.strictObject({ ...reacquisition, action: z.literal('found') }),
 ]);
 export const EconomySchema = z.strictObject({
   cash: MoneySchema.nullable(), onlineBalance: MoneySchema.nullable(),
