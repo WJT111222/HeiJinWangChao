@@ -1188,6 +1188,11 @@
         "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
         "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
         "sha256": "7f05a660eb3e8c4b1e800b9a58133855ea43505d9614bd258da37907e8b724a6"
+      },
+      "economyWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "补齐有事实依据的资产处置、资产资料更新、预期收入安排及债务条款写入说明。沿用以往资产登记口径、金额权限和来源记录。",
+        "sha256": "d4f2aeeef279471b8045abab1d0e845904ea9a52634fada636172b587f3deebd"
       }
     },
     "variableGroups/economy/update.md": {
@@ -1213,6 +1218,11 @@
         "baseCommit": "f773e6a741d17dbd297dd2bd0e812a921e42089a",
         "notes": "补齐四类组织首次建档、适时更新及资产登记规则，保留原来源和历次适配记录。",
         "sha256": "243f5504f395441d12e963f05632f7c056f0ce4b908ed1378b7dcf9c2856f19d"
+      },
+      "economyWriteCoverage": {
+        "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
+        "notes": "补齐有事实依据的资产处置、资产资料更新、预期收入安排及债务条款写入说明。沿用以往资产登记口径、金额权限和来源记录。",
+        "sha256": "2f5cc0c4e50c5cc69ebf6965fd77b41907abfc2fda4a4dc2ff78e81bab72bf5f"
       }
     },
     "variableGroups/economy/offscreen.md": {

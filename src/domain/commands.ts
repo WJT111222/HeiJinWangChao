@@ -9,7 +9,9 @@ import { applyHarem, applyHaremBackground } from './harem/apply';
 import type { SceneIntervention } from './events/narration';
 import { validateStageWrite } from './events/stages';
 import { z } from 'zod';
-import { AccountSchema, assetTables, AssetValuationSchema, DebtRecordSchema, IncomeRecordSchema, OtherAssetSchema, PropertyAssetSchema, VehicleAssetSchema } from './economy/schema';
+import { AccountSchema, assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetValuationSchema,
+  DebtRecordSchema, DebtTermsSchema, ExpectedIncomeChangesSchema, OtherAssetSchema, PropertyAssetSchema,
+  ReceivedIncomeSchema, VehicleAssetSchema } from './economy/schema';
 import { ActorRefSchema, CommandDataError, DataError, CountSchema, IdSchema, MoneySchema, TextSchema, GameTimeSchema, requireData } from './common';
 import { EquipmentSchema } from './protagonist/schema';
 import { OwnedItemInputSchema } from './items/schema';
@@ -39,8 +41,12 @@ export const DomainCommandSchema = z.discriminatedUnion('type', [
   // 原本持有、继承、受赠等不经本回合付款的资产登记；不改变余额。
   z.strictObject({ ...base, type: z.literal('AcquireAsset'), asset: z.discriminatedUnion('kind', [PropertyAssetSchema, VehicleAssetSchema, OtherAssetSchema]) }),
   z.strictObject({ ...base, type: z.literal('UpdateAssetValuation'), table: z.enum(assetTables), assetId: IdSchema, valuation: AssetValuationSchema }),
+  z.strictObject({ ...base, type: z.literal('UpdateAssetDetails'), assetId: IdSchema, details: AssetDetailsSchema }),
+  z.strictObject({ ...base, type: z.literal('DisposeAsset'), assetId: IdSchema, disposition: AssetDispositionSchema }),
+  z.strictObject({ ...base, type: z.literal('SetExpectedIncome'), incomeId: IdSchema, schedule: ExpectedIncomeChangesSchema.nullable() }),
+  z.strictObject({ ...base, type: z.literal('UpdateDebtTerms'), debtId: IdSchema, terms: DebtTermsSchema }),
   z.strictObject({ ...base, type: z.literal('TransferFunds'), from: AccountSchema, to: AccountSchema, amount: positiveMoney }),
-  z.strictObject({ ...base, type: z.literal('ReceiveIncome'), income: IncomeRecordSchema.extend({ amount: positiveMoney, status: z.literal('received'), receivedAt: GameTimeSchema }) }),
+  z.strictObject({ ...base, type: z.literal('ReceiveIncome'), income: ReceivedIncomeSchema }),
   z.strictObject({ ...base, type: z.literal('Borrow'), account: AccountSchema, debt: DebtRecordSchema.extend({ principal: positiveMoney, outstanding: positiveMoney, status: z.literal('active') }) }),
   z.strictObject({ ...base, type: z.literal('RepayDebt'), account: AccountSchema, debtId: IdSchema, amount: positiveMoney }),
   z.strictObject({ ...base, type: z.literal('CreateNpc'), npc: NpcCreationSchema }),
@@ -97,11 +103,58 @@ function balance(s: GameState, account: 'cash' | 'onlineBalance', change: number
 function ownedByProtagonist(s: GameState, ref: z.infer<typeof ActorRefSchema> | undefined) {
   requireData(ref?.kind === 'protagonist' && ref.id === s.protagonist.id, 'OWNERSHIP', '购买对象必须归主角持有');
 }
+function receiveIncome(s: GameState, income: z.infer<typeof ReceivedIncomeSchema>) {
+  newEntity(s, income.id);
+  requireData(Date.parse(income.receivedAt) <= Date.parse(s.worldClock), 'FUTURE_INCOME', '未来收入不能提前入账');
+  balance(s, income.account, income.amount);
+  s.economy.incomes[income.id] = income;
+}
+function ownedAsset(s: GameState, id: string) {
+  const table = [s.economy.properties, s.economy.vehicles, s.economy.otherAssets].find(assets => Object.hasOwn(assets, id));
+  const asset = table?.[id];
+  requireData(asset, 'NOT_FOUND', '资产不存在');
+  requireData(asset.ownerRef?.kind === 'protagonist' && asset.ownerRef.id === s.protagonist.id,
+    'OWNERSHIP', '只能变更主角当前持有的资产');
+  return asset;
+}
+const dispositionLabel = { sold: '出售', transferred: '转让', lost: '遗失', destroyed: '损毁' };
+function disposeAsset(s: GameState, command: Extract<DomainCommand, { type: 'DisposeAsset' }>, turnId: string) {
+  const asset = ownedAsset(s, command.assetId);
+  const action = command.disposition;
+  const recipient = 'to' in action ? action.to : undefined;
+  const recipients = recipient?.kind === 'npc' ? s.npc : s.organizations;
+  const holder = recipient && Object.hasOwn(recipients, recipient.id) ? recipients[recipient.id] : undefined;
+  requireData(!recipient || holder, 'NOT_FOUND', '资产接收方不存在');
+  if (action.action === 'sold' && action.income) receiveIncome(s, {
+    ...action.income, status: 'received', sourceTurnId: turnId,
+  });
+  const priorStatus = asset.statusText;
+  asset.statusText = '已' + dispositionLabel[action.action] + '。' + action.reason;
+  if (recipient) asset.ownerRef = recipient;
+  else delete asset.ownerRef;
+  if (s.protagonist.currentWear.currentVehicleAssetId === asset.id) delete s.protagonist.currentWear.currentVehicleAssetId;
+
+  // Reuse the timeline so the player can look up the disposition while stable
+  // references, loan terms, and the prior asset's acquisition data remain valid.
+  const occupied = new Set(allEntityIds(s));
+  let recordIndex = s.timeline.length;
+  let id = `asset-disposition:${s.revision}:${recordIndex}`;
+  while (occupied.has(id)) id = `asset-disposition:${s.revision}:${++recordIndex}`;
+  s.timeline.push({
+    id, title: dispositionLabel[action.action] + ' · ' + asset.name,
+    summary: [action.reason, holder ? '接收方：' + holder.name : '', priorStatus ? '处置前状态：' + priorStatus : ''].filter(Boolean).join('。'),
+    occurredAt: s.worldClock, recordedAt: s.worldClock, sourceTurnId: turnId,
+    knowledgeKind: 'established', actorRefs: [{ kind: 'protagonist', id: s.protagonist.id }, ...(recipient ? [recipient] : [])],
+    ...('locationId' in asset && asset.locationId ? { locationId: asset.locationId } : {}),
+    relatedEntryIds: [],
+  });
+}
 /** 本批新登记的房产关联了房贷时，由程序把房产补进该房贷的抵押物；不因模型漏写而拒绝。只处理本批新登记的房产。 */
 function linkMortgages(s: GameState, commands: readonly DomainCommand[]) {
   for (const c of commands) {
     const property = c.type === 'PurchaseProperty' ? c.property : c.type === 'AcquireAsset' && c.asset.kind === 'property' ? c.asset : undefined;
-    const debt = property?.mortgageDebtId ? s.economy.debts[property.mortgageDebtId] : undefined;
+    const mortgageDebtId = property && s.economy.properties[property.id]?.mortgageDebtId;
+    const debt = mortgageDebtId ? s.economy.debts[mortgageDebtId] : undefined;
     if (property && debt && !debt.collateralAssetIds.includes(property.id)) debt.collateralAssetIds.push(property.id);
   }
 }
@@ -152,13 +205,57 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       Object.assign(asset, c.valuation);
       break;
     }
+    case 'DisposeAsset': disposeAsset(s, c, turnId); break;
+    case 'UpdateAssetDetails': {
+      const asset = ownedAsset(s, c.assetId);
+      const { kind, changes } = c.details;
+      requireData(asset.kind === kind, 'ASSET_KIND', '资产类型与变更字段不符');
+      if (kind === 'vehicle' && asset.kind === 'vehicle') {
+        const { plate, locationId, ...rest } = changes;
+        Object.assign(asset, rest);
+        if (plate === null) delete asset.plate;
+        else if (plate !== undefined) asset.plate = plate;
+        if (locationId === null) delete asset.locationId;
+        else if (locationId !== undefined) {
+          requireData(Object.hasOwn(s.locations, locationId), 'NOT_FOUND', '资产地点不存在');
+          asset.locationId = locationId;
+        }
+      } else Object.assign(asset, changes);
+      break;
+    }
+    case 'SetExpectedIncome': {
+      const prior = Object.hasOwn(s.economy.incomes, c.incomeId) ? s.economy.incomes[c.incomeId] : undefined;
+      if (!prior) newEntity(s, c.incomeId);
+      requireData(!prior || prior.status === 'expected', 'INCOME_STATUS', '只能修改仍有效的预期收入');
+      if (c.schedule === null) {
+        requireData(prior, 'NOT_FOUND', '预期收入不存在');
+        prior.status = 'cancelled';
+      } else {
+        requireData(!c.schedule.expectedAt || Date.parse(c.schedule.expectedAt) >= Date.parse(s.worldClock),
+          'INCOME_TIME', '预期收入日期不能早于当前游戏时间');
+        s.economy.incomes[c.incomeId] = { id: c.incomeId, status: 'expected', ...c.schedule };
+      }
+      break;
+    }
+    case 'UpdateDebtTerms': {
+      const debt = s.economy.debts[c.debtId];
+      requireData(debt && (debt.status === 'active' || debt.status === 'disputed'),
+        'DEBT_STATUS', '只能变更尚未结清或取消的债务');
+      const { dueAt, ...terms } = c.terms;
+      Object.assign(debt, terms);
+      if (dueAt === null) delete debt.dueAt;
+      else if (dueAt !== undefined) debt.dueAt = dueAt;
+      if (terms.collateralAssetIds) {
+        for (const property of Object.values(s.economy.properties)) {
+          if (property.mortgageDebtId === debt.id && !terms.collateralAssetIds.includes(property.id)) delete property.mortgageDebtId;
+        }
+      }
+      break;
+    }
     case 'TransferFunds':
       requireData(c.from !== c.to, 'SAME_ACCOUNT', '内部转账需要两个不同账户');
       balance(s, c.from, -c.amount); balance(s, c.to, c.amount); break;
-    case 'ReceiveIncome':
-      newEntity(s, c.income.id);
-      requireData(Date.parse(c.income.receivedAt) <= Date.parse(s.worldClock), 'FUTURE_INCOME', '未来收入不能提前入账');
-      balance(s, c.income.account, c.income.amount); s.economy.incomes[c.income.id] = c.income; break;
+    case 'ReceiveIncome': receiveIncome(s, c.income); break;
     case 'Borrow':
       newEntity(s, c.debt.id);
       requireData(c.debt.principal === c.debt.outstanding, 'DEBT_AMOUNT', '新借款本金与未偿本金不一致');

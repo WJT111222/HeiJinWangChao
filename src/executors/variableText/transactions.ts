@@ -9,7 +9,8 @@ import type { ExecutionResult } from './model';
 
 type TransactionType = 'ReceiveIncome' | 'Borrow' | 'TransferFunds' | 'RepayDebt'
   | 'AcquireItem' | 'PurchaseItem' | 'TransferItem' | 'LoseItem' | 'PurchaseVehicle' | 'SetEquipment'
-  | 'PurchaseProperty' | 'PurchaseOtherAsset' | 'AcquireAsset' | 'UpdateAssetValuation';
+  | 'PurchaseProperty' | 'PurchaseOtherAsset' | 'AcquireAsset' | 'UpdateAssetValuation'
+  | 'UpdateAssetDetails' | 'DisposeAsset' | 'SetExpectedIncome' | 'UpdateDebtTerms';
 // 资产表与资产kind一一对应；路径里的表决定登记到哪一类。
 const assetTables = { properties: 'property', vehicles: 'vehicle', otherAssets: 'other' } as const;
 type AssetTable = keyof typeof assetTables;
@@ -35,6 +36,10 @@ function target(command: ParsedVariableCommand): Target | undefined {
   if (length === 3 && second.name === 'debts') return {type:'Borrow',operation:'set',id:third.id};
   if (length === 3 && isAssetTable(second.name)) return {type:'AcquireAsset',operation:'set',id:third.id,table:second.name};
   if (length === 4 && fourth?.kind === 'field') {
+    if (second.name === 'assets' && fourth.name === 'disposition') return {type:'DisposeAsset',operation:'set',id:third.id};
+    if (second.name === 'assets' && fourth.name === 'details') return {type:'UpdateAssetDetails',operation:'set',id:third.id};
+    if (second.name === 'incomes' && fourth.name === 'expected') return {type:'SetExpectedIncome',operation:'set',id:third.id};
+    if (second.name === 'debts' && fourth.name === 'terms') return {type:'UpdateDebtTerms',operation:'set',id:third.id};
     if (isAssetTable(second.name) && fourth.name === 'valuation') return {type:'UpdateAssetValuation',operation:'set',id:third.id,table:second.name};
     if (second.name === 'debts' && fourth.name === 'repayments') return {type:'RepayDebt',operation:'push',id:third.id};
     if (second.name === 'vehicles' && fourth.name === 'purchase') return {type:'PurchaseVehicle',operation:'set',id:third.id};
@@ -52,7 +57,8 @@ export function compileTransaction(command: ParsedVariableCommand, common: {comm
   const path = target(command);
   if (!path) return;
   if (command.operation !== path.operation) return failed('unsupported_operation');
-  const value = object.safeParse(command.value);
+  const cancellingIncome = path.type === 'SetExpectedIncome' && command.value === null;
+  const value = object.safeParse(cancellingIncome ? {} : command.value);
   if (!value.success) return failed('type_mismatch', null, [], diagnosticForObject(command));
   const data = value.data;
   // 这些是程序的命令身份/版本及路径绑定，不能被输入覆盖。不是剧情凭据或授权。
@@ -95,6 +101,10 @@ export function compileTransaction(command: ParsedVariableCommand, common: {comm
       raw = {...common,type:path.type,asset:{...asset,kind}}; break;
     }
     case 'UpdateAssetValuation': raw = {...common,type:path.type,table:path.table,assetId:path.id,valuation:data}; break;
+    case 'UpdateAssetDetails': raw = {...common,type:path.type,assetId:path.id,details:data}; break;
+    case 'DisposeAsset': raw = {...common,type:path.type,assetId:path.id,disposition:data}; break;
+    case 'SetExpectedIncome': raw = {...common,type:path.type,incomeId:path.id,schedule:cancellingIncome ? null : data}; break;
+    case 'UpdateDebtTerms': raw = {...common,type:path.type,debtId:path.id,terms:data}; break;
     case 'LoseItem':
       if (Object.hasOwn(data,'itemId')) return failed('type_mismatch', null, [], diagnosticForRule(command, 'reserved_field'));
       raw = {...data,...common,type:path.type,itemId:path.id,expectedRevision}; break;

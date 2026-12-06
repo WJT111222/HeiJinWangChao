@@ -14,6 +14,17 @@ export const DebtRecordSchema = z.strictObject({
   dueAt: GameTimeSchema.optional(), repaymentTerms: z.string(),
   collateralAssetIds: z.array(IdSchema), autoPaymentAuthorized: z.boolean(), source: TextSchema,
 });
+// 开局和后续收入安排共享字段；实际到账始终使用独立的原收入记录。
+export const ExpectedIncomeSchema = IncomeRecordSchema.omit({ receivedAt: true, sourceTurnId: true }).extend({
+  amount: MoneySchema, status: z.literal('expected'), scheduleText: TextSchema,
+});
+export const ExpectedIncomeChangesSchema = ExpectedIncomeSchema.omit({ id: true, status: true });
+
+export const DebtTermsSchema = DebtRecordSchema.pick({
+  creditor: true, repaymentTerms: true, collateralAssetIds: true, autoPaymentAuthorized: true,
+}).partial().extend({
+  dueAt: GameTimeSchema.nullable().optional(), status: z.enum(['active', 'disputed', 'cancelled']).optional(),
+}).refine(value => Object.keys(value).length > 0, '至少提供一项债务变更');
 const assetBase = {
   id: IdSchema, name: TextSchema, ownerRef: ActorRefSchema,
   estimatedValue: MoneySchema.nullable(), acquiredAt: GameTimeSchema.optional(),
@@ -30,6 +41,25 @@ export const OtherAssetSchema = z.strictObject({
 });
 export const assetTables = ['properties', 'vehicles', 'otherAssets'] as const;
 export const AssetValuationSchema = z.strictObject({ estimatedValue: MoneySchema, statusText: TextSchema });
+const assetNameChange = { name: TextSchema.optional() };
+export const AssetDetailsSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('property'), changes: z.strictObject({ ...assetNameChange, ownershipText: z.string().optional() }) }),
+  z.strictObject({ kind: z.literal('vehicle'), changes: z.strictObject({ ...assetNameChange,
+    plate: z.string().nullable().optional(), locationId: IdSchema.nullable().optional() }) }),
+  z.strictObject({ kind: z.literal('other'), changes: z.strictObject({ ...assetNameChange, category: TextSchema.optional(), details: z.string().optional() }) }),
+]).refine(value => Object.keys(value.changes).length > 0, '至少提供一项资产变更');
+
+export const ReceivedIncomeSchema = IncomeRecordSchema.extend({
+  amount: MoneySchema.refine(amount => amount > 0, '金额必须为正'), status: z.literal('received'), receivedAt: GameTimeSchema,
+});
+const recipient = ActorRefSchema.extend({ kind: z.enum(['npc', 'organization']) });
+export const AssetDispositionSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('sold'), reason: TextSchema, to: recipient.optional(),
+    income: ReceivedIncomeSchema.omit({ status: true, sourceTurnId: true, expectedAt: true, scheduleText: true }).optional() }),
+  z.strictObject({ action: z.literal('transferred'), reason: TextSchema, to: recipient }),
+  z.strictObject({ action: z.literal('lost'), reason: TextSchema }),
+  z.strictObject({ action: z.literal('destroyed'), reason: TextSchema }),
+]);
 export const EconomySchema = z.strictObject({
   cash: MoneySchema.nullable(), onlineBalance: MoneySchema.nullable(),
   incomes: entityTable(IncomeRecordSchema), debts: entityTable(DebtRecordSchema),

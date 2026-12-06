@@ -1,16 +1,13 @@
 import { z } from 'zod';
 import { MoneySchema, TextSchema, requireData } from './common';
-import { IncomeRecordSchema } from './economy/schema';
+import { ExpectedIncomeSchema } from './economy/schema';
 import type { GameState } from './state';
 
 // Reuse the existing income record. This is an expectation, never a receipt or credit.
-export const OpeningExpectedIncomeSchema = IncomeRecordSchema.omit({ receivedAt: true, sourceTurnId: true }).extend({
-  amount: MoneySchema, status: z.literal('expected'), scheduleText: TextSchema,
-});
 export const OpeningInitialStateSchema = z.strictObject({
   weatherText: TextSchema.optional(), environmentText: TextSchema.optional(),
   cash: MoneySchema.optional(), onlineBalance: MoneySchema.optional(),
-  expectedIncomes: z.array(OpeningExpectedIncomeSchema).max(30).optional(),
+  expectedIncomes: z.array(ExpectedIncomeSchema).max(30).optional(),
 }).refine(value => Object.keys(value).length > 0, '初始化至少提供一个字段');
 
 export function initializeOpeningState(state: GameState, changes: z.infer<typeof OpeningInitialStateSchema>, newEntity: (id: string) => void) {

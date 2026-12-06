@@ -220,6 +220,14 @@ UpdateNpc新增phoneContact/usualLocations、特殊人物detailedBackground/habi
 
 **朋友圈**：在场外与网络阶段的 `worldCommands` 中，`PublishMoment` 发布动态，`LikeMoment` 添加 NPC 点赞，`CommentMoment` 写入 NPC 评论。按本回合游戏时间窗口执行，引用不存在或越界的单条命令按部分结算隔离。开关关闭或回顾往事时不提供这三条命令。
 
-## 已登记资产的估值与经营说明
+## 主角与现场的资产、收入与债务
 
-`set economy.properties[id].valuation`、`economy.vehicles[id].valuation` 与 `economy.otherAssets[id].valuation` 将 {estimatedValue,statusText} 编译为 UpdateAssetValuation。只在主角与现场阶段更新主角已有资产的整数分估值与说明。收益写入说明，实际到账继续使用 ReceiveIncome。
+| 文本入口 | 写入内容 |
+| --- | --- |
+| `set economy.assets[id].disposition` | 编译为 `DisposeAsset`，值为 `{action,reason,to?,income?}`。适用房产、车辆和其他资产，按原 ID 查找主角拥有的资产。action 为 sold、transferred、lost 或 destroyed，拆除按 destroyed 记。转让必须给 `to={kind,id}`，出售可给明确买家，两者的接收人均限已存在的 NPC 或组织。实际收到售价时可用 `income={id,source,amount,account,receivedAt}` 随处置一次结算。程序沿用原收入入账及时间规则，其他处置无收入字段。原 ID、抵押关联及处置经过可追查，失去持有状态的资产退出持有清单。 |
+| `set economy.assets[id].details` | 编译为 `UpdateAssetDetails`，值为 `{kind,changes}`。所有类型可改 name，房产可改 ownershipText，车辆可改 plate 和 locationId（null 为清除），其他资产可改 category 和 details。实际字段详见目录。 |
+| `set economy.properties[id].valuation`、`set economy.vehicles[id].valuation`、`set economy.otherAssets[id].valuation` | 将 `{estimatedValue,statusText}` 编译为 UpdateAssetValuation，更新主角已有资产的整数分估值和说明。经营收益留在说明，实际到账走原收入命令。 |
+| `set economy.incomes[id].expected` | 编译为 `SetExpectedIncome`，用 `{source,amount,account,scheduleText,expectedAt?}` 登记或修改预期收入，结构沿用开局 expectedIncomes，由程序管理 ID 和状态。将值设为 null 终止计划并保留记录。实际收款用新的到账记录 ID，计划本身不入账。 |
+| `set economy.debts[id].terms` | 编译为 `UpdateDebtTerms`，只更新既有 active 或 disputed 债务的 creditor、dueAt（可用 null 清除）、repaymentTerms、collateralAssetIds、autoPaymentAuthorized 或 status。可记录 active、disputed、cancelled，保留原本金、未偿历史和来源。借款、实际偿还和还清沿用原结算权限。 |
+
+这些命令用于本轮剧情明确成立的变化，沿用现有正式结算和撤回流程。
