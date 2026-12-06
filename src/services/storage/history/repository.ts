@@ -64,11 +64,13 @@ async function source(tx: IDBTransaction, saveId: string, selection: HistorySele
   return { metadata: await request(tx.objectStore('historyMetadata').get([saveId, selection.id])),
     record: await request(tx.objectStore('historyPayloads').get([saveId, selection.id])) };
 }
+function sharesHistory(meta: ManualHistory, state: GameState) {
+  return meta.sourceCreatedAt === state.createdAt && state.journal.some(entry => entry.turnId === meta.summary.lastTurnId);
+}
 function manualNode(meta: ManualHistory, state: GameState, instance: string | null): HistoryNode {
   return { kind: 'manual', id: meta.id, name: meta.name, bytes: meta.bytes, summary: meta.summary, turnNumber: meta.summary.turnNumber,
     source: meta.sourceInstance ?? '原始时间线', createdAt: meta.createdAt,
-    oldTimeline: meta.sourceCreatedAt !== state.createdAt || meta.sourceInstance !== instance
-      || !state.journal.some(entry => entry.turnId === meta.summary.lastTurnId) };
+    oldTimeline: meta.sourceInstance !== instance || !sharesHistory(meta, state) };
 }
 function storedBytes(meta: ManualHistory, payload: HistoryPayload) {
   // Logical record bytes: two UTF-8 JSON envelopes + the actual encoded buffer.
@@ -176,8 +178,8 @@ export class HistoryRepository {
       return { saved, selected, state, control };
     });
     const manual = selection.kind === 'manual' ? ManualHistorySchema.parse(captured.selected.metadata) : undefined;
-    const onTimeline = !manual || !manualNode(manual, captured.state, controlInstance(captured.control)).oldTimeline;
-    const birthdayAnchor = onTimeline ? legacyBirthdayAnchor(captured.state) : undefined;
+    // Restoring rotates the save instance but keeps the selected turn's lineage.
+    const birthdayAnchor = !manual || sharesHistory(manual, captured.state) ? legacyBirthdayAnchor(captured.state) : undefined;
     const state = await decode(captured.selected, selection, saveId, birthdayAnchor); settled(state);
     requireData(state.saveId === saveId, 'HISTORY_CORRUPT', '历史存档身份不一致');
     let node: HistoryNode;

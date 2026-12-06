@@ -211,8 +211,11 @@ function authoredBirthday(text: string, name: string, firstPerson = false): Birt
   if (first && dates.every(date => date.month === first.month && date.day === first.day
     && (date.year === undefined || date.year === first.year))) return first;
 }
+function specifiedCreationBirthday(form: Creation) {
+  return form.person.birthDate ?? authoredBirthday(form.background, form.person.name, true);
+}
 export function creationBirthday(form: Creation) {
-  const date = form.person.birthDate ?? authoredBirthday(form.background, form.person.name, true);
+  const date = specifiedCreationBirthday(form);
   const clock = form.openingTimePending ? undefined : form.worldClock;
   const knownAge = readAge(form.person.age);
   if (date) return withBirthYear(date, knownAge, clock);
@@ -222,10 +225,9 @@ export function creationBirthday(form: Creation) {
 export function editCreationAge(form: Creation, value: string): Creation['person'] {
   const person = { ...form.person, age: value };
   const years = readAge(value);
-  if (person.birthDate?.year !== undefined && years !== undefined && years !== readAge(form.person.age)) {
-    const { month, day } = person.birthDate;
-    person.birthDate = { month, day };
-  }
+  if (years === undefined || years === readAge(form.person.age)) return person;
+  const date = specifiedCreationBirthday(form);
+  if (date?.year !== undefined) person.birthDate = { month: date.month, day: date.day };
   return person;
 }
 

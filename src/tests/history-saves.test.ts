@@ -177,6 +177,12 @@ it('完整性校验通过的同一时间线 V13 收藏，用同一基线预览�
   await edit('historyPayloads', store => store.put(selected));
   await edit('saves', store => store.put({ ...after, schemaVersion: 13 }));
 
+  const storedRecord = async (name: string) => {
+    let read!: IDBRequest<unknown>;
+    await edit(name, store => { read = store.get([before.saveId, meta.id]); });
+    return read.result;
+  };
+
   const node = { kind: 'manual' as const, id: meta.id };
   const active = await repo.load(before.saveId);
   expect(active.protagonist.birthDate).toEqual({ year: 1999, month: 4, day: 28 });
@@ -190,12 +196,24 @@ it('完整性校验通过的同一时间线 V13 收藏，用同一基线预览�
   expect(restored.state.protagonist).toMatchObject(expected);
   expect((await repo.load(before.saveId)).protagonist).toMatchObject(expected);
 
-  // Restoring starts a different timeline. The archival record remains unchanged
-  // and when opened independently still uses its recorded legacy age as anchor.
+  const repeated = await repo.history.preview(before.saveId, node);
+  expect(repeated.node.oldTimeline).toBe(true);
+  expect(repeated.state.protagonist).toMatchObject(expected);
+  const exportedAgain = await repo.history.exportNode(before.saveId, node, '1.2.2');
+  expect((await parseBackup(exportedAgain.text)).entries[0]).toMatchObject({ ok: true, state: { protagonist: expected } });
+  const restoredAgain = await repo.history.restore(repeated.confirmation, '再次恢复', true, true);
+  expect(restoredAgain.state.protagonist).toMatchObject(expected);
+  expect(restoredAgain.instance).not.toBe(restored.instance);
+
+  const differentBranch = structuredClone(restoredAgain.state);
+  differentBranch.journal.at(-1)!.turnId = 'separate-branch-turn';
+  await edit('saves', store => store.put(differentBranch));
   const detached = await repo.history.preview(before.saveId, node);
   expect(detached.node.oldTimeline).toBe(true);
   expect(detached.state.protagonist).toMatchObject({ age: 30, birthDate: { year: 1998, month: 4, day: 28 } });
   repo.history.release(detached.confirmation);
+  expect(await storedRecord('historyMetadata')).toEqual(legacyMeta);
+  expect(await storedRecord('historyPayloads')).toEqual(selected);
 });
 it('开局不能制造正式历史；预览状态被调用方改写不能改变恢复权威数据', async () => {
   await expect(repo.history.create('save-a', '未开局')).rejects.toMatchObject({ code: 'HISTORY_OPENING' });

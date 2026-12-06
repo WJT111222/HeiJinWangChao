@@ -72,6 +72,22 @@ it('开局时间待定时改年龄会保留生日月日，开局时间已知时�
   expect(buildCreationState(form, defaultSettings()).protagonist).toMatchObject({ age: 25, birthDate: { month: 2, day: 29 } });
 });
 
+it('手动改年龄也覆盖背景生日年份，保留生日月日和背景原文', () => {
+  const form = newCreation();
+  form.person = { name: '林舟', age: '30', gender: '男性', appearance: '', personality: '' };
+  form.customProfession = '教师';
+  form.background = '我出生于1996年10月19日。';
+  expect(creationBirthday(form)).toEqual({ year: 1996, month: 10, day: 19 });
+
+  form.person = editCreationAge(form, '34');
+  expect(creationBirthday(form)).toEqual({ month: 10, day: 19 });
+  delete form.openingTimePending;
+  form.worldClock = '2026-10-18T12:00:00+08:00';
+  expect(buildCreationState(form, defaultSettings()).protagonist).toMatchObject({
+    age: 34, birthDate: { year: 1991, month: 10, day: 19 }, background: '我出生于1996年10月19日。',
+  });
+});
+
 it('按正式世界时钟展示年龄，正文只提示近期已接触人物的生日', async () => {
   const state = game();
   state.protagonist.birthDate = { year: 1996, month: 10, day: 20 };
