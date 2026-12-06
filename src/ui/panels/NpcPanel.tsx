@@ -1,3 +1,5 @@
+import { ListRemovalButton } from '../ListRemoval';
+import type { ListRemovalControls } from '../game/useListRemoval';
 import type { ReactNode } from 'react';
 import { useImages } from '../images/ImageScope';
 import { ImageAvatar, ImageEntry, Portraits } from '../images/ImageGallery';
@@ -74,7 +76,7 @@ function RosterPerson({ id, name, selected, select, description, children }: {
     <button className="roster-text" {...props}>{children}</button>
   </div>;
 }
-export function NpcPanel({ view, management, initialId, onOpenOrganization, desktop = false, onSelect, onBack, familyMemberId }: { view: PlayerView; management?: NpcManagement; initialId?: string; onOpenOrganization?: (id: string) => void; desktop?: boolean; onSelect?: (id: string) => void; onBack?: () => void; familyMemberId?: string }) {
+export function NpcPanel({ view, management, removal, initialId, onOpenOrganization, desktop = false, onSelect, onBack, familyMemberId }: { view: PlayerView; management?: NpcManagement; removal?: ListRemovalControls; initialId?: string; onOpenOrganization?: (id: string) => void; desktop?: boolean; onSelect?: (id: string) => void; onBack?: () => void; familyMemberId?: string }) {
   const anchorId = useId();
   const [activeSection, setActiveSection] = useState('profile');
   const heading = useRef<HTMLElement>(null), mobileNav = useRef<HTMLElement>(null);
@@ -84,6 +86,8 @@ export function NpcPanel({ view, management, initialId, onOpenOrganization, desk
   const directory = useRef<HTMLDivElement>(null), detail = useRef<HTMLElement>(null);
   const directoryScroll = useRef(0), backButton = useRef<HTMLButtonElement>(null), detailTitle = useRef<HTMLHeadingElement>(null);
   const selected = view.npc.find(p => p.id === personId);
+  const deleteButton = (person: Person) => removal && <ListRemovalButton controls={removal} kind="npc"
+    id={person.id} name={person.name} protection={removal.npcProtection(person.id)} />;
   useEffect(() => {
     if (!selected) return;
     const pane = desktop?detail.current:detail.current?.closest<HTMLElement>('.modal-body'), head = desktop?heading.current:mobileNav.current;
@@ -108,7 +112,7 @@ export function NpcPanel({ view, management, initialId, onOpenOrganization, desk
     pane.addEventListener('scroll', update, {passive:true}); size();
     return () => { observer.disconnect(); pane.removeEventListener('scroll',update); };
   }, [desktop, selected]);
-  const linkedTasks = selected?.kind === 'special' ? view.tasks.filter(t => t.actorRef.kind === 'npc' && t.actorRef.id === selected.id || selected.offscreenTaskIds.includes(t.id)) : [];
+  const linkedTasks = selected?.kind === 'special' ? view.tasks.filter(t => t.actorRef?.kind === 'npc' && t.actorRef.id === selected.id || selected.offscreenTaskIds.includes(t.id)) : [];
   const needle = query.trim().toLocaleLowerCase();
   const matches = view.npc.filter(p => (filter === 'all' || p.kind === filter) &&
     [p.name, ...p.aliases, p.identity].some(text => text?.toLocaleLowerCase().includes(needle)));
@@ -142,7 +146,7 @@ export function NpcPanel({ view, management, initialId, onOpenOrganization, desk
           <RosterPerson id={person.id} name={person.name} description={isProtagonistOnly(person) ? dollVisibility : undefined} selected={person.id === personId} select={() => select(person.id)}>
             <span className={desktop ? 'txt' : undefined}><strong title={person.name}>{person.name}</strong>{isProtagonistOnly(person) && <small>{dollVisibility}</small>}<small>{person.identity || '身份未记录'}</small><small>{person.relationshipText}</small>
               <small>{desktop ? <><span className={`pill ${person.onScene ? 'on' : ''}`}>{person.onScene ? '本幕在场' : '场外人物'}</span>{person.lastInteractionAt && <time>{dateTime(person.lastInteractionAt)}</time>}</> : <>{person.onScene ? '本幕在场' : '场外人物'}{person.lastInteractionAt ? ` · ${dateTime(person.lastInteractionAt)}` : ''}</>}</small></span>
-          </RosterPerson><Star person={person} management={management} />
+          </RosterPerson><Star person={person} management={management} />{deleteButton(person)}
         </li>)}</ul>
         {!matches.length && <Empty>{view.npc.length ? '暂无符合条件的人物' : '尚无正式人物档案'}</Empty>}
         {matches.length > 20 && <div className="memory-pagination"><button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>上一页人物</button><span>第 {currentPage + 1} 页</span><button disabled={(currentPage + 1) * 20 >= matches.length} onClick={() => setPage(currentPage + 1)}>下一页人物</button></div>}
@@ -153,11 +157,11 @@ export function NpcPanel({ view, management, initialId, onOpenOrganization, desk
             <div className="nd-hero"><div className="nd-portrait"><span className="seal"><ImageAvatar kind="npc" id={selected.id}>{Array.from(selected.name)[0]}</ImageAvatar></span></div>
             <div className="nd-name"><h3 ref={detailTitle} tabIndex={-1}>{selected.name}</h3><span className="pill gold">{selected.kind === 'special' ? '特殊人物' : '普通人物'}</span>{isProtagonistOnly(selected) && <span className="pill gold">{dollVisibility}</span>}
             <div className="facts"><span>年龄 <b>{selected.age ?? '未记录'}</b></span><span>性别 <b>{gender[selected.gender ?? 'unknown']}</b></span><span>当前位置 <b>{location(selected.locationId)}</b></span><span>{selected.onScene ? '本幕在场' : '场外人物'}</span><span>最近互动 <b>{selected.lastInteractionAt ? dateTime(selected.lastInteractionAt) : '未记录'}</b></span></div></div>
-            <div className="nd-rel"><div className="top">关系倾向 <b className={selected.affinity === null ? 'null' : selected.affinity < 0 ? 'neg' : undefined}>{selected.affinity === null ? '尚未确认' : selected.affinity}</b></div><AffinityMeter value={selected.affinity} /><div className="scale" aria-hidden="true"><span>-100</span><span>0</span><span>+100</span></div><p>与主角关系：{selected.relationshipText}</p></div><Star person={selected} management={management} /></div>
+            <div className="nd-rel"><div className="top">关系倾向 <b className={selected.affinity === null ? 'null' : selected.affinity < 0 ? 'neg' : undefined}>{selected.affinity === null ? '尚未确认' : selected.affinity}</b></div><AffinityMeter value={selected.affinity} /><div className="scale" aria-hidden="true"><span>-100</span><span>0</span><span>+100</span></div><p>与主角关系：{selected.relationshipText}</p></div><div className="npc-management-actions"><Star person={selected} management={management} />{deleteButton(selected)}</div></div>
             <nav className="nd-tabs" aria-label="人物资料分节">{[['profile','人物档案'],['contact','联系与地点'],...(selected.kind === 'special' ? [['special','特殊人物资料']] : []),['known','已知信息'],['memory','记忆与总结']].map(([key,label]) => <button key={key} aria-current={activeSection === key ? 'true' : undefined} aria-controls={`${anchorId}-${key}`} onClick={() => { const pane=detail.current, target=document.getElementById(`${anchorId}-${key}`); if(pane && target) { pane.scrollTo({top:pane.scrollTop+target.getBoundingClientRect().top-pane.getBoundingClientRect().top-(heading.current?.dataset.longHeading === 'true' ? 0 : heading.current?.offsetHeight ?? 0)-12,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'}); setActiveSection(key); } }}>{label}</button>)}</nav>
           </header> : <header className="npc-detail-heading">
             <button className="npc-back" ref={backButton} onClick={onBack ?? (() => setPersonId(undefined))}>← {onBack ? '返回后宫' : '返回人物名录'}</button>
-            <div className="npc-detail-title"><div><span className="avatar"><ImageAvatar kind="npc" id={selected.id}>{Array.from(selected.name)[0]}</ImageAvatar></span><span className="tag">{selected.kind === 'special' ? '特殊人物' : '普通人物'}</span>{isProtagonistOnly(selected) && <span className="tag">{dollVisibility}</span>}<h3 ref={detailTitle} tabIndex={-1}>{selected.name}</h3></div><Star person={selected} management={management} /></div>
+            <div className="npc-detail-title"><div><span className="avatar"><ImageAvatar kind="npc" id={selected.id}>{Array.from(selected.name)[0]}</ImageAvatar></span><span className="tag">{selected.kind === 'special' ? '特殊人物' : '普通人物'}</span>{isProtagonistOnly(selected) && <span className="tag">{dollVisibility}</span>}<h3 ref={detailTitle} tabIndex={-1}>{selected.name}</h3></div><div className="npc-management-actions"><Star person={selected} management={management} />{deleteButton(selected)}</div></div>
           </header>}
           {!desktop&&<nav className="paper-section-nav" aria-label="人物资料分节" ref={mobileNav}>{[['profile','人物档案'],['contact','联系与地点'],...(selected.kind==='special'?[['special','特殊人物资料']]:[]),['known','已知信息'],['memory','记忆与总结']].map(([key,label])=><button key={key} aria-current={activeSection===key?'true':undefined} aria-controls={`${anchorId}-${key}`} onClick={()=>{const pane=detail.current?.closest<HTMLElement>('.modal-body'),target=document.getElementById(`${anchorId}-${key}`);if(pane&&target)pane.scrollTo({top:pane.scrollTop+target.getBoundingClientRect().top-pane.getBoundingClientRect().top-(mobileNav.current?.offsetHeight??0)-8,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});setActiveSection(key);}}>{label}</button>)}</nav>}
           <ImageEntry kind="npc" id={selected.id} home={familyMemberId === selected.id}/>

@@ -30,8 +30,18 @@ export const NpcSummarySchema = MemoryEntrySchema.extend({
   }).optional(), // 既有总结可原样读取；没有可靠来源时不伪造覆盖凭据。
 });
 export const HistoricalMemorySchema = MemoryEntrySchema;
+export const NpcKnowledgeSchema = z.strictObject({ text: TextSchema, source: TextSchema, learnedAt: GameTimeSchema });
+const FormerNpcMemorySchema = z.strictObject({
+  name: TextSchema,
+  memories: z.array(NpcMemorySchema),
+  summaries: z.array(NpcSummarySchema.omit({ npcProvenance: true })),
+  knownInformation: z.array(NpcKnowledgeSchema),
+  relationshipNotes: z.array(z.strictObject({ text: TextSchema, turnId: IdSchema, at: GameTimeSchema,
+    visibility: z.enum(['player_known', 'internal']) })).optional(),
+});
 export const MemoryStateSchema = z.strictObject({
   immediateWindowSize: z.number().int().positive(),
   short: z.array(MemoryEntrySchema), medium: z.array(MemoryEntrySchema), long: z.array(HistoricalMemorySchema),
   npcSummaries: z.record(IdSchema, z.array(NpcSummarySchema)),
+  formerNpcMemories: z.array(FormerNpcMemorySchema).optional(),
 });

@@ -16,6 +16,7 @@ export interface ObservedMemory extends Omit<z.infer<typeof MemoryEntrySchema>, 
   tier: 'short' | 'medium' | 'long' | 'npc';
   origin: 'stored' | 'journal';
   ownerNpcId?: string;
+  formerOwner?: string;
   knowledgeKind?: z.infer<typeof KnowledgeNatureSchema>;
   knowledgeSource?: string;
   npcProvenance?: z.infer<typeof NpcSummarySchema>['npcProvenance'];
@@ -46,6 +47,26 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
       ...(person.kind === 'special' ? person.longTermMemories.map(memory => ({ ...memory, layer: '人物长期记忆' })) : []),
     ].map(memory => ({ ...memory, recordKey: `npc:${person.id}:${memory.layer}:${memory.id}`, ownerNpcId: person.id,
       knowledgeKind: npcKnowledgeKind(memory), tier: 'npc' as const, origin: 'stored' as const }))),
+    ...(state.memories.formerNpcMemories ?? []).flatMap((archive, index) => [
+      ...archive.memories.map(memory => ({ ...memory, layer: '人物原始记忆', knowledgeKind: npcKnowledgeKind(memory) })),
+      ...archive.summaries.map(memory => ({ ...memory, layer: '人物总结' })),
+      ...archive.knownInformation.map((entry, entryIndex) => ({
+        id: `former-knowledge-${index}-${entryIndex}`, text: entry.text, knowledgeSource: entry.source,
+        createdAtGameTime: entry.learnedAt, visibility: 'npc_private' as const, layer: '人物已知信息',
+        sourceTurnIds: [], affectedEntityRefs: [],
+      })),
+      ...(archive.relationshipNotes ?? []).filter(entry => entry.visibility === 'player_known').map((entry, entryIndex) => ({
+        id: `former-relationship-${index}-${entryIndex}`, text: entry.text, createdAtGameTime: entry.at,
+        visibility: entry.visibility, layer: '人物关系历史', sourceTurnIds: [entry.turnId], affectedEntityRefs: [],
+      })),
+    ].map(memory => ({ ...memory, formerOwner: archive.name, recordKey: `former-npc:${memory.id}`,
+      tier: 'npc' as const, origin: 'stored' as const }))),
+    ...(state.phone.formerDirectThreads ?? []).flatMap((thread, index) => thread.messages.map(message => ({
+      id: message.id, recordKey: `former-phone:${index}:${message.id}`, text: message.text, formerOwner: thread.name,
+      layer: message.sender === 'npc' ? '私聊历史 · 对方' : '私聊历史 · 主角', visibility: 'player_known' as const,
+      tier: 'npc' as const, origin: 'stored' as const, sourceTurnIds: [...new Set([message.sourceTurnId, message.deliveredTurnId])],
+      affectedEntityRefs: [], createdAtGameTime: message.at,
+    }))),
   ];
   const npc = Object.values(state.npc).map(person => ({
     ...person,

@@ -63,7 +63,8 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
     ...(talent ? { PROTAGONIST_TALENT: talent } : {}),
     ...(faction ? { PROTAGONIST_FACTION: faction } : {}),
     ...(householdPolicy ? { HAREM_WORLD_POLICY: householdPolicy } : {}),
-    SAVE_STATE: { ...snapshot, ...cityArchive, ...(harem ? {harem:householdContext(harem,state.npc,cues.stage!=='story',query)} : {}), npc:people.npc, memories:{...memories,npcSummaries:people.npcSummaries}, worldClock: state.openingTimePending ? null : state.worldClock },
+    SAVE_STATE: { ...snapshot, ...cityArchive, ...(harem ? {harem:householdContext(harem,state.npc,cues.stage!=='story',query)} : {}), npc:people.npc, memories:{ immediateWindowSize: memories.immediateWindowSize, short: memories.short, medium: memories.medium,
+      long: memories.long, npcSummaries: people.npcSummaries }, worldClock: state.openingTimePending ? null : state.worldClock },
     MEMORY_CONTEXT: {
       ...memory,
       immediateWindowSize: windowSize,

@@ -81,15 +81,17 @@ export function PhoneMoments({ state, controls }: { state: GameState; controls: 
       </section>}
       {posts.length === 0 && <p className="ph-foot">还没有朋友圈动态。</p>}
       {posts.map(post => {
-        const own = post.author.kind === 'protagonist';
+        const author = post.author;
+        const own = author.kind === 'protagonist';
+        const authorName = author.kind === 'formerNpc' ? author.name : own ? state.protagonist.name : name(author.id);
+        const initial = Array.from(authorName)[0];
         const staged = eligible.find(row => row.kind === 'publish' && row.id === post.id);
         const pendingLike = eligible.find(row => row.kind === 'like' && row.momentId === post.id);
-        return <article key={post.id} id={'ph-moment-' + post.id} className="ph-moment" aria-label={(own ? '我的' : name(post.author.id) + '的') + '动态'}>
+        return <article key={post.id} id={'ph-moment-' + post.id} className="ph-moment" aria-label={(own ? '我的' : authorName + '的') + '动态'}>
           <header className="ph-moment-header">
-            <span className="ph-avatar" aria-hidden="true"><ImageAvatar kind={own ? 'player' : 'npc'} id={post.author.id}>
-              {Array.from(own ? state.protagonist.name : name(post.author.id))[0]}
-            </ImageAvatar></span>
-            <div><b>{own ? state.protagonist.name : name(post.author.id)}</b>
+            <span className="ph-avatar" aria-hidden="true">{author.kind === 'formerNpc' ? initial :
+              <ImageAvatar kind={own ? 'player' : 'npc'} id={author.id}>{initial}</ImageAvatar>}</span>
+            <div><b>{authorName}</b>
               <time dateTime={post.at}>{phoneDateTime(post.at)}</time></div>
             {staged && <small className="ph-moment-pending">待结算</small>}
           </header>
@@ -97,7 +99,7 @@ export function PhoneMoments({ state, controls }: { state: GameState; controls: 
           {post.imageDescription && <p className="ph-moment-image">配图描述 · {post.imageDescription}</p>}
           {post.npcLikes.length > 0 && <small>赞 · {post.npcLikes.map(name).join('、')}</small>}
           <ul className="ph-moment-comments">
-            {[...post.npcComments.map((row, index) => ({ ...row, key: 'npc-' + index, author: name(row.npcId), pending: false })),
+            {[...post.npcComments.map((row, index) => ({ ...row, key: 'npc-' + index, author: 'formerName' in row ? row.formerName : name(row.npcId), pending: false })),
               ...(post.playerComments ?? []).map(row => ({ ...row, key: row.id, author: '你', pending: eligible.some(action => action.kind === 'comment' && action.id === row.id) }))]
               .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map(row => <li key={row.key}>
                 <b>{row.author}{'replyToCommentId' in row && row.replyToCommentId ? ' 回复你' : ''}</b> · {row.text}

@@ -35,7 +35,7 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     const { phone, ...legacy } = state; void phone;
     await put({ ...legacy, schemaVersion: 10 });
     const loaded = await repo.load('save-a');
-    expect(loaded.openingCityId).toBe('shanghai'); expect(loaded.schemaVersion).toBe(12);
+    expect(loaded.openingCityId).toBe('shanghai'); expect(loaded.schemaVersion).toBe(13);
     expect(await raw()).toEqual(loaded); expect(loaded.revision).toBe(0);
     await put({ ...loaded, title: '改名 · 广州' });
     expect((await repo.loadGame('save-a')).state.openingCityId).toBe('shanghai');

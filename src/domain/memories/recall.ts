@@ -49,8 +49,8 @@ export function recallJournal(state: GameState, windowSize: number, cues: Recall
       npc.kind === 'special' ? npc.offscreenTaskIds.map(id => ref('task', id)) : []);
     rawNpcMemories(npc).forEach(entry => memorySource(`npc.${npc.id}.${npc.memories.includes(entry) ? 'memories' : 'longTermMemories'}.${entry.id}`, entry, ref('npc', npc.id)));
   }
-  for (const [layer, entries] of Object.entries(state.memories)) {
-    if (Array.isArray(entries)) entries.forEach(entry => memorySource(`memories.${layer}.${entry.id}`, entry));
+  for (const layer of ['short', 'medium', 'long'] as const) {
+    state.memories[layer].forEach(entry => memorySource(`memories.${layer}.${entry.id}`, entry));
   }
   for (const [owner, entries] of Object.entries(state.memories.npcSummaries)) entries.forEach(entry => memorySource(`memories.npcSummaries.${owner}.${entry.id}`, entry, ref('npc', owner)));
   for (const location of Object.values(state.locations)) add('location', location.id, [location.name], '', location.parentId ? [ref('location', location.parentId)] : []);
@@ -59,7 +59,7 @@ export function recallJournal(state: GameState, windowSize: number, cues: Recall
   for (const item of Object.values(state.items)) add('item', item.id, [item.name], item.conditionText ?? '', item.ownerRef ? [actor(item.ownerRef)] : []);
   for (const task of Object.values(state.tasks)) add('task', task.id, [task.goal], [task.goal, task.completionCondition,
     ...task.prerequisites, ...task.blockers, task.handoff?.content, task.resolution?.result].join('\n'),
-    [actor(task.actorRef), ...(task.locationId ? [ref('location', task.locationId)] : []), ...(task.linkedEventId ? [ref('event', task.linkedEventId)] : []),
+    [...(task.actorRef ? [actor(task.actorRef)] : []), ...(task.locationId ? [ref('location', task.locationId)] : []), ...(task.linkedEventId ? [ref('event', task.linkedEventId)] : []),
       ...(task.handoff ? [ref('task', task.handoff.fromTaskId)] : [])], task.resolution ? [task.resolution.sourceTurnId] : [],
     !['completed', 'cancelled'].includes(task.status), task.dueAt);
   for (const event of Object.values(state.events)) add('event', event.id, [event.title], [event.title, event.backgroundText,

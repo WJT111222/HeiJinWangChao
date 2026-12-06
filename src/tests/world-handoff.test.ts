@@ -1,3 +1,4 @@
+import { WorldTaskSchema } from '../domain/events/schema';
 import { history } from './fixtures/historyRecord';
 import { worldResultForTurn } from './fixtures/world';
 import { describe, expect, it } from 'vitest';
@@ -30,7 +31,7 @@ describe('M5-P5 成果及生命周期缺口', () => {
     const state = worldState();
     state.tasks.work = { ...task('work'), actorRef: { kind: 'npc', id: 'npc-a' }, status: 'active' };
     const candidate = worldResult();
-    candidate.taskCommands = [{ type: 'SaveTask', commandId: 'finish', task: { ...state.tasks.work, status: 'completed',
+    candidate.taskCommands = [{ type: 'SaveTask', commandId: 'finish', task: { ...WorldTaskSchema.parse(state.tasks.work), status: 'completed',
       resolution: { at: actionTime, outcome: 'success', result: '核对清单记载了三份齐全的材料。', reason: '逐份比对登记记录，无缺失。', sourceTurnId: 'turn-a' } },
       evidence: proof({ sources: ['task:work', 'npc:npc-a'], fact: '清单与三份材料逐一吻合。',
         decision: { targetId: 'work', status: 'completed', reason: '逐份比对登记记录，无缺失。', result: '核对清单记载了三份齐全的材料。', conditionsSatisfied: true, continues: false } }) }];
@@ -59,7 +60,7 @@ describe('自主终结与有依据的同窗口交接', () => {
     const result = parse(state, handoffResult(state, { kind, id: kind === 'npc' ? 'npc-b' : 'org-a' }));
     const projected = projectTurn(state, worldDraft(), commands(result));
     expect(projected.tasks.work.resolution).toMatchObject({ result: resultText, outcome: 'success', sourceTurnId: 'turn-a' });
-    expect(projected.tasks.next.actorRef.kind).toBe(kind);
+    expect(projected.tasks.next.actorRef?.kind).toBe(kind);
     expect(Object.keys(projected.npc)).toEqual(Object.keys(state.npc));
     expect(state).toEqual(before);
     expect(JSON.stringify(playerView(projected))).toContain(resultText);
@@ -74,7 +75,7 @@ describe('自主终结与有依据的同窗口交接', () => {
   });
   it('暂时受阻保留占用，没有下一项就不强制制造接班人', () => {
     const state = handoffState(), result = worldResult();
-    result.taskCommands = [{ ...finishTask(state), task: { ...state.tasks.work, status: 'blocked', blockers: ['尚未取得门禁许可'] },
+    result.taskCommands = [{ ...finishTask(state), task: { ...WorldTaskSchema.parse(state.tasks.work), status: 'blocked', blockers: ['尚未取得门禁许可'] },
       evidence: proof({ sources: ['npc:npc-a', 'task:work'], fact: '门禁限制使人员停在门外。', decision: { targetId: 'work', status: 'blocked', reason: '门禁许可尚未取得', result: '留在门外等待许可', conditionsSatisfied: false, continues: true } }) }];
     expect(project(state, result).tasks.work.status).toBe('blocked');
     result.taskCommands.push(receiveTask({ kind: 'npc', id: 'npc-a' }));
@@ -153,7 +154,7 @@ describe('联系人与最小身份历史，严格引用边界', () => {
     expect(() => project(state, retireCandidate(state))).toThrow();
     const projected = project(state, { ...worldResult(), taskCommands: [finishTask(state)] });
     expect(projected.npc['npc-a']).toEqual(state.npc['npc-a']);
-    expect(projected.tasks.work.actorRef.id).toBe('npc-a');
+    expect(projected.tasks.work.actorRef?.id).toBe('npc-a');
     expect(projected.events.old.actorRefs[0].id).toBe('npc-a');
     expect(projected.journal).toEqual(state.journal); expect(projected.npc['npc-b'].memories).toEqual(state.npc['npc-b'].memories);
     expect(GameStateSchema.safeParse(projected).success).toBe(true);
@@ -224,7 +225,7 @@ describe('真实WorldStage、候选保存和原子正式结算', () => {
     expect(saved.world?.result.taskCommands.find((c) => c.type === 'SaveTask' && c.task.id === 'work')).toMatchObject({ task: { resolution: { sourceTurnId: initial.turnId } } });
     const committed = await repo.commitTurn(submission(saved));
     expect(committed.state.npc['npc-a']).toEqual(state.npc['npc-a']); expect(committed.state.tasks.next.status).toBe('active');
-    expect(committed.state.tasks.work.actorRef.id).toBe('npc-a');
+    expect(committed.state.tasks.work.actorRef?.id).toBe('npc-a');
     const replay = await repo.commitTurn(submission(saved)); expect(replay.replayed).toBe(true); expect(replay.state).toEqual(committed.state);
     expect((await repo.loadGame('save-a')).state).toEqual(committed.state);
     const ctx = contextFor({ stage: 'world', mode: 'regular', state: committed.state, draft: { ...worldDraft(), turnId: committed.draft.turnId, baseSaveRevision: committed.state.revision,
@@ -335,13 +336,13 @@ describe('连续因果、旧候选和历史参与者', () => {
     const final = await stage(repo, async () => wire(worldResultForTurn(ending,(await repo.loadDraft('save-a'))!.turnId))).generate({ ...config(), draft: third });
     const round3 = await repo.commitTurn(submission(final));
     expect(Object.keys(round3.state.tasks)).toHaveLength(2); expect(Object.values(round3.state.tasks).every((t) => t.status === 'completed')).toBe(true);
-    expect(round3.state.journal).toHaveLength(3); expect(round3.state.memories.short).toHaveLength(3); expect(round3.state.tasks.work.actorRef.id).toBe('npc-a');
+    expect(round3.state.journal).toHaveLength(3); expect(round3.state.memories.short).toHaveLength(3); expect(round3.state.tasks.work.actorRef?.id).toBe('npc-a');
   });
   it('世界AI可先创建必要接收人物再承接，但不自动新建人物或授予其他秘密', () => {
     const state = handoffState(), r = handoffResult(state, { kind: 'npc', id: 'new-person' });
     r.worldCommands = [{ type: 'CreateNpc', commandId: 'new-person', npc: { ...npc('new-person'), name: '登记员', onScene: false, affinity: 0, relationshipText: '尚未与主角接触', memories: [], knownInformation: [] },
       evidence: proof({ at: actionTime, sources: ['org:org-a'], fact: '机构已有专门负责登记核验的工作人员。' }) }];
-    const result = project(state, r); expect(result.npc['new-person'].memories).toEqual([]); expect(result.tasks.next.actorRef.id).toBe('new-person');
+    const result = project(state, r); expect(result.npc['new-person'].memories).toEqual([]); expect(result.tasks.next.actorRef?.id).toBe('new-person');
   });
   it('旧协议结果先规范化保存才能正式结算，不移除候选完整性校验；重复提交幂等', async () => {
     const repo = await repository(), state = await repo.load('save-a'), c = finishTask(state);
@@ -389,7 +390,7 @@ describe('历史只读回合的生命周期边界', () => {
 describe('真实IndexedDB存档与回执', () => {
   it('存档和回执重载后可重放并继续，正式revision和原文不变',async()=>{
  const repo=await SaveRepository.open('new-v6',new IDBFactory());resources.push(repo);await repo.create(handoffState());
- const draft=await completeDraft(repo),first=await repo.commitTurn(submission(draft));expect(await repo.load('save-a')).toEqual(first.state);expect(first.state.schemaVersion).toBe(12);
+ const draft=await completeDraft(repo),first=await repo.commitTurn(submission(draft));expect(await repo.load('save-a')).toEqual(first.state);expect(first.state.schemaVersion).toBe(13);
  expect((await repo.commitTurn(submission(draft))).replayed).toBe(true);const next=await completeDraft(repo,{variables:await elapsedVariables(repo,worldDraft().story!.narrative,600)});expect((await repo.commitTurn(submission(next))).state.turnNumber).toBe(2);
 });
 });

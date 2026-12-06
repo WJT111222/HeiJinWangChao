@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { IdSchema, IdsSchema, TextSchema, StringsSchema, GameTimeSchema } from '../common';
-import { NpcMemorySchema } from '../memories/schema';
+import { NpcKnowledgeSchema, NpcMemorySchema } from '../memories/schema';
 
 const PrivateProfileSchema = z.strictObject({
   bodyDescription: z.string().optional(),
@@ -27,7 +27,7 @@ const base = {
   // 兼容旧档：初始同伴没有此标记时，0 仍是未确认占位；仅有依据的关系命令可确认。
   affinityConfirmed: z.literal(true).optional(),
   healthText: z.string().optional(), memories: z.array(NpcMemorySchema),
-  knownInformation: z.array(z.strictObject({ text: TextSchema, source: TextSchema, learnedAt: GameTimeSchema })),
+  knownInformation: z.array(NpcKnowledgeSchema),
   lastInteractionAt: GameTimeSchema.optional(),
 };
 // Absence in legacy saves means unknown, never inferred from the contact registry.

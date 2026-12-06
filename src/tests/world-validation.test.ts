@@ -1,3 +1,4 @@
+import { WorldTaskSchema } from '../domain/events/schema';
 import { history } from './fixtures/historyRecord';
 import { describe, expect, it } from 'vitest';
 import { parseWorld } from '../services/validation/aiOutputs';
@@ -241,7 +242,7 @@ describe('世界任务与事件的状态、终态、来源和依赖', () => {
       state = withTask({ ...t, blockers: ['task:done'] });
     state.tasks.done = { ...t, id: 'done', goal: '领取钥匙', status: 'completed' };
     const r = worldResult();
-    r.taskCommands = [saveTask({ ...state.tasks['task-a'], status: 'active' }, proof())];
+    r.taskCommands = [saveTask({ ...WorldTaskSchema.parse(state.tasks['task-a']), status: 'active' }, proof())];
     expect(parse(r, state)).toBeDefined();
     r.taskCommands = [saveTask({ ...t, id: 'new' }, proof({ kind: 'planned' }))];
     expect(() => parse(r, state)).toThrow();

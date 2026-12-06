@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GameTimeSchema, IdSchema, IdsSchema, requireData } from './common';
+import { GameTimeSchema, IdSchema, IdsSchema, TextSchema, requireData } from './common';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import type { GameState } from './state';
 
@@ -34,13 +34,19 @@ export const GroupExchange = z.strictObject({
   outcomes: z.array(GroupOutcome),
 });
 export type GroupExchange = z.infer<typeof GroupExchange>;
+const GroupHistoryRow = GroupExchange.extend({
+  turnId: IdSchema,
+  detached: z.literal(true).optional(),
+  formerReplies: z.array(z.strictObject({ name: TextSchema, text: z.string().min(1) })).optional(),
+});
+type GroupHistoryDetails = Pick<z.infer<typeof GroupHistoryRow>, 'detached' | 'formerReplies'>;
 export const GroupThread = z.strictObject({
   id: z.uuid(),
   name: z.string().min(1),
   category: z.enum(groupTypes),
   members: IdsSchema,
   playerLeft: z.boolean(),
-  history: z.array(GroupExchange.extend({ turnId: IdSchema })).min(1),
+  history: z.array(GroupHistoryRow).min(1),
 });
 export type GroupThread = z.infer<typeof GroupThread>;
 
@@ -51,9 +57,10 @@ export function groupAudience(group: GroupThread | undefined, action: GroupActio
 
 export function appendGroup(
   groups: Record<string, GroupThread>,
-  row: GroupExchange,
+  row: GroupExchange & GroupHistoryDetails,
   turnId: string,
   npc: GameState['npc'],
+  replay = false,
 ) {
   const { groupId, action, outcomes } = row;
   let group = groups[groupId];
@@ -64,6 +71,8 @@ export function appendGroup(
     '群聊或成员状态已变化',
   );
   const inviting = action.type === 'create' || action.type === 'invite';
+  // The original invitation or reply may have existed before a player removed its NPC.
+  const detached = replay && row.detached === true;
   const audience = groupAudience(group, action);
   requireData(
     audience.length === row.audience.length &&
@@ -73,12 +82,12 @@ export function appendGroup(
   );
   const recipients = inviting ? action.invitees : action.type === 'message' ? audience : [];
   requireData(
-    new Set(audience).size === audience.length && (!inviting || recipients.length >= (create ? 2 : 1)),
+    new Set(audience).size === audience.length && (!inviting || detached || recipients.length >= (create ? 2 : 1)),
     'PHONE_CONFLICT',
     '邀请人数不足或成员重复',
   );
   const countMatches = action.type === 'message' && recipients.length > 0
-    ? outcomes.length > 0 : outcomes.length === recipients.length;
+    ? detached || outcomes.length > 0 : outcomes.length === recipients.length;
   requireData(
     countMatches &&
       new Set(outcomes.map((o) => o.npcId)).size === outcomes.length &&

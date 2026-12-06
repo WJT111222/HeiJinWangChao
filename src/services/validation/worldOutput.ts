@@ -5,7 +5,7 @@ import { deferredStageIds, validateStageSettlement } from '../../domain/events/s
 import { normalizeEventContinuation } from './worldEventContinuation';
 import { historicalEvent, terminalEvent } from '../../domain/events/lifecycle';
 import { worldEventSchedule } from '../../domain/events/schedule';
-import { plannedEventSchema } from '../../domain/events/schema';
+import { plannedEventSchema, storedEventPlanSchema } from '../../domain/events/schema';
 import { historicalPerspective } from '../../domain/timePreflight';
 import { openingTimeBase } from '../../domain/openingTime';
 import { orderWorldCommands } from './worldDependencies';
@@ -26,7 +26,7 @@ import { NpcSchema } from '../../domain/npc/schema';
 import { conflictingSceneField, sceneEventWriteFields, stripVariableSceneWrites, worldForbiddenNpcChange, worldNormalizationNotes } from './worldSceneWrites';
 import { keepTaskIdentity, sameTaskInstant, sameTaskText } from './worldTaskIdentity';
 
-function sameActor(a: ActorRef, b: ActorRef) { return a.kind === b.kind && a.id === b.id; }
+function sameActor(a: ActorRef | undefined, b: ActorRef) { return a?.kind === b.kind && a.id === b.id; }
 function offscreen(state: GameState, ref: ActorRef) {
   return ref.kind === 'npc' ? Boolean(state.npc[ref.id] && !state.npc[ref.id].onScene)
     : ref.kind === 'organization' && Boolean(state.organizations[ref.id]);
@@ -113,8 +113,8 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
     (ref.kind === 'npc' ? worldNpcAllowed(base, draft, ref.id, original) : offscreen(base, ref))
     || (ref.kind === 'npc' && createdNpcs.has(ref.id) && !createdNpcs.get(ref.id)?.onScene)
     || (ref.kind === 'organization' && createdOrgs.has(ref.id));
-  const taskActorAllowed = (ref: ActorRef) => actorAllowed(ref) ||
-    (ref.kind === 'npc' && worldTaskNpcAllowed(base, draft, ref.id));
+  const taskActorAllowed = (ref?: ActorRef) => ref !== undefined && (actorAllowed(ref) ||
+    (ref.kind === 'npc' && worldTaskNpcAllowed(base, draft, ref.id)));
   const eventWrites = sceneEventWriteFields(state, draft);
   const causal = structuredClone(base);
   // Only structured ID dependencies are ordered. Evidence is a non-executing explanation.
@@ -224,7 +224,8 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
             if(terminalEvent(event)) requireWorld(Date.parse(event.resolvedAt!)===Date.parse(event.fixedEndAt!), 'invalid_output','event_time','event.resolvedAt');
           }
           if (!old || !terminalEvent(event)) {
-            const checked = plannedEventSchema(event).safeParse(event);
+            const plan = old?.actorRefs.length === 0 ? storedEventPlanSchema(event) : plannedEventSchema(event);
+            const checked = plan.safeParse(event);
             if (!checked.success) throw worldValidationError(checked.error,{fieldPath:'event',worldRule:'event_plan'});
           }
           requireWorld(!event.estimatedEndAt || Date.parse(event.estimatedEndAt) >= Date.parse(event.startAt), 'invalid_output','event_time', 'event.estimatedEndAt');

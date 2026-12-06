@@ -142,6 +142,18 @@ export async function restoreSnapshot(tx: IDBTransaction, state: GameState, cont
   return { state: restored, input: record.input, momentPending: record.momentPending, ...(record.phonePending?.length ? {phonePending:record.phonePending} : {}) };
 }
 
+// NPC removal can detach actor links in the live journal. Compare the rest of the
+// snapshot exactly and only project out NPCs absent after a managed state change.
+function journalMatchesComparison(before: GameState, current: GameState) {
+  const prefix = current.journal.slice(0, -1);
+  if (fingerprint(before.journal) === fingerprint(prefix)) return true;
+  if ((current.npcManagementRevision ?? 0) <= (before.npcManagementRevision ?? 0)) return false;
+  const projected = before.journal.map(entry => ({
+    ...entry, relatedActorRefs: entry.relatedActorRefs.filter(ref => ref.kind !== 'npc' || Object.hasOwn(current.npc, ref.id)),
+  }));
+  return fingerprint(projected) === fingerprint(prefix);
+}
+
 /** Read-only UI comparison; never consumes an undo point or repairs storage. */
 export type TurnComparison = { available:true;before:GameState } | { available:false;reason:'missing'|'chain'|'corrupt'|'stale' };
 export async function readTurnComparison(tx:IDBTransaction,state:GameState):Promise<TurnComparison>{
@@ -157,7 +169,7 @@ export async function readTurnComparison(tx:IDBTransaction,state:GameState):Prom
     ||before.saveId!==state.saveId||before.createdAt!==state.createdAt||before.turnNumber<1||before.turnNumber!==state.turnNumber-1
     ||before.revision+1!==latest.revision||state.revision<latest.revision
     ||before.journal.at(-1)?.turnId!==record.beforeTurnId
-    ||fingerprint(before.journal)!==fingerprint(state.journal.slice(0,-1))
+    ||!journalMatchesComparison(before,state)
     ||(scene&&(scene.worldClock!==before.worldClock||scene.locationId!==before.protagonist.locationId)))return {available:false,reason:'corrupt'};
   // Undo deliberately advances concurrency revision without rewriting old journal revisions.
   if(state.revision!==latest.revision){

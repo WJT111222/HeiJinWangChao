@@ -14,7 +14,7 @@ export function npcContext(state: GameState, cues: RecallCues, sourceTurns: Read
   if (cues.stage === 'world' && isProtagonistOnly(person)) continue;
   const tier=person.onScene?(person.kind==='special'?'sceneSpecial':'sceneOrdinary'):(person.kind==='special'?'offsceneSpecial':'offsceneOrdinary');
   groups[tier].push(person.id);
-  const taskIds=Object.values(state.tasks).filter(t=>t.actorRef.kind==='npc'&&t.actorRef.id===person.id&&!['completed','cancelled'].includes(t.status)).map(t=>t.id);
+  const taskIds=Object.values(state.tasks).filter(t=>t.actorRef?.kind==='npc'&&t.actorRef.id===person.id&&!['completed','cancelled'].includes(t.status)).map(t=>t.id);
   const eventIds=Object.values(state.events).filter(e=>!['resolved','cancelled'].includes(e.status)&&(e.actorRefs.some(a=>a.kind==='npc'&&a.id===person.id)||e.linkedTaskIds.some(id=>taskIds.includes(id)))).map(e=>e.id);
   // Conservative read enrichment only: overlapping names may expand both records,
   // never bind an identity or authorize either actor's commands.

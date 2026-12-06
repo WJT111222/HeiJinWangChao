@@ -157,6 +157,9 @@ export function GroupConversation({
               <p>{groupLabel(row.action)}</p>
               <small>{pending.has(row.id) ? '待结算' : phoneDateTime(row.at)}</small>
             </div>
+            {row.formerReplies?.map((reply, index) => <div className="ph-message" key={index}>
+              <small>{reply.name}</small><p>{reply.text}</p><small>{phoneDateTime(row.at)}</small>
+            </div>)}
             {row.outcomes.map((o) =>
               o.status === 'replied' ? (
                 <div className={'ph-message ' + (pending.has(row.id) ? 'ph-pending' : '')} key={o.npcId}>

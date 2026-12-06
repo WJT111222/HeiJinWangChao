@@ -9,7 +9,7 @@ export function amountSummary(values: readonly (number | null)[]) {
 }
 export function ownedAssets(view: Pick<PlayerView,'economy'|'protagonist'>) {
   return [...Object.values(view.economy.properties), ...Object.values(view.economy.vehicles), ...Object.values(view.economy.otherAssets)]
-    .filter(asset => asset.ownerRef.kind === 'protagonist' && asset.ownerRef.id === view.protagonist.id);
+    .filter(asset => asset.ownerRef?.kind === 'protagonist' && asset.ownerRef.id === view.protagonist.id);
 }
 export function debtProgress(principal: number | null, outstanding: number | null) {
   if (principal === null || outstanding === null) return { width: undefined, note: '本金或未偿本金未确认，暂不显示比例。' };

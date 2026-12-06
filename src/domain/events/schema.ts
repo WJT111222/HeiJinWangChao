@@ -68,8 +68,14 @@ export const WorldEventSchema = z.union([
     fixedEndAt: GameTimeSchema, estimatedEndAt: z.never().optional() }),
 ]);
 // Select the declared shape for precise field diagnostics; the union remains the public JSON contract.
+const planVariant = (event: Pick<WorldEvent, 'eventKind'>) => event.eventKind === 'main' ? 1 : event.eventKind === 'sub' ? 2 : 0;
 export function plannedEventSchema(event: Pick<WorldEvent,'eventKind'>) {
-  return WorldEventSchema.options[event.eventKind==='main' ? 1 : event.eventKind==='sub' ? 2 : 0];
+  return WorldEventSchema.options[planVariant(event)];
+}
+const storedPlans = WorldEventSchema.options.map(schema => schema.extend({ actorRefs: StoredWorldEventSchema.shape.actorRefs }));
+/** 存档允许删除最后一名参与者；计划字段和主子结构继续校验。 */
+export function storedEventPlanSchema(event: Pick<WorldEvent, 'eventKind'>) {
+  return storedPlans[planVariant(event)];
 }
 // Scene creation records an event formed in the scene. Scheduling and entry metadata stay with World.
 export const SceneEventCreationSchema = PlannedEventSchema.pick({
@@ -115,6 +121,9 @@ export const WorldTaskSchema = z.strictObject({
   prerequisites: StringsSchema, blockers: StringsSchema,
   resolution: TaskResolutionSchema.optional(), handoff: TaskHandoffSchema.optional(),
 });
+/** Existing tasks can retain their history after a player removes the assignee. */
+export const StoredWorldTaskSchema = WorldTaskSchema.extend({ actorRef: ActorRefSchema.optional() });
+export type StoredWorldTask = z.infer<typeof StoredWorldTaskSchema>;
 // 历史是独立记录。信息性质由模型声明，程序不做可信度/重大程度审批。
 export const HistoryRecordSchema = z.strictObject({
   id: IdSchema, title: TextSchema, summary: TextSchema,

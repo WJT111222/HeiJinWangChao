@@ -508,7 +508,7 @@ export class SaveRepository {
     const draftBasis = fingerprint(expected.draft);
     const session = reserveStageSession(saveId);
     try {
-      return await withBrowserLock(saveId, () => transaction(this.database, ['saves', 'drafts', 'saveControls'], 'readwrite', async tx => {
+      const result = await withBrowserLock(saveId, () => transaction(this.database, ['saves', 'drafts', 'saveControls'], 'readwrite', async tx => {
         session.check();
         const live = await variableSnapshot(tx, saveId);
         requireData(live.instance === instance, 'REVISION_CONFLICT', replacedMessage);
@@ -531,6 +531,8 @@ export class SaveRepository {
         await writeControl(tx, control);
         return { state, draft, instance: control.instanceId };
       }), { required: true });
+      if (action.kind === 'npc') notifyImages(imageTimelineChange);
+      return result;
     } finally {
       session.release();
     }

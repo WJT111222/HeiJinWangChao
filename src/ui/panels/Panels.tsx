@@ -27,7 +27,7 @@ export const panelNames = [
 export type PanelName = (typeof panelNames)[number];
 export function Panels({ name, view, onOpenHistory, npcManagement, initialId, links, removal }: { name: PanelName; view: PlayerView; onOpenHistory?:()=>void; npcManagement?: NpcManagement; removal?: ListRemovalControls; initialId?: string; links?: ArchiveLinks }) {
   if (name === '后宫') return <HaremPanel view={view} management={npcManagement}/>;
-  if (name === 'NPC') return <NpcPanel view={view} management={npcManagement} initialId={initialId} onOpenOrganization={links?.organization} />;
+  if (name === 'NPC') return <NpcPanel view={view} management={npcManagement} removal={removal} initialId={initialId} onOpenOrganization={links?.organization} />;
   if (name === '势力组织') return <OrganizationPanel view={view} initialId={initialId} links={links}/>;
   if (name === '我的势力') return <FactionPanel view={view} links={links}/>;
   if (name === '地图') return <MapPanel view={view} mobile initialId={initialId} onNpc={id=>links?.npc(id)} onEvent={id=>links?.event(id)} />;

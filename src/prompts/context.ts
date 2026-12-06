@@ -306,14 +306,14 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
         ...(adventure ? {
           source: 'SAVE_STATE 的对应表提供可用详情；此处只列出场外可处理对象。',
           organizationIds: Object.keys(temporary.organizations),
-          taskIds: Object.values(temporary.tasks).filter(task => task.actorRef.kind === 'organization' ||
-            (task.actorRef.kind === 'npc' && worldTaskNpcAllowed(temporary,draft!,task.actorRef.id))).map(task => task.id),
+          taskIds: Object.values(temporary.tasks).filter(task => task.actorRef?.kind === 'organization' ||
+            (task.actorRef?.kind === 'npc' && worldTaskNpcAllowed(temporary,draft!,task.actorRef.id))).map(task => task.id),
         } : {
         organizations: temporary.organizations,
         tasks: Object.values(temporary.tasks).filter(
           (task) =>
-            (task.actorRef.kind === 'organization' ||
-            (task.actorRef.kind === 'npc' &&
+            (task.actorRef?.kind === 'organization' ||
+            (task.actorRef?.kind === 'npc' &&
               worldTaskNpcAllowed(temporary, draft!, task.actorRef.id))),
         ),
         events: temporary.events,

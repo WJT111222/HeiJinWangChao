@@ -52,11 +52,11 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
       const identity = 'moment:' + JSON.stringify([state.saveId, state.createdAt, instance, post.id, post.at]);
       const own = post.author.kind === 'protagonist';
       return [
-        ...(post.related && !own ? [{ key: identity + ':related', id: post.id, at: post.at,
+        ...(post.related && post.author.kind === 'npc' ? [{ key: identity + ':related', id: post.id, at: post.at,
           title: state.npc[post.author.id].name + ' · 与你有关', text: post.text }] : []),
         ...(own ? post.npcLikes.map(id => ({ key: identity + ':like:' + id, id: post.id, at: post.at,
           title: state.npc[id].name + ' · 赞了你的动态', text: post.text })) : []),
-        ...post.npcComments.flatMap((row, i) => own || row.replyToCommentId ? [{
+        ...post.npcComments.flatMap((row, i) => 'npcId' in row && (own || row.replyToCommentId) ? [{
           key: identity + ':comment:' + i + ':' + hash53(JSON.stringify(row)), id: post.id, at: row.at,
           title: state.npc[row.npcId].name + (row.replyToCommentId ? ' · 回复了你的评论' : ' · 评论了你的动态'), text: row.text,
         }] : []),

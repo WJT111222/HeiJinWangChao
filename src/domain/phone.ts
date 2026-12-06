@@ -48,9 +48,11 @@ const Thread = z.strictObject({
   createdTurnId: IdSchema,
   messages: Message.array().min(1),
 });
+const FormerDirectThread = Thread.omit({ kind: true, npcId: true }).extend({ name: z.string().trim().min(1) });
 export const PhoneSchema = z.strictObject({
   version: z.literal(1),
   threads: z.record(IdSchema, Thread),
+  formerDirectThreads: FormerDirectThread.array().optional(),
   scheduled: ScheduledPhoneInput.extend({ sourceTurnId: IdSchema }).array(),
   topics: Topic.array(),
   moments: MomentsSchema.optional(),
@@ -76,7 +78,7 @@ export function validPhone(state: Pick<GameState, 'phone' | 'npc'>) {
     for (const [id, group] of Object.entries(state.phone.groups ?? {})) {
       for (const operation of group.history) {
         if (operation.groupId !== id || !groupIds(operation).every(unique)) return false;
-        appendGroup(groups,operation,operation.turnId,state.npc);
+        appendGroup(groups,operation,operation.turnId,state.npc,true);
       }
       if (canonicalJson(groups[id]) !== canonicalJson(group)) return false;
     }

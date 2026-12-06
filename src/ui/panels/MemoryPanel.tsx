@@ -42,7 +42,7 @@ export function MemoryPanel({ view,desktop=false,uiState,onUiStateChange }: { vi
   const turns = useMemo(() => new Map(view.journal.map((entry) => [entry.turnId, entry])), [view.journal]);
   const results = useMemo(() => query.trim() ? searchHistory(view.journal, query) : [...view.journal].reverse(), [view.journal, query]);
   const memories = view.memories.filter(memory => memory.tier === level &&
-    [memory.text, memory.knowledgeSource, memory.ownerNpcId && view.npc.find(npc => npc.id === memory.ownerNpcId)?.name]
+    [memory.text, memory.knowledgeSource, memory.formerOwner, memory.ownerNpcId && view.npc.find(npc => npc.id === memory.ownerNpcId)?.name]
       .some(text => text?.toLocaleLowerCase().includes(memoryQuery.trim().toLocaleLowerCase())));
   const count = level === 'immediate' ? view.immediateMemories.length : level === 'archive' ? results.length : memories.length;
   const currentPage = Math.min(page, Math.max(0, Math.ceil(count / historySearchLimit) - 1));
@@ -129,6 +129,7 @@ export function MemoryPanel({ view,desktop=false,uiState,onUiStateChange }: { vi
         {memories.slice(currentPage * historySearchLimit, (currentPage + 1) * historySearchLimit).map((memory, index) => {
           const originals = memory.sourceTurnIds.flatMap((id) => { const entry = turns.get(id); return entry ? [entry] : []; });
           return <article className={desktop ? `mem-card d-${level}` : "card entry"} key={`${memory.id}-${index}`}>
+            {memory.formerOwner && <p className="muted">已删除人物 · {memory.formerOwner}</p>}
             {desktop ? <MemoryRecord memory={memory} view={view} desktop heading={<><span className={`origin ${memory.origin==='journal'?'ro':''}`}>{memory.origin === 'journal' ? '历史摘要，只读' : '已保存摘要'}</span><RecordedTime time={memory.createdAtGameTime}/></>} /> : <>
               <span className="tag">{memory.origin === 'journal' ? '历史摘要，只读' : '已保存摘要'}</span>{' '}
               <RecordedTime time={memory.createdAtGameTime} /><MemoryRecord memory={memory} view={view} />

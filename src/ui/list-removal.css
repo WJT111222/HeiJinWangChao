@@ -72,3 +72,10 @@ button.list-removal-button:has(.list-removal-reason) {
 button.list-removal-button:has(.list-removal-reason) svg {
   opacity: .55;
 }
+
+.npc-management-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: .25rem;
+}

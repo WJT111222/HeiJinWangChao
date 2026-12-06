@@ -1,4 +1,4 @@
-import type { WorldTask } from '../../domain/events/schema';
+import type { StoredWorldTask, WorldTask } from '../../domain/events/schema';
 import { requireWorld } from './worldDiagnostics';
 
 /** 只容许首尾空白、顿号两侧及指定中文标点后的普通/全角空格和全角数字差异。 */
@@ -23,7 +23,7 @@ const identityFields = ['goal', 'startAt', 'completionCondition'] as const;
  * 只差允许的排版变化或同一时刻的不同写法时，沿用存档原值并返回处理说明；
  * 内容确有不同仍按 task_immutable 拒绝。所有字段检查通过后才改写候选，失败时候选保持原样。
  */
-export function keepTaskIdentity(old: WorldTask, task: WorldTask): string | undefined {
+export function keepTaskIdentity(old: StoredWorldTask, task: WorldTask): string | undefined {
   const adopted = identityFields.filter((key) => old[key] !== task[key]);
   for (const key of adopted) {
     const same = key === 'startAt' ? sameTaskInstant(old.startAt, task.startAt) : sameTaskText(old[key], task[key]);
