@@ -32,11 +32,12 @@ interface Events {
   chat_completion_settings_ready: [GenerationData];
   generation_stopped: [];
   generation_ended: [number, boolean?, { status?: number; error?: string }?];
+  story_saved: [{ saveId: string; turnId: string }];
 }
 export const tavernEventTypes = { GENERATION_STARTED: 'generation_started', GENERATION_AFTER_COMMANDS: 'GENERATION_AFTER_COMMANDS',
   GENERATE_AFTER_DATA: 'generate_after_data', CHAT_COMPLETION_PROMPT_READY: 'chat_completion_prompt_ready',
   CHAT_COMPLETION_SETTINGS_READY: 'chat_completion_settings_ready', GENERATION_ENDED: 'generation_ended',
-  GENERATION_STOPPED: 'generation_stopped', CHAT_CHANGED: 'chat_id_changed', OAI_PRESET_CHANGED_AFTER: 'oai_preset_changed_after' };
+  GENERATION_STOPPED: 'generation_stopped', STORY_SAVED: 'story_saved', CHAT_CHANGED: 'chat_id_changed', OAI_PRESET_CHANGED_AFTER: 'oai_preset_changed_after' };
 const knownEvents = new Set<string>(Object.values(tavernEventTypes));
 export function tavernEventName(key: keyof Events) {
   if (typeof key !== 'string') return 'script_event';

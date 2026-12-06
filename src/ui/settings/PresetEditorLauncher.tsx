@@ -7,7 +7,7 @@ import { builtInPresets, captureStoryPreset } from '../../presets/library';
 const Editor = lazy(() => import('./PeintureSettings'));
 const OracleConsole = lazy(() => import('./meowssiah/OracleConsole'));
 const HuluSettings = lazy(() => import('./HuluSettings'));
-export function PeintureLauncher({ state }: { state?: GameState }) {
+export function PresetEditorLauncher({ state }: { state?: GameState }) {
   const [definition, setDefinition] = useState<(typeof builtInPresets)[number]>();
   const [clock, setClock] = useState(false);
   useEffect(() => {

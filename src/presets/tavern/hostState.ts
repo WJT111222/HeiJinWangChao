@@ -69,9 +69,6 @@ export function runPresetAction(command: string, lease?: PresetRetryLease) {
   if (lease && !isPresetRetryLeaseCurrent(lease)) return Promise.resolve();
   return pagePresetAction?.(command, lease) ?? Promise.reject(new Error('当前游戏页面不可执行预设操作'));
 }
-let huluPostprocess: ((text: string) => string) | undefined;
-export function setHuluPostprocess(fn?: (text: string) => string) { huluPostprocess = fn; }
-export function huluResponseText(text: string) { return huluPostprocess?.(text) ?? text; }
 type GenerationSettings = { function_calling: boolean; squash_system_messages: boolean };
 let request: { input: StoryContext; protocol: Protocol; type: GenerationType; settings: GenerationSettings; variables: PackageOverride['scriptVariables'] } | undefined;
 export const currentStoryContext = () => request?.input ?? pageContext?.();

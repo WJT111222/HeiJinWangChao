@@ -4,6 +4,7 @@ import { usesSpreset } from '../presets/spreset/definition';
 import { withWorldbookLibrary, type StoryWorldview } from '../services/worldbook/mainWorldview';
 import { nativeDeliveryId } from '../presets/settings';
 import { StoryClock } from '../presets/tavern/timing';
+import { tavernEvents } from '../presets/tavern/events';
 import { awaitAssistant, assistantStarting, captureAssistantPreferences } from '../presets/tavern/hostState';
 import { stageResponses, safeStreamResponseText, safeResponseText } from '../services/ai/stageResponses';
 import { storyFailure, storySchemaError } from '../services/validation/storyDiagnostics';
@@ -300,6 +301,10 @@ export class StoryStage {
           ? await this.repository.saveRecoveredStory!(draft,story,selection,attempt.signal,lease,response.storyWriting,note?.id)
           : await this.repository.saveDraft(rerollStory(draft,story,response.storyWriting), draft.draftRevision, attempt.signal, draft, lease, note?.id);
         published = true;
+        if (response.storyWriting?.source === 'preset') {
+          try { tavernEvents.emitAndWait('story_saved', { saveId: saved.saveId, turnId: saved.turnId }); }
+          catch { console.warn('预设草稿保存通知失败'); }
+        }
         if (responseInspectionId) {
           try { stageResponses.update(responseInspectionId, { candidateSaved: true, draftSavedMs: clock?.elapsed() }, secrets); } catch { /* Already persisted. */ }
         }

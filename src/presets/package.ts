@@ -98,8 +98,7 @@ function applyScriptPreferences(nodes: Record<string, unknown>[], edits: Package
   if (remaining.size) throw new Error('脚本覆盖标识不存在');
 }
 
-export function loadPreset(raw: string, definition: PresetDefinition, overrides?: PackageOverride) {
-  const data = resource.parse(JSON.parse(raw));
+function buildPreset(raw: string, definition: PresetDefinition, data: PresetData, overrides?: PackageOverride) {
   const tables = data.prompt_order.filter((table) => table.character_id === 100001);
   if (tables.length !== 1) throw new Error('预设需要唯一的 100001 顺序表');
   const byId = new Map(data.prompts.map((item) => [item.identifier, item]));
@@ -131,7 +130,15 @@ export function loadPreset(raw: string, definition: PresetDefinition, overrides?
   };
   return { definition, raw, data, scripts, entries, sampling };
 }
+export function loadPreset(raw: string, definition: PresetDefinition, overrides?: PackageOverride) {
+  return buildPreset(raw, definition, resource.parse(JSON.parse(raw)), overrides);
+}
 export type LoadedPreset = ReturnType<typeof loadPreset>;
+
+/** Apply editor changes to the already validated resource; typing never parses the large JSON again. */
+export function applyPresetOverrides(base: LoadedPreset, overrides: PackageOverride) {
+  return buildPreset(base.raw, base.definition, base.data, overrides);
+}
 
 /** 保留输入 JSON 的未识别字段与缺省形状。原件导出直接取 raw。 */
 export function exportWithOverrides(raw: string, definition: PresetDefinition, overrides?: PackageOverride) {

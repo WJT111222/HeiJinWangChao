@@ -276,7 +276,7 @@ describe('正文消息和场外来信', () => {
   });
   it('V11 第二步空 phone 与三段草稿可恢复；新建场外人物保持未标记，损坏的旧表拒绝迁移', async () => {
     const { state, draft } = await candidates();
-    const old = { ...state, phone: { threads: {}, scheduled: [], topics: [] } };
+    const old = { ...state, schemaVersion: 11, phone: { threads: {}, scheduled: [], topics: [] } };
     const migrated = migrateSave(old);
     expect(Object.values(migrated.npc).every((p) => p.appearedInStory)).toBe(true);
     expect(migrateSave(state).npc['npc-a'].appearedInStory).toBeUndefined();

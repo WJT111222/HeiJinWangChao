@@ -14,16 +14,16 @@ const characters = text => Array.from(text).length;
 const content = messages => messages.map(m => m.content).join('\n');
 
 // Message order, roles and body bytes remain pinned in the former wire layout.
-// Story and World retain the original hashes. Entities and Variables include the player faction rules.
+// V12 changes the state version embedded in the prompt fixtures; all eight hashes pin that payload.
 const baselineHashes = {
-  "opening/story": "00532bb6df45d7df13e90ac71cdfaa783f3d3d185789c0ec8702d1d65e9ced16",
-  "opening/entities": "f39e38113969e38194a230135c30248f723da75113a7cc3bef985caaa071bbe9",
-  "opening/variables": "b3378a8cdfe6a7fbf3f3f1c57c424da8cd17b5d67fbf7cf8ad8faee01a439dbf",
-  "opening/world": "02ae06626dccde8b9d779aa05030330dea9e5f52b529e878cf0c23ecf1422fb9",
-  "regular/story": "340c207f87ecf27ffc05b91f6daf19834dedd67544dab1df1a6aa4f08b2c10be",
-  "regular/entities": "e08fd4c03f96519befa5b7e3e467afd56a58c6ce493a2cf3f19eb4a8a783ac65",
-  "regular/variables": "6e9ebefa38d8b3c44010f3ddf1652ffd8043071e8c491e0b9df4768c5c576994",
-  "regular/world": "bc98746572c6a4a176d73d82d90084929d3ae29ce87d42afbe6a4b2bed1fc26c"
+  "opening/story": "5e527ea3dbde71b4d255071896dc0b8de405ea054ea579716d4fef3552bcd5f3",
+  "opening/entities": "846db264803c524f753de501288b1fa615dfdcda48e1450bab027464edfd0fc4",
+  "opening/variables": "af1f58f8c5ba703b3e4981b8e5124c36c600b68ea9a5b8e87d374cd324f97d1f",
+  "opening/world": "ab6bf3990ce824251eac010a033e7c1ed20682ee7b32fedcd4391263a5d296a8",
+  "regular/story": "51858e43b228b0c9ebc4e62be8b0507a186c46aa4de238a5bb383074cf20dcac",
+  "regular/entities": "4f897674c38a8c67159440acd6e6f7ac02c4b9db7f2da48fe948e6bc30c81932",
+  "regular/variables": "7f18fc7bf47e95ca8a79c55198776bb84adcf0ed8842acf6cc10218bfb72a4a9",
+  "regular/world": "c0fcfd5828ede53617ee3c42045987275758490ef8d7a3a82ed5d87ae6f514e8"
 };
 
 const originalSystems = ['faction', 'checkin'];

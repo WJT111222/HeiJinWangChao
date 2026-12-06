@@ -10,8 +10,8 @@ import { loadMainWorldview, missingWorldview } from '../worldbook/mainWorldview'
 import type { PlayerWorldbook } from '../../prompts/playerWorldbook';
 import { isPeinture } from '../../presets/peintureSettings';
 import { nativeOutputTool, nativeReferenceRecords } from '../../presets/nativeDelivery';
-import { captureAssistantPreferences, ensureNativeDeliveryHost, huluResponseText, withTavernRequest } from '../../presets/tavern/hostState';
-import huluhulu from '../../presets/huluhulu/manifest.json';
+import { captureAssistantPreferences, ensureNativeDeliveryHost, withTavernRequest } from '../../presets/tavern/hostState';
+import { presetResponseText } from '../../presets/tavern/responsePostprocess';
 import { promptReady, tavernGeneration, type GenerationType } from '../../presets/tavern/events';
 import { nativeDeliveryId } from '../../presets/settings';
 import { captureStoryWriting, canResumeWriting, type AssistantSelection } from '../../presets/library';
@@ -287,8 +287,10 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   response = responseResult;
   modelText = response.text;
   responseReasoning = response.nativeReasoning;
-  const huluOutput = captured.stage === 'story' && typeof presetSelection === 'object' && presetSelection?.definition.id === huluhulu.id;
-  if (captured.stage === 'story') formalText = huluOutput ? huluResponseText(merged(response.text)) : merged(response.text);
+  if (captured.stage === 'story') {
+    const presetId = typeof presetSelection === 'object' ? presetSelection?.definition.id : undefined;
+    formalText = presetId ? presetResponseText(presetId, merged(response.text)) : merged(response.text);
+  }
   sealed = true;
   clearTimeout(observationTimer);
   step = 'response';

@@ -3,15 +3,13 @@ import lodash from 'lodash';
 import { buttonsSchema, scriptOrder, type Script } from '../scriptOrder';
 export { scriptOrder } from '../scriptOrder';
 import { estimateTokens } from '../../prompts/statistics';
-import { readAiConfig } from '../../services/ai/configuration';
 import { loadNativeDeliveryScript, resolveStoryPreset, type AssistantSelection } from '../library';
 import type { LoadedPreset } from '../package';
 import { tavernEvents, tavernTools, tavernEventName, tavernEventTypes as names, type FunctionTool } from './events';
 import { nativeDeliveryId } from '../settings';
-import { assistantView, buttonEvent, capturePresetRetryLease, currentStoryContext, currentTavernRequest, isPresetRetryLeaseCurrent, registerRuntimeSettings, runPresetAction, setHuluPostprocess, type ScriptInstance, type PresetRetryLease } from './hostState';
+import { assistantView, buttonEvent, currentStoryContext, currentTavernRequest, registerRuntimeSettings, type ScriptInstance } from './hostState';
 import { runtimePreset } from './runtimePreset';
-import huluhulu from '../huluhulu/manifest.json';
-import { huluSecondaryRequest } from '../huluhulu/secondary';
+import { presetHostAdapter } from './hostAdapters';
 import { storyFloors, variableStore } from './scriptVariables';
 
 type Callback = (...args: unknown[]) => unknown;
@@ -82,16 +80,7 @@ function instanceApi(script: Script, row: ScriptInstance, preset: LoadedPreset, 
   const manager = { get tools() { return tavernTools.tools; } };
   const source = { on: events.eventOn, once: events.eventOnce, removeListener: events.eventRemoveListener,
     makeFirst: events.eventMakeFirst, makeLast: events.eventMakeLast, emit: events.eventEmit, emitAndWait: events.eventEmitAndWait };
-  const huluProfiles = () => {
-    try { return readAiConfig(localStorage).channels.map(channel => ({ id: channel.id, name: channel.name })); }
-    catch { return []; }
-  };
-  const huluConnection = { async sendRequest(id: string, messages: unknown, maxTokens: unknown,
-    _features: unknown, request?: { model?: unknown }) {
-    const response = await huluSecondaryRequest({ channelId: id, model: request?.model }, messages, { maxTokens });
-    if (!response.ok) throw new Error('副请求渠道返回错误');
-    return response.json();
-  } };
+  const adapter = presetHostAdapter(preset.definition.id);
   const context = () => ({ mainApi: 'openai', chatCompletionSettings: config.native, eventTypes: names, eventSource: source,
     registerFunctionTool, unregisterFunctionTool, ToolManager: manager, getGenerationSettings: () => currentTavernRequest()?.settings,
     getGenerationScriptVariables: () => structuredClone(currentTavernRequest()?.variables?.[script.id] ?? script.data), canPerformToolCalls(type: string) {
@@ -101,8 +90,7 @@ function instanceApi(script: Script, row: ScriptInstance, preset: LoadedPreset, 
     }, generate: preview, getTokenCountAsync: async (text: string) => estimateTokens(text).estimatedTokens,
     saveSettingsDebounced: config.saveSettingsDebounced, name1: currentStoryContext()?.state.protagonist.name,
     chatId: currentStoryContext()?.state.saveId, isGenerating: !!currentTavernRequest(),
-    ...(preset.definition.id === huluhulu.id ? { extensionSettings: { connectionManager: { profiles: huluProfiles() } },
-      ConnectionManagerRequestService: huluConnection } : {}),
+    ...adapter?.context(),
     chat: storyFloors().map(f => ({ name: f.name, is_user: f.role === 'user', mes: f.message })) });
   const builtin = { promptManager: { render() {
     requireActive(active);
@@ -163,14 +151,7 @@ function instanceApi(script: Script, row: ScriptInstance, preset: LoadedPreset, 
   } });
   Object.assign(realm, api, { TavernHelper: api, SillyTavern: { getContext: context }, tavern_events: names, event_types: names,
     $: scopedJquery, jQuery: scopedJquery, _: lodash, toastr: { info: notify, warning: notify, success: notify, error: notify } });
-  if (preset.definition.id === huluhulu.id) Object.assign(realm, {
-    huluhuluFetch: huluSecondaryRequest,
-    huluhuluCaptureRetryLease: capturePresetRetryLease,
-    huluhuluRetryLeaseCurrent: isPresetRetryLeaseCurrent,
-    huluhuluRetry: (lease: PresetRetryLease) => runPresetAction('/trigger', lease),
-    ConnectionManagerRequestService: huluConnection,
-    triggerSlash: runPresetAction,
-  });
+  adapter?.install(realm);
   return {
     cleanup() {
       if (!active) return;
@@ -234,7 +215,7 @@ async function mount(script: Script, row: ScriptInstance, preset: LoadedPreset,
   realm.addEventListener('unhandledrejection', onRejection);
 
   function dispose() {
-    if (preset.definition.id === huluhulu.id) setHuluPostprocess();
+    presetHostAdapter(preset.definition.id)?.dispose();
     realm.removeEventListener('error', onError);
     realm.removeEventListener('unhandledrejection', onRejection);
     cleanup?.();
@@ -262,10 +243,7 @@ async function mount(script: Script, row: ScriptInstance, preset: LoadedPreset,
       realm.document.body.append(element);
     });
     await api.ready();
-    if (preset.definition.id === huluhulu.id) {
-      const bridge = (realm as Window & { huluhuluPostprocess?: (text: string) => string }).huluhuluPostprocess;
-      if (typeof bridge === 'function') setHuluPostprocess(text => bridge(text));
-    }
+    presetHostAdapter(preset.definition.id)?.ready(realm);
   }
   try {
     // The same rejection gate covers module evaluation and jQuery ready jobs.

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import huluhulu from '../../presets/huluhulu/manifest.json';
-import { readPresetSettings } from '../../presets/settings';
-import { assistantView } from '../../presets/tavern/hostState';
+import huluhulu from './manifest.json';
+import { readPresetSettings } from '../settings';
+import { assistantView } from '../tavern/hostState';
 import { storyInspections } from '../../services/ai/storyInspection';
 
 /** The preset's show-thinking choice uses the game's source-separated, temporary reading data. */

@@ -8,12 +8,21 @@ export function adaptHuluPreset(raw: string): string {
     if (content.split(before).length !== 2) throw new Error('呼噜呼噜脚本版本不匹配');
     content = content.replace(before, after);
   }
-  // The host ends transport before it saves the story. Its completion number includes one
-  // only when the parser accepted the reply; chat history is not yet updated at this point.
+  // The host accepts the model reply before persisting the story. Trial words are committed
+  // only after a separate, matching story_saved notification from the draft repository.
   replaceOnce(
     'const onGenEnded = function (arg) { settleSelfHealTurn(getCtx(), "GENERATION_ENDED", arg).catch(() => {}); };',
-    'const onGenEnded = function (arg, accepted, failure) { if (accepted === true) { if (selfHealState.attemptCount > 0 && selfHealState.trialTerms.length > 0) commitTrialTermsToLexicon(selfHealState.trialTerms, "learned"); selfHealState.consecutiveCircuitBreaks = 0; selfHealState.trialTerms = []; selfHealState.attemptCount = 0; selfHealState.turnState.active = false; selfHealState.turnState.handled = true; } else settleSelfHealTurn(getCtx(), "GENERATION_ENDED", failure || arg).catch(() => {}); };',
+    'const onGenEnded = function (arg, accepted, failure) { if (accepted === true) { selfHealState.turnState.awaitingSave = true; selfHealState.turnState.active = false; selfHealState.turnState.handled = true; } else settleSelfHealTurn(getCtx(), "GENERATION_ENDED", failure || arg).catch(() => {}); };\n    const onStorySaved = function (saved) { const ts = selfHealState.turnState; if (!ts.awaitingSave || !isRetryTurnCurrent(ts) || saved?.saveId !== ts.retryLease.saveId || saved?.turnId !== ts.retryLease.turnId) return; if (selfHealState.attemptCount > 0 && selfHealState.trialTerms.length > 0) commitTrialTermsToLexicon(selfHealState.trialTerms, "learned"); selfHealState.consecutiveCircuitBreaks = 0; selfHealState.trialTerms = []; selfHealState.attemptCount = 0; ts.awaitingSave = false; };',
   );
+  replaceOnce('    unbindPrev(tavern_events.GENERATION_ENDED, prevHandlers.onGenEnded);',
+    '    unbindPrev(tavern_events.GENERATION_ENDED, prevHandlers.onGenEnded);\n    unbindPrev(tavern_events.STORY_SAVED, prevHandlers.onStorySaved);');
+  replaceOnce('    if (tavern_events.GENERATION_ENDED) eventOn(tavern_events.GENERATION_ENDED, onGenEnded);',
+    '    if (tavern_events.GENERATION_ENDED) eventOn(tavern_events.GENERATION_ENDED, onGenEnded);\n    if (tavern_events.STORY_SAVED) eventOn(tavern_events.STORY_SAVED, onStorySaved);');
+  replaceOnce('hwEv.__huluhuluEventHandlers = { onPromptReady, onMessageReceived, onGenStopped, onGenEnded };',
+    'hwEv.__huluhuluEventHandlers = { onPromptReady, onMessageReceived, onGenStopped, onGenEnded, onStorySaved };');
+  // The original handler treats a long assistant message in chat as success. In this host
+  // that message can be the previous draft during regeneration, so success comes only from STORY_SAVED.
+  replaceOnce('      } else if (plain.length >= 280) {', '      } else if (false /* confirmed by STORY_SAVED */) {');
   // The scanner can outlive its generation. Keep its retry on the original save and turn.
   replaceOnce('  function scheduleSelfHealTrigger() {\n    setTimeout(() => {\n      if (selfHealState.turnState.userStopped || selfHealState.turnState.infraError) {\n        selfHealState.internalRetryPending = false;\n        return;\n      }\n      runSlash("/trigger").catch(() => {});\n    }, 180);\n  }',
     `  function isRetryTurnCurrent(ts) {
@@ -67,7 +76,7 @@ export function adaptHuluPreset(raw: string): string {
   replaceOnce('const ta = typeof document !== "undefined" ? document.getElementById("send_textarea") : null;',
     'const ta = getHostWin()?.document?.getElementById("player-input") || (typeof document !== "undefined" ? document.getElementById("send_textarea") : null);');
   replaceOnce('        await runSlash("/trigger");\n      }\n    } catch (_) {\n      oneShotRescuePending = false;',
-    '        await runSlash("/hulu-rescue");\n      }\n    } catch (_) {\n      oneShotRescuePending = false;');
+    '        await runSlash("/preset-retry-force");\n      }\n    } catch (_) {\n      oneShotRescuePending = false;');
   // A native <dialog> is in the browser top layer. Place the preset's own
   // settings overlay inside it so its buttons remain clickable.
   replaceOnce('hostDoc.body?.appendChild?.(overlay);',

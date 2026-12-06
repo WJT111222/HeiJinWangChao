@@ -3,7 +3,7 @@ import isEqual from 'lodash/isEqual';
 import { Dialog } from '../Dialog';
 import { resolveStoryPreset } from '../../presets/library';
 import type { LoadedPreset, PackageOverride, PresetDefinition } from '../../presets/package';
-import { loadPreset } from '../../presets/package';
+import { applyPresetOverrides } from '../../presets/package';
 import { scriptOrder } from '../../presets/scriptOrder';
 import { samplingFields } from '../../presets/peintureSettings';
 import { assistantView, readEditorOverride, storeEditorOverride } from '../../presets/tavern/hostState';
@@ -25,7 +25,7 @@ export default function HuluSettings({ definition, close }: { definition: Preset
   const [saving, setSaving] = useState(false);
   const rows = useSyncExternalStore(assistantView.subscribe, assistantView.snapshot);
   const dirty = !isEqual(edit, base ?? empty(definition));
-  const view = useMemo(() => preset ? loadPreset(preset.raw, definition, edit) : undefined, [preset, definition, edit]);
+  const view = useMemo(() => preset ? applyPresetOverrides(preset, edit) : undefined, [preset, edit]);
   const scripts = useMemo(() => view ? scriptOrder(view.scripts) : [], [view]);
   const sections = useMemo(() => {
     if (!view) return [];
@@ -61,7 +61,7 @@ export default function HuluSettings({ definition, close }: { definition: Preset
     if (!preset || saving) return;
     setSaving(true);
     try {
-      loadPreset(preset.raw, definition, edit);
+      applyPresetOverrides(preset, edit);
       const next = structuredClone(edit);
       const write = () => storeEditorOverride(definition.id, base, next);
       const reload = navigator.locks ? await navigator.locks.request('heijin.story-presets.mode', write) : write();

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { AiError } from '../services/ai/errors';
@@ -10,6 +10,9 @@ import { adaptHuluPreset } from '../presets/huluhulu/compat';
 import { builtInPresets, resolveStoryPreset } from '../presets/library';
 import { bindTavernPage, capturePresetRetryLease, enterTavernChat, invalidatePresetRetry, isPresetRetryLeaseCurrent, registerRuntimeSettings, runPresetAction, withTavernRequest, type StoryContext } from '../presets/tavern/hostState';
 import { StoryReading } from '../ui/game/StoryReadingView';
+import { applyPresetOverrides } from '../presets/package';
+import { game } from './fixtures/game';
+import { migrateSave } from '../services/storage/migrations';
 
 it('内置资源完整保留原预设的条目、顺序、正则和脚本', async () => {
   expect(createHash('sha256').update(source).digest('hex')).toBe(manifest.sourceSha256);
@@ -29,6 +32,34 @@ it('内置资源完整保留原预设的条目、顺序、正则和脚本', asyn
     .toEqual(original.prompt_order[0].order.map((row: { identifier: string }) => row.identifier));
 });
 
+it('编辑预设覆盖项时复用已解析资源，原件和其他条目保持不变', async () => {
+  const base = await resolveStoryPreset({ definition: manifest });
+  const entry = base.entries.find(item => item.identifier === 'slot-top');
+  expect(entry).toBeDefined();
+  const parse = vi.spyOn(JSON, 'parse');
+  try {
+    const edited = applyPresetOverrides(base, { version: manifest.version,
+      entries: { 'slot-top': { enabled: true, content: '玩家自定义缝合槽' } }, scripts: {} });
+    expect(parse).not.toHaveBeenCalled();
+    expect(edited.entries.find(item => item.identifier === 'slot-top')).toMatchObject({ content: '玩家自定义缝合槽', enabled: true });
+    expect(base.entries.find(item => item.identifier === 'slot-top')).toEqual(entry);
+    expect(edited.data).toBe(base.data);
+  } finally { parse.mockRestore(); }
+});
+
+it('V11 预设来源日志升级至 V12；旧版按未来版本保护而非严格字段损坏处理', () => {
+  const current = game();
+  current.revision = 1;
+  current.turnNumber = 1;
+  current.journal.push({ turnId: 'turn-a', revision: 1,
+    story: { turnKind: 'regular', narrative: '正文', summary: '摘要', variableGuide: [] },
+    relatedActorRefs: [], storyPresetId: manifest.id });
+  const legacy = { ...current, schemaVersion: 11 };
+  expect(migrateSave(legacy)).toMatchObject({ schemaVersion: 12, saveId: current.saveId,
+    journal: [{ storyPresetId: manifest.id }] });
+  expect(legacy.schemaVersion).toBe(11);
+});
+
 it('兼容脚本只替换宿主接口，缺失指定版本片段时拒绝静默迁移', () => {
   const original = JSON.parse(source);
   const adapted = JSON.parse(adaptHuluPreset(source));
@@ -36,6 +67,8 @@ it('兼容脚本只替换宿主接口，缺失指定版本片段时拒绝静默�
   const after = adapted.extensions.tavern_helper.scripts[0].content as string;
   expect(after).toContain('globalThis.huluhuluFetch');
   expect(after).toContain('globalThis.huluhuluPostprocess');
+  expect(after).toContain('confirmed by STORY_SAVED');
+  expect(after).toContain('const onStorySaved = function');
   expect(after).toContain('eventData.dryRun) { stripRoutingTags');
   expect(after).not.toBe(before);
   adapted.extensions.tavern_helper.scripts[0].content = before;
