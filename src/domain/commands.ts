@@ -9,7 +9,7 @@ import { applyHarem, applyHaremBackground } from './harem/apply';
 import type { SceneIntervention } from './events/narration';
 import { validateStageWrite } from './events/stages';
 import { z } from 'zod';
-import { AccountSchema, DebtRecordSchema, IncomeRecordSchema, OtherAssetSchema, PropertyAssetSchema, VehicleAssetSchema } from './economy/schema';
+import { AccountSchema, assetTables, AssetValuationSchema, DebtRecordSchema, IncomeRecordSchema, OtherAssetSchema, PropertyAssetSchema, VehicleAssetSchema } from './economy/schema';
 import { ActorRefSchema, CommandDataError, DataError, CountSchema, IdSchema, MoneySchema, TextSchema, GameTimeSchema, requireData } from './common';
 import { EquipmentSchema } from './protagonist/schema';
 import { OwnedItemInputSchema } from './items/schema';
@@ -38,6 +38,7 @@ export const DomainCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...base, type: z.literal('PurchaseOtherAsset'), account: AccountSchema, price: positiveMoney, asset: OtherAssetSchema }),
   // 原本持有、继承、受赠等不经本回合付款的资产登记；不改变余额。
   z.strictObject({ ...base, type: z.literal('AcquireAsset'), asset: z.discriminatedUnion('kind', [PropertyAssetSchema, VehicleAssetSchema, OtherAssetSchema]) }),
+  z.strictObject({ ...base, type: z.literal('UpdateAssetValuation'), table: z.enum(assetTables), assetId: IdSchema, valuation: AssetValuationSchema }),
   z.strictObject({ ...base, type: z.literal('TransferFunds'), from: AccountSchema, to: AccountSchema, amount: positiveMoney }),
   z.strictObject({ ...base, type: z.literal('ReceiveIncome'), income: IncomeRecordSchema.extend({ amount: positiveMoney, status: z.literal('received'), receivedAt: GameTimeSchema }) }),
   z.strictObject({ ...base, type: z.literal('Borrow'), account: AccountSchema, debt: DebtRecordSchema.extend({ principal: positiveMoney, outstanding: positiveMoney, status: z.literal('active') }) }),
@@ -144,6 +145,13 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       else if (c.asset.kind === 'vehicle') s.economy.vehicles[c.asset.id] = c.asset;
       else s.economy.otherAssets[c.asset.id] = c.asset;
       break;
+    case 'UpdateAssetValuation': {
+      const asset = s.economy[c.table][c.assetId];
+      requireData(asset, 'NOT_FOUND', '资产不存在');
+      ownedByProtagonist(s, asset.ownerRef);
+      Object.assign(asset, c.valuation);
+      break;
+    }
     case 'TransferFunds':
       requireData(c.from !== c.to, 'SAME_ACCOUNT', '内部转账需要两个不同账户');
       balance(s, c.from, -c.amount); balance(s, c.to, c.amount); break;

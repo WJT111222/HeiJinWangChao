@@ -2,7 +2,7 @@ import { promptManifest } from './manifest';
 import type { GameState } from '../domain/state';
 import type { TurnDraft } from '../domain/drafts';
 
-// 基础模块按职责选择。组织类型来自正式存档和已启用的上游建档候选。
+// 四类组织的建档规则在共享实体输出常驻。这里按存档和上游候选选择类型专属规则。
 export function selectVariableDomains(state: GameState, draft: TurnDraft, stage?: 'entities' | 'variables') {
   const reasons = new Map<string, string>();
   const add = (domain: string, reason: string) => reasons.set(domain, reason);

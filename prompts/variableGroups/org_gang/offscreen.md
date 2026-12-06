@@ -5,4 +5,4 @@
 
 共通校验：字段变更必须有已成立事实或已安排且到期的世界任务作为证据；实体ID稳定，禁止同一对象重复建档；未知项目保持未定；所有变化仅生成候选，由程序检查权限、原始版本和幂等性后提交。即使没有变化也允许输出空结果，不为凑字段而造事。
 
-遵守共享“势力组织当前状态”：仅有实质变化才UpdateOrganization；可更新本类territoryText/powerText/industries/internalStatus，必要的funds及共通管理层/明确NPC/稀疏组织关系。文字为主，不强制综合实力数字、不按固定周期随机增长。公开管理层姓名不自动建档；关系不决定玩家能否阅读档案。金额更新必须financialBasis，不能影响主角账户。
+遵守共享“势力组织当前状态”：主动核对有依据的变化，用UpdateOrganization及时记录；可更新本类territoryText/powerText/industries/internalStatus，必要的funds及共通管理层/明确NPC/稀疏组织关系。文字为主，不强制综合实力数字、不按固定周期随机增长。公开管理层姓名不自动建档；关系不决定玩家能否阅读档案。金额更新必须financialBasis，不能影响主角账户。
