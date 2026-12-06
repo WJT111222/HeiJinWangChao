@@ -27,8 +27,13 @@ describe.each(['world', 'variables'] as const)('%s 命令目录只合并重复�
   it('展开公共定义后与原内联目录逐字段一致（时间格式除外）', () => {
     const compact = commandCatalog(stage), inline = inlineCommandCatalog(stage);
     expect(resolveCatalogRefs(compact.schema)).toEqual(describeTimeFormats(inline.schema));
-    expect(compact.schema).toEqual(factorRepeatedSchemas(describeTimeFormats(inline.schema), stage === 'world')); // generated snapshot must be fresh
+    expect(compact.schema).toEqual(factorRepeatedSchemas(describeTimeFormats(inline.schema), true)); // generated snapshot must be fresh
     expect(withoutTimeNotes(describeTimeFormats(inline.schema))).toEqual(withoutTimeNotes(inline.schema));
+  });
+  it('根目录声明 draft-07，子命令不重复声明相同元模式', () => {
+    const schema = inlineCommandCatalog(stage).schema;
+    expect(schema.$schema).toBe('http://json-schema.org/draft-07/schema#');
+    expect(schema.oneOf.every(command => command.$schema === undefined)).toBe(true);
   });
   it('目录其余部分原样保留，只追加一条公共定义的阅读说明', () => {
     const { schema: _compact, rules: compactRules, ...compactRest } = commandCatalog(stage);
@@ -73,9 +78,6 @@ describe('合并与展开的工具行为', () => {
     expect(compactWorldCommandSchema({ properties })).toEqual({ properties: {
       ...properties, status: { enum: ['planned','active'] }, kind: { const:'npc' },
     } });
-    const world = inlineCommandCatalog('world').schema;
-    expect(world.$schema).toBe('http://json-schema.org/draft-07/schema#');
-    expect(world.oneOf.every(command => command.$schema === undefined)).toBe(true);
   });
   it('只抽取有明显收益的重复结构，展开后与原文相同', () => {
     const shared = { type: 'object', properties: { a: { type: 'string', minLength: 1, maxLength: 400 }, b: { type: 'string', minLength: 1, maxLength: 400 } }, required: ['a', 'b'], additionalProperties: false };
