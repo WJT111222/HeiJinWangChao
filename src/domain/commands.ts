@@ -14,6 +14,7 @@ import { ActorRefSchema, CommandDataError, DataError, CountSchema, IdSchema, Mon
 import { EquipmentSchema } from './protagonist/schema';
 import { OwnedItemInputSchema } from './items/schema';
 import { NpcCreationSchema, NpcSchema } from './npc/schema';
+import { fillBirthday, refreshBirthday } from './birthdays';
 import { FactionBindingSchema, FinancialBasisSchema, OrganizationChangesSchema, OrganizationSchema, ProtagonistOrgKnowledgeSchema, organizationChangeFields } from './organizations/schema';
 import { StoredWorldEventSchema, WorldTaskSchema, HistoryRecordSchema } from './events/schema';
 import { GameStateSchema } from './state';
@@ -171,10 +172,13 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       if (debt.outstanding === 0) debt.status = 'repaid';
       break;
     }
-    case 'CreateNpc':
+    case 'CreateNpc': {
+      const npc = NpcSchema.parse(c.npc.kind === 'special'
+        ? { ...c.npc, memories: [...c.npc.memories, ...(c.npc.longTermMemories ?? [])], longTermMemories: [] } : c.npc);
+      fillBirthday(npc, `${s.saveId}:${npc.identityKey}`, pendingSceneClock ? undefined : s.worldClock);
       // 仅重要成年女性可携带私密档案
-      if (c.npc.kind === 'special' && c.npc.privateProfile) {
-        requireData(c.npc.gender === 'female' && (c.npc.age === undefined || c.npc.age >= 18),
+      if (npc.kind === 'special' && npc.privateProfile) {
+        requireData(npc.gender === 'female' && (npc.age === undefined || npc.age >= 18),
           'NPC_KIND', '仅重要成年女性 NPC 可持有私密档案');
       }
       newEntity(s, c.npc.id);
@@ -183,8 +187,9 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
         || c.npc.aliases.includes(npc.name) || npc.aliases.some((alias) => c.npc.aliases.includes(alias))
         || (npc.id === s.initialCompanionId && npc.name === c.npc.name)),
         'AMBIGUOUS_NPC', '别名或初始同伴身份重叠，需先确认已有稳定 ID');
-      s.npc[c.npc.id] = NpcSchema.parse(c.npc.kind === 'special'
-        ? { ...c.npc, memories: [...c.npc.memories, ...(c.npc.longTermMemories ?? [])], longTermMemories: [] } : c.npc); break;
+      s.npc[npc.id] = npc;
+      break;
+    }
     case 'RecordPhoneMessage': recordPhone(s, c.npcId, c, turnId, pendingSceneClock); break;
     case 'SeedTopic': seedTopic(s,c,turnId); break;
     case 'PublishMoment': case 'LikeMoment': case 'CommentMoment':
@@ -213,9 +218,14 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       requireData(s.turnNumber > 0, 'OPENING_INITIALIZATION', '开局天气与环境须通过开局初始化写入');
       s[c.field] = c.value;
       break;
-    case 'SetWorldClock':
-      requireData(Date.parse(c.worldClock) >= Date.parse(s.worldClock), 'TIME_REVERSED', '游戏时间不可倒退');
-      s.worldClock = c.worldClock; break;
+    case 'SetWorldClock': {
+      const previousClock = s.worldClock;
+      requireData(Date.parse(c.worldClock) >= Date.parse(previousClock), 'TIME_REVERSED', '游戏时间不可倒退');
+      s.worldClock = c.worldClock;
+      refreshBirthday(s.protagonist, s.worldClock, previousClock);
+      for (const npc of Object.values(s.npc)) refreshBirthday(npc, s.worldClock, previousClock);
+      break;
+    }
     case 'SaveEvent': {
       const old = s.events[c.event.id];
       if (!old) newEntity(s, c.event.id);

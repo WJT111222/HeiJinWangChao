@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BirthDateSchema } from '../birthdays';
 import { IdSchema, IdsSchema, TextSchema, StringsSchema, GameTimeSchema } from '../common';
 import { NpcKnowledgeSchema, NpcMemorySchema } from '../memories/schema';
 
@@ -14,7 +15,7 @@ const PrivateProfileSchema = z.strictObject({
 
 const base = {
   id: IdSchema, identityKey: TextSchema, aliases: StringsSchema,
-  name: TextSchema, age: z.number().int().nonnegative().optional(),
+  name: TextSchema, age: z.number().int().nonnegative().optional(), birthDate: BirthDateSchema.optional(),
   gender: z.enum(['female', 'male', 'unknown']).optional(),
   addressing: z.strictObject({
     playerToNpc: TextSchema.optional(),

@@ -1,4 +1,5 @@
 import { hasPhoneContact } from '../../domain/npc/contacts';
+import { personAge } from '../../domain/birthdays';
 import { playerHousehold } from '../../domain/harem/projection';
 import type { GameState } from '../../domain/state';
 import { initialCompanionProfile, matchesCompanion } from '../../services/local/companionProfile';
@@ -68,8 +69,10 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
       affectedEntityRefs: [], createdAtGameTime: message.at,
     }))),
   ];
+  const clock = state.openingTimePending ? undefined : state.worldClock;
   const npc = Object.values(state.npc).map(person => ({
     ...person,
+    age: personAge(person, clock),
     isContact: state.contactNpcIds.includes(person.id),
     inPhoneContacts: hasPhoneContact(state, person.id),
     affinity: person.id === state.initialCompanionId && !person.affinityConfirmed ? null : person.affinity,

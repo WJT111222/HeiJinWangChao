@@ -10,6 +10,7 @@ import {
 } from './common';
 import { AccountSchema } from './economy/schema';
 import { ProtagonistSchema } from './protagonist/schema';
+import { CompleteBirthDateSchema, correctBirthday } from './birthdays';
 import { OrdinaryNpcSchema, SpecialProfileSchema, PromotionProfileSchema } from './npc/schema';
 import { NpcMemorySchema } from './memories/schema';
 import { ImportantItemSchema, OwnedItemInputSchema } from './items/schema';
@@ -29,7 +30,9 @@ const protagonistChanges = ProtagonistSchema.pick({
   publicStatus: true,
   legalStatus: true,
   skills: true,
-}).partial();
+  appearance: true,
+  personality: true,
+}).extend({ birthDate: CompleteBirthDateSchema }).partial();
 const npcChanges = OrdinaryNpcSchema.pick({
   name: true,
   aliases: true,
@@ -61,6 +64,12 @@ const npcChanges = OrdinaryNpcSchema.pick({
       firstExperienceText: z.string().optional(),
     }).optional(),
   });
+export const NpcProfileChangesSchema = OrdinaryNpcSchema.pick({
+  appearance: true, temperament: true, skills: true, birthDate: true,
+}).partial().refine((value) => Object.keys(value).length > 0, '没有变化字段');
+export const LocationChangesSchema = LocationSchema.pick({ name: true, description: true })
+  .extend({ parentId: IdSchema.nullable().optional() }).partial()
+  .refine((value) => Object.keys(value).length > 0, '没有变化字段');
 const itemChanges = ImportantItemSchema.pick({ description: true, referenceValue: true, itemDetails: true, category: true, questItem: true }).partial().extend({
   quantity: CountSchema.optional(),
   conditionText: z.string().optional(),
@@ -133,6 +142,8 @@ export const variableCommandSchemas = [
     conditionText: TextSchema,
   }),
   z.strictObject({...base,...version,type:z.literal('PromoteNpc'),npcId:IdSchema,identityKey:TextSchema,profile:PromotionProfileSchema.optional()}),
+  z.strictObject({ ...base, ...version, type: z.literal('UpdateNpcProfile'), npcId: IdSchema, changes: NpcProfileChangesSchema }),
+  z.strictObject({ ...base, ...version, type: z.literal('UpdateLocation'), locationId: IdSchema, changes: LocationChangesSchema }),
 ] as const;
 export const VariableCommandSchema = z.discriminatedUnion('type', variableCommandSchemas);
 export type VariableCommand = z.infer<typeof VariableCommandSchema>;
@@ -182,7 +193,9 @@ export function applyVariableCommand(
         state.protagonist.professionDescription = '';
         state.protagonist.professionLongTermImpact = '';
       }
-      Object.assign(state.protagonist, command.changes);
+      const { birthDate, ...changes } = command.changes;
+      if (birthDate) correctBirthday(state.protagonist, birthDate, state.worldClock);
+      Object.assign(state.protagonist, changes);
       break;
     }
     case 'PromoteNpc': {
@@ -269,6 +282,20 @@ export function applyVariableCommand(
       } else if (locationId !== undefined) npc.locationId = locationId;
       break;
     }
+    case 'UpdateNpcProfile': {
+      requireData(Object.hasOwn(state.npc, command.npcId), 'NOT_FOUND', 'NPC 不存在');
+      const npc = state.npc[command.npcId];
+      const { birthDate, ...changes } = command.changes;
+      if (birthDate) {
+        correctBirthday(npc, birthDate, state.worldClock);
+        const privateProfile = (npc.kind === 'special' ? npc.privateProfile : undefined)
+          ?? state.dormantNpcProfiles?.[npc.id]?.profile.privateProfile;
+        requireData(!privateProfile || npc.age === undefined || npc.age >= 18,
+          'NPC_KIND', '生日更正与该人物已有专属档案的年龄资格冲突');
+      }
+      Object.assign(npc, changes);
+      break;
+    }
     case 'RecordNpcMemory': {
       const npc = state.npc[command.npcId],
         memory = command.memory;
@@ -320,6 +347,15 @@ export function applyVariableCommand(
       newEntity(command.location.id);
       state.locations[command.location.id] = command.location;
       break;
+    case 'UpdateLocation': {
+      requireData(Object.hasOwn(state.locations, command.locationId), 'NOT_FOUND', '地点不存在');
+      const place = state.locations[command.locationId];
+      const { parentId, ...changes } = command.changes;
+      Object.assign(place, changes);
+      if (parentId === null) delete place.parentId;
+      else if (parentId !== undefined) place.parentId = parentId;
+      break;
+    }
     case 'SpendFunds':
       debit(command.account, command.amount);
       break;

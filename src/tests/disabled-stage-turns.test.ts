@@ -48,7 +48,7 @@ function setup(variable = false, world = false) {
   return { settings, config, vault };
 }
 async function seed(realOpening = false) {
-  const state = realOpening ? buildCreationState({ ...newCreation(), person: { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' }, profession: '教师' }, defaultSettings()) : worldState();
+  const state = realOpening ? buildCreationState({ ...newCreation(), person: { name: '林舟', age: '30', birthDate: { month: 6, day: 2 }, gender: '女性', appearance: '', personality: '' }, profession: '教师' }, defaultSettings()) : worldState();
   await repo.create(state);
   const draft = createTurnDraft(state.saveId, 0, 'opening', 'opening', '');
   await repo.saveDraft(draft, null); return { state, draft };
@@ -68,7 +68,9 @@ it('真实创角开局只请求Story，初始化唯一开局时钟并保存Journ
   expect(first.state.openingTimePending).toBeUndefined();
   expect(first.state.journal[0]).toMatchObject({ scene: { worldClock: '2015-06-01T08:00:00+08:00' }, story: { narrative: body } });
   expect(first.state.memories.short[0]).toMatchObject({ text: '观察行人。', sourceTurnIds: ['opening'] });
-  expect(first.state.protagonist).toEqual(state.protagonist); expect(first.state.economy).toEqual(state.economy);
+  expect(state.protagonist.birthDate).toEqual({ month: 6, day: 2 });
+  expect(first.state.protagonist).toEqual({ ...state.protagonist, birthDate: { year: 1984, month: 6, day: 2 } });
+  expect(first.state.economy).toEqual(state.economy);
   expect(first.draft.variables).toBeUndefined(); expect(first.draft.world).toBeUndefined();
   repo.close(); repo = await SaveRepository.open('disabled-stages', factory);
   expect((await repo.loadGame(state.saveId)).state).toEqual(first.state);

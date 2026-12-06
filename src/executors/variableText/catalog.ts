@@ -13,7 +13,7 @@ import { OwnedItemInputSchema } from '../../domain/items/schema';
 import { itemDetailFields, itemCategoryGroup } from '../../domain/items/details';
 import { EquipmentSchema } from '../../domain/protagonist/schema';
 import { LocationSchema, SaveShape } from '../../domain/state';
-import { variableCommandSchemas } from '../../domain/variableCommands';
+import { LocationChangesSchema, NpcProfileChangesSchema, variableCommandSchemas } from '../../domain/variableCommands';
 import { SceneDescriptionField, type DomainCommand } from '../../domain/commands';
 import type { VariableOperation } from '../../parsers/variableText';
 import { variableTextLimits } from '../../parsers/variableText';
@@ -63,6 +63,10 @@ const entries:Entry[] = [
     value:['healthText','emotionText'].includes(field)?textInputSchema:value.unwrap()})),
   {operation:'set',path:'worldClock',commandType:'SetWorldClock',value:GameTimeSchema},
   {operation:'set',path:'locations[id]',commandType:'CreateLocation',value:LocationSchema.omit({id:true})},
+  {operation:'set',path:'locations[id].state',commandType:'UpdateLocation',value:LocationChangesSchema},
+  ...Object.entries(NpcProfileChangesSchema.shape).map(([field,value]):Entry=>({
+    operation:'set',path:`npc[id].${field}`,commandType:'UpdateNpcProfile',value:value.unwrap(),
+  })),
   ...Object.entries(npcChanges).map(([field,value]):Entry=>({operation:'set',path:`npc[id].${field}`,commandType:'UpdateNpc',
     value:['healthText','relationshipText'].includes(field)?textInputSchema:value.unwrap()})),
   ...(['memories','knownInformation'] as const).map((field):Entry=>({operation:'push',path:`npc[id].${field}`,commandType:'RecordNpcMemory',value:memoryInputSchema})),
@@ -113,7 +117,7 @@ export function textVariableCatalog(mode: 'opening' | 'regular' = 'regular', pha
   return { protocol:'VARIABLE_TEXT_V1', currencyUnit:'CNY_FEN_INTEGER', limits:variableTextLimits,
     ...(phase !== 'entities' ? { organizationUpdateFields: organizationChangeFields,
     itemDetailsGuide: { categoryGroups: itemCategoryGroup, suggestedStringFields: itemDetailFields } } : {}),
-    entries:activeEntries.map(({value,...entry})=>({...entry,...(entry.operation==='delete'?{valueRequired:false}:{}),valueSchema:{...(value === HaremChangesSchema ? haremValueSchema : acquiredAssetSchemas.has(value) ? acquiredAssetSchema(acquiredAssetSchemas.get(value)!) : z.toJSONSchema(value,{target:'draft-7',unrepresentable:'any'})),...(entry.commandType==='SaveTask'?{anyOf:[{required:['dueAt']},{required:['completionCondition'],properties:{completionCondition:{type:'string',pattern:'\\S'}}}]}:{})}})),
+    entries:activeEntries.map(({value,...entry})=>({...entry,...(entry.operation==='delete'?{valueRequired:false}:{}),valueSchema:{...(value === HaremChangesSchema ? haremValueSchema : acquiredAssetSchemas.has(value) ? acquiredAssetSchema(acquiredAssetSchemas.get(value)!) : describeTimeFormats(z.toJSONSchema(value,{target:'draft-7',unrepresentable:'any'}))),...(entry.commandType==='SaveTask'?{anyOf:[{required:['dueAt']},{required:['completionCondition'],properties:{completionCondition:{type:'string',pattern:'\\S'}}}]}:{})}})),
     usageExamples: {
       ...(phase !== 'scene' ? {
       addressing: 'set npc[example-npc].addressing = {"npcToPlayer":"老大"}；根据本回合剧情更新适用方向。playerToNpc 是主角称呼该人物，npcToPlayer 是该人物称呼主角。省略的方向保持原值。',

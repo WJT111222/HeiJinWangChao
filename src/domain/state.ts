@@ -20,7 +20,7 @@ import { TimelineEntrySchema, StoredWorldEventSchema, StoredWorldTaskSchema, Ret
 import { eventById, validateEventLinks } from './events/lifecycle';
 import { MemoryStateSchema, npcKnowledgeKind } from './memories/schema';
 
-export const LocationSchema = z.strictObject({ id: IdSchema, name: TextSchema, parentId: IdSchema.optional() });
+export const LocationSchema = z.strictObject({ id: IdSchema, name: TextSchema, description: z.string().optional(), parentId: IdSchema.optional() });
 export const ordinaryGuideGroup = z.enum(['protagonist', 'npc', 'items', 'economy', 'organization']);
 export const storyGuideReferenceLimit = 12;
 export const storyGuideReferenceChars = 4000;
@@ -40,7 +40,7 @@ export const StorySchema = z.strictObject({
   })).min(1).max(storyGuideReferenceLimit).optional(),
   actionOptions: z.array(TextSchema).optional(),
 });
-export const currentSaveVersion = 13;
+export const currentSaveVersion = 14;
 export const SaveShape = {
   playMode: PlayModeSchema.optional(), system: SystemStateSchema.optional(),
   schemaVersion: z.literal(currentSaveVersion),

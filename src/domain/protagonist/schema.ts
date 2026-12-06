@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BirthDateSchema } from '../birthdays';
 import { IdSchema, TextSchema, StringsSchema, IdsSchema } from '../common';
 import { TalentIdSchema } from './talents';
 
@@ -12,7 +13,7 @@ export const EquipmentSchema = z.strictObject({
   currentVehicleAssetId: IdSchema.optional(),
 });
 export const ProtagonistSchema = z.strictObject({
-  id: IdSchema, name: TextSchema, age: z.number().int().nonnegative(),
+  id: IdSchema, name: TextSchema, age: z.number().int().nonnegative(), birthDate: BirthDateSchema.optional(),
   gender: TextSchema, appearance: z.string(), personality: z.string(),
   profession: TextSchema, professionDescription: z.string().optional(), professionLongTermImpact: z.string().optional(), background: z.string().optional(), skills: StringsSchema,
   talentId: TalentIdSchema.optional(),

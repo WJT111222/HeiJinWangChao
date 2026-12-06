@@ -5,13 +5,49 @@ import { ProfessionProfile } from '../components/ProfessionProfile';
 import { STORY_DIFFICULTIES, type StoryDifficulty } from '../settings/storyDifficulty';
 import { createSystemConfig } from '../../domain/systemFlow/templates';
 import { scaleKeys, scaleLabels } from '../../domain/openingScale';
-import { cities, creationCityName, creationStep, professionProfile, type Creation } from './model';
+import { cities, creationBirthday, creationCityName, creationStep, professionProfile, type Creation } from './model';
+import { BirthDateSchema, personAge } from '../../domain/birthdays';
+import type { BirthDate } from '../../domain/birthdays';
 import { CreationReviewCard } from './MobileCreation';
 
-export function CreationReview({ form, difficulty, mobile, onEdit }: {
+const months = Array.from({ length: 12 }, (_, index) => index + 1);
+
+function BirthdayFields({ value, pendingTime, onChange }: {
+  value: BirthDate; pendingTime?: boolean; onChange: (birthday: BirthDate) => void;
+}) {
+  const daysInMonth = (year: number | undefined, month: number) => {
+    const date = new Date(0);
+    date.setUTCFullYear(year ?? 2000, month, 0);
+    return date.getUTCDate();
+  };
+  function edit(year: number | undefined, month: number, day: number) {
+    if (year !== undefined && (!Number.isInteger(year) || year < 1 || year > 9999)) return;
+    const next = BirthDateSchema.safeParse({ year, month, day: Math.min(day, daysInMonth(year, month)) });
+    if (next.success) onChange(next.data);
+  }
+  return <>
+    <div className="creation-birthday">
+      <label>年<input type="number" inputMode="numeric" min={1} max={9999} aria-label="出生年份"
+        placeholder="待确定" value={value.year ?? ''} onChange={e => edit(e.target.value ? e.target.valueAsNumber : undefined, value.month, value.day)} /></label>
+      <label>月<select aria-label="出生月份" value={value.month} onChange={e => edit(value.year, Number(e.target.value), value.day)}>
+        {months.map(month => <option key={month} value={month}>{month}</option>)}
+      </select></label>
+      <label>日<select aria-label="出生日期" value={value.day} onChange={e => edit(value.year, value.month, Number(e.target.value))}>
+        {Array.from({ length: daysInMonth(value.year, value.month) }, (_, day) => <option key={day + 1} value={day + 1}>{day + 1}</option>)}
+      </select></label>
+    </div>
+    {pendingTime && value.year === undefined && <small className="muted">出生年份会在开局时间确定后按填写的年龄推算。</small>}
+  </>;
+}
+
+export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayChange }: {
   form: Creation; difficulty: StoryDifficulty; mobile: boolean; onEdit: (step: number) => void;
+  onBirthdayChange: (birthday: BirthDate) => void;
 }) {
   const profile = professionProfile(form);
+  const birthday = creationBirthday(form);
+  const age = birthday && !form.openingTimePending
+    ? personAge({ birthDate: birthday }, form.worldClock) ?? form.person.age : form.person.age;
   const config = form.systemConfig;
   const cityIntro = form.city === 'custom' ? form.cityIntro?.trim() : cities.find(city => city.id === form.city)?.description;
   const scale = scaleKeys.filter(key => form.initialScale?.[key] !== undefined)
@@ -42,7 +78,8 @@ export function CreationReview({ form, difficulty, mobile, onEdit }: {
     </dl>)}
     {card(creationStep.protagonist, '主角', <dl>
         <Detail label="姓名">{form.person.name}</Detail>
-        <Detail label="年龄">{form.person.age}</Detail>
+        <Detail label="年龄">{age}</Detail>
+        {birthday && <Detail label="生日"><BirthdayFields value={birthday} pendingTime={form.openingTimePending} onChange={onBirthdayChange} /></Detail>}
         <Detail label="性别">{form.person.gender}</Detail>
         <Detail label="外貌">{form.person.appearance}</Detail>
         <Detail label="性格">{form.person.personality}</Detail>

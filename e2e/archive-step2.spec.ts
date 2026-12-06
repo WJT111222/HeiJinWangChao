@@ -30,8 +30,8 @@ async function readonly(page:Page){let calls=0;const errors:string[]=[];await pa
  await seed(page);const verify=await readonly(page),before=await rosterGame(page),desktop=info.project.name==='desktop';
  await page.getByLabel('你的行动',{exact:true}).fill('保持原行动输入');await openProfile(page);let dialog=page.getByRole('dialog',{name:'人物档案',exact:true});
  await expect(dialog).toHaveJSProperty('tagName',desktop?'SECTION':'DIALOG');
- const labels=await dialog.locator('.profile-details dt').allTextContents();expect(labels.filter(x=>x!=='候选时间')).toEqual(expect.arrayContaining(['姓名','年龄','性别','职业','外貌','性格','背景','当前时间','地点','天气','环境','身体','情绪','社会状态','法律状态']));
- expect(labels).toHaveLength(desktop?15:16);await expect(dialog.getByRole('region',{name:'职业档案',exact:true})).toContainText(before.state.protagonist.professionDescription!);
+ const labels=await dialog.locator('.profile-details dt').allTextContents();expect(labels.filter(x=>x!=='候选时间')).toEqual(expect.arrayContaining(['姓名','年龄','生日','性别','职业','外貌','性格','背景','当前时间','地点','天气','环境','身体','情绪','社会状态','法律状态']));
+ expect(labels).toHaveLength(desktop?16:17);await expect(dialog.getByRole('region',{name:'职业档案',exact:true})).toContainText(before.state.protagonist.professionDescription!);
  await expect(dialog.getByRole('region',{name:'职业档案',exact:true})).toContainText(before.state.protagonist.professionLongTermImpact!);
  expect(await dialog.getByRole('heading',{name:'当前穿戴与装备',exact:true}).locator('xpath=following-sibling::dl[1]').locator('dt').allTextContents()).toEqual(['上衣','下装','鞋子','饰品','主武器','副武器','载具']);
  const sizes=desktop?[{width:1440,height:900},{width:1280,height:800},{width:1920,height:1080},{width:1100,height:800}]:[{width:390,height:844}];
@@ -96,7 +96,7 @@ async function readonly(page:Page){let calls=0;const errors:string[]=[];await pa
  expect(await rosterGame(page)).toEqual(before);verify();
 });
 
- test('正式待确认开局：16字段含真实候选时间，当前时间保持待确认',async({page},info)=>{
+ test('正式待确认开局：17字段含真实候选时间，当前时间保持待确认',async({page},info)=>{
  await seedRoster(page);const verify=await readonly(page);
  await page.evaluate(async()=>{
   const paths=['/src/ui/creation/model.ts','/src/ui/settings/model.ts','/src/domain/drafts.ts','/src/domain/openingTime.ts'];const [{newCreation,buildCreationState},{defaultSettings},{createTurnDraft,rerollStory},{openingTimeSelection}]=await Promise.all(paths.map(p=>import(p)));
@@ -105,7 +105,7 @@ async function readonly(page:Page){let calls=0;const errors:string[]=[];await pa
   const draft=rerollStory(createTurnDraft(state.saveId,state.revision,'profile-opening','opening',''),{turnKind:'opening',narrative:anchor+'主角开始新的一天。',summary:'开始新一天。',variableGuide:[{group:'time',subjectHint:'time:opening',observedFact:JSON.stringify(time),textEvidence:anchor}]});
   if(!openingTimeSelection(state,draft))throw new Error('invalid fixture opening time');
   await new Promise<void>((resolve,reject)=>{const q=indexedDB.open('heijinwangchao');q.onsuccess=()=>{const db=q.result,t=db.transaction(['saves','drafts'],'readwrite');t.objectStore('saves').put(state);t.objectStore('drafts').put(draft);t.oncomplete=()=>{db.close();resolve();};t.onabort=()=>reject(t.error);};});
- });await page.reload();await expect(page.locator('.game-layout')).toBeVisible();const before=await rosterGame(page);await openProfile(page);const dialog=page.getByRole('dialog',{name:'人物档案',exact:true});await expect(dialog.locator('.profile-details dt')).toHaveCount(16);await expect(dialog).toContainText('开局时间待确认');await expect(dialog).toContainText('2026/10/18 08:01（未正式结算）');await expect(dialog).not.toContainText('0001/');
+ });await page.reload();await expect(page.locator('.game-layout')).toBeVisible();const before=await rosterGame(page);await openProfile(page);const dialog=page.getByRole('dialog',{name:'人物档案',exact:true});await expect(dialog.locator('.profile-details dt')).toHaveCount(17);await expect(dialog).toContainText('开局时间待确认');await expect(dialog).toContainText('2026/10/18 08:01（未正式结算）');await expect(dialog).not.toContainText('0001/');
  if(info.project.name==='desktop')await page.screenshot({animations:'disabled',path:'docs/desktop-archive-step2/screenshots/profile-candidate.png'});expect(await rosterGame(page)).toEqual(before);verify();
 });
 

@@ -1,5 +1,7 @@
 import type { GameState } from '../../domain/state';
 import { chinaCalendar } from '../../domain/openingTime';
+import { daysUntilBirthday } from '../../domain/birthdays';
+import { hasPhoneContact } from '../../domain/npc/contacts';
 import { activeMembers } from '../../domain/harem/schema';
 import { factionView } from '../panels/factionView';
 import { money } from '../panels/playerView';
@@ -43,6 +45,25 @@ export function upcomingLoans(state: GameState) {
       ];
     })
     .sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt) || a.debt.id.localeCompare(b.debt.id));
+}
+
+export function contactBirthdayReminders(state: GameState, instance: string | null = null) {
+  if (state.openingTimePending) return [];
+  const { year, month, day } = chinaCalendar(state.worldClock);
+  return Object.values(state.npc).flatMap(person => {
+    if (!person.birthDate || !hasPhoneContact(state, person.id)) return [];
+    const days = daysUntilBirthday(person.birthDate, state.worldClock);
+    if (days !== 0 && days !== 1) return [];
+    return [{
+      npcId: person.id,
+      title: `${person.name} · ${days ? '明天生日' : '今天生日'}`,
+      date: `${person.birthDate.month}月${person.birthDate.day}日`,
+      days,
+      // 今天与前一天分别计一次未读，回合推进与多标签刷新不重复计数。
+      key: 'birthday:' + JSON.stringify([state.saveId, state.createdAt, instance, person.id, year, month, day,
+        person.birthDate.month, person.birthDate.day]),
+    }];
+  }).sort((a, b) => a.days - b.days || a.npcId.localeCompare(b.npcId));
 }
 
 export function contactGroups(view: PlayerView) {

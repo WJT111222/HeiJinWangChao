@@ -124,7 +124,7 @@ test('真实触屏：长内容原生滚动不误关闭，内容顶部下拉不�
 test('沉浸长正文与台词：全文可读，滚动位置保留，状态入口交接',async({page})=>{
  await seedWorkflow(page,'ready',true);const before=await nightSealStored(page),reader=page.getByTestId('story-reader');
  await expect(reader.locator('.story-narration')).toHaveCount(90);await expect(reader.locator('.story-speaker')).toHaveText(['林遥','友人']);await reader.evaluate(e=>{e.scrollTop=1200;});await page.screenshot({path:`${shots}/react-long-reader-390.png`});
- await page.locator('.mobile-city-pill').click();const status=page.getByRole('dialog',{name:'此时此地'});await status.getByRole('button',{name:'人物档案',exact:true}).click();const profile=page.getByRole('dialog',{name:'人物档案',exact:true});await expect(profile.locator('.profile-details>.detail')).toHaveCount(16);await page.keyboard.press('Escape');await expect(page.locator('[data-mobile-tab=hero]')).toBeFocused();expect(await reader.evaluate(e=>e.scrollTop)).toBe(1200);
+ await page.locator('.mobile-city-pill').click();const status=page.getByRole('dialog',{name:'此时此地'});await status.getByRole('button',{name:'人物档案',exact:true}).click();const profile=page.getByRole('dialog',{name:'人物档案',exact:true});await expect(profile.locator('.profile-details>.detail')).toHaveCount(17);await page.keyboard.press('Escape');await expect(page.locator('[data-mobile-tab=hero]')).toBeFocused();expect(await reader.evaluate(e=>e.scrollTop)).toBe(1200);
  await reader.evaluate(e=>{e.scrollTop=e.scrollHeight;});await expect(reader.locator('.story-speaker').last()).toBeInViewport();await page.screenshot({path:`${shots}/react-dialogue-390.png`});expect(await nightSealStored(page)).toEqual(before);await noOverflow(page);
 });
 

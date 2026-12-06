@@ -2,7 +2,8 @@
 普通更新：只记录本回合现场变化，首次出现的重要NPC仍可新建，不重建已有档案。
 
 现场主角只更新已有档案，不创建第二个主角。支持set protagonist.healthText、emotionText、locationId、profession、professionDescription、professionLongTermImpact、publicStatus、legalStatus为字符串，skills为字符串数组（整体替换合法技能列表，保留既有能力，不因普通行为自动升级）。不添加力量/智力/经验值。
-地点先set locations[id]={name,parentId?}，再set protagonist.locationId。父级必须存在且无环，主角移动需分别处理同行和留守NPC。穿戴用set protagonist.currentWear完整Equipment，仅引用真实归主角的物品/载具。
+已知的长期外貌与性格变化当回合记录；明确证实生日更正时改 birthDate，年龄由时钟推算。
+地点先set locations[id]={name,description?,parentId?}，再set protagonist.locationId。父级必须存在且无环，主角移动需分别处理同行和留守NPC。穿戴用set protagonist.currentWear完整Equipment，仅引用真实归主角的物品/载具。
 示例：
 <命令>
 set protagonist.healthText = "手掌轻微擦伤"

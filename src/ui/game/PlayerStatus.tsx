@@ -1,3 +1,4 @@
+import { personAge } from '../../domain/birthdays';
 import { ImageAvatar } from '../images/ImageGallery';
 import type { GameState } from '../../domain/state';
 import { dateTime, money } from '../panels/playerView';
@@ -16,6 +17,7 @@ export function PlayerStatus({ state, equipment, onProfile, onEconomy, activePan
   activePanel?: string; systemEntry?: ReactNode;
 }) {
   const hero = state.protagonist;
+  const age = personAge(hero, state.openingTimePending ? undefined : state.worldClock);
   const clock = state.openingTimePending ? '开局时间待确认' : dateTime(state.worldClock);
   const place = state.locations[hero.locationId]?.name || '地点未确认';
   return <aside className="player-status" aria-label="主角信息">
@@ -24,7 +26,7 @@ export function PlayerStatus({ state, equipment, onProfile, onEconomy, activePan
       <span className="status-seal"><ImageAvatar kind="player" id={hero.id}>{Array.from(hero.name)[0] || '人'}</ImageAvatar></span>
       <div>
         <h2 title={hero.name}>{hero.name}</h2>
-        <p className="status-demographics" title={`${hero.age} 岁 · ${hero.gender} · ${hero.profession || '职业未确认'}`}>{hero.age} 岁 · {hero.gender} · {hero.profession || '职业未确认'}</p>
+        <p className="status-demographics" title={`${age} 岁 · ${hero.gender} · ${hero.profession || '职业未确认'}`}>{age} 岁 · {hero.gender} · {hero.profession || '职业未确认'}</p>
         <SceneDetails weatherText={state.weatherText} environmentText={state.environmentText} compactLabel={`${clock} · ${place}`} />
       </div>
     </div>

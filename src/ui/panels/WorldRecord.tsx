@@ -25,7 +25,7 @@ const labels: Record<string, string> = {
   acquiredAt: '取得时间', source: '来源', sourceMemoryIds: '原始记忆来源', npcId: '人物 ID',
   knowledgeKind: '认知类型', sourceVisibility: '原始角色知晓标记', createdAtGameTime: '记录游戏时间',
   retiredAt: '清理时间', publication: '历史归档记录', detail: '保留成果', resolution: '任务结果', handoff: '成果交接',
-  identity: '身份', age: '年龄', aliases: '别名', appearance: '外貌', temperament: '性格', skills: '能力与技能',
+  identity: '身份', age: '年龄', birthDate: '生日', year: '年', month: '月', day: '日', aliases: '别名', appearance: '外貌', temperament: '性格', skills: '能力与技能',
   background: '个人背景', detailedBackground: '详细经历', onScene: '是否在场', affinity: '已存好感值',
   affinityConfirmed: '好感是否确认', relationshipText: '关系描述', healthText: '身体状态', lastInteractionAt: '最近互动时间',
   activeGoals: '个人目标', habits: '习惯', offscreenTaskIds: '场外任务', isContact: '已登记联系人',

@@ -520,7 +520,8 @@ export function CreationWizard({
           {form.step === creationStep.confirm && (
             <>
               {mobile&&<FullCreationTicket form={form} stub={<div className={`creation-ticket-stub ${tear.torn?'torn':''}`} {...tear.handlers} style={tear.drag?{transform:`translateY(${tear.drag*.6}px) rotate(${-tear.drag/12}deg)`}:undefined} aria-disabled={busy}><span>确认并创建存档<small>↓ 按住票根往下撕 · 生成可能产生费用</small></span><i aria-hidden="true"/></div>}/>}
-              <CreationReview form={form} difficulty={difficulty} mobile={mobile} onEdit={step => move(step, true)} />
+              <CreationReview form={form} difficulty={difficulty} mobile={mobile} onEdit={step => move(step, true)}
+                onBirthdayChange={birthDate => change({ person: { ...form.person, birthDate } })} />
               <section aria-label="开局准备">
                 <h3>开局准备</h3>
                 <p>{form.openingTimePending ? '开局时间待确认' : `初始游戏时间：${dateTime(form.worldClock)}`}</p>

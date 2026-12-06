@@ -4,6 +4,8 @@ import { createSystemConfig, initializeSystem } from '../../domain/systemFlow/te
 import { OpeningScaleSchema } from '../../domain/openingScale';
 import { z } from 'zod';
 import { pendingOpeningClock } from '../../domain/openingTime';
+import { BirthDateSchema, birthdayForAge, fillBirthday, withBirthYear } from '../../domain/birthdays';
+import type { BirthDate } from '../../domain/birthdays';
 import { IdSchema, GameTimeSchema, requireData, DataError } from '../../domain/common';
 import { createGameState, GameStateSchema } from '../../domain/state';
 import { SpecialNpcSchema } from '../../domain/npc/schema';
@@ -32,6 +34,7 @@ export type CustomCityChoice = z.infer<typeof CustomCityChoiceSchema>;
 const PersonFormSchema = z.strictObject({
   name: z.string(),
   age: z.string(),
+  birthDate: BirthDateSchema.optional(),
   gender: z.string(),
   appearance: z.string(),
   personality: z.string(),
@@ -187,6 +190,30 @@ function age(value: string) {
   );
   return Number(value);
 }
+function authoredBirthday(text: string): BirthDate | undefined {
+  const date = String.raw`(?<!\d)(?:(\d{1,4})\s*(?:年|[-/])\s*)?(\d{1,2})\s*(?:月|[-/])\s*(\d{1,2})(?!\d)(?:日)?`;
+  const statements = new RegExp(String.raw`(?:(?:生日|出生日期)\s*(?:是|为|[：:])?\s*|出生(?:于|在)\s*|生于\s*)(?:公历\s*)?${date}|${date}\s*出生`, 'gu');
+  const found = new Map<string, BirthDate>();
+  for (const entry of text.matchAll(statements)) {
+    if (/农历\s*$/u.test(text.slice(0, entry.index))) continue;
+    const year = entry[1] ?? entry[4], month = entry[2] ?? entry[5], day = entry[3] ?? entry[6];
+    const parsed = BirthDateSchema.safeParse({ ...(year ? { year: Number(year) } : {}), month: Number(month), day: Number(day) });
+    if (parsed.success) found.set(JSON.stringify(parsed.data), parsed.data);
+  }
+  const dates = [...found.values()];
+  const first = dates.find(date => date.year !== undefined) ?? dates[0];
+  if (first && dates.every(date => date.month === first.month && date.day === first.day
+    && (date.year === undefined || date.year === first.year))) return first;
+}
+export function creationBirthday(form: Creation) {
+  const date = form.person.birthDate ?? authoredBirthday(form.background);
+  const clock = form.openingTimePending ? undefined : form.worldClock;
+  const years = Number(form.person.age);
+  const knownAge = /^\d+$/.test(form.person.age.trim()) && Number.isSafeInteger(years) ? years : undefined;
+  if (date) return withBirthYear(date, knownAge, clock);
+  if (knownAge !== undefined) return birthdayForAge(`${form.saveId}:protagonist`, knownAge, clock);
+}
+
 export function validateStep(form: Creation, step = form.step) {
   if (step === creationStep.protagonist) {
     requireData(
@@ -241,13 +268,21 @@ export const creationCityName = (form: Pick<Creation, 'city' | 'customCity'>) =>
 export function buildCreationState(form: Creation, settings: Settings) {
   validateCreation(form);
   const city = creationCityChoice(form);
-  const companion = form.hasCompanion
-    ? SpecialNpcSchema.parse({
+  const clock = form.openingTimePending ? undefined : form.worldClock;
+  const protagonistBirthday = { age: age(form.person.age), birthDate: creationBirthday(form) };
+  fillBirthday(protagonistBirthday, `${form.saveId}:protagonist`, clock);
+  let companion;
+  if (form.hasCompanion) {
+    const identityKey = `${form.saveId}:initial-companion`;
+    const birthday = { age: form.companion.age.trim() ? age(form.companion.age) : undefined,
+      birthDate: authoredBirthday(form.companion.background) };
+    fillBirthday(birthday, identityKey, clock);
+    companion = SpecialNpcSchema.parse({
         id: 'companion',
-        identityKey: `${form.saveId}:initial-companion`,
+        identityKey,
         kind: 'special',
         name: form.companion.name,
-        age: form.companion.age.trim() ? age(form.companion.age) : undefined,
+        ...birthday,
         identity: form.companion.identity,
         appearance: form.companion.appearance,
         temperament: form.companion.personality,
@@ -264,8 +299,8 @@ export function buildCreationState(form: Creation, settings: Settings) {
         habits: [],
         longTermMemories: [],
         offscreenTaskIds: [],
-      })
-    : undefined;
+    });
+  }
   const state = createGameState({
     saveId: form.saveId,
     title: `${form.person.name.trim()} · ${city.name}`,
@@ -275,7 +310,7 @@ export function buildCreationState(form: Creation, settings: Settings) {
     protagonist: {
       id: 'protagonist',
       name: form.person.name,
-      age: age(form.person.age),
+      ...protagonistBirthday,
       gender: form.person.gender,
       appearance: form.person.appearance,
       personality: form.person.personality,

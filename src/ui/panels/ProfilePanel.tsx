@@ -1,6 +1,7 @@
 import { ImageAvatar, ImageEntry, Portraits } from '../images/ImageGallery';
 import type { GameState } from '../../domain/state';
 import { openingCityIdentity } from '../../domain/openingCity';
+import { formatBirthDate, personAge } from '../../domain/birthdays';
 import { Detail } from '../Dialog';
 import { ProfessionProfile } from '../components/ProfessionProfile';
 import { TalentProfile } from '../components/TalentProfile';
@@ -14,7 +15,8 @@ export function ProfilePanel({ state, equipment, candidateTime, onEconomy, onNpc
 }) {
   const hero = state.protagonist;
   const place = locationText(state.locations, hero.locationId);
-  const basics = { 姓名: hero.name, 年龄: hero.age, 性别: hero.gender, 职业: hero.profession,
+  const age = personAge(hero, state.openingTimePending ? undefined : state.worldClock);
+  const basics = { 姓名: hero.name, 年龄: age, 生日: hero.birthDate && formatBirthDate(hero.birthDate), 性别: hero.gender, 职业: hero.profession,
     外貌: hero.appearance, 性格: hero.personality, 背景: hero.background };
   const conditions = [
     ['身体', hero.healthText || '待开局确认', 'body'],
@@ -25,7 +27,7 @@ export function ProfilePanel({ state, equipment, candidateTime, onEconomy, onNpc
   return <div className="pf">
     <section className="pf-id">
       <div className="pf-photo"><ImageAvatar kind="player" id={hero.id}>{Array.from(hero.name)[0]}</ImageAvatar></div>
-      <div className="pf-name"><h3>{hero.name}</h3><p className="line">{hero.age} 岁 · {hero.gender} · {hero.profession}</p>
+      <div className="pf-name"><h3>{hero.name}</h3><p className="line">{age} 岁 · {hero.gender} · {hero.profession}</p>
         <p className="no">PROTAGONIST · {place.city || '城市未确认'} · 第 {state.turnNumber} 回合 · {state.playMode?.kind === 'adventure' ? '冒险模式' : '探索模式'}</p></div>
       <span className="pf-stamp" aria-hidden="true">主角</span>
       <div className="pf-entry profile-entrypoints">

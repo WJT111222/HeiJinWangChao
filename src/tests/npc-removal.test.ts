@@ -247,7 +247,7 @@ it('V12 在用和休眠长期记忆迁入统一层，删除后保留有效总结
   const raw = { ...state, schemaVersion: 12 };
   const original = structuredClone(raw);
   const migrated = migrateSave(raw);
-  expect(migrated.schemaVersion).toBe(13);
+  expect(migrated.schemaVersion).toBe(14);
   expect(raw).toEqual(original);
   const deleted = removeListEntry(migrated, target);
   expect(deleted.npc.core.memories.map(memory => memory.affectedEntityRefs)).toEqual([[{ kind: 'npc', id: 'core' }]]);
@@ -259,7 +259,7 @@ it('V12 在用和休眠长期记忆迁入统一层，删除后保留有效总结
 });
 
 
-it('V12 备份迁移可回读，V13 删除档导出后可恢复归档和已取消任务', async () => {
+it('V12 备份迁移可回读，V14 删除档导出后可恢复归档和已取消任务', async () => {
   const old = npcRemovalGame();
   const raw = { ...old, schemaVersion: 12 };
   const repo = await SaveRepository.open('npc-version-roundtrip', new IDBFactory());
