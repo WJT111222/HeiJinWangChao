@@ -10,7 +10,7 @@ import { StoryStage, storyError } from '../workflows/storyStage';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { AiClient } from '../services/ai/client';
 import { readFailureDiagnostic, type FailureDiagnostic } from '../services/ai/failureDiagnostic';
-import { deepSeekUntagged, recoveryActions, recoveryNarrative, recoveryTail } from './fixtures/storyRecovery';
+import { deepSeekUntagged, missingNarrativeOpenOutput, recoveryActions, recoveryNarrative, recoveryTail } from './fixtures/storyRecovery';
 import { playerUnclosedReply } from './fixtures/storyUnclosedPlayerReply';
 import { runStageRequest } from '../services/ai/runtime';
 import * as runtime from '../services/ai/runtime';
@@ -310,7 +310,16 @@ describe('正文封套按原始渠道的结束方式恢复', () => {
     expect(output.result).toMatchObject({ narrative: recoveryNarrative });
     expect(stageResponses.getSnapshot()[0]).toMatchObject({ status: 'validated', text: deepSeekUntagged });
   });
-  it.each([['段间缺闭合', middle], ['玩家四块未闭合', playerUnclosedReply]])('length 时%s仍走截断路径', async (_shape, raw) => {
+  it.each([channels[4], channels[0]])('$label 正文仅有结尾标签时恢复，并保留原始回复', async ({ protocol, response, evidence, stream }) => {
+    const output = await request(protocol, response(missingNarrativeOpenOutput), evidence, stream);
+    expect(output.result).toMatchObject({ narrative: recoveryNarrative, actionOptions: recoveryActions });
+    expect(stageResponses.getSnapshot()[0]).toMatchObject({
+      status: 'validated', text: missingNarrativeOpenOutput,
+      diagnostics: { storyFormatting: { storyEnvelope: ['missing_open_tag'], recovery: { succeeded: true } } },
+    });
+  });
+  it.each([['段间缺闭合', middle], ['玩家四块未闭合', playerUnclosedReply],
+    ['正文仅有结尾标签', missingNarrativeOpenOutput]])('length 时%s仍走截断路径', async (_shape, raw) => {
     await expect(request('openai', sse(openai(raw, 'length') + 'data: [DONE]\n\n'), { finishReason: 'length' })).rejects.toMatchObject({ code: 'output_limit' });
     expect(stageResponses.getSnapshot()[0].diagnostics?.storyFormatting?.recovery?.succeeded).not.toBe(true);
   });

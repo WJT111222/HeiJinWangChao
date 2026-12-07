@@ -35,7 +35,7 @@ export const storyTags = ['thinking', '正文', '短期记忆', '变量规划', 
 export type StoryTag = typeof storyTags[number];
 export const storyEnvelopeTreatments = [
   'unclosed_blocks', 'untagged_preface', 'tag_whitespace', 'fullwidth_brackets', 'thinking_case',
-  'code_fence', 'missing_body_delimiters', 'identical_blocks', 'partial_closing_tag',
+  'code_fence', 'missing_body_delimiters', 'missing_open_tag', 'identical_blocks', 'partial_closing_tag',
 ] as const;
 export type StoryEnvelopeTreatment = typeof storyEnvelopeTreatments[number];
 const issues = ['invalid_type', 'invalid_value', 'too_small', 'unrecognized_keys', 'invalid_format', 'constraint'] as const;
