@@ -16,7 +16,10 @@ import { deepSeekUntagged, recoveryNarrative, recoverySummary, recoveryGuide, re
 import { stageResponses } from '../services/ai/stageResponses';
 import { builtInPresets } from '../presets/library';
 import { enableNativeDelivery, savePresetSettings } from '../presets/settings';
-import { tavernEvents } from '../presets/tavern/events';
+import { tavernEvents, tavernTools } from '../presets/tavern/events';
+import { installTavernFetch } from '../presets/tavern/fetch';
+import { nativeOutputTool } from '../presets/nativeDelivery';
+import { LITERARY_FINISH_QUIET_MS } from '../presets/tavern/upstream';
 
 const narrative = '【旁白】街边的公交车缓缓驶过。\n\n你看着窗外的路灯，没有作出决定。';
 function output(body = narrative, actions = true) {
@@ -700,6 +703,72 @@ it('兼容预设保留真实 length 断点；主动 continue 及完整 length �
     expect(types).toEqual(['normal','continue']);
     expect(fetcher).toHaveBeenCalledTimes(2);
   } finally { hook.stop(); vi.unstubAllGlobals(); }
+});
+
+it.each(['done', 'eof', 'quiet', 'output-limit', 'done-cut', 'eof-cut', 'timeout-cut'] as const)(
+  '文学工具内的截断正文保留草稿并可续写 (%s)', async boundary => {
+  const values = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) });
+  installTavernFetch();
+  const dispatch = globalThis.fetch;
+  const started = deferred<void>();
+  const name = nativeOutputTool;
+  tavernTools.register({ name, description: '模拟正文载体', parameters: {
+    type: 'object', properties: { content: { type: 'string' } }, required: ['content'],
+  } });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const normalized = await dispatch(input, init);
+    const text = await normalized.text();
+    const restored = text.split('\n').filter(line => line.startsWith('data: {')).map(line => {
+      const frame = JSON.parse(line.slice(6)).choices?.[0]?.delta;
+      return frame?.tool_calls ? JSON.parse(frame.tool_calls[0].function.arguments).content : frame?.content ?? '';
+    }).join('');
+    return Response.json({ choices: [{ message: { content: restored }, finish_reason: 'stop' }] });
+  });
+  try {
+    const timeout = boundary === 'timeout-cut';
+    const cutArguments = boundary.endsWith('-cut');
+    if (boundary === 'quiet' || timeout) vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    savePresetSettings({ enabled: true, selected: 'peinture-1118', packages: {} });
+    const input = setup();
+    input.settings.runtime.streamStory = true;
+    if (timeout) input.settings.runtime.streamIdleSeconds = 1;
+    const complete = output(), cut = complete.indexOf(narrative) + 10;
+    const prefix = complete.slice(0, cut);
+    const fullArgs = JSON.stringify({ content: prefix });
+    const args = cutArguments ? fullArgs.slice(0, -2) : fullArgs;
+    const bytes = frame({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'story-tool', function: { name, arguments: args } }] } }] })
+      + (timeout ? '' : frame({ choices: [{ delta: {}, finish_reason: boundary === 'output-limit' ? 'length' : 'tool_calls' }] }))
+      + (boundary.startsWith('done') ? 'data: [DONE]\n\n' : '');
+    const response = new Response(new ReadableStream({ start(controller) {
+      controller.enqueue(new TextEncoder().encode(bytes));
+      if (boundary !== 'quiet' && !timeout) controller.close();
+    } }), { headers: { 'content-type': 'text/event-stream' } });
+    const transport = vi.fn<typeof fetch>().mockImplementationOnce(async () => { started.resolve(); return response; })
+      .mockImplementationOnce(async () => sse(complete.slice(cut)));
+    const stage = runner(transport);
+    const outcome = stage.generate({ ...input, draft, onFailureSaved() {} }).then(() => undefined, (error: unknown) => error);
+    if (boundary === 'quiet' || timeout) {
+      await started.promise;
+      await vi.advanceTimersByTimeAsync(timeout ? 1_001 : LITERARY_FINISH_QUIET_MS + 1);
+      vi.useRealTimers();
+    }
+    expect(await outcome).toMatchObject(timeout ? { code: 'timeout' } : cutArguments ? { code: 'stream_interrupted' }
+      : boundary === 'output-limit' ? { code: 'output_limit' }
+      : { code: 'invalid_output', details: { storyRule: expect.stringMatching(/^tag_(missing|unclosed)$/) } });
+    const failed = (await repo.loadDraft(draft.saveId))!;
+    expect(failed.story).toBeUndefined();
+    expect(failed.storyPartial?.text).toBe(prefix);
+    expect((await repo.load(draft.saveId)).revision).toBe(draft.baseSaveRevision);
+    const saved = await stage.generate({ ...input, draft: failed, continuation: true });
+    expect(saved.story?.narrative).toBe(narrative);
+    expect(saved.storyPartial).toBeUndefined();
+    expect(transport).toHaveBeenCalledTimes(2);
+  } finally {
+    tavernTools.unregister(name);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });
 
 it('已启用独立交付时，显式续写仍使用普通消息并保留原断点和草稿 CAS', async () => {

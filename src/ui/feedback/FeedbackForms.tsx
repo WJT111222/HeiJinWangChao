@@ -91,15 +91,19 @@ export function ErrorFeedbackDialog({ entries, onClose }: { entries: readonly Ru
   const [note, setNote] = useState('');
   const [content, setContent] = useState(true);
   const [reasoning, setReasoning] = useState(false);
+  const [samples, setSamples] = useState(false);
   const submit = useFeedbackSubmission();
   const disabled = submit.sending || Boolean(submit.receipt);
-  const makeReport = useMemo(() => prepareErrorPayload(entries, records, { content, reasoning }), [entries, records, content, reasoning]);
+  const makeReport = useMemo(() => prepareErrorPayload(entries, records, { content, reasoning, samples }), [entries, records, content, reasoning, samples]);
   const report = makeReport(note);
   const reportJson = JSON.stringify(report, null, 2);
   return <Dialog tone="paper" title="上报错误" small seal="报" eyebrow="ANONYMOUS FEEDBACK" mobileVariant="sheet" sheetFull fitVisualViewport
     className="feedback-report-dialog" closeLabel="关闭错误上报" closeDisabled={submit.sending} onClose={() => !submit.sending && onClose()}>
     <form className="feedback-form" onSubmit={event => void submit.send(event, report)}>
       <p>提交时将自动附带当前保留的错误日志。</p>
+      {report.errors.some(({ diagnostic }) => diagnostic?.worldCommandBlock?.startSample || diagnostic?.worldCommandBlock?.errorSample
+        || diagnostic?.toolParse?.argumentsSample || [diagnostic?.storyTags, diagnostic?.extractedTags, diagnostic?.parseTags]
+          .some(tags => tags?.some(tag => tag.tagSample))) && <p className="field-hint">错误日志包含少量出错片段，可在「预览上传内容」中查看。</p>}
       <p><strong>{report.errors.length} 条错误日志</strong></p>
       <label>补充说明（选填）
         <textarea value={note} disabled={disabled} maxLength={feedbackTextLimit} rows={4} onChange={event => setNote(event.target.value)} />
@@ -109,6 +113,9 @@ export function ErrorFeedbackDialog({ entries, onClose }: { entries: readonly Ru
       <p className="field-hint feedback-content-advice">附带模型原文更方便定位问题。提交前可在「预览上传内容」中查看将要上传的内容。</p>
       <label className="feedback-option"><input type="checkbox" checked={reasoning} disabled={disabled}
         onChange={event => setReasoning(event.target.checked)} />附带最近保留的报错环节公开思考</label>
+      <label className="feedback-option"><input type="checkbox" checked={samples} disabled={disabled}
+        onChange={event => setSamples(event.target.checked)} />附带错误片段</label>
+      {samples && !reasoning && <p className="field-hint">可能包含公开思考的片段需同时勾选公开思考才会附带。</p>}
       {((content && !report.attachments?.some(item => item.content))
         || (reasoning && !report.attachments?.some(item => item.reasoning))) && <p className="field-hint">没有可附带的对应内容，仍可提交错误日志。</p>}
       {report.attachments?.some(item => item.truncated) && <p className="field-hint">部分附件已截短，可在预览中查看。</p>}

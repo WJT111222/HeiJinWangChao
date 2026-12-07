@@ -17,7 +17,7 @@ import type { VariableStatement } from '../../parsers/variableText/isolation';
 import { AiError } from '../ai/errors';
 import { cityPlanFor, entityEnvelope, validateEntityStatements, revalidateVariables, validateVariableStatements, validateWorldCandidate } from './aiOutputs';
 import { worldValidationError } from './worldDiagnostics';
-import { readWorldResponse } from './worldResponse';
+import { diagnoseWorldSchema, missingWorldBlock, readWorldResponse } from './worldResponse';
 import { commandEnvelope } from './commandEnvelope';
 import { BatchBasisFailure, isolateUpdates, settlementField, structuredRefs } from './updateIsolation';
 import type { UpdateUnit } from './updateIsolation';
@@ -62,10 +62,10 @@ function worldUnit(
 export async function parsePartialWorld(text: string, state: GameState, draft: TurnDraft, allowMoments = true, repair?: JsonRepairOptions) {
   draft = effectiveDollDraft(state, draft);
   const response = readWorldResponse(text, repair);
-  if (!response) throw new AiError('invalid_output', undefined, { fieldPath: 'worldEnvelope.commandBlock' });
+  if (!response) throw missingWorldBlock(new AiError('invalid_output', undefined, { fieldPath: 'worldEnvelope.commandBlock' }), text);
   const { raw, formatWarning } = response;
   const parsed = rawWorldSchema.safeParse(raw);
-  if (!parsed.success) throw worldValidationError(parsed.error, {}, raw);
+  if (!parsed.success) throw diagnoseWorldSchema(worldValidationError(parsed.error, {}, raw), response);
   const existingLocations = new Set(Object.keys(state.locations));
   for (const command of draft.entities?.result.commands ?? [])
     if (command.type === 'CreateLocation') existingLocations.add(command.location.id);

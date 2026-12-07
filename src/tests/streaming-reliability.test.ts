@@ -57,21 +57,30 @@ it.each(['content', 'reasoning_content'])('持续有效 %s 超过 120 秒仍可�
   try { feed.send(complete); feed.end(); } catch { /* record the existing timeout */ }
   const result = await actual; console.info('slow', field, result.code); expect(result.code).toBe('ok');
 });
-it('上游 stop 后保持连接，能在一秒内完成并保留迟到的 usage', async () => {
+it('普通酒馆 stop 后连接不关也能完成，并保留迟到的 usage', async () => {
   vi.useFakeTimers();
   const feed = stream(); const actual = request(async () => feed.response);
   feed.send(frame({ content: story }) + finish); await vi.advanceTimersByTimeAsync(50);
   feed.send('data: {"choices":[],"usage":{"completion_tokens":7}}\n\n');
   let settled = false; void actual.then(() => { settled = true; });
   await vi.advanceTimersByTimeAsync(950);
-  const withinSecond = settled;
-  await vi.advanceTimersByTimeAsync(120_000);
-  const result = await actual; console.info('open-after-stop', withinSecond, result.code);
-  expect(withinSecond).toBe(true); expect(result).toMatchObject({ code: 'ok', usage: { outputTokens: 7 } });
+  expect(settled).toBe(true);
+  expect(await actual).toMatchObject({ code: 'ok', usage: { outputTokens: 7 } });
 });
 it('仅正文标签及 EOF 不能成为成功响应', async () => {
   const feed = stream(); feed.send(frame({ content: story })); feed.end();
   expect((await request(async () => feed.response)).code).toBe('stream_interrupted');
+});
+it('普通酒馆等待 stop 尾帧时可以取消', async () => {
+  vi.useFakeTimers();
+  const abort = new AbortController(), feed = stream();
+  const actual = request(async () => feed.response, { signal: abort.signal });
+  feed.send(frame({ content: story }) + finish);
+  await vi.advanceTimersByTimeAsync(50);
+  abort.abort();
+  expect(await actual).toMatchObject({ code: 'cancelled' });
+  await vi.advanceTimersByTimeAsync(300);
+  expect(feed.response.body?.locked).toBe(false);
 });
 it.each([': ping\n\n', frame({})])('仅心跳或空 delta 仍会超时 %#', async packet => {
   vi.useFakeTimers(); const feed = stream(); const actual = request(async () => feed.response);
@@ -99,8 +108,10 @@ it('合法工具参数分片延长空闲时间；不完整 JSON 不能借助开�
   feed.send(part('{"content":"', true));
   await vi.advanceTimersByTimeAsync(700); feed.send(part('甲'));
   await vi.advanceTimersByTimeAsync(700); feed.send(part('乙') + frame({}, 'tool_calls'));
+  let settled = false; void pending.then(() => { settled = true; });
   await vi.advanceTimersByTimeAsync(300);
   expect(clock.marks.lastProgressMs).toBe(1400);
+  expect(settled).toBe(true);
   expect((await pending).code).toBe('invalid_json');
 });
 it.each(['error', 'filter', 'partial', 'conflict'])('已观察到的尾帧 %s 不被提前成功掩盖', async kind => {
@@ -109,8 +120,15 @@ it.each(['error', 'filter', 'partial', 'conflict'])('已观察到的尾帧 %s �
   feed.send(frame({ content: story }) + finish); await vi.advanceTimersByTimeAsync(50);
   const suffix = kind === 'error' ? 'event: error\ndata: {"error":{}}\n\n' : kind === 'filter'
     ? frame({}, 'content_filter') : kind === 'partial' ? 'data: {"error":' : frame({ content: '冲突' });
-  feed.send(suffix); await vi.advanceTimersByTimeAsync(400);
-  expect((await result).code).not.toBe('ok');
+  feed.send(suffix);
+  await vi.advanceTimersByTimeAsync(400);
+  expect((await result).code).toBe({ error: 'rejected', filter: 'content_filter', partial: 'stream_interrupted', conflict: 'invalid_output' }[kind]);
+});
+it('连接在尾帧的 JSON 中途关闭时报告中断', async () => {
+  const feed = stream();
+  feed.send(frame({ content: story }) + finish + 'data: {"error":');
+  feed.end();
+  expect((await request(async () => feed.response)).code).toBe('stream_interrupted');
 });
 it('无 usage 的正常尾帧超时保留未知用量，清理不被永不返回的取消回调卡住', async () => {
   vi.useFakeTimers();

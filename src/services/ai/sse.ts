@@ -5,7 +5,7 @@ export async function* readSse(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,
   options?: { utf8?: string; tail?: string; onComment?: () => void;
-    tailDeadline?: () => number | undefined; onTail?: () => void; onBytes?: (length: number) => void;
+    tailDeadline?: () => number | undefined; onTail?: (incomplete: boolean) => void; onBytes?: (length: number) => void;
     onEof?: () => void; onReadError?: () => void },
 ): AsyncGenerator<{ event: string; data: string }> {
   const reader = body.getReader();
@@ -36,10 +36,11 @@ export async function* readSse(
       finally { clearTimeout(timer); }
       if (signal.aborted) throw new AiError('cancelled');
       if (!chunk) {
-        try { decoder.decode(); } catch { throw new AiError('stream_interrupted'); }
+        let incomplete = Boolean(event || data.length || (buffer.trim() && !buffer.startsWith(':')));
+        try { decoder.decode(); } catch { incomplete = true; }
+        options?.onTail?.(incomplete);
         // A partial data/error frame cannot be silently discarded at the deadline.
-        if (event || data.length || (buffer.trim() && !buffer.startsWith(':'))) throw new AiError('stream_interrupted');
-        options?.onTail?.();
+        if (incomplete) throw new AiError('stream_interrupted');
         break;
       }
       if (chunk.done) options?.onEof?.();

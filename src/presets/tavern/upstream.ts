@@ -1,9 +1,10 @@
 import isEqual from 'lodash/isEqual';
 import { LiteraryPreview, type LiteraryProgress } from '../literaryPreview';
+import { observedToolString, recoverableToolText } from '../spreset/toolObservation';
 import { checkProviderFinish, normalTextFinish, providerToolFinish, splitLeadingThink } from '../../services/ai/compat';
 import { isOpenAiCompatible, type Protocol } from '../../services/ai/configuration';
 import { AiError, safeAiError } from '../../services/ai/errors';
-import { attachFailureDiagnostic, classifyUpstreamPayload } from '../../services/ai/failureDiagnostic';
+import { attachFailureDiagnostic, classifyUpstreamPayload, type FailureDiagnostic } from '../../services/ai/failureDiagnostic';
 import { array, nativeReasoning, record, usageFrom, type Usage } from '../../services/ai/protocols';
 import { anthropicBlockText, geminiPartText, responseContent, responseDiagnostics } from '../../services/ai/responseContent';
 import { FINISH_TAIL_MS, readSse } from '../../services/ai/sse';
@@ -29,12 +30,15 @@ export interface UpstreamTrace {
   deliveryRecovery?: string[];
   /** For an interrupted buffered delivery. Contains provider text only, never tool arguments. */
   bufferedPlainText?: string;
+  /** Readable text from a cut literary tool call, without its argument envelope. */
+  interruptedToolText?: string;
+  readInterruptedToolText?: () => string | undefined;
   rawFinish?: string;
   calls: number;
   bytes: number;
   complete: boolean;
   status?: number;
-  boundary?: 'json' | 'done' | 'message_stop' | 'eof' | 'finish_reason';
+  boundary?: 'json' | 'done' | 'message_stop' | 'eof' | 'finish_reason' | 'quiet_after_finish' | 'timeout';
   finish?: string;
   usage?: Usage;
   error?: AiError;
@@ -42,13 +46,23 @@ export interface UpstreamTrace {
   wrapper: 'pending' | 'returned' | 'failed';
 }
 export const newTrace = (clock = new StoryClock()): UpstreamTrace => ({ clock, calls: 0, bytes: 0, complete: false, normalized: 'pending', wrapper: 'pending' });
-function invalid(): never {
+type ToolReason = NonNullable<FailureDiagnostic['toolParse']>['reason'];
+function toolFailure(error: AiError, reason: ToolReason, args?: unknown) {
+  attachFailureDiagnostic(error, { phase: 'tool_parse', toolParse: { reason,
+    ...(typeof args === 'string' && args ? { argumentsSample: args } : {}),
+  } });
+  return error;
+}
+function invalid(reason: ToolReason = 'wrapper_shape', args?: unknown): never {
   const failure = new AiError('invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' });
-  attachFailureDiagnostic(failure, { phase: 'tool_parse' });
-  throw failure;
+  throw toolFailure(failure, reason, args);
 }
 function parse(text: string): unknown {
   try { return JSON.parse(text); } catch { throw new AiError('invalid_json', undefined, { fieldPath: 'tavern.upstream.json' }); }
+}
+function parseArguments(args: string): unknown {
+  try { return parse(args); }
+  catch (error) { throw error instanceof AiError ? toolFailure(error, 'json_syntax', args) : error; }
 }
 function objectArgs(value: unknown) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 const outputLimit = (reason: unknown) => typeof reason === 'string' && ['length', 'max_tokens'].includes(reason.toLowerCase());
@@ -57,6 +71,8 @@ function normalizedUsage(u?: Usage) {
     prompt_tokens_details: { cached_tokens: u.cacheReadTokens }, completion_tokens_details: { reasoning_tokens: u.reasoningTokens } };
 }
 type TrackedTool = { id: string; name: string; args: string; malformed?: boolean };
+
+export const LITERARY_FINISH_QUIET_MS = 3_000;
 
 export class UpstreamFrames {
   private tools = new Map<number, TrackedTool>();
@@ -81,6 +97,16 @@ export class UpstreamFrames {
     private retainPlainDelivery = false,
     private alternateTool?: string,
   ) {}
+  private isToolTail(value: unknown) {
+    const calls = array(value);
+    return calls.length > 0 && calls.every(item => {
+      const call = record(item), fn = record(call.function);
+      if (typeof call.index !== 'number' || typeof fn.arguments !== 'string') return false;
+      const tracked = this.tools.get(call.index);
+      if (tracked) return fn.name == null || fn.name === '' || fn.name === tracked.name;
+      return this.trace.finish === 'tool_calls' && fn.name === this.expectedContentTool;
+    });
+  }
   private observeCompanionText(text: string, sharesToolFields = false) {
     if (!this.expectedContentTool || !text || this.leadingPadding === null) return;
     if (this.tools.size || sharesToolFields || /[^ \t\r\n]/u.test(text)) this.leadingPadding = null;
@@ -89,10 +115,10 @@ export class UpstreamFrames {
   private track(index: number, id: unknown, name: unknown, args: unknown) {
     if (!Number.isSafeInteger(index) || index < 0) invalid();
     if ((id != null && (typeof id !== 'string' || !id.trim())) || (name != null && typeof name !== 'string')
-      || (!this.requiredTextFields && args != null && typeof args !== 'string')) invalid();
+      || (!this.requiredTextFields && args != null && typeof args !== 'string')) invalid('wrapper_shape', args);
     const tool: TrackedTool = this.tools.get(index) ?? { id: '', name: '', args: '' };
     if (typeof id === 'string' && id) {
-      if (tool.id && tool.id !== id) invalid();
+      if (tool.id && tool.id !== id) invalid('tool_identity', tool.args);
       tool.id = id;
     }
     if (typeof name === 'string') tool.name += name;
@@ -146,7 +172,7 @@ export class UpstreamFrames {
         invalid();
     }
   }
-  project(value: unknown, streaming: boolean) {
+  project(value: unknown, streaming: boolean, allowToolTail = false) {
     const d = record(value), p = this.protocol;
     const usage = usageFrom(d, p);
     if (usage) this.trace.usage = { ...this.trace.usage, ...usage };
@@ -170,7 +196,9 @@ export class UpstreamFrames {
       attachFailureDiagnostic(failure, { phase: 'upstream_error', upstreamClass: 'content_filter' });
       throw failure;
     }
-    if (this.trace.finish && (record(choice.delta).content || array(record(choice.delta).tool_calls).length
+    const delta = record(choice.delta);
+    const lateToolTail = this.trace.finish && streaming && allowToolTail && this.isToolTail(delta.tool_calls);
+    if (this.trace.finish && (delta.content || (!lateToolTail && array(delta.tool_calls).length)
       || array(record(choice.content).parts).length || d.type === 'content_block_start' || d.type === 'content_block_delta')) invalid();
     if (streaming && isOpenAiCompatible(p) && choice.message !== undefined)
       throw new AiError('unsupported', undefined, { fieldPath: 'tavern.upstream.sse_message' });
@@ -184,6 +212,9 @@ export class UpstreamFrames {
       this.companionText += text;
       if (this.companionText.length > 8_000_000) invalid();
       if (this.retainPlainDelivery) this.trace.bufferedPlainText = this.companionText;
+    } else if (this.retainPlainDelivery && text) {
+      const previous = this.trace.bufferedPlainText ?? '';
+      this.trace.bufferedPlainText = previous + text.slice(0, Math.max(0, 8_000_000 - previous.length));
     }
     if (text.trim()) {
       this.hasText = true;
@@ -191,10 +222,11 @@ export class UpstreamFrames {
     }
     if (reasoning.trim()) this.trace.clock.progress('firstReasoningMs');
     if (streaming && isOpenAiCompatible(p) && this.trace.finish &&
-      (text || reasoning || array(msg.tool_calls).length || msg.function_call != null)) invalid();
+      (text || reasoning || (!lateToolTail && array(msg.tool_calls).length) || msg.function_call != null)) invalid();
     const calls = [];
     if (isOpenAiCompatible(p)) {
-      if (msg.function_call != null || (msg.tool_calls != null && !Array.isArray(msg.tool_calls))) invalid();
+      if (msg.function_call != null || (msg.tool_calls != null && !Array.isArray(msg.tool_calls)))
+        invalid('wrapper_shape', record(msg.tool_calls ?? msg.function_call).arguments);
       // content and tool_calls are sibling fields, including when they share a single SSE delta.
       this.observeCompanionText(text, array(msg.tool_calls).length > 0);
       const indexes = new Set<number>();
@@ -206,7 +238,8 @@ export class UpstreamFrames {
         const index = streaming ? Number(tool.index) : i;
         if (indexes.has(index)) invalid();
         indexes.add(index);
-        calls.push(this.track(index, tool.id, fn.name, fn.arguments));
+        const name = lateToolTail && this.tools.get(index)?.name === fn.name ? undefined : fn.name;
+        calls.push(this.track(index, tool.id, name, fn.arguments));
       }
     } else if (p === 'gemini') {
       const frameIds = new Set<string>();
@@ -259,6 +292,7 @@ export class UpstreamFrames {
       // A token-limited tool still cannot proceed to literary delivery selection.
       if (this.requiredTextFields && outputLimit(reason) && this.tools.size) {
         this.trace.finish = String(reason);
+        this.trace.interruptedToolText = this.interruptedTool(true)?.text;
         throw new AiError('output_limit', undefined, { fieldPath: 'tavern.upstream.finish_reason' });
       }
       try { checkProviderFinish(p, reason); }
@@ -284,6 +318,12 @@ export class UpstreamFrames {
     const tool = this.tools.values().next().value;
     return tool && tool.name === this.expectedContentTool ? tool.args : undefined;
   }
+  interruptedTool(allowComplete = false) {
+    if (!this.retainPlainDelivery || !this.requiredTextFields || this.tools.size !== 1) return;
+    const tool = this.tools.values().next().value;
+    if (!tool?.id || tool.malformed || tool.name !== this.expectedContentTool) return;
+    return recoverableToolText(tool.args, this.contentField, this.optionalTextFields, allowComplete);
+  }
   previewArguments() {
     if (this.tools.size === 1) {
       const tool = this.tools.values().next().value;
@@ -299,24 +339,46 @@ export class UpstreamFrames {
   private selectDelivery(finish: string, required: readonly string[]) {
     const tools = [...this.tools.values()];
     const expected = this.expectedContentTool!;
+    const rejected = new Map<TrackedTool, ToolReason>();
     const valid = tools.flatMap(tool => {
-      if (tool.malformed || (tools.length > 1 && tool.name !== expected)) return [];
+      if (tool.malformed || (tools.length > 1 && tool.name !== expected)) {
+        rejected.set(tool, tool.malformed ? 'wrapper_shape' : 'tool_identity');
+        return [];
+      }
       let value: unknown;
-      try { value = JSON.parse(tool.args); } catch { return []; }
-      if (!objectArgs(value)) return [];
+      try { value = JSON.parse(tool.args); } catch {
+        rejected.set(tool, 'json_syntax');
+        return [];
+      }
+      if (!objectArgs(value)) { rejected.set(tool, 'schema'); return []; }
       const args = record(value);
       const content = args[this.contentField];
       if (typeof content !== 'string' || !content.trim() ||
         required.some(key => !Object.hasOwn(args, key)) ||
         Object.entries(args).some(([key, item]) =>
-          key !== this.contentField && (!this.optionalTextFields.includes(key) || typeof item !== 'string'))) return [];
+          key !== this.contentField && (!this.optionalTextFields.includes(key) || typeof item !== 'string'))) {
+        rejected.set(tool, 'schema');
+        return [];
+      }
       return [{ tool, args, content }];
     });
-    if (valid.length > 1) invalid();
+    if (valid.length > 1) invalid('ambiguous_tool', valid[0].tool.args);
     const selected = valid[0];
     if (!selected) {
-      if (!this.hasText || required.some(key => key !== this.contentField)) {
-        if (this.hasText || tools.length || (providerToolFinish(this.protocol, finish) && this.protocol !== 'gemini')) invalid();
+      const plainFallback = this.hasText && required.every(key => key === this.contentField);
+      if (this.trace.boundary === 'quiet_after_finish' ||
+        (!plainFallback && (this.trace.boundary === 'done' || this.trace.boundary === 'eof'))) {
+        const cut = this.interruptedTool();
+        if (cut) {
+          this.trace.interruptedToolText = cut.text;
+          throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.sse_tail' });
+        }
+      }
+      if (!plainFallback) {
+        if (this.hasText || tools.length || (providerToolFinish(this.protocol, finish) && this.protocol !== 'gemini')) {
+          const tool = tools.find(item => item.name === expected) ?? tools[0];
+          invalid(tool ? rejected.get(tool) ?? 'schema' : 'missing_tool', tool?.args);
+        }
         return;
       }
       this.trace.deliveryRecovery = [tools.length ? '工具参数不可用，已从普通文字恢复正文' : '未收到工具调用，已从普通文字恢复正文'];
@@ -354,11 +416,11 @@ export class UpstreamFrames {
       if (this.deliveryTool) return this.deliveryTool;
       const alternate = this.tools.values().next().value;
       return this.alternateTool !== undefined && alternate?.name === this.alternateTool
-        ? { id: alternate.id, name: alternate.name, args: parse(alternate.args) } : undefined;
+        ? { id: alternate.id, name: alternate.name, args: parseArguments(alternate.args) } : undefined;
     }
-    if (this.tools.size > 1 || (this.hasText && this.tools.size)) invalid();
     const call = this.tools.values().next().value;
-    return call && { id: call.id, name: call.name, args: parse(call.args) };
+    if (this.tools.size > 1 || (this.hasText && this.tools.size)) invalid('ambiguous_tool', call?.args);
+    return call && { id: call.id, name: call.name, args: parseArguments(call.args) };
   }
   finish(streaming: boolean) {
     const finish = this.trace.finish;
@@ -370,24 +432,28 @@ export class UpstreamFrames {
     if (this.requiredTextFields) {
       const alternate = this.tools.size === 1 ? this.tools.values().next().value : undefined;
       if (this.alternateTool !== undefined && alternate?.name === this.alternateTool) {
-        if (this.hasText || !providerToolFinish(this.protocol, finish) || !objectArgs(parse(alternate.args))) invalid();
+        if (this.hasText || !providerToolFinish(this.protocol, finish)) invalid('tool_identity', alternate.args);
+        if (!objectArgs(parseArguments(alternate.args))) invalid('schema', alternate.args);
       } else this.selectDelivery(finish, this.requiredTextFields);
     } else if (this.tools.size || finish === 'tool_use' || finish === 'tool_calls') {
       if (!this.tools.size || !providerToolFinish(this.protocol, finish)) {
-        throw new AiError(outputLimit(finish) ? 'output_limit' : 'invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' });
+        throw toolFailure(new AiError(outputLimit(finish) ? 'output_limit' : 'invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' }),
+          this.tools.size ? 'tool_identity' : 'missing_tool', this.tools.values().next().value?.args);
       }
       // Undefined permits generic multi-tool processing. Null means this delivery requested text only.
-      if (this.expectedContentTool !== undefined && (this.tools.size !== 1 || this.hasText)) invalid();
+      if (this.expectedContentTool !== undefined && (this.tools.size !== 1 || this.hasText))
+        invalid('ambiguous_tool', this.tools.values().next().value?.args);
       const ids = new Set<string>();
       for (const tool of this.tools.values()) {
-        if (!tool.id.trim() || !tool.name.trim() || ids.has(tool.id)) invalid();
-        const args = parse(tool.args);
-        if (!objectArgs(args)) invalid();
+        if (!tool.id.trim() || !tool.name.trim() || ids.has(tool.id)) invalid('tool_identity', tool.args);
+        const args = parseArguments(tool.args);
+        if (!objectArgs(args)) invalid('schema', tool.args);
         if (this.expectedContentTool !== undefined) {
-          if (tool.name !== this.expectedContentTool || Object.entries(record(args)).some(([key, value]) =>
-            key !== this.contentField && (!this.optionalTextFields.includes(key) || typeof value !== 'string'))) invalid();
+          if (tool.name !== this.expectedContentTool) invalid('tool_identity', tool.args);
+          if (Object.entries(record(args)).some(([key, value]) =>
+            key !== this.contentField && (!this.optionalTextFields.includes(key) || typeof value !== 'string'))) invalid('schema', tool.args);
           const content = record(args)[this.contentField];
-          if (typeof content !== 'string' || !content.trim()) invalid();
+          if (typeof content !== 'string' || !content.trim()) invalid('schema', tool.args);
           const padding = this.leadingPadding;
           this.trace.matchesDelivery = (restored, leadingPadding) => {
             if (leadingPadding !== undefined) return !!padding && leadingPadding === padding && restored === content;
@@ -404,11 +470,15 @@ export class UpstreamFrames {
     this.trace.clock.first('upstreamCompleteMs');
   }
 }
-export async function normalizeUpstream(response: Response, protocol: Protocol, stream: boolean, signal: AbortSignal, trace: UpstreamTrace, expectedContentTool?: string | null, requiredTextFields?: readonly string[], onLiteraryPreview?: LiteraryProgress) {
+export async function normalizeUpstream(response: Response, protocol: Protocol, stream: boolean, signal: AbortSignal, trace: UpstreamTrace, expectedContentTool?: string | null,
+  requiredTextFields?: readonly string[], onLiteraryPreview?: LiteraryProgress, waitForStreamEnd = requiredTextFields !== undefined,
+  onUnverifiedTool?: (read: () => string) => void) {
   trace.status = response.status;
   trace.contentType = safeMime(response.headers);
   trace.requestedStream = stream;
-  const frames = new UpstreamFrames(protocol, trace, expectedContentTool, 'content', [], requiredTextFields, true);
+  const quietTail = waitForStreamEnd && requiredTextFields !== undefined && isOpenAiCompatible(protocol);
+  const frames = new UpstreamFrames(protocol, trace, expectedContentTool, 'content', [], requiredTextFields,
+    waitForStreamEnd || requiredTextFields !== undefined);
   if (!response.body) throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.missing_body' });
   const stopped = new AbortController();
   const reading = AbortSignal.any([signal, stopped.signal]);
@@ -429,9 +499,14 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
       finish_reason: outputLimit(trace.finish) ? 'length' : message.tool_calls ? 'tool_calls' : 'stop',
     }] });
   }
+  if (requiredTextFields) trace.readInterruptedToolText = () => frames.interruptedTool()?.text;
   let tailDeadline: number | undefined;
   const iterator = readSse(counted, reading, { tailDeadline: () => tailDeadline,
-    onTail: () => { trace.boundary = 'finish_reason'; }, utf8: 'tavern.upstream.utf8', tail: 'tavern.upstream.sse_tail', onComment: () => { trace.clock.marks.comments++; } });
+    onBytes: () => { if (quietTail && tailDeadline !== undefined) tailDeadline = performance.now() + LITERARY_FINISH_QUIET_MS; },
+    onTail: incomplete => {
+      if (quietTail) trace.boundary = 'quiet_after_finish';
+      else if (!incomplete) trace.boundary = 'finish_reason';
+    }, utf8: 'tavern.upstream.utf8', tail: 'tavern.upstream.sse_tail', onComment: () => { trace.clock.marks.comments++; } });
   const encoder = new TextEncoder();
   const done = encoder.encode('data: [DONE]\n\n');
   let downstreamCancelled = false;
@@ -456,11 +531,22 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
             frames.boundary = true;
             trace.boundary = 'done';
           } else {
-            const frame = frames.project(parse(next.value.data), true);
+            let payload: unknown;
+            try { payload = parse(next.value.data); }
+            catch (error) {
+              // readSse may flush an unterminated data line at EOF. Invalid JSON
+              // there is a cut response, unlike a malformed framed event.
+              if (waitForStreamEnd && trace.readerEof)
+                throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.sse_tail' });
+              throw error;
+            }
+            const frame = frames.project(payload, true, quietTail);
+            if (onUnverifiedTool && frames.pendingArguments() !== undefined)
+              onUnverifiedTool(() => trace.complete ? '' : observedToolString(frames.pendingArguments() ?? '', 'content'));
             if (preview) frames.previewLiteraryDelivery(preview);
-            if (tailDeadline === undefined && isOpenAiCompatible(protocol) &&
+            if (!trace.clock.tailStarted && isOpenAiCompatible(protocol) &&
                 (normalTextFinish(trace.finish) || trace.finish === 'tool_calls')) {
-              tailDeadline = performance.now() + FINISH_TAIL_MS;
+              tailDeadline = performance.now() + (quietTail ? LITERARY_FINISH_QUIET_MS : FINISH_TAIL_MS);
               trace.clock.beginTail();
             }
             const output = requiredTextFields ? { ...frame, choices: [{ index: 0,
@@ -488,6 +574,10 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
         }
       } catch (error) {
         trace.error = error instanceof AiError ? error : new AiError('stream_interrupted');
+        if (trace.readerEof) trace.boundary ??= 'eof';
+        if (trace.error.code === 'stream_interrupted' && trace.error.details?.fieldPath !== 'tavern.upstream.finish_reason' &&
+          (trace.boundary === 'quiet_after_finish' || trace.boundary === 'eof'))
+          trace.interruptedToolText ??= frames.interruptedTool(trace.boundary === 'quiet_after_finish')?.text;
         await iterator.return(undefined);
         if (!downstreamCancelled) {
           // A wrapper may read this event, but cannot turn its upstream failure into a candidate.
@@ -498,6 +588,8 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
     },
     async cancel() {
       downstreamCancelled = true;
+      if (!signal.aborted && waitForStreamEnd && !trace.complete)
+        trace.error ??= new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.incomplete' });
       stopped.abort();
       await iterator.return(undefined);
     },

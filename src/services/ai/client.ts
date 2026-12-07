@@ -377,23 +377,24 @@ export class AiClient {
     // 神域文学处理器和原型会话自行读取上游，不向本次时钟报告进度；沿用单一总时限，避免被无输出时限误判。
     const limits = snapshot.stage === 'story' && options.stream && !prototype && !oracle ? options.streamTimeouts : undefined;
     const clock = options.storyClock ?? (compat || limits ? new StoryClock() : undefined);
+    const elapsedMs = () => clock?.elapsed() ?? Math.max(0, Math.round(performance.now() - started));
     const trace = compat ? newTrace(clock) : undefined;
     let terminalEvidence: UpstreamTrace['boundary'];
     let readerEof = false, readError = false;
     const observeLifecycle = (target: unknown) => {
-      if (!limits || !clock) return;
+      if (!clock || (!limits && !trace)) return;
       const m = clock.marks;
       const eof = trace?.readerEof ?? readerEof;
-      const boundary = trace ? (trace.complete ? trace.boundary : undefined) : terminalEvidence;
+      const boundary = trace ? trace.boundary ?? (trace.finish && !eof && !trace.readError ? 'finish_reason' : undefined) : terminalEvidence;
       attachFailureDiagnostic(target, {
-        timeoutKind: m.timeoutKind, idleTimeoutSeconds: limits.idle, totalTimeoutSeconds: limits.total,
+        timeoutKind: m.timeoutKind, idleTimeoutSeconds: limits?.idle, totalTimeoutSeconds: limits?.total,
         firstByteMs: m.firstByteMs, firstContentMs: m.firstContentMs, firstReasoningMs: m.firstReasoningMs,
         firstArgumentsMs: m.firstArgumentsMs, lastProgressMs: m.lastProgressMs,
         readerEof: eof, readError: trace?.readError ?? readError,
         // readSse 也会在 EOF 交出缓冲中的最后一行；此时 [DONE] 没有完整的 SSE 帧边界。
         terminalEvidence: eof && boundary === 'done' ? 'eof' : boundary,
         wrapperComplete: trace ? trace.restored === true : undefined,
-      });
+      }, diagnosticSecrets(snapshot));
     };
     const cleanup = compat ? new AbortController() : undefined;
     let diagnostics: string[] = [];
@@ -449,7 +450,8 @@ export class AiClient {
         let response = session ? await send(await session.wire(snapshot, messages, options.stream === true, playerWorldbook), signal)
           : trace && cleanup && options.tavernType
           ? await sendTavern(snapshot, options.tavernType, [...messages], options.nativeDeliveryReference !== undefined ? undefined : options.presetSampling ?? {}, options.stream === true,
-            AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost, options.onLiteraryPreview)
+            AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost,
+            options.onLiteraryPreview, options.onUnverifiedTool)
           : await send(wireRequest(snapshot, insertPlayerWorldbook(messages, playerWorldbook), options.stream === true, options.presetSampling), signal);
         const protocol = trace ? 'openai' : snapshot.channel.protocol;
         clock?.first('headersMs');
@@ -543,7 +545,7 @@ export class AiClient {
           const original = !trace && snapshot.stage === 'story';
           for await (const event of readSse(response.body, signal, original ? {
             tailDeadline: () => tailDeadline,
-            onTail: () => { terminalEvidence = 'finish_reason'; },
+            onTail: incomplete => { if (!incomplete) terminalEvidence = 'finish_reason'; },
             onBytes: () => clock?.bytes(),
             onEof: () => { readerEof = true; if (terminal) terminalEvidence = 'eof'; },
             onReadError: () => { readError = true; },
@@ -665,6 +667,7 @@ export class AiClient {
         if (trace) {
           trace.restored = true;
           trace.clock.first('restoredMs');
+          if (!signal.aborted) options.onUnverifiedTool?.();
         }
         try { if (inspectionId) requestInspections.finish(inspectionId, inspectionUsage ?? usage); }
         catch { /* 诊断观察器失败不改变响应。 */ }
@@ -679,7 +682,7 @@ export class AiClient {
           relayEnabled, relayUsed: relay.used,
           httpStatus: lastHttp,
           ...(typeof options.timeoutSeconds === 'number' ? { timeoutSeconds: options.timeoutSeconds } : {}),
-          elapsedMs: Math.max(0, Math.round(performance.now() - started)),
+          elapsedMs: elapsedMs(),
           ...(trace ? { bytes: trace.bytes, complete: trace.complete } : seen.complete !== undefined ? { complete: seen.complete } : {}),
           finishReason: trace?.finish ?? trace?.rawFinish ?? seen.finishReasons?.[0],
           ...(typeof seen.errorPresent === 'boolean' ? { errorInBody: seen.errorPresent } : {}),
@@ -699,6 +702,7 @@ export class AiClient {
       // 神域文学处理器与原型会话只允许手动重试，避免再付一笔。
       if ((relay.used || prototype || oracle) && failure instanceof AiError) manualRetryOnly.add(failure);
       if (trace && failure instanceof AiError) {
+        if (failure.code === 'timeout' && trace.normalized === 'sse' && !trace.complete) trace.boundary ??= 'timeout';
         const upstreamTimeout = failure.code === 'timeout' && !trace.complete && trace.clock.marks.sentMs !== undefined &&
           (['awaiting_headers', 'awaiting_bytes', 'upstream_read'].includes(trace.clock.marks.deadlinePhase ?? ''));
         const upstreamClass = readFailureDiagnostic(failure)?.upstreamClass;
@@ -712,8 +716,12 @@ export class AiClient {
           manualRetryOnly.add(failure);
         trace.cancelled = failure.code === 'cancelled' || failure.code === 'timeout';
       }
-      if (trace?.bufferedPlainText && !trace.complete && failure instanceof AiError)
-        interruptedTavernText.set(failure, trace.bufferedPlainText);
+      if (trace && !trace.complete && failure instanceof AiError) {
+        const timeoutText = failure.code === 'timeout' && !options.signal?.aborted &&
+          (!trace.error || trace.error.code === 'cancelled') ? trace.readInterruptedToolText?.() : undefined;
+        const partial = trace.bufferedPlainText?.trim() ? trace.bufferedPlainText : trace.interruptedToolText ?? timeoutText;
+        if (partial) interruptedTavernText.set(failure, partial);
+      }
       observeLifecycle(failure);
       const status = failure instanceof AiError && typeof failure.status === 'number' && failure.status >= 100 ? failure.status : lastHttp;
       const field = failure instanceof AiError ? failure.details?.fieldPath : undefined;
@@ -728,7 +736,7 @@ export class AiClient {
         relayEnabled, relayUsed: relay.used,
         httpStatus: status,
         ...(typeof options.timeoutSeconds === 'number' ? { timeoutSeconds: options.timeoutSeconds } : {}),
-        elapsedMs: Math.max(0, Math.round(performance.now() - started)),
+        elapsedMs: elapsedMs(),
         ...(trace ? { bytes: trace.bytes, complete: trace.complete } : seen.complete !== undefined ? { complete: seen.complete } : {}),
         finishReason: trace?.finish ?? trace?.rawFinish ?? seen.finishReasons?.[0],
         phase,

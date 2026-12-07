@@ -14,7 +14,8 @@ import { tavernWire } from './wire';
 
 export async function sendTavern(snapshot: RequestSnapshot, type: GenerationType, messages: AiMessage[], sampling: Sampling | undefined,
   stream: boolean, signal: AbortSignal, trace: UpstreamTrace,
-  send: (wire: ReturnType<typeof tavernWire>, signal: AbortSignal) => Promise<Response>, nativeReference?: readonly AiMessage[], playerWorldbook?: PlayerWorldbook, storyDeliveryTool?: string, auditedHost = false, onLiteraryPreview?: LiteraryProgress) {
+  send: (wire: ReturnType<typeof tavernWire>, signal: AbortSignal) => Promise<Response>, nativeReference?: readonly AiMessage[], playerWorldbook?: PlayerWorldbook, storyDeliveryTool?: string, auditedHost = false, onLiteraryPreview?: LiteraryProgress,
+  onUnverifiedTool?: (read: () => string) => void) {
   const data: GenerationData = { type, messages, ...sampling, stream, n: 1, enable_web_search: false, request_images: false, model: snapshot.model,
     max_tokens: snapshot.channel.parameters.maxOutputTokens, chat_completion_source: 'custom', custom_prompt_post_processing: '' };
   try { await tavernTools.apply(data); }
@@ -39,7 +40,8 @@ export async function sendTavern(snapshot: RequestSnapshot, type: GenerationType
         const deliveryTool = nativeReference !== undefined ? nativeOutputTool : storyDeliveryTool;
         const expected = deliveryTool && !wire.declaredTools.has(deliveryTool) ? null : deliveryTool;
         const required = expected && nativeReference === undefined ? wire.requiredToolFields.get(expected) : undefined;
-        return await normalizeUpstream(response, snapshot.channel.protocol, wire.stream, actual, trace, expected, required, onLiteraryPreview);
+        return await normalizeUpstream(response, snapshot.channel.protocol, wire.stream, actual, trace, expected, required,
+          onLiteraryPreview, nativeReference === undefined, onUnverifiedTool);
       } catch (error) {
         trace.error = actual.aborted ? new AiError('cancelled') : error instanceof AiError ? error : new AiError('network');
         trace.status ??= trace.error.status;
