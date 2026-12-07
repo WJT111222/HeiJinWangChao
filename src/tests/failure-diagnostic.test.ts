@@ -220,14 +220,39 @@ it('三个失败环节的片段进入反馈预览，成功交付不带同类失�
 
   const logs = [runtimeLogEvent(1, 'story', 'failed', story), runtimeLogEvent(2, 'world', 'failed', world),
     runtimeLogEvent(3, 'story', 'failed', tool)];
-  const preview = asErrorReport(prepareErrorPayload(logs, [], { content: false, reasoning: false })(''));
+  const preview = asErrorReport(prepareErrorPayload(logs, [], { content: false, reasoning: true, samples: true })(''));
   expect(preview.errors[0].diagnostic?.storyTags?.find(tag => tag.tag === '正文')?.tagSample).toContain('＜正文 >');
   expect(preview.errors[1].diagnostic?.worldCommandBlock?.errorSample).toContain('[@]');
   expect(preview.errors[2].diagnostic?.toolParse?.argumentsSample).toContain('[凭证已隐藏]');
   expect(preview.attachments).toBeUndefined();
   expect(JSON.stringify(preview)).not.toContain('abcdef-credential');
 
-  const report = asErrorReport(prepareErrorPayload(Array.from({ length: 12 }, () => logs[0]), [], { content: false, reasoning: false })(''));
+  const hidden = asErrorReport(prepareErrorPayload(logs, [], { content: false, reasoning: true, samples: false })(''));
+  expect(hidden.errors[0].diagnostic?.storyTags?.find(tag => tag.tag === '正文')).toMatchObject({ malformed: true });
+  expect(hidden.errors[1].diagnostic?.worldCommandBlock).toMatchObject({ reason: 'json_syntax' });
+  expect(hidden.errors[2].diagnostic?.toolParse).toMatchObject({ reason: 'json_syntax' });
+  expect(JSON.stringify(hidden)).not.toMatch(/tagSample|startSample|errorSample|argumentsSample/);
+
+  const thought = '不应自动上传的公开思考';
+  const storyThought = new AiError('invalid_output');
+  attachFailureDiagnostic(storyThought, { storyTags: scanStoryTags(
+    `<thinking>${'提纲文字。'.repeat(20)}<短期记忆>${thought}</thinking><正文>普通正文</正文>`,
+  ) });
+  const worldThought = await fail(parsePartialWorld(`<thinking>${thought}</thinking>`, state, draft));
+  const toolThought = await fail(normalize(`{"think_nya":"${thought}","content":"未闭合`));
+  const thoughtLogs = [runtimeLogEvent(4, 'story', 'failed', storyThought), runtimeLogEvent(5, 'world', 'failed', worldThought),
+    runtimeLogEvent(6, 'story', 'failed', toolThought)];
+  for (const include of [{ reasoning: false, samples: true }, { reasoning: true, samples: false }]) {
+    const payload = prepareErrorPayload([...logs, ...thoughtLogs], [], { content: false, ...include })('');
+    expect(JSON.stringify(payload)).not.toContain(thought);
+    if (include.samples) expect(payload.errors[1].diagnostic?.worldCommandBlock?.errorSample).toContain('[@]');
+  }
+  const allowed = prepareErrorPayload(thoughtLogs, [], { content: false, reasoning: true, samples: true })('');
+  expect(allowed.errors[0].diagnostic?.storyTags?.find(tag => tag.tag === '短期记忆')?.tagSample).toContain(thought);
+  expect(allowed.errors[1].diagnostic?.worldCommandBlock?.startSample).toContain(thought);
+  expect(allowed.errors[2].diagnostic?.toolParse?.argumentsSample).toContain(thought);
+
+  const report = asErrorReport(prepareErrorPayload(Array.from({ length: 12 }, () => logs[0]), [], { content: false, reasoning: false, samples: true })(''));
   const samples = report.errors.flatMap(entry => entry.diagnostic?.storyTags?.flatMap(tag => tag.tagSample ? [tag.tagSample] : []) ?? []);
   const bytes = samples.reduce((sum, sample) => sum + new TextEncoder().encode(JSON.stringify(sample).slice(1, -1)).length, 0);
   expect(bytes).toBeGreaterThan(0);

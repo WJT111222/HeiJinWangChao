@@ -632,6 +632,7 @@ const pausedCases = [
 it.each([
   ['late-fragments-eof', 'eof'], ['quiet-tool', 'quiet_after_finish'], ['quiet-plain', 'quiet_after_finish'],
   ['immediate-done', 'done'], ['quiet-cut', 'quiet_after_finish'], ['quiet-cut-frame', 'quiet_after_finish'],
+  ['done-cut', 'done'], ['eof-cut', 'eof'], ['timeout-tool', 'timeout'],
   ['closed-invalid', 'quiet_after_finish'], ['no-finish', 'timeout'], ['eof-without-finish', 'eof'],
 ] as const)('文学工具按 SSE 结束方式交付 (%s)', async (scenario, terminalEvidence) => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
@@ -680,7 +681,7 @@ it.each([
       emit(part(first, true));
       await vi.advanceTimersByTimeAsync(30);
       if (first !== '{"content": nope}') expect(readPartial?.()).toBe(body);
-      if (scenario !== 'eof-without-finish') emit(delta({}, 'tool_calls'));
+      if (scenario !== 'eof-without-finish' && scenario !== 'timeout-tool') emit(delta({}, 'tool_calls'));
     }
     if (scenario === 'immediate-done') {
       emit('data: [DONE]\n\n');
@@ -704,10 +705,11 @@ it.each([
         expect(handedOff).not.toHaveBeenCalled();
       } else if (scenario === 'quiet-cut-frame') {
         emit('data: {"choices":['); // Bytes arrived, but never made a complete SSE frame.
-      } else if (scenario === 'eof-without-finish') incoming.close();
+      } else if (scenario === 'eof-without-finish' || scenario === 'eof-cut') incoming.close();
+      else if (scenario === 'done-cut') emit('data: [DONE]\n\n');
     }
 
-    await vi.advanceTimersByTimeAsync(scenario === 'no-finish' ? 9_100 : LITERARY_FINISH_QUIET_MS);
+    await vi.advanceTimersByTimeAsync(terminalEvidence === 'timeout' ? 9_100 : LITERARY_FINISH_QUIET_MS);
     const outcome = await run;
     expect(transport).toHaveBeenCalledTimes(1);
     const observed = 'result' in outcome ? outcome.result : outcome.error;
@@ -719,6 +721,7 @@ it.each([
       const expectedText = scenario === 'quiet-plain' ? plain : body;
       expect(outcome).toMatchObject({ result: { text: expectedText } });
       expect(handedOff).toHaveBeenCalledExactlyOnceWith(expectedText);
+      expect(readPartial).toBeUndefined();
       expect(diagnostic).toMatchObject({ complete: true, wrapperComplete: true });
       if (scenario === 'quiet-tool' || scenario === 'quiet-plain') {
         expect(diagnostic?.elapsedMs).toBeLessThan(9_000);
@@ -729,12 +732,14 @@ it.each([
     }
     expect(handedOff).not.toHaveBeenCalled();
     if (!('error' in outcome)) throw new Error('预期文学工具交付失败');
-    if (scenario === 'closed-invalid') {
+    if (scenario === 'closed-invalid' || scenario === 'done-cut' || scenario === 'eof-cut') {
       expect(outcome.error.code).toBe('invalid_output');
       expect(diagnostic).toMatchObject({ phase: 'tool_parse', toolParse: { reason: 'json_syntax' } });
+      expect(interruptedTavernText.get(outcome.error)).toBeUndefined();
+      if (scenario !== 'closed-invalid') expect(readPartial?.()).toBe(body);
       return;
     }
-    expect(outcome.error.code).toBe(scenario === 'no-finish' ? 'timeout' : 'stream_interrupted');
+    expect(outcome.error.code).toBe(terminalEvidence === 'timeout' ? 'timeout' : 'stream_interrupted');
     expect(diagnostic).toMatchObject({ phase: 'upstream_read', complete: false, wrapperComplete: false,
       readerEof: scenario === 'eof-without-finish', readError: false });
     expect(diagnostic?.toolParse).toBeUndefined();
@@ -743,6 +748,9 @@ it.each([
       expect(interruptedTavernText.get(outcome.error)).toBe(plain);
     } else if (scenario === 'quiet-cut' || scenario === 'quiet-cut-frame') {
       expect(interruptedTavernText.get(outcome.error)).toBe(body);
+    } else {
+      expect(readPartial?.()).toBe(body);
+      expect(interruptedTavernText.get(outcome.error)).toBeUndefined();
     }
   } finally { vi.useRealTimers(); }
 });

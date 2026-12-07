@@ -79,6 +79,7 @@ const tagScan = z.strictObject({
   malformed: z.boolean(),
   nested: z.boolean().optional(),
   tagSample: sample,
+  reasoningSample: z.literal(true).optional(),
   order: z.enum(['ok', 'early', 'missing', 'unknown']),
 });
 export const failureDiagnosticSchema = z.strictObject({
@@ -128,6 +129,7 @@ export const failureDiagnosticSchema = z.strictObject({
     reason: z.enum(['tag_missing', 'json_syntax', 'schema', 'unknown_command']),
     startSample: sample,
     errorSample: z.string().max(40).optional(),
+    reasoningSample: z.literal(true).optional(),
   }).optional(),
   toolParse: z.strictObject({
     reason: z.enum(['wrapper_shape', 'missing_tool', 'ambiguous_tool', 'tool_identity', 'json_syntax', 'schema']),
@@ -178,15 +180,21 @@ export function diagnosticSampleBudget(sanitize: (value: string) => string | und
 }
 
 type SampleFields = Pick<FailureDiagnostic, 'storyTags' | 'extractedTags' | 'parseTags' | 'worldCommandBlock' | 'toolParse'>;
-function boundSamples<T extends SampleFields>(diagnostic: T, take: ReturnType<typeof diagnosticSampleBudget>): T {
+function boundSamples<T extends SampleFields>(diagnostic: T, take: ReturnType<typeof diagnosticSampleBudget>, reasoning = true): T {
   const next = { ...diagnostic };
   for (const field of ['storyTags', 'extractedTags', 'parseTags'] as const) {
-    if (next[field]) next[field] = next[field].map(tag => tag.tagSample ? { ...tag, tagSample: take(tag.tagSample) } : tag);
+    if (next[field]) next[field] = next[field].map(tag => tag.tagSample ? { ...tag,
+      tagSample: reasoning || (!tag.reasoningSample && tag.tag !== 'thinking') ? take(tag.tagSample) : undefined,
+    } : tag);
   }
   const world = next.worldCommandBlock;
-  if (world) next.worldCommandBlock = { ...world, startSample: take(world.startSample), errorSample: take(world.errorSample, 40) };
+  if (world) next.worldCommandBlock = { ...world,
+    startSample: reasoning || !world.reasoningSample ? take(world.startSample) : undefined,
+    errorSample: reasoning || !world.reasoningSample ? take(world.errorSample, 40) : undefined,
+  };
   const tool = next.toolParse;
-  if (tool) next.toolParse = { ...tool, argumentsSample: take(tool.argumentsSample) };
+  // A malformed argument envelope cannot reliably separate prose from thinking fields.
+  if (tool) next.toolParse = { ...tool, argumentsSample: reasoning ? take(tool.argumentsSample) : undefined };
   return next;
 }
 type RetryDecision = { action: 'wait'; ms: number; retryIndex: number; max: number; reason: string }
@@ -281,12 +289,12 @@ export function safeFailureDiagnostic(error: unknown) {
 }
 /** 上报前再过一遍脱敏。某个文本字段不合格就去掉它，其余诊断保留。 */
 export function presentFailureDiagnostic(diagnostic: FailureDiagnostic | undefined, sanitize?: (value: string) => string | undefined,
-  take = diagnosticSampleBudget(sanitize ?? (value => value))) {
+  take: ReturnType<typeof diagnosticSampleBudget> = () => undefined, reasoning = false) {
   if (!diagnostic) return undefined;
   const model = diagnostic.model ? publishDiagnosticModel(diagnostic.model, sanitize) : undefined;
   const upstreamCode = diagnostic.upstreamCode ? knownCode(diagnostic.upstreamCode) : undefined;
   const upstreamType = diagnostic.upstreamType ? knownCode(diagnostic.upstreamType) : undefined;
-  const next = boundSamples(diagnostic, take);
+  const next = boundSamples(diagnostic, take, reasoning);
   if (model) next.model = model;
   else delete next.model;
   if (upstreamCode) next.upstreamCode = upstreamCode;
@@ -359,7 +367,36 @@ export function attachObservedRequest(error: unknown, observed: {
 }
 
 const tags = storyTagNames;
-function tagFacts(text: string, tag: (typeof tags)[number], required: boolean, previous: { open: number; close: number }, thinkingEnd: number) {
+const reasoningTag = /[<＜]\s*([/／]?)\s*(thinking|think|think_nya|wave_plan|analysis|reasoning|judge)(?=[\s>＞/／]|$)/giu;
+
+/** Check the source before clipping. A snippet may start inside a reasoning block. */
+export function hasDiagnosticReasoning(text: string) {
+  return text.search(reasoningTag) >= 0
+    || /"(?:reasoning(?:_content)?|nativeReasoning|thinking|think_nya|analysis|wave_plan)"\s*:/iu.test(text);
+}
+
+function storyReasoningRanges(text: string): [number, number][] {
+  const ranges: [number, number][] = [];
+  const open = new Map<string, number[]>();
+  const firstBody = /[<＜]\s*(?:正文|content|短期记忆|变量规划|行动选项)(?=[\s>＞]|$)/iu.exec(text);
+  // The prefix can contain unwrapped planning. The story parser treats it separately.
+  const prefaceEnd = firstBody?.index ?? text.length;
+  if (prefaceEnd) ranges.push([0, prefaceEnd]);
+  for (const match of text.matchAll(reasoningTag)) {
+    const name = match[2].toLowerCase();
+    const starts = open.get(name) ?? [];
+    if (match[1]) {
+      const start = starts.pop();
+      if (start !== undefined) ranges.push([start, match.index + match[0].length]);
+    } else starts.push(match.index);
+    open.set(name, starts);
+  }
+  for (const starts of open.values()) for (const start of starts) ranges.push([start, text.length]);
+  return ranges;
+}
+
+function tagFacts(text: string, tag: (typeof tags)[number], required: boolean, previous: { open: number; close: number }, thinkingEnd: number,
+  reasoningRanges: readonly [number, number][]) {
   const open = text.indexOf(`<${tag}>`);
   const close = text.indexOf(`</${tag}>`);
   const nextOpen = open < 0 ? -1 : text.indexOf(`<${tag}>`, open + 1);
@@ -382,15 +419,17 @@ function tagFacts(text: string, tag: (typeof tags)[number], required: boolean, p
   const before = issue ? Math.max(issue[0] >= thinkingEnd ? thinkingEnd : 0, issue[0] - 20) : 0;
   const after = issue ? issue[0] + issue[1] + 20 : 0;
   const tagSample = issue ? (before ? '…' : '') + text.slice(before, after) + (after < text.length ? '…' : '') : undefined;
-  return { tag, required, open: open >= 0, close: close >= 0, duplicate, malformed: oneSided || Boolean(spelling), nested: inside, order, at: start, end: close >= 0 ? close : open, tagSample };
+  const reasoningSample = Boolean(issue && reasoningRanges.some(([start, end]) => start < after && end > before));
+  return { tag, required, open: open >= 0, close: close >= 0, duplicate, malformed: oneSided || Boolean(spelling), nested: inside, order, at: start, end: close >= 0 ? close : open, tagSample, reasoningSample };
 }
 export function scanStoryTags(text: string) {
   const previous = { open: -1, close: -1 };
   // Keep compatibility reasoning separate from adjacent story excerpts.
   const thinkingEnd = /^\s*<think>[\s\S]*?<\/think>/iu.exec(text)?.[0].length ?? 0;
+  const reasoningRanges = storyReasoningRanges(text);
   return tags.map(tag => {
     const required = tag === '正文' || tag === '短期记忆';
-    const fact = tagFacts(text, tag, required, previous, thinkingEnd);
+    const fact = tagFacts(text, tag, required, previous, thinkingEnd, reasoningRanges);
     if (fact.open && fact.close && fact.end >= previous.close) {
       previous.open = fact.at;
       previous.close = fact.end;
@@ -402,6 +441,7 @@ export function scanStoryTags(text: string) {
       tag: fact.tag, required: fact.required, open: fact.open, close: fact.close,
       duplicate: fact.duplicate, malformed: fact.malformed, nested: fact.nested, order: fact.order,
       ...(fact.tagSample ? { tagSample: fact.tagSample } : {}),
+      ...(fact.reasoningSample ? { reasoningSample: true as const } : {}),
     };
   });
 }

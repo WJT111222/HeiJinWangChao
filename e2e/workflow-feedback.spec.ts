@@ -112,10 +112,16 @@ test('多个阶段错误完整保留；候选失败重试不重生成已有正�
   await expect(page.getByRole('button',{name:'重新 Roll',exact:true})).toHaveCount(0);
 });
 
-test('场外错误片段出现在上传预览，正式存档和草稿不保存片段', async ({ page, isMobile }) => {
+test('场外错误片段独立选择，预览和实际上传一致，存档不保存片段', async ({ page, isMobile }) => {
   await seed(page, 'ready');
   const before = await stored(page);
   const marker = '世界诊断测试标记';
+  const receipt = '91fa45a1-2f76-4e31-9af7-b353519154aa';
+  const uploads: unknown[] = [];
+  await page.route('**/api/feedback', route => {
+    uploads.push(route.request().postDataJSON().feedback);
+    return route.fulfill({ status: 201, json: { id: receipt } });
+  });
   await page.route('https://workflow.mock.invalid/**', route => route.fulfill({ json: { choices: [{
     message: { content: `<命令>\n{"worldCommands":[],"taskCommands":[@${marker}],"eventCommands":[]}\n</命令>` },
     finish_reason: 'stop',
@@ -131,11 +137,22 @@ test('场外错误片段出现在上传预览，正式存档和草稿不保存�
   await log.getByRole('button', { name: '上报错误', exact: true }).click();
   const report = page.getByRole('dialog', { name: '上报错误', exact: true });
   await report.getByRole('checkbox', { name: '附带最近保留的报错环节模型原文' }).uncheck();
+  const samples = report.getByRole('checkbox', { name: '附带错误片段', exact: true });
+  await expect(samples).not.toBeChecked();
+  await samples.check();
   await report.getByText('预览上传内容', { exact: true }).click();
-  const preview = JSON.parse(await report.getByRole('textbox', { name: '上传内容预览' }).inputValue());
+  const readPreview = async () => JSON.parse(await report.getByRole('textbox', { name: '上传内容预览' }).inputValue());
+  const preview = await readPreview();
   expect(preview).not.toHaveProperty('attachments');
   expect(preview.errors[0].diagnostic.worldCommandBlock).toMatchObject({ reason: 'json_syntax',
     startSample: expect.stringContaining('worldCommands'), errorSample: expect.stringContaining(marker) });
+  await samples.uncheck();
+  const categoriesOnly = await readPreview();
+  expect(categoriesOnly.errors[0].diagnostic.worldCommandBlock).toEqual({ reason: 'json_syntax' });
+  expect(JSON.stringify(categoriesOnly)).not.toContain(marker);
+  await report.getByRole('button', { name: '提交错误报告', exact: true }).click();
+  await expect(report.getByRole('status')).toContainText(receipt);
+  expect(uploads).toEqual([categoriesOnly]);
   const saved = await stored(page);
   expect(saved.state).toEqual(before.state);
   expect(JSON.stringify(saved.draft)).not.toContain(marker);

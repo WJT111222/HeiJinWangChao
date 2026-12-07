@@ -667,6 +667,7 @@ export class AiClient {
         if (trace) {
           trace.restored = true;
           trace.clock.first('restoredMs');
+          if (!signal.aborted) options.onUnverifiedTool?.();
         }
         try { if (inspectionId) requestInspections.finish(inspectionId, inspectionUsage ?? usage); }
         catch { /* 诊断观察器失败不改变响应。 */ }

@@ -91,10 +91,10 @@ export function suggestionPayload(category: FeedbackCategory, text: string) {
 }
 
 function logData(entry: RuntimeLogEntry, ref: number, sanitize: ReturnType<typeof textSanitizer>,
-  samples: ReturnType<typeof diagnosticSampleBudget>): FeedbackReport['errors'][number] {
+  samples: ReturnType<typeof diagnosticSampleBudget> | undefined, reasoning: boolean): FeedbackReport['errors'][number] {
   const link = links.get(entry);
   const safe = (value?: string) => value && sanitize(value) === value ? value : undefined;
-  const diagnostic = presentFailureDiagnostic(entry.diagnostic, sanitize, samples);
+  const diagnostic = presentFailureDiagnostic(entry.diagnostic, sanitize, samples, reasoning);
   if (entry.stage === 'memory' && entry.memory) {
     const { model, protocol, httpStatus, ...fields } = entry.memory;
     const safeModel = safe(model);
@@ -123,7 +123,7 @@ function logData(entry: RuntimeLogEntry, ref: number, sanitize: ReturnType<typeo
 
 export function prepareErrorPayload(
   entries: readonly RuntimeLogEntry[], responses: readonly StageResponse[],
-  include: { content: boolean; reasoning: boolean },
+  include: { content: boolean; reasoning: boolean; samples?: boolean },
 ) {
   const errors = entries.filter(entry => entry.kind === 'failed');
   const ids = [
@@ -156,10 +156,10 @@ export function prepareErrorPayload(
       truncated: value.truncated || (value.content?.length ?? 0) > limit || (value.reasoning?.length ?? 0) > limit ? true as const : undefined,
     };
   });
-  const samples = diagnosticSampleBudget(sanitize);
+  const samples = include.samples ? diagnosticSampleBudget(sanitize) : undefined;
   const payload: Omit<FeedbackReport, 'text'> = {
     ...runtimeInfo(), kind: 'error',
-    errors: errors.map((entry, i) => logData(entry, i + 1, sanitize, samples)),
+    errors: errors.map((entry, i) => logData(entry, i + 1, sanitize, samples, include.reasoning)),
     ...(attachments.length ? { attachments } : {}),
   };
   return (note: string): FeedbackReport => {

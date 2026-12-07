@@ -310,6 +310,8 @@ export class UpstreamFrames {
       // A token-limited tool still cannot proceed to literary delivery selection.
       if (this.requiredTextFields && outputLimit(reason) && this.tools.size) {
         this.trace.finish = String(reason);
+        if (this.retainPlainDelivery)
+          this.trace.interruptedToolText = observedToolString(this.pendingArguments() ?? '', this.contentField);
         throw new AiError('output_limit', undefined, { fieldPath: 'tavern.upstream.finish_reason' });
       }
       try { checkProviderFinish(p, reason); }
@@ -553,8 +555,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
             if (preview) frames.previewLiteraryDelivery(preview);
             if (!trace.clock.tailStarted && isOpenAiCompatible(protocol) &&
                 (normalTextFinish(trace.finish) || trace.finish === 'tool_calls')) {
-              if (quietTail) tailDeadline = performance.now() + LITERARY_FINISH_QUIET_MS;
-              else if (!waitForStreamEnd) tailDeadline = performance.now() + FINISH_TAIL_MS;
+              tailDeadline = performance.now() + (quietTail ? LITERARY_FINISH_QUIET_MS : FINISH_TAIL_MS);
               trace.clock.beginTail();
             }
             const output = requiredTextFields ? { ...frame, choices: [{ index: 0,
