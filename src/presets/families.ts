@@ -10,8 +10,8 @@ export const presetSeriesCatalog: readonly PresetSeries[] = [
     { id: 'peinture-1118', label: '1118 peinture' },
   ] },
   { id: 'oracle', name: '小猫之神', versions: [
-    { id: 'meowssiah', label: '3.0 Preview' },
     { id: 'meowssiah-219', label: '2.1.9-3' },
+    { id: 'meowssiah', label: '2.1.7' },
   ] },
   { id: 'hulu', name: '呼噜呼噜', versions: [
     { id: 'huluhulu-120', label: 'v1.2.0' },
