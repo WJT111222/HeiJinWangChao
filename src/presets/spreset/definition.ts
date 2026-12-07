@@ -1,5 +1,5 @@
 // An opt-in localhost development preset. The ordinary preset selector never registers it.
-import { oracleId } from '../meowssiah/definition';
+import { isOracleId } from '../meowssiah/versions';
 import type { AssistantSelection } from '../library';
 import type { PresetDefinition } from '../package';
 
@@ -11,7 +11,7 @@ export function selectedPrototype(selection: AssistantSelection | undefined): bo
 }
 
 export function usesSpreset(selection: AssistantSelection | undefined) {
-  return (typeof selection === 'object' && selection?.definition.id === oracleId) || selectedPrototype(selection);
+  return (typeof selection === 'object' && isOracleId(selection?.definition.id)) || selectedPrototype(selection);
 }
 
 export function prototypeRequested() {

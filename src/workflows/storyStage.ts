@@ -1,4 +1,4 @@
-import { oracleId } from '../presets/meowssiah/definition';
+import { isOracleId } from '../presets/meowssiah/versions';
 import type { LegacyContinuationConsent } from './legacyContinuation';
 import { usesSpreset } from '../presets/spreset/definition';
 import { withWorldbookLibrary, type StoryWorldview } from '../services/worldbook/mainWorldview';
@@ -201,7 +201,7 @@ export class StoryStage {
       try {
         current();
         progress();
-        const noteState = typeof presetSelection === 'object' && presetSelection?.definition.id === oracleId
+        const noteState = typeof presetSelection === 'object' && isOracleId(presetSelection?.definition.id)
           ? await this.repository.readOracleNote?.(draft.saveId) : undefined;
         if (noteState && noteState.instance !== lease.instance)
           throw new DataError('DRAFT_CONFLICT', '场外小纸条所属的存档已经变化。');

@@ -8,6 +8,9 @@ import type { PlayerWorldbook } from '../../prompts/playerWorldbook';
 import { tavernWire } from '../tavern/wire';
 import { readLiteraryResponse } from './readLiteraryResponse';
 import type { Sampling } from '../package';
+import { originalRequestWire } from '../meowssiah219/wire';
+import { insertPlayerWorldbook } from '../../prompts/playerWorldbook';
+import { oracleRequestCache, type OracleRequestScope } from '../meowssiah219/cache';
 
 // One private port per request. The host exposes no callable storage, DOM or network operations.
 export class LiterarySession {
@@ -17,6 +20,9 @@ export class LiterarySession {
   private sequence = 0;
   private closed = false;
   private requiredFields?: readonly string[];
+  private originalRequest?: Record<string, unknown>;
+  private originalCache?: Record<string, unknown>;
+  private originalSnapshot?: RequestSnapshot;
   private rejectPending?: (error: AiError) => void;
 
   constructor(
@@ -29,6 +35,8 @@ export class LiterarySession {
       optionalTextFields?: readonly string[];
       result?: string;
       recoverDelivery?: boolean;
+      useOriginalRequest?: boolean;
+      originalRequestScope?: OracleRequestScope;
     },
     private sampling?: Sampling,
   ) {
@@ -83,9 +91,11 @@ export class LiterarySession {
     stream: boolean,
     worldbook?: PlayerWorldbook,
   ) {
+    const original = this.profile.useOriginalRequest === true;
+    const sourceMessages = original ? insertPlayerWorldbook(messages, worldbook) : messages;
     const input = {
       ...this.sampling,
-      messages,
+      messages: sourceMessages,
       stream,
       n: 1,
       chat_completion_source: 'custom',
@@ -93,8 +103,19 @@ export class LiterarySession {
     };
     const prepared = await this.run(
       'prepare',
-      this.profile.optionalTextFields?.includes('comment') ? { ...input, enableAuthorComment: true } : input,
+      original ? { ...input, originalRequest: true, hostContext: { chatId: this.profile.originalRequestScope?.saveId,
+        chatMetadata: this.profile.originalRequestScope ? oracleRequestCache.read(this.profile.originalRequestScope) : {} } }
+        : this.profile.optionalTextFields?.includes('comment') ? { ...input, enableAuthorComment: true } : input,
     );
+    if (original) {
+      const result = record(prepared);
+      this.originalRequest = record(result.request);
+      this.originalSnapshot = snapshot;
+      this.originalCache = record(result.cache);
+      const wire = originalRequestWire(snapshot, this.originalRequest, stream, this.sampling);
+      this.requiredFields = wire.requiredToolFields.get(this.profile.tool);
+      return wire;
+    }
     const { tools, tool_choice, ...unchanged } = record(prepared);
     const declarations = array(tools);
     // C2 grants one declaration only. An altered history, budget or provider setting is a failure.
@@ -120,7 +141,10 @@ export class LiterarySession {
       this.profile.optionalTextFields,
       observer.oracleStory ? observer.onLiteraryPreview : undefined,
       this.requiredFields,
+      this.originalRequest ? 'context' : undefined,
     );
+    if (this.originalRequest && upstream.call?.name === 'context')
+      return { ...upstream, continuation: upstream.call };
     const content = upstream.call && (record(upstream.call.args)[this.profile.field] as string | undefined);
     // Only the original frames can attest to padding before this completed call.
     let text = upstream.text;
@@ -154,7 +178,24 @@ export class LiterarySession {
       observer.onRawTextDelta?.(content);
       observer.onRawResponse?.({ text: original, order: 'events' });
     }
+    if (this.originalRequest && this.profile.originalRequestScope && this.originalCache) {
+      oracleRequestCache.write(this.profile.originalRequestScope, this.originalCache);
+    }
     return { ...upstream, text: finished.output };
+  }
+  continueContext(call: { id: string; name: string; args: unknown }) {
+    this.signal.throwIfAborted();
+    if (!this.originalRequest || !this.originalSnapshot || call.name !== 'context')
+      throw new AiError('unsupported');
+    const request = structuredClone(this.originalRequest);
+    const messages = array(request.messages);
+    const reply = [...messages].reverse().map(record).find(message => message.role === 'tool' && message.name === 'context');
+    messages.push({ role: 'assistant', tool_calls: [{ id: call.id, type: 'function',
+      function: { name: call.name, arguments: JSON.stringify(call.args) } }] });
+    messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, content: reply?.content ?? '' });
+    request.messages = messages;
+    this.originalRequest = request;
+    return originalRequestWire(this.originalSnapshot, request, request.stream === true, this.sampling);
   }
   readonly dispose = () => {
     if (this.closed) return;

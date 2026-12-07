@@ -27,7 +27,8 @@ export interface StoryMaterials {
 }
 
 export function assemblePreset(preset: LoadedPreset, materials: StoryMaterials, random?: () => number) {
-  const macros = presetMacros(materials.user, materials.char, random);
+  const lastUserMessage = [...materials.history].reverse().find(message => message.role === 'user')?.content ?? '';
+  const macros = presetMacros(materials.user, materials.char, random, lastUserMessage);
   const sequence: (AiMessage | 'history')[] = [];
   const absolute: { depth: number; order: number; role: AiMessage['role']; content: string }[] = [];
   const history = historyForSending(materials.history, preset);

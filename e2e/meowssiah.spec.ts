@@ -8,16 +8,16 @@ import { toolReply } from './helpers/literaryTool';
 
 const body = '<正文>林舟在灯下翻开账册。</正文><短期记忆>翻开账册。</短期记忆><变量规划>[]</变量规划>';
 const direction = '镜头停在褪色的书签上。';
-async function activate(page: Page, appearance: 'day' | 'night' = 'night') {
+async function activate(page: Page, appearance: 'day' | 'night' = 'night', preset = 'meowssiah') {
   await page.goto('/');
-  await page.evaluate(async (appearance) => {
+  await page.evaluate(async ({ appearance, preset }) => {
     const { settingsKey, defaultSettings } = await import('/src/ui/settings/model.ts' as string);
     const settings = defaultSettings();
     settings.display.appearance = appearance;
     localStorage.setItem(settingsKey, JSON.stringify(settings));
     const { savePresetSettings } = await import('/src/presets/settings.ts' as string);
-    savePresetSettings({ enabled: true, selected: 'meowssiah', packages: {} });
-  }, appearance);
+    savePresetSettings({ enabled: true, selected: preset, packages: {} });
+  }, { appearance, preset });
   await page.reload();
 }
 async function control(page: Page) {
@@ -26,10 +26,14 @@ async function control(page: Page) {
   const back = settings.getByRole('button', { name: '返回设置', exact: true });
   if (await back.isVisible()) await back.click();
   await settings.getByRole('button', { name: '文学预设', exact: true }).click();
+  const versions = settings.getByRole('combobox', { name: '正文预设' });
+  await expect(versions.locator('option[value="meowssiah"]')).toHaveText('小猫之神');
+  await expect(versions.locator('option[value="meowssiah-219"]')).toHaveText('小猫之神 · 2.1.9-3');
   await settings.getByRole('button', { name: '神域控制台', exact: true }).click();
   return page.getByRole('dialog', { name: '神域控制台', exact: true });
 }
 
+for (const preset of ['meowssiah', 'meowssiah-219'] as const) {
 for (const mode of ['exploration', 'adventure'] as const) {
   for (const protocol of ['openai', 'deepseek', 'gemini', 'anthropic'] as const) {
     const cases = [
@@ -37,14 +41,23 @@ for (const mode of ['exploration', 'adventure'] as const) {
       { stream: true, recovered: false },
       ...(mode === 'exploration' && protocol === 'openai' ? [{ stream: false, recovered: true }] : []),
     ];
-    for (const { stream, recovered } of cases)
-      test(mode + ' ' + protocol + (stream ? ' SSE' : ' JSON') + (recovered ? ' 工具格式恢复并正式结算' : ' 文学菜单到正式正文'), async ({ page }, info) => {
+    for (const { stream, recovered } of cases) {
+      const originalOutputCase = preset === 'meowssiah-219' && mode === 'exploration' && protocol === 'openai' && !stream && !recovered;
+      test(preset + ' ' + mode + ' ' + protocol + (stream ? ' SSE' : ' JSON') + (recovered ? ' 工具格式恢复并正式结算' : ' 文学菜单到正式正文') + (originalOutputCase ? ' @core' : ''), async ({ page }, info) => {
         const wires: string[] = [];
         const paths: string[] = [];
+        const sandboxes: string[] = [];
+        page.on('request', request => {
+          const path = new URL(request.url()).pathname;
+          if (path.endsWith('/sandbox.html')) sandboxes.push(path);
+        });
+        const deliveredBody = originalOutputCase ? '<think>SYNTHETIC</think>' + body : body;
+        const replyArgs = { game_content: deliveredBody, think_nya: '合成作者附注',
+          ...(preset === 'meowssiah' ? { comment: '合成猫猫悄悄话' } : {}) };
         const reply = toolReply(
           protocol,
           stream,
-          { game_content: body, think_nya: '合成作者附注', comment: '合成猫猫悄悄话' },
+          replyArgs,
           'soliumbra_reply',
         );
         const usageFixture =
@@ -62,7 +75,7 @@ for (const mode of ['exploration', 'adventure'] as const) {
           ? JSON.stringify({ ...usageFixture, choices: [{ message: {
               content: '这是工具之外的说明。',
               tool_calls: [{ type: 'function', function: { arguments: JSON.stringify({
-                game_content: body, think_nya: '合成作者附注', comment: '合成猫猫悄悄话',
+                ...replyArgs,
               }) } }],
             }, finish_reason: 'stop' }] })
           : reply.body ?? JSON.stringify({ ...(reply.json as object), ...usageFixture });
@@ -87,7 +100,7 @@ for (const mode of ['exploration', 'adventure'] as const) {
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         try {
           const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
-          await activate(page, info.project.name === 'desktop' ? 'day' : 'night');
+          await activate(page, info.project.name === 'desktop' ? 'day' : 'night', preset);
           const dialog = await control(page);
           await dialog.getByLabel('自定义创作要求').fill(direction);
           await dialog.getByRole('button', { name: '📝纯五感写实', exact: true }).click();
@@ -233,11 +246,12 @@ for (const mode of ['exploration', 'adventure'] as const) {
           expect(result.deliveries).toEqual([
             { output: body, receipt: { id, bytes: Buffer.byteLength(body), result: '{"ok":true}' } },
           ]);
-          expect(result.raw).toContain('合成猫猫悄悄话');
+          if (preset === 'meowssiah') expect(result.raw).toContain('合成猫猫悄悄话');
           // The raw response inspector keeps the provider text even when the candidate ignores it.
-          expect(result.extracted).toBe((recovered ? '这是工具之外的说明。' : '') + body);
+          expect(result.extracted).toBe((recovered ? '这是工具之外的说明。' : '') + deliveredBody);
           expect(result.reasoning ?? '').not.toContain('合成作者附注');
           expect(wires).toHaveLength(1);
+          expect(sandboxes).toContain('/literature/' + (preset === 'meowssiah-219' ? 'meowssiah-219' : 'meowssiah') + '/sandbox.html');
           const raw = wires[0],
             wire = JSON.parse(raw);
           expect(raw).toContain(direction);
@@ -253,7 +267,7 @@ for (const mode of ['exploration', 'adventure'] as const) {
           if (protocol === 'openai' && !stream)
             expect(result.sampleUsage).toMatchObject({ inputTokens: 120, outputTokens: 30, cacheReadTokens: 40 });
           expect(result).toMatchObject({
-            source: { source: 'preset', id: 'meowssiah', configurationVersion: 4 },
+            source: { source: 'preset', id: preset, configurationVersion: 4 },
             body: '林舟在灯下翻开账册。',
             note: null,
             mode,
@@ -280,7 +294,9 @@ for (const mode of ['exploration', 'adventure'] as const) {
           await new Promise<void>((resolve) => server.close(() => resolve()));
         }
       });
+    }
   }
+}
 }
 
 test('双标签设置冲突、取消与方案回读均为零请求', async ({ page, context }) => {
@@ -328,5 +344,54 @@ test('双标签设置冲突、取消与方案回读均为零请求', async ({ pa
   await expect(reread.getByText('已载入，可编辑后保存', { exact: true })).toBeVisible();
   await reread.getByRole('button', { name: '创作菜单', exact: true }).click();
   await expect(reread.getByLabel('自定义创作要求')).toHaveValue('保留屋檐的雨声。');
+  expect(requests).toEqual([]);
+});
+
+test('旧版与 2.1.9-3 分别选择、保存并回读设置和方案', async ({ page, context }) => {
+  const requests: string[] = [];
+  await context.route('**/*', route => route.request().method() === 'POST'
+    ? (requests.push(route.request().url()), route.abort()) : route.continue());
+  await activate(page);
+  const old = await control(page);
+  await old.getByLabel('自定义创作要求').fill('旧版独立设置');
+  await old.getByRole('button', { name: '我的方案' }).click();
+  await old.getByLabel('方案名称').fill('旧版方案');
+  await old.getByRole('button', { name: '另存方案' }).click();
+  await old.getByRole('button', { name: '保存文学配置' }).click();
+  await expect(old.getByText('文学配置已保存', { exact: true })).toBeVisible();
+  await page.evaluate(async () => {
+    const { readPresetSettings, savePresetSettings } = await import('/src/presets/settings.ts' as string);
+    const { previousOracle219Version } = await import('/src/presets/meowssiah219/definition.ts' as string);
+    const settings = readPresetSettings();
+    settings.selected = 'meowssiah-219';
+    savePresetSettings(settings);
+    localStorage.setItem('heijin.meowssiah-219.schemes.' + previousOracle219Version,
+      JSON.stringify({ 新版旧方案: { version: previousOracle219Version, entries: {}, scripts: {} } }));
+  });
+  await page.reload();
+  const newer = await control(page);
+  await expect(newer.getByLabel('自定义创作要求')).toHaveValue('');
+  await newer.getByRole('button', { name: '我的方案' }).click();
+  await expect(newer.getByRole('button', { name: '旧版方案', exact: true })).toHaveCount(0);
+  await expect(newer.getByRole('button', { name: '新版旧方案', exact: true })).toBeVisible();
+  await newer.getByRole('button', { name: '创作菜单' }).click();
+  await newer.getByLabel('自定义创作要求').fill('新版独立设置');
+  await newer.getByRole('button', { name: '我的方案' }).click();
+  await newer.getByLabel('方案名称').fill('新版方案');
+  await newer.getByRole('button', { name: '另存方案' }).click();
+  await newer.getByRole('button', { name: '保存文学配置' }).click();
+  await expect(newer.getByText('文学配置已保存', { exact: true })).toBeVisible();
+  await page.evaluate(async () => {
+    const { readPresetSettings, savePresetSettings } = await import('/src/presets/settings.ts' as string);
+    const settings = readPresetSettings();
+    settings.selected = 'meowssiah';
+    savePresetSettings(settings);
+  });
+  await page.reload();
+  const again = await control(page);
+  await expect(again.getByLabel('自定义创作要求')).toHaveValue('旧版独立设置');
+  await again.getByRole('button', { name: '我的方案' }).click();
+  await expect(again.getByRole('button', { name: '旧版方案', exact: true })).toBeVisible();
+  await expect(again.getByRole('button', { name: '新版方案', exact: true })).toHaveCount(0);
   expect(requests).toEqual([]);
 });

@@ -1,0 +1,59 @@
+{
+  "repository": "https://github.com/starowo/starowo.github.io",
+  "commit": "53bd585da14248ba10baaede7fc7ed0cebe1eeeb",
+  "upstreamFiles": {
+    "regex_bind/index.js": "bc9fe020e629da3b7890c879c3525269e54ebb2d6dabb75dba1a576a2454e8ee",
+    "regex_bind/inject.js": "4858bcb57530e3ff6ef68f0c94a4d291e2914c766c274f888e9a2fdf8d0efb59",
+    "regex_bind/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+  },
+  "license": "GPL-3.0-only",
+  "attribution": "SPreset / SoliUmbra (starowo); Meowssiah / 小猫之神",
+  "preset": {
+    "file": "Meowssiah-2.1.9-3.json",
+    "sha256": "1158d862e2dfbfd0a045ff48f1187fa70ac5f8eb4f9d1bc203a661984bcc4f42",
+    "prompts": 56,
+    "regexRules": 8,
+    "processors": {
+      "FinalRequestProcessing": "3fcb4c87441da688653ddda17232df91cf82dda34778ba258f32bf18c5adb23b",
+      "OutputPreprocessing": "3c4ecabc4091cabf51a3ddc371eabe7c88f6f4beff98b166d74560812232d8fc",
+      "toolCallFormatter": "8c989dac21fa263c394ea8cfb7e68024c3728a43c0957d58c96290a427b9a54c"
+    },
+    "helpers": [
+      {
+        "name": "SPreset",
+        "id": "f0801c1a-3b0f-4e1c-82b6-f0f8990fbde6",
+        "sha256": "8298258224ebc3edaae17072b3bd93004f5cef05c479fa6012603dc049e3c632"
+      },
+      {
+        "name": "菜单",
+        "id": "3ee2a1fe-2cbb-4058-b3a0-5700867597d2",
+        "sha256": "e995c3fc4a6f921e0d63b6cf00eb7109f91329eb61c2008d466d71e151c72b06"
+      }
+    ],
+    "spresetRegexes": 8,
+    "versionLabel": "2.1.9-3",
+    "versionId": 301,
+    "sections": {
+      "toolCallFormatter:87-92": "45156b4e6835ec197a6f85bb1dd3664258018b9445490a776bd34035272050c9"
+    }
+  },
+  "localFiles": {
+    "../meowssiah/pipeline.mjs": "1a6927bbad75e48944d32c68d5dc3a6ffbbbe30863aebcf8fc346ba1f48be4d2",
+    "../spreset/frame.mjs": "644182a6661b79ba9b5f781891abc189a151cd7b33ff7de2d1216d3edfe3be7b",
+    "worker.mjs": "737405fe7befa3cf075d0c35dd1f4f38950094b52ff40c282c5a89f0cc89516e",
+    "originalOutput.mjs": "ff4c07e6c78e5a950b08e4e0e1e7ea7df66d881a7b2b371e100ffe8e3278af38",
+    "originalRequest.mjs": "63533533fcbd98e14adb97956a96aa8902c40929d022e09d189ec1dc117fa6be",
+    "build.mjs": "04c926788710d5dcc07cac3769983b449ade20cbb20d888b54be3bdc7a1582d2",
+    "../../src/presets/meowssiah219/literature.json": "d9809db5da152b49621141a54e1c3f28f14ca458ecc1598c32247b38e939d55a",
+    "../../src/presets/meowssiah219/menu.json": "ee510631ed9a21de34c04d603851d383fdc4a37f1f0e0e48d84bf58fa2552bf3",
+    "../../src/presets/meowssiah219/v2.1.9-3.json": "1158d862e2dfbfd0a045ff48f1187fa70ac5f8eb4f9d1bc203a661984bcc4f42"
+  },
+  "changes": [
+    "The 2.1.9-3 original is distributed byte-for-byte; 50 of its 54 ordered entries are adapted for the game story stage.",
+    "The original helper scripts remain in the adapted resource with execution disabled; the isolated story worker executes the original request and output processors.",
+    "The original eight regex records are retained; the game's current history channel applies the two existing history rules.",
+    "The original OutputPreprocessing script is statically compiled into the 2.1.9-3 isolated worker and runs on completed story delivery.",
+    "The original FinalRequestProcessing script is statically compiled into the isolated story worker; its request object is returned intact for protocol transport."
+  ],
+  "build": "npm ci && npm run build; standalone sandbox source: experiments/meowssiah219/build.mjs"
+}

@@ -9,6 +9,7 @@ import { promptOverridesKey } from '../prompts/overrides';
 import { loadMainWorldview } from '../services/worldbook/mainWorldview';
 import { createSystemConfig, initializeSystem } from '../domain/systemFlow/templates';
 import { builtInPresets } from '../presets/library';
+import { isOracleId } from '../presets/meowssiah/versions';
 import { nativeDeliveryId } from '../presets/settings';
 import { composePrompt } from '../prompts/composer';
 import { systemFlowBlock } from '../prompts/systemFlow';
@@ -168,7 +169,7 @@ describe('系统块的阶段权限、原文与预算隔离', () => {
         expect(block).toMatchObject({ name: input.state.system.name, rule: overrides[id], stats: input.state.system.stats });
         expect(blocks[0]).toEqual(preview.messages[preview.messageSources.findIndex(ids => ids.includes(id))]);
       };
-      for (const selection of [null, ...builtInPresets.filter(definition => definition.id !== 'meowssiah').map(definition => ({ definition }))]) {
+      for (const selection of [null, ...builtInPresets.filter(definition => !isOracleId(definition.id)).map(definition => ({ definition }))]) {
         await scenario('story', 'opening', selection);
         await scenario('story', 'regular', selection);
       }
