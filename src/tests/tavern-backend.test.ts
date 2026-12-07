@@ -12,7 +12,7 @@ import { TavernEvents, tavernEvents, tavernTools, type FunctionTool } from '../p
 import { transientStageError } from '../workflows/turnCoordinator';
 import type { ResponseDiagnostics } from '../services/ai/responseContent';
 import { tavernWire } from '../presets/tavern/wire';
-import { newTrace, normalizeUpstream } from '../presets/tavern/upstream';
+import { LITERARY_FINISH_QUIET_MS, newTrace, normalizeUpstream } from '../presets/tavern/upstream';
 
 const store = { getItem: () => 'fixture-secret', setItem() {}, removeItem() {} };
 const snapshot = (protocol: Protocol, model = 'fixture') => channelSnapshot(newChannel(protocol), new CredentialVault(store, store), model);
@@ -629,76 +629,123 @@ const pausedCases = [
   ['length', 'ok'], ['tool', 'ok'], ['wrapper-error', 'invalid_output'], ['await-headers', 'timeout'],
 ] as const;
 
-it.each(['no-finish', 'finish-only', 'delayed-done', 'eof-with-finish', 'eof-without-finish'] as const)(
-  '文学工具只在 SSE 结束后交付 (%s)', async scenario => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-    try {
-      const clock = new StoryClock();
-      await vi.advanceTimersByTimeAsync(900); // Simulate preparation before the client begins.
-      const name = 'deliver';
-      tavernTools.register({ ...tool.function, parameters: { type: 'object',
-        properties: { content: { type: 'string' } }, required: ['content'], additionalProperties: false } });
-      let incoming!: ReadableStreamDefaultController<Uint8Array>;
-      const transport = vi.fn<typeof fetch>(async () => new Response(new ReadableStream({ start(c) { incoming = c; } }),
-        { headers: { 'content-type': 'text/event-stream' } }));
-      const emit = (data: string) => incoming.enqueue(new TextEncoder().encode(data));
-      const delta = (fields: object, finish_reason: string | null = null) => frame({ choices: [{ delta: fields, finish_reason }] });
-      const body = '<正文>工具中的正文已经收到。';
-      const plain = '<正文>普通正文已经收到。';
-      const args = JSON.stringify({ content: body });
-      const handedOff = vi.fn();
-      wrap(async response => {
-        const source = await response.text();
-        for (const line of source.split('\n').filter(line => line.startsWith('data: {'))) {
-          const call = JSON.parse(line.slice(6)).choices[0].delta.tool_calls?.[0];
-          if (call) handedOff(JSON.parse(call.function.arguments).content);
-        }
-        return Response.json({ choices: [{ message: { content: body }, finish_reason: 'stop' }] });
-      });
-      let readPartial: (() => string) | undefined;
-      const run = new AiClient(transport).generate(snapshot('openai'), messages, {
-        tavernType: 'normal', storyDeliveryTool: name, stream: true, storyClock: clock,
-        streamTimeouts: { idle: 0.8, total: 2 }, onUnverifiedTool: read => { readPartial = read; },
-      }).then(result => ({ result }), (error: AiError) => ({ error }));
-      await vi.advanceTimersByTimeAsync(20);
-      if (scenario === 'no-finish') emit(delta({ content: plain }));
-      else {
-        emit(delta({ tool_calls: [{ index: 0, id: 'call1', function: { name, arguments: args.slice(0, -2) } }] }));
-        await vi.advanceTimersByTimeAsync(30);
-        expect(readPartial?.()).toBe(body);
-        if (scenario === 'delayed-done' || scenario === 'eof-with-finish')
-          emit(delta({ tool_calls: [{ index: 0, function: { arguments: args.slice(-2) } }] }));
-        if (scenario !== 'eof-without-finish') emit(delta({}, 'tool_calls'));
+it.each([
+  ['late-fragments-eof', 'eof'], ['quiet-tool', 'quiet_after_finish'], ['quiet-plain', 'quiet_after_finish'],
+  ['immediate-done', 'done'], ['quiet-cut', 'quiet_after_finish'], ['quiet-cut-frame', 'quiet_after_finish'],
+  ['closed-invalid', 'quiet_after_finish'], ['no-finish', 'timeout'], ['eof-without-finish', 'eof'],
+] as const)('文学工具按 SSE 结束方式交付 (%s)', async (scenario, terminalEvidence) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  try {
+    const clock = new StoryClock();
+    await vi.advanceTimersByTimeAsync(900); // Preparation precedes the client.
+    const name = 'deliver';
+    tavernTools.register({ ...tool.function, parameters: { type: 'object',
+      properties: { content: { type: 'string' } }, required: ['content'], additionalProperties: false } });
+    let incoming!: ReadableStreamDefaultController<Uint8Array>;
+    const cancelled = vi.fn();
+    const transport = vi.fn<typeof fetch>(async () => new Response(new ReadableStream({
+      start(c) { incoming = c; }, cancel: cancelled,
+    }), { headers: { 'content-type': 'text/event-stream' } }));
+    const emit = (data: string) => incoming.enqueue(new TextEncoder().encode(data));
+    const delta = (fields: object, finish_reason: string | null = null) => frame({ choices: [{ delta: fields, finish_reason }] });
+    const part = (args: string, first = false) => delta({ tool_calls: [{ index: 0, ...(first ? { id: 'call1' } : {}),
+      function: { ...(first ? { name } : {}), arguments: args } }] });
+    const body = '<正文>工具中的正文已经收到。';
+    const plain = '<正文>普通正文已经收到。';
+    const args = JSON.stringify({ content: body });
+    const handedOff = vi.fn();
+    wrap(async response => {
+      const source = await response.text();
+      let restored = '';
+      for (const line of source.split('\n').filter(line => line.startsWith('data: {'))) {
+        const entry = JSON.parse(line.slice(6)).choices?.[0]?.delta;
+        const call = entry?.tool_calls?.[0];
+        if (call) restored += JSON.parse(call.function.arguments).content;
+        else restored += entry?.content ?? '';
       }
-      await vi.advanceTimersByTimeAsync(400);
+      if (restored) handedOff(restored);
+      return Response.json({ choices: [{ message: { content: restored }, finish_reason: 'stop' }] });
+    });
+    let readPartial: (() => string) | undefined;
+    const run = new AiClient(transport).generate(snapshot('openai'), messages, {
+      tavernType: 'normal', storyDeliveryTool: name, stream: true, storyClock: clock,
+      streamTimeouts: { idle: 9, total: 12 }, onUnverifiedTool: read => { readPartial = read; },
+    }).then(result => ({ result }), (error: AiError) => ({ error }));
+    await vi.advanceTimersByTimeAsync(20);
+    if (scenario === 'no-finish' || scenario === 'quiet-plain') {
+      emit(delta({ content: plain }, scenario === 'quiet-plain' ? 'stop' : null));
+    } else {
+      const first = scenario === 'closed-invalid' ? '{"content": nope}'
+        : scenario === 'immediate-done' || scenario === 'quiet-tool' ? args : args.slice(0, -2);
+      emit(part(first, true));
+      await vi.advanceTimersByTimeAsync(30);
+      if (first !== '{"content": nope}') expect(readPartial?.()).toBe(body);
+      if (scenario !== 'eof-without-finish') emit(delta({}, 'tool_calls'));
+    }
+    if (scenario === 'immediate-done') {
+      emit('data: [DONE]\n\n');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(handedOff).toHaveBeenCalledExactlyOnceWith(body);
+    } else {
+      await vi.advanceTimersByTimeAsync(1);
       expect(handedOff).not.toHaveBeenCalled();
-      if (scenario === 'delayed-done') emit('data: [DONE]\n\n');
-      if (scenario.startsWith('eof-')) incoming.close();
-      await vi.advanceTimersByTimeAsync(500);
-      const outcome = await run;
-      expect(transport).toHaveBeenCalledTimes(1);
-      if (scenario === 'delayed-done' || scenario === 'eof-with-finish') {
-        expect(outcome).toMatchObject({ result: { text: body } });
-        expect(handedOff).toHaveBeenCalledExactlyOnceWith(body);
-        expect(readFailureDiagnostic('result' in outcome ? outcome.result : undefined)).toMatchObject({ complete: true,
-          terminalEvidence: scenario === 'delayed-done' ? 'done' : 'eof' });
-        return;
+      const almostQuiet = LITERARY_FINISH_QUIET_MS - 100;
+      if (scenario === 'late-fragments-eof') {
+        await vi.advanceTimersByTimeAsync(almostQuiet);
+        emit(part(args.slice(-2, -1)));
+        await vi.advanceTimersByTimeAsync(almostQuiet); // Past the original deadline.
+        expect(handedOff).not.toHaveBeenCalled();
+        emit(part(args.slice(-1), true)); // A relay may repeat the same identity.
+        incoming.close();
+      } else if (scenario === 'quiet-tool') {
+        await vi.advanceTimersByTimeAsync(almostQuiet);
+        emit('data: {"choices":[],"usage":{"completion_tokens":7}}\n\n');
+        await vi.advanceTimersByTimeAsync(almostQuiet);
+        expect(handedOff).not.toHaveBeenCalled();
+      } else if (scenario === 'quiet-cut-frame') {
+        emit('data: {"choices":['); // Bytes arrived, but never made a complete SSE frame.
+      } else if (scenario === 'eof-without-finish') incoming.close();
+    }
+
+    await vi.advanceTimersByTimeAsync(scenario === 'no-finish' ? 9_100 : LITERARY_FINISH_QUIET_MS);
+    const outcome = await run;
+    expect(transport).toHaveBeenCalledTimes(1);
+    const observed = 'result' in outcome ? outcome.result : outcome.error;
+    const diagnostic = readFailureDiagnostic(observed);
+    expect(diagnostic).toMatchObject({ terminalEvidence, firstByteMs: 920 });
+    expect(diagnostic?.elapsedMs).toBeGreaterThanOrEqual(diagnostic!.firstByteMs!);
+
+    if (scenario === 'late-fragments-eof' || scenario === 'quiet-tool' || scenario === 'quiet-plain' || scenario === 'immediate-done') {
+      const expectedText = scenario === 'quiet-plain' ? plain : body;
+      expect(outcome).toMatchObject({ result: { text: expectedText } });
+      expect(handedOff).toHaveBeenCalledExactlyOnceWith(expectedText);
+      expect(diagnostic).toMatchObject({ complete: true, wrapperComplete: true });
+      if (scenario === 'quiet-tool' || scenario === 'quiet-plain') {
+        expect(diagnostic?.elapsedMs).toBeLessThan(9_000);
+        expect(cancelled).toHaveBeenCalledOnce();
       }
-      expect(outcome).toMatchObject({ error: { code: scenario === 'eof-without-finish' ? 'stream_interrupted' : 'timeout' } });
-      expect(handedOff).not.toHaveBeenCalled();
-      if (!('error' in outcome)) throw new Error('预期上游流中断');
-      const diagnostic = readFailureDiagnostic(outcome.error);
-      expect(diagnostic).toMatchObject({ phase: 'upstream_read', complete: false, wrapperComplete: false,
-        readerEof: scenario === 'eof-without-finish', readError: false, firstByteMs: 920 });
-      expect(diagnostic?.elapsedMs).toBeGreaterThanOrEqual(diagnostic!.firstByteMs!);
-      expect(diagnostic?.toolParse).toBeUndefined();
-      if (scenario === 'finish-only') expect(diagnostic).toMatchObject({ terminalEvidence: 'finish_reason', timeoutKind: 'terminal_tail' });
-      if (scenario === 'no-finish') {
-        expect(diagnostic?.timeoutKind).toBe('output_idle');
-        expect(interruptedTavernText.get(outcome.error)).toBe(plain);
-      } else expect(readPartial?.()).toBe(body);
-    } finally { vi.useRealTimers(); }
-  });
+      if (scenario === 'quiet-tool') expect(outcome).toMatchObject({ result: { usage: { outputTokens: 7 } } });
+      return;
+    }
+    expect(handedOff).not.toHaveBeenCalled();
+    if (!('error' in outcome)) throw new Error('预期文学工具交付失败');
+    if (scenario === 'closed-invalid') {
+      expect(outcome.error.code).toBe('invalid_output');
+      expect(diagnostic).toMatchObject({ phase: 'tool_parse', toolParse: { reason: 'json_syntax' } });
+      return;
+    }
+    expect(outcome.error.code).toBe(scenario === 'no-finish' ? 'timeout' : 'stream_interrupted');
+    expect(diagnostic).toMatchObject({ phase: 'upstream_read', complete: false, wrapperComplete: false,
+      readerEof: scenario === 'eof-without-finish', readError: false });
+    expect(diagnostic?.toolParse).toBeUndefined();
+    if (scenario === 'no-finish') {
+      expect(diagnostic?.timeoutKind).toBe('output_idle');
+      expect(interruptedTavernText.get(outcome.error)).toBe(plain);
+    } else if (scenario === 'quiet-cut' || scenario === 'quiet-cut-frame') {
+      expect(interruptedTavernText.get(outcome.error)).toBe(body);
+    }
+  } finally { vi.useRealTimers(); }
+});
 
 describe('相同配置与输入的单次传输稳定性矩阵', () => {
   it.each(pausedCases)('%s → %s', async (scenario, expected) => {

@@ -545,7 +545,7 @@ export class AiClient {
           const original = !trace && snapshot.stage === 'story';
           for await (const event of readSse(response.body, signal, original ? {
             tailDeadline: () => tailDeadline,
-            onTail: () => { terminalEvidence = 'finish_reason'; },
+            onTail: incomplete => { if (!incomplete) terminalEvidence = 'finish_reason'; },
             onBytes: () => clock?.bytes(),
             onEof: () => { readerEof = true; if (terminal) terminalEvidence = 'eof'; },
             onReadError: () => { readError = true; },
@@ -701,6 +701,7 @@ export class AiClient {
       // 神域文学处理器与原型会话只允许手动重试，避免再付一笔。
       if ((relay.used || prototype || oracle) && failure instanceof AiError) manualRetryOnly.add(failure);
       if (trace && failure instanceof AiError) {
+        if (failure.code === 'timeout' && trace.normalized === 'sse' && !trace.complete) trace.boundary ??= 'timeout';
         const upstreamTimeout = failure.code === 'timeout' && !trace.complete && trace.clock.marks.sentMs !== undefined &&
           (['awaiting_headers', 'awaiting_bytes', 'upstream_read'].includes(trace.clock.marks.deadlinePhase ?? ''));
         const upstreamClass = readFailureDiagnostic(failure)?.upstreamClass;
@@ -714,8 +715,10 @@ export class AiClient {
           manualRetryOnly.add(failure);
         trace.cancelled = failure.code === 'cancelled' || failure.code === 'timeout';
       }
-      if (trace?.bufferedPlainText && !trace.complete && failure instanceof AiError)
-        interruptedTavernText.set(failure, trace.bufferedPlainText);
+      if (trace && !trace.complete && failure instanceof AiError) {
+        const partial = trace.bufferedPlainText?.trim() ? trace.bufferedPlainText : trace.interruptedToolText;
+        if (partial) interruptedTavernText.set(failure, partial);
+      }
       observeLifecycle(failure);
       const status = failure instanceof AiError && typeof failure.status === 'number' && failure.status >= 100 ? failure.status : lastHttp;
       const field = failure instanceof AiError ? failure.details?.fieldPath : undefined;

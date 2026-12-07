@@ -102,7 +102,7 @@ export const failureDiagnosticSchema = z.strictObject({
   firstByteMs: count.optional(), firstContentMs: count.optional(), firstReasoningMs: count.optional(),
   firstArgumentsMs: count.optional(), lastProgressMs: count.optional(),
   readerEof: z.boolean().optional(), readError: z.boolean().optional(), wrapperComplete: z.boolean().optional(),
-  terminalEvidence: z.enum(['json', 'done', 'eof', 'message_stop', 'finish_reason']).optional(),
+  terminalEvidence: z.enum(['json', 'done', 'eof', 'message_stop', 'finish_reason', 'quiet_after_finish', 'timeout']).optional(),
   elapsedMs: count.optional(),
   bytes: count.optional(),
   finishReason: z.string().regex(finishToken).optional(),

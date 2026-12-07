@@ -26,6 +26,9 @@ export async function identifyBody(body: ReadableStream<Uint8Array>, signal: Abo
       trace.clock.reading = true;
       const chunk = await reader.read();
       signal.throwIfAborted();
+      // Cancelling a pending read also resolves it with done:true. Only a read
+      // still owned by the upstream consumer can attest to provider EOF.
+      if (released) return chunk;
       if (chunk.done) trace.readerEof = true;
       else if (chunk.value.byteLength) {
         trace.bytes += chunk.value.byteLength;
@@ -34,7 +37,7 @@ export async function identifyBody(body: ReadableStream<Uint8Array>, signal: Abo
       return chunk;
     } catch {
       if (signal.aborted) throw new AiError('cancelled');
-      trace.readError = true;
+      if (!released) trace.readError = true;
       throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.read' });
     } finally { trace.clock.reading = false; }
   }
