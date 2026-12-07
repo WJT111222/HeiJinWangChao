@@ -79,7 +79,7 @@
 .app-shell-game .city-night .archive .asset h4{margin:0;font-family:var(--font-title);font-size:.98rem;letter-spacing:.08em;color:var(--head)}
 .app-shell-game .city-night .archive .asset .val{font-family:var(--font-mono);font-size:.92rem;color:var(--head);text-align:right;white-space:nowrap}
 .app-shell-game .city-night .archive .asset .val.null{font-family:var(--font-body);font-size:.8rem;color:var(--dim)}
-.app-shell-game .city-night .archive .asset .st{grid-column:2/-1;justify-self:start;color:var(--muted);border-color:var(--line-2)}
+.app-shell-game .city-night .archive .asset .st{grid-column:2/-1;justify-self:start;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.5;border-radius:6px;color:var(--muted);border-color:var(--line-2)}
 .app-shell-game .city-night .archive .asset .src{grid-column:2/-1;font-size:.76rem;color:var(--dim)}
 .app-shell-game .city-night .archive .asset-k{display:flex;align-items:center;gap:.6rem;margin:1.1rem 0 .55rem;font-size:.8rem;letter-spacing:.2em;color:var(--muted)}
 .app-shell-game .city-night .archive .asset-k:first-of-type{margin-top:0}
