@@ -130,6 +130,7 @@ test('场外错误片段出现在上传预览，正式存档和草稿不保存�
   if (!(await log.evaluate(element => element.hasAttribute('open')))) await summary.click();
   await log.getByRole('button', { name: '上报错误', exact: true }).click();
   const report = page.getByRole('dialog', { name: '上报错误', exact: true });
+  await report.getByRole('checkbox', { name: '附带最近保留的报错环节模型原文' }).uncheck();
   await report.getByText('预览上传内容', { exact: true }).click();
   const preview = JSON.parse(await report.getByRole('textbox', { name: '上传内容预览' }).inputValue());
   expect(preview).not.toHaveProperty('attachments');

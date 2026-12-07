@@ -79,8 +79,9 @@ test('NPC 总结按请求关联原文，持久诊断与匿名反馈可分别查�
     await reportButton.click();
     const content = form.getByRole('checkbox', { name: /模型原文/ });
     const thoughts = form.getByRole('checkbox', { name: /公开思考/ });
-    await expect(content).not.toBeChecked();
+    await expect(content).toBeChecked();
     await expect(thoughts).not.toBeChecked();
+    await content.uncheck();
     if (attachment) await form.getByRole('checkbox', { name: attachment }).check();
     if (attachment === '附带最近保留的报错环节模型原文') {
       await form.getByText('预览上传内容', { exact: true }).click();
