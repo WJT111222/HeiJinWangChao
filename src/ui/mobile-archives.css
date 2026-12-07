@@ -147,7 +147,7 @@
  .mobile-archive .asset svg {width:2rem;height:2rem}
  .mobile-archive .asset h4 {margin:0}
  .mobile-archive .asset .val {color:var(--ok);font-family:var(--font-mono)}
- .mobile-archive .asset .src,.mobile-archive .asset .st {grid-column:2;font-size:.75rem;color:var(--muted)}
+ .mobile-archive .asset .src,.mobile-archive .asset .st {grid-column:2;font-size:.75rem;color:var(--muted);min-width:0;white-space:normal;overflow-wrap:anywhere}
  .mobile-archive .asset .world-record {grid-column:1/-1}
  /* One ordinal timeline; category changes card direction/style, never source order. */
  .mobile-archive .history-legend {display:none}
