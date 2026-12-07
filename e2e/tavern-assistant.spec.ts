@@ -2,6 +2,7 @@ import { expect, test } from './helpers/test';
 import { closeWorkflowSheet, openGameTools } from './helpers/gameLayout';
 import { loadGameReader } from './helpers/gameReader';
 import type { Page } from '@playwright/test';
+import { chooseStoryPreset, storyPresetVersion } from './helpers/storyPreset';
 
 async function settings(page: Page) {
   await page.getByRole('button', { name: '设置', exact: true }).first().click();
@@ -43,7 +44,7 @@ test('启用内置脚本：首次 Story、JSON/SSE、状态按钮、取消与刷
   });
   await page.goto('/');
   const dialog = await settings(page);
-  await dialog.getByLabel('正文预设').selectOption('peinture-1118');
+  await chooseStoryPreset(dialog, 'peinture-1118');
   await Promise.all([page.waitForNavigation(), dialog.getByRole('button', { name: '保存预设并刷新' }).click()]);
   const result = await page.evaluate(async () => {
     const paths = ['/src/workflows/storyStage.ts','/src/services/storage/saveRepository.ts','/src/domain/drafts.ts',
@@ -147,8 +148,8 @@ test('启用内置脚本：首次 Story、JSON/SSE、状态按钮、取消与刷
   await expect(panel).toBeHidden();
   await page.goto('/');
   const reopened = await settings(page);
-  await expect(reopened.getByLabel('正文预设')).toHaveValue('peinture-1118');
-  await reopened.getByLabel('正文预设').selectOption('');
+  await expect(storyPresetVersion(reopened)).toHaveValue('peinture-1118');
+  await chooseStoryPreset(reopened, '');
   await Promise.all([page.waitForNavigation(), reopened.getByRole('button',{name:'保存预设并刷新'}).click()]);
   await expect(page.locator('iframe[data-tavern-script]')).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as {sent:unknown[]}).sent.length)).toBe(0);
@@ -330,7 +331,7 @@ test('真实脚本保存采样后刷新生效，预览与恢复启动零传输�
   await expect(page.locator('iframe[data-tavern-script]')).toHaveCount(0);
   const dialog = await settings(page);
   await expect(dialog.getByText('恢复模式：脚本已停用。')).toBeVisible();
-  await dialog.getByLabel('正文预设').selectOption('');
+  await chooseStoryPreset(dialog, '');
   await page.evaluate(()=>{ Storage.prototype.setItem = () => {throw new Error('模拟存储失败');}; });
   await dialog.getByRole('button',{name:'保存预设并刷新'}).click();
   await expect(dialog.getByRole('alert')).toContainText('模拟存储失败');

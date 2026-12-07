@@ -1,6 +1,7 @@
 import { settingsCategory } from './helpers/aiSettings';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
+import { chooseStoryPreset } from './helpers/storyPreset';
 
 /** 正文篇幅：低 / 中 / 高三档一键填好最低字数与建议上限；手动改数字或点「自定义」为自定义。 */
 async function openPromptSettings(page: Page, seed?: Record<string, unknown>) {
@@ -151,7 +152,7 @@ test('文学预设接管篇幅和人称，可打开控制台，停用后恢复�
     const back = dialog.getByRole('button', { name: '返回设置', exact: true });
     if (await back.isVisible()) await back.click();
     await dialog.getByRole('button', { name: '文学预设', exact: true }).click();
-    await dialog.getByLabel('正文预设').selectOption(value);
+    await chooseStoryPreset(dialog, value);
     await Promise.all([page.waitForNavigation(), dialog.getByRole('button', { name: '保存预设并刷新' }).click()]);
   }
   await mode('peinture-1118');

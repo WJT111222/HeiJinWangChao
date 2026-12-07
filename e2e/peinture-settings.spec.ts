@@ -9,6 +9,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import controls from '../src/presets/resources/peinture-controls.json' with { type: 'json' };
 import animeDefinition from '../src/presets/resources/peinture-1124-manifest.json' with { type: 'json' };
 import fixture from './fixtures/peinture-game.json' with { type: 'json' };
+import { chooseStoryPreset } from './helpers/storyPreset';
 
 type Protocol = 'openai' | 'deepseek' | 'anthropic' | 'gemini';
 const pack = 'peinture-1118';
@@ -396,7 +397,7 @@ test('原生模式、文学预设和关闭状态在双端保存后互斥', async
   await checkbox().scrollIntoViewIfNeeded();
   await expect(checkbox()).toBeInViewport();
   await info.attach('原生开启', { body: await page.screenshot({path: info.outputPath('native-on.png')}), contentType: 'image/png' });
-  await dialog.getByLabel('正文预设').selectOption(pack);
+  await chooseStoryPreset(dialog, pack);
   await applyMode(page, dialog);
   dialog = await runtimeSettings(page);
   await expect(checkbox()).toBeDisabled();
@@ -405,7 +406,7 @@ test('原生模式、文学预设和关闭状态在双端保存后互斥', async
   await expect(page.locator('iframe[data-tavern-script="' + controls.mainScript + '"]')).toHaveCount(1);
   await checkbox().scrollIntoViewIfNeeded();
   await info.attach('文学预设启用', { body: await page.screenshot({path: info.outputPath('literary-on.png')}), contentType: 'image/png' });
-  await dialog.getByLabel('正文预设').selectOption('');
+  await chooseStoryPreset(dialog, '');
   await applyMode(page, dialog);
   await expect(page.locator('iframe[data-tavern-script]')).toHaveCount(0);
   dialog = await runtimeSettings(page);
@@ -426,7 +427,7 @@ test('另一标签启用文学预设后旧页面显示关闭并提示刷新', as
   const other = await context.newPage();
   await other.goto('/');
   const otherSettings = await runtimeSettings(other);
-  await otherSettings.getByLabel('正文预设').selectOption(pack);
+  await chooseStoryPreset(otherSettings, pack);
   await applyMode(other, otherSettings);
   await expect(dialog.getByLabel('防截断破甲模式')).toBeDisabled();
   await expect(dialog.getByText('正文设置已在另一页面更改，请保存并刷新后生成。')).toBeVisible();
@@ -452,7 +453,7 @@ test('设置保存、重开、恢复默认和关闭，每次仅生成一次', as
   test.slow(); // Two saves, two real opening drafts and multiple full page reloads.
   const sent = await prepare(page, 'openai', false, false);
   let settings = await runtimeSettings(page);
-  await settings.getByLabel('正文预设').selectOption(pack);
+  await chooseStoryPreset(settings, pack);
   await Promise.all([
     page.waitForNavigation(),
     settings.getByRole('button', { name: '保存预设并刷新' }).click(),
@@ -520,7 +521,7 @@ test('设置保存、重开、恢复默认和关闭，每次仅生成一次', as
   expect(sent[1]).not.toContain('当前推进速度：疾步向前');
   await page.goto('/');
   settings = await runtimeSettings(page);
-  await settings.getByLabel('正文预设').selectOption('');
+  await chooseStoryPreset(settings, '');
   await Promise.all([
     page.waitForNavigation(),
     settings.getByRole('button', { name: '保存预设并刷新' }).click(),
@@ -804,7 +805,7 @@ for (const appearance of ['night', 'day']) test('预设纸档布局与完整条�
 
 async function choose1124(page: Page) {
   const settings = await runtimeSettings(page);
-  await settings.getByLabel('正文预设').selectOption('peinture-1124');
+  await chooseStoryPreset(settings, 'peinture-1124');
   await applyMode(page, settings);
   await expect(page.locator('iframe[data-tavern-script]')).toHaveCount(3);
 }
@@ -931,14 +932,14 @@ test('浪潮字数方案真实导入导出、切换与恢复；保留旧手动�
   await expect(settings.getByLabel('正文最低字数')).toBeDisabled();
   await expect(settings.getByLabel('正文最低字数')).toHaveValue('5');
   await settingsCategory(page, '文学预设');
-  await settings.getByLabel('正文预设').selectOption(pack);
+  await chooseStoryPreset(settings, pack);
   await applyMode(page, settings);
   ({ group } = await openLength(page));
   await expect(lower()).toHaveValue('4300');
   await expect(upper()).toHaveValue('5600');
   await page.reload();
   const native = await runtimeSettings(page);
-  await native.getByLabel('正文预设').selectOption('');
+  await chooseStoryPreset(native, '');
   await applyMode(page, native);
   await openSettings(page);
   await settingsCategory(page, '正文与风格');
@@ -1156,7 +1157,7 @@ test('C1 1124 潮汐控制台编辑、只读时序、Token 与独立配色', asy
   expect(sent[1]).toContain('顾乙');
   await page.goto('/');
   const settings = await runtimeSettings(page);
-  await settings.getByLabel('正文预设').selectOption(pack);
+  await chooseStoryPreset(settings, pack);
   await applyMode(page, settings);
   await expect(page.locator('iframe[data-tavern-script]')).toHaveCount(2);
   const previous = await editPreset(page);
@@ -1259,7 +1260,7 @@ test('正式设置选择小猫之神并通过隔离工具交付开局候选', as
     } finally { db.close(); }
   }, paper);
   const settings = await runtimeSettings(page);
-  await settings.getByLabel('正文预设').selectOption('meowssiah');
+  await chooseStoryPreset(settings, 'meowssiah');
   await applyMode(page,settings);
   await page.goto('/#game/peinture-smoke');
   await openGameTools(page);
