@@ -31,7 +31,7 @@ import { parsePromptScheme, promptOverride, promptOverrides, savePromptOverrides
 import { nativeDeliveryId, presetSettingsKey } from '../../presets/settings';
 import { listenForMode } from './TavernAssistant';
 import { captureAssistantSelection } from '../../presets/library';
-import { oracleId } from '../../presets/meowssiah/definition';
+import { isOracleId } from '../../presets/meowssiah/versions';
 import { PromptAssembly, shopPromptPreview } from './PromptAssembly';
 import { PromptModuleEditor } from './PromptModuleEditor';
 import './prompt-manager.css';
@@ -349,7 +349,7 @@ export function PromptInspector({
       const [historyActions, oracle] = await Promise.all([
         preset && preset !== nativeDeliveryId && state.journal.length
           ? repository.recentStoryActions(state, captured.settings.memory.immediateWindowSize) : undefined,
-        typeof preset === 'object' && preset?.definition.id === oracleId ? repository.readOracleNote(target) : undefined,
+        typeof preset === 'object' && isOracleId(preset?.definition.id) ? repository.readOracleNote(target) : undefined,
       ]);
       const result = await buildStagePreviews(
         {

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { prototypeSandbox } from './experiments/spreset/devServer';
 import { oracleSandbox } from './experiments/meowssiah/plugin';
+import { oracle219Sources } from './experiments/meowssiah219/plugin';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
@@ -26,7 +27,7 @@ export default defineConfig(({ command }) => ({
   define: {
     'import.meta.env.VITE_FEEDBACK_BUILD': JSON.stringify(command === 'build' ? buildVersion() : 'development'),
   },
-  plugins: [react(), prototypeSandbox(), oracleSandbox()],
+  plugins: [react(), prototypeSandbox(), oracleSandbox(), oracle219Sources()],
   build: { target: ['ios16', 'safari16', 'chrome111', 'edge111', 'firefox114'] },
   test: {
     environment: 'node',

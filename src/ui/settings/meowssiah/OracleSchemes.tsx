@@ -1,26 +1,33 @@
 import { useState } from 'react';
-import { oracleDefinition, previousOracleVersion } from '../../../presets/meowssiah/definition';
-import { oracleEdits } from '../../../presets/meowssiah/config';
-import type { PackageOverride } from '../../../presets/package';
+import type { PackageOverride, PresetDefinition } from '../../../presets/package';
 
-const key = 'heijin.' + oracleDefinition.id + '.schemes.' + oracleDefinition.version;
-function read(): Record<string, PackageOverride> {
-  const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? localStorage.getItem('heijin.' + oracleDefinition.id + '.schemes.' + previousOracleVersion) ?? '{}');
+function read(key: string, fallback: readonly string[], parse: (value: unknown) => PackageOverride): Record<string, PackageOverride> {
+  const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? fallback.map(item => localStorage.getItem(item)).find(value => value !== null) ?? '{}');
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('方案列表损坏');
-  return Object.fromEntries(Object.entries(parsed).map(([name, value]) => [name, oracleEdits(value)]));
+  return Object.fromEntries(Object.entries(parsed).map(([name, value]) => [name, parse(value)]));
 }
 export function OracleSchemes({
   edits,
   apply,
+  definition,
+  parse,
+  previousVersion,
 }: {
   edits: PackageOverride;
   apply(value: PackageOverride): void;
+  definition: PresetDefinition;
+  parse(value: unknown): PackageOverride;
+  previousVersion?: string | readonly string[];
 }) {
+  const key = 'heijin.' + definition.id + '.schemes.' + definition.version;
+  const fallback = (typeof previousVersion === 'string' ? [previousVersion] : previousVersion ?? [])
+    .map(version => 'heijin.' + definition.id + '.schemes.' + version);
+  const readSchemes = () => read(key, fallback, parse);
   const [name, setName] = useState(''),
     [notice, setNotice] = useState('');
   const [schemes, setSchemes] = useState(() => {
     try {
-      return Object.keys(read());
+      return Object.keys(readSchemes());
     } catch {
       return [];
     }
@@ -28,7 +35,7 @@ export function OracleSchemes({
   async function store(remove: boolean) {
     const id = name.trim();
     const change = () => {
-      const entries = new Map(Object.entries(read()));
+      const entries = new Map(Object.entries(readSchemes()));
       if (remove) entries.delete(id);
       else {
         if (entries.has(id)) throw new Error('该方案名称已使用');
@@ -79,7 +86,7 @@ export function OracleSchemes({
           key={id}
           onClick={() => {
             try {
-              apply(read()[id]);
+              apply(readSchemes()[id]);
               setName(id);
               setNotice('已载入，可编辑后保存');
             } catch (error) {
@@ -101,7 +108,7 @@ export function OracleSchemes({
             if (!file) return;
             try {
               if (file.size > 1048576) throw new Error('方案超过 1 MiB');
-              apply(oracleEdits(JSON.parse(await file.text())));
+              apply(parse(JSON.parse(await file.text())));
               setNotice('已载入，可编辑后保存');
             } catch (error) {
               setNotice(String(error));

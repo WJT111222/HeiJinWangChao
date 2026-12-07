@@ -1,7 +1,7 @@
 const maxDepth = 64;
-type MacroName = 'setvar' | 'getvar' | 'random' | 'user' | 'char';
+type MacroName = 'setvar' | 'getvar' | 'random' | 'user' | 'char' | 'trim' | 'lastusermessage';
 type Template = Array<string | { name: MacroName; args: Template[] }>;
-const arity = { setvar: 2, getvar: 1, random: undefined, user: 0, char: 0 };
+const arity = { setvar: 2, getvar: 1, random: undefined, user: 0, char: 0, trim: 0, lastusermessage: 0 };
 
 /** Static template shared by the writing witness and the renderer. Values from the game are never reparsed. */
 export function parsePresetTemplate(source: string, unknown?: Set<string>): Template {
@@ -84,7 +84,7 @@ function randomChoices(text: string) {
 }
 
 /** Each assembly owns its variable table and evaluates random choices exactly once in source order. */
-export function presetMacros(user: string, char: string, random: () => number = Math.random) {
+export function presetMacros(user: string, char: string, random: () => number = Math.random, lastUserMessage = '') {
   const vars = new Map<string, string>(), unknown = new Set<string>();
   function render(parts: Template): string {
     return parts.map(part => {
@@ -95,6 +95,8 @@ export function presetMacros(user: string, char: string, random: () => number = 
         case 'getvar': return vars.get(args[0].trim()) ?? '';
         case 'user': return user;
         case 'char': return char;
+        case 'trim': return '';
+        case 'lastusermessage': return lastUserMessage;
         case 'random': {
           const values = args.length === 1 ? randomChoices(args[0]) : args;
           return values.length ? values[Math.floor(random() * values.length)].trim() : '';
