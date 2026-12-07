@@ -43,7 +43,8 @@ function readWorldJson(text: string, repair?: JsonRepairOptions, syntaxError?: (
 type BlockReason = NonNullable<FailureDiagnostic['worldCommandBlock']>['reason'];
 function blockFailure(error: AiError, reason: BlockReason, source: string, at: number) {
   const offset = Math.min(source.length, Math.max(0, at));
-  const reasoningSample = hasDiagnosticReasoning(source) || !/^(?:[\[{]|[<＜]\s*命令\s*[>＞])/u.test(source);
+  const commandSource = source.startsWith('{') || source.startsWith('[') || /^[<＜]\s*命令\s*[>＞]/u.test(source);
+  const reasoningSample = !commandSource || hasDiagnosticReasoning(source);
   attachFailureDiagnostic(error, { worldCommandBlock: { reason,
     startSample: source, errorSample: source.slice(Math.max(0, offset - 20), offset + 20),
     ...(reasoningSample ? { reasoningSample: true as const } : {}),
