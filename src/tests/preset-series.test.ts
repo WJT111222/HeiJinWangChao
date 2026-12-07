@@ -26,8 +26,10 @@ describe('preset series', () => {
   it('shows an uncatalogued preset as its own series and drops unavailable versions', () => {
     const series = presetSeries([{ id: 'peinture-1124', title: '浪潮 1124' }, { id: 'new-pack', title: '新预设' }]);
     expect(series).toEqual([
-      { id: 'wave', name: '我即浪潮', versions: [{ id: 'peinture-1124', label: '1124 anime' }] },
-      { id: 'preset:new-pack', name: '新预设', versions: [{ id: 'new-pack', label: '新预设' }] },
+      { ...presetSeriesCatalog[0], versions: [{ id: 'peinture-1124', label: '1124 anime' }] },
+      { id: 'preset:new-pack', name: '新预设', seal: '文', author: '',
+        settingsLabel: '预设设置', settingsDescription: '打开此预设的专属设置。',
+        versions: [{ id: 'new-pack', label: '新预设' }] },
     ]);
   });
 });
