@@ -9,7 +9,7 @@ import { safeStreamResponseText, stageResponses } from '../ai/stageResponses';
 import type { StageResponse } from '../ai/stageResponses';
 import { feedbackAttachmentLimit, feedbackAttachmentTotal, feedbackTextLimit } from './contract';
 import type { FeedbackCategory, FeedbackReport } from './contract';
-import { presentFailureDiagnostic } from '../ai/failureDiagnostic';
+import { diagnosticSampleBudget, presentFailureDiagnostic } from '../ai/failureDiagnostic';
 import { cleanFeedbackText, containsPrivateDump } from './textSafety';
 
 type LinkedResponse = Pick<StageResponse, 'id' | 'protocol'> & { model?: string };
@@ -90,10 +90,11 @@ export function suggestionPayload(category: FeedbackCategory, text: string) {
   return { ...runtimeInfo(), kind: 'suggestion', category, text: safe.trim().slice(0, feedbackTextLimit) } as const;
 }
 
-function logData(entry: RuntimeLogEntry, ref: number, sanitize: ReturnType<typeof textSanitizer>): FeedbackReport['errors'][number] {
+function logData(entry: RuntimeLogEntry, ref: number, sanitize: ReturnType<typeof textSanitizer>,
+  samples: ReturnType<typeof diagnosticSampleBudget>): FeedbackReport['errors'][number] {
   const link = links.get(entry);
   const safe = (value?: string) => value && sanitize(value) === value ? value : undefined;
-  const diagnostic = presentFailureDiagnostic(entry.diagnostic, sanitize);
+  const diagnostic = presentFailureDiagnostic(entry.diagnostic, sanitize, samples);
   if (entry.stage === 'memory' && entry.memory) {
     const { model, protocol, httpStatus, ...fields } = entry.memory;
     const safeModel = safe(model);
@@ -155,9 +156,10 @@ export function prepareErrorPayload(
       truncated: value.truncated || (value.content?.length ?? 0) > limit || (value.reasoning?.length ?? 0) > limit ? true as const : undefined,
     };
   });
+  const samples = diagnosticSampleBudget(sanitize);
   const payload: Omit<FeedbackReport, 'text'> = {
     ...runtimeInfo(), kind: 'error',
-    errors: errors.map((entry, i) => logData(entry, i + 1, sanitize)),
+    errors: errors.map((entry, i) => logData(entry, i + 1, sanitize, samples)),
     ...(attachments.length ? { attachments } : {}),
   };
   return (note: string): FeedbackReport => {

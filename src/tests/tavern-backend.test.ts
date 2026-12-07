@@ -1,7 +1,9 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AiError } from '../services/ai/errors';
 import { contextMessage } from '../prompts/context';
-import { AiClient } from '../services/ai/client';
+import { AiClient, interruptedTavernText } from '../services/ai/client';
+import { readFailureDiagnostic } from '../services/ai/failureDiagnostic';
+import { StoryClock } from '../presets/tavern/timing';
 import { newChannel, type Protocol } from '../services/ai/configuration';
 import { channelSnapshot } from '../services/ai/snapshot';
 import { CredentialVault } from '../services/ai/credentials';
@@ -626,6 +628,78 @@ const pausedCases = [
   ['cancelled_no_content', 'stream_interrupted'], ['cancelled', 'stream_interrupted'],
   ['length', 'ok'], ['tool', 'ok'], ['wrapper-error', 'invalid_output'], ['await-headers', 'timeout'],
 ] as const;
+
+it.each(['no-finish', 'finish-only', 'delayed-done', 'eof-with-finish', 'eof-without-finish'] as const)(
+  '文学工具只在 SSE 结束后交付 (%s)', async scenario => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      const clock = new StoryClock();
+      await vi.advanceTimersByTimeAsync(900); // Simulate preparation before the client begins.
+      const name = 'deliver';
+      tavernTools.register({ ...tool.function, parameters: { type: 'object',
+        properties: { content: { type: 'string' } }, required: ['content'], additionalProperties: false } });
+      let incoming!: ReadableStreamDefaultController<Uint8Array>;
+      const transport = vi.fn<typeof fetch>(async () => new Response(new ReadableStream({ start(c) { incoming = c; } }),
+        { headers: { 'content-type': 'text/event-stream' } }));
+      const emit = (data: string) => incoming.enqueue(new TextEncoder().encode(data));
+      const delta = (fields: object, finish_reason: string | null = null) => frame({ choices: [{ delta: fields, finish_reason }] });
+      const body = '<正文>工具中的正文已经收到。';
+      const plain = '<正文>普通正文已经收到。';
+      const args = JSON.stringify({ content: body });
+      const handedOff = vi.fn();
+      wrap(async response => {
+        const source = await response.text();
+        for (const line of source.split('\n').filter(line => line.startsWith('data: {'))) {
+          const call = JSON.parse(line.slice(6)).choices[0].delta.tool_calls?.[0];
+          if (call) handedOff(JSON.parse(call.function.arguments).content);
+        }
+        return Response.json({ choices: [{ message: { content: body }, finish_reason: 'stop' }] });
+      });
+      let readPartial: (() => string) | undefined;
+      const run = new AiClient(transport).generate(snapshot('openai'), messages, {
+        tavernType: 'normal', storyDeliveryTool: name, stream: true, storyClock: clock,
+        streamTimeouts: { idle: 0.8, total: 2 }, onUnverifiedTool: read => { readPartial = read; },
+      }).then(result => ({ result }), (error: AiError) => ({ error }));
+      await vi.advanceTimersByTimeAsync(20);
+      if (scenario === 'no-finish') emit(delta({ content: plain }));
+      else {
+        emit(delta({ tool_calls: [{ index: 0, id: 'call1', function: { name, arguments: args.slice(0, -2) } }] }));
+        await vi.advanceTimersByTimeAsync(30);
+        expect(readPartial?.()).toBe(body);
+        if (scenario === 'delayed-done' || scenario === 'eof-with-finish')
+          emit(delta({ tool_calls: [{ index: 0, function: { arguments: args.slice(-2) } }] }));
+        if (scenario !== 'eof-without-finish') emit(delta({}, 'tool_calls'));
+      }
+      await vi.advanceTimersByTimeAsync(400);
+      expect(handedOff).not.toHaveBeenCalled();
+      if (scenario === 'delayed-done') emit('data: [DONE]\n\n');
+      if (scenario.startsWith('eof-')) incoming.close();
+      await vi.advanceTimersByTimeAsync(500);
+      const outcome = await run;
+      expect(transport).toHaveBeenCalledTimes(1);
+      if (scenario === 'delayed-done' || scenario === 'eof-with-finish') {
+        expect(outcome).toMatchObject({ result: { text: body } });
+        expect(handedOff).toHaveBeenCalledExactlyOnceWith(body);
+        expect(readFailureDiagnostic('result' in outcome ? outcome.result : undefined)).toMatchObject({ complete: true,
+          terminalEvidence: scenario === 'delayed-done' ? 'done' : 'eof' });
+        return;
+      }
+      expect(outcome).toMatchObject({ error: { code: scenario === 'eof-without-finish' ? 'stream_interrupted' : 'timeout' } });
+      expect(handedOff).not.toHaveBeenCalled();
+      if (!('error' in outcome)) throw new Error('预期上游流中断');
+      const diagnostic = readFailureDiagnostic(outcome.error);
+      expect(diagnostic).toMatchObject({ phase: 'upstream_read', complete: false, wrapperComplete: false,
+        readerEof: scenario === 'eof-without-finish', readError: false, firstByteMs: 920 });
+      expect(diagnostic?.elapsedMs).toBeGreaterThanOrEqual(diagnostic!.firstByteMs!);
+      expect(diagnostic?.toolParse).toBeUndefined();
+      if (scenario === 'finish-only') expect(diagnostic).toMatchObject({ terminalEvidence: 'finish_reason', timeoutKind: 'terminal_tail' });
+      if (scenario === 'no-finish') {
+        expect(diagnostic?.timeoutKind).toBe('output_idle');
+        expect(interruptedTavernText.get(outcome.error)).toBe(plain);
+      } else expect(readPartial?.()).toBe(body);
+    } finally { vi.useRealTimers(); }
+  });
+
 describe('相同配置与输入的单次传输稳定性矩阵', () => {
   it.each(pausedCases)('%s → %s', async (scenario, expected) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });

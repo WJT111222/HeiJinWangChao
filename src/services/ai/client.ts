@@ -377,23 +377,24 @@ export class AiClient {
     // 神域文学处理器和原型会话自行读取上游，不向本次时钟报告进度；沿用单一总时限，避免被无输出时限误判。
     const limits = snapshot.stage === 'story' && options.stream && !prototype && !oracle ? options.streamTimeouts : undefined;
     const clock = options.storyClock ?? (compat || limits ? new StoryClock() : undefined);
+    const elapsedMs = () => clock?.elapsed() ?? Math.max(0, Math.round(performance.now() - started));
     const trace = compat ? newTrace(clock) : undefined;
     let terminalEvidence: UpstreamTrace['boundary'];
     let readerEof = false, readError = false;
     const observeLifecycle = (target: unknown) => {
-      if (!limits || !clock) return;
+      if (!clock || (!limits && !trace)) return;
       const m = clock.marks;
       const eof = trace?.readerEof ?? readerEof;
-      const boundary = trace ? (trace.complete ? trace.boundary : undefined) : terminalEvidence;
+      const boundary = trace ? trace.boundary ?? (trace.finish && !eof && !trace.readError ? 'finish_reason' : undefined) : terminalEvidence;
       attachFailureDiagnostic(target, {
-        timeoutKind: m.timeoutKind, idleTimeoutSeconds: limits.idle, totalTimeoutSeconds: limits.total,
+        timeoutKind: m.timeoutKind, idleTimeoutSeconds: limits?.idle, totalTimeoutSeconds: limits?.total,
         firstByteMs: m.firstByteMs, firstContentMs: m.firstContentMs, firstReasoningMs: m.firstReasoningMs,
         firstArgumentsMs: m.firstArgumentsMs, lastProgressMs: m.lastProgressMs,
         readerEof: eof, readError: trace?.readError ?? readError,
         // readSse 也会在 EOF 交出缓冲中的最后一行；此时 [DONE] 没有完整的 SSE 帧边界。
         terminalEvidence: eof && boundary === 'done' ? 'eof' : boundary,
         wrapperComplete: trace ? trace.restored === true : undefined,
-      });
+      }, diagnosticSecrets(snapshot));
     };
     const cleanup = compat ? new AbortController() : undefined;
     let diagnostics: string[] = [];
@@ -449,7 +450,8 @@ export class AiClient {
         let response = session ? await send(await session.wire(snapshot, messages, options.stream === true, playerWorldbook), signal)
           : trace && cleanup && options.tavernType
           ? await sendTavern(snapshot, options.tavernType, [...messages], options.nativeDeliveryReference !== undefined ? undefined : options.presetSampling ?? {}, options.stream === true,
-            AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost, options.onLiteraryPreview)
+            AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost,
+            options.onLiteraryPreview, options.onUnverifiedTool)
           : await send(wireRequest(snapshot, insertPlayerWorldbook(messages, playerWorldbook), options.stream === true, options.presetSampling), signal);
         const protocol = trace ? 'openai' : snapshot.channel.protocol;
         clock?.first('headersMs');
@@ -679,7 +681,7 @@ export class AiClient {
           relayEnabled, relayUsed: relay.used,
           httpStatus: lastHttp,
           ...(typeof options.timeoutSeconds === 'number' ? { timeoutSeconds: options.timeoutSeconds } : {}),
-          elapsedMs: Math.max(0, Math.round(performance.now() - started)),
+          elapsedMs: elapsedMs(),
           ...(trace ? { bytes: trace.bytes, complete: trace.complete } : seen.complete !== undefined ? { complete: seen.complete } : {}),
           finishReason: trace?.finish ?? trace?.rawFinish ?? seen.finishReasons?.[0],
           ...(typeof seen.errorPresent === 'boolean' ? { errorInBody: seen.errorPresent } : {}),
@@ -728,7 +730,7 @@ export class AiClient {
         relayEnabled, relayUsed: relay.used,
         httpStatus: status,
         ...(typeof options.timeoutSeconds === 'number' ? { timeoutSeconds: options.timeoutSeconds } : {}),
-        elapsedMs: Math.max(0, Math.round(performance.now() - started)),
+        elapsedMs: elapsedMs(),
         ...(trace ? { bytes: trace.bytes, complete: trace.complete } : seen.complete !== undefined ? { complete: seen.complete } : {}),
         finishReason: trace?.finish ?? trace?.rawFinish ?? seen.finishReasons?.[0],
         phase,

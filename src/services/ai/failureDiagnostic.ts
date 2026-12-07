@@ -69,6 +69,7 @@ const stopNames: Record<(typeof retryStops)[number], string> = {
 };
 
 const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const sample = z.string().max(80).optional();
 const tagScan = z.strictObject({
   tag: z.enum(storyTagNames),
   required: z.boolean(),
@@ -77,6 +78,7 @@ const tagScan = z.strictObject({
   duplicate: z.boolean(),
   malformed: z.boolean(),
   nested: z.boolean().optional(),
+  tagSample: sample,
   order: z.enum(['ok', 'early', 'missing', 'unknown']),
 });
 export const failureDiagnosticSchema = z.strictObject({
@@ -122,6 +124,15 @@ export const failureDiagnosticSchema = z.strictObject({
   upstreamClass: z.enum(upstreamClasses).optional(),
   upstreamCode: z.string().regex(token).optional(),
   upstreamType: z.string().regex(token).optional(),
+  worldCommandBlock: z.strictObject({
+    reason: z.enum(['tag_missing', 'json_syntax', 'schema', 'unknown_command']),
+    startSample: sample,
+    errorSample: z.string().max(40).optional(),
+  }).optional(),
+  toolParse: z.strictObject({
+    reason: z.enum(['wrapper_shape', 'missing_tool', 'ambiguous_tool', 'tool_identity', 'json_syntax', 'schema']),
+    argumentsSample: sample,
+  }).optional(),
   storyTags: z.array(tagScan).max(5).optional(),
   extractedTags: z.array(tagScan).max(5).optional(),
   parseTags: z.array(tagScan).max(5).optional(),
@@ -146,6 +157,38 @@ export const failureDiagnosticSchema = z.strictObject({
   }).optional(),
 });
 export type FailureDiagnostic = z.infer<typeof failureDiagnosticSchema>;
+
+/** One budget per diagnostic or upload. Count UTF-8 bytes, including JSON escaping. */
+export function diagnosticSampleBudget(sanitize: (value: string) => string | undefined) {
+  let remaining = 1024;
+  const encoder = new TextEncoder();
+  return (value: string | undefined, limit = 80) => {
+    if (!value || !remaining) return undefined;
+    const safe = sanitize(value);
+    if (!safe) return undefined;
+    let result = '';
+    for (const char of safe) {
+      const bytes = encoder.encode(JSON.stringify(char).slice(1, -1)).length;
+      if (result.length + char.length > limit || bytes > remaining) break;
+      result += char;
+      remaining -= bytes;
+    }
+    return result || undefined;
+  };
+}
+
+type SampleFields = Pick<FailureDiagnostic, 'storyTags' | 'extractedTags' | 'parseTags' | 'worldCommandBlock' | 'toolParse'>;
+function boundSamples<T extends SampleFields>(diagnostic: T, take: ReturnType<typeof diagnosticSampleBudget>): T {
+  const next = { ...diagnostic };
+  for (const field of ['storyTags', 'extractedTags', 'parseTags'] as const) {
+    if (next[field]) next[field] = next[field].map(tag => tag.tagSample ? { ...tag, tagSample: take(tag.tagSample) } : tag);
+  }
+  const world = next.worldCommandBlock;
+  if (world) next.worldCommandBlock = { ...world, startSample: take(world.startSample), errorSample: take(world.errorSample, 40) };
+  const tool = next.toolParse;
+  if (tool) next.toolParse = { ...tool, argumentsSample: take(tool.argumentsSample) };
+  return next;
+}
 type RetryDecision = { action: 'wait'; ms: number; retryIndex: number; max: number; reason: string }
   | { action: 'stop'; reason: 'budget' | 'not_retryable' | 'retry_after' };
 
@@ -209,7 +252,7 @@ export function attachFailureDiagnostic(error: unknown, patch: Partial<FailureDi
   const keptModel = model ?? (preferred !== previous?.model && previous?.model ? publishDiagnosticModel(previous.model, undefined, secrets) : undefined);
   const upstreamCode = knownCode(patch.upstreamCode ?? previous?.upstreamCode ?? '');
   const upstreamType = knownCode(patch.upstreamType ?? previous?.upstreamType ?? '');
-  const merged = acceptDiagnostic({
+  const merged = acceptDiagnostic(boundSamples({
     version: PRODUCT_VERSION,
     build: observedBuild(),
     ...previous,
@@ -223,7 +266,8 @@ export function attachFailureDiagnostic(error: unknown, patch: Partial<FailureDi
     ...(patch.recovery ? { recovery: patch.recovery } : {}),
     ...(upstreamCode ? { upstreamCode } : {}),
     ...(upstreamType && upstreamType !== upstreamCode ? { upstreamType } : {}),
-  });
+  }, diagnosticSampleBudget(value => containsPrivateDump(value) ? undefined
+    : redactInspection(cleanFeedbackText(value), [...browserCredentials(), ...(secrets ?? [])]))));
   if (!merged) return;
   if (!keptModel) delete merged.model;
   if (!upstreamCode) delete merged.upstreamCode;
@@ -236,12 +280,13 @@ export function safeFailureDiagnostic(error: unknown) {
   return current && failureDiagnosticSchema.safeParse(current).success ? current : undefined;
 }
 /** 上报前再过一遍脱敏。某个文本字段不合格就去掉它，其余诊断保留。 */
-export function presentFailureDiagnostic(diagnostic: FailureDiagnostic | undefined, sanitize?: (value: string) => string | undefined) {
+export function presentFailureDiagnostic(diagnostic: FailureDiagnostic | undefined, sanitize?: (value: string) => string | undefined,
+  take = diagnosticSampleBudget(sanitize ?? (value => value))) {
   if (!diagnostic) return undefined;
   const model = diagnostic.model ? publishDiagnosticModel(diagnostic.model, sanitize) : undefined;
   const upstreamCode = diagnostic.upstreamCode ? knownCode(diagnostic.upstreamCode) : undefined;
   const upstreamType = diagnostic.upstreamType ? knownCode(diagnostic.upstreamType) : undefined;
-  const next: FailureDiagnostic = { ...diagnostic };
+  const next = boundSamples(diagnostic, take);
   if (model) next.model = model;
   else delete next.model;
   if (upstreamCode) next.upstreamCode = upstreamCode;
@@ -314,11 +359,14 @@ export function attachObservedRequest(error: unknown, observed: {
 }
 
 const tags = storyTagNames;
-function tagFacts(text: string, tag: (typeof tags)[number], required: boolean, previous: { open: number; close: number }) {
+function tagFacts(text: string, tag: (typeof tags)[number], required: boolean, previous: { open: number; close: number }, thinkingEnd: number) {
   const open = text.indexOf(`<${tag}>`);
   const close = text.indexOf(`</${tag}>`);
-  const duplicate = text.split(`<${tag}>`).length > 2 || text.split(`</${tag}>`).length > 2;
-  const spelled = new RegExp(`<[^<>\\p{L}\\p{N}]*${tag}`, 'iu').test(text) && open < 0 && close < 0;
+  const nextOpen = open < 0 ? -1 : text.indexOf(`<${tag}>`, open + 1);
+  const nextClose = close < 0 ? -1 : text.indexOf(`</${tag}>`, close + 1);
+  const duplicate = nextOpen >= 0 || nextClose >= 0;
+  const spellings = text.matchAll(new RegExp(`[<＜][^<>＜＞\\p{L}\\p{N}]*${tag}(?=[^\\p{L}\\p{N}]|$)[^<>＜＞\\r\\n]{0,24}[>＞]?`, 'giu'));
+  const spelling = [...spellings].find(match => match[0] !== `<${tag}>` && match[0] !== `</${tag}>`);
   const oneSided = (open >= 0) !== (close >= 0);
   const bounded = previous.open >= 0 && previous.close > previous.open;
   const inside = bounded && open > previous.open && close > open && close < previous.close;
@@ -328,13 +376,21 @@ function tagFacts(text: string, tag: (typeof tags)[number], required: boolean, p
   if (start < 0) order = 'missing';
   else if ((previous.open >= 0 && start < previous.open) || crosses || (open >= 0 && close >= 0 && close < open)) order = 'early';
   else if (previous.close >= 0 && !inside && start < previous.close) order = 'early';
-  return { tag, required, open: open >= 0, close: close >= 0, duplicate, malformed: oneSided || spelled, nested: inside, order, at: start, end: close >= 0 ? close : open };
+  const issue = spelling ? [spelling.index, spelling[0].length]
+    : duplicate ? [(nextOpen >= 0 ? nextOpen : nextClose), tag.length + (nextOpen >= 0 ? 2 : 3)]
+      : oneSided || inside ? [start, tag.length + (open >= 0 ? 2 : 3)] : undefined;
+  const before = issue ? Math.max(issue[0] >= thinkingEnd ? thinkingEnd : 0, issue[0] - 20) : 0;
+  const after = issue ? issue[0] + issue[1] + 20 : 0;
+  const tagSample = issue ? (before ? '…' : '') + text.slice(before, after) + (after < text.length ? '…' : '') : undefined;
+  return { tag, required, open: open >= 0, close: close >= 0, duplicate, malformed: oneSided || Boolean(spelling), nested: inside, order, at: start, end: close >= 0 ? close : open, tagSample };
 }
 export function scanStoryTags(text: string) {
   const previous = { open: -1, close: -1 };
+  // Keep compatibility reasoning separate from adjacent story excerpts.
+  const thinkingEnd = /^\s*<think>[\s\S]*?<\/think>/iu.exec(text)?.[0].length ?? 0;
   return tags.map(tag => {
     const required = tag === '正文' || tag === '短期记忆';
-    const fact = tagFacts(text, tag, required, previous);
+    const fact = tagFacts(text, tag, required, previous, thinkingEnd);
     if (fact.open && fact.close && fact.end >= previous.close) {
       previous.open = fact.at;
       previous.close = fact.end;
@@ -345,6 +401,7 @@ export function scanStoryTags(text: string) {
     return {
       tag: fact.tag, required: fact.required, open: fact.open, close: fact.close,
       duplicate: fact.duplicate, malformed: fact.malformed, nested: fact.nested, order: fact.order,
+      ...(fact.tagSample ? { tagSample: fact.tagSample } : {}),
     };
   });
 }

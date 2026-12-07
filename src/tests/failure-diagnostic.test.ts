@@ -20,7 +20,8 @@ import { game } from './fixtures/game';
 import { installTavernFetch } from '../presets/tavern/fetch';
 import { tavernTools } from '../presets/tavern/events';
 import { newTrace, normalizeUpstream } from '../presets/tavern/upstream';
-import { parseStoryEnvelope } from '../services/validation/aiOutputs';
+import { parseStoryEnvelope, parseWorld } from '../services/validation/aiOutputs';
+import { parsePartialWorld } from '../services/validation/partialOutputs';
 import { stageResponses } from '../services/ai/stageResponses';
 import { defaultSettings } from '../ui/settings/model';
 import { executeWithAutoRetry, retryDelays } from '../workflows/stageRetry';
@@ -177,13 +178,60 @@ it('酒馆上游错误对象仍是 rejected / tavern.upstream.error，并带上�
   expect((error as AiError).message).not.toContain(secret);
 });
 
-it('工具结果无法解析时只记环节，不把参数正文写进诊断', async () => {
+it('工具包装失败记录类别，仍对参数片段脱敏', async () => {
   const trace = newTrace();
   const response = Response.json({ choices: [{ message: { tool_calls: { name: 'deliver', arguments: leak } }, finish_reason: 'tool_calls' }] });
   const error = await fail(normalizeUpstream(response, 'openai', false, new AbortController().signal, trace));
   expect(error).toMatchObject({ code: 'invalid_output', details: { fieldPath: 'tavern.upstream.tool' } });
-  expect(safeFailureDiagnostic(error)?.phase).toBe('tool_parse');
-  expect(JSON.stringify(safeFailureDiagnostic(error))).not.toContain(secret);
+  expect(safeFailureDiagnostic(error)).toMatchObject({ phase: 'tool_parse', toolParse: { reason: 'wrapper_shape' } });
+});
+
+it('三个失败环节的片段进入反馈预览，成功交付不带同类失败诊断', async () => {
+  const storyText = '<正文>前一段。\n＜正文 >\n他推门。</正文></正文><短期记忆>记事</短期记忆>';
+  let story: unknown;
+  try { parseStoryEnvelope(storyText, 'regular', settingsFor()); } catch (error) { story = error; }
+  expect(safeFailureDiagnostic(story)?.storyTags?.find(tag => tag.tag === '正文')).toMatchObject({
+    duplicate: true, malformed: true, tagSample: expect.stringContaining('＜正文 >'),
+  });
+  const state = game();
+  const draft = createTurnDraft(state.saveId, state.revision, 'world-sample', 'regular', '行动', false, false, false);
+  const syntax = '<命令>\n{"worldCommands":[],"taskCommands":[@],"eventCommands":[]}\n</命令>';
+  const missing = await fail(parsePartialWorld('只有一段场外说明。', state, draft));
+  const world = await fail(parsePartialWorld(syntax, state, draft));
+  const schema = await fail(parsePartialWorld('{"worldCommands":true,"taskCommands":[],"eventCommands":[]}', state, draft));
+  const unknown = await fail(Promise.resolve().then(() => parseWorld(
+    '{"worldCommands":[{"type":"ImaginaryCommand"}],"taskCommands":[],"eventCommands":[]}', state, draft)));
+  expect(safeFailureDiagnostic(missing)?.worldCommandBlock).toMatchObject({ reason: 'tag_missing', startSample: '只有一段场外说明。' });
+  expect(safeFailureDiagnostic(world)?.worldCommandBlock).toMatchObject({ reason: 'json_syntax',
+    startSample: expect.stringContaining('worldCommands'), errorSample: expect.stringContaining('[@]') });
+  expect(safeFailureDiagnostic(schema)?.worldCommandBlock).toMatchObject({ reason: 'schema', errorSample: expect.stringContaining('worldCommands') });
+  expect(safeFailureDiagnostic(unknown)?.worldCommandBlock).toMatchObject({ reason: 'unknown_command', errorSample: expect.stringContaining('ImaginaryCommand') });
+  const normalize = (args: string) => normalizeUpstream(Response.json({ choices: [{ message: { tool_calls: [
+    { id: 'call', function: { name: 'deliver', arguments: args } },
+  ] }, finish_reason: 'tool_calls' }] }), 'openai', false, new AbortController().signal, newTrace(), 'deliver', ['content']);
+  const tool = await fail(normalize('{"content":"Bearer abcdef-credential 片段'));
+  expect(safeFailureDiagnostic(tool)).toMatchObject({ phase: 'tool_parse',
+    toolParse: { reason: 'json_syntax', argumentsSample: '{"content":"[凭证已隐藏] 片段' } });
+  const invalid = await fail(normalize('{"content":42}'));
+  expect(safeFailureDiagnostic(invalid)?.toolParse).toEqual({ reason: 'schema', argumentsSample: '{"content":42}' });
+  const success = await normalize('{"content":"正常正文"}');
+  expect(JSON.stringify(await success.json())).toContain('正常正文');
+  expect(safeFailureDiagnostic(success)?.toolParse).toBeUndefined();
+
+  const logs = [runtimeLogEvent(1, 'story', 'failed', story), runtimeLogEvent(2, 'world', 'failed', world),
+    runtimeLogEvent(3, 'story', 'failed', tool)];
+  const preview = asErrorReport(prepareErrorPayload(logs, [], { content: false, reasoning: false })(''));
+  expect(preview.errors[0].diagnostic?.storyTags?.find(tag => tag.tag === '正文')?.tagSample).toContain('＜正文 >');
+  expect(preview.errors[1].diagnostic?.worldCommandBlock?.errorSample).toContain('[@]');
+  expect(preview.errors[2].diagnostic?.toolParse?.argumentsSample).toContain('[凭证已隐藏]');
+  expect(preview.attachments).toBeUndefined();
+  expect(JSON.stringify(preview)).not.toContain('abcdef-credential');
+
+  const report = asErrorReport(prepareErrorPayload(Array.from({ length: 12 }, () => logs[0]), [], { content: false, reasoning: false })(''));
+  const samples = report.errors.flatMap(entry => entry.diagnostic?.storyTags?.flatMap(tag => tag.tagSample ? [tag.tagSample] : []) ?? []);
+  const bytes = samples.reduce((sum, sample) => sum + new TextEncoder().encode(JSON.stringify(sample).slice(1, -1)).length, 0);
+  expect(bytes).toBeGreaterThan(0);
+  expect(bytes).toBeLessThanOrEqual(1024);
 });
 
 it('正文缺开始标签、缺结束标签和恢复失败都扫描全部标签', () => {
@@ -206,7 +254,8 @@ it('正文缺开始标签、缺结束标签和恢复失败都扫描全部标签'
   expect(repairedError).toMatchObject({ details: { storyRule: 'narrative_short' } });
   expect(safeFailureDiagnostic(repairedError)?.recovery).toMatchObject({ attempted: true, succeeded: true, rule: 'unclosed_tags' });
   expect(safeFailureDiagnostic(repairedError)?.storyTags?.find(tag => tag.tag === '正文')).toMatchObject({ close: false });
-  expect(JSON.stringify(safeFailureDiagnostic(repairedError))).not.toContain('主角把事情看完');
+  expect(safeFailureDiagnostic(repairedError)?.storyTags?.find(tag => tag.tag === '正文')?.tagSample)
+    .toContain('<正文>经过一分钟，主角把事情看完。');
 });
 
 it('自动重试诊断区分未开启、次数、额度、中转、酒馆和程序异常', async () => {
@@ -536,8 +585,8 @@ it('模型名同时对照本次请求快照的凭证，本地密钥删掉后也�
 
 it('开闭边界能分开单侧、嵌套、重复和交叉标签', () => {
   expect(scanStoryTags('<正文>只有开头').find(tag => tag.tag === '正文')).toMatchObject({ open: true, close: false, malformed: true, duplicate: false, nested: false });
-  expect(scanStoryTags('<正文>外<短期记忆>内</短期记忆>外</正文>').find(tag => tag.tag === '短期记忆')).toMatchObject({ nested: true, open: true, close: true, order: 'ok' });
-  expect(scanStoryTags('<正文>一</正文><正文>二</正文>').find(tag => tag.tag === '正文')).toMatchObject({ duplicate: true, open: true, close: true });
+  expect(scanStoryTags('<正文>外<短期记忆>内</短期记忆>外</正文>').find(tag => tag.tag === '短期记忆')).toMatchObject({ nested: true, open: true, close: true, order: 'ok', tagSample: expect.stringContaining('外<短期记忆>内') });
+  expect(scanStoryTags('<正文>一</正文><正文>二</正文>').find(tag => tag.tag === '正文')).toMatchObject({ duplicate: true, open: true, close: true, tagSample: expect.stringContaining('</正文><正文>二') });
   expect(scanStoryTags('</正文>颠倒<正文>').find(tag => tag.tag === '正文')).toMatchObject({ order: 'early', open: true, close: true });
   expect(scanStoryTags('<正文>头<短期记忆>记</正文></短期记忆>').find(tag => tag.tag === '短期记忆')).toMatchObject({ order: 'early', nested: false, open: true, close: true });
   expect(scanStoryTags('<正文>头</正文><短期记忆>记</短期记忆>').find(tag => tag.tag === '短期记忆')).toMatchObject({ order: 'ok', nested: false, malformed: false });
