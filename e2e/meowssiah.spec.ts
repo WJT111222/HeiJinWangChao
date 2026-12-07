@@ -26,9 +26,10 @@ async function control(page: Page) {
   const back = settings.getByRole('button', { name: '返回设置', exact: true });
   if (await back.isVisible()) await back.click();
   await settings.getByRole('button', { name: '文学预设', exact: true }).click();
-  const versions = settings.getByRole('combobox', { name: '正文预设' });
-  await expect(versions.locator('option[value="meowssiah"]')).toHaveText('小猫之神');
-  await expect(versions.locator('option[value="meowssiah-219"]')).toHaveText('小猫之神 · 2.1.9-3');
+  await expect(settings.getByRole('combobox', { name: '正文预设', exact: true })).toHaveValue('oracle');
+  const versions = settings.getByRole('combobox', { name: '预设版本', exact: true });
+  await expect(versions.locator('option[value="meowssiah"]')).toHaveText('3.0 Preview（最新）');
+  await expect(versions.locator('option[value="meowssiah-219"]')).toHaveText('2.1.9-3');
   await settings.getByRole('button', { name: '神域控制台', exact: true }).click();
   return page.getByRole('dialog', { name: '神域控制台', exact: true });
 }

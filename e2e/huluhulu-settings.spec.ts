@@ -3,6 +3,7 @@ import { closeWorkflowSheet, openGameTools, workflowTrigger } from './helpers/ga
 import fixture from './fixtures/peinture-game.json' with { type: 'json' };
 import manifest from '../src/presets/huluhulu/manifest.json' with { type: 'json' };
 import type { Page } from '@playwright/test';
+import { chooseStoryPreset } from './helpers/storyPreset';
 
 async function enterSeededGame(page: Page, thinking = false, actionOptions = false, action?: string,
   options: { secondSave?: boolean; autoRetry?: boolean } = {}) {
@@ -49,7 +50,7 @@ test('呼噜呼噜预设在双端可启用、编辑缝合槽并保存', async ({
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '文学预设', exact: true }).click();
-  await page.getByLabel('正文预设').selectOption('huluhulu-120');
+  await chooseStoryPreset(page, 'huluhulu-120');
   await Promise.all([
     page.waitForNavigation(),
     page.getByRole('button', { name: '保存预设并刷新' }).click(),
