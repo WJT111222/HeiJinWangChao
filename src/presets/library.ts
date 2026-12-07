@@ -16,6 +16,9 @@ import controls from './resources/peinture-controls.json';
 import peinture from './resources/peinture-manifest.json';
 import huluhulu from './huluhulu/manifest.json';
 import { adaptHuluPreset } from './huluhulu/compat';
+import peinture1203 from './resources/peinture-1203-manifest.json';
+import { adaptWave1203Preset } from './wave1203/compat';
+import { wave1203WritingVariables } from './wave1203/settings';
 import { loadPreset, type PresetDefinition, type PackageOverride, type LoadedPreset } from './package';
 import { nativeDeliveryId, readPresetSettings, storyMode } from './settings';
 
@@ -36,6 +39,8 @@ const registry = new Map<string, PresetRegistration>([
   ],
   [peinture1124.id, { definition: peinture1124, scriptInputs: peintureWritingVariables, readsPresetVariables: false,
     read: async () => (await import('./resources/peinture-1124.json?raw')).default }],
+  [peinture1203.id, { definition: peinture1203, scriptInputs: wave1203WritingVariables, readsPresetVariables: false,
+    read: async () => adaptWave1203Preset((await import('./resources/peinture-1203.json?raw')).default) }],
   [oracleId, { definition: oracleDefinition, readsPresetVariables: false,
     read: async () => (await import('./meowssiah/literature.json?raw')).default }],
   [oracle219Id, { definition: oracle219Definition, readsPresetVariables: false,

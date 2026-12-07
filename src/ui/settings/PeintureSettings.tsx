@@ -12,6 +12,7 @@ import {
   editFixedLength,
   editFixedLengthText,
   editOutput,
+  editorProfile,
   emptyOverride,
   enabled,
   fixedLengthId,
@@ -47,7 +48,6 @@ const deliveryModes = [
 ] as const;
 const customSection = '自定义';
 const clockSection = '主线时序';
-const themeKey = 'heijin.peinture-1124.theme';
 const lengthSection = '正文篇幅';
 
 function EntryName({ name }: { name: string }) {
@@ -104,7 +104,9 @@ function PeintureLength({ preset, edit, ids, label, change }: {
 }
 
 export default function PeintureSettings({ close, definition, state, showClock = false }: { close(): void; state?: GameState; showClock?: boolean; definition: (typeof builtInPresets)[number] }) {
-  const anime = definition.id === 'peinture-1124';
+  const editor = editorProfile(definition.id);
+  const anime = editor.themed;
+  const themeKey = `heijin.${definition.id}.theme`;
   const controls = controlsFor(definition.id);
   const entrySection = new Map(controls.sections.flatMap(section => section.ids.map(id => [id, section.name] as const)));
   const groupedEntries = new Set(controls.groups.flatMap(group => group.ids));
@@ -118,7 +120,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
     }
     return document.documentElement.dataset.appearance === 'day' ? 'day' : 'night';
   });
-  const appearance = useTideAppearance(anime, theme);
+  const appearance = useTideAppearance(anime, theme, definition.id);
   const savedRefresh = useRef(false);
   const deliveryId = useId();
   const scripts = useSyncExternalStore(assistantView.subscribe, assistantView.snapshot);
@@ -271,9 +273,12 @@ export default function PeintureSettings({ close, definition, state, showClock =
   const sectionChanged = (ids: string[]) => ids.filter(entryChanged).length;
   const enabledCount = (ids: string[]) => ids.filter(enabledNow).length;
   const previousOutput = saved && outputPreferences(saved);
+  const extraMode = edit && editor.extra?.read(edit);
+  const previousExtraMode = saved && editor.extra?.read(saved);
   const samplingChanges = samplingFields.filter(({ key }) => samplingChanged(key)).length
     + Number(Boolean(prefs && previousOutput && prefs.mode !== previousOutput.mode))
-    + Number(Boolean(prefs && previousOutput && prefs.unescape !== previousOutput.unescape));
+    + Number(Boolean(prefs && previousOutput && prefs.unescape !== previousOutput.unescape))
+    + Number(Boolean(extraMode && previousExtraMode && extraMode !== previousExtraMode));
   const allIds = controls.sections.flatMap(section => section.ids);
   const totalChanges = samplingChanges + sectionChanged(allIds);
   const delivery = deliveryModes.find(mode => mode.id === prefs?.mode);
@@ -313,7 +318,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
     return <section key={section.name} className="peinture-section">
       <header><h3>{section.name}</h3><span className="peinture-count">已启用 {enabledCount(section.ids)} / {section.ids.length}</span></header>
       {groups.map(group => {
-        if (group.name === lengthSection) return <PeintureLength key={group.name} preset={preset} edit={edit} ids={group.ids} label={label} change={change}/>;
+        if (group.name === lengthSection && editor.fixedLength) return <PeintureLength key={group.name} preset={preset} edit={edit} ids={group.ids} label={label} change={change}/>;
         const selected = group.ids.find(enabledNow);
         const locked = group.ids.every(id => lockedByWritingStyle(preset, edit, id));
         return <div className="peinture-choice-group" key={group.name} role="group" aria-label={group.name}>
@@ -338,7 +343,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
         {customIds.map(id => {
           const original = preset.entries.find(row => row.identifier === id)!.content;
           const content = edit.entries[id]?.content ?? original;
-          const slot = customSlot(id, original, content);
+          const slot = editor.customSlots ? customSlot(id, original, content) : undefined;
           return <label key={id}>{label(id)}{slot ? '内容' : '（旧版自定义模板）'}
             <textarea rows={4} value={slot ? slot.value : content} onChange={event => change({
               ...edit, entries: { ...edit.entries, [id]: {
@@ -355,7 +360,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
         </select></label>
         {section.ids.includes(editingEntry) && <label>条目正文<textarea aria-label="条目正文" rows={6}
           value={edit.entries[editingEntry]?.content ?? preset.entries.find(row => row.identifier === editingEntry)?.content ?? ''}
-          onChange={event => change(editingEntry === fixedLengthId ? editFixedLengthText(preset, edit, event.target.value)
+          onChange={event => change(editor.fixedLength && editingEntry === fixedLengthId ? editFixedLengthText(preset, edit, event.target.value)
             : { ...edit, entries: { ...edit.entries, [editingEntry]: { ...edit.entries[editingEntry], content: event.target.value } } })}/></label>}
       </details>}
     </section>;
@@ -424,6 +429,10 @@ export default function PeintureSettings({ close, definition, state, showClock =
               </div>
               <ToggleCard label="还原额外转义" checked={prefs.unescape} modified={prefs.unescape !== previousOutput?.unescape}
                 onChange={unescape => change(editOutput(edit, { ...prefs, unescape }))}/>
+              {editor.extra && extraMode && <><h4>{editor.extra.title}</h4><div className="peinture-delivery" role="group" aria-label={editor.extra.label}>
+                {editor.extra.modes.map(mode => <button key={mode.id} type="button" aria-pressed={extraMode === mode.id}
+                  onClick={() => change(editor.extra!.edit(edit, mode.id))}>{mode.label}</button>)}
+              </div></>}
             </section> : preset && edit && sectionName === '我的方案' ? <PeintureSchemes preset={preset} edits={edit} change={change}/>
               : anime && sectionName === '潮汐外观' ? <TideAppearance appearance={appearance} theme={theme}/>
               : anime && sectionName === clockSection ? <section className="peinture-section">
@@ -435,8 +444,8 @@ export default function PeintureSettings({ close, definition, state, showClock =
             </section> : sectionName === compatibilitySection && <section className="peinture-section">
               <header><h3>{compatibilitySection}</h3></header>
               <div className="peinture-compatibility">
-                <div><h4>王朝保留</h4><p>王朝保留行动选项、资料边界和正文标签协议。</p></div>
-                <div><h4>本版未开放</h4><p>附页、HTML 卡片及预设导入未开放。</p></div>
+                <div><h4>王朝保留</h4><p>王朝保留行动选项、天气、变量与正文存档；预设历史处理只作用于发给模型的副本。</p></div>
+                <div><h4>预设适配</h4><p>使用原版文学条目、历史发送规则和正文交付脚本；设置由王朝编辑器保存。</p></div>
               </div>
               <button type="button" onClick={() => void preview()}>估算已保存配置</button>
               {note && note.startsWith('已保存配置的消息预览') && <p role="status">{note}</p>}

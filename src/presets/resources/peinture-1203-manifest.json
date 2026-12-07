@@ -1,0 +1,21 @@
+{
+  "id": "peinture-1203",
+  "version": "1203-heijin.1",
+  "title": "我即浪潮 · 1203 Éclaircissement",
+  "author": "⁺✞ʚ界徐盛重度依赖ɞ✟",
+  "sourceSha256": "b57d21fd1da53e22c7492b41d8b8b33248fd5e73e347bc27f538594c6aedf1c4",
+  "lockedOff": [
+    "wave-timebar",
+    "wave-extra-options",
+    "wave-extra-summary",
+    "wave-extra-weather",
+    "wave-extra-physiology",
+    "wave-mvu-adapter",
+    "wave-archive-memory",
+    "wave-summary-all"
+  ],
+  "scriptEditions": {
+    "86ab574f-a083-4590-944d-88e90585034f": "王朝正文适配 · 1203",
+    "f80c9901-cdef-4511-a234-123104501103": "王朝历史副本 · 1203"
+  }
+}

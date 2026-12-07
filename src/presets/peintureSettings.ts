@@ -1,6 +1,7 @@
 import controls from './resources/peinture-controls.json';
 import type { LoadedPreset, PackageOverride } from './package';
 import { packageOverride } from './package';
+import { wave1203Editor } from './wave1203/editor';
 
 export { controls };
 export const outputKey = 'wave-out-channel-v1';
@@ -20,8 +21,27 @@ const animeControls = {
   groups: controls.groups.map(group => group.name === '文风'
     ? { ...group, ids: [...group.ids, 'wave-style-xianzi', 'wave-style-stream-of-consciousness'] } : group),
 };
-export const isPeinture = (id: string) => id === 'peinture-1118' || id === 'peinture-1124';
-export const controlsFor = (id: string) => id === 'peinture-1124' ? animeControls : controls;
+interface EditorProfile {
+  controls: typeof controls;
+  themed: boolean;
+  fixedLength: boolean;
+  customSlots: boolean;
+  extra?: {
+    title: string;
+    label: string;
+    modes: { id: string; label: string }[];
+    read(edits: PackageOverride): string;
+    edit(edits: PackageOverride, mode: string): PackageOverride;
+  };
+}
+const editors = new Map<string, EditorProfile>([
+  ['peinture-1118', { controls, themed: false, fixedLength: true, customSlots: true }],
+  ['peinture-1124', { controls: animeControls, themed: true, fixedLength: true, customSlots: true }],
+  [wave1203Editor.id, wave1203Editor],
+]);
+export const isPeinture = (id: string) => editors.has(id);
+export const editorProfile = (id: string) => editors.get(id) ?? editors.get('peinture-1118')!;
+export const controlsFor = (id: string) => editorProfile(id).controls;
 export function emptyOverride(preset: LoadedPreset): PackageOverride {
   return { version: preset.definition.version, entries: {}, scripts: {} };
 }

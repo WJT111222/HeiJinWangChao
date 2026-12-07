@@ -93,7 +93,7 @@ function upstream(protocol: Protocol, stream: boolean, content = envelope) {
 }
 
 // Synthetic save and opening draft produced with game() and createTurnDraft(); no production test hooks.
-async function prepare(page: Page, protocol: Protocol, stream: boolean, active: boolean | 'peinture-1124', actionOptions = false, action?: string, regular = false, tideMaterials = false) {
+async function prepare(page: Page, protocol: Protocol, stream: boolean, active: boolean | 'peinture-1124' | 'peinture-1203', actionOptions = false, action?: string, regular = false, tideMaterials = false) {
   const sent: string[] = [];
   await page.route('**/*', (route) => {
     const u = new URL(route.request().url());
@@ -194,6 +194,7 @@ async function prepare(page: Page, protocol: Protocol, stream: boolean, active: 
 }
 async function generate(page: Page, id = 'peinture-smoke', expected = '船靠岸了，林舟沿着石阶往上走。', button = '生成开局正文') {
   await page.goto('/#game/' + id);
+  await page.locator('.game-layout').waitFor({ state: 'visible' });
   await openGameTools(page);
   await page.getByRole('button', { name: button, exact: true }).click();
   await expect
@@ -1381,3 +1382,85 @@ for (const preset of [true, 'peinture-1124'] as const) {
     ]));
   });
 }
+
+test('浪潮 1203 独立编辑并保存预设格式正文', { tag: '@core' }, async ({ page }) => {
+  await prepare(page, 'openai', false, 'peinture-1203');
+  await expect(page.locator('iframe[data-tavern-script]')).toHaveCount(2);
+  const panel = await editPreset(page);
+  await expect(panel).toContainText('1203 Éclaircissement');
+  await sectionButton(panel, '采样与输出').click();
+  await panel.getByRole('group', { name: '浪潮护盾模式' }).getByRole('button', { name: '只混淆头部' }).click();
+  await panel.getByRole('button', { name: '保存调整' }).click();
+  await expect(panel.getByRole('status')).toContainText('已保存');
+  await panel.getByRole('button', { name: '关闭预设设置' }).click();
+  const sent: unknown[] = [];
+  const waveReply = '<wave_plan>规划</wave_plan><content>船靠岸了，林舟沿着石阶往上走。</content>'
+    + '<wave_summary>林舟上岸</wave_summary><变量规划>[]</变量规划>';
+  await page.route('https://peinture.mock.invalid/**', route => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: upstream('openai', false, waveReply).json });
+  });
+  await generate(page);
+  expect(sent).toHaveLength(1);
+  const body = sent[0] as { tools: { function: { name: string } }[] };
+  expect(body.tools.map(tool => tool.function.name)).toEqual(expect.arrayContaining(['wave_context_reference', toolName]));
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.story-presets.v1')!).packages['peinture-1203']
+    .scriptVariables['86ab574f-a083-4590-944d-88e90585034f']['wave_gemini_shield_config_v35'].mode)).toBe('standard');
+});
+
+test('浪潮 1203 流式心声之后继续成文，关闭的行动选项不进入正文', { tag: '@core' }, async ({ page }) => {
+  await prepare(page, 'openai', true, 'peinture-1203');
+  const narrative = '船靠岸了。<wave_mind>她想起昨日的约定。</wave_mind>林舟沿着石阶继续往上走。';
+  const reply = '<wave_plan>提纲</wave_plan><content>' + narrative + '</content>'
+    + '<wave_summary>林舟上岸</wave_summary><变量规划>[]</变量规划>'
+    + '<行动选项>错误的王朝选项</行动选项><wave_options>错误的预设选项</wave_options>未归类尾部';
+  await page.route('https://peinture.mock.invalid/**', route => route.fulfill(upstream('openai', true, reply)));
+  await generate(page, 'peinture-smoke', narrative);
+  await expect(page.locator('details.wave1203-appendix')).toContainText('她想起昨日的约定。');
+  await expect(page.getByText('错误的王朝选项')).toHaveCount(0);
+  await expect(page.getByText('错误的预设选项')).toHaveCount(0);
+});
+
+test('浪潮 1203 历史附页只从出站副本移除', { tag: '@core' }, async ({ page }) => {
+  const sent = await prepare(page, 'openai', false, 'peinture-1203', false, museumAction, true, true);
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('heijinwangchao');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction('saves', 'readwrite');
+      const store = tx.objectStore('saves');
+      const state = await new Promise<{ journal: { story: { narrative: string } }[] }>((resolve, reject) => {
+        const request = store.get('peinture-smoke');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      state.journal[0].story.narrative = '<content>旧正文</content><wave_parallel>另一页</wave_parallel>';
+      store.put(state);
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+  });
+  await generate(page, 'peinture-smoke', '船靠岸了，林舟沿着石阶往上走。', '生成本回合正文');
+  expect(sent).toHaveLength(1);
+  const body = JSON.parse(sent[0]);
+  const reference: string = body.tools.find((tool: { function: { name: string } }) =>
+    tool.function.name === 'wave_context_reference').function.description;
+  expect(reference).toContain('旧正文');
+  expect(reference).not.toContain('另一页');
+  expect(await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>(resolve => {
+      const request = indexedDB.open('heijinwangchao'); request.onsuccess = () => resolve(request.result);
+    });
+    try {
+      return await new Promise<string>(resolve => {
+        const request = db.transaction('saves').objectStore('saves').get('peinture-smoke');
+        request.onsuccess = () => resolve(request.result.journal[0].story.narrative);
+      });
+    } finally { db.close(); }
+  })).toContain('另一页');
+});
