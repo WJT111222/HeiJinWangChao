@@ -91,9 +91,11 @@ test('错误日志统一上报：完整日志、可选字段严格分离、原�
   const reasoning = () => form.getByRole('checkbox', { name: '附带最近保留的报错环节公开思考' });
   const showPreview = () => form.getByText('预览上传内容', { exact: true }).click();
   const preview = () => form.getByRole('textbox', { name: '上传内容预览' }).inputValue();
-  await expect(content()).not.toBeChecked();
+  await expect(content()).toBeChecked();
   await expect(reasoning()).not.toBeChecked();
-  const contentAdvice = form.getByText(/^建议勾选：只看错误日志有时无法完整复现问题/);
+  const contentAdvice = form.getByText(/^附带模型原文更方便定位问题/);
+  await expect(contentAdvice).toBeVisible();
+  await content().uncheck();
   await expect(contentAdvice).toBeVisible();
   await expect(form).toContainText('2 条错误日志');
   await showPreview();
@@ -103,7 +105,7 @@ test('错误日志统一上报：完整日志、可选字段严格分离、原�
   expect(projected.attachments).toEqual([{ errorRef: 2, reasoning: '公开思考 2' }, { errorRef: 1, reasoning: '公开思考 1' }]);
   await reasoning().uncheck();
   await content().check();
-  await expect(contentAdvice).toBeHidden();
+  await expect(contentAdvice).toBeVisible();
   await form.getByText('预览上传内容', { exact: true }).click();
   await form.screenshot({ path: info.outputPath('error-report.png') });
   await showPreview();
@@ -128,6 +130,8 @@ test('错误日志统一上报：完整日志、可选字段严格分离、原�
   expect(await loadSave(page)).toEqual(before);
   await form.getByRole('button', { name: '关闭错误上报' }).click();
   form = await openReport(page, isMobile);
+  await expect(content()).toBeChecked();
+  await content().uncheck();
   await reasoning().check();
   await form.getByRole('button', { name: '提交错误报告' }).click();
   await expect(form.getByRole('status')).toContainText(receipt);
