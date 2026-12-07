@@ -717,7 +717,9 @@ export class AiClient {
         trace.cancelled = failure.code === 'cancelled' || failure.code === 'timeout';
       }
       if (trace && !trace.complete && failure instanceof AiError) {
-        const partial = trace.bufferedPlainText?.trim() ? trace.bufferedPlainText : trace.interruptedToolText;
+        const timeoutText = failure.code === 'timeout' && !options.signal?.aborted &&
+          (!trace.error || trace.error.code === 'cancelled') ? trace.readInterruptedToolText?.() : undefined;
+        const partial = trace.bufferedPlainText?.trim() ? trace.bufferedPlainText : trace.interruptedToolText ?? timeoutText;
         if (partial) interruptedTavernText.set(failure, partial);
       }
       observeLifecycle(failure);

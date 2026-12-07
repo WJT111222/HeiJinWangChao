@@ -1,6 +1,6 @@
 import isEqual from 'lodash/isEqual';
 import { LiteraryPreview, type LiteraryProgress } from '../literaryPreview';
-import { observedToolString } from '../spreset/toolObservation';
+import { observedToolString, recoverableToolText } from '../spreset/toolObservation';
 import { checkProviderFinish, normalTextFinish, providerToolFinish, splitLeadingThink } from '../../services/ai/compat';
 import { isOpenAiCompatible, type Protocol } from '../../services/ai/configuration';
 import { AiError, safeAiError } from '../../services/ai/errors';
@@ -32,6 +32,7 @@ export interface UpstreamTrace {
   bufferedPlainText?: string;
   /** Readable text from a cut literary tool call, without its argument envelope. */
   interruptedToolText?: string;
+  readInterruptedToolText?: () => string | undefined;
   rawFinish?: string;
   calls: number;
   bytes: number;
@@ -72,25 +73,6 @@ function normalizedUsage(u?: Usage) {
 type TrackedTool = { id: string; name: string; args: string; malformed?: boolean };
 
 export const LITERARY_FINISH_QUIET_MS = 3_000;
-
-/** Called only when JSON.parse has already failed. Detect a cut container or string. */
-function cutArguments(args: string) {
-  const text = args.trim();
-  if (!text) return true;
-  if (!text.startsWith('{')) return false;
-  const closers: string[] = [];
-  let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (quoted && char === '\\') i++;
-    else if (char === '"') quoted = !quoted;
-    else if (!quoted) {
-      if (char === '{' || char === '[') closers.push(char === '{' ? '}' : ']');
-      else if ((char === '}' || char === ']') && (closers.pop() !== char || (!closers.length && i !== text.length - 1))) return false;
-    }
-  }
-  return quoted || closers.length > 0;
-}
 
 export class UpstreamFrames {
   private tools = new Map<number, TrackedTool>();
@@ -310,8 +292,7 @@ export class UpstreamFrames {
       // A token-limited tool still cannot proceed to literary delivery selection.
       if (this.requiredTextFields && outputLimit(reason) && this.tools.size) {
         this.trace.finish = String(reason);
-        if (this.retainPlainDelivery)
-          this.trace.interruptedToolText = observedToolString(this.pendingArguments() ?? '', this.contentField);
+        this.trace.interruptedToolText = this.interruptedTool(true)?.text;
         throw new AiError('output_limit', undefined, { fieldPath: 'tavern.upstream.finish_reason' });
       }
       try { checkProviderFinish(p, reason); }
@@ -337,6 +318,12 @@ export class UpstreamFrames {
     const tool = this.tools.values().next().value;
     return tool && tool.name === this.expectedContentTool ? tool.args : undefined;
   }
+  interruptedTool(allowComplete = false) {
+    if (!this.retainPlainDelivery || !this.requiredTextFields || this.tools.size !== 1) return;
+    const tool = this.tools.values().next().value;
+    if (!tool?.id || tool.malformed || tool.name !== this.expectedContentTool) return;
+    return recoverableToolText(tool.args, this.contentField, this.optionalTextFields, allowComplete);
+  }
   previewArguments() {
     if (this.tools.size === 1) {
       const tool = this.tools.values().next().value;
@@ -353,7 +340,6 @@ export class UpstreamFrames {
     const tools = [...this.tools.values()];
     const expected = this.expectedContentTool!;
     const rejected = new Map<TrackedTool, ToolReason>();
-    let cutTool: TrackedTool | undefined;
     const valid = tools.flatMap(tool => {
       if (tool.malformed || (tools.length > 1 && tool.name !== expected)) {
         rejected.set(tool, tool.malformed ? 'wrapper_shape' : 'tool_identity');
@@ -362,7 +348,6 @@ export class UpstreamFrames {
       let value: unknown;
       try { value = JSON.parse(tool.args); } catch {
         rejected.set(tool, 'json_syntax');
-        if (this.trace.boundary === 'quiet_after_finish' && cutArguments(tool.args)) cutTool ??= tool;
         return [];
       }
       if (!objectArgs(value)) { rejected.set(tool, 'schema'); return []; }
@@ -380,11 +365,16 @@ export class UpstreamFrames {
     if (valid.length > 1) invalid('ambiguous_tool', valid[0].tool.args);
     const selected = valid[0];
     if (!selected) {
-      if (cutTool) {
-        if (cutTool.name === expected) this.trace.interruptedToolText = observedToolString(cutTool.args, this.contentField);
-        throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.sse_tail' });
+      const plainFallback = this.hasText && required.every(key => key === this.contentField);
+      if (this.trace.boundary === 'quiet_after_finish' ||
+        (!plainFallback && (this.trace.boundary === 'done' || this.trace.boundary === 'eof'))) {
+        const cut = this.interruptedTool();
+        if (cut) {
+          this.trace.interruptedToolText = cut.text;
+          throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.sse_tail' });
+        }
       }
-      if (!this.hasText || required.some(key => key !== this.contentField)) {
+      if (!plainFallback) {
         if (this.hasText || tools.length || (providerToolFinish(this.protocol, finish) && this.protocol !== 'gemini')) {
           const tool = tools.find(item => item.name === expected) ?? tools[0];
           invalid(tool ? rejected.get(tool) ?? 'schema' : 'missing_tool', tool?.args);
@@ -509,6 +499,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
       finish_reason: outputLimit(trace.finish) ? 'length' : message.tool_calls ? 'tool_calls' : 'stop',
     }] });
   }
+  if (requiredTextFields) trace.readInterruptedToolText = () => frames.interruptedTool()?.text;
   let tailDeadline: number | undefined;
   const iterator = readSse(counted, reading, { tailDeadline: () => tailDeadline,
     onBytes: () => { if (quietTail && tailDeadline !== undefined) tailDeadline = performance.now() + LITERARY_FINISH_QUIET_MS; },
@@ -584,8 +575,9 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
       } catch (error) {
         trace.error = error instanceof AiError ? error : new AiError('stream_interrupted');
         if (trace.readerEof) trace.boundary ??= 'eof';
-        if (trace.boundary === 'quiet_after_finish' && trace.error.code === 'stream_interrupted')
-          trace.interruptedToolText ??= observedToolString(frames.pendingArguments() ?? '', 'content');
+        if (trace.error.code === 'stream_interrupted' && trace.error.details?.fieldPath !== 'tavern.upstream.finish_reason' &&
+          (trace.boundary === 'quiet_after_finish' || trace.boundary === 'eof'))
+          trace.interruptedToolText ??= frames.interruptedTool(trace.boundary === 'quiet_after_finish')?.text;
         await iterator.return(undefined);
         if (!downstreamCancelled) {
           // A wrapper may read this event, but cannot turn its upstream failure into a candidate.

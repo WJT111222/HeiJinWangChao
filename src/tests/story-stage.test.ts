@@ -705,7 +705,8 @@ it('兼容预设保留真实 length 断点；主动 continue 及完整 length �
   } finally { hook.stop(); vi.unstubAllGlobals(); }
 });
 
-it.each(['done', 'eof', 'quiet', 'output-limit'] as const)('文学工具内的截断正文保留草稿并可续写 (%s)', async boundary => {
+it.each(['done', 'eof', 'quiet', 'output-limit', 'done-cut', 'eof-cut', 'timeout-cut'] as const)(
+  '文学工具内的截断正文保留草稿并可续写 (%s)', async boundary => {
   const values = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) });
   installTavernFetch();
@@ -725,30 +726,35 @@ it.each(['done', 'eof', 'quiet', 'output-limit'] as const)('文学工具内的�
     return Response.json({ choices: [{ message: { content: restored }, finish_reason: 'stop' }] });
   });
   try {
-    if (boundary === 'quiet') vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const timeout = boundary === 'timeout-cut';
+    const cutArguments = boundary.endsWith('-cut');
+    if (boundary === 'quiet' || timeout) vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     savePresetSettings({ enabled: true, selected: 'peinture-1118', packages: {} });
     const input = setup();
     input.settings.runtime.streamStory = true;
+    if (timeout) input.settings.runtime.streamIdleSeconds = 1;
     const complete = output(), cut = complete.indexOf(narrative) + 10;
     const prefix = complete.slice(0, cut);
-    const args = JSON.stringify({ content: prefix });
+    const fullArgs = JSON.stringify({ content: prefix });
+    const args = cutArguments ? fullArgs.slice(0, -2) : fullArgs;
     const bytes = frame({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'story-tool', function: { name, arguments: args } }] } }] })
-      + frame({ choices: [{ delta: {}, finish_reason: boundary === 'output-limit' ? 'length' : 'tool_calls' }] })
-      + (boundary === 'done' ? 'data: [DONE]\n\n' : '');
+      + (timeout ? '' : frame({ choices: [{ delta: {}, finish_reason: boundary === 'output-limit' ? 'length' : 'tool_calls' }] }))
+      + (boundary.startsWith('done') ? 'data: [DONE]\n\n' : '');
     const response = new Response(new ReadableStream({ start(controller) {
       controller.enqueue(new TextEncoder().encode(bytes));
-      if (boundary !== 'quiet') controller.close();
+      if (boundary !== 'quiet' && !timeout) controller.close();
     } }), { headers: { 'content-type': 'text/event-stream' } });
     const transport = vi.fn<typeof fetch>().mockImplementationOnce(async () => { started.resolve(); return response; })
       .mockImplementationOnce(async () => sse(complete.slice(cut)));
     const stage = runner(transport);
     const outcome = stage.generate({ ...input, draft, onFailureSaved() {} }).then(() => undefined, (error: unknown) => error);
-    if (boundary === 'quiet') {
+    if (boundary === 'quiet' || timeout) {
       await started.promise;
-      await vi.advanceTimersByTimeAsync(LITERARY_FINISH_QUIET_MS + 1);
+      await vi.advanceTimersByTimeAsync(timeout ? 1_001 : LITERARY_FINISH_QUIET_MS + 1);
       vi.useRealTimers();
     }
-    expect(await outcome).toMatchObject(boundary === 'output-limit' ? { code: 'output_limit' }
+    expect(await outcome).toMatchObject(timeout ? { code: 'timeout' } : cutArguments ? { code: 'stream_interrupted' }
+      : boundary === 'output-limit' ? { code: 'output_limit' }
       : { code: 'invalid_output', details: { storyRule: expect.stringMatching(/^tag_(missing|unclosed)$/) } });
     const failed = (await repo.loadDraft(draft.saveId))!;
     expect(failed.story).toBeUndefined();

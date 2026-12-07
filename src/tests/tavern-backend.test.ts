@@ -632,7 +632,7 @@ const pausedCases = [
 it.each([
   ['late-fragments-eof', 'eof'], ['quiet-tool', 'quiet_after_finish'], ['quiet-plain', 'quiet_after_finish'],
   ['immediate-done', 'done'], ['quiet-cut', 'quiet_after_finish'], ['quiet-cut-frame', 'quiet_after_finish'],
-  ['done-cut', 'done'], ['eof-cut', 'eof'], ['timeout-tool', 'timeout'],
+  ['done-cut', 'done'], ['eof-cut', 'eof'], ['timeout-tool', 'timeout'], ['timeout-invalid', 'timeout'],
   ['closed-invalid', 'quiet_after_finish'], ['no-finish', 'timeout'], ['eof-without-finish', 'eof'],
 ] as const)('文学工具按 SSE 结束方式交付 (%s)', async (scenario, terminalEvidence) => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
@@ -677,11 +677,13 @@ it.each([
       emit(delta({ content: plain }, scenario === 'quiet-plain' ? 'stop' : null));
     } else {
       const first = scenario === 'closed-invalid' ? '{"content": nope}'
-        : scenario === 'immediate-done' || scenario === 'quiet-tool' ? args : args.slice(0, -2);
+        : scenario === 'timeout-invalid' ? args.slice(0, -1) + ' 假尾部'
+          : scenario === 'eof-cut' ? args.slice(0, -2) + '\\u12'
+            : scenario === 'immediate-done' || scenario === 'quiet-tool' ? args : args.slice(0, -2);
       emit(part(first, true));
       await vi.advanceTimersByTimeAsync(30);
       if (first !== '{"content": nope}') expect(readPartial?.()).toBe(body);
-      if (scenario !== 'eof-without-finish' && scenario !== 'timeout-tool') emit(delta({}, 'tool_calls'));
+      if (scenario !== 'eof-without-finish' && terminalEvidence !== 'timeout') emit(delta({}, 'tool_calls'));
     }
     if (scenario === 'immediate-done') {
       emit('data: [DONE]\n\n');
@@ -732,28 +734,50 @@ it.each([
     }
     expect(handedOff).not.toHaveBeenCalled();
     if (!('error' in outcome)) throw new Error('预期文学工具交付失败');
-    if (scenario === 'closed-invalid' || scenario === 'done-cut' || scenario === 'eof-cut') {
+    if (scenario === 'closed-invalid') {
       expect(outcome.error.code).toBe('invalid_output');
       expect(diagnostic).toMatchObject({ phase: 'tool_parse', toolParse: { reason: 'json_syntax' } });
       expect(interruptedTavernText.get(outcome.error)).toBeUndefined();
-      if (scenario !== 'closed-invalid') expect(readPartial?.()).toBe(body);
       return;
     }
     expect(outcome.error.code).toBe(terminalEvidence === 'timeout' ? 'timeout' : 'stream_interrupted');
     expect(diagnostic).toMatchObject({ phase: 'upstream_read', complete: false, wrapperComplete: false,
-      readerEof: scenario === 'eof-without-finish', readError: false });
+      readerEof: terminalEvidence === 'eof', readError: false });
     expect(diagnostic?.toolParse).toBeUndefined();
     if (scenario === 'no-finish') {
       expect(diagnostic?.timeoutKind).toBe('output_idle');
       expect(interruptedTavernText.get(outcome.error)).toBe(plain);
-    } else if (scenario === 'quiet-cut' || scenario === 'quiet-cut-frame') {
-      expect(interruptedTavernText.get(outcome.error)).toBe(body);
     } else {
       expect(readPartial?.()).toBe(body);
-      expect(interruptedTavernText.get(outcome.error)).toBeUndefined();
+      expect(interruptedTavernText.get(outcome.error)).toBe(scenario === 'timeout-invalid' ? undefined : body);
     }
   } finally { vi.useRealTimers(); }
 });
+
+it.each(['syntax', 'escape', 'duplicate', 'wrong-field', 'wrong-name', 'missing-id', 'conflicting-id', 'multiple'] as const)(
+  'DONE 不会把不可信工具交付保存为截断正文 (%s)', async defect => {
+    const body = '<正文>只可查看的测试正文。';
+    const content = JSON.stringify({ content: body });
+    const name = 'deliver';
+    const args = defect === 'syntax' ? content.slice(0, -1) + ' 假尾部'
+      : defect === 'escape' ? content.slice(0, -2) + '\\q'
+        : defect === 'duplicate' ? content.slice(0, -1) + ',"content":"另一段'
+          : defect === 'wrong-field' ? JSON.stringify({ 'content\uD800': body }).slice(0, -2) : content.slice(0, -2);
+    const part = { index: 0, ...(defect === 'missing-id' ? {} : { id: 'first' }),
+      function: { name: defect === 'wrong-name' ? 'another' : name, arguments: args } };
+    const delta = (tool_calls: object[]) => frame({ choices: [{ delta: { tool_calls } }] });
+    let input = delta([part]);
+    if (defect === 'conflicting-id') input += delta([{ index: 0, id: 'other', function: { arguments: '续段' } }]);
+    if (defect === 'multiple') input += delta([{ ...part, index: 1, id: 'second' }]);
+    input += frame({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] }) + 'data: [DONE]\n\n';
+    const trace = newTrace();
+    const response = await normalizeUpstream(sse(input), 'openai', true, new AbortController().signal, trace, name, ['content']);
+    expect(await response.text()).toContain('event: error');
+    expect(trace.error).toMatchObject({ code: 'invalid_output' });
+    expect(trace.complete).toBe(false);
+    expect(trace.interruptedToolText).toBeUndefined();
+  },
+);
 
 describe('相同配置与输入的单次传输稳定性矩阵', () => {
   it.each(pausedCases)('%s → %s', async (scenario, expected) => {
