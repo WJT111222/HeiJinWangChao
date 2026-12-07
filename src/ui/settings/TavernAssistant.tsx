@@ -1,10 +1,10 @@
-import { isOracleId } from '../../presets/meowssiah/versions';
-import huluhulu from '../../presets/huluhulu/manifest.json';
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { KeyboardEvent } from 'react';
 import { builtInPresets } from '../../presets/library';
 import { presetSeries, seriesOfPreset } from '../../presets/families';
 import { nativeDeliveryId, presetSettingsKey, readPresetSettings, storyMode } from '../../presets/settings';
 import { assistantView, hostNeedsRefresh, pressScriptButton, switchPreset, type ScriptInstance } from '../../presets/tavern/hostState';
+import './story-preset-cards.css';
 
 const series = presetSeries(builtInPresets);
 
@@ -47,35 +47,98 @@ function ModeSettings({ mode, dirty, onDirtyChange }: EditorProps & { mode?: str
   const [native, setNative] = useState(mode === nativeDeliveryId);
   const target = selected || (native ? nativeDeliveryId : '');
   const currentSeries = selected ? seriesOfPreset(series, selected) : undefined;
+  const displayName = (id: string, nativeMode: boolean) => {
+    const family = id ? seriesOfPreset(series, id) : undefined;
+    return family ? `${family.name} · ${family.versions.find(version => version.id === id)?.label ?? id}`
+      : nativeMode ? '王朝原生正文 · 防截断破甲模式' : '王朝原生正文';
+  };
+  const changed = mode !== undefined && target !== mode;
+  const savedName = displayName(active, mode === nativeDeliveryId);
+  const targetName = displayName(selected, native);
+  const selectSeries = (id: string) => {
+    const next = series.find(item => item.id === id);
+    setSelected(next ? (currentSeries?.id === id ? selected : next.versions[0].id) : '');
+    if (next) setNative(false);
+  };
+  const moveSeries = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const buttons = event.currentTarget.closest('[role="radiogroup"]')?.querySelectorAll<HTMLButtonElement>(':scope > .story-preset-card > .story-preset-row');
+    const next = (index + (event.key === 'ArrowDown' ? 1 : -1) + series.length + 1) % (series.length + 1);
+    selectSeries(next ? series[next - 1].id : '');
+    requestAnimationFrame(() => buttons?.[next]?.focus());
+  };
   useEffect(() => { onDirtyChange?.(mode !== undefined && target !== mode); }, [mode, target, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const stale = !recovery && mode !== undefined && hostNeedsRefresh(mode || null);
   const [error, setError] = useState('');
   const rows = useSyncExternalStore(assistantView.subscribe, assistantView.snapshot);
-  return <section className="settings-group">
-    <label>正文预设 <select value={currentSeries?.id ?? ''} onChange={e => {
-      const next = series.find(item => item.id === e.target.value);
-      setSelected(next ? next.versions[0].id : ''); if (next) setNative(false);
-    }}>
-      <option value="">关闭</option>{series.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select></label>
-    {currentSeries && <label>预设版本 <select value={selected} onChange={e => setSelected(e.target.value)}>
-      {currentSeries.versions.map((version, index) => <option key={version.id} value={version.id}>
-        {version.label}{index === 0 && currentSeries.versions.length > 1 ? '（最新）' : ''}</option>)}
-    </select></label>}
-    <label className="toggle"><input type="checkbox" checked={native && !active && !selected}
-      disabled={Boolean(active || selected) || recovery || mode === undefined}
-      onChange={e => setNative(e.target.checked)}/>防截断破甲模式</label>
-    {(active || selected) && <p>使用文学预设时此模式关闭。关闭预设后可手动开启。</p>}
-    {!stale && target !== mode && mode !== undefined && <p>正文模式有未保存的更改，请点「保存预设并刷新」。</p>}
-    {stale && <p role="status">正文设置已在另一页面更改，请保存并刷新后生成。</p>}
-    <button type="button" disabled={(!reset && !stale && target === mode) || dirty || (!reset && mode === undefined)} onClick={async () => {
-      try { await switchPreset(target || null, reset, mode || null); } catch (e) { setError(e instanceof Error ? e.message : '保存失败'); }
-    }}>{reset ? '重置损坏的预设配置并刷新' : '保存预设并刷新'}</button>
-    {active && !recovery && <button type="button" onClick={()=>window.dispatchEvent(new Event('heijin:open-preset-settings'))}>{isOracleId(active) ? '神域控制台' : active === huluhulu.id ? '呼噜呼噜设置' : '王朝预设设置'}</button>}
-    {dirty && <p>请先保存当前设置。</p>}
-    {error && <p role="alert">{error}</p>}
-    {recovery && <p>恢复模式：脚本已停用。</p>}
-    <ScriptStatusRows rows={rows}/>
+  return <section className="story-preset-panel">
+    <div className="story-preset-scroll">
+      <p className="story-preset-lead">文学预设会接管正文的文风、篇幅和人称；变量、世界和记忆仍由王朝处理。选好后点底部「保存预设并刷新」生效。</p>
+      <div className="story-preset-list" role="radiogroup" aria-label="正文预设">
+        <article className="story-preset-card" data-selected={!currentSeries || undefined}>
+          <button type="button" className="story-preset-row" role="radio" aria-checked={!currentSeries} aria-label="王朝原生正文"
+            onClick={() => selectSeries('')} onKeyDown={event => moveSeries(event, 0)}>
+            <span className="story-preset-seal" aria-hidden="true">王</span>
+            <span className="story-preset-copy"><strong>王朝原生正文</strong><small>不使用文学预设</small></span>
+            <span className="story-preset-side"><span className="story-preset-pick">{native ? '防截断破甲模式' : ''}</span><span className="story-preset-dot" aria-hidden="true"/></span>
+          </button>
+          <div className="story-preset-more" aria-hidden={Boolean(currentSeries)} inert={Boolean(currentSeries)}><div><div className="story-preset-inner">
+            {!currentSeries && <label className="toggle"><input type="checkbox" checked={native && !active && !selected}
+              disabled={Boolean(active || selected) || recovery || mode === undefined}
+              onChange={event => setNative(event.target.checked)}/>防截断破甲模式</label>}
+            <p className="story-preset-hint">{active || selected ? '使用文学预设时此模式关闭。关闭预设后可手动开启。' : '开启后，正文生成会使用防截断破甲模式。'}</p>
+          </div></div></div>
+        </article>
+        {series.map((item, seriesIndex) => {
+          const checked = currentSeries?.id === item.id;
+          const version = item.versions.find(value => value.id === selected);
+          return <article key={item.id} className="story-preset-card" data-selected={checked || undefined}>
+            <button type="button" className="story-preset-row" role="radio" aria-checked={checked} aria-label={item.name}
+              onClick={() => selectSeries(item.id)} onKeyDown={event => moveSeries(event, seriesIndex + 1)}>
+              <span className="story-preset-seal" aria-hidden="true">{item.seal}</span>
+              <span className="story-preset-copy"><strong>{item.name}</strong><small>{item.author && <span>作者：{item.author}</span>}<span>{item.versions.length} 个版本</span></small></span>
+              <span className="story-preset-side"><span className="story-preset-pick">{checked ? version?.label : ''}</span><span className="story-preset-dot" aria-hidden="true"/></span>
+            </button>
+            <div className="story-preset-more" aria-hidden={!checked} inert={!checked}><div><div className="story-preset-inner">
+              <div className="story-preset-label">选择版本</div>
+              <div className="story-preset-versions" role="radiogroup" aria-label="预设版本">
+                {item.versions.map((choice, index) => <label key={choice.id} className="story-preset-version" data-selected={selected === choice.id || undefined}>
+                  <input type="radio" name={`story-version-${item.id}`} value={choice.id} checked={selected === choice.id}
+                    aria-label={`${choice.label}${index === 0 && item.versions.length > 1 ? ' 最新' : ''}`}
+                    onChange={() => setSelected(choice.id)} onKeyDown={event => {
+                      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                      event.preventDefault();
+                      const next = (index + (event.key === 'ArrowRight' ? 1 : -1) + item.versions.length) % item.versions.length;
+                      const group = event.currentTarget.closest('[role="radiogroup"]');
+                      setSelected(item.versions[next].id);
+                      requestAnimationFrame(() => group?.querySelectorAll<HTMLInputElement>('input[type="radio"]')[next]?.focus());
+                    }}/>
+                  <span>{choice.label}{index === 0 && item.versions.length > 1 && <em>最新</em>}</span>
+                </label>)}
+              </div>
+              <div className="story-preset-feature"><span>{item.settingsDescription}</span>
+                <button type="button" disabled={active !== selected || recovery} onClick={() => window.dispatchEvent(new Event('heijin:open-preset-settings'))}>{item.settingsLabel}</button></div>
+              {checked && <><label className="toggle story-preset-disabled-toggle"><input type="checkbox" checked={false} disabled/>防截断破甲模式</label>
+                <p className="story-preset-hint">使用文学预设时此模式关闭。关闭预设后可手动开启。</p></>}
+            </div></div></div>
+          </article>;
+        })}
+      </div>
+      {stale && <p role="status">正文设置已在另一页面更改，请保存并刷新后生成。</p>}
+      {dirty && <p>请先保存当前设置。</p>}
+      {error && <p role="alert">{error}</p>}
+      {recovery && <p>恢复模式：脚本已停用。</p>}
+      <ScriptStatusRows rows={rows}/>
+    </div>
+    <footer className="story-preset-save">
+      <div className="story-preset-state" data-dirty={changed || undefined} role="status">
+        <span>{changed ? `未保存：将切换为 ${targetName}` : `当前：${savedName}`}</span>
+      </div>
+      <button type="button" className="primary" disabled={(!reset && !stale && target === mode) || dirty || (!reset && mode === undefined)} onClick={async () => {
+        try { await switchPreset(target || null, reset, mode || null); } catch (e) { setError(e instanceof Error ? e.message : '保存失败'); }
+      }}>{reset ? '重置损坏的预设配置并刷新' : '保存预设并刷新'}</button>
+    </footer>
   </section>;
 }
