@@ -488,7 +488,16 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
             frames.boundary = true;
             trace.boundary = 'done';
           } else {
-            const frame = frames.project(parse(next.value.data), true);
+            let payload: unknown;
+            try { payload = parse(next.value.data); }
+            catch (error) {
+              // readSse may flush an unterminated data line at EOF. Invalid JSON
+              // there is a cut response, unlike a malformed framed event.
+              if (waitForStreamEnd && trace.readerEof)
+                throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.sse_tail' });
+              throw error;
+            }
+            const frame = frames.project(payload, true);
             if (onUnverifiedTool && frames.pendingArguments() !== undefined)
               onUnverifiedTool(() => trace.complete ? '' : observedToolString(frames.pendingArguments() ?? '', 'content'));
             if (preview) frames.previewLiteraryDelivery(preview);
