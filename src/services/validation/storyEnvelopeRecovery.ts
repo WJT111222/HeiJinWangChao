@@ -55,7 +55,7 @@ function untaggedNarrative(beforeBody: string, wrappedPlanning: boolean) {
       return undefined;
   }
 
-  return { narrative, hasPreface: Boolean(preface) };
+  return { narrative, start, hasPreface: Boolean(preface) };
 }
 
 const order = ['thinking', '正文', '短期记忆', '变量规划', '行动选项'] as const;
@@ -98,8 +98,29 @@ export function splitStoryEnvelope(
     tags.push({ name, close: Boolean(slash), start, end });
   }
 
+  let hasBody = tags.some(tag => tag.name === '正文' && !tag.close);
+  if (!hasBody) {
+    const endings = tags.filter(tag => tag.name === '正文' && tag.close);
+    if (endings.length) {
+      const wrappedPlanning = tags[0]?.name === 'thinking' && !tags[0].close
+        && tags[1]?.name === 'thinking' && tags[1].close && !input.slice(0, tags[0].start).trim();
+      const bodyIndex = wrappedPlanning ? 2 : 0;
+      if (!normalFinish || completeTransport === false || endings.length !== 1 || tags[bodyIndex] !== endings[0]) return {};
+
+      const start = wrappedPlanning ? tags[1].end : 0;
+      const content = input.slice(start, endings[0].start);
+      const recovered = untaggedNarrative(content, wrappedPlanning);
+      if (!recovered && (stepHeadings(content).length || inlineBodyStart(content) === false)) return {};
+
+      // Insert a boundary for the existing splitter without modifying the raw reply.
+      tags.splice(bodyIndex, 0, { name: '正文', close: false, start, end: start + (recovered?.start ?? 0) });
+      hasBody = true;
+      treatments.add('missing_open_tag');
+      if (recovered?.hasPreface) treatments.add('untagged_preface');
+    }
+  }
+
   const blocks: StoryBlocks = {};
-  const hasBody = tags.some(tag => tag.name === '正文' && !tag.close);
   const prefix = input.slice(0, tags[0]?.start).trim();
   let implicitBody = prefix;
   if (hasBody && prefix) {

@@ -4,7 +4,7 @@ import { parseStoryEnvelope } from '../services/validation/aiOutputs';
 import { splitStoryEnvelope } from '../services/validation/storyEnvelopeRecovery';
 import { defaultSettings } from '../ui/settings/model';
 import { AiError } from '../services/ai/errors';
-import { inlineRecoveryOutput, inlineRecoveryNarrative, inlineRecoveryTransition, recoveryNarrative, recoveryPlanning, recoveryTail } from './fixtures/storyRecovery';
+import { inlineRecoveryOutput, inlineRecoveryNarrative, inlineRecoveryTransition, missingNarrativeOpenOutput, recoveryNarrative, recoveryPlanning, recoveryTail } from './fixtures/storyRecovery';
 import { playerActions, playerGuide, playerNarrative, playerPreface, playerSummary, playerUnclosedReply } from './fixtures/storyUnclosedPlayerReply';
 
 const narrative = '【旁白】雨停了，街边的灯亮起来。\n【吴思源】今晚把账本再看一遍。\n【旁白】两人拿起手机，继续核对生活费用。';
@@ -398,6 +398,56 @@ describe('完整回包的顶层块恢复', () => {
     const invalidGuide = parse(playerUnclosedReply.replace(playerGuide, '[破损'));
     expect(invalidGuide.story).toMatchObject({ variableGuide: [], variableGuideRaw: '[破损\n\n' });
     expect(invalidGuide.notes).toContain('正文未提供合法开局时间，交由变量阶段确立（开局时间不是合法 JSON）。');
+  });
+});
+
+describe('正文只有结尾标签', () => {
+  const parse = (raw: string) => parseStoryEnvelope(raw, 'regular', settings(true), undefined, undefined, false, true);
+
+  it('有明确结尾时保留全文起点，所有块走与完整封套相同的解析', () => {
+    const plain = missingNarrativeOpenOutput.replace(/^【旁白】/u, '');
+    for (const raw of [missingNarrativeOpenOutput, plain]) {
+      const strict = parseStoryEnvelope('<正文>' + raw, 'regular', settings(true));
+      expect(parse(raw)).toMatchObject({
+        story: strict.story, planning: '', formatting: { storyEnvelope: ['missing_open_tag'] },
+      });
+    }
+  });
+
+  it('只从已闭合的 thinking 或已识别的 Step 规划之后取正文', () => {
+    expect(parse(plan + '\n' + missingNarrativeOpenOutput)).toMatchObject({
+      planning: '维持已有场景，不代玩家做重大选择。', story: { narrative: recoveryNarrative },
+      formatting: { storyEnvelope: ['missing_open_tag'] },
+    });
+    expect(parse(preface + missingNarrativeOpenOutput)).toMatchObject({
+      planning: '', story: { narrative: recoveryNarrative },
+      formatting: { storyEnvelope: ['missing_open_tag', 'untagged_preface'] },
+    });
+  });
+
+  it.each([
+    ['重复结尾', missingNarrativeOpenOutput.replace('</正文>', '</正文></正文>')],
+    ['短期记忆开头夹进正文', missingNarrativeOpenOutput.replace('</正文>', '<短期记忆></正文>')],
+    ['后续块错序', missingNarrativeOpenOutput.replace('</正文>', '</正文>' + choices)],
+    ['规划边界不明', preface.replace('Step 12｜', 'Step 13｜') + missingNarrativeOpenOutput],
+  ])('%s时仍报告原有格式错误', (_case, raw) => {
+    expect(() => parse(raw)).toThrow(expect.objectContaining({ code: 'invalid_output' }));
+  });
+
+  it('截断或缺少正常结束证据时不恢复', () => {
+    for (const completeTransport of [false, undefined]) {
+      expect(fails(missingNarrativeOpenOutput, true, completeTransport).details)
+        .toMatchObject({ storyRule: 'tag_missing', storyTag: '正文' });
+    }
+  });
+
+  it('切分成功后仍检查正文字数和摘要', () => {
+    expect(() => parse(missingNarrativeOpenOutput.replace(recoveryNarrative, '短。'))).toThrow(expect.objectContaining({
+      details: expect.objectContaining({ storyRule: 'narrative_short', minimumCount: 10 }),
+    }));
+    expect(() => parse(missingNarrativeOpenOutput.replace(/<短期记忆>[^<]+/u, '<短期记忆>'))).toThrow(expect.objectContaining({
+      details: expect.objectContaining({ storyRule: 'summary_empty' }),
+    }));
   });
 });
 

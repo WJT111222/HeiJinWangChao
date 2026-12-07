@@ -25,3 +25,6 @@ export function inlineRecoveryOutput(narrative = inlineRecoveryNarrative, transi
 
 // PR150: no project thinking, actual body opening, only its closing tag omitted.
 export const missingNarrativeCloseOutput = `<正文>${inlineRecoveryNarrative}\n${recoveryTail}`;
+
+// Reconstructs the [bo]gemini-3.8-flash-1 report's tag layout with fictional prose.
+export const missingNarrativeOpenOutput = `${recoveryNarrative}\n</正文>\n${recoveryTail}`;

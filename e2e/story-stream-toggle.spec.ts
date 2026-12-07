@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './helpers/test';
 import { openSettings, openWorkflowDiagnostics } from './helpers/gameLayout';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
+import { missingNarrativeOpenOutput, recoveryNarrative } from '../src/tests/fixtures/storyRecovery';
 
 const narrative = '主角沿江观察来往车辆，经过一分钟后留在路边等候。';
 const prefix = '<thinking>保持现场与人物连续。</thinking><正文>主角沿江观察来往车辆，';
@@ -114,6 +115,20 @@ for (const stream of [true, false]) {
     await expect(page.locator('#player-input')).toHaveValue('沿江观察');
   });
 }
+
+test('非流式回复只有正文结尾标签时可恢复、结算并重新读取', async ({ page }) => {
+  await seed(page, false); await begin(page, false);
+  // This seed disables action options. Keep the other blocks exactly as delivered.
+  active!.end(json(missingNarrativeOpenOutput.split('<行动选项>')[0]));
+  await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(2);
+  await expect(page.locator('.story-entry').last()).toContainText('站台边的雨声渐渐小了');
+  const committed = await stored(page);
+  expect(committed.state.journal.at(-1)?.story.narrative).toBe(recoveryNarrative);
+  expect(calls).toEqual([{ model: 'story', stream: false }, { model: 'entities', stream: false },
+    { model: 'variables', stream: true }, { model: 'world', stream: false }]);
+  await page.reload(); await expect(page.getByTestId('story-reader')).toBeVisible();
+  expect(await stored(page)).toEqual(committed);
+});
 
 test('旧设置默认开启，三开关独立保存/放弃/刷新，零模型请求', async ({ page }, info) => {
   await seed(page, true, false, true); const raw = await page.evaluate(() => localStorage.getItem('heijin.settings.v1'));
