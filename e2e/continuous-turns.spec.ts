@@ -98,6 +98,14 @@ async function mock(page: Page, preset1124 = false) {
     }
     let text: string;
     if (stage === 'story') {
+      if (preset1124) {
+        expect(ctx).not.toHaveProperty('NEARBY_STORY_EVENTS');
+        expect(ctx).not.toHaveProperty('RECENT_STORY_INTENSITY');
+      } else {
+        expect(ctx.NEARBY_STORY_EVENTS).toBeInstanceOf(Array);
+        expect(ctx.RECENT_STORY_INTENSITY).toBeInstanceOf(Array);
+        expect(array(ctx.RECENT_STORY_INTENSITY)).toHaveLength(Math.min(3, Number(record(ctx.SAVE_STATE).turnNumber)));
+      }
       const tools = array(record(body).tools).map(entry => record(record(entry).function));
       const tool = tools.find(entry => entry.name === 'actual_content');
       const reference = tools.find(entry => entry.name === 'wave_context_reference');

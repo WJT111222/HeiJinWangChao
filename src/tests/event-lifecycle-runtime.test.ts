@@ -1,7 +1,8 @@
 import { history } from './fixtures/historyRecord';
 import { variableTextEnvelope } from './fixtures/variableReply';
 import { describe, expect, it } from 'vitest';
-import { contextFor } from '../prompts/context';
+import { composePrompt } from '../prompts/composer';
+import { sentContext } from './fixtures/contextAssertions';
 import { defaultSettings } from '../ui/settings/model';
 import { commitCommands } from '../domain/commands';
 import { GameStateSchema } from '../domain/state';
@@ -228,15 +229,19 @@ it('旧缺排程事件可真实终结并安全清理，不为清理补造历史�
   expect(()=>resultFor(a.state,a.draft,[created])).toThrow();
 });
 
-it('纯过去视角不消费当前世界积压事件，也不被到期处理强制改写当前世界',()=>{
-  const a=prepared([{...ongoing(),startAt:'2026-10-18T07:00:00+08:00',estimatedEndAt:'2026-10-18T07:30:00+08:00'}]);
-  a.draft.userInput='切换到同事的视角，描写他昨天晚上的经历。';
-  a.draft.story!.variableGuide=[{group:'time',subjectHint:'time:retrospective',observedFact:JSON.stringify({npcId:'npc-a',perspectiveRequest:'切换到同事的视角',pastRequest:'描写他昨天晚上的经历',temporalScope:'past_only',currentPlotAdvances:false})}];
-  a.draft.variables!.result.commands=[];const before=structuredClone(a.state);
-  expect(()=>parseWorld(JSON.stringify({...worldResult(),visibleHooks:[],unresolved:[]}),a.state,a.draft)).not.toThrow();
-  expect(a.state).toEqual(before);expect(worldEventSchedule(a.state,a.state).due).toHaveLength(1);
-  const context=contextFor({stage:'world',mode:a.draft.turnKind,state:a.state,draft:a.draft,settings:defaultSettings(),userInput:''});
-  expect(context.EVENT_SCHEDULE).toMatchObject({readOnly:true});
+it('纯过去视角发出只读排程并允许空回包，不消费当前到期事件',async()=>{
+  const { state }=prepared([{...ongoing(),startAt:'2026-10-18T07:00:00+08:00',estimatedEndAt:'2026-10-18T07:30:00+08:00'}]);
+  const draft=worldDraft(true,'regular');
+  draft.userInput='切换到同事的视角，描写他昨天晚上的经历。';
+  draft.story!.variableGuide=[{group:'time',subjectHint:'time:retrospective',observedFact:JSON.stringify({npcId:'npc-a',perspectiveRequest:'切换到同事的视角',pastRequest:'描写他昨天晚上的经历',temporalScope:'past_only',currentPlotAdvances:false})}];
+  draft.variables!.result.commands=[];const before=structuredClone(state);
+  expect(()=>parseWorld(JSON.stringify({...worldResult(),visibleHooks:[],unresolved:[]}),state,draft)).not.toThrow();
+  expect(state).toEqual(before);expect(worldEventSchedule(state,state).due).toHaveLength(1);
+  const { messages } = await composePrompt({ stage:'world', mode:draft.turnKind, state, draft, settings:defaultSettings(), userInput:draft.userInput });
+  const schedule = sentContext(messages).EVENT_SCHEDULE;
+  expect(schedule).toMatchObject({ readOnly:true });
+  expect(schedule).not.toHaveProperty('nearby');
+  expect(messages.some(message => message.content.includes('或处于纯历史只读视角时，仍允许返回全部空数组。'))).toBe(true);
 });
 
 it('开局同伴的受保护事件不被排入强制场外处置，保持原World权限',()=>{

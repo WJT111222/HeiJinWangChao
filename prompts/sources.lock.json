@@ -148,7 +148,11 @@
       "origin": "m3-review",
       "sourcePath": "prompts/writing/conflict_pacing.md",
       "sourceSha256": "5b8f7fb8986d897bd77e6225e3657f19c3d5578fe933aac2ca1d514fe526192e",
-      "treatment": "verbatim"
+      "treatment": "user-adapted",
+      "nativeStoryPacing": {
+        "notes": "根据近期经历和场景调节冲突与休整，附近事件到露面时可作结。",
+        "sha256": "bcd549f75b10456092dd8ca8d266f43c988112bd2aa26e2c8c19407e65ddc7da"
+      }
     },
     "writing/emotion_guard.md": {
       "origin": "m3-review",
@@ -210,6 +214,10 @@
         "baseCommit": "086ea8f6c25b028460b71b121e42b45ee5e965c2",
         "notes": "正文项目规划可选；禁用裸露Step/元指令；仅调整本次Story标签兼容说明，原始来源及历次适配记录保持。",
         "sha256": "1854ea0696c08cff778420072dfe89819083cec16041175ffcfb79a0a933a369"
+      },
+      "nativeStoryPacing": {
+        "notes": "说明有依据的小事、人际往来和附近动向可以自然入场。",
+        "sha256": "680d56a99b6feadeab72f5c6fa37153cc67bd798d845449cdeb71bc13e3c43a8"
       }
     },
     "variableGroups/npc_ordinary/init.md": {
@@ -1148,6 +1156,10 @@
       "nearbyWorldEvents": {
         "notes": "区分全城变故和附近独立事件，按当地因果规划与落实。",
         "sha256": "4520021861f15c29847f08fa53de2b06f16222986f598c0c3c8f829fe8f03a32"
+      },
+      "nativeStoryPacing": {
+        "notes": "将附近事件补足设为有条件的目标，明确确无合理事件及纯历史只读时允许空数组。",
+        "sha256": "646799617415a986cf6471d0f969dec3d0568c5d645e5e4c08b5bccff89a8cd9"
       }
     },
     "variableGroups/protagonist/init.md": {
@@ -1857,6 +1869,10 @@
         "baseCommit": "07d473d5165dfc8154dd66c58e98cb1030975bbe",
         "notes": "Step 7 新增第 4 条「文风预检」（开局无前文，不含跨回合回看）；其余原文与历次适配不变。",
         "sha256": "9c6545ac3506b60e1b071d15f35950eb489d0d7ac491153458a0824ac0c81450"
+      },
+      "nativeStoryPacing": {
+        "notes": "王朝原生正文按近期亲历和附近事件安排露面、休整与场景节奏。",
+        "sha256": "0fff9a74891a4d79e6c037ac93f222045cee261bf9cb32ee96d7df5c577d151c"
       }
     },
     "planning/regular.md": {
@@ -1878,6 +1894,10 @@
         "baseCommit": "07d473d5165dfc8154dd66c58e98cb1030975bbe",
         "notes": "Step 14 新增第 4 条「文风预检」：动笔前确定具体细节、回避前几回合已用表达、人物说话方式与句子节奏；规划只写准备怎么写，不抄写套话清单。其余原文与历次适配不变。",
         "sha256": "dfe2b328600e3d630a1ab93d1c826ec04ef1fbd3b6ed173a192f0d3dbc8465c5"
+      },
+      "nativeStoryPacing": {
+        "notes": "王朝原生正文按近期亲历和附近事件安排露面、休整与场景节奏。",
+        "sha256": "ebe215c63338fe7c35c7fc5cda2378b0140fa4860c9baa49e3dc6e042bb9a2b8"
       }
     },
     "variableGroups/org_gang/init_world.md": {
@@ -2198,7 +2218,11 @@
       "origin": "project",
       "treatment": "project-authored",
       "sourcePath": "prompts/adventure/story.md",
-      "sourceSha256": "7c376c0345d5f2395606f67fd15df3816f7b23e3576a077827341f2fddc9baed"
+      "sourceSha256": "7c376c0345d5f2395606f67fd15df3816f7b23e3576a077827341f2fddc9baed",
+      "nativeStoryPacing": {
+        "notes": "原生冒险正文沿用附近事件安排露面与休整；文学预设保留原投影。",
+        "sha256": "a740d587998157963787719f828f990faf9b496433a82ae5fd482398d1b18697"
+      }
     },
     "adventure/entities.md": {
       "origin": "project",
