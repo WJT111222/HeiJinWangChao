@@ -227,6 +227,8 @@ function knownCode(token: string) {
   return Object.hasOwn(classByToken, key) ? key : undefined;
 }
 type UpstreamError = NonNullable<FailureDiagnostic['upstreamError']>;
+const lacksExplicitUpstreamClass = (value: FailureDiagnostic['upstreamClass']) =>
+  value === undefined || value === 'unknown' || value === 'unrecognized';
 function clipChars(value: string, limit: number) {
   let result = '';
   for (const char of value) {
@@ -371,7 +373,8 @@ export function attachFailureDiagnostic(error: unknown, patch: Partial<FailureDi
   else delete candidate.upstreamError;
   const elapsed = safeCount(candidate.elapsedMs), firstByte = safeCount(candidate.firstByteMs), bytes = safeCount(candidate.bytes);
   if (elapsed !== undefined && firstByte !== undefined && elapsed >= firstByte) candidate.bodyWaitMs = elapsed - firstByte;
-  const suspectedRelayTimeout = candidate.httpStatus === 200 && candidate.errorInBody === true && (candidate.bodyWaitMs ?? 0) > 120_000
+  const suspectedRelayTimeout = lacksExplicitUpstreamClass(candidate.upstreamClass)
+    && candidate.httpStatus === 200 && candidate.errorInBody === true && (candidate.bodyWaitMs ?? 0) > 120_000
     && bytes !== undefined && bytes < 2048;
   if (suspectedRelayTimeout) candidate.upstreamClass = 'relay_timeout_suspected';
   const merged = acceptDiagnostic(boundSamples(candidate, diagnosticSampleBudget(value => containsPrivateDump(value) ? undefined
@@ -401,8 +404,15 @@ export function presentFailureDiagnostic(diagnostic: FailureDiagnostic | undefin
   const upstreamType = diagnostic.upstreamType ? knownCode(diagnostic.upstreamType) : undefined;
   const next = boundSamples(diagnostic, take, reasoning);
   const upstreamError = sanitizeUpstreamError(diagnostic.upstreamError, [], sanitize);
-  if (upstreamError) next.upstreamError = upstreamError;
-  else delete next.upstreamError;
+  if (upstreamError) {
+    const message = upstreamError.message && (reasoning || !hasDiagnosticReasoning(upstreamError.message))
+      ? take(upstreamError.message, 300) : undefined;
+    const sample = upstreamError.sample && (reasoning || !hasDiagnosticReasoning(upstreamError.sample))
+      ? take(upstreamError.sample, 300) : undefined;
+    const bounded = { code: upstreamError.code, type: upstreamError.type, status: upstreamError.status, message, sample };
+    if (Object.values(bounded).some(value => value !== undefined)) next.upstreamError = bounded;
+    else delete next.upstreamError;
+  } else delete next.upstreamError;
   if (model) next.model = model;
   else delete next.model;
   if (upstreamCode) next.upstreamCode = upstreamCode;
@@ -455,7 +465,7 @@ export function classifyUpstreamPayload(value: unknown, observed: {
   const elapsed = safeCount(observed.elapsedMs), firstByte = safeCount(observed.firstByteMs);
   const bytes = safeCount(observed.bytes);
   const bodyWaitMs = elapsed !== undefined && firstByte !== undefined && elapsed >= firstByte ? elapsed - firstByte : undefined;
-  if (httpStatus === 200 && errorInBody && bodyWaitMs !== undefined && bodyWaitMs > 120_000
+  if (lacksExplicitUpstreamClass(upstreamClass) && httpStatus === 200 && errorInBody && bodyWaitMs !== undefined && bodyWaitMs > 120_000
     && bytes !== undefined && bytes < 2048) upstreamClass = 'relay_timeout_suspected';
   return {
     ...(upstreamClass ? { upstreamClass, phase: 'upstream_error' as const } : {}),
@@ -476,7 +486,7 @@ const safeCount = (value: number | undefined) => typeof value === 'number' && Nu
 export function attachObservedRequest(error: unknown, observed: {
   model?: string; protocol?: FailureDiagnostic['protocol']; stream?: boolean; preset?: FailureDiagnostic['preset'];
   relayEnabled?: boolean; relayUsed?: boolean; httpStatus?: number; timeoutSeconds?: number; elapsedMs?: number;
-  bytes?: number; requestChars?: number; finishReason?: string; complete?: boolean; phase?: FailureDiagnostic['phase']; errorInBody?: boolean;
+  firstByteMs?: number; bytes?: number; requestChars?: number; finishReason?: string; complete?: boolean; phase?: FailureDiagnostic['phase']; errorInBody?: boolean;
   contentChars?: number; reasoningChars?: number; parseInputChars?: number;
 }, secrets?: readonly string[]) {
   const existing = readFailureDiagnostic(error);
@@ -494,6 +504,7 @@ export function attachObservedRequest(error: unknown, observed: {
     ...(httpStatus !== undefined && existing?.httpStatus === undefined ? { httpStatus, httpError: httpStatus < 200 || httpStatus >= 300 } : {}),
     ...(safeCount(observed.timeoutSeconds) !== undefined ? { timeoutSeconds: safeCount(observed.timeoutSeconds) } : {}),
     ...(safeCount(observed.elapsedMs) !== undefined ? { elapsedMs: safeCount(observed.elapsedMs) } : {}),
+    ...(safeCount(observed.firstByteMs) !== undefined && existing?.firstByteMs === undefined ? { firstByteMs: safeCount(observed.firstByteMs) } : {}),
     ...(safeCount(observed.bytes) !== undefined ? { bytes: safeCount(observed.bytes) } : {}),
     ...(safeCount(observed.requestChars) !== undefined ? { requestChars: safeCount(observed.requestChars) } : {}),
     ...(finishReason && !existing?.finishReason ? { finishReason } : {}),

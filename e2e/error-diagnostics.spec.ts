@@ -71,4 +71,17 @@ test('桌面和手机：HTTP 200 的上游错误对象显示脱敏短信息和�
   expect(copied).not.toContain('sk-live-SECRET-KEY');
   expect(copied).not.toContain('evil.example');
   await page.screenshot({ path: `test-results/error-diagnostics-${info.project.name}.png`, fullPage: true });
+  await log.getByRole('button', { name: '上报错误', exact: true }).click();
+  const report = page.getByRole('dialog', { name: '上报错误', exact: true });
+  await report.getByRole('checkbox', { name: '附带最近保留的报错环节模型原文' }).uncheck();
+  await report.getByText('预览上传内容', { exact: true }).click();
+  const preview = async () => JSON.parse(await report.getByRole('textbox', { name: '上传内容预览' }).inputValue());
+  const withoutSamples = await preview();
+  expect(withoutSamples.errors[0].diagnostic.upstreamError).toMatchObject({ code: 'rate_limit_exceeded' });
+  expect(JSON.stringify(withoutSamples)).not.toContain('供应商长错误说明');
+  await report.getByRole('checkbox', { name: '附带错误片段', exact: true }).check();
+  const withSamples = await preview();
+  expect(withSamples.errors[0].diagnostic.upstreamError.message).toContain('供应商长错误说明');
+  expect(JSON.stringify(withSamples)).not.toContain('sk-live-SECRET-KEY');
+  expect(JSON.stringify(withSamples)).not.toContain('evil.example');
 });
