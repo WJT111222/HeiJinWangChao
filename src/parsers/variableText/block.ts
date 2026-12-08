@@ -1,15 +1,16 @@
 import { failure, inputFailure, positionAt, variableTextLimits } from './common';
 import type { ParseResult, SourceSpan } from './common';
-export interface CommandBlock { text: string; source: SourceSpan }
+export interface CommandBlock { text: string; source: SourceSpan; unclosed?: true; unclosedDescriptionEnd?: number }
 
 /** 外围标签内容只供隔离；不会被解释为命令。命令块中JSON字符串内的标签是普通数据。 */
-export function extractCommandBlock(text: string): ParseResult<CommandBlock> {
+export function extractCommandBlock(text: string, recovery?: { description: true; command?: boolean }): ParseResult<CommandBlock> {
   const invalid = inputFailure(text);
   if (invalid) return invalid;
   const tag = /<(\/?)([\p{L}_][\p{L}\p{N}_.:-]*)>/uy;
   let ignored: { name: string; depth: number } | undefined;
   let start: number | undefined, end: number | undefined;
   let inCommand = false, inString = false, escaped = false;
+  let unclosedDescriptionEnd: number | undefined;
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
     if (inCommand && inString) {
@@ -30,8 +31,13 @@ export function extractCommandBlock(text: string): ParseResult<CommandBlock> {
     }
     const close = match[1] === '/', name = match[2];
     if (ignored) {
-      // 其他区块中的<命令>示例完全不参与命令块结构或唯一性判断。
-      if (name === ignored.name) {
+      // 严格解析优先；只有回退时才用命令开标签结束未闭合的说明。
+      if (recovery?.description && name === '命令' && !close && ignored.name === '说明' && ignored.depth === 1 && start === undefined) {
+        ignored = undefined;
+        unclosedDescriptionEnd = i;
+        start = tag.lastIndex;
+        inCommand = true;
+      } else if (name === ignored.name) {
         if (close) { if (--ignored.depth === 0) ignored = undefined; }
         else if (++ignored.depth > variableTextLimits.blockDepth) return failure('limit_exceeded', text, i, 'blockDepth');
       }
@@ -49,7 +55,13 @@ export function extractCommandBlock(text: string): ParseResult<CommandBlock> {
     }
     i = tag.lastIndex - 1;
   }
-  if (inCommand || ignored) return failure('block_structure', text, text.length);
+  if (recovery?.description && ignored?.name === '说明' && ignored.depth === 1) {
+    unclosedDescriptionEnd = text.length;
+    ignored = undefined;
+  }
+  if ((inCommand && !recovery?.command) || ignored) return failure('block_structure', text, text.length);
+  if (inCommand) end = text.length;
   if (start === undefined || end === undefined) return failure('missing_block', text);
-  return { ok: true, value: { text: text.slice(start, end), source: { start: positionAt(text, start), end: positionAt(text, end) } } };
+  return { ok: true, value: { text: text.slice(start, end), source: { start: positionAt(text, start), end: positionAt(text, end) },
+    ...(inCommand ? { unclosed: true } : {}), ...(unclosedDescriptionEnd === undefined ? {} : { unclosedDescriptionEnd }) } };
 }

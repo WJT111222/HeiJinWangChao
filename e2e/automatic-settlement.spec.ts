@@ -1,5 +1,6 @@
 import {stageFixtureReply} from '../src/tests/fixtures/variableReply';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
+import { geminiWorldResponse } from '../src/tests/fixtures/worldCommandRecovery';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { closeWorkflowSheet, openGameTools, openWorkflowDiagnostics, openStageRaw, openStageTab, waitForCommittedTurn } from './helpers/gameLayout';
@@ -53,6 +54,18 @@ async function mock(page: Page) {
   return { calls, control, responses, variableStreaming };
 }
 const settled = (page: Page) => expect(page.getByRole('region', { name: '四阶段工作流' }).getByRole('status')).toContainText('本回合已结算');
+
+test('World 说明和命令只有开标签时，开局仍一次结算', { tag: '@core' }, async ({ page }) => {
+  await seed(page);
+  const server = await mock(page);
+  server.control.world = geminiWorldResponse;
+  await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
+  await settled(page);
+  expect((await stored(page)).state.turnNumber).toBe(1);
+  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
+  await openStageRaw(page, 'world');
+  expect(await page.getByLabel('场外与网络模型完整原文').textContent()).toBe(geminiWorldResponse);
+});
 
 async function expandSettlementSummary(page: Page, skipped: number) {
   await closeWorkflowSheet(page);

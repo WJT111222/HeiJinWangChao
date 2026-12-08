@@ -1,9 +1,8 @@
 import type { z } from 'zod';
 import { allowsJsonRepair, repairCompleteJson, repairedJsonSpans, type JsonRepairOptions } from './jsonSyntax';
 
-// Yield complete JSON objects and arrays from model prose or a Markdown fence.
 // Delimiters inside JSON strings are data. The caller keeps the original reply.
-export function* embeddedJsonSpans(text: string) {
+export function* balancedJsonSpans(text: string) {
   const closing: string[] = [];
   let start = 0;
   let quoted = false;
@@ -21,14 +20,19 @@ export function* embeddedJsonSpans(text: string) {
       if (char === '"') quoted = true;
       else if (char === ']' || char === '}') {
         if (closing.pop() !== char) closing.length = 0;
-        else if (!closing.length) {
-          let json: object;
-          try { json = JSON.parse(text.slice(start, index + 1)); }
-          catch { continue; } // A bracketed part of the prose need not be JSON.
-          yield { value: json, start, end: index + 1 };
-        }
+        else if (!closing.length) yield { start, end: index + 1 };
       }
     }
+  }
+}
+
+// Yield complete JSON objects and arrays from model prose or a Markdown fence.
+export function* embeddedJsonSpans(text: string) {
+  for (const span of balancedJsonSpans(text)) {
+    let value: object;
+    try { value = JSON.parse(text.slice(span.start, span.end)); }
+    catch { continue; } // A bracketed part of the prose need not be JSON.
+    yield { ...span, value };
   }
 }
 

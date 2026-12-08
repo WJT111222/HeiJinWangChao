@@ -18,6 +18,7 @@ import { TurnCoordinator } from '../workflows/turnCoordinator';
 import { saveFixtureStory, completeDraft } from './fixtures/turn';
 import { worldState, worldNarrative } from './fixtures/world';
 import { variableTextEnvelope } from './fixtures/variableReply';
+import { emptyWorldResponse, geminiWorldResponse } from './fixtures/worldCommandRecovery';
 
 const variableText = variableTextEnvelope('<命令>\nset worldClock = "2026-10-18T08:10:00+08:00"\n</命令>');
 const worldText = JSON.stringify({ worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [] });
@@ -71,6 +72,22 @@ function wantsStream(url: RequestInfo | URL, init?: RequestInit) {
   return String(url).includes(':streamGenerateContent') || JSON.parse(String(init?.body)).stream === true;
 }
 afterEach(() => { stageResponses.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it.each([[geminiWorldResponse, 'unclosed_tag'], [worldText, 'bare_json']])('World 正常接收的候选记录回退类型 %s', async (text, recovered) => {
+  const a = setup('openai'), { repo, draft } = await repository('opening', false);
+  const model = '[bo]gemini-3.8-flash-1';
+  a.config.routes.world = { mode: 'independent', channelId: a.config.channels[0].id, modelId: model };
+  a.settings.runtime.useVariableStage = false;
+  const fetcher = vi.fn<typeof fetch>(async () => Response.json(json('openai', text)));
+  try {
+    const saved = await new WorldStage(repo, new AiClient(fetcher)).generate({ ...a, draft });
+    expect(saved.world?.result).toMatchObject(emptyWorldResponse);
+    expect(stageResponses.getSnapshot()[0]).toMatchObject({ stage: 'world', status: 'validated', model, text,
+      diagnostics: { worldCommandBlock: { recovered }, finishReasons: ['stop'] } });
+    expect(JSON.stringify(saved)).not.toContain('worldCommandBlock');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally { repo.close(); }
+});
 
 it('old local settings retain every preference and version without rewriting storage; malformed flags are not coerced', () => {
   const a = setup(), old = structuredClone(a.settings) as unknown as { runtime: Record<string, unknown> };

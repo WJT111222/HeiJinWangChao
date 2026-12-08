@@ -137,18 +137,23 @@ describe('隔离结构、依赖和事务', () => {
 
   it('完整三段式和旧 JSON 语义相同，说明缺失可提示，多个块或截断禁止执行',async()=>{
     const {state,draft}=issue194();
-    const text=JSON.stringify({...worldResult(),visibleHooks:[],unresolved:[]});
+    const empty={...worldResult(),visibleHooks:[],unresolved:[]};
+    const text=JSON.stringify(empty);
     expect(await parsePartialWorld(wrap(text),state,draft)).toEqual(await parsePartialWorld(text,state,draft));
     expect((await parsePartialWorld(`<thinking>未闭合的说明\n<命令>${text}</命令>`,state,draft)).settlement?.formatWarning).toBe(true);
     expect((await parsePartialVariables(`<命令>${emotion}</命令>`,state,draft)).settlement?.formatWarning).toBe(true);
+    const recovered = await parsePartialVariables(wrap(emotion).replace('</说明>', ''),state,draft);
+    expect(recovered.commands).toEqual((await parsePartialVariables(wrap(emotion),state,draft)).commands);
+    expect(recovered.settlement?.formatWarning).toBe(true);
     for(const bad of [`<命令>${text}</命令><命令>${text}</命令>`,wrap(text.slice(0,-1))])
       await expect(parsePartialWorld(bad,state,draft)).rejects.toThrow();
     for (const incomplete of [
-      '只有说明。', '说明：'+text.slice(0,-1), '说明：<命令>'+text, '说明：'+text+'</命令>',
+      '只有说明。', '说明：'+text.slice(0,-1), '说明：'+text+'</命令>',
       '<thinking>'+text+'</thinking>', '<说明>示例：<命令>'+text+'</命令></说明>',
-      '如下：'+wrap(text)+'\n'+wrap(text)+'\n完毕', '说明：'+text+' '+text, wrap(text)+'\n另一份结果：'+text,
+      '如下：'+wrap(text)+'\n'+wrap(text)+'\n完毕', wrap(text)+'\n另一份结果：'+text,
       '先交付：'+text+'\n另一份结果：'+wrap(text),
     ]) await expect(parsePartialWorld(incomplete,state,draft)).rejects.toThrow();
+    expect(await parsePartialWorld('说明：<命令>'+text,state,draft)).toMatchObject(empty);
     expect((await parsePartialWorld('结果：'+JSON.stringify({...worldResult(),unresolved:['文本中的 </命令>、{、[ 与 " 引号保留']})+'\n结束',state,draft)).unresolved)
       .toEqual(['文本中的 </命令>、{、[ 与 " 引号保留']);
     await expect(parsePartialVariables(wrap('set protagonist.skills = [\n'+emotion),state,draft)).rejects.toThrow();

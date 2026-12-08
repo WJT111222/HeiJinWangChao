@@ -1,8 +1,8 @@
 import { AiError } from '../ai/errors';
-import { attachFailureDiagnostic, hasDiagnosticReasoning, type FailureDiagnostic } from '../ai/failureDiagnostic';
+import { attachFailureDiagnostic, diagnosticContentTail, hasDiagnosticReasoning, type FailureDiagnostic } from '../ai/failureDiagnostic';
 import { DomainCommandSchema } from '../../domain/commands';
 import { commandEnvelope } from './commandEnvelope';
-import { embeddedJsonSpans } from './embeddedJson';
+import { balancedJsonSpans, embeddedJsonSpans } from './embeddedJson';
 import { allowsJsonRepair, repairCompleteJson, repairedJsonSpans, type JsonRepairOptions } from './jsonSyntax';
 import { worldValidationError } from './worldDiagnostics';
 
@@ -40,23 +40,31 @@ function readWorldJson(text: string, repair?: JsonRepairOptions, syntaxError?: (
   }
 }
 
-type BlockReason = NonNullable<FailureDiagnostic['worldCommandBlock']>['reason'];
-function blockFailure(error: AiError, reason: BlockReason, source: string, at: number) {
+type BlockDiagnostic = NonNullable<FailureDiagnostic['worldCommandBlock']>;
+type WorldRecovery = NonNullable<BlockDiagnostic['recovered']>;
+export interface WorldResponseOptions extends JsonRepairOptions {
+  onWorldRecovered?: (recovered: WorldRecovery) => void;
+  secrets?: readonly string[];
+}
+
+function blockFailure(error: AiError, reason: NonNullable<BlockDiagnostic['reason']>, source: string, at: number,
+  tail?: { text: string; secrets?: readonly string[] }) {
   const offset = Math.min(source.length, Math.max(0, at));
   const commandSource = source.startsWith('{') || source.startsWith('[') || /^[<＜]\s*命令\s*[>＞]/u.test(source);
-  const reasoningSample = !commandSource || hasDiagnosticReasoning(source);
+  const reasoningSample = !commandSource || hasDiagnosticReasoning(tail?.text ?? source);
   attachFailureDiagnostic(error, { worldCommandBlock: { reason,
     startSample: source, errorSample: source.slice(Math.max(0, offset - 20), offset + 20),
+    ...(tail ? { contentTail: diagnosticContentTail(tail.text, tail.secrets) } : {}),
     ...(reasoningSample ? { reasoningSample: true as const } : {}),
-  } });
+  } }, tail?.secrets);
   return error;
 }
 
-export function missingWorldBlock(error: AiError, text: string) {
+export function missingWorldBlock(error: AiError, text: string, secrets?: readonly string[]) {
   const source = text.trimStart();
   const opening = /[<＜]\s*命令(?=[\s>＞]|$)/u.exec(source);
   return blockFailure(error, 'tag_missing', opening ? source.slice(opening.index) : source,
-    opening ? source.length - opening.index : 0);
+    opening ? source.length - opening.index : 0, { text, secrets });
 }
 
 export function diagnoseWorldSchema(error: AiError, { raw, source }: { raw: unknown; source: string }) {
@@ -75,7 +83,31 @@ export function diagnoseWorldSchema(error: AiError, { raw, source }: { raw: unkn
     unknown && typeAt >= 0 ? typeAt : fieldAt >= 0 ? fieldAt : Math.max(0, start));
 }
 
-export function readWorldResponse(text: string, repair?: JsonRepairOptions): { raw: unknown; source: string; formatWarning?: boolean } | undefined {
+function hasWorldCommands(value: unknown) {
+  return value !== null && typeof value === 'object' && Object.hasOwn(value, 'worldCommands');
+}
+
+function lastBareWorldObject(text: string) {
+  // Scan tag markers only between JSON spans, and keep explicitly tagged reasoning non-executable.
+  const tags = /<\s*(\/?)(命令|think(?:ing)?)\s*>/giu;
+  let end = 0, thinking = 0;
+  const scanGap = (next: number) => {
+    for (const [, close, tag] of text.slice(end, next).matchAll(tags)) {
+      if (tag === '命令') return false;
+      thinking = close ? Math.max(0, thinking - 1) : thinking + 1;
+    }
+    return true;
+  };
+  let last: { raw: unknown; source: string } | undefined;
+  for (const span of embeddedJsonSpans(text)) {
+    if (!scanGap(span.start)) return;
+    if (!thinking && hasWorldCommands(span.value)) last = { raw: span.value, source: text.slice(span.start, span.end) };
+    end = span.end;
+  }
+  if (scanGap(text.length)) return last;
+}
+
+export function readWorldResponse(text: string, repair?: JsonRepairOptions): { raw: unknown; source: string; formatWarning?: boolean; recovered?: WorldRecovery } | undefined {
   let offset: number | undefined;
   const observeSyntax = (error: unknown, block: string) => {
     const message = error instanceof SyntaxError ? error.message : '';
@@ -96,14 +128,25 @@ export function readWorldResponse(text: string, repair?: JsonRepairOptions): { r
     return blockFailure(worldValidationError(new AiError('invalid_json')), 'json_syntax', source, offset ?? source.length);
   };
   const value = readWorldJson(text, repair, observeSyntax);
-  if (value !== undefined) return { raw: value, source: jsonBlock(text) };
+  if (value !== undefined) return { raw: value, source: jsonBlock(text), recovered: hasWorldCommands(value) ? 'bare_json' : undefined };
 
-  if (/^\s*\{/u.test(text)) throw invalidJson(text);
   const envelope = commandEnvelope(text, 'world');
+  if (envelope?.unclosed) {
+    for (const span of balancedJsonSpans(envelope.commands)) {
+      if (envelope.commands[span.start] !== '{') continue;
+      const source = envelope.commands.slice(span.start, span.end);
+      try { return { raw: JSON.parse(source), source, formatWarning: envelope.formatWarning, recovered: 'unclosed_tag' }; }
+      catch (error) { observeSyntax(error, source); throw invalidJson(source); }
+    }
+    return;
+  }
   if (envelope) {
     const raw = readWorldJson(envelope.commands, repair, observeSyntax);
     if (raw === undefined) throw invalidJson(envelope.commands);
-    return { raw, source: jsonBlock(envelope.commands), formatWarning: envelope.formatWarning };
+    return { raw, source: jsonBlock(envelope.commands), formatWarning: envelope.formatWarning,
+      recovered: envelope.unclosedDescription ? 'unclosed_tag' : undefined };
   }
-  if (/^\s*```/u.test(text)) throw invalidJson(text);
+  const bare = lastBareWorldObject(text);
+  if (bare) return { ...bare, recovered: 'bare_json' };
+  if (/^\s*(?:\{|```)/u.test(text)) throw invalidJson(text);
 }

@@ -126,9 +126,11 @@ export const failureDiagnosticSchema = z.strictObject({
   upstreamCode: z.string().regex(token).optional(),
   upstreamType: z.string().regex(token).optional(),
   worldCommandBlock: z.strictObject({
-    reason: z.enum(['tag_missing', 'json_syntax', 'schema', 'unknown_command']),
+    reason: z.enum(['tag_missing', 'json_syntax', 'schema', 'unknown_command']).optional(),
+    recovered: z.enum(['unclosed_tag', 'bare_json']).optional(),
     startSample: sample,
     errorSample: z.string().max(40).optional(),
+    contentTail: z.string().max(200).optional(),
     reasoningSample: z.literal(true).optional(),
   }).optional(),
   toolParse: z.strictObject({
@@ -160,6 +162,11 @@ export const failureDiagnosticSchema = z.strictObject({
 });
 export type FailureDiagnostic = z.infer<typeof failureDiagnosticSchema>;
 
+export function diagnosticContentTail(text: string, secrets: readonly string[] = []) {
+  // Redact before clipping so a credential crossing the boundary is hidden in full.
+  return redactInspection(cleanFeedbackText(text), [...browserCredentials(), ...secrets]).slice(-200).replace(/^[\uDC00-\uDFFF]/u, '');
+}
+
 /** One budget per diagnostic or upload. Count UTF-8 bytes, including JSON escaping. */
 export function diagnosticSampleBudget(sanitize: (value: string) => string | undefined) {
   let remaining = 1024;
@@ -189,6 +196,7 @@ function boundSamples<T extends SampleFields>(diagnostic: T, take: ReturnType<ty
   }
   const world = next.worldCommandBlock;
   if (world) next.worldCommandBlock = { ...world,
+    contentTail: reasoning || !world.reasoningSample ? take(world.contentTail, 200) : undefined,
     startSample: reasoning || !world.reasoningSample ? take(world.startSample) : undefined,
     errorSample: reasoning || !world.reasoningSample ? take(world.errorSample, 40) : undefined,
   };
