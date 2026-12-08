@@ -52,6 +52,8 @@ import { parseTheaters } from '../../domain/theater/record';
 import type { TheaterRecord } from '../../domain/theater/record';
 import { backupSummary, compatibleDraft, maxBackupBytes } from './backup';
 import type { BackupEntry } from './backup';
+import { sameSnapshot, sameValue, snapshotStores } from './snapshotComparison';
+import type { LocalSnapshot } from './snapshotComparison';
 
 /** Storage connection boundary, independent of GameState/backup format versions.
  * V7 tracks theater collection changes independently of the main revision.
@@ -93,18 +95,6 @@ export type BackupComparison =
   | { kind: 'overwrite-unreadable'; confirmation: BackupImportConfirmation }
   | { kind: 'overwrite-orphaned'; records: { drafts: number; turnReceipts: number; turnUndo: number; saveControls: number }; confirmation: BackupImportConfirmation };
 
-/** 某个存储键在五个时间线仓库中的全部原始记录，按真实主键读取，不解析、不迁移。 */
-interface LocalSnapshot {
-  saves: RawSaveRecord[];
-  drafts: RawSaveRecord[];
-  turnReceipts: RawSaveRecord[];
-  turnUndo: RawSaveRecord[];
-  saveControls: RawSaveRecord[];
-  oracleNotes: RawSaveRecord[];
-  theaters: RawSaveRecord[];
-  imageVersions: RawSaveRecord[];
-}
-const snapshotStores = ['saves', 'drafts', 'turnReceipts', 'turnUndo', 'saveControls', oracleStore, 'theaters','imageVersions'] as const;
 const confirmations = new WeakMap<BackupImportConfirmation, { repository: SaveRepository; saveId: string; incoming: string; images?: PortableImages; snapshot: LocalSnapshot }>();
 const emptySnapshot = (snapshot: LocalSnapshot) => snapshotStores.every((name) => snapshot[name].length === 0);
 /** 备份条目的确定性内容指纹：规范化后的正式存档与兼容草稿（同步计算，可在事务外比较）。 */
@@ -179,35 +169,6 @@ async function readSnapshot(tx: IDBTransaction, key: IDBValidKey): Promise<Local
     imageVersions: await rawRecords(tx.objectStore('imageVersions'),key),
     theaters: await rawRecords(tx.objectStore('theaterIndex').index('saveId'), key),
   };
-}
-
-/**
- * 同步、逐项比较两份结构化克隆数据。只认识 IndexedDB 中正常存档会出现的类型；
- * 遇到无法确定相等的类型一律视为不同，宁可拒绝导入，也不把变化误判为未变。
- */
-function sameValue(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
-  if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
-  if (Array.isArray(a)) {
-    const other = b as unknown[];
-    return a.length === other.length && a.every((value, index) => sameValue(value, other[index]));
-  }
-  if (a instanceof Date) return a.getTime() === (b as Date).getTime();
-  if (a instanceof ArrayBuffer || ArrayBuffer.isView(a)) {
-    const left = a instanceof ArrayBuffer ? new Uint8Array(a) : new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
-    const right = b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array((b as ArrayBufferView).buffer, (b as ArrayBufferView).byteOffset, (b as ArrayBufferView).byteLength);
-    return left.length === right.length && left.every((byte, index) => byte === right[index]);
-  }
-  const prototype = Object.getPrototypeOf(a);
-  if (prototype !== Object.prototype && prototype !== null) return false;
-  const left = Object.keys(a), right = Object.keys(b);
-  return left.length === right.length && left.every((key) => Object.prototype.hasOwnProperty.call(b, key)
-    && sameValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
-}
-function sameSnapshot(a: LocalSnapshot, b: LocalSnapshot): boolean {
-  return snapshotStores.every((name) => a[name].length === b[name].length
-    && a[name].every((record, index) => sameValue(record.key, b[name][index].key) && sameValue(record.value, b[name][index].value)));
 }
 
 /** 只读取实例身份，不严格解析整条控制记录：控制记录损坏时读档与删除仍按原行为工作（身份视为原存档）。 */
