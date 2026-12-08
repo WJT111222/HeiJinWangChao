@@ -108,12 +108,15 @@ it.each([true, false])('待定开局的骨架须填写真实时间，变量阶�
 
 it('变量模板可被严格解析：无变化骨架经正式解析返回 0 条命令', () => {
   const tail = formatTailMessage('variables', { actionOptions: true, minNarrativeChars: 1500 })!;
+  expect(tail).toContain('按下列顺序各一次，均须闭合，块外勿加文字或围栏');
+  expect(tail).toContain('set/add/push/delete，每行一条，不夹杂文字');
+  expect(tail.endsWith('命令块闭合后立即结束。')).toBe(true);
   const skeleton = slice(tail, '<thinking>', '</命令>');
   const response = parseVariableResponse(skeleton);
   expect(response.ok).toBe(true);
   if (response.ok) {
-    expect(response.value.analysis).toBe('变量变化分析结论');
-    expect(response.value.description).toContain('- ');
+    expect(response.value.analysis).toBe('分析');
+    expect(response.value.description).toBe('变化及未处理事项');
   }
   const commands = parseVariableText(skeleton);
   expect(commands.ok).toBe(true);
