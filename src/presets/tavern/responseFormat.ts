@@ -94,7 +94,8 @@ export async function identifyBody(body: ReadableStream<Uint8Array>, signal: Abo
 }
 
 // Wrappers can return a synthetic Response whose body is independent of the fetch signal.
-export async function readStoryJson(response: Response, signal: AbortSignal): Promise<unknown> {
+export async function readStoryJson(response: Response, signal: AbortSignal,
+  onInvalidJson?: (body: string) => void, onChunk?: (bytes: number) => void): Promise<unknown> {
   if (!response.body) return response.json();
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -106,7 +107,12 @@ export async function readStoryJson(response: Response, signal: AbortSignal): Pr
       signal.throwIfAborted();
       const chunk = await reader.read();
       signal.throwIfAborted();
-      if (chunk.done) return JSON.parse(value + decoder.decode());
+      if (chunk.done) {
+        const text = value + decoder.decode();
+        try { return JSON.parse(text) as unknown; }
+        catch (error) { onInvalidJson?.(text); throw error; }
+      }
+      if (chunk.value.byteLength) onChunk?.(chunk.value.byteLength);
       value += decoder.decode(chunk.value, { stream: true });
     }
   } finally {

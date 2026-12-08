@@ -102,6 +102,7 @@ export function ErrorFeedbackDialog({ entries, onClose }: { entries: readonly Ru
     <form className="feedback-form" onSubmit={event => void submit.send(event, report)}>
       <p>提交时将自动附带当前保留的错误日志。</p>
       {report.errors.some(({ diagnostic }) => diagnostic?.worldCommandBlock?.startSample || diagnostic?.worldCommandBlock?.errorSample || diagnostic?.worldCommandBlock?.contentTail
+        || diagnostic?.upstreamError?.message || diagnostic?.upstreamError?.sample
         || diagnostic?.toolParse?.argumentsSample || [diagnostic?.storyTags, diagnostic?.extractedTags, diagnostic?.parseTags]
           .some(tags => tags?.some(tag => tag.tagSample))) && <p className="field-hint">错误日志包含少量出错片段，可在「预览上传内容」中查看。</p>}
       <p><strong>{report.errors.length} 条错误日志</strong></p>

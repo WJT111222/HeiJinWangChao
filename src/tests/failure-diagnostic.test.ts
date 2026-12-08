@@ -7,7 +7,7 @@ import { CredentialVault } from '../services/ai/credentials';
 import { defaultAiConfig, newChannel, saveAiConfig } from '../services/ai/configuration';
 import { setRelayMode } from '../services/ai/corsRelay';
 import {
-  attachFailureDiagnostic, classifyUpstreamPayload, failureDiagnosticSummary,
+  attachFailureDiagnostic, attachObservedRequest, classifyUpstreamPayload, failureDiagnosticSummary,
   markRetryIssued, noteRetryDecision, publishDiagnosticModel, safeFailureDiagnostic, scanStoryTags,
 } from '../services/ai/failureDiagnostic';
 import { requestInspections } from '../services/ai/inspection';
@@ -20,6 +20,7 @@ import { game } from './fixtures/game';
 import { installTavernFetch } from '../presets/tavern/fetch';
 import { tavernTools } from '../presets/tavern/events';
 import { newTrace, normalizeUpstream } from '../presets/tavern/upstream';
+import { StoryClock } from '../presets/tavern/timing';
 import { parseStoryEnvelope, parseWorld } from '../services/validation/aiOutputs';
 import { parsePartialWorld } from '../services/validation/partialOutputs';
 import { stageResponses } from '../services/ai/stageResponses';
@@ -93,17 +94,20 @@ it('HTTP 200 的错误对象和 HTTP 500 分开记录，玩家错误码不变', 
   expect(http?.errorInBody).toBeUndefined();
   expect(http?.upstreamClass).toBeUndefined();
   expect(inBody?.timeoutSeconds).toBeUndefined();
-  expect(inBody?.bytes).toBeUndefined();
+  expect(inBody?.bytes).toBe(new TextEncoder().encode(JSON.stringify(body)).byteLength);
   expect(http?.bytes).toBeUndefined();
+  expect(inBody?.requestChars).toBeGreaterThan(0);
+  expect(inBody?.upstreamError).toMatchObject({ code: 'rate_limit_exceeded', type: 'rate_limit_error', message: expect.stringContaining('超长供应商说明') });
+  expect(inBody?.upstreamError?.message?.length).toBeLessThanOrEqual(300);
   expect(failureDiagnosticSummary(inBody!)).toContain('HTTP 成功响应里带有错误对象');
   expect(failureDiagnosticSummary(inBody!)).toContain('临时限流');
-  for (const value of [secret, 'evil.example', '超长供应商说明']) {
+  for (const value of [secret, 'evil.example']) {
     expect(JSON.stringify(inBody)).not.toContain(value);
     expect(JSON.stringify(http)).not.toContain(value);
   }
 });
 
-it('SSE error 事件保留结构化代码；不是 JSON 时记为未知，不留下原文', async () => {
+it('SSE error 事件保留结构化代码；不是 JSON 时记为未知并留脱敏短片段', async () => {
   const sse = (data: string) => new Response(`event: error\ndata: ${data}\n\n`, { headers: { 'content-type': 'text/event-stream' } });
   const send = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(sse(JSON.stringify({ error: { code: 'insufficient_quota', message: leak } })))
@@ -119,10 +123,11 @@ it('SSE error 事件保留结构化代码；不是 JSON 时记为未知，不留
   expect(safeFailureDiagnostic(unknown)?.upstreamCode).toBeUndefined();
   expect(JSON.stringify(safeFailureDiagnostic(quota))).not.toContain(secret);
   expect(JSON.stringify(safeFailureDiagnostic(unknown))).not.toContain(secret);
-  expect(JSON.stringify(safeFailureDiagnostic(unknown))).not.toContain('不是 JSON');
+  expect(safeFailureDiagnostic(unknown)?.upstreamError?.sample).toContain('不是 JSON');
+  expect(new TextEncoder().encode(safeFailureDiagnostic(unknown)?.upstreamError?.sample).length).toBeLessThanOrEqual(300);
 });
 
-it('无法识别的代码只留短标记；像密钥的 code 和超长文本都不入库', () => {
+it('无法识别的代码仍可记录短字段，密钥和 URL 不入库', () => {
   const odd = classifyUpstreamPayload({ error: { code: 'weird_vendor_code', message: leak, url: 'https://evil.example/a' } }, { transport: 'json', httpStatus: 200 });
   const hidden = classifyUpstreamPayload({ error: { code: secret, message: leak } }, { transport: 'sse', errorEvent: true });
   const empty = classifyUpstreamPayload(undefined, { transport: 'sse', errorEvent: true });
@@ -141,8 +146,253 @@ it('无法识别的代码只留短标记；像密钥的 code 和超长文本都�
   expect(prototype.upstreamType).toBeUndefined();
   expect(JSON.stringify({ odd, hidden, empty, typed, prototype })).not.toContain(secret);
   expect(JSON.stringify({ odd, prototype })).not.toContain('evil.example');
-  expect(JSON.stringify(prototype)).not.toContain('constructor');
-  expect(JSON.stringify(prototype)).not.toContain('toString');
+  expect(prototype.upstreamError).toMatchObject({ code: 'constructor', type: 'toString' });
+});
+
+it('四次 200 错误短正文在长时间等待后归为疑似中转超时，提示明确且不自动重试', async () => {
+  const samples = [
+    { firstByteMs: 10_400, elapsedMs: 185_300, bytes: 287 },
+    { firstByteMs: 12_100, elapsedMs: 191_800, bytes: 314 },
+    { firstByteMs: 14_600, elapsedMs: 198_200, bytes: 299 },
+    { firstByteMs: 16_000, elapsedMs: 203_100, bytes: 326 },
+  ];
+  for (const sample of samples) {
+    expect(classifyUpstreamPayload({ error: { code: 'vendor_failure', message: 'Provider error' } },
+      { transport: 'json', httpStatus: 200, ...sample })).toMatchObject({ upstreamClass: 'relay_timeout_suspected',
+      bodyWaitMs: sample.elapsedMs - sample.firstByteMs });
+    const error = new AiError('rejected', undefined, { fieldPath: 'tavern.upstream.error' });
+    attachFailureDiagnostic(error, classifyUpstreamPayload({ error: { code: 'vendor_failure', message: 'Provider error' } },
+      { transport: 'json', httpStatus: 200 }));
+    attachFailureDiagnostic(error, { firstByteMs: sample.firstByteMs });
+    attachObservedRequest(error, { stream: false, httpStatus: 200, elapsedMs: sample.elapsedMs,
+      bytes: sample.bytes, requestChars: 45_678 });
+    expect(safeFailureDiagnostic(error)).toMatchObject({ upstreamClass: 'relay_timeout_suspected',
+      httpStatus: 200, errorInBody: true, stream: false, bytes: sample.bytes,
+      bodyWaitMs: sample.elapsedMs - sample.firstByteMs, requestChars: 45_678 });
+    expect(error.message).toBe(`中转站在约 ${Math.round(sample.elapsedMs / 1000)} 秒后返回错误，疑似超时。建议开启流式传输或缩短上下文。`);
+    expect(manualRetryOnly.has(error)).toBe(false);
+    const run = vi.fn(async () => { throw error; });
+    await expect(executeWithAutoRetry({ settings: settingsFor({ failureAutoRetry: true, maxAutoRetries: 3 }),
+      signal: new AbortController().signal, run, onRetry: () => {}, onFailure: () => {},
+    })).rejects.toBe(error);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(safeFailureDiagnostic(error)?.retry).toMatchObject({ scheduled: false, eligible: false, stop: 'relay_timeout' });
+    expect(failureDiagnosticSummary(safeFailureDiagnostic(error)!)).toContain('疑似中转超时，不自动重试');
+  }
+  for (const [wait, bytes] of [[120_000, 300], [120_001, 2048]] as const) {
+    const error = new AiError('rejected');
+    attachFailureDiagnostic(error, classifyUpstreamPayload({ error: { code: 'vendor_failure', message: 'generic error' } },
+      { transport: 'json', httpStatus: 200 }));
+    attachFailureDiagnostic(error, { firstByteMs: 10_000 });
+    attachObservedRequest(error, { elapsedMs: wait + 10_000, bytes });
+    expect(safeFailureDiagnostic(error)?.upstreamClass).toBe('unrecognized');
+  }
+});
+
+it('普通非流式请求从早到的首字节等到短错误正文，按实际读取耗时停止重试', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  retryDelays.scale = 0;
+  const encoded = new TextEncoder();
+  let feed!: ReadableStreamDefaultController<Uint8Array>;
+  const transport = vi.fn<typeof fetch>().mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({
+    start(controller) { feed = controller; },
+  }), { headers: { 'content-type': 'application/json' } }));
+  const run = vi.fn((attempt: number) => attempt === 1
+    ? new AiClient(transport).generate(snapshot('world'), messages, { stream: false, timeoutSeconds: 240 })
+    : Promise.reject(new AiError('configuration')));
+  const pending = fail(executeWithAutoRetry({ settings: settingsFor({ failureAutoRetry: true, maxAutoRetries: 3 }),
+    signal: new AbortController().signal, run, onRetry: () => {}, onFailure: () => {},
+  }));
+  await vi.advanceTimersByTimeAsync(12_000);
+  feed.enqueue(encoded.encode(' '));
+  await vi.advanceTimersByTimeAsync(179_000);
+  const body = JSON.stringify({ error: { code: 'vendor_failure', message: 'Gateway failed', note: '字'.repeat(115) } });
+  feed.enqueue(encoded.encode(body));
+  feed.close();
+  await vi.advanceTimersByTimeAsync(0);
+  const error = await pending;
+  const diagnostic = safeFailureDiagnostic(error);
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(diagnostic).toMatchObject({ httpStatus: 200, errorInBody: true, stream: false,
+    upstreamClass: 'relay_timeout_suspected', retry: { stop: 'relay_timeout', eligible: false, scheduled: false } });
+  expect(diagnostic?.firstByteMs).toBeGreaterThanOrEqual(12_000);
+  expect(diagnostic?.bodyWaitMs).toBeGreaterThan(120_000);
+  expect(diagnostic?.bytes).toBe(1 + encoded.encode(body).byteLength);
+  expect(diagnostic?.requestChars).toBeGreaterThan(0);
+});
+
+it.each([
+  ['vendor_failure', 'relay_timeout_suspected'],
+  ['rate_limit_exceeded', 'rate_limit'],
+] as const)('普通请求无首字节等待后一次性返回短错误：%s', async (code, upstreamClass) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  retryDelays.scale = 0;
+  const encoded = new TextEncoder();
+  let feed!: ReadableStreamDefaultController<Uint8Array>;
+  const transport = vi.fn<typeof fetch>().mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({
+    start(controller) { feed = controller; },
+  }), { headers: { 'content-type': 'application/json' } }));
+  const pending = fail(new AiClient(transport).generate(snapshot('world'), messages, { stream: false, timeoutSeconds: 240 }));
+  await vi.advanceTimersByTimeAsync(190_000);
+  const body = JSON.stringify({ error: { code, message: 'Gateway failed' } });
+  feed.enqueue(encoded.encode(body));
+  feed.close();
+  await vi.advanceTimersByTimeAsync(0);
+  const error = await pending;
+  const diagnostic = safeFailureDiagnostic(error);
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(diagnostic).toMatchObject({ httpStatus: 200, errorInBody: true, stream: false, upstreamClass });
+  expect(diagnostic?.firstByteMs).toBeGreaterThan(120_000);
+  expect(diagnostic?.requestSentMs).toBeGreaterThanOrEqual(0);
+  expect(diagnostic?.bodyWaitMs).toBeLessThan(1_000);
+  expect(diagnostic?.bytes).toBe(encoded.encode(body).byteLength);
+  expect(diagnostic?.requestChars).toBeGreaterThan(0);
+  if (upstreamClass === 'relay_timeout_suspected') {
+    const run = vi.fn(async () => { throw error; });
+    await expect(executeWithAutoRetry({ settings: settingsFor({ failureAutoRetry: true, maxAutoRetries: 3 }),
+      signal: new AbortController().signal, run, onRetry: () => {}, onFailure: () => {},
+    })).rejects.toBe(error);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(safeFailureDiagnostic(error)?.retry).toMatchObject({ stop: 'relay_timeout', scheduled: false });
+  }
+});
+
+it('准备耗时超过两分钟、发出请求后很快返回错误时不误判中转超时', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const clock = new StoryClock();
+  await vi.advanceTimersByTimeAsync(150_000);
+  const encoded = new TextEncoder();
+  let feed!: ReadableStreamDefaultController<Uint8Array>;
+  const transport = vi.fn<typeof fetch>().mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({
+    start(controller) { feed = controller; },
+  }), { headers: { 'content-type': 'application/json' } }));
+  const pending = fail(new AiClient(transport).generate(snapshot('world'), messages, {
+    stream: false, timeoutSeconds: 240, storyClock: clock,
+  }));
+  await vi.advanceTimersByTimeAsync(20_000);
+  feed.enqueue(encoded.encode(JSON.stringify({ error: { code: 'vendor_failure', message: 'Gateway failed' } })));
+  feed.close();
+  await vi.advanceTimersByTimeAsync(0);
+  const diagnostic = safeFailureDiagnostic(await pending);
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(diagnostic).toMatchObject({ upstreamClass: 'unrecognized', httpStatus: 200, errorInBody: true });
+  expect(diagnostic?.requestSentMs).toBeGreaterThanOrEqual(150_000);
+  expect(diagnostic?.firstByteMs).toBeGreaterThanOrEqual(170_000);
+  expect((diagnostic?.firstByteMs ?? 0) - (diagnostic?.requestSentMs ?? 0)).toBeLessThan(120_000);
+  expect(diagnostic?.bodyWaitMs).toBeLessThan(1_000);
+  const late = new AiError('rejected');
+  attachFailureDiagnostic(late, classifyUpstreamPayload({ error: { code: 'vendor_failure', message: 'Gateway failed' } }, {
+    transport: 'json', httpStatus: 200,
+  }));
+  attachObservedRequest(late, { httpStatus: 200, requestSentMs: 150_000, firstByteMs: 340_000, elapsedMs: 341_000, bytes: 100 });
+  expect(safeFailureDiagnostic(late)?.upstreamClass).toBe('relay_timeout_suspected');
+  expect(late.message).toContain('约 191 秒');
+});
+
+it.each([
+  ['rate_limit_exceeded', 'rate_limit'], ['insufficient_quota', 'quota'], ['content_filter', 'content_filter'],
+] as const)('明确错误 %s 不被长等待规则覆盖', (code, upstreamClass) => {
+  const error = new AiError('rejected');
+  attachFailureDiagnostic(error, classifyUpstreamPayload({ error: { code, message: 'gateway timeout' } }, { transport: 'json', httpStatus: 200 }));
+  attachFailureDiagnostic(error, { firstByteMs: 12_000 });
+  attachObservedRequest(error, { elapsedMs: 190_000, bytes: 300 });
+  expect(safeFailureDiagnostic(error)?.upstreamClass).toBe(upstreamClass);
+  expect(error.message).not.toContain('疑似超时');
+});
+
+it('上游错误文本上传遵守片段、公开思考开关和共享 1 KB 预算', () => {
+  const error = new AiError('rejected');
+  attachFailureDiagnostic(error, { upstreamError: { code: 'vendor', type: 'upstream', status: 504,
+    message: '普通报错说明', sample: '<thinking>不上传的思考内容</thinking>' } });
+  const entries = [runtimeLogEvent(1, 'world', 'failed', error)];
+  const hidden = prepareErrorPayload(entries, [], { content: false, reasoning: false, samples: false })('');
+  expect(hidden.errors[0].diagnostic?.upstreamError).toMatchObject({ code: 'vendor', type: 'upstream', status: 504 });
+  expect(hidden.errors[0].diagnostic?.upstreamError?.message).toBeUndefined();
+  expect(hidden.errors[0].diagnostic?.upstreamError?.sample).toBeUndefined();
+  const noThought = prepareErrorPayload(entries, [], { content: false, reasoning: false, samples: true })('');
+  expect(noThought.errors[0].diagnostic?.upstreamError?.message).toBe('普通报错说明');
+  expect(noThought.errors[0].diagnostic?.upstreamError?.sample).toBeUndefined();
+  const allowed = prepareErrorPayload(entries, [], { content: false, reasoning: true, samples: true })('');
+  expect(allowed.errors[0].diagnostic?.upstreamError?.sample).toContain('不上传的思考内容');
+
+  const large = new AiError('rejected');
+  attachFailureDiagnostic(large, { upstreamError: { message: '长'.repeat(300), sample: '片'.repeat(300) } });
+  const report = prepareErrorPayload(Array.from({ length: 12 }, (_, index) => runtimeLogEvent(index + 2, 'world', 'failed', large)), [],
+    { content: false, reasoning: true, samples: true })('');
+  const values = report.errors.flatMap(entry => [entry.diagnostic?.upstreamError?.message, entry.diagnostic?.upstreamError?.sample].filter((value): value is string => Boolean(value)));
+  expect(values.length).toBeGreaterThan(0);
+  expect(values.reduce((sum, value) => sum + new TextEncoder().encode(JSON.stringify(value).slice(1, -1)).length, 0)).toBeLessThanOrEqual(1024);
+});
+
+it('错误对象数组与嵌套结构取首项，字段脱敏截断后仍可随反馈发送', () => {
+  const message = `Bearer bearer-secret sk-short key=unsafe https://relay.example/path?token=unsafe ${'供应商说明'.repeat(80)}`;
+  const structures = [
+    { error: { code: 'E_TIMEOUT', type: 'relay_error', status: 504, message } },
+    { errors: [{ error: { code: 'E_TIMEOUT', type: 'relay_error', status: 504, message } },
+      { error: { code: 'second', message: 'second message' } }] },
+    { error: [{ details: [{ code: 'E_TIMEOUT', type: 'relay_error', status: 504, message }] },
+      { code: 'second', message: 'second message' }] },
+    { error: { inner: { error: { code: 'E_TIMEOUT', type: 'relay_error', status: 504, message } } } },
+  ];
+  for (const body of structures) {
+    const classified = classifyUpstreamPayload(body, { transport: 'json', httpStatus: 200 });
+    expect(classified.upstreamError).toMatchObject({ code: 'E_TIMEOUT', type: 'relay_error', status: 504 });
+    expect(classified.upstreamError?.message?.length).toBeLessThanOrEqual(300);
+    const error = new AiError('rejected');
+    attachFailureDiagnostic(error, classified);
+    const diagnostic = safeFailureDiagnostic(error);
+    const report = prepareErrorPayload([runtimeLogEvent(1, 'story', 'failed', error)], [],
+      { content: false, reasoning: false })('');
+    expect(report.errors[0]?.diagnostic?.upstreamError).toMatchObject({ code: 'E_TIMEOUT', status: 504 });
+    for (const text of [JSON.stringify(classified), JSON.stringify(diagnostic), JSON.stringify(report)]) {
+      for (const privatePart of ['bearer-secret', 'sk-short', 'unsafe', 'relay.example', '?token=']) expect(text).not.toContain(privatePart);
+    }
+  }
+  const malformed = classifyUpstreamPayload(`错误：key=unsafe https://relay.example/path?token=unsafe ${'中'.repeat(400)}`,
+    { transport: 'sse', httpStatus: 200, errorEvent: true });
+  expect(malformed.upstreamError?.sample).toContain('错误：');
+  expect(new TextEncoder().encode(malformed.upstreamError?.sample).length).toBeLessThanOrEqual(300);
+  expect(JSON.stringify(malformed)).not.toContain('unsafe');
+  expect(classifyUpstreamPayload({ error: { code: 504, status: 'DEADLINE_EXCEEDED', message: 'deadline exceeded' } },
+    { transport: 'json' }).upstreamError).toMatchObject({ code: 504, status: 'DEADLINE_EXCEEDED' });
+  expect(classifyUpstreamPayload({ error: { message: 'www.example.com/path?token=unsafe' } },
+    { transport: 'json' }).upstreamError?.message).not.toContain('token=unsafe');
+});
+
+it('JSON 解析失败时只记录脱敏的 300 字节正文前缀', async () => {
+  const raw = `{"error":key=unsafe,"message":"sk-short https://relay.example/path?token=unsafe ${'中'.repeat(400)}`;
+  for (const tavernType of [undefined, 'normal'] as const) {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(raw, { headers: { 'content-type': 'application/json' } }));
+    const error = await fail(new AiClient(send).generate(snapshot(), messages,
+      { stream: false, ...(tavernType ? { tavernType, validateStoryOutputLimit: true } : {}) }));
+    expect(error).toMatchObject({ code: 'invalid_json' });
+    const sample = safeFailureDiagnostic(error)?.upstreamError?.sample;
+    expect(sample).toContain('{"error":');
+    expect(new TextEncoder().encode(sample).length).toBeLessThanOrEqual(300);
+    expect(sample).not.toMatch(/unsafe|sk-short|relay\.example|\?token=/);
+  }
+});
+
+it('损坏的正常补全结构不把正文写入 invalid_json 诊断样本，HTML 和纯文本仍保留短片段', async () => {
+  for (const key of ['choices', 'candidates', 'content']) {
+    const raw = `{"${key}":[{"message":{"content":"模型正文 ${'中'.repeat(150)}"}`;
+    const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(raw, { headers: { 'content-type': 'application/json' } }));
+    const error = await fail(new AiClient(send).generate(snapshot(), messages, { stream: false }));
+    expect(error).toMatchObject({ code: 'invalid_json' });
+    expect(safeFailureDiagnostic(error)?.upstreamError?.sample).toBeUndefined();
+  }
+  for (const body of ['<!doctype html><h1>Upstream error</h1>', 'Upstream timed out']) {
+    const classified = classifyUpstreamPayload(body, { transport: 'sse', errorEvent: true });
+    expect(classified.upstreamError?.sample).toContain(body);
+  }
+});
+
+it.each([
+  ['timeout', 'internal'], ['deadline exceeded', 'internal'], ['context length exceeded', 'invalid_parameter'],
+  ['safety blocked', 'content_filter'], ['quota exhausted', 'quota'], ['rate limit reached', 'rate_limit'],
+] as const)('上游错误 message 关键词 %s 归入 %s', (message, upstreamClass) => {
+  expect(classifyUpstreamPayload({ error: { code: 'vendor_error', message } }, { transport: 'json', httpStatus: 200 }))
+    .toMatchObject({ upstreamClass, upstreamError: { message } });
 });
 
 it('直连失败标记未经过中转；真正走了中转才记为已使用', async () => {
@@ -710,7 +960,7 @@ it('成功响应之后的正文校验仍保留请求事实，并分开原文、�
     contentChars: raw.length, extractedChars: extracted.length,
   });
   expect(raw).not.toBe(extracted);
-  expect(plainDiagnostic?.bytes).toBeUndefined();
+  expect(plainDiagnostic?.bytes).toBeGreaterThan(0);
   expect(plainDiagnostic?.elapsedMs).toEqual(expect.any(Number));
   expect(plainDiagnostic?.parseTags).toBeUndefined();
   expect(plainDiagnostic?.storyTags?.find(tag => tag.tag === 'thinking')).toMatchObject({ open: true, close: true });
@@ -731,7 +981,7 @@ it('成功响应之后的正文校验仍保留请求事实，并分开原文、�
   expect(new Set([addition.length, additionText.length, parsed.length]).size).toBe(3);
   expect(continuedDiagnostic?.storyTags?.find(tag => tag.tag === '正文')).toMatchObject({ open: false, close: true, malformed: true });
   expect(continuedDiagnostic?.parseTags?.find(tag => tag.tag === '正文')).toMatchObject({ open: true, close: true, malformed: false });
-  expect(continuedDiagnostic?.bytes).toBeUndefined();
+  expect(continuedDiagnostic?.bytes).toBeGreaterThan(0);
   expect(continuedDiagnostic?.model).toBe('深夜剧场');
   expect(continuedDiagnostic?.httpStatus).toBe(200);
   expect(continuedDiagnostic?.phase).toBe('story_validation');

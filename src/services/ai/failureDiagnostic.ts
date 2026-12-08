@@ -16,7 +16,7 @@ import type { Settings } from '../../ui/settings/model';
 /** 只记录实际看见的结构化标记。对不上白名单就是无法识别，没有字段就是未知。 */
 export const upstreamClasses = [
   'overload', 'rate_limit', 'quota', 'authorization', 'model_missing', 'invalid_parameter',
-  'tool_incompatible', 'content_filter', 'internal', 'unrecognized', 'unknown',
+  'tool_incompatible', 'content_filter', 'internal', 'relay_timeout_suspected', 'unrecognized', 'unknown',
 ] as const;
 export const failurePhases = [
   'request_build', 'preset_init', 'upstream_connect', 'awaiting_headers', 'awaiting_bytes',
@@ -24,7 +24,7 @@ export const failurePhases = [
   'candidate_save', 'commit_validation', 'unknown',
 ] as const;
 export const retryStops = [
-  'disabled', 'budget', 'cancelled', 'quota', 'relay_manual', 'tavern_manual', 'program',
+  'disabled', 'budget', 'cancelled', 'quota', 'relay_timeout', 'relay_manual', 'tavern_manual', 'program',
   'retry_after', 'not_retryable',
 ] as const;
 const storyTagNames = ['thinking', '正文', '短期记忆', '变量规划', '行动选项'] as const;
@@ -60,11 +60,13 @@ const phaseNames: Record<(typeof failurePhases)[number], string> = {
 const classNames: Record<(typeof upstreamClasses)[number], string> = {
   overload: '服务过载', rate_limit: '临时限流', quota: '明确额度不足', authorization: '鉴权失败',
   model_missing: '模型不存在', invalid_parameter: '请求参数不合法', tool_incompatible: '工具调用不兼容',
-  content_filter: '内容过滤', internal: '上游内部异常', unrecognized: '无法识别的上游错误', unknown: '未知',
+  content_filter: '内容过滤', internal: '上游内部异常', relay_timeout_suspected: '疑似中转站超时',
+  unrecognized: '无法识别的上游错误', unknown: '未知',
 };
 const stopNames: Record<(typeof retryStops)[number], string> = {
   disabled: '扩展自动重试未开启', budget: '自动重试次数已用完', cancelled: '玩家取消',
-  quota: '明确额度不足', relay_manual: '必须手动处理的中转异常', tavern_manual: '必须手动处理的酒馆异常',
+  quota: '明确额度不足', relay_timeout: '疑似中转超时，不自动重试',
+  relay_manual: '必须手动处理的中转异常', tavern_manual: '必须手动处理的酒馆异常',
   program: '配置、权限或存档异常', retry_after: 'Retry-After 等待时间过长', not_retryable: '不符合自动重试条件',
 };
 
@@ -97,14 +99,24 @@ export const failureDiagnosticSchema = z.strictObject({
   httpStatus: z.number().int().min(100).max(599).optional(),
   httpError: z.boolean().optional(),
   errorInBody: z.boolean().optional(),
+  upstreamError: z.strictObject({
+    code: z.union([z.string().max(80), z.number().int()]).optional(),
+    type: z.string().max(80).optional(),
+    status: z.union([z.string().max(80), z.number().int()]).optional(),
+    message: z.string().max(300).optional(),
+    sample: z.string().max(300).optional(),
+  }).optional(),
   timeoutSeconds: count.optional(),
   timeoutKind: z.enum(timeoutKinds).optional(),
   idleTimeoutSeconds: count.optional(), totalTimeoutSeconds: count.optional(),
   firstByteMs: count.optional(), firstContentMs: count.optional(), firstReasoningMs: count.optional(),
+  requestSentMs: count.optional(),
   firstArgumentsMs: count.optional(), lastProgressMs: count.optional(),
   readerEof: z.boolean().optional(), readError: z.boolean().optional(), wrapperComplete: z.boolean().optional(),
   terminalEvidence: z.enum(['json', 'done', 'eof', 'message_stop', 'finish_reason', 'quiet_after_finish', 'timeout']).optional(),
   elapsedMs: count.optional(),
+  bodyWaitMs: count.optional(),
+  requestChars: count.optional(),
   bytes: count.optional(),
   finishReason: z.string().regex(finishToken).optional(),
   jsonRepaired: z.literal(true).optional(),
@@ -224,6 +236,88 @@ function knownCode(token: string) {
   const key = token.toLowerCase();
   return Object.hasOwn(classByToken, key) ? key : undefined;
 }
+type UpstreamError = NonNullable<FailureDiagnostic['upstreamError']>;
+const lacksExplicitUpstreamClass = (value: FailureDiagnostic['upstreamClass']) =>
+  value === undefined || value === 'unknown' || value === 'unrecognized';
+function clipChars(value: string, limit: number) {
+  let result = '';
+  for (const char of value) {
+    if (result.length + char.length > limit) break;
+    result += char;
+  }
+  return result;
+}
+function clipUtf8(value: string, limit: number) {
+  const encoder = new TextEncoder();
+  let result = '', bytes = 0;
+  for (const char of value) {
+    const size = encoder.encode(char).length;
+    if (bytes + size > limit) break;
+    result += char;
+    bytes += size;
+  }
+  return result;
+}
+function sanitizeUpstreamText(value: string, secrets: readonly string[] = [], sanitize?: (value: string) => string | undefined) {
+  const redact = (text: string) => text
+    .replace(/\b(?:https?|wss?):\/\/[^\s"'<>]+/gi, '[链接已隐藏]')
+    .replace(/\?[A-Za-z0-9_.~-]+=[^\s"'<>]*/g, '?[查询参数已隐藏]')
+    .replace(/\b(?:api[-_]?key|key)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s&,;<>]+)/gi, '[凭证已隐藏]')
+    .replace(/\bsk-[A-Za-z0-9_-]+/gi, '[凭证已隐藏]')
+    .replace(/\bBearer\s+[^\s"'<>]+/gi, '[凭证已隐藏]');
+  const cleaned = redact(redactInspection(cleanFeedbackText(value), [...browserCredentials(), ...secrets]));
+  const approved = sanitize ? sanitize(cleaned) : cleaned;
+  return approved === undefined ? undefined : redact(redactInspection(cleanFeedbackText(approved), secrets));
+}
+function sanitizeUpstreamError(value: UpstreamError | undefined, secrets: readonly string[] = [], sanitize?: (value: string) => string | undefined) {
+  if (!value) return undefined;
+  const textField = (item: string | undefined, limit: number) => typeof item === 'string'
+    ? clipChars(sanitizeUpstreamText(item, secrets, sanitize) ?? '', limit) || undefined : undefined;
+  const scalarField = (item: string | number | undefined, limit: number) => typeof item === 'number' && Number.isSafeInteger(item)
+    ? item : textField(typeof item === 'string' ? item : undefined, limit);
+  const code = scalarField(value.code, 80), type = textField(value.type, 80), status = scalarField(value.status, 80);
+  const message = textField(value.message, 300);
+  const sample = typeof value.sample === 'string' ? clipUtf8(sanitizeUpstreamText(value.sample, secrets, sanitize) ?? '', 300) || undefined : undefined;
+  return code !== undefined || type !== undefined || status !== undefined || message !== undefined || sample !== undefined
+    ? { code, type, status, message, sample } : undefined;
+}
+function firstErrorNode(value: unknown, depth = 0): unknown {
+  if (depth > 6) return undefined;
+  if (Array.isArray(value)) {
+    for (const item of value) { const found = firstErrorNode(item, depth + 1); if (found !== undefined) return found; }
+    return undefined;
+  }
+  if (!value || typeof value !== 'object') return value;
+  const record = value as Record<string, unknown>;
+  if (typeof record.code === 'string' || typeof record.code === 'number'
+    || typeof record.status === 'string' || typeof record.status === 'number'
+    || typeof record.message === 'string' || (typeof record.type === 'string' && record.type !== 'error')) return record;
+  for (const key of ['error', 'errors', 'details', 'cause', 'inner', 'data']) {
+    if (record[key] !== undefined) { const found = firstErrorNode(record[key], depth + 1); if (found !== undefined) return found; }
+  }
+  for (const child of Object.values(record)) {
+    if (child && typeof child === 'object') { const found = firstErrorNode(child, depth + 1); if (found !== undefined) return found; }
+  }
+  return record.type === 'error' ? record : undefined;
+}
+/** Error metadata only; malformed JSON keeps a bounded redacted body prefix. */
+export function upstreamErrorFromBody(value: unknown, rawBody?: string): UpstreamError | undefined {
+  if (rawBody !== undefined) {
+    const prefix = clipUtf8(rawBody, 300);
+    if (/^\s*\{/u.test(rawBody) && /"(?:choices|candidates|content)"/u.test(prefix)) return undefined;
+    return sanitizeUpstreamError({ sample: rawBody });
+  }
+  const root = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+  const found = firstErrorNode(root?.error ?? root?.errors ?? value);
+  const error = found && typeof found === 'object' && !Array.isArray(found) ? found as Record<string, unknown> : undefined;
+  const raw: Record<string, unknown> | undefined = typeof found === 'string' ? { message: found } : error;
+  if (!raw) return undefined;
+  const code = typeof raw.code === 'string' || typeof raw.code === 'number' ? raw.code : undefined;
+  const type = typeof raw.type === 'string' ? raw.type : undefined;
+  const status = typeof raw.status === 'string' || typeof raw.status === 'number' ? raw.status : undefined;
+  const message = typeof raw.message === 'string' ? raw.message : undefined;
+  return sanitizeUpstreamError({ code, type, status, message });
+}
 /** 模型名沿用配置校验。同时对照当前本地密钥和本次请求快照里的凭证；任一命中就丢掉这一项。 */
 export function publishDiagnosticModel(model: string, sanitize?: (value: string) => string | undefined, secrets?: readonly string[]) {
   if (model === 'unknown') return 'unknown';
@@ -269,7 +363,7 @@ export function attachFailureDiagnostic(error: unknown, patch: Partial<FailureDi
   const keptModel = model ?? (preferred !== previous?.model && previous?.model ? publishDiagnosticModel(previous.model, undefined, secrets) : undefined);
   const upstreamCode = knownCode(patch.upstreamCode ?? previous?.upstreamCode ?? '');
   const upstreamType = knownCode(patch.upstreamType ?? previous?.upstreamType ?? '');
-  const merged = acceptDiagnostic(boundSamples({
+  const candidate = {
     version: PRODUCT_VERSION,
     build: observedBuild(),
     ...previous,
@@ -283,14 +377,34 @@ export function attachFailureDiagnostic(error: unknown, patch: Partial<FailureDi
     ...(patch.recovery ? { recovery: patch.recovery } : {}),
     ...(upstreamCode ? { upstreamCode } : {}),
     ...(upstreamType && upstreamType !== upstreamCode ? { upstreamType } : {}),
-  }, diagnosticSampleBudget(value => containsPrivateDump(value) ? undefined
+  } as FailureDiagnostic;
+  const upstreamError = sanitizeUpstreamError(candidate.upstreamError, secrets);
+  if (upstreamError) candidate.upstreamError = upstreamError;
+  else delete candidate.upstreamError;
+  const elapsed = safeCount(candidate.elapsedMs), firstByte = safeCount(candidate.firstByteMs), bytes = safeCount(candidate.bytes);
+  if (elapsed !== undefined && firstByte !== undefined && elapsed >= firstByte) candidate.bodyWaitMs = elapsed - firstByte;
+  const sent = safeCount(candidate.requestSentMs);
+  const firstByteWaitMs = sent !== undefined && firstByte !== undefined && firstByte >= sent ? firstByte - sent : 0;
+  const responseWaitMs = Math.max(firstByteWaitMs, candidate.bodyWaitMs ?? 0);
+  const suspectedRelayTimeout = lacksExplicitUpstreamClass(candidate.upstreamClass)
+    && candidate.httpStatus === 200 && candidate.errorInBody === true && responseWaitMs > 120_000
+    && bytes !== undefined && bytes < 2048;
+  if (suspectedRelayTimeout) candidate.upstreamClass = 'relay_timeout_suspected';
+  const merged = acceptDiagnostic(boundSamples(candidate, diagnosticSampleBudget(value => containsPrivateDump(value) ? undefined
     : redactInspection(cleanFeedbackText(value), [...browserCredentials(), ...(secrets ?? [])]))));
   if (!merged) return;
   if (!keptModel) delete merged.model;
   if (!upstreamCode) delete merged.upstreamCode;
   if (!upstreamType || upstreamType === upstreamCode) delete merged.upstreamType;
   const parsed = failureDiagnosticSchema.safeParse(merged);
-  if (parsed.success) attached.set(error, parsed.data);
+  if (parsed.success) {
+    attached.set(error, parsed.data);
+    if (suspectedRelayTimeout && error instanceof AiError) {
+      const requestElapsedMs = Math.max(0, parsed.data.elapsedMs === undefined ? parsed.data.bodyWaitMs ?? 0
+        : parsed.data.elapsedMs - (parsed.data.requestSentMs ?? 0));
+      error.message = `中转站在约 ${Math.round(requestElapsedMs / 1000)} 秒后返回错误，疑似超时。建议开启流式传输或缩短上下文。`;
+    }
+  }
 }
 export function safeFailureDiagnostic(error: unknown) {
   const current = readFailureDiagnostic(error);
@@ -304,6 +418,16 @@ export function presentFailureDiagnostic(diagnostic: FailureDiagnostic | undefin
   const upstreamCode = diagnostic.upstreamCode ? knownCode(diagnostic.upstreamCode) : undefined;
   const upstreamType = diagnostic.upstreamType ? knownCode(diagnostic.upstreamType) : undefined;
   const next = boundSamples(diagnostic, take, reasoning);
+  const upstreamError = sanitizeUpstreamError(diagnostic.upstreamError, [], sanitize);
+  if (upstreamError) {
+    const message = upstreamError.message && (reasoning || !hasDiagnosticReasoning(upstreamError.message))
+      ? take(upstreamError.message, 300) : undefined;
+    const sample = upstreamError.sample && (reasoning || !hasDiagnosticReasoning(upstreamError.sample))
+      ? take(upstreamError.sample, 300) : undefined;
+    const bounded = { code: upstreamError.code, type: upstreamError.type, status: upstreamError.status, message, sample };
+    if (Object.values(bounded).some(value => value !== undefined)) next.upstreamError = bounded;
+    else delete next.upstreamError;
+  } else delete next.upstreamError;
   if (model) next.model = model;
   else delete next.model;
   if (upstreamCode) next.upstreamCode = upstreamCode;
@@ -316,11 +440,30 @@ export function presentFailureDiagnostic(diagnostic: FailureDiagnostic | undefin
 function tokenOf(value: unknown) {
   return typeof value === 'string' && token.test(value) ? value : undefined;
 }
-/** 从已经拿到的 JSON 里摘白名单代码。不读 message、URL 或任意长文本。 */
-export function classifyUpstreamPayload(value: unknown, observed: { transport: 'json' | 'sse' | 'http'; httpStatus?: number; errorEvent?: boolean }): Partial<FailureDiagnostic> {
-  const data = value && typeof value === 'object' ? value as Record<string, unknown> : undefined;
-  const error = data?.error && typeof data.error === 'object' ? data.error as Record<string, unknown> : undefined;
-  const tokens = [error?.code, error?.type, data?.code, data?.type].map(tokenOf).filter((item): item is string => Boolean(item));
+function classFromMessage(message: string | undefined): (typeof upstreamClasses)[number] | undefined {
+  if (!message) return undefined;
+  if (/\b(?:quota|insufficient balance|billing limit|out of credits)\b/i.test(message)) return 'quota';
+  if (/\b(?:rate[ _-]?limit(?:ed)?|too many requests|request limit)\b/i.test(message)) return 'rate_limit';
+  if (/\b(?:context[ _-]?(?:length|window)|maximum context|too many tokens)\b/i.test(message)) return 'invalid_parameter';
+  if (/\b(?:safety|content[ _-]?filter|moderation|safety policy)\b/i.test(message)) return 'content_filter';
+  // A message alone cannot establish a relay timeout; use the existing internal category until timing confirms it.
+  if (/\b(?:timeout|timed out|time out|deadline)\b/i.test(message)) return 'internal';
+  return undefined;
+}
+/** 从错误对象提取短字段；只有明确错误对象或错误事件才分类。 */
+export function classifyUpstreamPayload(value: unknown, observed: {
+  transport: 'json' | 'sse' | 'http'; httpStatus?: number; errorEvent?: boolean;
+  requestSentMs?: number; firstByteMs?: number; elapsedMs?: number; bytes?: number;
+}): Partial<FailureDiagnostic> {
+  let parsed = value, rawBody: string | undefined;
+  if (typeof value === 'string') {
+    try { parsed = JSON.parse(value) as unknown; } catch { parsed = undefined; rawBody = value; }
+  }
+  const data = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : undefined;
+  const found = firstErrorNode(data?.error ?? data?.errors ?? parsed);
+  const error = found && typeof found === 'object' && !Array.isArray(found) ? found as Record<string, unknown> : undefined;
+  const upstreamError = upstreamErrorFromBody(parsed, rawBody);
+  const tokens = [error?.code, error?.type, error?.status, data?.code, data?.type].map(tokenOf).filter((item): item is string => Boolean(item));
   let upstreamClass: (typeof upstreamClasses)[number] | undefined;
   let upstreamCode: string | undefined;
   for (const item of tokens) {
@@ -328,15 +471,31 @@ export function classifyUpstreamPayload(value: unknown, observed: { transport: '
     const known = code ? classByToken[code] : undefined;
     if (known) { upstreamClass = known; upstreamCode = code; break; }
   }
-  const errorInBody = Boolean(error || data?.error || data?.type === 'error' || observed.errorEvent);
+  const errorInBody = Boolean(data?.error || data?.errors || data?.type === 'error' || observed.errorEvent
+    || Array.isArray(parsed) && error);
+  if (!upstreamClass && errorInBody) upstreamClass = classFromMessage(upstreamError?.message);
   if (!upstreamClass && errorInBody) upstreamClass = tokens.length ? 'unrecognized' : 'unknown';
   const upstreamType = tokens.map(item => knownCode(item)).find(code => code && code !== upstreamCode);
   const httpStatus = typeof observed.httpStatus === 'number' && observed.httpStatus >= 100 && observed.httpStatus <= 599 ? observed.httpStatus : undefined;
+  const elapsed = safeCount(observed.elapsedMs), firstByte = safeCount(observed.firstByteMs);
+  const bytes = safeCount(observed.bytes);
+  const bodyWaitMs = elapsed !== undefined && firstByte !== undefined && elapsed >= firstByte ? elapsed - firstByte : undefined;
+  const sent = safeCount(observed.requestSentMs);
+  const firstByteWaitMs = sent !== undefined && firstByte !== undefined && firstByte >= sent ? firstByte - sent : 0;
+  const responseWaitMs = Math.max(firstByteWaitMs, bodyWaitMs ?? 0);
+  if (lacksExplicitUpstreamClass(upstreamClass) && httpStatus === 200 && errorInBody && responseWaitMs > 120_000
+    && bytes !== undefined && bytes < 2048) upstreamClass = 'relay_timeout_suspected';
   return {
     ...(upstreamClass ? { upstreamClass, phase: 'upstream_error' as const } : {}),
     ...(upstreamCode ? { upstreamCode } : {}),
     ...(upstreamType ? { upstreamType } : {}),
     ...(errorInBody ? { errorInBody: true } : {}),
+    ...(upstreamError && errorInBody ? { upstreamError } : {}),
+    ...(bodyWaitMs !== undefined ? { bodyWaitMs } : {}),
+    ...(elapsed !== undefined ? { elapsedMs: elapsed } : {}),
+    ...(sent !== undefined ? { requestSentMs: sent } : {}),
+    ...(firstByte !== undefined ? { firstByteMs: firstByte } : {}),
+    ...(bytes !== undefined ? { bytes } : {}),
     ...(httpStatus !== undefined ? { httpStatus, httpError: httpStatus < 200 || httpStatus >= 300 } : {}),
   };
 }
@@ -346,7 +505,7 @@ const safeCount = (value: number | undefined) => typeof value === 'number' && Nu
 export function attachObservedRequest(error: unknown, observed: {
   model?: string; protocol?: FailureDiagnostic['protocol']; stream?: boolean; preset?: FailureDiagnostic['preset'];
   relayEnabled?: boolean; relayUsed?: boolean; httpStatus?: number; timeoutSeconds?: number; elapsedMs?: number;
-  bytes?: number; finishReason?: string; complete?: boolean; phase?: FailureDiagnostic['phase']; errorInBody?: boolean;
+  requestSentMs?: number; firstByteMs?: number; bytes?: number; requestChars?: number; finishReason?: string; complete?: boolean; phase?: FailureDiagnostic['phase']; errorInBody?: boolean;
   contentChars?: number; reasoningChars?: number; parseInputChars?: number;
 }, secrets?: readonly string[]) {
   const existing = readFailureDiagnostic(error);
@@ -364,7 +523,10 @@ export function attachObservedRequest(error: unknown, observed: {
     ...(httpStatus !== undefined && existing?.httpStatus === undefined ? { httpStatus, httpError: httpStatus < 200 || httpStatus >= 300 } : {}),
     ...(safeCount(observed.timeoutSeconds) !== undefined ? { timeoutSeconds: safeCount(observed.timeoutSeconds) } : {}),
     ...(safeCount(observed.elapsedMs) !== undefined ? { elapsedMs: safeCount(observed.elapsedMs) } : {}),
+    ...(safeCount(observed.requestSentMs) !== undefined ? { requestSentMs: safeCount(observed.requestSentMs) } : {}),
+    ...(safeCount(observed.firstByteMs) !== undefined && existing?.firstByteMs === undefined ? { firstByteMs: safeCount(observed.firstByteMs) } : {}),
     ...(safeCount(observed.bytes) !== undefined ? { bytes: safeCount(observed.bytes) } : {}),
+    ...(safeCount(observed.requestChars) !== undefined ? { requestChars: safeCount(observed.requestChars) } : {}),
     ...(finishReason && !existing?.finishReason ? { finishReason } : {}),
     ...(observed.complete !== undefined && existing?.complete === undefined ? { complete: observed.complete } : {}),
     ...(observed.phase && !existing?.phase ? { phase: observed.phase } : {}),
@@ -471,6 +633,7 @@ export function noteRetryDecision(error: unknown, settings: Settings, attempt: n
     else if (plan.reason === 'retry_after') stop = 'retry_after';
     else if (error instanceof AiError && error.code === 'cancelled') stop = 'cancelled';
     else if (error instanceof AiError && error.details?.quota === true) stop = 'quota';
+    else if (seen?.upstreamClass === 'relay_timeout_suspected') stop = 'relay_timeout';
     else if ((field?.startsWith('tavern.') || seen?.preset === 'native' || seen?.preset === 'script') && (manual || (Boolean(field?.startsWith('tavern.')) && !field?.startsWith('tavern.upstream.')))) stop = 'tavern_manual';
     else if (manual && (Boolean(field?.startsWith('channel.relay')) || relayUsed)) stop = 'relay_manual';
     else if (error instanceof AiError && programCodes.has(error.code)) stop = 'program';
@@ -516,6 +679,8 @@ export function failureDiagnosticSummary(diagnostic: FailureDiagnostic) {
     diagnostic.blackbook ? `失败环节：${blackbookSteps[diagnostic.blackbook.step]}`
       : diagnostic.phase ? `环节：${phaseNames[diagnostic.phase]}` : '环节：未知',
     diagnostic.upstreamClass ? `上游：${classNames[diagnostic.upstreamClass]}` : undefined,
+    diagnostic.upstreamError?.message ? `上游说明：${diagnostic.upstreamError.message}`
+      : diagnostic.upstreamError?.sample ? `错误正文片段：${diagnostic.upstreamError.sample}` : undefined,
     diagnostic.httpStatus ? `HTTP ${diagnostic.httpStatus}` : undefined,
     diagnostic.errorInBody === true && diagnostic.httpError === false ? 'HTTP 成功响应里带有错误对象' : undefined,
     diagnostic.errorInBody === true && diagnostic.httpError === true ? 'HTTP 错误响应里带有错误对象' : undefined,
