@@ -172,7 +172,7 @@ export function parseStoryEnvelope(
   let removedActionLines = 0;
   function fail(error: AiError): never {
     attachFailureDiagnostic(error, { ...(removedActionLines ? { removedActionLines } : {}),
-      ...(storyEnvelope.length ? { storyEnvelope } : {}), phase: 'story_validation',
+      ...(storyEnvelope.length ? { envelope: storyEnvelope, storyEnvelope } : {}), phase: 'story_validation',
       storyTags: scanStoryTags(text), parseInputChars: text.length, recovery });
     throw error;
   }

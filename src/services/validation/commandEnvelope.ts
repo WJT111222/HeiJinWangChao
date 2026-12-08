@@ -1,6 +1,13 @@
 import { extractCommandBlock, parseVariableResponse } from '../../parsers/variableText';
 import { embeddedJson } from './embeddedJson';
 
+export function containsWorldDelivery(text: string) {
+  for (const value of embeddedJson(text)) {
+    if ('worldCommands' in value || 'taskCommands' in value || 'eventCommands' in value) return true;
+  }
+  return false;
+}
+
 /** Non-executable text may be missing or unfinished. Never select among multiple command blocks. */
 export function commandEnvelope(text: string, mode?: 'world') {
   let block = extractCommandBlock(text);
@@ -19,11 +26,7 @@ export function commandEnvelope(text: string, mode?: 'world') {
   if (mode === 'world') {
     const start = text.search(/<(?:thinking|说明|命令)>/iu);
     // Discard only prose outside the envelope. Its planning sections remain non-executable.
-    for (const outside of [text.slice(0, start), text.slice(end)]) {
-      for (const value of embeddedJson(outside)) {
-        if ('worldCommands' in value || 'taskCommands' in value || 'eventCommands' in value) return;
-      }
-    }
+    if ([text.slice(0, start), text.slice(end)].some(containsWorldDelivery)) return;
     text = text.slice(start, end);
   } else if (text.slice(end).trim()) return;
   const full = parseVariableResponse(text);

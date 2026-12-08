@@ -5,6 +5,7 @@ import { test, expect } from './helpers/test';
 import { openSettings, openWorkflowDiagnostics } from './helpers/gameLayout';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 import { missingNarrativeOpenOutput, recoveryNarrative } from '../src/tests/fixtures/storyRecovery';
+import { worldUnclosedPlayerReply } from '../src/tests/fixtures/worldUnclosedPlayerReply';
 
 const narrative = '主角沿江观察来往车辆，经过一分钟后留在路边等候。';
 const prefix = '<thinking>保持现场与人物连续。</thinking><正文>主角沿江观察来往车辆，';
@@ -13,9 +14,10 @@ const frame = (text: string) => `data: ${JSON.stringify({ choices: [{ delta: { c
 const json = (content: string) => JSON.stringify({ choices: [{ message: { content }, finish_reason: 'stop' }] });
 let server: Server, baseUrl: string, active: ServerResponse | undefined;
 let calls: { model: string; stream: boolean }[];
+let recoverCandidateTags: boolean;
 
 test.beforeEach(async ({ page }) => {
-  calls = []; active = undefined;
+  calls = []; active = undefined; recoverCandidateTags = false;
   await page.route('https://**/*', route => route.abort());
   server = createServer(async (req, res) => {
     res.on('error', () => undefined);
@@ -28,7 +30,11 @@ test.beforeEach(async ({ page }) => {
     if (body.model === 'story') { active = res; res.flushHeaders(); return; }
     const content = body.model === 'entities' ? '<接触者>[]</接触者>' + variableTextEnvelope('<命令></命令>') : body.model === 'world' ? JSON.stringify({ worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [] })
       : variableTextEnvelope(`<命令>\nset worldClock = "${new Date(Date.parse(JSON.parse(body.messages.map((m: { content: string }) => m.content).join('\n').match(/<GAME_CONTEXT>\n([\s\S]*?)\n<\/GAME_CONTEXT>/)![1]).SAVE_STATE.worldClock) + 60000).toISOString()}"\n</命令>`);
-    res.end(body.stream ? frame(content) + 'data: [DONE]\n\n' : json(content));
+    const delivered = !recoverCandidateTags ? content : body.model === 'world' ? worldUnclosedPlayerReply
+      : body.model === 'entities' ? '未包裹的规划\n<接触者>[]</接触者><说明>没有新人物<命令>'
+      : content.replace('<命令>', '');
+    const finish = recoverCandidateTags ? 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n' : '';
+    res.end(body.stream ? frame(delivered) + finish + 'data: [DONE]\n\n' : json(delivered));
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address(); if (!address || typeof address === 'string') throw Error('mock server unavailable');
@@ -124,6 +130,20 @@ test('非流式回复只有正文结尾标签时可恢复、结算并重新读�
   await expect(page.locator('.story-entry').last()).toContainText('站台边的雨声渐渐小了');
   const committed = await stored(page);
   expect(committed.state.journal.at(-1)?.story.narrative).toBe(recoveryNarrative);
+  expect(calls).toEqual([{ model: 'story', stream: false }, { model: 'entities', stream: false },
+    { model: 'variables', stream: true }, { model: 'world', stream: false }]);
+  await page.reload(); await expect(page.getByTestId('story-reader')).toBeVisible();
+  expect(await stored(page)).toEqual(committed);
+});
+
+test('三个候选阶段漏写标签时仍按原有流程完成结算', async ({ page }) => {
+  recoverCandidateTags = true;
+  const before = await seed(page, false); await begin(page, false);
+  active!.end(json(output));
+  await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(2);
+  const committed = await stored(page);
+  expect(Date.parse(committed.state.worldClock)).toBe(Date.parse(before.state.worldClock) + 60000);
+  expect(committed.state.journal.at(-1)?.story.narrative).toBe(narrative);
   expect(calls).toEqual([{ model: 'story', stream: false }, { model: 'entities', stream: false },
     { model: 'variables', stream: true }, { model: 'world', stream: false }]);
   await page.reload(); await expect(page.getByTestId('story-reader')).toBeVisible();

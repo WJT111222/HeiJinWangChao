@@ -34,6 +34,7 @@ function StoryDiagnostics({ record }: { record: StageResponse }) {
     storyRule: details?.storyRule, storyValidated: record.storyValidated === true, candidateSaved: record.candidateSaved === true,
     validationEndMs: record.validationEndMs, draftSavedMs: record.draftSavedMs,
     httpStatus: record.diagnostics?.httpStatus, transport: record.diagnostics?.transport, tavern: record.diagnostics?.tavern,
+    envelope: record.diagnostics?.envelope,
     storyFormatting: record.diagnostics?.storyFormatting,
     deliveryRecovery: record.diagnostics?.deliveryRecovery,
   }, null, 2);

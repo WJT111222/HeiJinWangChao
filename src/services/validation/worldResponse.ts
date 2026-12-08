@@ -7,7 +7,7 @@ import { allowsJsonRepair, repairCompleteJson, repairedJsonSpans, type JsonRepai
 import { worldValidationError } from './worldDiagnostics';
 
 // Also preserve the legacy opening-only JSON fence if its entire value parses.
-function jsonBlock(text: string): string {
+export function worldJsonBlock(text: string): string {
   const trimmed = text.trim();
   const opening = /^```(?:json)?[ \t]*\r?\n/iu.exec(trimmed);
   return opening ? trimmed.slice(opening[0].length).replace(/\r?\n```[ \t]*$/u, '') : trimmed;
@@ -27,7 +27,7 @@ function jsonWithCommentary(text: string, candidates = embeddedJsonSpans(text)) 
 }
 
 function readWorldJson(text: string, repair?: JsonRepairOptions, syntaxError?: (error: unknown, block: string) => void): unknown {
-  const block = jsonBlock(text);
+  const block = worldJsonBlock(text);
   try { return JSON.parse(block); }
   catch (error) {
     syntaxError?.(error, block);
@@ -92,18 +92,18 @@ export function readWorldResponse(text: string, repair?: JsonRepairOptions): { r
     }
   };
   const invalidJson = (input: string) => {
-    const source = jsonBlock(input);
+    const source = worldJsonBlock(input);
     return blockFailure(worldValidationError(new AiError('invalid_json')), 'json_syntax', source, offset ?? source.length);
   };
   const value = readWorldJson(text, repair, observeSyntax);
-  if (value !== undefined) return { raw: value, source: jsonBlock(text) };
+  if (value !== undefined) return { raw: value, source: worldJsonBlock(text) };
 
   if (/^\s*\{/u.test(text)) throw invalidJson(text);
   const envelope = commandEnvelope(text, 'world');
   if (envelope) {
     const raw = readWorldJson(envelope.commands, repair, observeSyntax);
     if (raw === undefined) throw invalidJson(envelope.commands);
-    return { raw, source: jsonBlock(envelope.commands), formatWarning: envelope.formatWarning };
+    return { raw, source: worldJsonBlock(envelope.commands), formatWarning: envelope.formatWarning };
   }
   if (/^\s*```/u.test(text)) throw invalidJson(text);
 }
