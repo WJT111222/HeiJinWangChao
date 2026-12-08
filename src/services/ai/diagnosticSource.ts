@@ -14,6 +14,7 @@ const credentialField = /^(?:authorization|proxy-authorization|cookie|set-cookie
 const privateField = /^(?:signature(?:_delta)?|thoughtSignature|thought_signature|redacted_thinking|encrypted_(?:content|reasoning)|hidden_reasoning)$/i;
 const fieldPattern = /(?:^|[\s{,[>])("(?:\\.|[^"\\])*")\s*:|[{,]\s*([A-Za-z_][\w-]*)\s*:/gu;
 const privateBlock = /(?:"type"|\btype)\s*:\s*"(?:redacted_thinking|signature_delta|encrypted_(?:content|reasoning)|hidden_reasoning)"/i;
+const fieldLabel = /^[\t ]*([A-Za-z_][\w-]*)[\t ]*[:=]/gmu;
 
 export function isDiagnosticEventStream(value: string) {
   return /^\s*(?:(?:data|event|id|retry):|:[^\r\n]*(?:\r\n|\r|\n)(?:(?:\r\n|\r|\n)|(?:data|event|id|retry):))/u.test(value);
@@ -35,6 +36,7 @@ export function publicDiagnosticText(value: string, secrets: readonly string[] =
   const candidates = value.includes('\\"') ? [value, value.replace(/\\+"/g, '"')] : [value];
   for (const source of candidates) {
     if (privateBlock.test(source)) return undefined;
+    if (Array.from(source.matchAll(fieldLabel), match => match[1]).some(field => privateField.test(field))) return undefined;
     for (const field of declaredFields(source)) {
       if (field === undefined || privateField.test(field)) return undefined;
       if (credentialField.test(field)) {

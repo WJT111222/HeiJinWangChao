@@ -104,10 +104,10 @@ function providerErrorNode(value: unknown, unknownWrappers: boolean, depth = 0):
   return type === 'error' ? value : undefined;
 }
 
-export function responseErrorFields(value: unknown, options?: { classificationOnly: true }): ProviderErrorFields | undefined {
+export function responseErrorFields(value: unknown, options?: { classificationOnly: true }): (ProviderErrorFields & { plainText?: true }) | undefined {
   const root = record(value);
   const found = providerErrorNode(root.error ?? root.errors ?? value, options?.classificationOnly === true);
-  if (typeof found === 'string') return { message: found };
+  if (typeof found === 'string') return { message: found, plainText: true };
   if (!found || typeof found !== 'object') return undefined;
   const { code, type, status, message } = record(found);
   return {
@@ -124,7 +124,8 @@ export function responseDiagnosticFields(value: unknown, protocol: Protocol, str
   const { errorPresent, finishReasons } = responseDiagnostics(value, protocol, streaming);
   const root = record(value);
   const error = errorPresent || root.errors || errorEvent ? responseErrorFields(value) : undefined;
-  const safeError = error && Object.fromEntries(Object.entries(error).flatMap(([key, field]) => {
+  const safeError = error && Object.fromEntries((['code', 'type', 'status', 'message'] as const).flatMap(key => {
+    const field = error[key];
     const safe = typeof field === 'string' ? diagnosticSource(field, 'error', secrets) : Number.isSafeInteger(field) ? field : undefined;
     return safe === undefined ? [] : [[key, typeof safe === 'string' ? redactDiagnosticLinks(safe) : safe]];
   }));

@@ -431,10 +431,11 @@ export function classifyUpstreamPayload(value: unknown, observed: {
     if (known) { upstreamClass = known; upstreamCode = code; break; }
   }
   const errorInBody = Boolean(data?.error || data?.errors || data?.type === 'error' || observed.errorEvent
-    || Array.isArray(parsed) && error);
+    || Array.isArray(parsed) && error && !error.plainText);
   if (!upstreamClass && errorInBody) {
     const message = error?.message;
-    const textForClassification = message && clipChars(redactDiagnosticLinks(redactInspection(cleanFeedbackText(message), browserCredentials())), 300);
+    const textForClassification = message && clipChars(redactDiagnosticLinks(redactInspection(cleanFeedbackText(message), browserCredentials()))
+      .replace(/\bsk-[A-Za-z0-9_-]+/gi, '[凭证已隐藏]'), 300);
     upstreamClass = classFromMessage(textForClassification) ?? (tokens.length ? 'unrecognized' : 'unknown');
   }
   const upstreamType = tokens.map(item => knownCode(item)).find(code => code && code !== upstreamCode);

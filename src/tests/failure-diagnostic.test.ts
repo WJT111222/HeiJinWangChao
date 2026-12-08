@@ -354,6 +354,8 @@ it('错误对象数组与嵌套结构取首项，字段脱敏截断后仍可随�
   expect(JSON.stringify(malformed)).not.toContain('unsafe');
   expect(classifyUpstreamPayload({ error: { code: 504, status: 'DEADLINE_EXCEEDED', message: 'deadline exceeded' } },
     { transport: 'json' }).upstreamError).toMatchObject({ code: 504, status: 'DEADLINE_EXCEEDED' });
+  expect(classifyUpstreamPayload(['quota exceeded'], { transport: 'http', httpStatus: 429 }))
+    .toEqual({ httpStatus: 429, httpError: true });
   expect(classifyUpstreamPayload({ error: { message: 'www.example.com/path?token=unsafe' } },
     { transport: 'json' }).upstreamError?.message).not.toContain('token=unsafe');
 });

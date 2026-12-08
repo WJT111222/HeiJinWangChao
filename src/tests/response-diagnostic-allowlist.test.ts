@@ -163,10 +163,13 @@ it('编号之外的未知嵌套对象不冒充供应商错误字段', async () =
   expect(diagnostic.upstreamError).toBeUndefined();
 });
 
-it('嵌在错误消息里的序列化私有载荷不会进入诊断，已知错误码仍能分类', async () => {
-  const a = transport('openai', Response.json({ error: { code: 'rate_limit_error', message: JSON.stringify({
+it.each([
+  JSON.stringify({
     message: JSON.stringify({ signature: marker, encrypted_content: marker }),
-  }) } }));
+  }),
+  'Upstream error\nsignature: ' + marker,
+])('错误消息里的私有载荷不进入诊断，已知错误码仍能分类 (%#)', async message => {
+  const a = transport('openai', Response.json({ error: { code: 'rate_limit_error', message } }));
   const error = await failure(a.client.generate(channelSnapshot(a.channel, a.vault), messages));
   const diagnostic = assertPrivateFieldsExcluded(error, 'story');
   expect(diagnostic).toMatchObject({ upstreamClass: 'rate_limit', upstreamError: { code: 'rate_limit_error' } });
