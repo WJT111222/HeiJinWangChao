@@ -9,9 +9,9 @@ const openingClock = '2015-06-01T08:03:00+08:00';
 const guide = [{ group: 'time', subjectHint: 'time:opening', observedFact: JSON.stringify({ startAt: '2015-06-01T08:00:00+08:00', endAt: openingClock }) }];
 const narrative = '【旁白】林舟平静地站在门口，望着街边行人。';
 function text(opening: boolean) { return `<正文>${narrative}</正文><短期记忆>林舟观察行人。</短期记忆><变量规划>${JSON.stringify(opening ? guide : [])}</变量规划>`; }
-async function seed(page: Page, withSavedFailures = false) {
+async function seed(page: Page, options: { withSavedFailures?: boolean; birthDate?: { month: number; day: number } } = {}) {
   await page.goto('/');
-  await page.evaluate(async withSavedFailures => {
+  await page.evaluate(async ({ withSavedFailures, birthDate }) => {
     const paths = ['/src/services/storage/saveRepository.ts','/src/ui/creation/model.ts','/src/domain/drafts.ts','/src/ui/settings/model.ts','/src/services/ai/configuration.ts','/src/services/ai/credentials.ts'];
     const [{ SaveRepository },{ newCreation, buildCreationState },{ createTurnDraft, TurnDraftSchema },{ defaultSettings, settingsKey },{ defaultAiConfig, newChannel, saveAiConfig },{ CredentialVault }] = await Promise.all(paths.map(p => import(p)));
     const settings = defaultSettings(); settings.prompts.minNarrativeChars = 5; settings.prompts.actionOptions = false;
@@ -21,7 +21,7 @@ async function seed(page: Page, withSavedFailures = false) {
     config.routes.story = { channelId: channel.id, modelId: 'story' };
     for (const stage of ['entities','variables','world']) config.routes[stage] = { mode: 'independent', channelId: channel.id, modelId: stage };
     saveAiConfig(localStorage,config); new CredentialVault(sessionStorage,localStorage).set(channel.id,'mock-disabled-key');
-    const state = buildCreationState({ ...newCreation(), person: { name:'林舟',age:'30',gender:'女性',appearance:'',personality:'' },profession:'教师' },settings);
+    const state = buildCreationState({ ...newCreation(), person: { name:'林舟',age:'30',gender:'女性',appearance:'',personality:'',birthDate },profession:'教师' },settings);
     state.saveId = 'pure-novel'; const repo = await SaveRepository.open();
     const draft = createTurnDraft(state.saveId, 0, 'opening', 'opening', '');
     const savedDraft = withSavedFailures ? TurnDraftSchema.parse({
@@ -30,7 +30,7 @@ async function seed(page: Page, withSavedFailures = false) {
       failures: ['world', 'variables'].map(stage => ({ stage, attempt: 1, storyRevision: 0, errorCode: 'server', retryable: true })),
     }) : draft;
     try { await repo.create(state); await repo.saveDraft(savedDraft, null); } finally { repo.close(); }
-  }, withSavedFailures);
+  }, options);
   await page.goto('/#game/pure-novel'); await page.reload(); await expect(page.getByTestId('story-reader')).toBeVisible();
 }
 async function stored(page: Page) {
@@ -86,7 +86,14 @@ async function wire(page: Page, truncated = false, worldGate?: Promise<void>) {
 }
 
 test('开局通过真实开关关闭两阶段，连续三章保存、刷新不收费；重启两阶段后恢复完整流程',async({page})=>{
-  await seed(page);const calls=await wire(page);const initial=(await stored(page)).state;
+  const birthDate = { month: 6, day: 1 };
+  await seed(page, { birthDate });
+  const calls = await wire(page);
+  const initial = (await stored(page)).state;
+  expect(initial.protagonist.birthDate).toStrictEqual(birthDate);
+  expect(initial.protagonist.age).toBe(30);
+  // The 2015-06-01 opening is the protagonist's 30th birthday.
+  const expectedProtagonist = { ...initial.protagonist, birthDate: { ...birthDate, year: 1985 } };
   await switches(page,false,false);await start(page);await waitTurn(page,1);await close(page);
   for(let turn=1;turn<=3;turn++){
     if(turn>1){await page.locator('#player-input').fill(`继续观察第${turn}次`);await page.getByRole('button',{name:'发送',exact:true}).click();await waitTurn(page,turn);}
@@ -94,10 +101,12 @@ test('开局通过真实开关关闭两阶段，连续三章保存、刷新不�
     expect(current.state.revision).toBe(turn);expect(current.state.journal).toHaveLength(turn);expect(current.state.memories.short).toHaveLength(turn);
     expect(current.state.worldClock).toBe(openingClock);expect(current.draft.userInput).toBe('');
     expect(current.draft.variables).toBeUndefined();expect(current.draft.world).toBeUndefined();
-    for(const key of ['protagonist','economy','npc','items','organizations','tasks','events'])expect(current.state[key]).toEqual(initial[key]);
+    expect(current.state.protagonist).toStrictEqual(expectedProtagonist);
+    for(const key of ['economy','npc','items','organizations','tasks','events'] as const)expect(current.state[key]).toEqual(initial[key]);
     expect(calls).toEqual(Array(turn).fill('story'));
   }
   await shot(page,'three-chapters');await page.reload();await expect(page.locator('#player-input')).toBeEditable();
+  expect((await stored(page)).state.protagonist).toStrictEqual(expectedProtagonist);
   expect(calls).toHaveLength(3);await switches(page,true,true);await close(page);
   await page.locator('#player-input').fill('继续看街景');await page.getByRole('button',{name:'发送',exact:true}).click();await waitTurn(page,4);
   expect(calls).toEqual(['story','story','story','story','entities','variables','world']);
@@ -169,7 +178,7 @@ test('跨标签关闭场外阶段：进行中仍显示草稿进度，结算后�
 test('多个旧失败按阶段顺序定位，诊断里的四阶段原文顺序一致', async ({ page, isMobile }) => {
   const posts: string[] = [];
   page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
-  await seed(page, true);
+  await seed(page, { withSavedFailures: true });
   await expect(workflowSummary(page).getByRole('status')).toContainText('主角与现场生成失败 · 查看详情');
   await openStageSwitches(page);
   const details = page.getByRole('region', { name: '四阶段详情', exact: true });
@@ -224,12 +233,20 @@ test('自动提交故障后有完成结算入口，重试只提交，不再次�
 
 
 test('旧完整候选切为纯小说须先CAS应用开关，不能通过发送绕过；不应用关闭阶段旧结果',async({page})=>{
-  await seed(page);const initial=(await stored(page)).state,calls=await wire(page);
+  const birthDate = { month: 6, day: 2 };
+  await seed(page, { birthDate });
+  const initial = (await stored(page)).state;
+  const calls = await wire(page);
+  expect(initial.protagonist.birthDate).toStrictEqual(birthDate);
+  expect(initial.protagonist.age).toBe(30);
+  // The 2015-06-01 opening precedes this birthday, so the birth year is 1984.
+  const expectedProtagonist = { ...initial.protagonist, birthDate: { ...birthDate, year: 1984 } };
   await page.evaluate(async()=>{const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p),original=SaveRepository.prototype.commitTurn;
     SaveRepository.prototype.commitTurn=async function(){SaveRepository.prototype.commitTurn=original;throw Error('mock commit failure');};});
   await switches(page,true,true);await start(page);
   await expect.poll(async()=>(await stored(page)).draft?.stageStatus.world).toBe('ready');
   await expect(page.locator('.workflow-summary')).toContainText('结算失败');
+  expect((await stored(page)).state.protagonist).toStrictEqual(initial.protagonist);
   if((page.viewportSize()?.width??0)<=900){
     const diagnostics=page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'重试与变更详情'})});
     await expect(diagnostics).toBeVisible();await diagnostics.getByRole('button',{name:'关闭资料界面',exact:true}).click();
@@ -238,7 +255,7 @@ test('旧完整候选切为纯小说须先CAS应用开关，不能通过发送�
   await page.locator('#player-input').fill('下一回合的行动');
   await expect(page.getByRole('button',{name:'发送',exact:true})).toBeDisabled();
   await page.getByRole('button',{name:'应用阶段设置并继续',exact:true}).click();await waitTurn(page,1);
-  const current=await stored(page);expect(current.state.protagonist).toEqual(initial.protagonist);
+  const current=await stored(page);expect(current.state.protagonist).toStrictEqual(expectedProtagonist);
   expect(current.state.economy).toEqual(initial.economy);expect(current.draft.variables).toBeUndefined();expect(current.draft.world).toBeUndefined();
   expect(calls).toEqual(['story','entities','variables','world']);await expect(page.locator('#player-input')).toBeEditable();
 });
