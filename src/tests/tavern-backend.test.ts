@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiError } from '../services/ai/errors';
 import { contextMessage } from '../prompts/context';
 import { AiClient, interruptedTavernText } from '../services/ai/client';
@@ -10,6 +10,9 @@ import { CredentialVault } from '../services/ai/credentials';
 import { installTavernFetch, generationPath } from '../presets/tavern/fetch';
 import { TavernEvents, tavernEvents, tavernTools, type FunctionTool } from '../presets/tavern/events';
 import { transientStageError } from '../workflows/turnCoordinator';
+import { nativeOutputTool } from '../presets/nativeDelivery';
+import { defaultSettings } from '../ui/settings/model';
+import { executeWithAutoRetry } from '../workflows/stageRetry';
 import type { ResponseDiagnostics } from '../services/ai/responseContent';
 import { tavernWire } from '../presets/tavern/wire';
 import { LITERARY_FINISH_QUIET_MS, newTrace, normalizeUpstream } from '../presets/tavern/upstream';
@@ -752,6 +755,186 @@ it.each([
       expect(interruptedTavernText.get(outcome.error)).toBe(scenario === 'timeout-invalid' ? undefined : body);
     }
   } finally { vi.useRealTimers(); }
+});
+
+describe('文学结束尾帧与玩家空闲预算', () => {
+  const delivery = '<正文>江上灯亮，渡船靠岸。</正文><短期记忆>渡船靠岸</短期记忆><变量规划>[]</变量规划>';
+  const args = JSON.stringify({ content: delivery });
+  const choice = (delta: object, finish_reason: string | null = null) => frame({ choices: [{ delta, finish_reason }] });
+  const toolPart = (argumentsText: string, first = true) => choice({ tool_calls: [{ index: 0,
+    ...(first ? { id: 'fixture-tool', type: 'function' } : {}),
+    function: { ...(first ? { name: nativeOutputTool } : {}), arguments: argumentsText },
+  }] });
+  const toolFinish = choice({}, 'tool_calls');
+  const usage = frame({ choices: [], usage: { completion_tokens: 7 } });
+  const errorEvent = 'event: error\ndata: {"error":{"code":"server_error"}}\n\n';
+
+  async function start({ idle = 1, total = 12, extended = false, holdWrapper = false } = {}) {
+    const clock = new StoryClock(), abort = new AbortController();
+    let incoming!: ReadableStreamDefaultController<Uint8Array>;
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream<Uint8Array>({ start(c) { incoming = c; }, cancel }),
+      { headers: { 'content-type': 'text/event-stream' } });
+    const send = (packet: string) => { incoming.enqueue(new TextEncoder().encode(packet)); };
+    const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(response)
+      .mockImplementation(async () => sse(toolPart(args) + toolFinish + 'data: [DONE]\n\n'));
+    tavernTools.register({ ...tool.function, name: nativeOutputTool, parameters: { type: 'object',
+      properties: { content: { type: 'string' } }, required: ['content'], additionalProperties: false } });
+    const handedOff = vi.fn();
+    let releaseWrapper!: () => void;
+    const waitingWrapper = new Promise<void>(resolve => { releaseWrapper = resolve; });
+    wrap(async upstream => {
+      const contents = await upstream.text();
+      let restored = '';
+      for (const line of contents.split('\n').filter(line => line.startsWith('data: {'))) {
+        const call = JSON.parse(line.slice(6)).choices?.[0]?.delta?.tool_calls?.[0];
+        if (call) restored += JSON.parse(call.function.arguments).content;
+      }
+      if (restored) handedOff(restored);
+      if (holdWrapper) await waitingWrapper;
+      return Response.json({ choices: [{ message: { content: restored }, finish_reason: 'stop' }] });
+    });
+    const settings = defaultSettings();
+    settings.runtime.failureAutoRetry = extended;
+    settings.runtime.maxAutoRetries = 1;
+    const client = new AiClient(transport), failures: unknown[] = [];
+    let settled = false;
+    const result = executeWithAutoRetry({ settings, signal: abort.signal,
+      run: () => client.generate(snapshot('openai'), messages, {
+        tavernType: 'normal', storyDeliveryTool: nativeOutputTool, stream: true, storyClock: clock,
+        streamTimeouts: { idle, total }, signal: abort.signal, retryableTavernHost: true,
+      }),
+      onFailure: error => { failures.push(error); }, onRetry: () => {},
+    }).then(value => ({ value, diagnostic: readFailureDiagnostic(value) }),
+      (error: AiError) => ({ code: error.code, details: error.details, diagnostic: readFailureDiagnostic(error) }))
+      .finally(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(20);
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport.mock.calls[0]?.[1]?.method).toBe('POST');
+    const status = () => ({ settled, posts: transport.mock.calls.length, failures: failures.map(readFailureDiagnostic) });
+    return { abort, send, result, status, handedOff, clock, cancel, releaseWrapper };
+  }
+  const waiting = { settled: false, posts: 1, failures: [] };
+  function successfulTail(at: number, idle: number) {
+    return { complete: true, wrapperComplete: true, terminalEvidence: 'quiet_after_finish',
+      firstArgumentsMs: 20, elapsedMs: at, idleTimeoutSeconds: idle, finishReason: 'tool_calls' };
+  }
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] }));
+  afterEach(() => { tavernTools.unregister(nativeOutputTool); vi.useRealTimers(); });
+
+  it.each([
+    { idle: 1, extended: false, lateUsage: false },
+    { idle: 1, extended: true, lateUsage: true },
+    { idle: 3, extended: false, lateUsage: false },
+    { idle: 4, extended: false, lateUsage: false },
+  ])('空闲 $idle 秒，扩展重试 $extended，迟到用量 $lateUsage，完整工具只发送一次', async ({ idle, extended, lateUsage }) => {
+    const run = await start({ idle, extended });
+    run.send(toolPart(args) + toolFinish);
+    if (lateUsage) {
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(run.status()).toEqual(waiting);
+      run.send(usage);
+    }
+    await vi.advanceTimersByTimeAsync(LITERARY_FINISH_QUIET_MS - 1);
+    expect(run.status()).toEqual(waiting);
+    expect(run.handedOff).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await run.result).toMatchObject({ value: { text: delivery },
+      diagnostic: successfulTail(20 + LITERARY_FINISH_QUIET_MS + (lateUsage ? 1_500 : 0), idle) });
+    if (lateUsage) expect(await run.result).toMatchObject({ value: { usage: { outputTokens: 7 } } });
+    expect(run.handedOff).toHaveBeenCalledExactlyOnceWith(delivery);
+    expect(run.status()).toEqual({ ...waiting, settled: true });
+    expect(run.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('合法尾帧工具续段更新静默截止时间，仍只发送一次', async () => {
+    const run = await start();
+    run.send(toolPart(args.slice(0, -2)) + toolFinish);
+    await vi.advanceTimersByTimeAsync(1_800);
+    expect(run.status()).toEqual(waiting);
+    run.send(toolPart(args.slice(-2), false));
+    await vi.advanceTimersByTimeAsync(LITERARY_FINISH_QUIET_MS - 1);
+    expect(run.status()).toEqual(waiting);
+    expect(run.handedOff).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await run.result).toMatchObject({ value: { text: delivery },
+      diagnostic: successfulTail(1_820 + LITERARY_FINISH_QUIET_MS, 1) });
+    expect(run.status()).toEqual({ ...waiting, settled: true });
+  });
+
+  it.each([
+    ['error', args, 'rejected'],
+    ['incomplete', args.slice(0, -2), 'stream_interrupted'],
+    ['malformed', '{"content": nope}', 'invalid_output'],
+  ])('工具尾帧保留 %s 校验', async (ending, toolArgs, code) => {
+    const run = await start();
+    run.send(toolPart(toolArgs) + toolFinish);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(run.status()).toEqual(waiting);
+    if (ending === 'error') run.send(errorEvent);
+    await vi.advanceTimersByTimeAsync(LITERARY_FINISH_QUIET_MS);
+    expect(await run.result).toMatchObject({ code, diagnostic: { complete: false, wrapperComplete: false } });
+    expect(run.status()).toMatchObject({ posts: 1 });
+    expect(run.handedOff).not.toHaveBeenCalled();
+  });
+
+  it('没有结束信号的工具仍受普通输出空闲预算约束', async () => {
+    const run = await start();
+    run.send(toolPart(args));
+    await vi.advanceTimersByTimeAsync(1_001);
+    expect(await run.result).toMatchObject({ code: 'timeout',
+      diagnostic: { timeoutKind: 'output_idle', terminalEvidence: 'timeout', elapsedMs: 1_020, complete: false } });
+    expect(run.status()).toMatchObject({ posts: 1 });
+    expect(run.handedOff).not.toHaveBeenCalled();
+  });
+
+  it('尾帧期间可以主动取消', async () => {
+    const run = await start({ extended: true });
+    run.send(toolPart(args) + toolFinish);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(run.status()).toEqual(waiting);
+    run.abort.abort();
+    expect(await run.result).toMatchObject({ code: 'cancelled', diagnostic: { complete: false, wrapperComplete: false } });
+    expect(run.clock.marks.userCancelMs).toBe(1_520);
+    expect(run.status()).toEqual({ ...waiting, settled: true });
+    expect(run.handedOff).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('整次总时限先于尾帧结束，持续更新静默期=%s', async extendsTail => {
+    const total = extendsTail ? 4 : 2;
+    const run = await start({ total });
+    run.send(toolPart(args) + toolFinish);
+    if (extendsTail) {
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(run.status()).toEqual(waiting);
+      run.send(usage);
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(run.status()).toEqual(waiting);
+      run.send(': heartbeat\n\n');
+    }
+    await vi.advanceTimersByTimeAsync(total * 1_000 - (extendsTail ? 3_020 : 20) - 1);
+    expect(run.status()).toEqual(waiting);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await run.result).toMatchObject({ code: 'timeout',
+      diagnostic: { timeoutKind: 'total', terminalEvidence: 'timeout', elapsedMs: total * 1_000, complete: false } });
+    expect(run.status()).toMatchObject({ posts: 1 });
+    expect(run.handedOff).not.toHaveBeenCalled();
+  });
+
+  it('尾帧验证通过后恢复包装器的空闲预算', async () => {
+    const run = await start({ holdWrapper: true });
+    try {
+      run.send(toolPart(args) + toolFinish);
+      await vi.advanceTimersByTimeAsync(LITERARY_FINISH_QUIET_MS);
+      expect(run.handedOff).toHaveBeenCalledExactlyOnceWith(delivery);
+      await vi.advanceTimersByTimeAsync(999);
+      expect(run.status()).toEqual(waiting);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await run.result).toMatchObject({ code: 'timeout',
+        diagnostic: { timeoutKind: 'wrapper_restore', terminalEvidence: 'quiet_after_finish', complete: true, wrapperComplete: false } });
+      expect(run.status()).toMatchObject({ posts: 1 });
+    } finally { run.releaseWrapper(); }
+  });
 });
 
 it.each(['syntax', 'escape', 'duplicate', 'wrong-field', 'wrong-name', 'missing-id', 'conflicting-id', 'multiple'] as const)(
