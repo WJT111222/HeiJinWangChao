@@ -11,10 +11,13 @@ export function locationRemovalReason(state: GameState, id: string) {
 
   const pendingTask = state.system?.tasks.some(task => task.status === 'active' &&
     (task.locationId === id || task.reward.deliveries.some(delivery => delivery.kind === 'asset' && delivery.locationId === id)));
-  const pendingEntry = Object.values(state.events).some(event => event.protagonistEntry?.status === 'pending' &&
-    (event.locationId === id || event.protagonistEntry.locationId === id ||
-      (event.continuation?.direction === 'protagonist' && event.continuation.entry.locationId === id)));
-  if (pendingTask || pendingEntry) return '此地点涉及待结算操作，请先完成或取消相关操作。';
+  const openEntry = Object.values(state.events).some(event => {
+    const entry = event.protagonistEntry;
+    return (entry?.status === 'pending' || entry?.status === 'presented') &&
+      (event.locationId === id || entry.locationId === id ||
+        (event.continuation?.direction === 'protagonist' && event.continuation.entry.locationId === id));
+  });
+  if (pendingTask || openEntry) return '此地点涉及待结算操作，请先完成或取消相关操作。';
 }
 
 export function detachLocationReferences(state: GameState, id: string) {
