@@ -1,10 +1,12 @@
 import { test, expect } from './helpers/test';
 import type { GameState } from '../src/domain/state';
 import type { Page } from '@playwright/test';
-import { seedSummary, summaryPage, summaryState, summaryWire, requestTask } from './helpers/memorySummary';
-import { openWorldArchive } from './helpers/gameLayout';
+import { seedSummary, summaryPage, summaryState, summaryWire, requestTask, memoryMockCors } from './helpers/memorySummary';
+import { openWorkflowDiagnostics, openWorldArchive } from './helpers/gameLayout';
 import { openStoredSave } from './helpers/home';
 import { variableReply } from '../src/tests/fixtures/variableReply';
+import { memoryClaudePrivateFrames, memoryClaudeStop, memoryClaudeText, memoryClaudeThinking,
+  memorySseMarkers, memorySseText, memorySseThought } from '../src/tests/fixtures/memorySse';
 
 test.describe.configure({ timeout: 60000 });
 
@@ -366,4 +368,73 @@ test('标签间共享关闭状态，同时进入时只发送一个批次', async
   expect((await progress(b)).mid).toBe(1);
   expect(a.memory).toHaveLength(1);
   expect(second.memory).toHaveLength(0);
+});
+
+test('Memory 意外 SSE 的公开观察及匿名反馈排除签名与凭证', async ({ page, isMobile }) => {
+  let modelPosts = 0;
+  const uploads: { feedback: unknown }[] = [];
+  const receipt = '91fa45a1-2f76-4e31-9af7-b353519154aa';
+  await page.route('https://**', route => route.abort());
+  await page.route('https://summary.mock.invalid/**', route => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...memoryMockCors,
+      'access-control-allow-headers': 'content-type,x-api-key,anthropic-version,anthropic-dangerous-direct-browser-access',
+    } });
+    expect(request.method()).toBe('POST');
+    expect(request.postDataJSON()).toMatchObject({ model: 'memory', stream: false });
+    modelPosts++;
+    return route.fulfill({ headers: memoryMockCors, contentType: 'text/event-stream',
+      body: memoryClaudeThinking + memoryClaudeText + memoryClaudePrivateFrames + memoryClaudeStop });
+  });
+  await page.route('**/api/feedback', route => {
+    uploads.push(route.request().postDataJSON());
+    expect(route.request().headers().authorization).toBeUndefined();
+    return route.fulfill({ status: 201, json: { id: receipt } });
+  });
+  await seedSummary(page, { count: 31, protocol: 'anthropic' });
+  const failure = failureDialog(page);
+  await expect(failure).toBeVisible();
+  const before = await summaryState(page);
+  expect(before.memories.short).toHaveLength(31);
+  expect(before.memories.medium).toHaveLength(0);
+  await closeFailure(page);
+  await openWorkflowDiagnostics(page);
+  if (isMobile) {
+    await page.getByRole('dialog', { name: '重试与变更详情', exact: true })
+      .getByRole('tab', { name: /^运行日志/ }).click();
+  }
+  const log = page.getByTestId('runtime-log');
+  await expect(log).toContainText('非流式请求收到 SSE');
+  await expect(log).toContainText('HTTP 200');
+  await expect(log).not.toContainText('错误正文片段');
+  await log.getByRole('button', { name: '上报错误', exact: true }).click();
+
+  const form = page.getByRole('dialog', { name: '上报错误', exact: true });
+  const content = form.getByRole('checkbox', { name: '附带最近保留的报错环节模型原文', exact: true });
+  const reasoning = form.getByRole('checkbox', { name: '附带最近保留的报错环节公开思考', exact: true });
+  const samples = form.getByRole('checkbox', { name: '附带错误片段', exact: true });
+  await form.getByText('预览上传内容', { exact: true }).click();
+  const preview = () => form.getByRole('textbox', { name: '上传内容预览' }).inputValue();
+  await samples.check();
+  for (const [withContent, withReasoning] of [[false, false], [true, false], [false, true], [true, true]]) {
+    await content.setChecked(withContent); await reasoning.setChecked(withReasoning);
+    const raw = await preview();
+    for (const marker of Object.values(memorySseMarkers)) expect(raw).not.toContain(marker);
+    expect(JSON.parse(raw)).toMatchObject({ errors: [{ stage: 'memory', code: 'invalid_json', httpStatus: 200,
+      memory: { reason: 'unexpected_transport' }, diagnostic: { complete: true } }] });
+    if (withContent || withReasoning) expect(JSON.parse(raw).attachments).toEqual([{
+      errorRef: 1,
+      ...(withContent ? { content: memorySseText } : {}),
+      ...(withReasoning ? { reasoning: memorySseThought } : {}),
+    }]);
+    else expect(JSON.parse(raw)).not.toHaveProperty('attachments');
+  }
+  const expected = JSON.parse(await preview());
+  expect(uploads).toHaveLength(0);
+  await form.getByRole('button', { name: '提交错误报告', exact: true }).click();
+  await expect(form.getByRole('status')).toContainText(receipt);
+  expect(uploads).toHaveLength(1);
+  expect(uploads[0].feedback).toEqual(expected);
+  expect(await summaryState(page)).toEqual(before);
+  expect(modelPosts).toBe(1);
 });
