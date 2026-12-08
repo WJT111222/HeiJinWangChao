@@ -63,6 +63,23 @@ export function envelopeScanner<Name extends string>(names: readonly Name[], opt
   };
 }
 
+const scanThinking = envelopeScanner(['thinking'] as const);
+
+/** Use the same tag spelling and code fence rules as envelope recovery before legacy command extraction. */
+export function hasUnclosedThinkingBeforeCommand(text: string) {
+  const source = unwrapCodeFence(text);
+  const firstCommand = source.indexOf('<命令>');
+  if (firstCommand < 0) return false;
+  const { scan } = scanThinking(source.slice(0, firstCommand));
+  if (!scan) return false;
+  let depth = 0;
+  for (const tag of scan.tags) {
+    if (tag.close) depth = Math.max(0, depth - 1);
+    else depth += 1;
+  }
+  return depth > 0;
+}
+
 /** A virtual opening boundary leaves the original response and block bytes intact. */
 export function insertEnvelopeOpen<Name>(scan: Scanned<Name>, index: number, start: number, end = start) {
   scan.tags.splice(index, 0, { name: scan.tags[index].name, close: false, start, end });

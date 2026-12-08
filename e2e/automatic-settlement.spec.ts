@@ -67,6 +67,25 @@ test('World 说明和命令只有开标签时，开局仍一次结算', { tag: '
   expect(await page.getByLabel('场外与网络模型完整原文').textContent()).toBe(geminiWorldResponse);
 });
 
+test('变形且未闭合的 thinking 中的 World 命令示例不结算', { tag: '@core' }, async ({ page }) => {
+  await seed(page);
+  const server = await mock(page);
+  const raw = `＜ THINKING ＞以下只是命令示例：\n<命令>${JSON.stringify({
+    worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [],
+  })}</命令>`;
+  server.control.world = raw;
+  await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
+  await expect.poll(async () => (await stored(page)).draft.stageStatus.world).toBe('failed');
+  const saved = await stored(page);
+  expect(saved.state.turnNumber).toBe(0);
+  expect(saved.draft.world).toBeUndefined();
+  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
+  const dialog = page.getByRole('dialog', { name: '重试与变更详情', exact: true });
+  if (await dialog.isVisible()) await dialog.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+  await openStageRaw(page, 'world');
+  expect(await page.getByLabel('场外与网络模型完整原文').textContent()).toBe(raw);
+});
+
 async function expandSettlementSummary(page: Page, skipped: number) {
   await closeWorkflowSheet(page);
   const close = page.getByRole('button',{name:'收起四阶段详情',exact:true});

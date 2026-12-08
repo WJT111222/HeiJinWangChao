@@ -131,6 +131,36 @@ describe('三类候选响应的标签切分', () => {
     expect(stageResponses.getSnapshot()[0].diagnostics?.envelope).toBeUndefined();
   });
 
+  it.each(['＜thinking＞', '＜ thinking ＞', '＜ THINKING ＞', '< Thinking >', '<THINKING >'])(
+    '旧解析器不从未闭合的 %s 中提取命令示例', async opening => {
+      const raw = `${opening}以下只是命令示例：\n<命令>${JSON.stringify(worldResult([]))}</命令>`;
+      expect(commandEnvelope(raw, 'world')).toBeUndefined();
+      await expect(request('world', raw)).rejects.toMatchObject({ code: 'invalid_output' });
+    },
+  );
+
+  it('变形 thinking 标签只在闭合后允许后续正式命令', async () => {
+    const raw = `＜ THinKing ＞推演内容＜/ THinKing ＞\n<命令>${JSON.stringify(worldResult([]))}</命令>`;
+    expect(commandEnvelope(raw, 'world')?.commands).toBe(JSON.stringify(worldResult([])));
+    await expect(request('world', raw)).resolves.toMatchObject({ result: worldResult([]) });
+  });
+
+  it('三个候选阶段都不提升变形未闭合 thinking 中的命令示例', async () => {
+    for (const { stage, contacts, commands } of cases) {
+      for (const opening of ['＜ thinking ＞', '< Thinking >']) {
+        const raw = `${contacts}${opening}仅供推演：\n<命令>${commands}</命令>`;
+        expect(commandEnvelope(raw, stage === 'world' ? 'world' : undefined)).toBeUndefined();
+        await expect(request(stage, raw)).rejects.toMatchObject({ code: stage === 'world' ? 'invalid_output' : 'variable_text_syntax' });
+      }
+    }
+  });
+
+  it('代码围栏中的变形未闭合 thinking 也不提升命令示例', async () => {
+    const raw = `\`\`\`text\n＜ thinking ＞示例：\n<命令>${JSON.stringify(worldResult([]))}</命令>\n\`\`\``;
+    expect(commandEnvelope(raw, 'world')).toBeUndefined();
+    await expect(request('world', raw)).rejects.toMatchObject({ code: 'invalid_json' });
+  });
+
   it.each(cases)('$stage 未闭合 thinking 后的命令示例不结算', async ({ stage, contacts, commands }) => {
     const raw = `${contacts}<thinking>下面仅供推演：\n<命令>${commands}</命令>`;
     await expect(request(stage, raw)).rejects.toMatchObject({ code: stage === 'world' ? 'invalid_output' : 'variable_text_syntax' });
