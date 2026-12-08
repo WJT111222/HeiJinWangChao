@@ -1,6 +1,6 @@
 import { isOpenAiCompatible } from './configuration';
 import type { Protocol } from './configuration';
-import { array, record, string } from './protocols';
+import { array, nativeReasoning, record, string } from './protocols';
 
 export interface RawResponseObservation {
   text: string;
@@ -62,6 +62,13 @@ export function responseContent(value: unknown, protocol: Protocol, streaming = 
     return string(record(data.content_block).text);
   return data.type === 'content_block_delta' && record(data.delta).type === 'text_delta'
     ? string(record(data.delta).text) : '';
+}
+
+// Read raw text before native reasoning. Formal parsing is separate.
+export function responseObservationText(value: unknown, protocol: Protocol, streaming = false) {
+  const raw = responseContent(value, protocol, streaming);
+  const native = nativeReasoning(value, protocol, streaming);
+  return { raw, native };
 }
 
 /** A whitelist of shapes and public termination signals, never an arbitrary

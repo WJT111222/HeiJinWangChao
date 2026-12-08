@@ -46,7 +46,7 @@ import { rememberThinkingCapability, unsupportedThinkingParameter, blockThinking
 import { checkFinish, normalTextFinish, LeadingThink, rememberPresetSamplingRejection, rememberUnsupported, splitLeadingThink, unsupportedParameter } from './compat';
 import { isOpenAiCompatible } from './configuration';
 import type { Protocol } from './configuration';
-import { rawResponseObservation, responseContent, responseDiagnostics, mergeResponseDiagnostics } from './responseContent';
+import { rawResponseObservation, responseContent, responseDiagnostics, mergeResponseDiagnostics, responseObservationText } from './responseContent';
 import type { RawResponseObservation, ResponseDiagnostics } from './responseContent';
 import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, classifyUpstreamPayload, diagnosticSecrets, failurePhase, readFailureDiagnostic, upstreamErrorFromBody } from './failureDiagnostic';
 
@@ -521,7 +521,7 @@ export class AiClient {
           usage = usageFrom(data, protocol); observedUsage = usage;
           if (!signal.aborted) {
             if (options.onRawResponse) options.onRawResponse(rawResponseObservation(data, protocol));
-            const raw = responseContent(data, protocol), native = nativeReasoning(data, protocol);
+            const { raw, native } = responseObservationText(data, protocol);
             if (raw) options.onRawTextDelta?.(raw);
             if (native) options.onNativeReasoningDelta?.(native);
           }
