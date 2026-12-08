@@ -61,14 +61,21 @@ const settled = (page: Page) => expect(page.getByRole('region', { name: '四阶�
 
 test('World 说明和命令只有开标签时，开局仍一次结算', { tag: '@core' }, async ({ page }) => {
   await seed(page);
+  const request = page.waitForRequest(req => req.url().startsWith('https://auto-settlement.mock.invalid/') && req.postDataJSON()?.model === 'world');
   const server = await mock(page);
   server.control.world = geminiWorldResponse;
   await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
   await settled(page);
+  const { messages } = (await request).postDataJSON() as { messages: { content: string }[] };
+  const context = messages.find(message => message.content.startsWith('<GAME_CONTEXT>'))!;
+  expect(JSON.parse(context.content.split('\n')[1]).EVENT_SCHEDULE.nearby).toMatchObject({ count: 0, target: 3, events: [] });
   expect((await stored(page)).state.turnNumber).toBe(1);
   expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
   await openStageRaw(page, 'world');
   expect(await page.getByLabel('场外与网络模型完整原文').textContent()).toBe(geminiWorldResponse);
+  await page.getByLabel('场外与网络原文内容').selectOption('diagnostics');
+  const diagnostic = JSON.parse(await page.getByLabel('场外与网络安全响应诊断').inputValue());
+  expect(diagnostic.nearbyEvents).toMatchObject({ before: 0, count: 0, targetMet: false });
 });
 
 test('NPC 建档记录年龄，缺失的年龄随下一回合补齐并保留生日', { tag: '@core' }, async ({ page }) => {

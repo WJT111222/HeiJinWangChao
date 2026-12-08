@@ -70,6 +70,7 @@ export interface ResponseDiagnostics {
   jsonRepaired?: true;
   deliveryRecovery?: string[];
   storyFormatting?: Pick<import('./failureDiagnostic').FailureDiagnostic, 'recovery' | 'removedActionLines' | 'storyEnvelope'>;
+  nearbyEvents?: { before: number; count: number; targetMet: boolean; basis: 'world' | 'same_location_only' };
   worldCommandBlock?: import('./failureDiagnostic').FailureDiagnostic['worldCommandBlock'];
   envelope?: import('./failureDiagnostic').FailureDiagnostic['envelope'];
   transport?: 'json' | 'sse' | 'http';

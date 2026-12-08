@@ -66,3 +66,5 @@ World可自主更新合法场外组织现状。UpdateOrganization={commandId,typ
 私密档案资格按已登记的性别、类型和年龄处理。男性特殊NPC不得携带privateProfile。地理从属用真实存在的上级地点，例如苏黎世属于瑞士，未知时可省略 parentId。
 新建组织的relationHistory=[]。关系变化另发 RecordOrgRelation。
 结构自检：到期事项、分组、稳定引用、时窗与任务事件关联。
+
+当前世界回合先读 EVENT_SCHEDULE.nearby。结合主角位置、地点父子层级、事件地点与实际可达范围自行判断“附近”；basis=same_location_only 只是尚无当地判断时的同地点初数。判断后少于三件，尽量补足至少三件独立、正在发展的事。取材于现有人物目的、势力利益、场所、城市与时代背景或主角过去行为的后果，邻里小事与较大变故都可以。沿用 SaveEvent，优先写 locationId，无对应地点可写 locationText；用 developmentPhase 标注酝酿、发展、高潮或结束，用既有起止时间和 goalText 写明无人介入时的下一步或结局。可用 revealVia 建议直接找上主角、手机消息、小黑书、他人提起、路过看到或暂不露面。建议本身不排队、不授予角色知识。到期事项照常推进；主角离开后原区域继续后台发展。除五个必填数组外可在命令对象顶层返回 nearbyEventIds，列出结算后判断为附近的全部进行中事件 ID（包括新建）；同一主事件的多个阶段只算一件。纯过去视角沿用只读排程。

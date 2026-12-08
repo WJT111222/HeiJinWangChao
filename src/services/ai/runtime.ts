@@ -19,6 +19,7 @@ import { nativeDeliveryId } from '../../presets/settings';
 import { captureStoryWriting, canResumeWriting, type AssistantSelection } from '../../presets/library';
 import { parseSceneWithClockRepair } from './clockRepair';
 import { parsePartialWorld } from '../validation/partialOutputs';
+import { nearbyDiagnostics } from '../validation/worldOutput';
 import { worldNormalizationNotes } from '../validation/worldSceneWrites';
 import type { LegacyContinuationConsent } from '../../workflows/legacyContinuation';
 import type { StoryWriting } from '../../domain/storyWriting';
@@ -374,6 +375,8 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   if (captured.stage !== 'story' && candidateEnvelope?.commandBoundaryInferred && 'settlement' in result
     && result.settlement?.accepted === 0 && result.settlement.skipped.length)
     throw invalidCandidateEnvelope(captured.stage, responseText);
+  const nearby = nearbyDiagnostics.get(result);
+  if (nearby) diagnostics = { ...diagnostics, nearbyEvents: nearby };
   const notes = envelope ? [...storyNotes, ...envelope.notes] : scene?.notes ?? worldNormalizationNotes.get(result);
   stageResponses.update(responseId, {
     status: 'validated', normalized: JSON.stringify(result, null, 2),
@@ -387,7 +390,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     // 临时诊断单独返回；StorySchema和后续阶段永远不接收这些字段。
     storyInspection: envelope ? { planning: envelope.planning, nativeReasoning: response.nativeReasoning } : undefined,
     usage: response.usage,
-    diagnostics: diagnostics.worldCommandBlock ? { ...response.diagnostics, worldCommandBlock: diagnostics.worldCommandBlock } : response.diagnostics,
+    diagnostics: { ...response.diagnostics, ...(diagnostics.worldCommandBlock && { worldCommandBlock: diagnostics.worldCommandBlock }), ...(nearby && { nearbyEvents: nearby }) },
     modules: prompt.modules,
     ...(prompt.preset ? { preset: prompt.preset } : {}),
     baseSaveRevision: prompt.baseSaveRevision,

@@ -37,6 +37,8 @@ export const StoredWorldEventSchema = z.strictObject({
   status: EventStatusSchema,
   startAt: GameTimeSchema, estimatedEndAt: GameTimeSchema.optional(), completionCondition: z.string().optional(),
   resolvedAt: GameTimeSchema.optional(), locationId: IdSchema.optional(),
+  locationText: z.string().optional().catch(undefined), developmentPhase: z.string().optional().catch(undefined),
+  revealVia: z.string().optional().catch(undefined),
   actorRefs: z.array(ActorRefSchema), linkedTaskIds: IdsSchema,
   prerequisites: StringsSchema, blockers: StringsSchema,
   visibility: VisibilitySchema, impact: z.enum(['minor', 'significant', 'major']),
@@ -86,7 +88,7 @@ export const SceneEventCreationSchema = PlannedEventSchema.pick({
 export const SceneEventStateSchema = StoredWorldEventSchema.pick({status:true,resolvedAt:true,resolutionText:true,outcome:true,resultKnowledge:true}).extend({status:z.enum(['active','blocked','resolved','cancelled'])});
 const RetiredEventDetailSchema = StoredWorldEventSchema.pick({
   title: true, startAt: true, estimatedEndAt: true, resolvedAt: true, actorRefs: true,
-  locationId: true, visibility: true, impact: true, resolutionText: true, resultKnowledge: true, outcome: true,
+  locationId: true, locationText: true, visibility: true, impact: true, resolutionText: true, resultKnowledge: true, outcome: true,
   protagonistKnowledge: true,
 });
 export const RetiredEventSchema = z.strictObject({

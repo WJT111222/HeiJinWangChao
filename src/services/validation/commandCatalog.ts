@@ -12,6 +12,25 @@ import { isMomentCommand } from '../../domain/phoneMoments';
 import { offscreenGroups, stageCommands } from '../../domain/stageCommands';
 export const worldTypes = offscreenGroups.worldCommands;
 type CatalogStage = 'variables' | 'world';
+// SaveEvent plans and terminal records share most fields. Display their common shape once;
+// each anyOf branch still carries the original variant's extra fields and requirements.
+function eventCatalogSchema() {
+  const shapes = [...WorldEventSchema.options, StoredWorldEventSchema.extend({ status: z.enum(['resolved', 'cancelled']) })];
+  const variants = shapes.map(shape => z.toJSONSchema(shape, { target: 'draft-7', unrepresentable: 'any' }));
+  const keys = Object.keys(StoredWorldEventSchema.shape);
+  const common = new Set(keys.filter(key => variants.every(v =>
+    JSON.stringify(v.properties?.[key]) === JSON.stringify(variants[0].properties?.[key]))));
+  const required = keys.filter(key => variants.every(v => v.required?.includes(key)));
+  return {
+    type: 'object' as const, additionalProperties: false, required,
+    properties: Object.fromEntries(keys.map(key => [key, common.has(key) ? variants[0].properties![key] : {}])),
+    anyOf: variants.map(variant => ({
+      properties: Object.fromEntries(keys.filter(key => !common.has(key)).map(key => [key, variant.properties![key] ?? false])),
+      ...(variant.required?.some(key => !required.includes(key))
+        ? { required: variant.required.filter(key => !required.includes(key)) } : {}),
+    })),
+  };
+}
 const CATALOG_REF_RULE = 'schema.definitions 是只写一次的公共结构；字段写作 {"$ref":"#/definitions/名称"} 时，表示它的格式与该同名定义完全相同，按展开后的结构填写，输出中不要写 $ref。';
 const compactCatalogs = new Map<string, ReturnType<typeof compactCatalog>>();
 function compactCatalog(stage: CatalogStage, historical: boolean, allowLetters: boolean, allowMoments: boolean) {
@@ -57,8 +76,10 @@ export function inlineCommandCatalog(stage: CatalogStage, historical = true) {
           ? variableCommandSchemas[1].safeExtend({changes:variableCommandSchemas[1].shape.changes.omit({name:true,aliases:true,identity:true,addressing:true,phoneContact:true,appearedInStory:true,usualLocations:true,detailedBackground:true,habits:true,relationshipNetwork:true})})
           : option.shape.type.value === 'CreateNpc'
           ? option.extend({ npc: z.discriminatedUnion('kind', [OrdinaryNpcCreationSchema, SpecialNpcCreationSchema.omit({longTermMemories:true})]) })
-          : option.shape.type.value==='SaveEvent' ? option.extend({event:z.union([WorldEventSchema,StoredWorldEventSchema.extend({status:z.enum(['resolved','cancelled'])})])}) : option;
+          : option;
         const schema=z.toJSONSchema(modelOption, { target: 'draft-7', unrepresentable: 'any' });
+        if (option.shape.type.value === 'SaveEvent' && schema.properties)
+          schema.properties.event = eventCatalogSchema();
         if (option.shape.type.value === 'RecordNpcMemory') {
           if (schema.properties) delete schema.properties.layer;
           if (schema.required) schema.required = schema.required.filter(field => field !== 'layer');
@@ -164,6 +185,7 @@ export function inlineCommandCatalog(stage: CatalogStage, historical = true) {
             worldCommands: { type: 'array', commandTypes: worldCommands },
             taskCommands: { type: 'array', commandTypes: ['SaveTask'] },
             eventCommands: { type: 'array', commandTypes: ['SaveEvent', 'DeleteEvent'] },
+            nearbyEventIds: { type: 'array', items: { type: 'string' }, optional: true },
             ...Object.fromEntries((['visibleHooks', 'unresolved'] as const).map(field =>
               [field, z.toJSONSchema(WorldResultSchema.shape[field], { target: 'draft-7', unrepresentable: 'any' })])),
           },
