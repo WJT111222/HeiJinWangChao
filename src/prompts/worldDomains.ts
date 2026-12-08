@@ -3,16 +3,11 @@ import type { TurnDraft } from '../domain/drafts';
 import type { DomainCommand } from '../domain/commands';
 import { promptManifest } from './manifest';
 import { AiError } from '../services/ai/errors';
+import { organizationDomains } from './organizationDomains';
 
-const organizationDomains = {
-  gang: 'org_gang',
-  government: 'org_government',
-  civil: 'org_civil',
-  business: 'org_business',
-};
 export function selectWorldDomains(state: GameState, draft: TurnDraft) {
   // 共享 World 输出已覆盖四类建档；类型专属场外规则仍按现有组织选择。
-  const kinds = new Set(Object.values(state.organizations).map(org => organizationDomains[org.kind]));
+  const kinds = new Set<string>(Object.values(state.organizations).map(org => organizationDomains[org.kind]));
   if (state.playMode?.kind === 'adventure') for (const domain of Object.values(organizationDomains)) kinds.add(domain);
   const domains = [...new Set(promptManifest.modules.flatMap(module =>
     module.applicableStages.includes('world') && module.domain && (module.domain.startsWith('npc_') || kinds.has(module.domain))
