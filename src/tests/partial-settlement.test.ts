@@ -139,7 +139,7 @@ describe('隔离结构、依赖和事务', () => {
     const {state,draft}=issue194();
     const text=JSON.stringify({...worldResult(),visibleHooks:[],unresolved:[]});
     expect(await parsePartialWorld(wrap(text),state,draft)).toEqual(await parsePartialWorld(text,state,draft));
-    expect((await parsePartialWorld(`<thinking>未闭合的说明\n<命令>${text}</命令>`,state,draft)).settlement?.formatWarning).toBe(true);
+    await expect(parsePartialWorld(`<thinking>未闭合的说明\n<命令>${text}</命令>`,state,draft)).rejects.toThrow();
     expect((await parsePartialVariables(`<命令>${emotion}</命令>`,state,draft)).settlement?.formatWarning).toBe(true);
     for(const bad of [`<命令>${text}</命令><命令>${text}</命令>`,wrap(text.slice(0,-1))])
       await expect(parsePartialWorld(bad,state,draft)).rejects.toThrow();

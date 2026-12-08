@@ -1,5 +1,6 @@
-import type { StoryDiagnostic, StoryEnvelopeTreatment, StoryTag } from '../../domain/storyDiagnostics';
-import { unwrapCodeFence } from './codeFence';
+import type { EnvelopeTreatment } from '../../domain/envelopeDiagnostics';
+import type { StoryDiagnostic, StoryTag } from '../../domain/storyDiagnostics';
+import { envelopeScanner, insertEnvelopeOpen, splitTopLevelBlocks, tagMarkup } from './topLevelEnvelope';
 
 const stepHeadings = (value: string) => [...value.matchAll(/(?:^|\r?\n)[ \t]*(?:(?:#{1,6}|[-*+])[ \t]+)?(?:\*\*|__)?Step[ \t]+\d+/giu)];
 function completeStepPrefix(value: string) {
@@ -59,44 +60,16 @@ function untaggedNarrative(beforeBody: string, wrappedPlanning: boolean) {
 }
 
 const order = ['thinking', '正文', '短期记忆', '变量规划', '行动选项'] as const;
-type BlockName = typeof order[number];
-type StoryBlocks = Partial<Record<BlockName, string>>;
-
-/** Probe malformed spellings too, so a damaged reserved tag cannot disappear into prose. */
-const tagProbe = /[<＜][^<>＜＞\p{L}\p{N}]*(thinking|think|judge|正文|短期记忆|变量规划|行动选项)/giu;
-const tagShape = /^([<＜])(\s*)([/／]?)(\s*)(thinking|think|judge|正文|短期记忆|变量规划|行动选项)(\s*)([>＞])/iu;
-const quotedBy: Record<string, string> = { '“': '”', '‘': '’', '「': '」', '『': '』', '"': '"', "'": "'", '`': '`' };
-const markup = /[<＜][\s/／]*[\p{L}_][^<>＜＞]*[>＞]/u;
-type Envelope = { blocks: StoryBlocks; storyEnvelope: StoryEnvelopeTreatment[]; tailUnclosed: boolean };
+const scanStory = envelopeScanner<StoryTag>([...order, 'think', 'judge'], { reserved: ['think', 'judge'] });
+const rules = { nested: 'tag_nested', unexpected: 'tag_unexpected', order: 'tag_order' } as const;
+type Envelope = { blocks: Partial<Record<StoryTag, string>>; storyEnvelope: EnvelopeTreatment[]; tailUnclosed: boolean };
 
 export function splitStoryEnvelope(
   text: string, actions: boolean, completeTransport?: boolean, normalFinish = completeTransport === true,
 ): { envelope?: Envelope; diagnostic?: StoryDiagnostic } {
-  const treatments = new Set<StoryEnvelopeTreatment>();
-  const source = unwrapCodeFence(text);
-  if (source !== text) treatments.add('code_fence');
-  else if (/^\s*(?:`{3,}|~{3,})/u.test(text)) return {};
-
-  const end = source.trimEnd();
-  const partial = /<\/[^<>\r\n]*$/u.exec(end);
-  if (partial && (completeTransport !== true || partial[0].length <= 2)) return {};
-  const input = partial ? end.slice(0, partial.index) : source;
-  const tags: { name: BlockName; close: boolean; start: number; end: number }[] = [];
-  for (const probe of input.matchAll(tagProbe)) {
-    const start = probe.index;
-    const tag = tagShape.exec(input.slice(start));
-    if (!tag) return {};
-    const [spelling, left, beforeSlash, slash, afterSlash, rawName, beforeEnd, right] = tag;
-    const name = rawName.toLowerCase() as StoryTag;
-    const end = start + spelling.length;
-    const quoted = input[end] !== undefined && quotedBy[input[start - 1]] === input[end];
-    if (name === 'think' || name === 'judge' || quoted)
-      return { diagnostic: { storyRule: 'tag_nested', storyTag: name } };
-    if (left === '＜' || right === '＞' || slash === '／') treatments.add('fullwidth_brackets');
-    if (beforeSlash || afterSlash || beforeEnd) treatments.add('tag_whitespace');
-    if (name !== rawName) treatments.add('thinking_case');
-    tags.push({ name, close: Boolean(slash), start, end });
-  }
+  const { scan, issue } = scanStory(text, completeTransport === true);
+  if (!scan) return issue ? { diagnostic: { storyRule: rules[issue.rule], storyTag: issue.tag } } : {};
+  const { input, tags, treatments } = scan;
 
   let hasBody = tags.some(tag => tag.name === '正文' && !tag.close);
   if (!hasBody) {
@@ -112,63 +85,33 @@ export function splitStoryEnvelope(
       const recovered = untaggedNarrative(content, wrappedPlanning);
       if (!recovered && (stepHeadings(content).length || inlineBodyStart(content) === false)) return {};
 
-      // Insert a boundary for the existing splitter without modifying the raw reply.
-      tags.splice(bodyIndex, 0, { name: '正文', close: false, start, end: start + (recovered?.start ?? 0) });
+      insertEnvelopeOpen(scan, bodyIndex, start, start + (recovered?.start ?? 0));
       hasBody = true;
-      treatments.add('missing_open_tag');
       if (recovered?.hasPreface) treatments.add('untagged_preface');
     }
   }
 
-  const blocks: StoryBlocks = {};
   const prefix = input.slice(0, tags[0]?.start).trim();
   let implicitBody = prefix;
   if (hasBody && prefix) {
-    if (markup.test(prefix)) return {};
+    if (tagMarkup.test(prefix)) return {};
     treatments.add('untagged_preface');
   }
 
-  let previous = -1, tailUnclosed = false;
-  for (let i = 0; i < tags.length; i++) {
-    const open = tags[i];
-    const position = order.indexOf(open.name);
-    if (open.close) return {};
-    if (open.name === '行动选项' && !actions)
-      return { diagnostic: { storyRule: 'tag_unexpected', storyTag: open.name } };
-    if (position < previous) return { diagnostic: { storyRule: 'tag_order', storyTag: order[previous] } };
-    const candidate = tags[i + 1];
-    if (candidate?.close && candidate.name !== open.name) return {};
-    const close = candidate?.close ? tags[++i] : undefined;
-    const next = tags[i + 1];
-    const content = input.slice(open.end, close?.start ?? next?.start);
-    if (close) {
-      const gap = input.slice(close.end, next?.start).trim();
-      if (gap) {
-        if (open.name !== 'thinking' || hasBody || prefix) return {};
-        implicitBody = gap;
-      }
-    } else {
-      if (completeTransport === false) return {};
-      if (!next) {
-        if (!(completeTransport || normalFinish) || (actions && open.name !== '行动选项')) return {};
-        if (partial && !`</${open.name}>`.startsWith(partial[0])) return {};
-        tailUnclosed = true;
-      }
-      treatments.add('unclosed_blocks');
-    }
-    const existing = blocks[open.name];
-    if (existing !== undefined) {
-      if (existing.trim() !== content.trim()) return { diagnostic: { storyRule: 'tag_nested', storyTag: open.name } };
-      treatments.add('identical_blocks');
-    } else blocks[open.name] = content;
-    previous = position;
-  }
-
-  if (partial) {
-    if (!tailUnclosed) return {};
-    treatments.add('partial_closing_tag');
-  }
-  if (blocks['短期记忆'] === undefined) return {};
+  const split = splitTopLevelBlocks(scan, {
+    order, required: ['短期记忆'], disabled: actions ? undefined : '行动选项',
+    allowUnclosed: (name, atEnd) => completeTransport !== false
+      && (!atEnd || ((completeTransport || normalFinish) && (!actions || name === '行动选项'))),
+    allowGap: (name, gap) => {
+      if (name !== 'thinking' || hasBody || prefix) return false;
+      implicitBody = gap;
+      return true;
+    },
+    sameContent: (a, b) => a.trim() === b.trim(),
+  });
+  if (split.issue) return { diagnostic: { storyRule: rules[split.issue.rule], storyTag: split.issue.tag } };
+  const { blocks, tailUnclosed = false } = split;
+  if (!blocks) return {};
   if (!hasBody) {
     if (completeTransport === false || blocks['变量规划'] === undefined ||
         (blocks.thinking !== undefined && (prefix || !tags[1]?.close))) return {};

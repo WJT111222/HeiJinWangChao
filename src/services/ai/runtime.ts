@@ -1,4 +1,5 @@
 import { modelJsonOptions } from './modelJsonOptions';
+import { invalidCandidateEnvelope, recoverCandidateEnvelope } from '../validation/candidateEnvelopeRecovery';
 import { isOracleId } from '../../presets/meowssiah/versions';
 import { oracle219Id } from '../../presets/meowssiah219/definition';
 import { usesSpreset } from '../../presets/spreset/definition';
@@ -38,7 +39,7 @@ import { AiClient, interruptedTavernText } from './client';
 import type { RequestOptions } from './client';
 import { variableFailure } from '../validation/variableDiagnostics';
 import { storyFailure } from '../validation/storyDiagnostics';
-import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, diagnosticSecrets, failurePhase, reasoningTagPresence, readFailureDiagnostic, scanStoryTags } from './failureDiagnostic';
+import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, diagnosticSecrets, failurePhase, publishDiagnosticModel, reasoningTagPresence, readFailureDiagnostic, scanStoryTags } from './failureDiagnostic';
 import type { FailureDiagnostic } from './failureDiagnostic';
 import { stageResponses, safeStreamResponseText, responseLimitsFor } from './stageResponses';
 import { safeAiError } from './errors';
@@ -164,13 +165,14 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     : hint ? [...composed, {role:'user' as const, content:hint}] : composed;
   const merged = (text: string) => continuation ? mergeContinuation(continuation.partial, text) : text;
   if (options.signal?.aborted) throw new AiError('cancelled');
+  const secrets = config.channels.map(channel => vault.get(channel.id)).filter(Boolean);
+  if (presetSelection && captured.stage === 'story') secrets.push(secretFor(snapshot));
   const responseId = stageResponses.begin({ saveId: captured.state.saveId, turnId: captured.draft?.turnId, stage: captured.stage, storyRevision: captured.draft?.storyRevision, protocol: snapshot.channel.protocol, baseSaveRevision: captured.state.revision,
     draftRevision: captured.draft?.draftRevision, executionRevision: captured.draft?.executionRevision,
     stageRequestRevision: captured.stage === 'story' ? undefined : captured.draft?.stageRequestRevisions[captured.stage],
+    ...(captured.stage === 'world' ? { model: publishDiagnosticModel(snapshot.model, undefined, secrets) } : {}),
     basedOnEntityRevision: ['variables','world'].includes(captured.stage) ? captured.draft?.entities?.candidateRevision : undefined,
     basedOnVariableRevision: captured.stage === 'world' ? captured.draft?.variables?.candidateRevision : undefined }, generation);
-  const secrets = config.channels.map(channel => vault.get(channel.id)).filter(Boolean);
-  if (presetSelection && captured.stage === 'story') secrets.push(secretFor(snapshot));
   const responseLimits = responseLimitsFor(captured.stage);
   let received = '', sealed = false, truncated = false;
   let diagnostics: ResponseDiagnostics = {};
@@ -307,20 +309,22 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   stageResponses.update(responseId, { text: received, nativeReasoning: publicReasoning, diagnostics, truncated, ...display(), status: 'received' }, secrets);
   const responseText = formalText ?? merged(response.text);
   const jsonRepair = modelJsonOptions(response, () => { diagnostics = { ...diagnostics, jsonRepaired: true }; });
+  const { finishReason, terminalEvidence, readerEof, readError } = readFailureDiagnostic(response) ?? {};
+  const eofWithoutFinish = !finishReason && (terminalEvidence === 'eof' || (!terminalEvidence && readerEof));
+  const incomplete = response.outputLimited || ['length', 'output_limit', 'max_tokens', 'content_filter'].includes(finishReason ?? '') || readError || eofWithoutFinish;
+  const normalFinish = normalTextFinish(finishReason);
+  const candidateEnvelope = captured.stage !== 'story' && normalFinish && !incomplete
+    ? recoverCandidateEnvelope(responseText, captured.stage, jsonRepair) : undefined;
+  const candidateText = candidateEnvelope?.text ?? responseText;
+  if (candidateEnvelope) diagnostics = { ...diagnostics, envelope: candidateEnvelope.envelope };
   const envelope = (() => {
     if (captured.stage !== 'story') return undefined;
-    const { finishReason, terminalEvidence, readerEof, readError } = readFailureDiagnostic(response) ?? {};
-    const eofWithoutFinish = !finishReason && (terminalEvidence === 'eof' || (!terminalEvidence && readerEof));
     // false：明确截断，关闭封套恢复。true：stop 加完整 [DONE] 帧，可补末段。
     // 非 [DONE] 的正常结束也可按完整的顶层块边界恢复。既有恢复仍区分尾帧证据。
-    let completeTransport: boolean | undefined;
-    if (response.outputLimited || ['length', 'output_limit', 'max_tokens', 'content_filter'].includes(finishReason ?? '') || readError || eofWithoutFinish)
-      completeTransport = false;
-    else if (finishReason === 'stop' && terminalEvidence === 'done')
-      completeTransport = true;
+    const completeTransport = incomplete ? false : finishReason === 'stop' && terminalEvidence === 'done' ? true : undefined;
     try {
       return parseStoryEnvelope(responseText, captured.mode, captured.settings, writing?.source === 'native' ? writing.min : null,
-        completeTransport, captured.state.openingTimePending, normalTextFinish(finishReason));
+        completeTransport, captured.state.openingTimePending, normalFinish);
     }
     catch (error) {
       // Genuine missing tail/body retains the established partial/continuation path.
@@ -333,6 +337,8 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       throw error;
     }
   })();
+  if (envelope?.formatting?.storyEnvelope)
+    diagnostics = { ...diagnostics, envelope: envelope.formatting.storyEnvelope };
   const story = envelope?.story;
   if (story && envelope) {
     const basis = { turnKind: captured.mode, userInput: captured.userInput, story };
@@ -351,10 +357,23 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       envelope.notes.push('本幕事件回执未通过核验，未授予事件操作。');
     }
   }
-  const scene = captured.stage === 'variables' ? await parseSceneWithClockRepair(responseText, {
+  const scene = captured.stage === 'variables' ? await parseSceneWithClockRepair(candidateText, {
     state: captured.state, draft: captured.draft!, settings: captured.settings, snapshot, client, secrets,
     signal: options.signal, budgetAvailable: allowClockRepair, generation, originalResponseId: responseId, jsonRepair }) : undefined;
-  const result = story ?? scene?.result ?? (captured.stage === 'entities' ? await parsePartialEntities(responseText, captured.state, captured.draft!, jsonRepair) : await parsePartialWorld(responseText, captured.state, captured.draft!, captured.settings.phone?.momentsEnabled !== false, jsonRepair));
+  const result = story ?? scene?.result ?? (captured.stage === 'entities'
+    ? await parsePartialEntities(candidateText, captured.state, captured.draft!, jsonRepair)
+    : await parsePartialWorld(candidateText, captured.state, captured.draft!, captured.settings.phone?.momentsEnabled !== false, {
+      ...jsonRepair, secrets, onWorldRecovered: recovered => { diagnostics = { ...diagnostics, worldCommandBlock: { recovered } }; },
+    }));
+  if (captured.stage === 'world' && candidateEnvelope?.envelope.some(treatment =>
+    treatment === 'unclosed_blocks' || treatment === 'missing_open_tag'))
+    diagnostics = { ...diagnostics, worldCommandBlock: { recovered: 'unclosed_tag' } };
+  // An inferred boundary cannot turn a wholly rejected model batch into an
+  // intentional no-op. Fully delimited batches and accepted partial writes still
+  // use the established settlement rules.
+  if (captured.stage !== 'story' && candidateEnvelope?.commandBoundaryInferred && 'settlement' in result
+    && result.settlement?.accepted === 0 && result.settlement.skipped.length)
+    throw invalidCandidateEnvelope(captured.stage, responseText);
   const notes = envelope ? [...storyNotes, ...envelope.notes] : scene?.notes ?? worldNormalizationNotes.get(result);
   stageResponses.update(responseId, {
     status: 'validated', normalized: JSON.stringify(result, null, 2),
@@ -368,7 +387,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     // 临时诊断单独返回；StorySchema和后续阶段永远不接收这些字段。
     storyInspection: envelope ? { planning: envelope.planning, nativeReasoning: response.nativeReasoning } : undefined,
     usage: response.usage,
-    diagnostics: response.diagnostics,
+    diagnostics: diagnostics.worldCommandBlock ? { ...response.diagnostics, worldCommandBlock: diagnostics.worldCommandBlock } : response.diagnostics,
     modules: prompt.modules,
     ...(prompt.preset ? { preset: prompt.preset } : {}),
     baseSaveRevision: prompt.baseSaveRevision,
@@ -426,6 +445,9 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       : presetSelection === nativeDeliveryId ? 'native' as const : 'script' as const;
     const field = failure instanceof AiError ? failure.details?.fieldPath : path;
     if (response && failure !== response) carryFailureDiagnostic(response, failure);
+    if (diagnostics.envelope) attachFailureDiagnostic(failure, { envelope: diagnostics.envelope });
+    const worldCommandBlock = readFailureDiagnostic(failure)?.worldCommandBlock;
+    if (worldCommandBlock) diagnostics = { ...diagnostics, worldCommandBlock };
     // 提取前原文只来自 onRawTextDelta。response.text 已去掉前导思考，不能当成原文。
     const observedRaw = rawObserved && !truncated ? (addition ?? received) : undefined;
     const extracted = modelText;
@@ -453,6 +475,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       if (Object.keys(patch).length) attachFailureDiagnostic(failure, patch, requestSecrets);
       if (reasoningText) attachFailureDiagnostic(failure, { reasoningTags: reasoningTagPresence(reasoningText) }, requestSecrets);
       const formatting = readFailureDiagnostic(failure);
+      if (formatting?.envelope) diagnostics = { ...diagnostics, envelope: formatting.envelope };
       if (formatting?.recovery || formatting?.storyEnvelope || formatting?.removedActionLines !== undefined)
         diagnostics = { ...diagnostics, storyFormatting: { recovery: formatting.recovery,
           storyEnvelope: formatting.storyEnvelope, removedActionLines: formatting.removedActionLines } };

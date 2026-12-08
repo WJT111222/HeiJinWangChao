@@ -3,6 +3,7 @@ import type { JsonRepairOptions } from './jsonSyntax';
 import { effectiveSystemSceneDraft } from '../../domain/systemFlow/sceneCandidate';
 import { dollVariableResult, effectiveDollDraft } from '../../domain/systemFlow/dollCommands';
 import { diagnoseWorldSchema, missingWorldBlock, readWorldResponse } from './worldResponse';
+import type { WorldResponseOptions } from './worldResponse';
 import { checkEntityCommands, effectiveEntityCandidate } from '../../domain/entityCandidate';
 import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { CommandDataError, DataError, IdSchema } from '../../domain/common';
@@ -172,7 +173,7 @@ export function parseStoryEnvelope(
   let removedActionLines = 0;
   function fail(error: AiError): never {
     attachFailureDiagnostic(error, { ...(removedActionLines ? { removedActionLines } : {}),
-      ...(storyEnvelope.length ? { storyEnvelope } : {}), phase: 'story_validation',
+      ...(storyEnvelope.length ? { envelope: storyEnvelope, storyEnvelope } : {}), phase: 'story_validation',
       storyTags: scanStoryTags(text), parseInputChars: text.length, recovery });
     throw error;
   }
@@ -267,16 +268,20 @@ export function validateWorldCandidate(raw: unknown, state: GameState, draft: Tu
     throw worldValidationError(error);
   }
 }
-export function parseWorld(text: string, state: GameState, draft: TurnDraft, repair?: JsonRepairOptions) {
+export function parseWorld(text: string, state: GameState, draft: TurnDraft, repair?: WorldResponseOptions) {
   draft = effectiveDollDraft(state, draft);
   if (draft.variables?.validation === 'validated')
     revalidateVariables(state, draft);
   const response = readWorldResponse(text, repair);
-  if (!response) throw missingWorldBlock(worldValidationError(new AiError('invalid_json')), text);
+  if (!response) throw missingWorldBlock(worldValidationError(new AiError('invalid_json')), text, repair?.secrets);
   const { raw } = response;
   if (raw && typeof raw === 'object' && ('settlement' in raw || 'deferredEvents' in raw))
     throw new AiError('invalid_output', undefined, { worldRule: 'command_structure' });
-  try { return validateWorldCandidate(raw, state, draft); }
+  try {
+    const result = validateWorldCandidate(raw, state, draft);
+    if (response.recovered) repair?.onWorldRecovered?.(response.recovered);
+    return result;
+  }
   catch (error) { throw error instanceof AiError ? diagnoseWorldSchema(error, response) : error; }
 }
 export function revalidateWorld(state: GameState, draft: TurnDraft) {
