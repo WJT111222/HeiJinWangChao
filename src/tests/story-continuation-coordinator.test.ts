@@ -14,13 +14,15 @@ import { SaveRepository } from '../services/storage/saveRepository';
 import { TurnDraftSchema } from '../domain/drafts';
 import type { TurnDraft } from '../domain/drafts';
 
-import { TurnCoordinator } from '../workflows/turnCoordinator';
+import { TurnCoordinator, type TurnProgress } from '../workflows/turnCoordinator';
 import { StoryStage } from '../workflows/storyStage';
 import { variableReply } from './fixtures/variableReply';
+import { submission } from './fixtures/turn';
 import { worldState, worldDraft, worldResult, npcUpdate, worldNarrative } from './fixtures/world';
 
 /** 续写由玩家点按钮触发：同一次运行里的自动重试只能续写，用完次数就停，绝不悄悄改成从头生成。 */
 const head = `<thinking>本轮创作提纲：保持人物与场景连续，按行动呈现事实。</thinking><正文>${worldNarrative.slice(0, 12)}`;
+const fixtureTime = '2026-12-07T03:04:05.000Z';
 const tail = `${worldNarrative.slice(12)}</正文><短期记忆>用餐</短期记忆><变量规划>[]</变量规划>`;
 type Message = { role: string; content: string };
 
@@ -62,7 +64,7 @@ async function current() {
 }
 beforeEach(async () => {
   repo = await SaveRepository.open('continuation-coordinator', new IDBFactory());
-  await repo.create(worldState());
+  await repo.create({ ...worldState(), createdAt: fixtureTime, updatedAt: fixtureTime });
   const base = createTurnDraft('save-a', 0, 'turn-a', 'opening', '');
   draft = TurnDraftSchema.parse({ ...base, stageStatus: { ...base.stageStatus, story: 'failed' },
     failures: [{ stage: 'story', attempt: 1, storyRevision: 0, errorCode: 'output_limit', retryable: false }],
@@ -149,6 +151,50 @@ describe('前导 <think> 的截断原文', () => {
     const saved = await current();
     expect(saved.storyPartial).toEqual({ text: head, storyRevision: 0, continuations: 0, writing: expectedWriting });
     expect(JSON.stringify(saved)).not.toContain('内部推理');
+  });
+  it('锁定截断后的观察顺序、草稿恢复和正式结算', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    vi.setSystemTime(new Date(fixtureTime));
+    try {
+      await freshDraft();
+      const formalBefore = await repo.load(draft.saveId);
+      const progress: TurnProgress[] = [];
+      const stages: AiStage[] = [];
+      const transport = vi.fn<typeof fetch>(async (_url, init) => {
+        const stage = JSON.parse(String(init?.body)).model as AiStage;
+        stages.push(stage);
+        if (stages.length === 1) return sse(['<think>本轮兼容推理</think>\n', head], 'length');
+        return reply(stage, tail);
+      });
+      const coordinator = runner(transport);
+      const input = { ...setup(), onProgress: (entry: TurnProgress) => { progress.push(structuredClone(entry)); } };
+      await expect(coordinator.generate({ ...input, draft })).rejects.toMatchObject({ code: 'output_limit' });
+      const interrupted = await current();
+      expect(interrupted.story).toBeUndefined();
+      expect(interrupted.storyPartial?.text).toBe(head);
+      expect(await repo.load(draft.saveId)).toEqual(formalBefore);
+      expect(transport).toHaveBeenCalledTimes(1);
+
+      const resumed = await coordinator.generate({ ...input, draft: interrupted });
+      expect(resumed).toMatchObject({ status: 'complete', draft: { story: { narrative: worldNarrative } } });
+      expect(resumed.draft).toEqual(await current());
+      expect(resumed.draft.storyPartial).toBeUndefined();
+      expect(await repo.load(draft.saveId)).toEqual(formalBefore);
+      expect(stages).toEqual(['story', 'story', 'variables', 'world']);
+      expect(transport).toHaveBeenCalledTimes(4);
+
+      const committed = await repo.commitTurn(submission(resumed.draft, ''));
+      expect(committed.state).toEqual(await repo.load(draft.saveId));
+      expect(committed.state.revision).toBeGreaterThan(formalBefore.revision);
+      expect(JSON.stringify(committed.state)).not.toContain('本轮兼容推理');
+      expect({ progress, stages, interrupted: {
+        storyPartial: interrupted.storyPartial, stageStatus: interrupted.stageStatus, failures: interrupted.failures,
+      }, resumed: {
+        status: resumed.status, skipped: resumed.skipped, stageStatus: resumed.draft.stageStatus, story: resumed.draft.story,
+      }, journal: committed.state.journal, revision: committed.state.revision }).toMatchSnapshot();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('<think> 还没闭合就截断：没有正文可保存', async () => {
     await freshDraft();
