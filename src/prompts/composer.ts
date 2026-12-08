@@ -1,3 +1,4 @@
+import { storyPacing } from './storyPacing';
 import { adventureText } from './adventureText';
 import { commentEntry } from '../presets/meowssiah/config';
 import { isOracleId } from '../presets/meowssiah/versions';
@@ -96,6 +97,7 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
   )
     throw new AiError('configuration');
   const context = contextFor(input);
+  if (input.stage === 'story' && !selection) Object.assign(context, storyPacing(input.state));
   const clock =
     typeof context.worldClock === 'string' ? context.worldClock : input.state.openingTimePending
       ? input.stage === 'variables' || input.stage === 'world' ? openingTimeSelection(input.state, input.draft!, input.stage === 'variables' ? [] : undefined)?.endAt : undefined

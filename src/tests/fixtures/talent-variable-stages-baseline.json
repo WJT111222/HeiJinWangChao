@@ -4,16 +4,16 @@
     {
       "stage": "story",
       "mode": "opening",
-      "messages": "13471026b43779675e99fa34b6e600d4568415c29b65ee3b11de505988ec0804",
-      "context": "0916259b70b4630f0f2b1242fa72c12f3c84721e0096e6a227af29774148d2b8",
-      "modules": "559590c7b1dfcff528785e116e8b16935c4c6459c83872146f5a7f527960cdec"
+      "messages": "9645bda07123d2b79e271fd4727da22b97b20fd86fe598d738a9b5f8d6d79429",
+      "context": "28297264752a49a97b5c2be9557b9fda5d181325f2802b7480693ec75de7ce28",
+      "modules": "198ff9102ab3a273e34804ed45acaf79a595d1a5291824e5e4f82640d6ec2146"
     },
     {
       "stage": "story",
       "mode": "regular",
-      "messages": "0469d82acc49b04797aa301a4754a7b1595e0313705ded54a64c4a143d45b479",
-      "context": "ab086c646bc920d63d7cf2787fdbca1b5447c03f648717135d7c2510c3373429",
-      "modules": "14b2e50d6cc2dd29524216a7c449765589d151bf340865b99db3cf8bd8f20933"
+      "messages": "1bc7339ce75cbbaaf002a955cfea6f7b757973d839a21704cfad31dee9799989",
+      "context": "d06dec6c03bc0c6ce56d1c131b482db45c220613184d19b624e64f622b1b9785",
+      "modules": "3b03068cbd4624f8a001e677e5d978ea99609c189c46a411eb2adc3d2fa9f8a2"
     },
     {
       "stage": "entities",

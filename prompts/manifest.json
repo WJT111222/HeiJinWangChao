@@ -2376,7 +2376,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 3695,
+      "characters": 3843,
       "version": "0.5.6-story-tags",
       "messageRole": "system",
       "activation": "always",
@@ -2386,7 +2386,7 @@
       "orderGroup": "planning",
       "reorderable": false,
       "category": "planning",
-      "contentSha256": "9c6545ac3506b60e1b071d15f35950eb489d0d7ac491153458a0824ac0c81450",
+      "contentSha256": "0fff9a74891a4d79e6c037ac93f222045cee261bf9cb32ee96d7df5c577d151c",
       "placeholders": []
     },
     {
@@ -2402,7 +2402,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 5856,
+      "characters": 6225,
       "version": "0.5.6-story-tags",
       "messageRole": "system",
       "activation": "always",
@@ -2412,7 +2412,7 @@
       "orderGroup": "planning",
       "reorderable": false,
       "category": "planning",
-      "contentSha256": "dfe2b328600e3d630a1ab93d1c826ec04ef1fbd3b6ed173a192f0d3dbc8465c5",
+      "contentSha256": "ebe215c63338fe7c35c7fc5cda2378b0140fa4860c9baa49e3dc6e042bb9a2b8",
       "placeholders": []
     },
     {

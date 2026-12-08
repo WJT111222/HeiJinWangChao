@@ -1857,6 +1857,10 @@
         "baseCommit": "07d473d5165dfc8154dd66c58e98cb1030975bbe",
         "notes": "Step 7 新增第 4 条「文风预检」（开局无前文，不含跨回合回看）；其余原文与历次适配不变。",
         "sha256": "9c6545ac3506b60e1b071d15f35950eb489d0d7ac491153458a0824ac0c81450"
+      },
+      "nativeStoryPacing": {
+        "notes": "王朝原生正文按近期亲历和附近事件安排露面、休整与场景节奏。",
+        "sha256": "0fff9a74891a4d79e6c037ac93f222045cee261bf9cb32ee96d7df5c577d151c"
       }
     },
     "planning/regular.md": {
@@ -1878,6 +1882,10 @@
         "baseCommit": "07d473d5165dfc8154dd66c58e98cb1030975bbe",
         "notes": "Step 14 新增第 4 条「文风预检」：动笔前确定具体细节、回避前几回合已用表达、人物说话方式与句子节奏；规划只写准备怎么写，不抄写套话清单。其余原文与历次适配不变。",
         "sha256": "dfe2b328600e3d630a1ab93d1c826ec04ef1fbd3b6ed173a192f0d3dbc8465c5"
+      },
+      "nativeStoryPacing": {
+        "notes": "王朝原生正文按近期亲历和附近事件安排露面、休整与场景节奏。",
+        "sha256": "ebe215c63338fe7c35c7fc5cda2378b0140fa4860c9baa49e3dc6e042bb9a2b8"
       }
     },
     "variableGroups/org_gang/init_world.md": {
