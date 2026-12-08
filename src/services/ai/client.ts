@@ -146,8 +146,19 @@ async function operation<T>(
     clock.marks.totalTimeoutSeconds = limits.total;
     clock.onProgress = () => {
       clearTimeout(idleTimer);
-      const wait = clock.idleKind() === 'preparation' ? preparationSeconds(options.timeoutSeconds ?? 120) : limits.idle;
-      idleTimer = setTimeout(() => expire(clock.idleKind()), wait * 1000);
+      const idleMs = (clock.idleKind() === 'preparation' ? preparationSeconds(options.timeoutSeconds ?? 120) : limits.idle) * 1000;
+      // Give the SSE reader its full quiet window before the idle watchdog can expire.
+      const quietTailWait = () => {
+        const deadline = clock.quietTailDeadline();
+        return deadline === undefined ? 0 : deadline + idleMs - performance.now();
+      };
+      const checkIdle = () => {
+        // Incoming bytes may have moved the reader's deadline without producing a new output.
+        const remaining = quietTailWait();
+        if (remaining > 0) idleTimer = setTimeout(checkIdle, remaining);
+        else expire(clock.idleKind());
+      };
+      idleTimer = setTimeout(checkIdle, Math.max(idleMs, quietTailWait()));
     };
     clock.onProgress();
   }
