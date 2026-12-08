@@ -1,0 +1,1747 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`World 人物越权定位保留原 worldCommands 索引 1`] = `
+{
+  "error": {
+    "code": "permission",
+    "details": {
+      "commandIndex": 1,
+      "commandType": "UpdateNpc",
+      "fieldPath": "worldCommands.1.changes.onScene",
+      "worldRule": "actor_permission",
+    },
+    "log": {
+      "code": "permission",
+      "commandIndex": 2,
+      "commandType": "UpdateNpc",
+      "fieldPath": "worldCommands.1.changes.onScene",
+      "id": 1,
+      "kind": "failed",
+      "message": "候选超出本阶段允许的命令或对象范围。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "actor_permission",
+    },
+    "message": "候选超出本阶段允许的命令或对象范围。 字段：worldCommands.1.changes.onScene（UpdateNpc，第2条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`业务结案时间先于终态字段排序 1`] = `
+{
+  "error": {
+    "code": "time_data",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.resolvedAt",
+      "worldRule": "event_time",
+    },
+    "log": {
+      "code": "time_data",
+      "commandIndex": 1,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.resolvedAt",
+      "id": 1,
+      "kind": "failed",
+      "message": "候选日期无效、时间倒退或结构化时钟发生冲突，候选未保存。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "event_time",
+    },
+    "message": "候选日期无效、时间倒退或结构化时钟发生冲突，候选未保存。 字段：eventCommands.0.event.resolvedAt（SaveEvent，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`事件场景冲突沿用写入字段顺序，保留场景字段时可推进其余字段 1`] = `
+{
+  "error": {
+    "code": "permission",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.status",
+      "worldRule": "actor_permission",
+    },
+    "log": {
+      "code": "permission",
+      "commandIndex": 1,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.status",
+      "id": 1,
+      "kind": "failed",
+      "message": "候选超出本阶段允许的命令或对象范围。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "actor_permission",
+    },
+    "message": "候选超出本阶段允许的命令或对象范围。 字段：eventCommands.0.event.status（SaveEvent，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`事件场景冲突沿用写入字段顺序，保留场景字段时可推进其余字段 2`] = `
+{
+  "nearby": {
+    "basis": "same_location_only",
+    "before": 1,
+    "count": 1,
+    "targetMet": false,
+  },
+  "notes": undefined,
+  "result": {
+    "eventCommands": [
+      {
+        "commandId": "diagnostic:scene-event",
+        "event": {
+          "actorRefs": [
+            {
+              "id": "npc-a",
+              "kind": "npc",
+            },
+          ],
+          "backgroundText": "既有预约安排",
+          "blockers": [
+            "现场记录",
+          ],
+          "estimatedEndAt": "2026-10-18T09:00:00+08:00",
+          "goalText": "继续推进另一项工作",
+          "id": "scene-event",
+          "impact": "major",
+          "linkedTaskIds": [],
+          "locationId": "chongqing",
+          "prerequisites": [],
+          "sourceTurnIds": [
+            "turn-a",
+          ],
+          "startAt": "2026-10-18T08:00:00+08:00",
+          "status": "active",
+          "title": "scene-event",
+          "visibility": "hidden",
+        },
+        "evidence": "合成事件字段",
+        "type": "SaveEvent",
+      },
+    ],
+    "taskCommands": [],
+    "unresolved": [
+      "财务与物品经营变化尚无场外授权命令，不结算。",
+    ],
+    "visibleHooks": [
+      {
+        "revealAfter": "2026-10-18T08:00:00+08:00",
+        "text": "内部候选线索：诊室整理完毕",
+      },
+    ],
+    "worldCommands": [],
+  },
+}
+`;
+
+exports[`任务场景冲突沿用字段枚举顺序，重述场景写入并更新其余字段可接受 1`] = `
+{
+  "error": {
+    "code": "permission",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.status",
+      "worldRule": "actor_permission",
+    },
+    "log": {
+      "code": "permission",
+      "commandIndex": 1,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.status",
+      "id": 1,
+      "kind": "failed",
+      "message": "候选超出本阶段允许的命令或对象范围。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "actor_permission",
+    },
+    "message": "候选超出本阶段允许的命令或对象范围。 字段：taskCommands.0.task.status（SaveTask，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`任务场景冲突沿用字段枚举顺序，重述场景写入并更新其余字段可接受 2`] = `
+{
+  "nearby": {
+    "basis": "same_location_only",
+    "before": 0,
+    "count": 0,
+    "targetMet": false,
+  },
+  "notes": undefined,
+  "result": {
+    "eventCommands": [],
+    "taskCommands": [
+      {
+        "commandId": "diagnostic:scene-task",
+        "evidence": "合成任务字段",
+        "task": {
+          "actorRef": {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+          "blockers": [
+            "现场记录",
+          ],
+          "dueAt": "2026-10-18T09:00:00+08:00",
+          "goal": "参加预约",
+          "id": "scene-task",
+          "prerequisites": [],
+          "startAt": "2026-10-18T08:00:00+08:00",
+          "status": "blocked",
+        },
+        "type": "SaveTask",
+      },
+    ],
+    "unresolved": [
+      "财务与物品经营变化尚无场外授权命令，不结算。",
+    ],
+    "visibleHooks": [
+      {
+        "revealAfter": "2026-10-18T08:00:00+08:00",
+        "text": "内部候选线索：诊室整理完毕",
+      },
+    ],
+    "worldCommands": [],
+  },
+}
+`;
+
+exports[`任务字段缺失与显式 undefined、嵌套字段插入顺序保持原指纹等价 1`] = `
+{
+  "nearby": {
+    "basis": "same_location_only",
+    "before": 0,
+    "count": 0,
+    "targetMet": false,
+  },
+  "notes": undefined,
+  "result": {
+    "eventCommands": [],
+    "taskCommands": [
+      {
+        "commandId": "diagnostic:task-fields",
+        "evidence": "合成任务字段",
+        "task": {
+          "actorRef": {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+          "blockers": [],
+          "dueAt": "2026-10-18T08:00:00+08:00",
+          "goal": "参加预约",
+          "id": "task-fields",
+          "locationId": undefined,
+          "prerequisites": [],
+          "resolution": {
+            "at": "2026-10-18T08:00:00+08:00",
+            "outcome": "success",
+            "reason": "留下记录",
+            "result": "任务已经结束",
+            "sourceTurnId": "turn-a",
+          },
+          "startAt": "2026-10-18T08:00:00+08:00",
+          "status": "completed",
+        },
+        "type": "SaveTask",
+      },
+    ],
+    "unresolved": [
+      "财务与物品经营变化尚无场外授权命令，不结算。",
+    ],
+    "visibleHooks": [
+      {
+        "revealAfter": "2026-10-18T08:00:00+08:00",
+        "text": "内部候选线索：诊室整理完毕",
+      },
+    ],
+    "worldCommands": [],
+  },
+}
+`;
+
+exports[`依赖优先处理后置事件，过滤历史复述后仍返回原始组内及全局索引 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 4,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.2.event.title",
+      "worldRule": "event_transition",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 5,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.2.event.title",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "event_transition",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：eventCommands.2.event.title（SaveEvent，第5条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`删除事件可选字段 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.locationText",
+      "worldRule": "event_transition",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 1,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.locationText",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "event_transition",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：eventCommands.0.event.locationText（SaveEvent，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`删除任务可选字段 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.dueAt",
+      "worldRule": "task_state",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 1,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.dueAt",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "task_state",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：taskCommands.0.task.dueAt（SaveTask，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`单个任务字段 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.blockers",
+      "worldRule": "task_state",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 1,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.blockers",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "task_state",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：taskCommands.0.task.blockers（SaveTask，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`单个终态事件字段 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.title",
+      "worldRule": "event_transition",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 1,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.title",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "event_transition",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：eventCommands.0.event.title（SaveEvent，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`原始批次重复任务标识先于人物权限及终态错误 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 2,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.1.task.id",
+      "worldRule": "command_structure",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 3,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.1.task.id",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "command_structure",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：taskCommands.1.task.id（SaveTask，第3条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`原行动者保护先于身份和终态变化 1`] = `
+{
+  "error": {
+    "code": "permission",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.actorRef",
+      "worldRule": "actor_permission",
+    },
+    "log": {
+      "code": "permission",
+      "commandIndex": 1,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.actorRef",
+      "id": 1,
+      "kind": "failed",
+      "message": "候选超出本阶段允许的命令或对象范围。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "actor_permission",
+    },
+    "message": "候选超出本阶段允许的命令或对象范围。 字段：taskCommands.0.task.actorRef（SaveTask，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`同时存在任务及事件错误时，保留前一合法任务后的原始任务索引 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 2,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.1.task.blockers",
+      "worldRule": "task_state",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 3,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.1.task.blockers",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "task_state",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：taskCommands.1.task.blockers（SaveTask，第3条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`多个任务字段按名称排序 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.blockers",
+      "worldRule": "task_state",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 1,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.blockers",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "task_state",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：taskCommands.0.task.blockers（SaveTask，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`多个终态事件字段按名称排序 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.backgroundText",
+      "worldRule": "event_transition",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 1,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.backgroundText",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "event_transition",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：eventCommands.0.event.backgroundText（SaveEvent，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`新增任务可选字段 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.locationId",
+      "worldRule": "task_state",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 1,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.locationId",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "task_state",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：taskCommands.0.task.locationId（SaveTask，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`未列入白名单的事件新增字段 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.field",
+      "worldRule": "event_transition",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 1,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.field",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "event_transition",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：eventCommands.0.event.field（SaveEvent，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`本轮现场结案的子阶段无差异时回退 event 路径，冲突时场景权限先于终态保护 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event",
+      "worldRule": "event_transition",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 1,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "event_transition",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：eventCommands.0.event（SaveEvent，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`本轮现场结案的子阶段无差异时回退 event 路径，冲突时场景权限先于终态保护 2`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.blockers",
+      "worldRule": "event_transition",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 1,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.blockers",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "event_transition",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：eventCommands.0.event.blockers（SaveEvent，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`本轮现场结案的子阶段无差异时回退 event 路径，冲突时场景权限先于终态保护 3`] = `
+{
+  "error": {
+    "code": "permission",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.status",
+      "worldRule": "actor_permission",
+    },
+    "log": {
+      "code": "permission",
+      "commandIndex": 1,
+      "commandType": "SaveEvent",
+      "fieldPath": "eventCommands.0.event.status",
+      "id": 1,
+      "kind": "failed",
+      "message": "候选超出本阶段允许的命令或对象范围。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "actor_permission",
+    },
+    "message": "候选超出本阶段允许的命令或对象范围。 字段：eventCommands.0.event.status（SaveEvent，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`正式终态事件换字段插入顺序仍按原样复述过滤 1`] = `
+{
+  "nearby": {
+    "basis": "same_location_only",
+    "before": 0,
+    "count": 0,
+    "targetMet": false,
+  },
+  "notes": [
+    "eventCommands.0（SaveEvent）与已正式结案的事件完全相同，未重复写入。",
+  ],
+  "result": {
+    "eventCommands": [],
+    "taskCommands": [],
+    "unresolved": [
+      "财务与物品经营变化尚无场外授权命令，不结算。",
+    ],
+    "visibleHooks": [
+      {
+        "revealAfter": "2026-10-18T08:00:00+08:00",
+        "text": "内部候选线索：诊室整理完毕",
+      },
+    ],
+    "worldCommands": [],
+  },
+}
+`;
+
+exports[`目标身份校验先于按名排序的终态变化 1`] = `
+{
+  "error": {
+    "code": "invalid_output",
+    "details": {
+      "commandIndex": 0,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.goal",
+      "worldRule": "task_immutable",
+    },
+    "log": {
+      "code": "invalid_output",
+      "commandIndex": 1,
+      "commandType": "SaveTask",
+      "fieldPath": "taskCommands.0.task.goal",
+      "id": 1,
+      "kind": "failed",
+      "message": "模型输出未通过结构或状态校验，候选未被接受。",
+      "stage": "world",
+      "timestamp": "2026-10-18T00:30:00.000Z",
+      "worldRule": "task_immutable",
+    },
+    "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：taskCommands.0.task.goal（SaveTask，第1条）。",
+    "status": undefined,
+  },
+}
+`;
+
+exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回的完整结果 1`] = `
+{
+  "candidate": {
+    "basedOnEntityRevision": undefined,
+    "basedOnVariableRevision": 1,
+    "candidateRevision": 1,
+    "requestRevision": 1,
+    "result": {
+      "deferredEvents": [
+        "deferred-event",
+      ],
+      "eventCommands": [
+        {
+          "commandId": "diagnostic:active-event",
+          "event": {
+            "actorRefs": [
+              {
+                "id": "npc-a",
+                "kind": "npc",
+              },
+            ],
+            "backgroundText": "既有预约安排",
+            "blockers": [
+              "合法推进事件",
+            ],
+            "estimatedEndAt": "2026-10-18T09:00:00+08:00",
+            "goalText": "完成预约事项",
+            "id": "active-event",
+            "impact": "major",
+            "linkedTaskIds": [],
+            "locationId": "chongqing",
+            "prerequisites": [],
+            "sourceTurnIds": [
+              "previous-diagnostic-turn",
+              "turn-a",
+            ],
+            "startAt": "2026-10-18T08:00:00+08:00",
+            "status": "active",
+            "title": "active-event",
+            "visibility": "hidden",
+          },
+          "evidence": "合成事件字段",
+          "type": "SaveEvent",
+        },
+      ],
+      "nearbyEventIds": [
+        "deferred-event",
+        "active-event",
+      ],
+      "settlement": {
+        "accepted": 3,
+        "skipped": [
+          {
+            "category": "task",
+            "commandIndex": 1,
+            "group": "taskCommands",
+            "groupIndex": 0,
+            "reason": "constraint",
+          },
+          {
+            "category": "event",
+            "commandIndex": 4,
+            "group": "eventCommands",
+            "groupIndex": 1,
+            "reason": "constraint",
+          },
+        ],
+      },
+      "taskCommands": [
+        {
+          "commandId": "diagnostic:active-task",
+          "evidence": "合成任务字段",
+          "task": {
+            "actorRef": {
+              "id": "npc-a",
+              "kind": "npc",
+            },
+            "blockers": [
+              "合法推进任务",
+            ],
+            "dueAt": "2026-10-18T08:00:00+08:00",
+            "goal": "参加预约",
+            "id": "active-task",
+            "prerequisites": [],
+            "startAt": "2026-10-18T08:00:00+08:00",
+            "status": "active",
+          },
+          "type": "SaveTask",
+        },
+      ],
+      "unresolved": [
+        "财务与物品经营变化尚无场外授权命令，不结算。",
+      ],
+      "visibleHooks": [
+        {
+          "revealAfter": "2026-10-18T08:00:00+08:00",
+          "text": "内部候选线索：诊室整理完毕",
+        },
+      ],
+      "worldCommands": [
+        {
+          "changes": {
+            "healthText": "稍感疲倦",
+          },
+          "commandId": "offscreen",
+          "evidence": "{"version":1,"kind":"derived","at":"2026-10-18T08:05:00+08:00","sources":["goal:npc-a:0"],"fact":"同事整理了诊室。","rationale":"值班空档内按自身工作目标整理诊室，无关键阻碍。"}",
+          "expectedRevision": 1,
+          "npcId": "npc-a",
+          "type": "UpdateNpc",
+        },
+      ],
+    },
+    "storyRevision": 1,
+    "validation": "validated",
+  },
+  "direct": {
+    "error": {
+      "code": "invalid_output",
+      "details": {
+        "commandIndex": 1,
+        "commandType": "SaveTask",
+        "fieldPath": "taskCommands.0.task.blockers",
+        "worldRule": "task_state",
+      },
+      "log": {
+        "code": "invalid_output",
+        "commandIndex": 2,
+        "commandType": "SaveTask",
+        "fieldPath": "taskCommands.0.task.blockers",
+        "id": 1,
+        "kind": "failed",
+        "message": "模型输出未通过结构或状态校验，候选未被接受。",
+        "stage": "world",
+        "timestamp": "2026-10-18T00:30:00.000Z",
+        "worldRule": "task_state",
+      },
+      "message": "模型输出未通过结构或状态校验，候选未被接受。 字段：taskCommands.0.task.blockers（SaveTask，第2条）。",
+      "status": undefined,
+    },
+  },
+  "formalAfter": {
+    "appliedCommands": [
+      {
+        "commandId": "clock",
+        "fingerprint": "{"commandId":"clock","evidence":"经过十分钟，主角完成用餐。","type":"SetWorldClock","worldClock":"2026-10-18T08:10:00+08:00"}",
+        "turnId": "turn-a",
+      },
+      {
+        "commandId": "meal",
+        "fingerprint": "{"account":"cash","amount":3000,"commandId":"meal","evidence":"主角已经用现金支付30元吃饭。","purpose":"用餐","type":"SpendFunds"}",
+        "turnId": "turn-a",
+      },
+      {
+        "commandId": "offscreen",
+        "fingerprint": "{"changes":{"healthText":"稍感疲倦"},"commandId":"offscreen","evidence":"{\\"version\\":1,\\"kind\\":\\"derived\\",\\"at\\":\\"2026-10-18T08:05:00+08:00\\",\\"sources\\":[\\"goal:npc-a:0\\"],\\"fact\\":\\"同事整理了诊室。\\",\\"rationale\\":\\"值班空档内按自身工作目标整理诊室，无关键阻碍。\\"}","expectedRevision":1,"npcId":"npc-a","type":"UpdateNpc"}",
+        "turnId": "turn-a",
+      },
+      {
+        "commandId": "diagnostic:active-task",
+        "fingerprint": "{"commandId":"diagnostic:active-task","evidence":"合成任务字段","task":{"actorRef":{"id":"npc-a","kind":"npc"},"blockers":["合法推进任务"],"dueAt":"2026-10-18T08:00:00+08:00","goal":"参加预约","id":"active-task","prerequisites":[],"startAt":"2026-10-18T08:00:00+08:00","status":"active"},"type":"SaveTask"}",
+        "turnId": "turn-a",
+      },
+      {
+        "commandId": "diagnostic:active-event",
+        "fingerprint": "{"commandId":"diagnostic:active-event","event":{"actorRefs":[{"id":"npc-a","kind":"npc"}],"backgroundText":"既有预约安排","blockers":["合法推进事件"],"estimatedEndAt":"2026-10-18T09:00:00+08:00","goalText":"完成预约事项","id":"active-event","impact":"major","linkedTaskIds":[],"locationId":"chongqing","prerequisites":[],"sourceTurnIds":["previous-diagnostic-turn","turn-a"],"startAt":"2026-10-18T08:00:00+08:00","status":"active","title":"active-event","visibility":"hidden"},"evidence":"合成事件字段","type":"SaveEvent"}",
+        "turnId": "turn-a",
+      },
+    ],
+    "contactNpcIds": [],
+    "createdAt": "2026-10-18T00:30:00.000Z",
+    "economy": {
+      "cash": 7000,
+      "debts": {},
+      "incomes": {},
+      "onlineBalance": 20000,
+      "otherAssets": {},
+      "properties": {},
+      "vehicles": {},
+    },
+    "environmentText": "",
+    "events": {
+      "active-event": {
+        "actorRefs": [
+          {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+        ],
+        "backgroundText": "既有预约安排",
+        "blockers": [
+          "合法推进事件",
+        ],
+        "estimatedEndAt": "2026-10-18T09:00:00+08:00",
+        "goalText": "完成预约事项",
+        "id": "active-event",
+        "impact": "major",
+        "linkedTaskIds": [],
+        "locationId": "chongqing",
+        "prerequisites": [],
+        "sourceTurnIds": [
+          "previous-diagnostic-turn",
+          "turn-a",
+        ],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "active",
+        "title": "active-event",
+        "visibility": "hidden",
+      },
+      "deferred-event": {
+        "actorRefs": [
+          {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+        ],
+        "backgroundText": "既有预约安排",
+        "blockers": [],
+        "estimatedEndAt": "2026-10-18T08:05:00+08:00",
+        "goalText": "完成预约事项",
+        "id": "deferred-event",
+        "impact": "major",
+        "linkedTaskIds": [],
+        "locationId": "chongqing",
+        "prerequisites": [],
+        "sourceTurnIds": [
+          "previous-diagnostic-turn",
+        ],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "active",
+        "title": "deferred-event",
+        "visibility": "hidden",
+      },
+      "event-fields": {
+        "actorRefs": [
+          {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+        ],
+        "backgroundText": "既有预约安排",
+        "blockers": [],
+        "estimatedEndAt": "2026-10-18T08:00:00+08:00",
+        "goalText": "完成预约事项",
+        "id": "event-fields",
+        "impact": "major",
+        "linkedTaskIds": [],
+        "locationText": "原登记地点",
+        "outcome": "success",
+        "prerequisites": [],
+        "resolutionText": "事件已经结束",
+        "resolvedAt": "2026-10-18T08:00:00+08:00",
+        "sourceTurnIds": [
+          "previous-diagnostic-turn",
+        ],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "resolved",
+        "title": "预约",
+        "visibility": "hidden",
+      },
+      "historical-echo": {
+        "actorRefs": [
+          {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+        ],
+        "backgroundText": "既有预约安排",
+        "blockers": [],
+        "estimatedEndAt": "2026-10-18T08:00:00+08:00",
+        "goalText": "完成预约事项",
+        "id": "historical-echo",
+        "impact": "major",
+        "linkedTaskIds": [],
+        "locationText": "原登记地点",
+        "outcome": "success",
+        "prerequisites": [],
+        "resolutionText": "事件已经结束",
+        "resolvedAt": "2026-10-18T08:00:00+08:00",
+        "sourceTurnIds": [
+          "previous-diagnostic-turn",
+        ],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "resolved",
+        "title": "预约",
+        "visibility": "hidden",
+      },
+    },
+    "initialCompanionId": undefined,
+    "items": {},
+    "journal": [
+      {
+        "relatedActorRefs": [],
+        "revision": 1,
+        "story": {
+          "narrative": "开始整理。",
+          "summary": "已开始。",
+          "turnKind": "opening",
+          "variableGuide": [],
+        },
+        "turnId": "previous-diagnostic-turn",
+      },
+      {
+        "relatedActorRefs": [],
+        "revision": 2,
+        "scene": {
+          "locationId": "chongqing",
+          "worldClock": "2026-10-18T08:00:00+08:00",
+        },
+        "settlement": {
+          "deferred": 1,
+          "entities": undefined,
+          "variables": undefined,
+          "world": {
+            "accepted": 3,
+            "skipped": [
+              {
+                "category": "task",
+                "commandIndex": 1,
+                "group": "taskCommands",
+                "groupIndex": 0,
+                "reason": "constraint",
+              },
+              {
+                "category": "event",
+                "commandIndex": 4,
+                "group": "eventCommands",
+                "groupIndex": 1,
+                "reason": "constraint",
+              },
+            ],
+          },
+        },
+        "story": {
+          "narrative": "经过十分钟，主角完成用餐。主角已经用现金支付30元吃饭。",
+          "summary": "用餐",
+          "turnKind": "regular",
+          "variableGuide": [],
+        },
+        "turnId": "turn-a",
+      },
+    ],
+    "locations": {
+      "chongqing": {
+        "id": "chongqing",
+        "name": "重庆",
+      },
+    },
+    "memories": {
+      "immediateWindowSize": 10,
+      "long": [],
+      "medium": [],
+      "npcSummaries": {},
+      "short": [
+        {
+          "affectedEntityRefs": [],
+          "createdAtGameTime": "2026-10-18T08:10:00+08:00",
+          "id": "turn-a",
+          "sourceTurnIds": [
+            "turn-a",
+          ],
+          "text": "用餐",
+          "visibility": "player_known",
+        },
+      ],
+    },
+    "nearbyAssessment": {
+      "eventIds": [
+        "deferred-event",
+        "active-event",
+      ],
+      "locationId": "chongqing",
+    },
+    "npc": {
+      "npc-a": {
+        "activeGoals": [
+          "整理诊室",
+        ],
+        "affinity": 30,
+        "aliases": [],
+        "detailedBackground": "值班医师",
+        "habits": [],
+        "healthText": "稍感疲倦",
+        "id": "npc-a",
+        "identityKey": "identity-npc-a",
+        "kind": "special",
+        "knownInformation": [],
+        "locationId": "chongqing",
+        "longTermMemories": [],
+        "memories": [],
+        "name": "同事",
+        "offscreenTaskIds": [],
+        "onScene": false,
+        "relationshipText": "工作中相互信任",
+        "skills": [],
+      },
+      "scene": {
+        "affinity": 30,
+        "aliases": [],
+        "id": "scene",
+        "identityKey": "identity-scene",
+        "kind": "ordinary",
+        "knownInformation": [],
+        "locationId": "chongqing",
+        "memories": [],
+        "name": "现场人物",
+        "onScene": true,
+        "relationshipText": "工作中相互信任",
+        "skills": [],
+      },
+    },
+    "openingCityId": null,
+    "organizations": {},
+    "phone": {
+      "scheduled": [],
+      "threads": {},
+      "topics": [],
+      "version": 1,
+    },
+    "protagonist": {
+      "age": 30,
+      "appearance": "",
+      "background": "自由背景",
+      "currentWear": {
+        "accessoryItemIds": [],
+      },
+      "emotionText": "平静",
+      "gender": "男",
+      "healthText": "健康",
+      "id": "hero",
+      "locationId": "chongqing",
+      "name": "林舟",
+      "personality": "",
+      "profession": "教师",
+      "skills": [
+        "教学",
+      ],
+    },
+    "retiredEvents": {},
+    "revision": 2,
+    "saveId": "save-a",
+    "schemaVersion": 14,
+    "tasks": {
+      "active-task": {
+        "actorRef": {
+          "id": "npc-a",
+          "kind": "npc",
+        },
+        "blockers": [
+          "合法推进任务",
+        ],
+        "dueAt": "2026-10-18T08:00:00+08:00",
+        "goal": "参加预约",
+        "id": "active-task",
+        "prerequisites": [],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "active",
+      },
+      "task-fields": {
+        "actorRef": {
+          "id": "npc-a",
+          "kind": "npc",
+        },
+        "blockers": [],
+        "dueAt": "2026-10-18T08:00:00+08:00",
+        "goal": "参加预约",
+        "id": "task-fields",
+        "prerequisites": [],
+        "resolution": {
+          "at": "2026-10-18T08:00:00+08:00",
+          "outcome": "success",
+          "reason": "留下记录",
+          "result": "任务已经结束",
+          "sourceTurnId": "turn-a",
+        },
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "completed",
+      },
+    },
+    "timeline": [],
+    "title": "测试存档",
+    "turnNumber": 2,
+    "updatedAt": "2026-10-18T00:30:00.000Z",
+    "weatherText": "",
+    "worldClock": "2026-10-18T08:10:00+08:00",
+  },
+  "formalAfterUndo": {
+    "appliedCommands": [],
+    "contactNpcIds": [],
+    "createdAt": "2026-10-18T00:30:00.000Z",
+    "economy": {
+      "cash": 10000,
+      "debts": {},
+      "incomes": {},
+      "onlineBalance": 20000,
+      "otherAssets": {},
+      "properties": {},
+      "vehicles": {},
+    },
+    "environmentText": "",
+    "events": {
+      "active-event": {
+        "actorRefs": [
+          {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+        ],
+        "backgroundText": "既有预约安排",
+        "blockers": [],
+        "estimatedEndAt": "2026-10-18T09:00:00+08:00",
+        "goalText": "完成预约事项",
+        "id": "active-event",
+        "impact": "major",
+        "linkedTaskIds": [],
+        "locationId": "chongqing",
+        "prerequisites": [],
+        "sourceTurnIds": [
+          "previous-diagnostic-turn",
+        ],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "active",
+        "title": "active-event",
+        "visibility": "hidden",
+      },
+      "deferred-event": {
+        "actorRefs": [
+          {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+        ],
+        "backgroundText": "既有预约安排",
+        "blockers": [],
+        "estimatedEndAt": "2026-10-18T08:05:00+08:00",
+        "goalText": "完成预约事项",
+        "id": "deferred-event",
+        "impact": "major",
+        "linkedTaskIds": [],
+        "locationId": "chongqing",
+        "prerequisites": [],
+        "sourceTurnIds": [
+          "previous-diagnostic-turn",
+        ],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "active",
+        "title": "deferred-event",
+        "visibility": "hidden",
+      },
+      "event-fields": {
+        "actorRefs": [
+          {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+        ],
+        "backgroundText": "既有预约安排",
+        "blockers": [],
+        "estimatedEndAt": "2026-10-18T08:00:00+08:00",
+        "goalText": "完成预约事项",
+        "id": "event-fields",
+        "impact": "major",
+        "linkedTaskIds": [],
+        "locationText": "原登记地点",
+        "outcome": "success",
+        "prerequisites": [],
+        "resolutionText": "事件已经结束",
+        "resolvedAt": "2026-10-18T08:00:00+08:00",
+        "sourceTurnIds": [
+          "previous-diagnostic-turn",
+        ],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "resolved",
+        "title": "预约",
+        "visibility": "hidden",
+      },
+      "historical-echo": {
+        "actorRefs": [
+          {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+        ],
+        "backgroundText": "既有预约安排",
+        "blockers": [],
+        "estimatedEndAt": "2026-10-18T08:00:00+08:00",
+        "goalText": "完成预约事项",
+        "id": "historical-echo",
+        "impact": "major",
+        "linkedTaskIds": [],
+        "locationText": "原登记地点",
+        "outcome": "success",
+        "prerequisites": [],
+        "resolutionText": "事件已经结束",
+        "resolvedAt": "2026-10-18T08:00:00+08:00",
+        "sourceTurnIds": [
+          "previous-diagnostic-turn",
+        ],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "resolved",
+        "title": "预约",
+        "visibility": "hidden",
+      },
+    },
+    "items": {},
+    "journal": [
+      {
+        "relatedActorRefs": [],
+        "revision": 1,
+        "story": {
+          "narrative": "开始整理。",
+          "summary": "已开始。",
+          "turnKind": "opening",
+          "variableGuide": [],
+        },
+        "turnId": "previous-diagnostic-turn",
+      },
+    ],
+    "locations": {
+      "chongqing": {
+        "id": "chongqing",
+        "name": "重庆",
+      },
+    },
+    "memories": {
+      "immediateWindowSize": 10,
+      "long": [],
+      "medium": [],
+      "npcSummaries": {},
+      "short": [],
+    },
+    "npc": {
+      "npc-a": {
+        "activeGoals": [
+          "整理诊室",
+        ],
+        "affinity": 30,
+        "aliases": [],
+        "detailedBackground": "值班医师",
+        "habits": [],
+        "id": "npc-a",
+        "identityKey": "identity-npc-a",
+        "kind": "special",
+        "knownInformation": [],
+        "locationId": "chongqing",
+        "longTermMemories": [],
+        "memories": [],
+        "name": "同事",
+        "offscreenTaskIds": [],
+        "onScene": false,
+        "relationshipText": "工作中相互信任",
+        "skills": [],
+      },
+      "scene": {
+        "affinity": 30,
+        "aliases": [],
+        "id": "scene",
+        "identityKey": "identity-scene",
+        "kind": "ordinary",
+        "knownInformation": [],
+        "locationId": "chongqing",
+        "memories": [],
+        "name": "现场人物",
+        "onScene": true,
+        "relationshipText": "工作中相互信任",
+        "skills": [],
+      },
+    },
+    "openingCityId": null,
+    "organizations": {},
+    "phone": {
+      "scheduled": [],
+      "threads": {},
+      "topics": [],
+      "version": 1,
+    },
+    "protagonist": {
+      "age": 30,
+      "appearance": "",
+      "background": "自由背景",
+      "currentWear": {
+        "accessoryItemIds": [],
+      },
+      "emotionText": "平静",
+      "gender": "男",
+      "healthText": "健康",
+      "id": "hero",
+      "locationId": "chongqing",
+      "name": "林舟",
+      "personality": "",
+      "profession": "教师",
+      "skills": [
+        "教学",
+      ],
+    },
+    "retiredEvents": {},
+    "revision": 3,
+    "saveId": "save-a",
+    "schemaVersion": 14,
+    "tasks": {
+      "active-task": {
+        "actorRef": {
+          "id": "npc-a",
+          "kind": "npc",
+        },
+        "blockers": [],
+        "dueAt": "2026-10-18T08:00:00+08:00",
+        "goal": "参加预约",
+        "id": "active-task",
+        "prerequisites": [],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "active",
+      },
+      "task-fields": {
+        "actorRef": {
+          "id": "npc-a",
+          "kind": "npc",
+        },
+        "blockers": [],
+        "dueAt": "2026-10-18T08:00:00+08:00",
+        "goal": "参加预约",
+        "id": "task-fields",
+        "prerequisites": [],
+        "resolution": {
+          "at": "2026-10-18T08:00:00+08:00",
+          "outcome": "success",
+          "reason": "留下记录",
+          "result": "任务已经结束",
+          "sourceTurnId": "turn-a",
+        },
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "completed",
+      },
+    },
+    "timeline": [],
+    "title": "测试存档",
+    "turnNumber": 1,
+    "updatedAt": "2026-10-18T00:30:00.000Z",
+    "weatherText": "",
+    "worldClock": "2026-10-18T08:00:00+08:00",
+  },
+  "formalBefore": {
+    "appliedCommands": [],
+    "contactNpcIds": [],
+    "createdAt": "2026-10-18T00:30:00.000Z",
+    "economy": {
+      "cash": 10000,
+      "debts": {},
+      "incomes": {},
+      "onlineBalance": 20000,
+      "otherAssets": {},
+      "properties": {},
+      "vehicles": {},
+    },
+    "environmentText": "",
+    "events": {
+      "active-event": {
+        "actorRefs": [
+          {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+        ],
+        "backgroundText": "既有预约安排",
+        "blockers": [],
+        "estimatedEndAt": "2026-10-18T09:00:00+08:00",
+        "goalText": "完成预约事项",
+        "id": "active-event",
+        "impact": "major",
+        "linkedTaskIds": [],
+        "locationId": "chongqing",
+        "prerequisites": [],
+        "sourceTurnIds": [
+          "previous-diagnostic-turn",
+        ],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "active",
+        "title": "active-event",
+        "visibility": "hidden",
+      },
+      "deferred-event": {
+        "actorRefs": [
+          {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+        ],
+        "backgroundText": "既有预约安排",
+        "blockers": [],
+        "estimatedEndAt": "2026-10-18T08:05:00+08:00",
+        "goalText": "完成预约事项",
+        "id": "deferred-event",
+        "impact": "major",
+        "linkedTaskIds": [],
+        "locationId": "chongqing",
+        "prerequisites": [],
+        "sourceTurnIds": [
+          "previous-diagnostic-turn",
+        ],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "active",
+        "title": "deferred-event",
+        "visibility": "hidden",
+      },
+      "event-fields": {
+        "actorRefs": [
+          {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+        ],
+        "backgroundText": "既有预约安排",
+        "blockers": [],
+        "estimatedEndAt": "2026-10-18T08:00:00+08:00",
+        "goalText": "完成预约事项",
+        "id": "event-fields",
+        "impact": "major",
+        "linkedTaskIds": [],
+        "locationText": "原登记地点",
+        "outcome": "success",
+        "prerequisites": [],
+        "resolutionText": "事件已经结束",
+        "resolvedAt": "2026-10-18T08:00:00+08:00",
+        "sourceTurnIds": [
+          "previous-diagnostic-turn",
+        ],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "resolved",
+        "title": "预约",
+        "visibility": "hidden",
+      },
+      "historical-echo": {
+        "actorRefs": [
+          {
+            "id": "npc-a",
+            "kind": "npc",
+          },
+        ],
+        "backgroundText": "既有预约安排",
+        "blockers": [],
+        "estimatedEndAt": "2026-10-18T08:00:00+08:00",
+        "goalText": "完成预约事项",
+        "id": "historical-echo",
+        "impact": "major",
+        "linkedTaskIds": [],
+        "locationText": "原登记地点",
+        "outcome": "success",
+        "prerequisites": [],
+        "resolutionText": "事件已经结束",
+        "resolvedAt": "2026-10-18T08:00:00+08:00",
+        "sourceTurnIds": [
+          "previous-diagnostic-turn",
+        ],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "resolved",
+        "title": "预约",
+        "visibility": "hidden",
+      },
+    },
+    "initialCompanionId": undefined,
+    "items": {},
+    "journal": [
+      {
+        "relatedActorRefs": [],
+        "revision": 1,
+        "story": {
+          "narrative": "开始整理。",
+          "summary": "已开始。",
+          "turnKind": "opening",
+          "variableGuide": [],
+        },
+        "turnId": "previous-diagnostic-turn",
+      },
+    ],
+    "locations": {
+      "chongqing": {
+        "id": "chongqing",
+        "name": "重庆",
+      },
+    },
+    "memories": {
+      "immediateWindowSize": 10,
+      "long": [],
+      "medium": [],
+      "npcSummaries": {},
+      "short": [],
+    },
+    "npc": {
+      "npc-a": {
+        "activeGoals": [
+          "整理诊室",
+        ],
+        "affinity": 30,
+        "aliases": [],
+        "detailedBackground": "值班医师",
+        "habits": [],
+        "id": "npc-a",
+        "identityKey": "identity-npc-a",
+        "kind": "special",
+        "knownInformation": [],
+        "locationId": "chongqing",
+        "longTermMemories": [],
+        "memories": [],
+        "name": "同事",
+        "offscreenTaskIds": [],
+        "onScene": false,
+        "relationshipText": "工作中相互信任",
+        "skills": [],
+      },
+      "scene": {
+        "affinity": 30,
+        "aliases": [],
+        "id": "scene",
+        "identityKey": "identity-scene",
+        "kind": "ordinary",
+        "knownInformation": [],
+        "locationId": "chongqing",
+        "memories": [],
+        "name": "现场人物",
+        "onScene": true,
+        "relationshipText": "工作中相互信任",
+        "skills": [],
+      },
+    },
+    "openingCityId": null,
+    "organizations": {},
+    "phone": {
+      "scheduled": [],
+      "threads": {},
+      "topics": [],
+      "version": 1,
+    },
+    "protagonist": {
+      "age": 30,
+      "appearance": "",
+      "background": "自由背景",
+      "currentWear": {
+        "accessoryItemIds": [],
+      },
+      "emotionText": "平静",
+      "gender": "男",
+      "healthText": "健康",
+      "id": "hero",
+      "locationId": "chongqing",
+      "name": "林舟",
+      "personality": "",
+      "profession": "教师",
+      "skills": [
+        "教学",
+      ],
+    },
+    "retiredEvents": {},
+    "revision": 1,
+    "saveId": "save-a",
+    "schemaVersion": 14,
+    "tasks": {
+      "active-task": {
+        "actorRef": {
+          "id": "npc-a",
+          "kind": "npc",
+        },
+        "blockers": [],
+        "dueAt": "2026-10-18T08:00:00+08:00",
+        "goal": "参加预约",
+        "id": "active-task",
+        "prerequisites": [],
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "active",
+      },
+      "task-fields": {
+        "actorRef": {
+          "id": "npc-a",
+          "kind": "npc",
+        },
+        "blockers": [],
+        "dueAt": "2026-10-18T08:00:00+08:00",
+        "goal": "参加预约",
+        "id": "task-fields",
+        "prerequisites": [],
+        "resolution": {
+          "at": "2026-10-18T08:00:00+08:00",
+          "outcome": "success",
+          "reason": "留下记录",
+          "result": "任务已经结束",
+          "sourceTurnId": "turn-a",
+        },
+        "startAt": "2026-10-18T08:00:00+08:00",
+        "status": "completed",
+      },
+    },
+    "timeline": [],
+    "title": "测试存档",
+    "turnNumber": 1,
+    "updatedAt": "2026-10-18T00:30:00.000Z",
+    "weatherText": "",
+    "worldClock": "2026-10-18T08:00:00+08:00",
+  },
+  "requestCount": 1,
+}
+`;
