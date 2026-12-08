@@ -317,7 +317,20 @@ test('冒险模式开局与浪潮 1124 连续正式游玩三回合，历史刷�
     Reflect.deleteProperty(AbortSignal, 'any');
     Reflect.deleteProperty(AbortSignal, 'timeout');
   });
+  const worldRequests: string[] = [];
+  page.context().on('request', request => {
+    if (request.method() !== 'POST' || !request.url().startsWith('https://loop.mock.invalid/')) return;
+    const body = record(request.postDataJSON());
+    if (body.model === 'world') worldRequests.push(array(body.messages).map(message => string(record(message).content)).join('\n'));
+  });
   await playConsecutiveTurns(page, isMobile, info, 'adventure', true, 3);
+  expect(worldRequests).toHaveLength(3);
+  for (const text of worldRequests) {
+    expect(text).toContain('城市推演不按回合数或固定频率制造变故。零时间或条件不足时，全城格局可以保持平稳。');
+    expect(text).toContain('判断后少于三件，尽量补足至少三件独立、正在发展的事');
+    expect(text).not.toMatch(/不按(?:回合数、)?事件数量/u);
+  }
+  expect(worldRequests[1]).toContain('邻里琐事、生活变化、小生意、人际往来都算事件');
   expect(await page.evaluate(() => [typeof AbortSignal.any, typeof AbortSignal.timeout])).toEqual(['function', 'function']);
 });
 

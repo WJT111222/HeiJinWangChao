@@ -119,7 +119,7 @@ export function deleteEvent(state: GameState,eventId:string,expectedStatus:'reso
   if(event.eventKind) Object.assign(state.retiredEvents[eventId],{eventKind:event.eventKind,startAt:event.startAt,
     ...(event.parentEventId ? {parentEventId:event.parentEventId,fixedEndAt:event.fixedEndAt} : {})});
   if(event.eventKind) {
-    const keys=['title','startAt','estimatedEndAt','resolvedAt','actorRefs','locationId','visibility','impact','resolutionText','resultKnowledge','outcome','protagonistKnowledge'] as const;
+    const keys=['title','startAt','estimatedEndAt','resolvedAt','actorRefs','locationId','locationText','visibility','impact','resolutionText','resultKnowledge','outcome','protagonistKnowledge'] as const;
     state.retiredEvents[eventId].detail=Object.fromEntries(keys.filter(key=>event[key]!==undefined).map(key=>[key,event[key]])) as NonNullable<RetiredEvent['detail']>;
   }
   delete state.events[eventId];

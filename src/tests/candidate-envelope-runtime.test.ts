@@ -57,6 +57,7 @@ describe('三类候选响应的标签切分', () => {
     expect(stageResponses.getSnapshot()[0]).toMatchObject({ text: worldUnclosedPlayerReply, status: 'validated',
       model: '[bo]gemini-3.8-flash-1',
       diagnostics: { envelope: ['untagged_preface', 'unclosed_blocks'], finishReasons: ['stop'],
+        nearbyEvents: { before: 0, count: 0, targetMet: false, basis: 'same_location_only' },
         worldCommandBlock: { recovered: 'unclosed_tag' } } });
   });
 

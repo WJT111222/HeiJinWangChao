@@ -11,6 +11,7 @@ import { requireData } from './common';
 import type { DomainCommand } from './commands';
 import { TurnDraftSchema } from './drafts';
 import type { TurnDraft } from './drafts';
+import { nearbyEvents } from './events/nearby';
 import { GameStateSchema } from './state';
 import type { GameState } from './state';
 import { MemoryEntrySchema } from './memories/schema';
@@ -117,6 +118,12 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
   }
   const { state:projected, entities, systemTaskIssues } = projectTurnCandidates(current, draft, world ? [...world.worldCommands, ...world.taskCommands, ...world.eventCommands] : []);
   if (world && !historicalPerspective(current, draft)) {
+    if (world.nearbyEventIds) {
+      const { locationId, eventIds } = nearbyEvents(projected, world.nearbyEventIds);
+      projected.nearbyAssessment = { locationId, eventIds };
+    } else if (projected.nearbyAssessment?.locationId !== projected.protagonist.locationId) {
+      delete projected.nearbyAssessment;
+    }
     const beforeWorld = projectTurn(current, draft);
     validateStageSettlement(beforeWorld, projected, draft.turnId, world.deferredEvents?.filter(id => beforeWorld.events[id]?.eventKind === 'sub'));
   }

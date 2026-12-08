@@ -4,6 +4,7 @@ import { normalizeStageEntryHandoffs } from './stageEntryHandoff';
 import { deferredStageIds, validateStageSettlement } from '../../domain/events/stages';
 import { normalizeEventContinuation } from './worldEventContinuation';
 import { historicalEvent, terminalEvent } from '../../domain/events/lifecycle';
+import { nearbyEvents } from '../../domain/events/nearby';
 import { worldEventSchedule } from '../../domain/events/schedule';
 import { plannedEventSchema, storedEventPlanSchema } from '../../domain/events/schema';
 import { historicalPerspective } from '../../domain/timePreflight';
@@ -25,6 +26,8 @@ import { worldNpcAllowed, worldTaskNpcAllowed } from '../../domain/npc/worldAcce
 import { NpcSchema } from '../../domain/npc/schema';
 import { conflictingSceneField, sceneEventWriteFields, stripVariableSceneWrites, worldForbiddenNpcChange, worldNormalizationNotes } from './worldSceneWrites';
 import { keepTaskIdentity, sameTaskInstant, sameTaskText } from './worldTaskIdentity';
+
+export const nearbyDiagnostics = new WeakMap<object, { before: number; count: number; targetMet: boolean; basis: 'world' | 'same_location_only' }>();
 
 function sameActor(a: ActorRef | undefined, b: ActorRef) { return a?.kind === b.kind && a.id === b.id; }
 function offscreen(state: GameState, ref: ActorRef) {
@@ -367,6 +370,11 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
   for(const command of result.eventCommands) if(command.type==='SaveEvent' && terminalEvent(command.event) && command.event.continuation?.direction==='world') {
     const successors=result.eventCommands.filter(c=>c.type==='SaveEvent' && c.event.predecessorEventIds?.includes(command.event.id));
     requireWorld(successors.length>0 && (command.event.eventKind==='sub' || successors.every(c=>c.type==='SaveEvent' && !terminalEvent(c.event))), 'invalid_output','event_continuation');
+  }
+  if (!historicalPerspective(state, draft)) {
+    const after = nearbyEvents(projected, result.nearbyEventIds);
+    if (result.nearbyEventIds) result.nearbyEventIds = after.eventIds;
+    nearbyDiagnostics.set(result, { before: nearbyEvents(base).count, count: after.count, targetMet: after.count >= 3, basis: after.basis });
   }
   const notes = [...taskNotes, ...eventNotes, ...sceneWriteNotes];
   if (notes.length) worldNormalizationNotes.set(result, notes);

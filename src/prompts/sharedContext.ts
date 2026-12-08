@@ -25,7 +25,7 @@ export function storyForSubsequentStages(story: GameState['journal'][number]['st
 /** 三阶段共用的模型只读背景。调用方决定正式基线或合法 Variables 投影；
  * 阅读范围不参与任何命令授权。永久 journal 保持现有窗口/检索，幂等凭据不注入。 */
 export function sharedContext(state: GameState, windowSize: number, query: string, recall: boolean, cues: RecallCues = { stage: 'story', playerInput: query }) {
-  const { system, playMode, phone, harem, journal, appliedCommands, dormantNpcProfiles, legacyBirthdayBaseline, npc, memories, openingCityProfile, openingFaction, ...snapshot } = state;
+  const { system, playMode, phone, harem, journal, appliedCommands, dormantNpcProfiles, legacyBirthdayBaseline, nearbyAssessment, npc, memories, openingCityProfile, openingFaction, ...snapshot } = state;
   // 开局蓝图只在三段初始化单独提供。
   void system; // Only Story and the scene receive the private system block.
   void phone; // Stage-specific phone history is selected separately. Never send the raw queue.
@@ -34,6 +34,20 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
   void appliedCommands;
   void dormantNpcProfiles; // Persistence-only: not author context, knowledge, retrieval or summary input.
   void legacyBirthdayBaseline;
+  void nearbyAssessment; // Only EVENT_SCHEDULE publishes the location-specific assessment.
+  if (cues.stage === 'story') {
+    snapshot.events = Object.fromEntries(Object.entries(snapshot.events).map(([id, event]) => {
+      const { locationText, developmentPhase, revealVia, ...record } = event;
+      void locationText; void developmentPhase; void revealVia;
+      return [id, record];
+    }));
+    snapshot.retiredEvents = Object.fromEntries(Object.entries(snapshot.retiredEvents).map(([id, event]) => {
+      if (event.detail?.locationText === undefined) return [id, event];
+      const { locationText, ...detail } = event.detail;
+      void locationText;
+      return [id, { ...event, detail }];
+    }));
+  }
   const memory = recallJournal(state, windowSize, cues, recall);
   const recent = journal.slice(-windowSize);
   const sources=new Set([...recent.map(t=>t.turnId),...memory.recalledTurns.map(t=>t.turnId)]);
@@ -43,10 +57,10 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
     const relevant = (id: string, title: string, turns: readonly string[]) =>
       query.includes(id) || Boolean(title && query.includes(title)) || turns.some(turn => sources.has(turn));
     return {
-      events: Object.fromEntries(Object.values(state.events).map(event => [event.id,
+      events: Object.fromEntries(Object.values(snapshot.events).map(event => [event.id,
         !['resolved','cancelled'].includes(event.status) || relevant(event.id,event.title,event.sourceTurnIds) ? event
           : { id:event.id, title:event.title, status:event.status, actorRefs:event.actorRefs, parentEventId:event.parentEventId, outcome:event.outcome }])),
-      retiredEvents: Object.fromEntries(Object.values(state.retiredEvents).map(event => [event.id,
+      retiredEvents: Object.fromEntries(Object.values(snapshot.retiredEvents).map(event => [event.id,
         relevant(event.id,event.detail?.title ?? '',event.sourceTurnIds) ? event
           : { id:event.id, title:event.detail?.title, status:event.status, parentEventId:event.parentEventId, retiredAt:event.retiredAt }])),
       timeline: state.timeline.map(entry => relevant(entry.id,entry.title,[entry.sourceTurnId]) ? entry

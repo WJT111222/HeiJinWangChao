@@ -69,6 +69,7 @@ export const SaveShape = {
   npc: entityTable(NpcSchema), items: entityTable(ImportantItemSchema), economy: EconomySchema,
   dormantNpcProfiles: entityTable(DormantNpcProfileSchema).optional(),
   organizations: entityTable(OrganizationSchema), locations: entityTable(LocationSchema),
+  nearbyAssessment: z.strictObject({ locationId: IdSchema, eventIds: z.array(IdSchema) }).optional(),
   events: entityTable(StoredWorldEventSchema), retiredEvents: entityTable(RetiredEventSchema), tasks: entityTable(StoredWorldTaskSchema), memories: MemoryStateSchema,
   harem: HaremSchema.optional(),
   timeline: z.array(TimelineEntrySchema),

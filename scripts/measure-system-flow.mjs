@@ -19,11 +19,11 @@ const baselineHashes = {
   "opening/story": "c6ea93e3e761ec3e6adfb42ae4e83de13171c3890c5413fa129816a8942b1fc5",
   "opening/entities": "e16b529120b23bd133c15c96a464d6325ae234c2d352ad488d9e98055e42a9b2",
   "opening/variables": "792cc7a1e0118616ff9b29e6a94e4229b71207b48f73b62770503567088f7e6f",
-  "opening/world": "0d5e2d53a0b0c88e1d6b46ef96b2ef0933845f0a20d8b3870b75d1572b597077",
+  "opening/world": "58f5db922b9936565ad1ebc94320886d868798ed0914ba7c5045a2efca1b8851",
   "regular/story": "61d60461f4c620650397b5689832580cc2369acb668d1ad7b1d305005bee9c30",
   "regular/entities": "54e57b45fea17ee5304d187f6b2330a887863cfc00429c50596e79d9709e89ec",
   "regular/variables": "a474d3fedd0ac69800a43c0d9ddf51f782b59614ff045ffa5b09e0f8768f6e1f",
-  "regular/world": "e6dcb2fe3265bc712db45c700f3eb48a21ed350853010b6c81c3386a220b1728"
+  "regular/world": "4696689ec7ac0883b8ba45fefe82748a3d383d08a52766e2c71608e8db632c4b"
 };
 
 const originalSystems = ['faction', 'checkin'];

@@ -19,6 +19,7 @@ export const VariableResultSchema = z.strictObject({
 export const WorldResultSchema = z.strictObject({
   worldCommands: z.array(DomainCommandSchema), taskCommands: z.array(DomainCommandSchema),
   eventCommands: z.array(DomainCommandSchema),
+  nearbyEventIds: z.array(z.string()).optional().catch(undefined),
   visibleHooks: z.array(z.strictObject({ text: TextSchema, revealAfter: z.string().optional() })),
   unresolved: z.array(TextSchema),
   settlement: UpdateSettlementSchema.optional(),

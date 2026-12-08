@@ -46,7 +46,7 @@ for(const firstFailure of [false,true])test(`固定阶段积压结算保留原�
 
 test('真实新阶段入场→下一轮Story回执→Variables提前结案，World不覆盖，不增加阶段调用',async({page})=>{
   const response=await seed(page,'2027-01-02T00:00:00+08:00'),calls:string[]=[];let worlds=0;
-  const invited={...response.eventCommands[0].event,id:'early-invited',title:'提前入场的阶段',status:'active',continuation:{direction:'protagonist',reason:'现在需要电话核对',entry:{channel:'电话',cue:'请核对本阶段材料'}}};
+  const invited={...response.eventCommands[0].event,id:'early-invited',title:'提前入场的阶段',status:'active',locationText:'街角诊室',developmentPhase:'发展',revealVia:'手机消息',continuation:{direction:'protagonist',reason:'现在需要电话核对',entry:{channel:'电话',cue:'请核对本阶段材料'}}};
   for(const key of ['resolvedAt','outcome','resolutionText','resultKnowledge'])delete invited[key];
   await page.route('https://event-stages.mock.invalid/**',async route=>{
     const body=route.request().postDataJSON(),stage=String(body.model);calls.push(stage);
@@ -58,14 +58,20 @@ test('真实新阶段入场→下一轮Story回执→Variables提前结案，Wor
     } else if(stage==='variables') {
       text='<thinking>只落实本幕现场变化。</thinking><说明>实际提前结束本阶段。</说明><命令>set worldClock = "2027-01-02T01:00:00+08:00"\nset events[early-invited].sceneState = {"status":"resolved","resolvedAt":"2027-01-02T01:00:00+08:00","outcome":"changed","resolutionText":"主角实际核对并结束了阶段。"}</命令>';
     } else {
-      worlds++;if(worlds===2)expect(context.SAVE_STATE.events['early-invited'].status).toBe('resolved');
-      text=JSON.stringify({worldCommands:[],taskCommands:[],eventCommands:worlds===1?[{type:'SaveEvent',commandId:'invite-stage',event:invited,evidence:'真实开始的合成阶段'}]:[],visibleHooks:[],unresolved:[]});
+      worlds++;
+      if (worlds === 2) {
+        expect(context.SAVE_STATE.events['early-invited'].status).toBe('resolved');
+        expect(context.EVENT_SCHEDULE.nearby).toMatchObject({ basis: 'world', count: 0, eventIds: [] });
+      }
+      text=JSON.stringify({worldCommands:[],taskCommands:[],eventCommands:worlds===1?[{type:'SaveEvent',commandId:'invite-stage',event:invited,evidence:'真实开始的合成阶段'}]:[],nearbyEventIds:worlds===1?['early-invited']:[],visibleHooks:[],unresolved:[]});
     }
     await route.fulfill({contentType:stage==='story'?'text/event-stream':'application/json',body:stage==='story'?`data: ${JSON.stringify({choices:[{delta:{content:text}}]})}\n\ndata: [DONE]\n\n`:JSON.stringify({choices:[{message:{content:text},finish_reason:'stop'}]})});
   });
   await page.getByRole('button',{name:'继续未完成阶段',exact:true}).click();
   await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(1);
-  expect((await stored(page)).state.events['early-invited'].protagonistEntry.status).toBe('pending');
+  const first = (await stored(page)).state;
+  expect(first.events['early-invited']).toMatchObject({ protagonistEntry: { status: 'pending' }, locationText: '街角诊室', developmentPhase: '发展', revealVia: '手机消息' });
+  expect(first.nearbyAssessment).toEqual({ locationId: first.protagonist.locationId, eventIds: ['early-invited'] });
   await page.getByLabel('你的行动',{exact:true}).fill('接听并结束本阶段');await page.getByRole('button',{name:'发送',exact:true}).click();
   await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(2);
   const data=await stored(page);expect(data.state.events['early-invited']).toMatchObject({resolvedAt:'2027-01-02T01:00:00+08:00',fixedEndAt:'2027-01-03T00:00:00+08:00',outcome:'changed',protagonistEntry:{status:'left'}});

@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { StoredWorldEventSchema, WorldEventSchema } from '../domain/events/schema';
 import { describe, expect, it } from 'vitest';
 import { commandCatalog, inlineCommandCatalog } from '../services/validation/commandCatalog';
 import { compactCommandSchema, describeTimeFormats, factorRepeatedSchemas, resolveCatalogRefs } from '../services/validation/catalogCompaction';
@@ -116,4 +118,20 @@ describe.each(['opening', 'regular'] as const)('%s 实际发送的 World 上下�
     expect(history).toBeDefined(); expect(history).toEqual(original);
     expect(JSON.stringify(prompt.messages)).not.toContain('[2468][048]');
   });
+});
+
+it('SaveEvent 展示目录的四个分支展开后保留原字段和必填项', () => {
+  const schema = inlineCommandCatalog('world').schema.oneOf.find(command => command.properties?.type &&
+    typeof command.properties.type === 'object' && command.properties.type.const === 'SaveEvent')!.properties!.event;
+  if (!schema || typeof schema !== 'object') throw new Error('SaveEvent schema missing');
+  const shapes = [...WorldEventSchema.options, StoredWorldEventSchema.extend({ status: z.enum(['resolved', 'cancelled']) })];
+  expect(schema.anyOf).toHaveLength(shapes.length);
+  expect(schema.additionalProperties).toBe(false);
+  for (const [index, shape] of shapes.entries()) {
+    const branch = schema.anyOf![index];
+    if (typeof branch !== 'object') throw new Error('SaveEvent variant missing');
+    const expected = compactCommandSchema(z.toJSONSchema(shape, { target: 'draft-7', unrepresentable: 'any' }));
+    expect({ ...schema.properties, ...branch.properties }).toEqual(expected.properties);
+    expect([...(schema.required ?? []), ...(branch.required ?? [])].sort()).toEqual(expected.required?.sort());
+  }
 });
