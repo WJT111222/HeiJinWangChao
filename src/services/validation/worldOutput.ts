@@ -20,11 +20,12 @@ import { projectTurn } from '../../domain/turnProjection';
 import { protagonistKnownEvent } from '../../domain/events/knowledge';
 import { isMomentCommand } from '../../domain/phoneMoments';
 import { allowedOffscreenCommand } from '../../domain/stageCommands';
-import { requireWorld, safeWorldPath, worldValidationError } from './worldDiagnostics';
+import { requireWorld, worldValidationError } from './worldDiagnostics';
+import { changedRecordField, taskSceneConflictPath } from './worldDiagnosticFields';
 import { worldProjectionError } from './worldProjectionDiagnostics';
 import { worldNpcAllowed, worldTaskNpcAllowed } from '../../domain/npc/worldAccess';
 import { NpcSchema } from '../../domain/npc/schema';
-import { conflictingSceneField, sceneEventWriteFields, stripVariableSceneWrites, worldForbiddenNpcChange, worldNormalizationNotes } from './worldSceneWrites';
+import { sceneEventWriteFields, stripVariableSceneWrites, worldForbiddenNpcChange, worldNormalizationNotes } from './worldSceneWrites';
 import { keepTaskIdentity, sameTaskInstant, sameTaskText } from './worldTaskIdentity';
 
 export const nearbyDiagnostics = new WeakMap<object, { before: number; count: number; targetMet: boolean; basis: 'world' | 'same_location_only' }>();
@@ -33,11 +34,6 @@ function sameActor(a: ActorRef | undefined, b: ActorRef) { return a?.kind === b.
 function offscreen(state: GameState, ref: ActorRef) {
   return ref.kind === 'npc' ? Boolean(state.npc[ref.id] && !state.npc[ref.id].onScene)
     : ref.kind === 'organization' && Boolean(state.organizations[ref.id]);
-}
-function changedRecordField(prefix: 'task' | 'event', previous: Record<string, unknown>, candidate: Record<string, unknown>) {
-  const field = [...new Set([...Object.keys(previous), ...Object.keys(candidate)])]
-    .sort().find(key => fingerprint(previous[key]) !== fingerprint(candidate[key]));
-  return field ? safeWorldPath([prefix,field]) : prefix;
 }
 export function validateWorldOutput(raw: unknown, state: GameState, draft: TurnDraft, allowDeferred = false, allowMoments = true) {
   try { return validateWorldOutputChecked(raw, state, draft, allowDeferred, allowMoments); }
@@ -182,9 +178,8 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
         case 'CreateLocation': break; // Domain validation enforces hierarchy and references.
         case 'SaveTask': {
           const task = command.task, old = base.tasks[task.id], formal = state.tasks[task.id];
-          const sceneWrite = draft.variables?.result.commands.find(c => c.type === 'SaveTask' && c.task.id === task.id);
-          const conflict = sceneWrite?.type === 'SaveTask' && conflictingSceneField(formal, sceneWrite.task, task);
-          requireWorld(!conflict, 'permission', 'actor_permission', conflict ? `task.${conflict}` : undefined);
+          const conflictPath = taskSceneConflictPath(formal, draft.variables?.result.commands, task);
+          requireWorld(!conflictPath, 'permission', 'actor_permission', conflictPath);
           requireWorld(!formal || sameActor(formal.actorRef, task.actorRef), 'permission','actor_permission','task.actorRef');
           requireWorld(taskActorAllowed(task.actorRef) && (!old || sameActor(old.actorRef, task.actorRef)), 'permission', 'actor_permission', 'task.actorRef');
           if (task.handoff && !old) {
