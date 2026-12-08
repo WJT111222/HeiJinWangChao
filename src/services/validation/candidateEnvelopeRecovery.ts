@@ -24,15 +24,14 @@ function completeTextCommands(commands: string, missingOpen: boolean, missingClo
   const parsed = variableStatements(`<命令>${commands}</命令>`, readValue);
   if (!parsed.ok) return false;
   if (missingOpen && parsed.value[0] && !parsed.value[0].ast) return false;
-  if (!missingClose) return true;
-
-  // The statement parser can isolate a bad row. An incomplete operand at the
-  // inferred end is instead evidence that the command block cannot be recovered.
+  // Isolation may keep earlier valid rows. An inferred boundary cannot turn a
+  // final operator, path, equals sign or value fragment into a complete batch.
   const last = parsed.value.at(-1);
-  const assignment = !last?.ast && /^\s*(?:set|add|push|delete)[\t ]+[^\r\n=]+=/iu.exec(last?.text ?? '');
-  if (!assignment || !last) return true;
-  const value = readValue(last.text, assignment[0].length);
-  return value.ok && !last.text.slice(value.value.endOffset).trim();
+  if (!last?.ast && (missingClose || missingOpen)) {
+    const head = /^\s*([^\s=]+)/u.exec(last?.text ?? '')?.[1]?.toLowerCase();
+    if (head && ['set', 'add', 'push', 'delete'].some(operation => operation.startsWith(head))) return false;
+  }
+  return true;
 }
 
 /** Return a parser input only for a recoverable envelope. The delivered text stays available for inspection. */
@@ -64,7 +63,7 @@ export function recoverCandidateEnvelope(text: string, stage: CandidateStage, re
   const { blocks, tailUnclosed, issue } = splitTopLevelBlocks(scan, {
     order, required: ['命令'],
     disabled: stage === 'entities' ? undefined : '接触者',
-    allowUnclosed: () => true,
+    allowUnclosed: name => name !== 'thinking',
   });
   if (issue?.rule === 'order' || issue?.rule === 'nested') return;
   const commands = blocks?.['命令'];

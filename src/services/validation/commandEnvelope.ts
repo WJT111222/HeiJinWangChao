@@ -8,6 +8,15 @@ export function containsWorldDelivery(text: string) {
   return false;
 }
 
+function unclosedThinking(text: string) {
+  let depth = 0;
+  for (const tag of text.matchAll(/<\s*(\/?)\s*thinking\s*>/giu)) {
+    depth += tag[1] ? -1 : 1;
+    if (depth < 0) return true;
+  }
+  return depth > 0;
+}
+
 /** Non-executable text may be missing or unfinished. Never select among multiple command blocks. */
 export function commandEnvelope(text: string, mode?: 'world') {
   let block = extractCommandBlock(text);
@@ -17,7 +26,7 @@ export function commandEnvelope(text: string, mode?: 'world') {
     if (starts.length !== 1) return;
     const index = starts[0].index!;
     const prefix = text.slice(0, index);
-    if (/<\/?命令>/u.test(prefix) || !/^\s*<(?:thinking|说明)>/iu.test(prefix)) return;
+    if (/<\/?命令>/u.test(prefix) || !/^\s*<(?:thinking|说明)>/iu.test(prefix) || unclosedThinking(prefix)) return;
     text = text.slice(index);
     block = extractCommandBlock(text);
   }

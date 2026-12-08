@@ -1,5 +1,5 @@
 import { AiError } from '../ai/errors';
-import { attachFailureDiagnostic, hasDiagnosticReasoning, type FailureDiagnostic } from '../ai/failureDiagnostic';
+import { attachFailureDiagnostic, diagnosticContentTail, hasDiagnosticReasoning, type FailureDiagnostic } from '../ai/failureDiagnostic';
 import { DomainCommandSchema } from '../../domain/commands';
 import { commandEnvelope } from './commandEnvelope';
 import { embeddedJsonSpans } from './embeddedJson';
@@ -40,23 +40,29 @@ function readWorldJson(text: string, repair?: JsonRepairOptions, syntaxError?: (
   }
 }
 
-type BlockReason = NonNullable<FailureDiagnostic['worldCommandBlock']>['reason'];
-function blockFailure(error: AiError, reason: BlockReason, source: string, at: number) {
+type BlockDiagnostic = NonNullable<FailureDiagnostic['worldCommandBlock']>;
+export interface WorldResponseOptions extends JsonRepairOptions {
+  onWorldRecovered?: (recovered: NonNullable<BlockDiagnostic['recovered']>) => void;
+  secrets?: readonly string[];
+}
+function blockFailure(error: AiError, reason: NonNullable<BlockDiagnostic['reason']>, source: string, at: number,
+  tail?: { text: string; secrets?: readonly string[] }) {
   const offset = Math.min(source.length, Math.max(0, at));
   const commandSource = source.startsWith('{') || source.startsWith('[') || /^[<＜]\s*命令\s*[>＞]/u.test(source);
-  const reasoningSample = !commandSource || hasDiagnosticReasoning(source);
+  const reasoningSample = !commandSource || hasDiagnosticReasoning(tail?.text ?? source);
   attachFailureDiagnostic(error, { worldCommandBlock: { reason,
     startSample: source, errorSample: source.slice(Math.max(0, offset - 20), offset + 20),
+    ...(tail ? { contentTail: diagnosticContentTail(tail.text, tail.secrets) } : {}),
     ...(reasoningSample ? { reasoningSample: true as const } : {}),
-  } });
+  } }, tail?.secrets);
   return error;
 }
 
-export function missingWorldBlock(error: AiError, text: string) {
+export function missingWorldBlock(error: AiError, text: string, secrets?: readonly string[]) {
   const source = text.trimStart();
   const opening = /[<＜]\s*命令(?=[\s>＞]|$)/u.exec(source);
   return blockFailure(error, 'tag_missing', opening ? source.slice(opening.index) : source,
-    opening ? source.length - opening.index : 0);
+    opening ? source.length - opening.index : 0, { text, secrets });
 }
 
 export function diagnoseWorldSchema(error: AiError, { raw, source }: { raw: unknown; source: string }) {
@@ -75,7 +81,9 @@ export function diagnoseWorldSchema(error: AiError, { raw, source }: { raw: unkn
     unknown && typeAt >= 0 ? typeAt : fieldAt >= 0 ? fieldAt : Math.max(0, start));
 }
 
-export function readWorldResponse(text: string, repair?: JsonRepairOptions): { raw: unknown; source: string; formatWarning?: boolean } | undefined {
+export function readWorldResponse(text: string, repair?: WorldResponseOptions): {
+  raw: unknown; source: string; formatWarning?: boolean; recovered?: NonNullable<BlockDiagnostic['recovered']>;
+} | undefined {
   let offset: number | undefined;
   const observeSyntax = (error: unknown, block: string) => {
     const message = error instanceof SyntaxError ? error.message : '';
@@ -96,7 +104,10 @@ export function readWorldResponse(text: string, repair?: JsonRepairOptions): { r
     return blockFailure(worldValidationError(new AiError('invalid_json')), 'json_syntax', source, offset ?? source.length);
   };
   const value = readWorldJson(text, repair, observeSyntax);
-  if (value !== undefined) return { raw: value, source: worldJsonBlock(text) };
+  if (value !== undefined) return { raw: value, source: worldJsonBlock(text),
+    ...(value && typeof value === 'object' && Object.hasOwn(value, 'worldCommands') &&
+      /^\s*(?:\{|```(?:json)?[ \t]*\r?\n\s*\{)/iu.test(text) ? { recovered: 'bare_json' as const } : {}),
+  };
 
   if (/^\s*\{/u.test(text)) throw invalidJson(text);
   const envelope = commandEnvelope(text, 'world');

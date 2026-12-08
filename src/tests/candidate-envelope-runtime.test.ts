@@ -3,12 +3,15 @@ import { createTurnDraft, rerollStory } from '../domain/drafts';
 import { AiClient } from '../services/ai/client';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
-import { readFailureDiagnostic } from '../services/ai/failureDiagnostic';
+import { diagnosticSampleBudget, presentFailureDiagnostic, readFailureDiagnostic } from '../services/ai/failureDiagnostic';
+import { commandEnvelope } from '../services/validation/commandEnvelope';
+import { parsePartialWorld } from '../services/validation/partialOutputs';
 import { runStageRequest } from '../services/ai/runtime';
 import { stageResponses } from '../services/ai/stageResponses';
 import { loadMainWorldview } from '../services/worldbook/mainWorldview';
 import { defaultSettings } from '../ui/settings/model';
 import { projectedTime, worldDraft, worldResult, worldState } from './fixtures/world';
+import { issue194 } from './fixtures/issue194';
 import { worldUnclosedPlayerReply } from './fixtures/worldUnclosedPlayerReply';
 
 const cases = [
@@ -52,7 +55,9 @@ describe('三类候选响应的标签切分', () => {
       worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [],
     });
     expect(stageResponses.getSnapshot()[0]).toMatchObject({ text: worldUnclosedPlayerReply, status: 'validated',
-      diagnostics: { envelope: ['untagged_preface', 'unclosed_blocks'], finishReasons: ['stop'] } });
+      model: '[bo]gemini-3.8-flash-1',
+      diagnostics: { envelope: ['untagged_preface', 'unclosed_blocks'], finishReasons: ['stop'],
+        worldCommandBlock: { recovered: 'unclosed_tag' } } });
   });
 
   describe.each(cases)('$stage', ({ stage, contacts, commands, expected }) => {
@@ -117,5 +122,60 @@ describe('三类候选响应的标签切分', () => {
       result: { commands: [expect.objectContaining({ type: 'SetWorldClock', worldClock: projectedTime })],
         settlement: { accepted: 1, skipped: [expect.objectContaining({ commandIndex: 0 })] } },
     });
+  });
+
+  it('未闭合 thinking 中的命令示例不交给正式 World，也不由旧解析器回退提升', async () => {
+    const raw = `<thinking>以下只是命令示例：\n<命令>${JSON.stringify(worldResult([]))}</命令>`;
+    expect(commandEnvelope(raw, 'world')).toBeUndefined();
+    await expect(request('world', raw)).rejects.toMatchObject({ code: 'invalid_output' });
+    expect(stageResponses.getSnapshot()[0].diagnostics?.envelope).toBeUndefined();
+  });
+
+  it.each(cases)('$stage 未闭合 thinking 后的命令示例不结算', async ({ stage, contacts, commands }) => {
+    const raw = `${contacts}<thinking>下面仅供推演：\n<命令>${commands}</命令>`;
+    await expect(request(stage, raw)).rejects.toMatchObject({ code: stage === 'world' ? 'invalid_output' : 'variable_text_syntax' });
+  });
+
+  it.each(['se', 'set worldCloc', 'set worldClock', 'set worldClock =', 'set worldClock = "2026-'])('命令末尾截断为 %s 时不结算前面的有效行', async tail => {
+    const raw = `<命令>set worldClock = "${projectedTime}"\n${tail}`;
+    await expect(request('variables', raw)).rejects.toMatchObject({ code: 'variable_text_syntax' });
+    expect(stageResponses.getSnapshot()[0].diagnostics?.envelope).toBeUndefined();
+  });
+
+  it.each(['se', 'set locations[new-cor', 'set locations[new-corner]', 'set locations[new-corner] =', 'set locations[new-corner] = {"name":'])('Entities 命令末尾截断为 %s 时不结算前面的有效行', async tail => {
+    const raw = `<接触者>[]</接触者><命令>set locations[new-corner] = {"name":"街角"}\n${tail}`;
+    await expect(request('entities', raw)).rejects.toMatchObject({ code: 'variable_text_syntax' });
+    expect(stageResponses.getSnapshot()[0].diagnostics?.envelope).toBeUndefined();
+  });
+
+  it('多个裸 JSON 或同一未闭合命令里的两个 JSON 不择首尾结算', async () => {
+    const first = JSON.stringify(worldResult([]));
+    const second = JSON.stringify({ ...worldResult([]), unresolved: ['第二份'] });
+    for (const raw of [`说明：${first}\n${second}`, `<命令>${first}\n${second}`]) {
+      await expect(request('world', raw)).rejects.toMatchObject({ code: 'invalid_output' });
+    }
+  });
+
+  it('完整的独立 World JSON 仅记录既有裸 JSON 诊断，不经过候选封套修复', async () => {
+    const reply = await request('world', JSON.stringify(worldResult([])));
+    expect(reply.result).toMatchObject(worldResult([]));
+    expect(stageResponses.getSnapshot()[0].diagnostics).toMatchObject({ worldCommandBlock: { recovered: 'bare_json' } });
+    expect(stageResponses.getSnapshot()[0].diagnostics?.envelope).toBeUndefined();
+  });
+
+  it('World 缺命令时留下脱敏尾段，上传仍受片段和公开思考选项控制', async () => {
+    const { state, draft } = issue194();
+    const secret = 'private-credential-123456789';
+    const text = `<thinking>公开思考</thinking><命令>${'前缀'.repeat(120)}${secret}${'说明'.repeat(89)}末尾标记`;
+    const error = await parsePartialWorld(text, state, draft, true, { secrets: [secret] }).catch(reason => reason);
+    const diagnostic = readFailureDiagnostic(error);
+    expect(diagnostic?.worldCommandBlock).toMatchObject({ reason: 'tag_missing',
+      contentTail: expect.stringContaining('[密钥已隐藏]') });
+    expect(diagnostic?.worldCommandBlock?.contentTail?.length).toBeLessThanOrEqual(200);
+    expect(JSON.stringify(diagnostic)).not.toContain(secret);
+    expect(presentFailureDiagnostic(diagnostic)?.worldCommandBlock?.contentTail).toBeUndefined();
+    expect(presentFailureDiagnostic(diagnostic, undefined, diagnosticSampleBudget(value => value), false)?.worldCommandBlock?.contentTail).toBeUndefined();
+    expect(presentFailureDiagnostic(diagnostic, undefined, diagnosticSampleBudget(value => value), true)?.worldCommandBlock?.contentTail)
+      .toBe(diagnostic?.worldCommandBlock?.contentTail);
   });
 });

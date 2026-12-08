@@ -39,7 +39,7 @@ import { AiClient, interruptedTavernText } from './client';
 import type { RequestOptions } from './client';
 import { variableFailure } from '../validation/variableDiagnostics';
 import { storyFailure } from '../validation/storyDiagnostics';
-import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, diagnosticSecrets, failurePhase, reasoningTagPresence, readFailureDiagnostic, scanStoryTags } from './failureDiagnostic';
+import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, diagnosticSecrets, failurePhase, publishDiagnosticModel, reasoningTagPresence, readFailureDiagnostic, scanStoryTags } from './failureDiagnostic';
 import type { FailureDiagnostic } from './failureDiagnostic';
 import { stageResponses, safeStreamResponseText, responseLimitsFor } from './stageResponses';
 import { safeAiError } from './errors';
@@ -165,13 +165,14 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     : hint ? [...composed, {role:'user' as const, content:hint}] : composed;
   const merged = (text: string) => continuation ? mergeContinuation(continuation.partial, text) : text;
   if (options.signal?.aborted) throw new AiError('cancelled');
+  const secrets = config.channels.map(channel => vault.get(channel.id)).filter(Boolean);
+  if (presetSelection && captured.stage === 'story') secrets.push(secretFor(snapshot));
   const responseId = stageResponses.begin({ saveId: captured.state.saveId, turnId: captured.draft?.turnId, stage: captured.stage, storyRevision: captured.draft?.storyRevision, protocol: snapshot.channel.protocol, baseSaveRevision: captured.state.revision,
     draftRevision: captured.draft?.draftRevision, executionRevision: captured.draft?.executionRevision,
     stageRequestRevision: captured.stage === 'story' ? undefined : captured.draft?.stageRequestRevisions[captured.stage],
+    ...(captured.stage === 'world' ? { model: publishDiagnosticModel(snapshot.model, undefined, secrets) } : {}),
     basedOnEntityRevision: ['variables','world'].includes(captured.stage) ? captured.draft?.entities?.candidateRevision : undefined,
     basedOnVariableRevision: captured.stage === 'world' ? captured.draft?.variables?.candidateRevision : undefined }, generation);
-  const secrets = config.channels.map(channel => vault.get(channel.id)).filter(Boolean);
-  if (presetSelection && captured.stage === 'story') secrets.push(secretFor(snapshot));
   const responseLimits = responseLimitsFor(captured.stage);
   let received = '', sealed = false, truncated = false;
   let diagnostics: ResponseDiagnostics = {};
@@ -359,7 +360,14 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   const scene = captured.stage === 'variables' ? await parseSceneWithClockRepair(candidateText, {
     state: captured.state, draft: captured.draft!, settings: captured.settings, snapshot, client, secrets,
     signal: options.signal, budgetAvailable: allowClockRepair, generation, originalResponseId: responseId, jsonRepair }) : undefined;
-  const result = story ?? scene?.result ?? (captured.stage === 'entities' ? await parsePartialEntities(candidateText, captured.state, captured.draft!, jsonRepair) : await parsePartialWorld(candidateText, captured.state, captured.draft!, captured.settings.phone?.momentsEnabled !== false, jsonRepair));
+  const result = story ?? scene?.result ?? (captured.stage === 'entities'
+    ? await parsePartialEntities(candidateText, captured.state, captured.draft!, jsonRepair)
+    : await parsePartialWorld(candidateText, captured.state, captured.draft!, captured.settings.phone?.momentsEnabled !== false, {
+      ...jsonRepair, secrets, onWorldRecovered: recovered => { diagnostics = { ...diagnostics, worldCommandBlock: { recovered } }; },
+    }));
+  if (captured.stage === 'world' && candidateEnvelope?.envelope.some(treatment =>
+    treatment === 'unclosed_blocks' || treatment === 'missing_open_tag'))
+    diagnostics = { ...diagnostics, worldCommandBlock: { recovered: 'unclosed_tag' } };
   // An inferred boundary cannot turn a wholly rejected model batch into an
   // intentional no-op. Fully delimited batches and accepted partial writes still
   // use the established settlement rules.
@@ -379,7 +387,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     // 临时诊断单独返回；StorySchema和后续阶段永远不接收这些字段。
     storyInspection: envelope ? { planning: envelope.planning, nativeReasoning: response.nativeReasoning } : undefined,
     usage: response.usage,
-    diagnostics: response.diagnostics,
+    diagnostics: diagnostics.worldCommandBlock ? { ...response.diagnostics, worldCommandBlock: diagnostics.worldCommandBlock } : response.diagnostics,
     modules: prompt.modules,
     ...(prompt.preset ? { preset: prompt.preset } : {}),
     baseSaveRevision: prompt.baseSaveRevision,
@@ -438,6 +446,8 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     const field = failure instanceof AiError ? failure.details?.fieldPath : path;
     if (response && failure !== response) carryFailureDiagnostic(response, failure);
     if (diagnostics.envelope) attachFailureDiagnostic(failure, { envelope: diagnostics.envelope });
+    const worldCommandBlock = readFailureDiagnostic(failure)?.worldCommandBlock;
+    if (worldCommandBlock) diagnostics = { ...diagnostics, worldCommandBlock };
     // 提取前原文只来自 onRawTextDelta。response.text 已去掉前导思考，不能当成原文。
     const observedRaw = rawObserved && !truncated ? (addition ?? received) : undefined;
     const extracted = modelText;
