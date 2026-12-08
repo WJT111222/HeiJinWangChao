@@ -272,7 +272,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 5908,
+      "characters": 6106,
       "version": "0.8.0-m8-p0a",
       "messageRole": "system",
       "activation": "always",
@@ -282,7 +282,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "e1a5ca0efc62c99aa632afa20cefc1d2bcb1a19c120b908c55f6177657cf7cb8",
+      "contentSha256": "f39d9eca93f29a82ec72a1db643a050f79b36884380860312060d66d5586fa67",
       "placeholders": []
     },
     {
@@ -299,7 +299,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 6971,
+      "characters": 7119,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -309,7 +309,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "b3d5d009469fce9822c9d81c98a66a4bbbd62ff7711ae550f215eb560d724bd4",
+      "contentSha256": "c5f16ab718564b3cf571fac0e33ad7bd00a0126c0f23bc9ea0d8ec4dcf19ef94",
       "placeholders": []
     },
     {
@@ -647,7 +647,7 @@
       ],
       "toggle": null,
       "domain": "npc_ordinary",
-      "characters": 2424,
+      "characters": 2393,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -657,7 +657,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "39c31ee494fde5c222011a0e8be2e5f9f6f671ca7df98eee5ff736606aa4fc52",
+      "contentSha256": "838ad5c248eff8a909fde70fb4d2b31bcf4999b4ea924118c7dbca4dcd0daf7d",
       "placeholders": []
     },
     {
@@ -673,7 +673,7 @@
       ],
       "toggle": null,
       "domain": "npc_ordinary",
-      "characters": 2415,
+      "characters": 2384,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -683,7 +683,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "5ff8698498f3b4dba24d05acb29b351bbe959b7b7c31f4ab61c3fccb7d9a5122",
+      "contentSha256": "dfcd2fb2451ab6428030c098bc0843bcf5d6486193a487680269609621e0b30a",
       "placeholders": []
     },
     {
@@ -726,7 +726,7 @@
       ],
       "toggle": null,
       "domain": "npc_special",
-      "characters": 3525,
+      "characters": 3494,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -736,7 +736,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "916f6d7c47ca9486f499addb8c9d4af8579f0f4c45d90cc7971f5375dd33893c",
+      "contentSha256": "4c4551072ce041df16c268a3ce833d89da1e79d5c83eb074074c692cbf93535e",
       "placeholders": []
     },
     {
@@ -752,7 +752,7 @@
       ],
       "toggle": null,
       "domain": "npc_special",
-      "characters": 3516,
+      "characters": 3485,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -762,7 +762,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "527e561ed6d65650af0a512ef304ce0c677ab7039e22f95c382d001cbb7eab1f",
+      "contentSha256": "acd83ffaff9b4d7486b37eba110655c40d53a2aefc5daa1abcfa768ad7225b5d",
       "placeholders": []
     },
     {
@@ -1924,7 +1924,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 18214,
+      "characters": 18348,
       "version": "1.2.0-variable-source-port",
       "messageRole": null,
       "activation": "never",
@@ -1934,7 +1934,7 @@
       "orderGroup": "reference",
       "reorderable": false,
       "category": "documentation",
-      "contentSha256": "28c417290cc55532e753df398a2423ff43f6493e78035303fcb769d8e86c8c52",
+      "contentSha256": "fb43ea7a4cfe0ca5d448eaf45ff56452d22ee70603e80ca55e5994e80a39d1da",
       "placeholders": [
         "immediateMemoryTurns",
         "maxNarrativeChars",
@@ -2747,7 +2747,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 4952,
+      "characters": 5073,
       "version": "0.8.0-m8-p0a",
       "messageRole": "system",
       "activation": "always",
@@ -2757,7 +2757,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "f4bd6915b423aaf732e82c4c0f46a128854603651d2e7197f7b3208e98dfe2a4",
+      "contentSha256": "50aac930b6377e5075fde4bdf44827ab3f85172fae298e31d33e4a7fc37b479d",
       "placeholders": []
     },
     {

@@ -13,7 +13,7 @@ test.each(['person','special','other'])('桌面纸柜保留移动端既有全部
  const desktop=fields(render(true));
  expect(desktop).toEqual(fields(render(false)));
  expect(desktop).toContainEqual(['生日','6月2日']);
- if(id==='other')expect(desktop.map(([label])=>label)).not.toContain('年龄');
+ expect(desktop).toContainEqual(['年龄',String(state.npc[id].age ?? '未记录')]);
  expect(desktop.length).toBeGreaterThanOrEqual(14);
 });
 test('桌面不绕过现有未成年人私密字段边界',()=>{

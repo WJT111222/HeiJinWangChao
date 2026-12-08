@@ -23,9 +23,12 @@ function input(mode:'opening'|'regular'='regular') {
 }
 const textModules=promptManifest.modules.filter(m=>m.applicableStages.join()==='variables');
 describe('文本协议真实资源与离线组装',()=>{
-  it('普通回合目录109条路径类型齐备，含一条开局专用初始化，现场任务事件复用旧命令',()=>{
+  it('普通回合目录含开局初始化、现场任务事件和 NPC 年龄补全入口',()=>{
     const catalog=textVariableCatalog();
-    expect(catalog.entries).toHaveLength(109);
+    expect(catalog.entries).toHaveLength(110);
+    expect(catalog.entries).toContainEqual(expect.objectContaining({
+      operation: 'set', path: 'npc[id].age', commandType: 'UpdateNpcProfile',
+    }));
     for (const path of ['weatherText', 'environmentText']) {
       expect(catalog.entries.find(e => e.path === path)).toMatchObject({
         operation: 'set', commandType: 'SetSceneDescription', valueSchema: {type: 'string'},
@@ -33,7 +36,7 @@ describe('文本协议真实资源与离线组装',()=>{
       expect(textVariableCatalog('opening').entries.some(e => e.path === path)).toBe(false);
     }
     expect(catalog.entries).toContainEqual(expect.objectContaining({operation:'set',path:'organizations[id].state',commandType:'UpdateOrganization'}));
-    expect(new Set(catalog.entries.map(e=>`${e.operation}:${e.path}`)).size).toBe(109);
+    expect(new Set(catalog.entries.map(e=>`${e.operation}:${e.path}`)).size).toBe(catalog.entries.length);
     for (const field of ['name', 'aliases', 'identity', 'addressing'])
       expect(catalog.entries).toContainEqual(expect.objectContaining({ operation: 'set', path: `npc[id].${field}`, commandType: 'UpdateNpc' }));
     expect(new Set(catalog.entries.map(e=>e.commandType)).size).toBe(39);

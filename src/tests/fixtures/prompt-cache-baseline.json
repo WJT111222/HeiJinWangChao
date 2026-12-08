@@ -15,7 +15,7 @@
     "totalChars": 62665,
     "prefixTokens": 0,
     "totalTokens": 39918,
-    "digest": "c6a39359c92c1073e0cecbc35d4594dcca3c6750b980f9f7b2176f8a4cfbc382"
+    "digest": "5480d81fc8a4613e69d3de2f6718ff6a25cc8c38de3f0e907c4e491e5767becd"
   },
   {
     "stage": "variables",
@@ -24,7 +24,7 @@
     "totalChars": 73601,
     "prefixTokens": 0,
     "totalTokens": 42787,
-    "digest": "81a5a005b6196a0934a8012102a4f0b95445d0ac1a3adeca523ed0948606624a"
+    "digest": "db14073a213d77a18281baec31c5663bb7970f8e1e169db9a391b79df2c8067f"
   },
   {
     "stage": "world",
@@ -33,7 +33,7 @@
     "totalChars": 78469,
     "prefixTokens": 0,
     "totalTokens": 49564,
-    "digest": "3992fee66a181f12e1f877fc37851c479e8562dcc1d2b5a4f9db9149e7f1d9c1"
+    "digest": "acad1b56639594794bffd6394ac1859ff530dd829ac3220968895b0ff3d349cf"
   },
   {
     "stage": "story",
@@ -51,7 +51,7 @@
     "totalChars": 62835,
     "prefixTokens": 38036,
     "totalTokens": 39989,
-    "digest": "a4de524ffc362fe5863a6712d7581dd2b0d5b8d23942bcd3bc095669c8eee3bf"
+    "digest": "c9a188b572a310e234aa5fb16f6e99a04fc436328b901f35cb0e9655a3f7b44f"
   },
   {
     "stage": "variables",
@@ -60,7 +60,7 @@
     "totalChars": 73771,
     "prefixTokens": 40799,
     "totalTokens": 42858,
-    "digest": "4daebe6b7e701c8605d8cc97b068af4fae8977a4655ca51a8ea018cd0f3a903e"
+    "digest": "935aa5ee103ce460cc5714e9a02a738af1f464832c235582bb5810ba503b73c2"
   },
   {
     "stage": "world",
@@ -69,7 +69,7 @@
     "totalChars": 78639,
     "prefixTokens": 46891,
     "totalTokens": 49635,
-    "digest": "894ff056261ae8873421306b33ff2c66c90e35c428b35f6e6e2d0931fb2e9a56"
+    "digest": "a32df9e7a91721f63f8fb70341bd50106f9538ad24842e5d51b32c4e27d675b3"
   },
   {
     "stage": "story",
@@ -87,7 +87,7 @@
     "totalChars": 63341,
     "prefixTokens": 19032,
     "totalTokens": 40398,
-    "digest": "f9e8c7192e961debd2742316ed913770cd79491939e9deebe92e34f97915bd02"
+    "digest": "b988bb5d91090cf99d27555b37663ccf642b2d4c9b01643b7c132be813a2dca9"
   },
   {
     "stage": "variables",
@@ -96,7 +96,7 @@
     "totalChars": 74277,
     "prefixTokens": 18819,
     "totalTokens": 43267,
-    "digest": "367e11ee0fde16e39a58a780418ccca1e054bd7014224d206095c20ab535eff8"
+    "digest": "3d1904d1b8ff3d23758c25ac5c7ac3016a197745149e0babc8b52f1f8f181496"
   },
   {
     "stage": "world",
@@ -105,7 +105,7 @@
     "totalChars": 79296,
     "prefixTokens": 21077,
     "totalTokens": 50098,
-    "digest": "6eeacd81df57b212947ea8ae5e6b8b39e863d5b3f4577452bc1c3b0964e3e5dc"
+    "digest": "f1f5f9e48f0f79bc0d0cba95c739ed60b03872ecbe46786ee9852b4f64507bb7"
   },
   {
     "stage": "story",
@@ -123,7 +123,7 @@
     "totalChars": 63228,
     "prefixTokens": 19032,
     "totalTokens": 40185,
-    "digest": "1a08047b2d791b00d80b03978035ac7aef7ea0afdf472b1be0b2fd2ac60e7dc9"
+    "digest": "563e4d4b0b57480dc2107fe1908110ba8ad109adc4c55785c70a3c646225d489"
   },
   {
     "stage": "variables",
@@ -132,7 +132,7 @@
     "totalChars": 74164,
     "prefixTokens": 18819,
     "totalTokens": 43054,
-    "digest": "9b3aebd9d8fe6ea4a73761a6dbcde9641b5c013d78d275a3e0feac47ce8b7b62"
+    "digest": "27956c093d35ee07e134fc69e24de71fe090958147afa35e6395f614c374670a"
   },
   {
     "stage": "world",
@@ -141,7 +141,7 @@
     "totalChars": 79032,
     "prefixTokens": 21077,
     "totalTokens": 49831,
-    "digest": "dc50599741ac3021250ebb65ca2d37dce1c68583913bbf6c926df80d4eff723e"
+    "digest": "488d21d0599cde07b2eee5ce4c6d3c1b79987bf6f746c5a4a5b52447949320d0"
   },
   {
     "stage": "story",
@@ -159,7 +159,7 @@
     "totalChars": 69970,
     "prefixTokens": 28051,
     "totalTokens": 44335,
-    "digest": "5042b5677c63fdb00ad27340325af5b0012c053d40bdd12844c11cafa3a7dd10"
+    "digest": "fd1be1a7510baa78e98195faa0f768f36c816bb5343c1c9c4236f1138eb2f597"
   },
   {
     "stage": "variables",
@@ -168,7 +168,7 @@
     "totalChars": 80906,
     "prefixTokens": 27768,
     "totalTokens": 47204,
-    "digest": "99a42f6ed1ba6015ec17da4c48fc52ee94a6311bcbe538702a68988dd7fbd296"
+    "digest": "3d5abca32afb38774e3c5e5aa7841750c83c86a1b19869f2237310b3ca0eda2f"
   },
   {
     "stage": "world",
@@ -177,7 +177,7 @@
     "totalChars": 83494,
     "prefixTokens": 30977,
     "totalTokens": 53483,
-    "digest": "d229f76749f36623874adcb5e45f69cab1462089d7c3ab8b0754c76e75142a54"
+    "digest": "a663eb1cba4989f880fb085f336793cac343ecfa0056a8d06198e6d576d11c70"
   },
   {
     "stage": "story",
@@ -195,7 +195,7 @@
     "totalChars": 63956,
     "prefixTokens": 28051,
     "totalTokens": 40469,
-    "digest": "12b99587c343552516e7486655315751523f2677d3c1cf8af7c1afe5099f28dd"
+    "digest": "51d8fc3d415055dcecf57a3447b500014eda729a050a1b5a4909c25ca9424bae"
   },
   {
     "stage": "variables",
@@ -204,7 +204,7 @@
     "totalChars": 74892,
     "prefixTokens": 27768,
     "totalTokens": 43338,
-    "digest": "f86b99bdd70fc20aee0780f115fe82d14bda35b7f9ef6562ca29cdeddac2ef36"
+    "digest": "2767fe21fb29f0c2b98f6edd6166a57082f7768e1e3665770eeadc510022866c"
   },
   {
     "stage": "world",
@@ -213,6 +213,6 @@
     "totalChars": 80796,
     "prefixTokens": 30977,
     "totalTokens": 50429,
-    "digest": "9501c9aed0ebe998527dddfa427532eebd757fe90fdc6b8f90aea90035bd539c"
+    "digest": "8181c91580ca2343979466653391f1a45f2760ba2bdee1659b14d1a04191229e"
   }
 ]

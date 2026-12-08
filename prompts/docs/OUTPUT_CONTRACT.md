@@ -112,7 +112,7 @@ World没有主角交易、移动、时钟或现场NPC直接更新权限。合法
 
 ## 人物档案与地点更新
 
-主角与现场阶段使用 UpdateProtagonist 更新主角外貌、性格和有据可查的出生日期，使用 UpdateNpcProfile 更新现有人物的外貌、气质、技能和出生日期。年龄由程序按世界时间推算。UpdateLocation 可修改既有地点的名称、描述及上级地点，保留地点 ID 和已有引用。
+主角与现场阶段使用 UpdateProtagonist 更新主角外貌、性格和有据可查的出生日期，使用 UpdateNpcProfile 更新现有人物的外貌、气质、技能和出生日期，也可补全缺失的年龄。年龄由程序按世界时间推算。UpdateLocation 可修改既有地点的名称、描述及上级地点，保留地点 ID 和已有引用。
 
 ## 旧草稿的结构化时间预检约定
 
@@ -239,6 +239,8 @@ UpdateNpc新增phoneContact/usualLocations、特殊人物detailedBackground/habi
 
 ### 生日、外貌和地点
 
-创建人物可提供 `birthDate = {year?, month, day}`。主角与现场阶段在剧情确立变化时更新主角的 `appearance`、`personality` 或 `birthDate`，以及已有 NPC 的 `appearance`、`temperament`、`skills` 或 `birthDate`。主角更正生日须包含年份；NPC 年龄未知可仅记录月日。年龄由游戏日历计算。正文阶段可读取近期生日线索。
+普通和特殊 NPC 建档优先使用明确的 `birthDate = {year?, month, day}` 或周岁 `age`。没有精确记录时按已有剧情资料和游戏年代估算周岁，无法判断时省略。主角与现场阶段可用 `set npc[id].age = 30` 为缺少年龄和完整出生日期的 NPC 补全周岁，保留已登记的生日月日。生日与剧情明确事实冲突时可用原有的 `birthDate` 更正入口；主角更正生日须包含年份。程序按游戏日历推算出生年份和年龄，正文阶段可读取近期生日线索。
+
+主角与现场阶段也可在剧情确立变化时更新主角的 `appearance`、`personality`，以及已有 NPC 的 `appearance`、`temperament`、`skills`。
 
 新地点可带 `description`。主角与现场阶段用 `set locations[id].state = {name?, description?, parentId?}` 修改已存在地点，省略字段保持原值，`parentId: null` 清除上级位置。沿用地点 ID 与已有引用。

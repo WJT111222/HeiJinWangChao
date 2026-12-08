@@ -4,6 +4,7 @@ import { geminiWorldResponse } from '../src/tests/fixtures/worldCommandRecovery'
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { closeWorkflowSheet, openGameTools, openWorkflowDiagnostics, openStageRaw, openStageTab, waitForCommittedTurn } from './helpers/gameLayout';
+import { closeNpcRoster, openNpcRoster, selectNpc } from './helpers/npcRoster';
 
 async function seed(page: Page, remoteLocation = false, organization = false, transport?: { stream: boolean; relay: 'off' | 'auto' }, adventure: boolean | 'scale' = false) {
   await page.goto('/');
@@ -33,7 +34,7 @@ async function seed(page: Page, remoteLocation = false, organization = false, tr
 async function stored(page: Page) { return page.evaluate(async () => { const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open(); try { return await repo.loadGame('save-a'); } finally { repo.close(); } }); }
 async function mock(page: Page) {
   const calls: string[] = [], variableStreaming: boolean[] = [], responses = { entities: '', variables: '', world: '' };
-  const control: { bad?: boolean; hold?: Promise<void>; variables?: string; entities?: string; world?: string } = {};
+  const control: { bad?: boolean; hold?: Promise<void>; narrative?: string; variables?: string; scene?: string; entities?: string; world?: string } = {};
   await page.route('https://auto-settlement.mock.invalid/**', async route => {
     const request = route.request().postDataJSON();
     const stage = String(request.model); calls.push(stage);
@@ -43,7 +44,10 @@ async function mock(page: Page) {
     const world = control.world ?? (control.bad ? '{\n "worldCommands": [], "taskCommands": [], "eventCommands": [ {"type":"SaveEvent","commandId":"missing-end","evidence":"{}","event":{"id":"review","title":"清点","status":"scheduled","startAt":"2026-10-19T08:00:00+08:00","actorRefs":[{"kind":"npc","id":"npc-a"}],"linkedTaskIds":[],"prerequisites":[],"blockers":[],"visibility":"hidden","impact":"minor","sourceTurnIds":["auto-opening"],"backgroundText":"值班清点","goalText":"完成清点"}} ], "visibleHooks": [], "unresolved": []\n}'
       : '{\n "worldCommands": [], "taskCommands": [], "eventCommands": [], "visibleHooks": [], "unresolved": []\n}');
     const worldText = world.replace('"evidence":"{}"', `"evidence":${JSON.stringify(JSON.stringify({ version: 1, kind: 'planned', at: '2026-10-18T08:05:00+08:00', sources: ['npc:npc-a'], fact: '计划进行内部清点。', rationale: '根据日常工作安排准备清点。' }))}`);
-    const text = stage === 'story' ? `<thinking>保持当前行动连续。</thinking>\n<正文>第${turn}幕：主角在街边用餐，观察来往行人。</正文>\n<短期记忆>在街边用餐。</短期记忆>\n<变量规划>[]</变量规划>` : (stage === 'entities' || stage === 'variables') ? (stage === 'entities' && control.entities !== undefined ? control.entities : stageFixtureReply(stage,variables)) : worldText;
+    const text = stage === 'story'
+      ? `<thinking>保持当前行动连续。</thinking>\n<正文>${control.narrative ?? `第${turn}幕：主角在街边用餐，观察来往行人。`}</正文>\n<短期记忆>在街边用餐。</短期记忆>\n<变量规划>[]</变量规划>`
+      : stage === 'entities' ? control.entities ?? stageFixtureReply(stage, variables)
+      : stage === 'variables' ? control.scene ?? stageFixtureReply(stage, variables) : worldText;
     if (stage === 'variables' || stage === 'entities') responses[stage] = text;
     if (stage === 'world') { responses.world = text; if (control.hold) await control.hold; }
     const streaming = stage === 'story' || stage === 'variables' && request.stream === true;
@@ -65,6 +69,44 @@ test('World 说明和命令只有开标签时，开局仍一次结算', { tag: '
   expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
   await openStageRaw(page, 'world');
   expect(await page.getByLabel('场外与网络模型完整原文').textContent()).toBe(geminiWorldResponse);
+});
+
+test('NPC 建档记录年龄，缺失的年龄随下一回合补齐并保留生日', { tag: '@core' }, async ({ page }) => {
+  await seed(page);
+  const server = await mock(page);
+  const visitor = { kind: 'ordinary', identityKey: 'visitor', name: '许宁', aliases: [], skills: [], onScene: true,
+    locationId: 'chongqing', affinity: 0, relationshipText: '初次见面', memories: [], knownInformation: [] };
+  server.control.narrative = '许宁是三十二岁的钟表修理师。同行的周遥只提到自己在十月十九日过生日。';
+  server.control.entities = '<接触者>["visitor","friend"]</接触者>' + variableTextEnvelope(`<命令>
+set npc[visitor] = ${JSON.stringify({ ...visitor, age: 32 })}
+set npc[friend] = ${JSON.stringify({ ...visitor, identityKey: 'friend', name: '周遥', birthDate: { month: 10, day: 19 } })}
+</命令>`);
+  await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
+  await settled(page);
+
+  const readAge = async (name: string, expected: string) => {
+    const detail = await selectNpc(page, name);
+    await expect(detail.locator('dt').filter({ hasText: /^年龄$/ }).locator('..').locator('dd')).toHaveText(expected);
+  };
+  await openNpcRoster(page);
+  await readAge('许宁', '32');
+  await readAge('周遥', '未记录');
+  await closeNpcRoster(page);
+
+  server.control.narrative = '与周遥整理资料时，周遥说自己目前三十岁，再过一天就是生日。';
+  server.control.entities = undefined;
+  server.control.scene = variableTextEnvelope(`<命令>
+set npc[friend].age = 30
+set worldClock = "2026-10-18T08:20:00+08:00"
+</命令>`);
+  await page.getByLabel('你的行动', { exact: true }).fill('与周遥整理资料');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await waitForCommittedTurn(page, 2);
+  await page.reload();
+  await openNpcRoster(page);
+  await readAge('周遥', '30');
+  await expect(page.getByRole('region', { name: '人物详情' })).toContainText('1995年10月19日');
+  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world', 'story', 'entities', 'variables', 'world']);
 });
 
 test('变形且未闭合的 thinking 中的 World 命令示例不结算', { tag: '@core' }, async ({ page }) => {
