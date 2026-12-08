@@ -77,11 +77,23 @@ describe('三类候选响应的标签切分', () => {
 
     it.each([
       ['未闭合 JSON', unclosed + (stage === 'world' ? ' {"worldCommands":[' : '\nset protagonist.skills = [')],
-      ['重复块内容不同', closed.replace('<说明>', '<说明>另一份说明</说明><说明>')],
-      ['顶层块错序', closed.replace('<thinking>核对事实</thinking><说明>本回合变化</说明>', '<说明>本回合变化</说明><thinking>核对事实</thinking>')],
       ['引用保留标签', unclosed.replace('本回合变化', '样例是「<命令>」')],
     ] as const)('%s 时拒绝', async (_label, raw) => {
       await expect(request(stage, raw)).rejects.toMatchObject({ code: stage === 'world' ? 'invalid_output' : 'variable_text_syntax' });
+      expect(stageResponses.getSnapshot()[0].diagnostics?.envelope).toBeUndefined();
+    });
+
+    it('闭合的命令在说明前时沿用 main 解析结果', async () => {
+      const raw = `${contacts}<命令>${commands}</命令><说明>本回合变化</说明>`;
+      if (stage === 'world') await expect(request(stage, raw)).resolves.toMatchObject({ result: expected });
+      else await expect(request(stage, raw)).rejects.toMatchObject({ code: 'variable_text_syntax',
+        details: { variableStep: 'envelope', fieldPath: 'text.block_structure' } });
+      expect(stageResponses.getSnapshot()[0].diagnostics?.envelope).toBeUndefined();
+    });
+
+    it('两段不同的闭合说明沿用 main 解析结果', async () => {
+      const raw = `${contacts}<说明>第一份说明</说明><说明>第二份说明</说明><命令>${commands}</命令>`;
+      await expect(request(stage, raw)).resolves.toMatchObject({ result: expected });
       expect(stageResponses.getSnapshot()[0].diagnostics?.envelope).toBeUndefined();
     });
   });

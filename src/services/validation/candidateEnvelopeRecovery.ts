@@ -66,7 +66,7 @@ export function recoverCandidateEnvelope(text: string, stage: CandidateStage, re
     disabled: stage === 'entities' ? undefined : '接触者',
     allowUnclosed: () => true,
   });
-  if (issue?.rule === 'order' || issue?.rule === 'nested') throw invalidCandidateEnvelope(stage, text);
+  if (issue?.rule === 'order' || issue?.rule === 'nested') return;
   const commands = blocks?.['命令'];
   if (!blocks || commands === undefined || !treatments.size) return;
   if (blocks['接触者']?.includes('<') || order.some(name =>
