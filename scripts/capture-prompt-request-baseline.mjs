@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer';
+import { log } from 'node:console';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import process from 'node:process';
@@ -31,7 +33,7 @@ try {
   const bytes = Buffer.from(JSON.stringify(records));
   const compressed = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 8 } });
   await writeFile(output, compressed, { flag: 'wx' });
-  console.log(`Captured ${Object.keys(records).length} records (${bytes.length} UTF-8 bytes) to ${output}`);
+  log(`Captured ${Object.keys(records).length} records (${bytes.length} UTF-8 bytes) to ${output}`);
 } finally {
   mock.timers.reset();
   mock.reset();
