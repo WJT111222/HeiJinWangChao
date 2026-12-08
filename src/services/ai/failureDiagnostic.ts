@@ -598,11 +598,11 @@ export function noteRetryDecision(error: unknown, settings: Settings, attempt: n
   let stop: (typeof retryStops)[number] | undefined;
   if (plan.action === 'stop') {
     const manual = error instanceof AiError && manualRetryOnly.has(error);
-    if (seen?.upstreamClass === 'relay_timeout_suspected') stop = 'relay_timeout';
-    else if (plan.reason === 'budget') stop = 'budget';
+    if (plan.reason === 'budget') stop = 'budget';
     else if (plan.reason === 'retry_after') stop = 'retry_after';
     else if (error instanceof AiError && error.code === 'cancelled') stop = 'cancelled';
     else if (error instanceof AiError && error.details?.quota === true) stop = 'quota';
+    else if (seen?.upstreamClass === 'relay_timeout_suspected') stop = 'relay_timeout';
     else if ((field?.startsWith('tavern.') || seen?.preset === 'native' || seen?.preset === 'script') && (manual || (Boolean(field?.startsWith('tavern.')) && !field?.startsWith('tavern.upstream.')))) stop = 'tavern_manual';
     else if (manual && (Boolean(field?.startsWith('channel.relay')) || relayUsed)) stop = 'relay_manual';
     else if (error instanceof AiError && programCodes.has(error.code)) stop = 'program';
