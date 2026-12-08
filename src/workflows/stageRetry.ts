@@ -1,4 +1,5 @@
-import { AiError, manualRetryOnly } from '../services/ai/errors';
+import { AiError, manualRetryOnly, programFailureCodes } from '../services/ai/errors';
+import type { AiErrorCode } from '../services/ai/errors';
 import { carryFailureDiagnostic, markRetryIssued, noteRetryDecision, readFailureDiagnostic } from '../services/ai/failureDiagnostic';
 import { AiConfigSchema } from '../services/ai/configuration';
 import type { AiConfig } from '../services/ai/configuration';
@@ -23,11 +24,8 @@ function scaled(ms: number) {
 }
 
 /** 程序自身的失败，再生成同一段没有意义。模型输出没通过业务校验不在这里。 */
-const NOT_GENERATION = new Set([
-  'cancelled', 'configuration', 'credentials', 'authorization', 'not_found', 'unsupported',
-  'parameter_adjusted', 'resource', 'placeholder', 'storage', 'variable_runtime',
-  'candidate_conflict', 'permission', 'concurrency_unavailable',
-  'model_list_format', 'model_list_pagination',
+const NOT_GENERATION = new Set<AiErrorCode>([
+  'cancelled', ...programFailureCodes, 'model_list_format', 'model_list_pagination',
 ]);
 /** 中转基础设施失败，以及渠道明确拒绝的模型/参数配置。 */
 const CHANNEL_STOP = new Set(['channel.relay', 'channel.relay_unavailable', 'channel.parameter', 'channel.model']);
