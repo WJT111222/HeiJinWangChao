@@ -92,3 +92,67 @@ test('桌面和手机：HTTP 200 的上游错误对象显示脱敏短信息和�
     expect(JSON.stringify(withSamples)).not.toContain(marker);
   }
 });
+
+test('请求期间更换或删除凭据时，错误片段与实际反馈遮蔽跨界前缀', async ({ page, isMobile }) => {
+  const oldKey = 'synthetic-not-a-real-key';
+  const prefix = 'synthetic-not';
+  const submissions: unknown[] = [];
+  const receipt = '91fa45a1-2f76-4e31-9af7-b353519154aa';
+  let posts = 0;
+  let release!: () => void;
+  const rotate = new Promise<void>(resolve => { release = resolve; });
+  await seed(page);
+  await page.route('https://diag-ui.mock.invalid/**', async route => {
+    const request = route.request();
+    expect(request.method()).toBe('POST');
+    expect(request.headers().authorization).toBe('Bearer ' + oldKey);
+    posts++;
+    await rotate;
+    await route.fulfill({ json: { error: { code: 'rate_limit_exceeded',
+      message: '临时限流 ' + '界'.repeat(300 - '临时限流 '.length - prefix.length) + oldKey },
+    } });
+  });
+  await page.route('**/api/feedback', route => {
+    expect(route.request().headers().authorization).toBeUndefined();
+    submissions.push(route.request().postDataJSON().feedback);
+    return route.fulfill({ status: 201, json: { id: receipt } });
+  });
+  await page.locator('#player-input').fill('在街边观察');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect.poll(() => posts).toBe(1);
+  try {
+    const current = await page.evaluate(async ({ remove }) => {
+      const paths = ['/src/services/ai/credentials.ts', '/src/services/ai/configuration.ts'];
+      const [{ CredentialVault, browserCredentials }, { readAiConfig }] = await Promise.all(paths.map(path => import(path)));
+      const channel = readAiConfig(localStorage).channels[0];
+      const vault = new CredentialVault(sessionStorage, localStorage);
+      if (remove) vault.delete(channel.id); else vault.set(channel.id, 'replacement-synthetic-browser-key');
+      return browserCredentials();
+    }, { remove: isMobile });
+    expect(current).not.toContain(oldKey);
+  } finally { release(); }
+
+  if (!isMobile) await openWorkflowDiagnostics(page);
+  const scope = isMobile ? page.locator('dialog.mobile-diagnostics-sheet[open]') : page.locator('.workflow-diagnostics:not([hidden])');
+  const log = scope.getByTestId('runtime-log');
+  await expect(log).toContainText('HTTP 200');
+  await expect(log).toContainText('上游说明：临时限流');
+  await expect.soft(log).not.toContainText(prefix);
+  await log.getByRole('button', { name: '上报错误', exact: true }).click();
+  const report = page.getByRole('dialog', { name: '上报错误', exact: true });
+  await report.getByRole('checkbox', { name: '附带最近保留的报错环节公开思考' }).check();
+  await report.getByRole('checkbox', { name: '附带错误片段', exact: true }).check();
+  await report.getByText('预览上传内容', { exact: true }).click();
+  const preview = await report.getByRole('textbox', { name: '上传内容预览' }).inputValue();
+  const payload = JSON.parse(preview);
+  expect(payload.errors[0]).toMatchObject({ code: 'rejected', diagnostic: {
+    httpStatus: 200, upstreamClass: 'rate_limit', upstreamError: { code: 'rate_limit_exceeded',
+      message: expect.stringContaining('临时限流') },
+  } });
+  expect.soft(preview).not.toContain(prefix);
+  await report.getByRole('button', { name: '提交错误报告', exact: true }).click();
+  await expect(report.getByRole('status')).toContainText(receipt);
+  expect(submissions).toEqual([payload]);
+  expect.soft(JSON.stringify(submissions)).not.toContain(prefix);
+  expect(posts).toBe(1);
+});
