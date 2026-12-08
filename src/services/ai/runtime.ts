@@ -466,14 +466,14 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     }, requestSecrets);
     if (captured.stage === 'story') {
       const patch: Partial<FailureDiagnostic> = {};
-      if (observedRaw !== undefined) patch.storyTags = scanStoryTags(observedRaw);
+      if (observedRaw !== undefined) patch.storyTags = scanStoryTags(observedRaw, requestSecrets);
       if (extracted !== undefined && extracted !== observedRaw) {
         patch.extractedChars = extracted.length;
-        patch.extractedTags = scanStoryTags(extracted);
+        patch.extractedTags = scanStoryTags(extracted, requestSecrets);
       }
       if (parsedInput !== undefined && parsedInput !== observedRaw && parsedInput !== extracted) {
         patch.parseInputChars = parsedInput.length;
-        patch.parseTags = scanStoryTags(parsedInput);
+        patch.parseTags = scanStoryTags(parsedInput, requestSecrets);
       }
       if (Object.keys(patch).length) attachFailureDiagnostic(failure, patch, requestSecrets);
       if (reasoningText) attachFailureDiagnostic(failure, { reasoningTags: reasoningTagPresence(reasoningText) }, requestSecrets);

@@ -1,6 +1,7 @@
 import { isOpenAiCompatible } from './configuration';
 import type { Protocol } from './configuration';
-import { array, nativeReasoning, record, string } from './protocols';
+import { diagnosticSource, publicDiagnosticText, redactDiagnosticLinks } from './diagnosticSource';
+import { array, nativeReasoning, record, string, usageFrom } from './protocols';
 
 export interface RawResponseObservation {
   text: string;
@@ -69,6 +70,71 @@ export function responseObservationText(value: unknown, protocol: Protocol, stre
   const raw = responseContent(value, protocol, streaming);
   const native = nativeReasoning(value, protocol, streaming);
   return { raw, native };
+}
+
+const providerErrorWrappers = ['error', 'errors', 'details', 'cause', 'inner', 'data'] as const;
+type ProviderErrorFields = { code?: string | number; type?: string; status?: string | number; message?: string };
+
+function providerErrorNode(value: unknown, unknownWrappers: boolean, depth = 0): unknown {
+  if (depth > 6) return undefined;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const error = providerErrorNode(item, unknownWrappers, depth + 1);
+      if (error !== undefined) return error;
+    }
+    return undefined;
+  }
+  if (!value || typeof value !== 'object') return value;
+  const data = record(value);
+  const { code, type, status, message } = data;
+  if (typeof code === 'string' || typeof code === 'number' || typeof status === 'string' || typeof status === 'number'
+    || typeof message === 'string' || typeof type === 'string' && type !== 'error') return value;
+  for (const key of providerErrorWrappers) {
+    if (!Object.hasOwn(data, key)) continue;
+    const error = providerErrorNode(data[key], unknownWrappers, depth + 1);
+    if (error !== undefined) return error;
+  }
+  if (unknownWrappers) {
+    for (const child of Object.values(data)) {
+      if (!child || typeof child !== 'object') continue;
+      const error = providerErrorNode(child, true, depth + 1);
+      if (error !== undefined) return error;
+    }
+  }
+  return type === 'error' ? value : undefined;
+}
+
+export function responseErrorFields(value: unknown, options?: { classificationOnly: true }): ProviderErrorFields | undefined {
+  const root = record(value);
+  const found = providerErrorNode(root.error ?? root.errors ?? value, options?.classificationOnly === true);
+  if (typeof found === 'string') return { message: found };
+  if (!found || typeof found !== 'object') return undefined;
+  const { code, type, status, message } = record(found);
+  return {
+    code: typeof code === 'string' || typeof code === 'number' ? code : undefined,
+    type: typeof type === 'string' ? type : undefined,
+    status: typeof status === 'string' || typeof status === 'number' ? status : undefined,
+    message: typeof message === 'string' ? message : undefined,
+  };
+}
+
+export function responseDiagnosticFields(value: unknown, protocol: Protocol, streaming: boolean, errorEvent: boolean,
+  secrets: readonly string[]) {
+  const { raw, native } = responseObservationText(value, protocol, streaming);
+  const { errorPresent, finishReasons } = responseDiagnostics(value, protocol, streaming);
+  const root = record(value);
+  const error = errorPresent || root.errors || errorEvent ? responseErrorFields(value) : undefined;
+  const safeError = error && Object.fromEntries(Object.entries(error).flatMap(([key, field]) => {
+    const safe = typeof field === 'string' ? diagnosticSource(field, 'error', secrets) : Number.isSafeInteger(field) ? field : undefined;
+    return safe === undefined ? [] : [[key, typeof safe === 'string' ? redactDiagnosticLinks(safe) : safe]];
+  }));
+  return {
+    content: raw ? publicDiagnosticText(raw, secrets) : undefined,
+    reasoning: native ? publicDiagnosticText(native, secrets) : undefined,
+    finishReasons,
+    usage: usageFrom(value, protocol),
+    error: safeError && Object.keys(safeError).length ? safeError : undefined,
+  };
 }
 
 /** A whitelist of shapes and public termination signals, never an arbitrary

@@ -12,6 +12,8 @@ import type { AiErrorCode } from './errors';
 import { redactInspection, requestInspections } from './inspection';
 import { secretFor, type RequestSnapshot } from './snapshot';
 import { cleanFeedbackText, containsPrivateDump } from '../feedback/textSafety';
+import { diagnosticSource, redactDiagnosticLinks } from './diagnosticSource';
+import { responseErrorFields } from './responseContent';
 import type { Settings } from '../../ui/settings/model';
 
 /** 只记录实际看见的结构化标记。对不上白名单就是无法识别，没有字段就是未知。 */
@@ -174,7 +176,7 @@ export type FailureDiagnostic = z.infer<typeof failureDiagnosticSchema>;
 
 /** Hide complete credentials before selecting a tail from the model reply. */
 export function diagnosticContentTail(text: string, secrets: readonly string[] = []) {
-  return redactInspection(cleanFeedbackText(text), [...browserCredentials(), ...secrets]).slice(-200).replace(/^[\uDC00-\uDFFF]/u, '');
+  return diagnosticSource(text, 'world', [...browserCredentials(), ...secrets])?.slice(-200).replace(/^[\uDC00-\uDFFF]/u, '');
 }
 
 /** One budget per diagnostic or upload. Count UTF-8 bytes, including JSON escaping. */
@@ -201,18 +203,18 @@ function boundSamples<T extends SampleFields>(diagnostic: T, take: ReturnType<ty
   const next = { ...diagnostic };
   for (const field of ['storyTags', 'extractedTags', 'parseTags'] as const) {
     if (next[field]) next[field] = next[field].map(tag => tag.tagSample ? { ...tag,
-      tagSample: reasoning || (!tag.reasoningSample && tag.tag !== 'thinking') ? take(tag.tagSample) : undefined,
+      tagSample: reasoning || (!tag.reasoningSample && tag.tag !== 'thinking') ? take(diagnosticSource(tag.tagSample, 'story')) : undefined,
     } : tag);
   }
   const world = next.worldCommandBlock;
   if (world) next.worldCommandBlock = { ...world,
-    contentTail: reasoning || !world.reasoningSample ? take(world.contentTail, 200) : undefined,
-    startSample: reasoning || !world.reasoningSample ? take(world.startSample) : undefined,
-    errorSample: reasoning || !world.reasoningSample ? take(world.errorSample, 40) : undefined,
+    contentTail: reasoning || !world.reasoningSample ? take(world.contentTail && diagnosticSource(world.contentTail, 'world'), 200) : undefined,
+    startSample: reasoning || !world.reasoningSample ? take(world.startSample && diagnosticSource(world.startSample, 'world')) : undefined,
+    errorSample: reasoning || !world.reasoningSample ? take(world.errorSample && diagnosticSource(world.errorSample, 'world'), 40) : undefined,
   };
   const tool = next.toolParse;
   // A malformed argument envelope cannot reliably separate prose from thinking fields.
-  if (tool) next.toolParse = { ...tool, argumentsSample: reasoning ? take(tool.argumentsSample) : undefined };
+  if (tool) next.toolParse = { ...tool, argumentsSample: reasoning ? take(tool.argumentsSample && diagnosticSource(tool.argumentsSample, 'tool')) : undefined };
   return next;
 }
 type RetryDecision = { action: 'wait'; ms: number; retryIndex: number; max: number; reason: string }
@@ -256,15 +258,11 @@ function clipUtf8(value: string, limit: number) {
   return result;
 }
 function sanitizeUpstreamText(value: string, secrets: readonly string[] = [], sanitize?: (value: string) => string | undefined) {
-  const redact = (text: string) => text
-    .replace(/\b(?:https?|wss?):\/\/[^\s"'<>]+/gi, '[链接已隐藏]')
-    .replace(/\?[A-Za-z0-9_.~-]+=[^\s"'<>]*/g, '?[查询参数已隐藏]')
-    .replace(/\b(?:api[-_]?key|key)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s&,;<>]+)/gi, '[凭证已隐藏]')
-    .replace(/\bsk-[A-Za-z0-9_-]+/gi, '[凭证已隐藏]')
-    .replace(/\bBearer\s+[^\s"'<>]+/gi, '[凭证已隐藏]');
-  const cleaned = redact(redactInspection(cleanFeedbackText(value), [...browserCredentials(), ...secrets]));
+  const source = diagnosticSource(value, 'error', [...browserCredentials(), ...secrets]);
+  if (source === undefined) return undefined;
+  const cleaned = redactDiagnosticLinks(source);
   const approved = sanitize ? sanitize(cleaned) : cleaned;
-  return approved === undefined ? undefined : redact(redactInspection(cleanFeedbackText(approved), secrets));
+  return approved === undefined ? undefined : redactDiagnosticLinks(redactInspection(cleanFeedbackText(approved), secrets));
 }
 function sanitizeUpstreamError(value: UpstreamError | undefined, secrets: readonly string[] = [], sanitize?: (value: string) => string | undefined) {
   if (!value) return undefined;
@@ -277,43 +275,6 @@ function sanitizeUpstreamError(value: UpstreamError | undefined, secrets: readon
   const sample = typeof value.sample === 'string' ? clipUtf8(sanitizeUpstreamText(value.sample, secrets, sanitize) ?? '', 300) || undefined : undefined;
   return code !== undefined || type !== undefined || status !== undefined || message !== undefined || sample !== undefined
     ? { code, type, status, message, sample } : undefined;
-}
-function firstErrorNode(value: unknown, depth = 0): unknown {
-  if (depth > 6) return undefined;
-  if (Array.isArray(value)) {
-    for (const item of value) { const found = firstErrorNode(item, depth + 1); if (found !== undefined) return found; }
-    return undefined;
-  }
-  if (!value || typeof value !== 'object') return value;
-  const record = value as Record<string, unknown>;
-  if (typeof record.code === 'string' || typeof record.code === 'number'
-    || typeof record.status === 'string' || typeof record.status === 'number'
-    || typeof record.message === 'string' || (typeof record.type === 'string' && record.type !== 'error')) return record;
-  for (const key of ['error', 'errors', 'details', 'cause', 'inner', 'data']) {
-    if (record[key] !== undefined) { const found = firstErrorNode(record[key], depth + 1); if (found !== undefined) return found; }
-  }
-  for (const child of Object.values(record)) {
-    if (child && typeof child === 'object') { const found = firstErrorNode(child, depth + 1); if (found !== undefined) return found; }
-  }
-  return record.type === 'error' ? record : undefined;
-}
-/** Error metadata only; malformed JSON keeps a bounded redacted body prefix. */
-export function upstreamErrorFromBody(value: unknown, rawBody?: string): UpstreamError | undefined {
-  if (rawBody !== undefined) {
-    const prefix = clipUtf8(rawBody, 300);
-    if (/^\s*\{/u.test(rawBody) && /"(?:choices|candidates|content)"/u.test(prefix)) return undefined;
-    return sanitizeUpstreamError({ sample: rawBody });
-  }
-  const root = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
-  const found = firstErrorNode(root?.error ?? root?.errors ?? value);
-  const error = found && typeof found === 'object' && !Array.isArray(found) ? found as Record<string, unknown> : undefined;
-  const raw: Record<string, unknown> | undefined = typeof found === 'string' ? { message: found } : error;
-  if (!raw) return undefined;
-  const code = typeof raw.code === 'string' || typeof raw.code === 'number' ? raw.code : undefined;
-  const type = typeof raw.type === 'string' ? raw.type : undefined;
-  const status = typeof raw.status === 'string' || typeof raw.status === 'number' ? raw.status : undefined;
-  const message = typeof raw.message === 'string' ? raw.message : undefined;
-  return sanitizeUpstreamError({ code, type, status, message });
 }
 /** 模型名沿用配置校验。同时对照当前本地密钥和本次请求快照里的凭证；任一命中就丢掉这一项。 */
 export function publishDiagnosticModel(model: string, sanitize?: (value: string) => string | undefined, secrets?: readonly string[]) {
@@ -452,14 +413,15 @@ export function classifyUpstreamPayload(value: unknown, observed: {
   transport: 'json' | 'sse' | 'http'; httpStatus?: number; errorEvent?: boolean; metadataOnly?: boolean;
   requestSentMs?: number; firstByteMs?: number; elapsedMs?: number; bytes?: number;
 }): Partial<FailureDiagnostic> {
-  let parsed = value, rawBody: string | undefined;
+  let parsed = value;
   if (typeof value === 'string') {
-    try { parsed = JSON.parse(value) as unknown; } catch { parsed = undefined; rawBody = value; }
+    try { parsed = JSON.parse(value) as unknown; } catch { parsed = undefined; }
   }
   const data = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : undefined;
-  const found = firstErrorNode(data?.error ?? data?.errors ?? parsed);
-  const error = found && typeof found === 'object' && !Array.isArray(found) ? found as Record<string, unknown> : undefined;
-  const upstreamError = observed.metadataOnly ? undefined : upstreamErrorFromBody(parsed, rawBody);
+  // Classification remains available to retry decisions, even when the source
+  // would be unsafe to put in the diagnostic or feedback preview.
+  const error = responseErrorFields(parsed, { classificationOnly: true });
+  const upstreamError = observed.metadataOnly ? undefined : sanitizeUpstreamError(responseErrorFields(parsed));
   const tokens = [error?.code, error?.type, error?.status, data?.code, data?.type].map(tokenOf).filter((item): item is string => Boolean(item));
   let upstreamClass: (typeof upstreamClasses)[number] | undefined;
   let upstreamCode: string | undefined;
@@ -471,10 +433,8 @@ export function classifyUpstreamPayload(value: unknown, observed: {
   const errorInBody = Boolean(data?.error || data?.errors || data?.type === 'error' || observed.errorEvent
     || Array.isArray(parsed) && error);
   if (!upstreamClass && errorInBody) {
-    const message = typeof found === 'string' ? found : error?.message;
-    // A structured message may inform the class without entering any diagnostic field.
-    const textForClassification = observed.metadataOnly && typeof message === 'string'
-      ? clipChars(sanitizeUpstreamText(message) ?? '', 300) : upstreamError?.message;
+    const message = error?.message;
+    const textForClassification = message && clipChars(redactDiagnosticLinks(redactInspection(cleanFeedbackText(message), browserCredentials())), 300);
     upstreamClass = classFromMessage(textForClassification) ?? (tokens.length ? 'unrecognized' : 'unknown');
   }
   const upstreamType = tokens.map(item => knownCode(item)).find(code => code && code !== upstreamCode);
@@ -595,7 +555,7 @@ function tagFacts(text: string, tag: (typeof tags)[number], required: boolean, p
   const reasoningSample = Boolean(issue && reasoningRanges.some(([start, end]) => start < after && end > before));
   return { tag, required, open: open >= 0, close: close >= 0, duplicate, malformed: oneSided || Boolean(spelling), nested: inside, order, at: start, end: close >= 0 ? close : open, tagSample, reasoningSample };
 }
-export function scanStoryTags(text: string) {
+function scanStoryTagSource(text: string) {
   const previous = { open: -1, close: -1 };
   // Keep compatibility reasoning separate from adjacent story excerpts.
   const thinkingEnd = /^\s*<think>[\s\S]*?<\/think>/iu.exec(text)?.[0].length ?? 0;
@@ -618,6 +578,18 @@ export function scanStoryTags(text: string) {
     };
   });
 }
+export function scanStoryTags(text: string, secrets: readonly string[] = []) {
+  const safe = diagnosticSource(text, 'story', [...browserCredentials(), ...secrets]);
+  const tags = scanStoryTagSource(text);
+  if (safe === text) return tags;
+  const sanitized = safe === undefined ? [] : scanStoryTagSource(safe);
+  return tags.map((facts, index) => {
+    const result = { ...facts, tagSample: sanitized[index]?.tagSample };
+    if (!result.tagSample) delete result.tagSample;
+    return result;
+  });
+}
+
 export function reasoningTagPresence(text: string) {
   return tags.map(tag => ({ tag, present: text.includes(`<${tag}>`) || text.includes(`</${tag}>`) }));
 }

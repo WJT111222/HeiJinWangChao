@@ -4,7 +4,7 @@ import { observedToolString, recoverableToolText } from '../spreset/toolObservat
 import { checkProviderFinish, normalTextFinish, providerToolFinish, splitLeadingThink } from '../../services/ai/compat';
 import { isOpenAiCompatible, type Protocol } from '../../services/ai/configuration';
 import { AiError, safeAiError } from '../../services/ai/errors';
-import { attachFailureDiagnostic, classifyUpstreamPayload, upstreamErrorFromBody, type FailureDiagnostic } from '../../services/ai/failureDiagnostic';
+import { attachFailureDiagnostic, classifyUpstreamPayload, type FailureDiagnostic } from '../../services/ai/failureDiagnostic';
 import { array, nativeReasoning, record, usageFrom, type Usage } from '../../services/ai/protocols';
 import { anthropicBlockText, geminiPartText, responseContent, responseDiagnostics } from '../../services/ai/responseContent';
 import { FINISH_TAIL_MS, readSse } from '../../services/ai/sse';
@@ -488,12 +488,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
     let source: string;
     try { source = new TextDecoder('utf-8', { fatal: true }).decode(payload); }
     catch { throw new AiError('invalid_json', undefined, { fieldPath: 'tavern.upstream.utf8' }); }
-    let data: unknown;
-    try { data = parse(source); }
-    catch (error) {
-      attachFailureDiagnostic(error, { upstreamError: upstreamErrorFromBody(undefined, source) });
-      throw error;
-    }
+    const data = parse(source);
     trace.boundary = 'json';
     const json = frames.project(data, false);
     frames.finish(false);

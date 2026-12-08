@@ -10,6 +10,7 @@ import type { StageResponse } from '../ai/stageResponses';
 import { feedbackAttachmentLimit, feedbackAttachmentTotal, feedbackTextLimit } from './contract';
 import type { FeedbackCategory, FeedbackReport } from './contract';
 import { diagnosticSampleBudget, presentFailureDiagnostic } from '../ai/failureDiagnostic';
+import { publicDiagnosticText } from '../ai/diagnosticSource';
 import { cleanFeedbackText, containsPrivateDump } from './textSafety';
 
 type LinkedResponse = Pick<StageResponse, 'id' | 'protocol'> & { model?: string };
@@ -143,8 +144,10 @@ export function prepareErrorPayload(
       ? splitLeadingThink(response.text!) : undefined;
     const text = inline?.content ?? response.text;
     const thoughts = response.nativeReasoning || (response.stage === 'story' ? inline?.reasoning : undefined);
-    const content = include.content && text ? sanitize(text) : undefined;
-    const reasoning = include.reasoning && thoughts ? sanitize(thoughts) : undefined;
+    const publicText = include.content && text ? publicDiagnosticText(text) : undefined;
+    const publicThoughts = include.reasoning && thoughts ? publicDiagnosticText(thoughts) : undefined;
+    const content = publicText ? sanitize(publicText) : undefined;
+    const reasoning = publicThoughts ? sanitize(publicThoughts) : undefined;
     return content || reasoning ? [{ ref: responseRefs.get(response.id)!, content, reasoning, truncated: response.truncated }] : [];
   });
   const fieldCount = values.reduce((sum, value) => sum + Number(Boolean(value.content)) + Number(Boolean(value.reasoning)), 0);

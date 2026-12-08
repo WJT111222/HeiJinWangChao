@@ -282,7 +282,7 @@ export function parseWorld(text: string, state: GameState, draft: TurnDraft, rep
     if (response.recovered) repair?.onWorldRecovered?.(response.recovered);
     return result;
   }
-  catch (error) { throw error instanceof AiError ? diagnoseWorldSchema(error, response) : error; }
+  catch (error) { throw error instanceof AiError ? diagnoseWorldSchema(error, response, repair?.secrets) : error; }
 }
 export function revalidateWorld(state: GameState, draft: TurnDraft) {
   draft = effectiveDollDraft(state, draft);

@@ -48,7 +48,7 @@ import { isOpenAiCompatible } from './configuration';
 import type { Protocol } from './configuration';
 import { rawResponseObservation, responseDiagnostics, mergeResponseDiagnostics, responseObservationText } from './responseContent';
 import type { RawResponseObservation, ResponseDiagnostics } from './responseContent';
-import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, classifyUpstreamPayload, diagnosticSecrets, failurePhase, readFailureDiagnostic, upstreamErrorFromBody } from './failureDiagnostic';
+import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, classifyUpstreamPayload, diagnosticSecrets, failurePhase, readFailureDiagnostic } from './failureDiagnostic';
 
 export interface RequestOptions {
   /** A player-authorized single POST must not be replayed on an ambiguous network failure. */
@@ -452,7 +452,8 @@ export class AiClient {
           return this.response(wire.url, wire.init, requestSignal, relay, snapshot, observe,
             wire.presetSamplingInspection !== undefined, trace, options.confirmedTransmission, clock,
             options.onResponseBody && ((response) => {
-              void observeResponseBody(response, requestSignal, options.onResponseBody!, options.timeoutSeconds ?? 120)
+              void observeResponseBody(response, requestSignal, options.onResponseBody!, options.timeoutSeconds ?? 120,
+                snapshot.channel.protocol, diagnosticSecrets(snapshot))
                 .catch(() => { /* Inspection cannot affect transport. */ });
             })).catch(error => {
             if (oracle && !options.confirmedTransmission && !requestSignal.aborted &&
@@ -519,18 +520,14 @@ export class AiClient {
           const observedSse = memory && options.onResponseDiagnostics && safeMime(response.headers) === 'text/event-stream'
             ? observeMemorySse(response, protocol, signal, options) : undefined;
           let data: unknown;
-          let invalidBody: string | undefined;
           try {
-            // An unparsed Memory body may be SSE even when intermediaries label it as JSON.
-            data = await readStoryJson(response, signal, memory ? undefined : raw => { invalidBody = raw; },
-              trace ? undefined : receivedBytes);
+            data = await readStoryJson(response, signal, trace ? undefined : receivedBytes);
             if (trace) trace.wrapperBodyRead = true;
           } catch {
             const diagnostic = await observedSse;
             if (diagnostic && !signal.aborted) observe(diagnostic);
             const failure = new AiError('invalid_json');
             carryFailureDiagnostic(response, failure);
-            if (invalidBody !== undefined) attachFailureDiagnostic(failure, { upstreamError: upstreamErrorFromBody(undefined, invalidBody) });
             throw failure;
           }
           if (!signal.aborted) observe({ ...responseDiagnostics(data, protocol), httpStatus: response.status, complete: true });

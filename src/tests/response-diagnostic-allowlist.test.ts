@@ -73,13 +73,16 @@ describe.each(['anthropic', 'openai', 'gemini'] as const)('%s 全阶段的响应
   it.each(['story', 'entities', 'variables', 'world', 'memory', 'phone', 'theater', 'imagePrompt', 'blackbook', 'creation'] as const)(
     '%s 安全处理异常 JSON、SSE 与 HTTP 200 错误对象', async stage => {
       const streaming = stage !== 'memory' && stage !== 'blackbook' && stage !== 'creation';
-      for (const mode of ['json-invalid', 'sse-invalid', 'structured-error'] as const) {
-        const headers = { 'content-type': mode === 'sse-invalid' ? 'text/event-stream' : 'application/json' };
+      for (const mode of ['json-invalid', 'sse-invalid', 'sse-error', 'structured-error'] as const) {
+        const sse = mode === 'sse-invalid' || mode === 'sse-error';
+        const headers = { 'content-type': sse ? 'text/event-stream' : 'application/json' };
+        const providerError = JSON.stringify({ ...hidden, error: {
+          ...hidden, code: 'rate_limit_error', message: '正常限流说明 Bearer not-real-bearer ' + credential,
+        } });
         const raw = mode === 'json-invalid' ? JSON.stringify(sample(protocol, false)).slice(0, -1)
           : mode === 'sse-invalid' ? 'event: error\ndata: ' + JSON.stringify(sample(protocol, true)).slice(0, -1) + '\n\n'
-            : JSON.stringify({ ...hidden, error: {
-              ...hidden, code: 'rate_limit_error', message: '正常限流说明 Bearer not-real-bearer ' + credential,
-            } });
+            : mode === 'sse-error' ? frame(sample(protocol, true)) + 'event: error\ndata: ' + providerError + '\n\n'
+              : providerError;
         const a = transport(protocol, new Response(raw, { headers }));
         const abort = new AbortController();
         let operation: Promise<unknown>;
@@ -98,24 +101,26 @@ describe.each(['anthropic', 'openai', 'gemini'] as const)('%s 全阶段的响应
             memory.route(snapshot, [credential], []);
           }
           operation = a.client.generate(snapshot, messages, {
-            stream: streaming && mode === 'sse-invalid', singleTransport: true, ...memory?.begin(),
+            stream: streaming && sse, singleTransport: true, ...memory?.begin(),
           });
         }
         const error = await failure(operation);
         expect(error).toBeInstanceOf(AiError);
-        const expectedCode = mode === 'structured-error' || mode === 'sse-invalid' && streaming ? 'rejected' : 'invalid_json';
+        const expectedCode = mode === 'structured-error' || sse && streaming ? 'rejected' : 'invalid_json';
         expect(error).toMatchObject({ code: expectedCode });
         expect(a.send).toHaveBeenCalledOnce();
         if (book) {
           book.fail(error as Error, { blackbook: { step: 'request' } }, false);
           await vi.waitFor(() => expect(stageResponses.getSnapshot()[0]?.wireState).toBe('complete'));
-          expect(JSON.stringify(stageResponses.getSnapshot()[0])).not.toContain(marker);
+          expect(JSON.stringify(stageResponses.getSnapshot()[0])).not.toMatch(/signature|encrypted_content|unknownProviderField|synth-provider-private/i);
+          if (mode === 'sse-error') expect(stageResponses.getSnapshot()[0]?.wireBody).toContain('正常限流说明');
         }
         const logStage = stage === 'blackbook' ? 'blackbook-refresh' : ['entities', 'variables', 'world', 'memory'].includes(stage)
           ? stage as 'entities' | 'variables' | 'world' | 'memory' : 'story';
         const diagnostic = assertPrivateFieldsExcluded(error, logStage, memory);
         expect(diagnostic.httpStatus).toBe(200);
-        if (mode === 'structured-error') expect(diagnostic.upstreamError?.message).toContain('正常限流说明');
+        if (mode === 'structured-error' || mode === 'sse-error' && streaming)
+          expect(diagnostic.upstreamError?.message).toContain('正常限流说明');
         else expect(diagnostic.upstreamError?.sample).toBeUndefined();
       }
     });
@@ -156,4 +161,14 @@ it('编号之外的未知嵌套对象不冒充供应商错误字段', async () =
   const diagnostic = assertPrivateFieldsExcluded(error, 'story');
   expect(diagnostic).toMatchObject({ upstreamClass: 'unknown', errorInBody: true });
   expect(diagnostic.upstreamError).toBeUndefined();
+});
+
+it('嵌在错误消息里的序列化私有载荷不会进入诊断，已知错误码仍能分类', async () => {
+  const a = transport('openai', Response.json({ error: { code: 'rate_limit_error', message: JSON.stringify({
+    message: JSON.stringify({ signature: marker, encrypted_content: marker }),
+  }) } }));
+  const error = await failure(a.client.generate(channelSnapshot(a.channel, a.vault), messages));
+  const diagnostic = assertPrivateFieldsExcluded(error, 'story');
+  expect(diagnostic).toMatchObject({ upstreamClass: 'rate_limit', upstreamError: { code: 'rate_limit_error' } });
+  expect(diagnostic.upstreamError?.message).toBeUndefined();
 });
