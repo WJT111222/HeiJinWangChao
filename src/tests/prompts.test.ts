@@ -311,7 +311,7 @@ describe('正式文本来源与旧架构保留', () => {
     expect(promptManifest.modules.find(m => m.id === 'theater.novel')?.applicableStages).toEqual(['theater']);
     for (const mode of ['opening', 'regular'] as const) {
       const path = `stages/${mode}/story.md` as const;
-      expect(sha(text(path))).toBe(mode === 'opening' ? sources.resources['stages/opening/story.md'].openingLifeInitialization.sha256 : sources.resources['stages/regular/story.md'].storyTagCompatibilityV1.sha256);
+      expect(sha(text(path))).toBe(mode === 'opening' ? sources.resources['stages/opening/story.md'].openingLifeInitialization.sha256 : sources.resources['stages/regular/story.md'].nativeStoryPacing.sha256);
     }
     expect(text('stages/opening/story.md')).toContain('不得死亡、背叛主角');
     expect(text('stages/regular/story.md')).toContain('不是开局');
