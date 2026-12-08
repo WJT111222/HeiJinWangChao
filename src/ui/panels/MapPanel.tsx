@@ -9,12 +9,14 @@ import {Empty} from '../Dialog';
 import {isCustomCityId,openingCity} from '../../domain/openingCity';
 import {eventArchive,eventStatusLabels} from './eventArchive';
 import {ownedAssets} from './economyView';
+import {ListRemovalButton} from '../ListRemoval';
+import type {ListRemovalControls} from '../game/useListRemoval';
 
 function MapRecords<T>({label,entries,text,render}:{label:string;entries:readonly T[];text:(entry:T)=>string;render:(entry:T)=>ReactNode}){
  return entries.length>20?<RecordList label={label} entries={entries} text={text} render={render}/>:<section aria-label={label}>{entries.length?entries.map((e,i)=><div key={i}>{render(e)}</div>):<Empty>暂无记录</Empty>}</section>;
 }
 const rivers={cq:<><path d="M-20 60 C160 40 260 150 420 120 S700 40 900 90"/><path className="thin" d="M380 260 C420 200 400 150 430 118"/><text x="610" y="58">长江</text><text x="360" y="250">嘉陵江</text></>,sh:<><path d="M120 -10 C200 80 140 170 260 240 S520 290 700 320"/><text x="300" y="232">黄浦江</text></>,hrb:<><path d="M-20 40 C200 70 420 20 900 60"/><text x="520" y="34">松花江</text></>,gz:<><path d="M-20 200 C200 170 380 230 560 200 S800 170 900 190"/><text x="420" y="196">珠江</text></>,bj:<><path d="M120 -10 C150 90 110 200 170 330"/><path className="thin" d="M420 150 C560 160 700 120 900 140"/><text x="60" y="120">永定河</text><text x="640" y="128">通惠河</text></>,hz:<><path d="M-20 250 C200 220 380 280 560 240 S800 190 900 210"/><ellipse className="thin" cx="300" cy="110" rx="70" ry="42"/><text x="620" y="226">钱塘江</text><text x="268" y="114">西湖</text></>,cs:<><path d="M430 -10 C400 90 470 200 430 330"/><path className="thin" d="M460 210 C600 190 760 240 900 220"/><text x="360" y="80">湘江</text><text x="700" y="214">浏阳河</text></>,sy:<><path d="M-20 270 C200 250 420 300 640 270 S860 250 900 260"/><path className="thin" d="M420 -10 C440 90 400 180 440 270"/><text x="560" y="258">南海</text><text x="350" y="120">三亚河</text></>};
-export function MapPanel({view,initialId,uiState,onUiStateChange,onNpc,onEvent,mobile=false}:{view:PlayerView;mobile?:boolean;initialId?:string;uiState?:MapUiState;onUiStateChange?:(state:MapUiState)=>void;onNpc:(id:string)=>void;onEvent:(id:string)=>void}){
+export function MapPanel({view,initialId,uiState,onUiStateChange,onNpc,onEvent,removal,mobile=false}:{view:PlayerView;mobile?:boolean;initialId?:string;uiState?:MapUiState;onUiStateChange?:(state:MapUiState)=>void;onNpc:(id:string)=>void;onEvent:(id:string)=>void;removal?:ListRemovalControls}){
  const map=useMemo(()=>mapProjection(view.locations,view.protagonist.locationId,view.npc),[view.locations,view.protagonist.locationId,view.npc]);
  // A phone cross-archive target is a navigation request, above saved reading state.
  const target=mobile&&initialId&&map.nodes.has(initialId)?initialId:undefined;
@@ -43,13 +45,15 @@ export function MapPanel({view,initialId,uiState,onUiStateChange,onNpc,onEvent,m
   else if(layerId&&!map.nodes.has(layerId))setLayerId(map.parent.get(selected??''));
  },[mobile,initialId,map,selected,layerId,target,fallback]);
  const needle=query.trim().toLocaleLowerCase(),matches=needle?view.locations.filter(p=>p.name.toLocaleLowerCase().includes(needle)):view.locations,visible=mobile?new Set<string>():new Set(matches.flatMap(p=>map.path(p.id).map(n=>n.id)));
+ const remove=(p:Place)=>removal&&<ListRemovalButton controls={removal} kind="location" id={p.id} name={p.name} protection={removal.locationProtection(p.id)}/>;
+ const mobileRow=(p:Place,button:ReactNode)=><div key={p.id} className="map-location-row">{button}{remove(p)}</div>;
  function choose(id:string){if(!map.nodes.has(id))return;pendingFocus.current=true;setSelected(id);setExpanded(prev=>new Set([...prev,...map.path(id).map(p=>p.id)]));if(needle&&!visible.has(id))setQuery('');
   setLimits(prev=>{const next={...prev};for(const p of map.path(id)){const up=map.parent.get(p.id),siblings=up?map.children.get(up)??[]:map.roots;next[up??'__roots__']=Math.max(next[up??'__roots__']??50,siblings.findIndex(n=>n.id===p.id)+1);}return next;});
  }
  const more=(key:string,total:number,base=50)=>(limits[key]??base)<total?<button className="map-more" onClick={()=>setLimits(p=>({...p,[key]:(p[key]??base)+base}))}>显示更多地点 · 尚余 {total-(limits[key]??base)}</button>:null;
  const tree=(rows:Place[],depth=0,key='__roots__')=>{const entries=rows.filter(p=>!needle||visible.has(p.id));return <><ul className="map-tree">{entries.slice(0,limits[key]??50).map(p=>{const ks=map.children.get(p.id)??[],open=expanded.has(p.id);return <li key={p.id} className={depth===0?'mt-lv0':undefined}>
   <div className="mt-line">{ks.length?<button className={`mt-tog ${open?'open':''}`} aria-label={`${open?'收起':'展开'}${p.name}`} aria-expanded={open} onClick={()=>setExpanded(prev=>{const next=new Set(prev);if(next.has(p.id))next.delete(p.id);else next.add(p.id);return next;})}>▶</button>:<span className="mt-tog leaf" aria-hidden="true"/>}
-   <button className="mt-row" data-location-id={p.id} aria-label={`查看地点：${p.name}`} aria-pressed={place?.id===p.id} onClick={()=>choose(p.id)}><span className="mt-name" title={p.name}>{p.name}</span>{p.id===view.protagonist.locationId&&<span className="here" aria-label="主角当前位置">你</span>}{ks.length>0&&<span className="mt-n">{map.descendants.get(p.id)??0}</span>}</button></div>
+   <button className="mt-row" data-location-id={p.id} aria-label={`查看地点：${p.name}`} aria-pressed={place?.id===p.id} onClick={()=>choose(p.id)}><span className="mt-name" title={p.name}>{p.name}</span>{p.id===view.protagonist.locationId&&<span className="here" aria-label="主角当前位置">你</span>}{ks.length>0&&<span className="mt-n">{map.descendants.get(p.id)??0}</span>}</button>{remove(p)}</div>
   {open&&ks.length>0&&tree(ks,depth+1,p.id)}
  </li>;})}</ul>{more(key,entries.length)}</>;};
  const city=root&&openingCity(root.id),districts=root?map.children.get(root.id)??[]:[];
@@ -62,11 +66,11 @@ export function MapPanel({view,initialId,uiState,onUiStateChange,onNpc,onEvent,m
  function drill(id:string){choose(id);if(map.children.get(id)?.length)setLayerId(id);}
  const phoneMap=<section className="mobile-map" aria-label="逐层地点地图">
   <label className="search">搜索地点<input value={query} maxLength={4000} onChange={e=>setQuery(e.target.value)} placeholder="按地点名称查找"/></label>
-  {needle?<section className="map-search-results" aria-label="地点搜索结果">{matches.slice(0,limits['mobile-search']??50).map(p=><button key={p.id} onClick={()=>{choose(p.id);setLayerId(map.parent.get(p.id));setQuery('');}}><strong>{p.name}</strong><small>{map.path(p.id).slice(0,-1).map(x=>x.name).join(' › ')||'层级根地点'}</small></button>)}{!matches.length&&<Empty>没有找到匹配的地点</Empty>}{more('mobile-search',matches.length)}</section>:<>
+  {needle?<section className="map-search-results" aria-label="地点搜索结果">{matches.slice(0,limits['mobile-search']??50).map(p=>mobileRow(p,<button onClick={()=>{choose(p.id);setLayerId(map.parent.get(p.id));setQuery('');}}><strong>{p.name}</strong><small>{map.path(p.id).slice(0,-1).map(x=>x.name).join(' › ')||'层级根地点'}</small></button>))}{!matches.length&&<Empty>没有找到匹配的地点</Empty>}{more('mobile-search',matches.length)}</section>:<>
    <nav className="map-breadcrumb" aria-label="地图层级"><button aria-current={!layer?'location':undefined} onClick={()=>setLayerId(undefined)}>全部地点</button>{layerPath.map(p=><button key={p.id} aria-current={p.id===layer?.id?'location':undefined} onClick={()=>{setLayerId(p.id);choose(p.id);}}>{p.name}</button>)}</nav>
    <section className="mobile-map-box" aria-label="当前层区域示意"><h4 ref={layerTitle} tabIndex={-1}>{layer?.name??'全部已记录地点'}</h4><small>地点层级示意 · 非地理地图</small>
     {layerCity&&<svg className="river" viewBox="0 0 880 320" preserveAspectRatio="none" aria-hidden="true">{rivers[layerCity.key]}</svg>}
-    <div className="map-zones">{zones.slice(0,limits[zoneKey]??50).map(p=>{const kids=map.children.get(p.id)??[];return <button className={`map-zone ${chain.has(p.id)?'on':''} ${me.has(p.id)?'has-me':''}`} key={p.id} data-location-id={p.id} aria-label={`查看地点：${p.name}`} aria-pressed={place?.id===p.id} onClick={()=>drill(p.id)}><strong>{p.name}</strong><small>{map.descendants.get(p.id)??0} 处地点 · {map.people.get(p.id)??0} 人</small><span className="map-zone-tags">{kids.slice(0,4).map(k=><span key={k.id}>{k.name}</span>)}</span>{me.has(p.id)&&<i className="map-you" aria-label="主角所在链">你</i>}{kids.length>0&&<span className="map-chevron" aria-hidden="true">›</span>}</button>;})}</div>
+    <div className="map-zones">{zones.slice(0,limits[zoneKey]??50).map(p=>{const kids=map.children.get(p.id)??[];return mobileRow(p,<button className={`map-zone ${chain.has(p.id)?'on':''} ${me.has(p.id)?'has-me':''}`} data-location-id={p.id} aria-label={`查看地点：${p.name}`} aria-pressed={place?.id===p.id} onClick={()=>drill(p.id)}><strong>{p.name}</strong><small>{map.descendants.get(p.id)??0} 处地点 · {map.people.get(p.id)??0} 人</small><span className="map-zone-tags">{kids.slice(0,4).map(k=><span key={k.id}>{k.name}</span>)}</span>{me.has(p.id)&&<i className="map-you" aria-label="主角所在链">你</i>}{kids.length>0&&<span className="map-chevron" aria-hidden="true">›</span>}</button>);})}</div>
     {!zones.length&&<Empty>该地点尚无下级地点记录</Empty>}{more(zoneKey,zones.length)}
     <button className="map-locate" disabled={!map.nodes.has(view.protagonist.locationId)} onClick={()=>{choose(view.protagonist.locationId);setLayerId(map.parent.get(view.protagonist.locationId));setQuery('');}}>定位到我</button>
    </section>
@@ -85,7 +89,7 @@ export function MapPanel({view,initialId,uiState,onUiStateChange,onNpc,onEvent,m
    </section>}
    <article className="place-card"><nav className="pc-crumb" aria-label="地点路径">{path.map((p,i)=><span key={p.id}>{i>0&&' › '}{i===path.length-1?<span aria-current="location">{p.name}</span>:<button onClick={()=>choose(p.id)}>{p.name}</button>}</span>)}</nav>
     <ImageEntry kind="place" id={place.id}/>
-          <div className="pc-title"><h3 ref={heading} tabIndex={-1}>{place.name}</h3><span className="lv">{path.length===1?'层级根地点':map.children.has(place.id)?`区域 · 第 ${path.length} 级`:'具体地点'}</span></div>
+          <div className="pc-title"><h3 ref={heading} tabIndex={-1}>{place.name}</h3><span className="lv">{path.length===1?'层级根地点':map.children.has(place.id)?`区域 · 第 ${path.length} 级`:'具体地点'}</span>{mobile&&!needle&&layer?.id===place.id&&remove(place)}</div>
     {me.has(place.id)&&<span className="pc-here">{place.id===view.protagonist.locationId?'你 · 主角当前所在':'主角在此区域内'}</span>}
     {place.description && <p className="place-description">{place.description}</p>}
     {map.issues.has(place.id)&&<p className="map-issue" role="note">{map.issues.get(place.id)}</p>}

@@ -142,15 +142,22 @@ export async function restoreSnapshot(tx: IDBTransaction, state: GameState, cont
   return { state: restored, input: record.input, momentPending: record.momentPending, ...(record.phonePending?.length ? {phonePending:record.phonePending} : {}) };
 }
 
-// NPC removal can detach actor links in the live journal. Compare the rest of the
-// snapshot exactly and only project out NPCs absent after a managed state change.
+// Managed deletions can detach live map and actor links from the journal.
+// Keep the snapshot's historical scene identity and text in the comparison.
 function journalMatchesComparison(before: GameState, current: GameState) {
   const prefix = current.journal.slice(0, -1);
   if (fingerprint(before.journal) === fingerprint(prefix)) return true;
   if ((current.npcManagementRevision ?? 0) <= (before.npcManagementRevision ?? 0)) return false;
-  const projected = before.journal.map(entry => ({
-    ...entry, relatedActorRefs: entry.relatedActorRefs.filter(ref => ref.kind !== 'npc' || Object.hasOwn(current.npc, ref.id)),
-  }));
+  const projected = before.journal.map((entry, index) => {
+    const previous = entry.scene, live = prefix[index]?.scene;
+    const former = live?.locationAtTurn;
+    const detachedLocation = previous?.locationId && !Object.hasOwn(current.locations, previous.locationId)
+      && former?.id === (previous.locationAtTurn?.id ?? previous.locationId)
+      && (!previous.locationAtTurn || fingerprint(previous.locationAtTurn) === fingerprint(former))
+      && (live?.locationId === undefined || Object.hasOwn(current.locations, live.locationId));
+    const scene = detachedLocation && previous ? { ...previous, locationId: live?.locationId, locationAtTurn: former } : previous;
+    return { ...entry, scene, relatedActorRefs: entry.relatedActorRefs.filter(ref => ref.kind !== 'npc' || Object.hasOwn(current.npc, ref.id)) };
+  });
   return fingerprint(projected) === fingerprint(prefix);
 }
 
@@ -170,7 +177,7 @@ export async function readTurnComparison(tx:IDBTransaction,state:GameState):Prom
     ||before.revision+1!==latest.revision||state.revision<latest.revision
     ||before.journal.at(-1)?.turnId!==record.beforeTurnId
     ||!journalMatchesComparison(before,state)
-    ||(scene&&(scene.worldClock!==before.worldClock||scene.locationId!==before.protagonist.locationId)))return {available:false,reason:'corrupt'};
+    ||(scene&&(scene.worldClock!==before.worldClock||(scene.locationAtTurn?.id??scene.locationId)!==before.protagonist.locationId)))return {available:false,reason:'corrupt'};
   // Undo deliberately advances concurrency revision without rewriting old journal revisions.
   if(state.revision!==latest.revision){
     const draft=TurnDraftSchema.safeParse(await request(tx.objectStore('drafts').get(state.saveId)));

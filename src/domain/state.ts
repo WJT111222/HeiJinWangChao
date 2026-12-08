@@ -76,7 +76,10 @@ export const SaveShape = {
   journal: z.array(z.strictObject({
     turnId: IdSchema, revision: CountSchema, story: StorySchema, relatedActorRefs: z.array(ActorRefSchema),
     storyPresetId: z.string().optional(),
-    scene: z.strictObject({ worldClock: GameTimeSchema, locationId: IdSchema }).optional(),
+    scene: z.strictObject({ worldClock: GameTimeSchema, locationId: IdSchema.optional(),
+      // Original scene identity is historical evidence, not a current map link.
+      locationAtTurn: z.strictObject({ id: IdSchema, name: TextSchema }).optional(),
+    }).refine(scene => scene.locationId || scene.locationAtTurn).optional(),
     settlement: JournalSettlementSchema.optional(),
   })),
   appliedCommands: z.array(z.strictObject({

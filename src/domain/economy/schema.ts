@@ -71,7 +71,9 @@ export const AssetReacquisitionSchema = z.discriminatedUnion('action', [
 export const EconomySchema = z.strictObject({
   cash: MoneySchema.nullable(), onlineBalance: MoneySchema.nullable(),
   incomes: entityTable(IncomeRecordSchema), debts: entityTable(DebtRecordSchema),
-  properties: entityTable(PropertyAssetSchema.partial({ ownerRef: true })),
+  // A saved property can outlive its map location. New acquisitions still
+  // require a location through PropertyAssetSchema.
+  properties: entityTable(PropertyAssetSchema.partial({ ownerRef: true, locationId: true })),
   vehicles: entityTable(VehicleAssetSchema.partial({ ownerRef: true })),
   otherAssets: entityTable(OtherAssetSchema.partial({ ownerRef: true })),
 });

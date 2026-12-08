@@ -492,7 +492,7 @@ export class SaveRepository {
         await writeControl(tx, control);
         return { state, draft, instance: control.instanceId };
       }), { required: true });
-      if (action.kind === 'npc') notifyImages(imageTimelineChange);
+      if (action.kind === 'npc' || action.kind === 'location') notifyImages(imageTimelineChange);
       return result;
     } finally {
       session.release();
