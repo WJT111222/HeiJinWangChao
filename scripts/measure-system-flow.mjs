@@ -23,7 +23,7 @@ const baselineHashes = {
   "regular/story": "89b3ba655b20dc0e835d51357afee7290c7742c1f08d88d595704345deb908e7",
   "regular/entities": "54e57b45fea17ee5304d187f6b2330a887863cfc00429c50596e79d9709e89ec",
   "regular/variables": "a474d3fedd0ac69800a43c0d9ddf51f782b59614ff045ffa5b09e0f8768f6e1f",
-  "regular/world": "624dfbef7e537cbdb7aa62e3d209c1443cdc5eaf195fcc644bf00e38ee21a151"
+  "regular/world": "3da5e189adcbb6c5ab02845b596d58251ea2abe6ccaef152d5a61a8d47f01952"
 };
 
 const originalSystems = ['faction', 'checkin'];

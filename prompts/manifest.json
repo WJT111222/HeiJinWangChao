@@ -460,7 +460,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 1991,
+      "characters": 2017,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -470,7 +470,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "3acae9c65d5643e11f26ba575b5ed78e266f551c03ca61ddedc9491552a40bcd",
+      "contentSha256": "646799617415a986cf6471d0f969dec3d0568c5d645e5e4c08b5bccff89a8cd9",
       "placeholders": []
     },
     {

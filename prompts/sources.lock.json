@@ -1158,8 +1158,8 @@
         "sha256": "4520021861f15c29847f08fa53de2b06f16222986f598c0c3c8f829fe8f03a32"
       },
       "nativeStoryPacing": {
-        "notes": "明确普通回合可以返回全部空数组的附近事件条件。",
-        "sha256": "3acae9c65d5643e11f26ba575b5ed78e266f551c03ca61ddedc9491552a40bcd"
+        "notes": "将附近事件补足设为有条件的目标，明确确无合理事件及纯历史只读时允许空数组。",
+        "sha256": "646799617415a986cf6471d0f969dec3d0568c5d645e5e4c08b5bccff89a8cd9"
       }
     },
     "variableGroups/protagonist/init.md": {
