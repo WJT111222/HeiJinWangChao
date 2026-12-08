@@ -46,8 +46,15 @@ describe('whole JSON and unchanged Schema boundary', () => {
   ])('extracts one complete delivery with %s', (_name, text) => {
     expect(parseWorld(text, worldState(), worldDraft())).toEqual(parseWorld(raw, worldState(), worldDraft()));
   });
+  const last = { ...worldResult(), visibleHooks: [], unresolved: ['采用最后一份交付'] };
+  const lastJson = JSON.stringify(last);
   it.each([
-    ['two objects', `${raw} ${raw}`], ['two blocks', ['```json',raw,'```','```json',raw,'```'].join('\n')],
+    ['two objects', `${raw} ${lastJson}`],
+    ['two blocks', ['```json', raw, '```', '```json', lastJson, '```'].join('\n')],
+  ])('selects the last World object from %s without command tags', (_name, text) => {
+    expect(parseWorld(text, worldState(), worldDraft())).toEqual(last);
+  });
+  it.each([
     ['two repairable blocks', trailingComma + '\n' + trailingComma],
     ['truncated', `\`\`\`json\n${raw.slice(0, -5)}\n\`\`\``],
     ['other language', `\`\`\`javascript\n${raw}\n\`\`\``],

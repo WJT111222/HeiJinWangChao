@@ -88,20 +88,27 @@ function hasWorldCommands(value: unknown) {
 }
 
 function lastBareWorldObject(text: string) {
-  // Scan tag markers only between JSON spans, and keep explicitly tagged reasoning non-executable.
-  const tags = /<\s*(\/?)(命令|think(?:ing)?)\s*>/giu;
+  // Scan markup only between JSON spans, where it can delimit reasoning or an explicit code language.
+  const markers = /<\s*(\/?)(命令|think(?:ing)?)\s*>|^[\t ]*(`{3,})([^\r\n`]*)\r?$/gimu;
   let end = 0, thinking = 0;
+  let fence: { length: number; json: boolean } | undefined;
   const scanGap = (next: number) => {
-    for (const [, close, tag] of text.slice(end, next).matchAll(tags)) {
-      if (tag === '命令') return false;
-      thinking = close ? Math.max(0, thinking - 1) : thinking + 1;
+    for (const [, close, tag, delimiter, info] of text.slice(end, next).matchAll(markers)) {
+      if (delimiter) {
+        const language = info.trim();
+        if (!fence) fence = { length: delimiter.length, json: /^(?:json)?$/iu.test(language) };
+        else if (!language && delimiter.length >= fence.length) fence = undefined;
+      } else {
+        if (tag === '命令') return false;
+        thinking = close ? Math.max(0, thinking - 1) : thinking + 1;
+      }
     }
     return true;
   };
   let last: { raw: unknown; source: string } | undefined;
   for (const span of embeddedJsonSpans(text)) {
     if (!scanGap(span.start)) return;
-    if (!thinking && hasWorldCommands(span.value)) last = { raw: span.value, source: text.slice(span.start, span.end) };
+    if (!thinking && fence?.json !== false && hasWorldCommands(span.value)) last = { raw: span.value, source: text.slice(span.start, span.end) };
     end = span.end;
   }
   if (scanGap(text.length)) return last;
