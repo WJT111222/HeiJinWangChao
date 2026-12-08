@@ -39,12 +39,14 @@ async function seed(page: Page) {
 
 test('桌面和手机：HTTP 200 的上游错误对象显示脱敏短信息和请求大小 @core', async ({ page }, info) => {
   const mobile = info.project.name === 'mobile';
+  const providerFields = { signature: 'synthetic-diagnostic-signature',
+    redacted_thinking: 'synthetic-diagnostic-thinking', encrypted_content: 'synthetic-diagnostic-encrypted' };
   await seed(page);
   await page.route('https://diag-ui.mock.invalid/**', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ error: { code: 'rate_limit_exceeded', message: leak } }),
+      body: JSON.stringify({ ...providerFields, error: { ...providerFields, code: 'rate_limit_exceeded', message: leak } }),
     });
   });
   await page.locator('#player-input').fill('到街边观察');
@@ -84,4 +86,9 @@ test('桌面和手机：HTTP 200 的上游错误对象显示脱敏短信息和�
   expect(withSamples.errors[0].diagnostic.upstreamError.message).toContain('供应商长错误说明');
   expect(JSON.stringify(withSamples)).not.toContain('sk-live-SECRET-KEY');
   expect(JSON.stringify(withSamples)).not.toContain('evil.example');
+  for (const marker of Object.entries(providerFields).flat()) {
+    await expect(log).not.toContainText(marker);
+    expect(copied).not.toContain(marker);
+    expect(JSON.stringify(withSamples)).not.toContain(marker);
+  }
 });
