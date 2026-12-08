@@ -188,15 +188,21 @@ async function operation<T>(
 async function observeMemorySse(response: Response, protocol: RequestSnapshot['channel']['protocol'], signal: AbortSignal,
   options: RequestOptions): Promise<ResponseDiagnostics | undefined> {
   let complete = false;
+  function rejectFrame(payload: unknown, errorEvent = false): never {
+    attachFailureDiagnostic(response, classifyUpstreamPayload(payload, {
+      transport: 'sse', httpStatus: response.status, errorEvent, metadataOnly: true,
+    }));
+    throw new AiError('rejected');
+  }
   try {
     const body = response.clone().body;
     if (!body) return;
     for await (const event of readSse(body, signal)) {
-      if (event.event === 'error') throw rejectedUpstream(ssePayload(event.data), 'sse', response.status, true);
+      if (event.event === 'error') rejectFrame(ssePayload(event.data), true);
       if (event.data === '[DONE]' && isOpenAiCompatible(protocol)) { complete = true; break; }
       let data: Record<string, unknown>;
       try { data = record(JSON.parse(event.data)); } catch { throw new AiError('invalid_json'); }
-      if (data.error || data.type === 'error') throw rejectedUpstream(data, 'sse', response.status);
+      if (data.error || data.type === 'error') rejectFrame(data);
       if (!signal.aborted) {
         const { raw, native } = responseObservationText(data, protocol, true);
         if (raw) options.onRawTextDelta?.(raw);
@@ -211,7 +217,6 @@ async function observeMemorySse(response: Response, protocol: RequestSnapshot['c
     }
     return { transport: 'sse', complete, memorySseFailure: complete ? 'unexpected_transport' : 'stream_interrupted' };
   } catch (error) {
-    carryFailureDiagnostic(error, response);
     return { transport: 'sse', complete: false, memorySseFailure: error instanceof AiError ? error.code : 'unknown' };
   }
 }
@@ -510,12 +515,15 @@ export class AiClient {
         } else if (!streaming) {
           // Inspect an unsolicited SSE copy without accepting it as a summary or
           // changing the ordinary JSON path (including mislabeled valid JSON).
-          const observedSse = snapshot.stage === 'memory' && options.onResponseDiagnostics && safeMime(response.headers) === 'text/event-stream'
+          const memory = snapshot.stage === 'memory';
+          const observedSse = memory && options.onResponseDiagnostics && safeMime(response.headers) === 'text/event-stream'
             ? observeMemorySse(response, protocol, signal, options) : undefined;
           let data: unknown;
           let invalidBody: string | undefined;
           try {
-            data = await readStoryJson(response, signal, raw => { invalidBody = raw; }, trace ? undefined : receivedBytes);
+            // An unparsed Memory body may be SSE even when intermediaries label it as JSON.
+            data = await readStoryJson(response, signal, memory ? undefined : raw => { invalidBody = raw; },
+              trace ? undefined : receivedBytes);
             if (trace) trace.wrapperBodyRead = true;
           } catch {
             const diagnostic = await observedSse;

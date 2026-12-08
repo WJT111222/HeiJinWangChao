@@ -449,7 +449,7 @@ function classFromMessage(message: string | undefined): (typeof upstreamClasses)
 }
 /** 从错误对象提取短字段；只有明确错误对象或错误事件才分类。 */
 export function classifyUpstreamPayload(value: unknown, observed: {
-  transport: 'json' | 'sse' | 'http'; httpStatus?: number; errorEvent?: boolean;
+  transport: 'json' | 'sse' | 'http'; httpStatus?: number; errorEvent?: boolean; metadataOnly?: boolean;
   requestSentMs?: number; firstByteMs?: number; elapsedMs?: number; bytes?: number;
 }): Partial<FailureDiagnostic> {
   let parsed = value, rawBody: string | undefined;
@@ -459,7 +459,7 @@ export function classifyUpstreamPayload(value: unknown, observed: {
   const data = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : undefined;
   const found = firstErrorNode(data?.error ?? data?.errors ?? parsed);
   const error = found && typeof found === 'object' && !Array.isArray(found) ? found as Record<string, unknown> : undefined;
-  const upstreamError = upstreamErrorFromBody(parsed, rawBody);
+  const upstreamError = observed.metadataOnly ? undefined : upstreamErrorFromBody(parsed, rawBody);
   const tokens = [error?.code, error?.type, error?.status, data?.code, data?.type].map(tokenOf).filter((item): item is string => Boolean(item));
   let upstreamClass: (typeof upstreamClasses)[number] | undefined;
   let upstreamCode: string | undefined;
@@ -470,8 +470,13 @@ export function classifyUpstreamPayload(value: unknown, observed: {
   }
   const errorInBody = Boolean(data?.error || data?.errors || data?.type === 'error' || observed.errorEvent
     || Array.isArray(parsed) && error);
-  if (!upstreamClass && errorInBody) upstreamClass = classFromMessage(upstreamError?.message);
-  if (!upstreamClass && errorInBody) upstreamClass = tokens.length ? 'unrecognized' : 'unknown';
+  if (!upstreamClass && errorInBody) {
+    const message = typeof found === 'string' ? found : error?.message;
+    // A structured message may inform the class without entering any diagnostic field.
+    const textForClassification = observed.metadataOnly && typeof message === 'string'
+      ? clipChars(sanitizeUpstreamText(message) ?? '', 300) : upstreamError?.message;
+    upstreamClass = classFromMessage(textForClassification) ?? (tokens.length ? 'unrecognized' : 'unknown');
+  }
   const upstreamType = tokens.map(item => knownCode(item)).find(code => code && code !== upstreamCode);
   const httpStatus = typeof observed.httpStatus === 'number' && observed.httpStatus >= 100 && observed.httpStatus <= 599 ? observed.httpStatus : undefined;
   const elapsed = safeCount(observed.elapsedMs), firstByte = safeCount(observed.firstByteMs);
