@@ -379,6 +379,7 @@ export class AiClient {
     const clock = options.storyClock ?? (compat || limits ? new StoryClock() : undefined);
     const elapsedMs = () => clock?.elapsed() ?? Math.max(0, Math.round(performance.now() - started));
     const trace = compat ? newTrace(clock) : undefined;
+    let sentMs: number | undefined;
     let terminalEvidence: UpstreamTrace['boundary'];
     let readerEof = false, readError = false;
     const observeLifecycle = (target: unknown) => {
@@ -431,6 +432,7 @@ export class AiClient {
           catch { /* Inspection cannot affect transport. */ }
           // 酒馆路径在真正发出时由 response() 记录；确认续写的请求也要等到实际发送。
           if (!trace) clock?.first('sentMs');
+          sentMs ??= elapsedMs();
           return this.response(wire.url, wire.init, requestSignal, relay, snapshot, observe,
             wire.presetSamplingInspection !== undefined, trace, options.confirmedTransmission, clock,
             options.onResponseBody && ((response) => {
@@ -693,6 +695,7 @@ export class AiClient {
           httpStatus: lastHttp,
           ...(typeof options.timeoutSeconds === 'number' ? { timeoutSeconds: options.timeoutSeconds } : {}),
           elapsedMs: elapsedMs(),
+          requestSentMs: sentMs,
           firstByteMs: firstResponseByteMs,
           requestChars,
           ...(trace ? { bytes: trace.bytes, complete: trace.complete } : { bytes: responseBytes, complete: seen.complete }),
@@ -749,6 +752,7 @@ export class AiClient {
         httpStatus: status,
         ...(typeof options.timeoutSeconds === 'number' ? { timeoutSeconds: options.timeoutSeconds } : {}),
         elapsedMs: elapsedMs(),
+        requestSentMs: sentMs,
         firstByteMs: firstResponseByteMs,
         requestChars,
         ...(trace ? { bytes: trace.bytes, complete: trace.complete } : { bytes: responseBytes, complete: seen.complete }),

@@ -20,6 +20,7 @@ import { game } from './fixtures/game';
 import { installTavernFetch } from '../presets/tavern/fetch';
 import { tavernTools } from '../presets/tavern/events';
 import { newTrace, normalizeUpstream } from '../presets/tavern/upstream';
+import { StoryClock } from '../presets/tavern/timing';
 import { parseStoryEnvelope, parseWorld } from '../services/validation/aiOutputs';
 import { parsePartialWorld } from '../services/validation/partialOutputs';
 import { stageResponses } from '../services/ai/stageResponses';
@@ -218,6 +219,74 @@ it('普通非流式请求从早到的首字节等到短错误正文，按实际�
   expect(diagnostic?.bodyWaitMs).toBeGreaterThan(120_000);
   expect(diagnostic?.bytes).toBe(1 + encoded.encode(body).byteLength);
   expect(diagnostic?.requestChars).toBeGreaterThan(0);
+});
+
+it.each([
+  ['vendor_failure', 'relay_timeout_suspected'],
+  ['rate_limit_exceeded', 'rate_limit'],
+] as const)('普通请求无首字节等待后一次性返回短错误：%s', async (code, upstreamClass) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  retryDelays.scale = 0;
+  const encoded = new TextEncoder();
+  let feed!: ReadableStreamDefaultController<Uint8Array>;
+  const transport = vi.fn<typeof fetch>().mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({
+    start(controller) { feed = controller; },
+  }), { headers: { 'content-type': 'application/json' } }));
+  const pending = fail(new AiClient(transport).generate(snapshot('world'), messages, { stream: false, timeoutSeconds: 240 }));
+  await vi.advanceTimersByTimeAsync(190_000);
+  const body = JSON.stringify({ error: { code, message: 'Gateway failed' } });
+  feed.enqueue(encoded.encode(body));
+  feed.close();
+  await vi.advanceTimersByTimeAsync(0);
+  const error = await pending;
+  const diagnostic = safeFailureDiagnostic(error);
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(diagnostic).toMatchObject({ httpStatus: 200, errorInBody: true, stream: false, upstreamClass });
+  expect(diagnostic?.firstByteMs).toBeGreaterThan(120_000);
+  expect(diagnostic?.requestSentMs).toBeGreaterThanOrEqual(0);
+  expect(diagnostic?.bodyWaitMs).toBeLessThan(1_000);
+  expect(diagnostic?.bytes).toBe(encoded.encode(body).byteLength);
+  expect(diagnostic?.requestChars).toBeGreaterThan(0);
+  if (upstreamClass === 'relay_timeout_suspected') {
+    const run = vi.fn(async () => { throw error; });
+    await expect(executeWithAutoRetry({ settings: settingsFor({ failureAutoRetry: true, maxAutoRetries: 3 }),
+      signal: new AbortController().signal, run, onRetry: () => {}, onFailure: () => {},
+    })).rejects.toBe(error);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(safeFailureDiagnostic(error)?.retry).toMatchObject({ stop: 'relay_timeout', scheduled: false });
+  }
+});
+
+it('准备耗时超过两分钟、发出请求后很快返回错误时不误判中转超时', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const clock = new StoryClock();
+  await vi.advanceTimersByTimeAsync(150_000);
+  const encoded = new TextEncoder();
+  let feed!: ReadableStreamDefaultController<Uint8Array>;
+  const transport = vi.fn<typeof fetch>().mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({
+    start(controller) { feed = controller; },
+  }), { headers: { 'content-type': 'application/json' } }));
+  const pending = fail(new AiClient(transport).generate(snapshot('world'), messages, {
+    stream: false, timeoutSeconds: 240, storyClock: clock,
+  }));
+  await vi.advanceTimersByTimeAsync(20_000);
+  feed.enqueue(encoded.encode(JSON.stringify({ error: { code: 'vendor_failure', message: 'Gateway failed' } })));
+  feed.close();
+  await vi.advanceTimersByTimeAsync(0);
+  const diagnostic = safeFailureDiagnostic(await pending);
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(diagnostic).toMatchObject({ upstreamClass: 'unrecognized', httpStatus: 200, errorInBody: true });
+  expect(diagnostic?.requestSentMs).toBeGreaterThanOrEqual(150_000);
+  expect(diagnostic?.firstByteMs).toBeGreaterThanOrEqual(170_000);
+  expect((diagnostic?.firstByteMs ?? 0) - (diagnostic?.requestSentMs ?? 0)).toBeLessThan(120_000);
+  expect(diagnostic?.bodyWaitMs).toBeLessThan(1_000);
+  const late = new AiError('rejected');
+  attachFailureDiagnostic(late, classifyUpstreamPayload({ error: { code: 'vendor_failure', message: 'Gateway failed' } }, {
+    transport: 'json', httpStatus: 200,
+  }));
+  attachObservedRequest(late, { httpStatus: 200, requestSentMs: 150_000, firstByteMs: 340_000, elapsedMs: 341_000, bytes: 100 });
+  expect(safeFailureDiagnostic(late)?.upstreamClass).toBe('relay_timeout_suspected');
+  expect(late.message).toContain('约 191 秒');
 });
 
 it.each([

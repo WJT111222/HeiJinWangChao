@@ -110,6 +110,7 @@ export const failureDiagnosticSchema = z.strictObject({
   timeoutKind: z.enum(timeoutKinds).optional(),
   idleTimeoutSeconds: count.optional(), totalTimeoutSeconds: count.optional(),
   firstByteMs: count.optional(), firstContentMs: count.optional(), firstReasoningMs: count.optional(),
+  requestSentMs: count.optional(),
   firstArgumentsMs: count.optional(), lastProgressMs: count.optional(),
   readerEof: z.boolean().optional(), readError: z.boolean().optional(), wrapperComplete: z.boolean().optional(),
   terminalEvidence: z.enum(['json', 'done', 'eof', 'message_stop', 'finish_reason', 'quiet_after_finish', 'timeout']).optional(),
@@ -373,8 +374,11 @@ export function attachFailureDiagnostic(error: unknown, patch: Partial<FailureDi
   else delete candidate.upstreamError;
   const elapsed = safeCount(candidate.elapsedMs), firstByte = safeCount(candidate.firstByteMs), bytes = safeCount(candidate.bytes);
   if (elapsed !== undefined && firstByte !== undefined && elapsed >= firstByte) candidate.bodyWaitMs = elapsed - firstByte;
+  const sent = safeCount(candidate.requestSentMs);
+  const firstByteWaitMs = sent !== undefined && firstByte !== undefined && firstByte >= sent ? firstByte - sent : 0;
+  const responseWaitMs = Math.max(firstByteWaitMs, candidate.bodyWaitMs ?? 0);
   const suspectedRelayTimeout = lacksExplicitUpstreamClass(candidate.upstreamClass)
-    && candidate.httpStatus === 200 && candidate.errorInBody === true && (candidate.bodyWaitMs ?? 0) > 120_000
+    && candidate.httpStatus === 200 && candidate.errorInBody === true && responseWaitMs > 120_000
     && bytes !== undefined && bytes < 2048;
   if (suspectedRelayTimeout) candidate.upstreamClass = 'relay_timeout_suspected';
   const merged = acceptDiagnostic(boundSamples(candidate, diagnosticSampleBudget(value => containsPrivateDump(value) ? undefined
@@ -387,7 +391,9 @@ export function attachFailureDiagnostic(error: unknown, patch: Partial<FailureDi
   if (parsed.success) {
     attached.set(error, parsed.data);
     if (suspectedRelayTimeout && error instanceof AiError) {
-      error.message = `中转站在约 ${Math.round((parsed.data.elapsedMs ?? parsed.data.bodyWaitMs ?? 0) / 1000)} 秒后返回错误，疑似超时。建议开启流式传输或缩短上下文。`;
+      const requestElapsedMs = Math.max(0, parsed.data.elapsedMs === undefined ? parsed.data.bodyWaitMs ?? 0
+        : parsed.data.elapsedMs - (parsed.data.requestSentMs ?? 0));
+      error.message = `中转站在约 ${Math.round(requestElapsedMs / 1000)} 秒后返回错误，疑似超时。建议开启流式传输或缩短上下文。`;
     }
   }
 }
@@ -438,7 +444,7 @@ function classFromMessage(message: string | undefined): (typeof upstreamClasses)
 /** 从错误对象提取短字段；只有明确错误对象或错误事件才分类。 */
 export function classifyUpstreamPayload(value: unknown, observed: {
   transport: 'json' | 'sse' | 'http'; httpStatus?: number; errorEvent?: boolean;
-  firstByteMs?: number; elapsedMs?: number; bytes?: number;
+  requestSentMs?: number; firstByteMs?: number; elapsedMs?: number; bytes?: number;
 }): Partial<FailureDiagnostic> {
   let parsed = value, rawBody: string | undefined;
   if (typeof value === 'string') {
@@ -465,7 +471,10 @@ export function classifyUpstreamPayload(value: unknown, observed: {
   const elapsed = safeCount(observed.elapsedMs), firstByte = safeCount(observed.firstByteMs);
   const bytes = safeCount(observed.bytes);
   const bodyWaitMs = elapsed !== undefined && firstByte !== undefined && elapsed >= firstByte ? elapsed - firstByte : undefined;
-  if (lacksExplicitUpstreamClass(upstreamClass) && httpStatus === 200 && errorInBody && bodyWaitMs !== undefined && bodyWaitMs > 120_000
+  const sent = safeCount(observed.requestSentMs);
+  const firstByteWaitMs = sent !== undefined && firstByte !== undefined && firstByte >= sent ? firstByte - sent : 0;
+  const responseWaitMs = Math.max(firstByteWaitMs, bodyWaitMs ?? 0);
+  if (lacksExplicitUpstreamClass(upstreamClass) && httpStatus === 200 && errorInBody && responseWaitMs > 120_000
     && bytes !== undefined && bytes < 2048) upstreamClass = 'relay_timeout_suspected';
   return {
     ...(upstreamClass ? { upstreamClass, phase: 'upstream_error' as const } : {}),
@@ -475,6 +484,7 @@ export function classifyUpstreamPayload(value: unknown, observed: {
     ...(upstreamError && errorInBody ? { upstreamError } : {}),
     ...(bodyWaitMs !== undefined ? { bodyWaitMs } : {}),
     ...(elapsed !== undefined ? { elapsedMs: elapsed } : {}),
+    ...(sent !== undefined ? { requestSentMs: sent } : {}),
     ...(firstByte !== undefined ? { firstByteMs: firstByte } : {}),
     ...(bytes !== undefined ? { bytes } : {}),
     ...(httpStatus !== undefined ? { httpStatus, httpError: httpStatus < 200 || httpStatus >= 300 } : {}),
@@ -486,7 +496,7 @@ const safeCount = (value: number | undefined) => typeof value === 'number' && Nu
 export function attachObservedRequest(error: unknown, observed: {
   model?: string; protocol?: FailureDiagnostic['protocol']; stream?: boolean; preset?: FailureDiagnostic['preset'];
   relayEnabled?: boolean; relayUsed?: boolean; httpStatus?: number; timeoutSeconds?: number; elapsedMs?: number;
-  firstByteMs?: number; bytes?: number; requestChars?: number; finishReason?: string; complete?: boolean; phase?: FailureDiagnostic['phase']; errorInBody?: boolean;
+  requestSentMs?: number; firstByteMs?: number; bytes?: number; requestChars?: number; finishReason?: string; complete?: boolean; phase?: FailureDiagnostic['phase']; errorInBody?: boolean;
   contentChars?: number; reasoningChars?: number; parseInputChars?: number;
 }, secrets?: readonly string[]) {
   const existing = readFailureDiagnostic(error);
@@ -504,6 +514,7 @@ export function attachObservedRequest(error: unknown, observed: {
     ...(httpStatus !== undefined && existing?.httpStatus === undefined ? { httpStatus, httpError: httpStatus < 200 || httpStatus >= 300 } : {}),
     ...(safeCount(observed.timeoutSeconds) !== undefined ? { timeoutSeconds: safeCount(observed.timeoutSeconds) } : {}),
     ...(safeCount(observed.elapsedMs) !== undefined ? { elapsedMs: safeCount(observed.elapsedMs) } : {}),
+    ...(safeCount(observed.requestSentMs) !== undefined ? { requestSentMs: safeCount(observed.requestSentMs) } : {}),
     ...(safeCount(observed.firstByteMs) !== undefined && existing?.firstByteMs === undefined ? { firstByteMs: safeCount(observed.firstByteMs) } : {}),
     ...(safeCount(observed.bytes) !== undefined ? { bytes: safeCount(observed.bytes) } : {}),
     ...(safeCount(observed.requestChars) !== undefined ? { requestChars: safeCount(observed.requestChars) } : {}),
