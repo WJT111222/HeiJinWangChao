@@ -579,7 +579,7 @@ export class AiClient {
               throw rejectedUpstream(data, 'sse', response.status);
             if (theater && theaterResidualTool(data, protocol, true)) throw new AiError('invalid_output');
             if (trace && residualTool(data, true)) unhandledTool = true;
-            const rawDelta = responseContent(data, protocol, true), native = nativeReasoning(data, protocol, true);
+            const { raw: rawDelta, native } = responseObservationText(data, protocol, true);
             if (!signal.aborted) {
               if (options.onRawResponse) options.onRawResponse(rawResponseObservation(data, protocol, true));
               if (rawDelta) options.onRawTextDelta?.(rawDelta);
