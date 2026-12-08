@@ -49,6 +49,13 @@ export type AiErrorCode =
   | 'model_list_pagination'
   | 'content_filter'
   | 'parameter_adjusted';
+
+export const programFailureCodes = [
+  'configuration', 'credentials', 'authorization', 'not_found', 'unsupported', 'parameter_adjusted',
+  'resource', 'placeholder', 'storage', 'variable_runtime', 'candidate_conflict', 'permission',
+  'concurrency_unavailable',
+] as const satisfies readonly AiErrorCode[];
+
 const messages: Record<AiErrorCode, string> = {
   concurrency_unavailable: '当前浏览器无法使用 Web Locks，不能安全确认其他标签页是否正在生成，已阻止重新绑定和模型请求；输入未清除。请使用支持 Web Locks 的浏览器并重新读取存档后主动发送。',
   storage: '浏览器存储读取或保存失败，未接受新的变量候选。请检查存储空间及权限后明确重试。',

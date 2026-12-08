@@ -7,7 +7,8 @@ import { envelopeTreatments } from '../../domain/envelopeDiagnostics';
 import { PRODUCT_VERSION } from '../../app/product';
 import { modelIdSchema } from './configuration';
 import { browserCredentials } from './credentials';
-import { manualRetryOnly, AiError } from './errors';
+import { manualRetryOnly, AiError, programFailureCodes } from './errors';
+import type { AiErrorCode } from './errors';
 import { redactInspection, requestInspections } from './inspection';
 import { secretFor, type RequestSnapshot } from './snapshot';
 import { cleanFeedbackText, containsPrivateDump } from '../feedback/textSafety';
@@ -41,11 +42,7 @@ const classByToken: Record<string, (typeof upstreamClasses)[number]> = {
   content_filter: 'content_filter', content_filter_error: 'content_filter',
   internal_error: 'internal', internal_server_error: 'internal', api_error: 'internal',
 };
-const programCodes = new Set([
-  'configuration', 'credentials', 'authorization', 'not_found', 'unsupported', 'parameter_adjusted',
-  'resource', 'placeholder', 'storage', 'variable_runtime', 'candidate_conflict', 'permission',
-  'concurrency_unavailable',
-]);
+const programCodes = new Set<AiErrorCode>(programFailureCodes);
 const timeoutNames: Record<(typeof timeoutKinds)[number], string> = {
     preparation: '请求准备', headers: '等待响应头', first_output: '等待首个有效输出',
     output_idle: '等待下一段有效输出', terminal_tail: '读取结束尾帧', wrapper_restore: '脚本恢复', total: '整次请求',
