@@ -20,7 +20,8 @@
     "test:e2e": "playwright test",
     "test:e2e:core": "playwright test --grep @core --retries=0 --forbid-only",
     "prompts:refresh": "node scripts/refresh-prompt-metadata.mjs",
-    "prompts:check": "vitest run src/tests/prompts.test.ts src/tests/prompt-runtime.test.ts src/tests/prompt-inspector.test.ts",
+    "prompts:check": "vitest run src/tests/prompts.test.ts src/tests/prompt-runtime.test.ts src/tests/prompt-inspector.test.ts src/tests/prompt-request-baseline.test.ts",
+    "prompts:baseline:capture": "node scripts/capture-prompt-request-baseline.mjs",
     "catalog:refresh": "node scripts/refresh-command-catalog.mjs",
     "catalog:check": "node scripts/refresh-command-catalog.mjs --check",
     "prompts:budget": "node scripts/measure-variable-prompts.mjs && node scripts/measure-system-flow.mjs"

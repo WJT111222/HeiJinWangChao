@@ -59,6 +59,9 @@ npm run dev
 | `npm run build` | 类型检查并构建到 `dist/` |
 | `npm run preview` | 本地预览生产构建（默认端口 4173） |
 | `npm run check` | 规范检查、测试、类型检查与构建 |
+| `npm run prompts:check` | 提示词专项，含四协议完整请求逐字节基线 |
+
+提示词变更的复核及候选生成流程见 [完整提示词请求基线](docs/prompt-request-baseline.md)。
 
 ## 目录与边界
 
