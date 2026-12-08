@@ -22,7 +22,7 @@ export function isDiagnosticEventStream(value: string) {
 
 function* declaredFields(source: string) {
   for (const [, quoted, unquoted] of source.matchAll(fieldPattern)) {
-    let field = unquoted;
+    let field: string | undefined = unquoted;
     if (quoted !== undefined) {
       try { field = JSON.parse(quoted) as string; } catch { field = undefined; }
     }

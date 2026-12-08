@@ -370,7 +370,7 @@ test('标签间共享关闭状态，同时进入时只发送一个批次', async
   expect(second.memory).toHaveLength(0);
 });
 
-test('Memory 意外 SSE 的公开观察及匿名反馈排除签名与凭证', async ({ page }) => {
+test('Memory 意外 SSE 的公开观察及匿名反馈排除签名与凭证', async ({ page, isMobile }) => {
   let modelPosts = 0;
   const uploads: { feedback: unknown }[] = [];
   const receipt = '91fa45a1-2f76-4e31-9af7-b353519154aa';
@@ -399,7 +399,16 @@ test('Memory 意外 SSE 的公开观察及匿名反馈排除签名与凭证', as
   expect(before.memories.medium).toHaveLength(0);
   await closeFailure(page);
   await openWorkflowDiagnostics(page);
-  const log = page.getByRole('region', { name: '运行诊断', exact: true }).getByTestId('runtime-log');
+  let diagnostics = page.getByRole('region', { name: '运行诊断', exact: true });
+  if (isMobile) {
+    await page.getByRole('button', { name: '重试与变更详情', exact: true }).click();
+    diagnostics = page.getByRole('dialog', { name: '重试与变更详情', exact: true });
+    await diagnostics.getByRole('tab', { name: /^运行日志/ }).click();
+  }
+  const log = diagnostics.getByTestId('runtime-log');
+  const summary = log.locator(':scope > summary');
+  await expect(summary).toContainText('错误 1 条');
+  if (!(await log.evaluate(element => element.hasAttribute('open')))) await summary.click();
   await expect(log).toContainText('非流式请求收到 SSE');
   await expect(log).toContainText('HTTP 200');
   await expect(log).not.toContainText('错误正文片段');

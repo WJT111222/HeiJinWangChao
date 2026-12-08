@@ -70,9 +70,9 @@ function assertPrivateFieldsExcluded(error: unknown, logStage: RuntimeLogStage, 
 afterEach(() => stageResponses.clear());
 
 describe.each(['anthropic', 'openai', 'gemini'] as const)('%s 全阶段的响应诊断', protocol => {
-  it.each(['story', 'entities', 'variables', 'world', 'memory', 'phone', 'theater', 'imagePrompt', 'blackbook', 'creation'] as const)(
+  it.each(['story', 'entities', 'variables', 'world', 'memory', 'phone', 'theater', 'imagePrompt', 'blackbook', 'systemShop', 'creation'] as const)(
     '%s 安全处理异常 JSON、SSE 与 HTTP 200 错误对象', async stage => {
-      const streaming = stage !== 'memory' && stage !== 'blackbook' && stage !== 'creation';
+      const streaming = stage !== 'memory' && stage !== 'blackbook' && stage !== 'systemShop' && stage !== 'creation';
       for (const mode of ['json-invalid', 'sse-invalid', 'sse-error', 'structured-error'] as const) {
         const sse = mode === 'sse-invalid' || mode === 'sse-error';
         const headers = { 'content-type': sse ? 'text/event-stream' : 'application/json' };
@@ -86,14 +86,14 @@ describe.each(['anthropic', 'openai', 'gemini'] as const)('%s 全阶段的响应
         const a = transport(protocol, new Response(raw, { headers }));
         const abort = new AbortController();
         let operation: Promise<unknown>;
-        let book: AuxiliaryModelResponse | undefined, memory: MemoryObservation | undefined;
+        let auxiliary: AuxiliaryModelResponse | undefined, memory: MemoryObservation | undefined;
         if (stage === 'creation') operation = completeCreation({
           kind: 'appearance', person: {name: '合成角色', age: '30', gender: '女性'}, appearance: '合成外貌',
         }, a.config, a.vault, { signal: abort.signal }, a.client);
-        else if (stage === 'blackbook') {
-          book = new AuxiliaryModelResponse({ state: game(), settings: defaultSettings(),
-            vault: a.vault, config: a.config }, 'blackbook-refresh');
-          operation = book.generate(a.client, messages, abort.signal);
+        else if (stage === 'blackbook' || stage === 'systemShop') {
+          auxiliary = new AuxiliaryModelResponse({ state: game(), instance: null, settings: defaultSettings(),
+            vault: a.vault, config: a.config }, stage === 'blackbook' ? 'blackbook-refresh' : 'system-shop-refresh');
+          operation = auxiliary.generate(a.client, messages, abort.signal);
         } else {
           const snapshot = channelSnapshot(a.channel, a.vault, undefined, stage);
           if (stage === 'memory') {
@@ -109,13 +109,14 @@ describe.each(['anthropic', 'openai', 'gemini'] as const)('%s 全阶段的响应
         const expectedCode = mode === 'structured-error' || sse && streaming ? 'rejected' : 'invalid_json';
         expect(error).toMatchObject({ code: expectedCode });
         expect(a.send).toHaveBeenCalledOnce();
-        if (book) {
-          book.fail(error as Error, { blackbook: { step: 'request' } }, false);
+        if (auxiliary) {
+          auxiliary.fail(error as Error, stage === 'blackbook' ? { blackbook: { step: 'request' } } : { systemShopStep: 'request' }, false);
           await vi.waitFor(() => expect(stageResponses.getSnapshot()[0]?.wireState).toBe('complete'));
           expect(JSON.stringify(stageResponses.getSnapshot()[0])).not.toMatch(/signature|encrypted_content|unknownProviderField|synth-provider-private/i);
           if (mode === 'sse-error') expect(stageResponses.getSnapshot()[0]?.wireBody).toContain('正常限流说明');
         }
-        const logStage = stage === 'blackbook' ? 'blackbook-refresh' : ['entities', 'variables', 'world', 'memory'].includes(stage)
+        const logStage = stage === 'blackbook' ? 'blackbook-refresh' : stage === 'systemShop' ? 'system-shop-refresh'
+          : ['entities', 'variables', 'world', 'memory'].includes(stage)
           ? stage as 'entities' | 'variables' | 'world' | 'memory' : 'story';
         const diagnostic = assertPrivateFieldsExcluded(error, logStage, memory);
         expect(diagnostic.httpStatus).toBe(200);
