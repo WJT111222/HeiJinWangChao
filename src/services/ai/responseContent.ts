@@ -70,6 +70,8 @@ export interface ResponseDiagnostics {
   jsonRepaired?: true;
   deliveryRecovery?: string[];
   storyFormatting?: Pick<import('./failureDiagnostic').FailureDiagnostic, 'recovery' | 'removedActionLines' | 'storyEnvelope'>;
+  worldCommandBlock?: import('./failureDiagnostic').FailureDiagnostic['worldCommandBlock'];
+  envelope?: import('./failureDiagnostic').FailureDiagnostic['envelope'];
   transport?: 'json' | 'sse' | 'http';
   memorySseFailure?: import('./errors').AiErrorCode | 'unexpected_transport' | 'unknown';
   httpStatus?: number;

@@ -315,7 +315,7 @@ describe('正文封套按原始渠道的结束方式恢复', () => {
     expect(output.result).toMatchObject({ narrative: recoveryNarrative, actionOptions: recoveryActions });
     expect(stageResponses.getSnapshot()[0]).toMatchObject({
       status: 'validated', text: missingNarrativeOpenOutput,
-      diagnostics: { storyFormatting: { storyEnvelope: ['missing_open_tag'], recovery: { succeeded: true } } },
+      diagnostics: { envelope: ['missing_open_tag'], storyFormatting: { storyEnvelope: ['missing_open_tag'], recovery: { succeeded: true } } },
     });
   });
   it.each([['段间缺闭合', middle], ['玩家四块未闭合', playerUnclosedReply],

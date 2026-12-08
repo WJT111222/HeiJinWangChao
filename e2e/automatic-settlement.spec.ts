@@ -1,5 +1,6 @@
 import {stageFixtureReply} from '../src/tests/fixtures/variableReply';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
+import { geminiWorldResponse } from '../src/tests/fixtures/worldCommandRecovery';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { closeWorkflowSheet, openGameTools, openWorkflowDiagnostics, openStageRaw, openStageTab, waitForCommittedTurn } from './helpers/gameLayout';
@@ -53,6 +54,37 @@ async function mock(page: Page) {
   return { calls, control, responses, variableStreaming };
 }
 const settled = (page: Page) => expect(page.getByRole('region', { name: '四阶段工作流' }).getByRole('status')).toContainText('本回合已结算');
+
+test('World 说明和命令只有开标签时，开局仍一次结算', { tag: '@core' }, async ({ page }) => {
+  await seed(page);
+  const server = await mock(page);
+  server.control.world = geminiWorldResponse;
+  await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
+  await settled(page);
+  expect((await stored(page)).state.turnNumber).toBe(1);
+  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
+  await openStageRaw(page, 'world');
+  expect(await page.getByLabel('场外与网络模型完整原文').textContent()).toBe(geminiWorldResponse);
+});
+
+test('变形且未闭合的 thinking 中的 World 命令示例不结算', { tag: '@core' }, async ({ page }) => {
+  await seed(page);
+  const server = await mock(page);
+  const raw = `＜ THINKING ＞以下只是命令示例：\n<命令>${JSON.stringify({
+    worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [],
+  })}</命令>`;
+  server.control.world = raw;
+  await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
+  await expect.poll(async () => (await stored(page)).draft.stageStatus.world).toBe('failed');
+  const saved = await stored(page);
+  expect(saved.state.turnNumber).toBe(0);
+  expect(saved.draft.world).toBeUndefined();
+  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
+  const dialog = page.getByRole('dialog', { name: '重试与变更详情', exact: true });
+  if (await dialog.isVisible()) await dialog.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+  await openStageRaw(page, 'world');
+  expect(await page.getByLabel('场外与网络模型完整原文').textContent()).toBe(raw);
+});
 
 async function expandSettlementSummary(page: Page, skipped: number) {
   await closeWorkflowSheet(page);

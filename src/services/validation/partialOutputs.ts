@@ -18,6 +18,7 @@ import { AiError } from '../ai/errors';
 import { cityPlanFor, entityEnvelope, validateEntityStatements, revalidateVariables, validateVariableStatements, validateWorldCandidate } from './aiOutputs';
 import { worldValidationError } from './worldDiagnostics';
 import { diagnoseWorldSchema, missingWorldBlock, readWorldResponse } from './worldResponse';
+import type { WorldResponseOptions } from './worldResponse';
 import { commandEnvelope } from './commandEnvelope';
 import { BatchBasisFailure, isolateUpdates, settlementField, structuredRefs } from './updateIsolation';
 import type { UpdateUnit } from './updateIsolation';
@@ -59,10 +60,10 @@ function worldUnit(
     invalid: checked.success ? undefined : 'schema' };
 }
 
-export async function parsePartialWorld(text: string, state: GameState, draft: TurnDraft, allowMoments = true, repair?: JsonRepairOptions) {
+export async function parsePartialWorld(text: string, state: GameState, draft: TurnDraft, allowMoments = true, repair?: WorldResponseOptions) {
   draft = effectiveDollDraft(state, draft);
   const response = readWorldResponse(text, repair);
-  if (!response) throw missingWorldBlock(new AiError('invalid_output', undefined, { fieldPath: 'worldEnvelope.commandBlock' }), text);
+  if (!response) throw missingWorldBlock(new AiError('invalid_output', undefined, { fieldPath: 'worldEnvelope.commandBlock' }), text, repair?.secrets);
   const { raw, formatWarning } = response;
   const parsed = rawWorldSchema.safeParse(raw);
   if (!parsed.success) throw diagnoseWorldSchema(worldValidationError(parsed.error, {}, raw), response);
@@ -95,6 +96,7 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
   const accepted = worldGroups.reduce((total, group) => total + result[group].length, 0);
   if (skipped.length || formatWarning || result.deferredEvents?.length)
     result.settlement = { skipped, accepted, ...(formatWarning ? { formatWarning: true } : {}) };
+  if (response.recovered) repair?.onWorldRecovered?.(response.recovered);
   return result;
 }
 
