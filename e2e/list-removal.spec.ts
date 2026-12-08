@@ -466,6 +466,111 @@ test('人物名录保护在场、创角同伴、系统绑定及待结算人物�
   expect(posts).toEqual([]);
 });
 
+test('地图删除地点、显示子地点变动并撤回恢复所有引用', { tag: '@core' }, async ({ page, isMobile }) => {
+  await page.goto('/');
+  const undoTarget = await page.evaluate(async () => {
+    const [
+      { SaveRepository }, { locationRemovalGame }, { commitListRemovalTurn }, { createTurnDraft },
+    ] = await Promise.all([
+      import('/src/services/storage/saveRepository.ts' as string), import('/src/tests/fixtures/locationRemoval.ts' as string),
+      import('/src/tests/fixtures/listRemoval.ts' as string), import('/src/domain/drafts.ts' as string),
+    ]);
+    const state = locationRemovalGame();
+    const draft = createTurnDraft(state.saveId, state.revision, 'map-removal-start', 'regular', '');
+    const repo = await SaveRepository.open();
+    try {
+      const backup = { state, draft };
+      await repo.importBackup(backup, (await repo.compareBackup(backup)).confirmation);
+      await commitListRemovalTurn(repo);
+      return state;
+    } finally { repo.close(); }
+  });
+  const posts = await blockPosts(page);
+  await page.goto('/#game/save-a');
+  const before = await saved(page, 'save-a');
+  const map = page.getByRole('dialog', { name: '地图', exact: true });
+  async function openMap() {
+    await expect(page.locator('.game-layout')).toBeVisible();
+    await openWorldArchive(page);
+    await page.getByRole('complementary', { name: '世界资料' }).getByRole('button', { name: '地图', exact: true }).click();
+    await expect(map).toBeVisible();
+  }
+  const search = map.getByRole('textbox', { name: '搜索地点' });
+  const remove = (name: string) => map.getByRole('button', { name: '删除地点：' + name, exact: true });
+  await openMap();
+  for (const [name, reason] of [
+    ['书房', '主角当前所在地点不可删除。'], ['重庆', '主角所在地点的上级地点不可删除。'],
+    ['签到大厅', '此地点涉及待结算操作，请先完成或取消相关操作。'],
+  ]) {
+    await search.fill(name);
+    await expect(remove(name)).toBeDisabled();
+    await expect(remove(name)).toHaveAccessibleDescription(reason);
+  }
+
+  const detail = map.getByRole('region', { name: '地点详情', exact: true });
+  for (const [name, child, moveMessage] of [
+    ['废弃车站', '', ''],
+    ['旧院', '院内小屋', '以下直接下级将移至「重庆」：'],
+    ['旧村', '村口房屋', '以下直接下级将成为顶层地点：'],
+  ]) {
+    await search.fill(name);
+    const button = remove(name);
+    await expectTouchTarget(button);
+    const dialog = page.getByRole('dialog', { name: '删除「' + name + '」？', exact: true });
+    await press(button, isMobile);
+    await expect(dialog).toBeVisible();
+    if (child) {
+      await expect(dialog.getByRole('list', { name: '受影响的下级地点' })).toHaveText(child);
+      await expect(dialog.getByText(moveMessage, { exact: true })).toBeVisible();
+    } else {
+      await press(dialog.getByRole('button', { name: '取消', exact: true }), isMobile);
+      expect(await saved(page, 'save-a')).toEqual(before);
+      await press(button, isMobile);
+    }
+    await press(dialog.getByRole('button', { name: '确认删除', exact: true }), isMobile);
+    await expect(dialog).toBeHidden();
+    await expect(remove(name)).toHaveCount(0);
+    await expect(detail.getByRole('heading', { name: '书房', exact: true })).toBeVisible();
+  }
+  const after = await saved(page, 'save-a');
+  expect(after.state.locations['yard-room'].parentId).toBe('chongqing');
+  expect(after.state.locations['village-room'].parentId).toBeUndefined();
+  expect(after.state.npc.colleague.locationId).toBeUndefined();
+  expect(after.state.npc.colleague.onScene).toBe(false);
+  expect(after.state.events.visit).toMatchObject({ locationText: '郊外（旧村）' });
+  expect(after.state.events.visit.locationId).toBeUndefined();
+  await page.reload();
+  await openMap();
+  expect(await saved(page, 'save-a')).toEqual(after);
+  await search.fill('旧村');
+  await expect(remove('旧村')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(map).toBeHidden();
+  await page.evaluate(async () => {
+    const [{ SaveRepository }, { commitListRemovalTurn }] = await Promise.all([
+      import('/src/services/storage/saveRepository.ts' as string), import('/src/tests/fixtures/listRemoval.ts' as string),
+    ]);
+    const repo = await SaveRepository.open();
+    try { await commitListRemovalTurn(repo); } finally { repo.close(); }
+  });
+  await page.reload();
+  expect((await saved(page, 'save-a')).state.turnNumber).toBe(after.state.turnNumber + 1);
+  for (const count of [2, 1]) {
+    await page.getByRole('button', { name: `撤回（${count}）`, exact: true }).click();
+    const undo = page.getByRole('dialog', { name: '撤回上一回合', exact: true });
+    await press(undo.getByRole('button', { name: '确认撤回', exact: true }), isMobile);
+    await expect(undo).toBeHidden();
+    if (count === 2) expect((await saved(page, 'save-a')).state.locations).toEqual(after.state.locations);
+  }
+  const restored = (await saved(page, 'save-a')).state;
+  for (const key of ['locations', 'npc', 'items', 'economy', 'organizations', 'events', 'retiredEvents',
+    'tasks', 'timeline', 'journal', 'system'] as const) expect(restored[key], key).toEqual(undoTarget[key]);
+  await openMap();
+  await search.fill('旧村');
+  await expect(remove('旧村')).toBeEnabled();
+  expect(posts).toEqual([]);
+});
+
 test('连续删除两名 NPC 后刷新并撤回两次，重新生成读取恢复的人物', { tag: '@core' }, async ({ page, isMobile }) => {
   await seed(page, 'night', 'npc-timeline');
   const requests: string[] = [];

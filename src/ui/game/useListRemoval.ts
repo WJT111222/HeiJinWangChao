@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { DataError } from '../../domain/common';
 import { canRemoveListEntry, listRemovalBusyMessage, type ListRemoval } from '../../domain/listRemoval';
 import { npcRemovalReason } from '../../domain/npc/removal';
+import { locationRemovalReason } from '../../domain/locationRemoval';
 import type { SaveRepository } from '../../services/storage/saveRepository';
 import type { NpcManagementResult } from './npcManagement';
 
@@ -9,6 +10,7 @@ type Target = ListRemoval & { name: string };
 export type ListRemovalControls = {
   blocked?: string;
   npcProtection: (id: string) => string | undefined;
+  locationProtection: (id: string) => string | undefined;
   request: (target: Target, opener: HTMLButtonElement) => void;
 };
 
@@ -52,6 +54,7 @@ export function useListRemoval(repository: SaveRepository, view: NpcManagementRe
   }
 
   return { controls: { blocked: pending ? '正在保存' : blocked,
-    npcProtection: (id: string) => npcRemovalReason(view.state, id, view.draft), request },
+    npcProtection: (id: string) => npcRemovalReason(view.state, id, view.draft),
+    locationProtection: (id: string) => locationRemovalReason(view.state, id), request },
     selection, pending, error, cancel, confirm };
 }

@@ -92,6 +92,11 @@
  .mobile-archive .mobile-map-box>h4 {margin:0;font-size:1.08rem;position:relative;z-index:1}
  .mobile-archive .mobile-map-box>small {position:relative;color:var(--dim);font-size:.65rem}
  .mobile-archive .map-zones {position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-top:.8rem}
+ .mobile-archive .map-location-row {position:relative;min-width:0}
+ .mobile-archive .map-location-row > button:first-child {width:100%;height:100%;overflow-wrap:anywhere}
+ .mobile-archive .map-location-row:has(.list-removal-button) > button:first-child {padding-inline-end:44px}
+ .mobile-archive .map-location-row > .list-removal-button {position:absolute;inset-inline-end:0;inset-block-end:0}
+ .mobile-archive .map-location-row:has(.list-removal-button) .map-chevron {right:44px}
  .mobile-archive .map-zone {position:relative;text-align:left;min-width:0;min-height:5rem;padding:.65rem .6rem;border:1.5px dashed #2a262255;background:#F8F4EAcc;border-radius:12px}
  .mobile-archive .map-zone.on {border-style:solid;border-color:#8E6C25}
  .mobile-archive .map-zone.has-me {border-color:#A3412E;padding-right:1.8rem}
@@ -102,7 +107,7 @@
  .mobile-archive .map-you {position:absolute;top:.5rem;right:.35rem;border-radius:50%;width:1.3rem;height:1.3rem;display:grid;place-items:center;font: .65rem var(--font-title);color:var(--bg);background:var(--neg, #a3412e)}
  .mobile-archive .map-chevron {position:absolute;right:.5rem;bottom:.3rem}
  .mobile-archive .map-locate {position:absolute;right:.7rem;bottom:.7rem;background:var(--head, #1f1b17);color:var(--bg);border:0;border-radius:99px;font-size:.75rem}
- .mobile-archive .map-search-results>button {display:grid;gap:.3rem;width:100%;text-align:left;margin:.5rem 0;background:var(--panel)}
+ .mobile-archive .map-search-results .map-location-row>button:first-child,.mobile-archive .map-search-results>button {display:grid;gap:.3rem;width:100%;text-align:left;margin:.5rem 0;background:var(--panel)}
  .mobile-archive .map-search-results small {color:var(--dim);font-size:.7rem}
  .mobile-archive .place-card {background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:.8rem;margin-top:.8rem}
  .mobile-archive .pc-crumb {font-size:.7rem;color:var(--dim)}

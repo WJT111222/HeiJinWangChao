@@ -46,7 +46,8 @@ export function CityChapter({ number, state, scene, status = 'settled', desktop 
   number: number; state: GameState; scene?: GameState['journal'][number]['scene'];
   status?: 'settled' | 'draft' | 'preview'; desktop: boolean;
 }) {
-  const place = scene && state.locations[scene.locationId] ? locationText(state.locations, scene.locationId) : undefined;
+  const place = scene?.locationAtTurn ? { name: scene.locationAtTurn.name, city: '' }
+    : scene?.locationId && state.locations[scene.locationId] ? locationText(state.locations, scene.locationId) : undefined;
   const calendar = !desktop && scene ? chinaCalendar(scene.worldClock) : undefined;
   return <header className="chapter" data-state={status}>
     <span className="plate" aria-hidden="true">

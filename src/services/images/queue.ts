@@ -81,7 +81,8 @@ async function run(
     job.target.summary,
     entry?.story.narrative.slice(0, 3200),
     entry?.scene?.worldClock,
-    entry?.scene && (atTurn?.locations[entry.scene.locationId]?.name ?? entry.scene.locationId),
+    entry?.scene?.locationAtTurn?.name ??
+      (entry?.scene?.locationId && (atTurn?.locations[entry.scene.locationId]?.name ?? entry.scene.locationId)),
     ...people,
     ...anchors.map((a) => a.target.title + '：' + a.text),
     extra,

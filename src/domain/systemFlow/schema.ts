@@ -63,14 +63,19 @@ export const systemDeliveryFormat = 'delivery 三选一：{kind:"money",amount:�
 
 const RewardSchema = z.strictObject({ points: CountSchema, deliveries: z.array(SystemDeliverySchema) });
 export type SystemReward = z.infer<typeof RewardSchema>;
-export const SystemTaskProposalSchema = z.strictObject({
+const SystemTaskFields = z.strictObject({
   id: IdSchema, kind: z.enum(['normal','checkin']), goal: TextSchema, condition: TextSchema,
   deadline: GameTimeSchema, startsAt: GameTimeSchema.optional(), locationId: IdSchema.optional(), reward: RewardSchema,
   npcId: IdSchema.optional(), participantNpcIds: z.array(IdSchema).optional(),
-}).refine(t => t.kind !== 'checkin' || (!!t.locationId && !!t.startsAt && Date.parse(t.startsAt) <= Date.parse(t.deadline)), '签到需要地点和有效时段');
-export const SystemTaskSchema = SystemTaskProposalSchema.safeExtend({
-  status: z.enum(['active','completed','failed']), issuedAt: GameTimeSchema,
 });
+const validCheckinWindow = (task: z.infer<typeof SystemTaskFields>) =>
+  !!task.startsAt && Date.parse(task.startsAt) <= Date.parse(task.deadline);
+export const SystemTaskProposalSchema = SystemTaskFields.refine(
+  task => task.kind !== 'checkin' || (!!task.locationId && validCheckinWindow(task)), '签到需要地点和有效时段');
+export const SystemTaskSchema = SystemTaskFields.extend({
+  status: z.enum(['active','completed','failed']), issuedAt: GameTimeSchema,
+}).refine(task => task.kind !== 'checkin' || (validCheckinWindow(task) && (task.status !== 'active' || !!task.locationId)),
+  '签到需要有效时段，活动签到需要地点');
 export type SystemTask = z.infer<typeof SystemTaskSchema>;
 const SystemRecord = z.strictObject({
   id: IdSchema, kind: z.enum(['issued','completed','failed','redeemed','restocked','stat','reward_undelivered']), at: GameTimeSchema,
