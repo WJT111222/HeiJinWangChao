@@ -29,6 +29,10 @@ export class StoryClock {
   reading = false;
   onProgress?: () => void;
   tailStarted = false;
+  private readQuietTailDeadline?: () => number | undefined;
+  quietTailDeadline() {
+    return this.idleKind() === 'terminal_tail' ? this.readQuietTailDeadline?.() : undefined;
+  }
   idleKind(): TimeoutKind {
     if (this.marks.sentMs === undefined) return 'preparation';
     if (this.marks.headersMs === undefined) return 'headers';
@@ -61,8 +65,9 @@ export class StoryClock {
     this.marks.lastProgressMs = at;
     this.onProgress?.();
   }
-  beginTail() {
+  beginTail(readQuietTailDeadline?: () => number | undefined) {
     this.tailStarted = true;
+    this.readQuietTailDeadline = readQuietTailDeadline;
     this.onProgress?.();
   }
   private phase(): DeadlinePhase {

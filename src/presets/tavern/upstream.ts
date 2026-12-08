@@ -506,7 +506,8 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
   }
   if (requiredTextFields) trace.readInterruptedToolText = () => frames.interruptedTool()?.text;
   let tailDeadline: number | undefined;
-  const iterator = readSse(counted, reading, { tailDeadline: () => tailDeadline,
+  const readTailDeadline = () => tailDeadline;
+  const iterator = readSse(counted, reading, { tailDeadline: readTailDeadline,
     onBytes: () => { if (quietTail && tailDeadline !== undefined) tailDeadline = performance.now() + LITERARY_FINISH_QUIET_MS; },
     onTail: incomplete => {
       if (quietTail) trace.boundary = 'quiet_after_finish';
@@ -552,7 +553,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
             if (!trace.clock.tailStarted && isOpenAiCompatible(protocol) &&
                 (normalTextFinish(trace.finish) || trace.finish === 'tool_calls')) {
               tailDeadline = performance.now() + (quietTail ? LITERARY_FINISH_QUIET_MS : FINISH_TAIL_MS);
-              trace.clock.beginTail();
+              trace.clock.beginTail(quietTail ? readTailDeadline : undefined);
             }
             const output = requiredTextFields ? { ...frame, choices: [{ index: 0,
               delta: { reasoning_content: record(frame.choices[0].delta).reasoning_content }, finish_reason: null }] } : frame;
