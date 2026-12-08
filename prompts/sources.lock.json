@@ -1032,6 +1032,14 @@
         "baseCommit": "ccb55e26569358a66f7f537235aea93981a51c0c",
         "notes": "按负责人要求支持玩家明确指定、创角预设及已有依据的归属，在变量阶段绑定。保留历次来源记录。",
         "sha256": "b21477a59afcdd2e4f110f4fdea873a7b8d870bf09d3b118c9048a4af2736c55"
+      },
+      "variableStageRoleDocx": {
+        "baseCommit": "c9b83ba4e2cbbdfdbb3045d0c7d3007549385b68",
+        "sourceFile": "heijin_three_stage_variable_roles.docx",
+        "documentSha256": "3e8eab825f47c9cdd8236c9281bc8d9de4cf1afb7cc5ff464773946edb0e16f8",
+        "roleSha256": "60bd8833e064e132cfa5fab73006e878994c69fb14bf4bcf15efcbb9e816d6bf",
+        "notes": "由负责人提供的 DOCX 对应分隔块原样前置。",
+        "sha256": "24d7fb4e99f86a1d3ce3e189cdb3c3e4fad1da985ea398999645d3a8d3414c44"
       }
     },
     "stages/opening/world.md": {
@@ -1075,6 +1083,14 @@
       "partialSettlement": {
         "notes": "三段输出、可执行命令隔离和正式提交的局部容错契约。",
         "sha256": "7d47ccc68e1066b1a4c810a743e2c3cc0b99c8b55ea18da32c9652efcbc9e272"
+      },
+      "variableStageRoleDocx": {
+        "baseCommit": "c9b83ba4e2cbbdfdbb3045d0c7d3007549385b68",
+        "sourceFile": "heijin_three_stage_variable_roles.docx",
+        "documentSha256": "3e8eab825f47c9cdd8236c9281bc8d9de4cf1afb7cc5ff464773946edb0e16f8",
+        "roleSha256": "79403234ff2efdf815832f4dca23e7352518f68bb0754fd4093b0dfaeb2e69cb",
+        "notes": "由负责人提供的 DOCX 对应分隔块原样前置。",
+        "sha256": "96dd4ceda024a149af5b2a66d65f87ab110f2d7a53249db014e471218afbbb67"
       }
     },
     "stages/regular/variables.md": {
@@ -1108,6 +1124,14 @@
         "baseCommit": "ccb55e26569358a66f7f537235aea93981a51c0c",
         "notes": "按负责人要求支持玩家明确指定、创角预设及已有依据的归属，在变量阶段绑定。保留历次来源记录。",
         "sha256": "a5d8eeafc34441e14c8a997712265563e661912d15c67248b741a816eddad779"
+      },
+      "variableStageRoleDocx": {
+        "baseCommit": "c9b83ba4e2cbbdfdbb3045d0c7d3007549385b68",
+        "sourceFile": "heijin_three_stage_variable_roles.docx",
+        "documentSha256": "3e8eab825f47c9cdd8236c9281bc8d9de4cf1afb7cc5ff464773946edb0e16f8",
+        "roleSha256": "60bd8833e064e132cfa5fab73006e878994c69fb14bf4bcf15efcbb9e816d6bf",
+        "notes": "由负责人提供的 DOCX 对应分隔块原样前置。",
+        "sha256": "6f4eca4978fc5f6a3ea7183f81f475067f4ee03ac1b09fbe081de6494c244056"
       }
     },
     "stages/regular/world.md": {
@@ -1160,6 +1184,14 @@
       "nativeStoryPacing": {
         "notes": "将附近事件补足设为有条件的目标，明确确无合理事件及纯历史只读时允许空数组。",
         "sha256": "646799617415a986cf6471d0f969dec3d0568c5d645e5e4c08b5bccff89a8cd9"
+      },
+      "variableStageRoleDocx": {
+        "baseCommit": "c9b83ba4e2cbbdfdbb3045d0c7d3007549385b68",
+        "sourceFile": "heijin_three_stage_variable_roles.docx",
+        "documentSha256": "3e8eab825f47c9cdd8236c9281bc8d9de4cf1afb7cc5ff464773946edb0e16f8",
+        "roleSha256": "79403234ff2efdf815832f4dca23e7352518f68bb0754fd4093b0dfaeb2e69cb",
+        "notes": "由负责人提供的 DOCX 对应分隔块原样前置。",
+        "sha256": "57a7887e5617d0b25fa723c3f177339e98564de2e83d7175d6c0af953c938a3e"
       }
     },
     "variableGroups/protagonist/init.md": {
@@ -2135,6 +2167,14 @@
         "baseCommit": "ccb55e26569358a66f7f537235aea93981a51c0c",
         "notes": "按负责人要求支持玩家明确指定、创角预设及已有依据的归属，在变量阶段绑定。保留历次来源记录。",
         "sha256": "81581dd6d12f78697f3efc373f1df3de26389c02f51479bc0e49acc9337437dd"
+      },
+      "variableStageRoleDocx": {
+        "baseCommit": "c9b83ba4e2cbbdfdbb3045d0c7d3007549385b68",
+        "sourceFile": "heijin_three_stage_variable_roles.docx",
+        "documentSha256": "3e8eab825f47c9cdd8236c9281bc8d9de4cf1afb7cc5ff464773946edb0e16f8",
+        "roleSha256": "fb7948e1852939ce20aa5ca9916118444a3fabbbbe3c67e0883165e6798489d3",
+        "notes": "由负责人提供的 DOCX 对应分隔块原样前置。",
+        "sha256": "72b2710d1c500e8d1d7cacfc320cc5e12b86d84e819e76d2fe23649b10638900"
       }
     },
     "stages/regular/entities.md": {
@@ -2155,6 +2195,14 @@
         "baseCommit": "ccb55e26569358a66f7f537235aea93981a51c0c",
         "notes": "按负责人要求支持玩家明确指定、创角预设及已有依据的归属，在变量阶段绑定。保留历次来源记录。",
         "sha256": "12a6f7bbb88cbf7adbede635712c6edf9cfdb458d5f4f25af1b9a957b1fe6913"
+      },
+      "variableStageRoleDocx": {
+        "baseCommit": "c9b83ba4e2cbbdfdbb3045d0c7d3007549385b68",
+        "sourceFile": "heijin_three_stage_variable_roles.docx",
+        "documentSha256": "3e8eab825f47c9cdd8236c9281bc8d9de4cf1afb7cc5ff464773946edb0e16f8",
+        "roleSha256": "fb7948e1852939ce20aa5ca9916118444a3fabbbbe3c67e0883165e6798489d3",
+        "notes": "由负责人提供的 DOCX 对应分隔块原样前置。",
+        "sha256": "0c52ee09227a674c31b698c56d096e3a8bc0ebf8389561707b8c67c16059355e"
       }
     },
     "shared/entity_output.md": {
