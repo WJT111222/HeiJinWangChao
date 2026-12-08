@@ -216,8 +216,6 @@ const payloadCases = [
   { label: '对象键插入顺序不影响相等', before: { a: 1, b: 2 }, after: { b: 2, a: 1 }, equal: true },
   { label: '数组长度变化', before: ['甲'], after: ['甲', '乙'] },
   { label: '数组元素顺序变化', before: ['甲', '乙'], after: ['乙', '甲'] },
-  { label: '当前数组空槽仍跳过旧实值', before: ['旧实值', '尾项'], after: sparse(), equal: true },
-  { label: '当前数组填入实值可检测', before: sparse(), after: ['新实值', '尾项'] },
   { label: 'Date 时间变化', before: new Date(123), after: new Date(124) },
   { label: '同样无效的 Date 仍视为不同', before: new Date(NaN), after: new Date(NaN) },
   { label: 'ArrayBuffer 字节变化', before: new Uint8Array([1, 2]).buffer, after: new Uint8Array([1, 3]).buffer },
@@ -240,14 +238,32 @@ it.each(payloadCases)('$label', async ({ before, after, equal }) => {
   else await expectUnchangedConflict(entry, confirmation);
 });
 
-it('原始循环引用仍使导入失败并留在库中', async () => {
-  const payload: { self?: unknown } = {};
-  payload.self = payload;
-  await put('saves', { saveId, schemaVersion: 99, payload });
+// Issue #345 原始触发条件：同一真实主键，数组长度不变，第二连接只改变第一个索引。
+it.each([
+  { direction: '实值变为空槽', before: ['旧实值', '尾项'], after: sparse() },
+  { direction: '空槽变为实值', before: sparse(), after: ['新实值', '尾项'] },
+])('确认后另一连接将 $direction，旧凭据冲突且整库原样保留', async ({ before, after }) => {
   const entry = incoming();
-  const { confirmation } = await repository.compareBackup(entry);
+  const raw = { saveId, schemaVersion: 99, createdAt: entry.state.createdAt };
+  await seedSnapshot({ ...raw, payload: before });
+  const comparison = await repository.compareBackup(entry);
+  expect(comparison.kind).toBe('overwrite-unreadable');
+  await put('saves', { ...raw, payload: after });
+  await expectUnchangedConflict(entry, comparison.confirmation);
+});
+
+it('不可读存档的原始循环引用返回 IMPORT_CONFLICT，凭据失效且整库保留', async () => {
+  const payload: { self?: unknown } = {};
+  payload.self = payload; // 两次读取独立克隆，父提交在此路径抛出 RangeError。
+  await seedSnapshot({ saveId, schemaVersion: 99, payload });
+  const entry = incoming();
+  const comparison = await repository.compareBackup(entry);
+  expect(comparison.kind).toBe('overwrite-unreadable');
+  const { confirmation } = comparison;
   const before = await allRecords();
-  await expect(repository.importBackup(entry, confirmation, { overwrite: true })).rejects.toBeInstanceOf(RangeError);
+  await expectUnchangedConflict(entry, confirmation);
+  await expect(repository.importBackup(entry, confirmation, { overwrite: true }))
+    .rejects.toMatchObject({ code: 'IMPORT_CONFIRMATION_INVALID' });
   deepStrictEqual(await allRecords(), before);
 });
 
