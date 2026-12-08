@@ -63,5 +63,7 @@ it('已有详情的退役事件保留文字地点', () => {
   state.events['stage-one'] = { ...endStage(state.events['stage-one']), locationText: '河边的旧货摊' };
   deleteEvent(state, 'stage-one', 'resolved', 'stage-current');
   expect(state.retiredEvents['stage-one'].detail?.locationText).toBe('河边的旧货摊');
-  expect(sharedContext(state, 2, '', false).SAVE_STATE.retiredEvents['stage-one'].detail).not.toHaveProperty('locationText');
+  const archive = sharedContext(state, 2, '', false).SAVE_STATE.retiredEvents['stage-one'];
+  expect(archive).toHaveProperty('detail');
+  expect(archive).not.toHaveProperty('detail.locationText');
 });
