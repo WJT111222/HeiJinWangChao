@@ -1,0 +1,171 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`前导 <think> 的截断原文 > 锁定截断后的观察顺序、草稿恢复和正式结算 1`] = `
+{
+  "interrupted": {
+    "failures": [
+      {
+        "attempt": 1,
+        "errorCode": "output_limit",
+        "retryable": false,
+        "stage": "story",
+        "storyRevision": 0,
+      },
+    ],
+    "stageStatus": {
+      "entities": "skipped",
+      "story": "failed",
+      "variables": "pending",
+      "world": "pending",
+    },
+    "storyPartial": {
+      "continuations": 0,
+      "storyRevision": 0,
+      "text": "<thinking>本轮创作提纲：保持人物与场景连续，按行动呈现事实。</thinking><正文>经过十分钟，主角完成用餐",
+      "writing": {
+        "max": 2000,
+        "min": 5,
+        "naturalProse": true,
+        "perspective": "third",
+        "source": "native",
+        "style": "general",
+      },
+    },
+  },
+  "journal": [
+    {
+      "relatedActorRefs": [],
+      "revision": 1,
+      "scene": {
+        "locationId": "chongqing",
+        "worldClock": "2026-10-18T08:00:00+08:00",
+      },
+      "settlement": {
+        "deferred": undefined,
+        "entities": undefined,
+        "variables": {
+          "accepted": 2,
+          "formatWarning": true,
+          "skipped": [],
+        },
+        "world": undefined,
+      },
+      "story": {
+        "narrative": "经过十分钟，主角完成用餐。主角已经用现金支付30元吃饭。",
+        "summary": "用餐",
+        "turnKind": "opening",
+        "variableGuide": [],
+        "variableGuideRaw": "[]",
+      },
+      "turnId": "turn-a",
+    },
+  ],
+  "progress": [
+    {
+      "attempt": 1,
+      "compatibilityReasoning": "",
+      "narrative": "",
+      "nativeReasoning": "",
+      "phase": "generating",
+      "planning": "",
+      "readingPhase": "thinking",
+      "stage": "story",
+    },
+    {
+      "attempt": 1,
+      "compatibilityReasoning": "本轮兼容推理",
+      "narrative": "",
+      "nativeReasoning": "",
+      "phase": "generating",
+      "planning": "",
+      "readingPhase": "thinking",
+      "stage": "story",
+    },
+    {
+      "attempt": 1,
+      "narrative": "经过十分钟，主角完成用餐",
+      "phase": "generating",
+      "readingPhase": "body",
+      "stage": "story",
+    },
+    {
+      "attempt": 1,
+      "narrative": "经过十分钟，主角完成用餐",
+      "phase": "saving",
+      "readingPhase": "body",
+      "stage": "story",
+    },
+    {
+      "attempt": 1,
+      "narrative": "经过十分钟，主角完成用餐",
+      "phase": "generating",
+      "readingPhase": "body",
+      "stage": "story",
+    },
+    {
+      "attempt": 1,
+      "narrative": "经过十分钟，主角完成用餐。主角已经用现金支付30元吃饭。",
+      "phase": "generating",
+      "readingPhase": "body",
+      "stage": "story",
+    },
+    {
+      "attempt": 1,
+      "narrative": "经过十分钟，主角完成用餐。主角已经用现金支付30元吃饭。",
+      "phase": "saving",
+      "readingPhase": "body",
+      "stage": "story",
+    },
+    {
+      "attempt": 1,
+      "narrative": undefined,
+      "phase": "generating",
+      "stage": "variables",
+    },
+    {
+      "attempt": 1,
+      "narrative": undefined,
+      "phase": "saving",
+      "stage": "variables",
+    },
+    {
+      "attempt": 1,
+      "narrative": undefined,
+      "phase": "generating",
+      "stage": "world",
+    },
+    {
+      "attempt": 1,
+      "narrative": undefined,
+      "phase": "saving",
+      "stage": "world",
+    },
+  ],
+  "resumed": {
+    "skipped": [
+      "entities",
+    ],
+    "stageStatus": {
+      "entities": "skipped",
+      "story": "ready",
+      "variables": "ready",
+      "world": "ready",
+    },
+    "status": "complete",
+    "story": {
+      "narrative": "经过十分钟，主角完成用餐。主角已经用现金支付30元吃饭。",
+      "summary": "用餐",
+      "turnKind": "opening",
+      "variableGuide": [],
+      "variableGuideRaw": "[]",
+    },
+  },
+  "revision": 1,
+  "stages": [
+    "story",
+    "story",
+    "variables",
+    "world",
+  ],
+}
+`;

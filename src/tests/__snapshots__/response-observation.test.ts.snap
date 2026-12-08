@@ -1,0 +1,1192 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`anthropic 有序观察 > Memory 意外 SSE，完整=false 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onRawTextDelta","潮声。\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":false,"memorySseFailure":"stream_interrupted"}]
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"anthropic","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"type\\":\\"content_block_start\\",\\"content_block\\":{\\"type\\":\\"thinking\\",\\"thinking\\":\\"原生推理\\\\n\\",\\"signature\\":\\"PRIVATE_SIGNATURE\\"}}\\n\\ndata: {\\"type\\":\\"content_block_delta\\",\\"delta\\":{\\"type\\":\\"text_delta\\",\\"text\\":\\"\\"}}\\n\\ndata: {\\"type\\":\\"content_block_start\\",\\"content_block\\":{\\"type\\":\\"text\\",\\"text\\":\\"潮声。\\\\n\\"}"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":133,"bytes":303,"complete":false}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`anthropic 有序观察 > Memory 意外 SSE，完整=true 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onRawTextDelta","潮声。\\n"]
+[0,"onRawTextDelta","  下一行 🌊"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true,"memorySseFailure":"unexpected_transport"}]
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"anthropic","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"type\\":\\"content_block_start\\",\\"content_block\\":{\\"type\\":\\"thinking\\",\\"thinking\\":\\"原生推理\\\\n\\",\\"signature\\":\\"PRIVATE_SIGNATURE\\"}}\\n\\ndata: {\\"type\\":\\"content_block_delta\\",\\"delta\\":{\\"type\\":\\"text_delta\\",\\"text\\":\\"\\"}}\\n\\ndata: {\\"type\\":\\"content_block_start\\",\\"content_block\\":{\\"type\\":\\"text\\",\\"text\\":\\"潮声。\\\\n\\"}"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":133,"bytes":523,"complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`anthropic 有序观察 > 普通 JSON 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string"],"finishReasons":["end_turn"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"content":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"原生推理\\n潮声。\\n  下一行 🌊","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"inputTokens":11,"outputTokens":4,"cacheReadTokens":3},"diagnostics":[],"protocol":"anthropic","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"anthropic","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":133,"bytes":322,"finishReason":"end_turn","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`anthropic 有序观察 > 请求流式但收到完整 JSON 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string"],"finishReasons":["end_turn"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"content":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"原生推理\\n潮声。\\n  下一行 🌊","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","原生推理\\n"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n  下一行 🌊"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"inputTokens":11,"outputTokens":4,"cacheReadTokens":3},"diagnostics":[],"protocol":"anthropic","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"anthropic","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":132,"bytes":322,"finishReason":"end_turn","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`anthropic 有序观察 > 逐帧 SSE content-type=text/event-stream 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[10,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["string"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{},"httpStatus":200,"complete":false}]
+[10,"onRawResponse",{"text":"原生推理\\n","order":"events"}]
+[10,"onNativeReasoningDelta","原生推理\\n"]
+[10,"onActivity","reasoning"]
+[10,"onReasoningDelta","原生推理\\n"]
+[20,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{},"httpStatus":200,"complete":false}]
+[20,"onRawResponse",{"text":"","order":"events"}]
+[30,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{},"httpStatus":200,"complete":false}]
+[30,"onRawResponse",{"text":"潮声。\\n","order":"events"}]
+[30,"onRawTextDelta","潮声。\\n"]
+[30,"onActivity","content"]
+[30,"onDelta","潮声。\\n"]
+[40,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{},"httpStatus":200,"complete":false}]
+[40,"onRawResponse",{"text":"  下一行 🌊","order":"events"}]
+[40,"onRawTextDelta","  下一行 🌊"]
+[40,"onActivity","content"]
+[40,"onDelta","  下一行 🌊"]
+[50,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["absent"],"finishReasons":["end_turn"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{},"httpStatus":200,"complete":false}]
+[50,"onRawResponse",{"text":"","order":"events"}]
+[60,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{},"httpStatus":200,"complete":false}]
+[60,"onRawResponse",{"text":"","order":"events"}]
+[60,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"outputTokens":4},"diagnostics":[],"protocol":"anthropic","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"anthropic","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"firstByteMs":10,"firstContentMs":30,"firstReasoningMs":10,"requestSentMs":0,"lastProgressMs":40,"readerEof":false,"readError":false,"terminalEvidence":"message_stop","elapsedMs":60,"bodyWaitMs":50,"requestChars":132,"bytes":523,"finishReason":"end_turn","complete":true}}
+{"byteChunks":6,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"firstByteMs":10,"lastByteMs":60,"firstReasoningMs":10,"lastProgressMs":40,"firstContentMs":30}"
+`;
+
+exports[`anthropic 有序观察 > 逐帧 SSE content-type=text/plain 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["string"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"原生推理\\n","order":"events"}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","原生推理\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"","order":"events"}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n","order":"events"}]
+[0,"onRawTextDelta","潮声。\\n"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"  下一行 🌊","order":"events"}]
+[0,"onRawTextDelta","  下一行 🌊"]
+[0,"onActivity","content"]
+[0,"onDelta","  下一行 🌊"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["absent"],"finishReasons":["end_turn"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"","order":"events"}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"","order":"events"}]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"outputTokens":4},"diagnostics":[],"protocol":"anthropic","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"anthropic","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":132,"bytes":523,"finishReason":"end_turn","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstReasoningMs":0,"lastProgressMs":0,"firstContentMs":0}"
+`;
+
+exports[`anthropic 有序观察 > 非流式的 JSON 被标为 SSE 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string"],"finishReasons":["end_turn"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"content":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"原生推理\\n潮声。\\n  下一行 🌊","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"inputTokens":11,"outputTokens":4,"cacheReadTokens":3},"diagnostics":[],"protocol":"anthropic","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"anthropic","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":133,"bytes":322,"finishReason":"end_turn","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`deepseek 有序观察 > Memory 意外 SSE，完整=false 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onRawTextDelta","<thi"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":false,"memorySseFailure":"stream_interrupted"}]
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"choices\\":[{\\"delta\\":{\\"reasoning_content\\":\\"原生推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"<thi\\"}}]}\\n\\n"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":166,"complete":false}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`deepseek 有序观察 > Memory 意外 SSE，完整=true 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onRawTextDelta","<thi"]
+[0,"onRawTextDelta","nk>兼容推理\\n</think>\\n潮声。\\n"]
+[0,"onNativeReasoningDelta","后续推理\\n"]
+[0,"onRawTextDelta","只在原文观察中出现\\n"]
+[0,"onRawTextDelta","  下一行 🌊"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true,"memorySseFailure":"unexpected_transport"}]
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"choices\\":[{\\"delta\\":{\\"reasoning_content\\":\\"原生推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"<thi\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"nk>兼容推理\\\\n</think>\\\\n潮声。\\\\n\\",\\"reasoning\\":\\"后续推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"d"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":544,"complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`deepseek 有序观察 > 普通 JSON 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["array"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"另一个公开字段\\n<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onCompatibilityReasoningDelta","兼容推理\\n"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"inputTokens":8,"outputTokens":4,"cacheReadTokens":3},"diagnostics":[],"protocol":"deepseek","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":344,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`deepseek 有序观察 > 请求流式但收到完整 JSON 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["array"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"另一个公开字段\\n<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onCompatibilityReasoningDelta","兼容推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","原生推理\\n"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n  下一行 🌊"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"inputTokens":8,"outputTokens":4,"cacheReadTokens":3},"diagnostics":[],"protocol":"deepseek","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":344,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`deepseek 有序观察 > 逐帧 SSE content-type=text/event-stream 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[10,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["string","absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[10,"onRawResponse",{"text":"原生推理\\n","order":"events"}]
+[10,"onNativeReasoningDelta","原生推理\\n"]
+[10,"onActivity","reasoning"]
+[10,"onReasoningDelta","原生推理\\n"]
+[20,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[20,"onRawResponse",{"text":"","order":"events"}]
+[30,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[30,"onRawResponse",{"text":"<thi","order":"events"}]
+[30,"onRawTextDelta","<thi"]
+[40,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent","string"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[40,"onRawResponse",{"text":"nk>兼容推理\\n</think>\\n潮声。\\n后续推理\\n","order":"same-event"}]
+[40,"onRawTextDelta","nk>兼容推理\\n</think>\\n潮声。\\n"]
+[40,"onNativeReasoningDelta","后续推理\\n"]
+[40,"onCompatibilityReasoningDelta","兼容推理\\n"]
+[40,"onActivity","reasoning"]
+[40,"onReasoningDelta","后续推理\\n"]
+[40,"onActivity","content"]
+[40,"onDelta","潮声。\\n"]
+[50,"onResponseDiagnostics",{"transport":"sse","contentTypes":["array"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[50,"onRawResponse",{"text":"只在原文观察中出现\\n","order":"events"}]
+[50,"onRawTextDelta","只在原文观察中出现\\n"]
+[60,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[60,"onRawResponse",{"text":"  下一行 🌊","order":"events"}]
+[60,"onRawTextDelta","  下一行 🌊"]
+[60,"onActivity","content"]
+[60,"onDelta","  下一行 🌊"]
+[70,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[70,"onRawResponse",{"text":"","order":"events"}]
+[80,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n后续推理\\n","usage":{"outputTokens":4},"diagnostics":[],"protocol":"deepseek","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"firstByteMs":10,"firstContentMs":30,"firstReasoningMs":10,"requestSentMs":0,"lastProgressMs":60,"readerEof":false,"readError":false,"terminalEvidence":"done","elapsedMs":80,"bodyWaitMs":70,"requestChars":151,"bytes":544,"finishReason":"stop","complete":true}}
+{"byteChunks":8,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"firstByteMs":10,"lastByteMs":80,"firstReasoningMs":10,"lastProgressMs":60,"firstContentMs":30}"
+`;
+
+exports[`deepseek 有序观察 > 逐帧 SSE content-type=text/plain 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["string","absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"原生推理\\n","order":"events"}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","原生推理\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"","order":"events"}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"<thi","order":"events"}]
+[0,"onRawTextDelta","<thi"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent","string"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"nk>兼容推理\\n</think>\\n潮声。\\n后续推理\\n","order":"same-event"}]
+[0,"onRawTextDelta","nk>兼容推理\\n</think>\\n潮声。\\n"]
+[0,"onNativeReasoningDelta","后续推理\\n"]
+[0,"onCompatibilityReasoningDelta","兼容推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","后续推理\\n"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["array"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"只在原文观察中出现\\n","order":"events"}]
+[0,"onRawTextDelta","只在原文观察中出现\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"  下一行 🌊","order":"events"}]
+[0,"onRawTextDelta","  下一行 🌊"]
+[0,"onActivity","content"]
+[0,"onDelta","  下一行 🌊"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"","order":"events"}]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n后续推理\\n","usage":{"outputTokens":4},"diagnostics":[],"protocol":"deepseek","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":544,"finishReason":"stop","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstReasoningMs":0,"lastProgressMs":0,"firstContentMs":0}"
+`;
+
+exports[`deepseek 有序观察 > 非流式的 JSON 被标为 SSE 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["array"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"另一个公开字段\\n<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onCompatibilityReasoningDelta","兼容推理\\n"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"inputTokens":8,"outputTokens":4,"cacheReadTokens":3},"diagnostics":[],"protocol":"deepseek","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":344,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`gemini 有序观察 > Memory 意外 SSE，完整=false 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onRawTextDelta","潮声。\\n"]
+[0,"onNativeReasoningDelta","后续推理\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":false,"memorySseFailure":"stream_interrupted"}]
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"gemini","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"原生推理\\\\n\\",\\"thought\\":true}]}}]}\\n\\ndata: {\\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"\\"}]}}]}\\n\\ndata: {\\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"潮声。\\\\n\\"},{\\"text\\":\\"后续推理\\\\n\\",\\"thought\\":true}]}}]}\\n\\n"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":161,"bytes":261,"complete":false}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`gemini 有序观察 > Memory 意外 SSE，完整=true 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onRawTextDelta","潮声。\\n"]
+[0,"onNativeReasoningDelta","后续推理\\n"]
+[0,"onRawTextDelta","  下一行 🌊"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true,"memorySseFailure":"unexpected_transport"}]
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"gemini","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"原生推理\\\\n\\",\\"thought\\":true}]}}]}\\n\\ndata: {\\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"\\"}]}}]}\\n\\ndata: {\\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"潮声。\\\\n\\"},{\\"text\\":\\"后续推理\\\\n\\",\\"thought\\":true}]}}]}\\n\\ndata: {\\"candidates\\":[{\\"content\\":{\\"parts"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":161,"bytes":423,"complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`gemini 有序观察 > 普通 JSON 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string"],"finishReasons":["STOP"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"candidates":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"原生推理\\n潮声。\\n  下一行 🌊","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"inputTokens":8,"outputTokens":4,"reasoningTokens":2},"diagnostics":[],"protocol":"gemini","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"gemini","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":161,"bytes":229,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`gemini 有序观察 > 请求流式但收到完整 JSON 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string"],"finishReasons":["STOP"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"candidates":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"原生推理\\n潮声。\\n  下一行 🌊","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","原生推理\\n"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n  下一行 🌊"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"inputTokens":8,"outputTokens":4,"reasoningTokens":2},"diagnostics":[],"protocol":"gemini","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"gemini","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":161,"bytes":229,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`gemini 有序观察 > 逐帧 SSE content-type=text/event-stream 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[10,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["string"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"candidates":"array"},"httpStatus":200,"complete":false}]
+[10,"onRawResponse",{"text":"原生推理\\n","order":"events"}]
+[10,"onNativeReasoningDelta","原生推理\\n"]
+[10,"onActivity","reasoning"]
+[10,"onReasoningDelta","原生推理\\n"]
+[20,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"candidates":"array"},"httpStatus":200,"complete":false}]
+[20,"onRawResponse",{"text":"","order":"events"}]
+[30,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"candidates":"array"},"httpStatus":200,"complete":false}]
+[30,"onRawResponse",{"text":"潮声。\\n后续推理\\n","order":"same-event"}]
+[30,"onRawTextDelta","潮声。\\n"]
+[30,"onNativeReasoningDelta","后续推理\\n"]
+[30,"onActivity","reasoning"]
+[30,"onReasoningDelta","后续推理\\n"]
+[30,"onActivity","content"]
+[30,"onDelta","潮声。\\n"]
+[40,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"finishReasons":["STOP"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"candidates":"array"},"httpStatus":200,"complete":false}]
+[40,"onRawResponse",{"text":"  下一行 🌊","order":"events"}]
+[40,"onRawTextDelta","  下一行 🌊"]
+[40,"onActivity","content"]
+[40,"onDelta","  下一行 🌊"]
+[40,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n后续推理\\n","usage":{"inputTokens":8,"outputTokens":4},"diagnostics":[],"protocol":"gemini","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"gemini","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"firstByteMs":10,"firstContentMs":30,"firstReasoningMs":10,"requestSentMs":0,"lastProgressMs":40,"readerEof":true,"readError":false,"terminalEvidence":"eof","elapsedMs":40,"bodyWaitMs":30,"requestChars":161,"bytes":423,"finishReason":"stop","complete":true}}
+{"byteChunks":4,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"firstByteMs":10,"lastByteMs":40,"firstReasoningMs":10,"lastProgressMs":40,"firstContentMs":30}"
+`;
+
+exports[`gemini 有序观察 > 逐帧 SSE content-type=text/plain 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["string"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"candidates":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"原生推理\\n","order":"events"}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","原生推理\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"candidates":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"","order":"events"}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"candidates":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n后续推理\\n","order":"same-event"}]
+[0,"onRawTextDelta","潮声。\\n"]
+[0,"onNativeReasoningDelta","后续推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","后续推理\\n"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"finishReasons":["STOP"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"candidates":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"  下一行 🌊","order":"events"}]
+[0,"onRawTextDelta","  下一行 🌊"]
+[0,"onActivity","content"]
+[0,"onDelta","  下一行 🌊"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n后续推理\\n","usage":{"inputTokens":8,"outputTokens":4},"diagnostics":[],"protocol":"gemini","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"gemini","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":161,"bytes":423,"finishReason":"stop","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstReasoningMs":0,"lastProgressMs":0,"firstContentMs":0}"
+`;
+
+exports[`gemini 有序观察 > 非流式的 JSON 被标为 SSE 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string"],"finishReasons":["STOP"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"candidates":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"原生推理\\n潮声。\\n  下一行 🌊","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"inputTokens":8,"outputTokens":4,"reasoningTokens":2},"diagnostics":[],"protocol":"gemini","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"gemini","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":161,"bytes":229,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`openai 有序观察 > Memory 意外 SSE，完整=false 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onRawTextDelta","<thi"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":false,"memorySseFailure":"stream_interrupted"}]
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"choices\\":[{\\"delta\\":{\\"reasoning_content\\":\\"原生推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"<thi\\"}}]}\\n\\n"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":166,"complete":false}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`openai 有序观察 > Memory 意外 SSE，完整=true 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onRawTextDelta","<thi"]
+[0,"onRawTextDelta","nk>兼容推理\\n</think>\\n潮声。\\n"]
+[0,"onNativeReasoningDelta","后续推理\\n"]
+[0,"onRawTextDelta","  下一行 🌊"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true,"memorySseFailure":"unexpected_transport"}]
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"choices\\":[{\\"delta\\":{\\"reasoning_content\\":\\"原生推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"<thi\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"nk>兼容推理\\\\n</think>\\\\n潮声。\\\\n\\",\\"reasoning\\":\\"后续推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"d"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":444,"complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`openai 有序观察 > 普通 JSON 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"另一个公开字段\\n<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onCompatibilityReasoningDelta","兼容推理\\n"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"inputTokens":8,"outputTokens":4,"cacheReadTokens":3},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":279,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`openai 有序观察 > 请求流式但收到完整 JSON 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"另一个公开字段\\n<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onCompatibilityReasoningDelta","兼容推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","原生推理\\n"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n  下一行 🌊"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"inputTokens":8,"outputTokens":4,"cacheReadTokens":3},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":279,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`openai 有序观察 > 逐帧 SSE content-type=text/event-stream 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[10,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["string","absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[10,"onRawResponse",{"text":"原生推理\\n","order":"events"}]
+[10,"onNativeReasoningDelta","原生推理\\n"]
+[10,"onActivity","reasoning"]
+[10,"onReasoningDelta","原生推理\\n"]
+[20,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[20,"onRawResponse",{"text":"","order":"events"}]
+[30,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[30,"onRawResponse",{"text":"<thi","order":"events"}]
+[30,"onRawTextDelta","<thi"]
+[40,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent","string"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[40,"onRawResponse",{"text":"nk>兼容推理\\n</think>\\n潮声。\\n后续推理\\n","order":"same-event"}]
+[40,"onRawTextDelta","nk>兼容推理\\n</think>\\n潮声。\\n"]
+[40,"onNativeReasoningDelta","后续推理\\n"]
+[40,"onCompatibilityReasoningDelta","兼容推理\\n"]
+[40,"onActivity","reasoning"]
+[40,"onReasoningDelta","后续推理\\n"]
+[40,"onActivity","content"]
+[40,"onDelta","潮声。\\n"]
+[50,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[50,"onRawResponse",{"text":"  下一行 🌊","order":"events"}]
+[50,"onRawTextDelta","  下一行 🌊"]
+[50,"onActivity","content"]
+[50,"onDelta","  下一行 🌊"]
+[60,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[60,"onRawResponse",{"text":"","order":"events"}]
+[70,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n后续推理\\n","usage":{"outputTokens":4},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"firstByteMs":10,"firstContentMs":30,"firstReasoningMs":10,"requestSentMs":0,"lastProgressMs":50,"readerEof":false,"readError":false,"terminalEvidence":"done","elapsedMs":70,"bodyWaitMs":60,"requestChars":151,"bytes":444,"finishReason":"stop","complete":true}}
+{"byteChunks":7,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"firstByteMs":10,"lastByteMs":70,"firstReasoningMs":10,"lastProgressMs":50,"firstContentMs":30}"
+`;
+
+exports[`openai 有序观察 > 逐帧 SSE content-type=text/plain 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["string","absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"原生推理\\n","order":"events"}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","原生推理\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"","order":"events"}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"<thi","order":"events"}]
+[0,"onRawTextDelta","<thi"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent","string"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"nk>兼容推理\\n</think>\\n潮声。\\n后续推理\\n","order":"same-event"}]
+[0,"onRawTextDelta","nk>兼容推理\\n</think>\\n潮声。\\n"]
+[0,"onNativeReasoningDelta","后续推理\\n"]
+[0,"onCompatibilityReasoningDelta","兼容推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","后续推理\\n"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"  下一行 🌊","order":"events"}]
+[0,"onRawTextDelta","  下一行 🌊"]
+[0,"onActivity","content"]
+[0,"onDelta","  下一行 🌊"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"","order":"events"}]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n后续推理\\n","usage":{"outputTokens":4},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":444,"finishReason":"stop","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstReasoningMs":0,"lastProgressMs":0,"firstContentMs":0}"
+`;
+
+exports[`openai 有序观察 > 非流式的 JSON 被标为 SSE 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"另一个公开字段\\n<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onCompatibilityReasoningDelta","兼容推理\\n"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"inputTokens":8,"outputTokens":4,"cacheReadTokens":3},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":279,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > EOF 未完成的 SSE 帧 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊","order":"events"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n  下一行 🌊"]
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"firstByteMs":0,"firstContentMs":0,"requestSentMs":0,"lastProgressMs":0,"readerEof":true,"readError":false,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":90,"complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstContentMs":0,"lastProgressMs":0}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > EOF 缺少结束标记 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊","order":"events"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n  下一行 🌊"]
+{"error":{"code":"stream_interrupted","message":"流式响应未完整结束，不能作为有效结果。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"firstByteMs":0,"firstContentMs":0,"requestSentMs":0,"lastProgressMs":0,"readerEof":true,"readError":false,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":73,"complete":false,"phase":"upstream_read"}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstContentMs":0,"lastProgressMs":0}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > Memory 的原文观察异常成为自己的诊断，仍不交付 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":false,"memorySseFailure":"unknown"}]
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"choices\\":[{\\"delta\\":{\\"reasoning_content\\":\\"原生推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"<thi\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"nk>兼容推理\\\\n</think>\\\\n潮声。\\\\n\\",\\"reasoning\\":\\"后续推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"d"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":544,"complete":false}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > SSE error 事件 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊","order":"events"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n  下一行 🌊"]
+{"error":{"code":"rejected","message":"服务拒绝了请求，请检查模型及参数支持情况。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":true,"upstreamError":{"code":"server_error","type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":"PRIVATE_CALLBACK","sample":{"[[undefined]]":true}},"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"firstByteMs":0,"firstContentMs":0,"requestSentMs":0,"lastProgressMs":0,"readerEof":false,"readError":false,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":156,"complete":false,"phase":"upstream_error","upstreamClass":"unrecognized"}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstContentMs":0,"lastProgressMs":0}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > 发送前取消 1`] = `
+"{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"readerEof":false,"readError":false,"elapsedMs":0}}
+{"byteChunks":0,"comments":0,"dataEvents":0}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > 可控时钟验证超时类型 first_output 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+{"error":{"code":"timeout","message":"请求超时，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"timeoutKind":"first_output","idleTimeoutSeconds":1,"totalTimeoutSeconds":4,"requestSentMs":0,"readerEof":false,"readError":false,"elapsedMs":1000,"requestChars":151,"complete":false,"phase":"awaiting_bytes"}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":1,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"deadlineMs":1000,"deadlinePhase":"awaiting_bytes","timeoutKind":"first_output"}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > 可控时钟验证超时类型 output_idle 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[25,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[25,"onRawResponse",{"text":"潮声。\\n  下一行 🌊","order":"events"}]
+[25,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[25,"onActivity","content"]
+[25,"onDelta","潮声。\\n  下一行 🌊"]
+{"error":{"code":"timeout","message":"请求超时，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"timeoutKind":"output_idle","idleTimeoutSeconds":1,"totalTimeoutSeconds":4,"firstByteMs":25,"firstContentMs":25,"requestSentMs":0,"lastProgressMs":25,"readerEof":false,"readError":false,"elapsedMs":1025,"bodyWaitMs":1000,"requestChars":151,"bytes":73,"complete":false,"phase":"upstream_read"}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":1,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"firstByteMs":25,"lastByteMs":25,"firstContentMs":25,"lastProgressMs":25,"deadlineMs":1025,"deadlinePhase":"upstream_incomplete","timeoutKind":"output_idle"}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > 可控时钟验证超时类型 terminal_tail 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[25,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[25,"onRawResponse",{"text":"潮声。\\n  下一行 🌊","order":"events"}]
+[25,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[25,"onActivity","content"]
+[25,"onDelta","潮声。\\n  下一行 🌊"]
+[25,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[25,"onRawResponse",{"text":"","order":"events"}]
+{"error":{"code":"timeout","message":"请求超时，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"timeoutKind":"terminal_tail","totalTimeoutSeconds":4,"firstByteMs":25,"firstContentMs":25,"requestSentMs":0,"lastProgressMs":25,"readerEof":false,"readError":false,"elapsedMs":125,"bodyWaitMs":100,"requestChars":151,"bytes":130,"finishReason":"stop","complete":false,"phase":"upstream_read"}}
+{"byteChunks":2,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":0.1,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"firstByteMs":25,"lastByteMs":25,"firstContentMs":25,"lastProgressMs":25,"deadlineMs":125,"deadlinePhase":"upstream_incomplete","timeoutKind":"terminal_tail"}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > 可控时钟验证超时类型 total 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[25,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[25,"onRawResponse",{"text":"潮声。\\n  下一行 🌊","order":"events"}]
+[25,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[25,"onActivity","content"]
+[25,"onDelta","潮声。\\n  下一行 🌊"]
+{"error":{"code":"timeout","message":"请求超时，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"timeoutKind":"total","idleTimeoutSeconds":2,"totalTimeoutSeconds":2,"firstByteMs":25,"firstContentMs":25,"requestSentMs":0,"lastProgressMs":25,"readerEof":false,"readError":false,"elapsedMs":2000,"bodyWaitMs":1975,"requestChars":151,"bytes":73,"complete":false,"phase":"upstream_read"}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":2,"totalTimeoutSeconds":2,"sentMs":0,"headersMs":0,"firstByteMs":25,"lastByteMs":25,"firstContentMs":25,"lastProgressMs":25,"deadlineMs":2000,"deadlinePhase":"upstream_incomplete","timeoutKind":"total"}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > 收到响应头取消 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"requestSentMs":0,"readerEof":false,"readError":false,"elapsedMs":0,"requestChars":151,"complete":false}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"userCancelMs":0,"userCancelPhase":"awaiting_bytes"}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > 正式增量中取消 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[15,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[15,"onRawResponse",{"text":"潮声。\\n  下一行 🌊","order":"events"}]
+[15,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[15,"onActivity","content"]
+[15,"onDelta","潮声。\\n  下一行 🌊"]
+{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"firstByteMs":15,"firstContentMs":15,"requestSentMs":0,"lastProgressMs":15,"readerEof":false,"readError":false,"elapsedMs":25,"bodyWaitMs":10,"requestChars":151,"bytes":73,"complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"firstByteMs":15,"lastByteMs":15,"firstContentMs":15,"lastProgressMs":15,"userCancelMs":25,"userCancelPhase":"upstream_incomplete"}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > 等待结束尾帧取消 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[15,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[15,"onRawResponse",{"text":"潮声。\\n  下一行 🌊","order":"events"}]
+[15,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[15,"onActivity","content"]
+[15,"onDelta","潮声。\\n  下一行 🌊"]
+[15,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[15,"onRawResponse",{"text":"","order":"events"}]
+{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"firstByteMs":15,"firstContentMs":15,"requestSentMs":0,"lastProgressMs":15,"readerEof":false,"readError":false,"elapsedMs":25,"bodyWaitMs":10,"requestChars":151,"bytes":130,"finishReason":"stop","complete":false}}
+{"byteChunks":2,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"firstByteMs":15,"lastByteMs":15,"firstContentMs":15,"lastProgressMs":15,"userCancelMs":25,"userCancelPhase":"upstream_incomplete"}"
+`;
+
+exports[`取消、SSE 终止与清理边界 > 首个正文前取消 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[15,"onResponseDiagnostics",{"transport":"sse","contentTypes":["absent"],"reasoningTypes":["string","absent"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[15,"onRawResponse",{"text":"原生推理\\n","order":"events"}]
+[15,"onNativeReasoningDelta","原生推理\\n"]
+[15,"onActivity","reasoning"]
+[15,"onReasoningDelta","原生推理\\n"]
+{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"firstByteMs":15,"firstReasoningMs":15,"requestSentMs":0,"lastProgressMs":15,"readerEof":false,"readError":false,"elapsedMs":25,"bodyWaitMs":10,"requestChars":151,"bytes":70,"complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":2,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"firstByteMs":15,"lastByteMs":15,"firstReasoningMs":15,"lastProgressMs":15,"userCancelMs":25,"userCancelPhase":"upstream_incomplete"}"
+`;
+
+exports[`流式=false > HTTP 200 内嵌错误仍拒绝输出 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":true,"structure":{"choices":"array","error":"object"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"rejected","message":"服务拒绝了请求，请检查模型及参数支持情况。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":true,"upstreamError":{"code":"server_error","type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":"PRIVATE_CALLBACK","sample":{"[[undefined]]":true}},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":188,"finishReason":"stop","complete":true,"phase":"upstream_error","upstreamClass":"unrecognized"}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > content_filter 观察与结束校验，允许截断=false 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["content_filter"],"refusal":false,"filtered":true,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"content_filter","message":"模型服务的内容审核拦截了这次请求或输出，结果未保存。可以调整行动描述后重试，或换用审核更宽松的模型或服务。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":137,"finishReason":"content_filter","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > length 观察与结束校验，允许截断=false 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["length"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"output_limit","message":"模型达到输出上限，规划、原生思考与正文可能共享预算；本次结果不完整且未保存。请检查最大输出 Token，程序不会自动提高付费上限或重发。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":129,"finishReason":"length","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > max_tokens 观察与结束校验，允许截断=true 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["max_tokens"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"value":{"text":"潮声。\\n  下一行 🌊","outputLimited":true,"nativeReasoning":"原生推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":133,"finishReason":"max_tokens","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > onNativeReasoningDelta 内取消保留同组行为 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":127,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"userCancelMs":0,"userCancelPhase":"awaiting_bytes"}"
+`;
+
+exports[`流式=false > onNativeReasoningDelta 抛错保留传播和隔离 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"network","message":"网络请求失败，可能涉及网络连接、CORS 或 TLS；浏览器无法据此判断密钥是否错误。请检查服务是否允许当前网页直连。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":127,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > onRawResponse 内取消保留同组行为 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":127,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"userCancelMs":0,"userCancelPhase":"awaiting_bytes"}"
+`;
+
+exports[`流式=false > onRawResponse 抛错保留传播和隔离 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+{"error":{"code":"network","message":"网络请求失败，可能涉及网络连接、CORS 或 TLS；浏览器无法据此判断密钥是否错误。请检查服务是否允许当前网页直连。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":127,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > onRawTextDelta 内取消保留同组行为 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":127,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"userCancelMs":0,"userCancelPhase":"awaiting_bytes"}"
+`;
+
+exports[`流式=false > onRawTextDelta 抛错保留传播和隔离 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+{"error":{"code":"network","message":"网络请求失败，可能涉及网络连接、CORS 或 TLS；浏览器无法据此判断密钥是否错误。请检查服务是否允许当前网页直连。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":127,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > onResponseDiagnostics 抛错保留传播和隔离 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"unknown"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":127,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > 仅推理 不成为正文 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"原生推理\\n","order":"unknown"}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"empty","message":"服务没有返回可用文本。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":100,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > 只有前导 <think> 时保留兼容推理的独立回调 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊","order":"unknown"}]
+[0,"onRawTextDelta","<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊"]
+[0,"onCompatibilityReasoningDelta","兼容推理\\n"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"兼容推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":121,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > 响应字段读取顺序和惰性：all 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","refusal"]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"ownKeys",{"[[undefined]]":true}]
+[0,"get","reasoning_content"]
+[0,"get","content"]
+[0,"get","reasoning"]
+[0,"onRawResponse",{"text":"原生推理\\n潮声。\\n  下一行 🌊次要字段","order":"unknown"}]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":154,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > 响应字段读取顺序和惰性：cancel from diagnostics 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","refusal"]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":154,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"userCancelMs":0,"userCancelPhase":"awaiting_bytes"}"
+`;
+
+exports[`流式=false > 响应字段读取顺序和惰性：frame 1`] = `
+"[0,"HTTP","POST"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","refusal"]
+[0,"ownKeys",{"[[undefined]]":true}]
+[0,"get","reasoning_content"]
+[0,"get","content"]
+[0,"get","reasoning"]
+[0,"onRawResponse",{"text":"原生推理\\n潮声。\\n  下一行 🌊次要字段","order":"unknown"}]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":154,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > 响应字段读取顺序和惰性：none 1`] = `
+"[0,"HTTP","POST"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","refusal"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":154,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > 响应字段读取顺序和惰性：text 1`] = `
+"[0,"HTTP","POST"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","refusal"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":154,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > 未处理的工具调用不能成为正式输出 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["absent"],"finishReasons":["unrecognized"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+{"error":{"code":"invalid_output","message":"模型输出未通过结构或状态校验，候选未被接受。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":143,"finishReason":"unrecognized","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=false > 空字符串 不成为正文 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"json","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":true}]
+[0,"onRawResponse",{"text":"","order":"unknown"}]
+{"error":{"code":"empty","message":"服务没有返回可用文本。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":86,"finishReason":"stop","complete":true}}
+{"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
+`;
+
+exports[`流式=true > HTTP 200 内嵌错误仍拒绝输出 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":true,"structure":{"choices":"array","error":"object"},"httpStatus":200,"complete":false}]
+{"error":{"code":"rejected","message":"服务拒绝了请求，请检查模型及参数支持情况。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":true,"upstreamError":{"code":"server_error","type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":"PRIVATE_CALLBACK","sample":{"[[undefined]]":true}},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":194,"finishReason":"stop","complete":false,"phase":"upstream_error","upstreamClass":"unrecognized"}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0}"
+`;
+
+exports[`流式=true > content_filter 观察与结束校验，允许截断=false 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["content_filter"],"refusal":false,"filtered":true,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"same-event"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"content_filter","message":"模型服务的内容审核拦截了这次请求或输出，结果未保存。可以调整行动描述后重试，或换用审核更宽松的模型或服务。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":157,"finishReason":"content_filter","complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0}"
+`;
+
+exports[`流式=true > length 观察与结束校验，允许截断=false 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["length"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"same-event"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"output_limit","message":"模型达到输出上限，规划、原生思考与正文可能共享预算；本次结果不完整且未保存。请检查最大输出 Token，程序不会自动提高付费上限或重发。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":149,"finishReason":"length","complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0}"
+`;
+
+exports[`流式=true > max_tokens 观察与结束校验，允许截断=true 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["max_tokens"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"same-event"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","原生推理\\n"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n  下一行 🌊"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"value":{"text":"潮声。\\n  下一行 🌊","outputLimited":true,"nativeReasoning":"原生推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":153,"finishReason":"max_tokens","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstContentMs":0,"lastProgressMs":0,"firstReasoningMs":0}"
+`;
+
+exports[`流式=true > onNativeReasoningDelta 内取消保留同组行为 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"same-event"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":147,"finishReason":"stop","complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"userCancelMs":0,"userCancelPhase":"upstream_incomplete","firstContentMs":0,"lastProgressMs":0,"firstReasoningMs":0}"
+`;
+
+exports[`流式=true > onNativeReasoningDelta 抛错保留传播和隔离 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"same-event"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"network","message":"网络请求失败，可能涉及网络连接、CORS 或 TLS；浏览器无法据此判断密钥是否错误。请检查服务是否允许当前网页直连。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":147,"finishReason":"stop","complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0}"
+`;
+
+exports[`流式=true > onRawResponse 内取消保留同组行为 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"same-event"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":147,"finishReason":"stop","complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"userCancelMs":0,"userCancelPhase":"upstream_incomplete","firstContentMs":0,"lastProgressMs":0,"firstReasoningMs":0}"
+`;
+
+exports[`流式=true > onRawResponse 抛错保留传播和隔离 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"same-event"}]
+{"error":{"code":"network","message":"网络请求失败，可能涉及网络连接、CORS 或 TLS；浏览器无法据此判断密钥是否错误。请检查服务是否允许当前网页直连。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":147,"finishReason":"stop","complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0}"
+`;
+
+exports[`流式=true > onRawTextDelta 内取消保留同组行为 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"same-event"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":147,"finishReason":"stop","complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"userCancelMs":0,"userCancelPhase":"upstream_incomplete","firstContentMs":0,"lastProgressMs":0,"firstReasoningMs":0}"
+`;
+
+exports[`流式=true > onRawTextDelta 抛错保留传播和隔离 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"same-event"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+{"error":{"code":"network","message":"网络请求失败，可能涉及网络连接、CORS 或 TLS；浏览器无法据此判断密钥是否错误。请检查服务是否允许当前网页直连。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":147,"finishReason":"stop","complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0}"
+`;
+
+exports[`流式=true > onResponseDiagnostics 抛错保留传播和隔离 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊原生推理\\n","order":"same-event"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","原生推理\\n"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n  下一行 🌊"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":147,"finishReason":"stop","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstContentMs":0,"lastProgressMs":0,"firstReasoningMs":0}"
+`;
+
+exports[`流式=true > 仅推理 不成为正文 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"原生推理\\n","order":"events"}]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","原生推理\\n"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"error":{"code":"empty","message":"服务没有返回可用文本。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":120,"finishReason":"stop","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstReasoningMs":0,"lastProgressMs":0}"
+`;
+
+exports[`流式=true > 只有前导 <think> 时保留兼容推理的独立回调 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊","order":"events"}]
+[0,"onRawTextDelta","<think>兼容推理\\n</think>\\n潮声。\\n  下一行 🌊"]
+[0,"onCompatibilityReasoningDelta","兼容推理\\n"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","兼容推理\\n"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n  下一行 🌊"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"兼容推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":141,"finishReason":"stop","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstContentMs":0,"lastProgressMs":0}"
+`;
+
+exports[`流式=true > 响应字段读取顺序和惰性：all 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","refusal"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"ownKeys",{"[[undefined]]":true}]
+[0,"get","reasoning_content"]
+[0,"get","content"]
+[0,"get","reasoning"]
+[0,"onRawResponse",{"text":"原生推理\\n潮声。\\n  下一行 🌊次要字段","order":"same-event"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"onNativeReasoningDelta","原生推理\\n"]
+[0,"get","tool_calls"]
+[0,"get","function_call"]
+[0,"get","content"]
+[0,"onActivity","reasoning"]
+[0,"onReasoningDelta","原生推理\\n"]
+[0,"onActivity","content"]
+[0,"onDelta","潮声。\\n  下一行 🌊"]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":174,"finishReason":"stop","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstContentMs":0,"lastProgressMs":0,"firstReasoningMs":0}"
+`;
+
+exports[`流式=true > 响应字段读取顺序和惰性：cancel from diagnostics 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","refusal"]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","tool_calls"]
+[0,"get","function_call"]
+[0,"get","content"]
+{"error":{"code":"cancelled","message":"请求已取消，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":174,"finishReason":"stop","complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"userCancelMs":0,"userCancelPhase":"upstream_incomplete","firstContentMs":0,"lastProgressMs":0,"firstReasoningMs":0}"
+`;
+
+exports[`流式=true > 响应字段读取顺序和惰性：frame 1`] = `
+"[0,"HTTP","POST"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","refusal"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"ownKeys",{"[[undefined]]":true}]
+[0,"get","reasoning_content"]
+[0,"get","content"]
+[0,"get","reasoning"]
+[0,"onRawResponse",{"text":"原生推理\\n潮声。\\n  下一行 🌊次要字段","order":"same-event"}]
+[0,"get","tool_calls"]
+[0,"get","function_call"]
+[0,"get","content"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":174,"finishReason":"stop","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstContentMs":0,"lastProgressMs":0,"firstReasoningMs":0}"
+`;
+
+exports[`流式=true > 响应字段读取顺序和惰性：none 1`] = `
+"[0,"HTTP","POST"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","refusal"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","tool_calls"]
+[0,"get","function_call"]
+[0,"get","content"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":174,"finishReason":"stop","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstContentMs":0,"lastProgressMs":0,"firstReasoningMs":0}"
+`;
+
+exports[`流式=true > 响应字段读取顺序和惰性：text 1`] = `
+"[0,"HTTP","POST"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"get","refusal"]
+[0,"get","content"]
+[0,"get","reasoning_content"]
+[0,"get","reasoning"]
+[0,"get","reasoning_text"]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+[0,"get","tool_calls"]
+[0,"get","function_call"]
+[0,"get","content"]
+{"value":{"text":"潮声。\\n  下一行 🌊","nativeReasoning":"原生推理\\n","usage":{"[[undefined]]":true},"diagnostics":[],"protocol":"openai","model":"fixture-model"},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":174,"finishReason":"stop","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0,"firstContentMs":0,"lastProgressMs":0,"firstReasoningMs":0}"
+`;
+
+exports[`流式=true > 未处理的工具调用不能成为正式输出 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["absent"],"finishReasons":["unrecognized"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"潮声。\\n  下一行 🌊","order":"events"}]
+[0,"onRawTextDelta","潮声。\\n  下一行 🌊"]
+{"error":{"code":"unsupported","message":"当前协议不支持此请求特性，请检查兼容配置。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"errorInBody":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":163,"finishReason":"unrecognized","complete":false}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0}"
+`;
+
+exports[`流式=true > 空字符串 不成为正文 1`] = `
+"[0,"HTTP","POST"]
+[0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
+[0,"onResponseDiagnostics",{"transport":"sse","contentTypes":["string"],"reasoningTypes":["string","absent"],"finishReasons":["stop"],"refusal":false,"filtered":false,"errorPresent":false,"structure":{"choices":"array"},"httpStatus":200,"complete":false}]
+[0,"onRawResponse",{"text":"","order":"events"}]
+[0,"onResponseDiagnostics",{"transport":"sse","complete":true}]
+{"error":{"code":"empty","message":"服务没有返回可用文本。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":151,"bytes":106,"finishReason":"stop","complete":true}}
+{"byteChunks":1,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0,"firstByteMs":0,"lastByteMs":0}"
+`;
