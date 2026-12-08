@@ -1144,6 +1144,10 @@
       "partialSettlement": {
         "notes": "三段输出、可执行命令隔离和正式提交的局部容错契约。",
         "sha256": "fb55c0063bef1cc3994515b22cf01d029f1d37a41f18bb2995f8d13935fdae8f"
+      },
+      "nearbyWorldEvents": {
+        "notes": "区分全城变故和附近独立事件，按当地因果规划与落实。",
+        "sha256": "4520021861f15c29847f08fa53de2b06f16222986f598c0c3c8f829fe8f03a32"
       }
     },
     "variableGroups/protagonist/init.md": {
@@ -2204,6 +2208,10 @@
       "adventureValidationRectification": {
         "notes": "保留客观建档及城市设计，去除额外关系文字匹配要求。",
         "sha256": "41bd7024535cc08e88c19f72f3718c63d701590e4cfd28450f91ae7b85f66f82"
+      },
+      "nearbyWorldEvents": {
+        "notes": "区分全城变故和附近独立事件，按当地因果规划与落实。",
+        "sha256": "315d75882e62e35cde27b73196a9c5b7bb09646227489580e32b769737915b4d"
       }
     },
     "adventure/variables.md": {
@@ -2228,6 +2236,10 @@
       "adventureValidationRectification": {
         "notes": "开局仍主动建立城市格局，去除以格局齐备为必需结算条件的表述。",
         "sha256": "2d7d92f3e55549adfb84be0b8d19da74ecd244175e5a7f1d412109fa1f72bb13"
+      },
+      "nearbyWorldEvents": {
+        "notes": "区分全城变故和附近独立事件，按当地因果规划与落实。",
+        "sha256": "f01b01ff1bde4feaa08b6fc585c0037621b2ba799e8247db292129068b87f583"
       }
     },
     "system_flow/opening.md": {

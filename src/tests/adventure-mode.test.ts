@@ -57,6 +57,21 @@ it('冒险开局沿用已启用的阶段，允许跳过未启用的阶段',()=>{
   const draft=rerollStory(createTurnDraft(state.saveId,0,'skip','opening','',false,false,false),draftFor(state).story!);
   expect(settleTurn(state,draft,state.updatedAt)).toMatchObject({turnNumber:1,playMode:mode});
 });
+it('冒险城市方案与世界结算按出站顺序交接附近事件规则', async () => {
+  const state = { ...historyState(1), playMode: mode };
+  const draft = draftFor(state);
+  const { contactedNpcIds, cityPlan, ...result } = await parsePartialEntities(envelope(''), state, draft);
+  const scene = readyScene({ ...draft, entities: { contactedNpcIds, cityPlan, result, validation: 'structural', storyRevision: draft.storyRevision,
+    candidateRevision: 1, requestRevision: 0 }, stageStatus: { ...draft.stageStatus, entities: 'ready' } }, state.worldClock);
+  const rules = [];
+  for (const stage of ['entities', 'world'] as const) {
+    const { messages } = await prompt(stage, state, stage === 'world' ? scene : draft);
+    const paragraphs = messages.flatMap(message => message.content.split('\n'))
+      .filter(line => /^(城市推演不按|落实 CITY_PLAN 时|当前世界回合先读 EVENT_SCHEDULE.nearby|正常世界里大量事情保持平稳)/u.test(line));
+    rules.push({ stage, paragraphs });
+  }
+  expect(rules).toMatchSnapshot();
+});
 it('无模式旧档与显式探索的四个实际出站消息逐字相同',async()=>{
   const state=game(), initial=draftFor(state), draft=readyScene({...initial,
     entities:{validation:'structural',storyRevision:1,candidateRevision:1,requestRevision:0,contactedNpcIds:[],result:{commands:[],rejectedSuggestions:[],unresolved:[]}},

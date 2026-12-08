@@ -1,5 +1,5 @@
 {
-  "withTalent": "cb26ba13cde3a41ca7133eb700e69f02ceb6216ae76b314bcd0e797dbd7bd456",
+  "withTalent": "313fa980f8899c816d2e530caa88fd9b2ef8b181cd04e2d9e60e19a15d862713",
   "results": [
     {
       "stage": "story",
@@ -53,9 +53,9 @@
     {
       "stage": "world",
       "mode": "regular",
-      "messages": "c89db111d57de3baddcb4c1ab0cfa9f0ecdb198ed18f9acd49c7ec4aa3c88377",
+      "messages": "29e0c0d244053479f321777662e779f4bff2dba80ecf0636c3d57dbefe466010",
       "context": "f2b7b9b6fdb16717ac2c4789eb2a7dcad7dc1a0b9c15c1e9c12db32d57623a64",
-      "modules": "44f787ea901cfb0757481c01672c343dc92c432bea2d60b43fd31e2a0c3b653f"
+      "modules": "8793f4412b8aefcd9bcaf14ac7a0aa0d8b702a3d83f8c86ca326d03224880d99"
     }
   ]
 }
