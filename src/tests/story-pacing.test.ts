@@ -32,7 +32,19 @@ it('平淡多回合的学校场景只提供本地已开始的活动及最近三�
   expect(c.RECENT_STORY_INTENSITY).toEqual([2, 3, 4].map(i => ({
     turnId: 'talent-history-' + (i - 1), summary: '上课后整理笔记，第' + i + '天。', contacts: [], signal: 'judge_from_summary',
   })));
-  expect(p.messages.some(m => m.content.includes('学校看同学、老师或社团'))).toBe(true);
+  const sent = p.messages.map(message => message.content).join('\n');
+  expect(sent).toContain('学校看同学、老师或社团');
+  expect(sent).toContain('日常中的小事件、人际往来和附近正在发生的事，自然牵动主角时都不属于硬推');
+  expect(sent).toContain('附近事件恰好到了露面时机，可以停在它找上主角的那一刻');
+});
+
+it('冒险原生正文从既有事件选择露面，也允许休整和空清单', async () => {
+  const input = school();
+  input.state.playMode = { kind: 'adventure', cityWorldview: '学校和街区共享活动场地。' };
+  const prompt = await composePrompt(input, null);
+  const message = prompt.messages.find((_, i) => prompt.messageSources[i].includes('adventure.story'));
+  expect(message?.content).toContain('可让一件附近事件按当时的地点、时机和可信渠道进入主角视野');
+  expect(message?.content).toContain('刚经历大事时，写休整和余波。附近清单为空时承接当前行动');
 });
 
 it.each(['enter', 'mention'] as const)('重大事件 %s 回合保留实际接触方式；深夜回家不沿用学校的清单', async mode => {
