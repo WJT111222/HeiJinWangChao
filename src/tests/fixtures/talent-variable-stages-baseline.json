@@ -1,5 +1,5 @@
 {
-  "withTalent": "8647a567a2a779537add75527bf24353fd6acadf817971e27b7ed0a39a4d479f",
+  "withTalent": "9694f3a6fb575a6da0c23ad5f37b0f806c9383d21c3207c5d7decf9a20b7e490",
   "results": [
     {
       "stage": "story",
@@ -32,30 +32,30 @@
     {
       "stage": "variables",
       "mode": "opening",
-      "messages": "5ede1ff4d5319f81c71c1411aa05e99a5521a63d50a6728128565a96fa037a45",
+      "messages": "c63813a21d25e3d4be1e63df115428df011adb6bc560fe8fdcbff00d2eec489e",
       "context": "1e050092d8e8986a5c616eadf67ef25098ebd596f6430a60c06043fa68ac3142",
-      "modules": "c08a64f001b0c42c2bd414b8a24e468124fe4f007393e957afe7df2b6900359d"
+      "modules": "4881231a770db130a85fd64181bc5fa435c6c6003c013c3a0c581a520688caae"
     },
     {
       "stage": "variables",
       "mode": "regular",
-      "messages": "fd471fbbcd02986a58ad7f5755ac7c975a557472852b1ab9abd4df1700b9edc4",
+      "messages": "3c71a81e3171b2cde0acde0fb7b240e3deb1426e5bff3026249a97791a8d993d",
       "context": "b26619e924798c7a7f7c4784f4254cc64a0b2313c545d6b844b10ed5c58f8bb9",
-      "modules": "65b2f23e3c5161a5d7262a233870af605881dd840b90be90761196990dc61a5a"
+      "modules": "9ce51d436752651ff794ac30522de5f5e1aa7f51de2035ae44b6dd0edf84f82b"
     },
     {
       "stage": "world",
       "mode": "opening",
-      "messages": "26585d1a9682bef43ce27858b5b23a3610e8d52a62973dc3f914c7f248b295e3",
+      "messages": "4ac2c9287c2ee64d92eb5ecea9decf436d3c3cfebe74c5a0011640d3b8fe9675",
       "context": "70a9b6f2bdb221cdfe02162130c06f10bc1066fb16488b2873a2eb2f3536449a",
-      "modules": "6be0f9fbaa98ea2983174f66fc443f1c1187e18f5e4f7a922a054faf397040d1"
+      "modules": "771e2ae8eac14b3f89eb60b4061360bd4f2ffd2804982679aa6a3ef91945af03"
     },
     {
       "stage": "world",
       "mode": "regular",
-      "messages": "d4bed9d86b4005457490caf50664e99dee0d3fdacde606cb2882605c128bb885",
+      "messages": "e203b930956cb56685342f425a200e80adadf749046cd5ceb4d91ed7e8424050",
       "context": "f2b7b9b6fdb16717ac2c4789eb2a7dcad7dc1a0b9c15c1e9c12db32d57623a64",
-      "modules": "091d6b7b23643511bc75eec3239243fa1032a0d17d728747e9ef7ed82f8d08eb"
+      "modules": "7ec15eed214d7a20e844be5301b5e9e5526ce5bfa622332477eaf9f26747943c"
     }
   ]
 }
