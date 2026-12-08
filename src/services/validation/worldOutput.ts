@@ -21,7 +21,7 @@ import { protagonistKnownEvent } from '../../domain/events/knowledge';
 import { isMomentCommand } from '../../domain/phoneMoments';
 import { allowedOffscreenCommand } from '../../domain/stageCommands';
 import { requireWorld, worldValidationError } from './worldDiagnostics';
-import { changedRecordField, taskSceneConflictPath } from './worldDiagnosticFields';
+import { changedRecordField, eventSceneConflictPath, taskSceneConflictPath } from './worldDiagnosticFields';
 import { worldProjectionError } from './worldProjectionDiagnostics';
 import { worldNpcAllowed, worldTaskNpcAllowed } from '../../domain/npc/worldAccess';
 import { NpcSchema } from '../../domain/npc/schema';
@@ -211,9 +211,8 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
         }
         case 'SaveEvent': {
           const event = command.event, old = base.events[event.id];
-          const conflict = old && [...(eventWrites.get(event.id) ?? [])].find(key =>
-            fingerprint(Reflect.get(old,key)) !== fingerprint(Reflect.get(event,key)));
-          requireWorld(!conflict, 'permission', 'actor_permission', conflict ? `event.${conflict}` : undefined);
+          const conflictPath = eventSceneConflictPath(old, event, eventWrites);
+          requireWorld(!conflictPath, 'permission', 'actor_permission', conflictPath);
           if(event.eventKind==='sub' && old && terminalEvent(old))
             requireWorld(false,'invalid_output','event_transition',changedRecordField('event',old,event));
           if(event.eventKind==='sub' && (!old || !terminalEvent(old))) {

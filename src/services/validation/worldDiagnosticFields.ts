@@ -1,6 +1,6 @@
 import { fingerprint } from '../../domain/commands';
 import type { DomainCommand } from '../../domain/commands';
-import type { StoredWorldTask, WorldTask } from '../../domain/events/schema';
+import type { StoredWorldTask, WorldEvent, WorldTask } from '../../domain/events/schema';
 import { safeWorldPath } from './worldDiagnostics';
 import { conflictingSceneField } from './worldSceneWrites';
 
@@ -17,4 +17,12 @@ export function taskSceneConflictPath(formal: StoredWorldTask | undefined,
   const sceneWrite = variableCommands?.find(command => command.type === 'SaveTask' && command.task.id === task.id);
   const conflict = sceneWrite?.type === 'SaveTask' && conflictingSceneField(formal, sceneWrite.task, task);
   return conflict ? `task.${conflict}` : undefined;
+}
+
+/** Event scene conflicts keep the order in which Variables recorded their writes. */
+export function eventSceneConflictPath(previous: WorldEvent | undefined, event: WorldEvent,
+  writes: ReadonlyMap<string, ReadonlySet<string>>) {
+  const conflict = previous && [...(writes.get(event.id) ?? [])].find(key =>
+    fingerprint(Reflect.get(previous, key)) !== fingerprint(Reflect.get(event, key)));
+  return conflict ? `event.${conflict}` : undefined;
 }
