@@ -10,7 +10,7 @@ import {
 } from './common';
 import { AccountSchema } from './economy/schema';
 import { ProtagonistSchema } from './protagonist/schema';
-import { CompleteBirthDateSchema, correctBirthday } from './birthdays';
+import { CompleteBirthDateSchema, correctBirthday, fillBirthday, personAge } from './birthdays';
 import { OrdinaryNpcSchema, SpecialProfileSchema, PromotionProfileSchema } from './npc/schema';
 import { NpcMemorySchema } from './memories/schema';
 import { ImportantItemSchema, OwnedItemInputSchema } from './items/schema';
@@ -65,7 +65,7 @@ const npcChanges = OrdinaryNpcSchema.pick({
     }).optional(),
   });
 export const NpcProfileChangesSchema = OrdinaryNpcSchema.pick({
-  appearance: true, temperament: true, skills: true, birthDate: true,
+  appearance: true, temperament: true, skills: true, birthDate: true, age: true,
 }).partial().refine((value) => Object.keys(value).length > 0, '没有变化字段');
 export const LocationChangesSchema = LocationSchema.pick({ name: true, description: true })
   .extend({ parentId: IdSchema.nullable().optional() }).partial()
@@ -285,13 +285,19 @@ export function applyVariableCommand(
     case 'UpdateNpcProfile': {
       requireData(Object.hasOwn(state.npc, command.npcId), 'NOT_FOUND', 'NPC 不存在');
       const npc = state.npc[command.npcId];
-      const { birthDate, ...changes } = command.changes;
-      if (birthDate) {
-        correctBirthday(npc, birthDate, state.worldClock);
+      const { age, birthDate, ...changes } = command.changes;
+      if (birthDate) correctBirthday(npc, birthDate, state.worldClock);
+      // Age is an input for a missing record. A known age or complete date takes priority.
+      const fillAge = age !== undefined && personAge(npc, state.worldClock) === undefined;
+      if (fillAge) {
+        npc.age = age;
+        fillBirthday(npc, `${state.saveId}:${npc.identityKey}`, state.worldClock);
+      }
+      if (birthDate || fillAge) {
         const privateProfile = (npc.kind === 'special' ? npc.privateProfile : undefined)
           ?? state.dormantNpcProfiles?.[npc.id]?.profile.privateProfile;
         requireData(!privateProfile || npc.age === undefined || npc.age >= 18,
-          'NPC_KIND', '生日更正与该人物已有专属档案的年龄资格冲突');
+          'NPC_KIND', '年龄或生日变更与该人物已有专属档案的年龄资格冲突');
       }
       Object.assign(npc, changes);
       break;

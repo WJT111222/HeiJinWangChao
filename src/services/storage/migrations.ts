@@ -113,5 +113,12 @@ export function migrateSave(raw: unknown, anchor?: LegacyBirthdayAnchor): GameSt
   if (!parsed.success) throw new DataError('CORRUPT_SAVE', '存档结构或来源引用损坏，原始数据已保留');
   const state = parsed.data;
   if (schema < currentSaveVersion) migrateBirthdays(state, anchor);
+  else if (!state.openingTimePending) {
+    for (const npc of Object.values(state.npc)) {
+      if (npc.age !== undefined) continue;
+      const age = personAge(npc, state.worldClock);
+      if (age !== undefined && age >= 0) npc.age = age;
+    }
+  }
   return state;
 }

@@ -107,7 +107,8 @@ it('NPC 建档可使用已知生日，旧候选缺生日时仍可按年龄补齐
     type: 'CreateNpc', commandId: 'new-' + character.id, evidence, npc: character,
   });
   const updated = commitCommands(state, 'characters', 0, [
-    create({ ...npc('explicit'), name: '已知生日', birthDate: birthday }),
+    create({ ...npc('explicit'), kind: 'special', name: '已知生日', birthDate: birthday, age: 35,
+      detailedBackground: '人物履历有出生日期记录', activeGoals: [], habits: [], offscreenTaskIds: [], longTermMemories: [] }),
     create({ ...npc('estimated'), name: '原有年龄', age: 41 }),
     create({ ...npc('unknown'), name: '年龄未明', birthDate: { month: 2, day: 29 } }),
   ]);
@@ -179,6 +180,32 @@ set locations[chongqing].state = {"name":"重庆城区","description":"临江建
   expect(next.locations.chongqing).toEqual({ id: 'chongqing', ...place.changes });
 });
 
+it('现场变量在跨年后补未知年龄，保留生日月日与其他人物的已知年龄', async () => {
+  const state = current();
+  state.worldClock = '2026-12-31T23:55:00+08:00';
+  state.npc.colleague.age = undefined;
+  state.npc.colleague.birthDate = { month: 1, day: 1 };
+  state.npc.core.birthDate = { year: 1998, month: 3, day: 14 };
+  const existing = migrateSave(state);
+  expect(existing.npc.core.age).toBe(28);
+  const at = '2027-01-01T00:05:00+08:00';
+  const draft = rerollStory(createTurnDraft(state.saveId, state.revision, 'age-fill', 'regular', '', true, false, false), {
+    turnKind: 'regular', narrative: '跨过元旦零点，许舟提起今天刚满三十岁。', summary: '', variableGuide: [],
+  });
+  const result = await parseTextVariables(`<thinking></thinking><说明></说明><命令>
+set npc[colleague].age = 30
+set npc[core].age = 46
+set worldClock = "${at}"
+</命令>`, existing, draft);
+  const next = commitCommands(existing, draft.turnId, state.revision, result.commands);
+  expect(next.npc.colleague).toMatchObject({ age: 30, birthDate: { year: 1997, month: 1, day: 1 } });
+  expect(next.npc.core).toMatchObject({ age: 28, birthDate: { year: 1998, month: 3, day: 14 } });
+  expect(migrateSave(next).npc).toEqual(next.npc);
+  expect(commitCommands(next, 'next-birthday', next.revision, [
+    { ...tick, worldClock: '2028-01-01T00:00:00+08:00' },
+  ]).npc.colleague.age).toBe(31);
+});
+
 it('越权、失效 ID、无效日期、大幅越龄和非法地点关系不写入存档', () => {
   const state = current();
   const draft = rerollStory(createTurnDraft(state.saveId, state.revision, 'world-protected', 'regular', ''), {
@@ -207,6 +234,7 @@ it('越权、失效 ID、无效日期、大幅越龄和非法地点关系不写�
 
 it('正式回合撤回恢复时钟、生日、年龄、人物描述和地点', async () => {
   const state = current();
+  state.npc.core.birthDate = { month: 9, day: 18 };
   const draft = createTurnDraft(state.saveId, state.revision, 'birthday-turn', 'regular', '');
   const repo = await SaveRepository.open('birthday-undo', new IDBFactory());
   try {
@@ -218,6 +246,8 @@ it('正式回合撤回恢复时钟、生日、年龄、人物描述和地点', a
       narrative: evidence,
       variables: {
         commands: [tick, { ...profile, changes: { ...profile.changes, skills: [...profile.changes.skills] } }, place,
+          { type: 'UpdateNpcProfile', commandId: 'fill-core-age', expectedRevision: state.revision, npcId: 'core',
+            evidence: '核对人物的周岁。', changes: { age: 36 } },
           { type: 'UpdateProtagonist', commandId: 'new-look', expectedRevision: state.revision, protagonistId: state.protagonist.id,
             evidence, changes: { appearance: '留了新发型', birthDate: { ...birthday, day: 18 } } }],
         rejectedSuggestions: [], unresolved: [],
@@ -227,6 +257,8 @@ it('正式回合撤回恢复时钟、生日、年龄、人物描述和地点', a
     const committed = await repo.commitTurn(submission(ready, ''), initial.instance);
     expect(committed.state.protagonist).toMatchObject({ age: 30, birthDate: { ...birthday, day: 18 }, appearance: '留了新发型' });
     expect(committed.state.npc.colleague).toMatchObject({ age: 30, ...profile.changes });
+    expect(committed.state.npc.core).toMatchObject({ age: 36, birthDate: { year: 1990, month: 9, day: 18 } });
+    expect((await repo.loadGame(state.saveId)).state.npc.core).toEqual(committed.state.npc.core);
     expect(committed.state.locations.chongqing).toMatchObject(place.changes);
     const restored = await repo.undoTurn({ saveId: state.saveId, expectedRevision: committed.state.revision,
       expectedDraft: committed.draft, operationId: 'undo-birthday' });
