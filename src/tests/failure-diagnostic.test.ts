@@ -169,13 +169,14 @@ it('四次 200 错误短正文在长时间等待后归为疑似中转超时，�
       httpStatus: 200, errorInBody: true, stream: false, bytes: sample.bytes,
       bodyWaitMs: sample.elapsedMs - sample.firstByteMs, requestChars: 45_678 });
     expect(error.message).toBe(`中转站在约 ${Math.round(sample.elapsedMs / 1000)} 秒后返回错误，疑似超时。建议开启流式传输或缩短上下文。`);
-    expect(manualRetryOnly.has(error)).toBe(true);
+    expect(manualRetryOnly.has(error)).toBe(false);
     const run = vi.fn(async () => { throw error; });
     await expect(executeWithAutoRetry({ settings: settingsFor({ failureAutoRetry: true, maxAutoRetries: 3 }),
       signal: new AbortController().signal, run, onRetry: () => {}, onFailure: () => {},
     })).rejects.toBe(error);
     expect(run).toHaveBeenCalledTimes(1);
-    expect(safeFailureDiagnostic(error)?.retry).toMatchObject({ scheduled: false, eligible: false, stop: 'tavern_manual' });
+    expect(safeFailureDiagnostic(error)?.retry).toMatchObject({ scheduled: false, eligible: false, stop: 'relay_timeout' });
+    expect(failureDiagnosticSummary(safeFailureDiagnostic(error)!)).toContain('疑似中转超时，不自动重试');
   }
   for (const [wait, bytes] of [[120_000, 300], [120_001, 2048]] as const) {
     const error = new AiError('rejected');
@@ -233,6 +234,20 @@ it('JSON 解析失败时只记录脱敏的 300 字节正文前缀', async () => 
     expect(sample).toContain('{"error":');
     expect(new TextEncoder().encode(sample).length).toBeLessThanOrEqual(300);
     expect(sample).not.toMatch(/unsafe|sk-short|relay\.example|\?token=/);
+  }
+});
+
+it('损坏的正常补全结构不把正文写入 invalid_json 诊断样本，HTML 和纯文本仍保留短片段', async () => {
+  for (const key of ['choices', 'candidates', 'content']) {
+    const raw = `{"${key}":[{"message":{"content":"模型正文 ${'中'.repeat(150)}"}`;
+    const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(raw, { headers: { 'content-type': 'application/json' } }));
+    const error = await fail(new AiClient(send).generate(snapshot(), messages, { stream: false }));
+    expect(error).toMatchObject({ code: 'invalid_json' });
+    expect(safeFailureDiagnostic(error)?.upstreamError?.sample).toBeUndefined();
+  }
+  for (const body of ['<!doctype html><h1>Upstream error</h1>', 'Upstream timed out']) {
+    const classified = classifyUpstreamPayload(body, { transport: 'sse', errorEvent: true });
+    expect(classified.upstreamError?.sample).toContain(body);
   }
 });
 

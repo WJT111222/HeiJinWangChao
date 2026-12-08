@@ -1,7 +1,7 @@
 import { summaryNames } from '../domain/memories/configuration';
 import { memoryFailureReasons, memoryRecordCodes } from '../domain/memories/diagnostics';
 import { aiErrorCodes } from '../services/ai/errors';
-import { publicDiagnosticLabels } from '../services/ai/failureDiagnostic';
+import { publicDiagnosticLabels, retryStops } from '../services/ai/failureDiagnostic';
 import { feedbackAdminPath, feedbackCategories, feedbackErrorStages } from '../services/feedback/contract';
 import type { FeedbackDatabase } from './database';
 
@@ -30,7 +30,7 @@ export interface FeedbackDigestEnv {
   FEEDBACK_DIGEST_TO?: string;
 }
 
-type Dimension = 'total' | 'category' | 'stage' | 'code' | 'model' | 'build' | 'memory_task' | 'memory_reason' | 'upstream_class';
+type Dimension = 'total' | 'category' | 'stage' | 'code' | 'model' | 'build' | 'memory_task' | 'memory_reason' | 'upstream_class' | 'retry_stop';
 interface CountRow {
   dimension: Dimension;
   label: string;
@@ -70,15 +70,18 @@ async function collect(db: FeedbackDatabase, start: number, end: number) {
         CASE WHEN json_extract(data, '$.diagnostic.upstreamClass') IN (
           'overload','rate_limit','quota','authorization','model_missing','invalid_parameter',
           'tool_incompatible','content_filter','internal','relay_timeout_suspected','unrecognized','unknown')
-          THEN json_extract(data, '$.diagnostic.upstreamClass') END AS upstream_class
+          THEN json_extract(data, '$.diagnostic.upstreamClass') END AS upstream_class,
+        CASE WHEN data ->> '$.diagnostic.retry.stop' IN (SELECT value FROM json_each(?))
+          THEN data ->> '$.diagnostic.retry.stop' END AS retry_stop
       FROM entries
     ), totals AS (
       SELECT 'all' AS label, count(*) AS reports, 0 AS logs FROM receipts
       UNION ALL SELECT 'error', count(*), (SELECT count(*) FROM labels) FROM receipts WHERE kind = 'error'
-    ), log_dimensions(dimension) AS (VALUES ('stage'), ('code'), ('model'), ('memory_task'), ('memory_reason'), ('upstream_class')),
+    ), log_dimensions(dimension) AS (VALUES ('stage'), ('code'), ('model'), ('memory_task'), ('memory_reason'), ('upstream_class'), ('retry_stop')),
     log_groups AS (
       SELECT dimension, CASE dimension WHEN 'stage' THEN stage WHEN 'code' THEN code WHEN 'memory_task' THEN memory_task
-        WHEN 'memory_reason' THEN memory_reason WHEN 'upstream_class' THEN upstream_class ELSE model END AS label,
+        WHEN 'memory_reason' THEN memory_reason WHEN 'upstream_class' THEN upstream_class
+        WHEN 'retry_stop' THEN retry_stop ELSE model END AS label,
         count(DISTINCT id) AS reports, count(*) AS logs
       FROM labels CROSS JOIN log_dimensions WHERE label IS NOT NULL GROUP BY dimension, label
     )
@@ -88,7 +91,7 @@ async function collect(db: FeedbackDatabase, start: number, end: number) {
       FROM ranked_builds GROUP BY bucket
     UNION ALL SELECT dimension, label, reports, logs FROM log_groups
   `).bind(start, end, JSON.stringify(Object.keys(stages)), unknown, JSON.stringify(codes), unknown,
-    JSON.stringify(publicModels), unknown, JSON.stringify(memoryTasks), JSON.stringify(memoryReasons)).all<CountRow>();
+    JSON.stringify(publicModels), unknown, JSON.stringify(memoryTasks), JSON.stringify(memoryReasons), JSON.stringify(retryStops)).all<CountRow>();
   return results;
 }
 
@@ -114,6 +117,10 @@ function textSummary(rows: CountRow[], start: number, end: number) {
     '', '记忆总结原因', distribution('memory_reason', label => memoryFailureReasons[label as keyof typeof memoryFailureReasons]),
     '', '上游错误类型', distribution('upstream_class', label => {
       const names: Record<string, string> = publicDiagnosticLabels().classNames;
+      return names[label] ?? unknown;
+    }),
+    '', '停止自动重试原因', distribution('retry_stop', label => {
+      const names: Record<string, string> = publicDiagnosticLabels().stopNames;
       return names[label] ?? unknown;
     }),
     '', '模型', distribution('model'),

@@ -225,9 +225,20 @@ it('简报白名单的绑定数量固定，完整调度低于 D1 的 100 参数�
   addReceipt(report, end - 1);
   const send = mail();
   await worker.scheduled({ scheduledTime: end }, configured(send));
-  expect(Math.max(...d1BindCounts)).toBe(10);
+  expect(Math.max(...d1BindCounts)).toBe(11);
   expect(send).toHaveBeenCalledTimes(1);
   expect(checkpoint()).toMatchObject({ through_ms: end, lease_id: null });
+});
+
+it('反馈简报统计疑似中转超时的停止原因', async () => {
+  addReceipt({ ...report, errors: [{ ...report.errors[0], diagnostic: {
+    version: '1.2.3', upstreamClass: 'relay_timeout_suspected',
+    retry: { extended: true, attempt: 1, max: 3, eligible: false, scheduled: false, stop: 'relay_timeout' },
+  } }] }, end - 1);
+  const send = mail();
+  await worker.scheduled({ scheduledTime: end }, configured(send));
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0][0].text).toContain('疑似中转超时，不自动重试 · 1 份报告 / 1 条日志');
 });
 
 it('记忆日志与旧报告共存，后台任务筛选和邮件只汇总安全字段', async () => {

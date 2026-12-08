@@ -24,7 +24,7 @@ export const failurePhases = [
   'candidate_save', 'commit_validation', 'unknown',
 ] as const;
 export const retryStops = [
-  'disabled', 'budget', 'cancelled', 'quota', 'relay_manual', 'tavern_manual', 'program',
+  'disabled', 'budget', 'cancelled', 'quota', 'relay_timeout', 'relay_manual', 'tavern_manual', 'program',
   'retry_after', 'not_retryable',
 ] as const;
 const storyTagNames = ['thinking', '正文', '短期记忆', '变量规划', '行动选项'] as const;
@@ -65,7 +65,8 @@ const classNames: Record<(typeof upstreamClasses)[number], string> = {
 };
 const stopNames: Record<(typeof retryStops)[number], string> = {
   disabled: '扩展自动重试未开启', budget: '自动重试次数已用完', cancelled: '玩家取消',
-  quota: '明确额度不足', relay_manual: '必须手动处理的中转异常', tavern_manual: '必须手动处理的酒馆异常',
+  quota: '明确额度不足', relay_timeout: '疑似中转超时，不自动重试',
+  relay_manual: '必须手动处理的中转异常', tavern_manual: '必须手动处理的酒馆异常',
   program: '配置、权限或存档异常', retry_after: 'Retry-After 等待时间过长', not_retryable: '不符合自动重试条件',
 };
 
@@ -289,7 +290,11 @@ function firstErrorNode(value: unknown, depth = 0): unknown {
 }
 /** Error metadata only; malformed JSON keeps a bounded redacted body prefix. */
 export function upstreamErrorFromBody(value: unknown, rawBody?: string): UpstreamError | undefined {
-  if (rawBody !== undefined) return sanitizeUpstreamError({ sample: rawBody });
+  if (rawBody !== undefined) {
+    const prefix = clipUtf8(rawBody, 300);
+    if (/^\s*\{/u.test(rawBody) && /"(?:choices|candidates|content)"/u.test(prefix)) return undefined;
+    return sanitizeUpstreamError({ sample: rawBody });
+  }
   const root = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
   const found = firstErrorNode(root?.error ?? root?.errors ?? value);
   const error = found && typeof found === 'object' && !Array.isArray(found) ? found as Record<string, unknown> : undefined;
@@ -379,7 +384,6 @@ export function attachFailureDiagnostic(error: unknown, patch: Partial<FailureDi
   if (parsed.success) {
     attached.set(error, parsed.data);
     if (suspectedRelayTimeout && error instanceof AiError) {
-      manualRetryOnly.add(error);
       error.message = `中转站在约 ${Math.round((parsed.data.elapsedMs ?? parsed.data.bodyWaitMs ?? 0) / 1000)} 秒后返回错误，疑似超时。建议开启流式传输或缩短上下文。`;
     }
   }
@@ -594,7 +598,8 @@ export function noteRetryDecision(error: unknown, settings: Settings, attempt: n
   let stop: (typeof retryStops)[number] | undefined;
   if (plan.action === 'stop') {
     const manual = error instanceof AiError && manualRetryOnly.has(error);
-    if (plan.reason === 'budget') stop = 'budget';
+    if (seen?.upstreamClass === 'relay_timeout_suspected') stop = 'relay_timeout';
+    else if (plan.reason === 'budget') stop = 'budget';
     else if (plan.reason === 'retry_after') stop = 'retry_after';
     else if (error instanceof AiError && error.code === 'cancelled') stop = 'cancelled';
     else if (error instanceof AiError && error.details?.quota === true) stop = 'quota';

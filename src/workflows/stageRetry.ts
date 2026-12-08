@@ -1,5 +1,5 @@
 import { AiError, manualRetryOnly } from '../services/ai/errors';
-import { carryFailureDiagnostic, markRetryIssued, noteRetryDecision } from '../services/ai/failureDiagnostic';
+import { carryFailureDiagnostic, markRetryIssued, noteRetryDecision, readFailureDiagnostic } from '../services/ai/failureDiagnostic';
 import { AiConfigSchema } from '../services/ai/configuration';
 import type { AiConfig } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
@@ -44,15 +44,18 @@ export function transientStageError(error: unknown) {
   return (
     error instanceof AiError &&
     error.code === 'server' && !manualRetryOnly.has(error) &&
+    readFailureDiagnostic(error)?.upstreamClass !== 'relay_timeout_suspected' &&
     [500, 502, 503, 504].includes(error.status ?? 0)
   );
 }
 
 /** 开启扩展后：生成失败都会重试，不限于 500/502/503/504。
  * 模型内容没通过业务校验会重试。存档、权限、事务、渠道参数配置、额度耗尽不会。
- * manualRetryOnly 保留中转、包装器及限定补算已经停止的手动恢复边界。 */
+ * manualRetryOnly 保留中转、包装器及限定补算已经停止的手动恢复边界；
+ * 疑似中转超时按诊断类别单独停下。 */
 export function extendedStageRetryable(error: unknown) {
   if (!(error instanceof AiError) || manualRetryOnly.has(error) || error.details?.quota === true) return false;
+  if (readFailureDiagnostic(error)?.upstreamClass === 'relay_timeout_suspected') return false;
   if (CHANNEL_STOP.has(error.details?.fieldPath ?? '')) return false;
   if (error.details?.domainRule === 'opening_time_unavailable') return false;
   const storyRule = error.details?.storyRule;
