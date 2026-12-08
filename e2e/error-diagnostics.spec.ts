@@ -37,7 +37,7 @@ async function seed(page: Page) {
   await expect(page.getByTestId('story-reader')).toBeVisible();
 }
 
-test('桌面和手机：HTTP 200 的上游错误对象显示中文摘要，不显示供应商原文', async ({ page }, info) => {
+test('桌面和手机：HTTP 200 的上游错误对象显示脱敏短信息和请求大小 @core', async ({ page }, info) => {
   const mobile = info.project.name === 'mobile';
   await seed(page);
   await page.route('https://diag-ui.mock.invalid/**', async (route) => {
@@ -57,12 +57,16 @@ test('桌面和手机：HTTP 200 的上游错误对象显示中文摘要，不�
   await expect(log).toContainText('临时限流');
   await expect(log).toContainText('HTTP 200');
   await expect(log).toContainText('HTTP 成功响应里带有错误对象');
+  await expect(log).toContainText('上游说明');
+  await expect(log).toContainText('供应商长错误说明');
   await expect(log).not.toContainText('sk-live-SECRET-KEY');
   await expect(log).not.toContainText('evil.example');
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { (window as typeof window & { diagnosticCopy?: string }).diagnosticCopy = text; } } }));
   await log.getByRole('button', { name: '复制此条', exact: true }).click();
   const copied = await page.evaluate(() => (window as typeof window & { diagnosticCopy?: string }).diagnosticCopy ?? '');
   expect(copied).toContain('rate_limit');
+  expect(copied).toContain('upstreamError');
+  expect(copied).toContain('requestChars');
   expect(copied).toContain('"code": "rejected"');
   expect(copied).not.toContain('sk-live-SECRET-KEY');
   expect(copied).not.toContain('evil.example');

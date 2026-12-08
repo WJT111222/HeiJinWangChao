@@ -69,7 +69,7 @@ async function collect(db: FeedbackDatabase, start: number, end: number) {
         CASE WHEN data ->> '$.stage' = 'memory' AND data ->> '$.memory.reason' IN (SELECT value FROM json_each(?)) THEN data ->> '$.memory.reason' END AS memory_reason,
         CASE WHEN json_extract(data, '$.diagnostic.upstreamClass') IN (
           'overload','rate_limit','quota','authorization','model_missing','invalid_parameter',
-          'tool_incompatible','content_filter','internal','unrecognized','unknown')
+          'tool_incompatible','content_filter','internal','relay_timeout_suspected','unrecognized','unknown')
           THEN json_extract(data, '$.diagnostic.upstreamClass') END AS upstream_class
       FROM entries
     ), totals AS (

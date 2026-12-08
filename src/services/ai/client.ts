@@ -48,7 +48,7 @@ import { isOpenAiCompatible } from './configuration';
 import type { Protocol } from './configuration';
 import { rawResponseObservation, responseContent, responseDiagnostics, mergeResponseDiagnostics } from './responseContent';
 import type { RawResponseObservation, ResponseDiagnostics } from './responseContent';
-import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, classifyUpstreamPayload, diagnosticSecrets, failurePhase, readFailureDiagnostic } from './failureDiagnostic';
+import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, classifyUpstreamPayload, diagnosticSecrets, failurePhase, readFailureDiagnostic, upstreamErrorFromBody } from './failureDiagnostic';
 
 export interface RequestOptions {
   /** A player-authorized single POST must not be replayed on an ambiguous network failure. */
@@ -211,7 +211,7 @@ function rejectedUpstream(payload: unknown, transport: 'json' | 'sse', httpStatu
   return failure;
 }
 function ssePayload(data: string) {
-  try { return JSON.parse(data) as unknown; } catch { return undefined; }
+  try { return JSON.parse(data) as unknown; } catch { return data; }
 }
 export { manualRetryOnly } from './errors';
 const quotaCodes = new Set([
@@ -403,6 +403,7 @@ export class AiClient {
     let observedUsage: Usage | undefined;
     let outputLimited = false, unhandledTool = false, missingTheaterFinish = false;
     let lastHttp: number | undefined;
+    let requestChars: number | undefined;
     let seen: ResponseDiagnostics = {};
     const finish = (reason: unknown) => {
       if (allowOutputLimit && typeof reason === 'string' && ['length', 'max_tokens'].includes(reason.toLowerCase())) outputLimited = true;
@@ -419,6 +420,7 @@ export class AiClient {
         if (signal.aborted) throw new AiError('cancelled');
         const send = (wire: ReturnType<typeof wireRequest>, requestSignal: AbortSignal) => {
           diagnostics = wire.diagnostics;
+          if (typeof wire.init.body === 'string') requestChars = wire.init.body.length;
           try { if (options.recordInspection !== false) inspectionId = requestInspections.start(snapshot, wire.init.body, options.inspection, wire.presetSamplingInspection); }
           catch { /* Inspection cannot affect transport. */ }
           // 酒馆路径在真正发出时由 response() 记录；确认续写的请求也要等到实际发送。
@@ -492,14 +494,21 @@ export class AiClient {
           const observedSse = snapshot.stage === 'memory' && options.onResponseDiagnostics && safeMime(response.headers) === 'text/event-stream'
             ? observeMemorySse(response, protocol, signal, options) : undefined;
           let data: unknown;
+          let invalidBody: string | undefined;
           try {
-            data = snapshot.stage === 'story' ? await readStoryJson(response, signal) : await response.json();
+            if (snapshot.stage === 'story') data = await readStoryJson(response, signal, raw => { invalidBody = raw; });
+            else {
+              const raw = await response.text();
+              try { data = JSON.parse(raw) as unknown; }
+              catch (error) { invalidBody = raw; throw error; }
+            }
             if (trace) trace.wrapperBodyRead = true;
           } catch {
             const diagnostic = await observedSse;
             if (diagnostic && !signal.aborted) observe(diagnostic);
             const failure = new AiError('invalid_json');
             carryFailureDiagnostic(response, failure);
+            if (invalidBody !== undefined) attachFailureDiagnostic(failure, { upstreamError: upstreamErrorFromBody(undefined, invalidBody) });
             throw failure;
           }
           if (!signal.aborted) observe({ ...responseDiagnostics(data, protocol), httpStatus: response.status, complete: true });
@@ -683,6 +692,7 @@ export class AiClient {
           httpStatus: lastHttp,
           ...(typeof options.timeoutSeconds === 'number' ? { timeoutSeconds: options.timeoutSeconds } : {}),
           elapsedMs: elapsedMs(),
+          requestChars,
           ...(trace ? { bytes: trace.bytes, complete: trace.complete } : seen.complete !== undefined ? { complete: seen.complete } : {}),
           finishReason: trace?.finish ?? trace?.rawFinish ?? seen.finishReasons?.[0],
           ...(typeof seen.errorPresent === 'boolean' ? { errorInBody: seen.errorPresent } : {}),
@@ -737,6 +747,7 @@ export class AiClient {
         httpStatus: status,
         ...(typeof options.timeoutSeconds === 'number' ? { timeoutSeconds: options.timeoutSeconds } : {}),
         elapsedMs: elapsedMs(),
+        requestChars,
         ...(trace ? { bytes: trace.bytes, complete: trace.complete } : seen.complete !== undefined ? { complete: seen.complete } : {}),
         finishReason: trace?.finish ?? trace?.rawFinish ?? seen.finishReasons?.[0],
         phase,
