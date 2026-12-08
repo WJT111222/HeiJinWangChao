@@ -46,7 +46,7 @@ import { rememberThinkingCapability, unsupportedThinkingParameter, blockThinking
 import { checkFinish, normalTextFinish, LeadingThink, rememberPresetSamplingRejection, rememberUnsupported, splitLeadingThink, unsupportedParameter } from './compat';
 import { isOpenAiCompatible } from './configuration';
 import type { Protocol } from './configuration';
-import { rawResponseObservation, responseContent, responseDiagnostics, mergeResponseDiagnostics, responseObservationText } from './responseContent';
+import { rawResponseObservation, responseDiagnostics, mergeResponseDiagnostics, responseObservationText } from './responseContent';
 import type { RawResponseObservation, ResponseDiagnostics } from './responseContent';
 import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, classifyUpstreamPayload, diagnosticSecrets, failurePhase, readFailureDiagnostic, upstreamErrorFromBody } from './failureDiagnostic';
 
@@ -187,7 +187,7 @@ async function observeMemorySse(response: Response, protocol: RequestSnapshot['c
       try { data = record(JSON.parse(event.data)); } catch { throw new AiError('invalid_json'); }
       if (data.error || data.type === 'error') throw rejectedUpstream(data, 'sse', response.status);
       if (!signal.aborted) {
-        const raw = responseContent(data, protocol, true), native = nativeReasoning(data, protocol, true);
+        const { raw, native } = responseObservationText(data, protocol, true);
         if (raw) options.onRawTextDelta?.(raw);
         if (native) options.onNativeReasoningDelta?.(native);
       }
