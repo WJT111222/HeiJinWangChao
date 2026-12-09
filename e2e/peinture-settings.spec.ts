@@ -415,6 +415,7 @@ test('原生模式、文学预设和关闭状态在双端保存后互斥', async
   await checkbox().scrollIntoViewIfNeeded();
   await info.attach('文学预设启用', { body: await page.screenshot({path: info.outputPath('literary-on.png')}), contentType: 'image/png' });
   await chooseStoryPreset(dialog, '');
+  // Saving already refreshes the page, and applyMode waits for that navigation.
   await applyMode(page, dialog);
   await expect(scripts).toHaveCount(0);
   dialog = await runtimeSettings(page);
@@ -422,12 +423,6 @@ test('原生模式、文学预设和关闭状态在双端保存后互斥', async
   await expect(checkbox()).toBeEnabled();
   await expect(checkbox()).not.toBeChecked();
   expect(sent).toHaveLength(0);
-  await page.reload();
-  dialog = await runtimeSettings(page);
-  await expect(nativeRadio()).toBeChecked();
-  await expect(checkbox()).toBeEnabled();
-  await expect(checkbox()).not.toBeChecked();
-  await expect(scripts).toHaveCount(0);
   await dialog.getByRole('button', { name: '关闭资料界面', exact: true }).click();
   await generate(page);
   expect(sent).toHaveLength(1);
