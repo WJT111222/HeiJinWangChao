@@ -40,7 +40,7 @@ export const browserMemoryLock: MemoryLock = async (saveId, work) => {
 };
 export class MemoryMaintenance {
   private active?: { controller: AbortController; saving: boolean };
-  constructor(private repository: Pick<SaveRepository, 'loadMemoryContext' | 'checkMemoryLineage' | 'saveMemoryCompression' | 'saveNpcSummary'>,
+  constructor(private repository: Pick<SaveRepository, 'load' | 'loadMemoryContext' | 'checkMemoryLineage' | 'saveMemoryCompression' | 'saveNpcSummary'>,
     private client = new AiClient(), private lock: MemoryLock = browserMemoryLock) {}
   cancel() {
     if (this.active?.saving) return false;
@@ -48,7 +48,7 @@ export class MemoryMaintenance {
   }
   async reconcile(saveId: string, storage: Pick<Storage, 'getItem' | 'setItem'>) {
     await this.lock(saveId, async () => {
-      const { state } = await this.repository.loadMemoryContext(saveId);
+      const state = await this.repository.load(saveId);
       new SummaryRecords(storage, state).recover();
     });
   }

@@ -19,7 +19,7 @@ type Props = {
   repository?: SaveRepository; hasDraft: boolean; notice: string; listError: string; storageOpenNotice?: ReactNode; notices: ReactNode;
   deletion?: SaveSummary; onVoidShown: () => void;
   onCreate: () => void; onOpen: (id:string) => void; onSelect: (id:string) => void;
-  onDelete: (save:SaveSummary) => void; onSettings: () => void; music?: ReactNode; onRefresh: () => void;
+  onDelete: (save:SaveSummary) => void; onReport: () => void; onSettings: () => void; music?: ReactNode; onRefresh: () => void;
   /** 存档备份：导入、单份导出、票面状态与提醒；状态只存在本机。 */
   onHistory?: (saveId: string) => void; onImport?: () => void; onExport?: (save:SaveSummary) => void; backupExporting?: boolean;
   backupOf?: (save:SaveSummary) => BackupStatus|undefined; noticeAction?: ReactNode; backupReminder?: string;
@@ -53,17 +53,20 @@ function Ticket({save,index,selected,hasDraft,voided,focused,backup,children}:{s
   </article>;
 }
 
-function TicketActions({save,selected,repository,disabled,backupExporting=false,onActivate,onSelect,onDelete,onExport,onHistory}:{save?:SaveSummary;selected:boolean;repository?:SaveRepository;disabled:boolean;backupExporting?:boolean;onActivate:()=>void;onSelect:(id:string)=>void;onDelete:(save:SaveSummary)=>void;onExport?:(save:SaveSummary)=>void;onHistory?:(saveId:string)=>void}) {
+function TicketActions({save,selected,repository,disabled,backupExporting=false,onActivate,onSelect,onDelete,onExport,onHistory,onReport}:{save?:SaveSummary;selected:boolean;repository?:SaveRepository;disabled:boolean;backupExporting?:boolean;onActivate:()=>void;onSelect:(id:string)=>void;onDelete:(save:SaveSummary)=>void;onExport?:(save:SaveSummary)=>void;onHistory?:(saveId:string)=>void;onReport:()=>void}) {
   const {exporting,notice,exportRaw}=useRawSaveExport(repository,save?.storageKey??'');
   return <div className="mh-acts">
     {save?.status!=='unreadable'&&<button className="mh-primary" disabled={disabled} onClick={onActivate}>{!save?'开始新游戏':selected?'继续游戏':'读取存档'} <span aria-hidden="true">{selected?'→':'↗'}</span></button>}
-    {save&&<div className="mh-secondary">{save.status==='unreadable'?<button disabled={disabled||exporting||!repository} onClick={()=>void exportRaw()}>{exporting?'正在导出…':'导出原始数据'}</button>:<>{onHistory&&<button disabled={disabled} onClick={()=>onHistory(save.saveId)}>历史存档</button>}{onExport&&<button className="mh-export" disabled={disabled||backupExporting} onClick={()=>onExport(save)}>{backupExporting?'正在导出…':'导出备份'}</button>}{!selected&&<button disabled={disabled} onClick={()=>onSelect(save.saveId)}>选择</button>}</>}<button className="mh-delete" disabled={disabled||exporting} onClick={()=>onDelete(save)}>{save.status==='unreadable'?'删除存档':'删除'}</button></div>}
+    {save&&<div className="mh-secondary">{save.status==='unreadable'?<>
+      <button disabled={disabled||exporting||!repository} onClick={()=>void exportRaw()}>{exporting?'正在导出…':'导出原始数据'}</button>
+      <button disabled={disabled} onClick={onReport}>上报读档问题</button>
+    </>:<>{onHistory&&<button disabled={disabled} onClick={()=>onHistory(save.saveId)}>历史存档</button>}{onExport&&<button className="mh-export" disabled={disabled||backupExporting} onClick={()=>onExport(save)}>{backupExporting?'正在导出…':'导出备份'}</button>}{!selected&&<button disabled={disabled} onClick={()=>onSelect(save.saveId)}>选择</button>}</>}<button className="mh-delete" disabled={disabled||exporting} onClick={()=>onDelete(save)}>{save.status==='unreadable'?'删除存档':'删除'}</button></div>}
     {notice&&<p className="mh-status" role="status">{notice}</p>}
   </div>;
 }
 
 export function MobileHomeScreen(props: Props) {
-  const {saves,active,loading,busy,blocked,repository,hasDraft,notice,listError,storageOpenNotice,deletion,onVoidShown,onCreate,onOpen,onSelect,onDelete,onSettings,music,onRefresh,notices,onHistory,onImport,onExport,backupExporting,backupOf,noticeAction,backupReminder}=props;
+  const {saves,active,loading,busy,blocked,repository,hasDraft,notice,listError,storageOpenNotice,deletion,onVoidShown,onCreate,onOpen,onSelect,onDelete,onReport,onSettings,music,onRefresh,notices,onHistory,onImport,onExport,backupExporting,backupOf,noticeAction,backupReminder}=props;
   const ordered=useMemo(()=>ticketOrder(saves,active),[saves,active]);
   const [currentKey,setCurrentKey]=useState(()=>ordered[0]?ticketKey(ordered[0]):BLANK);
   const [ghost,setGhost]=useState<{save:SaveSummary;index:number}>();
@@ -75,6 +78,7 @@ export function MobileHomeScreen(props: Props) {
   keys.push(BLANK);
   const index=Math.max(0,keys.indexOf(currentKey)),effectiveKey=keys[index];
   const current=ordered.find(save=>ticketKey(save)===effectiveKey)??(ghost&&ticketKey(ghost.save)===effectiveKey?ghost.save:undefined);
+  const showTickets = !storageOpenNotice && (saves.length > 0 || !listError);
   const isVoid=Boolean(ghost&&effectiveKey===ticketKey(ghost.save));
   const disabled=blocked||busy||loading||!repository||isVoid;
   const tear=useTicketTear(effectiveKey,disabled||current?.status==='unreadable',()=>current?.status==='readable'?onOpen(current.saveId):!current?onCreate():undefined);
@@ -125,7 +129,8 @@ export function MobileHomeScreen(props: Props) {
     <div className="mh-hero"><p>MODERN CITY / OPEN WORLD</p><h1>黑金王朝</h1><p>没有既定的终点，只有不断延续的人生。</p></div>
     <div className="mh-board" role="status" aria-live="polite" aria-label={`终点 ${board.dest}，时刻 ${board.time}，${board.status}`}><span className="mh-board-label">终点<b>DEST</b></span><Flaps text={board.dest.padEnd(3,'　')}/><Flaps text={board.time} mono/><span className={`mh-board-status ${board.tone}`}>{board.status}</span></div>
     <div className="mh-meta"><span>车票 <b>{String(saves.length).padStart(2,'0')}</b></span><span>本地保存 · 无需账号</span><span className="mh-spacer"/>{onImport&&<button className="mh-import" disabled={!repository||loading||busy||blocked} onClick={()=>{tear.reset();onImport();}}><span aria-hidden="true">⤓ </span>导入备份</button>}<button disabled={!repository||loading||busy} onClick={()=>{tear.reset();onRefresh();}}>刷新列表</button></div>
-    {loading?<><div className="mh-rail mh-skeletons" aria-hidden="true"><div className="mh-ticket mh-skeleton"/><div className="mh-ticket mh-skeleton"/></div><p className="mh-printer" role="status">正在读取本地存档…</p></>:listError?(storageOpenNotice || <p className="mh-error">{listError}</p>):<>
+    {!loading&&(storageOpenNotice || (listError&&<p className="mh-error">{listError}</p>))}
+    {loading?<><div className="mh-rail mh-skeletons" aria-hidden="true"><div className="mh-ticket mh-skeleton"/><div className="mh-ticket mh-skeleton"/></div><p className="mh-printer" role="status">正在读取本地存档…</p></>:showTickets&&<>
       <div className="mh-rail" ref={rail} tabIndex={0} role="region" aria-label="车票栏，左右方向键切换" aria-roledescription="轮播" onKeyDown={event=>{if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();go(index+(event.key==='ArrowRight'?1:-1));}}}
         onPointerDown={()=>{paging.current=false;}} onWheel={()=>{paging.current=false;}}
         onScroll={event=>{if(!paging.current)followScroll(event.currentTarget);}}
@@ -147,7 +152,7 @@ export function MobileHomeScreen(props: Props) {
     </>}
     {backupReminder&&!loading&&<p className="mh-reminder" role="note">{backupReminder}</p>}
     {notice&&<p className="mh-status" role="status">{notice}{noticeAction}</p>}
-    {!loading&&<TicketActions key={effectiveKey} save={listError?undefined:current} selected={current?.status==='readable'&&current.saveId===active} repository={repository} disabled={disabled||tear.torn} onActivate={listError?onCreate:tear.activate} onSelect={onSelect} onDelete={onDelete} onHistory={onHistory} onExport={onExport} backupExporting={backupExporting}/>}
+    {!loading&&<TicketActions key={showTickets?effectiveKey:BLANK} save={showTickets?current:undefined} selected={current?.status==='readable'&&current.saveId===active} repository={repository} disabled={disabled||tear.torn} onActivate={showTickets?tear.activate:onCreate} onSelect={onSelect} onDelete={onDelete} onHistory={onHistory} onExport={onExport} backupExporting={backupExporting} onReport={onReport}/>}
     <footer className="mh-foot">{notices}<p>八座城市 · 自定义起点 · 开放人生<br/>四阶段生成 · 原子结算 · 连续回合</p></footer>
   </main>;
 }

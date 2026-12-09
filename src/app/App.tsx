@@ -32,6 +32,7 @@ import type { StoryDifficulty } from '../ui/settings/storyDifficulty';
 import { MobileHomeScreen } from '../ui/home/MobileHomeScreen';
 import { HomeScreen } from '../ui/home/HomeScreen';
 import { SaveDatabaseOpenDiagnostics, SaveDatabaseOpenNotice } from '../ui/home/SaveDatabaseOpenNotice';
+import { useRawSaveExport } from '../ui/home/useRawSaveExport';
 import { BackupImportDialog } from '../ui/home/BackupImportDialog';
 import type { ImportedBackup } from '../ui/home/BackupImportDialog';
 import { canShareFile, shareFile, useBackupExport } from '../ui/home/useBackupExport';
@@ -40,6 +41,7 @@ import { dateTime } from '../ui/panels/playerView';
 import { SaveCard } from '../ui/SaveCard';
 import { rawSaveHistoryNotice, saveKeyText } from '../services/storage/saveManagement';
 import { Feedback, useDesktopFeedback } from '../ui/Feedback';
+import { SuggestionFeedback } from '../ui/feedback/FeedbackForms';
 import { ArchivePanel } from '../ui/ArchivePanel';
 import { Dialog, Empty } from '../ui/Dialog';
 import { PRODUCT_VERSION } from './product';
@@ -58,6 +60,15 @@ type SaveSummary = Awaited<ReturnType<SaveRepository['list']>>[number];
 const selectedKey = 'heijin.selected.v1';
 const listFailure = '存档列表暂时无法访问，请检查浏览器存储权限后重试。原始数据未修改。';
 const loadFailure = '无法读取此存档。存档可能已删除、版本较新或数据损坏，原始数据未被修改。';
+
+function SaveReadFailureActions({ repository, saveId, onReport }: { repository: SaveRepository; saveId: string; onReport: () => void }) {
+  const { exporting, notice, exportRaw } = useRawSaveExport(repository, saveId);
+  return <>
+    <button disabled={exporting} onClick={() => void exportRaw()}>{exporting ? '正在导出…' : '导出原始数据'}</button>
+    <button onClick={onReport}>上报读档问题</button>
+    {notice && <p role="status">{notice}</p>}
+  </>;
+}
 function orderedSaves(items: SaveSummary[]) {
   return [...items].sort((a, b) => (Date.parse(b.updatedAt ?? '') || 0) - (Date.parse(a.updatedAt ?? '') || 0));
 }
@@ -127,6 +138,8 @@ export function App() {
   }>();
   const [error, setError] = useState(initial.warning);
   const [listError, setListError] = useState('');
+  const [saveReportOpen, setSaveReportOpen] = useState(false);
+  const listWarning = listError && (saves.length ? `${listError}以下是上次读取到的存档。` : listError);
   const [deleteError, setDeleteError] = useState('');
   const [saveNotice, setSaveNotice] = useState('');
   const [loading, setLoading] = useState(true);
@@ -630,17 +643,18 @@ export function App() {
           <main className="page">
             {storageOpenNotice || <Empty>{loading ? '正在读取存档…' : '未能打开存档，请返回首页重新选择。'}</Empty>}
             <button onClick={() => navigate()}>返回存档列表</button>
+            {!loading && repository && !databaseOpenError && <SaveReadFailureActions repository={repository} saveId={route.slice(6)} onReport={() => setSaveReportOpen(true)} />}
           </main>
         )
       ) : (
         !desktopUi ? <MobileHomeScreen saves={saves} active={active?.saveId} repository={repository}
-          loading={homeLoading} busy={busy || backupExport.exporting} blocked={settingsOpen || Boolean(deleting) || Boolean(notices.kind) || Boolean(importing)}
+          loading={homeLoading} busy={busy || backupExport.exporting} blocked={settingsOpen || Boolean(deleting) || Boolean(notices.kind) || Boolean(importing) || saveReportOpen}
           onHistory={setHistorySaveId} onImport={openImport} onExport={save => save.status === 'readable' && void exportBackups([save.saveId])} backupExporting={backupExport.exporting}
           backupOf={backupOf} noticeAction={shareAction} backupReminder={loading ? undefined : backupReminder}
-          hasDraft={hasDraft} notice={saveNotice} listError={databaseOpenError ?? listError} storageOpenNotice={storageOpenNotice} notices={<NoticeLinks onOpen={notices.open}/>}
+          hasDraft={hasDraft} notice={saveNotice} listError={databaseOpenError ?? listWarning} storageOpenNotice={storageOpenNotice} notices={<NoticeLinks onOpen={notices.open}/>}
           deletion={deletedTicket} onVoidShown={()=>setDeletedTicket(undefined)}
           onCreate={()=>{changeForm(form);navigate('create');}} onOpen={openSave} onSelect={selectSave}
-          onDelete={requestDelete} onSettings={()=>setSettingsOpen(true)} music={<MusicToggle/>} onRefresh={refreshSaves}/> :
+          onDelete={requestDelete} onReport={() => setSaveReportOpen(true)} onSettings={()=>setSettingsOpen(true)} music={<MusicToggle/>} onRefresh={refreshSaves}/> :
         <HomeScreen count={saves.length} loading={homeLoading} canCreate={!!repository} storageOpenNotice={storageOpenNotice}
           active={active ? `${active.title} · 保存于 ${dateTime(active.updatedAt)}` : undefined}
           hasDraft={hasDraft} notice={saveNotice} notices={<NoticeLinks onOpen={notices.open} />}
@@ -648,20 +662,24 @@ export function App() {
           onSettings={() => setSettingsOpen(true)} music={<MusicToggle/>} onRefresh={refreshSaves}
           onImport={openImport} onExportAll={() => { setSaveNotice(''); setExportAllError(''); setExportAllOpen(true); }}
           exportAllDisabled={!readableSaves.length || backupExport.exporting} backupReminder={loading ? undefined : backupReminder}>
-          {homeLoading ? <Empty>正在读取本地存档…</Empty> : databaseOpenError ? null : listError ? <p className="empty err">{listError}</p> : !saves.length ?
-            <Empty>还没有开始的人生。<br />创建角色，留下第一份存档。</Empty> : <>
-                {saves.map((save, i) => (
-                  <SaveCard key={`${typeof save.storageKey}:${saveKeyText(save.storageKey)}`} save={save} index={i}
-                    selected={save.status === 'readable' && active?.saveId === save.saveId} repository={repository}
-                    backup={backupOf(save)} exporting={backupExport.exporting}
-                    onExport={save.status === 'readable' ? () => void exportBackups([save.saveId]) : undefined}
-                    onHistory={save.status === 'readable' ? () => setHistorySaveId(save.saveId) : undefined}
-                    onOpen={openSave} onSelect={selectSave} onDelete={() => requestDelete(save)} />
-                ))}
-
+          {homeLoading ? <Empty>正在读取本地存档…</Empty> : !databaseOpenError && <>
+            {listWarning && <p className="empty err">{listWarning}</p>}
+            {!saves.length && !listError && <Empty>还没有开始的人生。<br />创建角色，留下第一份存档。</Empty>}
+            {saves.map((save, i) => (
+              <SaveCard key={`${typeof save.storageKey}:${saveKeyText(save.storageKey)}`} save={save} index={i}
+                selected={save.status === 'readable' && active?.saveId === save.saveId} repository={repository}
+                backup={backupOf(save)} exporting={backupExport.exporting}
+                onExport={save.status === 'readable' ? () => void exportBackups([save.saveId]) : undefined}
+                onHistory={save.status === 'readable' ? () => setHistorySaveId(save.saveId) : undefined}
+                onOpen={openSave} onSelect={selectSave} onDelete={() => requestDelete(save)}
+                onReport={() => setSaveReportOpen(true)} />
+            ))}
           </>}
         </HomeScreen>
       )}
+      {saveReportOpen && <Dialog title="上报读档问题" small mobileVariant="sheet" onClose={() => setSaveReportOpen(false)}>
+        <SuggestionFeedback initialCategory="problem" />
+      </Dialog>}
       {!gameRoute && route !== '#create' && <input ref={importInput} type="file" accept=".json,application/json" hidden aria-label="选择备份文件"
         onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) setImporting({ file }); }} />}
       {historySaveId && repository && <Suspense fallback={<Dialog title="历史存档" onClose={() => setHistorySaveId(undefined)}><p>正在打开历史存档…</p></Dialog>}>

@@ -634,10 +634,19 @@ export class SaveRepository {
     } finally { session.release(); }
   }
 
+  /** View eligibility without initializing the timeline when opening a save. */
+  async loadMemoryStatus(saveId: string): Promise<{ state: GameState; paused: boolean }> {
+    return transaction(this.database, ['saves', 'saveControls'], 'readonly', async tx => {
+      const state = readState(await request(tx.objectStore('saves').get(saveId)), saveId);
+      const control = await readControl(tx, saveId);
+      return { state, paused: control?.memoryPaused ?? false };
+    });
+  }
+
   /** Capture state and the timeline token together BEFORE starting a summary request. */
   async loadMemoryContext(saveId: string): Promise<{ state: GameState; lineage: MemoryLineage; paused: boolean }> {
     return transaction(this.database, ['saves', 'saveControls'], 'readwrite', async tx => {
-      const state = await readStoredState(tx, saveId);
+      const state = readState(await request(tx.objectStore('saves').get(saveId)), saveId);
       let control = await readControl(tx, saveId);
       if (!control) { control = newSaveControl(saveId); await writeControl(tx, control); }
       return { state, lineage: { saveId, epoch: control.epoch }, paused: control.memoryPaused };
@@ -665,16 +674,17 @@ export class SaveRepository {
 
   async load(saveId: string): Promise<GameState> {
     IdSchema.parse(saveId);
-    return transaction(this.database, ['saves'], 'readwrite', async (tx) => {
-      return readStoredState(tx, saveId);
-    });
+    return transaction(this.database, ['saves'], 'readonly', async tx =>
+      readState(await request(tx.objectStore('saves').get(saveId)), saveId));
   }
 
   /** instance：导入备份后的实例身份（原存档省略），供删除、人物管理等手动操作作为依据传回。 */
   async loadGame(saveId: string): Promise<{ state: GameState; draft?: TurnDraft; instance?: string }> {
     IdSchema.parse(saveId);
-    return transaction(this.database, ['saves', 'drafts', 'saveControls'], 'readwrite', async (tx) => {
-      const state = await readStoredState(tx, saveId);
+    return transaction(this.database, ['saves', 'drafts', 'saveControls'], 'readonly', async (tx) => {
+      // Opening a save only needs the migrated view. A failed write-back must
+      // never prevent opening an otherwise readable record.
+      const state = readState(await request(tx.objectStore('saves').get(saveId)), saveId);
       const rawDraft: unknown = await request(tx.objectStore('drafts').get(saveId));
       const draft = rawDraft === undefined ? undefined : TurnDraftSchema.parse(rawDraft);
       requireData(!draft || draft.saveId === saveId, 'CORRUPT_DRAFT', '草稿主键不符');

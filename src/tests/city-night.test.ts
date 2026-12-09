@@ -33,25 +33,34 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
   it('缺少开局城市的 V10 档按标题恢复一次，移动、标题和重载不再影响身份', async () => {
     const state = game(); delete state.openingCityId; state.title = '人物 · 上海';
     const { phone, ...legacy } = state; void phone;
-    await put({ ...legacy, schemaVersion: 10 });
+    const original = { ...legacy, schemaVersion: 10 };
+    await put(original);
     const loaded = await repo.load('save-a');
     expect(loaded.openingCityId).toBe('shanghai'); expect(loaded.schemaVersion).toBe(14);
-    expect(await raw()).toEqual(loaded); expect(loaded.revision).toBe(0);
-    await put({ ...loaded, title: '改名 · 广州' });
+    expect(await raw()).toEqual(original); expect(loaded.revision).toBe(0);
+    const saved = await repo.save('save-a', 0, 'next', [{ type: 'SetWorldClock', commandId: 'clock',
+      worldClock: '2026-10-18T08:01:00+08:00', evidence: '过了一分钟' }]);
+    expect(saved).toMatchObject({ openingCityId: 'shanghai', schemaVersion: 14, revision: 1 });
+    expect(await raw()).toEqual(saved);
+    await put({ ...saved, title: '改名 · 广州' });
     expect((await repo.loadGame('save-a')).state.openingCityId).toBe('shanghai');
   });
   it('无法恢复时持久化 null，不从当前地点猜测，也不在下次读档重试标题', async () => {
     const state = game(); delete state.openingCityId;
     await put(state);
     const loaded = (await repo.loadGame('save-a')).state;
-    expect(loaded.openingCityId).toBeNull(); expect(await raw()).toEqual(loaded);
-    await put({ ...loaded, title: '改名 · 重庆' });
+    expect(loaded.openingCityId).toBeNull(); expect(await raw()).toEqual(state);
+    const saved = await repo.save('save-a', 0, 'next', [{ type: 'SetWorldClock', commandId: 'clock',
+      worldClock: '2026-10-18T08:01:00+08:00', evidence: '过了一分钟' }]);
+    expect(saved.openingCityId).toBeNull(); expect(await raw()).toEqual(saved);
+    await put({ ...saved, title: '改名 · 重庆' });
     expect((await repo.load('save-a')).openingCityId).toBeNull();
   });
-  it('并发读取串行补齐，不增加游戏版本，其他写入保留身份', async () => {
+  it('并发读取返回同一升级视图，不增加游戏版本，正式写入保留身份', async () => {
     const state = game(); delete state.openingCityId; state.title = '人物 · 哈尔滨'; await put(state);
     const [a, b] = await Promise.all([repo.load('save-a'), repo.loadGame('save-a')]);
     expect(a).toEqual(b.state); expect(a.openingCityId).toBe('harbin');
+    expect(await raw()).toEqual(state);
     const next = await repo.save('save-a', 0, 'weather-change', [{ type: 'SetWorldClock', commandId: 'clock', worldClock: '2026-10-18T08:01:00+08:00', evidence: '过了一分钟' }]);
     expect(next.openingCityId).toBe('harbin'); expect(next.revision).toBe(1);
     expect(await raw()).toEqual(next);
@@ -68,9 +77,27 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
   it('补齐 put 失败时原始数据不被部分改写', async () => {
     const state = game(); delete state.openingCityId; state.title = '人物 · 重庆'; await put(state);
     vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('mock quota', 'QuotaExceededError'); });
-    await expect(repo.load('save-a')).rejects.toThrow(); expect(await raw()).toEqual(state);
+    await expect(repo.save('save-a', 0, 'next', [{ type: 'SetWorldClock', commandId: 'clock',
+      worldClock: '2026-10-18T08:01:00+08:00', evidence: '过了一分钟' }])).rejects.toThrow();
+    expect(await raw()).toEqual(state);
   });
-  it('草稿损坏导致 loadGame 事务回滚，补齐不能提前落盘', async () => {
+  it.each([13, 14])('在写入受限时仍可打开 V%s 存档，读取前后原文完全一致', async schemaVersion => {
+    const state = game(); delete state.openingCityId; state.title = '人物 · 重庆';
+    const original = { ...state, schemaVersion };
+    await put(original);
+    const writes = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('mock quota', 'QuotaExceededError');
+    });
+    expect(await repo.list()).toEqual([expect.objectContaining({ status: 'readable', saveId: 'save-a', schemaVersion: 14 })]);
+    const projected = (await repo.loadGame('save-a')).state;
+    expect(projected).toMatchObject({ schemaVersion: 14, openingCityId: 'chongqing', revision: 0 });
+    expect(await repo.load('save-a')).toEqual(projected);
+    expect(await repo.loadMemoryStatus('save-a')).toEqual({ state: projected, paused: false });
+    if (schemaVersion === 13) expect(projected.protagonist.birthDate).toHaveProperty('year');
+    expect(writes).not.toHaveBeenCalled();
+    expect(await raw()).toEqual(original);
+  });
+  it('草稿损坏仍拒绝打开，旧存档未被写回', async () => {
     const state = game(); delete state.openingCityId; await put(state);
     await transaction(db, ['drafts'], 'readwrite', async tx => { await request(tx.objectStore('drafts').put({ saveId: 'save-a', broken: true })); });
     await expect(repo.loadGame('save-a')).rejects.toThrow(); expect(await raw()).toEqual(state);

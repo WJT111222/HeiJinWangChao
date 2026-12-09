@@ -62,8 +62,8 @@ function Result({ receipt, failure }: { receipt: string; failure: string }) {
   return null;
 }
 
-export function SuggestionFeedback() {
-  const [category, setCategory] = useState<FeedbackCategory>('suggestion');
+export function SuggestionFeedback({ initialCategory = 'suggestion' }: { initialCategory?: FeedbackCategory }) {
+  const [category, setCategory] = useState(initialCategory);
   const [text, setText] = useState('');
   const submit = useFeedbackSubmission();
   return <form className="feedback-form" onSubmit={event => void submit.send(event, suggestionPayload(category, text))}>
