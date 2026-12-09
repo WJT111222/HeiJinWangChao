@@ -34,7 +34,7 @@ permissions:
 
 # 同一个 PR 或分支推送新提交时，取消还没跑完的旧一轮，只测最新的。
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}${{ startsWith(inputs.specs, 'e2e/audit-intermittent-') && '-probe' || '' }}
   cancel-in-progress: true
 
 jobs:
