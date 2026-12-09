@@ -423,7 +423,16 @@ test('原生模式、文学预设和关闭状态在双端保存后互斥', async
   await expect(checkbox()).toBeEnabled();
   await expect(checkbox()).not.toBeChecked();
   expect(sent).toHaveLength(0);
-  await dialog.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+});
+
+test('关闭文学预设并刷新后，正式正文只发一次原生请求', async ({ page }) => {
+  const sent = await prepare(page, 'openai', false, true);
+  const dialog = await runtimeSettings(page);
+  await expect(page.locator(`iframe[data-tavern-script="${controls.mainScript}"]`)).toHaveCount(1);
+  await chooseStoryPreset(dialog, '');
+  await applyMode(page, dialog);
+  await expect(page.locator('iframe[data-tavern-script]')).toHaveCount(0);
+  expect(sent).toHaveLength(0);
   await generate(page);
   expect(sent).toHaveLength(1);
   expect(JSON.parse(sent[0]).tools).toBeUndefined();
