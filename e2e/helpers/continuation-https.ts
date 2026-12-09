@@ -15,7 +15,7 @@ export const completion = {
   choices: [{ message: { content: '电车抵达站台。</正文><短期记忆>候车。</短期记忆><变量规划>[]</变量规划>' }, finish_reason: 'stop' }],
 };
 
-async function makeModel() {
+export async function makeModel() {
   const directory = mkdtempSync(join(tmpdir(), 'continuation-tls-'));
   const key = join(directory, 'key'), cert = join(directory, 'cert');
   try {
