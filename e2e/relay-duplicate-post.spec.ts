@@ -2,7 +2,7 @@ import { expect } from './helpers/test';
 import { modelBase, test } from './helpers/relay-https';
 import type { Page } from '@playwright/test';
 import { openChannel, saveAi } from './helpers/aiSettings';
-import { openSettings } from './helpers/gameLayout';
+import { openSettings, openWorkflowDiagnostics } from './helpers/gameLayout';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 
 for (const automatic of [false, true]) {
@@ -99,13 +99,14 @@ async function seedGame(page: Page, origin: string) {
 
 const narrative = '主角沿江观察来往车辆，随后到路边等候。';
 for (const mode of ['direct', 'explicit-relay', 'resume', 'cancel'] as const) {
-  test(`实际回合与供应商 POST：${mode}`, async ({ page, context, network }, info) => {
+  test(`实际回合与供应商 POST：${mode}`, async ({ page, context, network, isMobile }, info) => {
     const before = await seedGame(page, network.origin);
     async function selectRelay() {
       await openSettings(page);
       const settings = page.getByRole('dialog', { name: '设置', exact: true });
       await openChannel(settings, '合成传输渠道');
       await settings.getByLabel('通过本站中转发送生成请求', { exact: true }).check();
+      await expect(settings.getByRole('button', { name: '保存 AI 配置', exact: true })).toBeEnabled();
       await saveAi(settings);
       await settings.getByRole('button', { name: '关闭资料界面', exact: true }).click();
     }
@@ -159,7 +160,13 @@ for (const mode of ['direct', 'explicit-relay', 'resume', 'cancel'] as const) {
       expect(failed.draft.entities).toBeDefined();
       expect(failed.draft.variables).toBeUndefined();
       expect(failed.draft.world).toBeUndefined();
-      expect(failed.draft.failures.at(-1)).toMatchObject({ errorCode: 'network', retryable: false });
+      expect(failed.draft.failures.at(-1)).toMatchObject({ stage: 'variables', errorCode: 'network' });
+      const details = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: '重试与变更详情', exact: true }) });
+      if (!isMobile) await openWorkflowDiagnostics(page);
+      const log = (isMobile ? details : page).getByTestId('runtime-log');
+      await expect(log).toContainText('服务商可能已受理或计费');
+      await expect(log).toContainText('未再自动重试：不符合自动重试条件');
+      if (isMobile) await details.getByRole('button', { name: '关闭资料界面', exact: true }).click();
       expect(network.posts.map(post => [post.route, post.model])).toEqual([['direct', 'story'], ['direct', 'entities'], ['direct', 'variables']]);
       expect(network.relayPosts).toBe(0);
       await page.reload();

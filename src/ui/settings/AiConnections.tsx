@@ -108,7 +108,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     for (const id of ids) {
       const before = saved.config.channels.find((item) => item.id === id), after = config.channels.find((item) => item.id === id);
       if (!before || !after) { count++; continue; }
-      for (const field of ['name', 'protocol', 'baseUrl', 'defaultModel', 'parameters', 'compatibility'] as const)
+      for (const field of ['name', 'protocol', 'baseUrl', 'generationRoute', 'defaultModel', 'parameters', 'compatibility'] as const)
         if (JSON.stringify(before[field]) !== JSON.stringify(after[field])) count++;
       if ((saved.keys[id] ?? '') !== (draft.keys[id] ?? '')) count++;
       if (Boolean(saved.remember[id]) !== Boolean(draft.remember[id])) count++;
