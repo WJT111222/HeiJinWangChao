@@ -33,7 +33,11 @@ test('地图逐层下钻、多根、路径搜索与定位到我，人物和事�
  await page.setViewportSize({width:390,height:844});await seedMobileArchives(page,120);const before=await storedArchives(page),verify=await readonly(page);let paper=await openArchive(page,'地图');
  await paper.getByRole('navigation',{name:'地图层级',exact:true}).getByRole('button',{name:'阅览街',exact:true}).click();await expect(paper.locator('.map-zone')).toHaveCount(2);await paper.locator('[data-location-id="map-old-block"]').click();await expect(paper.locator('.map-zone')).toHaveCount(1);
  await paper.getByRole('navigation',{name:'地图层级',exact:true}).getByRole('button',{name:'全部地点',exact:true}).click();await expect(paper.locator('.map-zone')).toHaveCount(3);await paper.getByRole('button',{name:'定位到我',exact:true}).click();await expect(paper.locator('[data-location-id="map-cafe"]')).toHaveAttribute('aria-pressed','true');
- await paper.getByLabel('搜索地点',{exact:true}).fill('跨城关联');await expect(paper.getByRole('region',{name:'地点搜索结果'})).toContainText('海外地点档案 › 国外的工作地点');await paper.getByRole('region',{name:'地点搜索结果'}).getByRole('button').click();await expect(paper.locator('[data-location-id="map-cross-city"]')).toHaveAttribute('aria-pressed','true');
+ await paper.getByLabel('搜索地点',{exact:true}).fill('跨城关联');
+ const results=paper.getByRole('region',{name:'地点搜索结果',exact:true});
+ await expect(results).toContainText('海外地点档案 › 国外的工作地点');
+ await results.getByRole('button',{name:'跨城关联的旧地点 海外地点档案 › 国外的工作地点',exact:true}).click();
+ await expect(paper.locator('[data-location-id="map-cross-city"]')).toHaveAttribute('aria-pressed','true');
  await paper.getByRole('button',{name:'定位到我',exact:true}).click();await paper.getByRole('region',{name:'此地人物',exact:true}).getByRole('button',{name:'陆澄',exact:true}).click();paper=page.getByRole('dialog',{name:'NPC',exact:true});await expect(paper.getByRole('heading',{name:'陆澄',exact:true})).toBeVisible();await page.keyboard.press('Escape');
  paper=await openArchive(page,'地图');await paper.getByRole('region',{name:'地点事件',exact:true}).getByRole('button',{name:'临江旧城档案修复工程',exact:true}).click();await expect(page.getByRole('dialog',{name:'世界事件',exact:true}).getByRole('heading',{name:'临江旧城档案修复工程',exact:true})).toBeVisible();expect(await storedArchives(page)).toEqual(before);verify();
 });
@@ -172,7 +176,11 @@ test('地图跨档案新目标覆盖旧层级：保留普通重开、搜索、�
  paper=page.getByRole('dialog',{name:'地图',exact:true});await expect(paper.locator('.place-card h3')).toHaveText('街角阅览室');await expect(paper.getByLabel('搜索地点',{exact:true})).toHaveValue('');
  await expect(paper.locator('.map-breadcrumb [aria-current="location"]')).toHaveText('旧厂房街区');await expect(paper.locator('.mobile-map-box h4')).toHaveText('旧厂房街区');await expect(paper.locator('.map-zones [data-location-id]')).toHaveCount(1);await expect(paper.locator('.map-zones [data-location-id="map-cafe"]')).toHaveAttribute('aria-pressed','true');
  await page.keyboard.press('Escape');paper=await openArchive(page,'地图');await expect(paper.locator('.mobile-map-box h4')).toHaveText('旧厂房街区');
- await paper.getByLabel('搜索地点',{exact:true}).fill('跨城关联');await paper.getByRole('region',{name:'地点搜索结果'}).getByRole('button').click();await expect(paper.locator('.mobile-map-box h4')).toHaveText('国外的工作地点');await expect(paper.locator('.map-zones [data-location-id="map-cross-city"]')).toHaveAttribute('aria-pressed','true');
+ await paper.getByLabel('搜索地点',{exact:true}).fill('跨城关联');
+ await paper.getByRole('region',{name:'地点搜索结果',exact:true})
+  .getByRole('button',{name:'跨城关联的旧地点 海外地点档案 › 国外的工作地点',exact:true}).click();
+ await expect(paper.locator('.mobile-map-box h4')).toHaveText('国外的工作地点');
+ await expect(paper.locator('.map-zones [data-location-id="map-cross-city"]')).toHaveAttribute('aria-pressed','true');
  await paper.getByRole('button',{name:'定位到我',exact:true}).click();await expect(paper.locator('.mobile-map-box h4')).toHaveText('旧厂房街区');await expect(paper.locator('.map-zones [data-location-id="map-cafe"]')).toHaveAttribute('aria-pressed','true');await archiveFits(page);await shot(page,'地图跨档案定位-390x844');expect(await storedArchives(page)).toEqual(before);verify();
 });
 

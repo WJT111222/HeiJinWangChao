@@ -34,7 +34,8 @@ test('地图正式层级、当前位置、四入口同步与五尺寸，NPC/事�
  if(desktop)await expect(map).toContainText('海外地点档案');
  else {
   await map.getByLabel('搜索地点',{exact:true}).fill('跨城');
-  const found=map.getByRole('region',{name:'地点搜索结果'}).getByRole('button',{name:/跨城关联的旧地点/});
+  const found=map.getByRole('region',{name:'地点搜索结果',exact:true})
+   .getByRole('button',{name:'跨城关联的旧地点 海外地点档案 › 国外的工作地点',exact:true});
   await expect(found).toContainText('海外地点档案');
   await found.click();
   await expect(map.getByRole('navigation',{name:'地点路径',exact:true})).toContainText('海外地点档案');

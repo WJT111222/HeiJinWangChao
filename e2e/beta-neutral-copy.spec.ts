@@ -42,20 +42,18 @@ test('中性须知第四章与云端公告：保留六章、完整隐私提醒�
   const notice = page.getByRole('dialog', { name: releaseNotice.title, exact: true });
   await expect(notice.getByRole('heading', { name: releaseNotice.theme, exact: true })).toBeVisible();
   const updates = notice.getByRole('listitem');
+  const updateText = info.project.name === 'mobile' ? updates.locator('p') : updates;
   await expect(updates).toHaveCount(releaseNotice.updates.length);
-  await expect(updates.first()).toContainText('【更新须知】');
-  await expect(updates.first()).toContainText('更新前先导出备份重要存档');
-  await expect(updates.first()).toContainText('现有存档可以继续游玩');
-  for (const title of ['【主势力】', '【同伴 AI 补全】', '【物品栏与通讯录】', '【模型回复】', '【文学预设】', '【提示词缓存】', '【界面与反馈】']) {
-    await expect(updates.filter({ hasText: title })).toHaveCount(1);
-  }
+  await expect(updateText).toHaveText(releaseNotice.updates);
+  await expect(updateText.first()).toContainText('【更新须知】现有存档首次打开时会自动升级至 V14，无需重新开局。');
+  await expect(updateText.first()).toContainText('升级后的存档不能直接用旧版游戏读取，建议更新前到存档馆导出备份重要存档。');
   await expect(notice).not.toContainText('服务商收取');
   await expect(notice).not.toContainText('收费的第三方');
   const lastUpdate = notice.getByText(/^【API 消耗说明】/);
   await lastUpdate.scrollIntoViewIfNeeded();
   await expect(lastUpdate).toBeInViewport();
   const message = notice.getByText(releaseNotice.message, { exact: true });
-  await expect(message).toContainText('设置 → 反馈建议');
+  await expect(message).toContainText('也谢谢每一位给我提建议、帮我找问题的朋友。');
   await message.scrollIntoViewIfNeeded();
   await expect(message).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath('announcement.png'), animations: 'disabled' });
