@@ -9,7 +9,7 @@ import { currentRuntimeLogs, markRecoveredFailures, runtimeLogEvent } from '../u
 
 afterEach(() => stageResponses.clear());
 
-it('retains real bytes from an interrupted HTTP body without inventing a terminal frame', async () => {
+it('counts bytes from an interrupted HTTP body without exposing the unparsed fragment', async () => {
   let stream!: ReadableStreamDefaultController<Uint8Array>;
   const signal = new AbortController();
   const response = new Response(new ReadableStream<Uint8Array>({ start: controller => { stream = controller; } }));
@@ -26,7 +26,7 @@ it('retains real bytes from an interrupted HTTP body without inventing a termina
   signal.abort();
   expect(records[0]).toEqual({ wireState: 'reading' });
   await observed;
-  expect(records.at(-1)).toMatchObject({ wireState: 'partial', wireBody: expect.stringContaining('  {"text":"雨') });
+  expect(records.at(-1)).toEqual({ wireState: 'partial', wireBytes: encoded.byteLength + more.byteLength, wireBody: undefined });
   stream.close();
 });
 

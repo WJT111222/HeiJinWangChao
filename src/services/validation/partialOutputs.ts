@@ -66,7 +66,7 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
   if (!response) throw missingWorldBlock(new AiError('invalid_output', undefined, { fieldPath: 'worldEnvelope.commandBlock' }), text, repair?.secrets);
   const { raw, formatWarning } = response;
   const parsed = rawWorldSchema.safeParse(raw);
-  if (!parsed.success) throw diagnoseWorldSchema(worldValidationError(parsed.error, {}, raw), response);
+  if (!parsed.success) throw diagnoseWorldSchema(worldValidationError(parsed.error, {}, raw), response, repair?.secrets);
   const existingLocations = new Set(Object.keys(state.locations));
   for (const command of draft.entities?.result.commands ?? [])
     if (command.type === 'CreateLocation') existingLocations.add(command.location.id);

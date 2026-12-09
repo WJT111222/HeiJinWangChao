@@ -1,12 +1,39 @@
+import type { Protocol } from './configuration';
+import { isDiagnosticEventStream } from './diagnosticSource';
+import { responseDiagnosticFields } from './responseContent';
+import { readSse } from './sse';
+
 export interface ResponseBodyObservation {
   wireBody?: string;
   wireBytes?: number;
   wireState: 'reading' | 'complete' | 'partial' | 'limited' | 'unavailable';
 }
 
+async function safeObservedBody(source: string, response: Response, protocol: Protocol, signal: AbortSignal,
+  secrets: readonly string[]) {
+  const project = (value: unknown, streaming: boolean, error: boolean) => {
+    const fields = responseDiagnosticFields(value, protocol, streaming, error, secrets);
+    return Object.values(fields).some(value => value !== undefined) ? fields : undefined;
+  };
+  try {
+    const fields = project(JSON.parse(source), false, !response.ok);
+    return fields && JSON.stringify(fields);
+  } catch { /* A gateway can mislabel an event stream. */ }
+  if (!isDiagnosticEventStream(source) && !response.headers.get('content-type')?.toLowerCase().includes('text/event-stream')) return;
+  const frames = [];
+  for await (const { event, data } of readSse(new Blob([source]).stream(), signal)) {
+    try {
+      const fields = project(JSON.parse(data), true, event === 'error');
+      if (fields) frames.push(fields);
+    } catch { /* An unrecognized frame can still supply byte counts. */ }
+  }
+  return frames.length ? JSON.stringify(frames) : undefined;
+}
+
 /** Observe the body exposed by fetch, including failed HTTP responses, without delaying delivery. */
 export async function observeResponseBody(response: Response, signal: AbortSignal,
-  observe: (value: ResponseBodyObservation) => void, timeoutSeconds: number,
+  observe: (value: ResponseBodyObservation) => void, timeoutSeconds: number, protocol: Protocol = 'openai',
+  secrets: readonly string[] = [],
 ) {
   const limit = 256_000;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
@@ -43,14 +70,14 @@ export async function observeResponseBody(response: Response, signal: AbortSigna
         stop();
       }
     }
-  } catch {
-    // A transport read error may still leave a useful prefix.
-  } finally {
+  } catch { /* Keep transport evidence even when the body is incomplete. */ }
+  finally {
     clearTimeout(timer);
     signal.removeEventListener('abort', stop);
     reader?.releaseLock();
   }
   if (wireState !== 'complete' && wireState !== 'limited' && wireBytes > 0) wireState = 'partial';
-  if (wireState === 'complete') wireBody += decoder.decode();
-  observe({ wireState, wireBody, wireBytes });
+  const safe = wireState === 'complete'
+    ? await safeObservedBody(wireBody + decoder.decode(), response, protocol, signal, secrets).catch(() => undefined) : undefined;
+  observe({ wireState, wireBody: safe, wireBytes });
 }

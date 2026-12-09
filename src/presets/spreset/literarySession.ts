@@ -130,7 +130,7 @@ export class LiterarySession {
     if (this.profile.recoverDelivery) this.requiredFields = wire.requiredToolFields.get(this.profile.tool);
     return wire;
   }
-  async read(response: Response, snapshot: RequestSnapshot, observer: RequestOptions) {
+  async read(response: Response, snapshot: RequestSnapshot, observer: RequestOptions, secrets: readonly string[] = []) {
     const { matchesDelivery, ...upstream } = await readLiteraryResponse(
       response,
       snapshot.channel.protocol,
@@ -142,6 +142,7 @@ export class LiterarySession {
       observer.oracleStory ? observer.onLiteraryPreview : undefined,
       this.requiredFields,
       this.originalRequest ? 'context' : undefined,
+      secrets,
     );
     if (this.originalRequest && upstream.call?.name === 'context')
       return { ...upstream, continuation: upstream.call };

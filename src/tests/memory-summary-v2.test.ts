@@ -23,7 +23,7 @@ import { MemorySummaryQueue } from '../workflows/memorySummaryQueue';
 import { MemoryMaintenance } from '../workflows/memoryMaintenance';
 import { SummaryRecords, summaryAttemptKey, summaryRecordsKey } from '../workflows/memorySummaryRecords';
 import { AiClient } from '../services/ai/client';
-import { defaultAiConfig, newChannel } from '../services/ai/configuration';
+import { defaultAiConfig, newChannel, type Protocol } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
 import { applyCompression, parseCompression } from '../domain/memories/compression';
 import { describe, vi } from 'vitest';
@@ -35,12 +35,17 @@ import { memoryRuntimeLogEvent, currentRuntimeLogs } from '../ui/game/runtimeLog
 import { DataError } from '../domain/common';
 import { createHash } from 'node:crypto';
 import { fingerprint } from '../domain/commands';
+import { failureDiagnosticSummary, readFailureDiagnostic } from '../services/ai/failureDiagnostic';
+import { memoryClaudePrivateFrames, memoryClaudeStop, memoryClaudeText, memoryClaudeThinking,
+  memorySseMarkers, memorySseText, memorySseThought } from './fixtures/memorySse';
 const store = () => { const values = new Map<string, string>(); return { getItem: (key: string) => values.get(key) ?? null,
   setItem: (key: string, value: string) => { values.set(key, value); } }; };
 const publicOutput = { summary: '这段时期的经历与关系发生了变化。', importantEvents: ['游戏内记录的一个重要约定及其后续。'] };
-function setupRuntime(state = compressionState('short', 100), response: () => Response | Promise<Response> = () => Response.json({ choices: [{ message: { content: JSON.stringify(publicOutput) } }] })) {
+function setupRuntime(state = compressionState('short', 100),
+  response: () => Response | Promise<Response> = () => Response.json({ choices: [{ message: { content: JSON.stringify(publicOutput) } }] }),
+  protocol: Protocol = 'openai') {
   let current = structuredClone(state);
-  const storage = store(), config = defaultAiConfig(), channel = newChannel();
+  const storage = store(), config = defaultAiConfig(), channel = newChannel(protocol);
   channel.defaultModel = 'memory-only'; config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: 'story' };
   config.routes.memory = { mode: 'independent', channelId: channel.id, modelId: 'memory-only' };
   const session = { ...storage, removeItem: (key: string) => storage.setItem(key, '') }, vault = new CredentialVault(session, session); vault.set(channel.id, 'mock-secret-v2');
@@ -566,6 +571,50 @@ describe('记忆总结的安全诊断与原文', () => {
     }));
     if (code === 'output_limit') expect(record.memoryDiagnostic?.outputTruncated).toBe(true);
     if (reason === 'stream_interrupted') expect(JSON.parse(String(a.transport.mock.calls[0][1]?.body)).stream).toBe(false);
+  });
+
+  it('意外 SSE 的本地摘要、诊断片段和反馈各授权组合只使用安全数据', async () => {
+    stageResponses.clear();
+    const initial = compressionState('short', 40);
+    const a = setupRuntime(initial, () => new Response(
+      memoryClaudeThinking + memoryClaudeText + memoryClaudePrivateFrames + memoryClaudeStop,
+      { headers: { 'content-type': 'text/event-stream' } }), 'anthropic');
+    const onFailure = vi.fn<(failure: MemoryFailureObservation) => void>();
+    const error: unknown = await a.runner.run({
+      ...a, saveId: initial.saveId, kind: 'short', timeoutSeconds: 10, attempts: a.storage, onFailure,
+    }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: 'invalid_json' });
+    expect(a.transport).toHaveBeenCalledOnce();
+    expect(a.current()).toEqual(initial);
+    const failure = onFailure.mock.calls[0][0];
+    expect(failure.diagnostic).toMatchObject({ code: 'invalid_json', reason: 'unexpected_transport', httpStatus: 200,
+      outputLength: memorySseText.length });
+    expect(failure.request).toEqual(readFailureDiagnostic(error));
+    const responses = stageResponses.getSnapshot();
+    expect(responses[0]).toMatchObject({ status: 'failed', text: memorySseText, nativeReasoning: memorySseThought });
+    const entry = memoryRuntimeLogEvent(1, 'synthetic-save-ref', failure);
+    expect(entry).toMatchObject({ message: '非流式请求收到 SSE', code: 'invalid_json' });
+    const summary = failureDiagnosticSummary(entry.diagnostic!);
+    expect(summary).toContain('HTTP 200');
+    linkMemoryFeedback(entry, failure.responseId);
+    for (const samples of [false, true]) {
+      for (const content of [false, true]) {
+        for (const reasoning of [false, true]) {
+          const preview = prepareErrorPayload([entry], responses, { content, reasoning, samples })('');
+          const serialized = JSON.stringify(feedbackSchema.parse(preview));
+          for (const marker of Object.values(memorySseMarkers)) expect(serialized).not.toContain(marker);
+          expect(preview).toMatchObject({ errors: [{ stage: 'memory',
+            diagnostic: { complete: true, httpStatus: 200 }, memory: { reason: 'unexpected_transport' } }] });
+          const expectedAttachment = { errorRef: 1, ...(content ? { content: memorySseText } : {}),
+            ...(reasoning ? { reasoning: memorySseThought } : {}) };
+          expect(preview.attachments).toEqual(content || reasoning ? [expectedAttachment] : undefined);
+        }
+      }
+    }
+    for (const marker of Object.values(memorySseMarkers)) {
+      expect(JSON.stringify({ entry, responses, summary, issues: new SummaryRecords(a.storage, initial).issues })).not.toContain(marker);
+    }
+    stageResponses.clear();
   });
 
   it('输入预算超限无传输，超时只发送一次且不会再次自动购买', async () => {

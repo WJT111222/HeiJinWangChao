@@ -4,7 +4,7 @@ import { observedToolString, recoverableToolText } from '../spreset/toolObservat
 import { checkProviderFinish, normalTextFinish, providerToolFinish, splitLeadingThink } from '../../services/ai/compat';
 import { isOpenAiCompatible, type Protocol } from '../../services/ai/configuration';
 import { AiError, safeAiError } from '../../services/ai/errors';
-import { attachFailureDiagnostic, classifyUpstreamPayload, upstreamErrorFromBody, type FailureDiagnostic } from '../../services/ai/failureDiagnostic';
+import { attachFailureDiagnostic, classifyUpstreamPayload, type FailureDiagnostic } from '../../services/ai/failureDiagnostic';
 import { array, nativeReasoning, record, usageFrom, type Usage } from '../../services/ai/protocols';
 import { anthropicBlockText, geminiPartText, responseContent, responseDiagnostics } from '../../services/ai/responseContent';
 import { FINISH_TAIL_MS, readSse } from '../../services/ai/sse';
@@ -47,22 +47,8 @@ export interface UpstreamTrace {
 }
 export const newTrace = (clock = new StoryClock()): UpstreamTrace => ({ clock, calls: 0, bytes: 0, complete: false, normalized: 'pending', wrapper: 'pending' });
 type ToolReason = NonNullable<FailureDiagnostic['toolParse']>['reason'];
-function toolFailure(error: AiError, reason: ToolReason, args?: unknown) {
-  attachFailureDiagnostic(error, { phase: 'tool_parse', toolParse: { reason,
-    ...(typeof args === 'string' && args ? { argumentsSample: args } : {}),
-  } });
-  return error;
-}
-function invalid(reason: ToolReason = 'wrapper_shape', args?: unknown): never {
-  const failure = new AiError('invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' });
-  throw toolFailure(failure, reason, args);
-}
 function parse(text: string): unknown {
   try { return JSON.parse(text); } catch { throw new AiError('invalid_json', undefined, { fieldPath: 'tavern.upstream.json' }); }
-}
-function parseArguments(args: string): unknown {
-  try { return parse(args); }
-  catch (error) { throw error instanceof AiError ? toolFailure(error, 'json_syntax', args) : error; }
 }
 function objectArgs(value: unknown) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 const outputLimit = (reason: unknown) => typeof reason === 'string' && ['length', 'max_tokens'].includes(reason.toLowerCase());
@@ -96,7 +82,22 @@ export class UpstreamFrames {
     // The Tavern wrapper buffers plain text for final selection. Isolated sessions retain their own limit policy.
     private retainPlainDelivery = false,
     private alternateTool?: string,
+    private secrets: readonly string[] = [],
   ) {}
+  private toolFailure(error: AiError, reason: ToolReason, args?: unknown) {
+    attachFailureDiagnostic(error, { phase: 'tool_parse', toolParse: { reason,
+      ...(typeof args === 'string' && args ? { argumentsSample: args } : {}),
+    } }, this.secrets);
+    return error;
+  }
+  private invalid(reason: ToolReason = 'wrapper_shape', args?: unknown): never {
+    const failure = new AiError('invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' });
+    throw this.toolFailure(failure, reason, args);
+  }
+  private parseArguments(args: string): unknown {
+    try { return parse(args); }
+    catch (error) { throw error instanceof AiError ? this.toolFailure(error, 'json_syntax', args) : error; }
+  }
   private isToolTail(value: unknown) {
     const calls = array(value);
     return calls.length > 0 && calls.every(item => {
@@ -113,23 +114,23 @@ export class UpstreamFrames {
     else this.leadingPadding += text;
   }
   private track(index: number, id: unknown, name: unknown, args: unknown) {
-    if (!Number.isSafeInteger(index) || index < 0) invalid();
+    if (!Number.isSafeInteger(index) || index < 0) this.invalid();
     if ((id != null && (typeof id !== 'string' || !id.trim())) || (name != null && typeof name !== 'string')
-      || (!this.requiredTextFields && args != null && typeof args !== 'string')) invalid('wrapper_shape', args);
+      || (!this.requiredTextFields && args != null && typeof args !== 'string')) this.invalid('wrapper_shape', args);
     const tool: TrackedTool = this.tools.get(index) ?? { id: '', name: '', args: '' };
     if (typeof id === 'string' && id) {
-      if (tool.id && tool.id !== id) invalid('tool_identity', tool.args);
+      if (tool.id && tool.id !== id) this.invalid('tool_identity', tool.args);
       tool.id = id;
     }
     if (typeof name === 'string') tool.name += name;
     if (typeof args === 'string') tool.args += args;
     else if (args != null) tool.malformed = true;
-    if (tool.args.length > 8_000_000) invalid();
+    if (tool.args.length > 8_000_000) this.invalid();
     this.tools.set(index, tool);
     return { index, type: 'function', id, function: { name, arguments: args } };
   }
   private startAnthropicTool(block: Record<string, unknown>, streaming: boolean) {
-    if (!objectArgs(block.input) && !this.requiredTextFields) invalid();
+    if (!objectArgs(block.input) && !this.requiredTextFields) this.invalid();
     const hasInput = !streaming || Object.keys(record(block.input)).length > 0;
     if (hasInput) this.trace.clock.progress('firstArgumentsMs');
     return this.track(this.tools.size, block.id, block.name, hasInput && objectArgs(block.input) ? JSON.stringify(block.input) : '');
@@ -137,17 +138,17 @@ export class UpstreamFrames {
   private anthropicBlockEvent(event: Record<string, unknown>) {
     const { type, index } = event;
     if (type !== 'content_block_start' && type !== 'content_block_delta' && type !== 'content_block_stop') return;
-    if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0 || this.trace.finish) invalid();
+    if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0 || this.trace.finish) this.invalid();
 
     if (type === 'content_block_start') {
       const block = record(event.content_block);
-      if (this.blocks.has(index) || typeof block.type !== 'string' || !block.type) invalid();
+      if (this.blocks.has(index) || typeof block.type !== 'string' || !block.type) this.invalid();
       const call = block.type === 'tool_use' ? this.startAnthropicTool(block, true) : undefined;
       this.blocks.set(index, { type: block.type, toolIndex: call?.index });
       return call;
     }
     const block = this.blocks.get(index);
-    if (!block) invalid();
+    if (!block) this.invalid();
     if (type === 'content_block_stop') {
       this.blocks.set(index, null);
       if (block.toolIndex !== undefined && !this.tools.get(block.toolIndex)?.args)
@@ -157,19 +158,19 @@ export class UpstreamFrames {
     const delta = record(event.delta);
     switch (delta.type) {
       case 'input_json_delta':
-        if (block.toolIndex === undefined || typeof delta.partial_json !== 'string') invalid();
+        if (block.toolIndex === undefined || typeof delta.partial_json !== 'string') this.invalid();
         if (delta.partial_json) this.trace.clock.progress('firstArgumentsMs');
         return this.track(block.toolIndex, undefined, undefined, delta.partial_json);
       case 'text_delta':
       case 'citations_delta':
-        if (block.type !== 'text') invalid();
+        if (block.type !== 'text') this.invalid();
         return;
       case 'thinking_delta':
       case 'signature_delta':
-        if (block.type !== 'thinking') invalid();
+        if (block.type !== 'thinking') this.invalid();
         return;
       default:
-        invalid();
+        this.invalid();
     }
   }
   project(value: unknown, streaming: boolean, allowToolTail = false) {
@@ -178,7 +179,7 @@ export class UpstreamFrames {
     if (usage) this.trace.usage = { ...this.trace.usage, ...usage };
     if (d.error || d.type === 'error') {
       const failure = new AiError('rejected', undefined, { fieldPath: 'tavern.upstream.error' });
-      attachFailureDiagnostic(failure, classifyUpstreamPayload(d, { transport: streaming ? 'sse' : 'json', httpStatus: this.trace.status, errorEvent: d.type === 'error' }));
+      attachFailureDiagnostic(failure, classifyUpstreamPayload(d, { transport: streaming ? 'sse' : 'json', httpStatus: this.trace.status, errorEvent: d.type === 'error' }, this.secrets), this.secrets);
       throw failure;
     }
     const info = responseDiagnostics(d, p, streaming);
@@ -199,18 +200,18 @@ export class UpstreamFrames {
     const delta = record(choice.delta);
     const lateToolTail = this.trace.finish && streaming && allowToolTail && this.isToolTail(delta.tool_calls);
     if (this.trace.finish && (delta.content || (!lateToolTail && array(delta.tool_calls).length)
-      || array(record(choice.content).parts).length || d.type === 'content_block_start' || d.type === 'content_block_delta')) invalid();
+      || array(record(choice.content).parts).length || d.type === 'content_block_start' || d.type === 'content_block_delta')) this.invalid();
     if (streaming && isOpenAiCompatible(p) && choice.message !== undefined)
       throw new AiError('unsupported', undefined, { fieldPath: 'tavern.upstream.sse_message' });
     if (choices.length > 1 || (choice.index !== undefined && choice.index !== 0)) throw new AiError('unsupported');
     const msg = record(streaming ? choice.delta : choice.message);
     const role = isOpenAiCompatible(p) ? msg.role : p === 'gemini' ? record(choice.content).role
       : streaming ? record(d.message).role : d.role;
-    if (role !== undefined && role !== (p === 'gemini' ? 'model' : 'assistant')) invalid();
+    if (role !== undefined && role !== (p === 'gemini' ? 'model' : 'assistant')) this.invalid();
     const text = responseContent(d, p, streaming), reasoning = nativeReasoning(d, p, streaming);
     if (this.requiredTextFields) {
       this.companionText += text;
-      if (this.companionText.length > 8_000_000) invalid();
+      if (this.companionText.length > 8_000_000) this.invalid();
       if (this.retainPlainDelivery) this.trace.bufferedPlainText = this.companionText;
     } else if (this.retainPlainDelivery && text) {
       const previous = this.trace.bufferedPlainText ?? '';
@@ -222,21 +223,21 @@ export class UpstreamFrames {
     }
     if (reasoning.trim()) this.trace.clock.progress('firstReasoningMs');
     if (streaming && isOpenAiCompatible(p) && this.trace.finish &&
-      (text || reasoning || (!lateToolTail && array(msg.tool_calls).length) || msg.function_call != null)) invalid();
+      (text || reasoning || (!lateToolTail && array(msg.tool_calls).length) || msg.function_call != null)) this.invalid();
     const calls = [];
     if (isOpenAiCompatible(p)) {
       if (msg.function_call != null || (msg.tool_calls != null && !Array.isArray(msg.tool_calls)))
-        invalid('wrapper_shape', record(msg.tool_calls ?? msg.function_call).arguments);
+        this.invalid('wrapper_shape', record(msg.tool_calls ?? msg.function_call).arguments);
       // content and tool_calls are sibling fields, including when they share a single SSE delta.
       this.observeCompanionText(text, array(msg.tool_calls).length > 0);
       const indexes = new Set<number>();
       for (const [i, item] of array(msg.tool_calls).entries()) {
         const tool = record(item), fn = record(tool.function);
-        if (tool.type !== undefined && tool.type !== 'function') invalid();
-        if (streaming && (typeof tool.index !== 'number' || !Number.isSafeInteger(tool.index))) invalid();
+        if (tool.type !== undefined && tool.type !== 'function') this.invalid();
+        if (streaming && (typeof tool.index !== 'number' || !Number.isSafeInteger(tool.index))) this.invalid();
         if (typeof fn.arguments === 'string' && fn.arguments.length) this.trace.clock.progress('firstArgumentsMs');
         const index = streaming ? Number(tool.index) : i;
-        if (indexes.has(index)) invalid();
+        if (indexes.has(index)) this.invalid();
         indexes.add(index);
         const name = lateToolTail && this.tools.get(index)?.name === fn.name ? undefined : fn.name;
         calls.push(this.track(index, tool.id, name, fn.arguments));
@@ -253,21 +254,21 @@ export class UpstreamFrames {
         if (functionCall.partialArgs !== undefined || functionCall.willContinue === true)
           throw new AiError('unsupported', undefined, { fieldPath: 'tavern.gemini.partialArgs' });
         const args = Object.hasOwn(functionCall, 'args') ? functionCall.args : {};
-        if (!this.requiredTextFields && (typeof name !== 'string' || !objectArgs(args))) invalid();
+        if (!this.requiredTextFields && (typeof name !== 'string' || !objectArgs(args))) this.invalid();
         const encoded = objectArgs(args) ? JSON.stringify(args) : '';
-        if (id !== undefined && (typeof id !== 'string' || !id.trim())) invalid();
+        if (id !== undefined && (typeof id !== 'string' || !id.trim())) this.invalid();
         if (typeof id === 'string') {
-          if (frameIds.has(id)) invalid();
+          if (frameIds.has(id)) this.invalid();
           frameIds.add(id);
           const previous = this.snapshots.get(id);
           if (previous) {
-            if (!streaming || previous.name !== name || !isEqual(previous.args, args)) invalid();
+            if (!streaming || previous.name !== name || !isEqual(previous.args, args)) this.invalid();
             continue;
           }
           this.snapshots.set(id, { name, args });
         } else {
           const identity = JSON.stringify([name, encoded]);
-          if (this.anonymousGeminiCalls.has(identity)) invalid();
+          if (this.anonymousGeminiCalls.has(identity)) this.invalid();
           anonymousThisFrame.push(identity);
         }
         if (Object.hasOwn(functionCall, 'args')) this.trace.clock.progress('firstArgumentsMs');
@@ -301,7 +302,7 @@ export class UpstreamFrames {
         if (error instanceof AiError) throw new AiError(error.code, error.status, { fieldPath: 'tavern.upstream.finish_reason' });
         throw error;
       }
-      if (this.trace.finish && this.trace.finish !== reason) invalid();
+      if (this.trace.finish && this.trace.finish !== reason) this.invalid();
       this.trace.finish = String(reason);
     }
     const finish = reason == null || reason === '' ? null : outputLimit(reason)
@@ -362,7 +363,7 @@ export class UpstreamFrames {
       }
       return [{ tool, args, content }];
     });
-    if (valid.length > 1) invalid('ambiguous_tool', valid[0].tool.args);
+    if (valid.length > 1) this.invalid('ambiguous_tool', valid[0].tool.args);
     const selected = valid[0];
     if (!selected) {
       const plainFallback = this.hasText && required.every(key => key === this.contentField);
@@ -377,7 +378,7 @@ export class UpstreamFrames {
       if (!plainFallback) {
         if (this.hasText || tools.length || (providerToolFinish(this.protocol, finish) && this.protocol !== 'gemini')) {
           const tool = tools.find(item => item.name === expected) ?? tools[0];
-          invalid(tool ? rejected.get(tool) ?? 'schema' : 'missing_tool', tool?.args);
+          this.invalid(tool ? rejected.get(tool) ?? 'schema' : 'missing_tool', tool?.args);
         }
         return;
       }
@@ -411,49 +412,49 @@ export class UpstreamFrames {
   }
   /** Read only after finish validated the original transport and selected a delivery. */
   singleCompletedCall() {
-    if (!this.trace.complete || this.trace.error) invalid();
+    if (!this.trace.complete || this.trace.error) this.invalid();
     if (this.requiredTextFields) {
       if (this.deliveryTool) return this.deliveryTool;
       const alternate = this.tools.values().next().value;
       return this.alternateTool !== undefined && alternate?.name === this.alternateTool
-        ? { id: alternate.id, name: alternate.name, args: parseArguments(alternate.args) } : undefined;
+        ? { id: alternate.id, name: alternate.name, args: this.parseArguments(alternate.args) } : undefined;
     }
     const call = this.tools.values().next().value;
-    if (this.tools.size > 1 || (this.hasText && this.tools.size)) invalid('ambiguous_tool', call?.args);
-    return call && { id: call.id, name: call.name, args: parseArguments(call.args) };
+    if (this.tools.size > 1 || (this.hasText && this.tools.size)) this.invalid('ambiguous_tool', call?.args);
+    return call && { id: call.id, name: call.name, args: this.parseArguments(call.args) };
   }
   finish(streaming: boolean) {
     const finish = this.trace.finish;
     if (!finish) throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.missing_finish' });
     if (streaming && this.protocol === 'anthropic') {
       if (!this.boundary) throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.message_stop' });
-      for (const block of this.blocks.values()) if (block !== null) invalid();
+      for (const block of this.blocks.values()) if (block !== null) this.invalid();
     }
     if (this.requiredTextFields) {
       const alternate = this.tools.size === 1 ? this.tools.values().next().value : undefined;
       if (this.alternateTool !== undefined && alternate?.name === this.alternateTool) {
-        if (this.hasText || !providerToolFinish(this.protocol, finish)) invalid('tool_identity', alternate.args);
-        if (!objectArgs(parseArguments(alternate.args))) invalid('schema', alternate.args);
+        if (this.hasText || !providerToolFinish(this.protocol, finish)) this.invalid('tool_identity', alternate.args);
+        if (!objectArgs(this.parseArguments(alternate.args))) this.invalid('schema', alternate.args);
       } else this.selectDelivery(finish, this.requiredTextFields);
     } else if (this.tools.size || finish === 'tool_use' || finish === 'tool_calls') {
       if (!this.tools.size || !providerToolFinish(this.protocol, finish)) {
-        throw toolFailure(new AiError(outputLimit(finish) ? 'output_limit' : 'invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' }),
+        throw this.toolFailure(new AiError(outputLimit(finish) ? 'output_limit' : 'invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' }),
           this.tools.size ? 'tool_identity' : 'missing_tool', this.tools.values().next().value?.args);
       }
       // Undefined permits generic multi-tool processing. Null means this delivery requested text only.
       if (this.expectedContentTool !== undefined && (this.tools.size !== 1 || this.hasText))
-        invalid('ambiguous_tool', this.tools.values().next().value?.args);
+        this.invalid('ambiguous_tool', this.tools.values().next().value?.args);
       const ids = new Set<string>();
       for (const tool of this.tools.values()) {
-        if (!tool.id.trim() || !tool.name.trim() || ids.has(tool.id)) invalid('tool_identity', tool.args);
-        const args = parseArguments(tool.args);
-        if (!objectArgs(args)) invalid('schema', tool.args);
+        if (!tool.id.trim() || !tool.name.trim() || ids.has(tool.id)) this.invalid('tool_identity', tool.args);
+        const args = this.parseArguments(tool.args);
+        if (!objectArgs(args)) this.invalid('schema', tool.args);
         if (this.expectedContentTool !== undefined) {
-          if (tool.name !== this.expectedContentTool) invalid('tool_identity', tool.args);
+          if (tool.name !== this.expectedContentTool) this.invalid('tool_identity', tool.args);
           if (Object.entries(record(args)).some(([key, value]) =>
-            key !== this.contentField && (!this.optionalTextFields.includes(key) || typeof value !== 'string'))) invalid('schema', tool.args);
+            key !== this.contentField && (!this.optionalTextFields.includes(key) || typeof value !== 'string'))) this.invalid('schema', tool.args);
           const content = record(args)[this.contentField];
-          if (typeof content !== 'string' || !content.trim()) invalid('schema', tool.args);
+          if (typeof content !== 'string' || !content.trim()) this.invalid('schema', tool.args);
           const padding = this.leadingPadding;
           this.trace.matchesDelivery = (restored, leadingPadding) => {
             if (leadingPadding !== undefined) return !!padding && leadingPadding === padding && restored === content;
@@ -472,13 +473,13 @@ export class UpstreamFrames {
 }
 export async function normalizeUpstream(response: Response, protocol: Protocol, stream: boolean, signal: AbortSignal, trace: UpstreamTrace, expectedContentTool?: string | null,
   requiredTextFields?: readonly string[], onLiteraryPreview?: LiteraryProgress, waitForStreamEnd = requiredTextFields !== undefined,
-  onUnverifiedTool?: (read: () => string) => void) {
+  onUnverifiedTool?: (read: () => string) => void, secrets: readonly string[] = []) {
   trace.status = response.status;
   trace.contentType = safeMime(response.headers);
   trace.requestedStream = stream;
   const quietTail = waitForStreamEnd && requiredTextFields !== undefined && isOpenAiCompatible(protocol);
   const frames = new UpstreamFrames(protocol, trace, expectedContentTool, 'content', [], requiredTextFields,
-    waitForStreamEnd || requiredTextFields !== undefined);
+    waitForStreamEnd || requiredTextFields !== undefined, undefined, secrets);
   if (!response.body) throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.missing_body' });
   const stopped = new AbortController();
   const reading = AbortSignal.any([signal, stopped.signal]);
@@ -488,12 +489,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
     let source: string;
     try { source = new TextDecoder('utf-8', { fatal: true }).decode(payload); }
     catch { throw new AiError('invalid_json', undefined, { fieldPath: 'tavern.upstream.utf8' }); }
-    let data: unknown;
-    try { data = parse(source); }
-    catch (error) {
-      attachFailureDiagnostic(error, { upstreamError: upstreamErrorFromBody(undefined, source) });
-      throw error;
-    }
+    const data = parse(source);
     trace.boundary = 'json';
     const json = frames.project(data, false);
     frames.finish(false);
@@ -530,7 +526,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
             let payload: unknown;
             try { payload = JSON.parse(next.value.data); } catch { payload = next.value.data; }
             const failure = new AiError('rejected', undefined, { fieldPath: 'tavern.upstream.error' });
-            attachFailureDiagnostic(failure, classifyUpstreamPayload(payload, { transport: 'sse', httpStatus: trace.status, errorEvent: true }));
+            attachFailureDiagnostic(failure, classifyUpstreamPayload(payload, { transport: 'sse', httpStatus: trace.status, errorEvent: true }, secrets), secrets);
             throw failure;
           }
           if (isOpenAiCompatible(protocol) && next.value.data === '[DONE]') {

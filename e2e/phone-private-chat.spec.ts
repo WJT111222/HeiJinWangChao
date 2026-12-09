@@ -704,7 +704,7 @@ test('小黑书错误日志保留连续失败原文，重试成功后主回合�
   await first.getByText('查看报错原文', { exact: true }).click();
   await expect.poll(() => first.getByLabel('模型输出原文').textContent()).toBe(redacted);
   await expect(first.locator('img')).toHaveCount(0);
-  await expect(first.getByLabel('供应商响应原文')).toBeVisible();
+  await expect(first.getByLabel('供应商响应诊断')).toBeVisible();
   for (const credential of ['echoed-token', 'private-chat-fixture'])
     await expect(first).not.toContainText(credential);
   await first.getByRole('button', { name: '复制报错原文', exact: true }).click();
@@ -798,7 +798,9 @@ test('小黑书错误日志区分网络、HTTP、空响应、超时与热榜生�
   const server = get('server');
   await expect(server).toContainText('HTTP 503');
   await server.getByText('查看报错原文', { exact: true }).click();
-  await expect.poll(() => server.getByLabel('供应商响应原文').textContent()).toBe('  upstream temporarily offline\n');
+  await expect(server).toContainText('已收到供应商响应，没有可安全显示的诊断片段。');
+  await expect(server.getByLabel('供应商响应诊断')).toHaveCount(0);
+  await expect(server).not.toContainText('upstream temporarily offline');
   await get('empty').getByText('诊断详情').click();
   await expect(get('empty')).toContainText('"contentChars": 0');
   const postLogs = log.getByRole('listitem').filter({ hasText: '小黑书帖子生成' });

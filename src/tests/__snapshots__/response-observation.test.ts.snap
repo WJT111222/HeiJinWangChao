@@ -6,7 +6,7 @@ exports[`anthropic 有序观察 > Memory 意外 SSE，完整=false 1`] = `
 [0,"onNativeReasoningDelta","原生推理\\n"]
 [0,"onRawTextDelta","潮声。\\n"]
 [0,"onResponseDiagnostics",{"transport":"sse","complete":false,"memorySseFailure":"stream_interrupted"}]
-{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"anthropic","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"type\\":\\"content_block_start\\",\\"content_block\\":{\\"type\\":\\"thinking\\",\\"thinking\\":\\"原生推理\\\\n\\",\\"signature\\":\\"PRIVATE_SIGNATURE\\"}}\\n\\ndata: {\\"type\\":\\"content_block_delta\\",\\"delta\\":{\\"type\\":\\"text_delta\\",\\"text\\":\\"\\"}}\\n\\ndata: {\\"type\\":\\"content_block_start\\",\\"content_block\\":{\\"type\\":\\"text\\",\\"text\\":\\"潮声。\\\\n\\"}"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":133,"bytes":303,"complete":false}}
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"anthropic","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":133,"bytes":303,"complete":false}}
 {"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
 `;
 
@@ -17,7 +17,7 @@ exports[`anthropic 有序观察 > Memory 意外 SSE，完整=true 1`] = `
 [0,"onRawTextDelta","潮声。\\n"]
 [0,"onRawTextDelta","  下一行 🌊"]
 [0,"onResponseDiagnostics",{"transport":"sse","complete":true,"memorySseFailure":"unexpected_transport"}]
-{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"anthropic","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"type\\":\\"content_block_start\\",\\"content_block\\":{\\"type\\":\\"thinking\\",\\"thinking\\":\\"原生推理\\\\n\\",\\"signature\\":\\"PRIVATE_SIGNATURE\\"}}\\n\\ndata: {\\"type\\":\\"content_block_delta\\",\\"delta\\":{\\"type\\":\\"text_delta\\",\\"text\\":\\"\\"}}\\n\\ndata: {\\"type\\":\\"content_block_start\\",\\"content_block\\":{\\"type\\":\\"text\\",\\"text\\":\\"潮声。\\\\n\\"}"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":133,"bytes":523,"complete":true}}
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"anthropic","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":133,"bytes":523,"complete":true}}
 {"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
 `;
 
@@ -122,7 +122,7 @@ exports[`deepseek 有序观察 > Memory 意外 SSE，完整=false 1`] = `
 [0,"onNativeReasoningDelta","原生推理\\n"]
 [0,"onRawTextDelta","<thi"]
 [0,"onResponseDiagnostics",{"transport":"sse","complete":false,"memorySseFailure":"stream_interrupted"}]
-{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"choices\\":[{\\"delta\\":{\\"reasoning_content\\":\\"原生推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"<thi\\"}}]}\\n\\n"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":166,"complete":false}}
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":166,"complete":false}}
 {"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
 `;
 
@@ -136,7 +136,7 @@ exports[`deepseek 有序观察 > Memory 意外 SSE，完整=true 1`] = `
 [0,"onRawTextDelta","只在原文观察中出现\\n"]
 [0,"onRawTextDelta","  下一行 🌊"]
 [0,"onResponseDiagnostics",{"transport":"sse","complete":true,"memorySseFailure":"unexpected_transport"}]
-{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"choices\\":[{\\"delta\\":{\\"reasoning_content\\":\\"原生推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"<thi\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"nk>兼容推理\\\\n</think>\\\\n潮声。\\\\n\\",\\"reasoning\\":\\"后续推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"d"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":544,"complete":true}}
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":544,"complete":true}}
 {"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
 `;
 
@@ -261,7 +261,7 @@ exports[`gemini 有序观察 > Memory 意外 SSE，完整=false 1`] = `
 [0,"onRawTextDelta","潮声。\\n"]
 [0,"onNativeReasoningDelta","后续推理\\n"]
 [0,"onResponseDiagnostics",{"transport":"sse","complete":false,"memorySseFailure":"stream_interrupted"}]
-{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"gemini","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"原生推理\\\\n\\",\\"thought\\":true}]}}]}\\n\\ndata: {\\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"\\"}]}}]}\\n\\ndata: {\\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"潮声。\\\\n\\"},{\\"text\\":\\"后续推理\\\\n\\",\\"thought\\":true}]}}]}\\n\\n"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":161,"bytes":261,"complete":false}}
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"gemini","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":161,"bytes":261,"complete":false}}
 {"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
 `;
 
@@ -273,7 +273,7 @@ exports[`gemini 有序观察 > Memory 意外 SSE，完整=true 1`] = `
 [0,"onNativeReasoningDelta","后续推理\\n"]
 [0,"onRawTextDelta","  下一行 🌊"]
 [0,"onResponseDiagnostics",{"transport":"sse","complete":true,"memorySseFailure":"unexpected_transport"}]
-{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"gemini","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"原生推理\\\\n\\",\\"thought\\":true}]}}]}\\n\\ndata: {\\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"\\"}]}}]}\\n\\ndata: {\\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"潮声。\\\\n\\"},{\\"text\\":\\"后续推理\\\\n\\",\\"thought\\":true}]}}]}\\n\\ndata: {\\"candidates\\":[{\\"content\\":{\\"parts"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":161,"bytes":423,"complete":true}}
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"gemini","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":161,"bytes":423,"complete":true}}
 {"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
 `;
 
@@ -376,7 +376,7 @@ exports[`openai 有序观察 > Memory 意外 SSE，完整=false 1`] = `
 [0,"onNativeReasoningDelta","原生推理\\n"]
 [0,"onRawTextDelta","<thi"]
 [0,"onResponseDiagnostics",{"transport":"sse","complete":false,"memorySseFailure":"stream_interrupted"}]
-{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"choices\\":[{\\"delta\\":{\\"reasoning_content\\":\\"原生推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"<thi\\"}}]}\\n\\n"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":166,"complete":false}}
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":166,"complete":false}}
 {"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
 `;
 
@@ -389,7 +389,7 @@ exports[`openai 有序观察 > Memory 意外 SSE，完整=true 1`] = `
 [0,"onNativeReasoningDelta","后续推理\\n"]
 [0,"onRawTextDelta","  下一行 🌊"]
 [0,"onResponseDiagnostics",{"transport":"sse","complete":true,"memorySseFailure":"unexpected_transport"}]
-{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"choices\\":[{\\"delta\\":{\\"reasoning_content\\":\\"原生推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"<thi\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"nk>兼容推理\\\\n</think>\\\\n潮声。\\\\n\\",\\"reasoning\\":\\"后续推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"d"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":444,"complete":true}}
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":444,"complete":true}}
 {"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
 `;
 
@@ -530,7 +530,7 @@ exports[`取消、SSE 终止与清理边界 > Memory 的原文观察异常成为
 [0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
 [0,"onNativeReasoningDelta","原生推理\\n"]
 [0,"onResponseDiagnostics",{"transport":"sse","complete":false,"memorySseFailure":"unknown"}]
-{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"upstreamError":{"code":{"[[undefined]]":true},"type":{"[[undefined]]":true},"status":{"[[undefined]]":true},"message":{"[[undefined]]":true},"sample":"data: {\\"choices\\":[{\\"delta\\":{\\"reasoning_content\\":\\"原生推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"<thi\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"nk>兼容推理\\\\n</think>\\\\n潮声。\\\\n\\",\\"reasoning\\":\\"后续推理\\\\n\\"}}]}\\n\\ndata: {\\"choices\\":[{\\"d"},"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":544,"complete":false}}
+{"error":{"code":"invalid_json","message":"响应不是完整合法的 JSON。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"deepseek","stream":false,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"firstByteMs":0,"requestSentMs":0,"elapsedMs":0,"bodyWaitMs":0,"requestChars":152,"bytes":544,"complete":false}}
 {"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"sentMs":0,"headersMs":0}"
 `;
 

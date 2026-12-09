@@ -256,11 +256,12 @@ export function usageFrom(
     ? Object.fromEntries(Object.entries(result).filter(([, v]) => v !== undefined))
     : undefined;
 }
-export function responseText(value: unknown, protocol: RequestSnapshot['channel']['protocol'], allowOutputLimit = false) {
+export function responseText(value: unknown, protocol: RequestSnapshot['channel']['protocol'], allowOutputLimit = false,
+  diagnosticSecrets: readonly string[] = []) {
   const data = record(value);
   if (data.error) {
     const failure = new AiError('rejected');
-    attachFailureDiagnostic(failure, classifyUpstreamPayload(data, { transport: 'json' }));
+    attachFailureDiagnostic(failure, classifyUpstreamPayload(data, { transport: 'json' }, diagnosticSecrets), diagnosticSecrets);
     throw failure;
   }
   if (isOpenAiCompatible(protocol)) {

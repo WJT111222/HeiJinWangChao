@@ -107,7 +107,7 @@ it('HTTP 200 的错误对象和 HTTP 500 分开记录，玩家错误码不变', 
   }
 });
 
-it('SSE error 事件保留结构化代码；不是 JSON 时记为未知并留脱敏短片段', async () => {
+it('SSE error 事件保留结构化代码，不能解析的帧只保留错误分类', async () => {
   const sse = (data: string) => new Response(`event: error\ndata: ${data}\n\n`, { headers: { 'content-type': 'text/event-stream' } });
   const send = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(sse(JSON.stringify({ error: { code: 'insufficient_quota', message: leak } })))
@@ -123,8 +123,7 @@ it('SSE error 事件保留结构化代码；不是 JSON 时记为未知并留脱
   expect(safeFailureDiagnostic(unknown)?.upstreamCode).toBeUndefined();
   expect(JSON.stringify(safeFailureDiagnostic(quota))).not.toContain(secret);
   expect(JSON.stringify(safeFailureDiagnostic(unknown))).not.toContain(secret);
-  expect(safeFailureDiagnostic(unknown)?.upstreamError?.sample).toContain('不是 JSON');
-  expect(new TextEncoder().encode(safeFailureDiagnostic(unknown)?.upstreamError?.sample).length).toBeLessThanOrEqual(300);
+  expect(safeFailureDiagnostic(unknown)?.upstreamError).toBeUndefined();
 });
 
 it('无法识别的代码仍可记录短字段，密钥和 URL 不入库', () => {
@@ -350,30 +349,33 @@ it('错误对象数组与嵌套结构取首项，字段脱敏截断后仍可随�
   }
   const malformed = classifyUpstreamPayload(`错误：key=unsafe https://relay.example/path?token=unsafe ${'中'.repeat(400)}`,
     { transport: 'sse', httpStatus: 200, errorEvent: true });
-  expect(malformed.upstreamError?.sample).toContain('错误：');
-  expect(new TextEncoder().encode(malformed.upstreamError?.sample).length).toBeLessThanOrEqual(300);
+  expect(malformed).toMatchObject({ errorInBody: true, upstreamClass: 'unknown', httpStatus: 200 });
+  expect(malformed.upstreamError).toBeUndefined();
   expect(JSON.stringify(malformed)).not.toContain('unsafe');
   expect(classifyUpstreamPayload({ error: { code: 504, status: 'DEADLINE_EXCEEDED', message: 'deadline exceeded' } },
     { transport: 'json' }).upstreamError).toMatchObject({ code: 504, status: 'DEADLINE_EXCEEDED' });
+  expect(classifyUpstreamPayload(['quota exceeded'], { transport: 'http', httpStatus: 429 }))
+    .toEqual({ httpStatus: 429, httpError: true });
   expect(classifyUpstreamPayload({ error: { message: 'www.example.com/path?token=unsafe' } },
     { transport: 'json' }).upstreamError?.message).not.toContain('token=unsafe');
 });
 
-it('JSON 解析失败时只记录脱敏的 300 字节正文前缀', async () => {
+it('普通请求和文学包装的 JSON 解析失败时省略未识别的正文', async () => {
   const raw = `{"error":key=unsafe,"message":"sk-short https://relay.example/path?token=unsafe ${'中'.repeat(400)}`;
   for (const tavernType of [undefined, 'normal'] as const) {
     const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(raw, { headers: { 'content-type': 'application/json' } }));
     const error = await fail(new AiClient(send).generate(snapshot(), messages,
       { stream: false, ...(tavernType ? { tavernType, validateStoryOutputLimit: true } : {}) }));
     expect(error).toMatchObject({ code: 'invalid_json' });
-    const sample = safeFailureDiagnostic(error)?.upstreamError?.sample;
-    expect(sample).toContain('{"error":');
-    expect(new TextEncoder().encode(sample).length).toBeLessThanOrEqual(300);
-    expect(sample).not.toMatch(/unsafe|sk-short|relay\.example|\?token=/);
+    const diagnostic = safeFailureDiagnostic(error);
+    expect(diagnostic).toMatchObject(tavernType ? { phase: 'upstream_read', readerEof: true, complete: false }
+      : { httpStatus: 200, httpError: false });
+    expect(diagnostic?.upstreamError).toBeUndefined();
+    expect(JSON.stringify(diagnostic)).not.toMatch(/unsafe|sk-short|relay\.example|\?token=/);
   }
 });
 
-it('损坏的正常补全结构不把正文写入 invalid_json 诊断样本，HTML 和纯文本仍保留短片段', async () => {
+it('损坏的补全结构、HTML 和纯文本错误都不进入诊断样本', async () => {
   for (const key of ['choices', 'candidates', 'content']) {
     const raw = `{"${key}":[{"message":{"content":"模型正文 ${'中'.repeat(150)}"}`;
     const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(raw, { headers: { 'content-type': 'application/json' } }));
@@ -383,7 +385,8 @@ it('损坏的正常补全结构不把正文写入 invalid_json 诊断样本，HT
   }
   for (const body of ['<!doctype html><h1>Upstream error</h1>', 'Upstream timed out']) {
     const classified = classifyUpstreamPayload(body, { transport: 'sse', errorEvent: true });
-    expect(classified.upstreamError?.sample).toContain(body);
+    expect(classified).toMatchObject({ errorInBody: true, upstreamClass: 'unknown' });
+    expect(classified.upstreamError).toBeUndefined();
   }
 });
 

@@ -154,7 +154,7 @@ function json(text: string, repair?: JsonRepairOptions): unknown {
 export function parseStoryEnvelope(
   text: string, mode: 'opening' | 'regular', settings: Settings,
   minimum: number | null = settings.prompts.minNarrativeChars, completeTransport?: boolean, openingTimePending = false,
-  normalFinish = completeTransport === true,
+  normalFinish = completeTransport === true, diagnosticSecrets: readonly string[] = [],
 ) {
   const actions = settings.prompts.actionOptions;
   const { envelope, diagnostic } = splitStoryEnvelope(text, actions, completeTransport, normalFinish);
@@ -174,7 +174,7 @@ export function parseStoryEnvelope(
   function fail(error: AiError): never {
     attachFailureDiagnostic(error, { ...(removedActionLines ? { removedActionLines } : {}),
       ...(storyEnvelope.length ? { envelope: storyEnvelope, storyEnvelope } : {}), phase: 'story_validation',
-      storyTags: scanStoryTags(text), parseInputChars: text.length, recovery });
+      storyTags: scanStoryTags(text, diagnosticSecrets), parseInputChars: text.length, recovery }, diagnosticSecrets);
     throw error;
   }
   if (!envelope) fail(new AiError('invalid_output', undefined, diagnostic ?? storyEnvelopeDiagnostic(text, actions)));
@@ -282,7 +282,7 @@ export function parseWorld(text: string, state: GameState, draft: TurnDraft, rep
     if (response.recovered) repair?.onWorldRecovered?.(response.recovered);
     return result;
   }
-  catch (error) { throw error instanceof AiError ? diagnoseWorldSchema(error, response) : error; }
+  catch (error) { throw error instanceof AiError ? diagnoseWorldSchema(error, response, repair?.secrets) : error; }
 }
 export function revalidateWorld(state: GameState, draft: TurnDraft) {
   draft = effectiveDollDraft(state, draft);
