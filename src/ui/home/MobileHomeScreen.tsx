@@ -16,7 +16,7 @@ import type { BackupStatus } from './backupStatus';
 const BLANK = 'new-life';
 type Props = {
   saves: SaveSummary[]; active?: string; loading: boolean; busy: boolean; blocked: boolean;
-  repository?: SaveRepository; hasDraft: boolean; notice: string; listError: string; storageOpenNotice?: ReactNode; notices: ReactNode;
+  repository?: SaveRepository; hasDraft: boolean; notice: string; listError: string; deleteDisabled: boolean; storageOpenNotice?: ReactNode; notices: ReactNode;
   deletion?: SaveSummary; onVoidShown: () => void;
   onCreate: () => void; onOpen: (id:string) => void; onSelect: (id:string) => void;
   onDelete: (save:SaveSummary) => void; onReport: () => void; onSettings: () => void; music?: ReactNode; onRefresh: () => void;
@@ -53,20 +53,20 @@ function Ticket({save,index,selected,hasDraft,voided,focused,backup,children}:{s
   </article>;
 }
 
-function TicketActions({save,selected,repository,disabled,backupExporting=false,onActivate,onSelect,onDelete,onExport,onHistory,onReport}:{save?:SaveSummary;selected:boolean;repository?:SaveRepository;disabled:boolean;backupExporting?:boolean;onActivate:()=>void;onSelect:(id:string)=>void;onDelete:(save:SaveSummary)=>void;onExport?:(save:SaveSummary)=>void;onHistory?:(saveId:string)=>void;onReport:()=>void}) {
+function TicketActions({save,selected,repository,disabled,deleteDisabled,backupExporting=false,onActivate,onSelect,onDelete,onExport,onHistory,onReport}:{save?:SaveSummary;selected:boolean;repository?:SaveRepository;disabled:boolean;deleteDisabled:boolean;backupExporting?:boolean;onActivate:()=>void;onSelect:(id:string)=>void;onDelete:(save:SaveSummary)=>void;onExport?:(save:SaveSummary)=>void;onHistory?:(saveId:string)=>void;onReport:()=>void}) {
   const {exporting,notice,exportRaw}=useRawSaveExport(repository,save?.storageKey??'');
   return <div className="mh-acts">
     {save?.status!=='unreadable'&&<button className="mh-primary" disabled={disabled} onClick={onActivate}>{!save?'开始新游戏':selected?'继续游戏':'读取存档'} <span aria-hidden="true">{selected?'→':'↗'}</span></button>}
     {save&&<div className="mh-secondary">{save.status==='unreadable'?<>
       <button disabled={disabled||exporting||!repository} onClick={()=>void exportRaw()}>{exporting?'正在导出…':'导出原始数据'}</button>
       <button disabled={disabled} onClick={onReport}>上报读档问题</button>
-    </>:<>{onHistory&&<button disabled={disabled} onClick={()=>onHistory(save.saveId)}>历史存档</button>}{onExport&&<button className="mh-export" disabled={disabled||backupExporting} onClick={()=>onExport(save)}>{backupExporting?'正在导出…':'导出备份'}</button>}{!selected&&<button disabled={disabled} onClick={()=>onSelect(save.saveId)}>选择</button>}</>}<button className="mh-delete" disabled={disabled||exporting} onClick={()=>onDelete(save)}>{save.status==='unreadable'?'删除存档':'删除'}</button></div>}
+    </>:<>{onHistory&&<button disabled={disabled} onClick={()=>onHistory(save.saveId)}>历史存档</button>}{onExport&&<button className="mh-export" disabled={disabled||backupExporting} onClick={()=>onExport(save)}>{backupExporting?'正在导出…':'导出备份'}</button>}{!selected&&<button disabled={disabled} onClick={()=>onSelect(save.saveId)}>选择</button>}</>}<button className="mh-delete" disabled={disabled||deleteDisabled||exporting} onClick={()=>onDelete(save)}>{save.status==='unreadable'?'删除存档':'删除'}</button></div>}
     {notice&&<p className="mh-status" role="status">{notice}</p>}
   </div>;
 }
 
 export function MobileHomeScreen(props: Props) {
-  const {saves,active,loading,busy,blocked,repository,hasDraft,notice,listError,storageOpenNotice,deletion,onVoidShown,onCreate,onOpen,onSelect,onDelete,onReport,onSettings,music,onRefresh,notices,onHistory,onImport,onExport,backupExporting,backupOf,noticeAction,backupReminder}=props;
+  const {saves,active,loading,busy,blocked,repository,hasDraft,notice,listError,deleteDisabled,storageOpenNotice,deletion,onVoidShown,onCreate,onOpen,onSelect,onDelete,onReport,onSettings,music,onRefresh,notices,onHistory,onImport,onExport,backupExporting,backupOf,noticeAction,backupReminder}=props;
   const ordered=useMemo(()=>ticketOrder(saves,active),[saves,active]);
   const [currentKey,setCurrentKey]=useState(()=>ordered[0]?ticketKey(ordered[0]):BLANK);
   const [ghost,setGhost]=useState<{save:SaveSummary;index:number}>();
@@ -152,7 +152,7 @@ export function MobileHomeScreen(props: Props) {
     </>}
     {backupReminder&&!loading&&<p className="mh-reminder" role="note">{backupReminder}</p>}
     {notice&&<p className="mh-status" role="status">{notice}{noticeAction}</p>}
-    {!loading&&<TicketActions key={showTickets?effectiveKey:BLANK} save={showTickets?current:undefined} selected={current?.status==='readable'&&current.saveId===active} repository={repository} disabled={disabled||tear.torn} onActivate={showTickets?tear.activate:onCreate} onSelect={onSelect} onDelete={onDelete} onHistory={onHistory} onExport={onExport} backupExporting={backupExporting} onReport={onReport}/>}
+    {!loading&&<TicketActions key={showTickets?effectiveKey:BLANK} save={showTickets?current:undefined} selected={current?.status==='readable'&&current.saveId===active} repository={repository} disabled={disabled||tear.torn} deleteDisabled={deleteDisabled} onActivate={showTickets?tear.activate:onCreate} onSelect={onSelect} onDelete={onDelete} onHistory={onHistory} onExport={onExport} backupExporting={backupExporting} onReport={onReport}/>}
     <footer className="mh-foot">{notices}<p>八座城市 · 自定义起点 · 开放人生<br/>四阶段生成 · 原子结算 · 连续回合</p></footer>
   </main>;
 }

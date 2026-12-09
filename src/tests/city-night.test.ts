@@ -11,6 +11,8 @@ import { worldState } from './fixtures/world';
 import { game } from './fixtures/game';
 import { request, transaction } from '../services/storage/idb';
 import { skyline } from '../ui/home/skyline';
+import { MemoryMaintenance } from '../workflows/memoryMaintenance';
+import { AiClient } from '../services/ai/client';
 
 let repo: SaveRepository, db: IDBDatabase;
 beforeEach(async () => {
@@ -85,6 +87,9 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     const state = game(); delete state.openingCityId; state.title = '人物 · 重庆';
     const original = { ...state, schemaVersion };
     await put(original);
+    const before = await repo.exportRaw('save-a');
+    const transport = vi.fn<typeof fetch>();
+    const maintenance = new MemoryMaintenance(repo, new AiClient(transport), async (_id, work) => work());
     const writes = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
       throw new DOMException('mock quota', 'QuotaExceededError');
     });
@@ -93,9 +98,63 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     expect(projected).toMatchObject({ schemaVersion: 14, openingCityId: 'chongqing', revision: 0 });
     expect(await repo.load('save-a')).toEqual(projected);
     expect(await repo.loadMemoryStatus('save-a')).toEqual({ state: projected, paused: false });
+    await maintenance.reconcile('save-a', { getItem: () => null, setItem: vi.fn() });
     if (schemaVersion === 13) expect(projected.protagonist.birthDate).toHaveProperty('year');
     expect(writes).not.toHaveBeenCalled();
-    expect(await raw()).toEqual(original);
+    expect(transport).not.toHaveBeenCalled();
+    expect(await repo.exportRaw('save-a')).toEqual(before);
+    writes.mockRestore();
+    const context = await repo.loadMemoryContext('save-a');
+    const after = await repo.exportRaw('save-a');
+    expect(context).toMatchObject({ state: projected, paused: false, lineage: { saveId: 'save-a' } });
+    expect(after.records.saveControls).toEqual([{ key: 'save-a', value: expect.objectContaining({ epoch: context.lineage.epoch }) }]);
+    expect({ ...after.records, saveControls: [] }).toEqual(before.records);
+  });
+  it.each([13, 14])('V%s 首次结算写入失败原样回滚，成功后持久化升级且可继续撤回', async schemaVersion => {
+    const state = worldState();
+    delete state.openingCityId;
+    state.title = '旧档 · 重庆';
+    if (schemaVersion === 14) state.protagonist.birthDate = { year: 1996, month: 10, day: 18 };
+    else delete state.protagonist.birthDate;
+    const original = { ...state, schemaVersion };
+    await put(original);
+    const projected = await repo.load('save-a');
+    const prepared = await completeDraft(repo, { variables: await elapsedVariables(repo, '等待一小时', 3600) });
+    // The historical writer could close with a ready draft. Retain the real
+    // candidate and worldview witness while testing the historical save row.
+    await put(original);
+    const before = await repo.exportRaw('save-a');
+    expect(before.records.saves[0].value).toEqual(original);
+    expect(before.records.turnReceipts).toEqual([]);
+    const add = IDBObjectStore.prototype.add;
+    const receiptFailure = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function (this: IDBObjectStore, value, key) {
+      if (this.name === 'turnReceipts') throw new DOMException('test receipt write failure', 'UnknownError');
+      return add.call(this, value, key);
+    });
+    await expect(repo.commitTurn(submission(prepared, ''))).rejects.toThrow('test receipt write failure');
+    expect(await repo.exportRaw('save-a')).toEqual(before);
+    receiptFailure.mockRestore();
+
+    const first = await repo.commitTurn(submission(prepared, ''));
+    expect(first.state).toMatchObject({ schemaVersion: 14, revision: 1, turnNumber: 1, openingCityId: 'chongqing',
+      protagonist: { birthDate: projected.protagonist.birthDate } });
+    expect(first.state.protagonist.birthDate?.year).toBeDefined();
+    const committed = await repo.exportRaw('save-a');
+    expect(committed.records.saves[0].value).toEqual(first.state);
+    expect(committed.records.drafts[0].value).toEqual(first.draft);
+    expect(committed.records.turnReceipts).toEqual([{ key: ['save-a', prepared.turnId], value: expect.objectContaining({
+      revision: 1, nextTurnId: first.draft.turnId,
+    }) }]);
+    expect((await repo.commitTurn(submission(prepared, ''))).replayed).toBe(true);
+
+    await repo.bindTurnAction(first.draft, '继续等待', true, true);
+    const second = await repo.commitTurn(submission(await completeDraft(repo, { variables: await elapsedVariables(repo, '继续等待', 60) }), ''));
+    const restored = await repo.undoTurn({ saveId: 'save-a', expectedRevision: second.state.revision, expectedDraft: second.draft, operationId: 'undo-upgrade' });
+    expect(restored.state).toEqual({ ...first.state, revision: second.state.revision + 1, updatedAt: restored.state.updatedAt });
+    const afterUndo = await repo.exportRaw('save-a');
+    expect(afterUndo.records.drafts[0].value).toEqual(restored.draft);
+    expect(afterUndo.records.turnReceipts).toEqual([]);
+    expect(await repo.loadMemoryStatus('save-a')).toEqual({ state: restored.state, paused: true });
   });
   it('草稿损坏仍拒绝打开，旧存档未被写回', async () => {
     const state = game(); delete state.openingCityId; await put(state);

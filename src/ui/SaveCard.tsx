@@ -8,12 +8,12 @@ import type { SaveSummary } from '../services/storage/saveManagement';
 import { dateTime } from './panels/playerView';
 import type { BackupStatus } from './home/backupStatus';
 
-export function SaveCard({ save, index, selected, repository, backup, exporting: backupExporting = false, onOpen, onSelect, onDelete, onExport, onHistory, onReport }: {
+export function SaveCard({ save, index, selected, repository, backup, exporting: backupExporting = false, onOpen, onSelect, onDelete, deleteDisabled, onExport, onHistory, onReport }: {
   save: SaveSummary; index: number; selected: boolean; repository?: SaveRepository;
   /** 只存在本机的备份状态；无法读取的存档没有。 */
   backup?: BackupStatus; exporting?: boolean;
   onOpen: (id: string) => void; onSelect: (id: string) => void; onDelete: () => void; onExport?: () => void; onHistory?: () => void;
-  onReport?: () => void;
+  deleteDisabled: boolean; onReport?: () => void;
 }) {
   const {exporting,notice,exportRaw} = useRawSaveExport(repository, save.storageKey);
   const city = save.status === 'readable' ? cityVisual(save) : undefined;
@@ -45,7 +45,7 @@ export function SaveCard({ save, index, selected, repository, backup, exporting:
         <button disabled={exporting || !repository} onClick={() => void exportRaw()}>{exporting ? '正在导出…' : '导出原始数据'}</button>
         {onReport && <button onClick={onReport}>上报读档问题</button>}
       </>}
-      <button className="danger-text del" onClick={onDelete}>{save.status === 'unreadable' ? '删除存档' : '删除'}</button>
+      <button className="danger-text del" disabled={deleteDisabled} onClick={onDelete}>{save.status === 'unreadable' ? '删除存档' : '删除'}</button>
     </div>
     {notice && <p className="card-note" role="status">{notice}</p>}
     </div></div>

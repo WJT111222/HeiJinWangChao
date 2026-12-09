@@ -894,7 +894,7 @@ export class SaveRepository {
 
   // Explicit recovery action, separate from the revision-checked normal delete path.
   // Recheck within the write transaction: never delete a record that has become readable.
-  async deleteUnreadable(storageKey: IDBValidKey): Promise<void> {
+  async deleteUnreadable(storageKey: IDBValidKey, signal?: AbortSignal): Promise<void> {
     requireData(storageKey !== undefined && storageKey !== null, 'INVALID_KEY', '未选择存档记录');
     await transaction(this.database, [...timelineStores, oracleStore, bookStore, ...historyStores, ...theaterStores, theaterVersionStore,...imageStores], 'readwrite', async tx => {
       const records = await rawRecords(tx.objectStore('saves'), storageKey);
@@ -914,7 +914,7 @@ export class SaveRepository {
       await clearImages(tx,storageKey);
       await request(tx.objectStore(theaterVersionStore).delete(storageKey));
       await deleteRecords(tx, storageKey);
-    });
+    }, signal);
     notifyTheaterChange();
     notifyImages(imageTimelineChange);
   }
@@ -1068,7 +1068,7 @@ export class SaveRepository {
   }
 
   /** expectedInstance：列表摘要里的 instance（原存档为 null）。存档被导入替换后，旧列表即使版本号相同也不能删除。 */
-  async delete(saveId: string, expectedRevision: number, expectedInstance: string | null = null, expectedManagementRevision = 0): Promise<void> {
+  async delete(saveId: string, expectedRevision: number, expectedInstance: string | null = null, expectedManagementRevision = 0, signal?: AbortSignal): Promise<void> {
     IdSchema.parse(saveId); CountSchema.parse(expectedRevision);
     if (expectedInstance !== null) IdSchema.parse(expectedInstance);
     // Deletion may interrupt an active stage. Cleanup only the immutable keys observed
@@ -1084,7 +1084,7 @@ export class SaveRepository {
       await clearTheaters(tx, saveId);
       await request(tx.objectStore(theaterVersionStore).delete(saveId));
       await deleteRecords(tx, saveId);
-    });
+    }, signal);
     notifyTheaterChange();
     notifyImages(imageTimelineChange);
     if (keys.length) await withWorldbookLibrary(lib => lib.forgetWorldviewKeys(keys)).catch(() => {});
