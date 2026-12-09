@@ -1,4 +1,4 @@
-import { goToCreationStep } from './helpers/creation';
+import { goToCreationStep, showCreationReview } from './helpers/creation';
 import { openWorkflow, waitForCommittedTurn } from './helpers/gameLayout';
 import { variableReply, stageFixtureReply } from '../src/tests/fixtures/variableReply';
 import { expect, test } from './helpers/test';
@@ -119,8 +119,13 @@ for (const scenario of [
 });
 
 test('Variables 非法日期不能保存或启动 World；刷新零请求，主动恢复复用正文完成开局', async ({ page }) => {
-  test.setTimeout(60000); await prepare(page); const server = await mock(page, '2015-07-08T14:00:00+08:00', '2015-07-08T14:02:00+08:00');
+  const startAt = '2015-07-08T14:00:00+08:00', endAt = '2015-07-08T14:02:00+08:00';
+  const birthDate = { month: 6, day: 18 }, age = 30;
+  test.setTimeout(60000); await prepare(page); const server = await mock(page, startAt, endAt);
   server.plan.badDate = true; await creation(page, '故事发生在2015年夏天。');
+  await showCreationReview(page);
+  await page.getByRole('combobox', { name: '出生月份', exact: true }).selectOption(String(birthDate.month));
+  await page.getByRole('combobox', { name: '出生日期', exact: true }).selectOption(String(birthDate.day));
   await page.getByRole('button', { name: '确认并创建存档', exact: true }).click();
   await expect(page).toHaveURL(/#game\//);
   await expect.poll(async () => (await stored(page)).draft.stageStatus.variables,{timeout:20000}).toBe('failed');
@@ -128,15 +133,20 @@ test('Variables 非法日期不能保存或启动 World；刷新零请求，主�
   expect(before.draft.stageStatus.story).toBe('ready');
   expect(before.draft.variables).toBeUndefined(); expect(before.draft.world).toBeUndefined();
   expect(before.state).toMatchObject({ turnNumber: 0, revision: 0, openingTimePending: true, worldClock: pendingOpeningClock, journal: [] });
+  expect(before.state.protagonist.birthDate).toEqual(birthDate);
+  expect(before.state.protagonist.age).toBe(age);
   expect(server.calls.map((call) => call.stage)).toEqual(['story', 'entities', 'variables']);
   await page.reload(); await expect(workflow(page).getByRole('status')).toHaveText('四阶段 · 主角与现场生成失败 · 查看详情');
   expect(await stored(page)).toEqual(before); expect(server.calls).toHaveLength(3);
   server.plan.badDate = false; await openWorkflow(page); await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click(); await ready(page);
   expect(server.calls.map((call) => call.stage)).toEqual(['story', 'entities', 'variables', 'variables', 'world']);
   const settled = (await stored(page)).state;
-  expect(settled).toMatchObject({ turnNumber: 1, revision: 1, worldClock: '2015-07-08T14:02:00+08:00' });
+  expect(settled).toMatchObject({ turnNumber: 1, revision: 1, worldClock: endAt });
+  expect(settled.openingTimePending).toBeUndefined();
   expect(settled.journal[0].story).toEqual(before.draft.story);
-  expect(settled.protagonist).toEqual(before.state.protagonist);
+  // The June 18 birthday has already passed on July 8 in the opening year.
+  const birthYear = Number(endAt.slice(0, 4)) - age;
+  expect(settled.protagonist).toEqual({ ...before.state.protagonist, birthDate: { ...birthDate, year: birthYear } });
 });
 
 test('相对年份和履历完整交给同一次Story，不以中文正则阻断创角', async ({ page }) => {

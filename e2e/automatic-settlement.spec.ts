@@ -1,6 +1,7 @@
 import {stageFixtureReply} from '../src/tests/fixtures/variableReply';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 import { geminiWorldResponse } from '../src/tests/fixtures/worldCommandRecovery';
+import { projectedTime } from '../src/tests/fixtures/world';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { closeWorkflowSheet, openGameTools, openWorkflowDiagnostics, openStageRaw, openStageTab, waitForCommittedTurn } from './helpers/gameLayout';
@@ -329,22 +330,66 @@ test('NPC场景位置与World字段错误各自隔离，独立主角状态照常
   expect(server.calls).toEqual(['story','entities','variables','world']);
 });
 
+async function openingReceipts(page: Page) {
+  return page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(path), repo = await SaveRepository.open();
+    try { return (await repo.exportRaw('save-a')).records.turnReceipts; }
+    finally { repo.close(); }
+  });
+}
+
 test('源三标签截断保留正文；明确恢复后四操作自动结算并完整显示原文', async ({ page, isMobile }, info) => {
   test.skip(isMobile, '电脑端流程测试，手机界面由 mobile-* 专项覆盖');
   await seed(page); const server = await mock(page), before = await stored(page);
-  server.control.variables = '<thinking>本轮状态分析。</thinking><说明>- 更新本幕变量。</说明><命令>set protagonist.emotionText = "安心"';
+  // Match the incomplete assignment already rejected by candidate-envelope-runtime.test.ts.
+  server.control.scene = `<命令>set worldClock = "${projectedTime}"\nset worldClock =`;
   await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
   await expect(page.getByTestId('runtime-log')).toContainText('解析三个标签区块');
-  const failed = await stored(page); expect(failed.state).toEqual(before.state); expect(failed.draft.story).toBeDefined(); expect(failed.draft.variables).toBeUndefined();
+  await expect(page.getByTestId('runtime-log')).toContainText('错误码：variable_text_syntax');
+  const failed = await stored(page); expect(failed.state).toEqual(before.state); expect(failed.draft.story).toBeDefined();
+  expect(failed.draft.variables).toBeUndefined(); expect(failed.draft.world).toBeUndefined();
+  expect(await openingReceipts(page)).toEqual([]);
   expect(server.calls).toEqual(['story','entities','variables']);
-  server.control.variables = '<thinking>本轮变量变化分析结果。</thinking>\n<说明>\n- 用餐并更新技能记录。\n</说明>\n<命令>\nset worldClock = "2026-10-18T08:10:00+08:00"\nset protagonist = {"emotionText":"安心","skills":["驾驶","急救"]}\nadd economy.cash = -3000\npush protagonist.skills = "烹饪"\ndelete protagonist.skills[0]\n</命令>';
+  server.control.scene = '<thinking>本轮变量变化分析结果。</thinking>\n<说明>\n- 用餐并更新技能记录。\n</说明>\n<命令>\nset worldClock = "2026-10-18T08:10:00+08:00"\nset protagonist = {"emotionText":"安心","skills":["驾驶","急救"]}\nadd economy.cash = -3000\npush protagonist.skills = "烹饪"\ndelete protagonist.skills[0]\n</命令>';
   await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click(); await settled(page);
   const data = await stored(page); expect(data.state.turnNumber).toBe(1); expect(data.state.economy.cash).toBe(7000); expect(data.state.protagonist.skills).toEqual(['急救','烹饪']);
+  expect(data.state.worldClock).toBe(projectedTime);
+  expect(data.state.protagonist.emotionText).toBe('安心');
+  expect(data.state.revision).toBe(before.state.revision + 1);
+  expect(data.state.journal).toHaveLength(1);
+  expect(data.state.journal[0].story).toEqual(failed.draft.story);
+  const receipts = await openingReceipts(page);
+  expect(receipts).toHaveLength(1);
   expect(server.calls).toEqual(['story','entities','variables','variables','world']); expect(data.draft.userInput).toBe('');
   await openStageRaw(page, 'variables');
   expect(await page.getByLabel('主角与现场模型完整原文').textContent()).toBe(server.responses.variables);
   await page.screenshot({ path: info.outputPath('source-variable-protocol.png') });
   await page.reload(); await openGameTools(page); await settled(page); expect(await stored(page)).toEqual(data); expect(server.calls).toHaveLength(5);
+  expect(await openingReceipts(page)).toEqual(receipts);
+});
+
+test('Variables 命令完整但缺少闭标签时自动恢复，一次结算并保留原文', async ({ page }) => {
+  await seed(page);
+  const server = await mock(page), before = await stored(page);
+  const raw = '<thinking>本轮状态分析。</thinking><说明>- 更新本幕变量。</说明><命令>set protagonist.emotionText = "安心"';
+  server.control.scene = raw;
+  await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
+  await settled(page);
+  const data = await stored(page), receipts = await openingReceipts(page);
+  expect(data.state).toMatchObject({ turnNumber: 1, revision: before.state.revision + 1,
+    protagonist: { emotionText: '安心' } });
+  expect(data.state.journal).toHaveLength(1);
+  expect(receipts).toHaveLength(1);
+  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
+  await openStageRaw(page, 'variables');
+  expect(await page.getByLabel('主角与现场模型完整原文').textContent()).toBe(raw);
+  await page.reload();
+  await openGameTools(page);
+  await settled(page);
+  expect(await stored(page)).toEqual(data);
+  expect(await openingReceipts(page)).toEqual(receipts);
+  expect(server.calls).toHaveLength(4);
 });
 
 test('候选写库配额失败显示具体步骤而非unknown，保留正文后只补失败阶段', async ({ page, isMobile }) => {

@@ -58,30 +58,46 @@ test('V6旧档不可读且原样保留；V11档上旧RetireNpc拒绝，刷新不
     });
     await put(raw);
     repo = await SaveRepository.open();
-    let status: string | undefined, loadError = '';
     try {
-      status = String((await repo.list())[0]?.status);
-      try { await repo.load('save-a'); } catch (error) { loadError = String((error as Error).message); }
+      const status = (await repo.list())[0]?.status;
+      let loadCode: unknown, loadError = '';
+      try { await repo.load('save-a'); } catch (error) {
+        if (error && typeof error === 'object' && 'code' in error) loadCode = error.code;
+        loadError = error instanceof Error ? error.message : String(error);
+      }
+      const kept = (await repo.exportRaw('save-a')).records.saves;
+      // The fixture has a V1 phone and no birthdays, so it can exercise the V11 load path.
+      await put({ ...state, schemaVersion: 11 });
+      return { status, loadCode, loadError, raw, kept };
     } finally { repo.close(); }
-    await put(state);
-    return { status, loadError };
   });
-  expect(legacyChecked.status).toBe('unreadable'); expect(legacyChecked.loadError).toContain('仅支持 V10、V11 存档');
+  expect(legacyChecked.status).toBe('unreadable');
+  expect(legacyChecked.loadCode).toBe('UNSUPPORTED_VERSION');
+  expect(legacyChecked.loadError).toBe('当前版本仅支持 V10 至 V14 存档，原始数据已保留');
+  expect(legacyChecked.kept).toStrictEqual([{ key: 'save-a', value: legacyChecked.raw }]);
   await page.goto('/#game/save-a'); await page.reload(); await expect(page.locator('.game-layout')).toBeVisible();
-  const current = (await stored(page)).state;
-  expect(current.schemaVersion).toBe(14); expect(current.initialCompanionId).toBe('npc-a'); expect(current.contactNpcIds).toEqual(['npc-a']);
+  const current = await stored(page);
+  expect(current.state.schemaVersion).toBe(14);
+  expect(current.state.initialCompanionId).toBe('npc-a'); expect(current.state.contactNpcIds).toEqual(['npc-a']);
   const failed = await page.evaluate(async () => {
     const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open();
     try {
       const state = await repo.load('save-a');
+      const before = await repo.exportRaw('save-a');
+      let issues: unknown;
       try {
         await repo.save('save-a', state.revision, 'retire', [{ type: 'RetireNpc', commandId: 'retire', npcId: 'scene', expectedIdentityKey: state.npc.scene.identityKey, reason: '旧清理', evidence: '旧候选', retainMemoryIds: [] }]);
-        return false;
-      } catch { return true; }
+      } catch (error) {
+        if (!(error && typeof error === 'object' && 'issues' in error)) throw error;
+        issues = error.issues;
+      }
+      return { issues, before, after: await repo.exportRaw('save-a') };
     } finally { repo.close(); }
   });
-  expect(failed).toBe(true); await page.reload(); await expect(page.locator('.game-layout')).toBeVisible();
-  expect((await stored(page)).state).toEqual(current); expect(calls).toEqual([]);
+  expect(failed.issues).toMatchObject([{ code: 'invalid_union', path: [0, 'type'] }]);
+  expect(failed.after).toStrictEqual(failed.before);
+  await page.reload(); await expect(page.locator('.game-layout')).toBeVisible();
+  expect(await stored(page)).toStrictEqual(current); expect(calls).toEqual([]);
 });
 test('完整关闭浏览器再打开，持久人物与休眠专属档案仍一致', async ({ baseURL }, info) => {
   test.setTimeout(60000);

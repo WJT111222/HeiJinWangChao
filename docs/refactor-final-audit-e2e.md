@@ -549,3 +549,100 @@
 - 7:1 电脑端世界资料栏：资料顺序，设置与返回首页固定在栏底 · 手机（端别） [代码](https://github.com/WJT111222/HeiJinWangChao/blob/70bae25d13ce60efec0bb50e11fb95c033a79fe4/e2e/world-sidebar-dock.spec.ts#L7)
 
 </details>
+
+## 19 项过时浏览器用例整改补充（2026 年 12 月 9 日）
+
+**19 个原失败身份均通过整改，并随八个完整 spec 连续通过三轮零重试复验。** 本节记录定向整改，原审计 `70bae25d` 的全量结论仍为 **2163 通过、21 失败、306 跳过、0 未执行**。第二轮重构、自动记忆游标、手机设置宽度及自动中转重复计费仍待各自处理。本次未重新执行全量 E2E。测试提交为 `ce54235df5cea15fe251798927b4f6b549426375`。 [原审计全量结果](refactor-final-audit.md#完整桌面与手机浏览器-e2e) · [整改测试提交](https://github.com/WJT111222/HeiJinWangChao/commit/ce54235df5cea15fe251798927b4f6b549426375)
+
+### 最新主线复现与逐项对照
+
+原审计 `70bae25d` 至本次基线 `ec75aabd9f0d29303728223e04d2954166dcca13` 的 Git 差异仅涉及审计文档和历史存档验收工作流。八个相关 spec 和生产代码在两个提交之间均无差异。基线提交使用原断言、锁定 Chromium、桌面和手机项目、四分片及既有零重试配置执行八个完整文件。306 项中 **246 通过、19 失败、41 既有跳过、0 未执行**。19 项的文件、标题和项目与原审计逐一匹配，本次无范围外失败。 [基线运行](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025)
+
+| 基线分片 | 枚举 | 通过 | 失败 | 跳过 | 未执行 | 原始日志与产物 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 1/4 | 77 | 50 | 4 | 23 | 0 | [作业](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172907) · [产物](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/artifacts/16272723211) |
+| 2/4 | 77 | 71 | 6 | 0 | 0 | [作业](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172935) · [产物](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/artifacts/16272008159) |
+| 3/4 | 76 | 54 | 4 | 18 | 0 | [作业](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172967) · [产物](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/artifacts/16271508959) |
+| 4/4 | 76 | 71 | 5 | 0 | 0 | [作业](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172369) · [产物](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/artifacts/16272214573) |
+
+下表的行号为修订后位置。每次整改轮次均包含所有八个完整 spec，用「文件 × 完整用例标题 × 端别」核对枚举身份与既有跳过集合，再与分片实际结果对账。
+
+| 原身份 | 修订后测试位置 | 最新主线实际失败 | 修订证据 | 整改复验 |
+| --- | --- | --- | --- | --- |
+| 桌面 · V6 旧档与五仓库 | [v10-save-reset.spec.ts:8](../e2e/v10-save-reset.spec.ts#L8) | 旧断言为 11，加载当前档为 14 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172935) | V11 → V14，仍拒绝旧档 | 连续三轮通过 |
+| 手机 · V6 旧档与五仓库 | [v10-save-reset.spec.ts:8](../e2e/v10-save-reset.spec.ts#L8) | 旧断言为 11，加载当前档为 14 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172369) | V11 → V14，仍拒绝旧档 | 连续三轮通过 |
+| 桌面 · V7 旧档与五仓库 | [v10-save-reset.spec.ts:8](../e2e/v10-save-reset.spec.ts#L8) | 旧断言为 11，加载当前档为 14 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172935) | V11 → V14，仍拒绝旧档 | 连续三轮通过 |
+| 手机 · V7 旧档与五仓库 | [v10-save-reset.spec.ts:8](../e2e/v10-save-reset.spec.ts#L8) | 旧断言为 11，加载当前档为 14 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172369) | V11 → V14，仍拒绝旧档 | 连续三轮通过 |
+| 桌面 · V8 旧档与五仓库 | [v10-save-reset.spec.ts:8](../e2e/v10-save-reset.spec.ts#L8) | 旧断言为 11，加载当前档为 14 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172935) | V11 → V14，仍拒绝旧档 | 连续三轮通过 |
+| 手机 · V8 旧档与五仓库 | [v10-save-reset.spec.ts:8](../e2e/v10-save-reset.spec.ts#L8) | 旧断言为 11，加载当前档为 14 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172369) | V11 → V14，仍拒绝旧档 | 连续三轮通过 |
+| 桌面 · V9 旧档与五仓库 | [v10-save-reset.spec.ts:8](../e2e/v10-save-reset.spec.ts#L8) | 旧断言为 11，加载当前档为 14 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172935) | V11 → V14，仍拒绝旧档 | 连续三轮通过 |
+| 手机 · V9 旧档与五仓库 | [v10-save-reset.spec.ts:8](../e2e/v10-save-reset.spec.ts#L8) | 旧断言为 11，加载当前档为 14 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172369) | V11 → V14，仍拒绝旧档 | 连续三轮通过 |
+| 桌面 · V6 保留及 V11 旧命令拒绝 | [npc-v2-foundation.spec.ts:43](../e2e/npc-v2-foundation.spec.ts#L43) | 旧断言仅 V10、V11，实际提示 V10 至 V14 并保留原始数据 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172907) | 旧提示 V10、V11 → V10 至 V14，原始记录仍保留 | 连续三轮通过 |
+| 手机 · V6 保留及 V11 旧命令拒绝 | [npc-v2-foundation.spec.ts:43](../e2e/npc-v2-foundation.spec.ts#L43) | 旧断言仅 V10、V11，实际提示 V10 至 V14 并保留原始数据 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172967) | 旧提示 V10、V11 → V10 至 V14，原始记录仍保留 | 连续三轮通过 |
+| 桌面 · 六章须知与正式公告 | [beta-neutral-copy.spec.ts:28](../e2e/beta-neutral-copy.spec.ts#L28) | 实际公告推荐到存档馆备份，旧连续短语不匹配 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172907) | 旧备份短语 → 明确存档馆入口及 V14 自动升级 | 连续三轮通过 |
+| 手机 · 六章须知与正式公告 | [beta-neutral-copy.spec.ts:28](../e2e/beta-neutral-copy.spec.ts#L28) | 实际公告推荐到存档馆备份，旧连续短语不匹配 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172967) | 旧备份短语 → 明确存档馆入口及 V14 自动升级 | 连续三轮通过 |
+| 手机 · 地图逐层下钻与搜索 | [mobile-archives.spec.ts:32](../e2e/mobile-archives.spec.ts#L32) | 同一选择器匹配导航和删除按钮 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172967) | 精确选择导航按钮 | 连续三轮通过 |
+| 手机 · 地图跨档案定位与重开 | [mobile-archives.spec.ts:167](../e2e/mobile-archives.spec.ts#L167) | 同一选择器匹配导航和删除按钮 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172967) | 精确选择导航按钮 | 连续三轮通过 |
+| 手机 · 地图正式层级与只读 | [archive-final.spec.ts:31](../e2e/archive-final.spec.ts#L31) | 同一名称正则匹配导航和删除按钮 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172935) | 精确选择导航按钮 | 连续三轮通过 |
+| 桌面 · 原生与文学互斥 | [peinture-settings.spec.ts:389](../e2e/peinture-settings.spec.ts#L389) | 整弹窗命中两处相同提示 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172935) | 限定当前选中和展开的卡片 | 连续三轮通过 |
+| 手机 · 原生与文学互斥 | [peinture-settings.spec.ts:389](../e2e/peinture-settings.spec.ts#L389) | 整弹窗命中两处相同提示 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172369) | 限定当前选中和展开的卡片 | 连续三轮通过 |
+| 桌面 · 非法日期失败及恢复 | [opening-time.spec.ts:121](../e2e/opening-time.spec.ts#L121) | 当轮默认生日 12 月 27 日，主角对象仅新增 year=1984 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172907) | 独立计算预期生年并比较整个对象 | 连续三轮通过 |
+| 桌面 · 三标签截断后继续 | [automatic-settlement.spec.ts:342](../e2e/automatic-settlement.spec.ts#L342) | 命令完整但缺闭标签的回复被恢复，实际错误 0 条 [首跑断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172907) | 用确实不完整的夹具验证拒绝 | 连续三轮通过 |
+
+生日原审计样本曾补出 1985，本次原样复现实际补出 1984。旧夹具没有固定生日，12 月 27 日在结算日 2015 年 7 月 8 日尚未到，30 岁对应 `2015 − 30 − 1`。修订后通过创角界面固定 6 月 18 日和 30 岁，同一结算日已过生日，期望独立计算 `2015 − 30 = 1985`。 [原样复现](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48281546025/job/148225172907) · [修订用例](../e2e/opening-time.spec.ts#L121)
+
+### 产品变更与测试依据
+
+以 `ec75aabd9f0d29303728223e04d2954166dcca13` 为测试整改基线。以下七条按历史合并记录与当前源码归因。表内是产品契约及测试应验证的条件，运行结果由实际 CI 汇总单独列出。 [整改基线](https://github.com/WJT111222/HeiJinWangChao/commit/ec75aabd9f0d29303728223e04d2954166dcca13)
+
+| 已合并变更 | 产品依据与相关测试 |
+| --- | --- |
+| 呼噜呼噜预设与 V12 | #320 接入呼噜呼噜 v1.2.0，合并点 `f773e6a7` 的 `src/domain/state.ts` 以 `z.literal(12)` 约束新存档。此前 V10、V11 仍可读入迁移。`e2e/v10-save-reset.spec.ts` 中固定现行内容版本 11 的条件早于该演进，历史 V6–V9 拒绝不随现行版本增长而改变。 [#320](https://github.com/WJT111222/HeiJinWangChao/pull/320) · [V12 存档契约](https://github.com/WJT111222/HeiJinWangChao/blob/f773e6a741d17dbd297dd2bd0e812a921e42089a/src/domain/state.ts#L45) |
+| 离场人物手动删除与 V13 | #322 合并点 `be8bcde2` 将现行档升为 V13，统一既有长期记忆记录，加入由玩家手动触发的本地 NPC 删除、保护和撤回。旧 `RetireNpc` 早在 #152 已移出生产命令集合，当前 `src/domain/commands.ts:37` 仍无该命令。`e2e/npc-v2-foundation.spec.ts:43` 用真正带 V11 内容版本的合成输入走迁移，再用原命令入口验证旧指令由判别联合拒绝，和手动删除契约相容。 [#322](https://github.com/WJT111222/HeiJinWangChao/pull/322) · [#152](https://github.com/WJT111222/HeiJinWangChao/pull/152) |
+| 生年推算、V14 和旧档兼容 | #324 合并点 `8c9bc6dd` 将 `src/domain/state.ts:44` 的当前存档内容版本改为 14。`src/services/storage/migrations.ts:92–113` 接受 V10–V14，V10 以下仍以 `UNSUPPORTED_VERSION` 和「当前版本仅支持 V10 至 V14 存档，原始数据已保留」拒绝。`src/domain/birthdays.ts:50–54,76–86` 在时间正式确定后按原年龄和月日推断年份。`e2e/opening-time.spec.ts:121` 在真实创角确认页固定 6 月 18 日与 30 岁，结算到 2015 年 7 月 8 日，生日已过，期望独立计算 `2015 − 30 = 1985`。比较保留月日、年龄和其他字段的完整人物；失败时仍无确定年份，刷新无新增请求，恢复只补变量和 World，正文不重新生成，正式回合、revision、时钟及 pending 清除均检查。`e2e/npc-v2-foundation.spec.ts:43`、`e2e/v10-save-reset.spec.ts:8` 按同一兼容契约继续保护原始记录。 [#324](https://github.com/WJT111222/HeiJinWangChao/pull/324) · [此前两处同类断言治理 #341](https://github.com/WJT111222/HeiJinWangChao/pull/341) |
+| V1.2.3 当前公告 | #328 合并点 `a1d8b9f8` 的 `d496eb19` 同步调整 `announcements/current.json` 与内置 `src/ui/notices/announcement.ts`。`e2e/beta-neutral-copy.spec.ts:28` 双端验证六章须知与第四章完整隐私段落、中性措辞、正式公告标题及主题、现行全部更新条目的顺序和全文、V14 自动升级无需重开、旧程序不能直接读升级档及更新前到存档馆备份、API 消耗说明和完整作者致谢的实际可阅读性。公告走 Mock，测试保留零 POST 断言。 [#328](https://github.com/WJT111222/HeiJinWangChao/pull/328) · [公告正文提交](https://github.com/WJT111222/HeiJinWangChao/commit/d496eb19c94fdf58924182e7c07f9df9adcd538b) |
+| 文学系列卡片选择 | #329 合并点 `40a5f6b5` 后，`src/ui/settings/TavernAssistant.tsx:80–124` 把原生与文学设置放入各自卡片，未选内容保留在 DOM 中且为 `aria-hidden`、`inert`。两处存在相同的互斥提示，原整页文本定位发生歧义。`e2e/peinture-settings.spec.ts:389` 在当前选中且展开的卡片内核对互斥提示，继续检查原生破甲开关保存、浪潮 1118 选中和脚本加载、关文学后脚本卸载且原生破甲仍关闭、刷新持久化。该设置用例断言全过程零模型请求。独立的「关闭文学预设并刷新后，正式正文只发一次原生请求」覆盖相同关闭动作、实际保存刷新、脚本卸载、候选正文持久化及恰好一次 Mock 模型请求，出站无文学工具字段。 [#329](https://github.com/WJT111222/HeiJinWangChao/pull/329) |
+| 四阶段标签恢复 | #335 合并点 `6a017d0f` 的 `src/services/validation/candidateEnvelopeRecovery.ts:22–34,63–81` 允许正常结束的回复在命令完整时补齐边界，截断的末尾命令仍拒绝，既有符号、路径、等号和值截断边界已由 `src/tests/candidate-envelope-runtime.test.ts:170` 固定。`e2e/automatic-settlement.spec.ts` 用 Variables 原始输出夹具分别覆盖「仅缺闭标签」和「末尾停在等号、前一行完整」。阶段顺序、回执及刷新断言见下文。 [#335](https://github.com/WJT111222/HeiJinWangChao/pull/335) |
+| 地图详情与删除入口独立 | #350 合并点 `8ffded0e` 后，手机地图搜索一行有查看和删除两个按钮，依据 `src/ui/panels/MapPanel.tsx:48–49,67–69` 与 `src/ui/ListRemoval.tsx:15–23`。`e2e/archive-final.spec.ts:31`、`e2e/mobile-archives.spec.ts:32,167` 按查看按钮的完整可访问名称选择地点，继续保护跨城路径、选中状态、跨档案返回、定位到我和只读快照。原独立防删测试覆盖主角所在地、上级和待结算地点禁用原因，取消无写入，确认时展示下级迁移，删除后持久化、两次撤回恢复引用及零 POST，入口为 `e2e/list-removal.spec.ts:469–571` 的双端核心用例。 [#350](https://github.com/WJT111222/HeiJinWangChao/pull/350) |
+
+#### 变量结算与存档保护断言
+
+- **原失败路径及手动恢复。** `e2e/automatic-settlement.spec.ts:342` 保留既有桌面适用范围。Mock 正常返回命令块中完整的一行和截断的 `set worldClock =`。确认日志为「解析三个标签区块」和 `variable_text_syntax`。首次发出 `story → entities → variables` 共 3 次，World 未启动；草稿正文已存，Variables、World 未落候选，正式存档完全相同，回执为空。点击「继续未完成阶段」后，请求总序列为 `story → entities → variables → variables → world`，正文仍只请求一次。恢复结算精确检查日期、现金 7,000、情绪「安心」、技能顺序、回合和 revision 各前进一次、正文复用和恰好一条正式回执；Variables 原文可查看且逐字相等，刷新后状态、草稿及回执相同，请求数仍为 5。
+- **同类可恢复成功路径。** `e2e/automatic-settlement.spec.ts:372` 用完整的 `set protagonist.emotionText = "安心"` 和缺失的 `</命令>`，按 `story → entities → variables → world` 各一次，共 4 次 Mock 请求。检查正式情绪、回合和 revision、单条历史、单条回执、原文完整保留，包括缺失闭标签的原貌。刷新后存档、草稿和完整回执数组相同，请求数仍为 4。
+- **不可读旧档、命令拒绝和零请求。** `e2e/v10-save-reset.spec.ts:8–79` 分别构造 V6、V7、V8、V9。列表显示不可读，继续入口不存在，原始导出按 `saves`、`drafts`、`turnReceipts` 完整比较键和值。结构化备份解析及旧档读取返回 `UNSUPPORTED_VERSION`，即使提供对当前档取得的确认凭据，旧档比对和覆盖均失败。核对当前正式内容版本为 V14、原始提示全文、五个 IndexedDB 集合 `saves`、`drafts`、`turnReceipts`、`turnUndo`、`saveControls` 前后完全相同，页面拦截并要求任意 POST 总数为 0。`e2e/npc-v2-foundation.spec.ts:43–101` 另比对 V6 原始 `save-a` 记录，V11 经当前读路径迁移到 V14 后保留人物引用，旧 `RetireNpc` 在 `[0, 'type']` 返回 `invalid_union`，失败前后的整份 `exportRaw` 结果和刷新后读取完整相同，且拦截到的 HTTPS 请求为 0。
+
+### 修订候选的首次失败
+
+首个整改候选 `ecc7a9d6d2ad55f1d6f40243e168574659b9f701` 的八个完整 spec 实跑为 308 项、266 通过、1 失败、41 既有跳过、0 未执行。手机公告用例通过了全部公告文字检查，随后在原来被过时文案阻断的致谢段落可见性断言处失败。完整可见比例要求为 `1`，浏览器实际报告 `0.9983648061752319`。整改增加对手机「公告内容」滚动容器的确定性滚动，滚到签章所在文末后仍严格断言比例为 `1`。生产样式、断言比例、等待时限及重试配置保持原样。该次失败单独保留，未计入最终连续复验。 [首次候选四分片](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48283469099) · [手机公告断言日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48283469099/job/148231899505) · [失败产物](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48283469099/artifacts/16273419617)
+
+保留完整视口断言的候选 `08da9721b43130681c00ff595e407f8d3bc37428` 全部 spec 实跑 308 项、266 通过、1 失败、41 既有跳过、0 未执行。手机公告已通过。桌面文学预设在新提示、启用与关闭及保存后的持久化检查通过后，等待进入游戏界面触及原用例 30 秒总时限。Trace 显示额外加入的再次刷新和重新打开设置占约 4 秒，导航后留给游戏布局的时间约 1 秒。下一候选依靠现有「保存预设并刷新」触发的真实导航，在其后检查状态、脚本与刷新持久化，从该页面关闭设置并继续完成原生单次 Mock POST 与无工具包装断言。移除的是重复一次的刷新与相同检查，30 秒总时限及验收条件保留。 [该轮四分片](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48285150440) · [桌面文学断言日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48285150440/job/148237727420) · [失败产物](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48285150440/artifacts/16275200886)
+
+候选 `75104b52a74ddb73e01f028d7fcbed143eceb44a` 全部 spec 仍是 308 项、266 通过、1 失败、41 既有跳过、0 未执行。桌面文学用例完成设置检查并进入游戏，点击生成后，正文候选轮询仍取到空字符串。Trace 显示点击结束后距用例总时限只剩约 0.2 秒，此时页面仍在等待完整正文，本次尚无 Mock POST 完成记录。将设置持久化与关闭后正式生成拆成两个独立用例。原设置用例保留三次真实保存刷新、互斥状态及零请求，新增用例从已选文学预设开始，走相同界面关闭、保存刷新和正式生成，保留候选正文、一次 Mock 模型请求 与无工具参数断言。超时配置及断言保留，该轮失败不计入连续复验。 [候选运行](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48287572960) · [桌面文学日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48287572960/job/148246252433) · [失败产物](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48287572960/artifacts/16274034524)
+
+最终测试提交 `ce54235df5cea15fe251798927b4f6b549426375` 的首次完整运行为 310 项、268 通过、1 失败、41 既有跳过、0 未执行。原 19 项及新增四个端别场景全部通过。唯一失败是此次范围外的手机设置宽度，原 `mobile-archives.spec.ts:137` 因前文定位修订移至 141 行，失败仍为 `archiveFits` 的 `scrollWidth <= clientWidth + 1` 返回 false。比对用例定义和正文，与整改基线逐字节相同，宽度助手也无差异。该次完整失败随附记录，不以复验覆盖。 [该轮四分片](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48290139052) · [手机宽度日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48290139052/job/148255159385) · [失败产物](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48290139052/artifacts/16279730012)
+
+### 同一提交的三轮完整定向复验
+
+三轮均在同一测试提交上，使用 GitHub Actions Node 24、锁文件安装与 Playwright 1.64.1 锁定的 Chromium 156.0.8078.4（revision 1248），桌面和手机项目各包含全部八个 spec。以文件、项目和完整标题核对，原 306 个用例身份全部保留，新增 4 个端别用例来自 Variables 正向场景与文学关闭后的原生交付。原有 41 项适用范围跳过保持，桌面 23、手机 18。每轮桌面 132 项及手机 137 项适用测试全部通过。
+
+| 轮次 | 枚举 | 实际通过 | 失败 | 原有跳过 | 未执行 | CI 与分片实际通过数 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | 310 | 269 | 0 | 41 | 0 | [运行](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48291842829) · [1/4 55](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48291842829/job/148261073142) · [2/4 78](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48291842829/job/148261073351) · [3/4 59](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48291842829/job/148261073251) · [4/4 77](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48291842829/job/148261073497) |
+| 2 | 310 | 269 | 0 | 41 | 0 | [运行](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48293766021) · [1/4 55](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48293766021/job/148267700723) · [2/4 78](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48293766021/job/148267700744) · [3/4 59](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48293766021/job/148267700782) · [4/4 77](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48293766021/job/148267700752) |
+| 3 | 310 | 269 | 0 | 41 | 0 | [运行](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48295886452) · [1/4 55](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48295886452/job/148275047241) · [2/4 78](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48295886452/job/148275047682) · [3/4 59](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48295886452/job/148275047680) · [4/4 77](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48295886452/job/148275048134) |
+
+各分片实际检出的 SHA 与测试提交相同，统计来自 Playwright 作业日志。每轮保留仓库零重试配置，既有超时、跳过条件和测试身份均保留。原先 19 个因过时断言中止的用例，在这三轮均完整执行至末尾。 [测试配置](../playwright.config.ts)
+
+### 后续工程回归与边界
+
+| 检查 | 实际结果 |
+| --- | --- |
+| Node 24 `npm run check` | 312 个文件、7205 项通过。ESLint、TypeScript、生产构建、命令目录、提示词预算和主势力同步检查通过。 [测试提交 CI](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48298038659/job/148282539136) |
+| `npm run prompts:check` | 6 个文件、134 项通过。现用请求基线文件逐字节保留。 |
+| 存档、生日和开局单测 | 16 个文件、369 项通过。包含历史迁移、覆盖保护、原始导出、回执、生日与非法开局日期。 |
+| Variables 解析、结算及文学预设单测 | 6 个文件、380 项通过。修改 E2E 前，原有正式请求解析入口的单项测试已拒绝相同的 `set worldClock =` 截断夹具，错误码为 `variable_text_syntax`。 |
+| 地图删除／撤回与设置持久化 | 锁定 Chromium 桌面和手机共 26 项通过，0 失败、0 跳过。保持 #350 原删除、禁用和撤回用例以及现有设置事务用例。 [专项运行](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48297984052) |
+| 双端核心 E2E | 78 项通过，桌面、手机各 39 项，0 失败、0 跳过。实际检出 PR 合并候选 `64e1fce2f0ca6f0ceda39e6d30e6ce40ca1af270`，Git tree `3d9cc1a8ac6a6ad14a82b846d3a0d680edc86b75` 与测试提交完全一致。 [核心作业](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48298038659/job/148282538815) |
+| `git diff --check` 与文件范围 | 通过。总体差分只有八个 E2E 文件及本附录。生产源码、提示词成品、依赖锁、测试配置、迁移及请求基线差分均为空。 |
+
+不可读旧档用例保留零 POST，原始记录、草稿及回执完整。自动结算和文学预设通过模拟模型验证准确请求数。此次使用虚拟存档及 Mock。全量 E2E 的整体状态、剩余不稳定用例和实际中转计费行为仍在后续治理范围内。
