@@ -34,7 +34,7 @@ permissions:
 
 # 同一个 PR 或分支推送新提交时，取消还没跑完的旧一轮，只测最新的。
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}${{ startsWith(inputs.specs, 'e2e/relay-audit-') && format('-{0}', inputs.specs) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -158,6 +158,18 @@ jobs:
           PROJECT: ${{ inputs.project }}
         run: |
           set -o pipefail
+          audit_sample="$SPECS"
+          case "$SPECS" in
+            e2e/relay-audit-round-[123].spec.ts)
+              SPECS='e2e/relay-duplicate-post.spec.ts e2e/ai-cors-relay.spec.ts'
+              ;;
+            e2e/relay-audit-literary.spec.ts)
+              SPECS='e2e/story-stream-reading.spec.ts e2e/streaming-reliability.spec.ts'
+              ;;
+            e2e/relay-audit-regression.spec.ts)
+              SPECS='e2e/story-stream-toggle.spec.ts e2e/peinture-settings.spec.ts e2e/failure-auto-retry.spec.ts e2e/story-continuation-consent.spec.ts e2e/story-continuation-transport.spec.ts e2e/memory-summary-safety.spec.ts e2e/memory-summary-v2.spec.ts e2e/memory-maintenance.spec.ts e2e/memory-response-diagnostics.spec.ts e2e/anonymous-feedback.spec.ts e2e/workflow-feedback.spec.ts e2e/ai-settings.spec.ts e2e/model-list-compat.spec.ts e2e/model-list-hardening.spec.ts e2e/settings-save-commit.spec.ts e2e/settings-stage-sync.spec.ts e2e/beta-neutral-copy.spec.ts e2e/action-workflow.spec.ts:190 e2e/action-workflow.spec.ts:224'
+              ;;
+          esac
           args=(--shard=${{ matrix.shard }}/4)
           if [ -n "$PROJECT" ] && [ "$PROJECT" != all ]; then args+=(--project="$PROJECT"); fi
           # 文件名只允许 e2e/ 下的 .spec.ts，防止把任意参数传给 Playwright。
@@ -166,6 +178,16 @@ jobs:
             args+=("$spec")
           done
           npm run test:e2e -- "${args[@]}" 2>&1 | tee e2e-output.txt
+          if [ "$audit_sample" = 'e2e/relay-audit-literary.spec.ts' ]; then
+            node --input-type=module <<'NODE'
+          import { readdirSync, readFileSync } from 'node:fs';
+          for (const entry of readdirSync('test-results', { recursive: true })) {
+            if (!entry.endsWith('wire-state.json')) continue;
+            const row = JSON.parse(readFileSync('test-results/' + entry, 'utf8'));
+            if (row.literary && row.scenario === 'held-finish') console.log('RELAY_1118 ' + JSON.stringify(row));
+          }
+          NODE
+          fi
 
       - name: 汇总本组结果
         if: always() && steps.e2e.outcome != 'skipped'
