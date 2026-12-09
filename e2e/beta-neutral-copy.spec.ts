@@ -54,7 +54,11 @@ test('中性须知第四章与云端公告：保留六章、完整隐私提醒�
   await expect(lastUpdate).toBeInViewport();
   const message = notice.getByText(releaseNotice.message, { exact: true });
   await expect(message).toContainText('也谢谢每一位给我提建议、帮我找问题的朋友。');
-  await message.scrollIntoViewIfNeeded();
+  if (info.project.name === 'mobile') {
+    // Scroll the document to its closing stamp so the whole paragraph clears the footer.
+    await notice.getByLabel('公告内容', { exact: true }).evaluate(content =>
+      content.scrollTo({ top: content.scrollHeight, behavior: 'instant' }));
+  } else await message.scrollIntoViewIfNeeded();
   await expect(message).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath('announcement.png'), animations: 'disabled' });
 });
