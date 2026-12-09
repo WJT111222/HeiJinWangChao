@@ -37,7 +37,7 @@ export async function makeModel() {
             const chunks = [];
             for await (const chunk of response) chunks.push(chunk);
             resolve(new Response(Buffer.concat(chunks), { status: response.statusCode,
-              headers: { 'Content-Type': 'application/json' } }));
+              headers: { 'Content-Type': response.headers['content-type'] ?? 'application/json' } }));
           } catch (error) { reject(error); }
         });
         post.on('error', reject);

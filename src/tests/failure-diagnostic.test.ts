@@ -41,9 +41,9 @@ const memory = () => {
     removeItem: (key: string) => { data.delete(key); },
   };
 };
-function snapshot(stage: 'story' | 'variables' | 'world' | 'memory' = 'story') {
+function snapshot(stage: 'story' | 'variables' | 'world' | 'memory' = 'story', generationRoute?: 'relay') {
   const store = memory();
-  const channel = { ...newChannel(), baseUrl: 'https://diag.example/v1', defaultModel: 'diag-model' };
+  const channel = { ...newChannel(), baseUrl: 'https://diag.example/v1', defaultModel: 'diag-model', generationRoute };
   const vault = new CredentialVault(store, store);
   vault.set(channel.id, 'synthetic-not-a-real-key');
   return channelSnapshot(channel, vault, channel.defaultModel, stage);
@@ -408,13 +408,13 @@ it('直连失败标记未经过中转；真正走了中转才记为已使用', a
   expect(safeFailureDiagnostic(directError)).toMatchObject({ relayEnabled: true, relayUsed: false, httpStatus: 503, httpError: true });
   expect(manualRetryOnly.has(directError as AiError)).toBe(false);
   const relayed = vi.fn<typeof fetch>()
-    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
     .mockResolvedValueOnce(new Response('down', { status: 502, headers: { 'X-Heijin-Relay-Upstream': '1' } }));
-  const relayError = await fail(new AiClient(relayed).generate(snapshot(), messages, { stream: true }));
+  const relayError = await fail(new AiClient(relayed).generate(snapshot('story', 'relay'), messages, { stream: true }));
   expect(relayError).toMatchObject({ code: 'server', status: 502 });
   expect(safeFailureDiagnostic(relayError)).toMatchObject({ relayEnabled: true, relayUsed: true, httpStatus: 502 });
   expect(manualRetryOnly.has(relayError as AiError)).toBe(true);
-  expect(String(relayed.mock.calls[1]?.[0])).toContain('/api/ai-relay?target=');
+  expect(relayed).toHaveBeenCalledTimes(1);
+  expect(String(relayed.mock.calls[0]?.[0])).toContain('/api/ai-relay?target=');
 });
 
 it('酒馆上游错误对象仍是 rejected / tavern.upstream.error，并带上观察到的类别', async () => {

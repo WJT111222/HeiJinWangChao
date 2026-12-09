@@ -1,5 +1,5 @@
 import { isOpenAiCompatible, type Protocol } from './configuration';
-import { AiError } from './errors';
+import { AiError, postDeliveryUnknown } from './errors';
 import { relayTarget } from './relayTarget';
 
 const key = 'heijin.ai.corsRelay';
@@ -27,19 +27,19 @@ function networkFailure(error: unknown) {
   );
 }
 
+export type ContinuationRoute = 'direct' | 'relay';
 // Capture the preference for this operation, before the first transport.
-export function relayAttempt(protocol: Protocol) {
+export function relayAttempt(protocol: Protocol, route: ContinuationRoute = 'direct', directOnly = false) {
   const location = globalThis.window?.location;
   const origin =
-    location &&
+    !directOnly && location &&
     /^https?:$/.test(location.protocol) &&
     isOpenAiCompatible(protocol) &&
     relayMode() === 'auto'
       ? location.origin
       : undefined;
-  return { origin, eligible: false, used: false };
+  return { origin, route: directOnly ? 'direct' as const : route, eligible: false, used: false, awaitingPostResponse: false };
 }
-export type ContinuationRoute = 'direct' | 'relay';
 export interface ConfirmedTransmission {
   readonly route: ContinuationRoute;
   readonly sent: boolean;
@@ -59,7 +59,8 @@ export async function fetchWithRelay(
   attempt: ReturnType<typeof relayAttempt>,
   confirmed?: { transmission: ConfirmedTransmission; signal: AbortSignal },
 ) {
-  const target = attempt.origin && relayTarget(url, attempt.origin, init.method ?? 'GET');
+  const method = init.method?.toUpperCase() ?? 'GET';
+  const target = attempt.origin && relayTarget(url, attempt.origin, method);
   // Each model-list page starts with its own direct request.
   attempt.used = false;
   attempt.eligible = Boolean(target);
@@ -75,6 +76,24 @@ export async function fetchWithRelay(
       attempt.used = transmission.route === 'relay';
       return send(destination, init);
     }, signal);
+  }
+  if (method === 'POST') {
+    let destination = url;
+    if (attempt.route === 'relay') {
+      if (!attempt.origin || !target)
+        throw new AiError('configuration', undefined, { fieldPath: 'channel.generation_relay_unavailable' });
+      destination = relayUrl(attempt.origin, url);
+      attempt.used = true;
+    }
+    attempt.awaitingPostResponse = true;
+    try {
+      const response = await send(destination, init);
+      attempt.awaitingPostResponse = false;
+      return response;
+    } catch (error) {
+      if (init.signal?.aborted || error instanceof AiError) throw error;
+      throw postDeliveryUnknown('network', attempt.used);
+    }
   }
   try {
     return await send(url, init);

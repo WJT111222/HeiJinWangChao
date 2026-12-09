@@ -5,7 +5,7 @@ import { makeModel, modelHost } from './continuation-https';
 import { aiRelay } from '../../src/aiRelay';
 
 export const modelBase = `https://${modelHost}/v1`;
-type Mode = 'ok' | 'preflight' | 'opaque' | 'disconnect';
+type Mode = 'ok' | 'preflight' | 'opaque' | 'disconnect' | 'hold';
 type Body = { model: string; stream: boolean; messages: { role: string; content: string }[] };
 type Reply = { body: string; contentType: string; status?: number };
 
@@ -23,7 +23,7 @@ function transportLog() {
   return {
     mode: 'ok' as Mode, failModel: undefined as string | undefined, actions: 0,
     directAttempts: 0, options: [] as number[], relayStatus: [] as number[], forwards: 0, relayPosts: 0,
-    posts: [] as { route: 'direct' | 'relay'; model: string; sha256: string; body: string; status: number | 'disconnected' }[],
+    posts: [] as { route: 'direct' | 'relay'; model: string; sha256: string; body: string; status: number | 'disconnected' | 'pending' }[],
     reply,
   };
 }
@@ -65,10 +65,10 @@ export const test = base.extend<{ network: Network }, { provider: Provider }>({
         for (const [name, value] of Object.entries(req.headers)) if (value !== undefined) headers.set(name, String(value));
         const response = await aiRelay(new Request(url, { method: req.method, headers,
           body: req.method === 'POST' ? new Uint8Array(await readBody(req)) : undefined }), (target, init) => {
-          log.forwards++;
+          if (req.method === 'POST') log.forwards++;
           return provider.forward(target, init);
         });
-        log.relayStatus.push(response.status);
+        if (req.method === 'POST') log.relayStatus.push(response.status);
         res.writeHead(response.status, Object.fromEntries(response.headers));
         res.end(Buffer.from(await response.arrayBuffer()));
       } catch (error) { res.destroy(error instanceof Error ? error : undefined); }
@@ -86,19 +86,25 @@ export const test = base.extend<{ network: Network }, { provider: Provider }>({
         const status = log.mode === 'preflight' ? 403 : 204;
         log.options.push(status);
         if (status === 204) res.writeHead(status, { 'Access-Control-Allow-Origin': origin,
-          'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': String(req.headers['access-control-request-headers'] ?? '') });
+          'Access-Control-Allow-Methods': 'POST, GET', 'Access-Control-Allow-Headers': String(req.headers['access-control-request-headers'] ?? '') });
         else res.writeHead(status);
         res.end(); return;
+      }
+      if (req.method === 'GET' && req.url === '/v1/models') {
+        res.writeHead(200, { 'Access-Control-Allow-Origin': origin, 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ data: [{ id: 'story' }, { id: 'entities' }, { id: 'variables' }, { id: 'world' }] }));
+        return;
       }
       if (req.method !== 'POST' || req.url !== '/v1/chat/completions') { res.writeHead(404).end(); return; }
       const raw = await readBody(req), body = JSON.parse(raw.toString()) as Body;
       const direct = req.headers.origin === origin;
       const mode = !log.failModel || body.model === log.failModel ? log.mode : 'ok';
       const reply = log.reply(body);
-      const status = direct && mode === 'disconnect' ? 'disconnected' : reply.status ?? 200;
+      const status = direct && mode === 'disconnect' ? 'disconnected' : mode === 'hold' ? 'pending' : reply.status ?? 200;
       log.posts.push({ route: direct ? 'direct' : 'relay', model: body.model,
         sha256: createHash('sha256').update(raw).digest('hex'), body: raw.toString(), status });
       if (status === 'disconnected') { req.socket.destroy(); return; }
+      if (status === 'pending') return;
       if (direct && mode !== 'opaque') res.setHeader('Access-Control-Allow-Origin', origin);
       res.writeHead(status, { 'Content-Type': reply.contentType }).end(reply.body);
     });

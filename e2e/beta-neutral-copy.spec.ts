@@ -102,7 +102,7 @@ test('六站创角与模型设置：中性费用提示、技术字段及密钥�
   await expect(disclosure).toBeVisible();
   await expect(disclosure).toContainText('直连时密钥只发往你填写的服务');
   await expect(disclosure).toContainText('启用中转时，本站服务器也会处理密钥和请求内容');
-  await expect(settings).toContainText('个别情况下可能造成重复计费');
+  await expect(settings).toContainText('直连没有取得可读响应时，服务商可能已受理或计费，请核对用量后再主动重试');
   await page.screenshot({ path: info.outputPath('ai-settings-security.png'), animations: 'disabled' });
   await expect(settings).toContainText('浏览器存储不是安全的密钥库');
   await expect(settings).toContainText('密钥不会进入游戏存档、提示词或诊断详情');
