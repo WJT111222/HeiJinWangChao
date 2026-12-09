@@ -158,6 +158,17 @@ jobs:
           PROJECT: ${{ inputs.project }}
         run: |
           set -o pipefail
+          if [ "$SPECS" = 'e2e/audit-intermittent-diagnostic.spec.ts' ]; then
+            python3 scripts/audit-intermittent-probe.py
+            git diff --check
+            matrix_shard=${{ matrix.shard }}
+            if [ "$matrix_shard" -le 2 ]; then
+              npm run test:e2e -- --workers="$matrix_shard" --repeat-each=8 --reporter=dot e2e/memory-summary-safety.spec.ts e2e/mobile-archives.spec.ts --grep '真实请求失败、关闭提示、继续及刷新 http$|原生内层手势、遮罩、Esc 与 settings 跨尺寸编辑保留' 2>&1 | tee e2e-output.txt
+            else
+              npm run test:e2e -- --shard="$((matrix_shard - 2))/2" --reporter=dot e2e/memory-summary-safety.spec.ts e2e/memory-summary-v2.spec.ts e2e/memory-maintenance.spec.ts e2e/memory-response-diagnostics.spec.ts e2e/mobile-archives.spec.ts e2e/settings-repartition.spec.ts e2e/settings-readability.spec.ts 2>&1 | tee e2e-output.txt
+            fi
+            exit
+          fi
           args=(--shard=${{ matrix.shard }}/4)
           if [ -n "$PROJECT" ] && [ "$PROJECT" != all ]; then args+=(--project="$PROJECT"); fi
           # 文件名只允许 e2e/ 下的 .spec.ts，防止把任意参数传给 Playwright。
