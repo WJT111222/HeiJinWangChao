@@ -34,7 +34,7 @@ permissions:
 
 # 同一个 PR 或分支推送新提交时，取消还没跑完的旧一轮，只测最新的。
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}${{ startsWith(inputs.specs, 'e2e/audit-intermittent-') && format('-{0}', inputs.specs) || '' }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -158,35 +158,6 @@ jobs:
           PROJECT: ${{ inputs.project }}
         run: |
           set -o pipefail
-          case "$SPECS" in
-            e2e/audit-intermittent-round-[123].spec.ts)
-              SPECS='e2e/memory-summary-safety.spec.ts e2e/memory-summary-v2.spec.ts e2e/memory-maintenance.spec.ts e2e/memory-response-diagnostics.spec.ts e2e/memory-settings-scheduling.spec.ts e2e/mobile-archives.spec.ts e2e/settings-repartition.spec.ts e2e/settings-readability.spec.ts e2e/settings-save-commit.spec.ts e2e/settings-tab-save.spec.ts e2e/settings-stage-sync.spec.ts e2e/archive-final.spec.ts e2e/automatic-settlement.spec.ts e2e/beta-neutral-copy.spec.ts e2e/npc-v2-foundation.spec.ts e2e/opening-time.spec.ts e2e/peinture-settings.spec.ts e2e/v10-save-reset.spec.ts e2e/failure-auto-retry.spec.ts e2e/anonymous-feedback.spec.ts e2e/workflow-feedback.spec.ts e2e/action-workflow.spec.ts:190 e2e/action-workflow.spec.ts:224'
-              ;;
-          esac
-          if [ "$SPECS" = 'e2e/audit-intermittent-width-control.spec.ts' ]; then
-            npm run test:e2e -- --project=mobile e2e/mobile-archives.spec.ts --grep '900/901 像素切换时设置正文首帧' 2>&1 | tee e2e-output.txt
-            exit
-          fi
-          if [ "$SPECS" = 'e2e/audit-intermittent-stability.spec.ts' ]; then
-            matrix_shard=${{ matrix.shard }}
-            case "$matrix_shard" in
-              1|2) npm run test:e2e -- --workers="$matrix_shard" --repeat-each=10 e2e/memory-summary-safety.spec.ts e2e/mobile-archives.spec.ts --grep '真实请求失败、关闭提示、继续及刷新 http$|原生内层手势、遮罩、Esc 与 settings 跨尺寸编辑保留|900/901 像素切换时设置正文首帧' 2>&1 | tee e2e-output.txt ;;
-              3) npm run test:e2e -- e2e/memory-summary-safety.spec.ts 2>&1 | tee e2e-output.txt ;;
-              4) npm run test:e2e -- e2e/mobile-archives.spec.ts 2>&1 | tee e2e-output.txt ;;
-            esac
-            exit
-          fi
-          if [ "$SPECS" = 'e2e/audit-intermittent-diagnostic.spec.ts' ]; then
-            python3 scripts/audit-intermittent-probe.py
-            git diff --check
-            matrix_shard=${{ matrix.shard }}
-            if [ "$matrix_shard" -le 2 ]; then
-              npm run test:e2e -- --workers="$matrix_shard" --repeat-each=8 --reporter=dot e2e/memory-summary-safety.spec.ts e2e/mobile-archives.spec.ts --grep '真实请求失败、关闭提示、继续及刷新 http$|原生内层手势、遮罩、Esc 与 settings 跨尺寸编辑保留' 2>&1 | tee e2e-output.txt
-            else
-              npm run test:e2e -- --shard="$((matrix_shard - 2))/2" --reporter=dot e2e/memory-summary-safety.spec.ts e2e/memory-summary-v2.spec.ts e2e/memory-maintenance.spec.ts e2e/memory-response-diagnostics.spec.ts e2e/mobile-archives.spec.ts e2e/settings-repartition.spec.ts e2e/settings-readability.spec.ts 2>&1 | tee e2e-output.txt
-            fi
-            exit
-          fi
           args=(--shard=${{ matrix.shard }}/4)
           if [ -n "$PROJECT" ] && [ "$PROJECT" != all ]; then args+=(--project="$PROJECT"); fi
           # 文件名只允许 e2e/ 下的 .spec.ts，防止把任意参数传给 Playwright。
