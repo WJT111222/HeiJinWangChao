@@ -18,6 +18,25 @@ const clickSave = async (page: Page) => {
 const closeSettings = async (page: Page) => { await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '关闭资料界面', exact: true }).click(); };
 const closeFailure = async (page: Page) => { await failureDialog(page).getByRole('button', { name: '关闭资料界面', exact: true }).click(); };
 const step = async (page: Page) => { await page.clock.fastForward(61000); };
+async function observeMemoryCheck(page: Page) {
+  const key = 'e2eMemoryWakeCompletion';
+  // The queue writes the cursor before its real IndexedDB work finishes.
+  await page.route('**/src/workflows/memorySummaryQueue.ts', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: await response.text() + `
+      const originalWake = MemorySummaryQueue.prototype.wake;
+      MemorySummaryQueue.prototype.wake = function () {
+        const completion = originalWake.call(this);
+        Reflect.set(window, ${JSON.stringify(key)}, completion);
+        return completion;
+      };
+    ` });
+  });
+  return async () => {
+    await expect.poll(() => page.evaluate(key => Boolean(Reflect.get(window, key)), key)).toBe(true);
+    await page.evaluate(key => Reflect.get(window, key), key);
+  };
+}
 const progress = async (page: Page) => page.evaluate(async () => {
   const repoPath = '/src/services/storage/saveRepository.ts', cPath = '/src/domain/memories/compression.ts', nPath = '/src/domain/memories/npcMemory.ts';
   const vPath = '/src/ui/panels/playerView.ts', recordsPath = '/src/workflows/memorySummaryRecords.ts';
@@ -102,6 +121,7 @@ for (const count of [31,85]) test('默认自动调度及合格短期积压 ' + c
 for (const mode of ['invalid','http','timeout'] as const) test('真实请求失败、关闭提示、继续及刷新 ' + mode, async ({page},info) => {
   await page.clock.install();
   const { memory, story } = await intercept(page, mode);
+  const waitForCheck = mode === 'http' ? await observeMemoryCheck(page) : undefined;
   await seedSummary(page,{count:45,ready:mode==='http'});
   await expect.poll(()=>memory.length).toBe(1);
   if (mode === 'timeout') {
@@ -123,15 +143,30 @@ for (const mode of ['invalid','http','timeout'] as const) test('真实请求失�
   await expect(section).toContainText('可能已计费');
   await page.screenshot({path:info.outputPath('enabled-but-blocked.png')});
   await closeSettings(page);
-  if (mode==='http') {
+  if (waitForCheck) {
+    expect(failed.cursor).toEqual({ cursor: 1, npcCursor: '' });
+    const originalShort = (await summaryState(page)).memories.short;
     await page.getByLabel('你的行动',{exact:true}).fill('继续观察窗外');
     await page.getByRole('button',{name:'发送',exact:true}).click();
-    await expect.poll(async ()=>(await progress(page)).turn).toBeGreaterThan(45);
-    await expect.poll(()=>story.length).toBeGreaterThan(0);
+    // Sending settles the prepared turn, then generates and settles the new turn.
+    await expect.poll(async () => (await progress(page)).turn).toBe(47);
+    expect(story).toEqual(['story', 'variables', 'world']);
     await expect(failureDialog(page)).toHaveCount(0);
+    await expect.poll(async () => (await progress(page)).cursor).toEqual({ cursor: 0, npcCursor: '' });
+    await waitForCheck();
+    const beforeTimer = await summaryState(page);
+    expect(beforeTimer.memories.short.slice(0, originalShort.length)).toEqual(originalShort);
+    await step(page);
+    await expect.poll(async () => (await progress(page)).cursor).toEqual({ cursor: 1, npcCursor: '' });
+    await waitForCheck();
+    expect(await summaryState(page)).toEqual(beforeTimer);
+    const afterTimer = await progress(page);
+    expect(afterTimer.attempts).toEqual(failed.attempts);
+    expect(afterTimer.failure).toEqual(failed.failure);
+  } else {
+    await step(page);
+    await expect.poll(async () => JSON.stringify((await progress(page)).cursor)).not.toBe(JSON.stringify(failed.cursor));
   }
-  await step(page);
-  await expect.poll(async () => JSON.stringify((await progress(page)).cursor)).not.toBe(JSON.stringify(failed.cursor));
   expect(memory).toHaveLength(1); expect((await progress(page)).mid).toBe(0);
   await page.reload();
   await expect(failureDialog(page)).toContainText('发送行动不会自动重试');
@@ -302,23 +337,10 @@ test('旧档投影可显示85条短期，但只有30条可自动整理', async (
   const state: GameState = await summaryState(page);
   state.memories.short = state.memories.short.slice(0,30);
   await installSyntheticStateAndEnableShort(page,state);
-  const wakeCompletionKey = 'e2eMemoryWakeCompletion';
-  // Observe the real queue promise on reload. The cursor is written before the check finishes.
-  await page.route('**/src/workflows/memorySummaryQueue.ts', async route => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: await response.text() + `
-      const originalWake = MemorySummaryQueue.prototype.wake;
-      MemorySummaryQueue.prototype.wake = function () {
-        const completion = originalWake.call(this);
-        Reflect.set(window, ${JSON.stringify(wakeCompletionKey)}, completion);
-        return completion;
-      };
-    ` });
-  });
+  const waitForCheck = await observeMemoryCheck(page);
   await page.reload();
   await expect(page.locator('.game-layout')).toBeVisible();
-  await expect.poll(() => page.evaluate(key => Boolean(Reflect.get(window, key)), wakeCompletionKey)).toBe(true);
-  await page.evaluate(key => Reflect.get(window, key), wakeCompletionKey);
+  await waitForCheck();
   const before=await progress(page);
   expect(before).toMatchObject({journal:85,archived:85,raw:30,eligible:30,mid:0});
   await step(page);
