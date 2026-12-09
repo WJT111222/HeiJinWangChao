@@ -1,7 +1,7 @@
 import { settingsCategory } from './helpers/aiSettings';
 import { openWorldArchive } from './helpers/gameLayout';
 import { openLibrary, openStoredSave } from './helpers/home';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import manifest from '../prompts/manifest.json' with { type: 'json' };
@@ -152,6 +152,65 @@ test('无存档浏览真实模块、过滤与全文，缺少阶段请求时不�
   await expect(page.getByRole('region', { name: '上下文与统计' })).toContainText('未提供');
   expect(external).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('组织更新规则独立覆盖，方案导出、导入和恢复保留原模块来源', async ({ page }) => {
+  await page.route('https://**', route => route.abort());
+  await page.goto('/');
+  await inspector(page, false);
+  const library = page.getByRole('region', { name: '模块库' });
+  const source = page.getByRole('region', { name: '模块原文' });
+  const groups = ['org_business', 'org_civil', 'org_gang', 'org_government'] as const;
+  const id = (domain: typeof groups[number]) => `variableGroups.${domain}.update`;
+  const business = '  合成企业覆盖 {{external}}\n\n';
+  const gang = '  合成帮派覆盖\n';
+  await library.getByRole('button', { name: '提示词方案', exact: true }).click();
+  const scheme = library.getByRole('region', { name: '提示词方案' });
+  const upload = scheme.getByLabel('提示词方案文件');
+  const importOverrides = (overrides: Record<string, string>) => upload.setInputFiles({
+    name: 'faction-fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ overrides })),
+  });
+  const openRule = async (domain: typeof groups[number], override?: string) => {
+    await library.locator(`[data-domain="${domain}"]`).getByRole('button', { name: /常规更新规则$/ }).click();
+    const path = `variableGroups/${domain}/update.md`;
+    await expect(source).toContainText(id(domain));
+    await expect(source).toContainText(`prompts/${path}`);
+    const official = await readFile(new URL(`../prompts/${path}`, import.meta.url), 'utf8');
+    await expect.poll(() => source.getByLabel('模块完整原文').textContent()).toBe(official);
+    const current = source.getByLabel('当前模块内容');
+    if (override === undefined) await expect(current).toHaveCount(0);
+    else await expect.poll(() => current.textContent()).toBe(override);
+  };
+  const closeRule = () => source.getByRole('button', { name: /返回列表/ }).click();
+
+  await importOverrides({ [id('org_business')]: business });
+  await expect(library.getByRole('status')).toContainText('已导入 1 项覆盖');
+  await openRule('org_business', business);
+  await closeRule();
+  await openRule('org_civil');
+  await closeRule();
+  await importOverrides({ [id('org_gang')]: gang });
+  await expect(library.locator('[data-domain="org_gang"]').getByRole('button', { name: /常规更新规则$/ }))
+    .toHaveAttribute('data-content-status', '已自定义');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'), scheme.getByRole('button', { name: '导出全部自定义', exact: true }).click(),
+  ]);
+  const exported = await readFile(await download.path());
+  expect(JSON.parse(exported.toString('utf8'))).toEqual({ overrides: { [id('org_business')]: business, [id('org_gang')]: gang } });
+
+  await openRule('org_business', business);
+  await source.getByRole('button', { name: '恢复默认', exact: true }).click();
+  await expect(source.getByLabel('当前模块内容')).toHaveCount(0);
+  await closeRule();
+  await openRule('org_gang', gang);
+  await closeRule();
+  await scheme.getByRole('button', { name: '全部恢复默认', exact: true }).click();
+  for (const domain of groups) { await openRule(domain); await closeRule(); }
+  await upload.setInputFiles({ name: download.suggestedFilename(), mimeType: 'application/json', buffer: exported });
+  await expect(library.getByRole('status')).toContainText('已导入 2 项覆盖');
+  await openRule('org_business', business);
+  await closeRule();
+  await openRule('org_gang', gang);
 });
 
 test('真实存档六种模式预览、内部内容主动揭示、合法排序保存恢复及状态隔离', async ({
