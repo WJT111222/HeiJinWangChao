@@ -15,9 +15,9 @@ const privateFields = new Set(['signature', 'signaturedelta', 'thoughtsignature'
   'redactedthinking', 'encryptedcontent', 'encryptedreasoning', 'hiddenreasoning']);
 const privateField = (name: string) => privateFields.has(name.replace(/[-_]/g, '').toLowerCase());
 const fieldPattern = /(?:^|[\s{,[>])("(?:\\.|[^"\\])*")\s*:|[{,]\s*([A-Za-z_][\w-]*)\s*:/gu;
-const assignment = /(?<![\w-])([A-Za-z_][\w-]*)["']?\s*[:=]/gu;
+const assignment = /([A-Za-z_][\w-]*)["']?\s*[:=]/gu;
 const incompleteField = /(?:^|[,{[;])\s*["']([A-Za-z_][\w-]*)["']?\s*$/u;
-const typedBlock = /(?<![\w-])type["']?\s*[:=]\s*["']([A-Za-z_][\w-]*)/giu;
+const typedBlock = /type["']?\s*[:=]\s*["']([A-Za-z_][\w-]*)/giu;
 const fieldEscapes = /\\+(?:u([0-9a-f]{4})|x([0-9a-f]{2})|(["':=])|([nrt]))/gi;
 const whitespace = { n: '\n', r: '\r', t: '\t' } as const;
 
@@ -32,8 +32,11 @@ function revealFieldSyntax(source: string) {
 function hasPrivateField(source: string) {
   const ending = incompleteField.exec(source)?.[1];
   if (ending && privateField(ending)) return true;
-  for (const [, name] of source.matchAll(assignment)) if (privateField(name)) return true;
-  for (const [, name] of source.matchAll(typedBlock)) if (privateField(name)) return true;
+  for (const pattern of [assignment, typedBlock]) {
+    for (const match of source.matchAll(pattern)) {
+      if (!/[\w-]/u.test(source.charAt(match.index - 1)) && privateField(match[1])) return true;
+    }
+  }
   return false;
 }
 
