@@ -44,20 +44,27 @@ export interface RequestInspection {
   statistics: ReturnType<typeof contextStatistics>;
   contentRedacted: boolean;
 }
-export function redactInspection<T>(value: T, secrets: readonly string[] = []): T {
-  const candidates = [
+function credentialForms(secrets: readonly string[]) {
+  return [
     ...new Set(
       secrets
         .filter(Boolean)
         .flatMap((key) => [key, JSON.stringify(key).slice(1, -1), encodeURIComponent(key)]),
     ),
   ].sort((a, b) => b.length - a.length);
+}
+function hideKnownCredentials(text: string, candidates: readonly string[]) {
+  for (const key of candidates) text = text.split(key).join('[密钥已隐藏]');
+  return text;
+}
+export function redactKnownCredentials(text: string, secrets: readonly string[]) {
+  return hideKnownCredentials(text, credentialForms(secrets));
+}
+export function redactInspection<T>(value: T, secrets: readonly string[] = []): T {
+  const candidates = credentialForms(secrets);
   function visit(item: unknown): unknown {
-    if (typeof item === 'string') {
-      let safe = item.replace(/\b(?:Bearer|Basic)\s+[^\s"<>]+/gi, '[凭证已隐藏]');
-      for (const key of candidates) safe = safe.split(key).join('[密钥已隐藏]');
-      return safe;
-    }
+    if (typeof item === 'string')
+      return hideKnownCredentials(item.replace(/\b(?:Bearer|Basic)\s+[^\s"<>]+/gi, '[凭证已隐藏]'), candidates);
     if (Array.isArray(item)) return item.map(visit);
     if (item && typeof item === 'object')
       return Object.fromEntries(

@@ -199,22 +199,23 @@ export function diagnosticSampleBudget(sanitize: (value: string) => string | und
 }
 
 type SampleFields = Pick<FailureDiagnostic, 'storyTags' | 'extractedTags' | 'parseTags' | 'worldCommandBlock' | 'toolParse'>;
-function boundSamples<T extends SampleFields>(diagnostic: T, take: ReturnType<typeof diagnosticSampleBudget>, reasoning = true): T {
+function boundSamples<T extends SampleFields>(diagnostic: T, take: ReturnType<typeof diagnosticSampleBudget>, reasoning = true,
+  secrets: readonly string[] = browserCredentials()): T {
   const next = { ...diagnostic };
   for (const field of ['storyTags', 'extractedTags', 'parseTags'] as const) {
     if (next[field]) next[field] = next[field].map(tag => tag.tagSample ? { ...tag,
-      tagSample: reasoning || (!tag.reasoningSample && tag.tag !== 'thinking') ? take(diagnosticSource(tag.tagSample, 'story')) : undefined,
+      tagSample: reasoning || (!tag.reasoningSample && tag.tag !== 'thinking') ? take(diagnosticSource(tag.tagSample, 'story', secrets)) : undefined,
     } : tag);
   }
   const world = next.worldCommandBlock;
   if (world) next.worldCommandBlock = { ...world,
-    contentTail: reasoning || !world.reasoningSample ? take(world.contentTail && diagnosticSource(world.contentTail, 'world'), 200) : undefined,
-    startSample: reasoning || !world.reasoningSample ? take(world.startSample && diagnosticSource(world.startSample, 'world')) : undefined,
-    errorSample: reasoning || !world.reasoningSample ? take(world.errorSample && diagnosticSource(world.errorSample, 'world'), 40) : undefined,
+    contentTail: reasoning || !world.reasoningSample ? take(world.contentTail && diagnosticSource(world.contentTail, 'world', secrets), 200) : undefined,
+    startSample: reasoning || !world.reasoningSample ? take(world.startSample && diagnosticSource(world.startSample, 'world', secrets)) : undefined,
+    errorSample: reasoning || !world.reasoningSample ? take(world.errorSample && diagnosticSource(world.errorSample, 'world', secrets), 40) : undefined,
   };
   const tool = next.toolParse;
   // A malformed argument envelope cannot reliably separate prose from thinking fields.
-  if (tool) next.toolParse = { ...tool, argumentsSample: reasoning ? take(tool.argumentsSample && diagnosticSource(tool.argumentsSample, 'tool')) : undefined };
+  if (tool) next.toolParse = { ...tool, argumentsSample: reasoning ? take(tool.argumentsSample && diagnosticSource(tool.argumentsSample, 'tool', secrets)) : undefined };
   return next;
 }
 type RetryDecision = { action: 'wait'; ms: number; retryIndex: number; max: number; reason: string }
@@ -348,8 +349,8 @@ export function attachFailureDiagnostic(error: unknown, patch: Partial<FailureDi
     && candidate.httpStatus === 200 && candidate.errorInBody === true && responseWaitMs > 120_000
     && bytes !== undefined && bytes < 2048;
   if (suspectedRelayTimeout) candidate.upstreamClass = 'relay_timeout_suspected';
-  const merged = acceptDiagnostic(boundSamples(candidate, diagnosticSampleBudget(value => containsPrivateDump(value) ? undefined
-    : redactInspection(cleanFeedbackText(value), [...browserCredentials(), ...(secrets ?? [])]))));
+  const merged = acceptDiagnostic(boundSamples(candidate, diagnosticSampleBudget(value => value), true,
+    [...browserCredentials(), ...(secrets ?? [])]));
   if (!merged) return;
   if (!keptModel) delete merged.model;
   if (!upstreamCode) delete merged.upstreamCode;
@@ -412,7 +413,7 @@ function classFromMessage(message: string | undefined): (typeof upstreamClasses)
 export function classifyUpstreamPayload(value: unknown, observed: {
   transport: 'json' | 'sse' | 'http'; httpStatus?: number; errorEvent?: boolean; metadataOnly?: boolean;
   requestSentMs?: number; firstByteMs?: number; elapsedMs?: number; bytes?: number;
-}): Partial<FailureDiagnostic> {
+}, secrets: readonly string[] = []): Partial<FailureDiagnostic> {
   let parsed = value;
   if (typeof value === 'string') {
     try { parsed = JSON.parse(value) as unknown; } catch { parsed = undefined; }
@@ -421,7 +422,7 @@ export function classifyUpstreamPayload(value: unknown, observed: {
   // Classification remains available to retry decisions, even when the source
   // would be unsafe to put in the diagnostic or feedback preview.
   const error = responseErrorFields(parsed, { classificationOnly: true });
-  const upstreamError = observed.metadataOnly ? undefined : sanitizeUpstreamError(responseErrorFields(parsed));
+  const upstreamError = observed.metadataOnly ? undefined : sanitizeUpstreamError(responseErrorFields(parsed), secrets);
   const tokens = [error?.code, error?.type, error?.status, data?.code, data?.type].map(tokenOf).filter((item): item is string => Boolean(item));
   let upstreamClass: (typeof upstreamClasses)[number] | undefined;
   let upstreamCode: string | undefined;
@@ -530,7 +531,7 @@ function storyReasoningRanges(text: string): [number, number][] {
 }
 
 function tagFacts(text: string, tag: (typeof tags)[number], required: boolean, previous: { open: number; close: number }, thinkingEnd: number,
-  reasoningRanges: readonly [number, number][]) {
+  reasoningRanges: readonly [number, number][], includeSample: boolean) {
   const open = text.indexOf(`<${tag}>`);
   const close = text.indexOf(`</${tag}>`);
   const nextOpen = open < 0 ? -1 : text.indexOf(`<${tag}>`, open + 1);
@@ -552,18 +553,18 @@ function tagFacts(text: string, tag: (typeof tags)[number], required: boolean, p
       : oneSided || inside ? [start, tag.length + (open >= 0 ? 2 : 3)] : undefined;
   const before = issue ? Math.max(issue[0] >= thinkingEnd ? thinkingEnd : 0, issue[0] - 20) : 0;
   const after = issue ? issue[0] + issue[1] + 20 : 0;
-  const tagSample = issue ? (before ? '…' : '') + text.slice(before, after) + (after < text.length ? '…' : '') : undefined;
+  const tagSample = includeSample && issue ? (before ? '…' : '') + text.slice(before, after) + (after < text.length ? '…' : '') : undefined;
   const reasoningSample = Boolean(issue && reasoningRanges.some(([start, end]) => start < after && end > before));
   return { tag, required, open: open >= 0, close: close >= 0, duplicate, malformed: oneSided || Boolean(spelling), nested: inside, order, at: start, end: close >= 0 ? close : open, tagSample, reasoningSample };
 }
-function scanStoryTagSource(text: string) {
+function scanStoryTagSource(text: string, includeSample = true) {
   const previous = { open: -1, close: -1 };
   // Keep compatibility reasoning separate from adjacent story excerpts.
   const thinkingEnd = /^\s*<think>[\s\S]*?<\/think>/iu.exec(text)?.[0].length ?? 0;
   const reasoningRanges = storyReasoningRanges(text);
   return tags.map(tag => {
     const required = tag === '正文' || tag === '短期记忆';
-    const fact = tagFacts(text, tag, required, previous, thinkingEnd, reasoningRanges);
+    const fact = tagFacts(text, tag, required, previous, thinkingEnd, reasoningRanges, includeSample);
     if (fact.open && fact.close && fact.end >= previous.close) {
       previous.open = fact.at;
       previous.close = fact.end;
@@ -581,7 +582,7 @@ function scanStoryTagSource(text: string) {
 }
 export function scanStoryTags(text: string, secrets: readonly string[] = []) {
   const safe = diagnosticSource(text, 'story', [...browserCredentials(), ...secrets]);
-  const tags = scanStoryTagSource(text);
+  const tags = scanStoryTagSource(text, safe === text);
   if (safe === text) return tags;
   const sanitized = safe === undefined ? [] : scanStoryTagSource(safe);
   return tags.map((facts, index) => {

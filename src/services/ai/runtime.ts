@@ -35,7 +35,7 @@ import type { ComposeInput } from '../../prompts/context';
 import { parseStoryEnvelope, parseVariables } from '../validation/aiOutputs';
 import type { AiConfig, AiStage } from './configuration';
 import type { CredentialVault } from './credentials';
-import { requestSnapshot, secretFor, type RequestSnapshot } from './snapshot';
+import { requestSnapshot, type RequestSnapshot } from './snapshot';
 import { AiClient, interruptedTavernText } from './client';
 import type { RequestOptions } from './client';
 import { variableFailure } from '../validation/variableDiagnostics';
@@ -166,8 +166,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     : hint ? [...composed, {role:'user' as const, content:hint}] : composed;
   const merged = (text: string) => continuation ? mergeContinuation(continuation.partial, text) : text;
   if (options.signal?.aborted) throw new AiError('cancelled');
-  const secrets = config.channels.map(channel => vault.get(channel.id)).filter(Boolean);
-  if (presetSelection && captured.stage === 'story') secrets.push(secretFor(snapshot));
+  const secrets = [...new Set([...diagnosticSecrets(snapshot), ...config.channels.map(channel => vault.get(channel.id)).filter(Boolean)])];
   const responseId = stageResponses.begin({ saveId: captured.state.saveId, turnId: captured.draft?.turnId, stage: captured.stage, storyRevision: captured.draft?.storyRevision, protocol: snapshot.channel.protocol, baseSaveRevision: captured.state.revision,
     draftRevision: captured.draft?.draftRevision, executionRevision: captured.draft?.executionRevision,
     stageRequestRevision: captured.stage === 'story' ? undefined : captured.draft?.stageRequestRevisions[captured.stage],
@@ -325,7 +324,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     const completeTransport = incomplete ? false : finishReason === 'stop' && terminalEvidence === 'done' ? true : undefined;
     try {
       return parseStoryEnvelope(responseText, captured.mode, captured.settings, writing?.source === 'native' ? writing.min : null,
-        completeTransport, captured.state.openingTimePending, normalFinish);
+        completeTransport, captured.state.openingTimePending, normalFinish, secrets);
     }
     catch (error) {
       // Genuine missing tail/body retains the established partial/continuation path.
@@ -456,27 +455,26 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     const extracted = modelText;
     const parsedInput = formalText;
     const reasoningText = responseReasoning ?? (truncated ? undefined : publicReasoning);
-    const requestSecrets = diagnosticSecrets(snapshot);
     attachObservedRequest(failure, {
       preset,
       phase: failurePhase(field, deadline) ?? (step === 'response' && captured.stage === 'story' && !String(field ?? '').startsWith('tavern.') ? 'story_validation' : undefined),
       ...(typeof diagnostics.errorPresent === 'boolean' ? { errorInBody: diagnostics.errorPresent } : {}),
       ...(observedRaw !== undefined ? { contentChars: observedRaw.length } : {}),
       ...(reasoningText !== undefined ? { reasoningChars: reasoningText.length } : {}),
-    }, requestSecrets);
+    }, secrets);
     if (captured.stage === 'story') {
       const patch: Partial<FailureDiagnostic> = {};
-      if (observedRaw !== undefined) patch.storyTags = scanStoryTags(observedRaw, requestSecrets);
+      if (observedRaw !== undefined) patch.storyTags = scanStoryTags(observedRaw, secrets);
       if (extracted !== undefined && extracted !== observedRaw) {
         patch.extractedChars = extracted.length;
-        patch.extractedTags = scanStoryTags(extracted, requestSecrets);
+        patch.extractedTags = scanStoryTags(extracted, secrets);
       }
       if (parsedInput !== undefined && parsedInput !== observedRaw && parsedInput !== extracted) {
         patch.parseInputChars = parsedInput.length;
-        patch.parseTags = scanStoryTags(parsedInput, requestSecrets);
+        patch.parseTags = scanStoryTags(parsedInput, secrets);
       }
-      if (Object.keys(patch).length) attachFailureDiagnostic(failure, patch, requestSecrets);
-      if (reasoningText) attachFailureDiagnostic(failure, { reasoningTags: reasoningTagPresence(reasoningText) }, requestSecrets);
+      if (Object.keys(patch).length) attachFailureDiagnostic(failure, patch, secrets);
+      if (reasoningText) attachFailureDiagnostic(failure, { reasoningTags: reasoningTagPresence(reasoningText) }, secrets);
       const formatting = readFailureDiagnostic(failure);
       if (formatting?.envelope) diagnostics = { ...diagnostics, envelope: formatting.envelope };
       if (formatting?.recovery || formatting?.storyEnvelope || formatting?.removedActionLines !== undefined)

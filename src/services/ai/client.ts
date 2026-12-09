@@ -12,6 +12,7 @@ import { newTrace, type UpstreamTrace } from '../../presets/tavern/upstream';
 import type { Sampling } from '../../presets/package';
 import type { OracleRequestScope } from '../../presets/meowssiah219/cache';
 import { AiError, manualRetryOnly, safeAiError } from './errors';
+import { browserCredentials } from './credentials';
 import { requestInspections } from './inspection';
 import type { InspectionScope } from './inspection';
 import type { RequestSnapshot } from './snapshot';
@@ -221,9 +222,9 @@ async function observeMemorySse(response: Response, protocol: RequestSnapshot['c
   }
 }
 
-function rejectedUpstream(payload: unknown, transport: 'json' | 'sse', httpStatus?: number, errorEvent = false) {
+function rejectedUpstream(payload: unknown, transport: 'json' | 'sse', secrets: readonly string[], httpStatus?: number, errorEvent = false) {
   const failure = new AiError('rejected');
-  attachFailureDiagnostic(failure, classifyUpstreamPayload(payload, { transport, httpStatus, errorEvent }));
+  attachFailureDiagnostic(failure, classifyUpstreamPayload(payload, { transport, httpStatus, errorEvent }, secrets), secrets);
   return failure;
 }
 function ssePayload(data: string) {
@@ -274,6 +275,7 @@ export class AiClient {
   private async response(
     url: string, init: RequestInit, signal: AbortSignal, relay: ReturnType<typeof relayAttempt>, snapshot?: RequestSnapshot,
     observe?: (value: ResponseDiagnostics) => void, presetSampling = false, trace?: UpstreamTrace, confirmed?: ConfirmedTransmission, clock = trace?.clock, onResponse?: (response: Response) => void,
+    secrets: readonly string[] = [],
   ) {
     const markSent = () => {
       if (trace) { trace.calls++; trace.clock.first('sentMs'); }
@@ -324,7 +326,7 @@ export class AiClient {
           if (!signal.aborted) observe?.({ ...responseDiagnostics(error, snapshot.channel.protocol), transport: 'http', httpStatus: status, complete: true });
           const provider = record(record(error).error);
           const note = (failure: AiError): never => {
-            attachFailureDiagnostic(failure, classifyUpstreamPayload(error, { transport: 'json', httpStatus: status }));
+            attachFailureDiagnostic(failure, classifyUpstreamPayload(error, { transport: 'json', httpStatus: status }, secrets), secrets);
             throw failure;
           };
           if (snapshot.channel.protocol === 'openai' && typeof provider.code === 'string' && ['model_not_found', 'InvalidEndpointOrModel.NotFound', 'ModelNotFound'].includes(provider.code))
@@ -369,7 +371,7 @@ export class AiClient {
         Object.keys(failureDetails).length ? failureDetails : undefined,
       );
       const body = quotaBody ?? parsedProvider;
-      if (body !== undefined) attachFailureDiagnostic(failure, classifyUpstreamPayload(body, { transport: 'http', httpStatus: status }));
+      if (body !== undefined) attachFailureDiagnostic(failure, classifyUpstreamPayload(body, { transport: 'http', httpStatus: status }, secrets), secrets);
       else if (status >= 100 && status <= 599) attachFailureDiagnostic(failure, { httpStatus: status, httpError: true });
       throw failure;
     }
@@ -380,6 +382,7 @@ export class AiClient {
     messages: readonly AiMessage[],
     options: RequestOptions = {},
   ): Promise<AiResponse> {
+    const secrets = [...diagnosticSecrets(snapshot), ...browserCredentials()];
     const theater = snapshot.stage === 'theater' || snapshot.stage === 'imagePrompt';
     const prototype = import.meta.env.DEV && options.spresetPrototype && snapshot.stage === 'story';
     const oracle = options.oracleStory && snapshot.stage === 'story';
@@ -453,9 +456,9 @@ export class AiClient {
             wire.presetSamplingInspection !== undefined, trace, options.confirmedTransmission, clock,
             options.onResponseBody && ((response) => {
               void observeResponseBody(response, requestSignal, options.onResponseBody!, options.timeoutSeconds ?? 120,
-                snapshot.channel.protocol, diagnosticSecrets(snapshot))
+                snapshot.channel.protocol, [...secrets, ...browserCredentials()])
                 .catch(() => { /* Inspection cannot affect transport. */ });
-            })).catch(error => {
+            }), secrets).catch(error => {
             if (oracle && !options.confirmedTransmission && !requestSignal.aborted &&
                 (error instanceof TypeError || error instanceof DOMException && error.name === 'NetworkError'))
               throw new AiError('network', undefined, { fieldPath: 'channel.oracle_direct_network' });
@@ -478,7 +481,7 @@ export class AiClient {
           : trace && cleanup && options.tavernType
           ? await sendTavern(snapshot, options.tavernType, [...messages], options.nativeDeliveryReference !== undefined ? undefined : options.presetSampling ?? {}, options.stream === true,
             AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost,
-            options.onLiteraryPreview, options.onUnverifiedTool)
+            options.onLiteraryPreview, options.onUnverifiedTool, secrets)
           : await send(wireRequest(snapshot, insertPlayerWorldbook(messages, playerWorldbook), options.stream === true, options.presetSampling), signal);
         const protocol = trace ? 'openai' : snapshot.channel.protocol;
         clock?.first('headersMs');
@@ -490,7 +493,7 @@ export class AiClient {
         const wholeJson = options.stream === true && /application\/json/i.test(response.headers.get('content-type') ?? '');
         const streaming = trace ? safeMime(response.headers) === 'text/event-stream' : options.stream && !wholeJson;
         if (session) {
-          let delivered = await session.read(response, snapshot, options);
+          let delivered = await session.read(response, snapshot, options, secrets);
           let priorUsage: Usage | undefined;
           while ('continuation' in delivered && delivered.continuation) {
             signal.throwIfAborted();
@@ -502,7 +505,7 @@ export class AiClient {
             signal.throwIfAborted();
             response = await send(next, signal);
             signal.throwIfAborted();
-            delivered = await session.read(response, snapshot, options);
+            delivered = await session.read(response, snapshot, options, secrets);
           }
           if ('continuation' in delivered) throw new AiError('unsupported');
           text = delivered.text;
@@ -531,7 +534,7 @@ export class AiClient {
             throw failure;
           }
           if (!signal.aborted) observe({ ...responseDiagnostics(data, protocol), httpStatus: response.status, complete: true });
-          if (theater && responseDiagnostics(data, protocol).errorPresent) throw rejectedUpstream(record(data), 'json', response.status);
+          if (theater && responseDiagnostics(data, protocol).errorPresent) throw rejectedUpstream(record(data), 'json', secrets, response.status);
           if (theater && theaterResidualTool(data, protocol, false)) throw new AiError('invalid_output');
           if (trace && residualTool(data, false)) throw new AiError('invalid_output', undefined, { fieldPath: 'tavern.unhandled_tool' });
           usage = usageFrom(data, protocol); observedUsage = usage;
@@ -551,7 +554,7 @@ export class AiClient {
             attachFailureDiagnostic(failure, { phase: 'upstream_error', upstreamClass: 'content_filter' });
             throw failure;
           }
-          text = responseText(data, protocol, allowOutputLimit);
+          text = responseText(data, protocol, allowOutputLimit, secrets);
           reasoning = nativeReasoning(data, protocol);
           if (isOpenAiCompatible(protocol)) {
             const split = splitLeadingThink(text);
@@ -578,7 +581,7 @@ export class AiClient {
             onEof: () => { readerEof = true; if (terminal) terminalEvidence = 'eof'; },
             onReadError: () => { readError = true; },
           } : trace ? undefined : { onBytes: receivedBytes })) {
-            if (event.event === 'error') throw rejectedUpstream(ssePayload(event.data), 'sse', response.status, true);
+            if (event.event === 'error') throw rejectedUpstream(ssePayload(event.data), 'sse', secrets, response.status, true);
             if (event.data === '[DONE]' && isOpenAiCompatible(protocol)) {
               terminal = true;
               if (original) terminalEvidence = 'done';
@@ -592,7 +595,7 @@ export class AiClient {
             }
             if (!signal.aborted) observe({ ...responseDiagnostics(data, protocol, true), httpStatus: response.status, complete: false });
             if (data.error || data.type === 'error')
-              throw rejectedUpstream(data, 'sse', response.status);
+              throw rejectedUpstream(data, 'sse', secrets, response.status);
             if (theater && theaterResidualTool(data, protocol, true)) throw new AiError('invalid_output');
             if (trace && residualTool(data, true)) unhandledTool = true;
             const { raw: rawDelta, native } = responseObservationText(data, protocol, true);
@@ -717,7 +720,7 @@ export class AiClient {
           ...(trace ? { bytes: trace.bytes, complete: trace.complete } : { bytes: responseBytes, complete: seen.complete }),
           finishReason: trace?.finish ?? trace?.rawFinish ?? seen.finishReasons?.[0],
           ...(typeof seen.errorPresent === 'boolean' ? { errorInBody: seen.errorPresent } : {}),
-        }, diagnosticSecrets(snapshot));
+        }, secrets);
         return result;
       }, clock, limits);
     } catch (error) {
@@ -775,7 +778,7 @@ export class AiClient {
         finishReason: trace?.finish ?? trace?.rawFinish ?? seen.finishReasons?.[0],
         phase,
         ...(typeof seen.errorPresent === 'boolean' ? { errorInBody: seen.errorPresent } : {}),
-      }, diagnosticSecrets(snapshot));
+      }, secrets);
       try { if (inspectionId) requestInspections.finish(inspectionId, trace ? trace.usage : observedUsage, safeAiError(failure).code); }
       catch { /* 保留原始失败语义。 */ }
       throw failure;
