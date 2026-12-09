@@ -16,12 +16,15 @@ async function readBody(req: IncomingMessage) {
 }
 
 function transportLog() {
+  const reply: (body: Body) => Reply = () => ({
+    body: JSON.stringify({ choices: [{ message: { content: '合成回复' }, finish_reason: 'stop' }] }),
+    contentType: 'application/json',
+  });
   return {
     mode: 'ok' as Mode, failModel: undefined as string | undefined, actions: 0,
     directAttempts: 0, options: [] as number[], relayStatus: [] as number[], forwards: 0, relayPosts: 0,
     posts: [] as { route: 'direct' | 'relay'; model: string; sha256: string; body: string; status: number | 'disconnected' }[],
-    reply: (_body: Body): Reply => ({ body: JSON.stringify({ choices: [{ message: { content: '合成回复' }, finish_reason: 'stop' }] }),
-      contentType: 'application/json' }),
+    reply,
   };
 }
 
@@ -37,7 +40,7 @@ export const test = base.extend<{ network: Network }, { provider: Provider }>({
   launchOptions: [async ({ provider, launchOptions }, use) => {
     await use({ ...launchOptions, args: [...launchOptions.args ?? [], '--no-proxy-server',
       '--ignore-certificate-errors-spki-list=' + provider.pin,
-      `--host-resolver-rules=MAP ${modelHost} 127.0.0.1:${provider.port}, EXCLUDE localhost, MAP * ~NOTFOUND`] });
+      `--host-resolver-rules=MAP ${modelHost} 127.0.0.1:${provider.port}, EXCLUDE localhost, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND`] });
   }, { scope: 'worker' }],
   network: async ({ provider, page, baseURL }, use) => {
     const log = transportLog();
