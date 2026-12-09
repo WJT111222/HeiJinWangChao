@@ -63,6 +63,14 @@ npm run dev
 
 提示词变更的复核及候选生成流程见 [完整提示词请求基线](docs/prompt-request-baseline.md)。
 
+### 主势力共享规则
+
+开发时在 `scripts/prompt-fragments/faction-rule.md` 维护主势力共享规则，使用一行 UTF-8 文本及末尾 LF。运行 `npm run prompts:faction:refresh` 同步企业与资本、民间组织、黑帮势力和官方机构的四份 `prompts/variableGroups/org_*/update.md`。工具定位两句周边规则之间的共享行，并保留各组织的内容与换行。`npm run prompts:faction:check` 只读检查，也随 `npm run check` 和 `npm run prompts:check` 执行。
+
+游戏仍按原 ID 从 `prompts/` 读取成品。提示词管理器也按原 ID 保存和导入玩家覆盖，所以每类组织仍可独立编辑、导出或恢复默认。
+
+有意修改规则时，先同步成品并逐份审查差异，再显式运行 `npm run prompts:refresh` 刷新 manifest 元数据。按来源锁的既有约定记录获批的内容变化，并更新 `src/tests/faction-prompt-baseline.test.ts` 中受影响的字节校验值。按[完整提示词请求基线](docs/prompt-request-baseline.md)的流程捕获到新路径，复核四协议完整请求和缓存前缀后再决定是否更新固定基线。
+
 ## 目录与边界
 
 ```text
