@@ -158,6 +158,19 @@ jobs:
           PROJECT: ${{ inputs.project }}
         run: |
           set -o pipefail
+          if [ "$SPECS" = 'e2e/audit-intermittent-width-control.spec.ts' ]; then
+            npm run test:e2e -- --project=mobile e2e/mobile-archives.spec.ts --grep '900/901 像素切换时设置正文首帧' 2>&1 | tee e2e-output.txt
+            exit
+          fi
+          if [ "$SPECS" = 'e2e/audit-intermittent-stability.spec.ts' ]; then
+            matrix_shard=${{ matrix.shard }}
+            case "$matrix_shard" in
+              1|2) npm run test:e2e -- --workers="$matrix_shard" --repeat-each=10 e2e/memory-summary-safety.spec.ts e2e/mobile-archives.spec.ts --grep '真实请求失败、关闭提示、继续及刷新 http$|原生内层手势、遮罩、Esc 与 settings 跨尺寸编辑保留|900/901 像素切换时设置正文首帧' 2>&1 | tee e2e-output.txt ;;
+              3) npm run test:e2e -- e2e/memory-summary-safety.spec.ts 2>&1 | tee e2e-output.txt ;;
+              4) npm run test:e2e -- e2e/mobile-archives.spec.ts 2>&1 | tee e2e-output.txt ;;
+            esac
+            exit
+          fi
           if [ "$SPECS" = 'e2e/audit-intermittent-diagnostic.spec.ts' ]; then
             python3 scripts/audit-intermittent-probe.py
             git diff --check
