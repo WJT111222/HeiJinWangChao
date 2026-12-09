@@ -646,3 +646,62 @@
 | `git diff --check` 与文件范围 | 通过。总体差分只有八个 E2E 文件及本附录。生产源码、提示词成品、依赖锁、测试配置、迁移及请求基线差分均为空。 |
 
 不可读旧档用例保留零 POST，原始记录、草稿及回执完整。自动结算和文学预设通过模拟模型验证准确请求数。此次使用虚拟存档及 Mock。全量 E2E 的整体状态、剩余不稳定用例和实际中转计费行为仍在后续治理范围内。
+
+## Memory 调度与手机设置间歇性失败调查（2026 年 12 月 9 日）
+
+**Memory 是测试把游标回绕当成停滞，手机设置是入场动画的真实横向裁切。** 最新主线基线为 `856299b2d25b189a3b41e4998a517046ab7f24d7`，包含 #354、#355 和 #356。原全量的 **2163 通过、21 失败、306 跳过**，#356 的定向三轮和该 PR 首轮的手机宽度失败都完整保留。此次执行的是定向范围。 [原全量记录](refactor-final-audit.md#完整桌面与手机浏览器-e2e) · [#356](https://github.com/WJT111222/HeiJinWangChao/pull/356)
+
+### 实际复现
+
+| 环境 | 枚举、通过、失败、跳过 | 本次观察 |
+| --- | --- | --- |
+| `856299b2` 原样，双端、每片 2 worker、15 个完整 spec | 414、365、1、48 | 手机 Memory HTTP 用例在第 134 行仍读到 `{"cursor":1,"npcCursor":""}`；桌面同一身份和手机宽度本轮通过。 [全轮](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48310129663) · [Memory 日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48310129663/job/148324791922) · [产物](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48310129663/artifacts/16288701545) |
+| `8e4e11a6` 观察用提交，1 worker | 32、19、5、8 | 桌面 Memory 8/8，手机 Memory 7/8，手机宽度 4/8。旧业务断言仍执行，探针记录每次读写和原始宽度值。 [单 worker 日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48311015866/job/148327887298) · [产物](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48311015866/artifacts/16288861919) |
+| `8e4e11a6` 观察用提交，2 worker | 32、23、1、8 | 桌面、手机 Memory 分别 8/8，手机宽度 7/8。 [双 worker 日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48311015866/job/148327887161) · [产物](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48311015866/artifacts/16290825635) |
+| `8e4e11a6` 观察用提交，7 个完整相关 spec、2 worker | 126、94、0、32 | 两个原始身份都通过。保留同提交单 worker 与双 worker 的失败记录。 [同轮完整范围](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48311015866) |
+| `eb68be7f` 新首帧测试、旧生产 CSS | 4、0、4、0 | 900/901 边界的首帧固定在真实动画起点，预期 `scrollWidth <= 901`，实测 `906`，`clipped` 列出 `.primary`。 [旧 CSS 对照](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48312716618) · [实际断言](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48312716618/job/148333856282) · [首帧 trace](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48312716618/artifacts/16290056579) |
+
+上述轮次未执行项均为 0。记录以 Playwright 输出和测试身份对账，适用范围沿用既有端别跳过条件。项目锁定 Playwright 1.64.1、Chromium Headless Shell 156.0.8078.4（revision 1248），CI Node `24.22.3`。Cloud 本机的官方浏览器 CDN 返回 403，实际浏览器执行在 GitHub Actions 完成。测试探针仅在隔离 runner 注入，不进入最终文件差分。 [测试配置](../playwright.config.ts)
+
+### 时间线与修复
+
+**Memory。** 单 worker 中第 3 次手机采样显示，React 开发模式第一次挂载在 +0 ms 注册定时器，+1 ms 清除、+6 ms 停止原队列；第二次挂载在 +6 ms 注册新定时器并用于下列全部检查。表中真实相对时间以第一次队列入队为 0，模拟时间列用同一基准。 [原桌面失败](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48203468253/job/147961387698) · [现次手机失效的队列与 POST 记录](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48311015866/job/148327887298)
+
+| 真实时间 | 模拟时间 | 实际事件 |
+| ---: | ---: | --- |
+| +6 ms | +7 ms | 真正工作的队列开始首次自动检查，游标写 1。 |
+| +154 至 +238 ms | +165 ms 写失败记录 | Memory POST 一次，HTTP 503；失败及可能已计费批次写入，首次队列已完成。 |
+| +307、+796 ms | — | 失败弹窗可见，随后由玩家关闭。短期记忆和待处理批次仍在。 |
+| +2896 至 +3038 ms | +2900 ms 写游标 | 发送先正式提交已备好的回合 46，并完成结算唤醒，游标写 2。 |
+| +3406 至 +3777 ms | +3726 ms 写游标 | 新行动依次 POST Story、Variables、World 并正式提交回合 47。第二次结算唤醒写 0，IndexedDB 读取完成后队列收尾。 |
+| +3900 至 +3932 ms | +64905 ms 定时器触发 | 测试推进 61 秒。60 秒定时器真实触发，新自动检查入队，游标写回 1。IndexedDB 读取和队列收尾完成，没有新增 Memory POST。 |
+| +3987 至 +7915 ms | — | 旧测试一直读到回绕后的 1，因比较的是初次失败时的 1 而超时。 |
+
+应用的 `handleSettled` 两次调用 `memory.run(true)`，三类总结以模 3 推进，定时检查真实执行。失败样本中三次检查依次完成，未观察到入队去重吞掉定时检查、定时器未注册或写入失败。测试改为等待两次正式结算和最新队列 Promise 完成，核对定时前 `0`、定时后 `1`，再等实际 IndexedDB 工作收尾。既有自动与付费重试策略未改。测试在自动检查期比较完整正式存档、原先 45 条短期记忆、失败和原批次记录，检查 Memory POST 为 1；刷新仍提示失败，主动重试沿用相同来源 ID 后为 2，后续新批次累计为 3，来源无重叠。 [结算唤醒](../src/ui/game/GameScreen.tsx#L305) · [队列游标](../src/workflows/memorySummaryQueue.ts#L69) · [HTTP 用例](../e2e/memory-summary-safety.spec.ts#L121) · [测试提交](https://github.com/WJT111222/HeiJinWangChao/commit/f11cf2d3)
+
+**手机设置。** 原始触摸拖动、遮罩、焦点、Esc、未保存确认和 390×844 → 901×900 → 392×420 → 1440×900 → 390×844 的操作均保留。失败样本的 `innerWidth/Height` 为 `390×844`，`visualViewport` 为 `390×844`、偏移为零，字体已加载，手机布局已切回，焦点在设置 `dialog`，确认弹窗已关闭。外层对话框宽 390/390，正文宽 390/396，`.settings-content` 自身布局宽 362，真实矩形为 x=34、right=396。父 `.settings-layout` 的右边界为 376。`paper-push` 第 0 ms 的 `translateX(20px)` 溢过正文原有两侧各 14px 的留白，首帧有控件落在裁切区。动画结束时正文 390/390；这解释了为何独立复跑有时通过。900 像素边界控制实验实际检测到主按钮裁切。 [原全量失败](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48203473671/job/147961407845) · [#356 再现](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48290139052/job/148255159385) · [实际矩形、样式、ResizeObserver 与截图](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48311015866/job/148327887161)
+
+移动设置入场的横向位移改为与正文留白共享 14px。原淡入方向、时长、最终布局、滚动归属和裁切规则保留，其他档案仍用原 20px 位移。新增边界用例真实切换 901→900→901，在 `animationstart` 对实际 CSS 动画起点取样，保留 `scrollWidth <= clientWidth + 1` 并验证表单控件不越界、名称可继续编辑、正式存档及草稿一致、模型 POST 为 0。原用例的 `archiveFits` 不变。 [首帧回归](../e2e/mobile-archives.spec.ts#L150) · [CSS](../src/ui/mobile-archives.css#L65) · [生产修复](https://github.com/WJT111222/HeiJinWangChao/commit/e71254a3)
+
+### 修复后稳定性验收
+
+完整定向和独立抽样对应同一测试与生产源码 `dfcd835feb7f0fff3827a1c6e15e2796838ee245`。随后 `9b3d3cc62ec6e4fd91d842c259024f27f5cc92bc` 移除 CI 专用临时工具，两个 spec、生产样式、锁文件和 Playwright 配置逐字节相同。 [测试提交 CI](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48313260298)
+
+| 独立抽样 | Memory HTTP 桌面 | Memory HTTP 手机 | 手机原跨尺寸路径 | 900/901 首帧 | 跳过 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [1 worker](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48313260298/job/148335772841) | 10/10 | 10/10 | 10/10 | 10/10 | 20 项桌面预期跳过 |
+| [2 worker](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48313260298/job/148335772946) | 10/10 | 10/10 | 10/10 | 10/10 | 20 项桌面预期跳过 |
+
+四个适用身份均完成 20 次独立零重试验证。首帧仍逐项检查宽度原限制及裁切列表为空。完整 Memory 和手机档案 spec 也在独立抽样的另外两个双 worker 作业中执行。 [24 通过](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48313260298/job/148335772813) · [22 通过](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48313260298/job/148335772837)
+
+| 完整相关 spec 轮次 | 枚举 | 通过 | 失败 | 跳过 | 未执行 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [第 1 轮](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48313267226) | 482 | 424 | 0 | 58 | 0 |
+| [第 2 轮](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48313275315) | 482 | 424 | 0 | 58 | 0 |
+| [第 3 轮](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48313281230) | 482 | 424 | 0 | 58 | 0 |
+
+每轮含 22 个文件的 482 项，包含四个完整 Memory 文件、额外的 Memory 调度设置、档案移动布局、设置分区与可读性、保存关闭和跨标签同步、#356 的全部八个 spec、自动重试、匿名反馈及工作流诊断，以及两条请求授权回归。分片均使用项目默认 2 worker，保留零重试与既有超时和跳过配置。
+
+Node 24 `npm run check` 的 312 文件、7205 项，以及 ESLint、提示词预算、来源和同步、命令目录、TypeScript 与生产构建均通过。`npm run prompts:check` 134 项通过，单独的 Memory、撤回批次、上游重试、诊断和反馈单测 381 项通过。双端核心 78 项通过，0 失败、0 跳过，实际检出 PR 合并候选 `bc89bf445ab8bb100c71e9278ba43dbf56ff804c`，其 Git tree 与 `9b3d3cc62ec6e4fd91d842c259024f27f5cc92bc` 相同。`git diff --check` 通过。 [工程 CI](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48313747582/job/148337484999) · [双端核心](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48313747582/job/148337485293)
+
+最终改动范围为移动设置 CSS、两份对应浏览器 spec 和本补记。存档格式、正式请求路径、提示词成品和基线保持原值。验收使用虚拟存档和 Mock 请求。历史数据库和 WebKit 升级未重跑，生产存储路径无变化。全量浏览器收官和独立的自动中转重复计费验证仍待后续。

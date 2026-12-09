@@ -16,7 +16,7 @@
  .mobile-archive .modal-heading .eyebrow {color:var(--neg, #a3412e)}
  .mobile-archive .modal-heading h2 {color:var(--head, #1f1b17)}
  .mobile-archive .modal-heading>button {color:var(--muted);background:#2a26220d}
- .app-shell dialog.modal.mobile-sheet.mobile-archive>.modal-body {display:block;overflow-y:auto;overflow-x:clip;padding:0 14px calc(env(safe-area-inset-bottom,0px) + 18px);scrollbar-gutter:auto;scroll-padding-top:64px;position:relative}
+ .app-shell dialog.modal.mobile-sheet.mobile-archive>.modal-body {--archive-body-gutter:14px;display:block;overflow-y:auto;overflow-x:clip;padding:0 var(--archive-body-gutter) calc(env(safe-area-inset-bottom,0px) + 18px);scrollbar-gutter:auto;scroll-padding-top:64px;position:relative}
  .mobile-archive :is(h3,h4,h5) {color:var(--head, #1f1b17);line-height:1.5;overflow-wrap:anywhere}
  .mobile-archive :is(h3,h4) {font-family:var(--font-title)}
  .mobile-archive h3 {font-size:1.2rem;margin:.8rem 0}
@@ -63,7 +63,9 @@
  .mobile-archive .npc-detail-title {display:flex;align-items:center;justify-content:space-between;gap:.5rem}
  .mobile-archive .npc-detail-title .avatar {display:inline-grid;margin-right:.5rem}
  .mobile-archive :is(.settings-content,.npc-detail>div,.organization-detail>header,.event-file) {animation:paper-push .25s var(--ease)}
- @keyframes paper-push {from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}
+ /* Keep the moving settings controls inside the archive body at every frame. */
+ .settings-mobile-paper .settings-content {--paper-push-offset:var(--archive-body-gutter)}
+ @keyframes paper-push {from{opacity:0;transform:translateX(var(--paper-push-offset,20px))}to{opacity:1;transform:none}}
  .mobile-archive .npc-section {scroll-margin-top:65px;margin:1rem 0;border-top:1px solid var(--line)}
  .mobile-archive .organization-detail section {scroll-margin-top:65px}
  .mobile-archive .npc-section[aria-label="香闺秘档"] {border:1px solid #A3412E33;border-radius:12px;padding:.8rem;background:#A3412E08}
