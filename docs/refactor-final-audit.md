@@ -367,3 +367,51 @@
 4. 后续功能评审把存档事务、回合写入与撤回、工作流授权、响应只读观察、诊断发布和提示词完整请求作为独立契约。新增自定义世界变量时先厘清数据所有者、迁移和命令授权，再讨论入口的进一步拆分。 [存档仓库](../src/services/storage/saveRepository.ts) · [完整请求基线](prompt-request-baseline.md)
 
 本 PR 的提交范围为审计报告及证据文档。本轮未修改生产源码、提示词、基线、测试配置、断言、版本或发布记录。历史运行、自本轮 SHA 实际执行和静态风险的证据均按原出处保留，报告等待负责人复审。
+
+## 历史存档跨浏览器补充验收（2026 年 12 月 9 日）
+
+原审计固定在 `70bae25d13ce60efec0bb50e11fb95c033a79fe4`，本地锁定浏览器下载遇到 HTTP `403 Domain forbidden`，因此上文仍保留 Chromium 48 次、WebKit 48 次未执行的记录。本次最新 `main` 为合并 #354 的 `147ba88917a35a3f84dbb0eb2b77c4bd7f996067`。两个基线之间只有审计文档变化。补充 PR 的范围为历史升级工作流和本段记录，生产源码、存档格式、测试与夹具、依赖锁和提示词请求基线的差分均为空。 [原审计基线](https://github.com/WJT111222/HeiJinWangChao/commit/70bae25d13ce60efec0bb50e11fb95c033a79fe4) · [本次基线](https://github.com/WJT111222/HeiJinWangChao/commit/147ba88917a35a3f84dbb0eb2b77c4bd7f996067) · [#355](https://github.com/WJT111222/HeiJinWangChao/pull/355)
+
+### 生产构建与历史矩阵实跑
+
+GitHub Actions 手动运行使用工作流提交 `67c87579880167133d98452c4a3eaa98e49ce5a3`。两端日志的 `Checkout SHA` 均为被测 `main` 提交 `147ba88917a35a3f84dbb0eb2b77c4bd7f996067`。两端使用 Node `24.22.3`，由 `npm ci` 安装 Playwright `1.64.1`，运行官方锁定浏览器安装命令。每端均用 `npm run build` 构建，并以生产 `dist` 预览服务运行原测试。 [手动验收运行](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48215724356) · [历史浏览器配置](../scripts/browser/playwright.config.ts)
+
+| 浏览器与锁定版本 | 生产构建 | 完整专项 | 五轮验证 | 通过 | 失败 | 跳过 | 未执行 | 作业 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Chromium `156.0.8078.4`，revision `1248` | 通过 | 28/28 | 20/20 | 48 | 0 | 0 | 0 | [日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48215724356/job/148002902500) |
+| WebKit `27.2`，revision `2370` | 通过 | 28/28 | 20/20 | 48 | 0 | 0 | 0 | [日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48215724356/job/148002902264) |
+| 合计 | 两端通过 | 56/56 | 40/40 | **96** | **0** | **0** | **0** | [实际运行](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48215724356) |
+
+本轮安装、构建、浏览器启动和业务测试均成功。没有失败日志或失败专用产物，原工作流仅在失败时上传 `test-results/`。#355 的原 PR 路径触发也在合并候选 `d9e7680359e1892f507c5a993d0de3dbccfed257` 实跑通过两端各 28 项和 20 次复验。该次运行单独验证原触发入口。 [PR 原触发运行](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48215811674)
+
+本轮名单实际枚举 56 项完整专项和 40 项重复验证。每端完整专项包括生产首页及世界书各一个首次打开、22 个历史数据库夹具、未知旧纸条、升级诊断、两个异步迁移失败回滚。五轮各选两个首次打开、`saves-3a89994f (V4)` 和未知旧纸条，共四个身份各执行五次。V4 是该夹具的 IndexedDB 版本，夹具的游戏存档内容版本为 V9。当前存档库为 IndexedDB V13，当前游戏存档内容为 V14。 [历史用例与断言](../e2e/storage-upgrade.browser.ts) · [数据库版本](../src/services/storage/saveRepository.ts#L70) · [内容版本](../src/domain/state.ts#L44)
+
+### 原始记录与覆盖边界
+
+- 历史浏览器矩阵按真实 IndexedDB 主键核对合成的旧存档及草稿，保留旧于 V10 的原记录，验证旧纸条及小剧场索引回填、世界书和图片设置、失败回滚。测试中原始存档与草稿内容符合原样保留断言，预期的结构升级和回填单独检查。使用独立浏览器上下文和虚拟夹具，没有接触玩家数据库。 [原始记录](../e2e/storage-upgrade.browser.ts#L85) · [升级诊断与回滚](../e2e/storage-upgrade.browser.ts#L149)
+- 历史浏览器存档夹具的内容为 V2、V6、V9、V10、V11。V10–V13 旧档读入 V14 后的生日、比较与撤回逻辑另由生日专项验证。历史夹具的回执仓库为空，现有存档单测另外覆盖非空回执、实例身份、备份冲突及原始数据保护。 [历史夹具](../src/tests/fixtures/storage-history.json) · [生日迁移](../src/tests/people-and-location-writes.test.ts#L74) · [历史回合比较与撤回](../src/tests/turn-comparison.test.ts#L87) · [存档覆盖与实例身份](../src/tests/save-backup.test.ts#L230)
+- 历史浏览器测试操作首页、设置和 IndexedDB，未进入模型生成流程，也未配置模型凭据。原测试没有逐请求计数，本轮没有该项网络观测证据。双端核心的模型路径沿用既有 Mock。
+
+### 工程回归与手动入口
+
+本地 Node 为 `24.19.0`。本地检查使用仅增加验收工作流的 `67c87579`，PR 第一次工程和核心作业使用合并候选 `d9e7680359e1892f507c5a993d0de3dbccfed257`，两棵树相同。历史生产矩阵依上文实际检出的 `147ba889` 统计。
+
+| 检查 | 实际结果 |
+| --- | --- |
+| `npm run check` | 312 个文件、7205 项通过，0 失败、0 跳过。本地及 PR 工程作业通过 ESLint、TypeScript 和生产构建。 [工程日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48215811634/job/148003204875) |
+| `npm run prompts:check` | 6 个文件、134 项通过，0 失败、0 跳过。 [提示词专项日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48215811256/job/148003202282) |
+| 既有存档和生日单测 | 存档专项 12 个文件、262 项通过，生日及回合比较 2 个文件、37 项通过，均无失败或跳过。 |
+| 双端核心 Chromium | 78/78 通过，桌面、手机各 39 项，0 失败、0 跳过。Chromium revision `1248`。 [作业日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48215811634/job/148003204664) |
+| `git diff --check` | 通过。 |
+
+双端核心中的损坏存档用例同时通过原始导出和收藏保护断言。用标准备份恢复后，历史元数据及二进制内容保持原值，模拟请求调用和浏览器 POST 均为零。 [原始数据保护与备份恢复](../e2e/history-saves.spec.ts#L104)
+
+历史升级工作流保留原 PR 路径触发及 `contents: read`，测试失败仍令作业失败，原失败产物规则保留。使用 `--ref` 选择包含手动入口的工作流分支，留空 `commit` 时两个作业都使用触发时的 GitHub 事件 SHA。要验收其他提交，可指定同仓库完整 SHA，两端同时固定到该提交。目标分支还没有手动入口时，可在已有入口的分支触发，并传入目标分支的完整提交 SHA。查看证据时，以每个作业输出的 `Checkout SHA` 为准。入口合并后，可按以下形式运行。 [历史升级工作流](../.github/workflows/storage-upgrade-verification.yml)
+
+```sh
+gh workflow run storage-upgrade-verification.yml --ref main
+gh workflow run storage-upgrade-verification.yml --ref main \
+  -f commit=147ba88917a35a3f84dbb0eb2b77c4bd7f996067
+```
+
+**原历史升级专项的验收缺口已补齐。** 两个浏览器的全部 56 个适用测试和 40 次重复验证在实际指定提交上通过。上文列出的历史覆盖边界仍适用，原收官报告的其他全量浏览器结果及后续治理事项保留原结论。
