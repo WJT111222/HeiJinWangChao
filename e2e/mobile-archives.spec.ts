@@ -147,6 +147,64 @@ test('原生内层手势、遮罩、Esc 与 settings 跨尺寸编辑保留',asyn
  const settings=await openPaperSettings(page);await settings.getByRole('button',{name:'渠道与密钥',exact:true}).click();await settings.getByRole('button',{name:'＋ 添加渠道',exact:true}).click();await settings.getByRole('textbox',{name:'渠道名称',exact:true}).fill('跨尺寸编辑保留');await page.setViewportSize({width:901,height:900});await expect(settings.getByRole('textbox',{name:'渠道名称',exact:true})).toHaveValue('跨尺寸编辑保留');await page.setViewportSize({width:392,height:420});await expect(settings.getByRole('textbox',{name:'渠道名称',exact:true})).toHaveValue('跨尺寸编辑保留');await settings.getByRole('button',{name:'关闭资料界面',exact:true}).click();const confirm=page.getByRole('dialog',{name:'AI 配置尚未保存',exact:true});await expect(confirm).toBeVisible();await page.setViewportSize({width:1440,height:900});await expect(confirm).toBeVisible();await page.setViewportSize({width:390,height:844});await page.keyboard.press('Escape');await expect(confirm).toHaveCount(0);await expect(settings).toBeVisible();await expect(settings.getByRole('textbox',{name:'渠道名称',exact:true})).toHaveValue('跨尺寸编辑保留');await archiveFits(page);expect(await storedArchives(page)).toEqual(before);verify();
 });
 
+test('900/901 像素切换时设置正文首帧不裁切渠道表单', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 901, height: 900 });
+  await seedMobileArchives(page);
+  const storedBefore = await storedArchives(page), verify = await readonly(page);
+  const settings = await openPaperSettings(page);
+  await expect(settings).toHaveClass(/\bsettings-paper\b/);
+  await settings.getByRole('button', { name: '渠道与密钥', exact: true }).click();
+  await settings.getByRole('button', { name: '＋ 添加渠道', exact: true }).click();
+  const name = settings.getByRole('textbox', { name: '渠道名称', exact: true });
+  await name.fill('900 像素边界编辑');
+
+  const sampleKey = 'e2eSettingsEntryWidth';
+  await page.evaluate(key => {
+    function sample(event: AnimationEvent) {
+      const content = event.target;
+      if (event.animationName !== 'paper-push' || !(content instanceof HTMLElement) ||
+        !content.matches('.settings-mobile-paper .settings-content')) return;
+      const body = content.closest('.modal-body')!;
+      const animation = content.getAnimations().find(value =>
+        value instanceof CSSAnimation && value.animationName === event.animationName);
+      if (!animation) return;
+      document.removeEventListener('animationstart', sample, true);
+      const time = animation.currentTime;
+      // Sample the actual CSS animation at its widest frame, even on a busy worker.
+      animation.currentTime = 0;
+      const { left, right } = body.getBoundingClientRect();
+      const controls = [...content.querySelectorAll('button, input, select, textarea')]
+        .filter(control => control.getClientRects().length && getComputedStyle(control).visibility === 'visible');
+      const clipped = controls.filter(control => {
+        const bounds = control.getBoundingClientRect();
+        return bounds.left < left - 1 || bounds.right > right + 1;
+      }).map(control => control.getAttribute('aria-label') || control.className || control.tagName);
+      Reflect.set(window, key, { viewport: innerWidth, clientWidth: body.clientWidth, scrollWidth: body.scrollWidth, clipped });
+      animation.currentTime = time;
+    }
+    document.addEventListener('animationstart', sample, true);
+  }, sampleKey);
+
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect(settings).toHaveClass(/\bsettings-mobile-paper\b/);
+  await expect(name).toHaveValue('900 像素边界编辑');
+  const sample = () => page.evaluate(key => Reflect.get(window, key) as
+    { viewport: number; clientWidth: number; scrollWidth: number; clipped: string[] } | undefined, sampleKey);
+  await expect.poll(sample).toMatchObject({ viewport: 900 });
+  const firstFrame = (await sample())!;
+  expect(firstFrame.scrollWidth, JSON.stringify(firstFrame)).toBeLessThanOrEqual(firstFrame.clientWidth + 1);
+  expect(firstFrame.clipped).toEqual([]);
+  await name.fill('手机端继续编辑');
+  await expect(settings.getByRole('button', { name: '保存 AI 配置', exact: true })).toBeVisible();
+  await archiveFits(page);
+  await page.setViewportSize({ width: 901, height: 900 });
+  await expect(settings).toHaveClass(/\bsettings-paper\b/);
+  await expect(name).toHaveValue('手机端继续编辑');
+  expect(await storedArchives(page)).toEqual(storedBefore);
+  verify();
+});
+
 test('世界家族并行、退役成果、计划、历史及参与者地点真实 ID 导航',async({page})=>{
  await page.setViewportSize({width:390,height:844});await seedMobileArchives(page);const before=await storedArchives(page),verify=await readonly(page);let paper=await openArchive(page,'世界事件');await paper.getByRole('button',{name:'查看主事件：临江旧城档案修复工程',exact:true}).click();const running=paper.getByRole('region',{name:'正在进行的阶段',exact:true});await expect(running.getByRole('button')).toHaveCount(3);await expect(paper).toContainText('（预计）');await paper.getByRole('button',{name:/已退役的纸本修复阶段/}).click();const stage=paper.getByRole('article',{name:'阶段档案',exact:true});await expect(stage).toContainText('退役保留档案');for(const text of ['已核实事实','转述（未核实）','推测'])await expect(stage).toContainText(text);await stage.getByText('阅读完整阶段经过',{exact:true}).click();await expect(stage).toContainText('完整阶段经过终点');await shot(page,'世界退役阶段-390x844');
  await stage.getByRole('button',{name:'陆澄',exact:true}).click();await expect(page.getByRole('dialog',{name:'NPC',exact:true}).getByRole('heading',{name:'陆澄',exact:true})).toBeVisible();await page.keyboard.press('Escape');paper=await openArchive(page,'世界事件');await paper.getByRole('button',{name:'查看主事件：临江旧城档案修复工程',exact:true}).click();await paper.getByRole('article',{name:'事件档案',exact:true}).getByRole('button',{name:'街角阅览室',exact:true}).click();await expect(page.getByRole('dialog',{name:'地图',exact:true}).getByRole('heading',{name:'街角阅览室',exact:true})).toBeVisible();await page.keyboard.press('Escape');
