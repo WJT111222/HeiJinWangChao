@@ -2,6 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from './helpers/test';
 import { openLibrary } from './helpers/home';
 
+// Save document version introduced by #324 (src/domain/state.ts), independently of the IndexedDB version.
+const currentSaveContentVersion = 14;
+
 for (const version of [6, 7, 8, 9]) test(`V${version}旧档重置：列表拒绝、下载原文保留、旧备份不能覆盖当前存档，五仓库不变`, async ({ page }, info) => {
   let posts = 0;
   await page.route('**/*', async route => {
@@ -48,9 +51,9 @@ for (const version of [6, 7, 8, 9]) test(`V${version}旧档重置：列表拒绝
   const pending = page.waitForEvent('download'); await actions.getByRole('button', { name: '导出原始数据', exact: true }).click();
   const download = await pending, path = await download.path(); if (!path) throw Error('missing download');
   const raw = JSON.parse(await readFile(path, 'utf8'));
-  expect(raw.records.saves[0].value).toEqual(original.legacy);
-  expect(raw.records.drafts[0].value).toEqual(original.draft);
-  expect(raw.records.turnReceipts[0].value).toEqual(original.receipt);
+  expect(raw.records.saves).toEqual([{ key: 'legacy', value: original.legacy }]);
+  expect(raw.records.drafts).toEqual([{ key: 'legacy', value: original.draft }]);
+  expect(raw.records.turnReceipts).toEqual([{ key: ['legacy', 'old-turn'], value: original.receipt }]);
   const refused = await page.evaluate(async version => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/services/storage/backup.ts'];
     const [{ SaveRepository }, { parseBackup }] = await Promise.all(paths.map(path => import(path)));
@@ -66,11 +69,11 @@ for (const version of [6, 7, 8, 9]) test(`V${version}旧档重置：列表拒绝
       }
       try { await repo.compareBackup(old); } catch { compareRejected = true; }
       try { await repo.importBackup(old, confirmation, { overwrite: true }); } catch { importRejected = true; }
-      return { parsed: parsed.entries[0], compareRejected, importRejected, loadCode, loadMessage, version: (await repo.load('current')).schemaVersion };
+      return { parsed: parsed.entries[0], compareRejected, importRejected, loadCode, loadMessage, schemaVersion: (await repo.load('current')).schemaVersion };
     } finally { repo.close(); }
   }, version);
-  expect(refused).toMatchObject({ parsed: { ok: false, code: 'UNSUPPORTED_VERSION' }, compareRejected: true, importRejected: true, loadCode: 'UNSUPPORTED_VERSION', version: 11 });
-  expect(refused.loadMessage).toContain('仅支持 V10、V11 存档');
+  expect(refused).toMatchObject({ parsed: { ok: false, code: 'UNSUPPORTED_VERSION' }, compareRejected: true, importRejected: true, loadCode: 'UNSUPPORTED_VERSION', schemaVersion: currentSaveContentVersion });
+  expect(refused.loadMessage).toBe('当前版本仅支持 V10 至 V14 存档，原始数据已保留');
   expect(await snapshot()).toEqual(before); expect(posts).toBe(0);
   await card.scrollIntoViewIfNeeded();
   await info.attach(`${info.project.name}-v${version}-raw-kept`, { body: await page.screenshot(), contentType: 'image/png' });
