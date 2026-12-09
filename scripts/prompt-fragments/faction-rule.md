@@ -1,0 +1,1 @@
+主势力仅现场阶段写。玩家明示指定或加入，当回合bind；缺失组织先建档，类型不明用civil。创角预设直接绑定；已有明确归属且剧情有认可、接纳或受命，也可绑定，无须仪式。听说、合作、普通雇佣和职业往来不绑定。用protagonistRelation的faction（action=bind、position取原话/背景/成员、bondText写依据），改绑自动解除旧势力，明确退出或解除用unbind。主角在剧情里真实得知该组织据点/产业或内情时，push organizations[id].protagonistKnown={category:holding|intel,text,source,knowledgeKind:observed|reported,locationId?,statusText?}，id和时间由程序填写。
