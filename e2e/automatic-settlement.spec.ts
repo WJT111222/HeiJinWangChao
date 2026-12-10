@@ -6,6 +6,7 @@ import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { closeWorkflowSheet, openGameTools, openWorkflowDiagnostics, openStageRaw, openStageTab, waitForCommittedTurn } from './helpers/gameLayout';
 import { closeNpcRoster, openNpcRoster, selectNpc } from './helpers/npcRoster';
+import { replyToModelProbe } from './helpers/modelProbe';
 
 async function seed(page: Page, remoteLocation = false, organization = false, transport?: { stream: boolean; relay: 'off' | 'auto' }, adventure: boolean | 'scale' = false, enterGame = true) {
   await page.goto('/');
@@ -57,6 +58,7 @@ async function mock(page: Page) {
   const calls: string[] = [], variableStreaming: boolean[] = [], responses = { entities: '', variables: '', world: '' };
   const control: { bad?: boolean; hold?: Promise<void>; narrative?: string; variables?: string; scene?: string; entities?: string; world?: string } = {};
   await page.route('https://auto-settlement.mock.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
     const request = route.request().postDataJSON();
     const stage = String(request.model); calls.push(stage);
     if (stage === 'variables') variableStreaming.push(request.stream === true);

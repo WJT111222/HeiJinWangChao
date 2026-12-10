@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import type { Server, ServerResponse } from 'node:http';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 import { expect, test } from './helpers/test';
+import { replyToModelProbe } from './helpers/modelProbe';
 import type { Page } from '@playwright/test';
 
 // 正文被截断：保留已写部分（刷新后仍在），玩家点「续写正文」从断点接着写，拼接去重后照常结算；也可按「发送」放弃并重新生成。
@@ -46,6 +47,7 @@ async function mock(page: Page, replies?: Reply[]) {
   const requests: Message[][] = [];
   let truncated = false;
   await page.route('https://continuation.mock.invalid/**', async (route) => {
+    if (await replyToModelProbe(route)) return;
     const body = route.request().postDataJSON(), stage = String(body.model);
     if (stage !== 'story') {
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: stage === 'variables' ? variables : world }, finish_reason: 'stop' }] }) }).catch(() => undefined);

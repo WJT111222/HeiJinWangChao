@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
+import { replyToModelProbe } from './helpers/modelProbe';
 
 const store = 'heijin.prompt-overrides.v1';
 const id = 'identity.fusheng';
@@ -102,6 +103,7 @@ test('首页模块库编辑常驻规则、保留空覆盖、合并导入未知�
 test('存档直接组装，编辑静态来源立即刷新且实际出站保持同序', { tag: '@core' }, async ({ page, context }, info) => {
   const calls: {role:string; content:string}[][] = [];
   await context.route('https://manager-v2.mock.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
     calls.push(route.request().postDataJSON().messages);
     await route.fulfill({ json: { choices: [{ message: { content: story }, finish_reason: 'stop' }] } });
   });

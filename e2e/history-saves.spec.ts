@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { settingsTextContrast } from './helpers/settingsContrast';
+import { replyToModelProbe } from './helpers/modelProbe';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 
@@ -57,6 +58,7 @@ async function open(page: Page) {
 async function mock(page: Page) {
   const calls: string[] = [], control = { failStory: false };
   await page.route('https://history.mock.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
     const stage = String(route.request().postDataJSON().model); calls.push(stage);
     const state = (await read(page)).state;
     const text = stage === 'story' ? control.failStory ? '<正文>不完整' : '<thinking>继续当前选择。</thinking><正文>【旁白】主角来到公园，沿着小路慢慢散步。</正文><短期记忆>在公园散步。</短期记忆><变量规划>[]</变量规划>'

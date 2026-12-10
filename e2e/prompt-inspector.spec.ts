@@ -3,6 +3,7 @@ import { openWorldArchive } from './helpers/gameLayout';
 import { openLibrary, openStoredSave } from './helpers/home';
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from './helpers/test';
+import { replyToModelProbe } from './helpers/modelProbe';
 import type { Page } from '@playwright/test';
 import manifest from '../prompts/manifest.json' with { type: 'json' };
 
@@ -305,6 +306,7 @@ test('已发送阶段快照保留原请求数据与真实 usage，默认隐藏�
   await page.reload();
   let transmitted = '';
   await page.route('https://inspector.mock.invalid/**', async (route) => {
+    if (await replyToModelProbe(route)) return;
     transmitted = route.request().postData() ?? '';
     await route.fulfill({
       json: {

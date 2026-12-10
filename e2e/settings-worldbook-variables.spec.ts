@@ -1,6 +1,7 @@
 import { expect, test } from './helpers/test';
 import { openGameTools, openSettings } from './helpers/gameLayout';
 import { seedSummary, summaryState } from './helpers/memorySummary';
+import { replyToModelProbe } from './helpers/modelProbe';
 import type { AiMessage } from '../src/services/ai/protocols';
 
 const action = '我去水塔跟晚晴会合。';
@@ -13,8 +14,9 @@ const book = { name: '水塔值班档案', entries: {
 test('世界书与变量设置保护未保存修改，保存后同时进入下一次正文请求', async ({ page, isMobile }, info) => {
   test.setTimeout(60_000);
   const sent: { model: string; messages: AiMessage[] }[] = [];
-  await page.route('**/*', route => {
+  await page.route('**/*', async route => {
     const url = new URL(route.request().url());
+    if (url.hostname === 'summary.mock.invalid' && await replyToModelProbe(route)) return;
     if (url.hostname === 'summary.mock.invalid' && route.request().method() === 'POST') {
       sent.push(route.request().postDataJSON());
       return route.fulfill({ json: { choices: [{ message: {

@@ -3,6 +3,7 @@ import { GameTimeSchema } from '../src/domain/common';
 import { VariableStateProjectionSchema } from '../src/tests/fixtures/variableState';
 import { variableReply } from '../src/tests/fixtures/variableReply';
 import { closeWorkflowSheet, openGameTools } from './helpers/gameLayout';
+import { replyToModelProbe } from './helpers/modelProbe';
 import { expect, test } from './helpers/test';
 import type { Page, TestInfo } from '@playwright/test';
 import { GameStateSchema, StorySchema } from '../src/domain/state';
@@ -79,6 +80,7 @@ async function mock(page: Page, preset1124 = false) {
   const stories: { number: number; action: string; context: string }[] = [],
     calls: string[] = [];
   await page.context().route('https://loop.mock.invalid/**', async (route) => {
+    if (await replyToModelProbe(route)) return;
     const body: unknown = route.request().postDataJSON(),
       stage = string(record(body).model),
       ctx = contextFrom(body);

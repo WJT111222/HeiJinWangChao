@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './helpers/test';
 import { variableReply } from '../src/tests/fixtures/variableReply';
 import { closeWorkflowSheet, openWorkflowDiagnostics, openSettings } from './helpers/gameLayout';
+import { replyToModelProbe } from './helpers/modelProbe';
 
 async function seedChat(page: Page, mode: 'day' | 'night', withTopics=false, withSettlement=false, timeoutSeconds=120) {
   await page.goto('/');
@@ -109,6 +110,7 @@ for (const mode of ['day', 'night'] as const) {
       releaseCancelled = resolve;
     });
     await context.route('https://phone-fixture.invalid/**', async (route) => {
+      if (await replyToModelProbe(route)) return;
       const data = route.request().postDataJSON();
       requests.push(data);
       if (data.model === 'phone-fixture') {
@@ -232,7 +234,8 @@ for (const mode of ['day', 'night'] as const) {
   });
   test('变量管理保存后刷新保留' + (mode === 'day' ? '待输入' : '已冻结') + '的私聊', async ({ page, context }) => {
     await seedChat(page, mode);
-    await context.route('https://phone-fixture.invalid/**', route => {
+    await context.route('https://phone-fixture.invalid/**', async route => {
+      if (await replyToModelProbe(route)) return;
       if (route.request().postDataJSON().model !== 'phone-fixture')
         return route.fulfill({ status: 401, json: { error: { message: 'fixture stops Story' } } });
       return route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: {
@@ -661,6 +664,7 @@ test('小黑书错误日志保留连续失败原文，重试成功后主回合�
   const calls: string[] = [];
   let books = 0;
   await context.route('https://phone-fixture.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
     const payload = route.request().postDataJSON();
     calls.push(payload.model);
     if (payload.model !== 'book-model-fixture') {
