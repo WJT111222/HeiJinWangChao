@@ -75,6 +75,26 @@ async function setup(page: Page, theme: string) {
   return () => expect(posts).toBe(0);
 }
 
+async function openHistory(page: Page, isMobile: boolean) {
+  await page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open();
+    try { await repo.history.create('save-a', '布局验收'); } finally { repo.close(); }
+  });
+  await page.goto('/');
+  if (!isMobile) await button(page, '存档馆').click();
+  await button(page, '历史存档').click();
+  // The loading placeholder also has this name and a seal, but it unmounts.
+  return page.getByRole('dialog', { name: '历史存档' }).and(page.locator('.history-saves'));
+}
+
+async function readHistory(dialog: Locator) {
+  await button(dialog, '手动收藏').click();
+  await dialog.getByRole('button', { name: /预览第/ }).click();
+  const reading = dialog.getByRole('region', { name: '只读历史世界' });
+  return { reading, nav: reading.getByRole('navigation', { name: '历史阅读内容' }) };
+}
+
 for (const theme of ['day', 'night']) {
   test('路由实际命中及保存、风格跨列与断点 ' + theme, async ({ page, isMobile }) => {
     await page.setViewportSize(isMobile ? { width: 360, height: 640 } : { width: 901, height: 600 });
@@ -154,7 +174,7 @@ for (const theme of ['day', 'night']) {
     noPosts();
   });
 
-  test('历史地图人物、同刻纪事及纸面地图配色 ' + theme, async ({ page, isMobile }) => {
+  test('历史地图人物及纸面地图配色 ' + theme, async ({ page, isMobile }) => {
     if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
     const noPosts = await setup(page, theme);
     const original = await storedArchives(page);
@@ -180,32 +200,7 @@ for (const theme of ['day', 'night']) {
       await screenshot(page, 'map-archive');
       await page.keyboard.press('Escape');
     }
-    await page.evaluate(async () => {
-      const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path);
-      const repo = await SaveRepository.open();
-      try { await repo.history.create('save-a', '布局验收'); } finally { repo.close(); }
-    });
-    await page.goto('/');
-    if (!isMobile) await button(page, '存档馆').click();
-    await button(page, '历史存档').click();
-    // The loading placeholder also has this name and a seal, but it unmounts.
-    const dialog = page.getByRole('dialog', { name: '历史存档' }).and(page.locator('.history-saves'));
-    await sealEvidence(dialog, 'history-seal');
-    await screenshot(page, 'history-home');
-    await button(dialog, '手动收藏').click();
-    await dialog.getByRole('button', { name: /预览第/ }).click();
-    const reading = dialog.getByRole('region', { name: '只读历史世界' });
-    const nav = reading.getByRole('navigation', { name: '历史阅读内容' });
-    for (const [title, selector] of [['NPC', '.npc-directory-tools'], ['势力组织', '.organization-directory-tools']]) {
-      await button(nav, title).click();
-      const tools = reading.locator(selector);
-      await tools.scrollIntoViewIfNeeded();
-      const pair = await tools.evaluate(el => [getComputedStyle(el.querySelector('label')!).color, getComputedStyle(el).backgroundColor]);
-      const ratio = textContrast(pair[0], pair[1]);
-      console.log(title, theme, pair, ratio);
-      expect(ratio).toBeGreaterThanOrEqual(4.5);
-      await screenshot(page, title === 'NPC' ? 'history-npc-filter' : 'history-org-filter');
-    }
+    const { reading, nav } = await readHistory(await openHistory(page, isMobile));
     await button(nav, '地图').click();
     const river = reading.locator('.river');
     await expect(river).toHaveCSS('position', 'absolute');
@@ -239,6 +234,29 @@ for (const theme of ['day', 'night']) {
     await expectReadable(detail.locator('dd').first(), '人物资料值');
     await title.scrollIntoViewIfNeeded();
     await screenshot(page, 'history-map-person');
+    await fits(page);
+    expect(await storedArchives(page)).toEqual(original);
+    noPosts();
+  });
+
+  test('历史人物与势力名录配色及同刻纪事 ' + theme, async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
+    const noPosts = await setup(page, theme);
+    const original = await storedArchives(page);
+    const dialog = await openHistory(page, isMobile);
+    await sealEvidence(dialog, 'history-seal');
+    await screenshot(page, 'history-home');
+    const { reading, nav } = await readHistory(dialog);
+    for (const [title, selector] of [['NPC', '.npc-directory-tools'], ['势力组织', '.organization-directory-tools']]) {
+      await button(nav, title).click();
+      const tools = reading.locator(selector);
+      await tools.scrollIntoViewIfNeeded();
+      const pair = await tools.evaluate(el => [getComputedStyle(el.querySelector('label')!).color, getComputedStyle(el).backgroundColor]);
+      const ratio = textContrast(pair[0], pair[1]);
+      console.log(title, theme, pair, ratio);
+      expect(ratio).toBeGreaterThanOrEqual(4.5);
+      await screenshot(page, title === 'NPC' ? 'history-npc-filter' : 'history-org-filter');
+    }
     await button(nav, '历史时间轴').click();
     const side = reading.locator('.history-slot:has([data-history-id="hero-opening"]) .history-side.history-world');
     const cards = side.locator('[data-history-id]');
