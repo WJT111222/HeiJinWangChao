@@ -14,7 +14,7 @@
 .faction-panel .fc-card h4{display:flex;flex-wrap:wrap;align-items:baseline;gap:.5rem;font-size:.95rem;font-weight:500;letter-spacing:.12em;color:var(--gold-hi)}
 .faction-panel .fc-card h4 small{font-size:.75rem;letter-spacing:0;color:var(--dim,var(--muted));font-weight:400}
 .faction-panel .fc-dl{margin:0;display:grid;grid-template-columns:5em minmax(0,1fr);gap:.4rem .8rem;font-size:.9rem}
-.faction-panel .fc-dl .detail{display:contents}
+.faction-panel .fc-dl .detail,.app-shell-game .city-night .archive .faction-panel .fc-dl .detail{display:contents}
 .faction-panel .fc-dl dt{color:var(--dim,var(--muted))}
 .faction-panel .fc-dl dd{margin:0;line-height:1.65;overflow-wrap:anywhere}
 .faction-panel .fc-list{list-style:none;margin:0;padding:0}
