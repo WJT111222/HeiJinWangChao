@@ -46,6 +46,7 @@ export const ChannelSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
   protocol: ProtocolSchema,
   baseUrl: endpointSchema,
+  generationRoute: z.enum(['direct', 'relay']).optional(),
   defaultModel: z.union([modelIdSchema, z.literal('')]),
   parameters: z.strictObject({
     temperature: z.number().min(0).max(2).optional(),

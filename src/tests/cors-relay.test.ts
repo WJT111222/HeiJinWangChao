@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AiClient } from '../services/ai/client';
-import { channelSnapshot } from '../services/ai/snapshot';
+import { channelSnapshot, type RequestSnapshot } from '../services/ai/snapshot';
 import { CredentialVault } from '../services/ai/credentials';
-import { newChannel, type AiTask } from '../services/ai/configuration';
+import { newChannel, type Channel } from '../services/ai/configuration';
 import { setRelayMode } from '../services/ai/corsRelay';
 import { manualRetryOnly } from '../services/ai/errors';
 import { transientStageError } from '../workflows/turnCoordinator';
@@ -18,11 +18,12 @@ function forwarded(response: Response) {
 }
 const failed = () => new TypeError('Failed to fetch');
 let vault: CredentialVault;
-function snapshot(stage: AiTask = 'story') {
-  const channel = { ...newChannel(), baseUrl: base, defaultModel: 'glm-mock' };
+function snapshot(stage: RequestSnapshot['stage'] = 'story', options?: Partial<Channel>) {
+  const channel = { ...newChannel(), baseUrl: base, defaultModel: 'glm-mock', ...options };
   vault.set(channel.id, 'synthetic-key');
   return channelSnapshot(channel, vault, channel.defaultModel, stage);
 }
+const relaySnapshot = () => snapshot('story', { generationRoute: 'relay' });
 beforeEach(() => {
   const data = new Map<string, string>();
   const storage = {
@@ -48,35 +49,35 @@ it('直连成功只发一次', async () => {
   expect((await new AiClient(send).generate(snapshot(), messages)).text).toBe('OK');
   expect(send.mock.calls.map((c) => c[0])).toEqual([base + '/chat/completions']);
 });
-it('官方 DeepSeek V4 Pro Variables 中转沿用同一请求，思考字段仍不算正式内容', async () => {
+it('官方 DeepSeek V4 Pro Variables 选中转时与直连正文一致，思考字段仍不算正式内容', async () => {
   const channel = { ...newChannel('deepseek'), defaultModel: 'deepseek-v4-pro' };
   vault.set(channel.id, 'synthetic-key');
-  const route = channelSnapshot(channel, vault, channel.defaultModel, 'variables');
+  const direct = channelSnapshot(channel, vault, channel.defaultModel, 'variables');
+  const route = channelSnapshot({ ...channel, generationRoute: 'relay' }, vault, channel.defaultModel, 'variables');
   const reasoning = '<命令>add economy.cash = 500</命令>';
-  const send = vi.fn<typeof fetch>().mockRejectedValueOnce(failed()).mockResolvedValueOnce(forwarded(Response.json({
-    choices: [{ message: { content: null, reasoning_content: reasoning }, finish_reason: 'stop' }],
-  })));
+  const response = () => Response.json({ choices: [{ message: { content: null, reasoning_content: reasoning }, finish_reason: 'stop' }] });
+  const send = vi.fn<typeof fetch>().mockResolvedValueOnce(response()).mockResolvedValueOnce(forwarded(response()));
+  const client = new AiClient(send);
+  await expect(client.generate(direct, messages)).rejects.toMatchObject({ code: 'empty' });
   const onNativeReasoningDelta = vi.fn(), onRawTextDelta = vi.fn();
-  await expect(new AiClient(send).generate(route, messages, { onNativeReasoningDelta, onRawTextDelta }))
+  await expect(client.generate(route, messages, { onNativeReasoningDelta, onRawTextDelta }))
     .rejects.toMatchObject({ code: 'empty' });
   expect(onNativeReasoningDelta).toHaveBeenCalledExactlyOnceWith(reasoning);
   expect(onRawTextDelta).not.toHaveBeenCalled();
   const url = 'https://api.deepseek.com/chat/completions';
   expect(send.mock.calls.map(call => call[0])).toEqual([url, origin + '/api/ai-relay?target=' + encodeURIComponent(url)]);
-  expect(send.mock.calls[1][1]).toEqual(send.mock.calls[0][1]);
+  expect(send.mock.calls[1][1]?.body).toBe(send.mock.calls[0][1]?.body);
   expect(JSON.parse(String(send.mock.calls[0][1]?.body))).toMatchObject({ thinking: { type: 'disabled' } });
 });
-it.each(['story', 'variables', 'world', 'memory'] as const)(
-  '%s 无状态网络错误在同域按原请求回退一次',
+it.each(['story', 'entities', 'variables', 'world', 'memory'] as const)(
+  '%s 未获取响应的直连 POST 保持手动恢复',
   async (stage) => {
-    const send = vi.fn<typeof fetch>().mockRejectedValueOnce(failed()).mockResolvedValueOnce(forwarded(reply()));
-    expect((await new AiClient(send).generate(snapshot(stage), messages)).text).toBe('OK');
+    const send = vi.fn<typeof fetch>().mockRejectedValueOnce(failed());
+    const error = await new AiClient(send).generate(snapshot(stage), messages).catch(e => e);
+    expect(error).toMatchObject({ code: 'network', details: { fieldPath: 'channel.delivery_unknown' } });
+    expect(manualRetryOnly.has(error)).toBe(true);
     const url = base + '/chat/completions';
-    expect(send.mock.calls.map((c) => String(c[0]))).toEqual([
-      url,
-      origin + '/api/ai-relay?target=' + encodeURIComponent(url),
-    ]);
-    expect(send.mock.calls[1][1]).toEqual(send.mock.calls[0][1]);
+    expect(send.mock.calls.map((c) => String(c[0]))).toEqual([url]);
   },
 );
 it.each([400, 401, 403, 404, 429, 500])(
@@ -91,7 +92,7 @@ it.each([400, 401, 403, 404, 429, 500])(
     expect(send).toHaveBeenCalledTimes(1);
   },
 );
-it('关闭中转保留原有网络失败与 500 策略', async () => {
+it('关闭中转仍保守处理网络失败，HTTP 500 策略照旧', async () => {
   setRelayMode('off');
   const send = vi
     .fn<typeof fetch>()
@@ -99,7 +100,9 @@ it('关闭中转保留原有网络失败与 500 策略', async () => {
     .mockResolvedValueOnce(new Response(null, { status: 500 }));
   const client = new AiClient(send),
     route = snapshot();
-  await expect(client.generate(route, messages)).rejects.toMatchObject({ code: 'network' });
+  const unknown = await client.generate(route, messages).catch(e => e);
+  expect(unknown).toMatchObject({ code: 'network', details: { fieldPath: 'channel.delivery_unknown' } });
+  expect(manualRetryOnly.has(unknown)).toBe(true);
   expect(transientStageError(await client.generate(route, messages).catch((e) => e))).toBe(true);
   expect(send.mock.calls.map((c) => c[0])).toEqual([
     base + '/chat/completions',
@@ -109,17 +112,37 @@ it('关闭中转保留原有网络失败与 500 策略', async () => {
 it.each([400, 401, 403, 404, 429, 500])('中转上游 HTTP %i 保留直连错误语义且不再发送', async status => {
   const send = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(new Response(null, { status }))
-    .mockRejectedValueOnce(failed())
     .mockResolvedValueOnce(forwarded(new Response(null, { status })));
   const client = new AiClient(send), route = snapshot();
   const direct = await client.generate(route, messages).catch(e => e);
-  const relayed = await client.generate(route, messages).catch(e => e);
+  const relayed = await client.generate(relaySnapshot(), messages).catch(e => e);
   expect(relayed).toMatchObject({ code: direct.code, status });
   expect(relayed.details).toEqual(direct.details);
   expect(manualRetryOnly.has(direct)).toBe(false);
   expect(manualRetryOnly.has(relayed)).toBe(true);
   expect(transientStageError(relayed)).toBe(false);
-  expect(send).toHaveBeenCalledTimes(3);
+  expect(send).toHaveBeenCalledTimes(2);
+});
+it.each(['phone', 'theater', 'imagePrompt'] as const)('%s 保留直连单次发送', async stage => {
+  const send = vi.fn<typeof fetch>().mockRejectedValueOnce(failed());
+  await expect(new AiClient(send).generate(snapshot(stage, { generationRoute: 'relay' }), messages)).rejects.toMatchObject({ code: 'network' });
+  expect(send.mock.calls.map(call => call[0])).toEqual([base + '/chat/completions']);
+});
+it('中转没有返回可读响应时保持手动恢复，选择中转的单次请求只发一次', async () => {
+  const send = vi.fn<typeof fetch>().mockRejectedValueOnce(failed());
+  const error = await new AiClient(send).generate(relaySnapshot(), messages).catch(e => e);
+  expect(error).toMatchObject({ code: 'network', details: { fieldPath: 'channel.relay_delivery_unknown' } });
+  expect(manualRetryOnly.has(error)).toBe(true);
+  expect(send.mock.calls.map(call => call[0])).toEqual([origin + '/api/ai-relay?target=' + encodeURIComponent(base + '/chat/completions')]);
+});
+it('选择的中转目标不合格或中转已关闭时，不发送生成请求', async () => {
+  const send = vi.fn<typeof fetch>();
+  const client = new AiClient(send);
+  const unavailable = { code: 'configuration', details: { fieldPath: 'channel.generation_relay_unavailable' } };
+  await expect(client.generate(snapshot('story', { generationRoute: 'relay', baseUrl: 'http://127.0.0.1:8080/v1' }), messages)).rejects.toMatchObject(unavailable);
+  setRelayMode('off');
+  await expect(client.generate(relaySnapshot(), messages)).rejects.toMatchObject(unavailable);
+  expect(send).not.toHaveBeenCalled();
 });
 it('中转列表的下一页直连成功，无需中转响应标识', async () => {
   const send = vi.fn<typeof fetch>().mockRejectedValueOnce(failed())
@@ -130,15 +153,15 @@ it('中转列表的下一页直连成功，无需中转响应标识', async () =
   expect(send).toHaveBeenCalledTimes(3);
 });
 it.each([200, 404])('站点路由返回 HTTP %i 的页面时，准确报告中转不可用', async status => {
-  const send = vi.fn<typeof fetch>().mockRejectedValueOnce(failed()).mockResolvedValueOnce(
+  const send = vi.fn<typeof fetch>().mockResolvedValueOnce(
     new Response('synthetic-private-page', { status, headers: { 'Content-Type': 'text/html' } }),
   );
-  const error = await new AiClient(send).generate(snapshot(), messages).catch(e => e);
+  const error = await new AiClient(send).generate(relaySnapshot(), messages).catch(e => e);
   expect(error).toMatchObject({ code: 'network', status, details: { fieldPath: 'channel.relay_unavailable' } });
   expect(error.message).not.toContain('synthetic-private-page');
   expect(manualRetryOnly.has(error)).toBe(true);
   expect(transientStageError(error)).toBe(false);
-  expect(send).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenCalledTimes(1);
 });
 it('列表 GET 走中转；中转再失败也不探测其他候选端点', async () => {
   const send = vi
@@ -159,18 +182,17 @@ it('列表 GET 走中转；中转再失败也不探测其他候选端点', async
       .flat(),
   );
 });
-it('流式回退继续读取 SSE，取得响应后流中断不再回退', async () => {
+it('显式中转继续读取 SSE，取得响应后流中断不切换路线', async () => {
   const frame = 'data: {"choices":[{"delta":{"content":"OK"}}]}\n\n';
   const stream = (s: string) => new Response(s, { headers: { 'Content-Type': 'text/event-stream' } });
   const send = vi
     .fn<typeof fetch>()
-    .mockRejectedValueOnce(failed())
     .mockResolvedValueOnce(forwarded(stream(frame + 'data: [DONE]\n\n')))
     .mockResolvedValueOnce(stream(frame));
-  const generate = () => new AiClient(send).generate(snapshot(), messages, { stream: true });
-  expect((await generate()).text).toBe('OK');
-  await expect(generate()).rejects.toMatchObject({ code: 'stream_interrupted' });
-  expect(send).toHaveBeenCalledTimes(3);
+  const client = new AiClient(send);
+  expect((await client.generate(relaySnapshot(), messages, { stream: true })).text).toBe('OK');
+  await expect(client.generate(snapshot(), messages, { stream: true })).rejects.toMatchObject({ code: 'stream_interrupted' });
+  expect(send).toHaveBeenCalledTimes(2);
 });
 it.each(['cancelled', 'timeout'])('%s 与网络错误竞争时不补发', async (code) => {
   vi.useFakeTimers();

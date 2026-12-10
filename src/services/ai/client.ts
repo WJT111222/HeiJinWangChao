@@ -11,7 +11,7 @@ import { readStoryJson, safeMime } from '../../presets/tavern/responseFormat';
 import { newTrace, type UpstreamTrace } from '../../presets/tavern/upstream';
 import type { Sampling } from '../../presets/package';
 import type { OracleRequestScope } from '../../presets/meowssiah219/cache';
-import { AiError, manualRetryOnly, safeAiError } from './errors';
+import { AiError, manualRetryOnly, postDeliveryUnknown, safeAiError } from './errors';
 import { browserCredentials } from './credentials';
 import { requestInspections } from './inspection';
 import type { InspectionScope } from './inspection';
@@ -280,11 +280,10 @@ export class AiClient {
     const markSent = () => {
       if (trace) { trace.calls++; trace.clock.first('sentMs'); }
     };
-    if (!confirmed) markSent();
-    const transport: typeof fetch = confirmed ? (target, request) => {
+    const transport: typeof fetch = (target, request) => {
       markSent();
       return this.transport(target, request);
-    } : this.transport;
+    };
     const response = await fetchWithRelay(transport, url, {
       ...init,
       signal,
@@ -387,8 +386,9 @@ export class AiClient {
     const prototype = import.meta.env.DEV && options.spresetPrototype && snapshot.stage === 'story';
     const oracle = options.oracleStory && snapshot.stage === 'story';
     let session: LiterarySession | undefined;
-    // Theater keeps a single paid transport. A failed direct POST is not replayed through a relay.
-    const relay = options.singleTransport || theater || snapshot.stage === 'phone' || ((prototype || oracle) && !options.confirmedTransmission) ? { origin: undefined, eligible: false, used: false } : relayAttempt(snapshot.channel.protocol);
+    // These operations keep their existing direct-only route.
+    const directOnly = options.singleTransport || theater || snapshot.stage === 'phone' || ((prototype || oracle) && !options.confirmedTransmission);
+    const relay = relayAttempt(snapshot.channel.protocol, snapshot.channel.generationRoute, directOnly);
     const allowOutputLimit = options.validateStoryOutputLimit === true || theater;
     const relayEnabled = relayMode() === 'auto';
     const started = performance.now();
@@ -460,7 +460,7 @@ export class AiClient {
                 .catch(() => { /* Inspection cannot affect transport. */ });
             }), secrets).catch(error => {
             if (oracle && !options.confirmedTransmission && !requestSignal.aborted &&
-                (error instanceof TypeError || error instanceof DOMException && error.name === 'NetworkError'))
+                error instanceof AiError && error.details?.fieldPath === 'channel.delivery_unknown')
               throw new AiError('network', undefined, { fieldPath: 'channel.oracle_direct_network' });
             throw error;
           });
@@ -725,6 +725,11 @@ export class AiClient {
       }, clock, limits);
     } catch (error) {
       let failure = options.signal?.aborted || (error instanceof AiError && error.code === 'timeout') ? error : trace?.error ?? error;
+      if (failure instanceof AiError && failure.code === 'timeout' && relay.awaitingPostResponse) {
+        const uncertain = postDeliveryUnknown('timeout', relay.used);
+        carryFailureDiagnostic(failure, uncertain);
+        failure = uncertain;
+      }
       if (options.confirmedTransmission?.sent && failure instanceof AiError &&
           (failure.code === 'network' || failure.code === 'timeout' ||
            (failure.code === 'server' && failure.details?.fieldPath === 'channel.relay'))) {
@@ -732,7 +737,7 @@ export class AiClient {
         carryFailureDiagnostic(failure, uncertain);
         failure = uncertain;
       }
-      // Relay policy follows the actual transport. The script host can only replay a failed original request;
+      // Relay policy follows the actual transport. The script host can only replay an eligible failed request;
       // 神域文学处理器与原型会话只允许手动重试，避免再付一笔。
       if ((relay.used || prototype || oracle) && failure instanceof AiError) manualRetryOnly.add(failure);
       if (trace && failure instanceof AiError) {
