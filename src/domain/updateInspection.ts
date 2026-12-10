@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CountSchema, IdSchema } from './common';
+import { updateTarget } from './updateDetails';
 import type { TurnDraft } from './drafts';
 import type { GameState } from './state';
 import { SkippedUpdateSchema, UpdateDetailSchema, updateStages } from './updateSettlement';
@@ -133,5 +134,14 @@ export function matchInspection(state: GameState, draft: TurnDraft | undefined, 
     return details ? [details] : [];
   });
   const pending = draft && collectDraftInspection(inspectDraft(draft, inspection.draft));
-  return { turns, ...(pending ? { draft: pending } : {}) };
+  const protect = <T extends { rows: Rows }>(entry: T): T => ({
+    ...entry, rows: entry.rows.map(row => {
+      const target = row.detail.target;
+      const privateKind = target?.kind === 'npc' || target?.kind === 'event';
+      if (!target || !privateKind || target.id && !updateTarget(state, target.kind, target.id).internal) return row;
+      return { ...row, detail: { ...row.detail, target: { ...target, internal: true } } };
+    }),
+  });
+  return { turns: turns.map(turn => ({ ...turn, rows: turn.rows.map(protect) })),
+    ...(pending ? { draft: { ...pending, rows: pending.rows.map(protect) } } : {}) };
 }

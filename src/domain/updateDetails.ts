@@ -21,11 +21,12 @@ export function updateTarget(state: GameState, kind: Target['kind'], key?: unkno
     npc: state.npc, location: state.locations, organization: state.organizations, item: state.items,
     task: state.tasks, event: state.events, income: state.economy.incomes, debt: state.economy.debts,
   };
-  const entry = Object.hasOwn(tables, kind) ? tables[kind as keyof typeof tables][keyId]
-    : kind === 'asset' ? state.economy.properties[keyId] ?? state.economy.vehicles[keyId] ?? state.economy.otherAssets[keyId]
+  const own = <T>(table: Record<string, T>) => Object.hasOwn(table, keyId) ? table[keyId] : undefined;
+  const entry = Object.hasOwn(tables, kind) ? own(tables[kind as keyof typeof tables] as Record<string, object>)
+    : kind === 'asset' ? own(state.economy.properties) ?? own(state.economy.vehicles) ?? own(state.economy.otherAssets)
       : kind === 'system' ? state.system?.tasks.find(task => task.id === keyId) : undefined;
-  const npc = kind === 'npc' ? state.npc[keyId] : undefined;
-  const event = kind === 'event' ? state.events[keyId] : undefined;
+  const npc = kind === 'npc' ? own(state.npc) : undefined;
+  const event = kind === 'event' ? own(state.events) : undefined;
   const knownEvent = event && protagonistKnownEvent(event);
   const internal = kind === 'npc' && (!npc || isProtagonistOnly(npc) ||
     !(npc.onScene || npc.appearedInStory || state.contactNpcIds.includes(keyId)))

@@ -92,7 +92,7 @@ export function textUpdateDetails(state: GameState, input: VariableStatement, no
 export function safeInspectionPath(path: string | undefined) {
   return path?.replace(/[A-Za-z][A-Za-z0-9_]*/gu, key =>
     key === 'id' || knownUpdateField(key) || Object.hasOwn(rootKinds, key) || Object.hasOwn(assetKinds, key)
-    || safeWorldPath([key]) === key ? key : '字段').replace(/[^A-Za-z0-9_.\[\]字段]/gu, '').slice(0, 180);
+    || safeWorldPath([key]) === key ? key : '字段').replace(/[^A-Za-z0-9_.[\]字段]/gu, '').slice(0, 180);
 }
 
 export const knownInspectionCommand = (command: string | undefined) => command && commandTypes.has(command) ? command : undefined;
