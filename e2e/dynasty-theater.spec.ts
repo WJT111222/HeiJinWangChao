@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import { openLibrary, openStoredSave } from './helpers/home';
 import { openSettings } from './helpers/gameLayout';
@@ -49,9 +49,9 @@ async function mock() {
     close: () => { service.closeAllConnections(); return new Promise<void>((resolve, reject) => service.close(error => error ? reject(error) : resolve())); } };
 }
 
-async function seed(page: Page, endpoint: string, appearance: 'day' | 'night') {
+async function seed(page: Page, endpoint: string, appearance: 'day' | 'night', showMainControls = false) {
   await page.goto('/');
-  await page.evaluate(async ({ endpoint, appearance, secret }) => {
+  await page.evaluate(async ({ endpoint, appearance, secret, showMainControls }) => {
     const rp = '/src/services/storage/saveRepository.ts', gp = '/src/tests/fixtures/game.ts',
       sp = '/src/ui/settings/model.ts', ap = '/src/services/ai/configuration.ts', vp = '/src/services/ai/credentials.ts',
       dp = '/src/domain/drafts.ts';
@@ -63,18 +63,22 @@ async function seed(page: Page, endpoint: string, appearance: 'day' | 'night') {
     state.title = '剧场验收存档';
     state.openingTimePending = undefined; state.openingInitializationPending = undefined;
     state.revision = 1; state.turnNumber = 1;
+    const narrative = showMainControls
+      ? ('正式主线在照相馆开门。林舟擦亮工作台的玻璃，整理相片和街坊送来的留言。\n\n').repeat(7)
+      : '正式主线在照相馆开门。';
     state.journal = [{ turnId: 'committed-opening', revision: 1, relatedActorRefs: [],
-      story: { turnKind: 'opening', narrative: '正式主线在照相馆开门。', summary: '照相馆开门', variableGuide: [] } }];
+      story: { turnKind: 'opening', narrative, summary: '照相馆开门', variableGuide: [],
+        ...(showMainControls ? { actionOptions: ['整理桌上的相片', '到街口买早餐', '翻看昨天的留言'] } : {}) } }];
     try {
-      const entry = { state, draft: createTurnDraft(state.saveId, state.revision, 'next-turn', 'regular', '', false, false) };
+      const entry = { state, draft: createTurnDraft(state.saveId, state.revision, 'next-turn', 'regular', '', showMainControls, showMainControls, showMainControls) };
       await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation);
     } finally { repo.close(); }
     const settings = defaultSettings();
     settings.display.appearance = appearance;
-    settings.runtime.useEntityStage = false; settings.runtime.useVariableStage = false;
-    settings.runtime.useWorldStage = false;
+    settings.runtime.useEntityStage = showMainControls; settings.runtime.useVariableStage = showMainControls;
+    settings.runtime.useWorldStage = showMainControls;
     settings.runtime.streamStory = true;
-    settings.prompts.actionOptions = false;
+    settings.prompts.actionOptions = showMainControls;
     settings.prompts.minNarrativeChars = 1;
     settings.memory.automaticMaintenance = false;
     for (const setting of Object.values(settings.memory.summaries) as { automatic: boolean }[]) setting.automatic = false;
@@ -86,7 +90,7 @@ async function seed(page: Page, endpoint: string, appearance: 'day' | 'night') {
     config.routes.story = { channelId: channel.id, modelId: 'story-mock' };
     saveAiConfig(localStorage, config);
     new CredentialVault(sessionStorage, localStorage).set(channel.id, secret, true);
-  }, { endpoint, appearance, secret });
+  }, { endpoint, appearance, secret, showMainControls });
   await page.reload();
   await openStoredSave(page, '剧场验收存档');
   await expect(page.locator('.game-layout')).toBeVisible();
@@ -115,6 +119,89 @@ async function stored(page: Page) {
     const repo = await SaveRepository.open();
     try { return { main: await repo.loadGame('save-a'), backup: await repo.exportBackup(['save-a']) }; }
     finally { repo.close(); }
+  });
+}
+
+async function expectPaperLayer(panel: Locator) {
+  await expect(panel).toHaveCSS('background-color', 'rgb(228, 220, 202)');
+  await expect(panel).toHaveCSS('opacity', '1');
+  await expect.poll(() => panel.evaluate(element => element.matches(':modal'))).toBe(true);
+}
+
+for (const appearance of ['day', 'night'] as const) {
+  test(`${appearance} · 小剧场的空戏单、新建、详情和已有戏单遮住主线，关闭后恢复交互`, async ({ page, context, isMobile }, info) => {
+    const api = await mock();
+    try {
+      await localOnly(context, api.endpoint);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await seed(page, api.endpoint, appearance, true);
+      const story = page.locator('.story-column');
+      const input = page.locator('#player-input');
+      const mainOption = story.getByRole('button', { name: /整理桌上的相片/ });
+      const workflow = story.getByRole('region', { name: '四阶段工作流' });
+      await expect(mainOption).toBeVisible();
+      await expect(workflow).toBeVisible();
+      await input.fill('还没发出的主线行动');
+      const bottomControl = page.locator(isMobile ? '[data-mobile-tab="world"]' : '[data-archive-panel="NPC"]');
+      const position = await bottomControl.boundingBox();
+      if (!position) throw new Error('底层游戏导航应在打开前可见');
+      const snapshot = (await stored(page)).main;
+      const panel = await openTheater(page);
+      await expect(panel.getByText('档案尚空')).toBeVisible();
+      await page.screenshot({ path: info.outputPath('theater-layer.jpg'), quality: 88, animations: 'disabled' });
+      await expectPaperLayer(panel);
+
+      // Sample blank paper over the composer, outside the theater text and controls.
+      const paper = await panel.locator('.modal-body').boundingBox();
+      if (!paper) throw new Error('小剧场纸面应可见');
+      const clip = { x: Math.round(paper.x + paper.width / 2) - 60, y: Math.round(paper.y + paper.height) - 120, width: 120, height: 90 };
+      const withStory = await page.screenshot({ clip, animations: 'disabled' });
+      const withoutStory = await page.screenshot({ clip, animations: 'disabled', style: '.story-column { visibility: hidden }' });
+      expect(withStory.equals(withoutStory), '主线不得透过小剧场纸面').toBe(true);
+
+      // Use real pointer input at the game dock's coordinates.
+      const x = position.x + position.width / 2, y = position.y + position.height / 2;
+      if (isMobile) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+      await expect(panel).toBeVisible();
+      await expect(page.getByRole('dialog', { name: isMobile ? '世界资料' : 'NPC', exact: true })).toBeHidden();
+      await input.evaluate(element => element.focus());
+      await expect(input).not.toBeFocused();
+      await page.keyboard.press('Tab');
+      expect(await panel.evaluate(element => element.contains(document.activeElement))).toBe(true);
+      await page.keyboard.press('Shift+Tab');
+      expect(await panel.evaluate(element => element.contains(document.activeElement))).toBe(true);
+      await page.keyboard.press('1');
+      await page.keyboard.press('Control+Enter');
+      await expect(input).toHaveValue('还没发出的主线行动');
+      expect(api.wires).toHaveLength(0);
+
+      await panel.getByRole('button', { name: '新建小剧场' }).click();
+      await expectPaperLayer(panel);
+      await panel.getByLabel('主题', { exact: true }).fill('沿河听雨');
+      api.set('灯影落进水里，她在雨棚下收起戏单。');
+      await panel.getByRole('button', { name: '新建并生成' }).click();
+      await expect(panel.getByRole('article', { name: '小剧场正文' })).toContainText('收起戏单');
+      await expectPaperLayer(panel);
+      await panel.getByRole('button', { name: '返回列表' }).click();
+      await expect(panel.getByRole('button', { name: '沿河听雨', exact: true })).toBeVisible();
+      await expectPaperLayer(panel);
+      await panel.getByRole('button', { name: '沿河听雨', exact: true }).click();
+      await expect(panel.getByRole('article', { name: '小剧场正文' })).toContainText('收起戏单');
+      expect((await stored(page)).main).toEqual(snapshot);
+      expect(api.wires).toHaveLength(1);
+
+      if (isMobile) await panel.getByRole('button', { name: '关闭资料界面' }).click();
+      else await page.keyboard.press('Escape');
+      await expect(panel).toBeHidden();
+      const opener = isMobile ? bottomControl : page.locator('[data-archive-panel="小剧场"]');
+      await expect(opener).toBeFocused();
+      await expect(input).toHaveValue('还没发出的主线行动');
+      await mainOption.click();
+      await expect(input).toHaveValue(/整理桌上的相片/);
+      await bottomControl.click();
+      await expect(page.getByRole('dialog', { name: isMobile ? '世界资料' : 'NPC', exact: true })).toBeVisible();
+    } finally { await api.close(); }
   });
 }
 
@@ -425,20 +512,15 @@ test('离开守护覆盖关闭、Escape、视口切换及页面切换，原文�
     await page.setViewportSize(originalViewport);
     await expect(panel.getByRole('article')).toContainText('新版本仍在雨夜');
 
-    const leaveFromAnotherEntry = () => isMobile
-      ? page.evaluate(() => { history.back(); })
-      : page.getByRole('button', { name: 'NPC', exact: true }).click();
-    await leaveFromAnotherEntry();
+    await page.evaluate(() => { history.back(); });
     await expect(leave.getByRole('button', { name: '另存为未完篇并离开' })).toBeVisible();
     await leave.getByRole('button', { name: '留在小剧场' }).click();
     await expect(panel.getByRole('article')).toContainText('新版本仍在雨夜');
     // The canceled browser back restored the current hash in its history slot.
-    if (isMobile) await page.evaluate(() => { location.hash = ''; });
-    else await leaveFromAnotherEntry();
+    await page.evaluate(() => { location.hash = ''; });
     await leave.getByRole('button', { name: '另存为未完篇并离开' }).click();
     await expect(panel).toBeHidden();
-    if (isMobile) await expect(page.locator('.mobile-home')).toBeVisible();
-    else await expect(page.getByRole('dialog', { name: 'NPC', exact: true })).toBeVisible();
+    await expect(page.locator(isMobile ? '.mobile-home' : '.home-experience')).toBeVisible();
     const after = await stored(page);
     expect(after.backup[0].theaters).toEqual(expect.arrayContaining([
       expect.objectContaining({ title: '最后一班电车', body: '旧电车载着最后一个归客。', status: 'stopped' }),
@@ -447,7 +529,7 @@ test('离开守护覆盖关闭、Escape、视口切换及页面切换，原文�
     expect(after.backup[0].theaters).toHaveLength(2);
     expect(api.wires).toHaveLength(2);
 
-    if (isMobile) await openStoredSave(page, '剧场验收存档');
+    await openStoredSave(page, '剧场验收存档');
     const reopened = await openTheater(page);
     await reopened.getByRole('button', { name: '最后一班电车', exact: true }).click();
     api.set('这段未完稿会被放弃。', 'limit');
