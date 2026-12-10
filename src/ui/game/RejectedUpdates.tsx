@@ -164,10 +164,11 @@ export function SkippedUpdates({ skipped, settled }: { skipped: readonly Skipped
           <dt>操作内容</dt><dd>{action ? `${action}${labels.length ? labels.join('、') : kind + '资料'}` : labels.length
             ? `涉及${labels.join('、')}，未能确认具体操作` : '无法从现有记录确认具体操作。'}</dd>
           <dt>未通过原因</dt><dd>{rejectedUpdateReason(update)}{detail?.dependsOn !== undefined && ` 关联第 ${detail.dependsOn + 1} 条命令。`}</dd>
-          <dt>处理结果</dt><dd>{detail?.partial
+          <dt>处理结果</dt><dd>{detail?.partial === true
             ? settled ? '所列资料未应用，其余通过的部分已按规则结算。' : '所列资料已从命令中移除，其余部分仍按候选校验。'
-            : detail?.action === 'create' ? settled ? '本次新增未执行。' : '这项新增未纳入可结算候选。'
-              : settled ? '本条更新未应用，其原有资料不受这条命令影响。' : '本条更新已从候选中隔离，现有正式资料未因此改变。'}
+            : detail?.partial === false
+              ? settled ? '本条更新未应用。' : '本条更新已从候选中隔离，现有正式资料未因此改变。'
+              : '此命令存在未应用的更新，具体影响范围未保留。'}
             {update.reason === 'dependency' && ' 关联条件未成立，本条不会单独执行。'}
             {related?.length ? ` 依赖它的第 ${[...new Set(related)].join('、')} 条命令也未执行。` : ''}</dd>
         </dl>

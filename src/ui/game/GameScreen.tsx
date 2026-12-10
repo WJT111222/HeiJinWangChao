@@ -718,15 +718,16 @@ export function GameScreen({
     ?? (disabledGuidance ? disabledStage : undefined)
     ?? 'story';
   const inspectionBasis = JSON.stringify([state.saveId, instance, state.revision, draft?.turnId, draft?.draftRevision]);
+  const inspectionDraftRevision = draft?.draftRevision;
   const [inspectionView, setInspectionView] =
     useState<{ repository: SaveRepository; basis: string; data: WorkflowInspection }>();
   useEffect(() => {
     let active = true;
-    void repository.loadWorkflowInspection(state.saveId).then(data => {
+    void repository.loadWorkflowInspection(state.saveId, { instance: instance ?? null, revision: state.revision, draftRevision: inspectionDraftRevision }).then(data => {
       if (active) setInspectionView({ repository, basis: inspectionBasis, data });
     }, () => { /* The formal save and its basic report remain available. */ });
     return () => { active = false; };
-  }, [repository, state.saveId, inspectionBasis]);
+  }, [repository, state.saveId, inspectionBasis, state.revision, instance, inspectionDraftRevision]);
   const workflowInspection = inspectionView?.repository === repository && inspectionView.basis === inspectionBasis
     ? inspectionView.data : undefined;
   const reviewDraft = useMemo(() => validDraft && draft ? inspectDraft(draft, workflowInspection?.draft) : undefined,

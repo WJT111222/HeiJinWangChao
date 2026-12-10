@@ -75,7 +75,7 @@ export function describeDomainUpdate(
           ? Object.hasOwn(command === 'SaveTask' ? state.tasks : state.events, workId) ? 'edit' : 'create'
           : undefined : 'edit');
   const fields = updateFields([...Object.keys(object(row.changes)), ...Object.keys(record), ...Object.keys(row)]);
-  return { ...(action ? { action } : {}), ...(target ? { target } : {}), ...(command ? { command } : {}),
+  return { partial: false, ...(action ? { action } : {}), ...(target ? { target } : {}), ...(command ? { command } : {}),
     ...(fields.length ? { fields } : {}) };
 }
 

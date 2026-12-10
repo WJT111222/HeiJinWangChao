@@ -511,6 +511,40 @@ test('#186 World重复写入Variables本轮组织字段：以Variables为准剔�
   await page.screenshot({ path: info.outputPath('world-scene-write-notes.png') });
 });
 
+test('诊断写入失败时保留部分结算，刷新后如实显示影响范围，查看不请求模型', async ({ page }) => {
+  await seed(page, false, true);
+  const server = await mock(page);
+  const requests = watchMockDispatch(page);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      const pending = put.apply(this, args);
+      if (this.name === 'workflowInspection') this.transaction.abort();
+      return pending;
+    };
+  });
+  server.control.variables = '<命令>\nset worldClock = "2026-10-18T08:10:00+08:00"\nset organizations[org-shop].state = {"operatingStatus":"今晚照常营业"}\n</命令>';
+  server.control.world = JSON.stringify({ worldCommands: [{ type: 'UpdateOrganization', commandId: 'world-partial', evidence: '后台推演', organizationId: 'org-shop', expectedRevision: 0,
+    changes: { operatingStatus: '另写暂停营业', ownershipText: '股权结构不变' } }], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [] });
+  await requestMockWorld(page, '自动生成开局');
+  await settled(page);
+  const committed = await stored(page);
+  expect(committed.state.organizations['org-shop']).toMatchObject({ operatingStatus: '今晚照常营业', ownershipText: '股权结构不变' });
+  expect(committed.state.journal.at(-1)?.settlement?.world).toMatchObject({ accepted: 1, skipped: [{ reason: 'conflict' }] });
+  expect(await storedInspection(page)).toEqual({ turns: [] });
+
+  for (const refresh of [false, true]) {
+    if (refresh) { await page.reload(); await openGameTools(page); await settled(page); }
+    await openStageTab(page, 'world', '未通过');
+    const rejected = page.getByRole('tabpanel', { name: /^未通过/u });
+    await expect(rejected).toContainText('此命令存在未应用的更新，具体影响范围未保留');
+    await expect(rejected).not.toContainText('本条更新未应用');
+    expect(await stored(page)).toEqual(committed);
+  }
+  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
+  expect(requests.map(entry => entry.model)).toEqual(server.calls);
+});
+
 for (const group of ['taskCommands','eventCommands'] as const) {
   test(`#190 ${group} 的非法分组命令跳过，独立 World 字段仍保存`,async ({page},info)=>{
     await seed(page,false,true);const server=await mock(page);
@@ -847,7 +881,7 @@ test('未通过记录按阶段匹配当前候选、正式结算和刷新，查�
   await expect(worldPanel).not.toContainText('清点');
   await expect(await openRejected('variables', 1)).toContainText('所引用地点不存在');
   const persisted = await openRejected('entities', 1);
-  await expect(persisted).toContainText('其原有资料不受这条命令影响');
+  await expect(persisted).toContainText('本条更新未应用');
   await expect(page.getByRole('tab', { name: '校验结果', exact: true })).toHaveCount(0);
   await expect(page.getByLabel(/规范化结果/u)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

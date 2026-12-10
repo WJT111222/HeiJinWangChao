@@ -17,7 +17,7 @@ export const UpdateDetailSchema = z.strictObject({
   source: z.string().max(360).optional(),
   shortened: z.literal(true).optional(),
   dependsOn: CountSchema.optional(),
-  partial: z.literal(true).optional(),
+  partial: z.boolean().optional(),
   normalization: z.literal(true).optional(),
 });
 export type UpdateDetail = z.infer<typeof UpdateDetailSchema>;

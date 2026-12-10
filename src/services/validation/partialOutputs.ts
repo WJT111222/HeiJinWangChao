@@ -75,7 +75,7 @@ function worldUnit(
       detail.rule = 'value_constraint';
     }
   }
-  return { input, writes, refs, atomicRefs, position: { group, commandIndex, groupIndex, category, ...(field ? { field } : {}), detail },
+  return { input, writes, refs, atomicRefs, position: { group, commandIndex, groupIndex, category, ...(field ? { field } : {}), detail: { ...detail, partial: false } },
     invalid: checked.success ? undefined : 'schema' };
 }
 
@@ -124,7 +124,7 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
     for (const { index, fields, partial } of discarded) {
       const unit = world[index];
       if (unit) report.push({ ...unit.position, reason: 'conflict', detail: { ...unit.position.detail,
-        fields: updateFields(fields), rule: 'scene_write_conflict', normalization: true, ...(partial ? { partial: true } : {}) } });
+        fields: updateFields(fields), rule: 'scene_write_conflict', normalization: true, partial } });
     }
   }
   if (report.length || formatWarning || result.deferredEvents?.length)
@@ -204,7 +204,7 @@ function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBa
   const detail = textUpdateDetails(state, input, nodes, secrets);
   if (!ast) { detail.code = 'variable_text_syntax'; detail.rule = input.parseError; }
   return { input, writes, refs, atomicRefs, atomicKeys,
-    position: { group: 'variables', commandIndex, groupIndex: commandIndex, category, detail },
+    position: { group: 'variables', commandIndex, groupIndex: commandIndex, category, detail: { ...detail, partial: false } },
     invalid: ast ? undefined : 'syntax' };
 }
 
