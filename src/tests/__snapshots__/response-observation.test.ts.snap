@@ -554,7 +554,7 @@ exports[`取消、SSE 终止与清理边界 > 发送前取消 1`] = `
 exports[`取消、SSE 终止与清理边界 > 可控时钟验证超时类型 first_output 1`] = `
 "[0,"HTTP","POST"]
 [0,"onResponseDiagnostics",{"httpStatus":200,"complete":false}]
-{"error":{"code":"timeout","message":"请求超时，未提交任何游戏状态。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"timeoutKind":"first_output","idleTimeoutSeconds":1,"totalTimeoutSeconds":4,"requestSentMs":0,"readerEof":false,"readError":false,"elapsedMs":1000,"requestChars":151,"complete":false,"phase":"awaiting_bytes"}}
+{"error":{"code":"timeout","message":"请求超时，未提交任何游戏状态。 超时可能是模型生成时间过长所致。可尝试开启流式传输（如尚未开启）、调大超时设置或更换模型。","status":{"[[undefined]]":true}},"diagnostic":{"version":"V0.0.0-test","build":"development","model":"fixture-model","protocol":"openai","stream":true,"relayEnabled":false,"relayUsed":false,"httpStatus":200,"httpError":false,"timeoutKind":"first_output","idleTimeoutSeconds":1,"totalTimeoutSeconds":4,"requestSentMs":0,"readerEof":false,"readError":false,"elapsedMs":1000,"requestChars":151,"complete":false,"phase":"awaiting_bytes"}}
 {"byteChunks":0,"comments":0,"dataEvents":0,"timeoutSeconds":120,"budgetStartMs":0,"idleTimeoutSeconds":1,"totalTimeoutSeconds":4,"sentMs":0,"headersMs":0,"deadlineMs":1000,"deadlinePhase":"awaiting_bytes","timeoutKind":"first_output"}"
 `;
 

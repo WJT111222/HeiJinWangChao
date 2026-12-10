@@ -2,7 +2,7 @@ import { compatibleBase, credentialScope } from '../../services/ai/compatibleEnd
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   aiConfigKey, AiConfigSchema,
-  defaultAiConfig,
+  defaultAiConfig, defaultMaxOutputTokens,
   newChannel,
   readAiConfig,
   saveAiConfig,
@@ -545,8 +545,8 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
                 onClick={() => void testReply(channel.id)}>测试回复（可能产生少量费用）</button>}
           </div>
         </div>
-        <div className="ai-lbl">最大输出 <em>每次回复最多多少 Token；推理模型的思考也算在内，正文被截断时调大</em></div>
-        <OutputTokenLimit key={channel.id} value={channel.parameters.maxOutputTokens}
+        <div className="ai-lbl">最大输出 <em>每次回复的 Token 上限。开启思考时，思考内容也会占用这个额度，设置过小可能导致正文被截断。</em></div>
+        <OutputTokenLimit key={channel.id} value={channel.parameters.maxOutputTokens ?? defaultMaxOutputTokens}
           onChange={(maxOutputTokens) => patchChannel(channel.id, { parameters: { ...channel.parameters, maxOutputTokens } })} />
         {(channel.protocol === 'anthropic') && !channel.compatibility.maxOutputTokens && <p className="ai-hint warn">Claude 格式必须发送最大输出上限，请在高级设置里打开「发送最大输出上限」。</p>}
         <details className="ai-adv">

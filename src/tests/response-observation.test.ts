@@ -102,6 +102,8 @@ function providerFrames(protocol: Protocol) {
 function observing(protocol: Protocol = 'openai', stage: RequestSnapshot['stage'] = 'story') {
   const store = { getItem: () => 'fixture-secret', setItem() {}, removeItem() {} };
   const channel = { ...newChannel(protocol), baseUrl: 'https://observation.mock.invalid', defaultModel: 'fixture-model' };
+  // Keep the serialized request fixed for the response observation snapshots.
+  channel.parameters.maxOutputTokens = 8192;
   const snapshot = channelSnapshot(channel, new CredentialVault(store, store), undefined, stage);
   const clock = new StoryClock(), controller = new AbortController();
   const log: [number, string, unknown][] = [];

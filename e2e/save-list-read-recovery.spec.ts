@@ -288,6 +288,15 @@ test('首次存档列表查询失败可以刷新，未误报没有存档', async
 
 test('列表持续失败时仍能读档、导出、上报，双端暂停删除', async ({ page, isMobile }) => {
   await failListReads(page);
+  await page.addInitScript(() => {
+    const calls: string[] = [];
+    Reflect.set(window, 'storagePersistenceCalls', calls);
+    const grant = new Promise<boolean>(resolve => {
+      Reflect.set(window, 'grantStoragePersistence', () => resolve(true));
+    });
+    navigator.storage.persisted = async () => { calls.push('persisted'); return false; };
+    navigator.storage.persist = () => { calls.push('persist'); return grant; };
+  });
   const posts: string[] = [];
   page.on('request', request => { if (request.method() === 'POST') posts.push(new URL(request.url()).pathname); });
   const uploads: unknown[] = [];
@@ -315,6 +324,10 @@ test('列表持续失败时仍能读档、导出、上报，双端暂停删除',
   expect(download.records.saves).toEqual([{ key: unreadable.saveId, value: unreadable }]);
   await actions.getByRole('button', { name: '上报读档问题' }).click();
   const dialog = page.getByRole('dialog', { name: '上报读档问题' });
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'storagePersistenceCalls'))).toEqual(['persisted', 'persist']);
+  await page.evaluate(() => Reflect.get(window, 'grantStoragePersistence')());
+  await dialog.getByText('存档库诊断', { exact: true }).click();
+  await expect(dialog.getByText('granted', { exact: true })).toBeVisible();
   await expect(dialog.getByLabel('反馈类型')).toHaveValue('problem');
   await expect(dialog.getByLabel('反馈内容')).toHaveValue('');
   await dialog.getByLabel('反馈内容').fill('列表查询失败但仍可导出主档');
@@ -322,6 +335,8 @@ test('列表持续失败时仍能读档、导出、上报，双端暂停删除',
   await expect(dialog.getByRole('status')).toContainText(receipt);
   expect(uploads).toEqual([expect.objectContaining({ kind: 'suggestion', category: 'problem', text: '列表查询失败但仍可导出主档' })]);
   expect(uploads[0]).not.toHaveProperty('attachments');
+  expect(JSON.stringify(uploads[0])).not.toContain('granted');
+  expect(await page.evaluate(() => Reflect.get(window, 'storagePersistenceCalls'))).toEqual(['persisted', 'persist']);
   await dialog.getByRole('button', { name: '关闭资料界面' }).click();
   expect((await readRaw(page, unreadable.saveId)).saves).toEqual(download.records.saves);
   if (isMobile) await selectTicket(page, '可恢复的旧档');

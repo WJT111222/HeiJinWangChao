@@ -348,14 +348,16 @@ test('连接授权错误不展示服务详情，网络错误不误报密钥，�
   await expect(page.getByRole('dialog').first()).not.toContainText('secret service detail');
 });
 
-test('最大输出：档位直接显示，旧渠道值与渠道隔离，新渠道默认 8K', async ({ page }) => {
+test('最大输出：档位直接显示，保留旧渠道值，新建和未设上限的渠道默认 32K', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(async () => {
     const path = '/src/services/ai/configuration.ts', vaultPath = '/src/services/ai/credentials.ts';
     const { defaultAiConfig, newChannel, saveAiConfig } = await import(path), { CredentialVault } = await import(vaultPath);
-    const config = defaultAiConfig(), first = newChannel(), second = newChannel();
+    const config = defaultAiConfig(), first = newChannel(), second = newChannel(), unset = newChannel();
     first.name = '旧4K渠道'; first.parameters.maxOutputTokens = 4096;
-    second.name = '旧自定义渠道'; second.parameters.maxOutputTokens = 32768; config.channels = [first, second];
+    second.name = '旧自定义渠道'; second.parameters.maxOutputTokens = 32768;
+    unset.name = '旧未设上限渠道'; unset.parameters = {};
+    config.channels = [first, second, unset];
     config.routes.story = { channelId: first.id, modelId: 'mock-model' };
     saveAiConfig(localStorage, config); const vault = new CredentialVault(sessionStorage, localStorage);
     config.channels.forEach((channel: { id: string }) => vault.set(channel.id, 'mock-budget-key'));
@@ -370,12 +372,15 @@ test('最大输出：档位直接显示，旧渠道值与渠道隔离，新渠�
   await openChannel(settings, '旧自定义渠道');
   await expect(tiers.getByRole('button', { name: '自定义', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(settings.getByLabel('自定义最大输出 Token')).toHaveValue('32768');
-  const values = await page.evaluate(async () => { const path = '/src/services/ai/configuration.ts', { readAiConfig } = await import(path);
-    return readAiConfig(localStorage).channels.map((channel: { parameters: { maxOutputTokens: number } }) => channel.parameters.maxOutputTokens); });
-  expect(values).toEqual([16384, 32768]);
+  await openChannel(settings, '旧未设上限渠道');
+  await expect(settings.getByLabel('自定义最大输出 Token')).toHaveValue('32768');
   await addChannel(settings, { preset: 'OpenAI', key: 'new-mock-key' });
-  await expect(tiers.getByRole('button', { name: '8K（推荐）', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(settings.getByLabel('自定义最大输出 Token')).toHaveValue('32768');
+  await expect(settings.getByText('开启思考时，思考内容也会占用这个额度，设置过小可能导致正文被截断。', { exact: false })).toBeVisible();
   await saveAi(settings);
+  const values = await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.ai.v1')!).channels
+    .map((channel: { parameters: { maxOutputTokens?: number } }) => channel.parameters.maxOutputTokens ?? null));
+  expect(values).toEqual([16384, 32768, null, 32768]);
   await page.keyboard.press('Escape'); await page.reload();
   const again = await openAiSettings(page);
   await openChannel(again, '旧4K渠道');
@@ -392,7 +397,7 @@ test('最大输出：自定义合法范围与 4K/8K/16K 往返，只保存玩家
   await stageModel(settings, '正文生成', 'OpenAI 官方', 'mock-model');
   await openChannel(settings, 'OpenAI 官方');
   const tiers = settings.getByRole('group', { name: '最大输出 Token 档位', exact: true });
-  await expect(tiers.getByRole('button', { name: '8K（推荐）', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(settings.getByLabel('自定义最大输出 Token', { exact: true })).toHaveValue('32768');
   for (const name of ['4K', '8K（推荐）', '16K']) { await tiers.getByRole('button', { name, exact: true }).click(); await expect(tiers.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true'); }
   await tiers.getByRole('button', { name: '自定义', exact: true }).click();
   const custom = settings.getByLabel('自定义最大输出 Token', { exact: true }); await expect(custom).toHaveValue('16384');

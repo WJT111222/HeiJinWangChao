@@ -1,6 +1,7 @@
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { variableReply } from '../src/tests/fixtures/variableReply';
+import { openWorkflowDiagnostics } from './helpers/gameLayout';
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -12,13 +13,13 @@ async function openRuntime(page: Page) {
   return dialog;
 }
 
-async function seed(page: Page) {
-  await page.evaluate(async () => {
+async function seed(page: Page, runtime?: { failureAutoRetry: boolean; maxAutoRetries: 1 | 3 }) {
+  await page.evaluate(async runtime => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/tests/fixtures/turn.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts', '/src/ui/settings/model.ts'];
     const [{ SaveRepository }, { worldState }, { completeDraft }, { defaultAiConfig, newChannel, saveAiConfig }, { CredentialVault }, { defaultSettings, settingsKey }] = await Promise.all(paths.map((p) => import(p)));
     const settings = defaultSettings();
     const saved = JSON.parse(localStorage.getItem(settingsKey) ?? 'null') as { runtime?: object } | null;
-    settings.runtime = { ...settings.runtime, ...saved?.runtime, useEntityStage:false };
+    settings.runtime = { ...settings.runtime, ...saved?.runtime, ...runtime, useEntityStage:false };
     settings.prompts.minNarrativeChars = 5;
     settings.prompts.actionOptions = false;
     for (const summary of Object.values(settings.memory.summaries) as { automatic: boolean }[]) summary.automatic = false;
@@ -37,7 +38,7 @@ async function seed(page: Page) {
       await repo.create(state);
       await repo.commitTurn({ draft: await completeDraft(repo), nextAction: '', useVariableStage: true, useWorldStage: true });
     } finally { repo.close(); }
-  });
+  }, runtime);
 }
 
 async function server(page: Page) {
@@ -115,4 +116,41 @@ test('桌面和手机：运行设置默认关闭，开启后直连失败会显�
   }), { timeout: 20_000 }).toBe(2);
   expect(calls).toEqual(['story', 'story', 'variables', 'world']);
   expect(calls.filter((stage) => stage === 'story')).toHaveLength(2);
+});
+
+test('上游内容审核在 3 次档只重试一次，保留正式回合及原行动', async ({ page, isMobile }) => {
+  await page.goto('/');
+  await seed(page, { failureAutoRetry: true, maxAutoRetries: 3 });
+  const calls: string[] = [];
+  await page.route('https://retry-ui.mock.invalid/**', async route => {
+    expect(route.request().method()).toBe('POST');
+    calls.push(route.request().postDataJSON().model);
+    await route.fulfill({ contentType: 'text/event-stream',
+      body: 'data: {"choices":[{"delta":{},"finish_reason":"content_filter"}]}\n\ndata: [DONE]\n\n' });
+  });
+  const load = () => page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(path), repo = await SaveRepository.open();
+    try { return await repo.loadGame('save-a'); } finally { repo.close(); }
+  });
+  await page.goto('/#game/save-a');
+  await page.reload();
+  await expect(page.getByTestId('story-reader')).toBeVisible();
+  const before = await load();
+  const action = '到街边把事情看完';
+  await page.locator('#player-input').fill(action);
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect.poll(() => calls.length, { timeout: 20_000 }).toBe(2);
+  if (!isMobile) await openWorkflowDiagnostics(page);
+  const log = (isMobile ? page.getByRole('dialog', { name: '重试与变更详情', exact: true }) : page).getByTestId('runtime-log');
+  const latest = log.locator('ol[aria-label="错误日志条目"] > li').first();
+  await expect(latest).toContainText('未再自动重试：自动重试次数已用完');
+  await expect(latest).toContainText('模型服务的内容审核拦截');
+  await expect(latest).toContainText('调整行动描述后重试，或换用审核更宽松的模型或服务');
+  const failed = await load();
+  expect(failed.state).toEqual(before.state);
+  expect(failed.draft?.userInput).toBe(action);
+  expect(failed.draft?.story).toBeUndefined();
+  expect(failed.draft?.failures.map((failure: { errorCode: string }) => failure.errorCode)).toEqual(['content_filter', 'content_filter']);
+  expect(calls).toEqual(['story', 'story']);
 });

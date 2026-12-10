@@ -4,6 +4,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { expect, it } from 'vitest';
 import type { DomainCommand } from '../domain/commands';
 import { createTurnDraft, rerollStory, TurnDraftSchema, type TurnDraft } from '../domain/drafts';
+import { projectStoredEntities } from '../domain/entityCandidate';
 import { validateVariableEdit } from '../domain/playerVariables';
 import type { GameState } from '../domain/state';
 import { initializeSystemDoll, systemDollId } from '../domain/systemFlow/doll';
@@ -68,6 +69,55 @@ it('灵偶自己的好感与记忆通过，他人记忆逐行隔离，移动后�
   expect(settled.npc.peer.onScene).toBe(false);
   expect(systemPoints(settled.system!).value).toBe(45);
   expect(state.npc[id].affinity).toBe(0);
+});
+
+it('灵偶与主角同回合到达同一新地点时保留人物阶段的位置命令', async () => {
+  const state = setup('doll'), id = systemDollId(state)!;
+  const draft = begin(state, true, true);
+  const result = await parsePartialEntities(wrap(assign(`npc[${id}].locationId`, 'dock')), state, draft);
+  const [move] = result.commands;
+  expect(move).toMatchObject({ type: 'UpdateNpc', npcId: id, changes: { locationId: 'dock' } });
+  expect(result.settlement?.skipped ?? []).toEqual([]);
+
+  const selected = setEntities(draft, result);
+  expect(projectStoredEntities(state, selected).npc[id].locationId).toBe('chongqing');
+  const scene = await parsePartialVariables(wrap(assign('protagonist.locationId', 'dock')), state, selected);
+  const ready = setScene(selected, scene);
+  const reloaded = TurnDraftSchema.parse(JSON.parse(JSON.stringify(ready)));
+  const worldMove: DomainCommand = { type: 'UpdateNpc', commandId: 'world-move', expectedRevision: 0,
+    evidence: '场外命令', npcId: id, changes: { locationId: 'dock' } };
+  const world = await parsePartialWorld(JSON.stringify(worldResult([worldMove])), state, reloaded);
+  expect(world.worldCommands).toEqual([]);
+  expect(world.settlement?.skipped).toMatchObject([{ commandIndex: 0, reason: 'permission' }]);
+  const complete = TurnDraftSchema.parse({ ...reloaded, stageStatus: { ...reloaded.stageStatus, world: 'ready' }, world: {
+    storyRevision: reloaded.storyRevision, candidateRevision: 1, requestRevision: 0,
+    basedOnEntityRevision: 1, basedOnVariableRevision: 1, validation: 'validated', result: world,
+  } });
+  const settled = settleTurn(state, complete, state.updatedAt);
+  expect(projectTurn(state, reloaded).npc[id]).toMatchObject({ locationId: 'dock', onScene: true });
+  expect(settled.protagonist.locationId).toBe('dock');
+  expect(settled.npc[id]).toMatchObject({ locationId: 'dock', onScene: true });
+  expect(settled.journal[0].settlement?.entities).toMatchObject({ accepted: 1, skipped: [] });
+  expect(settled.appliedCommands).toContainEqual(expect.objectContaining({ commandId: move.commandId }));
+  expect(state.protagonist.locationId).toBe('chongqing');
+  expect(state.npc[id].locationId).toBe('chongqing');
+});
+
+it('主角的移动未通过时仍隔离灵偶独立改写位置', async () => {
+  const state = setup('doll'), id = systemDollId(state)!;
+  const draft = begin(state);
+  const result = await parsePartialEntities(wrap(assign(`npc[${id}].locationId`, 'dock')), state, draft);
+  const selected = setEntities(draft, result);
+  const scene = await parsePartialVariables(wrap(assign('protagonist', { locationId: 'dock', profession: 12 })), state, selected);
+  expect(scene.commands).toEqual([]);
+  expect(scene.settlement?.skipped).toHaveLength(1);
+
+  const settled = settleTurn(state, setScene(selected, scene), state.updatedAt);
+  expect(settled.protagonist.locationId).toBe('chongqing');
+  expect(settled.npc[id]).toMatchObject({ locationId: 'chongqing', onScene: true });
+  expect(settled.journal[0].settlement?.entities).toMatchObject({ accepted: 0,
+    skipped: [{ commandIndex: 0, reason: 'permission' }] });
+  expect(settled.appliedCommands).toEqual([]);
 });
 
 it('组织保留文字记录，显式关联灵偶的成员变更和灵偶联系方式仍隔离', () => {

@@ -19,6 +19,11 @@ export function followProtagonist(state: GameState) {
   }
 }
 
+export function sceneProtagonistLocation(state: GameState, commands: readonly DomainCommand[]) {
+  return commands.reduce((location, command) => command.type === 'UpdateProtagonist'
+    ? command.changes.locationId ?? location : location, state.protagonist.locationId);
+}
+
 // 只维护“主角现场”的成员关系，不推断人物移动、行动或认知。
 export function maintainSceneTransition(
   before: GameState,

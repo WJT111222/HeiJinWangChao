@@ -117,7 +117,7 @@ for (const stream of [false, true]) {
     await page.getByRole('button', { name: '生成变量候选', exact: true }).click();
     await expect.poll(async () => (await stored(page)).draft?.stageStatus.variables).toBe('ready');
     expect(payloads).toHaveLength(1);
-    expect(payloads[0]).toMatchObject({ model: 'deepseek-v4-pro', stream, thinking: { type: 'disabled' }, max_tokens: 8192 });
+    expect(payloads[0]).toMatchObject({ model: 'deepseek-v4-pro', stream, thinking: { type: 'disabled' }, max_tokens: 32768 });
     expect(payloads[0]).not.toHaveProperty('response_format');
     const saved = await stored(page);
     expect(saved.state).toEqual(before.state);

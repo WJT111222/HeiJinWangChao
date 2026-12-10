@@ -56,6 +56,8 @@ export const programFailureCodes = [
   'concurrency_unavailable',
 ] as const satisfies readonly AiErrorCode[];
 
+export const contentFilterMessage = '模型服务的内容审核拦截了这次请求或输出，结果未保存。可以调整行动描述后重试，或换用审核更宽松的模型或服务。';
+
 const messages: Record<AiErrorCode, string> = {
   concurrency_unavailable: '当前浏览器无法使用 Web Locks，不能安全确认其他标签页是否正在生成，已阻止重新绑定和模型请求；输入未清除。请使用支持 Web Locks 的浏览器并重新读取存档后主动发送。',
   storage: '浏览器存储读取或保存失败，未接受新的变量候选。请检查存储空间及权限后明确重试。',
@@ -91,7 +93,7 @@ const messages: Record<AiErrorCode, string> = {
   event_entry: '正文遗漏或未正确处理待入场事件，候选未接受。请检查正文并明确重试；已保存的入场安排仍保留。',
   time_preflight: '时间预检与正文或变量停止时间不一致，候选未保存。请检查行动或重新生成正文。',
   money_unit: '候选金额与证据中的人民币元/分不一致。',
-  content_filter: '模型服务的内容审核拦截了这次请求或输出，结果未保存。可以调整行动描述后重试，或换用审核更宽松的模型或服务。',
+  content_filter: contentFilterMessage,
   parameter_adjusted: '服务明确拒绝了已发送的参数。下次主动生成时，将对符合本次条件的请求使用兼容写法。本次未自动重发、未生成内容，也未改动正式存档。',
 };
 export const aiErrorCodes = Object.keys(messages);

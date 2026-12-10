@@ -596,9 +596,16 @@ export function reasoningTagPresence(text: string) {
   return tags.map(tag => ({ tag, present: text.includes(`<${tag}>`) || text.includes(`</${tag}>`) }));
 }
 
+export function automaticRetryLimit(error: unknown, settings: Settings) {
+  if (!settings.runtime.failureAutoRetry) return 1;
+  const filtered = (error instanceof AiError && error.code === 'content_filter')
+    || readFailureDiagnostic(error)?.upstreamClass === 'content_filter';
+  return Math.min(filtered ? 1 : 3, settings.runtime.maxAutoRetries);
+}
+
 export function noteRetryDecision(error: unknown, settings: Settings, attempt: number, plan: RetryDecision, eligible: boolean) {
   const extended = settings.runtime.failureAutoRetry === true;
-  const max = extended ? Math.min(3, settings.runtime.maxAutoRetries) : 1;
+  const max = automaticRetryLimit(error, settings);
   const seen = readFailureDiagnostic(error);
   const field = error instanceof AiError ? error.details?.fieldPath : undefined;
   const relayUsed = seen?.relayUsed === true;

@@ -126,11 +126,26 @@ test('非流式等待可取消，迟到JSON不保存、不新增失败摘要或�
   expect(await a.repo.loadGame('save-a')).toEqual(before); expect(transport).toHaveBeenCalledTimes(1);
 });
 
-test('非流式等待仍会超时，不静默改为流式或自动重发', async () => {
-  const a = await fixture(), before = await a.repo.loadGame('save-a'); a.settings.runtime.timeoutSeconds = 1;
-  const transport = vi.fn<typeof fetch>(async () => new Promise<Response>(() => undefined));
-  await expect(runner(a, transport).generate(a)).rejects.toMatchObject({ code: 'timeout' });
+test.each([
+  { name: '非流式等待响应头', stream: false },
+  { name: '请求流式但渠道缓冲 JSON', stream: true, mime: 'application/json', chunk: '{"choices":[' },
+  { name: '请求流式但只收到心跳', stream: true, mime: 'text/event-stream', chunk: ': waiting\n\n' },
+])('$name 超时提示可行调整，保持原模式且只请求一次', async ({ stream, mime, chunk }) => {
+  const a = await fixture('openai', stream), before = await a.repo.loadGame('save-a');
+  a.settings.runtime.timeoutSeconds = 1;
+  a.settings.runtime.streamIdleSeconds = 1;
+  const transport = vi.fn<typeof fetch>(async () => {
+    if (!chunk) return new Promise<Response>(() => undefined);
+    return new Response(new ReadableStream({ start: controller => controller.enqueue(new TextEncoder().encode(chunk)) }),
+      { headers: { 'Content-Type': mime ?? '' } });
+  });
+  const result = runner(a, transport).generate(a);
+  await expect(result).rejects.toMatchObject({ code: 'timeout', message: expect.stringMatching(
+    /请求超时.*可能是模型生成时间过长.*开启流式传输.*调大超时设置.*更换模型/u,
+  ) });
+  if (!stream) await expect(result).rejects.toMatchObject({ message: expect.stringContaining('服务商可能已受理或计费。本次不会自动中转或重发') });
   expect(await a.repo.loadGame('save-a')).toEqual(before); expect(transport).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(String(transport.mock.calls[0][1]?.body)).stream).toBe(stream);
 });
 
 test('非流式500仍只按既有Coordinator策略尝试两次，模式不会静默切换', async () => {

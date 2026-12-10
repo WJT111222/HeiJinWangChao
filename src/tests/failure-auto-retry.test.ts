@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { AiClient } from '../services/ai/client';
 import { AiError, manualRetryOnly } from '../services/ai/errors';
+import { readFailureDiagnostic } from '../services/ai/failureDiagnostic';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
 import type { AiStage } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
@@ -213,6 +214,46 @@ describe('失败自动重试', () => {
     } finally {
       retryDelays.scale = 1;
       coordinator.dispose();
+    }
+  });
+
+  const filterFinish = () => Response.json({ choices: [{ message: { content: '' }, finish_reason: 'content_filter' }] });
+  const filterError = () => Response.json({ error: { code: 'content_filter', message: 'mock upstream filter' } });
+  it.each([
+    { name: '结束原因，扩展 3 次', response: filterFinish, extended: true, max: 3, posts: 2, code: 'content_filter' },
+    { name: 'HTTP 200 错误对象，扩展 3 次', response: filterError, extended: true, max: 3, posts: 2, code: 'rejected' },
+    { name: '结束原因，扩展 1 次', response: filterFinish, extended: true, max: 1, posts: 2, code: 'content_filter' },
+    { name: '结束原因，关闭扩展', response: filterFinish, extended: false, max: 3, posts: 1, code: 'content_filter' },
+  ] as const)('上游内容审核停止及提示（$name）', async ({ response, extended, max, posts, code }) => {
+    const repo = await SaveRepository.open('retry-content-filter', new IDBFactory());
+    const state = worldState();
+    await repo.create(state);
+    const draft = createTurnDraft(state.saveId, state.revision, 'turn-filter', 'opening', '');
+    await repo.saveDraft(draft, null);
+    const input = setup();
+    input.settings.runtime.failureAutoRetry = extended;
+    input.settings.runtime.maxAutoRetries = max;
+    const transport = vi.fn<typeof fetch>(async () => response());
+    const diagnostic = vi.fn();
+    const coordinator = new TurnCoordinator(repo, new AiClient(transport));
+    retryDelays.scale = 0;
+    try {
+      const result = coordinator.generate({ ...input, draft, onAttemptFailure: (_, failed) => diagnostic(readFailureDiagnostic(failed)) });
+      await expect(result).rejects.toMatchObject({ code });
+      expect(transport.mock.calls.map(([, init]) => [init?.method, model(init)])).toEqual(Array.from({ length: posts }, () => ['POST', 'story']));
+      const failure = await result.catch((error: unknown) => error);
+      expect(failure).toMatchObject({ message: expect.stringContaining('模型服务的内容审核拦截') });
+      expect(failure).toMatchObject({ message: expect.stringContaining('调整行动描述') });
+      expect(failure).toMatchObject({ message: expect.stringContaining('换用') });
+      expect(diagnostic).toHaveBeenLastCalledWith(expect.objectContaining({ retry: expect.objectContaining({
+        attempt: posts, max: 1, scheduled: false, stop: extended ? 'budget' : 'disabled',
+      }) }));
+      expect(await repo.load(state.saveId)).toEqual(state);
+      expect((await repo.loadDraft(state.saveId))?.story).toBeUndefined();
+    } finally {
+      retryDelays.scale = 1;
+      coordinator.dispose();
+      repo.close();
     }
   });
 
