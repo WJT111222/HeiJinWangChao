@@ -349,9 +349,13 @@ test('只开启场外时按已有合法时钟结算，现场不请求', async ({
 });
 
 test('P6完善：生成附近逐请求显示完整输入估算、真实usage与输出设置，不汇总三阶段', async ({ page }) => {
-  const before = await seed(page), gate = holdRequest(), calls: Stage[] = [];
+  const before = await seed(page), gate = holdRequest();
+  const posts: { stage: Stage; maxTokens?: number }[] = [];
   await page.route('https://turn.mock.invalid/**', async (route) => {
-    const stage: Stage = route.request().postDataJSON().model; calls.push(stage);
+    const request = route.request();
+    expect(request.method()).toBe('POST');
+    const { model: stage, max_tokens: maxTokens } = request.postDataJSON() as { model: Stage; max_tokens?: number };
+    posts.push({ stage, maxTokens });
     if (stage === 'world') await gate.hold;
     const index = { story: 1, variables: 2, world: 3 }[stage];
     const usage = { prompt_tokens: index * 101, completion_tokens: index * 10, total_tokens: index * 111,
@@ -363,15 +367,24 @@ test('P6完善：生成附近逐请求显示完整输入估算、真实usage与�
   await workflow(page).getByRole('button', { name: '自动生成开局', exact: true }).click();
   await openWorkflowDiagnostics(page);
   const usage = page.getByRole('region', { name: '本次请求 Token 用量', exact: true });
+  const outputLimit = '最大输出设置：32,768';
   await expect(usage).toContainText('场外与网络 · world · 请求中');
-  await expect(usage).toContainText('估算输入 Token'); await expect(usage).toContainText('8,192');
-  await expect(usage.locator(':scope > div').first()).toContainText('实际输入：未提供');
+  await expect(usage).toContainText('估算输入 Token');
+  const pendingWorld = usage.locator(':scope > div').first();
+  await expect(pendingWorld).toContainText(outputLimit);
+  await expect(pendingWorld).toContainText('实际输入：未提供');
   gate.release(); await complete(page); await expect(usage.locator(':scope > div')).toHaveCount(3);
   for (const [position, input, output, total] of [[0, 303, 30, 333], [1, 202, 20, 222], [2, 101, 10, 111]]) {
     const card = usage.locator(':scope > div').nth(position); await expect(card).toContainText(`实际输入：${input}`);
     await expect(card).toContainText(`实际输出：${output}`); await expect(card).toContainText(`实际总量：${total}`);
+    await expect(card).toContainText(outputLimit);
   }
-  expect(calls).toEqual(['story', 'variables', 'world']); expect(JSON.parse((await stored(page)).formal).revision).toBe(JSON.parse(before).revision + 1);
+  expect(posts).toEqual([
+    { stage: 'story', maxTokens: 32768 },
+    { stage: 'variables', maxTokens: 32768 },
+    { stage: 'world', maxTokens: 32768 },
+  ]);
+  expect(JSON.parse((await stored(page)).formal).revision).toBe(JSON.parse(before).revision + 1);
   await expect(page.locator('main')).not.toContainText('预计需要'); await expect(page.locator('main')).not.toContainText('输出上限可能不足');
   const records = await page.evaluate(async () => { const path = '/src/services/ai/inspection.ts', { requestInspections } = await import(path);
     return requestInspections.getSnapshot(); });
