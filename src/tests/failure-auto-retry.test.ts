@@ -11,6 +11,7 @@ import { CredentialVault } from '../services/ai/credentials';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { DataError } from '../domain/common';
 import { SettingsSchema } from '../ui/settings/model';
+import { runtimeLogEvent } from '../ui/game/runtimeLog';
 import { TurnCoordinator } from '../workflows/turnCoordinator';
 import { VariableStage } from '../workflows/variableStage';
 import { reserveStageSession, withHeldStageLock } from '../workflows/stageGuard';
@@ -20,7 +21,7 @@ import {
 import { worldDraft, worldNarrative, worldResult, worldState } from './fixtures/world';
 import { variableReply } from './fixtures/variableReply';
 
-const stages: AiStage[] = ['story', 'variables', 'world'];
+const stages: AiStage[] = ['story', 'entities', 'variables', 'world'];
 function armed(max: 1 | 3 = 3) {
   const settings = defaultSettings();
   settings.runtime.failureAutoRetry = true;
@@ -250,6 +251,60 @@ describe('失败自动重试', () => {
       }) }));
       expect(await repo.load(state.saveId)).toEqual(state);
       expect((await repo.loadDraft(state.saveId))?.story).toBeUndefined();
+    } finally {
+      retryDelays.scale = 1;
+      coordinator.dispose();
+      repo.close();
+    }
+  });
+
+  it.each([
+    ['entities', 'timeout', 1],
+    ['variables', 'timeout', 1],
+    ['entities', 'rejected', 2],
+    ['variables', 'rejected', 2],
+  ] as const)('%s 保留 %s 的内置提示及实际重试决定', async (stage, code, stagePosts) => {
+    const repo = await SaveRepository.open('retry-stage-advice', new IDBFactory());
+    const state = worldState();
+    await repo.create(state);
+    const action = '在街边吃饭。';
+    const draft = await repo.saveDraft(createTurnDraft(state.saveId, state.revision, 'turn-stage-advice', 'opening', action), null);
+    const input = setup();
+    input.settings.runtime.useEntityStage = stage === 'entities';
+    input.settings.runtime.timeoutSeconds = 1;
+    input.config.routes.entities = { mode: 'independent', channelId: input.config.channels[0].id, modelId: 'entities' };
+    const transport = vi.fn<typeof fetch>(async (_url, init) => {
+      if (model(init) === 'story') return wire('story');
+      if (code === 'rejected') return filterError();
+      return new Promise<Response>(() => undefined);
+    });
+    const coordinator = new TurnCoordinator(repo, new AiClient(transport));
+    const onAttemptFailure = vi.fn();
+    retryDelays.scale = 0;
+    try {
+      const result = coordinator.generate({ ...input, draft, onAttemptFailure });
+      await expect(result).rejects.toMatchObject({ code, details: { variableStep: 'request' } });
+      const error = await result.catch((failure: unknown) => failure);
+      const message = code === 'timeout' ? /请求超时.*可能是模型生成时间过长.*开启流式传输.*调大超时设置.*更换模型/u
+        : /模型服务的内容审核拦截.*调整行动描述.*换用/u;
+      expect(error).toMatchObject({ message: expect.stringMatching(message) });
+      const entry = runtimeLogEvent(1, stage, 'failed', error);
+      expect(entry).toMatchObject({ code, message: expect.stringMatching(message) });
+      if (code === 'timeout') expect(entry.message).toContain('服务商可能已受理或计费。本次不会自动中转或重发');
+      else expect(entry.message).not.toContain('mock upstream filter');
+      expect(readFailureDiagnostic(error)?.retry).toMatchObject({
+        attempt: stagePosts, max: code === 'timeout' ? 3 : 1, scheduled: false,
+        stop: code === 'timeout' ? 'not_retryable' : 'budget',
+      });
+      expect(onAttemptFailure).toHaveBeenCalledTimes(stagePosts);
+      expect(transport.mock.calls.map(([, init]) => [init?.method, model(init)])).toEqual([
+        ['POST', 'story'], ...Array.from({ length: stagePosts }, () => ['POST', stage]),
+      ]);
+      expect(await repo.load(state.saveId)).toEqual(state);
+      expect(await repo.loadDraft(state.saveId)).toMatchObject({
+        userInput: action, story: { narrative: worldNarrative }, stageStatus: { story: 'ready', [stage]: 'failed' },
+      });
+      expect((await repo.loadDraft(state.saveId))?.[stage]).toBeUndefined();
     } finally {
       retryDelays.scale = 1;
       coordinator.dispose();

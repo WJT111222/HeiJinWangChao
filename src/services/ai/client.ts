@@ -11,7 +11,7 @@ import { readStoryJson, safeMime } from '../../presets/tavern/responseFormat';
 import { newTrace, type UpstreamTrace } from '../../presets/tavern/upstream';
 import type { Sampling } from '../../presets/package';
 import type { OracleRequestScope } from '../../presets/meowssiah219/cache';
-import { AiError, contentFilterMessage, manualRetryOnly, postDeliveryUnknown, safeAiError } from './errors';
+import { AiError, manualRetryOnly, postDeliveryUnknown, safeAiError, setGenerationFailureAdvice } from './errors';
 import { browserCredentials } from './credentials';
 import { requestInspections } from './inspection';
 import type { InspectionScope } from './inspection';
@@ -788,13 +788,13 @@ export class AiClient {
       }, secrets);
       const upstreamClass = readFailureDiagnostic(failure)?.upstreamClass;
       if (failure instanceof AiError && failure.code === 'rejected' && !field && upstreamClass === 'content_filter') {
-        failure.message = contentFilterMessage;
+        setGenerationFailureAdvice(failure, 'content_filter');
       }
       if (failure instanceof AiError && failure.code === 'timeout' && !options.confirmedTransmission &&
           upstreamClass !== 'relay_timeout_suspected' && sentMs !== undefined && clock?.marks.upstreamCompleteMs === undefined) {
         const waiting = clock?.idleKind();
         if (waitingForWholeResponse || waiting === 'headers' || waiting === 'first_output' || (!clock && firstResponseByteMs === undefined)) {
-          failure.message += ' 超时可能是模型生成时间过长所致。可尝试开启流式传输（如尚未开启）、调大超时设置或更换模型。';
+          setGenerationFailureAdvice(failure, 'generation_timeout');
         }
       }
       try { if (inspectionId) requestInspections.finish(inspectionId, trace ? trace.usage : observedUsage, safeAiError(failure).code); }

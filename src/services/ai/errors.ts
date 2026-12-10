@@ -56,7 +56,8 @@ export const programFailureCodes = [
   'concurrency_unavailable',
 ] as const satisfies readonly AiErrorCode[];
 
-export const contentFilterMessage = '模型服务的内容审核拦截了这次请求或输出，结果未保存。可以调整行动描述后重试，或换用审核更宽松的模型或服务。';
+const contentFilterMessage = '模型服务的内容审核拦截了这次请求或输出，结果未保存。可以调整行动描述后重试，或换用审核更宽松的模型或服务。';
+const generationTimeoutAdvice = '超时可能是模型生成时间过长所致。可尝试开启流式传输（如尚未开启）、调大超时设置或更换模型。';
 
 const messages: Record<AiErrorCode, string> = {
   concurrency_unavailable: '当前浏览器无法使用 Web Locks，不能安全确认其他标签页是否正在生成，已阻止重新绑定和模型请求；输入未清除。请使用支持 Web Locks 的浏览器并重新读取存档后主动发送。',
@@ -133,23 +134,43 @@ const fieldMessages = new Map<string, string>([
   ['tavern.upstream.tool', '上游工具数据不完整或结构无效。'],
 ]);
 export const manualRetryOnly = new WeakSet<AiError>();
+type GenerationFailureAdvice = 'content_filter' | 'generation_timeout';
+const generationFailureAdvice = new WeakMap<AiError, GenerationFailureAdvice>();
+
+function aiErrorMessage(code: AiErrorCode, details?: AiError['details'], advice?: GenerationFailureAdvice) {
+  if (details?.storyRule) return storyDiagnosticMessage(safeStoryDiagnostic(details));
+  const fieldPath = details?.fieldPath;
+  const fieldMessage = fieldMessages.get(fieldPath ?? '');
+  const message = fieldPath === 'channel.delivery_unknown'
+    ? messages[code] + (fieldMessage ?? '') : fieldMessage ?? messages[code];
+  const advised = advice === 'content_filter' ? contentFilterMessage
+    : advice === 'generation_timeout' ? `${message} ${generationTimeoutAdvice}` : message;
+  return advised
+    + (isTimeDomainRule(details?.domainRule) ? ` ${details?.commandIndex === undefined ? '整批约束' : `第${details.commandIndex + 1}条命令`}：${domainRuleNames[details!.domainRule!]}。` : '')
+    + (details?.fieldPath ? ` 字段：${details.fieldPath}${details.commandType ? `（${details.commandType}${details.commandIndex === undefined ? '' : `，第${details.commandIndex + 1}条`}）` : ''}。` : '');
+}
+
 export class AiError extends Error {
   constructor(
     public readonly code: AiErrorCode,
     public readonly status?: number,
     public readonly details?: { fieldPath?: string; commandType?: string; commandIndex?: number; relatedCommandIndices?: number[]; worldRule?: WorldRule; eventEntryReason?: EventEntryReason; variableStep?: VariableStep; retryAfterMs?: number; quota?: boolean } & Partial<ExecutionDiagnostic> & Partial<StoryDiagnostic>,
   ) {
-    const fieldPath = details?.fieldPath;
-    const fieldMessage = fieldMessages.get(fieldPath ?? '');
-    const message = fieldPath === 'channel.delivery_unknown'
-      ? messages[code] + (fieldMessage ?? '') : fieldMessage ?? messages[code];
-    super(details?.storyRule ? storyDiagnosticMessage(safeStoryDiagnostic(details)) : message
-      + (isTimeDomainRule(details?.domainRule) ? ` ${details?.commandIndex === undefined ? '整批约束' : `第${details.commandIndex + 1}条命令`}：${domainRuleNames[details!.domainRule!]}。` : '')
-      + (details?.fieldPath ? ` 字段：${details.fieldPath}${details.commandType ? `（${details.commandType}${details.commandIndex === undefined ? '' : `，第${details.commandIndex + 1}条`}）` : ''}。` : ''));
+    super(aiErrorMessage(code, details));
     if (details?.storyRule) this.details = safeStoryDiagnostic(details);
     this.name = 'AiError';
   }
 }
+export function setGenerationFailureAdvice(error: AiError, advice: GenerationFailureAdvice) {
+  generationFailureAdvice.set(error, advice);
+  error.message = aiErrorMessage(error.code, error.details, advice);
+}
+
+export function carryGenerationFailureAdvice(source: AiError, target: AiError) {
+  const advice = generationFailureAdvice.get(source);
+  if (advice) setGenerationFailureAdvice(target, advice);
+}
+
 export function isContinuationDeliveryUnknown(error: unknown) {
   return error instanceof AiError && error.details?.fieldPath === 'channel.continuation_delivery_unknown';
 }

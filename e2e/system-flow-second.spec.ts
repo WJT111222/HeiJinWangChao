@@ -220,7 +220,7 @@ test('赛博灵偶是仅主角可见的正式人物，记忆与位置延续且�
     entities: turn => turn === 1 ? [person('clerk', '向远', 26), cmd('npc[clerk].phoneContact', { status: 'known' }), cmd('locations[plaza]', { name: '钟楼广场' })] :
       turn === 2 ? [memory(dollId, '和林舟一起选了一本行程手册。'), affinity(dollId, 22),
         memory('clerk', '已整理今天的货架。'), memory('clerk', '长安街的书摊今天开门了。'),
-        cmd(`npc[${dollId}].phoneContact`, { status: 'known' })] : [],
+        cmd(`npc[${dollId}].phoneContact`, { status: 'known' }), cmd(`npc[${dollId}].locationId`, 'plaza')] : [],
     scene: turn => [...clockLines(turn), ...(turn === 2 ? [cmd('protagonist.locationId', 'plaza')] : [])],
     world: (turn, messages) => {
       const context = JSON.parse(messages.find(m => m.content.startsWith('<GAME_CONTEXT>'))!.content.slice('<GAME_CONTEXT>'.length).split('</GAME_CONTEXT>')[0]);
@@ -256,6 +256,13 @@ test('赛博灵偶是仅主角可见的正式人物，记忆与位置延续且�
   await nextTurn(page, 2, '和长安一起到钟楼广场，再看看书摊。');
   const saved = await state(page);
   expect(saved.npc[dollId]).toMatchObject({ affinity: 22, onScene: true, locationId: 'plaza' });
+  expect(saved.npc[dollId].phoneContact).toBeUndefined();
+  expect(saved.journal[1].settlement?.entities).toMatchObject({ accepted: 5,
+    skipped: [{ commandIndex: 4, reason: 'permission' }],
+  });
+  const applied = saved.appliedCommands.filter(command => command.turnId === saved.journal[1].turnId);
+  expect(applied.map(command => JSON.parse(command.fingerprint)))
+    .toContainEqual(expect.objectContaining({ type: 'UpdateNpc', npcId: dollId, changes: { locationId: 'plaza' } }));
   expect(saved.npc[dollId].memories.map(row => row.text)).toContain('和林舟一起选了一本行程手册。');
   const otherMemories = saved.npc.clerk.memories.map(row => row.text);
   expect(otherMemories).toContain('已整理今天的货架。');
