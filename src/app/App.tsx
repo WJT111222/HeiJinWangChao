@@ -60,6 +60,7 @@ type SaveSummary = Awaited<ReturnType<SaveRepository['list']>>[number];
 type SaveListAuthorization = { repository: SaveRepository; controller: AbortController };
 const selectedKey = 'heijin.selected.v1';
 const listFailure = '存档列表暂时无法访问，请检查浏览器存储权限后重试。原始数据未修改。';
+const saveDeleted = '存档及关联草稿、提交回执已删除。';
 const listFailureAfterDelete = '存档已删除，存档列表暂时无法刷新，请检查浏览器存储权限后重试。';
 const staleListDelete = '请先刷新存档列表，读取成功后才能删除存档。';
 const staleDeleteConfirmation = '此删除确认已失效。请关闭确认框，再从最新列表选择要删除的存档。';
@@ -147,9 +148,10 @@ export function App() {
   const listForDeletion = useRef<SaveListAuthorization>(undefined);
   const listReady = Boolean(listAuthorization && listAuthorization.repository === repository);
   const [saveReportOpen, setSaveReportOpen] = useState(false);
-  const listWarning = listError && (saves.length ? `${listError}以下是上次读取到的存档。` : listError);
   const [deleteError, setDeleteError] = useState('');
   const [saveNotice, setSaveNotice] = useState('');
+  const listErrorMessage = listError && (saveNotice === saveDeleted ? listFailureAfterDelete : listError);
+  const listWarning = listErrorMessage && (saves.length ? `${listErrorMessage}以下是上次读取到的存档。` : listErrorMessage);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -188,7 +190,7 @@ export function App() {
     setListAuthorization(undefined);
     return ++listRequest.current;
   }, []);
-  const querySaveList = useCallback(async (connection: SaveRepository, showAlert: boolean, failure = listFailure) => {
+  const querySaveList = useCallback(async (connection: SaveRepository, showAlert: boolean) => {
     // Route, manual refresh and cross-tab notifications share one request order.
     const request = invalidateList();
     try {
@@ -199,11 +201,11 @@ export function App() {
       setSaves(orderedSaves(items));
       setListAuthorization(authorization);
       setListError('');
-      setError(current => [listFailure, listFailureAfterDelete, loadFailure, staleListDelete].includes(current) ? '' : current);
+      setError(current => [listFailure, loadFailure, staleListDelete].includes(current) ? '' : current);
     } catch {
       if (request !== listRequest.current) return;
-      setListError(failure);
-      if (showAlert) setError(failure);
+      setListError(listFailure);
+      if (showAlert) setError(listFailure);
     } finally {
       if (request === listRequest.current) setLoading(false);
     }
@@ -455,7 +457,7 @@ export function App() {
       }
       if (!desktopUi) setDeletedTicket(deleting);
       setSaves(current => current.filter(item => item !== deleting));
-      setDeleteConfirmation(undefined); setSaveNotice('存档及关联草稿、提交回执已删除。');
+      setDeleteConfirmation(undefined); setSaveNotice(saveDeleted);
       setError(current => [listFailure, loadFailure].includes(current) ? '' : current);
       if (selected === deleting.storageKey) {
         setSelected('');
@@ -466,7 +468,7 @@ export function App() {
         }
       }
       // Deletion has committed. A later refresh failure must not claim it rolled back.
-      if (window.location.hash === route) await querySaveList(repository, true, listFailureAfterDelete);
+      if (window.location.hash === route) await querySaveList(repository, true);
     } catch (error) {
       if (signal.aborted) setDeleteError('删除期间开始重新读取存档列表，本次未删除数据。');
       else setDeleteError(error instanceof DataError && ['HISTORY_RECOVERY_REQUIRED', 'THEATER_RECOVERY_REQUIRED','IMAGE_RECOVERY_REQUIRED'].includes(error.code)
@@ -594,7 +596,7 @@ export function App() {
       </Dialog>}
       {error && !notices.kind && (
         <GlobalFeedback disabled={route === '#create'} className={route === '#create' ? 'app-error' : 'app-error feedback l-err'}>
-          {route !== '#create' && <span className="feedback-icon global-feedback-icon" aria-hidden="true">误</span>}<span className="feedback-text">{error}</span>
+          {route !== '#create' && <span className="feedback-icon global-feedback-icon" aria-hidden="true">误</span>}<span className="feedback-text">{error === listFailure && listErrorMessage ? listErrorMessage : error}</span>
           <button onClick={() => setError('')} aria-label="关闭提示">×</button>
         </GlobalFeedback>
       )}
