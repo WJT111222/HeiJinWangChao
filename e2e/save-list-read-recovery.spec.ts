@@ -48,7 +48,80 @@ async function readRaw(page: Page, saveId: string) {
   }, saveId);
 }
 
+test('旧确认不能删除同键替换后的不可读存档，重新选择才能删除', async ({ page, context, isMobile }) => {
+  const posts: string[] = [];
+  context.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
+  await failListReads(page);
+  await seed(page);
+  const other = await context.newPage();
+  await other.goto('/');
+  const replacement = { ...unreadable, title: '另一份不可读存档', marker: '替换后的原文', schemaVersion: 100 };
+
+  const remove = (title: string) => (isMobile ? page.locator('.mh-acts') : page.locator('.save-card').filter({ hasText: title }))
+    .getByRole('button', { name: '删除存档', exact: true });
+  if (isMobile) await selectTicket(page, unreadable.title);
+  await remove(unreadable.title).click();
+  const dialog = page.getByRole('dialog', { name: '删除这份存档？' });
+  const confirm = dialog.getByRole('button', { name: '确认删除' });
+  await expect(dialog).toContainText(unreadable.title);
+  await expect(confirm).toBeEnabled();
+  await page.evaluate(() => {
+    sessionStorage.setItem('test.fail-list', '1');
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(dialog).toContainText('请先刷新存档列表');
+  await expect(confirm).toBeDisabled();
+  await other.evaluate(async value => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('heijinwangchao');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(['saves', 'drafts', 'turnReceipts', 'turnUndo', 'saveControls'], 'readwrite');
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+        const saveId = value.saveId, turnId = 'replacement-turn';
+        tx.objectStore('saves').put(value);
+        tx.objectStore('drafts').put({ saveId, turnId, marker: '替换草稿' });
+        tx.objectStore('turnReceipts').put({ saveId, turnId, marker: '替换回执' });
+        tx.objectStore('turnUndo').put({ saveId, turnId, stateJSON: JSON.stringify(value) });
+        tx.objectStore('saveControls').put({ saveId, marker: '替换控制记录' });
+      });
+    } finally { db.close(); }
+  }, replacement);
+  const raw = await readRaw(other, unreadable.saveId);
+  expect(raw.saves).toEqual([{ key: unreadable.saveId, value: replacement }]);
+  for (const store of ['drafts', 'turnReceipts', 'turnUndo', 'saveControls'] as const) expect(raw[store]).toHaveLength(1);
+
+  await page.evaluate(() => {
+    sessionStorage.removeItem('test.fail-list');
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(page.locator(isMobile ? '.mh-ticket.bad' : '.save-card.bad')).toContainText(replacement.title);
+  await expect(dialog).toContainText(unreadable.title);
+  await confirm.evaluate((button: HTMLButtonElement) => button.click());
+  expect(await readRaw(other, unreadable.saveId)).toEqual(raw);
+  await expect(confirm).toBeDisabled();
+  await expect(dialog).toContainText('再从最新列表选择');
+
+  // Only dismiss the old dialog after the attempted deletion has been rejected.
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  if (isMobile) await selectTicket(page, replacement.title);
+  await remove(replacement.title).click();
+  await expect(dialog).toContainText(replacement.title);
+  await confirm.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('存档及关联草稿、提交回执已删除。')).toBeVisible();
+  await expect(readRaw(other, unreadable.saveId)).rejects.toThrow('此存档已不存在');
+  expect(posts).toEqual([]);
+  await other.close();
+});
+
 test('已打开的删除确认在列表变旧后停用，迟到的成功不能重新授权', async ({ page, isMobile }) => {
+  const posts: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
   await seed(page);
   const before = await readRaw(page, 'save-a');
   const open = isMobile ? page.locator('.mh-acts') : page.locator('.save-card').filter({ hasText: '可恢复的旧档' });
@@ -82,18 +155,69 @@ test('已打开的删除确认在列表变旧后停用，迟到的成功不能�
   });
   await expect(dialog).toContainText('请先刷新存档列表');
   await expect(confirm).toBeDisabled();
+  await confirm.evaluate((button: HTMLButtonElement) => button.click());
   await page.evaluate(() => Reflect.get(window, 'releaseSaveList')());
-  await expect(confirm).toBeDisabled();
   expect(await readRaw(page, 'save-a')).toEqual(before);
+  await expect(confirm).toBeDisabled();
+  await page.evaluate(() => {
+    Reflect.get(window, 'restoreSaveList')();
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(dialog).toContainText('再从最新列表选择');
+  await confirm.evaluate((button: HTMLButtonElement) => button.click());
+  expect(await readRaw(page, 'save-a')).toEqual(before);
+  await expect(confirm).toBeDisabled();
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
-  await page.evaluate(() => Reflect.get(window, 'restoreSaveList')());
-  await page.getByRole('button', { name: '刷新列表' }).click();
   const remove = open.getByRole('button', { name: '删除', exact: true });
   await expect(remove).toBeEnabled();
   await remove.click();
   await confirm.click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText('存档及关联草稿、提交回执已删除。')).toBeVisible();
+  expect(posts).toEqual([]);
+});
+
+for (const phase of ['写入成功但尚未提交', '事务已经提交'] as const) test(`${phase}时列表失效，按实际删除结果提示`, async ({ page, isMobile }) => {
+  const posts: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
+  await failListReads(page);
+  await seed(page);
+  const before = await readRaw(page, 'save-a');
+  if (isMobile) await selectTicket(page, '可恢复的旧档');
+  const actions = isMobile ? page.locator('.mh-acts') : page.locator('.save-card').filter({ hasText: '可恢复的旧档' });
+  await actions.getByRole('button', { name: '删除', exact: true }).click();
+  await page.evaluate(committed => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function (...args) {
+      const result = remove.apply(this, args);
+      if (this.name !== 'saves' || args[0] !== 'save-a') return result;
+      const invalidate = () => {
+        sessionStorage.setItem('test.fail-list', '1');
+        window.dispatchEvent(new Event('focus'));
+      };
+      // The delete request can succeed before the transaction commits.
+      if (committed) this.transaction.addEventListener('complete', invalidate, { once: true });
+      else result.addEventListener('success', invalidate, { once: true });
+      return result;
+    };
+  }, phase === '事务已经提交');
+  const dialog = page.getByRole('dialog', { name: '删除这份存档？' });
+  await dialog.getByRole('button', { name: '确认删除' }).click();
+  const deletedNotice = page.getByText('存档及关联草稿、提交回执已删除。');
+  if (phase === '写入成功但尚未提交') {
+    await expect(dialog).toContainText('本次未删除数据');
+    await expect(dialog.getByRole('button', { name: '确认删除' })).toBeDisabled();
+    expect(await readRaw(page, 'save-a')).toEqual(before);
+    await expect(deletedNotice).toHaveCount(0);
+  } else {
+    await expect(dialog).toHaveCount(0);
+    await expect(deletedNotice).toBeVisible();
+    await expect(page.getByText('存档已删除，存档列表暂时无法刷新', { exact: false }).last()).toBeVisible();
+    await expect(page.getByText('以下是上次读取到的存档。', { exact: false })).toBeVisible();
+    await expect(page.getByText('本次未删除数据', { exact: false })).toHaveCount(0);
+    await expect(readRaw(page, 'save-a')).rejects.toThrow('此存档已不存在');
+  }
+  expect(posts).toEqual([]);
 });
 
 test('较早的手动刷新成功不能覆盖更新的跨标签查询失败', async ({ page }) => {

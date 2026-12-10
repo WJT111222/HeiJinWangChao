@@ -57,9 +57,12 @@ const GameScreen = lazy(() =>
 );
 
 type SaveSummary = Awaited<ReturnType<SaveRepository['list']>>[number];
+type SaveListAuthorization = { repository: SaveRepository; controller: AbortController };
 const selectedKey = 'heijin.selected.v1';
 const listFailure = '存档列表暂时无法访问，请检查浏览器存储权限后重试。原始数据未修改。';
+const listFailureAfterDelete = '存档已删除，存档列表暂时无法刷新，请检查浏览器存储权限后重试。';
 const staleListDelete = '请先刷新存档列表，读取成功后才能删除存档。';
+const staleDeleteConfirmation = '此删除确认已失效。请关闭确认框，再从最新列表选择要删除的存档。';
 const loadFailure = '无法读取此存档。存档可能已删除、版本较新或数据损坏，原始数据未被修改。';
 
 function SaveReadFailureActions({ repository, saveId, onReport }: { repository: SaveRepository; saveId: string; onReport: () => void }) {
@@ -139,9 +142,10 @@ export function App() {
   }>();
   const [error, setError] = useState(initial.warning);
   const [listError, setListError] = useState('');
-  const [listReady, setListReady] = useState(false);
+  const [listAuthorization, setListAuthorization] = useState<SaveListAuthorization>();
   const listRequest = useRef(0);
-  const listForDeletion = useRef<{ repository: SaveRepository; controller: AbortController }>(undefined);
+  const listForDeletion = useRef<SaveListAuthorization>(undefined);
+  const listReady = Boolean(listAuthorization && listAuthorization.repository === repository);
   const [saveReportOpen, setSaveReportOpen] = useState(false);
   const listWarning = listError && (saves.length ? `${listError}以下是上次读取到的存档。` : listError);
   const [deleteError, setDeleteError] = useState('');
@@ -165,7 +169,10 @@ export function App() {
   const mobileMenuToggle = useRef<HTMLButtonElement>(null);
   const [confirmSettingsClose, setConfirmSettingsClose] = useState(false);
   const [historySaveId, setHistorySaveId] = useState<string>();
-  const [deleting, setDeleting] = useState<SaveSummary>();
+  const [deleteConfirmation, setDeleteConfirmation] = useState<{ save: SaveSummary; authorization: SaveListAuthorization }>();
+  const deleting = deleteConfirmation?.save;
+  const confirmationReady = listReady && deleteConfirmation?.authorization === listAuthorization;
+  const confirmationNotice = [deleteError, confirmationReady ? '' : listReady ? staleDeleteConfirmation : staleListDelete].filter(Boolean).join(' ');
   const [deletedTicket, setDeletedTicket] = useState<SaveSummary>();
   // 存档备份：导入对话框（手机端先调起系统文件选择）、导出全部确认、手机分享。
   const [importing, setImporting] = useState<{ file?: File }>();
@@ -178,25 +185,25 @@ export function App() {
   const invalidateList = useCallback(() => {
     listForDeletion.current?.controller.abort();
     listForDeletion.current = undefined;
-    setListReady(false);
+    setListAuthorization(undefined);
     return ++listRequest.current;
   }, []);
-  const querySaveList = useCallback(async (connection: SaveRepository, showAlert: boolean) => {
+  const querySaveList = useCallback(async (connection: SaveRepository, showAlert: boolean, failure = listFailure) => {
     // Route, manual refresh and cross-tab notifications share one request order.
     const request = invalidateList();
     try {
       const items = await connection.list();
       if (request !== listRequest.current) return;
-      listForDeletion.current = { repository: connection, controller: new AbortController() };
+      const authorization = { repository: connection, controller: new AbortController() };
+      listForDeletion.current = authorization;
       setSaves(orderedSaves(items));
-      setListReady(true);
+      setListAuthorization(authorization);
       setListError('');
-      setDeleteError(current => current === staleListDelete ? '' : current);
-      setError(current => [listFailure, loadFailure, staleListDelete].includes(current) ? '' : current);
+      setError(current => [listFailure, listFailureAfterDelete, loadFailure, staleListDelete].includes(current) ? '' : current);
     } catch {
       if (request !== listRequest.current) return;
-      setListError(listFailure);
-      if (showAlert) setError(listFailure);
+      setListError(failure);
+      if (showAlert) setError(failure);
     } finally {
       if (request === listRequest.current) setLoading(false);
     }
@@ -427,13 +434,11 @@ export function App() {
     }
   }
   async function deleteSave() {
-    if (!repository || !deleting || lock.current) return;
-    const authorization = listForDeletion.current;
-    if (authorization?.repository !== repository) {
-      setDeleteError(staleListDelete);
-      return;
-    }
+    if (!repository || !deleteConfirmation || lock.current) return;
+    const { save: deleting, authorization } = deleteConfirmation;
     const { signal } = authorization.controller;
+    // Only the query that supplied this confirmation may authorize it.
+    if (authorization !== listForDeletion.current || authorization.repository !== repository || signal.aborted) return;
     lock.current = true;
     setBusy(true);
     setDeleteError('');
@@ -450,7 +455,7 @@ export function App() {
       }
       if (!desktopUi) setDeletedTicket(deleting);
       setSaves(current => current.filter(item => item !== deleting));
-      setDeleting(undefined); setSaveNotice('存档及关联草稿、提交回执已删除。');
+      setDeleteConfirmation(undefined); setSaveNotice('存档及关联草稿、提交回执已删除。');
       setError(current => [listFailure, loadFailure].includes(current) ? '' : current);
       if (selected === deleting.storageKey) {
         setSelected('');
@@ -461,9 +466,9 @@ export function App() {
         }
       }
       // Deletion has committed. A later refresh failure must not claim it rolled back.
-      if (window.location.hash === route) await querySaveList(repository, true);
+      if (window.location.hash === route) await querySaveList(repository, true, listFailureAfterDelete);
     } catch (error) {
-      if (signal.aborted) setDeleteError('删除前存档列表已开始重新读取，本次未删除数据。请核对列表后再确认。');
+      if (signal.aborted) setDeleteError('删除期间开始重新读取存档列表，本次未删除数据。');
       else setDeleteError(error instanceof DataError && ['HISTORY_RECOVERY_REQUIRED', 'THEATER_RECOVERY_REQUIRED','IMAGE_RECOVERY_REQUIRED'].includes(error.code)
         ? error.message : '删除失败，存档可能已更新或存储不可用。请刷新列表后重试；本次未删除数据。');
     } finally {
@@ -480,11 +485,12 @@ export function App() {
     if (repository) void querySaveList(repository, true);
   }
   function requestDelete(save: SaveSummary) {
-    if (!repository || listForDeletion.current?.repository !== repository) {
+    if (!listAuthorization || listAuthorization !== listForDeletion.current || listAuthorization.repository !== repository
+      || listAuthorization.controller.signal.aborted) {
       setError(staleListDelete);
       return;
     }
-    setDeleteError(''); setSaveNotice(''); setDeleting(save);
+    setDeleteError(''); setSaveNotice(''); setDeleteConfirmation({ save, authorization: listAuthorization });
   }
   const readableSaves = saves.filter(save => save.status === 'readable');
   async function exportBackups(saveIds: string[]) {
@@ -741,9 +747,9 @@ export function App() {
       {deleting && (
         <Dialog
           title="删除这份存档？"
-          small feedback="err" seal="删" mobileVariant="confirm" footer={<button disabled={busy} onClick={()=>setDeleting(undefined)}>取消</button>}
+          small feedback="err" seal="删" mobileVariant="confirm" footer={<button disabled={busy} onClick={()=>setDeleteConfirmation(undefined)}>取消</button>}
           onClose={() => {
-            if (!busy) setDeleting(undefined);
+            if (!busy) setDeleteConfirmation(undefined);
           }}
         >
           <p>{deleting.status === 'readable'
@@ -751,12 +757,12 @@ export function App() {
             : `仅在没有关联手动收藏或小剧场时，才允许永久删除「${deleting.title}」及其草稿、回合提交回执和自动历史。此操作无法撤销。`}</p>
           <p className="save-record-key">存档记录 ID：{saveKeyText(deleting.storageKey)}</p>
           {deleting.status === 'unreadable' && <p>此存档无法读取，建议取消并先导出主存档原始数据。{rawSaveHistoryNotice}</p>}
-          {(!listReady || deleteError) && <Feedback role="alert" level="err" mobileAs="p">{listReady ? deleteError : staleListDelete}</Feedback>}
+          {confirmationNotice && <Feedback role="alert" level="err" mobileAs="p">{confirmationNotice}</Feedback>}
           <div className="dialog-actions">
-            {desktopUi&&<button disabled={busy} onClick={() => setDeleting(undefined)}>
+            {desktopUi&&<button disabled={busy} onClick={() => setDeleteConfirmation(undefined)}>
               取消
             </button>}
-            <button className="danger" disabled={busy || !listReady || !repository} onClick={() => void deleteSave()}>
+            <button className="danger" disabled={busy || !confirmationReady} onClick={() => void deleteSave()}>
               {busy ? '正在删除…' : '确认删除'}
             </button>
           </div>
