@@ -2,7 +2,8 @@ import { observeResponseBody, type ResponseBodyObservation } from './responseBod
 import type { LiteraryProgress } from '../../presets/literaryPreview';
 import type { LiterarySession } from '../../presets/spreset/literarySession';
 import { fetchWithRelay, relayAttempt, relayMode, type ConfirmedTransmission } from './corsRelay';
-import { relayUpstreamHeader } from './relayTarget';
+import { relayTarget, relayUpstreamHeader } from './relayTarget';
+import { observeGenerationRelayAddress, probeGenerationRelay } from './generationRelayProbe';
 import { nativeFetch } from '../../presets/tavern/fetch';
 import type { GenerationType } from '../../presets/tavern/events';
 import { insertPlayerWorldbook, type PlayerWorldbook } from '../../prompts/playerWorldbook';
@@ -25,6 +26,7 @@ import {
   nativeReasoning,
   usageFrom,
   authHeaders,
+  endpoint,
   record,
   array,
   string,
@@ -52,6 +54,8 @@ import type { RawResponseObservation, ResponseDiagnostics } from './responseCont
 import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, classifyUpstreamPayload, diagnosticSecrets, failurePhase, readFailureDiagnostic } from './failureDiagnostic';
 
 export interface RequestOptions {
+  /** In the formal workflow, a free model-list probe chooses the route before sending generation. */
+  automaticRelay?: boolean;
   /** A player-authorized single POST must not be replayed on an ambiguous network failure. */
   singleTransport?: boolean;
   /** One-use dispatch gate for an explicitly confirmed, uncredited Story fragment. */
@@ -102,6 +106,7 @@ export interface ModelListOptions extends RequestOptions {
 }
 export interface AiResponse {
   text: string;
+  automaticRelay?: true;
   outputLimited?: boolean;
   nativeReasoning?: string;
   usage?: Usage;
@@ -114,6 +119,7 @@ async function operation<T>(
   run: (signal: AbortSignal) => Promise<T>,
   clock?: StoryClock,
   limits?: RequestOptions['streamTimeouts'],
+  prepareTransport?: (signal: AbortSignal) => Promise<void>,
 ): Promise<T> {
   if (options.signal?.aborted) throw new AiError('cancelled');
   if (
@@ -127,10 +133,6 @@ async function operation<T>(
   const controller = new AbortController();
   let timedOut = false;
   const cancel = () => { clock?.userCancel(); controller.abort(); };
-  if (clock) {
-    clock.marks.timeoutSeconds = options.timeoutSeconds ?? 120;
-    clock.first('budgetStartMs');
-  }
   const expire = (kind: TimeoutKind) => {
     if (controller.signal.aborted) return;
     clock?.deadline();
@@ -138,11 +140,18 @@ async function operation<T>(
     timedOut = true;
     controller.abort();
   };
-  const totalMs = (limits?.total ?? options.timeoutSeconds ?? 120) * 1000;
-  const elapsed = limits && clock ? clock.elapsed() - (clock.marks.preparationStartMs ?? clock.marks.budgetStartMs ?? clock.elapsed()) : 0;
-  const timeout = setTimeout(() => expire('total'), Math.max(0, totalMs - elapsed));
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
-  if (limits && clock) {
+  function startBudget(probeMs: number) {
+    if (clock) {
+      clock.marks.timeoutSeconds = options.timeoutSeconds ?? 120;
+      clock.first('budgetStartMs');
+    }
+    const totalMs = (limits?.total ?? options.timeoutSeconds ?? 120) * 1000;
+    const start = clock?.marks.preparationStartMs ?? clock?.marks.budgetStartMs;
+    const elapsed = limits && clock && start !== undefined ? Math.max(0, clock.elapsed() - start - probeMs) : 0;
+    timeout = setTimeout(() => expire('total'), Math.max(0, totalMs - elapsed));
+    if (!limits || !clock) return;
     clock.marks.idleTimeoutSeconds = limits.idle;
     clock.marks.totalTimeoutSeconds = limits.total;
     clock.onProgress = () => {
@@ -172,6 +181,10 @@ async function operation<T>(
     if (controller.signal.aborted) rejectAbort();
   });
   try {
+    const probeStarted = clock?.elapsed() ?? 0;
+    if (prepareTransport) await Promise.race([prepareTransport(controller.signal), abort]);
+    controller.signal.throwIfAborted();
+    startBudget(prepareTransport && clock ? clock.elapsed() - probeStarted : 0);
     return await Promise.race([run(controller.signal), abort]);
   } catch (error) {
     if (controller.signal.aborted) throw new AiError(timedOut ? 'timeout' : 'cancelled');
@@ -389,6 +402,9 @@ export class AiClient {
     // These operations keep their existing direct-only route.
     const directOnly = options.singleTransport || theater || snapshot.stage === 'phone' || ((prototype || oracle) && !options.confirmedTransmission);
     const relay = relayAttempt(snapshot.channel.protocol, snapshot.channel.generationRoute, directOnly);
+    observeGenerationRelayAddress(snapshot.channel);
+    const canProbe = options.automaticRelay === true && !options.confirmedTransmission &&
+      !snapshot.channel.generationRoute && relay.origin;
     const allowOutputLimit = options.validateStoryOutputLimit === true || theater;
     const relayEnabled = relayMode() === 'auto';
     const started = performance.now();
@@ -443,6 +459,13 @@ export class AiClient {
       try { options.onResponseDiagnostics(value); } catch { /* Observation never changes request semantics. */ }
     };
     try {
+      const prepareTransport = canProbe && relayTarget(endpoint(snapshot, 'chat/completions'), canProbe, 'POST')
+        ? async (signal: AbortSignal) => {
+          const decision = await probeGenerationRelay(this.transport, snapshot, signal);
+          signal.throwIfAborted();
+          relay.route = decision.route;
+          if (decision.diagnostic) observe({ relayProbe: decision.diagnostic, automaticRelay: decision.route === 'relay' });
+        } : undefined;
       return await operation(options, async (signal) => {
         if (signal.aborted) throw new AiError('cancelled');
         const send = (wire: ReturnType<typeof wireRequest>, requestSignal: AbortSignal) => {
@@ -704,7 +727,8 @@ export class AiClient {
         }
         try { if (inspectionId) requestInspections.finish(inspectionId, inspectionUsage ?? usage); }
         catch { /* 诊断观察器失败不改变响应。 */ }
-        const result = { text, ...(outputLimited ? { outputLimited: true } : {}), ...(reasoning ? { nativeReasoning: reasoning } : {}), usage, diagnostics, protocol: snapshot.channel.protocol, model: snapshot.model };
+        const result: AiResponse = { text, ...(seen.automaticRelay ? { automaticRelay: true } : {}), ...(outputLimited ? { outputLimited: true } : {}),
+          ...(reasoning ? { nativeReasoning: reasoning } : {}), usage, diagnostics, protocol: snapshot.channel.protocol, model: snapshot.model };
         if (inspectionId) requestInspections.bindResponse(result, inspectionId);
         observeLifecycle(result);
         // 成功返回后，校验失败仍要带上这次请求已经看见的事实，不能事后从原文猜。
@@ -713,6 +737,7 @@ export class AiClient {
           protocol: snapshot.channel.protocol,
           stream: trace?.requestedStream ?? options.stream === true,
           relayEnabled, relayUsed: relay.used,
+          relayProbe: seen.relayProbe, automaticRelay: seen.automaticRelay,
           httpStatus: lastHttp,
           ...(typeof options.timeoutSeconds === 'number' ? { timeoutSeconds: options.timeoutSeconds } : {}),
           elapsedMs: elapsedMs(),
@@ -724,7 +749,7 @@ export class AiClient {
           ...(typeof seen.errorPresent === 'boolean' ? { errorInBody: seen.errorPresent } : {}),
         }, secrets);
         return result;
-      }, clock, limits);
+      }, clock, limits, prepareTransport);
     } catch (error) {
       let failure = options.signal?.aborted || (error instanceof AiError && error.code === 'timeout') ? error : trace?.error ?? error;
       if (failure instanceof AiError && failure.code === 'timeout' && relay.awaitingPostResponse) {
@@ -775,6 +800,7 @@ export class AiClient {
         protocol: snapshot.channel.protocol,
         stream: trace?.requestedStream ?? options.stream === true,
         relayEnabled, relayUsed: relay.used,
+        relayProbe: seen.relayProbe, automaticRelay: seen.automaticRelay,
         httpStatus: status,
         ...(typeof options.timeoutSeconds === 'number' ? { timeoutSeconds: options.timeoutSeconds } : {}),
         elapsedMs: elapsedMs(),

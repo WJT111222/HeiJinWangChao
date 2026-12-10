@@ -415,6 +415,7 @@ describe('失败自动重试', () => {
     let story = 0;
     const direct = new TurnCoordinator(repo, new AiClient(async (url, init) => {
       urls.push(String(url));
+      if (init?.method === 'GET') return new Response(null, { status: 404 });
       const stage = model(init);
       if (stage === 'story' && (story += 1) <= 3) return new Response('down', { status: 500 });
       return wire(stage);
@@ -423,6 +424,8 @@ describe('失败自动重试', () => {
       const result = await direct.generate({ ...setup(), draft });
       expect(result.status).toBe('complete');
       expect(story).toBe(4);
+      expect(urls[0]).toBe('https://retry.mock.invalid/v1/models');
+      expect(urls.filter((url) => url.endsWith('/models'))).toHaveLength(1);
       expect(urls.filter((url) => url.includes('/api/ai-relay'))).toEqual([]);
       expect(urls.filter((url) => url.endsWith('/chat/completions'))).toHaveLength(6);
     } finally {

@@ -33,6 +33,7 @@ export interface StageResponse {
   basedOnEntityRevision?: number;
   basedOnVariableRevision?: number;
   diagnostics?: ResponseDiagnostics;
+  automaticRelaySaved?: true;
   validationEndMs?: number;
   draftSavedMs?: number;
   storyValidated?: boolean;
@@ -103,7 +104,7 @@ export class StageResponseStore {
     this.publish([freeze({ ...scope, id, status: 'pending' as const }), ...this.records].slice(0, 6));
     return id;
   }
-  update(id: string, patch: Partial<Pick<StageResponse, 'wireBody' | 'wireBytes' | 'wireState' | 'text' | 'nativeReasoning' | 'displayText' | 'displayOrder' | 'normalized' | 'status' | 'error' | 'diagnostics' | 'truncated' | 'notes' | 'storyValidated' | 'candidateSaved' | 'failureLayer' | 'validationEndMs' | 'draftSavedMs' | 'memoryDiagnostic'>>, secrets: readonly string[]) {
+  update(id: string, patch: Partial<Pick<StageResponse, 'wireBody' | 'wireBytes' | 'wireState' | 'text' | 'nativeReasoning' | 'displayText' | 'displayOrder' | 'normalized' | 'status' | 'error' | 'diagnostics' | 'automaticRelaySaved' | 'truncated' | 'notes' | 'storyValidated' | 'candidateSaved' | 'failureLayer' | 'validationEndMs' | 'draftSavedMs' | 'memoryDiagnostic'>>, secrets: readonly string[]) {
     const current = this.records.find(item => item.id === id);
     if (!current) return;
     const limits = responseLimitsFor(current.stage);

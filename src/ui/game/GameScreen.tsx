@@ -749,6 +749,8 @@ export function GameScreen({
   const settledWorkflowTurn = useMemo(() => lastSettled
     ? { ...lastSettled, settlement: inspectSettlement(lastSettled, workflowInspection) } : undefined, [lastSettled, workflowInspection]);
   const rawTurnId = settledWorkflowTurn?.turnId ?? (validDraft ? draft?.turnId : undefined);
+  const automaticRelaySaved = useSyncExternalStore(stageResponses.subscribe, () => Boolean(rawTurnId &&
+    stageResponses.getSnapshot().some(record => record.saveId === state.saveId && record.turnId === rawTurnId && record.automaticRelaySaved)), () => false);
   const staleDraftMessage = draft ? '当前草稿已过期，请重新读取存档。' : '没有可执行的回合草稿。请重新读取存档；暂时无法生成或结算。';
   const setStageEnabled = (key: 'useEntityStage' | 'useVariableStage' | 'useWorldStage', checked: boolean) =>
     onSettings({ ...settings, runtime: { ...settings.runtime, [key]: checked } });
@@ -1116,6 +1118,7 @@ export function GameScreen({
               </div>
             )
           )}
+          {automaticRelaySaved && <p className="field-hint" role="status">此渠道不允许网页直连，已自动改为通过本站中转，可在渠道设置中修改。</p>}
           {settings.prompts.actionOptions &&
             (!progress && options ? (
               compactSidebars?<MobileActions options={options} value={input} onChoose={(option) => setInput((current) => appendActionOption(current, option))} source={suggestions!.label} referenceOnly={referenceOptions}/>:<div className="action-options" aria-label="行动建议">

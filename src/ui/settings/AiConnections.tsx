@@ -15,6 +15,7 @@ import { AiConfigConflict, AiSaveFailure, AiReloadRequired, LegacyReceiptConflic
 import type { VaultSnapshot } from '../../services/ai/credentials';
 import { channelSnapshot, selectedModelRoute } from '../../services/ai/snapshot';
 import { AiClient } from '../../services/ai/client';
+import { clearGenerationRelayProbe, observeGenerationRelayAddress } from '../../services/ai/generationRelayProbe';
 import { relayTarget } from '../../services/ai/relayTarget';
 import { safeAiError } from '../../services/ai/errors';
 import { ThemedSelect } from '../components/ThemedSelect';
@@ -310,6 +311,8 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
         for (const id of merged.write) vault.set(id, merged.draft.keys[id], merged.draft.remember[id]);
         saveAiConfig(localStorage, merged.draft.config);
         publish();
+        for (const id of merged.remove) clearGenerationRelayProbe(id);
+        for (const channel of merged.draft.config.channels) observeGenerationRelayAddress(channel);
         const savedCredentials = credentials.filter(item => !touched.has(item.id)).concat(merged.write.map(id => {
           const key = merged.draft.keys[id] || null;
           return { id, persistent: merged.draft.remember[id] ? key : null, session: merged.draft.remember[id] ? null : key };
@@ -528,7 +531,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
         {(canRouteThroughSite || channel.generationRoute === 'relay') && <>
           <label className="ai-switch">
             <input type="checkbox" checked={channel.generationRoute === 'relay'}
-              onChange={event => patchChannel(channel.id, { generationRoute: event.target.checked ? 'relay' : undefined })} />
+              onChange={event => patchChannel(channel.id, { generationRoute: event.target.checked ? 'relay' : 'direct' })} />
             <span className="ai-sw" aria-hidden="true" />通过本站中转发送生成请求
           </label>
           <p className="ai-hint">本渠道的普通生成和测试回复将使用选定路线。使用本站中转需在「跨域与网络」允许中转，本站服务器会处理本次的请求和密钥。</p>

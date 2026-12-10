@@ -5,6 +5,8 @@ import { CredentialVault } from '../services/ai/credentials';
 import { newChannel, type Channel } from '../services/ai/configuration';
 import { setRelayMode } from '../services/ai/corsRelay';
 import { manualRetryOnly, safeAiError } from '../services/ai/errors';
+import { readFailureDiagnostic } from '../services/ai/failureDiagnostic';
+import { StoryClock } from '../presets/tavern/timing';
 import { transientStageError } from '../workflows/turnCoordinator';
 import { variableFailure } from '../services/validation/variableDiagnostics';
 
@@ -49,6 +51,162 @@ it('直连成功只发一次', async () => {
   expect((await new AiClient(send).generate(snapshot(), messages)).text).toBe('OK');
   expect(send.mock.calls.map((c) => c[0])).toEqual([base + '/chat/completions']);
 });
+
+const generateUrl = base + '/chat/completions';
+const relayUrl = origin + '/api/ai-relay?target=' + encodeURIComponent(generateUrl);
+const modelsUrl = base + '/models';
+const automatic = { automaticRelay: true };
+const wireCalls = (send: ReturnType<typeof vi.fn<typeof fetch>>) => send.mock.calls.map(([url, init]) => [url, init?.method]);
+
+it('免费探测失败后首条生成只走中转，后续生成复用内存探测结果', async () => {
+  const send = vi.fn<typeof fetch>().mockRejectedValueOnce(failed())
+    .mockResolvedValueOnce(forwarded(reply())).mockResolvedValueOnce(forwarded(reply()));
+  const onResponseDiagnostics = vi.fn(), target = snapshot();
+  const first = await new AiClient(send).generate(target, messages, { ...automatic, onResponseDiagnostics });
+  expect(first).toMatchObject({ text: 'OK', automaticRelay: true });
+  expect(onResponseDiagnostics).toHaveBeenCalledWith({ relayProbe: 'cors_blocked', automaticRelay: true });
+  expect(readFailureDiagnostic(first)).toMatchObject({ relayProbe: 'cors_blocked', automaticRelay: true, relayUsed: true });
+  const cached = await new AiClient(send).generate(target, messages, automatic);
+  expect(cached).toMatchObject({ text: 'OK', automaticRelay: true });
+  expect(readFailureDiagnostic(cached)).toMatchObject({ relayProbe: 'cached', automaticRelay: true, relayUsed: true });
+  const headers = (index: number) => new Headers(send.mock.calls[index][1]?.headers);
+  expect(headers(0).get('Authorization')).toBe('Bearer synthetic-key');
+  expect(headers(1).get('Authorization')).toBe(headers(0).get('Authorization'));
+  expect(send.mock.calls[0][1]?.body).toBeUndefined();
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET'], [relayUrl, 'POST'], [relayUrl, 'POST']]);
+});
+
+it('探测失败后中转 POST 也失败时仍不发送第二条生成请求', async () => {
+  const send = vi.fn<typeof fetch>().mockRejectedValue(failed());
+  const error = await new AiClient(send).generate(snapshot(), messages, automatic).catch(e => e);
+  expect(error).toMatchObject({ code: 'network', details: { fieldPath: 'channel.relay_delivery_unknown' } });
+  expect(manualRetryOnly.has(error)).toBe(true);
+  expect(readFailureDiagnostic(error)).toMatchObject({ relayProbe: 'cors_blocked', automaticRelay: true, relayUsed: true });
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET'], [relayUrl, 'POST']]);
+});
+
+it.each([200, 401, 404])('探测收到 HTTP %i 后只直连，POST 失败仍保留送达不明确诊断', async status => {
+  const send = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status })).mockRejectedValueOnce(failed());
+  const onResponseDiagnostics = vi.fn();
+  const error = await new AiClient(send).generate(snapshot(), messages, { ...automatic, onResponseDiagnostics }).catch(e => e);
+  expect(error).toMatchObject({ code: 'network', details: { fieldPath: 'channel.delivery_unknown' } });
+  expect(manualRetryOnly.has(error)).toBe(true);
+  expect(onResponseDiagnostics).toHaveBeenCalledWith({ relayProbe: 'reachable', automaticRelay: false });
+  expect(readFailureDiagnostic(error)).toMatchObject({ relayProbe: 'reachable', automaticRelay: false, relayUsed: false });
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET'], [generateUrl, 'POST']]);
+});
+
+it('探测超时取消 GET，生成仍只直连发一次', async () => {
+  vi.useFakeTimers();
+  const send = vi.fn<typeof fetch>().mockImplementationOnce(() => new Promise(() => {})).mockResolvedValueOnce(reply());
+  const onResponseDiagnostics = vi.fn();
+  const done = new AiClient(send).generate(snapshot(), messages, { ...automatic, onResponseDiagnostics, timeoutSeconds: 1 });
+  await vi.advanceTimersByTimeAsync(7999);
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET']]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await done).toMatchObject({ text: 'OK' });
+  expect(send.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  expect(onResponseDiagnostics).toHaveBeenCalledWith({ relayProbe: 'timeout', automaticRelay: false });
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET'], [generateUrl, 'POST']]);
+});
+
+it('已有准备时钟的流式正文也在探测后按原有生成时限执行', async () => {
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+  const storyClock = new StoryClock();
+  storyClock.first('preparationStartMs');
+  const send = vi.fn<typeof fetch>().mockImplementationOnce(() => new Promise(() => {}))
+    .mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve(reply()), 500)));
+  const done = new AiClient(send).generate(snapshot(), messages, {
+    ...automatic, stream: true, timeoutSeconds: 1, streamTimeouts: { idle: 1, total: 1 }, storyClock,
+  });
+  await vi.advanceTimersByTimeAsync(8500);
+  await expect(done).resolves.toMatchObject({ text: 'OK' });
+  expect(storyClock.marks.sentMs).toBe(8000);
+  expect(storyClock.marks.headersMs).toBe(8500);
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET'], [generateUrl, 'POST']]);
+});
+
+it('内部探测被取消而玩家请求仍有效时，只直连发送生成请求', async () => {
+  const send = vi.fn<typeof fetch>().mockRejectedValueOnce(new DOMException('aborted', 'AbortError')).mockResolvedValueOnce(reply());
+  const result = await new AiClient(send).generate(snapshot(), messages, automatic);
+  expect(result.text).toBe('OK');
+  expect(readFailureDiagnostic(result)).toMatchObject({ relayProbe: 'timeout', automaticRelay: false });
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET'], [generateUrl, 'POST']]);
+});
+
+it('玩家取消唯一等待的探测时取消 GET，未发生成 POST，也不会缓存取消结果', async () => {
+  const controller = new AbortController();
+  const send = vi.fn<typeof fetch>().mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValueOnce(new Response(null, { status: 401 })).mockResolvedValueOnce(reply());
+  const client = new AiClient(send), target = snapshot();
+  const done = client.generate(target, messages, { ...automatic, signal: controller.signal });
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET']]);
+  controller.abort();
+  await expect(done).rejects.toMatchObject({ code: 'cancelled' });
+  expect(send.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET']]);
+  await expect(client.generate(target, messages, automatic)).resolves.toMatchObject({ text: 'OK' });
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET'], [modelsUrl, 'GET'], [generateUrl, 'POST']]);
+});
+
+it('并发共用 GET；一方取消时另一方仍可完成唯一的生成 POST', async () => {
+  let rejectProbe!: (error: Error) => void;
+  const controller = new AbortController();
+  const send = vi.fn<typeof fetch>().mockImplementationOnce(() => new Promise((_, reject) => { rejectProbe = reject; }))
+    .mockResolvedValueOnce(forwarded(reply()));
+  const target = snapshot();
+  const cancelled = new AiClient(send).generate(target, messages, { ...automatic, signal: controller.signal });
+  const active = new AiClient(send).generate(target, messages, automatic);
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET']]);
+  controller.abort();
+  await expect(cancelled).rejects.toMatchObject({ code: 'cancelled' });
+  expect(send.mock.calls[0][1]?.signal?.aborted).toBe(false);
+  rejectProbe(failed());
+  await expect(active).resolves.toMatchObject({ text: 'OK', automaticRelay: true });
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET'], [relayUrl, 'POST']]);
+});
+
+it('同一渠道修改地址后重新探测，切回地址也重新探测', async () => {
+  const target = snapshot();
+  const address = 'https://alternate.example/v1';
+  const changed = snapshot('story', { id: target.channel.id, baseUrl: address });
+  const send = vi.fn<typeof fetch>(async (_, init) => init?.method === 'GET' ? new Response(null, { status: 404 }) : reply());
+  const client = new AiClient(send);
+  for (const route of [target, changed, target]) await client.generate(route, messages, automatic);
+  expect(wireCalls(send)).toEqual([
+    [modelsUrl, 'GET'], [generateUrl, 'POST'],
+    [address + '/models', 'GET'], [address + '/chat/completions', 'POST'],
+    [modelsUrl, 'GET'], [generateUrl, 'POST'],
+  ]);
+});
+
+it('手动选择直连可覆盖缓存的中转探测结果', async () => {
+  const target = snapshot();
+  const manual = snapshot('story', { id: target.channel.id, generationRoute: 'direct' });
+  const send = vi.fn<typeof fetch>().mockRejectedValueOnce(failed())
+    .mockResolvedValueOnce(forwarded(reply())).mockResolvedValueOnce(reply());
+  const client = new AiClient(send);
+  expect((await client.generate(target, messages, automatic)).automaticRelay).toBe(true);
+  expect((await client.generate(manual, messages, automatic)).automaticRelay).toBeUndefined();
+  expect(wireCalls(send)).toEqual([[modelsUrl, 'GET'], [relayUrl, 'POST'], [generateUrl, 'POST']]);
+});
+
+it('HTTP、本址或单次直连模式不会进行免费探测', async () => {
+  const local = 'http://127.0.0.1:8080/v1', sameSite = origin + '/v1';
+  const send = vi.fn<typeof fetch>().mockImplementation(async () => reply());
+  const client = new AiClient(send);
+  await client.generate(snapshot('story', { baseUrl: local }), messages, automatic);
+  await client.generate(snapshot('story', { baseUrl: sameSite }), messages, automatic);
+  await client.generate(snapshot(), messages, { ...automatic, singleTransport: true });
+  await client.generate(snapshot('phone'), messages, automatic);
+  setRelayMode('off');
+  await client.generate(snapshot(), messages, automatic);
+  expect(wireCalls(send)).toEqual([
+    [local + '/chat/completions', 'POST'], [sameSite + '/chat/completions', 'POST'],
+    [generateUrl, 'POST'], [generateUrl, 'POST'], [generateUrl, 'POST'],
+  ]);
+});
+
 it('官方 DeepSeek V4 Pro Variables 选中转时与直连正文一致，思考字段仍不算正式内容', async () => {
   const channel = { ...newChannel('deepseek'), defaultModel: 'deepseek-v4-pro' };
   vault.set(channel.id, 'synthetic-key');
@@ -233,7 +391,7 @@ it.each(['direct', 'relay'] as const)('旧断点等待最后一次授权核对�
       startCheck(); await approval; sent = true; return transmit();
     },
   };
-  const generate = new AiClient(send).generate(snapshot(), messages, { confirmedTransmission });
+  const generate = new AiClient(send).generate(snapshot(), messages, { ...automatic, confirmedTransmission });
   await checking;
   expect(send).not.toHaveBeenCalled();
   authorize();

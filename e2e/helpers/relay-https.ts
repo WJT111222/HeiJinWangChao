@@ -22,6 +22,8 @@ function transportLog() {
   });
   return {
     mode: 'ok' as Mode, failModel: undefined as string | undefined, actions: 0,
+    modelListStatus: 200, modelListAllowsCors: true,
+    modelGets: [] as { status: number; hasAuthorization: boolean; precedingPosts: number }[],
     directAttempts: 0, options: [] as number[], relayStatus: [] as number[], forwards: 0, relayPosts: 0,
     posts: [] as { route: 'direct' | 'relay'; model: string; sha256: string; body: string; status: number | 'disconnected' | 'pending' }[],
     reply,
@@ -91,7 +93,9 @@ export const test = base.extend<{ network: Network }, { provider: Provider }>({
         res.end(); return;
       }
       if (req.method === 'GET' && req.url === '/v1/models') {
-        res.writeHead(200, { 'Access-Control-Allow-Origin': origin, 'Content-Type': 'application/json' });
+        log.modelGets.push({ status: log.modelListStatus, hasAuthorization: Boolean(req.headers.authorization), precedingPosts: log.posts.length });
+        if (log.modelListAllowsCors) res.setHeader('Access-Control-Allow-Origin', origin);
+        res.writeHead(log.modelListStatus, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ data: [{ id: 'story' }, { id: 'entities' }, { id: 'variables' }, { id: 'world' }] }));
         return;
       }

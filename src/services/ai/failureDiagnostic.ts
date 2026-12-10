@@ -95,6 +95,8 @@ export const failureDiagnosticSchema = z.strictObject({
   preset: z.enum(['off', 'native', 'script']).optional(),
   relayEnabled: z.boolean().optional(),
   relayUsed: z.boolean().optional(),
+  relayProbe: z.enum(['cors_blocked', 'reachable', 'timeout', 'cached']).optional(),
+  automaticRelay: z.boolean().optional(),
   httpStatus: z.number().int().min(100).max(599).optional(),
   httpError: z.boolean().optional(),
   errorInBody: z.boolean().optional(),
@@ -469,6 +471,7 @@ const safeCount = (value: number | undefined) => typeof value === 'number' && Nu
 export function attachObservedRequest(error: unknown, observed: {
   model?: string; protocol?: FailureDiagnostic['protocol']; stream?: boolean; preset?: FailureDiagnostic['preset'];
   relayEnabled?: boolean; relayUsed?: boolean; httpStatus?: number; timeoutSeconds?: number; elapsedMs?: number;
+  relayProbe?: FailureDiagnostic['relayProbe']; automaticRelay?: boolean;
   requestSentMs?: number; firstByteMs?: number; bytes?: number; requestChars?: number; finishReason?: string; complete?: boolean; phase?: FailureDiagnostic['phase']; errorInBody?: boolean;
   contentChars?: number; reasoningChars?: number; parseInputChars?: number;
 }, secrets?: readonly string[]) {
@@ -484,6 +487,8 @@ export function attachObservedRequest(error: unknown, observed: {
     ...(observed.preset ? { preset: observed.preset } : {}),
     ...(observed.relayEnabled !== undefined ? { relayEnabled: observed.relayEnabled } : {}),
     ...(observed.relayUsed !== undefined ? { relayUsed: observed.relayUsed } : {}),
+    ...(observed.relayProbe ? { relayProbe: observed.relayProbe } : {}),
+    ...(observed.automaticRelay !== undefined ? { automaticRelay: observed.automaticRelay } : {}),
     ...(httpStatus !== undefined && existing?.httpStatus === undefined ? { httpStatus, httpError: httpStatus < 200 || httpStatus >= 300 } : {}),
     ...(safeCount(observed.timeoutSeconds) !== undefined ? { timeoutSeconds: safeCount(observed.timeoutSeconds) } : {}),
     ...(safeCount(observed.elapsedMs) !== undefined ? { elapsedMs: safeCount(observed.elapsedMs) } : {}),
@@ -656,6 +661,7 @@ export function failurePhase(fieldPath?: string, deadline?: string): (typeof fai
 }
 
 export function failureDiagnosticSummary(diagnostic: FailureDiagnostic) {
+  const relayProbeNames = { cors_blocked: '跨域探测失败', reachable: '跨域探测收到 HTTP 响应', timeout: '跨域探测超时', cached: '已使用本页的跨域探测结果' };
   const parts = [
     diagnostic.exception ? `${diagnostic.exception.name}: ${diagnostic.exception.summary}` : undefined,
     diagnostic.timeoutKind ? timeoutNames[diagnostic.timeoutKind] + '超时' : undefined,
@@ -669,6 +675,8 @@ export function failureDiagnosticSummary(diagnostic: FailureDiagnostic) {
     diagnostic.errorInBody === true && diagnostic.httpError === true ? 'HTTP 错误响应里带有错误对象' : undefined,
     diagnostic.errorInBody === true && diagnostic.httpError === undefined ? '看到错误对象，HTTP 状态未知' : undefined,
     diagnostic.relayUsed === true ? '本次经过中转' : diagnostic.blackbook && diagnostic.relayUsed === false ? '本次未经过中转' : diagnostic.relayEnabled === true ? '允许中转，本次未经过中转' : diagnostic.relayEnabled === false ? '未开启自动中转' : undefined,
+    diagnostic.relayProbe ? relayProbeNames[diagnostic.relayProbe] : undefined,
+    diagnostic.automaticRelay ? '本次自动选择本站中转' : undefined,
     diagnostic.retry ? (diagnostic.retry.issued
       ? `已开始重试尝试，本次是第 ${diagnostic.retry.attempt} 次`
       : diagnostic.retry.scheduled
