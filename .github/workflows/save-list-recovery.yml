@@ -19,7 +19,7 @@ permissions:
 jobs:
   contracts:
     name: 提示词、变更及存档事务专项
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
         with:
@@ -45,7 +45,7 @@ jobs:
 
   browser:
     name: 三轮双端 Chromium（${{ matrix.suite }}）
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false

@@ -27,7 +27,7 @@ permissions:
 jobs:
   storage-upgrades:
     name: 生产构建历史数据库升级（${{ matrix.browser }}）
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
