@@ -45,11 +45,23 @@ export type OpeningCityProfile = z.infer<typeof OpeningCityProfileSchema>;
 export const isCustomCityId = (id: string | null | undefined): id is string => !!id && customCityIdPattern.test(id);
 export const officialCityForCode = (code: string) => officialCityIds.find(id => openingCities[id].code === code);
 
-// Same legacy suffix rule as home/saveCity. Never inspect protagonist.locationId.
-// 只有原四城的旧存档会缺 openingCityId；新城市与自定义城市从创建起就带身份。
+// 只有旧档才需要推断身份。标题回退沿用原四城后缀规则。
 const legacyCities = ['chongqing', 'shanghai', 'harbin', 'guangzhou'] as const;
+
+function locationCity(state: GameState) {
+  const seen = new Set<string>();
+  let location: GameState['locations'][string] | undefined = state.locations[state.protagonist.locationId];
+  while (location && !seen.has(location.id)) {
+    if (openingCity(location.id) || isCustomCityId(location.id)) return location.id;
+    seen.add(location.id);
+    location = location.parentId ? state.locations[location.parentId] : undefined;
+  }
+}
+
 export function normalizeOpeningCity(state: GameState): GameState {
   if (state.openingCityId !== undefined) return state;
+  const id = locationCity(state);
+  if (id) return { ...state, openingCityId: id };
   const title = state.title.trim();
   const city = legacyCities.find(id => title.endsWith(`· ${openingCities[id].name}`) || title.endsWith(`·${openingCities[id].name}`));
   return { ...state, openingCityId: city ?? null };

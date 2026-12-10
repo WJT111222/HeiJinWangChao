@@ -24,6 +24,14 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); db.close(); repo.close(); });
 const put = (state: unknown) => transaction(db, ['saves'], 'readwrite', async tx => { await request(tx.objectStore('saves').put(state)); });
 const raw = () => transaction(db, ['saves'], 'readonly', tx => request(tx.objectStore('saves').get('save-a')));
+function legacyWithoutCity(title: string) {
+  const state = game();
+  delete state.openingCityId;
+  state.title = title;
+  state.protagonist.locationId = 'old-street';
+  state.locations = { 'old-street': { id: 'old-street', name: '旧街道' } };
+  return state;
+}
 
 describe('固定城市身份：创建、兼容、原子补齐、并发和撤回', () => {
   it.each(['chongqing', 'shanghai', 'harbin', 'guangzhou', 'beijing', 'hangzhou', 'changsha', 'sanya'] as const)('创角正式写入 %s，而非依赖生成后的地点', async city => {
@@ -33,7 +41,7 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     expect((await repo.create(state)).openingCityId).toBe(city);
   });
   it('缺少开局城市的 V10 档按标题恢复一次，移动、标题和重载不再影响身份', async () => {
-    const state = game(); delete state.openingCityId; state.title = '人物 · 上海';
+    const state = legacyWithoutCity('人物 · 上海');
     const { phone, ...legacy } = state; void phone;
     const original = { ...legacy, schemaVersion: 10 };
     await put(original);
@@ -47,19 +55,37 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     await put({ ...saved, title: '改名 · 广州' });
     expect((await repo.loadGame('save-a')).state.openingCityId).toBe('shanghai');
   });
-  it('无法恢复时持久化 null，不从当前地点猜测，也不在下次读档重试标题', async () => {
-    const state = game(); delete state.openingCityId;
+  it('缺少身份的存档优先读取所在地点的城市 ID，读取保持只读', async () => {
+    const state = game();
+    delete state.openingCityId;
+    state.title = '重命名 · 广州';
+    state.protagonist.locationId = 'shop';
+    state.locations = {
+      china: { id: 'china', name: '中国' },
+      shanghai: { id: 'shanghai', name: '上海', parentId: 'china' },
+      shop: { id: 'shop', name: '北京东路通宵便利店', parentId: 'shanghai' },
+    };
+    await put(state);
+    const { state: loaded } = await repo.loadGame('save-a');
+    expect(loaded.openingCityId).toBe('shanghai');
+    expect(deriveAtmosphere(loaded).city).toBe('sh');
+    expect(await raw()).toEqual(state);
+  });
+  it('无法恢复时持久化 null，下次读档保持既定身份', async () => {
+    const state = legacyWithoutCity('未知起点');
     await put(state);
     const loaded = (await repo.loadGame('save-a')).state;
     expect(loaded.openingCityId).toBeNull(); expect(await raw()).toEqual(state);
     const saved = await repo.save('save-a', 0, 'next', [{ type: 'SetWorldClock', commandId: 'clock',
       worldClock: '2026-10-18T08:01:00+08:00', evidence: '过了一分钟' }]);
     expect(saved.openingCityId).toBeNull(); expect(await raw()).toEqual(saved);
-    await put({ ...saved, title: '改名 · 重庆' });
+    const moved = game();
+    await put({ ...saved, title: '改名 · 广州', locations: moved.locations,
+      protagonist: { ...saved.protagonist, locationId: moved.protagonist.locationId } });
     expect((await repo.load('save-a')).openingCityId).toBeNull();
   });
   it('并发读取返回同一升级视图，不增加游戏版本，正式写入保留身份', async () => {
-    const state = game(); delete state.openingCityId; state.title = '人物 · 哈尔滨'; await put(state);
+    const state = legacyWithoutCity('人物 · 哈尔滨'); await put(state);
     const [a, b] = await Promise.all([repo.load('save-a'), repo.loadGame('save-a')]);
     expect(a).toEqual(b.state); expect(a.openingCityId).toBe('harbin');
     expect(await raw()).toEqual(state);
@@ -68,7 +94,7 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     expect(await raw()).toEqual(next);
   });
   it('旧档补齐与业务写入竞争时不丢失更新，过期 CAS 仍拒绝', async () => {
-    const state = game(); delete state.openingCityId; state.title = '人物 · 广州'; await put(state);
+    const state = legacyWithoutCity('人物 · 广州'); await put(state);
     const [, saved] = await Promise.all([repo.loadGame('save-a'), repo.save('save-a', 0, 'concurrent', [
       { type: 'SetWorldClock', commandId: 'elapsed', worldClock: '2026-10-18T08:01:00+08:00', evidence: '过了一分钟' },
     ])]);

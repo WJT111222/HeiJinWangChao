@@ -176,7 +176,8 @@ export function GameScreen({
   const [panel, setPanel] = useState<PanelName | '人物档案' | '经济与资产' | '小剧场' | '手机' | '系统'>();
   useEffect(() => () => stageResponses.clearSave(state.saveId), [state.saveId]);
   const compactSidebars = useSyncExternalStore(subscribeSidebarSize, () => window.matchMedia(sidebarMedia).matches, () => false);
-  const desktopSettings=!compactSidebars&&Boolean(renderSettings);
+  const settingsOpen = Boolean(renderSettings);
+  const desktopSettings = !compactSidebars && settingsOpen;
   useEffect(()=>{if(desktopSettings)setPanel(undefined);},[desktopSettings]);
   function outsideTheater(action: () => void) {
     if (theaterLeave.current) theaterLeave.current(action);
@@ -362,6 +363,18 @@ export function GameScreen({
     else throw new Error('预设命令不受支持');
   }), [state,draft,input,settings,companionProfile,busy,inputKey,instance,requestPresetRetry]);
   const reader = useRef<HTMLDivElement>(null);
+  const readerBeforeSettings = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const element = reader.current;
+    if (!element) return;
+    if (settingsOpen) {
+      readerBeforeSettings.current = element.scrollTop;
+    } else if (readerBeforeSettings.current !== undefined) {
+      // Restore against the reader layout after settings have been removed.
+      element.scrollTop = readerBeforeSettings.current;
+      readerBeforeSettings.current = undefined;
+    }
+  }, [settingsOpen]);
   const runtimeSwitches = useRef<HTMLOListElement | HTMLDivElement>(null);
   const workflowToggle = useRef<HTMLButtonElement>(null);
   const [workflowOpen, setWorkflowOpen] = useState(false);

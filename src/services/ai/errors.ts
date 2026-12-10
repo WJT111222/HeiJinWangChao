@@ -137,7 +137,11 @@ export class AiError extends Error {
     public readonly status?: number,
     public readonly details?: { fieldPath?: string; commandType?: string; commandIndex?: number; relatedCommandIndices?: number[]; worldRule?: WorldRule; eventEntryReason?: EventEntryReason; variableStep?: VariableStep; retryAfterMs?: number; quota?: boolean } & Partial<ExecutionDiagnostic> & Partial<StoryDiagnostic>,
   ) {
-    super(details?.storyRule ? storyDiagnosticMessage(safeStoryDiagnostic(details)) : (fieldMessages.get(details?.fieldPath ?? '') ?? messages[code])
+    const fieldPath = details?.fieldPath;
+    const fieldMessage = fieldMessages.get(fieldPath ?? '');
+    const message = fieldPath === 'channel.delivery_unknown'
+      ? messages[code] + (fieldMessage ?? '') : fieldMessage ?? messages[code];
+    super(details?.storyRule ? storyDiagnosticMessage(safeStoryDiagnostic(details)) : message
       + (isTimeDomainRule(details?.domainRule) ? ` ${details?.commandIndex === undefined ? '整批约束' : `第${details.commandIndex + 1}条命令`}：${domainRuleNames[details!.domainRule!]}。` : '')
       + (details?.fieldPath ? ` 字段：${details.fieldPath}${details.commandType ? `（${details.commandType}${details.commandIndex === undefined ? '' : `，第${details.commandIndex + 1}条`}）` : ''}。` : ''));
     if (details?.storyRule) this.details = safeStoryDiagnostic(details);

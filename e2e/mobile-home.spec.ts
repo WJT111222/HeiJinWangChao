@@ -156,12 +156,66 @@ test('无法读取保留异常 ID，不能撕，原始导出完整且不改库',
  await shot(page,'unreadable-390');const pending=page.waitForEvent('download');await page.getByRole('button',{name:'导出原始数据',exact:true}).click();const dl=await pending;
  const data=JSON.parse(await readFile((await dl.path())!,'utf8'));expect(data.records.saves).toEqual([{key:'strange-key',value:broken}]);expect(await rawSnapshot(page)).toEqual(before);await expect(page.locator('.mh-acts [role=status]')).toContainText('数据库未修改');
 });
-test('真实 Repository loading 与 listError，刷新恢复，不假冒空列表',async({page})=>{
- await seedTickets(page);await page.evaluate(async()=>{const rp='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(rp),list=SaveRepository.prototype.list;SaveRepository.prototype.list=async function(){await new Promise(r=>setTimeout(r,1200));return list.call(this);};});
- await page.getByRole('button',{name:'刷新列表',exact:true}).click();await expect(page.locator('.mh-skeleton')).toHaveCount(2);await expect(page.locator('.mh-board')).toHaveAccessibleName(/读取中/);await shot(page,'loading-390');await expect(page.locator('.mh-ticket-wrap')).toHaveCount(6);
- await page.evaluate(()=>{const get=IDBObjectStore.prototype.getAll;IDBObjectStore.prototype.getAll=function(...args){if(this.name==='saves')throw new DOMException('denied','SecurityError');return get.apply(this,args);};Reflect.set(window,'restoreList',()=>{IDBObjectStore.prototype.getAll=get;});});
- await page.getByRole('button',{name:'刷新列表',exact:true}).click();await expect(page.locator('.mh-error')).toHaveText('存档列表暂时无法访问，请检查浏览器存储权限后重试。原始数据未修改。');await expect(page.locator('.mh-board')).toHaveAccessibleName(/暂停检票/);await shot(page,'list-error-390');await expect(page.getByRole('button',{name:/^开始新游戏/})).toBeEnabled();await expect(page.locator('.mh-empty')).toHaveCount(0);
- await page.evaluate(()=>Reflect.get(window,'restoreList')());await page.getByRole('button',{name:'刷新列表',exact:true}).click();await expect(page.locator('.mh-ticket-wrap')).toHaveCount(6);
+test('真实 Repository loading 与 listError，刷新恢复，不假冒空列表', async ({ page }, info) => {
+ await seedTickets(page);
+ const before = await rawSnapshot(page);
+ await page.addInitScript(() => {
+  const path = '/src/services/storage/saveRepository.ts';
+  const ready = import(path).then(({ SaveRepository }) => {
+   const list = SaveRepository.prototype.list;
+   let release!: () => void;
+   const pending = new Promise<void>(resolve => { release = resolve; });
+   SaveRepository.prototype.list = async function () {
+    Reflect.set(window, 'initialSaveListPending', true);
+    await pending;
+    return list.call(this);
+   };
+   Reflect.set(window, 'releaseInitialSaveList', () => {
+    SaveRepository.prototype.list = list;
+    release();
+   });
+  });
+  Reflect.set(window, 'initialSaveListHook', ready);
+ });
+ // Install the real list gate before the app starts its first read on reload.
+ await page.route('**/src/bootstrap.ts*', async route => {
+  await page.evaluate(() => Reflect.get(window, 'initialSaveListHook'));
+  await route.continue();
+ });
+ await page.reload();
+ await expect.poll(() => page.evaluate(() => Reflect.get(window, 'initialSaveListPending'))).toBe(true);
+ const board = page.locator('.mh-board');
+ const tickets = page.locator('.mh-ticket-wrap');
+ await expect(page.locator('.mh-skeleton')).toHaveCount(2);
+ await expect(board).toHaveAccessibleName(/读取中/);
+ await page.screenshot({ path: info.outputPath('loading-390.png'), fullPage: true, animations: 'disabled' });
+ await page.evaluate(() => Reflect.get(window, 'releaseInitialSaveList')());
+ await expect(tickets).toHaveCount(6);
+
+ await page.evaluate(() => {
+  const getAll = IDBObjectStore.prototype.getAll;
+  IDBObjectStore.prototype.getAll = function (...args) {
+   if (this.name === 'saves' && args[0] === undefined) throw new DOMException('denied', 'SecurityError');
+   return getAll.apply(this, args);
+  };
+  Reflect.set(window, 'restoreSaveListRead', () => { IDBObjectStore.prototype.getAll = getAll; });
+ });
+ const refresh = page.getByRole('button', { name: '刷新列表', exact: true });
+ const error = page.locator('.mh-error');
+ await refresh.click();
+ await expect(error).toHaveText('存档列表暂时无法访问，请检查浏览器存储权限后重试。原始数据未修改。以下是上次读取到的存档。');
+ await expect(board).toHaveAccessibleName(/暂停检票/);
+ await expect(tickets).toHaveCount(6);
+ await expect(page.locator('.mh-empty')).toHaveCount(0);
+ await page.screenshot({ path: info.outputPath('list-error-390.png'), fullPage: true, animations: 'disabled' });
+ await ticketAt(page, 5);
+ await expect(page.getByRole('button', { name: /^开始新游戏/ })).toBeEnabled();
+
+ await page.evaluate(() => Reflect.get(window, 'restoreSaveListRead')());
+ await refresh.click();
+ await expect(error).toHaveCount(0);
+ await expect(tickets).toHaveCount(6);
+ expect(await rawSnapshot(page)).toEqual(before);
 });
 test('存档连接丢失时只显示一处错误，页内重试可以恢复', async ({ page }) => {
  await page.addInitScript(() => {
