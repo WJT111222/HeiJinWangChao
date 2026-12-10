@@ -1,6 +1,7 @@
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { openSettings } from './helpers/gameLayout';
+import { paintedContrast } from './helpers/readabilityContrast';
 
 // 日间外观：设置即时生效并保存；跟随系统随深浅色切换；弹出面板在日间下仍保持可读的夜间配色。
 async function seed(page: Page, appearance?: 'night' | 'day' | 'system') {
@@ -53,6 +54,41 @@ test('跟随系统：随设备深浅色实时切换', async ({ page }) => {
   await expect(html(page)).toHaveAttribute('data-appearance', 'night');
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(html(page)).toHaveAttribute('data-appearance', 'day');
+});
+
+test('根墨系跟随外观，纸面色板独立待用，金色按钮保持对比度', async ({ page, isMobile }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await seed(page, 'system');
+  await page.evaluate(() => {
+    const probe = document.createElement('section');
+    probe.id = 'palette-probe';
+    probe.style.cssText = 'position:fixed;inset:8px auto auto 8px;z-index:100';
+    probe.innerHTML = '<button class="primary">墨系主按钮</button><div data-tone="paper"><button style="background:var(--paper-gold);color:var(--paper-on-gold)">纸系色板预览</button></div>';
+    document.body.append(probe);
+  });
+  const probe = page.locator('#palette-probe');
+  const paper = probe.locator('[data-tone=paper]');
+  const inkButton = probe.getByRole('button', { name: '墨系主按钮' });
+  const paperSample = paper.getByRole('button', { name: '纸系色板预览' });
+  const samples = [
+    { scheme: 'light', appearance: 'day', bg: '#E8EBE9', paper: '#E0D0AE' },
+    { scheme: 'dark', appearance: 'night', bg: '#0B0D0C', paper: '#E4DCCA' },
+  ] as const;
+  for (const sample of samples) {
+    await page.emulateMedia({ colorScheme: sample.scheme });
+    await expect(html(page)).toHaveAttribute('data-appearance', sample.appearance);
+    await expect.poll(() => html(page).evaluate(el => getComputedStyle(el).getPropertyValue('--bg').trim())).toBe(sample.bg);
+    expect(await paper.evaluate(el => getComputedStyle(el).getPropertyValue('--paper-sheet').trim())).toBe(sample.paper);
+    expect(await paper.evaluate(el => getComputedStyle(el).getPropertyValue('--sheet').trim())).toBe('');
+    expect(await inkButton.evaluate(el => getComputedStyle(el).getPropertyValue('--paper-sheet').trim())).toBe('');
+    expect((await paintedContrast(page, inkButton)).ratio).toBeGreaterThanOrEqual(4.5);
+    if (!isMobile) {
+      await inkButton.hover();
+      expect((await paintedContrast(page, inkButton)).ratio).toBeGreaterThanOrEqual(4.5);
+      await page.mouse.move(0, 0);
+    }
+    expect((await paintedContrast(page, paperSample)).ratio).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 const backgroundLuminance = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => {

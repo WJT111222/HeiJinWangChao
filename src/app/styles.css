@@ -8,17 +8,25 @@
   --surface: #1B201C;
   --status-bg: #0E110F;
   --text: #E8E4D8;
+  --prose: #DCD6C8;
   --muted: #A3A396;
+  --dim: #85877C;
   --gold: #C9A961;
+  --on-gold: #15130D;
   --gold-hover: #E3CB8A;
   --line: #2C322D;
+  --line-2: #3A423B;
   --line-soft: #1E231F;
   --line-selected: #75623A;
   --warning: #C26A4A;
   --warning-text: #E6A18A;
-  --success: #6FA58A;
-  --hover: #202720;
-  --selected: #C9A96112;
+  --success: #7DBB9C;
+  --info: #8EC1E0;
+  --hover: color-mix(in srgb, var(--text) 4%, transparent);
+  --selected: #C9A96114;
+  --bubble: #C9A961;
+  --on-bubble: #15130D;
+  --scrim: #000000A6;
   --space-1: .25rem;
   --space-2: .5rem;
   --space-3: .75rem;
@@ -34,6 +42,66 @@
   -webkit-font-smoothing: antialiased;
   color-scheme: dark;
 }
+:root[data-appearance=day] {
+  --bg: #E8EBE9;
+  --panel: #F3F5F4;
+  --surface: #FBFCFB;
+  --text: #19201C;
+  --prose: #27302B;
+  --muted: #545E58;
+  --dim: #5F6963;
+  --gold: #7A5A17;
+  --on-gold: #FBFCFB;
+  --gold-hover: #65490E;
+  --line: #1B231F1F;
+  --line-2: #1B231F33;
+  --line-selected: #9C7B37;
+  --warning: #A13D2A;
+  --warning-text: #A13D2A;
+  --success: #2C6B50;
+  --info: #2A5A78;
+  --selected: #7A5A1714;
+  --bubble: #2E3833;
+  --on-bubble: #F3F5F4;
+  --scrim: #1B231F4D;
+}
+
+/* Paper palette for later migrations. Existing hosts still use their own tokens. */
+[data-tone=paper] {
+  --paper-sheet: #E4DCCA;
+  --paper-card: #EFE8D9;
+  --paper-line: #2A26221F;
+  --paper-line-2: #2A262233;
+  --paper-head: #1F1B17;
+  --paper-text: #2B2723;
+  --paper-muted: #5F574C;
+  --paper-dim: #665C4E;
+  --paper-gold: #7A5A17;
+  --paper-on-gold: #FBF8F1;
+  --paper-seal: #A8442E;
+  --paper-switch-off: #776E5F;
+  --paper-neg: #A3412E;
+  --paper-pos: #256347;
+  --paper-info: #2D5E7D;
+  --paper-edge: none;
+  --paper-shadow: -30px 0 60px -20px #000c;
+}
+:root[data-appearance=day] [data-tone=paper] {
+  --paper-sheet: #E0D0AE;
+  --paper-card: #ECE1CA;
+  --paper-line: #3A2C1426;
+  --paper-line-2: #3A2C1440;
+  --paper-muted: #5A5144;
+  --paper-dim: #625846;
+  --paper-gold: #715212;
+  --paper-seal: #9A3B26;
+  --paper-switch-off: #7F7461;
+  --paper-neg: #963925;
+  --paper-info: #244F6B;
+  --paper-edge: 1px solid #8E6C2566;
+  --paper-shadow: -18px 0 44px -18px #2A1F0F73;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -85,12 +153,11 @@ summary:focus-visible,
 .primary {
   background: var(--gold);
   border-color: var(--gold);
-  color: #171a13;
+  color: var(--on-gold);
   font-weight: 650;
 }
 .primary:hover:not(:disabled) {
   background: var(--gold-hover);
-  color: #12170e;
 }
 .danger {
   background: var(--warning);
