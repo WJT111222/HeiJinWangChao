@@ -18,6 +18,7 @@ import { MemoryEntrySchema } from './memories/schema';
 import { validateCommittedTime } from './timePreflight';
 import { openingTimeSelection } from './openingTime';
 import { effectiveSystemSceneDraft } from './systemFlow/sceneCandidate';
+import { updateStages } from './updateSettlement';
 
 export const TurnSubmissionSchema = z.strictObject({
   draft: TurnDraftSchema,
@@ -132,8 +133,9 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
   const variableSettlement = draft.variables?.result.settlement;
   const worldSettlement = world?.settlement;
   const deferred = world?.deferredEvents?.length;
-  const settlement = entitySettlement || variableSettlement || worldSettlement || deferred || systemTaskIssues.length
-    ? { entities: entitySettlement, variables: variableSettlement, world: worldSettlement, deferred,
+  const checked = updateStages.filter(stage => Boolean(draft[stage]));
+  const settlement = checked.length || entitySettlement || variableSettlement || worldSettlement || deferred || systemTaskIssues.length
+    ? { entities: entitySettlement, variables: variableSettlement, world: worldSettlement, deferred, checked,
       ...(systemTaskIssues.length ? { systemTaskIssues } : {}) } : undefined;
   projected.updatedAt = now;
   delete projected.openingInitializationPending;

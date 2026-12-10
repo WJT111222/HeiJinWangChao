@@ -716,7 +716,8 @@ export function GameScreen({
     ?? progressSteps.find((step) => step.text === '待生成' || step.text === '仅预览')?.stage
     ?? (disabledGuidance ? disabledStage : undefined)
     ?? 'story';
-  const rawTurnId = awaitingAction ? state.journal.at(-1)?.turnId : draft?.turnId;
+  const settledWorkflowTurn = awaitingAction || !validDraft ? state.journal.at(-1) : undefined;
+  const rawTurnId = settledWorkflowTurn?.turnId ?? (validDraft ? draft?.turnId : undefined);
   const staleDraftMessage = draft ? '当前草稿已过期，请重新读取存档。' : '没有可执行的回合草稿。请重新读取存档；暂时无法生成或结算。';
   const setStageEnabled = (key: 'useEntityStage' | 'useVariableStage' | 'useWorldStage', checked: boolean) =>
     onSettings({ ...settings, runtime: { ...settings.runtime, [key]: checked } });
@@ -948,7 +949,8 @@ export function GameScreen({
                         }}
                         switchesRef={runtimeSwitches as RefObject<HTMLOListElement>}
                         actions={stageActions}
-                        draft={draft}
+                        draft={validDraft ? draft : undefined}
+                        settledTurn={settledWorkflowTurn}
                         saveId={state.saveId}
                         rawTurnId={rawTurnId}
                         summary={summaryQuality}

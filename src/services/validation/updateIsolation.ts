@@ -1,5 +1,5 @@
 import { SettlementFieldSchema } from '../../domain/updateSettlement';
-import type { SkippedUpdate } from '../../domain/updateSettlement';
+import type { SkippedUpdate, UpdateDetail } from '../../domain/updateSettlement';
 import { AiError } from '../ai/errors';
 
 // A mandatory common input failed; trying smaller optional groups cannot repair it.
@@ -24,6 +24,15 @@ export function settlementField(paths: readonly (string | undefined)[]) {
 }
 
 export { structuredRefs } from '../../domain/commandRefs';
+
+function failureDetail(error: AiError): UpdateDetail {
+  const { fieldPath, valuePath, commandType, expectedType, actualType, eventEntryReason, dependencyReason, worldRule, domainRule, validationRule } = error.details ?? {};
+  const executionCode = /^text\.([a-z_]+)$/u.exec(fieldPath ?? '')?.[1];
+  const path = valuePath ?? (executionCode ? undefined : fieldPath);
+  const rule = eventEntryReason ?? dependencyReason ?? domainRule ?? worldRule ?? validationRule;
+  return { code: executionCode ?? error.code, ...(rule ? { rule } : {}), ...(commandType ? { command: commandType } : {}),
+    ...(path ? { path: path.slice(0, 180) } : {}), ...(expectedType ? { expected: expectedType } : {}), ...(actualType ? { actual: actualType } : {}) };
+}
 
 function isolationGroups<T>(units: readonly UpdateUnit<T>[]) {
   const group = new Map(units.map(unit => [unit, new Set([unit])]));
@@ -143,13 +152,19 @@ export async function isolateUpdates<T, R>(units: readonly UpdateUnit<T>[],
   const { group: byUnit, dependencies, ordered } = isolationGroups(units);
   const skipped: SkippedUpdate[] = [];
   const active = new Set(units);
-  function remove(group: Set<UpdateUnit<T>>, primary: UpdateUnit<T>, why: SkippedUpdate['reason'], field?: SkippedUpdate['field']) {
+  function remove(group: Set<UpdateUnit<T>>, primary: UpdateUnit<T>, why: SkippedUpdate['reason'], error?: AiError, dependency?: number) {
+    const field = settlementField([error?.details?.valuePath, error?.details?.fieldPath]);
+    const cause = dependency ?? primary.position.commandIndex;
     for (const unit of group) if (active.delete(unit)) {
-      skipped.push({ ...unit.position, ...(unit === primary && field ? { field } : {}), reason: unit.invalid ?? (unit === primary ? why : 'dependency') });
+      const detail = unit.invalid ? unit.position.detail : { ...unit.position.detail,
+        ...(unit === primary && error ? failureDetail(error) : {}),
+        ...(unit.position.commandIndex === cause ? {} : { dependsOn: cause }) };
+      skipped.push({ ...unit.position, ...(unit === primary && field ? { field } : {}), reason: unit.invalid ?? (unit === primary ? why : 'dependency'),
+        ...(detail && Object.keys(detail).length ? { detail } : {}) });
     }
     for (const dependent of ordered) {
       if (dependencies.get(dependent)?.has(group) && [...dependent].some(unit => active.has(unit)))
-        remove(dependent, [...dependent][0], 'dependency');
+        remove(dependent, [...dependent][0], 'dependency', undefined, cause);
     }
   }
   for (const group of ordered) {
@@ -166,7 +181,7 @@ export async function isolateUpdates<T, R>(units: readonly UpdateUnit<T>[],
       const primary = typeof index === 'number' ? selected[index] : undefined;
       if (primary) {
         const group = byUnit.get(primary)!;
-        remove(group, primary, reason(error), settlementField([error.details?.valuePath, error.details?.fieldPath]));
+        remove(group, primary, reason(error), error);
         continue;
       }
       // Unattributed constraints may be temporary. Retry pending groups after
@@ -198,8 +213,12 @@ export async function isolateUpdates<T, R>(units: readonly UpdateUnit<T>[],
         if (!first) continue;
         const failure = failures.get(group);
         const primary = failure?.primary && group.has(failure.primary) ? failure.primary : first;
-        remove(group, primary, failure ? reason(failure.error) : 'dependency',
-          settlementField([failure?.error.details?.valuePath, failure?.error.details?.fieldPath]));
+        // An unattributed batch error is useful, but cannot identify a field on one command.
+        const evidence = failure && (failure.primary === primary || !failure.primary)
+          ? failure.primary ? failure.error : new AiError(failure.error.code, undefined, {
+            worldRule: failure.error.details?.worldRule, domainRule: failure.error.details?.domainRule,
+          }) : undefined;
+        remove(group, primary, failure ? reason(failure.error) : 'dependency', evidence);
       }
       return finish(result);
     }

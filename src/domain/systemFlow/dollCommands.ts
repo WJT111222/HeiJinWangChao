@@ -3,6 +3,7 @@ import { structuredRefs } from '../commandRefs';
 import type { TurnDraft } from '../drafts';
 import type { GameState } from '../state';
 import type { SkippedUpdate } from '../updateSettlement';
+import { describeDomainUpdate, updateFields } from '../updateDetails';
 import { isProtagonistOnly, privateNpcMemory, refersToProtagonistOnly } from './publicity';
 
 type Phase = 'entities' | 'variables' | 'world';
@@ -69,9 +70,15 @@ export function dollVariableResult(state: GameState, result: VariableCandidate['
     const match = /^(?:entity|text)-v1:s\d+:c(\d+)$/.exec(command.commandId);
     let position = match ? Number(match[1]) - 1 : index;
     for (const prior of previous) if (prior.commandIndex <= position) position++;
+    const detail = describeDomainUpdate(state, command, command.type);
+    if (command.type === 'UpdateNpc' && filtered?.type === 'UpdateNpc') {
+      detail.partial = true;
+      detail.fields = updateFields(Object.keys(command.changes).filter(key => !Object.hasOwn(filtered.changes, key)));
+    }
     skipped.push({ commandIndex: position, groupIndex: position, group: phase,
       category: 'npcId' in command || command.type === 'CreateNpc' ? 'person' : 'world',
-      reason: dependent.has(index) ? 'dependency' : 'permission' });
+      reason: dependent.has(index) ? 'dependency' : 'permission',
+      detail: { ...detail, rule: dependent.has(index) ? 'isolated_reference' : 'private_system_entity' } });
     return filtered ? [filtered] : [];
   });
   if (!skipped.length) return result;
@@ -90,11 +97,13 @@ function dollWorldResult(state: GameState, result: WorldResult) {
     next[group] = result[group].filter((command, index) => {
       let position = flat++, groupIndex = index;
       for (const prior of previous) {
+        if (prior.detail?.partial) continue;
         if (prior.commandIndex <= position) position++;
         if (prior.group === group && prior.groupIndex <= groupIndex) groupIndex++;
       }
       if (dollCommand(state, command, 'world')) { accepted++; return true; }
-      skipped.push({ group, groupIndex, commandIndex: position, category: 'npcId' in command ? 'person' : 'world', reason: 'permission' });
+      skipped.push({ group, groupIndex, commandIndex: position, category: 'npcId' in command ? 'person' : 'world', reason: 'permission',
+        detail: { ...describeDomainUpdate(state, command, command.type), rule: 'private_system_entity' } });
       return false;
     });
   }

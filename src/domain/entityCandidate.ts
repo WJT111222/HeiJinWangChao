@@ -9,6 +9,7 @@ import { structuredRefs } from './commandRefs';
 import { isMomentCommand } from './phoneMoments';
 import { maintainSceneTransition, SceneLocationError } from './sceneTransitions';
 import type { SkippedUpdate } from './updateSettlement';
+import { describeDomainUpdate } from './updateDetails';
 import { CommandDataError, DataError, requireData } from './common';
 import { projectEntityChanges, type DomainCommand } from './commands';
 import type { TurnDraft } from './drafts';
@@ -219,7 +220,9 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
   const previous = result.settlement?.skipped ?? [];
   function isolate(command: DomainCommand, field: SkippedUpdate['field'], reason: SkippedUpdate['reason']) {
     const index = sourceIndex(command, original.indexOf(command), previous);
-    skipped.set(command, { group: 'entities', commandIndex:index, groupIndex:index, category:'person', field, reason });
+    const rule = reason === 'time' ? 'after_scene_clock' : reason === 'constraint' ? 'npc_scene_location' : 'isolated_reference';
+    const detail = { ...describeDomainUpdate(state, command, command.type), ...(field ? { fields: [field], path: field } : {}), rule };
+    skipped.set(command, { group: 'entities', commandIndex:index, groupIndex:index, category:'person', field, reason, detail });
     if (command.type === 'CreateNpc') removedIds.add(command.npc.id);
     if (command.type === 'CreateLocation') removedIds.add(command.location.id);
     if (command.type === 'CreateOrganization') removedIds.add(command.organization.id);

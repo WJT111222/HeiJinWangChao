@@ -1,21 +1,22 @@
 import { stagedFixture } from './fixtures/stageScope';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
-import { TurnDraftSchema, rerollStory } from '../domain/drafts';
+import { createTurnDraft, TurnDraftSchema, rerollStory } from '../domain/drafts';
 import type { TurnDraft } from '../domain/drafts';
 import { worldEventSchedule } from '../domain/events/schedule';
 import { projectTurn } from '../domain/turnProjection';
 import { composePrompt } from '../prompts/composer';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { revalidateWorld } from '../services/validation/aiOutputs';
-import { parseVariableBatch, parsePartialWorld } from '../services/validation/partialOutputs';
+import { parsePartialEntities, parseVariableBatch, parsePartialWorld } from '../services/validation/partialOutputs';
 import { structuredRefs } from '../services/validation/updateIsolation';
 import { defaultSettings } from '../ui/settings/model';
 import { stageCommand } from './fixtures/eventStages';
 import { handoffDeadline, issue194 } from './fixtures/issue194';
 import { event, task } from './fixtures/game';
 import { seedFixtureTurn, submission } from './fixtures/turn';
-import { worldResult } from './fixtures/world';
+import { npcUpdate, worldDraft, worldResult, worldState } from './fixtures/world';
+import { rejectedUpdateReason } from '../ui/game/RejectedUpdates';
 import {
   assign, correctPlace, isolationClock, isolationNpcIds, locationIsolationCommands, locationsForIsolation,
   mutualOrganization, relationTo, wrapUpdates, wrongPlace,
@@ -41,6 +42,45 @@ function saveWorld(draft: TurnDraft, result: NonNullable<TurnDraft['world']>['re
 }
 
 describe('隔离结构、依赖和事务', () => {
+
+  it('同一人物字段依据实际阶段权限解释，原始命令中凭证保留为脱敏标记', async () => {
+    const state = worldState(), draft = worldDraft();
+    const when = '2026-10-18T08:05:00+08:00';
+    const opening = rerollStory(createTurnDraft(state.saveId, state.revision, 'opening-details', 'opening', ''),
+      { ...draft.story!, turnKind:'opening' });
+    const entities = await parsePartialEntities('<接触者>["scene"]</接触者>' +
+      wrap(assign('npc[npc-a].lastInteractionAt', when)), state, opening);
+    expect(entities.settlement?.skipped).toHaveLength(1);
+    const missingContact = entities.settlement!.skipped[0];
+    expect(missingContact.detail).toMatchObject({ target: { name:'同事' }, fields:['lastInteractionAt'], rule:'contact_permission' });
+    expect(rejectedUpdateReason(missingContact)).toContain('未纳入本回合的接触名单');
+
+    const key = 'custom-test-key', token = 'Bearer abc123TestSecret';
+    const world = await parsePartialWorld(wrap(JSON.stringify({ ...worldResult(), worldCommands: [
+      { ...npcUpdate({ lastInteractionAt:when }), evidence:key + ' ' + token },
+    ] })), state, draft, true, { secrets:[key] });
+    expect(world.settlement?.skipped).toHaveLength(1);
+    const offscreen = world.settlement!.skipped[0];
+    expect(offscreen.detail).toMatchObject({ target: { name:'同事' }, fields:expect.arrayContaining(['lastInteractionAt']),
+      rule:'actor_permission', source:expect.stringContaining('[密钥已隐藏]') });
+    expect(rejectedUpdateReason(offscreen)).toContain('场外与网络阶段不能直接修改');
+    expect(offscreen.detail?.source).not.toContain(key);
+    expect(offscreen.detail?.source).not.toContain(token);
+
+    const scene = issue194();
+    const variables = await parsePartialVariables(wrap([emotion, 'adjust protagonist.healthText = "未知"'].join('\n')), scene.state, scene.draft);
+    expect(variables.settlement?.skipped).toHaveLength(1);
+    const syntax = variables.settlement!.skipped[0];
+    expect(syntax.detail).toMatchObject({ target: { name:'林舟' }, fields:['healthText'], rule:'unknown_operation' });
+    expect(rejectedUpdateReason(syntax)).toContain('无法识别的操作');
+    expect(variables.commands).toEqual([expect.objectContaining({ type:'UpdateProtagonist', changes:{emotionText:'平静'} })]);
+  });
+
+  it('旧的拒绝记录缺少细节时保留原有分类和安全兜底', () => {
+    const old = { group:'entities', commandIndex:1, groupIndex:1, category:'person', reason:'permission' } as const;
+    expect(rejectedUpdateReason(old)).toContain('现有记录没有进一步说明具体条件');
+  });
+
   it('按揭房贷与所购房产互相引用，另一条坏资产被隔离时两者一起保留', async () => {
     const {state,draft}=issue194();
     state.economy.onlineBalance=20000;
@@ -215,7 +255,9 @@ describe('地点写入精确隔离', () => {
   const badItem = assign('items[item-a].locationId', wrongPlace);
   const parseBatch = (commands: readonly string[], fixture = locationsForIsolation()) =>
     parsePartialVariables(wrapUpdates(commands.join('\n')), fixture.state, fixture.draft);
-  const locationError = { group:'variables', commandIndex:2, groupIndex:2, category:'item', field:'locationId', reason:'reference' };
+  const locationError = { group:'variables', commandIndex:2, groupIndex:2, category:'item', field:'locationId', reason:'reference',
+    detail:expect.objectContaining({ target:expect.objectContaining({ kind:'item', id:'item-a' }), fields:['locationId'], rule:'missing_location' }),
+  };
 
   it.each([[npcMove, heroMove], [heroMove, npcMove]])('保留联合合法移动的两种原始顺序：%s', async (first, second) => {
     const fixture = locationsForIsolation();
@@ -344,7 +386,10 @@ describe('地点写入精确隔离', () => {
     expect(commands).toHaveLength(26);
     const result = await parseBatch(commands, fixture);
     expect(result.settlement).toEqual({ accepted:25, skipped:[{...locationError, commandIndex:3, groupIndex:3}] });
-    expect(JSON.stringify(result.settlement)).not.toMatch(new RegExp(`${wrongPlace}|item-a`));
+    expect(result.settlement?.skipped[0].detail).toMatchObject({ target: { name:'样本上衣' },
+      source:assign('items[item-a].locationId', wrongPlace) });
+    const { detail: _playerInspection, ...diagnostic } = result.settlement!.skipped[0];
+    expect(JSON.stringify(diagnostic)).not.toMatch(new RegExp(`${wrongPlace}|item-a`));
     const readyVariables = withVariables(draft,result);
     const projected = projectTurn(state,readyVariables);
     const clean = await parseBatch(locationIsolationCommands(correctPlace), fixture);
@@ -381,6 +426,7 @@ describe('地点写入精确隔离', () => {
     const world = await parsePartialWorld(wrapUpdates(JSON.stringify(raw)),state,readyVariables);
     expect(world.settlement).toEqual({ accepted:2, skipped:[{
       group:'worldCommands',commandIndex:0,groupIndex:0,category:'world',field:'parentId',reason:'reference',
+      detail:expect.objectContaining({ target:{ kind:'location', id:'world-bad', name:'孤立地点' }, fields:['name','parentId'], rule:'location_reference' }),
     }]});
     const factory = new IDBFactory(), repo = await SaveRepository.open('location-isolation',factory);
     try {
@@ -413,9 +459,10 @@ describe('地点写入精确隔离', () => {
     const fixture = locationsForIsolation(false), {state,draft} = fixture;
     const result = await parseBatch(locationIsolationCommands(), fixture);
     expect(result.settlement).toMatchObject({ accepted:8, skipped:expect.arrayContaining([
-      {group:'variables',commandIndex:1,groupIndex:1,category:'state',field:'parentId',reason:'reference'},
-      {group:'variables',commandIndex:3,groupIndex:3,category:'item',field:'locationId',reason:'reference'},
-      {group:'variables',commandIndex:4,groupIndex:4,category:'item',reason:'dependency'},
+      expect.objectContaining({group:'variables',commandIndex:1,groupIndex:1,category:'state',field:'parentId',reason:'reference'}),
+      expect.objectContaining({group:'variables',commandIndex:3,groupIndex:3,category:'item',field:'locationId',reason:'reference'}),
+      expect.objectContaining({group:'variables',commandIndex:4,groupIndex:4,category:'item',reason:'dependency',
+        detail:expect.objectContaining({ dependsOn:1 })}),
     ]) });
     expect(result.settlement?.skipped.map(s=>s.commandIndex)).toEqual([1,2,3,4,5,10,11,12,13,14,15,16,17,18,20,21,22,23]);
     const projected = projectTurn(state, withVariables(draft,result));

@@ -15,7 +15,7 @@ export function StageResponseContent({ record, label }: { record?: StageResponse
   if (record && !story) return <ObservedResponse key={record.id} record={record} label={label} />;
   return <>
     {story && <StoryDiagnostics key={record.id} record={record} />}
-    {!text ? <p>{record?.status === 'pending' ? '请求尚未返回完整内容。' : '本页面没有可恢复的模型原文；已保存的候选不是模型原文，刷新后请查看规范化记录。'}</p>
+    {!text ? <p>{record?.status === 'pending' ? '请求尚未返回完整内容。' : '本页面没有可恢复的模型原文。可在工作流查看仍有效的候选或本回合的未通过记录。'}</p>
       : story ? <textarea className="response-code candidate-json story-raw-text" aria-label={`${label}模型完整原文`} readOnly spellCheck={false} value={text} />
         : <pre className="response-code candidate-json" tabIndex={0} aria-label={`${label}模型完整原文`}>{text}</pre>}
     {record?.truncated && <p role="note">临时展示已达到容量上限，后续内容未保留；不影响正式解析输入。</p>}
@@ -105,7 +105,7 @@ export function StageResponsesPanel({ saveId, turnId, draft }: { saveId: string;
   const records = useSyncExternalStore(stageResponses.subscribe, stageResponses.getSnapshot);
   const [expanded, setExpanded] = useState(false);
   return <details className="stage-responses" onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary>查看四阶段模型完整原文与执行结果</summary>
+    <summary>查看四阶段模型完整原文</summary>
     <p className="field-hint">仅本页面临时保存，刷新或淘汰后无法恢复；模型原文不等于已执行结果。不会写入正式世界或剧情历史，不会发起请求。系统凭证会隐藏。</p>
     {expanded && workflowStages.map(stage => {
       const record = selectStageResponse(records, saveId, turnId, stage, draft);
@@ -114,7 +114,6 @@ export function StageResponsesPanel({ saveId, turnId, draft }: { saveId: string;
         {record?.error && <p role="note">{record.error.message}{'details' in record.error && record.error.details?.worldRule ? ` · ${worldRuleNames[record.error.details.worldRule]}` : ''}</p>}
         {record?.error && 'details' in record.error && record.error.details?.storyRule && <small>正文失败类型：{record.error.details.storyRule} · {storyRuleNames[record.error.details.storyRule]}</small>}
         {record?.notes?.length ? <div className="stage-notes" role="note"><b>程序处理说明</b><ul>{record.notes.map((note, index) => <li key={index}>{note}</li>)}</ul></div> : null}
-        {record?.normalized && <details><summary>{label}程序校验后的结果</summary><pre className="response-code candidate-json" tabIndex={0} aria-label={`${label}规范化结果`}>{record.normalized}</pre></details>}
       </ResponseDetail>;
     })}
     {expanded && <MemoryResponses saveId={saveId} />}

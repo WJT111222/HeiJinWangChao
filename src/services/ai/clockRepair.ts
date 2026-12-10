@@ -40,8 +40,9 @@ async function validateReplacement(error: InvalidClockCandidate, time: string, s
 
 export async function parseSceneWithClockRepair(text: string, context: ClockRepairContext) {
   const { state, draft, settings, snapshot, client, secrets, signal, budgetAvailable, generation } = context;
+  const repair = { ...context.jsonRepair, secrets };
   try {
-    const result = await parsePartialVariables(text, state, draft, context.jsonRepair);
+    const result = await parsePartialVariables(text, state, draft, repair);
     const reused = result.commands.some(c => c.type === 'SetWorldClock' && c.commandId === storyOpeningStartId(draft.storyRevision));
     return { result, ...(reused ? { notes: ['复用正文开局时间'] } : {}) };
   }
@@ -53,7 +54,7 @@ export async function parseSceneWithClockRepair(text: string, context: ClockRepa
     const fixed = historicalPerspective(state, draft) ? state.worldClock :
       draft.story.variableGuide.some(guide => guide.group === 'time' && guide.subjectHint === 'time:pause')
         ? timeOutcome(state, draft)?.at : undefined;
-    if (fixed) return { result: await validateReplacement(error, fixed, state, draft, context.jsonRepair), notes:['已使用本幕已核验的固定时钟重新校验原候选。'] };
+    if (fixed) return { result: await validateReplacement(error, fixed, state, draft, repair), notes:['已使用本幕已核验的固定时钟重新校验原候选。'] };
     if (!settings.runtime.failureAutoRetry || !budgetAvailable || !snapshot.channel.compatibility.maxOutputTokens) throw error;
     const material = JSON.stringify({ start: state.worldClock, attempted: error.statement.value,
       narrative: draft.story.narrative, guide: draft.story.variableGuideRaw ?? draft.story.variableGuide,
@@ -82,7 +83,7 @@ export async function parseSceneWithClockRepair(text: string, context: ClockRepa
       try { time = JSON.parse(body); } catch { throw error; }
       const valid = GameTimeSchema.safeParse(time);
       if (!valid.success || reply.outputLimited || Date.parse(valid.data) < Date.parse(state.worldClock)) throw error;
-      const result = await validateReplacement(error, valid.data, state, draft, context.jsonRepair);
+      const result = await validateReplacement(error, valid.data, state, draft, repair);
       stageResponses.update(responseId, { status:'validated', notes:[note] }, secrets);
       return { result, notes:[note] };
     } catch (failure) {
