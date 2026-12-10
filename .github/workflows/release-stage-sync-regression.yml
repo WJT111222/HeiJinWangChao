@@ -16,7 +16,7 @@ concurrency:
 jobs:
   regression:
     name: 跨标签阶段设置 Chromium
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5

@@ -32,7 +32,7 @@ permissions:
 jobs:
   ui-webkit:
     name: 系统面板、提示词编辑与正文阅读（iPhone WebKit）
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
