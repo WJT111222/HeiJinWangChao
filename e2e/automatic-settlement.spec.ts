@@ -493,9 +493,18 @@ for (const group of ['taskCommands','eventCommands'] as const) {
     const independent={...repeated,commandId:'independent-shop',changes:{ownershipText:'World独立合法字段'}};
     server.control.world=JSON.stringify({worldCommands:[repeated,independent],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[],[group]:[{...repeated,commandId:'wrong-group'}]});
     await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
-    await expandSettlementSummary(page,1);
-    await expect(page.getByText(`${group}.0`,{exact:false})).toBeVisible();
+    await expandSettlementSummary(page,2);
+    const records = page.locator('.wf-rejected-updates > li');
+    await expect(records).toHaveCount(2);
+    await expect(records.nth(0)).toContainText('经营状态');
+    await expect(records.nth(0)).toContainText('保留前置阶段确认的结果');
+    await records.nth(1).getByText('技术详情',{exact:true}).click();
+    await expect(records.nth(1)).toContainText(`${group}.0`);
     const saved=await stored(page);
+    expect(saved.state.journal.at(-1)?.settlement?.world).toMatchObject({accepted:1,skipped:[
+      {group:'worldCommands',commandIndex:0,reason:'conflict',detail:{normalization:true,fields:['operatingStatus']}},
+      {group,commandIndex:2,groupIndex:0,detail:{rule:'command_structure'}},
+    ]});
     expect(saved.state.organizations['org-shop']).toMatchObject({operatingStatus:'正文确认照常营业',ownershipText:'World独立合法字段'});
     expect(saved.state.revision).toBe(1);expect(saved.state.journal).toHaveLength(1);
     expect(server.calls).toEqual(['story','entities','variables','world']);
