@@ -440,7 +440,9 @@ test('局部容错：两个阶段各自跳过，保留到期入场、重载并�
   await expect(page.getByRole('heading',{name:/第 2 条.*物品.*主角与现场/u})).toBeVisible();
   await expect(page.locator('.wf-rejected-updates')).toContainText('所有权');
   const eventRejection = page.locator('.wf-rejected-updates > li').filter({has:page.getByRole('heading',{name:/第 2 条.*事件.*场外与网络/u})});
-  await eventRejection.getByText('技术详情',{exact:true}).click();
+  await expect(eventRejection).toContainText('内部事件');
+  await expect(eventRejection).not.toContainText('eventCommands');
+  await eventRejection.getByText('技术详情 · 含内部资料',{exact:true}).click();
   await expect(eventRejection).toContainText('eventCommands');
   const first=(await stored(page)).state;
   expect(first.turnNumber).toBe(before.state.turnNumber+1);
