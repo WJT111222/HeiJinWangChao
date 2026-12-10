@@ -115,7 +115,7 @@ jobs:
           code=$(echo "$changed" | grep -vE '^(docs/|announcements/)|^[^/]+\.md$' || true)
           if [ -n "$code" ]; then echo "e2e=true" >> "$GITHUB_OUTPUT"; else echo "只改了说明文档，跳过 e2e"; echo "e2e=false" >> "$GITHUB_OUTPUT"; fi
 
-  # 全量 e2e 单机要八九十分钟，拆成 4 组在 4 台机器上同时跑（Playwright 内置分片），每组约四分之一。
+  # 全量 e2e 单机要两个多小时，拆成 8 组在 8 台机器上同时跑（Playwright 内置分片），每组约八分之一。
   #
   # 【暂时仅供参考】main 上现有一批 e2e 失败（首次在 GitHub 上全量运行时发现，待单独清理）。
   # 在清理完成前，e2e 失败不会让这一项显示红叉：结果照常记录，失败数会以黄色警告和本次运行的「Summary」页列出。
