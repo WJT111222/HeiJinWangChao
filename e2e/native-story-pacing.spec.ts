@@ -76,6 +76,8 @@ for (const { mode, preset, digest } of cases) {
         const config = defaultAiConfig(), channel = newChannel('openai');
         channel.baseUrl = 'http://127.0.0.1:' + port + '/v1';
         channel.defaultModel = 'fixture-model';
+        // The historical wire baseline uses a channel configured for 8192 output tokens.
+        channel.parameters.maxOutputTokens = 8192;
         config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: '' };
         const vault = new CredentialVault(sessionStorage, localStorage);
         vault.set(channel.id, 'fixture-key');

@@ -187,33 +187,38 @@ test('新玩家测试回复后返回渠道列表，继续选正文模型并保�
   await expect(settings).toHaveCount(0);
 });
 
-test('AI 多渠道：选服务商后自动获取模型、测试回复、阶段路由与密钥保存位置', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  const requests: { url: string; method: string; headers: Record<string, string>; body: string }[] = [];
-  await page.route('https://api.mock.invalid/**', async (route) => {
-    const request = route.request();
-    requests.push({ url: request.url(), method: request.method(), headers: request.headers(), body: request.postData() ?? '' });
-    const native = request.url().includes('/gemini/') ? 'gemini' : request.url().includes('/anthropic/') ? 'anthropic' : 'openai';
-    const result = request.method() === 'GET'
-      ? native === 'gemini' ? { models: [{ name: 'models/mock-model' }] } : { data: [{ id: 'mock-model' }] }
-      : native === 'gemini' ? { candidates: [{ content: { parts: [{ text: 'OK' }] }, finishReason: 'STOP' }] }
-        : native === 'anthropic' ? { content: [{ type: 'text', text: 'OK' }], stop_reason: 'end_turn' }
-          : { choices: [{ message: { content: 'OK' }, finish_reason: 'stop' }] };
-    await route.fulfill({ json: result });
-  });
-  await page.goto('/');
-  const settings = await openAiSettings(page);
-  const channels = [
-    { name: 'Mock openai', preset: 'OpenAI 兼容', url: 'https://api.mock.invalid/openai/v1' },
-    { name: 'Mock gemini', preset: 'OpenAI 兼容', url: 'https://api.mock.invalid/gemini/v1', format: 'Gemini 格式' },
-    { name: 'Mock anthropic', preset: 'OpenAI 兼容', url: 'https://api.mock.invalid/anthropic/v1', format: 'Claude 格式' },
-    { name: 'Mock deepseek', preset: 'DeepSeek', url: 'https://api.mock.invalid/deepseek/v1' },
-  ];
-  for (const [index, channel] of channels.entries()) {
-    await addChannel(settings, { ...channel, key: undefined });
+const mockChannels = [
+  { name: 'Mock openai', protocol: 'openai', preset: 'OpenAI 兼容', url: 'https://api.mock.invalid/openai/v1',
+    modelsPath: '/models', chatPath: '/chat/completions', authHeader: 'authorization' },
+  { name: 'Mock gemini', protocol: 'gemini', preset: 'OpenAI 兼容', url: 'https://api.mock.invalid/gemini/v1', format: 'Gemini 格式',
+    modelsPath: '/models', chatPath: '/models/mock-model:generateContent', authHeader: 'x-goog-api-key' },
+  { name: 'Mock anthropic', protocol: 'anthropic', preset: 'OpenAI 兼容', url: 'https://api.mock.invalid/anthropic/v1', format: 'Claude 格式',
+    modelsPath: '/models?limit=100', chatPath: '/messages', authHeader: 'x-api-key' },
+  { name: 'Mock deepseek', protocol: 'deepseek', preset: 'DeepSeek', url: 'https://api.mock.invalid/deepseek/v1',
+    modelsPath: '/models', chatPath: '/chat/completions', authHeader: 'authorization' },
+] as const;
+const mockCredential = 'browser-mock-credential';
+
+for (const channel of mockChannels) {
+  test(`AI 渠道 ${channel.protocol}：选服务商后自动获取模型并测试回复`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const requests: { url: string; method: string; headers: Record<string, string>; body: string }[] = [];
+    await page.route('https://api.mock.invalid/**', async (route) => {
+      const request = route.request();
+      requests.push({ url: request.url(), method: request.method(), headers: request.headers(), body: request.postData() ?? '' });
+      const result = request.method() === 'GET'
+        ? channel.protocol === 'gemini' ? { models: [{ name: 'models/mock-model' }] } : { data: [{ id: 'mock-model' }] }
+        : channel.protocol === 'gemini' ? { candidates: [{ content: { parts: [{ text: 'OK' }] }, finishReason: 'STOP' }] }
+          : channel.protocol === 'anthropic' ? { content: [{ type: 'text', text: 'OK' }], stop_reason: 'end_turn' }
+            : { choices: [{ message: { content: 'OK' }, finish_reason: 'stop' }] };
+      await route.fulfill({ json: result });
+    });
+    await page.goto('/');
+    const settings = await openAiSettings(page);
+    await addChannel(settings, channel);
     const editor = settings.getByRole('region', { name: `编辑渠道：${channel.name}`, exact: true });
-    if (channel.format) {
+    if ('format' in channel) {
       await expect(editor.getByRole('combobox', { name: '接口格式', exact: true })).toContainText(channel.format);
       await expect(page.getByRole('listbox', { name: '接口格式', exact: true })).toHaveCount(0);
     }
@@ -222,29 +227,45 @@ test('AI 多渠道：选服务商后自动获取模型、测试回复、阶段�
     // 未保存时也能填好密钥后直接获取模型、测试回复。
     await password.click();
     await expect(password).toBeFocused();
-    await password.fill('browser-mock-credential');
-    await expect(password).toHaveValue('browser-mock-credential');
+    await password.fill(mockCredential);
+    await expect(password).toHaveValue(mockCredential);
     await expect(editor.getByRole('status')).toContainText('连接正常');
-    await expect.poll(() => requests.length).toBe(index * 2 + 1);
+    await expect.poll(() => requests.length).toBe(1);
     await testReply(settings);
     await expect(editor.getByRole('status')).toContainText('收到了回复');
-    await expect.poll(() => requests.length).toBe(index * 2 + 2);
-  }
-  expect(requests.map((request) => `${request.method} ${request.url}`)).toEqual([
-    'GET https://api.mock.invalid/openai/v1/models',
-    'POST https://api.mock.invalid/openai/v1/chat/completions',
-    'GET https://api.mock.invalid/gemini/v1/models',
-    'POST https://api.mock.invalid/gemini/v1/models/mock-model:generateContent',
-    'GET https://api.mock.invalid/anthropic/v1/models?limit=100',
-    'POST https://api.mock.invalid/anthropic/v1/messages',
-    'GET https://api.mock.invalid/deepseek/v1/models',
-    'POST https://api.mock.invalid/deepseek/v1/chat/completions',
-  ]);
-  for (const [index, header] of [[1, 'authorization'], [3, 'x-goog-api-key'], [5, 'x-api-key'], [7, 'authorization']] as const) {
-    expect(requests[index].headers[header]).toContain('browser-mock-credential');
-    expect(requests[index].url).not.toContain('browser-mock-credential');
-    expect(requests[index].body).not.toContain('browser-mock-credential');
-  }
+    await expect.poll(() => requests.length).toBe(2);
+    expect(requests.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      `GET ${channel.url}${channel.modelsPath}`, `POST ${channel.url}${channel.chatPath}`,
+    ]);
+    for (const request of requests) {
+      expect(request.headers[channel.authHeader]).toContain(mockCredential);
+      expect(request.url).not.toContain(mockCredential);
+      expect(request.body).not.toContain(mockCredential);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('AI 多渠道：阶段路由与密钥保存位置在刷新后恢复', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.route('https://api.mock.invalid/**', async (route) => {
+    await route.fulfill({ json: route.request().url().includes('/gemini/')
+      ? { models: [{ name: 'models/mock-model' }] } : { data: [{ id: 'mock-model' }] } });
+  });
+  await page.goto('/');
+  await page.evaluate(async ({ channels, credential }) => {
+    const configPath = '/src/services/ai/configuration.ts', vaultPath = '/src/services/ai/credentials.ts';
+    const { defaultAiConfig, newChannel, saveAiConfig } = await import(configPath), { CredentialVault } = await import(vaultPath);
+    const config = defaultAiConfig();
+    config.channels = channels.map(({ name, protocol, url }) => ({ ...newChannel(protocol), name, baseUrl: url }));
+    saveAiConfig(localStorage, config);
+    const vault = new CredentialVault(sessionStorage, localStorage);
+    for (const channel of config.channels) vault.set(channel.id, credential, true);
+  }, { channels: mockChannels, credential: mockCredential });
+  await page.reload();
+  const settings = await openAiSettings(page);
   // 正文用第一个渠道（从列表选），变量单独用 Gemini 渠道（手动填写），其余跟随正文。
   await stageModel(settings, '正文生成', 'Mock openai', 'mock-model', 'list');
   await stageModel(settings, '主角与现场', 'Mock gemini', 'variable-override');
@@ -257,16 +278,16 @@ test('AI 多渠道：选服务商后自动获取模型、测试回复、阶段�
   await page.reload();
   const again = await openAiSettings(page);
   await openChannel(again, 'Mock openai');
-  await expect(again.getByLabel('API 密钥', { exact: true })).toHaveValue('browser-mock-credential');
+  await expect(again.getByLabel('API 密钥', { exact: true })).toHaveValue(mockCredential);
   await settingsCategory(page,'模型分配');
   await expect(again.getByRole('combobox', { name: '主角与现场渠道', exact: true })).toContainText('Mock gemini');
   await expect(again.getByRole('combobox', { name: '主角与现场模型', exact: true })).toHaveAttribute('value', 'variable-override');
   await expect(again.getByRole('combobox', { name: '正文生成模型', exact: true })).toHaveAttribute('value', 'mock-model');
   const stored = await page.evaluate(() => ({ local: Object.entries(localStorage), session: Object.entries(sessionStorage) }));
   const config = stored.local.find(([key]) => key === 'heijin.ai.v1')?.[1] ?? '';
-  expect(config).not.toContain('browser-mock-credential');
-  expect(stored.local.filter(([key, value]) => key.startsWith('heijin.credential.v1:') && value === 'browser-mock-credential')).toHaveLength(3);
-  expect(stored.session.filter(([key, value]) => key.startsWith('heijin.credential.v1:') && value === 'browser-mock-credential')).toHaveLength(1);
+  expect(config).not.toContain(mockCredential);
+  expect(stored.local.filter(([key, value]) => key.startsWith('heijin.credential.v1:') && value === mockCredential)).toHaveLength(3);
+  expect(stored.session.filter(([key, value]) => key.startsWith('heijin.credential.v1:') && value === mockCredential)).toHaveLength(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
