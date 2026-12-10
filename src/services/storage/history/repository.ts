@@ -1,3 +1,4 @@
+import { restoreTurnInspection, workflowInspectionStore } from '../updateInspection';
 import { assertSaveBindings } from '../../../domain/playMode';
 import { mergeMomentActions } from '../../../domain/momentActions';
 import { oracleStore } from '../oracleNotes';
@@ -21,7 +22,7 @@ import { maxHistoryBytes, PayloadSchema } from './codec';
 import type { HistoryPayload } from './codec';
 import { utf8ByteLength } from '../backup';
 
-const stores = [...timelineStores, oracleStore, ...historyStores];
+const stores = [...timelineStores, workflowInspectionStore, oracleStore, ...historyStores];
 const nameSchema = z.string().trim().min(1).max(100);
 export type HistorySelection = { kind: 'automatic' | 'manual'; id: string };
 declare const historyBrand: unique symbol;
@@ -236,6 +237,7 @@ export class HistoryRepository {
           for (const key of await request(receipts.index('saveId').getAllKeys(saveId))) await request(receipts.delete(key));
           await request(tx.objectStore('saves').put(nextState));
           await request(tx.objectStore('drafts').put(draft));
+          await restoreTurnInspection(tx, nextState);
           await writeControl(tx, control);
           return { state: nextState, draft, instance: control.instanceId, replayed: false };
         });

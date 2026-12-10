@@ -41,13 +41,17 @@ exports[`前导 <think> 的截断原文 > 锁定截断后的观察顺序、草�
         "worldClock": "2026-10-18T08:00:00+08:00",
       },
       "settlement": {
-        "checked": [
-          "variables",
-          "world",
-        ],
+        "entities": {
+          "accepted": 0,
+          "skipped": [],
+        },
         "variables": {
           "accepted": 2,
           "formatWarning": true,
+          "skipped": [],
+        },
+        "world": {
+          "accepted": 1,
           "skipped": [],
         },
       },

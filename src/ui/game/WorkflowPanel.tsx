@@ -185,15 +185,11 @@ function DetailHead({ eyebrow, title, badges, actions, compact = false }: { eyeb
 function StageDetail(props: Parameters<typeof DesktopWorkflowPanel>[0] & { stage: WorkflowStage; step: WorkflowStep; compact: boolean }) {
   const { stage, step, draft } = props;
   const state = stepState(step);
-  const variables = stage === 'entities' ? draft?.entities?.result : draft?.variables?.result;
-  const world = draft?.world;
   const review = useMemo(() => stage === 'story' ? undefined : rejectedReview(stage, props.formalState, draft, props.settledTurn),
     [stage, props.formalState, draft, props.settledTurn]);
-  const count = (stage === 'entities' || stage === 'variables') && variables
-    ? (review?.entityCount ?? variables.commands.length) + variables.unresolved.length
-    : stage === 'world' && world
-      ? world.result.worldCommands.length + world.result.taskCommands.length + world.result.eventCommands.length + world.result.unresolved.length
-      : undefined;
+  const variables = review?.variables, world = review?.world;
+  const count = variables?.commands.length ?? (world
+    ? world.worldCommands.length + world.taskCommands.length + world.eventCommands.length : undefined);
   const tabs: [WorkflowTab, string, number?][] = stage === 'story'
     ? [['overview', '概览'], ['raw', '模型原文']]
     : [['overview', '概览'], ['candidates', '候选', count], ['rejected', '未通过', review?.count], ['raw', '模型原文']];
@@ -222,7 +218,7 @@ function StageDetail(props: Parameters<typeof DesktopWorkflowPanel>[0] & { stage
   const badges = <>
     <span className="wf-pill" data-s={state}>{step.text}</span>
     {(stage === 'entities' || stage === 'variables') && variables && <span className="wf-pill" data-s="preview">未正式结算</span>}
-    {stage === 'world' && world && (world.validation === 'preview'
+    {stage === 'world' && world && (review?.pending
       ? <span className="wf-pill" data-s="preview">预览 · 变量依赖未完成，不能正式结算</span>
       : <span className="wf-pill" data-s="ok">程序校验通过 · 仍未正式结算</span>)}
   </>;
@@ -264,8 +260,8 @@ function StageDetail(props: Parameters<typeof DesktopWorkflowPanel>[0] & { stage
               skipped={review.skipped} settled={Boolean(props.settledTurn)} />
           </>
               : stage === 'story' ? <StoryOverview {...props} state={state} step={step} />
-                : stage === 'entities' || stage === 'variables' ? (draft && variables ? (tab === 'candidates' ? <VariableList stage={stage} draft={draft} review={review} /> : <VariableOverview stage={stage} draft={draft} onAll={() => selectTab('candidates')} saveId={props.saveId} review={review} />) : <StageEmpty step={step} state={state} />)
-                  : draft && world ? (tab === 'candidates' ? <WorldList draft={draft} /> : <WorldOverview draft={draft} onAll={() => selectTab('candidates')} saveId={props.saveId} />)
+                : stage === 'entities' || stage === 'variables' ? (draft && variables ? (tab === 'candidates' ? <VariableList stage={stage} result={variables} pending={review?.pending} /> : <VariableOverview stage={stage} draft={draft} result={variables} onAll={() => selectTab('candidates')} saveId={props.saveId} review={review} />) : <StageEmpty step={step} state={state} />)
+                  : draft && world ? (tab === 'candidates' ? <WorldList result={world} pending={review?.pending} /> : <WorldOverview draft={draft} result={world} review={review} onAll={() => selectTab('candidates')} saveId={props.saveId} />)
                     : <StageEmpty step={step} state={state} />}
       </div>
     </section>
@@ -276,48 +272,58 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="wf-empty">{children}</p>;
 }
 
-type Review = { skipped: readonly import('../../domain/updateSettlement').SkippedUpdate[]; count?: number; message?: string;
-  entityCount?: number; entityMessage?: string; entityCommands?: VariableResult['commands'] };
+type Review = {
+  skipped: readonly import('../../domain/updateSettlement').SkippedUpdate[];
+  count?: number;
+  message?: string;
+  pending?: string;
+  variables?: VariableResult;
+  world?: WorldResult;
+};
 const noRejections = '本阶段没有未通过的更新。';
 
 function rejectedReview(stage: Exclude<WorkflowStage, 'story'>, state: GameState, draft?: TurnDraft,
   settled?: GameState['journal'][number]): Review {
+  const report = (skipped: Review['skipped']) =>
+    ({ skipped, count: skipped.length, message: skipped.length ? undefined : noRejections });
   if (settled) {
-    const result = settled.settlement?.[stage], checked = settled.settlement?.checked;
-    if (result || checked?.includes(stage)) {
-      const skipped = result?.skipped ?? [];
-      return { skipped, count: skipped.length, message: skipped.length ? undefined : noRejections };
-    }
-    return { skipped: [], message: checked ? '本回合未执行此阶段。' : '此历史回合没有保留本阶段的校验记录。' };
+    const result = settled.settlement?.[stage];
+    return result ? report(result.skipped) : { skipped: [], message: '此历史回合没有保留本阶段的校验记录。' };
   }
-  if (draft?.stageStatus[stage] === 'failed') return { skipped: [], message: '本阶段整体失败，未生成有效候选。请查看模型原文或运行诊断。' };
-  if (draft?.stageStatus[stage] === 'skipped') return { skipped: [], message: '此阶段已关闭或已跳过，尚无校验记录。' };
-  if (!draft?.[stage]) return { skipped: [], message: '本阶段尚未完成校验。' };
-  const candidate = draft[stage]!;
-  const current = candidate.result.settlement?.skipped ?? [];
-  if (stage === 'world' && candidate.validation === 'preview') return { skipped: current, count: current.length || undefined,
-    message: '现场候选尚未确认，场外与网络仍在等待依赖校验。' };
-  if (stage === 'entities' && draft.useVariableStage && draft.variables?.validation !== 'validated') return {
-    skipped: current, count: current.length || undefined, entityMessage: '人物候选已通过结构校验，等待现场候选确认本回合时间和地点。',
-    message: '部分人物命令仍待现场时间和地点确认。这里只列出已经明确未通过的更新。',
-  };
-  if (stage === 'entities') {
-    try {
-      const prepared = settlementDraft(draft, state);
-      const effective = effectiveEntityCandidate(state, prepared, prepared.variables?.result.commands ?? []);
-      const skipped = effective.settlement?.skipped ?? [];
-      return { skipped, count: skipped.length, entityCount: effective.commands.length, entityCommands: effective.commands,
-        message: skipped.length ? undefined : noRejections };
-    } catch {
-      const message = '人物候选与本回合的引用或位置冲突，程序无法确认有效命令。请查看运行诊断。';
-      return { skipped: current, count: current.length || undefined, entityMessage: message, message };
-    }
+  if (!draft) return { skipped: [], message: '本阶段尚未完成校验。' };
+  const enabled = stage === 'entities' ? draft.useEntityStage : stage === 'variables' ? draft.useVariableStage : draft.useWorldStage;
+  if (!enabled || draft.stageStatus[stage] === 'skipped')
+    return { skipped: [], message: '此阶段已关闭或已跳过，尚无校验记录。' };
+  if (draft.stageStatus[stage] === 'failed')
+    return { skipped: [], message: '本阶段整体失败，未生成有效候选。请查看模型原文或运行诊断。' };
+
+  const waitScene = '现场候选尚未确认，仍在等待依赖校验。';
+  if (stage === 'world' && draft.world?.validation === 'preview')
+    return { skipped: [], world: draft.world.result, pending: waitScene, message: waitScene };
+  if (stage === 'variables' && draft.variables?.validation === 'preview')
+    return { skipped: [], variables: draft.variables.result, pending: '仍在等待依赖校验。', message: '仍在等待依赖校验。' };
+  if (stage === 'entities' && draft.entities && draft.useVariableStage && draft.variables?.validation !== 'validated') {
+    const skipped = draft.entities.result.settlement?.skipped ?? [];
+    return { skipped, variables: draft.entities.result, count: skipped.length || undefined, pending: waitScene,
+      message: '人物候选仍待确认本回合时间和地点。这里只列出已经明确未通过的更新。' };
   }
   try {
-    const skipped = settlementDraft(draft, state)[stage]?.result.settlement?.skipped ?? current;
-    return { skipped, count: skipped.length, message: skipped.length ? undefined : noRejections };
+    const prepared = settlementDraft(draft, state);
+    if (stage === 'world' && prepared.world) {
+      const world = prepared.world.result;
+      return { ...report(world.settlement?.skipped ?? []), world };
+    }
+    if (stage === 'variables' && prepared.variables) {
+      const variables = prepared.variables.result;
+      return { ...report(variables.settlement?.skipped ?? []), variables };
+    }
+    if (stage === 'entities' && prepared.entities) {
+      const effective = effectiveEntityCandidate(state, prepared, prepared.variables?.result.commands ?? []);
+      return { ...report(effective.settlement?.skipped ?? []), variables: { ...prepared.entities.result, commands: effective.commands } };
+    }
+    return { skipped: [], message: '本阶段尚未完成校验。' };
   } catch {
-    return { skipped: current, count: current.length || undefined, message: '本阶段的候选目前无法完成复核。这里只列出已有的未通过记录。' };
+    return { skipped: [], message: '候选目前无法完成复核。请查看运行诊断。' };
   }
 }
 
@@ -412,10 +418,9 @@ function CandidateLink({ onAll }: { onAll: () => void }) {
 const variableNotice = '候选尚未改变任何正式资金、人物或时间。完整候选可能包含 NPC 内部资料；查看不会更新主角认知或普通历史。';
 const worldNotice = '此处为只读候选。未改变正式人物、经济、任务、时间或历史；线索尚未发布。查看内部结果不会更新任何人物认知。';
 
-function VariableOverview({ stage, draft, onAll, saveId, review }: { stage: 'entities' | 'variables'; draft: TurnDraft; onAll: () => void; saveId: string; review?: Review }) {
-  const result = draft[stage]!.result;
+function VariableOverview({ stage, draft, result, onAll, saveId, review }: { stage: 'entities' | 'variables'; draft: TurnDraft; result: VariableResult; onAll: () => void; saveId: string; review?: Review }) {
   return <>
-    <Stats items={[[review?.entityMessage ? '候选命令' : '合法命令', review?.entityCount ?? result.commands.length, review?.entityMessage ? undefined : 'ok'], ['未通过', review?.count ?? '待确认', review?.count ? 'err' : undefined], ['未解决事项', result.unresolved.length, 'warn']]} />
+    <Stats items={[[review?.pending ? '待确认命令' : '合法命令', result.commands.length, review?.pending ? undefined : 'ok'], ['未通过', review?.count ?? '待确认', review?.count ? 'err' : undefined], ['未解决事项', result.unresolved.length, 'warn']]} />
     <Meta items={[['正文版本', draft.storyRevision], ['执行版本', draft.executionRevision], ['候选版本', draft[stage]?.candidateRevision]]} />
     <CandidateLink onAll={onAll} />
     <StageUsage saveId={saveId} stage={stage} />
@@ -449,13 +454,12 @@ function CandidateDetails({ value, name }: { value: unknown; name: '变量' | '�
   </>;
 }
 
-function VariableList({ stage, draft, review }: { stage: 'entities' | 'variables'; draft: TurnDraft; review?: Review }) {
-  const candidate = draft[stage]!.result;
-  const result = review?.entityCommands ? { ...candidate, commands: review.entityCommands } : candidate;
+function VariableList({ stage, result, pending }: { stage: 'entities' | 'variables'; result: VariableResult; pending?: string }) {
   return <>
-    <SectionTitle>程序编译和校验后的候选</SectionTitle>
-    {stage === 'entities' && <section aria-label="有效人物命令">
-      {review?.entityMessage ? <Note>{review.entityMessage}</Note> : <p>本回合有效人物命令 {review?.entityCount} 条。</p>}
+    <SectionTitle>{pending ? '待确认的候选' : '程序编译和校验后的候选'}</SectionTitle>
+    {pending && <Note>{pending}</Note>}
+    {stage === 'entities' && !pending && <section aria-label="有效人物命令">
+      <p>本回合有效人物命令 {result.commands.length} 条。</p>
     </section>}
     <VariableRows result={result} />
     <Note>{variableNotice}</Note>
@@ -483,13 +487,13 @@ function WorldRows({ result }: { result: WorldResult }) {
   );
 }
 
-function WorldOverview({ draft, onAll, saveId }: { draft: TurnDraft; onAll: () => void; saveId: string }) {
+function WorldOverview({ draft, result, review, onAll, saveId }: { draft: TurnDraft; result: WorldResult; review?: Review; onAll: () => void; saveId: string }) {
   const candidate = draft.world!;
-  const result = candidate.result;
   const planned = result.eventCommands.filter((command) => command.type === 'SaveEvent' && command.event.status === 'scheduled').length;
   const history = result.worldCommands.filter((command) => command.type === 'RecordHistory').length;
   return <>
-    <Stats items={[['场外命令', result.worldCommands.length, 'ok'], ['任务', result.taskCommands.length, 'info'], ['事件', result.eventCommands.length, 'info'], ['未解决事项', result.unresolved.length, 'warn']]} />
+    {review?.pending && <Note>{review.pending}</Note>}
+    <Stats items={[[review?.pending ? '待确认场外命令' : '场外命令', result.worldCommands.length, review?.pending ? undefined : 'ok'], ['任务', result.taskCommands.length, 'info'], ['事件', result.eventCommands.length, 'info'], ['未解决事项', result.unresolved.length, 'warn']]} />
     <Meta items={[
       ['未来计划', planned], ['线索候选', result.visibleHooks.length], ['时间轴候选', history],
       ['正文版本', candidate.storyRevision], ['变量候选版本', candidate.basedOnVariableRevision ?? '缺失'], ['世界候选版本', candidate.candidateRevision],
@@ -500,10 +504,10 @@ function WorldOverview({ draft, onAll, saveId }: { draft: TurnDraft; onAll: () =
   </>;
 }
 
-function WorldList({ draft }: { draft: TurnDraft }) {
-  const result = draft.world!.result;
+function WorldList({ result, pending }: { result: WorldResult; pending?: string }) {
   return <>
-    <SectionTitle>程序校验后的候选</SectionTitle>
+    <SectionTitle>{pending ? '待确认的候选' : '程序校验后的候选'}</SectionTitle>
+    {pending && <Note>{pending}</Note>}
     <WorldRows result={result} />
     <Note>{worldNotice}</Note>
     <CandidateDetails name="世界" value={{ worldCommands: result.worldCommands, taskCommands: result.taskCommands,

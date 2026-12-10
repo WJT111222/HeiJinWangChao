@@ -1,3 +1,4 @@
+import { draftForStorage, matchInspection, stateForStorage, WorkflowInspectionSchema, type WorkflowInspection } from '../../domain/updateInspection';
 import { parseImages } from '../images/library';
 import { isMomentCommand } from '../../domain/phoneMoments';
 import type { PortableImages } from '../images/library';
@@ -27,6 +28,8 @@ export interface BackupEntry {
   theaterVersion?: string;
   images?: PortableImages;
   imageVersion?: string;
+  /** Optional portable UI diagnostics outside the strict V14 state and draft. */
+  inspection?: WorkflowInspection;
 }
 export interface BackupFile {
   format: typeof backupFormat;
@@ -46,7 +49,7 @@ export type BackupChecksumStatus = 'valid' | 'mismatch' | 'unverified';
 
 /** 已读入并逐份校验后的备份条目；单份存档损坏不影响同文件的其他存档。 */
 export type ParsedBackupEntry =
-  | { ok: true; title: string; state: GameState; draft?: TurnDraft; draftDropped?: string; images?: PortableImages; theaters?: TheaterRecord[] }
+  | { ok: true; title: string; state: GameState; draft?: TurnDraft; draftDropped?: string; images?: PortableImages; theaters?: TheaterRecord[]; inspection?: WorkflowInspection }
   | { ok: false; title: string; error: string; code: string };
 export interface ParsedBackup {
   app: string;
@@ -68,6 +71,7 @@ const EnvelopeSchema = z.object({
     draft: z.unknown().optional(),
     theaters: z.unknown().optional(),
     images: z.unknown().optional(),
+    inspection: z.unknown().optional(),
   })).min(1).max(maxBackupEntries),
   checksum: z.string().max(100).optional(),
 });
@@ -111,7 +115,7 @@ export function compatibleDraft(state: GameState, raw: unknown, exportLocalRecov
     return { dropped: reason + '，' + notice };
   }
   const parsed = TurnDraftSchema.safeParse(raw);
-  if (!parsed.success) return incompatible('草稿结构无法通过校验');
+  if (!parsed.success || draftForStorage(parsed.data) !== parsed.data) return incompatible('草稿结构无法通过校验');
   if (parsed.data.saveId !== state.saveId) return incompatible('草稿不属于这份存档');
   if (parsed.data.baseSaveRevision !== state.revision) return incompatible('草稿基于旧的回合，已过期');
   validatePendingChat(state, parsed.data);
@@ -135,9 +139,10 @@ export async function serializeBackup(entries: readonly BackupEntry[], app: stri
       candidate?.result.worldCommands.some(command => command.type === 'SeedTopic')));
   const needsCollectionFormat = entries.some(entry => entry.theaters !== undefined || entry.images ||
     entry.draft?.phonePending?.length || Object.values(entry.state.phone.threads).some(thread => thread.messages.some(message => message.source === 'chat')));
-  const saves = entries.map(entry => ({ summary: entry.summary, state: entry.state,
+  const saves = entries.map(entry => ({ summary: entry.summary, state: stateForStorage(entry.state),
     ...(entry.images ? {images:entry.images} : {}),
-    ...(entry.draft ? { draft: entry.draft } : {}),
+    ...(entry.draft ? { draft: draftForStorage(entry.draft) } : {}),
+    ...(entry.inspection ? { inspection: entry.inspection } : {}),
     ...(entry.theaters !== undefined ? { theaters: parseTheaters(entry.theaters, entry.state.saveId) } : {}),
   }));
   const serializedSaves = JSON.stringify(saves);
@@ -204,7 +209,9 @@ export async function parseBackup(text: string, maxBytes = maxBackupBytes): Prom
         try { if(envelope.data.version < 3) throw new Error(); images=parseImages(save.images,state); }
         catch { return {ok:false,title,error:'图片资源或关联校验失败，本份存档未导入。',code:'IMAGE_BACKUP'}; }
       }
-      return { ok: true, ...(images?{images}:{}), title: state.title, state, ...(draft ? { draft } : {}), ...(dropped ? { draftDropped: dropped } : {}),
+      const diagnostics = WorkflowInspectionSchema.safeParse(save.inspection);
+      const inspection = diagnostics.success ? matchInspection(state, draft, diagnostics.data) : undefined;
+      return { ok: true, ...(inspection ? { inspection } : {}), ...(images?{images}:{}), title: state.title, state, ...(draft ? { draft } : {}), ...(dropped ? { draftDropped: dropped } : {}),
         ...(theaters ? { theaters } : {}) };
     } catch (error) {
       const code = error instanceof DataError ? error.code : 'CORRUPT_SAVE';

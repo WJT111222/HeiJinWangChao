@@ -116,18 +116,19 @@ function UpdateTechnicalDetails({ update }: { update: SkippedUpdate }) {
   const { detail } = update;
   const clean = (text: string) => cleanUpdateText(text, browserCredentials());
   return <details className="wf-update-tech" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>技术详情</summary>
+    <summary>{detail?.target?.internal ? '技术详情 · 含内部资料' : '技术详情'}</summary>
     {open && <>
       <dl>
         <dt>命令位置</dt><dd>{update.group} · {update.groupIndex + 1}</dd>
         {detail?.command && <><dt>命令类型</dt><dd>{detail.command}</dd></>}
+        {detail?.target?.internal && detail.target.name && <><dt>内部对象</dt><dd>{clean(detail.target.name)}</dd></>}
         {detail?.target?.id && <><dt>对象 ID</dt><dd>{clean(detail.target.id)}</dd></>}
         {(detail?.path || update.field) && <><dt>字段路径</dt><dd>{clean(detail?.path ?? update.field!)}</dd></>}
         <dt>错误码</dt><dd>{detail?.code ?? update.reason}{detail?.rule ? ` · ${detail.rule}` : ''}</dd>
       </dl>
-      {detail?.source ? <><p>原始命令{detail.shortened ? '（片段，已脱敏）' : '（已脱敏）'}</p>
+      {detail?.source ? <><p>命令摘要（值已脱敏）</p>
         <code className="wf-update-source">{clean(detail.source)}</code></>
-        : <p>此记录未保留原始命令片段。</p>}
+        : <p>此记录没有可安全展示的命令摘要。</p>}
     </>}
   </details>;
 }
@@ -150,7 +151,7 @@ export function SkippedUpdates({ skipped, settled }: { skipped: readonly Skipped
       const related = affected.get(`${stage}:${update.commandIndex}`);
       const detail = update.detail, target = detail?.target;
       const kind = target ? kinds[target.kind] : categories[update.category];
-      const name = target?.name ? cleanUpdateText(target.name, secrets) : undefined;
+      const name = target?.name && !target.internal ? cleanUpdateText(target.name, secrets) : undefined;
       const action = detail?.action ? actions[detail.action] : undefined;
       const failedField = update.field ?? detail?.path?.split('.').at(-1);
       const fields = detail?.partial ? detail.fields ?? [] : [...(failedField ? [failedField] : []), ...(detail?.fields ?? [])];
@@ -158,7 +159,7 @@ export function SkippedUpdates({ skipped, settled }: { skipped: readonly Skipped
       return <li key={`${update.group}:${update.commandIndex}:${index}`}>
         <h6>第 {update.commandIndex + 1} 条 · {kind}{action ?? '更新'}{settled ? ` · ${updateStageNames[stage]}` : ''}</h6>
         <dl>
-          <dt>操作对象</dt><dd>{name || (!target || target.id || !['scene', 'system', 'phone', 'economy'].includes(target.kind)
+          <dt>操作对象</dt><dd>{target?.internal ? `内部${kind}` : name || (!target || target.id || !['scene', 'system', 'phone', 'economy'].includes(target.kind)
             ? `${kind}（未能确认名称）` : kind)}</dd>
           <dt>操作内容</dt><dd>{action ? `${action}${labels.length ? labels.join('、') : kind + '资料'}` : labels.length
             ? `涉及${labels.join('、')}，未能确认具体操作` : '无法从现有记录确认具体操作。'}</dd>

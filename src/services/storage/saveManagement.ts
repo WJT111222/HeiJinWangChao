@@ -18,7 +18,7 @@ export const rawSaveHistoryNotice = '原始数据导出不包含手动历史收�
 export interface RawSaveRecord { key: IDBValidKey; value: unknown }
 export interface RawSaveExport {
   format: 'heijin-raw-save'; version: 1;
-  records: { saves: RawSaveRecord[]; drafts: RawSaveRecord[]; turnReceipts: RawSaveRecord[]; turnUndo?: RawSaveRecord[]; saveControls?: RawSaveRecord[] };
+  records: { saves: RawSaveRecord[]; drafts: RawSaveRecord[]; turnReceipts: RawSaveRecord[]; turnUndo?: RawSaveRecord[]; saveControls?: RawSaveRecord[]; workflowInspection?: RawSaveRecord[] };
 }
 
 export function unreadableSaveSummary(storageKey: IDBValidKey, raw: unknown): UnreadableSaveSummary {

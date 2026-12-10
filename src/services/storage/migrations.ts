@@ -1,3 +1,4 @@
+import { stateForStorage } from '../../domain/updateInspection';
 import { z } from 'zod';
 import { emptyPhone } from '../../domain/phone';
 import { DataError } from '../../domain/common';
@@ -112,6 +113,7 @@ export function migrateSave(raw: unknown, anchor?: LegacyBirthdayAnchor): GameSt
   const parsed = GameStateSchema.safeParse(candidate);
   if (!parsed.success) throw new DataError('CORRUPT_SAVE', '存档结构或来源引用损坏，原始数据已保留');
   const state = parsed.data;
+  if (stateForStorage(state) !== state) throw new DataError('CORRUPT_SAVE', '正式存档含不属于此版本的诊断字段，原始数据已保留');
   if (schema < currentSaveVersion) migrateBirthdays(state, anchor);
   else if (!state.openingTimePending) {
     for (const npc of Object.values(state.npc)) {

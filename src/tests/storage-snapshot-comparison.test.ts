@@ -130,7 +130,7 @@ describe('sameValue with object references', () => {
 });
 
 function snapshot(turnReceipts: LocalSnapshot['turnReceipts']): LocalSnapshot {
-  return { saves: [], drafts: [], turnReceipts, turnUndo: [], saveControls: [], oracleNotes: [], theaters: [], imageVersions: [] };
+  return { saves: [], drafts: [], turnReceipts, turnUndo: [], saveControls: [], oracleNotes: [], theaters: [], imageVersions: [], workflowInspection: [] };
 }
 
 describe('sameSnapshot', () => {

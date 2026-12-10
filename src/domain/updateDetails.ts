@@ -1,3 +1,5 @@
+import { protagonistKnownEvent } from './events/knowledge';
+import { isProtagonistOnly } from './systemFlow/publicity';
 import { IdSchema } from './common';
 import type { DomainCommand } from './commands';
 import type { GameState } from './state';
@@ -5,6 +7,8 @@ import type { UpdateDetail } from './updateSettlement';
 
 type Target = NonNullable<UpdateDetail['target']>;
 const namedFields = new Set(('name aliases identity identityKey age gender birthDate appearance personality temperament description parentId healthText emotionText profession professionDescription professionLongTermImpact publicStatus legalStatus locationId onScene lastInteractionAt skills relationshipText affinityChange activeGoals affinity affinityConfirmed operatingStatus ownershipText recalls privateProfile addressing phoneContact phoneMessages usualLocations detailedBackground habits relationshipNetwork appearedInStory specialProfile contact memories longTermMemories knownInformation protagonistRelation protagonistKnown leadership funds assetsEstimate liquidityEstimate relations financialBasis kind status goal goalText title completionCondition startAt endAt dueAt estimatedEndAt resolvedAt fixedEndAt actorRefs actorRef linkedEventId linkedTaskIds predecessorEventIds protagonistEntry entryIntent resolutionText result ownerRef quantity conditionText itemDetails referenceValue category questItem purchase transfer loss currentWear cash onlineBalance transfers amount price account receivedAt expectedAt scheduleText source outstanding principal collateralAssetIds mortgageDebtId createdAtGameTime worldClock weatherText environmentText visibility text knowledgeKind knowledgeSource at deadline repaymentTerms changes state sceneState').split(' '));
+
+export const knownUpdateField = (key: string) => namedFields.has(key);
 
 export const updateFields = (names: readonly string[]) => [...new Set(names.filter(name => namedFields.has(name)))].slice(0, 12);
 
@@ -20,9 +24,15 @@ export function updateTarget(state: GameState, kind: Target['kind'], key?: unkno
   const entry = Object.hasOwn(tables, kind) ? tables[kind as keyof typeof tables][keyId]
     : kind === 'asset' ? state.economy.properties[keyId] ?? state.economy.vehicles[keyId] ?? state.economy.otherAssets[keyId]
       : kind === 'system' ? state.system?.tasks.find(task => task.id === keyId) : undefined;
-  const name = entry && ('name' in entry ? entry.name : 'title' in entry ? entry.title : 'goal' in entry ? entry.goal
-    : 'source' in entry ? entry.source : undefined);
-  return { kind, id: keyId, ...(typeof name === 'string' ? { name: name.slice(0, 80) } : {}) };
+  const npc = kind === 'npc' ? state.npc[keyId] : undefined;
+  const event = kind === 'event' ? state.events[keyId] : undefined;
+  const knownEvent = event && protagonistKnownEvent(event);
+  const internal = kind === 'npc' && (!npc || isProtagonistOnly(npc) ||
+    !(npc.onScene || npc.appearedInStory || state.contactNpcIds.includes(keyId)))
+    || kind === 'event' && !knownEvent;
+  const name = knownEvent?.title ?? (entry && ('name' in entry ? entry.name : 'title' in entry ? entry.title : 'goal' in entry ? entry.goal
+    : 'source' in entry ? entry.source : undefined));
+  return { kind, id: keyId, ...(internal ? { internal: true } : {}), ...(typeof name === 'string' ? { name: name.slice(0, 80) } : {}) };
 }
 
 /** Only named data used for display. Do not store a copy of a compiled command. */
@@ -45,7 +55,8 @@ export function describeDomainUpdate(
     record = object(row[field]);
     target = updateTarget(state, command === 'ProposeSystemTask' || command === 'ResolveSystemTask' ? 'system' : kind, row[key] ?? record.id);
     const name = record.name ?? record.title ?? record.goal;
-    if (!target.name && typeof name === 'string') target.name = name.slice(0, 80);
+    if (!target.name && kind !== 'npc' && kind !== 'event' && typeof name === 'string') target.name = name.slice(0, 80);
+    if (kind === 'event' && record.visibility === 'hidden') target.internal = true;
     break;
   }
   if (!target && command) {

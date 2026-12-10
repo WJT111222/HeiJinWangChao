@@ -1,3 +1,4 @@
+import { inspectSettlement } from '../domain/updateInspection';
 import { stagedFixture } from './fixtures/stageScope';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
@@ -62,7 +63,7 @@ describe('隔离结构、依赖和事务', () => {
     expect(world.settlement?.skipped).toHaveLength(1);
     const offscreen = world.settlement!.skipped[0];
     expect(offscreen.detail).toMatchObject({ target: { name:'同事' }, fields:expect.arrayContaining(['lastInteractionAt']),
-      rule:'actor_permission', source:expect.stringContaining('[密钥已隐藏]') });
+      rule:'actor_permission', source:expect.stringContaining('［资料已隐藏］') });
     expect(rejectedUpdateReason(offscreen)).toContain('场外与网络阶段不能直接修改');
     expect(offscreen.detail?.source).not.toContain(key);
     expect(offscreen.detail?.source).not.toContain(token);
@@ -71,7 +72,9 @@ describe('隔离结构、依赖和事务', () => {
     const variables = await parsePartialVariables(wrap([emotion, 'adjust protagonist.healthText = "未知"'].join('\n')), scene.state, scene.draft);
     expect(variables.settlement?.skipped).toHaveLength(1);
     const syntax = variables.settlement!.skipped[0];
-    expect(syntax.detail).toMatchObject({ target: { name:'林舟' }, fields:['healthText'], rule:'unknown_operation' });
+    expect(syntax.detail).toMatchObject({ fields:['healthText'], rule:'unknown_operation' });
+    expect(syntax.detail?.source).toBeUndefined();
+    expect(syntax.detail?.target).toBeUndefined();
     expect(rejectedUpdateReason(syntax)).toContain('无法识别的操作');
     expect(variables.commands).toEqual([expect.objectContaining({ type:'UpdateProtagonist', changes:{emotionText:'平静'} })]);
   });
@@ -387,7 +390,7 @@ describe('地点写入精确隔离', () => {
     const result = await parseBatch(commands, fixture);
     expect(result.settlement).toEqual({ accepted:25, skipped:[{...locationError, commandIndex:3, groupIndex:3}] });
     expect(result.settlement?.skipped[0].detail).toMatchObject({ target: { name:'样本上衣' },
-      source:assign('items[item-a].locationId', wrongPlace) });
+      source:'set items[id].locationId = "［资料已隐藏］"' });
     const diagnostic = JSON.stringify(result.settlement, (key, value: unknown) => key === 'detail' ? undefined : value);
     expect(diagnostic).not.toMatch(new RegExp(`${wrongPlace}|item-a`));
     const readyVariables = withVariables(draft,result);
@@ -443,7 +446,10 @@ describe('地点写入精确隔离', () => {
       for (const id of Object.keys(projected.npc)) expect(once.state.npc[id]).toEqual(projected.npc[id]);
       expect(once.state.organizations['mutual-x']).toEqual(mutualOrganization('mutual-x','mutual-y'));
       expect(once.state.organizations['mutual-y']).toEqual(mutualOrganization('mutual-y','mutual-x'));
-      expect(once.state.journal.at(-1)?.settlement).toMatchObject({variables:readyVariables.variables?.result.settlement,world:world.settlement});
+      const inspected = inspectSettlement(once.state.journal.at(-1)!, await repo.loadWorkflowInspection(state.saveId));
+      expect(inspected?.variables?.skipped[0].detail).toMatchObject({target:{name:'样本上衣'},rule:'missing_location'});
+      expect(inspected?.world?.skipped[0].detail).toMatchObject({target:{name:'孤立地点'},rule:'location_reference'});
+      expect(once.state.journal.at(-1)?.settlement?.variables?.skipped[0]).not.toHaveProperty('detail');
       const reopened = await SaveRepository.open('location-isolation',factory);
       try {
         expect(await reopened.load(state.saveId)).toEqual(once.state);

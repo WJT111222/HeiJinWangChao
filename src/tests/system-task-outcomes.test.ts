@@ -1,3 +1,4 @@
+import { inspectSettlement, plainUpdate } from '../domain/updateInspection';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, it } from 'vitest';
 import { createTurnDraft, rerollStory } from '../domain/drafts';
@@ -33,7 +34,9 @@ it('现场对早于或等于实际发布时间的提案逐条说明原因，不�
     const ready = await completeDraft(repo, { variables: result, world: worldResult([]) });
     const { state: settled } = await repo.commitTurn(submission(ready));
     expect(settled.system?.tasks.map(task => [task.id, task.status])).toEqual([['future', 'active']]);
-    expect(settled.journal.at(-1)?.settlement?.variables?.skipped).toEqual(result.settlement!.skipped);
+    expect(settled.journal.at(-1)?.settlement?.variables?.skipped).toEqual(result.settlement!.skipped.map(plainUpdate));
+    const inspected = inspectSettlement(settled.journal.at(-1)!, await repo.loadWorkflowInspection(settled.saveId));
+    expect(inspected?.variables?.skipped.map(row => row.detail?.rule)).toEqual(['system_task_deadline', 'system_task_deadline']);
     expect(settled.system?.records.filter(record => record.kind === 'failed')).toHaveLength(0);
     expect(systemPoints(settled.system!).value).toBe(systemPoints(state.system).value);
   } finally { repo.close(); }

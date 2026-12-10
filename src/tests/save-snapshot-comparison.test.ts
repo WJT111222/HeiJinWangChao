@@ -9,7 +9,7 @@ import { game } from './fixtures/game';
 
 const databaseName = 'backup-snapshot-comparison';
 const saveId = 'save-a';
-const timeline = ['saves', 'drafts', 'turnReceipts', 'turnUndo', 'saveControls'] as const;
+const timeline = ['saves', 'drafts', 'turnReceipts', 'turnUndo', 'saveControls', 'workflowInspection'] as const;
 const pictureStores = ['imageCollections', 'imageFiles', 'imageJobs', 'imageVersions'] as const;
 
 let repository: SaveRepository;
@@ -139,7 +139,7 @@ it('进入 Web Lock 后才开写事务，另一连接在锁回调前的修改被
   ]);
   for (const { tx } of subjectCalls) {
     expect(stores.mock.calls.filter((_, i) => stores.mock.contexts[i] === tx).flat()).toStrictEqual([
-      ...timeline, 'oracleNotes', 'imageVersions', 'theaterIndex',
+      ...timeline.filter(store => store !== 'workflowInspection'), 'oracleNotes', 'imageVersions', 'theaterIndex', 'workflowInspection',
     ]);
   }
   expect(lock).toHaveBeenCalledExactlyOnceWith('heijin.turn:save-a', { ifAvailable: true }, expect.any(Function));

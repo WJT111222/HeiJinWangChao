@@ -18,7 +18,6 @@ import { MemoryEntrySchema } from './memories/schema';
 import { validateCommittedTime } from './timePreflight';
 import { openingTimeSelection } from './openingTime';
 import { effectiveSystemSceneDraft } from './systemFlow/sceneCandidate';
-import { updateStages } from './updateSettlement';
 
 export const TurnSubmissionSchema = z.strictObject({
   draft: TurnDraftSchema,
@@ -129,14 +128,15 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
     validateStageSettlement(beforeWorld, projected, draft.turnId, world.deferredEvents?.filter(id => beforeWorld.events[id]?.eventKind === 'sub'));
   }
   if (!historicalPerspective(current, draft)) deliverPhone(projected, draft.turnId);
-  const entitySettlement = entities?.settlement;
-  const variableSettlement = draft.variables?.result.settlement;
-  const worldSettlement = world?.settlement;
+  const entitySettlement = entities && (entities.settlement ?? { accepted: entities.commands.length, skipped: [] });
+  const variableCandidate = draft.variables?.result;
+  const variableSettlement = variableCandidate && (variableCandidate.settlement ?? { accepted: variableCandidate.commands.length, skipped: [] });
+  const worldSettlement = world && (world.settlement ?? {
+    accepted: world.worldCommands.length + world.taskCommands.length + world.eventCommands.length, skipped: [],
+  });
   const deferred = world?.deferredEvents?.length;
-  const checked = updateStages.filter(stage => Boolean(draft[stage]));
-  const settlement = checked.length || entitySettlement || variableSettlement || worldSettlement || deferred || systemTaskIssues.length
+  const settlement = entitySettlement || variableSettlement || worldSettlement || deferred || systemTaskIssues.length
     ? {
-      checked,
       ...(entitySettlement ? { entities: entitySettlement } : {}),
       ...(variableSettlement ? { variables: variableSettlement } : {}),
       ...(worldSettlement ? { world: worldSettlement } : {}),

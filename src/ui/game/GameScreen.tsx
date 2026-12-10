@@ -1,3 +1,4 @@
+import { inspectDraft, inspectSettlement, type WorkflowInspection } from '../../domain/updateInspection';
 import { formatBirthDate, personAge } from '../../domain/birthdays';
 import { ListRemovalDialog } from '../ListRemoval';
 import { useListRemoval } from './useListRemoval';
@@ -716,7 +717,23 @@ export function GameScreen({
     ?? progressSteps.find((step) => step.text === '待生成' || step.text === '仅预览')?.stage
     ?? (disabledGuidance ? disabledStage : undefined)
     ?? 'story';
-  const settledWorkflowTurn = awaitingAction || !validDraft ? state.journal.at(-1) : undefined;
+  const inspectionBasis = JSON.stringify([state.saveId, instance, state.revision, draft?.turnId, draft?.draftRevision]);
+  const [inspectionView, setInspectionView] =
+    useState<{ repository: SaveRepository; basis: string; data: WorkflowInspection }>();
+  useEffect(() => {
+    let active = true;
+    void repository.loadWorkflowInspection(state.saveId).then(data => {
+      if (active) setInspectionView({ repository, basis: inspectionBasis, data });
+    }, () => { /* The formal save and its basic report remain available. */ });
+    return () => { active = false; };
+  }, [repository, state.saveId, inspectionBasis]);
+  const workflowInspection = inspectionView?.repository === repository && inspectionView.basis === inspectionBasis
+    ? inspectionView.data : undefined;
+  const reviewDraft = useMemo(() => validDraft && draft ? inspectDraft(draft, workflowInspection?.draft) : undefined,
+    [draft, validDraft, workflowInspection]);
+  const lastSettled = awaitingAction || !validDraft ? state.journal.at(-1) : undefined;
+  const settledWorkflowTurn = useMemo(() => lastSettled
+    ? { ...lastSettled, settlement: inspectSettlement(lastSettled, workflowInspection) } : undefined, [lastSettled, workflowInspection]);
   const rawTurnId = settledWorkflowTurn?.turnId ?? (validDraft ? draft?.turnId : undefined);
   const staleDraftMessage = draft ? '当前草稿已过期，请重新读取存档。' : '没有可执行的回合草稿。请重新读取存档；暂时无法生成或结算。';
   const setStageEnabled = (key: 'useEntityStage' | 'useVariableStage' | 'useWorldStage', checked: boolean) =>
@@ -949,7 +966,7 @@ export function GameScreen({
                         }}
                         switchesRef={runtimeSwitches as RefObject<HTMLOListElement>}
                         actions={stageActions}
-                        draft={validDraft ? draft : undefined}
+                        draft={reviewDraft}
                         settledTurn={settledWorkflowTurn}
                         saveId={state.saveId}
                         rawTurnId={rawTurnId}
@@ -1014,7 +1031,7 @@ export function GameScreen({
               <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
               <StoryReading narrative={entry.narrative} protagonistName={hero.name} presetId={state.journal[index]?.storyPresetId} />
               <StoryWordCount narrative={entry.narrative} />
-              <SettlementNotice settlement={state.journal[index]?.settlement} />
+              <SettlementNotice settlement={state.journal[index] && inspectSettlement(state.journal[index], workflowInspection)} />
               {state.system && <SystemTurnNotice records={systemNotices.get(entry.turnId)} system={state.system} dollName={dollName} />}
               <ImageEntry kind="story" id={entry.turnId}/>
               {index===view.journal.length-1&&showChanges&&<TurnChanges state={state} comparison={turnComparison} mobile={compactSidebars} onOpen={openChange}/>}

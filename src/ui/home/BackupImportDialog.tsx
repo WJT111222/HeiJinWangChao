@@ -49,6 +49,8 @@ function overwriteNote(entry: Readable, comparison: BackupComparison): { level: 
   const localTurn = comparison.local.turnNumber;
   if (comparison.differences.images) return {level:'warn',text:'覆盖会替换本机图片、形象锚点及备份中不同的进度。请先导出要保留的内容。'};
   if (comparison.differences.theaters) return { level: 'warn', text: '覆盖会按备份替换本机的小剧场及可能不同的主线进度和草稿。请先备份想保留的本机内容。' };
+  if (comparison.differences.inspection && !comparison.differences.state && !comparison.differences.draft)
+    return { level: 'info', text: '两边的进度和草稿相同，工作流诊断记录不同。覆盖会使用备份中的记录。' };
   if (!comparison.differences.state) return { level: 'info', text: '两边的正式进度相同，只有未结算的草稿不同。覆盖会用备份里的草稿替换本机草稿。' };
   if (localTurn > backupTurn) return { level: 'warn', text: <><b>本机进度比备份更新。</b>覆盖后会退回第 {backupTurn} 回合，之后的 {localTurn - backupTurn} 回合和本机的撤回记录都会丢失，无法恢复。</> };
   if (localTurn < backupTurn) return { level: 'info', text: `备份比本机进度更新。覆盖后会前进到第 ${backupTurn} 回合，本机的撤回记录会丢失。` };
@@ -63,7 +65,7 @@ function rowStatus(row: Row): { tag: string; tone: string; detail: string } {
   if (!c) return { tag: '比较中', tone: 'none', detail: '' };
   if (c.kind === 'new') return { tag: '新存档', tone: 'ok', detail: '' };
   if (c.kind === 'same') return { tag: '已是最新', tone: 'none', detail: '和本机完全相同' };
-  if (c.kind === 'overwrite') return { tag: '将覆盖本机', tone: 'warn', detail: c.differences.state ? `本机是第 ${c.local.turnNumber} 回合` : c.differences.images ? '图片资源不同' : c.differences.theaters ? '小剧场或草稿不同' : '只有草稿不同' };
+  if (c.kind === 'overwrite') return { tag: '将覆盖本机', tone: 'warn', detail: c.differences.state ? `本机是第 ${c.local.turnNumber} 回合` : c.differences.images ? '图片资源不同' : c.differences.theaters ? '小剧场或草稿不同' : c.differences.inspection && !c.differences.draft ? '诊断记录不同' : '只有草稿不同' };
   if (c.kind === 'overwrite-unreadable') return { tag: '将覆盖本机', tone: 'warn', detail: '本机记录无法读取' };
   return { tag: '将覆盖本机', tone: 'warn', detail: '本机有残留记录' };
 }

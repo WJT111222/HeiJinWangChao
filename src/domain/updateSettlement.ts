@@ -4,9 +4,9 @@ import { CountSchema, IdSchema } from './common';
 export const updateStages = ['entities', 'variables', 'world'] as const;
 export const updateTargetKinds = ['protagonist', 'npc', 'location', 'organization', 'item', 'asset', 'income', 'debt', 'task', 'event', 'system', 'scene', 'history', 'phone', 'economy'] as const;
 const detailKey = z.string().max(96).regex(/^[A-Za-z0-9_]+$/);
-const updateDetail = z.strictObject({
+export const UpdateDetailSchema = z.strictObject({
   action: z.enum(['create', 'edit', 'delete', 'append', 'adjust', 'set']).optional(),
-  target: z.strictObject({ kind: z.enum(updateTargetKinds), id: IdSchema.optional(), name: z.string().max(80).optional() }).optional(),
+  target: z.strictObject({ kind: z.enum(updateTargetKinds), id: IdSchema.optional(), name: z.string().max(80).optional(), internal: z.literal(true).optional() }).optional(),
   command: detailKey.optional(),
   fields: z.array(detailKey).max(12).optional(),
   path: z.string().max(180).optional(),
@@ -20,7 +20,7 @@ const updateDetail = z.strictObject({
   partial: z.literal(true).optional(),
   normalization: z.literal(true).optional(),
 });
-export type UpdateDetail = z.infer<typeof updateDetail>;
+export type UpdateDetail = z.infer<typeof UpdateDetailSchema>;
 
 export const SettlementFieldSchema = z.enum([
   'ownerRef', 'parentId', 'createdAtGameTime', 'locationId', 'actorRef', 'actorRefs', 'linkedEventId', 'linkedTaskIds', 'predecessorEventIds',
@@ -34,7 +34,7 @@ export const SkippedUpdateSchema = z.strictObject({
   category: z.enum(['item', 'economy', 'person', 'task', 'event', 'world', 'state']),
   field: SettlementFieldSchema.optional(),
   reason: z.enum(['syntax', 'schema', 'permission', 'reference', 'conflict', 'time', 'constraint', 'dependency', 'manual_restock', 'system_task_deadline']),
-  detail: updateDetail.optional(),
+  detail: UpdateDetailSchema.optional(),
 });
 export type SkippedUpdate = z.infer<typeof SkippedUpdateSchema>;
 export const UpdateSettlementSchema = z.strictObject({
@@ -46,7 +46,6 @@ export const JournalSettlementSchema = z.strictObject({
   entities: UpdateSettlementSchema.optional(),
   variables: UpdateSettlementSchema.optional(),
   world: UpdateSettlementSchema.optional(),
-  checked: z.array(z.enum(updateStages)).optional(),
   deferred: CountSchema.optional(),
   systemTaskIssues: z.array(z.strictObject({ taskId: IdSchema, message: z.string() })).optional(),
 });

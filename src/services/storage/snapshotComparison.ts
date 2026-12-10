@@ -1,7 +1,8 @@
+import { workflowInspectionStore } from './updateInspection';
 import { oracleStore } from './oracleNotes';
 import type { RawSaveRecord } from './saveManagement';
 
-export const snapshotStores = ['saves', 'drafts', 'turnReceipts', 'turnUndo', 'saveControls', oracleStore, 'theaters', 'imageVersions'] as const;
+export const snapshotStores = ['saves', 'drafts', 'turnReceipts', 'turnUndo', 'saveControls', oracleStore, 'theaters', 'imageVersions', workflowInspectionStore] as const;
 
 /** 某个存储键在八类快照集合中的全部原始记录，以真实主键与读取顺序保留。 */
 export type LocalSnapshot = Record<(typeof snapshotStores)[number], RawSaveRecord[]>;

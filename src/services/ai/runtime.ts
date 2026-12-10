@@ -1,3 +1,4 @@
+import { plainUpdate } from '../../domain/updateInspection';
 import { modelJsonOptions } from './modelJsonOptions';
 import { invalidCandidateEnvelope, recoverCandidateEnvelope } from '../validation/candidateEnvelopeRecovery';
 import { isOracleId } from '../../presets/meowssiah/versions';
@@ -378,7 +379,9 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   if (nearby) diagnostics = { ...diagnostics, nearbyEvents: nearby };
   const notes = envelope ? [...storyNotes, ...envelope.notes] : scene?.notes ?? worldNormalizationNotes.get(result);
   stageResponses.update(responseId, {
-    status: 'validated', normalized: JSON.stringify(result, null, 2),
+    status: 'validated', normalized: JSON.stringify('settlement' in result && result.settlement
+      ? { ...result, settlement: { ...result.settlement, skipped: result.settlement.skipped.map(plainUpdate) } }
+      : result, null, 2),
     ...(notes ? { notes } : {}),
     diagnostics: envelope?.formatting ? { ...diagnostics, storyFormatting: envelope.formatting } : diagnostics,
   }, secrets);

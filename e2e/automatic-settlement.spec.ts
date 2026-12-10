@@ -33,6 +33,15 @@ async function seed(page: Page, remoteLocation = false, organization = false, tr
   await page.goto('/#game/save-a'); await page.reload(); await openGameTools(page);
 }
 async function stored(page: Page) { return page.evaluate(async () => { const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open(); try { return await repo.loadGame('save-a'); } finally { repo.close(); } }); }
+async function storedInspection(page: Page) {
+  return page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open();
+    try { return await repo.loadWorkflowInspection('save-a'); }
+    finally { repo.close(); }
+  });
+}
 async function mock(page: Page) {
   const calls: string[] = [], variableStreaming: boolean[] = [], responses = { entities: '', variables: '', world: '' };
   const control: { bad?: boolean; hold?: Promise<void>; narrative?: string; variables?: string; scene?: string; entities?: string; world?: string } = {};
@@ -57,6 +66,12 @@ async function mock(page: Page) {
       : JSON.stringify({ choices: [{ message: { content: text }, finish_reason: 'stop' }] }) }).catch(() => undefined);
   });
   return { calls, control, responses, variableStreaming };
+}
+async function requestMockWorld(page: Page, action: '自动生成开局' | '继续未完成阶段' | '发送') {
+  const received = page.waitForResponse(response => response.url().startsWith('https://auto-settlement.mock.invalid/') &&
+    response.request().postDataJSON()?.model === 'world');
+  await page.getByRole('button', {name:action,exact:true}).click();
+  await received;
 }
 const settled = (page: Page) => expect(page.getByRole('region', { name: '四阶段工作流' }).getByRole('status')).toContainText('本回合已结算');
 
@@ -165,9 +180,9 @@ test('完整原文可读，开局与下一条行动各自动结算一次，刷�
 });
 test('World字段错误定位为跳过，临时原文可读，合规更新一次结算', async ({page}) => {
   await seed(page); const server = await mock(page); server.control.bad = true;
-  await page.getByRole('button', {name:'自动生成开局',exact:true}).click();
+  await requestMockWorld(page, '自动生成开局');
   await expandSettlementSummary(page,1);
-  await expect(page.locator('.wf-rejected-updates')).toContainText('清点');
+  await expect(page.locator('.wf-rejected-updates')).toContainText('内部事件');
   await expect(page.locator('.wf-rejected-updates')).toContainText('预计结束时间');
   await expect(page.locator('.wf-rejected-updates')).toContainText('事件规划字段不完整');
   const storedGame = await stored(page);
@@ -319,7 +334,7 @@ test('NPC场景位置与World字段错误各自隔离，独立主角状态照常
   const before=await stored(page);
   server.control.variables='<命令>\nset worldClock = "2026-10-18T08:10:00+08:00"\nset npc[scene].locationId = null\nset protagonist.emotionText = "安心"\n</命令>';
   server.control.bad=true;
-  await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
+  await requestMockWorld(page, '自动生成开局');
   await expandSettlementSummary(page,2);
   await expect(page.getByRole('heading',{name:/第 1 条.*人物.*人物与实体/u})).toBeVisible();
   await expect(page.getByRole('heading',{name:/第 1 条.*事件.*场外与网络/u})).toBeVisible();
@@ -421,7 +436,7 @@ test('候选写库配额失败显示具体步骤而非unknown，保留正文后�
 test('时间诊断保留重排前文本编号，原文可读，独立更新刷新后仍在', async ({page}) => {
   await seed(page); const server=await mock(page), before=await stored(page);
   server.control.variables='<命令>\nset protagonist.emotionText = "从容"\nset npc[scene].lastInteractionAt = "2026-10-18T09:00:00+08:00"\nset worldClock = "2026-10-18T08:10:00+08:00"\n</命令>';
-  await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
+  await requestMockWorld(page, '自动生成开局');
   const summary=await expandSettlementSummary(page,1);
   await expect(page.getByRole('heading',{name:/第 1 条.*人物.*人物与实体/u})).toBeVisible();
   await expect(page.locator('.wf-rejected-updates')).toContainText('时间');
@@ -466,7 +481,7 @@ test('#186 World重复写入Variables本轮组织字段：以Variables为准剔�
   server.control.variables = '<命令>\nset worldClock = "2026-10-18T08:10:00+08:00"\nset organizations[org-shop].state = {"operatingStatus":"正文确认：今晚照常营业"}\n</命令>';
   server.control.world = JSON.stringify({ worldCommands: [{ type: 'UpdateOrganization', commandId: 'world-shop', evidence: '后台推演', organizationId: 'org-shop', expectedRevision: 0,
     changes: { operatingStatus: '模型另写：暂停营业', ownershipText: '股权结构不变' } }], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [] });
-  await page.getByRole('button', { name: '自动生成开局', exact: true }).click(); await settled(page);
+  await requestMockWorld(page, '自动生成开局'); await settled(page);
   const committed = await stored(page);
   expect(committed.state.organizations['org-shop']).toMatchObject({ operatingStatus: '正文确认：今晚照常营业', ownershipText: '股权结构不变' });
   expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
@@ -492,7 +507,7 @@ for (const group of ['taskCommands','eventCommands'] as const) {
     const repeated={type:'UpdateOrganization',commandId:'repeated-shop',evidence:'后台',organizationId:'org-shop',expectedRevision:0,changes:{operatingStatus:'World重复值'}};
     const independent={...repeated,commandId:'independent-shop',changes:{ownershipText:'World独立合法字段'}};
     server.control.world=JSON.stringify({worldCommands:[repeated,independent],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[],[group]:[{...repeated,commandId:'wrong-group'}]});
-    await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
+    await requestMockWorld(page, '自动生成开局');
     await expandSettlementSummary(page,2);
     const records = page.locator('.wf-rejected-updates > li');
     await expect(records).toHaveCount(2);
@@ -502,9 +517,14 @@ for (const group of ['taskCommands','eventCommands'] as const) {
     await expect(records.nth(1)).toContainText(`${group}.0`);
     const saved=await stored(page);
     expect(saved.state.journal.at(-1)?.settlement?.world).toMatchObject({accepted:1,skipped:[
-      {group:'worldCommands',commandIndex:0,reason:'conflict',detail:{normalization:true,fields:['operatingStatus']}},
-      {group,commandIndex:2,groupIndex:0,detail:{rule:'command_structure'}},
+      {group:'worldCommands',commandIndex:0,reason:'conflict'},
+      {group,commandIndex:2,groupIndex:0},
     ]});
+    const inspection = await storedInspection(page);
+    expect(inspection.turns.at(-1).rows).toMatchObject([{stage:'world',rows:[
+      {detail:{normalization:true,fields:['operatingStatus']}},
+      {detail:{rule:'command_structure'}},
+    ]}]);
     expect(saved.state.organizations['org-shop']).toMatchObject({operatingStatus:'正文确认照常营业',ownershipText:'World独立合法字段'});
     expect(saved.state.revision).toBe(1);expect(saved.state.journal).toHaveLength(1);
     expect(server.calls).toEqual(['story','entities','variables','world']);
@@ -766,20 +786,22 @@ test('未通过记录按阶段匹配当前候选、正式结算、刷新和撤�
   server.control.entities = '<接触者>["scene"]</接触者><命令>\nset npc[npc-a].lastInteractionAt = "2026-10-18T08:05:00+08:00"\n</命令>';
   server.control.scene = '<命令>\nset worldClock = "2026-10-18T08:10:00+08:00"\nset protagonist.locationId = "lost-place"\nset protagonist.emotionText = "安心"\n</命令>';
   server.control.world = '{"worldCommands":[';
-  await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
+  await requestMockWorld(page, '自动生成开局');
   await expect.poll(async () => (await stored(page)).draft.stageStatus.world).toBe('failed');
   const failure = page.getByRole('dialog', { name: '重试与变更详情', exact: true });
   if (await failure.isVisible()) await failure.getByRole('button', { name: '关闭资料界面', exact: true }).click();
   await expect(await openRejected('world')).toContainText('本阶段整体失败');
   const entities = await openRejected('entities', 1);
-  await expect(entities).toContainText('同事');
+  await expect(entities).toContainText('内部人物');
+  await expect(entities).not.toContainText('同事');
   await expect(entities).toContainText('最近互动时间');
   await expect(entities).toContainText('未纳入本回合的接触名单');
-  await expect(entities.getByText('原始命令（已脱敏）')).toHaveCount(0);
-  await entities.getByText('技术详情', { exact: true }).click();
-  await expect(entities).toContainText('npc[npc-a].lastInteractionAt');
+  await expect(entities.getByText('命令摘要（值已脱敏）')).toHaveCount(0);
+  await entities.getByText('技术详情 · 含内部资料', { exact: true }).click();
+  await expect(entities).toContainText('同事');
+  await expect(entities).toContainText('npc[id].lastInteractionAt');
   await expect(entities).toContainText('contact_permission');
-  await entities.getByText('技术详情', { exact: true }).click();
+  await entities.getByText('技术详情 · 含内部资料', { exact: true }).click();
   await expect(await openRejected('variables', 1)).toContainText('林舟');
   expect((await stored(page)).state.turnNumber).toBe(0);
   expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
@@ -788,23 +810,30 @@ test('未通过记录按阶段匹配当前候选、正式结算、刷新和撤�
   server.control.bad = true;
   delete server.control.world;
   await openGameTools(page);
-  await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click();
+  await requestMockWorld(page, '继续未完成阶段');
   await settled(page);
   const committed = await stored(page);
   expect(committed.state.protagonist).toMatchObject({ locationId: 'chongqing', emotionText: '安心' });
   expect(committed.state.npc['npc-a'].lastInteractionAt).toBeUndefined();
   expect(committed.state.events.review).toBeUndefined();
   expect(committed.state.journal.at(-1)?.settlement).toMatchObject({
-    checked: ['entities', 'variables', 'world'],
-    entities: { skipped: [{ detail: { target: { name: '同事' }, rule:'contact_permission' } }] },
-    variables: { skipped: [{ detail: { target: { name:'林舟' } } }] },
-    world: { skipped: [{ detail: { target: { name:'清点' } } }] },
+    entities: { skipped: [{ reason:'permission' }] },
+    variables: { skipped: [{ reason:'reference' }] },
+    world: { skipped: [{ group:'eventCommands' }] },
   });
 
+  const inspection = await storedInspection(page);
+  expect(inspection.turns.at(-1).rows).toMatchObject([
+    {stage:'entities',rows:[{detail:{target:{name:'同事',internal:true},rule:'contact_permission'}}]},
+    {stage:'variables',rows:[{detail:{target:{name:'林舟'}}}]},
+    {stage:'world',rows:[{detail:{target:{kind:'event',internal:true}}}]},
+  ]);
   await page.reload();
   await openGameTools(page);
   await settled(page);
-  await expect(await openRejected('world', 1)).toContainText('清点');
+  const worldPanel = await openRejected('world', 1);
+  await expect(worldPanel).toContainText('内部事件');
+  await expect(worldPanel).not.toContainText('清点');
   await expect(await openRejected('variables', 1)).toContainText('所引用地点不存在');
   const persisted = await openRejected('entities', 1);
   await expect(persisted).toContainText('其原有资料不受这条命令影响');
@@ -823,7 +852,7 @@ test('未通过记录按阶段匹配当前候选、正式结算、刷新和撤�
   delete server.control.scene;
   delete server.control.bad;
   delete server.control.narrative;
-  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await requestMockWorld(page, '发送');
   await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(2);
   await expect(await openRejected('entities', 0)).toContainText('本阶段没有未通过的更新');
   await expect(await openRejected('world', 0)).toContainText('本阶段没有未通过的更新');
@@ -836,7 +865,69 @@ test('未通过记录按阶段匹配当前候选、正式结算、刷新和撤�
   await page.reload();
   await openGameTools(page);
   expect((await stored(page)).state.journal.at(-1)?.settlement).toEqual(committed.state.journal.at(-1)?.settlement);
-  await expect(await openRejected('entities', 1)).toContainText('同事');
-  await expect(await openRejected('world', 1)).toContainText('清点');
+  expect(await storedInspection(page)).toEqual(inspection);
+  await expect(await openRejected('entities', 1)).toContainText('内部人物');
+  await expect(await openRejected('world', 1)).toContainText('内部事件');
   expect(server.calls).toEqual(['story', 'entities', 'variables', 'world', 'world', 'story', 'entities', 'variables', 'world']);
+});
+
+test('手动进货后候选和未通过使用同一份复核结果，查看与刷新零模型请求', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const repository = '/src/services/storage/saveRepository.ts', fixtures = '/src/tests/fixtures/turn.ts',
+      world = '/src/tests/fixtures/world.ts', templates = '/src/domain/systemFlow/templates.ts';
+    const [{ SaveRepository }, { completeDraft, elapsedVariables }, { worldState, worldResult }, { createSystemConfig, initializeSystem }] =
+      await Promise.all([import(repository), import(fixtures), import(world), import(templates)]);
+    const state = worldState();
+    state.system = initializeSystem(createSystemConfig('faction'));
+    const repo = await SaveRepository.open();
+    try {
+      await repo.create(state);
+      const clock = await elapsedVariables(repo, '经过一分钟', 60);
+      const product = { id:'automatic-book', name:'图册', description:'街区图册', price:8, delivery:{ kind:'item', name:'图册', quantity:1 } };
+      await completeDraft(repo, { variables: { ...clock, commands: [...clock.commands,
+        { type:'RestockSystemShop', commandId:'text-v1:s1:c1', evidence:'自动进货', products:[product] },
+        { type:'ProposeSystemTask', commandId:'text-v1:s1:c2', evidence:'发布任务', task:{
+          id:'job', kind:'normal', goal:'签收样货', condition:'已签收', deadline:'2026-10-18T14:00:00+08:00',
+          reward:{points:7,deliveries:[]},
+        }},
+      ] }, world: worldResult([]) });
+    } finally { repo.close(); }
+  });
+  const modelRequests: string[] = [];
+  page.on('request', req => { if (req.method() === 'POST') modelRequests.push(req.url()); });
+  await page.goto('/#game/save-a');
+  await page.reload();
+  await openGameTools(page);
+  await openStageTab(page, 'variables', '候选');
+  const panel = page.getByRole('tabpanel', {name:/^候选/u});
+  await expect(panel).toContainText('RestockSystemShop');
+  await expect(panel).toContainText('ProposeSystemTask');
+  const original = (await stored(page)).draft;
+
+  await page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts', shop = '/src/domain/systemFlow/shop.ts';
+    const { SaveRepository } = await import(path), { systemShopBasis } = await import(shop);
+    const repo = await SaveRepository.open();
+    try {
+      const view = await repo.loadGame('save-a');
+      await repo.updateSystemShop(systemShopBasis(view), {kind:'restock',products:[
+        {id:'manual-book',name:'手选图册',description:'手动补货',price:8,delivery:{kind:'item',name:'图册',quantity:1}},
+      ]}, 'manual-stock');
+    } finally { repo.close(); }
+  });
+  await page.reload();
+  await openGameTools(page);
+  await openStageTab(page, 'variables', '概览');
+  await expect(page.getByRole('tab',{name:/^候选/u})).toHaveText('候选2');
+  await expect(page.getByRole('tab',{name:/^未通过/u})).toHaveText('未通过1');
+  await openStageTab(page, 'variables', '候选');
+  await expect(panel).not.toContainText('RestockSystemShop');
+  await expect(panel).toContainText('ProposeSystemTask');
+  await openStageTab(page, 'variables', '未通过');
+  await expect(page.getByRole('tabpanel',{name:/^未通过/u})).toContainText('玩家已手动进货');
+  const current = await stored(page);
+  expect(current.draft.variables.result.commands).toEqual(original.variables.result.commands);
+  expect(current.state.system.shop.products).toMatchObject([{id:'manual-book'}]);
+  expect(modelRequests).toEqual([]);
 });
