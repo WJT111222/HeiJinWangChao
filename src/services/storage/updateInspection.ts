@@ -35,9 +35,8 @@ export async function inspectionTransaction<T>(database: IDBDatabase, stores: st
   try {
     return await transaction(database, stores, mode, tx => {
       attempts.set(tx, attempt);
-      tx.addEventListener('abort', () => { aborted = true; }, { once: true });
       return work(tx);
-    }, signal);
+    }, signal, () => { aborted = true; });
   } catch (error) {
     if (!aborted || !attempt.interrupted || signal?.aborted ||
         !(interrupted(error) || error instanceof DOMException && error.name === 'InvalidStateError' ||
