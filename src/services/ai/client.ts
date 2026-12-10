@@ -1,7 +1,7 @@
 import { observeResponseBody, type ResponseBodyObservation } from './responseBodyObservation';
 import type { LiteraryProgress } from '../../presets/literaryPreview';
 import type { LiterarySession } from '../../presets/spreset/literarySession';
-import { fetchWithRelay, relayAttempt, relayMode, type ConfirmedTransmission } from './corsRelay';
+import { fetchWithRelay, relayAttempt, type ConfirmedTransmission } from './corsRelay';
 import { relayUpstreamHeader } from './relayTarget';
 import { nativeFetch } from '../../presets/tavern/fetch';
 import type { GenerationType } from '../../presets/tavern/events';
@@ -11,7 +11,7 @@ import { readStoryJson, safeMime } from '../../presets/tavern/responseFormat';
 import { newTrace, type UpstreamTrace } from '../../presets/tavern/upstream';
 import type { Sampling } from '../../presets/package';
 import type { OracleRequestScope } from '../../presets/meowssiah219/cache';
-import { AiError, manualRetryOnly, postDeliveryUnknown, safeAiError, setGenerationFailureAdvice } from './errors';
+import { AiError, carryGenerationFailureAdvice, manualRetryOnly, postDeliveryUnknown, safeAiError, setGenerationFailureAdvice } from './errors';
 import { browserCredentials } from './credentials';
 import { requestInspections } from './inspection';
 import type { InspectionScope } from './inspection';
@@ -388,9 +388,9 @@ export class AiClient {
     let session: LiterarySession | undefined;
     // These operations keep their existing direct-only route.
     const directOnly = options.singleTransport || theater || snapshot.stage === 'phone' || ((prototype || oracle) && !options.confirmedTransmission);
-    const relay = relayAttempt(snapshot.channel.protocol, snapshot.channel.generationRoute, directOnly);
+    const relay = relayAttempt(snapshot.channel, snapshot.channel.generationRoute, directOnly);
     const allowOutputLimit = options.validateStoryOutputLimit === true || theater;
-    const relayEnabled = relayMode() === 'auto';
+    const relayEnabled = relay.enabled;
     const started = performance.now();
     const compat = snapshot.stage === 'story' && options.tavernType !== undefined;
     // 神域文学处理器和原型会话自行读取上游，不向本次时钟报告进度；沿用单一总时限，避免被无输出时限误判。
@@ -460,9 +460,12 @@ export class AiClient {
                 snapshot.channel.protocol, [...secrets, ...browserCredentials()])
                 .catch(() => { /* Inspection cannot affect transport. */ });
             }), secrets).catch(error => {
-            if (oracle && !options.confirmedTransmission && !requestSignal.aborted &&
-                error instanceof AiError && error.details?.fieldPath === 'channel.delivery_unknown')
-              throw new AiError('network', undefined, { fieldPath: 'channel.oracle_direct_network' });
+            if (oracle && !options.confirmedTransmission && !requestSignal.aborted && error instanceof AiError &&
+                ['channel.delivery_unknown', 'channel.http_delivery_unknown'].includes(error.details?.fieldPath ?? '')) {
+              const directFailure = new AiError('network', undefined, { fieldPath: 'channel.oracle_direct_network' });
+              carryGenerationFailureAdvice(error, directFailure);
+              throw directFailure;
+            }
             throw error;
           });
         };
@@ -728,7 +731,7 @@ export class AiClient {
     } catch (error) {
       let failure = options.signal?.aborted || (error instanceof AiError && error.code === 'timeout') ? error : trace?.error ?? error;
       if (failure instanceof AiError && failure.code === 'timeout' && relay.awaitingPostResponse) {
-        const uncertain = postDeliveryUnknown('timeout', relay.used);
+        const uncertain = postDeliveryUnknown('timeout', relay.used, relay.directHttp);
         carryFailureDiagnostic(failure, uncertain);
         failure = uncertain;
       }
@@ -736,6 +739,7 @@ export class AiClient {
           (failure.code === 'network' || failure.code === 'timeout' ||
            (failure.code === 'server' && failure.details?.fieldPath === 'channel.relay'))) {
         const uncertain = new AiError(failure.code, failure.status, { fieldPath: 'channel.continuation_delivery_unknown' });
+        carryGenerationFailureAdvice(failure, uncertain);
         carryFailureDiagnostic(failure, uncertain);
         failure = uncertain;
       }
@@ -813,7 +817,7 @@ export class AiClient {
     }
   }
   async listModels(snapshot: RequestSnapshot, options: ModelListOptions = {}): Promise<string[]> {
-    const relay = relayAttempt(snapshot.channel.protocol);
+    const relay = relayAttempt(snapshot.channel);
     let lastEndpoint: string | undefined, lastHttpStatus: number | undefined, attempts = 0, pagesRead = 0;
     try { return await operation(options, async (signal) => {
       const candidates = modelListCandidates(snapshot), protocol = snapshot.channel.protocol;

@@ -88,6 +88,8 @@
 .ai-conn .ai-sw::after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:left .15s}
 .ai-conn .ai-switch input:checked+.ai-sw{background:var(--ac-ok)} .ai-conn .ai-switch input:checked+.ai-sw::after{left:15px}
 .ai-conn .ai-switch input:focus-visible+.ai-sw{outline:2px solid var(--ac-gold);outline-offset:2px}
+.ai-conn .ai-switch.is-locked,.ai-conn .ai-switch.is-locked input{cursor:default}
+.ai-conn .ai-switch.is-locked .ai-sw{opacity:.65}
 .ai-conn .ai-connect{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin-top:.9rem;padding:.6rem .8rem;border:1px solid var(--ac-line);border-radius:10px;background:#2a26220d}
 .ai-conn .ai-connect.is-ok{background:#2F7A5812;border-color:#2F7A5833} .ai-conn .ai-connect.is-err{background:#A3412E10;border-color:#A3412E33} .ai-conn .ai-connect.is-loading{background:#d9a54a1a}
 .ai-conn .ai-connect-txt{flex:1;min-width:12rem} .ai-conn .ai-connect-txt b{display:block;font-size:.82rem}

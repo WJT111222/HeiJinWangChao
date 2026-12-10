@@ -3,7 +3,7 @@ import { AiClient } from '../services/ai/client';
 import { channelSnapshot, type RequestSnapshot } from '../services/ai/snapshot';
 import { CredentialVault } from '../services/ai/credentials';
 import { newChannel, type Channel } from '../services/ai/configuration';
-import { setRelayMode } from '../services/ai/corsRelay';
+import { fetchWithRelay, relayAttempt, setRelayMode } from '../services/ai/corsRelay';
 import { manualRetryOnly, safeAiError } from '../services/ai/errors';
 import { transientStageError } from '../workflows/turnCoordinator';
 import { variableFailure } from '../services/validation/variableDiagnostics';
@@ -48,6 +48,65 @@ it('直连成功只发一次', async () => {
   const send = vi.fn<typeof fetch>().mockResolvedValue(reply());
   expect((await new AiClient(send).generate(snapshot(), messages)).text).toBe('OK');
   expect(send.mock.calls.map((c) => c[0])).toEqual([base + '/chat/completions']);
+});
+it.each([
+  ['http://192.168.10.4:18080/v1', 'local'],
+  ['http://model-gateway.local:18080/v1', 'local'],
+  ['http://[fe80::1]:18080/v1', 'local'],
+  ['http://[::1]:18080/v1', 'loopback'],
+  ['http://198.51.100.22:3100/v1', undefined],
+] as const)('HTTP 渠道 %s 的模型分页和生成发向浏览器直连地址', async (baseUrl, addressSpace) => {
+  const route = snapshot('story', { baseUrl, generationRoute: addressSpace === 'loopback' ? undefined : 'relay' });
+  const send = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ data: [{ id: 'a' }], next_cursor: 'next' }))
+    .mockResolvedValueOnce(Response.json({ data: [{ id: 'b' }] }))
+    .mockResolvedValueOnce(reply());
+  const client = new AiClient(send);
+  expect(await client.listModels(route)).toEqual(['a', 'b']);
+  expect((await client.generate(route, messages)).text).toBe('OK');
+  expect(send.mock.calls.map(([url]) => url)).toEqual([
+    baseUrl + '/models', baseUrl + '/models?cursor=next', baseUrl + '/chat/completions',
+  ]);
+  for (const [, init] of send.mock.calls) {
+    if (addressSpace) expect(init).toHaveProperty('targetAddressSpace', addressSpace);
+    else expect(init).not.toHaveProperty('targetAddressSpace');
+  }
+});
+it.each([
+  ['http://192.168.10.4:18080/v1', '请确认已在浏览器中允许访问本地网络，并且对方服务允许跨域。'],
+  ['http://198.51.100.22:3100/v1', '请确认已在浏览器网站设置中允许本站的「不安全内容」，并且对方服务允许跨域。'],
+] as const)('%s 的直连 TypeError 提供针对性建议且不重发生成请求', async (baseUrl, advice) => {
+  const route = snapshot('story', { baseUrl, generationRoute: 'relay' });
+  const send = vi.fn<typeof fetch>().mockRejectedValue(failed());
+  const client = new AiClient(send);
+  const error = await client.generate(route, messages).catch(value => value);
+  expect(error).toMatchObject({ code: 'network', details: { fieldPath: 'channel.http_delivery_unknown' } });
+  expect(safeAiError(variableFailure(error, 'request')).message).toContain(advice);
+  expect(safeAiError(error).message).toContain('网络请求失败');
+  expect(safeAiError(error).message).not.toContain('选用本站中转');
+  expect(manualRetryOnly.has(error)).toBe(true);
+  expect(send.mock.calls.map(([url]) => url)).toEqual([baseUrl + '/chat/completions']);
+
+  send.mockClear();
+  await expect(client.listModels(route)).rejects.toMatchObject({ code: 'network', message: expect.stringContaining(advice) });
+  expect(send.mock.calls[0][0]).toBe(baseUrl + '/models');
+  expect(send.mock.calls.every(([url]) => new URL(String(url)).origin === new URL(baseUrl).origin)).toBe(true);
+});
+it('HTTP 的直连选择优先于陈旧的中转标记，且不能跨过断点的明示传输授权', async () => {
+  const baseUrl = 'http://relay.example:3100/v1';
+  const plan = relayAttempt({ protocol: 'openai', baseUrl }, 'relay');
+  expect(plan).toMatchObject({ route: 'direct', enabled: false });
+  const url = baseUrl + '/chat/completions';
+  const send = vi.fn<typeof fetch>().mockResolvedValue(reply());
+  const stale = { ...plan, origin, route: 'relay' as const };
+  await fetchWithRelay(send, url, { method: 'POST' }, stale);
+  expect(send.mock.calls.map(([target]) => target)).toEqual([url]);
+  const dispatch = vi.fn();
+  await expect(fetchWithRelay(send, url, { method: 'POST' }, stale, {
+    transmission: { route: 'relay', sent: false, dispatch }, signal: new AbortController().signal,
+  })).rejects.toMatchObject({ details: { fieldPath: 'channel.confirmed_relay_unavailable' } });
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledTimes(1);
 });
 it('官方 DeepSeek V4 Pro Variables 选中转时与直连正文一致，思考字段仍不算正式内容', async () => {
   const channel = { ...newChannel('deepseek'), defaultModel: 'deepseek-v4-pro' };

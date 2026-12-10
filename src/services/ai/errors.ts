@@ -58,6 +58,8 @@ export const programFailureCodes = [
 
 const contentFilterMessage = '模型服务的内容审核拦截了这次请求或输出，结果未保存。可以调整行动描述后重试，或换用审核更宽松的模型或服务。';
 const generationTimeoutAdvice = '超时可能是模型生成时间过长所致。可尝试开启流式传输（如尚未开启）、调大超时设置或更换模型。';
+const localNetworkAdvice = '请确认已在浏览器中允许访问本地网络，并且对方服务允许跨域。';
+const publicHttpAdvice = '请确认已在浏览器网站设置中允许本站的「不安全内容」，并且对方服务允许跨域。';
 
 const messages: Record<AiErrorCode, string> = {
   concurrency_unavailable: '当前浏览器无法使用 Web Locks，不能安全确认其他标签页是否正在生成，已阻止重新绑定和模型请求；输入未清除。请使用支持 Web Locks 的浏览器并重新读取存档后主动发送。',
@@ -122,6 +124,7 @@ const fieldMessages = new Map<string, string>([
   ['channel.confirmed_relay_unavailable', '当前渠道或设置不支持本次中转。断点已保留，请重新选择续写路径。'],
   ['channel.continuation_delivery_unknown', '本次续写确认已失效。模型服务可能已受理请求并计费。已保留原断点；如需再次发送，请重新确认。'],
   ['channel.delivery_unknown', '直连未取得可读响应，服务商可能已受理或计费。本次不会自动中转或重发。请核对用量后，手动重试或在渠道设置选用本站中转后重新发送。'],
+  ['channel.http_delivery_unknown', '直连未取得可读响应，服务商可能已受理或计费。请核对用量后再手动重试。'],
   ['channel.relay_delivery_unknown', '本站中转未取得可读响应，服务商可能已受理或计费。请核对用量后手动重试。'],
   ['channel.generation_relay_unavailable', '当前渠道地址、协议或跨域设置不支持此次本站中转。请检查渠道的生成传输选项。'],
   ['channel.relay', '本站中转未能完成请求。请检查地址、端点与请求大小，再手动重试。'],
@@ -134,17 +137,19 @@ const fieldMessages = new Map<string, string>([
   ['tavern.upstream.tool', '上游工具数据不完整或结构无效。'],
 ]);
 export const manualRetryOnly = new WeakSet<AiError>();
-type GenerationFailureAdvice = 'content_filter' | 'generation_timeout';
+type GenerationFailureAdvice = 'content_filter' | 'generation_timeout' | 'local_network' | 'public_http';
 const generationFailureAdvice = new WeakMap<AiError, GenerationFailureAdvice>();
 
 function aiErrorMessage(code: AiErrorCode, details?: AiError['details'], advice?: GenerationFailureAdvice) {
   if (details?.storyRule) return storyDiagnosticMessage(safeStoryDiagnostic(details));
   const fieldPath = details?.fieldPath;
   const fieldMessage = fieldMessages.get(fieldPath ?? '');
-  const message = fieldPath === 'channel.delivery_unknown'
+  const message = fieldPath === 'channel.delivery_unknown' || fieldPath === 'channel.http_delivery_unknown'
     ? messages[code] + (fieldMessage ?? '') : fieldMessage ?? messages[code];
   const advised = advice === 'content_filter' ? contentFilterMessage
-    : advice === 'generation_timeout' ? `${message} ${generationTimeoutAdvice}` : message;
+    : advice === 'generation_timeout' ? `${message} ${generationTimeoutAdvice}`
+    : advice === 'local_network' ? `${message} ${localNetworkAdvice}`
+    : advice === 'public_http' ? `${message} ${publicHttpAdvice}` : message;
   return advised
     + (isTimeDomainRule(details?.domainRule) ? ` ${details?.commandIndex === undefined ? '整批约束' : `第${details.commandIndex + 1}条命令`}：${domainRuleNames[details!.domainRule!]}。` : '')
     + (details?.fieldPath ? ` 字段：${details.fieldPath}${details.commandType ? `（${details.commandType}${details.commandIndex === undefined ? '' : `，第${details.commandIndex + 1}条`}）` : ''}。` : '');
@@ -174,8 +179,9 @@ export function carryGenerationFailureAdvice(source: AiError, target: AiError) {
 export function isContinuationDeliveryUnknown(error: unknown) {
   return error instanceof AiError && error.details?.fieldPath === 'channel.continuation_delivery_unknown';
 }
-export function postDeliveryUnknown(code: 'network' | 'timeout', relay: boolean) {
-  const error = new AiError(code, undefined, { fieldPath: relay ? 'channel.relay_delivery_unknown' : 'channel.delivery_unknown' });
+export function postDeliveryUnknown(code: 'network' | 'timeout', relay: boolean, directHttp = false) {
+  const fieldPath = relay ? 'channel.relay_delivery_unknown' : directHttp ? 'channel.http_delivery_unknown' : 'channel.delivery_unknown';
+  const error = new AiError(code, undefined, { fieldPath });
   manualRetryOnly.add(error);
   return error;
 }

@@ -17,7 +17,7 @@ const changed = () => new AiError('configuration', undefined, { fieldPath: 'tave
 export function canRelayLegacyStory() {
   try {
     const { channel } = resolveModelRoute(readAiConfig(localStorage), 'story');
-    const { origin } = relayAttempt(channel.protocol);
+    const { origin } = relayAttempt(channel);
     return !!origin && !!relayTarget(compatibleBase(channel.baseUrl) + '/chat/completions', origin, 'POST');
   } catch { return false; }
 }
