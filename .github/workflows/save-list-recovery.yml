@@ -1,0 +1,85 @@
+name: 存档只读恢复专项
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/app/App.tsx'
+      - 'src/services/storage/saveRepository.ts'
+      - 'src/ui/SaveCard.tsx'
+      - 'src/ui/home/MobileHomeScreen.tsx'
+      - 'src/ui/game/useMemoryMaintenance.ts'
+      - 'src/workflows/memoryMaintenance.ts'
+      - 'e2e/save-list-read-recovery.spec.ts'
+      - '.github/workflows/save-list-recovery.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: 提示词、变更及存档事务专项
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run prompts:check
+      - name: 核对 PR 变更
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git diff --check "$BASE_SHA...HEAD"
+      - name: 存档迁移、备份、撤回、跨标签与记忆事务
+        run: |
+          npx vitest run src/tests/city-night.test.ts src/tests/people-and-location-writes.test.ts \
+            src/tests/unreadable-saves.test.ts src/tests/saveRepository.test.ts src/tests/turn-commit.test.ts \
+            src/tests/save-backup.test.ts src/tests/save-backup-upgrade.test.ts src/tests/turn-undo.test.ts \
+            src/tests/undo-summary-recovery.test.ts src/tests/memory-schedule.test.ts \
+            src/tests/memory-summary-v2.test.ts src/tests/storage-history.test.ts
+
+  browser:
+    name: 三轮双端 Chromium（${{ matrix.suite }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: 存档恢复与并发
+            specs: e2e/save-list-read-recovery.spec.ts e2e/unreadable-saves.spec.ts e2e/v10-save-reset.spec.ts e2e/save-backup-upgrade.spec.ts e2e/backup-ui.spec.ts e2e/history-saves.spec.ts
+          - suite: 记忆调度与跨标签
+            specs: e2e/memory-summary-safety.spec.ts e2e/memory-settings-scheduling.spec.ts
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: 连续运行三轮
+        env:
+          SPECS: ${{ matrix.specs }}
+        run: |
+          printf 'Checkout SHA: %s\nNode: %s\nPlaywright: %s\n' \
+            "$(git rev-parse HEAD)" "$(node --version)" "$(node -p "require('@playwright/test/package.json').version")"
+          read -r -a specs <<< "$SPECS"
+          for round in 1 2 3; do
+            echo "::group::Round $round"
+            npx playwright test "${specs[@]}" --retries=0 --forbid-only --output="test-results/round-$round"
+            echo '::endgroup::'
+          done
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: save-list-recovery-${{ strategy.job-index }}-failures
+          path: test-results/
+          if-no-files-found: ignore

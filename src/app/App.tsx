@@ -4,7 +4,7 @@ import { authorizeHistoryStart } from '../ui/history/authorize';
 import {GlobalFeedback} from '../ui/GlobalFeedback';
 import { canAcceptNpcView } from '../ui/game/npcManagement';
 import type { TheaterLeaveGuard } from '../ui/game/TheaterPanel';
-import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { DataError, IdSchema } from '../domain/common';
 import type { GameState } from '../domain/state';
@@ -32,6 +32,7 @@ import type { StoryDifficulty } from '../ui/settings/storyDifficulty';
 import { MobileHomeScreen } from '../ui/home/MobileHomeScreen';
 import { HomeScreen } from '../ui/home/HomeScreen';
 import { SaveDatabaseOpenDiagnostics, SaveDatabaseOpenNotice } from '../ui/home/SaveDatabaseOpenNotice';
+import { useRawSaveExport } from '../ui/home/useRawSaveExport';
 import { BackupImportDialog } from '../ui/home/BackupImportDialog';
 import type { ImportedBackup } from '../ui/home/BackupImportDialog';
 import { canShareFile, shareFile, useBackupExport } from '../ui/home/useBackupExport';
@@ -40,6 +41,7 @@ import { dateTime } from '../ui/panels/playerView';
 import { SaveCard } from '../ui/SaveCard';
 import { rawSaveHistoryNotice, saveKeyText } from '../services/storage/saveManagement';
 import { Feedback, useDesktopFeedback } from '../ui/Feedback';
+import { SuggestionFeedback } from '../ui/feedback/FeedbackForms';
 import { ArchivePanel } from '../ui/ArchivePanel';
 import { Dialog, Empty } from '../ui/Dialog';
 import { PRODUCT_VERSION } from './product';
@@ -55,9 +57,23 @@ const GameScreen = lazy(() =>
 );
 
 type SaveSummary = Awaited<ReturnType<SaveRepository['list']>>[number];
+type SaveListAuthorization = { repository: SaveRepository; controller: AbortController };
 const selectedKey = 'heijin.selected.v1';
 const listFailure = '存档列表暂时无法访问，请检查浏览器存储权限后重试。原始数据未修改。';
+const saveDeleted = '存档及关联草稿、提交回执已删除。';
+const listFailureAfterDelete = '存档已删除，存档列表暂时无法刷新，请检查浏览器存储权限后重试。';
+const staleListDelete = '请先刷新存档列表，读取成功后才能删除存档。';
+const staleDeleteConfirmation = '此删除确认已失效。请关闭确认框，再从最新列表选择要删除的存档。';
 const loadFailure = '无法读取此存档。存档可能已删除、版本较新或数据损坏，原始数据未被修改。';
+
+function SaveReadFailureActions({ repository, saveId, onReport }: { repository: SaveRepository; saveId: string; onReport: () => void }) {
+  const { exporting, notice, exportRaw } = useRawSaveExport(repository, saveId);
+  return <>
+    <button disabled={exporting} onClick={() => void exportRaw()}>{exporting ? '正在导出…' : '导出原始数据'}</button>
+    <button onClick={onReport}>上报读档问题</button>
+    {notice && <p role="status">{notice}</p>}
+  </>;
+}
 function orderedSaves(items: SaveSummary[]) {
   return [...items].sort((a, b) => (Date.parse(b.updatedAt ?? '') || 0) - (Date.parse(a.updatedAt ?? '') || 0));
 }
@@ -127,8 +143,15 @@ export function App() {
   }>();
   const [error, setError] = useState(initial.warning);
   const [listError, setListError] = useState('');
+  const [listAuthorization, setListAuthorization] = useState<SaveListAuthorization>();
+  const listRequest = useRef(0);
+  const listForDeletion = useRef<SaveListAuthorization>(undefined);
+  const listReady = Boolean(listAuthorization && listAuthorization.repository === repository);
+  const [saveReportOpen, setSaveReportOpen] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [saveNotice, setSaveNotice] = useState('');
+  const listErrorMessage = listError && (saveNotice === saveDeleted ? listFailureAfterDelete : listError);
+  const listWarning = listErrorMessage && (saves.length ? `${listErrorMessage}以下是上次读取到的存档。` : listErrorMessage);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -148,7 +171,10 @@ export function App() {
   const mobileMenuToggle = useRef<HTMLButtonElement>(null);
   const [confirmSettingsClose, setConfirmSettingsClose] = useState(false);
   const [historySaveId, setHistorySaveId] = useState<string>();
-  const [deleting, setDeleting] = useState<SaveSummary>();
+  const [deleteConfirmation, setDeleteConfirmation] = useState<{ save: SaveSummary; authorization: SaveListAuthorization }>();
+  const deleting = deleteConfirmation?.save;
+  const confirmationReady = listReady && deleteConfirmation?.authorization === listAuthorization;
+  const confirmationNotice = [deleteError, confirmationReady ? '' : listReady ? staleDeleteConfirmation : staleListDelete].filter(Boolean).join(' ');
   const [deletedTicket, setDeletedTicket] = useState<SaveSummary>();
   // 存档备份：导入对话框（手机端先调起系统文件选择）、导出全部确认、手机分享。
   const [importing, setImporting] = useState<{ file?: File }>();
@@ -158,12 +184,39 @@ export function App() {
   const importInput = useRef<HTMLInputElement>(null);
   const backupExport = useBackupExport(repository);
   const backupVersion = useBackupStatusVersion();
+  const invalidateList = useCallback(() => {
+    listForDeletion.current?.controller.abort();
+    listForDeletion.current = undefined;
+    setListAuthorization(undefined);
+    return ++listRequest.current;
+  }, []);
+  const querySaveList = useCallback(async (connection: SaveRepository, showAlert: boolean) => {
+    // Route, manual refresh and cross-tab notifications share one request order.
+    const request = invalidateList();
+    try {
+      const items = await connection.list();
+      if (request !== listRequest.current) return;
+      const authorization = { repository: connection, controller: new AbortController() };
+      listForDeletion.current = authorization;
+      setSaves(orderedSaves(items));
+      setListAuthorization(authorization);
+      setListError('');
+      setError(current => [listFailure, loadFailure, staleListDelete].includes(current) ? '' : current);
+    } catch {
+      if (request !== listRequest.current) return;
+      setListError(listFailure);
+      if (showAlert) setError(listFailure);
+    } finally {
+      if (request === listRequest.current) setLoading(false);
+    }
+  }, [invalidateList]);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     let connection: SaveRepository | undefined;
     const open = (onUpgradeFailure: (diagnostic: SaveDatabaseUpgradeDiagnostic) => void) => SaveRepository.open(undefined, undefined, () => {
       if (!signal.aborted) {
+        invalidateList();
         setRepository(undefined);
         setError('其他页面正在升级本机存档库。请刷新本页，载入新版后继续。');
       }
@@ -188,8 +241,9 @@ export function App() {
       controller.abort();
       connection?.close();
     };
-  }, [openRequest]);
+  }, [openRequest, invalidateList]);
   function retryDatabaseOpen() {
+    invalidateList();
     setDatabaseOpenError(undefined);
     setLoading(true);
     setOpenRequest(request => request + 1);
@@ -207,6 +261,7 @@ export function App() {
       return;
     }
     if (settingsOpen) requestSettingsClose();
+    invalidateList();
     navigationRevision.current++;
     if (nextRoute !== `#game/${openingStart.current?.saveId}`) {
       openingStart.current?.revoke();
@@ -248,49 +303,25 @@ export function App() {
             setLoading(false);
           }
         });
-    } else {
-      repository
-        .list()
-        .then((items) => {
-          if (!disposed) {
-            acceptList(items);
-            setLoading(false);
-          }
-        })
-        .catch(() => {
-          if (!disposed) {
-            setError(listFailure); setListError(listFailure);
-            setLoading(false);
-          }
-        });
-    }
+    } else void querySaveList(repository, true);
     return () => {
       disposed = true;
+      invalidateList();
     };
-  }, [repository, route]);
+  }, [repository, route, querySaveList, invalidateList]);
   useEffect(() => {
     if (!repository || gameRoute || route === '#create') return;
-    let latest = 0;
-    const reload = () => {
-      const request = ++latest;
-      void repository.list().then(items => { if (request === latest) acceptList(items); },
-        () => { if (request === latest) setListError(listFailure); });
-    };
+    const reload = () => void querySaveList(repository, false);
     const storage = (event: StorageEvent) => { if (event.key === theaterChangeKey || event.key === imageChange) reload(); };
     window.addEventListener('storage', storage);
     window.addEventListener('focus', reload);
     window.addEventListener(imageChange,reload);
     return () => {
-      latest++;
       window.removeEventListener('storage', storage);
       window.removeEventListener('focus', reload);
       window.removeEventListener(imageChange,reload);
     };
-  }, [repository, route, gameRoute]);
-  function acceptList(items: SaveSummary[]) {
-    setSaves(orderedSaves(items)); setListError('');
-    setError(current => [listFailure, loadFailure].includes(current) ? '' : current);
-  }
+  }, [repository, route, gameRoute, querySaveList]);
   function navigate(hash = '') {
     const leave = () => {
       if (settingsOpen) requestSettingsClose(() => changeRoute(hash));
@@ -405,16 +436,20 @@ export function App() {
     }
   }
   async function deleteSave() {
-    if (!repository || !deleting || lock.current) return;
+    if (!repository || !deleteConfirmation || lock.current) return;
+    const { save: deleting, authorization } = deleteConfirmation;
+    const { signal } = authorization.controller;
+    // Only the query that supplied this confirmation may authorize it.
+    if (authorization !== listForDeletion.current || authorization.repository !== repository || signal.aborted) return;
     lock.current = true;
     setBusy(true);
     setDeleteError('');
     try {
       if (deleting.status === 'readable') {
-        await repository.delete(deleting.saveId, deleting.revision, deleting.instance ?? null, deleting.npcManagementRevision ?? 0);
+        await repository.delete(deleting.saveId, deleting.revision, deleting.instance ?? null, deleting.npcManagementRevision ?? 0, signal);
         forgetBackup(deleting.saveId);
       }
-      else await repository.deleteUnreadable(deleting.storageKey);
+      else await repository.deleteUnreadable(deleting.storageKey, signal);
       try {
         if (typeof deleting.storageKey === 'string') localStorage.removeItem(companionProfileKey(deleting.storageKey));
       } catch {
@@ -422,7 +457,7 @@ export function App() {
       }
       if (!desktopUi) setDeletedTicket(deleting);
       setSaves(current => current.filter(item => item !== deleting));
-      setDeleting(undefined); setSaveNotice('存档及关联草稿、提交回执已删除。');
+      setDeleteConfirmation(undefined); setSaveNotice(saveDeleted);
       setError(current => [listFailure, loadFailure].includes(current) ? '' : current);
       if (selected === deleting.storageKey) {
         setSelected('');
@@ -433,10 +468,10 @@ export function App() {
         }
       }
       // Deletion has committed. A later refresh failure must not claim it rolled back.
-      try { acceptList(await repository.list()); }
-      catch { setListError(listFailure); setError(listFailure); }
+      if (window.location.hash === route) await querySaveList(repository, true);
     } catch (error) {
-      setDeleteError(error instanceof DataError && ['HISTORY_RECOVERY_REQUIRED', 'THEATER_RECOVERY_REQUIRED','IMAGE_RECOVERY_REQUIRED'].includes(error.code)
+      if (signal.aborted) setDeleteError('删除期间开始重新读取存档列表，本次未删除数据。');
+      else setDeleteError(error instanceof DataError && ['HISTORY_RECOVERY_REQUIRED', 'THEATER_RECOVERY_REQUIRED','IMAGE_RECOVERY_REQUIRED'].includes(error.code)
         ? error.message : '删除失败，存档可能已更新或存储不可用。请刷新列表后重试；本次未删除数据。');
     } finally {
       lock.current = false;
@@ -449,10 +484,16 @@ export function App() {
     catch { setError('未能保存最近选择'); }
   }
   function refreshSaves() {
-    if (repository) { setLoading(true); repository.list().then(acceptList)
-      .catch(() => { setError(listFailure); setListError(listFailure); }).finally(() => setLoading(false)); }
+    if (repository) void querySaveList(repository, true);
   }
-  function requestDelete(save: SaveSummary) {setDeleteError(''); setSaveNotice(''); setDeleting(save);}
+  function requestDelete(save: SaveSummary) {
+    if (!listAuthorization || listAuthorization !== listForDeletion.current || listAuthorization.repository !== repository
+      || listAuthorization.controller.signal.aborted) {
+      setError(staleListDelete);
+      return;
+    }
+    setDeleteError(''); setSaveNotice(''); setDeleteConfirmation({ save, authorization: listAuthorization });
+  }
   const readableSaves = saves.filter(save => save.status === 'readable');
   async function exportBackups(saveIds: string[]) {
     setSaveNotice(''); setShareable(undefined); setExportAllError('');
@@ -555,7 +596,7 @@ export function App() {
       </Dialog>}
       {error && !notices.kind && (
         <GlobalFeedback disabled={route === '#create'} className={route === '#create' ? 'app-error' : 'app-error feedback l-err'}>
-          {route !== '#create' && <span className="feedback-icon global-feedback-icon" aria-hidden="true">误</span>}<span className="feedback-text">{error}</span>
+          {route !== '#create' && <span className="feedback-icon global-feedback-icon" aria-hidden="true">误</span>}<span className="feedback-text">{error === listFailure && listErrorMessage ? listErrorMessage : error}</span>
           <button onClick={() => setError('')} aria-label="关闭提示">×</button>
         </GlobalFeedback>
       )}
@@ -630,17 +671,18 @@ export function App() {
           <main className="page">
             {storageOpenNotice || <Empty>{loading ? '正在读取存档…' : '未能打开存档，请返回首页重新选择。'}</Empty>}
             <button onClick={() => navigate()}>返回存档列表</button>
+            {!loading && repository && !databaseOpenError && <SaveReadFailureActions repository={repository} saveId={route.slice(6)} onReport={() => setSaveReportOpen(true)} />}
           </main>
         )
       ) : (
         !desktopUi ? <MobileHomeScreen saves={saves} active={active?.saveId} repository={repository}
-          loading={homeLoading} busy={busy || backupExport.exporting} blocked={settingsOpen || Boolean(deleting) || Boolean(notices.kind) || Boolean(importing)}
+          loading={homeLoading} busy={busy || backupExport.exporting} blocked={settingsOpen || Boolean(deleting) || Boolean(notices.kind) || Boolean(importing) || saveReportOpen}
           onHistory={setHistorySaveId} onImport={openImport} onExport={save => save.status === 'readable' && void exportBackups([save.saveId])} backupExporting={backupExport.exporting}
           backupOf={backupOf} noticeAction={shareAction} backupReminder={loading ? undefined : backupReminder}
-          hasDraft={hasDraft} notice={saveNotice} listError={databaseOpenError ?? listError} storageOpenNotice={storageOpenNotice} notices={<NoticeLinks onOpen={notices.open}/>}
+          hasDraft={hasDraft} notice={saveNotice} listError={databaseOpenError ?? listWarning} deleteDisabled={!listReady || !repository} storageOpenNotice={storageOpenNotice} notices={<NoticeLinks onOpen={notices.open}/>}
           deletion={deletedTicket} onVoidShown={()=>setDeletedTicket(undefined)}
           onCreate={()=>{changeForm(form);navigate('create');}} onOpen={openSave} onSelect={selectSave}
-          onDelete={requestDelete} onSettings={()=>setSettingsOpen(true)} music={<MusicToggle/>} onRefresh={refreshSaves}/> :
+          onDelete={requestDelete} onReport={() => setSaveReportOpen(true)} onSettings={()=>setSettingsOpen(true)} music={<MusicToggle/>} onRefresh={refreshSaves}/> :
         <HomeScreen count={saves.length} loading={homeLoading} canCreate={!!repository} storageOpenNotice={storageOpenNotice}
           active={active ? `${active.title} · 保存于 ${dateTime(active.updatedAt)}` : undefined}
           hasDraft={hasDraft} notice={saveNotice} notices={<NoticeLinks onOpen={notices.open} />}
@@ -648,20 +690,24 @@ export function App() {
           onSettings={() => setSettingsOpen(true)} music={<MusicToggle/>} onRefresh={refreshSaves}
           onImport={openImport} onExportAll={() => { setSaveNotice(''); setExportAllError(''); setExportAllOpen(true); }}
           exportAllDisabled={!readableSaves.length || backupExport.exporting} backupReminder={loading ? undefined : backupReminder}>
-          {homeLoading ? <Empty>正在读取本地存档…</Empty> : databaseOpenError ? null : listError ? <p className="empty err">{listError}</p> : !saves.length ?
-            <Empty>还没有开始的人生。<br />创建角色，留下第一份存档。</Empty> : <>
-                {saves.map((save, i) => (
-                  <SaveCard key={`${typeof save.storageKey}:${saveKeyText(save.storageKey)}`} save={save} index={i}
-                    selected={save.status === 'readable' && active?.saveId === save.saveId} repository={repository}
-                    backup={backupOf(save)} exporting={backupExport.exporting}
-                    onExport={save.status === 'readable' ? () => void exportBackups([save.saveId]) : undefined}
-                    onHistory={save.status === 'readable' ? () => setHistorySaveId(save.saveId) : undefined}
-                    onOpen={openSave} onSelect={selectSave} onDelete={() => requestDelete(save)} />
-                ))}
-
+          {homeLoading ? <Empty>正在读取本地存档…</Empty> : !databaseOpenError && <>
+            {listWarning && <p className="empty err">{listWarning}</p>}
+            {!saves.length && !listError && <Empty>还没有开始的人生。<br />创建角色，留下第一份存档。</Empty>}
+            {saves.map((save, i) => (
+              <SaveCard key={`${typeof save.storageKey}:${saveKeyText(save.storageKey)}`} save={save} index={i}
+                selected={save.status === 'readable' && active?.saveId === save.saveId} repository={repository}
+                backup={backupOf(save)} exporting={backupExport.exporting}
+                onExport={save.status === 'readable' ? () => void exportBackups([save.saveId]) : undefined}
+                onHistory={save.status === 'readable' ? () => setHistorySaveId(save.saveId) : undefined}
+                onOpen={openSave} onSelect={selectSave} onDelete={() => requestDelete(save)} deleteDisabled={!listReady || !repository}
+                onReport={() => setSaveReportOpen(true)} />
+            ))}
           </>}
         </HomeScreen>
       )}
+      {saveReportOpen && <Dialog title="上报读档问题" small mobileVariant="sheet" onClose={() => setSaveReportOpen(false)}>
+        <SuggestionFeedback initialCategory="problem" />
+      </Dialog>}
       {!gameRoute && route !== '#create' && <input ref={importInput} type="file" accept=".json,application/json" hidden aria-label="选择备份文件"
         onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) setImporting({ file }); }} />}
       {historySaveId && repository && <Suspense fallback={<Dialog title="历史存档" onClose={() => setHistorySaveId(undefined)}><p>正在打开历史存档…</p></Dialog>}>
@@ -703,9 +749,9 @@ export function App() {
       {deleting && (
         <Dialog
           title="删除这份存档？"
-          small feedback="err" seal="删" mobileVariant="confirm" footer={<button disabled={busy} onClick={()=>setDeleting(undefined)}>取消</button>}
+          small feedback="err" seal="删" mobileVariant="confirm" footer={<button disabled={busy} onClick={()=>setDeleteConfirmation(undefined)}>取消</button>}
           onClose={() => {
-            if (!busy) setDeleting(undefined);
+            if (!busy) setDeleteConfirmation(undefined);
           }}
         >
           <p>{deleting.status === 'readable'
@@ -713,12 +759,12 @@ export function App() {
             : `仅在没有关联手动收藏或小剧场时，才允许永久删除「${deleting.title}」及其草稿、回合提交回执和自动历史。此操作无法撤销。`}</p>
           <p className="save-record-key">存档记录 ID：{saveKeyText(deleting.storageKey)}</p>
           {deleting.status === 'unreadable' && <p>此存档无法读取，建议取消并先导出主存档原始数据。{rawSaveHistoryNotice}</p>}
-          {deleteError && <Feedback role="alert" level="err" mobileAs="p">{deleteError}</Feedback>}
+          {confirmationNotice && <Feedback role="alert" level="err" mobileAs="p">{confirmationNotice}</Feedback>}
           <div className="dialog-actions">
-            {desktopUi&&<button disabled={busy} onClick={() => setDeleting(undefined)}>
+            {desktopUi&&<button disabled={busy} onClick={() => setDeleteConfirmation(undefined)}>
               取消
             </button>}
-            <button className="danger" disabled={busy} onClick={() => void deleteSave()}>
+            <button className="danger" disabled={busy || !confirmationReady} onClick={() => void deleteSave()}>
               {busy ? '正在删除…' : '确认删除'}
             </button>
           </div>

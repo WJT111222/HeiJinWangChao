@@ -50,7 +50,7 @@ export function useMemoryMaintenance(repository: SaveRepository, saveId: string,
     let mounted = true;
     const tasks = new MemorySummaryQueue({ saveId, storage: localStorage, settings: readMemorySettings,
       load: async () => {
-        const { state, paused } = await repository.loadMemoryContext(saveId);
+        const { state, paused } = await repository.loadMemoryStatus(saveId);
         const locks = await navigator.locks?.query?.().catch(() => undefined);
         return { state, paused, busy: locks?.held?.some(lock => lock.name === `heijin.memory:${saveId}`) };
       },

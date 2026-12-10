@@ -67,6 +67,7 @@ it('完整恢复前回合，原输入持久回填，消费快照并保留单一�
   expect(result.draft.turnId).not.toBe(second.draft.turnId);
   expect(result.input).toBe('去公园散步');
   expect(await repo.undoStatus('save-a')).toMatchObject({ available: 0, input: '去公园散步', memoryPaused: true });
+  expect(await repo.loadMemoryStatus('save-a')).toEqual({ state: result.state, paused: true });
   await expect(undo()).rejects.toThrow();
   expect((await repo.exportRaw('save-a')).records.turnReceipts).toHaveLength(0);
 });
