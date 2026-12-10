@@ -32,6 +32,7 @@ export async function completeDraft(
   repo: SaveRepository,
   options: {
     useEntityStage?: boolean;
+    entitiesSettlement?: NonNullable<TurnDraft['entities']>['result']['settlement'];
     variables?: NonNullable<TurnDraft['variables']>['result'];
     world?: NonNullable<TurnDraft['world']>['result'];
     narrative?: string;
@@ -69,7 +70,8 @@ export async function completeDraft(
   const entities = selected.useEntityStage ? await repo.saveDraft(TurnDraftSchema.parse({ ...selected,
     draftRevision: selected.draftRevision + 1,
     entities: { storyRevision: selected.storyRevision, requestRevision: selected.stageRequestRevisions.entities, candidateRevision: 1,
-      validation: 'structural', contactedNpcIds, result: { commands: entityCommands, unresolved: [], rejectedSuggestions: [] } },
+      validation: 'structural', contactedNpcIds, result: { commands: entityCommands, unresolved: [], rejectedSuggestions: [],
+        ...(options.entitiesSettlement ? { settlement: options.entitiesSettlement } : {}) } },
     stageStatus: { ...selected.stageStatus, entities: 'ready' },
   }), selected.draftRevision) : selected;
   const variables = await repo.saveDraft(

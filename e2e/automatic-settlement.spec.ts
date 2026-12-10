@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { closeWorkflowSheet, openGameTools, openWorkflowDiagnostics, openStageRaw, openStageTab, waitForCommittedTurn } from './helpers/gameLayout';
 import { closeNpcRoster, openNpcRoster, selectNpc } from './helpers/npcRoster';
 
-async function seed(page: Page, remoteLocation = false, organization = false, transport?: { stream: boolean; relay: 'off' | 'auto' }, adventure: boolean | 'scale' = false) {
+async function seed(page: Page, remoteLocation = false, organization = false, transport?: { stream: boolean; relay: 'off' | 'auto' }, adventure: boolean | 'scale' = false, enterGame = true) {
   await page.goto('/');
   await page.evaluate(async ([remoteLocation, organization, transport, adventure]) => {
     const storage = '/src/services/storage/saveRepository.ts', fixtures = '/src/tests/fixtures/world.ts', drafts = '/src/domain/drafts.ts',
@@ -30,8 +30,9 @@ async function seed(page: Page, remoteLocation = false, organization = false, tr
     if (organization) { const { organizations } = await import(gameFixtures); state.organizations['org-shop'] = { ...organizations[3], id: 'org-shop', name: '街口商行' }; }
     const repo = await SaveRepository.open(); try { await repo.create(state); await repo.saveDraft(createTurnDraft('save-a', 0, 'auto-opening', 'opening', ''), null); } finally { repo.close(); }
   }, [remoteLocation, organization, transport, adventure] as const);
-  await page.goto('/#game/save-a'); await page.reload(); await openGameTools(page);
+  if (enterGame) await openPreparedGame(page);
 }
+async function openPreparedGame(page: Page) { await page.goto('/#game/save-a'); await page.reload(); await openGameTools(page); }
 async function stored(page: Page) { return page.evaluate(async () => { const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open(); try { return await repo.loadGame('save-a'); } finally { repo.close(); } }); }
 async function storedInspection(page: Page) {
   return page.evaluate(async () => {
@@ -41,6 +42,16 @@ async function storedInspection(page: Page) {
     try { return await repo.loadWorkflowInspection('save-a'); }
     finally { repo.close(); }
   });
+}
+function watchMockDispatch(page: Page) {
+  const requests: Array<{ model: string; messages: unknown }> = [];
+  page.on('request', request => {
+    if (request.url().startsWith('https://auto-settlement.mock.invalid/') && request.method() === 'POST') {
+      const { model, messages } = request.postDataJSON();
+      requests.push({ model, messages });
+    }
+  });
+  return requests;
 }
 async function mock(page: Page) {
   const calls: string[] = [], variableStreaming: boolean[] = [], responses = { entities: '', variables: '', world: '' };
@@ -770,7 +781,7 @@ for (const scenario of ['自主空开局','指定规模不足','指定规模超�
   });
 }
 
-test('未通过记录按阶段匹配当前候选、正式结算、刷新和撤回，查看全程零模型请求', async ({ page }, info) => {
+test('未通过记录按阶段匹配当前候选、正式结算和刷新，查看全程零模型请求', { tag: '@ui-webkit' }, async ({ page }, info) => {
   await seed(page);
   const server = await mock(page);
   const secret = 'mock-auto-settlement-key';
@@ -844,18 +855,47 @@ test('未通过记录按阶段匹配当前候选、正式结算、刷新和撤�
   expect(await stored(page)).toEqual(committed);
   expect(server.calls).toEqual(['story', 'entities', 'variables', 'world', 'world']);
   expect(JSON.stringify(committed.state.journal.at(-1)?.settlement)).not.toContain(secret);
+});
 
-  await closeWorkflowSheet(page);
-  await openGameTools(page);
+test('换回合和撤回只读取对应诊断，不写入后续模型请求', async ({ page }) => {
+  await seed(page, false, false, undefined, false, false);
+  await page.evaluate(async () => {
+    const repoPath = '/src/services/storage/saveRepository.ts', fixtures = '/src/tests/fixtures/turn.ts', world = '/src/tests/fixtures/world.ts';
+    const [{ SaveRepository }, { completeDraft, submission }, { worldResult }] = await Promise.all([import(repoPath), import(fixtures), import(world)]);
+    const repo = await SaveRepository.open();
+    try {
+      const draft = await completeDraft(repo, {
+        entitiesSettlement: { accepted: 0, skipped: [{
+          commandIndex: 0, groupIndex: 0, group: 'entities', category: 'person', reason: 'permission',
+          detail: { action: 'edit', rule: 'contact_permission', path: 'npc[id].lastInteractionAt',
+            target: { kind: 'npc', id: 'npc-a', name: '同事', internal: true } },
+        }] },
+        world: { ...worldResult([]), settlement: { accepted: 0, skipped: [{
+          commandIndex: 0, groupIndex: 0, group: 'eventCommands', category: 'event', reason: 'permission',
+          detail: { action: 'edit', command: 'SaveEvent', rule: 'actor_permission', path: 'event.actorRefs.0',
+            target: { kind: 'event', name: '仅供诊断的内部事件', internal: true } },
+        }] } },
+      });
+      await repo.commitTurn(submission(draft, ''));
+    } finally { repo.close(); }
+  });
+  const committed = await stored(page);
+  const inspection = await storedInspection(page);
+  expect(inspection.turns[0].rows.find(group => group.stage === 'world').rows[0].detail.target.name).toBe('仅供诊断的内部事件');
+  const requests = watchMockDispatch(page);
+  const server = await mock(page);
+  await openPreparedGame(page);
   await page.getByLabel('你的行动', { exact: true }).fill('继续观察来往行人');
-  delete server.control.entities;
-  delete server.control.scene;
-  delete server.control.bad;
-  delete server.control.narrative;
+  server.control.variables = '<命令>set worldClock = "2026-10-18T08:20:00+08:00"</命令>';
   await requestMockWorld(page, '发送');
   await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(2);
-  await expect(await openRejected('entities', 0)).toContainText('本阶段没有未通过的更新');
-  await expect(await openRejected('world', 0)).toContainText('本阶段没有未通过的更新');
+  await openStageTab(page, 'entities', '未通过');
+  const rejected = page.getByRole('tabpanel', { name: /^未通过/u });
+  await expect(page.getByRole('tab', { name: /^未通过/u })).toHaveText('未通过0');
+  await expect(rejected).toContainText('本阶段没有未通过的更新');
+  await openStageTab(page, 'world', '未通过');
+  await expect(page.getByRole('tab', { name: /^未通过/u })).toHaveText('未通过0');
+  await expect(rejected).toContainText('本阶段没有未通过的更新');
   await closeWorkflowSheet(page);
   await openGameTools(page);
   await page.getByRole('button', { name: '撤回（1）', exact: true }).click();
@@ -866,9 +906,22 @@ test('未通过记录按阶段匹配当前候选、正式结算、刷新和撤�
   await openGameTools(page);
   expect((await stored(page)).state.journal.at(-1)?.settlement).toEqual(committed.state.journal.at(-1)?.settlement);
   expect(await storedInspection(page)).toEqual(inspection);
-  await expect(await openRejected('entities', 1)).toContainText('内部人物');
-  await expect(await openRejected('world', 1)).toContainText('内部事件');
-  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world', 'world', 'story', 'entities', 'variables', 'world']);
+  await openStageTab(page, 'entities', '未通过');
+  await expect(page.getByRole('tab', { name: /^未通过/u })).toHaveText('未通过1');
+  await expect(rejected).toContainText('内部人物');
+  await openStageTab(page, 'world', '未通过');
+  await expect(page.getByRole('tab', { name: /^未通过/u })).toHaveText('未通过1');
+  await expect(rejected).toContainText('内部事件');
+  await expect(rejected).not.toContainText('仅供诊断的内部事件');
+  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
+  expect(requests.map(request => request.model)).toEqual(server.calls);
+  for (const request of requests) {
+    expect(Array.isArray(request.messages)).toBe(true);
+    const messages = JSON.stringify(request.messages);
+    for (const diagnostic of ['仅供诊断的内部事件', 'actor_permission', 'workflowInspection', '技术详情 · 含内部资料']) {
+      expect(messages).not.toContain(diagnostic);
+    }
+  }
 });
 
 test('手动进货后候选和未通过使用同一份复核结果，查看与刷新零模型请求', async ({ page }) => {
