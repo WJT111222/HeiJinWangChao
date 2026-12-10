@@ -212,14 +212,22 @@ test('AI 多渠道：选服务商后自动获取模型、测试回复、阶段�
   ];
   for (const [index, channel] of channels.entries()) {
     await addChannel(settings, { ...channel, key: undefined });
-    const password = settings.getByLabel('API 密钥', { exact: true });
+    const editor = settings.getByRole('region', { name: `编辑渠道：${channel.name}`, exact: true });
+    if (channel.format) {
+      await expect(editor.getByRole('combobox', { name: '接口格式', exact: true })).toContainText(channel.format);
+      await expect(page.getByRole('listbox', { name: '接口格式', exact: true })).toHaveCount(0);
+    }
+    const password = editor.getByLabel('API 密钥', { exact: true });
     await expect(password).toHaveAttribute('type', 'password');
     // 未保存时也能填好密钥后直接获取模型、测试回复。
+    await password.click();
+    await expect(password).toBeFocused();
     await password.fill('browser-mock-credential');
-    await expect(settings.getByRole('status').filter({ hasText: '连接正常' }).first()).toBeVisible();
+    await expect(password).toHaveValue('browser-mock-credential');
+    await expect(editor.getByRole('status')).toContainText('连接正常');
     await expect.poll(() => requests.length).toBe(index * 2 + 1);
     await testReply(settings);
-    await expect(settings.getByRole('status').filter({ hasText: '收到了回复' }).first()).toBeVisible();
+    await expect(editor.getByRole('status')).toContainText('收到了回复');
     await expect.poll(() => requests.length).toBe(index * 2 + 2);
   }
   expect(requests.map((request) => `${request.method} ${request.url}`)).toEqual([
@@ -305,16 +313,20 @@ test('渠道删除可取消；删掉正文渠道时保存提示，放弃修改�
 
 test('连接授权错误不展示服务详情，网络错误不误报密钥，取消测试有效', async ({ page }) => {
   let mode = 'authorization';
+  let networkPosts = 0;
   await page.route('https://api.mock.invalid/**', async (route) => {
     if (mode === 'authorization') await route.fulfill({ status: 401, json: { error: 'browser-mock-credential secret service detail' } });
-    else if (mode === 'network') await route.abort('failed');
+    else if (mode === 'network') {
+      if (route.request().method() === 'POST') networkPosts++;
+      await route.abort('failed');
+    }
     else await new Promise<void>((resolve) => { route.request().response().then(() => resolve()).catch(() => resolve()); });
   });
   await page.goto('/');
   const settings = await openAiSettings(page);
-  // This case exercises the direct transport's CORS diagnostic.
+  // Paid test replies report unknown delivery on a direct network failure.
   await settingsCategory(page,'跨域与网络');
-  await settings.getByLabel('启用跨域自动中转（推荐开启）').uncheck();
+  await settings.getByLabel('允许本站跨域中转').uncheck();
   await addChannel(settings, { name: 'Mock', url: 'https://api.mock.invalid/v1', key: 'browser-mock-credential' });
   await expect(settings.getByRole('status').filter({ hasText: '连接失败' }).first()).toContainText('授权错误');
   await expect(page.getByRole('dialog').first()).not.toContainText('secret service detail');
@@ -324,7 +336,10 @@ test('连接授权错误不展示服务详情，网络错误不误报密钥，�
   await expect(settings.getByRole('status').filter({ hasText: '测试失败' }).first()).toContainText('授权错误');
   mode = 'network';
   await testReply(settings);
-  await expect(settings.getByRole('status').filter({ hasText: 'CORS' }).first()).toBeVisible();
+  const failure = settings.getByRole('region', { name: '编辑渠道：Mock', exact: true }).getByRole('status');
+  await expect(failure).toContainText('服务商可能已受理或计费。本次不会自动中转或重发');
+  await expect(failure).not.toContainText('授权错误');
+  expect(networkPosts).toBe(1);
   mode = 'hanging';
   await testReply(settings);
   await settings.getByRole('button', { name: '取消', exact: true }).click();

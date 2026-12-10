@@ -118,6 +118,9 @@ const fieldMessages = new Map<string, string>([
   ['channel.oracle_direct_network', '小猫之神直连失败。请检查网络与地址，并确认渠道允许本站浏览器跨域直连。此次不会自动中转或重发；服务商可能已受理或计费，请核对用量后再手动尝试。'],
   ['channel.confirmed_relay_unavailable', '当前渠道或设置不支持本次中转。断点已保留，请重新选择续写路径。'],
   ['channel.continuation_delivery_unknown', '本次续写确认已失效。模型服务可能已受理请求并计费。已保留原断点；如需再次发送，请重新确认。'],
+  ['channel.delivery_unknown', '直连未取得可读响应，服务商可能已受理或计费。本次不会自动中转或重发。请核对用量后，手动重试或在渠道设置选用本站中转后重新发送。'],
+  ['channel.relay_delivery_unknown', '本站中转未取得可读响应，服务商可能已受理或计费。请核对用量后手动重试。'],
+  ['channel.generation_relay_unavailable', '当前渠道地址、协议或跨域设置不支持此次本站中转。请检查渠道的生成传输选项。'],
   ['channel.relay', '本站中转未能完成请求。请检查地址、端点与请求大小，再手动重试。'],
   ['channel.relay_unavailable', '网络请求失败：本站中转接口不可用，未能确认模型服务的响应。请检查站点的 Worker 配置。'],
   ['channel.model', '服务明确报告模型或推理接入点不存在，或当前账户无权使用。请核对模型 ID 和授权。'],
@@ -143,6 +146,11 @@ export class AiError extends Error {
 }
 export function isContinuationDeliveryUnknown(error: unknown) {
   return error instanceof AiError && error.details?.fieldPath === 'channel.continuation_delivery_unknown';
+}
+export function postDeliveryUnknown(code: 'network' | 'timeout', relay: boolean) {
+  const error = new AiError(code, undefined, { fieldPath: relay ? 'channel.relay_delivery_unknown' : 'channel.delivery_unknown' });
+  manualRetryOnly.add(error);
+  return error;
 }
 // 不返回供应商正文、URL、请求头、原始异常或 Zod 错误内容。
 interface SafeAiFailure {

@@ -301,7 +301,7 @@ describe('失败自动重试', () => {
     }
   });
 
-  it('网页自动中转开启时，直连失败按次数重试且不改走中转；真正用了中转就停止', async () => {
+  it('直连明确的 HTTP 500 仍按原策略重试；预选中转失败停止', async () => {
     const storage = new Map<string, string>();
     const localStorage = {
       getItem: (key: string) => storage.get(key) ?? null,
@@ -341,15 +341,15 @@ describe('失败自动重试', () => {
     const relayed: string[] = [];
     const stopped = new TurnCoordinator(other, new AiClient(async (url) => {
       relayed.push(String(url));
-      if (relayed.length === 1) throw new TypeError('Failed to fetch');
       return new Response('down', { status: 500, headers: { 'X-Heijin-Relay-Upstream': '1' } });
     }));
     retryDelays.scale = 0;
     try {
-      await expect(stopped.generate({ ...setup(), draft: fresh })).rejects.toMatchObject({ code: 'server', status: 500 });
-      expect(relayed).toHaveLength(2);
-      expect(relayed[0]).not.toContain('/api/ai-relay');
-      expect(relayed[1]).toContain('/api/ai-relay?target=');
+      const input = setup();
+      input.config.channels[0].generationRoute = 'relay';
+      await expect(stopped.generate({ ...input, draft: fresh })).rejects.toMatchObject({ code: 'server', status: 500 });
+      expect(relayed).toHaveLength(1);
+      expect(relayed[0]).toContain('/api/ai-relay?target=');
     } finally {
       retryDelays.scale = 1;
       stopped.dispose();

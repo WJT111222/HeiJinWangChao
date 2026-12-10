@@ -1,4 +1,4 @@
-import { credentialScope } from '../../services/ai/compatibleEndpoints';
+import { compatibleBase, credentialScope } from '../../services/ai/compatibleEndpoints';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   aiConfigKey, AiConfigSchema,
@@ -6,7 +6,7 @@ import {
   newChannel,
   readAiConfig,
   saveAiConfig,
-  setModelRouteFollow, removeChannel, routeDefaults, followTargets,
+  setModelRouteFollow, removeChannel, routeDefaults, followTargets, isOpenAiCompatible,
 } from '../../services/ai/configuration';
 import type { SettingsPage } from './settingsPages';
 import type { ModelRoute, Channel, Protocol } from '../../services/ai/configuration';
@@ -15,6 +15,7 @@ import { AiConfigConflict, AiSaveFailure, AiReloadRequired, LegacyReceiptConflic
 import type { VaultSnapshot } from '../../services/ai/credentials';
 import { channelSnapshot, selectedModelRoute } from '../../services/ai/snapshot';
 import { AiClient } from '../../services/ai/client';
+import { relayTarget } from '../../services/ai/relayTarget';
 import { safeAiError } from '../../services/ai/errors';
 import { ThemedSelect } from '../components/ThemedSelect';
 import { ModelCatalog } from './modelCatalog';
@@ -107,7 +108,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     for (const id of ids) {
       const before = saved.config.channels.find((item) => item.id === id), after = config.channels.find((item) => item.id === id);
       if (!before || !after) { count++; continue; }
-      for (const field of ['name', 'protocol', 'baseUrl', 'defaultModel', 'parameters', 'compatibility'] as const)
+      for (const field of ['name', 'protocol', 'baseUrl', 'generationRoute', 'defaultModel', 'parameters', 'compatibility'] as const)
         if (JSON.stringify(before[field]) !== JSON.stringify(after[field])) count++;
       if ((saved.keys[id] ?? '') !== (draft.keys[id] ?? '')) count++;
       if (Boolean(saved.remember[id]) !== Boolean(draft.remember[id])) count++;
@@ -475,6 +476,9 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     const status = channelStatus(channel.id);
     const locked = Boolean(chosen?.official) && !urlEditing[channel.id];
     const urlOk = validEndpoint(channel.baseUrl);
+    const origin = globalThis.location;
+    const canRouteThroughSite = urlOk && isOpenAiCompatible(channel.protocol) && origin && /^https?:$/.test(origin.protocol)
+      && relayTarget(compatibleBase(channel.baseUrl) + '/chat/completions', origin.origin, 'POST');
     return <section className="ai-card ai-editor" aria-label={`编辑渠道：${channel.name || '未命名渠道'}`}>
       <div className="ai-ed-hd">
         <input className="ai-name" aria-label="渠道名称" value={channel.name} onChange={(event) => patchChannel(channel.id, { name: event.target.value })} />
@@ -521,6 +525,14 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
             <p className="ai-hint">{draft.remember[channel.id] ?? true ? '关闭浏览器后仍保留。公共电脑请关闭。' : '只在本次打开期间保留，关闭浏览器后需要重新填写。'}</p>
           </div>
         </div>
+        {(canRouteThroughSite || channel.generationRoute === 'relay') && <>
+          <label className="ai-switch">
+            <input type="checkbox" checked={channel.generationRoute === 'relay'}
+              onChange={event => patchChannel(channel.id, { generationRoute: event.target.checked ? 'relay' : undefined })} />
+            <span className="ai-sw" aria-hidden="true" />通过本站中转发送生成请求
+          </label>
+          <p className="ai-hint">本渠道的普通生成和测试回复将使用选定路线。使用本站中转需在「跨域与网络」允许中转，本站服务器会处理本次的请求和密钥。</p>
+        </>}
         <div className={`ai-connect is-${status.tone}`} role="status">
           <span className="ai-dot" aria-hidden="true" />
           <div className="ai-connect-txt"><b>{status.title}</b><span>{status.text}</span>

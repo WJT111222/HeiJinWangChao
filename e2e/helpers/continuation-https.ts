@@ -15,7 +15,7 @@ export const completion = {
   choices: [{ message: { content: '电车抵达站台。</正文><短期记忆>候车。</短期记忆><变量规划>[]</变量规划>' }, finish_reason: 'stop' }],
 };
 
-async function makeModel() {
+export async function makeModel() {
   const directory = mkdtempSync(join(tmpdir(), 'continuation-tls-'));
   const key = join(directory, 'key'), cert = join(directory, 'cert');
   try {
@@ -37,7 +37,7 @@ async function makeModel() {
             const chunks = [];
             for await (const chunk of response) chunks.push(chunk);
             resolve(new Response(Buffer.concat(chunks), { status: response.statusCode,
-              headers: { 'Content-Type': 'application/json' } }));
+              headers: { 'Content-Type': response.headers['content-type'] ?? 'application/json' } }));
           } catch (error) { reject(error); }
         });
         post.on('error', reject);

@@ -415,3 +415,72 @@ gh workflow run storage-upgrade-verification.yml --ref main \
 ```
 
 **原历史升级专项的验收缺口已补齐。** 两个浏览器的全部 56 个适用测试和 40 次重复验证在实际指定提交上通过。上文列出的历史覆盖边界仍适用，原收官报告的其他全量浏览器结果及后续治理事项保留原结论。
+
+## 自动跨域中转的交付不确定与重复发送验证（2026 年 12 月 9 日）
+
+**原 P2 风险已在锁定 Chromium 上复现为供应商收到两次生成 POST。** 以 `0304607cc1543ab4b2a9f5157750bdec64589686` 为主线基线。测试先行提交 `d184b7d727395f43f8038c41a4bc1897ec3ab73c` 和 `fb988faf6cf8e625d28c0cbd75c6bf3a51fe41de` 保持旧生产代码。真实 HTTPS Mock 使用仅测试的本地域名映射与证书公钥钉扎，游戏同源入口调用真实 `aiRelay`，转发适配器只连到这个 Mock。预检、POST、响应可读性和断连均由浏览器和本地服务实际处理。未使用真实供应商或验证真实扣费。 [测试入口](../e2e/relay-duplicate-post.spec.ts) · [TLS 与同源 Mock](../e2e/helpers/relay-https.ts) · [双端旧行为](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48325618888)
+
+### 供应商实收与转发前后对照
+
+下表每格适用于桌面和手机、扩展自动重试关闭和开启。每个样本一次操作。记数顺序为「浏览器直连 POST 尝试／供应商 OPTIONS 状态／中转入口 POST／实际转发／供应商实收 POST」。直连尝试由浏览器请求事件记录，实收以 Mock 服务读取完整请求体为准。
+
+| 条件 | 旧实现 | 修复后 | 观测 |
+| --- | --- | --- | --- |
+| 直连正常 | 1／204／0／0／1 | 1／204／0／0／1 | 返回 200 和正常结果，供应商请求体与旧实现一致。 |
+| OPTIONS 拒绝 | 1／403／1／1／1 | 1／403／0／0／0 | 直连没有到达供应商，旧实现通过中转收到 200。浏览器一侧的网络异常仍属于无法确定交付的错误。 |
+| POST 已到达，200 无正确 CORS 许可 | 1／204／1／1／2 | 1／204／0／0／1 | 旧实现同一操作经直连及中转各收到一份，两个请求体逐字节相同。修复后保留失败等待玩家。 |
+| POST 已读取，连接随后中断 | 1／204／1／1／2 | 1／204／0／0／1 | 旧实现再次转发字节相同的请求得到 200。修复后停止。Mock 主动关闭预检连接，使用独立的 POST 连接区分应用层中转重发与浏览器连接重放。 |
+
+旧双端 16 项中，4 项正常直连通过，12 项命中改造前行为。其中 8 项实收 2 个 POST，4 项被拒绝预检后仍走中转。日志逐项包含合成标识、完整请求体、状态和端点次数，以及游戏自动重试调度追加的次数。最初一轮测试环境因 Chromium 的通配域名规则拦了本地页面，同时 lint 报测试参数未使用。修正隔离规则后的 `fb988faf` 提供正式复现。 [旧桌面关闭](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48325618888/job/148379789617) · [旧桌面开启](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48325618888/job/148379789371) · [旧手机关闭](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48325618888/job/148379789493) · [旧手机开启](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48325618888/job/148379789459) · [初次环境失败](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48324964436)
+
+### 路线选择、重试与数据保留
+
+- 旧 `auto/off` 及默认值继续保存为原来的浏览器偏好，控制模型列表的 GET 自动回退与本站中转许可。普通生成默认直连，已有渠道无需改写。玩家可保存单个渠道的「通过本站中转发送生成请求」，在第一次生成或测试回复前选定路线。选了中转但目标不合格或许可已关闭时在发送前报告配置问题。渠道、模型和密钥继续取自请求快照。 [渠道设置](../src/ui/settings/AiConnections.tsx) · [中转兼容说明](AI_CORS_RELAY.md)
+- `fetchWithRelay` 对 POST 只发送选中的目标。未获得可读响应时保留 `network` 或 `timeout` 分类，通过 `AiError` 和 `manualRetryOnly` 标记手动恢复。`operation` 保留该错误对象，文学宿主传回同一上游错误，Variables 的阶段错误转换复制手动标记，`stageRetry` 也识别对应字段。只有已发 POST 在响应头前超时时才归入本次交付不确定边界；取消及原有明确 HTTP、收到响应后断流和读取超时策略保持原规则。GET 分页和模型发现独立处理。 [传输](../src/services/ai/corsRelay.ts) · [AiClient](../src/services/ai/client.ts) · [文学宿主](../src/presets/tavern/backend.ts) · [变量诊断](../src/services/validation/variableDiagnostics.ts) · [阶段自动重试](../src/workflows/stageRetry.ts)
+- 游戏在 Variables 真实送达但响应不可读时保留已通过的 Story 和 Entities，正式状态及原回执数不变。刷新与第二标签进入均零新增 POST。玩家核对用量后保存中转设置，明确点击继续后只补 Variables、World。断点续写仍消费一次 ConfirmedTransmission，小猫之神、手机私聊、小剧场、生图提示词及已有 `singleTransport` 路线保持原保护。HTTPS、安全目标资格、请求体、鉴权、跳转和 Worker 的单次上游发送实现均无差异。 [游戏用例](../e2e/relay-duplicate-post.spec.ts) · [授权](../src/workflows/legacyContinuation.ts) · [Worker](../src/aiRelay.ts)
+- 修复候选 `66b78575` 的首轮完整游戏验证发现两项需要纠正的问题。新字段当时未计入设置的未保存变更；一个新增断言把草稿既有的 `retryable` 元数据误当成自动重试决定。后续加入路线字段的保存判定，并同时检查运行诊断的未自动重试、实收计数和人工恢复。保存路线与恢复在锁定双端重新测量。 [首轮失败记录](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48327659949) · [手机失败日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48327659949/job/148387115126) · [后续修订](https://github.com/WJT111222/HeiJinWangChao/commit/4ba974ec)
+
+浏览器自身的连接级重放、供应商内部的幂等与账单规则超出应用层控制。断点续写已记录 Chromium 有可能在复用的 HTTP/1.1 连接上重放请求。本次结果验证的是应用发起的路线及自动重试授权边界。 [已有单次续写传输测试](../e2e/story-continuation-transport.spec.ts)
+
+### 正常请求基线
+
+从主线等树工作区和修复源码分别捕获。四协议共 72 次 Mock 请求、6 组缓存前缀、24 条记录，解压后的 31,891,513 个 UTF-8 字节与固定基线完全相同。正常直连的完整 messages、序列化正文、模块与缓存前缀均一致。玩家新选用中转时，变化为浏览器请求目标切换到同源 Worker，再以原有协议转发。DeepSeek Variables 单测逐字节对照直连与中转正文。 [请求基线规范](prompt-request-baseline.md) · [现用基线](../src/tests/fixtures/prompt-request-baseline.json.br) · [直连与中转正文对照](../src/tests/cors-relay.test.ts)
+
+### 正式结算、回执及人工恢复
+
+以下为第一轮锁定浏览器两端各自的实际结果，正式回合从 1 起。正常操作会提交四个不同阶段，每个阶段各一次 POST。取消操作中的供应商连接停在已受理、尚未返回的状态。
+
+| 工作流 | 玩家发送或恢复操作 | 直连尝试／预检 | 中转入口／实际转发 | 供应商实收 | 正式回执 |
+| --- | ---: | --- | --- | --- | --- |
+| 正常直连 | 1 | 4／4 次 204 | 0／0 | 4 个直连，全部 200 | 1 → 2 |
+| 预先选用中转 | 1 | 0／0 | 4／4 | 4 个中转，全部 200 | 1 → 2 |
+| Variables 返回不可读后主动恢复 | 2 | 3／3 次 204 | 2／2 | 首次直连 Story、Entities、Variables。再授权后中转 Variables、World。 | 1 → 1 → 2 |
+| 发送后取消 | 1 | 1／1 次 204 | 0／0 | 1 个直连 Story | 1 → 1 |
+
+刷新和新标签页检查发生在恢复前，保持正式存档、合法候选和回执，供应商实收停在 3 次。设置界面保存时也保持 3 次。恢复后刷新仍停在 5 次，结算只新增一条回执。 [桌面实收与回执](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48328553656/job/148390315100) · [手机实收与回执](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48328553656/job/148390314898)
+
+### 锁定浏览器验收与首跑记录
+
+定向测试固定在生产修订 `4ba974ec8397e4e8ec3fcc6eec4ca07c39918877`。GitHub Actions 使用 Node `24.22.3`、锁定依赖中的 Playwright `1.64.1`、Chromium `156.0.8078.4`（revision `1248`）。按照现有配置开启桌面与手机项目，Playwright 重试为零。临时选择专项与打印 Mock 证据的工作流改动随后还原，PR 的工作流净差异为空。
+
+| 验收 | 通过 | 失败／跳过／未执行 | 运行 |
+| --- | ---: | --- | --- |
+| 真实中转风险、第 1 轮 | 26 | 0／0／0 | [四分片](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48328553656) |
+| 真实中转风险、第 2 轮 | 26 | 0／0／0 | [四分片](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48329189270) |
+| 真实中转风险、第 3 轮，第 2 次作业执行 | 26 | 0／0／0 | [四分片](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48329194965/attempts/2) |
+| 流式阅读、流式可靠性与文学交付 | 98 | 0／0／0 | [四分片](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48329028269) |
+
+第 3 轮第一次执行中，3 个分片 20 项通过，另 6 项因 Ubuntu 系统依赖安装返回退出码 100 未执行。重新运行同提交，记录见上表。最早修复候选的三轮双端均为 22 通过、4 失败，详情见上文两项整改。正式三轮的 Playwright 日志均无测试级重试。 [第 3 轮原安装错误](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48329194965/job/148392627795) · [最早首跑三轮](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48327659949) · [第 2 轮原结果](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48327670038) · [第 3 轮原结果](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48327679327)
+
+`1118 held-finish` 两端各实收 1 个带工具交付的 POST。结束信号后仍等待尾帧关闭（本次桌面约 3,072 ms，手机约 3,055 ms），候选可用，正式回合从 1 到 2，回执从 0 到 1。两端失败诊断列表均为空。 [桌面出站与结算](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48329028269/job/148392033566) · [手机出站与结算](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48329028269/job/148392032732)
+
+相关浏览器回归枚举 18 个文件、460 项，覆盖自动重试、断点续写授权与传输、Memory 批次与异常续跑、匿名反馈和诊断、AI 渠道与模型列表、设置持久化及关键阶段授权。首次 440 项通过、4 项失败、16 项按现有规则跳过。四项是两个双端设置用例。测试回复断言仍寻找旧的 `CORS` 字样，实际已显示交付未知及核对用量提醒。更新后同时检查告知文案、凭据误判和一笔网络失败的 POST。另一用例在手机从协议选择层返回时未录入密钥，桌面首跑在模型分配部分触及整项时限，保留原断言并添加所选协议、关闭浮层、准确焦点和密钥已输入的等待条件。 [完整首跑](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48327696448) · [桌面日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48327696448/job/148387241715) · [手机日志](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48327696448/job/148387241671) · [设置断言](../e2e/ai-settings.spec.ts)
+
+同一生产修订 `4ba974ec` 的 18 文件复验为 **442 通过、2 失败、16 跳过、0 未执行**。两端多渠道用例均已通过，仅测试回复的旧 `CORS` 断言仍在两端失败。之后的 `65f9d736` 只调整这一个设置测试文件，并将新版告知和单次 POST 加为断言。双端完整设置文件四分片各通过 9 项，合计 **36/36**，0 失败、0 跳过、0 未执行。 [完整定向复验](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48329786289) · [仅调整测试的提交](https://github.com/WJT111222/HeiJinWangChao/commit/65f9d73624b2929a10f7b7037e60e54865a342b6) · [设置完整复验](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48333308506)
+
+### 工程检查与范围
+
+- Node 24 `npm run check` 通过，312 个文件、7,211 项测试全部通过。包括 ESLint、主势力提示词同步、提示词预算、命令目录、TypeScript 和生产构建。自动中转、Worker、AiClient、错误诊断、自动重试、流式可靠性 7 个定向单测文件合计 201 项通过。 [Node 24 工程作业](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48331455166/job/148400805045)
+- `npm run prompts:check` 本地 Node `24.19.0` 实测 6 个文件、134 项通过。四协议基线、来源锁、提示词、模型协议适配、存档格式及版本未改。 `git diff --check` 通过。
+- 双端核心 `@core` 78/78，桌面、手机各 39 项。 [核心关卡](https://github.com/WJT111222/HeiJinWangChao/actions/runs/48331455166/job/148400805678)
+- 保留原收官审计的 P2 风险记录及原始全量统计。本次仅验证 Mock 供应商实收及应用层发送行为，没有调用真实模型。本次没有重新运行完整 `e2e/` 矩阵。

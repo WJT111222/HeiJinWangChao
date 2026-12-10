@@ -42,9 +42,9 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); });
 
-async function seed(page: Page, stream: boolean, bound = false, legacy = false, timeout = 30, endpoint = baseUrl) {
+async function seed(page: Page, stream: boolean, bound = false, legacy = false, timeout = 30, endpoint = baseUrl, throughRelay = false) {
   await page.goto('/');
-  await page.evaluate(async ({ baseUrl, stream, bound, legacy, timeout }) => {
+  await page.evaluate(async ({ baseUrl, stream, bound, legacy, timeout, throughRelay }) => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/tests/fixtures/turn.ts', '/src/ui/settings/model.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts'];
     const [{ SaveRepository }, { worldState }, { completeDraft }, { defaultSettings, settingsKey }, { newChannel, defaultAiConfig, saveAiConfig }, { CredentialVault }] = await Promise.all(paths.map(p => import(p)));
     const settings = defaultSettings(); settings.prompts.minNarrativeChars = 5; settings.prompts.actionOptions = false;
@@ -53,6 +53,7 @@ async function seed(page: Page, stream: boolean, bound = false, legacy = false, 
     for (const summary of Object.values(settings.memory.summaries) as { automatic: boolean }[]) summary.automatic = false;
     localStorage.setItem(settingsKey, JSON.stringify(settings));
     const config = defaultAiConfig(), channel = newChannel(); channel.baseUrl = baseUrl; config.channels = [channel];
+    if (throughRelay) channel.generationRoute = 'relay';
     config.routes.story = { channelId: channel.id, modelId: 'story' };
     for (const stage of ['entities', 'variables', 'world']) config.routes[stage] = { mode: 'independent', channelId: channel.id, modelId: stage };
     saveAiConfig(localStorage, config); new CredentialVault(sessionStorage, localStorage).set(channel.id, 'synthetic-story-toggle-key');
@@ -62,7 +63,7 @@ async function seed(page: Page, stream: boolean, bound = false, legacy = false, 
       const done = await repo.commitTurn({ draft: await completeDraft(repo), nextAction: '', useVariableStage: true, useWorldStage: true });
       if (bound) await repo.bindTurnAction(done.draft, '沿江观察', true, true);
     } finally { repo.close(); }
-  }, { baseUrl: endpoint, stream, bound, legacy, timeout });
+  }, { baseUrl: endpoint, stream, bound, legacy, timeout, throughRelay });
   await page.goto('/#game/save-a'); await page.reload(); await expect(page.getByTestId('story-reader')).toBeVisible();
   return stored(page);
 }
@@ -215,7 +216,7 @@ test('GLM 中转 SSE 完成三阶段结算；下回合中转 500 保留正式状
       body: body.stream ? frame(content) + 'data: [DONE]\n\n' : json(content),
     });
   });
-  const before = await seed(page, true, false, false, 30, glm);
+  const before = await seed(page, true, false, false, 30, glm, true);
   const send = async (input: string) => {
     await page.locator('#player-input').fill(input);
     await page.getByRole('button', { name: '发送', exact: true }).click();
@@ -230,15 +231,10 @@ test('GLM 中转 SSE 完成三阶段结算；下回合中转 500 保留正式状
   await expect(action(page)).toHaveAttribute('data-kind', 'continue');
   expect((await stored(page)).state).toEqual(committed.state);
   expect(routeCalls).toEqual([
-    'direct story',
     'relay story',
-    'direct entities',
     'relay entities',
-    'direct variables',
     'relay variables',
-    'direct world',
     'relay world',
-    'direct story',
     'relay story',
   ]);
 });

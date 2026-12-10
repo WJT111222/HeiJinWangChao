@@ -1,8 +1,8 @@
 import { expect, test } from './helpers/test';
-import { settingsCategory, openAiSettings, addChannel, testReply } from './helpers/aiSettings';
+import { settingsCategory, openAiSettings, addChannel, openChannel, saveAi, stageModel, testReply } from './helpers/aiSettings';
 
 const glm = 'https://open.bigmodel.cn/api/paas/v4';
-test('GLM 开关保存；真实设置连接用同域 GET 发现模型，POST 测试回复只回退一次', async ({ page }) => {
+test('GLM 列表可自动中转，测试回复只走先选路线，设置可保存', async ({ page }) => {
   const calls: string[] = [];
   let relayUnavailable = false;
   await page.route('https://**/*', (route) => {
@@ -25,7 +25,7 @@ test('GLM 开关保存；真实设置连接用同域 GET 发现模型，POST 测
   });
   await page.goto('/');
   let settings = await openAiSettings(page);
-  const label = '启用跨域自动中转（推荐开启）';
+  const label = '允许本站跨域中转';
   await settingsCategory(page,'跨域与网络');
   await expect(settings.getByLabel(label)).toBeChecked();
   await settings.getByLabel(label).uncheck();
@@ -38,17 +38,27 @@ test('GLM 开关保存；真实设置连接用同域 GET 发现模型，POST 测
   await addChannel(settings, { name: '合成 GLM', url: glm, key: 'synthetic-glm-key' });
   await expect(settings.getByRole('status').filter({ hasText: '连接正常' }).first()).toBeVisible();
   await testReply(settings);
-  await expect(settings.getByRole('status').filter({ hasText: '收到了回复' }).first()).toBeVisible();
+  await expect(settings.getByRole('status').filter({ hasText: '测试失败' }).first()).toContainText('服务商可能已受理或计费');
   expect(calls).toEqual([
     'direct GET ' + glm + '/models',
     'relay GET ' + glm + '/models',
     'direct POST ' + glm + '/chat/completions',
-    'relay POST ' + glm + '/chat/completions',
   ]);
+  const generationRelay = '通过本站中转发送生成请求';
+  await settings.getByLabel(generationRelay, { exact: true }).check();
+  await testReply(settings);
+  await expect(settings.getByRole('status').filter({ hasText: '收到了回复' }).first()).toBeVisible();
+  expect(calls.slice(3)).toEqual(['relay POST ' + glm + '/chat/completions']);
+  await stageModel(settings, '正文生成', '合成 GLM', 'glm-mock');
+  await saveAi(settings);
+  await page.reload();
+  settings = await openAiSettings(page);
+  await openChannel(settings, '合成 GLM');
+  await expect(settings.getByLabel(generationRelay, { exact: true })).toBeChecked();
   relayUnavailable = true;
   calls.length = 0;
   await testReply(settings);
   await expect(settings.getByRole('status').filter({ hasText: '测试失败' }).first()).toContainText('本站中转未能完成请求');
   await expect(settings).not.toContainText('synthetic-private-detail');
-  expect(calls).toEqual(['direct POST ' + glm + '/chat/completions', 'relay POST ' + glm + '/chat/completions']);
+  expect(calls.filter(call => call.includes('POST'))).toEqual(['relay POST ' + glm + '/chat/completions']);
 });
