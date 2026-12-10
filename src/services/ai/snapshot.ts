@@ -1,4 +1,4 @@
-import { AiConfigSchema, ChannelSchema, followTargets, modelIdSchema } from './configuration';
+import { AiConfigSchema, ChannelSchema, defaultMaxOutputTokens, followTargets, modelIdSchema } from './configuration';
 import type { AiConfig, ModelRoute, ModelUse, Channel } from './configuration';
 import type { CredentialVault } from './credentials';
 import { AiError } from './errors';
@@ -34,6 +34,7 @@ export function channelSnapshot(
   if (!secret) throw new AiError('credentials');
   if (parsed.data.baseUrl.includes(secret) || model.includes(secret))
     throw new AiError('configuration');
+  parsed.data.parameters.maxOutputTokens ??= defaultMaxOutputTokens;
   const diagnostics: string[] = [];
   const compatibility = parsed.data.compatibility;
   const useCot = cotSupported(parsed.data, model, stage);

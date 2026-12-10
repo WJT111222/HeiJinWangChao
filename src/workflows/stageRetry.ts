@@ -1,6 +1,6 @@
 import { AiError, manualRetryOnly, programFailureCodes } from '../services/ai/errors';
 import type { AiErrorCode } from '../services/ai/errors';
-import { carryFailureDiagnostic, markRetryIssued, noteRetryDecision, readFailureDiagnostic } from '../services/ai/failureDiagnostic';
+import { automaticRetryLimit, carryFailureDiagnostic, markRetryIssued, noteRetryDecision, readFailureDiagnostic } from '../services/ai/failureDiagnostic';
 import { AiConfigSchema } from '../services/ai/configuration';
 import type { AiConfig } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
@@ -108,7 +108,7 @@ export type RetryPlan =
 
 export function planRetry(error: unknown, settings: Settings, failedAttempt: number): RetryPlan {
   const extended = settings.runtime.failureAutoRetry;
-  const max = extended ? Math.min(3, settings.runtime.maxAutoRetries) : 1;
+  const max = automaticRetryLimit(error, settings);
   const retryable = extended ? extendedStageRetryable(error) : transientStageError(error);
   if (!retryable) return { action: 'stop', reason: 'not_retryable' };
   if (failedAttempt > max) return { action: 'stop', reason: 'budget' };

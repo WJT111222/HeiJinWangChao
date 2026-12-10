@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { CommandDataError, DataError, IdSchema } from '../../domain/common';
 import { aggregateDomainDiagnostic, isTimeDomainRule } from '../../executors/variableText/aggregateDiagnostics';
 import { DomainCommandSchema } from '../../domain/commands';
-import { manualRetryOnly, AiError } from '../ai/errors';
+import { manualRetryOnly, AiError, carryGenerationFailureAdvice } from '../ai/errors';
 import { carryFailureDiagnostic, attachFailureDiagnostic } from '../ai/failureDiagnostic';
 import type { VariableStep } from '../ai/errors';
 
@@ -52,7 +52,7 @@ export function variableValidationError(error: unknown, input?: unknown): AiErro
   return new AiError('variable_runtime');
 }
 
-/** 阶段边界仅追加静态步骤，不复制异常消息、堆栈或供应商数据。 */
+/** 阶段边界仅传递内置提示及静态步骤，不复制异常消息、堆栈或供应商数据。 */
 export function variableFailure(error: unknown, step: VariableStep): AiError {
   const storage = ['load', 'draft_start', 'candidate_save', 'commit'].includes(step);
   const base = error instanceof AiError ? error
@@ -61,6 +61,7 @@ export function variableFailure(error: unknown, step: VariableStep): AiError {
   const failure = new AiError(base.code, base.status, { ...base.details,
     variableStep: base.details?.variableStep ?? (['stream_interrupted', 'output_limit', 'empty', 'invalid_json'].includes(base.code) && step === 'request' ? 'response' : step) });
   if (manualRetryOnly.has(base)) manualRetryOnly.add(failure);
+  carryGenerationFailureAdvice(base, failure);
   carryFailureDiagnostic(error, failure);
   if (storage) attachPhase(failure);
   return failure;

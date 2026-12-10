@@ -24,7 +24,7 @@ import type { GameState } from './state';
 import { variableCommandSchemas, applyVariableCommand, assertImportantItem, unequipItem } from './variableCommands';
 import { validateTaskTransitions } from './npc/lifecycle';
 import { deleteEvent, validateEventLinks, validateEventWrite } from './events/lifecycle';
-import { maintainSceneTransition } from './sceneTransitions';
+import { maintainSceneTransition, sceneProtagonistLocation } from './sceneTransitions';
 import { completeTaskEventLinks } from './events/taskLinks';
 import { OpeningInitialStateSchema, initializeOpeningState } from './openingInitialization';
 
@@ -235,9 +235,10 @@ export function applySystemDelivery(state: GameState, command: SystemDeliveryCom
   apply(state, parsed.data, turnId, new Set());
 }
 
-function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedReceipts: ReadonlySet<string>, pendingSceneClock = false, worldStart?: string, systemBase?: GameState) {
+function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedReceipts: ReadonlySet<string>,
+  pendingSceneClock = false, worldStart?: string, systemBase?: GameState, sceneLocation = s.protagonist.locationId) {
   if (s.system?.templateId === 'doll') {
-    const allowed = dollCommand(s, c, 'variables');
+    const allowed = dollCommand(s, c, 'variables', pendingSceneClock ? null : sceneLocation);
     requireData(allowed, 'STAGE_PERMISSION', '仅主角可见的人物不能写入他人认知或独立更改所在位置');
     c = allowed;
   }
@@ -533,16 +534,17 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   const household = fresh.filter(c => c.type === 'ApplyHaremChanges'), background = fresh.filter(c => c.type === 'ApplyHaremBackground');
   requireData(household.length <= 1 && background.length <= 1, 'HAREM_BATCH', '同一批次每个阶段只能提交一组家庭变更');
   const ordinary = new Set<DomainCommand>(fresh.filter(c => !cleanup(c) && c.type !== 'ApplyHaremChanges' && c.type !== 'ApplyHaremBackground'));
-  function execute(command: DomainCommand, worldStart?: string, systemBase?: GameState) {
-    try { apply(current, command, turnId, acknowledgedReceipts, false, worldStart, systemBase); }
+  const scene = parsed.slice(0, commands.length).filter(c => ordinary.has(c));
+  const sceneLocation = sceneProtagonistLocation(current, scene);
+  function execute(command: DomainCommand, worldStart?: string, systemBase?: GameState, location?: string) {
+    try { apply(current, command, turnId, acknowledgedReceipts, false, worldStart, systemBase, location); }
     catch (error) {
       if (error instanceof DataError) throw new CommandDataError(error, parsed.indexOf(command), command.type);
       throw error;
     }
     current.appliedCommands.push({ turnId, commandId: command.commandId, fingerprint: fingerprint(command) });
   }
-  const scene = parsed.slice(0, commands.length).filter(c => ordinary.has(c));
-  scene.filter(c => !isSystemCommand(c)).forEach(c => execute(c));
+  scene.filter(c => !isSystemCommand(c)).forEach(c => execute(c, undefined, undefined, sceneLocation));
   // 发货和任务时间以本回合有效现场为准，开放标记仍来自请求时的正式快照。
   scene.filter(isSystemCommand).forEach(c => execute(c, undefined, state));
   // Program-authored follow-ups see the already-applied scene. Keep the original

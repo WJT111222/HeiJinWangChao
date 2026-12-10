@@ -10,14 +10,16 @@ type Phase = 'entities' | 'variables' | 'world';
 type VariableCandidate = NonNullable<TurnDraft['variables']>;
 type WorldResult = NonNullable<TurnDraft['world']>['result'];
 
-export function dollCommand(state: GameState, command: DomainCommand, phase: Phase): DomainCommand | undefined {
+export function dollCommand(state: GameState, command: DomainCommand, phase: Phase,
+  sceneLocation: string | null = state.protagonist.locationId): DomainCommand | undefined {
   if (state.system?.templateId !== 'doll') return command;
   const privateId = (id: string) => isProtagonistOnly(state.npc[id]);
   const protectedTarget = 'npcId' in command && privateId(command.npcId);
   if (protectedTarget && (phase === 'world' || command.type === 'RegisterContact' || command.type === 'RecordPhoneMessage')) return;
   if (command.type === 'UpdateNpc' && protectedTarget) {
     const { phoneContact, onScene, locationId } = command.changes;
-    const detached = locationId !== undefined && locationId !== state.protagonist.locationId;
+    // The Entities stage does not yet know where Variables will move the protagonist.
+    const detached = locationId === null || locationId !== undefined && sceneLocation !== null && locationId !== sceneLocation;
     if (phoneContact === undefined && onScene !== false && !detached) return command;
     const changes = { ...command.changes };
     delete changes.phoneContact;
@@ -39,12 +41,12 @@ export function dollCommand(state: GameState, command: DomainCommand, phase: Pha
   return command;
 }
 
-export function dollVariableResult(state: GameState, result: VariableCandidate['result'], phase: 'entities' | 'variables') {
+export function dollVariableResult(state: GameState, result: VariableCandidate['result'], phase: 'entities' | 'variables',
+  sceneLocation: string | null = state.protagonist.locationId) {
   if (state.system?.templateId !== 'doll') return result;
   const previous = result.settlement?.skipped ?? [];
-  const skipped: SkippedUpdate[] = [];
   const rejected = new Set<string>();
-  const accepted = result.commands.map(command => dollCommand(state, command, phase));
+  const accepted = result.commands.map(command => dollCommand(state, command, phase, sceneLocation));
   const dependent = new Set<number>();
   function rejectIdentity(command: DomainCommand) {
     if (command.type === 'CreateNpc' && !state.npc[command.npc.id]) rejected.add(command.npc.id);
@@ -64,28 +66,35 @@ export function dollVariableResult(state: GameState, result: VariableCandidate['
       });
     }
   }
+  if (accepted.every((command, index) => command === result.commands[index])) return result;
+  const skipped = [...previous];
   const commands = result.commands.flatMap((command, index) => {
     const filtered = accepted[index];
     if (filtered === command) return [command];
     const match = /^(?:entity|text)-v1:s\d+:c(\d+)$/.exec(command.commandId);
     let position = match ? Number(match[1]) - 1 : index;
-    for (const prior of previous) if (prior.commandIndex <= position) position++;
+    for (const prior of previous) if (!prior.detail?.partial && prior.commandIndex <= position) position++;
     const detail = describeDomainUpdate(state, command, command.type);
     if (command.type === 'UpdateNpc' && filtered?.type === 'UpdateNpc') {
       detail.partial = true;
       detail.fields = updateFields(Object.keys(command.changes).filter(key => !Object.hasOwn(filtered.changes, key)));
     }
-    skipped.push({ commandIndex: position, groupIndex: position, group: phase,
+    // A deferred location and fields stripped earlier belong to the same original command.
+    const earlier = previous.findIndex(prior => prior.commandIndex === position && prior.group === phase &&
+      prior.detail?.partial && prior.detail.rule === 'private_system_entity');
+    if (earlier !== -1) detail.fields = updateFields([...(previous[earlier].detail?.fields ?? []), ...(detail.fields ?? [])]);
+    const update: SkippedUpdate = { commandIndex: position, groupIndex: position, group: phase,
       category: 'npcId' in command || command.type === 'CreateNpc' ? 'person' : 'world',
       reason: dependent.has(index) ? 'dependency' : 'permission',
-      detail: { ...detail, rule: dependent.has(index) ? 'isolated_reference' : 'private_system_entity' } });
+      detail: { ...detail, rule: dependent.has(index) ? 'isolated_reference' : 'private_system_entity' } };
+    if (earlier === -1) skipped.push(update);
+    else skipped[earlier] = update;
     return filtered ? [filtered] : [];
   });
-  if (!skipped.length) return result;
   return { ...result, commands,
     rejectedSuggestions: [...result.rejectedSuggestions, ...[...rejected].map(reference => ({ reason: '实体建档已隔离', reference }))],
     settlement: { ...result.settlement, accepted: phase === 'entities' ? commands.length : commands.filter(c => c.commandId.startsWith('text-v1:')).length,
-      skipped: [...previous, ...skipped].sort((a,b) => a.commandIndex - b.commandIndex) } };
+      skipped: skipped.sort((a,b) => a.commandIndex - b.commandIndex) } };
 }
 
 function dollWorldResult(state: GameState, result: WorldResult) {
@@ -117,7 +126,7 @@ export function effectiveDollDraft(state: GameState, draft: TurnDraft): TurnDraf
   if (state.system?.templateId !== 'doll') return draft;
   let next = draft;
   if (draft.entities) {
-    const result = dollVariableResult(state, draft.entities.result, 'entities');
+    const result = dollVariableResult(state, draft.entities.result, 'entities', draft.useVariableStage ? null : undefined);
     if (result !== draft.entities.result) {
       const rejected = new Set(result.rejectedSuggestions.filter(row => row.reason === '实体建档已隔离').map(row => row.reference));
       next = { ...next, entities: { ...draft.entities, result, contactedNpcIds: draft.entities.contactedNpcIds.filter(id => !rejected.has(id)) } };

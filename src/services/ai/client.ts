@@ -11,7 +11,7 @@ import { readStoryJson, safeMime } from '../../presets/tavern/responseFormat';
 import { newTrace, type UpstreamTrace } from '../../presets/tavern/upstream';
 import type { Sampling } from '../../presets/package';
 import type { OracleRequestScope } from '../../presets/meowssiah219/cache';
-import { AiError, manualRetryOnly, postDeliveryUnknown, safeAiError } from './errors';
+import { AiError, manualRetryOnly, postDeliveryUnknown, safeAiError, setGenerationFailureAdvice } from './errors';
 import { browserCredentials } from './credentials';
 import { requestInspections } from './inspection';
 import type { InspectionScope } from './inspection';
@@ -424,6 +424,7 @@ export class AiClient {
     let outputLimited = false, unhandledTool = false, missingTheaterFinish = false;
     let lastHttp: number | undefined;
     let requestChars: number | undefined;
+    let waitingForWholeResponse = options.stream !== true;
     let responseBytes: number | undefined, firstResponseByteMs: number | undefined;
     const receivedBytes = (bytes: number) => {
       if (!bytes) return;
@@ -491,6 +492,7 @@ export class AiClient {
           usage: Usage | undefined;
         // 部分中转忽略 stream:true 直接返回完整 JSON；按非流式读取，再一次性交给进度回调。
         const wholeJson = options.stream === true && /application\/json/i.test(response.headers.get('content-type') ?? '');
+        waitingForWholeResponse ||= wholeJson;
         const streaming = trace ? safeMime(response.headers) === 'text/event-stream' : options.stream && !wholeJson;
         if (session) {
           let delivered = await session.read(response, snapshot, options, secrets);
@@ -784,6 +786,17 @@ export class AiClient {
         phase,
         ...(typeof seen.errorPresent === 'boolean' ? { errorInBody: seen.errorPresent } : {}),
       }, secrets);
+      const upstreamClass = readFailureDiagnostic(failure)?.upstreamClass;
+      if (failure instanceof AiError && failure.code === 'rejected' && !field && upstreamClass === 'content_filter') {
+        setGenerationFailureAdvice(failure, 'content_filter');
+      }
+      if (failure instanceof AiError && failure.code === 'timeout' && !options.confirmedTransmission &&
+          upstreamClass !== 'relay_timeout_suspected' && sentMs !== undefined && clock?.marks.upstreamCompleteMs === undefined) {
+        const waiting = clock?.idleKind();
+        if (waitingForWholeResponse || waiting === 'headers' || waiting === 'first_output' || (!clock && firstResponseByteMs === undefined)) {
+          setGenerationFailureAdvice(failure, 'generation_timeout');
+        }
+      }
       try { if (inspectionId) requestInspections.finish(inspectionId, trace ? trace.usage : observedUsage, safeAiError(failure).code); }
       catch { /* 保留原始失败语义。 */ }
       throw failure;

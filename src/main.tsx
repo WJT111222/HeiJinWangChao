@@ -3,6 +3,7 @@ import { startAssistant } from './presets/tavern/hostState';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
+import { requestStoragePersistence } from './services/storage/storagePersistence';
 import './app/styles.css';
 
 installTavernFetch();
@@ -14,8 +15,9 @@ if (!root) {
   throw new Error('页面缺少应用挂载节点 #root');
 }
 
+const storagePersistence = requestStoragePersistence();
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <App storagePersistence={storagePersistence} />
   </StrictMode>,
 );

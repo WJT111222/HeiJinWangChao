@@ -167,9 +167,14 @@ test('旧设置默认开启，三开关独立保存/放弃/刷新，零模型请
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.settings.v1')!)); expect(saved.runtime).toMatchObject({ streamStory: false, streamVariables: false, streamWorld: true }); expect(calls).toHaveLength(0);
 });
 
-test('非流式等待超时，保留行动及安全诊断，不自动换模式或重发', async ({ page }) => {
+test('非流式等待超时，保留行动及安全诊断，不自动换模式或重发', async ({ page, isMobile }) => {
   const before = await seed(page, false, false, false, 5); await begin(page, false);
-  await expect.poll(async () => (await stored(page)).draft?.stageStatus.story, { timeout: 10000 }).toBe('failed'); await closeError(page);
+  await expect.poll(async () => (await stored(page)).draft?.stageStatus.story, { timeout: 10000 }).toBe('failed');
+  if (!isMobile) await openWorkflowDiagnostics(page);
+  const log = (isMobile ? page.getByRole('dialog', { name: '重试与变更详情', exact: true }) : page).getByTestId('runtime-log');
+  await expect(log).toContainText('请求超时');
+  await expect(log).toContainText('超时可能是模型生成时间过长所致。可尝试开启流式传输（如尚未开启）、调大超时设置或更换模型。');
+  await closeError(page);
   const failed = await stored(page); expect(failed.state).toEqual(before.state); expect(failed.draft?.failures[0].errorCode).toBe('timeout');
   await expect(action(page)).toHaveAttribute('data-kind', 'continue'); await expect(page.locator('#player-input')).toHaveValue('沿江观察'); expect(calls).toEqual([{ model: 'story', stream: false }]);
 });

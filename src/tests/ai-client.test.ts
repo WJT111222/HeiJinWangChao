@@ -195,7 +195,7 @@ describe('三种原生协议与响应规范化', () => {
         // 官方地址：system 为单个合法文本块，带 ephemeral 缓存标记，文本与原系统提示词完全一致。
         expect(body.system).toEqual([{ type: 'text', text: '系统规则', cache_control: { type: 'ephemeral' } }]);
         expect(body.messages).toEqual([messages[1]]);
-        expect(body.max_tokens).toBe(8192);
+        expect(body.max_tokens).toBe(32768);
         expect(headers.get('anthropic-version')).toBe('2023-06-01');
         expect(headers.get('x-api-key')).toBe('mock-key-not-real');
         // 非官方 Anthropic 兼容中转：system 仍为原始字符串，请求体不含任何缓存标记。

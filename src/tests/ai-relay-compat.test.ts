@@ -127,7 +127,7 @@ describe('OpenAI 官方新模型的输出上限字段', () => {
   it('官方地址 api.openai.com 使用 max_completion_tokens', async () => {
     const { ai, sent } = client(json(reply('好')));
     await ai.generate(setup('openai', 'https://api.openai.com/v1').snapshot(), messages);
-    expect(sent[0].body).toMatchObject({ max_completion_tokens: 8192 });
+    expect(sent[0].body).toMatchObject({ max_completion_tokens: 32768 });
     expect(sent[0].body).not.toHaveProperty('max_tokens');
   });
   it('其他地址仍用 max_tokens；明确报不支持后，下一次改用 max_completion_tokens，不自动重发', async () => {
@@ -137,9 +137,9 @@ describe('OpenAI 官方新模型的输出上限字段', () => {
       json(reply('好')));
     await expect(ai.generate(snapshot(), messages)).rejects.toMatchObject({ code: 'parameter_adjusted' });
     expect(sent).toHaveLength(1);
-    expect(sent[0].body).toHaveProperty('max_tokens', 8192);
+    expect(sent[0].body).toHaveProperty('max_tokens', 32768);
     await ai.generate(snapshot(), messages);
-    expect(sent[1].body).toMatchObject({ max_completion_tokens: 8192 });
+    expect(sent[1].body).toMatchObject({ max_completion_tokens: 32768 });
     expect(sent[1].body).not.toHaveProperty('max_tokens');
   });
 });
@@ -198,11 +198,11 @@ describe('参数兼容只在服务明确拒绝支持性时生效（不误判、�
 
   it('① max_tokens 数值超限只是普通拒绝，下次仍发 max_tokens', async () => {
     const { snap, base } = routes();
-    const { ai, sent } = client(bad({ code: 'invalid_value', param: 'max_tokens', message: 'max_tokens is too large: 8192. This model supports at most 4096 completion tokens.' }), json(reply('好')));
+    const { ai, sent } = client(bad({ code: 'invalid_value', param: 'max_tokens', message: 'max_tokens is too large: 32768. This model supports at most 4096 completion tokens.' }), json(reply('好')));
     await expect(ai.generate(snap(base), messages)).rejects.toMatchObject({ code: 'rejected' });
     await ai.generate(snap(base), messages);
     expect(sent).toHaveLength(2);
-    expect(sent[1].body).toHaveProperty('max_tokens', 8192);
+    expect(sent[1].body).toHaveProperty('max_tokens', 32768);
     expect(sent[1].body).not.toHaveProperty('max_completion_tokens');
   });
   it.each([
@@ -226,7 +226,7 @@ describe('参数兼容只在服务明确拒绝支持性时生效（不误判、�
     const { ai, sent } = client(bad(error), json(reply('好')));
     await expect(ai.generate(snap(base), messages)).rejects.toMatchObject({ code: 'rejected' });
     await ai.generate(snap(base), messages);
-    expect(sent[1].body).toHaveProperty('max_tokens', 8192);
+    expect(sent[1].body).toHaveProperty('max_tokens', 32768);
     expect(sent[1].body).not.toHaveProperty('max_completion_tokens');
   });
   it('④ 真正不支持 max_tokens：首次只发一次，只影响同一渠道同一模型的下一次请求', async () => {
@@ -239,10 +239,10 @@ describe('参数兼容只在服务明确拒绝支持性时生效（不误判、�
     await ai.generate(snap(base), messages);
     await ai.generate(snap(otherModel), messages);
     await ai.generate(snap(otherChannel), messages);
-    expect(sent[1].body).toMatchObject({ max_completion_tokens: 8192 });
+    expect(sent[1].body).toMatchObject({ max_completion_tokens: 32768 });
     expect(sent[1].body).not.toHaveProperty('max_tokens');
-    expect(sent[2].body).toHaveProperty('max_tokens', 8192);
-    expect(sent[3].body).toHaveProperty('max_tokens', 8192);
+    expect(sent[2].body).toHaveProperty('max_tokens', 32768);
+    expect(sent[3].body).toHaveProperty('max_tokens', 32768);
   });
   it('④ 真正不支持自定义 temperature：首次只发一次，只影响同一渠道同一模型', async () => {
     const { snap, base, otherModel, otherChannel } = routes(0.7);
@@ -264,6 +264,6 @@ describe('参数兼容只在服务明确拒绝支持性时生效（不误判、�
     await expect(ai.generate(snap(base), messages)).rejects.toMatchObject({ code: 'rejected' });
     await ai.generate(snap(base), messages);
     expect(sent[0].body).not.toHaveProperty('temperature');
-    expect(sent[1].body).toHaveProperty('max_tokens', 8192);
+    expect(sent[1].body).toHaveProperty('max_tokens', 32768);
   });
 });

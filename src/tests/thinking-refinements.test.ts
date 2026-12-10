@@ -27,13 +27,19 @@ function normal(protocol: Protocol) { return Response.json(protocol === 'openai'
 afterEach(() => { clearThinkingCapabilities(); requestInspections.clear(); vi.restoreAllMocks(); });
 
 describe('原输出上限字段与玩家预算', () => {
-  it('新渠道8K，旧档4K/8K/16K和自定义原样读写，无自动迁移', () => {
-    expect(newChannel().parameters.maxOutputTokens).toBe(8192);
+  it('新渠道和未设上限的渠道使用32K，已设值原样读写', () => {
+    expect(newChannel().parameters.maxOutputTokens).toBe(32768);
     const config = defaultAiConfig(), storage = store();
     config.channels = [4096, 8192, 16384, 32768, 1, 1000000].map((value) => ({ ...newChannel(), parameters: { maxOutputTokens: value } }));
     saveAiConfig(storage, config);
     expect(readAiConfig(storage).channels.map((channel) => channel.parameters.maxOutputTokens)).toEqual([4096, 8192, 16384, 32768, 1, 1000000]);
     const legacy = { ...newChannel(), parameters: {} }; config.channels = [legacy]; saveAiConfig(storage, config);
+    const stored = readAiConfig(storage).channels[0];
+    const vault = new CredentialVault(storage, storage);
+    vault.set(stored.id, 'refine-mock-secret');
+    const snapshot = channelSnapshot(stored, vault, 'fixture-model');
+    expect(JSON.parse(wireRequest(snapshot, messages, false).init.body)).toHaveProperty('max_completion_tokens', 32768);
+    expect(stored.parameters.maxOutputTokens).toBeUndefined();
     expect(readAiConfig(storage).channels[0].parameters.maxOutputTokens).toBeUndefined();
     for (const value of [0, -1, 1.1, 1000001, NaN]) expect(AiConfigSchema.safeParse({ ...config, channels: [{ ...legacy, parameters: { maxOutputTokens: value } }] }).success).toBe(false);
   });

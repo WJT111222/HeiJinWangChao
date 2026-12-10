@@ -157,7 +157,7 @@ describe('DeepSeek V4 Pro 官方 Variables', () => {
       const [url, init] = transport.mock.calls[0];
       expect(url).toBe('https://api.deepseek.com/chat/completions');
       expect(JSON.parse(String(init?.body))).toMatchObject({
-        model: 'deepseek-v4-pro', thinking: { type: 'disabled' }, stream, max_tokens: 8192,
+        model: 'deepseek-v4-pro', thinking: { type: 'disabled' }, stream, max_tokens: 32768,
       });
       expect(JSON.parse(String(init?.body))).not.toHaveProperty('response_format');
       expect(saved.variables?.result.commands).toEqual(result.commands);

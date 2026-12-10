@@ -77,7 +77,7 @@ describe('开局人生 → 正式文本Variables → World投影 → 原子提�
     expect(t.calls.map(call => call.stage)).toEqual(['story', 'variables', 'world']);
     const [story, variable, world] = t.fetcher.mock.calls;
     expect(variable[0]).toBe('https://api.deepseek.com/chat/completions');
-    expect(JSON.parse(String(variable[1]?.body))).toMatchObject({ thinking: { type: 'disabled' }, max_tokens: 8192 });
+    expect(JSON.parse(String(variable[1]?.body))).toMatchObject({ thinking: { type: 'disabled' }, max_tokens: 32768 });
     for (const request of [story, world]) expect(JSON.parse(String(request[1]?.body))).not.toHaveProperty('thinking');
   });
   it.each(openingLives)('$key: 不同人生经济起点、原有资金与预期收入不混同，后续正常交易', async life => {

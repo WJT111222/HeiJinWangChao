@@ -13,6 +13,7 @@ import { maxBackupEntries } from '../services/storage/backup';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { openSaveDatabase, saveDatabaseOpenMessage } from '../services/storage/saveDatabaseOpen';
 import type { SaveDatabaseOpenDiagnostic, SaveDatabaseUpgradeDiagnostic } from '../services/storage/saveDatabaseOpen';
+import type { StoragePersistence } from '../services/storage/storagePersistence';
 import { imageChange } from '../services/images/library';
 import { theaterChangeKey } from '../services/storage/theaters';
 import { readDocument, writeDocument } from '../services/local/documents';
@@ -104,7 +105,7 @@ function bootstrap() {
   }
   return { settings, form, hasDraft, selected, warning: warnings.join(' ') };
 }
-export function App() {
+export function App({ storagePersistence }: { storagePersistence?: Promise<StoragePersistence> } = {}) {
   const desktopUi = useDesktopFeedback();
   const notices = useNotices();
   const [initial] = useState(bootstrap);
@@ -112,6 +113,12 @@ export function App() {
   const [openRequest, setOpenRequest] = useState(0);
   const [databaseOpenError, setDatabaseOpenError] = useState<string>();
   const [databaseOpenDiagnostics, setDatabaseOpenDiagnostics] = useState<SaveDatabaseOpenDiagnostic[]>([]);
+  const [persistence, setPersistence] = useState<StoragePersistence>();
+  useEffect(() => {
+    let active = true;
+    void storagePersistence?.then(result => { if (active) setPersistence(result); });
+    return () => { active = false; };
+  }, [storagePersistence]);
   const [route, setRoute] = useState(window.location.hash);
   const gameRoute = route.startsWith('#game/');
   const shell = useGameViewport(gameRoute);
@@ -530,7 +537,7 @@ export function App() {
     ? <button className="mh-share" onClick={() => void shareFile(shareable.file)}>分享到…</button> : undefined;
   const active = readableSaves.find((save) => save.saveId === selected) ?? readableSaves[0];
   const storageOpenNotice = databaseOpenError && <SaveDatabaseOpenNotice message={databaseOpenError}
-    entries={databaseOpenDiagnostics} onRetry={retryDatabaseOpen}/>;
+    entries={databaseOpenDiagnostics} persistence={persistence} onRetry={retryDatabaseOpen}/>;
   const homeLoading = loading && !databaseOpenError;
   // 游戏中由原GameScreen提供唯一维护控制器；设置只是展示，不拥有任务生命周期。
   function requestSettingsClose(afterClose?:()=>void){
@@ -545,7 +552,8 @@ export function App() {
         ? mobileMenuToggle.current
         : document.querySelector<HTMLElement>('[data-settings-open]')}>
       <SettingsPanel settings={settings} onSave={saveSettings} onOpenPlayerInstructions={() => setPlayerInstructionsOpen(true)} repository={repository}
-        storageDiagnostics={databaseOpenDiagnostics.length > 0 && <SaveDatabaseOpenDiagnostics entries={databaseOpenDiagnostics}/>}
+        storageDiagnostics={(databaseOpenDiagnostics.length > 0 || persistence !== undefined) &&
+          <SaveDatabaseOpenDiagnostics entries={databaseOpenDiagnostics} persistence={persistence}/>}
         variableInstance={loaded?.instance} companion={loaded?.companionProfile}
         variableSaveId={gameRoute ? loaded?.state.saveId : undefined}
         currentPromptRevision={gameRoute && loaded ? JSON.stringify([loaded.instance, loaded.state.revision, loaded.draft?.draftRevision, loaded.state.npcManagementRevision]) : undefined}
@@ -706,6 +714,7 @@ export function App() {
         </HomeScreen>
       )}
       {saveReportOpen && <Dialog title="上报读档问题" small mobileVariant="sheet" onClose={() => setSaveReportOpen(false)}>
+        {persistence !== undefined && <SaveDatabaseOpenDiagnostics persistence={persistence}/>}
         <SuggestionFeedback initialCategory="problem" />
       </Dialog>}
       {!gameRoute && route !== '#create' && <input ref={importInput} type="file" accept=".json,application/json" hidden aria-label="选择备份文件"

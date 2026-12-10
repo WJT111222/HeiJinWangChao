@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { AiClient } from '../services/ai/client';
 import { AiError, manualRetryOnly } from '../services/ai/errors';
+import { readFailureDiagnostic } from '../services/ai/failureDiagnostic';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
 import type { AiStage } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
@@ -10,6 +11,7 @@ import { CredentialVault } from '../services/ai/credentials';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { DataError } from '../domain/common';
 import { SettingsSchema } from '../ui/settings/model';
+import { runtimeLogEvent } from '../ui/game/runtimeLog';
 import { TurnCoordinator } from '../workflows/turnCoordinator';
 import { VariableStage } from '../workflows/variableStage';
 import { reserveStageSession, withHeldStageLock } from '../workflows/stageGuard';
@@ -19,7 +21,7 @@ import {
 import { worldDraft, worldNarrative, worldResult, worldState } from './fixtures/world';
 import { variableReply } from './fixtures/variableReply';
 
-const stages: AiStage[] = ['story', 'variables', 'world'];
+const stages: AiStage[] = ['story', 'entities', 'variables', 'world'];
 function armed(max: 1 | 3 = 3) {
   const settings = defaultSettings();
   settings.runtime.failureAutoRetry = true;
@@ -213,6 +215,100 @@ describe('失败自动重试', () => {
     } finally {
       retryDelays.scale = 1;
       coordinator.dispose();
+    }
+  });
+
+  const filterFinish = () => Response.json({ choices: [{ message: { content: '' }, finish_reason: 'content_filter' }] });
+  const filterError = () => Response.json({ error: { code: 'content_filter', message: 'mock upstream filter' } });
+  it.each([
+    { name: '结束原因，扩展 3 次', response: filterFinish, extended: true, max: 3, posts: 2, code: 'content_filter' },
+    { name: 'HTTP 200 错误对象，扩展 3 次', response: filterError, extended: true, max: 3, posts: 2, code: 'rejected' },
+    { name: '结束原因，扩展 1 次', response: filterFinish, extended: true, max: 1, posts: 2, code: 'content_filter' },
+    { name: '结束原因，关闭扩展', response: filterFinish, extended: false, max: 3, posts: 1, code: 'content_filter' },
+  ] as const)('上游内容审核停止及提示（$name）', async ({ response, extended, max, posts, code }) => {
+    const repo = await SaveRepository.open('retry-content-filter', new IDBFactory());
+    const state = worldState();
+    await repo.create(state);
+    const draft = createTurnDraft(state.saveId, state.revision, 'turn-filter', 'opening', '');
+    await repo.saveDraft(draft, null);
+    const input = setup();
+    input.settings.runtime.failureAutoRetry = extended;
+    input.settings.runtime.maxAutoRetries = max;
+    const transport = vi.fn<typeof fetch>(async () => response());
+    const diagnostic = vi.fn();
+    const coordinator = new TurnCoordinator(repo, new AiClient(transport));
+    retryDelays.scale = 0;
+    try {
+      const result = coordinator.generate({ ...input, draft, onAttemptFailure: (_, failed) => diagnostic(readFailureDiagnostic(failed)) });
+      await expect(result).rejects.toMatchObject({ code });
+      expect(transport.mock.calls.map(([, init]) => [init?.method, model(init)])).toEqual(Array.from({ length: posts }, () => ['POST', 'story']));
+      const failure = await result.catch((error: unknown) => error);
+      expect(failure).toMatchObject({ message: expect.stringContaining('模型服务的内容审核拦截') });
+      expect(failure).toMatchObject({ message: expect.stringContaining('调整行动描述') });
+      expect(failure).toMatchObject({ message: expect.stringContaining('换用') });
+      expect(diagnostic).toHaveBeenLastCalledWith(expect.objectContaining({ retry: expect.objectContaining({
+        attempt: posts, max: 1, scheduled: false, stop: extended ? 'budget' : 'disabled',
+      }) }));
+      expect(await repo.load(state.saveId)).toEqual(state);
+      expect((await repo.loadDraft(state.saveId))?.story).toBeUndefined();
+    } finally {
+      retryDelays.scale = 1;
+      coordinator.dispose();
+      repo.close();
+    }
+  });
+
+  it.each([
+    ['entities', 'timeout', 1],
+    ['variables', 'timeout', 1],
+    ['entities', 'rejected', 2],
+    ['variables', 'rejected', 2],
+  ] as const)('%s 保留 %s 的内置提示及实际重试决定', async (stage, code, stagePosts) => {
+    const repo = await SaveRepository.open('retry-stage-advice', new IDBFactory());
+    const state = worldState();
+    await repo.create(state);
+    const action = '在街边吃饭。';
+    const draft = await repo.saveDraft(createTurnDraft(state.saveId, state.revision, 'turn-stage-advice', 'opening', action), null);
+    const input = setup();
+    input.settings.runtime.useEntityStage = stage === 'entities';
+    input.settings.runtime.timeoutSeconds = 1;
+    input.config.routes.entities = { mode: 'independent', channelId: input.config.channels[0].id, modelId: 'entities' };
+    const transport = vi.fn<typeof fetch>(async (_url, init) => {
+      if (model(init) === 'story') return wire('story');
+      if (code === 'rejected') return filterError();
+      return new Promise<Response>(() => undefined);
+    });
+    const coordinator = new TurnCoordinator(repo, new AiClient(transport));
+    const onAttemptFailure = vi.fn();
+    retryDelays.scale = 0;
+    try {
+      const result = coordinator.generate({ ...input, draft, onAttemptFailure });
+      await expect(result).rejects.toMatchObject({ code, details: { variableStep: 'request' } });
+      const error = await result.catch((failure: unknown) => failure);
+      const message = code === 'timeout' ? /请求超时.*可能是模型生成时间过长.*开启流式传输.*调大超时设置.*更换模型/u
+        : /模型服务的内容审核拦截.*调整行动描述.*换用/u;
+      expect(error).toMatchObject({ message: expect.stringMatching(message) });
+      const entry = runtimeLogEvent(1, stage, 'failed', error);
+      expect(entry).toMatchObject({ code, message: expect.stringMatching(message) });
+      if (code === 'timeout') expect(entry.message).toContain('服务商可能已受理或计费。本次不会自动中转或重发');
+      else expect(entry.message).not.toContain('mock upstream filter');
+      expect(readFailureDiagnostic(error)?.retry).toMatchObject({
+        attempt: stagePosts, max: code === 'timeout' ? 3 : 1, scheduled: false,
+        stop: code === 'timeout' ? 'not_retryable' : 'budget',
+      });
+      expect(onAttemptFailure).toHaveBeenCalledTimes(stagePosts);
+      expect(transport.mock.calls.map(([, init]) => [init?.method, model(init)])).toEqual([
+        ['POST', 'story'], ...Array.from({ length: stagePosts }, () => ['POST', stage]),
+      ]);
+      expect(await repo.load(state.saveId)).toEqual(state);
+      expect(await repo.loadDraft(state.saveId)).toMatchObject({
+        userInput: action, story: { narrative: worldNarrative }, stageStatus: { story: 'ready', [stage]: 'failed' },
+      });
+      expect((await repo.loadDraft(state.saveId))?.[stage]).toBeUndefined();
+    } finally {
+      retryDelays.scale = 1;
+      coordinator.dispose();
+      repo.close();
     }
   });
 

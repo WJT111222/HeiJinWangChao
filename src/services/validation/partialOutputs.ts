@@ -395,5 +395,5 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
       }
     }
   }
-  return entityStage ? { ...verified, result: dollVariableResult(state, result, 'entities') } : verified;
+  return entityStage ? { ...verified, result: dollVariableResult(state, result, 'entities', draft.useVariableStage ? null : undefined) } : verified;
 }

@@ -54,7 +54,7 @@ describe('原生 DeepSeek 协议（Chat Completions）', () => {
     expect(headers.has('x-api-key')).toBe(false);
     expect(headers.has('anthropic-version')).toBe(false);
     expect(body.messages).toEqual(messages);
-    expect(body).toMatchObject({ model: 'deepseek-flash', stream: false, max_tokens: 8192 });
+    expect(body).toMatchObject({ model: 'deepseek-flash', stream: false, max_tokens: 32768 });
     expect(body).not.toHaveProperty('max_completion_tokens');
     expect(JSON.stringify(body)).not.toContain('mock-secret-do-not-send');
     expect(payloadMessages(body, 'deepseek')).toEqual(messages);
@@ -151,7 +151,7 @@ it('DeepSeek 官方尾部内容块包含 usage，无需 include_usage，流式�
   expect(result).toMatchObject({ text: '正文', nativeReasoning: '核对上下文',
     usage: { inputTokens: 8, outputTokens: 4, totalTokens: 12, reasoningTokens: 2 } });
   expect(fetcher).toHaveBeenCalledTimes(1);
-  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({ stream: true, max_tokens: 8192 });
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({ stream: true, max_tokens: 32768 });
   expect(JSON.parse(String(wireRequest(a.snapshot(), messages, false).init.body))).not.toHaveProperty('stream_options');
 });
 
@@ -170,7 +170,7 @@ it('四阶段独立模型选择保存/重载后仍走 DeepSeek，旧三协议渠
     expect(snapshot).toMatchObject({ model: `authored-${stage}`, stage, channel: { protocol: 'deepseek' } });
     const sent = JSON.parse(String(wireRequest(snapshot, messages, false).init.body));
     expect(sent.model).toBe(`authored-${stage}`);
-    expect(sent.max_tokens).toBe(8192); expect(sent).not.toHaveProperty('max_completion_tokens');
+    expect(sent.max_tokens).toBe(32768); expect(sent).not.toHaveProperty('max_completion_tokens');
   }
 });
 
@@ -187,7 +187,7 @@ it('DeepSeek 不学习 OpenAI max_completion_tokens 或丢弃玩家温度，也�
   expect(fetcher).toHaveBeenCalledTimes(2);
   for (const call of fetcher.mock.calls) {
     const sent = JSON.parse(String(call[1]?.body));
-    expect(sent).toMatchObject({ max_tokens: 8192, temperature: 0.7 });
+    expect(sent).toMatchObject({ max_tokens: 32768, temperature: 0.7 });
     expect(sent).not.toHaveProperty('max_completion_tokens');
   }
 });

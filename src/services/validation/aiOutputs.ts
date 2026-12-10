@@ -83,7 +83,8 @@ export async function parseEntities(text: string, state: GameState, draft: TurnD
   const ast = parseVariableText(envelope.text);
   if (!ast.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands' });
   const result = await validateEntityStatements(ast.value, state, draft, envelope.contactedNpcIds);
-  return { ...dollVariableResult(state, result, 'entities'), ...cityPlanFor(state, envelope.text), contactedNpcIds: envelope.contactedNpcIds };
+  return { ...dollVariableResult(state, result, 'entities', draft.useVariableStage ? null : undefined),
+    ...cityPlanFor(state, envelope.text), contactedNpcIds: envelope.contactedNpcIds };
 }
 
 export async function validateEntityStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, contactedNpcIds: string[], declarations?: ReadonlySet<string>) {

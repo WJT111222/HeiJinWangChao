@@ -1,4 +1,4 @@
-import { effectiveDollDraft } from './systemFlow/dollCommands';
+import { dollVariableResult, effectiveDollDraft } from './systemFlow/dollCommands';
 import { EntityDependencyError, type EntityDependencyReason } from './entityDependencyError';
 import { participants } from './phoneChat';
 import { chatBase } from './phone';
@@ -7,7 +7,7 @@ import { eventInteractionCommands } from './events/interactions';
 import { validateSceneEventUpdate } from './events/scenePermission';
 import { structuredRefs } from './commandRefs';
 import { isMomentCommand } from './phoneMoments';
-import { maintainSceneTransition, SceneLocationError } from './sceneTransitions';
+import { maintainSceneTransition, sceneProtagonistLocation, SceneLocationError } from './sceneTransitions';
 import type { SkippedUpdate } from './updateSettlement';
 import { describeDomainUpdate } from './updateDetails';
 import { CommandDataError, DataError, requireData } from './common';
@@ -120,7 +120,10 @@ export function checkEntityCommands(state: GameState, draft: TurnDraft, declared
 
 export function projectStoredEntities(state: GameState, draft: TurnDraft) {
   const entities = effectiveDollDraft(state, draft).entities;
-  return entities ? checkEntityCommands(state, draft, entities.contactedNpcIds, entities.result.commands) : state;
+  if (!entities) return state;
+  // The Variables prompt sees the current scene. The saved Entities command is still available for settlement.
+  const result = dollVariableResult(state, entities.result, 'entities');
+  return checkEntityCommands(state, draft, entities.contactedNpcIds, result.commands);
 }
 
 // Persist only the rejected stable reference in the candidate's existing rejection list.
@@ -211,7 +214,9 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
   const removedIds = candidate ? rejectedEntityIds(candidate.result) : new Set<string>();
   const lostWorldActors = new Set<string>();
   if (!candidate) return { commands: [] as DomainCommand[], settlement: undefined, removedIds, lostWorldActors };
-  const { result, contactedNpcIds } = candidate;
+  const location = sceneProtagonistLocation(state, scene);
+  const result = dollVariableResult(state, candidate.result, 'entities', location);
+  const { contactedNpcIds } = candidate;
   const original = result.commands;
   const before = checkEntityCommands(state, draft, contactedNpcIds, original);
   assertEntityDependencies(removedIds, scene);
@@ -235,8 +240,6 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
     if (time && Date.parse(time) > Date.parse(clock))
       isolate(command, command.type === 'RecordPhoneMessage' ? 'at' : command.type === 'RecordNpcMemory' ? 'createdAtGameTime' : 'lastInteractionAt', 'time');
   }
-  const location = scene.reduce((id, command) =>
-    command.type === 'UpdateProtagonist' ? command.changes.locationId ?? id : id, state.protagonist.locationId);
   let commands: DomainCommand[];
   for (;;) {
     commands = original.filter(command => !skipped.has(command));

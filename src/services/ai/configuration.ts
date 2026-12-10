@@ -115,6 +115,7 @@ export const defaultUrls: Record<Protocol, string> = {
   anthropic: 'https://api.anthropic.com/v1',
   deepseek: 'https://api.deepseek.com',
 };
+export const defaultMaxOutputTokens = 32768;
 export function newChannel(protocol: Protocol = 'openai'): Channel {
   return {
     id: crypto.randomUUID(),
@@ -122,7 +123,7 @@ export function newChannel(protocol: Protocol = 'openai'): Channel {
     protocol,
     baseUrl: defaultUrls[protocol],
     defaultModel: '',
-    parameters: { maxOutputTokens: 8192 },
+    parameters: { maxOutputTokens: defaultMaxOutputTokens },
     compatibility: {
       temperature: true,
       maxOutputTokens: true,

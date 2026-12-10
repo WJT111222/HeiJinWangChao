@@ -101,7 +101,7 @@ describe('P6 原创资源与兼容历史', () => {
     const wire = wireRequest(snapshot, prompt.messages, true), body = JSON.parse(wire.init.body);
     expect(body.messages?.at(-1)?.role ?? body.contents?.at(-1)?.role).toBe('user');
     for (const parameter of ['thinking', 'reasoning_effort', 'disable_thinking', 'prefix']) expect(wire.init.body).not.toContain(`"${parameter}":`);
-    expect(a.channel.parameters.maxOutputTokens).toBe(8192);
+    expect(a.channel.parameters.maxOutputTokens).toBe(32768);
   });
   it('旧off/名单配置继续读取，Prefix不发送扩展也不重试，不关闭项目规划', async () => {
     const a = setup(); a.channel.compatibility.cotMode = 'off'; a.channel.compatibility.cotModels = ['old-id'];
@@ -263,6 +263,6 @@ describe('结构隔离、流式与事务', () => {
     const a = setup(), result = await new AiClient(async () => Response.json({ ...response('openai', output()),
       usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30, completion_tokens_details: { reasoning_tokens: 7 } } }))
       .generate(requestSnapshot(a.config, 'story', a.vault), [{ role: 'user', content: '生成' }]);
-    expect(result.usage).toEqual({ inputTokens: 10, outputTokens: 20, totalTokens: 30, reasoningTokens: 7 }); expect(a.channel.parameters.maxOutputTokens).toBe(8192);
+    expect(result.usage).toEqual({ inputTokens: 10, outputTokens: 20, totalTokens: 30, reasoningTokens: 7 }); expect(a.channel.parameters.maxOutputTokens).toBe(32768);
   });
 });
