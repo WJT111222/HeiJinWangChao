@@ -1337,8 +1337,8 @@ export function GameScreen({
           : desktopArchive === '我的势力' ? <FactionPanel view={view} links={{npc:id=>openArchive('NPC',id), organization:id=>openArchive('势力组织',id), event:id=>openArchive('世界事件',id)}} desktop />
           : <OrganizationPanel view={view} initialId={archiveTarget?.panel === '势力组织' ? archiveTarget.id : archiveSelection.current['势力组织']} links={{npc:id=>openArchive('NPC',id), organization:id=>openArchive('势力组织',id), event:id=>openArchive('世界事件',id)}} onSelect={id => { archiveSelection.current['势力组织'] = id; }} desktop />}
       </ArchivePanel>}
-      {theaterActive && <Dialog title="王朝小剧场" mobileVariant="sheet" sheetFull fitVisualViewport
-        nonmodal={!compactSidebars} className={compactSidebars ? 'mobile-archive theater-archive' : 'theater-archive'}
+      {theaterActive && <Dialog title="王朝小剧场" tone="paper" mobileVariant="sheet" sheetFull fitVisualViewport
+        className={compactSidebars ? 'mobile-archive theater-archive' : 'archive theater-archive'}
         seal="剧" eyebrow="WORLD · ARCHIVE"
         archiveHeading={compactSidebars ? undefined : { title: '王朝小剧场', seal: '剧', subtitle: '非正史创作', index: panelNames.length + 1, total: panelNames.length + 1 }}
         returnFocus={() => compactSidebars ? mobileReturnFocus('world') : document.querySelector<HTMLButtonElement>('[data-archive-panel="小剧场"]')}

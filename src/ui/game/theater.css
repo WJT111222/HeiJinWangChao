@@ -1,5 +1,5 @@
 /* 王朝小剧场：档案纸上的「戏单 / 剧本纸 / 书页」。颜色取宿主纸页变量，电脑与手机共用。 */
-.theater-archive .ar-body,
+.app-shell-game .city-night dialog.archive.theater-archive > .modal-body,
 .app-shell dialog.modal.mobile-sheet.mobile-archive.theater-archive > .modal-body {
   display: flex;
   flex: 1;
@@ -228,13 +228,22 @@
 }
 
 @media (min-width: 901px) {
-  .app-shell-game .city-night dialog.archive.theater-archive {
+  /* Keep the archive's bounds and paper surface when hosted in the native modal top layer. */
+  .app-shell-game .city-night dialog.archive.theater-archive[open] {
     margin: 0;
     padding: 0;
     width: auto;
     height: auto;
     max-width: none;
     max-height: none;
+    border-radius: 0;
+    background-color: var(--sheet-solid);
+  }
+  .app-shell-game .city-night dialog.archive.theater-archive > .ar-head { background: transparent; }
+  .app-shell-game .city-night dialog.archive.theater-archive > .modal-body { padding: 0 1.6rem; }
+  :root:not([data-appearance=day]) .app-shell-game .city-night dialog.archive.theater-archive::backdrop {
+    background: transparent;
+    backdrop-filter: none;
   }
 }
 @media (min-width: 901px) and (max-width: 1199px) {

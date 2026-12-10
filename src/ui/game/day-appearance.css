@@ -148,7 +148,7 @@
 :root[data-appearance=day] .app-shell-game dialog.modal:where(:not(.system-flow-dialog))::backdrop { background:#1f1b1780; backdrop-filter:blur(3px); }
 @media (min-width:901px) {
   /* 设置与世界资料是非模态面板：下面垫一层不拦截点击的墨色薄罩，两侧栏仍可点击切换。 */
-  :root[data-appearance=day] .app-shell-game .city-night:has(.archive[data-tone=paper])::after {
+  :root[data-appearance=day] .app-shell-game .city-night:has(.archive[data-tone=paper]:not(:modal))::after {
     content:''; position:fixed; inset:0; z-index:11; background:#1f1b176b; pointer-events:none;
   }
   :root[data-appearance=day] .app-shell-game .city-night .archive[data-tone=paper] {
