@@ -4,7 +4,7 @@ import { channelSnapshot, type RequestSnapshot } from '../services/ai/snapshot';
 import { CredentialVault } from '../services/ai/credentials';
 import { newChannel, type Channel } from '../services/ai/configuration';
 import { setRelayMode } from '../services/ai/corsRelay';
-import { manualRetryOnly } from '../services/ai/errors';
+import { manualRetryOnly, safeAiError } from '../services/ai/errors';
 import { transientStageError } from '../workflows/turnCoordinator';
 import { variableFailure } from '../services/validation/variableDiagnostics';
 
@@ -75,6 +75,9 @@ it.each(['story', 'entities', 'variables', 'world', 'memory'] as const)(
     const send = vi.fn<typeof fetch>().mockRejectedValueOnce(failed());
     const error = await new AiClient(send).generate(snapshot(stage), messages).catch(e => e);
     expect(error).toMatchObject({ code: 'network', details: { fieldPath: 'channel.delivery_unknown' } });
+    const safe = safeAiError(error);
+    expect(safe.message).toContain('网络请求失败，可能涉及网络连接、CORS 或 TLS');
+    expect(safe.message).toContain('服务商可能已受理或计费。本次不会自动中转或重发');
     expect(manualRetryOnly.has(error)).toBe(true);
     const url = base + '/chat/completions';
     expect(send.mock.calls.map((c) => String(c[0]))).toEqual([url]);
@@ -201,12 +204,20 @@ it.each(['cancelled', 'timeout'])('%s 与网络错误竞争时不补发', async 
     (_, init) =>
       new Promise((_, reject) => init!.signal!.addEventListener('abort', () => reject(failed()))),
   );
-  const done = expect(
-    new AiClient(send).generate(snapshot(), messages, { signal: controller.signal, timeoutSeconds: 1 }),
-  ).rejects.toMatchObject({ code });
+  const done = new AiClient(send)
+    .generate(snapshot(), messages, { signal: controller.signal, timeoutSeconds: 1 })
+    .catch(error => error);
   if (code === 'cancelled') controller.abort();
   else await vi.advanceTimersByTimeAsync(1000);
-  await done;
+  const error = await done;
+  expect(error).toMatchObject({ code });
+  if (code === 'timeout') {
+    expect(error).toMatchObject({ details: { fieldPath: 'channel.delivery_unknown' } });
+    const safe = safeAiError(error);
+    expect(safe.message).toContain('请求超时');
+    expect(safe.message).toContain('服务商可能已受理或计费。本次不会自动中转或重发');
+    expect(manualRetryOnly.has(error)).toBe(true);
+  }
   expect(send).toHaveBeenCalledTimes(1);
 });
 

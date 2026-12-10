@@ -33,6 +33,23 @@ async function changeScene(page: Page, values: { city?: string | null; place?: s
   await page.reload();await expect(page.getByTestId('story-reader')).toBeVisible();
 }
 
+async function persistLegacyCity(page: Page, turnId: string) {
+  return page.evaluate(async (turnId) => {
+    const path = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open();
+    try {
+      const state = await repo.load('save-a');
+      await repo.save(state.saveId, state.revision, turnId, []);
+      // Read the stored value without applying the legacy title inference again.
+      const { records } = await repo.exportRaw(state.saveId);
+      return records.saves[0].value.openingCityId;
+    } finally {
+      repo.close();
+    }
+  }, turnId);
+}
+
 test('UI-2：真实 React 双端截图、五视口对齐与 HTML 对照', async ({page},info)=>{
   test.skip(info.project.name!=='desktop'); test.setTimeout(90000);
   await mkdir(directory,{recursive:true}); await page.emulateMedia({reducedMotion:'reduce'});
@@ -92,6 +109,7 @@ test('UI-2：旧档身份一次恢复与未知身份的持久降级',async({page
   await changeScene(page,{legacy:true,title:'人物 · 上海'});
   await expect(page.locator('.city-night')).toHaveAttribute('data-city','sh');
   expect((await nightSealStored(page)).state.openingCityId).toBe('shanghai');
+  expect(await persistLegacyCity(page, 'persist-inferred-city')).toBe('shanghai');
   await changeScene(page,{title:'重命名 · 广州',place:'shanghai'});
   await expect(page.locator('.city-night')).toHaveAttribute('data-city','sh');
   await changeScene(page,{legacy:true,title:'未知起点'});
@@ -99,6 +117,7 @@ test('UI-2：旧档身份一次恢复与未知身份的持久降级',async({page
   expect((await nightSealStored(page)).state.openingCityId).toBeNull();
   await expect(page.locator('.atmo .skyline svg')).toHaveCount(0);
   await expect(page.locator('.plain-chapter')).toHaveCount(2);
+  expect(await persistLegacyCity(page, 'persist-unknown-city')).toBeNull();
   await changeScene(page,{title:'新的标题 · 重庆'});
   await expect(page.locator('.city-night')).toHaveAttribute('data-city','other');
 });

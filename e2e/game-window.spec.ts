@@ -251,8 +251,9 @@ test('缩短视口及模拟软键盘VisualViewport不遮住输入和发送', asy
 });
 
 test('设置、历史检索及创角长页仍可滚动，关闭资料保留阅读位置', async ({ page }) => {
-  await seed(page, 'history'); await page.setViewportSize({ width: 392, height: 640 });
-  const reader = page.getByTestId('story-reader'); await reader.evaluate((el) => { el.scrollTop = 220; });
+  await page.setViewportSize({ width: 392, height: 640 }); await seed(page, 'history');
+  const reader = page.getByTestId('story-reader');
+  expect(await reader.evaluate((el) => { el.scrollTop = 220; return el.scrollTop; })).toBe(220);
   await page.getByRole('button', { name: '设置', exact: true }).click(); const settings = page.getByRole('dialog', { name: '设置', exact: true });
   await settingsCategory(page, '正文与风格');
   const settingsBody = settings.locator('.modal-body');
@@ -261,7 +262,9 @@ test('设置、历史检索及创角长页仍可滚动，关闭资料保留阅�
   await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
   await page.mouse.wheel(0, 450);
   await expect.poll(() => settingsBody.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
-  await page.keyboard.press('Escape'); expect(await reader.evaluate((el) => el.scrollTop)).toBe(220);
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  expect(await reader.evaluate((el) => el.scrollTop)).toBe(220);
   await openWorldArchive(page); await page.getByRole('complementary', { name: '世界资料' }).getByRole('button', { name: /记忆/ }).click();
   const memory = page.getByRole('dialog', { name: '记忆', exact: true });
   await memory.getByLabel('搜索历史回合').fill('蓝色钥匙');
