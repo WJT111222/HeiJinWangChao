@@ -29,7 +29,7 @@ const NOT_GENERATION = new Set<AiErrorCode>([
 ]);
 /** 中转基础设施失败，以及渠道明确拒绝的模型/参数配置。 */
 const CHANNEL_STOP = new Set(['channel.relay', 'channel.relay_unavailable', 'channel.relay_delivery_unknown',
-  'channel.delivery_unknown', 'channel.parameter', 'channel.model']);
+  'channel.delivery_unknown', 'channel.http_delivery_unknown', 'channel.parameter', 'channel.model']);
 
 export interface RetryNotice {
   /** 即将开始的自动重试序号，从 1 起，不含首次请求。 */

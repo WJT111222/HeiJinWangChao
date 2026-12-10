@@ -1,4 +1,5 @@
 import { compatibleBase, credentialScope } from '../../services/ai/compatibleEndpoints';
+import { classifyAiAddress, isDirectOnlyAiAddress } from '../../services/ai/address';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   aiConfigKey, AiConfigSchema,
@@ -273,7 +274,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     if (saving || reloadReason) return;
     if (problems.length) { setNotice(problems[0], 'warn'); return; }
     const checked = AiConfigSchema.safeParse(config);
-    if (!checked.success) { setNotice('配置无效：请核对名称、HTTPS 地址、模型 ID 和生成参数；地址不能含密钥或查询参数。'); return; }
+    if (!checked.success) { setNotice('配置无效。请核对名称、服务地址、模型 ID 和生成参数。地址不能包含凭证、查询参数或片段。'); return; }
     const vault = start.vault;
     if (!vault) { setNotice('保存失败，请检查浏览器存储权限或空间后重试。'); return; }
     setNotice('', 'info');
@@ -475,7 +476,12 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     const chosen = preset ? presetById(preset) : undefined;
     const status = channelStatus(channel.id);
     const locked = Boolean(chosen?.official) && !urlEditing[channel.id];
-    const urlOk = validEndpoint(channel.baseUrl);
+    const address = classifyAiAddress(channel.baseUrl);
+    const urlOk = address !== undefined;
+    const localOnly = address === 'local';
+    const publicHttp = address === 'public-http';
+    const routeLocked = isDirectOnlyAiAddress(address);
+    const loopbackPreset = preset === 'local' && !routeLocked;
     const origin = globalThis.location;
     const canRouteThroughSite = urlOk && isOpenAiCompatible(channel.protocol) && origin && /^https?:$/.test(origin.protocol)
       && relayTarget(compatibleBase(channel.baseUrl) + '/chat/completions', origin.origin, 'POST');
@@ -495,10 +501,10 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
             <div className="ai-lbl">服务地址</div>
             <div className={`ai-field ${channel.baseUrl && !urlOk ? 'is-bad' : ''}`}>
               <input aria-label="服务地址" type="url" value={channel.baseUrl} readOnly={locked} spellCheck={false}
-                placeholder={preset === 'compat' ? 'https://…/v1' : chosen?.url} onChange={(event) => patchChannel(channel.id, { baseUrl: event.target.value.trim() })} />
+                placeholder={preset === 'compat' ? 'https://…/v1 或 http://…/v1' : chosen?.url} onChange={(event) => patchChannel(channel.id, { baseUrl: event.target.value.trim() })} />
             </div>
             {!channel.baseUrl ? <p className="ai-hint warn">请填写服务商文档中的基础地址，保留完整版本和产品路径。</p>
-              : !urlOk ? <p className="ai-hint err">地址需要以 https:// 开头（本机地址可以用 http://localhost），不能带「?」后面的参数。</p>
+              : !urlOk ? <p className="ai-hint err">服务地址需使用 HTTP 或 HTTPS，不能包含凭证、查询参数或片段。</p>
               : chosen?.official ? (locked ? <p className="ai-hint">官方地址已自动填写 · <button type="button" className="ai-link" onClick={() => setUrlEditing((current) => ({ ...current, [channel.id]: true }))}>需要改地址？</button></p>
                 : <p className="ai-hint">正在使用自定义地址。</p>)
               : preset === 'compat' ? <div className="ai-hint ai-format"><ThemedSelect label="接口格式" value={channel.protocol}
@@ -506,17 +512,17 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
                   onChange={(value) => { if (value !== channel.protocol) patchChannel(channel.id, { protocol: value as Protocol, defaultModel: '',
                     compatibility: { temperature: true, maxOutputTokens: true, jsonMode: false, cotMode: 'confirmation', cotModels: [] } }); }} />
                   <span>服务商说明里没提就保持「OpenAI 兼容」</span></div>
-              : <p className="ai-hint">本机运行的模型服务（如 Ollama、LM Studio）。</p>}
+              : <p className="ai-hint">{localOnly ? '局域网内运行的模型服务。' : publicHttp ? '正在使用自定义地址。' : '本机运行的模型服务（如 Ollama、LM Studio）。'}</p>}
           </div>
           <div>
             <div className="ai-lbl">API 密钥</div>
             <div className="ai-field">
               <input aria-label="API 密钥" type={showKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={draft.keys[channel.id] ?? ''}
-                placeholder={preset === 'local' ? '本地服务一般不校验，可填 ollama' : '粘贴密钥后自动获取模型'} onChange={(event) => { const value = event.target.value; update((next) => { next.keys[channel.id] = value.trim(); }); }} />
+                placeholder={loopbackPreset ? '本地服务一般不校验，可填 ollama' : '粘贴密钥后自动获取模型'} onChange={(event) => { const value = event.target.value; update((next) => { next.keys[channel.id] = value.trim(); }); }} />
               <button type="button" className="ai-show" onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button>
             </div>
             {preset === 'arkPlan' && <p className="ai-hint">请核对套餐允许的应用范围。通用游戏 API 调用请使用普通火山方舟及其密钥；套餐入口使用专属密钥。</p>}
-            {preset === 'local' && <p className="ai-hint">本地服务一般不需要真实密钥，填一个占位值（如 ollama）就能连接，它只会发给你本机的服务。</p>}
+            {loopbackPreset && <p className="ai-hint">本地服务一般不需要真实密钥，可以填一个占位值（如 ollama）。密钥会直接发给你填写的服务。</p>}
             <label className="ai-switch">
               <input type="checkbox" role="switch" checked={draft.remember[channel.id] ?? true}
                 onChange={(event) => { const checked = event.target.checked; update((next) => { next.remember[channel.id] = checked; }); }} />
@@ -525,13 +531,18 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
             <p className="ai-hint">{draft.remember[channel.id] ?? true ? '关闭浏览器后仍保留。公共电脑请关闭。' : '只在本次打开期间保留，关闭浏览器后需要重新填写。'}</p>
           </div>
         </div>
-        {(canRouteThroughSite || channel.generationRoute === 'relay') && <>
-          <label className="ai-switch">
-            <input type="checkbox" checked={channel.generationRoute === 'relay'}
+        {(routeLocked || canRouteThroughSite || channel.generationRoute === 'relay') && <>
+          <label className={`ai-switch${routeLocked ? ' is-locked' : ''}`}>
+            <input type="checkbox" checked={!routeLocked && channel.generationRoute === 'relay'} disabled={routeLocked} aria-describedby="ai-channel-relay-hint"
               onChange={event => patchChannel(channel.id, { generationRoute: event.target.checked ? 'relay' : undefined })} />
             <span className="ai-sw" aria-hidden="true" />通过本站中转发送生成请求
           </label>
-          <p className="ai-hint">本渠道的普通生成和测试回复将使用选定路线。使用本站中转需在「跨域与网络」允许中转，本站服务器会处理本次的请求和密钥。</p>
+          <p className="ai-hint" id="ai-channel-relay-hint">{localOnly
+            ? '本站服务器无法访问你的局域网，此地址由浏览器直连。首次连接时，Chrome 会询问是否允许访问本地网络，请选择「允许」。Firefox、Safari 可能仍会拦截。'
+            : publicHttp
+              ? '本站中转仅支持 HTTPS，此地址由浏览器直连。'
+              : '本渠道的普通生成和测试回复将使用选定路线。使用本站中转需在「跨域与网络」允许中转，本站服务器会处理本次的请求和密钥。'}</p>
+          {publicHttp && <p className="ai-hint">浏览器默认会拦截 https 网页对 http 地址的请求。如需使用，请在 Chrome 或 Edge 中点击地址栏左侧图标 → 网站设置 → 将「不安全内容」改为「允许」，然后刷新页面。http 连接不加密，存在泄露风险，请自行承担。</p>}
         </>}
         <div className={`ai-connect is-${status.tone}`} role="status">
           <span className="ai-dot" aria-hidden="true" />
@@ -603,7 +614,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
         {routingGroups.map(([group, rows]) => <section className="ai-uses" key={group}><h4>{group}</h4>{rows.map(stageRow)}</section>)}
         <h4>图片生成</h4><p>图片接口在 <button className="ai-link" onClick={() => navigate('images')}>文生图</button> 里配置。</p>
       </> : <>
-      {(!editing || desktop) && <p className="ai-lede">游戏优先直连你填写的服务，密钥保存在本机，不进存档。请求开始时会冻结渠道、模型、参数和密钥，改配置不影响正在进行的请求。</p>}
+      {(!editing || desktop) && <p className="ai-lede">游戏按渠道地址与中转设置选择连接方式。密钥保存在本机，不进存档。请求开始时会冻结渠道、模型、参数和密钥，改配置不影响正在进行的请求。</p>}
       <div className="ai-chan-wrap">
         {(desktop || !editing) && <section className="ai-chlist" aria-label="API 渠道列表">
           <h4>我的渠道{!desktop && ' · 点开编辑'}</h4>

@@ -136,12 +136,18 @@ describe('渠道、凭证与请求快照', () => {
     'not-a-url',
     'https://key@example.com/v1',
     'https://example.com/v1?key=mock',
-    'http://remote.example/v1',
-  ])('拒绝带凭证、查询参数或非本机明文地址 %s', (baseUrl) => {
+  ])('拒绝无效、带凭证或查询参数的地址 %s', (baseUrl) => {
     const a = configured();
     a.config.channels[0].baseUrl = baseUrl;
     expect(AiConfigSchema.safeParse(a.config).success).toBe(false);
     expect(() => requestSnapshot(a.config, 'story', a.vault)).toThrow();
+  });
+  it('公网 HTTP 请求快照将原中转设置归为浏览器直连', () => {
+    const a = configured();
+    a.config.channels[0].baseUrl = 'http://remote.example/v1';
+    a.config.channels[0].generationRoute = 'relay';
+    const snapshot = requestSnapshot(a.config, 'story', a.vault);
+    expect(snapshot.channel).toMatchObject({ baseUrl: 'http://remote.example/v1', generationRoute: 'direct' });
   });
 });
 describe('三种原生协议与响应规范化', () => {

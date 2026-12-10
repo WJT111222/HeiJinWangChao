@@ -1,3 +1,4 @@
+import { classifyAiAddress, isLoopbackAiHostname } from '../../services/ai/address';
 import { compatibleBases } from '../../services/ai/compatibleEndpoints';
 import { defaultUrls } from '../../services/ai/configuration';
 import type { Channel, Protocol } from '../../services/ai/configuration';
@@ -27,16 +28,11 @@ export function detectPreset(channel: Pick<Channel, 'protocol' | 'baseUrl'>): Pr
   // 以真实地址为准：只有地址就是官方地址时才算官方，DeepSeek 格式的中转地址按「OpenAI 兼容」显示。
   const official = presets.find((preset) => preset.official && preset.protocol === channel.protocol && trim(preset.url) === trim(channel.baseUrl));
   if (official) return official.id;
-  try {
-    const host = new URL(channel.baseUrl).hostname;
-    if (['localhost', '127.0.0.1', '[::1]'].includes(host)) return 'local';
-  } catch { /* 无效地址按 OpenAI 兼容显示，保存时再提示。 */ }
+  const address = classifyAiAddress(channel.baseUrl);
+  if (address === 'loopback' || (address === 'local' && channel.protocol === 'openai') ||
+      (address === 'https' && isLoopbackAiHostname(new URL(channel.baseUrl).hostname))) return 'local';
   return 'compat';
 }
 export function validEndpoint(value: string) {
-  try {
-    const url = new URL(value);
-    return !url.username && !url.password && !url.search && !url.hash
-      && (url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)));
-  } catch { return false; }
+  return classifyAiAddress(value) !== undefined;
 }

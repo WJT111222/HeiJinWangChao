@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { IdSchema } from '../../domain/common';
 import { readDocument, writeDocument } from '../local/documents';
+import { classifyAiAddress, isDirectOnlyAiAddress } from './address';
 
 export const aiConfigKey = 'heijin.ai.v1';
 export const ProtocolSchema = z.enum(['openai', 'gemini', 'anthropic', 'deepseek']);
@@ -25,22 +26,7 @@ export const modelIdSchema = z
   .refine((value) => value === value.trim() && !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(value), '模型 ID 不能包含控制字符或首尾空白');
 const endpointSchema = z
   .string()
-  .url()
-  .refine((value) => {
-    try {
-      const url = new URL(value);
-      return (
-        !url.username &&
-        !url.password &&
-        !url.search &&
-        !url.hash &&
-        (url.protocol === 'https:' ||
-          (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
-      );
-    } catch {
-      return false;
-    }
-  }, '服务地址须为 HTTPS（本机可 HTTP），不能含凭证、查询参数或片段');
+  .refine((value) => classifyAiAddress(value) !== undefined, '服务地址须为 HTTP 或 HTTPS，不能含凭证、查询参数或片段');
 export const ChannelSchema = z.strictObject({
   id: IdSchema,
   name: z.string().trim().min(1).max(100),
@@ -59,7 +45,9 @@ export const ChannelSchema = z.strictObject({
     cotMode: z.enum(['off', 'confirmation', 'prefix']),
     cotModels: z.array(modelIdSchema),
   }),
-});
+}).transform(channel => isDirectOnlyAiAddress(classifyAiAddress(channel.baseUrl))
+  ? { ...channel, generationRoute: 'direct' as const }
+  : channel);
 export type Channel = z.infer<typeof ChannelSchema>;
 const direct = z.strictObject({
   channelId: z.string(),
