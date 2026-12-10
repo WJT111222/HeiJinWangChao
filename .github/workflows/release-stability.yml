@@ -16,7 +16,7 @@ concurrency:
 jobs:
   critical-gameplay:
     name: 关键回合 Chromium（${{ matrix.project }}）
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -44,7 +44,7 @@ jobs:
           if-no-files-found: ignore
   prompts:
     name: Prompt 专项与补丁空白检查
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
