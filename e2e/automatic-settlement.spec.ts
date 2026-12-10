@@ -881,7 +881,10 @@ test('换回合和撤回只读取对应诊断，不写入后续模型请求', as
   });
   const committed = await stored(page);
   const inspection = await storedInspection(page);
-  expect(inspection.turns[0].rows.find(group => group.stage === 'world').rows[0].detail.target.name).toBe('仅供诊断的内部事件');
+  expect(inspection.turns[0].rows).toMatchObject([
+    { stage: 'entities', rows: [{ detail: { target: { name: '同事', internal: true } } }] },
+    { stage: 'world', rows: [{ detail: { target: { name: '仅供诊断的内部事件', internal: true } } }] },
+  ]);
   const requests = watchMockDispatch(page);
   const server = await mock(page);
   await openPreparedGame(page);
