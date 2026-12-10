@@ -1,7 +1,10 @@
 export type AiAddressKind = 'https' | 'loopback' | 'local' | 'public-http';
 
 export function isLoopbackAiHostname(hostname: string): boolean {
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+  // Match the browser's potentially trustworthy loopback hosts: 127.0.0.0/8, ::1 and *.localhost.
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]'
+    || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
 }
 
 function localHostname(hostname: string): boolean {

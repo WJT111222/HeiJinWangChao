@@ -8,6 +8,10 @@ it.each([
   ['https://192.168.10.4:18080/v1', 'https'],
   ['http://localhost:11434/v1', 'loopback'],
   ['http://127.0.0.1', 'loopback'],
+  ['http://127.0.0.2:8080/v1', 'loopback'],
+  ['http://127.255.255.254', 'loopback'],
+  ['http://test.localhost:3000/v1', 'loopback'],
+  ['http://Models.LocalHost.', 'loopback'],
   ['http://[0:0:0:0:0:0:0:1]:8080/v1', 'loopback'],
   ['http://10.255.0.1', 'local'],
   ['http://172.16.0.1', 'local'],
@@ -24,6 +28,8 @@ it.each([
   ['http://[fec0::1]', 'public-http'],
   ['http://198.51.100.22:3870/v1', 'public-http'],
   ['http://models.local.example.test/v1', 'public-http'],
+  ['http://128.0.0.1', 'public-http'],
+  ['http://localhost.example.test/v1', 'public-http'],
 ] as const)('identifies %s as %s in both validation paths', (url, kind) => {
   expect(classifyAiAddress(url)).toBe(kind);
   expect(validEndpoint(url)).toBe(true);
