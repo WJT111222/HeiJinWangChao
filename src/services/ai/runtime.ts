@@ -1,3 +1,4 @@
+import { plainUpdate } from '../../domain/updateInspection';
 import { modelJsonOptions } from './modelJsonOptions';
 import { invalidCandidateEnvelope, recoverCandidateEnvelope } from '../validation/candidateEnvelopeRecovery';
 import { isOracleId } from '../../presets/meowssiah/versions';
@@ -308,7 +309,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   if (continuation) received = append('', merged(received), responseLimits.text);
   stageResponses.update(responseId, { text: received, nativeReasoning: publicReasoning, diagnostics, truncated, ...display(), status: 'received' }, secrets);
   const responseText = formalText ?? merged(response.text);
-  const jsonRepair = modelJsonOptions(response, () => { diagnostics = { ...diagnostics, jsonRepaired: true }; });
+  const jsonRepair = { ...modelJsonOptions(response, () => { diagnostics = { ...diagnostics, jsonRepaired: true }; }), secrets };
   const { finishReason, terminalEvidence, readerEof, readError } = readFailureDiagnostic(response) ?? {};
   const eofWithoutFinish = !finishReason && (terminalEvidence === 'eof' || (!terminalEvidence && readerEof));
   const incomplete = response.outputLimited || ['length', 'output_limit', 'max_tokens', 'content_filter'].includes(finishReason ?? '') || readError || eofWithoutFinish;
@@ -372,13 +373,15 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   // intentional no-op. Fully delimited batches and accepted partial writes still
   // use the established settlement rules.
   if (captured.stage !== 'story' && candidateEnvelope?.commandBoundaryInferred && 'settlement' in result
-    && result.settlement?.accepted === 0 && result.settlement.skipped.length)
+    && result.settlement?.accepted === 0 && result.settlement.skipped.some(row => !row.detail?.normalization))
     throw invalidCandidateEnvelope(captured.stage, responseText);
   const nearby = nearbyDiagnostics.get(result);
   if (nearby) diagnostics = { ...diagnostics, nearbyEvents: nearby };
   const notes = envelope ? [...storyNotes, ...envelope.notes] : scene?.notes ?? worldNormalizationNotes.get(result);
   stageResponses.update(responseId, {
-    status: 'validated', normalized: JSON.stringify(result, null, 2),
+    status: 'validated', normalized: JSON.stringify('settlement' in result && result.settlement
+      ? { ...result, settlement: { ...result.settlement, skipped: result.settlement.skipped.map(plainUpdate) } }
+      : result, null, 2),
     ...(notes ? { notes } : {}),
     diagnostics: envelope?.formatting ? { ...diagnostics, storyFormatting: envelope.formatting } : diagnostics,
   }, secrets);

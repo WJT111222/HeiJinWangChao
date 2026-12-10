@@ -50,7 +50,18 @@ export const SnapshotSchema = z.strictObject({
   input: z.string().max(100000), stateJSON: z.string(), phonePending:ChatPending.optional(), momentPending:MomentPending.optional(),
 });
 export function newSaveControl(saveId: string): SaveControl {
-  return { saveId, epoch: `epoch-${crypto.randomUUID()}`, records: [], input: '', memoryPaused: false };
+  return { saveId, epoch: `epoch-owner-${crypto.randomUUID()}-${crypto.randomUUID()}`, records: [], input: '', memoryPaused: false };
+}
+
+// New epochs carry a stable local ownership prefix without extending the strict
+// save-control shape. Memory still observes a fresh opaque epoch after each rotation.
+export function inspectionEpochOwner(epoch: string): string | undefined {
+  return /^epoch-owner-([0-9a-f-]{36})-[0-9a-f-]{36}$/u.exec(epoch)?.[1];
+}
+
+export function advanceSaveEpoch(control: SaveControl) {
+  const owner = inspectionEpochOwner(control.epoch);
+  control.epoch = `${owner ? `epoch-owner-${owner}-` : 'epoch-'}${crypto.randomUUID()}`;
 }
 export async function readControl(tx: IDBTransaction, saveId: string): Promise<SaveControl | undefined> {
   const raw: unknown = await request(tx.objectStore('saveControls').get(saveId));
@@ -135,7 +146,7 @@ export async function restoreSnapshot(tx: IDBTransaction, state: GameState, cont
   await request(tx.objectStore('turnUndo').delete([state.saveId, head!.turnId]));
   control.records.pop();
   delete control.storyOrigin;
-  control.epoch = `epoch-${crypto.randomUUID()}`;
+  advanceSaveEpoch(control);
   control.memoryPaused = true;
   control.input = record.input;
   delete control.notice;

@@ -1,3 +1,4 @@
+import { inspectionTransaction, readWorkflowInspection, restoreTurnInspection, workflowInspectionStore } from '../updateInspection';
 import { assertSaveBindings } from '../../../domain/playMode';
 import { mergeMomentActions } from '../../../domain/momentActions';
 import { oracleStore } from '../oracleNotes';
@@ -21,7 +22,7 @@ import { maxHistoryBytes, PayloadSchema } from './codec';
 import type { HistoryPayload } from './codec';
 import { utf8ByteLength } from '../backup';
 
-const stores = [...timelineStores, oracleStore, ...historyStores];
+const stores = [...timelineStores, workflowInspectionStore, oracleStore, ...historyStores];
 const nameSchema = z.string().trim().min(1).max(100);
 export type HistorySelection = { kind: 'automatic' | 'manual'; id: string };
 declare const historyBrand: unique symbol;
@@ -214,7 +215,7 @@ export class HistoryRepository {
     try {
       const result = await withBrowserLock(saveId, async () => {
         const restored = await decode(selected, selection, saveId, birthdayAnchor); settled(restored);
-        return transaction(this.database, stores, 'readwrite', async tx => {
+        return inspectionTransaction(this.database, stores, 'readwrite', async tx => {
           session.check();
           const observed = await current(tx, saveId);
           requireData(same(observed, expected), 'HISTORY_CONFLICT', '正式存档、草稿或时间线已改变，请重新预览；本次没有覆盖，也没有请求模型');
@@ -228,6 +229,9 @@ export class HistoryRepository {
           const draft = TurnDraftSchema.parse({ ...(moments.length ? { momentPending: moments } : {}), ...(pending.length ? { phonePending:pending,phoneFreeze:freezeChat(pending) } : {}), ...createTurnDraft(saveId, nextState.revision, `turn-${crypto.randomUUID()}`, 'regular', userInput,
             useVariableStage, useWorldStage, useEntityStage), draftRevision: (oldDraft?.draftRevision ?? 0) + 1 });
           validatePendingChat(nextState, draft);
+          const inspection = await readWorkflowInspection(tx, saveId);
+          const currentTurns = new Map(state.journal.map(turn => [turn.turnId, turn]));
+          const sharedTurns = new Set(nextState.journal.filter(turn => same(turn, currentTurns.get(turn.turnId))).map(turn => turn.turnId));
           const control = { ...newSaveControl(saveId), instanceId: `instance-${crypto.randomUUID()}` };
           // Intentional new timeline root: no old automatic point or commit receipt survives.
           await request(tx.objectStore(oracleStore).delete(saveId));
@@ -237,6 +241,7 @@ export class HistoryRepository {
           await request(tx.objectStore('saves').put(nextState));
           await request(tx.objectStore('drafts').put(draft));
           await writeControl(tx, control);
+          await restoreTurnInspection(tx, nextState, { turns: inspection.turns.filter(turn => sharedTurns.has(turn.turnId)) });
           return { state: nextState, draft, instance: control.instanceId, replayed: false };
         });
       }, { required: true });

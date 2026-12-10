@@ -1056,8 +1056,14 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
         },
         "settlement": {
           "deferred": 1,
-          "entities": undefined,
-          "variables": undefined,
+          "entities": {
+            "accepted": 0,
+            "skipped": [],
+          },
+          "variables": {
+            "accepted": 2,
+            "skipped": [],
+          },
           "world": {
             "accepted": 3,
             "skipped": [

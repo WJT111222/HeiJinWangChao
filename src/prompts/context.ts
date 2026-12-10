@@ -251,8 +251,15 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     const variablePending = Boolean(draft?.useVariableStage && draft.variables?.validation !== 'validated');
     const scene = variablePending ? undefined : draft!.variables;
     // World reads the projected world effects (money, items, etc.) but not the protagonist's private system commands.
-    const worldVariables = scene && state.system ? {
-      ...scene, result: { ...scene.result, commands: scene.result.commands.filter(c => !isSystemCommandType(c.type)) },
+    const report = scene?.result.settlement;
+    const worldVariables = scene && (state.system || report?.skipped.some(update => update.detail)) ? {
+      ...scene, result: { ...scene.result,
+        ...(state.system ? { commands: scene.result.commands.filter(c => !isSystemCommandType(c.type)) } : {}),
+        ...(report ? { settlement: {
+          ...report, skipped: report.skipped.map(({ group, groupIndex, commandIndex, category, field, reason }) =>
+            ({ group, groupIndex, commandIndex, category, ...(field ? { field } : {}), reason })),
+        } } : {}),
+      },
     } : scene;
     let projection: ReturnType<typeof projectTurnCandidates> | undefined;
     if (!variablePending || original.openingTimePending) {

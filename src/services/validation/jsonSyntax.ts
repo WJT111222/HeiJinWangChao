@@ -1,4 +1,5 @@
 export interface JsonRepairOptions {
+  secrets?: readonly string[];
   finishReason?: string;
   outputLimited?: boolean;
   onRepaired?: () => void;

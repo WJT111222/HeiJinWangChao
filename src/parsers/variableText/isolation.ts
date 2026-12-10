@@ -1,9 +1,9 @@
 import { extractCommandBlock, parseVariableText, variableTextLimits } from './index';
 import { failure, positionAt } from './common';
-import type { ParsedVariableCommand, ParseResult } from './common';
+import type { ParsedVariableCommand, ParseErrorCode, ParseResult } from './common';
 import type { CommandValueReader } from './value';
 
-export interface VariableStatement { text: string; ast?: ParsedVariableCommand }
+export interface VariableStatement { text: string; ast?: ParsedVariableCommand; parseError?: ParseErrorCode }
 
 /** Split only at top-level physical line boundaries; never recover an ambiguous tail. */
 export function variableStatements(text: string, readValue?: CommandValueReader): ParseResult<VariableStatement[]> {
@@ -27,7 +27,7 @@ export function variableStatements(text: string, readValue?: CommandValueReader)
         end: positionAt(text, base + ast.source.end.offset),
       };
     }
-    statements.push({ text: statement, ast });
+    statements.push({ text: statement, ast, ...(!parsed.ok ? { parseError: parsed.error.code } : {}) });
   }
   const locateValue = /[ \t]*(?:set|add|push)[ \t]+[^=\r\n]+=/iy;
   for (let i = 0; i < body.length; i++) {

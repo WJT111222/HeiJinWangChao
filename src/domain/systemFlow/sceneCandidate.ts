@@ -2,6 +2,7 @@ import type { GameState } from '../state';
 import type { TurnDraft } from '../drafts';
 import { effectiveTurnClock } from '../timePreflight';
 import type { SkippedUpdate } from '../updateSettlement';
+import { describeDomainUpdate } from '../updateDetails';
 import { systemFlags, systemTaskDeadlinePassed } from './rules';
 
 /** Revalidate stored system operations against the same clock and shelf as new candidates.
@@ -41,7 +42,9 @@ export function effectiveSystemSceneDraft(state: GameState, draft: TurnDraft): T
     const source = /^text-v1:s\d+:c(\d+)$/.exec(command.commandId);
     let original = source ? Number(source[1]) - 1 : index;
     for (const prior of previous) if (prior.commandIndex <= original) original++;
-    skipped.push({ commandIndex: original, groupIndex: original, group: 'variables', category: 'state', reason });
+    skipped.push({ commandIndex: original, groupIndex: original, group: 'variables', category: 'state', reason,
+      detail: { ...describeDomainUpdate(state, command, command.type),
+        ...(reason === 'system_task_deadline' ? { fields: ['deadline'], path: 'task.deadline' } : {}) } });
     return false;
   });
   if (skipped.length === previous.length) return draft;

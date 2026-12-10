@@ -329,8 +329,11 @@ test('场景冲突隔离；合法离场可主动更新未结算候选', async ({
   const rejected = await stored(page);
   expect(rejected.draft.stageStatus.variables).toBe('ready');
   await openWorkflowStage(page,'entities');
-  await page.getByRole('tab',{name:'校验结果',exact:true}).click();
-  await expect(page.getByRole('tabpanel',{name:'校验结果'})).toContainText('locationId');
+  await page.getByRole('tab',{name:/^未通过/u}).click();
+  const rejectionPanel = page.getByRole('tabpanel',{name:/^未通过/u});
+  await expect(rejectionPanel).toContainText('地点');
+  await rejectionPanel.getByText('技术详情',{exact:true}).click();
+  await expect(rejectionPanel).toContainText('locationId');
   expect(rejected.draft.story.narrative).toBe(text);
   expect(rejected.formal).toBe(before);
   follow = false;

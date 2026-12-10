@@ -93,7 +93,7 @@ test('长响应、私有候选与规划：主动展开、凭证脱敏、全文�
  const wf=await workflow(page),candidate=await openStageCandidates(page,'variables');await expect(candidate).not.toContainText('原文终点');await expect(candidate.getByLabel('完整变量候选',{exact:true})).toHaveCount(0);
  await candidate.getByRole('button',{name:'主动查看完整变量候选',exact:true}).click();await expect(candidate.getByLabel('完整变量候选',{exact:true})).toBeVisible();await expect(candidate).not.toContainText('原文终点');
  const raw=await openStageRaw(page,'variables');await expect(raw).toContainText('原文终点');await expect(raw).not.toContainText('fictional-mobile-test-value');await expect(raw).not.toContainText('独立规范化终点');await raw.getByLabel('主角与现场模型完整原文',{exact:true}).evaluate(e=>{e.scrollTop=e.scrollHeight;});await page.screenshot({path:`${dir}/react-long-response-375.png`});await fit(page);
- await wf.getByRole('tab',{name:'校验结果',exact:true}).click();await expect(wf.getByLabel('主角与现场规范化结果',{exact:true})).toHaveText('{"normalized":"独立规范化终点"}');await expect(wf).not.toContainText('原文终点');
+ await wf.getByRole('tab',{name:/^未通过/u}).click();await expect(wf.getByRole('tabpanel')).toBeVisible();await expect(wf).not.toContainText('独立规范化终点');await expect(wf).not.toContainText('原文终点');
  await openWorkflowDiagnostics(page);await wf.getByRole('button',{name:'重试与变更详情',exact:true}).click();const diag=page.getByRole('dialog',{name:'重试与变更详情'});await expect(diag).not.toContainText('主动规划终点');await diag.getByRole('tab',{name:'模型原文',exact:true}).click();await expect(diag).not.toContainText('主动规划终点');await diag.locator('.stage-responses>summary').click();await diag.locator('.stage-responses>details').filter({hasText:'正文模型原文'}).locator('summary').first().click();await expect(diag).toContainText('主动规划终点');await page.screenshot({path:`${dir}/react-planning-375.png`});expect(await nightSealStored(page)).toEqual(before);await page.reload();await workflow(page);await openWorkflowDiagnostics(page);await page.getByRole('button',{name:'重试与变更详情',exact:true}).click();await diag.getByRole('tab',{name:'模型原文',exact:true}).click();await diag.locator('.stage-responses>summary').click();await expect(diag).not.toContainText('原文终点');await page.keyboard.press('Escape');await expect(diag).toHaveCount(0);await expect(wf).toBeVisible();const refreshedRaw=await openStageRaw(page,'variables');await expect(refreshedRaw).not.toContainText('原文终点');await expect(refreshedRaw).toContainText('本页面没有可恢复的模型原文');expect(calls).toBe(0);expect(await nightSealStored(page)).toEqual(before);
 });
 
@@ -138,5 +138,5 @@ test('真实触屏横滑：诊断横滑与阶段页签不误关闭，世界版�
  await stageTabs.scrollIntoViewIfNeeded();
  await expect(stageTabs).toBeInViewport();
  await swipe(stageTabs,await stageTabs.evaluate(e=>e.scrollWidth>e.clientWidth));
- await expect(stageTabs.getByRole('tab',{name:'校验结果',exact:true})).toBeInViewport();await expect(wf).toBeVisible();expect(await nightSealStored(page)).toEqual(before);await fit(page);await cdp.detach();
+ await expect(stageTabs.getByRole('tab',{name:'模型原文',exact:true})).toBeInViewport();await expect(wf).toBeVisible();expect(await nightSealStored(page)).toEqual(before);await fit(page);await cdp.detach();
 });

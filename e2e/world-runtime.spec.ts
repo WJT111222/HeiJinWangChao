@@ -1,4 +1,4 @@
-import { openGameTools, openWorkflowStage, openCandidateRaw, openStageCandidates, closeStageCandidates } from './helpers/gameLayout';
+import { openGameTools, openWorkflowStage, openStageTab, openCandidateRaw, openStageCandidates, closeStageCandidates } from './helpers/gameLayout';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { schoolEvidence, schoolTask, syntheticSchoolBatch } from '../src/tests/fixtures/worldChineseFact';
@@ -129,6 +129,12 @@ test('真实迎检准备文本：隔离无效行动者，保留同批事件，�
   })] });
   expect(failed.draft.story).toEqual(initial.draft.story);
   expect(failed.draft.variables).toEqual(initial.draft.variables);
+  await openStageTab(page, 'world', '未通过');
+  const rejected = page.getByRole('tabpanel', { name:/^未通过/u });
+  await expect(rejected.locator('.wf-rejected-updates > li')).toHaveCount(1);
+  await expect(rejected).toContainText(schoolTask().task.goal);
+  await rejected.getByText('技术详情', { exact:true }).click();
+  await expect(rejected).toContainText('actorRef');
   expect(calls).toBe(1);
   valid = true;
   await openWorkflowStage(page, 'world'); await page.getByRole('button', { name: '重新生成世界候选', exact: true }).click();
@@ -140,6 +146,9 @@ test('真实迎检准备文本：隔离无效行动者，保留同批事件，�
   expect(saved.draft.world.result.eventCommands).toHaveLength(2);
   expect(calls).toBe(2);
   await page.reload(); await openGameTools(page); await ready(page);
+  await openStageTab(page, 'world', '未通过');
+  await expect(rejected).toContainText('本阶段没有未通过的更新');
+  await expect(rejected.locator('.wf-rejected-updates > li')).toHaveCount(0);
   expect((await stored(page)).formal).toBe(before);
   expect(calls).toBe(2);
 });

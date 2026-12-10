@@ -188,7 +188,7 @@ test('多个旧失败按阶段顺序定位，诊断里的四阶段原文顺序�
     await details.getByRole('button', { name: '重试与变更详情', exact: true }).click();
     const diagnostics = page.getByRole('dialog', { name: '重试与变更详情', exact: true });
     await diagnostics.getByRole('tab', { name: '模型原文', exact: true }).click();
-    await diagnostics.getByText('查看四阶段模型完整原文与执行结果', { exact: true }).click();
+    await diagnostics.getByText('查看四阶段模型完整原文', { exact: true }).click();
     await expect(diagnostics.locator('.stage-responses > details > summary')).toHaveText([
       '正文模型原文', '人物与实体模型原文', '主角与现场模型原文', '场外与网络模型原文', '记忆总结模型原文',
     ]);

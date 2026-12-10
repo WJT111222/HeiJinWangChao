@@ -9,10 +9,11 @@ import type { GameState } from '../../domain/state';
  * - UpdateOrganization：去掉 Variables 本轮 UpdateOrganization 改过、或 CreateOrganization 新建时已有的字段；
  * - UpdateNpc（人物在场时）：去掉 Variables 本轮 UpdateNpc 改过的字段；
  * - RecordOrgRelation：Variables 本轮已记录该组织关系或新建该组织时，整条忽略。
- * 剔除后没有剩余内容的命令整条忽略。处理说明只进入本页诊断（模型原文页），不写存档。
+ * 剔除后没有剩余内容的命令整条忽略。结构化索引供未通过页面使用，处理说明仍保留在原文诊断。
  * 剔除后的结果会原样保存；提交时的重验不会再遇到冲突，结果稳定。
  */
 export const worldNormalizationNotes = new WeakMap<object, readonly string[]>();
+export const worldDiscardedWrites = new WeakMap<object, readonly { index: number; fields: string[]; partial: boolean }[]>();
 
 type WorldResult = z.infer<typeof WorldResultSchema>;
 /** World 无权写入的人物字段（身份、关系、互动、重新入场）。这些字段不剔除，留给权限校验直接拒绝，避免冲突处理掩盖越权。 */
@@ -50,6 +51,7 @@ export function stripVariableSceneWrites(result: WorldResult, state: GameState, 
     if (c.type === 'UpdateNpc') remember(npcWrites, c.npcId, Object.entries(c.changes));
   }
   const notes: string[] = [];
+  const discarded: { index: number; fields: string[]; partial: boolean }[] = [];
   const strip = (changes: Record<string, unknown>, written: Map<string, unknown> | undefined, forbidden: (key: string, value: unknown) => boolean = () => false) => {
     const same: string[] = [], changed: string[] = [];
     for (const key of Object.keys(changes)) {
@@ -59,13 +61,14 @@ export function stripVariableSceneWrites(result: WorldResult, state: GameState, 
     }
     return { same, changed };
   };
-  const keep = (command: WorldResult['worldCommands'][number]) => {
+  const keep = (command: WorldResult['worldCommands'][number], index: number) => {
     if (command.type === 'UpdateOrganization') {
       const { same, changed } = strip(command.changes as Record<string, unknown>, orgWrites.get(command.organizationId));
       if (!same.length && !changed.length) return true;
       if (command.financialBasis && !moneyFields.some((key) => Object.hasOwn(command.changes, key))) delete command.financialBasis;
       const dropped = Object.keys(command.changes).length === 0;
       notes.push(describe('UpdateOrganization', command.organizationId, same, changed, dropped));
+      if (changed.length) discarded.push({ index, fields: changed, partial: !dropped });
       return !dropped;
     }
     if (command.type === 'UpdateNpc' && state.npc[command.npcId]?.onScene) {
@@ -73,15 +76,18 @@ export function stripVariableSceneWrites(result: WorldResult, state: GameState, 
       if (!same.length && !changed.length) return true;
       const dropped = Object.keys(command.changes).length === 0 && !command.affinityChange && !command.activeGoals;
       notes.push(describe('UpdateNpc', command.npcId, same, changed, dropped));
+      if (changed.length) discarded.push({ index, fields: changed, partial: !dropped });
       return !dropped;
     }
     if (command.type === 'RecordOrgRelation' && relationOrgs.has(command.organizationId)) {
       notes.push(`RecordOrgRelation（${command.organizationId}）：本轮变量阶段已记录该组织与主角的关系，动态世界的关系记录整条忽略，以变量阶段为准。`);
+      discarded.push({ index, fields: ['protagonistRelation'], partial: false });
       return false;
     }
     return true;
   };
   result.worldCommands = result.worldCommands.filter(keep);
+  if (discarded.length) worldDiscardedWrites.set(result, discarded);
   return notes;
 }
 

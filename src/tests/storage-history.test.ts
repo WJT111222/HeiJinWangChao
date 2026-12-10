@@ -8,7 +8,7 @@ import { installHistoricalDatabase, storageHistory } from './fixtures/storageHis
 
 it('covers every recorded historical structure version in the captured database history', () => {
   expect([...new Set(storageHistory.filter(item => item.kind === 'saves').map(item => item.version))])
-    .toEqual(Array.from({ length: saveDatabaseVersion }, (_, i) => i + 1));
+    .toEqual(Array.from({ length: saveDatabaseVersion - 1 }, (_, i) => i + 1));
   expect(storageHistory.filter(item => item.kind === 'worldbook').map(item => item.version))
     .toEqual(Array.from({ length: 4 }, (_, i) => i + 1));
 });
@@ -21,6 +21,7 @@ it.each(storageHistory.filter(item => item.kind === 'saves'))('upgrades save sto
     const db = await request(factory.open(fixture.name));
     try {
       expect(db.version).toBe(saveDatabaseVersion);
+      expect(db.objectStoreNames.contains('workflowInspection')).toBe(true);
       const sources = fixture.stores;
       const tx = db.transaction(sources.map(store => store.name));
       await Promise.all(sources.flatMap(store => store.rows.map(async row => {

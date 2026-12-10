@@ -50,7 +50,8 @@ describe('真实 Repository → 候选重验 → 单事务正式结算', () => {
       npc: { 'npc-a': { healthText: '稍感疲倦' } },
     });
     expect(result.state.journal).toEqual([
-      { turnId: draft.turnId, revision: 1, story: draft.story, relatedActorRefs: [], scene: { worldClock: gameTime, locationId: 'chongqing' } },
+      { turnId: draft.turnId, revision: 1, story: draft.story, relatedActorRefs: [], scene: { worldClock: gameTime, locationId: 'chongqing' },
+        settlement: { entities: { accepted:0, skipped:[] }, variables: { accepted:2, skipped:[] }, world: { accepted:1, skipped:[] } } },
     ]);
     expect(result.state.appliedCommands).toHaveLength(3);
     expect(result.draft).toMatchObject({

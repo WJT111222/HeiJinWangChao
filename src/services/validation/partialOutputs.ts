@@ -22,6 +22,9 @@ import type { WorldResponseOptions } from './worldResponse';
 import { commandEnvelope } from './commandEnvelope';
 import { BatchBasisFailure, isolateUpdates, settlementField, structuredRefs } from './updateIsolation';
 import type { UpdateUnit } from './updateIsolation';
+import { textUpdateDetails, worldUpdateDetails } from './updateDetails';
+import { updateFields } from '../../domain/updateDetails';
+import { worldDiscardedWrites } from './worldSceneWrites';
 
 const worldGroups = ['worldCommands', 'taskCommands', 'eventCommands'] as const;
 type WorldGroup = typeof worldGroups[number];
@@ -36,7 +39,7 @@ function workLinks(value: unknown) {
 
 function worldUnit(
   input: unknown, group: WorldGroup, groupIndex: number, commandIndex: number,
-  state: GameState, existingLocations: ReadonlySet<string>,
+  state: GameState, existingLocations: ReadonlySet<string>, secrets: readonly string[],
 ): UpdateUnit<unknown> {
   const value = input && typeof input === 'object' ? input as Record<string, unknown> : {};
   const writes: string[] = [];
@@ -56,7 +59,23 @@ function worldUnit(
   }
   const checked = DomainCommandSchema.safeParse(input);
   const field = checked.success ? undefined : settlementField(checked.error.issues.map(issue => issue.path.join('.')));
-  return { input, writes, refs, atomicRefs, position: { group, commandIndex, groupIndex, category, ...(field ? { field } : {}) },
+  const issue = checked.success ? undefined : checked.error.issues[0];
+  const detail = worldUpdateDetails(state, input, secrets, issue?.path);
+  if (issue) {
+    detail.code = 'schema_fields';
+    if (issue.code === 'invalid_type') {
+      detail.rule = 'invalid_type';
+      detail.expected = issue.expected;
+      const actual = issue.path.reduce<unknown>((value, part) => value && typeof value === 'object' ? Reflect.get(value, part) : undefined, input);
+      if (actual === undefined) detail.rule = 'required_field';
+      else detail.actual = Array.isArray(actual) ? 'array' : actual === null ? 'null' : typeof actual;
+    } else if (issue.code === 'invalid_union' && issue.path.at(-1) === 'type') {
+      detail.rule = 'unknown_command';
+    } else {
+      detail.rule = 'value_constraint';
+    }
+  }
+  return { input, writes, refs, atomicRefs, position: { group, commandIndex, groupIndex, category, ...(field ? { field } : {}), detail: { ...detail, partial: false } },
     invalid: checked.success ? undefined : 'schema' };
 }
 
@@ -77,14 +96,17 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
   }
   let index = 0;
   const units = worldGroups.flatMap(group => parsed.data[group].map((input, groupIndex) =>
-    worldUnit(input, group, groupIndex, index++, state, existingLocations)));
+    worldUnit(input, group, groupIndex, index++, state, existingLocations, repair?.secrets ?? [])));
   if (draft.entities) {
     const effective = effectiveEntityCandidate(state, draft, draft.variables?.result.commands ?? []);
     for (const unit of units) {
       try { assertWorldEntityDependencies(effective, [unit.input], state.tasks); }
       catch (error) {
         if (!(error instanceof EntityDependencyError)) throw error;
-        unit.invalid ??= 'dependency';
+        if (!unit.invalid) {
+          unit.invalid = 'dependency';
+          Object.assign(unit.position.detail!, { code: error.code, rule: error.reason });
+        }
       }
     }
   }
@@ -94,8 +116,19 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
     return validateWorldCandidate(raw, state, draft, true, allowMoments);
   });
   const accepted = worldGroups.reduce((total, group) => total + result[group].length, 0);
-  if (skipped.length || formatWarning || result.deferredEvents?.length)
-    result.settlement = { skipped, accepted, ...(formatWarning ? { formatWarning: true } : {}) };
+  const discarded = worldDiscardedWrites.get(result);
+  const report = [...skipped];
+  if (discarded?.length) {
+    const rejected = new Set(skipped.map(update => update.commandIndex));
+    const world = units.filter(unit => unit.position.group === 'worldCommands' && !rejected.has(unit.position.commandIndex));
+    for (const { index, fields, partial } of discarded) {
+      const unit = world[index];
+      if (unit) report.push({ ...unit.position, reason: 'conflict', detail: { ...unit.position.detail,
+        fields: updateFields(fields), rule: 'scene_write_conflict', normalization: true, partial } });
+    }
+  }
+  if (report.length || formatWarning || result.deferredEvents?.length)
+    result.settlement = { skipped: report.sort((a,b) => a.commandIndex - b.commandIndex), accepted, ...(formatWarning ? { formatWarning: true } : {}) };
   if (response.recovered) repair?.onWorldRecovered?.(response.recovered);
   return result;
 }
@@ -119,7 +152,7 @@ function mortgageLink(name: string | undefined, target: ReturnType<typeof variab
   return typeof debtId === 'string' ? [debtId] : [];
 }
 
-function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBalanceChange: boolean, state: GameState): UpdateUnit<VariableStatement> {
+function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBalanceChange: boolean, state: GameState, secrets: readonly string[]): UpdateUnit<VariableStatement> {
   const { ast } = input;
   const nodes = variablePath(input);
   const [root, target, action, nestedAction] = nodes;
@@ -168,8 +201,10 @@ function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBa
     if (['skills', 'currentWear', 'activeGoals', 'affinityChange', 'quantity'].includes(field))
       atomicKeys.push(JSON.stringify([name, id ?? null, field]));
   }
+  const detail = textUpdateDetails(state, input, nodes, secrets);
+  if (!ast) { detail.code = 'variable_text_syntax'; detail.rule = input.parseError; }
   return { input, writes, refs, atomicRefs, atomicKeys,
-    position: { group: 'variables', commandIndex, groupIndex: commandIndex, category },
+    position: { group: 'variables', commandIndex, groupIndex: commandIndex, category, detail: { ...detail, partial: false } },
     invalid: ast ? undefined : 'syntax' };
 }
 
@@ -257,7 +292,7 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   if (!statements.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands', fieldPath: `text.${statements.error.code}` });
   const hasLooseBalanceChange = statements.value.some(unit =>
     /^\s*[^\s=]+\s+(?:gameState\.)?economy\.(?:cash|onlineBalance)\s*=/iu.test(unit.text));
-  const units = statements.value.map((statement,index) => variableUnit(statement,index,hasLooseBalanceChange,state));
+  const units = statements.value.map((statement,index) => variableUnit(statement,index,hasLooseBalanceChange,state,repair?.secrets ?? []));
   // An unreadable household operation cannot identify its newborns. Keep same-batch
   // new NPCs with that failed operation instead of persisting an unlinked birth.
   const unknownFamilySource = units.some(unit => {
@@ -299,7 +334,10 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   if (phase === 'scene' && draft.entities) {
     const isolated = rejectedEntityIds(draft.entities.result);
     for (const unit of units) {
-      if ([...unit.writes, ...unit.refs].some(id => isolated.has(id))) unit.invalid ??= 'dependency';
+      if (!unit.invalid && [...unit.writes, ...unit.refs].some(id => isolated.has(id))) {
+        unit.invalid = 'dependency';
+        Object.assign(unit.position.detail!, { code: 'ENTITY_DEPENDENCY', rule: 'isolated_reference' });
+      }
     }
   }
   addSceneDependencies(state, units);

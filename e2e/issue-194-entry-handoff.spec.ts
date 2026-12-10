@@ -437,8 +437,13 @@ test('局部容错：两个阶段各自跳过，保留到期入场、重载并�
   const summary=page.getByText('本回合已结算，跳过 2 项更新，1 个到期阶段待处理',{exact:true});
   await expect(summary).toBeVisible({timeout:18000});
   await summary.click();
-  await expect(page.getByText(/主角与现场第 2 条.*物品.*ownerRef/u)).toBeVisible();
-  await expect(page.getByText(/场外与网络第 2 条.*事件.*eventCommands\.0/u)).toBeVisible();
+  await expect(page.getByRole('heading',{name:/第 2 条.*物品.*主角与现场/u})).toBeVisible();
+  await expect(page.locator('.wf-rejected-updates')).toContainText('所有权');
+  const eventRejection = page.locator('.wf-rejected-updates > li').filter({has:page.getByRole('heading',{name:/第 2 条.*事件.*场外与网络/u})});
+  await expect(eventRejection).toContainText('内部事件');
+  await expect(eventRejection).not.toContainText('eventCommands');
+  await eventRejection.getByText('技术详情 · 含内部资料',{exact:true}).click();
+  await expect(eventRejection).toContainText('eventCommands');
   const first=(await stored(page)).state;
   expect(first.turnNumber).toBe(before.state.turnNumber+1);
   expect(first.items).toEqual(before.state.items);
@@ -496,7 +501,8 @@ test('地点精确隔离：第 4 条跳过，25 条有效更新一次提交、�
   const summary = page.getByText('本回合已结算，跳过 1 项更新',{exact:true});
   await expect(summary).toBeVisible({timeout:18000});
   await summary.click();
-  await expect(page.getByText(/主角与现场第 3 条.*物品.*locationId/u)).toBeVisible();
+  await expect(page.getByRole('heading',{name:/第 3 条.*物品.*主角与现场/u})).toBeVisible();
+  await expect(page.locator('.wf-rejected-updates')).toContainText('所在地点');
   await expect(page.getByText(wrongPlace,{exact:false})).toHaveCount(0);
   const committed = (await stored(page)).state;
   expect(committed.turnNumber).toBe(before.turnNumber+1);

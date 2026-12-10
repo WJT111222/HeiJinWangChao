@@ -65,7 +65,7 @@ for (const mode of ['opening','ready','off','error','settled'] as const) test(`�
     await page.screenshot({animations:'disabled',path:`docs/workflow-feedback/screenshots/react-variables-${info.project.name}.png`});
     if(!desktop){await closeStageCandidates(page);await expect(page.locator('.wf-rail .workflow-stages > li[data-stage=variables]').getByRole('button')).toBeFocused();}
     const world=await openStageCandidates(page,'world');
-    await world.getByRole('button',{name:'主动查看完整世界候选',exact:true}).click();await expect(world.getByLabel('完整世界候选')).toContainText('worldCommands');
+    await world.getByRole('button',{name:'主动查看完整世界候选',exact:true}).click();await expect(world.getByLabel('完整世界候选')).toContainText('场外命令');
     await page.screenshot({animations:'disabled',path:`docs/workflow-feedback/screenshots/react-world-${info.project.name}.png`});await closeStageCandidates(page);
   }
   expect(await stored(page)).toEqual(before);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -217,18 +217,18 @@ test('PC 收起条三段可 Tab 聚焦，Enter/Space/点击打开对应阶段且
   expect(counter.calls).toBe(0); expect(await stored(page)).toEqual(before);
 });
 
-test('PC 标签页：鼠标、Tab、方向键与 Home/End；候选明细和完整 JSON 需主动展开', async ({ page }, info) => {
+test('PC 标签页：鼠标、Tab、方向键与 Home/End；候选明细和完整资料 需主动展开', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'PC 专用');
   await seed(page, 'ready'); const before = await stored(page), counter = await countRequests(page), pop = workflowPop(page);
   await openWorkflowStage(page, 'variables');
   const tabs = pop.getByRole('tablist', { name: '主角与现场内容', exact: true }), panel = pop.getByRole('tabpanel');
   const overview = tabs.getByRole('tab', { name: '概览', exact: true }), candidates = tabs.getByRole('tab', { name: /^候选/ });
-  const raw = tabs.getByRole('tab', { name: '模型原文', exact: true }), normalized = tabs.getByRole('tab', { name: '校验结果', exact: true });
+  const raw = tabs.getByRole('tab', { name: '模型原文', exact: true }), rejected = tabs.getByRole('tab', { name: /^未通过/u });
   await expect(tabs.getByRole('tab')).toHaveCount(4);
   await expect(overview).toHaveAttribute('aria-selected', 'true'); await expect(overview).toHaveAttribute('tabindex', '0');
-  for (const other of [candidates, raw, normalized]) { await expect(other).toHaveAttribute('aria-selected', 'false'); await expect(other).toHaveAttribute('tabindex', '-1'); }
+  for (const other of [candidates, rejected, raw]) { await expect(other).toHaveAttribute('aria-selected', 'false'); await expect(other).toHaveAttribute('tabindex', '-1'); }
   await expect(panel).toHaveAttribute('aria-labelledby', (await overview.getAttribute('id'))!);
-  for (const item of [overview, candidates, raw, normalized]) await expect(item).toHaveAttribute('aria-controls', (await panel.getAttribute('id'))!);
+  for (const item of [overview, candidates, rejected, raw]) await expect(item).toHaveAttribute('aria-controls', (await panel.getAttribute('id'))!);
   // 概览只显示计数与版本，候选明细（可能含 NPC 内部资料）不在 DOM 中。
   await expect(panel).toContainText('合法命令'); await expect(panel.locator('.wf-cmds')).toHaveCount(0); await expect(panel.getByLabel('完整变量候选')).toHaveCount(0);
   await overview.focus(); await page.keyboard.press('ArrowRight');
@@ -237,9 +237,10 @@ test('PC 标签页：鼠标、Tab、方向键与 Home/End；候选明细和完�
   await expect(panel.locator('.wf-cmds li').first()).toBeVisible(); await expect(panel.getByLabel('完整变量候选')).toHaveCount(0);
   await page.keyboard.press('Tab'); await expect(panel).toBeFocused();
   await page.keyboard.press('Shift+Tab'); await expect(candidates).toBeFocused();
-  await page.keyboard.press('End'); await expect(normalized).toBeFocused(); await expect(normalized).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowRight'); await expect(rejected).toBeFocused();
+  await page.keyboard.press('End'); await expect(raw).toBeFocused(); await expect(raw).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('ArrowRight'); await expect(overview).toBeFocused();
-  await page.keyboard.press('ArrowLeft'); await expect(normalized).toBeFocused();
+  await page.keyboard.press('ArrowLeft'); await expect(raw).toBeFocused();
   await page.keyboard.press('Home'); await expect(overview).toBeFocused(); await expect(overview).toHaveAttribute('aria-selected', 'true');
   await panel.getByRole('button', { name: '查看候选明细 →', exact: true }).click();
   await expect(candidates).toBeFocused(); await expect(candidates).toHaveAttribute('aria-selected', 'true');
@@ -251,15 +252,15 @@ test('PC 标签页：鼠标、Tab、方向键与 Home/End；候选明细和完�
   await expect(pop.getByRole('region', { name: '模型原文', exact: true })).toBeVisible();
   await openWorkflowStage(page, 'story');
   const storyTabs = pop.getByRole('tablist', { name: '正文生成内容', exact: true });
-  await expect(storyTabs.getByRole('tab')).toHaveText(['概览', '模型原文', '校验结果']);
-  await storyTabs.getByRole('tab', { name: '概览', exact: true }).focus(); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
-  await expect(storyTabs.getByRole('tab', { name: '校验结果', exact: true })).toBeFocused();
+  await expect(storyTabs.getByRole('tab')).toHaveText(['概览', '模型原文']);
+  await storyTabs.getByRole('tab', { name: '概览', exact: true }).focus(); await page.keyboard.press('ArrowRight');
+  await expect(storyTabs.getByRole('tab', { name: '模型原文', exact: true })).toBeFocused();
   await expect(storyTabs.getByRole('tab', { name: '叙事规划', exact: true })).toHaveCount(0);
   await openWorkflowStage(page, 'world');
   const worldTabs = pop.getByRole('tablist', { name: '场外与网络内容', exact: true });
   await worldTabs.getByRole('tab', { name: /^候选/ }).click();
   await expect(panel.getByLabel('完整世界候选')).toHaveCount(0);
-  await panel.getByRole('button', { name: '主动查看完整世界候选', exact: true }).click(); await expect(panel.getByLabel('完整世界候选')).toContainText('worldCommands');
+  await panel.getByRole('button', { name: '主动查看完整世界候选', exact: true }).click(); await expect(panel.getByLabel('完整世界候选')).toContainText('场外命令');
   expect(counter.calls).toBe(0); expect(await stored(page)).toEqual(before);
 });
 

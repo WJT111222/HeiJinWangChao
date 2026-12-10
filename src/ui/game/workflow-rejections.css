@@ -1,0 +1,14 @@
+.wf-rejected-updates {display:grid;gap:.6rem;margin:.55rem 0;padding:0;list-style:none;min-width:0}
+.wf-rejected-updates > li {padding:.65rem .8rem;border:1px solid var(--line,#82718766);border-radius:.5rem;min-width:0;overflow-wrap:anywhere}
+.wf-rejected-updates h6 {margin:0 0 .45rem;color:var(--gold,#d6b882);font:inherit;font-weight:600}
+.wf-rejected-updates dl,.wf-candidate-data dl {display:grid;grid-template-columns:minmax(4.25em,max-content) minmax(0,1fr);gap:.2rem .65rem;margin:0}
+.wf-rejected-updates dt,.wf-candidate-data dt {color:var(--muted,#8c838d)}
+.wf-rejected-updates dd,.wf-candidate-data dd {margin:0;min-width:0;overflow-wrap:anywhere}
+.wf-update-tech {margin-top:.45rem;font-size:.85em}
+.wf-update-tech summary {cursor:pointer}
+.wf-update-tech[open] > dl {margin-top:.35rem}
+.wf-update-tech p {margin:.35rem 0 .2rem}
+.wf-update-source {display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.wf-candidate-data {min-width:0;overflow-wrap:anywhere}
+.wf-candidate-data li {margin:.2rem 0}
+.wf-candidate-data ol {margin:0;padding-inline-start:1.1em}

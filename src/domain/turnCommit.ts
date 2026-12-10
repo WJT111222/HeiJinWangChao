@@ -128,13 +128,21 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
     validateStageSettlement(beforeWorld, projected, draft.turnId, world.deferredEvents?.filter(id => beforeWorld.events[id]?.eventKind === 'sub'));
   }
   if (!historicalPerspective(current, draft)) deliverPhone(projected, draft.turnId);
-  const entitySettlement = entities?.settlement;
-  const variableSettlement = draft.variables?.result.settlement;
-  const worldSettlement = world?.settlement;
+  const entitySettlement = entities && (entities.settlement ?? { accepted: entities.commands.length, skipped: [] });
+  const variableCandidate = draft.variables?.result;
+  const variableSettlement = variableCandidate && (variableCandidate.settlement ?? { accepted: variableCandidate.commands.length, skipped: [] });
+  const worldSettlement = world && (world.settlement ?? {
+    accepted: world.worldCommands.length + world.taskCommands.length + world.eventCommands.length, skipped: [],
+  });
   const deferred = world?.deferredEvents?.length;
   const settlement = entitySettlement || variableSettlement || worldSettlement || deferred || systemTaskIssues.length
-    ? { entities: entitySettlement, variables: variableSettlement, world: worldSettlement, deferred,
-      ...(systemTaskIssues.length ? { systemTaskIssues } : {}) } : undefined;
+    ? {
+      ...(entitySettlement ? { entities: entitySettlement } : {}),
+      ...(variableSettlement ? { variables: variableSettlement } : {}),
+      ...(worldSettlement ? { world: worldSettlement } : {}),
+      ...(deferred ? { deferred } : {}),
+      ...(systemTaskIssues.length ? { systemTaskIssues } : {}),
+    } : undefined;
   projected.updatedAt = now;
   delete projected.openingInitializationPending;
   delete projected.openingFaction;
