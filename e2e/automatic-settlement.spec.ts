@@ -168,7 +168,8 @@ test('World字段错误定位为跳过，临时原文可读，合规更新一次
   await page.getByRole('button', {name:'自动生成开局',exact:true}).click();
   await expandSettlementSummary(page,1);
   await expect(page.locator('.wf-rejected-updates')).toContainText('清点');
-  await expect(page.locator('.wf-rejected-updates')).toContainText('必填');
+  await expect(page.locator('.wf-rejected-updates')).toContainText('预计结束时间');
+  await expect(page.locator('.wf-rejected-updates')).toContainText('事件规划字段不完整');
   const storedGame = await stored(page);
   expect(storedGame.state.events.review).toBeUndefined();
   expect(storedGame.state.turnNumber).toBe(1);

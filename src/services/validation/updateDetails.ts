@@ -30,7 +30,7 @@ function safeDetail(detail: UpdateDetail, source: string, secrets: readonly stri
   if (detail.target) {
     const { id, name } = detail.target;
     if (id && (!name || cleanUpdateText(id, secrets) !== id)) {
-      source = source.replaceAll(id, '[未确认的对象]');
+      source = source.replaceAll(JSON.stringify(id), '"[未确认的对象]"').replaceAll(`[${id}]`, '[[未确认的对象]]');
       delete detail.target.id;
     }
     if (name) detail.target.name = cleanUpdateText(name, secrets).slice(0, 80);
@@ -44,7 +44,12 @@ export function worldUpdateDetails(state: GameState, input: unknown, secrets: re
   const type = typeof value.type === 'string' && commandTypes.has(value.type) ? value.type as import('../../domain/commands').DomainCommand['type'] : undefined;
   const detail = describeDomainUpdate(state, input, type);
   if (path) detail.path = safeWorldPath(path).slice(0, 180);
-  const source = JSON.stringify(redactInspection(input, secrets), (key, value: unknown) => privateFields.has(key) ? hiddenValue : value);
+  const source = JSON.stringify(redactInspection(input, secrets), (key, value: unknown) => {
+    if (privateFields.has(key)) return hiddenValue;
+    if ((key === 'locationId' || key === 'parentId') && typeof value === 'string' && !Object.hasOwn(state.locations, value))
+      return '[未确认的地点]';
+    return value;
+  });
   return safeDetail(detail, source ?? '', secrets);
 }
 

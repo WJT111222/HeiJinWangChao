@@ -41,14 +41,15 @@ exports[`前导 <think> 的截断原文 > 锁定截断后的观察顺序、草�
         "worldClock": "2026-10-18T08:00:00+08:00",
       },
       "settlement": {
-        "deferred": undefined,
-        "entities": undefined,
+        "checked": [
+          "variables",
+          "world",
+        ],
         "variables": {
           "accepted": 2,
           "formatWarning": true,
           "skipped": [],
         },
-        "world": undefined,
       },
       "story": {
         "narrative": "经过十分钟，主角完成用餐。主角已经用现金支付30元吃饭。",

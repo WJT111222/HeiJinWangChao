@@ -16,7 +16,7 @@ const kinds = {
 const categories = { item: '物品', economy: '经济', person: '人物', task: '任务', event: '事件', world: '世界', state: '状态' };
 const actions = { create: '新增', edit: '修改', delete: '删除或处置', append: '追加记录', adjust: '调整数值', set: '设置' };
 const fieldNames: Readonly<Record<string, string>> = {
-  name: '名称', title: '标题', aliases: '别名', identity: '身份', identityKey: '稳定身份', age: '年龄', gender: '性别',
+  evidence: '操作依据', name: '名称', title: '标题', aliases: '别名', identity: '身份', identityKey: '稳定身份', age: '年龄', gender: '性别',
   birthDate: '生日', appearance: '外貌', personality: '性格', temperament: '气质', locationId: '所在地点',
   parentId: '上级地点', usualLocations: '常驻地点', lastInteractionAt: '最近互动时间', onScene: '在场状态',
   healthText: '身体状况', emotionText: '心情', relationshipText: '关系描述', affinityChange: '好感', addressing: '称呼',
@@ -45,11 +45,13 @@ const reasons = {
   constraint: '更新未通过状态检查，现有记录无法进一步定位具体条件。',
   dependency: '这项更新依赖的操作未执行，无法单独应用。',
   manual_restock: '玩家已手动进货，这条补货命令没有重复执行。',
-  system_task_deadline: '系统任务的截止时间必须晚于实际发布时间。',
+  system_task_deadline: '系统任务截止时间必须晚于实际发布时间。',
 };
 const specific = {
   ...domainRuleNames, ...worldRuleNames, ...eventEntryReasonNames, ...entityDependencyReasons,
   contact_permission: '该人物未纳入本回合的接触名单，也不满足程序自动纳入接触的条件。',
+  scene_write_conflict: '这个字段在本回合已经更新，程序保留前置阶段确认的结果。',
+  domain_schema: '填写的资料未通过此操作的结构或关联校验，现有记录只能定位到所列资料。',
   after_scene_clock: '这条更新记录的时间晚于主角与现场阶段确定的本回合结束时间。',
   private_system_entity: '系统绑定人物受到保护，这项更新涉及的资料或关系在当前阶段不可写入。',
   reserved_field: '此资料由程序维护，模型命令不能直接填写。',
@@ -91,6 +93,16 @@ export function rejectedUpdateReason(update: SkippedUpdate) {
       return '场外与网络新建人物时不能预填这项资料。';
     if ((detail.command === 'UpdateNpc' || detail.command === 'RecordNpcMemory') && /(?:^|\.)npcId$/u.test(path))
       return '该人物不存在，或受本回合的现场保护，不能由场外与网络阶段更新。';
+    if (detail.command === 'SchedulePhoneMessage' && /(?:^|\.)npcId$/u.test(path))
+      return '只有当前未在场且已经登记的人物才能安排私聊，纯回顾回合不能安排。';
+    if ((detail.command === 'UpdateOrganization' || detail.command === 'RecordOrgRelation') && /(?:^|\.)organizationId$/u.test(path))
+      return '这条命令所指的组织在当前存档和有效候选中不存在。';
+    if (detail.command === 'SaveTask' && path.endsWith('task.actorRef'))
+      return '任务须由有权限的已登记角色或组织执行，已有任务不能更换执行者。';
+    if (detail.command === 'SaveEvent' && /(?:^|\.)event\.actorRefs\.\d+$/u.test(path))
+      return '事件引用的参与者没有有效的角色或组织档案。';
+    if (detail.command === 'SaveEvent' && path.endsWith('event.protagonistKnowledge'))
+      return '场外更新不能改写主角已经掌握的事件资料。';
   }
   if (detail?.rule === 'invalid_type' && detail.expected) {
     const expected = lookup(valueTypes, detail.expected), actual = lookup(valueTypes, detail.actual);
@@ -140,7 +152,9 @@ export function SkippedUpdates({ skipped, settled }: { skipped: readonly Skipped
       const kind = target ? kinds[target.kind] : categories[update.category];
       const name = target?.name ? cleanUpdateText(target.name, secrets) : undefined;
       const action = detail?.action ? actions[detail.action] : undefined;
-      const labels = [...new Set((detail?.fields ?? (update.field ? [update.field] : [])).map(updateFieldLabel).filter(Boolean))];
+      const failedField = update.field ?? detail?.path?.split('.').at(-1);
+      const fields = detail?.partial ? detail.fields ?? [] : [...(failedField ? [failedField] : []), ...(detail?.fields ?? [])];
+      const labels = [...new Set(fields.map(updateFieldLabel).filter(Boolean))];
       return <li key={`${update.group}:${update.commandIndex}:${index}`}>
         <h6>第 {update.commandIndex + 1} 条 · {kind}{action ?? '更新'}{settled ? ` · ${updateStageNames[stage]}` : ''}</h6>
         <dl>

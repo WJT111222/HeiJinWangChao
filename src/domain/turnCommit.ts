@@ -135,8 +135,14 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
   const deferred = world?.deferredEvents?.length;
   const checked = updateStages.filter(stage => Boolean(draft[stage]));
   const settlement = checked.length || entitySettlement || variableSettlement || worldSettlement || deferred || systemTaskIssues.length
-    ? { entities: entitySettlement, variables: variableSettlement, world: worldSettlement, deferred, checked,
-      ...(systemTaskIssues.length ? { systemTaskIssues } : {}) } : undefined;
+    ? {
+      checked,
+      ...(entitySettlement ? { entities: entitySettlement } : {}),
+      ...(variableSettlement ? { variables: variableSettlement } : {}),
+      ...(worldSettlement ? { world: worldSettlement } : {}),
+      ...(deferred ? { deferred } : {}),
+      ...(systemTaskIssues.length ? { systemTaskIssues } : {}),
+    } : undefined;
   projected.updatedAt = now;
   delete projected.openingInitializationPending;
   delete projected.openingFaction;
