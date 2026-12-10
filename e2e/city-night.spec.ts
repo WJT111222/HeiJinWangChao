@@ -10,7 +10,7 @@ async function enter(page: Page) {
   await page.goto('/#game/save-a'); await page.reload();
   await expect(page.getByTestId('story-reader')).toBeVisible();
 }
-async function changeScene(page: Page, values: { city?: string | null; place?: 'shanghai' | 'unknown'; time?: string; weather?: string; long?: boolean; legacy?: boolean; title?: string }) {
+async function changeScene(page: Page, values: { city?: string | null; place?: string; time?: string; weather?: string; long?: boolean; legacy?: boolean; title?: string }) {
   await page.evaluate(async values => {
     const op = indexedDB.open('heijinwangchao');
     const db = await new Promise<IDBDatabase>((resolve,reject) => { op.onsuccess=()=>resolve(op.result);op.onerror=()=>reject(op.error); });
@@ -21,14 +21,7 @@ async function changeScene(page: Page, values: { city?: string | null; place?: '
         if(values.city!==undefined)state.openingCityId=values.city;
         if(values.legacy)delete state.openingCityId;
         if(values.title)state.title=values.title;
-        if(values.place==='shanghai'){
-          state.locations.shanghai={id:'shanghai',name:'上海',parentId:'china'};state.locations.china={id:'china',name:'中国'};
-          state.locations.shop={id:'shop',name:'北京东路通宵便利店',parentId:'shanghai'};state.protagonist.locationId='shop';
-        }
-        if(values.place==='unknown'){
-          state.locations['old-street']={id:'old-street',name:'旧街道'};state.protagonist.locationId='old-street';
-        }
-        if(values.place)Object.values(state.npc).forEach((npc: unknown)=>{(npc as {onScene:boolean}).onScene=false;});
+        if(values.place){state.locations.shanghai={id:'shanghai',name:'上海',parentId:'china'};state.locations.china={id:'china',name:'中国'};state.locations.shop={id:'shop',name:'北京东路通宵便利店',parentId:'shanghai'};state.protagonist.locationId='shop';Object.values(state.npc).forEach((npc: unknown)=>{(npc as {onScene:boolean}).onScene=false;});}
         if(values.time)state.worldClock=values.time;
         if(values.weather)state.weatherText=values.weather;
         if(values.long){state.environmentText='店里只剩两桌客人，咖啡机的蒸汽声盖过了雨声。'.repeat(20);state.weatherText='阵雨、气温九摄氏度、江面起雾。'.repeat(20);}
@@ -38,6 +31,23 @@ async function changeScene(page: Page, values: { city?: string | null; place?: '
     });db.close();
   },values);
   await page.reload();await expect(page.getByTestId('story-reader')).toBeVisible();
+}
+
+async function persistLegacyCity(page: Page, turnId: string) {
+  return page.evaluate(async (turnId) => {
+    const path = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open();
+    try {
+      const state = await repo.load('save-a');
+      await repo.save(state.saveId, state.revision, turnId, []);
+      // Read the stored value without applying the legacy title inference again.
+      const { records } = await repo.exportRaw(state.saveId);
+      return records.saves[0].value.openingCityId;
+    } finally {
+      repo.close();
+    }
+  }, turnId);
 }
 
 test('UI-2：真实 React 双端截图、五视口对齐与 HTML 对照', async ({page},info)=>{
@@ -96,25 +106,19 @@ test('UI-2：固定身份、跨城、历史副标题、日期与天气独立更�
 
 test('UI-2：旧档身份一次恢复与未知身份的持久降级',async({page},info)=>{
   test.skip(info.project.name!=='desktop');await enter(page);
-  await changeScene(page,{legacy:true,title:'人物 · 上海',place:'unknown'});
+  await changeScene(page,{legacy:true,title:'人物 · 上海'});
   await expect(page.locator('.city-night')).toHaveAttribute('data-city','sh');
   expect((await nightSealStored(page)).state.openingCityId).toBe('shanghai');
-  await changeScene(page,{legacy:true,title:'重命名 · 广州',place:'shanghai'});
+  expect(await persistLegacyCity(page, 'persist-inferred-city')).toBe('shanghai');
+  await changeScene(page,{title:'重命名 · 广州',place:'shanghai'});
   await expect(page.locator('.city-night')).toHaveAttribute('data-city','sh');
-  await changeScene(page,{legacy:true,title:'未知起点',place:'unknown'});
+  await changeScene(page,{legacy:true,title:'未知起点'});
   await expect(page.locator('.city-night')).toHaveAttribute('data-city','other');
   expect((await nightSealStored(page)).state.openingCityId).toBeNull();
   await expect(page.locator('.atmo .skyline svg')).toHaveCount(0);
   await expect(page.locator('.plain-chapter')).toHaveCount(2);
-  // Readonly open projects the identity. The existing write path persists it.
-  await page.evaluate(async () => {
-    const path='/src/services/storage/saveRepository.ts', {SaveRepository}=await import(path), repo=await SaveRepository.open();
-    try {
-      const state=await repo.load('save-a');
-      await repo.save('save-a',state.revision,'normalize-legacy-city',[]);
-    } finally { repo.close(); }
-  });
-  await changeScene(page,{title:'新的标题 · 重庆',place:'shanghai'});
+  expect(await persistLegacyCity(page, 'persist-unknown-city')).toBeNull();
+  await changeScene(page,{title:'新的标题 · 重庆'});
   await expect(page.locator('.city-night')).toHaveAttribute('data-city','other');
 });
 

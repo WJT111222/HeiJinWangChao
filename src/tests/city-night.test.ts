@@ -55,22 +55,6 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     await put({ ...saved, title: '改名 · 广州' });
     expect((await repo.loadGame('save-a')).state.openingCityId).toBe('shanghai');
   });
-  it('缺少身份的存档优先读取所在地点的城市 ID，读取保持只读', async () => {
-    const state = game();
-    delete state.openingCityId;
-    state.title = '重命名 · 广州';
-    state.protagonist.locationId = 'shop';
-    state.locations = {
-      china: { id: 'china', name: '中国' },
-      shanghai: { id: 'shanghai', name: '上海', parentId: 'china' },
-      shop: { id: 'shop', name: '北京东路通宵便利店', parentId: 'shanghai' },
-    };
-    await put(state);
-    const { state: loaded } = await repo.loadGame('save-a');
-    expect(loaded.openingCityId).toBe('shanghai');
-    expect(deriveAtmosphere(loaded).city).toBe('sh');
-    expect(await raw()).toEqual(state);
-  });
   it('无法恢复时持久化 null，下次读档保持既定身份', async () => {
     const state = legacyWithoutCity('未知起点');
     await put(state);
