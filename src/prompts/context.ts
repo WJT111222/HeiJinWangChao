@@ -256,7 +256,8 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       ...scene, result: { ...scene.result,
         ...(state.system ? { commands: scene.result.commands.filter(c => !isSystemCommandType(c.type)) } : {}),
         ...(report ? { settlement: {
-          ...report, skipped: report.skipped.map(({ detail: _playerInspection, ...update }) => update),
+          ...report, skipped: report.skipped.map(({ group, groupIndex, commandIndex, category, field, reason }) =>
+            ({ group, groupIndex, commandIndex, category, ...(field ? { field } : {}), reason })),
         } } : {}),
       },
     } : scene;

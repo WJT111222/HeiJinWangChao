@@ -388,8 +388,8 @@ describe('地点写入精确隔离', () => {
     expect(result.settlement).toEqual({ accepted:25, skipped:[{...locationError, commandIndex:3, groupIndex:3}] });
     expect(result.settlement?.skipped[0].detail).toMatchObject({ target: { name:'样本上衣' },
       source:assign('items[item-a].locationId', wrongPlace) });
-    const { detail: _playerInspection, ...diagnostic } = result.settlement!.skipped[0];
-    expect(JSON.stringify(diagnostic)).not.toMatch(new RegExp(`${wrongPlace}|item-a`));
+    const diagnostic = JSON.stringify(result.settlement, (key, value: unknown) => key === 'detail' ? undefined : value);
+    expect(diagnostic).not.toMatch(new RegExp(`${wrongPlace}|item-a`));
     const readyVariables = withVariables(draft,result);
     const projected = projectTurn(state,readyVariables);
     const clean = await parseBatch(locationIsolationCommands(correctPlace), fixture);
