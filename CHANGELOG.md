@@ -4,21 +4,43 @@
 
 ## 未发布
 
-- 四阶段工作流新增「未通过」页签。可查看哪些人物、物品或其他资料的更新没有生效、具体原因，以及程序如何处理。结算提示也可直接展开查看。
+## 1.3.0
 
-- 地图可以手动删除用不到的地点。下级地点会移到上一层，主角所在处及其上级、还有待结算操作涉及的地点受到保护。撤回到删除前的回合可以恢复。
+**动态世界与游玩体验升级**
 
-- 王朝原生正文会留意最近几幕的起伏。校园里的社团招募、街坊间的小事，都可能在合适的时候自然露面；刚经历大事时，也会留出休整、消化余波和与人相处的时间。
+### 玩家功能与体验
 
-- 主角附近会有更多自行发展的事情，从邻里的小麻烦到势力间的动向都有可能。离开一个地方后，当地的事仍会随游戏时间推进。
+- 主角附近会出现正在发展的事件。人物目的、势力关系、生活环境、时代和玩家行动都会参与演化。离开后，当地事件仍可随游戏时间推进，并通过合适的接触传入主角视野。各文学预设沿用世界演化机制。 [#338](https://github.com/WJT111222/HeiJinWangChao/pull/338)
+- 王朝原生正文参考最近三幕安排日常、冲突、休整和余波。校园、职场和邻里也可以产生互动，重大事件之后可以回归日常。 [#340](https://github.com/WJT111222/HeiJinWangChao/pull/340)
+- 四阶段工作流新增「未通过」页签，结算提示可展开。人物、物品、地点、资产等更新有失败或部分应用时，可查看原因和处理结果。其余有效变化照常结算。保存的诊断可随回合与备份恢复，旧档仅展示已有信息。 [#362](https://github.com/WJT111222/HeiJinWangChao/pull/362)
+- 地图可删除不再需要的地点，直接下级移到上一层。主角所在位置、其上级及待结算操作涉及的地点继续受保护。关联记录按原规则处理，撤回到删除前的回合可以恢复。 [#350](https://github.com/WJT111222/HeiJinWangChao/pull/350)
+- 文学预设改为纸张风格的系列卡片，展开可查看各版本、作者和专属设置。待保存切换有提示，手机也可直接操作。 [#329](https://github.com/WJT111222/HeiJinWangChao/pull/329)
 
-- 修复新人物建档时容易漏记年龄的问题。年龄优先按剧情明确的年龄或出生日期登记，也可根据已有资料估算。旧人物缺失的年龄会在后续回合有依据时补齐，保留已登记的生日月日；暂时无法判断时，档案显示「未记录」。
-- 上游以 HTTP 200 返回错误时，诊断会记录脱敏后的短错误信息、等待耗时和请求大小；疑似中转站长时间等待后超时会明确提示原因，不再自动重试。
-- 人物与实体、主角与现场、场外与网络三个阶段可以读出一些漏写标签的完整回复。命令和数据仍照常校验，截断或分段不明确时仍会报错。
-- 模型正常写完但漏掉正文的开头标签时，只要结尾标签和各段顺序明确，游戏就能读出正文并照常检查。
-- 文学预设会接收结束标记后迟到的工具参数。中转不关闭连接时，连续 3 秒没有新数据便检查回复，截断时保留已收到的正文。错误日志会记录简短的出错片段，上报时可单独选择是否附带，并在上传预览中查看。
-- 上报错误时默认勾选「附带最近保留的报错环节模型原文」，不想附带可以手动取消。
-- 「设置 → 文学预设」改为纸张风格的卡片选择：展开系列查看版本、作者和专属设置；底部会提示未保存的切换，手机上也能直接操作。
+### 模型请求、兼容与反馈
+
+- 更新开局与普通回合的人物与实体、主角与现场、场外与网络提示。正文正常结束且边界明确时，可读出遗漏开头标签的内容。三个后续阶段也可恢复一些标签残缺、语义完整的回复，继续执行原有校验。 [#333](https://github.com/WJT111222/HeiJinWangChao/pull/333) · [#335](https://github.com/WJT111222/HeiJinWangChao/pull/335) · [#347](https://github.com/WJT111222/HeiJinWangChao/pull/347)
+- 部分文学工具交付可接收结束信号后迟到的参数。符合条件的流式收尾等待连续三秒无新数据后检查交付，并保留总时限和取消。修复普通空闲时限提前打断文学收尾的问题，中断时尽量保留已收到的可用正文。 [#331](https://github.com/WJT111222/HeiJinWangChao/pull/331) · [#351](https://github.com/WJT111222/HeiJinWangChao/pull/351)
+- 常规生成及测试回复在发送前按渠道选定路线。适用渠道可启用本站中转，符合条件的模型列表仍可自动中转。生成未取得可读响应时等玩家处理，提示具体网络或超时原因及可能的 API 消耗。 [#359](https://github.com/WJT111222/HeiJinWangChao/pull/359) · [#364](https://github.com/WJT111222/HeiJinWangChao/pull/364)
+- 改善 HTTP 200 错误对象等上游异常的分类和诊断。新渠道和缺少设置的请求默认最大输出 32768 Token，已有值保留。设置说明思考占用额度。已识别的上游内容审核最多再自动尝试一次，仍受已有重试设置约束。生成等待超时补充开启流式、调大超时或换模型的建议。 [#336](https://github.com/WJT111222/HeiJinWangChao/pull/336) · [#366](https://github.com/WJT111222/HeiJinWangChao/pull/366)
+- 错误反馈默认勾选附带最近保留的报错环节模型原文，可取消并查看上传预览。公开推理与出错片段可分别选择。全阶段诊断使用公开字段，保护旧请求凭据、私有签名和隐藏推理。 [#330](https://github.com/WJT111222/HeiJinWangChao/pull/330) · [#331](https://github.com/WJT111222/HeiJinWangChao/pull/331) · [#352](https://github.com/WJT111222/HeiJinWangChao/pull/352)
+
+### 产品修复与存档兼容
+
+- 补齐新 NPC 年龄。已有 NPC 可依据后续剧情补记，保留已登记生日，年龄暂不明时显示「未记录」。修复赛博灵偶在同一回合跟随主角移动时位置更新提前被略过。 [#337](https://github.com/WJT111222/HeiJinWangChao/pull/337) · [#366](https://github.com/WJT111222/HeiJinWangChao/pull/366)
+- 修复资产状态长文字、桌面「我的势力」标签、手机设置横向溢出和关闭设置后的正文阅读位置。 [#332](https://github.com/WJT111222/HeiJinWangChao/pull/332) · [#358](https://github.com/WJT111222/HeiJinWangChao/pull/358) · [#360](https://github.com/WJT111222/HeiJinWangChao/pull/360) · [#364](https://github.com/WJT111222/HeiJinWangChao/pull/364)
+- 存档列表刷新失败时保留上次成功结果，显示错误并提供重试及可用的恢复操作。兼容旧档先只读打开，在下一次正式写入时持久化兼容数据。完善原始数据导出、删除确认及跨标签操作。 [#357](https://github.com/WJT111222/HeiJinWangChao/pull/357) · [#362](https://github.com/WJT111222/HeiJinWangChao/pull/362)
+- 备份覆盖比较区分数组空槽和实际值。无法安全比较的循环引用按原有冲突处理，保留原始数据。启动时按浏览器支持情况申请持久化存储，本地诊断可看授权结果，仍建议主动备份。 [#346](https://github.com/WJT111222/HeiJinWangChao/pull/346) · [#366](https://github.com/WJT111222/HeiJinWangChao/pull/366)
+
+### 工程质量与验收
+
+- 第一轮九项行为中立重构收官。这一版本区间提取了组织域映射、共同错误码、备份比较、World 诊断定位、模型响应只读观察和主势力提示词维护来源。 [#339](https://github.com/WJT111222/HeiJinWangChao/pull/339) · [#342](https://github.com/WJT111222/HeiJinWangChao/pull/342) · [#344](https://github.com/WJT111222/HeiJinWangChao/pull/344) · [#348](https://github.com/WJT111222/HeiJinWangChao/pull/348) · [#349](https://github.com/WJT111222/HeiJinWangChao/pull/349) · [#353](https://github.com/WJT111222/HeiJinWangChao/pull/353)
+- 完善完整提示词请求基线治理、全项目收官审计、历史数据库生产构建的 Chromium 与 WebKit 升级验证。对齐过时浏览器断言，改善间歇性测试。固定 CI Ubuntu 24.04，全量 E2E 分为八组，开发阶段优先定向复验。 [#341](https://github.com/WJT111222/HeiJinWangChao/pull/341) · [#343](https://github.com/WJT111222/HeiJinWangChao/pull/343) · [#354](https://github.com/WJT111222/HeiJinWangChao/pull/354) · [#355](https://github.com/WJT111222/HeiJinWangChao/pull/355) · [#356](https://github.com/WJT111222/HeiJinWangChao/pull/356) · [#358](https://github.com/WJT111222/HeiJinWangChao/pull/358) · [#361](https://github.com/WJT111222/HeiJinWangChao/pull/361) · [#363](https://github.com/WJT111222/HeiJinWangChao/pull/363) · [#364](https://github.com/WJT111222/HeiJinWangChao/pull/364) · [#365](https://github.com/WJT111222/HeiJinWangChao/pull/365)
+
+### 更新须知
+
+- 兼容存档内容版本仍为 V14，IndexedDB 从 13 升到 14。更新前请在存档馆导出重要存档，并在「历史存档」单独导出要保留的收藏节点。更新后刷新游戏页面，关闭或刷新旧版标签页。建议用新版恢复新版导出的备份。 [#357](https://github.com/WJT111222/HeiJinWangChao/pull/357) · [#362](https://github.com/WJT111222/HeiJinWangChao/pull/362)
+- 原先依赖自动中转才能正常生成的渠道，请进入设置 → 渠道与密钥，开启通过本站中转发送生成请求，并保存。请同时在「跨域与网络」允许本站跨域中转。 [#359](https://github.com/WJT111222/HeiJinWangChao/pull/359)
+- 详细发布说明见 [V1.3.0 发布草案](docs/releases/v1.3.0.md)，游戏内公告及上一版归档见 [V1.3.0 公告](announcements/current.json) 和 [V1.2.3 公告](announcements/history/1.2.3.json)。
 
 ## 1.2.3
 
@@ -42,7 +64,7 @@
 
 - 完整回复即使漏写部分结尾标签、混用全角尖括号、被整份代码块包住，或在正文前多写一段规划，也更容易读出已写好的正文。截断、字数不足或缺少必要内容仍会提示，不会凭空补写。 [#319](https://github.com/WJT111222/HeiJinWangChao/pull/319)
 - 现有存档首次打开时会自动升级至 V14，无需重开。升级后的存档不能直接使用旧版游戏读取，建议更新前先导出备份重要存档；额外模型请求会计入所用渠道的 API 消耗。
-- 游戏内公告与历史公告见 [1.2.3 公告源](announcements/current.json) 和 [1.2.2 公告存档](announcements/history/1.2.2.json)。
+- 游戏内公告与历史公告见 [1.2.3 公告存档](announcements/history/1.2.3.json) 和 [1.2.2 公告存档](announcements/history/1.2.2.json)。
 
 内部代码整理，不影响游玩。
 

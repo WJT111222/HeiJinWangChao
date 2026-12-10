@@ -45,8 +45,11 @@ test('中性须知第四章与云端公告：保留六章、完整隐私提醒�
   const updateText = info.project.name === 'mobile' ? updates.locator('p') : updates;
   await expect(updates).toHaveCount(releaseNotice.updates.length);
   await expect(updateText).toHaveText(releaseNotice.updates);
-  await expect(updateText.first()).toContainText('【更新须知】现有存档首次打开时会自动升级至 V14，无需重新开局。');
-  await expect(updateText.first()).toContainText('升级后的存档不能直接用旧版游戏读取，建议更新前到存档馆导出备份重要存档。');
+  await expect(updateText.first()).toContainText('【更新须知】兼容存档仍使用 V14，可继续游玩，无需重新开局。');
+  await expect(updateText.first()).toContainText('更新前建议到存档馆导出重要存档，并在「历史存档」单独导出要保留的收藏节点。');
+  await expect(updateText.first()).toContainText('更新后刷新游戏页面，也请关闭或刷新仍开着的旧版标签页。');
+  await expect(updateText.filter({ hasText: '【直连与中转】' })).toContainText(
+    '原先依赖自动中转才能正常生成的渠道，请进入设置 → 渠道与密钥，开启通过本站中转发送生成请求，并保存。');
   await expect(notice).not.toContainText('服务商收取');
   await expect(notice).not.toContainText('收费的第三方');
   const lastUpdate = notice.getByText(/^【API 消耗说明】/);

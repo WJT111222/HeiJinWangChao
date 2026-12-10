@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import raw from '../../announcements/current.json?raw';
-import previousRaw from '../../announcements/history/1.2.2.json?raw';
+import release122 from '../../announcements/history/1.2.2.json?raw';
+import release123 from '../../announcements/history/1.2.3.json?raw';
+import { version } from '../../package.json';
 import { PRODUCT_VERSION } from '../app/product';
 import { announcement as builtin } from '../ui/notices/announcement';
 import { parseAnnouncement } from '../services/notices/announcement';
@@ -12,13 +14,14 @@ describe('announcements/current.json', () => {
     expect(announcement).toBeDefined();
     expect(announcement?.version).not.toMatch(/^builtin-/);
     expect(announcement?.version).toBe(PRODUCT_VERSION.slice(1));
+    expect(PRODUCT_VERSION).toBe(`V${version}`);
     expect(announcement).toEqual(builtin);
     expect(announcement?.updates.at(-1)).toMatch(/^【API 消耗说明】/u);
   });
-  it('archives the previous announcement separately', () => {
-    const previous = parseAnnouncement(previousRaw);
-    expect(previous?.version).toBe('1.2.2');
-    expect(previous?.title).toBe('《黑金王朝》V1.2.2 正式更新');
+  it.each([['1.2.2', release122], ['1.2.3', release123]])('archives version %s separately', (archivedVersion, source) => {
+    const previous = parseAnnouncement(source);
+    expect(previous?.version).toBe(archivedVersion);
+    expect(previous?.title).toBe(`《黑金王朝》V${archivedVersion} 正式更新`);
     expect(previous).not.toEqual(builtin);
   });
 });
