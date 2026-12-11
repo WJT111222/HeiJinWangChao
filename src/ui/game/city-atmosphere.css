@@ -113,6 +113,12 @@
     container-type: size;
     overflow: hidden;
     pointer-events: none;
+  }
+
+  .city-night .city-skyline::before {
+    content: '';
+    position: absolute;
+    inset: 0;
     background: var(--atmosphere-gradient);
     mask-image: linear-gradient(transparent, #000 45%);
   }
