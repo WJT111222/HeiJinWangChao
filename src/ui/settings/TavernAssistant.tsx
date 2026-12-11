@@ -85,10 +85,12 @@ function ModeSettings({ mode, dirty, onDirtyChange }: EditorProps & { mode?: str
             <span className="story-preset-side"><span className="story-preset-pick">{native ? '防截断破甲模式' : ''}</span><span className="story-preset-dot" aria-hidden="true"/></span>
           </button>
           <div className="story-preset-more" aria-hidden={Boolean(currentSeries)} inert={Boolean(currentSeries)}><div><div className="story-preset-inner">
-            {!currentSeries && <label className="toggle"><input type="checkbox" checked={native && !active && !selected}
-              disabled={Boolean(active || selected) || recovery || mode === undefined}
-              onChange={event => setNative(event.target.checked)}/>防截断破甲模式</label>}
-            <p className="story-preset-hint">{active || selected ? '使用文学预设时此模式关闭。关闭预设后可手动开启。' : '开启后，正文生成会使用防截断破甲模式。'}</p>
+            {!currentSeries && <>
+              <label className="toggle"><input type="checkbox" checked={native && !active && !selected}
+                disabled={Boolean(active || selected) || recovery || mode === undefined}
+                onChange={event => setNative(event.target.checked)}/>防截断破甲模式</label>
+              <p className="story-preset-hint">{active || selected ? '使用文学预设时此模式关闭。关闭预设后可手动开启。' : '开启后，正文生成会使用防截断破甲模式。'}</p>
+            </>}
           </div></div></div>
         </article>
         {series.map((item, seriesIndex) => {
@@ -120,8 +122,6 @@ function ModeSettings({ mode, dirty, onDirtyChange }: EditorProps & { mode?: str
               </div>
               <div className="story-preset-feature"><span>{item.settingsDescription}</span>
                 <button type="button" disabled={active !== selected || recovery} onClick={() => window.dispatchEvent(new Event('heijin:open-preset-settings'))}>{item.settingsLabel}</button></div>
-              {checked && <><label className="toggle story-preset-disabled-toggle"><input type="checkbox" checked={false} disabled/>防截断破甲模式</label>
-                <p className="story-preset-hint">使用文学预设时此模式关闭。关闭预设后可手动开启。</p></>}
             </div></div></div>
           </article>;
         })}

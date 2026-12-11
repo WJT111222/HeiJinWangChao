@@ -23,7 +23,7 @@ export const presetSeriesCatalog: readonly PresetSeries[] = [
     settingsLabel: '呼噜呼噜设置', settingsDescription: '在「呼噜呼噜设置」里编辑条目、缝合槽和采样参数。', versions: [
     { id: 'huluhulu-120', label: 'v1.2.0' },
   ] },
-  { id: 'corridor', name: '创世回廊', seal: '廊', author: '',
+  { id: 'corridor', name: '创世回廊', seal: '廊', author: '灰鸠「低电量版」（bolt072）',
     settingsLabel: '创世回廊设置', settingsDescription: '编辑正文条目和采样参数，打开创世回廊调整文本槽与反截断方式。',
     versions: [{ id: 'creation-corridor-086', label: 'v0.86-2' }] },
 ];
