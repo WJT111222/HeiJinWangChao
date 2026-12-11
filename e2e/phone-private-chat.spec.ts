@@ -565,11 +565,14 @@ test('小黑书手动刷新只发送一条请求，失败保留帖子，重试�
   const calls: { model: string; messages: { content: string }[] }[] = [];
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
+  let releaseRetry!: () => void;
+  const retryGate = new Promise<void>((resolve) => { releaseRetry = resolve; });
   await context.route('https://phone-fixture.invalid/**', async route => {
     const wire = route.request().postDataJSON();
     const call = calls.push(wire);
     const { worldClock } = JSON.parse(wire.messages.at(-1).content);
     if (call === 1) await gate;
+    if (call === 3) await retryGate;
     const posts = Array.from({ length: call === 1 ? 4 : 3 }, (_, i) => ({
       title: `第${call}批城市见闻 ${i + 1}`, subtitle: '沿江散步见闻', author: '小舟', at: worldClock,
       body: '新开的摊位摆着热汤。', location: '江畔', tags: [], likes: 1, saves: 0, comments: [],
@@ -620,9 +623,20 @@ test('小黑书手动刷新只发送一条请求，失败保留帖子，重试�
   expect(calls).toHaveLength(2);
   await button('重试刷新').click();
   const titles = phone.locator('.ph-cards button .ph-cover');
+  try {
+    await expect.poll(() => calls.length).toBe(3);
+    await button('返回手机主屏').click();
+    await expect(phone.locator('.ph-feed')).toHaveCount(0);
+    await button('小黑书').click();
+    await expect(phone.getByRole('status')).toHaveText('AI 正在生成新帖子…');
+    await expect(titles).toHaveText([1, 2, 3].map(index => `第1批城市见闻 ${index}`));
+  } finally {
+    releaseRetry();
+  }
   const expected = [3, 1].flatMap(batch => [1, 2, 3].map(index => `第${batch}批城市见闻 ${index}`));
   await expect(titles).toHaveText(expected);
   await expect(phone.getByRole('alert')).toHaveCount(0);
+  await expect(phone.getByRole('button', { name: /第1批城市见闻 1/ })).toContainText('赞 2');
   await page.reload();
   await openBook();
   await expect(titles).toHaveText(expected);

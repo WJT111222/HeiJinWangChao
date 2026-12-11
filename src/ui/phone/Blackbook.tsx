@@ -42,6 +42,8 @@ export function Blackbook({
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState<number[]>([]);
   const [retry, bump] = useState(0);
+  // The phone keeps the operation alive when the feed is unmounted.
+  const refreshing = controls.chat.operation?.target === 'blackbook-refresh';
   const { books, reportBookCacheRead } = controls.chat;
   const { saveId, version } = scope;
   useEffect(() => {
@@ -54,7 +56,7 @@ export function Blackbook({
       setStatus('读取缓存失败');
     });
     return () => { active = false; };
-  }, [books, saveId, version, refreshRevision, reportBookCacheRead]);
+  }, [books, saveId, version, refreshing, refreshRevision, reportBookCacheRead]);
   const manual = visibleRefreshedPosts(history?.saveId === saveId ? history.posts : [], scope).map(entry => ({
     key: `refresh:${entry.batchId}:${entry.index}`,
     seedId: `${entry.batchId}:${entry.index}`,
