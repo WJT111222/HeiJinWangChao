@@ -227,10 +227,11 @@ describe('氛围与中文场景：只读正式身份和游戏时间', () => {
     expect(deriveAtmosphere({ ...game(), worldClock: '2026-11-10T23:00:00Z' })).toMatchObject({ hour: 7, time: 'day' });
   });
   it.each([
-    ['雨夹雪', 'snow', '雪'], ['雪和雾', 'snow', '雪'], ['雷阵雨伴雾', 'rain', '雨'],
-    ['雾霾阴天', 'fog', '雾'], ['轻度霾', 'fog', '雾'], ['阴天', 'clear', '阴'],
-    ['多云', 'clear', '阴'], ['晴转多云', 'clear', '阴'], ['晴转雨夹雪', 'clear', '晴'],
-    ['阴转雨', 'clear', '阴'], ['雨转雪', 'rain', '雨'], ['晴朗', 'clear', '晴'],
+    ['晴转多云', 'clear', '晴'], ['多云转雨', 'clear', '阴'], ['阴转小雨', 'clear', '阴'],
+    ['雨夹雪', 'rain', '雨'], ['小雪转晴', 'snow', '雪'], ['轻度霾', 'fog', '雾'], ['微风', 'clear', '晴'],
+    ['雪和雾', 'snow', '雪'], ['雷阵雨伴雾', 'rain', '雨'], ['雾霾阴天', 'fog', '雾'],
+    ['阴天', 'clear', '阴'], ['多云', 'clear', '阴'], ['晴转雨夹雪', 'clear', '晴'],
+    ['雨转雪', 'rain', '雨'], ['晴朗', 'clear', '晴'], ['微风转小雪', 'snow', '雪'],
   ])('%s 的视觉天气为 %s，印章为 %s', (weatherText, weather, weatherSeal) => {
     expect(deriveAtmosphere({ ...game(), weatherText })).toMatchObject({ weather, weatherSeal });
   });

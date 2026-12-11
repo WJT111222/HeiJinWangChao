@@ -148,8 +148,10 @@
   .city-night .skyline-svg,
   .city-night .skyline-svg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .city-night .city-skyline .w { opacity: var(--lights); }
-  .city-night[data-time-effects=on] .city-skyline .w:nth-of-type(4n) { animation: city-window-light 7s ease-in-out infinite; }
-  @keyframes city-window-light { 50% { opacity: calc(var(--lights) * .2); } }
+  @media (prefers-reduced-motion: no-preference) {
+    .city-night[data-time-effects=on] .city-skyline .w:nth-of-type(4n) { animation: city-window-light 7s ease-in-out infinite; }
+    @keyframes city-window-light { 50% { opacity: calc(var(--lights) * .2); } }
+  }
   .city-night .city-skyline [style*="home-train"] { animation: city-skyline-train 14s linear infinite !important; }
   @keyframes city-skyline-train { from { transform: translateX(-120px); } to { transform: translateX(1320px); } }
 

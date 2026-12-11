@@ -42,22 +42,30 @@ const weatherOptics = {
   fog: { gray: '#a7aeb0', tint: .6, visibility: .3, lights: .2 },
 };
 
-const weatherSeals = { rain: '雨', snow: '雪', fog: '雾', cloud: '阴', clear: '晴' } as const;
+type WeatherSeal = '晴' | '阴' | '雨' | '雪' | '雾';
 
-function classifyWeather(text: string): AtmosphereWeather {
-  const [firstSegment] = text.split('转', 1);
-  if (/雪/.test(firstSegment)) return 'snow';
-  if (/雨/.test(firstSegment)) return 'rain';
-  if (/雾|霾/.test(firstSegment)) return 'fog';
-  return 'clear';
+function classifyWeather(text: string): readonly [weather: AtmosphereWeather, seal: WeatherSeal] {
+  switch (text.match(/[晴阴云雨雪雾霾]/)?.[0]) {
+    case '阴':
+    case '云':
+      return ['clear', '阴'];
+    case '雨':
+      return ['rain', '雨'];
+    case '雪':
+      return ['snow', '雪'];
+    case '雾':
+    case '霾':
+      return ['fog', '雾'];
+    default:
+      return ['clear', '晴'];
+  }
 }
 
 export function deriveAtmosphere(state: Pick<GameState, 'openingCityId' | 'openingCityProfile' | 'openingTimePending' | 'worldClock' | 'weatherText'>) {
   const clock = state.openingTimePending ? undefined : chinaCalendar(state.worldClock);
   const hour = clock ? clock.hour + clock.minute / 60 : 21;
   const time = hour < 5 || hour >= 23 ? 'late' : hour < 7 ? 'dawn' : hour < 17 ? 'day' : hour < 19 ? 'dusk' : 'night';
-  const weather = classifyWeather(state.weatherText);
-  const weatherSeal = weather === 'clear' && /阴|云/.test(state.weatherText) ? weatherSeals.cloud : weatherSeals[weather];
+  const [weather, weatherSeal] = classifyWeather(state.weatherText);
   const city: OfficialKey | 'custom' | 'other' = openingCityIdentity(state)?.key ?? 'other';
   return { city, time, weather, weatherSeal, hour } as const;
 }

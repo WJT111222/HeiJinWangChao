@@ -149,7 +149,7 @@ test('昼夜随分钟变化，阴天仍显示阴，日月贴合桌面输入区',
   test.setTimeout(60_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await enter(page);
-  await changeScene(page, { time: '2026-11-12T06:30:00+08:00', weather: '阴转雪' });
+  await changeScene(page, { time: '2026-11-12T06:30:00+08:00', weather: '阴伴小雨' });
 
   const game = page.locator('main.city-night');
   const horizon = () => game.evaluate(el => getComputedStyle(el).getPropertyValue('--sky-3').trim());
@@ -163,11 +163,11 @@ test('昼夜随分钟变化，阴天仍显示阴，日月贴合桌面输入区',
   if (isMobile) {
     const weather = game.locator('.mobile-weather');
     await expect(weather).toHaveText('阴');
-    await expect(weather).toHaveAttribute('aria-label', '天气：阴转雪');
+    await expect(weather).toHaveAttribute('aria-label', '天气：阴伴小雨');
     await expect(game.locator('.city-skyline, .city-orb, .stars')).toHaveCount(0);
   } else {
     const weather = game.getByRole('button', { name: '查看天气详情', exact: true });
-    await expect(weather).toContainText('阴转雪');
+    await expect(weather).toContainText('阴伴小雨');
     await expect(weather.locator('.seal')).toHaveText('阴');
   }
 
@@ -224,6 +224,11 @@ test('雨雪暂停、减少动态效果及关闭动效后同步到场景', async
   const animationStates = (layer = rain) => layer.evaluate(layer =>
     layer.getAnimations({ subtree: true }).filter(animation => animation instanceof CSSAnimation).map(animation => animation.playState),
   );
+  const windowFlickerStates = () => game.locator('.city-skyline').evaluate(skyline =>
+    skyline.getAnimations({ subtree: true })
+      .filter(animation => animation instanceof CSSAnimation && animation.animationName === 'city-window-light')
+      .map(animation => animation.playState),
+  );
 
   // Emulate the browser visibility signal while keeping the test tab inspectable.
   async function hideDocument(hidden: boolean) {
@@ -233,7 +238,7 @@ test('雨雪暂停、减少动态效果及关闭动效后同步到场景', async
       document.dispatchEvent(new Event('visibilitychange'));
     }, hidden);
   }
-  for (const [weather, wx] of [['雨夹雪', 'snow'], ['阵雨', 'rain']]) {
+  for (const [weather, wx] of [['雪伴小雨', 'snow'], ['雨夹雪', 'rain']]) {
     await changeScene(page, { time: '2026-11-12T15:30:00+08:00', weather });
     const layer = atmo.locator(`.wx-${wx}`);
     await expect.poll(() => animationStates(layer)).toContain('running');
@@ -251,7 +256,9 @@ test('雨雪暂停、减少动态效果及关闭动效后同步到场景', async
   const wet = isMobile ? game.locator('.composer > .atmosphere-wet') : atmo.locator('.atmosphere-wet');
   await expect(wet).toBeVisible();
   await expect(game).toHaveCSS('transition-duration', /1\.2s/);
+  if (!isMobile) await expect.poll(windowFlickerStates).toContain('running');
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  if (!isMobile) await expect.poll(windowFlickerStates).toEqual([]);
   await expect.poll(() => animationStates()).not.toContain('running');
   await expect(rain).toBeAttached();
   await expect.poll(() => game.evaluate(el => getComputedStyle(el).transitionDuration.split(',').every(value => parseFloat(value) === 0))).toBe(true);
@@ -329,7 +336,7 @@ for(const [city,key] of [['chongqing','cq'],['shanghai','sh'],['harbin','hrb'],[
     test.setTimeout(300000);
     await enter(page);await page.emulateMedia({reducedMotion:'reduce'});
     for(const [hour,time] of [[6,'dawn'],[14,'day'],[18,'dusk'],[21,'night'],[23,'late']] as const){
-      for(const [weather,wx,seal,opacity] of [['晴转大雨','clear','晴','0'],['阴','clear','阴','0'],['雷阵雨','rain','雨','0.22'],['雨夹雪','snow','雪','1'],['轻度霾','fog','雾','0.4']]){
+      for(const [weather,wx,seal,opacity] of [['晴转多云','clear','晴','0'],['阴转雪','clear','阴','0'],['雨夹雪','rain','雨','0.22'],['雪转小雨','snow','雪','1'],['轻度霾','fog','雾','0.4']]){
         await changeScene(page,{city,time:`2026-11-12T${String(hour).padStart(2,'0')}:05:00+08:00`,weather});
         await expect(page.locator('.atmo')).toHaveAttribute('data-city',key);await expect(page.locator('.atmo')).toHaveAttribute('data-time',time);await expect(page.locator('.atmo')).toHaveAttribute('data-wx',wx);
         const weatherChip=page.getByRole('button',{name:'查看天气详情',exact:true});
