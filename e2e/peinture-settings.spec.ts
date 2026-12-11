@@ -416,13 +416,14 @@ test('原生模式、文学预设和关闭状态在双端保存后互斥', async
   dialog = await runtimeSettings(page);
   await expect(currentCard().getByRole('radio', { name: '我即浪潮', exact: true })).toBeChecked();
   await expect(controlsInCard().getByRole('radio', { name: '1118 peinture', exact: true })).toBeChecked();
-  await expect(checkbox()).toBeDisabled();
-  await expect(checkbox()).not.toBeChecked();
-  await expect(controlsInCard().getByText('使用文学预设时此模式关闭。关闭预设后可手动开启。', { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel('防截断破甲模式', { exact: true })).toHaveCount(0);
+  await expect(currentCard().locator('.story-preset-hint')).toHaveCount(0);
   await expect(page.locator('iframe[data-tavern-script="' + controls.mainScript + '"]')).toHaveCount(1);
-  await checkbox().scrollIntoViewIfNeeded();
+  await controlsInCard().getByRole('button', { name: '王朝预设设置' }).scrollIntoViewIfNeeded();
   await info.attach('文学预设启用', { body: await page.screenshot({path: info.outputPath('literary-on.png')}), contentType: 'image/png' });
   await chooseStoryPreset(dialog, '');
+  await expect(checkbox()).toBeVisible();
+  await expect(checkbox()).toBeDisabled();
   // Saving already refreshes the page, and applyMode waits for that navigation.
   await applyMode(page, dialog);
   await expect(scripts).toHaveCount(0);
@@ -456,7 +457,7 @@ test('另一标签启用文学预设后旧页面显示关闭并提示刷新', as
   const otherSettings = await runtimeSettings(other);
   await chooseStoryPreset(otherSettings, pack);
   await applyMode(other, otherSettings);
-  await expect(dialog.getByLabel('防截断破甲模式')).toBeDisabled();
+  await expect(dialog.getByLabel('防截断破甲模式', { exact: true })).toHaveCount(0);
   await expect(dialog.getByText('正文设置已在另一页面更改，请保存并刷新后生成。')).toBeVisible();
   await applyMode(page, dialog);
   await expect(page.locator('iframe[data-tavern-script="' + controls.mainScript + '"]')).toHaveCount(1);
