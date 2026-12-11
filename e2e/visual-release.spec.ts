@@ -9,9 +9,9 @@ const palettes = {
   night: { ink: 'rgb(11, 13, 12)', panel: 'rgb(19, 22, 20)', sheet: 'rgb(228, 220, 202)', edge: '0px' },
 } as const;
 
-async function seedRelease(page: Page, appearance: keyof typeof palettes) {
+async function seedRelease(page: Page, appearance: keyof typeof palettes, includeUnselectedSave: boolean) {
   await page.goto('/');
-  await page.evaluate(async appearance => {
+  await page.evaluate(async ({ appearance, includeUnselectedSave }) => {
     const files = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/game.ts', '/src/ui/settings/model.ts', '/src/ui/creation/model.ts'];
     const [{ SaveRepository }, { game }, { defaultSettings, settingsKey }, { newCreation, creationKey, creationStep, selectProfession }] =
       await Promise.all(files.map(file => import(file)));
@@ -32,11 +32,18 @@ async function seedRelease(page: Page, appearance: keyof typeof palettes) {
       state.openingCityId = 'chongqing';
       state.protagonist.name = '沈砚';
       await repository.create(state);
+      if (includeUnselectedSave) {
+        const other = game('visual-release-shanghai');
+        other.title = '林舟 · 上海';
+        other.openingCityId = 'shanghai';
+        other.protagonist.name = '林舟';
+        await repository.create(other);
+      }
       localStorage.setItem('heijin.selected.v1', JSON.stringify(state.saveId));
     } finally {
       repository.close();
     }
-  }, appearance);
+  }, { appearance, includeUnselectedSave });
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-appearance', appearance);
 }
@@ -52,28 +59,76 @@ async function fits(box: Locator) {
   expect(await box.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
 }
 
+async function expectMobileTicketPaper(ticket: Locator, appearance: keyof typeof palettes) {
+  await expect(ticket).toHaveAttribute('data-tone', 'paper');
+  await expect(ticket).toHaveAttribute('data-paper-palette', '');
+  const paper = ticket.locator('.mh-paper');
+  const stub = ticket.locator('.mh-stub');
+  await expect(paper).toHaveCSS('border-top-width', palettes[appearance].edge);
+  if (appearance === 'day') {
+    await expect(paper).toHaveCSS('background-image', /^linear-gradient\((?:180deg, )?rgb\(244, 238, 225\), rgb\(236, 227, 208\)\)$/);
+    await expect(stub).toHaveCSS('background-color', 'rgb(241, 234, 219)');
+    await expect(paper).toHaveCSS('border-top-color', 'rgba(142, 108, 37, 0.35)');
+    await expect(stub).toHaveCSS('border-bottom-color', 'rgba(142, 108, 37, 0.35)');
+    await expect(paper).toHaveCSS('box-shadow', 'rgba(42, 31, 15, 0.4) 0px 14px 30px -16px');
+    await expect(ticket.locator('.mh-info')).toHaveCSS('border-top-color', 'rgba(58, 44, 20, 0.2)');
+    await expect(ticket.locator('.mh-perf')).toHaveCSS('border-top-color', 'rgba(58, 44, 20, 0.2)');
+  } else {
+    await expect(paper).toHaveCSS('background-image', 'none');
+    await expect(paper).toHaveCSS('background-color', palettes.night.sheet);
+    await expect(stub).toHaveCSS('background-color', palettes.night.sheet);
+  }
+}
+
+async function expectMobileTicketAction(action: Locator, appearance: keyof typeof palettes) {
+  await expect(action).toHaveCSS('background-color', appearance === 'day' ? 'rgb(31, 36, 33)' : 'rgb(201, 169, 97)');
+  await expect(action).toHaveCSS('color', appearance === 'day' ? 'rgb(217, 188, 120)' : 'rgb(21, 19, 13)');
+}
+
 for (const appearance of ['day', 'night'] as const) {
   test(`1.4 视觉 · ${appearance} 首页、存档与创角纸墨分层可读`, async ({ page, isMobile }, info) => {
     test.setTimeout(60_000);
     await page.route('https://**/*', route => route.abort());
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await seedRelease(page, appearance);
+    await seedRelease(page, appearance, isMobile);
     const palette = palettes[appearance];
 
     if (isMobile) {
       const home = page.locator('.mobile-home');
       const visibleTicket = home.locator('.mh-ticket-wrap[aria-current=true] .mh-ticket');
-      const ticketPaper = visibleTicket.locator('.mh-paper');
       await fits(home);
-      await expect(visibleTicket).toHaveAttribute('data-tone', 'paper');
-      await expect(visibleTicket).toHaveAttribute('data-paper-palette', '');
-      await expect(ticketPaper).toHaveCSS('background-color', palette.sheet);
+      await expectMobileTicketPaper(visibleTicket, appearance);
+      await expect(visibleTicket.locator('.mh-band')).toHaveCSS('background-color', 'rgb(47, 111, 99)');
       await readable(page, visibleTicket.getByText('沈砚', { exact: true }), info, 'archive-ticket-name');
+      const resume = home.getByRole('button', { name: /^继续游戏/ });
+      await expectMobileTicketAction(resume, appearance);
+      if (appearance === 'day') {
+        await readable(page, visibleTicket.locator('.mh-info dt').first(), info, 'archive-ticket-date-label');
+        await readable(page, visibleTicket.locator('.mh-stub small'), info, 'archive-ticket-stub-instruction');
+        await readable(page, resume, info, 'archive-ticket-resume');
+      }
+      await home.getByRole('button', { name: '第 2 张', exact: true }).click();
+      await expect(visibleTicket).toHaveAttribute('data-city', 'sh');
+      await expectMobileTicketPaper(visibleTicket, appearance);
+      const open = home.getByRole('button', { name: /^读取存档/ });
+      await expectMobileTicketAction(open, appearance);
+      if (appearance === 'day') await readable(page, open, info, 'archive-ticket-open');
       await home.getByRole('button', { name: /空白车票/ }).click();
       await expect(visibleTicket).toHaveClass(/blank/);
-      await expect(ticketPaper).toHaveCSS('background-color', palette.sheet);
-      await readable(page, home.getByRole('button', { name: /^开始新游戏/ }), info, 'new-ticket-button');
-      await home.getByRole('button', { name: /^开始新游戏/ }).click();
+      await expectMobileTicketPaper(visibleTicket, appearance);
+      const start = home.getByRole('button', { name: /^开始新游戏/ });
+      await expectMobileTicketAction(start, appearance);
+      if (appearance === 'day') {
+        const band = visibleTicket.locator('.mh-band');
+        await expect(band).toHaveCSS('background-color', 'rgb(31, 36, 33)');
+        await expect(band).toHaveCSS('background-image', /^repeating-linear-gradient\(135deg, rgba\(255, 255, 255, 0\.03\)/);
+        await expect(band).toHaveCSS('color', 'rgb(217, 188, 120)');
+        await readable(page, visibleTicket.locator('.mh-band small'), info, 'new-ticket-band-caption');
+        await expect(visibleTicket.locator('.mh-draft')).toContainText('有尚未完成的创角资料');
+        await readable(page, visibleTicket.locator('.mh-pitch'), info, 'new-ticket-description');
+      }
+      await readable(page, start, info, 'new-ticket-button');
+      await start.click();
     } else {
       const cover = page.locator('#cover');
       await expect(cover.locator('.btn-continue')).toContainText('沈砚');
