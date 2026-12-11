@@ -561,7 +561,7 @@ export function CreationWizard({
       </form>
   );
   return (
-    <main ref={main} data-profession-view={mobile?(showPreset?'preset':'custom'):undefined}
+    <main ref={main} data-tone="ink" data-profession-view={mobile?(showPreset?'preset':'custom'):undefined}
       className={`creation-page${mobile?' mobile-creation':' desktop-creation'}`}
       style={{'--tint':mobile?(form.step>=creationStep.city?creationCityVisual(form).tint:'#c9a961'):tint} as CSSProperties}>
       {mobile ? <>
@@ -574,7 +574,7 @@ export function CreationWizard({
           {heading}
           <CreationDossier form={form} busy={busy} />
         </div>
-        <div className="creation-desk">
+        <div className="creation-desk" data-tone="ink">
           <div className="creation-rail">
             {stepNav}
             {packs}
@@ -582,8 +582,8 @@ export function CreationWizard({
           {formElement}
         </div>
       </>}
-      {mobile&&preview&&<Dialog title="车票预览" seal="票" mobileVariant="sheet" onClose={()=>setPreview(false)}><FullCreationTicket form={form} stub={<div className="creation-ticket-stub preview-only"><span>STATION 0{form.step} / 0{creationSteps.length}<small>填完第 {creationStep.confirm} 站即可撕票</small></span><i aria-hidden="true"/></div>}/></Dialog>}
-      {confirmReset && <Dialog tone="paper" eyebrow="CHARACTER CREATION" title="清空重填" className="creation-reset-dialog" small feedback="warn" mobileVariant="confirm"
+      {mobile&&preview&&<Dialog title="车票预览" seal="票" className="creation-ticket-preview" mobileVariant="sheet" onClose={()=>setPreview(false)}><FullCreationTicket form={form} stub={<div className="creation-ticket-stub preview-only"><span>STATION 0{form.step} / 0{creationSteps.length}<small>填完第 {creationStep.confirm} 站即可撕票</small></span><i aria-hidden="true"/></div>}/></Dialog>}
+      {confirmReset && <Dialog tone="paper" paperPalette eyebrow="CHARACTER CREATION" title="清空重填" className="creation-reset-dialog" small feedback="warn" mobileVariant="confirm"
         onClose={() => setConfirmReset(false)} closeLabel="关闭清空确认">
         <p>清空所有已填写的创角内容，回到第 1 步？</p>
         <div className="dialog-actions feedback-dialog-actions">

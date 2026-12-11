@@ -27,7 +27,7 @@ export function CreationDossier({ form, busy }: { form: Creation; busy: boolean 
   const companion = [form.companion.name, form.companion.identity, form.companion.relationship].filter(text => text.trim()).join(' · ');
   const text = (value: string, pending = '（待填）') => value.trim() ? <dd>{value}</dd> : <dd className="pending">{pending}</dd>;
   const para = (value: string, pending = '（待填）') => <p className={`dz-text${value.trim() ? '' : ' pending'}`}>{value.trim() || pending}</p>;
-  return <aside className="creation-dossier" aria-hidden="true">
+  return <aside className="creation-dossier" data-tone="paper" data-paper-palette="" aria-hidden="true">
     <div className="dz-band"><b>人物档案</b><small>黑金王朝 · 立档处</small>
       <span className="dz-no">No. {form.saveId.replace(/[^0-9a-z]/gi, '').slice(-4).toUpperCase() || '0000'}-{cityOn ? (meta.key === 'custom' ? 'CN' : meta.key.toUpperCase()) : '—'}</span></div>
     <div className="dz-body">

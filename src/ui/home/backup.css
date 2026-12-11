@@ -35,23 +35,23 @@
 .backup-import-dialog.mobile-sheet .bk-actions > button:last-child { flex:1.6; }
 
 /* 存档卡（电脑端）上的备份状态 */
-.app-shell-home .home-experience .backup-line { display:flex; align-items:center; gap:.45rem; margin-top:.35rem; font-size:.76rem; color:#7C7F73; }
+.app-shell-home .home-experience .backup-line { display:flex; align-items:center; gap:.45rem; margin-top:.35rem; font-size:.76rem; color:var(--dim); }
 .app-shell-home .home-experience .backup-line::before { content:''; flex:none; width:.5rem; height:.5rem; border-radius:50%; border:1px solid currentColor; }
-.app-shell-home .home-experience .backup-line.ok { color:#7DBB9C; } .app-shell-home .home-experience .backup-line.ok::before { background:currentColor; }
-.app-shell-home .home-experience .backup-line.warn { color:#E0C27A; } .app-shell-home .home-experience .backup-line.warn::before { background:currentColor; }
+.app-shell-home .home-experience .backup-line.ok { color:var(--success); } .app-shell-home .home-experience .backup-line.ok::before { background:currentColor; }
+.app-shell-home .home-experience .backup-line.warn { color:var(--gold); } .app-shell-home .home-experience .backup-line.warn::before { background:currentColor; }
 .app-shell-home .home-experience .card-actions { flex-wrap:wrap; }
-.app-shell-home .home-experience .card-actions .export { color:#8EC1E0; border-color:#2D5E7D88; }
-.app-shell-home .home-experience .lib-top .import { color:#E3CB8A; border-color:#8A7642; }
-.app-shell-home .home-experience .backup-banner { display:inline-flex; align-items:center; gap:.5rem; padding:.45rem .9rem; border:1px solid #8A764299; border-radius:999px; background:#C9A96112; color:#E3CB8A; font-size:.8rem; }
-.app-shell-home .home-experience .backup-banner::before { content:''; width:.55rem; height:.55rem; border-radius:50%; background:#E0C27A; }
+.app-shell-home .home-experience .card-actions .export { color:var(--info); border-color:var(--line-2); }
+.app-shell-home .home-experience .lib-top .import { color:var(--gold-hover); border-color:var(--line-selected); }
+.app-shell-home .home-experience .backup-banner { display:inline-flex; align-items:center; gap:.5rem; padding:.45rem .9rem; border:1px solid var(--line-selected); border-radius:999px; background:var(--selected); color:var(--gold-hover); font-size:.8rem; }
+.app-shell-home .home-experience .backup-banner::before { content:''; width:.55rem; height:.55rem; border-radius:50%; background:var(--gold); }
 .app-shell-home .home-experience .status-msg .share { margin-left:.6rem; padding:.15rem .6rem; font-size:.78rem; }
 
 /* 手机车票 */
-.mobile-home .mh-backup { margin:.1rem .95rem 0; display:flex; align-items:center; gap:.4rem; font-size:.62rem; letter-spacing:.06em; color:#857B6C; }
+.mobile-home .mh-backup { margin:.1rem .95rem 0; display:flex; align-items:center; gap:.4rem; font-size:.62rem; letter-spacing:.06em; color:var(--dim); }
 .mobile-home .mh-backup::before { content:''; flex:none; width:.42rem; height:.42rem; border-radius:50%; border:1px solid currentColor; }
-.mobile-home .mh-backup.ok { color:#2F7A58; } .mobile-home .mh-backup.ok::before { background:currentColor; }
-.mobile-home .mh-backup.warn { color:#8E6C25; } .mobile-home .mh-backup.warn::before { background:currentColor; }
-.mobile-home .mh-meta .mh-import { color:#E3CB8A; }
-.mobile-home .mh-secondary .mh-export { color:#8EC1E0; border-color:#2D5E7D88; }
-.mobile-home .mh-status .mh-share { display:block; margin-top:.45rem; min-height:40px; width:100%; border-radius:10px; border:1px solid #7DBB9C66; background:none; color:#cfe6da; font-size:.78rem; }
-.mobile-home .mh-reminder { margin:.5rem 16px 0; padding:.45rem .8rem; border-radius:10px; border:1px solid #8A764299; background:#C9A96112; color:#E3CB8A; font-size:.72rem; line-height:1.6; }
+.mobile-home .mh-backup.ok { color:var(--pos); } .mobile-home .mh-backup.ok::before { background:currentColor; }
+.mobile-home .mh-backup.warn { color:var(--gold); } .mobile-home .mh-backup.warn::before { background:currentColor; }
+.mobile-home .mh-meta .mh-import { color:var(--gold); }
+.mobile-home .mh-secondary .mh-export { color:var(--info); border-color:color-mix(in srgb,var(--info) 45%,transparent); }
+.mobile-home .mh-status .mh-share { display:block; margin-top:.45rem; min-height:40px; width:100%; border-radius:10px; border:1px solid color-mix(in srgb,var(--success) 45%,transparent); background:none; color:var(--success); font-size:.78rem; }
+.mobile-home .mh-reminder { margin:.5rem 16px 0; padding:.45rem .8rem; border-radius:10px; border:1px solid var(--line-selected); background:var(--selected); color:var(--gold); font-size:.72rem; line-height:1.6; }

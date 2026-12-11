@@ -16,6 +16,6 @@ export function GlobalFeedback({children,className,disabled=false}:{children:Rea
   const alert=ref.current;if(desktop||disabled||!alert?.showPopover)return;
   alert.showPopover();return()=>{if(alert.matches(':popover-open'))alert.hidePopover();};
  },[desktop,host,disabled]);
- const content=<div ref={ref} className={className} role="alert" data-tone={disabled ? undefined : "paper"} data-paper-palette={!disabled || undefined} {...(!desktop&&!disabled?{popover:'manual' as const}: {})}>{children}</div>;
+ const content=<div ref={ref} className={className} role="alert" data-tone="paper" data-paper-palette="" {...(!desktop&&!disabled?{popover:'manual' as const}: {})}>{children}</div>;
  return !desktop&&!disabled&&host?createPortal(content,host):content;
 }

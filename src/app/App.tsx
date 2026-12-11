@@ -692,7 +692,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           deletion={deletedTicket} onVoidShown={()=>setDeletedTicket(undefined)}
           onCreate={()=>{changeForm(form);navigate('create');}} onOpen={openSave} onSelect={selectSave}
           onDelete={requestDelete} onReport={() => setSaveReportOpen(true)} onSettings={()=>setSettingsOpen(true)} music={<MusicToggle/>} onRefresh={refreshSaves}/> :
-        <HomeScreen count={saves.length} loading={homeLoading} canCreate={!!repository} storageOpenNotice={storageOpenNotice}
+        <HomeScreen appearance={appearance} count={saves.length} loading={homeLoading} canCreate={!!repository} storageOpenNotice={storageOpenNotice}
           active={active ? `${active.title} · 保存于 ${dateTime(active.updatedAt)}` : undefined}
           hasDraft={hasDraft} notice={saveNotice} notices={<NoticeLinks onOpen={notices.open} />}
           onCreate={() => { changeForm(form); navigate('create'); }} onContinue={() => active && openSave(active.saveId)}

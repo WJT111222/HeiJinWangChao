@@ -36,7 +36,7 @@ function Ticket({save,index,selected,hasDraft,voided,focused,backup,children}:{s
   const paths=useMemo(()=>guilloche(city?.seed),[city?.seed]);
   const bad=save?.status==='unreadable';
   const label = !save?'空白车票：开启新的人生':`${bad?'无法读取的存档：':''}${save.title}，${time.full}${selected?'，已选择':''}${voided?'，已作废':''}`;
-  return <article className={`mh-ticket ${!save?'blank':''} ${bad?'bad':''} ${voided?'void':''}`} data-city={city?.key??'neutral'} aria-label={label} style={{'--tint':city?.tint??'#928478'} as CSSProperties}>
+  return <article className={`mh-ticket ${!save?'blank':''} ${bad?'bad':''} ${voided?'void':''}`} data-tone="paper" data-paper-palette="" data-city={city?.key??'neutral'} aria-label={label} style={{'--tint':city?.tint??'#928478'} as CSSProperties}>
     <div className="mh-paper">
       <div className="mh-band"><b>{!save?'空白车票':bad?'未知':city?.name??''}</b><small>{!save?'NEW LIFE':bad?'UNREADABLE':city?.line.split(' · ')[0]??''}</small><span>{save?`ARCHIVE ${String(index+1).padStart(2,'0')}`:'NEW'}</span></div>
       <div className="mh-ticket-content" tabIndex={focused?0:-1}>

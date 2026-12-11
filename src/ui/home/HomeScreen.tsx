@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PRODUCT_VERSION } from '../../app/product';
-import { CITY, ORDER, skyline } from './skyline';
+import { CITY, CITY_TICKET_META, ORDER, skyline } from './skyline';
 import type { City } from './skyline';
 import './home.css';
 import '../city-art.css';
 import './backup.css';
 
-export function HomeScreen({ count, loading, canCreate, active, hasDraft, notice, noticeAction, children, onCreate, onContinue, onSettings, music, onRefresh, notices, onImport, onExportAll, exportAllDisabled = true, backupReminder, storageOpenNotice }: {
-  count: number; loading: boolean; canCreate: boolean; active?: string; hasDraft: boolean; notice: string; noticeAction?: ReactNode; children: ReactNode;
+export function HomeScreen({ appearance, count, loading, canCreate, active, hasDraft, notice, noticeAction, children, onCreate, onContinue, onSettings, music, onRefresh, notices, onImport, onExportAll, exportAllDisabled = true, backupReminder, storageOpenNotice }: {
+  appearance: 'day' | 'night'; count: number; loading: boolean; canCreate: boolean; active?: string; hasDraft: boolean; notice: string; noticeAction?: ReactNode; children: ReactNode;
   onCreate: () => void; onContinue: () => void; onSettings: () => void; music?: ReactNode; onRefresh: () => void; notices: ReactNode;
   onImport?: () => void; onExportAll?: () => void; exportAllDisabled?: boolean; backupReminder?: string; storageOpenNotice?: ReactNode;
 }) {
@@ -45,15 +45,20 @@ export function HomeScreen({ count, loading, canCreate, active, hasDraft, notice
   }, []);
   const current = reduced ? 'cq' : city;
   const label = reduced ? 'cq' : labelCity;
+  const day = appearance === 'day';
+  const coverSkylines = useMemo(() => ORDER.map(key => ({
+    key,
+    svg: skyline(key, 'aria-hidden="true"', true, day ? { daylight: { tint: CITY_TICKET_META[key].tint, windowLight: 0 } } : undefined),
+  })), [day]);
   useEffect(() => { if (reduced) return; const timer = setTimeout(() => setLabelCity(current), 450); return () => clearTimeout(timer); }, [current, reduced]);
   function showLibrary(value: boolean) { changed.current = true; setLibrary(value); }
   const brand = (subtitle: string) => <div className="brand"><span className="seal" aria-hidden="true">黑</span><span>黑金王朝<small>{subtitle}</small></span></div>;
   return <main className="home-experience home-page" data-city={current}>
     <section id="cover" className={`screen cover ${library ? 'leaving' : ''}`} hidden={library} inert={library} aria-label="游戏首页">
-      <div className="sky" /><div className="stars" />
+      <div className="sky" />{!day && <div className="stars" />}
       <div className={`city-meta ${label !== current ? 'swap' : ''}`}>{CITY[label][1]}<b>{CITY[label][2]}</b></div>
       <div className={`city-ghost ${label !== current ? 'swap' : ''}`} aria-hidden="true">{CITY[label][0]}</div>
-      <div className="skyline" aria-hidden="true">{ORDER.map(c => <div key={c} className={`skyline-layer ${c === current ? 'on' : ''}`} dangerouslySetInnerHTML={{ __html: skyline(c, 'aria-hidden="true"') }} />)}</div>
+      <div className="skyline" aria-hidden="true">{coverSkylines.map(({ key, svg }) => <div key={key} className={`skyline-layer ${key === current ? 'on' : ''}`} dangerouslySetInnerHTML={{ __html: svg }} />)}</div>
       <div className="grain" />
       <header className="topbar">{brand('HEIJINWANGCHAO')}<span className="spacer" /><button className="ghost-btn" data-go="library" onClick={() => showLibrary(true)}>存档馆</button><button className="ghost-btn" onClick={onSettings}>设置</button>{music}<span className="ver">{PRODUCT_VERSION}</span></header>
       <div className="hero">

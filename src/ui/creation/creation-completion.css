@@ -24,7 +24,7 @@
 .creation-completion-error {
   min-width: 0;
   font-size: .78rem;
-  color: var(--danger, #e6a18a);
+  color: var(--warning-text);
   overflow-wrap: anywhere;
 }
 .creation-companion-brief .creation-completion-field {

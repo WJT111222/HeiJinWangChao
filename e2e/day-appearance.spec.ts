@@ -92,16 +92,42 @@ test('根墨系跟随外观，纸面色板独立待用，金色按钮保持对�
   }
 });
 
-test('日间创角与存档读取失败保留旧深色组件的文字对比度', async ({ page, isMobile }) => {
+test('日间创角使用墨色和纸面，创角与存档读取失败提示可读', async ({ page, isMobile }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await seed(page, 'day');
   await page.goto('/#create');
   await expect(page.locator('.creation-card').getByRole('heading', { name: '玩法', exact: true })).toBeVisible();
   await expect(html(page)).toHaveAttribute('data-appearance', 'day');
-  if (!isMobile) {
+  const creation = page.locator('.creation-page');
+  await expect(creation).toHaveAttribute('data-tone', 'ink');
+  await expect(creation).toHaveCSS('color', 'rgb(25, 32, 28)');
+  if (isMobile) {
+    const ticket = creation.getByRole('button', { name: '展开完整车票预览' });
+    await expect(ticket).toHaveAttribute('data-tone', 'paper');
+    await expect(ticket).toHaveCSS('background-color', 'rgb(224, 208, 174)');
+    expect((await paintedContrast(page, ticket.locator('.mini-info'))).ratio).toBeGreaterThanOrEqual(4.5);
+    await ticket.click();
+    const preview = page.getByRole('dialog', { name: '车票预览' });
+    const fullTicket = preview.getByRole('article', { name: '人生车票' });
+    await expect(fullTicket).toHaveAttribute('data-paper-palette', '');
+    await expect(fullTicket.locator('.creation-ticket-paper')).toHaveCSS('background-color', 'rgb(224, 208, 174)');
+    expect((await paintedContrast(page, fullTicket.locator('.creation-ticket-stub small'))).ratio).toBeGreaterThanOrEqual(4.5);
+    await page.keyboard.press('Escape');
+    await expect(preview).toHaveCount(0);
+    await expect(ticket).toBeFocused();
+  } else {
     const header = page.locator('.app-header');
-    await expect(header).toHaveCSS('background-color', 'rgb(11, 13, 12)');
+    await expect(header).toHaveCSS('background-color', 'rgb(232, 235, 233)');
     expect((await paintedContrast(page, header.locator('.version'))).ratio).toBeGreaterThanOrEqual(4.5);
+    const desk = creation.locator('.creation-desk');
+    const dossier = creation.locator('.creation-dossier');
+    await expect(desk).toHaveCSS('background-color', 'rgb(232, 235, 233)');
+    await expect(dossier).toHaveAttribute('data-tone', 'paper');
+    await expect(dossier).toHaveCSS('background-color', 'rgb(224, 208, 174)');
+    await expect(dossier).toHaveCSS('border-top-width', '1px');
+    await expect(dossier).not.toHaveCSS('box-shadow', 'none');
+    await expect(dossier.locator('.dz-big-seal')).toHaveCSS('color', 'rgb(154, 59, 38)');
+    expect((await paintedContrast(page, dossier.locator('.dz-fields dt').first())).ratio).toBeGreaterThanOrEqual(4.5);
   }
 
   const alert = page.locator('.app-error[role=alert]');
@@ -115,6 +141,8 @@ test('日间创角与存档读取失败保留旧深色组件的文字对比度',
   });
   await page.getByRole('button', { name: /下一步/ }).click();
   await expect(message).toContainText('填写内容暂未保存');
+  await expect(alert).toHaveAttribute('data-tone', 'paper');
+  await expect(alert).toHaveCSS('background-color', 'rgb(224, 208, 174)');
   expect((await paintedContrast(page, message)).ratio).toBeGreaterThanOrEqual(4.5);
   await alert.getByRole('button', { name: '关闭提示' }).click();
   await expect(alert).toHaveCount(0);
