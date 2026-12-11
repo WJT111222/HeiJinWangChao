@@ -10,6 +10,7 @@ import { presetStreamTags } from '../presets/streaming';
 import { StoryStream } from '../workflows/storyStream';
 import { parseStoryEnvelope } from '../services/validation/aiOutputs';
 import { talentPromptInput } from './fixtures/talentPrompt';
+import deliveryTool from '../presets/corridor/delivery-tool.json';
 
 it('按现代宿主使用原生正则，空列表时按旧宿主回退且不并跑', async () => {
   const base = await resolveStoryPreset({ definition: manifest });
@@ -62,4 +63,34 @@ it('流式阅读跳过时间栏，结算只把原版的正文、摘要和王朝�
   expect(native).not.toContain('原生行动');
   expect(corridorResponse(raw, true)).toContain('<行动选项>原生行动</行动选项>');
   expect(corridorPartial('<scene_time>测试</scene_time><now_plot>未完')).toBe('<正文>未完');
+});
+
+it.each(['now_plot', '正文'])('原版 draft 的规划和 %s 正文分别进入现有阅读与结算路径', bodyTag => {
+  const head = '<scene_time>合成时钟</scene_time>';
+  const draft = '<draft>合成草稿。</draft>';
+  const story = `<${bodyTag}>船靠岸了。</${bodyTag}>`;
+  const tail = bodyTag === '正文' ? '<短期记忆>船抵达码头。</短期记忆>' : '<summary>船抵达码头。</summary>';
+  const stream = new StoryStream(presetStreamTags(manifest.id));
+  for (const part of [head, '<dra', 'ft>合成草稿。', '</dra', `ft><${bodyTag}>船靠岸了。`]) stream.push(part);
+  expect(stream.planning).toBe('合成草稿。');
+  expect(stream.push(`</${bodyTag}>`)).toBe('船靠岸了。');
+
+  const { settings } = talentPromptInput('story', 'regular');
+  const parse = (raw: string) => parseStoryEnvelope(corridorResponse(raw), 'regular',
+    { ...settings, prompts: { ...settings.prompts, actionOptions: false } }, null);
+  const result = parse(head + draft + story + tail);
+  expect(result).toMatchObject({ planning: '合成草稿。', story: { narrative: '船靠岸了。', summary: '船抵达码头。' } });
+  expect(() => parse(head + draft + story)).toThrow(expect.objectContaining({ code: 'invalid_output' }));
+  expect(corridorPartial(head + '<draft>合成草稿。')).toBe('<thinking>合成草稿。');
+});
+
+it('未闭合的 draft 不改变原版正文和摘要的既有结算结果', () => {
+  const raw = '<draft>未闭合草稿。<now_plot>船靠岸了。</now_plot><summary>船抵达码头。</summary>';
+  expect(corridorResponse(raw)).toBe('<正文>船靠岸了。</正文>\n<短期记忆>船抵达码头。</短期记忆>');
+});
+
+it('交付工具直接引用出站消息和本轮格式要求', () => {
+  const { description, parameters } = deliveryTool.function;
+  expect(description).toContain('已传入的完整对话消息');
+  expect([description, parameters.properties.content.description].join('\n')).not.toMatch(/read_everything_here|full_prompt/u);
 });

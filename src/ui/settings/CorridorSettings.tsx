@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { PackageOverride } from '../../presets/package';
 import manifest from '../../presets/corridor/manifest.json';
 import { corridorEdits, corridorScript, type CorridorPreferences } from '../../presets/corridor/config';
@@ -8,6 +8,7 @@ function CorridorControls({ edit, update, open }: {
   edit: PackageOverride; update: (next: PackageOverride) => void; open: boolean;
 }) {
   const prefs = corridorEdits(edit);
+  const toolHint = useId();
   const panel = useRef<HTMLDetailsElement>(null);
   useEffect(() => { if (open) panel.current?.scrollIntoView({ block: 'nearest' }); }, [open]);
   function change(patch: Partial<CorridorPreferences>) {
@@ -26,14 +27,16 @@ function CorridorControls({ edit, update, open }: {
       <input type="checkbox" checked={prefs.toolTransport} onChange={event => change({ toolTransport: event.target.checked })} />
       工具调用反截断
     </label>
-    {prefs.toolTransport && <label>工具调用方式
-      <select value={prefs.toolChoiceStrategy} onChange={event => {
+    {prefs.toolTransport && <><label>工具调用方式
+      <select aria-describedby={toolHint} value={prefs.toolChoiceStrategy} onChange={event => {
         const value = event.target.value;
         if (value === 'named' || value === 'required' || value === 'auto') change({ toolChoiceStrategy: value });
       }}>
         <option value="named">指定正文工具</option><option value="required">要求工具调用</option><option value="auto">由模型选择</option>
       </select>
-    </label>}
+    </label>
+      <p className="field-hint" id={toolHint}>Anthropic 渠道始终由模型决定是否调用工具，所选方式用于其他渠道。</p>
+    </>}
     {groups.map(group => <section key={group.active}>
       <h3>{group.title}</h3>
       <label className="hulu-toggle">

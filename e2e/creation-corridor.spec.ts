@@ -30,15 +30,19 @@ async function seed(page: Page) {
 }
 
 test('创世回廊可独立启用、保存文本槽并从工具交付中读取正文', { tag: '@core' }, async ({ page }) => {
-  const requests: { header: boolean; action: boolean; tool: boolean }[] = [];
+  const requests: { header: boolean; action: boolean; tool: boolean; instruction: boolean }[] = [];
   await page.route('https://peinture.mock.invalid/**', async route => {
     const body = route.request().postDataJSON() as {
-      messages: { role: string; content: string }[]; tools?: { function: { name: string } }[];
+      messages: { role: string; content: string }[];
+      tools?: { function: { name: string; description?: string; parameters?: unknown } }[];
     };
+    const delivery = body.tools?.find(row => row.function.name === 'output_everything_here');
     requests.push({
       header: body.messages.some(row => row.role === 'system' && row.content.includes('合成头部槽')),
       action: body.messages.some(row => row.role === 'user' && row.content.includes('合成用户槽')),
-      tool: body.tools?.some(row => row.function.name === 'output_everything_here') ?? false,
+      tool: body.tools?.length === 1 && Boolean(delivery),
+      instruction: Boolean(delivery?.function.description?.includes('已传入的完整对话消息')
+        && !/read_everything_here|full_prompt/u.test(JSON.stringify(delivery.function))),
     });
     const content = '<scene_time>预设时间条</scene_time><now_plot>船靠岸了，林舟沿着石阶往上走。<action>预设选项</action></now_plot><summary>林舟上岸</summary><变量规划>[]</变量规划>';
     return route.fulfill({ json: { choices: [{ message: { content: null, tool_calls: [
@@ -58,6 +62,7 @@ test('创世回廊可独立启用、保存文本槽并从工具交付中读取�
   const editor = page.getByRole('dialog', { name: '创世回廊设置', exact: true });
   await editor.getByRole('button', { name: '⚙ 创世回廊', exact: true }).click();
   await editor.getByRole('checkbox', { name: '工具调用反截断' }).check();
+  await expect(editor.getByRole('combobox', { name: '工具调用方式' })).toHaveAccessibleDescription(/Anthropic 渠道始终由模型决定/u);
   await editor.getByRole('checkbox', { name: '启用头部文本插入' }).check();
   await editor.getByRole('combobox', { name: '头部文本槽位' }).selectOption('1');
   await editor.getByRole('textbox', { name: '头部文本槽内容' }).fill('合成头部槽');
@@ -73,5 +78,5 @@ test('创世回廊可独立启用、保存文本槽并从工具交付中读取�
   const reading = page.locator('.story-entry.latest .story-reading');
   await expect(reading).toContainText('船靠岸了');
   await expect(reading).not.toContainText(/预设时间条|预设选项/);
-  expect(requests).toEqual([{ header: true, action: true, tool: true }]);
+  expect(requests).toEqual([{ header: true, action: true, tool: true, instruction: true }]);
 });
