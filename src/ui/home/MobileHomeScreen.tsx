@@ -56,7 +56,7 @@ function Ticket({save,index,selected,hasDraft,voided,focused,backup,children}:{s
 function TicketActions({save,selected,repository,disabled,deleteDisabled,backupExporting=false,onActivate,onSelect,onDelete,onExport,onHistory,onReport}:{save?:SaveSummary;selected:boolean;repository?:SaveRepository;disabled:boolean;deleteDisabled:boolean;backupExporting?:boolean;onActivate:()=>void;onSelect:(id:string)=>void;onDelete:(save:SaveSummary)=>void;onExport?:(save:SaveSummary)=>void;onHistory?:(saveId:string)=>void;onReport:()=>void}) {
   const {exporting,notice,exportRaw}=useRawSaveExport(repository,save?.storageKey??'');
   return <div className="mh-acts">
-    {save?.status!=='unreadable'&&<button className={save?'mh-primary':'mh-primary mh-start'} disabled={disabled} onClick={onActivate}>{!save?'开始新游戏':selected?'继续游戏':'读取存档'} <span aria-hidden="true">{selected?'→':'↗'}</span></button>}
+    {save?.status!=='unreadable'&&<button className="mh-primary" disabled={disabled} onClick={onActivate}>{!save?'开始新游戏':selected?'继续游戏':'读取存档'} <span aria-hidden="true">{selected?'→':'↗'}</span></button>}
     {save&&<div className="mh-secondary">{save.status==='unreadable'?<>
       <button disabled={disabled||exporting||!repository} onClick={()=>void exportRaw()}>{exporting?'正在导出…':'导出原始数据'}</button>
       <button disabled={disabled} onClick={onReport}>上报读档问题</button>
