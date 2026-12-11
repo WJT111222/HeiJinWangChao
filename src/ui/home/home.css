@@ -253,18 +253,23 @@
   box-shadow: 0 14px 34px -17px color-mix(in srgb, var(--gold) 65%, transparent);
 }
 :root[data-appearance=day] .home-experience .btn-start:hover:not(:disabled) { background: var(--gold-hover); }
-:root[data-appearance=day] .home-experience :is(.btn-continue,.btn-library,.cities button) { background: var(--surface); }
+:root[data-appearance=day] .home-experience :is(.btn-continue,.btn-library) { background: var(--surface); }
+:root[data-appearance=day] .home-experience .desc { color: var(--muted); }
+/* 日间封面：左下说明和城市切换压在楼群上，用同一层半透明浅色薄板，不再用深色衬底或纯白方块。 */
+:root[data-appearance=day] .home-experience :is(.cover-foot .notes, .cities) {
+  padding: .45rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+:root[data-appearance=day] .home-experience .cover-foot .notes { width: fit-content; color: var(--text); }
+:root[data-appearance=day] .home-experience .cities button { color: var(--muted); background: transparent; }
 :root[data-appearance=day] .home-experience .cities button[aria-pressed=true] {
   color: var(--gold);
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--gold);
-}
-:root[data-appearance=day] .home-experience :is(.desc,.cover-foot .notes) {
-  width: fit-content;
-  padding: .42rem .75rem;
-  border-radius: 5px;
-  color: var(--panel);
-  background: color-mix(in srgb, var(--text) 88%, transparent);
 }
 :root[data-appearance=day] .home-experience .lib-skyline { opacity: .15; }
 :root[data-appearance=day] .home-experience .thumb.neutral { filter: none; }
