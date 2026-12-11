@@ -67,9 +67,10 @@ test('手机选择抽屉：选项多时可以用手指滑到底并选中最后�
   const body = picker.locator('.modal-body');
   await expect.poll(() => body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
 
-  // 高亮项：浅色底、深色字（不再是深色块）。
+  // 抽屉淡入结束后，高亮项应为浅色底、深色字。
   const active = picker.locator('[role=option].option-active').first();
   await expect(active).toBeVisible();
+  await picker.evaluate(element => Promise.allSettled(element.getAnimations().map(animation => animation.finished)));
   const styles = await settingsTextContrast(picker);
   const selected = styles.rows.find(row => row.text === ids[0]);
   expect(selected).toBeDefined();
@@ -80,7 +81,6 @@ test('手机选择抽屉：选项多时可以用手指滑到底并选中最后�
 
   // 用真实触摸手势往上划，直到最后一项进入可见区域。
   const cdp = await page.context().newCDPSession(page);
-  await picker.evaluate(element => Promise.allSettled(element.getAnimations().map(animation => animation.finished)));
   const bounds = (await body.boundingBox())!;
   const x = bounds.x + bounds.width / 2;
   const y = bounds.y + bounds.height * 0.85;
