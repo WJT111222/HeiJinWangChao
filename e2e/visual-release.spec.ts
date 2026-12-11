@@ -133,6 +133,9 @@ for (const appearance of ['day', 'night'] as const) {
       const cover = page.locator('#cover');
       await expect(cover.locator('.btn-continue')).toContainText('沈砚');
       await fits(cover);
+      await page.waitForTimeout(800);
+      const shot = (await page.screenshot({ type: 'jpeg', quality: 72 })).toString('base64');
+      for (let i = 0; i < shot.length; i += 8000) console.log(`SHOT:${appearance}:${String(i / 8000).padStart(3, '0')}:${shot.slice(i, i + 8000)}`);
       await expect(cover.locator('.stars')).toHaveCount(appearance === 'day' ? 0 : 1);
       await expect(cover.locator('.skyline-layer.on svg')).toHaveAttribute('preserveAspectRatio', 'xMidYMax slice');
       if (appearance === 'day') {
