@@ -8,7 +8,7 @@ import { createTurnDraft, rerollStory } from '../domain/drafts';
 import { projectTurn } from '../domain/turnProjection';
 import { composePrompt } from '../prompts/composer';
 import { SaveRepository } from '../services/storage/saveRepository';
-import { parseWorld } from '../services/validation/aiOutputs';
+import { parseEntities, parseWorld } from '../services/validation/aiOutputs';
 import { parseVariableBatch } from '../services/validation/partialOutputs';
 import { defaultSettings } from '../ui/settings/model';
 import { game, npc } from './fixtures/game';
@@ -205,7 +205,7 @@ it('实体阶段按子女 ID 更正登记并保留原始来源，删除登记不
   const draft = rerollStory(createTurnDraft(state.saveId, state.revision, 'correct-child', 'regular', ''), {
     turnKind: 'regular', narrative: '重新核对了家庭档案。', summary: '更正登记。', variableGuide: [],
   });
-  const result = await parseVariableBatch(wrap([text([correction])]), state, draft, 'entities');
+  const result = await parseEntities(wrap([text([correction])]), state, draft);
   expect(result.settlement).toBeUndefined();
   expect(result.commands.map(command => command.type)).toEqual(['ApplyHaremChanges']);
   const corrected = commitCommands(state, draft.turnId, state.revision, result.commands);
@@ -214,9 +214,9 @@ it('实体阶段按子女 ID 更正登记并保留原始来源，删除登记不
       reason: correction.reason, visibility: 'internal' }],
   }]);
   const cleanup = rerollStory(createTurnDraft(state.saveId, corrected.revision, 'remove-child', 'regular', ''), draft.story!);
-  const removed = await parseVariableBatch(wrap([text([{
+  const removed = await parseEntities(wrap([text([{
     op: 'removeChild', childNpcId: 'daughter', reason: '档案证明登记对象有误',
-  }])]), corrected, cleanup, 'entities');
+  }])]), corrected, cleanup);
   expect(removed.settlement).toBeUndefined();
   const next = commitCommands(corrected, cleanup.turnId, corrected.revision, removed.commands);
   expect(next.harem?.children).toEqual([]);
