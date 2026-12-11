@@ -1140,7 +1140,7 @@ export function GameScreen({
           {settings.prompts.actionOptions &&
             (!progress && options ? (
               compactSidebars?<MobileActions options={options} value={input} onChoose={(option) => setInput((current) => appendActionOption(current, option))} source={suggestions!.label} referenceOnly={referenceOptions}/>:<div className="action-options" aria-label="行动建议">
-                <p>{suggestions!.label}</p>
+                <p><span>{suggestions!.label}</span></p>
                 {referenceOptions && <p className="field-hint">仅供参考；请先完成当前回合，不能替换已绑定行动。</p>}
                 {options.map((option, index) => (
                   <button key={option} disabled={referenceOptions} aria-pressed={includesActionOption(input, option)} onClick={() => setInput((current) => appendActionOption(current, option))}>

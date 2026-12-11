@@ -126,6 +126,16 @@
   .city-night .story-column > .reader { z-index: 1; }
   .city-night .story-column > .composer { z-index: 2; }
 
+  /* The suggestion label can scroll over either a bright or a dark horizon. */
+  .city-night .reader .action-options > p:first-child > span,
+  .city-night .reader .action-options > .field-hint,
+  .city-night .reader > .field-hint {
+    width: fit-content;
+    padding-inline: .45rem;
+    border-radius: 4px;
+    background: var(--panel);
+  }
+
   /* 1200 × 160 viewBox, xMidYMax meet. Share the actual width with the 92% orbit. */
   .city-night .skyline-art {
     position: absolute;
