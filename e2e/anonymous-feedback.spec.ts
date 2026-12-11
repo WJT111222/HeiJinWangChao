@@ -2,6 +2,7 @@ import { test, expect } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { openWorkflowDiagnostics, openWorkflowStage } from './helpers/gameLayout';
 import type { FeedbackPayload } from '../src/services/feedback/contract';
+import { PRODUCT_VERSION } from '../src/app/product';
 
 const key = 'fictional-feedback-credential-0X42';
 const receipt = '91fa45a1-2f76-4e31-9af7-b353519154aa';
@@ -123,7 +124,7 @@ test('错误日志统一上报：完整日志、可选字段严格分离、原�
   await form.getByRole('button', { name: '提交错误报告' }).click();
   await expect(form.getByRole('status')).toContainText(receipt);
   expect(uploads[0].feedback).toEqual(projected);
-  expect(uploads[0].feedback).toMatchObject({ version: 'V1.3.0', build: 'development' });
+  expect(uploads[0].feedback).toMatchObject({ version: PRODUCT_VERSION, build: 'development' });
   for (const marker of [key, 'save-a', 'turn-a', 'saveRef', 'turnRef', '合成动作不上传', '公开思考', 'GAME_CONTEXT']) {
     expect(JSON.stringify(uploads)).not.toContain(marker);
   }
@@ -196,7 +197,7 @@ test('设置反馈不发送日志，网络失败保留输入，同一尝试使�
   expect(Object.keys(uploads[0].feedback).sort()).toEqual(['browser', 'build', 'category', 'device', 'kind', 'text', 'version']);
   expect(uploads[0].feedback).toMatchObject({
     kind: 'suggestion', category: 'experience', text: '合成反馈：希望保留阅读进度。',
-    version: 'V1.3.0', build: 'development',
+    version: PRODUCT_VERSION, build: 'development',
   });
   await expect(page.getByRole('button', { name: '提交反馈', exact: true })).toBeDisabled();
 });
