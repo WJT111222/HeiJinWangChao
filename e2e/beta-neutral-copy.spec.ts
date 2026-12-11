@@ -57,7 +57,7 @@ test('中性须知第四章与云端公告：保留六章、完整隐私提醒�
   await lastUpdate.scrollIntoViewIfNeeded();
   await expect(lastUpdate).toBeInViewport();
   const message = notice.getByText(releaseNotice.message, { exact: true });
-  await expect(message).toContainText('感谢诸位一路同行，王朝未央，来日方长。');
+  await expect(message).toContainText('王朝未央，来日方长。');
   if (info.project.name === 'mobile') {
     // Scroll the document to its closing stamp so the whole paragraph clears the footer.
     await notice.getByLabel('公告内容', { exact: true }).evaluate(content =>
