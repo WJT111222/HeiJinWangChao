@@ -3,6 +3,7 @@ import { STORY_DIFFICULTY_IDS } from './storyDifficulty';
 import { z } from 'zod';
 import { SummarySettingsSchema, defaultSummarySettings } from '../../domain/memories/configuration';
 export const settingsKey = 'heijin.settings.v1';
+const displayDefaults = { appearance: 'night', weatherEffects: true, timeEffects: true } as const;
 
 /**
  * 正文篇幅档位：最低字数是程序硬性检查（不足判失败重写），上限只写进提示词作为目标，写多了照常通过。
@@ -84,7 +85,11 @@ export const SettingsSchema = z.strictObject({
     perspective: z.enum(['follow', 'first', 'second', 'third']).default('follow'),
   }).optional(),
   theaterPrompt: z.string().trim().min(1).max(8000).optional(),
-  display: z.strictObject({ appearance: z.enum(['night', 'day', 'system']) }).default({ appearance: 'night' }),
+  display: z.strictObject({
+    appearance: z.enum(['night', 'day', 'system']),
+    weatherEffects: z.boolean().default(displayDefaults.weatherEffects),
+    timeEffects: z.boolean().default(displayDefaults.timeEffects),
+  }).default(displayDefaults),
   // 生成完成提示音：关闭／切到别处时（默认）／总是。旧设置缺字段时按默认，点选即保存。
   notifications: z.strictObject({ completionChime: z.enum(['off', 'background', 'always']) }).default({ completionChime: 'background' }),
 });
@@ -110,7 +115,7 @@ export function defaultSettings(): Settings {
     },
     memory: { immediateWindowSize: 10, automaticMaintenance: true, summaries: defaultSummarySettings() },
     runtime: { useEntityStage: true, streamEntities: false, useVariableStage: true, useWorldStage: true, streamStory: true, streamVariables: false, streamWorld: false, timeoutSeconds: 120, failureAutoRetry: false, maxAutoRetries: 3 },
-    display: { appearance: 'night' },
+    display: { ...displayDefaults },
     notifications: { completionChime: 'background' },
   };
 }

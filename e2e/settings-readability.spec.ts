@@ -211,3 +211,50 @@ test('未保存运行设置时离开存档需要确认，继续编辑及放弃�
   expect(await storedArchives(page)).toEqual(before);
   expect(posts()).toBe(0);
 });
+
+test('旧显示设置可读，切换外观和跨标签同步保留已关闭的动效', async ({ page, context }) => {
+  await page.goto('/');
+  const reloadHome = async (tabPage: Page) => {
+    await tabPage.reload();
+    await tabPage.getByRole('button', { name: '设置', exact: true }).first().waitFor();
+  };
+  const readSavedDisplay = (tab: Page) => tab.evaluate(() => JSON.parse(localStorage.getItem('heijin.settings.v1')!).display);
+  await page.evaluate(async () => {
+    const model = '/src/ui/settings/model.ts';
+    const { defaultSettings, settingsKey } = await import(model);
+    localStorage.setItem(settingsKey, JSON.stringify({ ...defaultSettings(), display: { appearance: 'night' } }));
+  });
+  await reloadHome(page);
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'night');
+  expect(await readSavedDisplay(page)).toEqual({ appearance: 'night' });
+
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.evaluate(async () => {
+    const documents = '/src/services/local/documents.ts', model = '/src/ui/settings/model.ts';
+    const [{ readDocument, writeDocument }, { SettingsSchema, settingsKey }] = await Promise.all([import(documents), import(model)]);
+    const settings = readDocument(localStorage, settingsKey, SettingsSchema);
+    // PR 5 adds the controls. Seed the saved preference with the real document writer.
+    writeDocument(localStorage, settingsKey, SettingsSchema, {
+      ...settings, display: { ...settings.display, weatherEffects: false, timeEffects: false },
+    });
+  });
+
+  async function setAppearance(tabPage: Page, name: RegExp) {
+    await tabPage.bringToFront();
+    await tabPage.getByRole('button', { name: '设置', exact: true }).first().click();
+    const settings = tabPage.getByRole('dialog', { name: '设置', exact: true });
+    await tab(settings, '外观与提示音');
+    await settings.getByRole('radio', { name }).check();
+    await expect(settings.getByText('外观已切换。', { exact: true })).toBeVisible();
+  }
+
+  await setAppearance(page, /^日间/);
+  await expect(other.locator('html')).toHaveAttribute('data-appearance', 'day');
+  await reloadHome(page);
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'day');
+  expect(await readSavedDisplay(page)).toEqual({ appearance: 'day', weatherEffects: false, timeEffects: false });
+  await setAppearance(other, /^夜间/);
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'night');
+  expect(await readSavedDisplay(page)).toEqual({ appearance: 'night', weatherEffects: false, timeEffects: false });
+});

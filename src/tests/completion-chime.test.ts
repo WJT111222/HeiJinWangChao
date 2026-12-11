@@ -49,7 +49,7 @@ describe('提示音设置', () => {
     delete old.notifications;
     const parsed = SettingsSchema.parse(old);
     expect(parsed.notifications).toEqual({ completionChime: 'background' });
-    expect(parsed.display).toEqual({ appearance: 'night' });
+    expect(parsed.display).toEqual({ appearance: 'night', weatherEffects: true, timeEffects: true });
     expect(SettingsSchema.safeParse({ ...defaultSettings(), notifications: { completionChime: 'loud' } }).success).toBe(false);
   });
   it('默认只在页面不在前台时提醒；关闭时从不提醒；总是时都提醒', () => {

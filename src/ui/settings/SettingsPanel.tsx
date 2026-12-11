@@ -172,10 +172,10 @@ export function SettingsPanel({
     }
   }
   function chooseAppearance(appearance: Settings['display']['appearance']) {
-    const next = { ...settings, display: { appearance } };
+    const next = { ...settings, display: { ...settings.display, appearance } };
     try {
-      onSave(next);
-      setEditing({ ...editing, display: next.display });
+      const saved = onSave(next, settings) ?? next;
+      setEditing({ ...editing, display: saved.display });
       setNoticeLevel('ok');
       setNotice('外观已切换。');
     } catch {
