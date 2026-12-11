@@ -232,7 +232,7 @@
 .app-shell .settings-layout .length-tiers>label.length-tier strong{font-family:var(--font-title);font-size:1rem;letter-spacing:.2em;color:var(--head)}
 .app-shell .settings-layout .length-tiers>label.length-tier small{font-family:var(--font-mono);font-size:.7rem;letter-spacing:.02em;color:var(--muted);white-space:nowrap}
 .app-shell .settings-layout .length-tiers>label.length-tier[data-checked]{border-color:var(--gold)!important;background:var(--selected)!important;box-shadow:inset 0 0 0 1px var(--gold)}
-.app-shell .settings-layout .length-tiers>label.length-tier[data-checked] strong{color:var(--head)}
+.app-shell .settings-layout .length-tiers>label.length-tier[data-checked] :is(strong, small){color:var(--head)}
 .app-shell .settings-layout .length-tiers>label.length-tier:hover{border-color:var(--gold)!important}
 .app-shell .settings-layout .length-tiers>label.length-tier:focus-within{outline:2px solid var(--gold);outline-offset:2px}
 .app-shell .settings-layout .length-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}

@@ -85,7 +85,7 @@ test('日间工作流关键文字至少4.5:1，夜间恢复且原回调保持有
 });
 
 for (const appearance of ['day', 'night'] as const) {
-  test(`统一纸面 ${appearance}：设置、首页和游戏内的公告与免责声明`, async ({ page }, info) => {
+  test(`统一纸面 ${appearance}：设置、首页和游戏内的公告与免责声明`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.route('https://**/*', route => route.abort());
     await page.route('**/api/announcement', route => route.fulfill({ status: 503 }));
@@ -97,7 +97,7 @@ for (const appearance of ['day', 'night'] as const) {
       { button: '王朝公告', close: '关闭王朝公告', title: /正式更新/u },
       { button: '游玩须知与免责声明', close: '关闭免责声明', title: /游玩须知与免责声明/u },
     ];
-    async function checkNotices(host: Locator, source: string) {
+    async function checkNotices(host: Locator) {
       for (const item of notices) {
         const trigger = host.getByRole('group', { name: '游玩信息' }).getByRole('button', { name: item.button, exact: true });
         await trigger.click();
@@ -109,7 +109,6 @@ for (const appearance of ['day', 'night'] as const) {
         const footer = await measure(dialog.locator('.notice-footer'), '今日不再弹出');
         expect(heading.ratio).toBeGreaterThanOrEqual(4.5);
         expect(footer.ratio).toBeGreaterThanOrEqual(4.5);
-        await evidence(page, info, `${source}-${item.close}`, { heading, footer });
         await dialog.getByRole('button', { name: item.close, exact: true }).click();
         await expect(dialog).toHaveCount(0);
         await expect(trigger).toBeFocused();
@@ -118,9 +117,9 @@ for (const appearance of ['day', 'night'] as const) {
 
     const settings = await openPaperSettings(page);
     await expect(settings).toHaveCSS('background-color', paperColor);
-    await checkNotices(settings, 'game');
+    await checkNotices(settings);
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-appearance', appearance);
-    await checkNotices(page.locator('.app-shell-home'), 'home');
+    await checkNotices(page.locator('.app-shell-home'));
   });
 }
