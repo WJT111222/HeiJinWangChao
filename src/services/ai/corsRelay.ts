@@ -62,6 +62,17 @@ function relayUrl(origin: string, target: string) {
   return relay.href;
 }
 
+function supportsLoopbackAddressSpace(url: string): boolean {
+  // Older Chromium versions recognize this option but reject the newer "loopback" enum value.
+  // Check before dispatch so a generation POST never needs a transport retry.
+  try {
+    const request = new Request(url, { targetAddressSpace: 'loopback' } as RequestInit);
+    return 'targetAddressSpace' in request && request.targetAddressSpace === 'loopback';
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchWithRelay(
   send: typeof fetch,
   url: string,
@@ -76,7 +87,7 @@ export async function fetchWithRelay(
   const address = classifyAiAddress(endpoint.href);
   const directHttp = attempt.directHttp || isDirectOnlyAiAddress(address);
   const target = !directHttp && attempt.origin && relayTarget(url, attempt.origin, method);
-  const addressSpace = address === 'local' || address === 'loopback' ? address : undefined;
+  const addressSpace = address === 'local' || (address === 'loopback' && supportsLoopbackAddressSpace(url)) ? address : undefined;
   const directInit = addressSpace ? { ...init, targetAddressSpace: addressSpace } : init;
   const advise = (error: unknown, failure: AiError) => {
     if (error instanceof TypeError) {
