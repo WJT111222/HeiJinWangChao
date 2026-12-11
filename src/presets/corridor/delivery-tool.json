@@ -1,0 +1,20 @@
+{
+  "type": "function",
+  "function": {
+    "name": "output_everything_here",
+    "description": "根据已传入的完整对话消息和本轮写作格式完成回复。使用本工具交付时，只调用一次，把草稿、正文、摘要等格式要求的全部分段放入 content，保留约定标签。工具调用之外不输出确认、过渡语或解释。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": "string",
+          "description": "按已传入的消息和本轮格式要求写出的完整回复。从约定的开头标签或首句开始，并保留要求的草稿及尾部分段。"
+        }
+      },
+      "required": [
+        "content"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

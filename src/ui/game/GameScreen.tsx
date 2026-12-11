@@ -1065,7 +1065,7 @@ export function GameScreen({
             <article className={`story-entry glass ${index < view.journal.length - 1 || draft?.story || streamingPreview || storyRetryWait ? 'past' : 'latest'}`} key={entry.turnId}>
               <div className="settled-story-content">
                 <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
-                <StoryReading narrative={entry.narrative} protagonistName={hero.name} presetId={state.journal[index]?.storyPresetId} />
+                <StoryReading narrative={entry.narrative} protagonistName={hero.name} presetId={state.journal[index]?.storyPresetId} depth={2 * (view.journal.length - 1 - index)} />
                 <StoryWordCount narrative={entry.narrative} />
                 <SettlementNotice settlement={state.journal[index] && inspectSettlement(state.journal[index], workflowInspection)} />
                 {state.system && <SystemTurnNotice records={systemNotices.get(entry.turnId)} system={state.system} dollName={dollName} />}

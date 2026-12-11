@@ -1,0 +1,53 @@
+[
+  {
+    "id": "40f4bb55-b1d7-4b59-a5bf-85cf2639e647",
+    "scriptName": "防思维链抢格式",
+    "findRegex": "(?<=<draft>[\\s\\S]*?)<|>(?=[\\s\\S]*?<\\/draft>)",
+    "replaceString": "",
+    "trimStrings": [],
+    "placement": [
+      2
+    ],
+    "disabled": false,
+    "markdownOnly": true,
+    "promptOnly": false,
+    "runOnEdit": true,
+    "substituteRegex": 0,
+    "minDepth": null,
+    "maxDepth": 10
+  },
+  {
+    "id": "640f68f7-b708-4341-94c8-2d1ea3b77a88",
+    "scriptName": "删除",
+    "disabled": false,
+    "runOnEdit": true,
+    "findRegex": "/<(thinking|think|dice_calculation|review|draft)>[\\s\\S]*?<\\/\\1>\\n?/g",
+    "trimStrings": [],
+    "replaceString": "",
+    "placement": [
+      2
+    ],
+    "substituteRegex": 0,
+    "minDepth": null,
+    "maxDepth": 100,
+    "markdownOnly": true,
+    "promptOnly": true
+  },
+  {
+    "id": "2cf80805-c475-44d4-bfc3-c785f7b6396d",
+    "scriptName": "删一堆八股",
+    "findRegex": "/极其|的特质|生理性的|生理性|沙哑的|沙哑|不容拒绝的|的薄茧|不容置疑的|不容置疑地|哭腔的|居高临下的|居高临下地|一丝/g",
+    "replaceString": "",
+    "trimStrings": [],
+    "placement": [
+      2
+    ],
+    "disabled": false,
+    "markdownOnly": true,
+    "promptOnly": true,
+    "runOnEdit": true,
+    "substituteRegex": 0,
+    "minDepth": null,
+    "maxDepth": 30
+  }
+]

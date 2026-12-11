@@ -55,7 +55,7 @@ function HistoryWorld({ preview, actions }: { preview: HistoryPreview; actions: 
         <span className="history-badge">只读</span>
       </div>
       {panel === '正文' ? <article className="history-story">{story && <>
-        <StoryReading narrative={story.narrative} protagonistName={state.protagonist.name} presetId={state.journal[chapter]?.storyPresetId} />
+        <StoryReading narrative={story.narrative} protagonistName={state.protagonist.name} presetId={state.journal[chapter]?.storyPresetId} depth={2 * (state.journal.length - 1 - chapter)} />
         <StoryWordCount narrative={story.narrative} />
       </>}</article>
         : panel === '人物档案' ? <ProfilePanel state={state} equipment={equipment} onEconomy={() => setPanel('经济与资产')} onNpc={() => setPanel('NPC')} onSaves={() => setPanel('正文')}/>

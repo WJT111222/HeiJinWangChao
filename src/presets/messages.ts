@@ -1,7 +1,8 @@
 import type { AiMessage } from '../services/ai/protocols';
 import { historyForSending } from './history';
 import { presetMacros } from './macros';
-import type { LoadedPreset, PromptEntry } from './package';
+import type { LoadedPreset, PackageOverride, PromptEntry } from './package';
+import { corridorMessageSlots } from './corridor/request';
 
 export const materialSlots = ['charDescription', 'charPersonality', 'dialogueExamples', 'enhanceDefinitions',
   'personaDescription', 'scenario', 'worldInfoBefore', 'worldInfoAfter'] as const;
@@ -24,14 +25,16 @@ export interface StoryMaterials {
   char: string;
   markers: Record<string, string>;
   history: AiMessage[];
+  summaries?: ReadonlyMap<number, string>;
 }
 
-export function assemblePreset(preset: LoadedPreset, materials: StoryMaterials, random?: () => number) {
+export function assemblePreset(preset: LoadedPreset, materials: StoryMaterials, random?: () => number, overrides?: PackageOverride) {
   const lastUserMessage = [...materials.history].reverse().find(message => message.role === 'user')?.content ?? '';
   const macros = presetMacros(materials.user, materials.char, random, lastUserMessage);
   const sequence: (AiMessage | 'history')[] = [];
   const absolute: { depth: number; order: number; role: AiMessage['role']; content: string }[] = [];
-  const history = historyForSending(materials.history, preset);
+  const history = historyForSending(materials.history, preset, materials.summaries);
+  const header = corridorMessageSlots(preset, history, overrides);
   for (const entry of preset.entries) {
     if (!entry.enabled) continue;
     const input = literaryEntry(entry);
@@ -65,7 +68,7 @@ export function assemblePreset(preset: LoadedPreset, materials: StoryMaterials, 
   }
   const injected = reversed.reverse().filter((m) => m.content.trim());
   return {
-    messages: sequence.flatMap((m) => (m === 'history' ? injected : [m])),
+    messages: [...header, ...sequence.flatMap((m) => (m === 'history' ? injected : [m]))],
     history: history.filter(m => m.content.trim()),
     unknownMacros: [...macros.unknown],
   };

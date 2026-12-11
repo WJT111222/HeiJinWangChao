@@ -7,7 +7,7 @@ import { closeWorkflowSheet, openGameTools, openStageRaw, openWorkflowStage, wor
 
 let server: Server, response: ServerResponse | undefined, baseUrl: string, calls: number;
 let requestBody: string, expectedCalls: number;
-type ReadingPreset = 'peinture-1118' | 'peinture-1124' | 'meowssiah';
+type ReadingPreset = 'peinture-1118' | 'peinture-1124' | 'meowssiah' | 'creation-corridor-086';
 const key = 'fictional-stream-browser-key';
 const native = '公开思考标记：先核对已经收到的场景。';
 const planning = '项目规划标记：保持人物和场景连续。';
@@ -101,6 +101,29 @@ async function closeDiagnostics(page: Page) {
 async function shot(page: Page, info: TestInfo, name: string) {
   await info.attach(`${info.project.name}-${name}`, { body: await page.screenshot(), contentType: 'image/png' });
 }
+
+test('创世回廊流式读取原版 draft，保存后草稿和正文分别可见', { tag: '@core' }, async ({ page }) => {
+  await seed(page, 120, 'creation-corridor-086');
+  await start(page, '生成本回合正文');
+  const reader = page.getByTestId('story-reader');
+  const draft = '合成草稿：渡口场景。';
+  const narrative = '船靠岸了，林舟沿着石阶往上走。';
+  send('<dra');
+  send('ft>' + draft);
+  await expect(reader.getByRole('region', { name: '生成中的公开思考', exact: true })).toContainText(draft);
+  send('</dra');
+  send('ft><scene_time>预设时间</scene_time><now_');
+  send('plot>' + narrative);
+  const preview = reader.getByTestId('stream-narrative');
+  await expect(preview).toHaveText(narrative);
+  expect((await stored(page)).draft?.story).toBeUndefined();
+  send('</now_plot><summary>林舟登岸。</summary><变量规划>[]</变量规划>');
+  finish();
+  await expect.poll(async () => (await stored(page)).draft?.story?.narrative).toBe(narrative);
+  await reader.getByText('展开本次思考', { exact: true }).click();
+  await expect(reader.getByText(draft, { exact: true })).toBeVisible();
+});
+
 for (const mode of ['project', 'native', 'both', 'none'] as const) {
   test(`流式阅读 ${mode}：实时思考→清空→仅正文，原文统一且严格验收`, async ({ page }, info) => {
     const before = await seed(page); await start(page);

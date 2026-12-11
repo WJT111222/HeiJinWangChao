@@ -3,8 +3,8 @@ import { narrativeCharacterCount } from '../../domain/storyContent';
 import { parseStoryReading } from './storyReading';
 import { presetReadingSections } from './presetPresentation';
 
-export function StoryReading({ narrative, protagonistName, presetId }: { narrative: string; protagonistName: string; presetId?: string }) {
-  const sections = presetReadingSections(presetId, narrative);
+export function StoryReading({ narrative, protagonistName, presetId, depth }: { narrative: string; protagonistName: string; presetId?: string; depth?: number }) {
+  const sections = presetReadingSections(presetId, narrative, depth);
   return <div className="story-reading">
     {sections.map((section, part) => section.kind === 'special'
       ? <div key={part}>{section.content}</div>

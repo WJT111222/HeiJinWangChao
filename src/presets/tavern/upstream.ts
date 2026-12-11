@@ -404,9 +404,10 @@ export class UpstreamFrames {
     };
   }
   /** Single OpenAI-compatible delivery consumed by the literary wrapper. */
-  literaryMessage() {
+  literaryMessage(restoreTool = false) {
     const tool = this.deliveryTool;
     const content = tool ? this.leadingPadding : this.companionText;
+    if (tool && restoreTool) return { content: (content ?? '') + String(tool.args[this.contentField]) };
     return { ...(content ? { content } : {}), ...(tool ? { tool_calls: [{ index: 0, type: 'function',
       id: tool.id, function: { name: tool.name, arguments: JSON.stringify(tool.args) } }] } : {}) };
   }
@@ -473,7 +474,7 @@ export class UpstreamFrames {
 }
 export async function normalizeUpstream(response: Response, protocol: Protocol, stream: boolean, signal: AbortSignal, trace: UpstreamTrace, expectedContentTool?: string | null,
   requiredTextFields?: readonly string[], onLiteraryPreview?: LiteraryProgress, waitForStreamEnd = requiredTextFields !== undefined,
-  onUnverifiedTool?: (read: () => string) => void, secrets: readonly string[] = []) {
+  onUnverifiedTool?: (read: () => string) => void, secrets: readonly string[] = [], restoreTool = false) {
   trace.status = response.status;
   trace.contentType = safeMime(response.headers);
   trace.requestedStream = stream;
@@ -494,7 +495,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
     const json = frames.project(data, false);
     frames.finish(false);
     if (!requiredTextFields) return Response.json(json);
-    const message = frames.literaryMessage();
+    const message = frames.literaryMessage(restoreTool);
     return Response.json({ ...json, choices: [{ index: 0,
       message: { role: 'assistant', reasoning_content: record(json.choices[0].message).reasoning_content, ...message },
       finish_reason: outputLimit(trace.finish) ? 'length' : message.tool_calls ? 'tool_calls' : 'stop',
@@ -562,7 +563,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
         await iterator.return(undefined);
         if (!downstreamCancelled) {
           if (requiredTextFields) {
-            const { content, ...tool } = frames.literaryMessage();
+            const { content, ...tool } = frames.literaryMessage(restoreTool);
             // Send proven leading padding as a separate event, as it arrived upstream.
             if (content && tool.tool_calls) controller.enqueue(encoder.encode('data: ' + JSON.stringify({
               choices: [{ index: 0, delta: { content }, finish_reason: null }],

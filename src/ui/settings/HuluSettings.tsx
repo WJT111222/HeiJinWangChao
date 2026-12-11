@@ -9,6 +9,7 @@ import { samplingFields } from '../../presets/peintureSettings';
 import { assistantView, readEditorOverride, storeEditorOverride } from '../../presets/tavern/hostState';
 import { ScriptButtons, ScriptStatusRows } from './TavernAssistant';
 import './hulu-settings.css';
+import type { ReactNode } from 'react';
 
 const empty = (definition: PresetDefinition): PackageOverride => ({ version: definition.version, entries: {}, scripts: {} });
 const entryName = (entry: LoadedPreset['entries'][number]) => {
@@ -16,7 +17,17 @@ const entryName = (entry: LoadedPreset['entries'][number]) => {
   return typeof name === 'string' && name ? name : entry.identifier;
 };
 
-export default function HuluSettings({ definition, close }: { definition: PresetDefinition & { title: string; author: string }; close(): void }) {
+interface EditorProps {
+  definition: PresetDefinition & { title: string; author: string };
+  close(): void;
+  title?: string;
+  eyebrow?: string;
+  subtitle?: string;
+  extra?: (edit: PackageOverride, update: (next: PackageOverride) => void) => ReactNode;
+}
+
+export default function HuluSettings({ definition, close, title, eyebrow = 'HULUHULU',
+  subtitle = '内置正文预设 · v1.2.0', extra }: EditorProps) {
   const [preset, setPreset] = useState<LoadedPreset>();
   const [base, setBase] = useState<PackageOverride>();
   const [edit, setEdit] = useState<PackageOverride>(() => empty(definition));
@@ -79,13 +90,14 @@ export default function HuluSettings({ definition, close }: { definition: Preset
     !search || `${entryName(entry)} ${entry.identifier}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())) }))
     .filter(group => group.entries.length > 0);
 
-  return <Dialog paperPalette title={definition.title + '设置'} eyebrow="HULUHULU" subtitle="内置正文预设 · v1.2.0" tone="paper"
+  return <Dialog paperPalette title={title ?? definition.title + '设置'} eyebrow={eyebrow} subtitle={subtitle} tone="paper"
     className="hulu-panel" mobileVariant="sheet" sheetFull fitVisualViewport
     onClose={() => { if (!dirty || window.confirm('放弃本次未保存的调整？')) close(); }}>
     <div className="hulu-settings">
       <p>编辑本预设的条目与脚本。模型渠道和输出预算使用黑金王朝的连接设置。</p>
       {message && <p role="status">{message}</p>}
       {!preset ? <p>正在载入预设…</p> : <>
+        {extra?.(edit, update)}
         <div className="hulu-toolbar">
           <label>查找条目 <input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
           <span>已启用 {view?.entries.filter(entry => entry.enabled && !entry.identifier.startsWith('sep-')).length} 项</span>
@@ -94,10 +106,10 @@ export default function HuluSettings({ definition, close }: { definition: Preset
           {filtered.map(group => <section key={group.title}>
             <h3>{group.title}</h3>
             {group.entries.map(entry => <div className="hulu-entry" key={entry.identifier}>
-              <label className="hulu-toggle"><input type="checkbox" checked={entry.enabled}
+              <label className="hulu-toggle"><input type="checkbox" checked={entry.enabled} disabled={definition.lockedOff.includes(entry.identifier)}
                 onChange={event => updateEntry(entry.identifier, { enabled: event.target.checked })} />
                 <span>{entryName(entry)}</span></label>
-              {!entry.marker && <details><summary>编辑内容</summary>
+              {!entry.marker && !definition.lockedOff.includes(entry.identifier) && <details><summary>编辑内容</summary>
                 <textarea aria-label={`${entryName(entry)}内容`} rows={7} value={entry.content}
                   onChange={event => updateEntry(entry.identifier, { content: event.target.value })} />
               </details>}

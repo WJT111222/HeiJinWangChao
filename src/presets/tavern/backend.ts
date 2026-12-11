@@ -11,6 +11,7 @@ import { fetchGeneration } from './fetch';
 import { type UpstreamTrace, normalizeUpstream } from './upstream';
 import { safeMime } from './responseFormat';
 import { tavernWire } from './wire';
+import { corridorTool } from '../corridor/config';
 
 export async function sendTavern(snapshot: RequestSnapshot, type: GenerationType, messages: AiMessage[], sampling: Sampling | undefined,
   stream: boolean, signal: AbortSignal, trace: UpstreamTrace,
@@ -41,7 +42,7 @@ export async function sendTavern(snapshot: RequestSnapshot, type: GenerationType
         const expected = deliveryTool && !wire.declaredTools.has(deliveryTool) ? null : deliveryTool;
         const required = expected && nativeReference === undefined ? wire.requiredToolFields.get(expected) : undefined;
         return await normalizeUpstream(response, snapshot.channel.protocol, wire.stream, actual, trace, expected, required,
-          onLiteraryPreview, nativeReference === undefined, onUnverifiedTool, secrets);
+          onLiteraryPreview, nativeReference === undefined, onUnverifiedTool, secrets, expected === corridorTool);
       } catch (error) {
         trace.error = actual.aborted ? new AiError('cancelled') : error instanceof AiError ? error : new AiError('network');
         trace.status ??= trace.error.status;

@@ -169,7 +169,7 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
   // 字段与顺序不变；不修改玩家保存的设置，也不影响其他写作偏好。
   // 剧情难度只经 difficulty_* 模块进入请求，出站 PROMPT_SETTINGS 不携带该字段：宽松与引入难度前逐字相同。
   const promptSettings = outgoingPromptSettings(input.stage === 'story' ? input.settings.prompts : { ...input.settings.prompts, style: 'general' as const });
-  const assembled = preset ? assemblePreset(preset, storyMaterials(input, context, worldview.join('\n\n'))) : undefined;
+  const assembled = preset ? assemblePreset(preset, storyMaterials(input, context, worldview.join('\n\n')), undefined, selection?.overrides) : undefined;
   if (assembled) {
     if (worldbookIds.length) for (const message of assembled.messages)
       if (message.content === worldview.join('\n\n')) sourceIds.set(message, worldbookIds);
