@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { GameStateSchema } from '../domain/state';
 import { normalizeOpeningCity } from '../domain/openingCity';
-import { deriveAtmosphere, locationText, sceneTime, cn, dx } from '../ui/game/atmosphere';
+import { deriveAtmosphere, deriveSky, locationText, sceneTime, cn, dx } from '../ui/game/atmosphere';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { buildCreationState, newCreation } from '../ui/creation/model';
 import { defaultSettings } from '../ui/settings/model';
@@ -219,10 +219,20 @@ describe('氛围与中文场景：只读正式身份和游戏时间', () => {
     const state = game(); state.worldClock = `2026-11-10T${String(hour).padStart(2,'0')}:00:00+08:00`; expect(deriveAtmosphere(state).time).toBe(time);
   });
   it('开局待定使用入夜；不把占位日历当成真实日期', () => {
-    expect(deriveAtmosphere({ ...game(), openingTimePending: true }).time).toBe('night');
+    expect(deriveAtmosphere({ ...game(), openingTimePending: true })).toMatchObject({ time: 'night', hour: 21 });
   });
-  it.each([['雨夹雪','rain'],['雪和雾','snow'],['雾霾阴天','fog'],['多云','cloud'],['晴朗','clear']])('%s 天气优先级为 %s', (weatherText, weather) => {
-    expect(deriveAtmosphere({ ...game(), weatherText }).weather).toBe(weather);
+  it('连续小时读取北京时间分钟，五段语义保持原有边界', () => {
+    expect(deriveAtmosphere({ ...game(), worldClock: '2026-11-10T22:30:59Z' })).toMatchObject({ hour: 6.5, time: 'dawn' });
+    expect(deriveAtmosphere({ ...game(), worldClock: '2026-11-10T22:59:59Z' })).toMatchObject({ hour: 6 + 59 / 60, time: 'dawn' });
+    expect(deriveAtmosphere({ ...game(), worldClock: '2026-11-10T23:00:00Z' })).toMatchObject({ hour: 7, time: 'day' });
+  });
+  it.each([
+    ['雨夹雪', 'snow', '雪'], ['雪和雾', 'snow', '雪'], ['雷阵雨伴雾', 'rain', '雨'],
+    ['雾霾阴天', 'fog', '雾'], ['轻度霾', 'fog', '雾'], ['阴天', 'clear', '阴'],
+    ['多云', 'clear', '阴'], ['晴转多云', 'clear', '阴'], ['晴转雨夹雪', 'clear', '晴'],
+    ['阴转雨', 'clear', '阴'], ['雨转雪', 'rain', '雨'], ['晴朗', 'clear', '晴'],
+  ])('%s 的视觉天气为 %s，印章为 %s', (weatherText, weather, weatherSeal) => {
+    expect(deriveAtmosphere({ ...game(), weatherText })).toMatchObject({ weather, weatherSeal });
   });
   it('按 GMT+8 跨日算星期，中文数字、整点、大写支持 999', () => {
     expect(sceneTime('2026-11-10T16:00:00Z')).toBe('十一月十一日 · 星期三 · 零时整');
@@ -247,5 +257,84 @@ describe('氛围与中文场景：只读正式身份和游戏时间', () => {
   it('游戏复用天际线时不夹带首页哈尔滨雪景，默认首页输出不变', () => {
     expect(skyline('hrb')).toContain('home-snow'); expect(skyline('hrb','',false)).not.toContain('home-snow');
     expect(skyline('cq','',false)).toBe(skyline('cq'));
+  });
+});
+
+describe('昼夜与天气动效', () => {
+  const effects = { weatherEffects: true, timeEffects: true };
+
+  it.each([
+    ['night', 0, '#04060a', '#070a0e', '#0b1016', .55],
+    ['night', 6.5, '#1a2232', '#4a4250', '#b06a48', .2],
+    ['night', 8, '#24323f', '#33424c', '#5e6a6c', .05],
+    ['night', 22, '#06080c', '#0a0e12', '#10161a', 1],
+    ['night', 24, '#04060a', '#070a0e', '#0b1016', .55],
+    ['day', 0, '#283450', '#33405c', '#4a5670', .8],
+    ['day', 12, '#b2cde0', '#cfe0ea', '#eef2ee', 0],
+    ['day', 19.5, '#56607e', '#7f7590', '#c48c80', .7],
+    ['day', 24, '#283450', '#33405c', '#4a5670', .8],
+  ] as const)('%s 界面 %s 时精确匹配天色和窗灯关键帧', (appearance, hour, skyTop, skyMid, skyHorizon, lights) => {
+    expect(deriveSky({ hour, weather: 'clear' }, { appearance, ...effects })).toMatchObject({ skyTop, skyMid, skyHorizon, lights });
+  });
+
+  it('在相邻帧之间按时间线性混合颜色和灯光', () => {
+    const dawn = deriveSky({ hour: 5.75, weather: 'clear' }, { appearance: 'night', ...effects });
+    expect(dawn).toMatchObject({ skyTop: '#121825', skyMid: '#322e3b', skyHorizon: '#754a3e' });
+    expect(dawn.lights).toBeCloseTo(.325);
+    expect(deriveSky({ hour: 10, weather: 'clear' }, { appearance: 'day', ...effects })).toMatchObject({
+      skyTop: '#b7cfde', skyMid: '#d2e0e7', skyHorizon: '#edede6', lights: 0,
+    });
+  });
+
+  it('天气染灰、地平线较少混色，夜间混入的灰更深且窗灯最多全亮', () => {
+    const nightRain = deriveSky({ hour: 12, weather: 'rain' }, { appearance: 'night', ...effects });
+    expect(nightRain).toMatchObject({ skyTop: '#2e383f', skyMid: '#353e45', skyHorizon: '#50595d', lights: .3, sun: null });
+    const dayFog = deriveSky({ hour: 12, weather: 'fog' }, { appearance: 'day', ...effects });
+    expect(dayFog).toMatchObject({ skyTop: '#abbac3', skyMid: '#b7c2c7', skyHorizon: '#ccd1d0', lights: .2,
+      sun: { opacity: .3, color: '#f4f1e6' } });
+    expect(deriveSky({ hour: 22, weather: 'snow' }, { appearance: 'day', ...effects })).toMatchObject({ lights: 1, moon: null, starsOpacity: 0 });
+  });
+
+  it('日月从地平线升起，到正弦轨道顶点后落下，月亮跨午夜连续', () => {
+    const skyAt = (hour: number) => deriveSky({ hour, weather: 'clear' }, { appearance: 'night', ...effects });
+    expect(skyAt(5 + 59 / 60).sun).toBeNull();
+    expect(skyAt(6).sun).toEqual({ elevation: 0, opacity: 1, color: '#ffb070' });
+    expect(skyAt(12.25).sun).toEqual({ elevation: 1, opacity: 1, color: '#fff6dc' });
+    expect(skyAt(18.49).moon).toBeNull();
+    expect(skyAt(18.49).sun!.elevation).toBeLessThan(.01);
+    expect(skyAt(18.5).sun).toBeNull();
+    expect(skyAt(18.5).moon).toMatchObject({ elevation: 0 });
+    expect(skyAt(.25).moon!.elevation).toBe(1);
+    expect(skyAt(24).moon).toEqual(skyAt(0).moon);
+    expect(skyAt(6).moon).toBeNull();
+  });
+
+  it('只有清朗动效下的 19:12 之后至次日 05:30 之前有星光', () => {
+    const skyAt = (hour: number) => deriveSky({ hour, weather: 'clear' }, { appearance: 'day', ...effects });
+    expect(skyAt(19.2).starsOpacity).toBe(0);
+    expect(skyAt(19 + 13 / 60).starsOpacity).toBeGreaterThan(0);
+    expect(skyAt(5.49).starsOpacity).toBe(skyAt(5.49).lights);
+    expect(skyAt(5.5).starsOpacity).toBe(0);
+    expect(deriveSky({ hour: 20, weather: 'fog' }, { appearance: 'day', ...effects }).starsOpacity).toBe(0);
+  });
+
+  it.each([['day', 12, 0], ['night', 22, 1]] as const)('%s 界面关闭时间动效时以 %s 时为基准，窗灯固定为 %s', (appearance, hour, lights) => {
+    const base = deriveSky({ hour, weather: 'clear' }, { appearance, ...effects });
+    const source = { hour: 3, weather: 'snow' } as const;
+    expect(deriveSky(source, { appearance, weatherEffects: false, timeEffects: false })).toEqual({
+      ...base, lights, weather: 'clear', sun: null, moon: null, starsOpacity: 0,
+    });
+    const frozenSnow = deriveSky(source, { appearance, weatherEffects: true, timeEffects: false });
+    expect(frozenSnow).toMatchObject({ weather: 'snow', lights, sun: null, moon: null, starsOpacity: 0 });
+    expect(frozenSnow.skyTop).not.toBe(base.skyTop);
+  });
+
+  it('单关天气动效保留原文和印章，天色与日月按晴朗效果计算', () => {
+    const state = { ...game(), worldClock: '2026-11-10T22:00:00+08:00', weatherText: '雪转晴' };
+    const atmosphere = deriveAtmosphere(state);
+    const sky = deriveSky(atmosphere, { appearance: 'night', weatherEffects: false, timeEffects: true });
+    expect(sky).toEqual(deriveSky({ hour: 22, weather: 'clear' }, { appearance: 'night', ...effects }));
+    expect(atmosphere).toMatchObject({ weather: 'snow', weatherSeal: '雪', hour: 22 });
+    expect(state.weatherText).toBe('雪转晴');
   });
 });
