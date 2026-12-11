@@ -1,14 +1,16 @@
-import { workflowTrigger } from './helpers/gameLayout';
+import { openSettings, workflowTrigger } from './helpers/gameLayout';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, test } from './helpers/test';
 import { openStoredSave } from './helpers/home';
 import { seedNightSeal, nightSealStored } from './helpers/nightSeal';
+import { setAppearance } from './helpers/dayReadability';
+import { paintedContrast } from './helpers/readabilityContrast';
 import type { Page } from '@playwright/test';
 
 const directory = 'docs/main-screen-city-night/screenshots';
 async function enter(page: Page) {
   await seedNightSeal(page);
-  await page.goto('/#game/save-a'); await page.reload();
+  await openStoredSave(page, '沈砚 · 重庆');
   await expect(page.getByTestId('story-reader')).toBeVisible();
 }
 async function changeScene(page: Page, values: { city?: string | null; place?: string; time?: string; weather?: string; long?: boolean; legacy?: boolean; title?: string }) {
@@ -31,7 +33,11 @@ async function changeScene(page: Page, values: { city?: string | null; place?: s
       tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
     });db.close();
   },values);
-  await page.reload();await expect(page.getByTestId('story-reader')).toBeVisible();
+  const reader = page.getByTestId('story-reader');
+  await page.evaluate(() => { window.location.hash = ''; });
+  await expect(reader).toHaveCount(0);
+  await page.evaluate(() => { window.location.hash = 'game/save-a'; });
+  await expect(reader).toBeVisible();
 }
 
 async function persistLegacyCity(page: Page, turnId: string) {
@@ -91,9 +97,7 @@ test('UI-2：真实 React 双端截图、五视口对齐与 HTML 对照', async 
 
 test('UI-2：城市贴图对齐输入区，紧凑布局只保留天气层', async ({ page, isMobile }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await seedNightSeal(page);
-  await openStoredSave(page, '沈砚 · 重庆');
-  await expect(page.getByTestId('story-reader')).toBeVisible();
+  await enter(page);
   if (!isMobile) await page.setViewportSize({ width: 900, height: 800 });
 
   const column = page.locator('.story-column');
@@ -101,7 +105,7 @@ test('UI-2：城市贴图对齐输入区，紧凑布局只保留天气层', asyn
   const reader = column.locator(':scope > .reader');
   const composer = column.locator(':scope > .composer');
   const rain = page.locator('.atmo .wx-rain');
-  await expect(rain).toHaveCSS('opacity', '1');
+  await expect(rain).toHaveCSS('opacity', '0.22');
   await expect(skyline).toHaveCount(0);
   if (isMobile) return;
 
@@ -138,16 +142,160 @@ test('UI-2：城市贴图对齐输入区，紧凑布局只保留天气层', asyn
 
   await page.setViewportSize({ width: 900, height: 800 });
   await expect(skyline).toHaveCount(0);
-  await expect(rain).toHaveCSS('opacity', '1');
+  await expect(rain).toHaveCSS('opacity', '0.22');
+});
+
+test('昼夜随分钟变化，阴天仍显示阴，日月贴合桌面输入区', async ({ page, isMobile }, info) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await enter(page);
+  await changeScene(page, { time: '2026-11-12T06:30:00+08:00', weather: '阴转雪' });
+
+  const game = page.locator('main.city-night');
+  const horizon = () => game.evaluate(el => getComputedStyle(el).getPropertyValue('--sky-3').trim());
+  const atmo = game.locator('.atmo');
+  await expect(atmo).toHaveAttribute('data-wx', 'clear');
+  await expect(atmo).toHaveAttribute('data-time', 'dawn');
+  await expect(atmo.locator('.wx')).toHaveCount(0);
+  await expect(atmo.locator('.wx-cloud')).toHaveCount(0);
+  expect(await horizon()).toBe('rgb(176, 106, 72)');
+
+  if (isMobile) {
+    const weather = game.locator('.mobile-weather');
+    await expect(weather).toHaveText('阴');
+    await expect(weather).toHaveAttribute('aria-label', '天气：阴转雪');
+    await expect(game.locator('.city-skyline, .city-orb, .stars')).toHaveCount(0);
+  } else {
+    const weather = game.getByRole('button', { name: '查看天气详情', exact: true });
+    await expect(weather).toContainText('阴转雪');
+    await expect(weather.locator('.seal')).toHaveText('阴');
+  }
+
+  const skyline = game.locator('.story-column > .city-skyline');
+  const art = skyline.locator('.skyline-art');
+  const input = game.locator('.story-column > .composer');
+  async function orbit(name: 'sun' | 'moon') {
+    const orb = art.locator(`.city-orb.${name}`);
+    const [body, canvas, land, atmosphere, composer] = await Promise.all([
+      orb.boundingBox(), art.boundingBox(), skyline.boundingBox(), atmo.boundingBox(), input.boundingBox(),
+    ]);
+    if (!body || !canvas || !land || !atmosphere || !composer) throw new Error('日月、贴图、天气层或输入区不可见');
+    expect((body.x + body.width / 2 - canvas.x) / canvas.width).toBeCloseTo(.92, 2);
+    expect(land.y + land.height).toBeCloseTo(composer.y, 0);
+    expect(atmosphere.y + atmosphere.height).toBeCloseTo(composer.y, 0);
+    await expect(art.locator(`.city-orb.${name} ~ .skyline-svg svg`)).toHaveAttribute('preserveAspectRatio', 'xMidYMax meet');
+    return body.y;
+  }
+
+  const firstHorizon = await horizon();
+  const dawnY = isMobile ? undefined : await orbit('sun');
+  await changeScene(page, { time: '2026-11-12T06:31:00+08:00', weather: '晴' });
+  await expect(atmo).toHaveAttribute('data-time', 'dawn');
+  expect(await horizon()).not.toBe(firstHorizon);
+  if (!isMobile) {
+    expect(await orbit('sun')).toBeLessThan(dawnY!);
+    await expect(skyline.locator('.stars')).toHaveCSS('opacity', '0');
+  }
+
+  await changeScene(page, { time: '2026-11-12T23:00:00+08:00', weather: '晴' });
+  await expect(atmo).toHaveAttribute('data-time', 'late');
+  if (isMobile) await expect(game.locator('.city-skyline, .city-orb, .stars')).toHaveCount(0);
+  else {
+    await orbit('moon');
+    await expect(skyline.locator('.city-orb.sun')).toHaveCount(0);
+    await expect(skyline.locator('.stars')).not.toHaveCSS('opacity', '0');
+    await setAppearance(page, 'day');
+    await expect(page.locator('html')).toHaveAttribute('data-appearance', 'day');
+    const suggestions = game.locator('.action-options > p:first-child > span');
+    await expect(suggestions).toHaveCSS('background-color', 'rgb(243, 245, 244)');
+    const contrast = await paintedContrast(page, suggestions);
+    await info.attach('suggestions-over-night-sky', { body: JSON.stringify(contrast), contentType: 'application/json' });
+    expect(contrast.ratio).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+test('雨雪暂停、减少动态效果及关闭动效后同步到场景', async ({ page, isMobile }) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+  await enter(page);
+  const game = page.locator('main.city-night');
+  const atmo = game.locator('.atmo');
+  const rain = atmo.locator('.wx-rain');
+  const animationStates = (layer = rain) => layer.evaluate(layer =>
+    layer.getAnimations({ subtree: true }).filter(animation => animation instanceof CSSAnimation).map(animation => animation.playState),
+  );
+
+  // Emulate the browser visibility signal while keeping the test tab inspectable.
+  async function hideDocument(hidden: boolean) {
+    await page.evaluate(hidden => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  }
+  for (const [weather, wx] of [['雨夹雪', 'snow'], ['阵雨', 'rain']]) {
+    await changeScene(page, { time: '2026-11-12T15:30:00+08:00', weather });
+    const layer = atmo.locator(`.wx-${wx}`);
+    await expect.poll(() => animationStates(layer)).toContain('running');
+    await hideDocument(true);
+    await expect(game).toHaveAttribute('data-atmosphere-paused', '');
+    await expect.poll(() => animationStates(layer)).toContain('paused');
+    await expect.poll(() => animationStates(layer)).not.toContain('running');
+    await hideDocument(false);
+    await expect(game).not.toHaveAttribute('data-atmosphere-paused', '');
+    await expect.poll(() => animationStates(layer)).toContain('running');
+  }
+
+  await expect(game).toHaveAttribute('data-weather-effects', 'on');
+  await expect(game).toHaveAttribute('data-time-effects', 'on');
+  const wet = isMobile ? game.locator('.composer > .atmosphere-wet') : atmo.locator('.atmosphere-wet');
+  await expect(wet).toBeVisible();
+  await expect(game).toHaveCSS('transition-duration', /1\.2s/);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => animationStates()).not.toContain('running');
+  await expect(rain).toBeAttached();
+  await expect.poll(() => game.evaluate(el => getComputedStyle(el).transitionDuration.split(',').every(value => parseFloat(value) === 0))).toBe(true);
+
+  await openSettings(page);
+  const settings = page.getByRole('dialog', { name: '设置', exact: true });
+  await settings.getByRole('button', { name: '外观与提示音', exact: true }).click();
+  await settings.getByRole('checkbox', { name: '天气动效', exact: true }).uncheck();
+  await expect(game).toHaveAttribute('data-weather-effects', 'off');
+  await expect(game).toHaveAttribute('data-time-effects', 'on');
+  await expect(atmo).toHaveAttribute('data-wx', 'clear');
+  await expect(atmo.locator('.wx')).toHaveCount(0);
+  await expect(wet).toHaveCount(0);
+  if (!isMobile) await expect(game.locator('.city-orb.sun')).toBeAttached();
+  await settings.getByRole('checkbox', { name: '时间动效', exact: true }).uncheck();
+  await expect(game).toHaveAttribute('data-time-effects', 'off');
+  await expect(game).toHaveCSS('--sky-3', 'rgb(16, 22, 26)');
+  await expect(game).toHaveCSS('--lights', '1');
+  await expect(game.locator('.city-orb, .stars')).toHaveCount(0);
+
+  await settings.getByRole('radio', { name: /^跟随系统/ }).check();
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'day');
+  await expect(game).toHaveCSS('--sky-3', 'rgb(238, 242, 238)');
+  await expect(game).toHaveCSS('--lights', '0');
+  await expect(atmo).toHaveAttribute('data-time', 'day');
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  const weather = game.locator(isMobile ? '.mobile-weather' : '.bar .chip .seal').first();
+  await expect(weather).toHaveText('雨');
 });
 
 test('UI-2：固定身份、跨城、历史副标题、日期与天气独立更新',async({page},info)=>{
   test.skip(info.project.name!=='desktop');await enter(page);await page.emulateMedia({reducedMotion:'reduce'});
-  const before=await nightSealStored(page), skyline=await page.locator('.story-column > .city-skyline').innerHTML();
+  const skylineGeometry = () => page.locator('.story-column > .city-skyline svg').evaluate(svg => {
+    const land = svg.cloneNode(true) as SVGElement;
+    land.querySelector('.skyline-snowcap')?.remove();
+    return land.innerHTML;
+  });
+  const before=await nightSealStored(page), skyline=await skylineGeometry();
   const history=await page.locator('.c-sub').allTextContents();
   await changeScene(page,{place:'shanghai',time:'2026-11-11T00:05:00+08:00',weather:'雪'});
   await expect(page.locator('.city-night')).toHaveAttribute('data-city','cq');
-  expect(await page.locator('.story-column > .city-skyline').innerHTML()).toBe(skyline);
+  expect(await skylineGeometry()).toBe(skyline);
+  await expect(page.locator('.city-skyline .skyline-snowcap')).toBeAttached();
   await expect(page.locator('.where')).toContainText('上海');await expect(page.locator('.where')).toContainText('北京东路');
   await expect(page.locator('.clock')).toContainText('00:05');await expect(page.locator('.clock')).toContainText('星期三');
   await expect(page.locator('.atmo')).toHaveAttribute('data-wx','snow');
@@ -176,18 +324,22 @@ test('UI-2：旧档身份一次恢复与未知身份的持久降级',async({page
 });
 
 for(const [city,key] of [['chongqing','cq'],['shanghai','sh'],['harbin','hrb'],['guangzhou','gz']]){
-  test(`UI-2：${city} 五时段、五种天气和无指针拦截`,async({page},info)=>{
+  test(`UI-2：${city} 五时段、四种视觉天气和无指针拦截`,async({page},info)=>{
     test.skip(info.project.name!=='desktop');
     test.setTimeout(300000);
     await enter(page);await page.emulateMedia({reducedMotion:'reduce'});
     for(const [hour,time] of [[6,'dawn'],[14,'day'],[18,'dusk'],[21,'night'],[23,'late']] as const){
-      for(const [weather,wx] of [['晴','clear'],['阴','cloud'],['雨夹雪','rain'],['雪','snow'],['雾霾','fog']]){
+      for(const [weather,wx,seal,opacity] of [['晴转大雨','clear','晴','0'],['阴','clear','阴','0'],['雷阵雨','rain','雨','0.22'],['雨夹雪','snow','雪','1'],['轻度霾','fog','雾','0.4']]){
         await changeScene(page,{city,time:`2026-11-12T${String(hour).padStart(2,'0')}:05:00+08:00`,weather});
         await expect(page.locator('.atmo')).toHaveAttribute('data-city',key);await expect(page.locator('.atmo')).toHaveAttribute('data-time',time);await expect(page.locator('.atmo')).toHaveAttribute('data-wx',wx);
+        const weatherChip=page.getByRole('button',{name:'查看天气详情',exact:true});
+        await expect(weatherChip).toContainText(weather);
+        await expect(weatherChip.locator('.seal')).toHaveText(seal);
+        await expect(page.locator('.atmo .wx-cloud')).toHaveCount(0);
         expect(await page.locator('.atmo').evaluate(e=>getComputedStyle(e).pointerEvents)).toBe('none');
-        const layer=wx==='clear'?undefined:page.locator(`.wx-${wx}`);
-        if(layer)await expect(layer).toHaveCSS('opacity','1');
-        else await expect(page.locator('.wx-rain')).toHaveCSS('opacity','0');
+        const layer=wx==='clear'?undefined:page.locator(`.atmo .wx-${wx}`);
+        if(layer)await expect(layer).toHaveCSS('opacity',opacity);
+        else await expect(page.locator('.atmo .wx')).toHaveCount(0);
       }
     }
     await page.screenshot({path:`${directory}/react-city-${key}.png`});
@@ -205,8 +357,9 @@ test('UI-2：长状态全文、桌面五尺寸和 reduced-motion',async({page},i
     await expect(page.getByRole('dialog',{name:'天气与环境详情',exact:true}).locator('dd').first()).toContainText('阵雨');
     await page.keyboard.press('Escape');
   }
-  const animations=await page.locator('.atmo *').evaluateAll(elements=>elements.flatMap(e=>[getComputedStyle(e).animationName,getComputedStyle(e,'::before').animationName,getComputedStyle(e,'::after').animationName]));
-  expect(animations.every(a=>a==='none')).toBe(true);
+  await expect.poll(() => page.locator('.atmo').evaluate(layer =>
+    layer.getAnimations({ subtree: true }).some(animation => animation.playState === 'running'),
+  )).toBe(false);
   await page.screenshot({path:`${directory}/react-long-text.png`});
 });
 

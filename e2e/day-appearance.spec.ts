@@ -4,16 +4,17 @@ import { openSettings } from './helpers/gameLayout';
 import { paintedContrast } from './helpers/readabilityContrast';
 
 // 外观设置即时生效并保存，正文与工作流随主题切换。
-async function seed(page: Page, appearance?: 'night' | 'day' | 'system') {
+async function seed(page: Page, appearance?: 'night' | 'day' | 'system', weather?: string) {
   await page.goto('/');
-  await page.evaluate(async (appearance) => {
+  await page.evaluate(async ({ appearance, weather }) => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/tests/fixtures/turn.ts', '/src/ui/settings/model.ts'];
     const [{ SaveRepository }, { worldState }, { completeDraft }, { defaultSettings, settingsKey }] = await Promise.all(paths.map((p) => import(p)));
     if (appearance) { const settings = defaultSettings(); settings.display.appearance = appearance; localStorage.setItem(settingsKey, JSON.stringify(settings)); }
     const repo = await SaveRepository.open(), state = worldState(); state.openingCityId = 'shanghai'; state.protagonist.name = '沈砚';
+    if (weather) state.weatherText = weather;
     await repo.create(state); const draft = await completeDraft(repo);
     await repo.commitTurn({ draft, nextAction: '', useVariableStage: true, useWorldStage: true }); repo.close();
-  }, appearance);
+  }, { appearance, weather });
   await page.goto('/#game/save-a'); await page.reload(); await expect(page.getByTestId('story-reader')).toBeVisible();
 }
 const html = (page: Page) => page.locator('html');
@@ -156,22 +157,27 @@ test('正文与四阶段工作流采用当前墨系，手机场景资料保持�
   expect((await paintedContrast(page, heading)).ratio).toBeGreaterThanOrEqual(4.5);
 });
 
-test('桌面天际线沿用日夜剪影，手机不生成贴图且保留天气层', async ({ page, isMobile }) => {
+test('桌面天际线跟随系统日夜换色，手机不生成贴图且保留天气层', async ({ page, isMobile }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   const citySkyline = page.locator('.city-skyline');
-  const skyline = () => citySkyline.evaluate((el) => {
-    const style = getComputedStyle(el);
-    return { filter: style.filter, opacity: Number(style.opacity) };
-  });
-  await seed(page, 'day');
+  const colors = () => citySkyline.locator('svg [fill^="#"], svg [stroke^="#"]').evaluateAll(nodes =>
+    nodes.map(node => [node.getAttribute('fill'), node.getAttribute('stroke')]),
+  );
+  await seed(page, 'system', '阵雨');
+  await expect(html(page)).toHaveAttribute('data-appearance', 'day');
   if (isMobile) {
     await expect(citySkyline).toHaveCount(0);
     await expect(page.locator('.atmo .wx-rain')).toBeAttached();
     return;
   }
   await expect(citySkyline.locator('svg')).toBeAttached();
-  const day = await skyline();
-  expect(day.filter).toContain('invert(1)');
-  expect(day.opacity).toBeLessThanOrEqual(0.5);
-  await page.evaluate(() => { document.documentElement.dataset.appearance = 'night'; });
-  expect((await skyline()).filter).toBe('none');
+  await expect(citySkyline).toHaveCSS('filter', 'none');
+  const day = await colors();
+  expect(day.length).toBeGreaterThan(0);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(html(page)).toHaveAttribute('data-appearance', 'night');
+  await expect.poll(colors).not.toEqual(day);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(html(page)).toHaveAttribute('data-appearance', 'day');
+  await expect.poll(colors).toEqual(day);
 });
