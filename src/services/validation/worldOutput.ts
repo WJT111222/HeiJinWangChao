@@ -4,7 +4,7 @@ import { normalizeStageEntryHandoffs } from './stageEntryHandoff';
 import { deferredStageIds, validateStageSettlement } from '../../domain/events/stages';
 import { normalizeEventContinuation } from './worldEventContinuation';
 import { historicalEvent, terminalEvent } from '../../domain/events/lifecycle';
-import { nearbyEvents } from '../../domain/events/nearby';
+import { nearbyEvents, worldEventSoftLimit } from '../../domain/events/nearby';
 import { worldEventSchedule } from '../../domain/events/schedule';
 import { plannedEventSchema, storedEventPlanSchema } from '../../domain/events/schema';
 import { historicalPerspective } from '../../domain/timePreflight';
@@ -27,8 +27,9 @@ import { worldNpcAllowed, worldTaskNpcAllowed } from '../../domain/npc/worldAcce
 import { NpcSchema } from '../../domain/npc/schema';
 import { sceneEventWriteFields, stripVariableSceneWrites, worldForbiddenNpcChange, worldNormalizationNotes } from './worldSceneWrites';
 import { keepTaskIdentity, sameTaskInstant, sameTaskText } from './worldTaskIdentity';
+import type { ResponseDiagnostics } from '../ai/responseContent';
 
-export const nearbyDiagnostics = new WeakMap<object, { before: number; count: number; targetMet: boolean; basis: 'world' | 'same_location_only' }>();
+export const nearbyDiagnostics = new WeakMap<object, NonNullable<ResponseDiagnostics['nearbyEvents']>>();
 
 function sameActor(a: ActorRef | undefined, b: ActorRef) { return a?.kind === b.kind && a.id === b.id; }
 function offscreen(state: GameState, ref: ActorRef) {
@@ -368,7 +369,10 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
   if (!historicalPerspective(state, draft)) {
     const after = nearbyEvents(projected, result.nearbyEventIds);
     if (result.nearbyEventIds) result.nearbyEventIds = after.eventIds;
-    nearbyDiagnostics.set(result, { before: nearbyEvents(base).count, count: after.count, targetMet: after.count >= 3, basis: after.basis });
+    nearbyDiagnostics.set(result, {
+      before: nearbyEvents(base).count, count: after.count, basis: after.basis,
+      ongoingTotal: after.ongoingTotal, softLimitExceeded: after.ongoingTotal > worldEventSoftLimit,
+    });
   }
   const notes = [...taskNotes, ...eventNotes, ...sceneWriteNotes];
   if (notes.length) worldNormalizationNotes.set(result, notes);

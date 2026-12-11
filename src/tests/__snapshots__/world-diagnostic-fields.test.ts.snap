@@ -90,7 +90,8 @@ exports[`事件场景冲突沿用写入字段顺序，保留场景字段时可�
     "basis": "same_location_only",
     "before": 1,
     "count": 1,
-    "targetMet": false,
+    "ongoingTotal": 1,
+    "softLimitExceeded": false,
   },
   "notes": undefined,
   "result": {
@@ -176,7 +177,8 @@ exports[`任务场景冲突沿用字段枚举顺序，重述场景写入并更�
     "basis": "same_location_only",
     "before": 0,
     "count": 0,
-    "targetMet": false,
+    "ongoingTotal": 0,
+    "softLimitExceeded": false,
   },
   "notes": undefined,
   "result": {
@@ -223,7 +225,8 @@ exports[`任务字段缺失与显式 undefined、嵌套字段插入顺序保持�
     "basis": "same_location_only",
     "before": 0,
     "count": 0,
-    "targetMet": false,
+    "ongoingTotal": 0,
+    "softLimitExceeded": false,
   },
   "notes": undefined,
   "result": {
@@ -696,7 +699,8 @@ exports[`正式终态事件换字段插入顺序仍按原样复述过滤 1`] = `
     "basis": "same_location_only",
     "before": 0,
     "count": 0,
-    "targetMet": false,
+    "ongoingTotal": 0,
+    "softLimitExceeded": false,
   },
   "notes": [
     "eventCommands.0（SaveEvent）与已正式结案的事件完全相同，未重复写入。",
