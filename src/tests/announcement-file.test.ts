@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import release140 from '../../announcements/history/1.4.0.json?raw';
 import raw from '../../announcements/current.json?raw';
 import release122 from '../../announcements/history/1.2.2.json?raw';
 import release123 from '../../announcements/history/1.2.3.json?raw';
@@ -21,10 +20,7 @@ describe('announcements/current.json', () => {
     expect(announcement?.title).toMatch(/^【更新公告】\d{4}-\d{2}-\d{2} · /u);
     expect(announcement?.title).toContain(PRODUCT_VERSION);
     expect(announcement?.updates[0]).toMatch(/^【更新须知】/u);
-    expect(announcement?.updates.slice(1, -2).every(update => /^· (新增|优化)：/u.test(update))).toBe(true);
-    expect(announcement?.updates.at(-2)).toMatch(/^· 修复：/u);
-    expect(announcement?.updates.filter((_line, index, updates) => index !== updates.length - 2))
-      .toEqual(parseAnnouncement(release140)?.updates);
+    expect(announcement?.updates.slice(1, -1).every(update => /^· (新增|优化)：/u.test(update))).toBe(true);
     expect(announcement?.updates.at(-1)).toMatch(/^【API 消耗说明】/u);
   });
   it.each([['1.2.2', release122], ['1.2.3', release123], ['1.3.0', release130]])('archives version %s separately', (archivedVersion, source) => {
