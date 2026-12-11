@@ -3,30 +3,43 @@ import { useMemo } from 'react';
 import type { GameState } from '../../domain/state';
 import { openingCityIdentity } from '../../domain/openingCity';
 import { chinaCalendar } from '../../domain/openingTime';
-import { customSkyline, skyline } from '../home/skyline';
-import { cn, dx, deriveAtmosphere, locationText, sceneTime, timeOfDayLabel, weatherSeals } from './atmosphere';
+import { CITY_TICKET_META, CUSTOM_CITY_TINT, customSkyline, skyline } from '../home/skyline';
+import { cn, dx, deriveAtmosphere, type deriveSky, locationText, sceneTime, timeOfDayLabel } from './atmosphere';
 import { SceneDetails } from './SceneDetails';
 
-export function CityAtmosphere({ state }: { state: GameState }) {
-  const { city, time, weather } = deriveAtmosphere(state);
-  return <div className="atmo" data-city={city} data-time={time} data-wx={weather} aria-hidden="true">
-    <div className="stars" />
-    <div className="wx wx-rain"><i /></div><div className="wx wx-snow" /><div className="wx wx-fog" /><div className="wx wx-cloud" />
-    <div className="vignette" /><div className="grain" />
+type Atmosphere = ReturnType<typeof deriveAtmosphere>;
+type Sky = ReturnType<typeof deriveSky>;
+
+export function CityAtmosphere({ atmosphere, weather, compact }: { atmosphere: Atmosphere; weather: Sky['weather']; compact: boolean }) {
+  return <div className="atmo" data-city={atmosphere.city} data-time={atmosphere.time} data-wx={weather} aria-hidden="true">
+    {weather !== 'clear' && <div className={`wx wx-${weather}`} />}
+    {!compact && weather === 'rain' && <div className="atmosphere-wet" />}
   </div>;
 }
 
 /** Desktop only. The artwork sits outside the scrolling reader. */
-export function CitySkyline({ state }: { state: GameState }) {
+export function CitySkyline({ state, sky, hour, day, timeEffects }: {
+  state: GameState; sky: Sky; hour: number; day: boolean; timeEffects: boolean;
+}) {
   const identity = openingCityIdentity(state);
   const city = identity?.key, seed = identity?.kind === 'custom' ? identity.seed : 0;
+  const windowLight = day ? Math.round(sky.lights * 10) / 10 : 0;
+  const fireworks = (hour < 6 || hour >= 18.5) && sky.lights > .5;
+  const settledSnow = sky.weather === 'snow';
   const svg = useMemo(() => {
     if (!city) return '';
-    return city === 'custom'
-      ? customSkyline(seed, '', { fit: 'meet' })
-      : skyline(city, '', false, { fit: 'meet' });
-  }, [city, seed]);
-  return svg ? <div className="city-skyline" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} /> : null;
+    const tint = city === 'custom' ? CUSTOM_CITY_TINT : CITY_TICKET_META[city].tint;
+    const options = { fit: 'meet' as const, daylight: day ? { tint, windowLight } : undefined, moon: false, fireworks, settledSnow };
+    return city === 'custom' ? customSkyline(seed, '', options) : skyline(city, '', false, options);
+  }, [city, seed, day, windowLight, fireworks, settledSnow]);
+  return <div className="city-skyline" aria-hidden="true">
+    {timeEffects && <div className="stars" style={{ opacity: sky.starsOpacity }} />}
+    <div className="skyline-art">
+      {sky.sun && <span className="city-orb sun" style={{ bottom: `${sky.sun.elevation * 62}%`, opacity: sky.sun.opacity, color: sky.sun.color }} />}
+      {sky.moon && <span className="city-orb moon" style={{ bottom: `${sky.moon.elevation * 62}%`, opacity: sky.moon.opacity }} />}
+      {svg && <div className="skyline-svg" dangerouslySetInnerHTML={{ __html: svg }} />}
+    </div>
+  </div>;
 }
 
 export function CityBar({ state, phone, actions }: { state: GameState; phone?: ReactNode; actions?: ReactNode }) {
@@ -41,7 +54,7 @@ export function CityBar({ state, phone, actions }: { state: GameState; phone?: R
       <div className="where" title={[place.path, place.name].filter(Boolean).join(' › ')}><span className="path">{place.path || '当前地点'}</span><span className="name">{place.name}</span></div>
       <div className="clock" title={`${date} ${clock}`}><time dateTime={calendar ? state.worldClock : undefined}>{clock}</time><div className="date"><span>{date}</span>{calendar && <span className="tod">{timeOfDayLabel(state)}</span>}</div></div>
       {phone}
-      <SceneDetails weatherText={state.weatherText} environmentText={state.environmentText} weatherSeal={weatherSeals[atmo.weather]} />
+      <SceneDetails weatherText={state.weatherText} environmentText={state.environmentText} weatherSeal={atmo.weatherSeal} />
       {actions}
     </div>
   </header>;

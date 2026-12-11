@@ -4,7 +4,7 @@ import {useId, type ReactNode} from 'react';
 import type {GameState} from '../../domain/state';
 import {chinaCalendar} from '../../domain/openingTime';
 import {openingCityIdentity} from '../../domain/openingCity';
-import {deriveAtmosphere,locationText,timeOfDayLabel,weatherSeals} from './atmosphere';
+import {deriveAtmosphere,locationText,timeOfDayLabel} from './atmosphere';
 import {money} from '../panels/playerView';
 import {fundStyle} from './PlayerStatus';
 
@@ -15,7 +15,7 @@ function scene(state:GameState){
 const seals={cq:'渝',sh:'沪',hrb:'冰',gz:'穗',bj:'京',hz:'杭',cs:'夜',sy:'鹿',other:'城'} as const;
 export function mobileCitySeal(state:GameState){const city=openingCityIdentity(state);return city?.kind==='custom'?city.seal:seals[city?.key??'other'];}
 export function MobileCityBar({state,mini,onStatus,systemEntry}:{state:GameState;mini:boolean;onStatus:()=>void;systemEntry?:ReactNode}){
- const id=useId(),{place,clock,date}=scene(state),weather=weatherSeals[deriveAtmosphere(state).weather];
+ const id=useId(),{place,clock,date}=scene(state),weather=deriveAtmosphere(state).weatherSeal;
  return <header className={`mobile-city-top${mini?' mini':''}`} aria-label="城市与当前场景">
   <button className="mobile-city-pill" data-mobile-status aria-label="此时此地与主角状态" aria-haspopup="dialog" aria-describedby={id} onClick={onStatus} title={[place.path,place.name,date,clock].filter(Boolean).join(' · ')}>
    <span className="mobile-seal" aria-hidden="true">{mobileCitySeal(state)}</span><span className="where"><small>{place.path||openingCityIdentity(state)?.name||'当前地点'}</small><b>{place.name}</b></span>

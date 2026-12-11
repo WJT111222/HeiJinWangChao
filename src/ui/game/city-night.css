@@ -24,7 +24,6 @@
   --font-mono:'IBM Plex Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace;
   --tint:#7FA7A0;
 
-  --sky-1:#06080a;--sky-2:#0d1414;--sky-3:#141c1b;--lights:1;--haze:.0;
   --ease:cubic-bezier(.22,.7,.2,1);
   --left:clamp(232px,17vw,280px);--dock:max(76px,5.4rem);--read:1120px;--bar:76px;
 }
@@ -38,16 +37,6 @@
 .app-shell-game .city-night[data-city=gz]:not(:where(.modal, .modal *)) {--tint:#D08A6A}
 
 .app-shell-game .city-night[data-city=other]:not(:where(.modal, .modal *)) {--tint:#7FA7A0}
-
-.app-shell-game .city-night[data-time=dawn]:not(:where(.modal, .modal *)) {--sky-1:#0c1018;--sky-2:#2a2530;--sky-3:#5a3c34;--lights:.45;--haze:.10}
-
-.app-shell-game .city-night[data-time=day]:not(:where(.modal, .modal *)) {--sky-1:#18222a;--sky-2:#26323a;--sky-3:#3a4549;--lights:.12;--haze:.16}
-
-.app-shell-game .city-night[data-time=dusk]:not(:where(.modal, .modal *)) {--sky-1:#0e0d16;--sky-2:#2c1e26;--sky-3:#6a3a26;--lights:.8;--haze:.08}
-
-.app-shell-game .city-night[data-time=night]:not(:where(.modal, .modal *)) {--sky-1:#06080a;--sky-2:#0d1414;--sky-3:#141c1b;--lights:1;--haze:0}
-
-.app-shell-game .city-night[data-time=late]:not(:where(.modal, .modal *)) {--sky-1:#040506;--sky-2:#080b0c;--sky-3:#0c1111;--lights:.42;--haze:0}
 
 .app-shell-game .city-night *:not(:where(.modal, .modal *)) {box-sizing:border-box}
 
@@ -72,98 +61,6 @@
 .app-shell-game .city-night .seal:not(:where(.modal, .modal *)) {display:inline-grid;place-items:center;flex:none;font-family:var(--font-title);color:var(--gold-hi);border:1px solid var(--gold-lo);background:linear-gradient(145deg,var(--selected),var(--surface));border-radius:3px;box-shadow:inset 0 0 0 2px var(--surface),inset 0 0 0 3px var(--selected)}
 
 .app-shell-game .city-night .tag:not(:where(.modal, .modal *)) {display:inline-flex;align-items:center;gap:.35rem;font-size:.7rem;padding:.08rem .55rem;border:1px solid var(--line-2);border-radius:3px;color:var(--muted);white-space:nowrap}
-
-.app-shell-game .city-night .atmo:not(:where(.modal, .modal *)) {position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;
-  background:
-    radial-gradient(55% 45% at 82% 105%,color-mix(in srgb,var(--tint) 28%,transparent),transparent 70%),
-    radial-gradient(45% 40% at 18% 100%,color-mix(in srgb,var(--tint) 14%,transparent),transparent 70%),
-    linear-gradient(180deg,var(--sky-1) 0%,var(--sky-2) 58%,var(--sky-3) 100%);
-  transition:background 2s var(--ease)}
-
-.app-shell-game .city-night .atmo:not(:where(.modal, .modal *))::before {content:'';position:absolute;inset:0;background:#c9d4d8;opacity:var(--haze);mix-blend-mode:soft-light;transition:opacity 2s}
-
-.city-night .city-skyline {
-  grid-area: 1 / 1 / 2 / 2;
-  position: absolute;
-  inset: auto 0 0;
-  height: min(320px, 100%);
-  overflow: hidden;
-  pointer-events: none;
-  opacity: .9;
-  -webkit-mask-image: linear-gradient(transparent, #000 45%);
-  mask-image: linear-gradient(transparent, #000 45%);
-}
-
-.city-night .city-skyline svg {position:absolute;inset:0;width:100%;height:100%}
-
-.city-night .city-skyline .w {opacity:var(--lights);transition:opacity 2s}
-
-.city-night .city-skyline .w:nth-of-type(4n) {animation:city-night-tw 7s ease-in-out infinite}
-
-@keyframes city-night-tw {
-50% {opacity:calc(var(--lights)*.2)}
-}
-
-.app-shell-game .city-night .atmo .stars:not(:where(.modal, .modal *)) {position:absolute;inset:0 0 50% 0;opacity:calc(var(--lights) - .3);
-  background-image:radial-gradient(1px 1px at 12% 18%,#fff9,transparent),radial-gradient(1px 1px at 33% 9%,#fff7,transparent),radial-gradient(1px 1px at 57% 22%,#fff6,transparent),radial-gradient(1px 1px at 71% 12%,#fff8,transparent),radial-gradient(1px 1px at 88% 26%,#fff6,transparent),radial-gradient(1px 1px at 46% 31%,#fff5,transparent),radial-gradient(1px 1px at 22% 36%,#fff5,transparent),radial-gradient(1px 1px at 64% 4%,#fff7,transparent)}
-
-.app-shell-game .city-night .atmo .vignette:not(:where(.modal, .modal *)) {position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 40%,transparent 55%,#000a)}
-
-.app-shell-game .city-night .atmo .grain:not(:where(.modal, .modal *)) {position:absolute;inset:0;opacity:.45;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-
-@keyframes city-night-train {
-from {transform:translateX(-120px)}
-
-to {transform:translateX(1320px)}
-}
-
-.app-shell-game .city-night .wx:not(:where(.modal, .modal *)) {position:absolute;inset:0;opacity:0;transition:opacity 1.5s}
-
-.app-shell-game .city-night [data-wx=rain] .wx-rain:not(:where(.modal, .modal *)),
-.app-shell-game .city-night [data-wx=snow] .wx-snow:not(:where(.modal, .modal *)),
-.app-shell-game .city-night [data-wx=fog] .wx-fog:not(:where(.modal, .modal *)),
-.app-shell-game .city-night [data-wx=cloud] .wx-cloud:not(:where(.modal, .modal *)) {opacity:1}
-
-.app-shell-game .city-night [data-wx=rain] .stars:not(:where(.modal, .modal *)),
-.app-shell-game .city-night [data-wx=snow] .stars:not(:where(.modal, .modal *)),
-.app-shell-game .city-night [data-wx=fog] .stars:not(:where(.modal, .modal *)),
-.app-shell-game .city-night [data-wx=cloud] .stars:not(:where(.modal, .modal *)) {opacity:0}
-
-.app-shell-game .city-night .wx-rain:not(:where(.modal, .modal *))::before,
-.app-shell-game .city-night .wx-rain:not(:where(.modal, .modal *))::after {content:'';position:absolute;inset:-200px 0 0 -200px;
-  background-image:repeating-linear-gradient(104deg,transparent 0 22px,rgba(210,225,235,.13) 22px 23px,transparent 23px 61px);
-  background-size:240px 240px;animation:city-night-rain .55s linear infinite}
-
-.app-shell-game .city-night .wx-rain:not(:where(.modal, .modal *))::after {opacity:.55;background-size:160px 160px;animation-duration:.8s;filter:blur(.6px)}
-
-@keyframes city-night-rain {
-to {background-position:-64px 240px}
-}
-
-.app-shell-game .city-night .wx-rain i:not(:where(.modal, .modal *)) {position:absolute;left:0;right:0;bottom:0;height:22vh;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--tint) 10%,transparent))}
-
-.app-shell-game .city-night .wx-snow:not(:where(.modal, .modal *))::before,
-.app-shell-game .city-night .wx-snow:not(:where(.modal, .modal *))::after {content:'';position:absolute;inset:-300px 0 0 0;
-  background-image:radial-gradient(2px 2px at 20px 30px,#eef4f8cc,transparent),radial-gradient(1.5px 1.5px at 90px 120px,#eef4f8aa,transparent),radial-gradient(2.5px 2.5px at 160px 60px,#eef4f8bb,transparent),radial-gradient(1.5px 1.5px at 230px 190px,#eef4f899,transparent);
-  background-size:260px 260px;animation:city-night-snow 14s linear infinite}
-
-.app-shell-game .city-night .wx-snow:not(:where(.modal, .modal *))::after {background-size:180px 180px;opacity:.6;animation-duration:22s;filter:blur(1px)}
-
-@keyframes city-night-snow {
-to {background-position:60px 520px}
-}
-
-.app-shell-game .city-night .wx-fog:not(:where(.modal, .modal *))::before,
-.app-shell-game .city-night .wx-fog:not(:where(.modal, .modal *))::after {content:'';position:absolute;left:-30%;right:-30%;height:45vh;bottom:8vh;border-radius:50%;
-  background:radial-gradient(closest-side,#b8c4c455,transparent);filter:blur(30px);animation:city-night-fog 38s ease-in-out infinite alternate}
-
-.app-shell-game .city-night .wx-fog:not(:where(.modal, .modal *))::after {bottom:28vh;height:30vh;opacity:.7;animation-duration:52s;animation-direction:alternate-reverse}
-
-@keyframes city-night-fog {
-to {transform:translateX(18%)}
-}
-
-.app-shell-game .city-night .wx-cloud:not(:where(.modal, .modal *)) {background:linear-gradient(180deg,#5d666a30,transparent 55%)}
 
 .app-shell-game .city-night {position:relative;z-index:1;height:100vh;display:grid;
   grid-template-columns:var(--left) minmax(0,1fr) var(--dock);
@@ -267,10 +164,10 @@ to {transform:translateX(18%)}
   grid-area: 1 / 1;
   position: absolute;
   inset: 0 0 auto;
-  z-index: 1;
+  z-index: 2;
   height: 1.2rem;
   pointer-events: none;
-  background: linear-gradient(color-mix(in srgb, var(--sky-1) 70%, var(--bg)), transparent);
+  background: linear-gradient(var(--atmosphere-bg), transparent);
 }
 
 .app-shell-game .city-night .reader:not(:where(.modal, .modal *)) {grid-area:1 / 1;position:relative;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent;padding:0 max(28px,calc((100% - var(--read))/2)) 2.5rem;outline:none}
@@ -508,7 +405,7 @@ to {transform:translateX(18%)}
 
 .app-shell-game .city-night .opening-empty p:not(:where(.modal, .modal *)) {color:var(--muted);line-height:2}
 
-.app-shell-game .city-night .composer:not(:where(.modal, .modal *)) {grid-area:2 / 1;padding:.8rem max(28px,calc((100% - var(--read))/2)) 1.1rem;border-top:1px solid color-mix(in srgb,var(--sky-3) 50%,var(--line-selected));box-shadow:0 -6px 16px color-mix(in srgb,var(--sky-3) 35%,transparent);position:relative}
+.app-shell-game .city-night .composer:not(:where(.modal, .modal *)) {grid-area:2 / 1;padding:.8rem max(28px,calc((100% - var(--read))/2)) 1.1rem;position:relative}
 
 .app-shell-game .city-night .follow:not(:where(.modal, .modal *)) {position:absolute;left:50%;top:-2.6rem;transform:translateX(-50%);font-size:.78rem;padding:.3rem .9rem;border-radius:999px;background:var(--glass-2)}
 
@@ -699,7 +596,6 @@ to {transform:translateX(250%)}
   .city-night > .world-sidebar h2 { font-size: .56rem; flex: none; }
   .city-night > .world-sidebar > nav:not(.dock-system) { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .city-night > .world-sidebar .dock-system { flex: none; margin-top: auto; padding-top: .6rem; }
-  .city-night .city-skyline [style*="home-train"] { animation: city-night-train 14s linear infinite !important; }
   .app-shell-game .city-night > .mobile-game-nav { display: none; }
 }
 @media (min-width: 901px) and (max-width: 1199px) {
@@ -712,10 +608,6 @@ to {transform:translateX(250%)}
 @media (min-width: 901px) and (max-height: 860px) {
   .app-shell-game .city-night > .player-status { gap: .85rem; padding-top: 1.1rem; }
   .city-night .status-wear div { padding-block: .2rem; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .city-night .atmo *, .city-night .atmo *::before, .city-night .atmo *::after { animation: none !important; }
-  .city-night .city-skyline * { animation: none !important; }
 }
 @media (min-width: 901px) {
   .app-shell-game .city-night .reader { padding-inline: max(28px, calc((100% - var(--read) - 10px)/2)); }
@@ -733,13 +625,6 @@ to {transform:translateX(250%)}
 @media (min-width: 901px) {
   .city-night .workflow-details { max-height: min(60vh, max(80px, calc(100dvh - 270px)), 560px); }
   .city-night .story-dialogue { max-width: 100%; }
-}
-/* Interpolate sky colors without a frame loop; weather remains an opacity transition. */
-@property --sky-1 { syntax: '<color>'; inherits: true; initial-value: #06080a; }
-@property --sky-2 { syntax: '<color>'; inherits: true; initial-value: #0d1414; }
-@property --sky-3 { syntax: '<color>'; inherits: true; initial-value: #141c1b; }
-@media (min-width: 901px) {
-  .app-shell-game .city-night { transition: --sky-1 2s, --sky-2 2s, --sky-3 2s; }
 }
 @media (min-width: 901px) {
   /* A resized PC window must clamp immediately, even before VisualViewport emits resize. */

@@ -1,7 +1,5 @@
-/* Remaining day overrides for atmosphere, city plates and legacy dialogs. */
+/* Remaining day overrides for city plates and legacy dialogs. */
 
-/* Legacy day atmosphere until the time and weather migration. */
-:root[data-appearance=day] .app-shell-game .city-night[data-time] { --sky-1:#E8ECEE; --sky-2:#F0EEE8; --sky-3:#F3F1EB; --lights:0; --haze:0; }
 :root[data-appearance=day] .app-shell-game .city-night[data-city=sh] { --tint:#5B6BB3 }
 :root[data-appearance=day] .app-shell-game .city-night[data-city=hrb] { --tint:#4F7591 }
 :root[data-appearance=day] .app-shell-game .city-night[data-city=gz] { --tint:#B0613E }
@@ -22,16 +20,6 @@
 :root[data-appearance=day] .app-shell-game .city-night[data-city=hrb] .p-frost { opacity:.22; }
 :root[data-appearance=day] .app-shell-game .city-night[data-city=hrb] .chapter:is([data-state=draft],[data-state=preview]) .plate {
   filter:none; animation:none;
-}
-
-/* 天际线沿用日间反色，直到天气与昼夜迁移。 */
-@media (min-width:901px) {
-  :root[data-appearance=day] .app-shell-game .city-night .city-skyline { filter:invert(1) hue-rotate(180deg) saturate(.7); opacity:.5; }
-  :root[data-appearance=day] .app-shell-game .city-night .atmo .vignette { background:radial-gradient(120% 90% at 50% 40%,transparent 60%,#2a262214); }
-}
-
-@media (max-width:900px) {
-  :root[data-appearance=day] .app-shell-game .city-night .atmo .vignette { background:linear-gradient(180deg,#F1EEE7cc,#F1EEE766 30%,#F1EEE744 60%,#F1EEE7ee); }
 }
 
 /* ---------- 面板叠放：主界面压暗，纸页面板加深墨描边与古铜金线，避免与白宣底混色 ---------- */

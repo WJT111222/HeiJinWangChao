@@ -135,7 +135,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     window.addEventListener('storage', syncSettings);
     return () => window.removeEventListener('storage', syncSettings);
   }, []);
-  useAppearance(settings.display.appearance);
+  const appearance = useAppearance(settings.display.appearance);
   const [form, setForm] = useState(initial.form);
   const [hasDraft, setHasDraft] = useState(initial.hasDraft);
   const [creationWizardKey, setCreationWizardKey] = useState(initial.form.saveId);
@@ -633,6 +633,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           >
             <GameScreen
               key={`${loaded.state.saveId}:${loaded.undoGeneration ?? 0}`}
+              appearance={appearance}
               openingStart={openingStart.current}
               onOpenSettings={() => settingsOpen?requestSettingsClose():openSettings()}
               theaterLeave={theaterLeave}

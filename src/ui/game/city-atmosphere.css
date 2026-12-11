@@ -1,0 +1,178 @@
+/* Main owns the interpolated colors so the skyline and the composer share one horizon. */
+@property --sky-1 { syntax: '<color>'; inherits: true; initial-value: #06080a; }
+@property --sky-2 { syntax: '<color>'; inherits: true; initial-value: #0d1414; }
+@property --sky-3 { syntax: '<color>'; inherits: true; initial-value: #141c1b; }
+@property --lights { syntax: '<number>'; inherits: true; initial-value: 1; }
+
+.app-shell-game .city-night {
+  --sky-duration: 1.2s;
+  --atmosphere-bg: color-mix(in srgb, var(--bg) 94%, var(--sky-3));
+  --atmosphere-gradient: linear-gradient(180deg, var(--sky-1), var(--sky-2) 60%, var(--sky-3));
+  --rain: rgba(210, 225, 235, .22);
+  --snow: #eef4f8;
+  --snow-shadow: transparent;
+  --fog: #6f787a66;
+  background: var(--atmosphere-bg);
+  transition: --sky-1 var(--sky-duration), --sky-2 var(--sky-duration), --sky-3 var(--sky-duration), --lights var(--sky-duration);
+}
+
+:root[data-appearance=day] .app-shell-game .city-night {
+  --atmosphere-bg: color-mix(in srgb, var(--bg) 95%, var(--sky-3));
+  --rain: rgba(40, 58, 72, .30);
+  --snow: #fff;
+  --snow-shadow: #4a5a6acc;
+  --fog: #f2f4f3aa;
+}
+
+.app-shell-game .city-night[data-time-effects=off] { --sky-duration: 0s; }
+
+.city-night .atmo,
+.city-night .atmo .wx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.city-night .wx::before,
+.city-night .wx::after {
+  content: '';
+  position: absolute;
+}
+
+.city-night .wx-rain::before,
+.city-night .wx-rain::after {
+  inset: -240px 0 0 -120px;
+  background-image: repeating-linear-gradient(104deg, transparent 0 38px, var(--rain) 38px 39px, transparent 39px 61px);
+  background-size: 240px 240px;
+  animation: city-weather-rain .55s linear infinite;
+}
+.city-night .wx-rain::after { opacity: .6; background-size: 160px 160px; animation-duration: .8s; filter: blur(.6px); }
+@keyframes city-weather-rain { to { background-position: -64px 240px; } }
+
+.city-night .wx-snow::before,
+.city-night .wx-snow::after {
+  inset: -260px 0 0;
+  background-image: radial-gradient(2.4px 2.4px at 20px 30px, var(--snow), transparent),
+    radial-gradient(1.8px 1.8px at 90px 120px, var(--snow), transparent),
+    radial-gradient(2.8px 2.8px at 160px 60px, var(--snow), transparent),
+    radial-gradient(2px 2px at 60px 180px, var(--snow), transparent),
+    radial-gradient(1.5px 1.5px at 230px 190px, var(--snow), transparent);
+  background-size: 260px 260px;
+  filter: drop-shadow(0 0 1px var(--snow-shadow));
+  animation: city-weather-snow 14s linear infinite;
+}
+.city-night .wx-snow::after { opacity: .7; background-size: 170px 170px; animation-duration: 22s; }
+@keyframes city-weather-snow { to { background-position: 40px 260px; } }
+
+.city-night .wx-fog::before,
+.city-night .wx-fog::after {
+  inset: auto -30% 8% -30%;
+  height: 45%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--fog), transparent);
+  filter: blur(30px);
+  animation: city-weather-fog 40s ease-in-out infinite alternate;
+}
+.city-night .wx-fog::after { bottom: 28%; height: 30%; opacity: .7; animation: city-weather-fog 52s ease-in-out infinite alternate-reverse; }
+@keyframes city-weather-fog { to { transform: translateX(12%); } }
+
+.city-night[data-atmosphere-paused] .wx::before,
+.city-night[data-atmosphere-paused] .wx::after { animation-play-state: paused; }
+
+.city-night .atmosphere-wet {
+  position: absolute;
+  inset: auto 0 0;
+  height: 40px;
+  pointer-events: none;
+  background: linear-gradient(0deg, color-mix(in srgb, var(--sky-3) 50%, transparent), transparent);
+  mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 9px, #0007 9px 10px, transparent 10px 16px);
+}
+
+.app-shell-game .city-night .story-column > .composer {
+  border-top: 1px solid color-mix(in srgb, var(--sky-3) 60%, var(--line));
+  box-shadow: 0 -24px 40px -28px var(--sky-3);
+}
+
+@media (min-width: 901px) {
+  .city-night .city-skyline,
+  .city-night .story-column > .atmo { grid-area: 1 / 1; }
+
+  .city-night .city-skyline {
+    position: absolute;
+    inset: auto 0 0;
+    height: min(320px, 100%);
+    container-type: size;
+    overflow: hidden;
+    pointer-events: none;
+    background: var(--atmosphere-gradient);
+    mask-image: linear-gradient(transparent, #000 45%);
+  }
+
+  .city-night .story-column > .reader { z-index: 1; }
+  .city-night .story-column > .composer { z-index: 2; }
+
+  /* 1200 × 160 viewBox, xMidYMax meet. Share the actual width with the 92% orbit. */
+  .city-night .skyline-art {
+    position: absolute;
+    inset: 0 auto 0 50%;
+    width: 100%;
+    width: min(100%, 750cqh);
+    transform: translateX(-50%);
+  }
+
+  .city-night .skyline-svg,
+  .city-night .skyline-svg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .city-night .city-skyline .w { opacity: var(--lights); }
+  .city-night[data-time-effects=on] .city-skyline .w:nth-of-type(4n) { animation: city-window-light 7s ease-in-out infinite; }
+  @keyframes city-window-light { 50% { opacity: calc(var(--lights) * .2); } }
+  .city-night .city-skyline [style*="home-train"] { animation: city-skyline-train 14s linear infinite !important; }
+  @keyframes city-skyline-train { from { transform: translateX(-120px); } to { transform: translateX(1320px); } }
+
+  .city-night .stars {
+    position: absolute;
+    inset: 30% 0 35%;
+    transition: opacity var(--sky-duration);
+    background-image: radial-gradient(1px 1px at 14% 30%, #fff, transparent),
+      radial-gradient(1px 1px at 30% 18%, #fffc, transparent), radial-gradient(1px 1px at 48% 40%, #fff, transparent),
+      radial-gradient(1px 1px at 71% 12%, #fff8, transparent), radial-gradient(1px 1px at 88% 26%, #fff9, transparent),
+      radial-gradient(1px 1px at 22% 64%, #fff9, transparent), radial-gradient(1px 1px at 64% 4%, #fff7, transparent);
+  }
+
+  .city-night .city-orb {
+    position: absolute;
+    left: 92%;
+    transform: translate(-50%, 50%);
+    border-radius: 50%;
+    transition: bottom var(--sky-duration), opacity var(--sky-duration), color var(--sky-duration);
+  }
+  .city-night .city-orb.sun {
+    width: 46px;
+    height: 46px;
+    background: radial-gradient(circle, currentColor 42%, transparent 70%);
+    box-shadow: 0 0 50px 16px color-mix(in srgb, currentColor 32%, transparent);
+  }
+  .city-night[data-wx=fog] .city-orb.sun { filter: blur(6px); }
+  .city-night .city-orb.moon {
+    width: 26px;
+    height: 26px;
+    background: #f4f0e2;
+    mask-image: radial-gradient(circle at 73% 36%, transparent 10px, #000 10.6px);
+  }
+}
+
+@media (max-width: 900px) {
+  .city-night > .atmo {
+    z-index: -2;
+    background: linear-gradient(180deg, var(--bg), color-mix(in srgb, var(--bg) 77%, transparent) 60%, var(--bg)), var(--atmosphere-gradient);
+  }
+  .city-night .wx::after { display: none; }
+  .city-night .story-column > .composer { position: relative; }
+  .city-night .composer > .atmosphere-wet { inset: auto 0 100%; z-index: -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell-game .city-night { --sky-duration: 0s; }
+  .app-shell-game .city-night :is(.city-orb, .stars) { transition-duration: 0s !important; }
+  .app-shell-game .city-night .city-skyline [style*="home-train"] { animation: none !important; }
+}

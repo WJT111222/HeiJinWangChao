@@ -60,7 +60,7 @@ import { storyRuleNames } from '../../domain/storyDiagnostics';
 import { openingSettlementIssue } from '../../services/validation/turnCommit';
 import { configureTurnStages, stageSwitch, workflowStages } from '../../domain/drafts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import type { GameState } from '../../domain/state';
 import type { CompanionProfile } from '../../services/local/companionProfile';
 import type { TurnDraft } from '../../domain/drafts';
@@ -100,11 +100,12 @@ import { usePrivateChat } from '../phone/usePrivateChat';
 import { GamePhone, PhoneEntry } from '../phone/GamePhone';
 import { usePhoneReminders } from '../phone/usePhoneReminders';
 import { CityAtmosphere, CityBar, CityChapter, CitySkyline } from './CityNight';
-import { deriveAtmosphere } from './atmosphere';
+import { deriveAtmosphere, deriveSky } from './atmosphere';
 import './city-night.css';
 import './workflow-feedback.css';
 import './mobile-game.css';
 import './day-appearance.css';
+import './city-atmosphere.css';
 import '../city-art.css';
 import {MobileCityBar,MobileStatus,mobileCitySeal} from './MobileCity';
 import {MobileActions} from './MobileActions';
@@ -124,7 +125,13 @@ function subscribeSidebarSize(changed: () => void) {
   return () => media.removeEventListener('change', changed);
 }
 
+function subscribePageVisibility(changed: () => void) {
+  document.addEventListener('visibilitychange', changed);
+  return () => document.removeEventListener('visibilitychange', changed);
+}
+
 export function GameScreen({
+  appearance,
   openingStart,
   onOpenSettings,
   theaterLeave,
@@ -145,6 +152,7 @@ export function GameScreen({
   instance,
   renderSettings,
 }: {
+  appearance: 'day' | 'night';
   openingStart?: OpeningStart;
   onOpenSettings: () => void;
   theaterLeave: RefObject<TheaterLeaveGuard | null>;
@@ -177,6 +185,7 @@ export function GameScreen({
   const [panel, setPanel] = useState<PanelName | '人物档案' | '经济与资产' | '小剧场' | '手机' | '系统'>();
   useEffect(() => () => stageResponses.clearSave(state.saveId), [state.saveId]);
   const compactSidebars = useSyncExternalStore(subscribeSidebarSize, () => window.matchMedia(sidebarMedia).matches, () => false);
+  const atmospherePaused = useSyncExternalStore(subscribePageVisibility, () => document.hidden, () => false);
   const settingsOpen = Boolean(renderSettings);
   const desktopSettings = !compactSidebars && settingsOpen;
   useEffect(()=>{if(desktopSettings)setPanel(undefined);},[desktopSettings]);
@@ -687,6 +696,13 @@ export function GameScreen({
     : workflowGuidance ? draft?.stageStatus.world === 'preview' ? '世界仅为预览 · 查看详情' : disabledGuidance ? '阶段已关闭 · 查看详情' : '候选未就绪 · 查看详情'
     : draft?.story ? '等待继续 · 部分已完成' : '等待开始';
   const atmosphere = deriveAtmosphere(state);
+  const { hour, weather } = atmosphere;
+  const { weatherEffects, timeEffects } = settings.display;
+  const sky = useMemo(() => deriveSky({ hour, weather }, { appearance, weatherEffects, timeEffects }),
+    [hour, weather, appearance, weatherEffects, timeEffects]);
+  const skyStyle = {
+    '--sky-1': sky.skyTop, '--sky-2': sky.skyMid, '--sky-3': sky.skyHorizon, '--lights': sky.lights,
+  } as CSSProperties;
   const draftScene = state.openingTimePending
     ? openingTime ? { worldClock: openingTime.startAt, locationId: state.protagonist.locationId } : undefined
     : { worldClock: state.worldClock, locationId: state.protagonist.locationId };
@@ -994,7 +1010,9 @@ export function GameScreen({
   const systemEntry = state.system && <SystemFlowEntry system={state.system} clock={state.worldClock}
     onOpen={() => outsideSettings(() => setPanel('系统'))} />;
   return (
-    <ImageScope key={JSON.stringify([state.saveId,state.createdAt,instance])} lib={repository.images} state={state} instance={instance}><main className="game-layout city-night" data-system-bound={state.system ? true : undefined} data-city={atmosphere.city} data-time={atmosphere.time} data-wx={atmosphere.weather}
+    <ImageScope key={JSON.stringify([state.saveId,state.createdAt,instance])} lib={repository.images} state={state} instance={instance}><main className="game-layout city-night" data-system-bound={state.system ? true : undefined}
+      data-city={atmosphere.city} data-time={atmosphere.time} data-wx={sky.weather} style={skyStyle}
+      data-weather-effects={weatherEffects ? 'on' : 'off'} data-time-effects={timeEffects ? 'on' : 'off'} data-atmosphere-paused={atmospherePaused ? '' : undefined}
       onKeyDown={event => {
         if (compactSidebars || desktopArchive || desktopSettings || theaterActive || event.nativeEvent.isComposing || event.repeat || (event.target as HTMLElement).closest('dialog, .archive')) return;
         if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey) {
@@ -1007,11 +1025,11 @@ export function GameScreen({
           if (option) { event.preventDefault(); setInput((current) => appendActionOption(current, option)); document.getElementById('player-input')?.focus(); }
         }
       }}>
-      <CityAtmosphere state={state} />
+      {compactSidebars && <CityAtmosphere atmosphere={atmosphere} weather={sky.weather} compact />}
       {compactSidebars?<MobileCityBar state={state} systemEntry={systemEntry} mini={mobileMini} onStatus={()=>setMobileStatusOpen(true)}/>:<CityBar state={state} phone={phoneButton(false)} actions={<MusicHeaderActions onSettings={onOpenSettings}/>} />}
       {!compactSidebars&&<PlayerStatus state={state} systemEntry={systemEntry} equipment={equipment} activePanel={compactSidebars || desktopSettings || panel === '手机' ? undefined : panel} onProfile={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined); setPanel(desktopArchive === '人物档案' ? undefined : '人物档案'); })} onEconomy={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined);setPanel(desktopArchive === '经济与资产' ? undefined : '经济与资产'); })} />}
       <section inert={Boolean(desktopArchive || desktopSettings || theaterActive)} className="story-column" aria-label="剧情与行动">
-        {!compactSidebars && <CitySkyline state={state} />}
+        {!compactSidebars && <CitySkyline state={state} sky={sky} hour={hour} day={appearance === 'day'} timeEffects={timeEffects} />}
         <div
           className={`reader ${!view.journal.length && !draft?.story && !streamingPreview && !storyRetryWait ? 'reader-empty' : ''}`}
           ref={reader}
@@ -1137,7 +1155,9 @@ export function GameScreen({
                 <p className="field-hint">行动建议将在正文生成后显示。</p>
               ))}
         </div>
+        {!compactSidebars && <CityAtmosphere atmosphere={atmosphere} weather={sky.weather} compact={false} />}
         <div className="composer">
+          {compactSidebars && sky.weather === 'rain' && <div className="atmosphere-wet" aria-hidden="true" />}
           <div className="composer-tools">
             {progress && !following && (compactSidebars || !workflowOpen) && (
               <button className="follow"

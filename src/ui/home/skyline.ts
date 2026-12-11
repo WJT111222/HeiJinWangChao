@@ -1,5 +1,14 @@
+import { mixHexColor } from '../appearanceColor';
+
 // Deterministic decorative geometry from the supplied heijin-home.html. No player data enters SVG.
 export type City = 'cq'|'sh'|'hrb'|'gz'|'bj'|'hz'|'cs'|'sy';
+export type SkylineOptions = {
+  fit?: 'slice' | 'meet';
+  daylight?: { tint: string; windowLight: number };
+  moon?: boolean;
+  fireworks?: boolean;
+  settledSnow?: boolean;
+};
 const rng = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const W = 1200;
 function towers(r: () => number, x0: number, x1: number, base: number, hMin: number, hMax: number, wMin: number, wMax: number, fill: string) {
@@ -59,7 +68,7 @@ const SKY = {
     const mist = `<g fill="#cfe0cf">${[[300, 98, 260, 7], [720, 90, 300, 8], [520, 114, 380, 6], [960, 108, 260, 6]].map(([x, y, rx, ry]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" opacity=".035"/><ellipse cx="${x}" cy="${y}" rx="${rx*.6}" ry="${ry*.5}" opacity=".035"/>`).join('')}</g>`;
     return hills + city + pagoda + thin + bridge + lake + mist; },
   /* 长沙：岳麓山 + 江心洲树影 + 江东高楼与双塔 + 湘江 + 烟花 */
-  cs(r: () => number) {
+  cs(r: () => number, { fireworks = true }: SkylineOptions) {
     const hill = `<path d="M0 108 C60 70 140 54 220 62 S330 92 380 118 V160 H0Z" fill="#1b1622"/>`;
     const city = clear(towers(r, 560, W, 122, 30, 100, 12, 24, '#1a1520'), 836, 912) + towers(r, 600, W, 122, 20, 60, 10, 18, '#120f17');
     const twin = `<g fill="#211a29" stroke="#B58BC9" stroke-opacity=".28"><path d="M846 122 V18 L862 10 V122Z"/><path d="M884 122 V30 L900 24 V122Z"/></g><g fill="#B58BC9" opacity=".7"><rect x="853" y="22" width="2" height="2"/><rect x="891" y="34" width="2" height="2"/></g>`;
@@ -67,10 +76,11 @@ const SKY = {
     const isle = `<path d="M300 134 C360 128 520 126 700 131 C560 136 400 137 300 134Z" fill="#141019"/><g fill="#141019">${Array.from({length:14}, (_, i) => `<circle cx="${330+i*26+r()*8|0}" cy="${130-r()*3|0}" r="${5+r()*4|0}"/>`).join('')}</g>`;
     const burst = (cx: number, cy: number, c: string, d: number) => `<g class="firework" style="transform-origin:${cx}px ${cy}px;animation-delay:${d}s" fill="${c}">${Array.from({length:14}, (_, k) => { const a = k / 14 * Math.PI * 2;
       return `<circle cx="${(cx+Math.cos(a)*22).toFixed(1)}" cy="${(cy+Math.sin(a)*22).toFixed(1)}" r="1.3"/><circle cx="${(cx+Math.cos(a)*12).toFixed(1)}" cy="${(cy+Math.sin(a)*12).toFixed(1)}" r=".9"/>`; }).join('')}</g>`;
-    return hill + city + twin + water + isle + burst(470, 48, '#ffd9a0', 0) + burst(560, 30, '#d9b4ec', 1.8) + burst(420, 24, '#ffe9c4', 3.4); },
+    return hill + city + twin + water + isle
+      + (fireworks ? burst(470, 48, '#ffd9a0', 0) + burst(560, 30, '#d9b4ec', 1.8) + burst(420, 24, '#ffe9c4', 3.4) : ''); },
   /* 三亚：海平线 + 鹿回头山与鹿影 + 海湾低层酒店 + 椰树 + 月光与浪 */
-  sy(r: () => number) { const D = 410, Y = 66;
-    const moon = `<circle cx="840" cy="30" r="12" fill="#e9fbf8" opacity=".75"/><circle cx="840" cy="30" r="26" fill="#63C2D0" opacity=".08"/>`;
+  sy(r: () => number, { moon = true }: SkylineOptions) { const D = 410, Y = 66;
+    const moonlight = `<circle cx="840" cy="30" r="12" fill="#e9fbf8" opacity=".75"/><circle cx="840" cy="30" r="26" fill="#63C2D0" opacity=".08"/>`;
     const hill = `<path d="M220 118 C280 86 350 70 420 74 S520 98 570 118Z" fill="#142022"/>`;
     const deer = `<g fill="#1f3236" stroke="#63C2D0" stroke-opacity=".35" stroke-width=".8"><ellipse cx="${D}" cy="${Y}" rx="12" ry="5"/><path d="M${D+9} ${Y-2} L${D+14} ${Y-13} L${D+9} ${Y-15} L${D+5} ${Y-10}Z"/></g>`
       + `<g stroke="#1f3236" stroke-width="2"><path d="M${D-9} ${Y+3} V${Y+12} M${D-4} ${Y+4} V${Y+13} M${D+5} ${Y+4} V${Y+13} M${D+9} ${Y+3} V${Y+12}"/></g>`
@@ -79,23 +89,67 @@ const SKY = {
     const sea = `<rect y="118" width="${W}" height="42" fill="#0b1517"/><rect y="118" width="${W}" height="1" fill="#63C2D0" opacity=".35"/>` + river(r, 40, 124, '#63C2D0', .28) + `<rect x="826" y="120" width="28" height="30" fill="#e9fbf8" opacity=".05"/>`;
     const waves = `<g class="waves" fill="none" stroke="#e9fbf8" stroke-opacity=".22" stroke-width="1">${Array.from({length:22}, (_, i) => `<path d="M${i*60} 152 q15 -5 30 0 t30 0"/>`).join('')}</g>`;
     const palm = (x: number, h: number, lean: number) => `<g fill="none" stroke="#18292c" stroke-linecap="round"><path d="M${x} 160 Q${x+lean*.4} ${160-h*.6} ${x+lean} ${160-h}" stroke-width="4"/>${[-1, -.5, 0, .5, 1].map(k => `<path d="M${x+lean} ${160-h} q${26*k} ${-8+Math.abs(k)*4} ${40*k} ${10+Math.abs(k)*10}" stroke-width="3"/>`).join('')}<path d="M${x+lean} ${160-h} q-6 -14 4 -20" stroke-width="3"/></g>`;
-    return moon + hill + deer + hotels + sea + waves + palm(300, 92, 14) + palm(352, 68, -10) + palm(880, 98, -16) + palm(930, 72, 8); },
+    return (moon ? moonlight : '') + hill + deer + hotels + sea + waves + palm(300, 92, 14) + palm(352, 68, -10) + palm(880, 98, -16) + palm(930, 72, 8); },
 };
 const seeds = { cq: 7, sh: 31, hrb: 53, gz: 97, bj: 113, hz: 131, cs: 151, sy: 173 };
-type SkylineOptions = { fit?: 'slice' | 'meet' };
+const groundY = { cq: 146, sh: 140, hrb: 140, gz: 140, bj: 140, hz: 130, cs: 122, sy: 118 };
+
+function luminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map(index => {
+    const channel = parseInt(hex.slice(index, index + 2), 16) / 255;
+    return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+  });
+  return .2126 * r + .7152 * g + .0722 * b;
+}
+
+/** Recolor the dark silhouette layers while retaining bright city accents and window lights. */
+export function recolorDaySkyline(svg: string, tint: string, windowLight = 0) {
+  const colors = new Map<string, string>();
+  return svg.replace(/(\s)(fill|stroke)=(["'])(#[\da-f]{6})\3/gi, (_match, space, attr, quote, color: string) => {
+    let adjusted = colors.get(color);
+    if (adjusted === undefined) {
+      const light = luminance(color);
+      adjusted = color;
+      if (light <= .05) {
+        const layer = mixHexColor('#4f5d57', '#a9b5b0', Math.min(1, light / .022));
+        adjusted = mixHexColor(mixHexColor(layer, tint, .12), '#1c2434', windowLight * .7);
+      }
+      colors.set(color, adjusted);
+    }
+    return `${space}${attr}=${quote}${adjusted}${quote}`;
+  });
+}
+
+function snowCaps(geometry: string, ground: number) {
+  // Procedural towers use one decimal place, unlike the nearby windows and shore geometry.
+  const roofs = Array.from(geometry.matchAll(/<rect x="(-?\d+\.\d)" y="(-?\d+\.\d)" width="(\d+\.\d)" height="\d+\.\d" fill="#[\da-f]{6}"\/>/gi),
+    ([, left, top, width]) => ({ left: Number(left), right: Number(left) + Number(width), top: Number(top) }));
+  const visibleRoofs = roofs.filter(roof =>
+    !roofs.some(other => other.top < roof.top && other.left < roof.right && other.right > roof.left));
+  const lines = visibleRoofs.map(({ left, right, top }) => `M${(left + 1).toFixed(1)} ${top}H${(right - 1).toFixed(1)}`).join(' ');
+  return `<g class="skyline-snowcap" fill="none" stroke="#f6f8fa" stroke-width="1.8" stroke-linecap="round" opacity=".85"><path d="${lines} M1 ${ground}H${W - 1}"/></g>`;
+}
+
+function renderSkyline(geometry: string, extra: string, ground: number, { fit = 'slice', daylight, settledSnow }: SkylineOptions) {
+  const scene = daylight ? recolorDaySkyline(geometry, daylight.tint, daylight.windowLight) : geometry;
+  const snow = settledSnow ? snowCaps(geometry, ground) : '';
+  return `<svg viewBox="0 0 ${W} 160" preserveAspectRatio="xMidYMax ${fit}" ${extra}>${scene}${snow}</svg>`;
+}
+
 /** 自定义城市的通用剪影：按区划代码种子确定，有无远山、江面与楼群疏密都由种子决定，同一城市每次相同。 */
-export function customSkyline(seed: number, extra = '', { fit = 'slice' }: SkylineOptions = {}) {
+export function customSkyline(seed: number, extra = '', options: SkylineOptions = {}) {
   const r = rng(seed % 2147483646 || 7);
   const hasRiver = r() > .35, hasHills = r() > .5;
   const hills = hasHills ? `<path d="M0 ${110+r()*10|0} C200 ${80+r()*20|0} 400 ${96+r()*14|0} 600 ${88+r()*16|0} S1000 ${82+r()*20|0} 1200 ${100+r()*10|0} V160 H0Z" fill="#14130f"/>` : '';
   const back = towers(r, 0, W, 136, 18, 62, 12, 30, '#1b1915'), front = towers(r, 0, W, 138, 10, 40 + r() * 40, 14, 34, '#0f0e0c');
   const ground = `<rect y="140" width="${W}" height="20" fill="#0d0c0a"/>` + (hasRiver ? river(r, 26, 143, '#B59A73', .25) : '');
-  return `<svg viewBox="0 0 ${W} 160" preserveAspectRatio="xMidYMax ${fit}" ${extra}>${hills + back + front + ground}</svg>`;
+  return renderSkyline(hills + back + front + ground, extra, 140, options);
 }
-export const skyline = (c: City, extra = '', ambientSnow = true, { fit = 'slice' }: SkylineOptions = {}) => {
-  const geometry = SKY[c](rng(seeds[c]));
+export const skyline = (c: City, extra = '', ambientSnow = true, options: SkylineOptions = {}) => {
+  const geometry = SKY[c](rng(seeds[c]), options);
   // Home keeps its original snowfall. In-game weather is exclusively weatherText-driven.
-  return `<svg viewBox="0 0 ${W} 160" preserveAspectRatio="xMidYMax ${fit}" ${extra}>${ambientSnow ? geometry : geometry.replace(/<g fill="#dfe8ef"[\s\S]*?<\/g>/, '')}</svg>`;
+  const scene = ambientSnow ? geometry : geometry.replace(/<g fill="#dfe8ef"[\s\S]*?<\/g>/, '');
+  return renderSkyline(scene, extra, groundY[c], options);
 };
 export const CITY = {
   cq:['重庆','CHONGQING · 29°33′N','山城 · 江雾 · 轻轨'], sh:['上海','SHANGHAI · 31°14′N','外滩 · 霓虹 · 江风'],
