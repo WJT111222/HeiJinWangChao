@@ -1,7 +1,7 @@
 import { observeResponseBody, type ResponseBodyObservation } from './responseBodyObservation';
 import type { LiteraryProgress } from '../../presets/literaryPreview';
 import type { LiterarySession } from '../../presets/spreset/literarySession';
-import { fetchWithRelay, relayAttempt, relayMode, type ConfirmedTransmission } from './corsRelay';
+import { fetchWithRelay, relayAttempt, type ConfirmedTransmission } from './corsRelay';
 import { relayTarget, relayUpstreamHeader } from './relayTarget';
 import { observeGenerationRelayAddress, probeGenerationRelay } from './generationRelayProbe';
 import { nativeFetch } from '../../presets/tavern/fetch';
