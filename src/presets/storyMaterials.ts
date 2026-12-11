@@ -26,9 +26,11 @@ export function storyMaterials(
     facts.OPENING_TIME = copy;
   }
   const history: AiMessage[] = [];
+  const summaries = new Map<number, string>();
   for (const turn of recentTurns) {
     const action = input.historyActions?.[turn.turnId];
     if (action) history.push({ role: 'user', content: action });
+    if (turn.summary) summaries.set(history.length, turn.summary);
     history.push({ role: 'assistant', content: turn.narrative });
   }
   history.push({ role: 'user', content: input.userInput });
@@ -50,6 +52,7 @@ export function storyMaterials(
     user: protagonist.name,
     char: scene.map((n) => n.name).join('、'),
     history,
+    summaries,
     markers: {
       charDescription: worldview,
       charPersonality: '',

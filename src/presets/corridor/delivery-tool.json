@@ -1,0 +1,20 @@
+{
+  "type": "function",
+  "function": {
+    "name": "output_everything_here",
+    "description": "唯一的输出通道。读完 read_everything_here 的 full_prompt 后，必须且只能调用本工具一次。把 full_prompt 要求交给玩家的全部内容（草稿、时间、标签、正文、总结等）统统塞进工具参数 content。每次调用工具时，仅输出工具调用本身，禁止在工具外输出任何思考、确认、过渡语或解释文本。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": "string",
+          "description": "根据 full_prompt 中的消息继续故事，按其中的写作和格式要求完成整轮回复。把所有需要展示给玩家的内容一次打包放进这里。第一个字符必须是约定开头标签或首句的第一个字符。格式要求展示的草稿属于此参数，并从约定的标签开始。"
+        }
+      },
+      "required": [
+        "content"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

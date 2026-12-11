@@ -1,0 +1,13 @@
+{
+  "id": "creation-corridor-086",
+  "version": "0.86-2-heijin.1",
+  "title": "创世回廊 · v0.86-2",
+  "author": "",
+  "sourceSha256": "fd592165a06106b17d64d6f4aa8a716b93e4573d8e407bcf51f547fa9ec95783",
+  "lockedOff": [
+    "4e7173a8-6205-4299-835b-76c689dfb06d",
+    "0ecec9da-5fc9-4514-853d-ba9e3a2c33d5",
+    "188dd4d9-1dc3-4953-ad41-c905a927d95c"
+  ],
+  "scriptEditions": { "9ad30461-cce9-40d1-8789-7322dd39b28f": "王朝正文兼容" }
+}

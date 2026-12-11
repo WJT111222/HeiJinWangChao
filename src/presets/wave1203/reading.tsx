@@ -24,8 +24,11 @@ export function wave1203ReadingSections(narrative: string) {
 }
 
 export function Wave1203Thinking({ saveId, turnId, writingId }: { saveId: string; turnId: string; writingId?: string }) {
+  return writingId === manifest.id ? <LiteraryThinking saveId={saveId} turnId={turnId} /> : null;
+}
+
+export function LiteraryThinking({ saveId, turnId }: { saveId: string; turnId: string }) {
   const records = useSyncExternalStore(storyInspections.subscribe, storyInspections.getSnapshot);
-  if (writingId !== manifest.id) return null;
   const record = records.find(row => row.saveId === saveId && row.turnId === turnId && row.status === 'saved');
   if (!record?.planning && !record?.nativeReasoning) return null;
   return <details className="wave1203-thinking"><summary>展开本次思考</summary>

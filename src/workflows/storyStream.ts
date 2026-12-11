@@ -3,15 +3,19 @@ export interface StoryStreamTags {
   body: readonly string[];
   /** Tags whose text is part of the live reading, without exposing their markup. */
   inline?: readonly string[];
+  /** Preset metadata blocks kept out of the reading preview. */
+  hidden?: readonly string[];
 }
 
 // 临时结构投影，不替代最终严格解析。任何 delta/UTF-8 边界均不公开规划或尾部 JSON。
 export class StoryStream {
-  private phase: 'planning-open' | 'planning' | 'body-open' | 'body' | 'closed' = 'planning-open';
+  private phase: 'planning-open' | 'planning' | 'body-open' | 'body' | 'preamble' | 'closed' = 'planning-open';
   private pending = '';
   private narrative = '';
   private planningTag = 'thinking';
   private bodyTag = '正文';
+  private preambleTag = '';
+  private afterPreamble: 'planning-open' | 'body-open' | 'body' = 'planning-open';
   private inlineStack: string[] = [];
   planning = '';
   bodyStarted = false;
@@ -38,22 +42,38 @@ export class StoryStream {
   push(delta: string): string {
     if (this.phase === 'closed') return this.narrative;
     this.pending += delta;
+    const hidden = (this.tags.hidden ?? []).map(tag => `<${tag}>`);
     while (true) {
       if (this.phase === 'planning-open' || this.phase === 'body-open') {
         this.pending = this.pending.trimStart();
         // Display-only: a direct body or an empty planning block can be previewed;
         // final acceptance still belongs exclusively to parseStoryEnvelope.
-        const openings = (this.phase === 'planning-open' ? [...this.tags.planning, ...this.tags.body] : this.tags.body).map(tag => `<${tag}>`);
+        const possible: readonly string[] = this.phase === 'planning-open' ? [...this.tags.planning, ...this.tags.body] : this.tags.body;
+        const openings = [...possible.map(tag => `<${tag}>`), ...hidden];
         if (openings.some(opening => this.pending.length < opening.length && opening.startsWith(this.pending))) break;
         const opening = openings.find(opening => this.pending.startsWith(opening));
         if (!opening) { this.phase = 'closed'; break; }
         this.pending = this.pending.slice(opening.length);
+        if (hidden.includes(opening)) {
+          this.afterPreamble = this.phase;
+          this.phase = 'preamble';
+          this.preambleTag = opening.slice(1, -1);
+          continue;
+        }
         this.phase = this.tags.planning.some(tag => opening === `<${tag}>`) ? 'planning' : 'body';
         if (this.phase === 'planning') this.planningTag = opening.slice(1, -1);
         if (this.phase === 'body') {
           this.bodyTag = opening.slice(1, -1);
           this.bodyStarted = true;
         }
+      }
+      if (this.phase === 'preamble') {
+        const closing = `</${this.preambleTag}>`;
+        const end = this.pending.indexOf(closing);
+        if (end < 0) { this.pending = this.pending.slice(-closing.length); break; }
+        this.pending = this.pending.slice(end + closing.length);
+        this.phase = this.afterPreamble;
+        continue;
       }
       const boundary = this.pending.indexOf('<');
       const text = boundary < 0 ? this.pending : this.pending.slice(0, boundary);
@@ -65,6 +85,15 @@ export class StoryStream {
         const closing = `</${this.bodyTag}>`;
         if (closing.startsWith(this.pending)) break;
         if (this.pending.startsWith(closing)) { this.phase = 'closed'; break; }
+        if (hidden.some(opening => opening.startsWith(this.pending) && opening !== this.pending)) break;
+        const metadata = hidden.find(opening => this.pending.startsWith(opening));
+        if (metadata) {
+          this.pending = this.pending.slice(metadata.length);
+          this.afterPreamble = 'body';
+          this.phase = 'preamble';
+          this.preambleTag = metadata.slice(1, -1);
+          continue;
+        }
         const inline = this.inlineTag();
         if (inline === 'pending') break;
         if (inline === 'consumed') continue;

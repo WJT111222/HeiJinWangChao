@@ -19,6 +19,9 @@ import { adaptHuluPreset } from './huluhulu/compat';
 import peinture1203 from './resources/peinture-1203-manifest.json';
 import { adaptWave1203Preset } from './wave1203/compat';
 import { wave1203WritingVariables } from './wave1203/settings';
+import corridor from './corridor/manifest.json';
+import { adaptCorridorPreset } from './corridor/compat';
+import { corridorPreferences, corridorScript } from './corridor/config';
 import { loadPreset, type PresetDefinition, type PackageOverride, type LoadedPreset } from './package';
 import { nativeDeliveryId, readPresetSettings, storyMode } from './settings';
 
@@ -47,6 +50,9 @@ const registry = new Map<string, PresetRegistration>([
     read: async () => (await import('./meowssiah219/literature.json?raw')).default }],
   [huluhulu.id, { definition: huluhulu,
     read: async () => adaptHuluPreset((await import('./huluhulu/v1.2.0.json?raw')).default) }],
+  [corridor.id, { definition: corridor, readsPresetVariables: false,
+    scriptInputs: (id, variables) => id === corridorScript ? corridorPreferences(variables) : null,
+    read: async () => adaptCorridorPreset((await import('./corridor/v0.86-2.json?raw')).default) }],
 ]);
 export const builtInPresets = [...registry.values()].map((item) => item.definition);
 function registrationFor(id: string): PresetRegistration<PresetDefinition> | undefined {

@@ -1,5 +1,7 @@
 import type { LoadedPreset } from './package';
 import type { AiMessage } from '../services/ai/protocols';
+import corridor from './corridor/manifest.json';
+import { corridorHistory } from './corridor/regex';
 
 type HistoryTransform = (messages: AiMessage[], preset: LoadedPreset) => AiMessage[];
 const transforms = new Map<string, HistoryTransform>();
@@ -29,10 +31,11 @@ function trimExtraThinking(content: string) {
   return retained + content.slice(end);
 }
 
-export function historyForSending(messages: AiMessage[], preset: LoadedPreset): AiMessage[] {
+export function historyForSending(messages: AiMessage[], preset: LoadedPreset, summaries?: ReadonlyMap<number, string>): AiMessage[] {
   // A preset may project continuity into the outgoing copy. Saved journal pages stay untouched.
   const transform = transforms.get(preset.definition.id);
   const outbound = transform ? transform(structuredClone(messages), preset) : messages;
+  if (preset.definition.id === corridor.id) return corridorHistory(outbound, preset, summaries);
   const rules = (preset.data.extensions?.regex_scripts ?? [])
     .filter((rule) => !rule.disabled && rule.promptOnly && rule.placement.includes(2))
     .map((rule) => {
