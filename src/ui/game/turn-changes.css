@@ -1,41 +1,39 @@
 /* Confirmed changes design, desktop only. */
 @media(min-width:901px){
-.app-shell-game .city-night .turn-changes{margin-top:1.6rem;padding-top:1.1rem;border-top:1px dashed #ffffff1c}
-.app-shell-game .city-night .turn-changes .chg-btn{display:inline-flex;align-items:center;gap:.7rem;padding:.45rem .55rem .45rem .9rem;border-radius:999px;border:1px solid var(--line-2);background:#ffffff06;font-size:.84rem;color:var(--muted)}
-.app-shell-game .city-night .turn-changes .chg-btn:hover:not(:disabled){color:var(--text);border-color:var(--gold-lo);background:#c9a9610c}
+.app-shell-game .city-night .turn-changes{margin-top:1.6rem;padding-top:1.1rem;border-top:1px dashed var(--line-2)}
+.app-shell-game .city-night .turn-changes .chg-btn{display:inline-flex;align-items:center;gap:.7rem;padding:.45rem .55rem .45rem .9rem;border-radius:999px;border:1px solid var(--line-2);background:var(--story-control-glass);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);font-size:.84rem;color:var(--muted)}
+.app-shell-game .city-night .turn-changes .chg-btn:hover:not(:disabled){color:var(--text);border-color:var(--gold-lo);background:linear-gradient(var(--selected),var(--selected)),var(--story-control-glass)}
 .app-shell-game .city-night .turn-changes .chg-btn b{font-weight:500;color:var(--text);letter-spacing:.06em}
 .app-shell-game .city-night .turn-changes .chg-btn .n{font-family:var(--font-mono);font-size:.72rem;color:var(--gold-hi)}
 .app-shell-game .city-night .turn-changes .chg-btn .dots{display:inline-flex;gap:3px}
 .app-shell-game .city-night .turn-changes .chg-btn .dots i{width:6px;height:6px;border-radius:50%;background:var(--c)}
-.app-shell-game .city-night .turn-changes .chg-btn .arr{display:inline-grid;place-items:center;width:1.4rem;height:1.4rem;border-radius:50%;background:#ffffff0c;font-size:.6rem;transition:transform .2s}
+.app-shell-game .city-night .turn-changes .chg-btn .arr{display:inline-grid;place-items:center;width:1.4rem;height:1.4rem;border-radius:50%;background:var(--hover);font-size:.6rem;transition:transform .2s}
 .app-shell-game .city-night .turn-changes .chg-btn[aria-expanded=true]{color:var(--text);border-color:var(--gold-lo)}
 .app-shell-game .city-night .turn-changes .chg-btn[aria-expanded=true] .arr{transform:rotate(180deg)}
 .app-shell-game .city-night .turn-changes .chg-body{margin-top:.9rem;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;animation:wfin .22s var(--ease)}
 .app-shell-game .city-night .turn-changes .chg-body[hidden]{display:none}
-.app-shell-game .city-night .turn-changes .chg-grp{border:1px solid var(--line);border-radius:9px;background:#0d100fcc;overflow:hidden}
+.app-shell-game .city-night .turn-changes .chg-grp{border:1px solid var(--line);border-radius:9px;background:var(--story-control-glass);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);overflow:hidden}
 .app-shell-game .city-night .turn-changes .chg-grp h4{display:flex;align-items:center;gap:.5rem;margin:0;padding:.55rem .85rem;font-family:var(--font-body);font-size:.76rem;font-weight:500;letter-spacing:.16em;color:var(--muted);border-bottom:1px solid var(--line)}
 .app-shell-game .city-night .turn-changes .chg-grp h4 i{width:7px;height:7px;border-radius:50%;background:var(--c)}
 .app-shell-game .city-night .turn-changes .chg-grp h4 span{margin-left:auto;font-family:var(--font-mono);letter-spacing:0;color:var(--dim)}
 .app-shell-game .city-night .turn-changes .chg-grp ul{list-style:none;margin:0;padding:.3rem 0}
 .app-shell-game .city-night .turn-changes .chg-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.15rem .8rem;align-items:baseline;width:100%;text-align:left;border:0;border-radius:0;padding:.42rem .85rem;font-size:.84rem;color:var(--text)}
-.app-shell-game .city-night .turn-changes .chg-row:hover:not(:disabled){background:#ffffff07}
+.app-shell-game .city-night .turn-changes .chg-row:hover:not(:disabled){background:var(--hover)}
 .app-shell-game .city-night .turn-changes .chg-row .what{min-width:0}
 .app-shell-game .city-night .turn-changes .chg-row .what em{font-style:normal;color:var(--muted);margin-right:.35rem}
 .app-shell-game .city-night .turn-changes .chg-row .val{font-family:var(--font-mono);font-size:.78rem;white-space:nowrap;text-align:right}
-.app-shell-game .city-night .turn-changes .chg-row .from{color:var(--dim);text-decoration:line-through;text-decoration-color:#ffffff30;margin-right:.25rem}
+.app-shell-game .city-night .turn-changes .chg-row .from{color:var(--dim);text-decoration:line-through;text-decoration-color:var(--line-selected);margin-right:.25rem}
 .app-shell-game .city-night .turn-changes .chg-row .to{color:var(--text)}
-.app-shell-game .city-night .turn-changes .chg-row .up{color:#7DBB9C}
-.app-shell-game .city-night .turn-changes .chg-row .down{color:#D47C60}
 .app-shell-game .city-night .turn-changes .chg-row .change-tag{font-family:var(--font-body);font-size:.66rem;padding:.02rem .45rem;border-radius:3px;border:1px solid currentColor}
 .app-shell-game .city-night .turn-changes .chg-row .txt{grid-column:1/-1;font-size:.76rem;color:var(--muted);line-height:1.6}
 .app-shell-game .city-night .turn-changes .chg-row .go{font-family:var(--font-body);font-size:.7rem;color:var(--dim);opacity:0;transition:opacity .15s}
 .app-shell-game .city-night .turn-changes .chg-row:hover .go{opacity:1}
 .app-shell-game .city-night .turn-changes .chg-foot{grid-column:1/-1;display:flex;align-items:center;gap:.8rem;font-size:.72rem;color:var(--dim)}
-.app-shell-game .city-night .turn-changes .g-time{--c:#8EC1E0}
+.app-shell-game .city-night .turn-changes .g-time{--c:var(--info)}
 .app-shell-game .city-night .turn-changes .g-me{--c:var(--gold)}
-.app-shell-game .city-night .turn-changes .g-npc{--c:#D08A6A}
-.app-shell-game .city-night .turn-changes .g-item{--c:#A9C3D8}
-.app-shell-game .city-night .turn-changes .g-world{--c:#7DBB9C}
+.app-shell-game .city-night .turn-changes .g-npc{--c:var(--warning)}
+.app-shell-game .city-night .turn-changes .g-item{--c:var(--tint)}
+.app-shell-game .city-night .turn-changes .g-world{--c:var(--success)}
 .app-shell-game .city-night .turn-changes .g-mem{--c:#9A8FC8}
 .app-shell-game .city-night .turn-changes .chg-note{font-size:.8rem;color:var(--dim);display:inline-flex;align-items:center;gap:.5rem}
 
@@ -52,9 +50,9 @@
 
 .app-shell-game .city-night .turn-changes .chg-row:focus-visible .go {opacity:1;}
 
-.app-shell-game .city-night .turn-changes .chg-row .add,.app-shell-game .city-night .turn-changes .chg-row .up {color:#7DBB9C;}
+.app-shell-game .city-night .turn-changes .chg-row .add,.app-shell-game .city-night .turn-changes .chg-row .up {color:var(--success);}
 
-.app-shell-game .city-night .turn-changes .chg-row .del,.app-shell-game .city-night .turn-changes .chg-row .down {color:#D47C60;}
+.app-shell-game .city-night .turn-changes .chg-row :is(.del,.down,.do) {color:var(--warning-text);}
 
 .app-shell-game .city-night .turn-changes .chg-row .mod {color:var(--gold-hi);}
 
@@ -87,10 +85,10 @@
  .app-shell-game .city-night .turn-changes .chg-row .txt {grid-row:2;padding-right:6.5rem;}
 }
 
-/* Phone-only entry and native dark sheet. Desktop rules above are unchanged. */
+/* Phone entry and native sheet use opaque cards. */
 @media(max-width:900px){
- .app-shell-game .turn-changes{margin:1.4rem 0 .6rem;padding-top:1rem;border-top:1px dashed #ffffff1c}
- .app-shell-game .turn-changes .chg-btn{display:flex;align-items:center;gap:.5rem;width:100%;min-height:48px;padding:.7rem .8rem;border:1px solid var(--line-2);border-radius:14px;background:#ffffff05;font-size:.8rem;color:var(--text)}
+ .app-shell-game .turn-changes{margin:1.4rem 0 .6rem;padding-top:1rem;border-top:1px dashed var(--line-2)}
+ .app-shell-game .turn-changes .chg-btn{display:flex;align-items:center;gap:.5rem;width:100%;min-height:48px;padding:.7rem .8rem;border:1px solid var(--line-2);border-radius:14px;background:var(--surface);font-size:.8rem;color:var(--text)}
  .app-shell-game .turn-changes .chg-btn b{font-weight:500}.app-shell-game .turn-changes .chg-btn .n{font-family:var(--font-mono);color:var(--gold-hi)}
  .app-shell-game .turn-changes .chg-btn .dots{margin-left:auto}.app-shell-game .turn-changes .chg-btn .arr{font-size:.65rem;color:var(--dim)}
  .app-shell-game :is(.turn-changes,.turn-changes-sheet) .dots{display:inline-flex;gap:4px}.app-shell-game :is(.turn-changes,.turn-changes-sheet) .dots i{width:7px;height:7px;border-radius:50%;background:var(--c)}
@@ -116,7 +114,7 @@
  .turn-changes-sheet .chg-more{display:block;width:100%;min-height:44px;border:0;border-top:1px dashed #ffffff0f;border-radius:0;padding:.6rem;font-size:.74rem;color:var(--info)}
  .turn-changes-sheet .chg-foot{font-size:.7rem;line-height:1.7;color:var(--dim)}
  .app-shell-game .world-directory .dock-seal{position:relative;overflow:visible}
- .app-shell-game .world-directory .turn-change-badge{position:absolute;top:-5px;right:-7px;min-width:19px;height:19px;padding:0 4px;border-radius:99px;background:var(--gold);color:#111;font:600 .65rem/19px var(--font-mono);letter-spacing:0;border:2px solid #101311;box-sizing:content-box}
+ .app-shell-game .world-directory .turn-change-badge{position:absolute;top:-5px;right:-7px;min-width:19px;height:19px;padding:0 4px;border-radius:99px;background:var(--gold);color:var(--on-gold);font:600 .65rem/19px var(--font-mono);letter-spacing:0;border:2px solid var(--surface);box-sizing:content-box}
 }
 @media(max-width:900px){
  /* Keep the two-line mobile density; destination text remains in the accessible name. */

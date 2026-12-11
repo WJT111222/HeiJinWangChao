@@ -1,6 +1,7 @@
 import { workflowTrigger } from './helpers/gameLayout';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, test } from './helpers/test';
+import { openStoredSave } from './helpers/home';
 import { seedNightSeal, nightSealStored } from './helpers/nightSeal';
 import type { Page } from '@playwright/test';
 
@@ -88,13 +89,65 @@ test('UI-2：真实 React 双端截图、五视口对齐与 HTML 对照', async 
   await writeFile('docs/main-screen-city-night/layout-measurements.json',JSON.stringify(measures,null,2)+'\n');
 });
 
+test('UI-2：城市贴图对齐输入区，紧凑布局只保留天气层', async ({ page, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await seedNightSeal(page);
+  await openStoredSave(page, '沈砚 · 重庆');
+  await expect(page.getByTestId('story-reader')).toBeVisible();
+  if (!isMobile) await page.setViewportSize({ width: 900, height: 800 });
+
+  const column = page.locator('.story-column');
+  const skyline = column.locator(':scope > .city-skyline');
+  const reader = column.locator(':scope > .reader');
+  const composer = column.locator(':scope > .composer');
+  const rain = page.locator('.atmo .wx-rain');
+  await expect(rain).toHaveCSS('opacity', '1');
+  await expect(skyline).toHaveCount(0);
+  if (isMobile) return;
+
+  await page.setViewportSize({ width: 901, height: 800 });
+  const svg = skyline.locator('svg');
+  await expect(svg).toHaveAttribute('preserveAspectRatio', 'xMidYMax meet');
+  await expect(skyline).toHaveCSS('pointer-events', 'none');
+  await expect(reader.locator('.city-skyline')).toHaveCount(0);
+
+  async function measure() {
+    const [clip, story, input] = await Promise.all([skyline.boundingBox(), reader.boundingBox(), composer.boundingBox()]);
+    if (!clip || !story || !input) throw new Error('游戏正文、城市贴图或输入区不可见');
+    expect(clip.x).toBeCloseTo(story.x, 0);
+    expect(clip.width).toBeCloseTo(story.width, 0);
+    expect(clip.y + clip.height).toBeCloseTo(input.y, 0);
+    return { clip, input };
+  }
+
+  await reader.evaluate(element => element.scrollTo(0, 0));
+  await expect.poll(() => reader.evaluate(element => element.scrollTop)).toBe(0);
+  const initial = await measure();
+  await reader.evaluate(element => element.scrollTo(0, element.scrollHeight));
+  await expect.poll(() => reader.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  expect(await measure()).toEqual(initial);
+
+  // Reflow the actual textarea without generating a turn or changing the test save.
+  await page.getByRole('textbox', { name: '你的行动', exact: true }).evaluate(element => {
+    element.style.minHeight = '126px';
+    element.style.maxHeight = 'none';
+  });
+  const resized = await measure();
+  expect(resized.input.height).toBeGreaterThan(initial.input.height);
+  expect(resized.input.y).toBeLessThan(initial.input.y);
+
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(skyline).toHaveCount(0);
+  await expect(rain).toHaveCSS('opacity', '1');
+});
+
 test('UI-2：固定身份、跨城、历史副标题、日期与天气独立更新',async({page},info)=>{
   test.skip(info.project.name!=='desktop');await enter(page);await page.emulateMedia({reducedMotion:'reduce'});
-  const before=await nightSealStored(page), skyline=await page.locator('.atmo .skyline').innerHTML();
+  const before=await nightSealStored(page), skyline=await page.locator('.story-column > .city-skyline').innerHTML();
   const history=await page.locator('.c-sub').allTextContents();
   await changeScene(page,{place:'shanghai',time:'2026-11-11T00:05:00+08:00',weather:'雪'});
   await expect(page.locator('.city-night')).toHaveAttribute('data-city','cq');
-  expect(await page.locator('.atmo .skyline').innerHTML()).toBe(skyline);
+  expect(await page.locator('.story-column > .city-skyline').innerHTML()).toBe(skyline);
   await expect(page.locator('.where')).toContainText('上海');await expect(page.locator('.where')).toContainText('北京东路');
   await expect(page.locator('.clock')).toContainText('00:05');await expect(page.locator('.clock')).toContainText('星期三');
   await expect(page.locator('.atmo')).toHaveAttribute('data-wx','snow');
@@ -115,7 +168,7 @@ test('UI-2：旧档身份一次恢复与未知身份的持久降级',async({page
   await changeScene(page,{legacy:true,title:'未知起点'});
   await expect(page.locator('.city-night')).toHaveAttribute('data-city','other');
   expect((await nightSealStored(page)).state.openingCityId).toBeNull();
-  await expect(page.locator('.atmo .skyline svg')).toHaveCount(0);
+  await expect(page.locator('.story-column > .city-skyline svg')).toHaveCount(0);
   await expect(page.locator('.plain-chapter')).toHaveCount(2);
   expect(await persistLegacyCity(page, 'persist-unknown-city')).toBeNull();
   await changeScene(page,{title:'新的标题 · 重庆'});

@@ -40,7 +40,8 @@ for (const city of cities) test(`四城正文 ${city}：主角/NPC/旁白、当�
   await reader.evaluate(el => el.scrollTop = el.scrollHeight); await shot(page, info, `${city}-day-current`);
   await setAppearance(page, 'night'); await expect(page.locator('html')).toHaveAttribute('data-appearance', 'night');
   const night = await page.locator('.story-entry.latest .story-dialogue-hero .story-bubble').evaluate(el => getComputedStyle(el).color);
-  expect(night).toBe('rgb(241, 230, 200)');
+  expect(night).toBe('rgb(220, 214, 200)');
+  await contrast(page, hero, info, `${city}-night-hero`, 4.5);
   await shot(page, info, `${city}-night`);
   await page.emulateMedia({ colorScheme: 'light' }); await setAppearance(page, 'system');
   await expect(page.locator('html')).toHaveAttribute('data-appearance', 'day');
@@ -76,7 +77,38 @@ test('哈尔滨铭牌：不透明钢青、普通/历史，冰刻形状与缩放'
   await shot(page, info, 'harbin-story-draft');
 });
 
-for (const mode of ['pending', 'running', 'failed', 'complete'] as const) test(`工作流 ${mode}：深色浮层标题/正文/按钮、焦点、诊断、预览`, async ({ page }, info) => {
+test('行动与回合变化：桌面一层玻璃，手机卡片保持实底', async ({ page, isMobile }) => {
+  await seedDayReading(page, 'chongqing');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const action = page.locator('.action-options button').first();
+  const changes = page.getByRole('button', { name: /本回合变化/ });
+  await expect(action).toBeVisible();
+  await expect(changes).toBeEnabled();
+  if (!isMobile) await changes.click();
+  const groups = page.locator('.turn-changes .chg-grp');
+  const palettes = [
+    { appearance: 'day', glass: 'rgba(251, 252, 251, 0.75)', solid: 'rgb(251, 252, 251)' },
+    { appearance: 'night', glass: 'rgba(21, 25, 23, 0.7)', solid: 'rgb(27, 32, 28)' },
+  ] as const;
+  for (const palette of palettes) {
+    await page.evaluate(appearance => { document.documentElement.dataset.appearance = appearance; }, palette.appearance);
+    for (const card of [action, changes]) {
+      await expect(card).toHaveCSS('background-color', isMobile ? palette.solid : palette.glass);
+      await expect(card).toHaveCSS('backdrop-filter', isMobile ? 'none' : 'blur(3px)');
+    }
+    if (!isMobile) {
+      await expect(groups.first()).toHaveCSS('background-color', palette.glass);
+      await expect(groups.first()).toHaveCSS('backdrop-filter', 'blur(3px)');
+      const reader = page.getByTestId('story-reader');
+      await expect(reader).toHaveCSS('mask-image', 'none');
+      const entry = reader.locator('.story-entry').filter({ has: changes });
+      await expect(entry).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await expect(entry).toHaveCSS('backdrop-filter', 'none');
+    }
+  }
+});
+
+for (const mode of ['pending', 'running', 'failed', 'complete'] as const) test(`工作流 ${mode}：浮层标题/正文/按钮、焦点、诊断、预览`, async ({ page }, info) => {
   let response: ServerResponse | undefined, calls = 0;
   const server = createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', 'content-type,authorization');

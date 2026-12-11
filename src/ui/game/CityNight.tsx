@@ -8,14 +8,25 @@ import { cn, dx, deriveAtmosphere, locationText, sceneTime, timeOfDayLabel, weat
 import { SceneDetails } from './SceneDetails';
 
 export function CityAtmosphere({ state }: { state: GameState }) {
-  const { city, time, weather } = deriveAtmosphere(state), seed = openingCityIdentity(state)?.kind === 'custom' ? Number(state.openingCityId?.slice(3)) : 0;
-  // Geometry is deterministic and changes only when switching to another save identity.
-  const svg = useMemo(() => city === 'other' ? '' : city === 'custom' ? customSkyline(seed, 'aria-hidden="true"') : skyline(city, 'aria-hidden="true"', false), [city, seed]);
+  const { city, time, weather } = deriveAtmosphere(state);
   return <div className="atmo" data-city={city} data-time={time} data-wx={weather} aria-hidden="true">
-    <div className="stars" /><div className="skyline" dangerouslySetInnerHTML={{ __html: svg }} />
+    <div className="stars" />
     <div className="wx wx-rain"><i /></div><div className="wx wx-snow" /><div className="wx wx-fog" /><div className="wx wx-cloud" />
     <div className="vignette" /><div className="grain" />
   </div>;
+}
+
+/** Desktop only. The artwork sits outside the scrolling reader. */
+export function CitySkyline({ state }: { state: GameState }) {
+  const identity = openingCityIdentity(state);
+  const city = identity?.key, seed = identity?.kind === 'custom' ? identity.seed : 0;
+  const svg = useMemo(() => {
+    if (!city) return '';
+    return city === 'custom'
+      ? customSkyline(seed, '', { fit: 'meet' })
+      : skyline(city, '', false, { fit: 'meet' });
+  }, [city, seed]);
+  return svg ? <div className="city-skyline" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} /> : null;
 }
 
 export function CityBar({ state, phone, actions }: { state: GameState; phone?: ReactNode; actions?: ReactNode }) {

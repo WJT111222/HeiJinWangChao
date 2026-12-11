@@ -15,6 +15,7 @@
   .mobile-workflow-sheet .wf-mobile-content .workflow-stages>li { display:flex; align-items:center; gap:8px; }
   .mobile-workflow-sheet .wf-mobile-content .wf-ri { display:flex; align-items:center; gap:10px; flex:1; min-width:0; width:100%; text-align:left; margin:4px 0; padding:12px; }
   .mobile-workflow-sheet .wf-mobile-content .wf-ri small { margin-left:auto; font-size:11px; }
+  .workflow-floating-drawer .wf-mobile-content .wf-ri[aria-current=true] { border-color:var(--line-selected); background:var(--selected); }
   .mobile-workflow-sheet .wf-mobile-content .wf-sw { flex:none; padding:12px; }
   .mobile-workflow-sheet .wf-mobile-content .wf-aux { list-style:none; padding:0; }
   .mobile-workflow-sheet .wf-mobile-content .wf-rail-note,.mobile-workflow-sheet .wf-mobile-content .wf-rail-h { font-size:11px; color:var(--dim); }
@@ -23,13 +24,19 @@
   .mobile-workflow-sheet .wf-mobile-content .wf-tab[aria-selected=true] { color:var(--gold); border-color:var(--gold); }
   .mobile-workflow-sheet .wf-mobile-content .wf-dt-hd,.mobile-workflow-sheet .wf-mobile-content .wf-badges { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .mobile-workflow-sheet .wf-mobile-content .wf-dt-act { margin-left:auto; }
-  .mobile-workflow-sheet .wf-mobile-content .wf-pill { font-size:11px; color:var(--gold); }
+  .mobile-workflow-sheet .wf-mobile-content .wf-pill { font-size:11px; color:var(--muted); }
+  .workflow-floating-drawer .wf-mobile-content .wf-pill:is([data-s=done],[data-s=run],[data-s=preview]) { color:var(--gold); }
+  .workflow-floating-drawer .wf-mobile-content .wf-pill[data-s=fail],
+  .workflow-floating-drawer .wf-mobile-content .wf-banner[data-level=err] { color:var(--feedback-err); }
+  .workflow-floating-drawer .wf-mobile-content .wf-pill[data-s=ok] { color:var(--feedback-ok); }
+  .workflow-floating-drawer .wf-mobile-content .wf-banner[data-level=warn] { color:var(--feedback-warn); }
+  .workflow-floating-drawer .workflow-primary button.primary { color:var(--on-gold); background:var(--gold); }
   .mobile-workflow-sheet .wf-mobile-content .wf-dt-body { overflow-wrap:anywhere; }
   .mobile-workflow-sheet .wf-mobile-content .wf-cmds { padding-left:20px; }
   .mobile-workflow-sheet .wf-mobile-content .wf-cmds li { margin:8px 0; }
   .mobile-workflow-sheet .wf-mobile-content .wf-cmds code { display:block; }
   .mobile-workflow-sheet .wf-mobile-content .candidate-json { max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .mobile-workflow-sheet .wf-mobile-content .wf-ft { flex:none; padding:12px 0; border-top:1px solid #ffffff18; margin-top:12px; }
+  .mobile-workflow-sheet .wf-mobile-content .wf-ft { flex:none; padding:12px 0; border-top:1px solid var(--line); margin-top:12px; }
   .mobile-workflow-sheet .wf-mobile-content .workflow-fee { display:block; font-size:11px; color:var(--text); margin-top:8px; }
   .mobile-workflow-sheet .wf-mobile-content .wf-banner { padding:10px 0; overflow-wrap:anywhere; }
 }

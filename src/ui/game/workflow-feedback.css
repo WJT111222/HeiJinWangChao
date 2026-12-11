@@ -1,4 +1,16 @@
-/* PC-only workflow card, transcribed from heijin-workflow.html. */
+/* The expanded workbench uses the game palette on both sides of the portal. */
+.app-shell-game :is(.workflow, .workflow-floating-drawer) {
+  --feedback-err: var(--warning-text);
+  --feedback-warn: var(--gold);
+  --feedback-info: var(--info);
+  --feedback-ok: var(--success);
+  --feedback-err-bg: color-mix(in srgb, var(--feedback-err) 8%, transparent);
+  --feedback-warn-bg: var(--selected);
+}
+.app-shell-game :is(.workflow-details, .workflow-floating-drawer) .stage-notes {
+  border-color: var(--gold);
+  background: var(--selected);
+}
 @media (max-width: 900px) {
   .wf-body,
   .wf-more {
@@ -15,7 +27,7 @@
   }
 }
 @media (min-width: 901px) {
-  /* ── 收起态：一行状态条；三段进度可点击，直接打开对应阶段 ── */
+  /* ── 收起态：一行状态条；四段进度可点击，直接打开对应阶段 ── */
   .app-shell-game .city-night .workflow-summary {
     display: flex;
     align-items: center;
@@ -66,7 +78,7 @@
   }
   .app-shell-game .city-night .workflow[data-state="error"] .workflow-toggle {
     color: var(--feedback-err);
-    border-color: #6e4a3d;
+    border-color: var(--feedback-err);
   }
 
   /* ── 展开态：单一面板（标题 / 提示横幅 / 左轨+详情 / 底部操作） ── */
@@ -80,12 +92,11 @@
     padding: 0;
     height: min(62vh, 560px, max(100px, calc(100dvh - 220px)));
     overflow: hidden;
-    background: #0f1211;
-    border: 1px solid #ffffff22;
+    background: var(--panel);
+    border: 1px solid var(--line-2);
     border-radius: 12px;
     box-shadow:
-      0 -24px 60px -30px #000,
-      0 0 0 1px #00000040;
+      0 -24px 60px -30px var(--scrim);
     animation: workflow-in 0.22s cubic-bezier(0.22, 0.7, 0.2, 1);
   }
   .app-shell-game .city-night .wf-hd {
@@ -94,7 +105,7 @@
     align-items: center;
     gap: 0.9rem;
     padding: 0.75rem 1rem 0.7rem 1.1rem;
-    border-bottom: 1px solid #ffffff14;
+    border-bottom: 1px solid var(--line);
   }
   .app-shell-game .city-night .wf-hd-title {
     display: flex;
@@ -162,7 +173,7 @@
     flex: none;
     max-height: 9.5rem;
     overflow: auto;
-    border-bottom: 1px solid #ffffff14;
+    border-bottom: 1px solid var(--line);
   }
   .app-shell-game .city-night .wf-banner {
     display: flex;
@@ -175,17 +186,17 @@
     background: var(--banner-bg);
   }
   .app-shell-game .city-night .wf-banner + .wf-banner {
-    border-top: 1px solid #ffffff0d;
+    border-top: 1px solid var(--line-soft);
   }
   .app-shell-game .city-night .wf-banner[data-level="err"] {
     --banner-color: var(--feedback-err);
-    --banner-text: #e9b3a0;
-    --banner-bg: #c26a4a12;
+    --banner-text: var(--feedback-err);
+    --banner-bg: var(--feedback-err-bg);
   }
   .app-shell-game .city-night .wf-banner[data-level="warn"] {
     --banner-color: var(--feedback-warn);
-    --banner-text: #e6cc96;
-    --banner-bg: #d9b36a0e;
+    --banner-text: var(--feedback-warn);
+    --banner-bg: var(--feedback-warn-bg);
   }
   .app-shell-game .city-night .wf-banner-tag {
     flex: none;
@@ -234,7 +245,7 @@
   .app-shell-game .city-night .wf-banner > .wf-banner-close:hover,
   .app-shell-game .city-night .wf-banner > .wf-banner-close:focus-visible {
     opacity: 1;
-    background: #ffffff0f;
+    background: var(--hover);
   }
 
   /* 主体：左侧阶段导航 + 右侧详情 */
@@ -250,8 +261,8 @@
     min-height: 0;
     overflow: auto;
     padding: 0.75rem 0.6rem;
-    border-right: 1px solid #ffffff14;
-    background: #ffffff03;
+    border-right: 1px solid var(--line);
+    background: var(--bg);
     scrollbar-width: thin;
   }
   .app-shell-game .city-night .wf-rail-h {
@@ -289,7 +300,7 @@
     top: -5px;
     width: 1px;
     height: 8px;
-    background: #ffffff22;
+    background: var(--line-2);
   }
   .app-shell-game .city-night .wf-ri {
     position: relative;
@@ -310,12 +321,12 @@
     padding-right: 3rem;
   }
   .app-shell-game .city-night .wf-ri:hover:not(:disabled) {
-    background: #ffffff08;
+    background: var(--hover);
     border-color: transparent;
   }
   .app-shell-game .city-night .wf-ri[aria-current="true"] {
-    background: #c9a96110;
-    border-color: #c9a96133;
+    background: var(--selected);
+    border-color: var(--line-selected);
   }
   .app-shell-game .city-night .wf-ri[aria-current="true"]::before {
     content: "";
@@ -366,11 +377,11 @@
   .app-shell-game .city-night .workflow-stages > li[data-s="done"] .wf-node {
     border-color: var(--gold);
     background: var(--gold);
-    color: #17130a;
+    color: var(--on-gold);
   }
   .app-shell-game .city-night .workflow-stages > li[data-s="run"] .wf-node {
     border-color: var(--gold-hi);
-    box-shadow: 0 0 0 3px #e8d19622;
+    box-shadow: 0 0 0 3px var(--selected);
     animation: workflow-pulse 1.4s ease-in-out infinite;
   }
   .app-shell-game .city-night .workflow-stages > li[data-s="run"] small {
@@ -378,7 +389,7 @@
   }
   .app-shell-game .city-night .workflow-stages > li[data-s="fail"] .wf-node {
     border-color: var(--feedback-err);
-    background: #c26a4a1c;
+    background: var(--feedback-err-bg);
     color: var(--feedback-err);
   }
   .app-shell-game .city-night .workflow-stages > li[data-s="fail"] small {
@@ -392,13 +403,13 @@
     border-style: dashed;
   }
   .app-shell-game .city-night .workflow-stages > li[data-s="off"] .wf-ri {
-    opacity: 0.6;
+    color: var(--muted);
   }
   .app-shell-game .city-night .wf-count {
     grid-row: 1 / span 2;
     grid-column: 3;
     padding: 0 0.45rem;
-    border: 1px solid #6e4a3d;
+    border: 1px solid var(--feedback-err);
     border-radius: 999px;
     font: 0.62rem var(--font-mono);
     color: var(--feedback-err);
@@ -420,7 +431,7 @@
     padding: 0;
     border: 0;
     flex: none;
-    background: #ffffff22;
+    background: var(--line-2);
     position: relative;
     margin: 0;
     cursor: pointer;
@@ -434,7 +445,7 @@
     width: calc(1.05rem - 4px);
     height: calc(1.05rem - 4px);
     border-radius: 50%;
-    background: #e8e4d8;
+    background: var(--dim);
     transition: transform 0.2s;
   }
   .app-shell-game .city-night .wf-sw input:checked {
@@ -442,11 +453,12 @@
   }
   .app-shell-game .city-night .wf-sw input:checked::after {
     transform: translateX(0.85rem);
+    background: var(--on-gold);
   }
   .app-shell-game .city-night .wf-sw input:focus-visible {
     outline: 2px solid var(--gold);
     outline-offset: 2px;
-    box-shadow: 0 0 0 3px #c9a96188;
+    box-shadow: 0 0 0 3px var(--selected);
   }
 
   /* 右侧详情 */
@@ -501,7 +513,7 @@
   }
   .app-shell-game .city-night .wf-dt-act .wf-cancel {
     color: var(--feedback-err);
-    border-color: #6e4a3d;
+    border-color: var(--feedback-err);
   }
   .app-shell-game .city-night .wf-dt-act .stage-action-hint {
     margin: 0;
@@ -527,7 +539,7 @@
     display: flex;
     gap: 1.3rem;
     padding: 0 1.2rem;
-    border-bottom: 1px solid #ffffff14;
+    border-bottom: 1px solid var(--line);
   }
   .app-shell-game .city-night .wf-tab {
     position: relative;
@@ -570,17 +582,17 @@
     line-height: 1.75;
     color: var(--text);
     scrollbar-width: thin;
-    scrollbar-color: #ffffff22 transparent;
+    scrollbar-color: var(--line-2) transparent;
   }
   .app-shell-game .city-night .wf-dt-body .candidate-json {
     max-height: none;
     margin: 0;
     padding: 0.75rem 0.9rem;
-    border: 1px solid #ffffff14;
+    border: 1px solid var(--line);
     border-radius: 8px;
-    background: #0a0c0c;
+    background: var(--surface);
     font: 0.72rem/1.7 var(--font-mono);
-    color: #cfcab9;
+    color: var(--prose);
   }
   .app-shell-game .city-night .wf-sec {
     display: flex;
@@ -597,7 +609,7 @@
     order: 1;
     flex: 1;
     height: 1px;
-    background: #ffffff14;
+    background: var(--line);
   }
   .app-shell-game .city-night .wf-sec .wf-link,
   .app-shell-game .city-night .wf-sec .wf-pill {
@@ -629,9 +641,9 @@
   .app-shell-game .city-night .wf-stats p {
     margin: 0;
     padding: 0.5rem 0.7rem;
-    border: 1px solid #ffffff14;
+    border: 1px solid var(--line);
     border-radius: 8px;
-    background: #ffffff04;
+    background: var(--surface);
   }
   .app-shell-game .city-night .wf-stats b {
     display: block;
@@ -674,7 +686,7 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    border: 1px solid #ffffff14;
+    border: 1px solid var(--line);
     border-radius: 8px;
     overflow: hidden;
   }
@@ -684,11 +696,11 @@
     gap: 0.8rem;
     align-items: baseline;
     padding: 0.42rem 0.75rem;
-    background: #ffffff03;
+    background: var(--bg);
     font-size: 0.78rem;
   }
   .app-shell-game .city-night .wf-cmds li:nth-child(even) {
-    background: #ffffff06;
+    background: var(--surface);
   }
   .app-shell-game .city-night .wf-cmds code {
     overflow: hidden;
@@ -735,7 +747,7 @@
   .app-shell-game .city-night .wf-empty {
     margin: 0;
     padding: 1.3rem 1rem;
-    border: 1px dashed #ffffff22;
+    border: 1px dashed var(--line-2);
     border-radius: 8px;
     text-align: center;
     color: var(--muted);
@@ -755,14 +767,14 @@
     max-height: none;
     margin-top: 1rem;
     padding: 0.5rem 0.75rem;
-    border: 1px solid #ffffff14;
+    border: 1px solid var(--line);
     border-radius: 8px;
     font-size: 0.74rem;
     color: var(--muted);
   }
   .app-shell-game .city-night .wf-dt-body .runtime-log {
     margin: 0.6rem 0 0;
-    border-color: #ffffff14;
+    border-color: var(--line);
     border-radius: 8px;
   }
   /* 桌面诊断区由外层统一滚动；日志内容不再是独立滚动区，否则 overscroll-behavior: contain 会吞掉鼠标滚轮。 */
@@ -791,8 +803,8 @@
     gap: 1rem;
     min-height: 3.2rem;
     padding: 0.55rem 1.1rem;
-    border-top: 1px solid #ffffff14;
-    background: #ffffff03;
+    border-top: 1px solid var(--line);
+    background: var(--bg);
   }
   .app-shell-game .city-night .wf-ft .workflow-primary {
     display: flex;
@@ -876,7 +888,7 @@
     margin: 0.2rem 0 0;
   }
 }
-/* 键盘焦点：收起条三段、左侧导航、页签与页签内容都有清晰焦点环（仅 :focus-visible，不影响鼠标点击外观）。 */
+/* 键盘焦点：收起条四段、左侧导航、页签与页签内容都有清晰焦点环（仅 :focus-visible，不影响鼠标点击外观）。 */
 @media (min-width: 901px) {
   .app-shell-game .city-night .workflow-summary .rail > button:focus-visible {
     outline: 2px solid var(--gold);

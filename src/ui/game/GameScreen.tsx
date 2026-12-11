@@ -99,7 +99,7 @@ import { isPrivate } from '../../domain/phoneChat';
 import { usePrivateChat } from '../phone/usePrivateChat';
 import { GamePhone, PhoneEntry } from '../phone/GamePhone';
 import { usePhoneReminders } from '../phone/usePhoneReminders';
-import { CityAtmosphere, CityBar, CityChapter } from './CityNight';
+import { CityAtmosphere, CityBar, CityChapter, CitySkyline } from './CityNight';
 import { deriveAtmosphere } from './atmosphere';
 import './city-night.css';
 import './workflow-feedback.css';
@@ -1011,6 +1011,7 @@ export function GameScreen({
       {compactSidebars?<MobileCityBar state={state} systemEntry={systemEntry} mini={mobileMini} onStatus={()=>setMobileStatusOpen(true)}/>:<CityBar state={state} phone={phoneButton(false)} actions={<MusicHeaderActions onSettings={onOpenSettings}/>} />}
       {!compactSidebars&&<PlayerStatus state={state} systemEntry={systemEntry} equipment={equipment} activePanel={compactSidebars || desktopSettings || panel === '手机' ? undefined : panel} onProfile={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined); setPanel(desktopArchive === '人物档案' ? undefined : '人物档案'); })} onEconomy={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined);setPanel(desktopArchive === '经济与资产' ? undefined : '经济与资产'); })} />}
       <section inert={Boolean(desktopArchive || desktopSettings || theaterActive)} className="story-column" aria-label="剧情与行动">
+        {!compactSidebars && <CitySkyline state={state} />}
         <div
           className={`reader ${!view.journal.length && !draft?.story && !streamingPreview && !storyRetryWait ? 'reader-empty' : ''}`}
           ref={reader}
@@ -1042,12 +1043,14 @@ export function GameScreen({
           {state.system && <SystemTurnNotice records={systemNotices.get(undefined)} system={state.system} dollName={dollName} />}
           {view.journal.map((entry, index) => (
             <article className={`story-entry glass ${index < view.journal.length - 1 || draft?.story || streamingPreview || storyRetryWait ? 'past' : 'latest'}`} key={entry.turnId}>
-              <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
-              <StoryReading narrative={entry.narrative} protagonistName={hero.name} presetId={state.journal[index]?.storyPresetId} />
-              <StoryWordCount narrative={entry.narrative} />
-              <SettlementNotice settlement={state.journal[index] && inspectSettlement(state.journal[index], workflowInspection)} />
-              {state.system && <SystemTurnNotice records={systemNotices.get(entry.turnId)} system={state.system} dollName={dollName} />}
-              <ImageEntry kind="story" id={entry.turnId}/>
+              <div className="settled-story-content">
+                <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
+                <StoryReading narrative={entry.narrative} protagonistName={hero.name} presetId={state.journal[index]?.storyPresetId} />
+                <StoryWordCount narrative={entry.narrative} />
+                <SettlementNotice settlement={state.journal[index] && inspectSettlement(state.journal[index], workflowInspection)} />
+                {state.system && <SystemTurnNotice records={systemNotices.get(entry.turnId)} system={state.system} dollName={dollName} />}
+                <ImageEntry kind="story" id={entry.turnId}/>
+              </div>
               {index===view.journal.length-1&&showChanges&&<TurnChanges state={state} comparison={turnComparison} mobile={compactSidebars} onOpen={openChange}/>}
             </article>
           ))}
@@ -1318,7 +1321,7 @@ export function GameScreen({
       {compactSidebars && mobileStatusOpen && <Dialog title="此时此地" mobileVariant="sheet" sheetExpandable seal={mobileCitySeal(state)} eyebrow="NOW · HERE" className="mobile-status-sheet" onClose={()=>setMobileStatusOpen(false)} returnFocus={()=>document.querySelector<HTMLElement>('[data-mobile-status]')??mobileReturnFocus('hero')}>
         <MobileStatus state={state} equipment={equipment} onProfile={()=>{setMobileStatusOpen(false);setPanel('人物档案');}} onEconomy={()=>{setMobileStatusOpen(false);setPanel('经济与资产');}}/>
       </Dialog>}
-      {compactSidebars && worldDirectoryOpen && <Dialog title="世界资料" mobileVariant="sheet" sheetExpandable seal="世" eyebrow="WORLD ARCHIVE" className="world-directory" onClose={() => setWorldDirectoryOpen(false)} returnFocus={()=>mobileReturnFocus('world')}>
+      {compactSidebars && worldDirectoryOpen && <Dialog title="世界资料" tone="paper" paperPalette mobileVariant="sheet" sheetExpandable seal="世" eyebrow="WORLD ARCHIVE" className="world-directory" onClose={() => setWorldDirectoryOpen(false)} returnFocus={()=>mobileReturnFocus('world')}>
         {worldNavigation}
         <p className="muted mobile-world-hint">从身边的人，到更远的城市。</p>
       </Dialog>}
@@ -1351,7 +1354,7 @@ export function GameScreen({
         <SystemFlowPanel system={state.system} state={state} shop={shop} busy={busy} sceneEnabled={settings.runtime.useVariableStage} onClose={() => setPanel(undefined)} />
       )}
       {panel && panel !== '系统' && panel !== '手机' && panel !== '小剧场' && !desktopArchive && !desktopSettings && (
-        <Dialog title={panel} mobileVariant="sheet" sheetFull seal={archivePanelHeadings[panel].seal} eyebrow="WORLD · ARCHIVE" returnFocus={()=>changeOpener.current?.isConnected?changeOpener.current:mobileReturnFocus(panel==='人物档案'||panel==='经济与资产'?'hero':'world')} className={`mobile-archive ${panel === 'NPC' ? 'npc-dialog' : panel === '物品栏' ? 'inventory-dialog' : panel === '历史时间轴' ? 'history-dialog' : panel === '世界事件' ? 'world-events-dialog' : panel === '势力组织' ? 'organization-dialog' : panel === '我的势力' ? 'faction-dialog' : ''}`} onClose={() => { setPanel(undefined); setArchiveTarget(undefined); }}>
+        <Dialog title={panel} tone="paper" paperPalette mobileVariant="sheet" sheetFull seal={archivePanelHeadings[panel].seal} eyebrow="WORLD · ARCHIVE" returnFocus={()=>changeOpener.current?.isConnected?changeOpener.current:mobileReturnFocus(panel==='人物档案'||panel==='经济与资产'?'hero':'world')} className={`mobile-archive ${panel === 'NPC' ? 'npc-dialog' : panel === '物品栏' ? 'inventory-dialog' : panel === '历史时间轴' ? 'history-dialog' : panel === '世界事件' ? 'world-events-dialog' : panel === '势力组织' ? 'organization-dialog' : panel === '我的势力' ? 'faction-dialog' : ''}`} onClose={() => { setPanel(undefined); setArchiveTarget(undefined); }}>
           {panel === '人物档案' ? (
             <>
             <p>游玩模式 · {state.playMode?.kind === 'adventure' ? '冒险模式' : '探索模式'}</p>

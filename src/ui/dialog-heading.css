@@ -40,13 +40,13 @@
 .dialog-heading > button { flex: none; white-space: nowrap; }
 .dialog-heading .dialog-close { margin-inline-start: auto; align-self: flex-start; }
 
-[data-tone=paper] {
+[data-tone=paper]:where(:not([data-paper-palette])) {
   --stamp-bg: #993f32;
   --stamp-ink: #fff3df;
 }
 
 /* Local palettes also work when one dialog is nested inside another. */
-.app-shell dialog.modal[data-tone=paper]:not(.settings-paper,.settings-mobile-paper,.peinture-panel) {
+.app-shell dialog.modal[data-tone=paper]:not(.settings-paper,.settings-mobile-paper,.peinture-panel,[data-paper-palette]) {
   --head: #241f19; --text: #2b2723; --muted: #5f574c; --dim: #6a6156;
   --panel: #efe8d9; --panel-strong: #f8f4ea; --surface: #f8f4ea; --bg: #e4dcca;
   --status-bg: #efe8d9; --card: #f8f4ea; --line: #c6bbab; --line-2: #ad9e8b;
@@ -71,9 +71,13 @@
 .app-shell dialog.modal[data-tone=paper]:where(:not(.settings-paper, .settings-mobile-paper, .peinture-panel)) > .modal-body :where(textarea, input:not([type=checkbox],[type=radio])) {
   color: var(--text); background-color: var(--panel-strong); border-color: var(--line-2);
 }
+.app-shell dialog.modal[data-tone=paper][data-paper-palette] > .dialog-heading {
+  background: var(--card);
+}
+.app-shell dialog.modal[data-tone=paper][data-paper-palette] > .dialog-heading .dialog-title .eyebrow {
+  color: var(--seal);
+}
 :root .app-shell :is(dialog.modal,section.archive,.game-phone,.ph-invite)[data-tone=ink],
-:root .workflow-floating-drawer[data-tone=ink],
-:root .city-night #workflow-pop[data-tone=ink],
 :root .scene-details-popover[data-tone=ink] {
   --bg: #141817; --sheet: #181e1c; --sheet-solid: #181e1c; --panel: #181e1c;
   --status-bg: #1d2421; --surface: #222925; --panel-strong: #232a26; --card: #222925; --field: #121715;

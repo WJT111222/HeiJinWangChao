@@ -82,19 +82,20 @@ const SKY = {
     return moon + hill + deer + hotels + sea + waves + palm(300, 92, 14) + palm(352, 68, -10) + palm(880, 98, -16) + palm(930, 72, 8); },
 };
 const seeds = { cq: 7, sh: 31, hrb: 53, gz: 97, bj: 113, hz: 131, cs: 151, sy: 173 };
+type SkylineOptions = { fit?: 'slice' | 'meet' };
 /** 自定义城市的通用剪影：按区划代码种子确定，有无远山、江面与楼群疏密都由种子决定，同一城市每次相同。 */
-export function customSkyline(seed: number, extra = '') {
+export function customSkyline(seed: number, extra = '', { fit = 'slice' }: SkylineOptions = {}) {
   const r = rng(seed % 2147483646 || 7);
   const hasRiver = r() > .35, hasHills = r() > .5;
   const hills = hasHills ? `<path d="M0 ${110+r()*10|0} C200 ${80+r()*20|0} 400 ${96+r()*14|0} 600 ${88+r()*16|0} S1000 ${82+r()*20|0} 1200 ${100+r()*10|0} V160 H0Z" fill="#14130f"/>` : '';
   const back = towers(r, 0, W, 136, 18, 62, 12, 30, '#1b1915'), front = towers(r, 0, W, 138, 10, 40 + r() * 40, 14, 34, '#0f0e0c');
   const ground = `<rect y="140" width="${W}" height="20" fill="#0d0c0a"/>` + (hasRiver ? river(r, 26, 143, '#B59A73', .25) : '');
-  return `<svg viewBox="0 0 ${W} 160" preserveAspectRatio="xMidYMax slice" ${extra}>${hills + back + front + ground}</svg>`;
+  return `<svg viewBox="0 0 ${W} 160" preserveAspectRatio="xMidYMax ${fit}" ${extra}>${hills + back + front + ground}</svg>`;
 }
-export const skyline = (c: City, extra = '', ambientSnow = true) => {
+export const skyline = (c: City, extra = '', ambientSnow = true, { fit = 'slice' }: SkylineOptions = {}) => {
   const geometry = SKY[c](rng(seeds[c]));
   // Home keeps its original snowfall. In-game weather is exclusively weatherText-driven.
-  return `<svg viewBox="0 0 ${W} 160" preserveAspectRatio="xMidYMax slice" ${extra}>${ambientSnow ? geometry : geometry.replace(/<g fill="#dfe8ef"[\s\S]*?<\/g>/, '')}</svg>`;
+  return `<svg viewBox="0 0 ${W} 160" preserveAspectRatio="xMidYMax ${fit}" ${extra}>${ambientSnow ? geometry : geometry.replace(/<g fill="#dfe8ef"[\s\S]*?<\/g>/, '')}</svg>`;
 };
 export const CITY = {
   cq:['重庆','CHONGQING · 29°33′N','山城 · 江雾 · 轻轨'], sh:['上海','SHANGHAI · 31°14′N','外滩 · 霓虹 · 江风'],
