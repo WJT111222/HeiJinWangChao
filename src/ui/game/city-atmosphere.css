@@ -104,7 +104,7 @@
 
 @media (min-width: 901px) {
   .city-night .city-skyline,
-  .city-night .story-column > .atmo { grid-area: 1 / 1; }
+  .city-night .story-column > .atmo { grid-area: 1 / 1 / 2 / 2; }
 
   .city-night .city-skyline {
     position: absolute;
