@@ -1,0 +1,40 @@
+/* Hosts opt in as their existing paper surfaces are migrated to the shared palette. */
+[data-tone=paper][data-paper-palette] {
+  --sheet: var(--paper-sheet);
+  --sheet-solid: var(--sheet);
+  --card: var(--paper-card);
+  --bg: var(--sheet);
+  --panel: var(--sheet);
+  --status-bg: var(--card);
+  --surface: var(--card);
+  --panel-strong: var(--card);
+  --field: var(--card);
+  --line: var(--paper-line);
+  --line-2: var(--paper-line-2);
+  --hair: var(--line);
+  --line-selected: var(--paper-gold);
+  --head: var(--paper-head);
+  --text: var(--paper-text);
+  --prose: var(--text);
+  --muted: var(--paper-muted);
+  --dim: var(--paper-dim);
+  --gold: var(--paper-gold);
+  --gold-hi: var(--gold);
+  --gold-lo: var(--gold);
+  --gold-hover: var(--gold);
+  --on-gold: var(--paper-on-gold);
+  --seal: var(--paper-seal);
+  --stamp-bg: var(--seal);
+  --stamp-ink: var(--paper-on-gold);
+  --switch-off: var(--paper-switch-off);
+  --neg: var(--paper-neg);
+  --warning: var(--neg);
+  --warning-text: var(--neg);
+  --pos: var(--paper-pos);
+  --ok: var(--pos);
+  --success: var(--pos);
+  --info: var(--paper-info);
+  --hover: color-mix(in srgb, var(--text) 4%, transparent);
+  --selected: color-mix(in srgb, var(--gold) 12%, transparent);
+  color-scheme: light;
+}

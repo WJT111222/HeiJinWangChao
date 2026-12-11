@@ -29,6 +29,7 @@ export function Dialog({
   subtitle,
   badge,
   tone = 'ink',
+  paperPalette = false,
   nonmodal=false,archiveHeading,returnFocus,mobileVariant,sheetFull=false,sheetExpandable=false,footer,beforeBody,closeDisabled=false,fitVisualViewport=false,
 }: {
   title: string;
@@ -43,6 +44,7 @@ export function Dialog({
   subtitle?: ReactNode;
   badge?: ReactNode;
   tone?: 'ink' | 'paper' | 'system' | 'document';
+  paperPalette?: boolean;
   nonmodal?:boolean;archiveHeading?:ArchiveHeading;returnFocus?:()=>HTMLElement|null;
   mobileVariant?:'sheet'|'actions'|'confirm'|'select';sheetFull?:boolean;sheetExpandable?:boolean;footer?:ReactNode;beforeBody?:ReactNode;closeDisabled?:boolean;
   fitVisualViewport?: boolean;
@@ -137,6 +139,7 @@ export function Dialog({
       aria-modal={nonmodal?false:sheet?true:undefined}
       tabIndex={nonmodal||sheet?-1:undefined}
       data-tone={tone}
+      data-paper-palette={tone === 'paper' && paperPalette ? '' : undefined}
       onKeyDown={(event) => {
         if (nonmodal || event.key !== 'Tab' || (!desktop && (event.target as Element).closest('dialog') !== event.currentTarget)) return;
         const controls = [

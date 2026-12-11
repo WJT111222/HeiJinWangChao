@@ -1,3 +1,5 @@
+@import '../ui/paper-palette.css';
+
 /* UI-1 / 方案 A「夜幕金印」. Font families are optional local faces, never network requirements. */
 :root {
   --font-title: 'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', 'STSong', serif;
