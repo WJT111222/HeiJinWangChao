@@ -144,7 +144,7 @@ export interface ResponseDiagnostics {
   jsonRepaired?: true;
   deliveryRecovery?: string[];
   storyFormatting?: Pick<import('./failureDiagnostic').FailureDiagnostic, 'recovery' | 'removedActionLines' | 'storyEnvelope'>;
-  nearbyEvents?: { before: number; count: number; targetMet: boolean; basis: 'world' | 'same_location_only' };
+  nearbyEvents?: { before: number; count: number; ongoingTotal: number; softLimitExceeded: boolean; basis: 'world' | 'same_location_only' };
   worldCommandBlock?: import('./failureDiagnostic').FailureDiagnostic['worldCommandBlock'];
   envelope?: import('./failureDiagnostic').FailureDiagnostic['envelope'];
   relayProbe?: 'cors_blocked' | 'reachable' | 'timeout' | 'cached';
