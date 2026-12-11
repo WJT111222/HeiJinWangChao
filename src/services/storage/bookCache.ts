@@ -9,12 +9,32 @@ export interface CachedPost {
   liked: string[];
 }
 type RefreshScope = ReturnType<typeof bookRefreshScope>;
-export interface RefreshedBook {
+interface LegacyRefreshedBook {
   id: string;
   version: string;
   posts: CachedPost[];
 }
-const refreshKey = (scope: RefreshScope) => [scope.saveId, 'manual-refresh'];
+export interface RefreshedPost extends CachedPost {
+  batchId: string;
+  index: number;
+  instance: string | null;
+}
+const refreshKey = (saveId: string) => [saveId, 'manual-refresh'];
+const refreshLimit = 30;
+
+async function readRefreshHistory(store: IDBObjectStore, saveId: string): Promise<RefreshedPost[]> {
+  const saved = await request<RefreshedPost[] | LegacyRefreshedBook | undefined>(store.get(refreshKey(saveId)));
+  if (!saved || Array.isArray(saved)) return saved ?? [];
+  // The former version tuple stored the instance in its second slot. Keep each
+  // original index so the first append or like can persist the converted batch.
+  const [, instance] = JSON.parse(saved.version) as [string, string | null];
+  return saved.posts.map((entry, index) => ({ ...entry, index, batchId: saved.id, instance }));
+}
+
+export function visibleRefreshedPosts(posts: readonly RefreshedPost[], { instance, worldClock }: Pick<RefreshScope, 'instance' | 'worldClock'>) {
+  const now = Date.parse(worldClock);
+  return posts.filter(entry => entry.instance === instance && Date.parse(entry.post.at) <= now);
+}
 
 function toggleLike(record: CachedPost, item: string) {
   record.liked = record.liked.includes(item)
@@ -25,34 +45,31 @@ function toggleLike(record: CachedPost, item: string) {
 export class BookCache {
   constructor(private db: IDBDatabase) {}
 
-  async refreshed(scope: RefreshScope) {
-    return transaction(this.db, [bookStore], 'readonly', async (tx) => {
-      const batch = await request<RefreshedBook | undefined>(tx.objectStore(bookStore).get(refreshKey(scope)));
-      return batch?.version === scope.version ? batch : undefined;
-    });
+  async refreshed(saveId: string) {
+    return transaction(this.db, [bookStore], 'readonly', tx => readRefreshHistory(tx.objectStore(bookStore), saveId));
   }
 
-  async replaceRefresh(scope: RefreshScope, posts: BookPost[], signal: AbortSignal) {
-    const batch: RefreshedBook = {
-      version: scope.version,
-      id: crypto.randomUUID(),
-      posts: posts.map(post => ({ post, liked: [] })),
-    };
-    await transaction(this.db, [bookStore], 'readwrite', async (tx) => {
-      await request(tx.objectStore(bookStore).put(batch, refreshKey(scope)));
+  async appendRefresh({ saveId, instance }: Pick<RefreshScope, 'saveId' | 'instance'>, posts: BookPost[], signal: AbortSignal) {
+    const batchId = crypto.randomUUID();
+    const batch: RefreshedPost[] = posts.map((post, index) => ({ batchId, index, instance, post, liked: [] }));
+    return transaction(this.db, [bookStore], 'readwrite', async tx => {
+      const store = tx.objectStore(bookStore);
+      const previous = await readRefreshHistory(store, saveId);
+      const entries = [...batch, ...previous].slice(0, refreshLimit);
+      await request(store.put(entries, refreshKey(saveId)));
+      return entries;
     }, signal);
-    return batch;
   }
 
-  async likeRefreshed(scope: RefreshScope, batchId: string, index: number, item: string) {
+  async likeRefreshed(saveId: string, batchId: string, index: number, item: string) {
     return transaction(this.db, [bookStore], 'readwrite', async (tx) => {
       const store = tx.objectStore(bookStore);
-      const batch = await request<RefreshedBook | undefined>(store.get(refreshKey(scope)));
-      requireData(batch?.version === scope.version && batch.id === batchId && batch.posts[index],
-        'NOT_FOUND', '帖子缓存已失效');
-      toggleLike(batch.posts[index], item);
-      await request(store.put(batch, refreshKey(scope)));
-      return batch;
+      const entries = await readRefreshHistory(store, saveId);
+      const entry = entries.find(post => post.batchId === batchId && post.index === index);
+      requireData(entry, 'NOT_FOUND', '帖子缓存已失效');
+      toggleLike(entry, item);
+      await request(store.put(entries, refreshKey(saveId)));
+      return entry;
     });
   }
 

@@ -12,7 +12,7 @@ import { defaultSettings } from '../ui/settings/model';
 import { StageGuard } from '../workflows/stageGuard';
 import { sendGroupChat } from '../workflows/groupChat';
 import { expandBook, refreshBook } from '../workflows/blackbook';
-import { bookRefreshScope, bookSources } from '../domain/blackbook';
+import { bookSources } from '../domain/blackbook';
 import { composePrompt } from '../prompts/composer';
 import { sentContext } from './fixtures/contextAssertions';
 import { type GroupAction } from '../domain/phoneGroup';
@@ -306,9 +306,9 @@ it.each([60, 86400])('场外出站话题规则按经过的游戏时间选数量 
   expect(JSON.stringify(COMMAND_CATALOG)).toContain('按 TIME_WINDOW 的游戏时间跨度定数量，短则少写或不写，长可多写');
 });
 
-it('手动刷新先核对正式时间线，取消和无效输出均不覆盖最新一批本机帖子', async () => {
+it('手动刷新先核对正式时间线，取消和无效输出均保留本机帖子与点赞', async () => {
   const live = await input();
-  const scope = bookRefreshScope(live.state, live.instance);
+  const { saveId } = live.state;
   const post = {
     author: '沿江人', title: '夜市', subtitle: '江岸', body: '新一批城市见闻。', tags: [],
     at: live.state.worldClock, location: '江边', likes: 0, saves: 0, comments: [],
@@ -321,9 +321,11 @@ it('手动刷新先核对正式时间线，取消和无效输出均不覆盖最�
   expect(JSON.parse(calls.mock.calls[0][1].at(-1)!.content)).toEqual({
     worldClock: live.state.worldClock, city: '重庆', topics: [],
   });
-  expect(batch.posts.map(row => row.post)).toEqual(posts);
-  const liked = await repo.books.likeRefreshed(scope, batch.id, 0, 'post');
-  expect(await repo.books.refreshed(scope)).toEqual(liked);
+  expect(batch.map(row => row.post)).toEqual(posts);
+  const liked = await repo.books.likeRefreshed(saveId, batch[0].batchId, batch[0].index, 'post');
+  const expected = [liked, ...batch.slice(1)];
+  expect(liked.liked).toEqual(['post']);
+  expect(await repo.books.refreshed(saveId)).toEqual(expected);
 
   calls.mockResolvedValueOnce(responses([{ title: '字段缺失' }]));
   await expect(refreshBook(repo, new StageGuard(), live, client)).rejects.toMatchObject({
@@ -343,11 +345,11 @@ it('手动刷新先核对正式时间线，取消和无效输出均不覆盖最�
   guard.cancel();
   finish(responses([{ ...post, title: '取消的数据' }, ...posts.slice(1)]));
   await expect(cancelled).rejects.toMatchObject({ code: 'cancelled' });
-  expect(await repo.books.refreshed(scope)).toEqual(liked);
+  expect(await repo.books.refreshed(saveId)).toEqual(expected);
 
   const stale = { ...live, state: { ...live.state, revision: live.state.revision + 1 } };
   await expect(refreshBook(repo, new StageGuard(), stale, client)).rejects.toMatchObject({ code: 'DRAFT_CONFLICT' });
-  expect(await repo.books.refreshed(bookRefreshScope(stale.state, stale.instance))).toBeUndefined();
+  expect(await repo.books.refreshed(saveId)).toEqual(expected);
   expect(calls).toHaveBeenCalledTimes(3);
   expect((await input()).state).toEqual(live.state);
 });
@@ -371,9 +373,9 @@ it.each([
     : '以下是今天的见闻 [1]。\n' + reply + '\n整理完毕。';
   const calls = vi.spyOn(client, 'generate').mockResolvedValue({ ...responses(null), text });
   const batch = await refreshBook(repo, new StageGuard(), live, client);
-  expect(batch.posts.map(row => row.post.title)).toEqual(expected);
-  expect(batch.posts.every(row => row.post.body === post.body)).toBe(true);
-  expect(await repo.books.refreshed(bookRefreshScope(live.state, live.instance))).toEqual(batch);
+  expect(batch.map(row => row.post.title)).toEqual(expected);
+  expect(batch.every(row => row.post.body === post.body)).toBe(true);
+  expect(await repo.books.refreshed(live.state.saveId)).toEqual(batch);
   expect(calls).toHaveBeenCalledTimes(1);
 });
 
@@ -385,14 +387,14 @@ it('刷新支持单篇对象，坏 JSON 和无有效帖使用不同诊断并保�
     .mockResolvedValueOnce({ ...responses(null), text: '以下是未完成 JSON\n[{"title":"半截"}' })
     .mockResolvedValueOnce(responses([]));
   const original = await refreshBook(repo, new StageGuard(), live, client);
-  expect(original.posts.map(item => item.post)).toEqual([post]);
+  expect(original.map(item => item.post)).toEqual([post]);
   await expect(refreshBook(repo, new StageGuard(), live, client)).rejects.toMatchObject({
     code:'invalid_output', details:{ fieldPath:'blackbook.refresh.json' },
   });
   await expect(refreshBook(repo, new StageGuard(), live, client)).rejects.toMatchObject({
     code:'invalid_output', details:{ fieldPath:'blackbook.refresh.posts' },
   });
-  expect(await repo.books.refreshed(bookRefreshScope(live.state, live.instance))).toEqual(original);
+  expect(await repo.books.refreshed(live.state.saveId)).toEqual(original);
   expect(calls).toHaveBeenCalledTimes(3);
 });
 
@@ -407,11 +409,11 @@ it('刷新保留省略回复、标签或评论的帖子，跳过列表类型错�
     { ...post, title: '渡口' },
   ]));
   const batch = await refreshBook(repo, new StageGuard(), live, client);
-  expect(batch.posts.map(row => row.post)).toEqual([
+  expect(batch.map(row => row.post)).toEqual([
     { ...post, tags: ['市集'], comments: [{ ...comment, replies: [] }] },
     { ...post, title: '渡口', tags: [], comments: [] },
   ]);
-  expect(await repo.books.refreshed(bookRefreshScope(live.state, live.instance))).toEqual(batch);
+  expect(await repo.books.refreshed(live.state.saveId)).toEqual(batch);
   expect(calls).toHaveBeenCalledTimes(1);
 });
 
