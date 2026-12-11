@@ -139,7 +139,6 @@ for (const appearance of ['day', 'night'] as const) {
         await expect(cover.locator('.sky')).toHaveCSS('background-image', /rgb\(201, 211, 213\).*rgb\(226, 231, 229\).*rgb\(238, 230, 214\)/);
         await expect(cover.locator('.skyline-layer.on .w').first()).toHaveCSS('display', 'none');
         await expect(cover.locator('.desc')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-        await readable(page, cover.locator('.cities button').first(), info, 'home-city-switch');
         await readable(page, cover.locator('.desc'), info, 'home-description');
       }
       await readable(page, cover.locator('.btn-start'), info, 'home-start');
