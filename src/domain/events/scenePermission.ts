@@ -30,6 +30,11 @@ export function validateSceneEventUpdate(before: SceneState, after: SceneState, 
   const intervention=original.eventKind==='sub' && entry && actual?.id===entry.id && actual.handledTurnId===turnId
     && isSceneEntryReceipt(actual.status);
   const authored=story && storyEventNarrations(before,story).some(g=>g.eventNarration?.mode==='enter' && g.eventNarration.eventId===event.id);
+  if (original.entryIntent === 'decision' && (entry?.status === 'pending' || entry?.status === 'presented')) {
+    const responded = entry.status === 'presented' && (authored || (actual?.id === entry.id
+      && actual.handledTurnId === turnId && actual.status !== 'presented' && actual.status !== 'pending'));
+    requireData(responded, 'STAGE_ENTRY', '抉择入场等待主角回应，事件暂不推进');
+  }
   requireData((sceneRelated && allNpcsPresent) || intervention || authored, 'SCENE_PERMISSION', '变量只能更新与主角或本幕在场人物相关的现场事件');
   const mutable = new Set<string>([...SceneEventStateSchema.keyof().options, 'sourceTurnIds']);
   const fixed = (value: WorldEvent) => Object.fromEntries(Object.entries(value).filter(([key]) => !mutable.has(key)));

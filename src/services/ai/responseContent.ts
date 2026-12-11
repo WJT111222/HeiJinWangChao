@@ -144,6 +144,7 @@ export interface ResponseDiagnostics {
   jsonRepaired?: true;
   deliveryRecovery?: string[];
   storyFormatting?: Pick<import('./failureDiagnostic').FailureDiagnostic, 'recovery' | 'removedActionLines' | 'storyEnvelope'>;
+  decisionEntries?: ReturnType<typeof import('../../domain/events/decisionEntries').decisionEntrySchedule>;
   nearbyEvents?: { before: number; count: number; ongoingTotal: number; softLimitExceeded: boolean; basis: 'world' | 'same_location_only' };
   worldCommandBlock?: import('./failureDiagnostic').FailureDiagnostic['worldCommandBlock'];
   envelope?: import('./failureDiagnostic').FailureDiagnostic['envelope'];

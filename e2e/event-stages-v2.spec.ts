@@ -87,3 +87,78 @@ test('阶段成功自然结束且不需后继时，未呈现邀请可原子失�
   expect(Object.values(saved.state.events).some((e:unknown)=>Boolean((e as {protagonistEntry?:unknown}).protagonistEntry))).toBe(false);
   expect(saved.state.protagonist).toEqual(before.state.protagonist);expect(calls).toBe(1);await page.reload();expect((await stored(page)).state).toEqual(saved.state);expect(calls).toBe(1);
 });
+
+test('等待玩家的抉择按原渠道自动呈现，经过三个正式回合后由 World 按未回应结案', async ({ page }) => {
+  const response = await seed(page, '2027-01-02T00:00:00+08:00');
+  const eventId = 'required-decision';
+  const original = response.eventCommands[0].event;
+  const invite = {
+    ...original, id: eventId, title: '资料查阅的期限', status: 'active',
+    resolvedAt: undefined, outcome: undefined, resolutionText: undefined, resultKnowledge: undefined,
+    entryIntent: 'decision',
+    continuation: { direction: 'protagonist', reason: '需要玩家确认', entry: { channel: '电话', cue: '是否查阅保留资料？' } },
+  };
+  const times = ['2027-01-03T01:00:00+08:00', '2027-01-04T01:00:00+08:00',
+    '2027-01-05T01:00:00+08:00', '2027-01-06T01:00:00+08:00'];
+  const calls: string[] = [];
+  const schedules: unknown[] = [];
+  let variables = 0;
+  await page.route('https://event-stages.mock.invalid/**', async route => {
+    const request = route.request().postDataJSON();
+    const stage = String(request.model);
+    calls.push(stage);
+    let content: string;
+    if (stage === 'story') {
+      content = '<正文>【旁白】主角整理桌上的材料。</正文><短期记忆>主角整理了材料。</短期记忆><变量规划>[]</变量规划>';
+    } else if (stage === 'variables') {
+      content = `<说明>确认世界时间。</说明><命令>set worldClock = "${times[variables++]}"</命令>`;
+    } else {
+      const messages = request.messages.map((message: { content: string }) => message.content).join('\n');
+      const context = JSON.parse(messages.match(/<GAME_CONTEXT>\n([\s\S]*?)\n<\/GAME_CONTEXT>/)![1]);
+      schedules.push(context.EVENT_SCHEDULE);
+      let eventCommands: unknown[] = [];
+      if (schedules.length === 1) {
+        eventCommands = [{ type: 'SaveEvent', commandId: 'queue-decision', event: invite, evidence: '对方发出查阅邀请' }];
+      } else if (schedules.length === 2) {
+        const old = response.eventCommands[0];
+        eventCommands = [{ ...old, event: { ...old.event, sourceTurnIds: [context.TURN_CONTEXT.turnId] } }];
+      } else if (schedules.length === 5) {
+        const event = context.SAVE_STATE.events[eventId];
+        eventCommands = [{ type: 'SaveEvent', commandId: 'resolve-decision', evidence: '对方依约不再保留资料',
+          event: { ...event, status: 'resolved', outcome: 'failure', resolvedAt: context.worldClock,
+            resolutionText: '主角没有回应，资料已交给下一位申请者。',
+            sourceTurnIds: [...event.sourceTurnIds, context.TURN_CONTEXT.turnId], continuation: { direction: 'end', reason: '保留截止' } } }];
+      }
+      content = JSON.stringify({ worldCommands: [], taskCommands: [], eventCommands, visibleHooks: [], unresolved: [] });
+    }
+    await route.fulfill(stage === 'story' ? {
+      contentType: 'text/event-stream',
+      body: `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\ndata: [DONE]\n\n`,
+    } : { contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content }, finish_reason: 'stop' }] }) });
+  });
+
+  await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click();
+  await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(1);
+  expect((await stored(page)).state.events[eventId].protagonistEntry.status).toBe('pending');
+  for (let turn = 2; turn <= 5; turn++) {
+    await page.getByLabel('你的行动', { exact: true }).fill('继续整理手头材料');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(turn);
+    const { state } = await stored(page);
+    if (turn === 2) {
+      await expect(page.getByText('抉择 · 电话', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('是否查阅保留资料？', { exact: true }).first()).toBeVisible();
+      expect(state.events[eventId].protagonistEntry.handledTurnId).toBe(state.journal.at(-1).turnId);
+    }
+    expect(state.events[eventId].protagonistEntry.status).toBe(turn < 4 ? 'presented' : 'invalidated');
+    expect(state.events[eventId].status).toBe(turn === 5 ? 'resolved' : 'active');
+  }
+  expect(schedules.slice(1, 4)).toEqual([0, 1, 2].map(waitedTurns => expect.objectContaining({
+    due: expect.not.arrayContaining([expect.objectContaining({ eventId })]),
+    waitingDecisionEntries: [expect.objectContaining({ eventId, waitedTurns })],
+  })));
+  expect(schedules[4]).toMatchObject({ unansweredDecisionEntries: [{ eventId, waitedTurns: 3 }] });
+  await page.reload();
+  expect((await stored(page)).state.events[eventId]).toMatchObject({ status: 'resolved', outcome: 'failure' });
+  expect(calls).toEqual(['world', ...Array.from({ length: 4 }, () => ['story', 'variables', 'world']).flat()]);
+});

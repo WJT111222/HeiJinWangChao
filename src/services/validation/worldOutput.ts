@@ -1,7 +1,8 @@
+import { decisionEntrySchedule, pendingDecisionConsequence, waitingDecision } from '../../domain/events/decisionEntries';
 import { dollCommand } from '../../domain/systemFlow/dollCommands';
 import type { z } from 'zod';
 import { normalizeStageEntryHandoffs } from './stageEntryHandoff';
-import { deferredStageIds, validateStageSettlement } from '../../domain/events/stages';
+import { decisionConsequenceTime, deferredStageIds, validateStageSettlement } from '../../domain/events/stages';
 import { normalizeEventContinuation } from './worldEventContinuation';
 import { historicalEvent, terminalEvent } from '../../domain/events/lifecycle';
 import { nearbyEvents, worldEventSoftLimit } from '../../domain/events/nearby';
@@ -29,6 +30,7 @@ import { sceneEventWriteFields, stripVariableSceneWrites, worldForbiddenNpcChang
 import { keepTaskIdentity, sameTaskInstant, sameTaskText } from './worldTaskIdentity';
 import type { ResponseDiagnostics } from '../ai/responseContent';
 
+export const decisionEntryDiagnostics = new WeakMap<object, ReturnType<typeof decisionEntrySchedule>>();
 export const nearbyDiagnostics = new WeakMap<object, NonNullable<ResponseDiagnostics['nearbyEvents']>>();
 
 function sameActor(a: ActorRef | undefined, b: ActorRef) { return a?.kind === b.kind && a.id === b.id; }
@@ -59,6 +61,11 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
     try {
       requireWorld(allowedOffscreenCommand(group, command.type, draft.turnKind), 'permission', 'command_structure');
       requireWorld(dollCommand(base, command, 'world'), 'permission', 'actor_permission');
+      if (command.type === 'SaveEvent') {
+        const previous = base.events[command.event.id];
+        requireWorld(!waitingDecision(previous) || fingerprint(previous) === fingerprint(command.event),
+          'permission', 'event_entry', 'event.protagonistEntry');
+      }
       if (isMomentCommand(command.type))
         requireWorld(allowMoments && !historicalPerspective(state, draft), 'permission', 'actor_permission', 'type');
     } catch (error) {
@@ -219,7 +226,9 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
           if(event.eventKind==='sub' && (!old || !terminalEvent(old))) {
             if(old && !terminalEvent(event) && fingerprint(old)!==fingerprint(event))
               requireWorld(false,'permission','event_transition',changedRecordField('event',old,event));
-            if(terminalEvent(event)) requireWorld(Date.parse(event.resolvedAt!)===Date.parse(event.fixedEndAt!), 'invalid_output','event_time','event.resolvedAt');
+            if(terminalEvent(event)) requireWorld(pendingDecisionConsequence(old)
+              ? decisionConsequenceTime(old, event.resolvedAt!, state.worldClock, base.worldClock)
+              : Date.parse(event.resolvedAt!)===Date.parse(event.fixedEndAt!), 'invalid_output','event_time','event.resolvedAt');
           }
           if (!old || !terminalEvent(event)) {
             const plan = old?.actorRefs.length === 0 ? storedEventPlanSchema(event) : plannedEventSchema(event);
@@ -271,6 +280,8 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
               event.sourceTurnIds = [...event.sourceTurnIds.filter(id => id !== draft.turnId),draft.turnId];
             } else delete event.protagonistKnowledge;
           }
+          if (pendingDecisionConsequence(old))
+            event.sourceTurnIds = [...event.sourceTurnIds.filter(id => id !== draft.turnId), draft.turnId];
           if(!stageHandoffs.has(event.id)) normalizeEventContinuation(event,old,base,draft,causal.locations);
           break;
         }
@@ -345,7 +356,7 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
         || ('protagonistEntry' in after && ['pending','presented'].includes(after.protagonistEntry?.status ?? ''))),
       'invalid_output', 'due_event_unhandled');
     }
-    validateStageSettlement(base, projected, draft.turnId, deferredStages);
+    validateStageSettlement(base, projected, draft.turnId, deferredStages, state.worldClock);
     if (deferred.length) result.deferredEvents = deferred.sort();
   }
   for(const command of result.eventCommands) if(command.type==='SaveEvent' && !terminalEvent(command.event) && command.event.eventKind!=='main') {
@@ -358,7 +369,8 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
     } catch (error) { throw worldValidationError(error,scope(command)); }
   }
   for(const command of result.eventCommands) if(command.type==='SaveEvent' && command.event.eventKind==='sub'
-    && terminalEvent(command.event) && command.event.continuation?.direction==='protagonist')
+    && terminalEvent(command.event) && command.event.continuation?.direction==='protagonist'
+    && !pendingDecisionConsequence(base.events[command.event.id]))
     requireWorld(result.eventCommands.some(c=>c.type==='SaveEvent' && !c.event.eventKind && !terminalEvent(c.event)
       && c.event.predecessorEventIds?.includes(command.event.id) && c.event.continuation?.direction==='protagonist'), 'invalid_output','event_continuation');
   // Legacy continuations need a live successor; fixed stages can finish a chain in one window.
@@ -367,6 +379,9 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
     requireWorld(successors.length>0 && (command.event.eventKind==='sub' || successors.every(c=>c.type==='SaveEvent' && !terminalEvent(c.event))), 'invalid_output','event_continuation');
   }
   if (!historicalPerspective(state, draft)) {
+    const decisionEntries = decisionEntrySchedule(base);
+    if (decisionEntries.waiting.length || decisionEntries.unanswered.length)
+      decisionEntryDiagnostics.set(result, decisionEntries);
     const after = nearbyEvents(projected, result.nearbyEventIds);
     if (result.nearbyEventIds) result.nearbyEventIds = after.eventIds;
     nearbyDiagnostics.set(result, {

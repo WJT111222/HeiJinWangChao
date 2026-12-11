@@ -1,3 +1,4 @@
+import { pendingDecisionConsequence } from '../../domain/events/decisionEntries';
 import type { WorldEvent } from '../../domain/events/schema';
 import type { GameState } from '../../domain/state';
 import type { TurnDraft } from '../../domain/drafts';
@@ -13,7 +14,7 @@ export function normalizeEventContinuation(event: WorldEvent, old: WorldEvent | 
   let expected=old?.protagonistEntry;
   const due=event.eventKind==='sub' ? !old && Date.parse(event.startAt)<=Date.parse(base.worldClock)
     : !event.eventKind && event.estimatedEndAt && Date.parse(event.estimatedEndAt)<=Date.parse(base.worldClock);
-  if(plan?.direction==='protagonist' && due && !terminalEvent(event)) {
+  if(plan?.direction==='protagonist' && due && !terminalEvent(event) && !pendingDecisionConsequence(old)) {
     const renewed=expected && expected.status!=='pending' && expected.status!=='presented' && expected.status!=='acknowledged'
       && plan.entry.cue!==expected.cue;
     if(!expected || renewed) {

@@ -2,6 +2,7 @@ import { storyEventNarrations } from './narration';
 import { requireStoryData } from '../storyDiagnostics';
 import { fingerprint } from '../commands';
 import { requireData } from '../common';
+import { decisionPresentationEvidence, waitingDecision } from './decisionEntries';
 import { terminalEvent } from './lifecycle';
 import { existingLegacyRecovery, legacyPresentedEntry } from './legacyNotification';
 import type { LegacyNotificationRecovery } from './legacyNotification';
@@ -43,22 +44,51 @@ export function validateStoryEventInteractions(state: GameState, story: Story, r
   }
   return interactions;
 }
+// Literature and native Story share the same fallback. Only the original public cue is shown.
+export function presentPendingDecisions(state: GameState, story: Story): Story {
+  const missing = pendingEventEntries(state).flatMap(entry => {
+    if (entry.entryIntent !== 'decision') return [];
+    const existing = story.variableGuide.find(guide => guide.eventInteraction?.eventId === entry.eventId);
+    if (existing?.eventInteraction?.action === 'presented') return [];
+    const notice = `【抉择 · ${entry.channel}】${entry.cue}`;
+    return [{ group: 'event' as const, subjectHint: `event:${entry.eventId}`, observedFact: notice, textEvidence: notice,
+      eventInteraction: { eventId: entry.eventId, entryId: entry.entryId, action: 'presented' as const } }];
+  });
+  if (!missing.length) return story;
+  const replaced = new Set(missing.map(guide => guide.eventInteraction.eventId));
+  return { ...story, narrative: [...missing.map(guide => guide.observedFact), story.narrative].join('\n\n'),
+    variableGuide: [...story.variableGuide.filter(guide => !guide.eventInteraction || !replaced.has(guide.eventInteraction.eventId)), ...missing] };
+}
+
 /** Computed from the formal baseline and selected Story, never writes storage. */
-export function eventInteractionCommands(state: GameState, draft: TurnDraft, events: Readonly<GameState['events']>): DomainCommand[] {
-  if(!draft.story) return [];
+export function eventInteractionCommands(state: GameState, draft: TurnDraft, events: Readonly<GameState['events']>, decisionOnly = false): DomainCommand[] {
+  if (!draft.story || (decisionOnly && !Object.values(state.events).some(event => event.entryIntent === 'decision'))) return [];
   const recovery = existingLegacyRecovery(state,draft);
-  const guides=validateStoryEventInteractions(state,draft.story,recovery);
-  return guides.map((guide,index)=>{
+  const selected = draft.story;
+  const guides = [...validateStoryEventInteractions(state,selected,recovery)];
+  for (const guide of selected.variableGuide) {
+    const narration = guide.eventNarration;
+    const entry = narration?.mode === 'enter' && waitingDecision(state.events[narration.eventId]);
+    if (entry && narration && !guides.some(other => other.eventInteraction?.eventId === narration.eventId)) {
+      guides.push({ ...guide, textEvidence: `主角已进入互动。${guide.textEvidence ?? ''}`.slice(0,8000),
+        eventInteraction: { eventId: narration.eventId, entryId: entry.id, action: 'invalidated' } });
+    }
+  }
+  return guides.flatMap((guide,index)=>{
     const receipt=guide.eventInteraction!,event=events[receipt.eventId],original=state.events[receipt.eventId];
+    if (decisionOnly && original.entryIntent !== 'decision') return [];
     requireData(event?.protagonistEntry?.id===receipt.entryId,'EVENT_ENTRY','候选不能删除或替换待处理入场');
     requireData(fingerprint(event.protagonistEntry)===fingerprint(original.protagonistEntry)
       && fingerprint(event.protagonistKnowledge)===fingerprint(original.protagonistKnowledge),
       'SCENE_PERMISSION','模型不能改写程序维护的入场或知情快照');
-    return {type:'SaveEvent',commandId:`story-entry:${draft.storyRevision}:${index}`,evidence:'所选正文的事件处理回执',
+    const evidence = guide.textEvidence!;
+    const decisionEvidence = receipt.action === 'presented' ? decisionPresentationEvidence(evidence)
+      : receipt.action === 'invalidated' ? `本幕回执：${evidence}`.slice(0,8000) : evidence;
+    return [{type:'SaveEvent',commandId:`story-entry:${draft.storyRevision}:${index}`,evidence:'所选正文的事件处理回执',
       event:{...event,sourceTurnIds:[...new Set([...event.sourceTurnIds,draft.turnId])],
         protagonistKnowledge:{worldUpdateTurnId:draft.turnId,title:guide.textEvidence!,notice:guide.textEvidence,knowledgeKind:'reported'},
-        protagonistEntry:{...event.protagonistEntry,status:receipt.action,handledTurnId:draft.turnId,textEvidence:guide.textEvidence,
+        protagonistEntry:{...event.protagonistEntry,status:receipt.action,handledTurnId:draft.turnId,textEvidence:event.entryIntent === 'decision' ? decisionEvidence : evidence,
           ...(receipt.action === 'acknowledged' && receipt.eventId === recovery?.eventId
-            ? {recoverySource:'player-confirmed-legacy-notification' as const} : {})}}};
+            ? {recoverySource:'player-confirmed-legacy-notification' as const} : {})}}}];
   });
 }

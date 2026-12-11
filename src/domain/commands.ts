@@ -7,7 +7,7 @@ import { TopicInput, seedTopic } from './phoneTopic';
 import { HaremBackgroundCommandSchema, HaremCommandSchema } from './harem/schema';
 import { applyHarem, applyHaremBackground } from './harem/apply';
 import type { SceneIntervention } from './events/narration';
-import { validateStageWrite } from './events/stages';
+import { decisionConsequenceTime, validateStageWrite } from './events/stages';
 import { z } from 'zod';
 import { AccountSchema, assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetReacquisitionSchema, AssetValuationSchema,
   DebtRecordSchema, DebtTermsSchema, ExpectedIncomeChangesSchema, IncreaseDebtCommandSchema, OtherAssetSchema, PropertyAssetSchema,
@@ -600,8 +600,14 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   validateTaskTransitions(state, current, fresh.flatMap((c) => c.type === 'SaveTask' ? [c.task] : []));
   completeTaskEventLinks(state, current);
   maintainSceneTransition(state, current, fresh);
-  for(const command of fresh) if(command.type==='SaveEvent')
-    validateStageWrite(state.events[command.event.id],command.event,current.worldClock,turnId,sceneAuthority.get(command.commandId), acknowledgedReceipts.has(command.commandId));
+  const worldWrites = new Set(world);
+  for (const command of fresh) if (command.type === 'SaveEvent') {
+    const old = state.events[command.event.id];
+    const timeout = worldWrites.has(command) && Boolean(command.event.resolvedAt
+      && decisionConsequenceTime(old, command.event.resolvedAt, state.worldClock, current.worldClock));
+    validateStageWrite(old, command.event, current.worldClock, turnId, sceneAuthority.get(command.commandId),
+      acknowledgedReceipts.has(command.commandId), timeout);
+  }
   validateEventLinks(current);
   // A first committed batch consumes the opening-only right even if the model omitted initialization.
   // Projections mutate only this parsed copy; failed/cancelled drafts keep the formal marker.

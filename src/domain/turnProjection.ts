@@ -5,7 +5,7 @@ import { chatBase } from './phone';
 import { assertWorldEntityDependencies, effectiveEntityCandidate, markStoryPeople, sceneAndEntityCommands } from './entityCandidate';
 import { storySceneAuthority, validateNarrationClock } from './events/narration';
 import { effectiveTurnClock, historicalPerspective, validateTimeCommands } from './timePreflight';
-import { eventInteractionCommands } from './events/interactions';
+import { eventInteractionCommands, presentPendingDecisions } from './events/interactions';
 import { openingTimeBase, openingTimeSelection, variablesChooseOpening } from './openingTime';
 import { applySystemDelivery, commitCommands } from './commands';
 import { settleSystemTasks } from './systemFlow/rules';
@@ -74,11 +74,17 @@ export function projectTurn(state: GameState, draft: TurnDraft, worldCommands: r
 }
 
 export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldCommands: readonly DomainCommand[] = []) {
+  // Older selected drafts may predate forced presentation. The same selected
+  // Story is used by the formal commit, which also records the displayed cue.
+  if (draft.story) {
+    const story = presentPendingDecisions(state, draft.story);
+    if (story !== draft.story) draft = { ...draft, story };
+  }
   draft = effectiveSystemSceneDraft(state, effectiveDollDraft(state, draft));
   const validated = draft.variables?.validation === 'validated';
   const variables = draft.variables?.validation === 'validated' ? draft.variables.result.commands : [];
   const prepared = validated || draft.entities ? prepareVariableProjection(state,draft,variables)
-    : { commands:variableCommandsForTurn(state,draft,variables), acknowledgedReceipts:undefined, entities:undefined,
+    : { commands:[...variableCommandsForTurn(state,draft,variables), ...eventInteractionCommands(state,draft,state.events,true)], acknowledgedReceipts:undefined, entities:undefined,
       completeScene: (effective: Readonly<GameState>) => playerFactionCommands(effective, state, draft, variables) };
   if (prepared.entities) assertWorldEntityDependencies(prepared.entities, worldCommands, state.tasks);
   const chat = chatBase(openingTimeBase(state, draft), draft.phoneFreeze ? draft.phonePending ?? [] : [], draft.turnId);

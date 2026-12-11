@@ -1,3 +1,4 @@
+import { pendingDecisionConsequence, waitingDecision } from './decisionEntries';
 import type { SceneIntervention } from './narration';
 import { requireData } from '../common';
 import type { GameState } from '../state';
@@ -15,50 +16,68 @@ export function validateStageResult(event: WorldEvent | RetiredEvent) {
   requireData(event.status==='cancelled' ? detail.outcome==='cancelled' : detail.outcome!=='cancelled',
     'STAGE_RESULT','子事件终态与结果不一致');
 }
+export function decisionConsequenceTime(event: WorldEvent | undefined, resolvedAt: string, from: string, to: string) {
+  const at = Date.parse(resolvedAt);
+  return Boolean(pendingDecisionConsequence(event)) && at >= Date.parse(from) && at <= Date.parse(to);
+}
+
 /** Validate writes after the entire batch, not against the order of clock commands. */
-export function validateStageWrite(old:WorldEvent|undefined,event:WorldEvent,clock:string,turnId:string,intervention?:SceneIntervention, acknowledgedReceipt = false) {
+export function validateStageWrite(old:WorldEvent|undefined,event:WorldEvent,clock:string,turnId:string,intervention?:SceneIntervention, acknowledgedReceipt = false, decisionTimeout = false) {
   if(event.eventKind!=='sub' || (old && ended(old)))return;
   const receipt=event.protagonistEntry;
+  const decisionEntry = waitingDecision(old);
+  const entered = intervention?.eventId === event.id && Date.parse(event.resolvedAt!) === Date.parse(intervention.at);
   const scene=Boolean(old?.protagonistEntry && receipt?.id===old.protagonistEntry.id
     && receipt.handledTurnId===turnId && isSceneEntryReceipt(receipt.status));
   if(ended(event)) {
     validateStageResult(event);
-    requireData(Date.parse(event.resolvedAt!)===Date.parse(event.fixedEndAt!)
-      || ((scene || (intervention?.eventId===event.id && Date.parse(event.resolvedAt!)===Date.parse(intervention.at)))
+    requireData(decisionTimeout || (decisionEntry && entered) || Date.parse(event.resolvedAt!)===Date.parse(event.fixedEndAt!)
+      || ((scene || entered)
         && Date.parse(event.resolvedAt!)<Date.parse(event.fixedEndAt!)),
     'STAGE_TIME','场外子事件实际结案时间必须为固定终止时间；提前结案仅限本轮现场回执');
   } else if(old && !scene && intervention?.eventId!==event.id) {
+    const decisionResponse = decisionEntry && receipt?.id === decisionEntry.id
+      && receipt.handledTurnId === turnId && receipt.status === 'invalidated'
+      && same(StoredWorldEventSchema.parse(old), StoredWorldEventSchema.parse({ ...event, sourceTurnIds: old.sourceTurnIds,
+        protagonistEntry: old.protagonistEntry, protagonistKnowledge: old.protagonistKnowledge }));
     const metadataOnly = acknowledgedReceipt && same(StoredWorldEventSchema.parse(old),
       StoredWorldEventSchema.parse({ ...event, sourceTurnIds:old.sourceTurnIds,
         protagonistEntry:old.protagonistEntry, protagonistKnowledge:old.protagonistKnowledge }));
-    requireData(metadataOnly || same(old,event),'STAGE_EARLY_WRITE','场外小事件不可例行改写，须到固定时间结案');
+    requireData(decisionResponse || metadataOnly || same(old,event),'STAGE_EARLY_WRITE','场外小事件不可例行改写，须到固定时间结案');
   } else if(!old) requireData(Date.parse(clock)<Date.parse(event.fixedEndAt!),'STAGE_DUE','本窗口已到期的新阶段须保存最终结案对象');
 }
 /** An existing due event may wait only if its authoritative record and links were left intact. */
 export function deferredStageIds(before: GameState, after: GameState) {
   const now = Date.parse(after.worldClock);
   return Object.values(before.events).filter(event =>
-    event.eventKind === 'sub' && !ended(event) && Date.parse(event.fixedEndAt!) <= now &&
+    event.eventKind === 'sub' && !ended(event) && !waitingDecision(event) && Date.parse(event.fixedEndAt!) <= now &&
     same(event, after.events[event.id]) &&
     !Object.values(after.events).some(next => next.predecessorEventIds?.includes(event.id) && !same(next, before.events[next.id]))
   ).map(event => event.id).sort();
 }
 /** Final World/turn boundary only: Variables may simulate a clock crossing before World runs. */
-export function validateStageSettlement(before:GameState,after:GameState,turnId:string,deferred: readonly string[] = []) {
+export function validateStageSettlement(before:GameState,after:GameState,turnId:string,deferred: readonly string[] = [], windowStart = before.worldClock) {
   const exceptions = new Set(deferred);
   if (exceptions.size) {
     const eligible = new Set(deferredStageIds(before, after));
     requireData(deferred.every(id => eligible.has(id)), 'STAGE_DUE', '暂缓阶段必须是本轮原样保留的到期记录');
   }
+  for (const event of Object.values(before.events)) {
+    if (!waitingDecision(event)) continue;
+    const result = after.events[event.id];
+    requireData(result && same(event, { ...result, linkedTaskIds: event.linkedTaskIds }),
+    'STAGE_ENTRY', '抉择入场等待主角回应，事件暂不推进');
+  }
   const now=Date.parse(after.worldClock);
   const candidates=new Map([...Object.values(after.events),...Object.values(before.events)].map(e=>[e.id,e]));
   for(const event of candidates.values()) {
-    if(event.eventKind!=='sub'||ended(event)||Date.parse(event.fixedEndAt!)>now||exceptions.has(event.id))continue;
+    if(event.eventKind!=='sub'||ended(event)||Date.parse(event.fixedEndAt!)>now||exceptions.has(event.id)||waitingDecision(event))continue;
     const result=after.events[event.id]??after.retiredEvents[event.id];
     requireData(result && ended(result),'STAGE_DUE','到期子事件必须结案，不能以待入场或新预计时间无限延期');
     validateStageResult(result);
     const record=result as WorldEvent|RetiredEvent;
-    if(Date.parse(('title' in record ? record.resolvedAt : record.detail?.resolvedAt)!)!==Date.parse(event.fixedEndAt!))
+    const at = ('title' in record ? record.resolvedAt : record.detail?.resolvedAt)!;
+    if(Date.parse(at)!==Date.parse(event.fixedEndAt!) && !decisionConsequenceTime(event, at, windowStart, after.worldClock))
       requireData(false,'STAGE_TIME','World不能覆盖尚未结案的子事件为提前结案');
     const entry=event.protagonistEntry;
     if(entry && ['pending','presented'].includes(entry.status)) {

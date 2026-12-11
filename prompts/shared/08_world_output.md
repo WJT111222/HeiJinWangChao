@@ -18,11 +18,12 @@ PROTECTED_SCENE含开场在场者和声明接触者，离场后也不能改写�
 依TIME_WINDOW推演。任务须有 dueAt 或非空 completionCondition。completed用resolution.outcome=success；失败终止、取消用cancelled。handoff.fromTaskId指有resolution的终态任务，resolution.at≤handoff.at≤后继startAt。任务事件复用ID，linkedEventId或linkedTaskIds可单侧填；同批每任务、事件各一个最终对象。
 main 的 estimatedEndAt 只供参考。sub 使用 parentEventId 和固定的 fixedEndAt，到期按 EVENT_SCHEDULE 结案，resolvedAt 使用固定终止时刻。同批可以创建并完成多段，predecessorEventIds 只引用真实已结束前序。旧事件沿用 estimatedEndAt。取消可发生于计划开始前，不能伪造发生结果。DeleteEvent 保留退役身份、阶段结果和有效引用。
 ## 固定阶段与主角入场
-子事件结案和主角入场处理是两个独立事项。Story已成立的事实及合法Variables现场结案优先，World不覆盖终态，也不能自行提前结案。检查 EVENT_SCHEDULE.due 中的 entryHandoff：它只列出该到期子事件在本轮合法投影中仍开放的入场；已经合法处理的入场无需重复承接。勿用正文措辞推断玩家回执。
+除等待抉择外，子事件结案和主角入场处理是两个独立事项。Story已成立的事实及合法Variables现场结案优先，World不覆盖终态，也不能自行提前结案。检查 EVENT_SCHEDULE.due 中的 entryHandoff：它只列出该到期子事件在本轮合法投影中仍开放的入场；已经合法处理的入场无需重复承接。勿用正文措辞推断玩家回执。
 
+- decision 排队后下一幕强制呈现。EVENT_SCHEDULE.waitingDecisionEntries 列出等待时间；暂停这些事件，不推进、不结案、不建后继。3 个已结算回合无回应后，程序关闭入场并列入 unansweredDecisionEntries。按因果写明对主角不利的结局或进展，结案用本轮实际时刻；不续接旧邀请、不代玩家决定、不加无关惩罚。notification 不暂停。
 - 只按投影执行状态协议：Story已使纯通知进入acknowledged时，按原fixedEndAt结案，源事件可用end且无需后继。业务结果不依赖主角知情；未开放入场的后台阶段照常结算。仍为presented的入场未关闭，World不补回执。
-- 到期子事件按原fixedEndAt结案。存在真实待处理互动时，即使源子事件选择 continuation.direction=end，也要同批新建唯一非终态后继互动：省略eventKind，predecessorEventIds包含源事件ID，continuation.direction=protagonist，event的entryIntent及entry的channel/cue/locationId与原安排一致（原缺字段继续省略）。程序转移原入场身份；不要填写protagonistEntry或替主角作决定。后继只承接待处理互动，不延长已结束的业务。
-- 若现有事实无法支持任何真实后继，也没有合法回执关闭presented，现行校验会拒绝直接结案。保留歧义，不虚构邀请、选择、答复或后继来通过校验。已合法处理的入场不触发这一约束。
+- 到期子事件按原fixedEndAt结案。未暂停且存在真实待处理互动时，即使源子事件选择 continuation.direction=end，也要同批新建唯一非终态后继互动：省略eventKind，predecessorEventIds包含源事件ID，continuation.direction=protagonist，event的entryIntent及entry的channel/cue/locationId与原安排一致（原缺字段继续省略）。程序转移原入场身份；不要填写protagonistEntry或替主角作决定。后继只承接待处理互动，不延长已结束的业务。
+- 未暂停的入场仍为presented且没有真实后继时，现行校验会拒绝直接结案。保留歧义，不虚构邀请、选择、答复或后继来通过校验。已合法处理的入场不触发这一约束。
 - 尚未呈现的pending在阶段按期结束且不再声明protagonist方向时，可由程序失效，保持原业务结果。终态sub若仍声明protagonist方向，必须同批落地为合法的新互动。
 
 例如：资料核对阶段已完成，但此前已经呈现的电话请求仍确实等待玩家回应。只交源子事件的end命令会丢失该请求；下列eventCommands同时保存业务结果并承接真实待处理事项。ID、时间及来源仅为合成示例，实际输出使用请求里的正式值。

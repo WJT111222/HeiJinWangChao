@@ -19,11 +19,11 @@ const baselineHashes = {
   "opening/story": "88d97b369d704429d669b2dffca5865548df18ad30f978e88abe4f45545c9869",
   "opening/entities": "0a4fe7e386d9c3fb5ca1b375864895180d003e331be386c4ae79d5455468387c",
   "opening/variables": "3d13af4b997812906a94015c44bbecd9e3c979c60d75af3d5dadb2ead12679db",
-  "opening/world": "90f97a82048886a504528db6a5fb3170e12560953a272eb23bf6ac9e8b9e078f",
-  "regular/story": "89b3ba655b20dc0e835d51357afee7290c7742c1f08d88d595704345deb908e7",
+  "opening/world": "be4a449524c94e13fa1c0524e88a443c3411b84bc211aa64003c9112be89794c",
+  "regular/story": "8942c446388747bbdcfe33e6881387c82f3f3f1fac7b5cc7bcd67aecffb406c9",
   "regular/entities": "f6486680b79e110738b91547f967f20ec11e57237fc5ab0fe21f77f51c794666",
   "regular/variables": "7f7f1682dd57f6a0d808ee081946240f3eb460d9f28376db746d8c7c87394054",
-  "regular/world": "e86ca8d1bc1d2afb21bec8cf52abf77a113fb70ba717de3a02346dbbdb41841d"
+  "regular/world": "a701c0f038529afef09cf80d86eb5e4c6c804bd662ea2a39fae9d8f7febd66e0"
 };
 
 const originalSystems = ['faction', 'checkin'];

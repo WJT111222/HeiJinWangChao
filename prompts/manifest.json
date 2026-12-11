@@ -299,7 +299,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 7873,
+      "characters": 8077,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -309,7 +309,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "9ff8fee3658bf312e809699d2e4722cd54d443c80ee8b0579d7a4cb90ec22d42",
+      "contentSha256": "e5cba2a28273ab0f601bc32519579d8aff3f6169a134c2d931d4878346782e47",
       "placeholders": []
     },
     {
@@ -405,7 +405,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 931,
+      "characters": 1151,
       "version": "0.5.6-story-tags",
       "messageRole": "system",
       "activation": "always",
@@ -415,7 +415,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "680d56a99b6feadeab72f5c6fa37153cc67bd798d845449cdeb71bc13e3c43a8",
+      "contentSha256": "76567dddaa435e1a67ffc391e30b123c589224d4ff54038c086e354940f33aa5",
       "placeholders": [
         "immediateMemoryTurns",
         "minNarrativeChars"

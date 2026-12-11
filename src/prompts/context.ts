@@ -1,3 +1,4 @@
+import { waitingDecision } from '../domain/events/decisionEntries';
 import { openingPopulation, scaleCountingRule } from '../domain/openingScale';
 import { daysUntilBirthday } from '../domain/birthdays';
 import { hasPhoneContact } from '../domain/npc/contacts';
@@ -13,7 +14,7 @@ import { isSystemCommandType } from '../domain/systemFlow/protocol';
 import { storyEventIndex } from '../domain/events/narration';
 import { stageResults } from '../domain/events/stages';
 import { worldNpcAllowed, worldTaskNpcAllowed } from '../domain/npc/worldAccess';
-import { pendingEventEntries } from '../domain/events/interactions';
+import { eventInteractionCommands, pendingEventEntries, presentPendingDecisions } from '../domain/events/interactions';
 import { nearbySchedule } from '../domain/events/nearby';
 import { worldEventSchedule } from '../domain/events/schedule';
 import { protagonistKnownEvent } from '../domain/events/knowledge';
@@ -276,6 +277,13 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       ? entityCommands.filter(command => !('npcId' in command && isProtagonistOnly(temporary.npc[command.npcId])))
       : entityCommands;
     const historical = historicalPerspective(state, draft!);
+    const scheduleEvents = { ...temporary.events };
+    if (variablePending && !projection && !historical && draft!.story) {
+      const story = presentPendingDecisions(state, draft!.story);
+      for (const receipt of eventInteractionCommands(state, { ...draft!, story }, state.events, true))
+        if (receipt.type === 'SaveEvent') scheduleEvents[receipt.event.id] = receipt.event;
+    }
+    const worldEvents = Object.fromEntries(Object.entries(temporary.events).filter(([id]) => !waitingDecision(scheduleEvents[id])));
     const moments = settings.phone?.momentsEnabled !== false && !historical;
     return {
       ...cityContext(temporary, variablePending ? 'preview' : 'effective'),
@@ -298,14 +306,14 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       BASE_SAVE_REVISION: state.revision,
       worldClock: temporary.worldClock,
       TIME_WINDOW: { from: state.worldClock, to: temporary.worldClock },
-      EVENT_SCHEDULE: historicalPerspective(state,draft!) ? {readOnly:true,policy:'纯过去视角只读，不处理当前世界到期事件；原排程保留到正常世界回合。'} : { ...worldEventSchedule(state, temporary), nearby: nearbySchedule(temporary) },
+      EVENT_SCHEDULE: historicalPerspective(state,draft!) ? {readOnly:true,policy:'纯过去视角只读，不处理当前世界到期事件；原排程保留到正常世界回合。'} : { ...worldEventSchedule(state, { ...temporary, events: scheduleEvents }), nearby: nearbySchedule(temporary) },
       variablePending,
       PLAYER_ACTION: draft!.userInput,
       STORY_RESULT: { ...storyForSubsequentStages(draft!.story!), eventInteractions: draft!.story!.variableGuide.filter(guide=>guide.eventInteraction), eventNarrations: draft!.story!.variableGuide.filter(guide=>guide.eventNarration) },
       ENTITY_CANDIDATE: draft!.entities && worldEntityCommands,
       VARIABLE_RESULT: worldVariables,
       // 投影提供候选内容，不产生新的正式版本；模型的expectedRevision仍须使用正式基线。
-      ...sharedContext({ ...temporary, revision: original.revision }, settings.memory.immediateWindowSize, draft!.userInput, input.mode === 'regular', {
+      ...sharedContext({ ...temporary, events: worldEvents, revision: original.revision }, settings.memory.immediateWindowSize, draft!.userInput, input.mode === 'regular', {
         stage: 'world', playerInput: draft!.userInput, storyText: draft!.story!.narrative, variableGuide: storyForSubsequentStages(draft!.story!).variableGuide,
         validatedVariables: worldVariables?.result, from: state.worldClock,
       }),
@@ -344,7 +352,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
             (task.actorRef?.kind === 'npc' &&
               worldTaskNpcAllowed(temporary, draft!, task.actorRef.id))),
         ),
-        events: temporary.events,
+        events: worldEvents,
         history: temporary.timeline,
         retiredEvents: Object.fromEntries(Object.entries(temporary.retiredEvents).filter(([,record])=>record.detail)),
         locations: temporary.locations,
