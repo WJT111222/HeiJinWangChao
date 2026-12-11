@@ -48,7 +48,9 @@ async function generate(page: Page, testHook = false) {
     const settings = defaultSettings();
     settings.prompts.minNarrativeChars = 5; settings.prompts.actionOptions = false; settings.runtime.streamStory = false;
     let calls = 0;
-    const transport: typeof fetch = async () => {
+    const transport: typeof fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (init?.method === 'GET' && new URL(url).pathname.endsWith('/models')) return Response.json({ data: [] });
       calls++;
       if (document.body.dataset.scriptReady !== 'yes') throw new Error('传输早于脚本初始化');
       const content = '<正文>' + narrative + '</正文><短期记忆>沿街走去。</短期记忆>';

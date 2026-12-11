@@ -25,8 +25,10 @@ test('启用内置脚本：首次 Story、JSON/SSE、状态按钮、取消与刷
     const native = window.fetch.bind(window);
     const sent: Record<string, unknown>[] = [];
     Object.assign(window, { sent });
-    window.fetch = async (url, init) => {
-      if (!String(url).startsWith('https://assistant.mock.invalid/')) return native(url,init);
+    window.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+      if (url !== 'https://assistant.mock.invalid/v1/chat/completions' || method !== 'POST') return native(input, init);
       const data = JSON.parse(String(init?.body));
       sent.push(data);
       if (data.model === 'hold') return new Promise((_ok,fail) => {
@@ -526,7 +528,8 @@ test('独立档案预设使用同一宿主、传输、超时、取消与草稿�
         config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: '' };
         vault.set(channel.id, 'fixture-only');
         let request = '';
-        const transport = async (_url: string, init: RequestInit) => {
+        const transport = async (url: string, init: RequestInit) => {
+          if (init.method === 'GET' && new URL(url).pathname.endsWith('/models')) return Response.json({ data: [] });
           calls++; request = String(init.body);
           if (mode === 'timeout' || mode === 'cancel') {
             if (mode === 'cancel') setTimeout(() => stage.cancel(), 20);
