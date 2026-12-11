@@ -1,23 +1,66 @@
 .creation-card .creation-system {
+  --text: var(--hud-ink);
+  --muted: var(--hud-muted);
+  --surface: var(--hud-card);
+  --gold: var(--signal);
+  --line: var(--hud-line);
+  --line-2: var(--hud-edge);
+  --cr-well: var(--hud-card);
+  --cr-line-2: var(--hud-edge);
+  --cr-gold-lo: var(--signal);
+  --hover: color-mix(in srgb, var(--signal) 12%, transparent);
+  position: relative;
   min-width: 0;
+  padding: .8rem .95rem;
+  border: 1px solid var(--hud-edge);
+  border-radius: .5rem;
+  color: var(--hud-ink);
+  background: var(--hud-coating), var(--hud-glass);
+  box-shadow: var(--hud-shadow);
+}
+:root[data-appearance=day] .creation-card .creation-system {
+  --hud-glass: #0D171EF0;
+}
+.creation-system > legend {
+  padding: .15em .45em;
+  border: 1px solid var(--hud-edge);
+  border-radius: .25rem;
+  color: var(--signal);
+  background: var(--hud-glass);
+}
+@media (max-width: 900px) {
+  .creation-card .creation-system :is(input[type=number], textarea) { background: var(--hud-card); }
+}
+.creation-system :is(input, textarea)::placeholder {
+  color: var(--hud-muted);
+  opacity: 1;
 }
 .creation-system-choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
   gap: .5rem;
 }
-.creation-card .creation-system-choices label {
+.creation-card .creation-system .creation-system-choices label {
+  --signal: rgb(var(--signal-rgb));
+  --gold: var(--signal);
   display: flex;
+  flex-direction: row;
   align-items: center;
+  min-height: 44px;
   gap: .5rem;
-  padding: .65rem .75rem;
-  border: 1px solid var(--cr-line, var(--line));
+  margin: 0;
+  padding: .5rem .75rem;
+  border: 1px solid var(--hud-line);
   border-radius: .5rem;
+  color: var(--hud-ink);
+  background: var(--hud-card);
   cursor: pointer;
 }
-.creation-card .creation-system-choices label:has(input:checked) {
-  border-color: var(--gold);
-  color: var(--text);
+.creation-card .creation-system .creation-system-choices label:has(input:checked) {
+  --text: var(--signal);
+  border-color: var(--signal);
+  color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 16%, var(--hud-card));
 }
 .creation-system input[type=radio], .creation-system input[type=checkbox] {
   width: 1rem;
@@ -43,7 +86,7 @@
   margin: .8rem 0;
   padding: .8rem .95rem;
   min-width: 0;
-  border: 1px solid var(--cr-line, var(--line));
+  border: 1px solid var(--hud-line);
   border-radius: .5rem;
 }
 .creation-card .creation-system-editor legend {

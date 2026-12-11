@@ -3,6 +3,7 @@ import { systemLimits, systemTemplateIds, type SystemConfig } from '../../domain
 import { SystemSourceEditor } from './SystemSourceEditor';
 import { SystemStatEditor } from './SystemStatEditor';
 import { SystemNumberField as NumberField } from './SystemNumberField';
+import '../game/system-flow.css';
 import './creation-system.css';
 
 const templates = systemTemplateIds.map(createSystemConfig);
@@ -24,13 +25,13 @@ export function CreationSystemPicker({ config, onChange, idea, onIdea, onComplet
   const caps = (patch: Partial<SystemConfig['rewardCaps']>) => config && update({ rewardCaps: { ...config.rewardCaps, ...patch } });
   const doll = config?.templateId === 'doll' ? config.specialFeatures.doll : undefined;
   const editDoll = (patch: Partial<NonNullable<typeof doll>>) => doll && update({ specialFeatures: { ...config!.specialFeatures, doll: { ...doll, ...patch } } });
-  return <fieldset disabled={disabled} className="creation-mode creation-system">
+  return <fieldset disabled={disabled} className={`creation-mode creation-system system-hud system-${config?.templateId ?? 'custom'}`}>
     <legend>系统（可选）</legend>
     <div role="radiogroup" aria-label="开局系统" className="creation-system-choices">
-      <label><input type="radio" name="creation-system" checked={!config} onChange={() => onChange(undefined)} />不绑定系统</label>
-      {templates.map(template => <label key={template.templateId}>
+      <label className="system-custom"><input type="radio" name="creation-system" checked={!config} onChange={() => onChange(undefined)} /><span>不绑定系统</span></label>
+      {templates.map(template => <label key={template.templateId} className={`system-${template.templateId}`}>
         <input type="radio" name="creation-system" checked={template.templateId === config?.templateId}
-          onChange={() => onChange(createSystemConfig(template.templateId))} />{template.name}
+          onChange={() => onChange(createSystemConfig(template.templateId))} /><span>{template.name}</span>
       </label>)}
     </div>
     <p className="creation-system-note">系统选择随存档锁定。{config && '默认只有主角知道它的存在。'}</p>
