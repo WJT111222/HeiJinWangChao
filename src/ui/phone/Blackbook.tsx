@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { BookSource } from '../../domain/blackbook';
-import type { CachedPost, RefreshedBook } from '../../services/storage/bookCache';
+import type { BookSource, bookRefreshScope } from '../../domain/blackbook';
+import { DataError } from '../../domain/common';
+import { visibleRefreshedPosts, type CachedPost, type RefreshedPost } from '../../services/storage/bookCache';
 import type { PrivateChatControls } from './PrivateChatComposer';
 import { PhoneGenerationStatus } from './PhoneGenerationStatus';
 import { phoneDateTime } from './phoneView';
@@ -31,38 +32,37 @@ export function Blackbook({
   controls: PrivateChatControls;
   detail?: string;
   select: (key?: string) => void;
-  scope: Parameters<PrivateChatControls['chat']['books']['refreshed']>[0];
+  scope: ReturnType<typeof bookRefreshScope>;
   markBookRead: (keys: string[]) => void;
 }) {
   const [tab, setTab] = useState<'推荐' | '热榜'>('推荐');
   const [records, store] = useState<Record<string, CachedPost>>({});
-  const [batch, setBatch] = useState<RefreshedBook>();
+  const [history, setHistory] = useState<{ saveId: string; posts: RefreshedPost[] }>();
+  const [refreshRevision, markRefreshed] = useState(0);
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState<number[]>([]);
   const [retry, bump] = useState(0);
-  const refreshing = controls.chat.operation?.target === 'blackbook-refresh';
   const { books, reportBookCacheRead } = controls.chat;
   const { saveId, version } = scope;
   useEffect(() => {
     let active = true;
-    void books.refreshed({ saveId, version }).then((value) => {
-      if (active) setBatch(value);
+    void books.refreshed(saveId).then((posts) => {
+      if (active) setHistory({ saveId, posts });
     }).catch(error => {
       if (!active) return;
       reportBookCacheRead('blackbook-refresh', error);
       setStatus('读取缓存失败');
     });
     return () => { active = false; };
-  }, [books, saveId, version, refreshing, reportBookCacheRead]);
-  const manual = batch?.version === version ? batch.posts.map((entry, index) => ({
-    key: `refresh:${batch.id}:${index}`,
-    seedId: `${batch.id}:${index}`,
+  }, [books, saveId, version, refreshRevision, reportBookCacheRead]);
+  const manual = visibleRefreshedPosts(history?.saveId === saveId ? history.posts : [], scope).map(entry => ({
+    key: `refresh:${entry.batchId}:${entry.index}`,
+    seedId: `${entry.batchId}:${entry.index}`,
     title: entry.post.title,
     summary: entry.post.subtitle,
     related: false,
     entry,
-    index,
-  })) : [];
+  }));
   const refreshedPost = manual.find((post) => post.key === detail);
   const topic = (tab === '热榜' ? [...hot, ...topics] : [...topics, ...hot]).find((s) => s.key === detail);
   const selected = refreshedPost ?? topic;
@@ -121,21 +121,24 @@ export function Blackbook({
   async function refresh() {
     if (busy || controls.frozen) return;
     setStatus('');
-    const updated = await controls.chat.refreshBook();
-    if (updated) setBatch(updated);
+    if (await controls.chat.refreshBook()) markRefreshed(revision => revision + 1);
   }
   async function like(item: string) {
     if (!selected) return;
     try {
-      if (refreshedPost && batch) {
-        const updated = await books.likeRefreshed(scope, batch.id, refreshedPost.index, item);
-        setBatch((current) => current?.id === updated.id ? updated : current);
+      if (refreshedPost) {
+        const { batchId, index } = refreshedPost.entry;
+        const updated = await books.likeRefreshed(saveId, batchId, index, item);
+        setHistory(current => current?.saveId === saveId ? {
+          saveId,
+          posts: current.posts.map(entry => entry.batchId === batchId && entry.index === index ? updated : entry),
+        } : current);
       } else {
         const updated = await books.like(selected.key, item);
         store((old) => ({ ...old, [selected.key]: updated }));
       }
-    } catch {
-      setStatus('点赞未保存');
+    } catch (error) {
+      setStatus(refreshedPost && error instanceof DataError && error.code === 'NOT_FOUND' ? error.message : '点赞未保存');
     }
   }
   const likes = (item: string, count: number) => (
@@ -255,7 +258,7 @@ export function Blackbook({
       )}
       {!detail && cards.length > 0 && (
         <>
-          {tab === '热榜' && <p className="ph-foot">本次刷新的帖子</p>}
+          {tab === '热榜' && <p className="ph-foot">手动刷新的帖子</p>}
           <div className="ph-cards">
             {cards.map((s) => {
               const entry = 'entry' in s ? s.entry : records[s.key];

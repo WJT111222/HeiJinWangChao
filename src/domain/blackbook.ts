@@ -42,6 +42,8 @@ export interface BookSource {
 export function bookRefreshScope(state: GameState, instance: string | null) {
   return {
     saveId: state.saveId,
+    instance,
+    worldClock: state.worldClock,
     version: JSON.stringify([
       state.createdAt, instance, state.revision, state.npcManagementRevision ?? 0, state.worldClock,
     ]),

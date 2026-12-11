@@ -570,7 +570,7 @@ test('小黑书手动刷新只发送一条请求，失败保留帖子，重试�
     const call = calls.push(wire);
     const { worldClock } = JSON.parse(wire.messages.at(-1).content);
     if (call === 1) await gate;
-    const posts = Array.from({ length: call === 1 ? 4 : 2 }, (_, i) => ({
+    const posts = Array.from({ length: call === 1 ? 4 : 3 }, (_, i) => ({
       title: `第${call}批城市见闻 ${i + 1}`, subtitle: '沿江散步见闻', author: '小舟', at: worldClock,
       body: '新开的摊位摆着热汤。', location: '江畔', tags: [], likes: 1, saves: 0, comments: [],
     }));
@@ -619,12 +619,15 @@ test('小黑书手动刷新只发送一条请求，失败保留帖子，重试�
   await expect(phone.getByRole('button', { name: /第1批城市见闻/ })).toHaveCount(3);
   expect(calls).toHaveLength(2);
   await button('重试刷新').click();
-  await expect(phone.getByRole('button', { name: /第3批城市见闻/ })).toHaveCount(2);
-  await expect(phone.getByRole('button', { name: /第1批城市见闻/ })).toHaveCount(0);
+  const titles = phone.locator('.ph-cards button .ph-cover');
+  const expected = [3, 1].flatMap(batch => [1, 2, 3].map(index => `第${batch}批城市见闻 ${index}`));
+  await expect(titles).toHaveText(expected);
   await expect(phone.getByRole('alert')).toHaveCount(0);
   await page.reload();
   await openBook();
-  await expect(phone.getByRole('button', { name: /第3批城市见闻/ })).toHaveCount(2);
+  await expect(titles).toHaveText(expected);
+  await phone.getByRole('button', { name: /第1批城市见闻 1/ }).click();
+  await expect(button('赞 2')).toHaveAttribute('aria-pressed', 'true');
   expect(calls).toHaveLength(3);
   expect(await readChat(page)).toEqual(before);
 });
@@ -656,6 +659,68 @@ async function bookDiagnostics(page: Page, phone: Awaited<ReturnType<typeof open
 function bookReply(content: string, finish = 'stop') {
   return { choices: [{ finish_reason: finish, message: { content } }] };
 }
+
+test('小黑书帖子跨回合保留，撤回暂时隐藏未来帖子，时间推进后恢复点赞', async ({ page, context }) => {
+  await seedChat(page, 'day', false, true);
+  const calls: string[] = [];
+  const later = '2026-10-18T21:41:00+08:00';
+  await context.route('https://phone-fixture.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
+    const payload = route.request().postDataJSON();
+    calls.push(payload.model);
+    let content: string;
+    if (payload.model === 'book-model-fixture') {
+      const { worldClock } = JSON.parse(payload.messages.at(-1).content);
+      const label = worldClock === later ? '后来' : '起初';
+      content = JSON.stringify([1, 2, 3].map(index => ({ title: `${label}的见闻 ${index}`, subtitle: '江畔',
+        author: '小舟', body: '摊位摆着热汤。', at: worldClock, location: '江畔', likes: 1, saves: 0 })));
+    } else if (payload.model === 'variables-fixture') {
+      content = variableReply({ commands: [{ type: 'SetWorldClock', commandId: 'clock', worldClock: later,
+        evidence: '过去了一分钟' }], rejectedSuggestions: [], unresolved: [] });
+    } else {
+      content = '<正文>林舟望向江边，安静地等了一分钟。</正文><短期记忆>在江边等候。</短期记忆><变量规划>[]</变量规划>';
+    }
+    return route.fulfill({ json: bookReply(content) });
+  });
+  await page.goto('/#game/phone-fixture');
+  await page.reload();
+  const before = await readChat(page);
+  const { phone, button } = await openBlackbook(page);
+  const titles = phone.locator('.ph-cards button .ph-cover');
+  const firstBatch = [1, 2, 3].map(index => `起初的见闻 ${index}`);
+  const bothBatches = [...[1, 2, 3].map(index => `后来的见闻 ${index}`), ...firstBatch];
+  async function advance() {
+    await button('回到行动框').click();
+    await expect(phone).toBeHidden();
+    await page.locator('#player-input').fill('在江边等一分钟');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await expect.poll(async () => (await readChat(page)).state.turnNumber).toBe(before.state.turnNumber + 1);
+    await openBlackbook(page);
+  }
+
+  await button('刷新小黑书').click();
+  await expect(titles).toHaveText(firstBatch);
+  await advance();
+  await expect(titles).toHaveText(firstBatch);
+  await button('刷新小黑书').click();
+  await expect(titles).toHaveText(bothBatches);
+  await phone.getByRole('button', { name: /后来的见闻 1/ }).click();
+  await button('赞 1').click();
+  await expect(button('赞 2')).toHaveAttribute('aria-pressed', 'true');
+  await button('回到行动框').click();
+  await page.getByRole('button', { name: '撤回（1）', exact: true }).click();
+  const undo = page.getByRole('dialog', { name: '撤回上一回合', exact: true });
+  await undo.getByRole('button', { name: '确认撤回', exact: true }).click();
+  await expect(undo).toBeHidden();
+  expect((await readChat(page)).state.worldClock).toBe(before.state.worldClock);
+  await openBlackbook(page);
+  await expect(titles).toHaveText(firstBatch);
+  await advance();
+  await expect(titles).toHaveText(bothBatches);
+  await phone.getByRole('button', { name: /后来的见闻 1/ }).click();
+  await expect(button('赞 2')).toHaveAttribute('aria-pressed', 'true');
+  expect(calls).toEqual(['book-model-fixture', 'story-fixture', 'variables-fixture', 'book-model-fixture', 'story-fixture', 'variables-fixture']);
+});
 
 test('小黑书错误日志保留连续失败原文，重试成功后主回合仍可结算', async ({ page, context }, info) => {
   await seedChat(page, info.project.name === 'mobile' ? 'day' : 'night', false, true);

@@ -178,7 +178,7 @@ it('小黑书刷新、展开与楼中楼原样保留同名作者和含有地名�
     .mockResolvedValueOnce({ text: JSON.stringify([{ ...post, author: dollName }, post]), protocol: 'openai', model: 'mock', diagnostics: [] })
     .mockResolvedValueOnce({ text: JSON.stringify([{ index: 0, post }]), protocol: 'openai', model: 'mock', diagnostics: [] });
   const batch = await refreshBook(repo, new StageGuard(), ready, client);
-  expect(batch.posts.map(row => row.post)).toEqual([{ ...post, author: dollName }, post]);
+  expect(batch.map(row => row.post)).toEqual([{ ...post, author: dollName }, post]);
   const sources = bookSources(ready.state, ready.instance).topics;
   const expanded = await expandBook(repo, new StageGuard(), ready, sources, client);
   expect(expanded[sources[0].key].post).toEqual(post);
