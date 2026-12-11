@@ -46,7 +46,7 @@ test('仅库存和组织变化时保留两组的顺序并过滤空组', () => {
 test('极大金额差值先转 BigInt；未知余额不当零',()=>{
  const {before,after}=turnChangesPair(0,true);before.economy.cash=Number.MAX_SAFE_INTEGER;after.economy.cash=0;before.economy.onlineBalance=null;after.economy.onlineBalance=100;
  const text=visible(diffTurn(before,after));expect(text).toContain('-90,071,992,547,409.91 元');expect(text).toContain('未确认 → 1.00 元');expect(text).not.toContain('NaN');expect(text).not.toContain('Infinity');
- const online=rows(diffTurn(before,after)).find(r=>r.subject==='线上资金')!;expect(online.value).toBe('变更');expect(online.tone).toBe('mod');
+ const online=rows(diffTurn(before,after)).find(r=>r.subject==='线上资金')!;expect(online.value).toBe('确定余额');expect(online.tone).toBe('mod');
 });
 test('七装备、库存只取正式主角持有集合，失去物品只打开可用入口',()=>{
  const {before,after}=turnChangesPair();const groups=diffTurn(before,after),item=groups.find(g=>g.key==='item')!;
