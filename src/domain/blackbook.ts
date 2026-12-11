@@ -14,18 +14,18 @@ const response = z.strictObject({
   replyTo: text.optional(),
   byAuthor: z.boolean(),
 });
-const comment = response.extend({ replies: response.array() });
+const comment = response.extend({ replies: response.array().default([]) });
 export const BookPost = z.strictObject({
   author: text,
   title: text,
   subtitle: text,
   body: text,
-  tags: text.array(),
+  tags: text.array().default([]),
   at: GameTimeSchema,
   location: text,
   likes: CountSchema,
   saves: CountSchema,
-  comments: comment.array(),
+  comments: comment.array().default([]),
 });
 export type BookPost = z.infer<typeof BookPost>;
 export interface BookSource {

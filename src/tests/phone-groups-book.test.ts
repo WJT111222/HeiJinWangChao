@@ -396,6 +396,25 @@ it('刷新支持单篇对象，坏 JSON 和无有效帖使用不同诊断并保�
   expect(calls).toHaveBeenCalledTimes(3);
 });
 
+it('刷新保留省略回复、标签或评论的帖子，跳过列表类型错误的帖子', async () => {
+  const live = await input(), client = new AiClient();
+  const post = { author: '沿江人', title: '市集', subtitle: '江岸', body: '沿江动态',
+    at: live.state.worldClock, location: '江边', likes: 0, saves: 0 };
+  const comment = { author: '路人', text: '周末也开吗？', at: post.at, region: '重庆', likes: 0, byAuthor: false };
+  const calls = vi.spyOn(client, 'generate').mockResolvedValueOnce(responses([
+    { ...post, title: '回复类型错误', tags: [], comments: [{ ...comment, replies: '不是数组' }] },
+    { ...post, tags: ['市集'], comments: [comment] },
+    { ...post, title: '渡口' },
+  ]));
+  const batch = await refreshBook(repo, new StageGuard(), live, client);
+  expect(batch.posts.map(row => row.post)).toEqual([
+    { ...post, tags: ['市集'], comments: [{ ...comment, replies: [] }] },
+    { ...post, title: '渡口', tags: [], comments: [] },
+  ]);
+  expect(await repo.books.refreshed(bookRefreshScope(live.state, live.instance))).toEqual(batch);
+  expect(calls).toHaveBeenCalledTimes(1);
+});
+
 it('展开逐条按索引写入，保留已有点赞和未返回话题，失败诊断不触发重发', async () => {
   const start = await input();
   await repo.bindTurnAction(start.draft!, '在窗边等候', true, true, true);
@@ -408,9 +427,10 @@ it('展开逐条按索引写入，保留已有点赞和未返回话题，失败�
   const client = new AiClient(), calls = vi.spyOn(client, 'generate').mockResolvedValueOnce(responses({ index:0, post }));
   await expandBook(repo, new StageGuard(), live, [sources[0]], client);
   const liked = await repo.books.like(sources[0].key, 'post');
+  const comment = { author: '路人', text: '周末也开吗？', at: post.at, region: '重庆', likes: 0, byAuthor: false };
   const rows = [
-    { index: 0, post: { title: '字段缺失' } },
-    { index: 1, post: { ...post, title: '保留这个' } },
+    { index: 0, post: { ...post, title: '回复类型错误', comments: [{ ...comment, replies: '不是数组' }] } },
+    { index: 1, post: { ...post, title: '保留这个', comments: [comment] } },
     { index: 1, post: { ...post, title: '重复索引' } },
     { index: 30, post },
   ];
@@ -418,7 +438,7 @@ it('展开逐条按索引写入，保留已有点赞和未返回话题，失败�
   const partial = await expandBook(repo, new StageGuard(), live, sources, client);
   expect(partial).toEqual({
     [sources[0].key]: liked,
-    [sources[2].key]: {post:{ ...post, title:'保留这个' },liked:[]},
+    [sources[2].key]: { post: { ...post, title: '保留这个', comments: [{ ...comment, replies: [] }] }, liked: [] },
   });
   expect(JSON.parse(calls.mock.calls[1][1].at(-1)!.content).topics.map((topic: { title:string }) => topic.title))
     .toEqual(sources.slice(1).map(source => source.title));
