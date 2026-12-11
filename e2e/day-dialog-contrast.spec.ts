@@ -1,7 +1,9 @@
 import { test, expect } from './helpers/test';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { setup, plan, send, data, calls, closeError } from './helpers/actionRecovery';
+import { seedDayReading } from './helpers/dayReadability';
 import { openWorkflow, openWorkflowStage } from './helpers/gameLayout';
+import { openPaperSettings } from './helpers/mobileArchives';
 import { settingsTextContrast } from './helpers/settingsContrast';
 import { writeFile } from 'node:fs/promises';
 
@@ -79,5 +81,46 @@ test('日间工作流关键文字至少4.5:1，夜间恢复且原回调保持有
     expect(nightBody.ratio).toBeGreaterThanOrEqual(4.5); expect(nightPill.ratio).toBeGreaterThanOrEqual(4.5);
     expect(await data(page)).toEqual(before); expect(await calls(page)).toEqual(posted); expect(posted).toHaveLength(1);
     expect(before.draft?.failures[0].errorCode).toBe('invalid_output');
+  }
+});
+
+test('日间首页公告和免责声明保持旧有配色，游戏内保留纸面', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('https://**/*', route => route.abort());
+  await page.route('**/api/announcement', route => route.fulfill({ status: 503 }));
+  await seedDayReading(page, 'shanghai', 'day');
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'day');
+
+  const notices = [
+    { button: '王朝公告', close: '关闭王朝公告', title: /正式更新/u },
+    { button: '游玩须知与免责声明', close: '关闭免责声明', title: /游玩须知与免责声明/u },
+  ];
+  const settings = await openPaperSettings(page);
+  for (const item of notices) {
+    await settings.getByRole('group', { name: '游玩信息' }).getByRole('button', { name: item.button, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: item.title });
+    await expect(dialog).toHaveCSS('background-color', 'rgb(228, 220, 202)');
+    await expect(dialog.locator('.notice-content')).toHaveCSS('color', 'rgb(43, 39, 35)');
+    await dialog.getByRole('button', { name: item.close, exact: true }).click();
+    await expect(settings).toBeVisible();
+  }
+
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'day');
+  for (const item of notices) {
+    await page.getByRole('group', { name: '游玩信息' }).getByRole('button', { name: item.button, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: item.title });
+    if (info.project.name === 'mobile') {
+      await expect(dialog.locator('.notice-content')).toHaveCSS('color', 'rgb(236, 231, 218)');
+      await expect(dialog.locator('.notice-footer')).toHaveCSS('background-color', 'rgba(13, 16, 15, 0.95)');
+    } else {
+      await expect(dialog).toHaveCSS('background-color', 'rgb(19, 22, 20)');
+      const title = await dialog.getByRole('heading', { level: 2 }).textContent();
+      const heading = await measure(dialog.locator('.modal-heading'), title!);
+      const footer = await measure(dialog.locator('.notice-footer'), '今日不再弹出');
+      expect(heading.ratio).toBeGreaterThanOrEqual(4.5);
+      expect(footer.ratio).toBeGreaterThanOrEqual(4.5);
+    }
+    await dialog.getByRole('button', { name: item.close, exact: true }).click();
   }
 });

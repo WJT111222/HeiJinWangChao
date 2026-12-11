@@ -1,3 +1,15 @@
+/* PR 6 迁移时删除。创角顶栏版本号和错误栏仍按旧夜色搭配。 */
+:root[data-appearance=day] .app-shell:has(> .creation-page) > :is(.app-header, .app-error) {
+  --bg: #0B0D0C;
+  --text: #E8E4D8;
+  --muted: #A3A396;
+  --gold: #C9A961;
+  --line: #2C322D;
+  --line-selected: #75623A;
+  --hover: #202720;
+  color: var(--text);
+}
+
 /* 与游戏日间档案纸使用相同的底色和墨色。仅在创角页面内切换。 */
 :root[data-appearance=day] .creation-page {
   color-scheme: light;

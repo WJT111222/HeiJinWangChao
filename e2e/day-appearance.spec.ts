@@ -91,6 +91,40 @@ test('根墨系跟随外观，纸面色板独立待用，金色按钮保持对�
   }
 });
 
+test('日间创角与存档读取失败保留旧深色组件的文字对比度', async ({ page, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await seed(page, 'day');
+  await page.goto('/#create');
+  await expect(page.locator('.creation-card').getByRole('heading', { name: '玩法', exact: true })).toBeVisible();
+  await expect(html(page)).toHaveAttribute('data-appearance', 'day');
+  if (!isMobile) {
+    const header = page.locator('.app-header');
+    await expect(header).toHaveCSS('background-color', 'rgb(11, 13, 12)');
+    expect((await paintedContrast(page, header.locator('.version'))).ratio).toBeGreaterThanOrEqual(4.5);
+  }
+
+  const alert = page.locator('.app-error[role=alert]');
+  const message = alert.locator('.feedback-text');
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'heijin.creation.v1') throw new DOMException('Mock storage quota', 'QuotaExceededError');
+      return setItem.call(this, key, value);
+    };
+  });
+  await page.getByRole('button', { name: /下一步/ }).click();
+  await expect(message).toContainText('填写内容暂未保存');
+  expect((await paintedContrast(page, message)).ratio).toBeGreaterThanOrEqual(4.5);
+  await alert.getByRole('button', { name: '关闭提示' }).click();
+  await expect(alert).toHaveCount(0);
+
+  await page.goto('/#game/missing-day-save');
+  await expect(message).toContainText('无法读取此存档');
+  expect((await paintedContrast(page, message)).ratio).toBeGreaterThanOrEqual(4.5);
+  await alert.getByRole('button', { name: '关闭提示' }).click();
+  await expect(alert).toHaveCount(0);
+});
+
 const backgroundLuminance = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => {
   const [r, g, b] = getComputedStyle(el).backgroundColor.match(/[\d.]+/g)!.map(Number);
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
