@@ -1,6 +1,7 @@
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { openWorkflowDiagnostics } from './helpers/gameLayout';
+import { replyToModelProbe } from './helpers/modelProbe';
 
 test.describe.configure({ timeout: 60_000 });
 const leak = 'sk-live-SECRET-KEY https://evil.example/raw 供应商长错误说明';
@@ -43,6 +44,7 @@ test('桌面和手机：HTTP 200 的上游错误对象显示脱敏短信息和�
     redacted_thinking: 'synthetic-diagnostic-thinking', encrypted_content: 'synthetic-diagnostic-encrypted' };
   await seed(page);
   await page.route('https://diag-ui.mock.invalid/**', async (route) => {
+    if (await replyToModelProbe(route)) return;
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -103,6 +105,7 @@ test('请求期间更换或删除凭据时，错误片段与实际反馈遮蔽�
   const rotate = new Promise<void>(resolve => { release = resolve; });
   await seed(page);
   await page.route('https://diag-ui.mock.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
     const request = route.request();
     expect(request.method()).toBe('POST');
     expect(request.headers().authorization).toBe('Bearer ' + oldKey);

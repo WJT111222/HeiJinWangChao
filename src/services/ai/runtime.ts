@@ -38,6 +38,7 @@ import type { AiConfig, AiStage } from './configuration';
 import type { CredentialVault } from './credentials';
 import { requestSnapshot, type RequestSnapshot } from './snapshot';
 import { AiClient, interruptedTavernText } from './client';
+import { persistAutomaticRelay } from './automaticRelayPreference';
 import type { RequestOptions } from './client';
 import { variableFailure } from '../validation/variableDiagnostics';
 import { storyFailure } from '../validation/storyDiagnostics';
@@ -231,6 +232,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   prepared?.();
   const responseResult = await client.generate(snapshot, outbound, {
     ...options,
+    automaticRelay: !requestedContinuation,
     oracleComment: prompt.preset?.oracleComment,
     spresetPrototype: isolatedLiterature && !isOracleId(prompt.preset?.id),
     oracleStory: isolatedLiterature && isOracleId(prompt.preset?.id),
@@ -308,6 +310,11 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   // 临时原文视图在续写时改成拼接全文。诊断仍分开记提取前原文、提取后正文和解析输入。
   if (continuation) received = append('', merged(received), responseLimits.text);
   stageResponses.update(responseId, { text: received, nativeReasoning: publicReasoning, diagnostics, truncated, ...display(), status: 'received' }, secrets);
+  if (responseResult.automaticRelay && !options.signal?.aborted) {
+    void persistAutomaticRelay(snapshot).then(saved => {
+      if (saved) stageResponses.update(responseId, { automaticRelaySaved: true }, secrets);
+    });
+  }
   const responseText = formalText ?? merged(response.text);
   const jsonRepair = { ...modelJsonOptions(response, () => { diagnostics = { ...diagnostics, jsonRepaired: true }; }), secrets };
   const { finishReason, terminalEvidence, readerEof, readError } = readFailureDiagnostic(response) ?? {};

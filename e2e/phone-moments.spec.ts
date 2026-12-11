@@ -1,5 +1,6 @@
 import { test, expect } from './helpers/test';
 import { variableReply } from '../src/tests/fixtures/variableReply';
+import { replyToModelProbe } from './helpers/modelProbe';
 
 test('朋友圈操作、生成时只读、场外回复与结算通知', { tag: '@core' }, async ({ page }, info) => {
   test.setTimeout(75_000);
@@ -42,6 +43,7 @@ test('朋友圈操作、生成时只读、场外回复与结算通知', { tag: '
   let storyArrived!: () => void;
   const started = new Promise<void>(resolve => { storyArrived = resolve; });
   await page.route('https://moments-ui.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
     const request = route.request().postDataJSON();
     calls.push(request.model);
     const all = request.messages.map((m: { content:string }) => m.content).join('\n');

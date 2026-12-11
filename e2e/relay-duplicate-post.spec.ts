@@ -91,14 +91,15 @@ async function seedGame(page: Page, origin: string) {
       await repo.commitTurn({ draft: await completeDraft(repo), nextAction: '', useEntityStage: true, useVariableStage: true, useWorldStage: true });
     } finally { repo.close(); }
   }, modelBase);
-  await page.goto(origin + '/#game/save-a');
-  await page.reload();
+  // Force a single document navigation after seeding. Navigating by hash and
+  // immediately reloading aborts the lazy GameScreen module imports in Vite.
+  await page.goto(origin + '/?relay-test=1#game/save-a');
   await expect(page.getByTestId('story-reader')).toBeVisible();
   return readGame(page);
 }
 
 const narrative = '主角沿江观察来往车辆，随后到路边等候。';
-for (const mode of ['direct', 'explicit-relay', 'resume', 'cancel'] as const) {
+for (const mode of ['direct', 'explicit-relay', 'automatic-relay', 'resume', 'cancel'] as const) {
   test(`实际回合与供应商 POST：${mode}`, async ({ page, context, network, isMobile }, info) => {
     const before = await seedGame(page, network.origin);
     async function selectRelay() {
@@ -111,6 +112,7 @@ for (const mode of ['direct', 'explicit-relay', 'resume', 'cancel'] as const) {
       await settings.getByRole('button', { name: '关闭资料界面', exact: true }).click();
     }
     if (mode === 'explicit-relay') await selectRelay();
+    if (mode === 'automatic-relay') { network.mode = 'opaque'; network.modelListAllowsCors = false; }
     if (mode === 'resume') { network.mode = 'opaque'; network.failModel = 'variables'; }
     if (mode === 'cancel') network.mode = 'hold';
     network.reply = body => {
@@ -133,6 +135,9 @@ for (const mode of ['direct', 'explicit-relay', 'resume', 'cancel'] as const) {
     network.actions++;
     await page.getByRole('button', { name: '发送', exact: true }).click();
     const action = page.locator('.composer-workflow-action');
+    if (mode === 'automatic-relay') {
+      await expect(page.getByText('此渠道不允许网页直连，已自动改为通过本站中转，可在渠道设置中修改。', { exact: true })).toBeVisible();
+    }
     if (mode === 'cancel') {
       await expect.poll(() => network.posts.map(post => post.model)).toEqual(['story']);
       await expect(action).toHaveAttribute('data-kind', 'cancel');
@@ -195,12 +200,23 @@ for (const mode of ['direct', 'explicit-relay', 'resume', 'cancel'] as const) {
     expect(network.posts.map(post => [post.route, post.model])).toEqual(expected);
     expect(network.relayPosts).toBe(expected.filter(([route]) => route === 'relay').length);
     expect(network.forwards).toBe(network.relayPosts);
+    if (mode === 'automatic-relay') {
+      expect(network.directAttempts).toBe(0);
+      expect(network.modelGets).toEqual([{ status: 200, hasAuthorization: true, precedingPosts: 0 }]);
+    }
     await page.reload();
     await expect(action).toHaveAttribute('data-kind', 'idle');
     expect(await readGame(page)).toEqual(after);
+    if (mode === 'automatic-relay') {
+      const route = await page.evaluate(async () => {
+        const { readAiConfig } = await import('/src/services/ai/configuration.ts' as string);
+        return readAiConfig(localStorage).channels[0]?.generationRoute;
+      });
+      expect(route).toBe('relay');
+    }
     expect(network.posts).toHaveLength(expected.length);
     const evidence = { mode, project: info.project.name, actions: network.actions, directAttempts: network.directAttempts,
-      preflight: network.options, relayPosts: network.relayPosts, forwarded: network.forwards, relayStatus: network.relayStatus,
+      modelGets: network.modelGets, preflight: network.options, relayPosts: network.relayPosts, forwarded: network.forwards, relayStatus: network.relayStatus,
       supplier: network.posts.map(({ route, model, sha256, status }) => ({ route, model, sha256, status })),
       turn: [before.state.turnNumber, after.state.turnNumber], receipts: [before.receipts.length, after.receipts.length],
       failedReceipts: failed?.receipts.length, keptStory: failed?.draft.story.narrative };

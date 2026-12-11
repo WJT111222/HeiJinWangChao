@@ -1,5 +1,5 @@
 import { expect, test } from './helpers/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 import { openGameTools, openSettings, openStageRaw } from './helpers/gameLayout';
 import { settingsTextContrast } from './helpers/settingsContrast';
 import { settingsCategory } from './helpers/aiSettings';
@@ -10,6 +10,7 @@ import controls from '../src/presets/resources/peinture-controls.json' with { ty
 import animeDefinition from '../src/presets/resources/peinture-1124-manifest.json' with { type: 'json' };
 import fixture from './fixtures/peinture-game.json' with { type: 'json' };
 import { chooseStoryPreset } from './helpers/storyPreset';
+import { replyToModelProbe } from './helpers/modelProbe';
 
 type Protocol = 'openai' | 'deepseek' | 'anthropic' | 'gemini';
 const pack = 'peinture-1118';
@@ -93,12 +94,19 @@ function upstream(protocol: Protocol, stream: boolean, content = envelope) {
   return stream ? { contentType: 'text/event-stream', body: sse } : { json: full };
 }
 
+function routePeinture(page: Page, respond: (route: Route) => Promise<void> | void) {
+  return page.route('https://peinture.mock.invalid/**', async route => {
+    if (!await replyToModelProbe(route)) await respond(route);
+  });
+}
+
 // Synthetic save and opening draft produced with game() and createTurnDraft(); no production test hooks.
 async function prepare(page: Page, protocol: Protocol, stream: boolean, active: boolean | 'peinture-1124' | 'peinture-1203', actionOptions = false, action?: string, regular = false, tideMaterials = false) {
   const sent: string[] = [];
-  await page.route('**/*', (route) => {
+  await page.route('**/*', async (route) => {
     const u = new URL(route.request().url());
     if (u.hostname === 'peinture.mock.invalid') {
+      if (await replyToModelProbe(route)) return;
       sent.push(route.request().postData() ?? '');
       if (
         protocol === 'openai' &&
@@ -613,7 +621,7 @@ for (const format of ['json', 'sse', 'interrupted', 'invalid-story'] as const) {
     // 辅助变量规划允许原文参考，空的必需短期记忆仍应由 Story 校验拒绝。
     const content = '<wave_delivery>' + (format === 'invalid-story' ? story.replace('林舟上岸</短期记忆>', ' </短期记忆>') : story) + '</wave_delivery>';
     const json = format === 'json' || format === 'invalid-story';
-    await page.route('https://peinture.mock.invalid/**', route => {
+    await routePeinture(page, route => {
       sent.push(route.request().postData()!);
       const data = { choices: [{ message: { content }, finish_reason: 'stop' }], usage: { completion_tokens: 123 } };
       const chunk = { choices: [{ delta: { content }, finish_reason: format === 'interrupted' ? null : 'stop' }] };
@@ -971,7 +979,7 @@ test('浪潮自定义篇幅进入完整组装、实际请求记录和重新生�
   test.slow();
   await prepare(page, 'openai', false, true, false, museumAction, true, true);
   const wire: string[] = [];
-  await page.route('https://peinture.mock.invalid/**', async route => {
+  await routePeinture(page, async route => {
     wire.push(route.request().postData()!);
     await route.fulfill({ json: { choices: [{
       message: { content: wire.length === 1 ? '<正文>林舟沿着石阶往上走，前面是半段故事。' : envelope },
@@ -1058,7 +1066,7 @@ for (const protocol of ['openai','deepseek','gemini','anthropic'] as const) {
     await prepare(page, protocol, stream, false);
     await choose1124(page);
     const received: string[] = [];
-    await page.route('https://peinture.mock.invalid/**', route => {
+    await routePeinture(page, route => {
       const wire = route.request().postData()!;
       received.push(wire);
       const body = JSON.parse(wire);
@@ -1187,7 +1195,7 @@ for (const failure of ['content_filter','stream_interrupted'] as const) test('C1
   const posted = await prepare(page,'openai',failure==='stream_interrupted',false,false,museumAction,true,true);
   await choose1124(page);
   let count = 0;
-  await page.route('https://peinture.mock.invalid/**', route=>{
+  await routePeinture(page, route=>{
     count++;
     if (failure==='content_filter') return route.fulfill({json:{choices:[{message:{refusal:'test refusal'},finish_reason:'content_filter'}]}});
     return route.fulfill({contentType:'text/event-stream',body:'data: '+JSON.stringify({choices:[{index:0,delta:{content:'半段文字'},finish_reason:null}]})+'\n\n'});
@@ -1252,7 +1260,7 @@ test('正式设置选择小猫之神并通过隔离工具交付开局候选', as
   const sent = await prepare(page, 'openai', false, false);
   const wires: string[] = [];
   const narrative = '船靠岸了，林舟沿着石阶往上走。\n林舟心想：该回去了。\n<aside>合成文本</aside>';
-  await page.route('https://peinture.mock.invalid/**', route => {
+  await routePeinture(page, route => {
     wires.push(route.request().postData()!);
     return route.fulfill({ json: { choices: [{ finish_reason: 'tool_calls', message: { role:'assistant', tool_calls:[{
       id:'production-oracle',type:'function',function:{name:'soliumbra_reply',arguments:JSON.stringify({game_content:envelope.replace('船靠岸了，林舟沿着石阶往上走。', narrative)})},
@@ -1348,7 +1356,7 @@ test('另一标签切换到小猫之神时，在途正文沿用原请求和归�
   const sent = await prepare(page, 'openai', false, true);
   let release!: () => void;
   const waiting = new Promise<void>(resolve => { release = resolve; });
-  await page.route('https://peinture.mock.invalid/**', async route => {
+  await routePeinture(page, async route => {
     await waiting;
     await route.fallback();
   });
@@ -1381,7 +1389,7 @@ for (const preset of [true, 'peinture-1124'] as const) {
   test('浪潮 ' + (preset === true ? '1118' : '1124') + ' 从不规范工具交付保存正文', async ({ page }) => {
     await prepare(page, 'openai', false, preset, false, museumAction, true, true);
     const sent: unknown[] = [];
-    await page.route('https://peinture.mock.invalid/**', route => {
+    await routePeinture(page, route => {
       const request = route.request().postDataJSON();
       sent.push(request);
       return route.fulfill({ json: { choices: [{ message: {
@@ -1416,7 +1424,7 @@ test('浪潮 1203 独立编辑并保存预设格式正文', { tag: '@core' }, as
   const sent: unknown[] = [];
   const waveReply = '<wave_plan>规划</wave_plan><content>船靠岸了，林舟沿着石阶往上走。</content>'
     + '<wave_summary>林舟上岸</wave_summary><变量规划>[]</变量规划>';
-  await page.route('https://peinture.mock.invalid/**', route => {
+  await routePeinture(page, route => {
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: upstream('openai', false, waveReply).json });
   });
@@ -1434,7 +1442,7 @@ test('浪潮 1203 流式心声之后继续成文，关闭的行动选项不进�
   const reply = '<wave_plan>提纲</wave_plan><content>' + narrative + '</content>'
     + '<wave_summary>林舟上岸</wave_summary><变量规划>[]</变量规划>'
     + '<行动选项>错误的王朝选项</行动选项><wave_options>错误的预设选项</wave_options>未归类尾部';
-  await page.route('https://peinture.mock.invalid/**', route => route.fulfill(upstream('openai', true, reply)));
+  await routePeinture(page, route => route.fulfill(upstream('openai', true, reply)));
   await generate(page, 'peinture-smoke', narrative);
   await expect(page.locator('details.wave1203-appendix')).toContainText('她想起昨日的约定。');
   await expect(page.getByText('错误的王朝选项')).toHaveCount(0);

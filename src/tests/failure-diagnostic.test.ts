@@ -643,6 +643,14 @@ it('旧版匿名反馈没有诊断字段时仍可读取', () => {
   expect(asErrorReport(legacy).errors[0]?.diagnostic).toBeUndefined();
 });
 
+it('跨域探测结果和自动中转状态作为结构化诊断保留', () => {
+  const error = new AiError('network');
+  attachObservedRequest(error, { relayProbe: 'reachable', automaticRelay: false });
+  const report = prepareErrorPayload([runtimeLogEvent(1, 'story', 'failed', error)], [], { content: false, reasoning: false })('');
+  expect(asErrorReport(report).errors[0]?.diagnostic).toMatchObject({ relayProbe: 'reachable', automaticRelay: false });
+  expect(failureDiagnosticSummary(safeFailureDiagnostic(error)!)).toContain('跨域探测收到 HTTP 响应');
+});
+
 it('模拟酒馆上游错误的匿名反馈保留原错误码，并带上脱敏诊断', async () => {
   const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ error: { code: 'invalid_parameter', message: leak } }));
   const error = await fail(new AiClient(send).generate(snapshot(), messages, { tavernType: 'normal', stream: true, validateStoryOutputLimit: true }));

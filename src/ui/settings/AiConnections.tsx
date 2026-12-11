@@ -16,6 +16,7 @@ import { AiConfigConflict, AiSaveFailure, AiReloadRequired, LegacyReceiptConflic
 import type { VaultSnapshot } from '../../services/ai/credentials';
 import { channelSnapshot, selectedModelRoute } from '../../services/ai/snapshot';
 import { AiClient } from '../../services/ai/client';
+import { clearGenerationRelayProbe, observeGenerationRelayAddress } from '../../services/ai/generationRelayProbe';
 import { relayTarget } from '../../services/ai/relayTarget';
 import { safeAiError } from '../../services/ai/errors';
 import { ThemedSelect } from '../components/ThemedSelect';
@@ -311,6 +312,8 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
         for (const id of merged.write) vault.set(id, merged.draft.keys[id], merged.draft.remember[id]);
         saveAiConfig(localStorage, merged.draft.config);
         publish();
+        for (const id of merged.remove) clearGenerationRelayProbe(id);
+        for (const channel of merged.draft.config.channels) observeGenerationRelayAddress(channel);
         const savedCredentials = credentials.filter(item => !touched.has(item.id)).concat(merged.write.map(id => {
           const key = merged.draft.keys[id] || null;
           return { id, persistent: merged.draft.remember[id] ? key : null, session: merged.draft.remember[id] ? null : key };
@@ -534,7 +537,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
         {(routeLocked || canRouteThroughSite || channel.generationRoute === 'relay') && <>
           <label className={`ai-switch${routeLocked ? ' is-locked' : ''}`}>
             <input type="checkbox" checked={!routeLocked && channel.generationRoute === 'relay'} disabled={routeLocked} aria-describedby="ai-channel-relay-hint"
-              onChange={event => patchChannel(channel.id, { generationRoute: event.target.checked ? 'relay' : undefined })} />
+              onChange={event => patchChannel(channel.id, { generationRoute: event.target.checked ? 'relay' : 'direct' })} />
             <span className="ai-sw" aria-hidden="true" />通过本站中转发送生成请求
           </label>
           <p className="ai-hint" id="ai-channel-relay-hint">{localOnly

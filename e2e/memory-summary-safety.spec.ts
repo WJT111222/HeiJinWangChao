@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { seedSummary, summaryPage, summaryState, summaryWire, requestTask, memoryMockCors } from './helpers/memorySummary';
 import { openWorkflowDiagnostics, openWorldArchive } from './helpers/gameLayout';
 import { openStoredSave } from './helpers/home';
+import { replyToModelProbe } from './helpers/modelProbe';
 import { variableReply } from '../src/tests/fixtures/variableReply';
 import { memoryClaudePrivateFrames, memoryClaudeStop, memoryClaudeText, memoryClaudeThinking,
   memorySseMarkers, memorySseText, memorySseThought } from '../src/tests/fixtures/memorySse';
@@ -66,6 +67,7 @@ async function intercept(page: Page, mode: 'ok'|'invalid'|'http'|'timeout'|'npc'
     if (url.hostname !== 'summary.mock.invalid') return route.abort();
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'POST,OPTIONS' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (await replyToModelProbe(route)) return;
     const body = req.postDataJSON();
     if (body.model !== 'memory') {
       story.push(body.model);

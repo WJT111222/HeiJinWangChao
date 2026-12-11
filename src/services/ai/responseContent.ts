@@ -147,6 +147,8 @@ export interface ResponseDiagnostics {
   nearbyEvents?: { before: number; count: number; targetMet: boolean; basis: 'world' | 'same_location_only' };
   worldCommandBlock?: import('./failureDiagnostic').FailureDiagnostic['worldCommandBlock'];
   envelope?: import('./failureDiagnostic').FailureDiagnostic['envelope'];
+  relayProbe?: 'cors_blocked' | 'reachable' | 'timeout' | 'cached';
+  automaticRelay?: boolean;
   transport?: 'json' | 'sse' | 'http';
   memorySseFailure?: import('./errors').AiErrorCode | 'unexpected_transport' | 'unknown';
   httpStatus?: number;

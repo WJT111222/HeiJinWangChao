@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import { openSettings } from './helpers/gameLayout';
+import { replyToModelProbe } from './helpers/modelProbe';
 
 const instructions = '  用具体动作代替重复描写。\n\n保留 {{字面文本}} 和自然的对白。  ';
 const openingStory = '<正文>港口的雾散开了，沈砚沿着石阶下到水边。</正文><短期记忆>在港口下到水边。</短期记忆><变量规划>[]</变量规划>';
@@ -45,6 +46,7 @@ async function openWriting(page: Page) {
 test('行动区和设置共用长期指令，取消及清空由玩家确认，切档后原生开局只发送一次', { tag: '@core' }, async ({ page, context }, info) => {
   const wires: {role: string; content: string}[][] = [];
   await context.route('https://instructions.mock.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
     wires.push(route.request().postDataJSON().messages);
     await route.fulfill({ json: { choices: [{ message: { content: openingStory }, finish_reason: 'stop' }] } });
   });

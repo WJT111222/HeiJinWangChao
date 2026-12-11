@@ -5,6 +5,7 @@ import { expect, type Locator, type Page, type TestInfo } from '@playwright/test
 import { GameStateSchema } from '../../src/domain/state';
 import { variableTextEnvelope } from '../../src/tests/fixtures/variableReply';
 import { waitForCommittedTurn } from './gameLayout';
+import { replyToModelProbe } from './modelProbe';
 
 export const stages = ['story', 'entities', 'variables', 'world'];
 export const clock = (minute: number) => `2026-11-08T09:${String(minute).padStart(2, '0')}:00+08:00`;
@@ -25,6 +26,7 @@ export async function mockSystemModel(page: Page, script: Script) {
   const calls: string[] = [], storyMessages: string[] = [];
   const plan: { shopText?: string } = {};
   await page.context().route('https://system-flow.mock.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
     const { messages, model } = route.request().postDataJSON() as { messages: Messages; model: string };
     const shop = messages.some(message => message.role === 'system' && message.content.includes('系统商城进货'));
     const stage = shop ? 'shop' : model;

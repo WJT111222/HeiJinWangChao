@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import { openWorldArchive } from './helpers/gameLayout';
 import { closeNpcRoster, openNpcRoster } from './helpers/npcRoster';
+import { replyToModelProbe } from './helpers/modelProbe';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -340,6 +341,7 @@ test('连续删除、多次撤回、刷新及重新生成读取目标回合的�
 
   const storyContexts: Record<string, unknown>[] = [];
   await page.route('https://list-undo.mock.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
     const request = route.request().postDataJSON();
     for (const { content } of request.messages) {
       const blocks = typeof content === 'string' ? content.matchAll(/<[A-Z_]+>\n(\{[^\n]+\})\n<\/[A-Z_]+>/g) : [];
@@ -613,6 +615,7 @@ test('连续删除两名 NPC 后刷新并撤回两次，重新生成读取恢复
 
   const contexts: Record<string, unknown>[] = [];
   await page.route('https://list-undo.mock.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
     for (const { content } of route.request().postDataJSON().messages) {
       const blocks = typeof content === 'string' ? content.matchAll(/<[A-Z_]+>\n(\{[^\n]+\})\n<\/[A-Z_]+>/g) : [];
       for (const block of blocks) contexts.push(JSON.parse(block[1]));

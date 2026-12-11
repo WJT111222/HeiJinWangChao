@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import { openSettings } from './helpers/gameLayout';
+import { replyToModelProbe } from './helpers/modelProbe';
 
 const titles = ['黑金王朝·世界观 V2.0','现代现实基本逻辑与地下社会生态 V2.0'];
 async function settings(page: Page) {
@@ -60,7 +61,8 @@ test('完整文学预设和真实 Worker 将主书常驻与关键词各发送一
   test.setTimeout(90_000);
   await page.addInitScript(() => localStorage.setItem('heijin.story-presets.v1',JSON.stringify({enabled:true,selected:'peinture-1118',packages:{}})));
   const bodies: {messages:{role:string;content:string}[];tools?:unknown[]}[] = [];
-  await page.route('https://worldbook.mock.invalid/**', route => {
+  await page.route('https://worldbook.mock.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
     const body = route.request().postDataJSON();
     bodies.push(body);
     const content = '<正文>林舟在月港停下脚步。</正文><短期记忆>来到月港。</短期记忆><变量规划>[]</变量规划>';

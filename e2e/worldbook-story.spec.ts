@@ -1,5 +1,6 @@
 import { test, expect } from './helpers/test';
 import { openGameTools, openSettings } from './helpers/gameLayout';
+import { replyToModelProbe } from './helpers/modelProbe';
 import type { Page } from '@playwright/test';
 import type { AiMessage } from '../src/services/ai/protocols';
 
@@ -21,9 +22,10 @@ async function openWorldbooks(page: Page) {
 test('实际导入世界书后仅公开行动触发，关闭后另一存档的 Story 不再发送资料', async ({ page }) => {
   test.setTimeout(60_000);
   const sent: AiMessage[][] = [];
-  await page.route('**/*', route => {
+  await page.route('**/*', async route => {
     const u = new URL(route.request().url());
     if (u.hostname === 'worldbook-story.mock.invalid') {
+      if (await replyToModelProbe(route)) return;
       sent.push(route.request().postDataJSON().messages);
       return route.fulfill({ json: { choices: [{ message: {
         content: '<正文>' + narrative + '</正文><短期记忆>找到水塔值班员。</短期记忆>',
