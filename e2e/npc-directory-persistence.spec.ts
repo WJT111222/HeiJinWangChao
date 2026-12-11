@@ -5,13 +5,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { seedRoster, openNpcRoster, closeNpcRoster, selectNpc, rosterGame, mockRosterTurn } from './helpers/npcRoster';
+import { installModelProbeMock } from './helpers/modelProbe';
 import { fullPrivateProfile } from '../src/tests/fixtures/npcUnified';
 
-test('真实Chromium持久用户目录关闭重启，星标/休眠七字段不丢；正常Variables补齐、结算、撤回意图保留', async ({ playwright }, info) => {
+test('真实Chromium持久用户目录关闭重启，星标/休眠七字段不丢；正常Variables补齐、结算、撤回意图保留', async ({ playwright, baseURL }, info) => {
   test.setTimeout(60000);
   const directory = mkdtempSync(join(tmpdir(), 'heijin-roster-browser-'));
   const device = devices[info.project.name === 'mobile' ? 'Pixel 7' : 'Desktop Chrome'];
-  const options = { ...device, executablePath: process.env.CHROMIUM_PATH, headless: true, baseURL: 'http://127.0.0.1:5174' };
+  const options = { ...device, executablePath: process.env.CHROMIUM_PATH, headless: true, baseURL };
   let context = await playwright.chromium.launchPersistentContext(directory, options);
   try {
     await context.addInitScript(() => {
@@ -26,6 +27,7 @@ test('真实Chromium持久用户目录关闭重启，星标/休眠七字段不�
     expect(requests).toBe(0); await context.close();
     // Launch a new Chromium process using the same on-disk profile, not a UI-only state copy.
     context = await playwright.chromium.launchPersistentContext(directory, options);
+    await installModelProbeMock(context);
     page = await context.newPage(); const mock = await mockRosterTurn(page);
     await page.goto('/#game/save-a'); await openNpcRoster(page); detail = await selectNpc(page, '许岸');
     expect(await rosterGame(page)).toEqual(stored); await expect(detail).not.toContainText('香闺秘档'); expect(mock.calls).toEqual([]);
