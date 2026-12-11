@@ -22,7 +22,7 @@
 .mh-ticket[data-city=cs] { --band: #4c2f6b; }
 .mh-ticket[data-city=cs] .mh-band::after { content: ''; position: absolute; inset: 4px 6px; background: radial-gradient(circle, #ffe2a8 0 1.4px, transparent 2px) 0 0 / 9px 9px;
   -webkit-mask: linear-gradient(#000 0 2px, transparent 2px calc(100% - 2px), #000 0); mask: linear-gradient(#000 0 2px, transparent 2px calc(100% - 2px), #000 0); opacity: .9; }
-.mh-ticket[data-city=sy] { --band: linear-gradient(90deg, #1b7f8c, #2aa3a8); --ink: #f2fbfb; }
+.mh-ticket[data-city=sy] { --band: linear-gradient(90deg, #177781, #217b83); --ink: #f2fbfb; }
 .mh-ticket[data-city=sy] .mh-band::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: radial-gradient(12px 8px at 50% 100%, #f2fbfb55 6px, transparent 6.5px) 0 0 / 18px 9px repeat-x; }
 .mh-ticket[data-city=custom] { --band: #3a332b; --ink: #efe4cf; }
 .mh-ticket[data-city=custom] .mh-band::after { content: ''; position: absolute; inset: 4px; border: 1px dashed #efe4cf55; border-radius: 3px; }
