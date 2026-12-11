@@ -63,7 +63,7 @@ dialog[data-paper-palette] > .modal-body :is(.feedback-danger, .feedback-danger-
   border-color: var(--neg);
   background: transparent;
 }
-dialog[data-paper-palette] > .modal-body :is(.feedback-danger, .feedback-danger-outline):hover:not(:disabled) {
+dialog.modal[data-tone=paper][data-paper-palette] > .modal-body :is(.feedback-danger, .feedback-danger-outline):hover:not(:disabled) {
   color: var(--on-gold);
   background: var(--neg);
 }

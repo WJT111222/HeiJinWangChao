@@ -64,6 +64,7 @@
 /* 状态与开关 */
 .pm .pm-state { min-width: 3.1rem; text-align: center; font-size: .64rem; padding: .1rem .45rem; border-radius: 999px; border: 1px solid var(--pm-line); color: var(--muted); white-space: nowrap; }
 .pm .pm-state.always { color: var(--gold-hi, var(--gold)); border-color: color-mix(in srgb, var(--gold) 40%, transparent); background: color-mix(in srgb, var(--gold) 6%, transparent); }
+[data-tone=paper][data-paper-palette] .pm .pm-state.always { color: var(--pm-head); }
 .pm .pm-state.ondemand { color: var(--pm-info); border-color: color-mix(in srgb, var(--pm-info) 40%, transparent); background: color-mix(in srgb, var(--pm-info) 6%, transparent); }
 .pm .pm-state.never, .pm .pm-state.unused { color: var(--pm-dim); border-style: dashed; }
 .pm .pm-state.current { color: var(--sheet-solid, var(--bg)); background: var(--pm-head); border-color: var(--pm-head); }
