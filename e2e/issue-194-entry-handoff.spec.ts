@@ -258,6 +258,10 @@ test('旧失败草稿授权单条纯通知，手动重做正文、跨页互斥�
       expect(ctx.SAVE_STATE.events['handoff-source']).not.toHaveProperty('entryIntent');
       const due = ctx.EVENT_SCHEDULE.due.find((item:{eventId:string})=>item.eventId===receipt.eventId);
       expect(due).not.toHaveProperty('entryHandoff');
+      expect(ctx.EVENT_SCHEDULE.waitingDecisionEntries).toEqual([
+        { eventId: 'later-review', waitedTurns: 0, status: '等待主角回应' },
+      ]);
+      expect(ctx.SAVE_STATE.events).not.toHaveProperty('later-review');
       text = JSON.stringify(response);
     }
     await route.fulfill(model==='story' ? {contentType:'text/event-stream',
@@ -307,7 +311,16 @@ test('旧失败草稿授权单条纯通知，手动重做正文、跨页互斥�
     protagonistEntry:{status:'acknowledged',recoverySource:'player-confirmed-legacy-notification'},
   });
   expect(saved.events['handoff-source']).not.toHaveProperty('entryIntent');
-  expect(saved.events['later-review']).toEqual(before.state.events['later-review']);
+  const waiting = before.state.events['later-review'];
+  expect(saved.events['later-review']).toEqual({
+    ...waiting,
+    sourceTurnIds: [...waiting.sourceTurnIds, before.draft.turnId],
+    protagonistEntry: {
+      ...waiting.protagonistEntry,
+      handledTurnId: before.draft.turnId,
+      textEvidence: `等待主角回应\n${waiting.protagonistEntry.textEvidence}`,
+    },
+  });
   expect(Object.keys(saved.events)).toEqual(Object.keys(before.state.events));
   expect(saved).toMatchObject({economy:before.state.economy,protagonist:before.state.protagonist,npc:before.state.npc,
     tasks:before.state.tasks,organizations:before.state.organizations});
