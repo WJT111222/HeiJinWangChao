@@ -5,7 +5,7 @@ import type { PlayerView } from './playerView';
 import { money, dateTime } from './playerView';
 import { Empty } from '../Dialog';
 import { RecordList, WorldRecord } from './WorldRecord';
-import { accountLabels, amountSummary, debtLabels, debtProgress, incomeLabels, ownedAssets } from './economyView';
+import { accountLabels, amountSummary, debtIncreaseLabels, debtLabels, debtProgress, incomeLabels, ownedAssets } from './economyView';
 
 function Records<T>({ label, entries, text, render }: { label:string;entries:readonly T[];text:(entry:T)=>string;render:(entry:T)=>ReactNode }) {
   return entries.length>20 ? <RecordList label={label} entries={entries} text={text} render={render} />
@@ -35,7 +35,7 @@ export function EconomyPanel({ view,mobile=false }: { view:PlayerView;mobile?:bo
     <div className="metric-row" aria-label="资金与派生合计">
       <section className="metric m-cash" aria-label="现金"><small><i aria-hidden="true">现</i>现金</small><Amount value={view.economy.cash}/></section>
       <section className="metric m-online" aria-label="线上资金"><small><i aria-hidden="true">线</i>线上资金</small><Amount value={view.economy.onlineBalance}/></section>
-      <section className="metric m-debt derived" aria-label="未偿本金合计"><small><i aria-hidden="true">债</i>未偿本金合计</small><Summary value={debtSummary} noun="笔债务"/><p>{active.length} 笔偿还中 · 仅统计偿还中债务</p></section>
+      <section className="metric m-debt derived" aria-label="未偿金额合计"><small><i aria-hidden="true">债</i>未偿金额合计</small><Summary value={debtSummary} noun="笔债务"/><p>{active.length} 笔偿还中 · 仅统计偿还中债务</p></section>
       <section className="metric m-asset derived" aria-label="资产估值合计"><small><i aria-hidden="true">资</i>资产估值合计</small><Summary value={assetSummary} noun="项资产"/></section>
     </div>
     {mobile&&<nav className="paper-segments economy-tabs" aria-label="经济分类">{[['income','收入',incomes.length],['debt','债务',debts.length],['assets','资产',assets.length]].map(([id,label,count])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(String(id))}>{label} {count}</button>)}</nav>}
@@ -50,9 +50,10 @@ export function EconomyPanel({ view,mobile=false }: { view:PlayerView;mobile?:bo
         const progress=debtProgress(debt.principal,debt.outstanding);
         return <article className="debt" data-debt-id={debt.id}>
           <div className="hd"><h4>{debt.creditor}</h4><span className={`st ${debt.status}`}>{debtLabels[debt.status]}</span></div>
-          <div className="nums"><span>本金 <b className="debt-amount">{money(debt.principal)}</b></span><span>未偿本金 <b className="debt-amount">{money(debt.outstanding)}</b></span>{debt.dueAt&&<span>到期 <b>{dateTime(debt.dueAt)}</b></span>}</div>
-          {progress.width!==undefined&&<div className="debt-bar" role="progressbar" aria-label="未偿本金占比" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.width} aria-valuetext={`本金 ${money(debt.principal)}；未偿本金 ${money(debt.outstanding)}`}><i style={{width:`${progress.width}%`}}/></div>}
+          <div className="nums"><span>本金 <b className="debt-amount">{money(debt.principal)}</b></span><span>未偿金额 <b className="debt-amount">{money(debt.outstanding)}</b></span>{debt.dueAt&&<span>到期 <b>{dateTime(debt.dueAt)}</b></span>}</div>
+          {progress.width!==undefined&&<div className="debt-bar" role="progressbar" aria-label="未偿金额与本金比例" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.width} aria-valuetext={`本金 ${money(debt.principal)}，未偿金额 ${money(debt.outstanding)}`}><i style={{width:`${progress.width}%`}}/></div>}
           {progress.note&&<p className="debt-progress-note">{progress.note}</p>}<p>{debt.repaymentTerms}</p>
+          <DebtIncreases entries={view.debtIncreases.filter(entry => entry.debtId === debt.id)}/>
           <WorldRecord title="债务完整记录" value={debt}/>
         </article>;
       }}/> : <Empty>暂无债务记录</Empty>}</section>
@@ -75,4 +76,11 @@ export function EconomyPanel({ view,mobile=false }: { view:PlayerView;mobile?:bo
       })}</section>
     </div></div>
   </div>;
+}
+
+function DebtIncreases({ entries }: { entries: PlayerView['debtIncreases'] }) {
+  if (!entries.length) return null;
+  return <Records label="债务增加记录" entries={entries} text={entry => `${debtIncreaseLabels[entry.kind]} ${entry.reason}`}
+    render={entry => <p>{debtIncreaseLabels[entry.kind]} +{money(entry.amount)} · {entry.reason}
+      {entry.account && ` · 到账 ${accountLabels[entry.account]}`}</p>}/>;
 }

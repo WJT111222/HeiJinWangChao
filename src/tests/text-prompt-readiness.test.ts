@@ -25,7 +25,7 @@ const textModules=promptManifest.modules.filter(m=>m.applicableStages.join()==='
 describe('文本协议真实资源与离线组装',()=>{
   it('普通回合目录含开局初始化、现场任务事件和 NPC 年龄补全入口',()=>{
     const catalog=textVariableCatalog();
-    expect(catalog.entries).toHaveLength(110);
+    expect(catalog.entries).toHaveLength(118);
     expect(catalog.entries).toContainEqual(expect.objectContaining({
       operation: 'set', path: 'npc[id].age', commandType: 'UpdateNpcProfile',
     }));
@@ -39,16 +39,17 @@ describe('文本协议真实资源与离线组装',()=>{
     expect(new Set(catalog.entries.map(e=>`${e.operation}:${e.path}`)).size).toBe(catalog.entries.length);
     for (const field of ['name', 'aliases', 'identity', 'addressing'])
       expect(catalog.entries).toContainEqual(expect.objectContaining({ operation: 'set', path: `npc[id].${field}`, commandType: 'UpdateNpc' }));
-    expect(new Set(catalog.entries.map(e=>e.commandType)).size).toBe(39);
+    expect(new Set(catalog.entries.map(e=>e.commandType)).size).toBe(41);
     expect(catalog.entries.some(entry => entry.commandType === 'RegisterContact')).toBe(false);
     expect(catalog.entries.some(entry => entry.path === 'npc[id].phoneContact')).toBe(true);
-    for(const e of catalog.entries)expect(e.valueSchema).toHaveProperty('$schema');
+    expect(catalog.valueSchemaDialect).toBe('http://json-schema.org/draft-07/schema#');
+    for (const entry of catalog.entries) expect(entry.valueSchema).not.toHaveProperty('$schema');
     expect(catalog.entries.some(e=>['RetireNpc'].includes(e.commandType))).toBe(false);
     // 好感唯一入口：set npc[id].affinityChange={to,reason,relationshipText}，纯数值 set/add affinity 不在目录中。
     expect(catalog.entries.filter(e=>e.path.startsWith('npc[id].affinity')).map(e=>`${e.operation}:${e.path}`)).toEqual(['set:npc[id].affinityChange']);
     expect(catalog.entries.find(e=>e.path==='npc[id].affinityChange')?.valueSchema).toMatchObject({required:expect.arrayContaining(['to','reason','relationshipText'])});
     expect(Object.keys((catalog.entries.find(e=>e.path==='npc[id].affinityChange')?.valueSchema as {properties:object}).properties)).not.toContain('from');
-    expect(catalog.entries.some(e=>e.path==='economy.cash'&&e.operation==='set')).toBe(false);
+    expect(catalog.entries.filter(e => e.path === 'economy.cash').map(e => e.commandType)).toEqual(['EstablishBalance', 'SpendFunds']);
   });
   it.each(['opening','regular'] as const)('%s文本组装只加载相应主模板/九组',async(mode)=>{
     const a=input(mode),before=structuredClone(a),r=await composeTextVariablesPrompt(a);

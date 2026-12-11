@@ -17,12 +17,12 @@ type Delivery = System['shop']['products'][number]['delivery'];
 type SystemRecord = System['records'][number];
 type Shop = ReturnType<typeof useSystemShop>;
 const systemSeals = { faction: '黑', checkin: '签', clown: '丑', red: '颜', doll: '零', custom: '自' } as const;
-const eventTag = { issued: '发布', completed: '完成', failed: '失败', restocked: '进货', redeemed: '兑换', stat: '数值', reward_undelivered: '奖励未发放' };
+const eventTag = { issued: '发布', completed: '完成', failed: '失败', cancelled: '取消', restocked: '进货', redeemed: '兑换', stat: '数值', reward_undelivered: '奖励未发放' };
 const tabs = ['任务', '商城', '记录'] as const;
 type SystemTab = typeof tabs[number];
-const taskStatus = { active: '进行中', completed: '已完成', failed: '已失败' };
+const taskStatus = { active: '进行中', completed: '已完成', failed: '已失败', cancelled: '已取消' };
 const recordSource = { affinity: '好感档位奖励', periodic: '定时发放', decay: '数值衰减', conversion: '积分换算' };
-const recordKind = { issued: '发布任务', completed: '完成任务', failed: '任务失败', restocked: '商城进货', redeemed: '兑换商品', stat: '数值变化', reward_undelivered: '奖励未发放' };
+const recordKind = { issued: '发布任务', completed: '完成任务', failed: '任务失败', cancelled: '已取消', restocked: '商城进货', redeemed: '兑换商品', stat: '数值变化', reward_undelivered: '奖励未发放' };
 
 function remainingTime(deadline: number, clock: string) {
   const minutes = Math.ceil((deadline - Date.parse(clock)) / 60_000);

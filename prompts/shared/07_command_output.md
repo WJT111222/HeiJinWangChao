@@ -12,8 +12,8 @@ set protagonist.emotionText = "平静"
 不输出旧的领域命令JSON对象、commands/rejectedSuggestions/unresolved数组或代码围栏。程序生成稳定commandId、版本、记忆ID及当前回合元数据，AI不填这些程序字段。真实值结构见 TEXT_COMMAND_CATALOG，示例ID必须换成当前实体稳定ID。
 
 - set：标量设置最终值，数组替换为给定数组，目录内对象只合并白名单字段；也可设置列明数组的已有索引。设置目录中的最终字段值，或用稳定路径创建完整记录。不是任意JSON补丁；实体路径的创建值省略id，由路径绑定；opening.initialState.expectedIncomes数组内各收入记录必须带稳定id。已有NPC与组织不能通过再次set整个实体冒充更新。
-- add：明确数值增减使用有限JSON数字，不以字符串/空值强转为0。用于cash/onlineBalance的负整数分消费、已有重要物品quantity的非零整数增减。好感不用add。正数余额不是收入，不能直接set余额；新游戏原有余额仅走下述开局一次性初始化入口。
-- push：向目录内数组追加一个值，不把数组值悄悄展开。支持NPC统一原始记忆/知晓信息、特殊NPC的activeGoals、主角skills、饰品装备ID、内部转账和债务还款。
+- add：明确数值增减使用有限JSON数字，不以字符串/空值强转为0。用于cash/onlineBalance的负整数分消费、已有重要物品quantity的非零整数增减。好感不用add。正add不是收入。开局或普通回合可用set economy.cash/onlineBalance补填null余额（非负整数分），已有金额含0不覆盖。
+- push：向目录内数组追加一个值，不把数组值悄悄展开。支持NPC统一原始记忆/知晓信息、特殊NPC的activeGoals、主角skills、饰品装备ID、内部转账、债务还款及增加。
 - delete：`delete 路径`，无操作数。仅删除目录中可删除的字段或数组元素，同一数组多个索引须从大到小输出；程序依文本顺序执行，不自动重排。支持skills/activeGoals数组元素、装备槽/饰品元素，以及items[id]的彻底消耗移除（原UpdateItem归零及卸装备）。遗失仍用items[id].loss保留遗失状态，不用delete冒充遗失。
 - 输出优先按先set/add、再push、最后delete组织，创建引用对象必须在使用之前。原有系统时钟应用顺序例外由程序处理。不得delete整个NPC、NPC原始记忆、组织、地点或经济账目；目标没有合法领域删除能力时明确写说明，不发明字段或跳过。可选gameState.前缀沿用源语法，根域仍使用本项目目录中的英文名称。
 
@@ -22,13 +22,14 @@ AI根据选定Story理解已发生变化，不替World推演后台任务、事�
 
 
 只处理主角、当场的交易、组织状态、事件、任务与时钟。ENTITY_CANDIDATE 是只读实体候选，引用其中的稳定 ID。
+主角name/gender/background、NPC的background、物品name和车辆model仅在剧情明确发生变化或更正明显错误时修改。车辆型号通过economy.assets[id].details，talentId仍不可写。
 剧情明确改变造型、疤痕、性格或习得能力时，当回合用 protagonist.appearance/personality、npc[id].appearance/temperament/skills 登记，平常起伏不改性格。已登记生日与明确事实冲突时用 protagonist.birthDate 或 npc[id].birthDate 更正 {year?,month,day}，主角须含年份；年龄按游戏时间计算。地点改名、描述变化或重新归属用 set locations[id].state={name?,description?,parentId?}；parentId=null 清除上级，保留原地点 ID。
 已有普通或特殊人物缺少年龄且没有完整出生日期时，在本轮正常演算中参考已选剧情和现有档案。优先取明确周岁或出生日期；没有精确记录时，根据背景、外貌、身份和游戏年代估算本幕结束时的周岁。有依据可用 `set npc[id].age = 30` 补全（替换 ID 和示例数值），程序保留旧生日月日并推算出生年份；原来没有生日时，可另写剧情明确的生日。已知年龄或完整出生日期不重复填写，无法判断时省略。
 开局OPENING_TIME为pending时，根据玩家设定与已选正文确定合法中国标准时间（+08:00）。用两条 set worldClock 分别给出本幕实际起点、终点；同一时刻只需一条。不采用设备日期。旧草稿OPENING_TIME为candidate时，Story结构化endAt是唯一开局时钟候选，程序统一应用一次，不再输出时钟指令。普通回合可用 `set worldClock = "2026-10-18T09:00:00+08:00"` 更新，不能倒退或使用设备日期；没有实际耗时也可保持原值。回顾过去不改写现在，预计到期不代表任务完成。
 实际到账收入必须set economy.incomes[id]完整received记录，借款必须set economy.debts[id]完整债务；转账用push economy.transfers，还款用push economy.debts[id].repayments。均为整数人民币分；未知余额不能当0，不能透支，不能提前使用后面的收入。完整示例见经济组及目录。
-物品新增可选description（描述）、referenceValue（单件非负整数分，未知null/省略）、questItem（任务布尔标记）及itemDetails字符串资料；创建必须明确填写ownerRef，购买在item中同样明确填写ownerRef。缺少归属的更新不执行，也不默认归主角。已有物品用set items[id].description/referenceValue/itemDetails/category/questItem更新对应字段，itemDetails整记录替换且保留有效旧属性，不是自由深层补丁。referenceValue不代表成交、不自动改余额；证件等不可交易物品不虚构市价。类别与适用资料见TEXT_COMMAND_CATALOG.itemDetailsGuide。
+物品新增可选description（描述）、referenceValue（单件非负整数分，未知null/省略）、questItem（任务布尔标记）及itemDetails字符串资料；创建必须明确填写ownerRef，购买在item中同样明确填写ownerRef。缺少归属的更新不执行，也不默认归主角。已有物品用set items[id].name/description/referenceValue/itemDetails/category/questItem更新对应字段，itemDetails整记录替换且保留有效旧属性，不是自由深层补丁。referenceValue不代表成交、不自动改余额；证件等不可交易物品不虚构市价。类别与适用资料见TEXT_COMMAND_CATALOG.itemDetailsGuide。
 物品获得set items[id]；购买set items[id].purchase一次扣款入库；转交set items[id].transfer；遗失set items[id].loss；数量用add items[id].quantity。装备用set protagonist.currentWear完整装备对象。车辆、房产、其他资产的购买分别用set economy.vehicles[id].purchase、economy.properties[id].purchase、economy.otherAssets[id].purchase；原本持有或无偿得到的资产用set economy.vehicles/properties/otherAssets[id]直接登记；车辆房产不重复进重要物品表。
-主角skills允许push单项、set skills[index]及delete skills[index]。特殊NPC的activeGoals同理；普通NPC不能写特殊目标。好感只用set npc[id].affinityChange，不用set/add npc[id].affinity；不把数值当成恋爱或主角已知事实。set protagonist只接受已有UpdateProtagonist白名单字段的局部对象，不覆盖身份/ID或整个存档。
+主角skills允许push单项、set skills[index]及delete skills[index]。特殊NPC的activeGoals同理；普通NPC不能写特殊目标。好感只用set npc[id].affinityChange，不用set/add npc[id].affinity；不把数值当成恋爱或主角已知事实。set protagonist只接受已有UpdateProtagonist白名单字段的局部对象，不覆盖ID、talentId或整个存档。
 Story变量规划中的eventInteraction为程序维护的承接回执，不生成对应文本字段更新，不写entryIntent、protagonistEntry、continuation或protagonistKnowledge路径。acknowledged由程序随合法Story回执应用，仅更新通知收悉状态，不给sceneState或提前结案授权。Variables仅处理本幕实际人物/时间/位置和已有现场sceneState；World读取合并后的回执调整同一事件，不能代主角作决定。
 
 仅新开局例外：SAVE_STATE.openingInitializationPending=true时，Variables根据玩家设定与Story主动推定缺失的基础生活数据，不要求正文写出每个金额或天气。用一条set opening.initialState填写weatherText、environmentText、cash、onlineBalance、expectedIncomes；已明确字段可省略，不能覆盖。expectedIncomes复用收入结构，需稳定id、source、整数分amount、status=expected、account、scheduleText，可选expectedAt不早于候选游戏时间；无receivedAt/sourceTurnId，不增加余额。先初始化，再处理实际交易；不得用虚构收入/借款代替原有资金。普通回合与无标记旧档不允许此命令。
@@ -45,4 +46,4 @@ relations可省略或为空，每项{organizationId,relation,description}，只�
 
 Variables只落实已选定Story中的实际组织变化。文本格式：set organizations[org_id].state = {"operatingStatus":"完成已确认的业务整合","relations":[]}；只包含需要变化的字段，程序注入版本。需要金额时financialBasis与这些字段同置于state值内，由程序拆为命令元数据，不写进组织档案；不推演后台经营结果。
 
-输出前仅在内部核对：时钟来自本轮Story实际经过，不倒退、不凭空跳时；无交易不写经济命令，无实际事件变化不写sceneState，但不省略应记录的人物变化。记忆只用text、knowledgeKind、knowledgeSource、visibility四字段，ID、当前来源回合、时间与人物引用由程序生成。不要输出额外自检报告。
+输出前仅在内部核对：时钟来自本轮Story实际经过，不倒退、不凭空跳时；无经济变化不写经济命令，无实际事件变化不写sceneState，但不省略应记录的人物变化。记忆只用text、knowledgeKind、knowledgeSource、visibility四字段，ID、当前来源回合、时间与人物引用由程序生成。不要输出额外自检报告。

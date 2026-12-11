@@ -289,3 +289,46 @@ describe('系统流规则与正式账本', () => {
     expect(s).toEqual(before);
   });
 });
+
+it.each([normal, checkin])('取消过期的 $kind 任务，保存取消记录且不发奖励或处罚', task => {
+  const state = bound();
+  issue(state, { ...task, reward: { points: 10, deliveries: [{ kind: 'money', amount: 200 }] } });
+  state.worldClock = clock(24);
+  const before = structuredClone(state);
+  run(state, { type: 'ResolveSystemTask', taskId: task.id, outcome: 'cancelled' });
+  expect(state.system.tasks[0]).toEqual({ ...before.system.tasks[0], status: 'cancelled' });
+  expect(state.system.stats).toEqual(before.system.stats);
+  expect(state.economy).toEqual(before.economy);
+  expect(state.items).toEqual(before.items);
+  expect(state.system.records.at(-1)).toMatchObject({ kind: 'cancelled', text: '取消任务：' + task.goal });
+  expect(settleSystemTasks(state, 'next-turn', applySystemDelivery)).toEqual([]);
+  expect(GameStateSchema.parse(JSON.parse(JSON.stringify(state)))).toEqual(state);
+  expect(() => run(state, { type: 'UpdateSystemTask', taskId: task.id, changes: { goal: '终态不能修改' } })).toThrow();
+});
+
+it('进行中的签到任务可以改目标、条件、时段、地点和奖励，保留身份并执行奖励上限', () => {
+  const state = bound('checkin');
+  state.locations.station = { id: 'station', name: '车站' };
+  state.system.rewardCaps = { money: 100, items: 2, assets: 0 };
+  issue(state, checkin);
+  const original = structuredClone(state.system.tasks[0]);
+  const change = (changes: Extract<SystemCommand, { type: 'UpdateSystemTask' }>['changes']) =>
+    run(state, { type: 'UpdateSystemTask', taskId: original.id, changes });
+  for (const changes of [{ locationId: null }, { locationId: 'unknown' }, { startsAt: clock(4) }]) {
+    expect(() => change(changes)).toThrow();
+    expect(state.system.tasks[0]).toEqual(original);
+  }
+  const before = structuredClone(state);
+  change({
+    goal: '改到重庆站签到', condition: '到场登记', deadline: clock(6), startsAt: clock(5), locationId: 'chongqing',
+    reward: { points: 7, deliveries: [{ kind: 'money', amount: 300 }, { kind: 'item', name: '车票', quantity: 5 },
+      { kind: 'asset', assetKind: 'vehicle', name: '汽车' }] },
+  });
+  expect(state.system.tasks[0]).toEqual({
+    ...original, goal: '改到重庆站签到', condition: '到场登记', deadline: clock(6), startsAt: clock(5), locationId: 'chongqing',
+    reward: { points: 7, deliveries: [{ kind: 'money', amount: 100 }, { kind: 'item', name: '车票', quantity: 2 }] },
+  });
+  expect(state.economy).toEqual(before.economy);
+  expect(state.system.stats).toEqual(before.system.stats);
+  expect(state.system.records).toEqual(before.system.records);
+});

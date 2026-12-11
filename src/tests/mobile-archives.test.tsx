@@ -35,7 +35,7 @@ test('手机经济复用已知/未知合计和正式分值；取消收入仍是�
  const state=mobileArchivesState(),before=structuredClone(state),view=playerView(state);
  view.economy={...view.economy,cash:null};
  const html=renderToStaticMarkup(<EconomyPanel view={view} mobile/>),total=amountSummary(ownedAssets(view).map(a=>a.estimatedValue));
- expect(html).toContain('经济分类');expect(html).toContain('未偿本金合计');expect(html.replace(/<[^>]+>/g,'')).toContain(money(total.amount));expect(html).toContain('合计不完整');expect(html).toContain(money(null));expect(html).toContain('已取消');expect(html).not.toContain('他人资产不应显示');expect(state).toEqual(before);
+ expect(html).toContain('经济分类');expect(html).toContain('未偿金额合计');expect(html.replace(/<[^>]+>/g,'')).toContain(money(total.amount));expect(html).toContain('合计不完整');expect(html).toContain(money(null));expect(html).toContain('已取消');expect(html).not.toContain('他人资产不应显示');expect(state).toEqual(before);
 });
 test('物品仍仅属主角；旧物品估值、同组历史及史料不因手机展示改变',()=>{
  const state=mobileArchivesState(),before=structuredClone(state),view=playerView(state);

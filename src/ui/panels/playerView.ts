@@ -1,6 +1,7 @@
 import { hasPhoneContact } from '../../domain/npc/contacts';
 import { personAge } from '../../domain/birthdays';
 import { playerHousehold } from '../../domain/harem/projection';
+import { appliedDebtIncreases } from '../../domain/economy/increases';
 import type { GameState } from '../../domain/state';
 import { initialCompanionProfile, matchesCompanion } from '../../services/local/companionProfile';
 import type { CompanionProfile } from '../../services/local/companionProfile';
@@ -88,7 +89,7 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
     npc, organizations: Object.values(state.organizations), items: Object.values(state.items),
     locations: Object.values(state.locations), events: Object.values(state.events),
     retiredEvents: Object.values(state.retiredEvents),
-    tasks: Object.values(state.tasks), economy: state.economy,
+    tasks: Object.values(state.tasks), economy: state.economy, debtIncreases: appliedDebtIncreases(state.appliedCommands),
     protagonistFaction: state.protagonistFaction,
     protagonist: state.protagonist,
     timeline: [...state.timeline].sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt)),

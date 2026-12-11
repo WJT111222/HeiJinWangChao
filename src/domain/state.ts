@@ -190,7 +190,6 @@ export const GameStateSchema = z.strictObject(SaveShape).superRefine((s, ctx) =>
   }
   for (const debt of Object.values(s.economy.debts)) {
     for (const id of debt.collateralAssetIds) check(assets.some((a) => a.id === id), '抵押资产不存在');
-    if (debt.principal !== null && debt.outstanding !== null) check(debt.outstanding <= debt.principal, '未偿本金超过本金');
     if (debt.status === 'repaid') check(debt.outstanding === 0, '已还清债务余额必须为零');
   }
   for (const income of Object.values(s.economy.incomes)) if (income.status === 'received') {

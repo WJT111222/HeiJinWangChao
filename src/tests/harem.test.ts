@@ -1,3 +1,4 @@
+import { GameStateSchema } from '../domain/state';
 import { householdFixture } from './fixtures/harem';
 import { activeMembers } from '../domain/harem/schema';
 import { householdContext } from '../domain/harem/projection';
@@ -171,7 +172,17 @@ describe('成员、家庭和权限边界', () => {
     ).toThrow();
     const ended = apply(advanced, [preg('ended'), reg, familyChild('twin2', 'a', 'step')]);
     expect(ended.harem?.children.map((c) => c.kinship)).toEqual(['biological', 'step']);
-    expect(() => apply(ended, [reg])).toThrow();
+    const original = ended.harem!.children[0];
+    const corrected = apply(ended, [{ ...reg, value: { ...reg.value, kinship: 'adoptive' } }]);
+    expect(corrected.harem?.children).toEqual([
+      { ...original, kinship: 'adoptive', corrections: [{
+        at: ended.worldClock, turnId: 'turn-' + ended.revision, reason: reg.reason, visibility: reg.value.visibility,
+      }] },
+      ended.harem?.children[1],
+    ]);
+    const duplicates = structuredClone(corrected);
+    duplicates.harem!.children.push(original);
+    expect(GameStateSchema.safeParse(duplicates).success).toBe(false);
     expect(ended.npc.twin1).not.toHaveProperty('privateProfile');
   });
   it('版本冲突、重复 ID、异内容重放拒绝，完全重复的回合幂等', () => {

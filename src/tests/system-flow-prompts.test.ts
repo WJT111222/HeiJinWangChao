@@ -101,6 +101,12 @@ describe('系统块的阶段权限、原文与预算隔离', () => {
     expect(blocked).toMatchObject({ canIssue: false, needsStock: false });
     expect(blocked.commands).toHaveLength(1);
     expect(blocked.commands[0]).toContain('set system.resolveTask');
+    expect(blocked.commands[0]).toContain('"cancelled"');
+    system.tasks.push({ id: 'active', kind: 'normal', status: 'active', goal: '交货', condition: '签收',
+      issuedAt: input.state.worldClock, deadline: input.state.worldClock, reward: { points: 0, deliveries: [] } });
+    const active = parseBlock({ content: systemFlowBlock(input, '') });
+    expect(active.commands).toEqual(expect.arrayContaining([expect.stringContaining('set system.updateTask')]));
+    expect(active.delivery).toBeDefined();
     input.state.worldClock = new Date(Date.parse(input.state.worldClock) + 24 * 3_600_000).toISOString();
     expect(parseBlock({ content: systemFlowBlock(input, '') })).toMatchObject({ canIssue: true, needsStock: true });
   });

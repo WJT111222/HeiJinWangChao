@@ -28,7 +28,7 @@ function candidate(draft: TurnDraft, result: NonNullable<TurnDraft['variables']>
     storyRevision: draft.storyRevision, candidateRevision: 1, requestRevision: draft.stageRequestRevisions.variables, validation: 'validated', result,
   } });
 }
-it('四种系统操作只在已绑定的现场注册；实际编译与执行逐条隔离越权、无效调整及重复制发', async () => {
+it('系统操作只在已绑定的现场注册；实际编译与执行逐条隔离越权、无效调整及重复制发', async () => {
   const state = bound(), draft = story(state);
   for (const phase of ['entities', 'scene', 'offscreen'] as const) {
     const catalog = commandsForPhase(phase, 'opening', false, true);
@@ -201,4 +201,23 @@ it.each(['money', 'item'] as const)('候选就绪后兑换 %s 不阻断同批普
     for (const [id, item] of Object.entries(predicted.items)) expect(actual.items[id]).toEqual(item);
     for (const [id, income] of Object.entries(predicted.economy.incomes)) expect(actual.economy.incomes[id]).toEqual(income);
   } finally { repository.close(); }
+});
+
+it('已绑定存档从现场文本修改和取消任务，跨过截止时间仍按取消结算', async () => {
+  const state = bound(), draft = story(state);
+  state.system.tasks.push({ ...task, status: 'active', issuedAt: gameTime });
+  const text = '<thinking>核对任务情况。</thinking>' + wrap(set('worldClock', at(16)),
+    set('system.updateTask', { taskId: task.id, changes: { goal: '核对新签收单' } }),
+    set('system.resolveTask', { taskId: task.id, outcome: 'cancelled' }));
+  const result = await parsePartialVariables(text, state, draft);
+  expect(result.settlement).toBeUndefined();
+  expect(result.commands.map(command => command.type)).toEqual(['SetWorldClock', 'UpdateSystemTask', 'ResolveSystemTask']);
+  const selected = candidate(draft, result);
+  const projected = projectTurn(state, selected);
+  expect(projected.system?.tasks).toEqual([{ ...task, status: 'cancelled', goal: '核对新签收单', issuedAt: gameTime }]);
+  expect(projected.system?.records.map(record => record.kind)).toEqual(['cancelled']);
+  expect(projected.system?.stats).toEqual(state.system.stats);
+  expect(projected.economy).toEqual(state.economy);
+  expect(projected.items).toEqual(state.items);
+  expect(state.system.tasks[0].status).toBe('active');
 });

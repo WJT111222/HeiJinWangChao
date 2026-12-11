@@ -218,7 +218,7 @@ UpdateNpc新增phoneContact/usualLocations、特殊人物detailedBackground/habi
 
 **手机消息**：人物阶段的 `RecordPhoneMessage` 从 `push npc[id].phoneMessages` 编译，保留正文消息或通话原话；场外阶段的 `SchedulePhoneMessage` 按稳定消息 ID 排期，正式回合结算时投递到期来信。
 
-**后宫家庭事务**：Variables 的正式文本路径是 `set harem.changes = [...]`，编译为 `ApplyHaremChanges`。子女建档与家庭关系共用结算，现役正宫在整组变更后验证。World 不能写 `ApplyHaremChanges`；它只读家庭事实，并可用 `ApplyHaremBackground`（changes 仅含 plan、pair、overview）推进离场成员的计划、离场成员之间的关系和家庭总体局势，不碰在场成员和本回合 Variables 已写的同一项。地位、加入退出、妊娠、子女与亲子知情只属于 Variables。
+**后宫家庭事务**：人物与实体阶段的正式文本路径是 `set harem.changes = [...]`，编译为 `ApplyHaremChanges`。子女建档与家庭关系共用结算，现役正宫在整组变更后验证。World 不能写 `ApplyHaremChanges`；它只读家庭事实，并可用 `ApplyHaremBackground`（changes 仅含 plan、pair、overview）推进离场成员的计划、离场成员之间的关系和家庭总体局势，不碰在场成员和本回合 Variables 已写的同一项。地位、加入退出、妊娠、子女与亲子知情只属于人物与实体。child 按 childNpcId 登记或更正 parentNpcId、kinship、bornAt、visibility，保留首次登记来源并追加更正来源。removeChild 用 childNpcId 和 reason 移除错误记录。
 
 普通回合的场外与网络阶段可通过 `worldCommands` 提交零到五条 `SeedTopic`，参考 `TIME_WINDOW` 的游戏时间跨度决定数量。每条提供公开标题、概要、是否与主角有关、过期时间和可选来源事件 ID。热榜只展示关联现存主事件的有效公开种子。场外阶段根据剧情判断信息是否已经公开；主角私下获知的详情不能据此登榜。同一主事件只展示最新公开种子的标题与概要。开局和回顾往事不加载此命令。帖子、评论与楼中楼在玩家打开话题时按需展开，或由玩家手动刷新另生成一批，两者均存入本机缓存。
 
@@ -230,12 +230,16 @@ UpdateNpc新增phoneContact/usualLocations、特殊人物detailedBackground/habi
 | --- | --- |
 | `set economy.assets[id].disposition` | 编译为 `DisposeAsset`，值为 `{action,reason,to?,income?}`。适用房产、车辆和其他资产，按原 ID 查找主角拥有的资产。action 为 sold、transferred、lost 或 destroyed，拆除按 destroyed 记。转让必须给 `to={kind,id}`，出售可给明确买家，两者的接收人均限已存在的 NPC 或组织。实际收到售价时可用 `income={id,source,amount,account,receivedAt}` 随处置一次结算。程序沿用原收入入账及时间规则，其他处置无收入字段。原 ID、抵押关联及处置经过可追查，失去持有状态的资产退出持有清单。 |
 | `set economy.assets[id].reacquisition` | 编译为 `ReacquireAsset`，依据处置历史，沿用原资产 ID 并恢复主角所有权。已售或转让资产可用 `{action:"purchased",from,account,price,reason,statusText}` 买回，按原购入规则扣款一次。返还用 `{action:"returned",from,reason,statusText}`。买回和返还的 from 均须匹配当前持有的 NPC 或组织，档案无所有者时用 null。找回用 `{action:"found",reason,statusText}`，适用已遗失资产。返还和找回均无交易，原取得、抵押和处置历史保留。 |
-| `set economy.assets[id].details` | 编译为 `UpdateAssetDetails`，值为 `{kind,changes}`。所有类型可改 name，房产可改 ownershipText，车辆可改 plate 和 locationId（null 为清除），其他资产可改 category 和 details。实际字段详见目录。 |
+| `set economy.assets[id].details` | 编译为 `UpdateAssetDetails`，值为 `{kind,changes}`。所有类型可改 name，房产可改 ownershipText，车辆可改 model、plate 和 locationId（后两项可用 null 清除），其他资产可改 category 和 details。实际字段详见目录。 |
 | `set economy.properties[id].valuation`、`set economy.vehicles[id].valuation`、`set economy.otherAssets[id].valuation` | 将 `{estimatedValue,statusText}` 编译为 UpdateAssetValuation，更新主角已有资产的整数分估值和说明。经营收益留在说明，实际到账走原收入命令。 |
 | `set economy.incomes[id].expected` | 编译为 `SetExpectedIncome`，用 `{source,amount,account,scheduleText,expectedAt?}` 登记或修改预期收入，结构沿用开局 expectedIncomes，由程序管理 ID 和状态。将值设为 null 终止计划并保留记录。实际收款用新的到账记录 ID，计划本身不入账。 |
-| `set economy.debts[id].terms` | 编译为 `UpdateDebtTerms`，只更新既有 active 或 disputed 债务的 creditor、dueAt（可用 null 清除）、repaymentTerms、collateralAssetIds、mortgagePropertyIds、autoPaymentAuthorized 或 status。collateralAssetIds 可含普通房产抵押。明确设置 mortgagePropertyIds 时，以该列表同步属于此债务的双向房贷链接，所列房产必须在更新后的抵押清单中。换挂时，active 或 disputed 的旧房贷须先解除房产链接，repaid 或 cancelled 的旧房贷及其抵押历史保留。省略 mortgagePropertyIds 时仅移除不再抵押的房产链接。可记录 active、disputed、cancelled，保留原本金、未偿历史和来源。借款、实际偿还和还清沿用原结算权限。 |
+| `set economy.cash`、`set economy.onlineBalance` | `EstablishBalance` 用非负整数分补填仍为 null 的账户，在开局、普通回合和旧档都可用。已知金额（含零）走交易命令。 |
+| `push economy.debts[id].increases` | `IncreaseDebt` 接收 `{amount,kind,reason,account?}`。利息、罚息和其他增加只加未偿金额。追加借款同时增加本金，指定账户时同时入账。未偿金额可高于本金。 |
+| `set economy.debts[id].terms` | 编译为 `UpdateDebtTerms`，只更新既有 active 或 disputed 债务的 creditor、dueAt（可用 null 清除）、repaymentTerms、collateralAssetIds、mortgagePropertyIds、autoPaymentAuthorized 或 status。collateralAssetIds 可含普通房产抵押。明确设置 mortgagePropertyIds 时，以该列表同步属于此债务的双向房贷链接，所列房产必须在更新后的抵押清单中。换挂时，active 或 disputed 的旧房贷须先解除房产链接，repaid 或 cancelled 的旧房贷及其抵押历史保留。省略 mortgagePropertyIds 时仅移除不再抵押的房产链接。可记录 active、disputed、cancelled；principal 和 outstanding 仅在对应金额为 null 时各补填一次，保留原历史和来源。借款、实际偿还和还清沿用原结算权限。 |
 
-这些命令用于本轮剧情明确成立的变化，沿用现有正式结算和撤回流程。
+仅在剧情明确发生变化或更正明显错误时修改。主角与现场还可通过 `set protagonist.name/gender/background`、`set npc[id].background`、`set items[id].name` 更正资料，保留原 ID；talentId 保持原权限。普通与特殊 NPC 的基础背景共用 UpdateNpcProfile，详细背景仍由 UpdateNpc 处理。
+
+已绑定系统的主角与现场可用 `set system.updateTask = {taskId,changes:{goal?,condition?,deadline?,startsAt?,locationId?,reward?}}` 修改进行中的任务。签到仍须有效时段和地点，奖励由程序按 rewardCaps 上限处理。用 `set system.resolveTask = {taskId,outcome:"cancelled"}` 可取消进行中的普通或签到任务，无期限限制，不发奖励或扣分。
 
 ### 生日、外貌和地点
 

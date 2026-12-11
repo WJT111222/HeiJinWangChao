@@ -100,7 +100,8 @@ export function detachNpcReferences(state: GameState, id: string, draft?: TurnDr
     record(row, row.visibility);
   }
   for (const child of children) {
-    record(child, child.visibility);
+    record(child, child.corrections ? 'internal' : child.visibility);
+    for (const correction of child.corrections ?? []) record(correction, child.visibility === 'internal' ? 'internal' : correction.visibility);
     if (child.disclosure) record(child.disclosure, child.visibility);
   }
   const oldSummaries = state.memories.npcSummaries[id] ?? [];

@@ -61,13 +61,15 @@ export function householdIssue(h: Harem, people: Record<string, NPC>, clock: str
   }
   const children = new Map<string, string>();
   for (const c of h.children) {
+    const currentSource = c.corrections?.at(-1) ?? c;
     if (
       children.has(c.childNpcId) ||
       c.childNpcId === c.parentNpcId ||
       !Object.hasOwn(people, c.childNpcId) ||
       !Object.hasOwn(h.members, c.parentNpcId) ||
       Date.parse(c.at) > now ||
-      (c.turnId !== pendingClockTurn && c.bornAt && Date.parse(c.bornAt) > Date.parse(c.at))
+      Date.parse(currentSource.at) > now ||
+      (currentSource.turnId !== pendingClockTurn && c.bornAt && Date.parse(c.bornAt) > Date.parse(currentSource.at))
     )
       return '子嗣必须是已出生、无重复且引用有效的独立人物';
     const person = people[c.childNpcId];

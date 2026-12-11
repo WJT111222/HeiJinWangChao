@@ -34,7 +34,7 @@ export function effectiveSystemSceneDraft(state: GameState, draft: TurnDraft): T
       }
       if (!availableIds.has(command.task.id)) rejectedIds.add(command.task.id);
       reason = 'system_task_deadline';
-    } else if (command.type === 'ResolveSystemTask' && rejectedIds.has(command.taskId) && !availableIds.has(command.taskId)) {
+    } else if ((command.type === 'ResolveSystemTask' || command.type === 'UpdateSystemTask') && rejectedIds.has(command.taskId) && !availableIds.has(command.taskId)) {
       reason = 'dependency';
     } else if (command.type === 'RestockSystemShop' && manualStock) {
       reason = 'manual_restock';

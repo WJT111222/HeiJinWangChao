@@ -1,6 +1,8 @@
 import type { GameState } from '../../domain/state';
 import { fingerprint } from '../../domain/commands';
 import { npcKnowledgeKind } from '../../domain/memories/schema';
+import { appliedDebtIncreases } from '../../domain/economy/increases';
+import { accountLabels, debtIncreaseLabels } from '../panels/economyView';
 import { playerView,money,dateTime } from '../panels/playerView';
 import { protagonistInventory,itemDescription } from '../panels/inventory';
 import { eventArchive,eventStatusLabels } from '../panels/eventArchive';
@@ -120,8 +122,12 @@ export function diffTurn(before:GameState,after:GameState):ChangeGroup[]{
  update(time,'environment','环境',text(before.environmentText),text(after.environmentText),profile);
  for(const [key,label] of [['cash','现金'],['onlineBalance','线上资金']] as const){const a=before.economy[key],b=after.economy[key];if(a===b)continue;
   const delta=a!==null&&b!==null?BigInt(b)-BigInt(a):undefined;
-  me.push({key,subject:label,value:delta===undefined?'变更':`${delta>0n?'+':''}${money(delta)}`,detail:`${money(a)} → ${money(b)}`,tone:delta===undefined?'mod':delta>0n?'up':'down',target:{panel:'经济与资产'}});
+  me.push({key,subject:label,value:a===null&&b!==null?'确定余额':delta===undefined?'变更':`${delta>0n?'+':''}${money(delta)}`,detail:`${money(a)} → ${money(b)}`,tone:delta===undefined?'mod':delta>0n?'up':'down',target:{panel:'经济与资产'}});
  }
+ const receipts=added(before.appliedCommands,after.appliedCommands,receipt=>JSON.stringify([receipt.turnId,receipt.commandId]));
+ for(const entry of appliedDebtIncreases(receipts))me.push({key:`debt:${entry.turnId}:${entry.commandId}`,
+  subject:after.economy.debts[entry.debtId]?.creditor??'债务',field:debtIncreaseLabels[entry.kind],value:`+${money(entry.amount)}`,
+  detail:entry.reason+(entry.account?` · 到账 ${accountLabels[entry.account]}`:''),tone:'up',target:{panel:'经济与资产'}});
  for(const [key,label] of [['healthText','身体'],['emotionText','情绪'],['publicStatus','社会状态'],['legalStatus','法律状态']] as const)update(me,key,label,text(before.protagonist[key]),text(after.protagonist[key]),profile);
  const wearNames=(state:GameState,key:keyof GameState['protagonist']['currentWear'])=>{
   const value=state.protagonist.currentWear[key],ids=Array.isArray(value)?value:value?[value]:[];

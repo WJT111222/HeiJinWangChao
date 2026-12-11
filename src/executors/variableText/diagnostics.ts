@@ -19,7 +19,7 @@ export interface ExecutionDiagnostic {
 }
 
 const allowedPaths = new Set([
-  'system.proposeTask', 'system.resolveTask', 'system.adjustStat', 'system.restockShop',
+  'system.proposeTask', 'system.resolveTask', 'system.updateTask', 'system.adjustStat', 'system.restockShop',
   'harem.changes', 'opening.initialState', 'weatherText', 'environmentText',
   'protagonist', 'worldClock', 'protagonist.healthText', 'protagonist.emotionText',
   'protagonist.locationId', 'protagonist.profession', 'protagonist.professionDescription', 'protagonist.professionLongTermImpact', 'protagonist.publicStatus',

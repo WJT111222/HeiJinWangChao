@@ -54,7 +54,7 @@ export function describeDomainUpdate(
     // A referenced location in another command is not that command's subject.
     if (key === 'locationId' && !Object.hasOwn(row, field) && command !== 'UpdateLocation') continue;
     record = object(row[field]);
-    target = updateTarget(state, command === 'ProposeSystemTask' || command === 'ResolveSystemTask' ? 'system' : kind, row[key] ?? record.id);
+    target = updateTarget(state, command === 'ProposeSystemTask' || command === 'ResolveSystemTask' || command === 'UpdateSystemTask' ? 'system' : kind, row[key] ?? record.id);
     const name = record.name ?? record.title ?? record.goal;
     if (!target.name && kind !== 'npc' && kind !== 'event' && typeof name === 'string') target.name = name.slice(0, 80);
     if (kind === 'event' && record.visibility === 'hidden') target.internal = true;
@@ -64,7 +64,7 @@ export function describeDomainUpdate(
     if (command === 'UpdateProtagonist' || command === 'SetEquipment') target = updateTarget(state, 'protagonist');
     else if (command === 'SetWorldClock' || command === 'SetSceneDescription' || command === 'InitializeOpeningState') target = { kind: 'scene' };
     else if (/System/.test(command)) target = { kind: 'system' };
-    else if (/Funds/.test(command)) target = { kind: 'economy' };
+    else if (command === 'EstablishBalance' || /Funds/.test(command)) target = { kind: 'economy' };
     else if (/Moment|Topic|Phone/.test(command)) target = { kind: 'phone' };
   }
   const workId = target?.id;

@@ -48,8 +48,9 @@ test('大量物品和经济列表每页最多20，不排序或重写原集合',(
  const html=renderToStaticMarkup(<EconomyPanel view={view}/>);expect(html.match(/data-debt-id=/g)).toHaveLength(20);expect(html).toContain('每页 20 条');expect(state).toEqual(before);
 });
 
-test('原Schema仍拒绝超本金；仅独立UI投影防御显示，不能写成正式存档',()=>{
+test('未偿金额超过本金仍可入档，面板保留实际金额和进度条上限',()=>{
  const state=archiveAssetsState();state.economy.debts.loan.principal=100;state.economy.debts.loan.outstanding=150;
- expect(GameStateSchema.safeParse(state).success).toBe(false);
- const html=renderToStaticMarkup(<EconomyPanel view={playerView(state)}/>);expect(html).toContain('aria-valuenow="100"');expect(html).toContain('未偿本金超过本金');expect(html).not.toContain('NaN');expect(html).not.toContain('Infinity');
+ const saved = GameStateSchema.parse(JSON.parse(JSON.stringify(state)));
+ expect(saved.economy.debts.loan).toMatchObject({ principal: 100, outstanding: 150 });
+ const html=renderToStaticMarkup(<EconomyPanel view={playerView(saved)}/>);expect(html).toContain('aria-valuenow="100"');expect(html).toContain('未偿金额超过本金');expect(html).not.toContain('NaN');expect(html).not.toContain('Infinity');
 });

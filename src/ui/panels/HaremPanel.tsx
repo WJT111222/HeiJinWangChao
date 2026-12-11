@@ -48,8 +48,11 @@ export function HaremPanel({ view, management }: { view: PlayerView; management?
     }))),
     ...Object.values(h?.members ?? {}).flatMap((m) => m.pregnancy && m.pregnancy.status !== 'unknown'
       ? [{ key: `${m.id}:pregnancy`, id: m.id, at: m.pregnancy.at, index: 0, text: pregnancyLabels[m.pregnancy.status], reason: m.pregnancy.reason }] : []),
-    ...children.map((c) => ({ key: `${c.childNpcId}:child`, id: c.parentNpcId, at: c.at, index: 0,
-      text: `${kinships[c.kinship]}子女 ${name(c.childNpcId)} 登记`, reason: c.reason })),
+    ...children.flatMap((c) => [{ key: `${c.childNpcId}:child`, id: c.corrections ? c.childNpcId : c.parentNpcId, at: c.at, index: 0,
+      text: c.corrections ? `子女 ${name(c.childNpcId)} 登记` : `${kinships[c.kinship]}子女 ${name(c.childNpcId)} 登记`,
+      reason: c.corrections ? '' : c.reason },
+    ...(c.corrections ?? []).map((source, index) => ({ key: `${c.childNpcId}:correction:${index}`, id: c.childNpcId,
+      at: source.at, index: index + 1, text: `更正子女 ${name(c.childNpcId)} 的登记`, reason: source.reason }))]),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.index - a.index).slice(0, 8);
 
   function link(id: string, className = '') {

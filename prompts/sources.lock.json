@@ -286,6 +286,11 @@
       "npcAgeRecords": {
         "notes": "明确 NPC 建档及现场演算的年龄和生日规则，保留原来源和历次适配记录。",
         "sha256": "838ad5c248eff8a909fde70fb4d2b31bcf4999b4ea924118c7dbca4dcd0daf7d"
+      },
+      "storyVariableWrites": {
+        "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
+        "notes": "说明按人物 ID 更正和移除子女条目。",
+        "sha256": "278afec503fc84a65a01810b9774f556af0a49bc7966f8cc969eb9c42195a6e9"
       }
     },
     "variableGroups/npc_ordinary/update.md": {
@@ -354,6 +359,11 @@
       "npcAgeRecords": {
         "notes": "明确 NPC 建档及现场演算的年龄和生日规则，保留原来源和历次适配记录。",
         "sha256": "dfcd2fb2451ab6428030c098bc0843bcf5d6486193a487680269609621e0b30a"
+      },
+      "storyVariableWrites": {
+        "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
+        "notes": "说明按人物 ID 更正和移除子女条目。",
+        "sha256": "4e0151ba8217a4c8541bad013c3dc9842aadeb220f7f3f0deacd2f67100337e0"
       }
     },
     "variableGroups/npc_ordinary/offscreen.md": {
@@ -815,6 +825,11 @@
       "npcAgeRecords": {
         "notes": "明确 NPC 建档及现场演算的年龄和生日规则，保留原来源和历次适配记录。",
         "sha256": "f39d9eca93f29a82ec72a1db643a050f79b36884380860312060d66d5586fa67"
+      },
+      "storyVariableWrites": {
+        "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
+        "notes": "补齐主角、人物背景、物品名称、车辆型号和未定余额入口。",
+        "sha256": "6285b9e6c646dd7419671861fa8b179061cd056c28cd385d1f5bf515502de0eb"
       }
     },
     "shared/08_world_output.md": {
@@ -1319,6 +1334,11 @@
         "baseCommit": "580b982930cff833ff27976b363e319427c32554",
         "notes": "PR #323 复审增补原资产按稳定 ID 恢复持有，以及普通抵押与双向房贷链接调整的使用说明。保留此前来源、历史和交易权限。",
         "sha256": "0973df095f12daf3ddee1aa32153a0098ef016d5d45c79858cf2dfdae9290054"
+      },
+      "storyVariableWrites": {
+        "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
+        "notes": "说明债务补填、利息、罚息和追加借款。",
+        "sha256": "6ede2acf9e7fce956831684f3f1393316032a5a11bcb5c5575d5951c6e02b323"
       }
     },
     "variableGroups/economy/update.md": {
@@ -1354,6 +1374,11 @@
         "baseCommit": "580b982930cff833ff27976b363e319427c32554",
         "notes": "PR #323 复审增补原资产按稳定 ID 恢复持有，以及普通抵押与双向房贷链接调整的使用说明。保留此前来源、历史和交易权限。",
         "sha256": "30b622db4edf48fffb0f16f5dd52d723f38a673b73d9ea1a970747bfd0bbccae"
+      },
+      "storyVariableWrites": {
+        "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
+        "notes": "说明债务补填、利息、罚息和追加借款。",
+        "sha256": "7c9f3a0b38f5f74f70dfa24986815237348f62b7bed305451fe67ffc6f564344"
       }
     },
     "variableGroups/economy/offscreen.md": {
@@ -1866,6 +1891,11 @@
       "npcAgeRecords": {
         "notes": "明确 NPC 建档及现场演算的年龄和生日规则，保留原来源和历次适配记录。",
         "sha256": "fb43ea7a4cfe0ca5d448eaf45ff56452d22ee70603e80ca55e5994e80a39d1da"
+      },
+      "storyVariableWrites": {
+        "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
+        "notes": "记录 V1.4.1 新增和扩展的变量写入契约。",
+        "sha256": "8f03f102abb8197faa64d5444aef6eabcb6034283ef3240cd71354d1e2e7edd5"
       }
     },
     "docs/ASSEMBLY.md": {
@@ -2330,7 +2360,12 @@
       "origin": "project",
       "sourcePath": "prompts/system_flow/scene.md",
       "sourceSha256": "6cb23f9a899355b03e69156374c27fbfd722b5ac0ed204489cedc98f1dddaa42",
-      "treatment": "verbatim"
+      "treatment": "project-authored",
+      "storyVariableWrites": {
+        "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
+        "notes": "补充进行中系统任务修改及取消规则。",
+        "sha256": "0dcbeef8998348043f3abb1a6dd350388c5e2e08c5ba2aaf60d15e01df7ac1a8"
+      }
     },
     "system_flow/shop_refresh.md": {
       "origin": "project",

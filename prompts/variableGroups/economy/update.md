@@ -7,7 +7,8 @@
 set economy.incomes[wage-plan].expected = {"source":"工资","amount":500000,"account":"onlineBalance","scheduleText":"每月十五日"}
 </命令>
 
-实际到账的新借款用 set economy.debts[id]={account,debt}，active 且本金等于未偿本金。push economy.debts[id].repayments 扣款减本金，还清变 repaid。set economy.debts[id].terms 更新已确立的债务条款、扣款授权或状态，保留借款历史且不产生交易。collateralAssetIds 可含普通房产抵押；确认房贷用 mortgagePropertyIds 指定抵押清单内的房产，原房贷为 active 或 disputed 时，改挂须先解除原链接。
+实际到账的新借款用 set economy.debts[id]={account,debt}，active 且本金等于未偿金额。push economy.debts[id].repayments 扣款并减少未偿金额，还清变 repaid。set economy.debts[id].terms 更新已确立的债务条款、扣款授权或状态，保留借款历史且不产生交易。collateralAssetIds 可含普通房产抵押；确认房贷用 mortgagePropertyIds 指定抵押清单内的房产，原房贷为 active 或 disputed 时，改挂须先解除原链接。
+本金和未偿金额为null时可在.terms一次补填。新增利息、罚息、追加借款或其他金额用push economy.debts[id].increases={amount,kind,reason,account?}，kind为interest/penalty/additional/other。利息罚息只加未偿金额，可超过本金；追加还增加本金；实际到账才填account。仅在剧情明确发生变化或更正明显错误时修改。
 
 本轮实际购入用 set economy.properties[id].purchase、economy.vehicles[id].purchase 或 economy.otherAssets[id].purchase 一次扣款登记。房产须引用真实地点，按揭先登记实际借款再按总价购房，房贷和房产互链。原有、开店、继承、受赠、奖励或玩家明确要求登记时，用对应资产表 set [id] 直接登记，填写主角 ownerRef，不动余额。同一份资产沿用原 ID，店铺经营权或设备可归其他资产。房产、车辆不再进重要物品表，商号也作为企业时双方说明对应关系，价值只计一次。
 

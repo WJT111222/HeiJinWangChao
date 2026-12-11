@@ -6,6 +6,7 @@ set opening.initialState = {"cash":30000,"expectedIncomes":[]}
 按本局事实替换示例。先初始化，再按候选时钟与实际交易顺序执行。负 add 为消费，正 add 不是收入。实际到账用 set economy.incomes[新ID] 写 received，账户互转用 push economy.transfers。
 
 本幕已成立的收入安排用 set economy.incomes[id].expected 登记、调整，终止设 null。借款仅限实际到账，用 set economy.debts[id]，偿还用 push economy.debts[id].repayments。用 .terms 更新已确立的条款，不产生交易。collateralAssetIds 列全部抵押，明确房贷用 mortgagePropertyIds 指定其中的房产；改挂前先解除 active 或 disputed 的原链接。
+本金和未偿金额为null时可在.terms一次补填。新增利息、罚息、追加借款或其他金额用push economy.debts[id].increases={amount,kind,reason,account?}，kind为interest/penalty/additional/other。利息罚息只加未偿金额，可超过本金；追加还增加本金；实际到账才填account。仅在剧情明确发生变化或更正明显错误时修改。
 
 确有付款用对应资产表 set [id].purchase 一次扣款登记。房产引用真实地点，按揭先登记借款再按总价购房。玩家明确要求登记或已确立原有、开店、继承、受赠、获奖取得，用对应表 set [id]、写主角 ownerRef，不动余额。房产车辆不再写重要物品，经营组织和店铺互相注明，价值计一次。
 
