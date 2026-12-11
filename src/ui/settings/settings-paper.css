@@ -222,6 +222,8 @@
 .app-shell .settings-layout .appearance-options>label.appearance-option strong{font-size:.95rem;color:var(--text)}
 .app-shell .settings-layout .appearance-options>label.appearance-option small{font-size:.8rem;color:var(--muted)}
 .app-shell .settings-layout .appearance-options>label.appearance-option:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+.app-shell .settings-layout .appearance-options>label.toggle{justify-content:space-between;min-height:3.4rem;padding:.75rem .9rem;border:1px solid var(--line-2);border-radius:8px;background:var(--card);color:var(--text)}
+.app-shell .settings-mobile-paper .appearance-options .toggle input:checked{background:var(--pos)}
 /* 正文篇幅：低 / 中 / 高 / 自定义四枚档位卡，下方是始终可见的两个数字（档位只是一键填好它们）。 */
 .app-shell .settings-layout .settings-fields>.length-field{grid-column:1/-1;display:grid;grid-template-columns:minmax(9rem,40%) minmax(0,1fr);gap:1.2rem;align-items:start;padding:.85rem 0;border-bottom:1px dashed var(--hair,#2a26221a)}
 .app-shell .settings-layout .length-field-title{padding-top:.55rem;color:var(--text,var(--text))}

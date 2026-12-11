@@ -9,7 +9,7 @@ import { MemorySummarySettings } from './MemorySummarySettings';
 import type { CompanionProfile } from '../../services/local/companionProfile';
 import { VariableManager } from './VariableManager';
 import type { SaveRepository, VariableSnapshot } from '../../services/storage/saveRepository';
-import { Fragment, lazy, Suspense, useCallback, useSyncExternalStore, useEffect, useLayoutEffect, useRef, useState, cloneElement, isValidElement } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useSyncExternalStore, useEffect, useId, useLayoutEffect, useRef, useState, cloneElement, isValidElement } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { settingsGroups, draftGroup, type PageInfo, type SettingsPage } from './settingsPages';
 import { NetworkSettings } from './NetworkSettings';
@@ -37,6 +37,11 @@ const WorldbookLibraryPanel = lazy(() =>
 
 const chimes = [['background', '切到别处时', '默认。切到其他标签页或窗口时才提醒，看着游戏时不打扰'], ['always', '总是', '每次生成完成都提醒'], ['off', '关闭', '不播放提示音']] as const;
 const appearances = [['night', '夜间', '黑金配色，适合夜里或暗处'], ['day', '日间', '浅色纸页，适合白天或光线充足时'], ['system', '跟随系统', '随设备的深浅色自动切换']] as const;
+const displayEffects = [
+  ['weatherEffects', '天气动效', '显示雨、雪、雾，天色随天气变化。'],
+  ['timeEffects', '时间动效', '天色、日月星辰和窗灯随游戏时间变化。'],
+] as const;
+
 function literarySettingsActive() {
   try { return Boolean(captureStoryPreset()); } catch { return false; }
 }
@@ -74,6 +79,7 @@ export function SettingsPanel({
   onSave: (settings: Settings, base?: Settings) => Settings | void;
 }) {
   const desktop=useDesktopFeedback();
+  const displayEffectsId = useId();
   const aiWorkspace = useAiSettingsDraft();
   const [channelName, setChannelName] = useState('');
   const [orderDirty, setOrderDirty] = useState(false);
@@ -171,16 +177,16 @@ export function SettingsPanel({
       setNotice('提示音设置保存失败，请检查浏览器存储权限后重试。');
     }
   }
-  function chooseAppearance(appearance: Settings['display']['appearance']) {
-    const next = { ...settings, display: { ...settings.display, appearance } };
+  function chooseDisplay<K extends keyof Settings['display']>(key: K, value: Settings['display'][K]) {
+    const next = { ...settings, display: { ...settings.display, [key]: value } };
     try {
       const saved = onSave(next, settings) ?? next;
-      setEditing({ ...editing, display: saved.display });
+      setEditing(current => ({ ...current, display: saved.display }));
       setNoticeLevel('ok');
-      setNotice('外观已切换。');
+      setNotice(key === 'appearance' ? '外观已切换。' : '动效设置已保存。');
     } catch {
       setNoticeLevel('err');
-      setNotice('外观保存失败，请检查浏览器存储权限后重试。');
+      setNotice(key === 'appearance' ? '外观保存失败，请检查浏览器存储权限后重试。' : '动效设置保存失败，请检查浏览器存储权限后重试。');
     }
   }
   // 手动改数字：两个数都写定（老设置没有上限时，先把当前推出的上限固定下来，不随最低字数漂移）。
@@ -361,12 +367,21 @@ export function SettingsPanel({
             <div className="appearance-options" role="radiogroup" aria-label="外观">
               {appearances.map(([value, label, hint]) => (
                 <label className="appearance-option" key={value} data-checked={settings.display.appearance === value || undefined}>
-                  <input type="radio" name="appearance" value={value} checked={settings.display.appearance === value} onChange={() => chooseAppearance(value)} />
+                  <input type="radio" name="appearance" value={value} checked={settings.display.appearance === value} onChange={() => chooseDisplay('appearance', value)} />
                   <span><strong>{label}</strong><small>{hint}</small></span>
                 </label>
               ))}
             </div>
-            <p className="muted">切换后立即生效，并自动保存在本机。当前先覆盖游戏主界面，其余弹出面板会陆续适配。</p>
+            <div className="appearance-options" role="group" aria-label="环境动效">
+              {displayEffects.map(([key, label, hint]) => (
+                <label className="toggle" key={key}>
+                  <span>{label}<small id={`${displayEffectsId}-${key}`}>{hint}</small></span>
+                  <input type="checkbox" aria-label={label} aria-describedby={`${displayEffectsId}-${key}`}
+                    checked={settings.display[key]} onChange={event => chooseDisplay(key, event.target.checked)} />
+                </label>
+              ))}
+            </div>
+            <p className="muted">配色和动效设置立即生效，并自动保存在本机。</p>
             <h3 className="settings-subheading">生成完成提示音</h3>
             <div className="appearance-options" role="radiogroup" aria-label="生成完成提示音">
               {chimes.map(([value, label, hint]) => (
