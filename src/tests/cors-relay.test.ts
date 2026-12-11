@@ -58,6 +58,15 @@ it.each([
   ['http://[::1]:18080/v1', 'loopback'],
   ['http://198.51.100.22:3100/v1', undefined],
 ] as const)('HTTP 渠道 %s 的模型分页和生成发向浏览器直连地址', async (baseUrl, addressSpace) => {
+  if (addressSpace === 'loopback') {
+    vi.stubGlobal('Request', class extends Request {
+      readonly targetAddressSpace?: string;
+      constructor(url: string, init?: RequestInit & { targetAddressSpace?: string }) {
+        super(url, init);
+        this.targetAddressSpace = init?.targetAddressSpace;
+      }
+    });
+  }
   const route = snapshot('story', { baseUrl, generationRoute: addressSpace === 'loopback' ? undefined : 'relay' });
   const send = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ data: [{ id: 'a' }], next_cursor: 'next' }))
@@ -73,6 +82,29 @@ it.each([
     if (addressSpace) expect(init).toHaveProperty('targetAddressSpace', addressSpace);
     else expect(init).not.toHaveProperty('targetAddressSpace');
   }
+});
+it.each(['rejects', 'ignores'] as const)('浏览器 %s loopback 地址空间提示时，模型列表及生成仍直接发送', async behavior => {
+  if (behavior === 'rejects') {
+    vi.stubGlobal('Request', class extends Request {
+      constructor(url: RequestInfo | URL, init?: RequestInit & { targetAddressSpace?: string }) {
+        if (init?.targetAddressSpace === 'loopback') throw new TypeError('Invalid IPAddressSpace');
+        super(url, init);
+      }
+    });
+  }
+  const baseUrl = 'http://127.0.0.1:18080';
+  const route = snapshot('story', { baseUrl });
+  const send = vi.fn<typeof fetch>(async (url, init) => {
+    const request = new Request(url, init);
+    return request.method === 'GET' ? Response.json({ data: [{ id: 'local-mock' }] }) : reply();
+  });
+  const client = new AiClient(send);
+  expect(await client.listModels(route)).toEqual(['local-mock']);
+  expect((await client.generate(route, messages)).text).toBe('OK');
+  expect(send.mock.calls.map(([url, init]) => [url, init?.method ?? 'GET'])).toEqual([
+    [baseUrl + '/models', 'GET'], [baseUrl + '/chat/completions', 'POST'],
+  ]);
+  for (const [, init] of send.mock.calls) expect(init).not.toHaveProperty('targetAddressSpace');
 });
 it.each([
   ['http://192.168.10.4:18080/v1', '请确认已在浏览器中允许访问本地网络，并且对方服务允许跨域。'],
