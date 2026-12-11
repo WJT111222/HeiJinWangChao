@@ -13,6 +13,8 @@
 - 桌面城市贴图完整显示在正文阅读栏，底边贴住输入区上沿，城市地标不再被输入区和行动选项遮挡。手机保留天空和天气。 [#377](https://github.com/WJT111222/HeiJinWangChao/pull/377) · [#380](https://github.com/WJT111222/HeiJinWangChao/pull/380)
 - 天色按游戏时间逐分钟过渡，桌面的日月随时间升降。晴、雨、雪、雾有各自的视觉效果，整句天气里最早出现的关键字同时决定效果和天气印章。 [#380](https://github.com/WJT111222/HeiJinWangChao/pull/380)
 - 「设置 → 外观与提示音」新增天气动效和时间动效开关。系统开启「减少动态效果」时，雨雪、窗灯与天色过渡会停下。 [#380](https://github.com/WJT111222/HeiJinWangChao/pull/380)
+- 文学预设新增「创世回廊 · v0.86-2」及专属编辑器，可调整正文条目、采样、文本槽和工具反截断。 [#378](https://github.com/WJT111222/HeiJinWangChao/pull/378)
+- 正式生成前先探测渠道能否直连，跨域受阻时首笔生成直接改走本站中转，手动直连优先。 [#370](https://github.com/WJT111222/HeiJinWangChao/pull/370)
 - 游戏内公告见 [V1.4.0 公告](announcements/current.json)，上一版见 [V1.3.0 公告归档](announcements/history/1.3.0.json)。
 
 ## 1.3.0
