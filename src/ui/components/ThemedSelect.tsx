@@ -20,6 +20,7 @@ export function ThemedSelect({ label, value, options, onChange, disabled = false
   const filtered = options.filter((item) => item.label.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   const selected = options.find((item) => item.value === value);
   const expanded = open && !disabled;
+  const paperPalette = expanded && Boolean(button.current?.closest('[data-tone]')?.matches('[data-tone=paper][data-paper-palette]'));
   function close(returnFocus = false) { setOpen(false); if (returnFocus) button.current?.focus(); }
   function show() {
     if (disabled) return;
@@ -53,7 +54,7 @@ export function ThemedSelect({ label, value, options, onChange, disabled = false
     if (expanded) document.getElementById(`${id}-option-${active}`)?.scrollIntoView({ block: 'nearest' });
   }, [active, expanded, id]);
   function choose(index: number) { const option = filtered[index]; if (option) { onChange(option.value); close(true); } }
-  const content=<div ref={popup} className="select-popup" style={desktop?position:undefined} tabIndex={-1}
+  const content=<div ref={popup} className="select-popup" data-tone={paperPalette ? "paper" : undefined} data-paper-palette={paperPalette || undefined} style={desktop?position:undefined} tabIndex={-1}
       onKeyDown={(event) => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
         else if (event.key === 'Tab') {if(desktop)close(true);}
@@ -82,7 +83,7 @@ export function ThemedSelect({ label, value, options, onChange, disabled = false
       onClick={() => expanded ? close() : show()} onKeyDown={(event) => {
         if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) { event.preventDefault(); if (!expanded) show(); }
       }}><span>{selected?.label ?? (value || '请选择')}</span><span aria-hidden="true">⌄</span></button>
-    {expanded && createPortal(desktop?content:<Dialog tone="paper" title={label} seal="选" eyebrow={`SELECT · ${label}`} className="feedback-paper" mobileVariant="select" onClose={()=>close(true)} returnFocus={()=>button.current}>{content}</Dialog>, button.current?.closest('dialog') ?? (desktop?document.body:button.current?.closest('.app-shell')??document.body))}
+    {expanded && createPortal(desktop?content:<Dialog paperPalette={paperPalette} tone="paper" title={label} seal="选" eyebrow={`SELECT · ${label}`} className="feedback-paper" mobileVariant="select" onClose={()=>close(true)} returnFocus={()=>button.current}>{content}</Dialog>, button.current?.closest('dialog') ?? (desktop?document.body:button.current?.closest('.app-shell')??document.body))}
   </div>;
 }
 

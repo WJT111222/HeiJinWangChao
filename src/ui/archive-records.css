@@ -42,7 +42,7 @@
 .app-shell-game .city-night .archive .slot.wide{grid-column:1/-1}
 
 /* ---- 势力组织 ---- */
-.app-shell-game .city-night .archive{--k-gang:#A3412E;--k-government:#2D5E7D;--k-civil:#2F7A58;--k-business:#8E6C25}
+.app-shell-game .city-night .archive{--k-gang:var(--neg);--k-government:var(--info);--k-civil:var(--pos);--k-business:var(--gold)}
 .app-shell-game .city-night .archive .org-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.15rem .6rem;width:100%;text-align:left;border:0;border-radius:6px;padding:.8rem .7rem .8rem .95rem;position:relative;border-bottom:1px solid var(--hair)}
 .app-shell-game .city-night .archive .org-row::before{content:'';position:absolute;left:0;top:.75rem;bottom:.75rem;width:3px;border-radius:2px;background:var(--k);opacity:.75}
 .app-shell-game .city-night .archive .org-row:hover:not(:disabled){background:#2a262208}

@@ -33,7 +33,7 @@ function ArchiveReader({ title, seal, subtitle, children, onClose, returnFocus, 
         (latest.current.returnFocus?.() ?? opener)?.focus({preventScroll:true});
     };
   },[]);
-  return <section className={`archive${className ? ` ${className}` : ''}`} data-tone="ink" role="dialog" aria-modal="false" aria-labelledby={id} tabIndex={-1} ref={root}>
+  return <section className={`archive${className ? ` ${className}` : ''}`} data-tone="paper" data-paper-palette="" role="dialog" aria-modal="false" aria-labelledby={id} tabIndex={-1} ref={root}>
     <ArchiveHeader title={title} seal={seal} subtitle={subtitle} eyebrow={eyebrow} index={index} total={total} titleId={id} onClose={onClose}/><div className="ar-body">{children}</div>
   </section>;
 }

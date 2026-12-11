@@ -53,7 +53,7 @@ export function InventoryPanel({ view, desktop = false, initialId, onSelect, onO
         {desktop ? <div className="inv-frame"><ItemIcon group={itemCategoryGroup[selected.category]} /></div> : <ItemIcon group={itemCategoryGroup[selected.category]} />}
         <div><span className="tag">{categoryLabels[selected.category]}</span>
           <h3 ref={detailTitle} tabIndex={-1}>{selected.name}</h3>
-          <div className="inventory-badges">{equipped.has(selected.id) && <span className={desktop ? 'b-eq' : undefined}>已装备</span>}{selected.questItem && <span className={desktop ? 'b-quest' : undefined}>任务物品</span>}</div>
+          <div className="inventory-badges">{equipped.has(selected.id) && <span className="b-eq">已装备</span>}{selected.questItem && <span className="b-quest">任务物品</span>}</div>
         </div>
       </div>
       <ImageEntry kind="item" id={selected.id}/>
@@ -93,7 +93,7 @@ export function InventoryPanel({ view, desktop = false, initialId, onSelect, onO
             ref={node => { if (node) buttons.current.set(item.id, node); else buttons.current.delete(item.id); }}>
             <span className="cat">{categoryLabels[item.category]}</span><ItemIcon group={itemCategoryGroup[item.category]} />
             <strong>{item.name}</strong>{desktop && <span className="inventory-condition">{item.conditionText || '未记录'}</span>}<span className="inventory-quantity">×{item.quantity}</span>
-            <span className="inventory-badges">{equipped.has(item.id) && <span className={desktop ? 'b-eq' : undefined}>已装备</span>}{item.questItem && <span className={desktop ? 'b-quest' : undefined}>任务</span>}</span>
+            <span className="inventory-badges">{equipped.has(item.id) && <span className="b-eq">已装备</span>}{item.questItem && <span className="b-quest">任务</span>}</span>
           </button>
           {removal && <ListRemovalButton controls={removal} kind="item" id={item.id} name={item.name}
             protection={equipped.has(item.id) ? equippedRemovalMessage : undefined} />}
@@ -101,6 +101,6 @@ export function InventoryPanel({ view, desktop = false, initialId, onSelect, onO
       </ul> : <Empty>{desktop && needle ? '暂无符合条件的物品。' : filter === 'all' ? '背包里暂时没有物品。' : '此分类暂无物品。'}</Empty>}
       {desktop && last>0 && <nav className="memory-pagination" aria-label="物品分页"><button disabled={!current} onClick={()=>setPage(current-1)}>上一页物品</button><span>{current+1}/{last+1}</span><button disabled={current===last} onClick={()=>setPage(current+1)}>下一页物品</button></nav>}
     </section>
-    {desktop ? detail : selected&&<Dialog title={selected.name} seal="物" eyebrow="ITEM · 物证" mobileVariant="sheet" className="mobile-archive mobile-archive-sub" onClose={()=>setSelectedId(undefined)} returnFocus={()=>buttons.current.get(selected.id)??null}>{detail}</Dialog>}
+    {desktop ? detail : selected&&<Dialog title={selected.name} seal="物" eyebrow="ITEM · 物证" tone="paper" paperPalette mobileVariant="sheet" className="mobile-archive mobile-archive-sub" onClose={()=>setSelectedId(undefined)} returnFocus={()=>buttons.current.get(selected.id)??null}>{detail}</Dialog>}
   </div>;
 }

@@ -79,7 +79,7 @@
 .app-shell-game .city-night .archive .hp-bar .f-label{min-width:13rem}
 .app-shell-game .city-night .archive .history-legend{display:grid;grid-template-columns:1fr 7.5rem 1fr;align-items:center;margin:.4rem 0 .2rem;font-size:.74rem;letter-spacing:.22em}
 .app-shell-game .city-night .archive .history-legend span:first-child{text-align:right;color:var(--info)}
-.app-shell-game .city-night .archive .history-legend span:last-child{color:#A3412E}
+.app-shell-game .city-night .archive .history-legend span:last-child{color:var(--neg)}
 .app-shell-game .city-night .archive .history-legend i{justify-self:center;font-style:normal;font-family:var(--font-mono);font-size:.62rem;color:var(--dim);letter-spacing:.2em}
 .app-shell-game .city-night .archive .history-axis{list-style:none;margin:0;padding:.6rem 0;position:relative}
 .app-shell-game .city-night .archive .history-axis::before{content:'';position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:linear-gradient(180deg,transparent,var(--line-2) 4%,var(--line-2) 96%,transparent)}
@@ -95,7 +95,7 @@
 .app-shell-game .city-night .archive .history-node:hover:not(:disabled){border-color:var(--gold-lo);transform:translateY(-1px);box-shadow:0 8px 16px -12px #0006}
 .app-shell-game .city-night .archive .history-node .tag{font-size:.62rem;border-radius:3px;padding:.02rem .45rem}
 .app-shell-game .city-night .archive .history-world .history-node .tag{color:var(--info);border-color:color-mix(in srgb,var(--info) 40%,transparent)}
-.app-shell-game .city-night .archive .history-protagonist .history-node .tag{color:#A3412E;border-color:#A3412E66}
+.app-shell-game .city-night .archive .history-protagonist .history-node .tag{color:var(--neg);border-color:color-mix(in srgb,var(--neg) 40%,transparent)}
 .app-shell-game .city-night .archive .history-node h3{font-size:1rem;letter-spacing:.06em;color:var(--head);margin:.4rem 0 .25rem}
 .app-shell-game .city-night .archive .history-node p{font-size:.8rem;color:var(--muted);line-height:1.7;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .app-shell-game .city-night .archive .history-group-pages{display:flex;align-items:center;gap:.5rem;font-size:.72rem;color:var(--dim)}

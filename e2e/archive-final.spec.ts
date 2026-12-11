@@ -45,10 +45,10 @@ test('地图正式层级、当前位置、四入口同步与五尺寸，NPC/事�
  await expect(map).not.toContainText('移动到');await expect(map).not.toContainText('自动寻路');
  for(const size of desktop?sizes:[{width:390,height:844}]){await page.setViewportSize(size);await fit(page);await page.screenshot({animations:'disabled',path:`docs/desktop-archive-final/screenshots/map-${desktop?size.width:'mobile'}.png`});}
  if(desktop){
-  // The hierarchy diagram keeps its paper surface inside the ink-coloured map archive.
+  // The hierarchy diagram shares the archive's paper text tokens.
   const mapPaper = map.getByRole('region', { name: '地点层级示意' });
-  await expect(mapPaper.locator('.cm-hd h4')).toHaveCSS('color', 'rgb(48, 42, 35)');
-  await expect(mapPaper.locator('.legend')).toHaveCSS('color', 'rgb(99, 88, 71)');
+  await expect(mapPaper.locator('.cm-hd h4')).toHaveCSS('color', 'rgb(31, 27, 23)');
+  await expect(mapPaper.locator('.legend')).toHaveCSS('color', 'rgb(102, 92, 78)');
 
   await expect(page.locator('.story-column')).toHaveAttribute('inert');await map.press('1');await map.press('Control+Enter');await map.press('Meta+Enter');
   const tree=map.getByRole('region',{name:'地点层级',exact:true});await expect(tree.locator('[data-location-id="map-cafe"]')).toHaveAttribute('aria-pressed','true');await tree.getByRole('button',{name:'收起阅览街',exact:true}).click();await expect(tree.locator('[data-location-id="map-cafe"]')).toHaveCount(0);await tree.getByRole('button',{name:'展开阅览街',exact:true}).click();

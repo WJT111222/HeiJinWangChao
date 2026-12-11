@@ -151,6 +151,8 @@ export function HaremPanel({ view, management }: { view: PlayerView; management?
       {person && (
         <Dialog
           title="NPC 人物档案"
+          tone="paper"
+          paperPalette
           className="npc-dialog household-profile"
           mobileVariant="sheet"
           sheetFull

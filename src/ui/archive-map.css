@@ -15,20 +15,13 @@
 .app-shell-game .city-night .archive .mt-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .app-shell-game .city-night .archive .mt-lv0>.mt-row .mt-name{font-family:var(--font-title);font-size:1rem;letter-spacing:.2em;color:var(--head)}
 .app-shell-game .city-night .archive .mt-n{font-family:var(--font-mono);font-size:.62rem;color:var(--dim)}
-.app-shell-game .city-night .archive .here{flex:none;display:inline-grid;place-items:center;width:1.15rem;height:1.15rem;border-radius:50%;font-family:var(--font-title);font-size:.58rem;color:#F6F0E2;background:#A3412E;box-shadow:0 0 0 2px var(--sheet),0 0 0 3px #A3412E66}
+.app-shell-game .city-night .archive .here{flex:none;display:inline-grid;place-items:center;width:1.15rem;height:1.15rem;border-radius:50%;font-family:var(--font-title);font-size:.58rem;color:var(--on-gold);background:var(--seal);box-shadow:0 0 0 2px var(--sheet),0 0 0 3px color-mix(in srgb,var(--seal) 40%,transparent)}
 .app-shell-game .city-night .archive .mp-main{min-height:0;padding:1.2rem 0 2rem 1.4rem}
 .app-shell-game .city-night .archive .city-map{position:relative;border:1px solid var(--line-2);border-radius:10px;overflow:hidden;
-  background:linear-gradient(#2a26220a 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,#2a26220a 1px,transparent 1px) 0 0/28px 28px,#EEE7D6}
-/* The diagram itself is pale map paper inside the dark archive. Its printed labels
-   and pins use ink independently of the surrounding directory and place details. */
-.app-shell-game .city-night .archive[data-tone=ink] .city-map {
-  --head:#302a23; --text:#302a23; --muted:#534b40; --dim:#635847;
-  --gold:#75551f; --gold-lo:#a18a60; --line:#c8bcaa; --line-2:#ab9c85;
-  --sheet:#eee7d6; color:var(--text);
-}
+  background:linear-gradient(#2a26220a 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,#2a26220a 1px,transparent 1px) 0 0/28px 28px,var(--card)}
 .app-shell-game .city-night .archive .city-map .cm-hd{position:relative;z-index:2;display:flex;align-items:center;gap:.8rem;padding:.75rem 1rem;border-bottom:1px solid var(--line)}
 .app-shell-game .city-night .archive .city-map .cm-hd h4{margin:0;font-family:var(--font-title);font-size:1.15rem;letter-spacing:.35em;color:var(--head)}
-.app-shell-game .city-night .archive .city-map .cm-hd .en{font-family:var(--font-mono);font-size:.6rem;letter-spacing:.24em;color:color-mix(in srgb,var(--tint) 45%,#1a2a28)}
+.app-shell-game .city-night .archive .city-map .cm-hd .en{font-family:var(--font-mono);font-size:.6rem;letter-spacing:.24em;color:var(--muted)}
 .app-shell-game .city-night .archive .city-map .cm-hd .legend{margin-left:auto;display:flex;gap:.9rem;font-size:.68rem;color:var(--dim)}
 .app-shell-game .city-night .archive .city-map .cm-hd .legend span{display:inline-flex;align-items:center;gap:.3rem}
 .app-shell-game .city-night .archive .city-map .river{position:absolute;inset:3rem 0 0 0;z-index:0;pointer-events:none}
@@ -61,7 +54,7 @@
 .app-shell-game .city-night .archive .pc-title{display:flex;align-items:center;gap:.9rem;margin:.45rem 0 .2rem}
 .app-shell-game .city-night .archive .pc-title h3{font-size:1.75rem;letter-spacing:.12em;color:var(--head)}
 .app-shell-game .city-night .archive .pc-title .lv{font-size:.68rem;padding:.06rem .5rem;border-radius:3px;border:1px solid var(--line-2);color:var(--muted)}
-.app-shell-game .city-night .archive .pc-here{display:inline-flex;align-items:center;gap:.4rem;font-size:.74rem;color:#A3412E;padding:.1rem .6rem .1rem .2rem;border-radius:999px;background:#A3412E12;border:1px solid #A3412E44}
+.app-shell-game .city-night .archive .pc-here{display:inline-flex;align-items:center;gap:.4rem;font-size:.74rem;color:var(--neg);padding:.1rem .6rem .1rem .2rem;border-radius:999px;background:color-mix(in srgb,var(--neg) 5%,var(--card));border:1px solid color-mix(in srgb,var(--neg) 27%,transparent)}
 .app-shell-game .city-night .archive .pc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1rem}
 .app-shell-game .city-night .archive .pc-grid .sec{margin-bottom:0}
 .app-shell-game .city-night .archive .kids{display:flex;flex-wrap:wrap;gap:.45rem}

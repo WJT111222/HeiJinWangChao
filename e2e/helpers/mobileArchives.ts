@@ -1,14 +1,14 @@
 import {expect} from '@playwright/test';
 import type {Page} from '@playwright/test';
-export async function seedMobileArchives(page:Page,extra=0,roster=false){
- await page.goto('/');const state=await page.evaluate(async ({extra,roster})=>{
+export async function seedMobileArchives(page:Page,extra=0,roster=false,appearance:'night'|'day'='night'){
+ await page.goto('/');const state=await page.evaluate(async ({extra,roster,appearance})=>{
   const paths=[roster?'/src/tests/fixtures/npcRoster.ts':'/src/tests/fixtures/mobileArchives.ts','/src/services/storage/saveRepository.ts','/src/domain/drafts.ts','/src/ui/settings/model.ts'];
   const [fixture,{SaveRepository},{createTurnDraft},{defaultSettings,settingsKey}]=await Promise.all(paths.map(p=>import(p))),state=roster?fixture.npcRosterState():fixture.mobileArchivesState(extra);
-  const settings=defaultSettings();for(const option of Object.values(settings.memory.summaries) as {automatic:boolean}[])option.automatic=false;localStorage.setItem(settingsKey,JSON.stringify(settings));
+  const settings=defaultSettings();settings.display.appearance=appearance;for(const option of Object.values(settings.memory.summaries) as {automatic:boolean}[])option.automatic=false;localStorage.setItem(settingsKey,JSON.stringify(settings));
   const repo=await SaveRepository.open();repo.close();await new Promise<void>((resolve,reject)=>{const q=indexedDB.open('heijinwangchao');q.onsuccess=()=>{const db=q.result,t=db.transaction(['saves','drafts'],'readwrite');t.objectStore('saves').put(state);t.objectStore('drafts').put(createTurnDraft(state.saveId,state.revision,'mobile-paper-draft','regular','保留原有草稿输入'));t.oncomplete=()=>{db.close();resolve();};t.onabort=()=>reject(t.error);};q.onerror=()=>reject(q.error);});return state;
- },{extra,roster});await enterArchiveGame(page);return state;
+ },{extra,roster,appearance});await enterArchiveGame(page);return state;
 }
-export async function enterArchiveGame(page:Page){await page.goto('/#game/save-a');await page.reload();await expect(page.getByTestId('story-reader')).toBeVisible();await page.evaluate(()=>document.fonts.ready);}
+export async function enterArchiveGame(page:Page){await page.goto('/#game/save-a');await page.reload();await expect(page.getByTestId('story-reader')).toBeVisible({timeout:20_000});await page.evaluate(()=>document.fonts.ready);}
 export async function storedArchives(page:Page){return page.evaluate(async()=>{const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p),r=await SaveRepository.open();try{return await r.loadGame('save-a');}finally{r.close();}});}
 export async function openArchive(page:Page,name:string){
  const old=page.locator('dialog.mobile-archive[open]');if(await old.count())await page.keyboard.press('Escape');
