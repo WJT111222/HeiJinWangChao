@@ -40,7 +40,7 @@ export function ListRemovalDialog({ removal }: { removal: ReturnType<typeof useL
   const { target, opener, basis } = selection;
   const location = target.kind === 'location' ? basis.state.locations[target.id] : undefined;
   const children = location ? Object.values(basis.state.locations).filter(place => place.parentId === location.id) : [];
-  return <Dialog title={`删除「${target.name}」？`} small feedback="warn" seal="删" mobileVariant="confirm"
+  return <Dialog paperPalette tone="paper" title={`删除「${target.name}」？`} small feedback="warn" seal="删" mobileVariant="confirm"
     closeDisabled={pending} onClose={cancel} returnFocus={() => opener.isConnected ? opener : null}>
     <p>{confirmations[target.kind]}</p>
     {!!children.length && <>

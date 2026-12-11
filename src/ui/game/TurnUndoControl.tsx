@@ -73,7 +73,7 @@ export function TurnUndoControl({ repository, state, draft, busy, input, onInput
   return <>
     <button aria-label={compact?`撤回${status?.available?`（${status.available}）`:""}`:undefined} disabled={busy || saving || !status?.available} title={status?.available ? `可连续撤回 ${status.available} 回合` : reason}
       onClick={() => {setChatChoice('discard'); setConfirm(true);}}>{compact?<span aria-hidden="true">撤</span>:<>撤回{status?.available ? `（${status.available}）` : ''}</>}</button>
-    {confirm && <Dialog title="撤回上一回合" small mobileVariant="confirm" footer={<button disabled={saving} onClick={()=>setConfirm(false)}>保留当前回合</button>} feedback="warn" seal="撤" onClose={() => { if (!saving) setConfirm(false); }}>
+    {confirm && <Dialog paperPalette tone="paper" title="撤回上一回合" small mobileVariant="confirm" footer={<button disabled={saving} onClick={()=>setConfirm(false)}>保留当前回合</button>} feedback="warn" seal="撤" onClose={() => { if (!saving) setConfirm(false); }}>
       {desktop ? <><p>恢复到第 {state.turnNumber - 1} 回合结束，回填原行动。</p><ul className="dialog-consequences"><li>已撤回的剧情无法重做；此操作不调用 AI。</li>
         {draft && !awaitingPlayerAction(state, draft) && <li>当前未结算草稿会被丢弃。</li>}
         {storyPartialVisible(draft) && <li>这会连上一回合一起撤回。如果只是不想要那段没写完的正文，请用阅读区的「放弃这段」。</li>}

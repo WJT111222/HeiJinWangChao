@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/test';
+import { settingsTextContrast } from './helpers/settingsContrast';
 import { addChannel, aiPage, aiTab, backToList, openAiSettings, saveAi } from './helpers/aiSettings';
 
 // iOS 26 Safari 的悬浮工具栏约 80px 会盖住贴底抽屉的底部；键盘收起后视口偏移还可能把抽屉往下推。
@@ -69,16 +70,13 @@ test('手机选择抽屉：选项多时可以用手指滑到底并选中最后�
   // 高亮项：浅色底、深色字（不再是深色块）。
   const active = picker.locator('[role=option].option-active').first();
   await expect(active).toBeVisible();
-  const colors = await active.evaluate((el) => {
-    const lum = (value: string) => { const [r, g, b] = value.match(/[\d.]+/g)!.map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
-    const style = getComputedStyle(el), sheet = getComputedStyle(el.closest('dialog')!);
-    const [r, g, b, a = 1] = style.backgroundColor.match(/[\d.]+/g)!.map(Number);
-    const [sr, sg, sb] = sheet.backgroundColor.match(/[\d.]+/g)!.map(Number);
-    const mixed = `rgb(${r * a + sr * (1 - a)},${g * a + sg * (1 - a)},${b * a + sb * (1 - a)})`;
-    return { background: lum(mixed), text: lum(style.color) };
-  });
-  expect(colors.background).toBeGreaterThan(0.7);
-  expect(colors.text).toBeLessThan(0.3);
+  const styles = await settingsTextContrast(picker);
+  const selected = styles.rows.find(row => row.text === ids[0]);
+  expect(selected).toBeDefined();
+  const brightness = ([r, g, b]: number[]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  expect(brightness(selected!.background)).toBeGreaterThan(0.7);
+  expect(brightness(selected!.foreground)).toBeLessThan(0.3);
+  expect(selected!.ratio).toBeGreaterThanOrEqual(4.5);
 
   // 用真实触摸手势往上划，直到最后一项进入可见区域。
   const cdp = await page.context().newCDPSession(page);

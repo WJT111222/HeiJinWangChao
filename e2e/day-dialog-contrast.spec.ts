@@ -84,43 +84,43 @@ test('日间工作流关键文字至少4.5:1，夜间恢复且原回调保持有
   }
 });
 
-test('日间首页公告和免责声明保持旧有配色，游戏内保留纸面', async ({ page }, info) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.route('https://**/*', route => route.abort());
-  await page.route('**/api/announcement', route => route.fulfill({ status: 503 }));
-  await seedDayReading(page, 'shanghai', 'day');
-  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'day');
+for (const appearance of ['day', 'night'] as const) {
+  test(`统一纸面 ${appearance}：设置、首页和游戏内的公告与免责声明`, async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('https://**/*', route => route.abort());
+    await page.route('**/api/announcement', route => route.fulfill({ status: 503 }));
+    await seedDayReading(page, 'shanghai', appearance);
+    await expect(page.locator('html')).toHaveAttribute('data-appearance', appearance);
 
-  const notices = [
-    { button: '王朝公告', close: '关闭王朝公告', title: /正式更新/u },
-    { button: '游玩须知与免责声明', close: '关闭免责声明', title: /游玩须知与免责声明/u },
-  ];
-  const settings = await openPaperSettings(page);
-  for (const item of notices) {
-    await settings.getByRole('group', { name: '游玩信息' }).getByRole('button', { name: item.button, exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: item.title });
-    await expect(dialog).toHaveCSS('background-color', 'rgb(228, 220, 202)');
-    await expect(dialog.locator('.notice-content')).toHaveCSS('color', 'rgb(43, 39, 35)');
-    await dialog.getByRole('button', { name: item.close, exact: true }).click();
-    await expect(settings).toBeVisible();
-  }
-
-  await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'day');
-  for (const item of notices) {
-    await page.getByRole('group', { name: '游玩信息' }).getByRole('button', { name: item.button, exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: item.title });
-    if (info.project.name === 'mobile') {
-      await expect(dialog.locator('.notice-content')).toHaveCSS('color', 'rgb(236, 231, 218)');
-      await expect(dialog.locator('.notice-footer')).toHaveCSS('background-color', 'rgba(13, 16, 15, 0.95)');
-    } else {
-      await expect(dialog).toHaveCSS('background-color', 'rgb(19, 22, 20)');
-      const title = await dialog.getByRole('heading', { level: 2 }).textContent();
-      const heading = await measure(dialog.locator('.modal-heading'), title!);
-      const footer = await measure(dialog.locator('.notice-footer'), '今日不再弹出');
-      expect(heading.ratio).toBeGreaterThanOrEqual(4.5);
-      expect(footer.ratio).toBeGreaterThanOrEqual(4.5);
+    const paperColor = appearance === 'day' ? 'rgb(224, 208, 174)' : 'rgb(228, 220, 202)';
+    const notices = [
+      { button: '王朝公告', close: '关闭王朝公告', title: /正式更新/u },
+      { button: '游玩须知与免责声明', close: '关闭免责声明', title: /游玩须知与免责声明/u },
+    ];
+    async function checkNotices(host: Locator, source: string) {
+      for (const item of notices) {
+        const trigger = host.getByRole('group', { name: '游玩信息' }).getByRole('button', { name: item.button, exact: true });
+        await trigger.click();
+        const dialog = page.getByRole('dialog', { name: item.title });
+        await expect(dialog).toHaveCSS('background-color', paperColor);
+        await expect(dialog.locator('.notice-content')).toHaveCSS('color', 'rgb(43, 39, 35)');
+        const title = await dialog.getByRole('heading', { level: 2 }).innerText();
+        const heading = await measure(dialog.locator('.modal-heading'), title);
+        const footer = await measure(dialog.locator('.notice-footer'), '今日不再弹出');
+        expect(heading.ratio).toBeGreaterThanOrEqual(4.5);
+        expect(footer.ratio).toBeGreaterThanOrEqual(4.5);
+        await evidence(page, info, `${source}-${item.close}`, { heading, footer });
+        await dialog.getByRole('button', { name: item.close, exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(trigger).toBeFocused();
+      }
     }
-    await dialog.getByRole('button', { name: item.close, exact: true }).click();
-  }
-});
+
+    const settings = await openPaperSettings(page);
+    await expect(settings).toHaveCSS('background-color', paperColor);
+    await checkNotices(settings, 'game');
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-appearance', appearance);
+    await checkNotices(page.locator('.app-shell-home'), 'home');
+  });
+}

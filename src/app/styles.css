@@ -769,17 +769,6 @@ fieldset label {
   width: min(740px, 94vw);
   max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
-/* PR 3 迁移时删除。桌面首页公告和免责声明的页眉、页脚仍使用旧夜色。 */
-@media (min-width: 901px) {
-  :root[data-appearance=day] .app-shell:not(.app-shell-game) > .notice-modal {
-    --panel: #131614;
-    --text: #E8E4D8;
-    --gold: #C9A961;
-    --line: #2C322D;
-    --line-selected: #75623A;
-    --hover: #202720;
-  }
-}
 .notice-modal[open] { display: flex; flex-direction: column; }
 .notice-modal .modal-heading { flex-shrink: 0; padding: 1.25rem 1.5rem; }
 .notice-modal .modal-heading h2 { font-size: clamp(1rem, 3.4vw, 1.4rem); }

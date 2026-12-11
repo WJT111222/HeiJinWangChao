@@ -97,7 +97,7 @@ export function ErrorFeedbackDialog({ entries, onClose }: { entries: readonly Ru
   const makeReport = useMemo(() => prepareErrorPayload(entries, records, { content, reasoning, samples }), [entries, records, content, reasoning, samples]);
   const report = makeReport(note);
   const reportJson = JSON.stringify(report, null, 2);
-  return <Dialog tone="paper" title="上报错误" small seal="报" eyebrow="ANONYMOUS FEEDBACK" mobileVariant="sheet" sheetFull fitVisualViewport
+  return <Dialog paperPalette tone="paper" title="上报错误" small seal="报" eyebrow="ANONYMOUS FEEDBACK" mobileVariant="sheet" sheetFull fitVisualViewport
     className="feedback-report-dialog" closeLabel="关闭错误上报" closeDisabled={submit.sending} onClose={() => !submit.sending && onClose()}>
     <form className="feedback-form" onSubmit={event => void submit.send(event, report)}>
       <p>提交时将自动附带当前保留的错误日志。</p>

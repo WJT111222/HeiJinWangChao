@@ -26,7 +26,7 @@ export function PlayerInstructionsEditor({ value, onSave, onClose }: {
     <button type="button" onClick={onClose}>取消</button>
     <button type="button" className="primary" onClick={save}>保存</button>
   </div>;
-  return <Dialog title="玩家长期指令" seal="令" eyebrow="WRITING" closeLabel="关闭玩家长期指令"
+  return <Dialog paperPalette tone="paper" title="玩家长期指令" seal="令" eyebrow="WRITING" closeLabel="关闭玩家长期指令"
     mobileVariant="sheet" fitVisualViewport className="player-instructions-dialog" onClose={onClose}
     footer={desktop ? undefined : actions}>
     <p id={hint}>自定义 AI 在原生正文生成中持续遵循的要求。所有存档共享，保存后在下一次原生正文生成时生效。文学预设不受此设置影响。</p>

@@ -158,13 +158,12 @@
 .pm-content-editor textarea { display: block; box-sizing: border-box; width: 100%; height: clamp(10rem, 48dvh, 32rem); resize: vertical; line-height: 1.55; }
 .pm-content-editor .pm-editor-actions { margin: 0; }
 .pm-content-editor .mobile-sheet-footer .pm-editor-actions { width: 100%; margin: 0; }
-:root[data-appearance="day"] .pm-content-editor .primary { color: #fffaf0; }
 @media (max-width: 900px) {
   .pm .pm-stage-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app-shell .settings-mobile-paper dialog.pm-content-editor.mobile-sheet {
-    --pm-editor-ink: #2B2723;
-    --pm-editor-line: #2a262233;
-    background: var(--sheet, #E4DCCA);
+    --pm-editor-ink: var(--text);
+    --pm-editor-line: var(--line-2);
+    background: var(--sheet, var(--paper-sheet));
     color: var(--pm-editor-ink);
     color-scheme: light;
   }
@@ -178,23 +177,23 @@
    A pointer-transparent layer paints only translucent variable backgrounds. */
 .pm-content-editor .pm-editor-meta {
   display: flex; align-items: center; justify-content: space-between;
-  gap: .6rem; min-height: 1.7rem; color: #575045; font-variant-numeric: tabular-nums;
+  gap: .6rem; min-height: 1.7rem; color: var(--muted); font-variant-numeric: tabular-nums;
 }
-.pm-content-editor .pm-editor-stages { font-size: .875rem; color: #554d42; }
+.pm-content-editor .pm-editor-stages { font-size: .875rem; color: var(--muted); }
 .pm-content-editor .pm-editor-dirty {
-  padding: .12rem .55rem; border: 1px solid #ad8254; border-radius: 1rem;
-  background: #f8e5bf; color: #6d4016; font-size: .78rem;
+  padding: .12rem .55rem; border: 1px solid var(--line-selected); border-radius: 1rem;
+  background: var(--card); color: var(--gold); font-size: .78rem;
 }
 .pm-code-input, .pm-content-editor .pm-code-original {
-  border-radius: .5rem; border: 1px solid #a59a88; background: #faf6ed;
+  border-radius: .5rem; border: 1px solid var(--dim); background: var(--field);
 }
 .pm-code-input { position: relative; isolation: isolate; overflow: hidden; }
-.pm-code-input:focus-within { outline: 2px solid #76551e; outline-offset: 2px; }
+.pm-code-input:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
 .app-shell .settings-content dialog.pm-content-editor .pm-editor-fields .pm-code-text {
   box-sizing: border-box; display: block; width: 100%; max-width: 100%;
   padding: .85rem 1rem; margin: 0; white-space: pre-wrap; word-break: normal;
   overflow-wrap: break-word; tab-size: 4; text-align: start; letter-spacing: normal;
-  font: 1rem/1.65 var(--font-mono, ui-monospace, monospace); color: #302b24;
+  font: 1rem/1.65 var(--font-mono, ui-monospace, monospace); color: var(--text);
 }
 .app-shell .settings-content dialog.pm-content-editor .pm-code-input .pm-code-text {
   border: 0; box-shadow: none; background: transparent; overflow-x: hidden; overflow-y: scroll;

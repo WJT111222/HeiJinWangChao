@@ -21,9 +21,9 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.75rem 1rem;
-  background: #27241e;
-  color: #f6ecd5;
-  border-left: 3px solid #ae8c46;
+  background: var(--text);
+  color: var(--card);
+  border-left: 3px solid var(--gold);
 }
 .vm-header strong {
   font-family: var(--font-title);
@@ -32,7 +32,7 @@
 .vm-header span {
   flex: none;
   font-size: 0.84rem;
-  color: #dfcfad;
+  color: var(--line-2);
 }
 .variable-manager .vm-workspace {
   display: grid;
@@ -66,9 +66,9 @@
   .variable-manager
   :is(.vm-domains, .vm-modes)
   button[aria-pressed='true']:hover:not(:disabled) {
-  color: #ffefd1;
-  background: #463925;
-  border-color: #79613c;
+  color: var(--card);
+  background: var(--head);
+  border-color: var(--muted);
 }
 .vm-content,
 .variable-editor,

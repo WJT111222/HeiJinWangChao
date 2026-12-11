@@ -32,10 +32,6 @@
   line-height: 1.6;
 }
 
-:root[data-appearance='day'] .player-instructions-actions > .primary {
-  color: #fffaf0;
-}
-
 .player-instructions-actions > button:first-child {
   margin-inline-end: auto;
 }
@@ -77,6 +73,6 @@
   }
 }
 
-.app-shell dialog.player-instructions-dialog[data-tone=ink] textarea {
+.app-shell dialog.player-instructions-dialog[data-paper-palette] textarea {
   color: var(--text); background: var(--field); border-color: var(--line-2); caret-color: var(--gold);
 }

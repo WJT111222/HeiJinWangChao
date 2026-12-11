@@ -24,31 +24,6 @@
   filter:none; animation:none;
 }
 
-/* 公告文档在日间沿用纸张配色。编辑器与游戏面板各自声明纸面或墨色。 */
-:root[data-appearance=day] .app-shell-game dialog.notice-modal {
-  --bg:#e4dcca; --panel:#e4dcca; --surface:#efe8d9; --text:#2b2723; --prose:#352f28;
-  --muted:#5f574c; --dim:#6f6556; --gold:#7a5b1c; --gold-hi:#65490e; --line:#2a26221f; --line-2:#2a262233;
-  color:var(--text); color-scheme:light;
-}
-
-/* 王朝公告与免责声明（手机） */
-:root[data-appearance=day] .app-shell-game dialog.mobile-notice-document.mobile-sheet { background:#E4DCCA; }
-:root[data-appearance=day] .app-shell-game dialog.mobile-notice-document::backdrop { background:#1f1b1780; }
-:root[data-appearance=day] .app-shell-game .notice-steps i { border-color:#2a262233; }
-:root[data-appearance=day] .app-shell-game .notice-steps b { background:#2a262226; }
-:root[data-appearance=day] .app-shell-game .notice-chapters { background:#E4DCCA; }
-:root[data-appearance=day] .app-shell-game .notice-chapters button { background:#2a262207; }
-:root[data-appearance=day] .app-shell-game .notice-percent { background:linear-gradient(90deg,transparent,#E4DCCA 30%); }
-:root[data-appearance=day] .app-shell-game .mobile-notice-document .notice-content p { color:#352F28; }
-:root[data-appearance=day] .app-shell-game .mobile-notice-document .notice-content :is(p:has(>strong),.notice-theme,.notice-message),
-:root[data-appearance=day] .app-shell-game .notice-age-block strong { color:#1F1B17; }
-:root[data-appearance=day] .app-shell-game .notice-age-block .notice-age { box-shadow:inset 0 0 0 3px #E4DCCA,inset 0 0 0 4px #A3412E55; }
-:root[data-appearance=day] .app-shell-game .notice-stamp { box-shadow:inset 0 0 0 3px #E4DCCA,inset 0 0 0 4px #8E6C2544; }
-:root[data-appearance=day] .app-shell-game .notice-updates li>span { background:#EFE8D9; }
-:root[data-appearance=day] .app-shell-game .mobile-notice-document .notice-content .notice-message { background:#2a262208; }
-:root[data-appearance=day] .app-shell-game .mobile-notice-document .notice-footer { background:#E4DCCAf2; }
-:root[data-appearance=day] .app-shell-game .mobile-notice-document .notice-footer input { border-color:#2a262255; }
-:root[data-appearance=day] .app-shell-game .mobile-notice-document .modal-heading h2 { background:linear-gradient(180deg,#7A5B1C,#4A3510); background-clip:text; -webkit-background-clip:text; }
 /* 天际线沿用日间反色，直到天气与昼夜迁移。 */
 @media (min-width:901px) {
   :root[data-appearance=day] .app-shell-game .city-night .city-skyline { filter:invert(1) hue-rotate(180deg) saturate(.7); opacity:.5; }

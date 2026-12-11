@@ -135,10 +135,6 @@
   .app-shell-home:has(.home-experience) > .app-error.feedback {
     top: 1rem;
   }
-  /* PR 3 迁移时删除。全局错误浮条仍使用旧深色背景。 */
-  :root[data-appearance=day] .app-shell > .app-error.feedback {
-    --text: #E8E4D8;
-  }
   .app-error.feedback button {
     border: 0;
     padding: 0 0.25rem;
@@ -251,7 +247,7 @@
   .memory-feedback-actions .primary {
     order: 1;
   }
-  .feedback-dialog.feedback-paper {
+  .feedback-dialog.feedback-paper:not([data-paper-palette]) {
     background: #efe8d9;
     color: #2b2723;
     border-color: #2a262233;
@@ -259,8 +255,8 @@
     --text: #2b2723;
   }
   .feedback-dialog[data-tone=paper] .feedback-dialog-actions {
-    background: #e8e0cf;
-    border-top-color: #2a26221f;
+    background: var(--card, #e8e0cf);
+    border-top-color: var(--line, #2a26221f);
   }
   .feedback-paper .primary {
     order: 1;

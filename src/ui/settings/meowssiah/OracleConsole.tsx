@@ -161,7 +161,7 @@ export default function OracleConsole({ close, saveId, definition }: { close(): 
   );
   return (
     <Dialog
-      tone="paper" eyebrow="MEOWSSIAH" title="神域控制台"
+      paperPalette tone="paper" eyebrow="MEOWSSIAH" title="神域控制台"
       subtitle={`${profile.definition.title} · SoliUmbra`}
       seal="喵"
       className="oracle-console"

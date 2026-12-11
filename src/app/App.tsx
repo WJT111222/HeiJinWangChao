@@ -713,7 +713,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           </>}
         </HomeScreen>
       )}
-      {saveReportOpen && <Dialog title="上报读档问题" small mobileVariant="sheet" onClose={() => setSaveReportOpen(false)}>
+      {saveReportOpen && <Dialog paperPalette tone="paper" title="上报读档问题" small mobileVariant="sheet" onClose={() => setSaveReportOpen(false)}>
         {persistence !== undefined && <SaveDatabaseOpenDiagnostics persistence={persistence}/>}
         <SuggestionFeedback initialCategory="problem" />
       </Dialog>}
@@ -728,7 +728,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       </Suspense>}
       {importing && repository && <BackupImportDialog repository={repository} file={importing.file}
         onClose={() => setImporting(undefined)} onImported={backupImported} />}
-      {exportAllOpen && <Dialog title="导出全部存档" small feedback="info" seal="备"
+      {exportAllOpen && <Dialog paperPalette tone="paper" title="导出全部存档" small feedback="info" seal="备"
         closeDisabled={backupExport.exporting} onClose={() => { if (!backupExport.exporting) setExportAllOpen(false); }}>
         <p>把 {readableSaves.length} 份可读取的存档打包成一个备份文件。{saves.length > readableSaves.length && '无法读取的存档不会打包，请用它卡片上的「导出原始数据」。'}</p>
         <ul className="dialog-consequences">
@@ -757,6 +757,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       }} />}
       {deleting && (
         <Dialog
+          paperPalette tone="paper"
           title="删除这份存档？"
           small feedback="err" seal="删" mobileVariant="confirm" footer={<button disabled={busy} onClick={()=>setDeleteConfirmation(undefined)}>取消</button>}
           onClose={() => {

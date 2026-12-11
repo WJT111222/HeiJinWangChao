@@ -8,6 +8,7 @@ import { ArchiveHeader } from './ArchiveHeader';
 import { useSheetGesture } from './useSheetGesture';
 import './mobile-sheet.css';
 import './mobile-feedback.css';
+import './paper-dialog.css';
 import type { ArchiveHeading } from './ArchiveHeader';
 
 // One body lock for all native modal instances, including viewport transitions.

@@ -536,7 +536,7 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
           : <button className="th-btn danger" disabled={busy} onClick={() => void edit(async () => { if (opened) { await repository.delete(opened); list(); } })}>确认删除小剧场</button>}
       </div>
     </footer>}
-    {leaveRequest && <Dialog title="离开小剧场？" onClose={() => setLeaveRequest(undefined)} small mobileVariant="confirm">
+    {leaveRequest && <Dialog paperPalette tone="paper" title="离开小剧场？" onClose={() => setLeaveRequest(undefined)} small mobileVariant="confirm">
       {saving ? <p>正在保存，请等待本次操作完成。</p> : running ? <p>仍在生成正文。可以停止请求，查看已写部分后再决定是否保留。</p>
         : preview ? <p>{forkPreview ? '原正文已保留。可以将这次尚未保存的正文另存为未完篇。' : '还有尚未保存的正文。'}</p>
           : <p>本次操作已结束，可以离开小剧场。</p>}

@@ -1,19 +1,18 @@
 /* Settings presentation only. All operations remain in the original controllers. */
 .local-save-bar,.memory-save-bar {display:contents;}
 @media(min-width:901px){
-.app-shell dialog.settings-paper.settings-dialog[data-tone=paper]{--sheet:#E4DCCA;--sheet-solid:#E4DCCA;--card:#EFE8D9;--hair:#2a26221a;--line:#2a26221f;--line-2:#2a262233;--ink-3:#2a262245;
-  --head:#1F1B17;--text:#2B2723;--muted:#5F574C;--dim:var(--settings-detail,#857B6C);--gold:#8E6C25;--gold-hi:#6F5216;--gold-lo:#B79755;--info:#2D5E7D;--pos:#2F7A58;--neg:#A3412E;
+.app-shell dialog.settings-paper.settings-dialog[data-tone=paper]{
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .25 0 0 0 0 .15 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  backdrop-filter:none;box-shadow:-30px 0 60px -20px #000c;color-scheme:light}
+  backdrop-filter:none;box-shadow:var(--paper-shadow);color-scheme:light}
 .app-shell .settings-paper[data-tone=paper] .st-wrap{flex:1;min-height:0;display:grid;grid-template-columns:12.5rem minmax(0,1fr)}
 .app-shell .settings-paper[data-tone=paper] .settings-nav{padding:1.2rem 1rem 1.2rem 0;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:.25rem}
 .app-shell .settings-paper[data-tone=paper] .settings-nav>button{display:grid;grid-template-columns:1.6rem minmax(0,1fr) auto;align-items:center;gap:.55rem;text-align:left;border:0;border-radius:6px;padding:.6rem .7rem;font-size:.88rem;color:var(--muted);position:relative}
-.app-shell .settings-paper[data-tone=paper] .settings-nav>button i{width:1.6rem;height:1.6rem;display:grid;place-items:center;border-radius:5px;font-style:normal;font-family:var(--font-title);font-size:.72rem;background:#2a26220c;color:var(--muted)}
-.app-shell .settings-paper[data-tone=paper] .settings-nav>button:hover:not(:disabled){background:#2a262209;color:var(--head)}
-.app-shell .settings-paper[data-tone=paper] .settings-nav>button[aria-pressed=true]{background:#8E6C2514;color:var(--head)}
-.app-shell .settings-paper[data-tone=paper] .settings-nav>button[aria-pressed=true] i{background:var(--head);color:#F4EDE0}
+.app-shell .settings-paper[data-tone=paper] .settings-nav>button i{width:1.6rem;height:1.6rem;display:grid;place-items:center;border-radius:5px;font-style:normal;font-family:var(--font-title);font-size:.72rem;background:var(--hover);color:var(--muted)}
+.app-shell .settings-paper[data-tone=paper] .settings-nav>button:hover:not(:disabled){background:var(--hover);color:var(--head)}
+.app-shell .settings-paper[data-tone=paper] .settings-nav>button[aria-pressed=true]{background:var(--selected);color:var(--head)}
+.app-shell .settings-paper[data-tone=paper] .settings-nav>button[aria-pressed=true] i{background:var(--head);color:var(--on-gold)}
 .app-shell .settings-paper[data-tone=paper] .settings-nav>button[aria-pressed=true]::before{content:'';position:absolute;left:0;top:.5rem;bottom:.5rem;width:2px;border-radius:2px;background:var(--gold)}
-.app-shell .settings-paper[data-tone=paper] .settings-nav .dirty{width:7px;height:7px;border-radius:50%;background:var(--neg);box-shadow:0 0 0 3px #A3412E22}
+.app-shell .settings-paper[data-tone=paper] .settings-nav .dirty{width:7px;height:7px;border-radius:50%;background:var(--neg);box-shadow:0 0 0 3px color-mix(in srgb, var(--neg) 14%, transparent)}
 .app-shell .settings-paper[data-tone=paper] .settings-nav .notices{margin-top:auto;padding-top:1rem;border-top:1px solid var(--line);display:grid;gap:.3rem}
 .app-shell .settings-paper[data-tone=paper] .settings-nav .notices button{border:0;padding:.2rem 0;background:none;font-size:.78rem;color:var(--info);text-align:left}
 .app-shell .settings-paper[data-tone=paper] .settings-nav .notices button:hover:not(:disabled){background:none;text-decoration:underline}
@@ -33,18 +32,18 @@
 .app-shell .settings-paper[data-tone=paper] .unit .f-input{padding-right:2.6rem;font-family:var(--font-mono)}
 .app-shell .settings-paper[data-tone=paper] .unit span{position:absolute;right:.75rem;font-size:.74rem;color:var(--dim)}
 .app-shell .settings-paper[data-tone=paper] .toggle{display:inline-flex;align-items:center;gap:.7rem;cursor:pointer;font-size:.88rem;color:var(--head)}
-.app-shell .settings-paper[data-tone=paper] .toggle input{appearance:none;flex:none;width:2.5rem;height:1.4rem;border-radius:999px;background:#2a26222a;position:relative;cursor:pointer;transition:background .2s;margin:0}
-.app-shell .settings-paper[data-tone=paper] .toggle input::after{content:'';position:absolute;left:3px;top:3px;width:calc(1.4rem - 6px);height:calc(1.4rem - 6px);border-radius:50%;background:#FBF8F1;box-shadow:0 1px 3px #0003;transition:transform .2s var(--ease)}
+.app-shell .settings-paper[data-tone=paper] .toggle input{appearance:none;flex:none;width:2.5rem;height:1.4rem;border-radius:999px;background:var(--switch-off);position:relative;cursor:pointer;transition:background .2s;margin:0}
+.app-shell .settings-paper[data-tone=paper] .toggle input::after{content:'';position:absolute;left:3px;top:3px;width:calc(1.4rem - 6px);height:calc(1.4rem - 6px);border-radius:50%;background:var(--on-gold);box-shadow:0 1px 3px #0003;transition:transform .2s var(--ease)}
 .app-shell .settings-paper[data-tone=paper] .toggle input:checked{background:var(--pos)}
 .app-shell .settings-paper[data-tone=paper] .toggle input:checked::after{transform:translateX(1.1rem)}
 .app-shell .settings-paper[data-tone=paper] .toggle input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .app-shell .settings-paper[data-tone=paper] .toggle input:disabled{opacity:.5;cursor:not-allowed}
 .app-shell .settings-paper[data-tone=paper] .tg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
-.app-shell .settings-paper[data-tone=paper] .tg-card{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;padding:.85rem 1rem;border:1px solid var(--line);border-radius:8px;background:#F6F1E6}
+.app-shell .settings-paper[data-tone=paper] .tg-card{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;padding:.85rem 1rem;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 .app-shell .settings-paper[data-tone=paper] .tg-card b{display:block;font-weight:500;font-size:.9rem;color:var(--head)}
 .app-shell .settings-paper[data-tone=paper] .tg-card small{display:block;font-size:.72rem;color:var(--dim);line-height:1.6;margin-top:.2rem}
 .app-shell .settings-paper[data-tone=paper] .ch-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.65rem}
-.app-shell .settings-paper[data-tone=paper] .ch{position:relative;text-align:left;padding:.85rem 1rem .9rem;border:1px solid var(--line-2);border-radius:9px;background:#F6F1E6;display:grid;gap:.25rem}
+.app-shell .settings-paper[data-tone=paper] .ch{position:relative;text-align:left;padding:.85rem 1rem .9rem;border:1px solid var(--line-2);border-radius:9px;background:var(--card);display:grid;gap:.25rem}
 .app-shell .settings-paper[data-tone=paper] .ch[aria-pressed=true]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 .app-shell .settings-paper[data-tone=paper] .ch .nm{display:flex;align-items:center;gap:.5rem;font-family:var(--font-title);font-size:1rem;color:var(--head);letter-spacing:.06em}
 .app-shell .settings-paper[data-tone=paper] .ch .proto{font-size:.64rem;padding:.03rem .45rem;border-radius:3px;color:#F6F0E2;background:var(--c)}
@@ -53,15 +52,15 @@
 .app-shell .settings-paper[data-tone=paper] .ch .def{position:absolute;right:.8rem;top:.8rem;font-size:.62rem;padding:.02rem .45rem;border-radius:999px;color:var(--gold-hi);border:1px solid var(--gold-lo)}
 .app-shell .settings-paper[data-tone=paper] .ch.add{place-items:center;border-style:dashed;color:var(--dim);font-size:.86rem;min-height:6.2rem;background:transparent}
 .app-shell .settings-paper[data-tone=paper] .ch.add:hover:not(:disabled){color:var(--gold-hi);border-color:var(--gold-lo)}
-.app-shell .settings-paper[data-tone=paper] .p-openai{--c:#2F7A58}
-.app-shell .settings-paper[data-tone=paper] .p-anthropic{--c:#A3412E}
-.app-shell .settings-paper[data-tone=paper] .p-gemini{--c:#2D5E7D}
+.app-shell .settings-paper[data-tone=paper] .p-openai{--c:var(--pos)}
+.app-shell .settings-paper[data-tone=paper] .p-anthropic{--c:var(--neg)}
+.app-shell .settings-paper[data-tone=paper] .p-gemini{--c:var(--info)}
 .app-shell .settings-paper[data-tone=paper] .p-deepseek{--c:#366A81}
 .app-shell .settings-paper[data-tone=paper] .secret{display:flex;gap:.4rem;max-width:22rem;width:100%}
 .app-shell .settings-paper[data-tone=paper] .secret .f-input{font-family:var(--font-mono);letter-spacing:.15em}
 .app-shell .settings-paper[data-tone=paper] .routes{width:100%;border-collapse:separate;border-spacing:0 .45rem;font-size:.86rem}
 .app-shell .settings-paper[data-tone=paper] .routes th{font-size:.7rem;letter-spacing:.16em;color:var(--dim);font-weight:400;text-align:left;padding:0 .6rem}
-.app-shell .settings-paper[data-tone=paper] .routes td{padding:.55rem .6rem;background:#F6F1E6;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.app-shell .settings-paper[data-tone=paper] .routes td{padding:.55rem .6rem;background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .app-shell .settings-paper[data-tone=paper] .routes td:first-child{border-left:1px solid var(--line);border-radius:7px 0 0 7px;font-family:var(--font-title);color:var(--head);white-space:nowrap}
 .app-shell .settings-paper[data-tone=paper] .routes td:last-child{border-right:1px solid var(--line);border-radius:0 7px 7px 0}
 .app-shell .settings-paper[data-tone=paper] .routes td:first-child i{display:inline-grid;place-items:center;width:1.4rem;height:1.4rem;margin-right:.5rem;border-radius:50%;font-style:normal;font-family:var(--font-mono);font-size:.62rem;color:var(--gold-hi);border:1px solid var(--gold-lo)}
@@ -72,10 +71,10 @@
 .app-shell .settings-paper[data-tone=paper] .st-bar .field-hint.ok::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--pos)}
 .app-shell .settings-paper[data-tone=paper] .st-bar .field-hint.dirty{color:var(--neg)}
 .app-shell .settings-paper[data-tone=paper] .st-bar .field-hint.dirty::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--neg)}
-.app-shell .settings-paper[data-tone=paper] .btn-ink{border:0;padding:.6rem 1.4rem;border-radius:7px;background:var(--head);color:#F4EDE0;font-weight:500;letter-spacing:.12em}
-.app-shell .settings-paper[data-tone=paper] .btn-ink:hover:not(:disabled){background:#000;color:#fff;border:0}
-.app-shell .settings-paper[data-tone=paper] .btn-danger{color:var(--neg)!important;border-color:#A3412E55!important}
-.app-shell .settings-paper[data-tone=paper] .confirm{margin:1rem 0 0;padding:1rem 1.1rem;border:1px solid #A3412E66;border-left:3px solid var(--neg);border-radius:0 8px 8px 0;background:#FBF4EC;display:flex;align-items:center;gap:1rem}
+.app-shell .settings-paper[data-tone=paper] .btn-ink{border:0;padding:.6rem 1.4rem;border-radius:7px;background:var(--head);color:var(--on-gold);font-weight:500;letter-spacing:.12em}
+.app-shell .settings-paper[data-tone=paper] .btn-ink:hover:not(:disabled){background:var(--head);color:var(--on-gold);border:0}
+.app-shell .settings-paper[data-tone=paper] .btn-danger{color:var(--neg)!important;border-color:color-mix(in srgb, var(--neg) 34%, transparent)!important}
+.app-shell .settings-paper[data-tone=paper] .confirm{margin:1rem 0 0;padding:1rem 1.1rem;border:1px solid color-mix(in srgb, var(--neg) 40%, transparent);border-left:3px solid var(--neg);border-radius:0 8px 8px 0;background:var(--card);display:flex;align-items:center;gap:1rem}
 .app-shell .settings-paper[data-tone=paper] .confirm p{flex:1;font-size:.86rem;color:var(--head)}
 .app-shell .settings-paper[data-tone=paper] .confirm button{font-size:.8rem}
 .app-shell .settings-paper[data-tone=paper] .pi-note{padding:1rem 1.1rem;border:1px dashed var(--line-2);border-radius:8px;font-size:.84rem;color:var(--muted);line-height:1.8}
@@ -84,7 +83,7 @@
 .app-shell .settings-paper[data-tone=paper] .field{grid-template-columns:1fr;gap:.5rem}
 .app-shell .settings-paper[data-tone=paper] .tg-grid{grid-template-columns:1fr}
 }
-.app-shell .settings-paper[data-tone=paper] .archive[data-tone=paper] .btn-ink:hover:not(:disabled){background:#000;color:#fff;border:0}
+.app-shell .settings-paper[data-tone=paper] .archive[data-tone=paper] .btn-ink:hover:not(:disabled){background:var(--head);color:var(--on-gold);border:0}
 .app-shell .settings-paper[data-tone=paper] .archive[data-tone=paper] .btn-ink{border:0}
 
 
@@ -96,9 +95,9 @@
  .app-shell .settings-paper.settings-dialog.modal {width:min(1160px,96vw);height:min(90dvh,960px);max-height:calc(100dvh - 2rem);padding:0;}
  .app-shell-game .city-night dialog.archive.settings-paper {padding:0;margin:0;width:auto;height:auto;max-width:none;max-height:none;animation:none;}
  .app-shell .settings-paper[data-tone=paper] .ar-head {flex:none;display:flex;align-items:center;gap:1rem;padding:1rem 1.6rem;border-bottom:1px solid var(--line);}
- .app-shell .settings-paper[data-tone=paper] .ar-head .seal {display:grid;place-items:center;flex:none;width:2.8rem;height:2.8rem;font:1.25rem var(--font-title);color:#F4EDE0;background:#A3412E;border:1px solid #A3412E;box-shadow:inset 0 0 0 2px #A3412E,inset 0 0 0 3px #F4EDE066;}
+ .app-shell .settings-paper[data-tone=paper] .ar-head .seal {display:grid;place-items:center;flex:none;width:2.8rem;height:2.8rem;font:1.25rem var(--font-title);color:var(--on-gold);background:var(--neg);border:1px solid var(--neg);box-shadow:inset 0 0 0 2px var(--neg),inset 0 0 0 3px #F4EDE066;}
  .app-shell .settings-paper[data-tone=paper] .ar-title {min-width:0;}
- .app-shell .settings-paper[data-tone=paper] .ar-title .eyebrow {display:block;color:#A3412E;letter-spacing:.22em;font:.65rem var(--font-mono);}
+ .app-shell .settings-paper[data-tone=paper] .ar-title .eyebrow {display:block;color:var(--neg);letter-spacing:.22em;font:.65rem var(--font-mono);}
  .app-shell .settings-paper[data-tone=paper] .ar-title h2 {display:inline;font:1.45rem var(--font-title);letter-spacing:.14em;color:var(--head);}
  .app-shell .settings-paper[data-tone=paper] .ar-title .sub {margin-left:.8rem;font-size:.8rem;letter-spacing:.1em;color:var(--muted);}
  .app-shell .settings-paper[data-tone=paper] .ar-head .esc {margin-left:auto;font:.62rem var(--font-mono);border:1px solid var(--line-2);border-radius:3px;padding:.05rem .35rem;color:var(--dim);}
@@ -109,19 +108,19 @@
  .app-shell .settings-paper[data-tone=paper] .settings-layout .settings-nav>button {margin:0;white-space:normal;min-width:0;}
  .app-shell .settings-paper[data-tone=paper] .settings-content {min-height:0;overflow:auto;overscroll-behavior:contain;padding:1.3rem 1.5rem 0;display:block;scrollbar-gutter:stable;}
  .app-shell .settings-paper[data-tone=paper] .settings-content>h3 {font:1.35rem var(--font-title);letter-spacing:.2em;color:var(--head);margin:0 0 .7rem;}
- .app-shell .settings-paper[data-tone=paper] .settings-content input:not([type=checkbox]):not([type=radio]),.app-shell .settings-paper[data-tone=paper] .settings-content textarea,.app-shell .settings-paper[data-tone=paper] .settings-content select,.app-shell .settings-paper[data-tone=paper] .select-trigger {background:#F8F4EA;color:var(--text);border-color:var(--settings-control,var(--line-2));min-width:0;max-width:100%;font-size:.86rem;}
- .app-shell .settings-paper[data-tone=paper] .select-popup {background:#F8F4EA;color:var(--text);border-color:var(--line-2);}
+ .app-shell .settings-paper[data-tone=paper] .settings-content input:not([type=checkbox]):not([type=radio]),.app-shell .settings-paper[data-tone=paper] .settings-content textarea,.app-shell .settings-paper[data-tone=paper] .settings-content select,.app-shell .settings-paper[data-tone=paper] .select-trigger {background:var(--field);color:var(--text);border-color:var(--settings-control,var(--line-2));min-width:0;max-width:100%;font-size:.86rem;}
+ .app-shell .settings-paper[data-tone=paper] .select-popup {background:var(--field);color:var(--text);border-color:var(--line-2);}
  .app-shell .settings-paper[data-tone=paper] .select-popup [role=option] {color:var(--text);background:transparent;}
- .app-shell .settings-paper[data-tone=paper] .select-popup [aria-selected=true],.app-shell .settings-paper[data-tone=paper] .select-popup .option-active {background:#8E6C251a;}
+ .app-shell .settings-paper[data-tone=paper] .select-popup [aria-selected=true],.app-shell .settings-paper[data-tone=paper] .select-popup .option-active {background:var(--selected);}
  .app-shell .settings-paper[data-tone=paper] .settings-content input[type=password] {font-family:var(--font-mono);letter-spacing:.15em;}
- .app-shell .settings-paper[data-tone=paper] .settings-content input:not([type=checkbox]):focus,.app-shell .settings-paper[data-tone=paper] textarea:focus {border-color:var(--gold);outline:2px solid #8E6C2540;outline-offset:0;}
+ .app-shell .settings-paper[data-tone=paper] .settings-content input:not([type=checkbox]):focus,.app-shell .settings-paper[data-tone=paper] textarea:focus {border-color:var(--gold);outline:2px solid var(--gold);outline-offset:0;}
  .app-shell .settings-paper[data-tone=paper] .settings-content .themed-select {color:var(--dim);min-width:0;}
  .app-shell .settings-paper[data-tone=paper] .settings-content label {min-width:0;overflow-wrap:anywhere;}
  .app-shell .settings-paper[data-tone=paper] .settings-fields {max-width:none;gap:0;margin:1rem 0;}
  .app-shell .settings-paper[data-tone=paper] .settings-fields>label:not(.toggle),.app-shell .settings-paper[data-tone=paper] .form-grid>label {display:grid;grid-template-columns:minmax(9rem,40%) minmax(0,1fr);gap:1.2rem;align-items:center;padding:.85rem 0;border-bottom:1px dashed var(--hair);}
  .app-shell .settings-paper[data-tone=paper] .form-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:.7rem;}
  .app-shell .settings-paper[data-tone=paper] .wide-field {grid-column:auto;}
- .app-shell .settings-paper[data-tone=paper] .settings-content fieldset,.app-shell .settings-paper[data-tone=paper] .settings-content .card {min-width:0;border:1px solid var(--line);border-radius:8px;background:#EFE8D9;padding:1.15rem 1.3rem;margin:1.2rem 0;}
+ .app-shell .settings-paper[data-tone=paper] .settings-content fieldset,.app-shell .settings-paper[data-tone=paper] .settings-content .card {min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:1.15rem 1.3rem;margin:1.2rem 0;}
  .app-shell .settings-paper[data-tone=paper] .settings-content fieldset[disabled] {border-style:dashed;opacity:.7;}
  .app-shell .settings-paper[data-tone=paper] .settings-content legend {font-family:var(--font-title);letter-spacing:.16em;color:var(--head);font-size:1rem;padding:0 .4rem;}
  .app-shell .settings-paper[data-tone=paper] .settings-content .field-hint {margin:.5rem 0;font-size:.78rem;line-height:1.75;color:var(--muted);}
@@ -131,7 +130,7 @@
  .app-shell .settings-paper[data-tone=paper] .ch .nm {display:block;padding-right:3rem;overflow-wrap:anywhere;}
  .app-shell .settings-paper[data-tone=paper] .ch .proto {display:inline-block;margin-left:.4rem;font-family:var(--font-body);letter-spacing:0;}
  .app-shell .settings-paper[data-tone=paper] .ch .mdl {overflow-wrap:anywhere;}
- .app-shell .settings-paper[data-tone=paper] .settings-content button.primary {background:var(--head);color:#F4EDE0;border-color:var(--head);padding:.6rem 1.2rem;}
+ .app-shell .settings-paper[data-tone=paper] .settings-content button.primary {background:var(--head);color:var(--on-gold);border-color:var(--head);padding:.6rem 1.2rem;}
  .app-shell .settings-paper[data-tone=paper] .ai-actions {display:flex;flex-wrap:wrap;gap:.5rem;}
  .app-shell .settings-paper[data-tone=paper] .ai-save-bar,.app-shell .settings-paper[data-tone=paper] .local-save-bar,.app-shell .settings-paper[data-tone=paper] .memory-save-bar {display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;position:sticky;bottom:0;z-index:5;padding:.8rem 1rem;margin:1rem -1rem 0;background:var(--sheet-solid);border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:0 -8px 12px -12px #40352699;}
  .app-shell .settings-paper[data-tone=paper] .local-save-bar:empty {display:none;}
@@ -146,9 +145,9 @@
  .app-shell .settings-paper[data-tone=paper] .ai-route.is-follow>.themed-select,.app-shell .settings-paper[data-tone=paper] .ai-route.is-follow>.model-picker {opacity:.5;}
  .app-shell .settings-paper[data-tone=paper] .model-picker {min-width:0;}
  .app-shell .settings-paper[data-tone=paper] .model-picker>button {white-space:normal;font-size:.72rem;}
- .app-shell .settings-paper[data-tone=paper] .prompt-inspector pre {background:#F8F4EA;color:var(--text);border-color:var(--line-2);}
+ .app-shell .settings-paper[data-tone=paper] .prompt-inspector pre {background:var(--field);color:var(--text);border-color:var(--line-2);}
  .app-shell .settings-paper[data-tone=paper] .prompt-inspector .inspector-columns {grid-template-columns:minmax(0,1fr);}
- .app-shell .settings-paper[data-tone=paper] .settings-content .memory-summary-settings textarea {background:#F8F4EA;}
+ .app-shell .settings-paper[data-tone=paper] .settings-content .memory-summary-settings textarea {background:var(--field);}
 }
 @media(min-width:901px) and (max-width:1199px){
  .app-shell .settings-paper[data-tone=paper] .settings-layout {grid-template-columns:10.5rem minmax(0,1fr);}
@@ -162,7 +161,7 @@
 @media(min-width:901px){
  .app-shell .settings-paper[data-tone=paper] .settings-fields:has(>.toggle) {grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;}
  .app-shell .settings-paper[data-tone=paper] .settings-fields:has(>.toggle)>label:not(.toggle) {grid-column:1/-1;}
- .app-shell .settings-paper[data-tone=paper] .settings-fields>.toggle {padding:.85rem 1rem;border:1px solid var(--line);border-radius:8px;background:#F6F1E6;}
+ .app-shell .settings-paper[data-tone=paper] .settings-fields>.toggle {padding:.85rem 1rem;border:1px solid var(--line);border-radius:8px;background:var(--card);}
 }
 @media(min-width:901px) and (max-width:1199px){.app-shell .settings-paper[data-tone=paper] .settings-fields:has(>.toggle) {grid-template-columns:minmax(0,1fr);}}
 @media(min-width:901px){
@@ -186,28 +185,21 @@
 /* Shared readable ink for both settings hosts, independent of home/game entry.
    The paper, texture, typography, layout and actual disabled states stay intact. */
 .app-shell :is(.settings-paper,.settings-mobile-paper) {
- --settings-detail:#5F574C;
- --settings-control:#746958;
- --settings-switch-off:#6B655C;
- --settings-positive:#256347;
- --settings-negative:#963925;
- --settings-info:#244F6B;
- --feedback-err:var(--settings-negative);
- --feedback-warn:#6F5216;
- --feedback-info:var(--settings-info);
- --feedback-ok:var(--settings-positive);
- --feedback-err-bg:#a3412e10;--feedback-err-bd:#a3412e55;
- --feedback-warn-bg:#8e6c2512;--feedback-warn-bd:#8e6c2555;
- --feedback-info-bg:#2d5e7d10;--feedback-info-bd:#2d5e7d44;
- --feedback-ok-bg:#2f7a5810;--feedback-ok-bd:#2f7a5855;
+ --settings-detail:var(--muted);
+ --settings-control:var(--dim);
+ --settings-switch-off:var(--switch-off);
+ --settings-positive:var(--pos);
+ --settings-negative:var(--neg);
+ --settings-info:var(--info);
+
 }
 .app-shell :is(.settings-paper,.settings-mobile-paper) .settings-content label,
 .app-shell :is(.settings-paper,.settings-mobile-paper) .settings-content label.toggle {color:var(--muted);}
-.app-shell dialog:is(.settings-paper,.settings-mobile-paper) .settings-content button.primary:hover:not(:disabled) {background:#000;color:#fff;}
+.app-shell dialog:is(.settings-paper,.settings-mobile-paper) .settings-content button.primary:hover:not(:disabled) {background:var(--head);color:var(--on-gold);}
 /* The global dark hover surface must not sit behind paper-ink button labels.
    Selected controls and prompt resources keep their own component treatments. */
-.app-shell dialog:is(.settings-paper,.settings-mobile-paper) .settings-content button:hover:not(:disabled):where(:not([aria-pressed=true],.primary,.feedback-danger,.pm-open,.pm-back,.pm-groups button,dialog dialog *)) {background:#F8F4EA;}
-.app-shell dialog:is(.settings-paper,.settings-mobile-paper) .ai-conn .ai-chip[aria-pressed=true]:hover:not(:disabled) {background:var(--ac-head);color:#F4EDE0;}
+.app-shell dialog:is(.settings-paper,.settings-mobile-paper) .settings-content button:hover:not(:disabled):where(:not([aria-pressed=true],.primary,.feedback-danger,.pm-open,.pm-back,.pm-groups button,dialog dialog *)) {background:var(--field);}
+.app-shell dialog:is(.settings-paper,.settings-mobile-paper) .ai-conn .ai-chip[aria-pressed=true]:hover:not(:disabled) {background:var(--ac-head);color:var(--on-gold);}
 .app-shell .settings-mobile-paper .ai-save-bar .ai-btn.ghost:not(:disabled) {color:var(--text);}
 .app-shell :is(.settings-paper,.settings-mobile-paper) :is(input,textarea)::placeholder {color:var(--muted);opacity:1;}
 .app-shell :is(.settings-paper,.settings-mobile-paper) .settings-content :is(input:not([type=checkbox]):not([type=radio]),textarea,select,.select-trigger,.ai-field) {border-color:var(--settings-control);}
@@ -221,40 +213,31 @@
 .app-shell :is(.settings-paper,.settings-mobile-paper) .pm {--pm-pos:var(--settings-positive);}
 .app-shell :is(.settings-paper,.settings-mobile-paper) .pm-switch:checked {background:var(--pm-pos);}
 
-/* Dark confirmations keep their existing dark surface. Reset their text theme at
-   their own root instead of inheriting paper ink; paper confirmations keep their own ink. */
-.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog[data-tone=ink] {
- --text:#ECE7DA;--muted:#B5B1A6;--dim:#B5B1A6;--status-bg:#0E110F;
- --feedback-err:#D47C60;--feedback-warn:#E0C27A;--feedback-info:#8EC1E0;--feedback-ok:#7DBB9C;
- color:var(--text);color-scheme:dark;
-}
-.app-shell :is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog[data-tone=ink]>.modal-heading :is(h2,button) {color:var(--text);}
-.app-shell dialog:is(.settings-paper,.settings-mobile-paper) dialog.feedback-dialog .feedback-danger:hover:not(:disabled) {background:var(--settings-negative);color:#fff;}
 /* 外观：单选卡片（两端设置通用；设置页对 label 有更高优先级的通用排版，这里显式覆盖布局）。 */
 .app-shell .settings-layout .appearance-options{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:.6rem;max-width:34rem;margin:.2rem 0 .8rem}
-.app-shell .settings-layout .appearance-options>label.appearance-option{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;text-align:left!important;gap:.8rem;padding:.75rem .9rem!important;margin:0!important;border:1px solid #2a262233!important;border-radius:8px!important;background:#EFE8D9!important;cursor:pointer;color:#2B2723;min-height:3.4rem}
-.app-shell .settings-layout .appearance-options>label.appearance-option[data-checked]{border-color:#8E6C25!important;box-shadow:inset 0 0 0 1px #8E6C25}
-.app-shell .settings-layout .appearance-options>label.appearance-option>input{appearance:auto!important;-webkit-appearance:radio!important;width:1.05rem!important;height:1.05rem!important;min-height:0!important;margin:0!important;padding:0!important;flex:none!important;accent-color:#8E6C25;border:0!important;background:none!important;box-shadow:none!important;outline-offset:2px}
+.app-shell .settings-layout .appearance-options>label.appearance-option{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;text-align:left!important;gap:.8rem;padding:.75rem .9rem!important;margin:0!important;border:1px solid var(--line-2)!important;border-radius:8px!important;background:var(--card)!important;cursor:pointer;color:var(--text);min-height:3.4rem}
+.app-shell .settings-layout .appearance-options>label.appearance-option[data-checked]{border-color:var(--gold)!important;box-shadow:inset 0 0 0 1px var(--gold)}
+.app-shell .settings-layout .appearance-options>label.appearance-option>input{appearance:auto!important;-webkit-appearance:radio!important;width:1.05rem!important;height:1.05rem!important;min-height:0!important;margin:0!important;padding:0!important;flex:none!important;accent-color:var(--gold);border:0!important;background:none!important;box-shadow:none!important;outline-offset:2px}
 .app-shell .settings-layout .appearance-options>label.appearance-option>span{display:grid!important;gap:.1rem;min-width:0;text-align:left}
-.app-shell .settings-layout .appearance-options>label.appearance-option strong{font-size:.95rem;color:#2B2723}
-.app-shell .settings-layout .appearance-options>label.appearance-option small{font-size:.8rem;color:#5F574C}
-.app-shell .settings-layout .appearance-options>label.appearance-option:focus-within{outline:2px solid #8E6C25;outline-offset:2px}
+.app-shell .settings-layout .appearance-options>label.appearance-option strong{font-size:.95rem;color:var(--text)}
+.app-shell .settings-layout .appearance-options>label.appearance-option small{font-size:.8rem;color:var(--muted)}
+.app-shell .settings-layout .appearance-options>label.appearance-option:focus-within{outline:2px solid var(--gold);outline-offset:2px}
 /* 正文篇幅：低 / 中 / 高 / 自定义四枚档位卡，下方是始终可见的两个数字（档位只是一键填好它们）。 */
 .app-shell .settings-layout .settings-fields>.length-field{grid-column:1/-1;display:grid;grid-template-columns:minmax(9rem,40%) minmax(0,1fr);gap:1.2rem;align-items:start;padding:.85rem 0;border-bottom:1px dashed var(--hair,#2a26221a)}
-.app-shell .settings-layout .length-field-title{padding-top:.55rem;color:var(--text,#2B2723)}
+.app-shell .settings-layout .length-field-title{padding-top:.55rem;color:var(--text,var(--text))}
 .app-shell .settings-layout .length-field-body{display:grid;gap:.6rem;min-width:0}
 .app-shell .settings-layout .length-tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.45rem}
-.app-shell .settings-layout .length-tiers>label.length-tier{position:relative;display:grid!important;grid-template-columns:none!important;justify-items:center;align-content:center;gap:.15rem!important;min-height:3.6rem;padding:.55rem .4rem!important;margin:0!important;border:1px solid #2a262233!important;border-radius:8px!important;background:#EFE8D9!important;color:#2B2723;text-align:center!important;cursor:pointer;border-bottom-style:solid!important}
+.app-shell .settings-layout .length-tiers>label.length-tier{position:relative;display:grid!important;grid-template-columns:none!important;justify-items:center;align-content:center;gap:.15rem!important;min-height:3.6rem;padding:.55rem .4rem!important;margin:0!important;border:1px solid var(--line-2)!important;border-radius:8px!important;background:var(--card)!important;color:var(--text);text-align:center!important;cursor:pointer;border-bottom-style:solid!important}
 .app-shell .settings-layout .length-tiers>label.length-tier>input{position:absolute;opacity:0;inset:0;width:100%!important;height:100%!important;margin:0!important;cursor:pointer}
-.app-shell .settings-layout .length-tiers>label.length-tier strong{font-family:var(--font-title);font-size:1rem;letter-spacing:.2em;color:#1F1B17}
-.app-shell .settings-layout .length-tiers>label.length-tier small{font-family:var(--font-mono);font-size:.7rem;letter-spacing:.02em;color:#5F574C;white-space:nowrap}
-.app-shell .settings-layout .length-tiers>label.length-tier[data-checked]{border-color:#8E6C25!important;background:#E8DCC0!important;box-shadow:inset 0 0 0 1px #8E6C25}
-.app-shell .settings-layout .length-tiers>label.length-tier[data-checked] strong{color:#6F5216}
-.app-shell .settings-layout .length-tiers>label.length-tier:hover{border-color:#B79755!important}
-.app-shell .settings-layout .length-tiers>label.length-tier:focus-within{outline:2px solid #8E6C25;outline-offset:2px}
+.app-shell .settings-layout .length-tiers>label.length-tier strong{font-family:var(--font-title);font-size:1rem;letter-spacing:.2em;color:var(--head)}
+.app-shell .settings-layout .length-tiers>label.length-tier small{font-family:var(--font-mono);font-size:.7rem;letter-spacing:.02em;color:var(--muted);white-space:nowrap}
+.app-shell .settings-layout .length-tiers>label.length-tier[data-checked]{border-color:var(--gold)!important;background:var(--selected)!important;box-shadow:inset 0 0 0 1px var(--gold)}
+.app-shell .settings-layout .length-tiers>label.length-tier[data-checked] strong{color:var(--head)}
+.app-shell .settings-layout .length-tiers>label.length-tier:hover{border-color:var(--gold)!important}
+.app-shell .settings-layout .length-tiers>label.length-tier:focus-within{outline:2px solid var(--gold);outline-offset:2px}
 .app-shell .settings-layout .length-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
-.app-shell .settings-layout .length-inputs>label{display:grid!important;grid-template-columns:none!important;gap:.3rem!important;padding:0!important;border:0!important;font-size:.78rem;color:#5F574C}
-.app-shell .settings-layout .length-inputs input[aria-invalid]{border-color:#A3412E!important}
+.app-shell .settings-layout .length-inputs>label{display:grid!important;grid-template-columns:none!important;gap:.3rem!important;padding:0!important;border:0!important;font-size:.78rem;color:var(--muted)}
+.app-shell .settings-layout .length-inputs input[aria-invalid]{border-color:var(--neg)!important}
 .app-shell .settings-layout .length-field .field-hint{margin:0!important}
 .app-shell .settings-layout .length-field .length-warn{color:#8A3A24!important}
 @media(max-width:1199px){.app-shell .settings-layout .settings-fields>.length-field{grid-template-columns:minmax(0,1fr);gap:.6rem}.app-shell .settings-layout .length-field-title{padding-top:0}}
@@ -262,24 +245,24 @@
 /* 剧情风格：电脑端七枚按钮（4 + 3）+ 下方一段当前说明；手机端竖排列表，说明在选中项内展开。 */
 .app-shell .settings-layout .settings-fields>.style-fieldset{grid-column:1/-1;min-width:0}
 .app-shell .settings-layout .style-field{display:grid;gap:.6rem;align-items:start;padding:.85rem 0;border-bottom:1px dashed var(--hair,#2a26221a)}
-.app-shell .settings-layout .style-field-title{padding-top:.75rem;color:var(--text,#2B2723)}
+.app-shell .settings-layout .style-field-title{padding-top:.75rem;color:var(--text,var(--text))}
 .app-shell .settings-layout .style-field-body{display:grid;gap:.6rem;min-width:0}
 .app-shell .settings-layout .style-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.45rem}
 .app-shell .settings-layout .settings-fields>.difficulty-field{grid-column:1/-1;min-width:0}
 .app-shell .settings-layout .difficulty-field .style-options{grid-template-columns:repeat(3,minmax(0,1fr))}
-.app-shell .settings-layout .style-item{border:1px solid #2a262233;border-radius:8px;background:#EFE8D9}
-.app-shell .settings-layout .style-item:hover{border-color:#B79755}
-.app-shell .settings-layout .style-item[data-checked]{border-color:#8E6C25;background:#E8DCC0;box-shadow:inset 0 0 0 1px #8E6C25}
-.app-shell .settings-layout .style-item:focus-within{outline:2px solid #8E6C25;outline-offset:2px}
+.app-shell .settings-layout .style-item{border:1px solid var(--line-2);border-radius:8px;background:var(--card)}
+.app-shell .settings-layout .style-item:hover{border-color:var(--gold)}
+.app-shell .settings-layout .style-item[data-checked]{border-color:var(--gold);background:var(--selected);box-shadow:inset 0 0 0 1px var(--gold)}
+.app-shell .settings-layout .style-item:focus-within{outline:2px solid var(--gold);outline-offset:2px}
 .app-shell .settings-layout .style-item>label.style-option{position:relative;display:flex!important;flex-direction:row!important;grid-template-columns:none!important;align-items:center;justify-content:center;gap:.6rem;min-height:3.1rem;padding:.5rem .4rem!important;margin:0!important;border:0!important;background:transparent!important;text-align:center!important;cursor:pointer}
 .app-shell .settings-layout .style-item>label.style-option>input{position:absolute;opacity:0;inset:0;width:100%!important;height:100%!important;margin:0!important;cursor:pointer}
-.app-shell .settings-layout .style-item>label.style-option span{font-family:var(--font-title);font-size:.98rem;font-weight:700;letter-spacing:.14em;color:#1F1B17}
-.app-shell .settings-layout .style-item[data-checked]>label.style-option span{color:#6F5216}
-.app-shell .settings-layout .style-dot{display:none;flex:none;width:16px;height:16px;border-radius:50%;border:1px solid #5F574C}
-.app-shell .settings-layout .style-item[data-checked] .style-dot{border:5px solid #8E6C25;background:#FBF8F2}
-.app-shell .settings-layout .style-item-desc{display:none;margin:0;padding:0 .9rem .85rem;font-size:.88rem;line-height:1.8;color:#2B2723}
-.app-shell .settings-layout .style-explain{margin:0;padding:.85rem 1.05rem;border-radius:10px;border:1px solid #2a262226;background:#EAE1CD;color:#2B2723;font-size:.9rem;line-height:1.85}
-.app-shell .settings-layout .style-explain b{font-family:var(--font-title);color:#1F1B17;letter-spacing:.08em;margin-right:.45em}
+.app-shell .settings-layout .style-item>label.style-option span{font-family:var(--font-title);font-size:.98rem;font-weight:700;letter-spacing:.14em;color:var(--head)}
+.app-shell .settings-layout .style-item[data-checked]>label.style-option span{color:var(--head)}
+.app-shell .settings-layout .style-dot{display:none;flex:none;width:16px;height:16px;border-radius:50%;border:1px solid var(--muted)}
+.app-shell .settings-layout .style-item[data-checked] .style-dot{border:5px solid var(--gold);background:var(--on-gold)}
+.app-shell .settings-layout .style-item-desc{display:none;margin:0;padding:0 .9rem .85rem;font-size:.88rem;line-height:1.8;color:var(--text)}
+.app-shell .settings-layout .style-explain{margin:0;padding:.85rem 1.05rem;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:.9rem;line-height:1.85}
+.app-shell .settings-layout .style-explain b{font-family:var(--font-title);color:var(--head);letter-spacing:.08em;margin-right:.45em}
 .app-shell .settings-layout .style-field .field-hint{margin:0!important}
 @media(max-width:1199px){.app-shell .settings-layout .style-field-title{padding-top:0}}
 @media(max-width:900px){
@@ -292,10 +275,10 @@
 .app-shell .settings-layout .style-explain{display:none}
 }
 /* 生成完成提示音 */
-.app-shell .settings-layout .settings-subheading{margin:1.4rem 0 .5rem;font-size:1rem;font-weight:600;letter-spacing:.08em;color:#2B2723}
+.app-shell .settings-layout .settings-subheading{margin:1.4rem 0 .5rem;font-size:1rem;font-weight:600;letter-spacing:.08em;color:var(--text)}
 .app-shell .settings-layout .chime-preview{display:flex;flex-wrap:wrap;gap:.6rem;margin:.2rem 0 .8rem}
-.app-shell .settings-layout .chime-preview>button{min-height:44px;padding:.5rem 1rem;border:1px solid #2a262233;border-radius:8px;background:#EFE8D9;color:#2B2723;font:inherit;cursor:pointer}
-.app-shell .settings-layout .chime-preview>button:hover{border-color:#8E6C25}
+.app-shell .settings-layout .chime-preview>button{min-height:44px;padding:.5rem 1rem;border:1px solid var(--line-2);border-radius:8px;background:var(--card);color:var(--text);font:inherit;cursor:pointer}
+.app-shell .settings-layout .chime-preview>button:hover{border-color:var(--gold)}
 
 /* Seven paper sections share the same navigation on both devices. */
 .st-wrap [hidden] {display:none !important}
@@ -323,7 +306,7 @@
 @media (min-width:901px) {
  .app-shell .settings-paper .settings-nav {overflow-y:auto;overscroll-behavior:contain}
  .app-shell .settings-paper .settings-nav>button {flex-shrink:0}
- .app-shell .settings-paper .st-wrap .settings-nav>button[aria-pressed=true] {border-inline-start:3px solid var(--gold);background:var(--gold-lo)}
+ .app-shell .settings-paper .st-wrap .settings-nav>button[aria-pressed=true] {border-inline-start:3px solid var(--gold);background:var(--selected)}
  .app-shell .settings-paper .settings-content .ai-use {grid-template-columns:minmax(7rem,1fr) minmax(5rem,.85fr) minmax(10rem,1.8fr)}
  .app-shell .settings-paper .st-wrap .settings-content .ai-uses {margin:1rem 0}
 }
@@ -349,7 +332,7 @@
  .app-shell .settings-mobile-paper .settings-content>.paper-back {position:sticky;top:0;z-index:2;background:var(--sheet)}
 }
 
-.st-wrap .settings-literary-notice {color:#254e67;background:#d8e4e7;border-inline-start:3px solid #52738c;padding:.65rem .85rem}
+.st-wrap .settings-literary-notice {color:var(--info);background:var(--feedback-info-bg);border-inline-start:3px solid var(--info);padding:.65rem .85rem}
 .st-wrap .settings-form-row .toggle {display:inline-flex;align-items:center;gap:.35rem}
 .app-shell .settings-layout.st-wrap .settings-content .image-tools input[type='checkbox'] {
   width:1.05rem; min-width:1.05rem; flex:0 0 auto;
@@ -367,5 +350,5 @@
   min-height: 44px; min-width: 44px; display: inline-flex; justify-content: center; align-items: center; margin: 0; cursor: pointer;
 }
 .app-shell :is(.settings-paper,.settings-mobile-paper) .stage-controls input[type=checkbox]:not(:checked) {
-  opacity: 1; background: var(--settings-switch-off, #6b655c);
+  opacity: 1; background: var(--settings-switch-off, var(--switch-off));
 }

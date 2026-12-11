@@ -97,9 +97,10 @@ async function seed(page: Page, endpoint: string, appearance: 'day' | 'night', s
 }
 
 async function localOnly(context: BrowserContext, endpoint: string) {
+  const app = new URL(test.info().project.use.baseURL ?? 'http://127.0.0.1:5174').origin;
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.origin === endpoint || url.origin === 'http://127.0.0.1:5174') return route.continue();
+    if (url.origin === endpoint || url.origin === app) return route.continue();
     return route.abort('blockedbyclient');
   });
 }
@@ -122,8 +123,9 @@ async function stored(page: Page) {
   });
 }
 
-async function expectPaperLayer(panel: Locator) {
-  await expect(panel).toHaveCSS('background-color', 'rgb(228, 220, 202)');
+async function expectPaperLayer(panel: Locator, appearance: 'day' | 'night') {
+  const paperColor = appearance === 'day' ? 'rgb(224, 208, 174)' : 'rgb(228, 220, 202)';
+  await expect(panel).toHaveCSS('background-color', paperColor);
   await expect(panel).toHaveCSS('opacity', '1');
   await expect.poll(() => panel.evaluate(element => element.matches(':modal'))).toBe(true);
 }
@@ -149,7 +151,7 @@ for (const appearance of ['day', 'night'] as const) {
       const panel = await openTheater(page);
       await expect(panel.getByText('档案尚空')).toBeVisible();
       await page.screenshot({ path: info.outputPath('theater-layer.jpg'), quality: 88, animations: 'disabled' });
-      await expectPaperLayer(panel);
+      await expectPaperLayer(panel, appearance);
 
       // Sample blank paper over the composer, outside the theater text and controls.
       const paper = await panel.locator('.modal-body').boundingBox();
@@ -177,15 +179,15 @@ for (const appearance of ['day', 'night'] as const) {
       expect(api.wires).toHaveLength(0);
 
       await panel.getByRole('button', { name: '新建小剧场' }).click();
-      await expectPaperLayer(panel);
+      await expectPaperLayer(panel, appearance);
       await panel.getByLabel('主题', { exact: true }).fill('沿河听雨');
       api.set('灯影落进水里，她在雨棚下收起戏单。');
       await panel.getByRole('button', { name: '新建并生成' }).click();
       await expect(panel.getByRole('article', { name: '小剧场正文' })).toContainText('收起戏单');
-      await expectPaperLayer(panel);
+      await expectPaperLayer(panel, appearance);
       await panel.getByRole('button', { name: '返回列表' }).click();
       await expect(panel.getByRole('button', { name: '沿河听雨', exact: true })).toBeVisible();
-      await expectPaperLayer(panel);
+      await expectPaperLayer(panel, appearance);
       await panel.getByRole('button', { name: '沿河听雨', exact: true }).click();
       await expect(panel.getByRole('article', { name: '小剧场正文' })).toContainText('收起戏单');
       expect((await stored(page)).main).toEqual(snapshot);

@@ -52,7 +52,7 @@ function SettingsArchive(props:ArchiveProps&{inGame:boolean}) {
   update();viewport.addEventListener('resize',update);viewport.addEventListener('scroll',update);
   return()=>{viewport.removeEventListener('resize',update);viewport.removeEventListener('scroll',update);dialog.style.removeProperty('--game-viewport-height');dialog.style.removeProperty('--game-viewport-top');};
  },[desktop]);
- return <Dialog tone="paper" title={props.title} onClose={props.onClose} nonmodal={desktop&&props.inGame}
+ return <Dialog paperPalette tone="paper" title={props.title} onClose={props.onClose} nonmodal={desktop&&props.inGame}
   mobileVariant="sheet" sheetFull seal={props.seal} eyebrow={props.eyebrow}
   className={desktop?'settings-paper settings-dialog':'mobile-archive settings-mobile-paper'} returnFocus={props.returnFocus}
   archiveHeading={desktop?{title:props.title,seal:props.seal,subtitle:props.subtitle,eyebrow:props.eyebrow}:undefined}>{props.children}</Dialog>;

@@ -79,7 +79,7 @@ export default function HuluSettings({ definition, close }: { definition: Preset
     !search || `${entryName(entry)} ${entry.identifier}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())) }))
     .filter(group => group.entries.length > 0);
 
-  return <Dialog title={definition.title + '设置'} eyebrow="HULUHULU" subtitle="内置正文预设 · v1.2.0" tone="paper"
+  return <Dialog paperPalette title={definition.title + '设置'} eyebrow="HULUHULU" subtitle="内置正文预设 · v1.2.0" tone="paper"
     className="hulu-panel" mobileVariant="sheet" sheetFull fitVisualViewport
     onClose={() => { if (!dirty || window.confirm('放弃本次未保存的调整？')) close(); }}>
     <div className="hulu-settings">

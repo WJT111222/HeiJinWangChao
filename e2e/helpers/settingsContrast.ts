@@ -6,6 +6,11 @@ export async function settingsTextContrast(root: Locator) {
   return root.evaluate(host => {
     type Color = [number, number, number, number];
     const parse = (value: string): Color => {
+      const srgb = value.match(/^color\(srgb ([^/)]+)(?: \/ ([^)]+))?\)$/u);
+      if (srgb) {
+        const [r, g, b] = srgb[1].trim().split(/\s+/u).map(channel => Number(channel) * 255);
+        return [r, g, b, Number(srgb[2] ?? 1)];
+      }
       const parts = value.match(/rgba?\(([^)]+)\)/)?.[1].split(',').map(Number);
       return parts ? [parts[0], parts[1], parts[2], parts[3] ?? 1] : [0, 0, 0, 0];
     };

@@ -33,7 +33,7 @@ export function NoticeDialog({ kind, muted, onMutedChange, onClose, announcement
   const desktop=useDesktopFeedback();
   if(!desktop)return <MobileNoticeDialog kind={kind} muted={muted} onMutedChange={onMutedChange} onClose={onClose} announcement={announcement} automatic={automatic}/>;
   return (
-    <Dialog tone="document" title={kind === 'disclaimer' ? disclaimer.title : announcement.title}
+    <Dialog paperPalette tone="paper" title={kind === 'disclaimer' ? disclaimer.title : announcement.title}
       seal={kind === 'disclaimer' ? '须' : '诏'} eyebrow={kind === 'disclaimer' ? 'HEIJIN · NOTICE' : 'HEIJIN · BULLETIN'}
       className="notice-modal" closeLabel={kind === 'disclaimer' ? '关闭免责声明' : '关闭王朝公告'} onClose={onClose}>
       <div className="notice-content" tabIndex={0} aria-label={kind === 'disclaimer' ? '免责声明内容' : '公告内容'}>

@@ -173,7 +173,7 @@ export function BackupImportDialog({ repository, file, onClose, onImported }: {
     <small>只读取文件，不会联网</small>
   </div>;
 
-  return <Dialog title={title} small feedback={stage === 'confirm' || singleOverwrite ? 'warn' : 'info'} seal={stage === 'confirm' || singleOverwrite ? '覆' : '导'}
+  return <Dialog paperPalette tone="paper" title={title} small feedback={stage === 'confirm' || singleOverwrite ? 'warn' : 'info'} seal={stage === 'confirm' || singleOverwrite ? '覆' : '导'}
     className="backup-import-dialog" mobileVariant="sheet" closeDisabled={busy} onClose={close}
     footer={<div className="dialog-actions feedback-dialog-actions bk-actions">{actions}</div>}>
     <input ref={input} type="file" accept=".json,application/json" hidden aria-label="选择备份文件"

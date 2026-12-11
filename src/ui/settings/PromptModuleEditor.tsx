@@ -30,7 +30,7 @@ export function PromptModuleEditor({ title, stages, current, official, onSave, o
     <button type="button" onClick={onClose}>取消修改</button>
     <button type="button" className="primary" onClick={save}>保存修改</button>
   </div>;
-  return <Dialog title={title} tone="paper" seal="编" eyebrow="PROMPT EDITOR" className="pm-content-editor" mobileVariant="sheet" fitVisualViewport
+  return <Dialog paperPalette title={title} tone="paper" seal="编" eyebrow="PROMPT EDITOR" className="pm-content-editor" mobileVariant="sheet" fitVisualViewport
     footer={desktop ? undefined : actions} closeLabel="关闭提示词编辑" onClose={onClose}>
     <div className="pm-editor-fields">
       {stages && <p className="pm-editor-stages">适用阶段 · {stages}</p>}
