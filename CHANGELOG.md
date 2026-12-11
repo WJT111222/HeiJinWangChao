@@ -10,7 +10,7 @@
 
 - 游戏主界面和四阶段工作流统一使用墨系配色，世界档案、设置、公告、确认弹窗与小剧场使用纸系。创角的系统选择保留各系统的信号色。 [#373](https://github.com/WJT111222/HeiJinWangChao/pull/373) · [#377](https://github.com/WJT111222/HeiJinWangChao/pull/377) · [#375](https://github.com/WJT111222/HeiJinWangChao/pull/375) · [#376](https://github.com/WJT111222/HeiJinWangChao/pull/376)
 - 重做日间模式。桌面首页新增日间城市封面，手机首页车票采用纸系，双端存档卡适配日间。电脑创角的左侧人物档案与右侧表单分别沿用纸系和墨系。
-- 桌面城市贴图完整显示在正文阅读栏，底边贴住输入区上沿，侧栏不再遮挡城市地标。手机保留天空和天气。 [#377](https://github.com/WJT111222/HeiJinWangChao/pull/377) · [#380](https://github.com/WJT111222/HeiJinWangChao/pull/380)
+- 桌面城市贴图完整显示在正文阅读栏，底边贴住输入区上沿，城市地标不再被输入区和行动选项遮挡。手机保留天空和天气。 [#377](https://github.com/WJT111222/HeiJinWangChao/pull/377) · [#380](https://github.com/WJT111222/HeiJinWangChao/pull/380)
 - 天色按游戏时间逐分钟过渡，桌面的日月随时间升降。晴、雨、雪、雾有各自的视觉效果，整句天气里最早出现的关键字同时决定效果和天气印章。 [#380](https://github.com/WJT111222/HeiJinWangChao/pull/380)
 - 「设置 → 外观与提示音」新增天气动效和时间动效开关。系统开启「减少动态效果」时，雨雪、窗灯与天色过渡会停下。 [#380](https://github.com/WJT111222/HeiJinWangChao/pull/380)
 - 游戏内公告见 [V1.4.0 公告](announcements/current.json)，上一版见 [V1.3.0 公告归档](announcements/history/1.3.0.json)。
