@@ -429,9 +429,9 @@
     border-radius: 999px;
     min-height: 0;
     padding: 0;
-    border: 0;
+    border: 1px solid var(--dim);
     flex: none;
-    background: var(--line-2);
+    background: var(--surface);
     position: relative;
     margin: 0;
     cursor: pointer;
@@ -440,8 +440,8 @@
   .app-shell-game .city-night .wf-sw input::after {
     content: "";
     position: absolute;
-    left: 2px;
-    top: 2px;
+    left: 1px;
+    top: 1px;
     width: calc(1.05rem - 4px);
     height: calc(1.05rem - 4px);
     border-radius: 50%;
@@ -450,6 +450,7 @@
   }
   .app-shell-game .city-night .wf-sw input:checked {
     background: var(--feedback-ok);
+    border-color: var(--feedback-ok);
   }
   .app-shell-game .city-night .wf-sw input:checked::after {
     transform: translateX(0.85rem);
