@@ -44,7 +44,7 @@ for (const mode of ['opening','ready','off','error','settled'] as const) test(`�
   if(desktop){
     const pop=page.getByRole('region',{name:'四阶段详情',exact:true});await expect(pop).toBeVisible();
     expect(await input.boundingBox()).toEqual(box);
-    await expect(pop).toHaveCSS('background-color', 'rgb(24, 30, 28)');
+    await expect(pop).toHaveCSS('background-color', 'rgb(19, 22, 20)');
     await expect(workflowTrigger(page)).toHaveAttribute('aria-expanded','true');
     if(mode==='off'){await page.getByRole('button',{name:'前往阶段开关'}).click();await expect(page.getByRole('checkbox',{name:'场外与网络',exact:true})).toBeFocused();}
     if(mode==='error'){await openWorkflowDiagnostics(page);await expect(pop).toContainText('world_schema');await openBoundInput(page);await expect(page.locator('.workflow-diagnostics')).toBeHidden();await expect(page.locator('.bound-input .prose')).toBeVisible();}

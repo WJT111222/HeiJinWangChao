@@ -3,6 +3,7 @@ import { gzipSync } from 'node:zlib';
 import { openGameTools } from './helpers/gameLayout';
 import type { Page } from '@playwright/test';
 import { test, expect } from './helpers/test';
+import { installModelProbeMock } from './helpers/modelProbe';
 import { stageFixtureReply, variableReply } from '../src/tests/fixtures/variableReply';
 import type * as Fixture from '../src/tests/fixtures/worldviewBrowser';
 
@@ -133,6 +134,7 @@ for (const scenario of ['overwrite', 'default'] as const) {
         hasTouch: isMobile,
       });
       try {
+        await installModelProbeMock(device);
         const sourceWire: unknown[] = [],
           destinationWire: unknown[] = [];
         const archive = async () => {

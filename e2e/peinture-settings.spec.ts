@@ -675,7 +675,11 @@ test('仅有上游心跳时真实脚本按配置超时，失败面板可复制�
   await page.addInitScript(() => {
     const original = window.fetch.bind(window);
     window.fetch = async (input, init) => {
-      if (!String(input).startsWith('https://peinture.mock.invalid/')) return original(input, init);
+      const url = input instanceof Request ? input.url : String(input);
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+      if (url !== 'https://peinture.mock.invalid/v1/chat/completions' || method !== 'POST') {
+        return original(input, init);
+      }
       sessionStorage.setItem('mock-heartbeat-count', String(Number(sessionStorage.getItem('mock-heartbeat-count') ?? 0) + 1));
       return new Response(new ReadableStream({
         start(c) { c.enqueue(new TextEncoder().encode(': synthetic keepalive\n\n')); },

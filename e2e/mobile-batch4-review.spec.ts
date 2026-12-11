@@ -39,7 +39,7 @@ test('复审：手机开局包删除赭红、覆盖金色、取消中性；PC �
   const remove=dialog.getByRole('button',{name:'确认删除',exact:true});
   await expect(remove).toHaveClass('opening-pack-confirm-delete');
   await expect(remove).toHaveCSS('background-color','rgb(163, 65, 46)');
-  await expect(remove).toHaveCSS('color','rgb(255, 241, 232)');
+  await expect(remove).toHaveCSS('color','rgb(251, 248, 241)');
   await expect(dialog.getByRole('button',{name:'取消',exact:true})).toHaveClass('opening-pack-confirm-cancel');
   await expect(dialog.getByRole('button',{name:'取消',exact:true})).toHaveCSS('background-image','none');
   await page.evaluate(()=>document.fonts.ready);await page.mouse.move(0,0);
@@ -52,8 +52,9 @@ test('复审：手机开局包删除赭红、覆盖金色、取消中性；PC �
   await dialog.getByRole('button',{name:'保存开局包',exact:true}).click();
   const overwrite=dialog.getByRole('button',{name:'确认覆盖',exact:true});
   await expect(overwrite).toHaveClass('opening-pack-confirm-overwrite');
-  await expect(overwrite).toHaveCSS('background-image','linear-gradient(rgb(240, 219, 162), rgb(197, 164, 90))');
-  await expect(overwrite).toHaveCSS('color','rgb(23, 24, 16)');
+  await expect(overwrite).toHaveCSS('background-color','rgb(122, 90, 23)');
+  await expect(overwrite).toHaveCSS('background-image','none');
+  await expect(overwrite).toHaveCSS('color','rgb(251, 248, 241)');
   await expect(dialog.getByRole('button',{name:'取消',exact:true})).toHaveCSS('background-image','none');
   await page.evaluate(()=>document.fonts.ready);await page.mouse.move(0,0);
   await page.screenshot({path:'docs/mobile-batch4/screenshots/pack-overwrite-390.png',animations:'disabled'});

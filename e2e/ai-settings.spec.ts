@@ -426,7 +426,7 @@ test('最大输出：自定义合法范围与 4K/8K/16K 往返，只保存玩家
   await saveAi(settings);
   for (const value of ['0', '1000001']) {
     await custom.fill(value); await settings.getByRole('button', { name: '保存 AI 配置', exact: true }).click();
-    await expect(settings.getByText(/配置无效：请核对/)).toBeVisible();
+    await expect(settings.getByText(/配置无效。\s*请核对/)).toBeVisible();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.ai.v1')!).channels[0].parameters.maxOutputTokens)).toBe(12345);
   }
   await custom.fill('1000000'); await saveAi(settings);

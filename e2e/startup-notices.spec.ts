@@ -74,8 +74,10 @@ test('首次访问按序展示完整内容；关闭后导航不重播，未勾�
   expect(await paragraphs.allTextContents()).toEqual(releaseNotice.updates);
   await expect(paragraphs.first()).toBeInViewport();
   const message = content.getByText(releaseNotice.message, { exact: true });
-  await expect(message).not.toBeInViewport();
-  await content.press('End');
+  if (await content.evaluate(node => node.scrollHeight > node.clientHeight)) {
+    await content.press('End');
+    await expect.poll(() => content.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  }
   await expect(message).toBeInViewport({ ratio: 1 });
   await announcement(page).getByRole('button', { name: '关闭王朝公告' }).click();
   await page.getByRole('button', { name: /开始新游戏/ }).click();

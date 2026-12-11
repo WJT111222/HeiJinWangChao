@@ -65,6 +65,7 @@ function capture() {
     preflight: barrier(), resume: barrier(), mode: 'success' as Mode };
 }
 export const test = base.extend<{ network: ReturnType<typeof capture> & { serveRelay(): Promise<unknown> } }, { model: Model }>({
+  mockGenerationProbe: false,
   model: [async ({ browserName }, use) => {
     if (browserName !== 'chromium') throw Error('本探针使用 Chromium 本地域名映射');
     const model = await makeModel();

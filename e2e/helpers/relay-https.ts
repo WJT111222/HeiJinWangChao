@@ -34,6 +34,7 @@ type Provider = Awaited<ReturnType<typeof makeModel>>;
 type Network = ReturnType<typeof transportLog> & { origin: string };
 
 export const test = base.extend<{ network: Network }, { provider: Provider }>({
+  mockGenerationProbe: false,
   provider: [async ({ browserName }, use) => {
     if (browserName !== 'chromium') throw Error('真实 CORS 验证需要 Chromium 的本地域名映射');
     const provider = await makeModel();

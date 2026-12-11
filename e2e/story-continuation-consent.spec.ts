@@ -1,5 +1,6 @@
 import { devices, type Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
+import { installModelProbeMock } from './helpers/modelProbe';
 import { seedLegacyWriting } from './helpers/legacy-writing';
 import preset from './fixtures/story-writing/v10-preset.json' with { type: 'json' };
 
@@ -243,6 +244,7 @@ test('宿主占位文本不改变实际 HTTP、断点指纹或刷新后的续写
     baseURL:new URL(page.url()).origin});
   let second;
   try {
+    await installModelProbeMock(context);
     const other = await context.newPage();
     await initialize(other);
     await editMarkers(other);
