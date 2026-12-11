@@ -32,6 +32,8 @@ async function seed(page: Page) {
 test('创世回廊可独立启用、保存文本槽并从工具交付中读取正文', { tag: '@core' }, async ({ page }) => {
   const requests: { header: boolean; action: boolean; tool: boolean; instruction: boolean }[] = [];
   await page.route('https://peinture.mock.invalid/**', async route => {
+    // 生成前的可达性探测（GET /models）不参与预设请求断言。
+    if (route.request().method() === 'GET') return route.fulfill({ json: { data: [] } });
     const body = route.request().postDataJSON() as {
       messages: { role: string; content: string }[];
       tools?: { function: { name: string; description?: string; parameters?: unknown } }[];
