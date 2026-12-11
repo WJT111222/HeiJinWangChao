@@ -260,9 +260,7 @@
   padding: .45rem .7rem;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: color-mix(in srgb, var(--panel) 84%, transparent);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
 }
 :root[data-appearance=day] .home-experience .cover-foot .notes { width: fit-content; color: var(--text); }
 :root[data-appearance=day] .home-experience .cities button { color: var(--muted); background: transparent; }
