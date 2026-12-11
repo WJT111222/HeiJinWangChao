@@ -16,36 +16,36 @@ import { handoffDeadline, issue194 } from './fixtures/issue194';
 import { seedFixtureTurn, submission } from './fixtures/turn';
 import { variableTextEnvelope } from './fixtures/variableReply';
 
-function fourCommands() {
+function jointBatch(entryIntent: 'notification' | 'decision' = 'notification') {
   const a=issue194();
   const source=a.state.events[a.source.id];
   source.entryIntent='notification';
-  const decision={...structuredClone(a.source), id:'review-decision',title:'一项需要批准的申请',entryIntent:'decision' as const};
-  decision.protagonistEntry.id='decision-entry';
-  a.state.events[decision.id]=decision;
+  const entrySource={...structuredClone(a.source), id:'review-entry',title:'另一项待处理的入场',entryIntent};
+  entrySource.protagonistEntry.id='review-entry-receipt';
+  a.state.events[entrySource.id]=entrySource;
   const historic=endStage({...a.source,id:'review-historical',title:'历史资料归档',startAt:'2026-05-17T12:00:00+08:00',fixedEndAt:'2026-05-17T13:00:00+08:00'});
   delete historic.protagonistEntry;
   historic.sourceTurnIds=[a.state.journal[0].turnId];
   a.state.events[historic.id]=historic;
-  const endDecision=endStage(decision);
-  delete endDecision.protagonistEntry;
-  const followup={...a.successor,id:'review-decision-followup',entryIntent:'decision' as const,predecessorEventIds:[decision.id]};
-  a.response.eventCommands=[stageCommand(historic),stageCommand({...a.terminal,entryIntent:'notification'}),stageCommand(endDecision),stageCommand(followup)];
+  const endEntrySource=endStage(entrySource);
+  delete endEntrySource.protagonistEntry;
+  const followup={...a.successor,id:'review-entry-followup',entryIntent,predecessorEventIds:[entrySource.id]};
+  a.response.eventCommands=[stageCommand(historic),stageCommand({...a.terminal,entryIntent:'notification'}),stageCommand(endEntrySource),stageCommand(followup)];
   a.response.taskCommands=[{ type:'SaveTask',commandId:'review-independent-task',evidence:'合成后台任务',
     task:{id:'review-task',status:'active',actorRef:{kind:'organization',id:'org-stage-a'},goal:'汇总已归档的资料',
       startAt:handoffDeadline,dueAt:'2026-05-17T15:00:00+08:00',prerequisites:[],blockers:[]} }];
   const settings=defaultSettings();
   settings.prompts.minNarrativeChars=1;
   settings.prompts.actionOptions=false;
-  const evidence='主角听完工作通知，收到另一项审批请求但尚未作决定。';
+  const evidence='主角听完工作通知，另一项入场仍待处理。';
   const guide=[{group:'event',observedFact:'实际收悉工作通知',textEvidence:evidence,
     eventInteraction:{eventId:source.id,entryId:a.source.protagonistEntry.id,action:'acknowledged'}}];
-  a.draft.story=parseStory(`<thinking>收悉工作通知并保留审批请求。</thinking><正文>十分钟后，${evidence}</正文><短期记忆>已收悉通知，审批尚待决定。</短期记忆><变量规划>${JSON.stringify(guide)}</变量规划>`,'regular',settings);
-  return {...a,state:GameStateSchema.parse(a.state),historic,decision,followup};
+  a.draft.story=parseStory(`<thinking>收悉工作通知并保留另一项入场。</thinking><正文>十分钟后，${evidence}</正文><短期记忆>已收悉通知，另一项入场仍待处理。</短期记忆><变量规划>${JSON.stringify(guide)}</变量规划>`,'regular',settings);
+  return {...a,state:GameStateSchema.parse(a.state),historic,entrySource,followup};
 }
 
-it('联合批次：收悉结案、终态复述、任务推进与待决承接，原子提交、重载和撤回',async()=>{
-  const {state,draft,response,historic,decision,followup}=fourCommands();
+it.each(['notification', 'decision'] as const)('联合批次：收悉结案、终态复述、任务推进与 %s 入场，原子提交、重载和撤回', async entryIntent => {
+  const {state,draft,response,historic,entrySource,followup}=jointBatch(entryIntent);
   const factory=new IDBFactory(), name='joint-review';
   const repo=await SaveRepository.open(name,factory);
   let reopened: SaveRepository | undefined;
@@ -55,12 +55,19 @@ it('联合批次：收悉结案、终态复述、任务推进与待决承接，�
     const before=await repo.loadGame(state.saveId), selected=before.draft!;
     const projected=projectTurn(before.state,selected);
     expect(projected.events['handoff-source'].protagonistEntry?.status).toBe('acknowledged');
-    expect(projected.events[decision.id].protagonistEntry?.status).toBe('presented');
+    expect(projected.events[entrySource.id].protagonistEntry?.status).toBe('presented');
+    if (entryIntent === 'decision') {
+      expect(() => parseWorld(JSON.stringify(response), before.state, selected)).toThrow(expect.objectContaining({
+        code: 'permission', details: expect.objectContaining({ worldRule: 'event_entry',
+          fieldPath: 'eventCommands.2.event.protagonistEntry', commandIndex: 3 }),
+      }));
+      // The waiting entry remains open while independent updates settle.
+      response.eventCommands.splice(2);
+    }
     const raw=JSON.stringify(response);
     const normalized=parseWorld(raw,before.state,selected);
-    expect(normalized.eventCommands.map(command=>command.commandId)).toEqual([
-      'write:handoff-source','write:review-decision','write:review-decision-followup',
-    ]);
+    expect(normalized.eventCommands.map(command=>command.commandId)).toEqual(entryIntent === 'decision'
+      ? ['write:handoff-source'] : ['write:handoff-source', 'write:review-entry', 'write:review-entry-followup']);
     expect(worldNormalizationNotes.get(normalized)).toEqual(['eventCommands.0（SaveEvent）与已正式结案的事件完全相同，未重复写入。']);
     expect(parseWorld(JSON.stringify(normalized),before.state,selected)).toEqual(normalized);
     const ready=await repo.saveDraft(TurnDraftSchema.parse({...selected,draftRevision:selected.draftRevision+1,
@@ -77,8 +84,15 @@ it('联合批次：收悉结案、终态复述、任务推进与待决承接，�
     expect(Object.values(saved.state.events).filter(event=>event.predecessorEventIds?.includes('handoff-source'))).toEqual([]);
     expect(saved.state.events[historic.id]).toEqual(before.state.events[historic.id]);
     expect(saved.state.tasks['review-task']).toMatchObject({status:'active',goal:'汇总已归档的资料'});
-    expect(saved.state.events[decision.id].protagonistEntry?.status).toBe('invalidated');
-    expect(saved.state.events[followup.id]).toMatchObject({entryIntent:'decision',protagonistEntry:{status:'presented'}});
+    if (entryIntent === 'decision') {
+      expect(saved.state.events[entrySource.id]).toMatchObject({ status: 'active',
+        protagonistEntry: { status: 'presented', handledTurnId: selected.turnId } });
+      expect(saved.state.events[followup.id]).toBeUndefined();
+    } else {
+      expect(saved.state.events[entrySource.id].protagonistEntry?.status).toBe('invalidated');
+      expect(saved.state.events[followup.id]).toMatchObject({ entryIntent: 'notification',
+        protagonistEntry: { ...entrySource.protagonistEntry, id: expect.stringMatching(/^stage-entry:\d+$/) } });
+    }
     expect(saved.state.appliedCommands).not.toContainEqual(expect.objectContaining({commandId:'write:review-historical'}));
     expect(saved.state.protagonist).toEqual(before.state.protagonist);
     expect(JSON.stringify(response)).toBe(raw);
@@ -98,7 +112,7 @@ it.each([
   {reason:'mismatched_entry',extraEchoes:0,fieldPath:'eventCommands.3.event.entryIntent',commandIndex:4},
   {reason:'missing_successor',extraEchoes:2,fieldPath:'eventCommands.4.event.protagonistEntry',commandIndex:6},
 ] as const)('过滤历史复述后 $reason 仍使用原始位置（额外复述 $extraEchoes 条）', async ({reason,extraEchoes,fieldPath,commandIndex})=>{
-  const {state,draft,response,historic}=fourCommands();
+  const {state,draft,response,historic}=jointBatch();
   if (extraEchoes) {
     const echoes=Array.from({length:extraEchoes},(_,index)=>{
       const event={...historic,id:`review-extra-${index}`,title:`另一条历史 ${index}`};
@@ -113,8 +127,8 @@ it.each([
   if (reason==='missing_successor') response.eventCommands.pop();
   else {
     const target=response.eventCommands.at(-1);
-    if (target?.type!=='SaveEvent') throw Error('缺少待决承接测试夹具');
-    target.event.entryIntent='notification';
+    if (target?.type!=='SaveEvent') throw Error('缺少通知承接测试夹具');
+    target.event.entryIntent='decision';
   }
   const code=reason==='missing_successor' ? 'invalid_output' : 'permission';
   const details={worldRule:'event_entry',eventEntryReason:reason,commandType:'SaveEvent',fieldPath,commandIndex};
@@ -143,8 +157,8 @@ it.each([
 });
 
 it('已结案的历史记录若仍带开放入场，原样复述也不能跳过承接规则',()=>{
-  const {state,draft,response,historic,decision}=fourCommands();
-  historic.protagonistEntry=structuredClone(decision.protagonistEntry);
+  const {state,draft,response,historic,entrySource}=jointBatch();
+  historic.protagonistEntry=structuredClone(entrySource.protagonistEntry);
   historic.protagonistEntry.queuedAt='2026-05-17T12:30:00+08:00';
   state.events[historic.id].protagonistEntry=historic.protagonistEntry;
   const historical=GameStateSchema.parse(state);
