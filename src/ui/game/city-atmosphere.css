@@ -8,20 +8,24 @@
   --sky-duration: 1.2s;
   --atmosphere-bg: color-mix(in srgb, var(--bg) 94%, var(--sky-3));
   --atmosphere-gradient: linear-gradient(180deg, var(--sky-1), var(--sky-2) 60%, var(--sky-3));
-  --rain: rgba(210, 225, 235, .22);
+  --rain: #d2e1eb;
+  --rain-opacity: .22;
   --snow: #eef4f8;
   --snow-shadow: transparent;
-  --fog: #6f787a66;
+  --fog: #6f787a;
+  --fog-opacity: .4;
   background: var(--atmosphere-bg);
   transition: --sky-1 var(--sky-duration), --sky-2 var(--sky-duration), --sky-3 var(--sky-duration), --lights var(--sky-duration);
 }
 
 :root[data-appearance=day] .app-shell-game .city-night {
   --atmosphere-bg: color-mix(in srgb, var(--bg) 95%, var(--sky-3));
-  --rain: rgba(40, 58, 72, .30);
+  --rain: #283a48;
+  --rain-opacity: .3;
   --snow: #fff;
   --snow-shadow: #4a5a6acc;
-  --fog: #f2f4f3aa;
+  --fog: #f2f4f3;
+  --fog-opacity: .666667;
 }
 
 .app-shell-game .city-night[data-time-effects=off] { --sky-duration: 0s; }
@@ -39,6 +43,10 @@
   content: '';
   position: absolute;
 }
+
+/* Keep the combined strength within the palette limit where the two layers overlap. */
+.city-night .wx-rain { opacity: var(--rain-opacity); }
+.city-night .wx-fog { opacity: var(--fog-opacity); }
 
 .city-night .wx-rain::before,
 .city-night .wx-rain::after {

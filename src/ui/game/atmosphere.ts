@@ -113,7 +113,7 @@ export function deriveSky(
   };
 }
 
-// Display wording is finer-grained than the five decorative sky presets.
+// Keep the scene label tied to the actual clock, regardless of visual settings.
 export function timeOfDayLabel(state: Pick<GameState, 'worldClock' | 'openingTimePending'>) {
   if (state.openingTimePending) return undefined;
   const hour = chinaCalendar(state.worldClock).hour;
