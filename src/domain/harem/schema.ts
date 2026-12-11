@@ -53,7 +53,9 @@ export const HaremSchema = z.strictObject({
   members: entityTable(member),
   overview: overview.extend(source).optional(),
   pairs: z.array(pair.extend(source)),
-  children: z.array(parentage.extend({ ...source, disclosure: z.strictObject(source).optional() })),
+  children: z.array(parentage.extend({
+    ...source, disclosure: z.strictObject(source).optional(), corrections: z.array(z.strictObject({ ...source, visibility })).optional(),
+  })),
 });
 export type Harem = z.infer<typeof HaremSchema>;
 export type HaremMember = Harem['members'][string];
@@ -82,6 +84,7 @@ export const HaremChangesSchema = z
       z.strictObject({ op: z.literal('overview'), reason: TextSchema, value: overview }),
       z.strictObject({ op: z.literal('pair'), reason: TextSchema, value: pair }),
       z.strictObject({ op: z.literal('child'), reason: TextSchema, value: parentage }),
+      z.strictObject({ op: z.literal('removeChild'), childNpcId: IdSchema, reason: TextSchema }),
       z.strictObject({ op: z.literal('discloseChild'), childNpcId: IdSchema, reason: TextSchema }),
     ]),
   )
@@ -94,7 +97,7 @@ export const HaremCommandSchema = z.strictObject({
   changes: HaremChangesSchema,
 });
 
-/** World 只推进场外的成员计划、成员间关系和家庭总体局势；地位、加入退出、妊娠与子女只属于 Variables。 */
+/** World 只推进场外的成员计划、成员间关系和家庭总体局势；地位、加入退出、妊娠与子女只属于人物与实体。 */
 export const HaremBackgroundChangesSchema = z
   .array(
     z.discriminatedUnion('op', [

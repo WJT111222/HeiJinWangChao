@@ -10,7 +10,7 @@ import type { SceneIntervention } from './events/narration';
 import { validateStageWrite } from './events/stages';
 import { z } from 'zod';
 import { AccountSchema, assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetReacquisitionSchema, AssetValuationSchema,
-  DebtRecordSchema, DebtTermsSchema, ExpectedIncomeChangesSchema, OtherAssetSchema, PropertyAssetSchema,
+  DebtRecordSchema, DebtTermsSchema, ExpectedIncomeChangesSchema, IncreaseDebtCommandSchema, OtherAssetSchema, PropertyAssetSchema,
   ReceivedIncomeSchema, VehicleAssetSchema } from './economy/schema';
 import { ActorRefSchema, CommandDataError, DataError, CountSchema, IdSchema, MoneySchema, TextSchema, GameTimeSchema, requireData } from './common';
 import { EquipmentSchema } from './protagonist/schema';
@@ -48,6 +48,8 @@ export const DomainCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...base, type: z.literal('ReacquireAsset'), assetId: IdSchema, reacquisition: AssetReacquisitionSchema }),
   z.strictObject({ ...base, type: z.literal('SetExpectedIncome'), incomeId: IdSchema, schedule: ExpectedIncomeChangesSchema.nullable() }),
   z.strictObject({ ...base, type: z.literal('UpdateDebtTerms'), debtId: IdSchema, terms: DebtTermsSchema }),
+  IncreaseDebtCommandSchema,
+  z.strictObject({ ...base, type: z.literal('EstablishBalance'), account: AccountSchema, amount: MoneySchema }),
   z.strictObject({ ...base, type: z.literal('TransferFunds'), from: AccountSchema, to: AccountSchema, amount: positiveMoney }),
   z.strictObject({ ...base, type: z.literal('ReceiveIncome'), income: ReceivedIncomeSchema }),
   z.strictObject({ ...base, type: z.literal('Borrow'), account: AccountSchema, debt: DebtRecordSchema.extend({ principal: positiveMoney, outstanding: positiveMoney, status: z.literal('active') }) }),
@@ -199,6 +201,8 @@ function updateDebtTerms(s: GameState, command: Extract<DomainCommand, { type: '
   requireData(debt && (debt.status === 'active' || debt.status === 'disputed'),
     'DEBT_STATUS', '只能变更尚未结清或取消的债务');
   const { dueAt, mortgagePropertyIds, ...terms } = command.terms;
+  requireData((terms.principal === undefined || debt.principal === null) &&
+    (terms.outstanding === undefined || debt.outstanding === null), 'DEBT_AMOUNT', '只能补填尚未确定的债务金额');
   const collateral = terms.collateralAssetIds ?? debt.collateralAssetIds;
   const mortgages = mortgagePropertyIds ? new Set(mortgagePropertyIds) : undefined;
   for (const id of mortgages ?? []) {
@@ -314,13 +318,32 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       break;
     }
     case 'UpdateDebtTerms': updateDebtTerms(s, c); break;
+    case 'EstablishBalance':
+      requireData(s.economy[c.account] === null, 'BALANCE_EXISTS', '余额已经确定，不能重新设定');
+      s.economy[c.account] = c.amount;
+      break;
+    case 'IncreaseDebt': {
+      const debt = s.economy.debts[c.debtId];
+      requireData(debt && (debt.status === 'active' || debt.status === 'disputed') && debt.outstanding !== null,
+        'DEBT_AMOUNT', '只能增加尚未结清且金额已确定的债务');
+      const outstanding = debt.outstanding + c.amount;
+      requireData(Number.isSafeInteger(outstanding), 'DEBT_AMOUNT', '未偿金额超出安全范围');
+      if (c.kind === 'additional') {
+        requireData(debt.principal !== null && Number.isSafeInteger(debt.principal + c.amount),
+          'DEBT_AMOUNT', '追加借款需要已确定且有效的本金');
+        if (c.account !== undefined) balance(s, c.account, c.amount);
+        debt.principal += c.amount;
+      }
+      debt.outstanding = outstanding;
+      break;
+    }
     case 'TransferFunds':
       requireData(c.from !== c.to, 'SAME_ACCOUNT', '内部转账需要两个不同账户');
       balance(s, c.from, -c.amount); balance(s, c.to, c.amount); break;
     case 'ReceiveIncome': receiveIncome(s, c.income); break;
     case 'Borrow':
       newEntity(s, c.debt.id);
-      requireData(c.debt.principal === c.debt.outstanding, 'DEBT_AMOUNT', '新借款本金与未偿本金不一致');
+      requireData(c.debt.principal === c.debt.outstanding, 'DEBT_AMOUNT', '新借款本金与未偿金额不一致');
       balance(s, c.account, c.debt.principal); s.economy.debts[c.debt.id] = c.debt; break;
     case 'RepayDebt': {
       const debt = s.economy.debts[c.debtId];

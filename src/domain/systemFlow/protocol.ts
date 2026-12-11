@@ -2,6 +2,7 @@
 export const systemFlowTextOperations = {
   proposeTask: 'ProposeSystemTask',
   resolveTask: 'ResolveSystemTask',
+  updateTask: 'UpdateSystemTask',
   adjustStat: 'AdjustSystemStat',
   restockShop: 'RestockSystemShop',
 } as const;

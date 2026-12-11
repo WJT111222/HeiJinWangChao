@@ -21,6 +21,9 @@ const base = { commandId: IdSchema, evidence: TextSchema };
 const version = { expectedRevision: CountSchema };
 const affinity = z.number().min(-100).max(100);
 const protagonistChanges = ProtagonistSchema.pick({
+  name: true,
+  gender: true,
+  background: true,
   locationId: true,
   healthText: true,
   emotionText: true,
@@ -65,12 +68,12 @@ const npcChanges = OrdinaryNpcSchema.pick({
     }).optional(),
   });
 export const NpcProfileChangesSchema = OrdinaryNpcSchema.pick({
-  appearance: true, temperament: true, skills: true, birthDate: true, age: true,
+  background: true, appearance: true, temperament: true, skills: true, birthDate: true, age: true,
 }).partial().refine((value) => Object.keys(value).length > 0, '没有变化字段');
 export const LocationChangesSchema = LocationSchema.pick({ name: true, description: true })
   .extend({ parentId: IdSchema.nullable().optional() }).partial()
   .refine((value) => Object.keys(value).length > 0, '没有变化字段');
-const itemChanges = ImportantItemSchema.pick({ description: true, referenceValue: true, itemDetails: true, category: true, questItem: true }).partial().extend({
+const itemChanges = ImportantItemSchema.pick({ name: true, description: true, referenceValue: true, itemDetails: true, category: true, questItem: true }).partial().extend({
   quantity: CountSchema.optional(),
   conditionText: z.string().optional(),
   locationId: IdSchema.nullable().optional(),
@@ -396,7 +399,7 @@ export function applyVariableCommand(
       if (command.changes.locationId === null) delete item.locationId;
       else if (command.changes.locationId !== undefined)
         item.locationId = command.changes.locationId;
-      for (const field of ['description', 'referenceValue', 'itemDetails', 'category', 'questItem'] as const)
+      for (const field of ['name', 'description', 'referenceValue', 'itemDetails', 'category', 'questItem'] as const)
         if (command.changes[field] !== undefined) Object.assign(item, { [field]: command.changes[field] });
       break;
     }

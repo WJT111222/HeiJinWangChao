@@ -26,7 +26,7 @@ import type { CommandOrigin, ExecutionResult, VariableExecutionContext, Variable
 const fields = new Map<string, Mapping>([
   ['protagonist.healthText', { operation: 'set', kind: 'protagonist', field: 'healthText' }],
   ['protagonist.emotionText', { operation: 'set', kind: 'protagonist', field: 'emotionText' }],
-  ...['locationId', 'profession', 'professionDescription', 'professionLongTermImpact', 'publicStatus', 'legalStatus', 'skills', 'appearance', 'personality', 'birthDate'].map((field): [string, Mapping] =>
+  ...['name', 'gender', 'background', 'locationId', 'profession', 'professionDescription', 'professionLongTermImpact', 'publicStatus', 'legalStatus', 'skills', 'appearance', 'personality', 'birthDate'].map((field): [string, Mapping] =>
     [`protagonist.${field}`, { operation: 'set', kind: 'protagonist', field }]),
   ['worldClock', { operation: 'set', kind: 'clock', field: 'worldClock' }],
   ['locations', { operation: 'set', kind: 'location', field: 'location' }],
@@ -42,7 +42,7 @@ const fields = new Map<string, Mapping>([
   ['npc.knownInformation', { operation: 'push', kind: 'memory', field: 'knownInformation' }],
   ['items.conditionText', { operation: 'set', kind: 'itemState', field: 'conditionText' }],
   ['items.locationId', { operation: 'set', kind: 'itemState', field: 'locationId' }],
-  ...['description', 'referenceValue', 'itemDetails', 'category', 'questItem'].map((field): [string, Mapping] =>
+  ...['name', 'description', 'referenceValue', 'itemDetails', 'category', 'questItem'].map((field): [string, Mapping] =>
     [`items.${field}`, { operation: 'set', kind: 'itemState', field }]),
   ['items.quantity', { operation: 'add', kind: 'item', field: 'quantity' }],
   ['economy.cash', { operation: 'add', kind: 'expense', field: 'cash' }],

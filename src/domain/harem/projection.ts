@@ -84,6 +84,7 @@ export function playerHousehold(h: Harem): Harem {
     ),
     overview: h.overview,
     pairs: h.pairs.filter((p) => p.visibility === 'player_known'),
-    children: h.children.filter((c) => c.visibility === 'player_known'),
+    children: h.children.filter((c) => c.visibility === 'player_known').map(c => c.corrections
+      ? { ...c, corrections: c.corrections.filter(source => source.visibility === 'player_known') } : c),
   };
 }

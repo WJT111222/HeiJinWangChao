@@ -2,6 +2,8 @@ import { textVariableCatalog } from '../executors/variableText/catalog';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { GameStateSchema } from '../domain/state';
+import { commitCommands } from '../domain/commands';
+import { phoneGame } from './fixtures/phone';
 import { createTurnDraft, rerollStory } from '../domain/drafts';
 import { projectTurn } from '../domain/turnProjection';
 import { composePrompt } from '../prompts/composer';
@@ -190,4 +192,33 @@ it('家庭目录仅列在 Variables 文本协议里；所有压缩引用可在�
   );
   expect(refs.length).toBeGreaterThan(0);
   for (const ref of refs) expect(Object.hasOwn(schema.definitions, ref)).toBe(true);
+});
+
+it('实体阶段按子女 ID 更正登记并保留原始来源，删除登记不删除人物', async () => {
+  const state = phoneGame();
+  state.harem!.members.colleague = { id: 'colleague', identityKey: state.npc.colleague.identityKey,
+    changes: [{ from: null, to: 60, at: state.worldClock, turnId: 'evening', reason: '家人相认' }] };
+  Object.assign(state.npc.colleague, { age: 30, gender: 'female' });
+  const original = structuredClone(state.harem!.children[0]);
+  const correction = { op: 'child', reason: '重新核对家庭档案', value: { ...birth.value, childNpcId: 'daughter',
+    parentNpcId: 'colleague', bornAt: '2020-04-23T08:00:00+08:00', visibility: 'internal' } };
+  const draft = rerollStory(createTurnDraft(state.saveId, state.revision, 'correct-child', 'regular', ''), {
+    turnKind: 'regular', narrative: '重新核对了家庭档案。', summary: '更正登记。', variableGuide: [],
+  });
+  const result = await parseVariableBatch(wrap([text([correction])]), state, draft, 'entities');
+  expect(result.settlement).toBeUndefined();
+  expect(result.commands.map(command => command.type)).toEqual(['ApplyHaremChanges']);
+  const corrected = commitCommands(state, draft.turnId, state.revision, result.commands);
+  expect(GameStateSchema.parse(JSON.parse(JSON.stringify(corrected))).harem?.children).toEqual([{
+    ...original, ...correction.value, corrections: [{ at: state.worldClock, turnId: draft.turnId,
+      reason: correction.reason, visibility: 'internal' }],
+  }]);
+  const cleanup = rerollStory(createTurnDraft(state.saveId, corrected.revision, 'remove-child', 'regular', ''), draft.story!);
+  const removed = await parseVariableBatch(wrap([text([{
+    op: 'removeChild', childNpcId: 'daughter', reason: '档案证明登记对象有误',
+  }])]), corrected, cleanup, 'entities');
+  expect(removed.settlement).toBeUndefined();
+  const next = commitCommands(corrected, cleanup.turnId, corrected.revision, removed.commands);
+  expect(next.harem?.children).toEqual([]);
+  expect(next.npc).toEqual(corrected.npc);
 });

@@ -27,12 +27,20 @@ function applyHouseholdEdits(state: GameState, changes: z.infer<typeof HaremComm
       continue;
     }
     if (edit.op === 'child') {
-      requireData(
-        !h.children.some((c) => c.childNpcId === edit.value.childNpcId),
-        'HAREM_CHILD',
-        '子女已经登记',
-      );
-      h.children.push({ ...edit.value, ...source });
+      const child = h.children.find((c) => c.childNpcId === edit.value.childNpcId);
+      if (!child) h.children.push({ ...edit.value, ...source });
+      else {
+        const { bornAt, ...value } = edit.value;
+        Object.assign(child, value);
+        if (bornAt === undefined) delete child.bornAt;
+        else child.bornAt = bornAt;
+        if (value.visibility === 'internal') delete child.disclosure;
+        (child.corrections ??= []).push({ ...source, visibility: value.visibility });
+      }
+      continue;
+    }
+    if (edit.op === 'removeChild') {
+      h.children = h.children.filter(c => c.childNpcId !== edit.childNpcId);
       continue;
     }
     if (edit.op === 'discloseChild') {

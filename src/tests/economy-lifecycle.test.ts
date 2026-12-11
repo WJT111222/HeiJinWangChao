@@ -8,6 +8,8 @@ import { parsePartialVariables } from '../services/validation/partialOutputs';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { migrateSave } from '../services/storage/migrations';
 import { ownedAssets } from '../ui/panels/economyView';
+import { playerView } from '../ui/panels/playerView';
+import { diffTurn } from '../ui/game/turnChanges';
 import { phoneGame } from './fixtures/phone';
 import { completeDraft, submission } from './fixtures/turn';
 
@@ -368,4 +370,83 @@ it('旧档在正式回合处置资产并更新预期收入，读取与撤回完�
     expect(undone.state.timeline).toEqual(old.timeline);
     expect(undone.state.protagonist.currentWear).toEqual(old.protagonist.currentWear);
   } finally { repo.close(); }
+});
+
+describe('可更正的资料及未定账目', () => {
+  it('场景文本修改主角资料、两类 NPC 的基础背景、物品名称和车辆型号', async () => {
+    const { state, draft } = fixture();
+    const ordinary = state.npc.colleague;
+    state.npc.partner = { ...state.npc.partner, kind: 'special',
+      detailedBackground: '原有专属履历', activeGoals: [], habits: [], offscreenTaskIds: [], longTermMemories: [] };
+    state.items.letter = { id: 'letter', name: '旧名称', category: 'document', quantity: 2,
+      ownerRef: { kind: 'protagonist', id: state.protagonist.id }, conditionText: '完好' };
+    const result = await parseTextVariables(commandText([
+      'set protagonist = {"name":"林然","gender":"女"}',
+      'set protagonist.background = "已确认的家庭经历"',
+      'set npc[colleague].background = "旧同学"',
+      'set npc[partner].background = "在学校相识"',
+      'set npc[partner].detailedBackground = "修订专属履历"',
+      'set items[letter].name = "录取通知书"',
+      write('assets[car].details', { kind: 'vehicle', changes: { model: '旅行版' } }),
+    ]), state, draft);
+    expect(result.commands.map(command => command.type)).toEqual([
+      'UpdateProtagonist', 'UpdateProtagonist', 'UpdateNpcProfile', 'UpdateNpcProfile',
+      'UpdateNpc', 'UpdateItem', 'UpdateAssetDetails',
+    ]);
+    const next = commitCommands(state, draft.turnId, state.revision, result.commands);
+    expect(next.protagonist).toEqual({ ...state.protagonist, name: '林然', gender: '女', background: '已确认的家庭经历' });
+    expect(next.npc.colleague).toEqual({ ...ordinary, background: '旧同学' });
+    expect(next.npc.partner).toEqual({ ...state.npc.partner, background: '在学校相识', detailedBackground: '修订专属履历' });
+    expect(next.items.letter).toEqual({ ...state.items.letter, name: '录取通知书' });
+    expect(next.economy.vehicles.car).toEqual({ ...state.economy.vehicles.car, model: '旅行版' });
+    const protectedField = await parsePartialVariables(commandText(['set protagonist.talentId = "other"']), state, draft);
+    expect(protectedField.commands).toEqual([]);
+    expect(protectedField.settlement?.skipped).toHaveLength(1);
+  });
+
+  it('旧档普通回合可以补两个余额，已确定为零也不能重新设定', async () => {
+    const { state, draft } = fixture();
+    state.economy.cash = state.economy.onlineBalance = null;
+    const legacy = migrateSave({ ...state, schemaVersion: 13 });
+    const result = await parseTextVariables(commandText([
+      write('cash', 0), write('onlineBalance', 23100),
+    ]), legacy, draft);
+    expect(result.commands.map(command => command.type)).toEqual(['EstablishBalance', 'EstablishBalance']);
+    const next = commitCommands(legacy, draft.turnId, legacy.revision, result.commands);
+    expect(next.economy).toEqual({ ...legacy.economy, cash: 0, onlineBalance: 23100 });
+    expect(diffTurn(legacy, next).flatMap(group => group.rows).filter(row => row.value === '确定余额').map(row => row.subject))
+      .toEqual(['现金', '线上资金']);
+    for (const command of result.commands) expect(() => commitCommands(next, 'another-turn', next.revision, [command]))
+      .toThrow(expect.objectContaining({ code: 'BALANCE_EXISTS' }));
+    expect(DomainCommandSchema.safeParse({ ...result.commands[0], amount: -1 }).success).toBe(false);
+  });
+
+  it('补债务金额只填 null，利息和罚息可使未偿金额超过本金，追加借款仅按实际到账入账', async () => {
+    const params = fixture(), { state, draft } = params;
+    state.economy.debts.mortgage.principal = state.economy.debts.mortgage.outstanding = null;
+    const next = await apply([
+      write('debts[mortgage].terms', { principal: 10000, outstanding: 9900 }),
+      'push economy.debts[mortgage].increases = {"kind":"interest","amount":500,"reason":"本期利息"}',
+      'push economy.debts[mortgage].increases = {"kind":"penalty","amount":100,"reason":"逾期罚息"}',
+      'push economy.debts[mortgage].increases = {"kind":"additional","amount":200,"reason":"尚未到账的追加"}',
+      'push economy.debts[mortgage].increases = {"kind":"additional","amount":1000,"reason":"新增借款已到账","account":"cash"}',
+    ], params);
+    expect(next.economy.debts.mortgage).toMatchObject({ principal: 11200, outstanding: 11700 });
+    expect(next.economy.cash).toBe(state.economy.cash! + 1000);
+    expect(next.economy.onlineBalance).toBe(state.economy.onlineBalance);
+    expect(next.economy.incomes).toEqual(state.economy.incomes);
+    expect(migrateSave(JSON.parse(JSON.stringify(next)))).toEqual(next);
+    expect(playerView(next).debtIncreases.map(row => [row.kind, row.amount])).toEqual([
+      ['interest', 500], ['penalty', 100], ['additional', 200], ['additional', 1000],
+    ]);
+    expect(diffTurn(state, next).flatMap(group => group.rows).map(row => row.field))
+      .toEqual(expect.arrayContaining(['利息', '罚息', '追加借款']));
+    const base = { commandId: 'overwriting', type: 'UpdateDebtTerms', debtId: 'mortgage', evidence: narrative } as const;
+    for (const terms of [{ principal: 1 }, { outstanding: 0 }])
+      expect(() => commitCommands(next, 'another-turn', next.revision, [{ ...base, terms }]))
+        .toThrow(expect.objectContaining({ code: 'DEBT_AMOUNT' }));
+    expect(DomainCommandSchema.safeParse({ type: 'IncreaseDebt', debtId: 'mortgage', amount: 1,
+      kind: 'interest', reason: '利息', account: 'cash', commandId: 'fake-credit', evidence: narrative }).success).toBe(false);
+    expect(next.appliedCommands.filter(entry => entry.turnId === draft.turnId)).toHaveLength(5);
+  });
 });

@@ -9,7 +9,7 @@ import { ActorRefSchema, GameTimeSchema, MoneySchema, TextSchema } from '../../d
 import { OrdinaryNpcCreationSchema, SpecialNpcCreationSchema } from '../../domain/npc/schema';
 import { GangOrgSchema, GovernmentOrgSchema, CivilOrgSchema, BusinessOrgSchema, OrganizationChangesSchema, FinancialBasisSchema, organizationChangeFields } from '../../domain/organizations/schema';
 import { AccountSchema, assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetReacquisitionSchema, AssetValuationSchema, IncomeRecordSchema,
-  DebtRecordSchema, DebtTermsSchema, ExpectedIncomeChangesSchema, OtherAssetSchema, PropertyAssetSchema, VehicleAssetSchema } from '../../domain/economy/schema';
+  DebtIncreaseSchema, DebtRecordSchema, DebtTermsSchema, ExpectedIncomeChangesSchema, OtherAssetSchema, PropertyAssetSchema, VehicleAssetSchema } from '../../domain/economy/schema';
 import { OwnedItemInputSchema } from '../../domain/items/schema';
 import { itemDetailFields, itemCategoryGroup } from '../../domain/items/details';
 import { EquipmentSchema } from '../../domain/protagonist/schema';
@@ -34,21 +34,21 @@ const acquiredAssetSchemas = new Map<z.ZodType, string>([
   [acquiredVehicle, 'economy.vehicles[id].purchase 的 vehicle'],
   [acquiredOther, 'economy.otherAssets[id].purchase 的 asset'],
 ]);
-const acquiredAssetSchema = (source: string) => ({ $schema: 'http://json-schema.org/draft-07/schema#', type: 'object',
+const acquiredAssetSchema = (source: string) => ({ type: 'object',
   description: `结构与 ${source} 完全相同（完整资产去掉 id）；原本持有或无偿得到，不扣款、不加余额。` });
 const incomeScheduleValue = ExpectedIncomeChangesSchema.nullable();
 // The same field specifications are expanded in the economy group; compact display
 // schemas keep the dedicated-stage budget while the compiler uses the strict schemas.
 const economyValueDescriptions = new Map<z.ZodType, string>([
   [incomeScheduleValue, '开局expectedIncomes单条减去id/status；null终止。'],
-  [AssetDetailsSchema, '{kind,changes}。房产name/ownershipText，车辆name/plate/locationId，其他name/category/details。'],
+  [AssetDetailsSchema, '{kind,changes}。房产name/ownershipText，车辆name/model/plate/locationId，其他name/category/details。'],
   [AssetDispositionSchema, '{action,reason,to?,income?}。sold可有接收方及实际到账；transferred必须有接收方；lost/destroyed仅有原因。'],
   [AssetReacquisitionSchema, '{action,reason,statusText}；purchased需from/account/price，returned需from，found无额外字段。'],
-  [DebtTermsSchema, '{creditor?,dueAt?,repaymentTerms?,collateralAssetIds?,mortgagePropertyIds?,autoPaymentAuthorized?,status?}。'],
+  [DebtTermsSchema, '{creditor?,dueAt?,repaymentTerms?,collateralAssetIds?,mortgagePropertyIds?,autoPaymentAuthorized?,status?,principal?,outstanding?}；金额仅补null。'],
+  [DebtIncreaseSchema, '{amount:正整数分,kind:"interest"|"penalty"|"additional"|"other",reason,account?}；仅追加且实际到账时填账户。'],
 ]);
 function economyValueSchema(value: z.ZodType) {
-  return { $schema: 'http://json-schema.org/draft-07/schema#',
-    type: value === incomeScheduleValue ? ['object', 'null'] : 'object', description: economyValueDescriptions.get(value) };
+  return { type: value === incomeScheduleValue ? ['object', 'null'] : 'object', description: economyValueDescriptions.get(value) };
 }
 interface Entry { operation:VariableOperation; path:string; commandType:DomainCommand['type']; value:z.ZodType }
 const slotFields = ['topItemId','bottomItemId','shoesItemId','primaryWeaponItemId','secondaryWeaponItemId','currentVehicleAssetId'];
@@ -94,10 +94,14 @@ const entries:Entry[] = [
   {operation:'set',path:'organizations[id].state',commandType:'UpdateOrganization',value:OrganizationChangesSchema.safeExtend({financialBasis:FinancialBasisSchema.optional()})},
   {operation:'set',path:'organizations[id].protagonistRelation',commandType:'RecordOrgRelation',value:z.strictObject({relation:TextSchema,reason:TextSchema,faction:factionDisplay.optional()})},
   {operation:'push',path:'organizations[id].protagonistKnown',commandType:'RecordOrgKnowledge',value:orgKnowledgeInputSchema},
-  ...(['cash','onlineBalance'] as const).map((field):Entry=>({operation:'add',path:`economy.${field}`,commandType:'SpendFunds',value:z.number().int().negative()})),
+  ...(['cash','onlineBalance'] as const).flatMap((field):Entry[]=>[
+    {operation:'set',path:`economy.${field}`,commandType:'EstablishBalance',value:MoneySchema.describe('仅填补为 null 的余额，非负整数分。')},
+    {operation:'add',path:`economy.${field}`,commandType:'SpendFunds',value:z.number().int().negative()},
+  ]),
   {operation:'set',path:'economy.incomes[id]',commandType:'ReceiveIncome',value:IncomeRecordSchema.omit({id:true}).extend({amount:positive,status:z.literal('received'),receivedAt:GameTimeSchema})},
   {operation:'set',path:'economy.incomes[id].expected',commandType:'SetExpectedIncome',value:incomeScheduleValue},
   {operation:'set',path:'economy.debts[id].terms',commandType:'UpdateDebtTerms',value:DebtTermsSchema},
+  {operation:'push',path:'economy.debts[id].increases',commandType:'IncreaseDebt',value:DebtIncreaseSchema},
   {operation:'set',path:'economy.assets[id].details',commandType:'UpdateAssetDetails',value:AssetDetailsSchema},
   {operation:'set',path:'economy.assets[id].disposition',commandType:'DisposeAsset',value:AssetDispositionSchema},
   {operation:'set',path:'economy.assets[id].reacquisition',commandType:'ReacquireAsset',value:AssetReacquisitionSchema},
@@ -109,7 +113,7 @@ const entries:Entry[] = [
   {operation:'set',path:'items[id].transfer',commandType:'TransferItem',value:z.strictObject({from:ActorRefSchema.nullable(),to:ActorRefSchema})},
   {operation:'set',path:'items[id].loss',commandType:'LoseItem',value:variableCommandSchemas[7].omit({type:true,commandId:true,evidence:true,expectedRevision:true,itemId:true})},
   {operation:'add',path:'items[id].quantity',commandType:'UpdateItem',value:z.number().int().refine(n=>n!==0)},
-  ...(['conditionText','locationId','description','referenceValue','itemDetails','category','questItem'] as const).map((field):Entry=>({operation:'set',path:`items[id].${field}`,commandType:'UpdateItem',value:variableCommandSchemas[6].shape.changes.shape[field].unwrap()})),
+  ...(['name','conditionText','locationId','description','referenceValue','itemDetails','category','questItem'] as const).map((field):Entry=>({operation:'set',path:`items[id].${field}`,commandType:'UpdateItem',value:variableCommandSchemas[6].shape.changes.shape[field].unwrap()})),
   {operation:'set',path:'protagonist.currentWear',commandType:'SetEquipment',value:EquipmentSchema},
   {operation:'set',path:'economy.vehicles[id].purchase',commandType:'PurchaseVehicle',value:z.strictObject({account:AccountSchema,price:positive,vehicle:VehicleAssetSchema.omit({id:true})})},
   {operation:'set',path:'economy.properties[id].purchase',commandType:'PurchaseProperty',value:z.strictObject({account:AccountSchema,price:positive,property:PropertyAssetSchema.omit({id:true})})},
@@ -134,10 +138,22 @@ export function textVariableCatalog(mode: 'opening' | 'regular' = 'regular', pha
   const allowed = new Set(phase ? commandsForPhase(phase, mode) :
     [...commandsForPhase('entities', mode), ...commandsForPhase('scene', mode)]);
   const activeEntries = [...entries, ...sceneEntries].filter(entry => allowed.has(entry.commandType));
-  return { protocol:'VARIABLE_TEXT_V1', currencyUnit:'CNY_FEN_INTEGER', limits:variableTextLimits,
+  return { protocol:'VARIABLE_TEXT_V1', valueSchemaDialect:'http://json-schema.org/draft-07/schema#', currencyUnit:'CNY_FEN_INTEGER', limits:variableTextLimits,
     ...(phase !== 'entities' ? { organizationUpdateFields: organizationChangeFields,
     itemDetailsGuide: { categoryGroups: itemCategoryGroup, suggestedStringFields: itemDetailFields } } : {}),
-    entries:activeEntries.map(({value,...entry})=>({...entry,...(entry.operation==='delete'?{valueRequired:false}:{}),valueSchema:{...(value === HaremChangesSchema ? haremValueSchema : acquiredAssetSchemas.has(value) ? acquiredAssetSchema(acquiredAssetSchemas.get(value)!) : economyValueDescriptions.has(value) ? economyValueSchema(value) : describeTimeFormats(z.toJSONSchema(value,{target:'draft-7',unrepresentable:'any'}))),...(entry.commandType==='SaveTask'?{anyOf:[{required:['dueAt']},{required:['completionCondition'],properties:{completionCondition:{type:'string',pattern:'\\S'}}}]}:{})}})),
+    entries: activeEntries.map(({value, ...entry}) => {
+      const schema = value === HaremChangesSchema ? haremValueSchema
+        : acquiredAssetSchemas.has(value) ? acquiredAssetSchema(acquiredAssetSchemas.get(value)!)
+        : economyValueDescriptions.has(value) ? economyValueSchema(value)
+        : describeTimeFormats(z.toJSONSchema(value, {target:'draft-7', unrepresentable:'any'}));
+      const valueSchema = {...schema};
+      // This dialect applies to every entry. Keep command-specific constraints on the wire.
+      Reflect.deleteProperty(valueSchema, '$schema');
+      if (entry.commandType === 'SaveTask') Object.assign(valueSchema, {
+        anyOf: [{required:['dueAt']}, {required:['completionCondition'], properties:{completionCondition:{type:'string', pattern:'\\S'}}}],
+      });
+      return {...entry, ...(entry.operation === 'delete' ? {valueRequired:false} : {}), valueSchema};
+    }),
     usageExamples: {
       ...(phase !== 'scene' ? {
       addressing: 'set npc[example-npc].addressing = {"npcToPlayer":"老大"}；根据本回合剧情更新适用方向。playerToNpc 是主角称呼该人物，npcToPlayer 是该人物称呼主角。省略的方向保持原值。',
@@ -148,7 +164,7 @@ export function textVariableCatalog(mode: 'opening' | 'regular' = 'regular', pha
       ...(phase !== 'scene' ? {caution: '示例只说明结构，替换人物ID、数值和剧情。好感只用set npc[id].affinityChange={to,reason,relationshipText}：to为变化后的好感终值（-100～100），reason写本回合具体剧情原因，relationshipText写当前关系与态度，三项都不可省略；前值由程序读取正式状态（同批连续更新按上一笔结果），不要填写from。可与healthText、lastInteractionAt及四字段记忆同批写入。记忆ID、来源回合、时间和人物引用由程序生成。',} : {}),
     },
     rules:[
-      ...(phase !== 'entities' ? ['events[id].sceneState只写本轮Story实际成立且满足现场权限的变化；active仍为active不是变化，提及、讨论风险、等待发展均不授予介入权限。eventNarration.mode=enter与既有eventInteraction沿用正式语义，mention不授权，不得靠改状态绕过权限。没有合法事件变化省略此命令，其他合法人物、情绪、好感和记忆仍完整记录。合法现场更新和提前结案不禁用；后台推进属于World。无交易不生成经济命令。'] : []),
+      ...(phase !== 'entities' ? ['events[id].sceneState只写本轮Story实际成立且满足现场权限的变化；active仍为active不是变化，提及、讨论风险、等待发展均不授予介入权限。eventNarration.mode=enter与既有eventInteraction沿用正式语义，mention不授权，不得靠改状态绕过权限。没有合法事件变化省略此命令，其他合法人物、情绪、好感和记忆仍完整记录。合法现场更新和提前结案不禁用；后台推进属于World。无经济变化不生成经济命令。'] : []),
       ...(phase !== 'entities' ? ['新增物品和购买的item都必须明确填写ownerRef。购买和转账使用完整复合命令，不另写扣款，不从说明推导交易。'] : []),
       ...(phase !== 'entities' ? ['物品description是稳定外观/功能/背景，conditionText是当前状态；referenceValue为单件参考价值（人民币非负整数分），未知省略或null，不用0代替未知，不代表购买price，不生成交易。不可交易证件不编造市价。itemDetails复用字符串附加资料，按itemDetailsGuide选适用字段，未知省略；set items[id].itemDetails替换该记录，保留仍有效的旧属性，不支持任意深层赋值。tool为工具类，weapon仍为武器；旧other不按名称猜类。questItem仅在确有任务用途时标true。'] : []),
       '同一次响应依次输出完整<thinking>、<说明>、<命令>。只执行命令块；set/add/push 路径 = JSON值；delete 路径，无操作数。以换行分隔，值可多行。不输出DomainCommand JSON、commandId、evidence、expectedRevision。',

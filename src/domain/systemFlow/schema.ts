@@ -73,12 +73,15 @@ const validCheckinWindow = (task: z.infer<typeof SystemTaskFields>) =>
 export const SystemTaskProposalSchema = SystemTaskFields.refine(
   task => task.kind !== 'checkin' || (!!task.locationId && validCheckinWindow(task)), '签到需要地点和有效时段');
 export const SystemTaskSchema = SystemTaskFields.extend({
-  status: z.enum(['active','completed','failed']), issuedAt: GameTimeSchema,
+  status: z.enum(['active','completed','failed','cancelled']), issuedAt: GameTimeSchema,
 }).refine(task => task.kind !== 'checkin' || (validCheckinWindow(task) && (task.status !== 'active' || !!task.locationId)),
   '签到需要有效时段，活动签到需要地点');
 export type SystemTask = z.infer<typeof SystemTaskSchema>;
+const SystemTaskChangesSchema = SystemTaskFields.pick({ goal: true, condition: true, deadline: true, reward: true })
+  .partial().extend({ startsAt: GameTimeSchema.nullable().optional(), locationId: IdSchema.nullable().optional() })
+  .refine(changes => Object.keys(changes).length > 0, '至少提供一项任务变更');
 const SystemRecord = z.strictObject({
-  id: IdSchema, kind: z.enum(['issued','completed','failed','redeemed','restocked','stat','reward_undelivered']), at: GameTimeSchema,
+  id: IdSchema, kind: z.enum(['issued','completed','failed','cancelled','redeemed','restocked','stat','reward_undelivered']), at: GameTimeSchema,
   text: z.string(), turnId: IdSchema.optional(), operationId: IdSchema.optional(), productId: IdSchema.optional(),
   revision: CountSchema, afterTurnNumber: CountSchema, afterStoryTurnId: IdSchema.optional(),
   source: z.enum(['affinity', 'periodic', 'decay', 'conversion']).optional(),
@@ -100,7 +103,8 @@ export type SystemState = z.infer<typeof SystemStateSchema>;
 const base = { commandId: IdSchema, evidence: TextSchema };
 export const systemCommandSchemas = [
   z.strictObject({ ...base, type: z.literal('ProposeSystemTask'), task: SystemTaskProposalSchema }),
-  z.strictObject({ ...base, type: z.literal('ResolveSystemTask'), taskId: IdSchema, outcome: z.enum(['completed','failed']) }),
+  z.strictObject({ ...base, type: z.literal('ResolveSystemTask'), taskId: IdSchema, outcome: z.enum(['completed','failed','cancelled']) }),
+  z.strictObject({ ...base, type: z.literal('UpdateSystemTask'), taskId: IdSchema, changes: SystemTaskChangesSchema }),
   z.strictObject({ ...base, type: z.literal('AdjustSystemStat'), statId: IdSchema, delta: z.int() }),
   z.strictObject({ ...base, type: z.literal('RestockSystemShop'), products: z.array(SystemProductSchema).min(1) }),
 ] as const;

@@ -23,9 +23,17 @@ export const ExpectedIncomeChangesSchema = ExpectedIncomeSchema.omit({ id: true,
 export const DebtTermsSchema = DebtRecordSchema.pick({
   creditor: true, repaymentTerms: true, collateralAssetIds: true, autoPaymentAuthorized: true,
 }).partial().extend({
+  principal: MoneySchema.optional(), outstanding: MoneySchema.optional(),
   dueAt: GameTimeSchema.nullable().optional(), status: z.enum(['active', 'disputed', 'cancelled']).optional(),
   mortgagePropertyIds: IdsSchema.optional(),
 }).refine(value => Object.keys(value).length > 0, '至少提供一项债务变更');
+export const DebtIncreaseSchema = z.strictObject({
+  amount: MoneySchema.positive(), kind: z.enum(['interest', 'penalty', 'additional', 'other']),
+  reason: TextSchema, account: AccountSchema.optional(),
+}).refine(value => value.account === undefined || value.kind === 'additional', '仅实际到账的追加借款指定账户');
+export const IncreaseDebtCommandSchema = DebtIncreaseSchema.safeExtend({
+  type: z.literal('IncreaseDebt'), commandId: IdSchema, evidence: TextSchema, debtId: IdSchema,
+});
 const assetBase = {
   id: IdSchema, name: TextSchema, ownerRef: ActorRefSchema,
   estimatedValue: MoneySchema.nullable(), acquiredAt: GameTimeSchema.optional(),
@@ -46,7 +54,7 @@ const assetNameChange = { name: TextSchema.optional() };
 export const AssetDetailsSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('property'), changes: z.strictObject({ ...assetNameChange, ownershipText: z.string().optional() }) }),
   z.strictObject({ kind: z.literal('vehicle'), changes: z.strictObject({ ...assetNameChange,
-    plate: z.string().nullable().optional(), locationId: IdSchema.nullable().optional() }) }),
+    model: z.string().optional(), plate: z.string().nullable().optional(), locationId: IdSchema.nullable().optional() }) }),
   z.strictObject({ kind: z.literal('other'), changes: z.strictObject({ ...assetNameChange, category: TextSchema.optional(), details: z.string().optional() }) }),
 ]).refine(value => Object.keys(value.changes).length > 0, '至少提供一项资产变更');
 

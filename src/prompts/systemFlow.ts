@@ -8,7 +8,8 @@ const taskPayload = (targetFields = '') =>
   '{task:{id,kind:"normal"|"checkin",' + targetFields + 'goal,condition,deadline,reward:{points,deliveries:[]},startsAt?,locationId?}}';
 const textPaths = {
   proposeTask: taskPayload(),
-  resolveTask: '{taskId,outcome:"completed"|"failed"}',
+  resolveTask: '{taskId,outcome:"completed"|"failed"|"cancelled"}',
+  updateTask: '{taskId,changes:{goal?,condition?,deadline?,startsAt?,locationId?,reward?:{points,deliveries:[]}}}',
   adjustStat: '{statId,delta,reason}',
   restockShop: '{products:[{id,name,description,price,delivery}]}',
 } satisfies Record<keyof typeof systemFlowTextOperations, string>;
@@ -36,7 +37,7 @@ export function systemFlowBlock(input: ComposeInput, rule: string): string {
   } else {
     const { canIssue, needsStock } = systemFlags(system, state.worldClock);
     const entries = Object.entries(textPaths).flatMap(([path, value]) => {
-      if (path === 'proposeTask' && !canIssue || path === 'restockShop' && !needsStock ||
+      if (path === 'proposeTask' && !canIssue || path === 'updateTask' && !activeTasks.length || path === 'restockShop' && !needsStock ||
           path === 'adjustStat' && !stats.some(stat => stat.id !== 'points')) return [];
       const schema = path === 'proposeTask' && system.templateId === 'red'
         ? taskPayload('npcId,participantNpcIds?,') : value;
@@ -46,7 +47,7 @@ export function systemFlowBlock(input: ComposeInput, rule: string): string {
       rule,
       ...data, pointSources, taskRules, rewardCaps, canIssue, needsStock,
       commands: entries, ...(needsStock ? { suggestedPriceRange: systemPriceRanges[system.templateId] } : {}),
-      ...(canIssue || needsStock ? { delivery: systemDeliveryFormat } : {}),
+      ...(canIssue || needsStock || activeTasks.length ? { delivery: systemDeliveryFormat } : {}),
     };
   }
   // Keep freeform player text literal through template and literary-preset processing.

@@ -51,5 +51,5 @@ test('大量物品和经济列表每页最多20，不排序或重写原集合',(
 test('原Schema仍拒绝超本金；仅独立UI投影防御显示，不能写成正式存档',()=>{
  const state=archiveAssetsState();state.economy.debts.loan.principal=100;state.economy.debts.loan.outstanding=150;
  expect(GameStateSchema.safeParse(state).success).toBe(false);
- const html=renderToStaticMarkup(<EconomyPanel view={playerView(state)}/>);expect(html).toContain('aria-valuenow="100"');expect(html).toContain('未偿本金超过本金');expect(html).not.toContain('NaN');expect(html).not.toContain('Infinity');
+ const html=renderToStaticMarkup(<EconomyPanel view={playerView(state)}/>);expect(html).toContain('aria-valuenow="100"');expect(html).toContain('未偿金额超过本金');expect(html).not.toContain('NaN');expect(html).not.toContain('Infinity');
 });

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DomainCommandSchema } from '../../domain/commands';
 import type { DomainCommand } from '../../domain/commands';
 import { IdSchema } from '../../domain/common';
+import { AccountSchema } from '../../domain/economy/schema';
 import type { ParsedVariableCommand } from '../../parsers/variableText';
 import { failed } from './model';
 import { diagnosticForObject, diagnosticForRule, safeVariablePath } from './diagnostics';
@@ -10,12 +11,12 @@ import type { ExecutionResult } from './model';
 type TransactionType = 'ReceiveIncome' | 'Borrow' | 'TransferFunds' | 'RepayDebt'
   | 'AcquireItem' | 'PurchaseItem' | 'TransferItem' | 'LoseItem' | 'PurchaseVehicle' | 'SetEquipment'
   | 'PurchaseProperty' | 'PurchaseOtherAsset' | 'AcquireAsset' | 'UpdateAssetValuation'
-  | 'UpdateAssetDetails' | 'DisposeAsset' | 'ReacquireAsset' | 'SetExpectedIncome' | 'UpdateDebtTerms';
+  | 'UpdateAssetDetails' | 'DisposeAsset' | 'ReacquireAsset' | 'SetExpectedIncome' | 'UpdateDebtTerms' | 'IncreaseDebt' | 'EstablishBalance';
 // 资产表与资产kind一一对应；路径里的表决定登记到哪一类。
 const assetTables = { properties: 'property', vehicles: 'vehicle', otherAssets: 'other' } as const;
 type AssetTable = keyof typeof assetTables;
 const isAssetTable = (name: string): name is AssetTable => Object.hasOwn(assetTables, name);
-interface Target { type: TransactionType; operation: 'set' | 'push'; id?: string; table?: AssetTable }
+interface Target { type: TransactionType; operation: 'set' | 'push'; id?: string; table?: AssetTable; account?: z.infer<typeof AccountSchema> }
 const object = z.record(z.string(), z.unknown());
 function target(command: ParsedVariableCommand): Target | undefined {
   const [root, second, third, fourth] = command.path.nodes, length = command.path.nodes.length;
@@ -30,6 +31,8 @@ function target(command: ParsedVariableCommand): Target | undefined {
     }
   }
   if (root.name !== 'economy' || second?.kind !== 'field') return;
+  if (length === 2 && command.operation === 'set' && (second.name === 'cash' || second.name === 'onlineBalance'))
+    return {type:'EstablishBalance',operation:'set',account:second.name};
   if (length === 2 && second.name === 'transfers') return {type:'TransferFunds',operation:'push'};
   if (third?.kind !== 'id' || !IdSchema.safeParse(third.id).success) return;
   if (length === 3 && second.name === 'incomes') return {type:'ReceiveIncome',operation:'set',id:third.id};
@@ -41,6 +44,7 @@ function target(command: ParsedVariableCommand): Target | undefined {
     if (second.name === 'assets' && fourth.name === 'details') return {type:'UpdateAssetDetails',operation:'set',id:third.id};
     if (second.name === 'incomes' && fourth.name === 'expected') return {type:'SetExpectedIncome',operation:'set',id:third.id};
     if (second.name === 'debts' && fourth.name === 'terms') return {type:'UpdateDebtTerms',operation:'set',id:third.id};
+    if (second.name === 'debts' && fourth.name === 'increases') return {type:'IncreaseDebt',operation:'push',id:third.id};
     if (isAssetTable(second.name) && fourth.name === 'valuation') return {type:'UpdateAssetValuation',operation:'set',id:third.id,table:second.name};
     if (second.name === 'debts' && fourth.name === 'repayments') return {type:'RepayDebt',operation:'push',id:third.id};
     if (second.name === 'vehicles' && fourth.name === 'purchase') return {type:'PurchaseVehicle',operation:'set',id:third.id};
@@ -58,6 +62,10 @@ export function compileTransaction(command: ParsedVariableCommand, common: {comm
   const path = target(command);
   if (!path) return;
   if (command.operation !== path.operation) return failed('unsupported_operation');
+  if (path.type === 'EstablishBalance') {
+    const parsed = DomainCommandSchema.safeParse({...common,type:path.type,account:path.account,amount:command.value});
+    return parsed.success ? {ok:true,value:parsed.data} : failed('invalid_amount');
+  }
   const cancellingIncome = path.type === 'SetExpectedIncome' && command.value === null;
   const value = object.safeParse(cancellingIncome ? {} : command.value);
   if (!value.success) return failed('type_mismatch', null, [], diagnosticForObject(command));
@@ -107,6 +115,9 @@ export function compileTransaction(command: ParsedVariableCommand, common: {comm
     case 'ReacquireAsset': raw = {...common,type:path.type,assetId:path.id,reacquisition:data}; break;
     case 'SetExpectedIncome': raw = {...common,type:path.type,incomeId:path.id,schedule:cancellingIncome ? null : data}; break;
     case 'UpdateDebtTerms': raw = {...common,type:path.type,debtId:path.id,terms:data}; break;
+    case 'IncreaseDebt':
+      if (Object.hasOwn(data,'debtId')) return failed('type_mismatch', null, [], diagnosticForRule(command, 'reserved_field'));
+      raw = {...data,...common,type:path.type,debtId:path.id}; break;
     case 'LoseItem':
       if (Object.hasOwn(data,'itemId')) return failed('type_mismatch', null, [], diagnosticForRule(command, 'reserved_field'));
       raw = {...data,...common,type:path.type,itemId:path.id,expectedRevision}; break;

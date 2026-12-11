@@ -6,6 +6,7 @@ import type { GameState } from '../state';
 import { hash53 } from '../worldbook/triggerSupport';
 import { checkRedParticipants, settleAttentionDecay } from './autonomous';
 import { addSystemRecord as addRecord, systemPoints } from './records';
+import { SystemTaskSchema } from './schema';
 import type { SystemCommand, SystemDelivery, SystemProduct, SystemReward, SystemState, SystemTask } from './schema';
 export { systemPoints } from './records';
 
@@ -131,20 +132,21 @@ function grant(state: GameState, origin: GrantOrigin, deliveries: readonly Syste
   return delivered;
 }
 
-function resolve(state: GameState, task: SystemTask, outcome: 'completed' | 'failed', turnId: string, deliver: Deliver) {
+function resolve(state: GameState, task: SystemTask, outcome: Exclude<SystemTask['status'], 'active'>, turnId: string, deliver: Deliver) {
   const system = boundSystem(state);
   const points = systemPoints(system);
   const previous = points.value;
   if (outcome === 'completed') {
     checkRedParticipants(state, task);
     points.value = Math.min(points.max, points.value + task.reward.points);
-  } else if (system.taskRules.penaltyEnabled) {
+  } else if (outcome === 'failed' && system.taskRules.penaltyEnabled) {
     points.value = Math.max(points.min, points.value - system.taskRules.penaltyPoints);
   }
   task.status = outcome;
   const change = points.value - previous;
   const delta = change ? `（积分${change > 0 ? '+' : ''}${change}）` : '';
-  addRecord(state, outcome, (outcome === 'completed' ? '完成任务：' : '任务失败：') + task.goal + delta, { turnId });
+  const label = { completed: '完成任务：', failed: '任务失败：', cancelled: '取消任务：' };
+  addRecord(state, outcome, label[outcome] + task.goal + delta, { turnId });
   if (outcome === 'completed') grant(state, { taskId: task.id }, task.reward.deliveries, turnId, '系统任务完成：' + task.goal, deliver);
 }
 
@@ -228,9 +230,28 @@ export function applySystemCommand(state: GameState, command: SystemCommand, tur
     }
     case 'ResolveSystemTask': {
       const task = system.tasks.find(t => t.id === command.taskId);
-      requireData(task?.status === 'active' && task.kind === 'normal', 'SYSTEM_TASK', '只能判定进行中的普通任务');
-      requireData(command.outcome === 'failed' || Date.parse(state.worldClock) <= Date.parse(task.deadline), 'SYSTEM_EXPIRED', '任务已过期，不能再判定完成');
+      requireData(task?.status === 'active' && (command.outcome === 'cancelled' || task.kind === 'normal'),
+        'SYSTEM_TASK', '只能判定进行中的普通任务，取消也适用于签到任务');
+      requireData(command.outcome !== 'completed' || Date.parse(state.worldClock) <= Date.parse(task.deadline), 'SYSTEM_EXPIRED', '任务已过期，不能再判定完成');
       resolve(state, task, command.outcome, turnId, deliver);
+      break;
+    }
+    case 'UpdateSystemTask': {
+      const index = system.tasks.findIndex(task => task.id === command.taskId);
+      const task = system.tasks[index];
+      requireData(task?.status === 'active', 'SYSTEM_TASK', '只能修改进行中的系统任务');
+      const { startsAt, locationId, reward, ...changes } = command.changes;
+      const next = { ...task, ...changes };
+      if (startsAt === null) delete next.startsAt;
+      else if (startsAt !== undefined) next.startsAt = startsAt;
+      if (locationId === null) delete next.locationId;
+      else if (locationId !== undefined) {
+        requireData(Object.hasOwn(state.locations, locationId), 'SYSTEM_TASK', '任务地点不存在');
+        next.locationId = locationId;
+      }
+      if (reward) next.reward = cappedReward(system, reward, task.kind);
+      requireData(SystemTaskSchema.safeParse(next).success, 'SYSTEM_TASK', '签到需要地点和有效时段');
+      system.tasks[index] = next;
       break;
     }
     case 'AdjustSystemStat': {
