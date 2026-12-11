@@ -93,7 +93,7 @@ describe('精确路径与操作白名单', () => {
       const { result } = await compile(`set ${path} = "不能写入"`);
       expectCode(result, 'unsupported_path');
     });
-  it.each(['add protagonist.healthText = 1', 'push protagonist.emotionText = {}', 'push items[item_001].quantity = 1', 'set economy.cash = 0', 'set npc[npc_001].memories = []'])(
+  it.each(['add protagonist.healthText = 1', 'push protagonist.emotionText = {}', 'push items[item_001].quantity = 1', 'push economy.cash = 0', 'set npc[npc_001].memories = []'])(
     '路径已注册但操作不支持：%s', async (body) => expectCode((await compile(body)).result, 'unsupported_operation'));
   it.each(['null', '3', 'true', '[]', '{}', '""', '"   "'])(
     '文本状态拒绝非文本或空值 %s', async (value) => expectCode((await compile(`set protagonist.healthText = ${value}`)).result, 'type_mismatch'));
