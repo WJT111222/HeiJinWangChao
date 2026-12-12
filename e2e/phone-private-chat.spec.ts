@@ -422,10 +422,9 @@ for (const mode of ['day', 'night'] as const) {
     await expect(phone.getByRole('alert')).toHaveCount(0);
     await capture('群会话');
     expect(calls).toEqual(['partner', 'colleague', 'schedule', ...(mode === 'night' ? ['schedule'] : []), 'partner']);
-    await phone.locator('.ph-appbar button').first().click();
+    await phone.getByRole('button', { name: '返回上一页' }).click();
     await expect(groupPreview).toContainText('待结算');
     await expect(groupPreview.locator('.ph-preview')).toContainText('方宁：明天江边见。');
-    await phone.locator('.ph-appbar button').first().click();
     await phone.getByRole('button', { name: '返回手机主屏' }).click();
     await phone.getByRole('button', { name: '小黑书', exact: true }).click();
     if (mode === 'night') {
@@ -462,8 +461,8 @@ for (const mode of ['day', 'night'] as const) {
     expect(live.draft.phonePending).toHaveLength(2);
     expect(live.state.worldClock).toBe('2026-10-18T21:40:00+08:00');
 
-    const back = phone.locator('.ph-appbar button').first();
-    await back.click();
+    await phone.getByRole('button', { name: '返回上一页' }).click();
+    await phone.getByRole('button', { name: '返回手机主屏' }).click();
     await phone.getByRole('button', { name: /^信息/ }).click();
     await groupPreview.click();
     await phone.getByRole('button', { name: '邀请成员', exact: true }).click();
