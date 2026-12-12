@@ -249,6 +249,8 @@ export function GameScreen({
   const [dismissedError, setDismissedError] = useState('');
   const [mobileStatusOpen,setMobileStatusOpen]=useState(false),[mobileMini,setMobileMini]=useState(false);
   const readerY=useRef(0),inputElement=useRef<HTMLTextAreaElement>(null);
+  const actionComposing = useRef(false);
+  const enterSendsAction = settings.actionSendShortcut === 'enter';
   const inputKey = JSON.stringify(['tavern-reload-input', state.saveId, instance, state.revision, draft?.turnId, draft?.draftRevision]);
   const [input, setInput] = useState(() => { try { return sessionStorage.getItem(inputKey) ?? ''; } catch { return ''; } });
   useEffect(() => { try { sessionStorage.removeItem(inputKey); } catch { /* storage may be unavailable */ } }, [inputKey]);
@@ -1017,9 +1019,6 @@ export function GameScreen({
       data-weather-effects={weatherEffects ? 'on' : 'off'} data-time-effects={timeEffects ? 'on' : 'off'} data-atmosphere-paused={atmospherePaused ? '' : undefined}
       onKeyDown={event => {
         if (compactSidebars || desktopArchive || desktopSettings || theaterActive || event.nativeEvent.isComposing || event.repeat || (event.target as HTMLElement).closest('dialog, .archive')) return;
-        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey) {
-          event.preventDefault(); void send(); return;
-        }
         if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
           (event.target as HTMLElement).closest('input, textarea, select, [contenteditable], .game-phone')) return;
         if (/^[1-5]$/.test(event.key) && settings.prompts.actionOptions && !busy && !progress && !referenceOptions && options) {
@@ -1266,14 +1265,25 @@ export function GameScreen({
               </button>
             </ComposerTools>
             <label className="sr-only" htmlFor="player-input">你的行动</label>
-            <textarea id="player-input" ref={inputElement} aria-describedby={[concurrencyBlocked && 'action-concurrency-error', (actionGuidance || openingGuidance) && 'action-recovery-guidance'].filter(Boolean).join(' ') || undefined} disabled={submitting} value={input}
+            <textarea id="player-input" ref={inputElement} aria-describedby={['action-send-shortcut', concurrencyBlocked && 'action-concurrency-error', (actionGuidance || openingGuidance) && 'action-recovery-guidance'].filter(Boolean).join(' ')} disabled={submitting} value={input}
               onChange={(e) => setInput(e.target.value)} rows={compactSidebars?1:2}
+              onCompositionStart={() => { actionComposing.current = true; }}
+              onCompositionEnd={() => { actionComposing.current = false; }}
+              onBlur={() => { actionComposing.current = false; }}
+              onKeyDown={event => {
+                // Some browsers report the IME's confirming Enter with keyCode 229 after compositionend.
+                if (event.key !== 'Enter' || event.altKey || actionComposing.current ||
+                    event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                if (!event.ctrlKey && !event.metaKey && (!enterSendsAction || event.shiftKey)) return;
+                event.preventDefault();
+                if (!event.repeat) void send();
+              }}
               placeholder={compactSidebars ? '填写你的行动' : !settings.runtime.useEntityStage || !settings.runtime.useVariableStage || !settings.runtime.useWorldStage
                 ? '填写你的行动；发送后完成已启用阶段并自动结算' : '填写你的行动；发送后生成四阶段并自动结算'} />
             <div className="composer-footer">
               <button className="primary" disabled={(!canCommit && !awaitingAction && !rebindAction) || busy || !input.trim()}
                 title={privateChat.busy ? '手机消息还在等回复' : undefined} onClick={() => void send()}>{submitting ? '正在结算…' : '发送'}</button>
-              {!compactSidebars && <span className="kbd">Ctrl + Enter</span>}
+              <span className="kbd" id="action-send-shortcut">{enterSendsAction ? 'Enter' : 'Ctrl + Enter'}<span className="sr-only"> 发送</span></span>
             </div>
           </div>
           {!busy && openingGuidance && <div id="action-recovery-guidance" className="wf-banner" data-level="warn" role="note" aria-label="开局时间恢复">

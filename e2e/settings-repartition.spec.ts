@@ -5,7 +5,7 @@ import { seedMobileArchives, openPaperSettings } from './helpers/mobileArchives'
 import { settingsGroups } from '../src/ui/settings/settingsPages';
 
 for (const appearance of ['day', 'night'] as const) {
-  test('设置十八页逐页验收 · ' + appearance, async ({ page, isMobile }, info) => {
+  test('设置十九页逐页验收 · ' + appearance, async ({ page, isMobile }, info) => {
     test.setTimeout(180_000);
     if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
     await seedMobileArchives(page);
@@ -52,6 +52,6 @@ for (const appearance of ['day', 'night'] as const) {
       if (id === 'variables' && !isMobile) await root.getByRole('button', { name: '‹ 返回设置分类' }).click();
     }
     await writeFile(join(dest, 'geometry.json'), JSON.stringify(measurements, null, 2));
-    expect(measurements).toHaveLength(18);
+    expect(measurements).toHaveLength(19);
   });
 }

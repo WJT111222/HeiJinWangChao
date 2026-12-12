@@ -73,6 +73,7 @@ export const SettingsSchema = z.strictObject({
     (r.streamIdleSeconds ?? r.timeoutSeconds), { message: '正文流式总时限不能小于无有效输出时限', path: ['streamTotalSeconds'] })
     .transform(runtime => ({ ...runtime, useEntityStage: runtime.useEntityStage ?? runtime.useVariableStage,
       streamEntities: runtime.streamEntities ?? runtime.streamVariables })),
+  actionSendShortcut: z.enum(['ctrl-enter', 'enter']).default('ctrl-enter'),
   // 外观：夜间（原黑金）、日间（档案纸）、跟随系统。旧设置缺字段时为夜间，原样保持现有观感。
   phone: z.strictObject({
     groupReplyLimit: z.union([z.literal(2), z.literal(3), z.literal(5)]).optional(),
@@ -115,6 +116,7 @@ export function defaultSettings(): Settings {
     },
     memory: { immediateWindowSize: 10, automaticMaintenance: true, summaries: defaultSummarySettings() },
     runtime: { useEntityStage: true, streamEntities: false, useVariableStage: true, useWorldStage: true, streamStory: true, streamVariables: false, streamWorld: false, timeoutSeconds: 120, failureAutoRetry: false, maxAutoRetries: 3 },
+    actionSendShortcut: 'ctrl-enter',
     display: { ...displayDefaults },
     notifications: { completionChime: 'background' },
   };
@@ -139,6 +141,7 @@ export function mergeSettingsChanges(base: Settings, edited: Settings, latest: S
     prompts: section(base.prompts, edited.prompts, latest.prompts),
     memory: section(base.memory, edited.memory, latest.memory),
     runtime: section(base.runtime, edited.runtime, latest.runtime),
+    actionSendShortcut: base.actionSendShortcut === edited.actionSendShortcut ? latest.actionSendShortcut : edited.actionSendShortcut,
     display: section(base.display, edited.display, latest.display),
     notifications: section(base.notifications, edited.notifications, latest.notifications),
   };

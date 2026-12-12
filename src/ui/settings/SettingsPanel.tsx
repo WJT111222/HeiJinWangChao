@@ -41,6 +41,10 @@ const displayEffects = [
   ['weatherEffects', '天气动效', '显示雨、雪、雾，天色随天气变化。'],
   ['timeEffects', '时间动效', '天色、日月星辰和窗灯随游戏时间变化。'],
 ] as const;
+const actionSendOptions = [
+  ['ctrl-enter', 'Ctrl + Enter 发送', 'Enter 换行，也可用 Cmd + Enter 发送。'],
+  ['enter', 'Enter 发送', 'Shift + Enter 换行，Ctrl / Cmd + Enter 也能发送。'],
+] as const;
 
 function literarySettingsActive() {
   try { return Boolean(captureStoryPreset()); } catch { return false; }
@@ -187,6 +191,16 @@ export function SettingsPanel({
     } catch {
       setNoticeLevel('err');
       setNotice(key === 'appearance' ? '外观保存失败，请检查浏览器存储权限后重试。' : '动效设置保存失败，请检查浏览器存储权限后重试。');
+    }
+  }
+  function chooseActionSendShortcut(actionSendShortcut: Settings['actionSendShortcut']) {
+    try {
+      onSave({ ...settings, actionSendShortcut }, settings);
+      setNoticeLevel('ok');
+      setNotice('发送方式已保存。');
+    } catch {
+      setNoticeLevel('err');
+      setNotice('发送方式保存失败，请检查浏览器存储权限后重试。');
     }
   }
   // 手动改数字：两个数都写定（老设置没有上限时，先把当前推出的上限固定下来，不随最低字数漂移）。
@@ -362,6 +376,17 @@ export function SettingsPanel({
           : <MemorySummarySettings settings={settings} onSave={onSave} onDirtyChange={summaryDirtyChanged} />)}
         {tab==='images'&&<Suspense fallback={<p>读取配置…</p>}><ImageSettings repository={repository} openRouting={() => navigate('routing')} onDirtyChange={setImageDirty}/></Suspense>}
         {tab === 'music' && <Suspense fallback={<p>正在打开音乐设置…</p>}><MusicSettings /></Suspense>}
+        {tab === 'action-send' && (
+          <div className="appearance-options" role="radiogroup" aria-label="发送方式">
+            {actionSendOptions.map(([value, label, hint]) => (
+              <label className="appearance-option" key={value} data-checked={settings.actionSendShortcut === value || undefined}>
+                <input type="radio" name="action-send-shortcut" value={value} checked={settings.actionSendShortcut === value}
+                  onChange={() => chooseActionSendShortcut(value)} />
+                <span><strong>{label}</strong><small>{hint}</small></span>
+              </label>
+            ))}
+          </div>
+        )}
         {tab === 'look' && (
           <>
             <div className="appearance-options" role="radiogroup" aria-label="外观">
