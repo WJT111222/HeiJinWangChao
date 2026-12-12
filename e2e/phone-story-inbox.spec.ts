@@ -120,7 +120,10 @@ for (const mode of ['day', 'night'] as const) {
     await phone.getByRole('button', { name: '返回上一页' }).click();
     await phone.getByRole('button', { name: '返回手机主屏' }).click();
     await phone.getByRole('button', { name: /^信息/ }).click();
-    await expect(phone.locator('.ph-chat-row')).toHaveCount(2);
+    const rows = phone.locator('.ph-chat-row');
+    await expect(rows.locator('.ph-chat-body > b')).toHaveText(['方宁', '顾远', '程望', '林安', '许舟']);
+    await expect(rows.filter({ has: page.locator('time') })).toHaveCount(2);
+    await expect(rows.filter({ hasNot: page.locator('time') }).locator('.ph-preview')).toHaveText(['有号码', '有号码', '有号码']);
     await expect(phone.locator('.ph-invalid .ph-dot')).toHaveCount(1);
     await capture('chats');
     await phone.locator('.ph-invalid').click();
