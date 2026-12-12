@@ -218,6 +218,10 @@
       "nativeStoryPacing": {
         "notes": "说明有依据的小事、人际往来和附近动向可以自然入场。",
         "sha256": "680d56a99b6feadeab72f5c6fa37153cc67bd798d845449cdeb71bc13e3c43a8"
+      },
+      "decisionEntryWait": {
+        "reason": "抉择类入场强制呈现、暂停等待及三个已结算回合无回应后的处理规则。",
+        "sha256": "76567dddaa435e1a67ffc391e30b123c589224d4ff54038c086e354940f33aa5"
       }
     },
     "variableGroups/npc_ordinary/init.md": {
@@ -1005,6 +1009,10 @@
         "baseCommit": "a076a6781ccb6f6cc9528d563263f7f72e934012",
         "notes": "以全局八件的软上限取代附近补足三件，引导自然收尾并保留既有结案承接。",
         "sha256": "9ff8fee3658bf312e809699d2e4722cd54d443c80ee8b0579d7a4cb90ec22d42"
+      },
+      "decisionEntryWait": {
+        "reason": "抉择类入场强制呈现、暂停等待及三个已结算回合无回应后的处理规则。",
+        "sha256": "e5cba2a28273ab0f601bc32519579d8aff3f6169a134c2d931d4878346782e47"
       }
     },
     "stages/opening/variables.md": {

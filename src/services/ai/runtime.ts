@@ -23,14 +23,15 @@ import { nativeDeliveryId } from '../../presets/settings';
 import { captureStoryWriting, canResumeWriting, type AssistantSelection } from '../../presets/library';
 import { parseSceneWithClockRepair } from './clockRepair';
 import { parsePartialWorld } from '../validation/partialOutputs';
-import { nearbyDiagnostics } from '../validation/worldOutput';
+import { decisionEntryDiagnostics, nearbyDiagnostics } from '../validation/worldOutput';
 import { worldNormalizationNotes } from '../validation/worldSceneWrites';
 import type { LegacyContinuationConsent } from '../../workflows/legacyContinuation';
 import type { StoryWriting } from '../../domain/storyWriting';
 import { storyStreamLimits } from '../../ui/settings/model';
 import { DataError } from '../../domain/common';
 import { historicalPerspective } from '../../domain/timePreflight';
-import { validateStoryEventInteractions } from '../../domain/events/interactions';
+import { withoutCurrentDecisionGuides } from '../../domain/events/decisionEntries';
+import { presentPendingDecisions, validateStoryEventInteractions } from '../../domain/events/interactions';
 import { AiError, manualRetryOnly } from './errors';
 import { browserPromptOrder } from '../../prompts/order';
 import { composePrompt, composeTextVariablesPrompt } from '../../prompts/composer';
@@ -351,15 +352,17 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   })();
   if (envelope?.formatting?.storyEnvelope)
     diagnostics = { ...diagnostics, envelope: envelope.formatting.storyEnvelope };
-  const story = envelope?.story;
+  let story = envelope?.story;
   if (story && envelope) {
     const basis = { turnKind: captured.mode, userInput: captured.userInput, story };
-    try { historicalPerspective(captured.state, basis); }
+    let historical = false;
+    try { historical = Boolean(historicalPerspective(captured.state, basis)); }
     catch (error) {
       if (!(error instanceof DataError)) throw error;
       story.variableGuide = story.variableGuide.filter(g => g.subjectHint !== 'time:retrospective' && !g.eventInteraction && !g.eventNarration);
       envelope.notes.push('未确认的历史视角声明已保留在参考笔记中。');
     }
+    if (historical) story = withoutCurrentDecisionGuides(captured.state, story);
     try { validateStoryEventInteractions(captured.state, story, captured.legacyNotificationRecovery); }
     catch (error) {
       if (!(error instanceof DataError) || captured.legacyNotificationRecovery) throw storyFailure(error);
@@ -368,6 +371,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       story.variableGuide = story.variableGuide.filter(g => !g.eventInteraction && !g.eventNarration);
       envelope.notes.push('本幕事件回执未通过核验，未授予事件操作。');
     }
+    if (!historical) story = presentPendingDecisions(captured.state, story);
   }
   const scene = captured.stage === 'variables' ? await parseSceneWithClockRepair(candidateText, {
     state: captured.state, draft: captured.draft!, settings: captured.settings, snapshot, client, secrets,
@@ -386,6 +390,8 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   if (captured.stage !== 'story' && candidateEnvelope?.commandBoundaryInferred && 'settlement' in result
     && result.settlement?.accepted === 0 && result.settlement.skipped.some(row => !row.detail?.normalization))
     throw invalidCandidateEnvelope(captured.stage, responseText);
+  const decisions = decisionEntryDiagnostics.get(result);
+  if (decisions) diagnostics = { ...diagnostics, decisionEntries: decisions };
   const nearby = nearbyDiagnostics.get(result);
   if (nearby) diagnostics = { ...diagnostics, nearbyEvents: nearby };
   const notes = envelope ? [...storyNotes, ...envelope.notes] : scene?.notes ?? worldNormalizationNotes.get(result);
@@ -403,7 +409,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     // 临时诊断单独返回；StorySchema和后续阶段永远不接收这些字段。
     storyInspection: envelope ? { planning: envelope.planning, nativeReasoning: response.nativeReasoning } : undefined,
     usage: response.usage,
-    diagnostics: { ...response.diagnostics, ...(diagnostics.worldCommandBlock && { worldCommandBlock: diagnostics.worldCommandBlock }), ...(nearby && { nearbyEvents: nearby }) },
+    diagnostics: { ...response.diagnostics, ...(diagnostics.worldCommandBlock && { worldCommandBlock: diagnostics.worldCommandBlock }), ...(nearby && { nearbyEvents: nearby }), ...(decisions && { decisionEntries: decisions }) },
     modules: prompt.modules,
     ...(prompt.preset ? { preset: prompt.preset } : {}),
     baseSaveRevision: prompt.baseSaveRevision,
