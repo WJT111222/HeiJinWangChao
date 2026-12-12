@@ -97,6 +97,30 @@
   font-size: 25px;
   min-width: 40px;
 }
+.ph-contact-actions {
+  position: relative;
+  z-index: 2;
+}
+.ph-contact-actions > button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.ph-contact-menu {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.ph-contact-menu button.list-removal-button {
+  width: max-content;
+  padding-inline: 12px;
+  font-size: 14px;
+}
+.ph-contact-menu .list-removal-reason {
+  inset-block: 100% auto;
+}
 .ph-sheet button {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -323,7 +347,6 @@
 .ph-message small { display:block }
 .ph-message.ph-out { align-self:flex-end; text-align:right }
 .ph-out p { text-align:start; border-radius:12px 12px 2px 12px; background:color-mix(in srgb,var(--gold) 30%,var(--os-card)) }
-.game-phone .ph-peer { flex:1; text-align:start; border:0; background:transparent; color:inherit }
 
 .ph-compose, .ph-pending-banner { display:grid; gap:8px; padding:12px 4px }
 .ph-compose { padding:8px 14px; border-top:1px solid var(--line); max-height:48%; overflow:auto }

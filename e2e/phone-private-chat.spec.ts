@@ -91,8 +91,7 @@ async function openConversation(page: Page) {
   const unlock = phone.getByRole('button', { name: '点按进入' });
   if (await unlock.count()) await unlock.click();
   await phone.getByRole('button', { name: /^信息/ }).click();
-  await phone.getByRole('button', { name: '通讯录' }).click();
-  await phone.getByRole('button', { name: '打开与方宁的会话' }).click();
+  await phone.locator('.ph-chat-row').filter({ has: page.getByText('方宁', { exact: true }) }).click();
   return phone;
 }
 
@@ -184,9 +183,9 @@ for (const mode of ['day', 'night'] as const) {
     await expect(phone.getByText('对方已读，暂未回复')).toBeVisible();
     await screenshot('pending');
     await phone.getByRole('button', { name: '返回上一页' }).click();
-    await phone.getByRole('button', { name: '聊天', exact: true }).click();
     await expect(phone.getByText('2 条聊天待结算，会随下一回合提交。')).toBeVisible();
-    await expect(phone.locator('.ph-chat-row')).toContainText('[待结算]');
+    await expect(phone.locator('.ph-pending-banner + .ph-chats')).toBeVisible();
+    await expect(phone.locator('.ph-chat-row').filter({ hasText: '方宁' })).toContainText('[待结算]');
     await screenshot('list');
     const attached = await read();
     expect(attached.state).toEqual(before.state);
@@ -427,6 +426,7 @@ for (const mode of ['day', 'night'] as const) {
     await expect(groupPreview).toContainText('待结算');
     await expect(groupPreview.locator('.ph-preview')).toContainText('方宁：明天江边见。');
     await phone.locator('.ph-appbar button').first().click();
+    await phone.getByRole('button', { name: '返回手机主屏' }).click();
     await phone.getByRole('button', { name: '小黑书', exact: true }).click();
     if (mode === 'night') {
       await expect(phone.getByRole('alert')).toContainText('展开失败，请重试');
@@ -463,7 +463,6 @@ for (const mode of ['day', 'night'] as const) {
     expect(live.state.worldClock).toBe('2026-10-18T21:40:00+08:00');
 
     const back = phone.locator('.ph-appbar button').first();
-    await back.click();
     await back.click();
     await phone.getByRole('button', { name: /^信息/ }).click();
     await groupPreview.click();
@@ -565,7 +564,7 @@ test('小黑书切换推荐、热榜及返回时接续同一在途请求', async
   await back.click();
   await expect(button('小黑书')).not.toContainText('有新帖');
   await button('信息').click();
-  await expect(button('小黑书')).not.toContainText('有新帖');
+  await expect(button('小黑书')).toHaveCount(0);
   expect(calls).toBe(1);
 });
 

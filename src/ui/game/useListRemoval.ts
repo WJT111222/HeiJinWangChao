@@ -11,20 +11,20 @@ export type ListRemovalControls = {
   blocked?: string;
   npcProtection: (id: string) => string | undefined;
   locationProtection: (id: string) => string | undefined;
-  request: (target: Target, opener: HTMLButtonElement) => void;
+  request: (target: Target, opener: HTMLButtonElement, onRemoved?: () => void) => void;
 };
 
 export function useListRemoval(repository: SaveRepository, view: NpcManagementResult,
   busy: boolean, onChanged: (next: NpcManagementResult, target?: ListRemoval) => void) {
-  const [selection, select] = useState<{ target: Target; basis: NpcManagementResult; opener: HTMLButtonElement }>();
+  const [selection, select] = useState<{ target: Target; basis: NpcManagementResult; opener: HTMLButtonElement; onRemoved?: () => void }>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);
   const blocked = busy || !canRemoveListEntry(view.state, view.draft) ? listRemovalBusyMessage : undefined;
 
-  function request(target: Target, opener: HTMLButtonElement) {
+  function request(target: Target, opener: HTMLButtonElement, onRemoved?: () => void) {
     if (blocked || lock.current) return;
-    select({ target, basis: view, opener });
+    select({ target, basis: view, opener, onRemoved });
     setError('');
   }
 
@@ -40,6 +40,7 @@ export function useListRemoval(repository: SaveRepository, view: NpcManagementRe
     try {
       onChanged(await repository.removeListEntry(selection.basis, { id, kind }), { id, kind });
       select(undefined);
+      selection.onRemoved?.();
     } catch (cause) {
       const conflict = cause instanceof DataError && ['REVISION_CONFLICT', 'DRAFT_CONFLICT'].includes(cause.code);
       if (conflict) {

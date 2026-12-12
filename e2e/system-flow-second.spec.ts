@@ -284,9 +284,8 @@ test('赛博灵偶是仅主角可见的正式人物，记忆与位置延续且�
   const unlock = phone.getByRole('button', { name: '点按进入' });
   if (await unlock.isVisible()) await unlock.click();
   await phone.getByRole('button', { name: /^信息/ }).click();
-  await phone.getByRole('button', { name: '通讯录', exact: true }).click();
   await expect(phone).not.toContainText('长安');
-  await phone.getByRole('button', { name: '聊天', exact: true }).click();
+  await phone.getByRole('button', { name: '返回手机主屏' }).click();
   await phone.getByRole('button', { name: /^朋友圈/ }).click();
   await expect(phone.getByRole('article', { name: '向远的动态' })).toContainText('长安街的书摊今天开门了。');
   await expect(phone).not.toContainText('广场见。');
