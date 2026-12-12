@@ -299,7 +299,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 7592,
+      "characters": 8077,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -309,7 +309,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "c085bef93fd4b3df7c63bf1dd1545904ce5ff6c8902167e0a1401c5fa0305e80",
+      "contentSha256": "e5cba2a28273ab0f601bc32519579d8aff3f6169a134c2d931d4878346782e47",
       "placeholders": []
     },
     {
@@ -405,7 +405,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 931,
+      "characters": 1151,
       "version": "0.5.6-story-tags",
       "messageRole": "system",
       "activation": "always",
@@ -415,7 +415,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "680d56a99b6feadeab72f5c6fa37153cc67bd798d845449cdeb71bc13e3c43a8",
+      "contentSha256": "76567dddaa435e1a67ffc391e30b123c589224d4ff54038c086e354940f33aa5",
       "placeholders": [
         "immediateMemoryTurns",
         "minNarrativeChars"
@@ -460,7 +460,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 3150,
+      "characters": 3378,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -470,7 +470,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "57a7887e5617d0b25fa723c3f177339e98564de2e83d7175d6c0af953c938a3e",
+      "contentSha256": "010ac6950260a6ee9a3d8d885d66aeb7743ba762cde6f4c76a4cc68b7491387f",
       "placeholders": []
     },
     {
@@ -2850,7 +2850,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 606,
+      "characters": 917,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "adventure-mode",
@@ -2860,7 +2860,7 @@
       "orderGroup": "planning",
       "reorderable": false,
       "category": "planning",
-      "contentSha256": "315d75882e62e35cde27b73196a9c5b7bb09646227489580e32b769737915b4d",
+      "contentSha256": "2992b1235f3737e125a27adebcae7a4972f379320ba6148303e527ceb8c3f794",
       "placeholders": []
     },
     {
@@ -2904,7 +2904,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 627,
+      "characters": 900,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "adventure-mode",
@@ -2914,7 +2914,7 @@
       "orderGroup": "planning",
       "reorderable": false,
       "category": "planning",
-      "contentSha256": "f01b01ff1bde4feaa08b6fc585c0037621b2ba799e8247db292129068b87f583",
+      "contentSha256": "d301ecd8fc96a5f602de879d013c2dfec4356b93f836d7581ea4aa7407b5da3d",
       "placeholders": []
     },
     {

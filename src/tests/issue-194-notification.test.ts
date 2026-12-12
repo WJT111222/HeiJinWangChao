@@ -82,24 +82,24 @@ it.each(['unknown_event','wrong_entry','duplicate','closed','decision','legacy',
   },
 );
 
-it('待决请求读到仍未决定；保持原类型承接、明确拒绝时按原流程结束', () => {
+it('未收悉的纯通知按原协议承接且保持类型；明确拒绝时正常结束', () => {
   const a = withAcknowledgment();
-  a.state.events[a.source.id].entryIntent = 'decision';
-  a.response.eventCommands = [stageCommand({...a.terminal,entryIntent:'decision'})];
+  a.state.events[a.source.id].entryIntent = 'notification';
+  a.response.eventCommands = [stageCommand({...a.terminal,entryIntent:'notification'})];
   a.draft.story!.variableGuide = [];
   expect(() => validate(a)).toThrow(expect.objectContaining({details:expect.objectContaining({eventEntryReason:'missing_successor'})}));
-  a.response.eventCommands.push(stageCommand({...a.successor,entryIntent:'notification'}));
+  a.response.eventCommands.push(stageCommand({...a.successor,entryIntent:'decision'}));
   expect(() => validate(a)).toThrow(expect.objectContaining({details:expect.objectContaining({
     eventEntryReason:'mismatched_entry',fieldPath:'eventCommands.1.event.entryIntent',
   })}));
-  a.response.eventCommands[1] = stageCommand({...a.successor,entryIntent:'decision',continuation:{
+  a.response.eventCommands[1] = stageCommand({...a.successor,entryIntent:'notification',continuation:{
     ...a.successor.continuation,entry:{...a.successor.continuation.entry,cue:a.state.events[a.source.id].protagonistEntry!.cue},
   }});
   const retained = projectTurn(a.state,a.draft,validate(a).eventCommands);
-  expect(retained.events[a.successor.id]).toMatchObject({entryIntent:'decision',protagonistEntry:{status:'presented'}});
+  expect(retained.events[a.successor.id]).toMatchObject({entryIntent:'notification',protagonistEntry:{status:'presented'}});
   expect(retained.protagonist).toEqual(a.state.protagonist);
   const forged = structuredClone(retained);
-  forged.events[a.successor.id].entryIntent = 'notification';
+  forged.events[a.successor.id].entryIntent = 'decision';
   expect(() => validateStageSettlement(projectTurn(a.state,a.draft),forged,a.draft.turnId))
     .toThrow(expect.objectContaining({code:'STAGE_ENTRY'}));
   a.draft.story!.narrative = '主角听取请求并明确拒绝接受。';

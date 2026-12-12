@@ -47,9 +47,12 @@ test('完整定稿实际分段渲染：开头、架空社会声明与开发者�
   const noImputation = content.getByText('本作品无意影射、评价或指控任何现实中的特定人物、政治组织、政府机构、企业或社会团体。', { exact: true });
   await noImputation.scrollIntoViewIfNeeded();
   await expect(noImputation).toBeInViewport();
+  for (const text of ['感谢你阅读以上说明。', '世间万般人生，何必只有一种活法。有人志在青云，有人归于市井；有人穷尽一生追逐繁华，有人只愿守得一方灯火。', '愿你在这方虚构天地中，得见众生百态，历经人间悲欢，亦能循心而行，书写一段真正属于自己的人生。']) {
+    const paragraph = content.getByText(text, { exact: true });
+    await paragraph.scrollIntoViewIfNeeded();
+    await expect(paragraph).toBeInViewport();
+  }
   await content.evaluate(node => { node.scrollTop = node.scrollHeight; });
-  await expect(content.getByText('感谢你阅读以上说明。', { exact: true })).toBeInViewport();
-  await expect(content.getByText('愿你在这个架空世界中，书写一段真正属于自己的人生。', { exact: true })).toBeInViewport();
   await expect(content.getByText('《黑金王朝》开发者', { exact: true })).toBeInViewport();
   await expect(modal.locator('.notice-footer').getByRole('checkbox', { name: '今日不再弹出', exact: true })).toBeVisible();
   await finishNotices(page);

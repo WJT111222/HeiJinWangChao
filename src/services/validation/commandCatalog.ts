@@ -212,7 +212,7 @@ export function inlineCommandCatalog(stage: CatalogStage, historical = true) {
             '所有正式NPC永久保留档案、记忆与关系；死亡、失联、离开是状态变化，不是删除。',
             '主角资金、物品和交易仍无后台变更权限。组织现状使用UpdateOrganization：仅本类白名单字段，金额仅funds/assetsEstimate/liquidityEstimate且须financialBasis与合法时间，不覆盖Variables本轮已确认字段或主角关系。不以事件说明假装已写入资产。',
           ],
-          stageEntryPolicy:'V2到期不因pending/presented无限延期；保存结局，并创建唯一无eventKind后继互动，引用前序并原样保留channel/cue/locationId。程序移交未处理入场，不代玩家接受、拒绝或离开。合法Variables提前结案优先。',
+          stageEntryPolicy:'decision已呈现则暂停；3轮未回应，按因果推进或结案，不续旧邀请。其余V2到期仍须保存结局，开放入场按原协议转交唯一无eventKind后继，保留channel/cue/locationId。合法Variables结案优先。',
           npcFieldPermissions: {
             UpdateNpc:
               '以本轮Variables投影判定离场；不得重写本轮Variables已修改的离场人物字段。仅合法离场 NPC：changes 内的 locationId/healthText/onScene=false 与顶层 activeGoals 分开；禁止 affinityChange、relationshipText、lastInteractionAt、onScene=true。开局同伴不得更新。',

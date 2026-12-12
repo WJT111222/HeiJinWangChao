@@ -7,3 +7,5 @@
 结尾为当前局面提供自然的可继续点，而不是替玩家完成下一轮选择。按当前的最低字数{{minNarrativeChars}}和共享标签协议严格输出。
 
 按Step 12先裁定事件亲自入场、自然获知或不涉及；无预先邀请也可用eventNarration指向既有事件，实际中断用time:pause落实停止时刻。未涉及的后台内容留给同轮World，不能预知其尚未生成的结果。
+
+EVENT_ENTRIES 中 pending 且 entryIntent=decision 的入场须在本幕按原 channel/cue 呈现，即使要打断正在尝试的行动；真实中断用 time:pause，并提交 presented 回执。已呈现的抉择只按玩家实际回应提交回执；实际进入已呈现的抉择可用 eventNarration.enter（允许已有 presented 入场）。不要替玩家表态。notification 沿用原规则。

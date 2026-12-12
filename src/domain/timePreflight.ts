@@ -140,8 +140,11 @@ const HistoricalPerspectiveSchema = z.strictObject({
   temporalScope: z.literal('past_only'),
   currentPlotAdvances: z.literal(false),
 });
+export function isHistoricalPerspectiveGuide(guide: { group: string; subjectHint?: string }) {
+  return guide.group === 'time' && guide.subjectHint === 'time:retrospective';
+}
 export function historicalPerspective(state: GameState, draft: Pick<TurnDraft, 'userInput' | 'turnKind' | 'story'>) {
-  const records = draft.story?.variableGuide.filter((guide) => guide.group === 'time' && guide.subjectHint === 'time:retrospective') ?? [];
+  const records = draft.story?.variableGuide.filter(isHistoricalPerspectiveGuide) ?? [];
   if (!records.length) return undefined;
   requireData(records.length === 1, 'TIME_PREFLIGHT', '历史视角声明无效');
   let raw: unknown;

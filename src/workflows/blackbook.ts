@@ -53,7 +53,7 @@ export function refreshBook(repository: SaveRepository, guard: StageGuard, input
     });
     await currentState();
     attempt.saving();
-    return observed.at('cache_save', () => repository.books.replaceRefresh(scope, posts, attempt.signal));
+    return observed.at('cache_save', () => repository.books.appendRefresh(scope, posts, attempt.signal));
   }));
 }
 

@@ -18,11 +18,12 @@ PROTECTED_SCENE含开场在场者和声明接触者，离场后也不能改写�
 依TIME_WINDOW推演。任务须有 dueAt 或非空 completionCondition。completed用resolution.outcome=success；失败终止、取消用cancelled。handoff.fromTaskId指有resolution的终态任务，resolution.at≤handoff.at≤后继startAt。任务事件复用ID，linkedEventId或linkedTaskIds可单侧填；同批每任务、事件各一个最终对象。
 main 的 estimatedEndAt 只供参考。sub 使用 parentEventId 和固定的 fixedEndAt，到期按 EVENT_SCHEDULE 结案，resolvedAt 使用固定终止时刻。同批可以创建并完成多段，predecessorEventIds 只引用真实已结束前序。旧事件沿用 estimatedEndAt。取消可发生于计划开始前，不能伪造发生结果。DeleteEvent 保留退役身份、阶段结果和有效引用。
 ## 固定阶段与主角入场
-子事件结案和主角入场处理是两个独立事项。Story已成立的事实及合法Variables现场结案优先，World不覆盖终态，也不能自行提前结案。检查 EVENT_SCHEDULE.due 中的 entryHandoff：它只列出该到期子事件在本轮合法投影中仍开放的入场；已经合法处理的入场无需重复承接。勿用正文措辞推断玩家回执。
+除等待抉择外，子事件结案和主角入场处理是两个独立事项。Story已成立的事实及合法Variables现场结案优先，World不覆盖终态，也不能自行提前结案。检查 EVENT_SCHEDULE.due 中的 entryHandoff：它只列出该到期子事件在本轮合法投影中仍开放的入场；已经合法处理的入场无需重复承接。勿用正文措辞推断玩家回执。
 
+- decision 排队后下一幕强制呈现。EVENT_SCHEDULE.waitingDecisionEntries 列出等待时间；暂停这些事件，不推进、不结案、不建后继。3 个已结算回合无回应后，程序关闭入场并列入 unansweredDecisionEntries。按因果写明对主角不利的结局或进展，结案用本轮实际时刻；不续接旧邀请、不代玩家决定、不加无关惩罚。notification 不暂停。
 - 只按投影执行状态协议：Story已使纯通知进入acknowledged时，按原fixedEndAt结案，源事件可用end且无需后继。业务结果不依赖主角知情；未开放入场的后台阶段照常结算。仍为presented的入场未关闭，World不补回执。
-- 到期子事件按原fixedEndAt结案。存在真实待处理互动时，即使源子事件选择 continuation.direction=end，也要同批新建唯一非终态后继互动：省略eventKind，predecessorEventIds包含源事件ID，continuation.direction=protagonist，event的entryIntent及entry的channel/cue/locationId与原安排一致（原缺字段继续省略）。程序转移原入场身份；不要填写protagonistEntry或替主角作决定。后继只承接待处理互动，不延长已结束的业务。
-- 若现有事实无法支持任何真实后继，也没有合法回执关闭presented，现行校验会拒绝直接结案。保留歧义，不虚构邀请、选择、答复或后继来通过校验。已合法处理的入场不触发这一约束。
+- 到期子事件按原fixedEndAt结案。未暂停且存在真实待处理互动时，即使源子事件选择 continuation.direction=end，也要同批新建唯一非终态后继互动：省略eventKind，predecessorEventIds包含源事件ID，continuation.direction=protagonist，event的entryIntent及entry的channel/cue/locationId与原安排一致（原缺字段继续省略）。程序转移原入场身份；不要填写protagonistEntry或替主角作决定。后继只承接待处理互动，不延长已结束的业务。
+- 未暂停的入场仍为presented且没有真实后继时，现行校验会拒绝直接结案。保留歧义，不虚构邀请、选择、答复或后继来通过校验。已合法处理的入场不触发这一约束。
 - 尚未呈现的pending在阶段按期结束且不再声明protagonist方向时，可由程序失效，保持原业务结果。终态sub若仍声明protagonist方向，必须同批落地为合法的新互动。
 
 例如：资料核对阶段已完成，但此前已经呈现的电话请求仍确实等待玩家回应。只交源子事件的end命令会丢失该请求；下列eventCommands同时保存业务结果并承接真实待处理事项。ID、时间及来源仅为合成示例，实际输出使用请求里的正式值。
@@ -67,4 +68,4 @@ World可自主更新合法场外组织现状。UpdateOrganization={commandId,typ
 新建组织的relationHistory=[]。关系变化另发 RecordOrgRelation。
 结构自检：到期事项、分组、稳定引用、时窗与任务事件关联。
 
-当前世界回合先读 EVENT_SCHEDULE.nearby。结合主角位置、地点父子层级、事件地点与实际可达范围自行判断“附近”；basis=same_location_only 只是尚无当地判断时的同地点初数。判断后少于三件，尽量补足至少三件独立、正在发展的事。取材于现有人物目的、势力利益、场所、城市与时代背景或主角过去行为的后果，邻里小事与较大变故都可以。沿用 SaveEvent，优先写 locationId，无对应地点可写 locationText；用 developmentPhase 标注酝酿、发展、高潮或结束，用既有起止时间和 goalText 写明无人介入时的下一步或结局。可用 revealVia 建议直接找上主角、手机消息、小黑书、他人提起、路过看到或暂不露面。建议本身不排队、不授予角色知识。到期事项照常推进；主角离开后原区域继续后台发展。除五个必填数组外可在命令对象顶层返回 nearbyEventIds，列出结算后判断为附近的全部进行中事件 ID（包括新建）；同一主事件的多个阶段只算一件。纯过去视角沿用只读排程。
+当前世界回合先读 EVENT_SCHEDULE.nearby。结合主角位置、地点父子层级、事件地点与实际可达范围自行判断“附近”；basis=same_location_only 只是尚无当地判断时的同地点初数。用 ongoingTotal 核对全局数量，softLimit 为软上限。同时进行中的独立事件全局建议不超过 8 件，同一主事件的多个阶段算一件。软上限仅供规划参考，超过也可照常结算。主角附近没有进行中事件时，可依当地实际情况安排 1～2 件有后续的小事；已有事件时不再凑数。只登记会持续发展的事，一次性邻里琐事与生活小插曲留在正文。按事件内容、牵涉人物和对主角的影响判断重要程度。发生重大变故时，附近较轻的小事尽快自然收尾，写明结局。全局超过 8 件时尽量不新建，主角亲自引发的事件和协议要求的后继照常建立。较轻事件加快进度，缩短后续阶段；主事件可早于 estimatedEndAt 结案，子事件仍守 fixedEndAt，结束后不再续建非必要阶段。主角离开后原区域继续后台发展，较轻事件加快收尾。取材于现有人物目的、势力利益、场所、城市与时代背景或主角过去行为的后果。沿用 SaveEvent，优先写 locationId，无对应地点可写 locationText；用 developmentPhase 标注酝酿、发展、高潮或结束，用既有起止时间和 goalText 写明无人介入时的下一步或结局。可用 revealVia 建议直接找上主角、手机消息、小黑书、他人提起、路过看到或暂不露面。建议本身不排队、不授予角色知识。到期事项照常推进。除五个必填数组外可在命令对象顶层返回 nearbyEventIds，列出结算后判断为附近的全部进行中事件 ID（包括新建）。纯过去视角沿用只读排程。
