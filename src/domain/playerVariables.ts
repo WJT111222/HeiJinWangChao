@@ -1,10 +1,12 @@
-import { withBirthYear, type BirthDate } from './birthdays';
-import { hasPhoneContact, importantContactRemovalMessage, isImportantContact } from './npc/contacts';
+import { GameStateFieldsSchema, GameStateSchema, type GameState } from './state';
+import { hash53 } from './worldbook/triggerSupport';
+import { createTurnDraft, TurnDraftSchema, type TurnDraft } from './drafts';
+import { DataError } from './common';
+import { fingerprint } from './commands';
+import { editedMomentConflicts } from './momentActions';
+import { validatePendingChat } from './phone';
 import { systemDollId } from './systemFlow/doll';
-import { isProtagonistOnly } from './systemFlow/publicity';
-import { assertImportantItem } from './variableCommands';
-import { GameStateSchema } from './state';
-import type { GameState } from './state';
+import { applyPlayerVariableChanges, preparePlayerNpcEdits } from './playerVariableEffects';
 
 type Path = readonly string[];
 export const pointer = (path: Path) =>
@@ -20,12 +22,12 @@ export function parsePointer(text: string): string[] {
     throw new Error('路径包含不可使用的键。');
   return parts;
 }
-const record = (value: unknown): value is Record<string, unknown> =>
+export const variableRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 export function atPath(root: unknown, parts: Path): unknown {
   let value = root;
   for (const key of parts) {
-    if ((!record(value) && !Array.isArray(value)) || !Object.hasOwn(value, key)) return undefined;
+    if ((!variableRecord(value) && !Array.isArray(value)) || !Object.hasOwn(value, key)) return undefined;
     value = (value as Record<string, unknown>)[key];
   }
   return value;
@@ -39,7 +41,7 @@ export function editAtPath(state: GameState, path: string, value: unknown): Game
     if (!/^(0|[1-9]\d*)$/.test(key) || Number(key) >= parent.length)
       throw new Error('数组下标不存在。新增或删除元素请编辑整个数组。');
     parent[Number(key)] = value;
-  } else if (record(parent)) {
+  } else if (variableRecord(parent)) {
     parent[key] = value;
   } else throw new Error('父路径不存在。可在上一级编辑完整对象。');
   return next;
@@ -51,7 +53,7 @@ export interface VariableChange {
 }
 export function changesBetween(before: unknown, after: unknown, path: string[] = []): VariableChange[] {
   if (Object.is(before, after)) return [];
-  if (record(before) && record(after)) {
+  if (variableRecord(before) && variableRecord(after)) {
     const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
     return Array.from(keys).flatMap((key) =>
       changesBetween(
@@ -67,127 +69,210 @@ export function changesBetween(before: unknown, after: unknown, path: string[] =
   return [{ path, before, after }];
 }
 
-// Player corrections can include creation-only descriptions. Ledger, provenance, stable
-// identity, talent and historical records have invariants beyond a single schema snapshot.
-const personFields = [
-  'name',
-  'age',
-  'gender',
-  'appearance',
-  'personality',
-  'profession',
-  'professionDescription',
-  'professionLongTermImpact',
-  'background',
-  'skills',
-  'healthText',
-  'emotionText',
-  'publicStatus',
-  'legalStatus',
-  'locationId',
-  'currentWear',
+const protectedRoots = new Set([
+  'schemaVersion', 'saveId', 'createdAt', 'updatedAt', 'revision', 'turnNumber',
+  'npcManagementRevision', 'openingTimePending', 'openingInitializationPending',
+  'initialCompanionId', 'legacyBirthdayBaseline', 'nearbyAssessment', 'appliedCommands',
+]);
+
+const protectedPaths = [
+  /^\/protagonist\/id$/,
+  /^\/npc\/[^/]+\/(identityKey|longTermMemories)(\/|$)/,
+  /^\/dormantNpcProfiles\/[^/]+\/(identityKey|profile\/longTermMemories)(\/|$)/,
+  /^\/playMode\/kind$/,
+  /^\/journal\/[^/]+\/(turnId|revision|settlement|storyPresetId|story\/(turnKind|variableGuide|variableGuideRaw|variableGuideRawTruncated|variableGuideReferences)|scene\/locationAtTurn)(\/|$)/,
+  /^\/system\/(templateId|sourceProgress|conversionRemainders|specialFeatures\/doll\/npcId)(\/|$)/,
+  /^\/system\/records\/[^/]+\/(?!text$|reason$).+/,
+  /^\/phone\/(version|momentEditVersion)(\/|$)/,
+  /^\/phone\/groups\/[^/]+\/(members|playerLeft|history\/[^/]+\/(groupId|baseTurnId|audience|detached))(\/|$)/,
+  /^\/phone\/threads\/[^/]+\/npcId$/,
+  /^\/phone\/topics\/[^/]+\/eventVersion$/,
+  /^\/economy\/incomes\/[^/]+\/sourceTurnId$/,
+  /^\/items\/[^/]+\/createdByTurnId$/,
+  /^\/(?:events|retiredEvents)\/[^/]+\/(?:sourceTurnIds|(?:detail\/)?protagonistKnowledge\/worldUpdateTurnId|protagonistEntry\/(id|sourceTurnId|handledTurnId|recoverySource|status|queuedAt))(\/|$)/,
+  /^\/tasks\/[^/]+\/resolution\/sourceTurnId$/,
+  /^\/timeline\/[^/]+\/(sourceTurnId|chronicle\/(milestoneId|supportingTurnIds))(\/|$)/,
+  /^\/harem\/members\/[^/]+\/identityKey$/,
+  /^\/harem\/.+\/turnId$/,
+  /^\/(?:phone|memories|npc\/[^/]+\/memories)\/.+\/(?:sourceTurnIds?|deliveredTurnId|createdTurnId|npcProvenance)(\/|$)/,
+  /^\/(?:phone\/(?:topics|groups)|memories\/formerNpcMemories)\/.+\/turnId$/,
 ];
-const tableFields = {
-  npc: [
-    'name',
-    'age',
-    'gender',
-    'aliases',
-    'identity',
-    'appearance',
-    'temperament',
-    'background',
-    'skills',
-    'locationId',
-    'onScene',
-    'healthText',
-    'relationshipText',
-    'addressing',
-    'phoneContact',
-    'usualLocations',
-    'activeGoals',
-    'habits',
-    'detailedBackground',
-    'relationshipNetwork',
-  ],
-  items: ['name', 'description', 'conditionText', 'itemDetails', 'questItem', 'locationId'],
-  locations: ['name', 'description', 'parentId'],
-  organizations: ['name', 'description', 'internalStatus', 'missionText', 'operatingStatus'],
-};
-type Table = keyof typeof tableFields;
-function isTable(section: string): section is Table {
-  return Object.hasOwn(tableFields, section);
+const identityRows = /^\/(?:npc|items|locations|organizations|events|retiredEvents|tasks|dormantNpcProfiles|economy\/(?:incomes|debts|properties|vehicles|otherAssets)|harem\/members)\/[^/]+$/;
+const arrayIdentity = /^\/(?:timeline|npc\/[^/]+\/memories|memories\/(?:short|medium|long|npcSummaries\/[^/]+|formerNpcMemories\/[^/]+\/(?:memories|summaries))|organizations\/[^/]+\/(?:departments|protagonistKnown)|system\/(?:stats|tasks|shop\/products)|phone\/(?:threads\/[^/]+\/messages|formerDirectThreads\/[^/]+\/messages|topics|scheduled|moments(?:\/[^/]+\/playerComments)?|groups\/[^/]+\/history))$/;
+
+const identityPath = (path: Path, name = pointer(path)) =>
+  (path.at(-1) === 'id' && (identityRows.test(name.slice(0, -3))
+    || arrayIdentity.test(pointer(path.slice(0, -2))) || /^\/phone\/groups\/[^/]+\/id$/.test(name)))
+  || /^\/phone\/scheduled\/[^/]+\/messageId$/.test(name);
+
+export function editableVariablePath(path: Path, state?: GameState): boolean {
+  const [root, key, field] = path;
+  if (!root || !Object.hasOwn(GameStateFieldsSchema.shape, root) || protectedRoots.has(root)) return false;
+  if (root === 'npc' && key && state && key === systemDollId(state)
+    && ['locationId', 'onScene', 'protagonistOnly'].includes(field)) return false;
+  const name = pointer(path);
+  return !identityPath(path, name) && !protectedPaths.some(rule => rule.test(name));
 }
-export function editableVariablePath(path: Path): boolean {
-  const [section, key, field] = path;
-  if (['title', 'weatherText', 'environmentText', 'contactNpcIds'].includes(section)) return true;
-  if (section === 'protagonist') return key === undefined || personFields.includes(key);
-  return isTable(section) && (field === undefined || tableFields[section].includes(field));
+
+export const playerEditSource = 'player-edit';
+
+function fixedRows(path: string) {
+  return path === '/journal' || path === '/system/records';
 }
-export function validateVariableEdit(original: GameState, input: unknown): GameState {
-  const dollId = systemDollId(original);
-  if (dollId && isProtagonistOnly(original.npc[dollId]) && record(input) && record(input.protagonist) && record(input.npc)) {
-    const doll = input.npc[dollId], heroLocation = input.protagonist.locationId;
-    if (record(doll) && typeof heroLocation === 'string') {
-      if (doll.onScene !== true || (doll.locationId !== original.npc[dollId].locationId && doll.locationId !== heroLocation))
-        throw new Error('灵偶始终跟随主角，请修改主角的位置。');
-      input = { ...input, npc: { ...input.npc, [dollId]: { ...doll, locationId: heroLocation } } };
-    }
+
+function optionalRow(path: string) {
+  return identityRows.test(path)
+    || /^\/phone\/(?:threads|groups)\/[^/]+$/.test(path)
+    || /^\/(?:memories|phone|timeline|harem)\/.+\/\d+$/.test(path);
+}
+
+function newRowDefaults(path: string, row?: Record<string, unknown>): Record<string, unknown> {
+  const group = path.match(/^\/phone\/groups\/([^/]+)(?:\/history\/[^/]+)?$/);
+  if (group) return path.includes('/history/')
+    ? { groupId: group[1], baseTurnId: playerEditSource, turnId: playerEditSource, audience: [] }
+    : { members: [], playerLeft: false };
+  if (/^\/phone\/topics\/[^/]+$/.test(path))
+    return { turnId: playerEditSource + '-' + hash53(String(row?.id)).toString(36) };
+  if (/^\/tasks\/[^/]+\/resolution$/.test(path)) return { sourceTurnId: playerEditSource };
+  if (/^\/events\/[^/]+$/.test(path)) return { sourceTurnIds: [] };
+  if (/^\/retiredEvents\/[^/]+$/.test(path)) return { sourceTurnIds: [] };
+  if (/^\/(?:timeline|phone\/(?:scheduled|threads\/[^/]+\/messages|formerDirectThreads\/[^/]+\/messages))\/[^/]+$/.test(path))
+    return { sourceTurnId: playerEditSource, ...(/\/messages\//.test(path) ? { deliveredTurnId: playerEditSource } : {}) };
+  if (/^\/(?:memories\/(?:short|medium|long|npcSummaries\/[^/]+|formerNpcMemories\/[^/]+\/(?:memories|summaries))|npc\/[^/]+\/memories)\/[^/]+$/.test(path))
+    return { sourceTurnIds: [] };
+  const directThread = path.match(/^\/phone\/threads\/([^/]+)$/);
+  if (directThread) return { npcId: directThread[1], createdTurnId: playerEditSource };
+  if (/^\/phone\/formerDirectThreads\/[^/]+$/.test(path)) return { createdTurnId: playerEditSource };
+  if (/^\/(?:memories\/formerNpcMemories\/[^/]+\/relationshipNotes\/[^/]+|harem\/(?:overview|pairs\/[^/]+|children\/[^/]+(?:\/disclosure|\/corrections\/[^/]+)?|members\/[^/]+\/(?:changes\/[^/]+|plan|pregnancy)))$/.test(path))
+    return { turnId: playerEditSource };
+  return {};
+}
+
+function rowIdentity(row: unknown) {
+  if (!variableRecord(row)) return undefined;
+  for (const key of ['id', 'messageId', 'childNpcId', 'turnId'])
+    if (typeof row[key] === 'string') return row[key];
+  if (typeof row.leftNpcId === 'string' && typeof row.rightNpcId === 'string')
+    return JSON.stringify([row.leftNpcId, row.rightNpcId]);
+}
+
+function checkPermissions(original: GameState, before: unknown, after: unknown, path: string[] = [], defaults?: Record<string, unknown>) {
+  if (Object.is(before, after)) return;
+  const name = pointer(path);
+  if (after === undefined && optionalRow(name)) {
+    if (path[0] === 'npc' && path[1] === systemDollId(original)) throw new Error('系统绑定人物不可删除。');
+    return;
   }
-  const parsed = GameStateSchema.safeParse(input);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0]!;
-    throw new Error(`存档校验失败（${pointer(issue.path.map(String))}）：${issue.message}`);
+  if (path.length && !editableVariablePath(path, original)) {
+    const key = path.at(-1)!;
+    if (defaults && (identityPath(path, name) || (Object.hasOwn(defaults, key) && !changesBetween(defaults[key], after).length))) return;
+    if (key === 'longTermMemories' && [before, after].every(value => value === undefined || (Array.isArray(value) && value.length === 0))) return;
+    if (!changesBetween(before, after).length) return;
+    if (path[0] === 'npc' && path[1] === systemDollId(original))
+      throw new Error('灵偶始终跟随主角，请修改主角的位置。');
+    throw new Error(`只读或由专用事务维护的字段：${name}。`);
   }
-  for (const id of Object.keys(original.npc)) {
-    if (isImportantContact(original, id) &&
-        ((original.contactNpcIds.includes(id) && !parsed.data.contactNpcIds.includes(id)) ||
-         (hasPhoneContact(original, id) && !hasPhoneContact(parsed.data, id))))
-      throw new Error(importantContactRemovalMessage);
+  if (Array.isArray(before) || Array.isArray(after)) {
+    const old = Array.isArray(before) ? before : [];
+    const next = Array.isArray(after) ? after : [];
+    if (fixedRows(name) && old.length !== next.length)
+      throw new Error(`只读的事务记录结构：${name}，可在原有条目中修订内容。`);
+    const oldKeys = old.map(rowIdentity), keys = next.map(rowIdentity);
+    const keyed = !fixedRows(name) && keys.length > 0 && [...oldKeys, ...keys].every(key => key !== undefined)
+      && new Set(oldKeys).size === oldKeys.length && new Set(keys).size === keys.length;
+    const previous = keyed ? new Map(oldKeys.map((key, index) => [key, old[index]])) : undefined;
+    next.forEach((row, index) => {
+      const prior = previous ? previous.get(keys[index]) : old[index];
+      checkPermissions(original, prior, row, [...path, String(index)]);
+    });
+    return;
   }
-  for (const { path } of changesBetween(original, parsed.data)) {
-    const [section = '', key = '', field = ''] = path;
-    if (section === 'items' && field === 'name')
-      assertImportantItem(parsed.data, parsed.data.items[key]);
-    if (section === 'organizations' && field === 'name') {
-      const org = parsed.data.organizations[key];
-      if (
-        Object.values(parsed.data.organizations).some(
-          (other) => other.id !== key && other.kind === org.kind && other.name === org.name,
-        )
-      )
-        throw new Error('同类组织名称已存在，请保留各自身份。');
-    }
-    if (section === 'npc' && (field === 'age' || field === 'gender')) {
-      const person = parsed.data.npc[key];
-      if (
-        ((person?.kind === 'special' && person.privateProfile) ||
-          parsed.data.dormantNpcProfiles?.[key]?.profile.privateProfile) &&
-        (person.gender !== 'female' || (person.age !== undefined && person.age < 18))
-      ) {
-        throw new Error('此修改与该人物已有专属档案的年龄或性别资格冲突。');
-      }
-    }
-    if ((section === 'contactNpcIds' && parsed.data.contactNpcIds.some(id => isProtagonistOnly(parsed.data.npc[id]))) ||
-        (section === 'npc' && field === 'phoneContact' && isProtagonistOnly(parsed.data.npc[key]) && parsed.data.npc[key].phoneContact !== undefined)) {
-      throw new Error('仅主角可见的人物不会登记为手机联系人。');
-    }
-    const existingEntityField =
-      !isTable(section) || (field !== '' && Object.hasOwn(original[section], key));
-    if (existingEntityField && editableVariablePath(path)) continue;
-    throw new Error(`只读或由专用事务维护的字段：${pointer(path)}。实体身份、财务和历史记录受保护。`);
+  if (!variableRecord(before) && !variableRecord(after)) return;
+  const old = variableRecord(before) ? before : {};
+  const next = variableRecord(after) ? after : {};
+  const generated = before === undefined ? newRowDefaults(name, next) : undefined;
+  if (generated) {
+    if (identityRows.test(name)) generated.id = path.at(-1);
+    if (name.startsWith('/npc/') && path.length === 2) generated.identityKey = 'player:' + path[1];
+    for (const [key, value] of Object.entries(generated))
+      if (!Object.hasOwn(next, key)) next[key] = value;
   }
-  const existingContacts = new Set(original.contactNpcIds);
-  if (parsed.data.contactNpcIds.some(id => !existingContacts.has(id) && parsed.data.npc[id].phoneContact?.status !== 'known'))
-    throw new Error('登记联系人前须先获得号码');
-  const clock = parsed.data.openingTimePending ? undefined : parsed.data.worldClock;
-  // Keep the existing manual age correction functional by rebasing its year.
-  function rebaseBirthYear(person: { age?: number; birthDate?: BirthDate }, beforeAge?: number) {
-    if (!person.birthDate || person.age === beforeAge) return;
-    const { month, day } = person.birthDate;
-    person.birthDate = withBirthYear({ month, day }, person.age, clock);
+  for (const key of new Set([...Object.keys(old), ...Object.keys(next)]))
+    checkPermissions(original, old[key], next[key], [...path, key], generated);
+}
+
+function parseState<T>(schema: { safeParse(input: unknown): { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }, input: unknown): T {
+  const parsed = schema.safeParse(input);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0]!;
+  throw new Error(`存档校验失败（${pointer(issue.path.map(String))}）：${issue.message}`);
+}
+
+export function validateVariableEdit(original: GameState, input: unknown, draft?: TurnDraft): GameState {
+  const candidate = structuredClone(input);
+  checkPermissions(original, original, candidate);
+  preparePlayerNpcEdits(original, candidate);
+  const state = parseState(GameStateFieldsSchema, candidate);
+  const edited = parseState(GameStateSchema, applyPlayerVariableChanges(original, state, draft));
+  const conflicts = editedMomentConflicts(original, edited, draft?.momentPending ?? []);
+  try {
+    validatePendingChat(edited, draft);
+  } catch (error) {
+    if (!(error instanceof DataError)) throw error;
+    const remedy = error.code === 'PHONE_TIMELINE'
+      ? '请保留原游戏时间，或先完成待结算聊天，再修改时钟。'
+      : '请调整冲突的联系人、会话或消息 ID，或先完成待结算聊天。';
+    conflicts.unshift(new DataError(error.code, error.message + '。' + remedy));
   }
-  rebaseBirthYear(parsed.data.protagonist, original.protagonist.age);
-  for (const [id, person] of Object.entries(parsed.data.npc)) rebaseBirthYear(person, original.npc[id]?.age);
-  return parsed.data;
+  if (conflicts.length) throw new DataError(conflicts[0].code, conflicts.map(error => error.message).join('\n'));
+  return edited;
+}
+
+/** The editor preview and the locked write use the same validated projection. */
+export function preparePlayerVariableSave(original: GameState, input: unknown, old?: TurnDraft) {
+  const state = validateVariableEdit(original, input, old);
+  const changed = fingerprint(original) !== fingerprint(state);
+  const draft = old && changed ? TurnDraftSchema.parse({
+    ...createTurnDraft(state.saveId, state.revision, old.turnId, old.turnKind, old.userInput,
+      old.useVariableStage, old.useWorldStage, old.useEntityStage),
+    momentPending: old.momentPending,
+    phonePending: old.phonePending,
+    phoneFreeze: old.phoneFreeze,
+    draftRevision: old.draftRevision + 1,
+  }) : old;
+  return { state, draft, changed };
+}
+
+/** Different layers can keep independent accounts of the same turn. Show their actual source links. */
+export function relatedVariableHistory(before: GameState, after: GameState) {
+  const journalById = new Map(before.journal.map(entry => [entry.turnId, entry]));
+  const turns = new Set(after.journal.filter(entry => {
+    const previous = journalById.get(entry.turnId);
+    return previous && changesBetween(previous.story, entry.story).length;
+  }).map(entry => entry.turnId));
+  const memoryRows = (['short', 'medium', 'long'] as const).flatMap(layer => {
+    const previous = new Map(before.memories[layer].map(entry => [entry.id, entry]));
+    return after.memories[layer].map((entry, index) => ({ entry, layer, index, old: previous.get(entry.id) }));
+  });
+  for (const { entry, old } of memoryRows)
+    if (old && old.text !== entry.text) entry.sourceTurnIds.forEach(id => turns.add(id));
+  const links = memoryRows.filter(({ entry, old }) => old?.text === entry.text && entry.sourceTurnIds.some(id => turns.has(id)))
+    .map(({ layer, index }) => pointer(['memories', layer, String(index), 'text']));
+  after.timeline.forEach((entry, index) => {
+    if (turns.has(entry.sourceTurnId) || entry.chronicle?.supportingTurnIds?.some(id => turns.has(id)))
+      links.push(pointer(['timeline', String(index)]));
+  });
+  after.journal.forEach((entry, index) => {
+    if (turns.has(entry.turnId) && !changesBetween(journalById.get(entry.turnId)?.story, entry.story).length)
+      links.push(pointer(['journal', String(index), 'story']));
+  });
+  for (const [id, person] of Object.entries(after.npc)) {
+    const previous = new Map(before.npc[id]?.memories.map(entry => [entry.id, entry.text]));
+    const changed = new Set(person.memories.filter(entry => previous.get(entry.id) !== entry.text).map(entry => entry.id));
+    after.memories.npcSummaries[id]?.forEach((entry, index) => {
+      if (entry.npcProvenance?.sourceMemoryIds.some(source => changed.has(source)))
+        links.push(pointer(['memories', 'npcSummaries', id, String(index), 'text']));
+    });
+  }
+  return links;
 }

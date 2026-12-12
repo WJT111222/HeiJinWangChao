@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { editableVariablePath, pointer } from '../../domain/playerVariables';
+import type { GameState } from '../../domain/state';
 import { labels, typeName } from './variableSections';
 
 type Props = {
   path: string[];
+  basis: GameState;
   value: unknown;
   editorPath?: string;
   editor: ReactNode;
@@ -13,6 +15,7 @@ type Props = {
 
 export function VariableTree({
   path,
+  basis,
   value,
   editorPath,
   editor,
@@ -23,7 +26,7 @@ export function VariableTree({
   const [limit, setLimit] = useState(24);
   const id = pointer(path);
   const key = path.at(-1)!;
-  const editable = editableVariablePath(path);
+  const editable = editableVariablePath(path, basis);
   const title = labels[key] ?? key;
   const kind = typeName(value);
   const optionalAddress = path[0] === 'npc' && path.length === 3 && key === 'addressing';
@@ -58,6 +61,7 @@ export function VariableTree({
               {keys.slice(0, limit).map((name) => (
                 <VariableTree
                   key={name}
+                  basis={basis}
                   path={[...path, name]}
                   value={fields?.[name]}
                   editorPath={editorPath}

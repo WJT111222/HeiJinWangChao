@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { IdSchema, requireData } from './common';
+import { DataError, IdSchema, requireData } from './common';
 import { MomentText, MomentImageDescription, MomentCommentText, retainRecentMoments } from './phoneMoments';
 import type { GameState } from './state';
 
@@ -38,6 +38,49 @@ export function partitionMomentActions(state: GameState, rows: readonly MomentAc
     }
   }
   return { eligible, unavailable };
+}
+
+/** Report conflicts between edits to the committed feed and the player's existing queue. */
+export function editedMomentConflicts(before: GameState, after: GameState, rows: readonly MomentAction[]) {
+  const conflicts = new Map<MomentAction, DataError>();
+  if (!rows.length) return [];
+  const posts = new Map(after.phone.moments?.map(post => [post.id, post]));
+  for (const row of rows) {
+    if (row.kind === 'publish' && posts.has(row.id))
+      conflicts.set(row, new DataError('MOMENT_CONFLICT',
+        `正式动态与待结算发布使用同一动态 ID（${row.id}）。请更换手工记录的动态 ID，或先处理这条待结算发布。`));
+    if (row.kind === 'comment' && posts.get(row.momentId)?.playerComments?.some(comment => comment.id === row.id))
+      conflicts.set(row, new DataError('MOMENT_CONFLICT',
+        `动态（${row.momentId}）的正式评论与待结算评论使用同一评论 ID（${row.id}）。请更换手工记录的评论 ID，或先处理这条待结算评论。`));
+  }
+
+  const previouslyEligible = new Set(partitionMomentActions(before, rows).eligible);
+  const { eligible, unavailable } = partitionMomentActions(after, rows);
+  for (const row of unavailable) {
+    // A draft restored from history may already be waiting for a missing post.
+    if (!previouslyEligible.has(row) || row.kind === 'publish' || conflicts.has(row)) continue;
+    conflicts.set(row, posts.has(row.momentId)
+      ? new DataError('MOMENT_CAPACITY',
+        `修改会占满动态（${row.momentId}）的评论位，待结算评论无法提交。请留出评论位置，或先处理这条待结算评论。`)
+      : new DataError('MOMENT_REFERENCE',
+        `待结算朋友圈操作仍引用动态（${row.momentId}）。请在修改中保留该动态，或先在手机朋友圈处理相关操作。`));
+  }
+
+  // Ignore known duplicate publishes only in the projection, so independent conflicts can be reported together.
+  const projectedIds = (state: GameState) => {
+    const committed = new Set(state.phone.moments?.map(post => post.id));
+    const applicable = rows.filter(row => row.kind !== 'publish' || !committed.has(row.id));
+    return new Set(applyMomentActions(state, applicable).phone.moments?.map(post => post.id));
+  };
+  const projected = projectedIds(after);
+  const displaced = eligible.flatMap(row => row.kind !== 'publish' && !conflicts.has(row) && !projected.has(row.momentId) ? [row] : []);
+  if (displaced.length) {
+    const prior = projectedIds(before);
+    for (const row of displaced) if (!previouslyEligible.has(row) || prior.has(row.momentId))
+      conflicts.set(row, new DataError('MOMENT_CAPACITY',
+        `修改会使待结算操作引用的动态（${row.momentId}）超出朋友圈保留范围。请减少新增动态或保留该动态。也可先处理相关待结算操作。`));
+  }
+  return [...conflicts.values()];
 }
 
 export function editMomentActions(state: GameState, rows: readonly MomentAction[], edit: Exclude<MomentEdit, { kind: 'delete' }>) {

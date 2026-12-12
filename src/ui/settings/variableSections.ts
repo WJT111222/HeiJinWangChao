@@ -8,16 +8,22 @@ export const sectionRoots = {
     'worldClock',
     'weatherText',
     'environmentText',
+    'openingCityId',
+    'openingCityProfile',
+    'nearbyAssessment',
     'locations',
     'events',
     'retiredEvents',
     'tasks',
   ],
-  组织: ['organizations'],
+  组织: ['organizations', 'protagonistFaction', 'openingFaction'],
   经济: ['economy'],
   物品: ['items'],
   记忆: ['memories'],
   历史: ['timeline', 'journal', 'appliedCommands'],
+  后宫: ['harem'],
+  手机: ['phone'],
+  系统与冒险: ['system', 'playMode'],
 } satisfies Record<string, (keyof GameState)[]>;
 export const sections = [...Object.keys(sectionRoots), '存档'] as const;
 const classified = new Set<string>(Object.values(sectionRoots).flat());
@@ -25,7 +31,7 @@ export function rootsFor(state: GameState, section: string) {
   const roots: string[] = sectionRoots[section as keyof typeof sectionRoots] ?? [];
   return section === '存档'
     ? Object.keys(state).filter((k) => !classified.has(k) && k !== 'legacyBirthdayBaseline')
-    : roots.filter((k) => Object.hasOwn(state, k));
+    : roots;
 }
 
 export const labels: Record<string, string> = {
@@ -40,6 +46,16 @@ export const labels: Record<string, string> = {
   timeline: '时间线',
   journal: '正式回合',
   memories: '记忆',
+  phone: '手机',
+  harem: '后宫',
+  system: '系统',
+  playMode: '游玩模式',
+  talentId: '天赋',
+  birthDate: '生日',
+  affinity: '好感度',
+  cash: '现金（分）',
+  onlineBalance: '线上余额（分）',
+  quantity: '数量',
   contactNpcIds: '联系人',
   retiredEvents: '已归档事件',
   title: '存档标题',
@@ -83,7 +99,12 @@ export function revisePath(state: GameState, path: string, operation: Operation,
   }
   if (operation === 'delete') {
     const key = parts.pop()!;
-    if (!parts.length || current === undefined) throw new Error('请选择已存在的非根字段。');
+    if (current === undefined) throw new Error('请选择已存在的字段。');
+    if (!parts.length) {
+      const next = { ...state };
+      delete (next as Record<string, unknown>)[key];
+      return next;
+    }
     const parent = atPath(state, parts);
     if (Array.isArray(parent))
       return editAtPath(

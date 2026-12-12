@@ -5,12 +5,12 @@ import type { GameState } from '../state';
 import { isProtagonistOnly } from '../systemFlow/publicity';
 import { cancelUnassignedTask } from './lifecycle';
 
-export function npcRemovalReason(state: GameState, id: string, draft?: TurnDraft) {
+export function npcRemovalReason(state: GameState, id: string, draft?: TurnDraft, { playerEdit = false } = {}) {
   const person = state.npc[id];
   if (!person) return '此人物档案已不存在。';
-  if (person.onScene) return '人物当前在场，离场后才能删除。';
-  if (state.initialCompanionId === id) return '创角同伴不可删除。';
-  if (state.system?.specialFeatures.doll?.npcId === id || isProtagonistOnly(person))
+  if (!playerEdit && person.onScene) return '人物当前在场，离场后才能删除。';
+  if (!playerEdit && state.initialCompanionId === id) return '创角同伴不可删除。';
+  if (state.system?.specialFeatures.doll?.npcId === id || (!playerEdit && isProtagonistOnly(person)))
     return '系统绑定人物不可删除。';
 
   const activeSystemTask = state.system?.tasks.some(task => task.status === 'active'
@@ -21,8 +21,8 @@ export function npcRemovalReason(state: GameState, id: string, draft?: TurnDraft
   if (activeSystemTask || pendingChat || pendingMoment) return '此人物涉及待结算操作，请先完成或取消相关操作。';
 }
 
-export function detachNpcReferences(state: GameState, id: string, draft?: TurnDraft) {
-  const reason = npcRemovalReason(state, id, draft);
+export function detachNpcReferences(state: GameState, id: string, draft?: TurnDraft, { playerEdit = false } = {}) {
+  const reason = npcRemovalReason(state, id, draft, { playerEdit });
   requireData(!reason, 'NPC_REMOVAL', reason ?? '');
   const { name, memories, knownInformation } = state.npc[id];
   const keptActor = (ref: ActorRef) => ref.kind !== 'npc' || ref.id !== id;
@@ -116,6 +116,7 @@ export function detachNpcReferences(state: GameState, id: string, draft?: TurnDr
   delete state.memories.npcSummaries[id];
   delete state.dormantNpcProfiles?.[id];
   delete state.npc[id];
+  if (state.initialCompanionId === id) delete state.initialCompanionId;
   for (const person of [
     ...Object.values(state.npc).flatMap(person => person.kind === 'special' ? [person] : []),
     ...Object.values(state.dormantNpcProfiles ?? {}).map(archive => archive.profile),

@@ -73,7 +73,7 @@ it('领域和仓库均禁止删除装备，先通过已有装备编辑卸下后�
   expect((await repo.load(saveId)).items.shirt).toBeUndefined();
 });
 
-it('领域、正式存档与玩家变量编辑均保护特殊人物、初始同伴和核心家庭成员', async () => {
+it('通讯录入口保留重要联系人的操作规则，存档编辑器可修订任意联系资料', async () => {
   const before = await repo.loadVariableSnapshot(saveId);
   const raw = await repo.exportRaw(saveId);
   for (const id of ['core', 'old', 'partner', 'daughter']) {
@@ -82,10 +82,14 @@ it('领域、正式存档与玩家变量编辑均保护特殊人物、初始同�
     await expect(repo.removeListEntry(before, target)).rejects.toMatchObject({ code: 'IMPORTANT_CONTACT' });
     const edited = structuredClone(before.state);
     delete edited.npc[id].phoneContact;
-    expect(() => validateVariableEdit(before.state, edited)).toThrow('重要联系人，不可删除');
-    await expect(repo.savePlayerVariables(before, edited)).rejects.toThrow('重要联系人，不可删除');
+    const preview = validateVariableEdit(before.state, edited);
+    expect(preview.npc[id].phoneContact).toBeUndefined();
+    expect(preview.contactNpcIds).not.toContain(id);
   }
   expect(await repo.exportRaw(saveId)).toEqual(raw);
+  const edit = structuredClone(before.state);
+  delete edit.npc.core.phoneContact;
+  expect((await repo.savePlayerVariables(before, edit)).state.npc.core.phoneContact).toBeUndefined();
 });
 
 it('移除联系方式和私聊记录，保留 NPC、组织、任务、事件以及重新建立联系的能力', async () => {
