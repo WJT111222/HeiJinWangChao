@@ -2,7 +2,8 @@ import { storyEventNarrations } from './narration';
 import { requireStoryData } from '../storyDiagnostics';
 import { fingerprint } from '../commands';
 import { requireData } from '../common';
-import { decisionPresentationEvidence, waitingDecision } from './decisionEntries';
+import { decisionPresentationEvidence, waitingDecision, withoutCurrentDecisionGuides } from './decisionEntries';
+import { historicalPerspective, isHistoricalPerspectiveGuide } from '../timePreflight';
 import { terminalEvent } from './lifecycle';
 import { existingLegacyRecovery, legacyPresentedEntry } from './legacyNotification';
 import type { LegacyNotificationRecovery } from './legacyNotification';
@@ -21,9 +22,10 @@ export function pendingEventEntries(state: GameState) {
 }
 export function validateStoryEventInteractions(state: GameState, story: Story, recovery?: LegacyNotificationRecovery) {
   storyEventNarrations(state,story);
-  const interactions = story.variableGuide.filter(guide=>guide.eventInteraction !== undefined);
+  const pastOnly = story.variableGuide.some(isHistoricalPerspectiveGuide);
+  const selected = pastOnly ? withoutCurrentDecisionGuides(state, story) : story;
+  const interactions = selected.variableGuide.filter(guide=>guide.eventInteraction !== undefined);
   const seen = new Set<string>();
-  const pastOnly = story.variableGuide.some(guide => guide.group === 'time' && guide.subjectHint === 'time:retrospective');
   for(const guide of interactions) {
     const guideIndex = story.variableGuide.indexOf(guide);
     const fieldPath = `variableGuide.${guideIndex}.eventInteraction`;
@@ -64,7 +66,7 @@ export function presentPendingDecisions(state: GameState, story: Story): Story {
 export function eventInteractionCommands(state: GameState, draft: TurnDraft, events: Readonly<GameState['events']>, decisionOnly = false): DomainCommand[] {
   if (!draft.story || (decisionOnly && !Object.values(state.events).some(event => event.entryIntent === 'decision'))) return [];
   const recovery = existingLegacyRecovery(state,draft);
-  const selected = draft.story;
+  const selected = historicalPerspective(state, draft) ? withoutCurrentDecisionGuides(state, draft.story) : draft.story;
   const guides = [...validateStoryEventInteractions(state,selected,recovery)];
   for (const guide of selected.variableGuide) {
     const narration = guide.eventNarration;

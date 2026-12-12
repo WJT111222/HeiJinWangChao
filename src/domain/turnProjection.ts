@@ -76,7 +76,8 @@ export function projectTurn(state: GameState, draft: TurnDraft, worldCommands: r
 export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldCommands: readonly DomainCommand[] = []) {
   // Older selected drafts may predate forced presentation. The same selected
   // Story is used by the formal commit, which also records the displayed cue.
-  if (draft.story) {
+  const historical = historicalPerspective(state, draft);
+  if (draft.story && !historical) {
     const story = presentPendingDecisions(state, draft.story);
     if (story !== draft.story) draft = { ...draft, story };
   }
@@ -88,10 +89,10 @@ export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldC
       completeScene: (effective: Readonly<GameState>) => playerFactionCommands(effective, state, draft, variables) };
   if (prepared.entities) assertWorldEntityDependencies(prepared.entities, worldCommands, state.tasks);
   const chat = chatBase(openingTimeBase(state, draft), draft.phoneFreeze ? draft.phonePending ?? [] : [], draft.turnId);
-  const baseline = draft.momentPending?.length && draft.userInput && !historicalPerspective(state, draft)
+  const baseline = draft.momentPending?.length && draft.userInput && !historical
     ? applyMomentActions(chat, draft.momentPending) : chat;
   let systemTaskIssues: ReturnType<typeof settleSystemTasks> = [];
-  const settleAfterScene = baseline.system && !historicalPerspective(state, draft) ? (scene: GameState) => {
+  const settleAfterScene = baseline.system && !historical ? (scene: GameState) => {
     settleSystemSources(scene, baseline, draft.turnId, prepared.commands);
     if (scene.system?.tasks.some(task => task.status === 'active')) {
       const visits = systemTaskVisits(baseline, scene, prepared.commands);
@@ -101,7 +102,7 @@ export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldC
   const projected = commitCommands(baseline, draft.turnId, state.revision,
     prepared.commands, state.updatedAt, validated ? storySceneAuthority(state,draft,variables) : undefined,
     prepared.acknowledgedReceipts, worldCommands, { complete: prepared.completeScene, after: settleAfterScene });
-  if (draft.entities && prepared.entities && !historicalPerspective(state,draft)) markStoryPeople(projected, draft.entities.contactedNpcIds.filter(id => !prepared.entities?.removedIds.has(id)), prepared.entities.commands);
+  if (draft.entities && prepared.entities && !historical) markStoryPeople(projected, draft.entities.contactedNpcIds.filter(id => !prepared.entities?.removedIds.has(id)), prepared.entities.commands);
   if(validated) validateNarrationClock(state,draft,projected.worldClock);
   return { state:projected, entities:prepared.entities, systemTaskIssues };
 }

@@ -35,6 +35,19 @@ function nextDraft(state: GameState, clock = state.worldClock) {
   return draft;
 }
 
+function historicalDraft(state: GameState) {
+  const draft = nextDraft(state);
+  const npc = state.npc['npc-a'];
+  const perspectiveRequest = `切换到${npc.name}的视角`;
+  const pastRequest = '仅回顾昨天的安排';
+  draft.userInput = `${perspectiveRequest}，${pastRequest}。`;
+  draft.story!.narrative = '昨天，他收好了资料。';
+  draft.story!.variableGuide = [{ group: 'time', subjectHint: 'time:retrospective',
+    observedFact: JSON.stringify({ npcId: npc.id, perspectiveRequest, pastRequest, temporalScope: 'past_only', currentPlotAdvances: false }) }];
+  draft.variables!.result.commands = [];
+  return draft;
+}
+
 function finish(state: GameState, draft: TurnDraft, output = worldResult()) {
   const result = validateWorldOutput(output, state, draft);
   return settleTurn(state, {
@@ -43,6 +56,8 @@ function finish(state: GameState, draft: TurnDraft, output = worldResult()) {
       basedOnVariableRevision: draft.variables!.candidateRevision, validation: 'validated', result },
   }, state.updatedAt);
 }
+
+const historicalWorld = { ...worldResult(), visibleHooks: [] };
 
 it('在正文明示原渠道和提示；Story 无回执、实体和现场阶段关闭时仍结算呈现', () => {
   const { state, draft } = decision();
@@ -97,6 +112,46 @@ it('到期等待不需要结案或后继，World 只在排程里看到等待状�
   expect(() => validateWorldOutput(closeEarly, committed, later)).toThrow(expect.objectContaining({
     details: expect.objectContaining({ worldRule: 'event_entry' }),
   }));
+});
+
+it.each(['pending', 'presented'] as const)('纯历史回顾保留排程和旧档入场（%s），恢复当前剧情才开始计数', (status) => {
+  const { state } = decision(status);
+  const historical = historicalDraft(state);
+  expect(eventEntry(projectTurn(state, historical))).toEqual(eventEntry(state));
+  const recalled = finish(state, historical, historicalWorld);
+  const twice = finish(recalled, historicalDraft(recalled), historicalWorld);
+  expect(twice.events).toEqual(state.events);
+  expect(twice.journal.slice(-2).map(turn => turn.story.narrative)).toEqual(['昨天，他收好了资料。', '昨天，他收好了资料。']);
+  expect(decisionEntrySchedule(twice)).toEqual(decisionEntrySchedule(state));
+  const resumed = nextDraft(twice, advancedClock);
+  expect(decisionEntrySchedule(finish(twice, resumed)).waiting).toEqual([{ eventId, presentedTurnId: resumed.turnId, waitedTurns: 1 }]);
+});
+
+it('回顾时忽略当前抉择的拒绝和互动裁定，恢复剧情的第三回合仍可回应', () => {
+  const { state, draft } = decision();
+  const first = finish(state, draft);
+  const second = finish(first, nextDraft(first, advancedClock));
+  const historical = historicalDraft(second);
+  historical.story!.variableGuide.push({ group: 'event', observedFact: '错误引用当前抉择', textEvidence: '历史描写',
+    eventInteraction: { eventId, entryId: eventEntry(second).id, action: 'declined' } });
+  expect(eventEntry(projectTurn(second, { ...historical, variables: undefined, useVariableStage: false }))).toEqual(eventEntry(second));
+  const recalled = finish(second, historical, historicalWorld);
+  const another = historicalDraft(recalled);
+  another.story!.variableGuide.push({ group: 'event', observedFact: '错误引用当前互动', textEvidence: '历史描写',
+    eventNarration: { eventId, at: recalled.worldClock, mode: 'enter' } });
+  const resumed = finish(recalled, another, historicalWorld);
+  expect(resumed.journal).toHaveLength(second.journal.length + 2);
+  expect(resumed.events).toEqual(second.events);
+  expect(decisionEntrySchedule(resumed)).toEqual(decisionEntrySchedule(second));
+  const third = nextDraft(resumed);
+  expect(decisionEntrySchedule(finish(resumed, third)).unanswered).toEqual([{ eventId, presentedTurnId: draft.turnId, waitedTurns: 3 }]);
+  third.story!.variableGuide.push({ group: 'event', observedFact: '拒绝邀请', textEvidence: '本幕拒绝',
+    eventInteraction: { eventId, entryId: eventEntry(second).id, action: 'declined' } });
+  const terminal = { ...issue194().terminal, entryIntent: 'decision' as const,
+    sourceTurnIds: [...resumed.events[eventId].sourceTurnIds, third.turnId] };
+  const committed = finish(resumed, third, { ...worldResult(), eventCommands: [stageCommand(terminal)] });
+  expect(eventEntry(committed)).toMatchObject({ status: 'declined', handledTurnId: third.turnId });
+  expect(decisionEntrySchedule(committed)).toEqual({ waiting: [], unanswered: [] });
 });
 
 it('第三个已结算回合内拒绝、离开和实际进入互动均解除等待', () => {

@@ -1,4 +1,4 @@
-import { settleDecisionEntries } from './events/decisionEntries';
+import { settleDecisionEntries, withoutCurrentDecisionGuides } from './events/decisionEntries';
 import { presentPendingDecisions } from './events/interactions';
 import { effectiveDollDraft } from './systemFlow/dollCommands';
 import { allowedOffscreenCommand, commandsForPhase } from './stageCommands';
@@ -86,7 +86,9 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
   const current = GameStateSchema.parse(state),
     storedDraft = TurnDraftSchema.parse(input);
   requireData(completeTurnDraft(storedDraft), 'TURN_INCOMPLETE', '需要合法正文与所有已启用阶段的候选');
-  if (storedDraft.story) storedDraft.story = presentPendingDecisions(current, storedDraft.story);
+  const historical = historicalPerspective(current, storedDraft);
+  if (storedDraft.story) storedDraft.story = historical
+    ? withoutCurrentDecisionGuides(current, storedDraft.story) : presentPendingDecisions(current, storedDraft.story);
   const draft = settlementDraft(storedDraft, current);
   const allowed = new Set(commandsForPhase('scene', draft.turnKind, false, Boolean(current.system)));
   requireData(draft.variables?.result.commands.every(command => allowed.has(command.type)) ?? true,
@@ -120,7 +122,7 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
       requireData(world[group].every(c => allowedOffscreenCommand(group,c.type,draft.turnKind)), 'STAGE_PERMISSION', '场外命令分组或回合权限无效');
   }
   const { state:projected, entities, systemTaskIssues } = projectTurnCandidates(current, draft, world ? [...world.worldCommands, ...world.taskCommands, ...world.eventCommands] : []);
-  if (world && !historicalPerspective(current, draft)) {
+  if (world && !historical) {
     if (world.nearbyEventIds) {
       const { locationId, eventIds } = nearbyEvents(projected, world.nearbyEventIds);
       projected.nearbyAssessment = { locationId, eventIds };
@@ -130,8 +132,10 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
     const beforeWorld = projectTurn(current, draft);
     validateStageSettlement(beforeWorld, projected, draft.turnId, world.deferredEvents?.filter(id => beforeWorld.events[id]?.eventKind === 'sub'), current.worldClock);
   }
-  if (!historicalPerspective(current, draft)) deliverPhone(projected, draft.turnId);
-  settleDecisionEntries(projected, draft.turnId);
+  if (!historical) {
+    deliverPhone(projected, draft.turnId);
+    settleDecisionEntries(projected, draft.turnId);
+  }
   const entitySettlement = entities && (entities.settlement ?? { accepted: entities.commands.length, skipped: [] });
   const variableCandidate = draft.variables?.result;
   const variableSettlement = variableCandidate && (variableCandidate.settlement ?? { accepted: variableCandidate.commands.length, skipped: [] });

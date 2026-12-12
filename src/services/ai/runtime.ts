@@ -30,6 +30,7 @@ import type { StoryWriting } from '../../domain/storyWriting';
 import { storyStreamLimits } from '../../ui/settings/model';
 import { DataError } from '../../domain/common';
 import { historicalPerspective } from '../../domain/timePreflight';
+import { withoutCurrentDecisionGuides } from '../../domain/events/decisionEntries';
 import { presentPendingDecisions, validateStoryEventInteractions } from '../../domain/events/interactions';
 import { AiError, manualRetryOnly } from './errors';
 import { browserPromptOrder } from '../../prompts/order';
@@ -354,12 +355,14 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   let story = envelope?.story;
   if (story && envelope) {
     const basis = { turnKind: captured.mode, userInput: captured.userInput, story };
-    try { historicalPerspective(captured.state, basis); }
+    let historical = false;
+    try { historical = Boolean(historicalPerspective(captured.state, basis)); }
     catch (error) {
       if (!(error instanceof DataError)) throw error;
       story.variableGuide = story.variableGuide.filter(g => g.subjectHint !== 'time:retrospective' && !g.eventInteraction && !g.eventNarration);
       envelope.notes.push('未确认的历史视角声明已保留在参考笔记中。');
     }
+    if (historical) story = withoutCurrentDecisionGuides(captured.state, story);
     try { validateStoryEventInteractions(captured.state, story, captured.legacyNotificationRecovery); }
     catch (error) {
       if (!(error instanceof DataError) || captured.legacyNotificationRecovery) throw storyFailure(error);
@@ -368,7 +371,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       story.variableGuide = story.variableGuide.filter(g => !g.eventInteraction && !g.eventNarration);
       envelope.notes.push('本幕事件回执未通过核验，未授予事件操作。');
     }
-    story = presentPendingDecisions(captured.state, story);
+    if (!historical) story = presentPendingDecisions(captured.state, story);
   }
   const scene = captured.stage === 'variables' ? await parseSceneWithClockRepair(candidateText, {
     state: captured.state, draft: captured.draft!, settings: captured.settings, snapshot, client, secrets,
