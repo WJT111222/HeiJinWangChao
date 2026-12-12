@@ -33,8 +33,8 @@ async function openPreset(page: Page, scripts: FixtureScript[], resourceFailure 
   await page.goto('/');
 }
 
-async function generate(page: Page, testHook = false) {
-  return page.evaluate(async ({ narrative, privateText, testHook }) => {
+async function generate(page: Page, testHook = false, toolFinishStream?: boolean) {
+  return page.evaluate(async ({ narrative, privateText, testHook, toolFinishStream }) => {
     const paths = ['/src/workflows/storyStage.ts', '/src/services/storage/saveRepository.ts', '/src/domain/drafts.ts',
       '/src/tests/fixtures/game.ts', '/src/ui/settings/model.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts',
       '/src/services/ai/client.ts', '/src/presets/tavern/hostState.ts'];
@@ -46,7 +46,7 @@ async function generate(page: Page, testHook = false) {
     config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: '' };
     vault.set(channel.id, privateText);
     const settings = defaultSettings();
-    settings.prompts.minNarrativeChars = 5; settings.prompts.actionOptions = false; settings.runtime.streamStory = false;
+    settings.prompts.minNarrativeChars = 5; settings.prompts.actionOptions = false; settings.runtime.streamStory = toolFinishStream ?? false;
     let calls = 0;
     const transport: typeof fetch = async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
@@ -54,12 +54,21 @@ async function generate(page: Page, testHook = false) {
       calls++;
       if (document.body.dataset.scriptReady !== 'yes') throw new Error('传输早于脚本初始化');
       const content = '<正文>' + narrative + '</正文><短期记忆>沿街走去。</短期记忆>';
+      if (toolFinishStream !== undefined) {
+        if (!toolFinishStream) return Response.json({ choices: [{ message: { content }, finish_reason: 'tool_calls' }] });
+        const frames = [{ choices: [{ delta: { content: content.slice(0, 13) } }] },
+          { choices: [{ delta: { content: content.slice(13) } }] },
+          { choices: [{ delta: {}, finish_reason: 'tool_calls' }] }];
+        return new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('') + 'data: [DONE]\n\n',
+          { headers: { 'content-type': 'text/event-stream' } });
+      }
       return Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] });
     };
     const stage = new StoryStage(repo, new AiClient(transport));
     try {
       const state = await repo.create(game('script-errors'));
-      const draft = createTurnDraft(state.saveId, state.revision, 'fixture-turn', 'opening', '');
+      const draft = toolFinishStream === undefined ? createTurnDraft(state.saveId, state.revision, 'fixture-turn', 'opening', '')
+        : createTurnDraft(state.saveId, state.revision, 'fixture-turn', 'opening', '', false, false, false);
       await repo.saveDraft(draft, null);
       const attempt = async () => {
         const current = await repo.loadDraft(state.saveId);
@@ -71,6 +80,14 @@ async function generate(page: Page, testHook = false) {
       const first = await attempt();
       const saved = await repo.loadDraft(state.saveId);
       const diagnostics = () => structuredClone(assistantView.snapshot());
+      if (toolFinishStream !== undefined) {
+        const stateUnchanged = JSON.stringify(await repo.load(state.saveId)) === JSON.stringify(state);
+        if (!saved.story) return { first, calls, stateUnchanged };
+        const submitted = await repo.commitTurn({ draft: saved, nextAction: '', useEntityStage: false, useVariableStage: false, useWorldStage: false });
+        const committed = await repo.load(state.saveId);
+        return { first, calls, stateUnchanged, story: saved.story.narrative, turnNumber: committed.turnNumber,
+          committed: committed.journal.at(-1).story.narrative, replayed: submitted.replayed };
+      }
       if (!testHook) return { first, calls, story: saved.story?.narrative, rows: diagnostics() };
       document.body.dataset.failScriptHook = 'yes';
       const failed = await attempt();
@@ -83,8 +100,15 @@ async function generate(page: Page, testHook = false) {
         stateUnchanged: JSON.stringify(await repo.load(state.saveId)) === JSON.stringify(state),
         rows: diagnostics() };
     } finally { stage.dispose(); repo.close(); }
-  }, { narrative, privateText, testHook });
+  }, { narrative, privateText, testHook, toolFinishStream });
 }
+
+for (const stream of [false, true]) test(`文学脚本 ${stream ? 'SSE' : 'JSON'} 工具结束标记无工具调用时交付并结算完整正文`, async ({ page }) => {
+  await openPreset(page, [{ id: 'a-runtime', name: '运行脚本', content: readyScript, module: true }]);
+  expect(await generate(page, false, stream)).toEqual({
+    first: '已保存', calls: 1, stateUnchanged: true, story: narrative, turnNumber: 1, committed: narrative, replayed: false,
+  });
+});
 
 test('iframe 初始化后捕获异常与 Promise rejection，正文可继续生成', async ({ page }) => {
   await openPreset(page, [{ id: 'a-runtime', name: '运行脚本', module: true, content: readyScript + `
