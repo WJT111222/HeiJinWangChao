@@ -335,7 +335,8 @@ export function GamePhone({
             )}
             {page === '会话' && npc && hasPhoneContact(state, npc.id) && (
               <PhoneContactMenu key={npc.id} state={state} pending={pending} removal={removal}
-                id={npc.id} name={npc.name} onRemoved={() => go(current => current === '会话' ? '信息' : current)} />
+                id={npc.id} name={npc.name} onViewProfile={() => showNpc(npc.id)}
+                onRemoved={() => go(current => current === '会话' ? '信息' : current)} />
             )}
           </header>
         )}

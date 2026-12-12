@@ -6,17 +6,19 @@ import type { GameState } from '../../domain/state';
 import type { ListRemovalControls } from '../game/useListRemoval';
 import { ListRemovalButton } from '../ListRemoval';
 
-export function PhoneContactMenu({ state, pending, removal, id, name, onRemoved }: {
+export function PhoneContactMenu({ state, pending, removal, id, name, onViewProfile, onRemoved }: {
   state: GameState;
   pending: PhoneOperation[];
   removal: ListRemovalControls;
   id: string;
   name: string;
+  onViewProfile: () => void;
   onRemoved: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const viewProfile = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   useLayoutEffect(() => {
     if (!open) return;
@@ -33,7 +35,7 @@ export function PhoneContactMenu({ state, pending, removal, id, name, onRemoved 
       event.stopPropagation();
       close();
     };
-    area.current?.querySelector<HTMLButtonElement>('.list-removal-button')?.focus({ preventScroll: true });
+    viewProfile.current?.focus({ preventScroll: true });
     document.addEventListener('click', outside, true);
     document.addEventListener('keydown', escape, true);
     return () => {
@@ -50,6 +52,9 @@ export function PhoneContactMenu({ state, pending, removal, id, name, onRemoved 
       </button>
       {open && (
         <div id={menuId} className="ph-contact-menu">
+          <button type="button" ref={viewProfile} onClick={() => { setOpen(false); onViewProfile(); }}>
+            查看人物档案
+          </button>
           <ListRemovalButton kind="contact" id={id} name={name} label="删除联系人"
             protection={isImportantContact(state, id) ? importantContactRemovalMessage : pendingContactRemovalReason(pending, id)}
             controls={{

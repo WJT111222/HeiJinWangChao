@@ -306,6 +306,43 @@ test('待结算私聊阻止联系人删除，提示先处理待结算操作', as
   expect(await saved(page)).toEqual(before);
 });
 
+test('从私聊菜单查看人物档案并恢复焦点，待结算操作原样保留', { tag: '@core' }, async ({ page, isMobile }) => {
+  await seed(page, 'night', 'pending');
+  const posts = await blockPosts(page);
+  const before = await saved(page);
+  const phone = await openMessages(page);
+  const entry = page.locator('[data-phone-entry]:visible');
+  const more = phone.getByRole('button', { name: '更多操作', exact: true });
+  const profile = phone.getByRole('button', { name: '查看人物档案', exact: true });
+  const remove = await contactRemoval(phone, '许舟', isMobile);
+  await expect(profile).toBeFocused();
+  await expectTouchTarget(profile);
+  await expect(remove).toBeDisabled();
+  await expect(remove).toHaveAccessibleDescription('该联系人有待结算聊天，请先完成或取消相关操作。');
+  await page.keyboard.press('Escape');
+  await expect(profile).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  await press(more, isMobile);
+  await expect(profile).toBeFocused();
+  if (isMobile) await profile.tap();
+  else await page.keyboard.press('Enter');
+  await expect(phone).toBeHidden();
+  const archive = page.getByRole('dialog', { name: 'NPC', exact: true });
+  const detail = archive.getByRole('region', { name: '人物详情', exact: true });
+  await expect(detail.getByRole('heading', { name: '许舟', exact: true })).toBeVisible();
+  await closeNpcRoster(page);
+  await expect(archive).toBeHidden();
+  await expect(entry).toBeFocused();
+  await openMessages(page);
+  await press(contactRow(phone, '许舟'), isMobile);
+  await expect(phone.getByRole('region', { name: '会话记录' })).toContainText('待结算消息');
+  await press(phone.getByRole('button', { name: '返回上一页', exact: true }), isMobile);
+  await expect(phone.getByRole('heading', { name: '信息', exact: true })).toBeVisible();
+  expect(await saved(page)).toEqual(before);
+  expect(posts).toEqual([]);
+});
+
 test('连续删除、多次撤回、刷新及重新生成读取目标回合的快照', async ({ page, isMobile }) => {
   await seed(page, 'night', 'timeline');
   const before = (await saved(page, 'save-a')).state;

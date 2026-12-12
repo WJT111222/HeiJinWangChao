@@ -109,12 +109,14 @@
   position: absolute;
   inset-block-start: 100%;
   inset-inline-end: 0;
+  display: grid;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-.ph-contact-menu button.list-removal-button {
-  width: max-content;
+.ph-contact-menu > button {
+  min-height: 44px;
+  white-space: nowrap;
   padding-inline: 12px;
   font-size: 14px;
 }
