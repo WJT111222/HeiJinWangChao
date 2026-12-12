@@ -20,7 +20,6 @@ function cover(id: string) {
 
 export function Blackbook({
   topics,
-  hot,
   controls,
   detail,
   select,
@@ -28,14 +27,12 @@ export function Blackbook({
   markBookRead,
 }: {
   topics: BookSource[];
-  hot: BookSource[];
   controls: PrivateChatControls;
   detail?: string;
   select: (key?: string) => void;
   scope: ReturnType<typeof bookRefreshScope>;
   markBookRead: (keys: string[]) => void;
 }) {
-  const [tab, setTab] = useState<'推荐' | '热榜'>('推荐');
   const [records, store] = useState<Record<string, CachedPost>>({});
   const [history, setHistory] = useState<{ saveId: string; posts: RefreshedPost[] }>();
   const [refreshRevision, markRefreshed] = useState(0);
@@ -66,17 +63,9 @@ export function Blackbook({
     entry,
   }));
   const refreshedPost = manual.find((post) => post.key === detail);
-  const topic = (tab === '热榜' ? [...hot, ...topics] : [...topics, ...hot]).find((s) => s.key === detail);
+  const topic = topics.find((s) => s.key === detail);
   const selected = refreshedPost ?? topic;
-  const wanted = topic
-    ? topic.kind === 'topic'
-      ? topics
-      : [topic]
-    : detail
-      ? []
-      : tab === '推荐'
-        ? topics
-        : [];
+  const wanted = !detail || topic ? topics : [];
   const signature = JSON.stringify(wanted.map((s) => s.key));
   const latest = useRef({ controls, wanted, markBookRead });
   useLayoutEffect(() => {
@@ -116,7 +105,7 @@ export function Blackbook({
     };
   }, [signature, retry]);
   const busy = controls.chat.busy || controls.inactive;
-  const cards = tab === '推荐' ? [...manual, ...topics] : manual;
+  const cards = [...manual, ...topics];
   const record = refreshedPost?.entry ?? (topic && records[topic.key]);
   const refreshError = controls.chat.error?.target === 'blackbook-refresh' ? controls.chat.error.message : undefined;
   const expansionError = controls.chat.error?.target === 'blackbook' ? controls.chat.error.message : undefined;
@@ -151,21 +140,12 @@ export function Blackbook({
   return (
     <section className="ph-feed">
       {!detail && (
-        <>
-          <div className="ph-book-refresh">
-            <button disabled={busy || controls.frozen} onClick={() => void refresh()}>
-              刷新小黑书
-            </button>
-            <small>会调用一次模型</small>
-          </div>
-          <div className="ph-tabs">
-            {['推荐', '热榜'].map((t) => (
-              <button key={t} aria-pressed={t === tab} onClick={() => setTab(t as typeof tab)}>
-                {t}
-              </button>
-            ))}
-          </div>
-        </>
+        <div className="ph-book-refresh">
+          <button disabled={busy || controls.frozen} onClick={() => void refresh()}>
+            刷新小黑书
+          </button>
+          <small>会调用一次模型</small>
+        </div>
       )}
       {(controls.chat.operation?.kind === 'book' || status === 'loading') && (
         <div>
@@ -186,10 +166,7 @@ export function Blackbook({
         <div className="ph-generation-error" role="alert">
           展开失败，请重试。{expansionError}
           <button disabled={busy || controls.frozen} onClick={() => {
-            if (!wanted.length) {
-              select(undefined);
-              setTab('推荐');
-            }
+            if (!wanted.length) select(undefined);
             bump((n) => n + 1);
           }}>重试</button>
         </div>
@@ -259,55 +236,34 @@ export function Blackbook({
         </article>
       )}
       {!detail && cards.length > 0 && (
-        <>
-          {tab === '热榜' && <p className="ph-foot">手动刷新的帖子</p>}
-          <div className="ph-cards">
-            {cards.map((s) => {
-              const entry = 'entry' in s ? s.entry : records[s.key];
-              return (
-                <button
-                  key={s.key}
-                  disabled={busy && !entry}
-                  onClick={() => {
-                    select(s.key);
-                    setOpen([]);
-                  }}
-                >
-                  <b className="ph-cover" style={{ backgroundColor: cover(s.seedId) }}>
-                    {entry?.post.title ?? s.title}
-                  </b>
-                  <span>{entry?.post.subtitle ?? s.summary}</span>
-                  {s.related && <small className="ph-related">与你有关</small>}
-                  {entry && (
-                    <small>
-                      @{entry.post.author} · 赞 {entry.post.likes + Number(entry.liked.includes('post'))}
-                    </small>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
-      {!detail && tab === '热榜' && hot.length > 0 && (
-        <ol>
-          {hot.map((s) => (
-            <li key={s.key}>
+        <div className="ph-cards">
+          {cards.map((s) => {
+            const entry = 'entry' in s ? s.entry : records[s.key];
+            return (
               <button
+                key={s.key}
+                disabled={busy && !entry}
                 onClick={() => {
                   select(s.key);
                   setOpen([]);
                 }}
               >
-                {s.title}
-                <small>{s.summary}</small>
-                <small>主事件 · 公开话题</small>
+                <b className="ph-cover" style={{ backgroundColor: cover(s.seedId) }}>
+                  {entry?.post.title ?? s.title}
+                </b>
+                <span>{entry?.post.subtitle ?? s.summary}</span>
+                {s.related && <small className="ph-related">与你有关</small>}
+                {entry && (
+                  <small>
+                    @{entry.post.author} · 赞 {entry.post.likes + Number(entry.liked.includes('post'))}
+                  </small>
+                )}
               </button>
-            </li>
-          ))}
-        </ol>
+            );
+          })}
+        </div>
       )}
-      {!detail && !cards.length && (tab === '推荐' || !hot.length) && <p className="ph-foot">暂无话题</p>}
+      {!detail && !cards.length && <p className="ph-foot">暂无话题</p>}
       {selected && !record && !status && controls.frozen && (
         <p className="ph-foot">当前回合只能查看已缓存的帖子。</p>
       )}
