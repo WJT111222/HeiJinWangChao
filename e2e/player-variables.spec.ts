@@ -332,7 +332,7 @@ test('待结算朋友圈冲突在保存前显示，改正后保留队列和下�
   const queuedComment = { kind: 'comment', id: 'editor-queued-comment', momentId: 'editor-existing-post', text: '待提交的玩家评论。' } as const;
   const actions = [queuedPost, queuedComment];
   await seedSummary(page, { count: 3, automatic: false });
-  await page.evaluate(async rows => {
+  const nodeId = await page.evaluate(async rows => {
     const repositoryPath = '/src/services/storage/saveRepository.ts';
     const settingsPath = '/src/ui/settings/model.ts';
     const { SaveRepository } = await import(repositoryPath);
@@ -350,8 +350,10 @@ test('待结算朋友圈冲突在保存前显示，改正后保留队列和下�
       edit.phone.moments = [{ id: 'editor-existing-post', text: '原有动态', at: edit.worldClock,
         author: { kind: 'protagonist', id: edit.protagonist.id }, npcLikes: [], npcComments: [] }];
       const seeded = await repo.savePlayerVariables(base, edit);
+      const node = await repo.history.create('save-a', '朋友圈编辑前');
       let draft = seeded.draft;
       for (const row of rows) draft = (await repo.changeMoment(seeded.state, draft, seeded.instance ?? null, row)).draft;
+      return node.id;
     } finally { repo.close(); }
   }, actions);
   await page.reload();
@@ -389,14 +391,19 @@ test('待结算朋友圈冲突在保存前显示，改正后保留队列和下�
   await expect(panel.getByRole('status').filter({ hasText: '已保存' })).toBeVisible();
   await page.reload();
   await expect(page.locator('.game-layout')).toBeVisible();
-  const snapshot = await page.evaluate(async () => {
+  const { snapshot, historicalMoments } = await page.evaluate(async id => {
     const repositoryPath = '/src/services/storage/saveRepository.ts';
     const { SaveRepository } = await import(repositoryPath);
     const repo = await SaveRepository.open();
-    try { return await repo.loadVariableSnapshot('save-a'); } finally { repo.close(); }
-  });
+    try {
+      const snapshot = await repo.loadVariableSnapshot('save-a');
+      const history = await repo.history.preview('save-a', { kind: 'manual', id });
+      return { snapshot, historicalMoments: history.state.phone.moments };
+    } finally { repo.close(); }
+  }, nodeId);
   expect(snapshot.draft.momentPending).toEqual(actions);
   expect(snapshot.state.phone.moments).toEqual([{ ...existing, text: '修订的正式动态' }]);
+  expect(historicalMoments).toEqual([existing]);
   expect(requests).toHaveLength(0);
 
   await page.getByLabel('你的行动', { exact: true }).fill('查看朋友圈');
