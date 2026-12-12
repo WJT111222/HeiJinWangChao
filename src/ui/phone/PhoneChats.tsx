@@ -66,7 +66,10 @@ export function PhoneChats({
       };
     }),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.pendingIndex - a.pendingIndex);
-  return rows.length ? (
+  const contactsWithoutChats = Object.values(groups).flat()
+    .filter((person) => !latestByPeer.has(person.id))
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  return rows.length || contactsWithoutChats.length ? (
     <div className="ph-chats">
       {rows.map((row) => {
         if (row.kind === 'group')
@@ -113,9 +116,25 @@ export function PhoneChats({
           </button>
         );
       })}
+      {contactsWithoutChats.map((person) => (
+        <button
+          key={person.id}
+          className={'ph-chat-row' + (person.phoneContact?.status === 'invalid' ? ' ph-invalid' : '')}
+          aria-label={'打开与' + person.name + '的会话'}
+          onClick={() => open(person.id)}
+        >
+          <span className="ph-avatar" aria-hidden="true">
+            {Array.from(person.name)[0]}
+          </span>
+          <span className="ph-chat-body">
+            <b>{person.name}</b>
+            <small className="ph-preview">{person.phoneContact?.status === 'invalid' ? '号码已失效' : '有号码'}</small>
+          </span>
+        </button>
+      ))}
     </div>
   ) : (
-    <p className="ph-foot">暂无聊天</p>
+    <p className="ph-foot">暂无联系人</p>
   );
 }
 export function PhoneThread({

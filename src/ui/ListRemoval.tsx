@@ -12,13 +12,13 @@ const confirmations = {
   location: '将删除此地点并整理相关地点引用。撤回到删除前的回合可恢复。',
 };
 
-export function ListRemovalButton({ controls, kind, id, name, protection }: ListRemoval & {
-  controls: ListRemovalControls; name: string; protection?: string;
+export function ListRemovalButton({ controls, kind, id, name, protection, label }: ListRemoval & {
+  controls: ListRemovalControls; name: string; protection?: string; label?: string;
 }) {
   const reason = protection ?? controls.blocked;
   const [showReason, setShowReason] = useState(false);
   return <button type="button" className="list-removal-button"
-    aria-label={`删除${labels[kind]}：${name}`}
+    aria-label={label ?? `删除${labels[kind]}：${name}`}
     aria-disabled={reason ? true : undefined} aria-description={reason} title={reason}
     onBlur={() => setShowReason(false)}
     onClick={event => {
@@ -26,10 +26,10 @@ export function ListRemovalButton({ controls, kind, id, name, protection }: List
       if (reason) setShowReason(visible => !visible);
       else controls.request({ kind, id, name }, event.currentTarget);
     }}>
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"
+    {label ?? <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"
       strokeLinecap="round" strokeLinejoin="round">
       <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7" />
-    </svg>
+    </svg>}
     {reason && showReason && <span className="list-removal-reason" aria-hidden="true">{reason}</span>}
   </button>;
 }

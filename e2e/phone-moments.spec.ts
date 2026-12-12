@@ -14,7 +14,7 @@ test('朋友圈操作、生成时只读、场外回复与结算通知', { tag: '
     const state = phoneGame();
     state.phone.moments = [{
       id:'partner-post', author:{kind:'npc',id:'partner'}, at:state.worldClock,
-      text:'明天江边见。', npcLikes:[], npcComments:[],
+      text:'明天江边见。', related:true, npcLikes:[], npcComments:[],
     }];
     const settings = defaultSettings();
     settings.display.appearance = theme;
@@ -82,8 +82,12 @@ test('朋友圈操作、生成时只读、场外回复与结算通知', { tag: '
     await expect(phone).toBeVisible();
     const unlock = phone.getByRole('button',{name:'点按进入'});
     if (await unlock.count()) await unlock.click();
-    await phone.getByRole('button',{name:/^信息/}).click();
-    await phone.getByRole('button',{name:/^朋友圈/}).click();
+    const moments = phone.getByRole('button',{name:/^朋友圈/});
+    await expect(moments.locator('.ph-badge')).toHaveText('1');
+    expect(await phone.locator('.ph-scroll').evaluate(el => el.scrollWidth)).toBe(
+      await phone.locator('.ph-scroll').evaluate(el => el.clientWidth),
+    );
+    await moments.click();
   }
   await open();
   const friend = phone.getByRole('article',{name:'方宁的动态'});
@@ -117,8 +121,9 @@ test('朋友圈操作、生成时只读、场外回复与结算通知', { tag: '
   await expect(friend).toContainText('方宁 回复你');
   await expect(friend).toContainText('明天九点。');
   expect(calls).toEqual(['story','variables','world']);
-  await phone.getByRole('button',{name:'返回上一页'}).click();
   await phone.getByRole('button',{name:'返回手机主屏'}).click();
+  await expect(phone.getByRole('heading',{name:'手机主屏'})).toBeAttached();
+  await expect(phone.getByRole('button',{name:/^朋友圈/}).locator('.ph-badge')).toHaveText('3');
   await phone.getByRole('button',{name:/^通知/}).click();
   await expect(phone.getByRole('button',{name:/方宁 · 赞了你的动态/})).toBeVisible();
   await expect(phone.getByRole('button',{name:/方宁 · 回复了你的评论/})).toBeVisible();
