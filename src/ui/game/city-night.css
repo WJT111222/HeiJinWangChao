@@ -341,9 +341,9 @@
 
 .app-shell-game .city-night .story-dialogue .story-avatar:not(:where(.modal, .modal *)) {grid-column:1;width:1.6rem;height:1.6rem;margin-top:.32rem;font-size:.72rem;border-radius:50%;color:var(--text);border-color:var(--line-2);background:var(--hover);box-shadow:none}
 
-.app-shell-game .city-night .story-dialogue .story-speaker:not(:where(.modal, .modal *)) {grid-column:2;margin:0;padding-top:.36rem;font-family:var(--font-title);font-size:.86rem;letter-spacing:.2em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app-shell-game .city-night .story-dialogue .story-speaker:not(:where(.modal, .modal *)) {grid-column:2;margin:0;padding-top:.36rem;font-family:var(--font-title);font-size:.86rem;letter-spacing:.2em;color:var(--prose);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-.app-shell-game .city-night .story-dialogue .story-bubble:not(:where(.modal, .modal *)) {grid-column:3;margin-left:.5rem;padding:.25rem 0 .25rem 1.1rem;border-left:1px solid var(--line-2);font-family:var(--font-title);font-size:1.08rem;line-height:1.95;color:var(--text)}
+.app-shell-game .city-night .story-dialogue .story-bubble:not(:where(.modal, .modal *)) {grid-column:3;margin-left:.5rem;padding:.25rem 0 .25rem 1.1rem;border-left:1px solid var(--muted);font-family:var(--font-title);font-size:1.08rem;line-height:1.95;color:var(--prose)}
 
 .app-shell-game .city-night .story-dialogue .story-bubble:not(:where(.modal, .modal *))::before {content:'「';color:var(--dim)}
 
