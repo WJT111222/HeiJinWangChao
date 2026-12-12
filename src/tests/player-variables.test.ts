@@ -2,13 +2,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { createTurnDraft, rerollStory } from '../domain/drafts';
-import { editAtPath } from '../domain/playerVariables';
+import { editAtPath, validateVariableEdit } from '../domain/playerVariables';
 import { reserveStageSession } from '../workflows/stageGuard';
 import { parseTextVariables, parseVariables, parseWorld } from '../services/validation/aiOutputs';
 import { composePrompt } from '../prompts/composer';
 import { defaultSettings } from '../ui/settings/model';
 import { worldState, worldDraft, worldResult } from './fixtures/world';
-import { npc } from './fixtures/game';
+import { event, npc, organizationBase, task } from './fixtures/game';
+import { historyState } from './fixtures/history';
 import { completeDraft, elapsedVariables, submission } from './fixtures/turn';
 import { sentContext } from './fixtures/contextAssertions';
 import { initialCompanionProfile, loadCompanionProfile } from '../services/local/companionProfile';
@@ -400,4 +401,107 @@ it('可以显式设定开局时钟并同步年龄，手工输入不能伪造开�
   await expect(repo.savePlayerVariables(saved, forged)).rejects.toThrow(/只读/);
   await expect(repo.savePlayerVariables(saved, { ...saved.state, openingInitializationPending: true })).rejects.toThrow(/只读/);
   expect(await repo.loadVariableSnapshot(openingId)).toEqual(saved);
+});
+
+it('同时删除相互引用的人物，清理正式和归档引用，结果不随人物表顺序改变', async () => {
+  const state = worldState();
+  state.npc['npc-a'].name = '林澄';
+  state.npc.scene.name = '许岸';
+  const first = state.npc['npc-a'], second = state.npc.scene;
+  if (first.kind !== 'special') throw new Error('fixture requires a special NPC');
+  const actor = (id: string) => ({ kind: 'npc' as const, id });
+  const memory = (id: string, target: string) => ({
+    id, text: '协助整理诊室', knowledgeSource: '亲历', sourceTurnIds: [],
+    affectedEntityRefs: [actor(target)], visibility: 'npc_private' as const, createdAtGameTime: state.worldClock,
+  });
+  first.memories = [memory('memory-first', second.id)];
+  second.memories = [memory('memory-second', first.id)];
+  first.relationshipNetwork = [{ npcId: second.id, name: second.name, relationship: '同事', description: '' }];
+  state.npc.remaining = { ...first, id: 'remaining', identityKey: 'remaining-person', onScene: false,
+    name: '仍在档人物', memories: [memory('memory-remaining', second.id)],
+    relationshipNetwork: [{ npcId: first.id, name: first.name, relationship: '同事', description: '' }] };
+  state.contactNpcIds = [first.id, second.id];
+  first.phoneContact = { status: 'known' };
+  second.phoneContact = { status: 'known' };
+  state.organizations['org-a'] = { ...organizationBase, kind: 'gang', industries: [],
+    keyNpcIds: [first.id, second.id], members: [{ npcId: first.id, position: '主任' }, { npcId: second.id, position: '助理' }] };
+  state.phone.threads = Object.fromEntries([first.id, second.id].map(npcId => [npcId, {
+    kind: 'direct', npcId, createdAt: state.worldClock, createdTurnId: 'fixture-turn',
+    messages: [{ id: 'message-' + npcId, sender: 'npc', medium: 'text', text: '诊室开门了。', at: state.worldClock,
+      source: 'story', sourceTurnId: 'fixture-turn', deliveredTurnId: 'fixture-turn' }],
+  }]));
+  state.phone.moments = [{ id: 'post', author: actor(first.id), at: state.worldClock, text: '今日值班',
+    npcLikes: [second.id], npcComments: [{ npcId: second.id, at: state.worldClock, text: '我也在。' }] }];
+  state.economy.otherAssets.desk = { id: 'desk', name: '诊室办公桌', ownerRef: actor(second.id),
+    kind: 'other', source: '诊室资产', estimatedValue: 500, statusText: '', category: '办公', details: '' };
+  const history = historyState(1);
+  state.revision = history.revision;
+  state.turnNumber = history.turnNumber;
+  state.journal = history.journal;
+  state.saveId = 'mutual-npc-delete';
+  const entry = { state };
+  await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation);
+  const base = await repo.loadVariableSnapshot(state.saveId);
+  const working = structuredClone(base.state);
+  delete working.npc[first.id];
+  delete working.npc[second.id];
+  const node = await repo.history.create(state.saveId, '批删前');
+  const saved = await repo.savePlayerVariables(base, working);
+  const reordered = { ...base.state, npc: Object.fromEntries(Object.entries(base.state.npc).reverse()) };
+  const otherOrder = validateVariableEdit(reordered, working);
+  expect(otherOrder.memories.formerNpcMemories).toEqual(saved.state.memories.formerNpcMemories);
+  expect(saved.state.phone.momentEditVersion).toEqual(expect.any(String));
+  const committedPhone = { ...saved.state.phone };
+  delete committedPhone.momentEditVersion;
+  expect(otherOrder.phone).toEqual(committedPhone);
+  expect(saved.state.memories.formerNpcMemories?.map(row => row.memories[0].affectedEntityRefs)).toEqual([[], []]);
+  expect(saved.state.npc.remaining).toMatchObject({ memories: [{ affectedEntityRefs: [] }], relationshipNetwork: [{ name: first.name }] });
+  expect(saved.state.npc.remaining).not.toHaveProperty('relationshipNetwork.0.npcId');
+  expect(saved.state.organizations['org-a']).toMatchObject({ keyNpcIds: [], members: [] });
+  expect(saved.state.phone.threads).toEqual({});
+  expect(saved.state.phone.formerDirectThreads?.map(thread => thread.messages[0].text)).toEqual(['诊室开门了。', '诊室开门了。']);
+  expect(saved.state.phone.moments?.[0]).toMatchObject({ author: { kind: 'formerNpc', name: first.name }, npcLikes: [], npcComments: [{ formerName: second.name }] });
+  expect(saved.state.economy.otherAssets.desk.ownerRef).toBeUndefined();
+  expect((await repo.history.preview(state.saveId, { kind: 'manual', id: node.id })).state.npc[first.id].memories).toEqual(first.memories);
+  repo.close();
+  repo = await SaveRepository.open('vars', factory);
+  expect(await repo.loadVariableSnapshot(state.saveId)).toEqual(saved);
+});
+
+it('同批删除地点层级、组织、事件、任务和债务时，保留其余实体并清理关联', () => {
+  const base = worldState();
+  base.locations.area = { id: 'area', name: '园区', parentId: 'chongqing' };
+  base.locations.building = { id: 'building', name: '诊室', parentId: 'area' };
+  base.locations.room = { id: 'room', name: '办公室', parentId: 'building' };
+  base.organizations['org-a'] = { ...organizationBase, kind: 'gang', industries: [],
+    currentTaskIds: ['assigned'], relations: [{ organizationId: 'org-b', relation: '协作', description: '' }] };
+  base.organizations['org-b'] = { ...organizationBase, id: 'org-b', kind: 'gang', industries: [],
+    relations: [{ organizationId: 'org-a', relation: '协作', description: '' }] };
+  base.tasks.assigned = { ...task('assigned'), actorRef: { kind: 'organization', id: 'org-a' }, locationId: 'building',
+    linkedEventId: 'old-event' };
+  base.tasks.removed = { ...task('removed'), linkedEventId: 'kept-event' };
+  base.events['old-event'] = { ...event('old-event'), linkedTaskIds: ['assigned'] };
+  base.events['kept-event'] = { ...event('kept-event'), linkedTaskIds: ['removed'], locationId: 'building' };
+  base.economy.debts.loan = { id: 'loan', creditor: '银行', principal: 100, outstanding: 100, status: 'active',
+    repaymentTerms: '', collateralAssetIds: ['property'], autoPaymentAuthorized: false, source: '契约' };
+  base.economy.properties.property = { id: 'property', kind: 'property', name: '旧铺子',
+    ownerRef: { kind: 'organization', id: 'org-a' }, source: '买卖', estimatedValue: 200,
+    statusText: '', ownershipText: '', locationId: 'building', mortgageDebtId: 'loan' };
+  const edit = structuredClone(base);
+  delete edit.locations.area;
+  delete edit.locations.building;
+  delete edit.organizations['org-a'];
+  delete edit.tasks.removed;
+  delete edit.events['old-event'];
+  delete edit.economy.debts.loan;
+  const saved = validateVariableEdit(base, edit);
+  expect(saved.locations.room.parentId).toBe('chongqing');
+  expect(saved.organizations['org-b'].relations).toEqual([]);
+  expect(saved.events['kept-event']).toMatchObject({ linkedTaskIds: [], locationId: 'chongqing' });
+  expect(saved.tasks.assigned).toMatchObject({ status: 'cancelled', locationId: 'chongqing' });
+  expect(saved.tasks.assigned.actorRef).toBeUndefined();
+  expect(saved.tasks.assigned.linkedEventId).toBeUndefined();
+  expect(saved.economy.properties.property.locationId).toBe('chongqing');
+  expect(saved.economy.properties.property.ownerRef).toBeUndefined();
+  expect(saved.economy.properties.property.mortgageDebtId).toBeUndefined();
 });

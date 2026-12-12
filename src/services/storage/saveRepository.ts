@@ -26,7 +26,7 @@ import { CountSchema, DataError, IdSchema, requireData } from '../../domain/comm
 import { commitCommands, fingerprint } from '../../domain/commands';
 import { z } from 'zod';
 import type { DomainCommand } from '../../domain/commands';
-import { validateVariableEdit } from '../../domain/playerVariables';
+import { preparePlayerVariableSave } from '../../domain/playerVariables';
 import { GameStateSchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { normalizeOpeningCity } from '../../domain/openingCity';
@@ -412,22 +412,13 @@ export class SaveRepository {
         session.check();
         const current = await variableSnapshot(tx, saveId);
         requireData(fingerprint(current) === basedOn, 'REVISION_CONFLICT', '存档、时间线或草稿已变化。请先保留修改，再重新读取。');
-        const next = validateVariableEdit(current.state, candidate, current.draft);
-        if (fingerprint(current.state) === fingerprint(next)) return current;
+        const { state: next, draft, changed } = preparePlayerVariableSave(current.state, candidate, current.draft);
+        if (!changed) return current;
         if (fingerprint(current.state.phone.moments) !== fingerprint(next.phone.moments))
           next.phone.momentEditVersion = crypto.randomUUID();
         next.npcManagementRevision = (current.state.npcManagementRevision ?? 0) + 1;
         next.updatedAt = new Date().toISOString();
         const state = GameStateSchema.parse(next);
-        const old = current.draft;
-        const draft = old && TurnDraftSchema.parse({
-          ...createTurnDraft(saveId, state.revision, old.turnId, old.turnKind, old.userInput, old.useVariableStage, old.useWorldStage, old.useEntityStage),
-          momentPending: old.momentPending,
-          phonePending: old.phonePending,
-          phoneFreeze: old.phoneFreeze,
-          draftRevision: old.draftRevision + 1,
-        });
-        validatePendingChat(state, draft);
         const control = await readControl(tx,saveId) ?? newSaveControl(saveId);
         delete control.storyOrigin;
         advanceSaveEpoch(control);

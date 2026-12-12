@@ -1,6 +1,10 @@
 import { GameStateFieldsSchema, GameStateSchema, type GameState } from './state';
 import { hash53 } from './worldbook/triggerSupport';
-import type { TurnDraft } from './drafts';
+import { createTurnDraft, TurnDraftSchema, type TurnDraft } from './drafts';
+import { DataError } from './common';
+import { fingerprint } from './commands';
+import { editedMomentConflicts } from './momentActions';
+import { validatePendingChat } from './phone';
 import { systemDollId } from './systemFlow/doll';
 import { applyPlayerVariableChanges, preparePlayerNpcEdits } from './playerVariableEffects';
 
@@ -209,7 +213,34 @@ export function validateVariableEdit(original: GameState, input: unknown, draft?
   checkPermissions(original, original, candidate);
   preparePlayerNpcEdits(original, candidate);
   const state = parseState(GameStateFieldsSchema, candidate);
-  return parseState(GameStateSchema, applyPlayerVariableChanges(original, state, draft));
+  const edited = parseState(GameStateSchema, applyPlayerVariableChanges(original, state, draft));
+  const conflicts = editedMomentConflicts(original, edited, draft?.momentPending ?? []);
+  try {
+    validatePendingChat(edited, draft);
+  } catch (error) {
+    if (!(error instanceof DataError)) throw error;
+    const remedy = error.code === 'PHONE_TIMELINE'
+      ? '请保留原游戏时间，或先完成待结算聊天，再修改时钟。'
+      : '请调整冲突的联系人、会话或消息 ID，或先完成待结算聊天。';
+    conflicts.unshift(new DataError(error.code, error.message + '。' + remedy));
+  }
+  if (conflicts.length) throw new DataError(conflicts[0].code, conflicts.map(error => error.message).join('\n'));
+  return edited;
+}
+
+/** The editor preview and the locked write use the same validated projection. */
+export function preparePlayerVariableSave(original: GameState, input: unknown, old?: TurnDraft) {
+  const state = validateVariableEdit(original, input, old);
+  const changed = fingerprint(original) !== fingerprint(state);
+  const draft = old && changed ? TurnDraftSchema.parse({
+    ...createTurnDraft(state.saveId, state.revision, old.turnId, old.turnKind, old.userInput,
+      old.useVariableStage, old.useWorldStage, old.useEntityStage),
+    momentPending: old.momentPending,
+    phonePending: old.phonePending,
+    phoneFreeze: old.phoneFreeze,
+    draftRevision: old.draftRevision + 1,
+  }) : old;
+  return { state, draft, changed };
 }
 
 /** Different layers can keep independent accounts of the same turn. Show their actual source links. */

@@ -320,3 +320,92 @@ test('存档编辑跨分区保存，生日联动预览、历史正文和资金�
   expect(context.SAVE_STATE.protagonist.age).toBe(before.protagonist.age + 2);
   expect(context.MEMORY_CONTEXT.recentTurns.at(-1).narrative).toBe('存档编辑器修订的上一回剧情。');
 });
+
+test('待结算朋友圈冲突在保存前显示，改正后保留队列和下一次出站内容', async ({ page }) => {
+  test.setTimeout(60_000); // Three edits, a persisted reload, and one captured Story request.
+  const requests: { model: string; messages: { content: string }[] }[] = [];
+  await page.route('https://summary.mock.invalid/**', async route => {
+    if (route.request().method() === 'POST') requests.push(route.request().postDataJSON());
+    await route.fulfill({ status: 401, json: { error: { message: 'Mock test' } } });
+  });
+  const queuedPost = { kind: 'publish', id: 'editor-queued-post', text: '待提交的玩家动态。' } as const;
+  const queuedComment = { kind: 'comment', id: 'editor-queued-comment', momentId: 'editor-existing-post', text: '待提交的玩家评论。' } as const;
+  const actions = [queuedPost, queuedComment];
+  await seedSummary(page, { count: 3, automatic: false });
+  await page.evaluate(async rows => {
+    const repositoryPath = '/src/services/storage/saveRepository.ts';
+    const settingsPath = '/src/ui/settings/model.ts';
+    const { SaveRepository } = await import(repositoryPath);
+    const { settingsKey } = await import(settingsPath);
+    const settings = JSON.parse(localStorage.getItem(settingsKey)!);
+    settings.phone = { ...settings.phone, momentsEnabled: true };
+    settings.runtime.useEntityStage = false;
+    settings.runtime.useVariableStage = false;
+    settings.runtime.useWorldStage = false;
+    localStorage.setItem(settingsKey, JSON.stringify(settings));
+    const repo = await SaveRepository.open();
+    try {
+      const base = await repo.loadVariableSnapshot('save-a');
+      const edit = structuredClone(base.state);
+      edit.phone.moments = [{ id: 'editor-existing-post', text: '原有动态', at: edit.worldClock,
+        author: { kind: 'protagonist', id: edit.protagonist.id }, npcLikes: [], npcComments: [] }];
+      const seeded = await repo.savePlayerVariables(base, edit);
+      let draft = seeded.draft;
+      for (const row of rows) draft = (await repo.changeMoment(seeded.state, draft, seeded.instance ?? null, row)).draft;
+    } finally { repo.close(); }
+  }, actions);
+  await page.reload();
+  const before = await summaryState(page);
+  const panel = await manager(page);
+  await panel.getByRole('navigation', { name: '变量分区' }).getByRole('button', { name: '手机', exact: true }).click();
+  const raw = panel.getByLabel('原始分区 JSON');
+  const save = panel.getByRole('button', { name: '保存变量修改' });
+  const conflict = panel.getByRole('region', { name: '保存冲突预览' });
+  async function stageMoments(moments: unknown[]) {
+    await panel.getByRole('button', { name: '分区 JSON' }).click();
+    await raw.fill(JSON.stringify({ phone: { ...before.phone, moments } }));
+    await panel.getByRole('button', { name: '加入待保存修改' }).click();
+  }
+
+  const existing = before.phone.moments[0];
+  const manualComment = { id: queuedComment.id, text: '手工评论', at: existing.at };
+  await stageMoments([
+    { ...existing, playerComments: [manualComment] },
+    { ...existing, id: queuedPost.id, text: '手工动态' },
+  ]);
+  await expect(conflict).toContainText(queuedPost.id);
+  await expect(conflict).toContainText(queuedComment.id);
+  await expect(conflict).toContainText('更换');
+  await expect(save).toBeDisabled();
+  await stageMoments([]);
+  await expect(conflict).toContainText(queuedComment.momentId);
+  await expect(conflict).toContainText('保留');
+  await expect(save).toBeDisabled();
+  expect((await summaryState(page)).phone.moments).toEqual([existing]);
+
+  await stageMoments([{ ...existing, text: '修订的正式动态' }]);
+  await expect(conflict).toHaveCount(0);
+  await save.click();
+  await expect(panel.getByRole('status').filter({ hasText: '已保存' })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.game-layout')).toBeVisible();
+  const snapshot = await page.evaluate(async () => {
+    const repositoryPath = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(repositoryPath);
+    const repo = await SaveRepository.open();
+    try { return await repo.loadVariableSnapshot('save-a'); } finally { repo.close(); }
+  });
+  expect(snapshot.draft.momentPending).toEqual(actions);
+  expect(snapshot.state.phone.moments).toEqual([{ ...existing, text: '修订的正式动态' }]);
+  expect(requests).toHaveLength(0);
+
+  await page.getByLabel('你的行动', { exact: true }).fill('查看朋友圈');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0].model).toBe('story');
+  const message = requests[0].messages.find(row => row.content.startsWith('<GAME_CONTEXT>'))!;
+  const sent = JSON.parse(message.content.slice('<GAME_CONTEXT>\n'.length, -'\n</GAME_CONTEXT>'.length));
+  expect(sent.PLAYER_MOMENTS).toEqual([
+    queuedPost, { ...queuedComment, author: existing.author, originalText: '修订的正式动态' },
+  ]);
+});

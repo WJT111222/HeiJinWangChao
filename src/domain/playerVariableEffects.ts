@@ -97,10 +97,10 @@ function removed<T>(before: Record<string, T>, after: Record<string, T>) {
 }
 
 function settleActorRemovals(before: GameState, state: GameState, draft?: TurnDraft) {
-  for (const id of removed(before.npc, state.npc)) {
-    state.npc[id] = structuredClone(before.npc[id]);
-    detachNpcReferences(state, id, draft, { playerEdit: true });
-  }
+  const deletedNpcs = removed(before.npc, state.npc).sort();
+  // A removed person can still be referenced by another person's record and archived memories.
+  for (const id of deletedNpcs) state.npc[id] = structuredClone(before.npc[id]);
+  for (const id of deletedNpcs) detachNpcReferences(state, id, draft, { playerEdit: true });
   const deletedLocations = removed(before.locations, state.locations);
   for (const id of deletedLocations) state.locations[id] = structuredClone(before.locations[id]);
   for (const id of deletedLocations) detachLocationReferences(state, id, { playerEdit: true });

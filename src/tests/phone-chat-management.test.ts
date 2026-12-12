@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { recordPhone } from '../domain/phone';
+import { validateVariableEdit } from '../domain/playerVariables';
 import type { TurnDraft } from '../domain/drafts';
 import { freezeChat, type ChatExchange } from '../domain/phoneChat';
 import { composePrompt } from '../prompts/composer';
@@ -177,4 +178,22 @@ it('恢复历史节点只去重完全相同的聊天，遇到同 ID 不同回执
   const restored = await repo.history.restore(match.confirmation, '等候', true, true, true, 'keep');
   expect(restored.draft.phonePending).toBeUndefined();
   expect(restored.state.phone).toEqual(committed.state.phone);
+});
+
+it('修改时钟与冻结私聊不相容时，存档编辑的预览和保存给出同一原因', async () => {
+  const pending = await append('请保留明天的约定。', receipt);
+  const frozen = await repo.bindTurnAction(pending, '稍候片刻', true, true, true);
+  const base = await repo.loadVariableSnapshot(saveId);
+  const edited = { ...base.state, worldClock: new Date(Date.parse(base.state.worldClock) + 60_000).toISOString() };
+  const attempted = await Promise.allSettled([
+    Promise.resolve().then(() => validateVariableEdit(base.state, edited, base.draft)),
+    repo.savePlayerVariables(base, edited),
+  ]);
+  const outcome = attempted.map(result => result.status === 'fulfilled' ? 'accepted' : {
+    code: result.reason.code, message: result.reason.message,
+  });
+  expect(outcome[0]).toEqual({ code: 'PHONE_TIMELINE', message: expect.stringMatching(/待结算私聊.*原游戏时间/) });
+  expect(outcome[1]).toEqual(outcome[0]);
+  expect(await repo.loadVariableSnapshot(saveId)).toEqual(base);
+  expect(base.draft?.phoneFreeze).toEqual(frozen.phoneFreeze);
 });

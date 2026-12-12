@@ -9,7 +9,7 @@ import {
   parsePointer,
   pointer,
   relatedVariableHistory,
-  validateVariableEdit,
+  preparePlayerVariableSave,
 } from '../../domain/playerVariables';
 import type { SaveRepository, VariableSnapshot } from '../../services/storage/saveRepository';
 import './variable-manager.css';
@@ -88,7 +88,7 @@ export function VariableManager({
   const preview = useMemo(() => {
     if (!base || !working || !changes.length) return undefined;
     try {
-      const next = validateVariableEdit(base.state, working, base.draft);
+      const { state: next } = preparePlayerVariableSave(base.state, working, base.draft);
       return { effects: changesBetween(working, next), history: relatedVariableHistory(base.state, next) };
     } catch (error) {
       return { error: error instanceof Error ? error.message : '无法计算修改影响。' };
@@ -455,7 +455,14 @@ export function VariableManager({
               <ul>{preview.history.map(path => <li key={path}><code>{path}</code></li>)}</ul>
             </details>
           )}
-          {preview?.error && !message && <p>{preview.error}</p>}
+          {preview?.error && (
+            <section aria-label="保存冲突预览">
+              <h4>保存冲突预览</h4>
+              <div role="status">
+                {[...new Set(preview.error.split('\n'))].map(reason => <p key={reason}>{reason}</p>)}
+              </div>
+            </section>
+          )}
           <p>
             保存后保留本轮行动，清除基于旧变量的未结算正文和候选。撤回或恢复历史节点时，将读取该时点的变量。
           </p>
@@ -465,7 +472,7 @@ export function VariableManager({
       <footer className="vm-actions">
         <button
           className="primary"
-          disabled={!changes.length || typing || saving}
+          disabled={!changes.length || typing || saving || Boolean(preview?.error)}
           onClick={() => void save()}
         >
           保存变量修改

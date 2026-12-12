@@ -260,6 +260,15 @@ for (const mode of ['day', 'night'] as const) {
     await openSettings(page);
     const settings = page.getByRole('dialog', { name: '设置', exact: true });
     await settings.getByRole('button', { name: '变量管理', exact: true }).click();
+    await settings.getByRole('button', { name: '路径修订', exact: true }).click();
+    await settings.getByLabel('变量路径').fill('/worldClock');
+    const nextClock = new Date(Date.parse(before.state.worldClock) + 60_000).toISOString();
+    await settings.getByLabel('变量值（JSON）').fill(JSON.stringify(nextClock));
+    await settings.getByRole('button', { name: '加入待保存修改' }).click();
+    await expect(settings.getByRole('region', { name: '保存冲突预览' })).toContainText('原游戏时间');
+    await expect(settings.getByRole('button', { name: '保存变量修改' })).toBeDisabled();
+    expect((await readChat(page)).draft.phonePending).toEqual(before.draft.phonePending);
+    await settings.getByRole('button', { name: '放弃修改', exact: true }).click();
     await settings.getByRole('button', { name: '编辑 年龄', exact: true }).click();
     await settings.getByLabel('变量值', { exact: true }).fill(String(before.state.protagonist.age + 1));
     await settings.getByRole('button', { name: '加入待保存修改' }).click();
