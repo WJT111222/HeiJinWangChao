@@ -2,21 +2,42 @@ import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { openWorkflow } from './helpers/gameLayout';
 
-async function seed(page: Page, turns = 7, automaticMemory = false) {
+async function seed(page: Page, turns = 7, automaticMemory = false, pendingPhone = false) {
   await page.goto('/');
-  await page.evaluate(async ({ turns, automaticMemory }) => {
+  await page.evaluate(async ({ turns, automaticMemory, pendingPhone }) => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/tests/fixtures/turn.ts',
       '/src/ui/settings/model.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts'];
     const [{ SaveRepository }, { worldState }, { completeDraft, elapsedVariables, submission }, { defaultSettings, settingsKey },
       { defaultAiConfig, newChannel, saveAiConfig }, { CredentialVault }] = await Promise.all(paths.map(path => import(path)));
     const repo = await SaveRepository.open();
     try {
-      await repo.create(worldState());
+      const state = worldState();
+      if (pendingPhone) {
+        for (const id of ['npc-a', 'scene']) state.npc[id].phoneContact = { status: 'known' };
+      }
+      await repo.create(state);
       for (let i = 1; i <= turns; i++) {
         const game = await repo.loadGame('save-a');
         if (game.draft) await repo.bindTurnAction(game.draft, `第${i}回合原行动`, true, true);
         const draft = await completeDraft(repo, { variables: await elapsedVariables(repo, '日常活动', 60) });
         await repo.commitTurn(submission(draft, ''));
+      }
+      if (pendingPhone) {
+        const { state, draft, instance } = await repo.loadGame('save-a');
+        const at = state.worldClock, baseTurnId = state.journal.at(-1).turnId, groupId = crypto.randomUUID();
+        const signal = new AbortController().signal;
+        const withPrivate = await repo.appendPhoneExchange(state, draft, instance ?? null, {
+          id: crypto.randomUUID(), at, baseTurnId, text: '今晚有空吗？',
+          reply: { npcId: 'npc-a', status: 'replied', text: '晚些时候见。' },
+        }, signal);
+        const withGroup = await repo.appendPhoneExchange(state, withPrivate, instance ?? null, {
+          kind: 'group', id: groupId, groupId, at, baseTurnId,
+          action: { type: 'create', name: '工作群', category: '工作', invitees: ['npc-a', 'scene'] },
+          audience: ['npc-a', 'scene'], outcomes: [{ npcId: 'npc-a', status: 'joined' }, { npcId: 'scene', status: 'joined' }],
+        }, signal);
+        await repo.changeMoment(state, withGroup, instance ?? null, {
+          id: 'pending-post', kind: 'publish', text: '下班后去公园。',
+        });
       }
     } finally { repo.close(); }
     const settings = defaultSettings(); settings.prompts.minNarrativeChars = 5; settings.prompts.actionOptions = false;
@@ -26,7 +47,7 @@ async function seed(page: Page, turns = 7, automaticMemory = false) {
     config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: 'story' };
     for (const stage of ['entities', 'variables', 'world', 'memory']) config.routes[stage] = { mode: 'independent', channelId: channel.id, modelId: stage };
     saveAiConfig(localStorage, config); new CredentialVault(sessionStorage, localStorage).set(channel.id, 'undo-mock-key');
-  }, { turns, automaticMemory });
+  }, { turns, automaticMemory, pendingPhone });
   await page.goto('/#game/save-a'); await page.reload();
   await expect(page.locator('.game-layout')).toBeVisible();
 }
@@ -41,10 +62,10 @@ async function mock(page: Page) {
   const calls: string[] = [], control = { failWorld: false, hold: undefined as Promise<void> | undefined };
   await page.route('https://undo.mock.invalid/**', async route => {
     const stage = String(route.request().postDataJSON().model); calls.push(stage);
-    const state = (await read(page)).state;
+    const clock = stage === 'variables' ? new Date(Date.parse((await read(page)).state.worldClock) + 60000).toISOString() : '';
     const text = stage === 'story'
       ? '<thinking>继续当前行动。</thinking><正文>【旁白】主角来到公园，沿着小路慢慢散步。</正文><短期记忆>在公园散步。</短期记忆><变量规划>[]</变量规划>'
-      : stage === 'entities' ? '<接触者>[]</接触者><thinking>没有人物变更。</thinking><说明></说明><命令></命令>' : stage === 'variables' ? `<thinking>记录时间与支出。</thinking><说明>更新现场。</说明><命令>\nset worldClock = "${new Date(Date.parse(state.worldClock) + 60000).toISOString()}"\nadd economy.cash = -100\n</命令>`
+      : stage === 'entities' ? '<接触者>[]</接触者><thinking>没有人物变更。</thinking><说明></说明><命令></命令>' : stage === 'variables' ? `<thinking>记录时间与支出。</thinking><说明>更新现场。</说明><命令>\nset worldClock = "${clock}"\nadd economy.cash = -100\n</命令>`
         : control.failWorld ? '{broken' : JSON.stringify({ worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [] });
     if (control.hold) await control.hold;
     await route.fulfill({ contentType: stage === 'story' ? 'text/event-stream' : 'application/json', body: stage === 'story'
@@ -57,6 +78,19 @@ async function undo(page: Page, count: number) {
   await page.getByRole('button', { name: `撤回（${count}）`, exact: true }).click();
   await page.getByRole('button', { name: '确认撤回', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '撤回上一回合' })).not.toBeVisible();
+}
+
+async function discardDialog(page: Page) {
+  await page.getByRole('button', { name: /^舍弃(?:本回合)?$/ }).click();
+  return page.getByRole('dialog', { name: '舍弃本回合', exact: true });
+}
+
+async function dismissFailureDetails(page: Page, isMobile: boolean) {
+  if (!isMobile) return;
+  const diagnostics = page.getByRole('dialog', { name: '重试与变更详情', exact: true });
+  await expect(diagnostics).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(diagnostics).toBeHidden();
 }
 
 test('连续五次撤回、刷新恢复、回填覆盖和无Redo，全程零模型请求', async ({ page }, info) => {
@@ -76,7 +110,7 @@ test('连续五次撤回、刷新恢复、回填覆盖和无Redo，全程零模�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('undo-waiting-input.png') });
 });
-test('撤回后编辑发送才开始三阶段，失败可恢复且只保存新分支', async ({ page }) => {
+test('撤回后编辑发送才开始三阶段，失败可恢复且只保存新分支', async ({ page, isMobile }) => {
   await seed(page, 3); const server = await mock(page), original = await read(page);
   await undo(page, 2); expect(server.calls).toHaveLength(0);
   await page.getByLabel('你的行动', { exact: true }).fill('改去公园'); server.control.failWorld = true;
@@ -84,12 +118,7 @@ test('撤回后编辑发送才开始三阶段，失败可恢复且只保存新�
   await expect.poll(() => server.calls).toEqual(['story', 'entities', 'variables', 'world']);
   await expect.poll(async () => (await read(page)).draft.stageStatus.world).toBe('failed');
   expect((await read(page)).state.turnNumber).toBe(2);
-  if ((page.viewportSize()?.width ?? 1440) <= 900) {
-    const diagnostics = page.getByRole('dialog', { name: '重试与变更详情', exact: true });
-    await expect(diagnostics).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(diagnostics).toBeHidden();
-  }
+  await dismissFailureDetails(page, isMobile);
   server.control.failWorld = false; await openWorkflow(page);
   await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click();
   await expect.poll(async () => (await read(page)).state.turnNumber).toBe(3);
@@ -99,20 +128,56 @@ test('撤回后编辑发送才开始三阶段，失败可恢复且只保存新�
   await page.reload(); expect((await read(page)).state).toEqual(fresh.state); expect(server.calls).toHaveLength(5);
   await undo(page, 2); await expect(page.getByLabel('你的行动', { exact: true })).toHaveValue('改去公园');
 });
-test('取消撤回不修改任何数据；部分草稿需明确确认，旧候选退出', async ({ page }) => {
-  await seed(page, 3); const server = await mock(page);
-  await page.evaluate(async () => {
-    const r = '/src/services/storage/saveRepository.ts', d = '/src/domain/drafts.ts';
-    const { SaveRepository } = await import(r), { rerollStory } = await import(d), repo = await SaveRepository.open();
-    try { const game = await repo.loadGame('save-a'), bound = await repo.bindTurnAction(game.draft, '尚未完成的下一回合', true, true);
-      await repo.saveDraft(rerollStory(bound, { turnKind: 'regular', narrative: '未提交正文', summary: '草稿', variableGuide: [] }), bound.draftRevision);
-    } finally { repo.close(); }
-  });
-  await page.reload(); const before = await read(page);
-  await page.getByRole('button', { name: '撤回（2）' }).click();
-  await expect(page.getByRole('dialog')).toContainText('当前未结算草稿会被丢弃');
-  await page.getByRole('button', { name: '保留当前回合' }).click(); expect(await read(page)).toEqual(before);
-  await undo(page, 2); expect((await read(page)).draft.story).toBeUndefined(); expect(server.calls).toHaveLength(0);
+test('@core 未完成回合可舍弃，保留正式剧情和待结算手机操作，回填后可重发或撤回', async ({ page, isMobile }) => {
+  await seed(page, 2, false, true);
+  const server = await mock(page), initial = await read(page);
+  const input = page.getByLabel('你的行动', { exact: true });
+  await expect(page.getByRole('button', { name: '撤回（1）', exact: true })).toBeEnabled();
+  expect(initial.draft.phonePending).toHaveLength(2);
+  expect(initial.draft.momentPending).toHaveLength(1);
+  server.control.failWorld = true;
+  await input.fill('尚未完成的下一回合');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect.poll(async () => (await read(page)).draft.stageStatus.world).toBe('failed');
+  await dismissFailureDetails(page, isMobile);
+  const before = await read(page);
+  expect(before.draft.story?.narrative).toContain('主角来到公园');
+  expect(before.draft.entities).toBeDefined();
+  expect(before.draft.variables.result.commands).toContainEqual(expect.objectContaining({ type: 'SpendFunds', account: 'cash', amount: 100 }));
+  expect(before.state).toEqual(initial.state);
+  const dialog = await discardDialog(page);
+  await expect(dialog).toContainText('已结算的剧情和状态保持不变');
+  await dialog.getByRole('button', { name: '保留当前回合', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(await read(page)).toEqual(before);
+  await discardDialog(page);
+  await dialog.getByRole('button', { name: '确认舍弃', exact: true }).click();
+  await expect(input).toHaveValue('尚未完成的下一回合');
+  await expect(page.getByRole('button', { name: '撤回（1）', exact: true })).toBeEnabled();
+  const discarded = await read(page);
+  expect(discarded.state).toEqual(before.state);
+  expect(discarded.raw.records.turnUndo).toEqual(before.raw.records.turnUndo);
+  expect(discarded.raw.records.turnReceipts).toEqual(before.raw.records.turnReceipts);
+  expect(discarded.draft.turnId).not.toBe(before.draft.turnId);
+  expect(discarded.draft.userInput).toBe('');
+  for (const key of ['story', 'entities', 'variables', 'world', 'phoneFreeze']) expect(discarded.draft[key]).toBeUndefined();
+  expect(discarded.draft.phonePending).toEqual(before.draft.phonePending);
+  expect(discarded.draft.momentPending).toEqual(before.draft.momentPending);
+  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
+  await page.reload();
+  await expect(page.getByRole('button', { name: '撤回（1）', exact: true })).toBeEnabled();
+  expect(await read(page)).toEqual(discarded);
+  server.control.failWorld = false;
+  await input.fill('修改行动后重新发送');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect.poll(async () => (await read(page)).state.turnNumber).toBe(3);
+  const committed = await read(page);
+  expect(committed.state.economy.cash).toBe(before.state.economy.cash - 100);
+  expect(committed.state.journal.slice(0, -1)).toEqual(before.state.journal);
+  await undo(page, 2);
+  await expect(input).toHaveValue('修改行动后重新发送');
+  expect((await read(page)).state.journal).toEqual(before.state.journal);
+  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world', 'story', 'entities', 'variables', 'world']);
 });
 test('跨标签页旧确认不能多退一层；刷新后重新核对剩余恢复点', async ({ page, context }) => {
   await seed(page, 4); const server = await mock(page), second = await context.newPage();
@@ -126,7 +191,7 @@ test('跨标签页旧确认不能多退一层；刷新后重新核对剩余恢�
   await undo(second, 2); expect((await read(page)).state.turnNumber).toBe(2); expect(server.calls).toHaveLength(0);
   await second.close();
 });
-test('开局不撤回，生成期间按钮禁用；取消后可以撤回且没有额外请求', async ({ page }) => {
+test('开局不撤回，生成期间舍弃禁用；取消后可舍弃再撤回且没有额外请求', async ({ page }) => {
   await seed(page, 1); const server = await mock(page);
   await expect(page.getByRole('button', { name: '撤回', exact: true })).toBeDisabled();
   await page.getByLabel('你的行动', { exact: true }).fill('走到街口'); await page.getByRole('button', { name: '发送', exact: true }).click();
@@ -134,10 +199,35 @@ test('开局不撤回，生成期间按钮禁用；取消后可以撤回且没�
   let release!: () => void; server.control.hold = new Promise(resolve => { release = resolve; });
   await page.getByLabel('你的行动', { exact: true }).fill('再走一步'); await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect.poll(() => server.calls.length).toBe(5);
-  await expect(page.getByRole('button', { name: '撤回（1）' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /^舍弃(?:本回合)?$/ })).toBeDisabled();
   await openWorkflow(page); await page.getByRole('button', { name: '取消自动执行', exact: true }).click(); release();
-  await expect(page.getByRole('button', { name: '撤回（1）' })).toBeEnabled();
+  const discard = await discardDialog(page);
+  await discard.getByRole('button', { name: '确认舍弃', exact: true }).click();
+  await expect(page.getByLabel('你的行动', { exact: true })).toHaveValue('再走一步');
+  expect((await read(page)).state.turnNumber).toBe(2);
   await undo(page, 1); expect((await read(page)).state.turnNumber).toBe(1); expect(server.calls).toHaveLength(5);
+});
+
+test('跨标签的旧舍弃确认不能删除另一标签已替换的草稿', async ({ page, context, isMobile }) => {
+  await seed(page, 2);
+  const server = await mock(page);
+  server.control.failWorld = true;
+  await page.getByLabel('你的行动', { exact: true }).fill('生成待舍弃的回合');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect.poll(async () => (await read(page)).draft.stageStatus.world).toBe('failed');
+  await dismissFailureDetails(page, isMobile);
+  const second = await context.newPage();
+  await second.goto('/#game/save-a');
+  const stale = await discardDialog(second);
+  const first = await discardDialog(page);
+  await first.getByRole('button', { name: '确认舍弃', exact: true }).click();
+  await expect(first).toBeHidden();
+  const replaced = await read(page);
+  await stale.getByRole('button', { name: '确认舍弃', exact: true }).click();
+  await expect(stale.getByRole('alert').first()).toContainText('请重新读取');
+  expect(await read(page)).toEqual(replaced);
+  expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
+  await second.close();
 });
 test('后台总结在撤回时取消，刷新后不自动收费或复活旧总结', async ({ page }) => {
   const server = await mock(page); let release!: () => void;
