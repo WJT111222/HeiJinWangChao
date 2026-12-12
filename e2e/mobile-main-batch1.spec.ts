@@ -84,8 +84,12 @@ test('生成中与失败恢复：关闭抽屉不取消，显式取消，不额�
 test('正式结算与发送复用原回调，开局不可撤回',async({page})=>{
  await seedWorkflow(page,'ready');let calls=0;await page.route('https://mobile.mock.invalid/**',async r=>{calls++;await r.fulfill({status:401,body:'mock-only'});});
  const sheet=await workflow(page);await sheet.getByRole('button',{name:'完成本回合结算',exact:true}).click();await expect.poll(async()=>(await nightSealStored(page)).state.turnNumber).toBe(1);expect(calls).toBe(0);await page.keyboard.press('Escape');
+ await openTurnTools(page);const undo=page.getByRole('button',{name:'撤回',exact:true});await expect(undo).toBeDisabled();const opening=(await nightSealStored(page)).state;
  const input=page.getByLabel('你的行动',{exact:true});await input.fill('沿着街道继续观察');await page.getByRole('button',{name:'发送',exact:true}).click();await expect.poll(()=>calls).toBe(1);await expect.poll(async()=>(await nightSealStored(page)).draft?.userInput).toBe('沿着街道继续观察');await expect(page.locator('.workflow')).toHaveAttribute('data-state','error');
- await openTurnTools(page);await expect(page.getByRole('button',{name:'撤回',exact:true})).toBeDisabled();expect((await nightSealStored(page)).state.turnNumber).toBe(1);
+ const diagnostics=page.getByRole('dialog',{name:'重试与变更详情',exact:true});await expect(diagnostics).toBeVisible();await page.keyboard.press('Escape');await expect(diagnostics).toBeHidden();
+ await openTurnTools(page);await expect(undo).toHaveCount(0);await page.getByRole('button',{name:'舍弃本回合',exact:true}).click();
+ const discard=page.getByRole('dialog',{name:'舍弃本回合',exact:true});await discard.getByRole('button',{name:'确认舍弃',exact:true}).click();
+ await expect(input).toHaveValue('沿着街道继续观察');await expect(undo).toBeDisabled();expect((await nightSealStored(page)).state).toEqual(opening);expect(calls).toBe(1);
 });
 
 for(const width of [901,1440])test(`桌面 ${width}px：与未修改 main 逐像素对照`,async({browser},info)=>{test.skip(!process.env.E2E_PIXEL_COMPARE, '像素对照：需另外启动改动前后两个服务器，只在专门对照时设置 E2E_PIXEL_COMPARE 运行');
