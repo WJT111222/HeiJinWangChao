@@ -8,6 +8,7 @@ import {
   editAtPath,
   parsePointer,
   pointer,
+  relatedVariableHistory,
   validateVariableEdit,
 } from '../../domain/playerVariables';
 import type { SaveRepository, VariableSnapshot } from '../../services/storage/saveRepository';
@@ -84,6 +85,15 @@ export function VariableManager({
     () => (base && working ? changesBetween(base.state, working) : []),
     [base, working],
   );
+  const preview = useMemo(() => {
+    if (!base || !working || !changes.length) return undefined;
+    try {
+      const next = validateVariableEdit(base.state, working, base.draft);
+      return { effects: changesBetween(working, next), history: relatedVariableHistory(base.state, next) };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : '无法计算修改影响。' };
+    }
+  }, [base, working, changes]);
   const typing = Boolean(editor && editor.value !== editor.initial);
   const dirty = changes.length > 0 || typing;
   useEffect(() => {
@@ -145,18 +155,19 @@ export function VariableManager({
       let next = working;
       if (mode === '分区 JSON') {
         const roots = rootsFor(working, section);
-        if (
-          !value ||
-          typeof value !== 'object' ||
-          Array.isArray(value) ||
-          Object.keys(value).length !== roots.length ||
-          !roots.every((key) => Object.hasOwn(value, key))
-        )
-          throw new Error('请保留当前分区的根字段；其他分区请分别编辑。');
-        next = { ...working, ...value };
+        if (!value || typeof value !== 'object' || Array.isArray(value)
+          || Object.keys(value).some(key => !roots.includes(key)))
+          throw new Error('只能修改当前分区的字段。');
+        next = { ...working };
+        const sectionValue = value as Record<string, unknown>;
+        for (const root of roots) {
+          if (Object.hasOwn(sectionValue, root))
+            (next as Record<string, unknown>)[root] = sectionValue[root];
+          else delete (next as Record<string, unknown>)[root];
+        }
       } else {
         const path = parsePointer(editor.path);
-        if (!editableVariablePath(path)) throw new Error('此路径由专用事务维护，仅供查看。');
+        if (!editableVariablePath(path, base?.state)) throw new Error('此路径由专用事务维护，仅供查看。');
         if (
           mode === '结构树' &&
           path.length === 4 &&
@@ -180,10 +191,8 @@ export function VariableManager({
     if (!working || !base || saving || typing) return;
     setSaving(true);
     try {
-      const result = await repository.savePlayerVariables(
-        base,
-        validateVariableEdit(base.state, working),
-      );
+      if (preview?.error) throw new Error(preview.error);
+      const result = await repository.savePlayerVariables(base, working);
       setBase(result);
       setWorking(result.state);
       setMode('结构树');
@@ -215,7 +224,7 @@ export function VariableManager({
       </div>
     );
   const roots = rootsFor(working, section);
-  const readOnlySection = mode === '分区 JSON' && !roots.some((key) => editableVariablePath([key]));
+  const readOnlySection = mode === '分区 JSON' && !roots.some((key) => editableVariablePath([key], base.state));
   const changeText = (value: string) => editor && setEditor({ ...editor, value });
   const editForm = editor && (
     <div className="variable-editor">
@@ -349,6 +358,7 @@ export function VariableManager({
                 <VariableTree
                   key={key}
                   path={[key]}
+                  basis={base.state}
                   value={atPath(working, [key])}
                   initialOpen={key === 'protagonist' || key === 'npc'}
                   editor={editForm}
@@ -380,7 +390,7 @@ export function VariableManager({
                     <li key={path}>
                       <code>{path}</code>
                       <small>{row.type}</small>
-                      {editableVariablePath(row.path) ? (
+                      {editableVariablePath(row.path, base.state) ? (
                         <button
                           aria-label={`修订 ${path}`}
                           onClick={() =>
@@ -427,6 +437,25 @@ export function VariableManager({
               </pre>
             </div>
           ))}
+          {preview?.effects && preview.effects.length > 0 && (
+            <section aria-label="关联影响预览">
+              <h4>关联影响预览 · {preview.effects.length}</h4>
+              {preview.effects.map(({ path, before, after }) => (
+                <div key={pointer(path)}>
+                  <code>{pointer(path)}</code>
+                  <pre>{json(before) || '未设置'} → {json(after) || '移除'}</pre>
+                </div>
+              ))}
+            </section>
+          )}
+          {preview?.history && preview.history.length > 0 && (
+            <details>
+              <summary>关联历史与记忆 · {preview.history.length}</summary>
+              <p>这些记录引用同一来源，可以分别查看并修订内容。</p>
+              <ul>{preview.history.map(path => <li key={path}><code>{path}</code></li>)}</ul>
+            </details>
+          )}
+          {preview?.error && !message && <p>{preview.error}</p>}
           <p>
             保存后保留本轮行动，清除基于旧变量的未结算正文和候选。撤回或恢复历史节点时，将读取该时点的变量。
           </p>

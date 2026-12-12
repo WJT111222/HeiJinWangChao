@@ -2,11 +2,11 @@ import { requireData } from './common';
 import type { GameState } from './state';
 import type { SystemDelivery } from './systemFlow/schema';
 
-export function locationRemovalReason(state: GameState, id: string) {
+export function locationRemovalReason(state: GameState, id: string, { playerEdit = false } = {}) {
   if (!Object.hasOwn(state.locations, id)) return '此地点已不存在。';
   const current = state.protagonist.locationId;
   if (id === current) return '主角当前所在地点不可删除。';
-  for (let parent = state.locations[current]?.parentId; parent; parent = state.locations[parent]?.parentId)
+  for (let parent = state.locations[current]?.parentId; !playerEdit && parent; parent = state.locations[parent]?.parentId)
     if (id === parent) return '主角所在地点的上级地点不可删除。';
 
   const pendingTask = state.system?.tasks.some(task => task.status === 'active' &&
@@ -20,8 +20,8 @@ export function locationRemovalReason(state: GameState, id: string) {
   if (pendingTask || openEntry) return '此地点涉及待结算操作，请先完成或取消相关操作。';
 }
 
-export function detachLocationReferences(state: GameState, id: string) {
-  const reason = locationRemovalReason(state, id);
+export function detachLocationReferences(state: GameState, id: string, { playerEdit = false } = {}) {
+  const reason = locationRemovalReason(state, id, { playerEdit });
   requireData(!reason, 'LOCATION_REMOVAL', reason ?? '');
   const { parentId, name } = state.locations[id];
 

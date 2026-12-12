@@ -405,14 +405,17 @@ export class SaveRepository {
     // Capture caller-owned editor data before the first asynchronous boundary.
     const basedOn = fingerprint(expected);
     const candidate = structuredClone(edited);
+    const npcIds = Object.keys(expected.state.npc), locationIds = Object.keys(expected.state.locations);
     const session = reserveStageSession(saveId);
     try {
-      return await withBrowserLock(saveId, () => inspectionTransaction(this.database, ['saves','drafts','saveControls', workflowInspectionStore], 'readwrite', async tx => {
+      const result = await withBrowserLock(saveId, () => inspectionTransaction(this.database, ['saves','drafts','saveControls', workflowInspectionStore], 'readwrite', async tx => {
         session.check();
         const current = await variableSnapshot(tx, saveId);
         requireData(fingerprint(current) === basedOn, 'REVISION_CONFLICT', '存档、时间线或草稿已变化。请先保留修改，再重新读取。');
-        const next = validateVariableEdit(current.state, candidate);
+        const next = validateVariableEdit(current.state, candidate, current.draft);
         if (fingerprint(current.state) === fingerprint(next)) return current;
+        if (fingerprint(current.state.phone.moments) !== fingerprint(next.phone.moments))
+          next.phone.momentEditVersion = crypto.randomUUID();
         next.npcManagementRevision = (current.state.npcManagementRevision ?? 0) + 1;
         next.updatedAt = new Date().toISOString();
         const state = GameStateSchema.parse(next);
@@ -435,6 +438,9 @@ export class SaveRepository {
         await writeControl(tx,control);
         return {state, draft, instance:control.instanceId, epoch:control.epoch};
       }), {required:true});
+      if (npcIds.some(id => !Object.hasOwn(result.state.npc, id))
+        || locationIds.some(id => !Object.hasOwn(result.state.locations, id))) notifyImages(imageTimelineChange);
+      return result;
     } finally {
       session.release();
     }

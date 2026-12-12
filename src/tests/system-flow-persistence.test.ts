@@ -67,7 +67,7 @@ it.each([
   expect(await repository.loadGame(current.saveId)).toEqual(before);
 });
 
-it('变量管理拒绝改绑、解绑、改积分；合法改动保留整个系统及原绑定', async () => {
+it('变量管理允许改积分并保留系统绑定，拒绝改绑和解绑', async () => {
   const state = systemSave('faction');
   await repository.create(state);
   const snapshot = await repository.loadVariableSnapshot(state.saveId);
@@ -75,11 +75,11 @@ it('变量管理拒绝改绑、解绑、改积分；合法改动保留整个系�
   delete noSystem.system;
   const edited = structuredClone(state);
   edited.system.stats.find(stat => stat.id === 'points')!.value++;
-  for (const invalid of [noSystem, systemSave('checkin'), edited]) {
+  for (const invalid of [noSystem, systemSave('checkin')]) {
     await expect(repository.savePlayerVariables(snapshot, invalid)).rejects.toThrow(/只读|专用事务/u);
     expect(await repository.loadVariableSnapshot(state.saveId)).toEqual(snapshot);
   }
-  const saved = await repository.savePlayerVariables(snapshot, { ...snapshot.state, weatherText: '小雨' });
+  const saved = await repository.savePlayerVariables(snapshot, { ...edited, weatherText: '小雨' });
   expect(saved.state.weatherText).toBe('小雨');
-  expect(saved.state.system).toEqual(state.system);
+  expect(saved.state.system).toEqual(edited.system);
 });

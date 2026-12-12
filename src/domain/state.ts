@@ -87,7 +87,8 @@ export const SaveShape = {
   })),
 };
 
-export const GameStateSchema = z.strictObject(SaveShape).superRefine((s, ctx) => {
+export const GameStateFieldsSchema = z.strictObject(SaveShape);
+export const GameStateSchema = GameStateFieldsSchema.superRefine((s, ctx) => {
   function check(ok: unknown, message: string, path: (string | number)[] = [], integrityRule = 'domain_state') {
     if (!ok) ctx.addIssue({ code: 'custom', message, path, params: { integrityRule } });
   }

@@ -64,6 +64,7 @@ export function loadCompanionProfile(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
   state: GameState,
 ) {
+  if (!state.initialCompanionId) return undefined;
   const key = companionProfileKey(state.saveId);
   const saved = readDocument(storage, key, CompanionProfileSchema);
   if (saved) {

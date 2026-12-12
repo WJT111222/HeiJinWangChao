@@ -176,7 +176,7 @@ it.each([
   ['/protagonist/age', '二十'],
   ['/protagonist/locationId', 'missing'],
   ['/npc/scene/id', 'new-id'],
-  ['/economy/cash', 0],
+  ['/economy/cash', '错误金额'],
   ['/journal', [{}]],
   ['/npc', []],
   ['/protagonist/newField', true],
@@ -254,4 +254,150 @@ it('同 ID 的新实例不能使用旧编辑快照；控制记录写入失败时
     spy.mockRestore();
   }
   expect(await repo.loadVariableSnapshot(id)).toEqual(restored);
+});
+
+it('跨分区编辑天赋、好感、余额、装备、世界时钟和身份，重开数据库仍读取同一结果', async () => {
+  const base = await repo.loadVariableSnapshot(id);
+  let working = editAtPath(base.state, '/protagonist/birthDate', { year: 1996, month: 10, day: 18 });
+  working = editAtPath(working, '/protagonist/talentId', 'golden_edict');
+  working = editAtPath(working, '/economy/cash', 999999999);
+  working = editAtPath(working, '/worldClock', '2028-10-18T08:00:00+08:00');
+  working = editAtPath(working, '/npc/scene/affinity', 98);
+  working = editAtPath(working, '/npc/scene/kind', 'special');
+  working = editAtPath(working, '/locations/studio', { name: '工作室', parentId: 'chongqing' });
+  working = editAtPath(working, '/items/coat', { name: '外套', category: 'top', quantity: 40, conditionText: '完好',
+    ownerRef: { kind: 'protagonist', id: 'hero' } });
+  const saved = await repo.savePlayerVariables(base, working);
+  expect(saved.state.protagonist).toMatchObject({ talentId: 'golden_edict', age: 32, birthDate: { year: 1996, month: 10, day: 18 } });
+  expect(saved.state.npc.scene).toMatchObject({ kind: 'special', affinity: 98, affinityConfirmed: true, profilePending: true });
+  expect(saved.state.items.coat).toMatchObject({ id: 'coat', quantity: 40 });
+  const fresh = await SaveRepository.open('vars', factory);
+  try { expect(await fresh.loadVariableSnapshot(id)).toEqual(saved); } finally { fresh.close(); }
+
+  const aged = editAtPath(saved.state, '/protagonist/age', 45);
+  const persisted = await repo.savePlayerVariables(saved, aged);
+  expect(persisted.state.protagonist.birthDate).toEqual({ year: 1983, month: 10, day: 18 });
+  const equipped = editAtPath(persisted.state, '/protagonist/currentWear/topItemId', 'coat');
+  const equippedSave = await repo.savePlayerVariables(persisted, equipped);
+  const transfer = editAtPath(equippedSave.state, '/items/coat/ownerRef', { kind: 'npc', id: 'scene' });
+  const transferred = await repo.savePlayerVariables(equippedSave, transfer);
+  expect(transferred.state.items.coat.ownerRef).toEqual({ kind: 'npc', id: 'scene' });
+  expect(transferred.state.protagonist.currentWear.topItemId).toBeUndefined();
+});
+
+it('玩家编辑可删在场人物与地点，复用引用清理并保留历史正文和创角快照', async () => {
+  await repo.commitTurn(submission(await completeDraft(repo), ''));
+  const base = await repo.loadVariableSnapshot(id);
+  const seeded = structuredClone(base.state);
+  seeded.locations.studio = { id: 'studio', name: '工作室', parentId: 'chongqing' };
+  seeded.protagonist.locationId = 'studio';
+  seeded.npc.scene.onScene = true;
+  seeded.npc.scene.locationId = 'studio';
+  seeded.items.coat = { id: 'coat', name: '外套', category: 'top', quantity: 1, conditionText: '', locationId: 'studio',
+    ownerRef: { kind: 'npc', id: 'scene' } };
+  const equipped = await repo.savePlayerVariables(base, seeded);
+  const edits = structuredClone(equipped.state);
+  delete edits.npc.scene;
+  delete edits.npc['npc-a'];
+  delete edits.locations.studio;
+  edits.protagonist.locationId = 'chongqing';
+  const result = await repo.savePlayerVariables(equipped, edits);
+  expect(result.state.npc).toEqual({});
+  expect(result.state.initialCompanionId).toBeUndefined();
+  expect(result.state.locations.studio).toBeUndefined();
+  expect(result.state.items.coat).toMatchObject({ locationId: 'chongqing' });
+  expect(result.state.items.coat.ownerRef).toBeUndefined();
+  expect(result.state.journal.map(row => row.story)).toEqual(base.state.journal.map(row => row.story));
+});
+
+it('历史修订同步完全等同的短期摘要，保留压缩层、来源、收藏节点和其它回合', async () => {
+  await repo.commitTurn(submission(await completeDraft(repo, { narrative: '第一轮旧正文' }), ''));
+  const node = await repo.history.create(id, '历史修改前');
+  const base = await repo.loadVariableSnapshot(id);
+  const turnId = base.state.journal[0].turnId;
+  const next = structuredClone(base.state);
+  next.journal[0].story.narrative = '第一轮修订后的正文';
+  next.journal[0].story.summary = '修订后的摘要';
+  next.memories.long.push({ id: 'manual-overview', text: '独立长期记忆', sourceTurnIds: [],
+    affectedEntityRefs: [], visibility: 'player_known', createdAtGameTime: next.worldClock });
+  const saved = await repo.savePlayerVariables(base, next);
+  expect(saved.state.journal[0]).toMatchObject({ turnId, revision: base.state.journal[0].revision,
+    story: { narrative: '第一轮修订后的正文', summary: '修订后的摘要' } });
+  expect(saved.state.memories.short.find(entry => entry.id === turnId)).toMatchObject({ text: '修订后的摘要', sourceTurnIds: [turnId] });
+  expect(saved.state.memories.long.find(entry => entry.id === 'manual-overview')?.text).toBe('独立长期记忆');
+  const archived = await repo.history.preview(id, { kind: 'manual', id: node.id });
+  expect(archived.state.journal).toEqual(base.state.journal);
+
+  for (const [path, value] of [
+    ['/journal/0/turnId', 'fake-turn'],
+    ['/journal/0/story/variableGuide', [{ group: 'protagonist', observedFact: '伪造来源' }]],
+    ['/memories/long/0/sourceTurnIds', [turnId]],
+    ['/appliedCommands', [{ turnId, commandId: 'fake', fingerprint: 'fake' }]],
+  ] as const) await expect(repo.savePlayerVariables(saved, editAtPath(saved.state, path, value))).rejects.toThrow(/只读/);
+  expect(await repo.loadVariableSnapshot(id)).toEqual(saved);
+});
+
+it('事件、任务、手机、记忆、后宫和资产可在一批修订并正确投影关联', async () => {
+  const base = await repo.loadVariableSnapshot(id);
+  const now = base.state.worldClock;
+  let next = editAtPath(base.state, '/npc/scene/gender', 'female');
+  next = editAtPath(next, '/contactNpcIds', ['scene']);
+  next = editAtPath(next, '/harem', {
+    members: { scene: { changes: [{ from: null, to: 100, at: now, reason: '玩家设定' }] } }, pairs: [], children: [],
+  });
+  next = editAtPath(next, '/events/market', {
+    title: '周末市集', status: 'active', startAt: now, actorRefs: [], linkedTaskIds: [],
+    prerequisites: [], blockers: [], visibility: 'known', impact: 'minor',
+  });
+  next = editAtPath(next, '/tasks/setup', {
+    actorRef: { kind: 'npc', id: 'scene' }, goal: '布置市集', startAt: now,
+    linkedEventId: 'market', status: 'active', prerequisites: [], blockers: [],
+  });
+  next = editAtPath(next, '/economy/otherAssets/plot', {
+    kind: 'other', name: '摊位', ownerRef: { kind: 'npc', id: 'scene' },
+    estimatedValue: 3000, source: '玩家设定', statusText: '使用中', category: '经营', details: '',
+  });
+  next = editAtPath(next, '/phone/moments', [{ id: 'market-post', author: { kind: 'npc', id: 'scene' },
+    text: '市集开张', at: now, npcLikes: [], npcComments: [] }]);
+  next = editAtPath(next, '/memories/long', [{ id: 'market-memory', text: '市集开张', affectedEntityRefs: [],
+    visibility: 'player_known', createdAtGameTime: now }]);
+  const saved = await repo.savePlayerVariables(base, next);
+  expect(saved.state.events.market.linkedTaskIds).toEqual(['setup']);
+  expect(saved.state.economy.otherAssets.plot.ownerRef?.id).toBe('scene');
+  expect(saved.state.harem?.members.scene.changes[0]).toMatchObject({ turnId: 'player-edit', to: 100 });
+  expect(saved.state.npc.scene.phoneContact).toEqual({ status: 'known' });
+  expect(saved.state.phone.moments?.[0].text).toBe('市集开张');
+  expect(saved.state.phone.momentEditVersion).toBeTruthy();
+  expect(saved.state.memories.long[0].sourceTurnIds).toEqual([]);
+});
+
+it('普通与特殊身份来回切换保留稳定 ID 和休眠档案，可同时修改游戏年龄', async () => {
+  const base = await repo.loadVariableSnapshot(id);
+  const lowered = await repo.savePlayerVariables(base, editAtPath(base.state, '/npc/npc-a/kind', 'ordinary'));
+  expect(lowered.state.npc['npc-a']).toMatchObject({ kind: 'ordinary', identityKey: 'save-a:initial-companion' });
+  expect(lowered.state.dormantNpcProfiles?.['npc-a'].profile.detailedBackground).toBe('值班医师');
+  let edited = editAtPath(lowered.state, '/dormantNpcProfiles/npc-a/profile/detailedBackground', '休眠时修订的背景');
+  edited = editAtPath(edited, '/npc/npc-a/age', 42);
+  edited = editAtPath(edited, '/npc/npc-a/importancePreference', 'special');
+  const restored = await repo.savePlayerVariables(lowered, edited);
+  expect(restored.state.npc['npc-a']).toMatchObject({ age: 42, kind: 'special', detailedBackground: '休眠时修订的背景' });
+  expect(restored.state.dormantNpcProfiles?.['npc-a']).toBeUndefined();
+});
+
+it('可以显式设定开局时钟并同步年龄，手工输入不能伪造开局及记忆来源凭据', async () => {
+  const openingId = 'pending-variable-editor';
+  const { pendingOpeningClock } = await import('../domain/openingTime');
+  const seed = worldState();
+  await repo.create({ ...seed, saveId: openingId, worldClock: pendingOpeningClock, openingTimePending: true });
+  const base = await repo.loadVariableSnapshot(openingId);
+  let edited = editAtPath(base.state, '/worldClock', '2016-03-01T00:00:00+08:00');
+  edited = editAtPath(edited, '/protagonist/birthDate', { year: 1980, month: 2, day: 29 });
+  const saved = await repo.savePlayerVariables(base, edited);
+  expect(saved.state.openingTimePending).toBeUndefined();
+  expect(saved.state.protagonist.age).toBe(36);
+  const forged = editAtPath(saved.state, '/memories/short', [{ id: 'forged-memory', sourceTurnIds: ['turn-a'],
+    text: '冒用来源', visibility: 'player_known', affectedEntityRefs: [], createdAtGameTime: saved.state.worldClock }]);
+  await expect(repo.savePlayerVariables(saved, forged)).rejects.toThrow(/只读/);
+  await expect(repo.savePlayerVariables(saved, { ...saved.state, openingInitializationPending: true })).rejects.toThrow(/只读/);
+  expect(await repo.loadVariableSnapshot(openingId)).toEqual(saved);
 });

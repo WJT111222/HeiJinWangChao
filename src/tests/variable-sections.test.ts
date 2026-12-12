@@ -5,7 +5,7 @@ import { worldState } from './fixtures/world';
 
 it('实际存档根字段各归一个分区，登记表可检索准确的 JSON Pointer', () => {
   const state = worldState();
-  expect(sections.flatMap((name) => rootsFor(state, name)).sort()).toEqual(
+  expect(sections.flatMap((name) => rootsFor(state, name)).filter(key => Object.hasOwn(state, key)).sort()).toEqual(
     Object.keys(state).sort(),
   );
   expect(registeredPaths(state, '/npc/scene/age', 40)).toHaveLength(
