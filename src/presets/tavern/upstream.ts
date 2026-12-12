@@ -4,7 +4,7 @@ import { observedToolString, recoverableToolText } from '../spreset/toolObservat
 import { checkProviderFinish, normalTextFinish, providerToolFinish, splitLeadingThink } from '../../services/ai/compat';
 import { isOpenAiCompatible, type Protocol } from '../../services/ai/configuration';
 import { AiError, safeAiError } from '../../services/ai/errors';
-import { attachFailureDiagnostic, classifyUpstreamPayload, type FailureDiagnostic } from '../../services/ai/failureDiagnostic';
+import { attachFailureDiagnostic, classifyUpstreamPayload, finishToken, type FailureDiagnostic } from '../../services/ai/failureDiagnostic';
 import { array, nativeReasoning, record, usageFrom, type Usage } from '../../services/ai/protocols';
 import { anthropicBlockText, geminiPartText, responseContent, responseDiagnostics } from '../../services/ai/responseContent';
 import { FINISH_TAIL_MS, readSse } from '../../services/ai/sse';
@@ -85,7 +85,8 @@ export class UpstreamFrames {
     private secrets: readonly string[] = [],
   ) {}
   private toolFailure(error: AiError, reason: ToolReason, args?: unknown) {
-    attachFailureDiagnostic(error, { phase: 'tool_parse', toolParse: { reason,
+    const finish = this.trace.finish?.toLowerCase();
+    attachFailureDiagnostic(error, { phase: 'tool_parse', finishReason: finish ? (finishToken.test(finish) ? finish : 'unrecognized') : undefined, toolParse: { reason,
       ...(typeof args === 'string' && args ? { argumentsSample: args } : {}),
     } }, this.secrets);
     return error;
@@ -438,10 +439,13 @@ export class UpstreamFrames {
         if (!objectArgs(this.parseArguments(alternate.args))) this.invalid('schema', alternate.args);
       } else this.selectDelivery(finish, this.requiredTextFields);
     } else if (this.tools.size || finish === 'tool_use' || finish === 'tool_calls') {
-      if (!this.tools.size || !providerToolFinish(this.protocol, finish)) {
+      // 结束标记声称工具调用，但没有任何工具且有正文：按普通文字交付，结构仍由正文解析校验。
+      const textOnlyRecovery = !this.tools.size && this.hasText && this.expectedContentTool === undefined;
+      if (!textOnlyRecovery && (!this.tools.size || !providerToolFinish(this.protocol, finish))) {
         throw this.toolFailure(new AiError(outputLimit(finish) ? 'output_limit' : 'invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' }),
           this.tools.size ? 'tool_identity' : 'missing_tool', this.tools.values().next().value?.args);
       }
+      if (textOnlyRecovery) this.trace.deliveryRecovery = ['工具结束标记但未收到工具调用，已从普通文字恢复正文'];
       // Undefined permits generic multi-tool processing. Null means this delivery requested text only.
       if (this.expectedContentTool !== undefined && (this.tools.size !== 1 || this.hasText))
         this.invalid('ambiguous_tool', this.tools.values().next().value?.args);
