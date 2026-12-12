@@ -49,3 +49,14 @@ NODE
 | `adventure-regular-mixed/entities/2` | 42,483 | #338 更新 `prompts/adventure/entities.md` 的城市推演，两回合的实体及 World 请求均受影响。#340 只进一步改变同场景的普通 World 模板；实体请求保持 #338 的结果。 |
 
 #338 改变了 9 份阶段请求和 3 份相邻回合前缀，#340 在此基础上改变了 4 份普通 World 阶段请求和 2 份相邻回合前缀。#340 的原生正文节奏另由 `src/tests/story-pacing.test.ts` 保护，当前矩阵覆盖实体、变量和 World 阶段。各阶段的选择结果、模块 ID / 角色 / 顺序、Claude 缓存标记、URL、头和其他出站参数在逐版本对照中均一致。#340 到最新 `main` 的 24 份完整记录也逐字节一致。现用基线由 `77e79a8b` 捕获。[#338 附近事件](https://github.com/WJT111222/HeiJinWangChao/pull/338) · [#340 原生节奏及普通 World 规则](https://github.com/WJT111222/HeiJinWangChao/pull/340)
+
+## 玩家行动显示与 V15 存档
+
+基于 `6a388a0d` 复核。18 份阶段记录的 72 个序列化请求各有一处变化。
+
+```diff
+- "SAVE_STATE":{"schemaVersion":14,…}
++ "SAVE_STATE":{"schemaVersion":15,…}
+```
+
+只将请求内该字段还原为 `14` 后，消息和完整请求体逐字节匹配。选域、模块顺序、协议参数、缓存标记及 6 份相邻回合前缀记录全部匹配。另用独立的历史行动原文对照实际正文、人物与实体、主角与现场、场外与网络四阶段请求，写入 `journal[].playerAction` 前后的出站请求体完全一致。

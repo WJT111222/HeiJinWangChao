@@ -29,6 +29,7 @@
  .city-night .story-bubble::before{content:'「';color:var(--dim)}.city-night .story-bubble::after{content:'」';color:var(--dim)}
  .city-night .story-dialogue-hero .story-avatar{color:var(--gold-hi);border-color:var(--gold-lo);background:var(--selected)}.city-night .story-dialogue-hero .story-speaker{color:var(--gold)}
  .city-night .story-entry .story-dialogue-hero .story-bubble{border-left:2px solid var(--gold);color:var(--prose);background:linear-gradient(90deg,var(--selected),transparent 70%)}
+ .city-night .reader > .player-action{margin:0 0 1.6rem .7rem;padding-inline-start:.9rem;font-size:1.03rem;line-height:1.9}
  .city-night .story-dialogue-hero .story-bubble::before,.city-night .story-dialogue-hero .story-bubble::after{color:var(--gold-hi)}
  .city-night .opening-empty{margin:auto 0;max-width:100%;padding:2rem 0}.city-night .opening-empty h1{font-family:var(--font-title)}
  .city-night .mobile-actions-rail{display:block;margin:1rem -20px 0}.mobile-actions-rail>p{display:flex;align-items:center;gap:.6rem;padding:0 20px;font:.84rem var(--font-title);letter-spacing:.22em;color:var(--muted);margin:0 0 .7rem}

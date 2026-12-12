@@ -3,6 +3,14 @@ import { narrativeCharacterCount } from '../../domain/storyContent';
 import { parseStoryReading } from './storyReading';
 import { presetReadingSections } from './presetPresentation';
 
+export function PlayerAction({ action, protagonistName }: { action?: string; protagonistName: string }) {
+  if (!action) return null;
+  return <div className="player-action" role="group" aria-label={`${protagonistName}的行动`}>
+    <span className="player-action-label">{protagonistName} · 行动</span>
+    <div className="player-action-text">{action}</div>
+  </div>;
+}
+
 export function StoryReading({ narrative, protagonistName, presetId, depth }: { narrative: string; protagonistName: string; presetId?: string; depth?: number }) {
   const sections = presetReadingSections(presetId, narrative, depth);
   return <div className="story-reading">

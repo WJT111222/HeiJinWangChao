@@ -47,7 +47,7 @@ class CapturingClient extends AiClient {
   }
 }
 
-async function captureRequest(input: Parameters<typeof requestFixtureStage>[0], protocol: Protocol) {
+export async function captureRequest(input: Parameters<typeof requestFixtureStage>[0], protocol: Protocol) {
   const config = defaultAiConfig();
   // Keep the capture's configured channel independent of new-channel defaults.
   const channel = { ...newChannel(protocol), id: `fixture-${protocol}`, defaultModel: 'fixture-model',

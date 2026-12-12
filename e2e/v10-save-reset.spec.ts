@@ -73,7 +73,7 @@ for (const version of [6, 7, 8, 9]) test(`V${version}旧档重置：列表拒绝
     } finally { repo.close(); }
   }, version);
   expect(refused).toMatchObject({ parsed: { ok: false, code: 'UNSUPPORTED_VERSION' }, compareRejected: true, importRejected: true, loadCode: 'UNSUPPORTED_VERSION', schemaVersion: currentSaveContentVersion });
-  expect(refused.loadMessage).toBe('当前版本仅支持 V10 至 V14 存档，原始数据已保留');
+  expect(refused.loadMessage).toBe('当前版本仅支持 V10 至 V15 存档，原始数据已保留');
   expect(await snapshot()).toEqual(before); expect(posts).toBe(0);
   await card.scrollIntoViewIfNeeded();
   await info.attach(`${info.project.name}-v${version}-raw-kept`, { body: await page.screenshot(), contentType: 'image/png' });

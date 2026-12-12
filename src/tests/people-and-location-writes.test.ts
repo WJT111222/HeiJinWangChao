@@ -76,7 +76,7 @@ it('V13 读取后补生日并保留年龄，多次读取一致；待定开局留
   delete old.protagonist.birthDate;
   delete old.npc.colleague.birthDate;
   const migrated = migrateSave(old);
-  expect(migrated.schemaVersion).toBe(14);
+  expect(migrated.schemaVersion).toBe(15);
   expect(migrated.protagonist.birthDate).toEqual(birthdayForAge('save-a:protagonist', 29, old.worldClock));
   expect(personAge(migrated.protagonist, old.worldClock)).toBe(29);
   expect(personAge(migrated.npc.colleague, old.worldClock)).toBe(29);

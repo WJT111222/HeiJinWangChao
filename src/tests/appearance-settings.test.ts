@@ -9,7 +9,7 @@ describe('外观设置', () => {
     delete old.display;
     (old.runtime as Record<string, unknown>).timeoutSeconds = 77;
     const parsed = SettingsSchema.parse(old);
-    expect(parsed.display).toEqual({ appearance: 'night', weatherEffects: true, timeEffects: true });
+    expect(parsed.display).toEqual({ appearance: 'night', weatherEffects: true, timeEffects: true, showPlayerAction: true });
     expect(parsed.runtime.timeoutSeconds).toBe(77);
     expect(defaultSettings().display.appearance).toBe('night');
   });
@@ -34,7 +34,7 @@ it('旧外观可读，两个标签分别关闭动效、切换主题后重新读�
   };
   const oldValue = storage.getItem(settingsKey);
   const initial = readDocument(storage, settingsKey, SettingsSchema)!;
-  expect(initial.display).toEqual({ appearance: 'system', weatherEffects: true, timeEffects: true });
+  expect(initial.display).toEqual({ appearance: 'system', weatherEffects: true, timeEffects: true, showPlayerAction: true });
   expect(storage.getItem(settingsKey)).toBe(oldValue);
 
   const weatherOff = { ...initial, display: { ...initial.display, weatherEffects: false } };
@@ -44,7 +44,7 @@ it('旧外观可读，两个标签分别关闭动效、切换主题后重新读�
   const appearanceEdit = { ...initial, display: { ...initial.display, appearance: 'day' as const } };
   writeDocument(storage, settingsKey, SettingsSchema, mergeSettingsChanges(initial, appearanceEdit, bothOff));
   expect(readDocument(storage, settingsKey, SettingsSchema)?.display).toEqual({
-    appearance: 'day', weatherEffects: false, timeEffects: false,
+    appearance: 'day', weatherEffects: false, timeEffects: false, showPlayerAction: true,
   });
 });
 
