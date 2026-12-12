@@ -1255,6 +1255,8 @@ export function GameScreen({
                 input={input}
                 onInput={setInput}
                 onUndone={onUndone}
+                onDraftSaved={onDraftSaved}
+                instance={instance ?? null}
                 cancelMemory={memory.cancel}
                 onNotice={setUndoNotice}
               />
