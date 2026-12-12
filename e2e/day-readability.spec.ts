@@ -21,6 +21,58 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => ['127.0.0.1', 'localhost'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
 });
 
+test('日夜正文的 NPC 台词清晰，主角保留金色，移动端和历史弹窗沿用原配色', async ({ page, isMobile }, info) => {
+  await seedDayReading(page, 'chongqing');
+  async function colors(dialogue: Locator) {
+    return dialogue.evaluate(row => {
+      const speaker = row.querySelector('.story-speaker')!, bubble = row.querySelector('.story-bubble')!;
+      const style = getComputedStyle(bubble);
+      return {
+        speaker: getComputedStyle(speaker).color, text: style.color, line: style.borderLeftColor, width: style.borderLeftWidth,
+      };
+    });
+  }
+  async function palette(dialogue: Locator) {
+    return dialogue.evaluate(row => {
+      const bubble = row.querySelector('.story-bubble')!, probe = document.createElement('span');
+      bubble.append(probe);
+      const names = ['text', 'prose', 'muted', 'line-2', 'gold'];
+      const entries = names.map(name => {
+        probe.style.color = `var(--${name})`;
+        return [name, getComputedStyle(probe).color];
+      });
+      probe.remove();
+      return Object.fromEntries(entries);
+    });
+  }
+  for (const appearance of ['day', 'night'] as const) {
+    if (appearance === 'night') await setAppearance(page, appearance);
+    const reader = page.locator('.story-entry.latest');
+    const npc = reader.locator('.story-dialogue:not(.story-dialogue-hero)');
+    const hero = reader.locator('.story-dialogue-hero');
+    const tokens = await palette(npc);
+    expect(await colors(npc)).toEqual({
+      speaker: isMobile ? tokens.muted : tokens.prose, text: isMobile ? tokens.text : tokens.prose,
+      line: isMobile ? tokens['line-2'] : tokens.muted, width: '1px',
+    });
+    const heroTokens = await palette(hero);
+    expect(await colors(hero)).toEqual({ speaker: heroTokens.gold, text: heroTokens.prose, line: heroTokens.gold, width: '2px' });
+    await contrast(page, npc.locator('.story-speaker'), info, `${appearance}-npc-name`, 4.5);
+    await contrast(page, npc.locator('.story-bubble'), info, `${appearance}-npc-dialogue`, 4.5);
+    await shot(page, info, `npc-dialogue-${appearance}`);
+  }
+  await page.goto('/');
+  if (!isMobile) await page.getByRole('button', { name: '存档馆', exact: true }).click();
+  await page.getByRole('button', { name: '历史存档', exact: true }).click();
+  const history = page.getByRole('dialog', { name: '历史存档', exact: true });
+  await history.getByRole('button', { name: '预览第 1 回合', exact: true }).click();
+  const historyNpc = history.locator('.story-dialogue:not(.story-dialogue-hero)');
+  await expect(historyNpc.locator('.story-speaker')).toHaveText('现场人物');
+  expect(await historyNpc.evaluate(row => row.closest('.modal') !== null)).toBe(true);
+  await contrast(page, historyNpc.locator('.story-bubble'), info, 'history-npc-dialogue', 4.5);
+  await shot(page, info, 'npc-dialogue-history');
+});
+
 for (const city of cities) test(`四城正文 ${city}：主角/NPC/旁白、当前/历史、日夜与系统`, async ({ page }, info) => {
   let posts = 0; page.on('request', req => { if (req.method() === 'POST') posts++; });
   await seedDayReading(page, city);
