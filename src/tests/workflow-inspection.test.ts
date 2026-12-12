@@ -132,7 +132,7 @@ it('V14 canonical state and drafts, portable diagnostics, receipt replay, undo a
     expect(importedPreview.inspection?.draft).toBeDefined();
     expect(importedPreview.draft).toEqual(initial);
     const firstTurn = await first.commitTurn(submission(initial, ''));
-    expect(firstTurn.state.schemaVersion).toBe(14);
+    expect(firstTurn.state.schemaVersion).toBe(15);
     expect((await other.commitTurn(submission(initial, ''))).replayed).toBe(true);
     const journal = firstTurn.state.journal[0];
     const canonical = UpdateSettlementSchema.extend({

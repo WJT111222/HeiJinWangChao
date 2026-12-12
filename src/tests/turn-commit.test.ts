@@ -31,6 +31,22 @@ async function unchanged(input: Parameters<SaveRepository['commitTurn']>[0]) {
 }
 
 describe('真实 Repository → 候选重验 → 单事务正式结算', () => {
+  it('正式普通回合保留输入原文及换行，开局偏好和空白输入不写入历史', async () => {
+    const initial = await repo.load('save-a');
+    const opening = await completeDraft(repo);
+    const withPreference = settleTurn(initial, { ...opening, userInput: '希望开局在雨天' }, initial.updatedAt);
+    expect(withPreference.journal[0]).not.toHaveProperty('playerAction');
+
+    const first = await repo.commitTurn(submission(opening));
+    const ready = await completeDraft(repo, { variables: await elapsedVariables(repo, '等待一分钟', 60) });
+    const userInput = '  林舟：请稍等。\n向前走一步。  ';
+    const settled = settleTurn(first.state, { ...ready, userInput }, first.state.updatedAt);
+    expect(settled.journal.at(-1)?.playerAction).toBe(userInput);
+    for (const blank of ['', '  \n\t ']) {
+      const empty = settleTurn(first.state, { ...ready, userInput: blank }, first.state.updatedAt);
+      expect(empty.journal.at(-1)).not.toHaveProperty('playerAction');
+    }
+  });
   it('正式历史记录保留正文的预设来源，切换当前预设后仍可按原归属显示', async () => {
     const draft = await completeDraft(repo);
     const writing = { source: 'preset' as const, id: 'huluhulu-120', version: '1.2.0', configuration: '0'.repeat(64) };
@@ -625,7 +641,7 @@ describe('最终重验与存储兼容', () => {
     legacy.close();
     repo = await SaveRepository.open('legacy', legacyFactory);
     expect(await repo.loadGame('save-a')).toEqual({ state, draft });
-    expect((await repo.load('save-a')).schemaVersion).toBe(14);
+    expect((await repo.load('save-a')).schemaVersion).toBe(15);
   });
   it('删除存档时回执一并删除，不污染同 ID 的新游戏', async () => {
     const draft = await completeDraft(repo);

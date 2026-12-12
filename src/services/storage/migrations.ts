@@ -95,7 +95,7 @@ export function migrateSave(raw: unknown, anchor?: LegacyBirthdayAnchor): GameSt
   if (!version.success) throw new DataError('CORRUPT_SAVE', '存档缺少合法版本，原始数据已保留');
   const schema = version.data.schemaVersion;
   if (schema > currentSaveVersion) throw new DataError('FUTURE_VERSION', '存档来自更高版本，当前程序不能覆盖');
-  if (schema < 10) throw new DataError('UNSUPPORTED_VERSION', '当前版本仅支持 V10 至 V14 存档，原始数据已保留');
+  if (schema < 10) throw new DataError('UNSUPPORTED_VERSION', '当前版本仅支持 V10 至 V15 存档，原始数据已保留');
   let candidate = raw;
   if (schema < 12 && (schema === 10 || !currentPhoneVersion.safeParse(raw).success)) {
     const old = (schema === 10 ? legacy : stepTwo).safeParse(raw);
@@ -109,13 +109,14 @@ export function migrateSave(raw: unknown, anchor?: LegacyBirthdayAnchor): GameSt
     };
   }
   if (schema < 13) candidate = upgradeNpcArchives(candidate);
-  if (schema === 13) candidate = { ...(candidate as Record<string, unknown>), schemaVersion: currentSaveVersion };
+  if (schema === 13 || schema === 14) candidate = { ...(candidate as Record<string, unknown>), schemaVersion: currentSaveVersion };
   const parsed = GameStateSchema.safeParse(candidate);
   if (!parsed.success) throw new DataError('CORRUPT_SAVE', '存档结构或来源引用损坏，原始数据已保留');
   const state = parsed.data;
   if (stateForStorage(state) !== state) throw new DataError('CORRUPT_SAVE', '正式存档含不属于此版本的诊断字段，原始数据已保留');
-  if (schema < currentSaveVersion) migrateBirthdays(state, anchor);
-  else if (!state.openingTimePending) {
+  // V14 already migrated birthdays. Upgrading it to V15 only changes the version.
+  if (schema < 14) migrateBirthdays(state, anchor);
+  else if (schema === currentSaveVersion && !state.openingTimePending) {
     for (const npc of Object.values(state.npc)) {
       if (npc.age !== undefined) continue;
       const age = personAge(npc, state.worldClock);

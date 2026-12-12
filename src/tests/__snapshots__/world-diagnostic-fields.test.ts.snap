@@ -1196,7 +1196,7 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
     "retiredEvents": {},
     "revision": 2,
     "saveId": "save-a",
-    "schemaVersion": 14,
+    "schemaVersion": 15,
     "tasks": {
       "active-task": {
         "actorRef": {
@@ -1453,7 +1453,7 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
     "retiredEvents": {},
     "revision": 3,
     "saveId": "save-a",
-    "schemaVersion": 14,
+    "schemaVersion": 15,
     "tasks": {
       "active-task": {
         "actorRef": {
@@ -1709,7 +1709,7 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
     "retiredEvents": {},
     "revision": 1,
     "saveId": "save-a",
-    "schemaVersion": 14,
+    "schemaVersion": 15,
     "tasks": {
       "active-task": {
         "actorRef": {

@@ -204,6 +204,13 @@ test('自动五节点只读预览、取消覆盖、旧链不变、日夜与窄�
   await choose(page, 2); await page.getByRole('navigation', { name: '历史阅读内容' }).getByRole('button', { name: '人物档案', exact: true }).click();
   await expect(page.getByRole('region', { name: '只读历史世界', exact: true })).toContainText(before.state.protagonist.name);
   await page.getByRole('navigation', { name: '历史阅读内容' }).getByRole('button', { name: '正文', exact: true }).click();
+  const historyAction = page.locator('.history-reading > .player-action');
+  const chapter = page.getByRole('combobox', { name: '历史章节', exact: true });
+  await expect(historyAction).toContainText('合成行动2');
+  await chapter.selectOption('0');
+  await expect(historyAction).toHaveCount(0);
+  await chapter.selectOption('1');
+  await expect(historyAction).toBeVisible();
   await page.getByLabel('从此历史节点开始的行动').fill('取消的选择');
   await page.getByRole('button', { name: '发送新行动（先确认覆盖）' }).click();
   await expect(page.getByLabel('覆盖时间线确认')).toContainText('第 3～7 回合');
@@ -219,7 +226,14 @@ test('自动五节点只读预览、取消覆盖、旧链不变、日夜与窄�
   await writeFile(info.outputPath('day-contrast.json'), JSON.stringify(contrast, null, 2));
   await page.screenshot({ path: info.outputPath('preview-day-narrow.png') });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('button', { name: '关闭资料界面' }).click(); await open(page);
+  await page.getByRole('button', { name: '关闭资料界面' }).click();
+  await page.evaluate(async () => {
+    const path = '/src/ui/settings/model.ts', { settingsKey } = await import(path);
+    const settings = JSON.parse(localStorage.getItem(settingsKey)!);
+    localStorage.setItem(settingsKey, JSON.stringify({ ...settings, display: { ...settings.display, showPlayerAction: false } }));
+  });
+  await page.reload(); await open(page); await choose(page, 2);
+  await expect(historyAction).toHaveCount(0);
   expect(await read(page)).toEqual(before); expect(server.calls).toEqual([]);
 });
 

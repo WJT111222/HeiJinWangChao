@@ -247,7 +247,7 @@ it('V12 在用和休眠长期记忆迁入统一层，删除后保留有效总结
   const raw = { ...state, schemaVersion: 12 };
   const original = structuredClone(raw);
   const migrated = migrateSave(raw);
-  expect(migrated.schemaVersion).toBe(14);
+  expect(migrated.schemaVersion).toBe(15);
   expect(raw).toEqual(original);
   const deleted = removeListEntry(migrated, target);
   expect(deleted.npc.core.memories.map(memory => memory.affectedEntityRefs)).toEqual([[{ kind: 'npc', id: 'core' }]]);
