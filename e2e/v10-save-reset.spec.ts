@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from './helpers/test';
 import { openLibrary } from './helpers/home';
 
-// Save document version introduced by #324 (src/domain/state.ts), independently of the IndexedDB version.
-const currentSaveContentVersion = 14;
+// Save document version, independently of the IndexedDB version.
+const currentSaveContentVersion = 15;
 
 for (const version of [6, 7, 8, 9]) test(`V${version}旧档重置：列表拒绝、下载原文保留、旧备份不能覆盖当前存档，五仓库不变`, async ({ page }, info) => {
   let posts = 0;
