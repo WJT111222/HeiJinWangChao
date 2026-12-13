@@ -4,8 +4,9 @@ import { CommandDataError, DataError, IdSchema } from '../../domain/common';
 import { aggregateDomainDiagnostic, isTimeDomainRule } from '../../executors/variableText/aggregateDiagnostics';
 import { DomainCommandSchema } from '../../domain/commands';
 import { manualRetryOnly, AiError, carryGenerationFailureAdvice } from '../ai/errors';
-import { carryFailureDiagnostic, attachFailureDiagnostic } from '../ai/failureDiagnostic';
+import { carryFailureDiagnostic, attachFailureDiagnostic, readFailureDiagnostic } from '../ai/failureDiagnostic';
 import type { VariableStep } from '../ai/errors';
+import { readVariableContextFailure } from '../ai/variableContextDiagnostic';
 
 // 不输出校验器原文、非法值、动态实体ID或供应商响应。路径只保留白名单字段。
 const fields = new Set(['commands', 'type', 'commandId', 'evidence', 'changes', 'worldClock', 'expectedRevision',
@@ -63,6 +64,8 @@ export function variableFailure(error: unknown, step: VariableStep): AiError {
   if (manualRetryOnly.has(base)) manualRetryOnly.add(failure);
   carryGenerationFailureAdvice(base, failure);
   carryFailureDiagnostic(error, failure);
+  const variableContext = failure.details?.variableStep === 'context' ? readVariableContextFailure(error) : undefined;
+  if (variableContext && !readFailureDiagnostic(failure)?.variableContext) attachFailureDiagnostic(failure, { variableContext });
   if (storage) attachPhase(failure);
   return failure;
 }

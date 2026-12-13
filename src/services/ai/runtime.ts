@@ -41,6 +41,7 @@ import { parseStoryEnvelope, parseVariables } from '../validation/aiOutputs';
 import type { AiConfig, AiStage } from './configuration';
 import type { CredentialVault } from './credentials';
 import { requestSnapshot, type RequestSnapshot } from './snapshot';
+import { markVariableContextFailure, withVariableContext } from './variableContextDiagnostic';
 import { AiClient, interruptedTavernText } from './client';
 import { persistAutomaticRelay } from './automaticRelayPreference';
 import type { RequestOptions } from './client';
@@ -96,23 +97,26 @@ export async function runStageRequest(
     return await withStoryPreparation(options.signal, clock, limits, preparation, (signal, prepared) =>
       runStageRequestUnchecked(input, config, vault, { ...storyOptions, storyClock: clock, signal }, client, prepared));
   }
-  catch (error) { throw input.stage === 'variables' ? variableFailure(error, 'context') : error; }
+  catch (error) {
+    if (input.stage !== 'variables') throw error;
+    const failure = error instanceof AiError && error.details?.variableStep ? error
+      : markVariableContextFailure(error, 'runtime.prepare');
+    throw variableFailure(failure, 'context');
+  }
 }
 async function runStageRequestUnchecked(input: ComposeInput & { stage: AiStage }, config: AiConfig,
   vault: CredentialVault, stageOptions: StageRequestOptions, client: AiClient, prepared?: () => void) {
   const { continuation: requestedContinuation, frozenStoryChannel, presetSelection: suppliedSelection, ...options } = stageOptions;
   if (requestedContinuation && input.stage !== 'story') throw new AiError('configuration');
   if (input.orderOverrides && input.orderPreferences) throw new AiError('configuration');
-  const captured = checkedInput({
-    ...input,
-    orderPreferences: input.orderOverrides
-      ? undefined
-      : (input.orderPreferences ?? browserPromptOrder()),
-  }) as ComposeInput & { stage: AiStage };
+  const orderPreferences = withVariableContext(input.stage, 'runtime.preferences', () =>
+    input.orderOverrides ? undefined : (input.orderPreferences ?? browserPromptOrder()));
+  const captured = checkedInput({ ...input, orderPreferences }) as ComposeInput & { stage: AiStage };
   if (captured.stage === 'world' && captured.draft?.variables?.validation === 'validated')
     parseVariables(JSON.stringify(captured.draft.variables.result), captured.state, captured.draft);
   if (frozenStoryChannel && (captured.stage !== 'story' || frozenStoryChannel.stage !== 'story')) throw new AiError('configuration');
-  const snapshot = frozenStoryChannel ?? requestSnapshot(config, captured.stage, vault);
+  const snapshot = frozenStoryChannel ?? withVariableContext(captured.stage, 'runtime.snapshot',
+    () => requestSnapshot(config, captured.stage, vault));
   const nativeAllowed = captured.stage === 'story' && !requestedContinuation && !captured.legacyNotificationRecovery;
   const selected = captured.stage === 'story' && suppliedSelection === undefined
     ? captureAssistantPreferences(nativeAllowed) : suppliedSelection;
