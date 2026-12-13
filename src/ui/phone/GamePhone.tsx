@@ -69,12 +69,14 @@ export function GamePhone({
   moments,
   instance,
   removal,
+  blackbookAutoGenerate,
 }: {
   controls: PrivateChatControls;
   removal: ListRemovalControls;
   moments: Omit<MomentControls, 'selected'>;
   pending: PhoneOperation[];
   instance: string | null;
+  blackbookAutoGenerate: boolean;
   state: GameState;
   view: PlayerView;
   mobile: boolean;
@@ -362,7 +364,7 @@ export function GamePhone({
                 {location.city || location.name} · 游戏时间
               </p>
               {data.unreadMessages.map(notification)}
-              {data.unreadTopics.map(topicNote)}
+              {data.bookRemindersEnabled && data.unreadTopics.map(topicNote)}
               {data.unreadMoments.map(momentNote)}
               {data.unread.map(note)}
               {data.unreadBirthdays.map(birthdayNote)}
@@ -423,6 +425,7 @@ export function GamePhone({
           {page === '小黑书' && (
             <Blackbook
               topics={topics}
+              autoGenerate={blackbookAutoGenerate}
               detail={post}
               select={(key) => {
                 selectPost(key);

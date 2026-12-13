@@ -20,6 +20,7 @@ function cover(id: string) {
 
 export function Blackbook({
   topics,
+  autoGenerate,
   controls,
   detail,
   select,
@@ -27,6 +28,7 @@ export function Blackbook({
   markBookRead,
 }: {
   topics: BookSource[];
+  autoGenerate: boolean;
   controls: PrivateChatControls;
   detail?: string;
   select: (key?: string) => void;
@@ -39,6 +41,7 @@ export function Blackbook({
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState<number[]>([]);
   const [retry, bump] = useState(0);
+  const requestedExpansion = useRef<{ topicKey?: string }>(undefined);
   // The phone keeps the operation alive when the feed is unmounted.
   const refreshing = controls.chat.operation?.target === 'blackbook-refresh';
   const { books, reportBookCacheRead } = controls.chat;
@@ -67,9 +70,11 @@ export function Blackbook({
   const selected = refreshedPost ?? topic;
   const wanted = !detail || topic ? topics : [];
   const signature = JSON.stringify(wanted.map((s) => s.key));
-  const latest = useRef({ controls, wanted, markBookRead });
+  // A request already sent may finish after the preference changes.
+  const manualBookPending = !autoGenerate && controls.chat.operation?.target === 'blackbook';
+  const latest = useRef({ controls, wanted, markBookRead, autoGenerate });
   useLayoutEffect(() => {
-    latest.current = { controls, wanted, markBookRead };
+    latest.current = { controls, wanted, markBookRead, autoGenerate };
   });
   useEffect(() => {
     let active = true;
@@ -84,13 +89,16 @@ export function Blackbook({
       if (!active) return;
       store((old) => ({ ...old, ...cached }));
       markBookRead(Object.keys(cached));
-      const missing = wanted.filter((s) => !cached[s.key]);
+      const request = requestedExpansion.current;
+      requestedExpansion.current = undefined;
+      if (!request && !latest.current.autoGenerate) return;
+      const sources = request?.topicKey ? wanted.filter(s => s.key === request.topicKey) : wanted;
       const current = latest.current.controls;
       const operation = current.chat.operation;
-      if (!missing.length || current.frozen || current.inactive ||
+      if (!sources.some(s => !cached[s.key]) || current.frozen || current.inactive ||
         (current.chat.busy && operation?.target !== 'blackbook')) return;
       setStatus('loading');
-      const result = await controls.chat.book(wanted, () => active);
+      const result = await controls.chat.book(sources, () => active && (Boolean(request) || latest.current.autoGenerate));
       if (!active) return;
       if (!result) throw Error('展开失败');
       store((old) => ({ ...old, ...result }));
@@ -103,12 +111,16 @@ export function Blackbook({
     return () => {
       active = false;
     };
-  }, [signature, retry]);
+  }, [signature, retry, autoGenerate, manualBookPending]);
   const busy = controls.chat.busy || controls.inactive;
   const cards = [...manual, ...topics];
   const record = refreshedPost?.entry ?? (topic && records[topic.key]);
   const refreshError = controls.chat.error?.target === 'blackbook-refresh' ? controls.chat.error.message : undefined;
   const expansionError = controls.chat.error?.target === 'blackbook' ? controls.chat.error.message : undefined;
+  function requestExpansion(topicKey?: string) {
+    requestedExpansion.current = { topicKey };
+    bump(n => n + 1);
+  }
   async function refresh() {
     if (busy || controls.frozen) return;
     setStatus('');
@@ -162,12 +174,12 @@ export function Blackbook({
           <button disabled={busy || controls.frozen} onClick={() => void refresh()}>重试刷新</button>
         </div>
       )}
-      {(status === '展开失败' || expansionError) && (
+      {(autoGenerate || topic) && (status === '展开失败' || expansionError) && (
         <div className="ph-generation-error" role="alert">
           展开失败，请重试。{expansionError}
           <button disabled={busy || controls.frozen} onClick={() => {
             if (!wanted.length) select(undefined);
-            bump((n) => n + 1);
+            requestExpansion(autoGenerate ? undefined : topic?.key);
           }}>重试</button>
         </div>
       )}
@@ -175,6 +187,16 @@ export function Blackbook({
         <p className="ph-generation-error" role="alert">{status}</p>
       )}
       {detail && !selected && <p>当前时间线已无此话题。</p>}
+      {!autoGenerate && topic && !record && !controls.frozen && !status && !expansionError && (
+        <article>
+          <h4>{topic.title}</h4>
+          <p className="ph-post-body">{topic.summary}</p>
+          <div className="ph-book-refresh">
+            <button disabled={busy} onClick={() => requestExpansion(topic.key)}>展开话题</button>
+            <small>会调用一次模型</small>
+          </div>
+        </article>
+      )}
       {selected && record && (
         <article>
           <div className="ph-byline">

@@ -47,6 +47,7 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
   );
   const bookTopics = useMemo(() => bookSources(state, instance).topics, [state, instance]);
   const topics = bookTopics.filter((s) => s.related);
+  const bookRemindersEnabled = preferences?.blackbookNewPostReminders !== false;
   const moments = useMemo(() => {
     if (preferences?.momentsEnabled === false) return [];
     return (state.phone.moments ?? []).flatMap(post => {
@@ -105,12 +106,13 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
     unread,
     topics,
     unreadTopics,
-    newBookPosts: bookTopics.some((topic) => !seen(prefix + bookPrefix + topic.key)),
+    bookRemindersEnabled,
+    newBookPosts: bookRemindersEnabled && bookTopics.some((topic) => !seen(prefix + bookPrefix + topic.key)),
     markBookRead(keys: string[]) {
       const unread = keys.map((key) => bookPrefix + key).filter((key) => !seen(prefix + key));
       if (unread.length) markRead(...unread);
     },
-    unreadCount: unreadMessages.length + unread.length + unreadTopics.length + unreadMoments.length + unreadBirthdays.length,
+    unreadCount: unreadMessages.length + unread.length + (bookRemindersEnabled ? unreadTopics.length : 0) + unreadMoments.length + unreadBirthdays.length,
     loans,
     reminders,
     markRead,

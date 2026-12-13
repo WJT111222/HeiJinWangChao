@@ -5,6 +5,7 @@ import { test, expect } from './helpers/test';
 import { variableReply } from '../src/tests/fixtures/variableReply';
 import { closeWorkflowSheet, openWorkflowDiagnostics, openSettings } from './helpers/gameLayout';
 import { replyToModelProbe } from './helpers/modelProbe';
+import { settingsCategory } from './helpers/aiSettings';
 
 async function seedChat(page: Page, mode: 'day' | 'night', withTopics=false, withSettlement=false, timeoutSeconds=120) {
   await page.goto('/');
@@ -596,6 +597,140 @@ test('小黑书锁屏提醒和通知打开同一话题，返回统一列表接�
   await expect(titles).toHaveText(['先前刷新见闻', '已生成的集市帖子']);
   expect(calls).toBe(1);
 });
+
+for (const autoGenerate of [true, false]) for (const reminders of [true, false]) {
+  test(`小黑书自动生成 ${autoGenerate}、新帖提醒 ${reminders} 独立生效`,
+    !autoGenerate && !reminders ? { tag: '@core' } : {}, async ({ page, context }) => {
+      await seedChat(page, 'day', true);
+      await page.evaluate(async () => {
+        const paths = ['/src/services/storage/saveRepository.ts', '/src/ui/settings/model.ts'];
+        const [{ SaveRepository }, { defaultSettings, settingsKey }] = await Promise.all(paths.map(path => import(path)));
+        const settings = JSON.parse(localStorage.getItem(settingsKey) ?? JSON.stringify(defaultSettings()));
+        settings.phone = { loanReminderDays: 3 };
+        localStorage.setItem(settingsKey, JSON.stringify(settings));
+        const repo = await SaveRepository.open();
+        try {
+          const { state, instance } = await repo.loadGame('phone-fixture');
+          await repo.books.appendRefresh({ saveId: state.saveId, instance }, [{
+            author: '城中人', title: '已有缓存的见闻', subtitle: '先前刷新', body: '见闻仍可阅读。',
+            at: state.worldClock, location: '河边', tags: [], likes: 0, saves: 0, comments: [],
+          }], new AbortController().signal);
+        } finally { repo.close(); }
+      });
+      const requests: string[] = [];
+      const manualRetry = !autoGenerate && reminders;
+      await context.route('https://phone-fixture.invalid/**', async route => {
+        if (await replyToModelProbe(route)) return;
+        const { topics, worldClock } = JSON.parse(route.request().postDataJSON().messages.at(-1).content);
+        const expanding = topics[0]?.index !== undefined;
+        requests.push(expanding ? '展开' : '刷新');
+        const post = {
+          title: expanding ? '江畔市集帖子' : '手动刷新的新帖', subtitle: '沿河见闻', author: '沿岸人',
+          body: '江边仍有摊位。', at: worldClock, location: '河边', tags: [], likes: 0, saves: 0, comments: [],
+        };
+        if (expanding) expect(topics.map((topic: { title: string }) => topic.title)).toEqual(['江畔市集']);
+        if (expanding && manualRetry && requests.length === 1)
+          return route.fulfill({ json: bookReply('[]') });
+        await route.fulfill({ json: bookReply(JSON.stringify(expanding ? [{ index: 0, post }] : [post])) });
+      });
+      const gameUrl = '/#game/phone-fixture';
+      await page.goto(gameUrl);
+      await page.reload();
+      const before = await readChat(page);
+      const observer = !autoGenerate && !reminders ? await context.newPage() : undefined;
+      const entry = (tab: Page) => tab.locator('[data-phone-entry]:visible');
+      if (observer) {
+        await observer.goto(gameUrl);
+        await expect(entry(observer).locator('.ph-badge')).toHaveText('2');
+        await page.bringToFront();
+      }
+      const phoneSettings = async (tab: Page) => {
+        await openSettings(tab);
+        await settingsCategory(tab, '手机');
+        return tab.getByRole('dialog', { name: '设置', exact: true });
+      };
+      const autoOption = (tab: Page) => tab.getByRole('checkbox', { name: '小黑书自动生成', exact: true });
+      const reminderOption = (tab: Page) => tab.getByRole('checkbox', { name: '小黑书新帖提醒', exact: true });
+      const settings = await phoneSettings(page);
+      await expect(autoOption(page)).toBeChecked();
+      await expect(reminderOption(page)).toBeChecked();
+      if (!autoGenerate) await autoOption(page).uncheck();
+      if (!reminders) await reminderOption(page).uncheck();
+      if (!autoGenerate || !reminders) {
+        await settings.getByRole('button', { name: '保存本地设置' }).click();
+        await expect(settings.getByText(/本地偏好已保存/)).toBeVisible();
+      }
+      await settings.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+      if (observer) {
+        await expect(entry(observer).locator('.ph-badge')).toHaveText('1');
+        const otherSettings = await phoneSettings(observer);
+        await expect(autoOption(observer)).not.toBeChecked();
+        await expect(reminderOption(observer)).not.toBeChecked();
+        await otherSettings.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+        await observer.close();
+        await page.bringToFront();
+      }
+
+      const phone = page.getByRole('dialog', { name: '林舟的手机 · 游戏内' });
+      const button = (name: string) => phone.getByRole('button', { name, exact: true });
+      const tile = button('小黑书');
+      const note = phone.getByRole('button', { name: /小黑书 · 与你有关/ });
+      const generated = phone.getByRole('button', { name: /江畔市集帖子/ });
+      const cards = phone.locator('.ph-cards button .ph-cover');
+      await expect(entry(page).locator('.ph-badge')).toHaveText(reminders ? '2' : '1');
+      await entry(page).click();
+      await expect(phone.getByRole('button', { name: /住房贷款/ })).toBeVisible();
+      await expect(note).toHaveCount(reminders ? 1 : 0);
+      await button('点按进入').click();
+      await expect(phone.locator('.ph-book-new')).toHaveCount(reminders ? 1 : 0);
+      expect(requests).toEqual([]);
+      await tile.click();
+      await expect(phone.getByRole('button', { name: /已有缓存的见闻/ })).toBeVisible();
+      if (!autoGenerate) {
+        await expect(cards).toHaveText(['已有缓存的见闻', '江畔市集']);
+        await phone.getByRole('button', { name: /江畔市集/ }).click();
+        await expect(button('展开话题')).toBeEnabled();
+        await button('返回上一页').click();
+        await button('返回手机主屏').click();
+        await phone.getByRole('button', { name: /^通知/ }).click();
+        await note.click();
+        await expect(button('展开话题')).toBeEnabled();
+        expect(requests).toEqual([]);
+        await button('展开话题').click();
+        if (manualRetry) {
+          await expect(phone.getByRole('alert')).toContainText('展开失败');
+          expect(requests).toEqual(['展开']);
+          await button('重试').click();
+        }
+      } else {
+        await generated.click();
+      }
+      await expect(phone.getByRole('heading', { name: '江畔市集帖子', exact: true })).toBeVisible();
+      const expansions = manualRetry ? ['展开', '展开'] : ['展开'];
+      expect(requests).toEqual(expansions);
+      await button('赞 0').click();
+      await expect(button('赞 1')).toHaveAttribute('aria-pressed', 'true');
+      await button('返回上一页').click();
+      await button('刷新小黑书').click();
+      await expect(cards).toHaveText(['手动刷新的新帖', '已有缓存的见闻', '江畔市集帖子']);
+      await page.reload();
+      await entry(page).click();
+      await button('点按进入').click();
+      await expect(phone.locator('.ph-book-new')).toHaveCount(0);
+      await tile.click();
+      await expect(cards).toHaveText(['手动刷新的新帖', '已有缓存的见闻', '江畔市集帖子']);
+      await generated.click();
+      await expect(button('赞 1')).toHaveAttribute('aria-pressed', 'true');
+      expect(requests).toEqual([...expansions, '刷新']);
+      expect(await readChat(page)).toEqual(before);
+      await button('返回游戏').click();
+      await phoneSettings(page);
+      if (autoGenerate) await expect(autoOption(page)).toBeChecked();
+      else await expect(autoOption(page)).not.toBeChecked();
+      if (reminders) await expect(reminderOption(page)).toBeChecked();
+      else await expect(reminderOption(page)).not.toBeChecked();
+    });
+}
 
 test('小黑书手动刷新只发送一条请求，失败保留帖子，重试后更新本机缓存', { tag: '@core' }, async ({ page, context }) => {
   await seedChat(page, 'day');
