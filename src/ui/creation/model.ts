@@ -16,7 +16,6 @@ import { SaveRepository } from '../../services/storage/saveRepository';
 import type { Settings } from '../settings/model';
 import { STORY_DIFFICULTY_IDS } from '../settings/storyDifficulty';
 import professions from './professions.json';
-import { loadCompanionProfile } from '../../services/local/companionProfile';
 import { cityIntroTooLong, officialCityForCode, officialCityIds, openingCities, openingCityIntroLimit } from '../../domain/openingCity';
 import type { OfficialCityId } from '../../domain/openingCity';
 import { cnCityRegion, customCityIdPattern, findCnCity } from '../../domain/cities/catalog';
@@ -364,7 +363,7 @@ export function buildCreationState(form: Creation, settings: Settings) {
       china: { id: 'china', name: '中国' },
       [city.id]: { id: city.id, name: city.name, parentId: 'china' },
     },
-    ...(form.companions ? { companions } : { companion: companions[0] }),
+    companions,
   });
   const config = form.systemConfig;
   if (config) {
@@ -395,7 +394,6 @@ export async function createProfileSave(
   repository: SaveRepository,
   form: Creation,
   settings: Settings,
-  profileStorage?: Pick<Storage, 'getItem' | 'setItem'>,
 ) {
   const expected = buildCreationState(form, settings);
   let state;
@@ -405,15 +403,16 @@ export async function createProfileSave(
     // 同一创角草稿重试只补齐开局草稿，不重复建档，也不覆盖已存在的状态。
     if (!(error instanceof DataError) || error.code !== 'DUPLICATE_SAVE') throw error;
     state = await repository.load(form.saveId);
+    // 旧版可能已建档但还未写入开局草稿。重试时沿用原存档。
+    const comparable = { ...expected };
+    if (!state.initialCompanionProfiles) delete comparable.initialCompanionProfiles;
     requireData(
       fingerprint({ ...state, createdAt: '', updatedAt: '' }) ===
-        fingerprint({ ...expected, createdAt: '', updatedAt: '' }),
+        fingerprint({ ...comparable, createdAt: '', updatedAt: '' }),
       'CREATION_CONFLICT',
       '存档已存在且资料不同，请从首页读取',
     );
   }
-  // UI 创角档案写入失败时保留表单，重试沿用同一正式存档。
-  if (profileStorage) loadCompanionProfile(profileStorage, state);
   const existing = await repository.loadDraft(form.saveId);
   if (!existing)
     await repository.saveDraft(

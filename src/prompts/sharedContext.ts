@@ -12,6 +12,9 @@ import { talentContext } from './talentContext';
 import { openingCityContext } from '../domain/openingCity';
 import { factionContext } from './factionContext';
 
+// Model-facing snapshot revision is independent of the IndexedDB and backup formats.
+const modelSnapshotVersion = 15;
+
 /** 普通笔记只供当轮 Variables。旧草稿保留原有结构化上下文。 */
 export function storyForSubsequentStages(story: GameState['journal'][number]['story']) {
   const { variableGuideRaw, variableGuideRawTruncated, variableGuideReferences, ...facts } = story;
@@ -79,7 +82,7 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
     ...(talent ? { PROTAGONIST_TALENT: talent } : {}),
     ...(faction ? { PROTAGONIST_FACTION: faction } : {}),
     ...(householdPolicy ? { HAREM_WORLD_POLICY: householdPolicy } : {}),
-    SAVE_STATE: { ...snapshot, ...cityArchive,
+    SAVE_STATE: { ...snapshot, schemaVersion: modelSnapshotVersion, ...cityArchive,
       ...(!state.initialCompanionId && initialCompanionProfiles ? { initialCompanionIds: initialCompanionIds(state) } : {}), ...(harem ? {harem:householdContext(harem,state.npc,cues.stage!=='story',query)} : {}), npc:people.npc, memories:{ immediateWindowSize: memories.immediateWindowSize, short: memories.short, medium: memories.medium,
       long: memories.long, npcSummaries: people.npcSummaries }, worldClock: state.openingTimePending ? null : state.worldClock },
     MEMORY_CONTEXT: {

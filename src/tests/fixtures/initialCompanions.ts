@@ -16,3 +16,9 @@ export function initialCompanionCreation(count: number) {
     person: { name: '林舟', age: '31', gender: '女性', appearance: '', personality: '' },
     customProfession: '馆员', companions: authoredCompanions.slice(0, count) };
 }
+
+export function legacySingleCompanionCreation() {
+  const { companions, ...form } = initialCompanionCreation(1);
+  const { fields, brief } = companions[0];
+  return { ...form, hasCompanion: true, companion: fields, companionBrief: brief };
+}

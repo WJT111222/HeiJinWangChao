@@ -42,7 +42,7 @@ export const StorySchema = z.strictObject({
   })).min(1).max(storyGuideReferenceLimit).optional(),
   actionOptions: z.array(TextSchema).optional(),
 });
-export const currentSaveVersion = 15;
+export const currentSaveVersion = 16;
 const legacyBirthdayEntry = z.strictObject({ birthDate: BirthDateSchema, recordedAge: CountSchema.optional() });
 export const SaveShape = {
   playMode: PlayModeSchema.optional(), system: SystemStateSchema.optional(),
@@ -355,7 +355,7 @@ export function createGameState(input: {
     createdAt: now, updatedAt: now, revision: 0, turnNumber: 0,
     weatherText: '', environmentText: '', protagonist: input.protagonist,
     initialCompanionId: companions.length === 1 ? companions[0].id : undefined,
-    ...(input.companions?.length ? { initialCompanionProfiles: Object.fromEntries(
+    ...(companions.length ? { initialCompanionProfiles: Object.fromEntries(
       companions.map(npc => [npc.id, captureCompanionProfile(input.saveId, npc)]),
     ) } : {}),
     contactNpcIds: companions.map(npc => npc.id),

@@ -70,8 +70,10 @@ import type { LocalSnapshot } from './snapshotComparison';
 // V11 closes V10 writers before private-chat drafts and undo snapshots are saved.
 // V12 separates local literary notes by save.
 // V13 isolates older writers before group operations enter drafts and undo snapshots.
-// V14 adds optional workflow diagnostics; canonical saves remain V14.
-export const saveDatabaseVersion = 14;
+// V14 adds optional workflow diagnostics.
+// V15 closes older writers before any V16 saves can enter the same database.
+// This boundary needs no new store or record rewrite.
+export const saveDatabaseVersion = 15;
 const workflowTimelineStores = [...timelineStores, workflowInspectionStore];
 
 declare const confirmationBrand: unique symbol;

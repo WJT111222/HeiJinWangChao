@@ -16,7 +16,8 @@ import { GameStateSchema } from '../domain/state';
 import { SpecialNpcSchema } from '../domain/npc/schema';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { uiFixture } from './fixtures/ui';
-import { companionProfileKey, loadCompanionProfile } from '../services/local/companionProfile';
+import { migrateSave } from '../services/storage/migrations';
+import { companionProfileKey, companionProfiles, loadCompanionProfile } from '../services/local/companionProfile';
 
 function filled() {
   return {
@@ -229,8 +230,10 @@ describe('玩家可见资料投影', () => {
     const storage = storageFixture();
     const repo = await SaveRepository.open('companion-profile', new IDBFactory());
     try {
-      const state = await createProfileSave(repo, withCompanion(), defaultSettings(), storage);
-      const initial = loadCompanionProfile(storage, state)!;
+      const state = await createProfileSave(repo, withCompanion(), defaultSettings());
+      const initial = companionProfiles(state)[0];
+      expect(loadCompanionProfile(storage, state)).toBeUndefined();
+      expect(storage.getItem(companionProfileKey(state.saveId))).toBeNull();
       expect(initial).toBeDefined();
       const later = structuredClone(state);
       // 本用例手工建立已提交历史夹具；时间也须从待定转为已确定。
@@ -257,9 +260,8 @@ describe('玩家可见资料投影', () => {
         background: '后续私有背景不可见',
         affinity: 99,
       });
-      const restored = loadCompanionProfile(storage, later)!;
-      expect(restored).toEqual(initial);
-      const visible = playerView(later, restored);
+      expect(companionProfiles(later)).toEqual([initial]);
+      const visible = playerView(later);
       expect(visible.npc[0]).toMatchObject({
         identity: '后续私有身份不可见',
         relationshipText: '后续私有关系不可见',
@@ -280,7 +282,9 @@ describe('玩家可见资料投影', () => {
     }
   });
   it('旧存档仅在未提交的创角状态回填档案；缺失来源、串档及损坏数据保守隐藏', () => {
-    const state = buildCreationState(withCompanion(), defaultSettings());
+    const { initialCompanionProfiles, ...created } = buildCreationState(withCompanion(), defaultSettings());
+    expect(initialCompanionProfiles).toBeDefined();
+    const state = migrateSave({ ...created, schemaVersion: 15 });
     const storage = storageFixture();
     const profile = loadCompanionProfile(storage, state)!;
     const later = { ...state, turnNumber: 2, revision: 2 };
@@ -296,24 +300,21 @@ describe('玩家可见资料投影', () => {
     expect(() => loadCompanionProfile(storage, later)).toThrow();
     expect(storage.getItem(companionProfileKey(state.saveId))).toBe('{invalid');
   });
-  it('创角公开档案写入失败可重试，不重复建档或改写正式状态', async () => {
-    const repo = await SaveRepository.open('companion-profile-failure', new IDBFactory());
+  it('旧创角已写入正式存档但尚无草稿时，可补开局草稿并保留原档', async () => {
+    const repo = await SaveRepository.open('companion-profile-retry', new IDBFactory());
     const form = withCompanion();
-    const storage = storageFixture();
-    const failure = vi.spyOn(storage, 'setItem').mockImplementationOnce(() => {
-      throw new Error('档案写入失败');
-    });
+    const { initialCompanionProfiles, ...legacy } = buildCreationState(form, defaultSettings());
+    expect(initialCompanionProfiles).toBeDefined();
     try {
-      await expect(createProfileSave(repo, form, defaultSettings(), storage)).rejects.toThrow(
-        '档案写入失败',
-      );
-      const before = await repo.load(form.saveId);
-      await createProfileSave(repo, form, defaultSettings(), storage);
+      const saved = await repo.create(migrateSave({ ...legacy, schemaVersion: 15 }));
+      expect(await repo.loadDraft(form.saveId)).toBeUndefined();
+      const resumed = await createProfileSave(repo, form, defaultSettings());
+      expect(resumed).toEqual(saved);
       expect(await repo.list()).toHaveLength(1);
-      expect(await repo.load(form.saveId)).toEqual(before);
-      expect(loadCompanionProfile(storage, before)?.profile.background).toBe('旧同事');
+      expect(await repo.load(form.saveId)).toEqual(saved);
+      expect(await repo.loadDraft(form.saveId)).toMatchObject({ turnKind: 'opening' });
+      expect(resumed.initialCompanionProfiles).toBeUndefined();
     } finally {
-      failure.mockRestore();
       repo.close();
     }
   });

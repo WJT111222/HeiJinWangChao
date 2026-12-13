@@ -380,6 +380,7 @@ describe('真实资源加载与消息组装', () => {
       relationship: '多年朋友',
     };
     const state = buildCreationState(form, defaultSettings());
+    delete state.initialCompanionProfiles; // The original V15 local-archive path.
     const archive = initialCompanionProfile(state)!;
     // 已提交历史夹具，非未确认的新开局。
     delete state.openingTimePending;

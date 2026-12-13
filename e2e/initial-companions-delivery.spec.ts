@@ -7,8 +7,9 @@ const deliveries = [
   'huluhulu-120', 'meowssiah', 'meowssiah-219', 'creation-corridor-086',
 ] as const;
 
-for (const preset of deliveries) {
-  test(`${preset ?? '默认原生正文'}实际出站包含各自绑定的初始同伴`, async ({ page }) => {
+const cases = deliveries.flatMap(preset => [0, 1, 3].map(count => ({ preset, count })));
+for (const { preset, count } of cases) {
+  test(`${preset ?? '默认原生正文'}实际出站保留${count}名初始同伴的请求结构`, async ({ page }) => {
     const requests: string[] = [];
     const upstream = createServer(async (request, response) => {
       response.setHeader('Access-Control-Allow-Origin', 'http://127.0.0.1:5174');
@@ -32,8 +33,8 @@ for (const preset of deliveries) {
         savePresetSettings(settings);
       }, preset);
       await page.reload();
-      const { expected, failure } = await page.evaluate(async port => {
-        const [{ startAssistant }, { initialCompanionCreation }, { buildCreationState }, { defaultSettings },
+      const { expected, failure } = await page.evaluate(async ({ port, count }) => {
+        const [{ startAssistant }, { initialCompanionCreation, legacySingleCompanionCreation }, { buildCreationState }, { defaultSettings },
           { createTurnDraft }, { companionProfiles }, { requestFixtureStage }, { defaultAiConfig, newChannel }, { CredentialVault }] =
           await Promise.all([
             '/src/presets/tavern/hostState.ts', '/src/tests/fixtures/initialCompanions.ts', '/src/ui/creation/model.ts',
@@ -47,17 +48,18 @@ for (const preset of deliveries) {
         config.routes.story = { channelId: channel.id, modelId: 'companion-browser-mock' };
         const vault = new CredentialVault(sessionStorage, localStorage);
         vault.set(channel.id, 'synthetic-companion-key');
-        const state = buildCreationState(initialCompanionCreation(3), settings);
+        const form = count === 1 ? legacySingleCompanionCreation() : initialCompanionCreation(count);
+        const state = buildCreationState(form, settings);
         const userInput = '从档案馆开始，本幕独自查阅旧报。';
         const draft = createTurnDraft(state.saveId, state.revision, 'opening', 'opening', userInput);
-        const expected = JSON.stringify(companionProfiles(state));
+        const expected = companionProfiles(state);
         try {
           await requestFixtureStage({ stage: 'story', mode: 'opening', state, settings, draft, userInput }, config, vault, { stream: false });
           return { expected };
         } catch (error) {
           return { expected, failure: String(error) };
         }
-      }, (upstream.address() as AddressInfo).port);
+      }, { port: (upstream.address() as AddressInfo).port, count });
       expect(requests, failure).toHaveLength(1);
       const { model, messages, tools } = JSON.parse(requests[0]) as {
         model: string; messages: { content: string }[];
@@ -67,9 +69,16 @@ for (const preset of deliveries) {
       const reference = tools?.find(tool => tool.function.name === 'wave_context_reference')?.function.description;
       const records = reference ? JSON.parse(reference.slice(reference.lastIndexOf('\n') + 1)) as typeof messages : [];
       const wire = [...messages, ...records].map(message => message.content).join('\n');
-      const profiles = '"companions":' + expected;
-      expect(wire).toContain(preset === 'meowssiah-219' ? JSON.stringify(profiles).slice(1, -1) : profiles);
-      expect(wire).toContain('根据玩家设定与剧情安排各自是否在本幕出场');
+      const encoding = (json: string) => preset === 'meowssiah-219' ? JSON.stringify(json).slice(1, -1) : json;
+      expect(wire).toContain(encoding('"schemaVersion":15'));
+      if (count > 1) {
+        expect(wire).toContain(encoding('"companions":' + JSON.stringify(expected)));
+        expect(wire).toContain('根据玩家设定与剧情安排各自是否在本幕出场');
+      } else {
+        expect(wire).not.toContain(encoding('"companions":'));
+        if (count === 1) expect(wire).toContain(encoding('"companion":' + JSON.stringify(expected[0])));
+        else expect(wire).not.toContain(encoding('"companion":'));
+      }
       expect(wire).not.toContain('initialCompanionProfiles');
     } finally {
       upstream.closeAllConnections();

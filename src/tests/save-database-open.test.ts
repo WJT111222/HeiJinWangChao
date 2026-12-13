@@ -74,6 +74,7 @@ describe('save database open guidance', () => {
   it.each([
     [new DOMException('Access denied', 'SecurityError'), '无痕或隐私浏览'],
     [new Error('IndexedDB is unavailable in private browsing mode'), '无痕或隐私浏览'],
+    [new DOMException('A newer database exists', 'VersionError'), '请刷新并使用新版游戏，原存档未修改'],
     [new DOMException('No free space', 'QuotaExceededError'), '存储空间不足'],
     [new DOMException('Internal DB error', 'UnknownError'), '请关闭浏览器后重新打开'],
     [new Error('Connection to Indexed Database server lost.'), '请关闭浏览器后重新打开'],

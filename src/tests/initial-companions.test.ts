@@ -11,7 +11,7 @@ import { AiClient } from '../services/ai/client';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
 import { runStageRequest } from '../services/ai/runtime';
-import { companionProfiles } from '../services/local/companionProfile';
+import { companionProfileKey, companionProfiles, loadCompanionProfile } from '../services/local/companionProfile';
 import { parseBackup, serializeBackup } from '../services/storage/backup';
 import { SaveRepository } from '../services/storage/saveRepository';
 import {
@@ -21,7 +21,7 @@ import { applyOpeningPack, openingSettings, OpeningPackSchema } from '../ui/crea
 import { creationCompletionInput } from '../ui/creation/useCreationCompletion';
 import { playerView } from '../ui/panels/playerView';
 import { defaultSettings } from '../ui/settings/model';
-import { authoredCompanions as authored, initialCompanionCreation as formFor } from './fixtures/initialCompanions';
+import { authoredCompanions as authored, initialCompanionCreation as formFor, legacySingleCompanionCreation } from './fixtures/initialCompanions';
 import { isOracleId } from '../presets/meowssiah/versions';
 import { recoveryNarrative, recoverySummary } from './fixtures/storyRecovery';
 
@@ -79,9 +79,28 @@ it.each([0, 1, 2, 3])('创角 %i 人经过草稿、开局包、正式建档、�
     for (const id of ids) later.npc[id].background = '当前内部记述';
     await repository.importBackup({ state: later }, (await repository.compareBackup({ state: later })).confirmation, { overwrite: true });
     const node = await repository.history.create(later.saveId, '开局历史');
+    const basis = await repository.loadVariableSnapshot(later.saveId);
+    const edit = structuredClone(basis.state);
+    edit.protagonist.healthText = '已编辑状态';
+    for (const id of ids) {
+      await expect(repository.removeListEntry(basis, { kind: 'npc', id })).rejects.toMatchObject({ code: 'NPC_REMOVAL' });
+      await expect(repository.removeListEntry(basis, { kind: 'contact', id })).rejects.toMatchObject({ code: 'IMPORTANT_CONTACT' });
+    }
+    if (ids.length) {
+      const tampered = structuredClone(basis.state);
+      tampered.initialCompanionProfiles![ids[0]].name = '与别人的姓名互换';
+      await expect(repository.savePlayerVariables(basis, tampered)).rejects.toThrow('只读或由专用事务维护的字段');
+      delete edit.npc[ids[0]];
+    }
+    const edited = await repository.savePlayerVariables(basis, edit);
+    expect(edited.state.protagonist.healthText).toBe('已编辑状态');
+    expect(Object.keys(edited.state.npc)).toEqual(ids.slice(1));
+    expect(edited.state.contactNpcIds).toEqual(ids.slice(1));
+    expect(companionProfiles(edited.state)).toEqual(companionProfiles(original).slice(1));
     const historical = await repository.history.preview(later.saveId, { kind: 'manual', id: node.id });
-    expect(companionProfiles(historical.state)).toEqual(companionProfiles(original));
-    expect(playerView(historical.state).npc.map(person => person.authoredProfile?.profile.background))
+    const recovered = await repository.history.restore(historical.confirmation, '从节点继续', true, true);
+    expect(companionProfiles(recovered.state)).toEqual(companionProfiles(original));
+    expect(playerView(recovered.state).npc.map(person => person.authoredProfile?.profile.background))
       .toEqual(authored.slice(0, count).map(row => row.fields.background));
   } finally {
     repository.close();
@@ -89,18 +108,41 @@ it.each([0, 1, 2, 3])('创角 %i 人经过草稿、开局包、正式建档、�
   }
 });
 
-it('旧单人草稿及开局包继续使用原身份，无须重写存档', () => {
-  const { companions, ...base } = formFor(1);
-  const { fields, brief } = companions[0];
-  const legacy = { ...base, hasCompanion: true, companion: fields, companionBrief: brief };
+it.each(['旧单人草稿', '旧单人开局包', '新版多同伴开局包'])('%s 直接建档，换一份数据库仍可恢复原始创角资料', async source => {
+  const legacy = legacySingleCompanionCreation();
+  const { companion: fields, companionBrief: brief } = legacy;
   const restored = CreationDraftSchema.parse({ ...legacy, version: 1, step: 4 });
   expect(restored.step).toBe(creationStep.companion);
   expect(creationCompanions(restored)).toEqual([{ id: 'companion', fields, brief }]);
-  const pack = OpeningPackSchema.parse({ version: 1, id: crypto.randomUUID(), name: '旧开局包', settings: openingSettings(legacy) });
-  const state = buildCreationState(applyOpeningPack(pack), defaultSettings());
-  expect(state.initialCompanionId).toBe('companion');
-  expect(state.initialCompanionProfiles).toBeUndefined();
-  expect(companionProfiles(state)[0]).toMatchObject({ npcId: 'companion', name: fields.name, profile: { background: fields.background } });
+  const input = source === '新版多同伴开局包' ? formFor(3) : legacy;
+  const pack = OpeningPackSchema.parse({ version: 1, id: crypto.randomUUID(), name: source, settings: openingSettings(input) });
+  const form = source === '旧单人草稿' ? restored : applyOpeningPack(pack);
+  const settings = defaultSettings();
+  const repository = await SaveRepository.open('legacy-companion-input', new IDBFactory());
+  const fresh = await SaveRepository.open('legacy-companion-import', new IDBFactory());
+  try {
+    const state = await createProfileSave(repository, form, settings);
+    expect(state.schemaVersion).toBe(16);
+    const [entry] = (await parseBackup(await serializeBackup(await repository.exportBackup([state.saveId]), 'test'))).entries;
+    if (!entry.ok) throw new Error(entry.code);
+    await fresh.importBackup(entry, (await fresh.compareBackup(entry)).confirmation);
+    const loaded = await fresh.load(state.saveId);
+    const cards = creationCompanions(form);
+    const storage = memoryStorage();
+    expect(loadCompanionProfile(storage, loaded)).toBeUndefined();
+    expect(storage.getItem(companionProfileKey(state.saveId))).toBeNull();
+    expect(companionProfiles(loaded)).toEqual(cards.map(({ id, fields: card }) => ({
+      version: 1, saveId: state.saveId, npcId: id, identityKey: loaded.npc[id].identityKey,
+      name: card.name, identity: card.identity, relationshipText: card.relationship,
+      profile: { age: Number(card.age), appearance: card.appearance, temperament: card.personality,
+        skills: card.skills.split('\n'), background: card.background },
+    })));
+    expect(loaded.npc.companion.identityKey).toBe(state.saveId + ':initial-companion');
+    if (cards.length === 1) expect(loaded.initialCompanionId).toBe('companion');
+  } finally {
+    repository.close();
+    fresh.close();
+  }
 });
 
 const deliveries: [string, AssistantSelection][] = [

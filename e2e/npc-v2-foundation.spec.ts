@@ -26,7 +26,7 @@ test('NPC新字段与休眠档案真实持久化、刷新及原子撤回；零�
   });
   await page.goto('/#game/save-a'); await page.reload(); await expect(page.locator('.game-layout')).toBeVisible();
   const before = await stored(page);
-  expect(before.state.schemaVersion).toBe(15); expect(before.undo.available).toBe(1);
+  expect(before.state.schemaVersion).toBe(16); expect(before.undo.available).toBe(1);
   expect(before.state.npc.person.usualLocations[0]).toMatchObject({ locationId: 'home', knownToProtagonist: false });
   expect(before.state.npc.special.kind).toBe('ordinary'); expect(before.state.dormantNpcProfiles.special.profile).toHaveProperty('privateProfile');
   await page.getByRole('button', { name: '撤回（1）', exact: true }).click();
@@ -73,11 +73,11 @@ test('V6旧档不可读且原样保留；V11档上旧RetireNpc拒绝，刷新不
   });
   expect(legacyChecked.status).toBe('unreadable');
   expect(legacyChecked.loadCode).toBe('UNSUPPORTED_VERSION');
-  expect(legacyChecked.loadError).toBe('当前版本仅支持 V10 至 V15 存档，原始数据已保留');
+  expect(legacyChecked.loadError).toBe('当前版本仅支持 V10 至 V16 存档，原始数据已保留');
   expect(legacyChecked.kept).toStrictEqual([{ key: 'save-a', value: legacyChecked.raw }]);
   await page.goto('/#game/save-a'); await page.reload(); await expect(page.locator('.game-layout')).toBeVisible();
   const current = await stored(page);
-  expect(current.state.schemaVersion).toBe(15);
+  expect(current.state.schemaVersion).toBe(16);
   expect(current.state.initialCompanionId).toBe('npc-a'); expect(current.state.contactNpcIds).toEqual(['npc-a']);
   const failed = await page.evaluate(async () => {
     const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open();
