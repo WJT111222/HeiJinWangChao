@@ -11,6 +11,7 @@ import type { RecallCues } from '../domain/memories/recall';
 import { talentContext } from './talentContext';
 import { openingCityContext } from '../domain/openingCity';
 import { factionContext } from './factionContext';
+import { withVariableContext } from '../services/ai/variableContextDiagnostic';
 
 // Model-facing snapshot revision is independent of the IndexedDB and backup formats.
 const modelSnapshotVersion = 15;
@@ -52,7 +53,7 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
       return [id, { ...event, detail }];
     }));
   }
-  const memory = recallJournal(state, windowSize, cues, recall);
+  const memory = withVariableContext(cues.stage, 'shared.recall', () => recallJournal(state, windowSize, cues, recall));
   const recent = journal.slice(-windowSize);
   const sources=new Set([...recent.map(t=>t.turnId),...memory.recalledTurns.map(t=>t.turnId)]);
   // 已结束的档案保留可寻址索引。当前、近期与明确引用的档案保留全文。
@@ -71,7 +72,7 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
         : { id:entry.id, title:entry.title, actorRefs:entry.actorRefs, relatedEntryIds:entry.relatedEntryIds }),
     };
   })() : undefined;
-  const people=npcContext(state,cues,sources);
+  const people = withVariableContext(cues.stage, 'shared.npc', () => npcContext(state, cues, sources));
   const talent = talentContext(state.protagonist.talentId, cues.stage), openingCity = openingCityContext(state);
   const faction = factionContext(state, cues.stage);
   const householdPolicy = harem && cues.stage === 'world' && Object.values(harem.members).some(m => currentStanding(m) !== null) ? HAREM_WORLD_POLICY : undefined;

@@ -21,7 +21,10 @@ export function npcContext(state: GameState, cues: RecallCues, sourceTurns: Read
   const referenced=[person.id,person.name,...person.aliases].some(name=>query.includes(name));
   const duty=Object.values(state.organizations).some(org=>org.keyNpcIds.includes(person.id));
   const expanded=person.onScene||person.kind==='special'||referenced||taskIds.length>0||eventIds.length>0||duty;
-  const allRaw=rawNpcMemories(person),allSummaries=state.memories.npcSummaries[person.id]??[];
+  const allRaw=rawNpcMemories(person), byNpc=state.memories.npcSummaries;
+  // A valid NPC ID can also name an inherited property on the summary table.
+  const hasSummaries=Object.hasOwn(byNpc,person.id);
+  const allSummaries=hasSummaries?byNpc[person.id]:[];
   const fullMemory=expanded||allRaw.length<=npcMemoryPolicy.contextRawLimit;
   const covered=new Set(fullMemory?[]:allSummaries.filter(s=>validNpcSummary(state,person.id,s)).flatMap(s=>s.npcProvenance!.sourceMemoryIds));
   const recent=new Set(fullMemory?[]:[...allRaw].map((memory,index)=>({memory,index})).sort((a,b)=>Date.parse(b.memory.createdAtGameTime)-Date.parse(a.memory.createdAtGameTime)||b.index-a.index).slice(0,npcMemoryPolicy.contextRawLimit).map(({memory})=>memory.id));
@@ -31,7 +34,7 @@ export function npcContext(state: GameState, cues: RecallCues, sourceTurns: Read
   const active:Record<string,unknown>={...full};
   const {appearance,temperament,background,...compact}=active;
   projected[person.id]={...(expanded?active:compact),memories:selected};
-  if(Object.hasOwn(state.memories.npcSummaries,person.id))summaries[person.id]=allSummaries;
+  if(hasSummaries)summaries[person.id]=allSummaries;
   selection[person.id]={tier,expanded,referenced,organizationDuty:duty,taskIds,eventIds,rawCount:allRaw.length,selectedRawCount:selected.length,
    summaryCount:allSummaries.length,omittedCoveredRawCount:allRaw.length-selected.length,
    ...(expanded?{}:{omittedFields:[...(['appearance','temperament','background'] as const)].filter(k=>person[k]!==undefined)})};
