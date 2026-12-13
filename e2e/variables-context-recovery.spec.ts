@@ -53,6 +53,8 @@ test('旧存档的 Variables 上下文失败安全上报，刷新后恢复同一
     settings.runtime.useEntityStage = false;
     settings.runtime.useWorldStage = false;
     settings.runtime.failureAutoRetry = true;
+    for (const summary of Object.values(settings.memory.summaries) as { automatic: boolean }[])
+      summary.automatic = false;
     localStorage.setItem(settingsKey, JSON.stringify(settings));
     const config = defaultAiConfig();
     const channel = { ...newChannel(), baseUrl: 'https://context-browser.mock.invalid/v1', defaultModel: 'context-mock' };
