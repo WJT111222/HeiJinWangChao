@@ -4,16 +4,34 @@
 
 ## 未发布
 
-- 文学预设遇到工具结束标记但模型实际返回完整正文时，仍可继续本回合。 [#392](https://github.com/WJT111222/HeiJinWangChao/pull/392)
-- 未完成的普通回合可单独舍弃，原行动回填后可修改重发，已结算的剧情与待处理的手机操作会保留。 [#393](https://github.com/WJT111222/HeiJinWangChao/pull/393)
-- 提高电脑端正文里 NPC 名字、台词和左侧竖线的对比度。 [#394](https://github.com/WJT111222/HeiJinWangChao/pull/394)
+## 1.4.1
 
-- 世界事件的抉择会在下一回合按原渠道出现。事件等待主角回应；连续三个已结算回合未回应后，世界会按事件本身的因果继续发展。
+**自由管理与沉浸体验**
 
-- 主角姓名、性别和背景、NPC 基础背景、物品名称及车辆型号可随剧情变化或更正。
-- 未知余额与债务金额可补填。债务可记录利息、罚息和追加借款，经济面板与回合变化显示原因和到账情况。
-- 子女登记可更正或移除。已绑定系统的进行中任务可调整或取消，取消时没有奖励或扣分。
-- 存档仍为 V14，旧档可继续游玩。旧程序可能无法读取含新数据的存档。
+### 自由管理与回合体验
+
+- 将变量管理扩展为玩家存档编辑器，开放天赋、好感度、经济、资产、物品、地点、游戏时间、记忆、历史正文等业务变量，支持实体增删及关联影响预览，保留稳定身份、技术凭据、原子事务与并发保护。 [#395](https://github.com/WJT111222/HeiJinWangChao/pull/395)
+- 普通回合玩家行动原文随正式存档保存，在正文间、草稿及历史回看显示，可在外观设置关闭；历史行动展示字段不额外进入模型请求。 [#398](https://github.com/WJT111222/HeiJinWangChao/pull/398)
+- 设置可选 Enter 发送、Shift + Enter 换行，保留 Ctrl / Cmd + Enter；保护输入法组字并防止重复发送。 [#396](https://github.com/WJT111222/HeiJinWangChao/pull/396)
+- 未完成的普通回合可单独舍弃，原行动回填后可修改重发，已结算剧情及待处理手机操作保留。 [#393](https://github.com/WJT111222/HeiJinWangChao/pull/393)
+
+### 手机与世界模拟
+
+- 手机信息页合并会话与联系人，按最近消息或姓名排序。会话菜单保留人物档案及受保护的联系人删除，朋友圈移至主屏并显示未读角标。 [#397](https://github.com/WJT111222/HeiJinWangChao/pull/397)
+- 小黑书统一显示手动刷新帖与公开话题，移除热榜，保留刷新、普通话题缓存、点赞和通知跳转。手动刷新累计保留最近 30 篇；修复省略标签、评论及回复列表时丢弃有效帖子的情况。 [#386](https://github.com/WJT111222/HeiJinWangChao/pull/386) · [#387](https://github.com/WJT111222/HeiJinWangChao/pull/387) · [#399](https://github.com/WJT111222/HeiJinWangChao/pull/399)
+- 世界事件采用全局 8 件软上限，同一主事件的阶段合计一件，不强制拒绝合理新增事件。明确要求主角抉择的入场会在下一幕呈现并等待；第三个正式回合内的回应仍有效，连续三次结算未回应后世界按事件因果继续推进。 [#389](https://github.com/WJT111222/HeiJinWangChao/pull/389) · [#390](https://github.com/WJT111222/HeiJinWangChao/pull/390)
+- 扩充剧情变量写入：主角姓名、性别与背景、NPC 基础背景、物品名称和车辆型号可随剧情变化或更正。未知余额及债务可补填，债务可记录利息、罚息与追加借款。子女登记可更正或移除；已绑定系统的进行中任务可调整或取消，取消时不发奖励、不扣分。 [#385](https://github.com/WJT111222/HeiJinWangChao/pull/385)
+
+### 视觉、兼容与文档
+
+- 优化电脑端日间首页的浅色薄板及 NPC 台词对比度。 [#383](https://github.com/WJT111222/HeiJinWangChao/pull/383) · [#394](https://github.com/WJT111222/HeiJinWangChao/pull/394)
+- 修正创世回廊署名及王朝原生破甲开关显示，兼容文学预设无工具调用但带工具结束标记的完整正文交付。 [#384](https://github.com/WJT111222/HeiJinWangChao/pull/384) · [#392](https://github.com/WJT111222/HeiJinWangChao/pull/392)
+- 更新 README 的实际玩法说明，微调免责声明及 V1.4.0 寄语。 [#388](https://github.com/WJT111222/HeiJinWangChao/pull/388) · [#391](https://github.com/WJT111222/HeiJinWangChao/pull/391)
+
+### 更新须知
+
+- 产品版本为 1.4.1，存档内容升级为 V15，兼容 V10—V14；IndexedDB 版本沿用 14。旧程序不能读取 V15。更新前备份重要存档及历史收藏，更新后关闭或刷新旧标签页。 [#398](https://github.com/WJT111222/HeiJinWangChao/pull/398)
+- 游戏内公告见 [V1.4.1 公告](announcements/current.json)，上一版见 [V1.4.0 公告归档](announcements/history/1.4.0.json)。
 
 ## 1.4.0
 
