@@ -45,12 +45,13 @@ test('中性须知第四章与云端公告：保留六章、完整隐私提醒�
   const updateText = info.project.name === 'mobile' ? updates.locator('p') : updates;
   await expect(updates).toHaveCount(releaseNotice.updates.length);
   await expect(updateText).toHaveText(releaseNotice.updates);
-  await expect(updateText.first()).toContainText('【更新须知】兼容存档仍使用 V14，可继续游玩，无需重新开局。');
+  await expect(updateText.first()).toContainText('【更新须知】存档内容升级至 V15，兼容 V10 至 V14 的存档，可继续游玩，无需重新开局。');
   await expect(updateText.first()).toContainText('更新前建议到存档馆导出重要存档，并在「历史存档」单独导出要保留的收藏节点。');
   await expect(updateText.first()).toContainText('更新后刷新游戏页面，也请关闭或刷新仍开着的旧版标签页。');
-  await expect(updateText.filter({ hasText: /^· 新增：.*天气动效/u })).toContainText(
-    '在「设置 → 外观与提示音」可分别关闭天气动效和时间动效。');
-  await expect(updateText.filter({ hasText: /^· 优化：.*城市贴图/u })).toContainText('城市地标不再被输入区和行动选项遮挡');
+  await expect(updateText.filter({ hasText: /^· 新增：.*变量管理/u })).toContainText('玩家存档编辑器');
+  await expect(updateText.filter({ hasText: /^· 新增：.*玩家行动原文/u })).toContainText('历史行动的展示不会额外增加模型请求内容');
+  await expect(updateText.filter({ hasText: /^· 优化：.*小黑书取消热榜分页/u })).toContainText('最近 30 篇');
+  await expect(updateText.first()).toContainText('旧版程序不能读取 V15 存档。');
   await expect(notice).not.toContainText('服务商收取');
   await expect(notice).not.toContainText('收费的第三方');
   const lastUpdate = notice.getByText(/^【API 消耗说明】/);
