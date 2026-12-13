@@ -151,8 +151,8 @@ test('三张同伴卡片独立编辑、补全、删除和预览', async ({ page 
     await card(count).getByLabel('同伴姓名').fill(['陈宁', '许宁', '沈宁'][count - 1]);
   }
   await expect(add).toBeDisabled();
-  await card(1).getByLabel('同伴梗概').fill('木工');
-  await card(2).getByLabel('同伴梗概').fill('记者');
+  await card(1).getByRole('textbox', { name: '同伴梗概', exact: true }).fill('木工');
+  await card(2).getByRole('textbox', { name: '同伴梗概', exact: true }).fill('记者');
   await card(3).getByLabel('与主角的关系').fill('街坊');
   try {
     await complete(1).click();

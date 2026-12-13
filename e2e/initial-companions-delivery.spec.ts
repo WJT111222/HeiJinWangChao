@@ -25,8 +25,11 @@ for (const preset of deliveries) {
     try {
       await page.goto('/');
       await page.evaluate(async selected => {
-        const { savePresetSettings } = await import('/src/presets/settings.ts' as string);
-        savePresetSettings({ enabled: Boolean(selected), selected, packages: {} });
+        const { enableNativeDelivery, nativeDeliveryId, savePresetSettings } = await import('/src/presets/settings.ts' as string);
+        const literary = selected !== nativeDeliveryId ? selected : null;
+        const settings = { enabled: Boolean(literary), selected: literary, packages: {} };
+        if (selected === nativeDeliveryId) enableNativeDelivery(settings);
+        savePresetSettings(settings);
       }, preset);
       await page.reload();
       const { expected, failure } = await page.evaluate(async port => {
@@ -56,12 +59,18 @@ for (const preset of deliveries) {
         }
       }, (upstream.address() as AddressInfo).port);
       expect(requests, failure).toHaveLength(1);
-      const { model, messages } = JSON.parse(requests[0]) as { model: string; messages: { content: string }[] };
+      const { model, messages, tools } = JSON.parse(requests[0]) as {
+        model: string; messages: { content: string }[];
+        tools?: { function: { name: string; description?: string } }[];
+      };
       expect(model).toBe('companion-browser-mock');
-      const wire = messages.map(message => message.content).join('\n');
-      expect(wire).toContain('"companions":' + expected);
+      const reference = tools?.find(tool => tool.function.name === 'wave_context_reference')?.function.description;
+      const records = reference ? JSON.parse(reference.slice(reference.lastIndexOf('\n') + 1)) as typeof messages : [];
+      const wire = [...messages, ...records].map(message => message.content).join('\n');
+      const profiles = '"companions":' + expected;
+      expect(wire).toContain(preset === 'meowssiah-219' ? JSON.stringify(profiles).slice(1, -1) : profiles);
       expect(wire).toContain('根据玩家设定与剧情安排各自是否在本幕出场');
-      expect(wire).not.toContain('"initialCompanionProfiles"');
+      expect(wire).not.toContain('initialCompanionProfiles');
     } finally {
       upstream.closeAllConnections();
       await new Promise<void>(resolve => upstream.close(() => resolve()));

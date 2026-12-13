@@ -22,7 +22,7 @@ async function prepare(page: Page) {
   });
   await page.reload();
 }
-async function create(page: Page, companions: string[] = []) {
+async function create(page: Page) {
   await page.getByRole('button', { name: /开始新游戏/ }).click();
   await goToCreationStep(page, 3);
   await page.getByLabel('姓名', { exact: true }).fill('林舟'); await page.getByLabel('年龄', { exact: true }).fill('30');
@@ -30,15 +30,7 @@ async function create(page: Page, companions: string[] = []) {
   await page.getByRole('radio', { name: '男性', exact: true }).check(); await page.getByRole('button', { name: /下一步/ }).click();
   await page.getByRole('button', { name: '专业与公共服务', exact: true }).click();
   await page.getByRole('radio', { name: /^教师/ }).check(); await page.getByRole('button', { name: /下一步/ }).click();
-  if (companions.length) {
-    for (const [index, name] of companions.entries()) {
-      await page.getByRole('button', { name: '新增同伴', exact: true }).click();
-      const card = page.getByRole('group', { name: '同伴 ' + (index + 1), exact: true });
-      await card.getByLabel('同伴姓名').fill(name);
-      await card.getByLabel('与主角的关系').fill('旧友 ' + (index + 1));
-    }
-    await page.getByRole('button', { name: /下一步/ }).click();
-  } else await page.getByRole('button', { name: '跳过同伴，继续' }).click();
+  await page.getByRole('button', { name: '跳过同伴，继续' }).click();
   await page.getByRole('button', { name: '确认并创建存档', exact: true }).click();
 }
 async function stored(page: Page) {
@@ -94,17 +86,27 @@ test('创角自动四阶段初始化生活基础，刷新不重复，下一回�
 test('三名初始同伴走完正式开局与下一回合，保持各自身份与四阶段请求数', async ({ page }) => {
   await prepare(page);
   const server = await mock(page);
-  const names = ['沈宁', '陆舟', '程小雨'];
-  await Promise.all([worldReply(page), create(page, names)]);
+  const expected = await page.evaluate(async () => {
+    const { initialCompanionCreation } = await import('/src/tests/fixtures/initialCompanions.ts' as string);
+    const { creationKey, creationStep } = await import('/src/ui/creation/model.ts' as string);
+    const { pendingOpeningClock } = await import('/src/domain/openingTime.ts' as string);
+    const form = { ...initialCompanionCreation(3), step: creationStep.confirm, cityConfirmed: true,
+      customProfession: '教师', worldClock: pendingOpeningClock, openingTimePending: true };
+    localStorage.setItem(creationKey, JSON.stringify(form));
+    return form.companions.map(({ fields }: { fields: { name: string; relationship: string } }) => [fields.name, fields.relationship, false]);
+  });
+  await page.reload();
+  await page.getByRole('button', { name: /开始新游戏/ }).click();
+  await Promise.all([worldReply(page), page.getByRole('button', { name: '确认并创建存档', exact: true }).click()]);
   await settled(page);
   const first = (await stored(page)).state;
   const ids = Object.keys(first.initialCompanionProfiles);
-  expect(ids).toHaveLength(names.length);
+  expect(ids).toHaveLength(expected.length);
   expect(first.turnNumber).toBe(1);
   expect(first.contactNpcIds).toEqual(ids);
   expect(first.harem).toBeUndefined();
   expect(ids.map(id => [first.npc[id].name, first.npc[id].relationshipText, first.npc[id].onScene]))
-    .toEqual(names.map((name, index) => [name, '旧友 ' + (index + 1), false]));
+    .toEqual(expected);
   expect(server.storyContexts[0].CREATION_PROFILE?.companions).toEqual(Object.values(first.initialCompanionProfiles));
   expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
   await page.getByLabel('你的行动', { exact: true }).fill('去买早餐');

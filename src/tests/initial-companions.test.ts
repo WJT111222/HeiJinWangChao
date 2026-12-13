@@ -25,7 +25,7 @@ import { authoredCompanions as authored, initialCompanionCreation as formFor } f
 import { isOracleId } from '../presets/meowssiah/versions';
 import { recoveryNarrative, recoverySummary } from './fixtures/storyRecovery';
 
-function onDiskOnlyStorage(): Storage {
+function memoryStorage(): Storage {
   const entries = new Map<string, string>();
   return { length: 0, getItem: key => entries.get(key) ?? null, setItem: (key, value) => { entries.set(key, value); },
     removeItem: key => { entries.delete(key); }, clear: () => entries.clear(), key: () => null };
@@ -116,7 +116,7 @@ it.each(deliveries)('%s 实际出站正确区分 0–3 人，后续回合只读�
   channel.baseUrl = 'https://creation-companions.mock.invalid/v1';
   config.channels = [channel];
   config.routes.story = { channelId: channel.id, modelId: 'companion-story-mock' };
-  const storage = onDiskOnlyStorage(), vault = new CredentialVault(storage, storage);
+  const storage = memoryStorage(), vault = new CredentialVault(storage, storage);
   vault.set(channel.id, 'synthetic-companion-key');
   const content = `<正文>${recoveryNarrative}</正文><短期记忆>${recoverySummary}</短期记忆><变量规划>[]</变量规划>`;
   const fetcher = vi.fn<typeof fetch>(async () => Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] }));
