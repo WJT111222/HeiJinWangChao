@@ -792,7 +792,7 @@ export function GameScreen({
   const followLatest = () => {
     follow.current = true;
     setFollowing(true);
-    if (reader.current) reader.current.scrollTop = reader.current.scrollHeight;
+    scrollToEnd();
   };
   const stageActions: Record<'entities' | 'variables' | 'world', StageAction> = {
     entities: { label: entities.phase ? '取消人物与实体生成' : draft?.entities ? '重新生成人物与实体' : '生成人物与实体',
@@ -931,7 +931,7 @@ export function GameScreen({
   const { readingSize, readingMargin, readingSpacing } = settings.display;
   // Landscape phones can switch to the wide layout when leaving the reader.
   const touchReader = compactSidebars || window.matchMedia('(pointer: coarse)').matches;
-  const adjustedScroll = useReadingPosition(reader, touchReader,
+  const { adjusted: adjustedScroll, scrollToEnd } = useReadingPosition(reader, touchReader,
     [immersive, compactSidebars, readingSize, readingMargin, readingSpacing, Boolean(streamingPreview), draft?.storyRevision, state.turnNumber].join('/'));
 
   const errorMessages = [automatic.error, error, submitError, entities.error, variables.error, world.error].filter((message): message is string => Boolean(message));
@@ -1201,13 +1201,7 @@ export function GameScreen({
           {compactSidebars && sky.weather === 'rain' && <div className="atmosphere-wet" aria-hidden="true" />}
           <div className="composer-tools">
             {progress && !following && (compactSidebars || !workflowOpen) && (
-              <button className="follow"
-                onClick={() => {
-                  follow.current = true;
-                  setFollowing(true);
-                  if (reader.current) reader.current.scrollTop = reader.current.scrollHeight;
-                }}
-              >
+              <button className="follow" onClick={followLatest}>
                 跟随最新正文 ↓
               </button>
             )}

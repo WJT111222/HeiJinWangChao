@@ -350,6 +350,14 @@ test('真实流式传输、变量和场外阶段都能切换，读历史时继�
       navigator.serviceWorker?.dispatchEvent(new Event('controllerchange'));
     });
     await button(page, '退出沉浸阅读').click();
+    await button(page, '跟随最新正文 ↓').click();
+    const distanceFromEnd = () => reader(page).evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+    await expect.poll(distanceFromEnd).toBeLessThan(2);
+    await enter(page);
+    await expect.poll(distanceFromEnd).toBeLessThan(2);
+    await marker(page, true);
+    await button(page, '退出沉浸阅读').click();
+    await expect.poll(async () => Math.abs(await marker(page) - original)).toBeLessThan(40);
     story.end(frame('</正文><短期记忆>抵达码头。</短期记忆><变量规划>[]</变量规划>') + 'data: [DONE]\n\n');
     for (const stage of ['variables', 'world']) {
       await expect.poll(() => pending.has(stage)).toBe(true);

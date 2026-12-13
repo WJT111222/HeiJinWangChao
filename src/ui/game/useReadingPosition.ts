@@ -99,5 +99,11 @@ export function useReadingPosition(reader: RefObject<HTMLDivElement | null>, mob
     restore(el, anchor.current);
     adjusted.current = el.scrollTop;
   }, [reader, mobile, layout]);
-  return adjusted;
+  function scrollToEnd() {
+    // Removing the follow button resizes the reader before the next scroll event.
+    // An explicit jump takes precedence over the old history anchor.
+    anchor.current = { edge: 'end' };
+    if (reader.current) reader.current.scrollTop = reader.current.scrollHeight;
+  }
+  return { adjusted, scrollToEnd };
 }
