@@ -104,6 +104,9 @@ import { deriveAtmosphere, deriveSky } from './atmosphere';
 import './city-night.css';
 import './workflow-feedback.css';
 import './mobile-game.css';
+import './immersive-reading.css';
+import { useReadingPosition } from './useReadingPosition';
+import { readingStyle } from '../settings/ReadingPreferences';
 import './day-appearance.css';
 import './city-atmosphere.css';
 import '../city-art.css';
@@ -131,6 +134,8 @@ function subscribePageVisibility(changed: () => void) {
 }
 
 export function GameScreen({
+  immersive,
+  onExitReading,
   appearance,
   openingStart,
   onOpenSettings,
@@ -152,6 +157,8 @@ export function GameScreen({
   instance,
   renderSettings,
 }: {
+  immersive: boolean;
+  onExitReading: () => void;
   appearance: 'day' | 'night';
   openingStart?: OpeningStart;
   onOpenSettings: () => void;
@@ -184,7 +191,8 @@ export function GameScreen({
   };
   const [panel, setPanel] = useState<PanelName | '人物档案' | '经济与资产' | '小剧场' | '手机' | '系统'>();
   useEffect(() => () => stageResponses.clearSave(state.saveId), [state.saveId]);
-  const compactSidebars = useSyncExternalStore(subscribeSidebarSize, () => window.matchMedia(sidebarMedia).matches, () => false);
+  const narrow = useSyncExternalStore(subscribeSidebarSize, () => window.matchMedia(sidebarMedia).matches, () => false);
+  const compactSidebars = narrow || immersive;
   const atmospherePaused = useSyncExternalStore(subscribePageVisibility, () => document.hidden, () => false);
   const settingsOpen = Boolean(renderSettings);
   const desktopSettings = !compactSidebars && settingsOpen;
@@ -378,7 +386,7 @@ export function GameScreen({
   const readerBeforeSettings = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
     const element = reader.current;
-    if (!element) return;
+    if (!element || compactSidebars) return;
     if (settingsOpen) {
       readerBeforeSettings.current = element.scrollTop;
     } else if (readerBeforeSettings.current !== undefined) {
@@ -386,19 +394,25 @@ export function GameScreen({
       element.scrollTop = readerBeforeSettings.current;
       readerBeforeSettings.current = undefined;
     }
-  }, [settingsOpen]);
+  }, [settingsOpen, compactSidebars]);
   const runtimeSwitches = useRef<HTMLOListElement | HTMLDivElement>(null);
   const workflowToggle = useRef<HTMLButtonElement>(null);
   const [workflowOpen, setWorkflowOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (immersive) {
+      setWorkflowOpen(false);
+      reader.current?.focus({ preventScroll: true });
+    }
+  }, [immersive]);
   // PC 面板当前视图：未手动选择时跟随运行中/失败/待生成的阶段；收起后恢复自动。
   const [workflowView, setWorkflowView] = useState<WorkflowView>();
   const [workflowTab, setWorkflowTab] = useState<WorkflowTab>("overview");
   useLayoutEffect(()=>{
-    const element=inputElement.current;if(!element)return;
+    const element=inputElement.current;if(!element || immersive)return;
     if(!compactSidebars){element.style.removeProperty('height');return;}
     const grow=()=>{element.style.height='auto';element.style.height=`${Math.min(120,element.scrollHeight)}px`;};grow();
     let width=element.clientWidth;const observer=new ResizeObserver(()=>{if(element.clientWidth!==width){width=element.clientWidth;grow();}});observer.observe(element);return()=>observer.disconnect();
-  },[input,compactSidebars]);
+  },[input,compactSidebars,immersive]);
   useEffect(()=>{if(!compactSidebars){setMobileStatusOpen(false);setWorldDirectoryOpen(false);}},[compactSidebars]);
   const mobileReturnFocus=(tab:'hero'|'world')=>window.matchMedia(sidebarMedia).matches
     ?document.querySelector<HTMLElement>(`[data-mobile-tab="${tab}"]`)
@@ -912,6 +926,14 @@ export function GameScreen({
             ? "off"
             : "pending";
 
+  const readingAlert = !busy && (hasWorkflowError || !validDraft || openingGuidance ||
+    (!awaitingAction && (draft?.story || draft?.storyPartial)));
+  const { readingSize, readingMargin, readingSpacing } = settings.display;
+  // Landscape phones can switch to the wide layout when leaving the reader.
+  const touchReader = compactSidebars || window.matchMedia('(pointer: coarse)').matches;
+  const adjustedScroll = useReadingPosition(reader, touchReader,
+    [immersive, compactSidebars, readingSize, readingMargin, readingSpacing, Boolean(streamingPreview), draft?.storyRevision, state.turnNumber].join('/'));
+
   const errorMessages = [automatic.error, error, submitError, entities.error, variables.error, world.error].filter((message): message is string => Boolean(message));
   const diagnosticRecovery = busy ? '当前仍在处理，请等待结束或使用原有取消操作。'
     : !validDraft ? '当前草稿版本不可继续，请重新读取存档后检查。'
@@ -1037,9 +1059,11 @@ export function GameScreen({
         <div
           className={`reader ${!view.journal.length && !draft?.story && !streamingPreview && !storyRetryWait ? 'reader-empty' : ''}`}
           ref={reader}
+          {...compactSidebars && readingStyle(settings.display)}
           onScroll={() => {
             const element = reader.current!;
             if(compactSidebars){setMobileMini(element.scrollTop>60&&element.scrollTop>=readerY.current-2);readerY.current=element.scrollTop;}
+            if (adjustedScroll.current === element.scrollTop) return;
             follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 64;
             setFollowing(follow.current);
           }}
@@ -1066,7 +1090,7 @@ export function GameScreen({
           {view.journal.map((entry, index) => (
             <Fragment key={entry.turnId}>
               {showPlayerAction && <PlayerAction action={state.journal[index]?.playerAction} protagonistName={hero.name} />}
-              <article className={`story-entry glass ${index < view.journal.length - 1 || draft?.story || streamingPreview || storyRetryWait ? 'past' : 'latest'}`}>
+              <article data-reading-turn={entry.turnId} className={`story-entry glass ${index < view.journal.length - 1 || draft?.story || streamingPreview || storyRetryWait ? 'past' : 'latest'}`}>
                 <div className="settled-story-content">
                   <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
                   <StoryReading narrative={entry.narrative} protagonistName={hero.name} presetId={state.journal[index]?.storyPresetId} depth={2 * (view.journal.length - 1 - index)} />
@@ -1081,13 +1105,13 @@ export function GameScreen({
           ))}
           <PlayerAction action={previewAction} protagonistName={hero.name} />
           {streamingPreview ? (
-            <article className="story-entry glass latest" aria-label={streamingPreview.readingPhase === 'waiting' ? '完整正文等待' : '流式正文预览'} aria-busy="true">
+            <article data-reading-turn={draft?.turnId} className="story-entry glass latest" aria-label={streamingPreview.readingPhase === 'waiting' ? '完整正文等待' : '流式正文预览'} aria-busy="true">
               <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="preview" desktop={!compactSidebars} />
               <span className="tag preview-tag">{streamingPreview.readingPhase === 'waiting' ? '完整响应模式 · 校验保存后展示' : '临时预览 · 完整校验前不保存'}</span>
               <StoryStreamReading progress={streamingPreview} caret={!compactSidebars} />
             </article>
           ) : partialNarrative !== undefined ? (
-            <article className="story-entry glass latest story-partial" aria-label="未完成的正文">
+            <article data-reading-turn={draft?.turnId} className="story-entry glass latest story-partial" aria-label="未完成的正文">
               <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
               <span className="tag preview-tag">未完成 · {storyRetryWait
                 ? '正在自动重试 · 已写出的内容先留在这里'
@@ -1122,7 +1146,7 @@ export function GameScreen({
               </div>
             </article>
           ) : draft?.story ? (
-            <article className="story-entry glass latest">
+            <article data-reading-turn={draft.turnId} className="story-entry glass latest">
               <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
               <span className="tag preview-tag">正文草稿 · 世界状态尚未确认</span>
               <StoryReading narrative={draft.story.narrative} protagonistName={hero.name} presetId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
@@ -1165,6 +1189,14 @@ export function GameScreen({
               ))}
         </div>
         {!compactSidebars && <CityAtmosphere atmosphere={atmosphere} weather={sky.weather} compact={false} />}
+        {immersive && <>
+          <button className="reading-exit" aria-label="退出沉浸阅读" onClick={onExitReading}>
+            <span aria-hidden="true">返</span>
+          </button>
+          {readingAlert && <div role="status" className="reading-alert">
+            <button onClick={onExitReading}>{workflowLabel.replace(/ · 查看详情$/, '')} · 恢复操作</button>
+          </div>}
+        </>}
         <div className="composer">
           {compactSidebars && sky.weather === 'rain' && <div className="atmosphere-wet" aria-hidden="true" />}
           <div className="composer-tools">
@@ -1360,7 +1392,7 @@ export function GameScreen({
             if (!busy) void generate(selection);
           }} />
       )}
-      {compactSidebars&&<MobileDiagnostics saveId={state.saveId} turnId={rawTurnId} draft={draft} entries={runtimeLogs} feedbackLogs={runtimeEntries} recovery={diagnosticRecovery} onClear={()=>setRuntimeLogs([])} open={diagnosticsOpen} onOpen={()=>setDiagnosticsOpen(true)} onClose={()=>setDiagnosticsOpen(false)} retrying={Boolean(retryNotice)}/>}
+      {compactSidebars&&<MobileDiagnostics saveId={state.saveId} turnId={rawTurnId} draft={draft} entries={runtimeLogs} feedbackLogs={runtimeEntries} recovery={diagnosticRecovery} onClear={()=>setRuntimeLogs([])} open={diagnosticsOpen} onOpen={()=>{ if (!immersive) setDiagnosticsOpen(true); }} onClose={()=>setDiagnosticsOpen(false)} retrying={Boolean(retryNotice)}/>}
       {compactSidebars && mobileStatusOpen && <Dialog title="此时此地" mobileVariant="sheet" sheetExpandable seal={mobileCitySeal(state)} eyebrow="NOW · HERE" className="mobile-status-sheet" onClose={()=>setMobileStatusOpen(false)} returnFocus={()=>document.querySelector<HTMLElement>('[data-mobile-status]')??mobileReturnFocus('hero')}>
         <MobileStatus state={state} equipment={equipment} onProfile={()=>{setMobileStatusOpen(false);setPanel('人物档案');}} onEconomy={()=>{setMobileStatusOpen(false);setPanel('经济与资产');}}/>
       </Dialog>}

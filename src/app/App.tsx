@@ -46,6 +46,7 @@ import { SuggestionFeedback } from '../ui/feedback/FeedbackForms';
 import { ArchivePanel } from '../ui/ArchivePanel';
 import { Dialog, Empty } from '../ui/Dialog';
 import { PRODUCT_VERSION } from './product';
+import { MobileReadingMenu } from './MobileReadingMenu';
 import { useGameViewport } from './useGameViewport';
 import { authorizeOpening } from '../ui/game/openingStart';
 import type { OpeningStart } from '../ui/game/openingStart';
@@ -166,6 +167,15 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
   const navigationRevision = useRef(0);
   const theaterLeave = useRef<TheaterLeaveGuard | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [immersive, setImmersive] = useState(false);
+  useEffect(() => {
+    setImmersive(false);
+    setMenuOpen(false);
+  }, [route]);
+  function leaveReading() {
+    setImmersive(false);
+    requestAnimationFrame(() => mobileMenuToggle.current?.focus({ preventScroll: true }));
+  }
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [playerInstructionsOpen, setPlayerInstructionsOpen] = useState(false);
   const [localSettingsDirty, setLocalSettingsDirty] = useState(false);
@@ -570,7 +580,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
   );
   return (
     <MusicProvider save={loaded && route === `#game/${loaded.state.saveId}` ? loaded.state : undefined}>
-    <div ref={shell} className={gameRoute ? 'app-shell app-shell-game' : route === '#create' ? 'app-shell' : 'app-shell app-shell-home'}>
+    <div ref={shell} data-immersive={gameRoute && immersive || undefined} className={gameRoute ? 'app-shell app-shell-game' : route === '#create' ? 'app-shell' : 'app-shell app-shell-home'}>
       {(gameRoute || route === '#create') && <header className="app-header">
         <a className="brand" href="#" aria-label="黑金王朝首页">
           <span className="brand-mark">黑</span>
@@ -595,6 +605,10 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       {gameRoute && menuOpen && <Dialog title="游戏菜单" seal="游" eyebrow="GAME MENU" closeLabel="关闭" small mobileVariant="actions" className="mobile-game-menu" onClose={() => setMenuOpen(false)}>
         <div className="mobile-menu-card">
         <nav className="game-menu" aria-label="游戏菜单">
+          {!desktopUi && loaded && <MobileReadingMenu close={() => setMenuOpen(false)} enter={() => {
+            setMenuOpen(false);
+            setImmersive(true);
+          }} />}
           <button onClick={() => { setMenuOpen(false); navigate(); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">首</span>}游戏首页</button>
           <button onClick={() => { setMenuOpen(false); navigate(); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">票</span>}切换存档</button>
           <button onClick={() => { setMenuOpen(false); openSettings(true); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">设</span>}设置</button>
@@ -634,6 +648,8 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
             <GameScreen
               key={`${loaded.state.saveId}:${loaded.undoGeneration ?? 0}`}
               appearance={appearance}
+              immersive={immersive}
+              onExitReading={leaveReading}
               openingStart={openingStart.current}
               onOpenSettings={() => settingsOpen?requestSettingsClose():openSettings()}
               theaterLeave={theaterLeave}

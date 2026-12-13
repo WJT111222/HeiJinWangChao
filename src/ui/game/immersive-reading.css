@@ -1,0 +1,116 @@
+/* The shell already accounts for landscape left/right safe areas. */
+.app-shell-game[data-immersive] > :is(.app-header, .game-corner-brand),
+.app-shell-game[data-immersive] .game-layout > :is(.mobile-city-top, .mobile-game-nav, .atmo),
+.app-shell-game[data-immersive] .story-column > .composer,
+.app-shell-game[data-immersive] .story-column::before,
+.app-shell-game[data-immersive] .reader > :is(.reader-heading, .action-options, .field-hint),
+.app-shell-game[data-immersive] .reader .chapter > :is(.plate, .c-sub, .plain-chapter),
+.app-shell-game[data-immersive] .reader .story-entry::before,
+.app-shell-game[data-immersive] .reader .story-entry::after {
+  display: none;
+}
+.app-shell-game[data-immersive] .game-layout.city-night {
+  display: flex;
+  background: var(--bg);
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+}
+.app-shell-game[data-immersive] .game-layout > .story-column {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.app-shell-game[data-immersive] .city-night .story-column .reader {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px max(44px, var(--reading-margin, 20px)) 12px var(--reading-margin, 20px);
+  scroll-padding-block: 12px;
+  scrollbar-width: none;
+}
+.app-shell-game[data-immersive] .reader .story-entry {
+  --story-inline-pad: 0px;
+  --story-top-pad: 0px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin-bottom: 1rem;
+}
+.app-shell-game[data-immersive] .reader .chapter {
+  margin: .25rem 0 1rem;
+  gap: 1rem;
+}
+.app-shell-game[data-immersive] .reader .chapter h2.chapter-heading {
+  position: static;
+  width: auto;
+  height: auto;
+  clip: auto;
+  font: .88rem var(--font-title);
+  letter-spacing: .18em;
+  color: var(--gold-hi);
+}
+.app-shell-game[data-immersive] .reader .chapter h2.chapter-heading::before { content: none; }
+.app-shell-game[data-immersive] .reading-exit {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 0;
+  height: 44px;
+  width: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: none;
+  background: none;
+  opacity: .74;
+  color: var(--gold-hi);
+}
+.reading-exit span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  font: .86rem var(--font-title);
+  border: 1px solid var(--line-selected);
+  border-radius: 50%;
+  background: var(--selected);
+}
+.app-shell-game[data-immersive] .reading-exit:is(:focus-visible, :active) {
+  opacity: 1;
+  outline: 2px solid var(--gold);
+  outline-offset: -3px;
+}
+.reading-alert { text-align: center; }
+.reading-alert button { min-height: 44px; font-size: .86rem; color: var(--warning-text); }
+
+@media (max-width: 900px) {
+  .app-shell-game:not([data-immersive]) .city-night .reader[data-reading-margin] { padding-inline: var(--reading-margin, 20px); }
+  .app-shell-game .mobile-game-menu .mobile-menu-card { background: var(--panel); }
+  .mobile-game-menu .game-menu button { min-height: 52px; padding-block: .6rem; }
+  .mobile-game-menu .screen-hint { padding: 0 1rem; font-size: .85rem; color: var(--muted); }
+  .mobile-game-menu .game-menu .install-guide ~ * { display: none; }
+  .mobile-game-menu .install-guide { padding: 1rem; line-height: 1.7; font-size: .9rem; }
+  .mobile-game-menu .install-guide :is(h3, h4) { color: var(--gold-hi); margin: 0; }
+  .mobile-game-menu .game-menu .install-guide button {
+    justify-content: center;
+    color: var(--gold-hi);
+    border: 1px solid var(--line-selected);
+    border-radius: 8px;
+    margin-top: .65rem;
+  }
+}
+.app-shell-game .city-night .reader[data-reading-size] :is(.story-entry .prose, .player-action) {
+  font-size: var(--reading-size, 1.04rem);
+}
+.app-shell-game .city-night .reader[data-reading-spacing] :is(.story-entry .prose, .player-action) {
+  line-height: var(--reading-spacing, 1.98);
+}
+.app-shell-game .city-night .reader[data-reading-size] :is(.story-entry .story-bubble, .player-action) {
+  font-size: var(--reading-size, 1.03rem);
+}
+.app-shell-game .city-night .reader[data-reading-spacing] :is(.story-entry .story-bubble, .player-action) {
+  line-height: var(--reading-spacing, 1.9);
+}

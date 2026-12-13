@@ -1,3 +1,4 @@
+import { captureInstallPrompt } from './app/installPrompt';
 import { installAbortSignalPolyfills } from './compat/abortSignal';
 
 const supportsGame = typeof AbortSignal === 'function' &&
@@ -10,6 +11,7 @@ const supportsGame = typeof AbortSignal === 'function' &&
     typeof globalThis.crypto?.randomUUID === 'function' && typeof globalThis.crypto?.subtle?.digest === 'function'));
 
 if (supportsGame) {
+  captureInstallPrompt();
   installAbortSignalPolyfills();
   void import('./main');
 } else {

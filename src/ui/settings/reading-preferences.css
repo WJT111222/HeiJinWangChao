@@ -1,0 +1,41 @@
+[data-reading-size=small] { --reading-size: .94rem; }
+[data-reading-size=large] { --reading-size: 1.18rem; }
+[data-reading-size=larger] { --reading-size: 1.34rem; }
+[data-reading-spacing=compact] { --reading-spacing: 1.65; }
+[data-reading-spacing=loose] { --reading-spacing: 2.3; }
+[data-reading-margin=narrow] { --reading-margin: 12px; }
+[data-reading-margin=wide] { --reading-margin: 32px; }
+
+.app-shell .settings-layout .reading-preferences .reading-sample {
+  padding: .8rem var(--reading-margin, 20px);
+  background: var(--card);
+  color: var(--text);
+  border-block: 1px solid var(--line-2);
+  font: var(--reading-size, 1.04rem)/var(--reading-spacing, 1.98) var(--font-title);
+  letter-spacing: .02em;
+  text-align: justify;
+  margin: .5rem 0 1rem;
+}
+.reading-choices {
+  display: flex;
+  gap: .32rem;
+  align-items: center;
+  margin-block: .5rem;
+}
+.reading-choices strong { font-weight: 500; font-size: .86rem; width: 4.5em; flex: none; }
+.app-shell .settings-layout .reading-choices button {
+  flex: 1;
+  min-width: 0;
+  padding: .25rem 0;
+  min-height: 44px;
+  border: 1px solid var(--line-2);
+  color: var(--muted);
+  background: var(--card);
+  border-radius: 8px;
+  font-size: .85rem;
+}
+.app-shell .settings-layout .reading-choices button[aria-pressed=true] {
+  color: var(--card);
+  background: var(--head);
+  border-color: var(--head);
+}
