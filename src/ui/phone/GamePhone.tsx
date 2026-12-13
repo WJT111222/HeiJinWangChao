@@ -1,7 +1,5 @@
-import { pendingContactRemovalReason } from '../../domain/listRemoval';
-import { ListRemovalButton } from '../ListRemoval';
 import type { ListRemovalControls } from '../game/useListRemoval';
-import { importantContactRemovalMessage, isImportantContact } from '../../domain/npc/contacts';
+import { hasPhoneContact } from '../../domain/npc/contacts';
 import { DialogHeading } from '../DialogHeading';
 import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -17,6 +15,7 @@ import { Blackbook } from './Blackbook';
 import { isPrivate, type PhoneOperation } from '../../domain/phoneChat';
 import { PrivateChatComposer, type PrivateChatControls } from './PrivateChatComposer';
 import { PhoneChats, PhoneThread } from './PhoneChats';
+import { PhoneContactMenu } from './PhoneContactMenu';
 import { PhoneAssets } from './PhoneAssets';
 import { PhoneGenerationStatus, type PhoneOperationKind } from './PhoneGenerationStatus';
 import { contactGroups, phoneDate, phoneDateTime, phoneMoney } from './phoneView';
@@ -58,62 +57,6 @@ export function PhoneEntry({
     </button>
   );
 }
-function Contacts({
-  state,
-  pending,
-  removal,
-  view,
-  showNpc,
-  open,
-}: {
-  state: GameState;
-  removal: ListRemovalControls;
-  pending: PhoneOperation[];
-  view: PlayerView;
-  open: (id: string) => void;
-  showNpc: (id: string) => void;
-}) {
-  const groups = useMemo(() => contactGroups(view), [view]);
-  return (
-    <>
-      {Object.entries(groups).map(([name, people]) => (
-        <section key={name} className="ph-group">
-          <h4>{name}</h4>
-          {people.length ? (
-            people.map((p) => (
-              <div className="ph-person" key={p.id}>
-                <span className="ph-avatar" aria-hidden="true">
-                  {Array.from(p.name)[0]}
-                </span>
-                <button
-                  className="ph-peer"
-                  onClick={() => open(p.id)}
-                  aria-label={'打开与' + p.name + '的会话'}
-                >
-                  <b>{p.name}</b>
-                  <small>{p.phoneContact?.status === 'invalid' ? '号码已失效' : '有号码'}</small>
-                </button>
-                <button
-                  type="button"
-                  aria-label={'查看' + p.name + '的档案'}
-                  onClick={() => showNpc(p.id)}
-                >
-                  查看档案 ›
-                </button>
-                <ListRemovalButton controls={removal} kind="contact" id={p.id} name={p.name}
-                  protection={isImportantContact(state, p.id) ? importantContactRemovalMessage : pendingContactRemovalReason(pending, p.id)} />
-              </div>
-            ))
-          ) : (
-            <small>暂无</small>
-          )}
-        </section>
-      ))}
-      <p className="ph-foot">只有拿到号码的人会出现在这里。同学、同事、亲戚建档时默认有号码。</p>
-    </>
-  );
-}
-
 export function GamePhone({
   state,
   view,
@@ -140,7 +83,6 @@ export function GamePhone({
   showNpc: (id: string) => void;
 }) {
   const [page, go] = useState<Page>(() => (data.unreadCount ? '锁屏' : '主屏'));
-  const [contacts, setContacts] = useState(false);
   const [peer, setPeer] = useState('');
   const groups = useMemo(
     () => chatBase(state, pending, 'phone-preview').phone.groups ?? {},
@@ -157,18 +99,27 @@ export function GamePhone({
     if (kind === 'invite') return Boolean(sheet) || (page === '群聊' && peer === target);
     return peer === target && (kind === 'private' ? page === '会话' : page === '群聊');
   }
+  const scroller = useRef<HTMLDivElement>(null);
+  const messageScrollTop = useRef(0);
+  function rememberMessageScroll() {
+    if (page === '信息' && scroller.current) messageScrollTop.current = scroller.current.scrollTop;
+  }
   const openGroup = (id: string) => {
+    rememberMessageScroll();
     setPeer(id);
     go('群聊');
   };
-  const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if ((page === '会话' || page === '群聊') && scroller.current)
       scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [page, peer, pending.length]);
+  useLayoutEffect(() => {
+    if (page === '信息' && scroller.current) scroller.current.scrollTop = messageScrollTop.current;
+  }, [page]);
   const [previous, setPrevious] = useState<Page>('信息');
   const openThread = (id: string) => {
     if (isProtagonistOnly(state.npc[id])) return;
+    rememberMessageScroll();
     setPrevious(page);
     setPeer(id);
     go('会话');
@@ -343,14 +294,14 @@ export function GamePhone({
           <header className="ph-appbar">
             <button
               aria-label={
-                ['会话', '群聊', '朋友圈'].includes(page) || (page === '小黑书' && post)
+                ['会话', '群聊'].includes(page) || (page === '小黑书' && post)
                   ? '返回上一页'
                   : '返回手机主屏'
               }
               onClick={() =>
                 page === '小黑书' && post
                   ? selectPost(undefined)
-                  : go(page === '群聊' || page === '朋友圈' ? '信息' : page === '会话' ? previous : '主屏')
+                  : go(page === '群聊' ? '信息' : page === '会话' ? previous : '主屏')
               }
             >
               ‹
@@ -381,6 +332,11 @@ export function GamePhone({
               >
                 ＋
               </button>
+            )}
+            {page === '会话' && npc && hasPhoneContact(state, npc.id) && (
+              <PhoneContactMenu key={npc.id} state={state} pending={pending} removal={removal}
+                id={npc.id} name={npc.name} onViewProfile={() => showNpc(npc.id)}
+                onRemoved={() => go(current => current === '会话' ? '信息' : current)} />
             )}
           </header>
         )}
@@ -421,31 +377,31 @@ export function GamePhone({
                 手机主屏
               </h3>
               <div className="ph-grid">
-                {(['资产', '信息', '小黑书', '通知', '日程'] as const).map((app, i) => (
+                {(['资产', '信息', '小黑书', '通知', '日程', '朋友圈'] as const)
+                  .filter((app) => app !== '朋友圈' || moments.enabled).map((app, i) => (
                   <button
                     key={app}
                     disabled={app === '日程'}
                     aria-label={app === '小黑书' ? app : undefined}
                     aria-description={app === '小黑书' && data.newBookPosts ? '有新帖' : undefined}
                     onClick={() => {
-                      if (app === '信息') setContacts(false);
-                      if (app === '小黑书') {
-                        selectPost(undefined);
-                        go(app);
-                      }
-                      if (app === '资产' || app === '信息' || app === '通知') go(app);
+                      if (app === '信息') messageScrollTop.current = 0;
+                      if (app === '小黑书') selectPost(undefined);
+                      if (app === '朋友圈') selectMoment(undefined);
+                      if (app !== '日程') go(app);
                     }}
                   >
                     <span
                       className={'ph-icon' + (app === '小黑书' ? ' ph-book' : '')}
                       aria-hidden="true"
                     >
-                      {['资', '信', '书', '通', '程'][i]}
+                      {['资', '信', '书', '通', '程', '圈'][i]}
                     </span>
                     {app}
                     {app === '小黑书' && data.newBookPosts && <small className="ph-book-new">有新帖</small>}
                     {app === '信息' && <Badge count={data.unreadMessages.length} />}
                     {app === '通知' && <Badge count={data.unreadCount} />}
+                    {app === '朋友圈' && <Badge count={data.unreadMoments.length} />}
                   </button>
                 ))}
               </div>
@@ -495,50 +451,24 @@ export function GamePhone({
           )}
           {page === '信息' && (
             <>
-              <div className="ph-tabs">
-                {['聊天', '通讯录'].map((name, i) => (
-                  <button
-                    key={name}
-                    aria-pressed={contacts === Boolean(i)}
-                    onClick={() => setContacts(Boolean(i))}
-                  >
-                    {name}
+              {pending.length > 0 && (
+                <section className="ph-pending-banner">
+                  <p>{pending.length} 条聊天待结算，会随下一回合提交。</p>
+                  <button disabled={!controls.canEnd} onClick={controls.end}>
+                    结束聊天，发起回合
                   </button>
-                ))}
-              </div>
-              <div className="ph-tabs">
-                {moments.enabled && <button onClick={() => { selectMoment(undefined); go('朋友圈'); }}>
-                  朋友圈 <Badge count={data.unreadMoments.length}/>
-                </button>}
-                <button aria-label="小黑书" aria-description={data.newBookPosts ? '有新帖' : undefined}
-                  onClick={() => { selectPost(undefined); go('小黑书'); }}>
-                  小黑书 {data.newBookPosts && <small className="ph-book-new">有新帖</small>}
-                </button>
-              </div>
-              {contacts ? (
-                <Contacts state={state} pending={pending} view={view} showNpc={showNpc} open={openThread} removal={removal} />
-              ) : (
-                <>
-                  {pending.length > 0 && (
-                    <section className="ph-pending-banner">
-                      <p>{pending.length} 条聊天待结算，会随下一回合提交。</p>
-                      <button disabled={!controls.canEnd} onClick={controls.end}>
-                        结束聊天，发起回合
-                      </button>
-                      <button onClick={() => close(true)}>回到行动框</button>
-                    </section>
-                  )}
-                  <PhoneChats
-                    state={state}
-                    view={view}
-                    groupThreads={groups}
-                    openGroup={openGroup}
-                    pending={pending}
-                    unread={data.unreadMessages}
-                    open={openThread}
-                  />
-                </>
+                  <button onClick={() => close(true)}>回到行动框</button>
+                </section>
               )}
+              <PhoneChats
+                state={state}
+                view={view}
+                groupThreads={groups}
+                openGroup={openGroup}
+                pending={pending}
+                unread={data.unreadMessages}
+                open={openThread}
+              />
             </>
           )}
           {page === '会话' && npc && (
@@ -578,7 +508,7 @@ export function GamePhone({
             controls={controls}
           />
         )}
-        {!(page === '信息' && !contacts && pending.length > 0) && (
+        {!(page === '信息' && pending.length > 0) && (
           <button className="ph-exit" onClick={() => close(true)}>
             回到行动框
           </button>

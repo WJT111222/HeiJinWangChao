@@ -91,8 +91,7 @@ async function openConversation(page: Page) {
   const unlock = phone.getByRole('button', { name: '点按进入' });
   if (await unlock.count()) await unlock.click();
   await phone.getByRole('button', { name: /^信息/ }).click();
-  await phone.getByRole('button', { name: '通讯录' }).click();
-  await phone.getByRole('button', { name: '打开与方宁的会话' }).click();
+  await phone.locator('.ph-chat-row').filter({ has: page.getByText('方宁', { exact: true }) }).click();
   return phone;
 }
 
@@ -184,9 +183,9 @@ for (const mode of ['day', 'night'] as const) {
     await expect(phone.getByText('对方已读，暂未回复')).toBeVisible();
     await screenshot('pending');
     await phone.getByRole('button', { name: '返回上一页' }).click();
-    await phone.getByRole('button', { name: '聊天', exact: true }).click();
     await expect(phone.getByText('2 条聊天待结算，会随下一回合提交。')).toBeVisible();
-    await expect(phone.locator('.ph-chat-row')).toContainText('[待结算]');
+    await expect(phone.locator('.ph-pending-banner + .ph-chats')).toBeVisible();
+    await expect(phone.locator('.ph-chat-row').filter({ hasText: '方宁' })).toContainText('[待结算]');
     await screenshot('list');
     const attached = await read();
     expect(attached.state).toEqual(before.state);
@@ -426,10 +425,10 @@ for (const mode of ['day', 'night'] as const) {
     await expect(phone.getByRole('alert')).toHaveCount(0);
     await capture('群会话');
     expect(calls).toEqual(['partner', 'colleague', 'schedule', ...(mode === 'night' ? ['schedule'] : []), 'partner']);
-    await phone.locator('.ph-appbar button').first().click();
+    await phone.getByRole('button', { name: '返回上一页' }).click();
     await expect(groupPreview).toContainText('待结算');
     await expect(groupPreview.locator('.ph-preview')).toContainText('方宁：明天江边见。');
-    await phone.locator('.ph-appbar button').first().click();
+    await phone.getByRole('button', { name: '返回手机主屏' }).click();
     await phone.getByRole('button', { name: '小黑书', exact: true }).click();
     if (mode === 'night') {
       await expect(phone.getByRole('alert')).toContainText('展开失败，请重试');
@@ -464,9 +463,8 @@ for (const mode of ['day', 'night'] as const) {
     expect(live.draft.phonePending).toHaveLength(2);
     expect(live.state.worldClock).toBe('2026-10-18T21:40:00+08:00');
 
-    const back = phone.locator('.ph-appbar button').first();
-    await back.click();
-    await back.click();
+    await phone.getByRole('button', { name: '返回上一页' }).click();
+    await phone.getByRole('button', { name: '返回手机主屏' }).click();
     await phone.getByRole('button', { name: /^信息/ }).click();
     await groupPreview.click();
     await phone.getByRole('button', { name: '邀请成员', exact: true }).click();
@@ -552,6 +550,7 @@ test('小黑书锁屏提醒和通知打开同一话题，返回统一列表接�
   const phone = page.getByRole('dialog', { name: '林舟的手机 · 游戏内' });
   const button = (name: string) => phone.getByRole('button', { name, exact: true });
   const back = phone.locator('.ph-appbar button').first();
+  const bookTile = phone.locator('.ph-grid').getByRole('button', { name: '小黑书', exact: true });
   const topicNote = phone.getByRole('button', { name: /小黑书 · 与你有关/ }).filter({ hasText: '江畔市集' });
   const titles = phone.locator('.ph-cards button .ph-cover');
   await page.locator('[data-phone-entry]:visible').click();
@@ -572,7 +571,7 @@ test('小黑书锁屏提醒和通知打开同一话题，返回统一列表接�
     await expect(phone.getByText('会调用一次模型')).toBeVisible();
     await back.click();
     await expect(phone.getByRole('status')).toHaveText('AI 正在生成新帖子…');
-    await expect(button('小黑书')).toContainText('有新帖');
+    await expect(bookTile).toContainText('有新帖');
     await phone.getByRole('button', { name: /^通知/ }).click();
     await topicNote.click();
     await expect(phone.getByRole('status')).toContainText('AI 正在生成新帖子…');
@@ -588,9 +587,13 @@ test('小黑书锁屏提醒和通知打开同一话题，返回统一列表接�
   await expect(phone.getByText('沿江见闻', { exact: true })).toBeVisible();
   await back.click();
   await back.click();
-  await expect(button('小黑书')).not.toContainText('有新帖');
+  await expect(bookTile).not.toContainText('有新帖');
   await button('信息').click();
-  await expect(button('小黑书')).not.toContainText('有新帖');
+  await expect(button('小黑书')).toHaveCount(0);
+  await button('返回手机主屏').click();
+  await expect(bookTile).not.toContainText('有新帖');
+  await bookTile.click();
+  await expect(titles).toHaveText(['先前刷新见闻', '已生成的集市帖子']);
   expect(calls).toBe(1);
 });
 

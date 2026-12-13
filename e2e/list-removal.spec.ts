@@ -69,15 +69,22 @@ async function inventory(page: Page) {
     .getByRole('button', { name: '物品栏', exact: true }).click();
   return page.getByRole('dialog', { name: '物品栏', exact: true });
 }
-async function contacts(page: Page) {
+async function openMessages(page: Page) {
   const phone = page.getByRole('dialog', { name: '林舟的手机 · 游戏内' });
   await page.locator('[data-phone-entry]:visible').click();
   await expect(phone).toBeVisible();
   const unlock = phone.getByRole('button', { name: '点按进入' });
   if (await unlock.isVisible()) await unlock.click();
   await phone.getByRole('button', { name: /^信息(?: \d+ 条未读)?$/ }).click();
-  await phone.getByRole('button', { name: '通讯录', exact: true }).click();
   return phone;
+}
+function contactRow(phone: Locator, name: string) {
+  return phone.locator('.ph-chat-row').filter({ has: phone.page().getByText(name, { exact: true }) });
+}
+async function contactRemoval(phone: Locator, name: string, mobile: boolean) {
+  await press(contactRow(phone, name), mobile);
+  await press(phone.getByRole('button', { name: '更多操作', exact: true }), mobile);
+  return phone.getByRole('button', { name: '删除联系人', exact: true });
 }
 function removeItem(panel: Locator, id: string) {
   return panel.locator(`li:has([data-item-id="${id}"]) .list-removal-button`);
@@ -151,50 +158,61 @@ for (const appearance of ['night', 'day'] as const) {
     expect(posts).toEqual([]);
   });
 
-  test('从通讯录删除号码、会话及排期，保留滚动位置和人物档案 · ' + appearance, async ({ page, isMobile }) => {
+  test('从会话删除号码、会话及排期，保留列表滚动位置和人物档案 · ' + appearance, async ({ page, isMobile }) => {
     await seed(page, appearance);
     const posts = await blockPosts(page);
     const original = await saved(page);
-    const phone = await contacts(page);
+    const phone = await openMessages(page);
+    const back = phone.getByRole('button', { name: '返回上一页', exact: true });
+    const more = phone.getByRole('button', { name: '更多操作', exact: true });
     for (const name of ['顾远', '沈言', '方宁']) {
-      const target = phone.getByRole('button', { name: '删除联系人：' + name, exact: true });
+      const target = await contactRemoval(phone, name, isMobile);
       await expect(target).toBeDisabled();
       await expect(target).toHaveAccessibleDescription('重要联系人，不可删除');
+      await page.keyboard.press('Escape');
+      await expect(target).toHaveCount(0);
+      await expect(more).toBeFocused();
+      await back.click();
     }
-    const contactButton = phone.getByRole('button', { name: '删除联系人：测试联系人 12', exact: true });
+    const contact = contactRow(phone, '测试联系人 12');
     const contactScroll = phone.locator('.ph-scroll');
-    const contactTop = await scrollAtTarget(contactButton, contactScroll);
+    const contactTop = await scrollAtTarget(contact, contactScroll);
+    const contactButton = await contactRemoval(phone, '测试联系人 12', isMobile);
+    await expectTouchTarget(more);
     await expectTouchTarget(contactButton);
+    await phone.getByRole('heading', { name: /^测试联系人 12/ }).click();
+    await expect(contactButton).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await press(more, isMobile);
     await press(contactButton, isMobile);
     const confirmation = page.getByRole('dialog', { name: '删除「测试联系人 12」？', exact: true });
     await expect(confirmation).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(confirmation).toBeHidden();
-    await expect(phone.getByRole('button', { name: '通讯录', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(more).toBeFocused();
     expect((await saved(page)).state.phone).toEqual(original.state.phone);
+    await press(more, isMobile);
     await press(contactButton, isMobile);
     await press(confirmation.getByRole('button', { name: '确认删除', exact: true }), isMobile);
     await expect(confirmation).toBeHidden();
-    await expect(contactButton).toHaveCount(0);
-    await expect(phone.getByRole('button', { name: '通讯录', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(contact).toHaveCount(0);
+    await expect(phone.getByRole('heading', { name: '信息', exact: true })).toBeVisible();
     expect(await contactScroll.evaluate(el => el.scrollTop)).toBe(contactTop);
     await expect(phone.getByRole('region', { name: '会话记录' })).toHaveCount(0);
     await expect(page.getByRole('dialog', { name: 'NPC', exact: true })).toHaveCount(0);
 
-    const conversation = phone.getByRole('button', { name: '打开与许舟的会话', exact: true });
+    const conversation = contactRow(phone, '许舟');
     await press(conversation, isMobile);
     await expect(phone.getByRole('region', { name: '会话记录' })).toContainText('历史消息：上衣已送到');
     await phone.getByRole('textbox', { name: '私聊消息' }).fill('请清除这条未发送内容');
-    await phone.getByRole('button', { name: '返回上一页' }).click();
-    const withHistory = phone.getByRole('button', { name: '删除联系人：许舟', exact: true });
-    await press(withHistory, isMobile);
+    await press(more, isMobile);
+    await press(phone.getByRole('button', { name: '删除联系人', exact: true }), isMobile);
     const confirmWithHistory = page.getByRole('dialog', { name: '删除「许舟」？', exact: true });
     await press(confirmWithHistory.getByRole('button', { name: '确认删除', exact: true }), isMobile);
     await expect(confirmWithHistory).toBeHidden();
-    await expect(withHistory).toHaveCount(0);
-    await phone.getByRole('button', { name: '聊天', exact: true }).click();
-    await expect(phone.getByText('暂无聊天', { exact: true })).toBeVisible();
-    await expect(phone.getByRole('button', { name: /许舟.*历史消息/ })).toHaveCount(0);
+    await expect(conversation).toHaveCount(0);
+    await expect(phone.getByRole('heading', { name: '信息', exact: true })).toBeVisible();
+    await expect(phone.locator('.ph-chat-row .ph-preview')).not.toContainText(['历史消息：上衣已送到']);
     await phone.getByRole('button', { name: '新建群聊', exact: true }).click();
     const group = phone.getByRole('dialog', { name: '新建群聊', exact: true });
     await expect(group.getByRole('checkbox', { name: '许舟', exact: true })).toHaveCount(0);
@@ -223,15 +241,14 @@ for (const appearance of ['night', 'day'] as const) {
       } finally { repo.close(); }
       window.dispatchEvent(new Event('focus'));
     });
-    await phone.getByRole('button', { name: '通讯录', exact: true }).click();
     await press(conversation, isMobile);
     await expect(phone.getByRole('textbox', { name: '私聊消息' })).toHaveValue('');
     await expect(phone.getByRole('region', { name: '会话记录' })).toContainText('暂无消息');
     await page.reload();
-    const reopened = await contacts(page);
+    const reopened = await openMessages(page);
     await expect(reopened.getByRole('button', { name: '打开与许舟的会话', exact: true })).toBeVisible();
-    await reopened.getByRole('button', { name: '聊天', exact: true }).click();
-    await expect(reopened.getByText('暂无聊天', { exact: true })).toBeVisible();
+    await expect(contactRow(reopened, '许舟')).toContainText('有号码');
+    await expect(reopened.getByRole('button', { name: /许舟.*历史消息/ })).toHaveCount(0);
     expect(posts).toEqual([]);
   });
 }
@@ -277,8 +294,8 @@ test('跨标签工作流锁与过期确认均拒绝写入', async ({ page, conte
 test('待结算私聊阻止联系人删除，提示先处理待结算操作', async ({ page, isMobile }) => {
   await seed(page, 'night', 'pending');
   const before = await saved(page);
-  const phone = await contacts(page);
-  const target = phone.getByRole('button', { name: '删除联系人：许舟', exact: true });
+  const phone = await openMessages(page);
+  const target = await contactRemoval(phone, '许舟', isMobile);
   await expect(target).toBeDisabled();
   await expect(target).toHaveAccessibleDescription('该联系人有待结算聊天，请先完成或取消相关操作。');
   await target.scrollIntoViewIfNeeded();
@@ -287,6 +304,43 @@ test('待结算私聊阻止联系人删除，提示先处理待结算操作', as
   else await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(target.getByText('该联系人有待结算聊天，请先完成或取消相关操作。')).toBeVisible();
   expect(await saved(page)).toEqual(before);
+});
+
+test('从私聊菜单查看人物档案并恢复焦点，待结算操作原样保留', { tag: '@core' }, async ({ page, isMobile }) => {
+  await seed(page, 'night', 'pending');
+  const posts = await blockPosts(page);
+  const before = await saved(page);
+  const phone = await openMessages(page);
+  const entry = page.locator('[data-phone-entry]:visible');
+  const more = phone.getByRole('button', { name: '更多操作', exact: true });
+  const profile = phone.getByRole('button', { name: '查看人物档案', exact: true });
+  const remove = await contactRemoval(phone, '许舟', isMobile);
+  await expect(profile).toBeFocused();
+  await expectTouchTarget(profile);
+  await expect(remove).toBeDisabled();
+  await expect(remove).toHaveAccessibleDescription('该联系人有待结算聊天，请先完成或取消相关操作。');
+  await page.keyboard.press('Escape');
+  await expect(profile).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  await press(more, isMobile);
+  await expect(profile).toBeFocused();
+  if (isMobile) await profile.tap();
+  else await page.keyboard.press('Enter');
+  await expect(phone).toBeHidden();
+  const archive = page.getByRole('dialog', { name: 'NPC', exact: true });
+  const detail = archive.getByRole('region', { name: '人物详情', exact: true });
+  await expect(detail.getByRole('heading', { name: '许舟', exact: true })).toBeVisible();
+  await closeNpcRoster(page);
+  await expect(archive).toBeHidden();
+  await expect(entry).toBeFocused();
+  await openMessages(page);
+  await press(contactRow(phone, '许舟'), isMobile);
+  await expect(phone.getByRole('region', { name: '会话记录' })).toContainText('待结算消息');
+  await press(phone.getByRole('button', { name: '返回上一页', exact: true }), isMobile);
+  await expect(phone.getByRole('heading', { name: '信息', exact: true })).toBeVisible();
+  expect(await saved(page)).toEqual(before);
+  expect(posts).toEqual([]);
 });
 
 test('连续删除、多次撤回、刷新及重新生成读取目标回合的快照', async ({ page, isMobile }) => {
@@ -304,9 +358,9 @@ test('连续删除、多次撤回、刷新及重新生成读取目标回合的�
   await remove(removeItem(panel, 'spare'), '上衣');
   await remove(removeItem(panel, 'stock-0'), '备用上衣 0');
   await panel.getByRole('button', { name: '关闭资料界面' }).click();
-  const phone = await contacts(page);
-  await remove(phone.getByRole('button', { name: '删除联系人：许舟', exact: true }), '许舟');
-  await remove(phone.getByRole('button', { name: '删除联系人：测试联系人 0', exact: true }), '测试联系人 0');
+  const phone = await openMessages(page);
+  await remove(await contactRemoval(phone, '许舟', isMobile), '许舟');
+  await remove(await contactRemoval(phone, '测试联系人 0', isMobile), '测试联系人 0');
   const removed = (await saved(page, 'save-a')).state;
   expect(removed.items).not.toHaveProperty('spare');
   expect(removed.items).not.toHaveProperty('stock-0');
@@ -370,18 +424,19 @@ test('连续删除、多次撤回、刷新及重新生成读取目标回合的�
 test('另一标签删除联系人后，已打开的旧会话失去发送入口', async ({ page, context }) => {
   await seed(page, 'night');
   const posts = await blockPosts(page);
-  const firstPhone = await contacts(page);
-  await firstPhone.getByRole('button', { name: '打开与许舟的会话', exact: true }).click();
+  const firstPhone = await openMessages(page);
+  await contactRow(firstPhone, '许舟').click();
   await firstPhone.getByRole('textbox', { name: '私聊消息' }).fill('另一标签有一条未发送内容');
   const other = await context.newPage();
   await other.goto(gameUrl);
-  const otherPhone = await contacts(other);
-  await otherPhone.getByRole('button', { name: '删除联系人：许舟', exact: true }).click();
+  const otherPhone = await openMessages(other);
+  await (await contactRemoval(otherPhone, '许舟', false)).click();
   const dialog = other.getByRole('dialog', { name: '删除「许舟」？', exact: true });
   await dialog.getByRole('button', { name: '确认删除', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(firstPhone.getByText('尚未获得号码，不能发送', { exact: true })).toBeVisible();
   await expect(firstPhone.getByRole('textbox', { name: '私聊消息' })).toHaveCount(0);
+  await expect(firstPhone.getByRole('button', { name: '更多操作' })).toHaveCount(0);
   await expect(firstPhone.getByRole('region', { name: '会话记录' })).toContainText('暂无消息');
   expect((await saved(page)).state.phone.threads.colleague).toBeUndefined();
   expect(posts).toEqual([]);
