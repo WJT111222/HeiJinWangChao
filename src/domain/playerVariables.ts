@@ -72,7 +72,7 @@ export function changesBetween(before: unknown, after: unknown, path: string[] =
 const protectedRoots = new Set([
   'schemaVersion', 'saveId', 'createdAt', 'updatedAt', 'revision', 'turnNumber',
   'npcManagementRevision', 'openingTimePending', 'openingInitializationPending',
-  'initialCompanionId', 'legacyBirthdayBaseline', 'nearbyAssessment', 'appliedCommands',
+  'initialCompanionId', 'initialCompanionProfiles', 'legacyBirthdayBaseline', 'nearbyAssessment', 'appliedCommands',
 ]);
 
 const protectedPaths = [

@@ -61,7 +61,7 @@ async function withDraft(saveId = 'save-a', input = '去银行') {
 }
 
 describe('备份文件格式', () => {
-  it('V14 备份升级到 V15 时完整保留历史，不补造行动，并可读取收藏节点', async () => {
+  it('V14 备份升级到 V16 时完整保留历史，不补造行动，并可读取收藏节点', async () => {
     const legacy = { ...historyState(2), schemaVersion: 14 };
     const backup = await parseBackup(JSON.stringify({
       format: 'heijin-backup', version: 1, app: 'fixture', exportedAt: '', saves: [{ state: legacy }],
@@ -69,7 +69,7 @@ describe('备份文件格式', () => {
     const [entry] = backup.entries;
     expect(entry).toMatchObject({ ok: true });
     if (!entry.ok) throw new Error(entry.code);
-    expect(entry.state).toEqual({ ...legacy, schemaVersion: 15 });
+    expect(entry.state).toEqual({ ...legacy, schemaVersion: 16 });
     expect(entry.state.journal.every(turn => !Object.hasOwn(turn, 'playerAction'))).toBe(true);
     await repository.importBackup(entry, await confirm(entry));
     const node = await repository.history.create(legacy.saveId, '旧回合');
@@ -132,7 +132,7 @@ describe('备份文件格式', () => {
     await expect(Reflect.apply(repository.compareBackup, repository, [oldIncoming])).rejects.toBeDefined();
     await expect(Reflect.apply(repository.importBackup, repository, [oldIncoming, confirmation, { overwrite: true }])).rejects.toBeDefined();
     expect(await all()).toEqual(before);
-    expect((await repository.load('save-a')).schemaVersion).toBe(15);
+    expect((await repository.load('save-a')).schemaVersion).toBe(16);
   });
   it('导出→序列化→解析往返保留同一正式版本的未结算草稿，校验和为 valid', async () => {
     await withDraft();

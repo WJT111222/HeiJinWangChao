@@ -1,3 +1,4 @@
+import { isInitialCompanion } from './npc/initialCompanions';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { z } from 'zod';
 import {
@@ -230,7 +231,7 @@ export function applyVariableCommand(
         'PHONE_TARGET', '仅主角可见的人物没有电话号码');
       if (command.affinityChange) {
         const old =
-          npc.id === state.initialCompanionId && !npc.affinityConfirmed ? null : npc.affinity;
+          isInitialCompanion(state, npc.id) && !npc.affinityConfirmed ? null : npc.affinity;
         requireData(old === command.affinityChange.from, 'ENTITY_CONFLICT', '关系前值不符');
         requireData(
           command.changes.relationshipText,

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { companionProfiles } from '../../services/local/companionProfile';
 import type { CompanionProfile } from '../../services/local/companionProfile';
 import type { GameState } from '../../domain/state';
 import {
@@ -418,12 +419,12 @@ export function VariableManager({
               )}
             </div>
           )}
-          {section === '人物' && companion && (
-            <details>
-              <summary>初始同伴创角资料（只读）</summary>
-              <pre>{json({ name: companion.name, ...companion.profile })}</pre>
+          {section === '人物' && companionProfiles(working, companion).map(profile => (
+            <details key={profile.npcId}>
+              <summary>初始同伴创角资料（只读） · {profile.name}</summary>
+              <pre>{json({ name: profile.name, ...profile.profile })}</pre>
             </details>
-          )}
+          ))}
         </div>
       </fieldset>
       {changes.length > 0 && (

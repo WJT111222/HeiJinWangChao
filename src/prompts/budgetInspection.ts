@@ -56,7 +56,7 @@ function category(path: string[]): Category {
   if (npcContainer && ['memories', 'longTermMemories'].includes(npcField)) return 'npcMemory';
   if (top === 'SAVE_STATE' && field === 'memories') return 'layeredMemory';
   if (top === 'SAVE_STATE' && ['protagonist', 'economy', 'items'].includes(field) || top === 'PROTAGONIST_PROFILE' || top === 'CREATION_PROFILE' && field === 'protagonist') return 'protagonist';
-  if (npcContainer || top === 'CREATION_PROFILE' && field === 'companion') return 'npc';
+  if (npcContainer || top === 'CREATION_PROFILE' && (field === 'companion' || field === 'companions')) return 'npc';
   if (['SAVE_STATE', 'OFFSCREEN_STATE'].includes(top) && ['organizations', 'locations', 'tasks', 'events', 'timeline', 'history', 'retiredEvents'].includes(field)
     || ['KNOWN_EVENTS', 'EVENT_ENTRIES', 'EVENT_SCHEDULE'].includes(top)) return 'world';
   return 'other';

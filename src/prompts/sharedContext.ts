@@ -1,3 +1,4 @@
+import { initialCompanionIds } from '../domain/npc/initialCompanions';
 import { householdContext } from '../domain/harem/projection';
 import { currentStanding } from '../domain/harem/schema';
 
@@ -10,6 +11,9 @@ import type { RecallCues } from '../domain/memories/recall';
 import { talentContext } from './talentContext';
 import { openingCityContext } from '../domain/openingCity';
 import { factionContext } from './factionContext';
+
+// Model-facing snapshot revision is independent of the IndexedDB and backup formats.
+const modelSnapshotVersion = 15;
 
 /** 普通笔记只供当轮 Variables。旧草稿保留原有结构化上下文。 */
 export function storyForSubsequentStages(story: GameState['journal'][number]['story']) {
@@ -25,7 +29,7 @@ export function storyForSubsequentStages(story: GameState['journal'][number]['st
 /** 三阶段共用的模型只读背景。调用方决定正式基线或合法 Variables 投影；
  * 阅读范围不参与任何命令授权。永久 journal 保持现有窗口/检索，幂等凭据不注入。 */
 export function sharedContext(state: GameState, windowSize: number, query: string, recall: boolean, cues: RecallCues = { stage: 'story', playerInput: query }) {
-  const { system, playMode, phone, harem, journal, appliedCommands, dormantNpcProfiles, legacyBirthdayBaseline, nearbyAssessment, npc, memories, openingCityProfile, openingFaction, ...snapshot } = state;
+  const { system, playMode, phone, harem, journal, appliedCommands, dormantNpcProfiles, legacyBirthdayBaseline, nearbyAssessment, npc, memories, openingCityProfile, openingFaction, initialCompanionProfiles, ...snapshot } = state;
   // 开局蓝图只在三段初始化单独提供。
   void system; // Only Story and the scene receive the private system block.
   void phone; // Stage-specific phone history is selected separately. Never send the raw queue.
@@ -78,7 +82,8 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
     ...(talent ? { PROTAGONIST_TALENT: talent } : {}),
     ...(faction ? { PROTAGONIST_FACTION: faction } : {}),
     ...(householdPolicy ? { HAREM_WORLD_POLICY: householdPolicy } : {}),
-    SAVE_STATE: { ...snapshot, ...cityArchive, ...(harem ? {harem:householdContext(harem,state.npc,cues.stage!=='story',query)} : {}), npc:people.npc, memories:{ immediateWindowSize: memories.immediateWindowSize, short: memories.short, medium: memories.medium,
+    SAVE_STATE: { ...snapshot, schemaVersion: modelSnapshotVersion, ...cityArchive,
+      ...(!state.initialCompanionId && initialCompanionProfiles ? { initialCompanionIds: initialCompanionIds(state) } : {}), ...(harem ? {harem:householdContext(harem,state.npc,cues.stage!=='story',query)} : {}), npc:people.npc, memories:{ immediateWindowSize: memories.immediateWindowSize, short: memories.short, medium: memories.medium,
       long: memories.long, npcSummaries: people.npcSummaries }, worldClock: state.openingTimePending ? null : state.worldClock },
     MEMORY_CONTEXT: {
       ...memory,

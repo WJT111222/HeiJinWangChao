@@ -1,3 +1,4 @@
+import { isInitialCompanion } from './npc/initialCompanions';
 import { z } from 'zod';
 import type { GameState } from './state';
 
@@ -19,7 +20,7 @@ export const scaleCountingRule = '按不同正式 ID 计数。四类势力沿用
 export function openingPopulation(state: GameState): Record<ScaleKey, number> {
   const counts = { government: 0, business: 0, civil: 0, gang: 0, coreNpc: 0, worldEvent: 0 };
   for (const org of Object.values(state.organizations)) counts[org.kind]++;
-  counts.coreNpc = Object.values(state.npc).filter(npc => npc.kind === 'special' && npc.id !== state.initialCompanionId).length;
+  counts.coreNpc = Object.values(state.npc).filter(npc => npc.kind === 'special' && !isInitialCompanion(state, npc.id)).length;
   counts.worldEvent = Object.values(state.events).filter(event =>
     event.eventKind === 'main' && event.actorRefs.some(actor => actor.kind !== 'protagonist')).length;
   return counts;

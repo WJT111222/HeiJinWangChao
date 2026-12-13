@@ -55,7 +55,7 @@ it('V11 预设来源日志可升级至 V14；旧版按未来版本保护而非�
     story: { turnKind: 'regular', narrative: '正文', summary: '摘要', variableGuide: [] },
     relatedActorRefs: [], storyPresetId: manifest.id });
   const legacy = { ...current, schemaVersion: 11 };
-  expect(migrateSave(legacy)).toMatchObject({ schemaVersion: 15, saveId: current.saveId,
+  expect(migrateSave(legacy)).toMatchObject({ schemaVersion: 16, saveId: current.saveId,
     journal: [{ storyPresetId: manifest.id }] });
   expect(legacy.schemaVersion).toBe(11);
 });

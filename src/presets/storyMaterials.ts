@@ -16,7 +16,7 @@ export function storyMaterials(
   const { long, ...otherMemories } = memories;
   const { recentTurns, ...recall } = MEMORY_CONTEXT;
   delete facts.PLAYER_ACTION;
-  const creation = facts.CREATION_PROFILE as { companion?: unknown } | undefined;
+  const creation = facts.CREATION_PROFILE as { companion?: unknown; companions?: unknown; companionContext?: string } | undefined;
   delete facts.CREATION_PROFILE;
   const opening = facts.OPENING_TIME as Record<string, unknown> | undefined;
   if (opening) {
@@ -69,7 +69,8 @@ export function storyMaterials(
         ...facts,
         SAVE_STATE: { ...world, memories: otherMemories },
         MEMORY_CONTEXT: recall,
-        companion: creation?.companion,
+        ...(creation?.companions ? { companions: creation.companions, companionContext: creation.companionContext }
+          : { companion: creation?.companion }),
       }),
       worldInfoAfter: long.length ? contextMessage({ long }) : '',
     } satisfies Record<MaterialSlot, string>,

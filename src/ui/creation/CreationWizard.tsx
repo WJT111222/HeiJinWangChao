@@ -10,10 +10,12 @@ import { scaleKeys, scaleLabels } from '../../domain/openingScale';
 import { officialCityForCode } from '../../domain/openingCity';
 import { cnCityRegion } from '../../domain/cities/catalog';
 import { useCreationTear } from './useCreationTear';
-import { useCreationCompletion } from './useCreationCompletion';
+import { useCreationCompletion, type CompletionField } from './useCreationCompletion';
 import './creation-completion.css';
 import './mobile-creation.css';
 import { creationCityName, creationStep, editCreationAge, editCreationBirthday, professions, professionCategories, professionProfile, validateStep, selectProfession } from './model';
+import { CompanionEditor } from './CompanionEditor';
+import { blankCompanion, creationCompanions, maxInitialCompanions, newCompanionDraft, type CompanionDraft } from './model';
 import type { Creation } from './model';
 import { dateTime } from '../panels/playerView';
 import { TalentPicker } from './TalentPicker';
@@ -78,6 +80,9 @@ export function CreationWizard({
   useLayoutEffect(()=>{if(mobile&&card.current)card.current.scrollTop=0;},[form.step,mobile]);
   const { changeForm: onChange, statuses, generate, cancelPending } = useCreationCompletion(form, saveForm, busy, timeoutSeconds);
   const change = (patch: Partial<Creation>) => onChange({ ...form, ...patch });
+  const companions = creationCompanions(form);
+  const changeCompanion = (id: string, patch: Partial<CompanionDraft>) =>
+    change({ companions: companions.map(row => row.id === id ? { ...row, ...patch } : row) });
   // 另一标签页或设置面板后来选定的难度优先；确认创建前只编辑本地草稿。
   useEffect(() => {
     if (!pendingDifficulty || pendingDifficulty.basedOn === savedDifficulty) return;
@@ -107,14 +112,14 @@ export function CreationWizard({
   const profile = professionProfile(form);
   const category = form.professionCategory ?? professionCategories[0];
   const completionField = (
-    field: keyof typeof statuses,
+    field: CompletionField,
     label: string,
     value: string,
     changeValue: (value: string) => void,
     rows: number,
-    options: { showLabel?: boolean; placeholder?: string; disabled?: boolean } = {},
+    options: { showLabel?: boolean; placeholder?: string; disabled?: boolean; companionId?: string } = {},
   ) => {
-    const status = statuses[field];
+    const status = options.companionId ? statuses[`companion:${options.companionId}`] : statuses[field];
     const generating = status && 'pending' in status;
     const error = status && 'error' in status ? status.error : undefined;
     return <div className="creation-completion-field">
@@ -127,7 +132,7 @@ export function CreationWizard({
         {error && <span role="alert" className="creation-completion-error">{error}</span>}
         <button type="button" className="creation-completion-button" aria-label={`AI补全${label.replace(/（可选）$/u, '')}`}
           aria-busy={generating || undefined} disabled={busy || generating || options.disabled}
-          title={options.disabled ? '请先填写职业名称' : undefined} onClick={() => void generate(field)}>
+          title={options.disabled ? '请先填写职业名称' : undefined} onClick={() => void generate(field, false, options.companionId)}>
           {generating ? '生成中…' : field === 'worldview' ? value.trim() ? 'AI 扩写' : 'AI 起草' : 'AI补全'}
         </button>
       </div>
@@ -145,27 +150,6 @@ export function CreationWizard({
         min={key === 'age' ? 0 : undefined}
         required
       />
-    </label>
-  );
-  const companion = (key: keyof Creation['companion'], label: string, multiline = false) => (
-    <label key={key}>
-      {label}
-      {multiline ? (
-        <textarea
-          rows={3}
-          value={form.companion[key]}
-          onChange={(e) => change({ companion: { ...form.companion, [key]: e.target.value } })}
-        />
-      ) : (
-        <input
-          type={key === 'age' ? 'number' : 'text'}
-          inputMode={mobile&&key==='age'?'numeric':undefined}
-          min={key === 'age' ? 0 : undefined}
-          required={['name', 'relationship'].includes(key)}
-          value={form.companion[key]}
-          onChange={(e) => change({ companion: { ...form.companion, [key]: e.target.value } })}
-        />
-      )}
     </label>
   );
   const tint = creationTint(form);
@@ -202,21 +186,6 @@ export function CreationWizard({
   );
   const professionHero = <ProfessionProfile hero={{ profession: profile.name, professionDescription: profile.description,
     professionLongTermImpact: profile.longTermImpact, skills: profile.skills }} />;
-  const companionToggle = (
-    <label className="toggle">
-      <input
-        type="checkbox"
-        checked={form.hasCompanion}
-        onChange={(e) => change({ hasCompanion: e.target.checked })}
-      />
-      <span>创建一名初始同伴</span>
-    </label>
-  );
-  const companionHint = (
-    <p className="muted">
-      可完全跳过。同伴将作为特殊 NPC 保存；开局保护规则将在 AI 接入后执行。
-    </p>
-  );
   const heading = (
     <div className="section-heading">
       <div>
@@ -485,37 +454,25 @@ export function CreationWizard({
           ))}
           {form.step === creationStep.profession && <TalentPicker value={form.talentId} onChange={chooseTalent} />}
           {form.step === creationStep.companion && (
-            <>
-              {mobile ? <>{companionToggle}{companionHint}</> : <div className="creation-switch-card">{companionToggle}{companionHint}</div>}
-              {form.hasCompanion && <>
-                <div className="creation-companion-brief">
-                  {completionField('companion', '同伴梗概', form.companionBrief ?? '', value => change({ companionBrief: value }), 3,
-                    { showLabel: true, placeholder: '例如：青梅竹马，开修车铺的，嘴硬心软' })}
-                </div>
-                <div className={mobile ? 'form-grid' : 'form-grid creation-companion-grid'}>
-                  {companion('name', '同伴姓名')}
-                  {companion('age', '同伴年龄（可选）')}
-                  {companion('identity', '同伴身份')}
-                  {companion('relationship', '与主角的关系')}
-                  {companion('appearance', '同伴外貌', true)}
-                  {companion('personality', '同伴性格', true)}
-                  {companion('skills', '同伴能力（一行一项）', true)}
-                  {companion('background', '同伴个人经历', true)}
-                </div>
-              </>}
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => {
-                  setError('');
-                  setDirection('forward');
-                  setEditingReview(false);
-                  change({ hasCompanion: false, step: creationStep.confirm });
-                }}
-              >
-                跳过同伴，继续
-              </button>
-            </>
+            <div className="creation-companions">
+              <p className="muted">可跳过，也可创建最多三名同伴。同伴会以特殊 NPC 身份保存。</p>
+              {companions.map((row, index) => <CompanionEditor key={row.id} row={row} index={index} mobile={mobile}
+                briefField={completionField('companion', '同伴梗概', row.brief ?? '', brief => changeCompanion(row.id, { brief }), 3,
+                  { showLabel: true, placeholder: '例如：青梅竹马，开修车铺的，嘴硬心软', companionId: row.id })}
+                onChange={fields => changeCompanion(row.id, { fields: { ...row.fields, ...fields } })}
+                onRemove={() => change({ companions: companions.filter(other => other.id !== row.id) })} />)}
+              <div className="creation-companion-actions">
+                <button type="button" disabled={companions.length >= maxInitialCompanions} onClick={() => {
+                  const oldDraft = !form.companions && !form.hasCompanion;
+                  change({ companions: [...companions, newCompanionDraft(
+                    oldDraft ? form.companion : blankCompanion(), oldDraft ? form.companionBrief : undefined, oldDraft,
+                  )] });
+                }}>新增同伴</button>
+                <small>{companions.length} / {maxInitialCompanions}</small>
+                {!companions.length && <button type="button" className="text-button"
+                  onClick={() => move(creationStep.confirm)}>跳过同伴，继续</button>}
+              </div>
+            </div>
           )}
           {form.step === creationStep.confirm && (
             <>

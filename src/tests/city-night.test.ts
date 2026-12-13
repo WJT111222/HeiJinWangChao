@@ -46,11 +46,11 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     const original = { ...legacy, schemaVersion: 10 };
     await put(original);
     const loaded = await repo.load('save-a');
-    expect(loaded.openingCityId).toBe('shanghai'); expect(loaded.schemaVersion).toBe(15);
+    expect(loaded.openingCityId).toBe('shanghai'); expect(loaded.schemaVersion).toBe(16);
     expect(await raw()).toEqual(original); expect(loaded.revision).toBe(0);
     const saved = await repo.save('save-a', 0, 'next', [{ type: 'SetWorldClock', commandId: 'clock',
       worldClock: '2026-10-18T08:01:00+08:00', evidence: '过了一分钟' }]);
-    expect(saved).toMatchObject({ openingCityId: 'shanghai', schemaVersion: 15, revision: 1 });
+    expect(saved).toMatchObject({ openingCityId: 'shanghai', schemaVersion: 16, revision: 1 });
     expect(await raw()).toEqual(saved);
     await put({ ...saved, title: '改名 · 广州' });
     expect((await repo.loadGame('save-a')).state.openingCityId).toBe('shanghai');
@@ -103,9 +103,9 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     const writes = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
       throw new DOMException('mock quota', 'QuotaExceededError');
     });
-    expect(await repo.list()).toEqual([expect.objectContaining({ status: 'readable', saveId: 'save-a', schemaVersion: 15 })]);
+    expect(await repo.list()).toEqual([expect.objectContaining({ status: 'readable', saveId: 'save-a', schemaVersion: 16 })]);
     const projected = (await repo.loadGame('save-a')).state;
-    expect(projected).toMatchObject({ schemaVersion: 15, openingCityId: 'chongqing', revision: 0 });
+    expect(projected).toMatchObject({ schemaVersion: 16, openingCityId: 'chongqing', revision: 0 });
     expect(await repo.load('save-a')).toEqual(projected);
     expect(await repo.loadMemoryStatus('save-a')).toEqual({ state: projected, paused: false });
     await maintenance.reconcile('save-a', { getItem: () => null, setItem: vi.fn() });
@@ -146,7 +146,7 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     receiptFailure.mockRestore();
 
     const first = await repo.commitTurn(submission(prepared, ''));
-    expect(first.state).toMatchObject({ schemaVersion: 15, revision: 1, turnNumber: 1, openingCityId: 'chongqing',
+    expect(first.state).toMatchObject({ schemaVersion: 16, revision: 1, turnNumber: 1, openingCityId: 'chongqing',
       protagonist: { birthDate: projected.protagonist.birthDate } });
     expect(first.state.protagonist.birthDate?.year).toBeDefined();
     const committed = await repo.exportRaw('save-a');

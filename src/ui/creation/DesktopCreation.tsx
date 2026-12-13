@@ -1,5 +1,5 @@
 // 电脑端（≥901px）创角六步的展示组件。只读取 Creation 草稿，不写入任何新字段。
-import { creationCityName, creationStep, professionProfile } from './model';
+import { creationCityName, creationCompanions, creationStep, professionProfile } from './model';
 import type { Creation } from './model';
 import { creationCityVisual } from './CityChoice';
 import { getTalentDefinition } from '../../domain/protagonist/talents';
@@ -24,7 +24,7 @@ export function creationTint(form: Creation) {
 export function CreationDossier({ form, busy }: { form: Creation; busy: boolean }) {
   const profile = professionProfile(form), talent = getTalentDefinition(form.talentId);
   const meta = creationCityVisual(form), cityOn = form.step >= creationStep.city;
-  const companion = [form.companion.name, form.companion.identity, form.companion.relationship].filter(text => text.trim()).join(' · ');
+  const companions = creationCompanions(form);
   const text = (value: string, pending = '（待填）') => value.trim() ? <dd>{value}</dd> : <dd className="pending">{pending}</dd>;
   const para = (value: string, pending = '（待填）') => <p className={`dz-text${value.trim() ? '' : ' pending'}`}>{value.trim() || pending}</p>;
   return <aside className="creation-dossier" data-tone="paper" data-paper-palette="" aria-hidden="true">
@@ -48,7 +48,9 @@ export function CreationDossier({ form, busy }: { form: Creation; busy: boolean 
         <div className="dz-skills">{profile.skills.slice(0, 6).map((skill, index) => <span key={index}>{skill}</span>)}</div></>}
       {talent && <><h3 className="dz-sec">开局天赋</h3><p className="dz-text dz-talent"><b>{talent.name}</b> · {talent.mechanismName}<br />{talent.coreDomain}</p></>}
       {form.background.trim() && <><h3 className="dz-sec">人物背景</h3>{para(form.background)}</>}
-      <h3 className="dz-sec">初始同伴</h3>{form.hasCompanion ? para(companion) : <p className="dz-text pending">未创建同伴</p>}
+      <h3 className="dz-sec">初始同伴</h3>{companions.length ? companions.map(({ id, fields }) =>
+        <div key={id}>{para([fields.name, fields.identity, fields.relationship].filter(text => text.trim()).join(' · '))}</div>
+      ) : <p className="dz-text pending">未创建同伴</p>}
       <div className="dz-stamps">
         {stampMarks.map((mark, index) => <span key={mark} title={creationSteps[index]}
           className={`dz-stamp${index + 1 < form.step || (busy && index + 1 === creationStep.confirm) ? ' done' : form.step === index + 1 ? ' current' : ''}`}>{mark}</span>)}

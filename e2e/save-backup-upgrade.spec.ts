@@ -90,6 +90,65 @@ test('真实双标签：V3 连接关闭，旧删除与重开拒绝；同 ID 同 
   console.log(JSON.stringify({ case: 'v3-closed', ...errors, importedSaveIntact: true, importedDraftIntact: true, refreshedDelete: true, posts }));
 });
 
+test('真实双标签：数据库 V14 的缓存连接和重开均无法覆盖 V16 同伴档案', async ({ page, context }) => {
+  const name = 'browser-companion-version-boundary';
+  await bare(page, 'companion-v14');
+  const stale = await page.evaluate(async name => {
+    const [{ installHistoricalDatabase, storageHistory }, { request }] = await Promise.all([
+      '/src/tests/fixtures/storageHistory.ts', '/src/services/storage/idb.ts',
+    ].map(path => import(path)));
+    const captured = storageHistory.find((fixture: { kind: string; version: number }) => fixture.kind === 'saves' && fixture.version === 14);
+    await installHistoricalDatabase({ ...captured, name });
+    const db: IDBDatabase = await request(indexedDB.open(name, 14));
+    db.onversionchange = () => { db.close(); };
+    Reflect.set(window, 'companionOldConnection', db);
+    return request(db.transaction('saves').objectStore('saves').get('save-a'));
+  }, name);
+  expect(stale.schemaVersion).toBe(15);
+  expect(stale).not.toHaveProperty('initialCompanionProfiles');
+  const current = await context.newPage();
+  await bare(current, 'companion-v16');
+  const imported = await current.evaluate(async name => {
+    const [{ SaveRepository }, { buildCreationState }, { legacySingleCompanionCreation }, { defaultSettings }] = await Promise.all([
+      '/src/services/storage/saveRepository.ts', '/src/ui/creation/model.ts',
+      '/src/tests/fixtures/initialCompanions.ts', '/src/ui/settings/model.ts',
+    ].map(path => import(path)));
+    const repo = await SaveRepository.open(name);
+    try {
+      const old = await repo.exportRaw('save-a');
+      const entry = { state: buildCreationState(legacySingleCompanionCreation(), defaultSettings()) };
+      const comparison = await repo.compareBackup(entry);
+      await repo.importBackup(entry, comparison.confirmation, { overwrite: true });
+      return { old: old.records.saves[0].value, archive: entry.state.initialCompanionProfiles,
+        version: entry.state.schemaVersion, raw: await repo.exportRaw('save-a') };
+    } finally { repo.close(); }
+  }, name);
+  expect(imported.old).toEqual(stale);
+  expect(imported.version).toBe(16);
+  expect(imported.archive.companion.profile.background).toBe('北桥上修木船');
+  const oldErrors = await page.evaluate(async ({ name, stale }) => {
+    const db: IDBDatabase = Reflect.get(window, 'companionOldConnection');
+    let overwrite = '', deletion = '';
+    try { db.transaction('saves', 'readwrite').objectStore('saves').put(stale); }
+    catch (error) { overwrite = (error as DOMException).name; }
+    try { db.transaction('saves', 'readwrite').objectStore('saves').delete(stale.saveId); }
+    catch (error) { deletion = (error as DOMException).name; }
+    const reopen = await new Promise<string>(resolve => {
+      const op = indexedDB.open(name, 14);
+      op.onerror = () => resolve(op.error?.name ?? '');
+      op.onsuccess = () => { op.result.close(); resolve('unexpected-success'); };
+    });
+    return { overwrite, deletion, reopen };
+  }, { name, stale });
+  expect(oldErrors).toEqual({ overwrite: 'InvalidStateError', deletion: 'InvalidStateError', reopen: 'VersionError' });
+  const preserved = await current.evaluate(async name => {
+    const { SaveRepository } = await import('/src/services/storage/saveRepository.ts' as string);
+    const repo = await SaveRepository.open(name);
+    try { return await repo.exportRaw('save-a'); } finally { repo.close(); }
+  }, name);
+  expect(preserved).toEqual(imported.raw);
+});
+
 test('真实双标签：不释放的旧连接阻止升级与导入，原记录不变，关闭后重试成功', async ({ page, context }) => {
   const name = 'browser-blocked-upgrade';
   await bare(page, 'blocked'); const stale = await legacy(page, name, true);

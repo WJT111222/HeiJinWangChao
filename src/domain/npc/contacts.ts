@@ -1,3 +1,4 @@
+import { isInitialCompanion } from './initialCompanions';
 import { currentStanding } from '../harem/schema';
 import type { GameState } from '../state';
 import { isProtagonistOnly } from '../systemFlow/publicity';
@@ -12,7 +13,7 @@ export function hasPhoneContact(state: Pick<GameState, 'npc'>, id: string) {
 
 export function isImportantContact(state: GameState, id: string) {
   const member = state.harem?.members[id];
-  return id === state.initialCompanionId || state.npc[id]?.kind === 'special'
+  return isInitialCompanion(state, id) || state.npc[id]?.kind === 'special'
     || Boolean(member && currentStanding(member) !== null)
     || Boolean(state.harem?.children.some(child => child.visibility === 'player_known'
       && (child.childNpcId === id || child.parentNpcId === id)));

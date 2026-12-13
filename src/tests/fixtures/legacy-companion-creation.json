@@ -1,0 +1,81 @@
+{
+  "revision": "8b26ea4ffc9ea91f1bc1aaacc92f40d2a3ff66de",
+  "draft": {
+    "key": "heijin.creation.v1",
+    "value": {
+      "version": 1,
+      "saveId": "save-a",
+      "worldClock": "2026-10-18T08:00:00+08:00",
+      "step": 5,
+      "person": {
+        "name": "林舟",
+        "age": "31",
+        "gender": "女性",
+        "appearance": "",
+        "personality": ""
+      },
+      "profession": "custom",
+      "appearanceTemplate": "custom",
+      "personalityTemplate": "custom",
+      "professionDescription": "",
+      "professionLongTermImpact": "",
+      "customProfession": "馆员",
+      "skills": "",
+      "skillsSource": "automatic",
+      "city": "chongqing",
+      "cityConfirmed": true,
+      "background": "",
+      "hasCompanion": true,
+      "companion": {
+        "name": "北桥店主",
+        "age": "28",
+        "identity": "木工师傅",
+        "relationship": "旧日邻居",
+        "background": "北桥上修木船",
+        "appearance": "服饰 0",
+        "personality": "性格 0",
+        "skills": "技能 0\n口述历史"
+      },
+      "openingPreference": ""
+    }
+  },
+  "pack": {
+    "key": "heijin.opening-pack.v1:7a79229c-0628-438b-a9d7-c6ea66ac83d2",
+    "value": {
+      "version": 1,
+      "id": "7a79229c-0628-438b-a9d7-c6ea66ac83d2",
+      "name": "旧单同伴开局包",
+      "settings": {
+        "person": {
+          "name": "林舟",
+          "age": "31",
+          "gender": "女性",
+          "appearance": "",
+          "personality": ""
+        },
+        "profession": "custom",
+        "customProfession": "馆员",
+        "skills": "",
+        "skillsSource": "automatic",
+        "appearanceTemplate": "custom",
+        "personalityTemplate": "custom",
+        "professionDescription": "",
+        "professionLongTermImpact": "",
+        "city": "chongqing",
+        "background": "",
+        "hasCompanion": true,
+        "companion": {
+          "name": "北桥店主",
+          "age": "28",
+          "identity": "木工师傅",
+          "appearance": "服饰 0",
+          "personality": "性格 0",
+          "skills": "技能 0\n口述历史",
+          "background": "北桥上修木船",
+          "relationship": "旧日邻居"
+        },
+        "openingPreference": ""
+      }
+    }
+  }
+}

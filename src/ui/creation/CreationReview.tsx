@@ -5,7 +5,7 @@ import { ProfessionProfile } from '../components/ProfessionProfile';
 import { STORY_DIFFICULTIES, type StoryDifficulty } from '../settings/storyDifficulty';
 import { createSystemConfig } from '../../domain/systemFlow/templates';
 import { scaleKeys, scaleLabels } from '../../domain/openingScale';
-import { cities, creationBirthday, creationCityName, creationStep, professionProfile, type Creation } from './model';
+import { cities, creationBirthday, creationCityName, creationCompanions, creationStep, professionProfile, type Creation } from './model';
 import { BirthDateSchema, personAge } from '../../domain/birthdays';
 import type { BirthDate } from '../../domain/birthdays';
 import { CreationReviewCard } from './MobileCreation';
@@ -54,6 +54,7 @@ export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayCha
   const cityIntro = form.city === 'custom' ? form.cityIntro?.trim() : cities.find(city => city.id === form.city)?.description;
   const scale = scaleKeys.filter(key => form.initialScale?.[key] !== undefined)
     .map(key => `${scaleLabels[key]} ${form.initialScale?.[key]}`).join(' · ');
+  const companions = creationCompanions(form);
   const card = (step: number, title: string, details: ReactNode) => (
     <CreationReviewCard mobile={mobile} title={title} index={step}>
       <div className="section-heading">
@@ -114,27 +115,15 @@ export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayCha
         </section>}
       </details>
     </>)}
-    {card(creationStep.companion, '同伴',
-      form.hasCompanion ? (
-        <dl>
-          {Object.entries({
-            姓名: form.companion.name,
-            年龄: form.companion.age,
-            身份: form.companion.identity,
-            外貌: form.companion.appearance,
-            性格: form.companion.personality,
-            能力: form.companion.skills,
-            个人经历: form.companion.background,
-            与主角的关系: form.companion.relationship,
-          }).map(([label, value]) => (
-            <Detail key={label} label={label}>
-              {value}
-            </Detail>
-          ))}
-        </dl>
-      ) : (
-        <p className="muted">未创建同伴</p>
-      )
+    {card(creationStep.companion, '同伴', companions.length
+      ? companions.map(({ id, fields }, index) => <section key={id}>
+        <h4>同伴 {index + 1} · {fields.name}</h4>
+        <dl>{Object.entries({
+          姓名: fields.name, 年龄: fields.age, 身份: fields.identity, 外貌: fields.appearance,
+          性格: fields.personality, 能力: fields.skills, 个人经历: fields.background, 与主角的关系: fields.relationship,
+        }).map(([label, value]) => <Detail key={label} label={label}>{value}</Detail>)}</dl>
+      </section>)
+      : <p className="muted">未创建同伴</p>
     )}
   </div>;
 }

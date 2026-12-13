@@ -1,31 +1,15 @@
-import { z } from 'zod';
 import type { GameState } from '../../domain/state';
-import { IdSchema, requireData } from '../../domain/common';
+import { requireData } from '../../domain/common';
+import { CompanionProfileSchema, captureCompanionProfile, isInitialCompanion } from '../../domain/npc/initialCompanions';
+import type { CompanionProfile } from '../../domain/npc/initialCompanions';
 import { readDocument, writeDocument } from './documents';
 
-// 玩家亲自填写的创角档案，不代表 NPC 当前内部状态或当前关系。
-const CompanionProfileSchema = z.strictObject({
-  version: z.literal(1),
-  saveId: IdSchema,
-  npcId: IdSchema,
-  identityKey: z.string(),
-  name: z.string(),
-  identity: z.string().optional(),
-  relationshipText: z.string(),
-  profile: z.strictObject({
-    age: z.number().int().nonnegative().optional(),
-    appearance: z.string().optional(),
-    temperament: z.string().optional(),
-    skills: z.array(z.string()),
-    background: z.string().optional(),
-  }),
-});
-export type CompanionProfile = z.infer<typeof CompanionProfileSchema>;
+export type { CompanionProfile } from '../../domain/npc/initialCompanions';
 export const companionProfileKey = (saveId: string) => `heijin.companion-profile.v1:${saveId}`;
 export function matchesCompanion(state: GameState, profile: CompanionProfile) {
   return (
     profile.saveId === state.saveId &&
-    profile.npcId === state.initialCompanionId &&
+    isInitialCompanion(state, profile.npcId) &&
     state.npc[profile.npcId]?.identityKey === profile.identityKey
   );
 }
@@ -43,28 +27,20 @@ export function initialCompanionProfile(state: GameState): CompanionProfile | un
     state.appliedCommands.length
   )
     return undefined;
-  return CompanionProfileSchema.parse({
-    version: 1,
-    saveId: state.saveId,
-    npcId: person.id,
-    identityKey: person.identityKey,
-    name: person.name,
-    identity: person.identity,
-    relationshipText: person.relationshipText,
-    profile: {
-      age: person.age,
-      appearance: person.appearance,
-      temperament: person.temperament,
-      skills: person.skills,
-      background: person.background,
-    },
-  });
+  return CompanionProfileSchema.parse(captureCompanionProfile(state.saveId, person));
 }
+
+export function companionProfiles(state: GameState, legacy?: CompanionProfile): CompanionProfile[] {
+  if (state.initialCompanionProfiles) return Object.values(state.initialCompanionProfiles);
+  const profile = legacy ?? initialCompanionProfile(state);
+  return profile && matchesCompanion(state, profile) ? [profile] : [];
+}
+
 export function loadCompanionProfile(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
   state: GameState,
 ) {
-  if (!state.initialCompanionId) return undefined;
+  if (state.initialCompanionProfiles || !state.initialCompanionId) return undefined;
   const key = companionProfileKey(state.saveId);
   const saved = readDocument(storage, key, CompanionProfileSchema);
   if (saved) {

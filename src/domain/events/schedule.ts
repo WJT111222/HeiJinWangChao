@@ -1,3 +1,4 @@
+import { isInitialCompanion } from '../npc/initialCompanions';
 import { decisionEntrySchedule, pendingDecisionConsequence, waitingDecision } from './decisionEntries';
 import { pendingEventEntries } from './interactions';
 import type { GameState } from '../state';
@@ -11,7 +12,7 @@ export function worldEventSchedule(before:GameState,projected:GameState) {
     && deadline(e)&&Date.parse(deadline(e)!)<=to)
     .sort((a,b)=>Date.parse(deadline(a)!)-Date.parse(deadline(b)!)||a.id.localeCompare(b.id));
   const actionable=(e:typeof due[number])=>e.eventKind==='sub' || e.continuation?.direction==='protagonist' || (e.actorRefs.length>0 && e.actorRefs.every(ref=>ref.kind==='organization'
-    || (ref.kind==='npc'&&!(before.turnNumber===0 && ref.id===before.initialCompanionId)&&Boolean(projected.npc[ref.id])&&!projected.npc[ref.id].onScene&&!before.npc[ref.id]?.onScene)));
+    || (ref.kind==='npc'&&!(before.turnNumber===0 && isInitialCompanion(before,ref.id))&&Boolean(projected.npc[ref.id])&&!projected.npc[ref.id].onScene&&!before.npc[ref.id]?.onScene)));
   const actions=due.filter(actionable).map(e=>{
     const entry=e.eventKind==='sub'?e.protagonistEntry:undefined;
     const entryHandoff=entry?.status==='pending'||entry?.status==='presented' ? {

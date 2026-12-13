@@ -53,7 +53,7 @@ test('完整六步保存、再次套用直达确认页、编辑刷新与正式�
   await showPersonalSkills(page);
   await page.getByLabel('个人技能与专长').fill('手工编程\n记录工作');
   await page.getByRole('button', { name: /下一步/ }).click();
-  await page.getByRole('checkbox', { name: '创建一名初始同伴' }).check();
+  await page.getByRole('button', { name: '新增同伴', exact: true }).click();
   for (const [label, value] of Object.entries({ 同伴姓名: '许宁', '同伴年龄（可选）': '28', 同伴身份: '同事',
     与主角的关系: '相识多年的朋友', 同伴外貌: '短发', 同伴性格: '直率', '同伴能力（一行一项）': '排版\n沟通', 同伴个人经历: '少年在外地读书\n后来回城' })) {
     await page.getByLabel(label, { exact: true }).fill(value);
@@ -82,6 +82,7 @@ test('完整六步保存、再次套用直达确认页、编辑刷新与正式�
   await page.getByRole('button', { name: '确认替换并套用' }).click();
   const applied = await draft(page);
   expect(applied).toEqual({ ...original, saveId: applied.saveId });
+  expect(originalPacks[0].settings.companions?.[0]).not.toHaveProperty('id');
   expect(applied.saveId).not.toBe(original.saveId);
   await expect(page.getByRole('heading', { name: '确认与开局', exact: true })).toBeVisible();
   await expect(page.getByLabel('开局偏好（可选）')).toHaveValue(preference);
@@ -110,7 +111,7 @@ test('完整六步保存、再次套用直达确认页、编辑刷新与正式�
     try { return { state: await repo.load(id), draft: await repo.loadDraft(id) }; } finally { repo.close(); }
   }, applied.saveId);
   expect(saved.state.protagonist).toMatchObject({ name: original.person.name, background, skills: ['新编辑技能', '修补'] });
-  expect(saved.state.npc.companion).toMatchObject({ name: '许宁', background: original.companion.background });
+  expect(saved.state.npc.companion).toMatchObject({ name: '许宁', background: original.companions![0].fields.background });
   expect(saved.draft.userInput).toBe(preference); expect(await packs(page)).toEqual(originalPacks);
   // Without AI configuration, the existing mobile diagnostics sheet reports a safe stop.
   // Close that real modal before using the external game menu; never bypass it with force.

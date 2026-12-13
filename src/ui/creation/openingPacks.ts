@@ -1,13 +1,13 @@
 import { z } from 'zod';
-import { CreationSchema, creationStep, newCreation, validateCreation } from './model';
+import { CompanionDraftSchema, CreationSchema, creationStep, maxInitialCompanions, newCompanionDraft, newCreation, validateCreation } from './model';
 import type { Creation } from './model';
 import { readDocument, writeDocument } from '../../services/local/documents';
 
 // Only editable creation data. Runtime identity and the opening clock never enter a pack.
 export const OpeningSettingsSchema = CreationSchema.omit({
-  companionBrief: true,
+  companionBrief: true, companions: true,
   worldviewConfirmed: true, cityConfirmed: true, pendingDifficulty: true, version: true, saveId: true, worldClock: true, openingTimePending: true, step: true,
-});
+}).extend({ companions: z.array(CompanionDraftSchema.omit({ id: true })).max(maxInitialCompanions).optional() });
 export const OpeningPackSchema = z.strictObject({
   version: z.literal(1),
   id: z.uuid(),
@@ -21,14 +21,18 @@ type PackStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 
 export function openingSettings(form: Creation) {
   const parsed = CreationSchema.parse(form);
   validateCreation(parsed);
-  return OpeningSettingsSchema.parse(Object.fromEntries(
-    Object.keys(OpeningSettingsSchema.shape).filter(key => key in parsed)
-      .map(key => [key, parsed[key as keyof Creation]]),
-  ));
+  const storedFields = Object.fromEntries(Object.keys(OpeningSettingsSchema.shape)
+    .filter(key => key !== 'companions' && key in parsed).map(key => [key, parsed[key as keyof Creation]]));
+  return OpeningSettingsSchema.parse({
+    ...storedFields,
+    ...(parsed.companions ? { companions: parsed.companions.map(({ fields, brief }) => ({ fields, brief })) } : {}),
+  });
 }
 export function applyOpeningPack(pack: OpeningPack): Creation {
   const parsed = OpeningPackSchema.parse(pack);
-  const form = { ...newCreation(), ...parsed.settings, step: creationStep.confirm, cityConfirmed: true };
+  const { companions, ...settings } = parsed.settings;
+  const form = { ...newCreation(), ...settings, step: creationStep.confirm, cityConfirmed: true,
+    ...(companions ? { companions: companions.map(({ fields, brief }, index) => newCompanionDraft(fields, brief, index === 0)) } : {}) };
   openingSettings(form);
   return form;
 }

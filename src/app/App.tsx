@@ -424,7 +424,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     setBusy(true);
     setError('');
     try {
-      const state = await createProfileSave(repository, form, settings, localStorage);
+      const state = await createProfileSave(repository, form, settings);
       try {
         localStorage.removeItem(creationKey);
       } catch {

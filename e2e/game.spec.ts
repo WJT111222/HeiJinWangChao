@@ -120,7 +120,7 @@ test('六步完整创建、返回修改及刷新恢复，保存特殊同伴和�
   await page.getByRole('radio', { name: /^律师/ }).check();
   await expect(page.getByLabel('个人技能与专长')).toHaveValue('我填写的技能\n沟通');
   await page.getByRole('button', { name: /下一步/ }).click();
-  await page.getByLabel('创建一名初始同伴').check();
+  await page.getByRole('button', { name: '新增同伴', exact: true }).click();
   for (const [label, value] of Object.entries({
     同伴姓名: '陈宁',
     '同伴年龄（可选）': '29',

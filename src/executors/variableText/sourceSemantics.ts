@@ -1,3 +1,4 @@
+import { isInitialCompanion } from '../../domain/npc/initialCompanions';
 import { z } from 'zod';
 import { EquipmentSchema } from '../../domain/protagonist/schema';
 import { variableCommandSchemas } from '../../domain/variableCommands';
@@ -13,7 +14,7 @@ import { diagnosticForRule } from './diagnostics';
  * 这里只算已有领域命令所需的终值；不写GameState，不是任意路径执行器。 */
 export function sourceValues(state: GameState) {
   const npc = new Map(Object.values(state.npc).map(person => [person.id, {
-    affinity: person.affinity, from: person.id === state.initialCompanionId && !person.affinityConfirmed ? null : person.affinity,
+    affinity: person.affinity, from: isInitialCompanion(state, person.id) && !person.affinityConfirmed ? null : person.affinity,
     relationshipText: person.relationshipText, goals: person.kind === 'special' ? [...person.activeGoals] : undefined,
   }]));
   return { skills: [...state.protagonist.skills], wear: structuredClone(state.protagonist.currentWear), npc };

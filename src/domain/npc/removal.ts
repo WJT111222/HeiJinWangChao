@@ -1,3 +1,4 @@
+import { isInitialCompanion } from './initialCompanions';
 import { requireData, type ActorRef } from '../common';
 import type { TurnDraft } from '../drafts';
 import { participants } from '../phoneChat';
@@ -9,7 +10,7 @@ export function npcRemovalReason(state: GameState, id: string, draft?: TurnDraft
   const person = state.npc[id];
   if (!person) return '此人物档案已不存在。';
   if (!playerEdit && person.onScene) return '人物当前在场，离场后才能删除。';
-  if (!playerEdit && state.initialCompanionId === id) return '创角同伴不可删除。';
+  if (!playerEdit && isInitialCompanion(state, id)) return '创角同伴不可删除。';
   if (state.system?.specialFeatures.doll?.npcId === id || (!playerEdit && isProtagonistOnly(person)))
     return '系统绑定人物不可删除。';
 
@@ -117,6 +118,10 @@ export function detachNpcReferences(state: GameState, id: string, draft?: TurnDr
   delete state.dormantNpcProfiles?.[id];
   delete state.npc[id];
   if (state.initialCompanionId === id) delete state.initialCompanionId;
+  if (state.initialCompanionProfiles && Object.hasOwn(state.initialCompanionProfiles, id)) {
+    delete state.initialCompanionProfiles[id];
+    if (!Object.keys(state.initialCompanionProfiles).length) delete state.initialCompanionProfiles;
+  }
   for (const person of [
     ...Object.values(state.npc).flatMap(person => person.kind === 'special' ? [person] : []),
     ...Object.values(state.dormantNpcProfiles ?? {}).map(archive => archive.profile),

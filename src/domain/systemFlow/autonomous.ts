@@ -1,3 +1,4 @@
+import { isInitialCompanion } from '../npc/initialCompanions';
 import { requireData } from '../common';
 import type { DomainCommand } from '../commands';
 import { pendingOpeningClock } from '../openingTime';
@@ -66,7 +67,7 @@ export function settleSystemSources(state: GameState, before: GameState, turnId:
     for (const npc of Object.values(state.npc)) {
       if (system.templateId === 'doll' && npc.id !== system.specialFeatures.doll?.npcId) continue;
       if (system.templateId === 'red' && !isAdultWoman(npc)) continue;
-      if (npc.id === state.initialCompanionId && !npc.affinityConfirmed) continue;
+      if (isInitialCompanion(state, npc.id) && !npc.affinityConfirmed) continue;
       const paid = Object.hasOwn(claimed, npc.id) ? claimed[npc.id] : [];
       for (const level of levels) {
         if (Math.max(peaks.get(npc.id) ?? -100, npc.affinity) < level.threshold || paid.includes(level.threshold)) continue;

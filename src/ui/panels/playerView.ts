@@ -1,9 +1,10 @@
+import { isInitialCompanion } from '../../domain/npc/initialCompanions';
 import { hasPhoneContact } from '../../domain/npc/contacts';
 import { personAge } from '../../domain/birthdays';
 import { playerHousehold } from '../../domain/harem/projection';
 import { appliedDebtIncreases } from '../../domain/economy/increases';
 import type { GameState } from '../../domain/state';
-import { initialCompanionProfile, matchesCompanion } from '../../services/local/companionProfile';
+import { companionProfiles } from '../../services/local/companionProfile';
 import type { CompanionProfile } from '../../services/local/companionProfile';
 import { publicShortMemories } from '../../domain/memories/publicMemory';
 import { historyRecords } from '../../domain/memories/history';
@@ -26,8 +27,7 @@ export interface ObservedMemory extends Omit<z.infer<typeof MemoryEntrySchema>, 
 
 // 仅用于玩家只读观察。不得复用为Story或NPC认知上下文，不改变任何visibility/来源。
 export function playerView(state: GameState, authoredCompanion?: CompanionProfile, effectiveWindowSize = state.memories.immediateWindowSize) {
-  const archive = authoredCompanion ?? initialCompanionProfile(state);
-  const companion = archive && matchesCompanion(state, archive) ? archive : undefined;
+  const companions = new Map(companionProfiles(state, authoredCompanion).map(profile => [profile.npcId, profile]));
   const storedShortIds = new Set(state.memories.short.map(memory => memory.id));
   const publicShort = publicShortMemories(state).filter(memory => memory.origin !== 'journal' || !storedShortIds.has(memory.id));
   const displayedIds = new Set(publicShort.map(memory => memory.id));
@@ -76,10 +76,10 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
     age: personAge(person, clock),
     isContact: state.contactNpcIds.includes(person.id),
     inPhoneContacts: hasPhoneContact(state, person.id),
-    affinity: person.id === state.initialCompanionId && !person.affinityConfirmed ? null : person.affinity,
+    affinity: isInitialCompanion(state, person.id) && !person.affinityConfirmed ? null : person.affinity,
     storedAffinity: person.affinity,
-    profile: person.id === companion?.npcId ? companion.profile : undefined,
-    authoredProfile: person.id === companion?.npcId ? companion : undefined,
+    profile: companions.get(person.id)?.profile,
+    authoredProfile: companions.get(person.id),
     summaries: state.memories.npcSummaries[person.id] ?? [],
   }));
   return {

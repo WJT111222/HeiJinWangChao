@@ -46,6 +46,8 @@ function requiresBrowserAction(error: unknown) {
 export function saveDatabaseOpenMessage(error: unknown, upgrade?: SaveDatabaseUpgradeDiagnostic) {
   if (error instanceof DataError && requiresBrowserAction(error)) return error.message;
   const { name, message } = upgrade?.transactionError ?? upgrade?.requestError ?? upgrade?.exception ?? databaseErrorDetails(error);
+  if (name === 'VersionError')
+    return '本机存档库已由更新的游戏版本升级。请刷新并使用新版游戏，原存档未修改。';
   if (name === 'QuotaExceededError' || /quota exceeded/i.test(message))
     return '本地存档无法打开，浏览器存储空间不足。请释放一些设备空间后重试。';
   if (name === 'SecurityError' || /private (?:browsing|mode)|incognito|inprivate/i.test(message))

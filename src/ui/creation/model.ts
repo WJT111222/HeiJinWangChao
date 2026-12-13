@@ -16,7 +16,6 @@ import { SaveRepository } from '../../services/storage/saveRepository';
 import type { Settings } from '../settings/model';
 import { STORY_DIFFICULTY_IDS } from '../settings/storyDifficulty';
 import professions from './professions.json';
-import { loadCompanionProfile } from '../../services/local/companionProfile';
 import { cityIntroTooLong, officialCityForCode, officialCityIds, openingCities, openingCityIntroLimit } from '../../domain/openingCity';
 import type { OfficialCityId } from '../../domain/openingCity';
 import { cnCityRegion, customCityIdPattern, findCnCity } from '../../domain/cities/catalog';
@@ -43,6 +42,23 @@ export const creationStep = {
   playMode: 1, city: 2, protagonist: 3, profession: 4, companion: 5, confirm: 6,
 } as const;
 const defaultCity = 'chongqing';
+export const maxInitialCompanions = 3;
+const CompanionFieldsSchema = z.strictObject({
+  name: z.string(),
+  age: z.string(),
+  identity: z.string(),
+  appearance: z.string(),
+  personality: z.string(),
+  skills: z.string(),
+  background: z.string(),
+  relationship: z.string(),
+});
+export const CompanionDraftSchema = z.strictObject({
+  id: IdSchema,
+  fields: CompanionFieldsSchema,
+  brief: z.string().optional(),
+});
+export type CompanionDraft = z.infer<typeof CompanionDraftSchema>;
 export const CreationSchema = z.strictObject({
   version: z.literal(2),
   // 难度仍在确认建档时写入全局设置；此前只保留本次表单的选择和依据。
@@ -82,19 +98,23 @@ export const CreationSchema = z.strictObject({
   openingFaction: z.strictObject({ name: z.string(), position: z.string() }).optional(),
   hasCompanion: z.boolean(),
   companionBrief: z.string().optional(),
-  companion: z.strictObject({
-    name: z.string(),
-    age: z.string(),
-    identity: z.string(),
-    appearance: z.string(),
-    personality: z.string(),
-    skills: z.string(),
-    background: z.string(),
-    relationship: z.string(),
-  }),
+  companion: CompanionFieldsSchema,
+  companions: z.array(CompanionDraftSchema).max(maxInitialCompanions)
+    .refine(rows => new Set(rows.map(row => row.id)).size === rows.length, '同伴编辑卡片重复').optional(),
   openingPreference: z.string(),
 });
 export type Creation = z.infer<typeof CreationSchema>;
+export function creationCompanions(form: Creation): CompanionDraft[] {
+  return form.companions ?? (form.hasCompanion
+    ? [{ id: 'companion', fields: form.companion, brief: form.companionBrief }]
+    : []);
+}
+export function newCompanionDraft(fields: CompanionDraft['fields'], brief?: string, first = false): CompanionDraft {
+  return { id: first ? 'companion' : 'companion-' + crypto.randomUUID(), fields: { ...fields }, brief };
+}
+export function blankCompanion(): CompanionDraft['fields'] {
+  return { name: '', age: '', identity: '', appearance: '', personality: '', skills: '', background: '', relationship: '' };
+}
 export const creationKey = 'heijin.creation.v1';
 // 已发行的 v1 草稿用从 1 开始的步号；存储键不变，读取时只迁移导航位置。
 const legacySteps = [creationStep.protagonist, creationStep.profession, creationStep.city, creationStep.companion, creationStep.confirm];
@@ -130,16 +150,7 @@ export function newCreation(): Creation {
     cityConfirmed: false,
     background: '',
     hasCompanion: false,
-    companion: {
-      name: '',
-      age: '',
-      identity: '',
-      appearance: '',
-      personality: '',
-      skills: '',
-      background: '',
-      relationship: '',
-    },
+    companion: blankCompanion(),
     openingPreference: '',
   };
 }
@@ -257,13 +268,13 @@ export function validateStep(form: Creation, step = form.step) {
     requireData(creationCustomCity(form), 'CITY', '请选择一座自定义城市');
     requireData(!cityIntroTooLong(form.cityIntro ?? ''), 'CITY', `城市介绍请控制在 ${openingCityIntroLimit} 字以内`);
   }
-  if (step === creationStep.companion && form.hasCompanion) {
-    requireData(
-      form.companion.name.trim() && form.companion.relationship.trim(),
-      'COMPANION',
-      '请填写同伴姓名及与主角的关系',
-    );
-    if (form.companion.age.trim()) age(form.companion.age);
+  if (step === creationStep.companion) {
+    const companions = creationCompanions(form);
+    requireData(companions.length <= maxInitialCompanions, 'COMPANION', '最多创建三名初始同伴');
+    for (const { fields } of companions) {
+      requireData(fields.name.trim() && fields.relationship.trim(), 'COMPANION', '请填写同伴姓名及与主角的关系');
+      if (fields.age.trim()) age(fields.age);
+    }
   }
 }
 export function validateCreation(form: Creation) {
@@ -294,36 +305,36 @@ export function buildCreationState(form: Creation, settings: Settings) {
   const clock = form.openingTimePending ? undefined : form.worldClock;
   const protagonistBirthday = { age: age(form.person.age), birthDate: creationBirthday(form) };
   fillBirthday(protagonistBirthday, `${form.saveId}:protagonist`, clock);
-  let companion;
-  if (form.hasCompanion) {
-    const identityKey = `${form.saveId}:initial-companion`;
-    const birthday = { age: form.companion.age.trim() ? age(form.companion.age) : undefined,
-      birthDate: authoredBirthday(form.companion.background, form.companion.name) };
+  const companions = creationCompanions(form).map(({ id, fields }) => {
+    // The first card retains the issued ID. Additional cards keep their own IDs even if a sibling is removed.
+    const identityKey = id === 'companion' ? `${form.saveId}:initial-companion` : `${form.saveId}:initial-companion:${id}`;
+    const birthday = { age: fields.age.trim() ? age(fields.age) : undefined,
+      birthDate: authoredBirthday(fields.background, fields.name) };
     fillBirthday(birthday, identityKey, clock);
-    companion = SpecialNpcSchema.parse({
-        id: 'companion',
-        identityKey,
-        kind: 'special',
-        name: form.companion.name,
-        ...birthday,
-        identity: form.companion.identity,
-        appearance: form.companion.appearance,
-        temperament: form.companion.personality,
-        background: form.companion.background,
-        detailedBackground: form.companion.background,
-        skills: lines(form.companion.skills),
-        relationshipText: form.companion.relationship,
-        affinity: 0,
-        onScene: false,
-        aliases: [],
-        memories: [],
-        knownInformation: [],
-        activeGoals: [],
-        habits: [],
-        longTermMemories: [],
-        offscreenTaskIds: [],
+    return SpecialNpcSchema.parse({
+      id,
+      identityKey,
+      kind: 'special',
+      name: fields.name,
+      ...birthday,
+      identity: fields.identity,
+      appearance: fields.appearance,
+      temperament: fields.personality,
+      background: fields.background,
+      detailedBackground: fields.background,
+      skills: lines(fields.skills),
+      relationshipText: fields.relationship,
+      affinity: 0,
+      onScene: false,
+      aliases: [],
+      memories: [],
+      knownInformation: [],
+      activeGoals: [],
+      habits: [],
+      longTermMemories: [],
+      offscreenTaskIds: [],
     });
-  }
+  });
   const state = createGameState({
     saveId: form.saveId,
     title: `${form.person.name.trim()} · ${city.name}`,
@@ -352,7 +363,7 @@ export function buildCreationState(form: Creation, settings: Settings) {
       china: { id: 'china', name: '中国' },
       [city.id]: { id: city.id, name: city.name, parentId: 'china' },
     },
-    companion,
+    companions,
   });
   const config = form.systemConfig;
   if (config) {
@@ -383,7 +394,6 @@ export async function createProfileSave(
   repository: SaveRepository,
   form: Creation,
   settings: Settings,
-  profileStorage?: Pick<Storage, 'getItem' | 'setItem'>,
 ) {
   const expected = buildCreationState(form, settings);
   let state;
@@ -393,15 +403,16 @@ export async function createProfileSave(
     // 同一创角草稿重试只补齐开局草稿，不重复建档，也不覆盖已存在的状态。
     if (!(error instanceof DataError) || error.code !== 'DUPLICATE_SAVE') throw error;
     state = await repository.load(form.saveId);
+    // 旧版可能已建档但还未写入开局草稿。重试时沿用原存档。
+    const comparable = { ...expected };
+    if (!state.initialCompanionProfiles) delete comparable.initialCompanionProfiles;
     requireData(
       fingerprint({ ...state, createdAt: '', updatedAt: '' }) ===
-        fingerprint({ ...expected, createdAt: '', updatedAt: '' }),
+        fingerprint({ ...comparable, createdAt: '', updatedAt: '' }),
       'CREATION_CONFLICT',
       '存档已存在且资料不同，请从首页读取',
     );
   }
-  // UI 创角档案写入失败时保留表单，重试沿用同一正式存档。
-  if (profileStorage) loadCompanionProfile(profileStorage, state);
   const existing = await repository.loadDraft(form.saveId);
   if (!existing)
     await repository.saveDraft(

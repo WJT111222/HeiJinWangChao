@@ -1,3 +1,4 @@
+import { isInitialCompanion } from './npc/initialCompanions';
 import { dollCommand } from './systemFlow/dollCommands';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { systemCommandSchemas } from './systemFlow/schema';
@@ -366,7 +367,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       requireData(!Object.values(s.npc).some((npc) => npc.identityKey === c.npc.identityKey), 'DUPLICATE_NPC', 'NPC 稳定身份已存在');
       requireData(!Object.values(s.npc).some((npc) => npc.aliases.includes(c.npc.name)
         || c.npc.aliases.includes(npc.name) || npc.aliases.some((alias) => c.npc.aliases.includes(alias))
-        || (npc.id === s.initialCompanionId && npc.name === c.npc.name)),
+        || (isInitialCompanion(s, npc.id) && npc.name === c.npc.name)),
         'AMBIGUOUS_NPC', '别名或初始同伴身份重叠，需先确认已有稳定 ID');
       s.npc[npc.id] = npc;
       break;
