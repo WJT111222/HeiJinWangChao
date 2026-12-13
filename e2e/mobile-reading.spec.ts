@@ -307,7 +307,11 @@ test('模拟安全区和软键盘改变可视高度，正文和退出键都可�
   await expect(page.locator('#player-input')).toBeInViewport();
 });
 
-test('真实流式传输、变量和场外阶段都能切换，读历史时继续追加，不刷新或重发', async ({ page }) => {
+async function runReadingTurn(page: Page, narrative: string, check: {
+  stream: (append: (text: string) => void) => Promise<void>;
+  draft: (stage: string) => Promise<void>;
+  history: () => Promise<void>;
+}) {
   await page.setViewportSize({ width: 390, height: 844 });
   const requests: string[] = [];
   const pending = new Map<string, ServerResponse>();
@@ -323,7 +327,7 @@ test('真实流式传输、变量和场外阶段都能切换，读历史时继�
     pending.set(model, res);
     if (model === 'story') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      res.write(frame('<thinking>承接场景。</thinking><正文>' + longText));
+      res.write(frame('<thinking>承接场景。</thinking><正文>' + narrative));
     }
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -336,48 +340,171 @@ test('真实流式传输、变量和场外阶段都能切换，读历史时继�
     await openGameTools(page);
     await button(page, '自动生成开局').click();
     await closeWorkflowSheet(page);
-    const stream = page.getByTestId('stream-narrative');
-    await expect(stream).toContainText('到岸了');
-    const original = await marker(page, true);
-    await enter(page);
-    await expect.poll(async () => Math.abs(await marker(page) - original)).toBeLessThan(40);
+    await expect(page.getByTestId('stream-narrative')).toContainText('到岸了');
     const story = pending.get('story')!;
-    story.write(frame('\n【旁白】靠岸的缆绳系好了。'));
-    await expect(stream).toContainText('缆绳');
-    expect(Math.abs(await marker(page) - original)).toBeLessThan(40);
-    await page.evaluate(() => {
-      window.dispatchEvent(new Event('appinstalled'));
-      navigator.serviceWorker?.dispatchEvent(new Event('controllerchange'));
-    });
-    await button(page, '退出沉浸阅读').click();
-    await button(page, '跟随最新正文 ↓').click();
-    const distanceFromEnd = () => reader(page).evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
-    await expect.poll(distanceFromEnd).toBeLessThan(2);
-    await enter(page);
-    await expect.poll(distanceFromEnd).toBeLessThan(2);
-    await marker(page, true);
-    await button(page, '退出沉浸阅读').click();
-    await expect.poll(async () => Math.abs(await marker(page) - original)).toBeLessThan(40);
+    await check.stream(text => story.write(frame(text)));
     story.end(frame('</正文><短期记忆>抵达码头。</短期记忆><变量规划>[]</变量规划>') + 'data: [DONE]\n\n');
     for (const stage of ['variables', 'world']) {
       await expect.poll(() => pending.has(stage)).toBe(true);
-      await enter(page);
-      await expect(reader(page).locator('.story-reading')).toContainText('缆绳');
-      await button(page, '退出沉浸阅读').click();
+      await check.draft(stage);
       const content = stage === 'variables' ? '<thinking>没有变化。</thinking><说明>抵达码头。</说明><命令></命令>'
         : JSON.stringify({ worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [] });
       pending.get(stage)!.writeHead(200, { 'Content-Type': 'application/json' })
         .end(JSON.stringify({ choices: [{ message: { content }, finish_reason: 'stop' }] }));
     }
     await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(1);
-    await expect(reader(page).locator('.story-reading')).toContainText('缆绳');
-    await expect.poll(async () => Math.abs(await marker(page) - original)).toBeLessThan(40);
+    await expect(reader(page).locator('.settled-story-content')).toBeVisible();
+    await check.history();
     expect(navigations).toEqual([]);
     expect(requests).toEqual(['story', 'variables', 'world']);
   } finally {
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
+}
+
+test('真实流式传输、变量和场外阶段都能切换，读历史时继续追加，不刷新或重发', async ({ page }) => {
+  let original = 0;
+  await runReadingTurn(page, longText, {
+    async stream(append) {
+      const stream = page.getByTestId('stream-narrative');
+      original = await marker(page, true);
+      await enter(page);
+      await expect.poll(async () => Math.abs(await marker(page) - original)).toBeLessThan(40);
+      append('\n【旁白】靠岸的缆绳系好了。');
+      await expect(stream).toContainText('缆绳');
+      expect(Math.abs(await marker(page) - original)).toBeLessThan(40);
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event('appinstalled'));
+        navigator.serviceWorker?.dispatchEvent(new Event('controllerchange'));
+      });
+      await button(page, '退出沉浸阅读').click();
+      await button(page, '跟随最新正文 ↓').click();
+      const distanceFromEnd = () => reader(page).evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+      await expect.poll(distanceFromEnd).toBeLessThan(2);
+      await enter(page);
+      await expect.poll(distanceFromEnd).toBeLessThan(2);
+      await marker(page, true);
+      await button(page, '退出沉浸阅读').click();
+      await expect.poll(async () => Math.abs(await marker(page) - original)).toBeLessThan(40);
+    },
+    async draft() {
+      await enter(page);
+      await expect(reader(page).locator('.story-reading')).toContainText('缆绳');
+      await button(page, '退出沉浸阅读').click();
+    },
+    async history() {
+      await expect(reader(page).locator('.story-reading')).toContainText('缆绳');
+      await expect.poll(async () => Math.abs(await marker(page) - original)).toBeLessThan(40);
+    },
+  });
+});
+
+// Measure the chosen occurrence itself, even when all paragraphs have identical text.
+async function characterPosition(page: Page, phrase: string, occurrence: number, character: number | 'align') {
+  return reader(page).evaluate((el, { phrase, occurrence, character }) => {
+    const top = el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop);
+    let seen = 0;
+    for (const block of el.querySelectorAll('[data-testid=stream-narrative], .story-reading .prose')) {
+      const node = block.firstChild as Text;
+      for (let at = node.data.indexOf(phrase); at >= 0; at = node.data.indexOf(phrase, at + phrase.length)) {
+        if (++seen !== occurrence) continue;
+        const range = document.createRange();
+        const measure = (index: number) => {
+          range.setStart(node, at + index);
+          range.setEnd(node, at + index + 1);
+          return range.getBoundingClientRect();
+        };
+        // Remember the exact first character of the visible line. Other characters
+        // on that line can legitimately wrap to the next one after rotation.
+        let index = character === 'align' ? phrase.indexOf('木门') : character;
+        if (character === 'align') {
+          const line = measure(index).top;
+          while (index > 0 && measure(index - 1).top === line) index--;
+          el.scrollTop += line - top - 18;
+        }
+        const rect = measure(index);
+        return { index, offset: rect.top - top, visible: rect.width > 0 && rect.top >= top && rect.bottom <= el.getBoundingClientRect().bottom };
+      }
+    }
+    throw new Error(`找不到第 ${occurrence} 处「${phrase}」`);
+  }, { phrase, occurrence, character });
+}
+
+const refrain = '天已经黑了，末班渡船还没有来。路灯一盏接一盏地亮起来，江面上只剩几只水鸟。' +
+  '木门轻轻响了两声，隔着一层雨雾，我看见对岸的灯还亮着。等下一班船吧。';
+
+for (const kind of ['同段重复文字', '跨段相同台词'] as const) {
+  test(`阅读锚点保留${kind}的后一次出现，流式转草稿再转历史`, { tag: '@ui-webkit' }, async ({ page }) => {
+    const narrative = (kind === '同段重复文字' ? '【旁白】' + refrain.repeat(24)
+      : ('【旁白】雨还在下。\n【吴杰】  ' + refrain + '\n').repeat(24)) + '\n【吴杰】到岸了。';
+    let occurrence = 15;
+    let index: number;
+    const align = async () => {
+      index = (await characterPosition(page, refrain, occurrence, 'align')).index;
+    };
+    const checkPosition = async () => {
+      await expect.poll(async () => {
+        const { offset, visible } = await characterPosition(page, refrain, occurrence, index);
+        return visible ? Math.abs(offset - 18) : Infinity;
+      }).toBeLessThan(2);
+    };
+    const checkReflow = async (width: number, height: number) => {
+      await checkPosition();
+      await enter(page);
+      await checkPosition();
+      await page.setViewportSize({ width, height });
+      await checkPosition();
+      await button(page, '退出沉浸阅读').click();
+      await checkPosition();
+    };
+    await runReadingTurn(page, narrative, {
+      async stream() {
+        await align();
+        await expect(button(page, '跟随最新正文 ↓')).toBeVisible();
+        await checkPosition();
+      },
+      async draft(stage) {
+        if (stage === 'variables') {
+          await checkReflow(660, 390);
+          // Move in the formatted draft so the history transition has its own anchor.
+          occurrence = 18;
+          await align();
+        }
+        await checkPosition();
+      },
+      async history() {
+        await checkReflow(375, 740);
+        await openSettings(page);
+        await settingsCategory(page, '外观与提示音');
+        const settings = page.getByRole('dialog', { name: '设置', exact: true });
+        await settings.getByRole('group', { name: '正文字号' }).getByRole('button', { name: '大', exact: true }).click();
+        await settings.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+        await checkPosition();
+      },
+    });
+  });
+}
+
+test('阅读锚点在主动跟随时让位于最新字符，草稿和历史都保持文末可见', { tag: '@ui-webkit' }, async ({ page }) => {
+  const atEnd = async () => {
+    await expect.poll(async () => (await characterPosition(page, '到岸了', 1, 2)).visible).toBe(true);
+  };
+  await runReadingTurn(page, longText, {
+    async stream() {
+      await marker(page, true);
+      await button(page, '跟随最新正文 ↓').click();
+      await atEnd();
+      await enter(page);
+      await atEnd();
+    },
+    draft: atEnd,
+    async history() {
+      await atEnd();
+      await button(page, '退出沉浸阅读').click();
+      await atEnd();
+    },
+  });
 });
 
 test('生成失败时显示恢复操作，保留已存草稿和预设专属段落', { tag: '@ui-webkit' }, async ({ page }) => {
