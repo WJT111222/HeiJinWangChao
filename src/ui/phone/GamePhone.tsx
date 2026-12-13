@@ -147,7 +147,7 @@ export function GamePhone({
     [state, pending],
   );
   const group = groups[peer];
-  const sources = useMemo(() => bookSources(state, instance), [state, instance]);
+  const { topics } = useMemo(() => bookSources(state, instance), [state, instance]);
   const [momentId, selectMoment] = useState<string>();
   const [post, selectPost] = useState<string>();
   const [sheet, setSheet] = useState<'create' | 'invite'>();
@@ -466,7 +466,7 @@ export function GamePhone({
           )}
           {page === '小黑书' && (
             <Blackbook
-              {...sources}
+              topics={topics}
               detail={post}
               select={(key) => {
                 selectPost(key);

@@ -69,7 +69,7 @@ export async function expandBook(
   async function check() {
     const live = await observed.at('state_read', () => repository.loadGame(input.state.saveId));
     const visible = observed.at('timeline', () => bookSources(live.state, live.instance ?? null));
-    const available = new Map([...visible.topics, ...visible.hot].map((s) => [s.key, s]));
+    const available = new Map(visible.topics.map((s) => [s.key, s]));
     requireData(
       (live.instance ?? null) === input.instance && keys.every((k) => available.has(k)),
       'DRAFT_CONFLICT',
