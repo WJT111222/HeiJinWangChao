@@ -30,7 +30,7 @@ afterEach(() => repo.close());
 
 it('Variables 文本命令可从剧情更新未逐字出现的称呼，保留另一方向及其他 NPC 的设置', async () => {
   const snap = await repo.loadVariableSnapshot(id);
-  expect(snap.state.schemaVersion).toBe(14);
+  expect(snap.state.schemaVersion).toBe(15);
   expect(snap.state.npc.scene).not.toHaveProperty('addressing');
   const documents = new Map<string,string>();
   const storage = {getItem:(key:string)=>documents.get(key) ?? null, setItem:(key:string,data:string)=>{documents.set(key,data);}};
@@ -316,14 +316,16 @@ it('历史修订同步完全等同的短期摘要，保留压缩层、来源、�
   const node = await repo.history.create(id, '历史修改前');
   const base = await repo.loadVariableSnapshot(id);
   const turnId = base.state.journal[0].turnId;
-  const next = structuredClone(base.state);
+  expect(base.state.journal[0]).not.toHaveProperty('playerAction');
+  const action = '补记的历史行动\n等候片刻';
+  const next = editAtPath(base.state, '/journal/0/playerAction', action);
   next.journal[0].story.narrative = '第一轮修订后的正文';
   next.journal[0].story.summary = '修订后的摘要';
   next.memories.long.push({ id: 'manual-overview', text: '独立长期记忆', sourceTurnIds: [],
     affectedEntityRefs: [], visibility: 'player_known', createdAtGameTime: next.worldClock });
   const saved = await repo.savePlayerVariables(base, next);
   expect(saved.state.journal[0]).toMatchObject({ turnId, revision: base.state.journal[0].revision,
-    story: { narrative: '第一轮修订后的正文', summary: '修订后的摘要' } });
+    playerAction: action, story: { narrative: '第一轮修订后的正文', summary: '修订后的摘要' } });
   expect(saved.state.memories.short.find(entry => entry.id === turnId)).toMatchObject({ text: '修订后的摘要', sourceTurnIds: [turnId] });
   expect(saved.state.memories.long.find(entry => entry.id === 'manual-overview')?.text).toBe('独立长期记忆');
   const archived = await repo.history.preview(id, { kind: 'manual', id: node.id });

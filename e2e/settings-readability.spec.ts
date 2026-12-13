@@ -249,7 +249,7 @@ test('旧显示设置可读，动效开关独立保存并跨标签同步', async
   await expect(settings.getByRole('status')).toContainText('动效设置已保存。');
   await expect(weather(otherSettings)).not.toBeChecked();
   await expect(time(otherSettings)).toBeChecked();
-  expect((await readSavedSettings(page)).display).toEqual({ appearance: 'night', weatherEffects: false, timeEffects: true });
+  expect((await readSavedSettings(page)).display).toEqual({ appearance: 'night', weatherEffects: false, timeEffects: true, showPlayerAction: true });
 
   await settings.getByRole('radio', { name: /^日间/ }).check();
   await expect(settings.getByRole('status')).toContainText('外观已切换。');
@@ -257,7 +257,7 @@ test('旧显示设置可读，动效开关独立保存并跨标签同步', async
   await other.bringToFront();
   await time(otherSettings).uncheck();
   await expect(time(settings)).not.toBeChecked();
-  expect((await readSavedSettings(other)).display).toEqual({ appearance: 'day', weatherEffects: false, timeEffects: false });
+  expect((await readSavedSettings(other)).display).toEqual({ appearance: 'day', weatherEffects: false, timeEffects: false, showPlayerAction: true });
   await readable(otherSettings, testInfo, 'appearance-effects-day');
 
   await tab(otherSettings, '正文与风格');
@@ -278,5 +278,5 @@ test('旧显示设置可读，动效开关独立保存并跨标签同步', async
   const reopened = await openAppearance(page);
   await expect(weather(reopened)).toBeChecked();
   await expect(time(reopened)).not.toBeChecked();
-  expect((await readSavedSettings(page)).display).toEqual({ appearance: 'day', weatherEffects: true, timeEffects: false });
+  expect((await readSavedSettings(page)).display).toEqual({ appearance: 'day', weatherEffects: true, timeEffects: false, showPlayerAction: true });
 });

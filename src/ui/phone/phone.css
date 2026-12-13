@@ -392,11 +392,11 @@
 @media (prefers-reduced-motion:reduce) { .ph-generation-indicator { animation:none; } }
 .ph-members,.ph-feed { padding:.8rem; }
 .ph-members,.ph-feed small { color:var(--muted); }
-.ph-book-refresh { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.ph-book-refresh { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-bottom:.6rem; }
 .ph-book-new { color:var(--gold); font-size:.75rem; white-space:nowrap; }
 .ph-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; align-items:start; }
 .ph-cards button { min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:.7rem; padding:0; text-align:left; background:var(--os-card); }
-.ph-cards span,.ph-cards small,.ph-feed li small { display:block; padding:.35rem .5rem; }
+.ph-cards span,.ph-cards small { display:block; padding:.35rem .5rem; }
 .ph-cover { display:grid; align-items:end; min-height:5rem; margin:0; padding:.7rem; font:600 1.1rem var(--font-title); color:white; }
 .ph-feed article .ph-cover { min-height:8rem; }
 .ph-post-body,.ph-comment p { white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -415,38 +415,6 @@
 .ph-post-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; }
 .ph-post-actions > span { flex:1 1 100%; padding:.5rem .75rem; border:1px solid var(--line); border-radius:1rem; color:var(--muted); }
 .ph-invite .ph-warning { border-inline-start:3px solid currentColor; padding-inline-start:.65rem; }
-.ph-feed ol {
-  margin:0;
-  padding:0;
-  list-style:none;
-  counter-reset:phone-hot-rank;
-}
-.ph-feed ol li {
-  counter-increment:phone-hot-rank;
-  border-bottom:1px solid var(--line);
-}
-.ph-feed ol button {
-  display:grid;
-  grid-template-columns:20px minmax(0,1fr);
-  column-gap:10px;
-  width:100%;
-  padding:10px 2px;
-  border:0;
-  border-radius:0;
-  background:transparent;
-  text-align:start;
-}
-.ph-feed ol button::before {
-  content:counter(phone-hot-rank);
-  grid-row:1 / span 3;
-  align-self:start;
-  color:var(--gold);
-  font-variant-numeric:tabular-nums;
-}
-.ph-feed ol li small {
-  grid-column:2;
-  padding:2px 0;
-}
 .ph-feed .ph-cards:has(> button) {
   display:block;
   columns:2;

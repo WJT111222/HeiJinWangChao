@@ -1167,6 +1167,22 @@ fieldset label {
   margin-top: 1rem;
 }
 .story-narration { margin: 0; }
+.player-action {
+  margin-block: 1.25rem;
+  padding: .35rem 1rem .35rem 1.1rem;
+  border-inline-start: 2px solid var(--gold);
+  background: linear-gradient(90deg, var(--selected), transparent 70%);
+  overflow-wrap: anywhere;
+  color: var(--prose);
+  font: 1.08rem/1.95 var(--font-title);
+}
+.player-action-label {
+  display: block;
+  margin-bottom: .2rem;
+  color: var(--gold);
+  font: .8rem/1.4 var(--font-title);
+}
+.player-action-text { white-space: pre-wrap; }
 .story-word-count {
   margin: .65rem 0 .3rem;
   color: var(--muted);

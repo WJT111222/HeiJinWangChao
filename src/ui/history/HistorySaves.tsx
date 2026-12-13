@@ -13,7 +13,7 @@ import { Panels, panelNames } from '../panels/Panels';
 import type { PanelName } from '../panels/Panels';
 import { ProfilePanel } from '../panels/ProfilePanel';
 import { EconomyPanel } from '../panels/EconomyPanel';
-import { StoryReading, StoryWordCount } from '../game/StoryReadingView';
+import { PlayerAction, StoryReading, StoryWordCount } from '../game/StoryReadingView';
 import type { Settings } from '../settings/model';
 import './history-saves.css';
 
@@ -31,7 +31,7 @@ function HistoryTurn({ turn, kind }: { turn?: number; kind: keyof typeof history
   </div>;
 }
 
-function HistoryWorld({ preview, actions }: { preview: HistoryPreview; actions: ReactNode }) {
+function HistoryWorld({ preview, actions, showPlayerAction }: { preview: HistoryPreview; actions: ReactNode; showPlayerAction: boolean }) {
   type ReadingPanel = typeof historyPanels[number];
   const [reading, setReading] = useState<{ panel: ReadingPanel; id?: string }>({ panel: '正文' });
   const { panel } = reading;
@@ -41,7 +41,9 @@ function HistoryWorld({ preview, actions }: { preview: HistoryPreview; actions: 
   const equipment: [string, string][] = [['上衣', item(wear.topItemId)], ['下装', item(wear.bottomItemId)], ['鞋子', item(wear.shoesItemId)],
     ['饰品', wear.accessoryItemIds.map(item).join('、') || '无'], ['主武器', item(wear.primaryWeaponItemId)], ['副武器', item(wear.secondaryWeaponItemId)],
     ['载具', wear.currentVehicleAssetId ? state.economy.vehicles[wear.currentVehicleAssetId]?.name ?? '无' : '无']];
-  const [chapter, setChapter] = useState(state.journal.length - 1), story = state.journal[chapter]?.story;
+  const [chapter, setChapter] = useState(state.journal.length - 1);
+  const entry = state.journal[chapter];
+  const story = entry?.story;
   return <section className="history-preview-layout" aria-label="只读历史世界">
     <nav className="history-reading-nav" aria-label="历史阅读内容">
       {historyPanels.map((name, index) => <button key={name} type="button" aria-current={panel === name ? 'true' : undefined}
@@ -54,10 +56,13 @@ function HistoryWorld({ preview, actions }: { preview: HistoryPreview; actions: 
         </select></label> : <strong>{panel}</strong>}
         <span className="history-badge">只读</span>
       </div>
-      {panel === '正文' ? <article className="history-story">{story && <>
-        <StoryReading narrative={story.narrative} protagonistName={state.protagonist.name} presetId={state.journal[chapter]?.storyPresetId} depth={2 * (state.journal.length - 1 - chapter)} />
-        <StoryWordCount narrative={story.narrative} />
-      </>}</article>
+      {panel === '正文' ? <>
+        {showPlayerAction && <PlayerAction action={entry?.playerAction} protagonistName={state.protagonist.name} />}
+        <article className="history-story">{story && <>
+          <StoryReading narrative={story.narrative} protagonistName={state.protagonist.name} presetId={entry.storyPresetId} depth={2 * (state.journal.length - 1 - chapter)} />
+          <StoryWordCount narrative={story.narrative} />
+        </>}</article>
+      </>
         : panel === '人物档案' ? <ProfilePanel state={state} equipment={equipment} onEconomy={() => setPanel('经济与资产')} onNpc={() => setPanel('NPC')} onSaves={() => setPanel('正文')}/>
           : panel === '经济与资产' ? <EconomyPanel view={view}/> : <Panels name={panel as PanelName} view={view} initialId={reading.id}
             links={panel === '地图' ? {
@@ -199,7 +204,7 @@ export function HistorySaves({ repository, saveId, settings, summary, onClose, o
         </div>
         <button aria-label="导出此节点" disabled={busy} onClick={() => void run(() => download(preview.node))}>导出</button>
       </header>
-      <HistoryWorld key={`${preview.node.kind}:${preview.node.id}`} preview={preview} actions={
+      <HistoryWorld key={`${preview.node.kind}:${preview.node.id}`} preview={preview} showPlayerAction={settings.display.showPlayerAction} actions={
         confirm ? <section className="history-warning" aria-label="覆盖时间线确认">
           <h3>确认覆盖并继续？</h3>
           <p>从第 {preview.state.turnNumber} 回合继续，将覆盖{preview.currentTurn > preview.state.turnNumber ? `第 ${preview.state.turnNumber + 1}～${preview.currentTurn} 回合的剧情与状态` : '当前进度'}，并清除现有恢复点和未结算内容。无法撤销，手动收藏会保留。</p>

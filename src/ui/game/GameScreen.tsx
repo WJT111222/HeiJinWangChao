@@ -50,7 +50,7 @@ import { ImageAvatar, ImageEntry, Portraits } from '../images/ImageGallery';
 import { ImageScope } from '../images/ImageScope';
 import { config as imageConfig } from '../../services/images/config';
 import { afterSettlement } from '../../services/images/queue';
-import { StoryReading, StoryWordCount } from './StoryReadingView';
+import { PlayerAction, StoryReading, StoryWordCount } from './StoryReadingView';
 import { PresetThinking } from './presetPresentation';
 import { TheaterPanel } from './TheaterPanel';
 import type { TheaterLeaveGuard } from './TheaterPanel';
@@ -59,7 +59,7 @@ import { needsOpeningStoryReroll, openingTimeUnresolved, openingTimeSelection } 
 import { storyRuleNames } from '../../domain/storyDiagnostics';
 import { openingSettlementIssue } from '../../services/validation/turnCommit';
 import { configureTurnStages, stageSwitch, workflowStages } from '../../domain/drafts';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import type { GameState } from '../../domain/state';
 import type { CompanionProfile } from '../../services/local/companionProfile';
@@ -474,6 +474,9 @@ export function GameScreen({
   const partialBlock = continuationBlock(draft, minNarrativeChars);
   const partialText = (!busy || storyRetryWait) && storyPartialVisible(draft) ? draft?.storyPartial?.text : undefined;
   const partialNarrative = useMemo(() => partialText === undefined ? undefined : new StoryStream().push(partialText).trim(), [partialText]);
+  const showPlayerAction = settings.display.showPlayerAction;
+  const previewAction = showPlayerAction && draft?.turnKind === 'regular' && draft.userInput.trim()
+    && (streamingPreview || draft.story || partialNarrative !== undefined || storyRetryWait) ? draft.userInput : undefined;
   const partialCount = useMemo(() => partialText === undefined ? undefined : countPartialNarrative(partialText), [partialText]);
   const [partialCopy, setPartialCopy] = useState<{ text: string; ok: boolean }>();
   async function copyPartial(text: string) {
@@ -1061,18 +1064,22 @@ export function GameScreen({
           </div>
           {state.system && <SystemTurnNotice records={systemNotices.get(undefined)} system={state.system} dollName={dollName} />}
           {view.journal.map((entry, index) => (
-            <article className={`story-entry glass ${index < view.journal.length - 1 || draft?.story || streamingPreview || storyRetryWait ? 'past' : 'latest'}`} key={entry.turnId}>
-              <div className="settled-story-content">
-                <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
-                <StoryReading narrative={entry.narrative} protagonistName={hero.name} presetId={state.journal[index]?.storyPresetId} depth={2 * (view.journal.length - 1 - index)} />
-                <StoryWordCount narrative={entry.narrative} />
-                <SettlementNotice settlement={state.journal[index] && inspectSettlement(state.journal[index], workflowInspection)} />
-                {state.system && <SystemTurnNotice records={systemNotices.get(entry.turnId)} system={state.system} dollName={dollName} />}
-                <ImageEntry kind="story" id={entry.turnId}/>
-              </div>
-              {index===view.journal.length-1&&showChanges&&<TurnChanges state={state} comparison={turnComparison} mobile={compactSidebars} onOpen={openChange}/>}
-            </article>
+            <Fragment key={entry.turnId}>
+              {showPlayerAction && <PlayerAction action={state.journal[index]?.playerAction} protagonistName={hero.name} />}
+              <article className={`story-entry glass ${index < view.journal.length - 1 || draft?.story || streamingPreview || storyRetryWait ? 'past' : 'latest'}`}>
+                <div className="settled-story-content">
+                  <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
+                  <StoryReading narrative={entry.narrative} protagonistName={hero.name} presetId={state.journal[index]?.storyPresetId} depth={2 * (view.journal.length - 1 - index)} />
+                  <StoryWordCount narrative={entry.narrative} />
+                  <SettlementNotice settlement={state.journal[index] && inspectSettlement(state.journal[index], workflowInspection)} />
+                  {state.system && <SystemTurnNotice records={systemNotices.get(entry.turnId)} system={state.system} dollName={dollName} />}
+                  <ImageEntry kind="story" id={entry.turnId}/>
+                </div>
+                {index===view.journal.length-1&&showChanges&&<TurnChanges state={state} comparison={turnComparison} mobile={compactSidebars} onOpen={openChange}/>}
+              </article>
+            </Fragment>
           ))}
+          <PlayerAction action={previewAction} protagonistName={hero.name} />
           {streamingPreview ? (
             <article className="story-entry glass latest" aria-label={streamingPreview.readingPhase === 'waiting' ? '完整正文等待' : '流式正文预览'} aria-busy="true">
               <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="preview" desktop={!compactSidebars} />

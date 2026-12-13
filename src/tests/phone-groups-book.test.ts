@@ -566,7 +566,7 @@ it('自定义城市、主势力、后宫成员与群聊共存时，四段请求�
   }
 });
 
-it('同回合创建主事件并公开种子，热榜、展开请求和缓存都只使用种子上的公开原文', async () => {
+it('同回合创建主事件并公开种子，话题列表、展开请求和缓存都只使用公开原文', async () => {
   const { event } = await import('./fixtures/game');
   const { state, draft } = await input();
   const bound = await repo.bindTurnAction(draft!, '在窗边等候', true, true, true);
@@ -594,15 +594,19 @@ it('同回合创建主事件并公开种子，热榜、展开请求和缓存都�
   expect(parseWorld(JSON.stringify(result), state, ready).worldCommands).toContainEqual(publicSeed);
   const done = await repo.commitTurn(submission(ready, ''));
   const live = await input();
-  const { topics, hot } = bookSources(live.state, live.instance);
-  expect(hot).toHaveLength(1);
-  expect(hot[0]).toMatchObject({
-    id: main.id,
+  const { topics } = bookSources(live.state, live.instance);
+  const [seeded] = live.state.phone.topics;
+  expect(topics).toHaveLength(1);
+  expect(topics[0]).toMatchObject({
+    id: seeded.id,
     title: publicSeed.title,
     summary: publicSeed.summary,
-    key: topics[0].key,
   });
-  expect(JSON.stringify(hot)).not.toMatch(/内部议程|闭门会议资料|尚未披露的目的/);
+  expect(topics[0].key).toBe(JSON.stringify([
+    live.state.saveId, live.state.createdAt, live.instance, 'topic', seeded.id,
+    [seeded.expiresAt, main.id, seeded.eventVersion], seeded.title, seeded.summary, seeded.at, seeded.related,
+  ]));
+  expect(JSON.stringify(topics)).not.toMatch(/内部议程|闭门会议资料|尚未披露的目的/);
   const post = {
     author: '本地人',
     title: '新摊位',
@@ -617,7 +621,7 @@ it('同回合创建主事件并公开种子，热榜、展开请求和缓存都�
   };
   const client = new AiClient();
   const calls = vi.spyOn(client, 'generate').mockResolvedValue(responses([{ index: 0, post }]));
-  await expandBook(repo, new StageGuard(), live, [{ ...hot[0], summary: main.backgroundText }], client);
+  await expandBook(repo, new StageGuard(), live, [{ ...topics[0], summary: main.backgroundText }], client);
   const payload = JSON.parse(calls.mock.calls[0][1].at(-1)!.content);
   expect(payload.topics).toEqual([
     { index: 0, title: publicSeed.title, summary: publicSeed.summary, at: live.state.worldClock },
@@ -630,14 +634,14 @@ it('同回合创建主事件并公开种子，热榜、展开请求和缓存都�
     expectedDraft: done.draft,
     operationId: 'undo-market',
   });
-  expect(bookSources((await input()).state, live.instance).hot).toEqual([]);
-  await expect(expandBook(repo, new StageGuard(), live, hot, client)).rejects.toMatchObject({
+  expect(bookSources((await input()).state, live.instance).topics).toEqual([]);
+  await expect(expandBook(repo, new StageGuard(), live, topics, client)).rejects.toMatchObject({
     code: 'DRAFT_CONFLICT',
   });
   expect(calls).toHaveBeenCalledTimes(1);
 });
 
-it('主角知情不等于公开；每个现存主事件仅取最新有效公开种子，事件版本变化隔离热榜缓存', async () => {
+it('主角知情不等于公开；所有未到期的公开种子按原顺序显示', async () => {
   const { mainStage, subStage } = await import('./fixtures/eventStages');
   const { seedTopic } = await import('../domain/phoneTopic');
   const { state, instance } = await input();
@@ -650,20 +654,19 @@ it('主角知情不等于公开；每个现存主事件仅取最新有效公开�
     protagonistKnowledge: { worldUpdateTurnId: 'prior', title: '只对主角私下披露' },
   };
   state.events['sub-only'] = subStage('sub-only');
-  expect(bookSources(state, instance).hot).toEqual([]);
+  expect(bookSources(state, instance).topics).toEqual([]);
   const turn = state.journal.at(-1)!.turnId;
   for (const [i, eventId] of [main.id, undefined, 'sub-only', main.id].entries())
     seedTopic(state, { ...seed(i), eventId }, turn);
   const latest = state.phone.topics.at(-1)!;
-  expect(bookSources(state, instance).hot).toMatchObject([{ id: main.id, title: latest.title }]);
-  const matching = bookSources(state, instance).hot[0].key;
+  const published = bookSources(state, instance).topics;
+  expect(published.map((t) => t.title)).toEqual([3, 2, 1, 0].map(i => seed(i).title));
   main.sourceTurnIds.push('next-event-version');
-  expect(bookSources(state, instance).hot[0].key).not.toBe(matching);
+  expect(bookSources(state, instance).topics).toEqual(published);
   latest.expiresAt = state.worldClock;
-  expect(bookSources(state, instance).hot).toMatchObject([{ id: main.id, title: seed(0).title }]);
+  expect(bookSources(state, instance).topics).toEqual(published.slice(1));
   delete state.events[main.id];
-  expect(bookSources(state, instance).hot).toEqual([]);
-  expect(bookSources(state, instance).topics.map((t) => t.title)).toContain(seed(1).title);
+  expect(bookSources(state, instance).topics).toEqual(published.slice(1));
 });
 
 it('交错私聊和群聊按发生顺序进入本人请求，未读及他人私聊不进入，调度只见本群公开记录', async () => {
@@ -786,8 +789,9 @@ it('逐条回执划定退群边界，再邀请和重新入群都保留退出前�
   expect(history).not.toMatch(/同批退群后的发言|完全缺席/);
 });
 
-it('合法事件更新将最新来源放在首位时，热榜重新展开且不继承旧点赞，来源重排不改变版本', async () => {
+it('事件更新后原话题保留缓存和点赞，新公开话题独立展开，旧热榜缓存不再读取', async () => {
   const { event } = await import('./fixtures/game');
+  const { eventCacheVersion } = await import('../domain/phoneTopic');
   const { draft } = await input();
   const first = await repo.bindTurnAction(draft!, '等一分钟', true, true, true);
   const main = {
@@ -809,7 +813,7 @@ it('合法事件更新将最新来源放在首位时，热榜重新展开且不�
     ),
   );
   const current = await input();
-  const original = bookSources(current.state, current.instance).hot[0];
+  const original = bookSources(current.state, current.instance).topics[0];
   const client = new AiClient();
   const post = {
     author: '市民',
@@ -827,7 +831,7 @@ it('合法事件更新将最新来源放在首位时，热榜重新展开且不�
   await expandBook(repo, new StageGuard(), current, [original], client);
   await repo.books.like(original.key, 'post');
   const next = await repo.bindTurnAction(current.draft!, '再等一分钟', true, true, true);
-  const update = worldResult([]);
+  const update = worldResult([{ ...seed(2), eventId: main.id }]);
   update.eventCommands.push({
     type: 'SaveEvent',
     commandId: 'update',
@@ -845,22 +849,38 @@ it('合法事件更新将最新来源放在首位时，热榜重新展开且不�
   expect(parseWorld(JSON.stringify(update), current.state, ready).eventCommands).toHaveLength(1);
   await repo.commitTurn(submission(ready, ''));
   const after = await input();
-  const changed = bookSources(after.state, after.instance).hot[0];
-  expect(changed.key).not.toBe(original.key);
-  const fresh = await expandBook(repo, new StageGuard(), after, [changed], client);
-  expect(fresh[changed.key].liked).toEqual([]);
+  expect(after.state.events.market.sourceTurnIds).toEqual([next.turnId, first.turnId]);
+  const updatedTopics = bookSources(after.state, after.instance).topics;
+  const [published, retained] = updatedTopics;
+  expect(published.title).toBe(seed(2).title);
+  expect(published.key).not.toBe(original.key);
+  expect(retained).toEqual(original);
+  const oldHotKey = JSON.stringify([
+    after.state.saveId, after.state.createdAt, after.instance, 'event', main.id,
+    [original.id, eventCacheVersion(after.state.events.market)],
+    original.title, original.summary, original.at, original.related,
+  ]);
+  const oldPost = { ...post, title: '旧热榜缓存' };
+  await repo.books.fill([{ key: oldHotKey, post: oldPost }], new AbortController().signal);
+  const reads = vi.spyOn(repo.books, 'read');
+  const fresh = await expandBook(repo, new StageGuard(), after, updatedTopics, client);
+  expect(fresh[original.key].liked).toEqual(['post']);
+  expect(fresh[published.key].liked).toEqual([]);
+  expect(Object.keys(fresh)).toEqual([published.key, original.key]);
+  expect(reads.mock.calls.flatMap(([keys]) => keys)).not.toContain(oldHotKey);
+  reads.mockRestore();
+  expect((await repo.books.read([oldHotKey]))[oldHotKey].post).toEqual(oldPost);
   expect(calls).toHaveBeenCalledTimes(2);
   after.state.events.market.sourceTurnIds.reverse();
-  expect(bookSources(after.state, after.instance).hot[0].key).toBe(changed.key);
+  expect(bookSources(after.state, after.instance).topics).toEqual(updatedTopics);
 
   const legacy = structuredClone(current.state);
   legacy.phone.topics[0].eventVersion = first.turnId;
   const old = bookSources(legacy, current.instance);
-  expect(old.hot[0].key).toBe(old.topics[0].key);
+  expect(JSON.parse(old.topics[0].key)[5]).toEqual([legacy.phone.topics[0].expiresAt, main.id, first.turnId]);
   legacy.events.market.backgroundText = '同来源的变量管理更新';
   legacy.npcManagementRevision = (legacy.npcManagementRevision ?? 0) + 1;
   const edited = bookSources(legacy, current.instance);
-  expect(edited.hot[0].key).not.toBe(old.hot[0].key);
   expect(edited.topics[0].key).toBe(old.topics[0].key);
 });
 
