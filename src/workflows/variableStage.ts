@@ -16,6 +16,7 @@ import type { VariableStep } from '../services/ai/errors';
 import { AiError, safeAiError } from '../services/ai/errors';
 import { runStageRequest } from '../services/ai/runtime';
 import { requestSnapshot } from '../services/ai/snapshot';
+import { markVariableContextFailure, type VariableContextLocation } from '../services/ai/variableContextDiagnostic';
 import { SettingsSchema } from '../ui/settings/model';
 import type { Settings } from '../ui/settings/model';
 import { selectVariableDomains } from '../prompts/variableDomains';
@@ -53,6 +54,9 @@ export class VariableStage {
   }): Promise<TurnDraft> {
     const stage = this.stage;
     let step: VariableStep = 'context';
+    let location: VariableContextLocation = 'workflow.input';
+    const fail = (error: unknown) => stageFailure(stage === 'variables' && step === 'context'
+      ? markVariableContextFailure(error, location) : error, step);
     try {
     const expected = TurnDraftSchema.parse(input.draft);
     return await this.guard.run(expected.saveId, async (attempt) => {
@@ -78,15 +82,19 @@ export class VariableStage {
         throw new AiError('configuration');
       // 配置/凭证不完整时不清空已有候选。真实请求仍由 runtime 生成其不可变快照。
       step = 'context';
+      location = 'workflow.snapshot';
       requestSnapshot(config, stage, input.vault);
       // 每次手动启动都是显式尝试。正文/输入不变，清除旧变量及其世界依赖。
+      location = 'workflow.draft';
       const started = startStageAttempt(current, [stage], {
         useEntityStage: settings.runtime.useEntityStage, useVariableStage: settings.runtime.useVariableStage,
         useWorldStage: settings.runtime.useWorldStage,
       });
       requireStoryOpeningBeforeDownstream(state, started);
+      location = 'workflow.worldview';
       const lease = await this.repository.prepareWorldview(current, true, input.expectedInstance);
       attempt.check();
+      location = 'workflow.draft';
       if (stage === 'variables' && started.useEntityStage && !started.entities)
         throw new AiError('candidate_conflict');
       step = 'draft_start';
@@ -95,7 +103,9 @@ export class VariableStage {
       input.onDraft?.(draft);
       let responseInspectionId: string | undefined;
       try {
+        location = 'workflow.progress';
         input.onProgress?.('generating');
+        location = 'workflow.domains';
         const selection = selectVariableDomains(state, draft, stage);
         step = 'request';
         const response = await runStageRequest(
@@ -164,7 +174,7 @@ export class VariableStage {
         attempt.check();
         return saved;
       } catch (error) {
-        const failure = stageFailure(error, step);
+        const failure = fail(error);
         if (responseInspectionId) stageResponses.update(responseInspectionId, { status: 'failed', error: safeAiError(failure) }, secrets);
         // 仅当前仍活跃且版本未变时保存安全失败元数据；取消/迟到不追加任何写入。
         try {
@@ -202,7 +212,7 @@ export class VariableStage {
     });
     } catch (error) {
       if (error instanceof DataError && readFailureDiagnostic(error)?.openingTime) throw error;
-      throw stageFailure(error, step);
+      throw fail(error);
     }
   }
 }

@@ -41,6 +41,7 @@ import { planNpcSummary, npcSummaryInput } from '../domain/memories/npcMemory';
 import { sharedContext, storyForSubsequentStages } from './sharedContext';
 import type { MainWorldview } from '../domain/worldbook/mainWorldbook';
 import { timePreflight, turnTimePolicy, historicalPerspective } from '../domain/timePreflight';
+import { markVariableContextFailure, withVariableContext, type VariableContextLocation } from '../services/ai/variableContextDiagnostic';
 
 export interface ComposeInput {
   worldview?: MainWorldview;
@@ -67,11 +68,16 @@ export function worldWeekday(worldClock: string) {
   return chinaCalendar(worldClock).weekday;
 }
 export function checkedInput(input: ComposeInput): ComposeInput {
+  let location: VariableContextLocation = 'input.save';
   try {
     const state = GameStateSchema.parse(input.state);
+    location = 'input.settings';
     const settings = SettingsSchema.parse(input.settings);
+    location = 'input.binding';
     if (state.openingTimePending && input.mode !== 'opening') throw new Error();
+    location = 'input.draft';
     const draft = input.draft ? TurnDraftSchema.parse(input.draft) : undefined;
+    location = 'input.binding';
     if (
       draft &&
       (draft.saveId !== state.saveId ||
@@ -97,9 +103,11 @@ export function checkedInput(input: ComposeInput): ComposeInput {
       if (fingerprint(authorizeLegacyNotificationRecovery(state,draft,{eventId,entryId,notificationOnly,finishReading}))
         !== fingerprint(recovery)) throw new Error();
     }
+    location = 'input.clone';
     return { ...structuredClone(input), state, settings, draft };
-  } catch {
-    throw new AiError('configuration');
+  } catch (error) {
+    const failure = new AiError('configuration');
+    throw input.stage === 'variables' ? markVariableContextFailure(failure, location, error) : failure;
   }
 }
 function upcomingBirthdays(state: GameState) {
@@ -138,8 +146,9 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       CITY_PLAN: candidate.cityPlan,
     };
   }
-  const momentActions = settings.phone?.momentsEnabled !== false && draft?.userInput && draft.momentPending?.length
-    && !historicalPerspective(original, draft) ? partitionMomentActions(original, draft.momentPending).eligible : [];
+  const momentActions = withVariableContext(stage, 'context.turn', () =>
+    settings.phone?.momentsEnabled !== false && draft?.userInput && draft.momentPending?.length
+      && !historicalPerspective(original, draft) ? partitionMomentActions(original, draft.momentPending).eligible : []);
   const playerMoments = momentActions.length ? { PLAYER_MOMENTS: momentActions.map(row => {
     if (row.kind === 'publish') return row;
     const target = original.phone.moments?.find(post => post.id === row.momentId);
@@ -148,8 +157,8 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
   const frozenChat = draft?.phoneFreeze ? draft.phonePending : undefined;
   const candidateStage = stage === 'variables' || stage === 'world';
   const selected = candidateStage && original.openingTimePending && draft
-    ? openingTimeSelection(original, draft, stage === 'variables' ? [] : undefined) : undefined;
-  const state = selected && draft ? openingTimeBase(original, draft) : original;
+    ? withVariableContext(stage, 'context.turn', () => openingTimeSelection(original, draft, stage === 'variables' ? [] : undefined)) : undefined;
+  const state = selected && draft ? withVariableContext(stage, 'context.turn', () => openingTimeBase(original, draft)) : original;
   const opening = stage === 'story' ? openingTimeContext(original, input.userInput)
     : candidateStage && original.openingTimePending && draft ? selected ? { status: 'candidate', ...selected } : { status: 'pending' } : undefined;
   if (stage === 'story') {
@@ -208,7 +217,8 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     };
   }
   if (stage === 'variables' || stage === 'entities') {
-    const entities = stage === 'variables' && draft?.entities ? projectStoredEntities(state, draft) : state;
+    const entities = stage === 'variables' && draft?.entities
+      ? withVariableContext(stage, 'context.entities', () => projectStoredEntities(state, draft)) : state;
     return {
       ...cityContext(entities, stage === 'entities' ? 'formal' : 'structural'),
       ...(stage === 'variables' && state.system?.templateId === 'red' && !historicalPerspective(state, draft!)
@@ -236,10 +246,10 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       ...playerMoments,
       ...(stage === 'entities' ? phoneContext(state, 'entities', draft!.userInput + '\n' + draft!.story!.narrative,frozenChat) : {}),
       SELECTED_VARIABLE_DOMAINS: input.domains ?? [],
-      ...sharedContext(selected ? { ...entities, worldClock: selected.endAt } : entities,
+      ...withVariableContext(stage, 'context.shared', () => sharedContext(selected ? { ...entities, worldClock: selected.endAt } : entities,
         settings.memory.immediateWindowSize, draft!.userInput, input.mode === 'regular', {
           stage, playerInput: draft!.userInput, storyText: draft!.story!.narrative, variableGuide: draft!.story!.variableGuide,
-        }),
+        })),
       STORY_RESULT: story,
       ...(variableGuideRaw !== undefined ? { VARIABLE_GUIDE_NOTES: variableGuideRaw,
         ...(variableGuideRawTruncated ? { VARIABLE_GUIDE_NOTES_TRUNCATED: true } : {}) } : {}),

@@ -25,6 +25,7 @@ import { foundationMessage, insertPlayerWorldbook } from './playerWorldbook';
 import { formatTailMessage } from './formatTail';
 import { systemFlowBlock } from './systemFlow';
 import { AiError } from '../services/ai/errors';
+import { markVariableContextFailure, withVariableContext } from '../services/ai/variableContextDiagnostic';
 
 export interface ModuleRecord {
   id: string;
@@ -70,12 +71,13 @@ export async function composePrompt(
 /** 正式Variables及离线预览共用同一组装器；组装本身不请求模型或写库。 */
 export async function composeTextVariablesPrompt(input: ComposeInput & { stage: 'variables' }) {
   if (input.stage !== 'variables') throw new AiError('configuration');
-  return compose(input);
+  try { return await compose(input); }
+  catch (error) { throw markVariableContextFailure(error, 'composer.assemble'); }
 }
 async function compose(unchecked: ComposeInput, selection: PresetSelection = null, nativeDelivery = false) {
   const input = checkedInput(unchecked);
   const customText = promptOverrides();
-  const selected = selectPromptModules(input);
+  const selected = withVariableContext(input.stage, 'composer.modules', () => selectPromptModules(input));
   if (input.orderOverrides && input.orderPreferences) throw new AiError('configuration');
   const overrides =
     input.orderOverrides ?? projectPromptOrder(input.orderPreferences ?? {}, selected);
@@ -96,7 +98,7 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
     new Set(selected.map((m) => m.path)).size !== selected.length
   )
     throw new AiError('configuration');
-  const context = contextFor(input);
+  const context = withVariableContext(input.stage, 'context.turn', () => contextFor(input));
   if (input.stage === 'story' && !selection) Object.assign(context, storyPacing(input.state));
   const clock =
     typeof context.worldClock === 'string' ? context.worldClock : input.state.openingTimePending
@@ -125,7 +127,9 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
   for (const module of selected) {
     const saved = module.activation === 'main-worldbook' && input.worldview
       ? promptOverride(module.id, input.worldview.officialOverrides ?? {}) : promptOverride(module.id, customText);
-    const original = saved ?? await readPromptResource(module.id);
+    const original = saved ?? await (input.stage === 'variables'
+      ? readPromptResource(module.id).catch(error => { throw markVariableContextFailure(error, 'composer.resource'); })
+      : readPromptResource(module.id));
     let content = storyModuleText(module, original, Boolean(preset), saved !== undefined);
     if (content === undefined) continue;
     if (saved === undefined && input.state.playMode?.kind === 'adventure') content = adventureText(module.id, content);
@@ -187,8 +191,8 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
     } else {
       const firstUser = messages.findIndex(message => message.role !== 'system');
       messages.splice(firstUser < 0 ? messages.length : firstUser, 0,
-        { role: 'user', content: contextMessage(stable, STABLE_CONTEXT_TAG) }, ...turnMessages);
-      messages.push({ role: 'user', content: contextMessage(dynamic) });
+        { role: 'user', content: withVariableContext(input.stage, 'composer.stable_json', () => contextMessage(stable, STABLE_CONTEXT_TAG)) }, ...turnMessages);
+      messages.push({ role: 'user', content: withVariableContext(input.stage, 'composer.dynamic_json', () => contextMessage(dynamic)) });
     }
   }
   if (isOracleId(preset?.definition.id) && input.oracleNote)
