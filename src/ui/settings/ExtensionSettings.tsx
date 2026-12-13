@@ -16,7 +16,7 @@ export function PhoneSettings({ editing, change, navigate }: Editor) {
   return <>
     <label className="toggle"><input type="checkbox" checked={editing.runtime.phoneChat !== false}
       onChange={event => change({ ...editing, runtime: { ...editing.runtime, phoneChat: event.target.checked } })}/>启用手机聊天（私聊与群聊）</label>
-    <p className="field-hint">私聊每条消息调用一次。群消息先调度，再由各发言人独立回复。建群和邀请按受邀人数分别请求。聊天回包格式错误时重试可能产生额外用量。小黑书整批展开未缓存的话题，失败后可手动重试。</p>
+    <p className="field-hint">私聊每条消息调用一次。群消息先调度，再由各发言人独立回复。建群和邀请按受邀人数分别请求。聊天回包格式错误时重试可能产生额外用量。</p>
     <h4>群聊</h4><div className="settings-form-row"><span>每条群消息最多回复人数<small>默认不限；超出的人记为未读</small></span>
       <Segments label="每条群消息最多回复人数" choices={[[0, '不限'], [2, '2 人'], [3, '3 人'], [5, '5 人']] as const}
         value={phone.groupReplyLimit ?? 0} change={limit => change({ ...editing, phone: { ...phone, groupReplyLimit: limit || undefined } })}/></div>
@@ -26,6 +26,13 @@ export function PhoneSettings({ editing, change, navigate }: Editor) {
     <label className="settings-form-row">朋友圈<input type="checkbox"
       checked={editing.phone?.momentsEnabled !== false}
       onChange={event => change({ ...editing, phone: { ...phone, momentsEnabled: event.target.checked } })}/></label>
+    <h4>小黑书</h4>
+    <label className="settings-form-row"><span>小黑书自动生成<small>打开小黑书时，调用一次模型展开未缓存的话题。关闭后可逐条手动展开。</small></span>
+      <input type="checkbox" aria-label="小黑书自动生成" checked={phone.blackbookAutoGenerate !== false}
+        onChange={event => change({ ...editing, phone: { ...phone, blackbookAutoGenerate: event.target.checked } })}/></label>
+    <label className="settings-form-row"><span>小黑书新帖提醒<small>显示主屏新帖角标和锁屏话题提醒，并计入未读。</small></span>
+      <input type="checkbox" aria-label="小黑书新帖提醒" checked={phone.blackbookNewPostReminders !== false}
+        onChange={event => change({ ...editing, phone: { ...phone, blackbookNewPostReminders: event.target.checked } })}/></label>
     <h4>用哪个模型</h4>{([['phone', '私聊回复'], ['phoneGroup', '群聊回复'], ['blackbook', '小黑书刷新']] as const).map(([route, name]) =>
       <div key={route} className="settings-form-row"><span>{name}</span><ModelRouteLabel route={route}/></div>)}
     <p className="field-hint">在 <button className="ai-link" onClick={() => navigate('routing')}>模型分配</button> 里分别修改。</p>

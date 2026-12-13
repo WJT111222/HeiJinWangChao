@@ -1311,6 +1311,7 @@ export function GameScreen({
         <button data-settings-open aria-current={renderSettings?'page':undefined} onClick={onOpenSettings}><span className="mobile-seal" aria-hidden="true">设</span>设置</button>
       </nav>
       {phoneOpen && <GamePhone key={JSON.stringify([state.saveId,state.createdAt,instance])} state={state} view={view} mobile={compactSidebars} instance={instance ?? null} data={phone} pending={draft?.phonePending ?? []} removal={listRemoval.controls}
+        blackbookAutoGenerate={settings.phone?.blackbookAutoGenerate !== false}
         moments={{
           enabled: settings.phone?.momentsEnabled !== false,
           canEdit: canEditMoments,

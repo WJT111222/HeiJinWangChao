@@ -78,6 +78,8 @@ export const SettingsSchema = z.strictObject({
   phone: z.strictObject({
     groupReplyLimit: z.union([z.literal(2), z.literal(3), z.literal(5)]).optional(),
     momentsEnabled: z.boolean().optional(), // Missing in 1.0 settings; defaults to enabled at use sites.
+    blackbookAutoGenerate: z.boolean().optional(),
+    blackbookNewPostReminders: z.boolean().optional(),
     loanReminderDays: z.number().int().min(0).max(30).default(3),
   }).optional(),
   theater: z.strictObject({
