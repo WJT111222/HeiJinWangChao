@@ -10,12 +10,12 @@ const labels: Record<string, string> = {
 };
 
 export function wave1203ReadingSections(narrative: string) {
-  const sections: Array<{ kind: 'text'; value: string } | { kind: 'special'; content: React.ReactNode }> = [];
+  const sections: Array<{ kind: 'text'; value: string } | { kind: 'special'; streamLength: number; content: React.ReactNode }> = [];
   const pattern = new RegExp(`<(${literaryTags.join('|')})\\b[^>]*>([\\s\\S]*?)<\\/\\1\\s*>`, 'gi');
   let start = 0;
   for (const match of narrative.matchAll(pattern)) {
     if (match.index > start) sections.push({ kind: 'text', value: narrative.slice(start, match.index) });
-    sections.push({ kind: 'special', content: <details className="wave1203-appendix"><summary>{labels[match[1].toLowerCase()]}</summary>
+    sections.push({ kind: 'special', streamLength: match[2].length, content: <details className="wave1203-appendix"><summary>{labels[match[1].toLowerCase()]}</summary>
       <p className="prose">{match[2].trim()}</p></details> });
     start = match.index + match[0].length;
   }

@@ -932,7 +932,7 @@ export function GameScreen({
   // Landscape phones can switch to the wide layout when leaving the reader.
   const touchReader = compactSidebars || window.matchMedia('(pointer: coarse)').matches;
   const { adjusted: adjustedScroll, scrollToEnd } = useReadingPosition(reader, touchReader,
-    [immersive, compactSidebars, readingSize, readingMargin, readingSpacing, Boolean(streamingPreview), draft?.storyRevision, state.turnNumber].join('/'));
+    [immersive, compactSidebars, readingSize, readingMargin, readingSpacing, Boolean(streamingPreview), draft?.storyRevision, state.turnNumber].join('/'), draft);
 
   const errorMessages = [automatic.error, error, submitError, entities.error, variables.error, world.error].filter((message): message is string => Boolean(message));
   const diagnosticRecovery = busy ? '当前仍在处理，请等待结束或使用原有取消操作。'

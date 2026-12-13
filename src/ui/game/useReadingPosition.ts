@@ -1,11 +1,16 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
+import type { TurnDraft } from '../../domain/drafts';
+import { presetReadingPosition } from './presetPresentation';
 import { storyReadingPosition } from './storyReading';
 
 type Anchor =
   | { edge: 'start' | 'end' }
   | { node: Text; index: number; offset: number; turn?: string; paragraph?: number };
 
-const passages = '.story-reading .prose, .player-action-text, [data-testid=stream-narrative], .story-stream-thinking .prose';
+const paragraphs = '.story-reading .story-narration, .story-reading .story-bubble';
+// Collapsed appendices have no on-screen position. Their prose can still be read
+// and anchored while expanded, but is not a numbered narrative paragraph.
+const passages = `${paragraphs}, .story-reading details[open] .prose, .player-action-text, [data-testid=stream-narrative], .story-stream-thinking .prose`;
 
 function characterTop(text: Text, index: number) {
   const range = document.createRange();
@@ -42,13 +47,13 @@ function locate(reader: HTMLElement): Anchor | undefined {
     else hi = mid;
   }
   const article = block.closest<HTMLElement>('[data-reading-turn]');
-  const paragraph = article && block.matches('.story-reading .prose')
-    ? [...article.querySelectorAll('.story-reading .prose')].indexOf(block) : undefined;
+  const paragraph = article && block.matches(paragraphs)
+    ? [...article.querySelectorAll(paragraphs)].indexOf(block) : undefined;
   return { node, index: lo, offset: characterTop(node, lo) - top, paragraph,
     turn: paragraph !== undefined || block.matches('[data-testid=stream-narrative]') ? article?.dataset.readingTurn : undefined };
 }
 
-function restore(reader: HTMLElement, anchor: Anchor) {
+function restore(reader: HTMLElement, anchor: Anchor, presetId?: string, narrative?: string) {
   if ('edge' in anchor) {
     reader.scrollTop = anchor.edge === 'end' ? reader.scrollHeight : 0;
     return;
@@ -59,9 +64,12 @@ function restore(reader: HTMLElement, anchor: Anchor) {
       .find(el => el.dataset.readingTurn === anchor.turn);
     // Convert raw stream coordinates once. From the draft onwards, retain the
     // paragraph ordinal and DOM character offset, even for identical dialogue.
-    const { paragraph, index } = anchor.paragraph === undefined
-      ? storyReadingPosition(anchor.node.data, anchor.index) : { paragraph: anchor.paragraph, index: anchor.index };
-    const node = article?.querySelectorAll('.story-reading .prose')[paragraph]?.firstChild;
+    let { paragraph, index } = anchor;
+    if (paragraph === undefined) {
+      const projected = presetId && narrative ? presetReadingPosition(presetId, narrative, index) : undefined;
+      ({ paragraph, index } = projected ?? storyReadingPosition(anchor.node.data, index));
+    }
+    const node = article?.querySelectorAll(paragraphs)[paragraph]?.firstChild;
     if (!(node instanceof Text) || !node.length) return;
     anchor.node = node;
     anchor.paragraph = paragraph;
@@ -71,7 +79,7 @@ function restore(reader: HTMLElement, anchor: Anchor) {
   reader.scrollTop += characterTop(anchor.node, anchor.index) - readingTop(reader) - anchor.offset;
 }
 
-export function useReadingPosition(reader: RefObject<HTMLDivElement | null>, mobile: boolean, layout: string) {
+export function useReadingPosition(reader: RefObject<HTMLDivElement | null>, mobile: boolean, layout: string, draft?: TurnDraft) {
   const anchor = useRef<Anchor | undefined>(undefined);
   const adjusted = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
@@ -100,12 +108,16 @@ export function useReadingPosition(reader: RefObject<HTMLDivElement | null>, mob
       adjusted.current = undefined;
     };
   }, [reader, mobile]);
+  const presetId = draft?.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined;
+  const narrative = presetId ? draft?.story?.narrative : undefined;
+  const turnId = presetId ? draft?.turnId : undefined;
   useLayoutEffect(() => {
     const el = reader.current;
-    if (!el || !mobile || !anchor.current) return;
-    restore(el, anchor.current);
+    const current = anchor.current;
+    if (!el || !mobile || !current) return;
+    restore(el, current, 'turn' in current && current.turn === turnId ? presetId : undefined, narrative);
     adjusted.current = el.scrollTop;
-  }, [reader, mobile, layout]);
+  }, [reader, mobile, layout, turnId, presetId, narrative]);
   function scrollToEnd() {
     // Removing the follow button resizes the reader before the next scroll event.
     // An explicit jump takes precedence over the old history anchor.
