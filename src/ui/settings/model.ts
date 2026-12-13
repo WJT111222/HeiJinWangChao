@@ -93,6 +93,9 @@ export const SettingsSchema = z.strictObject({
     weatherEffects: z.boolean().default(displayDefaults.weatherEffects),
     timeEffects: z.boolean().default(displayDefaults.timeEffects),
     showPlayerAction: z.boolean().default(displayDefaults.showPlayerAction),
+    readingSize: z.enum(['small', 'normal', 'large', 'larger']).optional(),
+    readingSpacing: z.enum(['compact', 'normal', 'loose']).optional(),
+    readingMargin: z.enum(['narrow', 'normal', 'wide']).optional(),
   }).default(displayDefaults),
   // 生成完成提示音：关闭／切到别处时（默认）／总是。旧设置缺字段时按默认，点选即保存。
   notifications: z.strictObject({ completionChime: z.enum(['off', 'background', 'always']) }).default({ completionChime: 'background' }),

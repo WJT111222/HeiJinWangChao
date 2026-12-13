@@ -1,4 +1,4 @@
-import type { StoryWriting } from '../src/domain/storyWriting';
+import { seed, stored } from './helpers/storyReading';
 import { createServer } from 'node:http';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
@@ -6,41 +6,6 @@ import { openGameTools, openStageRaw } from './helpers/gameLayout';
 
 const narrative = '【旁白】十月中旬的重庆，连着下了两天秋雨。\n【吴杰涛】“你还没走啊？”\n【吴杰】“等雨小一点，我就走。”\n【旁白】门帘被风掀起，路灯在积水里晃了晃。\n【陈宁】\n“伞在门边。\n别忘了带。”\n【吴杰】“好，明天见。”';
 const current = '【旁白】雨渐渐停了。\n【吴杰涛】“那我们明天见。”\n【吴杰】“明天见。”';
-async function seed(page: Page, options: { history?: string; draft?: string; writing?: StoryWriting; baseUrl?: string }) {
-  await page.goto('/');
-  await page.evaluate(async options => {
-    const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/domain/drafts.ts', '/src/tests/fixtures/turn.ts', '/src/ui/settings/model.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts'];
-    const [{ SaveRepository }, { worldState }, { createTurnDraft, rerollStory }, { completeDraft, submission }, { defaultSettings, settingsKey }, { defaultAiConfig, newChannel, saveAiConfig }, { CredentialVault }] = await Promise.all(paths.map(path => import(path)));
-    const settings = defaultSettings(); settings.runtime.useEntityStage = false; settings.prompts.minNarrativeChars = 1; settings.prompts.actionOptions = false;
-    localStorage.setItem(settingsKey, JSON.stringify(settings));
-    if (options.baseUrl) {
-      const channel = newChannel(), config = defaultAiConfig(); channel.baseUrl = options.baseUrl;
-      config.channels = [channel]; config.routes.story = { channelId: channel.id, modelId: 'story' };
-      config.routes.variables = { mode: 'independent', channelId: channel.id, modelId: 'variables' };
-      config.routes.world = { mode: 'independent', channelId: channel.id, modelId: 'world' };
-      saveAiConfig(localStorage, config); new CredentialVault(sessionStorage, localStorage).set(channel.id, 'mock-reading-key');
-    }
-    const state = worldState(); state.protagonist.name = '吴杰';
-    const repo = await SaveRepository.open();
-    try {
-      await repo.create(state);
-      let draft;
-      if (options.history) {
-        const complete = await completeDraft(repo, { narrative: options.history, variables: { commands: [], rejectedSuggestions: [], unresolved: [] } });
-        draft = (await repo.commitTurn(submission(complete, '看窗外'))).draft;
-      } else { draft = createTurnDraft('save-a', 0, 'reading-opening', 'opening', '', true, true, false); await repo.saveDraft(draft, null); }
-      if (options.draft) await repo.saveDraft(rerollStory(draft, { turnKind: draft.turnKind, narrative: options.draft, summary: '等雨停。', variableGuide: [] }, options.writing), draft.draftRevision);
-    } finally { repo.close(); }
-  }, options);
-  await page.goto('/#game/save-a'); await page.reload();
-  await expect(page.getByTestId('story-reader')).toBeVisible();
-}
-async function stored(page: Page) {
-  return page.evaluate(async () => {
-    const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path), repo = await SaveRepository.open();
-    try { return await repo.loadGame('save-a'); } finally { repo.close(); }
-  });
-}
 async function readingOrder(page: Page) {
   const first = page.getByTestId('story-reader').locator('.story-reading').first();
   await expect(first.locator('.story-speaker')).toHaveText(['吴杰涛', '吴杰', '陈宁', '吴杰']);

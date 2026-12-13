@@ -115,10 +115,12 @@ for(const width of [901,1440])test(`桌面 ${width}px：原工作流、候选、
  for(const p of pages)await p.context().close();
 });
 
-test('第一批菜单与抽屉兼容：版本、四个导航操作、Esc、回焦和原状态',async({page})=>{
+test('第一批菜单与抽屉兼容：版本、导航与阅读操作、Esc、回焦和原状态',async({page})=>{
  await settled(page);const before=await nightSealStored(page),toggle=page.getByRole('button',{name:'打开游戏菜单',exact:true}),menu=page.getByRole('dialog',{name:'游戏菜单',exact:true});
  await page.locator('.mobile-city-pill').click();await expect(page.getByRole('dialog',{name:'此时此地'}).locator('.wear dd')).toHaveCount(7);await page.keyboard.press('Escape');await page.getByRole('navigation',{name:'底部导航'}).getByRole('button',{name:'世界资料',exact:true}).click();await expect(page.getByRole('dialog',{name:'世界资料',exact:true}).getByRole('navigation').getByRole('button')).toHaveCount(10);await page.keyboard.press('Escape');
- await toggle.click();await expect(menu.getByRole('button')).toHaveCount(4);await expect(menu.locator('.version')).toHaveText(`黑金王朝 · ${PRODUCT_VERSION}`);await page.screenshot({path:`${dir}/react-menu-compat-390.png`});await page.keyboard.press('Escape');await expect(toggle).toBeFocused();await toggle.click();await menu.getByRole('button',{name:'关闭',exact:true}).click();await expect(toggle).toBeFocused();
+ await toggle.click();await expect(menu.getByRole('button')).toHaveCount(7);
+ for(const name of ['关闭','沉浸阅读','全屏模式','添加到主屏幕','游戏首页','切换存档','设置'])await expect(menu.getByRole('button',{name,exact:true})).toBeVisible();
+ await expect(menu.locator('.version')).toHaveText(`黑金王朝 · ${PRODUCT_VERSION}`);await page.screenshot({path:`${dir}/react-menu-compat-390.png`});await page.keyboard.press('Escape');await expect(toggle).toBeFocused();await toggle.click();await menu.getByRole('button',{name:'关闭',exact:true}).click();await expect(toggle).toBeFocused();
  await toggle.click();await menu.getByRole('button',{name:'设置',exact:true}).click();const st=page.getByRole('dialog',{name:'设置',exact:true});await expect(st).toBeVisible();await page.keyboard.press('Escape');await expect(toggle).toBeFocused();
  for(const target of ['游戏首页','切换存档']){await toggle.click();await menu.getByRole('button',{name:target,exact:true}).click();await expect(page.locator('.mobile-home')).toBeVisible();expect(new URL(page.url()).hash).toBe('');await openStoredSave(page);await expect(page.locator('.game-layout')).toBeVisible();}
  expect(await nightSealStored(page)).toEqual(before);await fit(page);

@@ -1,4 +1,5 @@
 import { DialogHeading } from '../DialogHeading';
+import { ReadingPreferences } from './ReadingPreferences';
 import { SuggestionFeedback } from '../feedback/FeedbackForms';
 import { previewChime } from '../game/completionChime';
 import { captureStoryPreset } from '../../presets/library';
@@ -183,7 +184,7 @@ export function SettingsPanel({
   }
   function chooseDisplay<K extends keyof Settings['display']>(key: K, value: Settings['display'][K]) {
     const next = { ...settings, display: { ...settings.display, [key]: value } };
-    const label = key === 'appearance' ? '外观' : key === 'showPlayerAction' ? '正文显示设置' : '动效设置';
+    const label = key === 'appearance' ? '外观' : key === 'showPlayerAction' || key.startsWith('reading') ? '正文显示设置' : '动效设置';
     try {
       const saved = onSave(next, settings) ?? next;
       setEditing(current => ({ ...current, display: saved.display }));
@@ -415,6 +416,7 @@ export function SettingsPanel({
                   checked={settings.display.showPlayerAction} onChange={event => chooseDisplay('showPlayerAction', event.target.checked)} />
               </label>
             </div>
+            {!desktop && <ReadingPreferences display={settings.display} choose={chooseDisplay} />}
             <h3 className="settings-subheading">生成完成提示音</h3>
             <div className="appearance-options" role="radiogroup" aria-label="生成完成提示音">
               {chimes.map(([value, label, hint]) => (
