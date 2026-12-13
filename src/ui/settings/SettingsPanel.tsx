@@ -183,14 +183,15 @@ export function SettingsPanel({
   }
   function chooseDisplay<K extends keyof Settings['display']>(key: K, value: Settings['display'][K]) {
     const next = { ...settings, display: { ...settings.display, [key]: value } };
+    const label = key === 'appearance' ? '外观' : key === 'showPlayerAction' ? '正文显示设置' : '动效设置';
     try {
       const saved = onSave(next, settings) ?? next;
       setEditing(current => ({ ...current, display: saved.display }));
       setNoticeLevel('ok');
-      setNotice(key === 'appearance' ? '外观已切换。' : '动效设置已保存。');
+      setNotice(key === 'appearance' ? '外观已切换。' : `${label}已保存。`);
     } catch {
       setNoticeLevel('err');
-      setNotice(key === 'appearance' ? '外观保存失败，请检查浏览器存储权限后重试。' : '动效设置保存失败，请检查浏览器存储权限后重试。');
+      setNotice(`${label}保存失败，请检查浏览器存储权限后重试。`);
     }
   }
   function chooseActionSendShortcut(actionSendShortcut: Settings['actionSendShortcut']) {
@@ -407,6 +408,13 @@ export function SettingsPanel({
               ))}
             </div>
             <p className="muted">配色和动效设置立即生效，并自动保存在本机。</p>
+            <div className="appearance-options" role="group" aria-label="正文显示">
+              <label className="toggle">
+                <span>显示玩家行动<small id={`${displayEffectsId}-player-action`}>在两回合正文之间显示你当回合输入的行动</small></span>
+                <input type="checkbox" aria-label="显示玩家行动" aria-describedby={`${displayEffectsId}-player-action`}
+                  checked={settings.display.showPlayerAction} onChange={event => chooseDisplay('showPlayerAction', event.target.checked)} />
+              </label>
+            </div>
             <h3 className="settings-subheading">生成完成提示音</h3>
             <div className="appearance-options" role="radiogroup" aria-label="生成完成提示音">
               {chimes.map(([value, label, hint]) => (

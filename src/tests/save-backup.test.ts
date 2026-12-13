@@ -17,6 +17,7 @@ import { parseCompression, planCompression } from '../domain/memories/compressio
 import { parseNpcSummary, planNpcSummary } from '../domain/memories/npcMemory';
 import { worldState } from './fixtures/world';
 import { game, purchase, story } from './fixtures/game';
+import { historyState } from './fixtures/history';
 
 const name = 'backup-test';
 const stores = ['saves', 'drafts', 'turnReceipts', 'turnUndo', 'saveControls'] as const;
@@ -60,6 +61,21 @@ async function withDraft(saveId = 'save-a', input = '去银行') {
 }
 
 describe('备份文件格式', () => {
+  it('V14 备份升级到 V15 时完整保留历史，不补造行动，并可读取收藏节点', async () => {
+    const legacy = { ...historyState(2), schemaVersion: 14 };
+    const backup = await parseBackup(JSON.stringify({
+      format: 'heijin-backup', version: 1, app: 'fixture', exportedAt: '', saves: [{ state: legacy }],
+    }));
+    const [entry] = backup.entries;
+    expect(entry).toMatchObject({ ok: true });
+    if (!entry.ok) throw new Error(entry.code);
+    expect(entry.state).toEqual({ ...legacy, schemaVersion: 15 });
+    expect(entry.state.journal.every(turn => !Object.hasOwn(turn, 'playerAction'))).toBe(true);
+    await repository.importBackup(entry, await confirm(entry));
+    const node = await repository.history.create(legacy.saveId, '旧回合');
+    const preview = await repository.history.preview(legacy.saveId, { kind: 'manual', id: node.id });
+    expect(preview.state.journal).toEqual(legacy.journal);
+  });
   it.each([200, 201, 256])('%i 份备份通过正式导入并逐份恢复', async (count) => {
     const entries = Array.from({ length: count }, (_, index) => {
       const state = game(`batch-${index}`);
@@ -116,7 +132,7 @@ describe('备份文件格式', () => {
     await expect(Reflect.apply(repository.compareBackup, repository, [oldIncoming])).rejects.toBeDefined();
     await expect(Reflect.apply(repository.importBackup, repository, [oldIncoming, confirmation, { overwrite: true }])).rejects.toBeDefined();
     expect(await all()).toEqual(before);
-    expect((await repository.load('save-a')).schemaVersion).toBe(14);
+    expect((await repository.load('save-a')).schemaVersion).toBe(15);
   });
   it('导出→序列化→解析往返保留同一正式版本的未结算草稿，校验和为 valid', async () => {
     await withDraft();

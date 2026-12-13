@@ -41,7 +41,7 @@ export const StorySchema = z.strictObject({
   })).min(1).max(storyGuideReferenceLimit).optional(),
   actionOptions: z.array(TextSchema).optional(),
 });
-export const currentSaveVersion = 14;
+export const currentSaveVersion = 15;
 const legacyBirthdayEntry = z.strictObject({ birthDate: BirthDateSchema, recordedAge: CountSchema.optional() });
 export const SaveShape = {
   playMode: PlayModeSchema.optional(), system: SystemStateSchema.optional(),
@@ -75,6 +75,7 @@ export const SaveShape = {
   timeline: z.array(TimelineEntrySchema),
   journal: z.array(z.strictObject({
     turnId: IdSchema, revision: CountSchema, story: StorySchema, relatedActorRefs: z.array(ActorRefSchema),
+    playerAction: z.string().optional(),
     storyPresetId: z.string().optional(),
     scene: z.strictObject({ worldClock: GameTimeSchema, locationId: IdSchema.optional(),
       // Original scene identity is historical evidence, not a current map link.

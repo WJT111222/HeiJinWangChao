@@ -1,6 +1,7 @@
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
-import { openWorkflow } from './helpers/gameLayout';
+import { openSettings, openWorkflow } from './helpers/gameLayout';
+import { replyToModelProbe } from './helpers/modelProbe';
 
 async function seed(page: Page, turns = 7, automaticMemory = false, pendingPhone = false) {
   await page.goto('/');
@@ -61,6 +62,7 @@ async function read(page: Page) {
 async function mock(page: Page) {
   const calls: string[] = [], control = { failWorld: false, hold: undefined as Promise<void> | undefined };
   await page.route('https://undo.mock.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
     const stage = String(route.request().postDataJSON().model); calls.push(stage);
     const clock = stage === 'variables' ? new Date(Date.parse((await read(page)).state.worldClock) + 60000).toISOString() : '';
     const text = stage === 'story'
@@ -113,20 +115,65 @@ test('连续五次撤回、刷新恢复、回填覆盖和无Redo，全程零模�
 test('撤回后编辑发送才开始三阶段，失败可恢复且只保存新分支', async ({ page, isMobile }) => {
   await seed(page, 3); const server = await mock(page), original = await read(page);
   await undo(page, 2); expect(server.calls).toHaveLength(0);
-  await page.getByLabel('你的行动', { exact: true }).fill('改去公园'); server.control.failWorld = true;
-  await page.getByRole('button', { name: '发送', exact: true }).click();
+  const action = '改去公园\n林舟：<先等等>。';
+  const reader = page.getByTestId('story-reader');
+  const shownAction = reader.locator('.player-action').filter({ hasText: '改去公园' });
+  const actionText = shownAction.locator('.player-action-text');
+  const nextCard = shownAction.locator('xpath=following-sibling::*[1]');
+  await page.getByLabel('你的行动', { exact: true }).fill(action);
+  server.control.failWorld = true;
+  let release!: () => void;
+  server.control.hold = new Promise<void>(resolve => { release = resolve; });
+  try {
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await expect(shownAction).toBeVisible();
+    expect(await actionText.textContent()).toBe(action);
+    await expect(actionText).toHaveCSS('white-space', 'pre-wrap');
+    await expect(nextCard).toHaveAttribute('aria-label', '流式正文预览');
+  } finally { release(); }
   await expect.poll(() => server.calls).toEqual(['story', 'entities', 'variables', 'world']);
   await expect.poll(async () => (await read(page)).draft.stageStatus.world).toBe('failed');
   expect((await read(page)).state.turnNumber).toBe(2);
   await dismissFailureDetails(page, isMobile);
+  await expect(nextCard).toContainText('正文草稿');
   server.control.failWorld = false; await openWorkflow(page);
   await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click();
   await expect.poll(async () => (await read(page)).state.turnNumber).toBe(3);
   const fresh = await read(page); expect(fresh.state.economy.cash).toBe(original.state.economy.cash - 100);
   expect(fresh.state.journal.at(-1).turnId).not.toBe(original.state.journal.at(-1).turnId);
+  expect(fresh.state.journal.at(-1).playerAction).toBe(action);
+  await expect(shownAction.locator('xpath=preceding-sibling::*[1]')).toHaveClass(/\bstory-entry\b/);
+  await expect(nextCard).toHaveClass(/\bstory-entry\b/);
+  await expect(nextCard).toContainText('主角来到公园');
   expect(server.calls).toEqual(['story', 'entities', 'variables', 'world', 'world']);
   await page.reload(); expect((await read(page)).state).toEqual(fresh.state); expect(server.calls).toHaveLength(5);
-  await undo(page, 2); await expect(page.getByLabel('你的行动', { exact: true })).toHaveValue('改去公园');
+  await expect(shownAction).toBeVisible();
+
+  async function readingSettings() {
+    await openSettings(page);
+    const dialog = page.getByRole('dialog', { name: '设置', exact: true });
+    await dialog.getByRole('button', { name: '外观与提示音', exact: true }).click();
+    return { dialog, toggle: dialog.getByRole('group', { name: '正文显示', exact: true }).getByRole('checkbox', { name: '显示玩家行动' }) };
+  }
+  const settings = await readingSettings();
+  await expect(settings.toggle).toBeChecked();
+  await settings.toggle.uncheck();
+  await settings.dialog.getByRole('radio', { name: /^日间/ }).check();
+  await settings.dialog.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+  await expect(reader.locator('.player-action')).toHaveCount(0);
+  await page.reload();
+  await expect(reader.locator('.settled-story-content')).toHaveCount(3);
+  await expect(reader.locator('.player-action')).toHaveCount(0);
+  const reopened = await readingSettings();
+  await expect(reopened.toggle).not.toBeChecked();
+  await reopened.toggle.check();
+  await reopened.dialog.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'day');
+  await expect(shownAction).toHaveCSS('border-inline-start-width', '2px');
+  await expect(shownAction).toBeVisible();
+  await undo(page, 2);
+  await expect(shownAction).toHaveCount(0);
+  await expect(page.getByLabel('你的行动', { exact: true })).toHaveValue(action);
 });
 test('@core 未完成回合可舍弃，保留正式剧情和待结算手机操作，回填后可重发或撤回', async ({ page, isMobile }) => {
   await seed(page, 2, false, true);
