@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { storyReadingPosition } from './storyReading';
 
 type Anchor =
   | { edge: 'start' | 'end' }
-  | { node: Text; index: number; offset: number; excerpt: string; turn: string | undefined };
+  | { node: Text; index: number; offset: number; turn?: string; paragraph?: number };
 
 const passages = '.story-reading .prose, .player-action-text, [data-testid=stream-narrative], .story-stream-thinking .prose';
 
@@ -40,8 +41,11 @@ function locate(reader: HTMLElement): Anchor | undefined {
     if (characterTop(node, mid) < top) lo = mid + 1;
     else hi = mid;
   }
-  return { node, index: lo, offset: characterTop(node, lo) - top, excerpt: node.data.slice(lo, lo + 28).split('\n')[0],
-    turn: block.closest<HTMLElement>('[data-reading-turn]')?.dataset.readingTurn };
+  const article = block.closest<HTMLElement>('[data-reading-turn]');
+  const paragraph = article && block.matches('.story-reading .prose')
+    ? [...article.querySelectorAll('.story-reading .prose')].indexOf(block) : undefined;
+  return { node, index: lo, offset: characterTop(node, lo) - top, paragraph,
+    turn: paragraph !== undefined || block.matches('[data-testid=stream-narrative]') ? article?.dataset.readingTurn : undefined };
 }
 
 function restore(reader: HTMLElement, anchor: Anchor) {
@@ -49,19 +53,22 @@ function restore(reader: HTMLElement, anchor: Anchor) {
     reader.scrollTop = anchor.edge === 'end' ? reader.scrollHeight : 0;
     return;
   }
-  let { node, index } = anchor;
-  // Streaming, saved draft and committed history have different DOM trees.
-  if (!reader.contains(node) || index >= node.length) {
-    if (!anchor.turn || !anchor.excerpt) return;
+  if (!reader.contains(anchor.node)) {
+    if (!anchor.turn) return;
     const article = [...reader.querySelectorAll<HTMLElement>('[data-reading-turn]')]
       .find(el => el.dataset.readingTurn === anchor.turn);
-    const match = [...article?.querySelectorAll(passages) ?? []].find(p => p.textContent?.includes(anchor.excerpt));
-    if (!(match?.firstChild instanceof Text)) return;
-    node = match.firstChild;
-    index = node.data.indexOf(anchor.excerpt);
-    if (index < 0) return;
+    // Convert raw stream coordinates once. From the draft onwards, retain the
+    // paragraph ordinal and DOM character offset, even for identical dialogue.
+    const { paragraph, index } = anchor.paragraph === undefined
+      ? storyReadingPosition(anchor.node.data, anchor.index) : { paragraph: anchor.paragraph, index: anchor.index };
+    const node = article?.querySelectorAll('.story-reading .prose')[paragraph]?.firstChild;
+    if (!(node instanceof Text) || !node.length) return;
+    anchor.node = node;
+    anchor.paragraph = paragraph;
+    anchor.index = Math.min(index, node.length - 1);
   }
-  reader.scrollTop += characterTop(node, index) - readingTop(reader) - anchor.offset;
+  if (anchor.index >= anchor.node.length) return;
+  reader.scrollTop += characterTop(anchor.node, anchor.index) - readingTop(reader) - anchor.offset;
 }
 
 export function useReadingPosition(reader: RefObject<HTMLDivElement | null>, mobile: boolean, layout: string) {

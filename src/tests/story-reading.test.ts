@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStoryReading } from '../ui/game/storyReading';
+import { parseStoryReading, storyReadingPosition } from '../ui/game/storyReading';
 
 describe('正文阅读投影：只解释明确标签，不修改模型原文', () => {
   it('旁白与多角色按原顺序分段，完整姓名才对应主角', () => {
@@ -31,6 +31,13 @@ describe('正文阅读投影：只解释明确标签，不修改模型原文', (
   it('混合旧正文、有效标签、损坏标签不丢字', () => {
     expect(parseStoryReading('旧正文。\n【林舟】“你好。”\n【】无法识别\n【旁白】雨停了。', '林舟'))
       .toEqual([{ kind: 'plain', text: '旧正文。\n' }, { kind: 'dialogue', speaker: '林舟', isProtagonist: true, text: '“你好。”\n' }, { kind: 'plain', text: '【】无法识别\n' }, { kind: 'narration', text: '雨停了。' }]);
+  });
+  it('流式原文按段落定位，扣除缩进、标签和换行，保留段内重复文字的字符位置', () => {
+    const line = '🌧 雨停了，雨停了。';
+    const raw = `  旧正文。\r\n【旁白】${line}\r\n  【吴杰】\r\n  ${line}\r\n`;
+    expect(storyReadingPosition(raw, raw.indexOf('旧'))).toEqual({ paragraph: 0, index: 2 });
+    expect(storyReadingPosition(raw, raw.indexOf('【吴杰】'))).toEqual({ paragraph: 2, index: 0 });
+    expect(storyReadingPosition(raw, raw.lastIndexOf('雨'))).toEqual({ paragraph: 2, index: line.lastIndexOf('雨') });
   });
   it('空正文安全返回；重复解析确定且输入不变', () => {
     expect(parseStoryReading('', '林舟')).toEqual([]);
