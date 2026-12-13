@@ -1,29 +1,21 @@
 import { expect, test } from './helpers/test';
+import legacy from '../src/tests/fixtures/legacy-companion-creation.json' with { type: 'json' };
 
 for (const source of ['旧创角草稿', '旧单同伴开局包'] as const) {
-  test(`${source}直接建档，导入全新浏览器后保留初始同伴原始档案`, async ({ page, browser, isMobile }) => {
+  test(`${source}直接建档，导入全新浏览器后保留初始同伴原始档案`, async ({ page, browser, baseURL, isMobile }) => {
     const posts: string[] = [];
-    await page.route('**/*', route => {
-      if (route.request().method() !== 'POST') return route.continue();
-      posts.push(route.request().url());
-      return route.abort();
-    });
+    const origin = new URL(baseURL!).origin;
+    const watchRequests = async (tab: typeof page) => {
+      tab.on('request', request => {
+        if (request.method() === 'POST') posts.push(request.url());
+      });
+      await tab.route(url => url.origin !== origin, route => route.abort());
+    };
+    const seed = source === '旧创角草稿' ? legacy.draft : legacy.pack;
+    const authored = source === '旧创角草稿' ? legacy.draft.value.companion : legacy.pack.value.settings.companion;
+    await page.addInitScript(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), seed);
+    await watchRequests(page);
     await page.goto('/');
-    const authored = await page.evaluate(async source => {
-      const { legacySingleCompanionCreation } = await import('/src/tests/fixtures/initialCompanions.ts' as string);
-      const { creationKey } = await import('/src/ui/creation/model.ts' as string);
-      const { OpeningPackStore } = await import('/src/ui/creation/openingPacks.ts' as string);
-      const form = legacySingleCompanionCreation();
-      if (source === '旧创角草稿') {
-        // The issued V1 draft numbered confirmation as step 5.
-        localStorage.setItem(creationKey, JSON.stringify({ ...form, version: 1, step: 5 }));
-      } else {
-        const pack = new OpeningPackStore(localStorage).save('旧单同伴开局包', form);
-        if ('companions' in pack.settings) throw new Error('夹具必须使用旧版单同伴字段');
-      }
-      return form.companion;
-    }, source);
-    await page.reload();
     await page.getByRole('button', { name: /开始新游戏/ }).click();
     if (source === '旧单同伴开局包') {
       await page.getByRole('button', { name: '我的开局包', exact: true }).click();
@@ -33,7 +25,7 @@ for (const source of ['旧创角草稿', '旧单同伴开局包'] as const) {
     }
     await expect(page.getByRole('heading', { name: '确认与开局', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '确认并创建存档', exact: true }).click();
-    await expect(page.locator('.game-layout')).toBeVisible();
+    await expect(page).toHaveURL(/#game\//);
     const exported = await page.evaluate(async () => {
       const { SaveRepository } = await import('/src/services/storage/saveRepository.ts' as string);
       const { serializeBackup } = await import('/src/services/storage/backup.ts' as string);
@@ -47,15 +39,18 @@ for (const source of ['旧创角草稿', '旧单同伴开局包'] as const) {
       } finally { repository.close(); }
     });
     expect(exported.localProfile).toBeNull();
-    const fresh = await browser.newContext({ viewport: page.viewportSize(), isMobile, hasTouch: isMobile });
+    const fresh = await browser.newContext({ baseURL, viewport: page.viewportSize(), isMobile, hasTouch: isMobile });
     try {
       const receivingTab = await fresh.newPage();
-      await receivingTab.goto('/');
+      await watchRequests(receivingTab);
+      await receivingTab.route('**/__companion-backup-import', route => route.fulfill({
+        contentType: 'text/html', body: '<!doctype html><title>同伴备份导入测试</title>',
+      }));
+      await receivingTab.goto('/__companion-backup-import');
       const imported = await receivingTab.evaluate(async ({ text, saveId }) => {
         const { SaveRepository } = await import('/src/services/storage/saveRepository.ts' as string);
         const { parseBackup } = await import('/src/services/storage/backup.ts' as string);
-        const { companionProfileKey, loadCompanionProfile } = await import('/src/services/local/companionProfile.ts' as string);
-        const { playerView } = await import('/src/ui/panels/playerView.ts' as string);
+        const { companionProfileKey, companionProfiles } = await import('/src/services/local/companionProfile.ts' as string);
         const repository = await SaveRepository.open();
         try {
           const before = await repository.list();
@@ -64,21 +59,20 @@ for (const source of ['旧创角草稿', '旧单同伴开局包'] as const) {
           const comparison = await repository.compareBackup(entry);
           await repository.importBackup(entry, comparison.confirmation);
           const state = await repository.load(saveId);
-          const view = playerView(state, loadCompanionProfile(localStorage, state));
           return { before, kind: comparison.kind, version: state.schemaVersion, id: state.initialCompanionId,
             localProfile: localStorage.getItem(companionProfileKey(saveId)),
-            archive: state.initialCompanionProfiles?.companion, visible: view.npc[0].authoredProfile };
+            archive: state.initialCompanionProfiles?.companion, visible: companionProfiles(state) };
         } finally { repository.close(); }
       }, exported);
       expect(imported).toEqual({ before: [], kind: 'new', version: 16, id: 'companion', localProfile: null,
-        archive: imported.visible, visible: {
+        archive: imported.visible[0], visible: [{
           version: 1, saveId: exported.saveId, npcId: 'companion',
           identityKey: exported.saveId + ':initial-companion', name: authored.name, identity: authored.identity,
           relationshipText: authored.relationship, profile: {
             age: Number(authored.age), appearance: authored.appearance, temperament: authored.personality,
             skills: authored.skills.split('\n'), background: authored.background,
           },
-        } });
+        }] });
     } finally { await fresh.close(); }
     expect(posts).toEqual([]);
   });
