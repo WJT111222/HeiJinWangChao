@@ -68,7 +68,8 @@ for (const appearance of ['day', 'night'] as const) {
     await expect(page.locator('html')).toHaveAttribute('data-appearance', appearance);
     const before = await rosterGame(page);
     // Zoom reduces the effective CSS viewport. Cover those effective widths as well as the desktop breakpoint.
-    const cases = isMobile ? [{ width: 320, height: 667, columns: 1 }, { width: 430, height: 920, columns: 1 }]
+    const cases = isMobile ? [{ width: 320, height: 667, columns: 1 }, { width: 430, height: 920, columns: 1 },
+      { width: 823, height: 620, columns: 1 }]
       : [{ width: 901, height: 768, columns: 1 }, { width: 960, height: 680, columns: 1 },
         { width: 1152, height: 816, columns: 2 }, { width: 1440, height: 1020, columns: 2 }];
     for (const { width, height, columns } of cases) {

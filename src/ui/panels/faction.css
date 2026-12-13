@@ -54,7 +54,7 @@
 .faction-panel .fc-empty h3{font-family:var(--font-title,serif);font-size:1.4rem;letter-spacing:.16em}
 .faction-panel .fc-empty p{margin:0;max-width:26rem;line-height:1.8;color:var(--muted)}
 @container faction (min-width:40rem){
-  .faction-panel .fc-grid,.faction-panel .fc-departments{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .faction-panel[data-desktop] .fc-grid,.faction-panel[data-desktop] .fc-departments{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:900px){
   .faction-panel .fc-title h3{font-size:1.4rem}
