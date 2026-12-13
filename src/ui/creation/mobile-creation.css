@@ -91,3 +91,21 @@
 .creation-review .creation-birthday input[type=number] {
   width: 6.25rem;
 }
+
+.mobile-creation .creation-mini-ticket:has(.mini-companions) {
+  height: auto;
+  min-height: 92px;
+}
+.mini-companions {
+  display: block;
+  padding: .15rem 0 .45rem;
+  color: var(--muted);
+  font-size: .68rem;
+  overflow-wrap: anywhere;
+}
+.creation-full-ticket dl .creation-ticket-companions {
+  grid-column: 1 / -1;
+}
+.creation-ticket-companions dd {
+  overflow-wrap: anywhere;
+}

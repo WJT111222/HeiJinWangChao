@@ -1,3 +1,4 @@
+import { initialCompanionIds, isInitialCompanion } from '../domain/npc/initialCompanions';
 import { waitingDecision } from '../domain/events/decisionEntries';
 import { openingPopulation, scaleCountingRule } from '../domain/openingScale';
 import { daysUntilBirthday } from '../domain/birthdays';
@@ -29,7 +30,7 @@ import { fingerprint } from '../domain/commands';
 import { projectTurnCandidates } from '../domain/turnProjection';
 import { SettingsSchema } from '../ui/settings/model';
 import type { Settings } from '../ui/settings/model';
-import { initialCompanionProfile, matchesCompanion } from '../services/local/companionProfile';
+import { companionProfiles } from '../services/local/companionProfile';
 import type { CompanionProfile } from '../services/local/companionProfile';
 import { commandCatalog } from '../services/validation/commandCatalog';
 import { variableFailure } from '../services/validation/variableDiagnostics';
@@ -105,7 +106,7 @@ function upcomingBirthdays(state: GameState) {
   if (state.openingTimePending) return [];
   const registered = new Set(state.contactNpcIds);
   const known = Object.values(state.npc).filter(person => !isProtagonistOnly(person) && (
-    person.onScene || person.appearedInStory || person.lastInteractionAt !== undefined || person.id === state.initialCompanionId
+    person.onScene || person.appearedInStory || person.lastInteractionAt !== undefined || isInitialCompanion(state, person.id)
     || registered.has(person.id) || hasPhoneContact(state, person.id)
   ));
   return [state.protagonist, ...known].flatMap(person => {
@@ -156,7 +157,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       const known = protagonistKnownEvent(event);
       return known ? [known] : [];
     });
-    const archive = input.companionProfile ?? initialCompanionProfile(state);
+    const companions = input.mode === 'opening' ? companionProfiles(state, input.companionProfile) : [];
     const preflight = input.mode === 'regular' ? timePreflight(state, input.userInput) : undefined;
     const birthdays = upcomingBirthdays(state);
     return {
@@ -170,7 +171,10 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
         input.mode === 'opening'
           ? {
               protagonist: state.protagonist,
-              companion: archive && matchesCompanion(state, archive) ? archive : undefined,
+              ...(companions.length > 1 ? {
+                companions,
+                companionContext: '按每份资料的 npcId 与 identityKey 分别承接姓名、经历和关系。根据玩家设定与剧情安排各自是否在本幕出场。',
+              } : { companion: companions[0] }),
             }
           : undefined,
       SCENE_NPC_IDS: Object.values(state.npc).filter((npc) => npc.onScene).map(npc=>npc.id),
@@ -321,6 +325,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       PROTECTED_SCENE: {
         protagonistId: state.protagonist.id,
         initialCompanionId: state.initialCompanionId,
+        ...(!state.initialCompanionId && state.initialCompanionProfiles ? { initialCompanionIds: initialCompanionIds(state) } : {}),
         sceneNpcIds: [
           ...new Set([
             ...(draft!.entities?.contactedNpcIds ?? []).filter(id => !projection?.entities?.removedIds.has(id)),
@@ -331,6 +336,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
         ],
       },
       NPC_LIFECYCLE: { contactNpcIds: temporary.contactNpcIds, initialCompanionId: temporary.initialCompanionId,
+        ...(!temporary.initialCompanionId && temporary.initialCompanionProfiles ? { initialCompanionIds: initialCompanionIds(temporary) } : {}),
         policy: '所有已正式建档的NPC永久保留完整人物、记忆和关系，离场、死亡或失联不是删除。contactNpcIds只是联系人登记，不推断已知电话。' },
       EVENT_STAGE_RESULTS:Object.fromEntries([...Object.values(temporary.events),...Object.values(temporary.retiredEvents)]
         .filter(e=>e.eventKind==='main').map(e=>[e.id,stageResults(temporary,e.id)])),

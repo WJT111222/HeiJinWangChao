@@ -1,3 +1,4 @@
+import { CompanionProfileSchema, captureCompanionProfile } from './npc/initialCompanions';
 import { SystemStateSchema } from './systemFlow/schema';
 import { validPendingShopIncome } from './systemFlow/openingClock';
 import { PlayModeSchema } from './playMode';
@@ -55,6 +56,7 @@ export const SaveShape = {
   openingInitializationPending: z.literal(true).optional(),
   npcManagementRevision: CountSchema.optional(),
   protagonist: ProtagonistSchema, initialCompanionId: IdSchema.optional(),
+  initialCompanionProfiles: z.record(IdSchema, CompanionProfileSchema).optional(),
   // The age and birthday of a live profile are read from that profile. These
   // estimates are used only when decoding older snapshots with no birth date.
   legacyBirthdayBaseline: z.strictObject({
@@ -125,6 +127,9 @@ export const GameStateSchema = GameStateFieldsSchema.superRefine((s, ctx) => {
   timeRange(s.createdAt, s.updatedAt);
   location(s.protagonist.locationId, ['protagonist', 'locationId']);
   if (s.initialCompanionId) check(Boolean(s.npc[s.initialCompanionId]), '初始同伴必须保留正式身份');
+  for (const [id, profile] of Object.entries(s.initialCompanionProfiles ?? {}))
+    check(profile.npcId === id && profile.saveId === s.saveId && s.npc[id]?.identityKey === profile.identityKey,
+      '同伴创角档案与存档不匹配', ['initialCompanionProfiles', id], 'actor_reference');
   for (const id of s.contactNpcIds) check(Object.hasOwn(s.npc, id), '联系人必须保留完整 NPC');
   const identities = Object.values(s.npc).map((npc) => npc.identityKey);
   check(new Set(identities).size === identities.length, 'NPC 稳定身份重复', ['npc'], 'entity_id');
@@ -340,16 +345,21 @@ export function createGameState(input: {
   locations: Record<string, z.infer<typeof LocationSchema>>;
   cash?: number | null; onlineBalance?: number | null;
   companion?: z.infer<typeof SpecialNpcSchema>;
+  companions?: readonly z.infer<typeof SpecialNpcSchema>[];
 }, now = new Date().toISOString()): GameState {
+  const companions = input.companions ?? (input.companion ? [input.companion] : []);
   return GameStateSchema.parse({
     schemaVersion: currentSaveVersion, phone: emptyPhone(), saveId: input.saveId, title: input.title, worldClock: input.worldClock,
     openingCityId: input.openingCityId ?? null,
     ...(input.openingCityProfile ? { openingCityProfile: input.openingCityProfile } : {}),
     createdAt: now, updatedAt: now, revision: 0, turnNumber: 0,
     weatherText: '', environmentText: '', protagonist: input.protagonist,
-    initialCompanionId: input.companion?.id,
-    contactNpcIds: input.companion ? [input.companion.id] : [],
-    npc: input.companion ? { [input.companion.id]: { ...input.companion, phoneContact: input.companion.phoneContact ?? { status: 'known' } } } : {},
+    initialCompanionId: companions.length === 1 ? companions[0].id : undefined,
+    ...(input.companions?.length ? { initialCompanionProfiles: Object.fromEntries(
+      companions.map(npc => [npc.id, captureCompanionProfile(input.saveId, npc)]),
+    ) } : {}),
+    contactNpcIds: companions.map(npc => npc.id),
+    npc: Object.fromEntries(companions.map(npc => [npc.id, { ...npc, phoneContact: npc.phoneContact ?? { status: 'known' } }])),
     locations: input.locations, items: {}, organizations: {}, events: {}, retiredEvents: {}, tasks: {},
     economy: { cash: input.cash ?? null, onlineBalance: input.onlineBalance ?? null,
       incomes: {}, debts: {}, properties: {}, vehicles: {}, otherAssets: {} },

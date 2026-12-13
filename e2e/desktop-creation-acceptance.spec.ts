@@ -86,7 +86,7 @@ for (const [width, height] of [[901, 768], [1100, 800], [1440, 900], [1100, 580]
     await expect(dossier).toContainText('旧籍修复师');
     await shot(page, info, `${width}x${height}-04-custom`);
     await next(page);
-    await page.getByRole('checkbox', { name: '创建一名初始同伴' }).check();
+    await page.getByRole('button', { name: '新增同伴', exact: true }).click();
     await page.getByLabel('同伴姓名', { exact: true }).fill(' ');
     await page.getByLabel('与主角的关系', { exact: true }).fill(' ');
     await next(page);

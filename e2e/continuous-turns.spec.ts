@@ -60,7 +60,7 @@ async function createCharacter(page: Page, playMode: 'exploration' | 'adventure'
   await page.getByRole('button', { name: '专业与公共服务', exact: true }).click();
   await page.getByRole('radio', { name: /^教师/ }).check();
   await page.getByRole('button', { name: /下一步/ }).click();
-  await page.getByLabel('创建一名初始同伴').check();
+  await page.getByRole('button', { name: '新增同伴', exact: true }).click();
   await page.getByLabel('同伴姓名', { exact: true }).fill('陈宁');
   await page.getByLabel('同伴身份', { exact: true }).fill('记者');
   await page.getByLabel('与主角的关系', { exact: true }).fill('多年朋友');

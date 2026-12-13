@@ -45,3 +45,33 @@
 .creation-worldview { display: grid; gap: 1rem; min-width: 0; }
 .creation-scale-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .75rem 1rem; }
 .creation-scale-fields label { display: grid; gap: .3rem; }
+
+.creation-companions {
+  display: grid;
+  gap: .8rem;
+}
+.creation-companion-card {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.creation-companion-card summary {
+  padding: .7rem .9rem;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.creation-companion-fields {
+  padding: 0 .9rem .9rem;
+}
+.creation-companion-fields > button {
+  margin-top: .7rem;
+}
+.creation-companion-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .6rem;
+}

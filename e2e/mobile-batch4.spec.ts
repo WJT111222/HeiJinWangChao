@@ -64,7 +64,7 @@ test('六站真实字段、模板与手动技能、城市背景无损、同伴�
  await page.locator('.creation-manual-skills summary').click();
  await page.getByLabel('个人技能与专长').fill('手动技能不丢失');
  await next.click();
- await page.getByRole('checkbox',{name:'创建一名初始同伴'}).check();
+ await page.getByRole('button',{name:'新增同伴',exact:true}).click();
  for(const [label,value] of Object.entries({'同伴姓名':'林晚','同伴年龄（可选）':'26','同伴身份':'书店店员','与主角的关系':'多年朋友','同伴外貌':'齐肩短发','同伴性格':'直率','同伴能力（一行一项）':'记录\n沟通','同伴个人经历':'在旧街巷成长'}))
    await page.getByLabel(label,{exact:true}).fill(value);
  await next.click();

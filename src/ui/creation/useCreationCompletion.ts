@@ -4,14 +4,15 @@ import type { CreationCompletionInput } from '../../services/ai/creationCompleti
 import { readAiConfig } from '../../services/ai/configuration';
 import { CredentialVault } from '../../services/ai/credentials';
 import { AiError } from '../../services/ai/errors';
-import { creationCityName, creationCustomCity, creationStep, cities, professionName } from './model';
+import { creationCompanions, creationCityName, creationCustomCity, creationStep, cities, professionName } from './model';
 import { cityIntroTooLong, openingCityIntroLimit } from '../../domain/openingCity';
-import type { Creation } from './model';
+import type { CompanionDraft, Creation } from './model';
 
-type Field = CreationCompletionInput['kind'];
-type Attempt = { controller: AbortController; basis: string };
+export type CompletionField = CreationCompletionInput['kind'];
+type CompletionKey = CompletionField | `companion:${string}`;
+type Attempt = { controller: AbortController; basis: string; field: CompletionField; companionId?: string };
 type Status = { pending: true } | { error: string };
-const steps: Record<Field, number> = {
+const steps: Record<CompletionField, number> = {
   system: creationStep.playMode,
   city: creationStep.city,
   worldview: creationStep.city,
@@ -25,7 +26,7 @@ const steps: Record<Field, number> = {
 const undetermined = '尚未确定';
 const known = (text: string | undefined) => text?.trim() ? text : undetermined;
 
-export function creationCompletionInput(field: Field, form: Creation): CreationCompletionInput | undefined {
+export function creationCompletionInput(field: CompletionField, form: Creation, companionId?: string): CreationCompletionInput | undefined {
   if (steps[field] !== form.step) return;
   const { name, age, gender, appearance, personality } = form.person;
   const person = { name: known(name), age: known(age), gender: known(gender) };
@@ -34,21 +35,27 @@ export function creationCompletionInput(field: Field, form: Creation): CreationC
     case 'system':
       return form.systemConfig && { kind: field, person, config: form.systemConfig, ...(form.systemIdea?.trim() ? { idea: form.systemIdea } : {}),
         city: cityName, profession: known(professionName(form)), background: known(form.background) };
-    case 'worldview':
+    case 'worldview': {
       if (form.playMode !== 'adventure') return;
+      const companions = creationCompanions(form).map(row => row.fields);
       return { kind: field, action: form.cityWorldview?.trim() ? 'expand' : 'draft', person, cityName,
         cityDescription: cityName === undetermined ? undetermined : form.city === 'custom' ? [form.customCity?.region, form.cityIntro].filter(Boolean).join(' · ') : cities.find(city => city.id === form.city)?.description ?? '',
         era: form.openingTimePending ? '由玩家开局设定决定，默认现代中国' : form.worldClock,
         profession: known(professionName(form)), background: known(form.background), opening: known(form.openingPreference),
         initialScale: form.initialScale,
-        companion: form.hasCompanion ? JSON.stringify(form.companion) : undetermined, brief: form.cityWorldview ?? '' };
+        companion: companions.length ? JSON.stringify(companions.length === 1 ? companions[0] : companions) : undetermined,
+        brief: form.cityWorldview ?? '' };
+    }
     case 'appearance': return { kind: field, person, appearance };
     case 'personality': return { kind: field, person, personality };
     case 'background': return { kind: field, person, city: cityName, background: form.background, profession: known(professionName(form)), personality: known(personality) };
-    case 'companion':
-      if (!form.hasCompanion) return;
-      return { kind: field, person, brief: form.companionBrief ?? '', companion: form.companion,
+    case 'companion': {
+      const companions = creationCompanions(form);
+      const row = companionId === undefined ? companions[0] : companions.find(row => row.id === companionId);
+      if (!row) return;
+      return { kind: field, person, brief: row.brief ?? '', companion: row.fields,
         city: cityName, profession: known(professionName(form)), background: known(form.background) };
+    }
     case 'city':
       // 绑定城市身份：换城市后旧请求的结果不会写进新城市。
       { const city = form.city === 'custom' ? creationCustomCity(form) : undefined;
@@ -86,18 +93,18 @@ function failureMessage(error: unknown) {
 export function useCreationCompletion(
   form: Creation, saveForm: (next: Creation) => void, busy: boolean, timeoutSeconds?: number,
 ) {
-  const latest = useRef(form), attempts = useRef(new Map<Field, Attempt>());
-  const [statuses, setStatuses] = useState<Partial<Record<Field, Status>>>({});
+  const latest = useRef(form), attempts = useRef(new Map<CompletionKey, Attempt>());
+  const [statuses, setStatuses] = useState<Partial<Record<CompletionKey, Status>>>({});
 
   function invalidate(next: Creation, stop = false) {
     const reset = next.saveId !== latest.current.saveId || next.step !== latest.current.step;
     latest.current = next;
-    const invalidated: Field[] = [];
-    for (const [field, attempt] of attempts.current) {
-      if (stop || attempt.basis !== basisFor(next, creationCompletionInput(field, next))) {
+    const invalidated: CompletionKey[] = [];
+    for (const [key, attempt] of attempts.current) {
+      if (stop || attempt.basis !== basisFor(next, creationCompletionInput(attempt.field, next, attempt.companionId))) {
         attempt.controller.abort();
-        attempts.current.delete(field);
-        invalidated.push(field);
+        attempts.current.delete(key);
+        invalidated.push(key);
       }
     }
     if (reset || invalidated.length) setStatuses(current => {
@@ -128,14 +135,16 @@ export function useCreationCompletion(
     saveForm(next);
   }
 
-  async function generate(field: Field, regenerate = false) {
-    const input = creationCompletionInput(field, latest.current);
-    if (!input || busy || attempts.current.has(field)) return;
+  async function generate(field: CompletionField, regenerate = false, companionId?: string) {
+    const id = field === 'companion' ? companionId ?? creationCompanions(latest.current)[0]?.id : undefined;
+    const key: CompletionKey = id ? `companion:${id}` : field;
+    const input = creationCompletionInput(field, latest.current, id);
+    if (!input || busy || attempts.current.has(key)) return;
     const controller = new AbortController();
-    const attempt = { controller, basis: basisFor(latest.current, input) };
-    attempts.current.set(field, attempt);
-    setStatuses(current => ({ ...current, [field]: { pending: true } }));
-    const isCurrent = () => attempts.current.get(field) === attempt && !controller.signal.aborted;
+    const attempt = { controller, basis: basisFor(latest.current, input), field, companionId: id };
+    attempts.current.set(key, attempt);
+    setStatuses(current => ({ ...current, [key]: { pending: true } }));
+    const isCurrent = () => attempts.current.get(key) === attempt && !controller.signal.aborted;
     let status: Status | undefined;
     try {
       const request = input.kind === 'worldview' && regenerate ? { ...input, action:'regenerate' as const } : input;
@@ -143,8 +152,8 @@ export function useCreationCompletion(
         signal: controller.signal, timeoutSeconds,
       });
       const current = latest.current;
-      if (!isCurrent() || attempt.basis !== basisFor(current, creationCompletionInput(field, current))) return;
-      attempts.current.delete(field);
+      if (!isCurrent() || attempt.basis !== basisFor(current, creationCompletionInput(field, current, id))) return;
+      attempts.current.delete(key);
       if (result.kind === 'profession') changeForm({
         ...current,
         professionDescription: result.fields.professionDescription,
@@ -156,12 +165,16 @@ export function useCreationCompletion(
       else if (result.kind === 'worldview') changeForm({ ...current, cityWorldview: result.text });
       else if (result.kind === 'background') changeForm({ ...current, background: result.text });
       else if (result.kind === 'companion') {
-        const companion = { ...current.companion };
-        for (const key of Object.keys(result.fields) as (keyof Creation['companion'])[]) {
-          const value = result.fields[key];
-          if (value !== undefined && !companion[key].trim()) companion[key] = value;
-        }
-        changeForm({ ...current, companion });
+        const companions = creationCompanions(current).map(row => {
+          if (row.id !== id) return row;
+          const fields = { ...row.fields };
+          for (const key of Object.keys(result.fields) as (keyof CompanionDraft['fields'])[]) {
+            const value = result.fields[key];
+            if (value !== undefined && !fields[key].trim()) fields[key] = value;
+          }
+          return { ...row, fields };
+        });
+        changeForm({ ...current, companions });
       }
       else if (result.kind === 'city') {
         if (cityIntroTooLong(result.text)) { status = { error: `生成的介绍超过 ${openingCityIntroLimit} 字，请重试或手动精简。` }; return; }
@@ -171,8 +184,8 @@ export function useCreationCompletion(
     } catch (error) {
       if (isCurrent()) status = { error: failureMessage(error) };
     } finally {
-      if (isCurrent()) attempts.current.delete(field);
-      if (!controller.signal.aborted) setStatuses(current => ({ ...current, [field]: status }));
+      if (isCurrent()) attempts.current.delete(key);
+      if (!controller.signal.aborted) setStatuses(current => ({ ...current, [key]: status }));
     }
   }
 

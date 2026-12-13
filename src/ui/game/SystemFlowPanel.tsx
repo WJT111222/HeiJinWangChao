@@ -1,3 +1,4 @@
+import { isInitialCompanion } from '../../domain/npc/initialCompanions';
 import { useId, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { GameState } from '../../domain/state';
@@ -78,7 +79,7 @@ function deliveryText(delivery: Delivery) {
 function taskPersonName(state: GameState, id: string) {
   const npc = state.npc[id];
   if (!npc) return '人物未在当前档案';
-  const familiar = npc.lastInteractionAt || state.initialCompanionId === id || state.contactNpcIds.includes(id)
+  const familiar = npc.lastInteractionAt || isInitialCompanion(state, id) || state.contactNpcIds.includes(id)
     || (npc.phoneContact && npc.phoneContact.status !== 'unknown');
   return familiar ? npc.name : '姓名待确认';
 }

@@ -1,6 +1,6 @@
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
-import { goToCreationStep } from './helpers/creation';
+import { goToCreationStep, mobileCreation, showCreationReview } from './helpers/creation';
 
 const url = 'https://creation-completion.mock.invalid/v1';
 const appearanceText = '身形高大，站姿挺拔。方形眼镜下目光专注，衣着素净，偏爱深色外套和轻便皮鞋。';
@@ -84,7 +84,7 @@ test('同伴梗概逐项补全、保留已填值并沿用失败反馈', { tag: '
   await next(page);
   const brief = person(page, '同伴梗概');
   await expect(brief).toHaveCount(0);
-  await page.getByRole('checkbox', { name: '创建一名初始同伴' }).check();
+  await page.getByRole('button', { name: '新增同伴', exact: true }).click();
   await brief.fill('青梅竹马，开修车铺的，嘴硬心软');
   await person(page, '同伴姓名').fill('  沈桥  ');
   const complete = button(page, '同伴梗概');
@@ -121,6 +121,76 @@ test('同伴梗概逐项补全、保留已填值并沿用失败反馈', { tag: '
   await expect(person(page, '同伴姓名')).toHaveValue('  沈桥  ');
   await expect(page.getByRole('textbox', { name: '同伴能力（一行一项）', exact: true })).toHaveValue(profile.skills.join('\n'));
   expect(requests).toHaveLength(3);
+});
+
+test('三张同伴卡片独立编辑、补全、删除和预览', async ({ page }) => {
+  const briefs: string[] = [];
+  let finish!: () => void;
+  const held = new Promise<void>(resolve => { finish = resolve; });
+  await page.route(url + '/**', async route => {
+    const [, user] = route.request().postDataJSON().messages;
+    const input = JSON.parse(user.content);
+    briefs.push(input.brief);
+    if (input.brief === '木工') await held;
+    await route.fulfill({ json: reply(JSON.stringify({
+      identity: input.brief + '身份', relationship: input.brief + '关系', background: input.brief + '经历',
+    })) });
+  });
+  await start(page);
+  await goToCreationStep(page, 4);
+  await person(page, '职业名称').fill('教师');
+  await next(page);
+  const add = page.getByRole('button', { name: '新增同伴', exact: true });
+  const cards = page.locator('.creation-companion-card');
+  const card = (index: number) => page.getByRole('group', { name: '同伴 ' + index, exact: true });
+  const complete = (index: number) => card(index).getByRole('button', { name: 'AI补全同伴梗概', exact: true });
+  await expect(cards).toHaveCount(0);
+  for (const count of [1, 2, 3]) {
+    await add.click();
+    await expect(cards).toHaveCount(count);
+    await card(count).getByLabel('同伴姓名').fill(['陈宁', '许宁', '沈宁'][count - 1]);
+  }
+  await expect(add).toBeDisabled();
+  await card(1).getByLabel('同伴梗概').fill('木工');
+  await card(2).getByLabel('同伴梗概').fill('记者');
+  await card(3).getByLabel('与主角的关系').fill('街坊');
+  try {
+    await complete(1).click();
+    await expect(complete(1)).toHaveText('生成中…');
+    await complete(2).click();
+    await expect(card(2).getByLabel('同伴个人经历')).toHaveValue('记者经历');
+    await expect(complete(1)).toHaveText('生成中…');
+    await expect(card(3).getByLabel('同伴个人经历')).toHaveValue('');
+    await card(1).getByRole('button', { name: '删除同伴 1' }).click();
+    await add.click();
+    await card(3).getByLabel('同伴姓名').fill('周宁');
+    await card(3).getByLabel('与主角的关系').fill('同事');
+  } finally { finish(); }
+  await card(1).locator('summary').click();
+  await expect(card(1).getByLabel('同伴姓名')).toBeHidden();
+  await card(1).locator('summary').click();
+  await expect(card(1).getByLabel('同伴姓名')).toHaveValue('许宁');
+  await expect(card(1).getByLabel('同伴个人经历')).toHaveValue('记者经历');
+  await expect(card(2).getByLabel('与主角的关系')).toHaveValue('街坊');
+  await expect(card(3).getByLabel('同伴个人经历')).toHaveValue('');
+  expect(briefs).toEqual(['木工', '记者']);
+  await page.reload();
+  await expect(card(3).getByLabel('同伴姓名')).toHaveValue('周宁');
+  await expect(card(3).getByLabel('同伴个人经历')).toHaveValue('');
+  await next(page);
+  await showCreationReview(page);
+  await expect(page.locator('.creation-review').getByRole('heading', { name: /^同伴 \d/ })).toHaveText([
+    '同伴 1 · 许宁', '同伴 2 · 沈宁', '同伴 3 · 周宁',
+  ]);
+  if (mobileCreation(page)) {
+    await page.getByRole('button', { name: '展开完整车票预览' }).click();
+    const preview = page.getByRole('dialog', { name: '车票预览' });
+    await expect(preview.getByRole('article', { name: '人生车票' })).toContainText('许宁、沈宁、周宁');
+    await preview.getByRole('button', { name: '关闭资料界面' }).click();
+  } else {
+    for (const name of ['许宁', '沈宁', '周宁']) await expect(page.locator('.creation-dossier')).toContainText(name);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test('四个独立入口，原样传入已有要求，职业默认与显式技能数量一次补齐',async({page},info)=>{
