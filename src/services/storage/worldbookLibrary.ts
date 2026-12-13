@@ -1,3 +1,6 @@
+import { pins, readVersion, retireVersions, releasePins } from './worldbookPins';
+import { worldbookPreferences, type WorldbookPreferences } from '../../domain/worldbook/preferences';
+import { resolveSlots, type SlotState, type MainSlot, type MainSlots } from '../../domain/worldbook/mainWorldbook';
 import { promptOverride, promptOverrides } from '../../prompts/overrides';
 import { officialIds, officialSchema, worldviewSchema, type MainWorldview, type OfficialId, type OfficialSelection } from '../../domain/worldbook/mainWorldbook';
 import { canonicalJson, sha256Hex } from '../../domain/worldbook/canonical';
@@ -59,6 +62,7 @@ export const LIBRARY_LIMITS = {
 const DEFAULT_OPEN_TIMEOUT_MS = 5_000;
 
 export type LibraryFailureCode =
+  | 'slots_full' | 'slot_duplicate' | 'slot_conflict'
   | 'unavailable' // 环境不支持 IndexedDB、打开出错或超时
   | 'blocked' // 其他页面持有旧结构版本的连接
   | 'invalid' // 版本内容不符合格式，或库内记录损坏
@@ -93,6 +97,7 @@ export interface LibraryVersionSummary {
   title: string;
   entryCount: number;
   /** 主关键词与副关键词的总个数、总字数：供触发前的资源判断。 */
+  maxScanDepth?: number;
   keyCount: number;
   keyChars: number;
   contentChars: number;
@@ -102,8 +107,8 @@ export interface LibraryVersionSummary {
 /** 书架上的一本书：书目、最近版本的摘要与是否启用。 */
 export interface ShelfBook { book: LibraryBook; latest: LibraryVersionSummary | null; enabled: boolean }
 /** 一本启用的书在生成时的引用（最近版本）。 */
-export interface EnabledBook { ref: BookRef; title: string }
-interface EnabledRecord { bookId: string; enabledAt: number; main?: true }
+export interface EnabledBook { ref: BookRef; title: string; maxScanDepth?: number }
+interface EnabledRecord { bookId: string; enabledAt: number; main?: true; slot?: number }
 interface StoredRelease { release: WorldbookRelease; bookId: string; versionId: string; contentHash: string; installedAt: number }
 
 export type InstallStatus = 'installed' | 'already_installed' | 'duplicate_content';
@@ -131,6 +136,9 @@ export interface InstallOptions {
 
 const fail = (code: LibraryFailureCode, message: string): LibraryFailure => ({ ok: false, code, message });
 const MESSAGES: Record<LibraryFailureCode, string> = {
+  slots_full: '两个主世界书槽位均已占用，请在上方明确选择要替换的槽位。',
+  slot_duplicate: '同一本书不能占用两个槽位。',
+  slot_conflict: '旧配置启用了超过两本主世界书，请在世界书设置中重新选择并确认。',
   unavailable: '本地书库暂不可用，存档不受影响。',
   blocked: '本地书库正被其他页面占用，请关闭旧标签页后重试。存档不受影响。',
   invalid: '世界书版本格式不正确，未保存。',
@@ -155,15 +163,16 @@ class LibraryAbort extends Error {
 }
 
 function toSummary(release: WorldbookRelease, installedAt: number, canonicalChars: number): LibraryVersionSummary {
-  let keyCount = 0, keyChars = 0, contentChars = 0;
+  let keyCount = 0, keyChars = 0, contentChars = 0, maxScanDepth = 0;
   for (const entry of release.entries) {
     keyCount += entry.keys.length + entry.secondaryKeys.length;
     for (const key of entry.keys) keyChars += key.length;
     for (const key of entry.secondaryKeys) keyChars += key.length;
     contentChars += entry.content.length;
+    if (!entry.disabled) maxScanDepth = Math.max(maxScanDepth, entry.scanDepth ?? 0);
   }
   return { bookId: release.bookId, versionId: release.versionId, versionLabel: release.versionLabel, contentHash: release.contentHash,
-    ...(release.metadata.purpose === 'main' ? { purpose: 'main' as const } : {}), title: release.metadata.title, entryCount: release.entries.length, keyCount, keyChars, contentChars, canonicalChars, installedAt };
+    ...(release.metadata.purpose === 'main' ? { purpose: 'main' as const } : {}), title: release.metadata.title, entryCount: release.entries.length, maxScanDepth, keyCount, keyChars, contentChars, canonicalChars, installedAt };
 }
 function readSummary(raw: unknown): LibraryVersionSummary {
   const v = raw as Partial<LibraryVersionSummary> | undefined;
@@ -209,13 +218,30 @@ function readBook(raw: unknown): LibraryBook {
   return value as LibraryBook;
 }
 
-/** Keep the enabled index usable even when a selected release or catalogue row is missing. */
-async function updateEnabledPurpose(tx: IDBTransaction, book: LibraryBook) {
+const same = (a: unknown,b: unknown) => canonicalJson(a) === canonicalJson(b);
+async function confirmedSlots(tx: IDBTransaction) {
+  const current = resolveSlots(await readOfficial(tx), await request(tx.objectStore(ENABLED).getAll()));
+  if (current.conflict) throw new LibraryAbort(fail('slot_conflict', MESSAGES.slot_conflict));
+  return current.slots;
+}
+async function freeSlot(tx: IDBTransaction) {
+  const index = (await confirmedSlots(tx)).indexOf(null);
+  if (index < 0) throw new LibraryAbort(fail('slots_full', MESSAGES.slots_full));
+  return index;
+}
+async function updateEnabledPurpose(tx: IDBTransaction, book: LibraryBook, previous?: LibraryBook) {
+  if (previous?.purpose === book.purpose) return;
   const store = tx.objectStore(ENABLED);
   const existing: EnabledRecord | undefined = await request(store.get(book.bookId));
   if (!existing || Boolean(existing.main) === (book.purpose === 'main')) return;
-  if (book.purpose === 'main') existing.main = true;
-  else delete existing.main;
+  if (book.purpose === 'main') {
+    existing.slot = await freeSlot(tx);
+    existing.main = true;
+  } else {
+    await confirmedSlots(tx);
+    delete existing.main;
+    delete existing.slot;
+  }
   await request(store.put(existing));
 }
 
@@ -286,12 +312,75 @@ export class WorldbookLibrary {
 
   close(): void { this.database.close(); }
 
-  async setOfficial(id?: OfficialId, enabled = true): Promise<{ok: true} | LibraryFailure> {
+  async preferences(): Promise<WorldbookPreferences> {
+    return transaction(this.database,[MAIN_SETTINGS],'readonly',async tx =>
+      worldbookPreferences.parse(await request(tx.objectStore(MAIN_SETTINGS).get('preferences')) ?? {}));
+  }
+
+  async savePreferences(value: WorldbookPreferences, expected?: WorldbookPreferences): Promise<{ok:true} | LibraryFailure> {
+    const parsed = worldbookPreferences.safeParse(value);
+    if (!parsed.success) return fail('invalid', MESSAGES.invalid);
     try {
-      await transaction(this.database, [MAIN_SETTINGS], 'readwrite', async tx => {
-        for (const key of id ? [id] : officialIds) await request(tx.objectStore(MAIN_SETTINGS).put(enabled, key));
+      await transaction(this.database,[MAIN_SETTINGS],'readwrite',async tx => {
+        const store = tx.objectStore(MAIN_SETTINGS);
+        if (expected && !same(expected, worldbookPreferences.parse(await request(store.get('preferences')) ?? {})))
+          throw new LibraryAbort(fail('version_conflict', CONFLICT_MESSAGE));
+        await request(store.put(parsed.data, 'preferences'));
       });
-      return { ok: true };
+      return {ok:true};
+    } catch (error) { return failureOf(error); }
+  }
+
+  async setSlots(slots: MainSlots, expected: SlotState): Promise<{ok:true} | LibraryFailure> {
+    return this.changeSlots(current => {
+      if (!same(current, expected)) throw new LibraryAbort(fail('version_conflict', CONFLICT_MESSAGE));
+      return slots;
+    });
+  }
+
+  async setSlot(index: 0 | 1, value: MainSlot, expected?: MainSlot): Promise<{ok:true} | LibraryFailure> {
+    return this.changeSlots(current => {
+      if (current.conflict) throw new LibraryAbort(fail('slot_conflict', MESSAGES.slot_conflict));
+      if (expected !== undefined && current.slots[index] !== expected)
+        throw new LibraryAbort(fail('version_conflict', CONFLICT_MESSAGE));
+      current.slots[index] = value;
+      return current.slots;
+    });
+  }
+
+  async setOfficial(id?: OfficialId, enabled = true): Promise<{ok: true} | LibraryFailure> {
+    if (id) return this.changeSlots(current => {
+      if (current.conflict) throw new LibraryAbort(fail('slot_conflict', MESSAGES.slot_conflict));
+      const slot = id === officialIds[0] ? 0 : 1;
+      if (enabled || current.slots[slot] === true) current.slots[slot] = enabled || null;
+      return current.slots;
+    });
+    return this.changeSlots(() => [enabled || null, enabled || null], true);
+  }
+
+  private async changeSlots(change: (current: SlotState) => MainSlots, reset = false): Promise<{ok:true} | LibraryFailure> {
+    try {
+      await transaction(this.database,[BOOKS, MAIN_SETTINGS, ENABLED],'readwrite',async tx => {
+        const enabled = tx.objectStore(ENABLED);
+        const rows: EnabledRecord[] = await request(enabled.getAll());
+        const next = change(reset ? {slots:[null,null]} : resolveSlots(await readOfficial(tx), rows));
+        if (next.length !== 2 || next.some(v => v !== true && v !== null && (typeof v !== 'string' || !v)))
+          throw new LibraryAbort(fail('invalid', MESSAGES.invalid));
+        if (typeof next[0] === 'string' && next[0] === next[1])
+          throw new LibraryAbort(fail('slot_duplicate', MESSAGES.slot_duplicate));
+        for (const row of rows) if (row.main && !next.includes(row.bookId)) await request(enabled.delete(row.bookId));
+        for (const [slot, value] of next.entries()) {
+          await request(tx.objectStore(MAIN_SETTINGS).put(value === true, officialIds[slot]));
+          if (typeof value !== 'string') continue;
+          const book = await request(tx.objectStore(BOOKS).get(value));
+          if (!book) throw new LibraryAbort(fail('not_found', MESSAGES.not_found));
+          const previous = rows.find(row => row.bookId === value);
+          await request(enabled.put({bookId:value, main:true, slot, enabledAt:previous?.enabledAt ?? Date.now()}));
+        }
+        if (await request(enabled.count()) > MAX_ENABLED_BOOKS)
+          throw new LibraryAbort(fail('too_many_enabled', MESSAGES.too_many_enabled));
+      });
+      return {ok:true};
     } catch (error) { return failureOf(error); }
   }
 
@@ -301,24 +390,27 @@ export class WorldbookLibrary {
     const captured = await transaction(this.database, [MAIN_SETTINGS, ENABLED, BOOKS, SUMMARIES, RELEASES], 'readonly', async tx => {
       const official = await readOfficial(tx);
       const releases: WorldbookRelease[] = [];
+      const rows: EnabledRecord[] = await request(tx.objectStore(ENABLED).getAll());
+      const { slots, conflict } = resolveSlots(official, rows);
+      if (conflict) throw new Error('slot_conflict');
       // IndexedDB keys are ordered by stable book ID, independently of activation time or title.
-      for (const selected of await request<EnabledRecord[]>(tx.objectStore(ENABLED).getAll())) {
+      for (const selected of rows) {
         const id = selected.bookId;
         const raw = await request(tx.objectStore(BOOKS).get(id));
         if (!selected.main && !raw?.purpose) continue;
         if (!raw) throw new Error('missing_version');
         const book = readBook(raw);
-        if (selected.main !== true || book.purpose !== 'main') throw new Error('invalid');
+        if (selected.main !== true || (book.purpose !== 'main' && selected.slot === undefined)) throw new Error('invalid');
         const version = [id, book.latestVersionId];
         const record = await request(tx.objectStore(RELEASES).get(version));
         if (!record) throw new Error('missing_version');
         const summary = readSummary(await request(tx.objectStore(SUMMARIES).get(version)));
         const { release } = readStored(record);
-        if (summary.purpose !== 'main' || release.metadata.purpose !== 'main' || release.bookId !== id ||
+        if (summary.purpose !== book.purpose || (release.metadata.purpose === 'main') !== (book.purpose === 'main') || release.bookId !== id ||
             release.versionId !== book.latestVersionId || release.contentHash !== summary.contentHash) throw new Error('invalid');
         releases.push(release);
       }
-      return { official, releases };
+      return { official, releases, slots };
     });
     const books: MainWorldview['books'] = [];
     for (const release of captured.releases) {
@@ -331,21 +423,26 @@ export class WorldbookLibrary {
       const text = captured.official[id] ? promptOverride(id, overrides) : undefined;
       return text === undefined ? [] : [[id, text]];
     }));
-    return { official: captured.official, books, ...(Object.keys(officialOverrides).length ? { officialOverrides } : {}) };
+    return { official: captured.official, books, ...(books.length ? { slots: captured.slots } : {}), ...(Object.keys(officialOverrides).length ? { officialOverrides } : {}) };
   }
 
   /** The workflow lock serializes captures for this save. Keep the accepted candidate intact
    * until its replacement passes the draft CAS; a cancelled capture can leave one unused row. */
   async captureWorldview(saveId: string, owner: string, generation: string, retain?: string) {
     const worldview = await this.worldview();
-    await transaction(this.database,[TURN_WORLDS],'readwrite',async tx => {
+    await transaction(this.database,[TURN_WORLDS,MAIN_SETTINGS,RELEASES],'readwrite',async tx => {
       const store = tx.objectStore(TURN_WORLDS);
       const range = IDBKeyRange.bound([saveId],[saveId,[]]);
       for (const key of await request(store.getAllKeys(range))) {
         if (Array.isArray(key) && (key.length === 5 || (key[1] === owner && key[2] !== retain)))
           await request(store.delete(key));
       }
+      for (const {bookId,versionId,contentHash} of worldview.books) {
+        const stored = await readVersion(tx,bookId,versionId,contentHash);
+        if (stored?.contentHash !== contentHash) throw new Error('missing_version');
+      }
       await request(store.add(worldview, [saveId,owner,generation]));
+      await releasePins(tx);
     });
     return worldview;
   }
@@ -368,14 +465,17 @@ export class WorldbookLibrary {
   }
 
   async forgetWorldviewKeys(keys: IDBValidKey[]) {
-    await transaction(this.database, [TURN_WORLDS], 'readwrite', async tx => {
+    await transaction(this.database, [TURN_WORLDS,MAIN_SETTINGS], 'readwrite', async tx => {
       for (const key of keys) await request(tx.objectStore(TURN_WORLDS).delete(key));
+      await releasePins(tx);
     });
   }
 
   async forgetWorldviews(saveId: string, owner: string) {
-    await transaction(this.database,[TURN_WORLDS],'readwrite',tx =>
-      request(tx.objectStore(TURN_WORLDS).delete(IDBKeyRange.bound([saveId,owner],[saveId,owner,[]]))));
+    await transaction(this.database,[TURN_WORLDS,MAIN_SETTINGS,RELEASES],'readwrite',async tx => {
+      await request(tx.objectStore(TURN_WORLDS).delete(IDBKeyRange.bound([saveId,owner],[saveId,owner,[]])));
+      await releasePins(tx);
+    });
   }
 
   /**
@@ -394,7 +494,7 @@ export class WorldbookLibrary {
     if (hashed.hash !== release.contentHash) return fail('hash_mismatch', MESSAGES.hash_mismatch);
     const now = (options.now ?? Date.now)();
     try {
-      return await transaction(this.database, [RELEASES, BOOKS, SUMMARIES, ENABLED], 'readwrite', async (tx) => {
+      return await transaction(this.database, [RELEASES, BOOKS, SUMMARIES, ENABLED, MAIN_SETTINGS], 'readwrite', async (tx) => {
         const releases = tx.objectStore(RELEASES), books = tx.objectStore(BOOKS), summaries = tx.objectStore(SUMMARIES);
         const existing = await request(releases.get([release.bookId, release.versionId]));
         if (existing !== undefined) {
@@ -412,7 +512,7 @@ export class WorldbookLibrary {
           }
         }
         // 书库合计上限：只读摘要表，不读整本书。
-        const all = (await request(summaries.getAll())).map(readSummary);
+        const all = [...(await request(summaries.getAll())).map(readSummary), ...await pins(tx)];
         const total = all.reduce((sum, item) => sum + item.canonicalChars, 0);
         if (all.length + 1 > this.limits.maxVersions || total + hashed.chars > this.limits.maxTotalCanonicalChars)
           throw new LibraryAbort(fail('library_full', MESSAGES.library_full));
@@ -426,7 +526,7 @@ export class WorldbookLibrary {
         if (release.metadata.purpose === 'main') book.purpose = 'main';
         else delete book.purpose;
         await request(books.put(book));
-        await updateEnabledPurpose(tx, book);
+        await updateEnabledPurpose(tx, book, previous);
         return { ok: true as const, status: 'installed' as const, release, book };
       });
     } catch (error) {
@@ -435,12 +535,12 @@ export class WorldbookLibrary {
   }
 
   /** 读取一个版本；不存在时 release 为 null。verifyHash 为 true 时重新计算内容哈希（大书较慢）。 */
-  async getRelease(bookId: string, versionId: string, options: { verifyHash?: boolean } = {}):
+  async getRelease(bookId: string, versionId: string, options: { verifyHash?: boolean; frozenHash?:string } = {}):
     Promise<{ ok: true; release: WorldbookRelease | null } | LibraryFailure> {
     let stored: StoredRelease | undefined;
     try {
-      stored = await transaction(this.database, [RELEASES], 'readonly', async (tx) => {
-        const raw = await request(tx.objectStore(RELEASES).get([bookId, versionId]));
+      stored = await transaction(this.database, [RELEASES, MAIN_SETTINGS], 'readonly', async (tx) => {
+        const raw = await readVersion(tx,bookId,versionId,options.frozenHash);
         return raw === undefined ? undefined : readStored(raw);
       });
     } catch (error) { return failureOf(error); }
@@ -455,10 +555,12 @@ export class WorldbookLibrary {
   }
 
   /** 读取一个版本的摘要（不读条目正文）；不存在时 summary 为 null。 */
-  async getSummary(bookId: string, versionId: string): Promise<{ ok: true; summary: LibraryVersionSummary | null } | LibraryFailure> {
+  async getSummary(bookId: string, versionId: string, frozenHash?:string): Promise<{ ok: true; summary: LibraryVersionSummary | null } | LibraryFailure> {
     try {
-      const summary = await transaction(this.database, [SUMMARIES], 'readonly', async (tx) => {
+      const summary = await transaction(this.database, [SUMMARIES,MAIN_SETTINGS], 'readonly', async (tx) => {
         const raw = await request(tx.objectStore(SUMMARIES).get([bookId, versionId]));
+        if (frozenHash && raw?.contentHash !== frozenHash) return (await pins(tx)).find(book =>
+          book.bookId === bookId && book.versionId === versionId && book.contentHash === frozenHash) ?? null;
         return raw === undefined ? null : readSummary(raw);
       });
       return { ok: true, summary };
@@ -490,14 +592,18 @@ export class WorldbookLibrary {
    */
   async setEnabled(bookId: string, enabled: boolean, options: { now?: () => number } = {}): Promise<{ ok: true; enabled: boolean } | LibraryFailure> {
     try {
-      return await transaction(this.database, [BOOKS, ENABLED], 'readwrite', async (tx) => {
+      return await transaction(this.database, [BOOKS, ENABLED, MAIN_SETTINGS], 'readwrite', async (tx) => {
         const books = tx.objectStore(BOOKS), store = tx.objectStore(ENABLED);
-        if (!enabled) { await request(store.delete(bookId)); return { ok: true as const, enabled: false }; }
+        if (!enabled) {
+          if ((await request(store.get(bookId)))?.main) await confirmedSlots(tx);
+          await request(store.delete(bookId));
+          return { ok: true as const, enabled: false };
+        }
         const book = await request(books.get(bookId));
         if (book === undefined) throw new LibraryAbort(fail('not_found', MESSAGES.not_found));
         if ((await request(store.get(bookId))) !== undefined) return { ok: true as const, enabled: true };
         if ((await request(store.count())) >= MAX_ENABLED_BOOKS) throw new LibraryAbort(fail('too_many_enabled', MESSAGES.too_many_enabled));
-        const record: EnabledRecord = { bookId, enabledAt: (options.now ?? Date.now)(), ...(book.purpose === 'main' ? {main:true} : {}) };
+        const record: EnabledRecord = { bookId, enabledAt: (options.now ?? Date.now)(), ...(book.purpose === 'main' ? {main:true, slot:await freeSlot(tx)} : {}) };
         await request(store.add(record));
         return { ok: true as const, enabled: true };
       });
@@ -530,7 +636,12 @@ export class WorldbookLibrary {
       base = read;
     } catch (error) { return failureOf(error); }
     let revised: Awaited<ReturnType<typeof reviseRelease>>;
-    try { revised = await reviseRelease(base.release, change, { newId: options.newId }); }
+    try {
+      if (change.add?.length) {
+        const { injectionDepth } = await this.preferences();
+        change = { ...change, add: change.add.map(entry => ({ ...entry, depth: entry.depth ?? injectionDepth })) };
+      }
+      revised = await reviseRelease(base.release, change, { newId: options.newId }); }
     catch { return fail('invalid', MESSAGES.invalid); }
     if (!revised.ok && revised.reason === 'unknown_entry') return fail('not_found', '要修改的条目不在这本书里，可能书已在其他页面更新，请刷新。');
     if (!revised.ok) return { ...fail('invalid', revised.notices.map((n) => n.message).join(' ') || MESSAGES.invalid), notices: revised.notices };
@@ -542,20 +653,18 @@ export class WorldbookLibrary {
     if (!hashed.ok) return hashed;
     const now = (options.now ?? Date.now)();
     try {
-      return await transaction(this.database, [RELEASES, SUMMARIES, BOOKS, ENABLED], 'readwrite', async (tx) => {
+      return await transaction(this.database, [RELEASES, SUMMARIES, BOOKS, ENABLED, MAIN_SETTINGS, TURN_WORLDS], 'readwrite', async (tx) => {
         const releases = tx.objectStore(RELEASES), summaries = tx.objectStore(SUMMARIES), books = tx.objectStore(BOOKS);
         const rawBook = await request(books.get(bookId));
         if (rawBook === undefined) throw new LibraryAbort(fail('not_found', MESSAGES.not_found));
         const current = readBook(rawBook);
         if (current.latestVersionId !== options.baseVersionId)
           throw new LibraryAbort(fail('version_conflict', CONFLICT_MESSAGE));
-        const old = (await request(summaries.index('bookId').getAll(bookId))).map(readSummary);
-        const all = (await request(summaries.getAll())).map(readSummary);
-        const total = all.reduce((sum, item) => sum + item.canonicalChars, 0) - old.reduce((sum, item) => sum + item.canonicalChars, 0);
-        if (all.length - old.length + 1 > this.limits.maxVersions || total + hashed.chars > this.limits.maxTotalCanonicalChars)
+        await retireVersions(tx,bookId);
+        const all = [...(await request(summaries.getAll())).map(readSummary), ...await pins(tx)];
+        const total = all.reduce((sum, item) => sum + item.canonicalChars, 0);
+        if (all.length + 1 > this.limits.maxVersions || total + hashed.chars > this.limits.maxTotalCanonicalChars)
           throw new LibraryAbort(fail('library_full', MESSAGES.library_full));
-        for (const key of await request(releases.index('bookId').getAllKeys(bookId))) await request(releases.delete(key));
-        for (const key of await request(summaries.index('bookId').getAllKeys(bookId))) await request(summaries.delete(key));
         const record: StoredRelease = { release, bookId, versionId: release.versionId, contentHash: release.contentHash, installedAt: now };
         await request(releases.add(record));
         await request(summaries.add(toSummary(release, now, hashed.chars)));
@@ -563,7 +672,7 @@ export class WorldbookLibrary {
         if (release.metadata.purpose === 'main') book.purpose = 'main';
         else delete book.purpose;
         await request(books.put(book));
-        await updateEnabledPurpose(tx, book);
+        await updateEnabledPurpose(tx, book, current);
         return { ok: true as const, changed: true, release, book };
       });
     } catch (error) { return failureOf(error); }
@@ -573,7 +682,7 @@ export class WorldbookLibrary {
    * 新建一本空白世界书（没有条目），不自动启用。
    * 书名与已有的书重复时自动编号（「新世界书 2」…）；空白书内容相同也是不同的书，不按重复内容合并。
    */
-  async createBook(title: string, options: { now?: () => number; newId?: () => string } = {}): Promise<InstallResult> {
+  async createBook(title: string, options: { main?:boolean; now?: () => number; newId?: () => string } = {}): Promise<InstallResult> {
     const listed = await this.listBooks();
     if (!listed.ok) return listed;
     const taken = new Set(listed.books.map((book) => book.title));
@@ -582,13 +691,18 @@ export class WorldbookLibrary {
     for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
     const created = await createBlankRelease(name, { newId: options.newId });
     if (!created.ok) return fail('invalid', created.notices.map((n) => n.message).join(' ') || MESSAGES.invalid);
+    if (options.main) {
+      const primary = await reviseRelease(created.release,{purpose:'main'});
+      if (!primary.ok || !primary.changed) return fail('invalid', MESSAGES.invalid);
+      return this.install(primary.release,{now:options.now,allowDuplicateContent:true});
+    }
     return this.install(created.release, { now: options.now, allowDuplicateContent: true });
   }
 
   /** 删除一本书：在同一个事务里删掉它的全部版本、摘要、书目与启用状态。不存在时返回 not_found。 */
   async deleteBook(bookId: string, expected?: Pick<LibraryBook, 'latestVersionId' | 'installedAt' | 'updatedAt' | 'versionCount'>): Promise<{ ok: true } | LibraryFailure> {
     try {
-      return await transaction(this.database, [RELEASES, SUMMARIES, BOOKS, ENABLED], 'readwrite', async (tx) => {
+      return await transaction(this.database, [RELEASES, SUMMARIES, BOOKS, ENABLED, MAIN_SETTINGS, TURN_WORLDS], 'readwrite', async (tx) => {
         const books = tx.objectStore(BOOKS);
         const raw = await request(books.get(bookId));
         if (raw === undefined) throw new LibraryAbort(fail('not_found', MESSAGES.not_found));
@@ -596,9 +710,8 @@ export class WorldbookLibrary {
         if (expected && (current.latestVersionId !== expected.latestVersionId || current.installedAt !== expected.installedAt
           || current.updatedAt !== expected.updatedAt || current.versionCount !== expected.versionCount))
           throw new LibraryAbort(fail('version_conflict', CONFLICT_MESSAGE));
-        const releases = tx.objectStore(RELEASES), summaries = tx.objectStore(SUMMARIES);
-        for (const key of await request(releases.index('bookId').getAllKeys(bookId))) await request(releases.delete(key));
-        for (const key of await request(summaries.index('bookId').getAllKeys(bookId))) await request(summaries.delete(key));
+        if ((await request(tx.objectStore(ENABLED).get(bookId)))?.main) await confirmedSlots(tx);
+        await retireVersions(tx,bookId);
         await request(books.delete(bookId));
         await request(tx.objectStore(ENABLED).delete(bookId));
         return { ok: true as const };
@@ -607,20 +720,23 @@ export class WorldbookLibrary {
   }
 
   /** 书架：全部书目、各自最近版本的摘要与启用状态。排序同 listBooks。只读摘要，不读条目正文。 */
-  async shelf(): Promise<{ ok: true; official: OfficialSelection; books: ShelfBook[] } | LibraryFailure> {
+  async shelf(): Promise<{ ok: true; official: OfficialSelection; selection: SlotState; preferences: WorldbookPreferences; books: ShelfBook[] } | LibraryFailure> {
     try {
-      const { items, official } = await transaction(this.database, [BOOKS, SUMMARIES, ENABLED, MAIN_SETTINGS], 'readonly', async (tx) => {
+      const { items, official, selection, preferences } = await transaction(this.database, [BOOKS, SUMMARIES, ENABLED, MAIN_SETTINGS], 'readonly', async (tx) => {
         const books = (await request(tx.objectStore(BOOKS).getAll())).map(readBook);
-        const enabled = new Set((await request(tx.objectStore(ENABLED).getAllKeys())).map(String));
+        const records: EnabledRecord[] = await request(tx.objectStore(ENABLED).getAll());
+        const enabled = new Set(records.map(row => row.bookId));
         const out: ShelfBook[] = [];
         for (const book of books) {
           const raw = await request(tx.objectStore(SUMMARIES).get([book.bookId, book.latestVersionId]));
           out.push({ book, latest: raw === undefined ? null : readSummary(raw), enabled: enabled.has(book.bookId) });
         }
-        return { items: out, official: await readOfficial(tx) };
+        const official = await readOfficial(tx);
+        const preferences = worldbookPreferences.parse(await request(tx.objectStore(MAIN_SETTINGS).get('preferences')) ?? {});
+        return { items: out, official, preferences, selection: resolveSlots(official, records) };
       });
       items.sort((a, b) => b.book.updatedAt - a.book.updatedAt || (a.book.bookId < b.book.bookId ? -1 : a.book.bookId > b.book.bookId ? 1 : 0));
-      return { ok: true, books: items, official };
+      return { ok: true, books: items, official, selection, preferences };
     } catch (error) { return failureOf(error); }
   }
 
@@ -628,7 +744,7 @@ export class WorldbookLibrary {
    * 生成时使用：启用的书各自最近版本的引用（书 ID、版本 ID、内容哈希），按启用时间先后、相同时按书 ID。
    * 书目或摘要缺失的启用记录（不应出现）跳过，不报错。
    */
-  async enabledBooks(): Promise<{ ok: true; books: EnabledBook[] } | LibraryFailure> {
+  async enabledBooks(withDepth = false): Promise<{ ok: true; books: EnabledBook[] } | LibraryFailure> {
     try {
       return await transaction(this.database, [BOOKS, SUMMARIES, ENABLED], 'readonly', async (tx) => {
         const records = (await request(tx.objectStore(ENABLED).getAll())) as EnabledRecord[];
@@ -641,7 +757,7 @@ export class WorldbookLibrary {
           const rawSummary = await request(tx.objectStore(SUMMARIES).get([book.bookId, book.latestVersionId]));
           if (rawSummary === undefined) continue;
           const summary = readSummary(rawSummary);
-          books.push({ ref: { bookId: book.bookId, versionId: book.latestVersionId, contentHash: summary.contentHash, ...(summary.purpose === 'main' ? { keywordsOnly: true } : {}) }, title: book.title });
+          books.push({ ...(withDepth ? {maxScanDepth:summary.maxScanDepth} : {}), ref: { bookId: book.bookId, versionId: book.latestVersionId, contentHash: summary.contentHash, ...(record.main ? { keywordsOnly: true } : {}) }, title: book.title });
         }
         return { ok: true as const, books };
       });

@@ -31,7 +31,7 @@ async function install(lib: WorldbookLibrary, id: string, main: boolean) {
   expect((await lib.install(revised.release)).ok).toBe(true);
   expect((await lib.setEnabled(id, true)).ok).toBe(true);
 }
-it('捕获八种组合、两种回合及三阶段 HTTP 请求；切换设置后重试、续写与重新 Roll 使用各自快照', async () => {
+it('捕获双槽组合、两种回合及四阶段 HTTP 请求；切换设置后重试、续写与重新 Roll 使用各自快照', async () => {
   vi.stubGlobal('indexedDB', new IDBFactory());
   const opened = await WorldbookLibrary.open();
   if (!opened.ok) throw Error('open');
@@ -67,27 +67,31 @@ it('捕获八种组合、两种回合及三阶段 HTTP 请求；切换设置后�
     return (JSON.parse(raw.at(-1)!.body) as {messages: AiMessage[]}).messages;
   };
   try {
+    await lib.setOfficial(undefined,false);
     await install(lib, 'moon', true); await install(lib, 'archive', true); await install(lib, 'ordinary', false);
     for (let bits = 0; bits < 8; bits++) {
       const flags = [!!(bits & 1), !!(bits & 2)], main = !!(bits & 4);
-      for (const [i,id] of officialIds.entries()) await lib.setOfficial(id, flags[i]);
-      for (const id of ['moon','archive']) await lib.setEnabled(id, main);
+      const candidates = ['archive','moon'].filter((_,i) => main && !flags[i]);
+      await lib.setOfficial(undefined,false);
+      for (const [i,id] of officialIds.entries()) expect(await lib.setOfficial(id,flags[i])).toEqual({ok:true});
+      for (const id of candidates) expect((await lib.setEnabled(id,true)).ok).toBe(true);
       for (const mode of ['opening','regular'] as const) {
-        for (const stage of ['story','variables','world'] as const) {
+        for (const stage of ['story','entities','variables','world'] as const) {
           const messages = await send(stage, mode, 'matrix-' + mode + bits);
           const text = messages.map(m => m.content).join('\n');
           originals.forEach((body,i) => expect(text.includes(body)).toBe(flags[i]));
           const foundation = messages.filter(m => m.content.startsWith('<MAIN_WORLDBOOK>'));
-          expect(foundation.length).toBe(Number(main));
-          if (main) {
+          expect(foundation.length).toBe(Number(candidates.length > 0));
+          if (candidates.length) {
             expect(foundation[0].role).toBe('user');
             const group = JSON.parse(foundation[0].content.split('\n')[1]).books;
-            expect(group.map((book: {bookId:string}) => book.bookId)).toEqual(['archive','moon']);
+            expect(group.map((book: {bookId:string}) => book.bookId)).toEqual(candidates);
             expect(group.every((book: {entries: {content:string}[]}) => book.entries.length === 1 && book.entries[0].content === literal)).toBe(true);
           }
-          expect(text.split('月海潮历').length - 1).toBe(main ? 2 : 0);
-          expect(text.includes('moon关键词样本')).toBe(main && stage === 'story');
-          expect(text.includes('普通书常驻样本')).toBe(stage === 'story');
+          expect(text.split('月海潮历').length - 1).toBe(candidates.length);
+          expect(text.includes('moon关键词样本')).toBe(candidates.includes('moon'));
+          expect(text.includes('普通书常驻样本')).toBe(true);
+          expect(text.includes('archive关键词样本')).toBe(candidates.includes('archive'));
           expect(text).not.toContain('停用的资料样本');
         }
       }
@@ -99,6 +103,7 @@ it('捕获八种组合、两种回合及三阶段 HTTP 请求；切换设置后�
     if (!preview.ok) throw Error(preview.reason);
     expect(preview.prompt.messages).toEqual(await send('story','regular','preview'));
     for (const id of officialIds) await lib.setOfficial(id, false);
+    for (const id of ['moon','archive']) expect((await lib.setEnabled(id,true)).ok).toBe(true);
     const preset = {presetSelection: {definition: builtInPresets[0]}};
     const hook = tavernEvents.on('generate_after_data', data => {
       expect(data.prompt.some(message => message.content.includes('月海潮历'))).toBe(false);

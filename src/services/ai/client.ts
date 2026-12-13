@@ -74,6 +74,7 @@ export interface RequestOptions {
   /** Internal Story-only handoff: caller must strictly validate received content. */
   validateStoryOutputLimit?: boolean;
   playerWorldbook?: PlayerWorldbook;
+  verifyWire?: (body: string) => void;
   onResponseDiagnostics?: (diagnostics: ResponseDiagnostics) => void;
   onResponseBody?: (observation: ResponseBodyObservation) => void;
   signal?: AbortSignal;
@@ -469,6 +470,7 @@ export class AiClient {
       return await operation(options, async (signal) => {
         if (signal.aborted) throw new AiError('cancelled');
         const send = (wire: ReturnType<typeof wireRequest>, requestSignal: AbortSignal) => {
+          if (typeof wire.init.body === 'string') options.verifyWire?.(wire.init.body);
           diagnostics = wire.diagnostics;
           if (typeof wire.init.body === 'string') requestChars = wire.init.body.length;
           try { if (options.recordInspection !== false) inspectionId = requestInspections.start(snapshot, wire.init.body, options.inspection, wire.presetSamplingInspection); }
@@ -492,7 +494,7 @@ export class AiClient {
             throw error;
           });
         };
-        const playerWorldbook = snapshot.stage === 'story' ? options.playerWorldbook : undefined;
+        const playerWorldbook = options.playerWorldbook;
         if (oracle) {
           const { LiterarySession } = await import('../../presets/spreset/literarySession');
           session = new LiterarySession(signal, { title: '神域文学处理器',

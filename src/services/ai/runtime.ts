@@ -8,9 +8,9 @@ import { parsePartialEntities } from '../validation/partialOutputs';
 import { canonicalJson } from '../../domain/worldbook/canonical';
 import { StoryClock } from '../../presets/tavern/timing';
 import { preparationSeconds, withStoryPreparation } from './storyPreparation';
-import { prepareStoryWorldbook, storyTriggerInput } from '../worldbook/storyWorldbook';
+import { prepareWorldbookRequest } from '../worldbook/injection';
+import { storyTriggerInput } from '../worldbook/storyWorldbook';
 import { loadMainWorldview, missingWorldview } from '../worldbook/mainWorldview';
-import type { PlayerWorldbook } from '../../prompts/playerWorldbook';
 import { isPeinture } from '../../presets/peintureSettings';
 import { nativeOutputTool, nativeReferenceRecords } from '../../presets/nativeDelivery';
 import { captureAssistantPreferences, ensureNativeDeliveryHost, withTavernRequest } from '../../presets/tavern/hostState';
@@ -167,7 +167,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   const isolatedLiterature = captured.stage === 'story' && usesSpreset(presetSelection);
   const scripted = captured.stage === 'story' && !!presetSelection && !isolatedLiterature;
   const writingId = typeof presetSelection === 'object' ? presetSelection?.definition.id : undefined;
-  const composed = captured.stage === 'story' && prompt.foundation ? prompt.messages.filter(message => message !== prompt.foundation) : prompt.messages;
+  const composed = prompt.foundation ? prompt.messages.filter(message => message !== prompt.foundation) : prompt.messages;
   const hint = candidateRetryInstruction(captured.stage, candidateFailure);
   const messages = continuation
     ? [...composed, { role: 'assistant' as const, content: continuation.partial },
@@ -217,26 +217,18 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   let responseReasoning: string | undefined;
   let response: Awaited<ReturnType<AiClient['generate']>> | undefined;
   try {
-  let playerWorldbook: PlayerWorldbook | undefined = captured.stage === 'story' && prompt.foundation ? { foundation: prompt.foundation } : undefined;
-  const storyNotes: string[] = [];
-  if (captured.stage === 'story') {
-    if (options.signal?.aborted) throw new AiError('cancelled');
-    try {
-      const worldbook = await prepareStoryWorldbook(storyTriggerInput(captured, type), { signal: options.signal });
-      if (worldbook.status === 'ok') {
-        playerWorldbook = { ...playerWorldbook, plan: worldbook.plan, history: prompt.presetHistory };
-        if (worldbook.incomplete) storyNotes.push('世界书达到扫描工作量上限，本次使用已找到的资料。');
-      } else if (worldbook.status === 'skipped') storyNotes.push(prompt.foundation ? worldbook.message.replace('本次未使用玩家世界书', '本次未插入触发条目，主世界书基础资料已保留') : worldbook.message);
-    } catch {
-      storyNotes.push('世界书触发扫描失败，本次未插入补充条目。');
-    }
-    if (storyNotes.length) stageResponses.update(responseId, { notes: storyNotes }, secrets);
-    if (options.signal?.aborted) throw new AiError('cancelled');
-  }
   if (presetSelection === nativeDeliveryId && !captured.draft)
     throw new AiError('configuration', undefined, { fieldPath: 'tavern.native_delivery.action' });
   const nativeDeliveryReference = presetSelection === nativeDeliveryId ? nativeReferenceRecords(messages) : undefined;
   const outbound = scripted ? await promptReady(messages, false) : messages;
+  if (options.signal?.aborted) throw new AiError('cancelled');
+  const { playerWorldbook, verifyWire, report } = await prepareWorldbookRequest({
+    channel: captured.stage, view: captured.worldview!, scan: storyTriggerInput(captured, type),
+    messages: outbound, foundation: prompt.foundation, history: prompt.presetHistory,
+    output: snapshot.channel.parameters.maxOutputTokens, signal: options.signal,
+  });
+  const storyNotes = report.notes;
+  if (storyNotes.length) stageResponses.update(responseId, { notes: storyNotes }, secrets);
   if (options.signal?.aborted) throw new AiError('cancelled');
   prepared?.();
   const responseResult = await client.generate(snapshot, outbound, {
@@ -254,7 +246,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     tavernType: scripted ? type : undefined,
     retryableTavernHost: presetSelection === nativeDeliveryId || presetSelection?.definition.id === 'peinture-1118',
     streamTimeouts: captured.stage === 'story' ? storyStreamLimits(captured.settings.runtime) : undefined,
-    playerWorldbook,
+    playerWorldbook, verifyWire,
     presetSampling: prompt.preset?.sampling,
     nativeDeliveryReference,
     storyDeliveryTool: writingId === corridor.id ? corridorTool : writingId && isPeinture(writingId) ? nativeOutputTool : undefined,

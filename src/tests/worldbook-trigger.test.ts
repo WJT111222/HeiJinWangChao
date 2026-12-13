@@ -79,15 +79,17 @@ describe('关键词匹配', () => {
 
 describe('扫描窗口', () => {
   const messages = ['最新一条', '第二条', '第三条提到码头'];
-  it('默认只扫描最近 2 条；条目可单独设置深度；深度 0 不扫描', () => {
-    expect(run([entry({ keys: ['码头'] })], messages).activated).toHaveLength(0);
+  it('默认只扫描最近 6 条；条目可单独设置深度；深度 0 不扫描', () => {
+    expect(run([entry({ keys: ['码头'] })], messages).activated).toHaveLength(1);
+    expect(run([entry({ keys: ['码头'], scanDepth: 2 })], messages).activated).toHaveLength(0);
+    expect(run([entry({ keys: ['码头'] })], [...Array<string>(4).fill('更近'),...messages]).activated).toHaveLength(0);
     expect(run([entry({ keys: ['码头'], scanDepth: 3 })], messages).activated).toHaveLength(1);
     expect(run([entry({ keys: ['最新'], scanDepth: 0 })], messages).activated).toHaveLength(0);
     expect(run([entry({ keys: ['码头'] })], messages, { settings: { scanDepth: 3 } }).activated).toHaveLength(1);
   });
 
   it('最少激活数未满足时逐条加深扫描', () => {
-    const r = run([entry({ entryId: 'far', keys: ['码头'] })], messages, { settings: { minActivations: 1 } });
+    const r = run([entry({ entryId: 'far', keys: ['码头'] })], messages, { settings: { scanDepth: 2, minActivations: 1 } });
     expect(ids(r)).toEqual(['far']);
     expect(r.loops).toBe(2);
   });
@@ -241,11 +243,11 @@ describe('预算', () => {
     expect(ids(r)).toEqual(['a']);
     expect([reason(r, 'b'), reason(r, 'c')]).toEqual(['budget_exceeded', 'budget_exceeded']);
   });
-  it('合计上限 4096 与 Story 剩余预算取小，任何情况下注入量都不超过它', () => {
-    const many = Array.from({ length: 60 }, (_, i) => long(`m${i}`, 1000 - i));
+  it('合计上限 16384 与 Story 剩余预算取小，任何情况下注入量都不超过它', () => {
+    const many = Array.from({ length: 160 }, (_, i) => long(`m${i}`, 1000 - i));
     const capped = run(many, [], { contextTokens: 1_000_000, storyRemainingTokens: 100_000 });
-    expect(capped.budget.hard).toBe(4096);
-    expect(capped.budget.used <= 4096).toBe(true);
+    expect(capped.budget.hard).toBe(16384);
+    expect(capped.budget.used <= 16384).toBe(true);
     const tight = run(many, [], { contextTokens: 1_000_000, storyRemainingTokens: 500 });
     expect(tight.budget.hard).toBe(500);
     expect(tight.budget.used <= 500).toBe(true);

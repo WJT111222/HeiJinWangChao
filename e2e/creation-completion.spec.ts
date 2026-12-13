@@ -12,6 +12,7 @@ const defaultJob = {
   professionLongTermImpact:'长期工作会积累专业判断、同行协作经验和稳定的信息检索习惯。事务高峰期也会带来时间安排压力。',
 };
 const longJob = {...defaultJob,professionSkills:[...defaultJob.professionSkills,'谈判支持','合规复核']};
+const foundation = {official:[expect.any(String),expect.any(String)],books:[]};
 const basicInfo = {name:'林舟',age:'30',gender:'女性'};
 const person = (page:Page,label:string)=>page.getByLabel(label,{exact:true});
 const button = (page:Page,label:string)=>page.getByRole('button',{name:'AI补全'+label.replace('（可选）',''),exact:true});
@@ -231,9 +232,9 @@ test('四个独立入口，原样传入已有要求，职业默认与显式技�
   await expect(appearances).toHaveValue(appearanceText);
   await expect(personality).toHaveValue(personalityText);
   expect(requests[0].system).toContain('150–200');
-  expect(requests[0].input).toEqual({person:basicInfo,appearance:'身材高大，戴眼镜，帮我写 300 字。'});
+  expect(requests[0].input).toEqual({foundation,person:basicInfo,appearance:'身材高大，戴眼镜，帮我写 300 字。'});
   expect(requests[1].system).toContain('性格补全');
-  expect(requests[1].input).toEqual({person:basicInfo,personality:'冷静谨慎、有野心，简单描述，100 字。'});
+  expect(requests[1].input).toEqual({foundation,person:basicInfo,personality:'冷静谨慎、有野心，简单描述，100 字。'});
   await button(page,'外貌').scrollIntoViewIfNeeded();
   await page.screenshot({path:info.outputPath('basic.png')});
 
@@ -250,14 +251,14 @@ test('四个独立入口，原样传入已有要求，职业默认与显式技�
   await expect(impact).toHaveValue(defaultJob.professionLongTermImpact);
   await expect(job).toHaveValue('社区律师');
   expect(requests[2].system).toMatch(/150–200[\s\S]*4 项[\s\S]*100–150/u);
-  expect(requests[2].input).toEqual({person:basicInfo,profession:'社区律师',professionDescription:'',professionSkills:'',professionLongTermImpact:''});
+  expect(requests[2].input).toEqual({foundation,person:basicInfo,profession:'社区律师',professionDescription:'',professionSkills:'',professionLongTermImpact:''});
   await description.fill('保留合同工作，介绍写 200 字。');
   await skills.fill('技能 6 项');
   await impact.fill('保留客户沟通，长期影响写 180 字。');
   await button(page,'职业介绍').click();
   await expect(skills).toHaveValue(longJob.professionSkills.join('\n'));
   await expect(job).toHaveValue('社区律师');
-  expect(requests[3].input).toEqual({person:basicInfo,profession:'社区律师',professionDescription:'保留合同工作，介绍写 200 字。',
+  expect(requests[3].input).toEqual({foundation,person:basicInfo,profession:'社区律师',professionDescription:'保留合同工作，介绍写 200 字。',
     professionSkills:'技能 6 项',professionLongTermImpact:'保留客户沟通，长期影响写 180 字。'});
   await button(page,'职业介绍').scrollIntoViewIfNeeded();
   await page.screenshot({path:info.outputPath('profession.png')});
@@ -269,7 +270,7 @@ test('四个独立入口，原样传入已有要求，职业默认与显式技�
   await button(page,backgroundLabel).click();
   await expect(person(page,backgroundLabel)).toHaveValue(backgroundText);
   expect(requests[4].system).toContain('300–500');
-  expect(requests[4].input).toEqual({person:basicInfo,city:'尚未确定',background:'社区长大，扩写到 800 字。',profession:'社区律师',personality:personalityText});
+  expect(requests[4].input).toEqual({foundation,person:basicInfo,city:'尚未确定',background:'社区长大，扩写到 800 字。',profession:'社区律师',personality:personalityText});
   await button(page,backgroundLabel).scrollIntoViewIfNeeded();
   await page.screenshot({path:info.outputPath('background.png')});
   await page.reload();
@@ -304,7 +305,7 @@ test('基本资料和补全文本可以留空，随后的姓名、年龄、性�
   await buttonAppearance.click();
   await expect(appearances).toHaveValue(appearanceText);
   const current={name:'尚未确定',age:'尚未确定',gender:'尚未确定'};
-  expect(requestBodies).toEqual([{person:current,appearance:''}]);
+  expect(requestBodies).toEqual([{foundation,person:current,appearance:''}]);
   const changes=[
     ['name','林舟',()=>person(page,'姓名').fill('林舟')],
     ['age','30',()=>person(page,'年龄').fill('30')],
@@ -314,7 +315,7 @@ test('基本资料和补全文本可以留空，随后的姓名、年龄、性�
     finished=undefined;
     await buttonAppearance.click();
     await expect.poll(()=>requestBodies.length).toBe(index+2);
-    expect(requestBodies[index+1]).toEqual({person:current,appearance:appearanceText});
+    expect(requestBodies[index+1]).toEqual({foundation,person:current,appearance:appearanceText});
     try {
       await expect(buttonAppearance).toBeDisabled();
       await edit();

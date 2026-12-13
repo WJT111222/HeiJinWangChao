@@ -57,7 +57,7 @@ test('八座官方城市与自定义城市：选省市、AI补全介绍一次、
 
   await page.getByRole('button', { name: 'AI补全城市介绍', exact: true }).click();
   await expect(page.getByLabel('城市介绍（可选）')).toHaveValue(intro);
-  expect(requests).toEqual([{ cityName: '苏州', cityRegion: '江苏', cityIntro: '' }]);
+  expect(requests).toEqual([{ foundation:{official:[expect.any(String),expect.any(String)],books:[]}, cityName: '苏州', cityRegion: '江苏', cityIntro: '' }]);
   await noOverflow(page);
 
   await page.getByRole('button', { name: /下一步/ }).click();

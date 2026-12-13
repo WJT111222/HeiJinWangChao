@@ -81,7 +81,7 @@ export async function withWorldbookLibrary<T>(read: (lib: WorldbookLibrary) => P
       );
     const reason = unavailable
       ? 'unavailable'
-      : error instanceof Error && ['missing_version', 'unbound'].includes(error.message)
+      : error instanceof Error && ['missing_version', 'unbound', 'slot_conflict'].includes(error.message)
         ? error.message
         : 'invalid';
     throw new AiError('storage', undefined, { fieldPath: 'worldbook.' + reason });

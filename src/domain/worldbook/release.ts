@@ -97,6 +97,7 @@ export interface EntryEdit {
   secondaryKeys?: string[];
   selectiveLogic?: number;
   order?: number;
+  depth?: number;
 }
 /** 对一本书的一次修改：书名、改条目、新增条目（追加在末尾）、删除条目。 */
 export interface BookChange {
@@ -134,6 +135,7 @@ export function applyEntryEdit(entry: WorldbookEntry, edit: EntryEdit | undefine
     if (next.secondaryKeys.length > 0) next.selective = true;
   }
   if (edit.selectiveLogic !== undefined) next.selectiveLogic = edit.selectiveLogic;
+  if (edit.depth !== undefined) next.depth = edit.depth;
   if (edit.order !== undefined) next.order = edit.order;
   return next;
 }

@@ -1,3 +1,4 @@
+import { defaultWorldbookPreferences, triggerSettings } from './preferences';
 import { KeyMatcher, ScanLimitReached, WORK_WEIGHTS, WorkMeter, type MatchOptions } from './keyMatch';
 import type { SafeRegexReason } from './safeRegex';
 import { ENTRY_POSITIONS, type WorldbookEntry } from './schema';
@@ -35,13 +36,13 @@ export interface TriggerSettings {
 /** 默认单次扫描工作量上限，标定依据见 docs/WORLDBOOK_COMPATIBILITY.md「扫描工作量」。 */
 export const MAX_SCAN_WORK_DEFAULT = 100_000_000;
 export const DEFAULT_TRIGGER_SETTINGS: TriggerSettings = {
-  scanDepth: 2, budgetPercent: 25, budgetCap: 4096, recursive: false, caseSensitive: false, matchWholeWords: false,
-  useGroupScoring: false, maxRecursionSteps: 0, minActivations: 0, minActivationsDepthMax: 0,
+  ...triggerSettings(defaultWorldbookPreferences),
+  useGroupScoring: false, minActivations: 0, minActivationsDepthMax: 0,
   maxScanWork: MAX_SCAN_WORK_DEFAULT,
 };
 
 export type TriggerMode = 'normal' | 'continue' | 'regenerate' | 'swipe' | 'impersonate' | 'quiet';
-export interface TriggerBook { bookId: string; versionId: string; entries: readonly WorldbookEntry[] }
+export interface TriggerBook { main?: boolean; bookId: string; versionId: string; entries: readonly WorldbookEntry[] }
 export interface TriggerInput {
   books: readonly TriggerBook[];
   /** 可扫描的逻辑消息，最新的在前（玩家行动、已结算正文等；不含隐藏状态）。 */
@@ -111,6 +112,7 @@ export interface TriggerResult {
   /** 扫描工作量。exhausted 存在时表示在该轮、该条目处停止，结果不完整（每个受影响条目都有 scan_limit_reached）。 */
   work: { limit: number; used: number; exhausted?: { loop: number; key: string } };
   loops: number;
+  scannedMessages?: number;
   /** 不在安全子集内、因此未运行的正则关键词。 */
   unsupportedKeys: Array<{ key: string; reason: SafeRegexReason }>;
   /** 本次生成若正式结算，应保存的计时状态。预览、失败、取消、重试时丢弃即可。 */
@@ -153,6 +155,7 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
       fingerprint: '', level: levelOf(entry.delayUntilRecursion),
     });
   }
+  const primary = new Set(input.books.filter(b => b.main).map(b => b.bookId));
   const items = merged.map((item, i) => ({ item, i })).sort((a, b) => b.item.entry.order - a.item.entry.order || a.i - b.i).map(({ item }) => item);
   items.forEach((item, index) => { item.index = index; });
   const decisions = new Map<string, EntryDecision>();
@@ -203,20 +206,21 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
   const isSticky = (item: Item) => timed.sticky.has(item.key);
 
   // 3. 预算：酒馆语义的软预算 + 王朝硬上限（合计上限与 Story 剩余预算取小）。
-  const soft = Math.round(settings.budgetPercent * input.contextTokens / 100) || 1;
+  const soft = Math.floor(settings.budgetPercent * input.contextTokens / 100);
   const hard = Math.max(0, Math.floor(Math.min(settings.budgetCap, input.storyRemainingTokens)));
   const budget = Math.min(soft, hard);
   let used = 0, overflowed = false;
 
   const messages = input.messages.slice(0, MAX_SCAN_MESSAGES).map((m) => m.trim());
   const recurse: string[] = [];
-  let skew = 0;
+  let skew = 0, scannedMessages = 0;
   // 扫描文本只取决于深度、是否带递归缓冲；同一轮内按这两项缓存，拼接时计入工作量。
   let textCache = new Map<string, string>();
   const scanText = (item: Item, state: Scan) => {
     let depth = item.entry.scanDepth ?? settings.scanDepth + skew;
     if (depth <= 0) return '';
     depth = Math.min(Math.trunc(depth), MAX_SCAN_MESSAGES);
+    scannedMessages = Math.max(scannedMessages, Math.min(messages.length, depth));
     const withRecursion = recurse.length > 0 && state !== Scan.MinActivations;
     const cacheKey = `${depth}|${withRecursion ? 1 : 0}`;
     const cached = textCache.get(cacheKey);
@@ -333,8 +337,8 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
       found.length = kept;
     }
 
-    // 5. 排序（Sticky 优先，其余保持扫描顺序）→ 分组互斥 → 概率与预算。
-    const candidates = found.slice().sort((a, b) => Number(isSticky(b.item)) - Number(isSticky(a.item)) || a.item.index - b.item.index);
+    // 5. 排序（主书优先，同类 Sticky 优先，其余保持扫描顺序）→ 分组互斥 → 概率与预算。
+    const candidates = found.slice().sort((a, b) => Number(primary.has(b.item.bookId)) - Number(primary.has(a.item.bookId)) || Number(isSticky(b.item)) - Number(isSticky(a.item)) || a.item.index - b.item.index);
     const why = new Map(candidates.map((c) => [c.item.key, c]));
     const list = candidates.map((c) => c.item);
     filterGroups(list, state);
@@ -365,12 +369,18 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
         pendingCounts.ascii += contentCounts.ascii + 1; // 末尾换行
         pendingCounts.other += contentCounts.other;
       } else pending += `${item.content}\n`;
-      if (!e.ignoreBudget && allTokens + (incremental ? tokensOf(pendingCounts) : estimate(pending)) >= budget) {
+      // Optional entries are JSON strings inside a quoted user data block.
+      // Count escape expansion too, so a long run of '<' cannot evict the base request.
+      const cost = incremental && /[<>&"\\\n\r\t\f\b]/.test(item.content)
+        ? conservativeTokens(JSON.stringify(JSON.stringify(item.content).replace(/[<>&]/g, '\\u0000')))
+        : contentCounts ? tokensOf(contentCounts) : estimate(item.content);
+      const tokens = cost + 1;
+      if (!e.ignoreBudget && (allTokens + (incremental ? tokensOf(pendingCounts) : estimate(pending)) >= budget
+        || used + tokens > budget)) {
         overflowed = true;
-        decide(item, 'budget_exceeded', loop, `预算 ${budget}`);
+        decide(item, hard < soft && used + tokens > hard ? 'hard_budget_exceeded' : 'budget_exceeded', loop, `预算 ${budget}`);
         continue;
       }
-      const tokens = (contentCounts ? tokensOf(contentCounts) : estimate(item.content)) + 1;
       if (used + tokens > hard) {
         if (!e.ignoreBudget) overflowed = true;
         decide(item, 'hard_budget_exceeded', loop, `上限 ${hard}，已用 ${used}，本条约 ${tokens}`);
@@ -453,7 +463,7 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
     decisions: items.map((item) => decisions.get(item.key)!),
     budget: { soft, hard, limit: budget, used, overflowed },
     work: { limit: meter.limit, used: meter.used, ...(exhausted ? { exhausted } : {}) },
-    loops: loop,
+    loops: loop, scannedMessages,
     unsupportedKeys: [...matcher.unsupported].map(([key, reason]) => ({ key, reason })),
     nextTimedState,
   };

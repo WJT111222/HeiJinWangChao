@@ -108,6 +108,8 @@ const fieldMessages = new Map<string, string>([
   ['blackbook.refresh.posts', '刷新回包中没有结构合格的帖子，原帖子已保留。'],
   ['blackbook.expand.json', '展开回包中未找到完整的 JSON 数组或对象，已有帖子保留。'],
   ['blackbook.expand.posts', '展开回包中没有与请求话题对应的合格帖子，已有帖子保留。'],
+  ['worldbook.slot_conflict', '旧配置启用了超过两本主世界书。请到设置 → 世界书重新选择并确认，书库与存档均已保留。'],
+  ['worldbook.capacity', '主世界书、必要上下文与输出预留已超过配置的模型容量，本次未发送。请在设置 → 世界书核对容量、精简常驻条目，或调整输出上限。'],
   ['worldbook.unavailable', '无法读取本地世界书库。请检查浏览器存储权限，恢复后重试。'],
   ['worldbook.blocked', '旧页面正在占用世界书库。请关闭旧标签页后重试。'],
   ['worldbook.invalid', '主世界书配置、版本内容或回合快照校验失败。请在设置中核对书库，恢复设置或重新导入受影响的书后重试。'],

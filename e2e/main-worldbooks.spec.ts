@@ -57,7 +57,7 @@ for (const appearance of ['day','night'] as const) {
   });
 }
 
-test('完整文学预设和真实 Worker 将主书常驻与关键词各发送一次', async ({page}, info) => {
+test('完整文学预设和真实 Worker 将主书常驻与关键词各发送一次', {tag:'@ui-webkit'}, async ({page}, info) => {
   test.setTimeout(90_000);
   await page.addInitScript(() => localStorage.setItem('heijin.story-presets.v1',JSON.stringify({enabled:true,selected:'peinture-1118',packages:{}})));
   const bodies: {messages:{role:string;content:string}[];tools?:unknown[]}[] = [];
@@ -107,4 +107,76 @@ test('完整文学预设和真实 Worker 将主书常驻与关键词各发送一
     expect(body.messages.find(m => m.content.includes(text))?.role).toBe('user');
   }
   await info.attach('literary-wire.json',{body:JSON.stringify(body),contentType:'application/json'});
+});
+
+test('双槽替换、创建、导入与预算设置在两页同步，旧页面不能覆盖同槽新选择', {tag:'@ui-webkit'}, async ({page,context},info) => {
+  await page.goto('/');
+  await settings(page);
+  const slot = (p:Page,n:number) => p.getByLabel('主世界书槽位 '+n);
+  const first = page.locator('.wb-official-book').first();
+  const second = page.locator('.wb-official-book').last();
+  await expect(slot(page,1)).toHaveValue('official');
+  await expect(slot(page,2)).toHaveValue('official');
+  const capture = async (name:string) => {
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    if(process.env.WORLDBOOK_SHOTS) await page.screenshot({path:process.env.WORLDBOOK_SHOTS+'/'+info.project.name+'-'+name+'.png'});
+  };
+  await capture('slots');
+  const other = await context.newPage();
+  await other.goto('/');
+  await settings(other);
+  await first.getByRole('button',{name:'新建并替换'}).click();
+  await expect(slot(other,1)).toHaveValue(/^book:/);
+  const original = await slot(other,1).inputValue();
+  await expect(slot(other,2).locator('option:disabled')).toHaveAttribute('value',original);
+  const upload = page.waitForEvent('filechooser');
+  await second.getByRole('button',{name:'导入并替换'}).click();
+  await (await upload).setFiles({ name:'渡口志.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify({
+    name:'渡口志',entries:{'1':{uid:1,constant:true,content:'港口设定',position:4,depth:13}},
+  })) });
+  await expect(slot(other,2)).toHaveValue(/^book:/);
+  await expect(second.locator('strong')).toHaveText('渡口志');
+  await expect(page.locator('.wb-detail')).toContainText('渡口志');
+  const stale = async(p:Page,next:true|null) => p.evaluate(async ({expected,next})=>{
+    const { WorldbookLibrary } = await import('/src/services/storage/worldbookLibrary.ts' as string);
+    const {library} = await WorldbookLibrary.open();
+    try { return await library.setSlot(0,next,expected); } finally {library.close();}
+  },{expected:original.slice(5),next});
+  const changes = await Promise.all([stale(page,true),stale(other,null)]);
+  expect(changes.filter(r => r.ok)).toHaveLength(1);
+  expect(changes.find(r=>!r.ok)?.code).toBe('version_conflict');
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await expect(slot(page,1)).not.toHaveValue(original);
+  await slot(page,1).selectOption(original);
+  await expect(slot(other,1)).toHaveValue(original);
+  await second.getByText('恢复此槽官方书').click();
+  await expect(slot(other,2)).toHaveValue('official');
+  await expect(slot(page,1)).toHaveValue(original);
+  await page.getByText('恢复官方默认开关').click();
+  await expect(slot(other,1)).toHaveValue('official');
+  await expect(page.locator('.wb-item')).toHaveCount(2);
+  const controls=page.locator('.wb-controls').first();
+  await controls.locator('summary').click();
+  await controls.evaluate(el=>el.scrollIntoView({block:'start'}));
+  await expect(controls.getByLabel('模型上下文容量')).toHaveValue('128000');
+  await expect(controls.getByLabel('关键词扫描深度')).toHaveValue('6');
+  await expect(controls.getByLabel('新建条目注入深度')).toHaveValue('6');
+  await capture('settings');
+  await controls.getByLabel('关键词扫描深度').fill('9');
+  await controls.getByLabel('新建条目注入深度').fill('12');
+  await controls.getByLabel('递归扫描',{exact:true}).check();
+  await controls.getByText('保存世界书设置').click();
+  await expect(other.getByLabel('关键词扫描深度')).toHaveValue('9');
+  await page.reload();
+  await settings(page);
+  await controls.locator('summary').click();
+  await expect(controls.getByLabel('新建条目注入深度')).toHaveValue('12');
+  await expect(controls.getByLabel('递归扫描',{exact:true})).toBeChecked();
+  await controls.getByText('恢复默认值').click();
+  await controls.getByText('保存世界书设置').click();
+  await expect(other.getByLabel('关键词扫描深度')).toHaveValue('6');
+  await page.setViewportSize({width:760,height:360});
+  await controls.locator('summary').evaluate(el=>el.scrollIntoView({block:'start'}));
+  await capture('landscape');
+  await other.close();
 });

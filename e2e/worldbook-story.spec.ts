@@ -19,7 +19,7 @@ async function openWorldbooks(page: Page) {
   await expect(page.getByRole('button', { name: '导入世界书', exact: true })).toBeVisible();
 }
 
-test('实际导入世界书后仅公开行动触发，关闭后另一存档的 Story 不再发送资料', async ({ page }) => {
+test('@ui-webkit 实际导入世界书后仅公开行动触发，关闭后另一存档的 Story 不再发送资料', async ({ page }) => {
   test.setTimeout(60_000);
   const sent: AiMessage[][] = [];
   await page.route('**/*', async route => {

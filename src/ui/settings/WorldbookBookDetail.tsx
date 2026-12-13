@@ -37,6 +37,8 @@ function download(fileName: string, text: string) {
 }
 
 export interface BookDetailProps {
+  main?:boolean;
+  injectionDepth?:number;
   item: ShelfBook;
   release: WorldbookRelease;
   busy: boolean;
@@ -59,7 +61,7 @@ interface Row { entry: WorldbookEntry; original: WorldbookEntry | null; index: n
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const newEntryId = () => `local-${crypto.randomUUID()}`;
 
-export function WorldbookBookDetail({ item, release, busy, stale = false, deleted = false, onSave, onToggleBook, onDelete, onBack, onDirtyChange }: BookDetailProps) {
+export function WorldbookBookDetail({ item, release, busy, main, injectionDepth, stale = false, deleted = false, onSave, onToggleBook, onDelete, onBack, onDirtyChange }: BookDetailProps) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
@@ -109,7 +111,7 @@ export function WorldbookBookDetail({ item, release, busy, stale = false, delete
   }
   function addEntry() {
     const entryId = newEntryId();
-    setDraft((current) => ({ ...current, added: [{ entryId, comment: '', keys: [], content: '' }, ...current.added] }));
+    setDraft((current) => ({ ...current, added: [{ entryId, depth:injectionDepth, comment: '', keys: [], content: '' }, ...current.added] }));
     setFilter('all'); setQuery(''); setOpen(entryId);
   }
   function save() {
@@ -179,6 +181,7 @@ export function WorldbookBookDetail({ item, release, busy, stale = false, delete
           <span className="wb-state">{item.enabled ? '整本已启用' : '整本未启用'}</span>
         </label>
       </div>
+      {main && <p className="field-hint">当前作为主书使用。槽位优先于书籍默认用途，替换后此书会停用。</p>}
       <label className="wb-purpose">书籍用途 <select value={draft.purpose ?? release.metadata.purpose ?? 'ordinary'} disabled={busy || stale}
         onChange={e => { const purpose = e.target.value === 'main' ? 'main' : 'ordinary';
           setDraft(current => ({ ...current, purpose: purpose === (release.metadata.purpose ?? 'ordinary') ? undefined : purpose })); }}>
@@ -262,7 +265,7 @@ export function WorldbookBookDetail({ item, release, busy, stale = false, delete
       )}
       {rows.length > shown && <button className="wb-more" onClick={() => setShown((n) => n + PAGE)}>显示更多（还有 {rows.length - shown} 条）</button>}
 
-      <TriggerPreview item={item} release={release} dirty={dirty > 0} />
+      <TriggerPreview main={main} item={item} release={release} dirty={dirty > 0} />
     </section>
   );
 }
@@ -343,7 +346,7 @@ function EntryEditor({ entry, disabled, removed, isNew, onChange, onRemove }: {
   );
 }
 
-function TriggerPreview({ item, release, dirty }: { item: ShelfBook; release: WorldbookRelease; dirty: boolean }) {
+function TriggerPreview({ item, release, dirty, main }: { main?:boolean; item: ShelfBook; release: WorldbookRelease; dirty: boolean }) {
   const [text, setText] = useState('');
   const [running, setRunning] = useState(false);
   const [outcome, setOutcome] = useState<WorldbookPreviewOutcome | null>(null);
@@ -356,7 +359,7 @@ function TriggerPreview({ item, release, dirty }: { item: ShelfBook; release: Wo
     const current = new AbortController();
     controller.current = current;
     setRunning(true);
-    const result = await previewWorldbook([{ bookId: release.bookId, versionId: release.versionId, contentHash: release.contentHash, keywordsOnly: release.metadata.purpose === 'main' }], text, { signal: current.signal });
+    const result = await previewWorldbook([{ bookId: release.bookId, versionId: release.versionId, contentHash: release.contentHash, keywordsOnly: main || release.metadata.purpose === 'main' }], text, { signal: current.signal });
     if (controller.current !== current) return;
     controller.current = null;
     setOutcome(result); setRunning(false);
@@ -374,7 +377,8 @@ function TriggerPreview({ item, release, dirty }: { item: ShelfBook; release: Wo
       <h4>触发预览</h4>
       <p className="field-hint">
         {'输入一段剧情或玩家行动，看这本书会带入哪些条目。'}
-        {release.metadata.purpose === 'main' && '启用的常驻条目直接进入三阶段。这里预览关键词触发结果。'}
+        {'单书测试沿用全局设置，假设延迟已满足，不计其他书与游戏提示。完整预算见提示词管理的离线预览。'}
+        {(main || release.metadata.purpose === 'main') && '常驻条目直接注入，这里预览关键词触发结果。'}
         {dirty ? '预览按已保存的内容运行，未保存的修改不计入。' : ''}
         {item.enabled ? '' : '（这本书目前未启用，预览不受影响。）'}
       </p>

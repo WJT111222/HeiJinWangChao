@@ -5,12 +5,12 @@ import type { MainThreadFallback } from './triggerHost';
 export function libraryFallback(library: WorldbookLibrary): MainThreadFallback {
   return {
     async size(ref) {
-      const got = await library.getSummary(ref.bookId, ref.versionId);
+      const got = await library.getSummary(ref.bookId, ref.versionId, ref.keywordsOnly ? ref.contentHash : undefined);
       if (!got.ok || !got.summary || got.summary.contentHash !== ref.contentHash) return null;
       return { entryCount: got.summary.entryCount, keyChars: got.summary.keyChars, contentChars: got.summary.contentChars };
     },
     async load(ref) {
-      const got = await library.getRelease(ref.bookId, ref.versionId);
+      const got = await library.getRelease(ref.bookId, ref.versionId, {frozenHash:ref.keywordsOnly ? ref.contentHash : undefined});
       if (got.ok) return { ok: true, release: got.release };
       return { ok: false, reason: got.code === 'invalid' || got.code === 'hash_mismatch' ? 'invalid' : 'unavailable' };
     },

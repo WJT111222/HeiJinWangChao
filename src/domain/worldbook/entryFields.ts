@@ -1,3 +1,4 @@
+import { defaultWorldbookPreferences } from './preferences';
 import { canonicalJson } from './canonical';
 import { notice, NoticeCollector } from './notices';
 import { classifyKey } from './regexKey';
@@ -125,7 +126,8 @@ function checkKeys(keys: readonly string[], entryRef: string, field: string, not
 export function blankEntry(entryId: string): WorldbookEntry {
   const out: Record<string, unknown> = {};
   for (const [, key, , fallback] of MAIN_FIELDS) out[key] = Array.isArray(fallback) ? [] : fallback;
-  return { entryId, sourceUid: null, sourceKey: null, ...out, inert: {}, extensions: {} } as WorldbookEntry;
+  // 王朝新建条目的默认值独立于酒馆文件缺省字段，后者仍按原格式读取。
+  return { entryId, sourceUid: null, sourceKey: null, ...out, depth: defaultWorldbookPreferences.injectionDepth, inert: {}, extensions: {} } as WorldbookEntry;
 }
 
 export interface EntryContext { entryId: string; sourceKey: string; notices: NoticeCollector }

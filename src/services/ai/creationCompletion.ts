@@ -4,7 +4,7 @@ import { carryFailureDiagnostic } from './failureDiagnostic';
 import { customStatIds } from '../../domain/systemFlow/configEditing';
 import { systemLimits, type SystemConfig } from '../../domain/systemFlow/schema';
 import { scaleCountingRule, type OpeningScale } from '../../domain/openingScale';
-import { officialIds } from '../../domain/worldbook/mainWorldbook';
+import { officialTexts, prepareWorldbookRequest, settingText } from '../worldbook/injection';
 import { loadMainWorldview } from '../worldbook/mainWorldview';
 import { z } from 'zod';
 import { readEffectivePrompt } from '../../prompts/loader';
@@ -89,7 +89,7 @@ export async function completeCreation(
   input: CreationCompletionInput,
   config: AiConfig,
   vault: CredentialVault,
-  options: { signal: AbortSignal; timeoutSeconds?: number },
+  options: { signal: AbortSignal; timeoutSeconds?: number; worldbookContext?: readonly string[] },
   client = new AiClient(),
 ): Promise<CreationCompletionOutput> {
   const { kind, person, ...fields } = input;
@@ -107,16 +107,25 @@ export async function completeCreation(
   if (input.kind === 'system' && containsCredential(JSON.stringify(input.config))) throw new AiError('credentials');
   if (input.kind === 'companion' && Object.values(input.companion).some(containsCredential)) throw new AiError('credentials');
   const prompt = await readEffectivePrompt(`creation.${kind}`);
-  const view = kind === 'worldview' ? await loadMainWorldview() : undefined;
-  const foundation = view ? { official: await Promise.all(officialIds.filter(id => view.official[id]).map(id => readEffectivePrompt(id, view.officialOverrides ?? {}))), books: view.books } : undefined;
+  const view = await loadMainWorldview();
+  const foundation = { official: await officialTexts(view), books: view.books };
   if (options.signal.aborted) throw new AiError('cancelled');
-  const payload = kind === 'city' ? fields : { person, ...fields, foundation,
+  const payload = kind === 'city' ? {...fields, foundation} : { person, ...fields, foundation,
     ...(input.kind === 'system' ? { limits: systemLimits, ...(input.config.templateId === 'custom' ? { customStatIds } : {}) } : {}),
     ...(kind === 'worldview' ? { initialScale: input.initialScale ?? {}, scaleCountingRule } : {}) };
-  const response = await client.generate(snapshot, [
+  const messages = [
     ...(prompt.trim() ? [{ role: 'system' as const, content: prompt }] : []),
-    { role: 'user', content: JSON.stringify(payload) },
-  ], { ...options, stream: false, recordInspection: false });
+    { role: 'user' as const, content: JSON.stringify(payload) },
+  ];
+  // The extra context is for keyword matching only. Keep it out of the request payload.
+  const { worldbookContext, ...requestOptions } = options;
+  const textToScan = settingText([input,worldbookContext]);
+  const { playerWorldbook, verifyWire } = await prepareWorldbookRequest({
+    channel:'creation.' + kind, view, messages, creation:true, signal:options.signal,
+    output:snapshot.channel.parameters.maxOutputTokens,
+    scan:{messages:[textToScan],messageCount:1,seed:'creation:' + kind + ':' + textToScan.length},
+  });
+  const response = await client.generate(snapshot, messages, { ...requestOptions, stream: false, recordInspection: false, playerWorldbook, verifyWire });
   const text = response.text.trim();
   if (!text || containsCredential(text)) throw new AiError('invalid_output');
   let jsonRepaired: true | undefined;
