@@ -308,6 +308,7 @@ test('模拟安全区和软键盘改变可视高度，正文和退出键都可�
 });
 
 async function runReadingTurn(page: Page, narrative: string, check: {
+  preset?: string;
   stream: (append: (text: string) => void) => Promise<void>;
   draft: (stage: string) => Promise<void>;
   history: () => Promise<void>;
@@ -315,6 +316,8 @@ async function runReadingTurn(page: Page, narrative: string, check: {
   await page.setViewportSize({ width: 390, height: 844 });
   const requests: string[] = [];
   const pending = new Map<string, ServerResponse>();
+  const [planning, body, summary] = check.preset === 'creation-corridor-086' ? ['draft', 'now_plot', 'summary']
+    : check.preset === 'peinture-1203' ? ['wave_plan', 'content', 'wave_summary'] : ['thinking', '正文', '短期记忆'];
   const frame = (content: string) => 'data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n';
   const server = createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -327,14 +330,14 @@ async function runReadingTurn(page: Page, narrative: string, check: {
     pending.set(model, res);
     if (model === 'story') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      res.write(frame('<thinking>承接场景。</thinking><正文>' + narrative));
+      res.write(frame(`<${planning}>承接场景。</${planning}><${body}>` + narrative));
     }
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
     const address = server.address();
     if (!address || typeof address === 'string') throw Error('mock port missing');
-    await seed(page, { baseUrl: `http://127.0.0.1:${address.port}/v1` });
+    await seed(page, { baseUrl: `http://127.0.0.1:${address.port}/v1`, preset: check.preset });
     const navigations: string[] = [];
     page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations.push(frame.url()); });
     await openGameTools(page);
@@ -343,7 +346,9 @@ async function runReadingTurn(page: Page, narrative: string, check: {
     await expect(page.getByTestId('stream-narrative')).toContainText('到岸了');
     const story = pending.get('story')!;
     await check.stream(text => story.write(frame(text)));
-    story.end(frame('</正文><短期记忆>抵达码头。</短期记忆><变量规划>[]</变量规划>') + 'data: [DONE]\n\n');
+    story.write(frame(`</${body}><${summary}>抵达码头。</${summary}><变量规划>[]</变量规划>`));
+    if (check.preset) story.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] }) + '\n\n');
+    story.end('data: [DONE]\n\n');
     for (const stage of ['variables', 'world']) {
       await expect.poll(() => pending.has(stage)).toBe(true);
       await check.draft(stage);
@@ -434,10 +439,18 @@ async function characterPosition(page: Page, phrase: string, occurrence: number,
 const refrain = '天已经黑了，末班渡船还没有来。路灯一盏接一盏地亮起来，江面上只剩几只水鸟。' +
   '木门轻轻响了两声，隔着一层雨雾，我看见对岸的灯还亮着。等下一班船吧。';
 
-for (const kind of ['同段重复文字', '跨段相同台词'] as const) {
+const anchorCases: { kind: string; preset?: string; narrative: string }[] = [
+  { kind: '同段重复文字', narrative: '【旁白】' + refrain.repeat(24) },
+  { kind: '跨段相同台词', narrative: ('【旁白】雨还在下。\n【吴杰】  ' + refrain + '\n').repeat(24) },
+  { kind: '呼噜呼噜状态与番外', preset: 'huluhulu-120', narrative: '【旁白】' + refrain.repeat(22) +
+    '到岸了。<scene_status>渡口</scene_status><mini_theater>候船室</mini_theater>' + refrain.repeat(12) },
+  { kind: '浪潮心声', preset: 'peinture-1203', narrative: '【旁白】' + refrain.repeat(6) +
+    '<wave_mind>她想起了昨日的约定。</wave_mind>' + refrain.repeat(18) },
+  { kind: '回廊正则', preset: 'creation-corridor-086', narrative: '【旁白】' + ('极其安静的夜里，一丝风也没有。' + refrain).repeat(24) },
+];
+
+for (const { kind, preset, narrative } of anchorCases) {
   test(`阅读锚点保留${kind}的后一次出现，流式转草稿再转历史`, { tag: '@ui-webkit' }, async ({ page }) => {
-    const narrative = (kind === '同段重复文字' ? '【旁白】' + refrain.repeat(24)
-      : ('【旁白】雨还在下。\n【吴杰】  ' + refrain + '\n').repeat(24)) + '\n【吴杰】到岸了。';
     let occurrence = 15;
     let index: number;
     const align = async () => {
@@ -458,22 +471,41 @@ for (const kind of ['同段重复文字', '跨段相同台词'] as const) {
       await button(page, '退出沉浸阅读').click();
       await checkPosition();
     };
-    await runReadingTurn(page, narrative, {
+    const checkDisplay = async () => {
+      const reading = reader(page).locator('.story-reading');
+      if (preset === 'huluhulu-120') {
+        await expect(reading.locator('.hulu-scene-status')).toContainText('渡口');
+        await expect(reading.locator('.hulu-mini-theater')).toContainText('候船室');
+      } else if (preset === 'peinture-1203') {
+        await expect(reading.locator('.wave1203-appendix')).toContainText('昨日的约定');
+      } else if (preset === 'creation-corridor-086') {
+        await expect(reading).toContainText('安静的夜里，风也没有。');
+        await expect(reading).not.toContainText('极其');
+      }
+    };
+    await runReadingTurn(page, narrative + '\n【吴杰】到岸了。', {
+      preset,
       async stream() {
+        if (preset === 'peinture-1203') await expect(page.getByTestId('stream-narrative')).toContainText('昨日的约定');
+        if (preset === 'creation-corridor-086') await expect(page.getByTestId('stream-narrative')).toContainText('极其');
         await align();
         await expect(button(page, '跟随最新正文 ↓')).toBeVisible();
         await checkPosition();
       },
       async draft(stage) {
         if (stage === 'variables') {
+          if (preset) expect((await stored(page)).draft.storyWriting.id).toBe(preset);
+          await checkDisplay();
           await checkReflow(660, 390);
           // Move in the formatted draft so the history transition has its own anchor.
-          occurrence = 18;
+          occurrence = preset === 'huluhulu-120' ? 27 : 18;
           await align();
         }
         await checkPosition();
       },
       async history() {
+        if (preset) expect((await stored(page)).state.journal.at(-1).storyPresetId).toBe(preset);
+        await checkDisplay();
         await checkReflow(375, 740);
         await openSettings(page);
         await settingsCategory(page, '外观与提示音');

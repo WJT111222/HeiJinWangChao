@@ -2,7 +2,7 @@ import type { StoryWriting } from '../../src/domain/storyWriting';
 import type { Page } from '@playwright/test';
 import { expect } from './test';
 
-export async function seed(page: Page, options: { history?: string; draft?: string; writing?: StoryWriting; baseUrl?: string }) {
+export async function seed(page: Page, options: { history?: string; draft?: string; writing?: StoryWriting; baseUrl?: string; preset?: string }) {
   await page.goto('/');
   await page.evaluate(async options => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/domain/drafts.ts', '/src/tests/fixtures/turn.ts', '/src/ui/settings/model.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts'];
@@ -15,6 +15,10 @@ export async function seed(page: Page, options: { history?: string; draft?: stri
       config.routes.variables = { mode: 'independent', channelId: channel.id, modelId: 'variables' };
       config.routes.world = { mode: 'independent', channelId: channel.id, modelId: 'world' };
       saveAiConfig(localStorage, config); new CredentialVault(sessionStorage, localStorage).set(channel.id, 'mock-reading-key');
+    }
+    if (options.preset) {
+      const { savePresetSettings } = await import('/src/presets/settings.ts' as string);
+      savePresetSettings({ enabled: true, selected: options.preset, packages: {} });
     }
     const state = worldState(); state.protagonist.name = '吴杰';
     const repo = await SaveRepository.open();
