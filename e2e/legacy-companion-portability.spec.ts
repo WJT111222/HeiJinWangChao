@@ -15,8 +15,8 @@ for (const source of ['旧创角草稿', '旧单同伴开局包'] as const) {
       const { OpeningPackStore } = await import('/src/ui/creation/openingPacks.ts' as string);
       const form = legacySingleCompanionCreation();
       if (source === '旧创角草稿') {
-        // Step 6 in the issued V1 draft is the final confirmation step.
-        localStorage.setItem(creationKey, JSON.stringify({ ...form, version: 1, step: 6 }));
+        // The issued V1 draft numbered confirmation as step 5.
+        localStorage.setItem(creationKey, JSON.stringify({ ...form, version: 1, step: 5 }));
       } else {
         const pack = new OpeningPackStore(localStorage).save('旧单同伴开局包', form);
         if ('companions' in pack.settings) throw new Error('夹具必须使用旧版单同伴字段');

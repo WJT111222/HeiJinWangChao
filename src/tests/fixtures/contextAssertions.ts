@@ -14,7 +14,7 @@ export function expectWorldWithNpcProjection(context: Record<string, unknown>, s
   expect(context.SAVE_STATE).not.toHaveProperty('phone');
   void phone; void journal; void appliedCommands; void dormantNpcProfiles;
   const {npc: projected,memories: projectedMemories,...other}=record(context.SAVE_STATE);
-  expect(other).toEqual({...expected,revision:baseRevision});
+  expect(other).toEqual({...expected,schemaVersion:15,revision:baseRevision});
   const {npcSummaries,...layers}=memories,{npcSummaries:shownSummaries,...shownLayers}=record(projectedMemories);
   expect(shownLayers).toEqual(layers);expect(shownSummaries).toEqual(npcSummaries);
   expect(Object.keys(record(projected))).toEqual(Object.keys(npc));
