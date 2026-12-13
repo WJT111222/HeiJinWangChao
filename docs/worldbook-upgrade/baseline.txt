@@ -1,0 +1,48 @@
+Base a20c89adc21e50d94f0a6deb59613b32d154bce4 + test-only commit f1a17cfb72c0b112931aa32ca1b35a229ea37c10
+npx vitest run src/tests/worldbook-upgrade.test.ts
+AssertionError: expected { ok: true, enabled: true } to match object { ok: false, code: 'slots_full' }
+AssertionError: expected 32000 to be 128000 // Object.is equality
+AssertionError: expected 2 to be greater than or equal to 6
+AssertionError: expected 4 to be 6 // Object.is equality
+AssertionError: entities WB_MAIN_KEY_219: expected +0 to be 1 // Object.is equality
+AssertionError: entities WB_HIT_471: expected +0 to be 1 // Object.is equality
+AssertionError: variables WB_MAIN_KEY_219: expected +0 to be 1 // Object.is equality
+AssertionError: variables WB_HIT_471: expected +0 to be 1 // Object.is equality
+AssertionError: world WB_MAIN_KEY_219: expected +0 to be 1 // Object.is equality
+AssertionError: world WB_HIT_471: expected +0 to be 1 // Object.is equality
+AssertionError: city WB_BASE_830: expected +0 to be 1 // Object.is equality
+AssertionError: city WB_MAIN_KEY_219: expected +0 to be 1 // Object.is equality
+AssertionError: city WB_HIT_471: expected +0 to be 1 // Object.is equality
+AssertionError: appearance WB_BASE_830: expected +0 to be 1 // Object.is equality
+AssertionError: appearance WB_MAIN_KEY_219: expected +0 to be 1 // Object.is equality
+AssertionError: appearance WB_HIT_471: expected +0 to be 1 // Object.is equality
+AssertionError: personality WB_BASE_830: expected +0 to be 1 // Object.is equality
+AssertionError: personality WB_MAIN_KEY_219: expected +0 to be 1 // Object.is equality
+AssertionError: personality WB_HIT_471: expected +0 to be 1 // Object.is equality
+AssertionError: profession WB_BASE_830: expected +0 to be 1 // Object.is equality
+AssertionError: profession WB_MAIN_KEY_219: expected +0 to be 1 // Object.is equality
+AssertionError: profession WB_HIT_471: expected +0 to be 1 // Object.is equality
+AssertionError: background WB_BASE_830: expected +0 to be 1 // Object.is equality
+AssertionError: background WB_MAIN_KEY_219: expected +0 to be 1 // Object.is equality
+AssertionError: background WB_HIT_471: expected +0 to be 1 // Object.is equality
+AssertionError: companion WB_BASE_830: expected +0 to be 1 // Object.is equality
+AssertionError: companion WB_MAIN_KEY_219: expected +0 to be 1 // Object.is equality
+AssertionError: companion WB_HIT_471: expected +0 to be 1 // Object.is equality
+AssertionError: system WB_BASE_830: expected +0 to be 1 // Object.is equality
+AssertionError: system WB_MAIN_KEY_219: expected +0 to be 1 // Object.is equality
+AssertionError: system WB_HIT_471: expected +0 to be 1 // Object.is equality
+AssertionError: worldview WB_MAIN_KEY_219: expected +0 to be 1 // Object.is equality
+AssertionError: worldview WB_HIT_471: expected +0 to be 1 // Object.is equality
+      Tests  3 failed (3)
+
+Base a20c89adc21e50d94f0a6deb59613b32d154bce4
+CHROMIUM_PATH=/usr/bin/chromium npx playwright test e2e/settings-worldbook-variables.spec.ts
+  1) [desktop] › e2e/settings-worldbook-variables.spec.ts:14:1 › 世界书与变量设置保护未保存修改，保存后同时进入下一次正文请求
+    Expected: 9
+    Received: 12
+    >  99 |   await expect(domains.getByRole('button')).toHaveCount(9);
+  2) [mobile] › e2e/settings-worldbook-variables.spec.ts:14:1 › 世界书与变量设置保护未保存修改，保存后同时进入下一次正文请求
+    Expected: 9
+    Received: 12
+    >  99 |   await expect(domains.getByRole('button')).toHaveCount(9);
+  2 failed

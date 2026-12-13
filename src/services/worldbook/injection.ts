@@ -195,6 +195,7 @@ export async function prepareWorldbookRequest(input: RequestInput) {
     const seen = new Set<string>();
     const rows = details?.decisions ?? [];
     const overflow = rows.some((d) => d.reason === 'hard_budget_exceeded' || d.reason === 'budget_exceeded');
+    if (result.missing) report.notes.push(`有 ${result.missing} 本启用的书缺少书目或版本摘要，已跳过。请检查本地书库。`);
     if (result.incomplete) report.notes.push('世界书达到扫描工作量上限，本次使用已找到的资料。');
     if (overflow) report.notes.push('世界书预算不足，部分命中条目未注入。');
     if (details?.unsupportedKeys.length) report.notes.push('部分正则不在安全支持范围内，已跳过。');

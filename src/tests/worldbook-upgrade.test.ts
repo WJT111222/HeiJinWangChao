@@ -15,7 +15,7 @@ import { LibraryReader } from '../services/worldbook/libraryReader';
 import { recentInjections } from '../services/worldbook/injection';
 import { buildStagePreviews } from '../prompts/preview';
 import { WORLDBOOK_LIBRARY_DB, WorldbookLibrary } from '../services/storage/worldbookLibrary';
-import { storyTriggerInput } from '../services/worldbook/storyWorldbook';
+import { prepareStoryWorldbook, storyTriggerInput } from '../services/worldbook/storyWorldbook';
 import { completeCreation, type CreationCompletionInput } from '../services/ai/creationCompletion';
 import { runStageRequest } from '../services/ai/runtime';
 import { AiClient } from '../services/ai/client';
@@ -58,6 +58,21 @@ it('默认双官方占满时，直接启用第三本失败且保留书籍', asyn
     expect(await lib.setEnabled(id, true)).toMatchObject({ ok: false, code: 'slots_full' });
     expect(await lib.shelf()).toMatchObject({ books: [{ enabled: false }] });
   } finally {
+    lib.close();
+  }
+});
+it('启用的书缺少摘要时返回诊断，不误报为没有启用任何书', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  const lib = await library();
+  const db = await request(indexedDB.open(WORLDBOOK_LIBRARY_DB));
+  try {
+    const id = await book(lib, false);
+    await lib.setEnabled(id, true);
+    await transaction(db, ['summaries'], 'readwrite', (tx) => request(tx.objectStore('summaries').clear()));
+    const scan = storyTriggerInput(talentPromptInput('story', 'regular'), 'normal');
+    expect(await prepareStoryWorldbook(scan)).toMatchObject({ status: 'skipped', reason: 'missing_version' });
+  } finally {
+    db.close();
     lib.close();
   }
 });
@@ -213,6 +228,33 @@ it('本地 HTTP 服务逐项核对四阶段和开局设定的最终请求，尾�
     if (!preview.ok) throw Error(preview.reason);
     expect(preview.injection?.budget).toEqual(recentInjections().find((r) => r.channel === 'story')?.budget);
     expect(JSON.parse(sent[0]).messages).toEqual(preview.prompt.messages);
+    // Exactly seven tokens remain after reserving this request's real input, output and wrappers.
+    const budget = preview.injection!.budget;
+    const contextTokens = budget.input + budget.output + budget.overhead + 7;
+    await lib.savePreferences({ ...defaultWorldbookPreferences, contextTokens });
+    const before = sent.length;
+    await expect(runStageRequest(input, config, vault, { stream: false }, client)).rejects.toThrow();
+    expect(sent).toHaveLength(before + 1);
+    expect(sent.at(-1)).toContain('WB_BASE_830');
+    expect(sent.at(-1)).toContain('WB_MAIN_KEY_219');
+    expect(sent.at(-1)).not.toMatch(/WB_(HIT|OVER)_/);
+    expect(recentInjections()[0].budget).toMatchObject({ remaining: 7, limit: 7, hard: 7 });
+
+    const long = { ...talentPromptInput('story', 'regular', undefined, 8), worldview: view };
+    long.settings.memory.immediateWindowSize = 1;
+    long.draft!.userInput = long.userInput = '向前走';
+    long.state.journal.forEach((row, i) => {
+      row.story.narrative = i === 3 ? '物流' : '向前走';
+    });
+    for (const scanDepth of [2, 6]) {
+      await lib.savePreferences({ ...defaultWorldbookPreferences, scanDepth });
+      const index = sent.length;
+      await expect(runStageRequest(long, config, vault, { stream: false }, client)).rejects.toThrow();
+      expect(sent).toHaveLength(index + 1);
+      expect(sent[index].includes('WB_HIT_471')).toBe(scanDepth === 6);
+      expect(recentInjections()[0].scanned).toBe(scanDepth);
+    }
+
     const n = sent.length;
     await lib.savePreferences({ ...defaultWorldbookPreferences, contextTokens: 1000 });
     await expect(runStageRequest(input, config, vault, { stream: false }, client)).rejects.toMatchObject({

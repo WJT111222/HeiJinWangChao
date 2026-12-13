@@ -82,6 +82,7 @@ export type StoryWorldbookOutcome =
     plan: InjectionPlan;
     activated: ActivatedEntry[];
     books: EnabledBook[];
+    missing?: number;
     budget: TriggerResult['budget'];
     /** 扫描是否因工作量上限提前结束（结果不完整，但可以照常使用）。 */
     incomplete: boolean;
@@ -190,11 +191,13 @@ export async function prepareStoryWorldbook(
     // 第一次使用时这里会建立空书库（之后 enabledBooks 为空 → off）；打不开说明确实出错，要告诉玩家。
     if (!opened.ok) return skipped(opened.code);
     let books: EnabledBook[];
+    let missing = 0;
     try {
       const second = await guard.race(opened.library.enabledBooks(true));
       if (typeof second === 'string') return skipped(second);
       if (!second.value.ok) return skipped(second.value.code);
       books = second.value.books;
+      missing = second.value.missing ?? 0;
       if (input.mainBooks) {
         const mainIds = new Set(input.mainBooks.map(book => book.bookId));
         const frozen = input.mainBooks.map(({bookId,versionId,contentHash,title}) => {
@@ -204,7 +207,7 @@ export async function prepareStoryWorldbook(
         books = [...books.filter(({ref}) => !ref.keywordsOnly && !mainIds.has(ref.bookId)), ...frozen];
       }
     } finally { opened.library.close(); }
-    if (books.length === 0) return { status: 'off' };
+    if (books.length === 0) return missing ? skipped('missing_version') : { status: 'off' };
     // Legacy summaries lack the maximum. Keep the full bounded input for those
     // releases so an explicit ST depth is never silently reduced.
     const scanDepth = books.reduce((depth,b) => Math.max(depth, b.maxScanDepth ?? input.messages.length),
@@ -220,7 +223,9 @@ export async function prepareStoryWorldbook(
       seed: input.seed,
       settings: input.settings,
     }, { signal: run.signal, deadline });
-    return fromOutcome(outcome, books);
+    const result = fromOutcome(outcome, books);
+    if (result.status === 'ok' && missing) result.missing = missing;
+    return result;
   } catch {
     return skipped('internal');
   } finally {

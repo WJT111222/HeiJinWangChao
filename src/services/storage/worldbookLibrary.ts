@@ -742,9 +742,9 @@ export class WorldbookLibrary {
 
   /**
    * 生成时使用：启用的书各自最近版本的引用（书 ID、版本 ID、内容哈希），按启用时间先后、相同时按书 ID。
-   * 书目或摘要缺失的启用记录（不应出现）跳过，不报错。
+   * 缺失书目或摘要时跳过该书，返回数量供本地诊断。
    */
-  async enabledBooks(withDepth = false): Promise<{ ok: true; books: EnabledBook[] } | LibraryFailure> {
+  async enabledBooks(withDepth = false): Promise<{ ok: true; books: EnabledBook[]; missing?: number } | LibraryFailure> {
     try {
       return await transaction(this.database, [BOOKS, SUMMARIES, ENABLED], 'readonly', async (tx) => {
         const records = (await request(tx.objectStore(ENABLED).getAll())) as EnabledRecord[];
@@ -759,7 +759,8 @@ export class WorldbookLibrary {
           const summary = readSummary(rawSummary);
           books.push({ ...(withDepth ? {maxScanDepth:summary.maxScanDepth} : {}), ref: { bookId: book.bookId, versionId: book.latestVersionId, contentHash: summary.contentHash, ...(record.main ? { keywordsOnly: true } : {}) }, title: book.title });
         }
-        return { ok: true as const, books };
+        const missing = records.length - books.length;
+        return { ok: true as const, books, ...(missing ? {missing} : {}) };
       });
     } catch (error) { return failureOf(error); }
   }
