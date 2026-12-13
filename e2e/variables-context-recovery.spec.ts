@@ -67,12 +67,16 @@ test('旧存档的 Variables 上下文失败安全上报，刷新后恢复同一
       const state = variableContextMemoryState();
       const database: IDBDatabase = await request(indexedDB.open('heijinwangchao'));
       try {
-        await transaction(database, ['saves'], 'readwrite', (tx: IDBTransaction) =>
-          request(tx.objectStore('saves').put({ ...state, schemaVersion: 15 })));
+        const put = (value: unknown) => transaction(database, ['saves'], 'readwrite', (tx: IDBTransaction) =>
+          request(tx.objectStore('saves').put(value)));
+        await put(state);
+        const initial = createTurnDraft(state.saveId, state.revision, 'next-turn', 'regular', '继续散步。', true, false, false);
+        await repository.saveDraft(initial, null);
+        const story = await saveFixtureStory(repository, rerollStory(initial, contextStory), initial.draftRevision);
+        // The existing draft write migrates its save. Seed the historical format last.
+        await put({ ...await repository.load(state.saveId), schemaVersion: 15 });
+        return story.story;
       } finally { database.close(); }
-      const initial = createTurnDraft(state.saveId, state.revision, 'next-turn', 'regular', '继续散步。', true, false, false);
-      await repository.saveDraft(initial, null);
-      return (await saveFixtureStory(repository, rerollStory(initial, contextStory), initial.draftRevision)).story;
     } finally { repository.close(); }
   }, key);
 
@@ -102,7 +106,8 @@ test('旧存档的 Variables 上下文失败安全上报，刷新后恢复同一
   await expect(log).toContainText('serialization · composer.dynamic_json · TypeError');
   expect(posts).toBe(0);
   const failed = await snapshot(page);
-  expect(failed.raw).toEqual(before.raw);
+  const migrated = before.raw.map((row: { value: Record<string, unknown> }) => ({ ...row, value: { ...row.value, schemaVersion: 16 } }));
+  expect(failed.raw).toEqual(migrated);
   expect(failed.draft).toMatchObject({ story, stageStatus: { variables: 'failed' } });
   expect(failed.draft.variables).toBeUndefined();
 
@@ -129,7 +134,7 @@ test('旧存档的 Variables 上下文失败安全上报，刷新后恢复同一
   await closeWorkflowSheet(page);
   const recovered = await snapshot(page);
   expect(recovered.draft).toMatchObject({ story, stageStatus: { variables: 'ready' } });
-  expect(recovered.raw).toEqual(before.raw);
+  expect(recovered.raw).toEqual(migrated);
   expect(posts).toBe(1);
   expect(await page.evaluate(() => [typeof AbortSignal.any, typeof AbortSignal.timeout])).toEqual(['function', 'function']);
 });
