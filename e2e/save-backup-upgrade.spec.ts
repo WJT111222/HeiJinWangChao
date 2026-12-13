@@ -94,24 +94,18 @@ test('真实双标签：数据库 V14 的缓存连接和重开均无法覆盖 V1
   const name = 'browser-companion-version-boundary';
   await bare(page, 'companion-v14');
   const stale = await page.evaluate(async name => {
-    const [{ installHistoricalDatabase, storageHistory }, { buildCreationState }, { legacySingleCompanionCreation },
-      { defaultSettings }, { request, transaction }] = await Promise.all([
-      '/src/tests/fixtures/storageHistory.ts', '/src/ui/creation/model.ts', '/src/tests/fixtures/initialCompanions.ts',
-      '/src/ui/settings/model.ts', '/src/services/storage/idb.ts',
+    const [{ installHistoricalDatabase, storageHistory }, { request }] = await Promise.all([
+      '/src/tests/fixtures/storageHistory.ts', '/src/services/storage/idb.ts',
     ].map(path => import(path)));
-    const captured = storageHistory.find((fixture: { kind: string; version: number }) => fixture.kind === 'saves' && fixture.version === 13);
-    await installHistoricalDatabase({ ...captured, name, stores: captured.stores.map((store: object) => ({ ...store, rows: [] })) });
-    const op = indexedDB.open(name, 14);
-    op.onupgradeneeded = () => { op.result.createObjectStore('workflowInspection'); };
-    const db: IDBDatabase = await request(op);
+    const captured = storageHistory.find((fixture: { kind: string; version: number }) => fixture.kind === 'saves' && fixture.version === 14);
+    await installHistoricalDatabase({ ...captured, name });
+    const db: IDBDatabase = await request(indexedDB.open(name, 14));
     db.onversionchange = () => { db.close(); };
     Reflect.set(window, 'companionOldConnection', db);
-    const state = buildCreationState(legacySingleCompanionCreation(), defaultSettings());
-    delete state.initialCompanionProfiles;
-    state.schemaVersion = 15;
-    await transaction(db, ['saves'], 'readwrite', (tx: IDBTransaction) => request(tx.objectStore('saves').put(state)));
-    return state;
+    return request(db.transaction('saves').objectStore('saves').get('save-a'));
   }, name);
+  expect(stale.schemaVersion).toBe(15);
+  expect(stale).not.toHaveProperty('initialCompanionProfiles');
   const current = await context.newPage();
   await bare(current, 'companion-v16');
   const imported = await current.evaluate(async name => {
