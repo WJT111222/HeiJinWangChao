@@ -417,3 +417,22 @@ it('转义后突破硬限的补充条目即使忽略软预算也不应进入请�
   expect(result.activated).toEqual([]);
   expect(result.decisions[0].reason).toBe('hard_budget_exceeded');
 });
+
+it.each([100, 20])('普通书内容长度 %i 超限或先占预算时，次轮主书关键词仍优先', (size) => {
+  const entry = (id: string, key: string, content: string) => ({ ...blankEntry(id), keys: [key], content });
+  const result = runWorldbookTrigger({
+    books: [
+      { bookId: 'ordinary', versionId: 'v', entries: [entry('other', '月港', '乙'.repeat(size))] },
+      { bookId: 'main', versionId: 'v', main: true, entries: [
+        entry('A', '月港', '航灯' + '甲'.repeat(18)), entry('B', '航灯', '丙'.repeat(20)),
+      ] },
+    ],
+    messages: ['月港'], trigger: 'normal', timedState: EMPTY_TIMED_STATE, messageCount: 1,
+    seed: 'recursive', contextTokens: 128000, storyRemainingTokens: 80, settings: { recursive: true },
+  });
+  expect(result.activated.map((a) => [a.entryId, a.loop])).toEqual([['A', 1], ['B', 2]]);
+  expect(result.budget).toMatchObject({ used: 62, hard: 80, overflowed: true });
+  expect(result.decisions.find(d => d.entryId === 'other')).toMatchObject({
+    status: 'not_activated', reason: 'hard_budget_exceeded',
+  });
+});
