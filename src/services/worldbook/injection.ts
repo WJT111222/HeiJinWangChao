@@ -8,7 +8,7 @@ import { promptManifest } from '../../prompts/manifest';
 import { readEffectivePrompt } from '../../prompts/loader';
 import type { AiMessage } from '../ai/protocols';
 import { insertPlayerWorldbook, type PlayerWorldbook } from '../../prompts/playerWorldbook';
-import { capacity, fitSerialized, requireCapacity, wireLimit } from './capacity';
+import { capacity, fitSerialized } from './capacity';
 import { withWorldbookLibrary } from './mainWorldview';
 import { prepareStoryWorldbook, type StoryWorldbookInput } from './storyWorldbook';
 
@@ -152,27 +152,18 @@ export async function prepareWorldbookRequest(input: RequestInput) {
     rows: [],
     total: 0,
   };
-  const check = (remaining: number) => {
-    if (remaining < 0) {
-      const stop = '必要上下文与输出预留超过容量，本次未发送';
-      if (!preview) publish({ ...report, stop });
-      requireCapacity(remaining);
-    }
+  const playerWorldbook: PlayerWorldbook = {
+    foundation,
+    history: input.history,
+    ...(preview ? {} : { onWire: body => publish({ ...report, wireTokens: conservativeTokens(body) }) }),
   };
-  const playerWorldbook: PlayerWorldbook = { foundation, history: input.history };
-  const limit = wireLimit(budget, messages.length);
-  if (preview && budget.input > limit) {
-    report.stop = '容量不足';
-    report.notes.push('必要输入与输出预留超过容量，正式请求将停止发送。这里仅预览必要输入，未追加触发条目。');
-    return { playerWorldbook, verifyWire, report };
-  }
   const result = await prepareStoryWorldbook(
     {
       ...scan,
       mainBooks: view.books,
       settings: triggerSettings(prefs),
       contextTokens: prefs.contextTokens,
-      storyRemainingTokens: Math.max(0, budget.remaining),
+      storyRemainingTokens: budget.remaining,
     },
     { signal }
   ).catch(() => ({ status: 'skipped' as const, message: '世界书触发扫描失败，本次未插入补充条目。' }));
@@ -235,7 +226,6 @@ export async function prepareWorldbookRequest(input: RequestInput) {
       });
     }
     if (selected.length) {
-      const soft = Math.floor((prefs.contextTokens * prefs.budgetPercent) / 100);
       const hasExempt = selected.some(a => a.ignoreBudget);
       const planAt = (n: number, skipExempt = false) => {
         const retained = eligible.filter(a => (rank.get(a.key) ?? Infinity) < n && !(skipExempt && a.ignoreBudget));
@@ -245,7 +235,7 @@ export async function prepareWorldbookRequest(input: RequestInput) {
       if (input.creation && selected.length < eligible.length) playerWorldbook.plan = planAt(selected.length);
       let count = selected.length;
       playerWorldbook.fit = render => {
-        const fitted = fitSerialized(count, (n, skip) => render(planAt(n, skip)), limit, prefs.budgetCap, soft, hasExempt);
+        const fitted = fitSerialized(count, (n, skip) => render(planAt(n, skip)), budget, messages.length, hasExempt);
         report.optionalTokens = fitted.optionalTokens;
         report.included = fitted.count;
         report.used = selected.slice(0, fitted.count).reduce((sum, a) => sum + a.tokens, 0);
@@ -253,7 +243,7 @@ export async function prepareWorldbookRequest(input: RequestInput) {
           count = fitted.count;
           playerWorldbook.plan = planAt(count);
           report.stop = '封装后预算不足';
-          report.notes.push(`按实际请求预算保留 ${count} 条补充资料，优先保留主书关键词。`);
+          report.notes.push(`按封装后的世界书预算保留 ${count} 条补充资料，优先保留主书关键词。`);
           report.rows.forEach((row, i) => {
             if (row.included && rank.get(rowKeys[i])! >= count) {
               row.included = false;
@@ -277,10 +267,5 @@ export async function prepareWorldbookRequest(input: RequestInput) {
     report.sources.push(...result.omitted.map(b => b.title + ' · ' + b.ref.versionId + ' · 数量上限未扫描'));
     report.notes.push(`优先保留本回合冻结的主世界书，因扫描数量上限，${result.omitted.length} 本普通世界书未参与扫描。`);
   }
-  function verifyWire(body: string) {
-    const wireTokens = conservativeTokens(body);
-    check(limit - wireTokens);
-    if (!preview) publish({ ...report, wireTokens });
-  }
-  return { playerWorldbook, verifyWire, report };
+  return { playerWorldbook, report };
 }

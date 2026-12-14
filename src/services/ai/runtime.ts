@@ -222,7 +222,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   const nativeDeliveryReference = presetSelection === nativeDeliveryId ? nativeReferenceRecords(messages) : undefined;
   const outbound = scripted ? await promptReady(messages, false) : messages;
   if (options.signal?.aborted) throw new AiError('cancelled');
-  const { playerWorldbook, verifyWire, report } = await prepareWorldbookRequest({
+  const { playerWorldbook, report } = await prepareWorldbookRequest({
     channel: captured.stage, view: captured.worldview!, scan: storyTriggerInput(captured, type),
     messages: outbound, foundation: prompt.foundation, history: prompt.presetHistory,
     output: snapshot.channel.parameters.maxOutputTokens, signal: options.signal,
@@ -246,7 +246,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     tavernType: scripted ? type : undefined,
     retryableTavernHost: presetSelection === nativeDeliveryId || presetSelection?.definition.id === 'peinture-1118',
     streamTimeouts: captured.stage === 'story' ? storyStreamLimits(captured.settings.runtime) : undefined,
-    playerWorldbook, verifyWire,
+    playerWorldbook,
     presetSampling: prompt.preset?.sampling,
     nativeDeliveryReference,
     storyDeliveryTool: writingId === corridor.id ? corridorTool : writingId && isPeinture(writingId) ? nativeOutputTool : undefined,

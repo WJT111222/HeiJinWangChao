@@ -120,12 +120,12 @@ export async function completeCreation(
   // The extra context is for keyword matching only. Keep it out of the request payload.
   const { worldbookContext, ...requestOptions } = options;
   const textToScan = settingText([input,worldbookContext]);
-  const { playerWorldbook, verifyWire } = await prepareWorldbookRequest({
+  const { playerWorldbook } = await prepareWorldbookRequest({
     channel:'creation.' + kind, view, messages, creation:true, signal:options.signal,
     output:snapshot.channel.parameters.maxOutputTokens,
     scan:{messages:[textToScan],messageCount:1,seed:'creation:' + kind + ':' + textToScan.length},
   });
-  const response = await client.generate(snapshot, messages, { ...requestOptions, stream: false, recordInspection: false, playerWorldbook, verifyWire });
+  const response = await client.generate(snapshot, messages, { ...requestOptions, stream: false, recordInspection: false, playerWorldbook });
   const text = response.text.trim();
   if (!text || containsCredential(text)) throw new AiError('invalid_output');
   let jsonRepaired: true | undefined;

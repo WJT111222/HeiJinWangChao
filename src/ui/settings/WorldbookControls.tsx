@@ -3,7 +3,7 @@ import { defaultWorldbookPreferences, type WorldbookPreferences } from '../../do
 import { recentInjections, watchInjections, type InjectionReport } from '../../services/worldbook/injection';
 
 const fields = [
-  ['contextTokens', '模型上下文容量', 1],
+  ['contextTokens', '世界书预算参考（Token）', 1],
   ['budgetPercent', '普通预算比例（%）', 0, 100],
   ['budgetCap', '普通预算上限', 0],
   ['scanDepth', '关键词扫描深度', 1, 1000],
@@ -42,8 +42,8 @@ export function WorldbookControls({
     <details className="wb-controls">
       <summary>世界书设置 · 扫描与预算{edit && '（未保存）'}</summary>
       <p className="field-hint">
-        容量是玩家配置的估算值，默认 128,000
-        Token。请按渠道实际窗口填写。必要提示、主书常驻、输出与安全余量优先，剩余空间才分配给触发条目。
+        默认参考值为 128,000 Token，只影响世界书补充条目的注入预算。必要输入、主书常驻、输出预留和封装开销会用于估算可追加的资料量。
+        预算用尽时仍会发送完整的必要内容。模型实际能接收的上下文长度由服务商决定。
       </p>
       <form
         onSubmit={async (e) => {
@@ -133,11 +133,11 @@ export function InjectionDetails({ report: r, offline = false }: { report: Injec
         ))}
       </ol>
       <p>
-        配置容量 {b.contextTokens} · 主书常驻约 {r.foundationTokens} · 其他输入约{' '}
+        预算参考 {b.contextTokens} · 主书常驻约 {r.foundationTokens} · 其他输入约{' '}
         {Math.max(0, b.input - r.foundationTokens)} · 输出预留 {b.output} · 协议及余量 {b.overhead}
       </p>
       <p>
-        普通预算 {b.limit} · 硬上限 {b.hard} · 已分配 {r.used}
+        普通预算 {b.limit} · 可选资料上限 {b.hard} · 已分配 {r.used}
         {r.included !== undefined && ' · 注入 ' + r.included + ' 条'}
         {r.optionalTokens !== undefined && ' · 补充资料含封装约 ' + r.optionalTokens}
         {r.wireTokens !== undefined && ' · 最终请求约 ' + r.wireTokens} Token

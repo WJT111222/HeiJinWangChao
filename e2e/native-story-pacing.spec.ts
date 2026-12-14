@@ -43,6 +43,14 @@ for (const { mode, preset, digest } of cases) {
       await page.evaluate(async selected => {
         const { savePresetSettings } = await import('/src/presets/settings.ts' as string);
         savePresetSettings({ enabled: true, selected, packages: {} });
+        const { WorldbookLibrary } = await import('/src/services/storage/worldbookLibrary.ts' as string);
+        const opened = await WorldbookLibrary.open();
+        if (!opened.ok) throw Error(opened.code);
+        try {
+          const prefs = await opened.library.preferences();
+          if (!(await opened.library.savePreferences({ ...prefs, contextTokens: 1000 })).ok)
+            throw Error('无法设置世界书预算参考');
+        } finally { opened.library.close(); }
       }, preset);
       await page.reload();
       const error = await page.evaluate(async ({ port, mode }) => {
