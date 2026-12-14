@@ -13,6 +13,11 @@ type Props = {
   initialOpen?: boolean;
 };
 
+const talentLabels: Record<string, string> = {
+  id: '天赋标识', name: '天赋名称', coreDomain: '核心领域', mechanismName: '专属机制名称',
+  introduction: '能力介绍', mechanism: '专属机制', longTermImpact: '长期影响', boundary: '能力边界',
+};
+
 export function VariableTree({
   path,
   basis,
@@ -27,7 +32,8 @@ export function VariableTree({
   const id = pointer(path);
   const key = path.at(-1)!;
   const editable = editableVariablePath(path, basis);
-  const title = labels[key] ?? key;
+  const title = (path[0] === 'protagonist' && path[1] === 'customTalent' && path.length === 3
+    ? talentLabels[key] : labels[key]) ?? key;
   const kind = typeName(value);
   const optionalAddress = path[0] === 'npc' && path.length === 3 && key === 'addressing';
   if ((value !== null && typeof value === 'object') || optionalAddress) {

@@ -3041,6 +3041,28 @@
       "placeholders": []
     },
     {
+      "id": "creation.talent",
+      "path": "creation/talent.md",
+      "title": "创角自定义天赋补全",
+      "kind": "prompt",
+      "applicableStages": [],
+      "modes": [],
+      "toggle": null,
+      "domain": null,
+      "characters": 573,
+      "version": "1",
+      "messageRole": "system",
+      "activation": "creation-action",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 565,
+      "orderGroup": "creation",
+      "reorderable": false,
+      "category": "creation",
+      "contentSha256": "09b1ff22cb41633186c3e492e9ba8e41ad459b8bfa72ede50417e14443c2cf1c",
+      "placeholders": []
+    },
+    {
       "id": "system_flow.clown",
       "path": "system_flow/clown.md",
       "title": "小丑系统 · 关注度与围观",

@@ -126,6 +126,7 @@ interface RequestInput {
   scan: Pick<StoryWorldbookInput, 'messages' | 'trigger' | 'messageCount' | 'seed'>;
   messages: readonly AiMessage[];
   foundation?: AiMessage;
+  talent?: AiMessage;
   history?: readonly AiMessage[];
   output?: number;
   signal?: AbortSignal;
@@ -134,9 +135,10 @@ interface RequestInput {
 }
 
 export async function prepareWorldbookRequest(input: RequestInput) {
-  const { view, foundation, scan, messages, output, signal, preview } = input;
+  const { view, foundation, talent, scan, messages, output, signal, preview } = input;
   const prefs = await withWorldbookLibrary((lib) => lib.preferences());
-  const budget = capacity(prefs, foundation ? [...messages, foundation] : messages, output);
+  const required = talent ? [...messages, talent] : messages;
+  const budget = capacity(prefs, foundation ? [...required, foundation] : required, output);
   const texts = await officialTexts(view);
   const report: InjectionReport = {
     channel: input.channel,
@@ -166,8 +168,8 @@ export async function prepareWorldbookRequest(input: RequestInput) {
       requireCapacity(remaining);
     }
   };
-  const playerWorldbook: PlayerWorldbook = { foundation, history: input.history };
-  const limit = wireLimit(budget, messages.length);
+  const playerWorldbook: PlayerWorldbook = { foundation, ...(talent && { talent }), history: input.history };
+  const limit = wireLimit(budget, required.length);
   if (preview && budget.input > limit) {
     report.stop = '容量不足';
     report.notes.push('必要输入与输出预留超过容量，正式请求将停止发送。这里仅预览必要输入，未追加触发条目。');

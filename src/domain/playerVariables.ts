@@ -108,6 +108,9 @@ const identityPath = (path: Path, name = pointer(path)) =>
 export function editableVariablePath(path: Path, state?: GameState): boolean {
   const [root, key, field] = path;
   if (!root || !Object.hasOwn(GameStateFieldsSchema.shape, root) || protectedRoots.has(root)) return false;
+  // 已选天赋永久只读。旧档无天赋时保留原有的手动补录官方 ID 流程。
+  if (root === 'protagonist' && (key === 'customTalent' ||
+    (key === 'talentId' && (state?.protagonist.talentId || state?.protagonist.customTalent)))) return false;
   if (root === 'npc' && key && state && key === systemDollId(state)
     && ['locationId', 'onScene', 'protagonistOnly'].includes(field)) return false;
   const name = pointer(path);

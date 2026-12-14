@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import type { CustomTalentFields } from '../../domain/protagonist/customTalent';
 import { completeCreation } from '../../services/ai/creationCompletion';
 import type { CreationCompletionInput } from '../../services/ai/creationCompletion';
 import { readAiConfig } from '../../services/ai/configuration';
@@ -8,7 +9,7 @@ import { creationCompanions, creationCityName, creationCustomCity, creationStep,
 import { cityIntroTooLong, openingCityIntroLimit } from '../../domain/openingCity';
 import type { CompanionDraft, Creation } from './model';
 
-export type CompletionField = CreationCompletionInput['kind'];
+export type CompletionField = Exclude<CreationCompletionInput['kind'], 'talent'>;
 type CompletionKey = CompletionField | `companion:${string}`;
 type Attempt = { controller: AbortController; basis: string; field: CompletionField; companionId?: string };
 type Status = { pending: true } | { error: string };
@@ -186,7 +187,8 @@ export function useCreationCompletion(
         if (cityIntroTooLong(result.text)) { status = { error: `生成的介绍超过 ${openingCityIntroLimit} 字，请重试或手动精简。` }; return; }
         changeForm({ ...current, cityIntro: result.text });
       }
-      else changeForm({ ...current, person: { ...current.person, [result.kind]: result.text } });
+      else if (result.kind === 'appearance' || result.kind === 'personality')
+        changeForm({ ...current, person: { ...current.person, [result.kind]: result.text } });
     } catch (error) {
       if (isCurrent()) status = { error: failureMessage(error) };
     } finally {
@@ -196,4 +198,85 @@ export function useCreationCompletion(
   }
 
   return { changeForm, generate, statuses, cancelPending: () => invalidate(latest.current, true) };
+}
+
+export const talentIdeaLimit = 1500;
+
+export function talentCompletionInput(
+  form: Creation, fields: CustomTalentFields, idea: string, regenerate = false,
+): Extract<CreationCompletionInput, { kind: 'talent' }> {
+  const { name, age, gender } = form.person;
+  // 编辑已有天赋时也只传七个可写字段，排除库 ID、版本及其他编辑状态。
+  const { coreDomain, mechanismName, introduction, mechanism, longTermImpact, boundary } = fields;
+  return {
+    kind: 'talent',
+    action: regenerate ? 'regenerate' : 'fill',
+    draft: { name: fields.name, coreDomain, mechanismName, introduction, mechanism, longTermImpact, boundary },
+    idea,
+    person: { name: known(name), age: known(age), gender: known(gender) },
+    city: form.cityConfirmed ? known(creationCityName(form)) : undetermined,
+    profession: known(professionName(form)),
+    background: known(form.background),
+    era: form.openingTimePending ? known(form.openingPreference) : form.worldClock,
+    worldview: form.playMode === 'adventure' ? known(form.cityWorldview) : undetermined,
+  };
+}
+
+type TalentEditor = {
+  form: Creation;
+  fields: CustomTalentFields;
+  idea: string;
+  editorKey: string;
+  onApply: (fields: CustomTalentFields) => void;
+  busy?: boolean;
+  timeoutSeconds?: number;
+};
+type TalentFeedback = { basis: string; status: 'pending' | 'success' | 'error' | 'cancelled'; error?: string };
+
+/** 只更新打开的编辑器，补全本身不改创角表单、开局天赋或全局天赋库。 */
+export function useTalentCompletion({ form, fields, idea, editorKey, onApply, busy, timeoutSeconds }: TalentEditor) {
+  const active = useRef<AbortController | null>(null);
+  const [feedback, setFeedback] = useState<TalentFeedback>();
+  const input = talentCompletionInput(form, fields, idea);
+  const worldbookContext = [form.city === 'custom' && form.cityIntro, form.openingPreference]
+    .filter((text): text is string => !!text && text !== input.era);
+  const basisForDraft = (draft: CustomTalentFields) => JSON.stringify([
+    form.saveId, form.step, form.talentId, form.customTalent?.id, editorKey, { ...input, draft }, worldbookContext,
+  ]);
+  const basis = basisForDraft(input.draft);
+
+  function cancel() {
+    if (!active.current) return;
+    active.current.abort();
+    active.current = null;
+    setFeedback({ status: 'cancelled', basis });
+  }
+
+  useLayoutEffect(() => {
+    if (feedback?.status === 'pending' && (busy || feedback.basis !== basis)) cancel();
+    else if (feedback && feedback.basis !== basis) setFeedback(undefined);
+  });
+  useLayoutEffect(() => () => active.current?.abort(), []);
+
+  async function generate(regenerate = false) {
+    if (busy || active.current || (!regenerate && Object.values(input.draft).every(value => value.trim()))) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setFeedback({ status: 'pending', basis });
+    try {
+      const request = regenerate ? { ...input, action: 'regenerate' as const } : input;
+      const result = await completeCreation(request, readAiConfig(localStorage), new CredentialVault(sessionStorage, localStorage), {
+        signal: controller.signal, timeoutSeconds, worldbookContext,
+      });
+      if (controller.signal.aborted) return;
+      if (result.kind !== 'talent') throw new AiError('invalid_output');
+      onApply(result.fields);
+      setFeedback({ status: 'success', basis: basisForDraft(result.fields) });
+    } catch (error) {
+      if (!controller.signal.aborted) setFeedback({ status: 'error', basis, error: failureMessage(error) });
+    } finally {
+      if (active.current === controller) active.current = null;
+    }
+  }
+  return { generate, cancel, status: feedback?.status ?? 'idle' as const, error: feedback?.error };
 }

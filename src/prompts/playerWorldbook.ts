@@ -8,6 +8,8 @@ export interface PlayerWorldbook {
   /** Pure, local serialization only. Never replay scripts or send while fitting. */
   fit?: <T extends { init: { body: string } }>(render: (plan: InjectionPlan) => T) => T;
   foundation?: AiMessage;
+  /** 冻结的自定义天赋，仅文学 / 工具模式走此通道，不参与可选条目裁减。 */
+  talent?: AiMessage;
   /** Ordinary historical turns emitted by a literary preset before script processing. */
   history?: readonly AiMessage[];
 }
@@ -71,9 +73,10 @@ export function insertPlayerWorldbook(
     const index = group.depth === 0 ? anchors.at(-1)! + 1 : anchors[Math.max(0, anchors.length - group.depth)];
     insertions.set(index, [...(insertions.get(index) ?? []), ...group.contents]);
   }
-  if (!insertions.size && !book.foundation) return messages;
+  if (!insertions.size && !book.foundation && !book.talent) return messages;
   const result: AiMessage[] = [];
   for (let index = 0; index <= messages.length; index++) {
+    if (index === afterSystem && book.talent) result.push(book.talent);
     if (index === afterSystem && book.foundation) result.push(book.foundation);
     const content = insertions.get(index);
     if (content?.length) {

@@ -167,7 +167,8 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   const isolatedLiterature = captured.stage === 'story' && usesSpreset(presetSelection);
   const scripted = captured.stage === 'story' && !!presetSelection && !isolatedLiterature;
   const writingId = typeof presetSelection === 'object' ? presetSelection?.definition.id : undefined;
-  const composed = prompt.foundation ? prompt.messages.filter(message => message !== prompt.foundation) : prompt.messages;
+  const composed = prompt.foundation || prompt.talent
+    ? prompt.messages.filter(message => message !== prompt.foundation && message !== prompt.talent) : prompt.messages;
   const hint = candidateRetryInstruction(captured.stage, candidateFailure);
   const messages = continuation
     ? [...composed, { role: 'assistant' as const, content: continuation.partial },
@@ -224,7 +225,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   if (options.signal?.aborted) throw new AiError('cancelled');
   const { playerWorldbook, verifyWire, report } = await prepareWorldbookRequest({
     channel: captured.stage, view: captured.worldview!, scan: storyTriggerInput(captured, type),
-    messages: outbound, foundation: prompt.foundation, history: prompt.presetHistory,
+    messages: outbound, foundation: prompt.foundation, talent: prompt.talent, history: prompt.presetHistory,
     output: snapshot.channel.parameters.maxOutputTokens, signal: options.signal,
   });
   const storyNotes = report.notes;

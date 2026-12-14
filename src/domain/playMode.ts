@@ -1,6 +1,7 @@
 import { OpeningScaleSchema } from './openingScale';
 import { z } from 'zod';
 import { requireData } from './common';
+import { sameCustomTalent, type CustomTalent } from './protagonist/customTalent';
 
 export const PlayModeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('exploration') }),
@@ -14,9 +15,11 @@ export function assertPlayMode(current: ModeOwner, incoming: ModeOwner) {
   requireData(samePlayMode(current, incoming), 'PLAY_MODE_CONFLICT', '同一存档的游玩模式不一致，原存档已保留。');
 }
 
-type BoundSave = ModeOwner & { system?: { templateId: string } };
+type BoundSave = ModeOwner & { system?: { templateId: string }; protagonist: { customTalent?: CustomTalent } };
 export function assertSaveBindings(current: BoundSave, incoming: BoundSave) {
   assertPlayMode(current, incoming);
   requireData(current.system?.templateId === incoming.system?.templateId,
     'SYSTEM_BINDING_CONFLICT', '同一存档的绑定系统不一致，原存档已保留。');
+  requireData(sameCustomTalent(current.protagonist.customTalent, incoming.protagonist.customTalent),
+    'TALENT_BINDING_CONFLICT', '自定义天赋与建档时的记录不一致，请选择同一份存档的备份或历史。原存档已保留。');
 }

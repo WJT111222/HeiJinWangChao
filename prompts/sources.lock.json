@@ -2407,6 +2407,12 @@
       "sourceSha256": "b4f9246252177440eaa040ffcaf3d9e51e96cd9a4624fa070a4b4467cb51a536",
       "treatment": "verbatim"
     },
+    "creation/talent.md": {
+      "origin": "project",
+      "treatment": "project-authored",
+      "sourcePath": "prompts/creation/talent.md",
+      "sourceSha256": "09b1ff22cb41633186c3e492e9ba8e41ad459b8bfa72ede50417e14443c2cf1c"
+    },
     "system_flow/clown.md": {
       "origin": "project",
       "sourcePath": "prompts/system_flow/clown.md",

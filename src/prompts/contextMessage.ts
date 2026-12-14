@@ -1,10 +1,10 @@
-// Phone messages are quoted game data. Escape literal opening braces on the wire so
-// native prompt-template validation never mistakes a message for a template variable.
+// Escape literal opening braces in player-authored data so native
+// prompt-template validation never mistakes text for a template variable.
 // JSON.parse recovers the exact text, including existing backslashes.
 const quoteBraces = (json: string) => json.replaceAll('{{', '\\u007b\\u007b');
 
 const quotedContextFields = new Set([
-  'CITY_WORLDVIEW', 'CITY_PLAN', 'PHONE_CHAT', 'PHONE_STORY', 'PHONE_INBOX', 'PHONE_MOMENTS', 'PLAYER_MOMENTS',
+  'PROTAGONIST_TALENT', 'CITY_WORLDVIEW', 'CITY_PLAN', 'PHONE_CHAT', 'PHONE_STORY', 'PHONE_INBOX', 'PHONE_MOMENTS', 'PLAYER_MOMENTS',
 ]);
 
 function wireJson(context: Record<string, unknown>) {

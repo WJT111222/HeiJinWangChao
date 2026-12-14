@@ -1,13 +1,15 @@
 import { z } from 'zod';
+import { singleTalent } from '../../domain/protagonist/customTalent';
 import { CompanionDraftSchema, CreationSchema, creationStep, maxInitialCompanions, newCompanionDraft, newCreation, validateCreation } from './model';
 import type { Creation } from './model';
 import { readDocument, writeDocument } from '../../services/local/documents';
 
 // Only editable creation data. Runtime identity and the opening clock never enter a pack.
-export const OpeningSettingsSchema = CreationSchema.omit({
+export const OpeningSettingsSchema = z.strictObject(CreationSchema.shape).omit({
   companionBrief: true, companions: true,
   worldviewConfirmed: true, cityConfirmed: true, pendingDifficulty: true, version: true, saveId: true, worldClock: true, openingTimePending: true, step: true,
-}).extend({ companions: z.array(CompanionDraftSchema.omit({ id: true })).max(maxInitialCompanions).optional() });
+}).extend({ companions: z.array(CompanionDraftSchema.omit({ id: true })).max(maxInitialCompanions).optional() })
+  .refine(singleTalent, '只能选择一种开局天赋');
 export const OpeningPackSchema = z.strictObject({
   version: z.literal(1),
   id: z.uuid(),

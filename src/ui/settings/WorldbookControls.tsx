@@ -114,6 +114,7 @@ const channels: Record<string, string> = {
   'creation.personality': '性格',
   'creation.background': '开局背景',
   'creation.profession': '职业',
+  'creation.talent': '天赋',
   'creation.companion': '同伴',
   'creation.worldview': '世界观扩充',
   'creation.system': '系统设定',

@@ -1,0 +1,130 @@
+[
+  {
+    "label": "name-only",
+    "channel": "creation.talent",
+    "model": "talent-story-mock",
+    "action": "fill",
+    "requests": 1,
+    "bytes": 15470,
+    "markers": [
+      "CT_FOUNDATION_11",
+      "CT_MAIN_KEY_22",
+      "CT_OPTIONAL_33"
+    ],
+    "contextTokens": 128000,
+    "input": 7288,
+    "output": 4096,
+    "overhead": 901,
+    "remaining": 115715,
+    "hard": 16384,
+    "limit": 16384,
+    "included": 2,
+    "wireTokens": 7448,
+    "optionalTokens": 135,
+    "resultFields": [
+      "name",
+      "coreDomain",
+      "mechanismName",
+      "introduction",
+      "mechanism",
+      "longTermImpact",
+      "boundary"
+    ]
+  },
+  {
+    "label": "idea-only",
+    "channel": "creation.talent",
+    "model": "talent-story-mock",
+    "action": "fill",
+    "requests": 1,
+    "bytes": 15500,
+    "markers": [
+      "CT_FOUNDATION_11",
+      "CT_MAIN_KEY_22",
+      "CT_OPTIONAL_33"
+    ],
+    "contextTokens": 128000,
+    "input": 7302,
+    "output": 5400,
+    "overhead": 902,
+    "remaining": 114396,
+    "hard": 16384,
+    "limit": 16384,
+    "included": 2,
+    "wireTokens": 7462,
+    "optionalTokens": 135,
+    "resultFields": [
+      "name",
+      "coreDomain",
+      "mechanismName",
+      "introduction",
+      "mechanism",
+      "longTermImpact",
+      "boundary"
+    ]
+  },
+  {
+    "label": "partial",
+    "channel": "creation.talent",
+    "model": "talent-story-mock",
+    "action": "fill",
+    "requests": 1,
+    "bytes": 15553,
+    "markers": [
+      "CT_FOUNDATION_11",
+      "CT_MAIN_KEY_22",
+      "CT_OPTIONAL_33"
+    ],
+    "contextTokens": 128000,
+    "input": 7324,
+    "output": 4096,
+    "overhead": 903,
+    "remaining": 115677,
+    "hard": 16384,
+    "limit": 16384,
+    "included": 2,
+    "wireTokens": 7483,
+    "optionalTokens": 134,
+    "resultFields": [
+      "name",
+      "coreDomain",
+      "mechanismName",
+      "introduction",
+      "mechanism",
+      "longTermImpact",
+      "boundary"
+    ]
+  },
+  {
+    "label": "regenerate",
+    "channel": "creation.talent",
+    "model": "talent-story-mock",
+    "action": "regenerate",
+    "requests": 1,
+    "bytes": 15783,
+    "markers": [
+      "CT_FOUNDATION_11",
+      "CT_MAIN_KEY_22",
+      "CT_OPTIONAL_33"
+    ],
+    "contextTokens": 128000,
+    "input": 7440,
+    "output": 4096,
+    "overhead": 908,
+    "remaining": 115556,
+    "hard": 16384,
+    "limit": 16384,
+    "included": 2,
+    "wireTokens": 7599,
+    "optionalTokens": 135,
+    "resultFields": [
+      "name",
+      "coreDomain",
+      "mechanismName",
+      "introduction",
+      "mechanism",
+      "longTermImpact",
+      "boundary"
+    ]
+  }
+]

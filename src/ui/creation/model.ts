@@ -10,6 +10,7 @@ import { IdSchema, GameTimeSchema, requireData, DataError } from '../../domain/c
 import { createGameState, GameStateSchema } from '../../domain/state';
 import { SpecialNpcSchema } from '../../domain/npc/schema';
 import { TalentIdSchema } from '../../domain/protagonist/talents';
+import { CustomTalentSchema, singleTalent } from '../../domain/protagonist/customTalent';
 import { createTurnDraft } from '../../domain/drafts';
 import { fingerprint } from '../../domain/commands';
 import { SaveRepository } from '../../services/storage/saveRepository';
@@ -80,6 +81,7 @@ export const CreationSchema = z.strictObject({
   customProfession: z.string(),
   skills: z.string(),
   talentId: TalentIdSchema.optional(),
+  customTalent: CustomTalentSchema.optional(),
   skillsSource: z.enum(['automatic', 'manual']).optional(),
   appearanceTemplate: z.string().optional(),
   personalityTemplate: z.string().optional(),
@@ -102,7 +104,7 @@ export const CreationSchema = z.strictObject({
   companions: z.array(CompanionDraftSchema).max(maxInitialCompanions)
     .refine(rows => new Set(rows.map(row => row.id)).size === rows.length, '同伴编辑卡片重复').optional(),
   openingPreference: z.string(),
-});
+}).refine(singleTalent, '只能选择一种开局天赋');
 export type Creation = z.infer<typeof CreationSchema>;
 export function creationCompanions(form: Creation): CompanionDraft[] {
   return form.companions ?? (form.hasCompanion
@@ -118,9 +120,9 @@ export function blankCompanion(): CompanionDraft['fields'] {
 export const creationKey = 'heijin.creation.v1';
 // 已发行的 v1 草稿用从 1 开始的步号；存储键不变，读取时只迁移导航位置。
 const legacySteps = [creationStep.protagonist, creationStep.profession, creationStep.city, creationStep.companion, creationStep.confirm];
-export const CreationDraftSchema = CreationSchema.extend({
+export const CreationDraftSchema = z.strictObject(CreationSchema.shape).extend({
   version: z.unknown().optional(), step: z.unknown().optional(),
-}).transform(({ version, step, ...fields }): Creation => {
+}).refine(singleTalent, '只能选择一种开局天赋').transform(({ version, step, ...fields }): Creation => {
   const index = CreationSchema.shape.step.safeParse(step);
   let restoredStep: number = creationStep.playMode;
   if (index.success) {
@@ -353,6 +355,7 @@ export function buildCreationState(form: Creation, settings: Settings) {
       professionLongTermImpact: professionProfile(form).longTermImpact,
       skills: professionProfile(form).skills,
       ...(form.talentId !== undefined ? { talentId: form.talentId } : {}),
+      ...(form.customTalent !== undefined ? { customTalent: form.customTalent } : {}),
       background: form.background,
       healthText: '',
       emotionText: '',
