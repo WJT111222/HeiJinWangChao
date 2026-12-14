@@ -293,7 +293,9 @@ it('本地 HTTP 服务逐项核对四阶段和开局设定的最终请求，尾�
 
     // With all books off, the complete wire is identical at small and large references,
     // including the contemporary NPC roster and historical recall of a long-running save.
-    for (const book of (await lib.enabledBooks(true)).books) await lib.setEnabled(book.bookId, false);
+    const enabled = await lib.enabledBooks(true);
+    if (!enabled.ok) throw Error(enabled.code);
+    for (const book of enabled.books) expect(await lib.setEnabled(book.bookId, false)).toMatchObject({ ok: true });
     await lib.setOfficial(undefined, false);
     const large = { ...talentPromptInput('variables', 'regular', undefined, 180), worldview: await lib.worldview() };
     const personWithMemories = npcMemoryState().npc['npc-a'];
