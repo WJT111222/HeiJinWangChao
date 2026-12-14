@@ -4,6 +4,13 @@
 
 网页构建也随附本文件、LICENSE.md 及 docs/background-music.md。下文的相对路径以[官方仓库](https://github.com/WJT111222/HeiJinWangChao)为准。SPreset 的构建源码及许可另随两套沙箱提供。
 
+## 项目负责人已确认
+
+- **提交身份**。WJT111222 和 Wood 均为项目负责人本人使用的开发及提交身份。Claude、Codex 是负责人使用的 AI 辅助工具，不另计为人类贡献者。其他权利人的作品仍归各自权利人。
+- **文学预设授权**。项目负责人已确认当前内置的四个系列共七个版本均已获得相应作者授权，详见下列各版署名。部分授权经站外交流取得，仓库记录并不涵盖全部授权。
+
+官方适配、随项目公开分发、单独提供原件、将代码按 GPL 发布及玩家再次分发是不同权利。各项依实际授权和适用许可确定。对项目的授权不自动转授给玩家，也不将预设改为王朝原创或赋予整包转载权。GPL 已授予的权利不受自定义协议限制。
+
 ## 墨染江湖 · 提示词、变量协议与兼容逻辑
 
 以下 MIT 声明覆盖上游按该许可提供的部分。参见[提示词来源锁](prompts/sources.lock.json)、[上游第一处许可](https://github.com/WJT111222/MoRanJiangHu/blob/70df74835b969a049c6512a81716eaa0f5591c5a/LICENSE)、[变量及文生图来源许可](https://github.com/WJT111222/MoRanJiangHu/blob/74aa92722b1ea1304210393679328aed07476972/LICENSE)和[变量协议移植记录](VARIABLES-SOURCE-PORT-DEVELOPMENT.md)。
@@ -50,18 +57,20 @@ SOFTWARE.
 
 ## 《我即浪潮 · 1203 Éclaircissement》
 
-原作品作者 ⁺✞ʚ界徐盛重度依赖ɞ✟。保留[版本记录](src/presets/resources/peinture-1203-manifest.json)与原件内的署名、限制和感谢名单。1118 与 1124 的授权记录不自动延伸至 1203、其脚本或内嵌图像。各版原件中的禁转、禁改和禁商用声明须结合相应权利人另行授权的范围理解。
+原作品作者 ⁺✞ʚ界徐盛重度依赖ɞ✟。项目负责人已确认 1203 获作者授权。保留[版本记录](src/presets/resources/peinture-1203-manifest.json)与原件内的署名、限制和感谢名单。各版原件中的禁转、禁改和禁商用声明须结合相应权利人另行授权的范围理解。
 
 ## 呼噜呼噜和创世回廊
 
 - [呼噜呼噜 v1.2.0](src/presets/huluhulu/manifest.json) · 凛冬咚咚咚-MIDDLE。
 - [创世回廊 v0.86-2](src/presets/corridor/manifest.json) · 灰鸠「低电量版」（bolt072）。
 
-预设原件、提示词、脚本、正则与附带素材保留相应权利人的权利。收录与署名记录不代替授权，分发及适配范围待确认。
+项目负责人已确认以上两版均获相应作者授权。预设原件、提示词、脚本、正则与附带素材保留相应权利人的权利。
 
 ## 酒馆助手运行库
 
 兼容接口参考 [TavernHelper 4.12.1](https://github.com/N0VI028/JS-Slash-Runner/blob/c13105d6e2abd2871a4b77f0e7251869dd840a3f/LICENSE)（PolyForm Noncommercial 1.0.0）与 [SillyTavern 1.19.0](https://github.com/SillyTavern/SillyTavern/blob/7e8663cd9c184a550b37238218bdd32c6efc68e9/LICENSE)（AGPLv3）。[独立宿主实现记录](docs/tavernhelper-compat/BATCH1.md)与[许可分析](docs/tavernhelper-compat/ADR.md#许可与依赖)区分了接口参考、预设脚本及实际打包的运行库。
+
+另有 [#406 世界书升级](https://github.com/WJT111222/HeiJinWangChao/pull/406)参考玩家提供的 `main-Cv5C48KA.js`，涉及创角设定采集和触发结果整理。该参考包的作者及独立移植许可仍待核实，不将其中来源未明的表达纳入王朝原创授权。见[历史源码对照与重做方案](docs/LICENSE_AUDIT.md#世界书参考构建)。
 
 jQuery 3.7.1 与 Lodash 4.17.23 随内置助手打包。以下为发行包附带的许可与署名。
 
@@ -164,13 +173,17 @@ C2 在 `experiments/spreset/` 提供修改后的可编辑组件、完整 GPL 第
 
 背景音乐的曲名、艺术家、原始曲目页及 CC BY 4.0 许可见[官方曲库与许可](docs/background-music.md#官方曲库与许可)。
 
-随附的十首录音经 MP3 转码、响度调整和首尾淡入淡出。请同时保留曲库中的署名、来源、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 链接和[处理说明](docs/background-music.md#音频处理及校验)。广州曲目的原件标签与曲库标题差异已在该说明记录，仍待核实。
+随附的十首录音经 MP3 转码、响度调整和首尾淡入淡出。请同时保留曲库中的署名、来源、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 链接和[处理说明](docs/background-music.md#音频处理及校验)。
+
+广州配乐署名 Matthew C. Wright。据项目负责人提供的[作者专辑发行页《Sweater Weather》](https://matthewcwright.itch.io/sweater-weather)，整张专辑的作曲与录音均采用 CC BY 4.0。游戏现列《School Buses》，原件标签及录音时长更符合作者发行页的《Pumpkin Spice Depression》。本次未能下载作者版本作音频比对，曲名仍待核实，详见[广州配乐核对记录](docs/background-music.md#广州配乐核对记录)。
 
 ## 小猫之神 2.1.9-3 与两套生产沙箱
 
-预设及菜单作者 SoliUmbra（小猫之神），SPreset 作者 SoliUmbra / starowo。保留 [2.1.9-3 作者原声明](docs/tavernhelper-compat/meowssiah219/AUTHOR.txt)、[来源与改动](experiments/meowssiah219/SOURCES.json)和[版本说明](docs/tavernhelper-compat/meowssiah219/README.md)。两版预设的作者声明允许保留声明后私下免费传播。上文关于 2.1.7 适配成果的授权不自动覆盖新版原件。新版公开分发及提取脚本的许可范围待确认。
+预设及菜单作者 SoliUmbra（小猫之神），SPreset 作者 SoliUmbra / starowo。保留 [2.1.9-3 作者原声明](docs/tavernhelper-compat/meowssiah219/AUTHOR.txt)、[来源与改动](experiments/meowssiah219/SOURCES.json)和[版本说明](docs/tavernhelper-compat/meowssiah219/README.md)。项目负责人已确认两版均获作者授权。两版预设的作者声明允许保留声明后私下免费传播。玩家公开转载原件或以其他许可再发布的权利不能从官方授权推定。
 
 生产构建的 `literature/meowssiah/` 和 `literature/meowssiah-219/` 均含 sandbox.html 及 source/。SPreset 上游采用 [GPLv3](https://github.com/starowo/starowo.github.io/blob/53bd585da14248ba10baaede7fc7ed0cebe1eeeb/regex_bind/LICENSE)。项目将修改后的运行组件标为 GPL-3.0-only。受 GPL 约束的代码可按 GPLv3 使用、修改和再分发，不附加本项目的禁改或禁商用条件，亦不提供超出法律要求的担保。
+
+本次确认未提供额外的 GPL 特别许可。两版共用的 [pipeline.mjs](experiments/meowssiah/pipeline.mjs) 包含上游代码。GPL 覆盖范围及预设处理器的许可兼容性需按实际组合判断，详见[分发审计](docs/LICENSE_AUDIT.md)。无论最终边界如何，GPL 覆盖的部分均可依 GPL 收费分发。
 
 项目于 2026-11-26 至 27 日适配消息桥、处理管线和工具交付，于 2026-12-06 至 07 日为新版接入原件请求和输出处理器。神域控制台可下载相应源码、作者声明、SOURCES.json 和 COPYING。新版在旧版所列四个模块之外还需 originalRequest.mjs 和 originalOutput.mjs。在同一目录用 Node 24 运行 `node build.mjs --standalone` 可重建各自沙箱。GPL 的适用范围取决于实际组合作品，不能仅凭文件标头认定预设作者已经另行授权。
 
