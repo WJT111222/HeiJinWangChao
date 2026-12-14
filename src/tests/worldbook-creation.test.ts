@@ -25,7 +25,7 @@ it('创角按主书优先保留同文条目，跨位置只入包一次，普通�
     const { bookId, versionId } = start.release;
     const main = await lib.reviseBook(bookId, {
       purpose: 'main',
-      add: [{ entryId: 'port', keys: ['物流'], content: '港口', position: 0 }],
+      add: [{ entryId: 'port', keys: ['物流'], content: '港口' }],
     }, { baseVersionId: versionId });
     expect(main.ok).toBe(true);
     expect(await lib.setSlot(0, bookId)).toMatchObject({ ok: true });
