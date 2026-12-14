@@ -7,6 +7,8 @@ export interface PlayerWorldbook {
   plan?: InjectionPlan;
   /** Pure, local serialization only. Never replay scripts or send while fitting. */
   fit?: <T extends { init: { body: string } }>(render: (plan: InjectionPlan) => T) => T;
+  /** Local diagnostics for the selected serialization. */
+  onWire?: (body: string) => void;
   foundation?: AiMessage;
   /** Ordinary historical turns emitted by a literary preset before script processing. */
   history?: readonly AiMessage[];
@@ -15,7 +17,9 @@ export interface PlayerWorldbook {
 export function worldbookWire<T extends { init: { body: string } }>(
   book: PlayerWorldbook | undefined, render: (selection?: PlayerWorldbook) => T,
 ): T {
-  return book?.fit ? book.fit(plan => render({ ...book, plan, fit: undefined })) : render(book);
+  const wire = book?.fit ? book.fit(plan => render({ ...book, plan, fit: undefined })) : render(book);
+  try { book?.onWire?.(wire.init.body); } catch { /* Diagnostics cannot affect transport. */ }
+  return wire;
 }
 
 export function foundationMessage(view?: MainWorldview): AiMessage | undefined {

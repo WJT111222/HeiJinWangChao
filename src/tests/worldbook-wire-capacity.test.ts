@@ -95,8 +95,8 @@ async function seed() {
   return { lib, view, foundation: foundationMessage(view)! };
 }
 
-it.each(['openai', 'gemini', 'anthropic'] as const)(
-  '%s 以最终工具请求为准，先减普通条目，再减主书关键词，必要输入单独超限才阻止',
+it.each(['openai', 'deepseek', 'gemini', 'anthropic'] as const)(
+  '%s 按最终工具封装先减普通条目、再减主书关键词，零预算时完整保留必要请求',
   async (protocol) => {
     const { lib, view, foundation } = fixture;
     const store = { getItem: () => 'fixture-secret', setItem() {}, removeItem() {} };
@@ -118,16 +118,10 @@ it.each(['openai', 'gemini', 'anthropic'] as const)(
         output,
       });
       const wire = tavernWire(snapshot, raw, undefined, request.playerWorldbook).init.body;
-      if (spare < 0) {
-        expect(wire).toBe(base);
-        expect(() => request.verifyWire(wire)).toThrow();
-        continue;
-      }
-      request.verifyWire(wire);
       const report = recentInjections()[0];
       expect(report.wireTokens).toBe(conservativeTokens(wire));
-      expect(report.optionalTokens).toBe(conservativeTokens(wire) - conservativeTokens(base));
-      expect(report.wireTokens! + output + 12 * messages.length).toBeLessThanOrEqual(contextTokens);
+      expect(report.optionalTokens ?? 0).toBe(conservativeTokens(wire) - conservativeTokens(base));
+      expect(conservativeTokens(wire) - conservativeTokens(base)).toBeLessThanOrEqual(Math.max(0, spare));
       expect(JSON.parse(wire).tools).toEqual(JSON.parse(base).tools);
       for (const text of ['核心协议', '常驻资料', '输出约束', ...history.map((h) => h.content)])
         expect(wire.split(text)).toHaveLength(2);
@@ -140,7 +134,7 @@ it.each(['openai', 'gemini', 'anthropic'] as const)(
         expect(wire).toContain('\\\\u003c');
         expect(wire.split('<PLAYER_WORLDBOOK>').length).toBeGreaterThan(2);
       } else expect(sent).toHaveLength(0);
-      if (!spare) expect(wire).toBe(base);
+      if (spare <= 0) expect(wire).toBe(base);
       const included = [...mains.filter((e) => wire.includes(e.content)), ...sent];
       expect(
         report.rows
@@ -165,7 +159,6 @@ it('多位置离线预览与最终请求都按容器转义后的用量执行配�
   const snapshot = channelSnapshot(newChannel('openai'), new CredentialVault(store, store), 'fixture');
   const base = tavernWire(snapshot, raw, undefined, { foundation }).init.body;
   const wire = tavernWire(snapshot, raw, undefined, request.playerWorldbook).init.body;
-  request.verifyWire(wire);
   const messagesWithPlan = insertPlayerWorldbook(messages, preview.playerWorldbook);
   expect(JSON.parse(wire).messages).toEqual(messagesWithPlan);
   expect(conservativeTokens(wire) - conservativeTokens(base)).toBeLessThanOrEqual(budgetCap);

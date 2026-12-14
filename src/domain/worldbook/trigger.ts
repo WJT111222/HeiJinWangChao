@@ -95,7 +95,7 @@ export const DECISION_TEXT: Record<DecisionReason, string> = {
   no_keys: '没有关键词', no_primary_match: '未命中主关键词', secondary_failed: '副关键词逻辑不满足',
   group_sticky: '同组有 Sticky 条目', group_timed: '冷却或延迟中，被移出分组', group_scoring: '分组评分较低',
   group_already_active: '同组已有条目激活', group_priority: '同组有优先条目', group_weighted: '分组按权重抽选未中',
-  probability_failed: '概率检定未通过', budget_exceeded: '超出世界书预算', hard_budget_exceeded: '超出王朝硬性 Token 上限',
+  probability_failed: '概率检定未通过', budget_exceeded: '超出世界书预算', hard_budget_exceeded: '超出可选世界书预算上限',
   not_scanned: '扫描已结束，未轮到该条目',
   scan_limit_reached: '超出单次扫描工作量上限，未完成判断',
 };
