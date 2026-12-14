@@ -496,7 +496,10 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
       <div className="ai-lbl">服务商 <em>选好后地址和接口格式自动填写</em></div>
       <div className="ai-presets" role="group" aria-label="服务商">
         {presets.map((item) => <button type="button" key={item.id} className="ai-preset" aria-pressed={preset === item.id} aria-label={item.label} title={`${item.label}（${item.sub}）`}
-          onClick={() => choosePreset(channel.id, item.id)}><b>{item.label}</b>{item.sub}</button>)}
+          onClick={() => choosePreset(channel.id, item.id)}>
+          <b>{item.label}</b>
+          <span className="ai-preset-note">{item.sub}</span>
+        </button>)}
       </div>
       {!preset ? <p className="ai-first">先选一个服务商。用中转站或其他第三方服务，选「OpenAI 兼容」。</p> : <>
         <div className="ai-grid2">
@@ -610,7 +613,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
       {page === 'routing' ? <>
         <p className="ai-lede">每项 AI 任务可以跟随另一项，也可以单独指定渠道和模型。按调用频率安排：正文用好模型，次数多的任务放便宜模型。</p>
         <section className="route-summary"><div><h4>正在使用 {usage.size} 个模型</h4>
-          {Array.from(usage, ([key, item]) => <span className="route-chip" key={key}><i/>{item.model} · {item.count} 项</span>)}</div>
+          {Array.from(usage, ([key, item]) => <span className="route-chip" key={key}><i aria-hidden="true" /><span>{item.model} · {item.count} 项</span></span>)}</div>
           <button type="button" onClick={() => update(next => {
             for (const [route] of stages) if (route !== 'story') next.config = setModelRouteFollow(next.config, route, true);
           })}>恢复默认跟随</button></section>

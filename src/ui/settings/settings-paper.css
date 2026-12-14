@@ -294,8 +294,9 @@
 .st-wrap .settings-segments button,.st-wrap .route-chip {font-size:.85rem;border-radius:6px;padding:.4rem .65rem}
 .st-wrap .settings-segments button[aria-pressed=true] {background:var(--head);color:var(--sheet);border-color:var(--head)}
 .st-wrap .route-summary {justify-content:space-between;border:1px solid var(--line);background:var(--card);border-radius:9px;padding:.7rem 1rem}
+.st-wrap .route-summary > div {min-width:0;max-width:100%}
 .st-wrap .route-summary h4 {margin:0 0 .3rem}
-.st-wrap .route-chip {display:inline-flex;align-items:center;gap:.35rem;overflow-wrap:anywhere;background:var(--sheet);border:1px solid var(--line);margin:.2rem .3rem .2rem 0}
+.st-wrap .route-chip {display:inline-flex;align-items:center;gap:.35rem;max-width:calc(100% - .3rem);overflow-wrap:anywhere;background:var(--sheet);border:1px solid var(--line);margin:.2rem .3rem .2rem 0}
 .st-wrap .route-chip i {width:.5rem;height:.5rem;border-radius:100%;background:var(--gold);flex:none}
 .st-wrap .route-chip:nth-of-type(3n+2) i {background:var(--info)}
 .st-wrap .route-chip:nth-of-type(3n) i {background:var(--ok)}
@@ -309,7 +310,6 @@
  .app-shell .settings-paper .settings-nav {overflow-y:auto;overscroll-behavior:contain}
  .app-shell .settings-paper .settings-nav>button {flex-shrink:0}
  .app-shell .settings-paper .st-wrap .settings-nav>button[aria-pressed=true] {border-inline-start:3px solid var(--gold);background:var(--selected)}
- .app-shell .settings-paper .settings-content .ai-use {grid-template-columns:minmax(7rem,1fr) minmax(5rem,.85fr) minmax(10rem,1.8fr)}
  .app-shell .settings-paper .st-wrap .settings-content .ai-uses {margin:1rem 0}
 }
 @media (max-width:900px) {
