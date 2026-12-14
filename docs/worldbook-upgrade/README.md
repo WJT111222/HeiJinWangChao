@@ -25,7 +25,21 @@
 
 游戏四阶段与创角补全统一调用 `prepareWorldbookRequest`。主书常驻计入基础输入，主书关键词在后续递归轮次仍然优先，必要时从最后分配的普通条目开始收回预算。保留分组、概率、显式触发条件与宏的字面语义。第三方资料只进入用户数据层。创角没有聊天历史，把支持的命中位置合并去重，不发送 Outlet。补全使用表单字段与任务类型做本地匹配，额外用于匹配的字段不会整包追加到请求。其他阶段和预览不写计时状态。
 
+### 来源核对与替换
+
+以下为 [#406](https://github.com/WJT111222/HeiJinWangChao/pull/406) 的历史移植记录，保留以供追溯。
+
 参考玩家构建文件 `main-Cv5C48KA.js` 的 `jf` 与 `Mf`，移植了递归采集字符串、按位置归并和去重的逻辑。取消固定前 8,000 字符截取，补上系统设定和可见的失败诊断。保留官方 TypeScript 组装、隔离、Worker 和协议适配。没有引入构建产物或额外网络层。独立剧场、手机私聊和群聊、公开帖子、商城补货、总结、图片和预设副请求仍使用各自限定的输入，避免把未选中的设定或私人资料带入这些用途。
+
+本次依据提交差异、调用点与出站契约复核。未取得参考包，无法逐行比对或确认独立移植授权。第三方修改部分的权利不因原项目归属而自动转移。遍历、分组和去重是通用方法，具体实现仍需分别核对。
+
+| 范围 | 依据与处理 |
+| --- | --- |
+| 创角设定采集（`jf`） | [引入记录](https://github.com/WJT111222/HeiJinWangChao/blob/e2173156f0dae3246f6620263fb92fcc34a42ca1/src/services/worldbook/injection.ts#L60-L73)明确标明借鉴。按[创角输入](../../src/services/ai/creationCompletion.ts)重新实现为显式栈遍历，保留字符串值顺序、重复值和长文本尾部。额外上下文只供本地匹配。 |
+| 创角资料归并（`Mf`） | [旧实现](https://github.com/WJT111222/HeiJinWangChao/blob/8bd6bc19cfaa34fc49c57f3a499ff07bbf5fe388/src/services/worldbook/injection.ts#L79-L98)按位置收集文本后再次去重。现用已有依赖 Lodash 的 `uniqBy` 在主书优先的条目序列中一次选定同文代表。预算、诊断和编排使用相同选择结果。创角只合并可用位置，常规回合仍允许跨位置重复。 |
+| 既有王朝代码 | [历史触发引擎](https://github.com/WJT111222/HeiJinWangChao/blob/a20c89adc21e50d94f0a6deb59613b32d154bce4/src/domain/worldbook/trigger.ts#L410-L441)已有位置排序、深度与角色分组，[原有发送入口](https://github.com/WJT111222/HeiJinWangChao/blob/a20c89adc21e50d94f0a6deb59613b32d154bce4/src/prompts/playerWorldbook.ts#L44-L69)已有资料容器。保留这些实现。#406 的槽位、冻结、Worker、预算和各阶段适配没有发现来自上述两函数的表达，未改动。 |
+
+生产改动仅在[世界书注入](../../src/services/worldbook/injection.ts)。[回归样例](../../src/tests/worldbook-creation.test.ts)先在替换前运行，再对照替换后的扫描文本、注入顺序与诊断。授权边界另见 [#407](https://github.com/WJT111222/HeiJinWangChao/pull/407)。
 
 ## 预算与实际请求
 
