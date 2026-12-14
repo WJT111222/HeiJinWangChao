@@ -109,7 +109,7 @@ test('六步完整创建、返回修改及刷新恢复，保存特殊同伴和�
   await expect(page.getByRole('group', { name: '初始城市' }).getByRole('radio')).toHaveCount(9);
   for (const city of ['上海', '哈尔滨', '广州', '重庆']) {
     await page.getByRole('radio', { name: new RegExp(city) }).check();
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!).background)).toBe(background);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v2')!).background)).toBe(background);
   }
   await page.getByRole('button', { name: /下一步/ }).click();
   await page.reload(); await openGameTools(page);

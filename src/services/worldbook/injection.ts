@@ -119,6 +119,7 @@ interface RequestInput {
   scan: Pick<StoryWorldbookInput, 'messages' | 'trigger' | 'messageCount' | 'seed'>;
   messages: readonly AiMessage[];
   foundation?: AiMessage;
+  talent?: AiMessage;
   history?: readonly AiMessage[];
   output?: number;
   signal?: AbortSignal;
@@ -127,9 +128,10 @@ interface RequestInput {
 }
 
 export async function prepareWorldbookRequest(input: RequestInput) {
-  const { view, foundation, scan, messages, output, signal, preview } = input;
+  const { view, foundation, talent, scan, messages, output, signal, preview } = input;
   const prefs = await withWorldbookLibrary((lib) => lib.preferences());
-  const budget = capacity(prefs, foundation ? [...messages, foundation] : messages, output);
+  const required = talent ? [...messages, talent] : messages;
+  const budget = capacity(prefs, foundation ? [...required, foundation] : required, output);
   const texts = await officialTexts(view);
   const report: InjectionReport = {
     channel: input.channel,
@@ -154,6 +156,7 @@ export async function prepareWorldbookRequest(input: RequestInput) {
   };
   const playerWorldbook: PlayerWorldbook = {
     foundation,
+    ...(talent && { talent }),
     history: input.history,
     ...(preview ? {} : { onWire: body => publish({ ...report, wireTokens: conservativeTokens(body) }) }),
   };
@@ -235,7 +238,7 @@ export async function prepareWorldbookRequest(input: RequestInput) {
       if (input.creation && selected.length < eligible.length) playerWorldbook.plan = planAt(selected.length);
       let count = selected.length;
       playerWorldbook.fit = render => {
-        const fitted = fitSerialized(count, (n, skip) => render(planAt(n, skip)), budget, messages.length, hasExempt);
+        const fitted = fitSerialized(count, (n, skip) => render(planAt(n, skip)), budget, required.length, hasExempt);
         report.optionalTokens = fitted.optionalTokens;
         report.included = fitted.count;
         report.used = selected.slice(0, fitted.count).reduce((sum, a) => sum + a.tokens, 0);

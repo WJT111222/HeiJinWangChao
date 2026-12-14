@@ -369,9 +369,13 @@ describe('正式文本来源与旧架构保留', () => {
   });
   it('运行资源没有正向加载旧战斗/判定/出生天赋池，审核包不作提示词注入', () => {
     const runtime = promptManifest.modules.filter((m) => m.activation !== 'never');
+    // 唯一允许的天赋资源是玩家主动调用的创角补全，不能被任一游戏阶段加载。
     expect(
-      runtime.some((m) => /judge|combat|battle|birth|talent|review|审核包/i.test(m.path + m.id)),
-    ).toBe(false);
+      runtime.filter((m) => /judge|combat|battle|birth|talent|review|审核包/i.test(m.path + m.id))
+        .map(({ id, path, activation, applicableStages, modes }) => ({ id, path, activation, applicableStages, modes })),
+    ).toEqual([{
+      id: 'creation.talent', path: 'creation/talent.md', activation: 'creation-action', applicableStages: [], modes: [],
+    }]);
     for (const module of runtime) {
       const content = text(module.path);
       expect(content, module.path).not.toMatch(

@@ -2,7 +2,7 @@
 import { creationCityName, creationCompanions, creationStep, professionProfile } from './model';
 import type { Creation } from './model';
 import { creationCityVisual } from './CityChoice';
-import { getTalentDefinition } from '../../domain/protagonist/talents';
+import { selectedTalent } from '../../domain/protagonist/customTalent';
 
 export const creationSteps = ['玩法', '城市与世界', '主角', '职业与能力', '同伴', '确认与开局'] as const;
 const stampMarks = ['玩', '城', '人', '职', '伴', '启'];
@@ -22,7 +22,7 @@ export function creationTint(form: Creation) {
 
 /** 左侧人物档案：右侧填什么，这里就实时写上什么。纯展示，屏幕阅读器直接读右侧表单。 */
 export function CreationDossier({ form, busy }: { form: Creation; busy: boolean }) {
-  const profile = professionProfile(form), talent = getTalentDefinition(form.talentId);
+  const profile = professionProfile(form), talent = selectedTalent(form);
   const meta = creationCityVisual(form), cityOn = form.step >= creationStep.city;
   const companions = creationCompanions(form);
   const text = (value: string, pending = '（待填）') => value.trim() ? <dd>{value}</dd> : <dd className="pending">{pending}</dd>;

@@ -1,0 +1,38 @@
+[
+  {
+    "stage": "story",
+    "bytes": 97149,
+    "marker": "TALENT_FROZEN_719",
+    "occurrences": 1,
+    "role": "user",
+    "definitionSha256": "d359ea265e540b5814e75a1095ea612d46ceec2b155cfd1e0c87ace3adedc3cf",
+    "officialRules": 0
+  },
+  {
+    "stage": "entities",
+    "bytes": 114782,
+    "marker": "TALENT_FROZEN_719",
+    "occurrences": 1,
+    "role": "user",
+    "definitionSha256": "d359ea265e540b5814e75a1095ea612d46ceec2b155cfd1e0c87ace3adedc3cf",
+    "officialRules": 0
+  },
+  {
+    "stage": "variables",
+    "bytes": 129898,
+    "marker": "TALENT_FROZEN_719",
+    "occurrences": 1,
+    "role": "user",
+    "definitionSha256": "d359ea265e540b5814e75a1095ea612d46ceec2b155cfd1e0c87ace3adedc3cf",
+    "officialRules": 0
+  },
+  {
+    "stage": "world",
+    "bytes": 140080,
+    "marker": "TALENT_FROZEN_719",
+    "occurrences": 1,
+    "role": "user",
+    "definitionSha256": "d359ea265e540b5814e75a1095ea612d46ceec2b155cfd1e0c87ace3adedc3cf",
+    "officialRules": 0
+  }
+]

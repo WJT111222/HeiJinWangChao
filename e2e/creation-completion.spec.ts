@@ -592,7 +592,7 @@ test('一句话补全自定义规则，刷新可继续编辑，删除数值同�
   await expect(picker.getByRole('textbox', { name: '一句话设想' })).toHaveValue(idea);
   await expect(picker.getByRole('textbox', { name: '自定义数值 1 名称' })).toHaveValue('书缘');
   await expect(picker.getByRole('spinbutton', { name: '每次发放积分' })).toHaveValue('8');
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!).systemConfig);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v2')!).systemConfig);
   expect(saved.stats.map((row: { id: string }) => row.id)).toEqual(['points', 'custom-2']);
   expect(saved.pointSources.some((row: { kind: string }) => row.kind === 'stat')).toBe(false);
   expect(saved.specialFeatures).toEqual({});

@@ -73,7 +73,10 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
     };
   })() : undefined;
   const people = withVariableContext(cues.stage, 'shared.npc', () => npcContext(state, cues, sources));
-  const talent = talentContext(state.protagonist.talentId, cues.stage), openingCity = openingCityContext(state);
+  // 冻结定义只进入 PROTAGONIST_TALENT。不要在存档、开局资料或文学预设角色卡中重复。
+  const { customTalent, ...protagonist } = state.protagonist;
+  snapshot.protagonist = protagonist;
+  const talent = talentContext(protagonist.talentId, cues.stage, customTalent), openingCity = openingCityContext(state);
   const faction = factionContext(state, cues.stage);
   const householdPolicy = harem && cues.stage === 'world' && Object.values(harem.members).some(m => currentStanding(m) !== null) ? HAREM_WORLD_POLICY : undefined;
   return {

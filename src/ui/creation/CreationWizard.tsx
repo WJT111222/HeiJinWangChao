@@ -19,6 +19,7 @@ import { blankCompanion, creationCompanions, maxInitialCompanions, newCompanionD
 import type { Creation } from './model';
 import { dateTime } from '../panels/playerView';
 import { TalentPicker } from './TalentPicker';
+import type { CustomTalent } from '../../domain/protagonist/customTalent';
 import type { TalentId } from '../../domain/protagonist/talents';
 
 import { appearanceTemplates, personalityTemplates } from './personTemplates';
@@ -90,10 +91,12 @@ export function CreationWizard({
     delete next.pendingDifficulty;
     onChange(next);
   }, [form, onChange, pendingDifficulty, savedDifficulty]);
-  const chooseTalent = (id?: TalentId) => {
+  const chooseTalent = (choice?: TalentId | CustomTalent) => {
     const next = { ...form };
-    if (id === undefined) delete next.talentId;
-    else next.talentId = id;
+    delete next.talentId;
+    delete next.customTalent;
+    if (typeof choice === 'string') next.talentId = choice;
+    else if (choice) next.customTalent = { ...choice };
     onChange(next);
   };
   const [editingReview, setEditingReview] = useState(false);
@@ -452,7 +455,7 @@ export function CreationWizard({
                   onChange={(e) => change({ skills: e.target.value, skillsSource: 'manual' })} /></label>}
             </>
           ))}
-          {form.step === creationStep.profession && <TalentPicker value={form.talentId} onChange={chooseTalent} />}
+          {form.step === creationStep.profession && <TalentPicker value={form.talentId} form={form} onChange={chooseTalent} timeoutSeconds={timeoutSeconds} />}
           {form.step === creationStep.companion && (
             <div className="creation-companions">
               <p className="muted">可跳过，也可创建最多三名同伴。同伴会以特殊 NPC 身份保存。</p>

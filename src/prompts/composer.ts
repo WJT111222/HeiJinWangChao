@@ -173,7 +173,13 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
   // 字段与顺序不变；不修改玩家保存的设置，也不影响其他写作偏好。
   // 剧情难度只经 difficulty_* 模块进入请求，出站 PROMPT_SETTINGS 不携带该字段：宽松与引入难度前逐字相同。
   const promptSettings = outgoingPromptSettings(input.stage === 'story' ? input.settings.prompts : { ...input.settings.prompts, style: 'general' as const });
-  const assembled = preset ? assemblePreset(preset, storyMaterials(input, context, worldview.join('\n\n')), undefined, selection?.overrides) : undefined;
+  // 文学预设可关闭世界资料槽或给它分配 system 角色。冻结天赋只作为 user 资料，
+  // 和常驻世界书一样在预设脚本处理完消息后送入，避免被宏展开、遗漏或重复。
+  const talent = (preset || nativeDelivery) && input.stage === 'story' && input.state.protagonist.customTalent
+    ? { role: 'user' as const, content: contextMessage({ PROTAGONIST_TALENT: context.PROTAGONIST_TALENT }, STABLE_CONTEXT_TAG) }
+    : undefined;
+  const material = talent ? { ...context, PROTAGONIST_TALENT: undefined } : context;
+  const assembled = preset ? assemblePreset(preset, storyMaterials(input, material, worldview.join('\n\n')), undefined, selection?.overrides) : undefined;
   if (assembled) {
     if (worldbookIds.length) for (const message of assembled.messages)
       if (message.content === worldview.join('\n\n')) sourceIds.set(message, worldbookIds);
@@ -182,7 +188,7 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
   else if (input.stage === 'memory') {
     messages.push({ role: 'user', content: contextMessage({ ...context, PROMPT_SETTINGS: promptSettings }) });
   } else {
-    const { stable, dynamic } = cacheFriendlyContext(context, {
+    const { stable, dynamic } = cacheFriendlyContext(material, {
       PROMPT_SETTINGS: promptSettings,
       CURRENT_TIME: { worldClock: replacements.worldClock, worldWeekday: replacements.worldWeekday },
     });
@@ -227,13 +233,14 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
     sourceIds.set(message, ['player-instructions']);
   }
   const foundation = input.stage === 'memory' ? undefined : foundationMessage(input.worldview);
-  const orderedMessages = foundation ? [...insertPlayerWorldbook(messages, { foundation })] : messages;
+  const orderedMessages = foundation || talent ? [...insertPlayerWorldbook(messages, { foundation, talent })] : messages;
   const messageSources = orderedMessages.map(message => sourceIds.get(message) ?? []);
   const recordsById = new Map(records.map(record => [record.id, record]));
   return {
     messages: orderedMessages,
     messageSources,
     foundation,
+    ...(talent && { talent }),
     official: input.worldview?.official,
     modules: useCacheOrder ? messageSources.flatMap(ids => ids.flatMap(id => recordsById.get(id) ?? [])) : records,
     ...(preset && assembled ? { preset: {

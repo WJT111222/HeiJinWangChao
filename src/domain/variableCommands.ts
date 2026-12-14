@@ -21,7 +21,8 @@ import type { GameState } from './state';
 const base = { commandId: IdSchema, evidence: TextSchema };
 const version = { expectedRevision: CountSchema };
 const affinity = z.number().min(-100).max(100);
-const protagonistChanges = ProtagonistSchema.pick({
+// 只从字段定义挑选可写项，天赋及其选择约束均属于完整主角。
+const protagonistChanges = z.strictObject(ProtagonistSchema.shape).pick({
   name: true,
   gender: true,
   background: true,

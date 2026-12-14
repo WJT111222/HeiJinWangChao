@@ -135,7 +135,7 @@ test('日间创角使用墨色和纸面，创角与存档读取失败提示可�
   await page.evaluate(() => {
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'heijin.creation.v1') throw new DOMException('Mock storage quota', 'QuotaExceededError');
+      if (key === 'heijin.creation.v2') throw new DOMException('Mock storage quota', 'QuotaExceededError');
       return setItem.call(this, key, value);
     };
   });

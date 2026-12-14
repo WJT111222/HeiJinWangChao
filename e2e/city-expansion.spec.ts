@@ -116,7 +116,7 @@ test('搜到官方城市时直接选官方卡；换城会先确认清空已写�
   await expect(detail.getByRole('alertdialog', { name: '更换城市' })).toContainText('官方城市');
   await detail.getByRole('button', { name: '确认更换', exact: true }).click();
   await expect(page.getByRole('radio', { name: '杭州', exact: true })).toBeChecked();
-  const draft = await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1') ?? '{}'));
+  const draft = await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v2') ?? '{}'));
   expect(JSON.stringify(draft)).not.toContain('cn-330200');
   expect(JSON.stringify(draft)).not.toContain('宁波的介绍');
   await page.getByRole('radio', { name: '自定义城市', exact: true }).check();

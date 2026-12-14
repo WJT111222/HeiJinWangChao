@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { creationCityName, creationCompanions, creationStep, professionProfile } from './model';
 import type { Creation } from './model';
-import { getTalentDefinition } from '../../domain/protagonist/talents';
+import { selectedTalent } from '../../domain/protagonist/customTalent';
 import { CreationGuilloche, creationCityVisual, ticketBand } from './CityChoice';
 
 function ticketCompanions(form: Creation) {
@@ -10,7 +10,7 @@ function ticketCompanions(form: Creation) {
 }
 
 export function MiniCreationTicket({form,onPreview}:{form:Creation;onPreview:()=>void}) {
- const profile=professionProfile(form),city=creationCityVisual(form),band=ticketBand[city.key],cityName=creationCityName(form)||'？',talent=getTalentDefinition(form.talentId);
+ const profile=professionProfile(form),city=creationCityVisual(form),band=ticketBand[city.key],cityName=creationCityName(form)||'？',talent=selectedTalent(form);
  const companions = ticketCompanions(form);
  return <button type="button" className="creation-mini-ticket" data-tone="paper" data-paper-palette="" onClick={onPreview} aria-label="展开完整车票预览" style={{'--band':form.step >= creationStep.city?band:'var(--gold)'} as CSSProperties}>
   <span className="creation-color-strip"/><span className="mini-ticket-body"><span className="mini-route"><span><small>FROM</small><b title={form.person.name}>{form.person.name||'？'}</b></span><i aria-hidden="true"/><span><small>TO</small><b>{form.step >= creationStep.city?cityName:'？'}</b></span></span><span className="mini-info" title={`${form.person.age} · ${form.person.gender} · ${profile.name}${talent?` · 天赋 ${talent.name}`:''}`}>{form.person.age?`${form.person.age} 岁`:'年龄'} · {form.person.gender||'性别'} · {profile.name||'职业'}{talent?` · ${talent.name}`:''}</span>{companions && <span className="mini-companions">同伴 · {companions}</span>}</span>
@@ -18,7 +18,7 @@ export function MiniCreationTicket({form,onPreview}:{form:Creation;onPreview:()=
  </button>;
 }
 export function FullCreationTicket({form,stub}:{form:Creation;stub:ReactNode}) {
- const city=creationCityVisual(form),band=ticketBand[city.key],cityName=creationCityName(form)||'？',on=form.step >= creationStep.city,profile=professionProfile(form),talent=getTalentDefinition(form.talentId);
+ const city=creationCityVisual(form),band=ticketBand[city.key],cityName=creationCityName(form)||'？',on=form.step >= creationStep.city,profile=professionProfile(form),talent=selectedTalent(form);
  const companions = ticketCompanions(form);
  return <article className="creation-full-ticket" data-tone="paper" data-paper-palette="" aria-label="人生车票" style={{'--band':on?band:'var(--gold)','--tint':on?city.tint:'var(--gold)'} as CSSProperties}>
   <div className="creation-ticket-paper"><div className="creation-ticket-band"><b>{on?cityName:'空白车票'}</b><small>{on?city.line.split(' · ')[1]:'NEW LIFE'}</small><span>NEW LIFE</span></div>

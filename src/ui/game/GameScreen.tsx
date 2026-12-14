@@ -1455,7 +1455,7 @@ export function GameScreen({
             </dl>
             <ImageEntry kind="player" id={hero.id}/>
             <ProfessionProfile hero={hero} />
-            <TalentProfile talentId={hero.talentId} />
+            <TalentProfile talentId={hero.talentId} customTalent={hero.customTalent} />
             <h3>当前穿戴与装备</h3>
             <dl>{equipment.map(([label, value]) => <Detail key={label} label={label}>{value}</Detail>)}</dl>
             <div className="profile-entrypoints">

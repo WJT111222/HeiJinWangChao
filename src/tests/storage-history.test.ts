@@ -25,6 +25,18 @@ it.each(storageHistory.filter(item => item.kind === 'saves'))('upgrades save sto
       expect(db.objectStoreNames.contains('workflowInspection')).toBe(true);
       const sources = fixture.stores;
       const tx = db.transaction(sources.map(store => store.name));
+      if (fixture.version === 15) {
+        expect([...db.objectStoreNames]).toEqual(sources.map(store => store.name));
+        for (const source of sources) {
+          const store = tx.objectStore(source.name);
+          expect(store.keyPath).toEqual(source.keyPath);
+          expect(store.autoIncrement).toBe(source.autoIncrement);
+          expect([...store.indexNames].map(name => {
+            const { keyPath, unique, multiEntry } = store.index(name);
+            return { name, keyPath, unique, multiEntry };
+          })).toEqual(source.indexes);
+        }
+      }
       await Promise.all(sources.flatMap(store => store.rows.map(async row => {
         const { value } = row;
         // The early Meowssiah preview kept oracleNote embedded. V12 moved it to its own store.
@@ -50,6 +62,36 @@ it.each(storageHistory.filter(item => item.kind === 'saves'))('upgrades save sto
     } else {
       expect(await repo.load('save-a')).toMatchObject({ saveId: 'save-a', title: '测试存档' });
     }
+  } finally { repo.close(); }
+});
+
+it('V15 主库升级后旧连接不能再写或重连，官方天赋、待发送行动、历史与撤回仍可用', async () => {
+  const fixture = storageHistory.find(item => item.label === 'saves-8bd6bc19')!;
+  const factory = new IDBFactory();
+  await installHistoricalDatabase(fixture, factory);
+  const legacy = await request(factory.open(fixture.name, 15));
+  const changes: (number | null)[] = [];
+  legacy.onversionchange = event => { changes.push(event.newVersion); legacy.close(); };
+  const repo = await SaveRepository.open(fixture.name, factory);
+  try {
+    expect(repo.upgradedFrom).toBe(15);
+    expect(changes).toEqual([saveDatabaseVersion]);
+    expect(() => legacy.transaction('saves', 'readwrite')).toThrow(expect.objectContaining({ name: 'InvalidStateError' }));
+    await expect(request(factory.open(fixture.name, 15))).rejects.toMatchObject({ name: 'VersionError' });
+
+    const { state, draft } = await repo.loadGame('save-a');
+    expect(state).toMatchObject({ schemaVersion: 16, turnNumber: 2, protagonist: { talentId: 'golden_edict' } });
+    expect(draft?.userInput).toBe('核对早间日程');
+    const { nodes } = await repo.history.list('save-a');
+    expect(nodes).toMatchObject([{ kind: 'automatic', turnNumber: 1 }]);
+    const preview = await repo.history.preview('save-a', nodes[0]);
+    expect(preview.state.protagonist.talentId).toBe('golden_edict');
+    repo.history.release(preview.confirmation);
+    const restored = await repo.undoTurn({
+      saveId: 'save-a', expectedRevision: state.revision, expectedDraft: draft, operationId: 'upgrade-undo',
+    });
+    expect(restored.input).toBe('翻阅档案');
+    expect(restored.state).toMatchObject({ turnNumber: 1, protagonist: { talentId: 'golden_edict' } });
   } finally { repo.close(); }
 });
 

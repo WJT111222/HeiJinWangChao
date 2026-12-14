@@ -42,7 +42,7 @@ export function ProfilePanel({ state, equipment, candidateTime, onEconomy, onNpc
         {Object.entries(basics).map(([label,value]) => <Detail key={label} label={label}>{value}</Detail>)}
       </dl></section>
       <div className="sec pf-profession"><ProfessionProfile hero={hero} /></div>
-      <TalentProfile talentId={hero.talentId} />
+      <TalentProfile talentId={hero.talentId} customTalent={hero.customTalent} />
     </div><div>
       <section className="pf-now"><div className="hd"><h4>此时此地</h4>
         <span className="city" aria-hidden="true">{openingCityIdentity(state)?.english.split(' · ')[0]}</span></div>

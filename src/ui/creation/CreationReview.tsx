@@ -64,7 +64,7 @@ export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayCha
       {details}
     </CreationReviewCard>
   );
-  return <div className="two-grid creation-review">
+  return <div className="two-grid creation-review" data-custom-talent={form.customTalent ? "" : undefined}>
     {card(creationStep.playMode, '玩法', <dl>
       <Detail label="游玩模式">{form.playMode === 'adventure' ? '冒险模式' : '探索模式'}</Detail>
       <Detail label="剧情难度">{STORY_DIFFICULTIES.find(item => item.id === difficulty)?.name}</Detail>
@@ -96,7 +96,7 @@ export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayCha
     {card(creationStep.profession, '职业与能力', <>
       <ProfessionProfile hero={{ profession: profile.name, professionDescription: profile.description,
         professionLongTermImpact: profile.longTermImpact, skills: profile.skills }} />
-      <TalentProfile talentId={form.talentId} />
+      <TalentProfile talentId={form.talentId} customTalent={form.customTalent} />
       <details>
         <summary>完整职业表单</summary>
         <dl>

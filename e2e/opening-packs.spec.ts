@@ -5,7 +5,7 @@ import type { OpeningPack } from '../src/ui/creation/openingPacks';
 import { goToCreationStep, chooseCustomProfession, chooseProfession, mobileCreation, showPersonalSkills, showCreationReview } from './helpers/creation';
 import { goHome } from './helpers/gameLayout';
 
-const draft = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!) as Creation);
+const draft = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v2')!) as Creation);
 const packs = (page: Page) => page.evaluate(() => Object.keys(localStorage)
   .filter(key => key.startsWith('heijin.opening-pack.v1:')).map(key => JSON.parse(localStorage.getItem(key)!) as OpeningPack));
 async function saves(page: Page) {
@@ -24,7 +24,7 @@ async function seeded(page: Page) {
     Object.assign(form, { person: { name: '林岚', age: '29', gender: '女性', appearance: '衣着素净', personality: '谨慎' },
       customProfession: '修复师', skills: '修补\n记录', skillsSource: 'manual', background: '原始背景', openingPreference: '2008年秋天' });
     const store = new OpeningPackStore(localStorage); store.save('城市生活', form); store.save('城市生活', form);
-    localStorage.setItem('heijin.creation.v1', JSON.stringify(form));
+    localStorage.setItem('heijin.creation.v2', JSON.stringify(form));
   });
   await page.reload(); await page.getByRole('button', { name: /开始新游戏/ }).click();
 }

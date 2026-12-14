@@ -71,12 +71,12 @@ export function previewRequirement(
   return undefined;
 }
 async function previewInjection(input: ComposeInput, prompt: Awaited<ReturnType<typeof composePrompt>>, type: GenerationType, scripted: boolean, output?: number) {
-  const { foundation, presetHistory, messages } = prompt;
-  const base = messages.filter(message => message !== foundation);
+  const { foundation, talent, presetHistory, messages } = prompt;
+  const base = messages.filter(message => message !== foundation && message !== talent);
   const ready = scripted ? await tavernGeneration(type, undefined, true, 0, () => promptReady(base, true)) : base;
   const {playerWorldbook,report} = await prepareWorldbookRequest({
     channel:input.stage, view:input.worldview!, scan:storyTriggerInput(input,type), messages:ready,
-    foundation, history:presetHistory, output, preview:true,
+    foundation, talent, history:presetHistory, output, preview:true,
   });
   return {messages:[...insertPlayerWorldbook(ready,playerWorldbook)], injection:report};
 }

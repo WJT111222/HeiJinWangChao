@@ -72,8 +72,9 @@ import type { LocalSnapshot } from './snapshotComparison';
 // V13 isolates older writers before group operations enter drafts and undo snapshots.
 // V14 adds optional workflow diagnostics.
 // V15 closes older writers before any V16 saves can enter the same database.
+// V16 keeps V15 clients from deleting or overwriting saves with custom talents as unreadable.
 // This boundary needs no new store or record rewrite.
-export const saveDatabaseVersion = 15;
+export const saveDatabaseVersion = 16;
 const workflowTimelineStores = [...timelineStores, workflowInspectionStore];
 
 declare const confirmationBrand: unique symbol;
@@ -327,7 +328,7 @@ export class SaveRepository {
         reject(schemaError ?? error);
       };
       let blocked = false;
-      operation.onblocked = () => { blocked = true; reject(new DataError('STORAGE_BLOCKED', '数据库升级被其他页面阻塞，请关闭旧版游戏标签后重试。原存档未修改。')); };
+      operation.onblocked = () => { blocked = true; reject(new DataError('STORAGE_BLOCKED', '存档库升级被其他页面占用。请等生成结束后关闭旧版游戏标签页，再点重试。原存档未修改。')); };
       operation.onsuccess = () => {
         const db = operation.result;
         if (blocked) { db.close(); return; }

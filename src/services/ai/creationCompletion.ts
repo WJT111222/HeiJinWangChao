@@ -2,7 +2,9 @@ import { modelJsonOptions } from './modelJsonOptions';
 import type { JsonRepairOptions } from '../validation/jsonSyntax';
 import { carryFailureDiagnostic } from './failureDiagnostic';
 import { customStatIds } from '../../domain/systemFlow/configEditing';
+import { CustomTalentFieldsSchema, talentFieldLimits, type CustomTalentFields } from '../../domain/protagonist/customTalent';
 import { systemLimits, type SystemConfig } from '../../domain/systemFlow/schema';
+import { conservativeTokens } from '../../domain/worldbook/triggerSupport';
 import { scaleCountingRule, type OpeningScale } from '../../domain/openingScale';
 import { officialTexts, prepareWorldbookRequest, settingText } from '../worldbook/injection';
 import { loadMainWorldview } from '../worldbook/mainWorldview';
@@ -18,6 +20,8 @@ import { channelSnapshot, resolveModelRoute } from './snapshot';
 
 export type CreationCompletionInput = { person: Readonly<{ name: string; age: string; gender: string }> } & (
   | { kind: 'system'; idea?: string; config: SystemConfig; city: string; profession: string; background: string }
+  | { kind: 'talent'; action: 'fill' | 'regenerate'; draft: CustomTalentFields; idea: string;
+      city: string; profession: string; era: string; background: string; worldview: string }
   | { kind: 'appearance'; appearance: string }
   | { kind: 'personality'; personality: string }
   | { kind: 'background'; background: string; profession: string; personality: string; city?: string }
@@ -52,9 +56,9 @@ const companionResult = z.object({
   background: companionText,
 }).refine(fields => Object.values(fields).some(value => value !== undefined));
 
-const defaultBudget = { appearance: 2048, personality: 2048, profession: 4096, background: 4096, city: 2048, system: 4096, companion: 4096 };
+const defaultBudget = { talent: 4096, appearance: 2048, personality: 2048, profession: 4096, background: 4096, city: 2048, system: 4096, companion: 4096 };
 function outputBudget(kind: keyof typeof defaultBudget, fields: Record<string, unknown>) {
-  const relevantField = { background: 'background', city: 'cityIntro', companion: 'brief' } as const;
+  const relevantField = { talent: 'idea', background: 'background', city: 'cityIntro', companion: 'brief' } as const;
   const briefField = kind in relevantField ? relevantField[kind as keyof typeof relevantField] : undefined;
   const briefs = Object.entries(fields).filter(([key]) => !briefField || key === briefField);
   let characters = 0, skills = 0;
@@ -69,7 +73,9 @@ function outputBudget(kind: keyof typeof defaultBudget, fields: Record<string, u
   }
   // Budget units allow for CJK tokenization, JSON overhead and provider reasoning.
   // The existing channel limit remains the upper bound if one was set.
-  return Math.min(1_000_000, Math.max(defaultBudget[kind], characters * 4 + skills * 96 + 768));
+  // 天赋填空仍需返回七字段完整对象，为长篇手稿的原文和待补内容一起预留空间。
+  const copyBudget = kind === 'talent' && fields.action === 'fill' ? conservativeTokens(JSON.stringify(fields.draft)) + 2048 : 0;
+  return Math.min(1_000_000, Math.max(defaultBudget[kind], characters * 4 + skills * 96 + 768, copyBudget));
 }
 
 function parseProfession(text: string, repair: JsonRepairOptions) {
@@ -80,9 +86,10 @@ function parseProfession(text: string, repair: JsonRepairOptions) {
 
 type CreationCompletionOutput = (
   | { kind: 'system'; config: SystemConfig }
+  | { kind: 'talent'; fields: CustomTalentFields; config?: never }
   | { kind: 'profession'; fields: z.infer<typeof professionResult>; config?: never }
   | { kind: 'companion'; fields: z.infer<typeof companionResult>; config?: never }
-  | { kind: Exclude<CreationCompletionInput['kind'], 'system' | 'profession' | 'companion'>; text: string; config?: never }
+  | { kind: Exclude<CreationCompletionInput['kind'], 'system' | 'profession' | 'companion' | 'talent'>; text: string; config?: never }
 ) & { jsonRepaired?: true };
 
 export async function completeCreation(
@@ -104,6 +111,7 @@ export async function completeCreation(
   const containsCredential = responseCredentialCheck(config, vault);
   if ([...Object.values(person), ...Object.values(fields)].some(value => typeof value === 'string' && containsCredential(value))) throw new AiError('credentials');
 
+  if (input.kind === 'talent' && Object.values(input.draft).some(containsCredential)) throw new AiError('credentials');
   if (input.kind === 'system' && containsCredential(JSON.stringify(input.config))) throw new AiError('credentials');
   if (input.kind === 'companion' && Object.values(input.companion).some(containsCredential)) throw new AiError('credentials');
   const prompt = await readEffectivePrompt(`creation.${kind}`);
@@ -111,6 +119,7 @@ export async function completeCreation(
   const foundation = { official: await officialTexts(view), books: view.books };
   if (options.signal.aborted) throw new AiError('cancelled');
   const payload = kind === 'city' ? {...fields, foundation} : { person, ...fields, foundation,
+    ...(input.kind === 'talent' ? { limits: talentFieldLimits } : {}),
     ...(input.kind === 'system' ? { limits: systemLimits, ...(input.config.templateId === 'custom' ? { customStatIds } : {}) } : {}),
     ...(kind === 'worldview' ? { initialScale: input.initialScale ?? {}, scaleCountingRule } : {}) };
   const messages = [
@@ -137,6 +146,18 @@ export async function completeCreation(
       const completed = applySystemCompletion(text, input.config, repair);
       if (containsCredential(JSON.stringify(completed))) throw new AiError('invalid_output');
       return { kind: input.kind, config: completed, ...observation() };
+    }
+    if (kind === 'talent') {
+      // 验证完整回复后再填空。即使模型改写已填内容，也始终保留玩家原文与段落。
+      const checked = readModelJson(text, CustomTalentFieldsSchema, repair);
+      if (checked.kind !== 'valid' || Object.values(checked.data).some(containsCredential))
+        throw new AiError('invalid_output');
+      const fields = checked.data;
+      if (input.action === 'fill') {
+        for (const key of Object.keys(fields) as (keyof CustomTalentFields)[])
+          if (input.draft[key].trim()) fields[key] = input.draft[key];
+      }
+      return { kind, fields, ...observation() };
     }
     if (kind === 'profession') {
       const fields = parseProfession(text, repair);

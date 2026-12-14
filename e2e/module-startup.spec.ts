@@ -33,11 +33,11 @@ test('首页、六步创角与开局包、懒加载游戏正文和回合变化�
   await page.getByRole('radio', { name: /跨平台开局包/ }).check();
   await page.getByRole('button', { name: '套用开局包', exact: true }).click();
   await page.getByRole('button', { name: '确认替换并套用', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!).step)).toBe(6);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v2')!).step)).toBe(6);
   const nav = page.getByRole('navigation', { name: '角色创建步骤' });
   for (const [i, name] of creationStepNames.entries()) {
     await nav.getByRole('button', { name: new RegExp(name) }).click();
-    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!).step)).toBe(i + 1);
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v2')!).step)).toBe(i + 1);
   }
   await expect(page.getByRole('button', { name: '保存为开局包', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('opening-pack-review.png') });

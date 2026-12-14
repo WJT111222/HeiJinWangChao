@@ -169,8 +169,9 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     const companions = input.mode === 'opening' ? companionProfiles(state, input.companionProfile) : [];
     const preflight = input.mode === 'regular' ? timePreflight(state, input.userInput) : undefined;
     const birthdays = upcomingBirthdays(state);
+    const shared = sharedContext(state, settings.memory.immediateWindowSize, input.userInput, input.mode === 'regular');
     return {
-      ...sharedContext(state, settings.memory.immediateWindowSize, input.userInput, input.mode === 'regular'),
+      ...shared,
       ...phoneContext(state, 'story', input.userInput, frozenChat),
       ...frozenChatContext(state,draft,'story'),
       ...playerMoments,
@@ -179,7 +180,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       CREATION_PROFILE:
         input.mode === 'opening'
           ? {
-              protagonist: state.protagonist,
+              protagonist: shared.SAVE_STATE.protagonist,
               ...(companions.length > 1 ? {
                 companions,
                 companionContext: '按每份资料的 npcId 与 identityKey 分别承接姓名、经历和关系。根据玩家设定与剧情安排各自是否在本幕出场。',
@@ -299,6 +300,10 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     }
     const worldEvents = Object.fromEntries(Object.entries(temporary.events).filter(([id]) => !waitingDecision(scheduleEvents[id])));
     const moments = settings.phone?.momentsEnabled !== false && !historical;
+    const shared = sharedContext({ ...temporary, events: worldEvents, revision: original.revision }, settings.memory.immediateWindowSize, draft!.userInput, input.mode === 'regular', {
+      stage: 'world', playerInput: draft!.userInput, storyText: draft!.story!.narrative, variableGuide: storyForSubsequentStages(draft!.story!).variableGuide,
+      validatedVariables: worldVariables?.result, from: state.worldClock,
+    });
     return {
       ...cityContext(temporary, variablePending ? 'preview' : 'effective'),
       ...cityPlan(variablePending ? 'preview' : 'effective'),
@@ -327,11 +332,8 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       ENTITY_CANDIDATE: draft!.entities && worldEntityCommands,
       VARIABLE_RESULT: worldVariables,
       // 投影提供候选内容，不产生新的正式版本；模型的expectedRevision仍须使用正式基线。
-      ...sharedContext({ ...temporary, events: worldEvents, revision: original.revision }, settings.memory.immediateWindowSize, draft!.userInput, input.mode === 'regular', {
-        stage: 'world', playerInput: draft!.userInput, storyText: draft!.story!.narrative, variableGuide: storyForSubsequentStages(draft!.story!).variableGuide,
-        validatedVariables: worldVariables?.result, from: state.worldClock,
-      }),
-      PROTAGONIST_PROFILE: temporary.protagonist,
+      ...shared,
+      PROTAGONIST_PROFILE: shared.SAVE_STATE.protagonist,
       PROTECTED_SCENE: {
         protagonistId: state.protagonist.id,
         initialCompanionId: state.initialCompanionId,

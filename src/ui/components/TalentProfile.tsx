@@ -1,9 +1,8 @@
-import { getTalentDefinition } from '../../domain/protagonist/talents';
-import type { TalentDefinition, TalentId } from '../../domain/protagonist/talents';
+import { selectedTalent, type CustomTalent, type CustomTalentFields } from '../../domain/protagonist/customTalent';
+import type { TalentId } from '../../domain/protagonist/talents';
 import './talents.css';
 
-/** The catalog owns all four descriptions; UI never keeps another text copy. */
-export function TalentDescription({ definition }: { definition: TalentDefinition }) {
+export function TalentDescription({ definition }: { definition: CustomTalentFields }) {
   return <div className="talent-description">
     <dl>
       <div><dt>能力介绍</dt><dd>{definition.introduction}</dd></div>
@@ -20,12 +19,12 @@ export function TalentDescription({ definition }: { definition: TalentDefinition
 }
 
 /** A saved identity is display-only. Absent IDs do not acquire a default. */
-export function TalentProfile({ talentId }: { talentId?: TalentId }) {
-  const definition = getTalentDefinition(talentId);
+export function TalentProfile(choice: { talentId?: TalentId; customTalent?: CustomTalent }) {
+  const definition = selectedTalent(choice);
   if (!definition) return null;
   return <section className="talent-profile" aria-label="开局天赋">
     <header className="talent-heading"><span className="talent-seal" aria-hidden="true">赋</span><div>
-      <p>开局天赋 · {definition.coreDomain}</p>
+      <p>{choice.customTalent ? '自定义天赋' : '开局天赋'} · {definition.coreDomain}</p>
       <h3>{definition.name}</h3>
     </div><span className="talent-readonly">只读</span></header>
     <TalentDescription definition={definition} />

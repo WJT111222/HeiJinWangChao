@@ -1,0 +1,157 @@
+/* 与创角页共用日夜墨色。编辑器右侧与天赋库使用档案纸面。 */
+.talent-options { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+.talent-options .talent-none { margin-bottom:0; }
+.talent-entry { display:flex; align-items:center; gap:.35rem; padding:0 1rem 0 .4rem; background:var(--panel); border:1px solid var(--line-2); border-radius:10px; }
+.talent-entry > button:first-child { flex:1; display:flex; align-items:center; gap:.8rem; text-align:left; border:none; padding:.75rem .6rem; }
+.talent-entry small { display:block; margin-top:.25rem; color:var(--muted); font-size:.8rem; }
+.talent-entry > button:last-child { color:var(--gold); padding:.5rem .8rem; min-height:40px; border-color:var(--line-selected); white-space:nowrap; }
+.talent-picker .talent-card:not(.selected) { border-color:var(--line-2); }
+.talent-card .talent-choice :is(b, small, em), .talent-heading h3, .talent-description dt, .dz-talent, .creation-ticket-talent dd { overflow-wrap:anywhere; white-space:pre-wrap; }
+.talent-choice .talent-index { flex:none; font-size:.78rem; letter-spacing:.06em; }
+.talent-studio .modal-body, .talent-library .modal-body { padding:0; min-height:0; }
+.app-shell dialog.talent-studio, .app-shell dialog.talent-library { width:min(1056px,94vw); height:min(890px,90dvh); }
+.app-shell dialog.talent-library { width:min(920px,94vw); height:min(725px,88dvh); }
+.talent-studio:not(.mobile-sheet) > .modal-body, .talent-library > .modal-body { display:flex; flex-direction:column; overflow:hidden; }
+.talent-workspace { display:grid; flex:1; min-height:0; grid-template-columns:minmax(0,1.58fr) minmax(0,1fr); }
+.talent-fields, .talent-proof { padding:1.5rem 1.75rem; min-width:0; overflow:auto; overscroll-behavior:contain; }
+.talent-fields { scrollbar-gutter:stable; }
+.talent-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+.talent-fields h3, .talent-proof-title {
+  display:flex; align-items:center; gap:.7rem; color:var(--text); font:600 1rem/1.5 var(--font-title);
+  letter-spacing:.1em; margin:1.35rem 0 .9rem;
+}
+.talent-fields h3::after, .talent-proof-title::before { content:''; flex:1; height:1px; background:var(--line); }
+.talent-field { display:block; min-width:0; margin:0; }
+.talent-fields > .talent-field + .talent-field { margin-top:1rem; }
+.talent-field > span { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:.35rem; font-size:.86rem; color:var(--prose); }
+.talent-field small { color:var(--muted); font:.7rem/1.4 var(--font-mono); }
+.talent-studio .talent-field :is(input,textarea) {
+  width:100%; min-width:0; display:block; padding:.6rem .8rem; margin:0; border:1px solid var(--line-2); border-radius:6px;
+  font: .93rem/1.7 var(--font-body); background:var(--surface); color:var(--text); resize:vertical; scroll-margin:1rem;
+}
+.talent-studio .talent-field :is(input,textarea)::placeholder { color:var(--muted); opacity:1; }
+.talent-studio .tf-name input { font:600 1.1rem/1.45 var(--font-title); letter-spacing:.06em; }
+.talent-studio .talent-field :is(input,textarea):focus { border-color:var(--gold); outline-offset:1px; outline-width:1px; }
+.talent-idea { margin-top:1.1rem; }
+.talent-idea .talent-field span { justify-content:flex-start; gap:.8rem; }
+.talent-idea .talent-field small { font: .76rem var(--font-body); }
+.talent-idea .creation-completion-actions { justify-content:space-between; font-size:.79rem; color:var(--muted); margin-top:.5rem; }
+.talent-idea .creation-completion-actions div { display:flex; align-items:center; flex:none; gap:.4rem; }
+.talent-idea button { padding:.38rem .7rem; min-height:36px; border-color:transparent; }
+.talent-idea .creation-completion-button { color:var(--gold); min-width:7rem; background:var(--selected); border-color:var(--line-selected); }
+.talent-idea [data-status=pending] { color:var(--gold); }
+.talent-idea [data-status=success] { color:var(--pos); }
+.talent-studio [role=alert], .talent-picker [role=alert], .talent-library [role=alert] { color:var(--neg, var(--warning-text)); overflow-wrap:anywhere; }
+.talent-proof { background:var(--sheet); color:var(--text); }
+.talent-proof-title { margin:0 0 1rem; }
+.talent-proof-title::before { order:1; }
+.talent-proof-title small { order:2; font: .78rem var(--font-body); color:var(--muted); }
+.talent-proof .talent-profile, .talent-library-detail {
+  --talent-text:var(--text); --talent-paper:var(--card); --talent-muted:var(--muted);
+  --talent-line:var(--line-2); --talent-accent:var(--gold);
+  color:var(--text); background:var(--card); border-radius:10px; border:1px solid var(--line);
+}
+.talent-proof .talent-profile { margin:0; }
+.talent-editor-foot { width:100%; display:flex; align-items:center; gap:.75rem; padding:1rem 1.75rem; border-top:1px solid var(--line); }
+.talent-editor-foot > span { flex:1; font-size:.82rem; color:var(--muted); }
+.talent-editor-foot button { min-height:44px; }
+.talent-prompt .modal-body p { overflow-wrap:anywhere; }
+.talent-prompt .feedback-dialog-actions { display:flex; justify-content:flex-end; gap:.75rem; }
+
+/* 天赋库延续设置的纸面目录和档案详情。 */
+.talent-library .modal-body { gap:1rem; padding:1.25rem 1.5rem; }
+.talent-tools, .talent-tools > div, .talent-library-actions { display:flex; gap:.5rem; align-items:center; }
+.talent-tools { justify-content:space-between; flex-wrap:wrap; }
+.talent-tools button, .talent-library-actions button, .talent-view button { min-height:40px; padding:.5rem .9rem; font-size:.88rem; }
+.talent-view button { border:0; border-radius:0; color:var(--muted); border-bottom:2px solid transparent; }
+.talent-view button[aria-pressed=true] { color:var(--gold); border-color:currentColor; font-weight:600; }
+.talent-view small { margin-left:.3rem; font: .78rem var(--font-mono); }
+.talent-library .primary { background:var(--head); color:var(--on-gold); border-color:var(--head); }
+.talent-library .primary:hover:not(:disabled) { background:var(--gold); }
+.talent-collection {
+  display:grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.9fr); grid-template-rows:minmax(0,1fr) auto;
+  gap:1rem 1.25rem; flex:1; min-height:0;
+}
+.talent-collection nav { grid-row:span 2; overflow:auto; }
+.talent-collection nav button { display:flex; width:100%; gap:.8rem; padding:.85rem; text-align:left; border:0; border-left:3px solid transparent; }
+.talent-collection nav button[aria-pressed=true] { background:var(--selected); border-color:var(--gold); }
+.talent-collection nav button > small { padding-top:.25rem; color:var(--gold); font:.76rem var(--font-mono); }
+.talent-collection nav b { display:block; font:600 1.02rem/1.5 var(--font-title); letter-spacing:.08em; }
+.talent-collection nav span { min-width:0; overflow-wrap:anywhere; }
+.talent-collection nav span small { display:block; color:var(--muted); font-size:.8rem; margin-top:.25rem; }
+.talent-library-detail { min-height:0; overflow:auto; padding:.4rem .65rem; }
+.talent-library-detail .talent-heading p { overflow-wrap:anywhere; color:var(--muted); margin:0; font-size:.82rem; }
+.talent-library-detail .talent-heading h3 { margin:0; font:600 1.4rem/1.6 var(--font-title); letter-spacing:.1em; }
+.talent-library-actions { flex-wrap:wrap; }
+.talent-library-actions .talent-remove { color:var(--neg); }
+.talent-library-actions .primary { margin-left:auto; }
+.talent-library-hint, .talent-notice { color:var(--muted); font-size:.82rem; line-height:1.7; margin:0; }
+.talent-notice { color:var(--pos); }
+.talent-blank { margin:auto; padding:2rem .5rem; text-align:center; }
+.talent-blank h3 { font:600 1.24rem var(--font-title); letter-spacing:.1em; margin:.8rem 0; }
+.talent-blank p { color:var(--muted); }
+.talent-blank .talent-seal { margin:auto; color:var(--gold); border:1px solid var(--line-selected); }
+
+/* 长篇设定不要拉长相邻的官方卡片。确认页让同伴资料接在主角资料下面。 */
+@media(min-width:1200px) {
+  .talent-grid:has(> [data-custom-talent]) { align-items:start; }
+}
+@media(min-width:1241px) {
+  .desktop-creation .creation-review[data-custom-talent] { grid-template-rows:auto auto 1fr; align-items:start; }
+  .desktop-creation .creation-review[data-custom-talent] > .card:has(.talent-profile) { grid-row:span 2; }
+}
+@media(max-width:1199px) {
+  .talent-options { grid-template-columns:1fr; gap:.8rem; }
+}
+@media(max-width:900px) {
+  .app-shell dialog.modal.mobile-sheet.talent-studio { background:var(--panel); color:var(--text); color-scheme:inherit; }
+  .talent-entry { padding-right:.7rem; }
+  .talent-entry > button:first-child { gap:.6rem; padding:.7rem .45rem; }
+  .talent-entry > button:last-child { padding:.45rem .65rem; min-height:44px; }
+  .talent-studio.mobile-sheet > .talent-view { display:flex; align-items:center; padding:0 1rem; border-bottom:1px solid var(--line); }
+  .talent-studio .talent-view button { flex:1; min-height:42px; }
+  .talent-studio .talent-workspace { display:block; }
+  .talent-studio.mobile-sheet > .modal-body { padding:0; }
+  .talent-fields, .talent-proof { padding:1rem; overflow:visible; }
+  .talent-studio .talent-field :is(input,textarea) { font-size:1rem; }
+  .talent-idea .creation-completion-actions { flex-wrap:wrap; }
+  .talent-idea .creation-completion-actions > div { margin-left:auto; }
+  .talent-idea .creation-completion-actions button { min-height:42px; font-size:.86rem; }
+  .talent-editor-foot { padding:0; border:0; gap:.5rem; }
+  .talent-editor-foot .tf-wide { display:none; }
+  .talent-editor-foot button { padding:.5rem .85rem; white-space:nowrap; }
+  .talent-proof { min-height:100%; }
+  .talent-proof-title { display:none; }
+  .talent-library.mobile-sheet > .modal-body { padding:0 1rem calc(1rem + env(safe-area-inset-bottom,0px)); overflow:auto; gap:.8rem; }
+  .talent-collection { display:flex; flex-direction:column; gap:.8rem; min-height:auto; flex:none; }
+  .talent-library-detail { overflow:visible; padding:0; }
+  .talent-collection nav { max-height:23dvh; }
+  .talent-collection nav button { padding:.55rem .75rem; }
+  .talent-tools > div { flex:1 1 100%; }
+  .talent-tools button { flex:1; min-height:42px; }
+  .talent-library-actions { gap:.4rem; width:100%; }
+  .talent-library-actions button { flex:1; padding:.55rem .35rem; font-size:.84rem; white-space:nowrap; }
+  .talent-library-actions .primary { flex-basis:100%; min-height:46px; }
+  .talent-prompt .feedback-dialog-actions { flex-direction:column; gap:0; }
+}
+@media(max-width:600px) {
+  .talent-pair { grid-template-columns:1fr; }
+  .talent-idea .creation-completion-actions > span { flex-basis:100%; }
+  .talent-editor-foot > span:not([role=alert]) { white-space:nowrap; }
+  .talent-entry small { font-size:.72rem; }
+  .talent-editor-foot { flex-wrap:wrap; }
+  .talent-editor-foot [role=alert] { flex-basis:100%; }
+  .talent-editor-foot .primary { flex-grow:1; }
+}
+@media(max-width:900px) and (max-height:500px) {
+  .talent-studio.mobile-sheet .mobile-sheet-grab, .talent-library.mobile-sheet .mobile-sheet-grab { display:none; }
+  .talent-studio.mobile-sheet > .modal-heading, .talent-library.mobile-sheet > .modal-heading { padding-block:.25rem; }
+  .talent-library .talent-tools { flex-wrap:nowrap; }
+  .talent-collection nav { max-height:45dvh; }
+  .talent-library-actions .primary { flex-basis:auto; }
+}
+@media(max-width:365px) {
+  .talent-entry .talent-seal { display:none; }
+  .talent-tools button, .talent-editor-foot button { padding-inline:.45rem; }
+  .talent-editor-foot .primary { flex-grow:0; }
+}

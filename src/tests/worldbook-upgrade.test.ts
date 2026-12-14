@@ -96,11 +96,17 @@ it('本地 HTTP 服务逐项核对四阶段和开局设定的最终请求，尾�
   const lib = await library();
   const sent: string[] = [];
   let contextRejected = false;
+  let completion: string | undefined;
   const server = createServer(async (req, res) => {
     let body = '';
     req.setEncoding('utf8');
     for await (const part of req) body += part;
     sent.push(body);
+    if (completion !== undefined) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { content: completion }, finish_reason: 'stop' }] }));
+      return;
+    }
     res.writeHead(400, { 'content-type': 'application/json' });
     const error = contextRejected
       ? { code: 'context_length_exceeded', type: 'invalid_request_error', message: 'maximum context length exceeded' }
@@ -139,6 +145,7 @@ it('本地 HTTP 服务逐项核对四阶段和开局设定的最终请求，尾�
         expect.soft(body.split(marker).length - 1, label + ' ' + marker).toBe(1);
       expect.soft(body, label).not.toMatch(/WB_(MISS|OFF|OVER)_/);
       const report = recentInjections()[0];
+      expect(report.wireTokens).toBe(conservativeTokens(body));
       expect(report?.notes.join()).toContain('预算不足');
       expect(JSON.stringify(report)).not.toMatch(/WB_BASE_830|WB_MAIN_KEY_219|WB_OVER_540|fixture-only-secret|物流/);
       evidence.push({
@@ -175,6 +182,10 @@ it('本地 HTTP 服务逐项核对四阶段和开局设定的最终请求，尾�
         professionLongTermImpact: '',
       },
       { kind: 'background', person, background: brief, profession: '', personality: '' },
+      {
+        kind: 'talent', person, action: 'fill', idea: brief, city: '', profession: '', era: '', background: '', worldview: '',
+        draft: { name: '辨迹', coreDomain: '', mechanismName: '', introduction: '', mechanism: '', longTermImpact: '', boundary: '' },
+      },
       {
         kind: 'companion',
         person,
@@ -290,6 +301,33 @@ it('本地 HTTP 服务逐项核对四阶段和开局设定的最终请求，尾�
         budget: { limit: 0 }, included: 0, wireTokens: conservativeTokens(sent[before]),
       });
     }
+
+    // A zero optional cap must send the same complete input as a very low reference.
+    // Return valid replies here so each creation parser runs through to completion.
+    const lowReference = sent.slice(-tasks.length);
+    const replies: Partial<Record<CreationCompletionInput['kind'], string>> = {
+      profession: JSON.stringify({ professionDescription: '仓管员', professionSkills: ['清点'], professionLongTermImpact: '熟悉货源' }),
+      companion: JSON.stringify({ name: '顾舟' }),
+      system: JSON.stringify({ name: '仓库账簿' }),
+      talent: JSON.stringify({
+        name: '观微', coreDomain: '观察', mechanismName: '辨别细节', introduction: '熟悉货运单据。',
+        mechanism: '比较签收日期。', longTermImpact: '积累同行信任。', boundary: '需要原始凭据。',
+      }),
+    };
+    await lib.savePreferences({ ...defaultWorldbookPreferences, budgetCap: 0 });
+    for (const [i, task] of tasks.entries()) {
+      completion = replies[task.kind] ?? '港口的仓库。';
+      const n = sent.length;
+      const result = await completeCreation(task, config, vault, { signal: new AbortController().signal }, client);
+      expect(result.kind).toBe(task.kind);
+      if (task.kind === 'talent') expect(result).toMatchObject({ fields: { name: task.draft.name, coreDomain: '观察' } });
+      expect(sent).toHaveLength(n + 1);
+      expect(sent[n], task.kind).toBe(lowReference[i]);
+      expect(recentInjections()[0]).toMatchObject({
+        channel: 'creation.' + task.kind, budget: { budgetCap: 0, limit: 0 }, included: 0, wireTokens: conservativeTokens(sent[n]),
+      });
+    }
+    completion = undefined;
 
     // With all books off, the complete wire is identical at small and large references,
     // including the contemporary NPC roster and historical recall of a long-running save.

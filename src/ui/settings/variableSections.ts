@@ -51,6 +51,7 @@ export const labels: Record<string, string> = {
   system: '系统',
   playMode: '游玩模式',
   talentId: '天赋',
+  customTalent: '自定义天赋',
   birthDate: '生日',
   affinity: '好感度',
   cash: '现金（分）',
