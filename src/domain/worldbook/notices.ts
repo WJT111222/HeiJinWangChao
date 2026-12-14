@@ -6,8 +6,8 @@ const messages = {
   // 文件级错误
   too_large: { level: 'error', text: (d: Detail) => `文件过大（约 ${d.value}），上限 ${d.limit}。` },
   invalid_json: { level: 'error', text: (d: Detail) => `不是有效的 JSON 文件${d.value ? `：${d.value}` : ''}。` },
-  invalid_root: { level: 'error', text: () => '文件内容必须是一个 JSON 对象。' },
-  unknown_format: { level: 'error', text: () => '无法识别的世界书格式：需要酒馆世界书（含 entries）、角色卡 V2（含 character_book）或王朝世界书格式。' },
+  invalid_root: { level: 'error', text: (d: Detail) => d.value ? String(d.value) : '文件内容必须是一个 JSON 对象。' },
+  unknown_format: { level: 'error', text: () => '无法识别的世界书格式：需要单本酒馆世界书（含 entries）、角色卡 V2（含 character_book）或王朝世界书。若是嵌套合集，请拆成独立文件后分别导入。' },
   unsupported_format: { level: 'error', text: (d: Detail) => `暂不支持导入：${d.value}。` },
   too_deep: { level: 'error', text: (d: Detail) => `JSON 嵌套超过 ${d.limit} 层，已拒绝导入。` },
   hash_failed: { level: 'error', text: () => '无法计算内容哈希，已拒绝导入。' },

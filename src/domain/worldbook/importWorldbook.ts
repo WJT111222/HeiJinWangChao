@@ -42,7 +42,9 @@ export function jsonDepthExceeds(value: unknown, limit: number): boolean {
 }
 
 export function importWorldbookValue(value: unknown, options: ImportOptions = {}): Promise<WorldbookImportResult> {
-  if (!isPlainObject(value)) return Promise.resolve({ ok: false, notices: [notice('invalid_root')] });
+  if (!isPlainObject(value)) return Promise.resolve({
+    ok: false, notices: [notice('invalid_root', {}, { value: Array.isArray(value) ? '暂不支持数组形式的多书合集。请分别选择单本世界书文件。' : undefined })],
+  });
   if (jsonDepthExceeds(value, WORLDBOOK_LIMITS.maxDepth))
     return Promise.resolve({ ok: false, notices: [notice('too_deep', {}, { limit: WORLDBOOK_LIMITS.maxDepth })] });
   const detected = detectWorldbookFormat(value);

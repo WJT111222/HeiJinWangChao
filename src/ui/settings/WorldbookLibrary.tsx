@@ -36,14 +36,18 @@ const LIBRARY_TEXT: Partial<Record<LibraryFailureCode, string>> = {
 const EFFECT = STORY_WORLDBOOK_CONNECTED ? '从下一次生成正文开始生效' : '正文接入完成后生效';
 const failureText = (code: string) => LIBRARY_TEXT[code as LibraryFailureCode] ?? '操作失败，书库没有变化。';
 
-function importMessage(outcome: ImportOutcome): { level: FeedbackLevel; text: string } {
+type LibraryMessage = { level: FeedbackLevel; text: string };
+type SlotImport = { index: 0 | 1; expected: MainSlot };
+type FileResult = LibraryMessage & { name: string; notices: ImportNotice[]; bookId?: string };
+
+function importMessage(outcome: ImportOutcome): LibraryMessage {
   if (outcome.ok) {
     const { summary } = outcome;
-    if (summary.status === 'duplicate_content') return { level: 'info', text: `「${summary.title}」已经在书库里了，没有重复导入。` };
+    if (summary.status !== 'installed') return { level: 'info', text: `「${summary.title}」已经在书库里了，没有重复导入。` };
     return { level: 'ok', text: `已导入「${summary.title}」，共 ${summary.entryCount} 条。` };
   }
   switch (outcome.code) {
-    case 'import_failed': return { level: 'err', text: '无法导入：文件不是可识别的世界书，详情见下方。' };
+    case 'import_failed': return { level: 'err', text: '无法导入。' + (outcome.notices.find(n => n.level === 'error')?.message ?? '请核对文件格式。') };
     case 'timeout': return { level: 'err', text: '导入超时，文件可能过大。' };
     case 'cancelled': return { level: 'info', text: '已取消导入。' };
     case 'worker_unavailable': return { level: 'err', text: '浏览器无法在后台导入，且文件较大，未导入。' };
@@ -52,16 +56,41 @@ function importMessage(outcome: ImportOutcome): { level: FeedbackLevel; text: st
   }
 }
 
+function ImportResults({ results }: { results: FileResult[] }) {
+  if (!results.length) return null;
+  return (
+    <div className="wb-import-summary">
+      <h4>最近导入结果</h4>
+      <ul className="wb-import-results" aria-label="世界书导入结果" aria-live="polite">
+        {results.map(({ name, level, text, notices }, index) => (
+          <li key={index}>
+            <strong>{name}</strong>
+            <Feedback level={level} className="field-hint">{text}</Feedback>
+            {notices.length > 0 && (
+              <details className="wb-notices">
+                <summary>导入提示 {notices.length} 条</summary>
+                <ul>{notices.slice(0, 50).map((n, i) => <li key={i} data-level={n.level}>{n.entryRef ? `条目 ${n.entryRef}：` : ''}{n.message}</li>)}
+                  {notices.length > 50 && <li>另有 {notices.length - 50} 条提示。</li>}
+                </ul>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
   const [selection, setSelection] = useState<SlotState | null>(null);
   const [preferences, setPreferences] = useState<WorldbookPreferences>();
   const [editingPreferences, setEditingPreferences] = useState(false);
-  const importTarget = useRef<{ index:0|1; expected:MainSlot } | undefined>(undefined);
+  const importTarget = useRef<SlotImport | undefined>(undefined);
   const refreshTicket = useRef(0);
   const [openIssue, setOpenIssue] = useState<LibraryFailureCode | null>(null);
   const [books, setBooks] = useState<ShelfBook[] | null>(null);
-  const [message, setMessage] = useState<{ level: FeedbackLevel; text: string } | null>(null);
-  const [notices, setNotices] = useState<ImportNotice[]>([]);
+  const [message, setMessage] = useState<LibraryMessage | null>(null);
+  const [importResults, setImportResults] = useState<FileResult[]>([]);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [release, setRelease] = useState<WorldbookRelease | null>(null);
@@ -69,9 +98,10 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
   const hasChanges = dirty > 0 || editingPreferences;
   useEffect(() => { onDirtyChange?.(hasChanges); }, [hasChanges, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
-  // 每次选择文件后换一个新的 input：再次选择同一个文件时也能触发导入。
-  const [inputKey, setInputKey] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const slotFileInput = useRef<HTMLInputElement>(null);
+  const libraryHeading = useRef<HTMLHeadingElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
   const importing = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; importing.current?.abort(); }; }, []);
@@ -120,6 +150,11 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
     if (bookId === selected) return;
     if (dirty > 0) { setMessage({ level: 'warn', text: '当前这本书有未保存的修改，请先保存或放弃。' }); return; }
     setSelected(bookId);
+    requestAnimationFrame(() => {
+      const destination = bookId ? pane.current : libraryHeading.current;
+      destination?.scrollIntoView({ block: 'start' });
+      if (!bookId) destination?.focus({ preventScroll: true });
+    });
   }
 
   /** baseVersionId：开始编辑时详情里显示的版本；别的标签页先保存过时返回冲突，不覆盖、不报成功。 */
@@ -150,37 +185,56 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
     return result.ok;
   }
 
-  async function importFile(file: File) {
-    const target = importTarget.current;
-    importTarget.current = undefined;
-    setBusy(true); setMessage({ level: 'info', text: `正在导入「${file.name}」…` }); setNotices([]);
+  async function importFile(file: File, signal: AbortSignal, target?: SlotImport): Promise<FileResult> {
+    let outcome: ImportOutcome;
+    try {
+      outcome = await importIntoLibrary(await file.text(), {}, { signal });
+    } catch {
+      return { name: file.name, level: 'err', text: '读取或导入文件失败。', notices: [] };
+    }
+    const result = { name: file.name, ...importMessage(outcome), notices: outcome.notices };
+    if (!outcome.ok) return result;
+    const { bookId, status } = outcome.summary;
+    if (!target && status !== 'installed') return { ...result, bookId };
+    if (signal.aborted) return { ...result, bookId, level: 'warn', text: result.text + '已取消自动启用。' };
+    try {
+      const enabled = await withLibrary((library) => target
+        ? library.setSlot(target.index, bookId, target.expected)
+        : library.setEnabled(bookId, true));
+      return enabled.ok
+        ? { ...result, bookId, text: `${result.text}导入后已启用，${EFFECT}。` }
+        : { ...result, bookId, level: 'warn', text: `${result.text}已保留在书库，导入时未启用：${failureText(enabled.code)}` };
+    } catch {
+      return { ...result, bookId, level: 'warn', text: result.text + '自动启用未完成，请检查书库开关。' };
+    }
+  }
+
+  async function importFiles(files: File[], target?: SlotImport) {
+    if (files.length === 0 || importing.current) return;
     const controller = new AbortController();
     importing.current = controller;
+    setBusy(true);
+    setMessage(null);
+    setImportResults([]);
+    if (files.length > 1 && dirty === 0) setSelected(null);
+    const results: FileResult[] = [];
     try {
-      const text = await file.text();
-      const outcome = await importIntoLibrary(text, {}, { signal: controller.signal });
-      if (!mounted.current) return;
-      let result = importMessage(outcome);
-      // 导入成功后直接启用，玩家不用再找开关。
-      if (outcome.ok && (target || outcome.summary.status === 'installed')) {
-        const enabled = await withLibrary((library) => target
-          ? library.setSlot(target.index,outcome.summary.bookId,target.expected)
-          : library.setEnabled(outcome.summary.bookId, true));
-        if (!enabled.ok) result = { level: 'warn', text: `${result.text}暂未启用：${failureText(enabled.code)}` };
-        else result = { ...result, text: `${result.text}已启用，${EFFECT}。` };
+      for (const file of files) {
+        if (!mounted.current) return;
+        if (!controller.signal.aborted) setMessage({ level: 'info', text: `正在导入「${file.name}」…` });
+        const result = controller.signal.aborted
+          ? { name: file.name, level: 'info' as const, text: '已取消，未读取此文件。', notices: [] }
+          : await importFile(file, controller.signal, target);
+        results.push(result);
+        if (mounted.current) setImportResults([...results]);
       }
       if (!mounted.current) return;
-      if (outcome.ok) announceWorldbookChange();
-      setMessage(result);
-      setNotices(outcome.notices.filter((n) => n.level !== 'info'));
       await refresh();
-      // 书目刷新之后再打开详情（否则会被「书已不存在」的检查立即关掉）。
-      if (outcome.ok && dirty === 0 && mounted.current) setSelected(outcome.summary.bookId);
-    } catch {
-      if (mounted.current) setMessage({ level: 'err', text: '读取文件失败。' });
+      if (files.length === 1 && results[0]?.bookId && dirty === 0 && mounted.current) setSelected(results[0].bookId);
     } finally {
+      if (results.some(result => result.bookId)) announceWorldbookChange();
       importing.current = null;
-      if (mounted.current) setBusy(false);
+      if (mounted.current) { setBusy(false); setMessage(null); }
     }
   }
 
@@ -198,10 +252,6 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
   }
   function confirm(slots:MainSlots) {
     if (selection) void configure(lib => lib.setSlots(slots,selection));
-  }
-  function openBook(id:string) {
-    select(id);
-    requestAnimationFrame(() => document.querySelector('.worldbook-library .wb-pane')?.scrollIntoView({block:'start'}));
   }
   async function copyOfficial(id: OfficialId, title: string) {
     setBusy(true);
@@ -236,7 +286,7 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
         {level:'warn',text:'新书已保留在书库。' + failureText(applied.code)});
     }
     await refresh();
-    if (result.ok && mounted.current) openBook(result.release.bookId);
+    if (result.ok && mounted.current) select(result.release.bookId);
     if (mounted.current) setBusy(false);
   }
 
@@ -261,6 +311,7 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
   }
 
   const enabledCount = books?.filter((b) => b.enabled).length ?? 0;
+  const slotBookCount = selection?.slots.filter(slot => typeof slot === 'string').length ?? 0;
   return (
     <div className="worldbook-library">
       {openIssue && <Feedback role="alert" level="err" className="field-hint">
@@ -268,38 +319,41 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
         {openIssue === 'blocked' && <button onClick={() => void refresh()}>重试读取书库</button>}
       </Feedback>}
       {selection && books && <OfficialWorldbooks selection={selection} books={books} busy={busy}
-        change={replace} confirm={confirm} copy={copyOfficial} edit={openBook}
+        change={replace} confirm={confirm} copy={copyOfficial} edit={select}
         create={slot => void createBlank(slot)} upload={index => {
           importTarget.current = {index, expected:selection.slots[index]};
-          fileInput.current?.click();
+          slotFileInput.current?.click();
         }}/>}
       {selection && !selection.conflict && !selection.slots.some(Boolean) &&
         <p className="field-hint">当前未启用主世界书。新回合将仅使用游戏规则、存档事实及已触发的补充资料。</p>}
       {preferences && <WorldbookControls value={preferences} busy={busy} onDirty={setEditingPreferences}
         save={(value,expected) => configure(lib => lib.savePreferences(value,expected))}/>}
       <WorldbookReports/>
-      <h3>玩家世界书</h3>
+      <h3 ref={libraryHeading} tabIndex={-1}>玩家世界书库</h3>
       <p className="muted">
         {'导入酒馆（SillyTavern）世界书或角色卡里的世界书，启用后正文生成时会按关键词自动带入相关设定。'}
-        {'启用状态对所有存档生效。主书常驻资料和普通书命中条目用于正文、人物、变量、动态世界和创角补全。'}
+        {'普通世界书可同时启用多本，无需占用上方两个主书槽位。启用状态对所有存档生效。'}
         {'书库升级后，旧页面无法继续修改世界书。请等生成结束后刷新或关闭旧页面。'}
       </p>
       {!STORY_WORLDBOOK_CONNECTED && <Feedback role="note" level="warn" className="field-hint">正文接入还在进行中：现在可以导入和管理世界书，但启用的世界书暂时不会带入正文。</Feedback>}
       <div className="wb-actions">
-        <button className="primary" disabled={busy} onClick={() => {importTarget.current = undefined; fileInput.current?.click();}}>导入世界书</button>
+        <button className="primary" disabled={busy} onClick={() => fileInput.current?.click()}>导入世界书</button>
         <button disabled={busy} onClick={() => void createBlank()}>新建空白书</button>
         {busy && importing.current && <button onClick={() => importing.current?.abort()}>取消导入</button>}
-        <input key={inputKey} ref={fileInput} type="file" accept=".json,application/json" hidden aria-label="选择世界书文件"
-          onChange={(e) => { const file = e.target.files?.[0]; setInputKey((k) => k + 1); if (file) void importFile(file); }} />
-        <span className="muted wb-count">已启用 {enabledCount} / {MAX_ENABLED_BOOKS} 本</span>
+        <input ref={fileInput} type="file" accept=".json,application/json" hidden multiple aria-label="选择世界书文件"
+          onChange={(e) => { const files = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ''; void importFiles(files); }} />
+        <input ref={slotFileInput} type="file" accept=".json,application/json" hidden aria-label="选择主书替换文件"
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0], target = importTarget.current;
+            e.currentTarget.value = '';
+            importTarget.current = undefined;
+            if (file && target) void importFiles([file], target);
+          }} />
+        {books && <span className="muted wb-count">书库 {books.length} 本 · 已启用 {enabledCount} 本{slotBookCount > 0 ? `（含 ${slotBookCount} 本自定义主书）` : ''} · 同时启用上限 {MAX_ENABLED_BOOKS} 本</span>}
       </div>
+      <p className="field-hint">可一次选择多个 JSON 文件。主书替换请使用上方对应槽位的单本导入入口，官方主书不计入书库的启用上限。</p>
       {!openIssue && message && <Feedback role={message.level === 'err' ? 'alert' : 'status'} level={message.level} className="field-hint">{message.text}</Feedback>}
-      {notices.length > 0 && (
-        <details className="wb-notices">
-          <summary>导入提示 {notices.length} 条（不影响使用，可展开查看）</summary>
-          <ul>{notices.slice(0, 50).map((n, i) => <li key={i} data-level={n.level}>{n.entryRef ? `条目 ${n.entryRef}：` : ''}{n.message}</li>)}</ul>
-        </details>
-      )}
+      <ImportResults results={importResults} />
       {openIssue && !books?.length ? null : books === null ? <p className="muted">正在读取书库…</p> : books.length === 0 && !removedDuringEdit ? (
         <p className="wb-empty muted">还没有导入任何世界书。</p>
       ) : (
@@ -318,7 +372,7 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
               </li>
             ))}
           </ul>
-          <div className="wb-pane">
+          <div className="wb-pane" ref={pane}>
             {!selectedItem ? <p className="wb-empty muted wb-pick">选择左侧的一本书，查看和调整它的条目。</p>
               : !release || release.bookId !== selectedItem.book.bookId || (stale && !keepDraft) ? <p className="muted">正在读取条目…</p>
                 : <WorldbookBookDetail item={selectedItem} release={release} busy={busy} main={selection?.slots.includes(release.bookId)} injectionDepth={preferences?.injectionDepth} stale={stale} deleted={removedDuringEdit}

@@ -17,7 +17,7 @@ test('多标签页编辑冲突与正则关键词无损编辑', async ({ context 
   test.setTimeout(120_000);
   const a = await context.newPage();
   await a.goto(HARNESS);
-  await a.locator('input[type=file]').setInputFiles({ name: '街巷志.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(book)) });
+  await a.getByLabel('选择世界书文件').setInputFiles({ name: '街巷志.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(book)) });
   await expect(a.locator('.wb-detail')).toBeVisible();
 
   const b = await context.newPage();
@@ -56,7 +56,7 @@ test('多标签页编辑冲突与正则关键词无损编辑', async ({ context 
 test('多标签页世界书旧删除确认失败，取消和刷新后重新确认有效', async ({ context }) => {
   const a = await context.newPage(), b = await context.newPage();
   await a.goto(HARNESS);
-  await a.locator('input[type=file]').setInputFiles({ name: '街巷志.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(book)) });
+  await a.getByLabel('选择世界书文件').setInputFiles({ name: '街巷志.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(book)) });
   const details = a.locator('.wb-detail');
   await details.getByRole('button', { name: '删除整本', exact: true }).click();
   const confirm = details.getByRole('button', { name: '确认删除整本', exact: true });
@@ -84,7 +84,7 @@ test('多标签页世界书旧删除确认失败，取消和刷新后重新确�
 test('远端删除后仍可抄取未保存的内容，关闭详情不会复活书籍', async ({context}) => {
   const a = await context.newPage(), b = await context.newPage();
   await a.goto(HARNESS);
-  await a.locator('input[type=file]').setInputFiles({name:'街巷志.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(book))});
+  await a.getByLabel('选择世界书文件').setInputFiles({name:'街巷志.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(book))});
   await entry(a,'茶楼').locator('.wb-entry-title').click();
   const content = entry(a,'茶楼').getByRole('textbox',{name:'内容'});
   await content.fill('还在编辑的茶楼记录');

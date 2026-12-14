@@ -284,9 +284,17 @@ for (const mode of ['原生破甲', '文学预设']) {
     const settings = page.getByRole('dialog', { name: '设置', exact: true });
     await settings.getByRole('button', { name: '世界书', exact: true }).click();
     const reference = '码头边有一座蓝顶值班室。{{user}}';
-    const book = { name: '码头档案', entries: { '1': { uid: 1, constant: true, content: reference } } };
-    await settings.getByLabel('选择世界书文件').setInputFiles({ name: 'pier.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(book)) });
-    await expect(settings.getByRole('checkbox', { name: '启用整本「码头档案」', exact: true })).toBeChecked();
+    const second = '航灯的玻璃罩在夜里呈青色。';
+    await settings.getByLabel('选择世界书文件').setInputFiles([
+      { file: 'pier.json', title: '码头档案', text: reference },
+      { file: 'lantern.json', title: '航灯档案', text: second },
+    ].map(({ file, title, text }) => ({
+      name: file, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+        name: title, entries: { '1': { uid: 1, constant: true, content: text } },
+      })),
+    })));
+    for (const title of ['码头档案', '航灯档案'])
+      await expect(settings.getByRole('checkbox', { name: '启用「' + title + '」', exact: true })).toBeChecked();
     await settings.getByRole('button', { name: '关闭资料界面' }).click();
     expect(sent).toHaveLength(0);
 
@@ -296,8 +304,11 @@ for (const mode of ['原生破甲', '文学预设']) {
     expect(body.messages.filter((message: { content: string }) => message.content.startsWith('<PLAYER_WORLDBOOK>'))).toEqual([
       { role: 'user', content: expect.stringContaining(reference) },
     ]);
+    expect(sent[0].split(reference)).toHaveLength(2);
+    expect(sent[0].split(second)).toHaveLength(2);
     expect(body.tools.map((tool: { function: { name: string } }) => tool.function.name)).toEqual(['wave_context_reference', toolName]);
     expect(body.tools[0].function.description).not.toContain(reference);
+    expect(body.tools[0].function.description).not.toContain(second);
   });
 }
 

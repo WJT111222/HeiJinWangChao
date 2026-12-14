@@ -55,8 +55,9 @@ export interface BookDetailProps {
 }
 
 /** 暂存的修改：书名、改条目、新增条目（界面上排在最前，保存时追加到末尾）、删除条目。 */
-interface Draft { purpose?: BookChange['purpose']; title?: string; entries: Record<string, EntryEdit>; added: Array<{ entryId: string } & EntryEdit>; removed: string[] }
-const EMPTY_DRAFT: Draft = { entries: {}, added: [], removed: [] };
+interface Draft { purpose?: BookChange['purpose']; title?: string; entries: Map<string, EntryEdit>; added: Array<{ entryId: string } & EntryEdit>; removed: string[] }
+const EMPTY_DRAFT: Draft = { entries: new Map(), added: [], removed: [] };
+const NO_OPEN_ENTRIES: ReadonlySet<string> = new Set();
 interface Row { entry: WorldbookEntry; original: WorldbookEntry | null; index: number; removed: boolean }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const newEntryId = () => `local-${crypto.randomUUID()}`;
@@ -66,14 +67,14 @@ export function WorldbookBookDetail({ item, release, busy, main, injectionDepth,
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(NO_OPEN_ENTRIES);
   const [renaming, setRenaming] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<ShelfBook>();
   const [exportNote, setExportNote] = useState<string | null>(null);
 
   // 换书（或保存后版本变了）时清空暂存。
-  useEffect(() => { setDraft(EMPTY_DRAFT); setShown(PAGE); setOpen(null); setRenaming(false); setConfirmDelete(undefined); setExportNote(null); }, [release.bookId, release.versionId]);
-  const dirty = Number(!!draft.purpose) + (draft.title !== undefined ? 1 : 0) + Object.keys(draft.entries).length + draft.added.length + draft.removed.length;
+  useEffect(() => { setDraft(EMPTY_DRAFT); setShown(PAGE); setOpen(NO_OPEN_ENTRIES); setRenaming(false); setConfirmDelete(undefined); setExportNote(null); }, [release.bookId, release.versionId]);
+  const dirty = Number(!!draft.purpose) + (draft.title !== undefined ? 1 : 0) + draft.entries.size + draft.added.length + draft.removed.length;
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange(0), [onDirtyChange]);
 
@@ -82,7 +83,7 @@ export function WorldbookBookDetail({ item, release, busy, main, injectionDepth,
     const saved = new Set(release.entries.map((entry) => entry.entryId));
     return [
     ...draft.added.filter((added) => !saved.has(added.entryId)).map((added, i) => ({ entry: applyEntryEdit(blankEntry(added.entryId), added), original: null, index: release.entries.length + i, removed: false })),
-    ...release.entries.map((entry, index) => ({ entry: applyEntryEdit(entry, draft.entries[entry.entryId]), original: entry, index, removed: draft.removed.includes(entry.entryId) })),
+    ...release.entries.map((entry, index) => ({ entry: applyEntryEdit(entry, draft.entries.get(entry.entryId)), original: entry, index, removed: draft.removed.includes(entry.entryId) })),
     ];
   }, [release.entries, draft]);
 
@@ -92,13 +93,13 @@ export function WorldbookBookDetail({ item, release, busy, main, injectionDepth,
         return { ...current, added: current.added.map((a) => (a.entryId === row.entry.entryId ? { ...a, ...change } : a)) };
       }
       const original = row.original;
-      const merged: EntryEdit = { ...current.entries[original.entryId], ...change };
+      const merged: EntryEdit = { ...current.entries.get(original.entryId), ...change };
       // 改回原值的字段不再算修改。
       for (const key of Object.keys(merged) as Array<keyof EntryEdit>) {
         if (same(applyEntryEdit(original, { [key]: merged[key] } as EntryEdit), original)) delete merged[key];
       }
-      const entries = { ...current.entries };
-      if (Object.keys(merged).length) entries[original.entryId] = merged; else delete entries[original.entryId];
+      const entries = new Map(current.entries);
+      if (Object.keys(merged).length) entries.set(original.entryId, merged); else entries.delete(original.entryId);
       return { ...current, entries };
     });
   }
@@ -112,13 +113,20 @@ export function WorldbookBookDetail({ item, release, busy, main, injectionDepth,
   function addEntry() {
     const entryId = newEntryId();
     setDraft((current) => ({ ...current, added: [{ entryId, depth:injectionDepth, comment: '', keys: [], content: '' }, ...current.added] }));
-    setFilter('all'); setQuery(''); setOpen(entryId);
+    setFilter('all'); setQuery(''); setOpen(current => new Set(current).add(entryId));
+  }
+  function toggleEntry(id: string) {
+    setOpen(current => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   }
   function save() {
     const change: BookChange = {};
     if (draft.purpose) change.purpose = draft.purpose;
     if (draft.title !== undefined) change.title = draft.title;
-    if (Object.keys(draft.entries).length) change.entries = draft.entries;
+    if (draft.entries.size) change.entries = Object.fromEntries(draft.entries);
     // 界面上新条目排在最前（最新的在上），保存时按创建先后追加。
     if (draft.added.length) change.add = [...draft.added].reverse();
     if (draft.removed.length) change.remove = draft.removed;
@@ -139,7 +147,7 @@ export function WorldbookBookDetail({ item, release, busy, main, injectionDepth,
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return allRows.filter(({ entry, index, original }) => {
-      if (!original && open === entry.entryId) return true; // 正在编辑的新条目始终显示
+      if (!original && open.has(entry.entryId)) return true; // 正在编辑的新条目始终显示
       if (filter === 'disabled' && !entry.disabled) return false;
       if (filter === 'constant' && (entry.disabled || !entry.constant)) return false;
       if (filter === 'keyword' && (entry.disabled || entry.constant)) return false;
@@ -161,7 +169,7 @@ export function WorldbookBookDetail({ item, release, busy, main, injectionDepth,
   return (
     <section className="wb-detail" aria-label={`世界书「${release.metadata.title}」`}>
       <div className="wb-detail-head">
-        <button className="wb-back" onClick={onBack}>← 返回列表</button>
+        <button className="wb-back" onClick={onBack}>← 返回书库</button>
         <div className="wb-detail-title">
           {renaming ? (
             <span className="wb-rename">
@@ -203,13 +211,13 @@ export function WorldbookBookDetail({ item, release, busy, main, injectionDepth,
       {dirty > 0 && (stale ? (
         <div className="wb-savebar" role="alert" data-conflict>
           <span>{deleted ? '这本书已在其他标签页删除。' : '这本书已在其他标签页保存过新版本。'}这里的 {dirty} 项修改不能再保存（不会覆盖对方）；需要的内容请先记下。</span>
-          <button className="primary" disabled={busy} onClick={() => { setDraft(EMPTY_DRAFT); setOpen(null); }}>{deleted ? '放弃修改并退出详情' : '放弃我的修改，读取最新版本'}</button>
+          <button className="primary" disabled={busy} onClick={() => { setDraft(EMPTY_DRAFT); setOpen(NO_OPEN_ENTRIES); }}>{deleted ? '放弃修改并退出详情' : '放弃我的修改，读取最新版本'}</button>
         </div>
       ) : (
         <div className="wb-savebar" role="status">
           <span>有 {dirty} 项修改未保存</span>
           <button className="primary" disabled={busy} onClick={save}>保存修改</button>
-          <button disabled={busy} onClick={() => { setDraft(EMPTY_DRAFT); setOpen(null); }}>放弃</button>
+          <button disabled={busy} onClick={() => { setDraft(EMPTY_DRAFT); setOpen(NO_OPEN_ENTRIES); }}>放弃</button>
         </div>
       ))}
 
@@ -227,12 +235,12 @@ export function WorldbookBookDetail({ item, release, busy, main, injectionDepth,
         <ul className="wb-entries" aria-label="条目">
           {rows.slice(0, shown).map((row) => {
             const { entry, index, original, removed } = row;
-            const isNew = !original, changed = !isNew && Boolean(draft.entries[entry.entryId]), title = entryTitle(entry, index);
-            const expanded = open === entry.entryId;
+            const isNew = !original, changed = !isNew && draft.entries.has(entry.entryId), title = entryTitle(entry, index);
+            const expanded = open.has(entry.entryId);
             return (
               <li key={`${isNew ? 'new' : 'saved'}:${entry.entryId}`} className="wb-entry" data-disabled={entry.disabled || removed || undefined} data-changed={changed || isNew || undefined} data-removed={removed || undefined}>
                 <div className="wb-entry-head">
-                  <button className="wb-entry-title" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : entry.entryId)}>
+                  <button className="wb-entry-title" aria-expanded={expanded} onClick={() => toggleEntry(entry.entryId)}>
                     <strong>{title}</strong>{isNew ? <em>新增</em> : removed ? <em>将删除</em> : changed && <em>已修改</em>}
                   </button>
                   <div className="wb-mode" role="radiogroup" aria-label={`「${title}」的唤醒方式`}>
