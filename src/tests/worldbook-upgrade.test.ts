@@ -139,6 +139,8 @@ it('本地 HTTP 服务逐项核对四阶段和开局设定的最终请求，尾�
         markers: body.match(/WB_\w+_\d+/g),
         ...report.budget,
         used: report.used,
+        optionalTokens: report.optionalTokens,
+        included: report.included,
         wireTokens: report.wireTokens,
       });
     };
@@ -423,16 +425,29 @@ it.each([100, 20])('普通书内容长度 %i 超限或先占预算时，次轮�
   const result = runWorldbookTrigger({
     books: [
       { bookId: 'ordinary', versionId: 'v', entries: [entry('other', '月港', '乙'.repeat(size))] },
-      { bookId: 'main', versionId: 'v', main: true, entries: [
-        entry('A', '月港', '航灯' + '甲'.repeat(18)), entry('B', '航灯', '丙'.repeat(20)),
-      ] },
+      {
+        bookId: 'main',
+        versionId: 'v',
+        main: true,
+        entries: [entry('A', '月港', '航灯' + '甲'.repeat(18)), entry('B', '航灯', '丙'.repeat(20))],
+      },
     ],
-    messages: ['月港'], trigger: 'normal', timedState: EMPTY_TIMED_STATE, messageCount: 1,
-    seed: 'recursive', contextTokens: 128000, storyRemainingTokens: 80, settings: { recursive: true },
+    messages: ['月港'],
+    trigger: 'normal',
+    timedState: EMPTY_TIMED_STATE,
+    messageCount: 1,
+    seed: 'recursive',
+    contextTokens: 128000,
+    storyRemainingTokens: 80,
+    settings: { recursive: true },
   });
-  expect(result.activated.map((a) => [a.entryId, a.loop])).toEqual([['A', 1], ['B', 2]]);
+  expect(result.activated.map((a) => [a.entryId, a.loop])).toEqual([
+    ['A', 1],
+    ['B', 2],
+  ]);
   expect(result.budget).toMatchObject({ used: 62, hard: 80, overflowed: true });
-  expect(result.decisions.find(d => d.entryId === 'other')).toMatchObject({
-    status: 'not_activated', reason: 'hard_budget_exceeded',
+  expect(result.decisions.find((d) => d.entryId === 'other')).toMatchObject({
+    status: 'not_activated',
+    reason: 'hard_budget_exceeded',
   });
 });

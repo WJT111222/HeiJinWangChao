@@ -15,6 +15,8 @@
     "hard": 16384,
     "limit": 16384,
     "used": 11,
+    "optionalTokens": 134,
+    "included": 2,
     "wireTokens": 43949
   },
   {
@@ -33,6 +35,8 @@
     "hard": 16384,
     "limit": 16384,
     "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
     "wireTokens": 38803
   },
   {
@@ -51,6 +55,8 @@
     "hard": 16384,
     "limit": 16384,
     "used": 11,
+    "optionalTokens": 134,
+    "included": 2,
     "wireTokens": 49963
   },
   {
@@ -69,6 +75,8 @@
     "hard": 16384,
     "limit": 16384,
     "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
     "wireTokens": 53512
   },
   {
@@ -87,6 +95,8 @@
     "hard": 16384,
     "limit": 16384,
     "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
     "wireTokens": 19486
   },
   {
@@ -105,6 +115,8 @@
     "hard": 16384,
     "limit": 16384,
     "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
     "wireTokens": 19240
   },
   {
@@ -123,6 +135,8 @@
     "hard": 16384,
     "limit": 16384,
     "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
     "wireTokens": 19257
   },
   {
@@ -141,6 +155,8 @@
     "hard": 16384,
     "limit": 16384,
     "used": 11,
+    "optionalTokens": 134,
+    "included": 2,
     "wireTokens": 19661
   },
   {
@@ -159,6 +175,8 @@
     "hard": 16384,
     "limit": 16384,
     "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
     "wireTokens": 19329
   },
   {
@@ -177,6 +195,8 @@
     "hard": 16384,
     "limit": 16384,
     "used": 11,
+    "optionalTokens": 134,
+    "included": 2,
     "wireTokens": 19514
   },
   {
@@ -195,6 +215,8 @@
     "hard": 16384,
     "limit": 16384,
     "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
     "wireTokens": 19636
   },
   {
@@ -213,6 +235,8 @@
     "hard": 16384,
     "limit": 16384,
     "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
     "wireTokens": 19721
   }
 ]

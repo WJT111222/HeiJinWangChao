@@ -138,6 +138,8 @@ export function InjectionDetails({ report: r, offline = false }: { report: Injec
       </p>
       <p>
         普通预算 {b.limit} · 硬上限 {b.hard} · 已分配 {r.used}
+        {r.included !== undefined && ' · 注入 ' + r.included + ' 条'}
+        {r.optionalTokens !== undefined && ' · 补充资料含封装约 ' + r.optionalTokens}
         {r.wireTokens !== undefined && ' · 最终请求约 ' + r.wireTokens} Token
       </p>
       <p>

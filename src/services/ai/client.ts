@@ -6,7 +6,7 @@ import { relayTarget, relayUpstreamHeader } from './relayTarget';
 import { observeGenerationRelayAddress, probeGenerationRelay } from './generationRelayProbe';
 import { nativeFetch } from '../../presets/tavern/fetch';
 import type { GenerationType } from '../../presets/tavern/events';
-import { insertPlayerWorldbook, type PlayerWorldbook } from '../../prompts/playerWorldbook';
+import { insertPlayerWorldbook, worldbookWire, type PlayerWorldbook } from '../../prompts/playerWorldbook';
 import { sendTavern } from '../../presets/tavern/backend';
 import { readStoryJson, safeMime } from '../../presets/tavern/responseFormat';
 import { newTrace, type UpstreamTrace } from '../../presets/tavern/upstream';
@@ -511,7 +511,8 @@ export class AiClient {
           ? await sendTavern(snapshot, options.tavernType, [...messages], options.nativeDeliveryReference !== undefined ? undefined : options.presetSampling ?? {}, options.stream === true,
             AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost,
             options.onLiteraryPreview, options.onUnverifiedTool, secrets)
-          : await send(wireRequest(snapshot, insertPlayerWorldbook(messages, playerWorldbook), options.stream === true, options.presetSampling), signal);
+          : await send(worldbookWire(playerWorldbook, selection =>
+              wireRequest(snapshot, insertPlayerWorldbook(messages, selection), options.stream === true, options.presetSampling)), signal);
         const protocol = trace ? 'openai' : snapshot.channel.protocol;
         clock?.first('headersMs');
         lastHttp = response.status;

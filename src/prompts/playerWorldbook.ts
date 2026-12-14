@@ -5,9 +5,17 @@ import { contextMessage, isStableContextMessage } from './contextMessage';
 
 export interface PlayerWorldbook {
   plan?: InjectionPlan;
+  /** Pure, local serialization only. Never replay scripts or send while fitting. */
+  fit?: <T extends { init: { body: string } }>(render: (plan: InjectionPlan) => T) => T;
   foundation?: AiMessage;
   /** Ordinary historical turns emitted by a literary preset before script processing. */
   history?: readonly AiMessage[];
+}
+
+export function worldbookWire<T extends { init: { body: string } }>(
+  book: PlayerWorldbook | undefined, render: (selection?: PlayerWorldbook) => T,
+): T {
+  return book?.fit ? book.fit(plan => render({ ...book, plan, fit: undefined })) : render(book);
 }
 
 export function foundationMessage(view?: MainWorldview): AiMessage | undefined {
@@ -44,7 +52,10 @@ function historyPositions(messages: readonly AiMessage[], history: readonly AiMe
 }
 
 /** Insert at the serialization boundary, after preset scripts, so imported text stays in user messages. */
-export function insertPlayerWorldbook(messages: readonly AiMessage[], book?: PlayerWorldbook, originalRoles = messages): readonly AiMessage[] {
+export function insertPlayerWorldbook(
+  messages: readonly AiMessage[], book?: PlayerWorldbook, originalRoles = messages,
+  optional?: (index: number, message: AiMessage) => AiMessage,
+): readonly AiMessage[] {
   if (!book) return messages;
   const afterSystem = originalRoles.reduce((boundary, message, index) =>
     message.role === 'system' || (message.role === 'user' && isStableContextMessage(message.content)) ? index + 1 : boundary, 0);
@@ -65,7 +76,10 @@ export function insertPlayerWorldbook(messages: readonly AiMessage[], book?: Pla
   for (let index = 0; index <= messages.length; index++) {
     if (index === afterSystem && book.foundation) result.push(book.foundation);
     const content = insertions.get(index);
-    if (content?.length) result.push(container(content));
+    if (content?.length) {
+      const message = container(content);
+      result.push(optional ? optional(index, message) : message);
+    }
     if (index < messages.length) result.push(messages[index]);
   }
   return result;

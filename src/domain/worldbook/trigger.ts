@@ -69,6 +69,7 @@ export interface ActivatedEntry {
   tokens: number; loop: number; reason: DecisionReason; detail?: string;
   /** 是否进入了插入计划（正文为空、未知位置、Outlet 无名称时不进入）。 */
   placed: boolean;
+  ignoreBudget?: true;
 }
 export interface InjectionPlan {
   before: string[]; after: string[]; authorNoteTop: string[]; authorNoteBottom: string[];
@@ -136,6 +137,43 @@ function appendOwn(target: Record<string, string[]>, name: string, value: string
   else Object.defineProperty(target, name, { value: [value], enumerable: true, writable: true, configurable: true });
 }
 const levelOf = (value: boolean | number) => value === true ? 1 : value === false ? 0 : value;
+
+/** Rebuild the same ST placement after pruning by key, retaining activation order for ties. */
+export function planForEntries(entries: readonly ActivatedEntry[]) {
+  const plan = emptyPlan();
+  const placed = new Set<string>();
+  const depthGroups = new Map<string, InjectionPlan['atDepth'][number]>();
+  const ordered = [...entries].sort((a, b) => b.order - a.order);
+  for (const e of ordered) {
+    const { content } = e;
+    if (!content) continue;
+    // 各位置内越晚处理越靠前：先按处理顺序追加，最后统一反转（逐条前插是平方级）。
+    switch (e.position) {
+      case ENTRY_POSITIONS.before: plan.before.push(content); break;
+      case ENTRY_POSITIONS.after: plan.after.push(content); break;
+      case ENTRY_POSITIONS.authorNoteTop: plan.authorNoteTop.push(content); break;
+      case ENTRY_POSITIONS.authorNoteBottom: plan.authorNoteBottom.push(content); break;
+      case ENTRY_POSITIONS.exampleTop: plan.exampleMessages.push({ position: 'before', content }); break;
+      case ENTRY_POSITIONS.exampleBottom: plan.exampleMessages.push({ position: 'after', content }); break;
+      case ENTRY_POSITIONS.atDepth: {
+        const slot = `${e.depth}|${e.role}`;
+        let group = depthGroups.get(slot);
+        if (!group) { group = { depth: e.depth, role: e.role, contents: [] }; depthGroups.set(slot, group); plan.atDepth.push(group); }
+        group.contents.push(content);
+        break;
+      }
+      case ENTRY_POSITIONS.outlet:
+        if (!e.outletName) continue;
+        appendOwn(plan.outlets, e.outletName, content);
+        break;
+      default: continue;
+    }
+    placed.add(e.key);
+  }
+  for (const list of [plan.before, plan.after, plan.authorNoteTop, plan.authorNoteBottom, plan.exampleMessages]) list.reverse();
+  for (const group of plan.atDepth) group.contents.reverse();
+  return { plan, placed };
+}
 
 export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
   const settings: TriggerSettings = { ...DEFAULT_TRIGGER_SETTINGS, ...input.settings };
@@ -453,45 +491,14 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
     }
   }
 
-  // 7. 插入计划：按 order 从高到低处理，各位置内越靠后越接近生成点（与参照版本一致）。
-  const plan = emptyPlan();
-  const placed = new Set<string>();
-  const depthGroups = new Map<string, InjectionPlan['atDepth'][number]>();
-  const ordered = [...activated.values()].map((a, i) => ({ a, i })).sort((x, y) => y.a.item.entry.order - x.a.item.entry.order || x.i - y.i).map(({ a }) => a);
-  for (const { item, content } of ordered) {
-    if (!content) continue;
-    const e = item.entry;
-    // 各位置内越晚处理越靠前：先按处理顺序追加，最后统一反转（逐条前插是平方级）。
-    switch (e.position) {
-      case ENTRY_POSITIONS.before: plan.before.push(content); break;
-      case ENTRY_POSITIONS.after: plan.after.push(content); break;
-      case ENTRY_POSITIONS.authorNoteTop: plan.authorNoteTop.push(content); break;
-      case ENTRY_POSITIONS.authorNoteBottom: plan.authorNoteBottom.push(content); break;
-      case ENTRY_POSITIONS.exampleTop: plan.exampleMessages.push({ position: 'before', content }); break;
-      case ENTRY_POSITIONS.exampleBottom: plan.exampleMessages.push({ position: 'after', content }); break;
-      case ENTRY_POSITIONS.atDepth: {
-        const slot = `${e.depth}|${e.role}`;
-        let group = depthGroups.get(slot);
-        if (!group) { group = { depth: e.depth, role: e.role, contents: [] }; depthGroups.set(slot, group); plan.atDepth.push(group); }
-        group.contents.push(content);
-        break;
-      }
-      case ENTRY_POSITIONS.outlet:
-        if (!e.outletName) continue;
-        appendOwn(plan.outlets, e.outletName, content);
-        break;
-      default: continue;
-    }
-    placed.add(item.key);
-  }
-  for (const list of [plan.before, plan.after, plan.authorNoteTop, plan.authorNoteBottom, plan.exampleMessages]) list.reverse();
-  for (const group of plan.atDepth) group.contents.reverse();
-
   const activatedList: ActivatedEntry[] = [...activated.values()].map(({ item, content, tokens, loop: at, reason, detail }) => ({
     key: item.key, bookId: item.bookId, versionId: item.versionId, entryId: item.entry.entryId, comment: item.entry.comment,
     content, order: item.entry.order, position: item.entry.position, depth: item.entry.depth, role: item.entry.role,
-    outletName: item.entry.outletName, tokens, loop: at, reason, ...(detail !== undefined ? { detail } : {}), placed: placed.has(item.key),
+    outletName: item.entry.outletName, tokens, loop: at, reason, ...(detail !== undefined ? { detail } : {}), placed: false,
+    ...(item.entry.ignoreBudget ? { ignoreBudget: true } : {}),
   }));
+  const { plan, placed } = planForEntries(activatedList);
+  for (const entry of activatedList) entry.placed = placed.has(entry.key);
   const nextTimedState = recordActivations(timed.working, [...activated.keys()].flatMap((key) => timedEntries.get(key) ?? []), input.messageCount);
 
   return {

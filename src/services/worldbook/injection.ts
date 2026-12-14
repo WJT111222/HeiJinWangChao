@@ -1,13 +1,13 @@
 import { officialIds, type MainWorldview } from '../../domain/worldbook/mainWorldbook';
 import { triggerSettings } from '../../domain/worldbook/preferences';
-import { DECISION_TEXT, type InjectionPlan } from '../../domain/worldbook/trigger';
+import { DECISION_TEXT, planForEntries, type InjectionPlan } from '../../domain/worldbook/trigger';
 import { conservativeTokens } from '../../domain/worldbook/triggerSupport';
 import { ENTRY_POSITIONS } from '../../domain/worldbook/schema';
 import { promptManifest } from '../../prompts/manifest';
 import { readEffectivePrompt } from '../../prompts/loader';
 import type { AiMessage } from '../ai/protocols';
-import type { PlayerWorldbook } from '../../prompts/playerWorldbook';
-import { capacity, requireCapacity } from './capacity';
+import { insertPlayerWorldbook, type PlayerWorldbook } from '../../prompts/playerWorldbook';
+import { capacity, fitSerialized, requireCapacity, wireLimit } from './capacity';
 import { withWorldbookLibrary } from './mainWorldview';
 import { prepareStoryWorldbook, type StoryWorldbookInput } from './storyWorldbook';
 
@@ -40,7 +40,9 @@ export interface InjectionReport {
   notes: string[];
   rows: Row[];
   total: number;
+  included?: number;
   wireTokens?: number;
+  optionalTokens?: number;
   via?: 'worker' | 'main-thread';
 }
 // Local-only, bounded view. Never attach these names or observations to error uploads.
@@ -165,19 +167,19 @@ export async function prepareWorldbookRequest(input: RequestInput) {
     }
   };
   const playerWorldbook: PlayerWorldbook = { foundation, history: input.history };
-  if (preview && budget.remaining < 0) {
+  const limit = wireLimit(budget, messages.length);
+  if (preview && budget.input > limit) {
     report.stop = '容量不足';
     report.notes.push('必要输入与输出预留超过容量，正式请求将停止发送。这里仅预览必要输入，未追加触发条目。');
     return { playerWorldbook, verifyWire, report };
   }
-  check(budget.remaining);
   const result = await prepareStoryWorldbook(
     {
       ...scan,
       mainBooks: view.books,
       settings: triggerSettings(prefs),
       contextTokens: prefs.contextTokens,
-      storyRemainingTokens: budget.remaining,
+      storyRemainingTokens: Math.max(0, budget.remaining),
     },
     { signal }
   ).catch(() => ({ status: 'skipped' as const, message: '世界书触发扫描失败，本次未插入补充条目。' }));
@@ -189,16 +191,26 @@ export async function prepareWorldbookRequest(input: RequestInput) {
       (b) => b.title + ' · ' + (b.ref.keywordsOnly ? '主书关键词' : '普通') + ' · ' + b.ref.versionId
     );
     report.via = result.via;
-    if (result.omitted?.length) {
-      report.sources.push(...result.omitted.map(b => b.title + ' · ' + b.ref.versionId + ' · 数量上限未扫描'));
-      report.notes.push(`优先保留本回合冻结的主世界书，因扫描数量上限，${result.omitted.length} 本普通世界书未参与扫描。`);
-    }
-    report.used = result.budget.used;
     report.loops = details?.loops ?? 1;
     report.scanned = details?.scannedMessages ?? 0;
     report.total = details?.decisions.length ?? 0;
     const hits = new Map(result.activated.map((a) => [a.key, a]));
+    const main = new Set(view.books.map(b => b.bookId));
+    // Keep ST placement independent of removal priority. Identical text in two
+    // positions is still two distinct entries, except for creation's flat list.
+    const eligible = result.activated.filter(a => a.placed && a.position !== ENTRY_POSITIONS.outlet);
+    const priorityOrder = [...eligible.filter(a => main.has(a.bookId)), ...eligible.filter(a => !main.has(a.bookId))];
     const seen = new Set<string>();
+    const selected = priorityOrder.filter(a => {
+      if (!input.creation) return true;
+      if (seen.has(a.content)) return false;
+      seen.add(a.content);
+      return true;
+    });
+    report.included = selected.length;
+    report.used = selected.reduce((sum, a) => sum + a.tokens, 0);
+    const rank = new Map(selected.map((a, i) => [a.key, i]));
+    const rowKeys: string[] = [];
     const rows = details?.decisions ?? [];
     const overflow = rows.some((d) => d.reason === 'hard_budget_exceeded' || d.reason === 'budget_exceeded');
     if (result.missing) report.notes.push(`有 ${result.missing} 本启用的书缺少书目或版本摘要，已跳过。请检查本地书库。`);
@@ -215,13 +227,14 @@ export async function prepareWorldbookRequest(input: RequestInput) {
             ? '达到递归轮数'
             : '没有新的可递归条目';
     // Keep hits and omissions visible even in very large libraries.
-    const priority = (d: (typeof rows)[number]) => (hits.has(d.key) ? 0 : d.reason.endsWith('budget_exceeded') ? 1 : 2);
+    const priority = (d: (typeof rows)[number]) =>
+      rank.get(d.key) ?? selected.length + (hits.has(d.key) ? 0 : d.reason.endsWith('budget_exceeded') ? 1 : 2);
     for (const d of rows.length > 500 ? [...rows].sort((a, b) => priority(a) - priority(b)) : rows) {
       if (report.rows.length >= 500) break;
       const entry = hits.get(d.key);
       const eligible = !!entry?.placed && entry.position !== ENTRY_POSITIONS.outlet;
-      const duplicate = eligible && input.creation && seen.has(entry.content);
-      if (eligible && input.creation) seen.add(entry.content);
+      const duplicate = eligible && !rank.has(d.key);
+      rowKeys.push(d.key);
       report.rows.push({
         title: (names.get(d.bookId) ?? '') + ' · ' + (d.comment || d.entryId),
         loop: d.loop ?? 0,
@@ -232,13 +245,52 @@ export async function prepareWorldbookRequest(input: RequestInput) {
         reason: duplicate ? '重复内容已合并' : entry && !eligible ? '空正文或无可用注入位置' : DECISION_TEXT[d.reason],
       });
     }
+    if (selected.length) {
+      const soft = Math.floor((prefs.contextTokens * prefs.budgetPercent) / 100);
+      const hasExempt = selected.some(a => a.ignoreBudget);
+      const planAt = (n: number, skipExempt = false) => {
+        const retained = eligible.filter(a => (rank.get(a.key) ?? Infinity) < n && !(skipExempt && a.ignoreBudget));
+        const { plan } = planForEntries(retained);
+        return input.creation ? creationPlan(plan) : plan;
+      };
+      if (input.creation && selected.length < eligible.length) playerWorldbook.plan = planAt(selected.length);
+      let count = selected.length;
+      playerWorldbook.fit = render => {
+        const fitted = fitSerialized(count, (n, skip) => render(planAt(n, skip)), limit, prefs.budgetCap, soft, hasExempt);
+        report.optionalTokens = fitted.optionalTokens;
+        report.included = fitted.count;
+        report.used = selected.slice(0, fitted.count).reduce((sum, a) => sum + a.tokens, 0);
+        if (fitted.count < count) {
+          count = fitted.count;
+          playerWorldbook.plan = planAt(count);
+          report.stop = '封装后预算不足';
+          report.notes.push(`按实际请求预算保留 ${count} 条补充资料，优先保留主书关键词。`);
+          report.rows.forEach((row, i) => {
+            if (row.included && rank.get(rowKeys[i])! >= count) {
+              row.included = false;
+              row.reason = '封装后超出世界书预算';
+            }
+          });
+        }
+        return fitted.wire;
+      };
+      if (preview) {
+        playerWorldbook.fit(plan => ({
+          init: { body: JSON.stringify(insertPlayerWorldbook(messages, { ...playerWorldbook, plan })) },
+        }));
+      }
+    }
   } else if (result.status === 'skipped') {
     report.stop = '未完成扫描';
     report.notes.push(result.message.replace('本次未使用玩家世界书', '本次未插入触发条目，基础资料已保留'));
   }
+  if ('omitted' in result && result.omitted?.length) {
+    report.sources.push(...result.omitted.map(b => b.title + ' · ' + b.ref.versionId + ' · 数量上限未扫描'));
+    report.notes.push(`优先保留本回合冻结的主世界书，因扫描数量上限，${result.omitted.length} 本普通世界书未参与扫描。`);
+  }
   function verifyWire(body: string) {
     const wireTokens = conservativeTokens(body);
-    check(budget.contextTokens - budget.output - wireTokens - 12 * messages.length);
+    check(limit - wireTokens);
     if (!preview) publish({ ...report, wireTokens });
   }
   return { playerWorldbook, verifyWire, report };

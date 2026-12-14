@@ -90,7 +90,7 @@ export type StoryWorldbookOutcome =
     via: 'worker' | 'main-thread';
   }
   /** 本次不使用玩家世界书，正文照常生成；message 可直接展示给玩家。 */
-  | { status: 'skipped'; reason: StorySkipReason; message: string; book?: BookRef };
+  | { status: 'skipped'; reason: StorySkipReason; message: string; book?: BookRef; omitted?: EnabledBook[] };
 
 export type StorySkipReason = PauseReason | LibraryFailureCode | 'cancelled' | 'timeout' | 'invalid_request' | 'internal' | 'worker_error';
 
@@ -231,7 +231,7 @@ export async function prepareStoryWorldbook(
     }, { signal: run.signal, deadline });
     const result = fromOutcome(outcome, books);
     if (result.status === 'ok' && missing) result.missing = missing;
-    if (result.status === 'ok' && omitted.length) result.omitted = omitted;
+    if (result.status !== 'off' && omitted.length) result.omitted = omitted;
     return result;
   } catch {
     return skipped('internal');
