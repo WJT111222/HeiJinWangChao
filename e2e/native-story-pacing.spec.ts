@@ -3,22 +3,22 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from './helpers/test';
 
-// V15 digests of complete HTTP request bodies. The V14 comparison permits only SAVE_STATE.schemaVersion to change.
+// Complete V15 request bodies including the common NPC relationship guidance, without native planning.
 const exploration = {
-  'huluhulu-120': '6facc45da3dd287bf890ca0cbc9a3ac089abbf57f96b233f6c7cff1ee4a02ef8',
-  'meowssiah': '58b9149bb6d646b83bf7c1e30faf2aa4a37ae66a00b84743baf7d15405d42bab',
-  'meowssiah-219': 'a3c1945f7be85780b1e9f811cd27174e3d8f16f0e91967257b8b0613e2b6ea28',
-  'peinture-1118': '9ee960510bb7a126e0a8521141dae49103989078e4ab01db54d9dca1c6eb52e5',
-  'peinture-1124': 'ce18b3823257f614057a98fc8d0905e24b320ca276acdecd2fab1b20950ba307',
-  'peinture-1203': '11d66bff9f5aa291c87b175f4d28b58ce76df1e8dc98188d7a2b80a19facfad9',
+  'huluhulu-120': '6f4ec161edfa52a271da758c0307749f02423cd847a906585f403558195bbc41',
+  'meowssiah': 'edc0732f26a1689c01f3c88d78ed5b17e00b56df0b3f938cec0e9b4cbaa9b1eb',
+  'meowssiah-219': '70eebdf6d1644d32266db957c9665ebaba0527b0230eaf7d7dc5abdee84c989a',
+  'peinture-1118': '10f19fd82af1efec5389cea88bf7ee590eaf46081f1a2c74f9efd044753e0610',
+  'peinture-1124': 'f842c42de22ad6d93f9a461267c88fb787e60c8acbc64f68a8f24ba59da92dd0',
+  'peinture-1203': 'f78fecdcd442230768fb70f1070393dddbc50d3c8962c364f8fbff4058509c38',
 };
 const adventure: typeof exploration = {
-  'huluhulu-120': 'df178cb467ce3e48b4bfd8f8f38a2e75c38090b099d53f90d765b5c0fe4b383e',
-  'meowssiah': 'a2fafbe1e85a1329cd347f53a76df4a30418c311ee001a423f4960094dfea842',
-  'meowssiah-219': '7d0007c5c8faeeb1b67041bc492668b1b35da52320e614f0ee508e01ad9caf6b',
-  'peinture-1118': 'cdf4a135064c6b8465655aaa5f05f1b10a73b12365be062ffa2b97a2ea832824',
-  'peinture-1124': 'aa52ce71f09797bb871d5e7f2949584939333359372fa1f6ed6fa8cda9804d46',
-  'peinture-1203': '2a3b3a1bbb3e504e535291859c098a75f72e5c23fd5351906dfa536ee69d2560',
+  'huluhulu-120': '5c880a3cbfaf8b3c6405b1d24290eb020c303c02aa6fe959ce8884e560e43f8f',
+  'meowssiah': '0a4058a350658a7b4ed68bbebfdb3c547776dca819feb33d6749d5fcdd56fb2f',
+  'meowssiah-219': '31ca18276fb167e6e2e4d1b527d62c797301d6dec24132e06820ffb73069d13e',
+  'peinture-1118': '8844e39232c9080339ec75ea39309c5ee8b7f195a35a56d846ded681b566965c',
+  'peinture-1124': 'c3821cd64c10dcb732229b8a62389cd3dc719e2e138c7319602edfe25250ef21',
+  'peinture-1203': 'de32bd42a08e64244569a68eb5ed7a1076549018d9f6a87fbf2d260b81a4c068',
 };
 const cases = Object.entries({ exploration, adventure }).flatMap(([mode, hashes]) =>
   Object.entries(hashes).map(([preset, digest]) => ({ mode, preset, digest })));
@@ -95,6 +95,8 @@ for (const { mode, preset, digest } of cases) {
       }, { port: (upstream.address() as AddressInfo).port, mode });
       expect(requests, error).toHaveLength(1);
       const body = requests[0].toString('utf8');
+      expect(body).toContain('单恋或长期停滞');
+      expect(body).toContain('一见钟情和重大突破');
       expect(body).not.toMatch(/NEARBY_STORY_EVENTS|RECENT_STORY_INTENSITY|playerAction|PA_HISTORY_SENTINEL_2BEC/u);
       const version = /(\\*"SAVE_STATE\\*":\{\\*"schemaVersion\\*":)15\b/g;
       expect([...body.matchAll(version)]).toHaveLength(1);

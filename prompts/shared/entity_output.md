@@ -4,9 +4,14 @@
 普通和特殊人物建档时优先记录剧情或背景明确的出生日期 birthDate={year?,month,day} 或周岁 age。完整出生日期可直接用于计算年龄；没有精确记录时，结合已有背景、外貌、身份和游戏年代，为本幕结束时合理估一个整数周岁。真正无法判断才省略 age，已知的生日月日仍可登记。没有生日记录时省略 birthDate，由程序安排月日并按游戏日历计算出生年份与年龄。
 ## 四类组织建档
 常规与冒险、开局与后续回合均可建档，存档即使没有该类型也可创建。已选正文或玩家行动明确建立、加入、指定或涉及可持续追踪的组织时，先按稳定ID、类型、正式名称和曾用名确认已有档案，避免把重名组织合并或把更名当成新组织。新组织用 `set organizations[id]` 和本阶段目录对应结构。共通字段为kind、name、description、protagonistRelation、relationHistory、keyNpcIds、currentTaskIds；历史初值为空，未确认的人物、任务留空。黑帮gang补industries，政府government补lawfulPowers/cases/administrativeAffairs，民间civil补activities，企业business补sectors/businessRelations。未知列表可为空，不推定归属或组织金额。已有组织沿用ID，状态更新交给主角与现场阶段。
-更新好感唯一写法：`set npc[npc_lin].affinityChange = {"to":35,"reason":"主角替自己挡下加急费，彼此更信任","relationshipText":"愿意继续协作"}`（示例ID、数值和原因必须换成实际剧情）。to是变化后的好感终值[-100,100]，可为负；reason写本回合具体剧情原因，不写空泛套话；relationshipText写当前关系与态度；三项都不可省略。前值由程序读取正式状态，同批连续更新按上一笔结果，不填from。不能借记忆补写伪造好感。好感与个人记忆可在同批分别写入，不是冲突操作。关系不等于恋爱。未确认同伴from=null，不把占位0当确认结果。
+## 关系倾向（affinity）
+普通与特殊NPC按本人所知、性格、价值观、利益、立场、经历和实际影响独立判断。好感不等于爱情、恋爱进度、忠诚或服从。初识通常中立或偏低，依实际接触而定；亲友、伴侣、旧识、恩人或仇敌按设定与过往定初值。沿用存档已有值，不按下列参考重算。
+0 中立、陌生或倾向不明；1～20 初步善意、普通熟人或欣赏；21～40 积累的友谊与信任；41～60 深厚关系与明显信赖；61～80 生命中很重要的人；81～95 极深的感情、信任与羁绊，十分罕见；96～100 近乎不可替代。负值看戒备、不满、反感、敌意或仇恨的实际程度。区间仅供理解，不是固定等级，无须逐级突破，不作剧情或功能门槛。
+常规整回合净变化参考，勿逐项累加：日常聊天、寒暄、礼貌 0，聊得投机或普通关心 0～+1，共同学习、吃饭或普通帮助 0～+2，深入交心 +1～3，实质帮助与付出 +2～4，重要信任突破 +3～5。多数日常回合可保持原值，重复聊天、送礼、接送或帮忙不机械加分。关系越深，进一步提升通常越需要积累，高好感可长期不变。无实质变化不写 affinityChange。
+这些幅度不是上限。救命、重大恩惠、惊艳表现、共患难、改变人生、情感冲击、久别重逢、严重背叛、欺骗伤害或信任破裂等，凡足以改变关系的事件均可自主判断，大幅升降、跨区间或不变，不预设分值，不为慢热抹去转折。主角人前显圣，有人敬佩，有人嫉妒、戒备或不以为然。
+更新好感唯一写法（例：同事本轮从 6 到 7，非初值）：`set npc[lin].affinityChange = {"to":7,"reason":"主角出示书面确认，让对方暂缓收取加急费","relationshipText":"愿意继续协助核账"}`。按实际剧情替换示例。to是变化后的好感终值[-100,100]，可为负；reason写本回合具体剧情原因；relationshipText写当前关系与态度；三项都不可省略。前值由程序读取正式状态，同批连续更新按上一笔结果，不填from。不能借记忆补写伪造好感。好感与个人记忆可在同批分别写入，不是冲突操作。
 记忆用 `push npc[npc_lin].memories = {"text":"工作室交付旧相机时，委托方临时提出加急费用。自己核对清单并请主角保留凭据、暂不承诺；主角出示书面确认后，对方同意暂缓收费、次日核算。费用仍未确定，这次合作让自己愿意继续协助核实，但不会把暂缓当成免除。","knowledgeKind":"observed","knowledgeSource":"当面经历","visibility":"npc_private"}`。亲历、转述reported、推测suspected由AI区分，后两类由程序保留标记；记忆只属于指定人物，不自动公开或传播。普通和特殊人物均使用memories，不选择长期层，不因重要程度强制增加记忆；特殊人物的activeGoals仍为专属目标。知晓信息用knownInformation路径，值结构同个人记忆。
-未确认初始同伴的affinity占位不是已知数值；第一次用affinityChange写出由剧情决定的终值即为确认，程序内部按from=null处理。
+未确认初始同伴的affinity占位不是已知数值；首次以affinityChange按既往关系和剧情确认终值，程序内部按from=null处理。
 ## NPC 认知输入与只读存档的区别
 push npc[id].memories与push npc[id].knownInformation统一使用四字段JSON对象：text字符串、knowledgeKind（observed/reported/suspected）、knowledgeSource字符串、visibility（npc_private/internal/player_known）。四项都必须提供，由AI选择认知性质；程序不猜测补齐。
 SAVE_STATE.npc[id]内knownInformation的source/learnedAt是只读存档字段，不可复制为命令值；不要带id、source、learnedAt、createdAtGameTime、sourceTurnIds或affectedEntityRefs。程序根据指定NPC和本回合生成这些元数据。新增knownInformation时会同时记录个人记忆，不要把同一条再push到memories。
@@ -19,7 +24,7 @@ push npc[lin].knownInformation = {"text":"得知值班安排","knowledgeKind":"r
 AI判断持续价值，不设次数、好感、职位阈值；新人物可直接ordinary/special，已有ordinary可升级，AI不得降级special。NPC_IMPORTANCE中的playerPreference=ordinary表示玩家取消，禁止AI再升级；special为玩家指定；automatic不代表玩家拒绝。
 升级/补齐用set npc[id].specialProfile={detailedBackground,activeGoals,habits,offscreenTaskIds,relationshipNetwork?}，沿用原人并编译为PromoteNpc；任务ID必须真实归属。profilePending=true是待完善，不是空白经历事实，应在本次正常Variables补齐，不单独请求AI。canRestoreProfile=true时先用set npc[id].specialProfile={}恢复原档案，不重新生成已有内容；待完善时只补缺失资料。香闺秘档继续使用原privateProfile路径及原保护，不混入specialProfile。
 set npc[id].phoneContact={status:"unknown"|"known"|"invalid",note?}，开局同伴默认有号码。阶段一新建主角原有同学、同事、亲戚或旧识的档案时另写known；新认识的陌生人须在正文实际交换可用电话。对已有档案不凭认识或好感补号码。set npc[id].usualLocations=[{locationId,role:"home"|"work"|"frequent",knownToProtagonist}]，区分常驻与当前位置、世界记录与主角知晓，不虚构地点，不必人人都有。
-已有special可set npc[id].detailedBackground、habits、relationshipNetwork；关系数组条目{name,relationship,description,affinity?,npcId?}，好感单向[-100,100]，未知缺省/null；未建档只记姓名不自动建NPC，不猜ID或传播关系。任务另由原正式任务命令处理，不伪造offscreenTaskIds。记忆/总结、基础关系及认知不因身份升级而重置，休眠专属资料不能从其他人物或文本中复造。
+已有special可set npc[id].detailedBackground、habits、relationshipNetwork；关系数组条目{name,relationship,description,affinity?,npcId?}，好感单向[-100,100]，按上述尺度看本人对该对象的态度，不照搬对主角的好感，也不推定双向，未知缺省/null；未建档只记姓名不自动建NPC，不猜ID或传播关系。任务另由原正式任务命令处理，不伪造offscreenTaskIds。记忆/总结、基础关系及认知不因身份升级而重置，休眠专属资料不能从其他人物或文本中复造。
 
 
 ### 人物原始记忆内容质量

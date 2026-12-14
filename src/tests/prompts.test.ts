@@ -292,7 +292,7 @@ describe('正式文本来源与旧架构保留', () => {
     for (const module of promptManifest.modules.filter((m) => m.kind === 'prompt')) {
       const record = sources.resources[module.path as keyof typeof sources.resources];
       expect(record, module.path).toBeDefined();
-      const latest = ['decisionEntryWait','worldEventSoftLimit','storyVariableWrites','variableStageRoleDocx','nativeStoryPacing','nearbyWorldEvents','npcAgeRecords','economyAssetRecovery','economyWriteCoverage','peopleWriteCoverage','organizationAssetRegistration','playerFaction','adventureValidationRectification','release11Budget','entityDependencyAudit','entityContactIsolation','phoneStoryInbox','propertyAssetsV1','phoneReadonlyV1','threeStageVariables','literaryOwnership','cityExpansionV1','protagonistFactionV1','haremV1','storyDifficultyV1','variableGuideNotes','storyGuideOpeningTime','partialSettlement','issue194LegacyRecovery','issue194NotificationReceipt','issue194EntryHandoff','antiTemplateV1','narrativeLengthTiers','promptCacheOrderingV1','legacyCleanupV10','storyTagCompatibilityV1','openingNpcEligibility','variablesContractStability','worldCommandStability','worldNpcCreationContract','organizationFinalAcceptance','npcMemoryContentQuality','npcContextTiersV2','npcImportanceV2','npcUnifiedMemoryV2','npcV2Foundation','storyEventArbitrationV2','worldEventStagesV2','worldNarrativeConditions','historyTimelineV2','contextV2','memorySummaryV2']
+      const latest = ['npcAffinityPacing','decisionEntryWait','worldEventSoftLimit','storyVariableWrites','variableStageRoleDocx','nativeStoryPacing','nearbyWorldEvents','npcAgeRecords','economyAssetRecovery','economyWriteCoverage','peopleWriteCoverage','organizationAssetRegistration','playerFaction','adventureValidationRectification','release11Budget','entityDependencyAudit','entityContactIsolation','phoneStoryInbox','propertyAssetsV1','phoneReadonlyV1','threeStageVariables','literaryOwnership','cityExpansionV1','protagonistFactionV1','haremV1','storyDifficultyV1','variableGuideNotes','storyGuideOpeningTime','partialSettlement','issue194LegacyRecovery','issue194NotificationReceipt','issue194EntryHandoff','antiTemplateV1','narrativeLengthTiers','promptCacheOrderingV1','legacyCleanupV10','storyTagCompatibilityV1','openingNpcEligibility','variablesContractStability','worldCommandStability','worldNpcCreationContract','organizationFinalAcceptance','npcMemoryContentQuality','npcContextTiersV2','npcImportanceV2','npcUnifiedMemoryV2','npcV2Foundation','storyEventArbitrationV2','worldEventStagesV2','worldNarrativeConditions','historyTimelineV2','contextV2','memorySummaryV2']
         .map(key=>Reflect.get(record,key)).find(value=>value && typeof value==='object' && 'sha256' in value);
       if(latest) expect(sha(text(module.path)),module.path).toBe(Reflect.get(latest,'sha256'));
       if (record.treatment === 'verbatim')
@@ -330,6 +330,27 @@ describe('正式文本来源与旧架构保留', () => {
       }
     }
     expect(existsSync(resolve(root, 'legacy'))).toBe(false);
+  });
+  it('关系倾向共用一份整回合参考，示例注明前值且命令只交付终值', () => {
+    const rules = text('shared/entity_output.md');
+    for (const phrase of [
+      '0 中立', '1～20 初步善意', '21～40 积累的友谊与信任', '41～60 深厚关系',
+      '61～80 生命中很重要的人', '81～95 极深', '96～100 近乎不可替代',
+      '负值看戒备、不满、反感、敌意或仇恨', '不作剧情或功能门槛', '不按下列参考重算',
+      '整回合净变化参考，勿逐项累加', '日常聊天、寒暄、礼貌 0', '聊得投机或普通关心 0～+1',
+      '共同学习、吃饭或普通帮助 0～+2', '深入交心 +1～3', '实质帮助与付出 +2～4', '重要信任突破 +3～5',
+      '重复聊天、送礼、接送或帮忙不机械加分', '高好感可长期不变', '这些幅度不是上限',
+      '救命', '严重背叛', '人前显圣', '不预设分值', '不推定双向', '从 6 到 7，非初值',
+    ]) expect(rules).toContain(phrase);
+    const example = /set npc\[lin\]\.affinityChange = (\{[^\n]+?\})/.exec(rules);
+    expect(JSON.parse(example![1])).toEqual({
+      to: 7, reason: '主角出示书面确认，让对方暂缓收取加急费', relationshipText: '愿意继续协助核账',
+    });
+    for (const group of ['npc_ordinary', 'npc_special']) for (const mode of ['init', 'update']) {
+      const local = text(`variableGroups/${group}/${mode}.md`);
+      expect(local).toContain('按共享“关系倾向”');
+      expect(local).not.toMatch(/affinityChange\s*=\s*\{"to":\d/);
+    }
   });
   it('身份占位符、时间星期要求、双世界书产业分类均保留', () => {
     const identity = text('identity/fusheng.md');
