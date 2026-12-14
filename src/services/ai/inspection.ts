@@ -162,6 +162,11 @@ export class RequestInspectionStore {
     presetSampling?: readonly PresetSamplingInspection[],
   ) {
     const original = JSON.parse(serializedBody) as Record<string, unknown>;
+    // A tool continuation can replay native reasoning. Keep it transport-only.
+    for (const message of array(original.messages)) {
+      const row = record(message);
+      if (row.role === 'assistant') delete row.reasoning_content;
+    }
     const messages = payloadMessages(original, snapshot.channel.protocol);
     // Measure the actual sent messages before redaction; retain no raw credentials.
     const statistics = contextStatistics(messages);

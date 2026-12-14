@@ -25,6 +25,7 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
   const body = await identifyBody(response.body, signal, trace);
   const streaming = trace.normalized === 'sse';
   let text = '', reasoning = '';
+  let contextReasoning: string | undefined;
   const preview = streaming && onProgress ? new LiteraryPreview(contentField, onProgress) : undefined;
   const toolPreview = () => observedToolString(frames.pendingArguments() ?? '', contentField);
   function accept(value: unknown) {
@@ -43,6 +44,10 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
     const delta = responseContent(value, protocol, streaming), thought = nativeReasoning(value, protocol, streaming);
     text += delta;
     reasoning += thought;
+    // The display channel also accepts aliases. Only the provider's exact
+    // reasoning_content belongs to this tool call, including whitespace.
+    if (alternateTool && isOpenAiCompatible(protocol) && typeof message.reasoning_content === 'string')
+      contextReasoning = (contextReasoning ?? '') + message.reasoning_content;
     if (delta) observer.onRawTextDelta?.(delta);
     preview?.update(text, frames.previewArguments());
     if (thought) observer.onNativeReasoningDelta?.(thought);
@@ -79,7 +84,8 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
   frames.finish(streaming);
   if (trace.error) throw trace.error;
   const call = frames.singleCompletedCall();
-  return { text: requiredFields && call ? '' : text, reasoning, call, deliveryRecovery: trace.deliveryRecovery,
+  return { ...(call?.name === alternateTool && contextReasoning !== undefined ? { contextReasoning } : {}),
+    text: requiredFields && call ? '' : text, reasoning, call, deliveryRecovery: trace.deliveryRecovery,
     matchesDelivery: trace.matchesDelivery, usage: trace.usage, finish: trace.finish,
     transport: streaming ? 'sse' as const : 'json' as const };
 }
