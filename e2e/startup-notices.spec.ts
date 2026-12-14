@@ -66,7 +66,10 @@ test('授权说明可读，下载的协议、第三方声明和曲目署名与�
   await expect(heading).toBeInViewport();
   await expect(modal.getByText(/源码公开、限制授权/)).toBeInViewport();
   await expect(modal.getByText(/仅适用于王朝有权独立授权的原创内容/)).toBeInViewport();
+  await expect(modal.getByText(/向官方提交 PR 时可以做必要修改/)).toBeVisible();
+  await expect(modal.getByText(/仅可免费、非商业地转载你有权分发的未修改原版/)).toBeVisible();
   await expect(modal.getByText(/法律及 GPL 等许可已授予的权利不受影响/)).toBeVisible();
+  await expect(modal.getByText(/GPL 实际覆盖的全部内容均不受自定义协议限制/)).toBeVisible();
   const links = modal.getByRole('group', { name: '下载授权文件' });
   for (const [label, file] of [
     ['下载完整协议', 'LICENSE.md'],

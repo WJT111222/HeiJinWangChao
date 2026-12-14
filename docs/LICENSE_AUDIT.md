@@ -1,8 +1,12 @@
 # 《黑金王朝》授权审计与复审清单
 
-审计日期为 2026-12-14。首轮基线为 [a20c89ad](https://github.com/WJT111222/HeiJinWangChao/tree/a20c89adc21e50d94f0a6deb59613b32d154bce4)，增量复核至 [main @ 8bd6bc19](https://github.com/WJT111222/HeiJinWangChao/tree/8bd6bc19cfaa34fc49c57f3a499ff07bbf5fe388)，游戏版本 1.4.1。本文记录仓库和本地生产构建证据，不代替权利人授权或法律意见。见[授权协议](../LICENSE.md)和[第三方声明](../THIRD_PARTY_NOTICES.md)。
+审计日期为 2026-12-14。首轮基线为 [a20c89ad](https://github.com/WJT111222/HeiJinWangChao/tree/a20c89adc21e50d94f0a6deb59613b32d154bce4)，增量复核至 [main @ 5c1c8b02](https://github.com/WJT111222/HeiJinWangChao/tree/5c1c8b025ec23aa7d3b15c920c59d7f16680d818)，游戏版本 1.4.1。本文记录仓库和本地生产构建证据，不代替权利人授权或法律意见。见[授权协议](../LICENSE.md)和[第三方声明](../THIRD_PARTY_NOTICES.md)。
 
-**协议范围**。自定义协议只适用于王朝有权独立授权的原创内容。协议审查与第三方资源的合规整改分别进行。本协议不授权无条件镜像整个仓库或网页包，也不改变第三方许可。仓库保持公开。
+## 原创内容的授权决定
+
+王朝采用[《黑金王朝自定义源码授权协议》Version 1.0](../LICENSE.md)，仅适用于王朝有权独立授权的原创内容。仓库保持公开，游戏永久免费。允许免费、非商业地转载有权分发的未修改原版，禁止未经授权的二改，禁止商用。正常游玩、自定义、分享截图和游玩经历、非商业剧情同人及向官方提交 PR 所需的修改均获允许。
+
+第三方及独立授权内容各按原许可处理。**GPL 实际覆盖的全部内容均不受本协议限制**，包括其覆盖的王朝代码或组合作品。本协议不授予整仓或网页包的无条件转载权。下列分发事项单独跟踪，不因确定原创内容的授权方式而结案。
 
 ## 项目负责人已确认
 
@@ -13,9 +17,8 @@
 
 | 事项 | 核实结果与下一步 |
 | --- | --- |
-| GPL 组合分发 | 已确认生产包包含 GPL 代码。未额外确认 GPL 特别许可。按第四节复核组合范围、处理器许可及对应源码。若无法同时满足各许可，须在分发前解决冲突。 |
-| 广州配乐 | 负责人提供的作者专辑页支持 CC BY 4.0。原件标签和时长指向《Pumpkin Spice Depression》，游戏现标《School Buses》。待以作者录音或作者确认核准曲名。 |
-| 世界书参考构建 | 已定位 #406 涉及的创角逻辑，未确认参考包的独立移植授权。另开业务 PR 处理，见下文。 |
+| GPL 组合分发（待核实） | 已确认生产包包含 GPL 代码，未确认额外的 GPL 特别许可。按[分发清单](#分发时分别核对)复核组合范围、处理器许可及对应源码。如果各项许可无法同时履行，相关组合不得分发。 |
+| 广州配乐（待核实） | 据负责人提供的作者专辑页，作曲与录音均为 CC BY 4.0。原件标签和时长指向《Pumpkin Spice Depression》，游戏现标《School Buses》。尚未完成[录音比对](background-music.md#广州配乐核对记录)，需以作者录音或作者确认核准曲名。 |
 | 其他第三方素材 | 保留外部设计稿、审核包、图片、脚本和音乐的来源及授权依据。开发身份确认不扩大第三方作品的许可。 |
 
 ## 一、原创范围与历史
@@ -25,14 +28,15 @@
 - 首轮 GitHub contributors（含匿名记录）统计为 WJT111222 806、Wood 542、claude 147、codex 12。根据上文的负责人确认，这些署名不构成四位独立贡献者。未查到其他 GitHub 账号发起的已合并 PR。历史署名、提交数或工具使用均不构成对第三方输入的权利转让。
 - [GitHub 服务条款 D.5–D.6](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#d-user-generated-content) 保留平台内查看、Fork 等权利。向已有许可声明的仓库贡献时适用相应条款及另行协议。不能以新增协议倒推既往贡献授权。公开托管第三方内容也须有足以涵盖平台使用的权利。
 
-增量复核了 [#406](https://github.com/WJT111222/HeiJinWangChao/pull/406) 的 9 个提交（Wood 8 个、WJT111222 1 个），合计 1,516 个可达提交。以上贡献者统计和第五节的图片计数取自首轮。新增 7 张验收截图及请求样本，未新增独立许可证、依赖或预设原件。
+首轮之后，[#406](https://github.com/WJT111222/HeiJinWangChao/pull/406) 增加 9 个提交（Wood 8 个、WJT111222 1 个），含 7 张验收截图及请求样本。[#409](https://github.com/WJT111222/HeiJinWangChao/pull/409) 又增加 4 个提交（Wood 3 个、WJT111222 1 个）。截至 `5c1c8b02`，`git rev-list --count 5c1c8b02 --tags` 共计 1,520 个可达提交。以上贡献者统计和第五节的图片计数取自首轮。两次增量均未新增独立许可证、依赖或预设原件。
 
 ### 世界书参考构建
 
 [#406](https://github.com/WJT111222/HeiJinWangChao/pull/406) 及[升级记录](worldbook-upgrade/README.md)明确记载曾参考玩家构建 `main-Cv5C48KA.js` 的 `jf` 与 `Mf`。未取得该参考包或可核实的独立移植许可。参考构建是否获王朝授权与其中新增表达的归属是两个问题。该构建未随包引入，不能据此排除代码表达的来源风险。
 
 - 对照 [#406 前的王朝代码](https://github.com/WJT111222/HeiJinWangChao/blob/a20c89adc21e50d94f0a6deb59613b32d154bce4/src/domain/worldbook/trigger.ts#L410-L441) 与 [#406 引入的创角逻辑](https://github.com/WJT111222/HeiJinWangChao/blob/8bd6bc19cfaa34fc49c57f3a499ff07bbf5fe388/src/services/worldbook/injection.ts#L63-L98)，位置排序、示例消息、按深度和角色分组早已存在。借鉴记录对应的是创角设定的字符串采集，以及把多个位置的命中项收为不重复的创角资料。遍历、去重等通用方法本身不能证明表达归属。
-- 只在独立 PR 中依据功能契约和回归样例重新实现这两处。保留原有触发引擎、常规回合的位置语义、冻结版本、预算和发送次数。保留移植历史，不将未核实的外部表达纳入王朝原创授权。
+- **这两处替换已完成**。[#409](https://github.com/WJT111222/HeiJinWangChao/pull/409) 已合入 [main](https://github.com/WJT111222/HeiJinWangChao/commit/5c1c8b025ec23aa7d3b15c920c59d7f16680d818)。先用[回归样例](../src/tests/worldbook-creation.test.ts)固定输入和输出，再[独立重写](https://github.com/WJT111222/HeiJinWangChao/commit/e8c4ec9d5536127e24c4d326ac79f82b048cfb75)创角扫描和归并。显式栈按字段顺序采集字符串，现有 Lodash `uniqBy` 按主书优先选出同文代表，再复用王朝触发引擎的位置结果。保留常规回合的位置语义、冻结版本、预算与请求次数。详见[来源核对与替换](worldbook-upgrade/README.md#来源核对与替换)。
+- **历史权利边界**。#409 解决的是当前实现的替换。未取得参考包，无法逐行比对，未确认原移植许可。新协议不追认历史移植，也不将参考构建中的第三方表达纳入王朝原创授权。
 
 ## 二、提示词和代码来源
 

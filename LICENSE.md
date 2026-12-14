@@ -5,19 +5,19 @@
 
 **原创内容版权 / Copyright in original content © WJT111222 / 黑金王朝**
 
-永久免费｜允许二传｜禁止未经授权的二改｜禁止商用
+永久免费｜允许免费、非商业地转载有权分发的原版｜禁止未经授权的二改｜禁止商用
 
-Free to play forever | Redistribution permitted | No unauthorized modifications | No commercial use
+Free to play forever | Free, noncommercial redistribution of unmodified originals you have the right to distribute | No unauthorized modifications | No commercial use
 
-上述原则的适用范围、条件及例外见下文。
+本协议仅适用于王朝有权独立授权的原创内容。第三方及独立许可的适用范围见第 8 条。
 
-The scope, conditions and exceptions to these principles are set out below.
+This license applies only to original content that the project has the right to license independently. See Section 8 for the scope of third-party and separate licenses.
 
 ### 1. 协议性质与范围 / Nature and scope
 
-《黑金王朝》是源码公开、限制授权的免费游戏。本协议未经 OSI 认可，也不以开源许可证的名义发布。项目权利人仅就其有权按本协议许可的原创内容，向遵守本协议的使用者授予全球性、非独占、免许可费的下列权利。未明确授予的权利由各权利人保留。游戏本身永久免费。使用第三方模型、网络等服务可能产生独立费用。
+《黑金王朝》是源码公开、限制授权的免费游戏。本协议未经 OSI 认可，也不以开源许可证的名义发布。项目权利人仅就其有权按本协议独立授权的原创内容，向遵守本协议的使用者授予全球性、非独占、免许可费的下列权利。未明确授予的权利由各权利人保留。游戏本身永久免费。使用第三方模型、网络等服务可能产生独立费用。
 
-HeiJinWangChao is a free, source-available game with limited permissions. This license is neither approved by the Open Source Initiative (OSI) nor presented as an open source license. The project rights holders grant you the worldwide, non-exclusive, royalty-free permissions below, subject to these terms, solely for original content they have authority to license on these terms. Each rights holder reserves all rights not expressly granted. The game itself will always be free to play. Third-party services such as AI models or network access may incur separate charges.
+HeiJinWangChao is a free, source-available game with limited permissions. This license is neither approved by the Open Source Initiative (OSI) nor presented as an open source license. The project rights holders grant you the worldwide, non-exclusive, royalty-free permissions below, subject to these terms, solely for original content they have authority to license independently on these terms. Each rights holder reserves all rights not expressly granted. The game itself will always be free to play. Third-party services such as AI models or network access may incur separate charges.
 
 ### 2. 原创内容与权利边界 / Original content and ownership
 
@@ -89,9 +89,13 @@ This license applies to versions accompanied by it or expressly adopting it. It 
 
 Third-party code, libraries, literary presets and scripts, music, fonts, images and other separately licensed material are governed first by their respective licenses and permissions within their scope. See [Third-party notices](THIRD_PARTY_NOTICES.md). An omitted notice neither changes ownership nor grants new permissions.
 
-本协议不对 MIT、GPL、CC BY 等许可已允许的修改、再分发或商用附加限制。若其他许可依法覆盖某一组合作品，本协议不得限制其所授予的权利，也不能代替履行其义务或使原本无权进行的分发获得授权。
+本协议不对 MIT、GPL、CC BY 等许可允许的使用、修改、再分发或商用附加限制。遵守本协议不能代替履行其他许可的义务，也不能使原本无权进行的分发获得授权。
 
-This license imposes no additional restrictions on modification, redistribution or commercial use permitted by licenses such as MIT, GPL or CC BY. Where another license legally covers a combined work, these terms cannot restrict the rights it grants, replace compliance with its obligations or authorize distribution that would otherwise lack permission.
+This license imposes no additional restrictions on use, modification, redistribution or commercial use permitted by licenses such as MIT, the GPL or CC BY. Compliance with this license cannot replace compliance with other licenses or authorize distribution that would otherwise lack permission.
+
+**GPL 实际覆盖的全部内容均不受本协议限制。** 若 GPL 覆盖王朝编写的代码或某一组合作品整体，这一原则同样适用。适用范围不因目录、文件标头、组件清单或运行隔离方式而缩小。你可以依 GPL 修改、商用及免费或收费再分发其覆盖的作品。
+
+**No restrictions in this license apply to any material covered by the GPL.** This applies equally to project-authored code or an entire combined work if covered by the GPL. Directory layout, file headers, component lists and runtime isolation do not narrow that scope. You may modify, use commercially and redistribute covered works free of charge or for a fee under the GPL.
 
 ### 9. 免责声明 / Disclaimer
 

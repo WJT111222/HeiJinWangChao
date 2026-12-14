@@ -70,7 +70,9 @@ SOFTWARE.
 
 兼容接口参考 [TavernHelper 4.12.1](https://github.com/N0VI028/JS-Slash-Runner/blob/c13105d6e2abd2871a4b77f0e7251869dd840a3f/LICENSE)（PolyForm Noncommercial 1.0.0）与 [SillyTavern 1.19.0](https://github.com/SillyTavern/SillyTavern/blob/7e8663cd9c184a550b37238218bdd32c6efc68e9/LICENSE)（AGPLv3）。[独立宿主实现记录](docs/tavernhelper-compat/BATCH1.md)与[许可分析](docs/tavernhelper-compat/ADR.md#许可与依赖)区分了接口参考、预设脚本及实际打包的运行库。
 
-另有 [#406 世界书升级](https://github.com/WJT111222/HeiJinWangChao/pull/406)参考玩家提供的 `main-Cv5C48KA.js`，涉及创角设定采集和触发结果整理。该参考包的作者及独立移植许可仍待核实，不将其中来源未明的表达纳入王朝原创授权。见[历史源码对照与重做方案](docs/LICENSE_AUDIT.md#世界书参考构建)。
+[#406 世界书升级](https://github.com/WJT111222/HeiJinWangChao/pull/406)曾参考玩家构建 `main-Cv5C48KA.js` 的 `jf` 和 `Mf`。已合并的 [#409](https://github.com/WJT111222/HeiJinWangChao/pull/409) 依据输入输出契约和回归样例独立重写了创角设定采集、条目归并与去重。保留[历史移植记录](docs/worldbook-upgrade/README.md#来源核对与替换)及[审计依据](docs/LICENSE_AUDIT.md#世界书参考构建)。未确认原参考包的独立移植许可，不主张对其中的第三方表达享有版权。
+
+[创角世界书去重](src/services/worldbook/injection.ts)也使用下列 Lodash 4.17.23 的 `uniqBy`，沿用其 MIT 许可。
 
 jQuery 3.7.1 与 Lodash 4.17.23 随内置助手打包。以下为发行包附带的许可与署名。
 
@@ -183,7 +185,7 @@ C2 在 `experiments/spreset/` 提供修改后的可编辑组件、完整 GPL 第
 
 生产构建的 `literature/meowssiah/` 和 `literature/meowssiah-219/` 均含 sandbox.html 及 source/。SPreset 上游采用 [GPLv3](https://github.com/starowo/starowo.github.io/blob/53bd585da14248ba10baaede7fc7ed0cebe1eeeb/regex_bind/LICENSE)。项目将修改后的运行组件标为 GPL-3.0-only。受 GPL 约束的代码可按 GPLv3 使用、修改和再分发，不附加本项目的禁改或禁商用条件，亦不提供超出法律要求的担保。
 
-本次确认未提供额外的 GPL 特别许可。两版共用的 [pipeline.mjs](experiments/meowssiah/pipeline.mjs) 包含上游代码。GPL 覆盖范围及预设处理器的许可兼容性需按实际组合判断，详见[分发审计](docs/LICENSE_AUDIT.md)。无论最终边界如何，GPL 覆盖的部分均可依 GPL 收费分发。
+**GPL 实际覆盖的全部内容均不受王朝自定义协议限制**，包括其覆盖的王朝代码或整个组合作品。可依 GPL 商用和收费再分发。两版共用的 [pipeline.mjs](experiments/meowssiah/pipeline.mjs) 包含上游代码。目录、文件清单和沙箱隔离不能单独界定 GPL 范围。未确认额外的 GPL 特别许可，预设处理器与宿主的组合分发仍待核实。详见[分发审计](docs/LICENSE_AUDIT.md#分发时分别核对)。
 
 项目于 2026-11-26 至 27 日适配消息桥、处理管线和工具交付，于 2026-12-06 至 07 日为新版接入原件请求和输出处理器。神域控制台可下载相应源码、作者声明、SOURCES.json 和 COPYING。新版在旧版所列四个模块之外还需 originalRequest.mjs 和 originalOutput.mjs。在同一目录用 Node 24 运行 `node build.mjs --standalone` 可重建各自沙箱。GPL 的适用范围取决于实际组合作品，不能仅凭文件标头认定预设作者已经另行授权。
 
