@@ -4,7 +4,7 @@ import { goToCreationStep } from './helpers/creation';
 
 let assets: Awaited<ReturnType<typeof buildSaveV15>>;
 test.beforeAll(async () => {
-  assets = await buildSaveV15(test.info());
+  assets = await buildSaveV15();
 });
 
 test(

@@ -1,26 +1,46 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import type { Page, TestInfo } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 const revision = '8bd6bc19cfaa34fc49c57f3a499ff07bbf5fe388';
 
 // 加载更新前 main 的真实 UI、存档仓储与备份入口。仅旧页面的静态资源来自旧构建，两页共享同一来源。
-export async function buildSaveV15(info: TestInfo) {
-  const root = info.outputPath('main-v15');
-  mkdirSync(root, { recursive: true });
-  const files = ['src', 'prompts', 'tsconfig.json'];
+export async function buildSaveV15() {
+  // 在 Vite 监听目录外构建，避免写入旧源码触发另一个并行页面热更新。
+  const root = mkdtempSync(resolve(tmpdir(), 'heijin-v15-'));
+  try {
+    return await bundleLegacyClient(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+async function bundleLegacyClient(root: string) {
+  // 保留完整旧版代码，避免把与本测试无关的背景音乐二进制文件内联进测试脚本。
+  const files = ['src', 'prompts', 'tsconfig.json', ':(exclude)src/services/music/tracks'];
   if (spawnSync('git', ['cat-file', '-e', revision]).status === 0) {
     const tar = resolve(root, 'main.tar');
     execFileSync('git', ['archive', '--output=' + tar, revision, ...files]);
     execFileSync('tar', ['-xf', tar, '-C', root]);
     rmSync(tar);
   } else {
-    // CI 浅克隆不一定包含旧提交。只在临时目录取固定版本，不动当前工作树。
-    const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
+    // CI 浅克隆也有大量未变的对象。只按哈希复用它们，所有文件仍取自指定提交。
+    const objects = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-path', 'objects'], {
+      encoding: 'utf8',
+    }).trim();
+    const env = { ...process.env, GIT_ALTERNATE_OBJECT_DIRECTORIES: objects };
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
     git('init', '--quiet');
     git('remote', 'add', 'origin', 'https://github.com/WJT111222/HeiJinWangChao.git');
     git('fetch', '--quiet', '--depth=1', '--filter=blob:none', '--no-tags', 'origin', revision);
+    // 一次取回缺少的文件，避免按文件逐个访问远程。
+    const missing = git('rev-list', '-1', '--objects', '--no-object-names', '--missing=print', revision, '--', ...files)
+      .split('\n')
+      .filter((line) => line.startsWith('?'))
+      .map((line) => line.slice(1));
+    if (missing.length) git('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', ...missing);
     git('restore', '--source=' + revision, '--worktree', '--', ...files);
     rmSync(resolve(root, '.git'), { recursive: true });
   }
@@ -54,7 +74,6 @@ export async function buildSaveV15(info: TestInfo) {
   });
   const bundle = Array.isArray(built) ? built[0] : built;
   if (!('output' in bundle)) throw Error('V15 build failed');
-  rmSync(root, { recursive: true });
   return bundle.output;
 }
 
