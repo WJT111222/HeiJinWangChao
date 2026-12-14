@@ -1,3 +1,4 @@
+import { readVersion } from '../storage/worldbookPins';
 import { WorldbookReleaseSchema, type WorldbookRelease } from '../../domain/worldbook/schema';
 import { LIBRARY_READABLE_VERSIONS, WORLDBOOK_LIBRARY_DB } from '../storage/worldbookLibrary';
 
@@ -50,15 +51,12 @@ export class LibraryReader {
   }
 
   /** 读取一个版本并按格式校验；不存在时 release 为 null。不复核哈希（由调用方按策略复核）。 */
-  async read(bookId: string, versionId: string): Promise<ReadResult> {
+  async read(bookId: string, versionId: string, frozenHash?:string): Promise<ReadResult> {
     const opened = await this.open();
     if (!opened.ok) return opened;
     try {
-      const raw = await new Promise<unknown>((resolve, reject) => {
-        const request = opened.db.transaction('releases', 'readonly').objectStore('releases').get([bookId, versionId]);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
+      const stores = opened.db.objectStoreNames.contains('mainSettings') && frozenHash ? ['releases','mainSettings'] : ['releases'];
+      const raw = await readVersion(opened.db.transaction(stores,'readonly'),bookId,versionId,frozenHash);
       if (raw === undefined) return { ok: true, release: null };
       const parsed = WorldbookReleaseSchema.safeParse((raw as { release?: unknown }).release);
       if (!parsed.success || parsed.data.bookId !== bookId || parsed.data.versionId !== versionId) return { ok: false, reason: 'invalid' };

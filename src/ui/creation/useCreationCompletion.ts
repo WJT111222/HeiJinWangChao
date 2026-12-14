@@ -80,6 +80,7 @@ function basisFor(form: Creation, input: CreationCompletionInput | undefined) {
 
 function failureMessage(error: unknown) {
   if (error instanceof AiError) {
+    if (error.details?.fieldPath?.startsWith('worldbook.')) return error.message;
     if (error.code === 'configuration' || error.code === 'credentials')
       return '请检查正文模型设置和凭证。';
     if (error.code === 'timeout') return '生成超时，请重试。';
@@ -150,6 +151,11 @@ export function useCreationCompletion(
       const request = input.kind === 'worldview' && regenerate ? { ...input, action:'regenerate' as const } : input;
       const result = await completeCreation(request, readAiConfig(localStorage), new CredentialVault(sessionStorage, localStorage), {
         signal: controller.signal, timeoutSeconds,
+        worldbookContext: [
+          latest.current.playMode === 'adventure' ? latest.current.cityWorldview : undefined,
+          latest.current.cityConfirmed ? creationCityName(latest.current) : undefined,
+          latest.current.cityIntro, latest.current.background, latest.current.openingPreference, professionName(latest.current),
+        ].filter((text): text is string => !!text && !Object.values(request).includes(text)),
       });
       const current = latest.current;
       if (!isCurrent() || attempt.basis !== basisFor(current, creationCompletionInput(field, current, id))) return;

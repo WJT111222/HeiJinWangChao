@@ -19,7 +19,7 @@ async function openWorldbooks(page: Page) {
   await expect(page.getByRole('button', { name: '导入世界书', exact: true })).toBeVisible();
 }
 
-test('实际导入世界书后仅公开行动触发，关闭后另一存档的 Story 不再发送资料', async ({ page }) => {
+test('@ui-webkit 实际导入世界书后仅公开行动触发，关闭后另一存档的 Story 不再发送资料', async ({ page }, info) => {
   test.setTimeout(60_000);
   const sent: AiMessage[][] = [];
   await page.route('**/*', async route => {
@@ -91,6 +91,22 @@ test('实际导入世界书后仅公开行动触发，关闭后另一存档的 S
   expect(messages.slice(index).some(m => m.role === 'system')).toBe(false);
   expect(messages[index]).toMatchObject({ role: 'user', content: expect.stringContaining(note) });
   expect(messages[index].content).not.toMatch(/私人词不应使条目触发|Outlet 不应出站/);
+
+  await openWorldbooks(page);
+  await page.getByText('触发与注入诊断', { exact:true }).click();
+  const report = page.locator('.worldbook-library .wb-report');
+  await report.locator('summary').click();
+  await expect(report).toContainText('正文 · 最近请求');
+  await expect(report).toContainText('实际最远扫描 1 条消息');
+  await expect(report).toContainText('已注入');
+  await expect(report).toContainText('未命中主关键词');
+  await expect(report).toContainText('无可用注入位置');
+  await expect(report).not.toContainText(/PRIVATE_FIXTURE|玻璃徽章|synthetic-worldbook-key/);
+  await report.evaluate(el => el.scrollIntoView({block:'center'}));
+  if (process.env.WORLDBOOK_SHOTS)
+    await page.screenshot({path:process.env.WORLDBOOK_SHOTS+'/'+info.project.name+'-diagnostics.png'});
+  await page.getByRole('dialog', { name:'设置', exact:true }).getByRole('button', {name:'关闭资料界面'}).click();
+  expect(sent).toHaveLength(1);
 
   await page.goto('/');
   await openWorldbooks(page);

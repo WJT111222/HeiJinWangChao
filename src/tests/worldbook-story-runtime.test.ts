@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createTurnDraft, rerollStory } from '../domain/drafts';
 import { tavernWire } from '../presets/tavern/wire';
+import { capacity } from '../services/worldbook/capacity';
+import { defaultWorldbookPreferences, triggerSettings } from '../domain/worldbook/preferences';
 import { composePrompt } from '../prompts/composer';
 import { inspectBudget } from '../prompts/budgetInspection';
 import { AiClient } from '../services/ai/client';
@@ -78,7 +80,8 @@ it('off 仍逐字发送未开启世界书时的 HTTP 请求', async () => {
   await runStageRequest(input, config, vault, options, client);
   expect(prepare).toHaveBeenCalledExactlyOnceWith({
     mainBooks: [], messages: ['玩家本轮行动', '最近的公开正文', '更早的公开正文'],
-    contextTokens: 32000, storyRemainingTokens: 4096, messageCount: 5,
+    contextTokens: 128000, storyRemainingTokens: capacity(defaultWorldbookPreferences, base.messages).remaining,
+    settings: triggerSettings(defaultWorldbookPreferences), messageCount: 5,
     trigger: 'normal', seed: 'save-a:turn-current:1',
   }, expect.objectContaining({ signal: undefined }));
   expect(transport).toHaveBeenCalledTimes(1);

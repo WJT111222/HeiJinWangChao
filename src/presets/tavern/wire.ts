@@ -1,4 +1,4 @@
-import { insertPlayerWorldbook, type PlayerWorldbook } from '../../prompts/playerWorldbook';
+import { insertPlayerWorldbook, worldbookWire, type PlayerWorldbook } from '../../prompts/playerWorldbook';
 import { z } from 'zod';
 import { isOpenAiCompatible } from '../../services/ai/configuration';
 import { AiError } from '../../services/ai/errors';
@@ -38,42 +38,44 @@ export function tavernWire(snapshot: RequestSnapshot, raw: unknown, nativeRefere
     if (!conversation || message.role !== 'system' || isOpenAiCompatible(protocol)) return message;
     return { role: 'user' as const, content: '[system]\n' + message.content };
   });
-  const withWorldbook = playerWorldbook && snapshot.stage === 'story'
-    ? insertPlayerWorldbook(adapted, playerWorldbook, ordered)
-    : adapted;
-  const wire = wireRequest(snapshot, withWorldbook, stream, nativeReference !== undefined || samplingSource === 'channel' ? undefined : { temperature, top_p, frequency_penalty, presence_penalty });
-  const body = JSON.parse(wire.init.body) as Record<string, unknown>;
+  const toolFields: Record<string, unknown> = {};
   const selected = typeof choice === 'object' ? choice.function.name : undefined;
   if (names.size !== tools.length || (selected && !names.has(selected)) || (!tools.length && (choice && choice !== 'none' || parallel !== undefined)))
     unsupported('tool_choice');
   if (isOpenAiCompatible(protocol)) {
-    if (tools.length) body.tools = tools;
-    if (choice !== undefined) body.tool_choice = choice;
+    if (tools.length) toolFields.tools = tools;
+    if (choice !== undefined) toolFields.tool_choice = choice;
     if (parallel !== undefined) {
       if (protocol === 'deepseek') unsupported('parallel_tool_calls');
-      body.parallel_tool_calls = parallel;
+      toolFields.parallel_tool_calls = parallel;
     }
   } else if (tools.length) {
     if (tools.some(t => t.function.strict !== undefined)) unsupported('tools.strict');
     if (protocol === 'gemini') {
       if (parallel !== undefined) unsupported('parallel_tool_calls');
-      body.tools = [{ functionDeclarations: tools.map(({ function: f }) => ({
+      toolFields.tools = [{ functionDeclarations: tools.map(({ function: f }) => ({
         name: f.name, description: f.description, parametersJsonSchema: f.parameters,
       })) }];
-      if (choice !== undefined) body.toolConfig = { functionCallingConfig: {
+      if (choice !== undefined) toolFields.toolConfig = { functionCallingConfig: {
         mode: selected || choice === 'required' ? 'ANY' : choice === 'none' ? 'NONE' : 'AUTO',
         ...(selected ? { allowedFunctionNames: [selected] } : {}),
       } };
     } else {
-      if (body.thinking && (selected || choice === 'required')) unsupported('thinking.tool_choice');
-      body.tools = tools.map(({ function: f }) => ({ name: f.name, description: f.description, input_schema: f.parameters }));
-      if (choice !== undefined || parallel !== undefined) body.tool_choice = {
+      toolFields.tools = tools.map(({ function: f }) => ({ name: f.name, description: f.description, input_schema: f.parameters }));
+      if (choice !== undefined || parallel !== undefined) toolFields.tool_choice = {
         type: selected ? 'tool' : choice === 'required' ? 'any' : choice ?? 'auto',
         ...(selected ? { name: selected } : {}), ...(parallel !== undefined ? { disable_parallel_tool_use: !parallel } : {}),
       };
     }
   }
-  wire.init.body = JSON.stringify(body);
+  const wire = worldbookWire(snapshot.stage === 'story' ? playerWorldbook : undefined, selection => {
+    const messages = insertPlayerWorldbook(adapted, selection, ordered);
+    const result = wireRequest(snapshot, messages, stream, nativeReference !== undefined || samplingSource === 'channel' ? undefined : { temperature, top_p, frequency_penalty, presence_penalty });
+    const body = JSON.parse(result.init.body) as Record<string, unknown>;
+    if (protocol === 'anthropic' && body.thinking && (selected || choice === 'required')) unsupported('thinking.tool_choice');
+    result.init.body = JSON.stringify({ ...body, ...toolFields });
+    return result;
+  });
   const bundledTools = [...names].every(name => name === nativeOutputTool || name === referenceTool);
   const requiredToolFields = new Map(tools.map(({ function: tool }) => [tool.name,
     array(tool.parameters.required).filter((field): field is string => typeof field === 'string')]));

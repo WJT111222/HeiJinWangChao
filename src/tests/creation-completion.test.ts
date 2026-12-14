@@ -14,6 +14,7 @@ import { defaultSettings } from '../ui/settings/model';
 import { newCreation, CreationDraftSchema, creationStep } from '../ui/creation/model';
 import { creationCompletionInput } from '../ui/creation/useCreationCompletion';
 
+const foundation = {official:[expect.any(String),expect.any(String)],books:[]};
 const validJob = {
   professionDescription:'处理合同与咨询事项。',
   professionSkills:['条款审阅','争议分析','资料检索','证据组织'],
@@ -58,7 +59,7 @@ describe('创角独立请求',()=>{
     expect(body.messages[0].content).toContain(marker);
     expect(body.messages[0].content).toMatch(/明确.*(篇幅|长度)/u);
     expect(body.messages[0].content).toMatch(/姓名、年龄(?:和|、)性别/u);
-    expect(JSON.parse(body.messages[1].content)).toEqual(fields);
+    expect(JSON.parse(body.messages[1].content)).toEqual({...fields,foundation});
     expect(body).toMatchObject({model:'explicit-story',temperature:0.65,stream:false});
     expect(JSON.stringify(body)).not.toContain('fixture-creation-token');
     expect(transport).toHaveBeenCalledExactlyOnceWith('https://creation.mock.invalid/v1/chat/completions',
@@ -74,7 +75,7 @@ describe('创角独立请求',()=>{
     const body=sent();
     expect(body.messages[0].content).toMatch(/professionDescription 默认 150–200[\s\S]*professionSkills 默认 4[\s\S]*professionLongTermImpact 默认 100–150/u);
     expect(JSON.parse(body.messages[1].content)).toEqual({
-      person,profession:'律师',professionDescription:'',professionSkills:'',professionLongTermImpact:'',
+      foundation,person,profession:'律师',professionDescription:'',professionSkills:'',professionLongTermImpact:'',
     });
     expect(config).toEqual(before);
   });
@@ -83,7 +84,7 @@ describe('创角独立请求',()=>{
     const blank = setup('示例外貌。');
     const emptyPerson = { name:'', age:'', gender:'' };
     await expect(blank.run({kind:'appearance',person:emptyPerson,appearance:''})).resolves.toMatchObject({text:'示例外貌。'});
-    expect(JSON.parse(blank.sent().messages[1].content)).toEqual({person:emptyPerson,appearance:''});
+    expect(JSON.parse(blank.sent().messages[1].content)).toEqual({foundation,person:emptyPerson,appearance:''});
     expect(blank.transport).toHaveBeenCalledTimes(1);
     const job = setup(JSON.stringify(validJob));
     await job.run({...freshJob,person:{...person,name:'10000 字，技能 99 项'}});
@@ -196,7 +197,7 @@ describe('创角同伴资料补全', () => {
     expect(body).toMatchObject({ model: 'explicit-story', stream: false });
     expect(body.messages[0].content).toBe(await readPromptResource('creation.' + kind));
     expect(body.messages[0].content).toContain('两处均未指定年龄时，给同伴设定 18 岁或以上');
-    expect(JSON.parse(body.messages[1].content)).toEqual(payload);
+    expect(JSON.parse(body.messages[1].content)).toEqual({...payload,foundation});
     const fixture = setup(JSON.stringify({ ...companion, age: 16 }));
     await expect(fixture.run({ ...input, brief: '明确设定为 16 岁的表弟' })).resolves.toMatchObject({ fields: { age: '16' } });
   });

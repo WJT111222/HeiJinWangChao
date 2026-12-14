@@ -69,11 +69,12 @@ export async function withWorldbookLibrary<T>(read: (lib: WorldbookLibrary) => P
   const opened = await WorldbookLibrary.open();
   if (!opened.ok)
     throw new AiError('storage', undefined, {
-      fieldPath: 'worldbook.' + (opened.code === 'blocked' ? 'blocked' : 'unavailable'),
+      fieldPath: 'worldbook.' + (opened.code === 'blocked' || opened.code === 'outdated' ? opened.code : 'unavailable'),
     });
   try {
     return await read(opened.library);
   } catch (error) {
+    if (opened.library.outdated) throw new AiError('storage', undefined, { fieldPath: 'worldbook.outdated' });
     const unavailable =
       error instanceof DOMException &&
       ['InvalidStateError', 'SecurityError', 'QuotaExceededError', 'UnknownError', 'AbortError'].includes(
@@ -81,7 +82,7 @@ export async function withWorldbookLibrary<T>(read: (lib: WorldbookLibrary) => P
       );
     const reason = unavailable
       ? 'unavailable'
-      : error instanceof Error && ['missing_version', 'unbound'].includes(error.message)
+      : error instanceof Error && ['missing_version', 'unbound', 'slot_conflict'].includes(error.message)
         ? error.message
         : 'invalid';
     throw new AiError('storage', undefined, { fieldPath: 'worldbook.' + reason });

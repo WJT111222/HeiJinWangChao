@@ -1,11 +1,13 @@
+import { WorldbookControls, WorldbookReports } from './WorldbookControls';
+import type { WorldbookPreferences } from '../../domain/worldbook/preferences';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { OfficialWorldbooks } from './OfficialWorldbooks';
 import { readPromptResource } from '../../prompts/loader';
 import { announceWorldbookChange, watchWorldbookChanges } from './worldbookChanges';
-import type { OfficialId, OfficialSelection } from '../../domain/worldbook/mainWorldbook';
+import type { OfficialId, SlotState, MainSlot, MainSlots } from '../../domain/worldbook/mainWorldbook';
 import { createBlankRelease, reviseRelease, type BookChange } from '../../domain/worldbook/release';
 import type { ImportNotice, WorldbookRelease } from '../../domain/worldbook/schema';
-import { MAX_ENABLED_BOOKS, WorldbookLibrary, type LibraryFailureCode, type ShelfBook } from '../../services/storage/worldbookLibrary';
+import { MAX_ENABLED_BOOKS, WorldbookLibrary, worldbookVersionMessages, type LibraryFailureCode, type ShelfBook } from '../../services/storage/worldbookLibrary';
 import { importIntoLibrary, type ImportOutcome } from '../../services/worldbook/libraryImport';
 import { STORY_WORLDBOOK_CONNECTED } from '../../services/worldbook/storyWorldbook';
 import { Feedback, type FeedbackLevel } from '../Feedback';
@@ -18,8 +20,11 @@ import './worldbook-library.css';
  * 启用状态对所有存档生效，保存在独立的世界书书库里，不改动存档。
  */
 const LIBRARY_TEXT: Partial<Record<LibraryFailureCode, string>> = {
+  slots_full: '两个主书槽位都已占用。请在上方选择替换对象，或先关闭整本开关再更改用途。',
+  slot_duplicate: '同一本书不能占用两个槽位。',
+  slot_conflict: '请先确认旧配置的两个主书槽位。',
   unavailable: '本地书库暂不可用，存档不受影响。请刷新页面后重试。',
-  blocked: '本地书库正被其他标签页占用，请关闭旧标签页后重试。',
+  ...worldbookVersionMessages,
   invalid: '书库记录损坏。',
   too_large: '这本世界书超过单本上限，未导入。',
   library_full: '书库容量已满，请先删除不用的世界书。',
@@ -48,8 +53,12 @@ function importMessage(outcome: ImportOutcome): { level: FeedbackLevel; text: st
 }
 
 export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
-  const [official, setOfficial] = useState<OfficialSelection | null>(null);
+  const [selection, setSelection] = useState<SlotState | null>(null);
+  const [preferences, setPreferences] = useState<WorldbookPreferences>();
+  const [editingPreferences, setEditingPreferences] = useState(false);
+  const importTarget = useRef<{ index:0|1; expected:MainSlot } | undefined>(undefined);
   const refreshTicket = useRef(0);
+  const [openIssue, setOpenIssue] = useState<LibraryFailureCode | null>(null);
   const [books, setBooks] = useState<ShelfBook[] | null>(null);
   const [message, setMessage] = useState<{ level: FeedbackLevel; text: string } | null>(null);
   const [notices, setNotices] = useState<ImportNotice[]>([]);
@@ -57,7 +66,7 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
   const [selected, setSelected] = useState<string | null>(null);
   const [release, setRelease] = useState<WorldbookRelease | null>(null);
   const [dirty, setDirty] = useState(0);
-  const hasChanges = dirty > 0;
+  const hasChanges = dirty > 0 || editingPreferences;
   useEffect(() => { onDirtyChange?.(hasChanges); }, [hasChanges, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   // 每次选择文件后换一个新的 input：再次选择同一个文件时也能触发导入。
@@ -78,8 +87,9 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
     const ticket = ++refreshTicket.current;
     const result = await withLibrary((library) => library.shelf());
     if (!mounted.current || ticket !== refreshTicket.current) return;
-    if (result.ok) { setBooks(result.books); setOfficial(result.official); }
-    else { setOfficial(null); setBooks((current) => current ?? []); setMessage({ level: 'err', text: failureText(result.code) }); }
+    setOpenIssue(result.ok ? null : result.code);
+    if (result.ok) { setBooks(result.books); setSelection(result.selection); setPreferences(result.preferences); }
+    else setSelection(null);
   }, [withLibrary]);
   useEffect(() => { void refresh(); return watchWorldbookChanges(refresh); }, [refresh]);
 
@@ -141,6 +151,8 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
   }
 
   async function importFile(file: File) {
+    const target = importTarget.current;
+    importTarget.current = undefined;
     setBusy(true); setMessage({ level: 'info', text: `正在导入「${file.name}」…` }); setNotices([]);
     const controller = new AbortController();
     importing.current = controller;
@@ -150,8 +162,10 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
       if (!mounted.current) return;
       let result = importMessage(outcome);
       // 导入成功后直接启用，玩家不用再找开关。
-      if (outcome.ok && outcome.summary.status === 'installed') {
-        const enabled = await withLibrary((library) => library.setEnabled(outcome.summary.bookId, true));
+      if (outcome.ok && (target || outcome.summary.status === 'installed')) {
+        const enabled = await withLibrary((library) => target
+          ? library.setSlot(target.index,outcome.summary.bookId,target.expected)
+          : library.setEnabled(outcome.summary.bookId, true));
         if (!enabled.ok) result = { level: 'warn', text: `${result.text}暂未启用：${failureText(enabled.code)}` };
         else result = { ...result, text: `${result.text}已启用，${EFFECT}。` };
       }
@@ -170,13 +184,24 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
     }
   }
 
-  async function officialAction(id?: OfficialId, enabled = true) {
+  async function configure(work:(library:WorldbookLibrary) => Promise<{ok:true}|{ok:false;code:LibraryFailureCode}>) {
     setBusy(true);
-    const result = await withLibrary(library => library.setOfficial(id, enabled));
+    const result = await withLibrary(work);
     if (result.ok) announceWorldbookChange();
-    setMessage(result.ok ? { level: 'ok', text: id ? '已更新官方主世界书开关，下次新生成时生效。' : '两本官方主世界书均已开启。' }
-      : {level: 'err', text: failureText(result.code)});
+    setMessage(result.ok ? {level:'ok',text:'已更新世界书设置，下次新生成时生效。'} :
+      {level:'err',text:failureText(result.code)});
     await refresh(); setBusy(false);
+    return result.ok;
+  }
+  function replace(index:0|1,value:MainSlot) {
+    if (selection) void configure(lib => lib.setSlot(index,value,selection.slots[index]));
+  }
+  function confirm(slots:MainSlots) {
+    if (selection) void configure(lib => lib.setSlots(slots,selection));
+  }
+  function openBook(id:string) {
+    select(id);
+    requestAnimationFrame(() => document.querySelector('.worldbook-library .wb-pane')?.scrollIntoView({block:'start'}));
   }
   async function copyOfficial(id: OfficialId, title: string) {
     setBusy(true);
@@ -197,15 +222,21 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
     finally { setBusy(false); }
   }
 
-  async function createBlank() {
+  async function createBlank(slot?:0|1) {
     if (dirty > 0) { setMessage({ level: 'warn', text: '当前这本书有未保存的修改，请先保存或放弃。' }); return; }
     setBusy(true);
-    const result = await withLibrary((library) => library.createBook('新世界书'));
+    const result = await withLibrary((library) => library.createBook(slot === undefined ? '新世界书' : '新主世界书', {main:slot !== undefined}));
     if (!mounted.current) return;
     if (result.ok) announceWorldbookChange();
     setMessage(result.ok ? { level: 'ok', text: `已新建「${result.release.metadata.title}」：点「重命名」改书名，点「＋ 新增条目」开始写。写好后记得打开整本开关。` } : { level: 'err', text: failureText(result.code) });
+    if (result.ok && slot !== undefined && selection) {
+      const applied = await withLibrary(lib => lib.setSlot(slot,result.book.bookId,selection.slots[slot]));
+      if (applied.ok) announceWorldbookChange();
+      setMessage(applied.ok ? {level:'ok',text:'已建立主世界书。请添加常驻或关键词条目。'} :
+        {level:'warn',text:'新书已保留在书库。' + failureText(applied.code)});
+    }
     await refresh();
-    if (result.ok && mounted.current) setSelected(result.release.bookId);
+    if (result.ok && mounted.current) openBook(result.release.bookId);
     if (mounted.current) setBusy(false);
   }
 
@@ -232,31 +263,44 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
   const enabledCount = books?.filter((b) => b.enabled).length ?? 0;
   return (
     <div className="worldbook-library">
-      <OfficialWorldbooks flags={official} busy={busy} toggle={officialAction} copy={copyOfficial} />
-      {official && !Object.values(official).some(Boolean) && books && !books.some(item => item.enabled && item.latest?.purpose === 'main') &&
+      {openIssue && <Feedback role="alert" level="err" className="field-hint">
+        {failureText(openIssue)}
+        {openIssue === 'blocked' && <button onClick={() => void refresh()}>重试读取书库</button>}
+      </Feedback>}
+      {selection && books && <OfficialWorldbooks selection={selection} books={books} busy={busy}
+        change={replace} confirm={confirm} copy={copyOfficial} edit={openBook}
+        create={slot => void createBlank(slot)} upload={index => {
+          importTarget.current = {index, expected:selection.slots[index]};
+          fileInput.current?.click();
+        }}/>}
+      {selection && !selection.conflict && !selection.slots.some(Boolean) &&
         <p className="field-hint">当前未启用主世界书。新回合将仅使用游戏规则、存档事实及已触发的补充资料。</p>}
+      {preferences && <WorldbookControls value={preferences} busy={busy} onDirty={setEditingPreferences}
+        save={(value,expected) => configure(lib => lib.savePreferences(value,expected))}/>}
+      <WorldbookReports/>
       <h3>玩家世界书</h3>
       <p className="muted">
         {'导入酒馆（SillyTavern）世界书或角色卡里的世界书，启用后正文生成时会按关键词自动带入相关设定。'}
-        {'启用状态对所有存档生效。主世界书的启用常驻条目用于正文、变量与动态世界。'}
+        {'启用状态对所有存档生效。主书常驻资料和普通书命中条目用于正文、人物、变量、动态世界和创角补全。'}
+        {'书库升级后，旧页面无法继续修改世界书。请等生成结束后刷新或关闭旧页面。'}
       </p>
       {!STORY_WORLDBOOK_CONNECTED && <Feedback role="note" level="warn" className="field-hint">正文接入还在进行中：现在可以导入和管理世界书，但启用的世界书暂时不会带入正文。</Feedback>}
       <div className="wb-actions">
-        <button className="primary" disabled={busy} onClick={() => fileInput.current?.click()}>导入世界书</button>
+        <button className="primary" disabled={busy} onClick={() => {importTarget.current = undefined; fileInput.current?.click();}}>导入世界书</button>
         <button disabled={busy} onClick={() => void createBlank()}>新建空白书</button>
         {busy && importing.current && <button onClick={() => importing.current?.abort()}>取消导入</button>}
         <input key={inputKey} ref={fileInput} type="file" accept=".json,application/json" hidden aria-label="选择世界书文件"
           onChange={(e) => { const file = e.target.files?.[0]; setInputKey((k) => k + 1); if (file) void importFile(file); }} />
         <span className="muted wb-count">已启用 {enabledCount} / {MAX_ENABLED_BOOKS} 本</span>
       </div>
-      {message && <Feedback role={message.level === 'err' ? 'alert' : 'status'} level={message.level} className="field-hint">{message.text}</Feedback>}
+      {!openIssue && message && <Feedback role={message.level === 'err' ? 'alert' : 'status'} level={message.level} className="field-hint">{message.text}</Feedback>}
       {notices.length > 0 && (
         <details className="wb-notices">
           <summary>导入提示 {notices.length} 条（不影响使用，可展开查看）</summary>
           <ul>{notices.slice(0, 50).map((n, i) => <li key={i} data-level={n.level}>{n.entryRef ? `条目 ${n.entryRef}：` : ''}{n.message}</li>)}</ul>
         </details>
       )}
-      {books === null ? <p className="muted">正在读取书库…</p> : books.length === 0 && !removedDuringEdit ? (
+      {openIssue && !books?.length ? null : books === null ? <p className="muted">正在读取书库…</p> : books.length === 0 && !removedDuringEdit ? (
         <p className="wb-empty muted">还没有导入任何世界书。</p>
       ) : (
         <div className="wb-layout" data-view={selected ? 'detail' : 'list'}>
@@ -265,7 +309,7 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
               <li key={item.book.bookId} className="wb-item" data-enabled={item.enabled || undefined} data-selected={item.book.bookId === selected || undefined}>
                 <button className="wb-info" onClick={() => select(item.book.bookId)} aria-current={item.book.bookId === selected || undefined}>
                   <strong>{item.book.title}</strong>
-                  <small>{item.latest?.purpose === 'main' ? '玩家主世界书' : '普通世界书'} · {item.latest ? `${item.latest.entryCount} 条` : '摘要缺失'} · {new Date(item.book.updatedAt).toLocaleDateString('zh-CN')}</small>
+                  <small>{selection?.slots.includes(item.book.bookId) ? '当前主世界书' : item.latest?.purpose === 'main' ? '主书候选' : '普通世界书'} · {item.latest ? `${item.latest.entryCount} 条` : '摘要缺失'} · {new Date(item.book.updatedAt).toLocaleDateString('zh-CN')}</small>
                 </button>
                 <label className="toggle">
                   <input type="checkbox" checked={item.enabled} disabled={busy} aria-label={`启用「${item.book.title}」`}
@@ -277,7 +321,7 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
           <div className="wb-pane">
             {!selectedItem ? <p className="wb-empty muted wb-pick">选择左侧的一本书，查看和调整它的条目。</p>
               : !release || release.bookId !== selectedItem.book.bookId || (stale && !keepDraft) ? <p className="muted">正在读取条目…</p>
-                : <WorldbookBookDetail item={selectedItem} release={release} busy={busy} stale={stale} deleted={removedDuringEdit}
+                : <WorldbookBookDetail item={selectedItem} release={release} busy={busy} main={selection?.slots.includes(release.bookId)} injectionDepth={preferences?.injectionDepth} stale={stale} deleted={removedDuringEdit}
                   onSave={(change) => save(selectedItem.book.bookId, release.versionId, change)}
                   onToggleBook={(enabled) => void toggle(selectedItem, enabled)}
                   onDelete={(confirmed) => void remove(confirmed)}

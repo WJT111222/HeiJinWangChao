@@ -236,12 +236,18 @@ export function PromptInspector({
     async function refresh() {
       const current = ++ticket;
       const opened = await WorldbookLibrary.open();
-      if (!opened.ok) { if (current === ticket) { setFlags(undefined); setNotice('世界书库不可用，无法确认官方开关。'); } return; }
+      if (!opened.ok) {
+        if (current === ticket) {
+          setFlags(undefined);
+          setNotice(opened.code === 'blocked' || opened.code === 'outdated' ? opened.message : '世界书库不可用，无法确认官方开关。');
+        }
+        return;
+      }
       try {
         const result = await opened.library.shelf();
         if (current === ticket) {
           setFlags(result.ok ? result.official : undefined);
-          if (!result.ok) setNotice('世界书配置读取失败，请在世界书页面检查书库。');
+          if (!result.ok) setNotice(result.code === 'outdated' ? result.message : '世界书配置读取失败，请在世界书页面检查书库。');
         }
       } finally { opened.library.close(); }
     }

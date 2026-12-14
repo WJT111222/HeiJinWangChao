@@ -1,3 +1,4 @@
+import { defaultWorldbookPreferences, triggerSettings } from './preferences';
 import { KeyMatcher, ScanLimitReached, WORK_WEIGHTS, WorkMeter, type MatchOptions } from './keyMatch';
 import type { SafeRegexReason } from './safeRegex';
 import { ENTRY_POSITIONS, type WorldbookEntry } from './schema';
@@ -35,13 +36,13 @@ export interface TriggerSettings {
 /** 默认单次扫描工作量上限，标定依据见 docs/WORLDBOOK_COMPATIBILITY.md「扫描工作量」。 */
 export const MAX_SCAN_WORK_DEFAULT = 100_000_000;
 export const DEFAULT_TRIGGER_SETTINGS: TriggerSettings = {
-  scanDepth: 2, budgetPercent: 25, budgetCap: 4096, recursive: false, caseSensitive: false, matchWholeWords: false,
-  useGroupScoring: false, maxRecursionSteps: 0, minActivations: 0, minActivationsDepthMax: 0,
+  ...triggerSettings(defaultWorldbookPreferences),
+  useGroupScoring: false, minActivations: 0, minActivationsDepthMax: 0,
   maxScanWork: MAX_SCAN_WORK_DEFAULT,
 };
 
 export type TriggerMode = 'normal' | 'continue' | 'regenerate' | 'swipe' | 'impersonate' | 'quiet';
-export interface TriggerBook { bookId: string; versionId: string; entries: readonly WorldbookEntry[] }
+export interface TriggerBook { main?: boolean; bookId: string; versionId: string; entries: readonly WorldbookEntry[] }
 export interface TriggerInput {
   books: readonly TriggerBook[];
   /** 可扫描的逻辑消息，最新的在前（玩家行动、已结算正文等；不含隐藏状态）。 */
@@ -68,6 +69,7 @@ export interface ActivatedEntry {
   tokens: number; loop: number; reason: DecisionReason; detail?: string;
   /** 是否进入了插入计划（正文为空、未知位置、Outlet 无名称时不进入）。 */
   placed: boolean;
+  ignoreBudget?: true;
 }
 export interface InjectionPlan {
   before: string[]; after: string[]; authorNoteTop: string[]; authorNoteBottom: string[];
@@ -111,6 +113,7 @@ export interface TriggerResult {
   /** 扫描工作量。exhausted 存在时表示在该轮、该条目处停止，结果不完整（每个受影响条目都有 scan_limit_reached）。 */
   work: { limit: number; used: number; exhausted?: { loop: number; key: string } };
   loops: number;
+  scannedMessages?: number;
   /** 不在安全子集内、因此未运行的正则关键词。 */
   unsupportedKeys: Array<{ key: string; reason: SafeRegexReason }>;
   /** 本次生成若正式结算，应保存的计时状态。预览、失败、取消、重试时丢弃即可。 */
@@ -135,6 +138,43 @@ function appendOwn(target: Record<string, string[]>, name: string, value: string
 }
 const levelOf = (value: boolean | number) => value === true ? 1 : value === false ? 0 : value;
 
+/** Rebuild the same ST placement after pruning by key, retaining activation order for ties. */
+export function planForEntries(entries: readonly ActivatedEntry[]) {
+  const plan = emptyPlan();
+  const placed = new Set<string>();
+  const depthGroups = new Map<string, InjectionPlan['atDepth'][number]>();
+  const ordered = [...entries].sort((a, b) => b.order - a.order);
+  for (const e of ordered) {
+    const { content } = e;
+    if (!content) continue;
+    // 各位置内越晚处理越靠前：先按处理顺序追加，最后统一反转（逐条前插是平方级）。
+    switch (e.position) {
+      case ENTRY_POSITIONS.before: plan.before.push(content); break;
+      case ENTRY_POSITIONS.after: plan.after.push(content); break;
+      case ENTRY_POSITIONS.authorNoteTop: plan.authorNoteTop.push(content); break;
+      case ENTRY_POSITIONS.authorNoteBottom: plan.authorNoteBottom.push(content); break;
+      case ENTRY_POSITIONS.exampleTop: plan.exampleMessages.push({ position: 'before', content }); break;
+      case ENTRY_POSITIONS.exampleBottom: plan.exampleMessages.push({ position: 'after', content }); break;
+      case ENTRY_POSITIONS.atDepth: {
+        const slot = `${e.depth}|${e.role}`;
+        let group = depthGroups.get(slot);
+        if (!group) { group = { depth: e.depth, role: e.role, contents: [] }; depthGroups.set(slot, group); plan.atDepth.push(group); }
+        group.contents.push(content);
+        break;
+      }
+      case ENTRY_POSITIONS.outlet:
+        if (!e.outletName) continue;
+        appendOwn(plan.outlets, e.outletName, content);
+        break;
+      default: continue;
+    }
+    placed.add(e.key);
+  }
+  for (const list of [plan.before, plan.after, plan.authorNoteTop, plan.authorNoteBottom, plan.exampleMessages]) list.reverse();
+  for (const group of plan.atDepth) group.contents.reverse();
+  return { plan, placed };
+}
+
 export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
   const settings: TriggerSettings = { ...DEFAULT_TRIGGER_SETTINGS, ...input.settings };
   const estimate = input.estimateTokens ?? conservativeTokens;
@@ -153,6 +193,7 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
       fingerprint: '', level: levelOf(entry.delayUntilRecursion),
     });
   }
+  const primary = new Set(input.books.filter(b => b.main).map(b => b.bookId));
   const items = merged.map((item, i) => ({ item, i })).sort((a, b) => b.item.entry.order - a.item.entry.order || a.i - b.i).map(({ item }) => item);
   items.forEach((item, index) => { item.index = index; });
   const decisions = new Map<string, EntryDecision>();
@@ -203,26 +244,32 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
   const isSticky = (item: Item) => timed.sticky.has(item.key);
 
   // 3. 预算：酒馆语义的软预算 + 王朝硬上限（合计上限与 Story 剩余预算取小）。
-  const soft = Math.round(settings.budgetPercent * input.contextTokens / 100) || 1;
+  const soft = Math.floor(settings.budgetPercent * input.contextTokens / 100);
   const hard = Math.max(0, Math.floor(Math.min(settings.budgetCap, input.storyRemainingTokens)));
   const budget = Math.min(soft, hard);
   let used = 0, overflowed = false;
+  // Ordinary hits are provisional across recursive rounds. Reclaim them in reverse
+  // admission order, never spending a second scan or rerolling a group/probability.
+  const ordinary: Item[] = [];
+  let mainUsed = 0, mainOverflowed = false;
+  let mainRemaining = items.filter(i => primary.has(i.bookId)).length;
 
   const messages = input.messages.slice(0, MAX_SCAN_MESSAGES).map((m) => m.trim());
-  const recurse: string[] = [];
-  let skew = 0;
+  const recurse = new Map<number, Map<string, string>>();
+  let skew = 0, scannedMessages = 0;
   // 扫描文本只取决于深度、是否带递归缓冲；同一轮内按这两项缓存，拼接时计入工作量。
   let textCache = new Map<string, string>();
   const scanText = (item: Item, state: Scan) => {
     let depth = item.entry.scanDepth ?? settings.scanDepth + skew;
     if (depth <= 0) return '';
     depth = Math.min(Math.trunc(depth), MAX_SCAN_MESSAGES);
-    const withRecursion = recurse.length > 0 && state !== Scan.MinActivations;
+    scannedMessages = Math.max(scannedMessages, Math.min(messages.length, depth));
+    const withRecursion = recurse.size > 0 && state !== Scan.MinActivations;
     const cacheKey = `${depth}|${withRecursion ? 1 : 0}`;
     const cached = textCache.get(cacheKey);
     if (cached !== undefined) return cached;
     let text = `\u0001${messages.slice(0, depth).join('\n\u0001')}`;
-    if (withRecursion) text += `\n\u0001${recurse.join('\n\u0001')}`;
+    if (withRecursion) text += `\n\u0001${Array.from(recurse.values(), group => [...group.values()].join('\n')).join('\n\u0001')}`;
     meter.charge(text.length * WORK_WEIGHTS.textChar);
     textCache.set(cacheKey, text);
     return text;
@@ -249,12 +296,13 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
   };
 
   const activated = new Map<string, { item: Item; content: string; tokens: number; loop: number; reason: DecisionReason; detail?: string }>();
-  const failedProbability = new Set<string>();
-  let allActivatedText = '';
+  const excluded = new Set<string>();
+  let allActivatedText = '', mainActivatedText = '';
   // 默认估算器（conservativeTokens）按码点分类计数后取整，可以分段累加；自定义估算器仍整段计算。
   // 各段都以换行分隔，拼接处不会把两个代理码元拼成一个码点，所以累加结果与整段估算完全一致。
   const incremental = input.estimateTokens === undefined;
   const allCounts: CharCounts = { ascii: 0, other: 0 };
+  const mainCounts: CharCounts = { ascii: 0, other: 0 };
   const delayLevels = [...new Set(items.filter((i) => i.entry.delayUntilRecursion).map((i) => i.level))].sort((a, b) => a - b);
   let currentLevel = delayLevels.shift() ?? 0;
   const safetyLimit = items.length + delayLevels.length + messages.length + 5;
@@ -305,7 +353,7 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
     // 4. 找出本轮可以激活的条目。工作量超限时停止，本轮未判断的条目逐条标明原因。
     for (let k = 0; k < items.length; k++) {
       const item = items[k];
-      if (failedProbability.has(item.key) || activated.has(item.key)) continue;
+      if (excluded.has(item.key) || activated.has(item.key)) continue;
       try {
         const hit = evaluate(item, state);
         if (hit) {
@@ -316,7 +364,7 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
         if (!(error instanceof ScanLimitReached)) throw error;
         exhausted ??= { loop, key: item.key };
         for (const rest of items.slice(k)) {
-          if (!failedProbability.has(rest.key) && !activated.has(rest.key)) decide(rest, 'scan_limit_reached', loop);
+          if (!excluded.has(rest.key) && !activated.has(rest.key)) decide(rest, 'scan_limit_reached', loop);
         }
         break;
       }
@@ -333,20 +381,22 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
       found.length = kept;
     }
 
-    // 5. 排序（Sticky 优先，其余保持扫描顺序）→ 分组互斥 → 概率与预算。
-    const candidates = found.slice().sort((a, b) => Number(isSticky(b.item)) - Number(isSticky(a.item)) || a.item.index - b.item.index);
+    // 5. 排序（主书优先，同类 Sticky 优先，其余保持扫描顺序）→ 分组互斥 → 概率与预算。
+    const candidates = found.slice().sort((a, b) => Number(primary.has(b.item.bookId)) - Number(primary.has(a.item.bookId)) || Number(isSticky(b.item)) - Number(isSticky(a.item)) || a.item.index - b.item.index);
     const why = new Map(candidates.map((c) => [c.item.key, c]));
     const list = candidates.map((c) => c.item);
     filterGroups(list, state);
 
     const allTokens = incremental ? tokensOf(allCounts) : estimate(allActivatedText);
+    const mainTokens = incremental ? tokensOf(mainCounts) : estimate(mainActivatedText);
     let pending = '';
     const pendingCounts: CharCounts = { ascii: 0, other: 0 };
     let ignoresLeft = list.filter((i) => i.entry.ignoreBudget).length;
     for (let k = 0; k < list.length; k++) {
       const item = list[k], e = item.entry;
       if (e.ignoreBudget) ignoresLeft--;
-      if (overflowed && !e.ignoreBudget) {
+      const main = primary.has(item.bookId);
+      if ((main ? mainOverflowed : overflowed) && !e.ignoreBudget) {
         decide(item, 'budget_exceeded', loop);
         if (ignoresLeft > 0) continue;
         for (const rest of list.slice(k + 1)) decide(rest, 'budget_exceeded', loop);
@@ -354,7 +404,7 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
       }
       if (e.useProbability && e.probability !== 100 && !isSticky(item)) {
         const roll = rng() * 100;
-        if (!(roll <= e.probability)) { failedProbability.add(item.key); decide(item, 'probability_failed', loop, `掷出 ${roll.toFixed(2)}，需要 ≤ ${e.probability}`); continue; }
+        if (!(roll <= e.probability)) { excluded.add(item.key); decide(item, 'probability_failed', loop, `掷出 ${roll.toFixed(2)}，需要 ≤ ${e.probability}`); continue; }
       }
       item.content = substitute(item.content);
       // 软预算按“已激活文本 + 本轮累积文本”整体估算（参照版本语义）。默认估算器可加性计数，
@@ -365,17 +415,43 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
         pendingCounts.ascii += contentCounts.ascii + 1; // 末尾换行
         pendingCounts.other += contentCounts.other;
       } else pending += `${item.content}\n`;
-      if (!e.ignoreBudget && allTokens + (incremental ? tokensOf(pendingCounts) : estimate(pending)) >= budget) {
+      // Optional entries are JSON strings inside a quoted user data block.
+      // Count escape expansion too, so a long run of '<' cannot evict the base request.
+      const cost = incremental && /[<>&"\\\n\r\t\f\b]/.test(item.content)
+        ? conservativeTokens(JSON.stringify(JSON.stringify(item.content).replace(/[<>&]/g, '\\u0000')))
+        : contentCounts ? tokensOf(contentCounts) : estimate(item.content);
+      const tokens = cost + 1;
+      // Main candidates precede all ordinary candidates in this round, so pending
+      // still contains only main text when checking a main hit.
+      const committed = main ? mainUsed : used;
+      if (!e.ignoreBudget && ((main ? mainTokens : allTokens) + (incremental ? tokensOf(pendingCounts) : estimate(pending)) >= budget
+        || committed + tokens > budget)) {
         overflowed = true;
-        decide(item, 'budget_exceeded', loop, `预算 ${budget}`);
+        if (main) mainOverflowed = true;
+        excluded.add(item.key);
+        decide(item, hard < soft && committed + tokens > hard ? 'hard_budget_exceeded' : 'budget_exceeded', loop, `预算 ${budget}`);
         continue;
       }
-      const tokens = (contentCounts ? tokensOf(contentCounts) : estimate(item.content)) + 1;
-      if (used + tokens > hard) {
-        if (!e.ignoreBudget) overflowed = true;
-        decide(item, 'hard_budget_exceeded', loop, `上限 ${hard}，已用 ${used}，本条约 ${tokens}`);
+      if (committed + tokens > hard) {
+        decide(item, 'hard_budget_exceeded', loop, `上限 ${hard}，已用 ${committed}，本条约 ${tokens}`);
         continue;
       }
+      if (main) {
+        const limit = e.ignoreBudget ? hard : budget;
+        while (used + tokens > limit) {
+          const last = ordinary.pop()!;
+          const dropped = activated.get(last.key)!;
+          used -= dropped.tokens;
+          activated.delete(last.key);
+          excluded.add(last.key);
+          const group = recurse.get(dropped.loop);
+          if (group?.delete(last.key) && !group.size) recurse.delete(dropped.loop);
+          overflowed = true;
+          decide(last, limit === hard ? 'hard_budget_exceeded' : 'budget_exceeded', loop, '为递归命中的主书条目让出预算');
+        }
+        mainUsed += tokens;
+        mainRemaining--;
+      } else if (primary.size) ordinary.push(item);
       used += tokens;
       const reason = why.get(item.key)!;
       activated.set(item.key, { item, content: item.content, tokens, loop, reason: reason.reason, ...(reason.detail !== undefined ? { detail: reason.detail } : {}) });
@@ -386,9 +462,10 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
     // 有意与参照版本不同：只有本轮真正激活、且未设置阻止递归的条目提供递归文本。
     // 参照版本会把被预算拒绝的条目也放进递归缓冲；王朝有硬上限，被拒绝的条目不得间接激活其他条目。
     const forRecursion = list.filter((i) => activated.get(i.key)?.loop === loop && !i.entry.preventRecursion);
-    if (settings.recursive && !overflowed && forRecursion.length) next = Scan.Recursion;
-    if (settings.recursive && !overflowed && state === Scan.MinActivations && recurse.length) next = Scan.Recursion;
-    if (next === Scan.None && !overflowed && settings.minActivations > 0 && activated.size < settings.minActivations) {
+    const canContinue = !overflowed || (mainRemaining > 0 && !mainOverflowed);
+    if (settings.recursive && canContinue && forRecursion.length) next = Scan.Recursion;
+    if (settings.recursive && canContinue && state === Scan.MinActivations && recurse.size) next = Scan.Recursion;
+    if (next === Scan.None && canContinue && settings.minActivations > 0 && activated.size < settings.minActivations) {
       const depth = settings.scanDepth + skew;
       const overMax = settings.minActivationsDepthMax > 0 && depth > settings.minActivationsDepthMax || depth > input.messages.length;
       if (!overMax) { next = Scan.MinActivations; skew++; }
@@ -399,52 +476,29 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
     if (state !== Scan.None) {
       const text = forRecursion.map((i) => i.content).join('\n');
       if (text) {
-        recurse.push(text);
+        recurse.set(loop, new Map(forRecursion.map(i => [i.key, i.content])));
+        if (mainRemaining > 0) {
+          const mainText = forRecursion.filter(i => primary.has(i.bookId)).map(i => i.content).join('\n');
+          if (mainText && incremental) {
+            const counts = countChars(mainText);
+            mainCounts.ascii += counts.ascii + 1;
+            mainCounts.other += counts.other;
+          } else if (mainText) mainActivatedText = `${mainText}\n${mainActivatedText}`;
+        }
         if (incremental) { const counts = countChars(text); allCounts.ascii += counts.ascii + 1; allCounts.other += counts.other; }
         else allActivatedText = `${text}\n${allActivatedText}`;
       }
     }
   }
 
-  // 7. 插入计划：按 order 从高到低处理，各位置内越靠后越接近生成点（与参照版本一致）。
-  const plan = emptyPlan();
-  const placed = new Set<string>();
-  const depthGroups = new Map<string, InjectionPlan['atDepth'][number]>();
-  const ordered = [...activated.values()].map((a, i) => ({ a, i })).sort((x, y) => y.a.item.entry.order - x.a.item.entry.order || x.i - y.i).map(({ a }) => a);
-  for (const { item, content } of ordered) {
-    if (!content) continue;
-    const e = item.entry;
-    // 各位置内越晚处理越靠前：先按处理顺序追加，最后统一反转（逐条前插是平方级）。
-    switch (e.position) {
-      case ENTRY_POSITIONS.before: plan.before.push(content); break;
-      case ENTRY_POSITIONS.after: plan.after.push(content); break;
-      case ENTRY_POSITIONS.authorNoteTop: plan.authorNoteTop.push(content); break;
-      case ENTRY_POSITIONS.authorNoteBottom: plan.authorNoteBottom.push(content); break;
-      case ENTRY_POSITIONS.exampleTop: plan.exampleMessages.push({ position: 'before', content }); break;
-      case ENTRY_POSITIONS.exampleBottom: plan.exampleMessages.push({ position: 'after', content }); break;
-      case ENTRY_POSITIONS.atDepth: {
-        const slot = `${e.depth}|${e.role}`;
-        let group = depthGroups.get(slot);
-        if (!group) { group = { depth: e.depth, role: e.role, contents: [] }; depthGroups.set(slot, group); plan.atDepth.push(group); }
-        group.contents.push(content);
-        break;
-      }
-      case ENTRY_POSITIONS.outlet:
-        if (!e.outletName) continue;
-        appendOwn(plan.outlets, e.outletName, content);
-        break;
-      default: continue;
-    }
-    placed.add(item.key);
-  }
-  for (const list of [plan.before, plan.after, plan.authorNoteTop, plan.authorNoteBottom, plan.exampleMessages]) list.reverse();
-  for (const group of plan.atDepth) group.contents.reverse();
-
   const activatedList: ActivatedEntry[] = [...activated.values()].map(({ item, content, tokens, loop: at, reason, detail }) => ({
     key: item.key, bookId: item.bookId, versionId: item.versionId, entryId: item.entry.entryId, comment: item.entry.comment,
     content, order: item.entry.order, position: item.entry.position, depth: item.entry.depth, role: item.entry.role,
-    outletName: item.entry.outletName, tokens, loop: at, reason, ...(detail !== undefined ? { detail } : {}), placed: placed.has(item.key),
+    outletName: item.entry.outletName, tokens, loop: at, reason, ...(detail !== undefined ? { detail } : {}), placed: false,
+    ...(item.entry.ignoreBudget ? { ignoreBudget: true } : {}),
   }));
+  const { plan, placed } = planForEntries(activatedList);
+  for (const entry of activatedList) entry.placed = placed.has(entry.key);
   const nextTimedState = recordActivations(timed.working, [...activated.keys()].flatMap((key) => timedEntries.get(key) ?? []), input.messageCount);
 
   return {
@@ -453,7 +507,7 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
     decisions: items.map((item) => decisions.get(item.key)!),
     budget: { soft, hard, limit: budget, used, overflowed },
     work: { limit: meter.limit, used: meter.used, ...(exhausted ? { exhausted } : {}) },
-    loops: loop,
+    loops: loop, scannedMessages,
     unsupportedKeys: [...matcher.unsupported].map(([key, reason]) => ({ key, reason })),
     nextTimedState,
   };

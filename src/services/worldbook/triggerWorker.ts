@@ -6,7 +6,7 @@ export interface TriggerJob { id: number; kind: 'trigger'; request: unknown }
 export interface TriggerJobReply { id: number; reply: TriggerReply }
 
 const reader = new LibraryReader();
-const executor = new TriggerExecutor((ref) => reader.read(ref.bookId, ref.versionId));
+const executor = new TriggerExecutor((ref) => reader.read(ref.bookId, ref.versionId, ref.keywordsOnly ? ref.contentHash : undefined));
 
 self.onmessage = async ({ data }: MessageEvent<TriggerJob>) => {
   let reply: TriggerReply;

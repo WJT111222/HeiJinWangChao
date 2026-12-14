@@ -3,6 +3,8 @@ import { stageFixtureReply } from './fixtures/variableReply';
 import { afterEach, expect, it, vi } from 'vitest';
 import { resolveCatalogRefs } from '../services/validation/catalogCompaction';
 import { IDBFactory } from 'fake-indexeddb';
+import { withWorldbookLibrary } from '../services/worldbook/mainWorldview';
+import { defaultWorldbookPreferences } from '../domain/worldbook/preferences';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { TurnCoordinator } from '../workflows/turnCoordinator';
 import { MemoryMaintenance } from '../workflows/memoryMaintenance';
@@ -27,7 +29,7 @@ import { expectWorldWithNpcProjection, sentContext } from './fixtures/contextAss
 import { submission } from './fixtures/turn';
 
 const closed: (() => void)[] = [];
-afterEach(() => { closed.splice(0).forEach(close => close()); stageResponses.clear(); });
+afterEach(() => { vi.unstubAllGlobals(); closed.splice(0).forEach(close => close()); stageResponses.clear(); });
 async function rawStore(factory: IDBFactory, name: string, table: string, operation: (s: IDBObjectStore) => IDBRequest) {
   return new Promise<unknown>((resolve, reject) => {
     const open = factory.open(name); open.onerror = () => reject(open.error);
@@ -59,6 +61,9 @@ const emptyWorld = () => ({ worldCommands: [] as unknown[], taskCommands: [] as 
 
 it('百回合世界继续四轮：建档/改名/升级/离场任务结案/重逢记忆，真实Runtime→候选→Commit→重载→撤回', async () => {
   const a = await setup(npcAcceptanceState(), 'npc-final-life'), calls: string[] = [];
+  // 完整长档输入与输出预留合计超过默认 128k。像玩家一样配置大窗口，不裁剪任何测试资料。
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  expect(await withWorldbookLibrary(lib => lib.savePreferences({ ...defaultWorldbookPreferences, contextTokens: 256_000 }))).toEqual({ ok: true });
   let round = 0;
   const stories = ['【旁白】林遥介绍自己参与长期社区合作，一名无名路人递来资料后离开。',
     '【旁白】林遥改用林知遥这个名字，接任项目协调，确认合作后离开现场去核对清单。',

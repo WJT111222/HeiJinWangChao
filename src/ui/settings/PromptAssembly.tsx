@@ -1,3 +1,4 @@
+import { InjectionDetails } from './WorldbookControls';
 import { isStableContextMessage } from '../../prompts/contextMessage';
 import { useState } from 'react';
 import type { GameState } from '../../domain/state';
@@ -10,6 +11,7 @@ import type { StagePreview } from '../../prompts/preview';
 
 type Preview = Extract<StagePreview, { ok: true }>;
 type ReadablePreview = {
+  injection?:Preview['injection'];
   prompt: Pick<Preview['prompt'], 'messages' | 'messageSources'> & {
     modules: Pick<Preview['prompt']['modules'][number], 'id' | 'customized'>[];
   };
@@ -26,6 +28,7 @@ export function PromptAssembly({ result, onEdit, onLongTerm, onCopy }: AssemblyA
   const { messages, messageSources, modules } = result.prompt;
   const fullText = () => messages.map((message, index) => '[' + (index + 1) + ' · ' + message.role + ']\n' + message.content).join('\n\n');
   return <>
+    {result.injection && <InjectionDetails report={result.injection} offline/>}
     <div className="pm-assembly-tools">
       <div role="group" aria-label="组装阅读方式">
         <button type="button" aria-pressed={!full} onClick={() => setFull(false)}>分块视图</button>

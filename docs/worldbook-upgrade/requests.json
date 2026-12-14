@@ -1,0 +1,242 @@
+[
+  {
+    "label": "story",
+    "bytes": 93236,
+    "markers": [
+      "WB_BASE_830",
+      "WB_HIT_471",
+      "WB_MAIN_KEY_219"
+    ],
+    "contextTokens": 128000,
+    "input": 43793,
+    "output": 32768,
+    "overhead": 3026,
+    "remaining": 48413,
+    "hard": 16384,
+    "limit": 16384,
+    "used": 11,
+    "optionalTokens": 134,
+    "included": 2,
+    "wireTokens": 43949
+  },
+  {
+    "label": "entities",
+    "bytes": 92334,
+    "markers": [
+      "WB_BASE_830",
+      "WB_HIT_471",
+      "WB_MAIN_KEY_219"
+    ],
+    "contextTokens": 128000,
+    "input": 38648,
+    "output": 32768,
+    "overhead": 2589,
+    "remaining": 53995,
+    "hard": 16384,
+    "limit": 16384,
+    "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
+    "wireTokens": 38803
+  },
+  {
+    "label": "variables",
+    "bytes": 120118,
+    "markers": [
+      "WB_BASE_830",
+      "WB_HIT_471",
+      "WB_MAIN_KEY_219"
+    ],
+    "contextTokens": 128000,
+    "input": 49807,
+    "output": 32768,
+    "overhead": 3195,
+    "remaining": 42230,
+    "hard": 16384,
+    "limit": 16384,
+    "used": 11,
+    "optionalTokens": 134,
+    "included": 2,
+    "wireTokens": 49963
+  },
+  {
+    "label": "world",
+    "bytes": 126974,
+    "markers": [
+      "WB_BASE_830",
+      "WB_HIT_471",
+      "WB_MAIN_KEY_219"
+    ],
+    "contextTokens": 128000,
+    "input": 53357,
+    "output": 32768,
+    "overhead": 3348,
+    "remaining": 38527,
+    "hard": 16384,
+    "limit": 16384,
+    "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
+    "wireTokens": 53512
+  },
+  {
+    "label": "city",
+    "bytes": 39367,
+    "markers": [
+      "WB_HIT_471",
+      "WB_MAIN_KEY_219",
+      "WB_BASE_830"
+    ],
+    "contextTokens": 128000,
+    "input": 19331,
+    "output": 2048,
+    "overhead": 1503,
+    "remaining": 105118,
+    "hard": 16384,
+    "limit": 16384,
+    "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
+    "wireTokens": 19486
+  },
+  {
+    "label": "appearance",
+    "bytes": 38868,
+    "markers": [
+      "WB_HIT_471",
+      "WB_MAIN_KEY_219",
+      "WB_BASE_830"
+    ],
+    "contextTokens": 128000,
+    "input": 19086,
+    "output": 2048,
+    "overhead": 1491,
+    "remaining": 105375,
+    "hard": 16384,
+    "limit": 16384,
+    "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
+    "wireTokens": 19240
+  },
+  {
+    "label": "personality",
+    "bytes": 38902,
+    "markers": [
+      "WB_HIT_471",
+      "WB_MAIN_KEY_219",
+      "WB_BASE_830"
+    ],
+    "contextTokens": 128000,
+    "input": 19102,
+    "output": 2048,
+    "overhead": 1492,
+    "remaining": 105358,
+    "hard": 16384,
+    "limit": 16384,
+    "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
+    "wireTokens": 19257
+  },
+  {
+    "label": "profession",
+    "bytes": 39793,
+    "markers": [
+      "WB_HIT_471",
+      "WB_MAIN_KEY_219",
+      "WB_BASE_830"
+    ],
+    "contextTokens": 128000,
+    "input": 19506,
+    "output": 4096,
+    "overhead": 1512,
+    "remaining": 102886,
+    "hard": 16384,
+    "limit": 16384,
+    "used": 11,
+    "optionalTokens": 134,
+    "included": 2,
+    "wireTokens": 19661
+  },
+  {
+    "label": "background",
+    "bytes": 39059,
+    "markers": [
+      "WB_HIT_471",
+      "WB_MAIN_KEY_219",
+      "WB_BASE_830"
+    ],
+    "contextTokens": 128000,
+    "input": 19174,
+    "output": 4096,
+    "overhead": 1495,
+    "remaining": 103235,
+    "hard": 16384,
+    "limit": 16384,
+    "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
+    "wireTokens": 19329
+  },
+  {
+    "label": "companion",
+    "bytes": 39530,
+    "markers": [
+      "WB_HIT_471",
+      "WB_MAIN_KEY_219",
+      "WB_BASE_830"
+    ],
+    "contextTokens": 128000,
+    "input": 19359,
+    "output": 4096,
+    "overhead": 1504,
+    "remaining": 103041,
+    "hard": 16384,
+    "limit": 16384,
+    "used": 11,
+    "optionalTokens": 134,
+    "included": 2,
+    "wireTokens": 19514
+  },
+  {
+    "label": "system",
+    "bytes": 40017,
+    "markers": [
+      "WB_HIT_471",
+      "WB_MAIN_KEY_219",
+      "WB_BASE_830"
+    ],
+    "contextTokens": 128000,
+    "input": 19482,
+    "output": 4096,
+    "overhead": 1511,
+    "remaining": 102911,
+    "hard": 16384,
+    "limit": 16384,
+    "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
+    "wireTokens": 19636
+  },
+  {
+    "label": "worldview",
+    "bytes": 39926,
+    "markers": [
+      "WB_HIT_471",
+      "WB_MAIN_KEY_219",
+      "WB_BASE_830"
+    ],
+    "contextTokens": 128000,
+    "input": 19566,
+    "output": 32768,
+    "overhead": 1515,
+    "remaining": 74151,
+    "hard": 16384,
+    "limit": 16384,
+    "used": 11,
+    "optionalTokens": 133,
+    "included": 2,
+    "wireTokens": 19721
+  }
+]

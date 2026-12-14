@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { importWorldbookValue } from '../domain/worldbook/importWorldbook';
 import { contentHash } from '../domain/worldbook/canonical';
 import type { WorldbookRelease } from '../domain/worldbook/schema';
+import { request } from '../services/storage/idb';
+import { loadMainWorldview } from '../services/worldbook/mainWorldview';
 import { SaveRepository, saveDatabaseVersion } from '../services/storage/saveRepository';
-import { LIBRARY_LIMITS, WORLDBOOK_LIBRARY_VERSION, WorldbookLibrary, type LibraryFailure, type LibraryLimits } from '../services/storage/worldbookLibrary';
+import { LIBRARY_LIMITS, WORLDBOOK_LIBRARY_DB, WORLDBOOK_LIBRARY_VERSION, WorldbookLibrary, type LibraryFailure, type LibraryLimits } from '../services/storage/worldbookLibrary';
 import { sillyTavernDictBook } from './fixtures/worldbooks';
 import { worldState } from './fixtures/world';
 
@@ -145,6 +147,55 @@ describe('阶段 C1：本地书库（独立附属数据库）', () => {
     expect(failed(await WorldbookLibrary.open({ factory: throwing })).code).toBe('unavailable');
     const silent = { open() { return {} as IDBOpenDBRequest; } } as unknown as IDBFactory;
     expect(failed(await WorldbookLibrary.open({ factory: silent, timeoutMs: 30 })).code).toBe('unavailable');
+  });
+
+  it('并发打开遇到旧页阻塞时均提示关闭旧页，释放后可重试，迟到连接不阻止后续升级', async () => {
+    const factory = new IDBFactory(),
+      name = uniqueName('blocked');
+    const previous = await request(factory.open(name, 4));
+    const attempts = await Promise.all([
+      WorldbookLibrary.open({ factory, name }),
+      WorldbookLibrary.open({ factory, name }),
+    ]);
+    const retry = await WorldbookLibrary.open({ factory, name, timeoutMs: 50 });
+    previous.close();
+    expect(retry).toMatchObject({ ok: false, code: 'blocked' });
+    for (const attempt of attempts)
+      expect(attempt).toMatchObject({ ok: false, code: 'blocked', message: expect.stringContaining('关闭旧标签页') });
+    const current = await open(name, factory);
+    expect(await current.shelf()).toMatchObject({ ok: true });
+    const future = await request(factory.open(name, WORLDBOOK_LIBRARY_VERSION + 1));
+    future.close();
+    expect(await current.setOfficial()).toMatchObject({ ok: false, code: 'outdated' });
+    expect(await current.createBook('不应创建')).toMatchObject({ ok: false, code: 'outdated' });
+    current.close();
+  });
+
+  it('新版书库拒绝旧客户端重新打开，版本过旧与权限错误使用不同提示', async () => {
+    const factory = new IDBFactory();
+    const future = await request(factory.open(WORLDBOOK_LIBRARY_DB, WORLDBOOK_LIBRARY_VERSION + 1));
+    future.close();
+    vi.stubGlobal('indexedDB', factory);
+    try {
+      expect(await WorldbookLibrary.open()).toMatchObject({
+        ok: false,
+        code: 'outdated',
+        message: expect.stringContaining('当前页面版本过旧'),
+      });
+      await expect(loadMainWorldview()).rejects.toMatchObject({
+        code: 'storage',
+        details: { fieldPath: 'worldbook.outdated' },
+        message: expect.stringContaining('生成结束后'),
+      });
+      const throwing = {
+        open() {
+          throw new DOMException('newer database', 'VersionError');
+        },
+      } as unknown as IDBFactory;
+      expect(failed(await WorldbookLibrary.open({ factory: throwing })).code).toBe('outdated');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('存储空间不足：返回 quota，事务回滚，书目与版本都没有写入', async () => {

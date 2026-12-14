@@ -4,7 +4,8 @@ import { projectTurn } from '../domain/turnProjection';
 import { usesSpreset } from '../presets/spreset/definition';
 import { captureAssistantSelection } from '../presets/library';
 import { promptReady, tavernGeneration, type GenerationType } from '../presets/tavern/events';
-import { prepareStoryWorldbook, storyTriggerInput } from '../services/worldbook/storyWorldbook';
+import { prepareWorldbookRequest, type InjectionReport } from '../services/worldbook/injection';
+import { storyTriggerInput } from '../services/worldbook/storyWorldbook';
 import { insertPlayerWorldbook } from './playerWorldbook';
 import { loadMainWorldview } from '../services/worldbook/mainWorldview';
 import { composePrompt } from './composer';
@@ -22,6 +23,7 @@ export function previewRoute(config: AiConfig, stage: AiStage) {
     const { channel, model } = resolveModelRoute(config, stage);
     return {
       configured: true,
+      output: channel.parameters.maxOutputTokens,
       channelName: channel.name,
       channelId: channel.id,
       protocol: channel.protocol,
@@ -48,6 +50,7 @@ export type StagePreview =
       route: ReturnType<typeof previewRoute>;
       statistics: ReturnType<typeof contextStatistics>;
       contentRedacted?: boolean;
+      injection?: InjectionReport;
     }
   | { ok: false; reason: string };
 export function previewRequirement(
@@ -67,12 +70,18 @@ export function previewRequirement(
     return '该阶段在草稿执行尝试中已关闭，需要显式补算后才能组装。';
   return undefined;
 }
-export async function previewStoryMessages(input: ComposeInput, prompt: Awaited<ReturnType<typeof composePrompt>>, type: GenerationType, scripted: boolean) {
+async function previewInjection(input: ComposeInput, prompt: Awaited<ReturnType<typeof composePrompt>>, type: GenerationType, scripted: boolean, output?: number) {
   const { foundation, presetHistory, messages } = prompt;
   const base = messages.filter(message => message !== foundation);
-  const worldbook = await prepareStoryWorldbook(storyTriggerInput(input, type));
   const ready = scripted ? await tavernGeneration(type, undefined, true, 0, () => promptReady(base, true)) : base;
-  return [...insertPlayerWorldbook(ready, { foundation, history: presetHistory, plan: worldbook.status === 'ok' ? worldbook.plan : undefined })];
+  const {playerWorldbook,report} = await prepareWorldbookRequest({
+    channel:input.stage, view:input.worldview!, scan:storyTriggerInput(input,type), messages:ready,
+    foundation, history:presetHistory, output, preview:true,
+  });
+  return {messages:[...insertPlayerWorldbook(ready,playerWorldbook)], injection:report};
+}
+export async function previewStoryMessages(input: ComposeInput, prompt: Awaited<ReturnType<typeof composePrompt>>, type: GenerationType, scripted: boolean) {
+  return (await previewInjection(input,prompt,type,scripted)).messages;
 }
 
 export async function buildStagePreviews(input: Omit<ComposeInput, 'stage'>, config: AiConfig,
@@ -93,9 +102,9 @@ export async function buildStagePreviews(input: Omit<ComposeInput, 'stage'>, con
           (stage !== 'story' && readOriginal ? await (original ??= readOriginal()) : await loadMainWorldview()), cotAllowed: route.cotAllowed };
         const preset = stage === 'story' ? captureAssistantSelection() : null;
         const prompt = await composePrompt(captured, preset);
-        if (stage === 'story') {
-          const type = draft?.story || draft?.storyPartial || draft?.failures.some(f => f.stage === 'story') ? 'regenerate' : 'normal';
-          const messages = await previewStoryMessages(captured, prompt, type, !!preset && !usesSpreset(preset));
+        const type = draft?.story || draft?.storyPartial || draft?.failures.some(f => f.stage === 'story') ? 'regenerate' : 'normal';
+        const {messages,injection} = await previewInjection(captured,prompt,type,!!preset && !usesSpreset(preset),route.output);
+        {
           // Hooks may clone or change messages. Label exact matches only; preserve the final order.
           const sources = new Map<string, string[]>();
           const references = new Map(prompt.messages.map((message, index) => [message, prompt.messageSources[index]]));
@@ -115,7 +124,7 @@ export async function buildStagePreviews(input: Omit<ComposeInput, 'stage'>, con
           prompt.messages = ordered.map(({ message }) => message);
           prompt.messageSources = ordered.map(({ sources }) => sources);
         }
-        return [stage, { ok: true, prompt, route, statistics: contextStatistics(prompt.messages) }];
+        return [stage, { ok: true, prompt, route, injection, statistics: contextStatistics(prompt.messages) }];
       } catch (error) {
         return [stage, { ok: false, reason: safeAiError(error).message }];
       }

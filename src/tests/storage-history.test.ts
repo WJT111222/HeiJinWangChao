@@ -3,14 +3,15 @@ import { expect, it, vi } from 'vitest';
 import { savedConfig } from '../services/images/config';
 import { request } from '../services/storage/idb';
 import { SaveRepository, saveDatabaseVersion } from '../services/storage/saveRepository';
-import { WorldbookLibrary } from '../services/storage/worldbookLibrary';
+import { LibraryReader } from '../services/worldbook/libraryReader';
+import { WORLDBOOK_LIBRARY_VERSION, WorldbookLibrary } from '../services/storage/worldbookLibrary';
 import { installHistoricalDatabase, storageHistory } from './fixtures/storageHistory';
 
 it('covers every recorded historical structure version in the captured database history', () => {
   expect([...new Set(storageHistory.filter(item => item.kind === 'saves').map(item => item.version))])
     .toEqual(Array.from({ length: saveDatabaseVersion - 1 }, (_, i) => i + 1));
   expect(storageHistory.filter(item => item.kind === 'worldbook').map(item => item.version))
-    .toEqual(Array.from({ length: 4 }, (_, i) => i + 1));
+    .toEqual(Array.from({ length: WORLDBOOK_LIBRARY_VERSION - 1 }, (_, i) => i + 1));
 });
 
 it.each(storageHistory.filter(item => item.kind === 'saves'))('upgrades save storage $label and retains historical data', async fixture => {
@@ -55,12 +56,34 @@ it.each(storageHistory.filter(item => item.kind === 'saves'))('upgrades save sto
 it.each(storageHistory.filter(item => item.kind === 'worldbook'))('upgrades worldbook storage $label and keeps its installed release', async fixture => {
   const factory = new IDBFactory();
   await installHistoricalDatabase(fixture, factory);
+  const reader = new LibraryReader({ name: fixture.name, factory });
+  const [bookId, versionId] = fixture.stores.find((store) => store.name === 'releases')!.rows[0].key as string[];
+  const previous = await reader.read(bookId, versionId);
+  expect(previous).toMatchObject({ ok: true, release: { bookId, versionId } });
   const opened = await WorldbookLibrary.open({ name: fixture.name, factory });
   expect(opened.ok).toBe(true);
   if (!opened.ok) return;
   try {
+    expect(await reader.read(bookId, versionId)).toEqual(previous);
+    reader.close();
     expect(await opened.library.listBooks()).toMatchObject({ ok: true, books: [{ title: '历史书库' }] });
-  } finally { opened.library.close(); }
+    const db = await request(factory.open(fixture.name));
+    try {
+      expect(db.version).toBe(5);
+      const tx = db.transaction(fixture.stores.map((store) => store.name));
+      await Promise.all(
+        fixture.stores.flatMap((store) =>
+          store.rows.map(async (row) => {
+            expect(await request(tx.objectStore(store.name).get(row.key))).toEqual(row.value);
+          })
+        )
+      );
+    } finally {
+      db.close();
+    }
+  } finally {
+    opened.library.close();
+  }
 });
 
 it('reads preferences written by the original image preferences writer', async () => {

@@ -208,14 +208,14 @@ describe('城市介绍 AI 补全', () => {
     return { config, vault, transport };
   }
   const input = { kind: 'city' as const, person: { name: '林舟', age: '30', gender: '男性' }, cityName: '苏州', cityRegion: '江苏', cityIntro: '' };
-  it('一次请求，使用城市补全提示词，只发送城市资料，不带人物信息', async () => {
+  it('一次请求，使用城市补全提示词，发送城市与基础世界观资料，不带人物信息', async () => {
     const { config, vault, transport } = setup('江南水乡与工业园区并存的城市。');
     const result = await completeCreation(input, config, vault, { signal: new AbortController().signal }, new AiClient(transport));
     expect(result).toEqual({ kind: 'city', text: '江南水乡与工业园区并存的城市。' });
     expect(transport).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String(transport.mock.calls[0][1]?.body));
     expect(body.messages[0].content).toBe(await readPromptResource('creation.city'));
-    expect(JSON.parse(body.messages[1].content)).toEqual({ cityName: '苏州', cityRegion: '江苏', cityIntro: '' });
+    expect(JSON.parse(body.messages[1].content)).toEqual({ foundation:{official:[expect.any(String),expect.any(String)],books:[]}, cityName: '苏州', cityRegion: '江苏', cityIntro: '' });
     expect(promptManifest.modules.find(module => module.id === 'creation.city')).toMatchObject({ activation: 'creation-action', category: 'creation' });
   });
   it('没有城市名不发请求；带围栏的城市介绍正常回填', async () => {

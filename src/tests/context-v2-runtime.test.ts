@@ -2,6 +2,8 @@ import {stagedFixture,persistSceneFixture} from './fixtures/stageScope';
 import {createTurnDraft} from '../domain/drafts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
+import { withWorldbookLibrary } from '../services/worldbook/mainWorldview';
+import { defaultWorldbookPreferences } from '../domain/worldbook/preferences';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { TurnCoordinator } from '../workflows/turnCoordinator';
 import { WorldStage } from '../workflows/worldStage';
@@ -20,8 +22,11 @@ import { saveFixtureStory, submission } from './fixtures/turn';
 import { worldResult } from './fixtures/world';
 
 const resources: { dispose: () => void }[] = [];
-afterEach(() => { resources.splice(0).forEach(resource => resource.dispose()); stageResponses.clear(); });
+afterEach(() => { vi.unstubAllGlobals(); resources.splice(0).forEach(resource => resource.dispose()); stageResponses.clear(); });
 async function setup(withEntities=false) {
+  // 完整长档输入与输出预留合计超过默认 128k。像玩家一样配置大窗口，不裁剪任何测试资料。
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  expect(await withWorldbookLibrary(lib => lib.savePreferences({ ...defaultWorldbookPreferences, contextTokens: 256_000 }))).toEqual({ ok: true });
   const a = contextV2Fixture(), factory = new IDBFactory();
   const repo = await SaveRepository.open('context-v2-runtime', factory); resources.push({ dispose: () => repo.close() });
   // 模拟重载已有V6存档；create只允许全新空历史，不能冒充已提交八轮的新游戏。

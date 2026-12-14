@@ -9,6 +9,7 @@ import { tavernWire } from '../tavern/wire';
 import { readLiteraryResponse } from './readLiteraryResponse';
 import type { Sampling } from '../package';
 import { originalRequestWire } from '../meowssiah219/wire';
+import { originalWorldbook } from '../meowssiah219/worldbook';
 import { insertPlayerWorldbook } from '../../prompts/playerWorldbook';
 import { oracleRequestCache, type OracleRequestScope } from '../meowssiah219/cache';
 
@@ -21,6 +22,7 @@ export class LiterarySession {
   private closed = false;
   private requiredFields?: readonly string[];
   private originalRequest?: Record<string, unknown>;
+  private encodeOriginal: typeof originalRequestWire = originalRequestWire;
   private originalCache?: Record<string, unknown>;
   private originalSnapshot?: RequestSnapshot;
   private rejectPending?: (error: AiError) => void;
@@ -92,7 +94,8 @@ export class LiterarySession {
     worldbook?: PlayerWorldbook,
   ) {
     const original = this.profile.useOriginalRequest === true;
-    const sourceMessages = original ? insertPlayerWorldbook(messages, worldbook) : messages;
+    const slots = original && worldbook?.fit ? originalWorldbook(messages, worldbook) : undefined;
+    const sourceMessages = slots?.source ?? (original ? insertPlayerWorldbook(messages, worldbook) : messages);
     const input = {
       ...this.sampling,
       messages: sourceMessages,
@@ -112,7 +115,11 @@ export class LiterarySession {
       this.originalRequest = record(result.request);
       this.originalSnapshot = snapshot;
       this.originalCache = record(result.cache);
-      const wire = originalRequestWire(snapshot, this.originalRequest, stream, this.sampling);
+      if (slots) {
+        this.encodeOriginal = slots.wire;
+        if (JSON.stringify(this.originalCache).includes(slots.id)) this.originalCache = undefined;
+      }
+      const wire = this.encodeOriginal(snapshot, this.originalRequest, stream, this.sampling);
       this.requiredFields = wire.requiredToolFields.get(this.profile.tool);
       return wire;
     }
@@ -196,7 +203,7 @@ export class LiterarySession {
     messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, content: reply?.content ?? '' });
     request.messages = messages;
     this.originalRequest = request;
-    return originalRequestWire(this.originalSnapshot, request, request.stream === true, this.sampling);
+    return this.encodeOriginal(this.originalSnapshot, request, request.stream === true, this.sampling);
   }
   readonly dispose = () => {
     if (this.closed) return;

@@ -3,7 +3,6 @@ import { createProfileSave, newCreation, selectProfession } from '../ui/creation
 import { needsOpeningStoryReroll } from '../domain/openingTime';
 import { stageFixtureReply } from './fixtures/variableReply';
 import { WorldbookLibrary } from '../services/storage/worldbookLibrary';
-import { officialIds } from '../domain/worldbook/mainWorldbook';
 import { issue194 } from './fixtures/issue194';
 import { requestFixtureStage } from './fixtures/stageRequest';
 import { variableTextEnvelope } from './fixtures/variableReply';
@@ -151,8 +150,7 @@ describe('正式协调器 → 文本编译 → World JSON → 原子Commit → �
       const id = blank.release.bookId;
       const changed = await lib.reviseBook(id, {purpose:'main', add:[{entryId:'rule',constant:true,content:'月海潮历样本'}]}, {baseVersionId:blank.release.versionId});
       if (!changed.ok) throw Error('fixture version');
-      await lib.setEnabled(id,true);
-      await lib.setOfficial(officialIds[0],false);
+      expect(await lib.setSlot(0,id,true)).toEqual({ok:true});
       const t = transport(() => block(set('worldClock', mode === 'opening' ? openingEnd : '2026-10-18T08:10:00+08:00')));
       const runner = coordinator(a.repo,async (url,init) => {
         const response = await t.fetcher(url,init);

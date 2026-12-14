@@ -43,6 +43,8 @@ it('V3 启用的旧版本原样升级，主书编辑、缺失版本、损坏配�
     expect(await lib.worldview()).toEqual({official:defaultOfficial,books:[]});
     expect(await lib.getRelease(r.bookId,r.versionId,{verifyHash:true})).toEqual({ok:true,release:r});
     expect(await lib.enabledBooks()).toMatchObject({books:[{ref:{versionId:r.versionId,contentHash:r.contentHash}}]});
+    expect(await lib.reviseBook(r.bookId,{purpose:'main'}, {baseVersionId:r.versionId})).toMatchObject({ok:false,code:'slots_full'});
+    expect(await lib.setOfficial(officialIds[0],false)).toEqual({ok:true});
     const change = await lib.reviseBook(r.bookId,{purpose:'main',add:[{entryId:'lunar',constant:true,content:'原世界的潮历'}]}, {baseVersionId:r.versionId});
     if (!change.ok) throw Error('revise');
     const imported = await importWorldbookValue(JSON.parse(exportNativeText(change.release)));
