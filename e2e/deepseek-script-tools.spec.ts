@@ -71,7 +71,7 @@ for (const sample of [
     try {
       const response = await client.generate(snapshot, messages, { stream, oracleStory: true, oracleEdition: '2.1.9-3',
         onNativeReasoningDelta: (delta: string) => observed.push(delta) });
-      return { text: response.text, observed: observed.join(''), inspections: JSON.stringify(requestInspections.getSnapshot()) };
+      return { text: response.text, observed: observed.join(''), inspections: requestInspections.getSnapshot().map((row: { body: unknown }) => JSON.stringify(row.body)) };
     } catch (err) {
       const failure = err as { code?: string; status?: number };
       return { error: failure.code, http: failure.status };
@@ -79,8 +79,8 @@ for (const sample of [
   }, sample);
   expect(result, `已发送 ${sent.length} 次 POST`).toMatchObject({ text: story });
   expect(sent).toHaveLength(sample.contexts + 1);
-  expect(result.inspections).not.toContain('原生甲');
-  expect(result.inspections).not.toContain('原生乙');
+  expect(result.inspections).toHaveLength(sent.length);
+  expect(result.inspections?.join('')).not.toContain('reasoning_content');
   for (const [i, body] of sent.entries()) {
     expect(body.stream).toBe(sample.stream);
     expect(body.thinking).toEqual({ type: 'disabled' });

@@ -1,15 +1,32 @@
 import { defaultUrls } from './configuration';
 import type { ModelUse, Channel } from './configuration';
 
+export function officialDeepseekChat(url: string) {
+  const { origin, pathname } = new URL(url);
+  return origin === defaultUrls.deepseek && (pathname === '/chat/completions' || pathname === '/v1/chat/completions');
+}
+
 /** DeepSeek defaults to native thinking if neither mode nor effort is sent.
  * Variables has its own planning envelope and only executes final content.
  * https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/
  */
 export function deepseekVariablesThinking(url: string, model: string, stage: ModelUse | 'theater' | 'imagePrompt') {
   if (stage !== 'variables' || model !== 'deepseek-v4-pro') return;
-  const { origin, pathname } = new URL(url);
-  if (origin === defaultUrls.deepseek && (pathname === '/chat/completions' || pathname === '/v1/chat/completions'))
-    return { type: 'disabled' };
+  if (officialDeepseekChat(url)) return { type: 'disabled' };
+}
+
+// Only the active tool round needs reasoning replay. An older assistant turn
+// before the last user message does not justify changing the thinking mode.
+// https://api-docs.deepseek.com/guides/thinking_mode/
+export function deepseekToolThinking(model: string, messages: readonly Record<string, unknown>[], hasTools: boolean) {
+  if (!['deepseek-flash', 'deepseek-v4-flash', 'deepseek-v4-pro'].includes(model)) return;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (message.role === 'user') break;
+    if (message.role !== 'assistant' || typeof message.reasoning_content === 'string') continue;
+    if (hasTools || (Array.isArray(message.tool_calls) && message.tool_calls.length))
+      return { type: 'disabled' };
+  }
 }
 
 // 官方原生协议的已核实型号契约（不是玩家白名单）。未知型号不外推未来能力。

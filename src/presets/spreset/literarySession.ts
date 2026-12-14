@@ -138,7 +138,7 @@ export class LiterarySession {
     return wire;
   }
   async read(response: Response, snapshot: RequestSnapshot, observer: RequestOptions, secrets: readonly string[] = []) {
-    const { matchesDelivery, ...upstream } = await readLiteraryResponse(
+    const { matchesDelivery, contextReasoning, ...upstream } = await readLiteraryResponse(
       response,
       snapshot.channel.protocol,
       this.signal,
@@ -152,7 +152,7 @@ export class LiterarySession {
       secrets,
     );
     if (this.originalRequest && upstream.call?.name === 'context')
-      return { ...upstream, continuation: upstream.call };
+      return { ...upstream, continuation: { ...upstream.call, contextReasoning } };
     const content = upstream.call && (record(upstream.call.args)[this.profile.field] as string | undefined);
     // Only the original frames can attest to padding before this completed call.
     let text = upstream.text;
@@ -191,14 +191,14 @@ export class LiterarySession {
     }
     return { ...upstream, text: finished.output };
   }
-  continueContext(call: { id: string; name: string; args: unknown }) {
+  continueContext(call: { id: string; name: string; args: unknown; contextReasoning?: string }) {
     this.signal.throwIfAborted();
     if (!this.originalRequest || !this.originalSnapshot || call.name !== 'context')
       throw new AiError('unsupported');
     const request = structuredClone(this.originalRequest);
     const messages = array(request.messages);
     const reply = [...messages].reverse().map(record).find(message => message.role === 'tool' && message.name === 'context');
-    messages.push({ role: 'assistant', tool_calls: [{ id: call.id, type: 'function',
+    messages.push({ role: 'assistant', reasoning_content: call.contextReasoning, tool_calls: [{ id: call.id, type: 'function',
       function: { name: call.name, arguments: JSON.stringify(call.args) } }] });
     messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, content: reply?.content ?? '' });
     request.messages = messages;

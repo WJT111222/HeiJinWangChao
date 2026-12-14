@@ -2,12 +2,13 @@ import { expect, it } from 'vitest';
 import { defaultWorldbookPreferences } from '../domain/worldbook/preferences';
 import { oracle219Definition } from '../presets/meowssiah219/definition';
 import { originalWorldbook } from '../presets/meowssiah219/worldbook';
+import { originalRequestWire } from '../presets/meowssiah219/wire';
+import { readLiteraryResponse } from '../presets/spreset/readLiteraryResponse';
 import { composePrompt } from '../prompts/composer';
 import { capacity, fitSerialized } from '../services/worldbook/capacity';
 import { migrateSave } from '../services/storage/migrations';
 import { defaultSettings } from '../ui/settings/model';
 import { storageHistory } from './fixtures/storageHistory';
-import { originalRequestWire } from '../presets/meowssiah219/wire';
 import { tavernWire } from '../presets/tavern/wire';
 import { newChannel, type Protocol } from '../services/ai/configuration';
 import type { CredentialVault } from '../services/ai/credentials';
@@ -54,6 +55,16 @@ it.each(['deepseek', 'openai', 'gemini', 'anthropic'] as const)('%s 原生工具
   expect(body).not.toHaveProperty('thinking');
   if (protocol === 'deepseek') expect(body.messages[1]).toEqual({ ...call, content: null, reasoning_content: native });
   else expect(JSON.stringify(body)).not.toContain('回看门外');
+});
+
+it.each([undefined, '', native])('context 只原样保留实际返回的 reasoning_content（%j）', async value => {
+  const message = { ...call, reasoning_content: value, reasoning_text: '展示用别名' };
+  const response = Response.json({ choices: [{ message, finish_reason: 'tool_calls' }] });
+  const result = await readLiteraryResponse(response, 'deepseek', new AbortController().signal,
+    'soliumbra_reply', 'game_content', {}, ['think_nya'], undefined, ['game_content'], 'context');
+  expect(result.reasoning).toBe(value || '展示用别名');
+  expect(result.contextReasoning).toBe(value);
+  expect(result.call).toEqual({ id: 'context-1', name: 'context', args: { query: 'sync' } });
 });
 
 it('只有交付工具声明和上轮正文的酒馆预设保持原有思考模式', () => {

@@ -1,6 +1,7 @@
 import { isOpenAiCompatible } from '../../services/ai/configuration';
 import { AiError } from '../../services/ai/errors';
 import { array, record, wireRequest } from '../../services/ai/protocols';
+import { deepseekToolThinking, officialDeepseekChat } from '../../services/ai/thinking';
 import type { RequestSnapshot } from '../../services/ai/snapshot';
 import type { Sampling } from '../package';
 
@@ -23,11 +24,18 @@ export function originalRequestWire(snapshot: RequestSnapshot, processed: unknow
   const selected = typeof choice === 'object' && choice ? String(record(record(choice).function).name ?? '') : '';
 
   if (isOpenAiCompatible(protocol)) {
+    // The script synthesizes assistant/tool turns without provider reasoning.
+    // Keep their exact history; change only this request, never the channel.
+    const deepseek = snapshot.stage === 'story' && (protocol === 'deepseek' || officialDeepseekChat(base.url));
+    const thinking = deepseek && deepseekToolThinking(snapshot.model, messages, tools.length > 0);
+    if (thinking) body.thinking = thinking;
     body.messages = messages.map(message => {
       if (message.role === 'tool') return { role: 'tool', tool_call_id: message.tool_call_id,
         content: message.content };
       const calls = array(message.tool_calls).map(record);
       return { role: message.role, ...(message.content !== undefined ? { content: message.content } : { content: null }),
+        ...(deepseek && message.role === 'assistant' && typeof message.reasoning_content === 'string'
+          ? { reasoning_content: message.reasoning_content } : {}),
         ...(calls.length ? { tool_calls: calls.map(call => ({ id: call.id, type: call.type,
           function: { name: record(call.function).name, arguments: record(call.function).arguments } })) } : {}) };
     });
