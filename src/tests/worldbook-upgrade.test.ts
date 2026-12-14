@@ -8,6 +8,7 @@ import { DEFAULT_TRIGGER_SETTINGS } from '../domain/worldbook/trigger';
 import { blankEntry } from '../domain/worldbook/entryFields';
 import { request, transaction } from '../services/storage/idb';
 import { runWorldbookTrigger } from '../domain/worldbook/trigger';
+import { conservativeTokens } from '../domain/worldbook/triggerSupport';
 import { EMPTY_TIMED_STATE } from '../domain/worldbook/timedEffects';
 import { defaultWorldbookPreferences } from '../domain/worldbook/preferences';
 import { importWorldbookValue } from '../domain/worldbook/importWorldbook';
@@ -285,7 +286,9 @@ it('本地 HTTP 服务逐项核对四阶段和开局设定的最终请求，尾�
       const required = JSON.parse(sent[i]);
       required.messages = required.messages.filter((message: { content: string }) => !message.content.startsWith('<PLAYER_WORLDBOOK>'));
       expect(sent[before], label).toBe(JSON.stringify(required));
-      expect(recentInjections()[0]).toMatchObject({ budget: { limit: 0 }, included: 0 });
+      expect(recentInjections()[0]).toMatchObject({
+        budget: { limit: 0 }, included: 0, wireTokens: conservativeTokens(sent[before]),
+      });
     }
 
     // With all books off, the complete wire is identical at small and large references,

@@ -79,7 +79,8 @@ describe('三阶段上下文 V2：最终messages的世界资料/人物投影与�
     const previews = await buildStagePreviews({ ...a, mode: 'regular', userInput: a.draft.userInput }, defaultAiConfig());
     expect(previews.world.ok).toBe(true);
     if (!previews.world.ok) throw Error(previews.world.reason);
-    expect(previews.world.injection).toMatchObject({stop:'容量不足', budget:{limit:0}});
+    expect(previews.world.injection).toMatchObject({stop:'没有启用需要扫描的世界书', total:0, budget:{remaining:0, limit:0}});
+    expect(previews.world.prompt.messages.some(message => message.content.startsWith('<PLAYER_WORLDBOOK>'))).toBe(false);
     const context = sentContext(previews.world.prompt.messages);
     expectWorldWithNpcProjection(context, a.state);
     expect(context.variablePending).toBe(true); expect(context.VARIABLE_RESULT).toBeUndefined();

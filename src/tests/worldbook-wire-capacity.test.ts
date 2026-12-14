@@ -8,7 +8,7 @@ import { tavernWire } from '../presets/tavern/wire';
 import { newChannel } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
 import { channelSnapshot } from '../services/ai/snapshot';
-import { prepareWorldbookRequest, recentInjections } from '../services/worldbook/injection';
+import { prepareWorldbookRequest } from '../services/worldbook/injection';
 import { WorldbookLibrary } from '../services/storage/worldbookLibrary';
 
 let fixture: Awaited<ReturnType<typeof seed>>;
@@ -118,8 +118,7 @@ it.each(['openai', 'deepseek', 'gemini', 'anthropic'] as const)(
         output,
       });
       const wire = tavernWire(snapshot, raw, undefined, request.playerWorldbook).init.body;
-      const report = recentInjections()[0];
-      expect(report.wireTokens).toBe(conservativeTokens(wire));
+      const report = request.report;
       expect(report.optionalTokens ?? 0).toBe(conservativeTokens(wire) - conservativeTokens(base));
       expect(conservativeTokens(wire) - conservativeTokens(base)).toBeLessThanOrEqual(Math.max(0, spare));
       expect(JSON.parse(wire).tools).toEqual(JSON.parse(base).tools);
