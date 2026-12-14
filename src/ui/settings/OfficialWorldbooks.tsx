@@ -91,9 +91,14 @@ export function OfficialWorldbooks({
                 </label>
               </div>
               <small className="muted">
-                {current
-                  ? '自定义主书 · ' + current.latest?.versionLabel + ' · ' + current.latest?.entryCount + ' 条'
-                  : '官方主世界书 · v' + module.version + ' · ' + purposes[i]}
+                {current ? (
+                  '自定义主书 · ' + current.latest?.versionLabel + ' · ' + current.latest?.entryCount + ' 条'
+                ) : (
+                  <>
+                    <span>官方主世界书 · v{module.version}</span>
+                    <span>{purposes[i]}</span>
+                  </>
+                )}
               </small>
               <select
                 aria-label={'主世界书槽位 ' + (i + 1)}
@@ -109,39 +114,51 @@ export function OfficialWorldbooks({
                   </option>
                 ))}
               </select>
-              <div className="wb-actions">
-                {current && (
-                  <button disabled={busy} onClick={() => edit(current.book.bookId)}>
-                    编辑与导出
-                  </button>
-                )}
-                {value !== true && (
-                  <button className="wb-link" disabled={busy} onClick={() => choose(i, true)}>
-                    恢复此槽官方书
-                  </button>
-                )}
+              <div className="wb-slot-actions">
                 {!conflict && (
-                  <>
+                  <div className="wb-slot-replace">
                     <button disabled={busy} onClick={() => create(i)}>
+                      <svg aria-hidden="true" viewBox="0 0 20 20">
+                        <path d="M10 3v14M3 10h14" />
+                      </svg>
                       新建并替换
                     </button>
                     <button disabled={busy} onClick={() => upload(i)}>
+                      <svg aria-hidden="true" viewBox="0 0 20 20">
+                        <path d="M10 2v10m-4-4 4 4 4-4M3 12v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" />
+                      </svg>
                       导入并替换
                     </button>
-                  </>
+                  </div>
                 )}
-              </div>
-              <div className="wb-actions">
-                <button className="wb-link" disabled={busy} onClick={() => copy(id, module.title)}>
-                  复制为自定义世界书
-                </button>
+                <div className="wb-slot-tools">
+                  {current && (
+                    <button disabled={busy} onClick={() => edit(current.book.bookId)}>
+                      编辑与导出
+                    </button>
+                  )}
+                  {value !== true && (
+                    <button disabled={busy} onClick={() => choose(i, true)}>
+                      恢复此槽官方书
+                    </button>
+                  )}
+                  <button disabled={busy} onClick={() => copy(id, module.title)}>
+                    <svg aria-hidden="true" viewBox="0 0 20 20">
+                      <rect x="7" y="6" width="10" height="12" rx="1.5" />
+                      <path d="M4 14H3.5A1.5 1.5 0 0 1 2 12.5v-9A1.5 1.5 0 0 1 3.5 2h7A1.5 1.5 0 0 1 12 3.5V4" />
+                    </svg>
+                    复制为自定义世界书
+                  </button>
+                </div>
               </div>
               <details
                 onToggle={(e) => {
                   if (e.currentTarget.open) void show(id);
                 }}
               >
-                <summary>查看完整正文 · 官方原版</summary>
+                <summary>
+                  查看完整正文 <span>· 官方原版</span>
+                </summary>
                 <pre>{text[id] ?? '正在读取正文…'}</pre>
               </details>
             </article>

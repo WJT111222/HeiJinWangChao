@@ -1,11 +1,4 @@
 /* 玩家世界书（简化版）：左侧书列表，右侧书详情；手机上列表与详情二选一。只用设置页已有的颜色变量。 */
-.wb-official{display:grid;gap:.6rem}
-.wb-official h3,.worldbook-library>h3{margin:.2rem 0}
-.wb-official-book{display:grid;gap:.4rem;border:1px solid var(--line-2);border-radius:8px;padding:.7rem .9rem;min-width:0}
-.wb-official .wb-detail-head{justify-content:space-between}
-.wb-official-book strong{flex:1;min-width:0;overflow-wrap:anywhere}
-.wb-official-book summary{cursor:pointer}
-.wb-official-book pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:20rem;overflow:auto;font:inherit}
 .wb-purpose{display:flex;align-items:center;gap:.6rem}
 .worldbook-library{display:grid;gap:.8rem;min-width:0}
 .worldbook-library .wb-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}
@@ -119,23 +112,92 @@
 .app-shell dialog:is(.settings-paper,.settings-mobile-paper) .settings-content .worldbook-library button[class].wb-link:hover:not(:disabled){background:none;border:0;box-shadow:none;min-height:0;width:auto;padding:0;font-size:.74rem;color:var(--gold,#8E6C25);text-decoration:underline;text-underline-offset:2px}
 .app-shell :is(.settings-paper,.settings-mobile-paper,.mobile-sheet) .worldbook-library .wb-entry-body pre{background:transparent;color:var(--text);border:0;padding:0;box-shadow:none;font:inherit;font-size:.82rem;max-height:20rem}
 
-.wb-slots,.wb-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.7rem;min-width:0}
-.wb-slots article{align-content:start;gap:.6rem;background:var(--card);min-width:0}
-.wb-slots [data-active=true]{border-color:var(--gold-lo,var(--line-2))}
-.wb-slots select,.wb-fields input{width:100%;min-width:0;max-width:100%;min-height:2.5rem}
-.wb-slots .wb-detail-head{flex-wrap:nowrap}
-.wb-seal{display:grid;place-items:center;width:1.9rem;height:1.9rem;border:1px solid currentColor;color:var(--gold);border-radius:.35rem;font-family:var(--serif,serif)}
+/* 主书卡片只共享收起时的五行，展开的正文独占附加行。 */
+.wb-official {display:grid;gap:.5rem;min-width:0}
+.wb-official h3,.worldbook-library>h3 {margin:.2rem 0}
+.wb-official .wb-detail-head {justify-content:space-between}
+.app-shell .settings-layout .settings-content .wb-official>.field-hint {margin:0 0 .25rem;padding:0}
+.wb-slots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:.5rem .8rem;min-width:0}
+.wb-official-book {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;min-width:0;
+  padding:.85rem .95rem .25rem;border:1px solid var(--line-2);border-radius:8px;background:var(--card);
+}
+.wb-official-book[data-active=true] {border-color:var(--gold-lo,var(--line-2))}
+.wb-slots .wb-detail-head {flex-wrap:nowrap;gap:.65rem}
+.wb-seal {
+  display:grid;place-items:center;flex:none;width:1.9rem;height:1.9rem;
+  border:1px solid currentColor;border-radius:.35rem;color:var(--gold);font-family:var(--font-title);
+}
+.wb-official-book strong {flex:1;min-width:0;overflow-wrap:anywhere;text-wrap:balance;line-height:1.45;color:var(--head)}
+.wb-official-book small {
+  display:flex;flex-wrap:wrap;align-content:center;column-gap:.9rem;
+  font-size:.8rem;line-height:1.55;overflow-wrap:anywhere;
+}
+.app-shell .settings-content .wb-official-book select {
+  width:100%;min-width:0;max-width:100%;min-height:2.6rem;padding:.5rem .6rem;text-overflow:ellipsis;
+}
+.wb-slot-actions {display:flex;flex-direction:column;justify-content:space-between;gap:.45rem}
+.wb-slot-replace {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.wb-slot-tools {display:flex;flex-wrap:wrap;gap:.35rem}
+.app-shell .settings-content .wb-slot-actions button {
+  display:flex;align-items:center;justify-content:center;gap:.35rem;min-width:0;min-height:2.45rem;
+  padding:.35rem .45rem;font-size:.88rem;line-height:1.4;border-radius:6px;border-color:var(--line-2);color:var(--text);
+}
+.wb-slot-actions svg {flex:none;width:1.05rem;height:1.05rem;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.5;color:var(--gold)}
+.app-shell .settings-content .wb-slot-tools button {
+  flex:1 0 auto;max-width:100%;min-height:2.1rem;padding-inline:.3rem;
+  background:var(--hover);border-color:transparent;color:var(--gold);font-size:.81rem;
+}
+.app-shell .settings-content .wb-official-book button:hover:not(:disabled) {background:var(--selected);border-color:var(--gold)}
+.settings-content .wb-official-book details {min-width:0;margin:0;border-top:1px solid var(--line-2)}
+.settings-content .wb-official-book summary {
+  display:flex;align-items:center;gap:.35rem;min-height:2.4rem;padding:.35rem 0;
+  cursor:pointer;list-style:none;color:var(--text);font-size:.86rem;
+}
+.wb-official-book summary::-webkit-details-marker {display:none}
+.wb-official-book summary span {color:var(--muted);font-size:.78rem}
+.wb-official-book summary::after {
+  content:"";margin:0 .4rem .2rem auto;width:.45rem;height:.45rem;
+  border:solid var(--gold);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
+}
+.wb-official-book details[open] summary::after {transform:rotate(225deg);margin-block:.2rem 0}
+.wb-official-book summary:hover {color:var(--gold)}
+.wb-official-book :is(button,select,summary):focus-visible {outline:2px solid var(--gold);outline-offset:2px}
+.app-shell .settings-content .wb-official-book pre {
+  max-height:min(20rem,42vh);margin:0 0 .55rem;padding:.6rem .75rem;border:0;border-radius:6px;
+  overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
+  font:inherit;font-size:.88rem;line-height:1.8;background:var(--hover);color:var(--text);
+}
+@media(min-width:901px){
+  @supports (grid-template-rows:subgrid) and selector(:has(details[open])) {
+    .wb-official-book {grid-template-rows:subgrid;grid-row:span 5}
+    .wb-official-book:has(details[open]) {grid-row:span 6}
+    .wb-official-book details {grid-row:5/-1}
+  }
+  @supports not ((grid-template-rows:subgrid) and selector(:has(details[open]))) {
+    .wb-slots .wb-detail-head {min-height:2.9rem}
+    .wb-official-book small {min-height:3.1em}
+  }
+}
+@media(max-width:900px){
+  .wb-slots {grid-template-columns:minmax(0,1fr);gap:.7rem}
+  .wb-official-book {padding:.55rem .8rem .15rem;gap:.4rem}
+  .app-shell .settings-content .wb-official-book .toggle {background:none;border:none;padding:0;min-height:2.75rem}
+  .app-shell .settings-content .wb-official-book select {font-size:1rem;min-height:2.75rem}
+  .app-shell .settings-content .wb-slot-actions button,.settings-content .wb-official-book summary {min-height:2.75rem}
+}
+.wb-fields input{width:100%;min-width:0;max-width:100%;min-height:2.5rem}
 .wb-controls,.wb-report{padding:.65rem .85rem;min-width:0;overflow-wrap:anywhere;border-radius:8px;border:1px solid var(--line-2)}
 .wb-controls summary,.wb-report summary{cursor:pointer;font-weight:500;line-height:1.7}
 .wb-controls form,.wb-fields label{display:grid;gap:.45rem;min-width:0}
 .wb-fields label{font-size:.84rem}
-.wb-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}
+.wb-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.7rem;min-width:0}
 .wb-fields input{font-variant-numeric:tabular-nums}
 .wb-warning{color:var(--neg);line-height:1.65}
 .wb-report{font-size:.85rem;margin-block:.45rem}
 .wb-report ul{max-height:15rem;overflow:auto;padding-inline-start:1.25rem}
 .wb-report li{margin-block:.4rem}
 @media(max-width:640px){
-  .wb-slots .wb-actions button,.wb-controls button,.wb-controls .toggle{min-height:2.65rem}
-  .wb-slots select,.wb-fields input{font-size:1rem}
+  .wb-controls button,.wb-controls .toggle{min-height:2.65rem}
+  .wb-fields input{font-size:1rem}
 }
