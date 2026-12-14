@@ -5,7 +5,7 @@ export default defineConfig({
   ...base,
   testMatch: ['**/city-night-followups.spec.ts', '**/system-flow.spec.ts', '**/prompt-manager-v2.spec.ts',
     '**/story-reading.spec.ts', '**/mobile-reading.spec.ts', '**/automatic-settlement.spec.ts', '**/variables-context-recovery.spec.ts',
-    '**/main-worldbooks.spec.ts', '**/worldbook-story.spec.ts'],
+    '**/main-worldbooks.spec.ts', '**/worldbook-story.spec.ts', '**/worldbook-version.spec.ts'],
   grep: /@ui-webkit/,
   projects: [{ name: 'mobile-webkit', use: { ...devices['iPhone 13'], launchOptions: {} } }],
 });
