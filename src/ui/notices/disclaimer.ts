@@ -1,4 +1,4 @@
-// 基础定稿来源：PR #66 issuecomment-6694107863；第四章更新隐私说明，第五章随 1.0 正式版更新版本信息。
+// 基础定稿来源为 PR #66 issuecomment-6694107863。第七章概述 LICENSE.md 与第三方声明。
 export interface DisclaimerParagraph { text: string; emphasis?: boolean }
 
 export const disclaimer = {
@@ -62,6 +62,14 @@ export const disclaimer = {
         { text: '《黑金王朝》致力于提供自由、开放且具有丰富可能性的虚构人生体验。' },
         { text: '游戏中的自由不等于现实中的行为许可。', emphasis: true },
         { text: '无论玩家在游戏中选择怎样的人生道路，虚构剧情与现实行为都应明确区分。任何现实行为均应遵守适用法律法规。' },
+      ],
+    },
+    {
+      title: '七、版权与授权',
+      paragraphs: [
+        { text: '© WJT111222 / 黑金王朝。游戏永久免费，源码公开、限制授权。', emphasis: true },
+        { text: '你可以自定义存档、世界书和提示词，分享截图、游玩经历和非商业剧情同人。' },
+        { text: '免费转载有权分发的原版时，请保留作品名、署名、版权声明、协议和官方地址。未经授权，请勿修改、重新打包或商用原创内容。法律和第三方许可已授予的权利不受影响。' },
       ],
     },
   ],

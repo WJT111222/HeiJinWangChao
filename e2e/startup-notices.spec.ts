@@ -58,6 +58,31 @@ test('完整定稿实际分段渲染：开头、架空社会声明与开发者�
   await finishNotices(page);
 });
 
+test('授权说明可读，下载的协议、第三方声明和曲目署名与发行原文一致', async ({ page }) => {
+  await page.goto('/');
+  const modal = disclaimer(page);
+  const heading = modal.getByRole('heading', { name: '七、版权与授权' });
+  await heading.scrollIntoViewIfNeeded();
+  await expect(heading).toBeInViewport();
+  await expect(modal.getByText(/源码公开、限制授权/)).toBeInViewport();
+  const links = modal.getByRole('group', { name: '下载授权文件' });
+  for (const [label, file] of [
+    ['下载完整协议', 'LICENSE.md'],
+    ['第三方声明', 'THIRD_PARTY_NOTICES.md'],
+    ['音乐署名', 'docs/background-music.md'],
+  ]) {
+    const link = links.getByRole('link', { name: label });
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeInViewport({ ratio: 1 });
+    const downloaded = page.waitForEvent('download');
+    await link.click();
+    const download = await downloaded;
+    expect(download.suggestedFilename()).toBe(file.split('/').pop());
+    expect(readFileSync(await download.path())).toEqual(readFileSync(new URL('../' + file, import.meta.url)));
+  }
+  await finishNotices(page);
+});
+
 test('首次访问按序展示完整内容；关闭后导航不重播，未勾选刷新会恢复', async ({ page }) => {
   const externalRequests: string[] = [];
   page.on('request', request => { if (request.url().startsWith('https://')) externalRequests.push(request.url()); });
@@ -65,7 +90,7 @@ test('首次访问按序展示完整内容；关闭后导航不重播，未勾�
   await page.goto('/');
   await expect(disclaimer(page)).toBeVisible();
   await expect(disclaimer(page).getByText('18+', { exact: true })).toBeVisible();
-  await expect(disclaimer(page).getByRole('heading', { level: 3 })).toHaveCount(6);
+  await expect(disclaimer(page).getByRole('heading', { level: 3 })).toHaveCount(7);
   await expect(disclaimer(page).locator('label')).toHaveText('今日不再弹出');
   await expect(announcement(page)).toHaveCount(0);
   await disclaimer(page).getByRole('button', { name: '关闭免责声明' }).click();
@@ -307,9 +332,14 @@ test('长内容内部滚动，窄屏关闭和复选框可触达；截图', async
   await expect(narrow).toBeVisible();
   const content = narrow.getByLabel('免责声明内容');
   await expect.poll(() => content.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
-  const finalSection = narrow.getByRole('heading', { name: '六、虚构与现实的边界' });
-  await finalSection.scrollIntoViewIfNeeded();
-  await expect(finalSection).toBeInViewport();
+  for (const name of ['六、虚构与现实的边界', '七、版权与授权']) {
+    const section = narrow.getByRole('heading', { name });
+    await section.scrollIntoViewIfNeeded();
+    await expect(section).toBeInViewport();
+  }
+  const agreement = narrow.getByRole('link', { name: '下载完整协议' });
+  await agreement.scrollIntoViewIfNeeded();
+  await expect(agreement).toBeInViewport({ ratio: 1 });
   await content.evaluate(node => { node.scrollTop = node.scrollHeight; });
   await expect(disclaimer(page).getByText('《黑金王朝》开发者', { exact: true })).toBeInViewport();
   await expect(disclaimer(page).getByRole('checkbox')).toBeInViewport();

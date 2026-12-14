@@ -6,6 +6,8 @@
 
 **[▶ 在线试玩](https://heijinwangchao.de5.net)** ｜ 当前版本 **1.4.1 正式版**｜ [更新说明](CHANGELOG.md) ｜ [后续计划](https://github.com/WJT111222/HeiJinWangChao/issues/140) ｜ **永久免费** ｜ 仅面向 18 岁及以上玩家
 
+**源码公开、限制授权（Source-Available）** ｜ [《黑金王朝自定义源码授权协议》Version 1.0 · 中英全文](LICENSE.md) ｜ [第三方来源与许可](THIRD_PARTY_NOTICES.md)
+
 ![电脑端首页](docs/readme/home-desktop.jpg)
 
 | 电脑端游戏界面 | 手机端车票 | 手机端阅读 |
@@ -208,6 +210,14 @@ docs/          设计、实施与验收文档
 - [运行中的提示词结构](src/prompts/README.md) ／ [提示词资源库](prompts/docs/README.md)
 - [第三方来源与许可](THIRD_PARTY_NOTICES.md)
 - 各阶段开发报告保留在仓库根目录与 `docs/` 下，仅供追溯；当前行为以最新代码为准。
+
+## 版权与授权
+
+原创内容 © WJT111222 / 黑金王朝。**永久免费｜允许二传｜禁止未经授权的二改｜禁止商用**。本项目采用[自定义源码授权协议](LICENSE.md)，未采用 OSI 认可的开源许可证。
+
+- 欢迎免费游玩、下载、安装、研究源码，按 GitHub 服务条款 Fork，为向官方修复问题和提交 PR 做必要修改。可正常使用变量管理、世界书和提示词管理，分享截图、游玩经历及非商业剧情同人。
+- 仅可免费、非商业地转载未经修改且你有权分发的原版。请保留《黑金王朝》、作者署名、版权和许可声明、协议全文、[官网](https://heijinwangchao.de5.net/)和[官方仓库](https://github.com/WJT111222/HeiJinWangChao)地址。未经授权不得重新封装、换名发布、移用原创代码、提示词或素材，或借此收费牟利。
+- 限制只适用于项目有权授权的原创部分。法律、平台条款、历史授权及第三方许可已赋予的权利不受影响。官方获准适配的预设不一定允许玩家整包转载。不确定时可直接分享官方链接。详见[第三方声明](THIRD_PARTY_NOTICES.md)和[授权审计](docs/LICENSE_AUDIT.md)。
 
 ## 关于本项目
 
