@@ -17,7 +17,7 @@ async function seed(page: Page) {
     f.saveId='layout-fixture';f.person={name:'林序',age:'29',gender:'女性',appearance:'深色外套，袖口有修补痕迹。',personality:'谨慎而不失好奇。'};
     f.customProfession='旧籍修复师';f.professionDescription='修复旧籍，保存社区资料。';f.skills='纸张修复\n记录';f.skillsSource='manual';
     f.background='在旧街区长大。\n'.repeat(35);f.openingPreference='从平常的一天开始。';
-    localStorage.setItem('heijin.creation.v1',JSON.stringify(f));
+    localStorage.setItem('heijin.creation.v2',JSON.stringify(f));
   });
   await page.goto('/#create');await page.reload();
   await expect(page.locator('.creation-page')).toBeVisible();

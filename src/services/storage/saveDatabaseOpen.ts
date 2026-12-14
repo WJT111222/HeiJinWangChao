@@ -47,7 +47,7 @@ export function saveDatabaseOpenMessage(error: unknown, upgrade?: SaveDatabaseUp
   if (error instanceof DataError && requiresBrowserAction(error)) return error.message;
   const { name, message } = upgrade?.transactionError ?? upgrade?.requestError ?? upgrade?.exception ?? databaseErrorDetails(error);
   if (name === 'VersionError')
-    return '本机存档库已由更新的游戏版本升级。请刷新并使用新版游戏，原存档未修改。';
+    return '本机存档库已升级，旧版无法读取。请等生成结束后关闭其他旧标签页。请刷新并使用新版游戏，原存档未修改。';
   if (name === 'QuotaExceededError' || /quota exceeded/i.test(message))
     return '本地存档无法打开，浏览器存储空间不足。请释放一些设备空间后重试。';
   if (name === 'SecurityError' || /private (?:browsing|mode)|incognito|inprivate/i.test(message))
@@ -90,7 +90,7 @@ export async function openSaveDatabase<T>(
       signal.throwIfAborted();
       onFailure({ attempt, userAgent: globalThis.navigator?.userAgent ?? '', ...(upgrade?.openError ?? databaseErrorDetails(error)), ...(upgrade && { upgrade }) });
       const delay = retryDelays[attempt - 1];
-      if (delay === undefined || requiresBrowserAction(error)) throw error;
+      if (delay === undefined || requiresBrowserAction(error) || databaseErrorDetails(error).name === 'VersionError') throw error;
       await waitForOpenRetry(delay, signal);
     }
   }

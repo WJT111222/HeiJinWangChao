@@ -57,6 +57,14 @@ describe('opening the save database', () => {
     expect(saveDatabaseOpenMessage(error)).toBe(error.message);
   });
 
+  it('does not retry an obsolete client against an upgraded database', async () => {
+    const error = new DOMException('A newer database exists', 'VersionError');
+    const open = vi.fn().mockRejectedValue(error);
+    await expect(openSaveDatabase(open, new AbortController().signal, vi.fn())).rejects.toBe(error);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(saveDatabaseOpenMessage(error)).toContain('旧版无法读取');
+  });
+
   it('cancels a pending retry when the opening flow is disposed', async () => {
     vi.useFakeTimers();
     const controller = new AbortController();

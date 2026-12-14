@@ -5,6 +5,7 @@ import { ProtagonistSchema } from '../domain/protagonist/schema';
 import { talentDefinitions } from '../domain/protagonist/talents';
 import type { TalentId } from '../domain/protagonist/talents';
 import { buildCreationState, CreationDraftSchema, CreationSchema, creationKey, creationStep, createProfileSave, newCreation, selectProfession } from '../ui/creation/model';
+import { clearCreationDraft, copyLegacyDraft, legacyCreationKey, readCreationDraft } from '../ui/creation/draftStorage';
 import { applyOpeningPack, OpeningPackStore, openingPackPrefix } from '../ui/creation/openingPacks';
 import { readDocument, writeDocument } from '../services/local/documents';
 import { SaveRepository } from '../services/storage/saveRepository';
@@ -76,14 +77,52 @@ describe('创角数据、旧草稿、开局包 T03–T08', () => {
 
   it.each([[1, 3], [2, 4], [3, 2], [4, 5], [5, 6]])('旧 heijin.creation.v1 第 %i 步恢复到第 %i 步，字段和本地原文保留', (step, next) => {
     const storage = new MemoryStorage(), legacy = { ...talentForm(), version: 1, step };
-    const original = JSON.stringify(legacy); storage.setItem(creationKey, original);
-    expect(creationKey).toBe('heijin.creation.v1');
-    const restored = readDocument(storage, creationKey, CreationDraftSchema)!;
-    expect(restored).toEqual({ ...legacy, version: 2, step: next });
-    expect(storage.getItem(creationKey)).toBe(original);
-    expect(restored).not.toHaveProperty('talentId');
-    writeDocument(storage, creationKey, CreationSchema, restored);
-    expect(readDocument(storage, creationKey, CreationDraftSchema)).toEqual(restored);
+    const original = JSON.stringify(legacy); storage.setItem(legacyCreationKey, original);
+    expect(legacyCreationKey).toBe('heijin.creation.v1');
+    expect(creationKey).toBe('heijin.creation.v2');
+    const restored = readCreationDraft(storage)!;
+    expect(restored).toEqual({ legacy: true, form: { ...legacy, version: 2, step: next } });
+    expect(restored.form).not.toHaveProperty('talentId');
+    copyLegacyDraft(storage, restored.form);
+    expect(storage.getItem(legacyCreationKey)).toBe(original);
+    expect(readDocument(storage, creationKey, CreationDraftSchema)).toEqual(restored.form);
+    expect(readCreationDraft(storage)).toEqual({ legacy: false, form: restored.form });
+  });
+
+  it('旧版编辑、迟到的迁移与重置不会覆盖新版，清空或建档后也不会重新导入旧键', () => {
+    const storage = new MemoryStorage();
+    const old = writeDocument(storage, legacyCreationKey, CreationSchema, talentForm('golden_edict'));
+    expect(readCreationDraft(storage)).toEqual({ legacy: true, form: old });
+    const current = writeDocument(storage, creationKey, CreationSchema, talentForm('cyber_tyrant'));
+    copyLegacyDraft(storage, old);
+    storage.removeItem(legacyCreationKey);
+    expect(readCreationDraft(storage)?.form).toEqual(current);
+    storage.setItem(legacyCreationKey, JSON.stringify(old));
+    clearCreationDraft(storage);
+    expect(storage.getItem(legacyCreationKey)).toBe(JSON.stringify(old));
+    storage.setItem(legacyCreationKey, JSON.stringify(talentForm()));
+    copyLegacyDraft(storage, old);
+    expect(storage.getItem(creationKey)).toBeNull();
+    expect(readCreationDraft(storage)).toBeUndefined();
+  });
+
+  it('存储空间不足时保留原文，允许重试复制，损坏的新稿不会被旧稿顶替', () => {
+    const storage = new MemoryStorage();
+    const old = writeDocument(storage, legacyCreationKey, CreationSchema, talentForm('golden_edict'));
+    const deny = () => { throw new DOMException('full', 'QuotaExceededError'); };
+    vi.spyOn(storage, 'setItem').mockImplementationOnce(deny);
+    expect(() => copyLegacyDraft(storage, old)).toThrow('full');
+    expect(storage.getItem(legacyCreationKey)).toBe(JSON.stringify(old));
+    expect(readCreationDraft(storage)).toEqual({ legacy: true, form: old });
+    copyLegacyDraft(storage, old);
+    expect(readCreationDraft(storage)).toEqual({ legacy: false, form: old });
+    vi.spyOn(storage, 'setItem').mockImplementationOnce(deny);
+    expect(() => clearCreationDraft(storage)).toThrow('full');
+    expect(readCreationDraft(storage)?.form).toEqual(old);
+    storage.setItem(creationKey, '{');
+    expect(() => readCreationDraft(storage)).toThrow();
+    copyLegacyDraft(storage, old);
+    expect(storage.getItem(creationKey)).toBe('{');
   });
 
   it.each([{ version: 1, step: 6 }, { version: 1, step: 2.5 }, { version: 2, step: 0 },

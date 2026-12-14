@@ -6,7 +6,7 @@ export default defineConfig({
   testMatch: ['**/city-night-followups.spec.ts', '**/system-flow.spec.ts', '**/prompt-manager-v2.spec.ts',
     '**/story-reading.spec.ts', '**/mobile-reading.spec.ts', '**/automatic-settlement.spec.ts', '**/variables-context-recovery.spec.ts',
     '**/main-worldbooks.spec.ts', '**/worldbook-story.spec.ts', '**/worldbook-version.spec.ts',
-    '**/custom-talent-storage.spec.ts', '**/custom-talent-requests.spec.ts', '**/custom-talent-ai.spec.ts', '**/custom-talents.spec.ts'],
+    '**/creation-draft-reset.spec.ts', '**/custom-talent-upgrade.spec.ts', '**/custom-talent-storage.spec.ts', '**/custom-talent-requests.spec.ts', '**/custom-talent-ai.spec.ts', '**/custom-talents.spec.ts'],
   grep: /@ui-webkit/,
   projects: [{ name: 'mobile-webkit', use: { ...devices['iPhone 13'], launchOptions: {} } }],
 });

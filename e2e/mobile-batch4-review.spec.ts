@@ -12,7 +12,7 @@ async function seed(page:Page, step:1|6, withPack=false) {
     form.person={name:'沈砚',age:'27',gender:'男性',appearance:'衣着素净',personality:'沉稳谨慎'};
     form.customProfession='旧书修复师';form.skills='修补\n记录';form.skillsSource='manual';
     form.openingPreference='2015年秋天，从旧书店开始。';
-    localStorage.setItem('heijin.creation.v1',JSON.stringify(form));
+    localStorage.setItem('heijin.creation.v2',JSON.stringify(form));
     if(withPack)new OpeningPackStore(localStorage).save('山城人生',form);
     return form;
   },{step,withPack});

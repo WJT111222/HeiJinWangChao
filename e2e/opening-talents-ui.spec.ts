@@ -48,7 +48,7 @@ async function seedCreation(page: Page, legacy = false) {
   }, legacy);
   await page.goto('/#create'); await page.reload(); await expect(page.locator('.creation-page')).toBeVisible();
 }
-const draft = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!));
+const draft = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v2')!));
 async function step(page: Page, label: string) {
   await page.getByRole('navigation', { name: '角色创建步骤' }).getByRole('button', { name: new RegExp(`${label}$`) }).click();
 }
@@ -158,7 +158,7 @@ test('开局包仍完整覆盖：有天赋保存与套用，旧包回到无天�
   const unchangedRequests = noModelCalls(page); await seedCreation(page);
   await page.evaluate(async () => {
     const p = '/src/ui/creation/openingPacks.ts', { OpeningPackStore } = await import(p);
-    new OpeningPackStore(localStorage).save('旧无天赋包', JSON.parse(localStorage.getItem('heijin.creation.v1')!));
+    new OpeningPackStore(localStorage).save('旧无天赋包', JSON.parse(localStorage.getItem('heijin.creation.v2')!));
   });
   await choice(page, '枭雄光环').check(); await step(page, '确认与开局');
   await page.getByRole('button', { name: '保存为开局包', exact: true }).click();

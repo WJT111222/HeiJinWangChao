@@ -6,7 +6,7 @@ import { rawSnapshot } from './helpers/mobileHome';
 import { configure } from './helpers/systemFlow';
 import { expect, test } from './helpers/test';
 
-const draftKey = 'heijin.creation.v1';
+const draftKey = 'heijin.creation.v2';
 const readDraft = (page: Page) => page.evaluate(key => localStorage.getItem(key), draftKey);
 
 async function resetDialog(page: Page) {
@@ -15,6 +15,34 @@ async function resetDialog(page: Page) {
   await expect(dialog).toContainText('清空所有已填写的创角内容，回到第 1 步？');
   return dialog;
 }
+
+test('首次启动复制旧键中的自定义天赋草稿，清空后旧标签再写也不会复活', { tag: '@ui-webkit' }, async ({ page, context }) => {
+  const old = await context.newPage();
+  await old.goto('/prompts/manifest.json');
+  const raw = await old.evaluate(async () => {
+    const [{ newCreation, creationStep }, { originalTalent }] = await Promise.all(
+      ['/src/ui/creation/model.ts', '/src/tests/fixtures/talentStorageBrowser.ts'].map(path => import(path)),
+    );
+    const raw = JSON.stringify({ ...newCreation(), step: creationStep.profession, customTalent: originalTalent() }, null, 2);
+    localStorage.setItem('heijin.creation.v1', raw);
+    return raw;
+  });
+  await page.goto('/#create');
+  const choice = page.getByRole('radio', { name: '自定义天赋 · 观微' });
+  await expect(choice).toBeChecked();
+  expect(JSON.parse((await readDraft(page))!)).toEqual(JSON.parse(raw));
+  expect(await old.evaluate(() => localStorage.getItem('heijin.creation.v1'))).toBe(raw);
+  await old.evaluate(() => localStorage.removeItem('heijin.creation.v1'));
+  await page.reload();
+  await expect(choice).toBeChecked();
+  await (await resetDialog(page)).getByRole('button', { name: '确认清空', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '玩法', level: 2 })).toBeVisible();
+  await old.evaluate(raw => localStorage.setItem('heijin.creation.v1', raw), raw);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '玩法', level: 2 })).toBeVisible();
+  expect(await readDraft(page)).toBeNull();
+  expect(await old.evaluate(() => localStorage.getItem('heijin.creation.v1'))).toBe(raw);
+});
 
 test('取消清空保留全部填写；确认后仅删除创角草稿，刷新仍从玩法开始', async ({ page }) => {
   const modelPosts: string[] = [];

@@ -76,7 +76,7 @@ test('六站创角与模型设置：中性费用提示、技术字段及密钥�
     form.person = { name: '沈砚', age: '27', gender: '男性', appearance: '衣着素净', personality: '沉稳谨慎' };
     form.customProfession = '旧书修复师'; form.skills = '修补\n记录'; form.skillsSource = 'manual';
     form.openingPreference = '从旧书店开始。';
-    localStorage.setItem('heijin.creation.v1', JSON.stringify(form));
+    localStorage.setItem('heijin.creation.v2', JSON.stringify(form));
   });
   await page.goto('/#create'); await page.reload();
   for (const [i, name] of creationStepNames.entries()) {

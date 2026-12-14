@@ -20,7 +20,8 @@ import { readDocument, writeDocument } from '../services/local/documents';
 import { loadCompanionProfile, companionProfileKey } from '../services/local/companionProfile';
 import type { CompanionProfile } from '../services/local/companionProfile';
 import { CreationWizard } from '../ui/creation/CreationWizard';
-import { CreationDraftSchema, CreationSchema, creationKey, newCreation, createProfileSave } from '../ui/creation/model';
+import { clearCreationDraft, copyLegacyDraft, readCreationDraft } from '../ui/creation/draftStorage';
+import { CreationSchema, creationKey, newCreation, createProfileSave } from '../ui/creation/model';
 import type { Creation } from '../ui/creation/model';
 import { SettingsPanel } from '../ui/settings/SettingsPanel';
 import { PlayerInstructionsEditor } from '../ui/settings/PlayerInstructionsEditor';
@@ -84,6 +85,7 @@ function bootstrap() {
   let settings = defaultSettings();
   let form = newCreation();
   let hasDraft = false;
+  let legacyDraft = false;
   let selected = '';
   try {
     settings = readDocument(localStorage, settingsKey, SettingsSchema) ?? settings;
@@ -91,9 +93,10 @@ function bootstrap() {
     warnings.push('本地设置无法读取，当前使用默认偏好；原数据未被覆盖。');
   }
   try {
-    const saved = readDocument(localStorage, creationKey, CreationDraftSchema);
+    const saved = readCreationDraft(localStorage);
     if (saved) {
-      form = saved;
+      form = saved.form;
+      legacyDraft = saved.legacy;
       hasDraft = true;
     }
   } catch {
@@ -104,7 +107,7 @@ function bootstrap() {
   } catch {
     /* 可重新选择存档。 */
   }
-  return { settings, form, hasDraft, selected, warning: warnings.join(' ') };
+  return { settings, form, hasDraft, legacyDraft, selected, warning: warnings.join(' ') };
 }
 export function App({ storagePersistence }: { storagePersistence?: Promise<StoragePersistence> } = {}) {
   const desktopUi = useDesktopFeedback();
@@ -150,6 +153,14 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     instance?: string;
   }>();
   const [error, setError] = useState(initial.warning);
+  useEffect(() => {
+    if (!initial.legacyDraft) return;
+    try {
+      copyLegacyDraft(localStorage, initial.form);
+    } catch {
+      setError('已载入旧创角草稿，但新版副本未保存。请先关闭旧标签页，检查存储空间或权限后再编辑保存。');
+    }
+  }, [initial]);
   const [listError, setListError] = useState('');
   const [listAuthorization, setListAuthorization] = useState<SaveListAuthorization>();
   const listRequest = useRef(0);
@@ -235,7 +246,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       if (!signal.aborted) {
         invalidateList();
         setRepository(undefined);
-        setError('其他页面正在升级本机存档库。请刷新本页，载入新版后继续。');
+        setError('其他页面正在升级本机存档库，本页已断开连接。请等生成结束后关闭旧标签页，重新打开新版游戏。');
       }
     }, onUpgradeFailure);
     let lastOpenFailure: SaveDatabaseOpenDiagnostic | undefined;
@@ -247,7 +258,8 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       if (signal.aborted) repo.close();
       else {
         setRepository(repo);
-        if (repo.upgradedFrom) setError('本机存档库已升级，已有数据保留。请刷新其他旧版游戏页面后继续使用。');
+        if (repo.upgradedFrom) setError(previous =>
+          [previous, '本机存档库已升级，已有数据保留。旧版无法再读取本机存档，请等生成结束后关闭旧标签页，使用新版继续。'].filter(Boolean).join(' '));
       }
     }).catch(failure => {
       if (signal.aborted) return;
@@ -396,7 +408,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     if (lock.current) return false;
     const fresh = newCreation();
     try {
-      localStorage.removeItem(creationKey);
+      clearCreationDraft(localStorage);
     } catch {
       setError('创角草稿未能清空，请检查浏览器存储权限后重试。');
       return false;
@@ -436,7 +448,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     try {
       const state = await createProfileSave(repository, form, settings);
       try {
-        localStorage.removeItem(creationKey);
+        clearCreationDraft(localStorage);
       } catch {
         /* 存档已成功，原草稿仍可安全重试。 */
       }

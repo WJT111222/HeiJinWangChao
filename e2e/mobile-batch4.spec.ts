@@ -6,7 +6,7 @@ import {announcement} from '../src/ui/notices/announcement';
 test.skip(({ isMobile }) => !isMobile, '手机专项，只在 mobile 项目运行');
 const shots='docs/mobile-batch4/screenshots';
 const doc=(p:Page)=>p.getByRole('dialog',{name:disclaimer.title,exact:true});
-const draft=(p:Page)=>p.evaluate(()=>JSON.parse(localStorage.getItem('heijin.creation.v1')!));
+const draft=(p:Page)=>p.evaluate(()=>JSON.parse(localStorage.getItem('heijin.creation.v2')!));
 const packs=(p:Page)=>p.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([key])=>key.startsWith('heijin.opening-pack.v1:'))));
 async function shot(page:Page,name:string){await page.mouse.move(0,0);await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:`${shots}/${name}.png`,animations:'disabled'});}
 async function mute(page:Page){await page.addInitScript(()=>{const d=new Date();localStorage.setItem('heijin.notices.hidden-on.v1',[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'));});}
@@ -15,7 +15,7 @@ async function create(page:Page,step=1,manual=false){
   const path='/src/ui/creation/model.ts',{newCreation,selectProfession}=await import(path);let f=newCreation();
   f.person={name:'沈砚',age:'27',gender:'男性',appearance:'原始外貌'.repeat(15),personality:'沉稳谨慎'};f.customProfession='旧书修复师';f.professionDescription='自定义职业介绍';f.professionLongTermImpact='自定义长期影响';f.skills='修补\n记录';f.skillsSource='manual';f.background='旧街巷的成长经历';f.openingPreference='2015年秋天';f.step=step;
   if(manual){f=selectProfession(f,'程序员');f.skills='玩家自存技能\n第二技能';f.skillsSource='manual';}
-  localStorage.setItem('heijin.creation.v1',JSON.stringify(f));
+  localStorage.setItem('heijin.creation.v2',JSON.stringify(f));
  },{step,manual});await page.goto('/#create');await page.reload();await expect(page.locator('.mobile-creation')).toBeVisible();
 }
 async function stores(page:Page){return page.evaluate(async()=>{const path='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(path),repo=await SaveRepository.open();try{return await repo.list();}finally{repo.close();}});}
@@ -84,7 +84,7 @@ test('顶部预览只读，短拖和取消不建档，正式撕票沿原授权�
  await drag(page,75);await expect(page.locator('.game-layout')).toBeVisible();expect(await stores(page)).toHaveLength(1);const saved=await page.evaluate(async()=>{const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p),r=await SaveRepository.open();try{return await r.loadGame(location.hash.slice(6));}finally{r.close();}});expect(saved.state.protagonist.skills).toEqual(['玩家自存技能','第二技能']);expect(saved.state.openingTimePending).toBe(true);expect(saved.state.turnNumber).toBe(0);expect(saved.draft!.turnKind??saved.draft!.mode).toBeDefined();
 });
 test('确认按钮同一校验路径、草稿保留、无效撕票返回错误步骤',async({page})=>{
- await create(page,6);await page.evaluate(()=>{const f=JSON.parse(localStorage.getItem('heijin.creation.v1')!);f.person.name='';localStorage.setItem('heijin.creation.v1',JSON.stringify(f));});await page.reload();await drag(page,75);await expect(page.getByRole('heading',{name:'主角',exact:true})).toBeVisible();await expect(page.getByRole('alert')).toContainText('姓名');expect(await stores(page)).toEqual([]);await shot(page,'creation-validation-390');
+ await create(page,6);await page.evaluate(()=>{const f=JSON.parse(localStorage.getItem('heijin.creation.v2')!);f.person.name='';localStorage.setItem('heijin.creation.v2',JSON.stringify(f));});await page.reload();await drag(page,75);await expect(page.getByRole('heading',{name:'主角',exact:true})).toBeVisible();await expect(page.getByRole('alert')).toContainText('姓名');expect(await stores(page)).toEqual([]);await shot(page,'creation-validation-390');
  await page.getByLabel('姓名',{exact:true}).fill('沈砚');await page.getByRole('navigation',{name:'角色创建步骤'}).getByRole('button',{name:'确认与开局',exact:true}).click();await page.getByRole('button',{name:'确认并创建存档',exact:true}).click({clickCount:2});await expect(page.locator('.game-layout')).toBeVisible();expect(await stores(page)).toHaveLength(1);
 });
 test('撕票动画切换步骤可取消，不创建未确认存档',async({page})=>{

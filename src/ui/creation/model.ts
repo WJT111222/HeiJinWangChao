@@ -117,8 +117,8 @@ export function newCompanionDraft(fields: CompanionDraft['fields'], brief?: stri
 export function blankCompanion(): CompanionDraft['fields'] {
   return { name: '', age: '', identity: '', appearance: '', personality: '', skills: '', background: '', relationship: '' };
 }
-export const creationKey = 'heijin.creation.v1';
-// 已发行的 v1 草稿用从 1 开始的步号；存储键不变，读取时只迁移导航位置。
+export const creationKey = 'heijin.creation.v2';
+// 草稿内的版本表示导航格式，与隔离旧页面写入的存储键独立。
 const legacySteps = [creationStep.protagonist, creationStep.profession, creationStep.city, creationStep.companion, creationStep.confirm];
 export const CreationDraftSchema = z.strictObject(CreationSchema.shape).extend({
   version: z.unknown().optional(), step: z.unknown().optional(),

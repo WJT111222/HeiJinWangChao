@@ -32,7 +32,7 @@ const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, ex
 const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true });
 const library = (page: Page) => dialog(page, '自定义天赋库');
 const custom = (page: Page) => page.getByRole('radio', { name: '自定义天赋 · ' + design.name });
-const selection = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v1')!));
+const selection = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v2')!));
 const list = (page: Page): Promise<CustomTalent[]> =>
   page.evaluate(async () => (await import('/src/services/storage/talentLibrary.ts' as string)).talentLibrary.list());
 async function start(page: Page, theme = 'night', items: CustomTalentFields[] = []) {

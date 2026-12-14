@@ -89,7 +89,7 @@ const persisted = (page: Page) => page.evaluate(async () => {
   const { SaveRepository } = await import('/src/services/storage/saveRepository.ts' as string);
   const repository = await SaveRepository.open();
   try {
-    const draft = JSON.parse(localStorage.getItem('heijin.creation.v1')!);
+    const draft = JSON.parse(localStorage.getItem('heijin.creation.v2')!);
     return { talents: await talentLibrary.list(), saves: await repository.list(), selected: draft.customTalent ?? draft.talentId ?? null };
   } finally { repository.close(); }
 });
