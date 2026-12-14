@@ -1,3 +1,4 @@
+import uniqBy from 'lodash/uniqBy';
 import { officialIds, type MainWorldview } from '../../domain/worldbook/mainWorldbook';
 import { triggerSettings } from '../../domain/worldbook/preferences';
 import { DECISION_TEXT, planForEntries, type InjectionPlan } from '../../domain/worldbook/trigger';
@@ -60,41 +61,33 @@ function publish(report: InjectionReport) {
   listeners.forEach((fn) => fn());
 }
 
-// Community jf's field traversal. Scan the completed task input, never the prompt,
-// injected foundation, credentials, or a truncated prefix of the player's edits.
+// The scan seed depends on the exact text length. Visit the task's own values
+// in field order, including repeated values and the local context at the end.
 export function settingText(input: unknown) {
-  const parts: string[] = [];
-  function collect(value: unknown) {
-    if (typeof value === 'string') {
-      if (value.trim()) parts.push(value.trim());
-    } else if (value && typeof value === 'object') {
-      for (const child of Object.values(value)) collect(child);
+  const pending = [input];
+  const lines: string[] = [];
+  while (pending.length) {
+    const item = pending.pop();
+    if (typeof item === 'string') {
+      const line = item.trim();
+      if (line) lines.push(line);
+    } else if (item !== null && typeof item === 'object') {
+      const fields = Object.values(item);
+      for (let i = fields.length - 1; i >= 0; i--) pending.push(fields[i]);
     }
   }
-  collect(input);
-  return parts.join('\n');
+  return lines.join('\n');
 }
 
-// Creation has no chat history. Flatten only supported locations and de-duplicate
-// there, without changing ST placement or repeated entries in an actual turn.
-function creationPlan(plan: InjectionPlan): InjectionPlan {
-  const contents = [
-    ...plan.before,
-    ...plan.after,
-    ...plan.authorNoteTop,
-    ...plan.authorNoteBottom,
-    ...plan.exampleMessages.map((e) => e.content),
-    ...plan.atDepth.flatMap((e) => e.contents),
-  ];
-  return {
-    before: [...new Set(contents.filter(Boolean))],
-    after: [],
-    authorNoteTop: [],
-    authorNoteBottom: [],
-    atDepth: [],
-    exampleMessages: [],
-    outlets: {},
-  };
+// No history anchors during creation. Keep the trigger engine's group order
+// even when a shallower depth was activated before a deeper one.
+function creationMessage(positions: InjectionPlan): InjectionPlan {
+  const before = positions.before.concat(positions.after, positions.authorNoteTop, positions.authorNoteBottom);
+  for (const example of positions.exampleMessages) before.push(example.content);
+  for (const group of positions.atDepth) {
+    for (const text of group.contents) before.push(text);
+  }
+  return { before, after: [], authorNoteTop: [], authorNoteBottom: [], exampleMessages: [], atDepth: [], outlets: {} };
 }
 
 function describeSlots(view: MainWorldview) {
@@ -184,7 +177,7 @@ export async function prepareWorldbookRequest(input: RequestInput) {
     { signal }
   ).catch(() => ({ status: 'skipped' as const, message: '世界书触发扫描失败，本次未插入补充条目。' }));
   if (result.status === 'ok') {
-    playerWorldbook.plan = input.creation ? creationPlan(result.plan) : result.plan;
+    if (!input.creation) playerWorldbook.plan = result.plan;
     const details = result.result;
     const names = new Map(result.books.map((b) => [b.ref.bookId, b.title]));
     report.sources = result.books.map(
@@ -200,13 +193,9 @@ export async function prepareWorldbookRequest(input: RequestInput) {
     // positions is still two distinct entries, except for creation's flat list.
     const eligible = result.activated.filter(a => a.placed && a.position !== ENTRY_POSITIONS.outlet);
     const priorityOrder = [...eligible.filter(a => main.has(a.bookId)), ...eligible.filter(a => !main.has(a.bookId))];
-    const seen = new Set<string>();
-    const selected = priorityOrder.filter(a => {
-      if (!input.creation) return true;
-      if (seen.has(a.content)) return false;
-      seen.add(a.content);
-      return true;
-    });
+    // Choose the owner of each text once, before measuring, reporting or placing it.
+    const selected = input.creation ? uniqBy(priorityOrder, entry => entry.content) : priorityOrder;
+    if (input.creation && selected.length === eligible.length) playerWorldbook.plan = creationMessage(result.plan);
     report.included = selected.length;
     report.used = selected.reduce((sum, a) => sum + a.tokens, 0);
     const rank = new Map(selected.map((a, i) => [a.key, i]));
@@ -251,7 +240,7 @@ export async function prepareWorldbookRequest(input: RequestInput) {
       const planAt = (n: number, skipExempt = false) => {
         const retained = eligible.filter(a => (rank.get(a.key) ?? Infinity) < n && !(skipExempt && a.ignoreBudget));
         const { plan } = planForEntries(retained);
-        return input.creation ? creationPlan(plan) : plan;
+        return input.creation ? creationMessage(plan) : plan;
       };
       if (input.creation && selected.length < eligible.length) playerWorldbook.plan = planAt(selected.length);
       let count = selected.length;
