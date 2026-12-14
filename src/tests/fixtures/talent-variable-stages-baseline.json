@@ -1,19 +1,19 @@
 {
-  "withTalent": "06164ead36a7babd460f8cd7d8b86436e02735467611f8a4e2b6f35299685b60",
+  "withTalent": "3fcfb1764394f3f8c99402ff41f83528a807feb2c0db12a40edd038c37372117",
   "results": [
     {
       "stage": "story",
       "mode": "opening",
-      "messages": "d1bde8224c15babfbf58475704e114a273ebe9ea7d71f83e104aa433f5047a23",
+      "messages": "52b726b2577460eaa3637e2d6a072b89c6abaa1bc9abc35a0d3f32a321b76a2f",
       "context": "c7a42e3cdbfd3d65f53a2596a1b01ef9438b3ae68e6dabeca5b1ed2849e7434f",
-      "modules": "36c36923b20d9bb878d8849e8c744e876107044a36a6114a70a1dba66a6cb121"
+      "modules": "3acccf2f75a5eb9356c76bd55f2e883bce8aafb51b6d6dbe3b866e96ba03a222"
     },
     {
       "stage": "story",
       "mode": "regular",
-      "messages": "426f075a9d768cd0555eb8ba7b7e91115a2fb11dddd56b944dd1394a657103ba",
+      "messages": "f5e1b0cfb0482062d32b6999595e475c817934468105462e9d0927c501500826",
       "context": "8aa09678ba18afe3b2d8deaf69a7bf2685563c4ef91d49fc98d5009c1fadda05",
-      "modules": "47976ea27c526e6d38c7773b65073d5fd386c22cbde5d54c63d8d522aef67f2d"
+      "modules": "2a4b26bcd6694c14eb1682b401af85ff4a55d520b77eeec1dd3f4279ab6287b1"
     },
     {
       "stage": "entities",
@@ -46,16 +46,16 @@
     {
       "stage": "world",
       "mode": "opening",
-      "messages": "ff04931eba62175c05e32a1e0281b265572c8499fa191b60fb72b0d00831415f",
+      "messages": "2ac36d0746620ae5247d0391d478dae43c19c6ca040a54510ceabb0bc30587c5",
       "context": "ac8b27a6ba09d0a442b1891c224a7f7ed5452063fcb581029a75be0f3c65c4b4",
-      "modules": "d1ac78a721581942cc22b44a6a92e2563e85e36d3f94c8a9064c1fc464ee5cb3"
+      "modules": "4b4b28723d3eee920d9e0e9c9d6474989b1e80b64a7af06c3a7145c0988fbcde"
     },
     {
       "stage": "world",
       "mode": "regular",
-      "messages": "3f1a5f3fe5aad440c4fcca8d20f727a5d613eb162661f7b68180b76d6c5e575b",
+      "messages": "f2efc0fc08ff22394aa60acfd62c7df3e17b08b6b02c9d1d90059740f617f2ee",
       "context": "a8512e3f8a07c2b268defdd0df42e6927710364709507e5c4342ecbbc3b0139b",
-      "modules": "744634c40fb660e9f9c0dcb19f6a4996d1ce98068f016eab6116cd4ccb2b4e10"
+      "modules": "5c0b061eca4f3140fc280ddb46e56d3d85f718899f1ef6f1ad084722a4e3052b"
     }
   ]
 }

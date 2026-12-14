@@ -295,6 +295,11 @@
         "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
         "notes": "说明按人物 ID 更正和移除子女条目。",
         "sha256": "278afec503fc84a65a01810b9774f556af0a49bc7966f8cc969eb9c42195a6e9"
+      },
+      "npcAffinityPacing": {
+        "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
+        "notes": "沿用共享关系倾向与同伴确认规则，移除重复的高终值示例，保留命令路径、字段与记忆示例。",
+        "sha256": "0e9f6b7fac182b8f5d9def9d37fb078e872cbeb675f0c91b5a679b1d09ce2a16"
       }
     },
     "variableGroups/npc_ordinary/update.md": {
@@ -368,6 +373,11 @@
         "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
         "notes": "说明按人物 ID 更正和移除子女条目。",
         "sha256": "4e0151ba8217a4c8541bad013c3dc9842aadeb220f7f3f0deacd2f67100337e0"
+      },
+      "npcAffinityPacing": {
+        "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
+        "notes": "沿用共享关系倾向与同伴确认规则，移除重复的高终值示例，保留命令路径、字段与记忆示例。",
+        "sha256": "486e20511e16395722c4006cabccb8a5a3c403a102737824a8b9620deb108d9f"
       }
     },
     "variableGroups/npc_ordinary/offscreen.md": {
@@ -462,6 +472,11 @@
       "npcAgeRecords": {
         "notes": "明确 NPC 建档及现场演算的年龄和生日规则，保留原来源和历次适配记录。",
         "sha256": "4c4551072ce041df16c268a3ce833d89da1e79d5c83eb074074c692cbf93535e"
+      },
+      "npcAffinityPacing": {
+        "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
+        "notes": "沿用共享关系倾向与同伴确认规则，移除重复的高终值示例，保留命令路径、字段与记忆示例。",
+        "sha256": "9c971bb1705314b59d8d582980ee0f19acb0e198d0dabc3dbe5dd9045b9e9a35"
       }
     },
     "variableGroups/npc_special/update.md": {
@@ -530,6 +545,11 @@
       "npcAgeRecords": {
         "notes": "明确 NPC 建档及现场演算的年龄和生日规则，保留原来源和历次适配记录。",
         "sha256": "acd83ffaff9b4d7486b37eba110655c40d53a2aefc5daa1abcfa768ad7225b5d"
+      },
+      "npcAffinityPacing": {
+        "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
+        "notes": "沿用共享关系倾向与同伴确认规则，移除重复的高终值示例，保留命令路径、字段与记忆示例。",
+        "sha256": "416205e90d70da56e7f584b8196edba5d4df9ceeacb111502806c15bb5294a37"
       }
     },
     "variableGroups/npc_special/offscreen.md": {
@@ -581,7 +601,12 @@
       "sourceSha256": "d5f1b6a2550bd3b3f590105fdb007ca2a0a4032768970031d3e458d7a9ea4f7e",
       "treatment": "reviewed-boundary-adaptation",
       "notes": "依据本轮用户审阅要求修正：保留成年人物自愿、独立人格与拒绝权；场所/好感/情绪等按具体事实判断，不设固定门槛、不默认拒绝、不自动扣好感。沿用非露骨边界内容，不引入私密档案/ASD 数值；NSFW 原版全文迁入缺口保持未完成。",
-      "reviewedFromSha256": "9460e578e1087d306943cff946889c148071a75d5614eddd83196b70578d49a9"
+      "reviewedFromSha256": "9460e578e1087d306943cff946889c148071a75d5614eddd83196b70578d49a9",
+      "npcAffinityPacing": {
+        "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
+        "notes": "原生及文学正文区分普通善意与爱情，保留个人选择、停滞和合理的快速吸引。",
+        "sha256": "6bd74ad13bab076d7ad2c21ac483e8ed9f06b17144ceb6881ee329aef447cf9a"
+      }
     },
     "reference/cot_legacy.txt": {
       "origin": "reference",
@@ -1013,6 +1038,11 @@
       "decisionEntryWait": {
         "reason": "抉择类入场强制呈现、暂停等待及三个已结算回合无回应后的处理规则。",
         "sha256": "e5cba2a28273ab0f601bc32519579d8aff3f6169a134c2d931d4878346782e47"
+      },
+      "npcAffinityPacing": {
+        "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
+        "notes": "场外人物独立反应，明确既有好感写入权限和建档占位语义。",
+        "sha256": "d17f3012c63cbf8cd38c93774669e3df20ecc1535fe484e790df3064883178d2"
       }
     },
     "stages/opening/variables.md": {
@@ -1953,6 +1983,11 @@
       "nativeStoryPacing": {
         "notes": "王朝原生正文按近期亲历和附近事件安排露面、休整与场景节奏。",
         "sha256": "0fff9a74891a4d79e6c037ac93f222045cee261bf9cb32ee96d7df5c577d151c"
+      },
+      "npcAffinityPacing": {
+        "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
+        "notes": "叙事规划区分既往关系、当下情绪和有依据的转变，不预设感情进度。",
+        "sha256": "2822f1dce59ffe8e5ccb5502a0784b93d2faff005c5faee7fdd0300b0695c93e"
       }
     },
     "planning/regular.md": {
@@ -1978,6 +2013,11 @@
       "nativeStoryPacing": {
         "notes": "王朝原生正文按近期亲历和附近事件安排露面、休整与场景节奏。",
         "sha256": "ebe215c63338fe7c35c7fc5cda2378b0140fa4860c9baa49e3dc6e042bb9a2b8"
+      },
+      "npcAffinityPacing": {
+        "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
+        "notes": "叙事规划区分既往关系、当下情绪和有依据的转变，不预设感情进度。",
+        "sha256": "b8024fcab4496993d2dba61cb337c7b94023be5ebbc3fe7df66a1734b29b53dc"
       }
     },
     "variableGroups/org_gang/init_world.md": {
@@ -2290,6 +2330,11 @@
       "npcAgeRecords": {
         "notes": "明确 NPC 建档及现场演算的年龄和生日规则，保留原来源和历次适配记录。",
         "sha256": "50aac930b6377e5075fde4bdf44827ab3f85172fae298e31d33e4a7fc37b479d"
+      },
+      "npcAffinityPacing": {
+        "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
+        "notes": "统一普通与特殊人物的关系倾向参考、整回合变化尺度、特殊事件自主判断与单向关系网，改用注明前后值的示例。",
+        "sha256": "2df297e4c9f9f9ad52c6acf21104832141fb520394491fff8e246f7d89036bec"
       }
     },
     "shared/history_output.md": {

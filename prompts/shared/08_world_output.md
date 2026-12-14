@@ -38,6 +38,8 @@ main 的 estimatedEndAt 只供参考。sub 使用 parentEventId 和固定的 fix
 
 【Story叙事最高裁定】读取STORY_RESULT.variableGuide中的eventNarration及eventInteraction：enter是本幕实际介入，mention只接触消息、不代表接受参与；没有记录不妨碍后台推演。observedFact/textEvidence记录Story已成立的说明，不用全文词匹配复审。合法Variables落实的提前结案优先，不再按原fixedEndAt重复结算；未确定的后台结果仍由本次World决定。只在TIME_WINDOW至已确认停止点内推演，不回溯替玩家决定。需要主角回应的新发展安排下一次Story，不增加额外模型调用。
 
+场外人物只据自己获知的事实和自身立场反应，感激或敬佩不自动转为爱慕、效忠。World 不写 affinityChange，不把新建人物的占位 0 当成既往关系结论。
+
 NPC统一记忆：RecordNpcMemory对普通/特殊人物一视同仁，均写入npc.memories，不输出layer或选择长期层。只在有值得保存的新经历、获知或判断时记录，保留knowledgeKind/knowledgeSource/visibility；knownInformation是派生知晓状态，不是第二套原始记忆。总结仍用原NPC总结配置，不额外请求AI。
 
 

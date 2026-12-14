@@ -299,7 +299,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 8077,
+      "characters": 8161,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -309,7 +309,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "e5cba2a28273ab0f601bc32519579d8aff3f6169a134c2d931d4878346782e47",
+      "contentSha256": "d17f3012c63cbf8cd38c93774669e3df20ecc1535fe484e790df3064883178d2",
       "placeholders": []
     },
     {
@@ -647,7 +647,7 @@
       ],
       "toggle": null,
       "domain": "npc_ordinary",
-      "characters": 2471,
+      "characters": 2122,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -657,7 +657,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "278afec503fc84a65a01810b9774f556af0a49bc7966f8cc969eb9c42195a6e9",
+      "contentSha256": "0e9f6b7fac182b8f5d9def9d37fb078e872cbeb675f0c91b5a679b1d09ce2a16",
       "placeholders": []
     },
     {
@@ -673,7 +673,7 @@
       ],
       "toggle": null,
       "domain": "npc_ordinary",
-      "characters": 2462,
+      "characters": 2113,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -683,7 +683,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "4e0151ba8217a4c8541bad013c3dc9842aadeb220f7f3f0deacd2f67100337e0",
+      "contentSha256": "486e20511e16395722c4006cabccb8a5a3c403a102737824a8b9620deb108d9f",
       "placeholders": []
     },
     {
@@ -726,7 +726,7 @@
       ],
       "toggle": null,
       "domain": "npc_special",
-      "characters": 3494,
+      "characters": 3145,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -736,7 +736,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "4c4551072ce041df16c268a3ce833d89da1e79d5c83eb074074c692cbf93535e",
+      "contentSha256": "9c971bb1705314b59d8d582980ee0f19acb0e198d0dabc3dbe5dd9045b9e9a35",
       "placeholders": []
     },
     {
@@ -752,7 +752,7 @@
       ],
       "toggle": null,
       "domain": "npc_special",
-      "characters": 3485,
+      "characters": 3136,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -762,7 +762,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "acd83ffaff9b4d7486b37eba110655c40d53a2aefc5daa1abcfa768ad7225b5d",
+      "contentSha256": "416205e90d70da56e7f584b8196edba5d4df9ceeacb111502806c15bb5294a37",
       "placeholders": []
     },
     {
@@ -2299,7 +2299,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 672,
+      "characters": 825,
       "version": "0.1.1-boundary-review",
       "messageRole": "system",
       "activation": "always",
@@ -2309,7 +2309,7 @@
       "orderGroup": "writing",
       "reorderable": false,
       "category": "writing",
-      "contentSha256": "ac61c6575a53977767cc203dbd5a26ae117946b22e5a13dd6c990bd8a5d92834",
+      "contentSha256": "6bd74ad13bab076d7ad2c21ac483e8ed9f06b17144ceb6881ee329aef447cf9a",
       "placeholders": []
     },
     {
@@ -2376,7 +2376,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 3843,
+      "characters": 3873,
       "version": "0.5.6-story-tags",
       "messageRole": "system",
       "activation": "always",
@@ -2386,7 +2386,7 @@
       "orderGroup": "planning",
       "reorderable": false,
       "category": "planning",
-      "contentSha256": "0fff9a74891a4d79e6c037ac93f222045cee261bf9cb32ee96d7df5c577d151c",
+      "contentSha256": "2822f1dce59ffe8e5ccb5502a0784b93d2faff005c5faee7fdd0300b0695c93e",
       "placeholders": []
     },
     {
@@ -2402,7 +2402,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 6225,
+      "characters": 6265,
       "version": "0.5.6-story-tags",
       "messageRole": "system",
       "activation": "always",
@@ -2412,7 +2412,7 @@
       "orderGroup": "planning",
       "reorderable": false,
       "category": "planning",
-      "contentSha256": "ebe215c63338fe7c35c7fc5cda2378b0140fa4860c9baa49e3dc6e042bb9a2b8",
+      "contentSha256": "b8024fcab4496993d2dba61cb337c7b94023be5ebbc3fe7df66a1734b29b53dc",
       "placeholders": []
     },
     {
@@ -2747,7 +2747,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 5073,
+      "characters": 5683,
       "version": "0.8.0-m8-p0a",
       "messageRole": "system",
       "activation": "always",
@@ -2757,7 +2757,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "50aac930b6377e5075fde4bdf44827ab3f85172fae298e31d33e4a7fc37b479d",
+      "contentSha256": "2df297e4c9f9f9ad52c6acf21104832141fb520394491fff8e246f7d89036bec",
       "placeholders": []
     },
     {
