@@ -26,8 +26,8 @@ function reply(stream: boolean, step: number, done: boolean) {
 for (const sample of [
   { kind: '开局', model: 'deepseek-flash', protocol: 'deepseek', stream: true, contexts: 0 },
   { kind: '旧档与多轮历史', model: 'deepseek-v4-pro', protocol: 'deepseek', stream: false, contexts: 1 },
-  { kind: '仅真实工具', model: 'deepseek-flash', protocol: 'deepseek', stream: false, contexts: 2 },
-  { kind: '仅真实工具', model: 'deepseek-v4-pro', protocol: 'openai', stream: true, contexts: 2 },
+  { kind: '连续两次 context', model: 'deepseek-flash', protocol: 'deepseek', stream: false, contexts: 2 },
+  { kind: '连续两次 context', model: 'deepseek-v4-pro', protocol: 'openai', stream: true, contexts: 2 },
 ] as const) test('DeepSeek 2.1.9-3 ' + sample.kind + (sample.stream ? ' SSE' : ' JSON'), async ({ page }) => {
   const sent: Body[] = [];
   await page.route('**/mock-deepseek-tools', route => {
@@ -37,7 +37,10 @@ for (const sample of [
     const start = body.messages.map(m => m.role).lastIndexOf('user') + 1;
     const missing = body.messages.slice(start).some(m => m.role === 'assistant'
       && (body.tools?.length || m.tool_calls?.length) && typeof m.reasoning_content !== 'string');
-    if (missing && body.thinking?.type !== 'disabled')
+    // 另一路 Mock 先接受预设历史，再单独检查实际返回过的每一笔 context，避免首个 400 掩盖续写问题。
+    const missingReply = thoughts.slice(0, step).some((expected, i) =>
+      body.messages.find(m => m.tool_calls?.[0]?.id === 'upstream-' + i)?.reasoning_content !== expected);
+    if (missingReply || (sample.kind !== '连续两次 context' && missing && body.thinking?.type !== 'disabled'))
       return route.fulfill({ status: 400, json: { error: { type: 'invalid_request_error',
         message: 'The `reasoning_content` in the thinking mode must be passed back to the API.' } } });
     return route.fulfill(reply(sample.stream, step, step >= sample.contexts));
@@ -54,7 +57,7 @@ for (const sample of [
     const vault = new CredentialVault(sessionStorage, localStorage);
     vault.set(channel.id, 'mock-credential');
     const snapshot = channelSnapshot(channel, vault, model, 'story');
-    const messages = kind === '仅真实工具' ? [] : [{ role: 'system', content: '<run_tool_replacement>' }];
+    const messages = [{ role: 'system', content: '<run_tool_replacement>' }];
     if (kind === '旧档与多轮历史') messages.push(
       { role: 'system', content: '<<<|catgodml|historyStart>>>' },
       { role: 'user', content: '出发' }, { role: 'assistant', content: '旧档原文' }, { role: 'user', content: '靠岸' },
@@ -74,14 +77,13 @@ for (const sample of [
       return { error: failure.code, http: failure.status };
     }
   }, sample);
-  expect(result).toMatchObject({ text: story });
+  expect(result, `已发送 ${sent.length} 次 POST`).toMatchObject({ text: story });
   expect(sent).toHaveLength(sample.contexts + 1);
   expect(result.inspections).not.toContain('原生甲');
   expect(result.inspections).not.toContain('原生乙');
-  const synthesized = sample.kind !== '仅真实工具';
   for (const [i, body] of sent.entries()) {
     expect(body.stream).toBe(sample.stream);
-    expect(body.thinking).toEqual(synthesized ? { type: 'disabled' } : undefined);
+    expect(body.thinking).toEqual({ type: 'disabled' });
     expect(body.messages.slice(0, sent[0].messages.length)).toEqual(sent[0].messages);
     expect(body.messages).toHaveLength(sent[0].messages.length + 2 * i);
     for (let j = 0; j < i; j++) {
@@ -92,11 +94,10 @@ for (const sample of [
     }
   }
   expect(JSON.stringify(sent[0])).not.toContain('reasoning_content');
-  if (synthesized) {
-    const ids = sent[0].messages.flatMap(m => m.tool_calls?.map(c => c.id) ?? []);
-    expect(ids).toEqual(['call_init_context_00', ...(sample.kind === '开局' ? [] : ['call_hist_01', 'call_hist_02']), 'call_sync_final']);
-    expect(JSON.stringify(sent[0])).toContain('<think>');
-    if (sample.kind !== '开局') expect(JSON.stringify(sent[0])).toContain('旧档原文');
-  }
+  const ids = sent[0].messages.flatMap(m => m.tool_calls?.map(c => c.id) ?? []);
+  const history = sample.kind === '旧档与多轮历史';
+  expect(ids).toEqual(['call_init_context_00', ...(history ? ['call_hist_01', 'call_hist_02'] : []), 'call_sync_final']);
+  expect(JSON.stringify(sent[0])).toContain('<think>');
+  if (history) expect(JSON.stringify(sent[0])).toContain('旧档原文');
   if (sample.stream) expect(result.observed).toContain('仅公开观察的别名');
 });
