@@ -41,6 +41,7 @@ export interface InjectionReport {
   rows: Row[];
   total: number;
   wireTokens?: number;
+  via?: 'worker' | 'main-thread';
 }
 // Local-only, bounded view. Never attach these names or observations to error uploads.
 let reports: InjectionReport[] = [];
@@ -187,6 +188,11 @@ export async function prepareWorldbookRequest(input: RequestInput) {
     report.sources = result.books.map(
       (b) => b.title + ' · ' + (b.ref.keywordsOnly ? '主书关键词' : '普通') + ' · ' + b.ref.versionId
     );
+    report.via = result.via;
+    if (result.omitted?.length) {
+      report.sources.push(...result.omitted.map(b => b.title + ' · ' + b.ref.versionId + ' · 数量上限未扫描'));
+      report.notes.push(`优先保留本回合冻结的主世界书，因扫描数量上限，${result.omitted.length} 本普通世界书未参与扫描。`);
+    }
     report.used = result.budget.used;
     report.loops = details?.loops ?? 1;
     report.scanned = details?.scannedMessages ?? 0;

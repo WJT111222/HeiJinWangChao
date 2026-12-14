@@ -210,9 +210,14 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
   const hard = Math.max(0, Math.floor(Math.min(settings.budgetCap, input.storyRemainingTokens)));
   const budget = Math.min(soft, hard);
   let used = 0, overflowed = false;
+  // Ordinary hits are provisional across recursive rounds. Reclaim them in reverse
+  // admission order, never spending a second scan or rerolling a group/probability.
+  const ordinary: Item[] = [];
+  let mainUsed = 0, mainOverflowed = false;
+  let mainRemaining = items.filter(i => primary.has(i.bookId)).length;
 
   const messages = input.messages.slice(0, MAX_SCAN_MESSAGES).map((m) => m.trim());
-  const recurse: string[] = [];
+  const recurse = new Map<number, Map<string, string>>();
   let skew = 0, scannedMessages = 0;
   // 扫描文本只取决于深度、是否带递归缓冲；同一轮内按这两项缓存，拼接时计入工作量。
   let textCache = new Map<string, string>();
@@ -221,12 +226,12 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
     if (depth <= 0) return '';
     depth = Math.min(Math.trunc(depth), MAX_SCAN_MESSAGES);
     scannedMessages = Math.max(scannedMessages, Math.min(messages.length, depth));
-    const withRecursion = recurse.length > 0 && state !== Scan.MinActivations;
+    const withRecursion = recurse.size > 0 && state !== Scan.MinActivations;
     const cacheKey = `${depth}|${withRecursion ? 1 : 0}`;
     const cached = textCache.get(cacheKey);
     if (cached !== undefined) return cached;
     let text = `\u0001${messages.slice(0, depth).join('\n\u0001')}`;
-    if (withRecursion) text += `\n\u0001${recurse.join('\n\u0001')}`;
+    if (withRecursion) text += `\n\u0001${Array.from(recurse.values(), group => [...group.values()].join('\n')).join('\n\u0001')}`;
     meter.charge(text.length * WORK_WEIGHTS.textChar);
     textCache.set(cacheKey, text);
     return text;
@@ -253,12 +258,13 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
   };
 
   const activated = new Map<string, { item: Item; content: string; tokens: number; loop: number; reason: DecisionReason; detail?: string }>();
-  const failedProbability = new Set<string>();
-  let allActivatedText = '';
+  const excluded = new Set<string>();
+  let allActivatedText = '', mainActivatedText = '';
   // 默认估算器（conservativeTokens）按码点分类计数后取整，可以分段累加；自定义估算器仍整段计算。
   // 各段都以换行分隔，拼接处不会把两个代理码元拼成一个码点，所以累加结果与整段估算完全一致。
   const incremental = input.estimateTokens === undefined;
   const allCounts: CharCounts = { ascii: 0, other: 0 };
+  const mainCounts: CharCounts = { ascii: 0, other: 0 };
   const delayLevels = [...new Set(items.filter((i) => i.entry.delayUntilRecursion).map((i) => i.level))].sort((a, b) => a - b);
   let currentLevel = delayLevels.shift() ?? 0;
   const safetyLimit = items.length + delayLevels.length + messages.length + 5;
@@ -309,7 +315,7 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
     // 4. 找出本轮可以激活的条目。工作量超限时停止，本轮未判断的条目逐条标明原因。
     for (let k = 0; k < items.length; k++) {
       const item = items[k];
-      if (failedProbability.has(item.key) || activated.has(item.key)) continue;
+      if (excluded.has(item.key) || activated.has(item.key)) continue;
       try {
         const hit = evaluate(item, state);
         if (hit) {
@@ -320,7 +326,7 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
         if (!(error instanceof ScanLimitReached)) throw error;
         exhausted ??= { loop, key: item.key };
         for (const rest of items.slice(k)) {
-          if (!failedProbability.has(rest.key) && !activated.has(rest.key)) decide(rest, 'scan_limit_reached', loop);
+          if (!excluded.has(rest.key) && !activated.has(rest.key)) decide(rest, 'scan_limit_reached', loop);
         }
         break;
       }
@@ -344,13 +350,15 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
     filterGroups(list, state);
 
     const allTokens = incremental ? tokensOf(allCounts) : estimate(allActivatedText);
+    const mainTokens = incremental ? tokensOf(mainCounts) : estimate(mainActivatedText);
     let pending = '';
     const pendingCounts: CharCounts = { ascii: 0, other: 0 };
     let ignoresLeft = list.filter((i) => i.entry.ignoreBudget).length;
     for (let k = 0; k < list.length; k++) {
       const item = list[k], e = item.entry;
       if (e.ignoreBudget) ignoresLeft--;
-      if (overflowed && !e.ignoreBudget) {
+      const main = primary.has(item.bookId);
+      if ((main ? mainOverflowed : overflowed) && !e.ignoreBudget) {
         decide(item, 'budget_exceeded', loop);
         if (ignoresLeft > 0) continue;
         for (const rest of list.slice(k + 1)) decide(rest, 'budget_exceeded', loop);
@@ -358,7 +366,7 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
       }
       if (e.useProbability && e.probability !== 100 && !isSticky(item)) {
         const roll = rng() * 100;
-        if (!(roll <= e.probability)) { failedProbability.add(item.key); decide(item, 'probability_failed', loop, `掷出 ${roll.toFixed(2)}，需要 ≤ ${e.probability}`); continue; }
+        if (!(roll <= e.probability)) { excluded.add(item.key); decide(item, 'probability_failed', loop, `掷出 ${roll.toFixed(2)}，需要 ≤ ${e.probability}`); continue; }
       }
       item.content = substitute(item.content);
       // 软预算按“已激活文本 + 本轮累积文本”整体估算（参照版本语义）。默认估算器可加性计数，
@@ -375,17 +383,37 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
         ? conservativeTokens(JSON.stringify(JSON.stringify(item.content).replace(/[<>&]/g, '\\u0000')))
         : contentCounts ? tokensOf(contentCounts) : estimate(item.content);
       const tokens = cost + 1;
-      if (!e.ignoreBudget && (allTokens + (incremental ? tokensOf(pendingCounts) : estimate(pending)) >= budget
-        || used + tokens > budget)) {
+      // Main candidates precede all ordinary candidates in this round, so pending
+      // still contains only main text when checking a main hit.
+      const committed = main ? mainUsed : used;
+      if (!e.ignoreBudget && ((main ? mainTokens : allTokens) + (incremental ? tokensOf(pendingCounts) : estimate(pending)) >= budget
+        || committed + tokens > budget)) {
         overflowed = true;
-        decide(item, hard < soft && used + tokens > hard ? 'hard_budget_exceeded' : 'budget_exceeded', loop, `预算 ${budget}`);
+        if (main) mainOverflowed = true;
+        excluded.add(item.key);
+        decide(item, hard < soft && committed + tokens > hard ? 'hard_budget_exceeded' : 'budget_exceeded', loop, `预算 ${budget}`);
         continue;
       }
-      if (used + tokens > hard) {
-        if (!e.ignoreBudget) overflowed = true;
-        decide(item, 'hard_budget_exceeded', loop, `上限 ${hard}，已用 ${used}，本条约 ${tokens}`);
+      if (committed + tokens > hard) {
+        decide(item, 'hard_budget_exceeded', loop, `上限 ${hard}，已用 ${committed}，本条约 ${tokens}`);
         continue;
       }
+      if (main) {
+        const limit = e.ignoreBudget ? hard : budget;
+        while (used + tokens > limit) {
+          const last = ordinary.pop()!;
+          const dropped = activated.get(last.key)!;
+          used -= dropped.tokens;
+          activated.delete(last.key);
+          excluded.add(last.key);
+          const group = recurse.get(dropped.loop);
+          if (group?.delete(last.key) && !group.size) recurse.delete(dropped.loop);
+          overflowed = true;
+          decide(last, limit === hard ? 'hard_budget_exceeded' : 'budget_exceeded', loop, '为递归命中的主书条目让出预算');
+        }
+        mainUsed += tokens;
+        mainRemaining--;
+      } else if (primary.size) ordinary.push(item);
       used += tokens;
       const reason = why.get(item.key)!;
       activated.set(item.key, { item, content: item.content, tokens, loop, reason: reason.reason, ...(reason.detail !== undefined ? { detail: reason.detail } : {}) });
@@ -396,9 +424,10 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
     // 有意与参照版本不同：只有本轮真正激活、且未设置阻止递归的条目提供递归文本。
     // 参照版本会把被预算拒绝的条目也放进递归缓冲；王朝有硬上限，被拒绝的条目不得间接激活其他条目。
     const forRecursion = list.filter((i) => activated.get(i.key)?.loop === loop && !i.entry.preventRecursion);
-    if (settings.recursive && !overflowed && forRecursion.length) next = Scan.Recursion;
-    if (settings.recursive && !overflowed && state === Scan.MinActivations && recurse.length) next = Scan.Recursion;
-    if (next === Scan.None && !overflowed && settings.minActivations > 0 && activated.size < settings.minActivations) {
+    const canContinue = !overflowed || (mainRemaining > 0 && !mainOverflowed);
+    if (settings.recursive && canContinue && forRecursion.length) next = Scan.Recursion;
+    if (settings.recursive && canContinue && state === Scan.MinActivations && recurse.size) next = Scan.Recursion;
+    if (next === Scan.None && canContinue && settings.minActivations > 0 && activated.size < settings.minActivations) {
       const depth = settings.scanDepth + skew;
       const overMax = settings.minActivationsDepthMax > 0 && depth > settings.minActivationsDepthMax || depth > input.messages.length;
       if (!overMax) { next = Scan.MinActivations; skew++; }
@@ -409,7 +438,15 @@ export function runWorldbookTrigger(input: TriggerInput): TriggerResult {
     if (state !== Scan.None) {
       const text = forRecursion.map((i) => i.content).join('\n');
       if (text) {
-        recurse.push(text);
+        recurse.set(loop, new Map(forRecursion.map(i => [i.key, i.content])));
+        if (mainRemaining > 0) {
+          const mainText = forRecursion.filter(i => primary.has(i.bookId)).map(i => i.content).join('\n');
+          if (mainText && incremental) {
+            const counts = countChars(mainText);
+            mainCounts.ascii += counts.ascii + 1;
+            mainCounts.other += counts.other;
+          } else if (mainText) mainActivatedText = `${mainText}\n${mainActivatedText}`;
+        }
         if (incremental) { const counts = countChars(text); allCounts.ascii += counts.ascii + 1; allCounts.other += counts.other; }
         else allActivatedText = `${text}\n${allActivatedText}`;
       }

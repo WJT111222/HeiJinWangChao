@@ -83,6 +83,7 @@ export type StoryWorldbookOutcome =
     activated: ActivatedEntry[];
     books: EnabledBook[];
     missing?: number;
+    omitted?: EnabledBook[];
     budget: TriggerResult['budget'];
     /** 扫描是否因工作量上限提前结束（结果不完整，但可以照常使用）。 */
     incomplete: boolean;
@@ -192,6 +193,7 @@ export async function prepareStoryWorldbook(
     if (!opened.ok) return skipped(opened.code);
     let books: EnabledBook[];
     let missing = 0;
+    let omitted: EnabledBook[] = [];
     try {
       const second = await guard.race(opened.library.enabledBooks(true));
       if (typeof second === 'string') return skipped(second);
@@ -204,7 +206,11 @@ export async function prepareStoryWorldbook(
           const current = books.find(b => b.ref.bookId === bookId && b.ref.contentHash === contentHash);
           return {title, maxScanDepth:current?.maxScanDepth, ref:{bookId,versionId,contentHash,keywordsOnly:true}};
         });
-        books = [...books.filter(({ref}) => !ref.keywordsOnly && !mainIds.has(ref.bookId)), ...frozen];
+        // The current shelf and the frozen turn each fit separately, but their union may not.
+        const ordinary = books.filter(({ref}) => !ref.keywordsOnly && !mainIds.has(ref.bookId));
+        const room = Math.max(0, TRIGGER_RESOURCE_LIMITS.maxBooks - frozen.length);
+        omitted = ordinary.slice(room);
+        books = [...frozen, ...ordinary.slice(0, room)];
       }
     } finally { opened.library.close(); }
     if (books.length === 0) return missing ? skipped('missing_version') : { status: 'off' };
@@ -225,6 +231,7 @@ export async function prepareStoryWorldbook(
     }, { signal: run.signal, deadline });
     const result = fromOutcome(outcome, books);
     if (result.status === 'ok' && missing) result.missing = missing;
+    if (result.status === 'ok' && omitted.length) result.omitted = omitted;
     return result;
   } catch {
     return skipped('internal');
