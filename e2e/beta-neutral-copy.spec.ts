@@ -25,10 +25,11 @@ async function mute(page: import('@playwright/test').Page) {
   });
 }
 
-test('中性须知第四章与云端公告：保留六章、完整隐私提醒、正式版更新及备份提醒', async ({ page }, info) => {
+test('七章须知与云端公告保留完整隐私提醒、正式版更新及备份提醒', async ({ page }, info) => {
   await page.goto('/');
   const dialog = page.getByRole('dialog', { name: '黑金王朝 · 游玩须知与免责声明', exact: true });
-  await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(6);
+  await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(7);
+  await expect(dialog.getByRole('heading', { name: '七、版权与授权' })).toBeAttached();
   for (const paragraph of privacy) await expect(dialog.getByLabel('免责声明内容')).toContainText(paragraph);
   await expect(dialog).not.toContainText('允许玩家自行配置');
   await expect(dialog).not.toContainText('第三方 AI 服务与费用');
@@ -48,7 +49,7 @@ test('中性须知第四章与云端公告：保留六章、完整隐私提醒�
   await expect(updateText.first()).toContainText('【更新须知】存档内容升级至 V15，兼容 V10 至 V14 的存档，可继续游玩，无需重新开局。');
   await expect(updateText.first()).toContainText('更新前建议到存档馆导出重要存档，并在「历史存档」单独导出要保留的收藏节点。');
   await expect(updateText.first()).toContainText('更新后刷新游戏页面，也请关闭或刷新仍开着的旧版标签页。');
-  await expect(updateText.filter({ hasText: /^· 新增：.*变量管理/u })).toContainText('玩家存档编辑器');
+  await expect(updateText.filter({ hasText: /^· 新增：「设置 → 变量管理」/u })).toContainText('玩家存档编辑器');
   await expect(updateText.filter({ hasText: /^· 新增：.*玩家行动原文/u })).toContainText('历史行动的展示不会额外增加模型请求内容');
   await expect(updateText.filter({ hasText: /^· 优化：.*小黑书取消热榜分页/u })).toContainText('最近 30 篇');
   await expect(updateText.first()).toContainText('旧版程序不能读取 V15 存档。');

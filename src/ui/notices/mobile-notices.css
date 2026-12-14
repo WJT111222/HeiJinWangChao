@@ -14,7 +14,7 @@
  .notice-chapters{flex:none;position:relative;border-block:1px solid var(--line);background:var(--sheet);}
  .notice-chapters>div{display:flex;gap:.35rem;overflow-x:auto;scrollbar-width:none;padding:.5rem 110px .5rem 14px;}
  .notice-chapters button{flex:none;display:flex;gap:.35rem;align-items:center;padding:.3rem .7rem;border-radius:999px;font-size:.72rem;color:var(--muted);background:var(--hover);white-space:nowrap;}
- .notice-chapters button i{font: .68rem var(--font-title);color:var(--dim);}.notice-chapters button[aria-current=true]{color:var(--on-gold);background:var(--gold);border-color:transparent;font-weight:600;}.notice-chapters button[aria-current=true] i{color:inherit;}
+ .notice-chapters button i{font: .68rem var(--font-title);color:var(--dim);}.mobile-notice-document .notice-chapters button[aria-current=true]{color:var(--on-gold);background:var(--gold);border-color:transparent;font-weight:600;}.notice-chapters button[aria-current=true] i{color:inherit;}
  .notice-percent{position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;padding:0 12px 0 22px;font: .6rem var(--font-mono);color:var(--gold-hi);background:linear-gradient(90deg,transparent,var(--sheet) 30%);pointer-events:none;}
  .notice-progress{position:absolute;bottom:-1px;left:0;width:var(--read);height:2px;background:var(--gold);transition:width .15s;}
  .mobile-notice-document .modal-body{display:flex;overflow:hidden;padding:0;touch-action:auto;}

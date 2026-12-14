@@ -74,7 +74,6 @@ export interface RequestOptions {
   /** Internal Story-only handoff: caller must strictly validate received content. */
   validateStoryOutputLimit?: boolean;
   playerWorldbook?: PlayerWorldbook;
-  verifyWire?: (body: string) => void;
   onResponseDiagnostics?: (diagnostics: ResponseDiagnostics) => void;
   onResponseBody?: (observation: ResponseBodyObservation) => void;
   signal?: AbortSignal;
@@ -470,9 +469,12 @@ export class AiClient {
       return await operation(options, async (signal) => {
         if (signal.aborted) throw new AiError('cancelled');
         const send = (wire: ReturnType<typeof wireRequest>, requestSignal: AbortSignal) => {
-          if (typeof wire.init.body === 'string') options.verifyWire?.(wire.init.body);
           diagnostics = wire.diagnostics;
-          if (typeof wire.init.body === 'string') requestChars = wire.init.body.length;
+          if (typeof wire.init.body === 'string') {
+            requestChars = wire.init.body.length;
+            try { options.playerWorldbook?.onWire?.(wire.init.body); }
+            catch { /* Worldbook diagnostics cannot affect transport. */ }
+          }
           try { if (options.recordInspection !== false) inspectionId = requestInspections.start(snapshot, wire.init.body, options.inspection, wire.presetSamplingInspection); }
           catch { /* Inspection cannot affect transport. */ }
           // 酒馆路径在真正发出时由 response() 记录；确认续写的请求也要等到实际发送。

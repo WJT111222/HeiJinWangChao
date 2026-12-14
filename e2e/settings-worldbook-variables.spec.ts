@@ -96,7 +96,9 @@ test('世界书与变量设置保护未保存修改，保存后同时进入下�
     .getByRole('button', { name: '放弃本次修改', exact: true }).click();
   if (isMobile) await category('变量管理').click();
   const domains = panel.getByRole('navigation', { name: '变量分区' });
-  await expect(domains.getByRole('button')).toHaveCount(9);
+  await expect(domains.getByRole('button')).toHaveText([
+    '主角', '人物', '世界', '组织', '经济', '物品', '记忆', '历史', '后宫', '手机', '系统与冒险', '存档',
+  ]);
   await panel.getByRole('button', { name: '路径修订', exact: true }).click();
   const addressing = { playerToNpc: '晚晴', npcToPlayer: '老大' };
   await panel.getByLabel('变量路径').fill('/npc/npc-a/addressing');

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { prototypeSandbox } from './experiments/spreset/devServer';
 import { oracleSandbox } from './experiments/meowssiah/plugin';
 import { oracle219Sources } from './experiments/meowssiah219/plugin';
@@ -27,7 +28,15 @@ export default defineConfig(({ command }) => ({
   define: {
     'import.meta.env.VITE_FEEDBACK_BUILD': JSON.stringify(command === 'build' ? buildVersion() : 'development'),
   },
-  plugins: [react(), prototypeSandbox(), oracleSandbox(), oracle219Sources()],
+  plugins: [react(), prototypeSandbox(), oracleSandbox(), oracle219Sources(), {
+    name: 'distribution-notices',
+    apply: 'build',
+    generateBundle() {
+      for (const fileName of ['LICENSE.md', 'THIRD_PARTY_NOTICES.md', 'docs/background-music.md']) {
+        this.emitFile({ type: 'asset', fileName, source: readFileSync(new URL(fileName, import.meta.url)) });
+      }
+    },
+  }],
   build: { target: ['ios16', 'safari16', 'chrome111', 'edge111', 'firefox114'] },
   test: {
     environment: 'node',

@@ -6,6 +6,7 @@ import sourceLock from '../../prompts/sources.lock.json';
 import { createTalentId, talentFieldLimits, type CustomTalentFields } from '../domain/protagonist/customTalent';
 import { officialIds } from '../domain/worldbook/mainWorldbook';
 import { defaultWorldbookPreferences } from '../domain/worldbook/preferences';
+import { conservativeTokens } from '../domain/worldbook/triggerSupport';
 import { readPromptResource } from '../prompts/loader';
 import { promptManifest } from '../prompts/manifest';
 import { moduleActivation } from '../prompts/selection';
@@ -74,7 +75,8 @@ async function install(lib: WorldbookLibrary, main: boolean) {
   const revised = await lib.reviseBook(created.book.bookId, {
     purpose: main ? 'main' : 'ordinary',
     add: [
-      ...(main ? [{ entryId: 'base', constant: true, content: 'CT_FOUNDATION_11' }] : []),
+      ...(main ? [{ entryId: 'base', constant: true, content: 'CT_FOUNDATION_11' }]
+        : [{ entryId: 'duplicate', keys, content: 'CT_MAIN_KEY_22', order: 300 }]),
       { entryId: 'hit', keys, content: main ? 'CT_MAIN_KEY_22' : 'CT_OPTIONAL_33' },
       { entryId: 'irrelevant', keys: ['黑色铅笔'], content: 'CT_UNMATCHED_44' },
     ],
@@ -147,7 +149,12 @@ it('本地 HTTP 验证名称、构思、人物背景与重新生成，独立世�
       const markers = body.match(/CT_\w+_\d+/g)?.sort();
       expect(markers).toEqual(['CT_FOUNDATION_11', 'CT_MAIN_KEY_22', 'CT_OPTIONAL_33']);
       const report = recentInjections()[0];
-      expect(report).toMatchObject({ channel: 'creation.talent', included: 2, budget: { output: max_tokens } });
+      expect(report).toMatchObject({
+        channel: 'creation.talent', included: 2, budget: { output: max_tokens }, wireTokens: conservativeTokens(body),
+      });
+      expect(report.rows.filter(row => row.reason === '重复内容已合并')).toMatchObject([
+        { title: '天赋补充 · duplicate', included: false },
+      ]);
       expect(JSON.stringify(report)).not.toMatch(/CT_FOUNDATION_11|折页|钟楼|邮差|fixture-only-talent-key/);
       evidence.push({
         label, channel: report.channel, model, action: input.action, requests: bodies.length - n,
@@ -161,14 +168,18 @@ it('本地 HTTP 验证名称、构思、人物背景与重新生成，独立世�
     if (process.env.TALENT_COMPLETION_EVIDENCE)
       writeFileSync(process.env.TALENT_COMPLETION_EVIDENCE, JSON.stringify(evidence, null, 2) + '\n');
 
-    await lib.savePreferences({ ...defaultWorldbookPreferences, budgetCap: 0 });
-    await run(cases[0][1], fetch);
-    expect(bodies).toHaveLength(5);
-    expect(bodies[4]).toContain('CT_FOUNDATION_11');
-    expect(bodies[4]).not.toMatch(/CT_(MAIN_KEY|OPTIONAL)_/);
-    await lib.savePreferences({ ...defaultWorldbookPreferences, contextTokens: 1000 });
-    await expect(run(cases[0][1], fetch)).rejects.toMatchObject({ details: { fieldPath: 'worldbook.capacity' } });
-    expect(bodies).toHaveLength(5);
+    for (const limits of [{ budgetCap: 0 }, { contextTokens: 1000 }]) {
+      await lib.savePreferences({ ...defaultWorldbookPreferences, ...limits });
+      const n = bodies.length;
+      await expect(run(cases[0][1], fetch)).resolves.toEqual({ kind: 'talent', fields: cases[0][2] });
+      expect(bodies).toHaveLength(n + 1);
+      expect(bodies[n]).toContain('CT_FOUNDATION_11');
+      expect(bodies[n]).not.toMatch(/CT_(MAIN_KEY|OPTIONAL)_/);
+      expect(recentInjections()[0]).toMatchObject({
+        channel: 'creation.talent', budget: { ...limits, limit: 0 }, included: 0, wireTokens: conservativeTokens(bodies[n]),
+      });
+    }
+    expect(bodies[5]).toBe(bodies[4]);
   } finally {
     lib.close();
     await new Promise<void>(resolve => server.close(() => resolve()));

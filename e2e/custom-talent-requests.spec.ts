@@ -1,9 +1,12 @@
 import { test, expect } from './helpers/test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { conservativeTokens } from '../src/domain/worldbook/triggerSupport';
+import corridor from '../src/presets/corridor/manifest.json' with { type: 'json' };
 import controls from '../src/presets/resources/peinture-controls.json' with { type: 'json' };
 
 const marker = 'TALENT_WIRE_527';
+const optional = 'OPTIONAL_ENTRY_713';
 const customTalent = {
   id: 'custom:4fc0a451-90f2-45de-91f7-643b98dbede8',
   name: '灯火通明',
@@ -15,19 +18,23 @@ const customTalent = {
   boundary: '只能留意视线所及的范围。',
 };
 
-for (const preset of [
-  'heijin-native-story-delivery',
-  'peinture-1118',
-  'meowssiah-219',
-  'huluhulu-120',
-  'creation-corridor-086',
-]) {
+const scenarios: { preset: string; limits?: { budgetCap?: number; contextTokens?: number }; tool?: string }[] = [
+  { preset: 'heijin-native-story-delivery' },
+  { preset: 'peinture-1118' },
+  { preset: 'meowssiah-219' },
+  { preset: 'huluhulu-120' },
+  { preset: corridor.id },
+  { preset: 'meowssiah-219', limits: { budgetCap: 0 }, tool: 'soliumbra_reply' },
+  { preset: corridor.id, limits: { contextTokens: 1 }, tool: 'output_everything_here' },
+];
+
+for (const { preset, limits, tool } of scenarios) {
   test(
-    preset + ' 实际正文请求保留一份冻结天赋，世界书与自定义定义均不进入系统指令',
+    preset + (limits ? ' 可选预算耗尽仍发送完整天赋和常驻资料' : ' 实际正文请求保留一份冻结天赋，世界书与自定义定义均不进入系统指令'),
     { tag: '@ui-webkit' },
     async ({ page }, info) => {
       await page.addInitScript(
-        ({ selected, script }) => {
+        ({ selected, script, packages }) => {
           if (window !== window.top) return;
           const options =
             selected === 'heijin-native-story-delivery'
@@ -36,10 +43,19 @@ for (const preset of [
                   selected: null,
                   packages: { [selected]: { version: '1', entries: {}, scripts: { [script]: { enabled: true } } } },
                 }
-              : { enabled: true, selected, packages: {} };
+              : { enabled: true, selected, packages };
           localStorage.setItem('heijin.story-presets.v1', JSON.stringify(options));
         },
-        { selected: preset, script: controls.mainScript }
+        {
+          selected: preset,
+          script: controls.mainScript,
+          packages: preset === corridor.id && limits
+            ? { [preset]: {
+                version: corridor.version, entries: {}, scripts: {},
+                scriptVariables: { [Object.keys(corridor.scriptEditions)[0]]: { toolTransport: true } },
+              } }
+            : {},
+        }
       );
       const sent: string[] = [];
       const story = '林舟在路灯下看清了店铺的招牌。';
@@ -78,7 +94,7 @@ for (const preset of [
         const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/v1';
         await page.goto('/');
         const result = await page.evaluate(
-          async ({ talent, url }) => {
+          async ({ talent, url, limits, optional }) => {
             const paths = [
               '/src/services/storage/saveRepository.ts',
               '/src/domain/drafts.ts',
@@ -89,6 +105,8 @@ for (const preset of [
               '/src/services/ai/credentials.ts',
               '/src/ui/settings/model.ts',
               '/src/workflows/storyStage.ts',
+              '/src/services/storage/worldbookLibrary.ts',
+              '/src/services/worldbook/injection.ts',
             ];
             const [
               { SaveRepository },
@@ -100,8 +118,24 @@ for (const preset of [
               { CredentialVault },
               { defaultSettings },
               { StoryStage },
+              { WorldbookLibrary },
+              { recentInjections },
             ] = await Promise.all(paths.map((path) => import(path)));
             await book('WB_TALENT_BASE_281');
+            const { library } = await WorldbookLibrary.open();
+            try {
+              const { release } = await library.createBook('街角');
+              const revised = await library.reviseBook(
+                release.bookId,
+                { add: [{ entryId: 'extra', keys: ['街角'], content: optional }] },
+                { baseVersionId: release.versionId }
+              );
+              if (!revised.ok || !(await library.setEnabled(release.bookId, true)).ok) throw Error('启用普通书失败');
+              if (limits && !(await library.savePreferences({ ...(await library.preferences()), ...limits })).ok)
+                throw Error('保存世界书预算失败');
+            } finally {
+              library.close();
+            }
             const repo = await SaveRepository.open();
             try {
               const state = worldState();
@@ -131,6 +165,7 @@ for (const preset of [
               });
               return {
                 story: accepted.story.narrative,
+                report: recentInjections()[0],
                 selected: storyMode(readPresetSettings()),
                 talent: (await repo.load(state.saveId)).protagonist.customTalent,
               };
@@ -138,17 +173,23 @@ for (const preset of [
               repo.close();
             }
           },
-          { talent: customTalent, url }
+          { talent: customTalent, url, limits, optional }
         );
-        expect(result).toEqual({ story, selected: preset, talent: customTalent });
+        const { report, ...accepted } = result;
+        expect(accepted).toEqual({ story, selected: preset, talent: customTalent });
         expect(sent).toHaveLength(1);
         const wire = sent[0];
-        const messages: { role: string; content?: string }[] = JSON.parse(wire).messages;
+        const { messages, tools }: { messages: { role: string; content?: string }[]; tools?: { function: { name: string } }[] } =
+          JSON.parse(wire);
         const roles = (key: string) => messages.filter((m) => m.content?.includes(key)).map((m) => m.role);
         await info.attach('talent-delivery.json', {
           body: JSON.stringify({
             preset,
             requests: sent.length,
+            limits,
+            tools: tools?.map((item) => item.function.name),
+            included: report.included,
+            wireTokens: report.wireTokens,
             bytes: Buffer.byteLength(wire),
             talentRoles: roles(marker),
             foundationRoles: roles('WB_TALENT_BASE_281'),
@@ -162,6 +203,17 @@ for (const preset of [
         const source = preset === 'meowssiah-219' ? 'tool' : 'user';
         expect(roles(marker)).toEqual([source]);
         expect(roles('WB_TALENT_BASE_281')).toEqual([source]);
+        expect(wire.split('去街角看看').length - 1).toBe(1);
+        expect(wire.split(optional).length - 1).toBe(limits ? 0 : 1);
+        expect(report).toMatchObject({ channel: 'story', included: limits ? 0 : 1, wireTokens: conservativeTokens(wire) });
+        if (limits) {
+          expect(report.budget).toMatchObject({ ...limits, hard: 0 });
+          expect(tools?.map((item) => item.function.name)).toContain(tool);
+        }
+        const content = messages.find((m) => m.content?.includes(marker))!.content!;
+        const block = content.match(/<STABLE_GAME_CONTEXT>([\s\S]*?)<\/STABLE_GAME_CONTEXT>/)![1];
+        const context = JSON.parse(source === 'tool' ? JSON.parse('"' + block + '"') : block);
+        expect(context.PROTAGONIST_TALENT.definition).toEqual(customTalent);
       } finally {
         server.close();
       }

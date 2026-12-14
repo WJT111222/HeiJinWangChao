@@ -33,7 +33,7 @@ export interface StoryWorldbookInput {
   mainBooks?: MainWorldview['books'];
   /** 可扫描的逻辑消息，最新的在前（玩家行动、已结算正文；不含隐藏状态）。 */
   messages: readonly string[];
-  /** 模型上下文窗口（Token）。 */
+  /** 世界书预算参考值（Token）。 */
   contextTokens: number;
   /** Story 请求装配基础提示词后实际剩余的输入预算（Token）。 */
   storyRemainingTokens: number;
@@ -258,7 +258,7 @@ export async function previewWorldbook(
     const prefs = run.preferences ?? await withWorldbookLibrary(lib => lib.preferences());
     const {contextTokens,remaining} = capacity(prefs, []);
     const outcome = await (deps.host ?? defaultHost()).run({
-      books: [...books], messages: [text], contextTokens, storyRemainingTokens: Math.max(0,remaining),
+      books: [...books], messages: [text], contextTokens, storyRemainingTokens: remaining,
       trigger: 'normal', messageCount: 1_000_000, timedState: EMPTY_TIMED_STATE, seed: 'preview', settings: triggerSettings(prefs),
     }, run);
     if (outcome.status === 'ok') return { status: 'ok', result: outcome.result, via: outcome.via };

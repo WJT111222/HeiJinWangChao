@@ -88,8 +88,32 @@ async function requestMockWorld(page: Page, action: '自动生成开局' | '继�
 }
 const settled = (page: Page) => expect(page.getByRole('region', { name: '四阶段工作流' }).getByRole('status')).toContainText('本回合已结算');
 
-test('World 说明和命令只有开标签时，开局仍一次结算', { tag: '@core' }, async ({ page }) => {
-  await seed(page);
+test('世界书预算为零，World 说明和命令只有开标签时，开局仍一次结算', { tag: '@core' }, async ({ page }) => {
+  await seed(page, false, false, undefined, false, false);
+  const foundation = '必留旧港资料' + '潮'.repeat(1800);
+  await page.evaluate(async (foundation) => {
+    const { WorldbookLibrary } = await import('/src/services/storage/worldbookLibrary.ts' as string);
+    const opened = await WorldbookLibrary.open();
+    if (!opened.ok) throw Error(opened.code);
+    const lib = opened.library;
+    try {
+      const book = await lib.createBook('港口常驻资料');
+      if (!book.ok) throw Error(book.code);
+      const { bookId, versionId } = book.release;
+      const saved = await lib.reviseBook(bookId, {
+        purpose: 'main',
+        add: [
+          { entryId: 'base', constant: true, content: foundation },
+          { entryId: 'meal', keys: ['用餐'], content: '补充资料不占用必要请求' },
+        ],
+      }, { baseVersionId: versionId });
+      if (!saved.ok || !(await lib.setSlot(0, bookId)).ok) throw Error('无法启用主世界书');
+      if (!(await lib.savePreferences({ ...await lib.preferences(), contextTokens: 1000 })).ok)
+        throw Error('无法设置世界书预算参考');
+    } finally { lib.close(); }
+  }, foundation);
+  await openPreparedGame(page);
+  const wires = watchMockDispatch(page);
   const request = page.waitForRequest(req => req.url().startsWith('https://auto-settlement.mock.invalid/') && req.postDataJSON()?.model === 'world');
   const server = await mock(page);
   server.control.world = geminiWorldResponse;
@@ -100,6 +124,11 @@ test('World 说明和命令只有开标签时，开局仍一次结算', { tag: '
   expect(JSON.parse(context.content.split('\n')[1]).EVENT_SCHEDULE.nearby).toMatchObject({ count: 0, ongoingTotal: 0, softLimit: 8, events: [] });
   expect((await stored(page)).state.turnNumber).toBe(1);
   expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
+  expect(wires.map(wire => wire.model)).toEqual(server.calls);
+  for (const wire of wires) {
+    expect(JSON.stringify(wire.messages).split(foundation)).toHaveLength(2);
+    expect(JSON.stringify(wire.messages)).not.toContain('PLAYER_WORLDBOOK');
+  }
   await openStageRaw(page, 'world');
   expect(await page.getByLabel('场外与网络模型完整原文').textContent()).toBe(geminiWorldResponse);
   await page.getByLabel('场外与网络原文内容').selectOption('diagnostics');

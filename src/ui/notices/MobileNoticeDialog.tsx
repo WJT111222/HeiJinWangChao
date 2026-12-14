@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Dialog } from '../Dialog';
+import { LicenseLinks } from './LicenseLinks';
 import { disclaimer } from './disclaimer';
 import type { DisclaimerParagraph } from './disclaimer';
 import type { NoticeKind } from './useNotices';
@@ -58,7 +59,7 @@ export function MobileNoticeDialog({kind,announcement,muted,automatic,onMutedCha
     {automatic&&<div className="notice-steps" aria-label={`首次弹出 ${kind==='disclaimer'?1:2} / 2`}><span className={kind==='disclaimer'?'current':'done'}><i>{kind==='disclaimer'?'1':'✓'}</i>须知</span><b/><span className={kind==='announcement'?'current':''}><i>2</i>公告</span></div>}
     {kind==='disclaimer'&&<nav className="notice-chapters" aria-label="须知章节"><div ref={rail}>{disclaimer.sections.map((section,i)=><button type="button" key={section.title} aria-current={chapter===i?'true':undefined} onClick={()=>{
       const b=body.current,h=b?.querySelector<HTMLElement>(`[data-notice-chapter="${i}"]`);if(b&&h)b.scrollTo({top:b.scrollTop+h.getBoundingClientRect().top-b.getBoundingClientRect().top-10,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
-    }}><i aria-hidden="true">{'一二三四五六'[i]}</i>{section.title.replace(/^[一二三四五六]+、/,'')}</button>)}</div><span className="notice-percent">已阅读 {progress}%</span><span className="notice-progress" style={{'--read':`${progress}%`} as CSSProperties}/></nav>}
+    }}><i aria-hidden="true">{section.title.split('、')[0]}</i>{section.title.split('、')[1]}</button>)}</div><span className="notice-percent">已阅读 {progress}%</span><span className="notice-progress" style={{'--read':`${progress}%`} as CSSProperties}/></nav>}
   </>;
   return <Dialog paperPalette tone="paper" title={kind==='disclaimer'?disclaimer.title:announcement.title} className={`notice-modal mobile-notice-document notice-page-${phase}`}
     mobileVariant="sheet" sheetFull seal={kind==='disclaimer'?'须':'诏'} eyebrow={kind==='disclaimer'?'HEIJIN · NOTICE':'HEIJIN · BULLETIN'}
@@ -68,6 +69,7 @@ export function MobileNoticeDialog({kind,announcement,muted,automatic,onMutedCha
         <div className="notice-age-block"><span className="notice-age" aria-label="仅限 18 岁及以上">18+</span><strong>{disclaimer.ageNotice}</strong></div>
         <Paragraphs items={disclaimer.intro}/>
         {disclaimer.sections.map((section,i)=><section key={section.title}><h3 data-notice-chapter={i}>{section.title}</h3><Paragraphs items={section.paragraphs}/></section>)}
+        <LicenseLinks />
         <div className="notice-divider" aria-hidden="true">◆</div><div className="notice-closing"><Paragraphs items={disclaimer.closing}/><span className="notice-stamp" aria-hidden="true">黑金<br/>王朝</span></div><span className="notice-end" aria-hidden="true">— 全文完 —</span>
       </>:<>
         {announcement.version&&<span className="notice-version">VERSION {announcement.version}</span>}

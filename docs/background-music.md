@@ -25,7 +25,7 @@
 
 已收录曲目转换为 44.1 kHz 双声道、160 kbps MP3。按目标 −20 LUFS 测量并使用每首固定增益，保留原录音的动态及编排。开头施加 80 ms 淡入，结尾施加 180 ms 淡出，让循环回到开头时的电平变化更平缓。两份《Crystal Brook》附件的 SHA-256 相同，仅收录一份。
 
-广州使用负责人再次提交并指定的 153.704 秒录音，按曲库条目显示为《School Buses》。两次提交的原件 SHA-256 均为 `b59f41a344425a7f76bd661398b0130f2079944071145d963e1fbad5c3653540`。原件 ID3 标注《Pumpkin Spice Depression》和第 11 轨，与附件文件名及 FMA《School Buses》条目不同。这里记录该差异，分发成品使用曲库的标题与作者署名。广州的固定增益优先保留真峰值余量。
+广州的固定增益优先保留真峰值余量。曲名及原件记录见[广州配乐核对记录](#广州配乐核对记录)。
 
 | 文件 | 成品时长（秒） | LUFS-I | 真峰值 dBTP | 成品 SHA-256 |
 | --- | ---: | ---: | ---: | --- |
@@ -39,6 +39,21 @@
 | `changsha.mp3` | 126.354 | -20.45 | -12.10 | `b7378052e6010cac9b68ce3e4bfbed494fcf333b0ea6d4c4245b01257c81391f` |
 | `sanya.mp3` | 216.033 | -20.44 | -6.24 | `f23e39a44b3d694d99429c19a63b9f7bdf30f8d6baa2546a563f416aedffff06` |
 | `custom.mp3` | 134.034 | -20.45 | -9.97 | `f441d3c853c80c7f4fbe8decfea354766a707005dcb7c035801c93be8289d393` |
+
+## 广州配乐核对记录
+
+**作者与许可**。据项目负责人补充的 [Matthew C. Wright 在 itch.io 的《Sweater Weather》发行页](https://matthewcwright.itch.io/sweater-weather)，作者将整张专辑的作曲与录音均按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 发布，提供 MP3 和 FLAC。授权范围和具体音轨的认定分别核对。
+
+| 证据 | 曲名和时长 | 核实情况 |
+| --- | --- | --- |
+| 作者发行页 | 《Pumpkin Spice Depression》2 分 34 秒，《School Buses》1 分 49 秒 | 项目负责人提供的页面信息，曲名与时长的对应关系和 FMA 相反。 |
+| [FMA 条目](https://freemusicarchive.org/music/matthew-c-wright/dreamy-royalty-free-acoustic-guitar-sweater-weather/relaxing-acoustic-guitar-school-buses/) | 《School Buses》2 分 33 秒 | 现用曲库来源。保留上表的署名与链接。 |
+| [#286](https://github.com/WJT111222/HeiJinWangChao/pull/286) 及[入库记录](https://github.com/WJT111222/HeiJinWangChao/commit/0b45e9e2d0cd688c6fb7b2a5d1e436d8a83416b8) | 原件 ID3 为《Pumpkin Spice Depression》第 11 轨，文件名对应《School Buses》 | 两次提交的原件 SHA-256 均记为 `b59f41a344425a7f76bd661398b0130f2079944071145d963e1fbad5c3653540`。本次未取得原件。 |
+| 游戏成品 `guangzhou.mp3` | 《School Buses》，Matthew C. Wright，153.704 秒 | 本次用 ffprobe 读取成品标签及长度，SHA-256 与上表一致。转码成品的标签与曲库一致，不能据此反推原曲名。 |
+
+**当前判断**。原件标签与时长更符合作者页的《Pumpkin Spice Depression》。本次环境访问 itch.io、FMA 和作者网站均被网络代理拒绝（HTTP 403），未能取得作者录音，尚未完成音频比对。沿用当前曲库显示，保留此疑点。
+
+取得两首作者版录音后，先对齐采样率、时间偏移和响度，避开已处理的首尾，用多个中段做音频指纹和试听对照，或向作者确认。转码成品与原版文件的哈希不宜直接用于判定曲目身份。
 
 ## 浏览器验收
 

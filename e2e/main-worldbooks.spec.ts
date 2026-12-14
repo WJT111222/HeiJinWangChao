@@ -161,7 +161,8 @@ test('双槽替换、创建、导入与预算设置在两页同步，旧页面�
   const controls=page.locator('.wb-controls').first();
   await controls.locator('summary').click();
   await controls.evaluate(el=>el.scrollIntoView({block:'start'}));
-  await expect(controls.getByLabel('模型上下文容量')).toHaveValue('128000');
+  await expect(controls.getByLabel('世界书预算参考（Token）')).toHaveValue('128000');
+  await expect(controls).toContainText('预算用尽时仍会发送完整的必要内容');
   await expect(controls.getByLabel('关键词扫描深度')).toHaveValue('6');
   await expect(controls.getByLabel('新建条目注入深度')).toHaveValue('6');
   await capture('settings');
@@ -323,7 +324,7 @@ test('1800 条短资料经 Worker 和正文工具组装，超限时只发送一�
           { role: 'user', content: 'FACT_514' },
         ];
         let required = 0;
-        for (const spare of [null, 4300, 0]) {
+        for (const spare of [null, 4300, 0, -1]) {
           if (!(await lib.setEnabled(extra, spare !== null)).ok) throw Error('启用失败');
           const contextTokens = spare === null ? 128000 : required + spare;
           if (
@@ -369,7 +370,6 @@ test('1800 条短资料经 Worker 和正文工具组装，超限时只发送一�
             oracleEdition: '2.1.9-3',
             stream: false,
             playerWorldbook: request.playerWorldbook,
-            verifyWire: request.verifyWire,
           });
           const wire = bodies[0],
             report = recentInjections()[0];
@@ -416,7 +416,8 @@ test('1800 条短资料经 Worker 和正文工具组装，超限时只发送一�
   for (const row of rows) {
     expect(row.calls).toBe(1);
     expect(row.via).toBe('worker');
-    expect(row.used).toBeLessThanOrEqual(row.contextTokens);
+    if (row.spare === -1) expect(row.used).toBe(row.contextTokens + 1);
+    else expect(row.used).toBeLessThanOrEqual(row.contextTokens);
     expect(row.wireTokens).toBe(row.tokens);
     expect(row.facts).toBe(true);
     expect(row.tools).toBe(row.oracleStory);

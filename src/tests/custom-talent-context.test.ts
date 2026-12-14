@@ -7,6 +7,8 @@ import { createTurnDraft } from '../domain/drafts';
 import { DomainCommandSchema } from '../domain/commands';
 import { editAtPath, editableVariablePath } from '../domain/playerVariables';
 import { CustomTalentSchema } from '../domain/protagonist/customTalent';
+import { defaultWorldbookPreferences } from '../domain/worldbook/preferences';
+import { conservativeTokens } from '../domain/worldbook/triggerSupport';
 import { builtInPresets, type AssistantSelection } from '../presets/library';
 import { nativeDeliveryId } from '../presets/settings';
 import { tavernEvents } from '../presets/tavern/events';
@@ -20,7 +22,9 @@ import { wireRequest } from '../services/ai/protocols';
 import { requestSnapshot } from '../services/ai/snapshot';
 import { stageResponses } from '../services/ai/stageResponses';
 import { SaveRepository } from '../services/storage/saveRepository';
+import { WorldbookLibrary } from '../services/storage/worldbookLibrary';
 import { parseEntities, parseTextVariables, parseWorld } from '../services/validation/aiOutputs';
+import { recentInjections } from '../services/worldbook/injection';
 import { loadMainWorldview } from '../services/worldbook/mainWorldview';
 import { TurnCoordinator } from '../workflows/turnCoordinator';
 import { sentContext } from './fixtures/contextAssertions';
@@ -83,10 +87,8 @@ it('同名自定义天赋只用冻结定义，不继承官方专属规则，不�
   expect((await composePrompt(memory)).messages).toEqual(before.messages);
 });
 
-it('存档 → 本机 HTTP 四阶段 → 提交，读取同一份用户资料，天赋不自动兑换收益', async () => {
-  const factory = new IDBFactory();
-  vi.stubGlobal('indexedDB', factory);
-  const repo = await SaveRepository.open('custom-talent-http', factory);
+async function submitTalentTurn(factory: IDBFactory, database: string) {
+  const repo = await SaveRepository.open(database, factory);
   const options = talentAi('openai');
   const input = talentPromptInput('story', 'opening');
   input.state.protagonist.customTalent = talent;
@@ -122,6 +124,7 @@ it('存档 → 本机 HTTP 四阶段 → 提交，读取同一份用户资料，
     expect(sent.map((body) => JSON.parse(body).model)).toEqual(['story', 'entities', 'variables', 'world']);
     const evidence = sent.map((body) => {
       const request = JSON.parse(body);
+      expect(recentInjections().find((r) => r.channel === request.model)?.wireTokens).toBe(conservativeTokens(body));
       const messages = payloadMessages(request, 'openai');
       const context = sentContext(messages);
       const profile = context.PROTAGONIST_TALENT as NonNullable<ReturnType<typeof talentContext>>;
@@ -158,12 +161,82 @@ it('存档 → 本机 HTTP 四阶段 → 提交，读取同一份用户资料，
     expect(state.organizations).toEqual(input.state.organizations);
     expect(state.protagonist.profession).toBe(input.state.protagonist.profession);
     expect(sent).toHaveLength(4);
-    if (process.env.TALENT_STAGE_EVIDENCE)
-      writeFileSync(process.env.TALENT_STAGE_EVIDENCE, JSON.stringify(evidence, null, 2) + '\n');
+    return { sent, evidence };
   } finally {
     coordinator.dispose();
     repo.close();
     server.close();
+  }
+}
+
+it('存档 → 本机 HTTP 四阶段 → 提交，读取同一份用户资料，天赋不自动兑换收益', async () => {
+  const factory = new IDBFactory();
+  vi.stubGlobal('indexedDB', factory);
+  const { evidence } = await submitTalentTurn(factory, 'custom-talent-http');
+  if (process.env.TALENT_STAGE_EVIDENCE)
+    writeFileSync(process.env.TALENT_STAGE_EVIDENCE, JSON.stringify(evidence, null, 2) + '\n');
+});
+
+it('四阶段 HTTP 在可选预算为零或参考值极低时，只移除补充条目，主书常驻资料与冻结天赋完整结算', async () => {
+  const factory = new IDBFactory();
+  vi.stubGlobal('indexedDB', factory);
+  const opened = await WorldbookLibrary.open();
+  if (!opened.ok) throw Error(opened.code);
+  const lib = opened.library;
+  try {
+    for (const purpose of ['main', 'ordinary'] as const) {
+      const book = await lib.createBook(purpose);
+      if (!book.ok) throw Error(book.code);
+      const { bookId, versionId } = book.release;
+      const saved = await lib.reviseBook(
+        bookId,
+        {
+          purpose,
+          add: [
+            ...(purpose === 'main' ? [{ entryId: 'base', constant: true, content: 'TALENT_BASE_719' }] : []),
+            { entryId: 'hit', keys: ['物流'], content: purpose === 'main' ? 'TALENT_KEY_719' : 'TALENT_EXTRA_719' },
+          ],
+        },
+        { baseVersionId: versionId }
+      );
+      if (!saved.ok) throw Error(saved.code);
+      expect(await (purpose === 'main' ? lib.setSlot(0, bookId) : lib.setEnabled(bookId, true))).toMatchObject({
+        ok: true,
+      });
+    }
+
+    const { sent } = await submitTalentTurn(factory, 'full');
+    const required = sent.map((body) => {
+      for (const marker of ['TALENT_BASE_719', 'TALENT_KEY_719', 'TALENT_EXTRA_719'])
+        expect(body.split(marker)).toHaveLength(2);
+      const request = JSON.parse(body);
+      expect(recentInjections().find((r) => r.channel === request.model)?.included).toBe(2);
+      request.messages = request.messages.filter(
+        (m: { content: string }) => !m.content.startsWith('<PLAYER_WORLDBOOK>')
+      );
+      const base = JSON.stringify(request);
+      expect(base).toContain('TALENT_BASE_719');
+      expect(base).not.toMatch(/TALENT_(KEY|EXTRA)_719/);
+      return base;
+    });
+
+    for (const [database, limits] of [
+      ['zero-cap', { budgetCap: 0 }],
+      ['minimal-reference', { contextTokens: 1 }],
+    ] as const) {
+      expect(await lib.savePreferences({ ...defaultWorldbookPreferences, ...limits })).toMatchObject({ ok: true });
+      const result = await submitTalentTurn(factory, database);
+      expect(result.sent).toEqual(required);
+      for (const { stage } of result.evidence) {
+        expect(recentInjections().find((r) => r.channel === stage)).toMatchObject({
+          budget: { ...limits, limit: 0 },
+          included: 0,
+          used: 0,
+        });
+      }
+    }
+  } finally {
+    lib.close();
   }
 });
 
