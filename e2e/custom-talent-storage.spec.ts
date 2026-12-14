@@ -63,14 +63,34 @@ test('同源双标签同时编辑只提交一份，旧版删除和同 ID 导入�
   const [a, b] = await Promise.all([library(page), library(other)]);
   const source = await fixture(page);
   const original = await source.evaluate(f => f.originalTalent());
-  const watch = await b.evaluateHandle(({ talentLibrary }) => {
+  // 正式应用启动时已读过本地偏好。裸页也先连接该来源的 localStorage，
+  // 让 WebKit 在首次写入前就订阅跨页通知，且接收页保持前台。
+  await other.bringToFront();
+  const changeKey = 'heijin.talents.changed';
+  const watch = await b.evaluateHandle(async ({ talentLibrary }, key) => {
+    const previous = localStorage.getItem(key);
+    const initial = await talentLibrary.list();
+    const notices: (string | null)[] = [];
+    const received = (event: StorageEvent) => {
+      if (event.isTrusted && event.key === key) notices.push(event.newValue);
+    };
+    window.addEventListener('storage', received);
     const changes: CustomTalent[][] = [];
-    const stop = talentLibrary.subscribe(() => { void talentLibrary.list().then(rows => changes.push(rows)); });
-    return { changes, stop };
-  });
-  expect(await a.evaluate(({ talentLibrary }, value) => talentLibrary.save(value), original)).toBe('created');
-  await expect.poll(() => watch.evaluate(w => w.changes.at(-1))).toEqual([original]);
-  await watch.evaluate(w => w.stop());
+    const unsubscribe = talentLibrary.subscribe(() => { void talentLibrary.list().then(rows => changes.push(rows)); });
+    return { previous, initial, notices, changes, stop() {
+      unsubscribe();
+      window.removeEventListener('storage', received);
+    } };
+  }, changeKey);
+  try {
+    expect(await watch.evaluate(w => w.initial)).toEqual([]);
+    expect(await a.evaluate(({ talentLibrary }, value) => talentLibrary.save(value), original)).toBe('created');
+    const token = await page.evaluate(key => localStorage.getItem(key), changeKey);
+    expect(token).toBeTruthy();
+    expect(token).not.toBe(await watch.evaluate(w => w.previous));
+    await expect.poll(() => watch.evaluate(w => w.notices)).toContain(token);
+    await expect.poll(() => watch.evaluate(w => w.changes.at(-1))).toEqual([original]);
+  } finally { await watch.evaluate(w => w.stop()); }
 
   const edit = (tab: typeof a, mechanism: string) =>
     tab.evaluate(async ({ talentLibrary, TalentLibraryError }, { original, mechanism }) => {
