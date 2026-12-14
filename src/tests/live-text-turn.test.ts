@@ -141,37 +141,45 @@ describe.each(['exploration', 'adventure'] as const)('固定创角输入的实�
 });
 
 // 数值是手写的模型返回，用来检验正式结算保留合法终值，不是对模型打分的预测。
-it.each(['exploration', 'adventure'] as const)('%s 关系倾向从开局到重逢、日常、转折和背叛', async playMode => {
+const affinityCases = (['exploration', 'adventure'] as const).flatMap(playMode =>
+  ['日常相处', '重大转折'].map(path => ({ playMode, path })));
+it.each(affinityCases)('$playMode 关系倾向：重逢与初遇后的$path', async ({ playMode, path }) => {
   const factory = new IDBFactory();
   vi.stubGlobal('indexedDB', factory);
   const repo = await SaveRepository.open('affinity-pacing', factory);
   repos.push(repo);
   const route = settingsAndRoute(), form = initialCompanionCreation(1);
   const [card] = form.companions;
-  card.fields = { ...card.fields, relationship: '共同患难的挚友', background: '十年前和林舟在洪水中救过彼此。' };
+  card.fields = { ...card.fields, relationship: '共同患难的挚友', personality: '谨慎，重视坦诚', background: '十年前和林舟在洪水中救过彼此。' };
   const created = await createProfileSave(repo, { ...form, playMode, cityWorldview: '临江街区与旧船厂。' }, route.settings);
   expect(created.npc.companion.affinityConfirmed).toBeUndefined();
   const neighbor = set('npc[neighbor]', {
-    kind: 'ordinary', name: '江岚', identityKey: 'neighbor-jiang', aliases: [], skills: [], onScene: true,
+    kind: 'ordinary', name: '江岚', identityKey: 'neighbor-jiang', temperament: '直率，欣赏过人的本领', aliases: [], skills: [], onScene: true,
     locationId: created.protagonist.locationId, affinity: 0, relationshipText: '初次见面', memories: [], knownInformation: [],
   });
   const change = (id: string, to: number, reason: string, relationshipText: string) =>
     set(`npc[${id}].affinityChange`, { to, reason, relationshipText });
-  const scenes = [
-    { story: '林舟与共过患难的北桥店主重逢，和初次见面的邻居江岚互道早安。',
-      lines: [neighbor, change('companion', 84, '重逢后忆起彼此救命的往事', '多年挚友')], values: [0, 84] },
-    { story: '两位邻居一起学习修船，北桥店主过来吃了顿便饭。', lines: [], values: [0, 84] },
+  const opening = {
+    story: '林舟与共过患难的北桥店主重逢，和初次见面的邻居江岚互道早安。',
+    lines: [neighbor, change('companion', 84, '重逢后忆起彼此救命的往事', '多年挚友')], values: [0, 84],
+  };
+  const rescue = {
+    story: '林舟冒险从洪水中救出江岚。江岚感激救命之恩，依旧只想做朋友。',
+    lines: [change('neighbor', 82, '冒险将自己救上岸', '感激与信任，不是爱情')], values: [82, 49],
+  };
+  const scenes = path === '日常相处' ? [
+    { story: '邻居们一起学习修船，林舟送了水果，帮江岚搬书，北桥店主也来吃了顿便饭。', lines: [], values: [0, 84] },
     { story: '邻里照常聊天、学习，林舟又送了一袋水果，照旧帮忙搬书。', lines: [], values: [0, 84] },
+  ] : [
     { story: '林舟当众徒手托起断梁，江岚敬佩不已，北桥店主却因林舟一直隐瞒能力而戒备。',
       lines: [change('neighbor', 27, '亲眼见到惊人力量', '敬佩而无爱意'),
         change('companion', 49, '发现挚友长期隐瞒能力', '开始戒备')], values: [27, 49] },
-    { story: '林舟冒险从洪水中救出江岚。江岚感激救命之恩，依旧只想做朋友。',
-      lines: [change('neighbor', 82, '冒险将自己救上岸', '感激与信任，不是爱情')], values: [82, 49] },
+    rescue,
     { story: '江岚查明林舟出卖了她的家人，信任彻底破裂。',
       lines: [change('neighbor', -87, '亲眼看到出卖家人的证据', '痛恨背叛')], values: [-87, 49] },
   ];
   let draft = (await repo.loadDraft(created.saveId))!;
-  for (const [index, scene] of scenes.entries()) {
+  for (const [index, scene] of [opening, ...scenes].entries()) {
     const before = await repo.load(created.saveId);
     const end = new Date(Date.parse(before.worldClock) + 600_000).toISOString();
     const t = transport(() => block([...scene.lines, set('worldClock', end)].join('\n')), undefined,
@@ -186,6 +194,10 @@ it.each(['exploration', 'adventure'] as const)('%s 关系倾向从开局到重�
     expect(story).toContain('一见钟情和重大突破');
     expect(story).toContain(index ? '区分一时触动与关系转变' : '分清旧情与初见印象');
     expect(entities).toContain(scene.story);
+    if (index > 0) {
+      expect(entities).toContain('谨慎，重视坦诚');
+      expect(entities).toContain('直率，欣赏过人的本领');
+    }
     expect(entities).toContain('变量组：npc_ordinary / ' + (index ? 'update' : 'init'));
     expect(entities).toContain('变量组：npc_special / ' + (index ? 'update' : 'init'));
     expect(entities.match(/常规整回合净变化参考/g)).toHaveLength(1);
@@ -207,7 +219,7 @@ it.each(['exploration', 'adventure'] as const)('%s 关系倾向从开局到重�
     expect([saved.npc.neighbor.affinity, saved.npc.companion.affinity]).toEqual(scene.values);
     expect(saved.npc.companion.affinityConfirmed).toBe(true);
     expect(saved.harem).toBeUndefined();
-    if (index === 4) expect(saved.npc.neighbor.relationshipText).toBe('感激与信任，不是爱情');
+    if (scene === rescue) expect(saved.npc.neighbor.relationshipText).toBe('感激与信任，不是爱情');
   }
 });
 
