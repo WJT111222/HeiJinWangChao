@@ -9,6 +9,7 @@
 ## 现行入口
 
 - [项目介绍、运行及当前里程碑](../README.md)
+- [自定义源码授权协议（中英对照）](../LICENSE.md) · [第三方来源与许可](../THIRD_PARTY_NOTICES.md) · [授权边界与待确认事项](LICENSE_AUDIT.md)
 - [当前架构和状态安全边界](CURRENT_ARCHITECTURE.md)
 - [动态世界事件生命周期（当前规则，替代Event的旧OR规则）](WORLD_EVENT_LIFECYCLE.md)
 - [M6 API 模型列表兼容专项任务](API-MODEL-LIST-COMPATIBILITY.md)（主体已随 PR #27 合并；最终加固及真实服务边界见补充报告）

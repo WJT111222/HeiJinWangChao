@@ -1,6 +1,7 @@
 {
   "name": "heijinwangchao",
   "version": "1.4.1",
+  "license": "SEE LICENSE IN LICENSE.md",
   "private": true,
   "type": "module",
   "engines": {

@@ -1,5 +1,6 @@
 import { useDesktopFeedback } from '../Feedback';
 import { MobileNoticeDialog } from './MobileNoticeDialog';
+import { LicenseLinks } from './LicenseLinks';
 import type { Announcement } from '../../services/notices/announcement';
 import { Dialog } from '../Dialog';
 import { announcement as fallback } from './announcement';
@@ -46,6 +47,7 @@ export function NoticeDialog({ kind, muted, onMutedChange, onClose, announcement
               <Paragraphs paragraphs={section.paragraphs} />
             </section>
           ))}
+          <LicenseLinks />
           <hr />
           <Paragraphs paragraphs={disclaimer.closing} />
         </> : <>

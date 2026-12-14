@@ -85,7 +85,7 @@ test('日间工作流关键文字至少4.5:1，夜间恢复且原回调保持有
 });
 
 for (const appearance of ['day', 'night'] as const) {
-  test(`统一纸面 ${appearance}：设置、首页和游戏内的公告与免责声明`, async ({ page }) => {
+  test(`统一纸面 ${appearance}：设置、首页和游戏内的公告与免责声明`, async ({ page, isMobile }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.route('https://**/*', route => route.abort());
     await page.route('**/api/announcement', route => route.fulfill({ status: 503 }));
@@ -109,6 +109,20 @@ for (const appearance of ['day', 'night'] as const) {
         const footer = await measure(dialog.locator('.notice-footer'), '今日不再弹出');
         expect(heading.ratio).toBeGreaterThanOrEqual(4.5);
         expect(footer.ratio).toBeGreaterThanOrEqual(4.5);
+        if (item.button === '游玩须知与免责声明') {
+          if (isMobile) {
+            const chapters = dialog.getByRole('navigation', { name: '须知章节' });
+            const license = chapters.getByRole('button', { name: '版权与授权' });
+            await license.tap();
+            await expect(license).toHaveAttribute('aria-current', 'true');
+            await expect.poll(async () => (await measure(chapters, '版权与授权')).ratio).toBeGreaterThanOrEqual(4.5);
+          }
+          const links = dialog.getByRole('group', { name: '下载授权文件' });
+          await links.scrollIntoViewIfNeeded();
+          for (const text of ['下载完整协议', '第三方声明', '音乐署名']) {
+            expect((await measure(links, text)).ratio).toBeGreaterThanOrEqual(4.5);
+          }
+        }
         await dialog.getByRole('button', { name: item.close, exact: true }).click();
         await expect(dialog).toHaveCount(0);
         await expect(trigger).toBeFocused();
