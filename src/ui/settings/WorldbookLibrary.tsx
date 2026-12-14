@@ -59,22 +59,25 @@ function importMessage(outcome: ImportOutcome): LibraryMessage {
 function ImportResults({ results }: { results: FileResult[] }) {
   if (!results.length) return null;
   return (
-    <ul className="wb-import-results" aria-label="世界书导入结果" aria-live="polite">
-      {results.map(({ name, level, text, notices }, index) => (
-        <li key={index}>
-          <strong>{name}</strong>
-          <Feedback level={level} className="field-hint">{text}</Feedback>
-          {notices.length > 0 && (
-            <details className="wb-notices">
-              <summary>导入提示 {notices.length} 条</summary>
-              <ul>{notices.slice(0, 50).map((n, i) => <li key={i} data-level={n.level}>{n.entryRef ? `条目 ${n.entryRef}：` : ''}{n.message}</li>)}
-                {notices.length > 50 && <li>另有 {notices.length - 50} 条提示。</li>}
-              </ul>
-            </details>
-          )}
-        </li>
-      ))}
-    </ul>
+    <div className="wb-import-summary">
+      <h4>最近导入结果</h4>
+      <ul className="wb-import-results" aria-label="世界书导入结果" aria-live="polite">
+        {results.map(({ name, level, text, notices }, index) => (
+          <li key={index}>
+            <strong>{name}</strong>
+            <Feedback level={level} className="field-hint">{text}</Feedback>
+            {notices.length > 0 && (
+              <details className="wb-notices">
+                <summary>导入提示 {notices.length} 条</summary>
+                <ul>{notices.slice(0, 50).map((n, i) => <li key={i} data-level={n.level}>{n.entryRef ? `条目 ${n.entryRef}：` : ''}{n.message}</li>)}
+                  {notices.length > 50 && <li>另有 {notices.length - 50} 条提示。</li>}
+                </ul>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -199,8 +202,8 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
         ? library.setSlot(target.index, bookId, target.expected)
         : library.setEnabled(bookId, true));
       return enabled.ok
-        ? { ...result, bookId, text: `${result.text}已启用，${EFFECT}。` }
-        : { ...result, bookId, level: 'warn', text: `${result.text}已保留在书库，暂未启用：${failureText(enabled.code)}` };
+        ? { ...result, bookId, text: `${result.text}导入后已启用，${EFFECT}。` }
+        : { ...result, bookId, level: 'warn', text: `${result.text}已保留在书库，导入时未启用：${failureText(enabled.code)}` };
     } catch {
       return { ...result, bookId, level: 'warn', text: result.text + '自动启用未完成，请检查书库开关。' };
     }

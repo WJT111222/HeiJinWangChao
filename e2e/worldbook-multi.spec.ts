@@ -100,9 +100,13 @@ test('书库 3 到 16 本持续同步，超出原启用上限仍保存书籍 @ui
   }
   const name = '第十七本留待启用';
   await files(page).setInputFiles(jsonFile(name, objectBook(name)));
-  await expect(results(page)).toContainText('已保留在书库，暂未启用');
+  await expect(results(page)).toContainText('已保留在书库，导入时未启用');
   await expect(library(second).locator('.wb-count')).toContainText('书库 17 本 · 已启用 16 本');
   await expect(shelf(second).getByRole('checkbox', { name: '启用「' + name + '」' })).not.toBeChecked();
+  await library(page).getByRole('button', { name: /返回书库/ }).click();
+  await expect(shelf(page).getByRole('checkbox', { name: '启用「' + name + '」' })).not.toBeChecked();
+  await library(page).locator('.wb-count').scrollIntoViewIfNeeded();
+  await screenshot(page, info, '十七本书库');
   await second.reload();
   await openLibrary(second);
   await expect(shelf(second).locator('.wb-item')).toHaveCount(17);
@@ -112,12 +116,8 @@ test('书库 3 到 16 本持续同步，超出原启用上限仍保存书籍 @ui
   await expect(old).not.toBeChecked();
   await next.click();
   await expect(next).toBeChecked();
-  await results(page).getByRole('listitem').getByText('第十七本留待启用.json', { exact: true }).waitFor();
-  await library(page).getByRole('button', { name: /返回书库/ }).click();
   await expect(shelf(page).getByRole('checkbox', { name: '启用「' + name + '」' })).toBeChecked();
   await expect(shelf(page).getByRole('checkbox', { name: '启用「河港普通书 1」', exact: true })).not.toBeChecked();
-  await library(page).locator('.wb-count').scrollIntoViewIfNeeded();
-  await screenshot(page, info, '十七本书库');
   await second.close();
 });
 
