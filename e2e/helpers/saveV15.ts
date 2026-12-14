@@ -20,7 +20,8 @@ export async function buildSaveV15() {
 async function bundleLegacyClient(root: string) {
   // 保留完整旧版代码，避免把与本测试无关的背景音乐二进制文件内联进测试脚本。
   const files = ['src', 'prompts', 'tsconfig.json', ':(exclude)src/services/music/tracks'];
-  if (spawnSync('git', ['cat-file', '-e', revision]).status === 0) {
+  const local = spawnSync('git', ['cat-file', '-e', revision], { env: { ...process.env, GIT_NO_LAZY_FETCH: '1' } });
+  if (local.status === 0) {
     const tar = resolve(root, 'main.tar');
     execFileSync('git', ['archive', '--output=' + tar, revision, ...files]);
     execFileSync('tar', ['-xf', tar, '-C', root]);
@@ -31,17 +32,19 @@ async function bundleLegacyClient(root: string) {
       encoding: 'utf8',
     }).trim();
     const env = { ...process.env, GIT_ALTERNATE_OBJECT_DIRECTORIES: objects };
-    const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+    // 只在本地读对象时借用当前检出。远程协商时不能让 Git 遍历浅克隆中缺失的父提交。
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+    const read = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
     git('init', '--quiet');
     git('remote', 'add', 'origin', 'https://github.com/WJT111222/HeiJinWangChao.git');
     git('fetch', '--quiet', '--depth=1', '--filter=blob:none', '--no-tags', 'origin', revision);
     // 一次取回缺少的文件，避免按文件逐个访问远程。
-    const missing = git('rev-list', '-1', '--objects', '--no-object-names', '--missing=print', revision, '--', ...files)
+    const missing = read('rev-list', '-1', '--objects', '--no-object-names', '--missing=print', revision, '--', ...files)
       .split('\n')
       .filter((line) => line.startsWith('?'))
       .map((line) => line.slice(1));
     if (missing.length) git('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', ...missing);
-    git('restore', '--source=' + revision, '--worktree', '--', ...files);
+    read('restore', '--source=' + revision, '--worktree', '--', ...files);
     rmSync(resolve(root, '.git'), { recursive: true });
   }
   symlinkSync(resolve('node_modules'), resolve(root, 'node_modules'), 'junction');
