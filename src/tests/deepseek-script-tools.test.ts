@@ -1,4 +1,12 @@
 import { expect, it } from 'vitest';
+import { defaultWorldbookPreferences } from '../domain/worldbook/preferences';
+import { oracle219Definition } from '../presets/meowssiah219/definition';
+import { originalWorldbook } from '../presets/meowssiah219/worldbook';
+import { composePrompt } from '../prompts/composer';
+import { capacity, fitSerialized } from '../services/worldbook/capacity';
+import { migrateSave } from '../services/storage/migrations';
+import { defaultSettings } from '../ui/settings/model';
+import { storageHistory } from './fixtures/storageHistory';
 import { originalRequestWire } from '../presets/meowssiah219/wire';
 import { tavernWire } from '../presets/tavern/wire';
 import { newChannel, type Protocol } from '../services/ai/configuration';
@@ -57,4 +65,35 @@ it('只有交付工具声明和上轮正文的酒馆预设保持原有思考模�
   const body = JSON.parse(wire.init.body);
   expect(body).toMatchObject({ tools, messages, tool_choice: 'auto' });
   expect(body).not.toHaveProperty('thinking');
+});
+
+it.each(['saves-v1.1.0', 'saves-8b26ea4f'])('%s 旧档切到 219，世界书预算只影响可选文本', async label => {
+  const fixture = storageHistory.find(row => row.label === label)!;
+  const raw = fixture.stores.find(store => store.name === 'saves')!.rows[0].value;
+  const before = structuredClone(raw);
+  const state = migrateSave(raw);
+  const { messages } = await composePrompt({
+    state, settings: defaultSettings(), userInput: '核对桥边的线索', stage: 'story', mode: 'opening',
+  }, { definition: oracle219Definition });
+  const { processOriginalRequest } = await import('../../experiments/meowssiah219/originalRequest.mjs' as string);
+  const snapshot = route('deepseek', 'deepseek-flash');
+  for (const budgetCap of [0, 16384]) {
+    const budget = capacity({ ...defaultWorldbookPreferences, contextTokens: 300000, budgetCap }, messages);
+    const plan = { before: ['可选桥边路标'], after: [], atDepth: [], exampleMessages: [],
+      authorNoteTop: [], authorNoteBottom: [], outlets: {} };
+    const slots = originalWorldbook(messages, {
+      plan, foundation: { role: 'user', content: '冻结主书桥名' },
+      fit: render => fitSerialized(1, count => render({ ...plan, before: plan.before.slice(0, count) }),
+        budget, messages.length, false).wire,
+    });
+    const { request } = await processOriginalRequest({ messages: slots.source, stream: true, n: 1,
+      chat_completion_source: 'custom', custom_prompt_post_processing: '' });
+    const { init } = slots.wire(snapshot, request, true);
+    expect(init.body).toContain('冻结主书桥名');
+    expect(init.body.includes('可选桥边路标')).toBe(budgetCap > 0);
+    expect(init.body).not.toContain(slots.id);
+    expect(init.body).toContain('call_sync_final');
+    expect(JSON.parse(init.body).thinking).toEqual({ type: 'disabled' });
+  }
+  expect(raw).toEqual(before);
 });
