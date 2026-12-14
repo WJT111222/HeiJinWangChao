@@ -9,7 +9,7 @@ import type { GenerationType } from '../../presets/tavern/events';
 import { EMPTY_TIMED_STATE } from '../../domain/worldbook/timedEffects';
 import type { ActivatedEntry, InjectionPlan, TriggerMode, TriggerResult } from '../../domain/worldbook/trigger';
 import { clampTimeout, type BookRef } from '../../domain/worldbook/triggerRequest';
-import { WorldbookLibrary, type EnabledBook, type LibraryFailureCode } from '../storage/worldbookLibrary';
+import { WorldbookLibrary, worldbookVersionMessages, type EnabledBook, type LibraryFailureCode } from '../storage/worldbookLibrary';
 import { libraryFallback } from './libraryFallback';
 import type { PauseReason } from './triggerExecutor';
 import { WorldbookTriggerHost, type MainThreadFallback, type TriggerOutcome } from './triggerHost';
@@ -103,12 +103,12 @@ const SKIP_TEXT: Record<StorySkipReason, string> = {
   hash_mismatch: '有一本世界书的内容校验未通过，本次未使用玩家世界书，请重新导入。',
   library_unavailable: '本地书库暂不可用，本次未使用玩家世界书。',
   library_missing: '本地书库不存在，本次未使用玩家世界书。',
-  library_version_unsupported: '本地书库版本过新，当前页面无法读取，请刷新页面。',
+  library_version_unsupported: worldbookVersionMessages.outdated,
   library_record_invalid: '本地书库记录损坏，本次未使用玩家世界书。',
   worker_unavailable: '浏览器无法在后台扫描世界书，且启用的书较大，本次未使用玩家世界书。',
   fallback_too_large: '浏览器无法在后台扫描世界书，且启用的书较大，本次未使用玩家世界书。',
   unavailable: '本地书库暂不可用，本次未使用玩家世界书。',
-  blocked: '本地书库正被其他页面占用，本次未使用玩家世界书。',
+  ...worldbookVersionMessages,
   invalid: '本地书库记录损坏，本次未使用玩家世界书。',
   version_conflict: '本地书库读取失败，本次未使用玩家世界书。',
   library_full: '本地书库读取失败，本次未使用玩家世界书。',

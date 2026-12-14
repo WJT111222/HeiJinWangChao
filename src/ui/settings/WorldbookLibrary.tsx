@@ -7,7 +7,7 @@ import { announceWorldbookChange, watchWorldbookChanges } from './worldbookChang
 import type { OfficialId, SlotState, MainSlot, MainSlots } from '../../domain/worldbook/mainWorldbook';
 import { createBlankRelease, reviseRelease, type BookChange } from '../../domain/worldbook/release';
 import type { ImportNotice, WorldbookRelease } from '../../domain/worldbook/schema';
-import { MAX_ENABLED_BOOKS, WorldbookLibrary, type LibraryFailureCode, type ShelfBook } from '../../services/storage/worldbookLibrary';
+import { MAX_ENABLED_BOOKS, WorldbookLibrary, worldbookVersionMessages, type LibraryFailureCode, type ShelfBook } from '../../services/storage/worldbookLibrary';
 import { importIntoLibrary, type ImportOutcome } from '../../services/worldbook/libraryImport';
 import { STORY_WORLDBOOK_CONNECTED } from '../../services/worldbook/storyWorldbook';
 import { Feedback, type FeedbackLevel } from '../Feedback';
@@ -24,7 +24,7 @@ const LIBRARY_TEXT: Partial<Record<LibraryFailureCode, string>> = {
   slot_duplicate: '同一本书不能占用两个槽位。',
   slot_conflict: '请先确认旧配置的两个主书槽位。',
   unavailable: '本地书库暂不可用，存档不受影响。请刷新页面后重试。',
-  blocked: '本地书库正被其他标签页占用，请关闭旧标签页后重试。',
+  ...worldbookVersionMessages,
   invalid: '书库记录损坏。',
   too_large: '这本世界书超过单本上限，未导入。',
   library_full: '书库容量已满，请先删除不用的世界书。',
@@ -58,6 +58,7 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
   const [editingPreferences, setEditingPreferences] = useState(false);
   const importTarget = useRef<{ index:0|1; expected:MainSlot } | undefined>(undefined);
   const refreshTicket = useRef(0);
+  const [openIssue, setOpenIssue] = useState<LibraryFailureCode | null>(null);
   const [books, setBooks] = useState<ShelfBook[] | null>(null);
   const [message, setMessage] = useState<{ level: FeedbackLevel; text: string } | null>(null);
   const [notices, setNotices] = useState<ImportNotice[]>([]);
@@ -86,8 +87,9 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
     const ticket = ++refreshTicket.current;
     const result = await withLibrary((library) => library.shelf());
     if (!mounted.current || ticket !== refreshTicket.current) return;
+    setOpenIssue(result.ok ? null : result.code);
     if (result.ok) { setBooks(result.books); setSelection(result.selection); setPreferences(result.preferences); }
-    else { setSelection(null); setBooks((current) => current ?? []); setMessage({ level: 'err', text: failureText(result.code) }); }
+    else setSelection(null);
   }, [withLibrary]);
   useEffect(() => { void refresh(); return watchWorldbookChanges(refresh); }, [refresh]);
 
@@ -261,6 +263,10 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
   const enabledCount = books?.filter((b) => b.enabled).length ?? 0;
   return (
     <div className="worldbook-library">
+      {openIssue && <Feedback role="alert" level="err" className="field-hint">
+        {failureText(openIssue)}
+        {openIssue === 'blocked' && <button onClick={() => void refresh()}>重试读取书库</button>}
+      </Feedback>}
       {selection && books && <OfficialWorldbooks selection={selection} books={books} busy={busy}
         change={replace} confirm={confirm} copy={copyOfficial} edit={openBook}
         create={slot => void createBlank(slot)} upload={index => {
@@ -276,6 +282,7 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
       <p className="muted">
         {'导入酒馆（SillyTavern）世界书或角色卡里的世界书，启用后正文生成时会按关键词自动带入相关设定。'}
         {'启用状态对所有存档生效。主书常驻资料和普通书命中条目用于正文、人物、变量、动态世界和创角补全。'}
+        {'书库升级后，旧页面无法继续修改世界书。请等生成结束后刷新或关闭旧页面。'}
       </p>
       {!STORY_WORLDBOOK_CONNECTED && <Feedback role="note" level="warn" className="field-hint">正文接入还在进行中：现在可以导入和管理世界书，但启用的世界书暂时不会带入正文。</Feedback>}
       <div className="wb-actions">
@@ -286,14 +293,14 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
           onChange={(e) => { const file = e.target.files?.[0]; setInputKey((k) => k + 1); if (file) void importFile(file); }} />
         <span className="muted wb-count">已启用 {enabledCount} / {MAX_ENABLED_BOOKS} 本</span>
       </div>
-      {message && <Feedback role={message.level === 'err' ? 'alert' : 'status'} level={message.level} className="field-hint">{message.text}</Feedback>}
+      {!openIssue && message && <Feedback role={message.level === 'err' ? 'alert' : 'status'} level={message.level} className="field-hint">{message.text}</Feedback>}
       {notices.length > 0 && (
         <details className="wb-notices">
           <summary>导入提示 {notices.length} 条（不影响使用，可展开查看）</summary>
           <ul>{notices.slice(0, 50).map((n, i) => <li key={i} data-level={n.level}>{n.entryRef ? `条目 ${n.entryRef}：` : ''}{n.message}</li>)}</ul>
         </details>
       )}
-      {books === null ? <p className="muted">正在读取书库…</p> : books.length === 0 && !removedDuringEdit ? (
+      {openIssue && !books?.length ? null : books === null ? <p className="muted">正在读取书库…</p> : books.length === 0 && !removedDuringEdit ? (
         <p className="wb-empty muted">还没有导入任何世界书。</p>
       ) : (
         <div className="wb-layout" data-view={selected ? 'detail' : 'list'}>

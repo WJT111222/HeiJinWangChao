@@ -13,15 +13,13 @@ import { request, transaction } from './idb';
  * 世界书本地书库：独立的附属 IndexedDB，保存不可变的世界书版本、书目索引与全局启用状态。
  *
  * 边界（详见 docs/WORLDBOOK_COMPATIBILITY.md「阶段 C1：本地书库」）：
- * - 与游戏主库 `heijinwangchao` 完全分离：不打开、不读写主库，主库版本号保持 5；
- *   旧版正式客户端不知道这个数据库，完全忽略它。
+ * - 与游戏主库 `heijinwangchao` 分离，不打开、不读写主库。旧客户端按原结构版本打开书库时会收到 VersionError。
  * - 安装入口有单本与书库合计的资源上限（LIBRARY_LIMITS）；确定性 JSON 只生成一次，超限时不计算哈希。
  * - 哈希校验策略：安装时必验；正式生成时由触发 Worker 在首次载入某版本时复核（见 docs/WORLDBOOK_COMPATIBILITY.md）。
- * - 所有操作都返回结果对象，**不向调用方抛出**；书库打不开、被阻塞、超时或空间不足时只返回失败原因，
- *   不会影响存档的列表、打开、推进、撤回、历史与备份（C1 也没有接入任何存档流程）。
+ * - 管理操作返回结果对象，生成与恢复通过 withWorldbookLibrary 报告书库错误。
  * - 版本一经写入不再修改；同一书 ID + 版本 ID 内容不同时拒绝，绝不覆盖。
  * - 简化版（2026-11-20 决定）：启用状态是全局的，对所有存档生效；不绑定存档，不随撤回 / 回溯 / 备份变化。
- *   删除一本书在同一个事务里删掉它的全部版本、摘要与启用状态。
+ *   删除时在同一事务中归档仍被草稿引用的版本，移除书目、摘要与启用状态。
  */
 export const WORLDBOOK_LIBRARY_DB = 'heijinwangchao-worldbooks';
 /**
@@ -30,11 +28,12 @@ export const WORLDBOOK_LIBRARY_DB = 'heijinwangchao-worldbooks';
  * - 第 2 版：增加 summaries（版本摘要，列表与资源判断只读它，不读整本书）；升级时从已有版本回填。
  * - 第 3 版：增加 enabled（全局启用的书，键为书 ID）。
  * - 第 4 版：增加内置开关与生成快照；旧玩家书的用途缺省为普通，不重写已有版本或哈希。
+ * - 第 5 版：隔离不认识双槽位与冻结版本的旧写入端。沿用 V4 的表与记录，不重写正文、索引或快照。
  * 只读的读取器（触发 Worker）按 LIBRARY_READABLE_VERSIONS 判断能否读取，不触发升级。
  */
-export const WORLDBOOK_LIBRARY_VERSION = 4;
-/** 只读访问（只用 releases 表）能识别的结构版本。将来升版时在这里登记，读取器才会接受。 */
-export const LIBRARY_READABLE_VERSIONS: readonly number[] = [1, 2, 3, 4];
+export const WORLDBOOK_LIBRARY_VERSION = 5;
+/** 只读访问（版本与冻结归档）能识别的结构版本。将来升版时在这里登记，读取器才会接受。 */
+export const LIBRARY_READABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5];
 const MAIN_SETTINGS = 'mainSettings';
 const TURN_WORLDS = 'turnWorldviews';
 const RELEASES = 'releases';
@@ -60,11 +59,15 @@ export const LIBRARY_LIMITS = {
   maxTotalCanonicalChars: 256_000_000,
 } as const;
 const DEFAULT_OPEN_TIMEOUT_MS = 5_000;
+// IndexedDB 只通知队首的升级请求。并行读取和随后重试都可能排在这次升级后面。
+type PendingOpen = { factory: IDBFactory; name: string; upgradeBlocked: boolean; blocked: () => void };
+const pendingOpens = new Set<PendingOpen>();
 
 export type LibraryFailureCode =
   | 'slots_full' | 'slot_duplicate' | 'slot_conflict'
   | 'unavailable' // 环境不支持 IndexedDB、打开出错或超时
   | 'blocked' // 其他页面持有旧结构版本的连接
+  | 'outdated' // 当前页面不支持本机更高版本的书库
   | 'invalid' // 版本内容不符合格式，或库内记录损坏
   | 'hash_mismatch' // contentHash 与内容重新计算的结果不符
   | 'version_conflict' // 同一书 ID + 版本 ID 已有不同内容
@@ -135,12 +138,16 @@ export interface InstallOptions {
 }
 
 const fail = (code: LibraryFailureCode, message: string): LibraryFailure => ({ ok: false, code, message });
+export const worldbookVersionMessages = {
+  blocked: '世界书库升级被旧页面占用。请等生成结束后关闭旧标签页，再重试读取书库。',
+  outdated: '世界书库已升级，当前页面版本过旧。请等生成结束后刷新此页，或关闭此页并使用新版游戏。',
+};
 const MESSAGES: Record<LibraryFailureCode, string> = {
   slots_full: '两个主世界书槽位均已占用，请在上方明确选择要替换的槽位。',
   slot_duplicate: '同一本书不能占用两个槽位。',
   slot_conflict: '旧配置启用了超过两本主世界书，请在世界书设置中重新选择并确认。',
   unavailable: '本地书库暂不可用，存档不受影响。',
-  blocked: '本地书库正被其他页面占用，请关闭旧标签页后重试。存档不受影响。',
+  ...worldbookVersionMessages,
   invalid: '世界书版本格式不正确，未保存。',
   hash_mismatch: '世界书内容与记录的内容哈希不符，未保存。',
   version_conflict: '书库中已有相同版本号但内容不同的版本，已拒绝，原版本保持不变。',
@@ -151,6 +158,10 @@ const MESSAGES: Record<LibraryFailureCode, string> = {
   quota: '浏览器存储空间不足，世界书未保存。存档不受影响。',
   failed: '书库读写失败，本次操作已回滚。存档不受影响。',
 };
+function openFailure(error: unknown): LibraryFailure {
+  const code = (error instanceof Error || error instanceof DOMException) && error.name === 'VersionError' ? 'outdated' : 'unavailable';
+  return fail(code, MESSAGES[code]);
+}
 function failureOf(error: unknown): LibraryFailure {
   const name = error instanceof Error || error instanceof DOMException ? error.name : '';
   if (name === 'QuotaExceededError') return fail('quota', MESSAGES.quota);
@@ -251,7 +262,19 @@ async function readOfficial(tx: IDBTransaction): Promise<OfficialSelection> {
 }
 
 export class WorldbookLibrary {
-  private constructor(private readonly database: IDBDatabase, private readonly limits: LibraryLimits) {}
+  private superseded = false;
+  private constructor(private readonly connection: IDBDatabase, private readonly limits: LibraryLimits) {
+    connection.onversionchange = event => {
+      this.superseded = event.newVersion !== null && event.newVersion > connection.version;
+      connection.close();
+    };
+  }
+
+  get outdated() { return this.superseded; }
+  private get database() {
+    if (this.outdated) throw new LibraryAbort(fail('outdated', MESSAGES.outdated));
+    return this.connection;
+  }
 
   /** 打开（必要时创建）附属书库。从不抛出；失败时返回原因。 */
   static open(options: OpenLibraryOptions = {}): Promise<{ ok: true; library: WorldbookLibrary } | LibraryFailure> {
@@ -259,15 +282,24 @@ export class WorldbookLibrary {
     if (!factory) return Promise.resolve(fail('unavailable', MESSAGES.unavailable));
     return new Promise((resolve) => {
       let settled = false;
+      const name = options.name ?? WORLDBOOK_LIBRARY_DB;
+      const sameLibrary = (other: PendingOpen) => other.factory === factory && other.name === name;
+      const pending = { factory, name, upgradeBlocked: false, blocked: () => settle(fail('blocked', MESSAGES.blocked)) };
       const settle = (value: { ok: true; library: WorldbookLibrary } | LibraryFailure) => {
-        if (settled) return false;
-        settled = true; clearTimeout(timer); resolve(value); return true;
+        if (settled) return;
+        if (!pending.upgradeBlocked) pendingOpens.delete(pending);
+        settled = true; clearTimeout(timer); resolve(value);
       };
-      const timer = setTimeout(() => settle(fail('unavailable', MESSAGES.unavailable)), options.timeoutMs ?? DEFAULT_OPEN_TIMEOUT_MS);
+      const timer = setTimeout(() => {
+        if ([...pendingOpens].some(other => sameLibrary(other) && other.upgradeBlocked)) pending.blocked();
+        else settle(fail('unavailable', MESSAGES.unavailable));
+      }, options.timeoutMs ?? DEFAULT_OPEN_TIMEOUT_MS);
       let operation: IDBOpenDBRequest;
-      try { operation = factory.open(options.name ?? WORLDBOOK_LIBRARY_DB, WORLDBOOK_LIBRARY_VERSION); }
-      catch { settle(fail('unavailable', MESSAGES.unavailable)); return; }
+      pendingOpens.add(pending);
+      try { operation = factory.open(name, WORLDBOOK_LIBRARY_VERSION); }
+      catch (error) { settle(openFailure(error)); return; }
       operation.onupgradeneeded = () => {
+        if (pending.upgradeBlocked) pendingOpens.delete(pending);
         const db = operation.result, tx = operation.transaction!;
         const hasLegacyReleases = db.objectStoreNames.contains(RELEASES);
         if (!db.objectStoreNames.contains(MAIN_SETTINGS)) {
@@ -299,18 +331,24 @@ export class WorldbookLibrary {
           };
         }
       };
-      operation.onerror = () => { settle(fail('unavailable', MESSAGES.unavailable)); };
-      operation.onblocked = () => { settle(fail('blocked', MESSAGES.blocked)); };
+      operation.onerror = () => {
+        pendingOpens.delete(pending);
+        settle(openFailure(operation.error));
+      };
+      operation.onblocked = () => {
+        pending.upgradeBlocked = true;
+        for (const waiting of pendingOpens) if (sameLibrary(waiting)) waiting.blocked();
+      };
       operation.onsuccess = () => {
         const db = operation.result;
         // 超时或被阻塞后才到达的连接：立即关闭，不留下占用。
-        if (!settle({ ok: true, library: new WorldbookLibrary(db, { ...LIBRARY_LIMITS, ...options.limits }) })) { db.close(); return; }
-        db.onversionchange = () => db.close();
+        if (settled) { db.close(); return; }
+        settle({ ok: true, library: new WorldbookLibrary(db, { ...LIBRARY_LIMITS, ...options.limits }) });
       };
     });
   }
 
-  close(): void { this.database.close(); }
+  close(): void { this.connection.close(); }
 
   async preferences(): Promise<WorldbookPreferences> {
     return transaction(this.database,[MAIN_SETTINGS],'readonly',async tx =>

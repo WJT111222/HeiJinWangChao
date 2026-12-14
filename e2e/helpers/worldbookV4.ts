@@ -10,35 +10,21 @@ const revision = 'a20c89adc21e50d94f0a6deb59613b32d154bce4';
 export async function openV4Page(page: Page, info: TestInfo) {
   const root = info.outputPath('worldbook-v4');
   mkdirSync(root, { recursive: true });
-  const git = spawnSync('git', ['cat-file', '-e', revision]).status === 0 ? [] : ['-C', root];
-  if (git.length) {
-    // CI checks out a single commit. Fetch the pinned sources into the test
-    // directory only, without downloading the game's large media assets.
-    execFileSync('git', ['init', '--quiet', root]);
-    execFileSync('git', [
-      ...git,
-      'fetch',
-      '--quiet',
-      '--depth=1',
-      '--filter=blob:limit=64k',
-      '--no-tags',
-      'https://github.com/WJT111222/HeiJinWangChao.git',
-      revision,
-    ]);
-  }
   const entry = 'src/services/storage/worldbookLibrary.ts';
-  const input = execFileSync('git', [
-    ...git,
-    'archive',
-    revision,
-    entry,
-    'src/services/storage/idb.ts',
-    'src/domain/common.ts',
-    'src/domain/worldbook',
-    'src/prompts/overrides.ts',
-  ]);
-  execFileSync('tar', ['-xf', '-', '-C', root], { input });
-  if (git.length) rmSync(resolve(root, '.git'), { recursive: true });
+  const files = [entry, 'src/services/storage/idb.ts', 'src/domain/common.ts', 'src/domain/worldbook', 'src/prompts/overrides.ts'];
+  if (spawnSync('git', ['cat-file', '-e', revision]).status === 0) {
+    const input = execFileSync('git', ['archive', revision, ...files]);
+    execFileSync('tar', ['-xf', '-', '-C', root], { input });
+  } else {
+    // A shallow checkout may lack the pinned revision. Restore only the V4
+    // modules in an isolated test directory, leaving the checkout untouched.
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
+    git('init', '--quiet');
+    git('remote', 'add', 'origin', 'https://github.com/WJT111222/HeiJinWangChao.git');
+    git('fetch', '--quiet', '--depth=1', '--filter=blob:none', '--no-tags', 'origin', revision);
+    git('restore', '--source=' + revision, '--worktree', '--', ...files);
+    rmSync(resolve(root, '.git'), { recursive: true });
+  }
   const { build } = await import('vite');
   const built = await build({
     root,
@@ -47,7 +33,9 @@ export async function openV4Page(page: Page, info: TestInfo) {
     logLevel: 'error',
     build: { write: false, lib: { entry: resolve(root, entry), formats: ['es'] } },
   });
-  const output = (Array.isArray(built) ? built[0] : built).output[0];
+  const bundle = Array.isArray(built) ? built[0] : built;
+  if (!('output' in bundle)) throw Error('V4 build did not produce a module');
+  const output = bundle.output[0];
   await page.route('**/legacy-v4.html', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>main V4</title>' })
   );

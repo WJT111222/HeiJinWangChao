@@ -5,7 +5,7 @@ import type { WorldbookEntry, WorldbookRelease } from '../domain/worldbook/schem
 import { EMPTY_TIMED_STATE } from '../domain/worldbook/timedEffects';
 import { runWorldbookTrigger } from '../domain/worldbook/trigger';
 import { clampTimeout, MAIN_THREAD_FALLBACK_LIMITS, TRIGGER_RESOURCE_LIMITS, type BookRef, type WorkerTriggerRequest } from '../domain/worldbook/triggerRequest';
-import { WorldbookLibrary } from '../services/storage/worldbookLibrary';
+import { WORLDBOOK_LIBRARY_VERSION, WorldbookLibrary } from '../services/storage/worldbookLibrary';
 import { libraryFallback } from '../services/worldbook/libraryFallback';
 import { LibraryReader, type ReadResult } from '../services/worldbook/libraryReader';
 import { TriggerExecutor } from '../services/worldbook/triggerExecutor';
@@ -235,16 +235,16 @@ describe('书库只读读取器：附属库版本兼容', () => {
     await new Promise<void>((resolve) => { const tx = d1.transaction('releases', 'readwrite'); tx.objectStore('releases').put({ release: r, bookId: 'a', versionId: 'v1', contentHash: r.contentHash, installedAt: 1 }); tx.oncomplete = () => resolve(); });
     d1.close();
     expect(await new LibraryReader({ name: v1, factory }).read('a', 'v1')).toEqual({ ok: true, release: r });
-    const v2 = name('v2'); // 由当前代码建库（第 4 版）
-    const lib = await WorldbookLibrary.open({ name: v2, factory });
+    const current = name('current');
+    const lib = await WorldbookLibrary.open({ name: current, factory });
     if (!lib.ok) throw new Error('open');
     await lib.library.install(r); lib.library.close();
-    const reader2 = new LibraryReader({ name: v2, factory });
+    const reader2 = new LibraryReader({ name: current, factory });
     expect(await reader2.read('a', 'v1')).toEqual({ ok: true, release: r });
     expect(await reader2.read('a', 'missing')).toEqual({ ok: true, release: null });
     reader2.close();
     const future = name('future');
-    (await rawOpen(factory, future, 5, (d) => { d.createObjectStore('releases', { keyPath: ['bookId', 'versionId'] }); })).close();
+    (await rawOpen(factory, future, WORLDBOOK_LIBRARY_VERSION + 1, (d) => { d.createObjectStore('releases', { keyPath: ['bookId', 'versionId'] }); })).close();
     expect(await new LibraryReader({ name: future, factory }).read('a', 'v1')).toEqual({ ok: false, reason: 'unsupported_version' });
   });
 
@@ -255,7 +255,7 @@ describe('书库只读读取器：附属库版本兼容', () => {
     lib.library.close();
     const reader = new LibraryReader({ name: db, factory });
     expect(await reader.read('a', 'v1')).toEqual({ ok: true, release: null });
-    const upgraded = await rawOpen(factory, db, 5, () => { /* 模拟未来版本 */ });
+    const upgraded = await rawOpen(factory, db, WORLDBOOK_LIBRARY_VERSION + 1, () => { /* 模拟未来版本 */ });
     upgraded.close();
     expect(await reader.read('a', 'v1')).toEqual({ ok: false, reason: 'unsupported_version' });
   });

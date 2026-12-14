@@ -78,7 +78,7 @@ test('首次打开世界书时建库不读取刚创建的版本仓库', async ({
   await page.getByRole('button', { name: /^世界书/ }).click();
   await expect(page.getByText('还没有导入任何世界书。')).toBeVisible();
   const setting = await readDatabase(page, { name: worldbookName, store: 'mainSettings', key: 'worldbooks.heijin.worldview' });
-  expect(setting.value).toBe(true);
+  expect(setting).toEqual({version: 5, value: true});
   expect(await upgradeReads(page)).toEqual([]);
 });
 
@@ -118,7 +118,7 @@ for (const fixture of storageHistory) {
       await expect(page.getByText('历史书库', { exact: true }).first()).toBeVisible();
       const books = fixture.stores.find(store => store.name === 'books')!;
       expect(await readDatabase(page, { name: fixture.name, store: books.name, key: books.rows[0].key }))
-        .toMatchObject({ version: 4, value: { title: '历史书库' } });
+        .toMatchObject({ version: 5, value: { title: '历史书库' } });
     } else {
       await page.getByRole('button', { name: '文生图', exact: true }).click();
       await expect(page.getByLabel('启用文生图')).toBeChecked();
