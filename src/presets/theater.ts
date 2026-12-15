@@ -75,7 +75,11 @@ export async function generateTheaterLiterature(client: AiClient, snapshot: Requ
   const { messages: assembled } = assemblePreset(preset, {
     user: author, char: '小说人物', history: messages, markers: {},
   }, undefined, overrides);
-  assembled.push({ role: 'user', content: '只按本篇创作单交付小说正文，题材、视角与目标字数以创作单为准。使用交付工具时仅在正文字段写小说，无需另行索取资料。' });
+  const delivery = '只按本篇创作单交付小说正文，题材、人物、视角、目标字数及续写要求以创作单为准。'
+    + '预设中的游戏与世界设定仅供取材，本篇不进行游戏结算。使用交付工具时仅在正文字段写小说，无需另行索取资料。';
+  // Without a mainline chat floor, 2.1.9 would put its default game action in
+  // context.user_input. Supply only the instruction here, not a second copy of the task.
+  assembled.push({ role: 'user', content: id === oracle219Id ? '<<<|catgodml|setLastMessage:' + delivery + '>>>' : delivery });
   // Tool frame previews may be replaced, while onDelta is used for partial
   // saves. Only the restored delivery may enter that second channel.
   let toolPreview = false;

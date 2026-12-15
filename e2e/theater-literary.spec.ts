@@ -160,6 +160,10 @@ async function theater(page: Page, protocol: Protocol, preset: Preset) {
         for (const field of ['THEATER_BIOGRAPHY_712', theme, foundation, additional]) expect(raw.split(field).length - 1, field).toBe(1);
         expect(raw).not.toMatch(/<GAME_CONTEXT>|affinityChange|SaveEvent|SaveTask|<变量规划>/);
         expect(raw).not.toMatch(/DRAFT_NOT_COMMITTED|synthetic-theater-session|正式存档事实与游戏运行协议继续生效/);
+        if (mode !== 'native') {
+          expect(raw.split('只按本篇创作单交付小说正文')).toHaveLength(2);
+          expect(raw).not.toMatch(/请继续互动游戏喵！|catgodml\|setLastMessage/);
+        }
         const declarations = wire.tools?.[0]?.functionDeclarations ?? wire.tools ?? [];
         const names = declarations.map((entry: { name?: string; function?: { name: string } }) => entry.function?.name ?? entry.name);
         if (mode !== 'context') {
