@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
+const messageRole = z.enum(['system', 'user', 'assistant']);
 const entry = z.looseObject({
   identifier: z.string().min(1),
-  role: z.enum(['system', 'user', 'assistant']).default('system'),
+  role: messageRole.default('system'),
+  prefix: z.string().optional(),
   content: z.string().default(''),
   enabled: z.boolean().optional(),
   marker: z.boolean().default(false),
@@ -63,9 +65,14 @@ export const packageOverride = z.strictObject({
   variables: z.record(z.string(), z.json()).optional(),
   scriptVariables: z.record(z.string(), z.record(z.string(), z.json())).optional(),
   peintureLength: peintureLengthPreference.optional(),
+  // Absent on legacy preferences. When present, this is the complete list, including custom IDs.
+  entryOrder: z.array(z.string()).optional(),
   entries: z.record(
     z.string(),
-    z.strictObject({ enabled: z.boolean().optional(), content: z.string().optional() }),
+    z.strictObject({
+      enabled: z.boolean().optional(), content: z.string().optional(), name: z.string().optional(),
+      customRole: messageRole.optional(), prefix: z.string().optional(), useListPosition: z.boolean().optional(),
+    }),
   ),
   scripts: z.record(
     z.string(),
@@ -80,6 +87,14 @@ export const packageOverride = z.strictObject({
     .optional(),
 });
 export type PackageOverride = z.infer<typeof packageOverride>;
+
+// Restore the resource's list, including placement and length templates, without touching script or sampling preferences.
+export function resetEntryOverrides(edit: PackageOverride): PackageOverride {
+  const next = { ...edit, entries: {} };
+  delete next.entryOrder;
+  delete next.peintureLength;
+  return next;
+}
 
 /** Keep the original script/folder tree. Only enabled and data are player preferences. */
 function applyScriptPreferences(nodes: Record<string, unknown>[], edits: PackageOverride['scripts']) {
@@ -106,17 +121,23 @@ function buildPreset(raw: string, definition: PresetDefinition, data: PresetData
   const order = tables[0].order;
   if (new Set(order.map((row) => row.identifier)).size !== order.length) throw new Error('预设顺序标识重复');
   if (overrides && overrides.version !== definition.version) throw new Error('预设覆盖版本不匹配');
-  for (const id of Object.keys(overrides?.entries ?? {})) {
-    if (!byId.has(id) || definition.lockedOff.includes(id)) throw new Error('覆盖包含未知或已停用条目');
+  for (const [id, edit] of Object.entries(overrides?.entries ?? {})) {
+    if (!byId.has(id) && edit.customRole) byId.set(id, entry.parse({ identifier: id, role: edit.customRole }));
+    if (!byId.has(id)) throw new Error('覆盖包含未知条目');
   }
-  const entries = order.map((row) => {
-    const original = byId.get(row.identifier);
-    if (!original) throw new Error('预设顺序引用缺失条目：' + row.identifier);
-    const edit = overrides?.entries[row.identifier];
+  const defaults = new Map(order.map(row => [row.identifier, row.enabled]));
+  const entries = (overrides?.entryOrder ?? [...defaults.keys()]).map(identifier => {
+    const original = byId.get(identifier);
+    if (!original) throw new Error('预设顺序引用缺失条目：' + identifier);
+    const edit = overrides?.entries[identifier];
     return {
       ...original,
+      ...(edit?.name !== undefined && { name: edit.name }),
+      ...(edit?.prefix !== undefined && { prefix: edit.prefix }),
+      // Only moving the depth entry itself opts it out of in-history injection.
+      ...(edit?.useListPosition && { injection_position: 0 as const }),
       content: edit?.content ?? original.content,
-      enabled: !definition.lockedOff.includes(row.identifier) && (edit?.enabled ?? row.enabled ?? false),
+      enabled: !definition.lockedOff.includes(identifier) && (edit?.enabled ?? defaults.get(identifier) ?? false),
     };
   });
   const scripts = structuredClone(data.extensions?.tavern_helper?.scripts ?? []);
@@ -140,19 +161,46 @@ export function applyPresetOverrides(base: LoadedPreset, overrides: PackageOverr
   return buildPreset(base.raw, base.definition, base.data, overrides);
 }
 
+// The script bridge keeps references to the arrays and to individual built-in prompts.
+export function syncPromptView(target: PresetData, view: LoadedPreset) {
+  const table = target.prompt_order.find(t => t.character_id === 100001)!;
+  const rows = new Map(table.order.map(row => [row.identifier, row]));
+  const prompts = new Map(target.prompts.map(p => [p.identifier, p]));
+  const ordered = new Map(view.entries.map(p => [p.identifier, p]));
+  const listed = new Set(view.data.prompt_order.find(t => t.character_id === 100001)!.order.map(row => row.identifier));
+  const all = view.data.prompts.flatMap(p => {
+    if (!listed.has(p.identifier)) return [p];
+    const current = ordered.get(p.identifier);
+    return current ? [current] : [];
+  });
+  all.push(...view.entries.filter(p => !listed.has(p.identifier)));
+  const next = all.map(entry => {
+    const item = prompts.get(entry.identifier) ?? { ...entry };
+    if (entry.name === undefined) delete item.name;
+    if (entry.prefix === undefined) delete item.prefix;
+    return Object.assign(item, structuredClone(entry));
+  });
+  target.prompts.splice(0, target.prompts.length, ...next);
+  table.order.splice(0, table.order.length, ...Array.from(ordered, ([identifier, entry]) =>
+    Object.assign(rows.get(identifier) ?? { identifier }, { enabled: entry.enabled })));
+}
+
 /** 保留输入 JSON 的未识别字段与缺省形状。原件导出直接取 raw。 */
 export function exportWithOverrides(raw: string, definition: PresetDefinition, overrides?: PackageOverride) {
   const view = loadPreset(raw, definition, overrides);
   const output = JSON.parse(raw) as PresetData;
   Object.assign(output, overrides?.sampling);
-  const ordered = new Map(view.entries.map((p) => [p.identifier, p]));
-  for (const p of output.prompts) {
-    const edit = overrides?.entries[p.identifier];
-    if (edit) Object.assign(p, edit);
-    if (definition.lockedOff.includes(p.identifier)) p.enabled = false;
+  if (overrides?.entryOrder) syncPromptView(output, view);
+  else {
+    for (const p of output.prompts) {
+      const edit = overrides?.entries[p.identifier];
+      if (edit) Object.assign(p, edit);
+      if (definition.lockedOff.includes(p.identifier)) p.enabled = false;
+    }
+    output.prompt_order.find(t => t.character_id === 100001)!.order.forEach((row, i) => {
+      row.enabled = view.entries[i].enabled;
+    });
   }
-  for (const row of output.prompt_order.find((t) => t.character_id === 100001)!.order)
-    row.enabled = ordered.get(row.identifier)!.enabled;
   if (output.extensions?.tavern_helper?.scripts) output.extensions.tavern_helper.scripts = view.scripts;
   return JSON.stringify(output);
 }

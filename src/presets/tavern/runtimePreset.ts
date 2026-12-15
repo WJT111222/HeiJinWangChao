@@ -1,6 +1,6 @@
 import isEqual from 'lodash/isEqual';
 import { z } from 'zod';
-import { packageOverride, type LoadedPreset, type PackageOverride } from '../package';
+import { applyPresetOverrides, syncPromptView, packageOverride, type LoadedPreset, type PackageOverride } from '../package';
 import { readPresetSettings, savePresetSettings } from '../settings';
 
 const samplingKeys = { temp_openai: 'temperature', top_p_openai: 'top_p', freq_pen_openai: 'frequency_penalty', pres_pen_openai: 'presence_penalty' } as const;
@@ -16,13 +16,7 @@ export function runtimePreset(preset: LoadedPreset, publish: () => void, report:
   const native = structuredClone(preset.data);
   Object.assign(native, readPresetSettings().packages[preset.definition.id]?.assistant);
   const order = native.prompt_order.find(t => t.character_id === 100001)!.order;
-  const originalOrder = order.map(row => row.identifier);
-  for (const entry of preset.entries) {
-    const p = native.prompts.find(p => p.identifier === entry.identifier)!;
-    p.content = entry.content;
-    p.enabled = entry.enabled;
-    order.find(row => row.identifier === entry.identifier)!.enabled = entry.enabled;
-  }
+  syncPromptView(native, preset);
   for (const [live, key] of Object.entries(samplingKeys)) native[live] = preset.sampling[key];
   const name = 'title' in preset.definition ? String(preset.definition.title) : preset.definition.id;
   const baseline = structuredClone(native);
@@ -35,8 +29,8 @@ export function runtimePreset(preset: LoadedPreset, publish: () => void, report:
     }
     if (native.prompt_order.find(table => table.character_id === 100001)?.order !== order
       || native.prompts.length !== baseline.prompts.length) throw new Error('暂不支持替换条目集合。');
-    if (order.length !== originalOrder.length || order.some((row,i) => row.identifier !== originalOrder[i])) throw new Error('暂不支持更改预设条目顺序。');
     const oldOrder = baseline.prompt_order.find(t => t.character_id === 100001)!.order;
+    if (order.length !== oldOrder.length || order.some((row,i) => row.identifier !== oldOrder[i].identifier)) throw new Error('暂不支持更改预设条目顺序。');
     const entries: PackageOverride['entries'] = {};
     for (const [i, p] of native.prompts.entries()) {
       const row = order.find(r => r.identifier === p.identifier);
@@ -66,7 +60,8 @@ export function runtimePreset(preset: LoadedPreset, publish: () => void, report:
   }
   function applyChanges(override: PackageOverride) {
     const edits = changes();
-    Object.assign(override.entries, edits.entries);
+    for (const [id, edit] of Object.entries(edits.entries))
+      override.entries[id] = { ...override.entries[id], ...edit };
     Object.assign(override.assistant ??= {}, edits.assistant);
     Object.assign(override.sampling ??= {}, edits.sampling);
   }
@@ -87,17 +82,7 @@ export function runtimePreset(preset: LoadedPreset, publish: () => void, report:
   }
   function syncSaved(override?: PackageOverride) {
     // Keep live references held by scripts. Rebuild only the supported editing fields.
-    const defaults = preset.data.prompt_order.find(t => t.character_id === 100001)!.order;
-    for (const [i, item] of native.prompts.entries()) {
-      const original = preset.data.prompts[i];
-      const edit = override?.entries[item.identifier];
-      item.content = edit?.content ?? original.content;
-      const row = order.find(r => r.identifier === item.identifier);
-      if (row) {
-        row.enabled = !preset.definition.lockedOff.includes(item.identifier) && (edit?.enabled ?? defaults.find(r => r.identifier === item.identifier)?.enabled ?? false);
-        item.enabled = row.enabled;
-      }
-    }
+    syncPromptView(native, applyPresetOverrides(preset, override ?? { version: preset.definition.version, entries: {}, scripts: {} }));
     for (const [live,key] of Object.entries(samplingKeys)) native[live] = override?.sampling?.[key] ?? preset.data[key];
     for (const key of ['function_calling','squash_system_messages'] as const) native[key] = override?.assistant?.[key] ?? preset.data[key];
     Object.assign(baseline, structuredClone(native));
@@ -123,7 +108,7 @@ export function runtimePreset(preset: LoadedPreset, publish: () => void, report:
       min_depth: rule.minDepth ?? null, max_depth: rule.maxDepth ?? null,
     }));
     return structuredClone({ prompts: order.map(row => byId.get(row.identifier)!),
-      prompts_unused: prompts.filter(p => !originalOrder.includes(p.id)), extensions: { ...native.extensions, regex_scripts: regexScripts },
+      prompts_unused: prompts.filter(p => !order.some(row => row.identifier === p.id)), extensions: { ...native.extensions, regex_scripts: regexScripts },
       settings: { should_stream: native.stream_openai, max_context: native.openai_max_context,
         max_completion_tokens: native.openai_max_tokens, temperature: native.temp_openai, top_p: native.top_p_openai,
         frequency_penalty: native.freq_pen_openai, presence_penalty: native.pres_pen_openai, enable_function_calling: native.function_calling, reply_count: native.n,

@@ -3,9 +3,11 @@
 export interface PresetSeriesVersion { id: string; label: string }
 export interface PresetSeries {
   id: string; name: string; seal: string; author: string;
-  settingsLabel: string; settingsDescription: string;
+  settingsLabel?: string; settingsDescription: string;
   versions: readonly PresetSeriesVersion[];
 }
+
+export const entryEditorDescription = '可编辑词条、调整顺序或恢复默认。';
 
 export const presetSeriesCatalog: readonly PresetSeries[] = [
   { id: 'wave', name: '我即浪潮', seal: '浪', author: '⁺✞ʚ界徐盛重度依赖ɞ✟',
@@ -29,16 +31,16 @@ export const presetSeriesCatalog: readonly PresetSeries[] = [
 ];
 
 /** Groups the given presets by series, keeping catalog order; unknown presets become single-version series. */
-export function presetSeries(presets: readonly { id: string; title: string }[]): PresetSeries[] {
+export function presetSeries(presets: readonly { id: string; title: string; author?: string; version?: string }[]): PresetSeries[] {
   const available = new Set(presets.map(preset => preset.id));
   const grouped = presetSeriesCatalog
     .map(series => ({ ...series, versions: series.versions.filter(version => available.has(version.id)) }))
     .filter(series => series.versions.length > 0);
   const known = new Set(grouped.flatMap(series => series.versions.map(version => version.id)));
   const rest = presets.filter(preset => !known.has(preset.id))
-    .map(preset => ({ id: `preset:${preset.id}`, name: preset.title, seal: '文', author: '',
-      settingsLabel: '预设设置', settingsDescription: '打开此预设的专属设置。',
-      versions: [{ id: preset.id, label: preset.title }] }));
+    .map(preset => ({ id: `preset:${preset.id}`, name: preset.title, seal: '文', author: preset.author ?? '',
+      settingsDescription: entryEditorDescription,
+      versions: [{ id: preset.id, label: preset.version ?? preset.title }] }));
   return [...grouped, ...rest];
 }
 

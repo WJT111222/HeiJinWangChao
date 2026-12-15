@@ -46,6 +46,7 @@ export function emptyOverride(preset: LoadedPreset): PackageOverride {
   return { version: preset.definition.version, entries: {}, scripts: {} };
 }
 export function enabled(preset: LoadedPreset, edits: PackageOverride, id: string) {
+  if (edits.entryOrder && !edits.entryOrder.includes(id)) return false;
   return edits.entries[id]?.enabled ?? preset.entries.find((row) => row.identifier === id)?.enabled ?? false;
 }
 const streamStyle = 'wave-style-stream-of-consciousness';
@@ -126,7 +127,7 @@ export function editFixedLength(preset: LoadedPreset, edits: PackageOverride, pr
     entry.content = preference.manual;
   } else delete entry.content;
   const entries = { ...edits.entries };
-  if (entry.enabled === undefined && entry.content === undefined) delete entries[fixedLengthId];
+  if (!Object.keys(entry).length) delete entries[fixedLengthId];
   else entries[fixedLengthId] = entry;
   return { ...edits, entries, peintureLength: preference };
 }
@@ -143,7 +144,7 @@ export function checkSelection(preset: LoadedPreset, edits: PackageOverride) {
   if (edits.version !== preset.definition.version) throw new Error('预设覆盖版本不匹配，请先恢复默认。');
   packageOverride.parse(edits);
   if (lockedByWritingStyle(preset, edits, dialogueOnly) &&
-    (enabled(preset, edits, dialogueOnly) || streamRequired.some(id => !enabled(preset, edits, id)))) {
+    (enabled(preset, edits, dialogueOnly) || streamRequired.some(id => (!edits.entryOrder || edits.entryOrder.includes(id)) && !enabled(preset, edits, id)))) {
     throw new Error('意识流须使用第一人称和黑箱心声，并关闭纯对白。');
   }
   for (const group of controlsFor(preset.definition.id).groups) {

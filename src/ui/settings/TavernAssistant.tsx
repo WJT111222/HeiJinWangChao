@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent } from 'react';
-import { builtInPresets } from '../../presets/library';
-import { presetSeries, seriesOfPreset } from '../../presets/families';
+import { builtInPresets, presetConsole } from '../../presets/library';
+import { entryEditorDescription, presetSeries, seriesOfPreset } from '../../presets/families';
 import { nativeDeliveryId, presetSettingsKey, readPresetSettings, storyMode } from '../../presets/settings';
 import { assistantView, hostNeedsRefresh, pressScriptButton, switchPreset, type ScriptInstance } from '../../presets/tavern/hostState';
 import './story-preset-cards.css';
@@ -95,6 +95,7 @@ function ModeSettings({ mode, dirty, onDirtyChange }: EditorProps & { mode?: str
         </article>
         {series.map((item, seriesIndex) => {
           const checked = currentSeries?.id === item.id;
+          const consoleLabel = checked && presetConsole(selected) ? item.settingsLabel : undefined;
           const version = item.versions.find(value => value.id === selected);
           return <article key={item.id} className="story-preset-card" data-selected={checked || undefined}>
             <button type="button" className="story-preset-row" role="radio" aria-checked={checked} aria-label={item.name}
@@ -120,8 +121,14 @@ function ModeSettings({ mode, dirty, onDirtyChange }: EditorProps & { mode?: str
                   <span>{choice.label}{index === 0 && item.versions.length > 1 && <em>最新</em>}</span>
                 </label>)}
               </div>
-              <div className="story-preset-feature"><span>{item.settingsDescription}</span>
-                <button type="button" disabled={active !== selected || recovery} onClick={() => window.dispatchEvent(new Event('heijin:open-preset-settings'))}>{item.settingsLabel}</button></div>
+              <div className="story-preset-feature"><span>{consoleLabel ? item.settingsDescription : entryEditorDescription}</span>
+                <div className="story-preset-actions">
+                  <button type="button" disabled={active !== selected || recovery}
+                    onClick={() => window.dispatchEvent(new Event('heijin:open-preset-entries'))}>编辑词条</button>
+                  {consoleLabel && <button type="button" disabled={active !== selected || recovery}
+                    onClick={() => window.dispatchEvent(new Event('heijin:open-preset-settings'))}>{consoleLabel}</button>}
+                </div>
+              </div>
             </div></div></div>
           </article>;
         })}

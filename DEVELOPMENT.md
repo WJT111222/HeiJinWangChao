@@ -71,6 +71,21 @@ npm run dev
 
 有意修改规则时，先同步成品并逐份审查差异，再显式运行 `npm run prompts:refresh` 刷新 manifest 元数据。按来源锁的既有约定记录获批的内容变化，并更新 `src/tests/faction-prompt-baseline.test.ts` 中受影响的字节校验值。按[完整提示词请求基线](docs/prompt-request-baseline.md)的流程捕获到新路径，复核四协议完整请求和缓存前缀后再决定是否更新固定基线。
 
+## 注册普通文学预设
+
+在 `src/presets/registrations.ts` 的 `registrations` 中增加一项，提供 `definition` 和异步返回预设 JSON 原文的 `read`。例如下面的注册项读取同目录下 `resources` 中的预设包。
+
+```ts
+{
+  definition: { id: 'evening-notes', version: '1.0', title: '暮色手记', author: '作者', lockedOff: [] },
+  read: async () => (await import('./resources/evening-notes.json?raw')).default,
+},
+```
+
+`prompts` 提供词条，`prompt_order` 中 `character_id` 为 `100001` 的顺序表提供默认排列和开关。不同版本使用独立 ID。普通预设自动获得单版本卡片和「编辑词条」入口。只有需要归入系列时才配置 `families.ts`，只有专属控制台需要指定 `console`。编辑器和请求组装共用 `package.ts` 的词条覆盖，恢复词条时保留采样和脚本偏好。
+
+运行 `npm run test:e2e -- e2e/registered-preset.spec.ts` 可在电脑和手机配置下验证。该用例仅在测试页面向注册列表追加随机 ID 的预设，通过界面选择和保存，并检查编辑与恢复后的正文请求。
+
 ## 目录与边界
 
 ```text

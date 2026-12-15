@@ -2,9 +2,9 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import raw from '../presets/resources/peinture-1118.json?raw';
 import manifest from '../presets/resources/peinture-manifest.json';
 import anime from '../presets/resources/peinture-1124-manifest.json';
-import { loadPreset, packageOverride } from '../presets/package';
+import { applyPresetOverrides, loadPreset, packageOverride } from '../presets/package';
 import { assemblePreset } from '../presets/messages';
-import { canResumeWriting, captureStoryWriting, legacyWritingDigest, resolveStoryPreset } from '../presets/library';
+import { builtInPresets, canResumeWriting, captureStoryWriting, legacyWritingDigest, resolveStoryPreset } from '../presets/library';
 import { applyScheme, parseScheme, snapshotScheme } from '../presets/peintureScheme';
 import { talentPromptInput } from './fixtures/talentPrompt';
 import {
@@ -173,4 +173,45 @@ it('可编辑条目在适配版消息中有实际效果，资料及输出边界�
     expect(changed.messages.at(-1)).toEqual(base.messages.at(-1));
   }
   expect(unchanged).toEqual([]);
+});
+
+it.each(['peinture-1118', 'peinture-1124', 'peinture-1203'])('%s 方案回读保留词条增删、改名、角色、开关和顺序', async id => {
+  const definition = builtInPresets.find(item => item.id === id)!;
+  const base = await resolveStoryPreset({ definition });
+  const order = base.entries.map(row => row.identifier).filter(key => key !== 'wave-pace-fast');
+  order.splice(1, 0, 'custom-a', 'custom-b');
+  const edited = { ...emptyOverride(base), entryOrder: order, entries: {
+    'custom-a': { name: '开场', enabled: true, content: '来信 {{user}}', customRole: 'assistant' as const },
+    'custom-b': { name: '', enabled: false, content: '', customRole: 'user' as const },
+    'wave-usage': { name: '说明', enabled: true, content: '非菜单正文' },
+    'wave-pace-slow': { name: '慢速' },
+    chatHistory: { prefix: '回顾' },
+  } };
+  const scheme = parseScheme(JSON.parse(JSON.stringify(snapshotScheme(base, edited, '试读'))));
+  const target = { ...emptyOverride(base), sampling: { temperature: 0.74 }, scriptVariables: { voice: { mode: 'old' } } };
+  const restored = applyScheme(base, target, scheme).edits;
+  expect(restored.entryOrder).toEqual(order);
+  expect(restored).toMatchObject({ sampling: target.sampling, scriptVariables: target.scriptVariables });
+  expect(applyPresetOverrides(base, restored).entries).toEqual(applyPresetOverrides(base, edited).entries);
+});
+
+it('导入旧方案或另一版浪潮方案时只覆盖仍在列表中的兼容菜单项', async () => {
+  const modern = await resolveStoryPreset({ definition: anime });
+  const source = toggleEntry(modern, emptyOverride(modern), 'wave-pace-fast', true);
+  source.entries.foreign = { customRole: 'assistant', enabled: true, content: '新版独有' };
+  source.entryOrder = ['foreign', ...modern.entries.map(row => row.identifier)];
+  source.entries['wave-pace-slow'] = { enabled: false, content: '兼容文本' };
+  const scheme = snapshotScheme(modern, source, '另一版');
+  const target = { ...defaults,
+    entryOrder: [...preset.entries.map(row => row.identifier).filter(id => id !== 'wave-pace-fast'), 'own'],
+    entries: { own: { customRole: 'user' as const, enabled: true, content: '本版独有' }, 'wave-pace-slow': { name: '慢镜头' } },
+  };
+  for (const candidate of [scheme, parseScheme({ ...scheme, layout: undefined })]) {
+    const { edits } = applyScheme(preset, target, candidate);
+    expect(edits.entryOrder).toEqual(target.entryOrder);
+    expect(edits.entries.own).toEqual(target.entries.own);
+    expect(edits.entries.foreign).toBeUndefined();
+    expect(edits.entries['wave-pace-fast']).toBeUndefined();
+    expect(edits.entries['wave-pace-slow']).toMatchObject({ name: '慢镜头', content: '兼容文本' });
+  }
 });

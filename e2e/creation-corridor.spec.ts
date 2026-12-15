@@ -1,33 +1,7 @@
-import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import { closeWorkflowSheet, openGameTools } from './helpers/gameLayout';
 import { chooseStoryPreset } from './helpers/storyPreset';
-import fixture from './fixtures/peinture-game.json' with { type: 'json' };
-
-async function seed(page: Page) {
-  await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).first().waitFor();
-  await page.evaluate(async sample => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const open = indexedDB.open('heijinwangchao');
-      open.onsuccess = () => resolve(open.result);
-      open.onerror = () => reject(open.error);
-    });
-    try {
-      const tx = db.transaction(['saves', 'drafts'], 'readwrite');
-      for (const { name, records } of sample.rows) for (const record of records) tx.objectStore(name).put(record);
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(tx.error);
-      });
-    } finally { db.close(); }
-    localStorage.setItem('heijin.ai.v1', JSON.stringify(sample.config));
-    localStorage.setItem(sample.settingsKey, JSON.stringify({ ...sample.settings,
-      runtime: { ...sample.settings.runtime, streamStory: false },
-      prompts: { ...sample.settings.prompts, actionOptions: false } }));
-    sessionStorage.setItem('heijin.credential.v1:fixture-channel', 'fixture-only');
-  }, fixture);
-}
+import { seedLiteraryGame } from './helpers/literaryGame';
 
 test('创世回廊可独立启用、保存文本槽并从工具交付中读取正文', { tag: '@core' }, async ({ page }) => {
   const requests: { header: boolean; action: boolean; tool: boolean; instruction: boolean }[] = [];
@@ -51,7 +25,7 @@ test('创世回廊可独立启用、保存文本槽并从工具交付中读取�
       { id: 'delivery', type: 'function', function: { name: 'output_everything_here', arguments: JSON.stringify({ content }) } },
     ] }, finish_reason: 'tool_calls' }] } });
   });
-  await seed(page);
+  await seedLiteraryGame(page);
   const openPresetSettings = async () => {
     await page.getByRole('button', { name: '设置', exact: true }).click();
     await page.getByRole('button', { name: '文学预设', exact: true }).click();

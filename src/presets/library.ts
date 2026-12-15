@@ -1,59 +1,23 @@
-import { oracleDefinition, oracleId } from './meowssiah/definition';
+import { oracleId } from './meowssiah/definition';
 import { checkOracle, oracleEdits } from './meowssiah/config';
-import { oracle219Definition, oracle219Id } from './meowssiah219/definition';
+import { oracle219Id } from './meowssiah219/definition';
 import { checkOracle219, oracle219Edits } from './meowssiah219/config';
 import { isOracleId } from './meowssiah/versions';
 import { definition as prototype, prototypeRequested, readPrototype } from './spreset/definition';
-import { peintureWritingVariables } from './peintureSettings';
 import { parsePresetTemplate } from './macros';
 import { literaryEntry } from './messages';
 import { scriptOrder } from './scriptOrder';
 import { sameWritingSource, type StoryWriting } from '../domain/storyWriting';
 import { canonicalJson, sha256Hex } from '../domain/worldbook/canonical';
 import { narrativeRange, type Settings } from '../ui/settings/model';
-import peinture1124 from './resources/peinture-1124-manifest.json';
 import controls from './resources/peinture-controls.json';
 import peinture from './resources/peinture-manifest.json';
-import huluhulu from './huluhulu/manifest.json';
-import { adaptHuluPreset } from './huluhulu/compat';
-import peinture1203 from './resources/peinture-1203-manifest.json';
-import { adaptWave1203Preset } from './wave1203/compat';
-import { wave1203WritingVariables } from './wave1203/settings';
-import corridor from './corridor/manifest.json';
-import { adaptCorridorPreset } from './corridor/compat';
-import { corridorPreferences, corridorScript } from './corridor/config';
 import { loadPreset, type PresetDefinition, type PackageOverride, type LoadedPreset } from './package';
 import { nativeDeliveryId, readPresetSettings, storyMode } from './settings';
+import { registrations, type PresetRegistration } from './registrations';
 
-interface PresetRegistration<T extends PresetDefinition = PresetDefinition & { title: string; author: string }> {
-  definition: T;
-  read: () => Promise<string>;
-  // Return null for UI-only scripts. Other presets can consume their full settings by default.
-  scriptInputs?: (id: string, variables: Record<string, unknown>) => unknown;
-  readsPresetVariables?: boolean;
-}
-const registry = new Map<string, PresetRegistration>([
-  [
-    peinture.id,
-    {
-      definition: peinture, scriptInputs: peintureWritingVariables, readsPresetVariables: false,
-      read: async () => (await import('./resources/peinture-1118.json?raw')).default,
-    },
-  ],
-  [peinture1124.id, { definition: peinture1124, scriptInputs: peintureWritingVariables, readsPresetVariables: false,
-    read: async () => (await import('./resources/peinture-1124.json?raw')).default }],
-  [peinture1203.id, { definition: peinture1203, scriptInputs: wave1203WritingVariables, readsPresetVariables: false,
-    read: async () => adaptWave1203Preset((await import('./resources/peinture-1203.json?raw')).default) }],
-  [oracleId, { definition: oracleDefinition, readsPresetVariables: false,
-    read: async () => (await import('./meowssiah/literature.json?raw')).default }],
-  [oracle219Id, { definition: oracle219Definition, readsPresetVariables: false,
-    read: async () => (await import('./meowssiah219/literature.json?raw')).default }],
-  [huluhulu.id, { definition: huluhulu,
-    read: async () => adaptHuluPreset((await import('./huluhulu/v1.2.0.json?raw')).default) }],
-  [corridor.id, { definition: corridor, readsPresetVariables: false,
-    scriptInputs: (id, variables) => id === corridorScript ? corridorPreferences(variables) : null,
-    read: async () => adaptCorridorPreset((await import('./corridor/v0.86-2.json?raw')).default) }],
-]);
+const registry = new Map(registrations.map(item => [item.definition.id, item]));
+export const presetConsole = (id: string) => registry.get(id)?.console;
 export const builtInPresets = [...registry.values()].map((item) => item.definition);
 function registrationFor(id: string): PresetRegistration<PresetDefinition> | undefined {
   if (import.meta.env.DEV && id === prototype.id) return { definition: prototype, read: readPrototype };

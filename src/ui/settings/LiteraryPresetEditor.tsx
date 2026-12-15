@@ -1,3 +1,5 @@
+import { entrySlot } from '../../presets/messages';
+import { LiteraryEntries } from './LiteraryEntries';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import isEqual from 'lodash/isEqual';
 import { Dialog } from '../Dialog';
@@ -20,29 +22,32 @@ const entryName = (entry: LoadedPreset['entries'][number]) => {
 interface EditorProps {
   definition: PresetDefinition & { title: string; author: string };
   close(): void;
+  grouped?: boolean;
+  showEntries?: boolean;
   title?: string;
   eyebrow?: string;
   subtitle?: string;
   extra?: (edit: PackageOverride, update: (next: PackageOverride) => void) => ReactNode;
 }
 
-export default function HuluSettings({ definition, close, title, eyebrow = 'HULUHULU',
-  subtitle = '内置正文预设 · v1.2.0', extra }: EditorProps) {
+export default function LiteraryPresetEditor({ definition, close, title, eyebrow = '文学预设',
+  subtitle = definition.version, grouped = false, showEntries = false, extra }: EditorProps) {
   const [preset, setPreset] = useState<LoadedPreset>();
   const [base, setBase] = useState<PackageOverride>();
   const [edit, setEdit] = useState<PackageOverride>(() => empty(definition));
+  const [ordering, setOrdering] = useState(!grouped || showEntries);
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const rows = useSyncExternalStore(assistantView.subscribe, assistantView.snapshot);
   const dirty = !isEqual(edit, base ?? empty(definition));
-  const view = useMemo(() => preset ? applyPresetOverrides(preset, edit) : undefined, [preset, edit]);
+  const view = useMemo(() => grouped && preset ? applyPresetOverrides(preset, edit) : undefined, [grouped, preset, edit]);
   const scripts = useMemo(() => view ? scriptOrder(view.scripts) : [], [view]);
   const sections = useMemo(() => {
     if (!view) return [];
-    const groups: { title: string; entries: LoadedPreset['entries'] }[] = [{ title: '基础', entries: [] }];
+    const groups: { key: string; title: string; entries: LoadedPreset['entries'] }[] = [{ key: 'base', title: '基础', entries: [] }];
     for (const entry of view.entries) {
-      if (entry.identifier.startsWith('sep-')) groups.push({ title: entryName(entry), entries: [] });
+      if (entry.identifier.startsWith('sep-')) groups.push({ key: entry.identifier, title: entryName(entry), entries: [] });
       else groups[groups.length - 1].entries.push(entry);
     }
     return groups.filter(group => group.entries.length > 0);
@@ -90,33 +95,38 @@ export default function HuluSettings({ definition, close, title, eyebrow = 'HULU
     !search || `${entryName(entry)} ${entry.identifier}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())) }))
     .filter(group => group.entries.length > 0);
 
-  return <Dialog paperPalette title={title ?? definition.title + '设置'} eyebrow={eyebrow} subtitle={subtitle} tone="paper"
-    className="hulu-panel" mobileVariant="sheet" sheetFull fitVisualViewport
+  return <Dialog paperPalette title={title ?? definition.title + (grouped ? '设置' : ' · 词条与排序')} eyebrow={eyebrow} subtitle={subtitle} tone="paper"
+    className={grouped ? 'hulu-panel' : 'hulu-panel literary-panel'} mobileVariant="sheet" sheetFull fitVisualViewport
     onClose={() => { if (!dirty || window.confirm('放弃本次未保存的调整？')) close(); }}>
     <div className="hulu-settings">
-      <p>编辑本预设的条目与脚本。模型渠道和输出预算使用黑金王朝的连接设置。</p>
+      {grouped && <p>编辑本预设的条目与脚本。模型渠道和输出预算使用黑金王朝的连接设置。</p>}
       {message && <p role="status">{message}</p>}
       {!preset ? <p>正在载入预设…</p> : <>
         {extra?.(edit, update)}
+        {grouped && <div className="hulu-toolbar">
+          <button type="button" aria-pressed={ordering} onClick={() => setOrdering(!ordering)}>{ordering ? '返回分组编辑' : '词条与排序'}</button>
+        </div>}
+        {ordering ? <LiteraryEntries preset={preset} edit={edit} change={update}/> : <>
         <div className="hulu-toolbar">
           <label>查找条目 <input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
           <span>已启用 {view?.entries.filter(entry => entry.enabled && !entry.identifier.startsWith('sep-')).length} 项</span>
         </div>
         <div className="hulu-sections">
-          {filtered.map(group => <section key={group.title}>
+          {filtered.map(group => <section key={group.key}>
             <h3>{group.title}</h3>
             {group.entries.map(entry => <div className="hulu-entry" key={entry.identifier}>
               <label className="hulu-toggle"><input type="checkbox" checked={entry.enabled} disabled={definition.lockedOff.includes(entry.identifier)}
                 onChange={event => updateEntry(entry.identifier, { enabled: event.target.checked })} />
                 <span>{entryName(entry)}</span></label>
-              {!entry.marker && !definition.lockedOff.includes(entry.identifier) && <details><summary>编辑内容</summary>
+              {!entry.marker && !entrySlot(entry.identifier) && !definition.lockedOff.includes(entry.identifier) && <details><summary>编辑内容</summary>
                 <textarea aria-label={`${entryName(entry)}内容`} rows={7} value={entry.content}
                   onChange={event => updateEntry(entry.identifier, { content: event.target.value })} />
               </details>}
             </div>)}
           </section>)}
         </div>
-        <section className="hulu-options">
+        </>}
+        {grouped && <section className="hulu-options">
           <h3>采样设置</h3>
           <div className="hulu-sampling">{samplingFields.map(field => <label key={field.key}>{field.label}
             <input type="number" step="0.01" min={field.min} max={field.max}
@@ -135,9 +145,9 @@ export default function HuluSettings({ definition, close, title, eyebrow = 'HULU
           </label>)}
           <ScriptButtons />
           <ScriptStatusRows rows={rows} />
-        </section>
+        </section>}
         <div className="hulu-actions">
-          <button type="button" onClick={() => update(empty(definition))}>恢复预设默认</button>
+          {grouped && <button type="button" onClick={() => update(empty(definition))}>恢复预设默认</button>}
           <button type="button" className="primary" disabled={!dirty || saving} onClick={() => void save()}>保存调整</button>
         </div>
       </>}

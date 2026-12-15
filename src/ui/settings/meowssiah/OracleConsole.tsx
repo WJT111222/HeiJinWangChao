@@ -1,3 +1,4 @@
+import { LiteraryEntries } from '../LiteraryEntries';
 import { SaveRepository } from '../../../services/storage/saveRepository';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import isEqual from 'lodash/isEqual';
@@ -16,7 +17,7 @@ import { estimateTokens } from '../../../prompts/statistics';
 import { OracleSchemes } from './OracleSchemes';
 import './oracle.css';
 
-export default function OracleConsole({ close, saveId, definition }: { close(): void; saveId?: string; definition: PresetDefinition }) {
+export default function OracleConsole({ close, saveId, definition, showEntries = false }: { showEntries?: boolean; close(): void; saveId?: string; definition: PresetDefinition }) {
   const newer = definition.id === oracle219Id;
   const profile = newer
     ? { definition: oracle219Definition, id: oracle219Id, menu: menu219, defaults: defaults219,
@@ -28,7 +29,7 @@ export default function OracleConsole({ close, saveId, definition }: { close(): 
   const [edits, edit] = useState<PackageOverride>(() => base ?? profile.defaults());
   const [pack, setPack] = useState<LoadedPreset>();
   const [message, notify] = useState(''),
-    [tab, setTab] = useState('创作菜单');
+    [tab, setTab] = useState(showEntries ? '词条与排序' : '创作菜单');
   const [selected, select] = useState<string>();
   const [noteState, setNoteState] = useState<Awaited<ReturnType<SaveRepository['readOracleNote']>>>();
   const [paperBusy, setPaperBusy] = useState(false);
@@ -136,7 +137,7 @@ export default function OracleConsole({ close, saveId, definition }: { close(): 
     if (combined.length > 100000) return notify('回填后超过纸条容量，请先缩短当前纸条。');
     write(combined);
   }
-  const groups = [...new Set(profile.menu.map((row) => row.group))];
+  const groups = [...new Set(profile.menu.filter(row => !pack || entry(row.id)).map((row) => row.group))];
   const dirty =
     !isEqual(edits, base ?? profile.defaults()) || paper !== (note?.text ?? '') || once !== (note?.once ?? true);
   const leave = () => (dirty ? setLeaving(true) : close());
@@ -171,12 +172,14 @@ export default function OracleConsole({ close, saveId, definition }: { close(): 
       footer={footer}
     >
       <nav aria-label="神域分区">
-        {['创作菜单', '场外小纸条', '采样与用量', '我的方案'].map((t) => (
+        {['创作菜单', '词条与排序', '场外小纸条', '采样与用量', '我的方案'].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
             {t}
           </button>
         ))}
       </nav>
+      {tab === '词条与排序' && pack && <LiteraryEntries preset={pack} edit={edits} change={apply}
+        toggle={(id, enabled) => setEntry(id, { enabled })}/>}
       {tab === '创作菜单' && (
         <>
           {groups.map((g) => (
@@ -184,17 +187,17 @@ export default function OracleConsole({ close, saveId, definition }: { close(): 
               <h3>{g}</h3>
               <div className="oracle-options">
                 {profile.menu
-                  .filter((r) => r.group === g)
+                  .filter((r) => r.group === g && (!pack || entry(r.id)))
                   .map((r) => (
                     <div key={r.id}>
                       <button
                         aria-pressed={entry(r.id)?.enabled ?? false}
                         onClick={() => setEntry(r.id, { enabled: !entry(r.id)?.enabled })}
                       >
-                        {r.label}
+                        {edits.entries[r.id]?.name ?? r.label}
                       </button>
                       <button
-                        aria-label={'编辑' + r.label}
+                        aria-label={'编辑' + (edits.entries[r.id]?.name ?? r.label)}
                         onClick={() => select(selected === r.id ? undefined : r.id)}
                       >
                         ✎
@@ -213,14 +216,14 @@ export default function OracleConsole({ close, saveId, definition }: { close(): 
               </div>
             </section>
           ))}
-          <label>
-            自定义创作要求
+          {entry(directionId) && <label>
+            {edits.entries[directionId]?.name ?? '自定义创作要求'}
             <textarea
               disabled={!pack}
               value={entry(directionId)?.content ?? ''}
               onChange={(e) => setEntry(directionId, { content: e.target.value })}
             />
-          </label>
+          </label>}
           <button onClick={() => apply(profile.defaults())}>恢复发行默认值</button>
         </>
       )}

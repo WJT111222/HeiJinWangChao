@@ -1,3 +1,4 @@
+import { LiteraryEntries } from './LiteraryEntries';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import type { GameState } from '../../domain/state';
@@ -103,13 +104,11 @@ function PeintureLength({ preset, edit, ids, label, change }: {
   </div>;
 }
 
-export default function PeintureSettings({ close, definition, state, showClock = false }: { close(): void; state?: GameState; showClock?: boolean; definition: (typeof builtInPresets)[number] }) {
+export default function PeintureSettings({ close, definition, state, showClock = false, showEntries = false }: { showEntries?: boolean; close(): void; state?: GameState; showClock?: boolean; definition: (typeof builtInPresets)[number] }) {
   const editor = editorProfile(definition.id);
   const anime = editor.themed;
   const themeKey = `heijin.${definition.id}.theme`;
-  const controls = controlsFor(definition.id);
-  const entrySection = new Map(controls.sections.flatMap(section => section.ids.map(id => [id, section.name] as const)));
-  const groupedEntries = new Set(controls.groups.flatMap(group => group.ids));
+  const catalog = controlsFor(definition.id);
   const [editingEntry, setEditingEntry] = useState('');
   const [theme, setTheme] = useState<'day' | 'night'>(() => {
     if (anime) {
@@ -124,7 +123,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
   const savedRefresh = useRef(false);
   const deliveryId = useId();
   const scripts = useSyncExternalStore(assistantView.subscribe, assistantView.snapshot);
-  const [sectionName, setSectionName] = useState(showClock ? clockSection : samplingSection);
+  const [sectionName, setSectionName] = useState(showEntries ? '词条与排序' : showClock ? clockSection : samplingSection);
   const [search, setSearch] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const resetButton = useRef<HTMLButtonElement>(null);
@@ -132,6 +131,13 @@ export default function PeintureSettings({ close, definition, state, showClock =
   const [preset, setPreset] = useState<LoadedPreset>();
   const [base, setBase] = useState<PackageOverride>();
   const [edit, setEdit] = useState<PackageOverride>();
+  const visible = (id: string) => !edit?.entryOrder || edit.entryOrder.includes(id);
+  const controls = {
+    sections: catalog.sections.map(section => ({ ...section, ids: section.ids.filter(visible) })),
+    groups: catalog.groups.map(group => ({ ...group, ids: group.ids.filter(visible) })).filter(group => group.ids.length),
+  };
+  const entrySection = new Map(controls.sections.flatMap(section => section.ids.map(id => [id, section.name] as const)));
+  const groupedEntries = new Set(controls.groups.flatMap(group => group.ids));
   const [reset, setReset] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
@@ -200,7 +206,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
       }
       const discard =
         reset &&
-        !Object.keys(next.entries).length &&
+        !next.entryOrder && !Object.keys(next.entries).length &&
         !Object.keys(next.sampling ?? {}).length &&
         !next.scriptVariables && !next.peintureLength;
       const saved = discard ? undefined : next;
@@ -254,7 +260,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
 
   const prefs = edit && outputPreferences(edit);
   const label = (id: string) =>
-    String(preset?.data.prompts.find(row => row.identifier === id)?.name ?? id).trim();
+    edit?.entries[id]?.name ?? String(preset?.data.prompts.find(row => row.identifier === id)?.name ?? id).trim();
   const saved = preset && (base ?? emptyOverride(preset));
   const isDefault = (id: string) => preset?.entries.find(row => row.identifier === id)?.enabled ?? false;
   const enabledNow = (id: string) => Boolean(preset && edit && enabled(preset, edit, id));
@@ -318,7 +324,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
     return <section key={section.name} className="peinture-section">
       <header><h3>{section.name}</h3><span className="peinture-count">已启用 {enabledCount(section.ids)} / {section.ids.length}</span></header>
       {groups.map(group => {
-        if (group.name === lengthSection && editor.fixedLength) return <PeintureLength key={group.name} preset={preset} edit={edit} ids={group.ids} label={label} change={change}/>;
+        if (group.name === lengthSection && editor.fixedLength && group.ids.includes(fixedLengthId)) return <PeintureLength key={group.name} preset={preset} edit={edit} ids={group.ids} label={label} change={change}/>;
         const selected = group.ids.find(enabledNow);
         const locked = group.ids.every(id => lockedByWritingStyle(preset, edit, id));
         return <div className="peinture-choice-group" key={group.name} role="group" aria-label={group.name}>
@@ -396,6 +402,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
         {preset && <nav className="peinture-nav" aria-label="预设设置分区">
           <input type="search" aria-label="搜索预设条目" placeholder="搜索条目或选项" value={search} onChange={event => setSearch(event.target.value)}/>
           {sectionButton(samplingSection, undefined, samplingChanges > 0)}
+          {sectionButton('词条与排序')}
           {controls.sections.map(section => sectionButton(section.name, section.ids, sectionChanged(section.ids) > 0))}
           {sectionButton('我的方案')}
           {anime && <>{sectionButton('潮汐外观')}{sectionButton(clockSection)}</>}
@@ -404,6 +411,13 @@ export default function PeintureSettings({ close, definition, state, showClock =
         <div className="peinture-content" key={sectionName} aria-label="预设分区内容">
           {!preset && !error && <p>正在读取内置预设…</p>}
           {term ? (searchMatches.length ? searchMatches : <p>没有匹配的条目。</p>) : activeSection ? renderSection(activeSection)
+            : sectionName === '词条与排序' && preset && edit && edit.version === definition.version
+              ? <LiteraryEntries preset={preset} edit={edit} change={change}
+                locked={id => lockedByWritingStyle(preset, edit, id)}
+                toggle={(id, on) => change(entrySection.has(id) ? toggleEntry(preset, edit, id, on)
+                  : { ...edit, entries: { ...edit.entries, [id]: { ...edit.entries[id], enabled: on } } })}
+                content={(id, text) => change(editor.fixedLength && id === fixedLengthId ? editFixedLengthText(preset, edit, text)
+                  : { ...edit, entries: { ...edit.entries, [id]: { ...edit.entries[id], content: text } } })}/>
             : sectionName === samplingSection && preset && edit && prefs ? <section className="peinture-section">
               <header><h3>{samplingSection}</h3></header>
               <p className="peinture-lead">模型、地址、输出预算由游戏渠道决定。采样按协议和模型能力发送。</p>

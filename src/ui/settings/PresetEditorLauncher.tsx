@@ -1,46 +1,41 @@
-import { isOracleId } from '../../presets/meowssiah/versions';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { GameState } from '../../domain/state';
-import { isPeinture } from '../../presets/peintureSettings';
-import huluhulu from '../../presets/huluhulu/manifest.json';
-import corridor from '../../presets/corridor/manifest.json';
 import { corridorOpenEvent } from '../../presets/corridor/config';
-import { builtInPresets, captureStoryPreset } from '../../presets/library';
-const Editor = lazy(() => import('./PeintureSettings'));
+import { builtInPresets, captureStoryPreset, presetConsole } from '../../presets/library';
+
+const PeintureSettings = lazy(() => import('./PeintureSettings'));
 const OracleConsole = lazy(() => import('./meowssiah/OracleConsole'));
-const HuluSettings = lazy(() => import('./HuluSettings'));
+const LiteraryPresetEditor = lazy(() => import('./LiteraryPresetEditor'));
 const CorridorSettings = lazy(() => import('./CorridorSettings'));
+
 export function PresetEditorLauncher({ state }: { state?: GameState }) {
-  const [definition, setDefinition] = useState<(typeof builtInPresets)[number]>();
-  const [clock, setClock] = useState(false);
+  const [editor, setEditor] = useState<{ definition: (typeof builtInPresets)[number]; event: string }>();
   const [corridorPanel, setCorridorPanel] = useState(0);
   useEffect(() => {
     const show = (event: Event) => {
       let selected;
       try { selected = captureStoryPreset(); } catch { return; }
-      const target = builtInPresets.find(preset => preset.id === selected?.definition.id);
-      if (target && (isPeinture(target.id) || isOracleId(target.id) || target.id === huluhulu.id || target.id === corridor.id)) {
-        if (event.type === corridorOpenEvent && target.id !== corridor.id) return;
-        setClock(event.type === 'heijin:open-preset-clock');
-        setCorridorPanel(count => event.type === corridorOpenEvent ? count + 1 : 0);
-        setDefinition(target);
-      }
+      const definition = builtInPresets.find(preset => preset.id === selected?.definition.id);
+      if (!definition) return;
+      if (event.type === corridorOpenEvent && presetConsole(definition.id) !== 'corridor') return;
+      setCorridorPanel(count => event.type === corridorOpenEvent ? count + 1 : 0);
+      setEditor({ definition, event: event.type });
     };
-    window.addEventListener('heijin:open-preset-settings', show);
-    window.addEventListener('heijin:open-preset-clock', show);
-    window.addEventListener(corridorOpenEvent, show);
-    return () => {
-      window.removeEventListener('heijin:open-preset-settings', show);
-      window.removeEventListener('heijin:open-preset-clock', show);
-      window.removeEventListener(corridorOpenEvent, show);
-    };
+    const events = ['heijin:open-preset-settings', 'heijin:open-preset-entries', 'heijin:open-preset-clock', corridorOpenEvent];
+    for (const name of events) window.addEventListener(name, show);
+    return () => { for (const name of events) window.removeEventListener(name, show); };
   }, []);
-  return definition ? (
-    <Suspense fallback={null}>
-      {isOracleId(definition.id) ? <OracleConsole key={definition.id + state?.saveId} definition={definition} saveId={state?.saveId} close={() => setDefinition(undefined)}/>
-        : definition.id === huluhulu.id ? <HuluSettings definition={definition} close={() => setDefinition(undefined)} />
-          : definition.id === corridor.id ? <CorridorSettings openControls={corridorPanel} close={() => setDefinition(undefined)} />
-          : <Editor definition={definition} state={state} showClock={clock} close={() => setDefinition(undefined)} />}
-    </Suspense>
-  ) : null;
+  if (!editor) return null;
+  const { definition, event } = editor;
+  const props = { definition, showEntries: event === 'heijin:open-preset-entries', close: () => setEditor(undefined) };
+  function panel() {
+    switch (presetConsole(definition.id)) {
+      case 'wave': return <PeintureSettings {...props} state={state} showClock={event === 'heijin:open-preset-clock'}/>;
+      case 'oracle': return <OracleConsole {...props} key={definition.id + state?.saveId} saveId={state?.saveId}/>;
+      case 'corridor': return <CorridorSettings {...props} openControls={corridorPanel}/>;
+      case 'hulu': return <LiteraryPresetEditor {...props} grouped eyebrow="HULUHULU" subtitle="内置正文预设 · v1.2.0"/>;
+      default: return <LiteraryPresetEditor {...props}/>;
+    }
+  }
+  return <Suspense fallback={null}>{panel()}</Suspense>;
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { LoadedPreset, PackageOverride } from '../../presets/package';
-import { applyScheme, parseScheme, snapshotScheme, type PeintureScheme } from '../../presets/peintureScheme';
+import { applyScheme, matchingLayout, parseScheme, snapshotScheme, type PeintureScheme } from '../../presets/peintureScheme';
 
 function savedSchemes(storageKey: string): PeintureScheme[] {
   const list: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
@@ -41,7 +41,7 @@ export function PeintureSchemes({ preset, edits, change }: {
   }
   return <section className="peinture-section">
     <header><h3>我的方案</h3></header>
-    <p>方案记录文学菜单的选项和正文。调用后可继续编辑，点击「保存调整」应用。</p>
+    <p>方案记录本版词条、顺序和文学菜单选项。调用后可继续编辑，点击「保存调整」应用。</p>
     <label>方案名称<input value={name} maxLength={80} onChange={event => setName(event.target.value)}/></label>
     <div className="peinture-chips">
       <button type="button" disabled={!name.trim()} onClick={() => run(() => save(snapshotScheme(preset, edits, name)))}>保存当前方案</button>
@@ -75,11 +75,14 @@ export function PeintureSchemes({ preset, edits, change }: {
       })}>删除</button>
     </div>)}
     {preview && <div><h4>{preview.name}</h4>
-      <p>方案内有 {preview.prompts.length} 项。只应用本版文学菜单支持的条目。</p>
+      <p>{matchingLayout(preset, preview)
+        ? '将恢复本版方案的词条、顺序和文学菜单选项。'
+        : '旧版或其他版本的方案只应用兼容的菜单项，保留当前自定义词条和顺序。'}</p>
       <button type="button" onClick={() => run(() => {
         const result = applyScheme(preset, edits, preview);
         change(result.edits); setPreview(undefined);
-        setNotice('已载入 ' + result.applied + ' 项，略过 ' + result.skipped + ' 项。');
+        setNotice((matchingLayout(preset, preview) ? '已恢复词条和顺序。' : '') +
+          '文学菜单已载入 ' + result.applied + ' 项，略过 ' + result.skipped + ' 项。');
       })}>载入编辑区</button>
       <button type="button" onClick={() => setPreview(undefined)}>取消</button>
     </div>}
