@@ -56,6 +56,8 @@ test('呼噜呼噜预设在双端可启用、编辑缝合槽并保存', async ({
     page.getByRole('button', { name: '保存预设并刷新' }).click(),
   ]);
   await expect(page.locator('iframe[data-tavern-script]')).toHaveCount(1);
+  // The host mounts the iframe before the script registers its event handlers.
+  await page.waitForFunction(() => Boolean(Reflect.get(window, '__huluhuluEventHandlers')));
   const bridge = await page.evaluate(() => {
     type Payload = { chat: Array<{ role: string; content: string }>; dryRun: boolean };
     const host = window as Window & { __huluhuluEventHandlers?: {
