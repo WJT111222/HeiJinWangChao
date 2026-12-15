@@ -28,9 +28,5 @@ export function oracleEdits(value: unknown) {
     edits.variables
   )
     throw new Error('方案版本或设置不适用');
-  for (const [id, edit] of Object.entries(edits.entries)) {
-    if (id !== directionId && !menu.some((row) => row.id === id)) throw new Error('方案包含不可编辑的条目');
-    if (id === directionId && edit.enabled === false) throw new Error('自定义要求不能关闭');
-  }
   return edits;
 }

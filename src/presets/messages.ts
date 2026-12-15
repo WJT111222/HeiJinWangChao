@@ -10,14 +10,15 @@ export type MaterialSlot = typeof materialSlots[number];
 
 export function literaryEntry(entry: PromptEntry) {
   const id = entry.identifier;
-  if (id === 'chatHistory') return { kind: 'history' as const, id };
+  const prefix = entry.prefix ? { prefix: entry.prefix, prefixRole: entry.role } : {};
+  if (id === 'chatHistory') return { kind: 'history' as const, id, ...prefix };
   const slot = materialSlots.find(key => key === id);
   if (!slot && entry.marker) throw new Error('不支持的预设占位条目：' + id);
   const placement = entry.injection_position === 1
     ? { position: 1 as const, depth: entry.injection_depth, order: entry.injection_order }
     : { position: 0 as const };
   const delivery = { id, role: entry.role, ...placement };
-  return slot ? { ...delivery, kind: 'material' as const, slot } : { ...delivery, kind: 'text' as const, text: entry.content };
+  return slot ? { ...delivery, ...prefix, kind: 'material' as const, slot } : { ...delivery, kind: 'text' as const, text: entry.content };
 }
 
 export interface StoryMaterials {
@@ -33,11 +34,15 @@ export function assemblePreset(preset: LoadedPreset, materials: StoryMaterials, 
   const macros = presetMacros(materials.user, materials.char, random, lastUserMessage);
   const sequence: (AiMessage | 'history')[] = [];
   const absolute: { depth: number; order: number; role: AiMessage['role']; content: string }[] = [];
-  const history = historyForSending(materials.history, preset, materials.summaries);
+  let history = historyForSending(materials.history, preset, materials.summaries);
   const header = corridorMessageSlots(preset, history, overrides);
   for (const entry of preset.entries) {
     if (!entry.enabled) continue;
     const input = literaryEntry(entry);
+    if (input.kind !== 'text' && input.prefix) {
+      const content = macros.expand(input.prefix);
+      if (content.trim()) sequence.push({ role: entry.role, content });
+    }
     if (input.kind === 'history') {
       sequence.push('history');
       continue;
@@ -47,7 +52,12 @@ export function assemblePreset(preset: LoadedPreset, materials: StoryMaterials, 
     if (input.position === 1) absolute.push({ ...input, content });
     else sequence.push({ role: input.role, content });
   }
-  if (!sequence.includes('history')) throw new Error('缺少已启用的 chatHistory，无法提交本回合行动');
+  // Removing chatHistory omits past turns, but the player's current action still belongs to this request.
+  if (!sequence.includes('history')) {
+    const action = history.at(-1);
+    history = action?.role === 'user' ? [action] : [];
+    sequence.push('history');
+  }
   // 酒馆从历史末端按 depth 插入后反转；超出已有楼层的深度聚集在最早一端。
   const reversed = [...history].reverse();
   let inserted = 0;

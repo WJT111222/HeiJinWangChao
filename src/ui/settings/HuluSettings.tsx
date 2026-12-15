@@ -1,3 +1,5 @@
+import { materialSlots } from '../../presets/messages';
+import { LiteraryEntries } from './LiteraryEntries';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import isEqual from 'lodash/isEqual';
 import { Dialog } from '../Dialog';
@@ -31,6 +33,7 @@ export default function HuluSettings({ definition, close, title, eyebrow = 'HULU
   const [preset, setPreset] = useState<LoadedPreset>();
   const [base, setBase] = useState<PackageOverride>();
   const [edit, setEdit] = useState<PackageOverride>(() => empty(definition));
+  const [ordering, setOrdering] = useState(false);
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
@@ -40,9 +43,9 @@ export default function HuluSettings({ definition, close, title, eyebrow = 'HULU
   const scripts = useMemo(() => view ? scriptOrder(view.scripts) : [], [view]);
   const sections = useMemo(() => {
     if (!view) return [];
-    const groups: { title: string; entries: LoadedPreset['entries'] }[] = [{ title: '基础', entries: [] }];
+    const groups: { key: string; title: string; entries: LoadedPreset['entries'] }[] = [{ key: 'base', title: '基础', entries: [] }];
     for (const entry of view.entries) {
-      if (entry.identifier.startsWith('sep-')) groups.push({ title: entryName(entry), entries: [] });
+      if (entry.identifier.startsWith('sep-')) groups.push({ key: entry.identifier, title: entryName(entry), entries: [] });
       else groups[groups.length - 1].entries.push(entry);
     }
     return groups.filter(group => group.entries.length > 0);
@@ -99,23 +102,28 @@ export default function HuluSettings({ definition, close, title, eyebrow = 'HULU
       {!preset ? <p>正在载入预设…</p> : <>
         {extra?.(edit, update)}
         <div className="hulu-toolbar">
+          <button type="button" aria-pressed={ordering} onClick={() => setOrdering(!ordering)}>{ordering ? '返回分组编辑' : '词条与排序'}</button>
+        </div>
+        {ordering ? <LiteraryEntries preset={preset} edit={edit} change={update}/> : <>
+        <div className="hulu-toolbar">
           <label>查找条目 <input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
           <span>已启用 {view?.entries.filter(entry => entry.enabled && !entry.identifier.startsWith('sep-')).length} 项</span>
         </div>
         <div className="hulu-sections">
-          {filtered.map(group => <section key={group.title}>
+          {filtered.map(group => <section key={group.key}>
             <h3>{group.title}</h3>
             {group.entries.map(entry => <div className="hulu-entry" key={entry.identifier}>
               <label className="hulu-toggle"><input type="checkbox" checked={entry.enabled} disabled={definition.lockedOff.includes(entry.identifier)}
                 onChange={event => updateEntry(entry.identifier, { enabled: event.target.checked })} />
                 <span>{entryName(entry)}</span></label>
-              {!entry.marker && !definition.lockedOff.includes(entry.identifier) && <details><summary>编辑内容</summary>
+              {!entry.marker && !materialSlots.some(slot => slot === entry.identifier) && !definition.lockedOff.includes(entry.identifier) && <details><summary>编辑内容</summary>
                 <textarea aria-label={`${entryName(entry)}内容`} rows={7} value={entry.content}
                   onChange={event => updateEntry(entry.identifier, { content: event.target.value })} />
               </details>}
             </div>)}
           </section>)}
         </div>
+        </>}
         <section className="hulu-options">
           <h3>采样设置</h3>
           <div className="hulu-sampling">{samplingFields.map(field => <label key={field.key}>{field.label}

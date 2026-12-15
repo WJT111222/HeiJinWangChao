@@ -16,9 +16,5 @@ export function oracle219Edits(value: unknown) {
   const edits = upgradeOracle219Preferences(packageOverride.parse(value));
   if (edits.version !== oracle219Definition.version || Object.keys(edits.scripts).length
     || edits.scriptVariables || edits.assistant || edits.variables) throw new Error('方案版本或设置不适用');
-  for (const [id, edit] of Object.entries(edits.entries)) {
-    if (id !== 'catgod-direction' && !menu.some(row => row.id === id)) throw new Error('方案包含不可编辑的条目');
-    if (id === 'catgod-direction' && edit.enabled === false) throw new Error('自定义要求不能关闭');
-  }
   return edits;
 }
