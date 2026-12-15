@@ -3,8 +3,17 @@ import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { openSettings } from './gameLayout';
 import type { Protocol } from '../../src/services/ai/configuration';
-export async function seedSummary(page: Page, options: { entities?: boolean; count?: number; publicLayer?: 'short' | 'medium'; npcCount?: number; automatic?: boolean; allKinds?: boolean; secondNpc?: boolean; ready?: boolean; protocol?: Protocol } = {}) {
+
+type SummaryOptions = { entities?: boolean; count?: number; publicLayer?: 'short' | 'medium'; npcCount?: number; automatic?: boolean; allKinds?: boolean; secondNpc?: boolean; ready?: boolean; protocol?: Protocol };
+
+export async function seedSummary(page: Page, options: SummaryOptions = {}) {
   await page.goto('/');
+  await writeSummaryFixture(page, options);
+  await page.reload(); await openStoredSave(page);
+  await expect(page.locator('.game-layout')).toBeVisible();
+}
+
+export async function writeSummaryFixture(page: Page, options: SummaryOptions) {
   await page.evaluate(async options => {
     const cp = '/src/tests/fixtures/compression.ts', np = '/src/tests/fixtures/npcMemory.ts', rp = '/src/services/storage/saveRepository.ts',
       sp = '/src/ui/settings/model.ts', ap = '/src/services/ai/configuration.ts', vp = '/src/services/ai/credentials.ts', tp = '/src/tests/fixtures/turn.ts';
@@ -33,8 +42,6 @@ export async function seedSummary(page: Page, options: { entities?: boolean; cou
     for (const stage of ['entities', 'variables', 'world', 'memory']) config.routes[stage] = { mode: 'independent', channelId: channel.id, modelId: stage };
     saveAiConfig(localStorage, config); new CredentialVault(sessionStorage, localStorage).set(channel.id, 'mock-summary-secret');
   }, options);
-  await page.reload(); await openStoredSave(page);
-  await expect(page.locator('.game-layout')).toBeVisible();
 }
 export async function summaryPage(page: Page) {
   await openSettings(page); const dialog = page.getByRole('dialog', { name: '设置', exact: true });
