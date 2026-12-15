@@ -1,5 +1,6 @@
 import type { Channel, Protocol } from './configuration';
 import { AiError } from './errors';
+import { vertexFinishFailure } from './vertex';
 
 // 官方接口与中转站在「结束原因」上的写法并不统一：Claude 经 OpenAI 格式中转常原样返回 end_turn，
 // 部分自部署推理服务返回 eos，Gemini 兼容层可能是大写 STOP。这里只归类明确的取值，未知值仍按不完整处理。
@@ -12,21 +13,23 @@ const filtered = new Set(['content_filter', 'sensitive', 'safety', 'refusal', 'p
 export function normalTextFinish(reason: unknown): boolean {
   return typeof reason === 'string' && finished.has(reason.toLowerCase());
 }
-export function checkFinish(reason: unknown, allowOutputLimit = false): true | undefined {
+export function checkFinish(reason: unknown, allowOutputLimit = false, protocol?: Protocol): true | undefined {
   if (reason === undefined || reason === null || reason === '') return undefined;
   const value = typeof reason === 'string' ? reason.toLowerCase() : '';
   if (normalTextFinish(reason)) return true;
   if (truncated.has(value) && allowOutputLimit) return true;
   if (truncated.has(value)) throw new AiError('output_limit');
   if (filtered.has(value)) throw new AiError('content_filter');
-  throw new AiError('stream_interrupted');
+  throw new AiError(protocol === 'vertex' ? vertexFinishFailure(reason) ?? 'stream_interrupted' : 'stream_interrupted');
 }
 
 /** Original provider frames, before a TavernHelper wrapper translates them to OpenAI. */
+const geminiFinish = { text: ['STOP'], tool: 'STOP', limit: 'MAX_TOKENS' };
 const providerFinish = {
   openai: { text: ['stop'], tool: 'tool_calls', limit: 'length' },
   deepseek: { text: ['stop'], tool: 'tool_calls', limit: 'length' },
-  gemini: { text: ['STOP'], tool: 'STOP', limit: 'MAX_TOKENS' },
+  gemini: geminiFinish,
+  vertex: geminiFinish,
   anthropic: { text: ['end_turn', 'stop_sequence'], tool: 'tool_use', limit: 'max_tokens' },
 } satisfies Record<Protocol, { text: string[]; tool: string; limit: string }>;
 
@@ -40,7 +43,7 @@ export function checkProviderFinish(protocol: Protocol, reason: unknown) {
     if (accepted.text.includes(reason) || reason === accepted.tool || reason === accepted.limit) return;
     if (filtered.has(reason.toLowerCase())) throw new AiError('content_filter');
   }
-  throw new AiError('stream_interrupted');
+  throw new AiError(protocol === 'vertex' ? vertexFinishFailure(reason) ?? 'stream_interrupted' : 'stream_interrupted');
 }
 
 /**

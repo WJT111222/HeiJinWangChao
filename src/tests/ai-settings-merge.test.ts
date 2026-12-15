@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultAiConfig, newChannel, removeChannel } from '../services/ai/configuration';
+import { credentialId } from '../services/ai/credentials';
 import { AiConfigConflict, mergeAiDraft, storedDraft } from '../ui/settings/aiDraftMerge';
 
 function fixture() {
@@ -13,6 +14,55 @@ function fixture() {
   return { base, mine, latest, before, now, merge: () => mergeAiDraft(base, mine, latest, before, now) };
 }
 describe('AI 设置三方合并', () => {
+  it('Vertex 的令牌、Express 密钥和其他服务商分别读取，同一个渠道切换认证方式也不会复用凭据', () => {
+    const { base } = fixture();
+    const standard = { ...newChannel('vertex'), id: 'one', defaultModel: 'gemini-test' };
+    const express = { ...standard, vertex: { auth: 'apiKey' as const, projectId: '', location: 'global' } };
+    const credentials = [
+      { id: credentialId(standard), session: 'session-token', persistent: null },
+      { id: credentialId(express), session: null, persistent: 'express-key' },
+      { id: 'one', session: null, persistent: 'other-key' },
+    ];
+    expect(storedDraft(base.config, credentials).keys.one).toBe('other-key');
+    base.config.channels = [standard];
+    expect(storedDraft(base.config, credentials)).toMatchObject({
+      keys: { one: 'session-token' }, remember: { one: false }, presets: { one: 'vertex' },
+    });
+    base.config.channels = [express];
+    expect(storedDraft(base.config, credentials)).toMatchObject({ keys: { one: 'express-key' }, remember: { one: true } });
+    expect(storedDraft(base.config, []).remember.one).toBe(false);
+  });
+  it('另一标签页记住 Express 密钥后，当前会话仍优先使用临时密钥，换密钥也不会默认持久化', () => {
+    const { base: { config } } = fixture();
+    const channel = { ...newChannel('vertex'), id: 'one', vertex: { auth: 'apiKey' as const, projectId: '', location: 'global' } };
+    config.channels = [channel];
+    const credentials = [{ id: credentialId(channel), session: 'tab-key', persistent: 'other-tab-key' }];
+    const saved = storedDraft(config, credentials);
+    expect(saved).toMatchObject({ keys: { one: 'tab-key' }, remember: { one: false } });
+    const mine = structuredClone(saved);
+    mine.keys.one = 'new-tab-key';
+    expect(mergeAiDraft(saved, mine, saved, credentials, credentials)).toMatchObject({
+      write: ['one'], draft: { keys: { one: 'new-tab-key' }, remember: { one: false } },
+    });
+  });
+  it('另一标签页换了 Vertex 认证方式时不能把新令牌写进 Express 的密钥位置', () => {
+    const { base } = fixture();
+    const standard = { ...newChannel('vertex'), id: 'one', defaultModel: 'gemini-test' };
+    base.config.channels = [standard];
+    const before = [{ id: credentialId(standard), session: 'old-token', persistent: null }];
+    const saved = storedDraft(base.config, before);
+    const mine = structuredClone(saved), latest = structuredClone(saved);
+    mine.keys.one = 'new-token';
+    latest.config.channels[0].vertex!.auth = 'apiKey';
+    latest.keys.one = '';
+    expect(() => mergeAiDraft(saved, mine, latest, before, before)).toThrow(AiConfigConflict);
+  });
+  it('即使草稿错误地保留了记住密钥标记，OAuth 访问令牌也只写入会话', () => {
+    const { mine, merge } = fixture();
+    mine.config.channels = [{ ...newChannel('vertex'), id: 'one', defaultModel: 'gemini-test' }];
+    mine.keys.one = 'new-token';
+    expect(merge()).toMatchObject({ write: ['one'], draft: { remember: { one: false }, keys: { one: 'new-token' } } });
+  });
   it('合并同一渠道的独立字段，同时保留额外渠道和模型分配', () => {
     const { mine, latest, merge } = fixture();
     mine.config.channels[0].name = '改名';

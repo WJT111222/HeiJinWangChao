@@ -13,7 +13,7 @@ import { isStableContextMessage } from './contextMessage';
 import type { ComposeInput } from './context';
 import { contextStatistics } from './statistics';
 import { windowRisk } from './budgetInspection';
-import type { AiConfig, AiStage } from '../services/ai/configuration';
+import { isGeminiCompatible, type AiConfig, type AiStage } from '../services/ai/configuration';
 import { cotSupported, resolveModelRoute } from '../services/ai/snapshot';
 import { safeAiError } from '../services/ai/errors';
 
@@ -115,7 +115,7 @@ export async function buildStagePreviews(input: Omit<ComposeInput, 'stage'>, con
           prompt.messages = messages;
           prompt.messageSources = messages.map(message => references.get(message) ?? sources.get(JSON.stringify(message)) ?? []);
         }
-        if ((route.protocol === 'gemini' || route.protocol === 'anthropic') &&
+        if ((isGeminiCompatible(route.protocol) || route.protocol === 'anthropic') &&
             prompt.messages.some(message => message.role === 'user' && isStableContextMessage(message.content))) {
           // These protocols send system rules in a standalone field before the conversation.
           const entries = prompt.messages.map((message, index) => ({ message, sources: prompt.messageSources[index] }));

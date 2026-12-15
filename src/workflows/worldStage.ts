@@ -7,7 +7,7 @@ import type { SaveRepository } from '../services/storage/saveRepository';
 import { AiClient } from '../services/ai/client';
 import { AiConfigSchema } from '../services/ai/configuration';
 import type { AiConfig } from '../services/ai/configuration';
-import type { CredentialVault } from '../services/ai/credentials';
+import { channelCredentials, type CredentialVault } from '../services/ai/credentials';
 import { AiError, safeAiError } from '../services/ai/errors';
 import { runStageRequest } from '../services/ai/runtime';
 import { requestSnapshot } from '../services/ai/snapshot';
@@ -48,7 +48,7 @@ export class WorldStage {
     return this.guard.run(expected.saveId, async (attempt) => {
       const settings = SettingsSchema.parse(input.settings),
         config = AiConfigSchema.parse(input.config);
-      const secrets = config.channels.map((channel) => input.vault.get(channel.id)).filter(Boolean);
+      const secrets = channelCredentials(config, input.vault);
       if (!settings.runtime.useWorldStage) throw new AiError('configuration');
       const [state, current] = await Promise.all([
         this.repository.load(expected.saveId),

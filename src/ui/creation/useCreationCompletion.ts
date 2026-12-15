@@ -81,7 +81,7 @@ function basisFor(form: Creation, input: CreationCompletionInput | undefined) {
 
 function failureMessage(error: unknown) {
   if (error instanceof AiError) {
-    if (error.details?.fieldPath?.startsWith('worldbook.')) return error.message;
+    if (error.details?.fieldPath?.startsWith('worldbook.') || error.details?.fieldPath?.startsWith('channel.vertex')) return error.message;
     if (error.code === 'configuration' || error.code === 'credentials')
       return '请检查正文模型设置和凭证。';
     if (error.code === 'timeout') return '生成超时，请重试。';

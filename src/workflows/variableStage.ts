@@ -10,7 +10,7 @@ import type { SaveRepository } from '../services/storage/saveRepository';
 import { AiClient } from '../services/ai/client';
 import { AiConfigSchema } from '../services/ai/configuration';
 import type { AiConfig } from '../services/ai/configuration';
-import type { CredentialVault } from '../services/ai/credentials';
+import { channelCredentials, type CredentialVault } from '../services/ai/credentials';
 import { variableFailure } from '../services/validation/variableDiagnostics';
 import type { VariableStep } from '../services/ai/errors';
 import { AiError, safeAiError } from '../services/ai/errors';
@@ -62,7 +62,7 @@ export class VariableStage {
     return await this.guard.run(expected.saveId, async (attempt) => {
       const settings = SettingsSchema.parse(input.settings),
         config = AiConfigSchema.parse(input.config);
-      const secrets = config.channels.map((channel) => input.vault.get(channel.id)).filter(Boolean);
+      const secrets = channelCredentials(config, input.vault);
       if (!(stage === 'entities' ? settings.runtime.useEntityStage : settings.runtime.useVariableStage)) throw new AiError('configuration');
       step = 'load';
       const [state, current] = await Promise.all([

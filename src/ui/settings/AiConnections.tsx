@@ -11,7 +11,8 @@ import {
 } from '../../services/ai/configuration';
 import type { SettingsPage } from './settingsPages';
 import type { ModelRoute, Channel, Protocol } from '../../services/ai/configuration';
-import { CredentialVault } from '../../services/ai/credentials';
+import { CredentialVault, credentialId } from '../../services/ai/credentials';
+import { defaultVertex, vertexBaseUrl, vertexConfigValid, type VertexConfig } from '../../services/ai/vertex';
 import { AiConfigConflict, AiSaveFailure, AiReloadRequired, LegacyReceiptConflict, readLatestAiSettings, effectiveRouteModel, mergeAiDraft, storedDraft, withAiSaveLock, type AiDraft as Draft } from './aiDraftMerge';
 import type { VaultSnapshot } from '../../services/ai/credentials';
 import { channelSnapshot, selectedModelRoute } from '../../services/ai/snapshot';
@@ -46,6 +47,39 @@ const short: Record<ModelRoute, string> = { story: '正文', entities: '人物�
 type Optional = Exclude<ModelRoute, 'story'>;
 type TestState = { model: string; status: 'loading' | 'ok' | 'err'; text: string };
 
+function credentialLabel(channel: Channel) {
+  return channel.protocol === 'vertex' && channel.vertex?.auth !== 'apiKey' ? 'OAuth 访问令牌' : '密钥';
+}
+
+function testTokenLimit(channel: Channel) {
+  // Vertex 的推理和最终回复共用输出预算。
+  const limit = channel.protocol === 'vertex' ? 512 : 32;
+  return Math.min(channel.parameters.maxOutputTokens ?? limit, limit);
+}
+
+function VertexAuth({ config, patch }: { config: VertexConfig; patch: (values: Partial<VertexConfig>) => void }) {
+  return <>
+    <div className="ai-lbl">认证方式 <em>由浏览器直连 Google Cloud</em></div>
+    <div className="ai-chips" role="group" aria-label="认证方式">
+      {([['oauth', '标准（OAuth）'], ['apiKey', 'Express（API 密钥）']] as const).map(([auth, label]) =>
+        <button key={auth} type="button" className="ai-chip" aria-pressed={config.auth === auth}
+          onClick={() => patch({ auth })}>{label}</button>)}
+    </div>
+    {config.auth === 'oauth' ? <div className="ai-grid2">
+      <div>
+        <div className="ai-lbl">项目 ID</div>
+        <div className="ai-field"><input aria-label="项目 ID" value={config.projectId} autoComplete="off" spellCheck={false}
+          placeholder="my-cloud-project" onChange={event => patch({ projectId: event.target.value.trim() })} /></div>
+      </div>
+      <div>
+        <div className="ai-lbl">区域</div>
+        <div className="ai-field"><input aria-label="区域" value={config.location} autoComplete="off" spellCheck={false}
+          placeholder="global 或 us-central1" onChange={event => patch({ location: event.target.value.trim() })} /></div>
+      </div>
+    </div> : <p className="ai-hint">请使用 Vertex AI Express 模式的密钥，无需填写项目和区域。</p>}
+  </>;
+}
+
 function memoryStore() {
   const data = new Map<string, string>();
   return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); }, removeItem: (key: string) => { data.delete(key); } };
@@ -53,7 +87,7 @@ function memoryStore() {
 function readStoredSettings() {
   const config = readAiConfig(localStorage);
   const vault = new CredentialVault(sessionStorage, localStorage);
-  const credentials = vault.snapshot(config.channels.map(channel => channel.id));
+  const credentials = vault.snapshot(config.channels.map(credentialId));
   return { draft: storedDraft(config, credentials), vault, credentials, notice: '' };
 }
 function initial(): { draft: Draft; credentials: VaultSnapshot; vault?: CredentialVault; notice: string } {
@@ -110,7 +144,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     for (const id of ids) {
       const before = saved.config.channels.find((item) => item.id === id), after = config.channels.find((item) => item.id === id);
       if (!before || !after) { count++; continue; }
-      for (const field of ['name', 'protocol', 'baseUrl', 'generationRoute', 'defaultModel', 'parameters', 'compatibility'] as const)
+      for (const field of ['name', 'protocol', 'baseUrl', 'vertex', 'generationRoute', 'defaultModel', 'parameters', 'compatibility'] as const)
         if (JSON.stringify(before[field]) !== JSON.stringify(after[field])) count++;
       if ((saved.keys[id] ?? '') !== (draft.keys[id] ?? '')) count++;
       if (Boolean(saved.remember[id]) !== Boolean(draft.remember[id])) count++;
@@ -168,23 +202,42 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
       Object.assign(current, values);
     });
   }
-  function draftVault(id: string) {
+  function patchVertex(target: Channel, values: Partial<VertexConfig>) {
+    const previous = target.vertex ?? defaultVertex;
+    const changedAuth = values.auth !== undefined && values.auth !== previous.auth;
+    const vertex = { ...(changedAuth ? defaultVertex : previous), ...values };
+    if (changedAuth) setShowKey(false);
+    update(next => {
+      const current = next.config.channels.find(item => item.id === target.id)!;
+      current.vertex = vertex;
+      current.baseUrl = vertexBaseUrl(vertex);
+      if (changedAuth) {
+        next.keys[target.id] = '';
+        next.remember[target.id] = false;
+      }
+    });
+  }
+  function draftVault(target: Channel) {
     const vault = new CredentialVault(memoryStore(), memoryStore());
-    vault.set(id, draft.keys[id] ?? '');
+    vault.set(credentialId(target), draft.keys[target.id] ?? '');
     return vault;
+  }
+  function canConnect(target: Channel) {
+    return Boolean(draft.presets[target.id] && validEndpoint(target.baseUrl) && draft.keys[target.id]?.trim()
+      && (target.protocol !== 'vertex' || vertexConfigValid(target.vertex)));
   }
   function canLoad(id: string) {
     const target = config.channels.find((item) => item.id === id);
-    return Boolean(target && draft.presets[id] && validEndpoint(target.baseUrl) && draft.keys[id]?.trim());
+    return Boolean(target && target.protocol !== 'vertex' && canConnect(target));
   }
   function loadModels(id: string, force = false, stage?: ModelRoute) {
     const target = config.channels.find((item) => item.id === id);
     if (!target || !canLoad(id)) return;
     if (stage) setSpinStage(stage);
-    void catalog.load(target, draftVault(id), timeoutSeconds, force).finally(() => setSpinStage((current) => current === stage ? undefined : current));
+    void catalog.load(target, draftVault(target), timeoutSeconds, force).finally(() => setSpinStage((current) => current === stage ? undefined : current));
   }
   // 编辑地址或密钥后自动获取模型列表（只读列表，不产生费用）。
-  const selectedKey = channel ? `${channel.protocol}|${channel.baseUrl}|${draft.keys[channel.id] ?? ''}|${draft.presets[channel.id] ?? ''}` : '';
+  const selectedKey = channel ? JSON.stringify([channel.id, channel.protocol, channel.baseUrl, channel.vertex, draft.keys[channel.id], draft.presets[channel.id]]) : '';
   const savedKey = useRef<Record<string, string>>({});
   useEffect(() => {
     if (!channel) return;
@@ -216,11 +269,15 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     const before = draft.presets[id], chosen = presetById(preset), previous = before ? presetById(before) : undefined;
     const autoName = !target.name.trim() || target.name === '新渠道' || (previous && target.name === previous.name);
     const baseUrl = preset === 'compat' ? (before === 'compat' ? target.baseUrl : '') : chosen.url;
+    const switchesVertex = preset === 'vertex' || before === 'vertex';
+    if (switchesVertex) setShowKey(false);
     update((next) => {
-      if (target.baseUrl !== baseUrl) next.keys[id] = '';
+      if (target.baseUrl !== baseUrl || switchesVertex) next.keys[id] = '';
+      if (switchesVertex) next.remember[id] = preset !== 'vertex';
       next.presets[id] = preset;
       next.config.channels = next.config.channels.map((item) => item.id !== id ? item : {
         ...item, protocol: chosen.protocol, baseUrl, defaultModel: '', ...(autoName ? { name: chosen.name } : {}),
+        ...(preset === 'vertex' ? { vertex: { ...defaultVertex }, generationRoute: 'direct' as const } : { vertex: undefined }),
         ...(item.protocol !== chosen.protocol ? { compatibility: { temperature: true, maxOutputTokens: true, jsonMode: false, cotMode: 'confirmation' as const, cotModels: [] } } : {}),
       });
       // 换了服务商，原先在这个渠道上选的模型不再适用。
@@ -247,6 +304,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
       delete next.keys[id]; delete next.remember[id]; delete next.presets[id];
     });
     const rest = config.channels.filter((item) => item.id !== id);
+    setShowKey(false);
     setSelectedId(rest[0]?.id ?? ''); onEditingChange(false);
   }
   function setRoute(stage: ModelRoute, values: { channelId?: string; modelId?: string }) {
@@ -284,11 +342,22 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
       const committed = await withAiSaveLock((publish, registerUndo) => {
         if (!mounted.current) return;
         const latest = readAiConfig(localStorage);
-        const ids = new Set([...latest.channels, ...config.channels, ...saved.config.channels].map(item => item.id));
+        const candidates = [...latest.channels, ...config.channels, ...saved.config.channels];
+        const ids = new Set(candidates.map(credentialId));
         const credentials = vault.snapshot(ids);
         const merged = mergeAiDraft(saved, draft, storedDraft(latest, credentials), workspace.credentials.current, credentials);
+        // A provider or authentication switch changes the credential slot, even with the same channel ID.
+        const channels = merged.draft.config.channels;
+        const retained = new Set(channels.map(credentialId));
+        const remove = new Set(candidates.filter(item => merged.remove.includes(item.id)
+          || merged.write.includes(item.id) && !retained.has(credentialId(item))).map(credentialId));
+        const write = channels.filter(item => merged.write.includes(item.id)).map(item => {
+          const key = merged.draft.keys[item.id] || null;
+          const remember = merged.draft.remember[item.id];
+          return { id: credentialId(item), persistent: remember ? key : null, session: remember ? null : key };
+        });
         // Snapshot both physical locations before touching either. Other channels need no write or rollback.
-        const touched = new Set([...merged.remove, ...merged.write]);
+        const touched = new Set([...remove, ...write.map(item => item.id)]);
         const before = credentials.filter(item => touched.has(item.id));
         const originalConfig = localStorage.getItem(aiConfigKey);
         registerUndo(() => {
@@ -302,22 +371,18 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
             configRestored = localStorage.getItem(aiConfigKey) === originalConfig;
           } catch { /* Report an unreadable or partially restored configuration below. */ }
           if (!result.restored) {
-            const affected = result.failedIds.map(id => latest.channels.find(item => item.id === id)?.name
-              || config.channels.find(item => item.id === id)?.name || '未命名渠道');
+            const affected = result.failedIds.map(id => candidates.find(item => credentialId(item) === id)?.name || '未命名渠道');
             return `保存失败：浏览器存储没能完全恢复或核验，请检查密钥存储状态（${affected.join('、')}）${configRestored ? '' : '及渠道配置'}。`;
           }
           if (!configRestored) return '保存失败：浏览器无法恢复原配置。';
         });
-        for (const id of merged.remove) vault.delete(id);
-        for (const id of merged.write) vault.set(id, merged.draft.keys[id], merged.draft.remember[id]);
+        for (const id of remove) vault.delete(id);
+        for (const item of write) vault.set(item.id, item.session ?? item.persistent ?? '', item.persistent !== null);
         saveAiConfig(localStorage, merged.draft.config);
         publish();
         for (const id of merged.remove) clearGenerationRelayProbe(id);
         for (const channel of merged.draft.config.channels) observeGenerationRelayAddress(channel);
-        const savedCredentials = credentials.filter(item => !touched.has(item.id)).concat(merged.write.map(id => {
-          const key = merged.draft.keys[id] || null;
-          return { id, persistent: merged.draft.remember[id] ? key : null, session: merged.draft.remember[id] ? null : key };
-        }));
+        const savedCredentials = credentials.filter(item => !touched.has(item.id)).concat(write);
         return { merged, savedCredentials };
       });
       if (!committed) return;
@@ -329,8 +394,10 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
       if (!merged.draft.config.channels.some(item => item.id === selectedId)) {
         setSelectedId(merged.draft.config.channels[0]?.id ?? ''); onEditingChange(false);
       }
+      const incomplete = merged.draft.config.channels.find(item => item.protocol === 'vertex' && !vertexConfigValid(item.vertex));
       const missing = merged.draft.config.channels.find(item => !merged.draft.keys[item.id]);
-      setNotice(missing ? `已保存。「${missing.name}」还没填密钥，这个渠道暂时不能使用。` : '已保存，下一次生成开始生效。', missing ? 'warn' : 'ok');
+      if (incomplete) setNotice(`已保存。请补全「${incomplete.name}」的项目 ID 和区域后再使用。`, 'warn');
+      else setNotice(missing ? `已保存。「${missing.name}」还没填${credentialLabel(missing)}，这个渠道暂时不能使用。` : '已保存，下一次生成开始生效。', missing ? 'warn' : 'ok');
     } catch (error) {
       if (error instanceof AiReloadRequired) setReloadReason(error.message);
       legacyConflict.current = error instanceof LegacyReceiptConflict ? error : undefined;
@@ -373,6 +440,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
 
   function loadDraft(current: { draft: Draft; credentials: VaultSnapshot }) {
     workspace.credentials.current = current.credentials;
+    setShowKey(false);
     setSaved(current.draft); setDraft(clone(current.draft));
     if (!current.draft.config.channels.some((item) => item.id === selectedId)) { setSelectedId(current.draft.config.channels[0]?.id ?? ''); onEditingChange(false); }
     setNotice('已放弃未保存的修改，已载入最新配置。', 'info');
@@ -380,8 +448,10 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
 
   // —— 测试回复（真实调用一次模型） ——
   function replyModel(id: string) {
+    const target = config.channels.find(item => item.id === id);
+    if (target?.protocol === 'vertex' && target.defaultModel) return target.defaultModel;
     const routed = stages.map(([stage]) => routeOf(stage)).find((route) => route.channelId === id && effectiveModel(route));
-    return (routed && effectiveModel(routed)) || config.channels.find((item) => item.id === id)?.defaultModel || lists[id]?.models[0] || '';
+    return (routed && effectiveModel(routed)) || target?.defaultModel || lists[id]?.models[0] || '';
   }
   async function testReply(id: string) {
     const target = config.channels.find((item) => item.id === id);
@@ -392,8 +462,8 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     active.current = {id, controller};
     setTests((current) => ({ ...current, [id]: { model, status: 'loading', text: `正在用 ${model} 发一条测试消息…` } }));
     try {
-      const probe = { ...target, defaultModel: model, parameters: { ...target.parameters, maxOutputTokens: Math.min(target.parameters.maxOutputTokens ?? 32, 32) } };
-      const result = await new AiClient().generate(channelSnapshot(probe, draftVault(id)), [{ role: 'user', content: '请仅回复 OK。' }], { signal: controller.signal, timeoutSeconds });
+      const probe = { ...target, defaultModel: model, parameters: { ...target.parameters, maxOutputTokens: testTokenLimit(target) } };
+      const result = await new AiClient().generate(channelSnapshot(probe, draftVault(target)), [{ role: 'user', content: '请仅回复 OK。' }], { signal: controller.signal, timeoutSeconds });
       if (active.current?.controller !== controller) return;
       setTests((current) => ({ ...current, [id]: { model, status: 'ok', text: [`用 ${model} 收到了回复，游戏回合未运行。`, ...result.diagnostics].join(' ') } }));
     } catch (error) {
@@ -422,6 +492,13 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     if (list?.status === 'error') return { tone: 'err', title: '模型列表连接失败', text: brief(list.message) + ' 可手动填写模型 ID。', detail: list.message };
     if (list && (list.status === 'ready' || list.status === 'empty')) return { tone: 'ok', title: '模型列表连接正常', text: list.message };
     if (!draft.presets[id]) return { tone: 'idle', title: '未完成', text: '先选一个服务商。' };
+    const target = config.channels.find(item => item.id === id);
+    if (target?.protocol === 'vertex') {
+      const text = !vertexConfigValid(target.vertex) ? '请填写 Google Cloud 项目 ID 和区域。'
+        : !draft.keys[id] ? `请填写${credentialLabel(target)}。`
+        : !model ? '请填写模型 ID。' : `点击「测试回复」检查 ${model} 是否可用。`;
+      return { tone: 'idle', title: '尚未测试', text };
+    }
     if (!draft.keys[id]?.trim()) return { tone: 'idle', title: '尚未连接', text: '粘贴密钥后会自动获取模型（不产生费用）。' };
     return { tone: 'idle', title: '尚未检查连接', text: '点「获取模型」检查连接并读取模型列表（不产生费用）。' };
   }
@@ -451,6 +528,11 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
             options={[{ value: '', label: '① 选择渠道' }, ...config.channels.map((item) => ({ value: item.id, label: `${item.name || '未命名渠道'}` }))]}
             onChange={(channelId) => { if (channelId !== route.channelId) setRoute(stage, { channelId, modelId: '' }); if (channelId && !lists[channelId]) loadModels(channelId, false, stage); }} />
         </div>
+        {routeChannel?.protocol === 'vertex' ? <div className="ai-field ai-route-vertex">
+          <input aria-label={`${label}模型 ID`} value={route.modelId} spellCheck={false}
+            placeholder={routeChannel.defaultModel ? `默认 · ${routeChannel.defaultModel}` : '填写模型 ID'}
+            onChange={event => setRoute(stage, { modelId: event.target.value.trim() })} />
+        </div> : <>
         <div className={`ai-route-model ${routeChannel && !model ? 'is-missing' : ''}`}>
           <ThemedSelect label={`${label}模型`} value={model} searchable disabled={!routeChannel}
             options={options.length ? options : [{ value: '', label: routeChannel ? '② 选择模型' : '先选渠道' }]}
@@ -468,7 +550,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
             onClick={() => setManual((current) => ({ ...current, [stage]: !current[stage] }))}>列表里没有？手动填写{label}模型 ID</button>
           {manual[stage] && routeChannel && <input className="ai-manual" aria-label={`${label}模型 ID`} value={route.modelId} spellCheck={false}
             placeholder="例如 deepseek-chat" onChange={(event) => setRoute(stage, { modelId: event.target.value.trim() })} />}
-        </div>
+        </div></>}
       </div>}</div>
     </div>;
   }
@@ -476,6 +558,8 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
   function editor() {
     if (!channel) return <section className="ai-card ai-editor"><p className="ai-hint">还没有渠道。点「＋ 添加渠道」开始。</p></section>;
     const preset = draft.presets[channel.id];
+    const vertex = channel.protocol === 'vertex' ? channel.vertex ?? defaultVertex : undefined;
+    const keyLabel = vertex?.auth === 'oauth' ? credentialLabel(channel) : 'API 密钥';
     const chosen = preset ? presetById(preset) : undefined;
     const status = channelStatus(channel.id);
     const locked = Boolean(chosen?.official) && !urlEditing[channel.id];
@@ -502,8 +586,14 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
         </button>)}
       </div>
       {!preset ? <p className="ai-first">先选一个服务商。用中转站或其他第三方服务，选「OpenAI 兼容」。</p> : <>
+        {vertex && <VertexAuth config={vertex} patch={values => patchVertex(channel, values)} />}
         <div className="ai-grid2">
-          <div>
+          {vertex ? <div>
+            <div className="ai-lbl">默认模型 ID</div>
+            <div className="ai-field"><input aria-label="默认模型 ID" value={channel.defaultModel} spellCheck={false}
+              placeholder="例如 gemini-2.5-flash" onChange={event => patchChannel(channel.id, { defaultModel: event.target.value.trim() })} /></div>
+            <p className="ai-hint">填写可用的模型 ID。各任务也可在「模型分配」中单独指定。</p>
+          </div> : <div>
             <div className="ai-lbl">服务地址</div>
             <div className={`ai-field ${channel.baseUrl && !urlOk ? 'is-bad' : ''}`}>
               <input aria-label="服务地址" type="url" value={channel.baseUrl} readOnly={locked} spellCheck={false}
@@ -519,22 +609,24 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
                     compatibility: { temperature: true, maxOutputTokens: true, jsonMode: false, cotMode: 'confirmation', cotModels: [] } }); }} />
                   <span>服务商说明里没提就保持「OpenAI 兼容」</span></div>
               : <p className="ai-hint">{localOnly ? '局域网内运行的模型服务。' : publicHttp ? '正在使用自定义地址。' : '本机运行的模型服务（如 Ollama、LM Studio）。'}</p>}
-          </div>
+          </div>}
           <div>
-            <div className="ai-lbl">API 密钥</div>
+            <div className="ai-lbl">{keyLabel}</div>
             <div className="ai-field">
-              <input aria-label="API 密钥" type={showKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={draft.keys[channel.id] ?? ''}
-                placeholder={loopbackPreset ? '本地服务一般不校验，可填 ollama' : '粘贴密钥后自动获取模型'} onChange={(event) => { const value = event.target.value; update((next) => { next.keys[channel.id] = value.trim(); }); }} />
+              <input aria-label={keyLabel} type={showKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={draft.keys[channel.id] ?? ''}
+                placeholder={vertex ? `粘贴${keyLabel}` : loopbackPreset ? '本地服务一般不校验，可填 ollama' : '粘贴密钥后自动获取模型'} onChange={(event) => { const value = event.target.value; update((next) => { next.keys[channel.id] = value.trim(); }); }} />
               <button type="button" className="ai-show" onClick={() => setShowKey(!showKey)}>{showKey ? '隐藏' : '显示'}</button>
             </div>
             {preset === 'arkPlan' && <p className="ai-hint">请核对套餐允许的应用范围。通用游戏 API 调用请使用普通火山方舟及其密钥；套餐入口使用专属密钥。</p>}
             {loopbackPreset && <p className="ai-hint">本地服务一般不需要真实密钥，可以填一个占位值（如 ollama）。密钥会直接发给你填写的服务。</p>}
+            {vertex?.auth === 'oauth' ? <p className="ai-hint">短期令牌仅保存在当前标签页，过期后请重新粘贴。请勿填写服务账号私钥。</p> : <>
             <label className="ai-switch">
               <input type="checkbox" role="switch" checked={draft.remember[channel.id] ?? true}
                 onChange={(event) => { const checked = event.target.checked; update((next) => { next.remember[channel.id] = checked; }); }} />
               <span className="ai-sw" aria-hidden="true" />记住密钥
             </label>
             <p className="ai-hint">{draft.remember[channel.id] ?? true ? '关闭浏览器后仍保留。公共电脑请关闭。' : '只在本次打开期间保留，关闭浏览器后需要重新填写。'}</p>
+            </>}
           </div>
         </div>
         {(routeLocked || canRouteThroughSite || channel.generationRoute === 'relay') && <>
@@ -553,12 +645,13 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
         <div className={`ai-connect is-${status.tone}`} role="status">
           <span className="ai-dot" aria-hidden="true" />
           <div className="ai-connect-txt"><b>{status.title}</b><span>{status.text}</span>
+            {vertex && channel.compatibility.maxOutputTokens && <span>测试回复最多输出 {testTokenLimit(channel)} 个 Token，含思考用量。</span>}
             {status.detail && status.detail !== status.text && <details className="ai-connect-more"><summary>详细信息</summary><p>{status.detail}</p></details>}</div>
           <div className="ai-connect-acts">
-            {status.tone !== 'loading' && <button type="button" className="ai-btn" disabled={!canLoad(channel.id)} onClick={() => loadModels(channel.id, true)}>{lists[channel.id] ? '重新获取模型' : '获取模型'}</button>}
+            {!vertex && status.tone !== 'loading' && <button type="button" className="ai-btn" disabled={!canLoad(channel.id)} onClick={() => loadModels(channel.id, true)}>{lists[channel.id] ? '重新获取模型' : '获取模型'}</button>}
             {tests[channel.id]?.status === 'loading'
               ? <button type="button" className="ai-btn" onClick={() => { active.current?.controller.abort(); active.current = undefined; setTests((current) => ({ ...current, [channel.id]: { ...current[channel.id], status: 'err', text: '已取消测试，未提交任何游戏状态。' } })); }}>取消</button>
-              : <button type="button" className="ai-btn" disabled={!canLoad(channel.id) || Boolean(active.current)} title="会真实调用一次模型，可能产生少量费用"
+              : <button type="button" className="ai-btn" disabled={!canConnect(channel) || Boolean(vertex && !replyModel(channel.id)) || Boolean(active.current)} title="会真实调用一次模型，可能产生少量费用"
                 onClick={() => void testReply(channel.id)}>测试回复（可能产生少量费用）</button>}
           </div>
         </div>
@@ -632,7 +725,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
                 {draft.presets[item.id] && <span className="ai-pill">{protocolNames[item.protocol]}</span>}{!desktop && <span className="ai-arrow" aria-hidden="true">›</span>}</span>
               <span className="ai-chi-s"><span className={`ai-dot is-${status.tone}`} aria-hidden="true" />
                 {status.tone === 'ok' ? `${status.title}${listCount(item.id) ? ` · ${listCount(item.id)} 个模型` : ''}` : status.tone === 'err' ? status.title : status.tone === 'loading' ? '正在连接…'
-                  : !draft.presets[item.id] ? '未完成：先选服务商' : !draft.keys[item.id] ? '还没填密钥' : '尚未连接'}</span>
+                  : !draft.presets[item.id] ? '未完成：先选服务商' : !draft.keys[item.id] ? `还没填${credentialLabel(item)}` : '尚未连接'}</span>
               <span className="ai-chi-s">{used.length ? `单独用于：${used.join(' · ')}` : '暂未被任何阶段使用'}</span>
             </button>;
           })}

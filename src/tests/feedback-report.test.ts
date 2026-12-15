@@ -2,7 +2,7 @@ import { EntityDependencyError } from '../domain/entityDependencyError';
 import { afterEach, expect, it, vi } from 'vitest';
 import { runtimeLogEvent } from '../ui/game/runtimeLog';
 import { AiError } from '../services/ai/errors';
-import { newChannel, defaultAiConfig, saveAiConfig } from '../services/ai/configuration';
+import { aiConfigKey, newChannel, defaultAiConfig, saveAiConfig } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
 import { stageResponses } from '../services/ai/stageResponses';
 import { requestInspections } from '../services/ai/inspection';
@@ -112,6 +112,26 @@ it('只截短已选择的多份附件，所有错误仍保留', () => {
   expect(report.errors).toHaveLength(50);
   expect(report.attachments).toHaveLength(6);
   expect(report.attachments?.every(item => item.truncated && item.content?.length === 5000 && item.reasoning?.length === 5000)).toBe(true);
+});
+
+it('反馈遮蔽已轮换的裸 Google OAuth 令牌，保留前后说明', () => {
+  const token = 'ya29.fake-credential_1234.another-segment-';
+  const text = '更新 ' + token + ' 后恢复';
+  expect(suggestionPayload('problem', text).text).toBe('更新 [凭证已隐藏] 后恢复');
+  expect(prepareErrorPayload([], [], { content: false, reasoning: false })(text).text).toBe('更新 [凭证已隐藏] 后恢复');
+});
+
+it('渠道配置无法解析时，反馈仍精确遮蔽两处存储中的凭据', () => {
+  function storage(values: Record<string, string>) {
+    const keys = Object.keys(values);
+    return { length: keys.length, key: (index: number) => keys[index], getItem: (key: string) => values[key] ?? null };
+  }
+  vi.stubGlobal('window', {
+    sessionStorage: storage({ 'heijin.credential.v1:vertex/oauth/demo': 'synthetic-session' }),
+    localStorage: storage({ [aiConfigKey]: '{', 'heijin.credential.v1:vertex/apiKey/demo': 'synthetic-persistent' }),
+  });
+  expect(suggestionPayload('problem', '更换 synthetic-session 和 synthetic-persistent 后恢复').text)
+    .toBe('更换 [密钥已隐藏] 和 [密钥已隐藏] 后恢复');
 });
 
 it('凭证隐藏是幂等的，完整鉴权头不会保留下来', () => {

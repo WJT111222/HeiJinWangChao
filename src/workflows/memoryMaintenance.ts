@@ -13,7 +13,7 @@ import { contextStatistics, estimateTokens } from '../prompts/statistics';
 import { defaultSettings } from '../ui/settings/model';
 import { AiClient } from '../services/ai/client';
 import type { AiConfig } from '../services/ai/configuration';
-import type { CredentialVault } from '../services/ai/credentials';
+import { channelCredentials, type CredentialVault } from '../services/ai/credentials';
 import { requestSnapshot, secretFor } from '../services/ai/snapshot';
 import type { SaveRepository } from '../services/storage/saveRepository';
 import { defaultSummaryConfig, SummaryConfigSchema } from '../domain/memories/configuration';
@@ -163,7 +163,7 @@ export class MemoryMaintenance {
           }
           const channel = typeof input.config === 'function' ? input.config() : input.config;
           const snapshot = requestSnapshot(channel, 'memory', input.vault);
-          const keys = channel.channels.map(item => input.vault.get(item.id)).filter((key): key is string => Boolean(key));
+          const keys = channelCredentials(channel, input.vault);
           const secrets = [secretFor(snapshot), ...keys];
           observation.route(snapshot, secrets, [input.saveId, npcId, identityKey].filter((value): value is string => Boolean(value)));
           requireData(!keys.some(key => [key, encodeURIComponent(key), JSON.stringify(key).slice(1, -1)].some(value => JSON.stringify(messages).includes(value))),

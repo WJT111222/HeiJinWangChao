@@ -10,7 +10,7 @@ import { freezeTheaterWorldbook, prepareTheaterWorldbook } from '../services/wor
 import { AiClient, type RequestOptions } from '../services/ai/client';
 import { readAiConfig, modelIdSchema } from '../services/ai/configuration';
 import type { AiConfig } from '../services/ai/configuration';
-import { CredentialVault } from '../services/ai/credentials';
+import { channelCredentials, CredentialVault } from '../services/ai/credentials';
 import { AiError, safeAiError } from '../services/ai/errors';
 import type { AiMessage } from '../services/ai/protocols';
 import { channelSnapshot, resolveModelRoute } from '../services/ai/snapshot';
@@ -29,15 +29,12 @@ export function theaterCredentials() {
   return { config: readAiConfig(localStorage), vault: new CredentialVault(sessionStorage, localStorage) };
 }
 
-function keysFor(config: AiConfig, vault: CredentialVault) {
-  return config.channels.map(channel => vault.get(channel.id)).filter(Boolean);
-}
 function assertPrivate(value: string, secrets: readonly string[]) {
   if (safeResponseText(value, secrets) !== value) throw privateOutput();
 }
 export function checkTheaterTitle(title: string, config: AiConfig, vault: CredentialVault) {
   const checked = TheaterTitle.parse(title);
-  assertPrivate(checked, keysFor(config, vault));
+  assertPrivate(checked, channelCredentials(config, vault));
   return checked;
 }
 
@@ -52,7 +49,7 @@ export async function theaterRoute(config: AiConfig, vault: CredentialVault, cho
   const { channel, model } = selection;
   requireData(channel && modelIdSchema.safeParse(model).success, 'THEATER_ROUTE', routeMessage);
   channelSnapshot(channel, vault, model, 'theater');
-  assertPrivate(JSON.stringify({ channelId: channel.id, model }), keysFor(config, vault));
+  assertPrivate(JSON.stringify({ channelId: channel.id, model }), channelCredentials(config, vault));
   return { channelId: channel.id, model, protocol: channel.protocol, endpointHash: await addressHash(channel.baseUrl),
     sendTemperature: channel.compatibility.temperature, sendMaxOutputTokens: channel.compatibility.maxOutputTokens,
     ...channel.parameters };
@@ -69,7 +66,7 @@ export async function prepareTheater(input: { title: string; theme: string; targ
     readEffectivePrompt('theater.novel', undefined, settings.theaterPrompt),
     freezeTheaterWorldbook(),
   ]);
-  const secrets = keysFor(config, vault);
+  const secrets = channelCredentials(config, vault);
   assertPrivate(JSON.stringify({ title, theme, prompt }), secrets);
   const route = await theaterRoute(config, vault, input.choice);
   // Resolve once, then freeze this episode's exact creation context.
@@ -169,7 +166,7 @@ export async function runTheater(repository: TheaterRepository, opened: OpenThea
     }, input.vault, route.model, 'theater');
     const instruction = action === 'continue' ? input.continuation?.trim() : undefined;
     const messages = theaterMessages(record, action, instruction);
-    const secrets = keysFor(input.config, input.vault);
+    const secrets = channelCredentials(input.config, input.vault);
     assertPrivate(JSON.stringify(messages), secrets);
     const combined = AbortSignal.any([signal, lifetime]);
     if (combined.aborted) return { kind: 'failed', message: '生成已取消。' };

@@ -1,7 +1,15 @@
-import { readAiConfig, type AiConfig } from './configuration';
+import { readAiConfig, type AiConfig, type Channel } from './configuration';
 // 密钥独立于渠道配置、游戏状态及提示词。默认 sessionStorage；长期保留只由显式用户选择触发。
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const keyFor = (id: string) => `heijin.credential.v1:${id}`;
+// Session storage survives a provider change made by another tab. A slash cannot
+// occur in a channel ID, so Vertex tokens can never be read as ordinary API keys.
+export function credentialId(channel: Pick<Channel, 'id' | 'protocol' | 'vertex'>) {
+  return channel.protocol === 'vertex' ? `vertex/${channel.vertex?.auth ?? 'oauth'}/${channel.id}` : channel.id;
+}
+export function channelCredentials(config: AiConfig, vault: CredentialVault) {
+  return config.channels.map(channel => vault.get(credentialId(channel))).filter(Boolean);
+}
 export class CredentialVault {
   constructor(
     private session: Store,
@@ -74,30 +82,32 @@ export type VaultRestoreResult = { restored: boolean; failedIds: string[] };
 // 只供脱敏使用；不向查看器返回凭证，也不持久化调试内容。
 export function browserCredentials(): string[] {
   if (typeof window === 'undefined') return [];
+  let configured: string[] | undefined;
   try {
     const config = readAiConfig(window.localStorage);
     const vault = new CredentialVault(window.sessionStorage, window.localStorage);
-    const secrets = new Set(config.channels.map(channel => vault.get(channel.id)).filter(Boolean));
-    // Include independently scoped image credentials in diagnostic/feedback redaction,
-    // even after switching away from their endpoint or disabling image generation.
-    for (const storage of [window.sessionStorage, window.localStorage]) {
+    configured = channelCredentials(config, vault);
+  } catch { /* 配置不可读时，仍从凭据存储中提取精确匹配值。 */ }
+  const secrets = new Set(configured);
+  const prefixes = configured ? [keyFor('image.'), keyFor('vertex/')] : [keyFor('')];
+  for (const area of ['sessionStorage', 'localStorage'] as const) {
+    try {
+      const storage = window[area];
       for (let i = 0; i < storage.length; i++) {
         const key = storage.key(i);
-        if (key?.startsWith(keyFor('image.'))) {
+        if (key && prefixes.some(prefix => key.startsWith(prefix))) {
           const value = storage.getItem(key);
           if (value) secrets.add(value);
         }
       }
-    }
-    return [...secrets];
-  } catch {
-    return [];
+    } catch { /* 一处存储不可读时保留另一处的脱敏值。 */ }
   }
+  return [...secrets];
 }
 
 /** Compare both the original wire text and decoded model fields against configured keys. */
 export function responseCredentialCheck(config: AiConfig, vault: CredentialVault) {
-  const secrets = config.channels.map(route => vault.get(route.id)).filter(Boolean).flatMap(secret => {
+  const secrets = channelCredentials(config, vault).flatMap(secret => {
     const textForms = [secret, JSON.stringify(secret).slice(1, -1)];
     try { return [...textForms, encodeURIComponent(secret)]; }
     catch { return textForms; }
