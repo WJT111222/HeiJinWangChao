@@ -90,6 +90,7 @@ export interface RequestOptions {
   onNativeReasoningDelta?: (text: string) => void;
   /** Ephemeral Story reader. Only onDelta receives the final processor delivery. */
   onLiteraryPreview?: LiteraryProgress;
+  onTheaterPlain?: UpstreamTrace['onTheaterPlain'];
   /** Lazily snapshot partial arguments for the diagnostic viewer. Clear after successful verification. */
   onUnverifiedTool?: (read?: () => string) => void;
   /** Read-only event observation; never used as accepted model text. */
@@ -416,6 +417,7 @@ export class AiClient {
     const clock = options.storyClock ?? (compat || limits ? new StoryClock() : undefined);
     const elapsedMs = () => clock?.elapsed() ?? Math.max(0, Math.round(performance.now() - started));
     const trace = compat ? newTrace(clock) : undefined;
+    if (trace && snapshot.stage === 'theater') trace.onTheaterPlain = options.onTheaterPlain;
     let sentMs: number | undefined;
     let terminalEvidence: UpstreamTrace['boundary'];
     let readerEof = false, readError = false;

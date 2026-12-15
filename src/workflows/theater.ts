@@ -5,7 +5,7 @@ import { theaterBackground } from '../domain/theater/background';
 import type { GameState } from '../domain/state';
 import { contextMessage } from '../prompts/contextMessage';
 import { readEffectivePrompt } from '../prompts/loader';
-import { captureTheaterPreset, generateTheaterLiterature, theaterProse } from '../presets/theater';
+import { captureTheaterPreset, generateTheaterLiterature, partialTheaterProse, theaterProse } from '../presets/theater';
 import { freezeTheaterWorldbook, prepareTheaterWorldbook } from '../services/worldbook/theater';
 import { AiClient, type RequestOptions } from '../services/ai/client';
 import { readAiConfig, modelIdSchema } from '../services/ai/configuration';
@@ -177,6 +177,7 @@ export async function runTheater(repository: TheaterRepository, opened: OpenThea
     let received = '', reasoning = '';
     // A script's preview can be replaced before delivery. Never save unverified arguments as prose.
     let preview: string | undefined;
+    let readPlain: (() => string) | undefined;
     let publishTimer: ReturnType<typeof setTimeout> | undefined;
     const publish = () => {
       publishTimer = undefined;
@@ -197,7 +198,7 @@ export async function runTheater(repository: TheaterRepository, opened: OpenThea
     };
     const incomplete = (value: string, status: 'partial' | 'stopped', message: string): TheaterRunResult => {
       try {
-        const body = checkedBody(value, true);
+        const body = checkedBody(record.config.preset ? partialTheaterProse(value) : value, true);
         if (body) return { kind: 'incomplete', body, status, message };
       } catch (error) { return { kind: 'failed', message: theaterError(error) }; }
       return { kind: 'failed', message };
@@ -214,6 +215,7 @@ export async function runTheater(repository: TheaterRepository, opened: OpenThea
           received += delta;
           schedulePreview();
         },
+        onTheaterPlain: read => { readPlain = read; },
         onLiteraryPreview: (delta, replace) => {
           if (combined.aborted) return;
           preview = replace ? delta : (preview ?? '') + delta;
@@ -231,10 +233,12 @@ export async function runTheater(repository: TheaterRepository, opened: OpenThea
     } catch (error) {
       if (lifetime.aborted) return { kind: 'failed', message: '已离开小剧场。' };
       const code = safeAiError(error).code;
-      if (signal.aborted || code === 'cancelled')
-        return incomplete(received, 'stopped', '生成已停止。');
-      if (['stream_interrupted', 'timeout', 'output_limit'].includes(code) && received.trim())
-        return incomplete(received, 'partial', theaterError(error));
+      const stopped = signal.aborted || code === 'cancelled';
+      if (stopped || ['stream_interrupted', 'timeout', 'output_limit'].includes(code)) {
+        const text = received || readPlain?.() || '';
+        if (stopped) return incomplete(text, 'stopped', '生成已停止。');
+        if (text.trim()) return incomplete(text, 'partial', theaterError(error));
+      }
       const value = !record.body && !lifetime.aborted ? await repository.saveText(opened, '', 'failed', lifetime) : undefined;
       return { kind: 'failed', message: theaterError(error), value };
     } finally {

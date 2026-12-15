@@ -16,7 +16,7 @@ function json(text: string): unknown {
 
 // Only completed calls enter the processor. Trace, credentials and the transport stay in the host.
 export async function readLiteraryResponse(response: Response, protocol: Protocol, signal: AbortSignal,
-  tool: string | undefined, contentField: string, observer: Pick<RequestOptions, 'onRawTextDelta' | 'onNativeReasoningDelta' | 'onRawResponse' | 'onUnverifiedTool'> = {}, optionalTextFields: readonly string[] = [], onProgress?: LiteraryProgress, requiredFields?: readonly string[], alternateTool?: string,
+  tool: string | undefined, contentField: string, observer: Pick<RequestOptions, 'onRawTextDelta' | 'onNativeReasoningDelta' | 'onRawResponse' | 'onUnverifiedTool' | 'onTheaterPlain'> = {}, optionalTextFields: readonly string[] = [], onProgress?: LiteraryProgress, requiredFields?: readonly string[], alternateTool?: string,
   secrets: readonly string[] = []) {
   if (!response.body) throw new AiError('stream_interrupted');
   const trace = newTrace();
@@ -24,6 +24,7 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
   const frames = new UpstreamFrames(protocol, trace, tool, contentField, optionalTextFields, requiredFields, false, alternateTool, secrets);
   const body = await identifyBody(response.body, signal, trace);
   const streaming = trace.normalized === 'sse';
+  if (streaming) frames.observeTheaterPlain(observer.onTheaterPlain);
   let text = '', reasoning = '';
   let contextReasoning: string | undefined;
   const preview = streaming && onProgress ? new LiteraryPreview(contentField, onProgress) : undefined;

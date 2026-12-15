@@ -30,6 +30,8 @@ export interface UpstreamTrace {
   deliveryRecovery?: string[];
   /** For an interrupted buffered delivery. Contains provider text only, never tool arguments. */
   bufferedPlainText?: string;
+  /** Optional, request-local reader for an interrupted theater operation. Never reads arguments. */
+  onTheaterPlain?: (read: () => string) => void;
   /** Readable text from a cut literary tool call, without its argument envelope. */
   interruptedToolText?: string;
   readInterruptedToolText?: () => string | undefined;
@@ -337,6 +339,21 @@ export class UpstreamFrames {
   previewLiteraryDelivery(preview: LiteraryPreview) {
     preview.update(this.companionText, this.previewArguments());
   }
+  private allowsPlainText(required: readonly string[]) {
+    return required.every(key => key === this.contentField);
+  }
+  // Evaluate at interruption, not at the first preview. Even a later tool that
+  // leaves the preview visually unchanged makes companion text ambiguous.
+  observeTheaterPlain(register: UpstreamTrace['onTheaterPlain']) {
+    if (!register || (this.requiredTextFields && !this.allowsPlainText(this.requiredTextFields))) return;
+    // Once upstream is complete, only the wrapper's verified result is eligible.
+    register(() => {
+      if (this.trace.complete || this.tools.size || !this.hasText) return '';
+      const { finish } = this.trace;
+      if (finish && !normalTextFinish(finish) && !outputLimit(finish)) return '';
+      return this.trace.bufferedPlainText ?? this.companionText;
+    });
+  }
   /** Select a completed literary delivery without executing any upstream tool. */
   private selectDelivery(finish: string, required: readonly string[]) {
     const tools = [...this.tools.values()];
@@ -367,7 +384,7 @@ export class UpstreamFrames {
     if (valid.length > 1) this.invalid('ambiguous_tool', valid[0].tool.args);
     const selected = valid[0];
     if (!selected) {
-      const plainFallback = this.hasText && required.every(key => key === this.contentField);
+      const plainFallback = this.hasText && this.allowsPlainText(required);
       if (this.trace.boundary === 'quiet_after_finish' ||
         (!plainFallback && (this.trace.boundary === 'done' || this.trace.boundary === 'eof'))) {
         const cut = this.interruptedTool();
@@ -505,6 +522,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
       finish_reason: outputLimit(trace.finish) ? 'length' : message.tool_calls ? 'tool_calls' : 'stop',
     }] });
   }
+  frames.observeTheaterPlain(trace.onTheaterPlain);
   if (requiredTextFields) trace.readInterruptedToolText = () => frames.interruptedTool()?.text;
   let tailDeadline: number | undefined;
   const readTailDeadline = () => tailDeadline;

@@ -2,6 +2,8 @@ import { createServer } from 'node:http';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theaterLengths } from '../domain/theater/record';
+import { partialTheaterProse } from '../presets/theater';
+import { newTrace, normalizeUpstream } from '../presets/tavern/upstream';
 import { builtInPresets } from '../presets/library';
 import { presetSettingsKey } from '../presets/settings';
 import { contextStatistics } from '../prompts/statistics';
@@ -82,6 +84,36 @@ function pendingStream() {
     break() { output.error(new Error('mock disconnected')); },
   };
 }
+
+describe('小剧场文学预设中断', () => {
+  it('部分正文剥离含属性的思考、残缺标签和游戏交付，不把工具或命令 JSON 当小说', () => {
+    expect(partialTheaterProse('<think source="draft">私有构思')).toBe('');
+    expect(partialTheaterProse('<think source="draft">构思</think><正文>' + content + '</正')).toBe(content);
+    expect(partialTheaterProse('<wave_plan>草案</wave_plan><content>' + content + '<变量规划>只供游戏')).toBe(content);
+    expect(partialTheaterProse(content + '＜命令＞set x = 1')).toBe(content);
+    expect(partialTheaterProse('{"name":"actual_content","arguments":{"content":"未确认')).toBe('');
+    expect(partialTheaterProse('{"worldCommands":[{"type":"SaveEvent"}]}')).toBe('');
+  });
+
+  it('普通文字的部分保留只适用于未完流，不能绕开完整交付校验或借用工具旁白', async () => {
+    for (const finish of ['stop', 'length', 'unexpected']) {
+      const trace = newTrace();
+      let partial: (() => string) | undefined;
+      trace.onTheaterPlain = read => { partial = read; };
+      const tool = { index: 0, id: 'tool1', function: { name: 'actual_content', arguments: '{"content":"截断' } };
+      const response = await normalizeUpstream(sse(delta(content), { choices: [{
+        delta: finish === 'length' ? { tool_calls: [tool] } : {}, finish_reason: finish,
+      }] }, '[DONE]'), 'openai', true, new AbortController().signal, trace, 'actual_content', ['content']);
+      await response.text();
+      expect(trace.bufferedPlainText).toBe(content);
+      if (finish === 'stop') {
+        expect(trace.complete).toBe(true);
+        expect(trace.matchesDelivery?.('被包装器改写的正文')).toBe(false);
+      } else expect(trace.error?.code).toBe(finish === 'length' ? 'output_limit' : 'stream_interrupted');
+      expect(partial?.()).toBe('');
+    }
+  });
+});
 
 describe('小剧场生成', () => {
   it.each([...theaterLengths.map(tier => tier.target), 15001, 100000])('目标 %i 不覆盖模型输出预算，也不改变主线', async target => {

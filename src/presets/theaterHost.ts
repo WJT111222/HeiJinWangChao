@@ -27,7 +27,7 @@ function ephemeralStorage() {
 
 async function run(input: {
   preset: LoadedPreset; overrides?: PackageOverride; chat: TheaterChat; protocol: Protocol; messages: AiMessage[];
-}, signal: AbortSignal, generate: (messages: AiMessage[], host: TavernHost) => Promise<AiResponse>) {
+}, signal: AbortSignal, generate: (messages: AiMessage[], host: TavernHost, restore: (plain: string) => string) => Promise<AiResponse>) {
   const { preset, overrides, chat, protocol, messages } = structuredClone(input);
   const { id } = preset.definition;
   // Preset code can access storage directly in its own script frame or via
@@ -48,8 +48,9 @@ async function run(input: {
   return withTheaterChat(chat, protocol, overrides, () =>
     tavernGeneration('normal', signal, false, 1, async () => {
       const prepared = await promptReady(messages, false);
-      const response = await generate(prepared, { tavernEvents, tavernTools, fetchGeneration });
-      return { ...response, text: presetResponseText(id, response.text, false) };
+      const restore = (text: string) => presetResponseText(id, text, false);
+      const response = await generate(prepared, { tavernEvents, tavernTools, fetchGeneration }, restore);
+      return { ...response, text: restore(response.text) };
     }));
 }
 export type TheaterWindow = Window & { runTheaterScripts: typeof run };

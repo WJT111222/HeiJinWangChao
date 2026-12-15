@@ -38,7 +38,17 @@ export function theaterProse(text: string) {
   return bodies.map(match => match[2]).join('\n');
 }
 
-async function isolatedScripts(signal: AbortSignal, generate: (run: TheaterWindow['runTheaterScripts']) => Promise<AiResponse>) {
+// Only for interrupted literary output. Keep the novel before a game command,
+// never a serialized delivery object or a half-written envelope tag.
+export function partialTheaterProse(text: string) {
+  const visible = text.replace(/<(think|thinking|think_nya|wave_plan|draft)\s[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '');
+  const prose = theaterProse(visible);
+  const boundary = /[<＜]\s*(?:说明|命令|世界命令|工具调用|tool_call)(?=[\s>＞]|$)|(?:```(?:json)?\s*)?(?:\[\s*)?\{\s*"/iu;
+  return prose.split(boundary, 1)[0].replace(/<\/?[\w\p{Script=Han}]*$/u, '');
+}
+
+async function isolatedScripts(signal: AbortSignal, generate: (run: TheaterWindow['runTheaterScripts']) => Promise<AiResponse>,
+  onInterrupted: () => void) {
   signal.throwIfAborted();
   const frame = document.createElement('iframe');
   frame.hidden = true;
@@ -56,6 +66,11 @@ async function isolatedScripts(signal: AbortSignal, generate: (run: TheaterWindo
     const run = (frame.contentWindow as TheaterWindow).runTheaterScripts;
     if (!run) throw new AiError('configuration', undefined, { fieldPath: 'tavern.initialization' });
     return await Promise.race([generate(run), aborted]);
+  } catch (error) {
+    // pagehide disposes the preset's inverse substitutions along with the frame.
+    if (signal.aborted || (error instanceof AiError && ['cancelled', 'stream_interrupted', 'timeout', 'output_limit'].includes(error.code)))
+      onInterrupted();
+    throw error;
   } finally {
     signal.removeEventListener('abort', cancel!);
     frame.remove();
@@ -80,13 +95,14 @@ export async function generateTheaterLiterature(client: AiClient, snapshot: Requ
   // Without a mainline chat floor, 2.1.9 would put its default game action in
   // context.user_input. Supply only the instruction here, not a second copy of the task.
   assembled.push({ role: 'user', content: id === oracle219Id ? '<<<|catgodml|setLastMessage:' + delivery + '>>>' : delivery });
-  // Tool frame previews may be replaced, while onDelta is used for partial
-  // saves. Only the restored delivery may enter that second channel.
+  // A tool preview can replace earlier text. Keep the interrupted plain-text
+  // reader separate from both the preview and the final onDelta delivery.
   let toolPreview = false;
   const base: RequestOptions = { ...options, presetSampling: preset.sampling, singleTransport: true, recordInspection: false,
     onLiteraryPreview(delta, replace) { toolPreview = true; options.onLiteraryPreview?.(delta, replace); },
     onDelta(delta) { if (!toolPreview) options.onLiteraryPreview?.(delta); },
   };
+  let readRestored: (() => string) | undefined;
   const response = isOracleId(id)
     ? await client.generate(snapshot, assembled, { ...base, oracleStory: true,
       oracleEdition: id === oracle219Id ? '2.1.9-3' : undefined,
@@ -94,10 +110,20 @@ export async function generateTheaterLiterature(client: AiClient, snapshot: Requ
     : await isolatedScripts(signal, run => run({
       preset, overrides, messages: assembled, protocol: snapshot.channel.protocol,
       chat: { id: record.id, author, task: record.theme },
-    }, signal, (outbound, theaterHost) => client.generate(snapshot, outbound, {
-      ...base, theaterHost, tavernType: 'normal',
+    }, signal, (outbound, theaterHost, restore) => client.generate(snapshot, outbound, {
+      ...base, theaterHost,
+      onTheaterPlain: read => {
+        readRestored = () => {
+          const text = read();
+          return text && restore(text);
+        };
+      },
+      tavernType: 'normal',
       storyDeliveryTool: id === corridor.id ? corridorTool : isPeinture(id) ? nativeOutputTool : undefined,
-    })));
+    })), () => {
+      const partial = readRestored?.();
+      if (partial) options.onTheaterPlain?.(() => partial);
+    });
   const text = theaterProse(response.text);
   if (text && !signal.aborted) options.onDelta?.(text);
   return { ...response, text };
