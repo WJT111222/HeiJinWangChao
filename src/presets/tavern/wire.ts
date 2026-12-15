@@ -1,6 +1,6 @@
 import { insertPlayerWorldbook, worldbookWire, type PlayerWorldbook } from '../../prompts/playerWorldbook';
 import { z } from 'zod';
-import { isOpenAiCompatible } from '../../services/ai/configuration';
+import { isGeminiCompatible, isOpenAiCompatible } from '../../services/ai/configuration';
 import { AiError } from '../../services/ai/errors';
 import { array, type AiMessage, wireRequest } from '../../services/ai/protocols';
 import type { RequestSnapshot } from '../../services/ai/snapshot';
@@ -51,7 +51,7 @@ export function tavernWire(snapshot: RequestSnapshot, raw: unknown, nativeRefere
     }
   } else if (tools.length) {
     if (tools.some(t => t.function.strict !== undefined)) unsupported('tools.strict');
-    if (protocol === 'gemini') {
+    if (isGeminiCompatible(protocol)) {
       if (parallel !== undefined) unsupported('parallel_tool_calls');
       toolFields.tools = [{ functionDeclarations: tools.map(({ function: f }) => ({
         name: f.name, description: f.description, parametersJsonSchema: f.parameters,

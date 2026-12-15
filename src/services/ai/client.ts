@@ -23,6 +23,7 @@ import type { ModelListDiagnostics, ModelListFailureDiagnostics } from './modelL
 import {
   wireRequest,
   responseText,
+  rejectedUpstream,
   nativeReasoning,
   usageFrom,
   authHeaders,
@@ -47,8 +48,9 @@ import { StoryClock, type TimeoutKind } from '../../presets/tavern/timing';
 import { FINISH_TAIL_MS, readSse } from './sse';
 import { rememberThinkingCapability, unsupportedThinkingParameter, blockThinkingCapability } from './thinking';
 import { checkFinish, normalTextFinish, LeadingThink, rememberPresetSamplingRejection, rememberUnsupported, splitLeadingThink, unsupportedParameter } from './compat';
-import { isOpenAiCompatible } from './configuration';
+import { isGeminiCompatible, isOpenAiCompatible } from './configuration';
 import type { Protocol } from './configuration';
+import { vertexErrorCode } from './vertex';
 import { rawResponseObservation, responseDiagnostics, mergeResponseDiagnostics, responseObservationText } from './responseContent';
 import type { RawResponseObservation, ResponseDiagnostics } from './responseContent';
 import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, classifyUpstreamPayload, diagnosticSecrets, failurePhase, readFailureDiagnostic } from './failureDiagnostic';
@@ -218,14 +220,14 @@ async function observeMemorySse(response: Response, protocol: RequestSnapshot['c
       if (event.data === '[DONE]' && isOpenAiCompatible(protocol)) { complete = true; break; }
       let data: Record<string, unknown>;
       try { data = record(JSON.parse(event.data)); } catch { throw new AiError('invalid_json'); }
-      if (data.error || data.type === 'error') rejectFrame(data);
+      if (data.error || data.type === 'error' || (protocol === 'vertex' && vertexErrorCode(data))) rejectFrame(data);
       if (!signal.aborted) {
         const { raw, native } = responseObservationText(data, protocol, true);
         if (raw) options.onRawTextDelta?.(raw);
         if (native) options.onNativeReasoningDelta?.(native);
       }
       if (isOpenAiCompatible(protocol)) complete = checkFinish(record(array(data.choices)[0]).finish_reason) === true || complete;
-      else if (protocol === 'gemini') complete = checkFinish(record(array(data.candidates)[0]).finishReason) === true || complete;
+      else if (isGeminiCompatible(protocol)) complete = checkFinish(record(array(data.candidates)[0]).finishReason) === true || complete;
       else {
         checkFinish(record(data.delta).stop_reason);
         complete ||= data.type === 'message_stop';
@@ -237,11 +239,6 @@ async function observeMemorySse(response: Response, protocol: RequestSnapshot['c
   }
 }
 
-function rejectedUpstream(payload: unknown, transport: 'json' | 'sse', secrets: readonly string[], httpStatus?: number, errorEvent = false) {
-  const failure = new AiError('rejected');
-  attachFailureDiagnostic(failure, classifyUpstreamPayload(payload, { transport, httpStatus, errorEvent }, secrets), secrets);
-  return failure;
-}
 function ssePayload(data: string) {
   try { return JSON.parse(data) as unknown; } catch { return data; }
 }
@@ -276,7 +273,7 @@ function residualTool(data: unknown, delta: boolean) {
 function theaterResidualTool(data: unknown, protocol: Protocol, delta: boolean) {
   if (isOpenAiCompatible(protocol)) return residualTool(data, delta);
   const root = record(data);
-  if (protocol === 'gemini') return array(root.candidates).some(candidate =>
+  if (isGeminiCompatible(protocol)) return array(root.candidates).some(candidate =>
     array(record(record(candidate).content).parts).some(part => record(part).functionCall != null));
   if (delta) return record(root.content_block).type === 'tool_use' || record(root.delta).type === 'input_json_delta'
     || record(root.delta).stop_reason === 'tool_use';
@@ -332,7 +329,9 @@ export class AiClient {
         throw failure;
       }
       let parsedProvider: unknown;
-      if (snapshot && (snapshot.thinkingCapability !== 'none' || snapshot.channel.protocol === 'openai' || presetSampling) && ([400, 422].includes(status) || (status === 404 && snapshot.channel.protocol === 'openai'))
+      const vertex = snapshot?.channel.protocol === 'vertex';
+      if (snapshot && (snapshot.thinkingCapability !== 'none' || snapshot.channel.protocol === 'openai' || vertex || presetSampling)
+        && ([400, 422].includes(status) || (status === 404 && snapshot.channel.protocol === 'openai'))
         && response.headers.get('content-type')?.includes('application/json')) {
         try {
           const error: unknown = await response.json();
@@ -367,12 +366,14 @@ export class AiClient {
       const quota = parsedProvider === undefined && status === 429 && response.headers.get('content-type')?.toLowerCase().includes('json')
         ? await response.json().then((body) => { quotaBody = body; return quotaExhausted(body); }, () => false)
         : false;
+      const vertexCode = vertex ? vertexErrorCode(parsedProvider ?? { code: status }) : undefined;
       const failureDetails = {
+        ...(vertexCode === 'authorization' ? { fieldPath: 'channel.vertex.auth' } : {}),
         ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
         ...(quota ? { quota: true as const } : {}),
       };
       const failure = new AiError(
-        status === 401 || status === 403
+        vertexCode ?? (status === 401 || status === 403
           ? 'authorization'
           : status === 404
             ? 'not_found'
@@ -380,7 +381,7 @@ export class AiClient {
               ? 'rate_limit'
               : status >= 500
                 ? 'server'
-                : 'rejected',
+                : 'rejected'),
         status,
         Object.keys(failureDetails).length ? failureDetails : undefined,
       );
@@ -571,7 +572,7 @@ export class AiClient {
             throw failure;
           }
           if (!signal.aborted) observe({ ...responseDiagnostics(data, protocol), httpStatus: response.status, complete: true });
-          if (theater && responseDiagnostics(data, protocol).errorPresent) throw rejectedUpstream(record(data), 'json', secrets, response.status);
+          if (theater && responseDiagnostics(data, protocol).errorPresent) throw rejectedUpstream(protocol, record(data), 'json', secrets, response.status);
           if (theater && theaterResidualTool(data, protocol, false)) throw new AiError('invalid_output');
           if (trace && residualTool(data, false)) throw new AiError('invalid_output', undefined, { fieldPath: 'tavern.unhandled_tool' });
           usage = usageFrom(data, protocol); observedUsage = usage;
@@ -583,7 +584,7 @@ export class AiClient {
           }
           if (allowOutputLimit) {
             const d = record(data);
-            const terminal = finish(isOpenAiCompatible(protocol) ? record(array(d.choices)[0]).finish_reason : protocol === 'gemini' ? record(array(d.candidates)[0]).finishReason : d.stop_reason);
+            const terminal = finish(isOpenAiCompatible(protocol) ? record(array(d.choices)[0]).finish_reason : isGeminiCompatible(protocol) ? record(array(d.candidates)[0]).finishReason : d.stop_reason);
             missingTheaterFinish = theater && !terminal;
           }
           if (allowOutputLimit && responseDiagnostics(data, protocol).refusal) {
@@ -618,7 +619,7 @@ export class AiClient {
             onEof: () => { readerEof = true; if (terminal) terminalEvidence = 'eof'; },
             onReadError: () => { readError = true; },
           } : trace ? undefined : { onBytes: receivedBytes })) {
-            if (event.event === 'error') throw rejectedUpstream(ssePayload(event.data), 'sse', secrets, response.status, true);
+            if (event.event === 'error') throw rejectedUpstream(protocol, ssePayload(event.data), 'sse', secrets, response.status, true);
             if (event.data === '[DONE]' && isOpenAiCompatible(protocol)) {
               terminal = true;
               if (original) terminalEvidence = 'done';
@@ -631,8 +632,8 @@ export class AiClient {
               throw new AiError('invalid_json');
             }
             if (!signal.aborted) observe({ ...responseDiagnostics(data, protocol, true), httpStatus: response.status, complete: false });
-            if (data.error || data.type === 'error')
-              throw rejectedUpstream(data, 'sse', secrets, response.status);
+            if (data.error || data.type === 'error' || (protocol === 'vertex' && vertexErrorCode(data)))
+              throw rejectedUpstream(protocol, data, 'sse', secrets, response.status);
             if (theater && theaterResidualTool(data, protocol, true)) throw new AiError('invalid_output');
             if (trace && residualTool(data, true)) unhandledTool = true;
             const { raw: rawDelta, native } = responseObservationText(data, protocol, true);
@@ -666,7 +667,7 @@ export class AiClient {
               }
               const split = think!.push(string(record(choice.delta).content));
               delta = split.content; thinkReasoning = split.reasoning;
-            } else if (protocol === 'gemini') {
+            } else if (isGeminiCompatible(protocol)) {
               if (record(data.promptFeedback).blockReason) {
                 const failure = new AiError('content_filter');
                 attachFailureDiagnostic(failure, { phase: 'upstream_error', upstreamClass: 'content_filter' });
@@ -852,6 +853,8 @@ export class AiClient {
     }
   }
   async listModels(snapshot: RequestSnapshot, options: ModelListOptions = {}): Promise<string[]> {
+    // Vertex v1 has no publisher model catalog for a project's generateContent access.
+    if (snapshot.channel.protocol === 'vertex') throw new AiError('unsupported');
     const relay = relayAttempt(snapshot.channel);
     let lastEndpoint: string | undefined, lastHttpStatus: number | undefined, attempts = 0, pagesRead = 0;
     try { return await operation(options, async (signal) => {

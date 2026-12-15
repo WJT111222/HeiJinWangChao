@@ -1,6 +1,7 @@
 import { AiConfigSchema, ChannelSchema, defaultMaxOutputTokens, followTargets, modelIdSchema } from './configuration';
 import type { AiConfig, ModelRoute, ModelUse, Channel } from './configuration';
-import type { CredentialVault } from './credentials';
+import { credentialId, type CredentialVault } from './credentials';
+import { vertexConfigValid } from './vertex';
 import { AiError } from './errors';
 import { thinkingCapability } from './thinking';
 import type { ThinkingCapability } from './thinking';
@@ -30,8 +31,11 @@ export function channelSnapshot(
   const parsed = ChannelSchema.safeParse(channel);
   if (!parsed.success) throw new AiError('configuration');
   if (model && !modelIdSchema.safeParse(model).success) throw new AiError('configuration');
-  const secret = vault.get(channel.id);
-  if (!secret) throw new AiError('credentials');
+  if (channel.protocol === 'vertex' && !vertexConfigValid(parsed.data.vertex))
+    throw new AiError('configuration', undefined, { fieldPath: 'channel.vertex' });
+  const secret = vault.get(credentialId(parsed.data));
+  if (!secret) throw new AiError('credentials', undefined, channel.protocol === 'vertex' && channel.vertex?.auth === 'oauth'
+    ? { fieldPath: 'channel.vertex.token' } : undefined);
   if (parsed.data.baseUrl.includes(secret) || model.includes(secret))
     throw new AiError('configuration');
   parsed.data.parameters.maxOutputTokens ??= defaultMaxOutputTokens;

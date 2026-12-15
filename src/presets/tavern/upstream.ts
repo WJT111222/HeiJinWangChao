@@ -2,12 +2,13 @@ import isEqual from 'lodash/isEqual';
 import { LiteraryPreview, type LiteraryProgress } from '../literaryPreview';
 import { observedToolString, recoverableToolText } from '../spreset/toolObservation';
 import { checkProviderFinish, normalTextFinish, providerToolFinish, splitLeadingThink } from '../../services/ai/compat';
-import { isOpenAiCompatible, type Protocol } from '../../services/ai/configuration';
+import { isGeminiCompatible, isOpenAiCompatible, type Protocol } from '../../services/ai/configuration';
 import { AiError, safeAiError } from '../../services/ai/errors';
 import { attachFailureDiagnostic, classifyUpstreamPayload, finishToken, type FailureDiagnostic } from '../../services/ai/failureDiagnostic';
 import { array, nativeReasoning, record, usageFrom, type Usage } from '../../services/ai/protocols';
 import { anthropicBlockText, geminiPartText, responseContent, responseDiagnostics } from '../../services/ai/responseContent';
 import { FINISH_TAIL_MS, readSse } from '../../services/ai/sse';
+import { vertexErrorCode } from '../../services/ai/vertex';
 
 import { identifyBody, safeMime } from './responseFormat';
 
@@ -176,19 +177,29 @@ export class UpstreamFrames {
         this.invalid();
     }
   }
+  private checkError(payload: unknown, streaming: boolean, errorEvent: boolean) {
+    const code = this.protocol === 'vertex' ? vertexErrorCode(payload) : undefined;
+    if (!code && !errorEvent && !record(payload).error) return;
+    const failure = new AiError(code ?? 'rejected', undefined, { fieldPath: 'tavern.upstream.error' });
+    attachFailureDiagnostic(failure, classifyUpstreamPayload(payload, {
+      transport: streaming ? 'sse' : 'json', httpStatus: this.trace.status, errorEvent,
+    }, this.secrets), this.secrets);
+    throw failure;
+  }
+  rejectEvent(data: string) {
+    let payload: unknown;
+    try { payload = JSON.parse(data); } catch { payload = data; }
+    this.checkError(payload, true, true);
+  }
   project(value: unknown, streaming: boolean, allowToolTail = false) {
     const d = record(value), p = this.protocol;
     const usage = usageFrom(d, p);
     if (usage) this.trace.usage = { ...this.trace.usage, ...usage };
-    if (d.error || d.type === 'error') {
-      const failure = new AiError('rejected', undefined, { fieldPath: 'tavern.upstream.error' });
-      attachFailureDiagnostic(failure, classifyUpstreamPayload(d, { transport: streaming ? 'sse' : 'json', httpStatus: this.trace.status, errorEvent: d.type === 'error' }, this.secrets), this.secrets);
-      throw failure;
-    }
+    this.checkError(d, streaming, d.type === 'error');
     const info = responseDiagnostics(d, p, streaming);
     const choices = array(isOpenAiCompatible(p) ? d.choices : d.candidates);
     const choice = record(choices[0]);
-    const reason = isOpenAiCompatible(p) ? choice.finish_reason : p === 'gemini' ? choice.finishReason
+    const reason = isOpenAiCompatible(p) ? choice.finish_reason : isGeminiCompatible(p) ? choice.finishReason
       : streaming ? (d.type === 'message_delta' ? record(d.delta).stop_reason : undefined) : d.stop_reason;
     if (typeof reason === 'string' && reason) {
       this.trace.rawFinish = ['tool_calls', 'tool_use', 'cancelled', 'canceled', 'cancelled_no_content'].includes(reason.toLowerCase())
@@ -208,9 +219,9 @@ export class UpstreamFrames {
       throw new AiError('unsupported', undefined, { fieldPath: 'tavern.upstream.sse_message' });
     if (choices.length > 1 || (choice.index !== undefined && choice.index !== 0)) throw new AiError('unsupported');
     const msg = record(streaming ? choice.delta : choice.message);
-    const role = isOpenAiCompatible(p) ? msg.role : p === 'gemini' ? record(choice.content).role
+    const role = isOpenAiCompatible(p) ? msg.role : isGeminiCompatible(p) ? record(choice.content).role
       : streaming ? record(d.message).role : d.role;
-    if (role !== undefined && role !== (p === 'gemini' ? 'model' : 'assistant')) this.invalid();
+    if (role !== undefined && role !== (isGeminiCompatible(p) ? 'model' : 'assistant')) this.invalid();
     const text = responseContent(d, p, streaming), reasoning = nativeReasoning(d, p, streaming);
     if (this.requiredTextFields) {
       this.companionText += text;
@@ -245,7 +256,7 @@ export class UpstreamFrames {
         const name = lateToolTail && this.tools.get(index)?.name === fn.name ? undefined : fn.name;
         calls.push(this.track(index, tool.id, name, fn.arguments));
       }
-    } else if (p === 'gemini') {
+    } else if (isGeminiCompatible(p)) {
       const frameIds = new Set<string>();
       const anonymousThisFrame: string[] = [];
       for (const part of array(record(choice.content).parts)) {
@@ -394,7 +405,7 @@ export class UpstreamFrames {
         }
       }
       if (!plainFallback) {
-        if (this.hasText || tools.length || (providerToolFinish(this.protocol, finish) && this.protocol !== 'gemini')) {
+        if (this.hasText || tools.length || (providerToolFinish(this.protocol, finish) && !isGeminiCompatible(this.protocol))) {
           const tool = tools.find(item => item.name === expected) ?? tools[0];
           this.invalid(tool ? rejected.get(tool) ?? 'schema' : 'missing_tool', tool?.args);
         }
@@ -408,7 +419,7 @@ export class UpstreamFrames {
     const notes: string[] = [];
     if (this.leadingPadding === null && this.companionText) notes.push('工具包装不规范：已忽略附带的普通文字');
     if (tools.length > 1) notes.push('工具包装不规范：已忽略其他工具调用');
-    if (!tool.id && this.protocol !== 'gemini') notes.push('工具包装不规范：工具缺少 ID');
+    if (!tool.id && !isGeminiCompatible(this.protocol)) notes.push('工具包装不规范：工具缺少 ID');
     if (tool.name !== expected) notes.push('工具包装不规范：工具名称缺失或不同');
     if (!providerToolFinish(this.protocol, finish)) notes.push('工具包装不规范：工具以普通结束标记交付');
     if (notes.length) this.trace.deliveryRecovery = notes;
@@ -545,13 +556,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
           trace.boundary ??= 'eof';
         } else {
           trace.clock.frame();
-          if (next.value.event === 'error') {
-            let payload: unknown;
-            try { payload = JSON.parse(next.value.data); } catch { payload = next.value.data; }
-            const failure = new AiError('rejected', undefined, { fieldPath: 'tavern.upstream.error' });
-            attachFailureDiagnostic(failure, classifyUpstreamPayload(payload, { transport: 'sse', httpStatus: trace.status, errorEvent: true }, secrets), secrets);
-            throw failure;
-          }
+          if (next.value.event === 'error') frames.rejectEvent(next.value.data);
           if (isOpenAiCompatible(protocol) && next.value.data === '[DONE]') {
             frames.boundary = true;
             trace.boundary = 'done';

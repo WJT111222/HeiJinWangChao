@@ -1,4 +1,4 @@
-import { isOpenAiCompatible } from '../../services/ai/configuration';
+import { isGeminiCompatible, isOpenAiCompatible } from '../../services/ai/configuration';
 import { AiError } from '../../services/ai/errors';
 import { array, record, wireRequest } from '../../services/ai/protocols';
 import { deepseekToolThinking, officialDeepseekChat } from '../../services/ai/thinking';
@@ -42,7 +42,7 @@ export function originalRequestWire(snapshot: RequestSnapshot, processed: unknow
     body.tools = tools;
     if (choice !== undefined) body.tool_choice = choice;
     if (request.parallel_tool_calls !== undefined) body.parallel_tool_calls = request.parallel_tool_calls;
-  } else if (protocol === 'gemini') {
+  } else if (isGeminiCompatible(protocol)) {
     body.systemInstruction = { parts: system.map(message => ({ text: message.content })) };
     body.contents = conversation.map(message => {
       if (message.role === 'tool') return { role: 'user', parts: [{ functionResponse: {

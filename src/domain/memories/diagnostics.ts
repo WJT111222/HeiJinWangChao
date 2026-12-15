@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ProtocolSchema } from '../../services/ai/configuration';
 import { DataError } from '../common';
 import { summaryKinds } from './configuration';
 
@@ -51,7 +52,7 @@ export const memoryDiagnosticSchema = detailSchema.extend({
   step: z.enum(keys(memorySteps)),
   code: z.string().regex(/^[A-Za-z_]{1,64}$/),
   model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,199}$/).optional(),
-  protocol: z.enum(['openai', 'deepseek', 'gemini', 'anthropic']).optional(),
+  protocol: ProtocolSchema.optional(),
   httpStatus: z.number().int().min(100).max(599).optional(),
   outputLength: count.optional(),
   outputTruncated: z.literal(true).optional(),

@@ -1,4 +1,4 @@
-import { isOpenAiCompatible } from './configuration';
+import { isGeminiCompatible, isOpenAiCompatible } from './configuration';
 import type { Protocol } from './configuration';
 import { diagnosticSource, publicDiagnosticText, redactDiagnosticLinks } from './diagnosticSource';
 import { array, nativeReasoning, record, string, usageFrom } from './protocols';
@@ -20,7 +20,7 @@ export function rawResponseObservation(value: unknown, protocol: Protocol, strea
         .filter(part => record(part).type === 'text').map(part => string(record(part).text));
       return ['reasoning_content', 'reasoning', 'reasoning_text'].includes(key) && typeof content === 'string' ? [content] : [];
     });
-  } else if (protocol === 'gemini') {
+  } else if (isGeminiCompatible(protocol)) {
     parts = array(record(record(array(data.candidates)[0]).content).parts).map(part => string(record(part).text));
   } else if (!streaming) {
     parts = array(data.content).map(part => {
@@ -56,7 +56,7 @@ export function responseContent(value: unknown, protocol: Protocol, streaming = 
     return typeof content === 'string' ? content : array(content)
       .filter(part => record(part).type === 'text').map(part => string(record(part).text)).join('');
   }
-  if (protocol === 'gemini') return array(record(record(array(data.candidates)[0]).content).parts)
+  if (isGeminiCompatible(protocol)) return array(record(record(array(data.candidates)[0]).content).parts)
     .map(geminiPartText).join('');
   if (!streaming) return array(data.content).map(anthropicBlockText).join('');
   if (data.type === 'content_block_start' && record(data.content_block).type === 'text')
@@ -178,7 +178,7 @@ export function responseDiagnostics(value: unknown, protocol: Protocol, streamin
     const choice = record(array(data.choices)[0]), message = record(streaming ? choice.delta : choice.message);
     content = [message.content]; reasoning = ['reasoning_content', 'reasoning', 'reasoning_text'].map(key => message[key]);
     reason = choice.finish_reason; refusal = Boolean(message.refusal);
-  } else if (protocol === 'gemini') {
+  } else if (isGeminiCompatible(protocol)) {
     const candidate = record(array(data.candidates)[0]);
     for (const part of array(record(candidate.content).parts)) {
       const p = record(part); (p.thought === true ? reasoning : content).push(p.text);

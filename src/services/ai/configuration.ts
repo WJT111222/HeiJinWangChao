@@ -1,14 +1,17 @@
 import { z } from 'zod';
+import { VertexConfigSchema, defaultVertex, vertexBaseUrl, vertexRoot } from './vertex';
 import { IdSchema } from '../../domain/common';
 import { readDocument, writeDocument } from '../local/documents';
 import { classifyAiAddress, isDirectOnlyAiAddress } from './address';
 
 export const aiConfigKey = 'heijin.ai.v1';
-export const ProtocolSchema = z.enum(['openai', 'gemini', 'anthropic', 'deepseek']);
+export const ProtocolSchema = z.enum(['openai', 'gemini', 'vertex', 'anthropic', 'deepseek']);
 export type Protocol = z.infer<typeof ProtocolSchema>;
 /** DeepSeek 官方 Chat Completions 兼容 OpenAI 的传输与响应结构，保留独立协议标识。 */
 export const isOpenAiCompatible = (protocol: Protocol): protocol is 'openai' | 'deepseek' =>
   protocol === 'openai' || protocol === 'deepseek';
+export const isGeminiCompatible = (protocol: string | undefined): protocol is 'gemini' | 'vertex' =>
+  protocol === 'gemini' || protocol === 'vertex';
 export type AiStage = 'story' | 'entities' | 'variables' | 'world';
 export type AiTask = AiStage | 'memory';
 export type ModelUse = AiTask | 'phone';
@@ -31,6 +34,7 @@ export const ChannelSchema = z.strictObject({
   id: IdSchema,
   name: z.string().trim().min(1).max(100),
   protocol: ProtocolSchema,
+  vertex: VertexConfigSchema.optional(),
   baseUrl: endpointSchema,
   generationRoute: z.enum(['direct', 'relay']).optional(),
   defaultModel: z.union([modelIdSchema, z.literal('')]),
@@ -45,9 +49,15 @@ export const ChannelSchema = z.strictObject({
     cotMode: z.enum(['off', 'confirmation', 'prefix']),
     cotModels: z.array(modelIdSchema),
   }),
-}).transform(channel => isDirectOnlyAiAddress(classifyAiAddress(channel.baseUrl))
-  ? { ...channel, generationRoute: 'direct' as const }
-  : channel);
+}).transform(channel => {
+  if (channel.protocol === 'vertex') {
+    // Recompute even for restored/imported settings. Credentials only go to the official host.
+    return { ...channel, baseUrl: vertexBaseUrl(channel.vertex), generationRoute: 'direct' as const };
+  }
+  return isDirectOnlyAiAddress(classifyAiAddress(channel.baseUrl))
+    ? { ...channel, generationRoute: 'direct' as const }
+    : channel;
+});
 export type Channel = z.infer<typeof ChannelSchema>;
 const direct = z.strictObject({
   channelId: z.string(),
@@ -99,6 +109,7 @@ export function defaultAiConfig(): AiConfig {
 }
 export const defaultUrls: Record<Protocol, string> = {
   openai: 'https://api.openai.com/v1',
+  vertex: vertexRoot,
   gemini: 'https://generativelanguage.googleapis.com/v1beta',
   anthropic: 'https://api.anthropic.com/v1',
   deepseek: 'https://api.deepseek.com',
@@ -110,6 +121,7 @@ export function newChannel(protocol: Protocol = 'openai'): Channel {
     name: '新渠道',
     protocol,
     baseUrl: defaultUrls[protocol],
+    ...(protocol === 'vertex' ? { vertex: { ...defaultVertex }, generationRoute: 'direct' as const } : {}),
     defaultModel: '',
     parameters: { maxOutputTokens: defaultMaxOutputTokens },
     compatibility: {

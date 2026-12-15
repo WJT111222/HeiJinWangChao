@@ -23,10 +23,12 @@ export function checkFinish(reason: unknown, allowOutputLimit = false): true | u
 }
 
 /** Original provider frames, before a TavernHelper wrapper translates them to OpenAI. */
+const geminiFinish = { text: ['STOP'], tool: 'STOP', limit: 'MAX_TOKENS' };
 const providerFinish = {
   openai: { text: ['stop'], tool: 'tool_calls', limit: 'length' },
   deepseek: { text: ['stop'], tool: 'tool_calls', limit: 'length' },
-  gemini: { text: ['STOP'], tool: 'STOP', limit: 'MAX_TOKENS' },
+  gemini: geminiFinish,
+  vertex: geminiFinish,
   anthropic: { text: ['end_turn', 'stop_sequence'], tool: 'tool_use', limit: 'max_tokens' },
 } satisfies Record<Protocol, { text: string[]; tool: string; limit: string }>;
 

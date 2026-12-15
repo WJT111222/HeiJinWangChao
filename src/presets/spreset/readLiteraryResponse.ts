@@ -1,7 +1,7 @@
 import { LiteraryPreview, type LiteraryProgress } from '../literaryPreview';
 import { observedToolString } from './toolObservation';
 import { checkFinish, providerToolFinish } from '../../services/ai/compat';
-import { isOpenAiCompatible, type Protocol } from '../../services/ai/configuration';
+import { isGeminiCompatible, isOpenAiCompatible, type Protocol } from '../../services/ai/configuration';
 import { AiError } from '../../services/ai/errors';
 import { array, record, nativeReasoning } from '../../services/ai/protocols';
 import type { RequestOptions } from '../../services/ai/client';
@@ -34,7 +34,7 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
     const choice = record(array(isOpenAiCompatible(protocol) ? payload.choices : payload.candidates)[0]);
     const message = record(isOpenAiCompatible(protocol) ? (streaming ? choice.delta : choice.message) : choice.content);
     const role = protocol === 'anthropic' ? (streaming ? record(payload.message).role : payload.role) : message.role;
-    if (role !== undefined && role !== (protocol === 'gemini' ? 'model' : 'assistant')) throw new AiError('invalid_output');
+    if (role !== undefined && role !== (isGeminiCompatible(protocol) ? 'model' : 'assistant')) throw new AiError('invalid_output');
     if (trace.finish && (Object.keys(message).length || payload.type === 'content_block_start' || payload.type === 'content_block_delta'))
       throw new AiError('invalid_output');
     try { frames.project(value, streaming); }
@@ -57,7 +57,10 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
   }
   if (streaming) {
     for await (const event of readSse(body, signal, { utf8: 'tavern.upstream.utf8', tail: 'tavern.upstream.sse_tail' })) {
-      if (event.event === 'error') throw new AiError('rejected');
+      if (event.event === 'error') {
+        if (protocol === 'vertex') frames.rejectEvent(event.data);
+        throw new AiError('rejected');
+      }
       if (isOpenAiCompatible(protocol) && event.data === '[DONE]') break;
       accept(json(event.data));
       if (frames.boundary) break;

@@ -3,7 +3,7 @@ import type { AiErrorCode } from '../services/ai/errors';
 import { automaticRetryLimit, carryFailureDiagnostic, markRetryIssued, noteRetryDecision, readFailureDiagnostic } from '../services/ai/failureDiagnostic';
 import { AiConfigSchema } from '../services/ai/configuration';
 import type { AiConfig } from '../services/ai/configuration';
-import { CredentialVault } from '../services/ai/credentials';
+import { CredentialVault, credentialId } from '../services/ai/credentials';
 import { freeze } from '../services/ai/snapshot';
 import type { CompanionProfile } from '../services/local/companionProfile';
 import { browserPromptOrder } from '../prompts/order';
@@ -80,7 +80,7 @@ export function captureRunInputs(input: {
     removeItem: (key: string) => { memory.delete(key); },
   };
   const vault = new CredentialVault(store, store);
-  for (const channel of config.channels) vault.set(channel.id, input.vault.get(channel.id));
+  for (const id of config.channels.map(credentialId)) vault.set(id, input.vault.get(id));
   return {
     settings,
     config,

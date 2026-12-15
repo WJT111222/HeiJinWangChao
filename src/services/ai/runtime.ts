@@ -39,7 +39,7 @@ import { checkedInput } from '../../prompts/context';
 import type { ComposeInput } from '../../prompts/context';
 import { parseStoryEnvelope, parseVariables } from '../validation/aiOutputs';
 import type { AiConfig, AiStage } from './configuration';
-import type { CredentialVault } from './credentials';
+import { channelCredentials, type CredentialVault } from './credentials';
 import { requestSnapshot, type RequestSnapshot } from './snapshot';
 import { markVariableContextFailure, withVariableContext } from './variableContextDiagnostic';
 import { AiClient, interruptedTavernText } from './client';
@@ -178,7 +178,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     : hint ? [...composed, {role:'user' as const, content:hint}] : composed;
   const merged = (text: string) => continuation ? mergeContinuation(continuation.partial, text) : text;
   if (options.signal?.aborted) throw new AiError('cancelled');
-  const secrets = [...new Set([...diagnosticSecrets(snapshot), ...config.channels.map(channel => vault.get(channel.id)).filter(Boolean)])];
+  const secrets = [...new Set([...diagnosticSecrets(snapshot), ...channelCredentials(config, vault)])];
   const responseId = stageResponses.begin({ saveId: captured.state.saveId, turnId: captured.draft?.turnId, stage: captured.stage, storyRevision: captured.draft?.storyRevision, protocol: snapshot.channel.protocol, baseSaveRevision: captured.state.revision,
     draftRevision: captured.draft?.draftRevision, executionRevision: captured.draft?.executionRevision,
     stageRequestRevision: captured.stage === 'story' ? undefined : captured.draft?.stageRequestRevisions[captured.stage],

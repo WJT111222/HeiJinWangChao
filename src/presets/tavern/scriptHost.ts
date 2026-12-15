@@ -2,6 +2,7 @@ import jquery from 'jquery';
 import lodash from 'lodash';
 import { buttonsSchema, scriptOrder, type Script } from '../scriptOrder';
 export { scriptOrder } from '../scriptOrder';
+import { ProtocolSchema } from '../../services/ai/configuration';
 import { estimateTokens } from '../../prompts/statistics';
 import { loadNativeDeliveryScript, resolveStoryPreset, type AssistantSelection } from '../library';
 import type { LoadedPreset } from '../package';
@@ -86,7 +87,7 @@ function instanceApi(script: Script, row: ScriptInstance, preset: LoadedPreset, 
     getGenerationScriptVariables: () => structuredClone(currentTavernRequest()?.variables?.[script.id] ?? script.data), canPerformToolCalls(type: string) {
       const request = currentTavernRequest();
       return !!request && request.settings.function_calling && type === request.type && (type === 'normal' || type === 'regenerate')
-        && ['openai','deepseek','gemini','anthropic'].includes(request.protocol);
+        && ProtocolSchema.options.includes(request.protocol);
     }, generate: preview, getTokenCountAsync: async (text: string) => estimateTokens(text).estimatedTokens,
     saveSettingsDebounced: config.saveSettingsDebounced, name1: currentTavernRequest()?.chat?.author ?? currentStoryContext()?.state.protagonist.name,
     chatId: currentTavernRequest()?.chat?.id ?? currentStoryContext()?.state.saveId, isGenerating: !!currentTavernRequest(),

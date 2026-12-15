@@ -1,7 +1,15 @@
-import { readAiConfig, type AiConfig } from './configuration';
+import { readAiConfig, type AiConfig, type Channel } from './configuration';
 // 密钥独立于渠道配置、游戏状态及提示词。默认 sessionStorage；长期保留只由显式用户选择触发。
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const keyFor = (id: string) => `heijin.credential.v1:${id}`;
+// Session storage survives a provider change made by another tab. A slash cannot
+// occur in a channel ID, so Vertex tokens can never be read as ordinary API keys.
+export function credentialId(channel: Pick<Channel, 'id' | 'protocol' | 'vertex'>) {
+  return channel.protocol === 'vertex' ? `vertex/${channel.vertex?.auth ?? 'oauth'}/${channel.id}` : channel.id;
+}
+export function channelCredentials(config: AiConfig, vault: CredentialVault) {
+  return config.channels.map(channel => vault.get(credentialId(channel))).filter(Boolean);
+}
 export class CredentialVault {
   constructor(
     private session: Store,
@@ -77,13 +85,13 @@ export function browserCredentials(): string[] {
   try {
     const config = readAiConfig(window.localStorage);
     const vault = new CredentialVault(window.sessionStorage, window.localStorage);
-    const secrets = new Set(config.channels.map(channel => vault.get(channel.id)).filter(Boolean));
-    // Include independently scoped image credentials in diagnostic/feedback redaction,
+    const secrets = new Set(channelCredentials(config, vault));
+    // Include independently scoped image and Vertex credentials in diagnostic/feedback redaction,
     // even after switching away from their endpoint or disabling image generation.
     for (const storage of [window.sessionStorage, window.localStorage]) {
       for (let i = 0; i < storage.length; i++) {
         const key = storage.key(i);
-        if (key?.startsWith(keyFor('image.'))) {
+        if (key?.startsWith(keyFor('image.')) || key?.startsWith(keyFor('vertex/'))) {
           const value = storage.getItem(key);
           if (value) secrets.add(value);
         }
@@ -97,7 +105,7 @@ export function browserCredentials(): string[] {
 
 /** Compare both the original wire text and decoded model fields against configured keys. */
 export function responseCredentialCheck(config: AiConfig, vault: CredentialVault) {
-  const secrets = config.channels.map(route => vault.get(route.id)).filter(Boolean).flatMap(secret => {
+  const secrets = channelCredentials(config, vault).flatMap(secret => {
     const textForms = [secret, JSON.stringify(secret).slice(1, -1)];
     try { return [...textForms, encodeURIComponent(secret)]; }
     catch { return textForms; }

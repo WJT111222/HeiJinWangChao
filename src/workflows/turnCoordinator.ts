@@ -9,7 +9,7 @@ import type { OrderPreferences } from '../prompts/order';
 import { AiClient } from '../services/ai/client';
 import { AiConfigSchema } from '../services/ai/configuration';
 import type { AiConfig, AiStage } from '../services/ai/configuration';
-import { CredentialVault } from '../services/ai/credentials';
+import { CredentialVault, credentialId } from '../services/ai/credentials';
 import { AiError, isContinuationDeliveryUnknown } from '../services/ai/errors';
 import { freeze, requestSnapshot } from '../services/ai/snapshot';
 import type { CompanionProfile } from '../services/local/companionProfile';
@@ -128,7 +128,7 @@ export class TurnCoordinator {
         },
       };
       const vault = new CredentialVault(store, store);
-      for (const channel of config.channels) vault.set(channel.id, input.vault.get(channel.id));
+      for (const id of config.channels.map(credentialId)) vault.set(id, input.vault.get(id));
       let draft = TurnDraftSchema.parse(input.draft);
       return await withBrowserLock(input.draft.saveId, async (scope) => {
         const reread = async () => {

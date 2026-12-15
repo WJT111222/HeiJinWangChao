@@ -4,7 +4,7 @@ import type { AiMessage, Usage } from './protocols';
 import type { PresetSamplingInspection } from './compat';
 import { record, array, string } from './protocols';
 import type { RequestSnapshot } from './snapshot';
-import { isOpenAiCompatible } from './configuration';
+import { isGeminiCompatible, isOpenAiCompatible } from './configuration';
 import { freeze, secretFor } from './snapshot';
 import { browserCredentials } from './credentials';
 import { contextStatistics } from '../../prompts/statistics';
@@ -96,18 +96,18 @@ export function payloadMessages(
       content: string(record(m).content),
     }));
   const system =
-    protocol === 'gemini'
+    isGeminiCompatible(protocol)
       ? array(record(body.systemInstruction).parts)
           .map((part) => string(record(part).text))
           .join('')
       : anthropicText(body.system);
-  const conversation = protocol === 'gemini' ? array(body.contents) : array(body.messages);
+  const conversation = isGeminiCompatible(protocol) ? array(body.contents) : array(body.messages);
   return [
     ...(system ? [{ role: 'system' as const, content: system }] : []),
     ...conversation.map((m): AiMessage => ({
       role: ['assistant', 'model'].includes(string(record(m).role)) ? 'assistant' : 'user',
       content:
-        protocol === 'gemini'
+        isGeminiCompatible(protocol)
           ? array(record(m).parts)
               .map((part) => string(record(part).text))
               .join('')

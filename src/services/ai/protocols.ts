@@ -1,4 +1,5 @@
 import { isStableContextMessage } from '../../prompts/contextMessage';
+import { vertexErrorCode, vertexModelPath } from './vertex';
 import { compatibleBase } from './compatibleEndpoints';
 import type { Sampling } from '../../presets/package';
 import type { RequestSnapshot } from './snapshot';
@@ -8,7 +9,7 @@ import { attachFailureDiagnostic, classifyUpstreamPayload } from './failureDiagn
 import { deepseekVariablesThinking, thinkingParameters } from './thinking';
 import { checkFinish, knownSamplingLimit, samplingFields, skipsPresetSampling, skipsTemperature, usesCompletionTokens } from './compat';
 import type { PresetSamplingInspection } from './compat';
-import { isOpenAiCompatible } from './configuration';
+import { isGeminiCompatible, isOpenAiCompatible } from './configuration';
 export interface AiMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
@@ -36,7 +37,9 @@ export function endpoint(snapshot: RequestSnapshot, path: string) {
 export function authHeaders(snapshot: RequestSnapshot): Record<string, string> {
   const key = secretFor(snapshot);
   if (isOpenAiCompatible(snapshot.channel.protocol)) return { Authorization: `Bearer ${key}` };
-  if (snapshot.channel.protocol === 'gemini') return { 'x-goog-api-key': key };
+  if (snapshot.channel.protocol === 'vertex' && snapshot.channel.vertex?.auth === 'oauth')
+    return { Authorization: `Bearer ${key}` };
+  if (isGeminiCompatible(snapshot.channel.protocol)) return { 'x-goog-api-key': key };
   return {
     'x-api-key': key,
     'anthropic-version': '2023-06-01',
@@ -133,10 +136,12 @@ export function wireRequest(
       ...(max !== undefined ? completionTokens ? { max_completion_tokens: max } : { max_tokens: max } : {}),
       ...(structured && cap.jsonMode ? { response_format: { type: 'json_object' } } : {}),
     };
-  } else if (protocol === 'gemini') {
-    path = `models/${encodeURIComponent(snapshot.model.replace(/^models\//, ''))}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
+  } else if (isGeminiCompatible(protocol)) {
+    const modelPath = protocol === 'vertex' ? vertexModelPath(snapshot.model)
+      : `models/${encodeURIComponent(snapshot.model.replace(/^models\//, ''))}`;
+    path = `${modelPath}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
     body = {
-      systemInstruction: { parts: [{ text: system }] },
+      ...(system || protocol === 'gemini' ? { systemInstruction: { parts: [{ text: system }] } } : {}),
       contents: conversation.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
         parts: [{ text: m.content }],
@@ -191,7 +196,7 @@ export function wireRequest(
           presetSamplingInspection.push({ field, desired, sent: desired });
         }
       }
-    } else if (protocol === 'gemini') {
+    } else if (isGeminiCompatible(protocol)) {
       Object.assign(body.generationConfig as object, {
         topP: sampling.top_p, frequencyPenalty: sampling.frequency_penalty, presencePenalty: sampling.presence_penalty,
       });
@@ -228,7 +233,7 @@ export function usageFrom(
 ): Usage | undefined {
   const data = record(value);
   const usage =
-    protocol === 'gemini'
+    isGeminiCompatible(protocol)
       ? record(data.usageMetadata)
       : record(data.usage ?? record(data.message).usage);
   const result: Usage =
@@ -241,7 +246,7 @@ export function usageFrom(
           // DeepSeek 返回 prompt_cache_hit_tokens；OpenAI 及多数兼容服务返回 prompt_tokens_details.cached_tokens。
           cacheReadTokens: token(usage.prompt_cache_hit_tokens) ?? token(record(usage.prompt_tokens_details).cached_tokens),
         }
-      : protocol === 'gemini'
+      : isGeminiCompatible(protocol)
         ? {
             inputTokens: token(usage.promptTokenCount),
             outputTokens: token(usage.candidatesTokenCount),
@@ -256,14 +261,18 @@ export function usageFrom(
     ? Object.fromEntries(Object.entries(result).filter(([, v]) => v !== undefined))
     : undefined;
 }
+export function rejectedUpstream(protocol: RequestSnapshot['channel']['protocol'], payload: unknown,
+  transport: 'json' | 'sse', secrets: readonly string[], httpStatus?: number, errorEvent = false) {
+  const code = protocol === 'vertex' ? vertexErrorCode(payload) : undefined;
+  const failure = new AiError(code ?? 'rejected', undefined, code === 'authorization' ? { fieldPath: 'channel.vertex.auth' } : undefined);
+  attachFailureDiagnostic(failure, classifyUpstreamPayload(payload, { transport, httpStatus, errorEvent }, secrets), secrets);
+  return failure;
+}
 export function responseText(value: unknown, protocol: RequestSnapshot['channel']['protocol'], allowOutputLimit = false,
   diagnosticSecrets: readonly string[] = []) {
   const data = record(value);
-  if (data.error) {
-    const failure = new AiError('rejected');
-    attachFailureDiagnostic(failure, classifyUpstreamPayload(data, { transport: 'json' }, diagnosticSecrets), diagnosticSecrets);
-    throw failure;
-  }
+  if (data.error || (protocol === 'vertex' && vertexErrorCode(data)))
+    throw rejectedUpstream(protocol, data, 'json', diagnosticSecrets);
   if (isOpenAiCompatible(protocol)) {
     const choice = record(array(data.choices)[0]);
     checkFinish(choice.finish_reason, allowOutputLimit);
@@ -275,7 +284,7 @@ export function responseText(value: unknown, protocol: RequestSnapshot['channel'
           .map((part) => string(record(part).text))
           .join('');
   }
-  if (protocol === 'gemini') {
+  if (isGeminiCompatible(protocol)) {
     if (record(data.promptFeedback).blockReason) throw new AiError('content_filter');
     const candidate = record(array(data.candidates)[0]);
     checkFinish(candidate.finishReason, allowOutputLimit);
@@ -300,7 +309,7 @@ export function nativeReasoning(value: unknown, protocol: RequestSnapshot['chann
     return [message.reasoning_content, message.reasoning, message.reasoning_text]
       .find((part): part is string => typeof part === 'string' && part.length > 0) ?? '';
   }
-  if (protocol === 'gemini') return array(record(record(array(data.candidates)[0]).content).parts)
+  if (isGeminiCompatible(protocol)) return array(record(record(array(data.candidates)[0]).content).parts)
     .filter((part) => record(part).thought === true).map((part) => string(record(part).text)).join('');
   if (!streaming) return array(data.content).filter((part) => record(part).type === 'thinking')
     .map((part) => string(record(part).thinking)).join('');

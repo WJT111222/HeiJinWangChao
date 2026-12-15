@@ -2,6 +2,7 @@ import { auxiliaryModelOperations } from '../ai/blackbookDiagnostic';
 import { isEntityDependencyReason } from '../../domain/entityDependencyError';
 import { z } from 'zod';
 import { buildVersionSchema, memoryDiagnosticSchema } from '../../domain/memories/diagnostics';
+import { ProtocolSchema } from '../ai/configuration';
 import { failureDiagnosticSchema } from '../ai/failureDiagnostic';
 
 export const feedbackPath = '/api/feedback';
@@ -28,7 +29,6 @@ export const statusSchema = z.enum(Object.keys(feedbackStatuses) as (keyof typeo
 export const feedbackErrorStages = { story: '正文生成', entities: '人物与实体', variables: '主角与现场', world: '场外与网络',
   workflow: '自动工作流', commit: '正式结算', memory: '记忆总结', ...auxiliaryModelOperations } as const;
 export const feedbackStageSchema = z.enum(Object.keys(feedbackErrorStages) as (keyof typeof feedbackErrorStages)[]);
-const protocol = z.enum(['openai', 'deepseek', 'gemini', 'anthropic']);
 const code = z.string().regex(/^[a-zA-Z0-9_]{1,64}$/);
 const path = z.string().regex(/^[a-zA-Z0-9_.[\]*-]{1,160}$/);
 const index = z.number().int().min(1).max(100_000);
@@ -46,7 +46,7 @@ const error = z.strictObject({
   code,
   memory: memoryDiagnosticSchema.optional(),
   model: z.string().min(1).max(200).regex(/^[^\p{Cc}\p{Cf}]+$/u).optional(),
-  protocol: protocol.optional(),
+  protocol: ProtocolSchema.optional(),
   httpStatus: z.number().int().min(100).max(599).optional(),
   fieldPath: path.optional(),
   commandIndex: index.optional(),

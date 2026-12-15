@@ -22,7 +22,7 @@ import { requestSnapshot } from '../services/ai/snapshot';
 import { AiConfigSchema } from '../services/ai/configuration';
 import { storyInspections } from '../services/ai/storyInspection';
 import type { AiConfig } from '../services/ai/configuration';
-import type { CredentialVault } from '../services/ai/credentials';
+import { channelCredentials, type CredentialVault } from '../services/ai/credentials';
 import { AiError, isContinuationDeliveryUnknown, safeAiError } from '../services/ai/errors';
 import { redactInspection } from '../services/ai/inspection';
 import { recordedRetryable } from './stageRetry';
@@ -114,7 +114,7 @@ export class StoryStage {
         companionProfile: input.companionProfile && structuredClone(input.companionProfile),
         orderPreferences: input.orderPreferences && structuredClone(input.orderPreferences),
         frozenStoryChannel: presetSelection ? requestSnapshot(config, 'story', input.vault) : undefined,
-        secrets: config.channels.map(channel => input.vault.get(channel.id)).filter(Boolean),
+        secrets: channelCredentials(config, input.vault),
       };
     };
     // 浏览器取得 Web Lock 本身也是异步的。预设、渠道与凭证在调用入口一起选定。

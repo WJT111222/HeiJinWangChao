@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { openingTimeFailureReasons } from '../../domain/openingTime';
 import { envelopeTreatments } from '../../domain/envelopeDiagnostics';
 import { PRODUCT_VERSION } from '../../app/product';
-import { modelIdSchema } from './configuration';
+import { modelIdSchema, ProtocolSchema } from './configuration';
 import { browserCredentials } from './credentials';
 import { manualRetryOnly, AiError, programFailureCodes } from './errors';
 import type { AiErrorCode } from './errors';
@@ -92,7 +92,7 @@ export const failureDiagnosticSchema = z.strictObject({
   version: z.string().regex(/^[A-Za-z0-9 ._+-]{1,40}$/),
   build: z.union([z.string().regex(/^[0-9a-f]{40}$/), z.enum(['development', 'unavailable', 'unknown'])]).optional(),
   model: z.union([modelIdSchema, z.literal('unknown')]).optional(),
-  protocol: z.enum(['openai', 'deepseek', 'gemini', 'anthropic']).optional(),
+  protocol: ProtocolSchema.optional(),
   stream: z.boolean().optional(),
   preset: z.enum(['off', 'native', 'script']).optional(),
   relayEnabled: z.boolean().optional(),

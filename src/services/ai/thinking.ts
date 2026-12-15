@@ -1,4 +1,4 @@
-import { defaultUrls } from './configuration';
+import { defaultUrls, isGeminiCompatible } from './configuration';
 import type { ModelUse, Channel } from './configuration';
 
 export function officialDeepseekChat(url: string) {
@@ -64,8 +64,8 @@ export function rememberThinkingCapability(route: Route, model: string, raw: unk
 }
 export function clearThinkingCapabilities() { advertised.clear(); }
 function documentedThinking(protocol: Channel['protocol'], model: string): ThinkingCapability | undefined {
-  const id = model.replace(/^models\//, '');
-  if (protocol === 'gemini') {
+  const id = protocol === 'vertex' ? model.replace(/^(?:publishers\/google\/)?models\//, '') : model.replace(/^models\//, '');
+  if (isGeminiCompatible(protocol)) {
     if (id === 'gemini-2.5-flash-lite') return 'gemini-dynamic';
     if (/^gemini-2\.5-(?:pro|flash)$/.test(id)) return 'gemini-summary';
     if (/^gemini-3-(?:pro|flash)(?:-preview)?$/.test(id)

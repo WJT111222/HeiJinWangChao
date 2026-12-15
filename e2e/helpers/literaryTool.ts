@@ -1,4 +1,4 @@
-type Protocol = 'openai' | 'deepseek' | 'anthropic' | 'gemini';
+import type { Protocol } from '../../src/services/ai/configuration';
 
 export function toolReply(protocol: Protocol, stream: boolean, args: Record<string, string>, name: string, padding: readonly string[] = []) {
   const fn = { name, arguments: JSON.stringify(args) };
@@ -16,7 +16,7 @@ export function toolReply(protocol: Protocol, stream: boolean, args: Record<stri
       { type: 'content_block_start', index, content_block: { ...tool, input: {} } },
       ...[fn.arguments.slice(0, 8), fn.arguments.slice(8)].map(partial_json => ({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json } })),
       { type: 'content_block_stop', index }, { type: 'message_delta', delta: { stop_reason: 'tool_use' } }, { type: 'message_stop' }];
-  } else if (protocol === 'gemini') {
+  } else if (protocol === 'gemini' || protocol === 'vertex') {
     json = { candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: fn.name, args } }] }, finishReason: 'STOP' }] };
     events = [...padding.map(text => ({ candidates: [{ content: { role: 'model', parts: [{ text }] } }] })), json];
   } else {
