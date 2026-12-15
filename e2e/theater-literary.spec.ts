@@ -56,6 +56,7 @@ function reply(protocol: Protocol, stream: boolean, preset: Preset | 'native' | 
 // Exercise the real isolated preset hosts and local HTTP transport, with no main-game generation.
 async function theater(page: Page, protocol: Protocol, preset: Preset) {
   const requests: { raw: string; path: string }[] = [];
+  let hold = false;
   let response = reply(protocol, false, preset, novel);
   const server = createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -65,7 +66,11 @@ async function theater(page: Page, protocol: Protocol, preset: Preset) {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
     requests.push({ raw: Buffer.concat(chunks).toString('utf8'), path: req.url ?? '' });
-    if (response.body !== undefined) res.writeHead(200, { 'Content-Type': 'text/event-stream' }).end(response.body);
+    if (response.body !== undefined) {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (hold) res.write(response.body);
+      else res.end(response.body);
+    }
     else res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(response.json));
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -110,14 +115,16 @@ async function theater(page: Page, protocol: Protocol, preset: Preset) {
       const owner = await repo.theaters.getOwner(id);
       let opened: import('../src/services/storage/theaters').OpenTheater;
       return {
-        async create(stream: boolean) {
+        async create(stream: boolean, timeout?: number) {
           const packages = preset === corridor.id ? { [preset]: {
             version: corridor.version, entries: {}, scripts: {},
             scriptVariables: { [Object.keys(corridor.scriptEditions)[0]]: { toolTransport: true } },
           } } : {};
           savePresetSettings({ enabled: stream, selected: stream ? preset : null, packages });
+          const settings = defaultSettings();
+          if (timeout) settings.runtime.timeoutSeconds = timeout;
           const project = await prepareTheater({ title: '', theme, target: 8000, perspective: 'third', stream,
-            preset: stream ? 'follow' : preset }, defaultSettings(), config, vault);
+            preset: stream ? 'follow' : preset }, settings, config, vault);
           opened = await repo.theaters.create(id, project, owner);
           inactive(); // Both the choice and overrides must come from the work after creation.
           return opened.record.config.preset?.id;
@@ -126,13 +133,19 @@ async function theater(page: Page, protocol: Protocol, preset: Preset) {
           opened = await repo.theaters.changePreset(opened, captureTheaterPreset(choice));
           return opened.record.body;
         },
-        async write({ action, continuation }: { action: TheaterAction; continuation?: string }) {
+        async write({ action, continuation, stop }: { action: TheaterAction; continuation?: string; stop?: boolean }) {
           const previous = current();
+          const controller = new AbortController();
+          let preview = '';
           const result = await runTheater(repo.theaters, opened, action, {
-            config, vault, continuation, signal: new AbortController().signal, lifetime: new AbortController().signal,
+            config, vault, continuation, signal: controller.signal, lifetime: new AbortController().signal,
+            onText(text: string) {
+              preview = text;
+              if (stop && text.trim()) controller.abort();
+            },
           });
           opened = await repo.theaters.open(id, opened.record.id);
-          return { kind: result.kind, message: result.message, body: opened.record.body, theme: opened.record.theme,
+          return { kind: result.kind, message: result.message, preview, partial: result.body, status: result.status, body: opened.record.body, theme: opened.record.theme,
             preset: opened.record.config.preset?.id ?? 'native', unchanged: previous === current()
               && beforeFetch === window.fetch && !document.querySelector('iframe[title="小剧场独立文学预设"]')
               && before === JSON.stringify(await repo.loadGame(id)) };
@@ -142,8 +155,18 @@ async function theater(page: Page, protocol: Protocol, preset: Preset) {
     }, { url, protocol, theme, preset, corridor, foundation, additional });
     return {
       requests,
-      create: (stream: boolean) => session.evaluate((s, value) => s.create(value), stream),
+      create: (stream: boolean, timeout?: number) => session.evaluate((s, v) => s.create(v.stream, v.timeout), { stream, timeout }),
       switchTo: (choice: string) => session.evaluate((s, value) => s.switchTo(value), choice),
+      async interrupt(body: string, end: 'stop' | 'timeout' | 'eof' | 'limit', action: TheaterAction = 'initial') {
+        hold = end === 'stop' || end === 'timeout';
+        response = { body };
+        const index = requests.length;
+        const result = await session.evaluate((s, value) => s.write(value), { action, stop: end === 'stop' });
+        hold = false;
+        expect(requests, result.message).toHaveLength(index + 1);
+        expect(result.unchanged).toBe(true);
+        return result;
+      },
       async write(action: TheaterAction, stream: boolean, mode: Preset | 'native' | 'context', text = novel, continuation?: string) {
         response = reply(protocol, stream, mode, text);
         const index = requests.length;
@@ -218,5 +241,76 @@ test('小剧场 · 续写、切换预设、Roll 只生成正文，context 工具
     expect(reset.raw).not.toContain('中间有信');
     expect(reset.body).toBe(novel);
     expect(api.requests).toHaveLength(4);
+  } finally { await api.close(); }
+});
+
+function unfinished(protocol: Protocol, text: string, limit = false) {
+  const frames = protocol === 'anthropic' ? [
+    { type: 'message_start', message: { role: 'assistant', content: [] } },
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
+    ...limit ? [{ type: 'content_block_stop', index: 0 },
+      { type: 'message_delta', delta: { stop_reason: 'max_tokens' } }, { type: 'message_stop' }] : [],
+  ] : protocol === 'gemini' ? [{ candidates: [{ content: { role: 'model', parts: [{ thought: true, text: '原生思考' }, { text }] },
+    finishReason: limit ? 'MAX_TOKENS' : undefined }] }]
+    : [{ choices: [{ delta: { content: text, reasoning_content: '原生思考' }, finish_reason: limit ? 'length' : null }] }];
+  return frames.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join('');
+}
+
+for (const [preset, protocol] of [
+  ['peinture-1118', 'openai'], ['peinture-1124', 'anthropic'], ['peinture-1203', 'gemini'],
+  ['creation-corridor-086', 'deepseek'], ['meowssiah', 'deepseek'], ['meowssiah-219', 'openai'],
+] as const) {
+  test('小剧场 · 文学中断 · ' + preset + ' · ' + protocol + ' 区分普通文字与未验工具', async ({ page }) => {
+    const api = await theater(page, protocol, preset);
+    try {
+      await api.create(true);
+      const tool = reply(protocol, true, preset, novel).body!;
+      // Keep the tool payload (including parseable arguments), but no finish or terminal event.
+      const pending = tool.split('data: {"type":"message_delta"')[0].split('data: [DONE]')[0]
+        .replace(',"finish_reason":"tool_calls"', '').replace(',"finishReason":"STOP"', '');
+      const interrupted = await api.interrupt(pending, 'stop');
+      expect(interrupted.preview).toContain(novel);
+      expect(interrupted).toMatchObject({ kind: 'failed', body: '', partial: undefined });
+      const raw = '<thinking>只用于构思</thinking><正文>' + novel + '</正文><变量规划>不保存';
+      for (const end of ['eof', 'limit'] as const) {
+        await api.create(true);
+        const result = await api.interrupt(unfinished(protocol, raw, end === 'limit'), end);
+        // 2.1.9 requires both think_nya and game_content. A bare text frame is not its delivery.
+        expect.soft(result, end + ' ' + result.message).toMatchObject(preset === 'meowssiah-219'
+          ? { kind: 'failed', body: '', partial: undefined }
+          : { kind: 'incomplete', status: 'partial', partial: novel, body: '' });
+      }
+    } finally { await api.close(); }
+  });
+}
+
+test('小剧场 · 文学中断 · 续写超时保留还原后的小说，原篇不变', async ({ page }) => {
+  const api = await theater(page, 'openai', 'huluhulu-120');
+  try {
+    await api.create(true, 3);
+    const prior = '客人敲了三声。';
+    await api.write('initial', true, 'huluhulu-120', prior);
+    const result = await api.interrupt(unfinished('openai', '夜\u2800雨初歇，山门开了。'), 'timeout', 'continue');
+    expect(result.message).toContain('超时');
+    expect(result).toMatchObject({ kind: 'incomplete', status: 'partial', partial: prior + '\n\n' + novel, body: prior });
+  } finally { await api.close(); }
+});
+
+test('小剧场 · 文学中断 · 不保留思考、凭证、命令及混合工具帧', async ({ page }) => {
+  const api = await theater(page, 'openai', 'peinture-1118');
+  try {
+    const pending = toolReply('openai', true, { content: novel }, 'actual_content', [novel]).body!
+      .replace(',"finish_reason":"tool_calls"', '').split('data: [DONE]')[0];
+    const cutTool = 'data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'cut',
+      function: { name: 'actual_content', arguments: '{"content":"未交付正文' } }] } }] }) + '\n\n';
+    for (const data of [pending, cutTool, ...['<think>还在构思', '<命令>set x = 1', novel + 'synthetic-theater-session',
+      novel + 'synthetic-theater-', '{"content":"工具参数'].map(value => unfinished('openai', value))]) {
+      await api.create(true);
+      expect(await api.interrupt(data, 'eof')).toMatchObject({ kind: 'failed', body: '', partial: undefined });
+    }
+    await api.create(true);
+    const result = await api.interrupt(unfinished('openai', novel + '<命令>set x = 1'), 'stop');
+    expect(result).toMatchObject({ kind: 'incomplete', status: 'stopped', partial: novel, body: '' });
   } finally { await api.close(); }
 });

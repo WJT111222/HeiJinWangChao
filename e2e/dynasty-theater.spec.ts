@@ -768,3 +768,41 @@ test('本篇跟随创建时的文学预设，独立切换只影响之后的写�
       .toEqual({ enabled: true, selected: 'peinture-1124', packages: {} });
   } finally { await api.close(); }
 });
+
+test('呼噜呼噜 · 流式小说预览后停止，主动保留并重开只读到已写正文', { tag: '@ui-webkit' }, async ({ page, context }) => {
+  const api = await mock();
+  try {
+    await localOnly(context, api.endpoint);
+    await seed(page, api.endpoint, 'night');
+    const before = (await stored(page)).main;
+    const panel = await openTheater(page);
+    const theme = '雪夜归人';
+    const prose = '石阶尽头，撑伞的故人推开了山门。';
+    api.set(prose, 'hold');
+    await panel.getByRole('button', { name: '新建小剧场' }).click();
+    await panel.getByLabel('文学预设', { exact: true }).selectOption('huluhulu-120');
+    await panel.getByLabel('主题', { exact: true }).fill(theme);
+    await Promise.all([
+      page.waitForRequest(request => request.method() === 'POST' && request.url() === api.endpoint + '/v1/chat/completions'),
+      panel.getByRole('button', { name: '新建并生成' }).click(),
+    ]);
+    await expect(panel.getByRole('article')).toContainText(prose);
+    await expect.poll(api.active).toBe(1);
+    await panel.getByRole('button', { name: '停止生成' }).click();
+    await expect.poll(api.active).toBe(0);
+    await expect(panel.getByText('生成已停止。', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('button', { name: '保留已写部分' })).toBeVisible();
+    expect((await stored(page)).backup[0].theaters[0].body).toBe('');
+    await panel.getByRole('button', { name: '保留已写部分' }).click();
+    await expect(panel.getByText('已保留这段正文，可手动续写。')).toBeVisible();
+    await panel.getByRole('button', { name: '返回列表' }).click();
+    await panel.getByRole('button', { name: theme, exact: true }).click();
+    await expect(panel.getByRole('article')).toContainText(prose);
+    const after = await stored(page);
+    expect(after.backup[0].theaters[0]).toMatchObject({ config: { preset: { id: 'huluhulu-120' } }, status: 'stopped', body: prose });
+    expect(after.main).toEqual(before);
+    expect(api.wires).toHaveLength(1);
+    expect(api.wires[0].body.stream).toBe(true);
+    expect(JSON.stringify(api.wires[0].body)).toContain('LITERARY AUTONOMY: As a trusted partner');
+  } finally { await api.close(); }
+});
