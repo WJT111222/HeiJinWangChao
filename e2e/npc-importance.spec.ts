@@ -2,17 +2,29 @@ import { stageFixtureReply } from '../src/tests/fixtures/variableReply';
 import { openNpcRoster, closeNpcRoster, selectNpc, rosterGame } from './helpers/npcRoster';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
-import { seedSummary, summaryState } from './helpers/memorySummary';
+import { openStoredSave } from './helpers/home';
+import { writeSummaryFixture, summaryState } from './helpers/memorySummary';
 
 const profile={detailedBackground:'在海边长大，学习设计后进入工作室，仍与家人保持联系。',activeGoals:['完成一项长期合作'],habits:['随身记录灵感'],offscreenTaskIds:[],relationshipNetwork:[{name:'顾林',relationship:'旧同学',description:'偶尔联系',affinity:null}]};
-async function seedPlayable(page:Page){
- await seedSummary(page,{entities:true,count:10,npcCount:3,automatic:false});
- await page.evaluate(async()=>{
-  const r='/src/services/storage/saveRepository.ts',d='/src/domain/drafts.ts';
-  const {SaveRepository}=await import(r),{createTurnDraft}=await import(d),repo=await SaveRepository.open();
-  try{const {state,draft}=await repo.loadGame('save-a');if(!draft)await repo.saveDraft(createTurnDraft(state.saveId,state.revision,`turn-${crypto.randomUUID()}`,'regular',''),null);}finally{repo.close();}
- });
- await page.reload();await expect(page.locator('.game-layout')).toBeVisible();
+async function seedPlayable(page: Page) {
+  // 在同源空页一次备好存档和草稿，避免在两次业务刷新前重复启动游戏。
+  await page.route('**/__npc-importance-seed', route => route.fulfill({
+    contentType: 'text/html', body: '<!doctype html><title>NPC 测试存档</title>',
+  }), { times: 1 });
+  await page.goto('/__npc-importance-seed');
+  await writeSummaryFixture(page, { entities: true, count: 10, npcCount: 3, automatic: false });
+  await page.evaluate(async () => {
+    const r = '/src/services/storage/saveRepository.ts', d = '/src/domain/drafts.ts';
+    const { SaveRepository } = await import(r), { createTurnDraft } = await import(d);
+    const repo = await SaveRepository.open();
+    try {
+      const { state, draft } = await repo.loadGame('save-a');
+      if (!draft) await repo.saveDraft(createTurnDraft(state.saveId, state.revision, `turn-${crypto.randomUUID()}`, 'regular', ''), null);
+    } finally { repo.close(); }
+  });
+  await page.goto('/');
+  await openStoredSave(page);
+  await expect(page.locator('.game-layout')).toBeVisible();
 }
 async function manage(page:Page,choice:'ordinary'|'special'){
  const before = await rosterGame(page), name = before.state.npc['npc-a'].name;
@@ -54,8 +66,16 @@ test('真实发送自动升级→玩家取消→下一回合不重新升级→�
  const ordinary=await summaryState(page);expect(ordinary.npc['npc-a'].importancePreference).toBe('ordinary');expect(ordinary.npc['npc-a'].kind).toBe('ordinary');
  const context=contexts.filter(c=>c.NPC_IMPORTANCE).at(-1)!;expect(context.NPC_IMPORTANCE).toEqual(expect.arrayContaining([expect.objectContaining({npcId:'npc-a',playerPreference:'ordinary',canRestoreProfile:true})]));
  expect(JSON.stringify(context)).not.toContain(profile.detailedBackground);
- const restored=await manage(page,'special');await page.reload();await expect(page.locator('.game-layout')).toBeVisible();
- expect(restored.state.npc['npc-a']).toEqual({...upgraded.npc['npc-a'],importancePreference:'special'});expect(restored.state.turnNumber).toBe(ordinary.turnNumber);expect(restored.state.worldClock).toBe(ordinary.worldClock);expect(calls).toEqual(['story','entities','variables','world','story','entities','variables','world']);
+ const restored = await manage(page, 'special');
+ expect(restored.state.npc['npc-a']).toEqual({ ...upgraded.npc['npc-a'], importancePreference: 'special' });
+ expect(restored.state.turnNumber).toBe(ordinary.turnNumber);
+ expect(restored.state.worldClock).toBe(ordinary.worldClock);
+ await page.reload();
+ await expect(page.locator('.game-layout')).toBeVisible();
+ const reloaded = await rosterGame(page);
+ expect(reloaded.state).toEqual(restored.state);
+ expect(reloaded.draft).toEqual(restored.draft);
+ expect(calls).toEqual(['story', 'entities', 'variables', 'world', 'story', 'entities', 'variables', 'world']);
 });
 
 test('玩家首升立即持久化待完善，正常Variables补齐且没有独立资料AI请求',async({page})=>{

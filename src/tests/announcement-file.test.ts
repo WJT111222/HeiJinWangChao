@@ -4,6 +4,7 @@ import release122 from '../../announcements/history/1.2.2.json?raw';
 import release123 from '../../announcements/history/1.2.3.json?raw';
 import release130 from '../../announcements/history/1.3.0.json?raw';
 import release140 from '../../announcements/history/1.4.0.json?raw';
+import release141 from '../../announcements/history/1.4.1.json?raw';
 import { version } from '../../package.json';
 import { PRODUCT_VERSION } from '../app/product';
 import { announcement as builtin } from '../ui/notices/announcement';
@@ -23,6 +24,12 @@ describe('announcements/current.json', () => {
     expect(announcement?.updates[0]).toMatch(/^【更新须知】/u);
     expect(announcement?.updates.slice(1, -1).every(update => /^· (新增|优化)：/u.test(update))).toBe(true);
     expect(announcement?.updates.at(-1)).toMatch(/^【API 消耗说明】/u);
+  });
+  it('archives the dated V1.4.1 announcement separately', () => {
+    const previous = parseAnnouncement(release141);
+    expect(previous?.version).toBe('1.4.1');
+    expect(previous?.title).toMatch(/^【更新公告】\d{4}-\d{2}-\d{2} · 《黑金王朝》V1\.4\.1 正式更新$/u);
+    expect(previous).not.toEqual(builtin);
   });
   it('archives the dated V1.4.0 announcement separately', () => {
     const previous = parseAnnouncement(release140);
