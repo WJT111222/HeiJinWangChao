@@ -1,17 +1,20 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { oracleRequestCache } from '../presets/meowssiah219/cache';
+import { LiterarySession } from '../presets/spreset/literarySession';
 import { originalRequestWire } from '../presets/meowssiah219/wire';
 import { readLiteraryResponse } from '../presets/spreset/readLiteraryResponse';
 import { newTrace, normalizeUpstream } from '../presets/tavern/upstream';
 import { tavernWire } from '../presets/tavern/wire';
 import { newChannel } from '../services/ai/configuration';
 import { credentialId, CredentialVault } from '../services/ai/credentials';
+import { RequestInspectionStore } from '../services/ai/inspection';
 import { channelSnapshot } from '../services/ai/snapshot';
 import { feedbackSchema } from '../services/feedback/contract';
 
-function snapshot() {
+function snapshot(model = 'gemini-2.5-flash') {
   const channel = newChannel('vertex');
   channel.vertex!.projectId = 'test-project';
-  channel.defaultModel = 'gemini-2.5-flash';
+  channel.defaultModel = model;
   const values = new Map<string, string>();
   const store = { getItem: (id: string) => values.get(id) ?? null,
     setItem: (id: string, value: string) => values.set(id, value), removeItem: (id: string) => values.delete(id) };
@@ -65,16 +68,18 @@ it.each([false, true])('Vertex AI 在两条文学预设路径接收没有 ID 的
 
 it.each([
   { data: '{"error":{"code":403,"status":"PERMISSION_DENIED"}}', code: 'authorization' },
+  { data: 'event: error\ndata: {"code":401,"status":"UNAUTHENTICATED"}\n\n', code: 'authorization' },
   { data: 'event: error\ndata: {"code":429,"status":"RESOURCE_EXHAUSTED"}\n\n', code: 'rate_limit' },
   { data: 'data: {"error":{"code":404,"status":"NOT_FOUND"}}\n\n', code: 'not_found' },
 ])('Vertex AI 文学预设识别 HTTP 200 中的 $code 错误', async ({ data, code }) => {
-  await expect(readLiteraryResponse(new Response(data), 'vertex', signal, name, 'content')).rejects.toMatchObject({ code });
+  const expected = code === 'authorization' ? { code, message: expect.stringContaining('保存 AI 配置') } : { code };
+  await expect(readLiteraryResponse(new Response(data), 'vertex', signal, name, 'content')).rejects.toMatchObject(expected);
   const trace = newTrace();
   const request = normalizeUpstream(new Response(data), 'vertex', true, signal, trace, name);
-  if (data.startsWith('{')) await expect(request).rejects.toMatchObject({ code });
+  if (data.startsWith('{')) await expect(request).rejects.toMatchObject(expected);
   else {
     await (await request).text();
-    expect(trace.error?.code).toBe(code);
+    expect(trace.error).toMatchObject(expected);
   }
 });
 
@@ -84,4 +89,56 @@ it('记忆总结错误及玩家反馈保留独立 Vertex 协议标识', () => {
     errors: [{ ref: 1, time, stage: 'memory', code: 'rate_limit', protocol: 'vertex',
       memory: { task: 'short', step: 'request', code: 'rate_limit', reason: 'request_failed', protocol: 'vertex', requestedAt: time } }] });
   expect(result).toMatchObject({ errors: [{ protocol: 'vertex', memory: { protocol: 'vertex' } }] });
+});
+
+it.each([false, true])('Vertex 只在 context 续调的对应工具上回传签名，stream=%s', async stream => {
+  const route = snapshot('gemini-3-flash-preview');
+  const scope = { saveId: crypto.randomUUID(), revision: 1, historyIds: [] };
+  const observed: unknown[] = [];
+  // Emulate only the isolated preset, keeping the real session and its private message port.
+  const frame = Object.assign(new EventTarget(), { sandbox: new Set(), remove() {},
+    contentWindow: { postMessage(_bind: unknown, _origin: string, [port]: MessagePort[]) {
+      port.onmessage = ({ data }) => {
+        const { session, sequence, input, operation } = data;
+        observed.push(input);
+        const result = operation === 'prepare'
+          ? { request: { messages: [messages[1]], tools, stream }, cache: { prepared: true } }
+          : { output: args.content, receipt: { id: input.call.id, bytes: new TextEncoder().encode(args.content).length } };
+        port.postMessage({ session, sequence, result });
+      };
+    } },
+  });
+  vi.stubGlobal('document', { createElement: () => frame, body: { append: () => frame.dispatchEvent(new Event('load')) } });
+  vi.stubGlobal('window', new EventTarget());
+  const session = new LiterarySession(signal, { title: 'test', path: '/test', tool: name, field: 'content',
+    useOriginalRequest: true, originalRequestScope: scope });
+  const context = { name: 'context', id: 'c1', args: { query: 'sync' } };
+  const signature = 'VkVSVEVYX1NJRw==';
+  const reply = (functionCall: unknown, thoughtSignature: string) => {
+    const packet = { candidates: [{ content: { role: 'model', parts: [{ functionCall, thoughtSignature }] }, finishReason: 'STOP' }] };
+    return stream ? new Response('data: ' + JSON.stringify(packet) + '\n\n') : Response.json(packet);
+  };
+  try {
+    const initial = await session.wire(route, [{ role: 'user', content: '开门' }], stream);
+    expect(JSON.parse(initial.init.body)).not.toHaveProperty('systemInstruction');
+    const result = await session.read(reply(context, signature), route, { onRawResponse: data => observed.push(data) });
+    if (!('continuation' in result) || !result.continuation) throw new Error('缺少 context 续调');
+    const next = session.continueContext(result.continuation);
+    expect(JSON.parse(next.init.body).contents.slice(-2)).toEqual([
+      { role: 'model', parts: [{ functionCall: context, thoughtSignature: signature }] },
+      { role: 'user', parts: [{ functionResponse: { name: 'context', id: 'c1', response: { content: '' } } }] },
+    ]);
+    const inspections = new RequestInspectionStore();
+    inspections.start(route, next.init.body);
+    const final = await session.read(reply({ name, args, id: 'c2' }, 'ZmluYWw='), route, {});
+    expect(final.text).toBe(args.content);
+    const cache = oracleRequestCache.read({ ...scope, revision: 2, historyIds: ['turn'] });
+    expect(cache).toEqual({ prepared: true });
+    const visible = JSON.stringify([observed, result, final, inspections.getSnapshot(), cache]);
+    expect(visible).not.toContain(signature);
+    expect(visible).not.toContain('ZmluYWw=');
+  } finally {
+    session.dispose();
+    vi.unstubAllGlobals();
+  }
 });

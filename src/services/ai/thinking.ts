@@ -1,4 +1,5 @@
 import { defaultUrls, isGeminiCompatible } from './configuration';
+import { vertexModelPath } from './vertex';
 import type { ModelUse, Channel } from './configuration';
 
 export function officialDeepseekChat(url: string) {
@@ -33,7 +34,7 @@ export function deepseekToolThinking(model: string, messages: readonly Record<st
 // https://ai.google.dev/gemini-api/docs/generate-content/thinking
 // https://platform.claude.com/docs/en/build-with-claude/thinking
 export type ThinkingCapability = 'gemini-summary' | 'gemini-dynamic' | 'anthropic-adaptive' | 'anthropic-enabled' | 'none';
-type Route = Pick<Channel, 'id' | 'protocol' | 'baseUrl'>;
+type Route = Pick<Channel, 'id' | 'protocol' | 'baseUrl' | 'vertex'>;
 const advertised = new Map<string, ThinkingCapability>();
 const keyFor = (route: Route, model: string) => JSON.stringify([route.id, route.protocol, route.baseUrl, model.replace(/^models\//, '')]);
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -81,7 +82,8 @@ function documentedThinking(protocol: Channel['protocol'], model: string): Think
   return undefined;
 }
 export function thinkingCapability(route: Route, model: string) {
-  return advertised.get(keyFor(route, model)) ?? documentedThinking(route.protocol, model) ?? 'none';
+  const resource = route.protocol === 'vertex' ? vertexModelPath(model, route.vertex) : model;
+  return advertised.get(keyFor(route, model)) ?? documentedThinking(route.protocol, resource) ?? 'none';
 }
 export function thinkingParameters(capability: ThinkingCapability, maxOutputTokens: number | undefined) {
   if (capability === 'gemini-summary') return { gemini: { includeThoughts: true } };

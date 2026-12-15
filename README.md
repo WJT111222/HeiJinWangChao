@@ -61,7 +61,13 @@
 - **标准（OAuth）** 需要在 Google Cloud 项目中[启用 Vertex AI API](https://console.cloud.google.com/flows/enableapi?apiid=aiplatform.googleapis.com) 并获得模型调用权限。填写项目 ID、模型所在区域（如 `us-central1` 或支持该模型的 `global`），再粘贴短期访问令牌。已登录 Google Cloud CLI 的用户可在自己的终端运行 [`gcloud auth print-access-token`](https://cloud.google.com/sdk/gcloud/reference/auth/print-access-token)。只粘贴输出的令牌，过期后需重新填写。令牌仅保存在当前标签页。请勿输入服务账号私钥或刷新令牌。
 - **Express（API 密钥）** 使用 Vertex AI Express 模式签发的密钥，无需填写项目和区域。默认只在当前标签页保留，勾选「记住密钥」后会持久保存在本机浏览器。
 
-填写当前账户有权调用的模型 ID，也可以填写 `publishers/google/models/模型ID` 或支持原生生成接口的 `endpoints/端点ID`。「模型分配」可为单独的任务指定其他模型。点击「测试回复」会实际调用一次模型，可能产生费用。请求由浏览器直连 Google 官方服务，不经过本站中转。
+填写当前账户有权调用的模型 ID，也可以填写 `publishers/google/models/模型ID`。标准模式还支持可调用原生生成接口的 `endpoints/端点ID`，以及带有 `projects/项目ID/locations/区域/` 前缀的完整资源名，项目和区域需与渠道一致。请求由浏览器直连 Google 官方服务，不经过本站中转。
+
+**自测真实接口**　测试回复、生成回合和记忆总结都可能产生费用。一个回合可能发起多次请求。建议先记下原有模型分配，在测试存档中按需验证。
+
+1. 在「默认模型 ID」填写可用的模型，点一次「测试回复」。看到「测试回复成功」即完成非流式验证。若两种凭据都有，可分别添加渠道测试。
+2. 在「模型分配」把正文设为该渠道，点「保存 AI 配置」。在「生成阶段」开启正文流式传输并保存。发送一条简短行动，确认正文逐步显示且回合结算。需要验证独立渠道时，可将变量或记忆分配给另一渠道，在有足够记录时手动总结。
+3. 若提示 OAuth 授权失败，回到「渠道与密钥」，重新获取并替换访问令牌，点「保存 AI 配置」后手动重试。若仍失败，核对项目权限、区域和模型。验证结束后可恢复原分配。不要分享令牌、密钥或带请求头的抓包文件。
 
 ## 游玩指南
 

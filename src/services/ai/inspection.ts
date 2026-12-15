@@ -167,6 +167,10 @@ export class RequestInspectionStore {
       const row = record(message);
       if (row.role === 'assistant') delete row.reasoning_content;
     }
+    if (snapshot.channel.protocol === 'vertex') {
+      for (const message of array(original.contents))
+        for (const part of array(record(message).parts)) delete record(part).thoughtSignature;
+    }
     const messages = payloadMessages(original, snapshot.channel.protocol);
     // Measure the actual sent messages before redaction; retain no raw credentials.
     const statistics = contextStatistics(messages);

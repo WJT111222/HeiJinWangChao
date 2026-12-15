@@ -1,4 +1,5 @@
 import { isGeminiCompatible, isOpenAiCompatible } from './configuration';
+import { vertexFinishFailure } from './vertex';
 import type { Protocol } from './configuration';
 import { diagnosticSource, publicDiagnosticText, redactDiagnosticLinks } from './diagnosticSource';
 import { array, nativeReasoning, record, string, usageFrom } from './protocols';
@@ -196,6 +197,7 @@ export function responseDiagnostics(value: unknown, protocol: Protocol, streamin
     reason = streaming ? record(data.delta).stop_reason : data.stop_reason;
   }
   const finish = typeof reason === 'string' ? reason.toLowerCase() : undefined;
+  const vertexFailure = protocol === 'vertex' && vertexFinishFailure(reason);
   const error = record(data.error);
   // Only named codes are interpreted. Arbitrary provider prose is never shown.
   const codes = [finish, error.code, error.type].filter((v): v is string => typeof v === 'string');
@@ -203,8 +205,8 @@ export function responseDiagnostics(value: unknown, protocol: Protocol, streamin
     transport: streaming ? 'sse' : 'json',
     contentTypes: [...new Set((content.length ? content : [undefined]).map(valueType))],
     reasoningTypes: [...new Set((reasoning.length ? reasoning : [undefined]).map(valueType))],
-    ...(reason == null || reason === '' ? {} : { finishReasons: [finish && finishes.has(finish) ? String(reason) : 'unrecognized'] }),
-    refusal: refusal || codes.includes('refusal'), filtered: filtered || codes.some(code => filters.has(code)),
+    ...(reason == null || reason === '' ? {} : { finishReasons: [(vertexFailure || finish && finishes.has(finish)) ? String(reason) : 'unrecognized'] }),
+    refusal: refusal || codes.includes('refusal'), filtered: filtered || vertexFailure === 'content_filter' || codes.some(code => filters.has(code)),
     errorPresent: Boolean(data.error || data.type === 'error'),
     structure: Object.fromEntries(['choices', 'candidates', 'content', 'error'].filter(key => Object.hasOwn(data, key)).map(key => [key, valueType(data[key])])),
   };

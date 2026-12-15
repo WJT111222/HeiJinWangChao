@@ -227,7 +227,7 @@ async function observeMemorySse(response: Response, protocol: RequestSnapshot['c
         if (native) options.onNativeReasoningDelta?.(native);
       }
       if (isOpenAiCompatible(protocol)) complete = checkFinish(record(array(data.choices)[0]).finish_reason) === true || complete;
-      else if (isGeminiCompatible(protocol)) complete = checkFinish(record(array(data.candidates)[0]).finishReason) === true || complete;
+      else if (isGeminiCompatible(protocol)) complete = checkFinish(record(array(data.candidates)[0]).finishReason, false, protocol) === true || complete;
       else {
         checkFinish(record(data.delta).stop_reason);
         complete ||= data.type === 'message_stop';
@@ -456,7 +456,7 @@ export class AiClient {
     const finish = (reason: unknown) => {
       if (allowOutputLimit && typeof reason === 'string' && ['length', 'max_tokens'].includes(reason.toLowerCase())) outputLimited = true;
       if (trace && reason === 'tool_calls') return true;
-      return checkFinish(reason, allowOutputLimit);
+      return checkFinish(reason, allowOutputLimit, snapshot.channel.protocol);
     };
     const observe = (value: ResponseDiagnostics) => {
       seen = mergeResponseDiagnostics(seen, value);

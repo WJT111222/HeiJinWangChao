@@ -137,7 +137,7 @@ export function wireRequest(
       ...(structured && cap.jsonMode ? { response_format: { type: 'json_object' } } : {}),
     };
   } else if (isGeminiCompatible(protocol)) {
-    const modelPath = protocol === 'vertex' ? vertexModelPath(snapshot.model)
+    const modelPath = protocol === 'vertex' ? vertexModelPath(snapshot.model, snapshot.channel.vertex)
       : `models/${encodeURIComponent(snapshot.model.replace(/^models\//, ''))}`;
     path = `${modelPath}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
     body = {
@@ -287,7 +287,7 @@ export function responseText(value: unknown, protocol: RequestSnapshot['channel'
   if (isGeminiCompatible(protocol)) {
     if (record(data.promptFeedback).blockReason) throw new AiError('content_filter');
     const candidate = record(array(data.candidates)[0]);
-    checkFinish(candidate.finishReason, allowOutputLimit);
+    checkFinish(candidate.finishReason, allowOutputLimit, protocol);
     return array(record(candidate.content).parts)
       .filter((p) => record(p).thought !== true)
       .map((p) => string(record(p).text))

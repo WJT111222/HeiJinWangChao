@@ -237,7 +237,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     void catalog.load(target, draftVault(target), timeoutSeconds, force).finally(() => setSpinStage((current) => current === stage ? undefined : current));
   }
   // 编辑地址或密钥后自动获取模型列表（只读列表，不产生费用）。
-  const selectedKey = channel ? JSON.stringify([channel.protocol, channel.baseUrl, channel.vertex, draft.keys[channel.id], draft.presets[channel.id]]) : '';
+  const selectedKey = channel ? JSON.stringify([channel.id, channel.protocol, channel.baseUrl, channel.vertex, draft.keys[channel.id], draft.presets[channel.id]]) : '';
   const savedKey = useRef<Record<string, string>>({});
   useEffect(() => {
     if (!channel) return;

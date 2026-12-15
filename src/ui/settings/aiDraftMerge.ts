@@ -21,7 +21,7 @@ export function storedDraft(config: AiConfig, credentials: VaultSnapshot): AiDra
     const key = entry?.session ?? entry?.persistent ?? '';
     draft.keys[channel.id] = key;
     draft.remember[channel.id] = channel.protocol === 'vertex'
-      ? channel.vertex?.auth === 'apiKey' && entry?.persistent != null
+      ? channel.vertex?.auth === 'apiKey' && entry?.session == null && entry?.persistent != null
       : key ? entry?.persistent != null : true;
     draft.presets[channel.id] = detectPreset(channel);
   }

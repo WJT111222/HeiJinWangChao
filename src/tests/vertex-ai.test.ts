@@ -48,6 +48,7 @@ describe('Vertex AI 原生请求', () => {
     ['global', 'aiplatform.googleapis.com'],
     ['asia-east1', 'asia-east1-aiplatform.googleapis.com'],
     ['eu', 'aiplatform.eu.rep.googleapis.com'],
+    ['us', 'aiplatform.us.rep.googleapis.com'],
   ])('OAuth 在 %s 直接请求 Google，复用 Gemini 多轮消息、采样、思考和用量', async (location, host) => {
     const { channel, config, vault } = setup('oauth', location);
     channel.baseUrl = 'https://stale.example/v1';
@@ -103,10 +104,21 @@ describe('Vertex AI 原生请求', () => {
     ['models/custom-v2', 'publishers/google/models/custom-v2'],
     ['publishers/google/models/custom-v2', 'publishers/google/models/custom-v2'],
     ['endpoints/123456', 'endpoints/123456'],
+    ['projects/sample-project/locations/global/endpoints/123456', 'endpoints/123456'],
+    ['projects/sample-project/locations/global/publishers/google/models/custom-v2', 'publishers/google/models/custom-v2'],
   ])('自定义模型 %s 使用指定项目下的原生资源路径', (model, resource) => {
     const { channel, vault } = setup();
     const { url } = wireRequest(channelSnapshot(channel, vault, model), messages, false);
     expect(url).toBe(`https://aiplatform.googleapis.com/v1/projects/sample-project/locations/global/${resource}:generateContent`);
+  });
+
+  it('完整资源名和短 ID 使用同一条流式路径与 Gemini 思考配置', () => {
+    const { channel, vault } = setup('oauth', 'us-central1');
+    const model = 'gemini-2.5-flash';
+    const fullName = `projects/sample-project/locations/us-central1/publishers/google/models/${model}`;
+    const wire = (name: string) => wireRequest(channelSnapshot(channel, vault, name), messages, true);
+    expect(wire(fullName)).toEqual(wire(model));
+    expect(JSON.parse(wire(fullName).init.body).generationConfig.thinkingConfig).toEqual({ includeThoughts: true });
   });
 
   it.each(['entities', 'variables', 'world', 'memory', 'phone', 'phoneGroup', 'blackbook', 'theater', 'imagePrompt'] as const)(
@@ -165,6 +177,7 @@ describe('Vertex AI 异常', () => {
     expect(transport).toHaveBeenCalledTimes(1);
     expect(safeAiError(failure)).toMatchObject({ code, ...(status === 429 ? { details: { retryAfterMs: 8000 } } : {}) });
     expect(safeAiError(failure).message).not.toContain('private detail');
+    if (status === 401) expect(safeAiError(failure).message).toMatch(/渠道与密钥.*OAuth 访问令牌.*保存 AI 配置.*手动重试/);
     expect(JSON.stringify([safeAiError(failure), safeFailureDiagnostic(failure)])).not.toContain(secret);
   });
 
@@ -180,6 +193,24 @@ describe('Vertex AI 异常', () => {
       .rejects.toMatchObject({ code });
     expect(onDelta.mock.calls).toEqual([['开头']]);
     expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['MODEL_ARMOR', 'content_filter'],
+    ['MALFORMED_FUNCTION_CALL', 'invalid_output'],
+    ['UNEXPECTED_TOOL_CALL', 'invalid_output'],
+    ['TOO_MANY_TOOL_CALLS', 'invalid_output'],
+    ['MALFORMED_RESPONSE', 'invalid_output'],
+  ])('Vertex 明确返回 %s 时，JSON 和 SSE 均报告实际结束原因', async (finishReason, code) => {
+    const { config, vault } = setup();
+    const packet = { candidates: [{ finishReason }] };
+    for (const stream of [false, true]) {
+      const client = new AiClient(async () => stream ? sse(packet) : Response.json(packet));
+      const snapshot = requestSnapshot(config, 'story', vault);
+      const failure = await client.generate(snapshot, messages, { stream }).catch((cause: unknown) => cause);
+      expect(failure).toMatchObject({ code });
+      expect(safeFailureDiagnostic(failure)?.finishReason).toBe(finishReason.toLowerCase());
+    }
   });
 
   it('请求超时后中止传输', async () => {

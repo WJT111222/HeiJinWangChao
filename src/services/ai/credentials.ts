@@ -82,25 +82,27 @@ export type VaultRestoreResult = { restored: boolean; failedIds: string[] };
 // 只供脱敏使用；不向查看器返回凭证，也不持久化调试内容。
 export function browserCredentials(): string[] {
   if (typeof window === 'undefined') return [];
+  let configured: string[] | undefined;
   try {
     const config = readAiConfig(window.localStorage);
     const vault = new CredentialVault(window.sessionStorage, window.localStorage);
-    const secrets = new Set(channelCredentials(config, vault));
-    // Include independently scoped image and Vertex credentials in diagnostic/feedback redaction,
-    // even after switching away from their endpoint or disabling image generation.
-    for (const storage of [window.sessionStorage, window.localStorage]) {
+    configured = channelCredentials(config, vault);
+  } catch { /* 配置不可读时，仍从凭据存储中提取精确匹配值。 */ }
+  const secrets = new Set(configured);
+  const prefixes = configured ? [keyFor('image.'), keyFor('vertex/')] : [keyFor('')];
+  for (const area of ['sessionStorage', 'localStorage'] as const) {
+    try {
+      const storage = window[area];
       for (let i = 0; i < storage.length; i++) {
         const key = storage.key(i);
-        if (key?.startsWith(keyFor('image.')) || key?.startsWith(keyFor('vertex/'))) {
+        if (key && prefixes.some(prefix => key.startsWith(prefix))) {
           const value = storage.getItem(key);
           if (value) secrets.add(value);
         }
       }
-    }
-    return [...secrets];
-  } catch {
-    return [];
+    } catch { /* 一处存储不可读时保留另一处的脱敏值。 */ }
   }
+  return [...secrets];
 }
 
 /** Compare both the original wire text and decoded model fields against configured keys. */

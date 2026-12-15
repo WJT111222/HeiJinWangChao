@@ -100,6 +100,7 @@ const messages: Record<AiErrorCode, string> = {
   parameter_adjusted: '服务明确拒绝了已发送的参数。下次主动生成时，将对符合本次条件的请求使用兼容写法。本次未自动重发、未生成内容，也未改动正式存档。',
 };
 export const aiErrorCodes = Object.keys(messages);
+const vertexAuthAdvice = 'Vertex AI 授权失败。请在「设置 → 渠道与密钥」更换过期的 OAuth 访问令牌或核对 Express API 密钥，点击「保存 AI 配置」后手动重试。若仍失败，请检查项目的 API 和模型访问权限。';
 const fieldMessages = new Map<string, string>([
   ['tavern.writing_unknown', '旧版断点没有记录文学来源。请确认新续写使用的文学设置，或主动重新生成。已写内容保留。'],
   ['tavern.confirmation_expired', '本次续写确认已失效。已写内容保留，请在当前存档重新确认文学设置，或主动重新生成正文。'],
@@ -133,7 +134,8 @@ const fieldMessages = new Map<string, string>([
   ['channel.relay_unavailable', '网络请求失败：本站中转接口不可用，未能确认模型服务的响应。请检查站点的 Worker 配置。'],
   ['channel.vertex', '请在 Google Vertex AI 渠道中填写项目 ID 和区域。'],
   ['channel.vertex.token', '请在 Google Vertex AI 渠道中填写临时 OAuth 访问令牌。'],
-  ['channel.vertex.auth', 'Vertex AI 授权失败。请检查访问令牌是否过期、API 密钥是否有效，以及项目是否已启用 Vertex AI 并授予调用权限。'],
+  ['channel.vertex.auth', vertexAuthAdvice],
+  ['tavern.upstream.vertex.auth', vertexAuthAdvice],
   ['channel.model', '服务明确报告模型或推理接入点不存在，或当前账户无权使用。请核对模型 ID 和授权。'],
   ['channel.parameter', '模型明确拒绝了本次发送的参数，请核对渠道高级设置。'],
   ['channel.retry_after', '服务要求的等待时间过长，已停止自动重试。请稍后再手动继续。'],

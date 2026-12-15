@@ -17,7 +17,7 @@ function json(text: string): unknown {
 // Only completed calls enter the processor. Trace, credentials and the transport stay in the host.
 export async function readLiteraryResponse(response: Response, protocol: Protocol, signal: AbortSignal,
   tool: string | undefined, contentField: string, observer: Pick<RequestOptions, 'onRawTextDelta' | 'onNativeReasoningDelta' | 'onRawResponse' | 'onUnverifiedTool' | 'onTheaterPlain'> = {}, optionalTextFields: readonly string[] = [], onProgress?: LiteraryProgress, requiredFields?: readonly string[], alternateTool?: string,
-  secrets: readonly string[] = []) {
+  secrets: readonly string[] = [], vertexSignatures?: WeakMap<object, string>) {
   if (!response.body) throw new AiError('stream_interrupted');
   const trace = newTrace();
   trace.status = response.status;
@@ -27,6 +27,7 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
   if (streaming) frames.observeTheaterPlain(observer.onTheaterPlain);
   let text = '', reasoning = '';
   let contextReasoning: string | undefined;
+  let contextSignature: string | undefined;
   const preview = streaming && onProgress ? new LiteraryPreview(contentField, onProgress) : undefined;
   const toolPreview = () => observedToolString(frames.pendingArguments() ?? '', contentField);
   function accept(value: unknown) {
@@ -49,6 +50,12 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
     // reasoning_content belongs to this tool call, including whitespace.
     if (alternateTool && isOpenAiCompatible(protocol) && typeof message.reasoning_content === 'string')
       contextReasoning = (contextReasoning ?? '') + message.reasoning_content;
+    if (protocol === 'vertex' && alternateTool === 'context' && vertexSignatures) {
+      for (const part of array(message.parts).map(record)) {
+        if (record(part.functionCall).name === 'context' && typeof part.thoughtSignature === 'string')
+          contextSignature = part.thoughtSignature;
+      }
+    }
     if (delta) observer.onRawTextDelta?.(delta);
     preview?.update(text, frames.previewArguments());
     if (thought) observer.onNativeReasoningDelta?.(thought);
@@ -88,6 +95,8 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
   frames.finish(streaming);
   if (trace.error) throw trace.error;
   const call = frames.singleCompletedCall();
+  // Keep the opaque signature off the result shared with the preset and observers.
+  if (call?.name === 'context' && contextSignature) vertexSignatures?.set(call, contextSignature);
   return { ...(call?.name === alternateTool && contextReasoning !== undefined ? { contextReasoning } : {}),
     text: requiredFields && call ? '' : text, reasoning, call, deliveryRecovery: trace.deliveryRecovery,
     matchesDelivery: trace.matchesDelivery, usage: trace.usage, finish: trace.finish,

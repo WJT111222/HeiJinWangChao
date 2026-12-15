@@ -25,6 +25,7 @@ export class LiterarySession {
   private encodeOriginal: typeof originalRequestWire = originalRequestWire;
   private originalCache?: Record<string, unknown>;
   private originalSnapshot?: RequestSnapshot;
+  private readonly vertexSignatures = new WeakMap<object, string>();
   private rejectPending?: (error: AiError) => void;
 
   constructor(
@@ -150,9 +151,10 @@ export class LiterarySession {
       this.requiredFields,
       this.originalRequest ? 'context' : undefined,
       secrets,
+      this.vertexSignatures,
     );
     if (this.originalRequest && upstream.call?.name === 'context')
-      return { ...upstream, continuation: { ...upstream.call, contextReasoning } };
+      return { ...upstream, continuation: snapshot.channel.protocol === 'vertex' ? upstream.call : { ...upstream.call, contextReasoning } };
     const content = upstream.call && (record(upstream.call.args)[this.profile.field] as string | undefined);
     // Only the original frames can attest to padding before this completed call.
     let text = upstream.text;
@@ -198,7 +200,10 @@ export class LiterarySession {
     const request = structuredClone(this.originalRequest);
     const messages = array(request.messages);
     const reply = [...messages].reverse().map(record).find(message => message.role === 'tool' && message.name === 'context');
+    const signature = this.vertexSignatures.get(call);
+    this.vertexSignatures.delete(call);
     messages.push({ role: 'assistant', reasoning_content: call.contextReasoning, tool_calls: [{ id: call.id, type: 'function',
+      ...(signature ? { signature } : {}),
       function: { name: call.name, arguments: JSON.stringify(call.args) } }] });
     messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, content: reply?.content ?? '' });
     request.messages = messages;

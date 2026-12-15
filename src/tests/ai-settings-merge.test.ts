@@ -32,6 +32,19 @@ describe('AI 设置三方合并', () => {
     expect(storedDraft(base.config, credentials)).toMatchObject({ keys: { one: 'express-key' }, remember: { one: true } });
     expect(storedDraft(base.config, []).remember.one).toBe(false);
   });
+  it('另一标签页记住 Express 密钥后，当前会话仍优先使用临时密钥，换密钥也不会默认持久化', () => {
+    const { base: { config } } = fixture();
+    const channel = { ...newChannel('vertex'), id: 'one', vertex: { auth: 'apiKey' as const, projectId: '', location: 'global' } };
+    config.channels = [channel];
+    const credentials = [{ id: credentialId(channel), session: 'tab-key', persistent: 'other-tab-key' }];
+    const saved = storedDraft(config, credentials);
+    expect(saved).toMatchObject({ keys: { one: 'tab-key' }, remember: { one: false } });
+    const mine = structuredClone(saved);
+    mine.keys.one = 'new-tab-key';
+    expect(mergeAiDraft(saved, mine, saved, credentials, credentials)).toMatchObject({
+      write: ['one'], draft: { keys: { one: 'new-tab-key' }, remember: { one: false } },
+    });
+  });
   it('另一标签页换了 Vertex 认证方式时不能把新令牌写进 Express 的密钥位置', () => {
     const { base } = fixture();
     const standard = { ...newChannel('vertex'), id: 'one', defaultModel: 'gemini-test' };

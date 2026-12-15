@@ -180,7 +180,9 @@ export class UpstreamFrames {
   private checkError(payload: unknown, streaming: boolean, errorEvent: boolean) {
     const code = this.protocol === 'vertex' ? vertexErrorCode(payload) : undefined;
     if (!code && !errorEvent && !record(payload).error) return;
-    const failure = new AiError(code ?? 'rejected', undefined, { fieldPath: 'tavern.upstream.error' });
+    const failure = new AiError(code ?? 'rejected', undefined, {
+      fieldPath: code === 'authorization' ? 'tavern.upstream.vertex.auth' : 'tavern.upstream.error',
+    });
     attachFailureDiagnostic(failure, classifyUpstreamPayload(payload, {
       transport: streaming ? 'sse' : 'json', httpStatus: this.trace.status, errorEvent,
     }, this.secrets), this.secrets);

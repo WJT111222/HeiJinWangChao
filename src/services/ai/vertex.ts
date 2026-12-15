@@ -30,12 +30,30 @@ export function vertexBaseUrl(vertex?: VertexConfig) {
 
 // Native v1 GenerateContent routes, relative to the configured project and region.
 // https://github.com/googleapis/googleapis/blob/master/google/cloud/aiplatform/v1/prediction_service.proto
-export function vertexModelPath(model: string) {
+export function vertexModelPath(model: string, vertex?: VertexConfig) {
+  // Google also returns fully qualified resource names. The configured channel owns the scope.
+  if (vertex?.auth === 'oauth') {
+    const prefix = `projects/${vertex.projectId}/locations/${vertex.location}/`;
+    if (model.startsWith(prefix)) model = model.slice(prefix.length);
+  }
   const endpoint = /^endpoints\/([^/]+)$/.exec(model);
   if (endpoint) return `endpoints/${encodeURIComponent(endpoint[1])}`;
   const publisher = /^publishers\/([a-zA-Z0-9_-]+)\/models\/([^/]+)$/.exec(model);
   const id = publisher?.[2] ?? model.replace(/^models\//, '');
   return `publishers/${publisher?.[1] ?? 'google'}/models/${encodeURIComponent(id)}`;
+}
+
+// A terminal Vertex candidate can report a provider failure even on HTTP 200.
+export function vertexFinishFailure(reason: unknown) {
+  switch (reason) {
+    case 'MODEL_ARMOR':
+      return 'content_filter';
+    case 'MALFORMED_FUNCTION_CALL':
+    case 'UNEXPECTED_TOOL_CALL':
+    case 'TOO_MANY_TOOL_CALLS':
+    case 'MALFORMED_RESPONSE':
+      return 'invalid_output';
+  }
 }
 
 // REST error envelopes and SSE error events carry the same google.rpc.Status fields.
