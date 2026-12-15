@@ -88,6 +88,14 @@ export const packageOverride = z.strictObject({
 });
 export type PackageOverride = z.infer<typeof packageOverride>;
 
+// Restore the resource's list, including placement and length templates, without touching script or sampling preferences.
+export function resetEntryOverrides(edit: PackageOverride): PackageOverride {
+  const next = { ...edit, entries: {} };
+  delete next.entryOrder;
+  delete next.peintureLength;
+  return next;
+}
+
 /** Keep the original script/folder tree. Only enabled and data are player preferences. */
 function applyScriptPreferences(nodes: Record<string, unknown>[], edits: PackageOverride['scripts']) {
   const remaining = new Set(Object.keys(edits));

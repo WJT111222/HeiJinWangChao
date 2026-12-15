@@ -18,3 +18,10 @@
 .corridor-controls > summary { cursor: pointer; font-weight: 700; }
 .corridor-controls > section { display: grid; gap: .45rem; padding-top: .85rem; }
 .corridor-controls textarea { box-sizing: border-box; width: 100%; resize: vertical; }
+
+.literary-panel .modal-body { display: flex; overflow: hidden; padding-bottom: 0; }
+.literary-panel .hulu-settings { display: flex; flex-direction: column; min-width: 0; width: 100%; gap: 0; }
+.literary-panel .literary-entries { overflow: auto; overscroll-behavior: contain; padding-block: .6rem; }
+.literary-panel .hulu-actions { justify-content: flex-end; border-top: 1px solid var(--line); }
+.literary-panel.mobile-sheet .hulu-actions { padding-bottom: calc(.75rem + env(safe-area-inset-bottom, 0px)); }
+.literary-panel.mobile-sheet .primary { width: 100%; }

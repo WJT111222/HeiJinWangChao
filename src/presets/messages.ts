@@ -8,11 +8,16 @@ export const materialSlots = ['charDescription', 'charPersonality', 'dialogueExa
   'personaDescription', 'scenario', 'worldInfoBefore', 'worldInfoAfter'] as const;
 export type MaterialSlot = typeof materialSlots[number];
 
+// Standard slots are identified by name even if a resource omits the marker flag.
+export function entrySlot(id: string) {
+  return id === 'chatHistory' ? id : materialSlots.find(key => key === id);
+}
+
 export function literaryEntry(entry: PromptEntry) {
   const id = entry.identifier;
   const prefix = entry.prefix ? { prefix: entry.prefix, prefixRole: entry.role } : {};
-  if (id === 'chatHistory') return { kind: 'history' as const, id, ...prefix };
-  const slot = materialSlots.find(key => key === id);
+  const slot = entrySlot(id);
+  if (slot === 'chatHistory') return { kind: 'history' as const, id, ...prefix };
   if (!slot && entry.marker) throw new Error('不支持的预设占位条目：' + id);
   const placement = entry.injection_position === 1
     ? { position: 1 as const, depth: entry.injection_depth, order: entry.injection_order }

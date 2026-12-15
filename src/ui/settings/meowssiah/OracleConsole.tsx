@@ -17,7 +17,7 @@ import { estimateTokens } from '../../../prompts/statistics';
 import { OracleSchemes } from './OracleSchemes';
 import './oracle.css';
 
-export default function OracleConsole({ close, saveId, definition }: { close(): void; saveId?: string; definition: PresetDefinition }) {
+export default function OracleConsole({ close, saveId, definition, showEntries = false }: { showEntries?: boolean; close(): void; saveId?: string; definition: PresetDefinition }) {
   const newer = definition.id === oracle219Id;
   const profile = newer
     ? { definition: oracle219Definition, id: oracle219Id, menu: menu219, defaults: defaults219,
@@ -29,7 +29,7 @@ export default function OracleConsole({ close, saveId, definition }: { close(): 
   const [edits, edit] = useState<PackageOverride>(() => base ?? profile.defaults());
   const [pack, setPack] = useState<LoadedPreset>();
   const [message, notify] = useState(''),
-    [tab, setTab] = useState('创作菜单');
+    [tab, setTab] = useState(showEntries ? '词条与排序' : '创作菜单');
   const [selected, select] = useState<string>();
   const [noteState, setNoteState] = useState<Awaited<ReturnType<SaveRepository['readOracleNote']>>>();
   const [paperBusy, setPaperBusy] = useState(false);

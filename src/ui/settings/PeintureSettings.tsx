@@ -104,7 +104,7 @@ function PeintureLength({ preset, edit, ids, label, change }: {
   </div>;
 }
 
-export default function PeintureSettings({ close, definition, state, showClock = false }: { close(): void; state?: GameState; showClock?: boolean; definition: (typeof builtInPresets)[number] }) {
+export default function PeintureSettings({ close, definition, state, showClock = false, showEntries = false }: { showEntries?: boolean; close(): void; state?: GameState; showClock?: boolean; definition: (typeof builtInPresets)[number] }) {
   const editor = editorProfile(definition.id);
   const anime = editor.themed;
   const themeKey = `heijin.${definition.id}.theme`;
@@ -123,7 +123,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
   const savedRefresh = useRef(false);
   const deliveryId = useId();
   const scripts = useSyncExternalStore(assistantView.subscribe, assistantView.snapshot);
-  const [sectionName, setSectionName] = useState(showClock ? clockSection : samplingSection);
+  const [sectionName, setSectionName] = useState(showEntries ? '词条与排序' : showClock ? clockSection : samplingSection);
   const [search, setSearch] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const resetButton = useRef<HTMLButtonElement>(null);

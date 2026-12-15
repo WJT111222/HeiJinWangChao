@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef } from 'react';
 import type { PackageOverride } from '../../presets/package';
-import manifest from '../../presets/corridor/manifest.json';
+import type { builtInPresets } from '../../presets/library';
 import { corridorEdits, corridorScript, type CorridorPreferences } from '../../presets/corridor/config';
-import LiteraryPresetEditor from './HuluSettings';
+import LiteraryPresetEditor from './LiteraryPresetEditor';
 
 function CorridorControls({ edit, update, open }: {
   edit: PackageOverride; update: (next: PackageOverride) => void; open: boolean;
@@ -57,7 +57,9 @@ function CorridorControls({ edit, update, open }: {
   </details>;
 }
 
-export default function CorridorSettings({ close, openControls }: { close(): void; openControls: number }) {
-  return <LiteraryPresetEditor definition={manifest} title="创世回廊设置" eyebrow="创世回廊" subtitle="内置正文预设 · v0.86-2"
+export default function CorridorSettings({ close, openControls, definition, showEntries }: {
+  close(): void; openControls: number; definition: (typeof builtInPresets)[number]; showEntries: boolean;
+}) {
+  return <LiteraryPresetEditor definition={definition} grouped showEntries={showEntries} title="创世回廊设置" eyebrow="创世回廊" subtitle="内置正文预设 · v0.86-2"
     close={close} extra={(edit, update) => <CorridorControls key={openControls} open={openControls > 0} edit={edit} update={update} />} />;
 }

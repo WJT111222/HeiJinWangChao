@@ -1,6 +1,5 @@
 import { expect, test } from './helpers/test';
-import { seedLiteraryGame } from './helpers/literaryGame';
-import { openGameTools, closeWorkflowSheet } from './helpers/gameLayout';
+import { generateLiteraryOpening, seedLiteraryGame } from './helpers/literaryGame';
 import { replyToModelProbe } from './helpers/modelProbe';
 
 const presets = {
@@ -19,11 +18,11 @@ for (const [id, editor] of Object.entries(presets)) {
     await seedLiteraryGame(page);
     const panel = page.locator('.literary-entries');
     const rows = panel.locator('.literary-row');
-    const open = async () => {
+    const open = async (shortcut = false) => {
       await page.getByRole('button', { name: '设置', exact: true }).click();
       await page.getByRole('button', { name: '文学预设', exact: true }).click();
-      await page.getByRole('button', { name: editor, exact: true }).click();
-      await page.getByRole('button', { name: '词条与排序', exact: true }).click();
+      await page.getByRole('button', { name: shortcut ? '编辑词条' : editor, exact: true }).click();
+      if (!shortcut) await page.getByRole('button', { name: '词条与排序', exact: true }).click();
       await expect(rows.first()).toBeVisible();
     };
     const save = async () => {
@@ -94,15 +93,12 @@ for (const [id, editor] of Object.entries(presets)) {
       const content = '<正文>林舟走进小巷。</正文><短期记忆>林舟到达</短期记忆><变量规划>[]</变量规划>';
       await route.fulfill({ json: { choices: [{ message: { content }, finish_reason: 'stop' }] } });
     });
-    await page.goto('/?saved#game/peinture-smoke');
-    await openGameTools(page);
-    await closeWorkflowSheet(page);
-    await page.getByRole('button', { name: '生成开局正文', exact: true }).click();
+    await generateLiteraryOpening(page);
     await expect.poll(() => sent.length).toBeGreaterThan(0);
     expect(sent[0]).toMatch(/雨声跟着林舟走进小巷。.*镜头落在街角。/u);
     expect(sent[0]).not.toContain('临时词条不应发送');
     await page.goto('/');
-    await open();
+    await open(true);
     if (id === 'huluhulu-120') {
       await expect(panel.locator('[data-entry="closing-lock"]')).toContainText('历史深度 1');
       await expect(panel.locator('[data-entry="slot-guard"]')).not.toContainText('历史深度');

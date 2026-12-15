@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { materialSlots } from '../../presets/messages';
-import { applyPresetOverrides, type LoadedPreset, type PackageOverride, type PromptEntry } from '../../presets/package';
+import { entrySlot } from '../../presets/messages';
+import { applyPresetOverrides, resetEntryOverrides, type LoadedPreset, type PackageOverride, type PromptEntry } from '../../presets/package';
 import './literary-entries.css';
 
 type EntryEdit = PackageOverride['entries'][string];
@@ -66,12 +66,9 @@ export function LiteraryEntries({ preset, edit, change, toggle, locked, content 
     arrange(entries, to);
   }
   function reset() {
-    const next = { ...edit, entries: {} };
-    delete next.entryOrder;
-    delete next.peintureLength;
     filter('');
     expand('');
-    change(next);
+    change(resetEntryOverrides(edit));
   }
   const term = search.trim().toLowerCase();
   return <div className="literary-entries">
@@ -90,7 +87,7 @@ export function LiteraryEntries({ preset, edit, change, toggle, locked, content 
         const name = String(row.name ?? id);
         const open = expanded === id;
         const disabled = preset.definition.lockedOff.includes(id);
-        const dynamic = row.marker || materialSlots.some(slot => slot === id);
+        const dynamic = row.marker || entrySlot(id) !== undefined;
         const custom = edit.entries[id]?.customRole;
         if (term && ![name, id].some(value => value.toLowerCase().includes(term)) && !open) return null;
         return <div key={id} className="literary-row" data-entry={id} data-open={open}>
@@ -117,7 +114,7 @@ export function LiteraryEntries({ preset, edit, change, toggle, locked, content 
               </select></label>}
             </div>
             <label>{dynamic ? '动态资料前的附加内容' : '词条内容'}
-              <textarea rows={4} value={dynamic ? row.prefix ?? row.content : row.content} onChange={e => {
+              <textarea rows={4} value={dynamic ? row.prefix ?? '' : row.content} onChange={e => {
                 const text = e.target.value;
                 if (dynamic) update(id, { prefix: text });
                 else if (content) content(id, text);

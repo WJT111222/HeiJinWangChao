@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import { loadGameReader } from './gameReader';
+import { openGameTools, closeWorkflowSheet } from './gameLayout';
 import fixture from '../fixtures/peinture-game.json' with { type: 'json' };
 
 export async function seedLiteraryGame(page: Page) {
@@ -24,4 +26,11 @@ export async function seedLiteraryGame(page: Page) {
       prompts: { ...sample.settings.prompts, actionOptions: false } }));
     sessionStorage.setItem('heijin.credential.v1:fixture-channel', 'fixture-only');
   }, fixture);
+}
+
+export async function generateLiteraryOpening(page: Page) {
+  await loadGameReader(page, () => page.goto('/?saved#game/peinture-smoke'));
+  await openGameTools(page);
+  await closeWorkflowSheet(page);
+  await page.getByRole('button', { name: '生成开局正文', exact: true }).click();
 }

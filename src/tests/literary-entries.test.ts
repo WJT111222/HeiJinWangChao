@@ -1,4 +1,4 @@
-import { exportWithOverrides, loadPreset, type PackageOverride } from '../presets/package';
+import { applyPresetOverrides, exportWithOverrides, loadPreset, resetEntryOverrides, type PackageOverride } from '../presets/package';
 import { readPresetSettings, savePresetSettings } from '../presets/settings';
 import { runtimePreset } from '../presets/tavern/runtimePreset';
 import { composePrompt } from '../prompts/composer';
@@ -14,26 +14,41 @@ const materials = {
 };
 const assemble = (pack: Awaited<ReturnType<typeof resolveStoryPreset>>) => assemblePreset(pack, materials, () => 0.42).messages;
 
+// Only these editions have a pre-editor baseline. New registrations join the shared checks below.
+const releaseHashes: Record<string, string> = {
+  "creation-corridor-086": "947531327978c50799f219bbf409bf647ad10717e8193c7cfb2362e4c9009209",
+  "huluhulu-120": "a3026edb51390f514beca188fb46730bd7d7e4e3b4a532fcf6fbc2db42f22e59",
+  "meowssiah": "9acfa965a7c1e78836d4cba919607a5ca9e6988559a77e63ada9ff7debd498a2",
+  "meowssiah-219": "3b225364c6a8ec858c9634bb10ce9f94348d95122e04e25de0392e215f636d23",
+  "peinture-1118": "603a97ef1aeb57d38b59480c223eb26820a7634ea8a408a653a927f780dae2eb",
+  "peinture-1124": "294fcc8849413ea224154ce64f118f77b642aae1d0ae1c3d4553d474ac6b43ae",
+  "peinture-1203": "8c2d268118914ce3f485b7f4da033fc17cb47a2e1f1d890bbea887c68156343c",
+};
+const released = builtInPresets.filter(definition => Object.hasOwn(releaseHashes, definition.id));
 it('七套发行预设的消息角色、内容与次序保持不变', async () => {
   const hashes: Record<string, string> = {};
-  for (const definition of builtInPresets) {
+  for (const definition of released) {
     const preset = await resolveStoryPreset({ definition });
     hashes[definition.id] = createHash('sha256').update(JSON.stringify(assemble(preset))).digest('hex');
   }
-  expect(hashes).toMatchInlineSnapshot(`
-    {
-      "creation-corridor-086": "947531327978c50799f219bbf409bf647ad10717e8193c7cfb2362e4c9009209",
-      "huluhulu-120": "a3026edb51390f514beca188fb46730bd7d7e4e3b4a532fcf6fbc2db42f22e59",
-      "meowssiah": "9acfa965a7c1e78836d4cba919607a5ca9e6988559a77e63ada9ff7debd498a2",
-      "meowssiah-219": "3b225364c6a8ec858c9634bb10ce9f94348d95122e04e25de0392e215f636d23",
-      "peinture-1118": "603a97ef1aeb57d38b59480c223eb26820a7634ea8a408a653a927f780dae2eb",
-      "peinture-1124": "294fcc8849413ea224154ce64f118f77b642aae1d0ae1c3d4553d474ac6b43ae",
-      "peinture-1203": "8c2d268118914ce3f485b7f4da033fc17cb47a2e1f1d890bbea887c68156343c",
-    }
-  `);
+  expect(hashes).toEqual(releaseHashes);
 });
 
-it.each(builtInPresets)('$id 自定义消息与原词条共用宏、顺序、角色和脚本视图', async definition => {
+it.each(builtInPresets)('$id 使用同一词条覆盖与恢复逻辑，保留采样和脚本偏好', async definition => {
+  const preset = await resolveStoryPreset({ definition });
+  const prefs = { version: definition.version, scripts: {}, sampling: { temperature: 0.75 },
+    scriptVariables: { panel: { palette: 'night' } } };
+  const edited: PackageOverride = { ...prefs, entryOrder: ['custom-open'],
+    entries: { 'custom-open': { enabled: true, customRole: 'assistant', content: '清晨，{{user}}。' } } };
+  expect(assemble(applyPresetOverrides(preset, edited))[0]).toEqual({ role: 'assistant', content: '清晨，林舟。' });
+  const reset = resetEntryOverrides(edited);
+  expect(reset).toEqual({ ...prefs, entries: {} });
+  const restored = applyPresetOverrides(preset, reset);
+  expect(restored.entries).toEqual(preset.entries);
+  expect(assemble(restored)).toEqual(assemble(preset));
+});
+
+it.each(released)('$id 自定义消息与原词条共用宏、顺序、角色和脚本视图', async definition => {
   const base = await resolveStoryPreset({ definition });
   const history = assemblePreset(base, materials, () => 0.42).history;
   const original = base.entries.find(row => row.enabled && !row.marker && row.content)!;

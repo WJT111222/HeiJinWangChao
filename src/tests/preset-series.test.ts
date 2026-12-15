@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtInPresets } from '../presets/library';
+import { builtInPresets, presetConsole } from '../presets/library';
 import { presetSeries, presetSeriesCatalog, seriesOfPreset } from '../presets/families';
 
 describe('preset series', () => {
@@ -10,9 +10,12 @@ describe('preset series', () => {
     expect(new Set(listed).size).toBe(listed.length);
   });
 
-  it('keeps every built-in preset in the catalog instead of falling back to a single-version series', () => {
+  it('keeps dedicated console labels in the series catalog', () => {
     const catalogued = new Set(presetSeriesCatalog.flatMap(item => item.versions.map(version => version.id)));
-    expect(builtInPresets.filter(preset => !catalogued.has(preset.id)).map(preset => preset.id)).toEqual([]);
+    for (const preset of builtInPresets.filter(preset => presetConsole(preset.id))) {
+      expect(catalogued.has(preset.id)).toBe(true);
+      expect(seriesOfPreset(presetSeries(builtInPresets), preset.id)?.settingsLabel).toBeTruthy();
+    }
   });
 
   it('lists versions newest first and finds the series of a preset', () => {
@@ -24,12 +27,12 @@ describe('preset series', () => {
   });
 
   it('shows an uncatalogued preset as its own series and drops unavailable versions', () => {
-    const series = presetSeries([{ id: 'peinture-1124', title: '浪潮 1124' }, { id: 'new-pack', title: '新预设' }]);
+    const series = presetSeries([{ id: 'peinture-1124', title: '浪潮 1124' }, { id: 'new-pack', title: '新预设', author: '新作者', version: '1.0' }]);
     expect(series).toEqual([
       { ...presetSeriesCatalog[0], versions: [{ id: 'peinture-1124', label: '1124 anime' }] },
-      { id: 'preset:new-pack', name: '新预设', seal: '文', author: '',
-        settingsLabel: '预设设置', settingsDescription: '打开此预设的专属设置。',
-        versions: [{ id: 'new-pack', label: '新预设' }] },
+      { id: 'preset:new-pack', name: '新预设', seal: '文', author: '新作者',
+        settingsDescription: '可编辑词条、调整顺序或恢复默认。',
+        versions: [{ id: 'new-pack', label: '1.0' }] },
     ]);
   });
 });
