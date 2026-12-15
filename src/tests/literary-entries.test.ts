@@ -84,22 +84,50 @@ it('已有覆盖与新增词条分版本保存，变量、世界和记忆请求�
   }
 });
 
-it('显式排序后，呼噜呼噜的深度词条也跟随界面位置', async () => {
+it('直接移动呼噜呼噜的深度词条后，仅该词条跟随界面位置', async () => {
   const definition = builtInPresets.find(item => item.id === 'huluhulu-120')!;
   const preset = await resolveStoryPreset({ definition });
   const depth = preset.entries.find(row => row.injection_position === 1 && row.enabled)!;
   const overrides: PackageOverride = {
     version: definition.version, scripts: {}, entryOrder: ['chatHistory', depth.identifier, 'custom'],
     entries: {
-      [depth.identifier]: { content: '深度词条' },
+      [depth.identifier]: { content: '深度词条', useListPosition: true },
       custom: { name: '结尾', customRole: 'user', content: '末尾插入', enabled: true },
     },
   };
   const ordered = await resolveStoryPreset({ definition, overrides });
   expect(assemble(ordered)).toEqual([...materials.history,
     { role: depth.role, content: '深度词条' }, { role: 'user', content: '末尾插入' }]);
+  const mixed = { ...overrides, entryOrder: [...overrides.entryOrder!, 'slot-guard'],
+    entries: { ...overrides.entries, 'slot-guard': { content: '仍在深度二', enabled: true } } };
+  const moved = await resolveStoryPreset({ definition, overrides: mixed });
+  expect(assemble(moved)).toEqual([{ role: 'system', content: '仍在深度二' }, ...assemble(ordered)]);
+  expect(loadPreset(exportWithOverrides(preset.raw, definition, mixed), definition).entries).toEqual(moved.entries);
   const bridge = runtimePreset(ordered, () => {}, () => {});
   bridge.native.prompts.find(item => item.identifier === 'custom')!.content = '脚本更新';
   bridge.applyChanges(overrides);
   expect(overrides.entries.custom).toEqual({ name: '结尾', customRole: 'user', content: '脚本更新', enabled: true });
+});
+
+it('呼噜呼噜增删或移动普通词条不改变深度、注入顺序和角色', async () => {
+  const definition = builtInPresets.find(item => item.id === 'huluhulu-120')!;
+  const base = await resolveStoryPreset({ definition });
+  const original = base.entries.map(row => row.identifier);
+  const overrides: PackageOverride = { version: definition.version, scripts: {}, entries: {
+    'slot-guard': { enabled: true, content: '深度二' },
+    'slot-ext-b': { enabled: true, content: '同层前' },
+    'slot-tail': { enabled: true, content: '同层后' },
+    'closing-lock': { content: '收尾' },
+  } };
+  const reference = await resolveStoryPreset({ definition, overrides });
+  const depth = reference.entries.filter(row => row.injection_position === 1);
+  for (const order of [['extra', ...original], original.slice(1), [original[1], original[0], ...original.slice(2)]]) {
+    const edited = await resolveStoryPreset({ definition, overrides: { ...overrides, entryOrder: order,
+      entries: { ...overrides.entries, extra: { enabled: true, customRole: 'assistant', content: '新增' } } } });
+    expect(edited.entries.filter(row => row.injection_position === 1)).toEqual(depth);
+    expect(assemble(edited).filter(row => row.content !== '新增')).toEqual(assemble(reference));
+    const bridge = runtimePreset(edited, () => {}, () => {});
+    expect(bridge.getPreset().prompts.find(row => row.id === 'closing-lock')?.position)
+      .toEqual({ type: 'in_chat', depth: 1, order: 102 });
+  }
 });

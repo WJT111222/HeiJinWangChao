@@ -27,8 +27,17 @@ export function LiteraryEntries({ preset, edit, change, toggle, locked, content 
   }
   function arrange(entries: PackageOverride['entries'], focus?: number) {
     const next: PackageOverride = { ...edit, entries, entryOrder: order };
-    if (order.length === preset.entries.length && order.every((id, i) => id === preset.entries[i].identifier))
+    if (order.length === preset.entries.length && order.every((id, i) => id === preset.entries[i].identifier)) {
       delete next.entryOrder;
+      next.entries = { ...entries };
+      for (const [id, row] of Object.entries(entries)) {
+        if (!row.useListPosition) continue;
+        const restored = { ...row };
+        delete restored.useListPosition;
+        if (Object.keys(restored).length) next.entries[id] = restored;
+        else delete next.entries[id];
+      }
+    }
     change(next);
     if (focus !== undefined) {
       filter('');
@@ -51,7 +60,10 @@ export function LiteraryEntries({ preset, edit, change, toggle, locked, content 
   function move(from: number, to: number) {
     const [id] = order.splice(from, 1);
     order.splice(to, 0, id);
-    arrange(edit.entries, to);
+    const entries = rows[from].injection_position === 1
+      ? { ...edit.entries, [id]: { ...edit.entries[id], useListPosition: true } }
+      : edit.entries;
+    arrange(entries, to);
   }
   function reset() {
     const next = { ...edit, entries: {} };
@@ -69,6 +81,7 @@ export function LiteraryEntries({ preset, edit, change, toggle, locked, content 
       <button type="button" onClick={reset}>恢复默认词条</button>
     </div>
     <p>点击名称编辑，调整顺序后按列表组装。保存后生效。</p>
+    {rows.some(row => row.injection_position === 1) && <p>标有历史深度的词条按深度插入，直接移动该词条后才按列表位置发送。</p>}
     <input type="search" aria-label="查找词条" placeholder="搜索词条名称或标识" value={search}
       onChange={e => { expand(''); filter(e.target.value); }} />
     <div className="literary-list" ref={list}>

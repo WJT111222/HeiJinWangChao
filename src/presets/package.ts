@@ -71,7 +71,7 @@ export const packageOverride = z.strictObject({
     z.string(),
     z.strictObject({
       enabled: z.boolean().optional(), content: z.string().optional(), name: z.string().optional(),
-      customRole: messageRole.optional(), prefix: z.string().optional(),
+      customRole: messageRole.optional(), prefix: z.string().optional(), useListPosition: z.boolean().optional(),
     }),
   ),
   scripts: z.record(
@@ -126,8 +126,8 @@ function buildPreset(raw: string, definition: PresetDefinition, data: PresetData
       ...original,
       ...(edit?.name !== undefined && { name: edit.name }),
       ...(edit?.prefix !== undefined && { prefix: edit.prefix }),
-      // Explicit ordering supersedes in-history depth. Legacy packages keep their exact placement.
-      ...(overrides?.entryOrder && { injection_position: 0 as const }),
+      // Only moving the depth entry itself opts it out of in-history injection.
+      ...(edit?.useListPosition && { injection_position: 0 as const }),
       content: edit?.content ?? original.content,
       enabled: !definition.lockedOff.includes(identifier) && (edit?.enabled ?? defaults.get(identifier) ?? false),
     };
