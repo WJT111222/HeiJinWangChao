@@ -154,6 +154,18 @@
 .theater-panel .th-fine { font-size: .74rem; line-height: 1.7; color: var(--dim, var(--muted)); }
 
 /* 阅读 */
+.theater-panel > .th-banner { width: 100%; margin-block: .5rem; max-height: 24vh; overflow: auto; }
+.theater-panel .th-edit-preset { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .7rem 1rem; padding-block: .7rem; border-top: 1px solid var(--line); }
+.theater-panel .th-edit-preset .th-preset { flex: 1 1 19rem; }
+.theater-panel .th-edit-preset .theater-actions { margin-left: auto; }
+.theater-panel .th-preset select { max-width: 100%; text-overflow: ellipsis; }
+.theater-panel .th-preset-name { min-width: 0; white-space: normal; }
+.theater-panel .th-note { flex: 1 1 100%; gap: .35rem; }
+.theater-panel .th-note textarea { resize: vertical; min-height: 3.4rem; max-height: 18vh; padding: .5rem .7rem; color: var(--text); border: 1px solid var(--line-2); border-radius: 7px; background: var(--th-card-2); line-height: 1.5; }
+.theater-panel .th-toggle-note[aria-expanded=true] { border-color: var(--gold); color: var(--gold-hi); background: var(--selected); }
+.theater-panel .th-toggle-note i { width: 6px; height: 6px; border-radius: 50%; background: var(--th-seal); }
+.theater-panel .th-novel { user-select: text; -webkit-user-select: text; }
+
 .theater-panel .th-read-head { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: .55rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--line); }
 .theater-panel .th-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; font-size: .74rem; color: var(--dim, var(--muted)); }
 .theater-panel .theater-heading { margin-top: .1rem; font-family: var(--font-title); font-size: 1.85rem; font-weight: 700; line-height: 1.35; letter-spacing: .1em; color: var(--th-head); }
@@ -183,7 +195,7 @@
 .theater-panel .th-novel .story-bubble { padding: 0; border: 0; background: none; white-space: pre-wrap; }
 .theater-panel .th-novel .story-dialogue-hero .story-avatar { border-color: var(--th-gold-line); background: #c9a9611a; color: var(--gold-hi); }
 .theater-panel .th-novel .story-dialogue-hero .story-speaker { color: var(--gold); }
-.theater-panel .th-novel[data-live] .story-reading > :last-child::after { content: ""; display: inline-block; width: .55em; height: 1.1em; margin-left: .1em; vertical-align: -.15em; background: var(--gold); animation: th-blink 1s steps(1) infinite; }
+.theater-panel .th-novel[data-live] .story-reading:last-child > :last-child::after { content: ""; display: inline-block; width: .55em; height: 1.1em; margin-left: .1em; vertical-align: -.15em; background: var(--gold); animation: th-blink 1s steps(1) infinite; }
 .theater-panel .th-pager { max-width: 40rem; margin: 1.2rem auto 0; display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding-top: .9rem; border-top: 1px dashed var(--line-2); font-size: .8rem; color: var(--dim, var(--muted)); }
 .theater-panel .th-dots { display: flex; flex-wrap: wrap; gap: .3rem; }
 .theater-panel .th-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--line-2); }
@@ -269,6 +281,19 @@
   .theater-panel .th-tools { flex: 1; }
   .theater-panel .th-tools .th-btn { flex: 1; padding-inline: .5rem; }
   .theater-panel .th-menu-wrap { margin-left: 0; }
+  .theater-panel .th-reading-tools { gap: .35rem; padding: .45rem 0 calc(.45rem + env(safe-area-inset-bottom, 0px)); }
+  .theater-panel .th-reading-tools > .th-btn.primary { flex: 1 1 auto; padding-inline: .45rem; }
+  .theater-panel .th-reading-tools .th-toggle-note { padding-inline: .5rem; }
+  .theater-panel .th-reading-tools .th-tools { flex: 0 0 auto; gap: .35rem; }
+  .theater-panel .th-reading-tools :is(.th-tools, .th-menu-wrap) > .th-btn { width: 42px; padding: 0; }
+  .theater-panel .th-reading-tools :is(.th-tools, .th-menu-wrap) > .th-btn > span { display: none; }
+  .theater-panel .th-reading-tools :is(.th-tools, .th-menu-wrap) > .th-btn .th-ico { width: 18px; height: 18px; }
+  .theater-panel .th-menu { max-height: 48vh; overflow: auto; }
   .theater-panel .theater-confirm .theater-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .theater-panel .th-preview .theater-actions .th-btn { flex: 1; }
+}
+@media (max-width: 375px) {
+  .theater-panel .th-reading-tools > .th-btn.primary .th-ico { display: none; }
+  .theater-panel .th-reading-tools .th-btn { font-size: .8rem; }
+  .theater-panel .th-reading-tools :is(.th-tools, .th-menu-wrap) > .th-btn { width: 38px; }
 }

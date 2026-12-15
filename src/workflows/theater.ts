@@ -1,12 +1,13 @@
 import { DataError, requireData } from '../domain/common';
-import { maxTheaterBody, TheaterRecordSchema, TheaterTarget, TheaterTheme, TheaterTitle, TheaterPerspective } from '../domain/theater/record';
+import { TheaterRecordSchema, TheaterTarget, TheaterTheme, TheaterTitle, TheaterPerspective } from '../domain/theater/record';
 import type { TheaterRecord, TheaterRoute } from '../domain/theater/record';
-import { theaterBackground, theaterInputTokens } from '../domain/theater/background';
+import { theaterBackground } from '../domain/theater/background';
 import type { GameState } from '../domain/state';
 import { contextMessage } from '../prompts/contextMessage';
 import { readEffectivePrompt } from '../prompts/loader';
-import { contextStatistics } from '../prompts/statistics';
-import { AiClient } from '../services/ai/client';
+import { captureTheaterPreset, generateTheaterLiterature, partialTheaterProse, theaterProse } from '../presets/theater';
+import { freezeTheaterWorldbook, prepareTheaterWorldbook } from '../services/worldbook/theater';
+import { AiClient, type RequestOptions } from '../services/ai/client';
 import { readAiConfig, modelIdSchema } from '../services/ai/configuration';
 import type { AiConfig } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
@@ -17,6 +18,7 @@ import { safeResponseText, safeStreamResponseText } from '../services/ai/stageRe
 import type { OpenTheater, TheaterRepository } from '../services/storage/theaters';
 import type { Settings } from '../ui/settings/model';
 
+export { captureTheaterPreset };
 export type TheaterAction = 'initial' | 'continue' | 'reroll';
 export type TheaterLock = <T>(key: string, run: () => Promise<T>) => Promise<T>;
 export const theaterPerspectives = { first: '第一人称', second: '第二人称', third: '第三人称' };
@@ -57,58 +59,60 @@ export async function theaterRoute(config: AiConfig, vault: CredentialVault, cho
 }
 
 export async function prepareTheater(input: { title: string; theme: string; target: number; perspective: 'follow' | TheaterRecord['config']['perspective'];
-  stream: boolean; choice?: { channelId: string; model: string } }, settings: Settings, config: AiConfig, vault: CredentialVault) {
+  stream: boolean; preset?: string; choice?: { channelId: string; model: string } }, settings: Settings, config: AiConfig, vault: CredentialVault) {
   const theme = TheaterTheme.parse(input.theme);
   const target = TheaterTarget.parse(input.target);
   const perspective = TheaterPerspective.parse(input.perspective === 'follow' ? settings.prompts.perspective : input.perspective);
   const title = TheaterTitle.parse(input.title.trim() || Array.from(theme.replace(/\s+/g, ' ')).slice(0, 24).join(''));
-  const prompt = await readEffectivePrompt('theater.novel', undefined, settings.theaterPrompt);
+  const preset = captureTheaterPreset(input.preset);
+  const [prompt, worldbook] = await Promise.all([
+    readEffectivePrompt('theater.novel', undefined, settings.theaterPrompt),
+    freezeTheaterWorldbook(),
+  ]);
   const secrets = keysFor(config, vault);
   assertPrivate(JSON.stringify({ title, theme, prompt }), secrets);
   const route = await theaterRoute(config, vault, input.choice);
   // Resolve once, then freeze this episode's exact creation context.
   return (state: GameState): TheaterRecord => {
-    const background = theaterBackground(state, theme, settings.memory.immediateWindowSize);
+    const background = { ...theaterBackground(state, theme), ...(worldbook && { worldbook }) };
     assertPrivate(background.context, secrets);
     const now = new Date().toISOString();
     return TheaterRecordSchema.parse({
       version: 1, id: crypto.randomUUID(), saveId: state.saveId, revision: 0,
       title, theme, background,
-      config: { target, perspective, followsPerspective: input.perspective === 'follow',
+      config: { target, ...(preset && { preset }), perspective, followsPerspective: input.perspective === 'follow',
         route, routeMode: input.choice ? 'independent' : 'story', prompt, stream: input.stream, timeoutSeconds: settings.runtime.timeoutSeconds },
       body: '', status: 'empty', createdAt: now, updatedAt: now,
     });
   };
 }
 
-export function theaterMessages(record: TheaterRecord, action: TheaterAction): AiMessage[] {
-  const { prompt, target, perspective } = record.config;
-  const base = {
+// Count Unicode code points without materializing a second, character-sized array for a long novel.
+function characterCount(text: string) {
+  let count = 0;
+  for (let offset = 0; offset < text.length; count++) offset += text.codePointAt(offset)! > 0xffff ? 2 : 1;
+  return count;
+}
+
+export function theaterMessages(record: TheaterRecord, action: TheaterAction, instruction?: string): AiMessage[] {
+  const { prompt, target, perspective, preset } = record.config;
+  const task = contextMessage({
     theme: record.theme, perspective: theaterPerspectives[perspective], targetCharacters: target, action,
-    ...(action === 'continue' ? { existingCharacters: Array.from(record.body).length } : {}),
-  };
-  const messages = (continuation?: { full: string } | { opening: string; recent: string; omitted: boolean }): AiMessage[] => [
-    ...(prompt.trim() ? [{ role: 'system' as const, content: prompt }] : []),
-    { role: 'user', content: record.background.context + '\n\n' +
-      contextMessage({ ...base, ...(continuation ? { continuation } : {}) }, 'THEATER_TASK') },
+    ...(action === 'continue' && {
+      existingCharacters: characterCount(record.body),
+      continuation: { full: record.body, instruction: instruction?.trim() || undefined },
+    }),
+  }, 'THEATER_TASK');
+  // Script packages supply their own roles and delivery contract. Keep the task in user data.
+  const direction = preset
+    ? '独立非正史小说。主题及本次要求优先，主线和世界书仅供取材，可改变时代、世界、身份与关系。私有经历只供作者参考，按需安排人物出场。'
+      + (action === 'continue' ? '接续全文，只写新增正文。' : '从头创作完整小说正文。')
+      + '\n'
+    : '';
+  return [
+    ...(!preset && prompt.trim() ? [{ role: 'system' as const, content: prompt }] : []),
+    { role: 'user', content: record.background.context + '\n\n' + direction + task },
   ];
-  const within = (items: AiMessage[]) => contextStatistics(items).estimatedTokens <= theaterInputTokens;
-  if (action !== 'continue') {
-    const result = messages();
-    requireData(within(result), 'THEATER_CONTEXT', '创作要求与背景超出输入预算，请缩短主题或提示词后新建。');
-    return result;
-  }
-  // Encode before estimating since escaping player data also consumes budget.
-  let limit = Math.min(record.body.length, 8200);
-  for (;;) {
-    const head = Math.min(1400, Math.floor(limit / 4)), tail = limit - head;
-    const prior = record.body.length <= limit ? { full: record.body } :
-      { opening: record.body.slice(0, head), recent: record.body.slice(-tail), omitted: true };
-    const result = messages(prior);
-    if (within(result)) return result;
-    if (limit <= 256) throw new DataError('THEATER_CONTEXT', '背景与创作要求超出续写预算。');
-    limit = Math.floor(limit / 2);
-  }
 }
 
 export function appendTheaterText(prior: string, addition: string) {
@@ -148,6 +152,7 @@ function cleanText(text: string) {
 
 export async function runTheater(repository: TheaterRepository, opened: OpenTheater, action: TheaterAction, input: {
   config: AiConfig; vault: CredentialVault; signal: AbortSignal; lifetime: AbortSignal;
+  continuation?: string;
   onText?: (text: string) => void; onReasoning?: (text: string) => void; onSaving?: () => void;
 }, client = new AiClient(), withLock = browserTheaterLock): Promise<TheaterRunResult> {
   return withLock(JSON.stringify([opened.owner.saveId, opened.record.id]), async () => {
@@ -162,22 +167,25 @@ export async function runTheater(repository: TheaterRepository, opened: OpenThea
     const snapshot = channelSnapshot({ ...channel, parameters: { temperature: route.temperature, maxOutputTokens: route.maxOutputTokens },
       compatibility: { ...channel.compatibility, temperature: route.sendTemperature, maxOutputTokens: route.sendMaxOutputTokens },
     }, input.vault, route.model, 'theater');
-    const messages = theaterMessages(record, action);
+    const instruction = action === 'continue' ? input.continuation?.trim() : undefined;
+    const messages = theaterMessages(record, action, instruction);
     const secrets = keysFor(input.config, input.vault);
     assertPrivate(JSON.stringify(messages), secrets);
     const combined = AbortSignal.any([signal, lifetime]);
     if (combined.aborted) return { kind: 'failed', message: '生成已取消。' };
 
     let received = '', reasoning = '';
+    // A script's preview can be replaced before delivery. Never save unverified arguments as prose.
+    let preview: string | undefined;
+    let readPlain: (() => string) | undefined;
     let publishTimer: ReturnType<typeof setTimeout> | undefined;
     const publish = () => {
       publishTimer = undefined;
-      if (!combined.aborted) input.onText?.(safeStreamResponseText(cleanText(received), secrets));
+      if (!combined.aborted) input.onText?.(safeStreamResponseText(cleanText(preview === undefined ? received : theaterProse(preview)), secrets));
     };
-    let limitedLocally = false;
-    const localCapacity = new AbortController();
-    const responseCapacity = maxTheaterBody - (action === 'continue' ? record.body.length : 0);
-    requireData(responseCapacity > 0, 'THEATER_CAPACITY', '这篇正文已达到单篇存储上限。');
+    const schedulePreview = () => {
+      if (input.onText && publishTimer === undefined) publishTimer = setTimeout(publish, 25);
+    };
     const checkedBody = (value: string, truncated = false) => {
       assertPrivate(value, secrets);
       const clean = cleanText(value);
@@ -186,41 +194,51 @@ export async function runTheater(repository: TheaterRepository, opened: OpenThea
       assertPrivate(body, secrets);
       if (truncated && (safeStreamResponseText(value, secrets) !== value || safeStreamResponseText(body, secrets) !== body))
         throw privateOutput();
-      requireData(body.length <= maxTheaterBody, 'THEATER_CAPACITY', '新增正文超过单篇存储上限。');
       return body;
     };
     const incomplete = (value: string, status: 'partial' | 'stopped', message: string): TheaterRunResult => {
       try {
-        const body = checkedBody(value, true);
+        const body = checkedBody(record.config.preset ? partialTheaterProse(value) : value, true);
         if (body) return { kind: 'incomplete', body, status, message };
       } catch (error) { return { kind: 'failed', message: theaterError(error) }; }
       return { kind: 'failed', message };
     };
+    const playerWorldbook = await prepareTheaterWorldbook(record, action, messages, instruction, combined);
     await repository.verify(opened);
+    if (combined.aborted) return { kind: 'failed', message: '生成已取消。' };
     let response;
     try {
-      response = await client.generate(snapshot, messages, { timeoutSeconds, stream, recordInspection: false,
-        signal: AbortSignal.any([combined, localCapacity.signal]),
+      const options: RequestOptions = {
+        timeoutSeconds, stream, playerWorldbook, signal: combined, recordInspection: false, singleTransport: true,
         onDelta: delta => {
-          if (combined.aborted || limitedLocally) return;
-          received += delta.slice(0, responseCapacity + 2048 - received.length);
-          if (received.length >= responseCapacity + 2048) { limitedLocally = true; localCapacity.abort(); }
-          if (input.onText && publishTimer === undefined) publishTimer = setTimeout(publish, 25);
+          if (combined.aborted) return;
+          received += delta;
+          schedulePreview();
+        },
+        onTheaterPlain: read => { readPlain = read; },
+        onLiteraryPreview: (delta, replace) => {
+          if (combined.aborted) return;
+          preview = replace ? delta : (preview ?? '') + delta;
+          schedulePreview();
         },
         onReasoningDelta: delta => {
           if (combined.aborted || reasoning.length >= 24_000) return;
           reasoning += delta.slice(0, 24_000 - reasoning.length);
           input.onReasoning?.(safeStreamResponseText(reasoning, secrets));
         },
-      });
+      };
+      response = record.config.preset
+        ? await generateTheaterLiterature(client, snapshot, record, messages, options)
+        : await client.generate(snapshot, messages, options);
     } catch (error) {
       if (lifetime.aborted) return { kind: 'failed', message: '已离开小剧场。' };
       const code = safeAiError(error).code;
-      if (signal.aborted || code === 'cancelled' && !limitedLocally)
-        return incomplete(received, 'stopped', '生成已停止。');
-      if (limitedLocally) return incomplete(received.slice(0, Math.max(0, responseCapacity - 2)), 'partial', '已达到单篇存储上限。');
-      if (['stream_interrupted', 'timeout', 'output_limit'].includes(code) && received.trim())
-        return incomplete(received, 'partial', theaterError(error));
+      const stopped = signal.aborted || code === 'cancelled';
+      if (stopped || ['stream_interrupted', 'timeout', 'output_limit'].includes(code)) {
+        const text = received || readPlain?.() || '';
+        if (stopped) return incomplete(text, 'stopped', '生成已停止。');
+        if (text.trim()) return incomplete(text, 'partial', theaterError(error));
+      }
       const value = !record.body && !lifetime.aborted ? await repository.saveText(opened, '', 'failed', lifetime) : undefined;
       return { kind: 'failed', message: theaterError(error), value };
     } finally {

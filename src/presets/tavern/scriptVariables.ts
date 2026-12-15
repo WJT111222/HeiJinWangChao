@@ -9,6 +9,8 @@ type Options = { type?: string; message_id?: number | 'latest'; script_id?: stri
 const variables = z.record(z.string(), z.json());
 type Values = z.infer<typeof variables>;
 export function storyFloors() {
+  const chat = currentTavernRequest()?.chat;
+  if (chat) return [{ role: 'user' as const, message: chat.task, message_id: 0, name: chat.author }];
   const input = currentStoryContext();
   if (!input) return [];
   const rows: { role: 'user' | 'assistant'; message: string }[] = [];
@@ -30,14 +32,16 @@ export function variableStore(preset: LoadedPreset) {
     const type = options.type ?? 'chat';
     if (type === 'chat' || type === 'message') {
       const story = currentStoryContext();
-      if (!story) throw new Error('当前没有游戏资料');
-      const identity = JSON.stringify([story.state.saveId, story.saveInstance]);
-      if (identity !== chatKey || story.state.revision < revision) {
+      const chat = currentTavernRequest()?.chat;
+      if (!story && !chat) throw new Error('当前没有游戏资料');
+      const identity = JSON.stringify([story?.state.saveId ?? chat?.id, story?.saveInstance]);
+      const currentRevision = story?.state.revision ?? 0;
+      if (identity !== chatKey || currentRevision < revision) {
         temporary.clear();
         chatKey = identity;
       }
-      revision = story.state.revision;
-      const currentFloors = JSON.stringify([revision, story.draft?.turnId, story.draft?.storyRevision]);
+      revision = currentRevision;
+      const currentFloors = JSON.stringify([revision, story?.draft?.turnId, story?.draft?.storyRevision]);
       if (floorKey !== currentFloors) {
         for (const key of temporary.keys()) if (key.startsWith('message-')) temporary.delete(key);
         floorKey = currentFloors;

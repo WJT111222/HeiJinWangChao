@@ -68,7 +68,7 @@ export function tavernWire(snapshot: RequestSnapshot, raw: unknown, nativeRefere
       };
     }
   }
-  const wire = worldbookWire(snapshot.stage === 'story' ? playerWorldbook : undefined, selection => {
+  const wire = worldbookWire((snapshot.stage === 'story' || snapshot.stage === 'theater') ? playerWorldbook : undefined, selection => {
     const messages = insertPlayerWorldbook(adapted, selection, ordered);
     const result = wireRequest(snapshot, messages, stream, nativeReference !== undefined || samplingSource === 'channel' ? undefined : { temperature, top_p, frequency_penalty, presence_penalty });
     const body = JSON.parse(result.init.body) as Record<string, unknown>;

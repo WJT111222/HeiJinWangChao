@@ -2,16 +2,17 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Dialog } from '../Dialog';
 import { DataError } from '../../domain/common';
-import { maxTheaterBody, theaterLengths, theaterStates } from '../../domain/theater/record';
+import { theaterLengths, theaterStates } from '../../domain/theater/record';
 import type { TheaterPerspective } from '../../domain/theater/record';
 import { selectedModelRoute } from '../../services/ai/snapshot';
 import { readAiConfig } from '../../services/ai/configuration';
 import type { Channel } from '../../services/ai/configuration';
 import type { OpenTheater, TheaterCursor, TheaterListItem, TheaterOwner, TheaterRepository } from '../../services/storage/theaters';
 import type { Settings } from '../settings/model';
-import { checkTheaterTitle, prepareTheater, runTheater, theaterCredentials, theaterError, theaterPerspectives, theaterRoute } from '../../workflows/theater';
+import { captureTheaterPreset, checkTheaterTitle, prepareTheater, runTheater, theaterCredentials, theaterError, theaterPerspectives, theaterRoute } from '../../workflows/theater';
 import type { TheaterAction, TheaterRunResult } from '../../workflows/theater';
-import { parseStoryReading } from './storyReading';
+import { builtInPresets } from '../../presets/library';
+import { clearTheaterPosition, TheaterReader, TheaterStream } from './TheaterReader';
 import './theater.css';
 
 const disclaimer = '小剧场为非正史内容，不影响当前游戏进度、人物关系与世界状态。';
@@ -69,56 +70,23 @@ function ModelChoice({ channels, channelId, model, onChannel, onModel }: {
   </>;
 }
 
-/** 书页排版：沿用主线的台词解析，旁白按行拆成段落，便于首行缩进；不改动正文本身。 */
-function TheaterProse({ text, protagonist }: { text: string; protagonist: string }) {
-  const blocks = useMemo(() => parseStoryReading(text, protagonist), [text, protagonist]);
-  return <div className="story-reading">
-    {blocks.map((block, index) => block.kind === 'dialogue' ? (
-      <div className={`story-dialogue${block.isProtagonist ? ' story-dialogue-hero' : ''}`} key={index}>
-        <span className="avatar story-avatar" aria-hidden="true">{Array.from(block.speaker)[0]}</span>
-        <div className="story-speech">
-          <p className="story-speaker">{block.speaker}</p>
-          <p className="prose story-bubble">{block.text.trim()}</p>
-        </div>
-      </div>
-    ) : block.text.split(/\r?\n/u).map(line => line.replace(/^[\s\u3000]+|\s+$/gu, '')).filter(Boolean).map((line, part) =>
-      <p className="prose story-narration" key={`${index}:${part}`}>{line}</p>))}
-  </div>;
+function presetName(id: string) {
+  if (id === 'native') return '原生小说创作';
+  if (id === 'follow') return '跟随主线文学预设';
+  return builtInPresets.find(preset => preset.id === id)?.title ?? id;
 }
 
-function NovelReader({ text, protagonist }: { text: string; protagonist: string }) {
-  const [page, setPage] = useState(0);
-  const parts = useMemo(() => {
-    const result: string[] = [];
-    let offset = 0;
-    while (offset < text.length) {
-      let end = Math.min(text.length, offset + 24_000);
-      if (end < text.length) {
-        const newline = text.lastIndexOf('\n', end);
-        if (newline > offset + 12_000) end = newline + 1;
-        else if (/^[\uDC00-\uDFFF]$/u.test(text[end])) end--;
-      }
-      result.push(text.slice(offset, end));
-      offset = end;
-    }
-    return result;
-  }, [text]);
-  const article = useRef<HTMLElement>(null);
-  function goTo(next: number) {
-    setPage(next);
-    const reader = article.current?.closest('.theater-scroll');
-    if (reader) reader.scrollTop = 0;
-  }
-  const visible = Math.max(0, Math.min(page, parts.length - 1));
-  return <>
-    <article ref={article} aria-label="小剧场正文" className="th-novel"><TheaterProse text={parts[visible] ?? ''} protagonist={protagonist} /></article>
-    {parts.length > 1 && <nav className="th-pager" aria-label="正文分页">
-      <button className="th-btn ghost" disabled={visible === 0} onClick={() => goTo(visible - 1)}>上一段</button>
-      <span className="th-dots" aria-hidden="true">{parts.map((_, index) => <i key={index} data-on={index === visible || undefined} />)}</span>
-      <span>第 {visible + 1} / {parts.length} 段</span>
-      <button className="th-btn ghost" disabled={visible + 1 >= parts.length} onClick={() => goTo(visible + 1)}>下一段</button>
-    </nav>}
-  </>;
+function PresetChoice({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  return <label className="th-field th-preset">
+    <span className="th-lbl">文学预设<small>本篇单独保存，主线切换后不跟着变</small></span>
+    <select aria-label="文学预设" value={value} onChange={event => onChange(event.target.value)}>
+      <option value="native">{presetName('native')}</option>
+      <option value="follow">{presetName('follow')}</option>
+      <optgroup label="独立选择">
+        {builtInPresets.map(preset => <option key={preset.id} value={preset.id}>{preset.title}</option>)}
+      </optgroup>
+    </select>
+  </label>;
 }
 
 export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }: {
@@ -131,7 +99,10 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
   const [cursor, setCursor] = useState<TheaterCursor>();
   const [opened, setOpened] = useState<OpenTheater>();
   const [title, setTitle] = useState(''), [theme, setTheme] = useState('');
-  const [tier, setTier] = useState('medium'), [custom, setCustom] = useState('');
+  const [tier, setTier] = useState('eight'), [custom, setCustom] = useState('');
+  const [literary, setLiterary] = useState('native'), [presetEditor, setPresetEditor] = useState(false);
+  const [continuation, setContinuation] = useState(''), [writeNote, setWriteNote] = useState(false);
+  const [startAt, setStartAt] = useState<number>();
   const [perspective, setPerspective] = useState<'follow' | TheaterPerspective>('follow');
   const [stream, setStream] = useState(settings.runtime.streamStory);
   const [independent, setIndependent] = useState(false), [routeEditor, setRouteEditor] = useState(false);
@@ -177,9 +148,19 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
     return () => { visible = false; session.abort(); active.current?.abort(); };
   }, [repository, owner.saveId, owner.instance, owner.createdAt]);
 
-  useEffect(() => {
-    if (running && follow.current && reading.current) reading.current.scrollTop = reading.current.scrollHeight;
-  }, [live, running]);
+  useLayoutEffect(() => {
+    if (view !== 'read' && reading.current) reading.current.scrollTop = 0;
+  }, [view]);
+
+  useLayoutEffect(() => {
+    if (running && view === 'read' && follow.current && reading.current) reading.current.scrollTop = reading.current.scrollHeight;
+  }, [live, running, view]);
+
+  useLayoutEffect(() => {
+    // 即使从长文中段打开编辑器，也把对应的输入框带入视口。
+    if (routeEditor || rename !== undefined)
+      reading.current?.querySelector<HTMLElement>('.th-inline :is(input, select)')?.focus();
+  }, [routeEditor, rename !== undefined]);
 
   useEffect(() => {
     if (!menu) return;
@@ -207,6 +188,7 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
   function list() {
     navRevision.current++;
     clearMessages(); setOpened(undefined); setPreview(undefined); setRename(undefined); setConfirm(undefined); setRouteEditor(false);
+    setPresetEditor(false); setContinuation(''); setWriteNote(false); setStartAt(undefined);
     setView('list'); setItems(undefined); setCursor(undefined); void loadList();
   }
 
@@ -228,7 +210,7 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
     const current = new AbortController();
     active.current = current;
     clearMessages(); setPreview(undefined); setLive(''); setThoughts(''); setConfirm(undefined);
-    follow.current = true;
+    follow.current = true; setStartAt(undefined);
     setRunning(action);
     let frame = 0, text = '', reasoning = '';
     const display = () => {
@@ -243,7 +225,7 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
       let item = opened;
       if (create) {
         const target = tier === 'custom' ? Number(custom) : theaterLengths.find(value => value.id === tier)!.target;
-        const project = await prepareTheater({ title, theme, target, perspective, stream,
+        const project = await prepareTheater({ title, theme, target, perspective, stream, preset: literary,
           choice: independent ? { channelId, model } : undefined }, settings, config, vault);
         if (session.signal.aborted || current.signal.aborted) return;
         item = await repository.create(owner.saveId, project, owner, session.signal);
@@ -253,13 +235,18 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
       if (!item) return;
       const result = await runTheater(repository, item, action, {
         config, vault, signal: current.signal, lifetime: session.signal,
+        continuation: action === 'continue' ? continuation : undefined,
         onText: value => { text = value; display(); },
         onReasoning: value => { reasoning = value; display(); },
         onSaving: () => { if (!session.signal.aborted) setSaving(true); },
       });
       if (session.signal.aborted) return;
       setThoughts(reasoning);
-      if (result.kind === 'saved') { setOpened(result.value); setNotice('正文已保存。'); }
+      if (result.kind === 'saved') {
+        setStartAt(action === 'continue' ? item.record.body.length : 0);
+        setContinuation(''); setWriteNote(false);
+        setOpened(result.value); setNotice('正文已保存。');
+      }
       else if (result.kind === 'failed') { if (result.value) setOpened(result.value); setError(result.message); }
       else { setPreview({ result, action }); setNotice(result.message); }
     } catch (failure) {
@@ -290,6 +277,8 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
         ? await repository.fork(opened, crypto.randomUUID(), result.body, result.status, session?.signal)
         : await repository.saveText(opened, result.body, result.status, session?.signal);
       if (!session?.signal.aborted) {
+        setStartAt(action === 'continue' ? opened.record.body.length : 0);
+        setContinuation(''); setWriteNote(false);
         setOpened(next); setPreview(undefined); setNotice('已保留这段正文，可手动续写。');
         afterSave?.();
       }
@@ -310,8 +299,9 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
     clearMessages(); setMenu(false); setOpened(undefined); setPreview(undefined); setRename(undefined); setConfirm(undefined); setRouteEditor(false);
     const config = from?.config, preset = config && theaterLengths.find(value => value.target === config.target);
     setTitle(from?.title ?? ''); setTheme(from?.theme ?? '');
-    setTier(config ? preset?.id ?? 'custom' : settings.theater?.length ?? 'medium');
-    setCustom(config ? (preset ? '' : String(config.target)) : String(settings.theater?.customChars ?? ''));
+    setTier(config ? preset?.id ?? 'custom' : settings.theater?.length ?? 'eight');
+    setCustom(String(config && !preset ? config.target : settings.theater?.customChars ?? 8000));
+    setLiterary(config?.preset?.id ?? 'native'); setContinuation(''); setWriteNote(false); setStartAt(undefined);
     setPerspective(config ? (config.followsPerspective ? 'follow' : config.perspective) : settings.theater?.perspective ?? 'follow');
     setIndependent(config?.routeMode === 'independent');
     setChannelId(config?.routeMode === 'independent' ? config.route.channelId : '');
@@ -354,12 +344,12 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
         {view === 'read' && record && <span className="th-end"><span className="th-chip plain th-mono" title="生成模型">{record.config.route.model}</span></span>}
       </>}
     </header>
+    {error && <p role="alert" className="th-banner" data-tone="err">{error}</p>}
     <div className="theater-scroll" ref={reading} onScroll={event => {
       const element = event.currentTarget;
-      follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 45;
+      if (running) follow.current = element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
     }}>
       <div className="th-inner">
-      {error && <p role="alert" className="th-banner" data-tone="err">{error}</p>}
       {notice && <p role="status" className="th-banner" data-tone={/已保存|已复制|已保留/u.test(notice) ? 'ok' : undefined}>
         <span>{notice}</span><button type="button" className="th-x" aria-label="关闭提示" onClick={() => setNotice('')}>×</button></p>}
       {view === 'list' && <>
@@ -396,6 +386,7 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
               <span className="th-script-meta"><span>主题必填</span><span className="th-mono">{Array.from(theme).length} / 4000</span></span>
             </div>
           </div>
+          <PresetChoice value={literary} onChange={setLiterary} />
           <fieldset className="th-field"><legend className="th-lbl">正文篇幅<small>创作节奏的目标；实际长度受模型输出上限影响，可以续写</small></legend>
             <div className="th-seg">{lengths.map(length => {
               const preset = theaterLengths.find(value => value.id === length.id);
@@ -429,12 +420,13 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
           <dl>
             <dt>篇幅</dt><dd>{tier === 'custom' ? '自定义' : theaterLengths.find(value => value.id === tier)?.name} · {target ? `约 ${target.toLocaleString('zh-CN')} 字` : '待填写'}</dd>
             <dt>人称</dt><dd>{perspective === 'follow' ? `跟随主线（${theaterPerspectives[settings.prompts.perspective as TheaterPerspective] ?? '主线设置'}）` : theaterPerspectives[perspective]}</dd>
+            <dt>预设</dt><dd>{presetName(literary)}</dd>
             <dt>模型</dt><dd><span className="th-mono">{ticketModel || '未选择'}</span>{ticketChannel && <small>{ticketChannel.name}</small>}</dd>
             <dt>显示</dt><dd>{stream ? '流式' : '整段返回'}</dd>
           </dl>
           <div className="th-tear" aria-hidden="true" />
           <dl><dt>背景</dt><dd>{latest ? `主线第 ${latest.turn} 回合` : '最新已结算的主线'}{clock(latest?.time) && <small>{clock(latest?.time)}</small>}</dd></dl>
-          <p className="th-fine">背景取最新已结算的公开资料，创建时冻结。{disclaimer}</p>
+          <p className="th-fine">创建时冻结最新已结算的主线背景，含人物私有经历，仅供作者参考。题材和设定由你的主题决定。{disclaimer}</p>
         </aside>
       </form>}
       {view === 'read' && record && <>
@@ -457,6 +449,7 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
             <span className="th-chip plain">主线第 {record.background.turn} 回合</span>
             {clock(record.background.time) && <span className="th-chip plain">{clock(record.background.time)}</span>}
             <span className="th-chip plain">{theaterPerspectives[record.config.perspective]}</span>
+            <span className="th-chip plain th-preset-name">{presetName(record.config.preset?.id ?? 'native')}</span>
           </div>
           <p className="theater-count th-progress" aria-live="off"><b className="th-mono">{liveCount.toLocaleString('zh-CN')}</b> 字
             <span className="th-track" data-live={running ? '' : undefined} data-over={liveCount >= record.config.target ? '' : undefined} aria-hidden="true">
@@ -464,9 +457,8 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
             目标 {record.config.target.toLocaleString('zh-CN')}</p>
         </header>
         {shown ? running
-          ? <article aria-label="小剧场正文" className="th-novel" data-live="">{shown.length > 16000 && <p className="th-hint">生成时预览最新正文，保存后可阅读全文。</p>}
-            <TheaterProse text={shown.slice(-16000)} protagonist={record.background.protagonist} /></article>
-          : <NovelReader key={record.id + ':' + record.revision + ':' + Boolean(preview)} text={shown} protagonist={record.background.protagonist} />
+          ? <TheaterStream text={shown} protagonist={record.background.protagonist} />
+          : opened && <TheaterReader key={record.id + ':' + Boolean(preview)} item={opened} preview={preview?.result.body} startAt={startAt} />
           : running ? <p className="th-waiting"><i aria-hidden="true" />正在落笔，等待模型返回正文…</p>
             : <p className="th-hint th-nobody">目前没有已保存正文。</p>}
         {thoughts && <details className="theater-thoughts"><summary>供应商公开思考<small>{Array.from(thoughts).length.toLocaleString('zh-CN')} 字</small></summary><p>{thoughts}</p></details>}
@@ -497,6 +489,20 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
       </>}
       </div>
     </div>
+    {view === 'read' && presetEditor && <form className="theater-form th-edit-preset" onSubmit={event => {
+      event.preventDefault();
+      void edit(async () => {
+        if (!opened) return;
+        setOpened(await repository.changePreset(opened, captureTheaterPreset(literary)));
+        setPresetEditor(false); setNotice('已保存预设，仅影响后续生成。');
+      });
+    }}>
+      <PresetChoice value={literary} onChange={setLiterary} />
+      <div className="theater-actions">
+        <button type="button" className="th-btn ghost" onClick={() => setPresetEditor(false)}>取消选择</button>
+        <button className="th-btn primary" disabled={busy}>保存预设</button>
+      </div>
+    </form>}
     {view === 'new' && <footer className="th-dock">
       <span className="th-hint">新建、续写、重新 Roll 各发起一次模型请求。</span>
       <button className="th-btn primary" form="theater-new" disabled={busy}>新建并生成</button>
@@ -505,22 +511,30 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
       <span className="th-hint">可以停止后查看已写部分，再决定是否保留。</span>
       <button className="th-btn" disabled={saving} onClick={() => active.current?.abort()}><Icon d={icons.stop} fill />停止生成</button>
     </footer>}
-    {view === 'read' && record && !running && !preview && !rename && !routeEditor && !confirm &&
-      <footer className="th-dock" aria-label="正文操作">
+    {view === 'read' && record && !running && !preview && rename === undefined && !routeEditor && !presetEditor && !confirm &&
+      <footer className="th-dock th-reading-tools" aria-label="正文操作">
         {record.body ? <>
-          <button className="th-btn primary" disabled={busy || record.body.length >= maxTheaterBody} onClick={() => void generate('continue')}><Icon d={icons.pen} />继续写作</button>
+          {writeNote && <label className="th-field th-note">
+            <span className="th-lbl">本次续写要求<small>选填，留空自然接续</small></span>
+            <textarea autoFocus rows={2} aria-label="本次续写要求" placeholder="例如：从她的视角写多年后的重逢" value={continuation}
+              onChange={event => setContinuation(event.target.value)} />
+          </label>}
+          <button className="th-btn primary" disabled={busy} onClick={() => void generate('continue')}><Icon d={icons.pen} />继续写作</button>
+          <button className="th-btn th-toggle-note" aria-label="续写要求" aria-expanded={writeNote} disabled={busy}
+            onClick={() => setWriteNote(value => !value)}>续写要求{continuation.trim() && <i aria-hidden="true" />}</button>
           <span className="th-tools">
-            <button className="th-btn" disabled={busy} onClick={() => setConfirm('reroll')}><Icon d={icons.roll} />重新 Roll</button>
-            <button className="th-btn" disabled={busy} onClick={() => {
+            <button className="th-btn" aria-label="重新 Roll" title="重新 Roll" disabled={busy} onClick={() => setConfirm('reroll')}><Icon d={icons.roll} /><span>重新 Roll</span></button>
+            <button className="th-btn" aria-label="复制全文" title="复制全文" disabled={busy} onClick={() => {
               if (!navigator.clipboard) { setError('复制失败，可以选中正文复制。'); return; }
               void navigator.clipboard.writeText(record.body).then(() => setNotice('已复制全文。'), () => setError('复制失败，可以选中正文复制。'));
-            }}><Icon d={icons.copy} />复制全文</button>
+            }}><Icon d={icons.copy} /><span>复制全文</span></button>
           </span>
         </> : <button className="th-btn primary" disabled={busy} onClick={() => void generate('initial')}>生成正文</button>}
         <div className="th-menu-wrap" ref={menuRef}>
-          <button className="th-btn ghost" aria-haspopup="true" aria-expanded={menu} disabled={busy} onClick={() => setMenu(value => !value)}><Icon d={icons.more} fill />更多</button>
+          <button className="th-btn ghost" aria-label="更多" title="更多" aria-haspopup="true" aria-expanded={menu} disabled={busy} onClick={() => setMenu(value => !value)}><Icon d={icons.more} fill /><span>更多</span></button>
           {menu && <div className="th-menu" aria-label="更多操作">
             {menuItem('重命名', 'pen', () => setRename(record.title))}
+            {menuItem('更换文学预设', 'pen', () => { setLiterary(record.config.preset?.id ?? 'native'); setPresetEditor(true); })}
             {menuItem('更换模型', 'model', () => { setChannelId(record.config.route.channelId); setModel(record.config.route.model); setRouteEditor(true); })}
             {menuItem('以此主题新建', 'remake', () => newTheater({ theme: record.theme, config: record.config, title: record.title }))}
             <hr />
@@ -533,7 +547,7 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
       <div className="theater-actions">
         <button className="th-btn" disabled={busy} onClick={() => setConfirm(undefined)}>取消</button>
         {confirm === 'reroll' ? <button className="th-btn primary" disabled={busy} onClick={() => void generate('reroll')}>确认重新 Roll</button>
-          : <button className="th-btn danger" disabled={busy} onClick={() => void edit(async () => { if (opened) { await repository.delete(opened); list(); } })}>确认删除小剧场</button>}
+          : <button className="th-btn danger" disabled={busy} onClick={() => void edit(async () => { if (opened) { await repository.delete(opened); clearTheaterPosition(opened); list(); } })}>确认删除小剧场</button>}
       </div>
     </footer>}
     {leaveRequest && <Dialog paperPalette tone="paper" title="离开小剧场？" onClose={() => setLeaveRequest(undefined)} small mobileVariant="confirm">

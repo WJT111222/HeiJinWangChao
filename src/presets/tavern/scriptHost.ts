@@ -88,8 +88,8 @@ function instanceApi(script: Script, row: ScriptInstance, preset: LoadedPreset, 
       return !!request && request.settings.function_calling && type === request.type && (type === 'normal' || type === 'regenerate')
         && ['openai','deepseek','gemini','anthropic'].includes(request.protocol);
     }, generate: preview, getTokenCountAsync: async (text: string) => estimateTokens(text).estimatedTokens,
-    saveSettingsDebounced: config.saveSettingsDebounced, name1: currentStoryContext()?.state.protagonist.name,
-    chatId: currentStoryContext()?.state.saveId, isGenerating: !!currentTavernRequest(),
+    saveSettingsDebounced: config.saveSettingsDebounced, name1: currentTavernRequest()?.chat?.author ?? currentStoryContext()?.state.protagonist.name,
+    chatId: currentTavernRequest()?.chat?.id ?? currentStoryContext()?.state.saveId, isGenerating: !!currentTavernRequest(),
     ...adapter?.context(),
     chat: storyFloors().map(f => ({ name: f.name, is_user: f.role === 'user', mes: f.message })) });
   const builtin = { promptManager: { render() {
@@ -271,7 +271,7 @@ async function mount(script: Script, row: ScriptInstance, preset: LoadedPreset,
 export async function loadAssistant(selected: NonNullable<AssistantSelection>) {
   await mountPresetScripts(selected === nativeDeliveryId ? await loadNativeDeliveryScript() : await resolveStoryPreset(selected));
 }
-export async function mountPresetScripts(preset: LoadedPreset) {
+export async function mountPresetScripts(preset: LoadedPreset, prepareRealm?: (realm: Window) => void) {
   const config = runtimePreset(preset, () => assistantView.publish(), message => {
     assistantView.add({ id: 'settings', name: '脚本配置', status: '出错', error: message, buttons: [], phases: {} });
   });
@@ -285,7 +285,12 @@ export async function mountPresetScripts(preset: LoadedPreset) {
       buttons: script.button?.enabled ? script.button.buttons.filter(b => b.visible) : [], phases: {} };
     assistantView.add(row);
     if (!script.enabled) continue;
-    try { await mount(script, row, preset, (realm, report) => instanceApi(script,row,preset,config,variables(script.id, script.data),realm,report)); }
+    try {
+      await mount(script, row, preset, (realm, report) => {
+        prepareRealm?.(realm);
+        return instanceApi(script,row,preset,config,variables(script.id, script.data),realm,report);
+      });
+    }
     catch (error) { failures.push(error); }
 
   }

@@ -82,7 +82,7 @@ export function wireRequest(
   presetSampling?: Sampling,
 ) {
   if (!messages.length || !snapshot.model) throw new AiError('configuration');
-  const sampling = snapshot.stage === 'story' ? presetSampling : undefined;
+  const sampling = (snapshot.stage === 'story' || snapshot.stage === 'theater') ? presetSampling : undefined;
   const mixedSystemAllowed = !!sampling && isOpenAiCompatible(snapshot.channel.protocol);
   const stableIndex = messages.findIndex(message => message.role === 'user' && isStableContextMessage(message.content));
   let userSeen = false;

@@ -70,9 +70,18 @@ export function runPresetAction(command: string, lease?: PresetRetryLease) {
   return pagePresetAction?.(command, lease) ?? Promise.reject(new Error('当前游戏页面不可执行预设操作'));
 }
 type GenerationSettings = { function_calling: boolean; squash_system_messages: boolean };
-let request: { input: StoryContext; protocol: Protocol; type: GenerationType; settings: GenerationSettings; variables: PackageOverride['scriptVariables'] } | undefined;
+// An independent theater realm supplies only the author and the current literary turn.
+// No mainline draft, journal or page bindings are reachable through this context.
+export interface TheaterChat { id: string; author: string; task: string }
+let request: { input?: StoryContext; chat?: TheaterChat; protocol: Protocol; type: GenerationType; settings: GenerationSettings; variables: PackageOverride['scriptVariables'] } | undefined;
 export const currentStoryContext = () => request?.input ?? pageContext?.();
 export const currentTavernRequest = () => request;
+export async function withTheaterChat<T>(chat: TheaterChat, protocol: Protocol, overrides: PackageOverride | undefined, work: () => Promise<T>) {
+  request = { chat, protocol, type: 'normal',
+    settings: { function_calling: false, squash_system_messages: false, ...baseSettings, ...overrides?.assistant },
+    variables: overrides?.scriptVariables };
+  try { return await work(); } finally { request = undefined; }
+}
 export async function withTavernRequest<T>(input: StoryContext, protocol: Protocol, type: GenerationType, overrides: PackageOverride | undefined, work: () => Promise<T>) {
   if (!baseSettings) return work();
   if (request) throw new AiError('configuration', undefined, { fieldPath: 'tavern.busy' });

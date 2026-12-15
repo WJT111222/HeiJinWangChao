@@ -1,7 +1,11 @@
+import { createServer } from 'node:http';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { theaterLengths, maxTheaterBody } from '../domain/theater/record';
-import { theaterInputTokens } from '../domain/theater/background';
+import { theaterLengths } from '../domain/theater/record';
+import { partialTheaterProse } from '../presets/theater';
+import { newTrace, normalizeUpstream } from '../presets/tavern/upstream';
+import { builtInPresets } from '../presets/library';
+import { presetSettingsKey } from '../presets/settings';
 import { contextStatistics } from '../prompts/statistics';
 import { AiClient } from '../services/ai/client';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
@@ -12,8 +16,8 @@ import { backupSummary, parseBackup, serializeBackup } from '../services/storage
 import { SaveRepository } from '../services/storage/saveRepository';
 import { createTheaterStores } from '../services/storage/theaters';
 import type { OpenTheater } from '../services/storage/theaters';
-import { defaultSettings } from '../ui/settings/model';
-import { appendTheaterText, prepareTheater, runTheater, theaterMessages } from '../workflows/theater';
+import { defaultSettings, SettingsSchema } from '../ui/settings/model';
+import { appendTheaterText, captureTheaterPreset, prepareTheater, runTheater, theaterMessages } from '../workflows/theater';
 import type { TheaterAction } from '../workflows/theater';
 import { event, game, gameTime, npc } from './fixtures/game';
 import { completeDraft, elapsedVariables, submission } from './fixtures/turn';
@@ -48,6 +52,7 @@ let factory: IDBFactory;
 beforeEach(async () => {
   vi.stubGlobal('IDBKeyRange', IDBKeyRange);
   factory = new IDBFactory();
+  vi.stubGlobal('indexedDB', factory);
   repo = await SaveRepository.open('theater-test', factory);
   await repo.create(game());
 });
@@ -80,6 +85,36 @@ function pendingStream() {
   };
 }
 
+describe('小剧场文学预设中断', () => {
+  it('部分正文剥离含属性的思考、残缺标签和游戏交付，不把工具或命令 JSON 当小说', () => {
+    expect(partialTheaterProse('<think source="draft">私有构思')).toBe('');
+    expect(partialTheaterProse('<think source="draft">构思</think><正文>' + content + '</正')).toBe(content);
+    expect(partialTheaterProse('<wave_plan>草案</wave_plan><content>' + content + '<变量规划>只供游戏')).toBe(content);
+    expect(partialTheaterProse(content + '＜命令＞set x = 1')).toBe(content);
+    expect(partialTheaterProse('{"name":"actual_content","arguments":{"content":"未确认')).toBe('');
+    expect(partialTheaterProse('{"worldCommands":[{"type":"SaveEvent"}]}')).toBe('');
+  });
+
+  it('普通文字的部分保留只适用于未完流，不能绕开完整交付校验或借用工具旁白', async () => {
+    for (const finish of ['stop', 'length', 'unexpected']) {
+      const trace = newTrace();
+      let partial: (() => string) | undefined;
+      trace.onTheaterPlain = read => { partial = read; };
+      const tool = { index: 0, id: 'tool1', function: { name: 'actual_content', arguments: '{"content":"截断' } };
+      const response = await normalizeUpstream(sse(delta(content), { choices: [{
+        delta: finish === 'length' ? { tool_calls: [tool] } : {}, finish_reason: finish,
+      }] }, '[DONE]'), 'openai', true, new AbortController().signal, trace, 'actual_content', ['content']);
+      await response.text();
+      expect(trace.bufferedPlainText).toBe(content);
+      if (finish === 'stop') {
+        expect(trace.complete).toBe(true);
+        expect(trace.matchesDelivery?.('被包装器改写的正文')).toBe(false);
+      } else expect(trace.error?.code).toBe(finish === 'length' ? 'output_limit' : 'stream_interrupted');
+      expect(partial?.()).toBe('');
+    }
+  });
+});
+
 describe('小剧场生成', () => {
   it.each([...theaterLengths.map(tier => tier.target), 15001, 100000])('目标 %i 不覆盖模型输出预算，也不改变主线', async target => {
     const fixture = await open({ target, independent: true });
@@ -89,8 +124,9 @@ describe('小剧场生成', () => {
     expect(result).toMatchObject({ kind: 'saved', value: { record: { status: 'complete', body: content } } });
     expect(transport).toHaveBeenCalledTimes(1);
     const wire = JSON.parse(transport.mock.calls[0][1]!.body as string);
-    expect(wire.messages).toHaveLength(2);
-    expect(wire.messages[1].content).toContain('"targetCharacters":' + target);
+    expect(wire.messages.map((m: { role: string }) => m.role)).toEqual(['system', 'user', 'user']);
+    expect(wire.messages[1].content).toContain('<MAIN_WORLDBOOK>');
+    expect(wire.messages[2].content).toContain('"targetCharacters":' + target);
     expect(wire).toMatchObject({ model: 'independent-mock', max_completion_tokens: 32100, temperature: 0.35, stream: false });
     expect(wire).not.toHaveProperty('tools');
     expect(await repo.loadGame('save-a')).toEqual(before);
@@ -193,7 +229,7 @@ describe('小剧场生成', () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
-  it('续写保留前文，限制上下文且只去除可确定的边界重叠', async () => {
+  it('续写发送完整前文，仅在落盘时去除可确定的边界重叠', async () => {
     const fixture = await open();
     const boundary = '当时廊下只有被雨水打湿的脚步和展览厅外的旧铜灯。';
     const body = '最早的人物设定。' + '中间段。'.repeat(9_000) + boundary;
@@ -201,8 +237,8 @@ describe('小剧场生成', () => {
     const messages = theaterMessages(saved.record, 'continue');
     expect(messages[1].content).toContain('最早的人物设定');
     expect(messages[1].content).toContain(boundary);
-    expect(messages[1].content).not.toContain('中间段。'.repeat(3_000));
-    expect(contextStatistics(messages).estimatedTokens).toBeLessThanOrEqual(theaterInputTokens);
+    expect(messages[1].content).toContain(body);
+    expect(contextStatistics(messages).estimatedTokens).toBeGreaterThan(16_000);
     expect(appendTheaterText(body, boundary + '他推门进去。')).toBe(body + '\n\n他推门进去。');
     const result = await run(saved, 'continue', fixture, respond(Response.json(openAi(boundary + '他推门进去。'))));
     expect(result).toMatchObject({ kind: 'saved', value: { record: { body: body + '\n\n他推门进去。' } } });
@@ -325,7 +361,7 @@ describe('小剧场存储和主线结算', () => {
       expect(await upgraded.load(main.saveId)).toEqual(main);
     } finally { upgraded.close(); }
   });
-  it('上下文只含正式事实和公开材料，正式结算与撤回不改变已有快照', async () => {
+  it('已选人物的私有经历供作者参考，正式结算与撤回不改变已有快照', async () => {
     const imported = game('save-other');
     imported.npc['npc-a'] = { ...npc(), name: '博物馆同事', knownInformation: [{ text: '未公开的私密认知', source: '来信', learnedAt: gameTime }] };
     imported.events['event-a'] = { ...event(), title: '未公开的秘密事件' };
@@ -335,7 +371,8 @@ describe('小剧场存储和主线结算', () => {
       defaultSettings(), credentials.config, credentials.vault);
     const projected = project(imported);
     expect(projected.background.context).toContain('博物馆同事');
-    expect(projected.background.context).not.toMatch(/未公开|identity-npc/);
+    expect(projected.background.context).toContain('未公开的私密认知');
+    expect(projected.background.context).not.toMatch(/未公开的秘密事件|identity-npc/);
     const fixture = await open();
     const draft = await completeDraft(repo, { variables: await elapsedVariables(repo, '主角走进博物馆。', 60) });
     const result = await repo.commitTurn(submission(draft));
@@ -432,7 +469,7 @@ describe('小剧场存储和主线结算', () => {
     } finally { copy.close(); }
   });
 
-  it('删除、写入和导入确认互不覆盖，单条容量超限不改原正文', async () => {
+  it('删除、写入和导入确认互不覆盖，过期请求不能重建已删除的作品', async () => {
     const fixture = await open();
     const saved = await saveBody(fixture.opened);
     const [backup] = await repo.exportBackup(['save-a']);
@@ -440,7 +477,6 @@ describe('小剧场存储和主线结算', () => {
     const { confirmation } = await repo.compareBackup(overwrite);
     const renamed = await repo.theaters.rename(saved, '换过的标题');
     await expect(repo.importBackup(overwrite, confirmation, { overwrite: true })).rejects.toMatchObject({ code: 'IMPORT_CONFLICT' });
-    await expect(repo.theaters.saveText(renamed, '字'.repeat(maxTheaterBody + 1), 'complete')).rejects.toThrow();
     expect(await repo.theaters.open('save-a', renamed.record.id)).toEqual(renamed);
     let finishMock!: (response: Response) => void;
     const pending = new Promise<Response>(resolve => { finishMock = resolve; });
@@ -452,5 +488,163 @@ describe('小剧场存储和主线结算', () => {
     finishMock(Response.json(openAi('迟到的响应')));
     await discarded;
     expect((await repo.theaters.list('save-a')).items).toEqual([]);
+  });
+});
+
+describe('小剧场 V2 · 作品迁移与实际请求', () => {
+  it('新建默认八千字，旧设置的明确目标作为自定义数值保留', () => {
+    expect(theaterLengths.map(item => item.target)).toEqual([6000, 8000, 10000]);
+    const read = (length?: string, customChars?: number) =>
+      SettingsSchema.parse({ ...defaultSettings(), theater: { length, customChars } }).theater;
+    expect(read()?.length).toBe('eight');
+    for (const [length, customChars] of [['short', 1500], ['medium', 3000], ['long', 5000]] as const)
+      expect(read(length)).toEqual({ length: 'custom', customChars, perspective: 'follow' });
+    expect(read('extra')?.length).toBe('extra');
+    expect(read('custom', 7289)?.customChars).toBe(7289);
+  });
+
+  it('跟随仅在创建时解析，独立写作设置随备份恢复，切回原生不改正文或主线预设', async () => {
+    const { id, version } = builtInPresets[0];
+    const overrides = { version, entries: {}, scripts: {}, sampling: { temperature: 0.83 } };
+    let settings = JSON.stringify({ enabled: true, selected: id, packages: { [id]: overrides } });
+    vi.stubGlobal('localStorage', { getItem: (key: string) => key === presetSettingsKey ? settings : null });
+    const { config, vault } = channelSetup();
+    const project = await prepareTheater({ title: '', theme: '旧友', stream: true, target: 8000, perspective: 'follow',
+      preset: 'follow' }, defaultSettings(), config, vault);
+    settings = JSON.stringify({ enabled: false, selected: null, packages: {} });
+    const original = await saveBody(await repo.theaters.create('save-a', project, await repo.theaters.getOwner('save-a')));
+    expect(original.record.config.preset).toEqual({ id, version, overrides });
+    expect(captureTheaterPreset('follow')).toBeUndefined();
+    const bytes = await serializeBackup(await repo.exportBackup(['save-a']), 'test');
+    expect(bytes).not.toContain(secret);
+    const [backup] = (await parseBackup(bytes)).entries;
+    if (!backup.ok) throw new Error(backup.error);
+    await repo.importBackup(backup, (await repo.compareBackup(backup)).confirmation, { overwrite: true });
+    const restored = await repo.theaters.open('save-a', original.record.id);
+    expect(restored.record).toEqual(original.record);
+    const changed = await repo.theaters.changePreset(restored, captureTheaterPreset('native'));
+    expect(changed.record.config).not.toHaveProperty('preset');
+    expect(changed.record.body).toBe(content);
+    expect(changed.record.background).toEqual(original.record.background);
+    expect(captureTheaterPreset('follow')).toBeUndefined();
+    await expect(repo.theaters.changePreset(restored, original.record.config.preset)).rejects.toMatchObject({ code: 'THEATER_CONFLICT' });
+  });
+
+  it('不向旧作品补写今日主书或背景；备份导入、续写沿用原快照和篇幅', async () => {
+    const fixture = await open();
+    const saved = await saveBody(fixture.opened);
+    const [entry] = await repo.exportBackup(['save-a']);
+    const old = structuredClone(saved.record);
+    delete old.config.preset;
+    delete old.background.worldbook;
+    old.background.context = '{"original":"只保留旧档实际截取的部分…"}';
+    old.config.prompt = '旧版小说提示词';
+    old.config.target = 1500;
+    const portable = await serializeBackup([{ ...entry, theaters: [old] }], 'test');
+    const [imported] = (await parseBackup(portable)).entries;
+    if (!imported.ok) throw new Error(imported.error);
+    await repo.importBackup(imported, (await repo.compareBackup(imported)).confirmation, { overwrite: true });
+    const opened = await repo.theaters.open('save-a', old.id);
+    expect(opened.record).toEqual(old);
+    const transport = respond(Response.json(openAi('隔日。')));
+    expect(await run(opened, 'continue', fixture, transport)).toMatchObject({ kind: 'saved' });
+    expect(transport).toHaveBeenCalledOnce();
+    const { messages } = JSON.parse(String(transport.mock.calls[0][1]?.body));
+    expect(messages).toHaveLength(2);
+    expect(messages[0].content).toBe(old.config.prompt);
+    expect(messages[1].content).toContain(old.background.context);
+    expect(messages[1].content).toContain('"targetCharacters":1500');
+    const after = (await repo.theaters.open('save-a', old.id)).record;
+    expect(after.background).toEqual(old.background);
+    expect(after.body).toBe(content + '\n\n隔日。');
+  });
+
+  it.each(['现代都市', '修仙', '古代王朝', '科幻', '平行世界'])('原生 · %s 的创作单优先于世界书，不夹带结算协议', async genre => {
+    const credentials = channelSetup();
+    const theme = genre + '，两位旧友互换身份';
+    const project = await prepareTheater({ title: '', theme, stream: false, target: 8000, perspective: 'follow' },
+      defaultSettings(), credentials.config, credentials.vault);
+    const opened = await repo.theaters.create('save-a', project, await repo.theaters.getOwner('save-a'));
+    const post = respond(Response.json(openAi('暮色降临。')));
+    const result = await run(opened, 'initial', credentials, post);
+    expect(result).toMatchObject({ kind: 'saved', value: { record: { body: '暮色降临。' } } });
+    expect(post).toHaveBeenCalledOnce();
+    const { messages } = JSON.parse(String(post.mock.calls[0][1]?.body));
+    expect(messages[0].content).toContain('以玩家的主题和本次创作要求为准');
+    expect(messages[0].content).toContain('私有经历供作者参考');
+    expect(messages.at(-1).content).toContain(theme);
+    expect(JSON.stringify(messages)).not.toMatch(/<GAME_CONTEXT>|affinityChange|SaveEvent|SaveTask|<变量规划>/);
+  });
+
+  it('本地 HTTP · 大背景、长篇全文与一次性续写要求只发送一次；上游拒绝不删减、不补发，整篇重写不带前文', async () => {
+    const wires: { model: string; messages: { role: string; content: string }[]; max_tokens: number }[] = [];
+    let reject = false;
+    const server = createServer(async (req, res) => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      wires.push(JSON.parse(Buffer.concat(chunks).toString()));
+      res.writeHead(reject ? 400 : 200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(reject ? { error: { code: 'context_length_exceeded', message: 'maximum context length exceeded' } }
+        : openAi('新的篇章。')));
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('本地模拟服务未启动');
+      const credentials = channelSetup();
+      credentials.channel.baseUrl = 'http://127.0.0.1:' + address.port + '/v1';
+      const state = game('long-save');
+      for (let i = 0; i < 16; i++) {
+        const id = 'visitor-' + i;
+        const person = { ...npc(id), name: '旅客' + i, background: '旧日的经历。'.repeat(600) + '末尾标识' + i };
+        state.npc[id] = i < 12 ? { ...person, kind: 'special', detailedBackground: '档案' + i,
+          activeGoals: [], habits: [], longTermMemories: [], offscreenTaskIds: [] } : person;
+      }
+      const entry = { state };
+      await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation);
+      const before = await repo.loadGame(state.saveId);
+      const theme = '从重庆到星际港口';
+      const project = await prepareTheater({ title: '', theme, target: 8000, perspective: 'first', stream: false },
+        defaultSettings(), credentials.config, credentials.vault);
+      const opened = await repo.theaters.create(state.saveId, project, await repo.theaters.getOwner(state.saveId));
+      const background = opened.record.background.context;
+      expect(background.length).toBeGreaterThan(36_000);
+      expect(contextStatistics(theaterMessages(opened.record, 'initial')).estimatedTokens).toBeGreaterThan(16_000);
+      const body = '首部标识。' + '茶'.repeat(500_000) + '中段🌏<灯>。' + '海'.repeat(500_000) + '尾部标识。';
+      const saved = await saveBody(opened, body);
+      const continuation = '换到朋友的视角';
+      const result = await run(saved, 'continue', credentials, fetch, { continuation });
+      if (result.kind !== 'saved') throw new Error('续写未保存 ' + result.message);
+      expect(wires).toHaveLength(1);
+      const prompt = wires[0].messages.at(-1)!.content;
+      expect(prompt.startsWith(background)).toBe(true);
+      expect(wires[0]).toMatchObject({ model: 'story-mock', max_tokens: 32100 });
+      for (const person of Object.values(state.npc)) expect(prompt.includes(person.background!)).toBe(true);
+      const task = JSON.parse(prompt.split('<THEATER_TASK>\n')[1].split('\n</THEATER_TASK>')[0]);
+      expect(task.theme).toBe(theme);
+      expect(task.continuation.instruction).toBe(continuation);
+      expect(task.continuation.full === body).toBe(true);
+      expect(result.value.record.body === body + '\n\n新的篇章。').toBe(true);
+      const backup = await serializeBackup(await repo.exportBackup([state.saveId]), 'test');
+      const [restored] = (await parseBackup(backup)).entries;
+      if (!restored.ok) throw new Error(restored.error);
+      expect(restored.theaters).toEqual([result.value.record]);
+      reject = true;
+      const rejected = await run(result.value, 'continue', credentials, fetch);
+      expect(rejected).toMatchObject({ kind: 'failed', message: expect.stringMatching(/400|拒绝/) });
+      expect(wires).toHaveLength(2);
+      expect(wires[1].messages.at(-1)!.content).not.toContain(continuation);
+      expect((await repo.theaters.open(state.saveId, saved.record.id)).record).toEqual(result.value.record);
+      reject = false;
+      const rewrite = await run(result.value, 'reroll', credentials, fetch);
+      expect(rewrite).toMatchObject({ kind: 'saved', value: { record: { body: '新的篇章。', theme } } });
+      expect(wires).toHaveLength(3);
+      expect(wires[2].messages.at(-1)!.content).toContain(background);
+      expect(wires[2].messages.at(-1)!.content).not.toMatch(/首部标识|中段🌏|尾部标识|换到朋友的视角/);
+      expect(await repo.loadGame(state.saveId)).toEqual(before);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });
