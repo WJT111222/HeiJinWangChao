@@ -553,6 +553,10 @@ test('离开守护覆盖关闭、Escape、视口切换及页面切换，原文�
 
     await page.evaluate(() => { history.back(); });
     await expect(leave.getByRole('button', { name: '另存为未完篇并离开' })).toBeVisible();
+    // Back can precede the parent's media-query update on WebKit. The real
+    // click must still reach the confirmation once the outer sheet reopens.
+    if (isMobile) await expect(panel).toHaveClass(/mobile-sheet/);
+    else await expect(panel).not.toHaveClass(/mobile-sheet/);
     await leave.getByRole('button', { name: '留在小剧场' }).click();
     await expect(panel.getByRole('article')).toContainText('新版本仍在雨夜');
     // The canceled browser back restored the current hash in its history slot.

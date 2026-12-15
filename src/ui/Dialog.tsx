@@ -104,7 +104,9 @@ export function Dialog({
     const transitioning=previousMode.current!==undefined&&previousMode.current!==nonmodal;previousMode.current=nonmodal;
     const focused=document.activeElement as HTMLElement|null;
     const covering=[...document.querySelectorAll<HTMLDialogElement>('dialog:modal')];
-    const above=transitioning?covering:[];
+    // A sheet layout change also reopens a modal. Its own confirmation may
+    // already be open if Back arrived before the parent's media query update.
+    const above=transitioning?covering:covering.filter(modal=>dialog.contains(modal));
     // A pre-existing confirmation stays above settings across either viewport transition.
     above.sort((a,b)=>Number(a.contains(focused))-Number(b.contains(focused)));
     const body=dialog.querySelector<HTMLElement>('.modal-body,.ar-body'),scroll=body?.scrollTop??0;
@@ -112,7 +114,7 @@ export function Dialog({
     if(restore.current?.isConnected&&dialog.contains(restore.current))restore.current.focus({preventScroll:true});
     else if(nonmodal||sheet)dialog.focus({preventScroll:true});
     for(const modal of above){modal.close();modal.showModal();}
-    if((transitioning||nonmodal)&&covering.some(modal=>modal.contains(focused)))focused?.focus({preventScroll:true});
+    if((nonmodal?covering:above).some(modal=>modal.contains(focused)))focused?.focus({preventScroll:true});
     if(body)body.scrollTop=scroll;
     const escape=(event:KeyboardEvent)=>{
       if(!nonmodal||event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog:modal'))return;
