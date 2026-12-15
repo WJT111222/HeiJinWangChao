@@ -175,6 +175,15 @@ export class WorldbookTriggerHost {
     if (messageChars > limits.maxMessageChars) return { status: 'paused', reason: 'fallback_too_large', detail: 'messages' };
     let entries = 0, keyChars = 0, contentChars = 0;
     for (const ref of request.books) {
+      if (ref.keywordsOnly && ref.frozenKeywords) {
+        entries += ref.frozenKeywords.length;
+        for (const entry of ref.frozenKeywords) {
+          for (const key of entry.keys) keyChars += key.length;
+          for (const key of entry.secondaryKeys) keyChars += key.length;
+          contentChars += entry.content.length;
+        }
+        continue;
+      }
       const size = await fallback.size(ref);
       if (signal.aborted) return { status: 'cancelled' };
       if (!size) return { status: 'paused', reason: 'missing_version', book: ref };

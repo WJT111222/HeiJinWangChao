@@ -76,7 +76,7 @@ it('旧偏好保留默认提醒，不同标签的剧场和手机编辑逐项合�
   const base = defaultSettings();
   expect(loanReminderDays(base.phone)).toBe(3);
   expect(loanReminderDays({loanReminderDays:0})).toBe(0);
-  const edited = {...base, phone:{groupReplyLimit:2 as const,loanReminderDays:3},theater:{length:'short' as const,perspective:'follow' as const}};
-  const latest = {...base,phone:{loanReminderDays:7},theater:{length:'medium' as const,perspective:'first' as const}};
-  expect(mergeSettingsChanges(base,edited,latest)).toMatchObject({phone:{groupReplyLimit:2,loanReminderDays:7},theater:{length:'short',perspective:'first'}});
+  const edited = {...base, phone:{groupReplyLimit:2 as const,loanReminderDays:3},theater:{length:'six' as const,perspective:'follow' as const}};
+  const latest = {...base,phone:{loanReminderDays:7},theater:{length:'eight' as const,perspective:'first' as const}};
+  expect(mergeSettingsChanges(base,edited,latest)).toMatchObject({phone:{groupReplyLimit:2,loanReminderDays:7},theater:{length:'six',perspective:'first'}});
 });

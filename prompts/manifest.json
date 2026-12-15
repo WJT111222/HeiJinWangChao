@@ -2668,8 +2668,8 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 269,
-      "version": "1.0",
+      "characters": 262,
+      "version": "2.0",
       "messageRole": "system",
       "activation": "always",
       "permanent": true,
@@ -2678,7 +2678,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "a98cb1c3fd2601bd7cf60c69fe2f9dadfb9ff07631c3b8385c04748e598eaaee",
+      "contentSha256": "8f67a796a76d161c4f0fb0898b00e97972273fb2b307521bf5b74903a2ffab86",
       "placeholders": []
     },
     {

@@ -37,7 +37,7 @@ export default defineConfig(({ command }) => ({
       }
     },
   }],
-  build: { target: ['ios16', 'safari16', 'chrome111', 'edge111', 'firefox114'] },
+  build: { rolldownOptions: { input: ['index.html', 'theater-host.html'] }, target: ['ios16', 'safari16', 'chrome111', 'edge111', 'firefox114'] },
   test: {
     environment: 'node',
     setupFiles: ['fake-indexeddb/auto'],

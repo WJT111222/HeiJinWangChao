@@ -200,6 +200,13 @@ export class TheaterRepository {
     return this.write(expected, { title: TheaterTitle.parse(title) });
   }
 
+  changePreset(expected: OpenTheater, preset: TheaterRecord['config']['preset']) {
+    const config = { ...expected.record.config };
+    if (preset) config.preset = preset;
+    else delete config.preset;
+    return this.write(expected, { config });
+  }
+
   changeRoute(expected: OpenTheater, route: TheaterRoute) {
     return this.write(expected, { config: { ...expected.record.config, routeMode: 'independent', route: TheaterRoute.parse(route) } });
   }

@@ -7,7 +7,7 @@ import { observeGenerationRelayAddress, probeGenerationRelay } from './generatio
 import { nativeFetch } from '../../presets/tavern/fetch';
 import type { GenerationType } from '../../presets/tavern/events';
 import { insertPlayerWorldbook, worldbookWire, type PlayerWorldbook } from '../../prompts/playerWorldbook';
-import { sendTavern } from '../../presets/tavern/backend';
+import { sendTavern, type TavernHost } from '../../presets/tavern/backend';
 import { readStoryJson, safeMime } from '../../presets/tavern/responseFormat';
 import { newTrace, type UpstreamTrace } from '../../presets/tavern/upstream';
 import type { Sampling } from '../../presets/package';
@@ -68,6 +68,7 @@ export interface RequestOptions {
   oracleRequestScope?: OracleRequestScope;
   oracleComment?: boolean;
   tavernType?: GenerationType;
+  theaterHost?: TavernHost;
   /** Frozen reference records for checking the bundled script’s final tool declaration. */
   nativeDeliveryReference?: readonly AiMessage[];
   storyDeliveryTool?: string;
@@ -397,7 +398,7 @@ export class AiClient {
     const secrets = [...diagnosticSecrets(snapshot), ...browserCredentials()];
     const theater = snapshot.stage === 'theater' || snapshot.stage === 'imagePrompt';
     const prototype = import.meta.env.DEV && options.spresetPrototype && snapshot.stage === 'story';
-    const oracle = options.oracleStory && snapshot.stage === 'story';
+    const oracle = options.oracleStory && (snapshot.stage === 'story' || snapshot.stage === 'theater');
     let session: LiterarySession | undefined;
     // These operations keep their existing direct-only route.
     const directOnly = options.singleTransport || theater || snapshot.stage === 'phone' || ((prototype || oracle) && !options.confirmedTransmission);
@@ -408,7 +409,8 @@ export class AiClient {
     const allowOutputLimit = options.validateStoryOutputLimit === true || theater;
     const relayEnabled = relay.enabled;
     const started = performance.now();
-    const compat = snapshot.stage === 'story' && options.tavernType !== undefined;
+    const compat = options.tavernType !== undefined &&
+      (snapshot.stage === 'story' || (snapshot.stage === 'theater' && !!options.theaterHost));
     // 神域文学处理器和原型会话自行读取上游，不向本次时钟报告进度；沿用单一总时限，避免被无输出时限误判。
     const limits = snapshot.stage === 'story' && options.stream && !prototype && !oracle ? options.streamTimeouts : undefined;
     const clock = options.storyClock ?? (compat || limits ? new StoryClock() : undefined);
@@ -512,7 +514,7 @@ export class AiClient {
           : trace && cleanup && options.tavernType
           ? await sendTavern(snapshot, options.tavernType, [...messages], options.nativeDeliveryReference !== undefined ? undefined : options.presetSampling ?? {}, options.stream === true,
             AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost,
-            options.onLiteraryPreview, options.onUnverifiedTool, secrets)
+            options.onLiteraryPreview, options.onUnverifiedTool, secrets, options.theaterHost)
           : await send(worldbookWire(playerWorldbook, selection =>
               wireRequest(snapshot, insertPlayerWorldbook(messages, selection), options.stream === true, options.presetSampling)), signal);
         const protocol = trace ? 'openai' : snapshot.channel.protocol;
@@ -528,7 +530,7 @@ export class AiClient {
         if (session) {
           let delivered = await session.read(response, snapshot, options, secrets);
           let priorUsage: Usage | undefined;
-          while ('continuation' in delivered && delivered.continuation) {
+          while (!theater && 'continuation' in delivered && delivered.continuation) {
             signal.throwIfAborted();
             if (inspectionId) requestInspections.finish(inspectionId, delivered.usage);
             inspectionId = undefined;

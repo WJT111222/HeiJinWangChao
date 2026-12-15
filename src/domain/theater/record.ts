@@ -1,15 +1,14 @@
 import { z } from 'zod';
+import { packageOverride } from '../../presets/package';
+import { TheaterWorldbookSchema } from '../worldbook/theater';
 import { CountSchema, IdSchema, requireData } from '../common';
 import { modelIdSchema, ProtocolSchema } from '../../services/ai/configuration';
 
 export const theaterLengths = [
-  { id: 'short', name: '短篇', target: 1500 },
-  { id: 'medium', name: '中篇', target: 3000 },
-  { id: 'long', name: '长篇', target: 5000 },
-  { id: 'extra', name: '超长篇', target: 10000 },
+  { id: 'six', name: '短篇', target: 6000 },
+  { id: 'eight', name: '中篇', target: 8000 },
+  { id: 'extra', name: '长篇', target: 10000 },
 ] as const;
-export const maxTheaterBody = 1_000_000;
-export const maxTheaterBackground = 36_000;
 export const TheaterTitle = z.string().trim().min(1).max(100);
 export const TheaterTheme = z.string().trim().min(1).max(4000);
 export const TheaterTarget = z.number().int().min(100).max(100000);
@@ -25,16 +24,18 @@ export const TheaterRecordSchema = z.strictObject({
   title: TheaterTitle, theme: TheaterTheme,
   background: z.strictObject({
     turn: CountSchema, revision: CountSchema, schemaVersion: CountSchema,
-    time: z.string().max(80).nullable(), protagonist: z.string().max(160),
-    // Serialized, bounded context exactly as sent in the first request.
-    context: z.string().min(1).max(maxTheaterBackground),
+    time: z.string().max(80).nullable(), protagonist: z.string(),
+    // Already serialized at creation. Never regenerate legacy snapshots during read/import.
+    context: z.string().min(1),
+    worldbook: TheaterWorldbookSchema.optional(),
   }),
   config: z.strictObject({
+    preset: z.strictObject({ id: z.string(), version: z.string(), overrides: packageOverride.optional() }).optional(),
     prompt: z.string(), target: TheaterTarget, perspective: TheaterPerspective, followsPerspective: z.boolean(),
     route: TheaterRoute, routeMode: z.enum(['story', 'independent']), stream: z.boolean(),
     timeoutSeconds: z.number().int().min(1).max(3600),
   }),
-  body: z.string().max(maxTheaterBody),
+  body: z.string(),
   status: z.enum(['empty', 'complete', 'partial', 'stopped', 'failed']),
   createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
 }).refine(value => ['empty', 'failed'].includes(value.status) ? value.body === '' : Boolean(value.body.trim()));

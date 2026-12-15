@@ -26,7 +26,7 @@ export function originalRequestWire(snapshot: RequestSnapshot, processed: unknow
   if (isOpenAiCompatible(protocol)) {
     // The script synthesizes assistant/tool turns without provider reasoning.
     // Keep their exact history; change only this request, never the channel.
-    const deepseek = snapshot.stage === 'story' && (protocol === 'deepseek' || officialDeepseekChat(base.url));
+    const deepseek = (snapshot.stage === 'story' || snapshot.stage === 'theater') && (protocol === 'deepseek' || officialDeepseekChat(base.url));
     const thinking = deepseek && deepseekToolThinking(snapshot.model, messages, tools.length > 0);
     if (thinking) body.thinking = thinking;
     body.messages = messages.map(message => {

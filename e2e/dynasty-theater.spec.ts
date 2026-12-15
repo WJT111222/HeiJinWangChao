@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
@@ -16,6 +16,7 @@ async function mock() {
   let mode: 'complete' | 'hold' | 'limit' | 'fail' = 'complete', text = first;
   const wires: { path: string; auth?: string; body: Wire }[] = [];
   let active = 0;
+  let held: ServerResponse | undefined;
   const service = createServer(async (request, response) => {
     response.setHeader('access-control-allow-origin', '*');
     response.setHeader('access-control-allow-headers', 'authorization, content-type');
@@ -39,25 +40,37 @@ async function mock() {
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     response.write(streamDelta('', '独立的公开思考'));
     response.write(streamDelta(text));
-    if (mode === 'hold') { active++; response.once('close', () => { active--; }); return; }
+    if (mode === 'hold') {
+      active++; held = response;
+      response.once('close', () => { active--; if (held === response) held = undefined; });
+      return;
+    }
     response.end('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: mode === 'limit' ? 'length' : 'stop' }] }) +
       '\n\ndata: [DONE]\n\n');
   });
   await new Promise<void>(resolve => service.listen(0, '127.0.0.1', resolve));
   const endpoint = 'http://127.0.0.1:' + (service.address() as AddressInfo).port;
   return { endpoint, wires, active: () => active, set(nextText: string, nextMode: typeof mode = 'complete') { text = nextText; mode = nextMode; },
+    append(value: string, finish = false) {
+      if (!held) throw new Error('尚无待写入的小剧场响应');
+      held.write(streamDelta(value));
+      if (finish) held.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    },
     close: () => { service.closeAllConnections(); return new Promise<void>((resolve, reject) => service.close(error => error ? reject(error) : resolve())); } };
 }
 
 async function seed(page: Page, endpoint: string, appearance: 'day' | 'night', showMainControls = false) {
-  await page.goto('/');
+  // 同源空白页只准备虚拟存档，避免在首页动态加载时 reload 打断初始化。
+  await page.route('**/theater-seed.html', route =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>剧场测试夹具</title>' }), { times: 1 });
+  await page.goto('/theater-seed.html');
   await page.evaluate(async ({ endpoint, appearance, secret, showMainControls }) => {
     const rp = '/src/services/storage/saveRepository.ts', gp = '/src/tests/fixtures/game.ts',
       sp = '/src/ui/settings/model.ts', ap = '/src/services/ai/configuration.ts', vp = '/src/services/ai/credentials.ts',
       dp = '/src/domain/drafts.ts';
-    const { SaveRepository } = await import(rp), { game } = await import(gp), { createTurnDraft } = await import(dp),
-      { defaultSettings, settingsKey } = await import(sp), { defaultAiConfig, newChannel, saveAiConfig } = await import(ap),
-      { CredentialVault } = await import(vp);
+    const [{ SaveRepository }, { game }, { createTurnDraft }, { defaultSettings, settingsKey },
+      { defaultAiConfig, newChannel, saveAiConfig }, { CredentialVault }] = await Promise.all(
+      [rp, gp, dp, sp, ap, vp].map(path => import(path)));
     const repo = await SaveRepository.open();
     const state = game('save-a');
     state.title = '剧场验收存档';
@@ -91,18 +104,15 @@ async function seed(page: Page, endpoint: string, appearance: 'day' | 'night', s
     saveAiConfig(localStorage, config);
     new CredentialVault(sessionStorage, localStorage).set(channel.id, secret, true);
   }, { endpoint, appearance, secret, showMainControls });
-  await page.reload();
+  await page.goto('/');
+  await page.locator('#root > *').first().waitFor({ state: 'attached' });
   await openStoredSave(page, '剧场验收存档');
   await expect(page.locator('.game-layout')).toBeVisible();
 }
 
 async function localOnly(context: BrowserContext, endpoint: string) {
   const app = new URL(test.info().project.use.baseURL ?? 'http://127.0.0.1:5174').origin;
-  await context.route('**/*', route => {
-    const url = new URL(route.request().url());
-    if (url.origin === endpoint || url.origin === app) return route.continue();
-    return route.abort('blockedbyclient');
-  });
+  await context.route(url => url.origin !== endpoint && url.origin !== app, route => route.abort('blockedbyclient'));
 }
 
 async function openTheater(page: Page) {
@@ -130,8 +140,16 @@ async function expectPaperLayer(panel: Locator, appearance: 'day' | 'night') {
   await expect.poll(() => panel.evaluate(element => element.matches(':modal'))).toBe(true);
 }
 
+function theaterTask(wire: Wire) {
+  const tasks = wire.messages.filter(message => message.role === 'user' && message.content.includes('<THEATER_TASK>'));
+  expect(tasks).toHaveLength(1);
+  const json = tasks[0].content.match(/<THEATER_TASK>([\s\S]*?)<\/THEATER_TASK>/u);
+  if (!json) throw new Error('缺少小剧场任务');
+  return JSON.parse(json[1]);
+}
+
 for (const appearance of ['day', 'night'] as const) {
-  test(`${appearance} · 小剧场的空戏单、新建、详情和已有戏单遮住主线，关闭后恢复交互`, async ({ page, context, isMobile }, info) => {
+  test(`${appearance} · 小剧场的空戏单、新建、详情和已有戏单遮住主线，关闭后恢复交互`, { tag: '@ui-webkit' }, async ({ page, context, isMobile }, info) => {
     const api = await mock();
     try {
       await localOnly(context, api.endpoint);
@@ -207,11 +225,19 @@ for (const appearance of ['day', 'night'] as const) {
   });
 }
 
-test('日间 · 自定义万字剧场、长文滚动、复制、续写、Roll、备份和主线隔离', async ({ page, context }, info) => {
+test('日间 · 自定义万字剧场、长文滚动、复制、续写、Roll、备份和主线隔离', { tag: '@ui-webkit' }, async ({ page, context, browserName }, info) => {
   const api = await mock();
   try {
     await localOnly(context, api.endpoint);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    if (browserName === 'webkit') {
+      // Playwright WebKit 没有剪贴板授权接口。核对复制动作传给 writeText 的完整内容。
+      await context.addInitScript(() => {
+        let clipboard = '';
+        Object.defineProperty(navigator, 'clipboard', { value: {
+          writeText: async (value: string) => { clipboard = value; }, readText: async () => clipboard,
+        } });
+      });
+    } else await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await seed(page, api.endpoint, 'day');
     const before = (await stored(page)).main;
     const panel = await openTheater(page);
@@ -232,8 +258,8 @@ test('日间 · 自定义万字剧场、长文滚动、复制、续写、Roll、
     expect(api.wires).toHaveLength(1);
     expect(api.wires[0]).toMatchObject({ path: '/v1/chat/completions', auth: 'Bearer ' + secret,
       body: { model: 'theater-mock', stream: true } });
-    expect(api.wires[0].body.messages[1].content).toContain('"targetCharacters":18000');
-    expect(api.wires[0].body.messages[1].content).toContain('照相馆开门');
+    expect(theaterTask(api.wires[0].body)).toMatchObject({ action: 'initial', theme: '博物馆管理员的非正史日常', targetCharacters: 18000 });
+    expect(api.wires[0].body.messages.some(message => message.role === 'user' && message.content.includes('照相馆开门'))).toBe(true);
     await expect(panel.locator('.theater-scroll')).toBeVisible();
     const viewport = panel.locator('.theater-scroll');
     expect(await viewport.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
@@ -251,19 +277,28 @@ test('日间 · 自定义万字剧场、长文滚动、复制、续写、Roll、
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(first);
     expect(api.wires).toHaveLength(1);
 
-    api.set('锁门前，管理员最后看了一眼展柜。');
+    const instruction = '切换成管理员的视角，放慢节奏。';
+    const addition = '锁门前，管理员最后看了一眼展柜。';
+    await panel.getByRole('button', { name: '续写要求', exact: true }).click();
+    await panel.getByLabel('本次续写要求').fill(instruction);
+    expect(api.wires).toHaveLength(1);
+    api.set(addition);
     await panel.getByRole('button', { name: '继续写作' }).click();
-    await expect.poll(async () => (await stored(page)).backup[0].theaters[0].body).toContain('锁门前');
+    await expect.poll(async () => (await stored(page)).backup[0].theaters[0].body).toBe(first + addition);
+    await expect(panel.getByText(addition, { exact: true })).toBeInViewport();
     expect(api.wires).toHaveLength(2);
-    expect(api.wires[1].body.messages[1].content).toContain('"omitted":true');
-    expect(api.wires[1].body.messages[1].content).toContain('展厅第 1 扇窗');
+    expect(theaterTask(api.wires[1].body)).toMatchObject({
+      theme: '博物馆管理员的非正史日常', action: 'continue', continuation: { full: first, instruction },
+    });
+    expect((await stored(page)).backup[0].theaters[0].theme).toBe('博物馆管理员的非正史日常');
 
     api.set('失败片段', 'fail');
     await panel.getByRole('button', { name: '重新 Roll', exact: true }).click();
     await panel.getByRole('button', { name: '确认重新 Roll' }).click();
     await expect(panel.getByRole('alert')).toBeVisible();
     expect(api.wires).toHaveLength(3);
-    expect((await stored(page)).backup[0].theaters[0].body).toContain('锁门前');
+    expect((await stored(page)).backup[0].theaters[0].body).toBe(first + addition);
+    expect(theaterTask(api.wires[2].body)).not.toHaveProperty('continuation');
 
     api.set(privateText + '。雨势减弱，收工的管理员沿河散步。');
     await panel.getByRole('button', { name: '重新 Roll', exact: true }).click();
@@ -298,7 +333,7 @@ test('日间 · 自定义万字剧场、长文滚动、复制、续写、Roll、
   } finally { await api.close(); }
 });
 
-test('夜间 · 跨标签锁、实际停止、保留与另存未完篇，操作零额外请求', async ({ page, context }, info) => {
+test('夜间 · 跨标签锁、实际停止、保留与另存未完篇，操作零额外请求', { tag: '@ui-webkit' }, async ({ page, context }, info) => {
   const api = await mock();
   try {
     await localOnly(context, api.endpoint);
@@ -353,7 +388,7 @@ test('夜间 · 跨标签锁、实际停止、保留与另存未完篇，操作�
   } finally { await api.close(); }
 });
 
-test('设置可编辑与恢复独立提示词，非流式请求沿用冻结值', async ({ page, context }) => {
+test('设置可编辑与恢复独立提示词，非流式请求沿用冻结值', { tag: '@ui-webkit' }, async ({ page, context }) => {
   const api = await mock();
   try {
     await localOnly(context, api.endpoint);
@@ -381,7 +416,8 @@ test('设置可编辑与恢复独立提示词，非流式请求沿用冻结值',
     await expect(panel.getByText('正文已保存。')).toBeVisible();
     expect(api.wires).toHaveLength(1);
     expect(api.wires[0].body.stream).toBe(false);
-    expect(api.wires[0].body.messages[0].content).toBe('测试创作规则，只使用这份独立提示词。');
+    const custom = { role: 'system', content: '测试创作规则，只使用这份独立提示词。' };
+    expect(api.wires[0].body.messages[0]).toEqual(custom);
     await page.keyboard.press('Escape');
     await openSettings(page);
     await settings.getByRole('button', { name: '提示词管理', exact: true }).click();
@@ -394,11 +430,12 @@ test('设置可编辑与恢复独立提示词，非流式请求沿用冻结值',
     await saved.getByRole('button', { name: '继续写作' }).click();
     await expect(saved.getByText('正文已保存。')).toBeVisible();
     expect(api.wires).toHaveLength(2);
-    expect(api.wires[1].body.messages[0].content).toBe(api.wires[0].body.messages[0].content);
+    expect(api.wires[1].body.messages[0]).toEqual(custom);
+    expect(theaterTask(api.wires[1].body).continuation).toEqual({ full: '日已西斜。' });
   } finally { await api.close(); }
 });
 
-test('备份标记跟随小剧场，另一标签的存档馆即时刷新，V2 导入恢复', async ({ page, context, isMobile }) => {
+test('备份标记跟随小剧场，另一标签的存档馆即时刷新，V2 导入恢复', { tag: '@ui-webkit' }, async ({ page, context, isMobile }) => {
   const api = await mock();
   try {
     await localOnly(context, api.endpoint);
@@ -479,7 +516,7 @@ test('备份标记跟随小剧场，另一标签的存档馆即时刷新，V2 �
   } finally { await api.close(); }
 });
 
-test('离开守护覆盖关闭、Escape、视口切换及页面切换，原文和未完篇均保留', async ({ page, context, isMobile }) => {
+test('离开守护覆盖关闭、Escape、视口切换及页面切换，原文和未完篇均保留', { tag: '@ui-webkit' }, async ({ page, context, isMobile }) => {
   const api = await mock();
   try {
     await localOnly(context, api.endpoint);
@@ -545,14 +582,18 @@ test('离开守护覆盖关闭、Escape、视口切换及页面切换，原文�
   } finally { await api.close(); }
 });
 
-test('旧设置的新建默认值与自定义剧场、手机共用草稿及真实出站', async ({ page, context }) => {
+test('旧设置的新建默认值与自定义剧场、手机共用草稿及真实出站', { tag: '@ui-webkit' }, async ({ page, context }) => {
   const api = await mock();
   try {
     await localOnly(context, api.endpoint);
     await seed(page, api.endpoint, 'day');
     const panel = await openTheater(page);
     await panel.getByRole('button',{name:'新建小剧场'}).click();
-    await expect(panel.locator('[name="theater-length"][value="medium"]')).toBeChecked();
+    await expect(panel.locator('[name="theater-length"][value="eight"]')).toBeChecked();
+    const lengths = panel.getByRole('group', { name: /正文篇幅/ }).getByRole('radio');
+    await expect(lengths).toHaveCount(4);
+    for (const [index, name] of [/6,?000/, /8,?000/, /10,?000/, /自定义/].entries())
+      await expect(lengths.nth(index)).toHaveAccessibleName(name);
     await expect(panel.locator('[name="theater-perspective"][value="follow"]')).toBeChecked();
     await page.keyboard.press('Escape');
     await openSettings(page);
@@ -595,5 +636,131 @@ test('旧设置的新建默认值与自定义剧场、手机共用草稿及真�
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.settings.v1')!))).toMatchObject({
       theater:{length:'custom', customChars:1780,perspective:'first'},phone:{loanReminderDays:0,groupReplyLimit:2},
     });
+  } finally { await api.close(); }
+});
+
+test('夜间 · 流式跟随尊重上翻，重进保留长篇页码、阅读位置与选择', { tag: '@ui-webkit' }, async ({ page, context }) => {
+  const api = await mock();
+  try {
+    await localOnly(context, api.endpoint);
+    await seed(page, api.endpoint, 'night');
+    const before = (await stored(page)).main;
+    const panel = await openTheater(page);
+    const split = first.indexOf('展厅第 101 扇窗');
+    const tail = first.indexOf('展厅第 501 扇窗');
+    api.set(first.slice(0, split), 'hold');
+    await panel.getByRole('button', { name: '新建小剧场' }).click();
+    await panel.getByLabel('主题', { exact: true }).fill('长夜巡馆');
+    await panel.getByRole('button', { name: '新建并生成' }).click();
+    const reader = panel.locator('.theater-scroll');
+    const article = panel.getByRole('article', { name: '小剧场正文' });
+    await expect(article.getByText(/展厅第 100 扇窗/)).toBeInViewport();
+    // 等真实滚动事件到达后才交付下一帧，跨过旧版 16,000 字符预览分界。
+    await reader.evaluate(el => new Promise<void>(resolve => {
+      el.addEventListener('scroll', () => requestAnimationFrame(() => resolve()), { once: true });
+      el.scrollTop = 800;
+    }));
+    api.append(first.slice(split, tail));
+    await expect(article).toContainText('展厅第 500 扇窗');
+    await expect(article).toContainText('展厅第 1 扇窗');
+    await expect(article.getByText(/展厅第 500 扇窗/)).not.toBeInViewport();
+    expect(await reader.evaluate(el => el.scrollTop)).toBe(800);
+    api.append(first.slice(tail), true);
+    await expect(panel.getByText('正文已保存。')).toBeVisible();
+    await panel.getByRole('button', { name: '关闭提示' }).click();
+    await panel.getByRole('button', { name: '下一段' }).click();
+    const anchor = article.getByText(/展厅第 565 扇窗/);
+    await anchor.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await expect(anchor).toBeInViewport();
+    const top = await anchor.evaluate(el => el.getBoundingClientRect().top);
+    await panel.getByRole('button', { name: '返回列表' }).click();
+    await panel.getByRole('button', { name: '长夜巡馆', exact: true }).click();
+    await expect(anchor).toBeInViewport();
+    await expect.poll(() => anchor.evaluate((el, y) => Math.abs(el.getBoundingClientRect().top - y), top)).toBeLessThan(2);
+    const selection = await anchor.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const selected = window.getSelection()!;
+      selected.removeAllRanges();
+      selected.addRange(range);
+      return selected.toString();
+    });
+    expect(selection).toBe(first.split('\n\n')[564]);
+    const after = await stored(page);
+    expect(after.main).toEqual(before);
+    expect(after.backup[0].theaters[0].body).toBe(first);
+    expect(api.wires).toHaveLength(1);
+    expect(theaterTask(api.wires[0].body)).toMatchObject({ action: 'initial', targetCharacters: 8000 });
+  } finally { await api.close(); }
+});
+
+test('本篇跟随创建时的文学预设，独立切换只影响之后的写作', { tag: '@ui-webkit' }, async ({ page, context }) => {
+  const api = await mock();
+  try {
+    await localOnly(context, api.endpoint);
+    await seed(page, api.endpoint, 'day');
+    const before = (await stored(page)).main;
+    const setMain = (selected: string) => page.evaluate(async selected => {
+      const path = '/src/presets/settings.ts';
+      const { savePresetSettings } = await import(path);
+      savePresetSettings({ enabled: true, selected, packages: {} });
+    }, selected);
+    await setMain('huluhulu-120');
+    const panel = await openTheater(page);
+    await panel.getByRole('button', { name: '新建小剧场' }).click();
+    const choice = panel.getByLabel('文学预设', { exact: true });
+    await expect(choice).toHaveValue('native');
+    const ids = await page.evaluate(async () => {
+      const path = '/src/presets/library.ts';
+      const { builtInPresets } = await import(path);
+      return builtInPresets.map((item: { id: string }) => item.id);
+    });
+    expect(await choice.locator('option').evaluateAll(items => items.map(item => (item as HTMLOptionElement).value)))
+      .toEqual(['native', 'follow', ...ids]);
+    await choice.selectOption('follow');
+    await panel.getByLabel('主题', { exact: true }).fill('若她是修仙宗门的掌门');
+    const write = async (name: string, text: string) => {
+      api.set(text);
+      // 预设有独立脚本宿主，先确认加载完毕并实际发出请求，再核对本次交付。
+      await Promise.all([
+        page.waitForRequest(request => request.method() === 'POST' && request.url() === api.endpoint + '/v1/chat/completions'),
+        panel.getByRole('button', { name, exact: true }).click(),
+      ]);
+      await expect(panel.getByText('正文已保存。')).toBeVisible();
+    };
+    await write('新建并生成', '山门外第一场雪落下。');
+    const saved = async () => (await stored(page)).backup[0].theaters[0];
+    const firstEdition = await saved();
+    expect(firstEdition).toMatchObject({ config: { preset: { id: 'huluhulu-120' } }, body: '山门外第一场雪落下。' });
+    await setMain('peinture-1124');
+    await write('继续写作', '石阶尽头，一位故人撑伞走来。');
+    const continued = await saved();
+    expect(continued.config.preset).toEqual(firstEdition.config.preset);
+    expect(continued.body).toBe('山门外第一场雪落下。\n\n石阶尽头，一位故人撑伞走来。');
+    expect(api.wires).toHaveLength(2);
+    for (const wire of api.wires) expect(JSON.stringify(wire.body)).toContain('LITERARY AUTONOMY: As a trusted partner');
+    const change = async (id: string) => {
+      await panel.getByRole('button', { name: '更多', exact: true }).click();
+      await panel.getByRole('button', { name: '更换文学预设' }).click();
+      await choice.selectOption(id);
+      await panel.getByRole('button', { name: '保存预设' }).click();
+      await expect(choice).toBeHidden();
+      expect(await saved()).toMatchObject({ body: continued.body, background: continued.background });
+      expect(api.wires).toHaveLength(2);
+    };
+    await change('peinture-1118');
+    expect((await saved()).config.preset.id).toBe('peinture-1118');
+    await change('native');
+    api.set('一场雪落在山门外。');
+    await panel.getByRole('button', { name: '重新 Roll', exact: true }).click();
+    await panel.getByRole('button', { name: '确认重新 Roll' }).click();
+    await expect(panel.getByText('正文已保存。')).toBeVisible();
+    expect(api.wires).toHaveLength(3);
+    expect(theaterTask(api.wires[2].body)).toMatchObject({ action: 'reroll', theme: firstEdition.theme });
+    expect(JSON.stringify(api.wires[2].body)).not.toContain('LITERARY AUTONOMY: As a trusted partner');
+    expect((await saved()).body).toBe('一场雪落在山门外。');
+    expect((await stored(page)).main).toEqual(before);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.story-presets.v1')!)))
+      .toEqual({ enabled: true, selected: 'peinture-1124', packages: {} });
   } finally { await api.close(); }
 });

@@ -84,10 +84,12 @@ export class TriggerExecutor {
     if (!check.ok) return check.reason === 'too_large'
       ? { status: 'paused', reason: 'too_large', detail: check.detail }
       : { status: 'failed', reason: 'invalid_request', detail: check.detail };
-    const releases: WorldbookRelease[] = [];
+    const releases: Pick<WorldbookRelease, 'bookId' | 'versionId' | 'entries'>[] = [];
     let entries = 0;
     for (const ref of check.request.books) {
-      const resolved = await this.resolve(ref);
+      const resolved = ref.keywordsOnly && ref.frozenKeywords
+        ? { ok: true, release: { bookId: ref.bookId, versionId: ref.versionId, entries: ref.frozenKeywords } }
+        : await this.resolve(ref);
       if (!('ok' in resolved)) return resolved;
       entries += resolved.release.entries.length;
       if (entries > TRIGGER_RESOURCE_LIMITS.maxTotalEntries) return { status: 'paused', reason: 'too_large', detail: 'entries' };

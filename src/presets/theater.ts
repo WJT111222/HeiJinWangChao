@@ -1,0 +1,100 @@
+import type { TheaterRecord } from '../domain/theater/record';
+import type { AiClient, AiResponse, RequestOptions } from '../services/ai/client';
+import { AiError } from '../services/ai/errors';
+import type { AiMessage } from '../services/ai/protocols';
+import type { RequestSnapshot } from '../services/ai/snapshot';
+import { builtInPresets, resolveStoryPreset } from './library';
+import { readPresetSettings } from './settings';
+import { assemblePreset } from './messages';
+import { isOracleId } from './meowssiah/versions';
+import { commentEntry } from './meowssiah/config';
+import { oracle219Id } from './meowssiah219/definition';
+import { isPeinture } from './peintureSettings';
+import { nativeOutputTool } from './nativeDelivery';
+import { corridorTool } from './corridor/config';
+import corridor from './corridor/manifest.json';
+import type { TheaterWindow } from './theaterHost';
+
+/** Resolve “follow” once. A work owns its preference copy, never the global selection or a live editor. */
+export function captureTheaterPreset(choice = 'native') {
+  if (choice === 'native') return;
+  const settings = readPresetSettings();
+  const id = choice === 'follow' ? settings.enabled && settings.selected : choice;
+  if (!id) return;
+  const definition = builtInPresets.find(p => p.id === id);
+  if (!definition) throw new AiError('configuration');
+  const overrides = settings.packages[id];
+  return { id, version: definition.version, ...(overrides && { overrides }) };
+}
+
+// Literary envelopes are optional here. Only project the novel, without routing
+// the reply through the game's Story parser, memory or command handlers.
+export function theaterProse(text: string) {
+  // Remove planning first: a plan can quote the literal body tags.
+  const prose = text.replace(/<(thinking|think|think_nya|report_nya|wave_plan|draft|短期记忆|变量规划|行动选项|wave_summary|wave_options|scene_time|scene_status)\s*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '');
+  // A literal tag quoted in otherwise unwrapped prose is not its envelope.
+  const bodies = [...prose.matchAll(/<(正文|game|now_plot|content)\s*>([\s\S]*?)(?:<\/\1\s*>|$)/gi)];
+  if (!bodies.length || prose.slice(0, bodies[0].index).trim()) return prose;
+  return bodies.map(match => match[2]).join('\n');
+}
+
+async function isolatedScripts(signal: AbortSignal, generate: (run: TheaterWindow['runTheaterScripts']) => Promise<AiResponse>) {
+  signal.throwIfAborted();
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.title = '小剧场独立文学预设';
+  frame.src = '/theater-host.html';
+  let cancel: () => void;
+  const aborted = new Promise<never>((_, reject) => {
+    cancel = () => reject(new AiError('cancelled'));
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+  const loaded = new Promise<void>(resolve => frame.addEventListener('load', () => resolve(), { once: true }));
+  document.body.append(frame);
+  try {
+    await Promise.race([loaded, aborted]);
+    const run = (frame.contentWindow as TheaterWindow).runTheaterScripts;
+    if (!run) throw new AiError('configuration', undefined, { fieldPath: 'tavern.initialization' });
+    return await Promise.race([generate(run), aborted]);
+  } finally {
+    signal.removeEventListener('abort', cancel!);
+    frame.remove();
+  }
+}
+
+export async function generateTheaterLiterature(client: AiClient, snapshot: RequestSnapshot, record: TheaterRecord,
+  messages: AiMessage[], options: RequestOptions): Promise<AiResponse> {
+  const saved = record.config.preset;
+  if (!saved) return client.generate(snapshot, messages, options);
+  const { id, overrides } = saved;
+  const definition = builtInPresets.find(p => p.id === id);
+  if (!definition) throw new AiError('configuration');
+  const preset = await resolveStoryPreset({ definition, overrides });
+  const signal = options.signal ?? new AbortController().signal;
+  const author = record.background.protagonist;
+  const { messages: assembled } = assemblePreset(preset, {
+    user: author, char: '小说人物', history: messages, markers: {},
+  }, undefined, overrides);
+  assembled.push({ role: 'user', content: '只按本篇创作单交付小说正文，题材、视角与目标字数以创作单为准。使用交付工具时仅在正文字段写小说，无需另行索取资料。' });
+  // Tool frame previews may be replaced, while onDelta is used for partial
+  // saves. Only the restored delivery may enter that second channel.
+  let toolPreview = false;
+  const base: RequestOptions = { ...options, presetSampling: preset.sampling, singleTransport: true, recordInspection: false,
+    onLiteraryPreview(delta, replace) { toolPreview = true; options.onLiteraryPreview?.(delta, replace); },
+    onDelta(delta) { if (!toolPreview) options.onLiteraryPreview?.(delta); },
+  };
+  const response = isOracleId(id)
+    ? await client.generate(snapshot, assembled, { ...base, oracleStory: true,
+      oracleEdition: id === oracle219Id ? '2.1.9-3' : undefined,
+      oracleComment: preset.entries.some(e => e.identifier === commentEntry && e.enabled) })
+    : await isolatedScripts(signal, run => run({
+      preset, overrides, messages: assembled, protocol: snapshot.channel.protocol,
+      chat: { id: record.id, author, task: record.theme },
+    }, signal, (outbound, theaterHost) => client.generate(snapshot, outbound, {
+      ...base, theaterHost, tavernType: 'normal',
+      storyDeliveryTool: id === corridor.id ? corridorTool : isPeinture(id) ? nativeOutputTool : undefined,
+    })));
+  const text = theaterProse(response.text);
+  if (text && !signal.aborted) options.onDelta?.(text);
+  return { ...response, text };
+}

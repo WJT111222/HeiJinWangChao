@@ -424,6 +424,11 @@ export class WorldbookLibrary {
 
   /** One consistent read of flags and enabled releases. Ordinary books stay on the existing Worker path. */
   async worldview(): Promise<MainWorldview> {
+    return (await this.captureMainBooks()).view;
+  }
+
+  /** Reuse this same verified read when a novel also needs the keyword rules. */
+  async captureMainBooks(): Promise<{ view: MainWorldview; releases: WorldbookRelease[] }> {
     const overrides = promptOverrides();
     const captured = await transaction(this.database, [MAIN_SETTINGS, ENABLED, BOOKS, SUMMARIES, RELEASES], 'readonly', async tx => {
       const official = await readOfficial(tx);
@@ -461,7 +466,9 @@ export class WorldbookLibrary {
       const text = captured.official[id] ? promptOverride(id, overrides) : undefined;
       return text === undefined ? [] : [[id, text]];
     }));
-    return { official: captured.official, books, ...(books.length ? { slots: captured.slots } : {}), ...(Object.keys(officialOverrides).length ? { officialOverrides } : {}) };
+    const view = { official: captured.official, books, ...(books.length ? { slots: captured.slots } : {}),
+      ...(Object.keys(officialOverrides).length ? { officialOverrides } : {}) };
+    return { view, releases: captured.releases };
   }
 
   /** The workflow lock serializes captures for this save. Keep the accepted candidate intact

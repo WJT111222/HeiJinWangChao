@@ -83,9 +83,15 @@ export const SettingsSchema = z.strictObject({
     loanReminderDays: z.number().int().min(0).max(30).default(3),
   }).optional(),
   theater: z.strictObject({
-    length: z.enum(['short', 'medium', 'long', 'extra', 'custom']).default('medium'),
+    length: z.enum(['six', 'eight', 'extra', 'custom', 'short', 'medium', 'long']).default('eight'),
     customChars: z.number().int().min(100).max(100000).optional(),
     perspective: z.enum(['follow', 'first', 'second', 'third']).default('follow'),
+  }).transform(theater => {
+    // An explicit V1 preference remains available as a custom target. Saved works own their numeric targets.
+    const { length } = theater;
+    if (length === 'short' || length === 'medium' || length === 'long')
+      return { ...theater, length: 'custom' as const, customChars: { short: 1500, medium: 3000, long: 5000 }[length] };
+    return { ...theater, length };
   }).optional(),
   theaterPrompt: z.string().trim().min(1).max(8000).optional(),
   display: z.strictObject({
@@ -142,7 +148,7 @@ export function mergeSettingsChanges(base: Settings, edited: Settings, latest: S
     phone: edited.phone && JSON.stringify(base.phone) !== JSON.stringify(edited.phone)
       ? section(base.phone ?? { loanReminderDays: 3 }, edited.phone, latest.phone ?? { loanReminderDays: 3 }) : latest.phone,
     theater: edited.theater && JSON.stringify(base.theater) !== JSON.stringify(edited.theater)
-      ? section<NonNullable<Settings['theater']>>(base.theater ?? { length: 'medium', perspective: 'follow' }, edited.theater, latest.theater ?? { length: 'medium', perspective: 'follow' }) : latest.theater,
+      ? section<NonNullable<Settings['theater']>>(base.theater ?? { length: 'eight', perspective: 'follow' }, edited.theater, latest.theater ?? { length: 'eight', perspective: 'follow' }) : latest.theater,
     theaterPrompt: base.theaterPrompt === edited.theaterPrompt ? latest.theaterPrompt : edited.theaterPrompt,
     prompts: section(base.prompts, edited.prompts, latest.prompts),
     memory: section(base.memory, edited.memory, latest.memory),

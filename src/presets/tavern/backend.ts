@@ -13,23 +13,26 @@ import { safeMime } from './responseFormat';
 import { tavernWire } from './wire';
 import { corridorTool } from '../corridor/config';
 
+const pageHost = { tavernTools, tavernEvents, fetchGeneration };
+export type TavernHost = typeof pageHost;
+
 export async function sendTavern(snapshot: RequestSnapshot, type: GenerationType, messages: AiMessage[], sampling: Sampling | undefined,
   stream: boolean, signal: AbortSignal, trace: UpstreamTrace,
   send: (wire: ReturnType<typeof tavernWire>, signal: AbortSignal) => Promise<Response>, nativeReference?: readonly AiMessage[], playerWorldbook?: PlayerWorldbook, storyDeliveryTool?: string, auditedHost = false, onLiteraryPreview?: LiteraryProgress,
-  onUnverifiedTool?: (read: () => string) => void, secrets: readonly string[] = []) {
+  onUnverifiedTool?: (read: () => string) => void, secrets: readonly string[] = [], host: TavernHost = pageHost) {
   const data: GenerationData = { type, messages, ...sampling, stream, n: 1, enable_web_search: false, request_images: false, model: snapshot.model,
     max_tokens: snapshot.channel.parameters.maxOutputTokens, chat_completion_source: 'custom', custom_prompt_post_processing: '' };
-  try { await tavernTools.apply(data); }
+  try { await host.tavernTools.apply(data); }
   catch {
     const failure = new AiError('configuration', undefined, { fieldPath: 'tavern.shouldRegister' });
     attachFailureDiagnostic(failure, { phase: 'preset_init' });
     throw failure;
   }
-  await tavernEvents.emit('chat_completion_settings_ready', data);
+  await host.tavernEvents.emit('chat_completion_settings_ready', data);
   trace.clock.first('settingsReadyMs');
   signal.throwIfAborted();
   try {
-    const result = await fetchGeneration(data, signal, async request => {
+    const result = await host.fetchGeneration(data, signal, async request => {
       const actual = AbortSignal.any([signal, request.signal]);
       try {
         const wire = tavernWire(snapshot, await request.json(), nativeReference, playerWorldbook);

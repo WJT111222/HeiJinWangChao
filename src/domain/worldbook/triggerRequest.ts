@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GENERATION_TRIGGERS, IdentifierSchema } from './schema';
+import { GENERATION_TRIGGERS, IdentifierSchema, WorldbookEntrySchema } from './schema';
 import { DEFAULT_TRIGGER_SETTINGS, type TriggerSettings } from './trigger';
 
 /**
@@ -49,7 +49,11 @@ const SettingsSchema = z.strictObject({
 }).optional();
 
 export const WorkerTriggerRequestSchema = z.strictObject({
-  books: z.array(BookRefSchema).max(TRIGGER_RESOURCE_LIMITS.maxBooks),
+  // Only theater supplies its own frozen main-book keywords. Do not cache
+  // these under a live library reference or replace them from the shelf.
+  books: z.array(BookRefSchema.extend({
+    frozenKeywords: z.array(WorldbookEntrySchema).optional(),
+  })).max(TRIGGER_RESOURCE_LIMITS.maxBooks),
   messages: z.array(z.string()).max(TRIGGER_RESOURCE_LIMITS.maxMessages),
   contextTokens: z.number().nonnegative(),
   storyRemainingTokens: z.number().nonnegative(),

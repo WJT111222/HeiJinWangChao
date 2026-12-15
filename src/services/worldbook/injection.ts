@@ -90,7 +90,7 @@ function creationMessage(positions: InjectionPlan): InjectionPlan {
   return { before, after: [], authorNoteTop: [], authorNoteBottom: [], exampleMessages: [], atDepth: [], outlets: {} };
 }
 
-function describeSlots(view: MainWorldview) {
+function describeSlots(view: MainWorldview, frozen = false) {
   const legacy = [...view.books];
   const slots = view.slots ?? officialIds.map((id) => (view.official[id] ? true : legacy.shift()?.bookId));
   const describe = (book: MainWorldview['books'][number]) => book.title + ' · 书库 · ' + book.versionId;
@@ -99,6 +99,7 @@ function describeSlots(view: MainWorldview) {
       if (!slot) return '停用';
       if (slot === true) {
         const module = promptManifest.modules.find((m) => m.id === officialIds[index])!;
+        if (frozen) return module.title + ' · 本篇冻结';
         return (
           module.title +
           ' · ' +
@@ -132,10 +133,12 @@ export async function prepareWorldbookRequest(input: RequestInput) {
   const prefs = await withWorldbookLibrary((lib) => lib.preferences());
   const required = talent ? [...messages, talent] : messages;
   const budget = capacity(prefs, foundation ? [...required, foundation] : required, output);
-  const texts = await officialTexts(view);
+  // Theater includes the frozen official text in its foundation already.
+  const theater = input.channel === 'theater';
+  const texts = theater ? [] : await officialTexts(view);
   const report: InjectionReport = {
     channel: input.channel,
-    slots: describeSlots(view),
+    slots: describeSlots(view, theater),
     sources: [],
     budget,
     foundationTokens:

@@ -3,6 +3,7 @@ import { TRIGGER_RESOURCE_LIMITS } from '../../domain/worldbook/triggerRequest';
 import { capacity } from './capacity';
 import { withWorldbookLibrary } from './mainWorldview';
 import { logicalMessageCount } from '../../domain/worldbook/timedEffects';
+import type { WorldbookEntry } from '../../domain/worldbook/schema';
 import type { MainWorldview } from '../../domain/worldbook/mainWorldbook';
 import type { ComposeInput } from '../../prompts/context';
 import type { GenerationType } from '../../presets/tavern/events';
@@ -30,7 +31,7 @@ export const STORY_WORLDBOOK_CONNECTED: boolean = true;
 
 export interface StoryWorldbookInput {
   settings?: ReturnType<typeof triggerSettings>;
-  mainBooks?: MainWorldview['books'];
+  mainBooks?: (MainWorldview['books'][number] & { frozenKeywords?: WorldbookEntry[] })[];
   /** 可扫描的逻辑消息，最新的在前（玩家行动、已结算正文；不含隐藏状态）。 */
   messages: readonly string[];
   /** 世界书预算参考值（Token）。 */
@@ -202,9 +203,10 @@ export async function prepareStoryWorldbook(
       missing = second.value.missing ?? 0;
       if (input.mainBooks) {
         const mainIds = new Set(input.mainBooks.map(book => book.bookId));
-        const frozen = input.mainBooks.map(({bookId,versionId,contentHash,title}) => {
+        const frozen = input.mainBooks.map(({bookId,versionId,contentHash,title,frozenKeywords}) => {
           const current = books.find(b => b.ref.bookId === bookId && b.ref.contentHash === contentHash);
-          return {title, maxScanDepth:current?.maxScanDepth, ref:{bookId,versionId,contentHash,keywordsOnly:true}};
+          return {title, maxScanDepth:current?.maxScanDepth, ref:{bookId,versionId,contentHash,keywordsOnly:true,
+            ...(frozenKeywords && {frozenKeywords})}};
         });
         // The current shelf and the frozen turn each fit separately, but their union may not.
         const ordinary = books.filter(({ref}) => !ref.keywordsOnly && !mainIds.has(ref.bookId));
