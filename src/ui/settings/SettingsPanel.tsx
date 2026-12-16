@@ -23,6 +23,7 @@ import { STORY_STYLES } from './storyStyles';
 import type { StoryStyle } from './storyStyles';
 import { STORY_DIFFICULTIES, storyDifficulty } from './storyDifficulty';
 import type { StoryDifficulty } from './storyDifficulty';
+import type { HaremGenderPreference } from '../../domain/harem/schema';
 import { NoticeLinks } from '../notices/Notices';
 import './settings-paper.css';
 import type { NoticeKind } from '../notices/useNotices';
@@ -63,6 +64,7 @@ export function SettingsPanel({
   onWorldbookDirtyChange,
   onOpenNotice,
   storageDiagnostics,
+  haremPreference,
 }: {
   settings: Settings;
   repository?: SaveRepository;
@@ -82,6 +84,7 @@ export function SettingsPanel({
   storageDiagnostics?: ReactNode;
   onOpenPlayerInstructions: () => void;
   onSave: (settings: Settings, base?: Settings) => Settings | void;
+  haremPreference?: { value: HaremGenderPreference; onChange: (preference: HaremGenderPreference) => Promise<void> };
 }) {
   const desktop=useDesktopFeedback();
   const displayEffectsId = useId();
@@ -281,7 +284,7 @@ export function SettingsPanel({
       {(!desktop || tab !== 'variables') && <nav aria-label="设置分类" className="settings-nav" hidden={!desktop&&!mobileHome}>
         {settingsGroups.map(([groupName, items]) => <Fragment key={groupName}>
           <div className="settings-group-name">{groupName}</div>
-          {(items as readonly PageInfo[]).filter(([id]) => id !== 'variables' || Boolean(variableSaveId)).map(([id, seal, name, description]) => <button key={id} data-page={id} data-settings-category={name} aria-label={name}
+          {(items as readonly PageInfo[]).filter(([id]) => (id !== 'variables' && id !== 'harem') || Boolean(variableSaveId)).map(([id, seal, name, description]) => <button key={id} data-page={id} data-settings-category={name} aria-label={name}
             aria-pressed={desktop && tab === id} onClick={() => navigate(id)}>
             <i aria-hidden="true">{seal}</i>{desktop ? <span>{name}</span> : <span className="settings-row-text"><strong>{name}</strong><small>{description}</small></span>}
             {dirtyPages[id] && <span className="dirty" aria-hidden="true" title="有未保存的修改"/>}{!desktop && <span aria-hidden="true">›</span>}
@@ -352,6 +355,9 @@ export function SettingsPanel({
             </div>
           </>
         )}
+        {tab === 'harem' && (haremPreference
+          ? <HaremPreferenceField value={haremPreference.value} onChange={haremPreference.onChange} />
+          : <p>打开存档后可设置当前存档的后宫加入性别。</p>)}
         {tab === 'prompts' && <><p>逐项开关正文提示词里的可选模块；每个模块的完整原文可以在 <button className="ai-link" onClick={() => navigate('promptmgr')} aria-label="前往提示词管理">提示词管理</button> 里查看。</p><div className="settings-fields">
               {(
                 [
@@ -570,6 +576,35 @@ function LengthField({ disabled, min, max, custom, minInput, onTier, onCustom, o
       </div>
     </fieldset>
   );
+}
+
+/** 后宫加入性别只写当前存档，选中后立即保存；不走本地设置草稿。 */
+function HaremPreferenceField({ value, onChange }: { value: HaremGenderPreference; onChange: (preference: HaremGenderPreference) => Promise<void> }) {
+  const [pending, setPending] = useState<HaremGenderPreference | null>(null);
+  const [notice, setNotice] = useState('');
+  async function choose(next: HaremGenderPreference) {
+    if (pending || next === value) return;
+    setPending(next);
+    setNotice('');
+    try { await onChange(next); }
+    catch (error) { setNotice(error instanceof Error ? error.message : '后宫偏好未保存'); }
+    finally { setPending(null); }
+  }
+  return <>
+    <p className="muted">仅影响后续成员加入，不自动移除已有成员，也不影响普通 NPC 生成或交往。缺省仅女性。选择后立即写入当前存档。</p>
+    <div className="settings-fields">
+      <label>后宫成员性别偏好
+        <select aria-label="后宫成员性别偏好" value={pending ?? value} disabled={Boolean(pending)}
+          onChange={event => void choose(event.target.value as HaremGenderPreference)}>
+          <option value="female">仅女性</option>
+          <option value="male">仅男性</option>
+          <option value="any">不限性别</option>
+        </select>
+      </label>
+    </div>
+    {pending && <p className="muted">正在保存偏好…</p>}
+    {notice && <p role="alert">{notice}</p>}
+  </>;
 }
 
 /** 剧情难度：三档，独立于风格；使用文学预设时同样生效，因此不放进被预设禁用的分组。 */

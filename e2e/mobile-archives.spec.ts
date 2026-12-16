@@ -24,7 +24,7 @@ for(const [width,height] of [[375,667],[390,844],[430,932],[392,420],[900,800]])
  const settings = await openPaperSettings(page);
  const categories = settings.getByRole('navigation', { name: '设置分类' }).locator('button[data-page]');
  await expect(categories).toHaveText([
-  '连渠道与密钥', '配模型分配', '网跨域与网络', '文正文与风格', '预文学预设', '词提示词开关',
+  '连渠道与密钥', '配模型分配', '网跨域与网络', '文正文与风格', '预文学预设', '词提示词开关', '宫后宫',
   '书世界书', '发发送方式', '段生成阶段', '时超时与重试', '忆记忆', '机手机', '图文生图',
   '剧小剧场', '色外观与提示音', '乐背景音乐', '量变量管理', '管提示词管理', '言反馈建议',
  ].map(label => new RegExp(label)));
