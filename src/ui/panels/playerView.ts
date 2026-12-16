@@ -83,7 +83,6 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
     summaries: state.memories.npcSummaries[person.id] ?? [],
   }));
   return {
-    haremPreference: state.haremGenderPreference ?? 'female',
     ...(state.harem ? {harem:playerHousehold(state.harem)} : {}),
     playMode: state.playMode,
     worldClock:state.worldClock,

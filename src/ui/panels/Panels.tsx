@@ -10,7 +10,6 @@ import { InventoryPanel } from './InventoryPanel';
 import { HistoryPanel } from './HistoryPanel';
 import { MemoryPanel } from './MemoryPanel';
 import { NpcPanel } from './NpcPanel';
-import type { HaremGenderPreference } from '../../domain/harem/schema';
 import type { NpcManagement } from './NpcPanel';
 
 // 右侧世界资料栏、手机世界资料目录与历史回看共用这一顺序：先人与势力，再地图、物品，其余在后。
@@ -26,8 +25,8 @@ export const panelNames = [
   '记忆',
 ] as const;
 export type PanelName = (typeof panelNames)[number];
-export function Panels({ name, view, onOpenHistory, npcManagement, initialId, links, removal, onPreferenceChange, preferenceSaving, preferenceNotice }: { name: PanelName; view: PlayerView; onOpenHistory?:()=>void; npcManagement?: NpcManagement; removal?: ListRemovalControls; initialId?: string; links?: ArchiveLinks; onPreferenceChange?: (preference: HaremGenderPreference) => void; preferenceSaving?: boolean; preferenceNotice?: string }) {
-  if (name === '后宫') return <HaremPanel view={view} management={npcManagement} onPreferenceChange={onPreferenceChange} preferenceSaving={preferenceSaving} preferenceNotice={preferenceNotice}/>;
+export function Panels({ name, view, onOpenHistory, npcManagement, initialId, links, removal }: { name: PanelName; view: PlayerView; onOpenHistory?:()=>void; npcManagement?: NpcManagement; removal?: ListRemovalControls; initialId?: string; links?: ArchiveLinks }) {
+  if (name === '后宫') return <HaremPanel view={view} management={npcManagement}/>;
   if (name === 'NPC') return <NpcPanel view={view} management={npcManagement} removal={removal} initialId={initialId} onOpenOrganization={links?.organization} />;
   if (name === '势力组织') return <OrganizationPanel view={view} initialId={initialId} links={links}/>;
   if (name === '我的势力') return <FactionPanel view={view} links={links}/>;
