@@ -109,8 +109,8 @@ test('三种后宫性别偏好可切换、写入存档并在刷新后恢复', { 
     finally { repository.close(); }
   });
   expect(await readPreference()).toBe('female');
+  let panel = await openArchive(page, '后宫');
   for (const value of ['male', 'any', 'female'] as const) {
-    const panel = await openArchive(page, '后宫');
     const select = panel.getByRole('combobox', { name: '后宫成员性别偏好' });
     await expect(select).toBeEnabled();
     await select.selectOption(value);
@@ -119,8 +119,8 @@ test('三种后宫性别偏好可切换、写入存档并在刷新后恢复', { 
     await expect(panel.getByText('暂无正式后宫成员')).toHaveCount(0);
     await page.reload();
     await expect(page.getByTestId('story-reader')).toBeVisible();
-    const again = await openArchive(page, '后宫');
-    await expect(again.getByRole('combobox', { name: '后宫成员性别偏好' })).toHaveValue(value);
+    panel = await openArchive(page, '后宫');
+    await expect(panel.getByRole('combobox', { name: '后宫成员性别偏好' })).toHaveValue(value);
     expect(await readPreference()).toBe(value);
   }
 });
