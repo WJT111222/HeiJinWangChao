@@ -11,6 +11,7 @@ const plan = z.strictObject({
   status: z.enum(['planned', 'active', 'blocked', 'done', 'cancelled']),
   visibility,
 });
+// Kept for old save compatibility; no longer generated or advanced at runtime.
 const pregnancy = z.strictObject({
   status: z.enum(['unknown', 'not_pregnant', 'suspected', 'confirmed', 'ended']),
   startedAt: GameTimeSchema.optional(),
@@ -49,6 +50,9 @@ const member = z.strictObject({
   pregnancy: pregnancy.extend(source).optional(),
 });
 
+export const HaremGenderPreferenceSchema = z.enum(['female', 'male', 'any']).default('female');
+export type HaremGenderPreference = z.infer<typeof HaremGenderPreferenceSchema>;
+
 export const HaremSchema = z.strictObject({
   members: entityTable(member),
   overview: overview.extend(source).optional(),
@@ -72,6 +76,18 @@ export function activeMembers(harem: Harem) {
         (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
 }
+
+/** Preference is stored on GameState; this helper reads it with default. */
+export function haremGenderPreference(state: { haremGenderPreference?: HaremGenderPreference }): HaremGenderPreference {
+  return state.haremGenderPreference ?? 'female';
+}
+
+export function haremJoinGenderAllowed(pref: HaremGenderPreference, gender: 'female' | 'male' | 'unknown' | undefined): boolean {
+  if (gender !== 'female' && gender !== 'male') return false;
+  if (pref === 'any') return true;
+  return pref === gender;
+}
+
 const subject = { npcId: IdSchema, reason: TextSchema };
 export const HaremChangesSchema = z
   .array(
@@ -80,7 +96,7 @@ export const HaremChangesSchema = z
       z.strictObject({ op: z.literal('leave'), ...subject, from: standingScore }),
       z.strictObject({ op: z.literal('score'), ...subject, from: standingScore, to: standingScore }),
       z.strictObject({ op: z.literal('plan'), ...subject, value: plan.nullable() }),
-      z.strictObject({ op: z.literal('pregnancy'), ...subject, value: pregnancy }),
+      // pregnancy op removed; field retained only for legacy data
       z.strictObject({ op: z.literal('overview'), reason: TextSchema, value: overview }),
       z.strictObject({ op: z.literal('pair'), reason: TextSchema, value: pair }),
       z.strictObject({ op: z.literal('child'), reason: TextSchema, value: parentage }),
@@ -97,7 +113,7 @@ export const HaremCommandSchema = z.strictObject({
   changes: HaremChangesSchema,
 });
 
-/** World 只推进场外的成员计划、成员间关系和家庭总体局势；地位、加入退出、妊娠与子女只属于人物与实体。 */
+/** World 只推进场外的成员计划、成员间关系和家庭总体局势；地位、加入退出与子女只属于人物与实体。 */
 export const HaremBackgroundChangesSchema = z
   .array(
     z.discriminatedUnion('op', [
