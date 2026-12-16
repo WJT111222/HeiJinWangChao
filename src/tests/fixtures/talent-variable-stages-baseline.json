@@ -1,18 +1,18 @@
 {
-  "withTalent": "3fcfb1764394f3f8c99402ff41f83528a807feb2c0db12a40edd038c37372117",
+  "withTalent": "45d96da547e4f914b39d5fff59da8fda6b39a24dd3ac72f4a971527abe4fe175",
   "results": [
     {
       "stage": "story",
       "mode": "opening",
-      "messages": "52b726b2577460eaa3637e2d6a072b89c6abaa1bc9abc35a0d3f32a321b76a2f",
-      "context": "c7a42e3cdbfd3d65f53a2596a1b01ef9438b3ae68e6dabeca5b1ed2849e7434f",
+      "messages": "d599cb9bdac1231a1f5b706b3701f1bbd3aff2d286bd173d4eac86cfd997250e",
+      "context": "6cb934d8b3f87b9c94e49abe75a6ce11278649201049042f888360d4e9f1450b",
       "modules": "3acccf2f75a5eb9356c76bd55f2e883bce8aafb51b6d6dbe3b866e96ba03a222"
     },
     {
       "stage": "story",
       "mode": "regular",
-      "messages": "f5e1b0cfb0482062d32b6999595e475c817934468105462e9d0927c501500826",
-      "context": "8aa09678ba18afe3b2d8deaf69a7bf2685563c4ef91d49fc98d5009c1fadda05",
+      "messages": "ddd9d86d70fcb428808d4f70a96df527e68bd92782250bfcfa7d21a34307db03",
+      "context": "8beb63361357babcd2ac4c549fc81cbda6febc3f2cd02ef6774354d1a4829230",
       "modules": "2a4b26bcd6694c14eb1682b401af85ff4a55d520b77eeec1dd3f4279ab6287b1"
     },
     {
@@ -32,30 +32,30 @@
     {
       "stage": "variables",
       "mode": "opening",
-      "messages": "c900b4ecb61309c47343823da5933af275be2ef70c09d9bccfd6fade68ff4584",
-      "context": "2c0a25acfa08775087d3d520c23314e9ac0b836806e264765bfb4809deadae34",
+      "messages": "ac183316200877582334ebe87c287c8bb7046be4220249510b0b7aeff8cb59bc",
+      "context": "679d95da7633d514a1fad073b8099ada449317897e967fc8ad7b42c634621b93",
       "modules": "4a140bef8561ffbf3e1d0fc8abe03a7ef102677f1d7975841663af4cb3b4d17c"
     },
     {
       "stage": "variables",
       "mode": "regular",
-      "messages": "3fd31ae5015f3366ca3a145aa6d5b3f51c2d9f082cea194331e101b024ab3610",
-      "context": "e325c448f99453079bc59b64689db19676cdf545e4c926055c1bf66d75c38f4d",
+      "messages": "81add3779ef0fe09eb918ec27fb746e55066a5ebd17b9768c82c7b98e5bf98ef",
+      "context": "f93358e22640bac30600ab2da75513aafd5044fdf178124c8330786609b7ad08",
       "modules": "043b3833562e11cc6bb78898f13c608083cf5c273b14b10e46b46beab0fb53e3"
     },
     {
       "stage": "world",
       "mode": "opening",
-      "messages": "2ac36d0746620ae5247d0391d478dae43c19c6ca040a54510ceabb0bc30587c5",
-      "context": "ac8b27a6ba09d0a442b1891c224a7f7ed5452063fcb581029a75be0f3c65c4b4",
-      "modules": "4b4b28723d3eee920d9e0e9c9d6474989b1e80b64a7af06c3a7145c0988fbcde"
+      "messages": "4e24a8581819838e82ead184b653e625f75dccc23c5f1be0c261651192c9d269",
+      "context": "b14ad3b0804ae88a56be92f215405b1f8f00fc1a49f987639f8bc20b7e5a4429",
+      "modules": "1465555fd230f864cc0c5997b2ab2f78f103535f57ff7d79c87993d550646a06"
     },
     {
       "stage": "world",
       "mode": "regular",
-      "messages": "f2efc0fc08ff22394aa60acfd62c7df3e17b08b6b02c9d1d90059740f617f2ee",
-      "context": "a8512e3f8a07c2b268defdd0df42e6927710364709507e5c4342ecbbc3b0139b",
-      "modules": "5c0b061eca4f3140fc280ddb46e56d3d85f718899f1ef6f1ad084722a4e3052b"
+      "messages": "cf36b662130ac406066d3ae7098202203a3bbe4ffd8f0ed38660784f6ee43b5e",
+      "context": "902f763f6937a4f463ad594c8e0382102c2093aba52ed7d2baca3340b0cb0e38",
+      "modules": "ec66c63012fcd5a68cb06ffa33ae4419bd007b610734f1ec5fe8e682611d08a0"
     }
   ]
 }
