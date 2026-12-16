@@ -145,8 +145,8 @@ export function theaterBackground(state: GameState, theme: string): TheaterBackg
       weather: state.weatherText, environment: state.environmentText,
     },
     characters: cast(state, theme).map(person => character(state, person)),
-    household: household && { ...household, members: household.members.map(({ npcId, statusValue, plan, pregnancy }) =>
-      ({ npcId, statusValue, plan, pregnancy })) },
+    household: household && { ...household, members: household.members.map(({ npcId, statusValue, plan }) =>
+      ({ npcId, statusValue, plan })) },
     items: Object.values(state.items).map(({ id, name, ownerRef, description, itemDetails, conditionText }) =>
       ({ id, name, ownerRef, description, itemDetails, conditionText })),
     vehicle: hero.currentWear.currentVehicleAssetId && state.economy.vehicles[hero.currentWear.currentVehicleAssetId]?.name,

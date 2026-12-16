@@ -6,13 +6,6 @@ import { NpcPanel, type NpcManagement } from './NpcPanel';
 import { dateTime, type PlayerView } from './playerView';
 import './harem.css';
 
-const pregnancyLabels = {
-  unknown: '尚未确认',
-  not_pregnant: '未妊娠',
-  suspected: '疑似妊娠',
-  confirmed: '已确认妊娠',
-  ended: '妊娠已结束',
-};
 const kinships = { biological: '亲生', adoptive: '收养', step: '继亲', other: '其他' };
 const planLabels = { planned: '计划中', active: '进行中', blocked: '受阻', done: '已完成', cancelled: '已取消' };
 function visiblePlan(member: HaremMember) {
@@ -46,8 +39,6 @@ export function HaremPanel({ view, management }: { view: PlayerView; management?
       text: change.from === null ? `加入 · 地位 ${change.to}` : change.to === null ? '退出' : `地位 ${change.from} → ${change.to}`,
       reason: change.reason,
     }))),
-    ...Object.values(h?.members ?? {}).flatMap((m) => m.pregnancy && m.pregnancy.status !== 'unknown'
-      ? [{ key: `${m.id}:pregnancy`, id: m.id, at: m.pregnancy.at, index: 0, text: pregnancyLabels[m.pregnancy.status], reason: m.pregnancy.reason }] : []),
     ...children.flatMap((c) => [{ key: `${c.childNpcId}:child`, id: c.corrections ? c.childNpcId : c.parentNpcId, at: c.at, index: 0,
       text: c.corrections ? `子女 ${name(c.childNpcId)} 登记` : `${kinships[c.kinship]}子女 ${name(c.childNpcId)} 登记`,
       reason: c.corrections ? '' : c.reason },
@@ -64,7 +55,6 @@ export function HaremPanel({ view, management }: { view: PlayerView; management?
   const stats = [
     { label: '现役成员', value: `${members.length}`, note: exited.length ? `历史退出 ${exited.length} 人` : '暂无退出' },
     { label: '和谐度', value: harmony === null ? '尚未确认' : `${harmony}`, meter: harmony ?? undefined },
-    { label: '妊娠', value: `${members.filter((m) => m.pregnancy?.status === 'confirmed').length}`, note: '已确认' },
     { label: '主角子嗣', value: `${children.length}`, note: '已知' },
   ];
 
@@ -115,7 +105,6 @@ export function HaremPanel({ view, management }: { view: PlayerView; management?
                 <p className="hh-meta">{[p.age !== undefined ? `${p.age} 岁` : '', p.identity || '尚未确认', place].filter(Boolean).join(' · ')}</p>
                 {p.relationshipText && <p className="hh-relation">{p.relationshipText}</p>}
                 <div className="hh-tags">
-                  {m.pregnancy && m.pregnancy.status !== 'unknown' && <span className="hh-pill" data-tone={m.pregnancy.status === 'confirmed' ? 'gold' : undefined}>{pregnancyLabels[m.pregnancy.status]}</span>}
                   {plan && <span className="hh-pill">{plan.action} · {planLabels[plan.status]}</span>}
                   {offspring.map((c) => <span key={c.childNpcId} className="hh-child">子女 {link(c.childNpcId)}<small>{kinships[c.kinship]}</small></span>)}
                 </div>

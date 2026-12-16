@@ -143,19 +143,12 @@ describe('成员、家庭和权限边界', () => {
       apply(joined, [{ op: 'plan', npcId: 'b', value: null, reason }]).harem?.members.b.plan,
     ).toBeUndefined();
   });
-  it('推测、确认及结束各自有来源；时间推进不产生孩子，亲子类型与重复引用严格验证', () => {
+  it('时间推进不产生孩子，亲子类型与重复引用严格验证', () => {
     const s = base();
     s.npc.twin1 = { ...npc('twin1'), age: 0 };
     s.npc.twin2 = { ...npc('twin2'), age: 0 };
-    const preg = (status: string) => ({
-      op: 'pregnancy',
-      npcId: 'a',
-      reason,
-      value: { status, visibility: 'player_known' },
-    });
-    let state = apply(s, [join('a', 100), preg('suspected')]);
+    let state = apply(s, [join('a', 100)]);
     expect(state.harem?.children).toHaveLength(0);
-    state = apply(state, [preg('confirmed')]);
     const advanced = commitCommands(state, 'later', state.revision, [
       {
         type: 'SetWorldClock',
@@ -170,7 +163,7 @@ describe('成员、家庭和权限边界', () => {
     expect(() =>
       apply(advanced, [{ ...reg, value: { ...reg.value, protagonistParentage: 'suspected' } }]),
     ).toThrow();
-    const ended = apply(advanced, [preg('ended'), reg, familyChild('twin2', 'a', 'step')]);
+    const ended = apply(advanced, [reg, familyChild('twin2', 'a', 'step')]);
     expect(ended.harem?.children.map((c) => c.kinship)).toEqual(['biological', 'step']);
     const original = ended.harem!.children[0];
     const corrected = apply(ended, [{ ...reg, value: { ...reg.value, kinship: 'adoptive' } }]);
@@ -233,4 +226,27 @@ it('多成员档案按当前行动选取 Story 资料，旧地位依据不会进
   }
   expect(bytes(householdContext(s.harem!, s.npc, true, '')) - before).toBeLessThan(2);
   expect(JSON.stringify(projection)).not.toContain('双方决定');
+});
+
+describe('后宫性别偏好', () => {
+  it('默认 female；male 偏好阻止女性加入，允许男性；any 允许两者；已有成员不受影响', () => {
+    const femaleState = base();
+    femaleState.haremGenderPreference = 'female';
+    expect(() => apply(femaleState, [join('a', 100)])).not.toThrow();
+
+    const maleState = base();
+    maleState.haremGenderPreference = 'male';
+    maleState.npc.a.gender = 'male';
+    expect(() => apply(maleState, [join('a', 100)])).not.toThrow();
+
+    const blocked = base();
+    blocked.haremGenderPreference = 'male';
+    // a is female from base()
+    expect(() => apply(blocked, [join('a', 100)])).toThrow();
+
+    const anyState = base();
+    anyState.haremGenderPreference = 'any';
+    anyState.npc.a.gender = 'male';
+    expect(() => apply(anyState, [join('a', 100)])).not.toThrow();
+  });
 });

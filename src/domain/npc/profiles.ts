@@ -21,8 +21,11 @@ export function restoreNpcProfile(state: GameState, npcId: string, identityKey: 
   const next = GameStateSchema.parse(state), npc = next.npc[npcId], archive = next.dormantNpcProfiles?.[npcId];
   requireData(npc?.kind === 'ordinary' && npc.identityKey === identityKey && archive?.identityKey === identityKey,
     'NPC_IDENTITY', '没有属于当前人物身份的专属档案');
-  requireData(!archive.profile.privateProfile || npc.gender === 'female' && (npc.age === undefined || npc.age >= 18),
-    'NPC_KIND', '当前人物不符合私密档案恢复资格，原档案继续保留');
+  // Adult male or female special NPCs may hold privateProfile. Minors and unknown gender may not.
+  const adult = npc.age === undefined || npc.age >= 18;
+  const eligible = (npc.gender === 'female' || npc.gender === 'male') && adult;
+  requireData(!archive.profile.privateProfile || eligible,
+    'NPC_KIND', '当前人物不符合私密档案恢复资格（须为已确认成年男性或女性），原档案继续保留');
   next.npc[npcId] = { ...npc, ...archive.profile, kind: 'special', ...(npc.importancePreference ? {importancePreference:'special' as const} : {}) };
   delete next.dormantNpcProfiles![npcId];
   return GameStateSchema.parse(next);

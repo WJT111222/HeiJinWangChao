@@ -32,7 +32,7 @@ describe('privateProfile via UpdateNpc', () => {
     expect((state.npc.n1 as any).privateProfile?.bodyDescription).toBe('描述B');
   });
 
-  it('rejects privateProfile on ordinary or male NPC', () => {
+  it('rejects privateProfile on ordinary NPC; allows adult male special NPC', () => {
     const ordinary = NpcSchema.parse({
       id: 'o1', identityKey: 'ko', aliases: [], name: '普通', skills: [],
       kind: 'ordinary', onScene: true, affinity: 0, relationshipText: 'r', memories: [], knownInformation: [],
@@ -50,9 +50,17 @@ describe('privateProfile via UpdateNpc', () => {
       onScene: true, affinity: 0, relationshipText: 'r', memories: [], knownInformation: [],
     });
     const stateM = makeState(male);
-    expect(() => applyVariableCommand(stateM, {
+    applyVariableCommand(stateM, {
       type: 'UpdateNpc', commandId: 'c', evidence: 'e', expectedRevision: 1, npcId: 'm1',
-      changes: { privateProfile: { chestDescription: 'x' } },
+      changes: { privateProfile: { bodyDescription: '体态', penisDescription: '描述', isVirgin: true } },
+    } as any, 't1', () => {}, () => {});
+    expect((stateM.npc.m1 as any).privateProfile?.penisDescription).toBe('描述');
+    expect((stateM.npc.m1 as any).privateProfile?.isVirgin).toBe(true);
+
+    // cross-gender field rejected
+    expect(() => applyVariableCommand(stateM, {
+      type: 'UpdateNpc', commandId: 'c2', evidence: 'e', expectedRevision: 1, npcId: 'm1',
+      changes: { privateProfile: { pussyDescription: '不应出现' } },
     } as any, 't1', () => {}, () => {})).toThrow();
   });
 

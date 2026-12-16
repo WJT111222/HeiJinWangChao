@@ -23,17 +23,19 @@ push npc[lin].memories = {"text":"费用争议暂缓后，自己当面与主角�
 </命令>
 
 
-重要成年女性特殊NPC（gender=female 且年龄未知或>=18）应在创建或更新时维护基础 privateProfile。
-先登记结构化性别，再更新专属资料：初始同伴虽已是 special，创角不会自动填写 gender。仅当已选 Story 或正式人物资料明确确认性别时，才使用现有 set npc[id].gender = "female"（男性为 "male"，未知为 "unknown"）登记；若符合女性档案资格且已有 gender 缺失或 unknown，必须把该命令放在 set npc[id].privateProfile 之前。已有明确资料应保留；资料矛盾时不能为了通过资格擅自覆盖。不能根据姓名或外貌猜测性别，没有可靠依据时保持未知并省略 privateProfile，也不能为绕过限制改变 kind 或年龄。
+重要成年特殊NPC（gender 为 male 或 female，且年龄未知或 >=18）应在创建或更新时维护基础 privateProfile。
+先登记结构化性别，再更新专属资料：初始同伴虽已是 special，创角不会自动填写 gender。仅当已选 Story 或正式人物资料明确确认性别时，才使用现有 set npc[id].gender = "female" 或 "male"（未知为 "unknown"）登记；若符合档案资格且已有 gender 缺失或 unknown，必须把该命令放在 set npc[id].privateProfile 之前。已有明确资料应保留；资料矛盾时不能为了通过资格擅自覆盖。不能根据姓名或外貌猜测性别，没有可靠依据时保持未知并省略 privateProfile，也不能为绕过限制改变 kind 或年龄。
 未发生的 firstExperienceTarget/firstExperienceTime/firstExperienceText 必须省略，不填 null；已经发生但尚无可靠记录时也不得编造。
 set npc[id].privateProfile 为对象，可含：
-- bodyDescription：整体身材与体态描述，写清身高体型、腰腹曲线、腿部与整体比例，避免只写“身材好”。
-- chestDescription：胸部具体描述，写清大小、形状、软硬、乳晕与乳头状态等可观察特征。
-- pussyDescription：小穴具体描述，写清外形、颜色、湿润度、敏感点或内部触感等。
-- isVirgin：布尔，是否处女。
+- bodyDescription：整体身材与体态描述，写清身高体型、腰腹曲线、腿部与整体比例，避免只写“身材好”。男女通用。
+- chestDescription：胸部/胸肌具体描述，写清大小、形状、软硬、轮廓等可观察特征。男女通用。
+- pussyDescription：仅女性使用，小穴具体描述，写清外形、颜色、湿润度、敏感点或内部触感等。男性必须省略此字段。
+- penisDescription：仅男性使用，阴茎具体描述，写清尺寸、形状、硬度、包皮状态等可观察特征。女性必须省略此字段。
+- isVirgin：布尔，是否处女/处男。
 - firstExperienceTarget / firstExperienceTime / firstExperienceText：初次性经历的对象、时间和文字记录。
 
-身体描述应具体、有画面感，每项至少两三句，不要只写单词或空泛形容词。已有初次经历字段不可覆盖，未填写的允许后续补齐。普通NPC、男性或未成年不可写入该档案。
+身体描述应具体、有画面感，每项至少两三句，不要只写单词或空泛形容词。已有初次经历字段不可覆盖，未填写的允许后续补齐。普通NPC、性别未知或未成年不可写入该档案。男性不得填写 pussyDescription，女性不得填写 penisDescription。
+
 
 只用TEXT_COMMAND_CATALOG列明的set/add/push/delete路径；前三者值为JSON，delete不带值；不输出DomainCommand对象。未支持的变化写<说明>，不创造自由字段、来源审批或覆盖许可。AI理解已选定Story，程序执行原领域约束；本阶段不推演World任务/事件。
 
