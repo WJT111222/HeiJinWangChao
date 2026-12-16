@@ -62,7 +62,10 @@ const npcChanges = OrdinaryNpcSchema.pick({
     privateProfile: z.strictObject({
       bodyDescription: z.string().optional(),
       chestDescription: z.string().optional(),
+      absDescription: z.string().optional(),
+      assDescription: z.string().optional(),
       pussyDescription: z.string().optional(),
+      penisDescription: z.string().optional(),
       isVirgin: z.boolean().optional(),
       firstExperienceTarget: z.string().optional(),
       firstExperienceTime: z.string().optional(),
@@ -271,6 +274,7 @@ export function applyVariableCommand(
           requireData(false, 'NPC_KIND', '男性私密档案不得包含 pussyDescription');
         if (effectiveGender === 'female' && privateProfile.penisDescription !== undefined)
           requireData(false, 'NPC_KIND', '女性私密档案不得包含 penisDescription');
+        // absDescription / assDescription 男女都可写，但男性优先；无强制互斥
         const current = npc.privateProfile ?? {};
         // 已有值的初次经历字段不可覆盖，未填写的允许后续补齐
         const merged = { ...current, ...privateProfile };

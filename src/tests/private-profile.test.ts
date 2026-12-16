@@ -52,9 +52,11 @@ describe('privateProfile via UpdateNpc', () => {
     const stateM = makeState(male);
     applyVariableCommand(stateM, {
       type: 'UpdateNpc', commandId: 'c', evidence: 'e', expectedRevision: 1, npcId: 'm1',
-      changes: { privateProfile: { bodyDescription: '体态', penisDescription: '描述', isVirgin: true } },
+      changes: { privateProfile: { bodyDescription: '肩宽腰细，线条清楚', absDescription: '腹肌清晰，人鱼线延伸', assDescription: '臀型饱满', penisDescription: '描述', isVirgin: true } },
     } as any, 't1', () => {}, () => {});
     expect((stateM.npc.m1 as any).privateProfile?.penisDescription).toBe('描述');
+    expect((stateM.npc.m1 as any).privateProfile?.absDescription).toBe('腹肌清晰，人鱼线延伸');
+    expect((stateM.npc.m1 as any).privateProfile?.assDescription).toBe('臀型饱满');
     expect((stateM.npc.m1 as any).privateProfile?.isVirgin).toBe(true);
 
     // cross-gender field rejected
