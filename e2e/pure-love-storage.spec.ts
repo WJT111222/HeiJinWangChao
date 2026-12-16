@@ -64,3 +64,60 @@ test('纯爱档双标签同时选择联系人仅成功一次，刷新后保留�
   expect(restored.npc).toEqual(original);
   expect(posts).toEqual([]);
 });
+
+test('V16 旧标签在首份纯爱存档写入前关闭，旧数据库连接不能覆盖、删除或重开', async ({ page, context }) => {
+  const name = 'pure-love-upgrade';
+  await page.goto('/');
+  const old = await page.evaluate(async name => {
+    const path = '/src/tests/fixtures/storageHistory.ts';
+    const { installHistoricalDatabase, storageHistory } = await import(path);
+    const fixture = storageHistory.find((entry: { kind: string; version: number }) => entry.kind === 'saves' && entry.version === 16);
+    await installHistoricalDatabase({ ...fixture, name });
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const op = indexedDB.open(name, 16);
+      op.onsuccess = () => resolve(op.result);
+      op.onerror = () => reject(op.error);
+    });
+    db.onversionchange = () => db.close();
+    Reflect.set(window, 'oldSaveConnection', db);
+    const read = db.transaction('saves').objectStore('saves').getAll();
+    return new Promise<{ saveId: string }[]>((resolve, reject) => {
+      read.onsuccess = () => resolve(read.result);
+      read.onerror = () => reject(read.error);
+    });
+  }, name);
+  expect(old.length).toBeGreaterThan(0);
+  const modern = await context.newPage();
+  await modern.goto('/');
+  const created = await modern.evaluate(async name => {
+    const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/game.ts', '/src/domain/pureLove/schema.ts'];
+    const [{ SaveRepository }, { game }, { emptyPureLove }] = await Promise.all(paths.map(path => import(path)));
+    const repo = await SaveRepository.open(name);
+    try { return await repo.create({ ...game('pure-new'), relationshipMode: 'pureLove', pureLove: emptyPureLove() }); }
+    finally { repo.close(); }
+  }, name);
+  const results = await page.evaluate(async ({ name, stale }) => {
+    const db: IDBDatabase = Reflect.get(window, 'oldSaveConnection');
+    const attempt = (write: (store: IDBObjectStore) => void) => {
+      try { write(db.transaction('saves', 'readwrite').objectStore('saves')); return 'unexpected-success'; }
+      catch (error) { return (error as DOMException).name; }
+    };
+    const overwrite = attempt(store => store.put({ ...stale, saveId: 'pure-new' }));
+    const deletion = attempt(store => store.delete('pure-new'));
+    const reopen = await new Promise<string>(resolve => {
+      const op = indexedDB.open(name, 16);
+      op.onerror = () => resolve(op.error?.name ?? '');
+      op.onsuccess = () => { op.result.close(); resolve('unexpected-success'); };
+    });
+    return { overwrite, deletion, reopen };
+  }, { name, stale: old[0] });
+  expect(results).toEqual({ overwrite: 'InvalidStateError', deletion: 'InvalidStateError', reopen: 'VersionError' });
+  const current = await modern.evaluate(async ({ name, ids }) => {
+    const path = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open(name);
+    try { return await Promise.all(ids.map(async id => (await repo.exportRaw(id)).records.saves[0].value)); }
+    finally { repo.close(); }
+  }, { name, ids: [...old.map(row => row.saveId), 'pure-new'] });
+  expect(current).toEqual([...old, created]);
+});

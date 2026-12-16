@@ -79,8 +79,9 @@ import type { LocalSnapshot } from './snapshotComparison';
 // V14 adds optional workflow diagnostics.
 // V15 closes older writers before any V16 saves can enter the same database.
 // V16 keeps V15 clients from deleting or overwriting saves with custom talents as unreadable.
-// This boundary needs no new store or record rewrite.
-export const saveDatabaseVersion = 16;
+// V17 closes V16 clients before they can treat a pure-love save as unreadable and offer to overwrite it.
+// This boundary needs no new store or record rewrite. The save document remains at schemaVersion 16.
+export const saveDatabaseVersion = 17;
 const workflowTimelineStores = [...timelineStores, workflowInspectionStore];
 
 declare const confirmationBrand: unique symbol;
