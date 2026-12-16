@@ -82,6 +82,7 @@ export function haremGenderPreference(state: { haremGenderPreference?: HaremGend
   return state.haremGenderPreference ?? 'female';
 }
 
+/** 私密设置。同一取值同时限制新写私密档案与后宫加入；unknown 一律不允许。 */
 export function haremJoinGenderAllowed(pref: HaremGenderPreference, gender: 'female' | 'male' | 'unknown' | undefined): boolean {
   if (gender !== 'female' && gender !== 'male') return false;
   if (pref === 'any') return true;

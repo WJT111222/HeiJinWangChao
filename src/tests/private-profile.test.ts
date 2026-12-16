@@ -50,6 +50,7 @@ describe('privateProfile via UpdateNpc', () => {
       onScene: true, affinity: 0, relationshipText: 'r', memories: [], knownInformation: [],
     });
     const stateM = makeState(male);
+    (stateM as any).haremGenderPreference = 'any';
     applyVariableCommand(stateM, {
       type: 'UpdateNpc', commandId: 'c', evidence: 'e', expectedRevision: 1, npcId: 'm1',
       changes: { privateProfile: { bodyDescription: '肩宽腰细，线条清楚', chestDescription: '胸肌肩线清楚，腹肌与人鱼线清晰', assDescription: '臀型饱满', penisDescription: '描述', isVirgin: true } },
@@ -57,6 +58,32 @@ describe('privateProfile via UpdateNpc', () => {
     expect((stateM.npc.m1 as any).privateProfile?.penisDescription).toBe('描述');
     expect((stateM.npc.m1 as any).privateProfile?.assDescription).toBe('臀型饱满');
     expect((stateM.npc.m1 as any).privateProfile?.isVirgin).toBe(true);
+
+    const blocked = makeState(NpcSchema.parse({
+      id: 'm2', identityKey: 'km2', aliases: [], name: '男', age: 25, gender: 'male', skills: [],
+      kind: 'special', detailedBackground: 'bg', activeGoals: [], habits: [],
+      longTermMemories: [], offscreenTaskIds: [],
+      onScene: true, affinity: 0, relationshipText: 'r', memories: [], knownInformation: [],
+    }));
+    applyVariableCommand(blocked, {
+      type: 'UpdateNpc', commandId: 'c', evidence: 'e', expectedRevision: 1, npcId: 'm2',
+      changes: { privateProfile: { penisDescription: '不应写入' }, relationshipText: '仍然更新' },
+    } as any, 't1', () => {}, () => {});
+    expect((blocked.npc.m2 as any).privateProfile).toBeUndefined();
+    expect((blocked.npc.m2 as any).relationshipText).toBe('仍然更新');
+
+    const kept = makeState(NpcSchema.parse({
+      id: 'm3', identityKey: 'km3', aliases: [], name: '男', age: 25, gender: 'male', skills: [],
+      kind: 'special', detailedBackground: 'bg', activeGoals: [], habits: [],
+      longTermMemories: [], offscreenTaskIds: [],
+      onScene: true, affinity: 0, relationshipText: 'r', memories: [], knownInformation: [],
+      privateProfile: { penisDescription: '原有档案', isVirgin: true },
+    }));
+    applyVariableCommand(kept, {
+      type: 'UpdateNpc', commandId: 'c', evidence: 'e', expectedRevision: 1, npcId: 'm3',
+      changes: { privateProfile: { penisDescription: '试图覆盖' } },
+    } as any, 't1', () => {}, () => {});
+    expect((kept.npc.m3 as any).privateProfile).toEqual({ penisDescription: '原有档案', isVirgin: true });
 
     // cross-gender field rejected
     expect(() => applyVariableCommand(stateM, {
@@ -175,6 +202,7 @@ describe('privateProfile IndexedDB round-trip', () => {
       onScene: true, affinity: 0, relationshipText: 'r', memories: [], knownInformation: [],
     });
     const state = makeState(male);
+    (state as any).haremGenderPreference = 'any';
     applyVariableCommand(state, {
       type: 'UpdateNpc', commandId: 'c1', evidence: 'e', expectedRevision: 1, npcId: 'm-life',
       changes: { privateProfile: { bodyDescription: '肩宽腰细', chestDescription: '胸肌清楚，腹肌与人鱼线清晰', assDescription: '臀型饱满', penisDescription: '尺寸适中', isVirgin: true } },

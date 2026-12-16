@@ -74,7 +74,7 @@ export const SaveShape = {
   nearbyAssessment: z.strictObject({ locationId: IdSchema, eventIds: z.array(IdSchema) }).optional(),
   events: entityTable(StoredWorldEventSchema), retiredEvents: entityTable(RetiredEventSchema), tasks: entityTable(StoredWorldTaskSchema), memories: MemoryStateSchema,
   harem: HaremSchema.optional(),
-  /** 后宫成员加入性别偏好。缺省视为 female；仅影响未来加入，不影响已有成员、普通社交或 NPC 生成。 */
+  /** 私密设置。缺省 female。只限制之后新写的私密档案和之后的后宫加入；不删除已有档案，不移除已在册成员，不影响普通 NPC 生成。 */
   haremGenderPreference: HaremGenderPreferenceSchema.optional(),
   timeline: z.array(TimelineEntrySchema),
   journal: z.array(z.strictObject({

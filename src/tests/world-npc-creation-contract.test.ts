@@ -35,6 +35,21 @@ it.each([['ordinary','male'],['special','male'],['special','female']] as const)(
   if(kind==='special'&&gender==='female')expect(p.npc[a.person.id]).toMatchObject({privateProfile:fullPrivateProfile});else if(kind==='special'&&gender==='male')expect(p.npc[a.person.id]).toHaveProperty('privateProfile');else expect(p.npc[a.person.id]).not.toHaveProperty('privateProfile');
 });
 
+it('仅女性时男性重要角色仍可建档，但不写入私密档案；已有档案也不因偏好被删',()=>{
+  const blocked=worldNpcCreation('special','male');
+  blocked.state.haremGenderPreference='female';
+  const projected=projectTurn(blocked.state,blocked.draft,worldNpcCommands(parse(blocked)));
+  expect(projected.npc[blocked.person.id]).toMatchObject({gender:'male',kind:'special'});
+  expect(projected.npc[blocked.person.id]).not.toHaveProperty('privateProfile');
+  const kept=worldNpcCreation('special','female');
+  kept.state.haremGenderPreference='male';
+  const prior=kept.state.npc['npc-a'];
+  if(prior.kind==='special') prior.privateProfile={bodyDescription:'已有女性档案'};
+  const female=projectTurn(kept.state,kept.draft,worldNpcCommands(parse(kept)));
+  expect(female.npc[kept.person.id]).not.toHaveProperty('privateProfile');
+  expect(female.npc['npc-a'].privateProfile).toEqual({bodyDescription:'已有女性档案'});
+});
+
 it.each(['confirmation','confirmation-false','male-profile','minor-profile','unknown-profile','ordinary-profile','on-scene','positive-affinity','interaction','inline-memory','missing-country','task-owner','missing-event-parent','future-memory','future-task','future-start'] as const)('%s真实解析继续拒绝，不自动清洗非法输出',fault=>{
   const a=worldNpcCreation(fault==='ordinary-profile'?'ordinary':'special'),before=structuredClone(a.state);
   if(fault==='confirmation')a.create.npc.affinityConfirmed=true;

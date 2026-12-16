@@ -5,7 +5,7 @@ import { systemCommandSchemas } from './systemFlow/schema';
 import { applySystemCommand, isSystemCommand, type SystemDeliveryCommand } from './systemFlow/rules';
 import { applyMomentCommand, MomentCommentInput, MomentLikeInput, MomentPublishInput, isMomentCommand, retainRecentMoments } from './phoneMoments';
 import { TopicInput, seedTopic } from './phoneTopic';
-import { HaremBackgroundCommandSchema, HaremCommandSchema } from './harem/schema';
+import { HaremBackgroundCommandSchema, HaremCommandSchema, haremGenderPreference, haremJoinGenderAllowed } from './harem/schema';
 import { applyHarem, applyHaremBackground } from './harem/apply';
 import type { SceneIntervention } from './events/narration';
 import { decisionConsequenceTime, validateStageWrite } from './events/stages';
@@ -367,6 +367,8 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
           requireData(false, 'NPC_KIND', '男性私密档案不得包含 pussyDescription');
         if (npc.gender === 'female' && npc.privateProfile.penisDescription !== undefined)
           requireData(false, 'NPC_KIND', '女性私密档案不得包含 penisDescription');
+        const gender = npc.gender === 'female' || npc.gender === 'male' || npc.gender === 'unknown' ? npc.gender : undefined;
+        if (!haremJoinGenderAllowed(haremGenderPreference(s), gender)) delete npc.privateProfile;
       }
       newEntity(s, c.npc.id);
       requireData(!Object.values(s.npc).some((npc) => npc.identityKey === c.npc.identityKey), 'DUPLICATE_NPC', 'NPC 稳定身份已存在');

@@ -6,7 +6,7 @@ import { worldState, worldDraft, worldResult, actionTime } from './world';
 
 /** Synthetic structural replay, deliberately no original names/IDs/narrative. */
 export function worldNpcCreation(kind:'ordinary'|'special'='special', gender:'male'|'female'|'unknown'='male', age:number|undefined=42) {
-  const state=worldState();state.locations.china={id:'china',name:'中国'};state.locations.chongqing.parentId='china';
+  const state=worldState();state.haremGenderPreference='any';state.locations.china={id:'china',name:'中国'};state.locations.chongqing.parentId='china';
   state.locations['overseas-country']={id:'overseas-country',name:'瑞士'};
   const formal=GameStateSchema.parse(state),draft=worldDraft(true,'opening');
   draft.variables!.result.commands=draft.variables!.result.commands.filter(c=>c.type==='SetWorldClock');
