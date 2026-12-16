@@ -5,6 +5,57 @@ import { currentStanding, haremGenderPreference, haremJoinGenderAllowed, type Ha
 import { householdIssue } from './validation';
 
 // commitCommands owns the parsed working copy. No intermediate operation writes to storage.
+export const haremPreferenceConflictReason = '后宫加入与当前性别偏好冲突';
+
+type LooseJoin = { op?: string; npcId?: string; identityKey?: string };
+type LooseCommand = { type?: string; changes?: unknown };
+type LooseResult = {
+  commands: LooseCommand[];
+  rejectedSuggestions: { reason: string; reference?: string }[];
+};
+type LooseDraft = {
+  entities?: { result: LooseResult };
+  variables?: { result: LooseResult };
+};
+
+/** 偏好切换后，只拒绝与新偏好冲突的待结算加入。正文、已有成员和其他候选保持不变。 */
+export function reconcilePendingHaremJoins<T>(state: GameState, draft: T): T {
+  const preference = haremGenderPreference(state);
+  const next = structuredClone(draft) as T & LooseDraft;
+  let changed = false;
+  for (const stage of ['entities', 'variables'] as const) {
+    const bucket = next[stage];
+    if (!bucket?.result || !Array.isArray(bucket.result.commands) || !Array.isArray(bucket.result.rejectedSuggestions)) continue;
+    const kept: LooseCommand[] = [];
+    for (const command of bucket.result.commands) {
+      if (command.type !== 'ApplyHaremChanges' || !Array.isArray(command.changes)) {
+        kept.push(command);
+        continue;
+      }
+      const changes: LooseJoin[] = [];
+      for (const change of command.changes as LooseJoin[]) {
+        if (change.op !== 'join' || !change.npcId || !change.identityKey) {
+          changes.push(change);
+          continue;
+        }
+        const person = state.npc[change.npcId];
+        const gender = person?.identityKey === change.identityKey ? person.gender : undefined;
+        if ((gender === 'female' || gender === 'male') && !haremJoinGenderAllowed(preference, gender)) {
+          bucket.result.rejectedSuggestions.push({ reason: haremPreferenceConflictReason, reference: change.npcId });
+          changed = true;
+          continue;
+        }
+        changes.push(change);
+      }
+      if (changes.length !== command.changes.length) changed = true;
+      if (changes.length) kept.push({ ...command, changes });
+    }
+    if (kept.length !== bucket.result.commands.length) changed = true;
+    bucket.result.commands = kept;
+  }
+  return changed ? next : draft;
+}
+
 export function applyHarem(state: GameState, command: z.infer<typeof HaremCommandSchema>, turnId: string, pendingSceneClock = false) {
   requireData(command.expectedRevision === state.revision, 'REVISION_CONFLICT', '后宫候选的存档版本已改变');
   applyHouseholdEdits(state, command.changes, turnId, pendingSceneClock);

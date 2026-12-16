@@ -219,7 +219,7 @@ export function inlineCommandCatalog(stage: CatalogStage, historical = true) {
           npcFieldPermissions: {
             UpdateNpc:
               '以本轮Variables投影判定离场；不得重写本轮Variables已修改的离场人物字段。仅合法离场 NPC：changes 内的 locationId/healthText/onScene=false 与顶层 activeGoals 分开；禁止 affinityChange、relationshipText、lastInteractionAt、onScene=true。开局同伴不得更新。',
-            CreateNpc: 'World新建NPC初值：onScene=false、affinity=0仅为未确认占位；affinityConfirmed必须省略（不填true、false或null），不得填写lastInteractionAt，不得内联记忆/知晓信息。亲属关系或多年相识只描述于relationshipText/背景，不代表好感数值已确认。普通和特殊男性不得privateProfile（包括空对象）；私密档案资格仅special+female且年龄缺省或>=18，已知未成年/未知性别不允许，不能为资格伪造年龄；合资格女性原七字段保留。特殊人物补detailedBackground/activeGoals/habits/offscreenTaskIds，任务引用须真实且归属本人；不输出longTermMemories。',
+            CreateNpc: 'World新建NPC初值：onScene=false、affinity=0仅为未确认占位；affinityConfirmed必须省略（不填true、false或null），不得填写lastInteractionAt，不得内联记忆/知晓信息。亲属关系或多年相识只描述于relationshipText/背景，不代表好感数值已确认。普通NPC、未成年或未知性别不得privateProfile；仅special且男或女、年龄缺省或>=18可持有，男penisDescription、女pussyDescription，禁交叉，禁伪造年龄。特殊人物补detailedBackground/activeGoals/habits/offscreenTaskIds，任务引用须真实且归属本人；不输出longTermMemories。',
             RecordNpcMemory:
               '仅写指定离场NPC的个人档案；knowledgeKind由模型判断，memory时间与引用必须合法。不得自动复制给其他NPC。visibility明确区分player_known/npc_private/internal；模型不能把私人经历无条件公开。',
           },

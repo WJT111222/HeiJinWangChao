@@ -69,7 +69,7 @@ it('地理语义不是程序审批：真实存在但错误的父地点仍属于A
 it.each(['opening','regular'] as const)('%s实际World messages和命令Schema明确初值、亲属区别、性别资格与海外层级',async mode=>{
  const a=worldNpcCreation();a.draft.turnKind=mode;a.draft.story!.turnKind=mode;
  const prompt=await composePrompt({...a,stage:'world',mode,settings:defaultSettings(),userInput:'继续',domains:selectWorldDomains(a.state,a.draft).domains}),text=prompt.messages.map(m=>m.content).join('\n');
- for(const marker of ['World新建NPC初值','affinityConfirmed必须省略','亲属关系','成年男性或女性特殊NPC可携带 privateProfile','私密档案资格','地理从属','瑞士','苏黎世'])expect(text).toContain(marker);
+ for(const marker of ['World新建NPC初值','affinityConfirmed必须省略','亲属关系','成年男或女特殊NPC可带privateProfile','禁交叉','私密档案资格','地理从属','瑞士','苏黎世'])expect(text).toContain(marker);
  const catalog=record(sentContext(prompt.messages).COMMAND_CATALOG);expect(catalog).toEqual(commandCatalog('world',true,mode==='regular'));
  const create=array(record(resolveCatalogRefs(catalog.schema)).oneOf).map(record).find(s=>record(record(s.properties).type).const==='CreateNpc')!,schema=record(record(create.properties).npc),variants=array(schema.oneOf??schema.anyOf).map(record);
  expect(variants).toHaveLength(2);

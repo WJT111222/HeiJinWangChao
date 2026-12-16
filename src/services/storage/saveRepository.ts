@@ -20,6 +20,7 @@ import { HistoryRepository } from './history/repository';
 import { clearManualHistory, historyStores } from './history/model';
 import { setNpcImportance } from '../../domain/npc/profiles';
 import { HaremGenderPreferenceSchema } from '../../domain/harem/schema';
+import { reconcilePendingHaremJoins } from '../../domain/harem/apply';
 import { advanceSaveEpoch, timelineStores, newSaveControl, readControl, writeControl, controlInstance, clearUndoRecords, recordUndo, inspectUndo, restoreSnapshot, assertMemoryLineage, readTurnComparison, SnapshotSchema } from './turnUndo';
 import type { MemoryLineage, UndoStatus, TurnComparison } from './turnUndo';
 import { request, transaction } from './idb';
@@ -565,7 +566,8 @@ export class SaveRepository {
         requireData(state.revision === checked.expectedRevision, 'REVISION_CONFLICT', '存档版本已改变');
         requireData(draft?.draftRevision === checked.expectedDraftRevision && draft?.turnId === checked.expectedTurnId, 'DRAFT_CONFLICT', '草稿已改变，请重新读取后再修改后宫偏好');
         const next = GameStateSchema.parse({ ...state, haremGenderPreference: checked.preference, updatedAt: new Date().toISOString() });
-        const nextDraft = draft ? TurnDraftSchema.parse({ ...draft, draftRevision: draft.draftRevision + 1 }) : undefined;
+        const reconciled = draft ? reconcilePendingHaremJoins(next, draft) : undefined;
+        const nextDraft = reconciled ? TurnDraftSchema.parse({ ...reconciled, draftRevision: draft!.draftRevision + 1 }) : undefined;
         const control = stored ?? newSaveControl(state.saveId);
         advanceSaveEpoch(control);
         delete control.lastUndo;

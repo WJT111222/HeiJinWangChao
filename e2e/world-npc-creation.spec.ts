@@ -26,7 +26,7 @@ async function mock(page:Page,bad=false){
   if(stage==='entities')content='<接触者>[]</接触者><thinking>现场无人物更新。</thinking><说明></说明><命令></命令>';
   else if(stage==='variables')content=`<thinking>只推进实际时间。</thinking><说明></说明><命令>set worldClock = "${new Date(Date.parse(ctx.SAVE_STATE.worldClock)+600000).toISOString()}"</命令>`;
   else{
-   const prompt=body.messages.map((m:{content:string})=>m.content).join('\n');expect(prompt).toContain('affinityConfirmed必须省略');expect(prompt).toContain('男性特殊NPC不得携带privateProfile');
+   const prompt=body.messages.map((m:{content:string})=>m.content).join('\n');expect(prompt).toContain('affinityConfirmed必须省略');expect(prompt).toContain('禁交叉');
    const stable=body.messages.find((m:{content:string})=>m.content.startsWith('<STABLE_GAME_CONTEXT>')).content;
    const fixed=JSON.parse(stable.slice('<STABLE_GAME_CONTEXT>\n'.length,-'\n</STABLE_GAME_CONTEXT>'.length));
    const createSchema=fixed.COMMAND_CATALOG.schema.oneOf.find((s:{properties:{type:{const:string}}})=>s.properties.type.const==='CreateNpc');

@@ -414,8 +414,8 @@
         "sha256": "b11567bfd36dcbccf484d865472b5b7f63c945e8bff525cf2230c75047e5d262"
       },
       "haremGenderOpen": {
-        "notes": "后宫性别开放：男性私密档案独立字段、性别偏好门控、妊娠机制移除。",
-        "sha256": "fe4aebe17180ca264fe8c28e6c1ba11fd1164f9c95c471211a544f6337c315e4"
+        "notes": "后宫性别开放：男性私密档案与偏好门控保留，压缩 World 专属提示词以留在 60000 字预算内。",
+        "sha256": "e7fc7b1ed525e75ab59726eeff42509143c4fe471d203a3fc1dccd32fed31271"
       }
     },
     "variableGroups/npc_special/init.md": {
@@ -598,8 +598,8 @@
         "sha256": "2e35ec5d320c4967717af155fdfa9276494646240d54190c2ea992d1591c0c88"
       },
       "haremGenderOpen": {
-        "notes": "后宫性别开放：男性私密档案独立字段、性别偏好门控、妊娠机制移除。",
-        "sha256": "a4938d1b1a2ffc78d33eee72a93ddb32ee811d6b8938623ef82aaa6b9ab33912"
+        "notes": "后宫性别开放：男性私密档案与偏好门控保留，压缩 World 专属提示词以留在 60000 字预算内。",
+        "sha256": "20b3a540ca8638d6df98205f0507f1bbc9f010dcf83c42e083d17acb5ed291eb"
       }
     },
     "writing/nsfw.md": {
@@ -1069,8 +1069,8 @@
         "sha256": "d17f3012c63cbf8cd38c93774669e3df20ecc1535fe484e790df3064883178d2"
       },
       "haremGenderOpen": {
-        "notes": "后宫性别开放：男性私密档案独立字段、性别偏好门控、妊娠机制移除。",
-        "sha256": "65c721f59692882933ab5cf5ca8766e5ca4f950481f4152207a45f4d3a99c5c4"
+        "notes": "后宫性别开放：男性私密档案与偏好门控保留，压缩 World 专属提示词以留在 60000 字预算内。",
+        "sha256": "918636090a781df4d155b5bcdeb944d00215c0a08bf471f44cc4b9559bed8fd3"
       }
     },
     "stages/opening/variables.md": {

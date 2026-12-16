@@ -249,3 +249,65 @@ it('后宫性别偏好只改本存档字段，不推进正式版本，并保留�
     })).rejects.toThrow(/草稿已改变/);
   } finally { repo.close(); }
 });
+
+it('切换后宫偏好只拒绝冲突的待结算加入，保留正文、已有成员和其他候选', async () => {
+  const repo = await SaveRepository.open('harem-preference-conflict', new IDBFactory());
+  try {
+    const state = worldState();
+    state.npc['npc-a'].gender = 'female';
+    state.npc['npc-a'].age = 28;
+    state.npc.scene.gender = 'male';
+    state.npc.scene.age = 30;
+    state.harem = {
+      members: {
+        scene: {
+          id: 'scene', identityKey: state.npc.scene.identityKey,
+          changes: [{ turnId: 'past', at: state.worldClock, from: null, to: 100, reason: '已在册' }],
+        },
+      },
+      pairs: [], children: [],
+    };
+    await repo.create(state);
+    const ready = await completeDraft(repo, {
+      variables: {
+        commands: [
+          { type: 'SetWorldClock', commandId: 'clock', worldClock: '2026-10-18T08:10:00+08:00', evidence: '经过十分钟。' },
+          {
+            type: 'ApplyHaremChanges', commandId: 'family', evidence: '本回合家庭变化', expectedRevision: state.revision,
+            changes: [
+              { op: 'join', npcId: 'npc-a', identityKey: state.npc['npc-a'].identityKey, to: 80, reason: '女方加入' },
+              { op: 'join', npcId: 'scene', identityKey: state.npc.scene.identityKey, to: 50, reason: '男方加入' },
+              { op: 'overview', reason: '局势', value: { harmony: 40, competition: null, summary: '暂时平稳' } },
+            ],
+          },
+        ],
+        rejectedSuggestions: [], unresolved: [],
+      },
+    });
+    const narrative = ready.story?.narrative;
+    const saved = await repo.setHaremGenderPreference({
+      saveId: state.saveId, expectedRevision: state.revision,
+      expectedDraftRevision: ready.draftRevision, expectedTurnId: ready.turnId, preference: 'male',
+    });
+    expect(saved.state.haremGenderPreference).toBe('male');
+    expect(saved.state.revision).toBe(state.revision);
+    expect(saved.state.harem?.members.scene.changes.at(-1)?.to).toBe(100);
+    expect(saved.draft?.story?.narrative).toBe(narrative);
+    expect(saved.draft?.variables?.result.commands.map(command => command.type)).toEqual(['SetWorldClock']);
+    const family = saved.draft?.entities?.result.commands.find(command => command.type === 'ApplyHaremChanges');
+    expect(family?.type).toBe('ApplyHaremChanges');
+    if (family?.type === 'ApplyHaremChanges') {
+      expect(family.changes.map(change => change.op)).toEqual(['join', 'overview']);
+      expect(family.changes[0]).toMatchObject({ op: 'join', npcId: 'scene' });
+    }
+    expect(saved.draft?.entities?.result.rejectedSuggestions).toEqual([
+      { reason: '后宫加入与当前性别偏好冲突', reference: 'npc-a' },
+    ]);
+    const reloaded = await repo.loadGame('save-a');
+    expect(reloaded.state.haremGenderPreference).toBe('male');
+    expect(reloaded.state.harem?.members.scene.changes).toHaveLength(1);
+    expect(reloaded.draft?.story?.narrative).toBe(narrative);
+    expect(reloaded.draft?.entities?.result.rejectedSuggestions).toEqual(saved.draft?.entities?.result.rejectedSuggestions);
+    expect(reloaded.draft?.variables?.result.commands.map(command => command.type)).toEqual(['SetWorldClock']);
+  } finally { repo.close(); }
+});
