@@ -7,6 +7,7 @@ const PrivateProfileSchema = z.strictObject({
   bodyDescription: z.string().optional(),
   chestDescription: z.string().optional(),
   pussyDescription: z.string().optional(),
+  penisDescription: z.string().optional(), // for male private profiles
   isVirgin: z.boolean().optional(),
   firstExperienceTarget: z.string().optional(),
   firstExperienceTime: z.string().optional(),
