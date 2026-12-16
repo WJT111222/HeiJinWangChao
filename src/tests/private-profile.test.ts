@@ -118,10 +118,11 @@ describe('privateProfile via UpdateNpc', () => {
       write(state, 'keptM', { penisDescription: '覆盖' });
       const allowFemale = preference !== 'male';
       const allowMale = preference !== 'female';
-      expect(state.npc.f.privateProfile, preference).toEqual(allowFemale ? { chestDescription: '新档案' } : undefined);
-      expect(state.npc.m.privateProfile, preference).toEqual(allowMale ? { penisDescription: '新档案' } : undefined);
-      expect(state.npc.keptF.privateProfile).toEqual(allowFemale ? { chestDescription: '覆盖' } : { chestDescription: '原有' });
-      expect(state.npc.keptM.privateProfile).toEqual(allowMale ? { penisDescription: '覆盖' } : { penisDescription: '原有' });
+      const profile = (npc: GameState['npc'][string]) => npc.kind === 'special' ? npc.privateProfile : undefined;
+      expect(profile(state.npc.f), preference).toEqual(allowFemale ? { chestDescription: '新档案' } : undefined);
+      expect(profile(state.npc.m), preference).toEqual(allowMale ? { penisDescription: '新档案' } : undefined);
+      expect(profile(state.npc.keptF)).toEqual(allowFemale ? { chestDescription: '覆盖' } : { chestDescription: '原有' });
+      expect(profile(state.npc.keptM)).toEqual(allowMale ? { penisDescription: '覆盖' } : { penisDescription: '原有' });
     }
   });
 

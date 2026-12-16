@@ -47,7 +47,8 @@ it('仅女性时男性重要角色仍可建档，但不写入私密档案；已�
   if(prior.kind==='special') prior.privateProfile={bodyDescription:'已有女性档案'};
   const female=projectTurn(kept.state,kept.draft,worldNpcCommands(parse(kept)));
   expect(female.npc[kept.person.id]).not.toHaveProperty('privateProfile');
-  expect(female.npc['npc-a'].privateProfile).toEqual({bodyDescription:'已有女性档案'});
+  const keptArchive = female.npc['npc-a'];
+  expect(keptArchive.kind === 'special' ? keptArchive.privateProfile : undefined).toEqual({bodyDescription:'已有女性档案'});
 });
 
 it.each(['confirmation','confirmation-false','male-profile','minor-profile','unknown-profile','ordinary-profile','on-scene','positive-affinity','interaction','inline-memory','missing-country','task-owner','missing-event-parent','future-memory','future-task','future-start'] as const)('%s真实解析继续拒绝，不自动清洗非法输出',fault=>{
