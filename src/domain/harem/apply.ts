@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { requireData } from '../common';
 import type { GameState } from '../state';
-import { currentStanding, type Harem, type HaremBackgroundCommandSchema, type HaremCommandSchema } from './schema';
+import { currentStanding, haremGenderPreference, haremJoinGenderAllowed, type Harem, type HaremBackgroundCommandSchema, type HaremCommandSchema } from './schema';
 import { householdIssue } from './validation';
 
 // commitCommands owns the parsed working copy. No intermediate operation writes to storage.
@@ -20,6 +20,7 @@ export function applyHaremBackground(state: GameState, command: z.infer<typeof H
 function applyHouseholdEdits(state: GameState, changes: z.infer<typeof HaremCommandSchema>['changes'], turnId: string, pendingSceneClock = false) {
   const h: Harem = state.harem ?? { members: {}, pairs: [], children: [] };
   const editedPairs = new Set<string>();
+  const pref = haremGenderPreference(state);
   for (const edit of changes) {
     const source = { turnId, at: state.worldClock, reason: edit.reason };
     if (edit.op === 'overview') {
@@ -80,11 +81,11 @@ function applyHouseholdEdits(state: GameState, changes: z.infer<typeof HaremComm
         person &&
           person.age !== undefined &&
           person.age >= 18 &&
-          person.gender === 'female' &&
+          haremJoinGenderAllowed(pref, person.gender) &&
           person.identityKey === edit.identityKey &&
           from === null,
         'HAREM_MEMBER',
-        '加入需要已确认的成年女性身份且不能重复',
+        '加入需要已确认的成年人物且性别符合后宫偏好，不能重复',
       );
       const record = member ?? { id: edit.npcId, identityKey: edit.identityKey, changes: [] };
       record.changes.push({ ...source, from: null, to: edit.to });
@@ -92,10 +93,7 @@ function applyHouseholdEdits(state: GameState, changes: z.infer<typeof HaremComm
       continue;
     }
     requireData(member, 'HAREM_MEMBER', '人物没有正式成员记录');
-    if (edit.op === 'pregnancy') {
-      member.pregnancy = { ...edit.value, ...source };
-      continue;
-    }
+    // pregnancy op removed
     requireData(from !== null, 'HAREM_MEMBER', '操作需要现役成员');
     if (edit.op === 'plan') {
       if (edit.value) member.plan = { ...edit.value, ...source };
