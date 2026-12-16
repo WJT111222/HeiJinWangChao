@@ -15,6 +15,7 @@ import { npcSummaryOutput } from './fixtures/npcMemory';
 import { npcV2State } from './fixtures/npcV2';
 import { worldState, worldDraft, worldResult } from './fixtures/world';
 import { completeDraft, elapsedVariables, submission } from './fixtures/turn';
+import { validateTurnCandidates } from '../services/validation/turnCommit';
 
 const profile={detailedBackground:'从小在海边成长，后来进入设计行业。',activeGoals:['完成工作室筹备'],habits:['记录每日见闻'],offscreenTaskIds:[],relationshipNetwork:[]};
 const response=(commands:string)=>`<thinking>根据所选正文及已有状态维护人物。</thinking><说明></说明><命令>\n${commands}\n</命令>`;
@@ -513,3 +514,183 @@ it('切换偏好后仍可完整结算：新建人物、缓存加入和失效依�
     expect(committed.state.harem?.children.map(item => item.parentNpcId + ':' + item.childNpcId)).toEqual(['scene:kid-kept']);
   } finally { repo.close(); }
 });
+
+const priorSkip = (group: 'entities' | 'variables' | 'worldCommands', commandIndex: number, reason: 'reference' | 'constraint' | 'dependency') => ({
+  commandIndex, group, groupIndex: commandIndex, category: group === 'entities' ? 'person' as const : group === 'variables' ? 'state' as const : 'world' as const, reason,
+});
+
+it('整条场外家庭指令被隔离后仍保持结算计数，切换前可校验、切换后可提交', async () => {
+  const repo = await SaveRepository.open('harem-preference-settlement', new IDBFactory());
+  try {
+    const state = worldState();
+    state.npc['npc-a'].gender = 'female';
+    state.npc['npc-a'].age = 28;
+    state.npc.scene.gender = 'male';
+    state.npc.scene.age = 30;
+    state.npc.outsider = { ...state.npc.scene, id: 'outsider', identityKey: 'identity-outsider', name: '场外新人', onScene: false, gender: 'female', age: 24 };
+    state.harem = {
+      members: {
+        scene: { id: 'scene', identityKey: state.npc.scene.identityKey, changes: [{ turnId: 'past', at: state.worldClock, from: null, to: 100, reason: '已在册' }] },
+      },
+      pairs: [], children: [],
+    };
+    const created = await repo.create(state);
+    const plan = (npcId: string, action: string) => ({ op: 'plan' as const, npcId, reason: action, value: { action, status: 'active' as const, visibility: 'player_known' as const } });
+    const entitySkip = priorSkip('entities', 0, 'reference');
+    const variableSkip = priorSkip('variables', 2, 'constraint');
+    const worldSkip = priorSkip('worldCommands', 4, 'dependency');
+    const ready = await completeDraft(repo, {
+      narrative: '场外安排在偏好改变后不再成立。',
+      entitiesSettlement: { accepted: 2, skipped: [entitySkip] },
+      variables: {
+        commands: [
+          { type: 'SetWorldClock', commandId: 'clock', worldClock: '2026-10-18T08:10:00+08:00', evidence: '经过十分钟。' },
+          { type: 'UpdateNpc', commandId: 'note', npcId: 'npc-a', expectedRevision: created.revision, changes: { healthText: '安然' }, evidence: '她仍在诊室。' },
+          {
+            type: 'ApplyHaremChanges', commandId: 'family', evidence: '本回合家庭变化', expectedRevision: created.revision,
+            changes: [
+              { op: 'join', npcId: 'outsider', identityKey: 'identity-outsider', to: 60, reason: '女方加入' },
+            ],
+          },
+        ],
+        rejectedSuggestions: [], unresolved: [],
+        settlement: { accepted: 0, skipped: [variableSkip] },
+      },
+      world: {
+        ...worldResult([{
+          type: 'ApplyHaremBackground', commandId: 'bg', evidence: '场外推进',
+          changes: [plan('outsider', '不会留下的安排')],
+        }]),
+        settlement: { accepted: 1, skipped: [worldSkip] },
+      },
+    });
+    validateTurnCandidates(created, ready);
+    expect(ready.world?.result.worldCommands).toHaveLength(1);
+    expect(ready.world?.result.settlement).toEqual({ accepted: 1, skipped: [worldSkip] });
+    const cached = await repo.saveDraft(configureTurnStages(ready, { useEntityStage: false }), ready.draftRevision);
+    const saved = await repo.setHaremGenderPreference({
+      saveId: created.saveId, expectedRevision: created.revision,
+      expectedDraftRevision: cached.draftRevision, expectedTurnId: cached.turnId, preference: 'male',
+    });
+    expect(saved.draft?.inactiveCandidates?.world?.result.worldCommands).toEqual([]);
+    expect(saved.draft?.inactiveCandidates?.world?.result.settlement).toEqual({ accepted: 0, skipped: [worldSkip] });
+    expect(saved.draft?.inactiveCandidates?.entities?.result.settlement).toEqual({ accepted: 1, skipped: [entitySkip] });
+    expect(saved.draft?.inactiveCandidates?.entities?.result.commands.map(command => command.type)).toEqual(['UpdateNpc']);
+    expect(saved.draft?.inactiveCandidates?.variables?.result.settlement).toEqual({ accepted: 0, skipped: [variableSkip] });
+    expect(saved.draft?.inactiveCandidates?.variables?.result.commands.map(command => command.type)).toEqual(['SetWorldClock']);
+    expect(saved.draft?.inactiveCandidates?.entities?.result.rejectedSuggestions).toEqual([
+      { reason: haremPreferenceConflictReason, reference: 'outsider' },
+      { reason: haremDependentIsolationReason, reference: 'outsider' },
+    ]);
+    const restored = await repo.saveDraft(configureTurnStages(saved.draft!, { useEntityStage: true }), saved.draft!.draftRevision);
+    validateTurnCandidates(saved.state, restored);
+    const committed = await repo.commitTurn(submission(restored, '继续'));
+    expect(committed.state.haremGenderPreference).toBe('male');
+    expect(committed.state.worldClock).toBe('2026-10-18T08:10:00+08:00');
+    expect(committed.state.npc['npc-a'].healthText).toBe('安然');
+    expect(committed.state.harem?.members.outsider).toBeUndefined();
+    expect(committed.state.harem?.members.scene.changes.at(-1)?.to).toBe(100);
+    expect(committed.state.harem?.members.outsider?.plan).toBeUndefined();
+    expect(committed.state.journal.at(-1)?.settlement?.world).toEqual({ accepted: 0, skipped: [worldSkip] });
+    expect(committed.state.journal.at(-1)?.settlement?.entities).toEqual({ accepted: 1, skipped: [entitySkip] });
+    expect(committed.state.journal.at(-1)?.settlement?.variables).toEqual({ accepted: 0, skipped: [variableSkip] });
+  } finally { repo.close(); }
+});
+
+it('同回合子女登记被拒绝后，依赖它的知情一并隔离，既有亲子关系仍可提交', async () => {
+  const repo = await SaveRepository.open('harem-preference-child', new IDBFactory());
+  try {
+    const state = worldState();
+    state.npc.scene.gender = 'male';
+    state.npc.scene.age = 30;
+    state.npc['kid-old'] = { ...state.npc.scene, id: 'kid-old', identityKey: 'identity-kid-old', name: '原有子女', onScene: false, gender: 'unknown', age: 4 };
+    state.harem = {
+      members: {
+        scene: { id: 'scene', identityKey: state.npc.scene.identityKey, changes: [{ turnId: 'past', at: state.worldClock, from: null, to: 100, reason: '已在册' }] },
+      },
+      pairs: [],
+      children: [{
+        childNpcId: 'kid-old', parentNpcId: 'scene', protagonistParentage: 'confirmed', kinship: 'biological', visibility: 'internal',
+        turnId: 'past', at: state.worldClock, reason: '早已登记',
+      }],
+    };
+    const created = await repo.create(state);
+    const person = (id: string, gender: 'female' | 'unknown', age: number) => ({
+      ...created.npc.scene, id, identityKey: 'identity-' + id, name: id, gender, age, onScene: false,
+    });
+    const plan = (npcId: string, action: string) => ({ op: 'plan' as const, npcId, reason: action, value: { action, status: 'active' as const, visibility: 'player_known' as const } });
+    const child = (childNpcId: string, parentNpcId: string, reason: string) => ({
+      op: 'child' as const, reason, value: { childNpcId, parentNpcId, protagonistParentage: 'confirmed' as const, kinship: 'biological' as const, visibility: 'internal' as const },
+    });
+    const disclose = (childNpcId: string, reason: string) => ({ op: 'discloseChild' as const, childNpcId, reason });
+    const pair = (left: string, right: string) => {
+      const [leftNpcId, rightNpcId] = [left, right].sort();
+      return { op: 'pair' as const, reason: '相处', value: { leftNpcId, rightNpcId, relationship: '同伴', cooperation: true, conflict: false, visibility: 'player_known' as const } };
+    };
+    const ready = await completeDraft(repo, {
+      narrative: '新的亲子登记没有成立，原有子女仍然在册。',
+      variables: {
+        commands: [
+          { type: 'SetWorldClock', commandId: 'clock', worldClock: '2026-10-18T08:10:00+08:00', evidence: '经过十分钟。' },
+          { type: 'CreateNpc', commandId: 'create-new-f', evidence: '新女在本回合出现', npc: person('new-f', 'female', 22) },
+          { type: 'CreateNpc', commandId: 'create-kid-new', evidence: '未成立的孩子出现', npc: person('kid-new', 'unknown', 1) },
+          { type: 'CreateNpc', commandId: 'create-kid-kept', evidence: '被登记的孩子出现', npc: person('kid-kept', 'unknown', 2) },
+          {
+            type: 'ApplyHaremChanges', commandId: 'family', evidence: '本回合家庭变化', expectedRevision: created.revision,
+            changes: [
+              { op: 'join', npcId: 'new-f', identityKey: 'identity-new-f', to: 70, reason: '新女加入' },
+              child('kid-new', 'new-f', '依赖被拒绝的加入'),
+              disclose('kid-new', '依赖本回合登记'),
+              { op: 'removeChild', childNpcId: 'kid-new', reason: '登记没有留下' },
+              child('kid-old', 'new-f', '不得改写既有亲子'),
+              child('kid-kept', 'scene', '现役成员的子女'),
+              disclose('kid-kept', '本回合可以知情'),
+              disclose('kid-old', '原有关系可以知情'),
+              plan('new-f', '不会执行'),
+              plan('scene', '陪主角用餐'),
+              pair('new-f', 'scene'),
+              { op: 'overview', reason: '局势', value: { harmony: 40, competition: null, summary: '暂时平稳' } },
+            ],
+          },
+        ],
+        rejectedSuggestions: [], unresolved: [],
+      },
+    });
+    validateTurnCandidates(created, ready);
+    const saved = await repo.setHaremGenderPreference({
+      saveId: created.saveId, expectedRevision: created.revision,
+      expectedDraftRevision: ready.draftRevision, expectedTurnId: ready.turnId, preference: 'male',
+    });
+    const family = saved.draft?.entities?.result.commands.find(command => command.type === 'ApplyHaremChanges');
+    expect(family?.type).toBe('ApplyHaremChanges');
+    if (family?.type === 'ApplyHaremChanges') {
+      expect(family.changes.map(change => change.op === 'child' ? 'child:' + change.value.parentNpcId + ':' + change.value.childNpcId : change.op === 'discloseChild' ? 'disclose:' + change.childNpcId : change.op === 'plan' ? 'plan:' + change.npcId : change.op)).toEqual([
+        'child:scene:kid-kept', 'disclose:kid-kept', 'disclose:kid-old', 'plan:scene', 'overview',
+      ]);
+    }
+    expect(saved.draft?.entities?.result.rejectedSuggestions).toEqual([
+      { reason: haremPreferenceConflictReason, reference: 'new-f' },
+      { reason: haremDependentIsolationReason, reference: 'new-f' },
+      { reason: haremDependentIsolationReason, reference: 'new-f' },
+      { reason: haremDependentIsolationReason, reference: 'new-f' },
+      { reason: haremDependentIsolationReason, reference: 'new-f' },
+      { reason: haremDependentIsolationReason, reference: 'new-f' },
+      { reason: haremDependentIsolationReason, reference: 'new-f' },
+    ]);
+    validateTurnCandidates(saved.state, saved.draft!);
+    const committed = await repo.commitTurn(submission(saved.draft!, '继续'));
+    expect(committed.state.harem?.members['new-f']).toBeUndefined();
+    expect(committed.state.harem?.members.scene.changes.at(-1)?.to).toBe(100);
+    expect(committed.state.harem?.members.scene.plan).toMatchObject({ action: '陪主角用餐' });
+    expect(committed.state.harem?.pairs).toEqual([]);
+    expect(committed.state.harem?.children.map(item => item.parentNpcId + ':' + item.childNpcId + ':' + item.visibility)).toEqual([
+      'scene:kid-old:player_known', 'scene:kid-kept:player_known',
+    ]);
+    expect(committed.state.harem?.children.find(item => item.childNpcId === 'kid-old')).toMatchObject({
+      parentNpcId: 'scene', turnId: 'past', disclosure: { reason: '原有关系可以知情' },
+    });
+    expect(committed.state.npc['kid-new']).toMatchObject({ age: 1 });
+    expect(committed.state.npc['new-f']).toMatchObject({ gender: 'female' });
+  } finally { repo.close(); }
+});
+

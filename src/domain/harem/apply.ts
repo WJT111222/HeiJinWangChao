@@ -14,15 +14,18 @@ type LooseChange = {
   op?: string;
   npcId?: string;
   identityKey?: string;
-  value?: { leftNpcId?: string; rightNpcId?: string; parentNpcId?: string };
+  childNpcId?: string;
+  value?: { leftNpcId?: string; rightNpcId?: string; parentNpcId?: string; childNpcId?: string };
 };
-type LooseCommand = { type?: string; changes?: unknown; npc?: LooseNpc };
+type LooseCommand = { type?: string; commandId?: string; changes?: unknown; npc?: LooseNpc };
+type LooseSettlement = { accepted?: number; skipped?: unknown; formatWarning?: true };
 type LooseResult = {
   commands?: LooseCommand[];
   worldCommands?: LooseCommand[];
   taskCommands?: LooseCommand[];
   eventCommands?: LooseCommand[];
   rejectedSuggestions?: Suggestion[];
+  settlement?: LooseSettlement;
 };
 type LooseCandidate = { result?: LooseResult };
 type LooseScope = { entities?: LooseCandidate; variables?: LooseCandidate; world?: LooseCandidate };
@@ -30,6 +33,7 @@ type LooseDraft = LooseScope & { inactiveCandidates?: LooseScope };
 type PendingPerson = { identityKey?: string; gender?: string; conflict: boolean };
 
 const commandListKeys = ['commands', 'worldCommands', 'taskCommands', 'eventCommands'] as const;
+const stages = ['entities', 'variables', 'world'] as const;
 const haremCommandTypes = new Set(['ApplyHaremChanges', 'ApplyHaremBackground']);
 
 function scopesOf(draft: LooseDraft): LooseScope[] {
@@ -95,11 +99,53 @@ function blockedNewMembers(state: GameState, pending: Map<string, PendingPerson>
   return blocked;
 }
 
-function blockedDependent(change: LooseChange, blocked: ReadonlySet<string>) {
+function blockedDependent(change: LooseChange, blocked: ReadonlySet<string>, orphans: ReadonlyMap<string, string>) {
   if (change.op === 'pair') return [change.value?.leftNpcId, change.value?.rightNpcId].find((id) => id && blocked.has(id));
   if ((change.op === 'plan' || change.op === 'score' || change.op === 'leave') && change.npcId && blocked.has(change.npcId)) return change.npcId;
   if (change.op === 'child' && change.value?.parentNpcId && blocked.has(change.value.parentNpcId)) return change.value.parentNpcId;
+  const childId = change.childNpcId ?? change.value?.childNpcId;
+  if ((change.op === 'discloseChild' || change.op === 'removeChild') && childId) return orphans.get(childId);
   return undefined;
+}
+
+/** 同回合登记被丢掉、且正式存档里还没有这条亲子关系时，知情和删除才跟着隔离。 */
+function orphanedChildParents(state: GameState, blocked: ReadonlySet<string>, draft: LooseDraft) {
+  const existing = new Set((state.harem?.children ?? []).map((child) => child.childNpcId));
+  const parents = new Map<string, string>();
+  const survived = new Set<string>();
+  for (const scope of scopesOf(draft)) for (const result of resultsOf(scope)) for (const key of commandListKeys) {
+    for (const command of result[key] ?? []) {
+      if (!haremCommandTypes.has(command.type ?? '') || !Array.isArray(command.changes)) continue;
+      for (const change of command.changes as LooseChange[]) {
+        if (change.op !== 'child') continue;
+        const childId = change.value?.childNpcId;
+        const parentId = change.value?.parentNpcId;
+        if (!childId) continue;
+        if (parentId && blocked.has(parentId)) {
+          if (!parents.has(childId)) parents.set(childId, parentId);
+        } else survived.add(childId);
+      }
+    }
+  }
+  for (const id of survived) parents.delete(id);
+  for (const id of existing) parents.delete(id);
+  return parents;
+}
+
+function countsAsAccepted(stage: typeof stages[number], command: LooseCommand) {
+  if (stage === 'world') return true;
+  const id = command.commandId;
+  if (typeof id !== 'string') return false;
+  if (stage === 'variables') return id.startsWith('text-v1:');
+  return !id.startsWith('text-v1:');
+}
+
+/** 命令离开候选后，accepted 要跟着各阶段的复核口径下降；已有失败记录不动。 */
+function syncSettlement(result: LooseResult, stage: typeof stages[number], removed: readonly LooseCommand[]) {
+  const settlement = result.settlement;
+  const hits = removed.filter((command) => countsAsAccepted(stage, command)).length;
+  if (!settlement || typeof settlement.accepted !== 'number' || !hits) return;
+  settlement.accepted = Math.max(0, settlement.accepted - hits);
 }
 
 function rejectionSink(result: LooseResult, scope: LooseScope) {
@@ -117,9 +163,13 @@ export function reconcilePendingHaremJoins<T>(state: GameState, draft: T): T {
     for (const command of result[key] ?? []) if (command.type === 'CreateNpc') rememberPendingNpc(pending, state, command.npc);
   }
   const blocked = blockedNewMembers(state, pending, next);
+  const orphans = orphanedChildParents(state, blocked, next);
   let changed = false;
-  for (const scope of scopesOf(next)) for (const result of resultsOf(scope)) {
+  for (const scope of scopesOf(next)) for (const stage of stages) {
+    const result = scope[stage]?.result;
+    if (!result) continue;
     const sink = rejectionSink(result, scope);
+    const removed: LooseCommand[] = [];
     for (const key of commandListKeys) {
       const commands = result[key];
       if (!Array.isArray(commands)) continue;
@@ -137,7 +187,7 @@ export function reconcilePendingHaremJoins<T>(state: GameState, draft: T): T {
             listChanged = true;
             continue;
           }
-          const reference = change.op === 'join' ? undefined : blockedDependent(change, blocked);
+          const reference = change.op === 'join' ? undefined : blockedDependent(change, blocked, orphans);
           if (reference) {
             sink?.push({ reason: haremDependentIsolationReason, reference });
             listChanged = true;
@@ -147,11 +197,13 @@ export function reconcilePendingHaremJoins<T>(state: GameState, draft: T): T {
         }
         if (changes.length !== command.changes.length) listChanged = true;
         if (changes.length) kept.push(listChanged ? { ...command, changes } : command);
+        else removed.push(command);
       }
       if (!listChanged) continue;
       result[key] = kept;
       changed = true;
     }
+    syncSettlement(result, stage, removed);
   }
   return changed ? next : draft;
 }
