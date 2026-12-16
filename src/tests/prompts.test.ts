@@ -473,7 +473,8 @@ describe('M3-P1 审阅修订与 P2 协议差异记录', () => {
     const todo = text('docs/OUTPUT_CONTRACT.md');
     expect(todo).toContain('M3-P2 待办');
     const baseCommands = DomainCommandSchema.options.filter(option => !isSystemCommandType(option.shape.type.value));
-    expect(baseCommands).toHaveLength(51);
+    expect(baseCommands.filter(option => option.shape.type.value !== 'ApplyPureLoveChanges')).toHaveLength(51);
+    expect(baseCommands).toHaveLength(52);
     expect(DomainCommandSchema.options).toHaveLength(baseCommands.length + systemFlowCommandTypes.length);
     for (const option of baseCommands)
       expect(todo).toContain(option.shape.type.value);

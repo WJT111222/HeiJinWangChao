@@ -1924,7 +1924,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 19227,
+      "characters": 19389,
       "version": "1.2.0-variable-source-port",
       "messageRole": null,
       "activation": "never",
@@ -1934,7 +1934,7 @@
       "orderGroup": "reference",
       "reorderable": false,
       "category": "documentation",
-      "contentSha256": "f3aa2dda0efdb38d077cc064432ad6a445948d34e77c626eea60652590047afe",
+      "contentSha256": "5160b42ca6b0cc44e92649df9a5441c20f130583ebc3055e861178562b127a91",
       "placeholders": [
         "immediateMemoryTurns",
         "maxNarrativeChars",

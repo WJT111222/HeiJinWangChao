@@ -29,7 +29,7 @@ export function markStoryPeople(state:GameState, declared:readonly string[], com
 
 export function checkEntityCommands(state: GameState, draft: TurnDraft, declared: readonly string[], commands: readonly DomainCommand[]) {
   const ids = contactIds(state, [...declared, ...(draft.phoneFreeze ? draft.phonePending ?? [] : []).flatMap(participants)]);
-  const allowed = new Set(commandsForPhase('entities', draft.turnKind));
+  const allowed = new Set(commandsForPhase('entities', draft.turnKind, false, false, state.relationshipMode));
   const people = new Set(Object.keys(state.npc));
   function commandCheck(command: DomainCommand | undefined, valid: boolean, code: string, message: string) {
     if (valid) return;
@@ -39,7 +39,7 @@ export function checkEntityCommands(state: GameState, draft: TurnDraft, declared
   }
   for (const command of commands) commandCheck(command, allowed.has(command.type), 'STAGE_PERMISSION', '人物与实体阶段命令越权');
   const base = draft.phoneFreeze && commands.some(command => command.type === 'RecordPhoneMessage') ? chatBase(state, draft.phonePending ?? [], draft.turnId) : state;
-  const entities = commands.length ? projectEntityChanges(base, draft.turnId, commands) : declared.length ? structuredClone(state) : state;
+  const entities = commands.length ? projectEntityChanges(base, draft.turnId, commands, draft.story?.narrative) : declared.length ? structuredClone(state) : state;
   const checkPerson = (id: string, command?: DomainCommand) =>
     commandCheck(command, Object.hasOwn(entities.npc, id), 'ENTITY_PERSON_MISSING', '人物引用不存在');
   const checkLocation = (id: string, command?: DomainCommand) =>

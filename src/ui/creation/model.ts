@@ -9,6 +9,9 @@ import type { BirthDate } from '../../domain/birthdays';
 import { IdSchema, GameTimeSchema, requireData, DataError } from '../../domain/common';
 import { createGameState, GameStateSchema } from '../../domain/state';
 import { SpecialNpcSchema } from '../../domain/npc/schema';
+import { HaremGenderPreferenceSchema } from '../../domain/harem/schema';
+import { bindOpeningPartner } from '../../domain/pureLove/apply';
+import { FormalStatusSchema, relationshipMode, RelationshipModeSchema } from '../../domain/pureLove/schema';
 import { TalentIdSchema } from '../../domain/protagonist/talents';
 import { CustomTalentSchema, singleTalent } from '../../domain/protagonist/customTalent';
 import { createTurnDraft } from '../../domain/drafts';
@@ -44,6 +47,7 @@ export const creationStep = {
 } as const;
 const defaultCity = 'chongqing';
 export const maxInitialCompanions = 3;
+const openingTurnId = (saveId: string) => `opening-${saveId}`;
 const CompanionFieldsSchema = z.strictObject({
   name: z.string(),
   age: z.string(),
@@ -58,6 +62,9 @@ export const CompanionDraftSchema = z.strictObject({
   id: IdSchema,
   fields: CompanionFieldsSchema,
   brief: z.string().optional(),
+  gender: SpecialNpcSchema.shape.gender,
+  // 独立于 AI 补全的 fields。空对象只指定档案，已有正式关系须由玩家另行确认。
+  openingPartner: z.strictObject({ status: FormalStatusSchema.optional() }).optional(),
 });
 export type CompanionDraft = z.infer<typeof CompanionDraftSchema>;
 export const CreationSchema = z.strictObject({
@@ -67,6 +74,8 @@ export const CreationSchema = z.strictObject({
     selected: z.enum(STORY_DIFFICULTY_IDS), basedOn: z.enum(STORY_DIFFICULTY_IDS).optional(),
   }).optional(),
   playMode: z.enum(['exploration', 'adventure']).optional(),
+  relationshipMode: RelationshipModeSchema.optional(),
+  haremGenderPreference: HaremGenderPreferenceSchema.removeDefault().optional(),
   systemConfig: SystemDraftConfigSchema.optional(),
   systemIdea: z.string().optional(),
   cityWorldview: z.string().optional(),
@@ -273,6 +282,11 @@ export function validateStep(form: Creation, step = form.step) {
   if (step === creationStep.companion) {
     const companions = creationCompanions(form);
     requireData(companions.length <= maxInitialCompanions, 'COMPANION', '最多创建三名初始同伴');
+    const selected = companions.filter(row => row.openingPartner);
+    if (selected.length) {
+      requireData(form.relationshipMode === 'pureLove', 'COMPANION', '只有纯爱模式可以指定开局伴侣');
+      requireData(selected.length === 1, 'COMPANION', '开局只能指定一位伴侣');
+    }
     for (const { fields } of companions) {
       requireData(fields.name.trim() && fields.relationship.trim(), 'COMPANION', '请填写同伴姓名及与主角的关系');
       if (fields.age.trim()) age(fields.age);
@@ -307,7 +321,8 @@ export function buildCreationState(form: Creation, settings: Settings) {
   const clock = form.openingTimePending ? undefined : form.worldClock;
   const protagonistBirthday = { age: age(form.person.age), birthDate: creationBirthday(form) };
   fillBirthday(protagonistBirthday, `${form.saveId}:protagonist`, clock);
-  const companions = creationCompanions(form).map(({ id, fields }) => {
+  const cards = creationCompanions(form);
+  const companions = cards.map(({ id, fields, gender }) => {
     // The first card retains the issued ID. Additional cards keep their own IDs even if a sibling is removed.
     const identityKey = id === 'companion' ? `${form.saveId}:initial-companion` : `${form.saveId}:initial-companion:${id}`;
     const birthday = { age: fields.age.trim() ? age(fields.age) : undefined,
@@ -318,6 +333,7 @@ export function buildCreationState(form: Creation, settings: Settings) {
       identityKey,
       kind: 'special',
       name: fields.name,
+      ...(gender ? { gender } : {}),
       ...birthday,
       identity: fields.identity,
       appearance: fields.appearance,
@@ -339,6 +355,7 @@ export function buildCreationState(form: Creation, settings: Settings) {
   });
   const state = createGameState({
     saveId: form.saveId,
+    relationshipMode: form.relationshipMode,
     title: `${form.person.name.trim()} · ${city.name}`,
     openingCityId: city.id,
     ...(city.profile ? { openingCityProfile: city.profile } : {}),
@@ -381,14 +398,23 @@ export function buildCreationState(form: Creation, settings: Settings) {
     initializeSystemDoll(state);
   }
   const factionName = form.openingFaction?.name.trim();
+  if (form.haremGenderPreference) state.haremGenderPreference = form.haremGenderPreference;
+  state.openingInitializationPending = true;
+  if (form.openingTimePending) state.openingTimePending = true;
+  const selected = cards.find(row => row.openingPartner);
+  if (selected?.openingPartner) {
+    // Resolve the issued identity from this card's authored dossier before the single save write.
+    const { npcId, identityKey, relationshipText } = state.initialCompanionProfiles![selected.id];
+    bindOpeningPartner(state, { npcId, identityKey }, {
+      turnId: openingTurnId(state.saveId), evidence: relationshipText, status: selected.openingPartner.status,
+    });
+  }
   return GameStateSchema.parse({
     ...state,
     ...(factionName ? { openingFaction: { name: factionName, position: form.openingFaction?.position.trim() || '' } } : {}),
     playMode: form.playMode === 'adventure'
       ? { kind: 'adventure', cityWorldview: form.cityWorldview ?? '', ...(form.initialScale && Object.keys(form.initialScale).length ? { initialScale: form.initialScale } : {}) }
       : { kind: 'exploration' },
-    openingInitializationPending: true,
-    ...(form.openingTimePending ? { openingTimePending: true } : {}),
     memories: { ...state.memories, immediateWindowSize: settings.memory.immediateWindowSize },
   });
 }
@@ -409,6 +435,7 @@ export async function createProfileSave(
     // 旧版可能已建档但还未写入开局草稿。重试时沿用原存档。
     const comparable = { ...expected };
     if (!state.initialCompanionProfiles) delete comparable.initialCompanionProfiles;
+    if (relationshipMode(comparable) === relationshipMode(state)) comparable.relationshipMode = state.relationshipMode;
     requireData(
       fingerprint({ ...state, createdAt: '', updatedAt: '' }) ===
         fingerprint({ ...comparable, createdAt: '', updatedAt: '' }),
@@ -422,7 +449,7 @@ export async function createProfileSave(
       createTurnDraft(
         form.saveId,
         state.revision,
-        `opening-${form.saveId}`,
+        openingTurnId(form.saveId),
         'opening',
         form.openingPreference,
         state.playMode?.kind === 'adventure' || settings.runtime.useVariableStage,

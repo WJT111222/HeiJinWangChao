@@ -64,7 +64,7 @@ export async function completeDraft(
     initial.draftRevision,
   );
   const result = options.variables ?? worldDraft().variables!.result;
-  const entityTypes = new Set(commandsForPhase('entities', selected.turnKind));
+  const entityTypes = new Set(commandsForPhase('entities', selected.turnKind, false, false, state.relationshipMode));
   const entityCommands = result.commands.filter(c => entityTypes.has(c.type));
   const contactedNpcIds = [...new Set(entityCommands.flatMap(c => c.type === 'CreateNpc' ? [c.npc.id] : 'npcId' in c ? [c.npcId] : []))];
   const entities = selected.useEntityStage ? await repo.saveDraft(TurnDraftSchema.parse({ ...selected,

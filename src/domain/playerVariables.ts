@@ -6,6 +6,8 @@ import { fingerprint } from './commands';
 import { editedMomentConflicts } from './momentActions';
 import { validatePendingChat } from './phone';
 import { systemDollId } from './systemFlow/doll';
+import { relationshipMode } from './pureLove/schema';
+import { reconcilePendingPureLove } from './pureLove/pending';
 import { applyPlayerVariableChanges, preparePlayerNpcEdits } from './playerVariableEffects';
 
 type Path = readonly string[];
@@ -71,6 +73,7 @@ export function changesBetween(before: unknown, after: unknown, path: string[] =
 
 const protectedRoots = new Set([
   'schemaVersion', 'saveId', 'createdAt', 'updatedAt', 'revision', 'turnNumber',
+  'relationshipMode', 'pureLove',
   'npcManagementRevision', 'openingTimePending', 'openingInitializationPending',
   'initialCompanionId', 'initialCompanionProfiles', 'legacyBirthdayBaseline', 'nearbyAssessment', 'appliedCommands',
 ]);
@@ -108,6 +111,7 @@ const identityPath = (path: Path, name = pointer(path)) =>
 export function editableVariablePath(path: Path, state?: GameState): boolean {
   const [root, key, field] = path;
   if (!root || !Object.hasOwn(GameStateFieldsSchema.shape, root) || protectedRoots.has(root)) return false;
+  if (root === 'harem' && state && relationshipMode(state) === 'pureLove') return false;
   // 已选天赋永久只读。旧档无天赋时保留原有的手动补录官方 ID 流程。
   if (root === 'protagonist' && (key === 'customTalent' ||
     (key === 'talentId' && (state?.protagonist.talentId || state?.protagonist.customTalent)))) return false;
@@ -234,7 +238,14 @@ export function validateVariableEdit(original: GameState, input: unknown, draft?
 /** The editor preview and the locked write use the same validated projection. */
 export function preparePlayerVariableSave(original: GameState, input: unknown, old?: TurnDraft) {
   const state = validateVariableEdit(original, input, old);
-  const changed = fingerprint(original) !== fingerprint(state);
+  const previous = fingerprint(original);
+  const changed = previous !== fingerprint(state);
+  // 仅改纯爱私密偏好与在写作设置修改等价。其他变量编辑仍使原生成依据失效。
+  if (old && relationshipMode(state) === 'pureLove' && state.haremGenderPreference !== original.haremGenderPreference
+    && fingerprint({ ...state, haremGenderPreference: original.haremGenderPreference }) === previous) {
+    const draft = TurnDraftSchema.parse({ ...reconcilePendingPureLove(state, old), draftRevision: old.draftRevision + 1 });
+    return { state, draft, changed, keepStoryOrigin: true };
+  }
   const draft = old && changed ? TurnDraftSchema.parse({
     ...createTurnDraft(state.saveId, state.revision, old.turnId, old.turnKind, old.userInput,
       old.useVariableStage, old.useWorldStage, old.useEntityStage),

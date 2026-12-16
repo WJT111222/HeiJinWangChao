@@ -33,7 +33,7 @@ function eventCatalogSchema() {
 }
 const CATALOG_REF_RULE = 'schema.definitions 是只写一次的公共结构；字段写作 {"$ref":"#/definitions/名称"} 时，表示它的格式与该同名定义完全相同，按展开后的结构填写，输出中不要写 $ref。';
 const compactCatalogs = new Map<string, ReturnType<typeof compactCatalog>>();
-function compactCatalog(stage: CatalogStage, historical: boolean, allowLetters: boolean, allowMoments: boolean) {
+function compactCatalog(stage: CatalogStage, historical: boolean, allowLetters: boolean, allowMoments: boolean, allowHarem: boolean) {
   const inline = inlineCommandCatalog(stage, historical);
   // Greedy factoring runs in catalog:refresh, never on the player's main thread.
   // Formal equivalence tests reject stale generated schemas after domain changes.
@@ -41,7 +41,8 @@ function compactCatalog(stage: CatalogStage, historical: boolean, allowLetters: 
   const schema = structuredClone(generatedSchemas[stage === 'world' && !historical ? 'regularWorld' : stage]) as unknown as Schema;
   if (stage === 'world') {
     const enabled = (type: string) => (allowLetters || !['SchedulePhoneMessage', 'SeedTopic'].includes(type))
-      && (allowMoments || !isMomentCommand(type));
+      && (allowMoments || !isMomentCommand(type))
+      && (allowHarem || type !== 'ApplyHaremBackground');
     schema.oneOf = schema.oneOf.filter((_, index) => enabled(inline.commandTypes[index]));
     inline.commandTypes = inline.commandTypes.filter(enabled);
     if (!allowLetters) inline.worldStateRules = inline.worldStateRules?.filter(rule => !rule.startsWith('SeedTopic'));
@@ -52,17 +53,17 @@ function compactCatalog(stage: CatalogStage, historical: boolean, allowLetters: 
   return { ...inline, schema, rules: [...inline.rules, CATALOG_REF_RULE] };
 }
 /** 发给模型的命令目录：重复结构只写一次（见 catalogCompaction）。程序校验不读取本目录。 */
-export function commandCatalog(stage: CatalogStage, historical = true, allowLetters = true, allowMoments = true) {
-  const key = stage + historical + allowLetters + allowMoments;
+export function commandCatalog(stage: CatalogStage, historical = true, allowLetters = true, allowMoments = true, allowHarem = true) {
+  const key = stage + historical + allowLetters + allowMoments + allowHarem;
   let catalog = compactCatalogs.get(key);
-  if (!catalog) { catalog = compactCatalog(stage, historical, allowLetters, allowMoments); compactCatalogs.set(key, catalog); }
+  if (!catalog) { catalog = compactCatalog(stage, historical, allowLetters, allowMoments, allowHarem); compactCatalogs.set(key, catalog); }
   return structuredClone(catalog);
 }
 /** 未合并重复结构的原始内联目录，仅供测试核对合并前后逐字段等价。 */
 export function inlineCommandCatalog(stage: CatalogStage, historical = true) {
   // The legacy JSON Variables catalog predates the household text operation.
   const types = new Set<string>(stage === 'world' ? stageCommands.offscreen :
-    [...stageCommands.entities, ...stageCommands.scene].filter(type => type !== 'ApplyHaremChanges' && type !== 'RecordPhoneMessage' && !isSystemCommandType(type)));
+    [...stageCommands.entities, ...stageCommands.scene].filter(type => type !== 'ApplyHaremChanges' && type !== 'ApplyPureLoveChanges' && type !== 'RecordPhoneMessage' && !isSystemCommandType(type)));
   if (!historical) types.delete('RecordHistory');
   const worldCommands = worldTypes.filter(type => historical || type !== 'RecordHistory');
   const options = DomainCommandSchema.options.filter(option => types.has(option.shape.type.value));
