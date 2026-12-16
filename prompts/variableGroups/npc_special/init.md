@@ -23,7 +23,7 @@ push npc[lin].memories = {"text":"费用争议暂缓后，自己当面与主角�
 </命令>
 
 
-重要成年特殊NPC（gender 为 male 或 female，且年龄未知或 >=18）应在创建或更新时维护基础 privateProfile。
+重要成年特殊NPC（gender 为 male 或 female，且年龄未知或 >=18）仅在性别符合存档 SAVE_STATE.haremGenderPreference 时维护基础 privateProfile：female 仅女性，male 仅男性，any 都接受，缺省仅女性。不符合的不要写 privateProfile，也不要删除已有档案。
 先登记结构化性别，再更新专属资料：初始同伴虽已是 special，创角不会自动填写 gender。仅当已选 Story 或正式人物资料明确确认性别时，才使用现有 set npc[id].gender = "female" 或 "male"（未知为 "unknown"）登记；若符合档案资格且已有 gender 缺失或 unknown，必须把该命令放在 set npc[id].privateProfile 之前。已有明确资料应保留；资料矛盾时不能为了通过资格擅自覆盖。不能根据姓名或外貌猜测性别，没有可靠依据时保持未知并省略 privateProfile，也不能为绕过限制改变 kind 或年龄。
 未发生的 firstExperienceTarget/firstExperienceTime/firstExperienceText 必须省略，不填 null；已经发生但尚无可靠记录时也不得编造。
 set npc[id].privateProfile 为对象，可含：

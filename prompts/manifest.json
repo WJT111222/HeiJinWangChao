@@ -299,7 +299,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 8193,
+      "characters": 8248,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -309,7 +309,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "918636090a781df4d155b5bcdeb944d00215c0a08bf471f44cc4b9559bed8fd3",
+      "contentSha256": "387bc936d816d5046af29698b3d41b2de578cdead0bf55ce2065b07b007d067f",
       "placeholders": []
     },
     {
@@ -647,7 +647,7 @@
       ],
       "toggle": null,
       "domain": "npc_ordinary",
-      "characters": 2155,
+      "characters": 2218,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -657,7 +657,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "7abd91eda85a7d23f78c8ede83ad952ea4ddcfe3619f4dde40a7d30d71ada7de",
+      "contentSha256": "9a972cfc27b91ad81106397eb081d90ca5e79caa9be670832865619ede602f8d",
       "placeholders": []
     },
     {
@@ -673,7 +673,7 @@
       ],
       "toggle": null,
       "domain": "npc_ordinary",
-      "characters": 2146,
+      "characters": 2209,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -683,7 +683,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "313fed1755323b7e7553273aab2f32955eafb14543b7ca75f8d1a301812fc585",
+      "contentSha256": "6a45c8459f6b299d5d5f90ed4a1516f5918b6f7b4a56d1405fa45f618ae785ef",
       "placeholders": []
     },
     {
@@ -726,7 +726,7 @@
       ],
       "toggle": null,
       "domain": "npc_special",
-      "characters": 3454,
+      "characters": 3556,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -736,7 +736,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "ddc06566f9c266e095f70d42a4481907d706ecc2ae8a83de5e70d029c244531e",
+      "contentSha256": "77d5bdf579b201dde2868d90a629faa0936ded89ecac0e8511ee7a0bb65ced18",
       "placeholders": []
     },
     {
@@ -752,7 +752,7 @@
       ],
       "toggle": null,
       "domain": "npc_special",
-      "characters": 3445,
+      "characters": 3547,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -762,7 +762,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "fd1ae59dd8bca4dedc665037224cf042582868d436f59ba922ddd1bc5b852709",
+      "contentSha256": "e3100d0f3c0eaa63938cf989456629d75102738d6368daa2f9ddc215c8d209b2",
       "placeholders": []
     },
     {

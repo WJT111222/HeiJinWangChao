@@ -16,6 +16,7 @@ import { OrdinaryNpcSchema, SpecialProfileSchema, PromotionProfileSchema } from 
 import { NpcMemorySchema } from './memories/schema';
 import { ImportantItemSchema, OwnedItemInputSchema } from './items/schema';
 import { LocationSchema } from './state';
+import { haremGenderPreference, haremJoinGenderAllowed } from './harem/schema';
 import type { GameState } from './state';
 
 const base = { commandId: IdSchema, evidence: TextSchema };
@@ -273,14 +274,17 @@ export function applyVariableCommand(
           requireData(false, 'NPC_KIND', '男性私密档案不得包含 pussyDescription');
         if (effectiveGender === 'female' && privateProfile.penisDescription !== undefined)
           requireData(false, 'NPC_KIND', '女性私密档案不得包含 penisDescription');
-        // absDescription / assDescription 男女都可写，但男性优先；无强制互斥
-        const current = npc.privateProfile ?? {};
-        // 已有值的初次经历字段不可覆盖，未填写的允许后续补齐
-        const merged = { ...current, ...privateProfile };
-        if (current.firstExperienceText != null) merged.firstExperienceText = current.firstExperienceText;
-        if (current.firstExperienceTarget != null) merged.firstExperienceTarget = current.firstExperienceTarget;
-        if (current.firstExperienceTime != null) merged.firstExperienceTime = current.firstExperienceTime;
-        npc.privateProfile = merged;
+        const preferred = effectiveGender === 'female' || effectiveGender === 'male' ? effectiveGender : undefined;
+        if (haremJoinGenderAllowed(haremGenderPreference(state), preferred)) {
+          // absDescription / assDescription 男女都可写，但男性优先；无强制互斥
+          const current = npc.privateProfile ?? {};
+          // 已有值的初次经历字段不可覆盖，未填写的允许后续补齐
+          const merged = { ...current, ...privateProfile };
+          if (current.firstExperienceText != null) merged.firstExperienceText = current.firstExperienceText;
+          if (current.firstExperienceTarget != null) merged.firstExperienceTarget = current.firstExperienceTarget;
+          if (current.firstExperienceTime != null) merged.firstExperienceTime = current.firstExperienceTime;
+          npc.privateProfile = merged;
+        }
       }
       // 性别变更后若不再符合资格，清除私密档案
       if (gender !== undefined && gender !== 'female' && gender !== 'male' && npc.kind === 'special' && npc.privateProfile) {

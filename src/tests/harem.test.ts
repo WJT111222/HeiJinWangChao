@@ -248,6 +248,15 @@ describe('后宫性别偏好', () => {
     anyState.haremGenderPreference = 'any';
     anyState.npc.a.gender = 'male';
     expect(() => apply(anyState, [join('a', 100)])).not.toThrow();
+    const anyFemale = base();
+    anyFemale.haremGenderPreference = 'any';
+    expect(() => apply(anyFemale, [join('a', 100)])).not.toThrow();
+
+    const kept = apply(base(), [join('a', 100)]);
+    kept.haremGenderPreference = 'male';
+    expect(activeMembers(kept.harem!).map((member) => member.id)).toEqual(['a']);
+    expect(() => apply(structuredClone(kept), [join('b', 92)])).toThrow();
+    expect(activeMembers(kept.harem!).map((member) => member.id)).toEqual(['a']);
   });
 
   it('尚未建立后宫时偏好仍可读取，且不影响普通社交', () => {

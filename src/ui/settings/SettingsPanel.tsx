@@ -357,7 +357,7 @@ export function SettingsPanel({
         )}
         {tab === 'harem' && (haremPreference
           ? <HaremPreferenceField value={haremPreference.value} onChange={haremPreference.onChange} />
-          : <p>打开存档后可设置当前存档的后宫加入性别。</p>)}
+          : <p>打开存档后可设置当前存档的私密性别。</p>)}
         {tab === 'prompts' && <><p>逐项开关正文提示词里的可选模块；每个模块的完整原文可以在 <button className="ai-link" onClick={() => navigate('promptmgr')} aria-label="前往提示词管理">提示词管理</button> 里查看。</p><div className="settings-fields">
               {(
                 [
@@ -578,7 +578,7 @@ function LengthField({ disabled, min, max, custom, minInput, onTier, onCustom, o
   );
 }
 
-/** 后宫加入性别只写当前存档，选中后立即保存；不走本地设置草稿。 */
+/** 私密性别只写当前存档，选中后立即保存；不走本地设置草稿。 */
 function HaremPreferenceField({ value, onChange }: { value: HaremGenderPreference; onChange: (preference: HaremGenderPreference) => Promise<void> }) {
   const [pending, setPending] = useState<HaremGenderPreference | null>(null);
   const [notice, setNotice] = useState('');
@@ -587,18 +587,18 @@ function HaremPreferenceField({ value, onChange }: { value: HaremGenderPreferenc
     setPending(next);
     setNotice('');
     try { await onChange(next); }
-    catch (error) { setNotice(error instanceof Error ? error.message : '后宫偏好未保存'); }
+    catch (error) { setNotice(error instanceof Error ? error.message : '私密设置未保存'); }
     finally { setPending(null); }
   }
   return <>
-    <p className="muted">仅影响后续成员加入，不自动移除已有成员，也不影响普通 NPC 生成或交往。缺省仅女性。选择后立即写入当前存档。</p>
+    <p className="muted">同时管两件事：之后新写的重要角色私密档案，以及之后谁能加入后宫。仅女性、仅男性时两边都只收这一性；都接受则不限制。不删除已有档案，也不移除已在册的人。缺省仅女性。选择后立即写入当前存档。</p>
     <div className="settings-fields">
-      <label>后宫成员性别偏好
-        <select aria-label="后宫成员性别偏好" value={pending ?? value} disabled={Boolean(pending)}
+      <label>私密性别
+        <select aria-label="私密性别" value={pending ?? value} disabled={Boolean(pending)}
           onChange={event => void choose(event.target.value as HaremGenderPreference)}>
           <option value="female">仅女性</option>
           <option value="male">仅男性</option>
-          <option value="any">不限性别</option>
+          <option value="any">都接受</option>
         </select>
       </label>
     </div>

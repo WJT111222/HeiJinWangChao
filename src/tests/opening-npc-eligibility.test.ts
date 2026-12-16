@@ -191,9 +191,19 @@ describe('真实创角同伴的开局资格与命令定位', () => {
 
   it('成年男性特殊NPC可写私密档案', async () => {
     const a = await fixture('25');
+    a.state.haremGenderPreference = 'any';
     const maleProfile = { bodyDescription: '肩宽腰细', chestDescription: '胸肌清楚', assDescription: '臀型饱满', penisDescription: '尺寸适中', isVirgin: true };
     const result = unwrap(await run(a, initialize, 'set npc[companion].gender = "male"', `set npc[companion].privateProfile = ${JSON.stringify(maleProfile)}`, interaction));
     expect(result.npc.companion).toMatchObject({ gender: 'male', privateProfile: maleProfile });
+  });
+
+  it('缺省仅女性时不写入男性私密档案，性别和其他字段仍更新', async () => {
+    const a = await fixture('25');
+    const maleProfile = { bodyDescription: '肩宽腰细', chestDescription: '胸肌清楚', assDescription: '臀型饱满', penisDescription: '尺寸适中', isVirgin: true };
+    const result = unwrap(await run(a, initialize, 'set npc[companion].gender = "male"', `set npc[companion].privateProfile = ${JSON.stringify(maleProfile)}`, interaction));
+    expect(result.npc.companion.gender).toBe('male');
+    expect(result.npc.companion.lastInteractionAt).toBe(endAt);
+    expect(result.npc.companion).not.toHaveProperty('privateProfile');
   });
 
   it('普通成年女性 NPC 仍不能写专属档案，整批建档也不落盘', async () => {
