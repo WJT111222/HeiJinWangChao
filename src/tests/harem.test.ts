@@ -147,7 +147,7 @@ describe('成员、家庭和权限边界', () => {
     const s = base();
     s.npc.twin1 = { ...npc('twin1'), age: 0 };
     s.npc.twin2 = { ...npc('twin2'), age: 0 };
-    let state = apply(s, [join('a', 100)]);
+    const state = apply(s, [join('a', 100)]);
     expect(state.harem?.children).toHaveLength(0);
     const advanced = commitCommands(state, 'later', state.revision, [
       {
@@ -252,7 +252,7 @@ describe('后宫性别偏好', () => {
 
   it('尚未建立后宫时偏好仍可读取，且不影响普通社交', () => {
     const s = base();
-    delete (s as any).harem;
+    delete (s as { harem?: unknown }).harem;
     s.haremGenderPreference = 'male';
     expect(haremGenderPreference(s)).toBe('male');
     // ordinary affinity change still works
@@ -264,7 +264,7 @@ describe('后宫性别偏好', () => {
     const s = base();
     s.harem = { members: { a: { id: 'a', identityKey: 'a', changes: [{ turnId: 't', from: null, to: 100, reason: '加入', at: '2026-01-01T00:00:00Z' }], pregnancy: { status: 'confirmed', confirmedAt: '2026-01-01T00:00:00Z', at: '2026-01-01T00:00:00Z', turnId: 't', visibility: 'player_known', reason: '历史记录' } } }, pairs: [], children: [] };
     // pregnancy op no longer accepted
-    expect(() => apply(s, [{ op: 'pregnancy' as any, npcId: 'a', reason: '推进' }])).toThrow();
+    expect(() => apply(s, [{ op: 'pregnancy', npcId: 'a', reason: '推进' } as never])).toThrow();
     // legacy field remains but is not advanced by new commands
     expect(s.harem!.members.a.pregnancy?.status).toBe('confirmed');
   });
