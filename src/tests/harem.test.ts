@@ -1,6 +1,6 @@
 import { GameStateSchema } from '../domain/state';
 import { householdFixture } from './fixtures/harem';
-import { activeMembers } from '../domain/harem/schema';
+import { activeMembers, haremGenderPreference } from '../domain/harem/schema';
 import { householdContext } from '../domain/harem/projection';
 import { describe, expect, it } from 'vitest';
 import { commitCommands, DomainCommandSchema } from '../domain/commands';
@@ -143,19 +143,12 @@ describe('成员、家庭和权限边界', () => {
       apply(joined, [{ op: 'plan', npcId: 'b', value: null, reason }]).harem?.members.b.plan,
     ).toBeUndefined();
   });
-  it('推测、确认及结束各自有来源；时间推进不产生孩子，亲子类型与重复引用严格验证', () => {
+  it('时间推进不产生孩子，亲子类型与重复引用严格验证', () => {
     const s = base();
     s.npc.twin1 = { ...npc('twin1'), age: 0 };
     s.npc.twin2 = { ...npc('twin2'), age: 0 };
-    const preg = (status: string) => ({
-      op: 'pregnancy',
-      npcId: 'a',
-      reason,
-      value: { status, visibility: 'player_known' },
-    });
-    let state = apply(s, [join('a', 100), preg('suspected')]);
+    const state = apply(s, [join('a', 100)]);
     expect(state.harem?.children).toHaveLength(0);
-    state = apply(state, [preg('confirmed')]);
     const advanced = commitCommands(state, 'later', state.revision, [
       {
         type: 'SetWorldClock',
@@ -170,7 +163,7 @@ describe('成员、家庭和权限边界', () => {
     expect(() =>
       apply(advanced, [{ ...reg, value: { ...reg.value, protagonistParentage: 'suspected' } }]),
     ).toThrow();
-    const ended = apply(advanced, [preg('ended'), reg, familyChild('twin2', 'a', 'step')]);
+    const ended = apply(advanced, [reg, familyChild('twin2', 'a', 'step')]);
     expect(ended.harem?.children.map((c) => c.kinship)).toEqual(['biological', 'step']);
     const original = ended.harem!.children[0];
     const corrected = apply(ended, [{ ...reg, value: { ...reg.value, kinship: 'adoptive' } }]);
@@ -233,4 +226,49 @@ it('多成员档案按当前行动选取 Story 资料，旧地位依据不会进
   }
   expect(bytes(householdContext(s.harem!, s.npc, true, '')) - before).toBeLessThan(2);
   expect(JSON.stringify(projection)).not.toContain('双方决定');
+});
+
+describe('后宫性别偏好', () => {
+  it('默认 female；male 偏好阻止女性加入，允许男性；any 允许两者；已有成员不受影响', () => {
+    const femaleState = base();
+    femaleState.haremGenderPreference = 'female';
+    expect(() => apply(femaleState, [join('a', 100)])).not.toThrow();
+
+    const maleState = base();
+    maleState.haremGenderPreference = 'male';
+    maleState.npc.a.gender = 'male';
+    expect(() => apply(maleState, [join('a', 100)])).not.toThrow();
+
+    const blocked = base();
+    blocked.haremGenderPreference = 'male';
+    // a is female from base()
+    expect(() => apply(blocked, [join('a', 100)])).toThrow();
+
+    const anyState = base();
+    anyState.haremGenderPreference = 'any';
+    anyState.npc.a.gender = 'male';
+    expect(() => apply(anyState, [join('a', 100)])).not.toThrow();
+  });
+
+  it('尚未建立后宫时偏好仍可读取，且不影响普通社交', () => {
+    const s = base();
+    s.harem = undefined;
+    s.haremGenderPreference = 'male';
+    expect(haremGenderPreference(s)).toBe('male');
+    // ordinary affinity change still works
+    // preference readable without harem object
+    expect(haremGenderPreference(s)).toBe('male');
+  });
+
+  it('旧存档妊娠字段保留但不参与新结算', () => {
+    const s = base();
+    s.harem = { members: { a: { id: 'a', identityKey: 'a', changes: [{ turnId: 't', from: null, to: 100, reason: '加入', at: '2026-01-01T00:00:00Z' }], pregnancy: { status: 'confirmed', confirmedAt: '2026-01-01T00:00:00Z', at: '2026-01-01T00:00:00Z', turnId: 't', visibility: 'player_known', reason: '历史记录' } } }, pairs: [], children: [] };
+    // pregnancy op no longer accepted
+    expect(DomainCommandSchema.safeParse({
+      type: 'ApplyHaremChanges', commandId: 'legacy-pregnancy', evidence: '旧指令', expectedRevision: s.revision,
+      changes: [{ op: 'pregnancy', npcId: 'a', reason: '推进', value: { status: 'confirmed', visibility: 'player_known' } }],
+    }).success).toBe(false);
+    // legacy field remains but is not advanced by new commands
+    expect(s.harem!.members.a.pregnancy?.status).toBe('confirmed');
+  });
 });

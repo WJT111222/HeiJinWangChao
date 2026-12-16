@@ -6,7 +6,9 @@ import { NpcKnowledgeSchema, NpcMemorySchema } from '../memories/schema';
 const PrivateProfileSchema = z.strictObject({
   bodyDescription: z.string().optional(),
   chestDescription: z.string().optional(),
+  assDescription: z.string().optional(),   // 臀部，女频常见关注点
   pussyDescription: z.string().optional(),
+  penisDescription: z.string().optional(),
   isVirgin: z.boolean().optional(),
   firstExperienceTarget: z.string().optional(),
   firstExperienceTime: z.string().optional(),

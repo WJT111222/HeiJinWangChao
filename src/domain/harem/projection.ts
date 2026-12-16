@@ -1,9 +1,10 @@
-import { activeMembers, currentStanding } from './schema';
+import { activeMembers, currentStanding, haremGenderPreference, type HaremGenderPreference } from './schema';
 import type { Harem } from './schema';
 import type { NPC } from '../npc/schema';
+import type { GameState } from '../state';
 
 // Story only receives current public facts. Source histories remain in the save.
-export function householdContext(h: Harem, people: Record<string, NPC>, variables: boolean, action: string) {
+export function householdContext(h: Harem, people: Record<string, NPC>, variables: boolean, action: string, state?: Pick<GameState, 'haremGenderPreference'>) {
   const visible = (v: { visibility: string }) => variables || v.visibility === 'player_known';
   const rank = activeMembers(h);
   const named = rank.filter((member) => action.includes(people[member.id].name));
@@ -20,6 +21,7 @@ export function householdContext(h: Harem, people: Record<string, NPC>, variable
       competition: h.overview.competition,
       summary: h.overview.summary,
     },
+    preference: state ? haremGenderPreference(state) : 'female',
     members: participants.map((m) => ({
       npcId: m.id,
       statusValue: currentStanding(m),
@@ -33,18 +35,7 @@ export function householdContext(h: Harem, people: Record<string, NPC>, variable
               visibility: m.plan.visibility,
             }
           : undefined,
-      pregnancy:
-        m.pregnancy && visible(m.pregnancy)
-          ? {
-              status: m.pregnancy.status,
-              startedAt: m.pregnancy.startedAt,
-              confirmedAt: m.pregnancy.confirmedAt,
-              estimatedDueAt: m.pregnancy.estimatedDueAt,
-              endedAt: m.pregnancy.endedAt,
-              outcome: m.pregnancy.outcome,
-              visibility: m.pregnancy.visibility,
-            }
-          : undefined,
+      // pregnancy stripped from runtime context
     })),
     pairs: h.pairs
       .filter((p) => visible(p) && (variables || (ids.has(p.leftNpcId) && ids.has(p.rightNpcId))))
@@ -73,12 +64,12 @@ export function householdContext(h: Harem, people: Record<string, NPC>, variable
 export function playerHousehold(h: Harem): Harem {
   return {
     members: Object.fromEntries(
-      Object.entries(h.members).map(([id, { plan, pregnancy, ...member }]) => [
+      Object.entries(h.members).map(([id, { plan, ...member }]) => [
         id,
         {
           ...member,
           ...(plan?.visibility === 'player_known' ? { plan } : {}),
-          ...(pregnancy?.visibility === 'player_known' ? { pregnancy } : {}),
+          // pregnancy not exposed in player view
         },
       ]),
     ),
@@ -87,4 +78,10 @@ export function playerHousehold(h: Harem): Harem {
     children: h.children.filter((c) => c.visibility === 'player_known').map(c => c.corrections
       ? { ...c, corrections: c.corrections.filter(source => source.visibility === 'player_known') } : c),
   };
+}
+
+
+/** 即使尚未建立后宫，也向运行时上下文提供性别偏好（缺省 female）。 */
+export function preferenceContext(state: { haremGenderPreference?: HaremGenderPreference }) {
+  return { preference: haremGenderPreference(state) };
 }

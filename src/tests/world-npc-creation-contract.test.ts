@@ -32,7 +32,7 @@ it.each([['ordinary','male'],['special','male'],['special','female']] as const)(
   expect(p.tasks['remote-duty']).toMatchObject({actorRef:{id:a.person.id},linkedEventId:'remote-main',locationId:'overseas-city'});
   expect(p.events['remote-sub']).toMatchObject({parentEventId:'remote-main',protagonistEntry:{status:'pending',locationId:'overseas-city'}});
   expect(p.protagonist).toEqual(before.protagonist);expect(p.npc.scene).toEqual(before.npc.scene);expect(p.economy).toEqual(before.economy);expect(a.state).toEqual(before);expect(a.result).toEqual(raw);
-  if(gender==='female')expect(p.npc[a.person.id]).toMatchObject({privateProfile:fullPrivateProfile});else expect(p.npc[a.person.id]).not.toHaveProperty('privateProfile');
+  if(kind==='special'&&gender==='female')expect(p.npc[a.person.id]).toMatchObject({privateProfile:fullPrivateProfile});else if(kind==='special'&&gender==='male')expect(p.npc[a.person.id]).toHaveProperty('privateProfile');else expect(p.npc[a.person.id]).not.toHaveProperty('privateProfile');
 });
 
 it.each(['confirmation','confirmation-false','male-profile','minor-profile','unknown-profile','ordinary-profile','on-scene','positive-affinity','interaction','inline-memory','missing-country','task-owner','missing-event-parent','future-memory','future-task','future-start'] as const)('%s真实解析继续拒绝，不自动清洗非法输出',fault=>{
@@ -69,13 +69,13 @@ it('地理语义不是程序审批：真实存在但错误的父地点仍属于A
 it.each(['opening','regular'] as const)('%s实际World messages和命令Schema明确初值、亲属区别、性别资格与海外层级',async mode=>{
  const a=worldNpcCreation();a.draft.turnKind=mode;a.draft.story!.turnKind=mode;
  const prompt=await composePrompt({...a,stage:'world',mode,settings:defaultSettings(),userInput:'继续',domains:selectWorldDomains(a.state,a.draft).domains}),text=prompt.messages.map(m=>m.content).join('\n');
- for(const marker of ['World新建NPC初值','affinityConfirmed必须省略','亲属关系','男性特殊NPC不得携带privateProfile','私密档案资格','地理从属','瑞士','苏黎世'])expect(text).toContain(marker);
+ for(const marker of ['World新建NPC初值','affinityConfirmed必须省略','亲属关系','成年男或女特殊NPC可带privateProfile','禁交叉','私密档案资格','地理从属','瑞士','苏黎世'])expect(text).toContain(marker);
  const catalog=record(sentContext(prompt.messages).COMMAND_CATALOG);expect(catalog).toEqual(commandCatalog('world',true,mode==='regular'));
  const create=array(record(resolveCatalogRefs(catalog.schema)).oneOf).map(record).find(s=>record(record(s.properties).type).const==='CreateNpc')!,schema=record(record(create.properties).npc),variants=array(schema.oneOf??schema.anyOf).map(record);
  expect(variants).toHaveLength(2);
  for(const variant of variants){const properties=record(variant.properties);expect(properties).not.toHaveProperty('affinityConfirmed');expect(properties).not.toHaveProperty('lastInteractionAt');expect(record(properties.affinity).const).toBe(0);expect(record(properties.onScene).const).toBe(false);expect(record(properties.memories).maxItems).toBe(0);expect(record(properties.knownInformation).maxItems).toBe(0);}
  const special=variants.find(v=>record(record(v.properties).kind).const==='special')!;
- expect(special.allOf).toEqual([{if:{properties:{gender:{const:'female'},age:{minimum:18}},required:['gender']},else:{properties:{privateProfile:false}}}]);expect(Object.keys(record(record(record(special.properties).privateProfile).properties))).toEqual(Object.keys(fullPrivateProfile));
+ expect(special.allOf).toEqual([{if:{anyOf:[{properties:{gender:{const:'female'},age:{minimum:18}},required:['gender']},{properties:{gender:{const:'male'},age:{minimum:18}},required:['gender']}]},else:{properties:{privateProfile:false}}}]);expect(Object.keys(record(record(record(special.properties).privateProfile).properties))).toEqual(['bodyDescription','chestDescription','assDescription','pussyDescription','penisDescription','isVirgin','firstExperienceTarget','firstExperienceTime','firstExperienceText']);
  // Variables and persistent creation schemas retain their existing capability.
  expect(JSON.stringify(commandCatalog('variables').schema)).toContain('affinityConfirmed');
 });

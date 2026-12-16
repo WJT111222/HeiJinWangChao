@@ -10,4 +10,4 @@
 
 记忆写入受实际 <COMMAND_CATALOG> 约束；当前不支持的字段更新仅列入 unresolved，不发明命令、任意对象路径或已写库结果。
 
-新建人物遵守共享“World新建NPC初值”及实际COMMAND_CATALOG：affinityConfirmed必须省略，亲属关系不是数值确认；onScene=false、affinity=0、空内联记忆，分开RecordNpcMemory。特殊男性不写privateProfile，合资格女性原七字段仍可用；本批任务/组织引用须真实一致。
+新建人物遵守共享“World新建NPC初值”及实际COMMAND_CATALOG：affinityConfirmed必须省略，亲属关系不是数值确认；onScene=false、affinity=0、空内联记忆，分开RecordNpcMemory。私密档案资格同共享初值，禁交叉字段；本批任务/组织引用须真实一致。

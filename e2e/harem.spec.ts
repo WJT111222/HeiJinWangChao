@@ -88,6 +88,43 @@ for (const build of ['development', 'production'] as const) {
   });
 }
 
+test('三种后宫性别偏好可切换、写入存档并在刷新后恢复', { tag: '@core' }, async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const [{ householdFixture }, { SaveRepository }] = await Promise.all(
+      ['/src/tests/fixtures/harem.ts', '/src/services/storage/saveRepository.ts'].map((path) => import(path)),
+    );
+    const repository = await SaveRepository.open();
+    const snapshot = { state: householdFixture(1) };
+    try {
+      await repository.importBackup(snapshot, (await repository.compareBackup(snapshot)).confirmation);
+    } finally { repository.close(); }
+  });
+  await enterArchiveGame(page);
+  const readPreference = () => page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(path);
+    const repository = await SaveRepository.open();
+    try { return (await repository.load('save-a')).haremGenderPreference ?? 'female'; }
+    finally { repository.close(); }
+  });
+  expect(await readPreference()).toBe('female');
+  let panel = await openArchive(page, '后宫');
+  for (const value of ['male', 'any', 'female'] as const) {
+    const select = panel.getByRole('combobox', { name: '后宫成员性别偏好' });
+    await expect(select).toBeEnabled();
+    await select.selectOption(value);
+    await expect.poll(readPreference).toBe(value);
+    await expect(select).toHaveValue(value);
+    await expect(panel.getByText('暂无正式后宫成员')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('story-reader')).toBeVisible();
+    panel = await openArchive(page, '后宫');
+    await expect(panel.getByRole('combobox', { name: '后宫成员性别偏好' })).toHaveValue(value);
+    expect(await readPreference()).toBe(value);
+  }
+});
+
 test('旧 V10 空家庭只展示占位，不生成候选或写入家庭字段', async ({ page }) => {
   const { seedMobileArchives, storedArchives } = await import('./helpers/mobileArchives');
   await seedMobileArchives(page);

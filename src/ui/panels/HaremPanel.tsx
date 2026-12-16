@@ -1,18 +1,11 @@
 import { useRef, useState } from 'react';
-import { currentStanding, activeMembers } from '../../domain/harem/schema';
+import { currentStanding, activeMembers, type HaremGenderPreference } from '../../domain/harem/schema';
 import type { HaremMember } from '../../domain/harem/schema';
 import { Dialog } from '../Dialog';
 import { NpcPanel, type NpcManagement } from './NpcPanel';
 import { dateTime, type PlayerView } from './playerView';
 import './harem.css';
 
-const pregnancyLabels = {
-  unknown: '尚未确认',
-  not_pregnant: '未妊娠',
-  suspected: '疑似妊娠',
-  confirmed: '已确认妊娠',
-  ended: '妊娠已结束',
-};
 const kinships = { biological: '亲生', adoptive: '收养', step: '继亲', other: '其他' };
 const planLabels = { planned: '计划中', active: '进行中', blocked: '受阻', done: '已完成', cancelled: '已取消' };
 function visiblePlan(member: HaremMember) {
@@ -27,8 +20,13 @@ function Meter({ value, label }: { value: number; label: string }) {
   </div>;
 }
 
-/** 后宫档案：只读展示正式家庭记录中玩家已知的部分；点名字打开人物档案。 */
-export function HaremPanel({ view, management }: { view: PlayerView; management?: NpcManagement }) {
+/** 后宫档案：只读展示正式家庭记录中玩家已知的部分；点名字打开人物档案。性别偏好可改并写入本存档。 */
+export function HaremPanel({ view, management, onPreferenceChange, preferenceSaving = false, preferenceNotice }: {
+  view: PlayerView; management?: NpcManagement;
+  onPreferenceChange?: (preference: HaremGenderPreference) => void;
+  preferenceSaving?: boolean;
+  preferenceNotice?: string;
+}) {
   const [person, setPerson] = useState<string>();
   const opener = useRef<HTMLButtonElement | null>(null);
   const h = view.harem;
@@ -46,8 +44,6 @@ export function HaremPanel({ view, management }: { view: PlayerView; management?
       text: change.from === null ? `加入 · 地位 ${change.to}` : change.to === null ? '退出' : `地位 ${change.from} → ${change.to}`,
       reason: change.reason,
     }))),
-    ...Object.values(h?.members ?? {}).flatMap((m) => m.pregnancy && m.pregnancy.status !== 'unknown'
-      ? [{ key: `${m.id}:pregnancy`, id: m.id, at: m.pregnancy.at, index: 0, text: pregnancyLabels[m.pregnancy.status], reason: m.pregnancy.reason }] : []),
     ...children.flatMap((c) => [{ key: `${c.childNpcId}:child`, id: c.corrections ? c.childNpcId : c.parentNpcId, at: c.at, index: 0,
       text: c.corrections ? `子女 ${name(c.childNpcId)} 登记` : `${kinships[c.kinship]}子女 ${name(c.childNpcId)} 登记`,
       reason: c.corrections ? '' : c.reason },
@@ -64,7 +60,6 @@ export function HaremPanel({ view, management }: { view: PlayerView; management?
   const stats = [
     { label: '现役成员', value: `${members.length}`, note: exited.length ? `历史退出 ${exited.length} 人` : '暂无退出' },
     { label: '和谐度', value: harmony === null ? '尚未确认' : `${harmony}`, meter: harmony ?? undefined },
-    { label: '妊娠', value: `${members.filter((m) => m.pregnancy?.status === 'confirmed').length}`, note: '已确认' },
     { label: '主角子嗣', value: `${children.length}`, note: '已知' },
   ];
 
@@ -96,7 +91,21 @@ export function HaremPanel({ view, management }: { view: PlayerView; management?
         </dl>}
       </section>
 
-      <section className="hh-section" aria-label="现役成员">
+      <section className="hh-section" aria-label="后宫成员性别偏好">
+        <h3 className="hh-heading">后宫成员性别偏好</h3>
+        <p className="muted">仅影响后续成员加入，不自动移除已有成员，也不影响普通 NPC 生成或交往。缺省仅女性。</p>
+        <label>偏好
+          <select aria-label="后宫成员性别偏好" value={view.haremPreference ?? 'female'} disabled={!onPreferenceChange || preferenceSaving}
+            onChange={event => onPreferenceChange?.(event.target.value as HaremGenderPreference)}>
+            <option value="female">仅女性</option>
+            <option value="male">仅男性</option>
+            <option value="any">不限性别</option>
+          </select>
+        </label>
+        {preferenceSaving && <p className="muted">正在保存偏好…</p>}
+        {preferenceNotice && <p className="muted">{preferenceNotice}</p>}
+      </section>
+<section className="hh-section" aria-label="现役成员">
         <h3 className="hh-heading">现役成员<small>按地位排序</small></h3>
         {!members.length && <p className="hh-empty">暂无正式后宫成员</p>}
         <div className="household-grid">
@@ -115,7 +124,6 @@ export function HaremPanel({ view, management }: { view: PlayerView; management?
                 <p className="hh-meta">{[p.age !== undefined ? `${p.age} 岁` : '', p.identity || '尚未确认', place].filter(Boolean).join(' · ')}</p>
                 {p.relationshipText && <p className="hh-relation">{p.relationshipText}</p>}
                 <div className="hh-tags">
-                  {m.pregnancy && m.pregnancy.status !== 'unknown' && <span className="hh-pill" data-tone={m.pregnancy.status === 'confirmed' ? 'gold' : undefined}>{pregnancyLabels[m.pregnancy.status]}</span>}
                   {plan && <span className="hh-pill">{plan.action} · {planLabels[plan.status]}</span>}
                   {offspring.map((c) => <span key={c.childNpcId} className="hh-child">子女 {link(c.childNpcId)}<small>{kinships[c.kinship]}</small></span>)}
                 </div>

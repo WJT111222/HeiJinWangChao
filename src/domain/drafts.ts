@@ -119,15 +119,50 @@ const draftSchema = z.strictObject({
   }
 });
 // 旧候选属于不同权限协议。保留所选正文、续写断点、回合身份及正式版本。
+// 已持久化草稿里的妊娠指令不再属于当前协议：剥离 op，保留同组其他候选；整条只剩妊娠时删掉该命令。
+// 不能把原来的 undefined 当成删除，也不能在复制时丢掉显式 undefined 字段。
+const removedLegacyPregnancy = Symbol('removed-legacy-pregnancy');
+function stripLegacyPregnancyCommands(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    let changed = false;
+    const next: unknown[] = [];
+    for (const item of value) {
+      const stripped = stripLegacyPregnancyCommands(item);
+      if (stripped === removedLegacyPregnancy) { changed = true; continue; }
+      if (stripped !== item) changed = true;
+      next.push(stripped);
+    }
+    return changed ? next : value;
+  }
+  if (!value || typeof value !== 'object') return value;
+  const record = value as Record<string, unknown>;
+  if (record.type === 'ApplyHaremChanges' && Array.isArray(record.changes)) {
+    const changes = record.changes.filter(item => !(item && typeof item === 'object' && (item as { op?: string }).op === 'pregnancy'));
+    if (!changes.length) return removedLegacyPregnancy;
+    if (changes.length === record.changes.length) return value;
+    return { ...record, changes };
+  }
+  let changed = false;
+  const next: Record<string, unknown> = {};
+  for (const key of Object.keys(record)) {
+    const stripped = stripLegacyPregnancyCommands(record[key]);
+    if (stripped === removedLegacyPregnancy) { changed = true; continue; }
+    if (stripped !== record[key]) changed = true;
+    next[key] = stripped;
+  }
+  return changed ? next : value;
+}
 export const TurnDraftSchema = z.preprocess(raw => {
-  if (!raw || typeof raw !== 'object' || 'useEntityStage' in raw || !('useVariableStage' in raw) ||
-      !('useWorldStage' in raw) || !('stageStatus' in raw) || !raw.stageStatus || typeof raw.stageStatus !== 'object' ||
-      !('story' in raw.stageStatus)) return raw;
-  const initial = raw.useVariableStage ? 'pending' : 'skipped';
-  return { ...raw, useEntityStage: raw.useVariableStage, variables: undefined, world: undefined, requestedStages: [],
+  const stripped = stripLegacyPregnancyCommands(raw);
+  const cleaned = stripped === removedLegacyPregnancy ? undefined : stripped;
+  if (!cleaned || typeof cleaned !== 'object' || 'useEntityStage' in cleaned || !('useVariableStage' in cleaned) ||
+      !('useWorldStage' in cleaned) || !('stageStatus' in cleaned) || !cleaned.stageStatus || typeof cleaned.stageStatus !== 'object' ||
+      !('story' in cleaned.stageStatus)) return cleaned;
+  const initial = cleaned.useVariableStage ? 'pending' : 'skipped';
+  return { ...cleaned, useEntityStage: cleaned.useVariableStage, variables: undefined, world: undefined, requestedStages: [],
     stageRequestRevisions: { entities: 0, variables: 0, world: 0 },
-    stageStatus: { story: raw.stageStatus.story, entities: initial, variables: initial, world: raw.useWorldStage ? 'pending' : 'skipped' },
-    failures: 'failures' in raw && Array.isArray(raw.failures) ? raw.failures.filter(f => f?.stage === 'story') : [] };
+    stageStatus: { story: cleaned.stageStatus.story, entities: initial, variables: initial, world: cleaned.useWorldStage ? 'pending' : 'skipped' },
+    failures: 'failures' in cleaned && Array.isArray(cleaned.failures) ? cleaned.failures.filter(f => f?.stage === 'story') : [] };
 }, draftSchema);
 export type TurnDraft = z.infer<typeof TurnDraftSchema>;
 

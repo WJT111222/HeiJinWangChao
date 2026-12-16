@@ -4,7 +4,7 @@ import { validPendingShopIncome } from './systemFlow/openingClock';
 import { PlayModeSchema } from './playMode';
 import { validMoments } from './phoneMoments';
 import { PhoneSchema, emptyPhone, validPhone } from './phone';
-import { HaremSchema } from './harem/schema';
+import { HaremSchema, HaremGenderPreferenceSchema } from './harem/schema';
 import { householdIssue } from './harem/validation';
 import { JournalSettlementSchema } from './updateSettlement';
 import { z } from 'zod';
@@ -74,6 +74,8 @@ export const SaveShape = {
   nearbyAssessment: z.strictObject({ locationId: IdSchema, eventIds: z.array(IdSchema) }).optional(),
   events: entityTable(StoredWorldEventSchema), retiredEvents: entityTable(RetiredEventSchema), tasks: entityTable(StoredWorldTaskSchema), memories: MemoryStateSchema,
   harem: HaremSchema.optional(),
+  /** 后宫成员加入性别偏好。缺省视为 female；仅影响未来加入，不影响已有成员、普通社交或 NPC 生成。 */
+  haremGenderPreference: HaremGenderPreferenceSchema.optional(),
   timeline: z.array(TimelineEntrySchema),
   journal: z.array(z.strictObject({
     turnId: IdSchema, revision: CountSchema, story: StorySchema, relatedActorRefs: z.array(ActorRefSchema),

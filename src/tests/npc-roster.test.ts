@@ -35,7 +35,7 @@ it('七字段真实React展示保留换行/尾部空白；普通及不适用人�
   for (const text of Object.values(fullPrivateProfile)) if (typeof text === 'string') expect(html).toContain(text);
   expect(html).toContain('是否处女'); expect(html).toContain('否');
   expect(renderToStaticMarkup(createElement(PrivateProfile, { person: view.npc[0] }))).toBe('');
-  expect(renderToStaticMarkup(createElement(PrivateProfile, { person: { ...person, gender: 'male' } }))).toBe('');
+  expect(renderToStaticMarkup(createElement(PrivateProfile, { person: { ...person, gender: 'male' } }))).toContain('私密档案');
   expect(renderToStaticMarkup(createElement(PrivateProfile, { person: { ...person, age: 17 } }))).toBe('');
 });
 

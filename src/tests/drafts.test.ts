@@ -132,6 +132,37 @@ describe('候选来源与版本控制', () => {
     expect(parsed).toEqual(withCandidates());
     expect(() => startStageAttempt(parsed, ['world'])).not.toThrow();
   });
+  it('已持久化草稿里的妊娠指令在读取时剥离，同组其他命令保留', () => {
+    const draft = withCandidates();
+    const raw = {
+      ...draft,
+      variables: {
+        ...draft.variables!,
+        result: {
+          ...draft.variables!.result,
+          commands: [
+            ...draft.variables!.result.commands,
+            {
+              type: 'ApplyHaremChanges', commandId: 'legacy-family', evidence: '旧草稿', expectedRevision: 0,
+              changes: [
+                { op: 'pregnancy', npcId: 'a', reason: '旧妊娠', value: { status: 'confirmed', visibility: 'player_known' } },
+                { op: 'overview', reason: '仍有效', value: { harmony: 40, competition: '无', summary: '平静' } },
+              ],
+            },
+            {
+              type: 'ApplyHaremChanges', commandId: 'legacy-only', evidence: '只剩妊娠', expectedRevision: 0,
+              changes: [{ op: 'pregnancy', npcId: 'a', reason: '旧妊娠', value: { status: 'suspected', visibility: 'internal' } }],
+            },
+          ],
+        },
+      },
+    };
+    const parsed = TurnDraftSchema.parse(raw);
+    const family = parsed.variables!.result.commands.filter(command => command.type === 'ApplyHaremChanges');
+    expect(family).toHaveLength(1);
+    expect(family[0]).toMatchObject({ commandId: 'legacy-family', changes: [{ op: 'overview' }] });
+    expect(JSON.stringify(parsed)).not.toContain('pregnancy');
+  });
   it('空操作不推进版本，部分重放只执行新命令', () => {
     const state = game(); expect(commitCommands(state, 'turn-a', 0, [])).toEqual(state);
     const once = commitCommands(state, 'turn-a', 0, [purchase()]);

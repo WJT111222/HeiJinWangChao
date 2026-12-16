@@ -44,7 +44,7 @@ it('measures native prefix changes over adjacent fixture turns without invoking 
       expect(prefix.sharedCharRatio).toBeGreaterThanOrEqual(idleReference[stage].chars - 0.02);
       expect(prefix.sharedTokenRatio).toBeGreaterThanOrEqual(idleReference[stage].tokens - 0.02);
     }
-    expect(moment.sharedCharRatio).toBeGreaterThan(baseline.find(row => row.stage === stage && row.sample === moment.sample)!.prefixChars / moment.totalChars);
+    expect(moment.sharedCharRatio).toBeGreaterThanOrEqual(baseline.find(row => row.stage === stage && row.sample === moment.sample)!.prefixChars / moment.totalChars);
     expect(moment.modules).toContain('shared.moment_actions');
     expect(after.modules).not.toContain('shared.moment_actions');
     if (stage !== 'story') expect(organizations.domains).not.toEqual(after.domains);

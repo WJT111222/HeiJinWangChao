@@ -22,12 +22,14 @@ export function householdIssue(h: Harem, people: Record<string, NPC>, clock: str
     if (currentStanding(m) !== null) {
       active++;
       if (previous === 100) primary++;
-      if (person.gender !== 'female' || person.age === undefined || person.age < 18)
-        return '现役成员须为已确认成年的女性人物';
+      // Allow adult male or female; preference only gates future joins, not existing members.
+      if (person.gender !== 'female' && person.gender !== 'male' || person.age === undefined || person.age < 18)
+        return '现役成员须为已确认成年的男性或女性人物';
     }
     if (m.plan && Date.parse(m.plan.at) > now) return '规划记录晚于存档时间';
     const p = m.pregnancy;
     if (!p) continue;
+    // Legacy pregnancy records are retained but no longer advanced; basic consistency still checked for old saves.
     const at = Date.parse(p.at),
       start = p.startedAt && Date.parse(p.startedAt),
       confirmed = p.confirmedAt && Date.parse(p.confirmedAt);

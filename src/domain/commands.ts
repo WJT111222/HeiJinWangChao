@@ -358,10 +358,15 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       const npc = NpcSchema.parse(c.npc.kind === 'special'
         ? { ...c.npc, memories: [...c.npc.memories, ...(c.npc.longTermMemories ?? [])], longTermMemories: [] } : c.npc);
       fillBirthday(npc, `${s.saveId}:${npc.identityKey}`, pendingSceneClock ? undefined : s.worldClock);
-      // 仅重要成年女性可携带私密档案
+      // 重要成年男性或女性特殊 NPC 可携带私密档案
       if (npc.kind === 'special' && npc.privateProfile) {
-        requireData(npc.gender === 'female' && (npc.age === undefined || npc.age >= 18),
-          'NPC_KIND', '仅重要成年女性 NPC 可持有私密档案');
+        const adult = npc.age === undefined || npc.age >= 18;
+        requireData((npc.gender === 'female' || npc.gender === 'male') && adult,
+          'NPC_KIND', '仅重要成年男性或女性 NPC 可持有私密档案');
+        if (npc.gender === 'male' && npc.privateProfile.pussyDescription !== undefined)
+          requireData(false, 'NPC_KIND', '男性私密档案不得包含 pussyDescription');
+        if (npc.gender === 'female' && npc.privateProfile.penisDescription !== undefined)
+          requireData(false, 'NPC_KIND', '女性私密档案不得包含 penisDescription');
       }
       newEntity(s, c.npc.id);
       requireData(!Object.values(s.npc).some((npc) => npc.identityKey === c.npc.identityKey), 'DUPLICATE_NPC', 'NPC 稳定身份已存在');

@@ -23,12 +23,6 @@ export function householdFixture(count = 12) {
     changes.push(joinFamily(id, i === 0 ? 100 : Math.max(0, 95 - i)));
   }
   if (!count) return state;
-  changes.push({
-    op: 'pregnancy',
-    npcId: 'family-0',
-    reason: '已知家庭记录',
-    value: { status: 'confirmed', visibility: 'player_known' },
-  });
   return commitCommands(
     state,
     'family-fixture',

@@ -1037,6 +1037,7 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
         "visibility": "hidden",
       },
     },
+    "haremGenderPreference": "female",
     "initialCompanionId": undefined,
     "items": {},
     "journal": [
@@ -1359,6 +1360,7 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
         "visibility": "hidden",
       },
     },
+    "haremGenderPreference": "female",
     "items": {},
     "journal": [
       {
@@ -1614,6 +1616,7 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
         "visibility": "hidden",
       },
     },
+    "haremGenderPreference": "female",
     "initialCompanionId": undefined,
     "items": {},
     "journal": [

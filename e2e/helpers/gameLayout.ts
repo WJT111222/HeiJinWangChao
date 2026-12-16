@@ -45,7 +45,17 @@ async function openRailView(page:Page,name:'运行诊断'|'已绑定输入') {
 export async function openWorkflowDiagnostics(page:Page){await openRailView(page,'运行诊断');}
 export async function openBoundInput(page:Page){await openRailView(page,'已绑定输入');}
 export async function openWorkflowStage(page:Page,stage:WorkflowStage){
-  await openStageSwitches(page);await page.locator(`.wf-rail .workflow-stages > li[data-stage=${stage}]`).locator('.wf-ri').click();
+  await openStageSwitches(page);
+  const button = page.locator(`.wf-rail .workflow-stages > li[data-stage=${stage}]`).locator('.wf-ri');
+  const failure = page.getByRole('dialog', { name: '重试与变更详情', exact: true });
+  // 失败后诊断页会自动打开并盖住阶段按钮。这与 main 相同；点阶段前先关掉，避免一次可见性检查赶在弹出之前。
+  await expect(async () => {
+    if (await failure.isVisible()) {
+      await failure.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+      await expect(failure).toBeHidden();
+    }
+    await button.click({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
 }
 export async function openStageTab(page:Page,stage:WorkflowStage,tab:'概览'|'候选'|'模型原文'|'未通过'){
   await openWorkflowStage(page,stage);await page.locator('.wf-stage').getByRole('tab',{name:new RegExp(`^${tab}`)}).click();

@@ -49,14 +49,21 @@ export function PersonMemory({ memory, view, person }: { memory: ObservedMemory;
 }
 
 export function PrivateProfile({ person }: { person: Person }) {
-  if (person.kind !== 'special' || person.gender !== 'female' || person.age !== undefined && person.age < 18) return null;
+  const adult = person.age === undefined || person.age >= 18;
+  const eligible = person.kind === 'special' && adult && (person.gender === 'female' || person.gender === 'male');
+  if (!eligible) return null;
   const profile = person.privateProfile;
-  return <section className="npc-section" aria-label="香闺秘档"><h4>香闺秘档</h4>
+  const isMale = person.gender === 'male';
+  const title = isMale ? '私密档案' : '香闺秘档';
+  return <section className="npc-section" aria-label={title}><h4>{title}</h4>
     {profile ? <dl>
       <Detail label="身材描述">{profile.bodyDescription || '未记录'}</Detail>
-      <Detail label="胸部描述">{profile.chestDescription || '未记录'}</Detail>
-      <Detail label="小穴描述">{profile.pussyDescription || '未记录'}</Detail>
-      <Detail label="是否处女">{profile.isVirgin === true ? '是' : profile.isVirgin === false ? '否' : '未记录'}</Detail>
+      <Detail label={isMale ? '上身与腰腹' : '胸部描述'}>{profile.chestDescription || '未记录'}</Detail>
+      <Detail label="臀部">{profile.assDescription || '未记录'}</Detail>
+      {isMale
+        ? <Detail label="阴茎描述">{profile.penisDescription || '未记录'}</Detail>
+        : <Detail label="小穴描述">{profile.pussyDescription || '未记录'}</Detail>}
+      <Detail label={isMale ? '是否处男' : '是否处女'}>{profile.isVirgin === true ? '是' : profile.isVirgin === false ? '否' : '未记录'}</Detail>
       <Detail label="初次经历对象">{profile.firstExperienceTarget || '未记录'}</Detail>
       <Detail label="初次经历时间">{profile.firstExperienceTime || '未记录'}</Detail>
       <Detail label="初次性经历">{profile.firstExperienceText || '尚未记录初次经历'}</Detail>

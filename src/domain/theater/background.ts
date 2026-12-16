@@ -1,6 +1,7 @@
 import { contextMessage } from '../../prompts/contextMessage';
 import type { ActorRef } from '../common';
 import { householdContext } from '../harem/projection';
+import { haremGenderPreference } from '../harem/schema';
 import { npcKnowledgeKind } from '../memories/schema';
 import { initialCompanionIds, isInitialCompanion } from '../npc/initialCompanions';
 import type { NPC } from '../npc/schema';
@@ -125,9 +126,10 @@ export function theaterBackground(state: GameState, theme: string): TheaterBackg
   const hero = state.protagonist;
   const time = state.openingTimePending ? null : state.worldClock;
   const talent = selectedTalent(hero);
-  const household = state.harem && householdContext(state.harem, state.npc, true, theme);
+  const household = state.harem && householdContext(state.harem, state.npc, true, theme, state);
   const context = contextMessage({
     source: { turn: state.turnNumber, time },
+    haremGenderPreference: haremGenderPreference(state),
     protagonist: {
       id: hero.id, name: hero.name, age: hero.age, gender: hero.gender, birthDate: hero.birthDate,
       profession: hero.profession, professionDescription: hero.professionDescription,
@@ -145,8 +147,8 @@ export function theaterBackground(state: GameState, theme: string): TheaterBackg
       weather: state.weatherText, environment: state.environmentText,
     },
     characters: cast(state, theme).map(person => character(state, person)),
-    household: household && { ...household, members: household.members.map(({ npcId, statusValue, plan, pregnancy }) =>
-      ({ npcId, statusValue, plan, pregnancy })) },
+    household: household && { ...household, members: household.members.map(({ npcId, statusValue, plan }) =>
+      ({ npcId, statusValue, plan })) },
     items: Object.values(state.items).map(({ id, name, ownerRef, description, itemDetails, conditionText }) =>
       ({ id, name, ownerRef, description, itemDetails, conditionText })),
     vehicle: hero.currentWear.currentVehicleAssetId && state.economy.vehicles[hero.currentWear.currentVehicleAssetId]?.name,

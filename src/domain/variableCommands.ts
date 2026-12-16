@@ -62,7 +62,9 @@ const npcChanges = OrdinaryNpcSchema.pick({
     privateProfile: z.strictObject({
       bodyDescription: z.string().optional(),
       chestDescription: z.string().optional(),
+      assDescription: z.string().optional(),
       pussyDescription: z.string().optional(),
+      penisDescription: z.string().optional(),
       isVirgin: z.boolean().optional(),
       firstExperienceTarget: z.string().optional(),
       firstExperienceTime: z.string().optional(),
@@ -209,7 +211,7 @@ export function applyVariableCommand(
       requireData(npc.importancePreference !== 'ordinary', 'NPC_PLAYER_CHOICE', '玩家已取消特殊身份，AI不能重新升级');
       const archived = state.dormantNpcProfiles?.[npc.id];
       if (npc.kind === 'ordinary' && archived) {
-        requireData(!archived.profile.privateProfile || npc.gender === 'female' && (npc.age === undefined || npc.age >= 18), 'NPC_KIND', '私密档案恢复资格不符');
+        requireData(!archived.profile.privateProfile || (npc.gender === 'female' || npc.gender === 'male') && (npc.age === undefined || npc.age >= 18), 'NPC_KIND', '私密档案恢复资格不符（须成年男性或女性）');
         requireData(!command.profile, 'NPC_PROFILE_EXISTS', '已有专属档案，恢复时不得重新生成');
         state.npc[npc.id] = {...npc,...archived.profile,kind:'special'};
         delete state.dormantNpcProfiles![npc.id];
@@ -261,11 +263,17 @@ export function applyVariableCommand(
         if (habits !== undefined) npc.habits = habits;
         if (relationshipNetwork !== undefined) npc.relationshipNetwork = relationshipNetwork;
       }
-      // 资格：仅 special + female + (年龄未知或 >=18) 可持有私密档案
+      // 资格：special + (male|female) + (年龄未知或 >=18) 可持有私密档案
       const effectiveGender = gender ?? npc.gender;
-      const isEligible = npc.kind === 'special' && effectiveGender === 'female' && (npc.age === undefined || npc.age >= 18);
+      const isEligible = npc.kind === 'special' && (effectiveGender === 'female' || effectiveGender === 'male') && (npc.age === undefined || npc.age >= 18);
       if (privateProfile !== undefined) {
-        requireData(isEligible, 'NPC_KIND', '仅重要成年女性 NPC 可持有私密档案');
+        requireData(isEligible, 'NPC_KIND', '仅重要成年男性或女性 NPC 可持有私密档案');
+        // 性别专用字段不得交叉
+        if (effectiveGender === 'male' && privateProfile.pussyDescription !== undefined)
+          requireData(false, 'NPC_KIND', '男性私密档案不得包含 pussyDescription');
+        if (effectiveGender === 'female' && privateProfile.penisDescription !== undefined)
+          requireData(false, 'NPC_KIND', '女性私密档案不得包含 penisDescription');
+        // absDescription / assDescription 男女都可写，但男性优先；无强制互斥
         const current = npc.privateProfile ?? {};
         // 已有值的初次经历字段不可覆盖，未填写的允许后续补齐
         const merged = { ...current, ...privateProfile };
@@ -275,7 +283,7 @@ export function applyVariableCommand(
         npc.privateProfile = merged;
       }
       // 性别变更后若不再符合资格，清除私密档案
-      if (gender !== undefined && gender !== 'female' && npc.kind === 'special' && npc.privateProfile) {
+      if (gender !== undefined && gender !== 'female' && gender !== 'male' && npc.kind === 'special' && npc.privateProfile) {
         delete npc.privateProfile;
       }
       if (gender !== undefined) npc.gender = gender;

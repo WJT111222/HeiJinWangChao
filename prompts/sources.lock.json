@@ -300,6 +300,10 @@
         "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
         "notes": "沿用共享关系倾向与同伴确认规则，移除重复的高终值示例，保留命令路径、字段与记忆示例。",
         "sha256": "0e9f6b7fac182b8f5d9def9d37fb078e872cbeb675f0c91b5a679b1d09ce2a16"
+      },
+      "haremGenderOpen": {
+        "notes": "后宫性别开放：男性私密档案独立字段、性别偏好门控、妊娠机制移除。",
+        "sha256": "7abd91eda85a7d23f78c8ede83ad952ea4ddcfe3619f4dde40a7d30d71ada7de"
       }
     },
     "variableGroups/npc_ordinary/update.md": {
@@ -378,6 +382,10 @@
         "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
         "notes": "沿用共享关系倾向与同伴确认规则，移除重复的高终值示例，保留命令路径、字段与记忆示例。",
         "sha256": "486e20511e16395722c4006cabccb8a5a3c403a102737824a8b9620deb108d9f"
+      },
+      "haremGenderOpen": {
+        "notes": "后宫性别开放：男性私密档案独立字段、性别偏好门控、妊娠机制移除。",
+        "sha256": "313fed1755323b7e7553273aab2f32955eafb14543b7ca75f8d1a301812fc585"
       }
     },
     "variableGroups/npc_ordinary/offscreen.md": {
@@ -404,6 +412,10 @@
         "previousTreatment": "incremental-npc-patch",
         "notes": "依两次真实World失败做通用契约澄清：World创建初值、亲属/好感确认区别、原私密档案资格、同批引用与真实地理父级；不修改正式Schema、权限、记忆内容或地图实现，原文只本地回放不公开。",
         "sha256": "b11567bfd36dcbccf484d865472b5b7f63c945e8bff525cf2230c75047e5d262"
+      },
+      "haremGenderOpen": {
+        "notes": "后宫性别开放：男性私密档案与偏好门控保留，压缩 World 专属提示词以留在 60000 字预算内。",
+        "sha256": "e7fc7b1ed525e75ab59726eeff42509143c4fe471d203a3fc1dccd32fed31271"
       }
     },
     "variableGroups/npc_special/init.md": {
@@ -477,6 +489,10 @@
         "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
         "notes": "沿用共享关系倾向与同伴确认规则，移除重复的高终值示例，保留命令路径、字段与记忆示例。",
         "sha256": "9c971bb1705314b59d8d582980ee0f19acb0e198d0dabc3dbe5dd9045b9e9a35"
+      },
+      "haremGenderOpen": {
+        "notes": "后宫性别开放：男性私密档案独立字段、性别偏好门控、妊娠机制移除。",
+        "sha256": "ddc06566f9c266e095f70d42a4481907d706ecc2ae8a83de5e70d029c244531e"
       }
     },
     "variableGroups/npc_special/update.md": {
@@ -550,6 +566,10 @@
         "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
         "notes": "沿用共享关系倾向与同伴确认规则，移除重复的高终值示例，保留命令路径、字段与记忆示例。",
         "sha256": "416205e90d70da56e7f584b8196edba5d4df9ceeacb111502806c15bb5294a37"
+      },
+      "haremGenderOpen": {
+        "notes": "后宫性别开放：男性私密档案独立字段、性别偏好门控、妊娠机制移除。",
+        "sha256": "fd1ae59dd8bca4dedc665037224cf042582868d436f59ba922ddd1bc5b852709"
       }
     },
     "variableGroups/npc_special/offscreen.md": {
@@ -576,6 +596,10 @@
         "previousTreatment": "incremental-npc-patch",
         "notes": "依两次真实World失败做通用契约澄清：World创建初值、亲属/好感确认区别、原私密档案资格、同批引用与真实地理父级；不修改正式Schema、权限、记忆内容或地图实现，原文只本地回放不公开。",
         "sha256": "2e35ec5d320c4967717af155fdfa9276494646240d54190c2ea992d1591c0c88"
+      },
+      "haremGenderOpen": {
+        "notes": "后宫性别开放：男性私密档案与偏好门控保留，压缩 World 专属提示词以留在 60000 字预算内。",
+        "sha256": "20b3a540ca8638d6df98205f0507f1bbc9f010dcf83c42e083d17acb5ed291eb"
       }
     },
     "writing/nsfw.md": {
@@ -1043,6 +1067,10 @@
         "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
         "notes": "场外人物独立反应，明确既有好感写入权限和建档占位语义。",
         "sha256": "d17f3012c63cbf8cd38c93774669e3df20ecc1535fe484e790df3064883178d2"
+      },
+      "haremGenderOpen": {
+        "notes": "后宫性别开放：男性私密档案与偏好门控保留，压缩 World 专属提示词以留在 60000 字预算内。",
+        "sha256": "918636090a781df4d155b5bcdeb944d00215c0a08bf471f44cc4b9559bed8fd3"
       }
     },
     "stages/opening/variables.md": {
