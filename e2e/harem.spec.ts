@@ -100,6 +100,12 @@ test('三种后宫性别偏好可切换、写入存档并在刷新后恢复', { 
       await repository.importBackup(snapshot, (await repository.compareBackup(snapshot)).confirmation);
     } finally { repository.close(); }
   });
+  const cover = page.getByRole('dialog', { name: '设置', exact: true });
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(cover).toBeVisible();
+  await expect(cover.locator('[data-page="harem"]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(cover).toHaveCount(0);
   await enterArchiveGame(page);
   const readPreference = () => page.evaluate(async () => {
     const path = '/src/services/storage/saveRepository.ts';
@@ -108,10 +114,21 @@ test('三种后宫性别偏好可切换、写入存档并在刷新后恢复', { 
     try { return (await repository.load('save-a')).haremGenderPreference ?? 'female'; }
     finally { repository.close(); }
   });
+  const openPreference = async () => {
+    const settings = await openPaperSettings(page);
+    const button = settings.locator('nav [data-page="harem"]');
+    await expect(button).toBeVisible();
+    expect(await button.evaluate((el) => {
+      let node = el.previousElementSibling;
+      while (node && !node.classList.contains('settings-group-name')) node = node.previousElementSibling;
+      return node?.textContent ?? '';
+    })).toBe('写作');
+    await button.click();
+    return settings;
+  };
   expect(await readPreference()).toBe('female');
   for (const value of ['male', 'any', 'female'] as const) {
-    const settings = await openPaperSettings(page);
-    await settings.getByRole('button', { name: '后宫', exact: true }).click();
+    const settings = await openPreference();
     const select = settings.getByRole('combobox', { name: '后宫成员性别偏好' });
     await expect(select).toBeEnabled();
     await select.selectOption(value);
@@ -124,8 +141,7 @@ test('三种后宫性别偏好可切换、写入存档并在刷新后恢复', { 
     await expect(panel.getByRole('combobox', { name: '后宫成员性别偏好' })).toHaveCount(0);
     await page.reload();
     await expect(page.getByTestId('story-reader')).toBeVisible();
-    const restored = await openPaperSettings(page);
-    await restored.getByRole('button', { name: '后宫', exact: true }).click();
+    const restored = await openPreference();
     await expect(restored.getByRole('combobox', { name: '后宫成员性别偏好' })).toHaveValue(value);
     expect(await readPreference()).toBe(value);
     await page.keyboard.press('Escape');
