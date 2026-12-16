@@ -1,6 +1,7 @@
 import { contextMessage } from '../../prompts/contextMessage';
 import type { ActorRef } from '../common';
 import { householdContext } from '../harem/projection';
+import { haremGenderPreference } from '../harem/schema';
 import { npcKnowledgeKind } from '../memories/schema';
 import { initialCompanionIds, isInitialCompanion } from '../npc/initialCompanions';
 import type { NPC } from '../npc/schema';
@@ -125,9 +126,10 @@ export function theaterBackground(state: GameState, theme: string): TheaterBackg
   const hero = state.protagonist;
   const time = state.openingTimePending ? null : state.worldClock;
   const talent = selectedTalent(hero);
-  const household = state.harem && householdContext(state.harem, state.npc, true, theme);
+  const household = state.harem && householdContext(state.harem, state.npc, true, theme, state);
   const context = contextMessage({
     source: { turn: state.turnNumber, time },
+    haremGenderPreference: haremGenderPreference(state),
     protagonist: {
       id: hero.id, name: hero.name, age: hero.age, gender: hero.gender, birthDate: hero.birthDate,
       profession: hero.profession, professionDescription: hero.professionDescription,

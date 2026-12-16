@@ -19,6 +19,7 @@ import { withWorldbookLibrary, restoreWorldview, worldviewDigest, missingWorldvi
 import { HistoryRepository } from './history/repository';
 import { clearManualHistory, historyStores } from './history/model';
 import { setNpcImportance } from '../../domain/npc/profiles';
+import { HaremGenderPreferenceSchema } from '../../domain/harem/schema';
 import { advanceSaveEpoch, timelineStores, newSaveControl, readControl, writeControl, controlInstance, clearUndoRecords, recordUndo, inspectUndo, restoreSnapshot, assertMemoryLineage, readTurnComparison, SnapshotSchema } from './turnUndo';
 import type { MemoryLineage, UndoStatus, TurnComparison } from './turnUndo';
 import { request, transaction } from './idb';
@@ -543,6 +544,37 @@ export class SaveRepository {
       await writeControl(tx,control);
       return {state:next,draft:nextDraft,replayed:false,...instance};
     })); } finally {session.release();}
+  }
+
+  /** 只改本存档的后宫加入性别偏好。不重置草稿正文或候选，只推进草稿版本以免并发覆盖。 */
+  async setHaremGenderPreference(input: { saveId: string; expectedRevision: number; expectedDraftRevision?: number; expectedTurnId?: string; preference: 'female' | 'male' | 'any'; expectedInstance?: string | null }) {
+    const checked = z.strictObject({
+      saveId: IdSchema, expectedRevision: CountSchema, expectedDraftRevision: CountSchema.optional(),
+      expectedTurnId: IdSchema.optional(), preference: HaremGenderPreferenceSchema,
+      expectedInstance: IdSchema.nullable().optional(),
+    }).parse(input);
+    const session = reserveStageSession(checked.saveId);
+    try {
+      return await withBrowserLock(checked.saveId, () => inspectionTransaction(this.database, workflowTimelineStores, 'readwrite', async tx => {
+        session.check();
+        const state = await readStoredState(tx, checked.saveId);
+        const raw = await request(tx.objectStore('drafts').get(checked.saveId));
+        const draft = raw === undefined ? undefined : TurnDraftSchema.parse(raw);
+        const stored = await readControl(tx, state.saveId);
+        requireData(controlInstance(stored) === (checked.expectedInstance ?? null), 'REVISION_CONFLICT', replacedMessage);
+        requireData(state.revision === checked.expectedRevision, 'REVISION_CONFLICT', '存档版本已改变');
+        requireData(draft?.draftRevision === checked.expectedDraftRevision && draft?.turnId === checked.expectedTurnId, 'DRAFT_CONFLICT', '草稿已改变，请重新读取后再修改后宫偏好');
+        const next = GameStateSchema.parse({ ...state, haremGenderPreference: checked.preference, updatedAt: new Date().toISOString() });
+        const nextDraft = draft ? TurnDraftSchema.parse({ ...draft, draftRevision: draft.draftRevision + 1 }) : undefined;
+        const control = stored ?? newSaveControl(state.saveId);
+        advanceSaveEpoch(control);
+        delete control.lastUndo;
+        await request(tx.objectStore('saves').put(next));
+        if (nextDraft) await persistDraft(tx, nextDraft);
+        await writeControl(tx, control);
+        return { state: next, draft: nextDraft, instance: control.instanceId };
+      }), { required: true });
+    } finally { session.release(); }
   }
 
   async undoStatus(saveId: string): Promise<UndoStatus> {

@@ -19,6 +19,7 @@ import { useNpcManagement } from './useNpcManagement';
 import type { NpcManagementResult } from './npcManagement';
 import { ArchivePanel } from '../ArchivePanel';
 import { HaremPanel } from '../panels/HaremPanel';
+import type { HaremGenderPreference } from '../../domain/harem/schema';
 import { NpcPanel } from '../panels/NpcPanel';
 import { OrganizationPanel } from '../panels/OrganizationPanel';
 import { FactionPanel } from '../panels/FactionPanel';
@@ -344,6 +345,25 @@ export function GameScreen({
   const privateChat = usePrivateChat(repository, state, draft, instance ?? null, settings, onDraftSaved, onNpcManaged, reportRuntimeEvent);
   const shop = useSystemShop(repository, state, draft, instance ?? null, settings, onNpcManaged, reportRuntimeEvent);
   const npcManagement = useNpcManagement(repository, state, draft, workflowBusy || privateChat.busy || Boolean(shop.operation), onNpcManaged, instance);
+  const [preferenceSaving, setPreferenceSaving] = useState(false);
+  const [preferenceNotice, setPreferenceNotice] = useState('');
+  const changeHaremPreference = useCallback(async (preference: HaremGenderPreference) => {
+    if (preferenceSaving || preference === (state.haremGenderPreference ?? 'female')) return;
+    setPreferenceSaving(true);
+    setPreferenceNotice('');
+    try {
+      const result = await repository.setHaremGenderPreference({
+        saveId: state.saveId, expectedRevision: state.revision,
+        expectedDraftRevision: draft?.draftRevision, expectedTurnId: draft?.turnId,
+        preference, expectedInstance: instance ?? null,
+      });
+      onNpcManaged({ state: result.state, draft: result.draft, instance: result.instance });
+    } catch (error) {
+      setPreferenceNotice(error instanceof Error ? error.message : '后宫偏好未保存');
+    } finally {
+      setPreferenceSaving(false);
+    }
+  }, [preferenceSaving, state.haremGenderPreference, state.saveId, state.revision, draft?.draftRevision, draft?.turnId, repository, instance, onNpcManaged]);
   const otherOperationsBusy = workflowBusy || privateChat.busy || Boolean(npcManagement.pendingId) || Boolean(shop.operation);
   const listRemoval = useListRemoval(repository, { state, draft, instance }, otherOperationsBusy, (result, target) => {
     onNpcManaged(result);
@@ -1398,7 +1418,7 @@ export function GameScreen({
         eyebrow={desktopArchive === '人物档案' || desktopArchive === '经济与资产' ? 'PROTAGONIST · 主角档案' : undefined}
         onClose={() => { setPanel(undefined); setArchiveTarget(undefined); }} returnFocus={() => changeOpener.current?.isConnected?changeOpener.current:document.querySelector<HTMLButtonElement>(`[data-archive-panel="${desktopArchive}"]`)}>
         {desktopArchive === '人物档案' ? <ProfilePanel state={state} equipment={equipment} candidateTime={openingTime?.endAt} onEconomy={() => setPanel('经济与资产')} onNpc={() => { setArchiveTarget(undefined); setPanel('NPC'); }} onSaves={onSaves} />
-          : desktopArchive === '后宫' ? <HaremPanel view={view} management={npcManagement} repository={repository} saveId={state.saveId}/>
+          : desktopArchive === '后宫' ? <HaremPanel view={view} management={npcManagement} onPreferenceChange={preference => void changeHaremPreference(preference)} preferenceSaving={preferenceSaving} preferenceNotice={preferenceNotice}/>
           : desktopArchive === 'NPC' ? <NpcPanel view={view} management={npcManagement} removal={listRemoval.controls} initialId={archiveTarget?.panel === 'NPC' ? archiveTarget.id : archiveSelection.current.NPC} onOpenOrganization={id => openArchive('势力组织', id)} onSelect={id => { archiveSelection.current.NPC = id; }} desktop />
           : desktopArchive === '物品栏' ? <InventoryPanel view={view} removal={listRemoval.controls} desktop initialId={archiveSelection.current['物品栏']} onSelect={id=>{archiveSelection.current['物品栏']=id;}} onOpenProfile={id=>{if(id===hero.id){setArchiveTarget(undefined);setPanel('人物档案');}}} />
           : desktopArchive === '经济与资产' ? <EconomyPanel view={view} />
@@ -1474,7 +1494,7 @@ export function GameScreen({
             <MapPanel view={view} mobile initialId={archiveTarget?.panel==='地图'?archiveTarget.id:undefined} uiState={archiveReading.current.map} onUiStateChange={value=>{archiveReading.current.map=value;}} removal={listRemoval.controls} onNpc={id=>openArchive('NPC',id)} onEvent={id=>openArchive('世界事件',id)} />
           ) : (
             <>
-              <Panels name={panel} view={view} initialId={archiveTarget?.panel === panel ? archiveTarget.id : undefined} links={{location:id=>{setArchiveTarget({panel:'地图',id});setPanel('地图');},npc:id=>openArchive('NPC',id), organization:id=>openArchive('势力组织',id), event:id=>openArchive('世界事件',id)}} npcManagement={npcManagement} removal={listRemoval.controls} onOpenHistory={()=>setPanel('历史时间轴')} />
+              <Panels name={panel} view={view} initialId={archiveTarget?.panel === panel ? archiveTarget.id : undefined} links={{location:id=>{setArchiveTarget({panel:'地图',id});setPanel('地图');},npc:id=>openArchive('NPC',id), organization:id=>openArchive('势力组织',id), event:id=>openArchive('世界事件',id)}} npcManagement={npcManagement} removal={listRemoval.controls} onOpenHistory={()=>setPanel('历史时间轴')} onPreferenceChange={preference => void changeHaremPreference(preference)} preferenceSaving={preferenceSaving} preferenceNotice={preferenceNotice} />
             </>
           )}
         </Dialog>

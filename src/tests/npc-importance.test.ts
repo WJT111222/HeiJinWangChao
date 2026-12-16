@@ -228,3 +228,24 @@ it('V8旧完整快照不再迁移：撤回被拒绝，正式状态和撤回链�
   expect(await repo.load('save-a')).toEqual(latest.state);expect((await repo.undoStatus('save-a')).available).toBe(1);
  }finally{repo.close();}
 });
+
+it('后宫性别偏好只改本存档字段，不推进正式版本，并保留已有正文与候选', async () => {
+  const repo = await SaveRepository.open('harem-preference', new IDBFactory());
+  try {
+    await repo.create(worldState());
+    const ready = await completeDraft(repo, { variables: { commands: [], rejectedSuggestions: [], unresolved: [] }, world: worldResult() });
+    const { state, draft } = await repo.loadGame('save-a');
+    const saved = await repo.setHaremGenderPreference({
+      saveId: state.saveId, expectedRevision: state.revision,
+      expectedDraftRevision: draft?.draftRevision, expectedTurnId: draft?.turnId, preference: 'male',
+    });
+    expect(saved.state.haremGenderPreference).toBe('male');
+    expect(saved.state.revision).toBe(state.revision);
+    expect(saved.draft).toEqual({ ...ready, draftRevision: ready.draftRevision + 1 });
+    expect(await repo.load('save-a')).toMatchObject({ haremGenderPreference: 'male', revision: state.revision });
+    await expect(repo.setHaremGenderPreference({
+      saveId: state.saveId, expectedRevision: state.revision,
+      expectedDraftRevision: draft?.draftRevision, expectedTurnId: draft?.turnId, preference: 'any',
+    })).rejects.toThrow(/草稿已改变/);
+  } finally { repo.close(); }
+});

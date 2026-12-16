@@ -252,7 +252,7 @@ describe('后宫性别偏好', () => {
 
   it('尚未建立后宫时偏好仍可读取，且不影响普通社交', () => {
     const s = base();
-    delete (s as { harem?: unknown }).harem;
+    s.harem = undefined;
     s.haremGenderPreference = 'male';
     expect(haremGenderPreference(s)).toBe('male');
     // ordinary affinity change still works
@@ -264,7 +264,10 @@ describe('后宫性别偏好', () => {
     const s = base();
     s.harem = { members: { a: { id: 'a', identityKey: 'a', changes: [{ turnId: 't', from: null, to: 100, reason: '加入', at: '2026-01-01T00:00:00Z' }], pregnancy: { status: 'confirmed', confirmedAt: '2026-01-01T00:00:00Z', at: '2026-01-01T00:00:00Z', turnId: 't', visibility: 'player_known', reason: '历史记录' } } }, pairs: [], children: [] };
     // pregnancy op no longer accepted
-    expect(() => apply(s, [{ op: 'pregnancy', npcId: 'a', reason: '推进' } as never])).toThrow();
+    expect(DomainCommandSchema.safeParse({
+      type: 'ApplyHaremChanges', commandId: 'legacy-pregnancy', evidence: '旧指令', expectedRevision: s.revision,
+      changes: [{ op: 'pregnancy', npcId: 'a', reason: '推进', value: { status: 'confirmed', visibility: 'player_known' } }],
+    }).success).toBe(false);
     // legacy field remains but is not advanced by new commands
     expect(s.harem!.members.a.pregnancy?.status).toBe('confirmed');
   });

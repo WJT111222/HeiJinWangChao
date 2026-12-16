@@ -119,43 +119,50 @@ const draftSchema = z.strictObject({
   }
 });
 // 旧候选属于不同权限协议。保留所选正文、续写断点、回合身份及正式版本。
-
-/** 旧草稿兼容：剥离 ApplyHaremChanges 中的 pregnancy op，保留其他合法变更。 */
-export function stripPregnancyFromDraft(raw: unknown): unknown {
-  if (!raw || typeof raw !== 'object') return raw;
-  const draft = raw as Record<string, unknown>;
-  for (const stage of ['entities', 'variables'] as const) {
-    const stageData = draft[stage];
-    if (!stageData || typeof stageData !== 'object') continue;
-    const result = (stageData as Record<string, unknown>).result;
-    if (!result || typeof result !== 'object') continue;
-    const commands = (result as Record<string, unknown>).commands;
-    if (!Array.isArray(commands)) continue;
-    (result as Record<string, unknown>).commands = commands.map((cmd: unknown) => {
-      if (!cmd || typeof cmd !== 'object') return cmd;
-      const c = cmd as Record<string, unknown>;
-      if (c.type !== 'ApplyHaremChanges' || !Array.isArray(c.changes)) return cmd;
-      const filtered = c.changes.filter((ch: unknown) => !(ch && typeof ch === 'object' && (ch as {op?:string}).op === 'pregnancy'));
-      return { ...c, changes: filtered };
-    }).filter((cmd: unknown) => {
-      if (!cmd || typeof cmd !== 'object') return true;
-      const c = cmd as Record<string, unknown>;
-      return c.type !== 'ApplyHaremChanges' || (Array.isArray(c.changes) && c.changes.length > 0);
-    });
+// 已持久化草稿里的妊娠指令不再属于当前协议：剥离 op，保留同组其他候选；整条只剩妊娠时删掉该命令。
+// 不能把原来的 undefined 当成删除，也不能在复制时丢掉显式 undefined 字段。
+const removedLegacyPregnancy = Symbol('removed-legacy-pregnancy');
+function stripLegacyPregnancyCommands(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    let changed = false;
+    const next: unknown[] = [];
+    for (const item of value) {
+      const stripped = stripLegacyPregnancyCommands(item);
+      if (stripped === removedLegacyPregnancy) { changed = true; continue; }
+      if (stripped !== item) changed = true;
+      next.push(stripped);
+    }
+    return changed ? next : value;
   }
-  return draft;
+  if (!value || typeof value !== 'object') return value;
+  const record = value as Record<string, unknown>;
+  if (record.type === 'ApplyHaremChanges' && Array.isArray(record.changes)) {
+    const changes = record.changes.filter(item => !(item && typeof item === 'object' && (item as { op?: string }).op === 'pregnancy'));
+    if (!changes.length) return removedLegacyPregnancy;
+    if (changes.length === record.changes.length) return value;
+    return { ...record, changes };
+  }
+  let changed = false;
+  const next: Record<string, unknown> = {};
+  for (const key of Object.keys(record)) {
+    const stripped = stripLegacyPregnancyCommands(record[key]);
+    if (stripped === removedLegacyPregnancy) { changed = true; continue; }
+    if (stripped !== record[key]) changed = true;
+    next[key] = stripped;
+  }
+  return changed ? next : value;
 }
-
 export const TurnDraftSchema = z.preprocess(raw => {
-  const stripped = stripPregnancyFromDraft(raw);
-  if (!stripped || typeof stripped !== 'object' || 'useEntityStage' in stripped || !('useVariableStage' in stripped) ||
-      !('useWorldStage' in stripped) || !('stageStatus' in stripped) || !stripped.stageStatus || typeof stripped.stageStatus !== 'object' ||
-      !('story' in stripped.stageStatus)) return stripped;
-  const initial = stripped.useVariableStage ? 'pending' : 'skipped';
-  return { ...stripped, useEntityStage: stripped.useVariableStage, variables: undefined, world: undefined, requestedStages: [],
+  const stripped = stripLegacyPregnancyCommands(raw);
+  const cleaned = stripped === removedLegacyPregnancy ? undefined : stripped;
+  if (!cleaned || typeof cleaned !== 'object' || 'useEntityStage' in cleaned || !('useVariableStage' in cleaned) ||
+      !('useWorldStage' in cleaned) || !('stageStatus' in cleaned) || !cleaned.stageStatus || typeof cleaned.stageStatus !== 'object' ||
+      !('story' in cleaned.stageStatus)) return cleaned;
+  const initial = cleaned.useVariableStage ? 'pending' : 'skipped';
+  return { ...cleaned, useEntityStage: cleaned.useVariableStage, variables: undefined, world: undefined, requestedStages: [],
     stageRequestRevisions: { entities: 0, variables: 0, world: 0 },
-    stageStatus: { story: stripped.stageStatus.story, entities: initial, variables: initial, world: stripped.useWorldStage ? 'pending' : 'skipped' },
-    failures: 'failures' in stripped && Array.isArray(stripped.failures) ? stripped.failures.filter(f => f?.stage === 'story') : [] };
+    stageStatus: { story: cleaned.stageStatus.story, entities: initial, variables: initial, world: cleaned.useWorldStage ? 'pending' : 'skipped' },
+    failures: 'failures' in cleaned && Array.isArray(cleaned.failures) ? cleaned.failures.filter(f => f?.stage === 'story') : [] };
 }, draftSchema);
 export type TurnDraft = z.infer<typeof TurnDraftSchema>;
 
