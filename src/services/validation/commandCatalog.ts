@@ -104,7 +104,10 @@ export function inlineCommandCatalog(stage: CatalogStage, historical = true) {
               if (array && typeof array === 'object') array.maxItems = 0;
             }
             if (properties.privateProfile) variant.allOf = [{
-              if: { properties: { gender: { const: 'female' }, age: { minimum: 18 } }, required: ['gender'] },
+              if: { anyOf: [
+                { properties: { gender: { const: 'female' }, age: { minimum: 18 } }, required: ['gender'] },
+                { properties: { gender: { const: 'male' }, age: { minimum: 18 } }, required: ['gender'] },
+              ] },
               // Missing age retains the existing compatibility rule; a known minor does not qualify.
               else: { properties: { privateProfile: false } },
             }];

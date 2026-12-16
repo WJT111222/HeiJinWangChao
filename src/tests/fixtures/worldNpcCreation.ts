@@ -11,7 +11,7 @@ export function worldNpcCreation(kind:'ordinary'|'special'='special', gender:'ma
   const formal=GameStateSchema.parse(state),draft=worldDraft(true,'opening');
   draft.variables!.result.commands=draft.variables!.result.commands.filter(c=>c.type==='SetWorldClock');
   const {longTermMemories: _unused,...source}=kind==='special'?{...npc('remote-relative'),kind:'special' as const,detailedBackground:'长期在外工作，与家庭保持联系。',activeGoals:['处理工作安排'],habits:['核对来信'],longTermMemories:[],offscreenTaskIds:['remote-duty']}:{...npc('remote-relative'),longTermMemories:undefined};void _unused;
-  const person={...source,name:'顾延',gender,...(age===undefined?{}:{age}),onScene:false,affinity:0,relationshipText:'主角的亲属，多年来保持家庭联系',locationId:'overseas-city',...(kind==='special'&&gender==='female'&&age!==undefined&&age>=18?{privateProfile:{...fullPrivateProfile}}:{})};
+  const person={...source,name:'顾延',gender,...(age===undefined?{}:{age}),onScene:false,affinity:0,relationshipText:'主角的亲属，多年来保持家庭联系',locationId:'overseas-city',...(kind==='special'&&(gender==='female'||gender==='male')&&age!==undefined&&age>=18?{privateProfile:gender==='female'?{...fullPrivateProfile}:{bodyDescription:'肩宽腰细',chestDescription:'胸肌清楚',assDescription:'臀型饱满',penisDescription:'尺寸适中',isVirgin:true}}:{})};
   const create:Extract<DomainCommand,{type:'CreateNpc'}>={type:'CreateNpc',commandId:'create-relative',evidence:'正式背景中的场外亲属',npc:person};
   const result=worldResult([
     {type:'CreateLocation',commandId:'create-city',evidence:'建立真实海外从属地点',location:{id:'overseas-city',name:'苏黎世',parentId:'overseas-country'}},create,

@@ -178,7 +178,6 @@ describe('真实创角同伴的开局资格与命令定位', () => {
 
   it.each([
     ['未知', 'set npc[companion].gender = "unknown"', '25'],
-    ['男性', 'set npc[companion].gender = "male"', '25'],
     ['未成年', gender, '17'],
   ])('%s仍不能写专属档案，不会留下前序资金或身份的部分写入', async (_label, identityLine, age) => {
     const a = await fixture(age), before = await a.repo.loadGame(a.state.saveId);
@@ -187,6 +186,14 @@ describe('真实创角同伴的开局资格与命令定位', () => {
       diagnostic: { domainRule: 'npc_kind', commandType: 'UpdateNpc' } } });
     expect(result).not.toHaveProperty('value');
     expect(await a.repo.loadGame(a.state.saveId)).toEqual(before);
+  });
+
+
+  it('成年男性特殊NPC可写私密档案', async () => {
+    const a = await fixture('25');
+    const maleProfile = { bodyDescription: '肩宽腰细', chestDescription: '胸肌清楚', assDescription: '臀型饱满', penisDescription: '尺寸适中', isVirgin: true };
+    const result = unwrap(await run(a, initialize, 'set npc[companion].gender = "male"', `set npc[companion].privateProfile = ${JSON.stringify(maleProfile)}`, interaction));
+    expect(result.npc.companion).toMatchObject({ gender: 'male', privateProfile: maleProfile });
   });
 
   it('普通成年女性 NPC 仍不能写专属档案，整批建档也不落盘', async () => {
