@@ -88,7 +88,7 @@ for (const build of ['development', 'production'] as const) {
   });
 }
 
-test('三种后宫性别偏好可切换、写入存档并在刷新后恢复', async ({ page }) => {
+test('三种后宫性别偏好可切换、写入存档并在刷新后恢复', { tag: '@core' }, async ({ page }) => {
   await page.goto('/');
   await page.evaluate(async () => {
     const [{ householdFixture }, { SaveRepository }] = await Promise.all(

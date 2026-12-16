@@ -6,52 +6,152 @@ import { householdIssue } from './validation';
 
 // commitCommands owns the parsed working copy. No intermediate operation writes to storage.
 export const haremPreferenceConflictReason = '后宫加入与当前性别偏好冲突';
+export const haremDependentIsolationReason = '后宫加入被拒绝，依赖指令已隔离';
 
-type LooseJoin = { op?: string; npcId?: string; identityKey?: string };
-type LooseCommand = { type?: string; changes?: unknown };
+type Suggestion = { reason: string; reference?: string };
+type LooseNpc = { id?: string; identityKey?: string; gender?: string };
+type LooseChange = {
+  op?: string;
+  npcId?: string;
+  identityKey?: string;
+  value?: { leftNpcId?: string; rightNpcId?: string; parentNpcId?: string };
+};
+type LooseCommand = { type?: string; changes?: unknown; npc?: LooseNpc };
 type LooseResult = {
-  commands: LooseCommand[];
-  rejectedSuggestions: { reason: string; reference?: string }[];
+  commands?: LooseCommand[];
+  worldCommands?: LooseCommand[];
+  taskCommands?: LooseCommand[];
+  eventCommands?: LooseCommand[];
+  rejectedSuggestions?: Suggestion[];
 };
-type LooseDraft = {
-  entities?: { result: LooseResult };
-  variables?: { result: LooseResult };
-};
+type LooseCandidate = { result?: LooseResult };
+type LooseScope = { entities?: LooseCandidate; variables?: LooseCandidate; world?: LooseCandidate };
+type LooseDraft = LooseScope & { inactiveCandidates?: LooseScope };
+type PendingPerson = { identityKey?: string; gender?: string; conflict: boolean };
 
-/** 偏好切换后，只拒绝与新偏好冲突的待结算加入。正文、已有成员和其他候选保持不变。 */
-export function reconcilePendingHaremJoins<T>(state: GameState, draft: T): T {
-  const preference = haremGenderPreference(state);
-  const next = structuredClone(draft) as T & LooseDraft;
-  let changed = false;
-  for (const stage of ['entities', 'variables'] as const) {
-    const bucket = next[stage];
-    if (!bucket?.result || !Array.isArray(bucket.result.commands) || !Array.isArray(bucket.result.rejectedSuggestions)) continue;
-    const kept: LooseCommand[] = [];
-    for (const command of bucket.result.commands) {
-      if (command.type !== 'ApplyHaremChanges' || !Array.isArray(command.changes)) {
-        kept.push(command);
-        continue;
+const commandListKeys = ['commands', 'worldCommands', 'taskCommands', 'eventCommands'] as const;
+const haremCommandTypes = new Set(['ApplyHaremChanges', 'ApplyHaremBackground']);
+
+function scopesOf(draft: LooseDraft): LooseScope[] {
+  return draft.inactiveCandidates ? [draft, draft.inactiveCandidates] : [draft];
+}
+
+function resultsOf(scope: LooseScope) {
+  return [scope.entities?.result, scope.variables?.result, scope.world?.result].filter((result): result is LooseResult => Boolean(result));
+}
+
+/** 正式档案优先。只有存档里还没有这个 id 时，才读取本回合尚未提交的 CreateNpc。 */
+function rememberPendingNpc(pending: Map<string, PendingPerson>, state: GameState, npc: LooseNpc | undefined) {
+  if (!npc?.id || Object.hasOwn(state.npc, npc.id)) return;
+  const previous = pending.get(npc.id);
+  if (!previous) pending.set(npc.id, { identityKey: npc.identityKey, gender: npc.gender, conflict: false });
+  else if (previous.identityKey !== npc.identityKey || previous.gender !== npc.gender) previous.conflict = true;
+}
+
+function genderForJoin(state: GameState, pending: Map<string, PendingPerson>, npcId: string, identityKey: string) {
+  if (Object.hasOwn(state.npc, npcId)) {
+    const person = state.npc[npcId];
+    return person.identityKey === identityKey ? person.gender : undefined;
+  }
+  const created = pending.get(npcId);
+  if (!created || created.conflict || created.identityKey !== identityKey) return undefined;
+  return created.gender;
+}
+
+function joinGender(state: GameState, pending: Map<string, PendingPerson>, change: LooseChange) {
+  if (change.op !== 'join' || !change.npcId || !change.identityKey) return undefined;
+  const gender = genderForJoin(state, pending, change.npcId, change.identityKey);
+  return gender === 'female' || gender === 'male' ? gender : undefined;
+}
+
+function conflictingJoin(state: GameState, pending: Map<string, PendingPerson>, change: LooseChange) {
+  const gender = joinGender(state, pending, change);
+  return Boolean(gender && !haremJoinGenderAllowed(haremGenderPreference(state), gender));
+}
+
+function activeMember(state: GameState, npcId: string) {
+  const member = state.harem?.members[npcId];
+  return Boolean(member && currentStanding(member) !== null);
+}
+
+/** 被拒绝、且最终不会成为现役成员的人。已在册成员即使本回合加入被拒，其原有操作仍保留。 */
+function blockedNewMembers(state: GameState, pending: Map<string, PendingPerson>, draft: LooseDraft) {
+  const blocked = new Set<string>();
+  const keptJoins = new Set<string>();
+  for (const scope of scopesOf(draft)) for (const result of resultsOf(scope)) for (const key of commandListKeys) {
+    for (const command of result[key] ?? []) {
+      if (!haremCommandTypes.has(command.type ?? '') || !Array.isArray(command.changes)) continue;
+      for (const change of command.changes as LooseChange[]) {
+        if (change.op !== 'join' || !change.npcId) continue;
+        const gender = joinGender(state, pending, change);
+        if (!gender) continue;
+        if (!haremJoinGenderAllowed(haremGenderPreference(state), gender)) {
+          if (!activeMember(state, change.npcId)) blocked.add(change.npcId);
+        } else keptJoins.add(change.npcId);
       }
-      const changes: LooseJoin[] = [];
-      for (const change of command.changes as LooseJoin[]) {
-        if (change.op !== 'join' || !change.npcId || !change.identityKey) {
-          changes.push(change);
-          continue;
-        }
-        const person = state.npc[change.npcId];
-        const gender = person?.identityKey === change.identityKey ? person.gender : undefined;
-        if ((gender === 'female' || gender === 'male') && !haremJoinGenderAllowed(preference, gender)) {
-          bucket.result.rejectedSuggestions.push({ reason: haremPreferenceConflictReason, reference: change.npcId });
-          changed = true;
-          continue;
-        }
-        changes.push(change);
-      }
-      if (changes.length !== command.changes.length) changed = true;
-      if (changes.length) kept.push({ ...command, changes });
     }
-    if (kept.length !== bucket.result.commands.length) changed = true;
-    bucket.result.commands = kept;
+  }
+  for (const npcId of keptJoins) blocked.delete(npcId);
+  return blocked;
+}
+
+function blockedDependent(change: LooseChange, blocked: ReadonlySet<string>) {
+  if (change.op === 'pair') return [change.value?.leftNpcId, change.value?.rightNpcId].find((id) => id && blocked.has(id));
+  if ((change.op === 'plan' || change.op === 'score' || change.op === 'leave') && change.npcId && blocked.has(change.npcId)) return change.npcId;
+  if (change.op === 'child' && change.value?.parentNpcId && blocked.has(change.value.parentNpcId)) return change.value.parentNpcId;
+  return undefined;
+}
+
+function rejectionSink(result: LooseResult, scope: LooseScope) {
+  if (Array.isArray(result.rejectedSuggestions)) return result.rejectedSuggestions;
+  if (Array.isArray(scope.entities?.result?.rejectedSuggestions)) return scope.entities.result.rejectedSuggestions;
+  if (Array.isArray(scope.variables?.result?.rejectedSuggestions)) return scope.variables.result.rejectedSuggestions;
+  return undefined;
+}
+
+/** 偏好切换后，只拒绝冲突的待结算加入，并隔离因此无法成立的家庭依赖。正文、已有成员和其他合法候选保持不变。 */
+export function reconcilePendingHaremJoins<T>(state: GameState, draft: T): T {
+  const next = structuredClone(draft) as T & LooseDraft;
+  const pending = new Map<string, PendingPerson>();
+  for (const scope of scopesOf(next)) for (const result of resultsOf(scope)) for (const key of commandListKeys) {
+    for (const command of result[key] ?? []) if (command.type === 'CreateNpc') rememberPendingNpc(pending, state, command.npc);
+  }
+  const blocked = blockedNewMembers(state, pending, next);
+  let changed = false;
+  for (const scope of scopesOf(next)) for (const result of resultsOf(scope)) {
+    const sink = rejectionSink(result, scope);
+    for (const key of commandListKeys) {
+      const commands = result[key];
+      if (!Array.isArray(commands)) continue;
+      const kept: LooseCommand[] = [];
+      let listChanged = false;
+      for (const command of commands) {
+        if (!haremCommandTypes.has(command.type ?? '') || !Array.isArray(command.changes)) {
+          kept.push(command);
+          continue;
+        }
+        const changes: LooseChange[] = [];
+        for (const change of command.changes as LooseChange[]) {
+          if (change.op === 'join' && conflictingJoin(state, pending, change)) {
+            sink?.push({ reason: haremPreferenceConflictReason, reference: change.npcId });
+            listChanged = true;
+            continue;
+          }
+          const reference = change.op === 'join' ? undefined : blockedDependent(change, blocked);
+          if (reference) {
+            sink?.push({ reason: haremDependentIsolationReason, reference });
+            listChanged = true;
+            continue;
+          }
+          changes.push(change);
+        }
+        if (changes.length !== command.changes.length) listChanged = true;
+        if (changes.length) kept.push(listChanged ? { ...command, changes } : command);
+      }
+      if (!listChanged) continue;
+      result[key] = kept;
+      changed = true;
+    }
   }
   return changed ? next : draft;
 }
