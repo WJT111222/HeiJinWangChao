@@ -693,4 +693,3 @@ it('同回合子女登记被拒绝后，依赖它的知情一并隔离，既有�
     expect(committed.state.npc['new-f']).toMatchObject({ gender: 'female' });
   } finally { repo.close(); }
 });
-
