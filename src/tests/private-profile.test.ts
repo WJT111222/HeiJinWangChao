@@ -92,6 +92,39 @@ describe('privateProfile via UpdateNpc', () => {
     } as any, 't1', () => {}, () => {})).toThrow();
   });
 
+  it('三种私密性别只拦新写，已有档案保留', () => {
+    const person = (id: string, gender: 'female' | 'male', profile?: Record<string, unknown>) => NpcSchema.parse({
+      id, identityKey: id, aliases: [], name: id, age: 22, gender, skills: [],
+      kind: 'special', detailedBackground: 'bg', activeGoals: [], habits: [],
+      longTermMemories: [], offscreenTaskIds: [],
+      onScene: true, affinity: 0, relationshipText: 'r', memories: [], knownInformation: [],
+      ...(profile ? { privateProfile: profile } : {}),
+    });
+    const write = (state: GameState, npcId: string, privateProfile: Record<string, unknown>) => applyVariableCommand(state, {
+      type: 'UpdateNpc', commandId: 'c', evidence: 'e', expectedRevision: 1, npcId,
+      changes: { privateProfile },
+    } as any, 't1', () => {}, () => {});
+    for (const preference of ['female', 'male', 'any'] as const) {
+      const state = {
+        revision: 1, haremGenderPreference: preference, npc: {
+          f: person('f', 'female'), m: person('m', 'male'),
+          keptF: person('keptF', 'female', { chestDescription: '原有' }),
+          keptM: person('keptM', 'male', { penisDescription: '原有' }),
+        },
+      } as unknown as GameState;
+      write(state, 'f', { chestDescription: '新档案' });
+      write(state, 'm', { penisDescription: '新档案' });
+      write(state, 'keptF', { chestDescription: '覆盖' });
+      write(state, 'keptM', { penisDescription: '覆盖' });
+      const allowFemale = preference !== 'male';
+      const allowMale = preference !== 'female';
+      expect(state.npc.f.privateProfile, preference).toEqual(allowFemale ? { chestDescription: '新档案' } : undefined);
+      expect(state.npc.m.privateProfile, preference).toEqual(allowMale ? { penisDescription: '新档案' } : undefined);
+      expect(state.npc.keptF.privateProfile).toEqual(allowFemale ? { chestDescription: '覆盖' } : { chestDescription: '原有' });
+      expect(state.npc.keptM.privateProfile).toEqual(allowMale ? { penisDescription: '覆盖' } : { penisDescription: '原有' });
+    }
+  });
+
   it('protects partial first experience records', () => {
     const npc = NpcSchema.parse({
       id: 'n3', identityKey: 'k3', aliases: [], name: '测试3', age: 21, gender: 'female', skills: [],

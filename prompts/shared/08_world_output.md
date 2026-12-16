@@ -66,7 +66,7 @@ World可自主更新合法场外组织现状。UpdateOrganization={commandId,typ
 ## World新建NPC初值
 先按稳定 ID、identityKey、姓名与别名查询存档。新建人物 onScene=false、affinity=0、memories=[]、knownInformation=[]，affinityConfirmed必须省略，同时省略 lastInteractionAt。亲属关系可记入 relationshipText，亲属身份本身不产生好感确认。场外记忆单发 RecordNpcMemory。
 普通和特殊人物建档时优先使用剧情或背景明确的出生日期 birthDate={year?,month,day} 或周岁 age。没有精确记录时，结合已有背景、外貌、身份和游戏年代估算当前整数周岁，真正无法判断才省略。已知的生日月日可单独登记，未记载的生日由程序安排，出生年份和年龄按游戏日历计算。
-私密档案按已登记性别、类型、年龄和存档 haremGenderPreference（female 仅女性，male 仅男性，any 都接受，缺省仅女性）。偏好允许时，成年男或女特殊NPC可带privateProfile（男penisDescription、女pussyDescription，禁交叉）；不符合则省略，不删除已有档案。地理从属用真实上级地点，例如苏黎世属于瑞士，未知可省 parentId。
+私密档案按已登记性别、类型与年龄。遵haremGenderPreference（female女，male男，any皆可，缺省女；不符不写不删）。成年男或女特殊NPC可带privateProfile（男penisDescription、女pussyDescription，禁交叉）。地理从属用真实上级地点，例如苏黎世属于瑞士，未知可省 parentId。
 新建组织的relationHistory=[]。关系变化另发 RecordOrgRelation。
 结构自检：到期事项、分组、稳定引用、时窗与任务事件关联。
 

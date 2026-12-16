@@ -299,7 +299,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 8274,
+      "characters": 8248,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -309,7 +309,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "1f6df4bc75dc6c6b1395fe5de2a2daee7a79b83bac5e00171f59fbf1306215f7",
+      "contentSha256": "387bc936d816d5046af29698b3d41b2de578cdead0bf55ce2065b07b007d067f",
       "placeholders": []
     },
     {
