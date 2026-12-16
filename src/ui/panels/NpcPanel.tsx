@@ -58,9 +58,8 @@ export function PrivateProfile({ person }: { person: Person }) {
   return <section className="npc-section" aria-label={title}><h4>{title}</h4>
     {profile ? <dl>
       <Detail label="身材描述">{profile.bodyDescription || '未记录'}</Detail>
-      <Detail label={isMale ? '胸肌肩背' : '胸部描述'}>{profile.chestDescription || '未记录'}</Detail>
-      {isMale && <Detail label="腰腹人鱼线">{profile.absDescription || '未记录'}</Detail>}
-      {isMale && <Detail label="臀部">{profile.assDescription || '未记录'}</Detail>}
+      <Detail label={isMale ? '上身与腰腹' : '胸部描述'}>{profile.chestDescription || '未记录'}</Detail>
+      <Detail label="臀部">{profile.assDescription || '未记录'}</Detail>
       {isMale
         ? <Detail label="阴茎描述">{profile.penisDescription || '未记录'}</Detail>
         : <Detail label="小穴描述">{profile.pussyDescription || '未记录'}</Detail>}

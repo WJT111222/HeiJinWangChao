@@ -62,7 +62,6 @@ const npcChanges = OrdinaryNpcSchema.pick({
     privateProfile: z.strictObject({
       bodyDescription: z.string().optional(),
       chestDescription: z.string().optional(),
-      absDescription: z.string().optional(),
       assDescription: z.string().optional(),
       pussyDescription: z.string().optional(),
       penisDescription: z.string().optional(),

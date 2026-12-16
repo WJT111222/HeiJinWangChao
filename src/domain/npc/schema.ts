@@ -6,7 +6,6 @@ import { NpcKnowledgeSchema, NpcMemorySchema } from '../memories/schema';
 const PrivateProfileSchema = z.strictObject({
   bodyDescription: z.string().optional(),
   chestDescription: z.string().optional(),
-  absDescription: z.string().optional(),   // 腰腹与人鱼线，男性私密档案代表性中部
   assDescription: z.string().optional(),   // 臀部，女频常见关注点
   pussyDescription: z.string().optional(),
   penisDescription: z.string().optional(),
