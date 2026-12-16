@@ -14,10 +14,10 @@
     "stage": "entities",
     "sample": "ordinary-1",
     "prefixChars": 0,
-    "totalChars": 61605,
+    "totalChars": 61770,
     "prefixTokens": 0,
-    "totalTokens": 42455,
-    "digest": "96d74678838710b488d0a5cfd024cef7701959af778c56eb89557e422ab47eac",
+    "totalTokens": 42575,
+    "digest": "9463313771ef5eaed6ce040883c0824b8192fbee6381489c39ee756041dd8a62",
     "sharedCharRatio": 0,
     "sharedTokenRatio": 0
   },
@@ -36,10 +36,10 @@
     "stage": "world",
     "sample": "ordinary-1",
     "prefixChars": 0,
-    "totalChars": 78316,
+    "totalChars": 78371,
     "prefixTokens": 0,
-    "totalTokens": 51702,
-    "digest": "1f85ae774b93da8476bd007e1bbfbd718135afa41615e91bde36d83bdbee6ebc",
+    "totalTokens": 51742,
+    "digest": "ad6597683b29bd5ff1f9e8b58b5beed0616c694fcfc32cdc977389206d0f4c8d",
     "sharedCharRatio": 0,
     "sharedTokenRatio": 0
   },
@@ -57,13 +57,13 @@
   {
     "stage": "entities",
     "sample": "ordinary-2",
-    "prefixChars": 57035,
-    "totalChars": 61775,
-    "prefixTokens": 40565,
-    "totalTokens": 42527,
-    "digest": "7014816218d95d3971e88117a81b662bc878b62aa806a953a5b7d5ff8810a6bf",
-    "sharedCharRatio": 0.9232699312019426,
-    "sharedTokenRatio": 0.953864603663555
+    "prefixChars": 57200,
+    "totalChars": 61940,
+    "prefixTokens": 40685,
+    "totalTokens": 42647,
+    "digest": "0ca1aba0f8f743befbaaddb3d1837a279b83f647fd9715fc60a1c6e8d6669e7b",
+    "sharedCharRatio": 0.923474329996771,
+    "sharedTokenRatio": 0.9539944193026473
   },
   {
     "stage": "variables",
@@ -79,13 +79,13 @@
   {
     "stage": "world",
     "sample": "ordinary-2",
-    "prefixChars": 71949,
-    "totalChars": 78486,
-    "prefixTokens": 48975,
-    "totalTokens": 51773,
-    "digest": "554194f868e8113f4e20ee5b54c1cca2d8c788af08c2dc2875be9122a203a38f",
-    "sharedCharRatio": 0.9167112606069873,
-    "sharedTokenRatio": 0.9459563865335213
+    "prefixChars": 72004,
+    "totalChars": 78541,
+    "prefixTokens": 49015,
+    "totalTokens": 51813,
+    "digest": "05a433b9db3973dd54889693d757767a72939d1c3004ad9f09b8409751f0363e",
+    "sharedCharRatio": 0.9167695853121299,
+    "sharedTokenRatio": 0.9459981085827881
   },
   {
     "stage": "story",
@@ -102,12 +102,12 @@
     "stage": "entities",
     "sample": "moment",
     "prefixChars": 51370,
-    "totalChars": 62281,
+    "totalChars": 62446,
     "prefixTokens": 35553,
-    "totalTokens": 42936,
-    "digest": "047615c108c86f9782f6fd0f99245db94eb91c486930fa6d61d34318904a7d70",
-    "sharedCharRatio": 0.8248101347120309,
-    "sharedTokenRatio": 0.8280463946338736
+    "totalTokens": 43056,
+    "digest": "a032df53efeac512cd1f98609645f18791f1fab09afa57b021ececab2f872973",
+    "sharedCharRatio": 0.8226307529705665,
+    "sharedTokenRatio": 0.8257385730211817
   },
   {
     "stage": "variables",
@@ -123,13 +123,13 @@
   {
     "stage": "world",
     "sample": "moment",
-    "prefixChars": 68179,
-    "totalChars": 79143,
-    "prefixTokens": 45278,
-    "totalTokens": 52236,
-    "digest": "94a5ea06e800226e97f7ee5e377845e6713e754fc5fa0e502b0a1cf5a7207f7d",
-    "sharedCharRatio": 0.861465954032574,
-    "sharedTokenRatio": 0.866796845087679
+    "prefixChars": 68234,
+    "totalChars": 79198,
+    "prefixTokens": 45318,
+    "totalTokens": 52276,
+    "digest": "5bef90ee90311543d9c8742754aefdd34657271c0d8eb8f1902af5364cd5fd61",
+    "sharedCharRatio": 0.8615621606606227,
+    "sharedTokenRatio": 0.8668987680771291
   },
   {
     "stage": "story",
@@ -146,12 +146,12 @@
     "stage": "entities",
     "sample": "after-moment",
     "prefixChars": 51370,
-    "totalChars": 62168,
+    "totalChars": 62333,
     "prefixTokens": 35553,
-    "totalTokens": 42722,
-    "digest": "65c4feb888b44dfe2de396a3744e609a24b28c51733ec1140028f2c711a47059",
-    "sharedCharRatio": 0.8263093552953288,
-    "sharedTokenRatio": 0.8321941856654651
+    "totalTokens": 42842,
+    "digest": "85c30bd26a3a390434eafd2aa9260375e44f04fe886b770cd6ddb853d9bc2c71",
+    "sharedCharRatio": 0.8241220541286317,
+    "sharedTokenRatio": 0.8298632183371458
   },
   {
     "stage": "variables",
@@ -167,13 +167,13 @@
   {
     "stage": "world",
     "sample": "after-moment",
-    "prefixChars": 68179,
-    "totalChars": 78879,
-    "prefixTokens": 45278,
-    "totalTokens": 51969,
-    "digest": "64e77850ea00f9a619e3e0b692ed06447c1591edc44d7097383d8f6c288e8ca8",
-    "sharedCharRatio": 0.8643491930678634,
-    "sharedTokenRatio": 0.871250168369605
+    "prefixChars": 68234,
+    "totalChars": 78934,
+    "prefixTokens": 45318,
+    "totalTokens": 52009,
+    "digest": "cbac6a11683166079e32436ff99e3d8efb1329b38329a1c74253e6e68162a573",
+    "sharedCharRatio": 0.8644437124686447,
+    "sharedTokenRatio": 0.8713491895633448
   },
   {
     "stage": "story",
@@ -189,13 +189,13 @@
   {
     "stage": "entities",
     "sample": "organizations",
-    "prefixChars": 56970,
-    "totalChars": 66648,
-    "prefixTokens": 40549,
-    "totalTokens": 45899,
-    "digest": "20da7144a82d54f40a464ae890bc9c25fd762dc27d6462baa965f163591c0c56",
-    "sharedCharRatio": 0.8547893410154843,
-    "sharedTokenRatio": 0.883439726355694
+    "prefixChars": 57135,
+    "totalChars": 66813,
+    "prefixTokens": 40669,
+    "totalTokens": 46019,
+    "digest": "21d5b5f07fddef5fe0774be6a3b37da2148b273f72e4fbc9becee752cea5530f",
+    "sharedCharRatio": 0.855147950249203,
+    "sharedTokenRatio": 0.8837436710923748
   },
   {
     "stage": "variables",
@@ -211,13 +211,13 @@
   {
     "stage": "world",
     "sample": "organizations",
-    "prefixChars": 71884,
-    "totalChars": 83377,
-    "prefixTokens": 48959,
-    "totalTokens": 55675,
-    "digest": "bb474ede164f60736bd7dbbb087d062bbc806873ac4fd083f5b0df3ca24d5a35",
-    "sharedCharRatio": 0.8621562301354091,
-    "sharedTokenRatio": 0.8793713515940728
+    "prefixChars": 71939,
+    "totalChars": 83432,
+    "prefixTokens": 48999,
+    "totalTokens": 55715,
+    "digest": "016db031bd9d0c4863e5d25042d05669d0925e68bd69b96b4a8f863bb7fe5819",
+    "sharedCharRatio": 0.8622470994342698,
+    "sharedTokenRatio": 0.8794579556672351
   },
   {
     "stage": "story",
@@ -233,13 +233,13 @@
   {
     "stage": "entities",
     "sample": "scene-closure",
-    "prefixChars": 56970,
-    "totalChars": 62896,
-    "prefixTokens": 40549,
-    "totalTokens": 43007,
-    "digest": "2a05ab0a5fdf26f8d5d46127459420a9a98365b3e1345c08a3a4e03fe191b4ea",
-    "sharedCharRatio": 0.9057809717629102,
-    "sharedTokenRatio": 0.9428465133582905
+    "prefixChars": 57135,
+    "totalChars": 63061,
+    "prefixTokens": 40669,
+    "totalTokens": 43127,
+    "digest": "95b9222e18dcb5648204df7320bf62c6b0378be519f5e5729a8cd82a96461613",
+    "sharedCharRatio": 0.9060274971852651,
+    "sharedTokenRatio": 0.9430055417719758
   },
   {
     "stage": "variables",
@@ -255,12 +255,12 @@
   {
     "stage": "world",
     "sample": "scene-closure",
-    "prefixChars": 71884,
-    "totalChars": 80643,
-    "prefixTokens": 48959,
-    "totalTokens": 52567,
-    "digest": "c7aa1053fb95ff986a80c1432a7dcfeb2321e71602b60692387ed8e8035a13ce",
-    "sharedCharRatio": 0.8913854891311087,
-    "sharedTokenRatio": 0.9313637833621854
+    "prefixChars": 71939,
+    "totalChars": 80698,
+    "prefixTokens": 48999,
+    "totalTokens": 52607,
+    "digest": "fa9e9ba5f69636ea357385a1ea3ddfb80870e9ad909ff3765a99e0bba0e257ec",
+    "sharedCharRatio": 0.8914595157252968,
+    "sharedTokenRatio": 0.9314159712585778
   }
 ]
