@@ -1,9 +1,10 @@
-import { activeMembers, currentStanding } from './schema';
+import { activeMembers, currentStanding, haremGenderPreference } from './schema';
 import type { Harem } from './schema';
 import type { NPC } from '../npc/schema';
+import type { GameState } from '../state';
 
 // Story only receives current public facts. Source histories remain in the save.
-export function householdContext(h: Harem, people: Record<string, NPC>, variables: boolean, action: string) {
+export function householdContext(h: Harem, people: Record<string, NPC>, variables: boolean, action: string, state?: Pick<GameState, 'haremGenderPreference'>) {
   const visible = (v: { visibility: string }) => variables || v.visibility === 'player_known';
   const rank = activeMembers(h);
   const named = rank.filter((member) => action.includes(people[member.id].name));
@@ -20,6 +21,7 @@ export function householdContext(h: Harem, people: Record<string, NPC>, variable
       competition: h.overview.competition,
       summary: h.overview.summary,
     },
+    preference: state ? haremGenderPreference(state) : 'female',
     members: participants.map((m) => ({
       npcId: m.id,
       statusValue: currentStanding(m),
@@ -33,18 +35,7 @@ export function householdContext(h: Harem, people: Record<string, NPC>, variable
               visibility: m.plan.visibility,
             }
           : undefined,
-      pregnancy:
-        m.pregnancy && visible(m.pregnancy)
-          ? {
-              status: m.pregnancy.status,
-              startedAt: m.pregnancy.startedAt,
-              confirmedAt: m.pregnancy.confirmedAt,
-              estimatedDueAt: m.pregnancy.estimatedDueAt,
-              endedAt: m.pregnancy.endedAt,
-              outcome: m.pregnancy.outcome,
-              visibility: m.pregnancy.visibility,
-            }
-          : undefined,
+      // pregnancy stripped from runtime context
     })),
     pairs: h.pairs
       .filter((p) => visible(p) && (variables || (ids.has(p.leftNpcId) && ids.has(p.rightNpcId))))
@@ -78,7 +69,7 @@ export function playerHousehold(h: Harem): Harem {
         {
           ...member,
           ...(plan?.visibility === 'player_known' ? { plan } : {}),
-          ...(pregnancy?.visibility === 'player_known' ? { pregnancy } : {}),
+          // pregnancy not exposed in player view
         },
       ]),
     ),
