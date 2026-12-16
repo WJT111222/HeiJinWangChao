@@ -1,4 +1,4 @@
-import { activeMembers, currentStanding, haremGenderPreference } from './schema';
+import { activeMembers, currentStanding, haremGenderPreference, type HaremGenderPreference } from './schema';
 import type { Harem } from './schema';
 import type { NPC } from '../npc/schema';
 import type { GameState } from '../state';
@@ -64,7 +64,7 @@ export function householdContext(h: Harem, people: Record<string, NPC>, variable
 export function playerHousehold(h: Harem): Harem {
   return {
     members: Object.fromEntries(
-      Object.entries(h.members).map(([id, { plan, pregnancy, ...member }]) => [
+      Object.entries(h.members).map(([id, { plan, ...member }]) => [
         id,
         {
           ...member,
@@ -78,4 +78,10 @@ export function playerHousehold(h: Harem): Harem {
     children: h.children.filter((c) => c.visibility === 'player_known').map(c => c.corrections
       ? { ...c, corrections: c.corrections.filter(source => source.visibility === 'player_known') } : c),
   };
+}
+
+
+/** 即使尚未建立后宫，也向运行时上下文提供性别偏好（缺省 female）。 */
+export function preferenceContext(state: { haremGenderPreference?: HaremGenderPreference }) {
+  return { preference: haremGenderPreference(state) };
 }

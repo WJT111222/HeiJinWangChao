@@ -86,7 +86,19 @@ export function HaremPanel({ view, management }: { view: PlayerView; management?
         </dl>}
       </section>
 
-      <section className="hh-section" aria-label="现役成员">
+            <section className="hh-section" aria-label="后宫成员性别偏好">
+        <h3 className="hh-heading">后宫成员性别偏好</h3>
+        <p className="muted">仅影响后续成员加入，不自动移除已有成员，也不影响普通 NPC 生成或交往。缺省仅女性。</p>
+        <label>偏好
+          <select value={view.haremPreference ?? 'female'} disabled>
+            <option value="female">仅女性</option>
+            <option value="male">仅男性</option>
+            <option value="any">不限性别</option>
+          </select>
+        </label>
+        <p className="muted">当前存档偏好：{view.haremPreference === 'male' ? '仅男性' : view.haremPreference === 'any' ? '不限性别' : '仅女性'}（设置入口待完整 CAS 接入后可编辑）</p>
+      </section>
+<section className="hh-section" aria-label="现役成员">
         <h3 className="hh-heading">现役成员<small>按地位排序</small></h3>
         {!members.length && <p className="hh-empty">暂无正式后宫成员</p>}
         <div className="household-grid">
