@@ -32,7 +32,7 @@ it.each([['ordinary','male'],['special','male'],['special','female']] as const)(
   expect(p.tasks['remote-duty']).toMatchObject({actorRef:{id:a.person.id},linkedEventId:'remote-main',locationId:'overseas-city'});
   expect(p.events['remote-sub']).toMatchObject({parentEventId:'remote-main',protagonistEntry:{status:'pending',locationId:'overseas-city'}});
   expect(p.protagonist).toEqual(before.protagonist);expect(p.npc.scene).toEqual(before.npc.scene);expect(p.economy).toEqual(before.economy);expect(a.state).toEqual(before);expect(a.result).toEqual(raw);
-  if(kind==='special'&&gender==='female')expect(p.npc[a.person.id]).toMatchObject({privateProfile:fullPrivateProfile});else if(kind==='special'&&gender==='male')expect(p.npc[a.person.id].privateProfile).toBeDefined();else expect(p.npc[a.person.id]).not.toHaveProperty('privateProfile');
+  if(kind==='special'&&gender==='female')expect(p.npc[a.person.id]).toMatchObject({privateProfile:fullPrivateProfile});else if(kind==='special'&&gender==='male')expect((p.npc[a.person.id] as any).privateProfile).toBeDefined();else expect(p.npc[a.person.id]).not.toHaveProperty('privateProfile');
 });
 
 it.each(['confirmation','confirmation-false','male-profile','minor-profile','unknown-profile','ordinary-profile','on-scene','positive-affinity','interaction','inline-memory','missing-country','task-owner','missing-event-parent','future-memory','future-task','future-start'] as const)('%s真实解析继续拒绝，不自动清洗非法输出',fault=>{

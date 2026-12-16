@@ -2,8 +2,8 @@ import { initialCompanionIds } from '../domain/npc/initialCompanions';
 import { householdContext } from '../domain/harem/projection';
 import { currentStanding } from '../domain/harem/schema';
 
-// 只在存在现役成员时注入；地位、加入退出、妊娠与子女仍只属于 Variables。
-const HAREM_WORLD_POLICY = '后宫成员也是世界里的人：场外安排其行动时须符合其后宫身份、地位、妊娠与子女状况，不写与之矛盾的后台剧情。World只能用ApplyHaremBackground推进离场成员的重要计划（plan）、离场成员之间的关系（pair）和家庭总体局势（overview）；在场成员与本回合Variables已写的同一项不碰。地位、加入退出、妊娠、子女与亲子知情只由Variables在剧情中写入。没有实质场外变化就不写。';
+// 只在存在现役成员时注入；地位、加入退出与子女仍只属于 Variables。妊娠机制已移除。
+const HAREM_WORLD_POLICY = '后宫成员也是世界里的人：场外安排其行动时须符合其后宫身份、地位与子女状况，不写与之矛盾的后台剧情。World只能用ApplyHaremBackground推进离场成员的重要计划（plan）、离场成员之间的关系（pair）和家庭总体局势（overview）；在场成员与本回合Variables已写的同一项不碰。地位、加入退出、子女与亲子知情只由Variables在剧情中写入。没有实质场外变化就不写。';
 import type { GameState } from '../domain/state';
 import { npcContext } from './npcContext';
 import { recallJournal } from '../domain/memories/recall';
@@ -87,7 +87,7 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
     ...(faction ? { PROTAGONIST_FACTION: faction } : {}),
     ...(householdPolicy ? { HAREM_WORLD_POLICY: householdPolicy } : {}),
     SAVE_STATE: { ...snapshot, schemaVersion: modelSnapshotVersion, ...cityArchive,
-      ...(!state.initialCompanionId && initialCompanionProfiles ? { initialCompanionIds: initialCompanionIds(state) } : {}), ...(harem ? {harem:householdContext(harem,state.npc,cues.stage!=='story',query)} : {}), npc:people.npc, memories:{ immediateWindowSize: memories.immediateWindowSize, short: memories.short, medium: memories.medium,
+      ...(!state.initialCompanionId && initialCompanionProfiles ? { initialCompanionIds: initialCompanionIds(state) } : {}), ...(harem ? {harem:householdContext(harem,state.npc,cues.stage!=='story',query,state)} : {haremPreference: state.haremGenderPreference ?? 'female'}),  npc:people.npc, memories:{ immediateWindowSize: memories.immediateWindowSize, short: memories.short, medium: memories.medium,
       long: memories.long, npcSummaries: people.npcSummaries }, worldClock: state.openingTimePending ? null : state.worldClock },
     MEMORY_CONTEXT: {
       ...memory,

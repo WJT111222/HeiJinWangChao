@@ -119,15 +119,43 @@ const draftSchema = z.strictObject({
   }
 });
 // 旧候选属于不同权限协议。保留所选正文、续写断点、回合身份及正式版本。
+
+/** 旧草稿兼容：剥离 ApplyHaremChanges 中的 pregnancy op，保留其他合法变更。 */
+export function stripPregnancyFromDraft(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const draft = raw as Record<string, unknown>;
+  for (const stage of ['entities', 'variables'] as const) {
+    const stageData = draft[stage];
+    if (!stageData || typeof stageData !== 'object') continue;
+    const result = (stageData as Record<string, unknown>).result;
+    if (!result || typeof result !== 'object') continue;
+    const commands = (result as Record<string, unknown>).commands;
+    if (!Array.isArray(commands)) continue;
+    (result as Record<string, unknown>).commands = commands.map((cmd: unknown) => {
+      if (!cmd || typeof cmd !== 'object') return cmd;
+      const c = cmd as Record<string, unknown>;
+      if (c.type !== 'ApplyHaremChanges' || !Array.isArray(c.changes)) return cmd;
+      const filtered = c.changes.filter((ch: unknown) => !(ch && typeof ch === 'object' && (ch as {op?:string}).op === 'pregnancy'));
+      return { ...c, changes: filtered };
+    }).filter((cmd: unknown) => {
+      if (!cmd || typeof cmd !== 'object') return true;
+      const c = cmd as Record<string, unknown>;
+      return c.type !== 'ApplyHaremChanges' || (Array.isArray(c.changes) && c.changes.length > 0);
+    });
+  }
+  return draft;
+}
+
 export const TurnDraftSchema = z.preprocess(raw => {
-  if (!raw || typeof raw !== 'object' || 'useEntityStage' in raw || !('useVariableStage' in raw) ||
-      !('useWorldStage' in raw) || !('stageStatus' in raw) || !raw.stageStatus || typeof raw.stageStatus !== 'object' ||
-      !('story' in raw.stageStatus)) return raw;
-  const initial = raw.useVariableStage ? 'pending' : 'skipped';
-  return { ...raw, useEntityStage: raw.useVariableStage, variables: undefined, world: undefined, requestedStages: [],
+  const stripped = stripPregnancyFromDraft(raw);
+  if (!stripped || typeof stripped !== 'object' || 'useEntityStage' in stripped || !('useVariableStage' in stripped) ||
+      !('useWorldStage' in stripped) || !('stageStatus' in stripped) || !stripped.stageStatus || typeof stripped.stageStatus !== 'object' ||
+      !('story' in stripped.stageStatus)) return stripped;
+  const initial = stripped.useVariableStage ? 'pending' : 'skipped';
+  return { ...stripped, useEntityStage: stripped.useVariableStage, variables: undefined, world: undefined, requestedStages: [],
     stageRequestRevisions: { entities: 0, variables: 0, world: 0 },
-    stageStatus: { story: raw.stageStatus.story, entities: initial, variables: initial, world: raw.useWorldStage ? 'pending' : 'skipped' },
-    failures: 'failures' in raw && Array.isArray(raw.failures) ? raw.failures.filter(f => f?.stage === 'story') : [] };
+    stageStatus: { story: stripped.stageStatus.story, entities: initial, variables: initial, world: stripped.useWorldStage ? 'pending' : 'skipped' },
+    failures: 'failures' in stripped && Array.isArray(stripped.failures) ? stripped.failures.filter(f => f?.stage === 'story') : [] };
 }, draftSchema);
 export type TurnDraft = z.infer<typeof TurnDraftSchema>;
 

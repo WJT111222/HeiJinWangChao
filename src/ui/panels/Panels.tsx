@@ -25,8 +25,8 @@ export const panelNames = [
   '记忆',
 ] as const;
 export type PanelName = (typeof panelNames)[number];
-export function Panels({ name, view, onOpenHistory, npcManagement, initialId, links, removal }: { name: PanelName; view: PlayerView; onOpenHistory?:()=>void; npcManagement?: NpcManagement; removal?: ListRemovalControls; initialId?: string; links?: ArchiveLinks }) {
-  if (name === '后宫') return <HaremPanel view={view} management={npcManagement}/>;
+export function Panels({ name, view, onOpenHistory, npcManagement, initialId, links, removal, repository, saveId }: { name: PanelName; view: PlayerView; onOpenHistory?:()=>void; npcManagement?: NpcManagement; removal?: ListRemovalControls; initialId?: string; links?: ArchiveLinks; repository?: import('../../services/storage/saveRepository').SaveRepository; saveId?: string }) {
+  if (name === '后宫') return <HaremPanel view={view} management={npcManagement} repository={repository} saveId={saveId}/>;
   if (name === 'NPC') return <NpcPanel view={view} management={npcManagement} removal={removal} initialId={initialId} onOpenOrganization={links?.organization} />;
   if (name === '势力组织') return <OrganizationPanel view={view} initialId={initialId} links={links}/>;
   if (name === '我的势力') return <FactionPanel view={view} links={links}/>;

@@ -81,9 +81,10 @@ describe('World 场外推进后宫：只限计划、成员关系与总体局势'
     const state = offstage();
     const prompt = await composePrompt({ stage: 'world', mode: 'opening', state, draft: selected(state), userInput: '', settings: defaultSettings() });
     expect(prompt.context).toHaveProperty('HAREM_WORLD_POLICY');
-    expect(prompt.context.SAVE_STATE).toHaveProperty('harem.members');
+    expect((prompt.context as any).SAVE_STATE).toHaveProperty('harem.members');
     const empty = householdFixture(0);
     const none = await composePrompt({ stage: 'world', mode: 'opening', state: empty, draft: selected(empty), userInput: '', settings: defaultSettings() });
     expect(none.context).not.toHaveProperty('HAREM_WORLD_POLICY');
+    expect((none.context as any).SAVE_STATE).not.toHaveProperty('harem');
   });
 });

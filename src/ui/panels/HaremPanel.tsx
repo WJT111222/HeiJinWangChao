@@ -21,7 +21,7 @@ function Meter({ value, label }: { value: number; label: string }) {
 }
 
 /** 后宫档案：只读展示正式家庭记录中玩家已知的部分；点名字打开人物档案。 */
-export function HaremPanel({ view, management }: { view: PlayerView; management?: NpcManagement }) {
+export function HaremPanel({ view, management, repository, saveId, onPreferenceSaved }: { view: PlayerView; management?: NpcManagement; repository?: import('../../services/storage/saveRepository').SaveRepository; saveId?: string; onPreferenceSaved?: () => void }) {
   const [person, setPerson] = useState<string>();
   const opener = useRef<HTMLButtonElement | null>(null);
   const h = view.harem;
@@ -90,13 +90,20 @@ export function HaremPanel({ view, management }: { view: PlayerView; management?
         <h3 className="hh-heading">后宫成员性别偏好</h3>
         <p className="muted">仅影响后续成员加入，不自动移除已有成员，也不影响普通 NPC 生成或交往。缺省仅女性。</p>
         <label>偏好
-          <select value={view.haremPreference ?? 'female'} disabled>
+          <select value={view.haremPreference ?? 'female'} onChange={async (e) => {
+            const next = e.target.value as 'female' | 'male' | 'any';
+            if (!repository || !saveId) return;
+            const snap = await repository.loadVariableSnapshot(saveId);
+            const edited = { ...snap.state, haremGenderPreference: next };
+            await repository.savePlayerVariables(snap, edited);
+            onPreferenceSaved?.();
+          }}>
             <option value="female">仅女性</option>
             <option value="male">仅男性</option>
             <option value="any">不限性别</option>
           </select>
         </label>
-        <p className="muted">当前存档偏好：{view.haremPreference === 'male' ? '仅男性' : view.haremPreference === 'any' ? '不限性别' : '仅女性'}（设置入口待完整 CAS 接入后可编辑）</p>
+        <p className="muted">当前存档偏好：{view.haremPreference === 'male' ? '仅男性' : view.haremPreference === 'any' ? '不限性别' : '仅女性'}</p>
       </section>
 <section className="hh-section" aria-label="现役成员">
         <h3 className="hh-heading">现役成员<small>按地位排序</small></h3>
