@@ -1,5 +1,5 @@
 import { expect, test } from './helpers/test';
-import { enterArchiveGame, openArchive } from './helpers/mobileArchives';
+import { enterArchiveGame, openArchive, openPaperSettings } from './helpers/mobileArchives';
 import { resolve } from 'node:path';
 import { execFile } from 'node:child_process';
 import { rm } from 'node:fs/promises';
@@ -109,19 +109,27 @@ test('三种后宫性别偏好可切换、写入存档并在刷新后恢复', { 
     finally { repository.close(); }
   });
   expect(await readPreference()).toBe('female');
-  let panel = await openArchive(page, '后宫');
   for (const value of ['male', 'any', 'female'] as const) {
-    const select = panel.getByRole('combobox', { name: '后宫成员性别偏好' });
+    const settings = await openPaperSettings(page);
+    await settings.getByRole('button', { name: '后宫', exact: true }).click();
+    const select = settings.getByRole('combobox', { name: '后宫成员性别偏好' });
     await expect(select).toBeEnabled();
     await select.selectOption(value);
     await expect.poll(readPreference).toBe(value);
     await expect(select).toHaveValue(value);
+    await page.keyboard.press('Escape');
+    await expect(settings).toHaveCount(0);
+    const panel = await openArchive(page, '后宫');
     await expect(panel.getByText('暂无正式后宫成员')).toHaveCount(0);
+    await expect(panel.getByRole('combobox', { name: '后宫成员性别偏好' })).toHaveCount(0);
     await page.reload();
     await expect(page.getByTestId('story-reader')).toBeVisible();
-    panel = await openArchive(page, '后宫');
-    await expect(panel.getByRole('combobox', { name: '后宫成员性别偏好' })).toHaveValue(value);
+    const restored = await openPaperSettings(page);
+    await restored.getByRole('button', { name: '后宫', exact: true }).click();
+    await expect(restored.getByRole('combobox', { name: '后宫成员性别偏好' })).toHaveValue(value);
     expect(await readPreference()).toBe(value);
+    await page.keyboard.press('Escape');
+    await expect(restored).toHaveCount(0);
   }
 });
 

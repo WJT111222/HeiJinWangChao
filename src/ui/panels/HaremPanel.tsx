@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { currentStanding, activeMembers, type HaremGenderPreference } from '../../domain/harem/schema';
+import { currentStanding, activeMembers } from '../../domain/harem/schema';
 import type { HaremMember } from '../../domain/harem/schema';
 import { Dialog } from '../Dialog';
 import { NpcPanel, type NpcManagement } from './NpcPanel';
@@ -20,12 +20,9 @@ function Meter({ value, label }: { value: number; label: string }) {
   </div>;
 }
 
-/** 后宫档案：只读展示正式家庭记录中玩家已知的部分；点名字打开人物档案。性别偏好可改并写入本存档。 */
-export function HaremPanel({ view, management, onPreferenceChange, preferenceSaving = false, preferenceNotice }: {
+/** 后宫档案：只读展示正式家庭记录中玩家已知的部分；点名字打开人物档案。加入性别在设置里改。 */
+export function HaremPanel({ view, management }: {
   view: PlayerView; management?: NpcManagement;
-  onPreferenceChange?: (preference: HaremGenderPreference) => void;
-  preferenceSaving?: boolean;
-  preferenceNotice?: string;
 }) {
   const [person, setPerson] = useState<string>();
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -91,21 +88,7 @@ export function HaremPanel({ view, management, onPreferenceChange, preferenceSav
         </dl>}
       </section>
 
-      <section className="hh-section" aria-label="后宫成员性别偏好">
-        <h3 className="hh-heading">后宫成员性别偏好</h3>
-        <p className="muted">仅影响后续成员加入，不自动移除已有成员，也不影响普通 NPC 生成或交往。缺省仅女性。</p>
-        <label>偏好
-          <select aria-label="后宫成员性别偏好" value={view.haremPreference ?? 'female'} disabled={!onPreferenceChange || preferenceSaving}
-            onChange={event => onPreferenceChange?.(event.target.value as HaremGenderPreference)}>
-            <option value="female">仅女性</option>
-            <option value="male">仅男性</option>
-            <option value="any">不限性别</option>
-          </select>
-        </label>
-        {preferenceSaving && <p className="muted">正在保存偏好…</p>}
-        {preferenceNotice && <p className="muted">{preferenceNotice}</p>}
-      </section>
-<section className="hh-section" aria-label="现役成员">
+      <section className="hh-section" aria-label="现役成员">
         <h3 className="hh-heading">现役成员<small>按地位排序</small></h3>
         {!members.length && <p className="hh-empty">暂无正式后宫成员</p>}
         <div className="household-grid">

@@ -3,6 +3,7 @@ import { MusicHeaderActions, MusicToggle } from '../ui/music/MusicToggle';
 import { authorizeHistoryStart } from '../ui/history/authorize';
 import {GlobalFeedback} from '../ui/GlobalFeedback';
 import { canAcceptNpcView } from '../ui/game/npcManagement';
+import type { HaremGenderPreference } from '../domain/harem/schema';
 import type { TheaterLeaveGuard } from '../ui/game/TheaterPanel';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -587,6 +588,17 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
             ? {...current,state:result.state,draft:result.draft} : current);
         }}
         activeSaveId={loaded?.state.saveId ?? active?.saveId} memoryMaintenance={memoryMaintenance}
+        haremPreference={gameRoute && loaded && repository ? {
+          value: loaded.state.haremGenderPreference ?? 'female',
+          onChange: async (preference: HaremGenderPreference) => {
+            const result = await repository.setHaremGenderPreference({
+              saveId: loaded.state.saveId, expectedRevision: loaded.state.revision,
+              expectedDraftRevision: loaded.draft?.draftRevision, expectedTurnId: loaded.draft?.turnId,
+              preference, expectedInstance: loaded.instance ?? null,
+            });
+            setLoaded(current => current && canAcceptNpcView(current, result) ? { ...current, state: result.state, draft: result.draft, instance: result.instance } : current);
+          },
+        } : undefined}
         onLocalDirtyChange={setLocalSettingsDirty} onAiDirtyChange={setAiSettingsDirty} onSummaryDirtyChange={setSummarySettingsDirty} onOpenNotice={notices.open} />
     </ArchivePanel>
   );
