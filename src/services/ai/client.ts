@@ -331,9 +331,10 @@ export class AiClient {
       let parsedProvider: unknown;
       const vertex = snapshot?.channel.protocol === 'vertex';
       const metadataOnly = snapshot?.stage === 'diary';
-      if (snapshot && (snapshot.thinkingCapability !== 'none' || snapshot.channel.protocol === 'openai' || vertex || presetSampling)
-        && ([400, 422].includes(status) || (status === 404 && snapshot.channel.protocol === 'openai'))
-        && response.headers.get('content-type')?.includes('application/json')) {
+      // Diary providers may return JSON without a JSON content type. Keep only the error category.
+      if (snapshot && ([400, 422].includes(status) || (status === 404 && snapshot.channel.protocol === 'openai'))
+        && (metadataOnly || ((snapshot.thinkingCapability !== 'none' || snapshot.channel.protocol === 'openai' || vertex || presetSampling)
+          && response.headers.get('content-type')?.includes('application/json')))) {
         try {
           const error: unknown = await response.json();
           parsedProvider = error;

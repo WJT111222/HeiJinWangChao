@@ -43,12 +43,13 @@ async function create(person = first) {
 }
 
 type Relationship = Extract<PureLoveChange, { op: 'establish' | 'end' }>;
-async function ready(diaryRequest?: DiaryRequest, change?: Relationship) {
+async function ready(diaryRequest?: DiaryRequest, change?: Relationship, narrative?: string) {
   const { state, draft } = await repo.loadGame(saveId);
   if (draft?.turnKind === 'regular' && !draft.userInput) await repo.bindTurnAction(draft, '继续散步', true, true);
   const variables = await elapsedVariables(repo, '经过一分钟', 60);
   const expectedRevision = state.revision, evidence = '双方的选择';
   return completeDraft(repo, {
+    narrative,
     variables: change ? { ...variables, commands: [
       { type: 'UpdateNpc', commandId: change.relationshipCommandId, npcId: change.npcId, expectedRevision,
         changes: { relationshipText: change.op === 'end' ? '曾经同行' : '同行' }, evidence },
@@ -165,6 +166,95 @@ it('失败和刷新保留来源快照，重试只认新尝试，跨回合归档�
   expect(await repo.turnComparison(later.state)).toMatchObject({ available: true });
   await expect(repo.recentStoryActions(source.state, 5)).rejects.toMatchObject({ code: 'DRAFT_CONFLICT' });
   expect(await repo.loadDraft(saveId)).toEqual(later.draft);
+});
+
+it('正式结算冻结正文、设置和作者资料，十回合后重试仍用原快照，新手动任务读取新设置', async () => {
+  const target = await create();
+  const long = '林青离开旧单位。\n\n' + '一路落雨。'.repeat(2500) + '\n最后，林青收好钥匙。';
+  await turn(undefined, undefined, '林青在旧单位的第一天。');
+  await turn(undefined, undefined, long);
+  const previous = await turn(undefined, undefined, '整条街的路灯都亮了。');
+  const current = '林青把新工牌放进抽屉。';
+  const action = await repo.bindTurnAction(previous.draft, '林青的行动哨兵', true, true);
+  const clock = await elapsedVariables(repo, '经过一分钟', 60);
+  const person = { npcId: target.npcId, expectedRevision: previous.state.revision, evidence: current };
+  const health = '刚淋过雨，有点冷', memory = '今天领到了新工牌，我把它放进办公桌的抽屉里。';
+  const draft = await completeDraft(repo, {
+    narrative: current, summary: '林青的摘要哨兵',
+    variables: { ...clock, commands: [
+      { type: 'UpdateNpc', ...person, commandId: 'health', changes: { healthText: health } },
+      { type: 'RecordNpcMemory', ...person, commandId: 'record', knowledgeKind: 'observed', addToKnownInformation: false,
+        memory: { id: 'badge', text: memory, knowledgeSource: '亲历', visibility: 'npc_private',
+          createdAtGameTime: previous.state.worldClock, sourceTurnIds: [action.turnId],
+          affectedEntityRefs: [{ kind: 'npc', id: target.npcId }] } },
+      ...clock.commands,
+    ] },
+    world: { ...worldResult(), diaryRequest: { ...target, reason } },
+  });
+  const submitted = submission(draft, '');
+  const { state } = await repo.commitTurn(submitted, null, 2);
+  expect((await repo.commitTurn(submitted, null, 20)).replayed).toBe(true);
+  const [queued] = await jobs();
+  const initial = (await repo.diaries.claim(queued))!;
+  expect(initial.context).not.toContain('哨兵');
+  expect(JSON.parse(initial.context)).toMatchObject({
+    diaryReferenceTurns: 2, sourceTurnId: draft.turnId, sourceTurnNumber: 4, worldClock: state.worldClock, reason,
+    npc: { name: state.npc.a.name, health, memories: [{ text: memory }] },
+    relationship: { status: 'unconfirmed', description: state.npc.a.relationshipText },
+    narrativeTurns: [
+      { turnId: state.journal[1].turnId, turnNumber: 2, worldClock: state.journal[1].scene!.worldClock, narrative: long },
+      { turnId: draft.turnId, turnNumber: 4, worldClock: state.journal[3].scene!.worldClock, narrative: current },
+    ],
+  });
+  await repo.diaries.fail(initial, '超时');
+  await turn(undefined, { ...target, op: 'establish', status: 'dating', mutual: true, relationshipCommandId: 'confirm' },
+    '林青约好了下次见面。');
+  for (let n = 1; n <= 9; n++) await turn(undefined, undefined, `林青的新生活，第${n}天。`);
+  repo.close();
+  repo = await SaveRepository.open(dbName, factory);
+  const manual = (await repo.diaries.manual(saveId, null, undefined, 1))!;
+  expect(JSON.parse(manual.context)).toMatchObject({
+    diaryReferenceTurns: 1, sourceTurnNumber: 14, relationship: { status: 'dating', description: '同行' },
+    narrativeTurns: [{ turnNumber: 14, narrative: '林青的新生活，第9天。' }],
+  });
+  const failed = (await jobs()).find(job => job.id === initial.id)!;
+  expect(failed.status).toBe('failed');
+  const retry = (await repo.diaries.claim(failed))!;
+  expect(retry.context).toBe(initial.context);
+  expect(await repo.diaries.complete(retry, body)).toBe(true);
+  const saved = await repo.load(saveId);
+  expect(saved.turnNumber).toBe(14);
+  expect(saved.pureLove!.diaries).toEqual([{ ...target, id: initial.id, turnId: draft.turnId, at: state.worldClock, body }]);
+});
+
+it('回滚重玩只检索本档的新时间线，排除其他存档、废弃重 Roll 和未结算候选', async () => {
+  const target = await create();
+  const firstText = '林青打开店门。';
+  const opening = await turn(undefined, undefined, firstText);
+  const fork = structuredClone(opening.state);
+  fork.saveId = 'save-b';
+  fork.journal[0].story.narrative = '林青在另一座城市。';
+  await repo.importBackup({ state: fork }, (await repo.compareBackup({ state: fork })).confirmation);
+  const abandoned = await turn({ ...target, reason }, undefined, '林青关店回家。');
+  await repo.undoTurn({ saveId, expectedRevision: abandoned.state.revision, expectedDraft: abandoned.draft, operationId: 'back' });
+  expect(await jobs()).toEqual([]);
+  const rejected = await ready({ ...target, reason }, undefined, '林青招呼新顾客。');
+  const finalText = '林青回到柜台前。';
+  const replacement = await ready(undefined, undefined, finalText);
+  expect(replacement.turnId).toBe(rejected.turnId);
+  expect(replacement.storyRevision).toBeGreaterThan(rejected.storyRevision);
+  await repo.commitTurn(submission(replacement, ''));
+  await ready({ ...target, reason }, undefined, '林青擦干柜台。');
+  expect(await jobs()).toEqual([]);
+  const task = (await repo.diaries.manual(saveId, null))!;
+  expect(JSON.parse(task.context)).toMatchObject({
+    sourceTurnId: replacement.turnId, sourceTurnNumber: 2, diaryReferenceTurns: 10,
+    narrativeTurns: [
+      { turnId: opening.state.journal[0].turnId, turnNumber: 1, narrative: firstText },
+      { turnId: replacement.turnId, turnNumber: 2, narrative: finalText },
+    ],
+  });
+  expect(task.context).not.toMatch(/另一座城市|关店回家|招呼新顾客|擦干柜台/);
 });
 
 it.each(['breakup', 'divorce', 'bereavement'] as const)('%s 仅允许分手或离婚回合的最后一篇，换人后仍归原段落', async ending => {

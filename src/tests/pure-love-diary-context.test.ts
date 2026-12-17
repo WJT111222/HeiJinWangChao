@@ -29,11 +29,16 @@ async function outbound(context: string) {
   });
   await client.generate(requestSnapshot(config, 'diary', vault), await diaryMessages(context));
   expect(bodies).toHaveLength(1);
-  expect(bodies[0]).not.toMatch(/SECRET_|PL_ARCHIVE_|手写纪念|identity-npc-a|history-\d|ApplyPureLove/);
+  expect(bodies[0]).not.toMatch(/SECRET_|PL_ARCHIVE_|手写纪念|identity-npc-a|ApplyPureLove/);
+  // Turn IDs belong to the requested source and selected texts only, never to archive notes.
+  const { sourceTurnId, narrativeTurns, ...other } = JSON.parse(JSON.parse(bodies[0]).messages[1].content);
+  expect(sourceTurnId).toMatch(/^history-\d+$/);
+  expect(narrativeTurns).toBeInstanceOf(Array);
+  expect(JSON.stringify(other)).not.toMatch(/history-\d/);
   return bodies[0];
 }
 
-it.each(['female', 'male'] as const)('%s 只用本人已知事实，触发时冻结的未确立关系与个人动态不会被后续回合改写', async gender => {
+it.each(['female', 'male'] as const)('%s 保留作者记忆的认知来源，未确立关系与个人动态不会被后续回合改写', async gender => {
   const { before: state } = diaryArchive(2);
   const npc = state.npc[request.npcId];
   const { memories } = npcMemoryState(3).npc[request.npcId];
@@ -41,7 +46,7 @@ it.each(['female', 'male'] as const)('%s 只用本人已知事实，触发时冻
   memories[0].text = 'SECRET_internal';
   memories[1].knowledgeKind = 'suspected';
   memories[1].text = '[推测]明天也许会下雪';
-  memories[2].knowledgeSource = 'SECRET_source';
+  memories[2].knowledgeSource = '交接班时亲眼看见';
   state.npc[request.npcId] = {
     ...npc, gender, kind: 'special', detailedBackground: '医专毕业', habits: ['晨跑'], activeGoals: ['轮班'],
     privateProfile: { bodyDescription: 'SECRET_profile' }, offscreenTaskIds: [], longTermMemories: [],
@@ -71,7 +76,7 @@ it.each(['female', 'male'] as const)('%s 只用本人已知事实，触发时冻
   expect(JSON.parse(context)).toMatchObject({
     worldClock: clock, reason: request.reason, relationship: { status: 'unconfirmed', description: npc.relationshipText },
     npc: { gender, name: npc.name, experience: '医专毕业', goals: ['轮班'], memories: [
-      { knowledgeKind: 'suspected', text: memories[1].text }, { knowledgeKind: 'observed', text: memories[2].text },
+      { knowledgeKind: 'suspected', text: memories[1].text }, { knowledgeKind: 'observed', text: memories[2].text, knowledgeSource: memories[2].knowledgeSource },
     ] },
     innerThought: { text: '终于能休息了' }, activity: { text: '交接班' }, longTermGoals: { goals: ['经营诊所'] },
     timeline: [{ text: '诊所里初次见面' }],
@@ -133,4 +138,58 @@ it('千篇长文存取和备份保留全文，独立日记的实际出站请求�
   } finally {
     repo.close();
   }
+});
+
+it.each([
+  { limit: undefined, count: 10 }, { limit: 5, count: 5 }, { limit: 20, count: 20 },
+  { limit: 80, count: 22 }, { limit: 0, count: 0 },
+])('实际日记请求从稀疏正文中取最近 $count 回合，设置 $limit，只按登记姓名与别名匹配', async ({ limit, count }) => {
+  const { before: state } = diaryArchive(99);
+  const author = state.npc[request.npcId];
+  author.aliases = ['小宁(值班)'];
+  author.addressing = { playerToNpc: '陈大夫' };
+  const hits = [1, 4, 5, 8, 12, 17, 20, 22, 28, 31, 34, 39, 42, 43, 49, 50, 62, 71, 73, 88, 95, 100];
+  const references = [];
+  for (const [index, row] of state.journal.entries()) {
+    const turnNumber = index + 1;
+    const at = new Date(Date.parse(gameTime) - (100 - turnNumber) * 86400000).toISOString();
+    row.scene = { worldClock: at, locationId: state.protagonist.locationId };
+    row.story.summary = '陈宁 SECRET_summary';
+    row.playerAction = '陈宁 SECRET_action';
+    row.story.variableGuide = [{ group: 'npc', observedFact: '陈宁 SECRET_variables', textEvidence: '陈宁' }];
+    if (!hits.includes(turnNumber)) {
+      row.story.narrative = '陈大夫、小宁值班 SECRET_nonmatch';
+      continue;
+    }
+    const name = index % 2 ? author.aliases[0] : author.name;
+    row.story.narrative = [name, '只有主角心里明白的那件事。', name, '夜班。'.repeat(turnNumber === 95 ? 6000 : 1),
+      '　　窗外起风了。', '【原文完】'].join('\n\n');
+    references.push({ turnId: row.turnId, turnNumber, worldClock: at, narrative: row.story.narrative });
+  }
+  const context = diaryContext(GameStateSchema.parse(state), request, limit);
+  const { messages } = JSON.parse(await outbound(context));
+  const data = JSON.parse(messages[1].content);
+  expect(data).toMatchObject({ diaryReferenceTurns: limit ?? 10, sourceTurnNumber: 100, sourceTurnId: 'history-100' });
+  expect(data.narrativeTurns).toEqual(references.slice(references.length - count));
+});
+
+it('旧档没有场景时间时照录全文，不推测日期，不因来源回合未命中而遗漏较早的正文', async () => {
+  const { before: state } = diaryArchive(99);
+  const selected = state.journal[2];
+  const { messages } = JSON.parse(await outbound(diaryContext(state, request)));
+  const snapshot = JSON.parse(messages[1].content);
+  expect(snapshot.sourceTurnId).toBe('history-100');
+  expect(snapshot.narrativeTurns).toEqual([{
+    turnId: selected.turnId, turnNumber: 3, worldClock: null, narrative: selected.story.narrative,
+  }]);
+});
+
+it('独立创作指引用人物口吻消化时间空白与不同视角，篇幅随表达需要', async () => {
+  const [system] = await diaryMessages('{}');
+  expect(system.role).toBe('system');
+  for (const phrase of ['第一人称', '翻开日记的契机', '整篇都不出现', '没有被正文记录的日常',
+    '亲历', '猜测的不确定', '主角没说出口的心事', '旁白', '不在日记里擅自敲定', '说完就停'])
+    expect(system.content).toContain(phrase);
+  expect(system.content).not.toContain('写作缘由仅供选材');
+  expect(system.content).not.toContain('不能据此认定事实');
 });

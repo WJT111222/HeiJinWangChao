@@ -114,6 +114,7 @@ export function useTurnGeneration(
           }
         },
       }, { check: () => { if (token.current !== id) throw new AiError('cancelled'); },
+        diaryReferenceTurns: () => latestSettings.current.diaryReferenceTurns,
         onSettling: () => { saving.current = true; setSettling(true); onRuntimeEvent?.('commit', 'started'); } });
       if (token.current === id) {
         setOutcome(result.outcome);

@@ -3341,7 +3341,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 499,
+      "characters": 884,
       "version": "1.0.0",
       "messageRole": "system",
       "activation": "diary-action",
@@ -3351,7 +3351,7 @@
       "orderGroup": "shared",
       "reorderable": false,
       "category": "shared",
-      "contentSha256": "b5613784c308a09cce1bb60408b0631eb2a5d01ae2cf4cfca585910b3a21651d",
+      "contentSha256": "63bdf38e2474a126e92f6605524075852cdf7ed8338aa9f5e031548ebf452c0c",
       "placeholders": []
     }
   ]

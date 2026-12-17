@@ -4,6 +4,8 @@ import type { GameState } from '../state';
 import { isProtagonistOnly } from '../systemFlow/publicity';
 import type { PartnerRef, PartnerSegment } from './schema';
 
+export const defaultDiaryReferenceTurns = 10;
+
 export const DiaryRequestSchema = z.strictObject({
   npcId: IdSchema, identityKey: TextSchema, segmentId: IdSchema, reason: TextSchema.max(200),
 });

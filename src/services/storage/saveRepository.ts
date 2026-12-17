@@ -1071,7 +1071,7 @@ export class SaveRepository {
   }
 
   // 完整回合唯一入口；摘要计算在事务外，事务中只等待同一 IDB 的请求。
-  async commitTurn(input: TurnSubmission, expectedInstance?: string | null): Promise<TurnCommitResult> {
+  async commitTurn(input: TurnSubmission, expectedInstance?: string | null, diaryReferenceTurns?: number): Promise<TurnCommitResult> {
     const submitted = TurnSubmissionSchema.parse(input);
     const parsed = { ...submitted, draft: draftForStorage(submitted.draft) };
     const session = reserveStageSession(parsed.draft.saveId);
@@ -1182,7 +1182,7 @@ export class SaveRepository {
             // The task and receipt commit together. No model calls or credentials inside this transaction.
             const suggestion = current.useWorldStage && current.world?.result.diaryRequest;
             if (!omitDiary && suggestion && !historicalPerspective(state, current)) {
-              const job = makeDiaryTask(next, controlInstance(control), control.diaryJobs ?? [], suggestion, true);
+              const job = makeDiaryTask(next, controlInstance(control), control.diaryJobs ?? [], suggestion, true, diaryReferenceTurns);
               if (job) (control.diaryJobs ??= []).push(job);
             }
             await recordUndo(tx, state, current, quotaFallback, control);

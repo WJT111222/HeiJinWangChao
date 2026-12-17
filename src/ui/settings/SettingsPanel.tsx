@@ -88,6 +88,7 @@ export function SettingsPanel({
 }) {
   const desktop=useDesktopFeedback();
   const displayEffectsId = useId();
+  const diaryHintId = useId();
   const aiWorkspace = useAiSettingsDraft();
   const [channelName, setChannelName] = useState('');
   const [orderDirty, setOrderDirty] = useState(false);
@@ -148,7 +149,8 @@ export function SettingsPanel({
   const runtimeKeys = (keys: (keyof Settings['runtime'])[]) => keys.some(k => changed(editing.runtime[k], editingBase.runtime[k]));
   const dirtyPages: Partial<Record<SettingsPage, boolean>> = {
     channels: aiDirty, routing: aiDirty, variables: variablesDirty, worldbooks: worldbookDirty, images: imageDirty, literary: literaryDirty, memory: summaryDirty,
-    writing: promptKeys(['perspective','style','difficulty','minNarrativeChars','maxNarrativeChars']),
+    writing: promptKeys(['perspective','style','difficulty','minNarrativeChars','maxNarrativeChars']) ||
+      editing.diaryReferenceTurns !== editingBase.diaryReferenceTurns,
     prompts: promptKeys(['actionOptions','naturalProse','realWorld','noControl']),
     promptmgr: orderDirty,
     stages: runtimeKeys(['useEntityStage','useVariableStage','useWorldStage','streamEntities','streamVariables','streamWorld','streamStory']),
@@ -228,6 +230,10 @@ export function SettingsPanel({
     const checked = SettingsSchema.safeParse({ ...editing, memory: settings.memory, display: settings.display, notifications: settings.notifications });
     if (!checked.success) {
       setNoticeLevel('err');
+      if (checked.error.issues.some(issue => issue.path[0] === 'diaryReferenceTurns')) {
+        setNotice('日记正文参考回合数请填写 0 或正整数。');
+        return;
+      }
       setNotice(
         checked.error.issues.some(issue => issue.code === 'custom' && issue.path.includes('streamTotalSeconds'))
           ? '正文流式总时限不能小于无有效输出时限。'
@@ -352,6 +358,16 @@ export function SettingsPanel({
                 <button type="button" data-configured={Boolean(settings.prompts.playerInstructions)} className="player-instructions-trigger"
                   aria-label="编辑玩家长期指令" aria-haspopup="dialog" onClick={onOpenPlayerInstructions}>编辑</button>
               </div>
+              <label className="settings-form-row">
+                <span>日记正文参考回合数<small id={diaryHintId}>纯爱模式下，新日记从最近提到伴侣姓名的回合中读取完整正文，最多读取所填回合数。填 0 可关闭正文参考。</small></span>
+                <input type="number" min="0" inputMode="numeric" aria-label="日记正文参考回合数" aria-describedby={diaryHintId}
+                  value={Number.isNaN(editing.diaryReferenceTurns) ? '' : editing.diaryReferenceTurns}
+                  onChange={event => {
+                    setNotice('');
+                    setNoticeLevel('info');
+                    setEditing({ ...editing, diaryReferenceTurns: event.target.valueAsNumber });
+                  }} />
+              </label>
             </div>
           </>
         )}

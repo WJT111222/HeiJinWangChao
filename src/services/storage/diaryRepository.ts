@@ -59,7 +59,7 @@ export class DiaryRepository {
     requireData(saved, 'DIARY_CONFLICT', '存档已变化，请重新打开。');
   }
 
-  manual(saveId: string, instance: string | null, expected?: { turnId: string; segmentId: string }) {
+  manual(saveId: string, instance: string | null, expected?: { turnId: string; segmentId: string }, diaryReferenceTurns?: number) {
     return this.update(saveId, instance, async (control, state) => {
       const love = state.pureLove!;
       const segment = love.activeSegmentId && love.segments[love.activeSegmentId];
@@ -67,7 +67,7 @@ export class DiaryRepository {
       const task = makeDiaryTask(state, instance, control.diaryJobs ?? [], {
         npcId: segment.npcId, identityKey: segment.identityKey, segmentId: segment.id,
         reason: '按自己的意愿，记下此时的生活与心情。',
-      }, false);
+      }, false, diaryReferenceTurns);
       if (task) (control.diaryJobs ??= []).push(task);
       return task;
     });

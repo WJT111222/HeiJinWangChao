@@ -105,6 +105,28 @@ describe('伴侣日记的独立文本请求', () => {
     expect(exposed).not.toContain(secret);
   });
 
+  it.each([
+    ['openai', 200, { code: 'context_length_exceeded', message: '' }],
+    ['deepseek', 400, { type: 'invalid_request_error', message: "This model's maximum context length is 65536 tokens." }],
+    ['anthropic', 400, { type: 'invalid_request_error', message: 'prompt is too long: 224000 tokens > 200000 maximum' }],
+    ['gemini', 400, { code: 400, status: 'INVALID_ARGUMENT', message: 'The input token count (1049000) exceeds the maximum number of tokens allowed (1048576).' }],
+    ['vertex', 400, { code: 400, status: 'INVALID_ARGUMENT', message: 'The input token count (1049000) exceeds the maximum number of tokens allowed (1048576).' }],
+  ] as const)('%s HTTP %i 日记只保留上下文超限分类，不重发或暴露上游文本', async (protocol, status, error) => {
+    const { config, diary, vault } = setup(protocol);
+    config.routes.diary = { mode: 'independent', channelId: diary.id, modelId: 'diary-model' };
+    const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      error: { ...error, message: error.message + original + secret },
+    }, { status }));
+    const failure = await new AiClient(send).generate(requestSnapshot(config, 'diary', vault), messages).catch(error => error);
+    expect(failure).toMatchObject({ code: 'rejected' });
+    expect(send).toHaveBeenCalledTimes(1);
+    const diagnostic = safeFailureDiagnostic(failure);
+    expect(diagnostic).toMatchObject({ httpStatus: status, protocol, upstreamClass: 'context_limit' });
+    expect(diagnostic).not.toHaveProperty('upstreamError');
+    expect(JSON.stringify([failure, diagnostic])).not.toContain('明天再写吧');
+    expect(JSON.stringify([failure, diagnostic])).not.toContain(secret);
+  });
+
   it.each(['direct', 'relay'] as const)('沿用玩家指定的 %s 线路，不探测、不重放失败的日记 POST', async route => {
     const { config, vault, diary } = setup();
     diary.baseUrl = 'https://open.bigmodel.cn/api/paas/v4';

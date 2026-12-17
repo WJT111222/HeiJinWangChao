@@ -4,6 +4,7 @@ import { AiClient } from '../services/ai/client';
 import { readAiConfig } from '../services/ai/configuration';
 import { CredentialVault, responseCredentialCheck } from '../services/ai/credentials';
 import { AiError } from '../services/ai/errors';
+import { readFailureDiagnostic } from '../services/ai/failureDiagnostic';
 import { requestSnapshot } from '../services/ai/snapshot';
 import { candidateResponseLimits } from '../services/ai/stageResponses';
 import type { DiaryRepository } from '../services/storage/diaryRepository';
@@ -46,6 +47,15 @@ async function writeDiary(task: DiaryTask, signal: AbortSignal, timeoutSeconds: 
   return result.text;
 }
 
+function diaryFailure(error: unknown) {
+  if (!(error instanceof AiError)) return '日记生成或归档失败，请检查渠道和本地存储。';
+  if (error.code === 'rejected' && readFailureDiagnostic(error)?.upstreamClass === 'context_limit')
+    return '本篇日记的资料超出模型上下文上限。可换用支持更长上下文的模型后重试。修改「写作」中的「日记正文参考回合数」只影响新任务。';
+  if (error.status === 413)
+    return '日记请求过大，超出渠道接收上限。请更换渠道后重试。调整「日记正文参考回合数」只影响新任务。';
+  return new AiError(error.code).message;
+}
+
 // This lock is per diary, never a turn, memory or save lock. Only a queued job can start automatically.
 // A running ticket without its owner means delivery is uncertain, even if the page just reloaded.
 export async function runDiary(store: DiaryRepository, task: DiaryTask, timeoutSeconds: number, retry = false) {
@@ -67,8 +77,7 @@ export async function runDiary(store: DiaryRepository, task: DiaryTask, timeoutS
       if (controller.signal.aborted) throw new AiError('cancelled');
       await store.complete(claimed, body);
     } catch (error) {
-      const message = error instanceof AiError ? new AiError(error.code).message : '日记生成或归档失败，请检查渠道和本地存储。';
-      await store.fail(claimed, message);
+      await store.fail(claimed, diaryFailure(error));
     } finally {
       active.delete(task.id);
       diaryChanged();

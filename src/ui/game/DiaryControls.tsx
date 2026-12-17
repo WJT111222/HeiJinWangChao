@@ -7,9 +7,9 @@ import { dateTime } from '../panels/playerView';
 
 type Status = Awaited<ReturnType<DiaryRepository['status']>>;
 
-export function DiaryControls({ store, state, instance, open, worldEnabled, timeoutSeconds, onClose }: {
+export function DiaryControls({ store, state, instance, open, worldEnabled, timeoutSeconds, diaryReferenceTurns, onClose }: {
   store: DiaryRepository; state: GameState; instance: string | null; open: boolean;
-  worldEnabled: boolean; timeoutSeconds: number; onClose: () => void;
+  worldEnabled: boolean; timeoutSeconds: number; diaryReferenceTurns: number; onClose: () => void;
 }) {
   const { saveId, revision } = state;
   const [status, setStatus] = useState<Status>();
@@ -56,7 +56,7 @@ export function DiaryControls({ store, state, instance, open, worldEnabled, time
     <p>{active ? state.npc[active.npcId]?.name : '暂无现役伴侣档案'}{status?.archived && ' · 本回合已归档'}</p>
     <button disabled={!target} onClick={() => {
       if (!target) return;
-      void store.manual(saveId, instance, target).then(task => {
+      void store.manual(saveId, instance, target, diaryReferenceTurns).then(task => {
         diaryChanged();
         if (task) return runDiary(store, task, timeoutSeconds);
       }).catch(unavailable);

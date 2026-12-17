@@ -26,7 +26,7 @@ afterEach(() => {
   repo.close();
 });
 
-async function setup() {
+async function setup(narrative?: string) {
   const state = game();
   state.relationshipMode = 'pureLove';
   state.pureLove = emptyPureLove();
@@ -37,7 +37,7 @@ async function setup() {
   changeManualPartner(state, target);
   await repo.create(state);
   const diaryRequest = { ...target, segmentId: state.pureLove.activeSegmentId!, reason: '结束了一份工作。' };
-  const draft = await completeDraft(repo, { variables: await elapsedVariables(repo, '一分钟', 60),
+  const draft = await completeDraft(repo, { narrative, variables: await elapsedVariables(repo, '一分钟', 60),
     world: { ...worldResult(), diaryRequest } });
   await repo.commitTurn(submission(draft, ''));
   const [queued] = await jobs();
@@ -124,6 +124,55 @@ it('World 关闭不启动自动队列，自动写作关闭后旧调度失效，�
   await resume(false);
   expect(send).toHaveBeenCalledTimes(1);
   expect((await repo.load(saveId)).pureLove!.diaries).toMatchObject([{ id: manual.id, body: text }]);
+});
+
+it('上游上下文超限时保留完整正文并提示玩家，只有手动重试才再次发送原快照', async () => {
+  const narrative = '方宁把交接材料整理好了。' + '一页又一页。'.repeat(300) + '最后关上灯。';
+  const { send, queued } = await setup(narrative);
+  send.mockResolvedValueOnce(new Response(JSON.stringify({ error: {
+    code: 'context_length_exceeded', type: 'invalid_request_error', message: text + key,
+  } }), { status: 400 }));
+  const before = await repo.load(saveId);
+  await resume();
+  await resume();
+  expect(send).toHaveBeenCalledTimes(1);
+  const [failed] = await jobs();
+  expect(failed).toMatchObject({ ...queued, status: 'failed', error: expect.stringContaining('上下文') });
+  expect(failed.error).toContain('日记正文参考回合数');
+  expect(failed.error).not.toContain(text);
+  expect(failed.error).not.toContain(key);
+  expect(await repo.load(saveId)).toEqual(before);
+  const body = JSON.parse(String(send.mock.calls[0][1]?.body));
+  expect(JSON.parse(body.messages.at(-1).content).narrativeTurns).toEqual([
+    expect.objectContaining({ turnId: queued.turnId, narrative }),
+  ]);
+  send.mockResolvedValueOnce(reply(text));
+  await runDiary(repo.diaries, failed, 10, true);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[1][1]?.body).toEqual(send.mock.calls[0][1]?.body);
+  expect((await repo.load(saveId)).pureLove!.diaries).toMatchObject([{ id: queued.id, body: text }]);
+});
+
+it('HTTP 413 提示请求体过大，保留原任务且不自动重发', async () => {
+  const { send, queued } = await setup();
+  send.mockResolvedValueOnce(new Response(text + key, { status: 413 }));
+  await resume();
+  await resume();
+  expect(send).toHaveBeenCalledTimes(1);
+  const [failed] = await jobs();
+  expect(failed).toMatchObject({ ...queued, status: 'failed', error: expect.stringContaining('请求过大') });
+  expect(failed.error).not.toContain(key);
+  expect(failed.error).not.toContain(text);
+});
+
+it('普通参数错误不被误报为上下文超限，不展示上游错误原文', async () => {
+  const { send } = await setup();
+  send.mockResolvedValueOnce(Response.json({ error: {
+    code: 'invalid_parameter', message: 'temperature ' + text + key,
+  } }, { status: 400 }));
+  await resume();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(await jobs()).toMatchObject([{ status: 'failed', error: new AiError('rejected').message }]);
 });
 
 it.each(['timeout', 'cancelled'] as const)('%s 中止传输并释放锁，迟到结果不归档，自动恢复不重发', async code => {

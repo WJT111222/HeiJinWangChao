@@ -19,7 +19,7 @@ export const DiaryTaskSchema = z.strictObject({
 export type DiaryTask = z.infer<typeof DiaryTaskSchema>;
 
 export function makeDiaryTask(state: GameState, instance: string | null, jobs: DiaryTask[], request: unknown,
-  automatic: boolean): DiaryTask | undefined {
+  automatic: boolean, diaryReferenceTurns?: number): DiaryTask | undefined {
   const source = state.journal.at(-1);
   const love = state.pureLove;
   if (!source || !love || (automatic && love.autoDiary === false)) return;
@@ -31,7 +31,7 @@ export function makeDiaryTask(state: GameState, instance: string | null, jobs: D
   return {
     id: `diary-${crypto.randomUUID()}`, saveId: state.saveId, instance,
     turnId: source.turnId, sourceRevision: source.revision, segmentId, npcId, identityKey, at: state.worldClock,
-    context: diaryContext(state, target), automatic, status: 'queued',
+    context: diaryContext(state, target, diaryReferenceTurns), automatic, status: 'queued',
   };
 }
 

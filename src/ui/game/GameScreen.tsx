@@ -545,7 +545,7 @@ export function GameScreen({
         nextAction: action,
         useEntityStage: settings.runtime.useEntityStage, useVariableStage: settings.runtime.useVariableStage,
         useWorldStage: settings.runtime.useWorldStage,
-      },instance ?? null);
+      }, instance ?? null, settings.diaryReferenceTurns);
       if (submitToken.current !== token) return;
       reportRuntimeEvent('commit', 'completed');
       handleSettled(result);
@@ -1399,7 +1399,8 @@ export function GameScreen({
       </Dialog>}
       {state.pureLove && <DiaryControls key={JSON.stringify([state.saveId, instance])}
         store={repository.diaries} state={state} instance={instance ?? null} open={diaryOpen}
-        worldEnabled={useWorldStage} timeoutSeconds={settings.runtime.timeoutSeconds} onClose={() => setDiaryOpen(false)} />}
+        worldEnabled={useWorldStage} timeoutSeconds={settings.runtime.timeoutSeconds}
+        diaryReferenceTurns={settings.diaryReferenceTurns} onClose={() => setDiaryOpen(false)} />}
       {compactSidebars && worldDirectoryOpen && <Dialog title="世界资料" tone="paper" paperPalette mobileVariant="sheet" sheetExpandable seal="世" eyebrow="WORLD ARCHIVE" className="world-directory" onClose={() => setWorldDirectoryOpen(false)} returnFocus={()=>mobileReturnFocus('world')}>
         {worldNavigation}
         <p className="muted mobile-world-hint">从身边的人，到更远的城市。</p>
