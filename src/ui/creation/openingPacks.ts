@@ -27,14 +27,15 @@ export function openingSettings(form: Creation) {
     .filter(key => key !== 'companions' && key in parsed).map(key => [key, parsed[key as keyof Creation]]));
   return OpeningSettingsSchema.parse({
     ...storedFields,
-    ...(parsed.companions ? { companions: parsed.companions.map(({ fields, brief }) => ({ fields, brief })) } : {}),
+    ...(parsed.companions ? { companions: parsed.companions.map(({ id, ...card }) => { void id; return card; }) } : {}),
   });
 }
 export function applyOpeningPack(pack: OpeningPack): Creation {
   const parsed = OpeningPackSchema.parse(pack);
   const { companions, ...settings } = parsed.settings;
   const form = { ...newCreation(), ...settings, step: creationStep.confirm, cityConfirmed: true,
-    ...(companions ? { companions: companions.map(({ fields, brief }, index) => newCompanionDraft(fields, brief, index === 0)) } : {}) };
+    ...(companions ? { companions: companions.map(({ fields, brief, ...options }, index) =>
+      ({ ...newCompanionDraft(fields, brief, index === 0), ...options })) } : {}) };
   openingSettings(form);
   return form;
 }

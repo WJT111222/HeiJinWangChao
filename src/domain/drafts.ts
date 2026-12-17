@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { CountSchema, IdSchema, TextSchema, requireData } from './common';
 import { STORY_CONTINUATION_LIMIT, STORY_PARTIAL_MAX_CHARS } from './storyContinuation';
 import { DomainCommandSchema, fingerprint } from './commands';
+import { DiaryRequestSchema } from './pureLove/diaryRequest';
 import { StorySchema } from './state';
 import { LegacyNotificationRecoverySchema, recoveryMatchesDraft } from './events/legacyNotification';
 
@@ -20,6 +21,7 @@ export const WorldResultSchema = z.strictObject({
   worldCommands: z.array(DomainCommandSchema), taskCommands: z.array(DomainCommandSchema),
   eventCommands: z.array(DomainCommandSchema),
   nearbyEventIds: z.array(z.string()).optional().catch(undefined),
+  diaryRequest: DiaryRequestSchema.optional().catch(undefined),
   visibleHooks: z.array(z.strictObject({ text: TextSchema, revealAfter: z.string().optional() })),
   unresolved: z.array(TextSchema),
   settlement: UpdateSettlementSchema.optional(),

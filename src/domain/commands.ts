@@ -5,6 +5,10 @@ import { systemCommandSchemas } from './systemFlow/schema';
 import { applySystemCommand, isSystemCommand, type SystemDeliveryCommand } from './systemFlow/rules';
 import { applyMomentCommand, MomentCommentInput, MomentLikeInput, MomentPublishInput, isMomentCommand, retainRecentMoments } from './phoneMoments';
 import { TopicInput, seedTopic } from './phoneTopic';
+import { PureLoveCommandSchema } from './pureLove/schema';
+import { applyPureLove } from './pureLove/apply';
+import { PureLoveBackgroundCommandSchema, applyPureLoveBackground } from './pureLove/background';
+import { assertRelationshipMode } from './pureLove/validation';
 import { HaremBackgroundCommandSchema, HaremCommandSchema, haremGenderPreference, haremJoinGenderAllowed } from './harem/schema';
 import { applyHarem, applyHaremBackground } from './harem/apply';
 import type { SceneIntervention } from './events/narration';
@@ -80,6 +84,8 @@ export const DomainCommandSchema = z.discriminatedUnion('type', [
   ...systemCommandSchemas,
   HaremCommandSchema,
   HaremBackgroundCommandSchema,
+  PureLoveCommandSchema,
+  PureLoveBackgroundCommandSchema,
 ]);
 export type DomainCommand = z.infer<typeof DomainCommandSchema>;
 
@@ -252,7 +258,10 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
     applySystemCommand(s, c, turnId, applySystemDelivery, systemBase.worldClock, systemBase.system);
     return;
   }
+  assertRelationshipMode(s, c);
   switch (c.type) {
+    case 'ApplyPureLoveBackground': throw new DataError('STAGE_PERMISSION', '伴侣动态只能随场外阶段结算');
+    case 'ApplyPureLoveChanges': throw new DataError('STAGE_PERMISSION', '关系变更只能随人物阶段结算');
     case 'ApplyHaremChanges': applyHarem(s,c,turnId,pendingSceneClock); break;
     case 'ApplyHaremBackground': applyHaremBackground(s,c,turnId); break;
     case 'InitializeOpeningState': initializeOpeningState(s, c.changes, (id) => newEntity(s, id)); break;
@@ -520,11 +529,12 @@ function applyFactionBinding(s: GameState, organizationId: string, binding: z.in
 export function projectEntityChanges(state: GameState, turnId: string, commands: readonly DomainCommand[]) {
   const projected = structuredClone(state);
   const receipts = new Set<string>();
-  const family = commands.filter(command => command.type === 'ApplyHaremChanges');
+  const family = commands.filter(command => command.type === 'ApplyHaremChanges' || command.type === 'ApplyPureLoveChanges');
   requireData(family.length <= 1, 'HAREM_BATCH', '同阶段只能提交一组家庭变更');
-  for (const command of [...commands.filter(command => command.type !== 'ApplyHaremChanges'), ...family]) {
+  for (const command of [...commands.filter(command => command.type !== 'ApplyHaremChanges' && command.type !== 'ApplyPureLoveChanges'), ...family]) {
     try {
-      apply(projected, structuredClone(command), turnId, receipts, true);
+      if (command.type === 'ApplyPureLoveChanges') applyPureLove(projected, PureLoveCommandSchema.parse(command), turnId, commands, true);
+      else apply(projected, structuredClone(command), turnId, receipts, true);
     } catch (error) {
       if (error instanceof DataError) throw new CommandDataError(error, commands.indexOf(command), command.type);
       throw error;
@@ -539,6 +549,7 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   acknowledgedReceipts: ReadonlySet<string> = new Set(),
   worldCommands: readonly DomainCommand[] = [],
   sceneHooks?: {
+    entityCommands?: readonly DomainCommand[];
     complete?: (projected: Readonly<GameState>) => readonly DomainCommand[];
     after?: (projected: GameState) => void;
   }): GameState {
@@ -547,6 +558,9 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   IdSchema.parse(turnId);
   CountSchema.parse(expectedRevision);
   const parsed = z.array(DomainCommandSchema).parse([...commands, ...worldCommands]);
+  for (const command of parsed) assertRelationshipMode(current, command);
+  requireData(!commands.some(c => c.type === 'ApplyPureLoveBackground'), 'STAGE_PERMISSION', '现场不能更新伴侣动态');
+  requireData(!worldCommands.some(c => c.type === 'ApplyPureLoveChanges'), 'STAGE_PERMISSION', '场外不能确立或结束伴侣关系');
   const commandIds = new Set(parsed.map(c => c.commandId));
   requireData(commandIds.size === parsed.length, 'DUPLICATE_COMMAND', '同批命令 ID 重复');
   const unapplied = (command: DomainCommand) => {
@@ -562,13 +576,23 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   const cleanup = (c: DomainCommand) => c.type==='DeleteEvent';
   // Family references and timestamps use the final NPCs and clock of this batch.
   // Variables 的家庭变更先落地，World 的场外推进在其结果上执行。
-  const household = fresh.filter(c => c.type === 'ApplyHaremChanges'), background = fresh.filter(c => c.type === 'ApplyHaremBackground');
+  const household = fresh.filter(c => c.type === 'ApplyHaremChanges' || c.type === 'ApplyPureLoveChanges'), background = fresh.filter(c => c.type === 'ApplyHaremBackground' || c.type === 'ApplyPureLoveBackground');
   requireData(household.length <= 1 && background.length <= 1, 'HAREM_BATCH', '同一批次每个阶段只能提交一组家庭变更');
-  const ordinary = new Set<DomainCommand>(fresh.filter(c => !cleanup(c) && c.type !== 'ApplyHaremChanges' && c.type !== 'ApplyHaremBackground'));
+  const ordinary = new Set<DomainCommand>(fresh.filter(c => !cleanup(c) && c.type !== 'ApplyPureLoveChanges' && c.type !== 'ApplyHaremChanges' && c.type !== 'ApplyHaremBackground' && c.type !== 'ApplyPureLoveBackground'));
   const scene = parsed.slice(0, commands.length).filter(c => ordinary.has(c));
   const sceneLocation = sceneProtagonistLocation(current, scene);
   function execute(command: DomainCommand, worldStart?: string, systemBase?: GameState, location?: string) {
-    try { apply(current, command, turnId, acknowledgedReceipts, false, worldStart, systemBase, location); }
+    try {
+      if (command.type === 'ApplyPureLoveChanges') {
+        const entityIds = new Set(sceneHooks?.entityCommands?.map(c => c.commandId));
+        requireData(household.includes(command) && entityIds.has(command.commandId),
+          'STAGE_PERMISSION', '伴侣变更须来自动作对应的人物候选');
+        applyPureLove(current, command, turnId, scene.filter(c => entityIds.has(c.commandId)));
+      } else if (command.type === 'ApplyPureLoveBackground') {
+        requireData(background.includes(command), 'STAGE_PERMISSION', '伴侣动态须来自场外候选');
+        applyPureLoveBackground(current, command, turnId);
+      } else apply(current, command, turnId, acknowledgedReceipts, false, worldStart, systemBase, location);
+    }
     catch (error) {
       if (error instanceof DataError) throw new CommandDataError(error, parsed.indexOf(command), command.type);
       throw error;

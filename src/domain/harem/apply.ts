@@ -221,6 +221,7 @@ export function applyHaremBackground(state: GameState, command: z.infer<typeof H
 }
 
 function applyHouseholdEdits(state: GameState, changes: z.infer<typeof HaremCommandSchema>['changes'], turnId: string, pendingSceneClock = false) {
+  requireData(state.relationshipMode !== 'pureLove', 'RELATIONSHIP_MODE_CONFLICT', '纯爱模式不能写入后宫记录');
   const h: Harem = state.harem ?? { members: {}, pairs: [], children: [] };
   const editedPairs = new Set<string>();
   const pref = haremGenderPreference(state);

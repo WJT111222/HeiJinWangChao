@@ -9,6 +9,7 @@ import { nearbyEvents, worldEventSoftLimit } from '../../domain/events/nearby';
 import { worldEventSchedule } from '../../domain/events/schedule';
 import { plannedEventSchema, storedEventPlanSchema } from '../../domain/events/schema';
 import { historicalPerspective } from '../../domain/timePreflight';
+import { validDiaryRequest } from '../../domain/pureLove/diaryRequest';
 import { openingTimeBase } from '../../domain/openingTime';
 import { orderWorldCommands } from './worldDependencies';
 import { fingerprint } from '../../domain/commands';
@@ -286,6 +287,11 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
           break;
         }
         case 'RecordHistory': break; // 只记录，不广播知识；引用/日期/ID由同一领域投影验证。
+        case 'ApplyPureLoveBackground':
+          // Only an observation of the projected partner. Ordinary NPC writes still require actorAllowed.
+          requireWorld(base.relationshipMode === 'pureLove' && draft.useWorldStage && !historicalPerspective(state, draft),
+            'permission', 'actor_permission', 'type');
+          break;
         case 'ApplyHaremBackground': {
           // 场外推进：只碰离场成员；Variables 本回合已写的同一计划、成员对或总体局势不得覆盖。
           const variableEdits = (draft.entities?.result.commands ?? [])
@@ -378,7 +384,10 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
     const successors=result.eventCommands.filter(c=>c.type==='SaveEvent' && c.event.predecessorEventIds?.includes(command.event.id));
     requireWorld(successors.length>0 && (command.event.eventKind==='sub' || successors.every(c=>c.type==='SaveEvent' && !terminalEvent(c.event))), 'invalid_output','event_continuation');
   }
-  if (!historicalPerspective(state, draft)) {
+  const historical = historicalPerspective(state, draft);
+  if (!result.diaryRequest || historical || !draft.useWorldStage || projected.pureLove?.autoDiary === false ||
+    !validDiaryRequest(projected, draft.turnId, result.diaryRequest)) delete result.diaryRequest;
+  if (!historical) {
     const decisionEntries = decisionEntrySchedule(base);
     if (decisionEntries.waiting.length || decisionEntries.unanswered.length)
       decisionEntryDiagnostics.set(result, decisionEntries);

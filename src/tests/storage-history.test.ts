@@ -25,7 +25,7 @@ it.each(storageHistory.filter(item => item.kind === 'saves'))('upgrades save sto
       expect(db.objectStoreNames.contains('workflowInspection')).toBe(true);
       const sources = fixture.stores;
       const tx = db.transaction(sources.map(store => store.name));
-      if (fixture.version === 15) {
+      if ([15, 16, 17].includes(fixture.version)) {
         expect([...db.objectStoreNames]).toEqual(sources.map(store => store.name));
         for (const source of sources) {
           const store = tx.objectStore(source.name);
@@ -65,33 +65,58 @@ it.each(storageHistory.filter(item => item.kind === 'saves'))('upgrades save sto
   } finally { repo.close(); }
 });
 
-it('V15 主库升级后旧连接不能再写或重连，官方天赋、待发送行动、历史与撤回仍可用', async () => {
-  const fixture = storageHistory.find(item => item.label === 'saves-8bd6bc19')!;
+it.each([
+  { version: 15, label: 'saves-8bd6bc19', expected: { protagonist: { talentId: 'golden_edict' } } },
+  { version: 16, label: 'saves-82d204d4', expected: {
+    protagonist: { customTalent: { name: '观微' } }, haremGenderPreference: 'any',
+    harem: { members: { partner: { identityKey: 'identity-partner', changes: [{ from: null, to: 100 }] } } },
+  } },
+  { version: 17, label: 'saves-8f7c454d', expected: {
+    relationshipMode: 'pureLove', haremGenderPreference: 'any',
+    pureLove: { diaries: [{ id: 'initial-diary', npcId: 'partner', identityKey: 'identity-partner',
+      turnId: 'initial-save-a', at: '2026-10-18T00:01:00.000Z', body: '  早晨的书店很安静。\n\n我捧着书，坐了一会儿。\n' }] },
+  } },
+])('V$version 主库升级后旧连接不能再写或重连，天赋、情感档案、待发送行动、历史与撤回仍可用', async ({ version, label, expected }) => {
+  const fixture = storageHistory.find(item => item.label === label)!;
   const factory = new IDBFactory();
   await installHistoricalDatabase(fixture, factory);
-  const legacy = await request(factory.open(fixture.name, 15));
+  const legacy = await request(factory.open(fixture.name, version));
   const changes: (number | null)[] = [];
   legacy.onversionchange = event => { changes.push(event.newVersion); legacy.close(); };
   const repo = await SaveRepository.open(fixture.name, factory);
   try {
-    expect(repo.upgradedFrom).toBe(15);
+    expect(repo.upgradedFrom).toBe(version);
     expect(changes).toEqual([saveDatabaseVersion]);
     expect(() => legacy.transaction('saves', 'readwrite')).toThrow(expect.objectContaining({ name: 'InvalidStateError' }));
-    await expect(request(factory.open(fixture.name, 15))).rejects.toMatchObject({ name: 'VersionError' });
+    await expect(request(factory.open(fixture.name, version))).rejects.toMatchObject({ name: 'VersionError' });
 
     const { state, draft } = await repo.loadGame('save-a');
-    expect(state).toMatchObject({ schemaVersion: 16, turnNumber: 2, protagonist: { talentId: 'golden_edict' } });
+    expect(state).toMatchObject({ schemaVersion: 16, turnNumber: 2, ...expected });
     expect(draft?.userInput).toBe('核对早间日程');
     const { nodes } = await repo.history.list('save-a');
     expect(nodes).toMatchObject([{ kind: 'automatic', turnNumber: 1 }]);
     const preview = await repo.history.preview('save-a', nodes[0]);
-    expect(preview.state.protagonist.talentId).toBe('golden_edict');
+    expect(preview.state).toMatchObject(expected);
     repo.history.release(preview.confirmation);
     const restored = await repo.undoTurn({
       saveId: 'save-a', expectedRevision: state.revision, expectedDraft: draft, operationId: 'upgrade-undo',
     });
     expect(restored.input).toBe('翻阅档案');
-    expect(restored.state).toMatchObject({ turnNumber: 1, protagonist: { talentId: 'golden_edict' } });
+    expect(restored.state).toMatchObject({ turnNumber: 1, ...expected });
+    for (const saved of [state, preview.state, restored.state]) {
+      if (version === 17) {
+        const love = saved.pureLove!;
+        expect(saved).not.toHaveProperty('harem');
+        expect(love).not.toHaveProperty('autoDiary');
+        expect(love.activeSegmentId).toBe(love.diaries[0].segmentId);
+        expect(love.segments[love.diaries[0].segmentId]).toMatchObject({
+          origin: 'manual', status: 'unconfirmed', npcId: 'partner', identityKey: 'identity-partner',
+        });
+      } else {
+        expect(saved).not.toHaveProperty('relationshipMode');
+        expect(saved).not.toHaveProperty('pureLove');
+      }
+    }
   } finally { repo.close(); }
 });
 

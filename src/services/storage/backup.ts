@@ -8,6 +8,8 @@ import { DataError } from '../../domain/common';
 import { TurnDraftSchema } from '../../domain/drafts';
 import type { TurnDraft } from '../../domain/drafts';
 import type { GameState } from '../../domain/state';
+import { assertRelationshipCommands } from '../../domain/pureLove/validation';
+import { reconcilePendingPureLove } from '../../domain/pureLove/pending';
 import { parseTheaters } from '../../domain/theater/record';
 import type { TheaterRecord } from '../../domain/theater/record';
 import { migrateSave } from './migrations';
@@ -121,7 +123,14 @@ export function compatibleDraft(state: GameState, raw: unknown, exportLocalRecov
   validatePendingChat(state, parsed.data);
   if (parsed.data.legacyNotificationRecovery && !exportLocalRecovery)
     return incompatible('旧通知恢复授权只在原本机草稿有效', '已跳过该未结算草稿，正式存档可导入。');
-  return { draft: parsed.data };
+  try { assertRelationshipCommands(state, parsed.data); }
+  catch (error) {
+    if (error instanceof DataError && (error.code === 'RELATIONSHIP_MODE_CONFLICT' || error.code === 'STAGE_PERMISSION'))
+      return incompatible(error.message);
+    throw error;
+  }
+  // 备份可能来自更改私密偏好前的候选，保留正文及其余结算。
+  return { draft: state.relationshipMode === 'pureLove' ? reconcilePendingPureLove(state, parsed.data) : parsed.data };
 }
 
 export async function serializeBackup(entries: readonly BackupEntry[], app: string, now = new Date()): Promise<string> {

@@ -1,4 +1,5 @@
 import { initialCompanionIds } from '../domain/npc/initialCompanions';
+import { pureLoveContext } from '../domain/pureLove/projection';
 import { householdContext } from '../domain/harem/projection';
 import { currentStanding, haremGenderPreference } from '../domain/harem/schema';
 
@@ -29,8 +30,12 @@ export function storyForSubsequentStages(story: GameState['journal'][number]['st
 
 /** 三阶段共用的模型只读背景。调用方决定正式基线或合法 Variables 投影；
  * 阅读范围不参与任何命令授权。永久 journal 保持现有窗口/检索，幂等凭据不注入。 */
-export function sharedContext(state: GameState, windowSize: number, query: string, recall: boolean, cues: RecallCues = { stage: 'story', playerInput: query }) {
-  const { system, playMode, phone, harem, journal, appliedCommands, dormantNpcProfiles, legacyBirthdayBaseline, nearbyAssessment, npc, memories, openingCityProfile, openingFaction, initialCompanionProfiles, ...snapshot } = state;
+export function sharedContext(state: GameState, windowSize: number, query: string, recall: boolean,
+  cues: RecallCues & { worldEnabled?: boolean } = { stage: 'story', playerInput: query }) {
+  const { system, playMode, phone, relationshipMode, pureLove, harem: savedHarem, journal, appliedCommands, dormantNpcProfiles, legacyBirthdayBaseline, nearbyAssessment, npc, memories, openingCityProfile, openingFaction, initialCompanionProfiles, ...snapshot } = state;
+  // Never spread the private archive (including diaries) or mode into SAVE_STATE.
+  void pureLove;
+  const harem = relationshipMode === 'pureLove' ? undefined : savedHarem;
   // 开局蓝图只在三段初始化单独提供。
   void system; // Only Story and the scene receive the private system block.
   void phone; // Stage-specific phone history is selected separately. Never send the raw queue.
@@ -55,7 +60,8 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
   }
   const memory = withVariableContext(cues.stage, 'shared.recall', () => recallJournal(state, windowSize, cues, recall));
   const recent = journal.slice(-windowSize);
-  const sources=new Set([...recent.map(t=>t.turnId),...memory.recalledTurns.map(t=>t.turnId)]);
+  const recalled = new Set(memory.recalledTurns.map(t => t.turnId));
+  const sources = new Set([...recent.map(t => t.turnId), ...recalled]);
   // 已结束的档案保留可寻址索引。当前、近期与明确引用的档案保留全文。
   const cityArchive = playMode?.kind === 'adventure' && state.turnNumber > 0 ? (() => {
     const query = [cues.playerInput, cues.storyText, JSON.stringify(cues.variableGuide), JSON.stringify(cues.validatedVariables)].join('\n');
@@ -72,7 +78,8 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
         : { id:entry.id, title:entry.title, actorRefs:entry.actorRefs, relatedEntryIds:entry.relatedEntryIds }),
     };
   })() : undefined;
-  const people = withVariableContext(cues.stage, 'shared.npc', () => npcContext(state, cues, sources));
+  const partner = pureLoveContext(state, cues.stage, recalled, cues.worldEnabled);
+  const people = withVariableContext(cues.stage, 'shared.npc', () => npcContext(state, cues, sources, partner?.active?.npcId));
   // 冻结定义只进入 PROTAGONIST_TALENT。不要在存档、开局资料或文学预设角色卡中重复。
   const { customTalent, ...protagonist } = state.protagonist;
   snapshot.protagonist = protagonist;
@@ -88,6 +95,7 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
     ...(talent ? { PROTAGONIST_TALENT: talent } : {}),
     ...(faction ? { PROTAGONIST_FACTION: faction } : {}),
     ...(householdPolicy ? { HAREM_WORLD_POLICY: householdPolicy } : {}),
+    ...(partner ? { PURE_LOVE_CONTEXT: partner } : {}),
     SAVE_STATE: { ...snapshot, schemaVersion: modelSnapshotVersion, haremGenderPreference: preference, ...cityArchive,
       ...(!state.initialCompanionId && initialCompanionProfiles ? { initialCompanionIds: initialCompanionIds(state) } : {}), ...(household ? { harem: household } : {}), npc:people.npc, memories:{ immediateWindowSize: memories.immediateWindowSize, short: memories.short, medium: memories.medium,
       long: memories.long, npcSummaries: people.npcSummaries }, worldClock: state.openingTimePending ? null : state.worldClock },

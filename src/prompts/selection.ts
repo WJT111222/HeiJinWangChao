@@ -15,6 +15,8 @@ export function moduleActivation(module: PromptModule, input: SelectionInput) {
     return { status: 'not-applicable', reason: '参考/文档资源，永不注入' } as const;
   if (module.activation === 'creation-action')
     return { status: 'not-applicable', reason: '仅点击创角 AI 补全时使用' } as const;
+  if (module.activation === 'diary-action')
+    return { status: 'not-applicable', reason: '仅在纯爱模式独立生成伴侣日记时使用' } as const;
   if (module.activation === 'system-shop-action')
     return { status: 'not-applicable', reason: '仅手动刷新绑定系统的商城时使用' } as const;
   if (module.activation === 'phone-action')
@@ -31,6 +33,10 @@ export function moduleActivation(module: PromptModule, input: SelectionInput) {
   if (module.activation === 'adventure-mode') {
     enabled = input.state?.playMode?.kind === 'adventure';
     reason = '当前存档的冒险模式';
+  }
+  if (module.activation === 'pure-love-mode') {
+    enabled = input.state?.relationshipMode === 'pureLove';
+    reason = '仅纯爱存档按阶段加载';
   }
   if (module.activation === 'always') {
     enabled = true;

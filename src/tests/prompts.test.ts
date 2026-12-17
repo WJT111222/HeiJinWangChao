@@ -63,6 +63,17 @@ describe('M3-P1 静态资源注册（不是提示词组装或 API 请求）', ()
     duplicatePath.modules[1].path = duplicatePath.modules[0].path;
     expect(PromptManifestSchema.safeParse(duplicatePath).success).toBe(false);
   });
+  it('伴侣日记只供独立请求加载，不能加入常规阶段、记忆或小剧场', () => {
+    const diary = moduleById('pureLove.diary');
+    expect(diary).toMatchObject({
+      activation: 'diary-action', applicableStages: [], modes: [], messageRole: 'system',
+      toggle: null, permanent: false, configurable: false, reorderable: false,
+    });
+    for (const stage of ['story', 'entities', 'variables', 'world', 'memory', 'theater'])
+      expect(PromptManifestSchema.safeParse(
+        altered(diary.id, { applicableStages: [stage], modes: ['opening', 'regular'] }),
+      ).success).toBe(false);
+  });
   it.each([
     '../outside.md',
     '/tmp/outside.md',
@@ -111,7 +122,7 @@ describe('M3-P1 静态资源注册（不是提示词组装或 API 请求）', ()
         ).toEqual(
           stage === 'story'
             ? ['shared.06_story_output', 'shared.09_dialogue_labels']
-            : stage === 'variables' ? ['shared.07_command_output'] : ['shared.08_world_output','shared.history_output','shared.phone_moments'],
+            : stage === 'variables' ? ['shared.07_command_output'] : ['pureLove.world','shared.08_world_output','shared.history_output','shared.phone_moments'],
         );
         if (stage !== 'story')
           expect(
@@ -473,7 +484,8 @@ describe('M3-P1 审阅修订与 P2 协议差异记录', () => {
     const todo = text('docs/OUTPUT_CONTRACT.md');
     expect(todo).toContain('M3-P2 待办');
     const baseCommands = DomainCommandSchema.options.filter(option => !isSystemCommandType(option.shape.type.value));
-    expect(baseCommands).toHaveLength(51);
+    expect(baseCommands.filter(option => !['ApplyPureLoveChanges','ApplyPureLoveBackground'].includes(option.shape.type.value))).toHaveLength(51);
+    expect(baseCommands).toHaveLength(53);
     expect(DomainCommandSchema.options).toHaveLength(baseCommands.length + systemFlowCommandTypes.length);
     for (const option of baseCommands)
       expect(todo).toContain(option.shape.type.value);

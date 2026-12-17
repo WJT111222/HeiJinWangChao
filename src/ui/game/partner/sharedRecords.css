@@ -1,0 +1,111 @@
+.partner-shared {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  grid-template-areas: "timeline notes" "family notes";
+  grid-template-rows: auto 1fr;
+  gap: 1rem clamp(1.3rem, 3vw, 3rem);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.partner-shared .shared-axis {grid-area: timeline}
+.partner-shared .shared-family {grid-area: family}
+.partner-shared .shared-notes {grid-area: notes; display: grid; gap: 1rem; min-width: 0; grid-template-columns: minmax(0,1fr)}
+.partner-shared .shared-heading {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  justify-content: space-between;
+  gap: .5rem;
+  border-bottom: 1px solid var(--line-2);
+}
+.partner-shared .shared-heading h3 {
+  margin: 0;
+  font: 600 1.07rem/1.5 var(--font-title);
+  color: var(--head);
+  letter-spacing: .1em;
+}
+.partner-shared .shared-heading h3::before {
+  display: inline-block;
+  content: '';
+  width: 3px;
+  height: .95em;
+  vertical-align: -.08em;
+  margin-inline-end: .65rem;
+  background: var(--gold);
+}
+.partner-shared ol {margin: 0; padding: 0; list-style: none}
+.partner-shared li {padding: .92rem 0; line-height: 1.75}
+.partner-shared li + li {border-top: 1px solid var(--line)}
+.partner-shared li h4 {margin: 0 0 .22rem; font: 600 1rem/1.5 var(--font-title); color: var(--head)}
+.partner-shared li p, .partner-shared .shared-empty {
+  font-size: .94rem;
+  line-height: 1.8;
+  margin: .35rem 0 0;
+  white-space: pre-wrap;
+}
+.partner-shared .shared-empty {color: var(--muted); margin: .7rem 0}
+.partner-shared .shared-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .12rem .8rem;
+  line-height: 1.6;
+  color: var(--muted);
+  font-size: .81rem;
+}
+.partner-shared .shared-caption strong {color: var(--gold-hi); font-size: .87rem; font-weight: 600}
+.partner-shared .shared-meaning {
+  border-inline-start: 2px solid var(--gold-lo);
+  padding-inline-start: .85rem;
+  margin-top: .65rem;
+  color: var(--muted);
+}
+.partner-shared .shared-axis ol {margin: 1rem 0 0 .37rem}
+.partner-shared .shared-axis li {
+  position: relative;
+  padding: 0 0 1.2rem 1.25rem;
+  border: 0;
+}
+.partner-shared .shared-axis li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: .62rem;
+  bottom: -.62rem;
+  border-left: 1px solid var(--gold-lo);
+}
+.partner-shared .shared-axis .shared-caption .history-pin {
+  position: absolute;
+  left: 0;
+  top: .64rem;
+  transform: translate(-50%, -50%);
+  background: var(--sheet-solid, var(--history-card));
+  border: 2px solid var(--gold);
+  box-sizing: border-box;
+  width: .64rem;
+  height: .64rem;
+}
+.partner-shared .shared-axis .shared-caption strong {color: var(--neg)}
+.partner-album .partner-shared :is(.shared-sort, .shared-child) {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold-hi);
+  font-size: .86rem;
+}
+.partner-album .partner-shared .shared-child {font: inherit; text-align: left; text-decoration: underline; text-underline-offset: .25em}
+.partner-album .partner-shared .shared-more {font-size: .86rem; min-height: 44px}
+.partner-shared details {color: var(--muted); font-size: .82rem}
+.partner-shared details summary {cursor: pointer; padding-block: .52rem; line-height: 1.65; color: var(--gold-hi)}
+.partner-shared details p {font-size: .87rem}
+.partner-shared details ol {padding-inline-start: .85rem; border-left: 1px solid var(--line-2)}
+.partner-shared details li:last-child {padding-bottom: 0}
+@container partner (max-width: 42rem) {
+  .partner-shared {display: flex; flex-direction: column; gap: .45rem; align-items: stretch}
+}
+@media (max-width: 900px) {
+  .partner-shared {display: flex; flex-direction: column; gap: .45rem; align-items: stretch}
+  .partner-shared details summary {min-height: 44px}
+}

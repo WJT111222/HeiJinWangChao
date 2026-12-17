@@ -29,7 +29,7 @@ const pair = z.strictObject({
   conflict: z.boolean(),
   visibility,
 });
-const parentage = z.strictObject({
+export const parentage = z.strictObject({
   childNpcId: IdSchema,
   parentNpcId: IdSchema,
   protagonistParentage: z.literal('confirmed'),

@@ -1,3 +1,4 @@
+import { resolvePartnerOpeningClock } from './pureLove/apply';
 import { z } from 'zod';
 import { DataError, GameTimeSchema } from './common';
 import { resolveOpeningShopClock } from './systemFlow/openingClock';
@@ -82,6 +83,7 @@ export function openingTimeBase(state: GameState, draft: OpeningDraft, commands?
   refreshBirthday(base.protagonist, base.worldClock);
   for (const npc of Object.values(base.npc)) refreshBirthday(npc, base.worldClock);
   delete base.openingTimePending;
+  resolvePartnerOpeningClock(base);
   return resolveOpeningShopClock(base, pendingOpeningClock);
 }
 // 缺少或不合法的 Story 参考不能替代正式时钟。

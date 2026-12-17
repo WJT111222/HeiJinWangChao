@@ -102,12 +102,47 @@ for(const width of [901,1440])test(`PC ${width}px：档案与设置和未修改 
 });
 
 
-test('NPC 原星标入口与私密档案七字段：合法休眠恢复、男NPC资格、刷新和零请求',async({page})=>{
- await page.setViewportSize({width:390,height:844});await seedMobileArchives(page,0,true);const before=await rosterGame(page),verify=await readonly(page);let paper=await openArchive(page,'NPC');const detail=await selectNpc(page,'许岸');
- const privateFile=detail.getByRole('region',{name:'香闺秘档',exact:true});await expect(privateFile.locator('.detail')).toHaveCount(7);for(const value of Object.values(fullPrivateProfile))if(typeof value==='string')expect(await privateFile.locator('dd').allTextContents()).toContain(value);await expect(privateFile.locator('.detail').filter({hasText:'是否处女'})).toContainText('否');
- await detail.getByRole('button',{name:'取消特殊身份：许岸',exact:true}).click();await expect(detail.getByRole('button',{name:'设为特殊人物：许岸',exact:true})).toBeEnabled();await expect(detail.getByRole('region',{name:'香闺秘档',exact:true})).toHaveCount(0);const ordinary=await rosterGame(page);expect(ordinary.state.dormantNpcProfiles!.special.profile.privateProfile).toEqual(fullPrivateProfile);expect(ordinary.state.memories).toEqual(before.state.memories);expect(ordinary.state.npc.special.memories).toEqual(before.state.npc.special.memories);
- await detail.getByRole('button',{name:'设为特殊人物：许岸',exact:true}).click();await expect(privateFile.locator('.detail')).toHaveCount(7);const restored=await rosterGame(page);expect(restored.state.npc.special).toEqual({...before.state.npc.special,importancePreference:'special'});expect(restored.state.journal).toEqual(before.state.journal);expect(restored.state.revision).toBe(before.state.revision);
- await selectNpc(page,'林澄');await expect(paper.getByRole('region',{name:'香闺秘档',exact:true})).toHaveCount(0);await page.keyboard.press('Escape');await page.reload();paper=await openArchive(page,'NPC');await selectNpc(page,'许岸');await expect(paper.getByRole('region',{name:'香闺秘档',exact:true}).locator('.detail')).toHaveCount(7);expect(await rosterGame(page)).toEqual(restored);verify();
+test('NPC 原星标入口与私密档案：旧档缺项、休眠恢复、普通人物、刷新和零请求',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await seedMobileArchives(page,0,true);
+ const before=await rosterGame(page),verify=await readonly(page);
+ const paper=await openArchive(page,'NPC');
+ const detail=await selectNpc(page,'许岸');
+ const privateFile=detail.getByRole('region',{name:'香闺秘档',exact:true});
+ const checkLegacyProfile=async()=>{
+  // #420 added assDescription for both genders. An older save has no value to backfill.
+  await expect(privateFile.locator('.detail dt')).toHaveText([
+   '身材描述','胸部描述','臀部','小穴描述','是否处女','初次经历对象','初次经历时间','初次性经历',
+  ]);
+  const profile=fullPrivateProfile;
+  expect(await privateFile.locator('.detail dd').allTextContents()).toEqual([
+   profile.bodyDescription,profile.chestDescription,'未记录',profile.pussyDescription,'否',
+   profile.firstExperienceTarget,profile.firstExperienceTime,profile.firstExperienceText,
+  ]);
+ };
+ await checkLegacyProfile();
+ await detail.getByRole('button',{name:'取消特殊身份：许岸',exact:true}).click();
+ await expect(detail.getByRole('button',{name:'设为特殊人物：许岸',exact:true})).toBeEnabled();
+ await expect(privateFile).toHaveCount(0);
+ const ordinary=await rosterGame(page);
+ expect(ordinary.state.dormantNpcProfiles!.special.profile.privateProfile).toEqual(fullPrivateProfile);
+ expect(ordinary.state.memories).toEqual(before.state.memories);
+ expect(ordinary.state.npc.special.memories).toEqual(before.state.npc.special.memories);
+ await detail.getByRole('button',{name:'设为特殊人物：许岸',exact:true}).click();
+ await checkLegacyProfile();
+ const restored=await rosterGame(page);
+ expect(restored.state.npc.special).toEqual({...before.state.npc.special,importancePreference:'special'});
+ expect(restored.state.journal).toEqual(before.state.journal);
+ expect(restored.state.revision).toBe(before.state.revision);
+ await selectNpc(page,'林澄');
+ await expect(paper.getByRole('region',{name:/^(香闺秘档|私密档案)$/})).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ await page.reload();
+ await openArchive(page,'NPC');
+ await selectNpc(page,'许岸');
+ await checkLegacyProfile();
+ expect(await rosterGame(page)).toEqual(restored);
+ verify();
 });
 
 test('手机设置真实保存 AI 与记忆：无模型 POST，关闭拦截、记忆费用保护和重载',async({page})=>{

@@ -1,4 +1,5 @@
 import { isSystemCommandType, systemFlowCommandTypes } from './systemFlow/protocol';
+import type { RelationshipMode } from './pureLove/schema';
 import type { DomainCommand } from './commands';
 
 import { momentCommandTypes } from './phoneMoments';
@@ -8,7 +9,7 @@ type CommandType = DomainCommand['type'];
 export const offscreenGroups = {
   worldCommands: [
     'CreateNpc', 'UpdateNpc', 'RecordNpcMemory', 'CreateLocation', 'CreateOrganization',
-    'UpdateOrganization', 'RecordOrgRelation', 'RecordHistory', 'SchedulePhoneMessage', 'SeedTopic', 'ApplyHaremBackground',
+    'UpdateOrganization', 'RecordOrgRelation', 'RecordHistory', 'SchedulePhoneMessage', 'SeedTopic', 'ApplyHaremBackground', 'ApplyPureLoveBackground',
     ...momentCommandTypes,
   ],
   taskCommands: ['SaveTask'],
@@ -18,7 +19,7 @@ export const offscreenGroups = {
 export const stageCommands = {
   entities: [
     'CreateNpc', 'UpdateNpc', 'RecordNpcMemory', 'PromoteNpc', 'RegisterContact', 'RecordPhoneMessage',
-    'CreateOrganization', 'CreateLocation', 'ApplyHaremChanges',
+    'CreateOrganization', 'CreateLocation', 'ApplyHaremChanges', 'ApplyPureLoveChanges',
   ],
   scene: [
     'UpdateProtagonist', 'UpdateNpcProfile', 'UpdateLocation', 'SetEquipment', 'EstablishBalance', 'SpendFunds', 'TransferFunds', 'ReceiveIncome',
@@ -36,9 +37,10 @@ export function allowedOffscreenCommand(group: keyof typeof offscreenGroups, typ
 
 export type VariablePhase = keyof typeof stageCommands;
 
-export function commandsForPhase(phase: VariablePhase, mode: 'opening' | 'regular', historical = false, systemBound = false) {
+export function commandsForPhase(phase: VariablePhase, mode: 'opening' | 'regular', historical = false, systemBound = false, relationship: RelationshipMode = 'harem') {
   const registered: readonly CommandType[] = stageCommands[phase];
   return registered.filter(type =>
+    (relationship === 'pureLove' ? type !== 'ApplyHaremChanges' && type !== 'ApplyHaremBackground' : type !== 'ApplyPureLoveChanges' && type !== 'ApplyPureLoveBackground') &&
     (systemBound || !isSystemCommandType(type)) &&
     (!['SchedulePhoneMessage','SeedTopic'].includes(type) || mode === 'regular') &&
     (type !== 'InitializeOpeningState' || mode === 'opening') &&

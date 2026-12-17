@@ -11,6 +11,7 @@ import { historyRecords } from '../../domain/memories/history';
 import { npcKnowledgeKind } from '../../domain/memories/schema';
 import type { KnowledgeNatureSchema, MemoryEntrySchema, NpcSummarySchema } from '../../domain/memories/schema';
 import type { z } from 'zod';
+import { playerPartners } from './playerPartners';
 
 export interface ObservedMemory extends Omit<z.infer<typeof MemoryEntrySchema>, 'createdAtGameTime'> {
   createdAtGameTime?: string;
@@ -26,7 +27,8 @@ export interface ObservedMemory extends Omit<z.infer<typeof MemoryEntrySchema>, 
 }
 
 // 仅用于玩家只读观察。不得复用为Story或NPC认知上下文，不改变任何visibility/来源。
-export function playerView(state: GameState, authoredCompanion?: CompanionProfile, effectiveWindowSize = state.memories.immediateWindowSize) {
+export function playerView(state: GameState, authoredCompanion?: CompanionProfile,
+  effectiveWindowSize = state.memories.immediateWindowSize, worldEnabled = true) {
   const companions = new Map(companionProfiles(state, authoredCompanion).map(profile => [profile.npcId, profile]));
   const storedShortIds = new Set(state.memories.short.map(memory => memory.id));
   const publicShort = publicShortMemories(state).filter(memory => memory.origin !== 'journal' || !storedShortIds.has(memory.id));
@@ -82,8 +84,10 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
     authoredProfile: companions.get(person.id),
     summaries: state.memories.npcSummaries[person.id] ?? [],
   }));
+  const pureLove = playerPartners(state, npc, worldEnabled);
   return {
     ...(state.harem ? {harem:playerHousehold(state.harem)} : {}),
+    ...(pureLove ? { pureLove } : {}),
     playMode: state.playMode,
     worldClock:state.worldClock,
     npc, organizations: Object.values(state.organizations), items: Object.values(state.items),
@@ -106,6 +110,7 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
   };
 }
 export type PlayerView = ReturnType<typeof playerView>;
+export type PlayerPartner = NonNullable<PlayerView['pureLove']>['previous'][number];
 // Keep integer cents exact even at MAX_SAFE_INTEGER; derived UI sums may use BigInt.
 export const money = (value: number | bigint | null) => {
   if (value === null) return '未确认';

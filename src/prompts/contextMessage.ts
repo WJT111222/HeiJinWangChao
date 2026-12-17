@@ -4,7 +4,7 @@
 const quoteBraces = (json: string) => json.replaceAll('{{', '\\u007b\\u007b');
 
 const quotedContextFields = new Set([
-  'PROTAGONIST_TALENT', 'CITY_WORLDVIEW', 'CITY_PLAN', 'PHONE_CHAT', 'PHONE_STORY', 'PHONE_INBOX', 'PHONE_MOMENTS', 'PLAYER_MOMENTS',
+  'PURE_LOVE_CONTEXT', 'PROTAGONIST_TALENT', 'CITY_WORLDVIEW', 'CITY_PLAN', 'PHONE_CHAT', 'PHONE_STORY', 'PHONE_INBOX', 'PHONE_MOMENTS', 'PLAYER_MOMENTS',
 ]);
 
 function wireJson(context: Record<string, unknown>) {

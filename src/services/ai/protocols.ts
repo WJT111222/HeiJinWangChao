@@ -262,17 +262,17 @@ export function usageFrom(
     : undefined;
 }
 export function rejectedUpstream(protocol: RequestSnapshot['channel']['protocol'], payload: unknown,
-  transport: 'json' | 'sse', secrets: readonly string[], httpStatus?: number, errorEvent = false) {
+  transport: 'json' | 'sse', secrets: readonly string[], httpStatus?: number, options?: { errorEvent?: boolean; metadataOnly?: boolean }) {
   const code = protocol === 'vertex' ? vertexErrorCode(payload) : undefined;
   const failure = new AiError(code ?? 'rejected', undefined, code === 'authorization' ? { fieldPath: 'channel.vertex.auth' } : undefined);
-  attachFailureDiagnostic(failure, classifyUpstreamPayload(payload, { transport, httpStatus, errorEvent }, secrets), secrets);
+  attachFailureDiagnostic(failure, classifyUpstreamPayload(payload, { transport, httpStatus, ...options }, secrets), secrets);
   return failure;
 }
 export function responseText(value: unknown, protocol: RequestSnapshot['channel']['protocol'], allowOutputLimit = false,
-  diagnosticSecrets: readonly string[] = []) {
+  diagnosticSecrets: readonly string[] = [], metadataOnly = false) {
   const data = record(value);
   if (data.error || (protocol === 'vertex' && vertexErrorCode(data)))
-    throw rejectedUpstream(protocol, data, 'json', diagnosticSecrets);
+    throw rejectedUpstream(protocol, data, 'json', diagnosticSecrets, undefined, { metadataOnly });
   if (isOpenAiCompatible(protocol)) {
     const choice = record(array(data.choices)[0]);
     checkFinish(choice.finish_reason, allowOutputLimit);

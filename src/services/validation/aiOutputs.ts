@@ -34,6 +34,8 @@ import { assessSummary } from '../../domain/memories/summary';
 import { validateTimeCommands, validateHistoricalWorld } from '../../domain/timePreflight';
 import type { ParsedVariableCommand } from '../../parsers/variableText';
 import { parseVariableText, parseVariableResponse } from '../../parsers/variableText';
+import type { PartnerBatch } from '../../executors/variableText/compile';
+import { partnerSuggestions } from './partnerSuggestions';
 import { compileVariableCommands, simulateVariablePlan } from '../../executors/variableText';
 import type { ExecutionError } from '../../executors/variableText';
 import { safeVariablePath } from '../../executors/variableText/diagnostics';
@@ -87,15 +89,23 @@ export async function parseEntities(text: string, state: GameState, draft: TurnD
     ...cityPlanFor(state, envelope.text), contactedNpcIds: envelope.contactedNpcIds };
 }
 
-export async function validateEntityStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, contactedNpcIds: string[], declarations?: ReadonlySet<string>) {
+export async function validateEntityStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, contactedNpcIds: string[],
+  partial?: { declarations: ReadonlySet<string> }) {
+  let partner: PartnerBatch | undefined;
   const plan = await compileVariableCommands(ast, state, { draft, expectedRevision: state.revision, phase: 'entities',
-    ...(declarations?.size ? { adjacentDeclarations: [...declarations] } : {}) });
+    ...(partial?.declarations.size ? { adjacentDeclarations: [...partial.declarations] } : {}) },
+    partial ? batch => { partner = batch; } : undefined);
   if (!plan.ok) throw textExecutionError(plan.error, 'mapping');
   // System opening clocks belong to the scene/Story path, never to this candidate.
   const origins = plan.value.origins.filter(origin => origin !== null);
   const commands = plan.value.commands.filter((_, index) => plan.value.origins[index] !== null);
-  try { checkEntityCommands(state, draft, contactedNpcIds, commands); }
-  catch (error) {
+  try {
+    const projected = checkEntityCommands(state, draft, contactedNpcIds, commands);
+    if (partner) {
+      const result = partnerSuggestions(state, projected, draft.turnId, commands, partner);
+      return VariableResultSchema.parse({ ...result, unresolved: [] });
+    }
+  } catch (error) {
     const failure = variableFailure(error, 'simulation');
     if (!(error instanceof CommandDataError)) throw failure;
     const origin = origins[error.commandIndex];
@@ -243,7 +253,7 @@ export function parseVariables(text: string, state: GameState, draft: TurnDraft,
     validateTimeCommands(timeState, draft, checked.data.commands);
     const prepared = prepareVariableProjection(timeState, draft, checked.data.commands);
     const projected = commitCommands(state, draft.turnId, state.revision, prepared.commands, state.updatedAt,
-      storySceneAuthority(timeState,draft,checked.data.commands), prepared.acknowledgedReceipts, [], { complete: prepared.completeScene });
+      storySceneAuthority(timeState,draft,checked.data.commands), prepared.acknowledgedReceipts, [], { entityCommands: prepared.entities?.commands, complete: prepared.completeScene });
     validateNarrationClock(timeState,draft,projected.worldClock);
     for (const command of checked.data.commands)
       if (command.type === 'SaveEvent') validateSceneEventUpdate(state, projected, command.event, draft.turnId,draft.story);

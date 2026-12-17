@@ -99,6 +99,7 @@ function moduleState(item: PromptModule, prompts: PromptSettings, presetOwnsWrit
   if (item.activation === 'memory-task') return { kind: 'ondemand', label: '记忆任务' };
   if (item.activation === 'protocol-compatibility') return { kind: 'ondemand', label: '兼容时' };
   if (item.activation === 'creation-action') return { kind: 'ondemand', label: '创角补全' };
+  if (item.activation === 'diary-action') return { kind: 'ondemand', label: '独立生成日记' };
   if (item.activation === 'system-template') return { kind: 'ondemand', label: '选用该系统时' };
   if (item.activation === 'system-bound') return { kind: 'ondemand', label: '已绑定存档' };
   if (item.activation === 'system-shop-action') return { kind: 'ondemand', label: '刷新商城' };
@@ -110,6 +111,7 @@ function moduleState(item: PromptModule, prompts: PromptSettings, presetOwnsWrit
 function moduleStages(item: PromptModule) {
   if (item.applicableStages.length) return item.applicableStages.map(value => value === 'theater' ? '小剧场' : stageNames[value]).join(' / ');
   if (item.activation === 'creation-action') return '创角';
+  if (item.activation === 'diary-action') return '伴侣日记';
   if (item.activation === 'phone-action') return item.templateId ? '手机应用' : '小黑书';
   if (item.activation === 'system-shop-action') return '系统商城';
   return '不注入';
@@ -124,6 +126,7 @@ function usage(item: PromptModule) {
     return `只在「提示词」页的剧情难度选中这一档时发送给${used}阶段；宽松不发送任何难度规则。`;
   return {
     'adventure-mode': '仅冒险模式的本阶段生效。',
+    'pure-love-mode': '仅纯爱模式的本阶段生效。',
     'main-worldbook': '随设置 → 世界书中的独立开关生效。',
     always: `每次${used}请求都会带上。`,
     setting: `随设置开关，发送给${used}阶段。`,
@@ -134,6 +137,7 @@ function usage(item: PromptModule) {
     'memory-task': '只在记忆维护任务里使用。',
     'protocol-compatibility': '模型协议需要兼容处理时才会带上。',
     'creation-action': '仅点击对应的创角 AI 补全按钮时使用。',
+    'diary-action': '仅在纯爱模式独立生成伴侣日记时加载，常规回合不发送。',
     'phone-action': item.templateId ? '仅绑定灵偶的存档，在对应的手机操作中加载。' : '仅点击小黑书刷新时使用。',
     'system-template': '仅在绑定对应系统模板的存档，按模块所属阶段加载。',
     'system-bound': '仅在已绑定系统的存档，按回合模式和当前阶段加载。',
@@ -747,8 +751,8 @@ export function PromptInspector({
                 </dd>
                 <dt>阶段 / 模式</dt>
                 <dd>
-                  {module.applicableStages.join('、') || (module.activation === 'creation-action' ? '创角' : module.activation === 'phone-action' ? (module.templateId ? '手机应用' : '小黑书') : module.activation === 'system-shop-action' ? '系统商城' : '非注入')} /{' '}
-                  {module.modes.join('、') || '非注入'}
+                  {module.applicableStages.join('、') || (module.activation === 'never' ? '非注入' : moduleStages(module))} /{' '}
+                  {module.modes.join('、') || (module.activation === 'diary-action' ? '纯爱模式' : '非注入')}
                 </dd>
                 <dt>激活条件</dt>
                 <dd>{moduleActivation(module, selectionInput).reason}</dd>

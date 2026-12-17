@@ -1,3 +1,5 @@
+import { DiaryRepository } from './diaryRepository';
+import { makeDiaryTask, withoutDiaryData } from '../../domain/pureLove/diaryTask';
 import { draftForStorage, inspectDraft, matchInspection, stateForStorage, type WorkflowInspection } from '../../domain/updateInspection';
 import { clearDraftInspection, deleteWorkflowInspection, inspectionTransaction, persistDraft, rawWorkflowInspection, readWorkflowInspection,
   recordTurnInspection, restoreTurnInspection, retainedTurnInspections, safeWorkflowInspection, workflowInspectionStore, writeWorkflowInspection } from './updateInspection';
@@ -7,7 +9,7 @@ import { convertAttention, redeemSystemProduct, restockSystemShop } from '../../
 import { checkShopView, type SystemShopBasis, type SystemShopAction } from '../../domain/systemFlow/shop';
 import { applySystemDelivery } from '../../domain/commands';
 import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
-import { assertSaveBindings } from '../../domain/playMode';
+import { assertSameRelationshipMode, assertSaveBindings } from '../../domain/playMode';
 import { BookCache, bookStore } from './bookCache';
 import { oracleStore, createOracleStore, readSheet, writeSheet, rememberPaper, consumeOracleNote } from './oracleNotes';
 import { MomentEdit, editMomentActions, mergeMomentActions, partitionMomentActions } from '../../domain/momentActions';
@@ -21,6 +23,10 @@ import { clearManualHistory, historyStores } from './history/model';
 import { setNpcImportance } from '../../domain/npc/profiles';
 import { HaremGenderPreferenceSchema } from '../../domain/harem/schema';
 import { reconcilePendingHaremJoins } from '../../domain/harem/apply';
+import { changeManualPartner } from '../../domain/pureLove/apply';
+import { reconcilePendingPureLove } from '../../domain/pureLove/pending';
+import { RelationshipModeSchema, type PartnerRef } from '../../domain/pureLove/schema';
+import { assertPartnerSources, assertRelationshipCommands } from '../../domain/pureLove/validation';
 import { advanceSaveEpoch, timelineStores, newSaveControl, readControl, writeControl, controlInstance, clearUndoRecords, recordUndo, inspectUndo, restoreSnapshot, assertMemoryLineage, readTurnComparison, SnapshotSchema } from './turnUndo';
 import type { MemoryLineage, UndoStatus, TurnComparison } from './turnUndo';
 import { request, transaction } from './idb';
@@ -28,8 +34,9 @@ import { CountSchema, DataError, IdSchema, requireData } from '../../domain/comm
 import { commitCommands, fingerprint } from '../../domain/commands';
 import { z } from 'zod';
 import type { DomainCommand } from '../../domain/commands';
-import { preparePlayerVariableSave } from '../../domain/playerVariables';
-import { GameStateSchema } from '../../domain/state';
+import type { KnownChild } from '../../domain/pureLove/playerEdits';
+import { preparePlayerVariableSave, variableRecord } from '../../domain/playerVariables';
+import { currentSaveVersion, GameStateSchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { normalizeOpeningCity } from '../../domain/openingCity';
 import { TurnDraftSchema, validateDraftUpdate, createTurnDraft, rerollStory } from '../../domain/drafts';
@@ -75,8 +82,10 @@ import type { LocalSnapshot } from './snapshotComparison';
 // V14 adds optional workflow diagnostics.
 // V15 closes older writers before any V16 saves can enter the same database.
 // V16 keeps V15 clients from deleting or overwriting saves with custom talents as unreadable.
-// This boundary needs no new store or record rewrite.
-export const saveDatabaseVersion = 16;
+// V17 closes V16 clients before they can treat a pure-love save as unreadable and offer to overwrite it.
+// This boundary needs no new store or record rewrite. The save document remains at schemaVersion 16.
+// V18 closes earlier strict readers before a diary job or preference is persisted.
+export const saveDatabaseVersion = 18;
 const workflowTimelineStores = [...timelineStores, workflowInspectionStore];
 
 declare const confirmationBrand: unique symbol;
@@ -124,6 +133,7 @@ export interface TurnCommitResult {
   state: GameState;
   draft: TurnDraft;
   replayed: boolean;
+  diarySkipped?: true;
 }
 export interface TurnUndoResult extends TurnCommitResult { input: string }
 export interface TurnUndoRequest { saveId: string; expectedRevision: number; expectedDraft?: TurnDraft; operationId: string; chatChoice?: 'keep'|'discard' }
@@ -209,6 +219,12 @@ export interface VariableSnapshot {
   epoch?: string;
 }
 
+// Diary appends and automatic-writing preferences are independent of the editor's
+// business state. Keep the whole draft, instance and timeline in the comparison.
+function variableBasis(snapshot: VariableSnapshot) {
+  return fingerprint({ ...snapshot, state: withoutDiaryData(snapshot.state) });
+}
+
 async function variableSnapshot(tx: IDBTransaction, saveId: string): Promise<VariableSnapshot> {
   const state = readState(await request(tx.objectStore('saves').get(saveId)), saveId);
   const raw: unknown = await request(tx.objectStore('drafts').get(saveId));
@@ -247,11 +263,13 @@ export class SaveRepository {
   readonly books: BookCache;
   readonly images: ImageLibrary;
   readonly theaters: TheaterRepository;
+  readonly diaries: DiaryRepository;
   private constructor(private readonly database: IDBDatabase, readonly upgradedFrom?: number) {
     this.books = new BookCache(database);
     this.images = new ImageLibrary(database);
     this.history = new HistoryRepository(database);
     this.theaters = new TheaterRepository(database, readState);
+    this.diaries = new DiaryRepository(database, readState);
   }
 
   static open(name = 'heijinwangchao', factory: IDBFactory = globalThis.indexedDB, onSuperseded?: () => void,
@@ -402,22 +420,44 @@ export class SaveRepository {
   /** expectedInstance：载入时拿到的实例身份（原存档省略或 null）；存档被导入替换后，旧页面的管理操作一律拒绝。 */
   loadVariableSnapshot(saveId: string): Promise<VariableSnapshot> {
     IdSchema.parse(saveId);
-    return transaction(this.database, ['saves','drafts','saveControls'], 'readonly', tx => variableSnapshot(tx, saveId));
+    return transaction(this.database, ['saves','drafts','saveControls'], 'readwrite', async tx => {
+      const snapshot = await variableSnapshot(tx, saveId);
+      // Before the first turn, toggling automatic writing can initialize the
+      // control record. Capture that initial epoch now, never waive its check.
+      if (snapshot.state.pureLove && !snapshot.epoch) {
+        const control = newSaveControl(saveId);
+        await writeControl(tx, control);
+        snapshot.epoch = control.epoch;
+      }
+      return snapshot;
+    });
   }
 
-  async savePlayerVariables(expected: VariableSnapshot, edited: unknown): Promise<VariableSnapshot> {
+  async savePlayerVariables(expected: VariableSnapshot, edited: unknown, known?: KnownChild): Promise<VariableSnapshot> {
     const saveId = IdSchema.parse(expected.state.saveId);
     // Capture caller-owned editor data before the first asynchronous boundary.
-    const basedOn = fingerprint(expected);
+    const basedOn = variableBasis(expected);
     const candidate = structuredClone(edited);
+    const disclosure = known && { ...known };
+    const original = expected.state.pureLove;
+    const love = variableRecord(candidate) && variableRecord(candidate.pureLove) ? candidate.pureLove : undefined;
+    if (original && love && (love.autoDiary !== original.autoDiary || !sameValue(love.diaries, original.diaries)))
+      throw new Error('日记原文及自动写作开关在变量管理中只读。');
     const npcIds = Object.keys(expected.state.npc), locationIds = Object.keys(expected.state.locations);
     const session = reserveStageSession(saveId);
     try {
       const result = await withBrowserLock(saveId, () => inspectionTransaction(this.database, ['saves','drafts','saveControls', workflowInspectionStore], 'readwrite', async tx => {
         session.check();
         const current = await variableSnapshot(tx, saveId);
-        requireData(fingerprint(current) === basedOn, 'REVISION_CONFLICT', '存档、时间线或草稿已变化。请先保留修改，再重新读取。');
-        const { state: next, draft, changed } = preparePlayerVariableSave(current.state, candidate, current.draft);
+        requireData(variableBasis(current) === basedOn, 'REVISION_CONFLICT', '存档、时间线或草稿已变化。请先保留修改，再重新读取。');
+        // Validate the player's changes against the latest committed diary, not
+        // the copy held by the editor when it opened.
+        if (love && current.state.pureLove) {
+          love.diaries = current.state.pureLove.diaries;
+          if (current.state.pureLove.autoDiary === undefined) delete love.autoDiary;
+          else love.autoDiary = current.state.pureLove.autoDiary;
+        }
+        const { state: next, draft, changed, keepStoryOrigin } = preparePlayerVariableSave(current.state, candidate, current.draft, disclosure);
         if (!changed) return current;
         if (fingerprint(current.state.phone.moments) !== fingerprint(next.phone.moments))
           next.phone.momentEditVersion = crypto.randomUUID();
@@ -425,7 +465,7 @@ export class SaveRepository {
         next.updatedAt = new Date().toISOString();
         const state = GameStateSchema.parse(next);
         const control = await readControl(tx,saveId) ?? newSaveControl(saveId);
-        delete control.storyOrigin;
+        if (!keepStoryOrigin) delete control.storyOrigin;
         advanceSaveEpoch(control);
         delete control.lastUndo;
         delete control.lastNpcManagement;
@@ -547,7 +587,44 @@ export class SaveRepository {
     })); } finally {session.release();}
   }
 
-  /** 只改本存档的后宫加入性别偏好。不重置草稿正文或候选，只推进草稿版本以免并发覆盖。 */
+  /** 只在开局已结算、下一回合尚未开始时变更档案对象。沿用人物管理版本，使旧页面的选择失效。 */
+  async setManualPartner(expected: Pick<VariableSnapshot, 'state' | 'draft' | 'instance'>, target: PartnerRef | null) {
+    const { saveId, revision, npcManagementRevision, createdAt } = expected.state;
+    IdSchema.parse(saveId);
+    const selection = z.strictObject({ npcId: IdSchema, identityKey: z.string().min(1) }).nullable().parse(target);
+    const instance = expected.instance, draftBasis = fingerprint(expected.draft);
+    const session = reserveStageSession(saveId);
+    try {
+      return await withBrowserLock(saveId, () => inspectionTransaction(this.database,
+        ['saves', 'drafts', 'saveControls', workflowInspectionStore], 'readwrite', async tx => {
+          session.check();
+          const live = await variableSnapshot(tx, saveId);
+          const { state, draft } = live;
+          requireData(live.instance === instance && state.createdAt === createdAt, 'REVISION_CONFLICT', replacedMessage);
+          requireData(state.revision === revision && (state.npcManagementRevision ?? 0) === (npcManagementRevision ?? 0),
+            'REVISION_CONFLICT', '存档已变化，请重新选择伴侣。');
+          requireData(fingerprint(draft) === draftBasis, 'DRAFT_CONFLICT', '草稿已变化，请重新读取。');
+          requireData(state.turnNumber > 0 && (!draft || (awaitingPlayerAction(state, draft) && !draft.storyPartial)),
+            'STORY_BUSY', '请在回合结算后、下一次行动开始前更换伴侣档案。');
+          const previous = state.pureLove?.activeSegmentId;
+          changeManualPartner(state, selection);
+          if (previous === state.pureLove?.activeSegmentId) return { state, draft, instance };
+          state.npcManagementRevision = (state.npcManagementRevision ?? 0) + 1;
+          state.updatedAt = new Date().toISOString();
+          const next = GameStateSchema.parse(state);
+          const control = await readControl(tx, saveId) ?? newSaveControl(saveId);
+          advanceSaveEpoch(control);
+          delete control.lastUndo;
+          delete control.lastNpcManagement;
+          await request(tx.objectStore('saves').put(next));
+          const nextDraft = draft && await persistDraft(tx, TurnDraftSchema.parse({ ...draft, draftRevision: draft.draftRevision + 1 }));
+          await writeControl(tx, control);
+          return { state: next, draft: nextDraft, instance: control.instanceId };
+        }), { required: true });
+    } finally { session.release(); }
+  }
+
+  /** 修改本存档的私密偏好，保留正文和不受影响的候选，推进草稿版本以免并发覆盖。 */
   async setHaremGenderPreference(input: { saveId: string; expectedRevision: number; expectedDraftRevision?: number; expectedTurnId?: string; preference: 'female' | 'male' | 'any'; expectedInstance?: string | null }) {
     const checked = z.strictObject({
       saveId: IdSchema, expectedRevision: CountSchema, expectedDraftRevision: CountSchema.optional(),
@@ -564,9 +641,10 @@ export class SaveRepository {
         const stored = await readControl(tx, state.saveId);
         requireData(controlInstance(stored) === (checked.expectedInstance ?? null), 'REVISION_CONFLICT', replacedMessage);
         requireData(state.revision === checked.expectedRevision, 'REVISION_CONFLICT', '存档版本已改变');
-        requireData(draft?.draftRevision === checked.expectedDraftRevision && draft?.turnId === checked.expectedTurnId, 'DRAFT_CONFLICT', '草稿已改变，请重新读取后再修改后宫偏好');
+        requireData(draft?.draftRevision === checked.expectedDraftRevision && draft?.turnId === checked.expectedTurnId, 'DRAFT_CONFLICT', '草稿已改变，请重新读取后再修改私密偏好');
         const next = GameStateSchema.parse({ ...state, haremGenderPreference: checked.preference, updatedAt: new Date().toISOString() });
-        const reconciled = draft ? reconcilePendingHaremJoins(next, draft) : undefined;
+        const reconcile = next.relationshipMode === 'pureLove' ? reconcilePendingPureLove : reconcilePendingHaremJoins;
+        const reconciled = draft && reconcile(next, draft);
         const nextDraft = reconciled ? TurnDraftSchema.parse({ ...reconciled, draftRevision: draft!.draftRevision + 1 }) : undefined;
         const control = stored ?? newSaveControl(state.saveId);
         advanceSaveEpoch(control);
@@ -589,7 +667,7 @@ export class SaveRepository {
   async recentStoryActions(expected: GameState, windowSize: number): Promise<Record<string, string>> {
     return transaction(this.database, ['saves', 'saveControls', 'turnUndo'], 'readonly', async tx => {
       const state = readState(await request(tx.objectStore('saves').get(expected.saveId)), expected.saveId);
-      requireData(fingerprint(state) === fingerprint(expected), 'DRAFT_CONFLICT', '读取行动历史时存档已变化。');
+      requireData(fingerprint(withoutDiaryData(state)) === fingerprint(withoutDiaryData(expected)), 'DRAFT_CONFLICT', '读取行动历史时存档已变化。');
       const control = await readControl(tx, state.saveId);
       const records = control?.records ?? [];
       const start = state.journal.length - records.length;
@@ -611,7 +689,7 @@ export class SaveRepository {
     IdSchema.parse(expected.saveId);
     return transaction(this.database,['saves','drafts','saveControls','turnUndo'],'readonly',async tx=>{
       const current=readState(await request(tx.objectStore('saves').get(expected.saveId)),expected.saveId);
-      if(fingerprint(current)!==fingerprint(expected))return {available:false,reason:'stale'};
+      if(fingerprint(withoutDiaryData(current))!==fingerprint(withoutDiaryData(expected)))return {available:false,reason:'stale'};
       try{return await readTurnComparison(tx,current);}catch(error){
         if(error instanceof z.ZodError||error instanceof SyntaxError||error instanceof DataError)return {available:false,reason:'corrupt'};
         throw error;
@@ -718,6 +796,7 @@ export class SaveRepository {
 
   async create(state: GameState): Promise<GameState> {
     const parsed = normalizeOpeningCity(GameStateSchema.parse(state));
+    assertPartnerSources(parsed);
     requireData(parsed.revision === 0 && parsed.turnNumber === 0 && parsed.journal.length === 0
       && parsed.appliedCommands.length === 0, 'INITIAL_VERSION', '新存档必须从未提交状态创建');
     return transaction(this.database, ['saves'], 'readwrite', async (tx) => {
@@ -842,6 +921,7 @@ export class SaveRepository {
    */
   async compareBackup(entry: BackupSource): Promise<BackupComparison> {
     const backup = normalizeOpeningCity(GameStateSchema.parse(entry.state));
+    assertPartnerSources(backup);
     const backupDraft = compatibleDraft(backup, entry.draft).draft;
     const inspection = matchInspection(backup, backupDraft, entry.inspection ? safeWorkflowInspection(entry.inspection) : { turns: [] });
     const theaters = entry.theaters === undefined ? undefined : parseTheaters(entry.theaters, backup.saveId);
@@ -873,7 +953,20 @@ export class SaveRepository {
         turnUndo: snapshot.turnUndo.length, saveControls: snapshot.saveControls.length } };
     let local: GameState;
     // 解析用副本：迁移与校验绝不能改动作为确认依据的原始快照。
-    try { local = readState(structuredClone(snapshot.saves[0].value), backup.saveId); } catch { return { kind: 'overwrite-unreadable', confirmation }; }
+    try { local = readState(structuredClone(snapshot.saves[0].value), backup.saveId); }
+    catch {
+      // 损坏记录仍可能明确保存着模式或旧后宫数据。无法辨认时保留原有显式覆盖恢复路径。
+      const stored = z.object({ saveId: z.literal(backup.saveId), relationshipMode: RelationshipModeSchema.optional(),
+        schemaVersion: z.number().int().optional(), harem: z.unknown().optional(), pureLove: z.unknown().optional(),
+      }).safeParse(snapshot.saves[0].value);
+      if (stored.success) {
+        const { relationshipMode, schemaVersion, harem, pureLove } = stored.data;
+        // A damaged legacy save may have neither an explicit mode nor a household yet.
+        if (relationshipMode || harem || pureLove || (schemaVersion && schemaVersion <= currentSaveVersion))
+          assertSameRelationshipMode({ relationshipMode: relationshipMode ?? (pureLove ? 'pureLove' : 'harem') }, backup);
+      }
+      return { kind: 'overwrite-unreadable', confirmation };
+    }
     assertSaveBindings(local, backup);
     const rawDraft = snapshot.drafts[0]?.value === undefined ? undefined : structuredClone(snapshot.drafts[0].value);
     const localDraft = rawDraft === undefined ? undefined : TurnDraftSchema.safeParse(rawDraft);
@@ -908,6 +1001,7 @@ export class SaveRepository {
   async importBackupWithVersion(entry: BackupSource, confirmation: BackupImportConfirmation,
     options: { overwrite?: boolean } = {}): Promise<{ state: GameState; theaterVersion?: string; imageVersion?: string }> {
     const state = normalizeOpeningCity(GameStateSchema.parse(entry.state));
+    assertPartnerSources(state);
     const { draft } = compatibleDraft(state, entry.draft);
     const inspection = matchInspection(state, draft, entry.inspection ? safeWorkflowInspection(entry.inspection) : { turns: [] });
     const theaters = entry.theaters === undefined ? undefined : parseTheaters(entry.theaters, state.saveId);
@@ -1006,7 +1100,7 @@ export class SaveRepository {
   }
 
   // 完整回合唯一入口；摘要计算在事务外，事务中只等待同一 IDB 的请求。
-  async commitTurn(input: TurnSubmission, expectedInstance?: string | null): Promise<TurnCommitResult> {
+  async commitTurn(input: TurnSubmission, expectedInstance?: string | null, diaryReferenceTurns?: number): Promise<TurnCommitResult> {
     const submitted = TurnSubmissionSchema.parse(input);
     const parsed = { ...submitted, draft: draftForStorage(submitted.draft) };
     const session = reserveStageSession(parsed.draft.saveId);
@@ -1029,7 +1123,7 @@ export class SaveRepository {
         if (origin && origin.sourceHash === sourceHash)
           await restoreWorldview(parsed.draft.saveId,origin.owner,origin.generation,origin.worldviewHash);
         const nextTurnId = `turn-${crypto.randomUUID()}`;
-        const commit = (quotaFallback: boolean) => inspectionTransaction(
+        const commit = (quotaFallback: boolean, omitDiary = false) => inspectionTransaction(
           this.database,
           workflowTimelineStores,
           'readwrite',
@@ -1114,13 +1208,19 @@ export class SaveRepository {
               revision: next.revision,
               nextTurnId,
             });
-            await recordUndo(tx, state, current, quotaFallback);
+            // The task and receipt commit together. No model calls or credentials inside this transaction.
+            const suggestion = current.useWorldStage && current.world?.result.diaryRequest;
+            if (!omitDiary && suggestion && !historicalPerspective(state, current)) {
+              const job = makeDiaryTask(next, controlInstance(control), control.diaryJobs ?? [], suggestion, true, diaryReferenceTurns);
+              if (job) (control.diaryJobs ??= []).push(job);
+            }
+            await recordUndo(tx, state, current, quotaFallback, control);
             await recordTurnInspection(tx, next, inspection);
             next = stateForStorage(next);
             await request(saves.put(next));
             await request(drafts.put(draft));
             await request(receipts.add(receipt));
-            return { state: next, draft, replayed: false };
+            return { state: next, draft, replayed: false, ...(omitDiary ? { diarySkipped: true as const } : {}) };
           },
         );
         let result: TurnCommitResult;
@@ -1128,7 +1228,12 @@ export class SaveRepository {
           if (!(error instanceof DOMException) || error.name !== 'QuotaExceededError') throw error;
           // The entire first transaction aborted. Revalidate everything, keep the formal
           // save first, and explicitly record that this turn has no undo point. No AI retry.
-          result = await commit(true);
+          try { result = await commit(true); } catch (retryError) {
+            // Keep the task if dropping the undo snapshot was enough. Gameplay still wins if both cannot fit.
+            if (!(retryError instanceof DOMException) || retryError.name !== 'QuotaExceededError' ||
+                !parsed.draft.world?.result.diaryRequest) throw retryError;
+            result = await commit(true, true);
+          }
         }
         if (!result.replayed) await this.retireWorldviews(parsed.draft.saveId);
         return result;
@@ -1331,6 +1436,7 @@ export class SaveRepository {
         requireData(!base || fingerprint(old) === fingerprint(base), 'DRAFT_CONFLICT', '草稿已被其他操作更新');
         validateDraftUpdate(old, draftForStorage(next));
       }
+      assertRelationshipCommands(current, next);
       if (lease) {
         if (hash) await publishStoryOrigin(tx, next.saveId, lease, hash,
           next.story && next.stageStatus.story === 'ready' && next.storyRevision !== base?.storyRevision ? deliveredNoteId : undefined);

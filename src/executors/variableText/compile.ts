@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { entityDeclarationOrder } from './declarationOrder';
 import { projectStoredEntities } from '../../domain/entityCandidate';
 import { HaremChangesSchema } from '../../domain/harem/schema';
+import { PureLoveChangesSchema } from '../../domain/pureLove/schema';
 import { compileSourceOperation, normalizeSourcePath, sourceValues, trackSourceValues } from './sourceSemantics';
 import { SceneEventCreationSchema, SceneEventStateSchema } from '../../domain/events/schema';
 import { OpeningInitialStateSchema } from '../../domain/openingInitialization';
@@ -14,9 +15,9 @@ import { GameStateSchema, LocationSchema, SaveShape } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { openingTimeBase, openingTimeSelection, storyOpeningStartId, validStoryOpeningWindow, variablesChooseOpening } from '../../domain/openingTime';
 import { variableCommandsForTurn } from '../../domain/turnProjection';
-import type { ParsedVariableCommand } from '../../parsers/variableText';
+import type { JsonValue, ParsedVariableCommand } from '../../parsers/variableText';
 import { compileTransaction } from './transactions';
-import { compileEntity, memoryInputSchema, orgKnowledgeInputSchema, textInputSchema as textValue } from './entities';
+import { compileEntity, linkPureLoveChanges, memoryInputSchema, orgKnowledgeInputSchema, textInputSchema as textValue } from './entities';
 import { compileSystemOperation } from './systemFlow';
 import { validateAst } from './ast';
 import { digest, ExecutionContextSchema, failed } from './model';
@@ -76,14 +77,21 @@ function priorCommand(state: GameState, turnId: string, commandId: string) {
   catch { return undefined; }
 }
 
+// The live Entities parser can inspect the linked batch before admitting individual
+// suggestions. Other callers (including strict replay) always compile the whole row.
+export type PartnerBatch = {
+  index: number; commandId: string; evidence: string; expectedRevision: number; changes: JsonValue[];
+};
+type CollectPartner = (batch: PartnerBatch) => void;
+
 export async function compileVariableCommands(input: readonly ParsedVariableCommand[], state: GameState,
-  context: VariableExecutionContext): Promise<ExecutionResult<VariableExecutionPlan>> {
-  try { return await compileChecked(input, state, context); }
+  context: VariableExecutionContext, collectPartner?: CollectPartner): Promise<ExecutionResult<VariableExecutionPlan>> {
+  try { return await compileChecked(input, state, context, collectPartner); }
   catch { return failed('transaction_failed'); }
 }
 
 async function compileChecked(input: readonly ParsedVariableCommand[], state: GameState,
-  inputContext: VariableExecutionContext): Promise<ExecutionResult<VariableExecutionPlan>> {
+  inputContext: VariableExecutionContext, collectPartner?: CollectPartner): Promise<ExecutionResult<VariableExecutionPlan>> {
   const checkedAst = validateAst(input);
   if (!checkedAst.ok) return checkedAst;
   const stateCheck = GameStateSchema.safeParse(state), contextCheck = ExecutionContextSchema.safeParse(inputContext);
@@ -144,6 +152,8 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
   }
   const commands: DomainCommand[] = [...systemCommands];
   const origins: Array<CommandOrigin | null> = systemCommands.map(() => null);
+  let partnerBatch: { index: number; command: ParsedVariableCommand; origin: CommandOrigin;
+    common: { commandId: string; evidence: string }; prior?: DomainCommand } | undefined;
   const quantities = new Map(Object.values(base.items).map((item) => [item.id, item.quantity]));
   const values = sourceValues(base);
   const createdIds = new Set<string>();
@@ -189,6 +199,13 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
       const value = SaveShape[root.name].safeParse(command.value);
       if (!value.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, value.error));
       mapped = { ...common, type: 'SetSceneDescription', field: root.name, value: value.data };
+    } else if (command.path.nodes.length === 2 && root.name === 'pureLove' && node?.kind === 'field' && node.name === 'changes') {
+      if (context.phase !== 'entities' || current.relationshipMode !== 'pureLove') return failed('permission_denied', origin);
+      if (command.operation !== 'set') return failed('unsupported_operation', origin);
+      if (partnerBatch) return failed('duplicate_or_conflicting_command', origin);
+      // 同一批次的 NPC 写入可以在本行之后。待编译完再关联，仍保留原位置及诊断行号。
+      partnerBatch = { index: commands.length, command, origin, common, prior };
+      continue;
     } else if (command.path.nodes.length === 2 && root.name === 'harem' && node?.kind === 'field' && node.name === 'changes') {
       if (command.operation !== 'set') return failed('unsupported_operation', origin);
       // 旧未完成回合中的妊娠指令仅作兼容：剥离 pregnancy op，保留其他合法候选
@@ -319,6 +336,20 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
       if (quantity === 0) quantities.delete(c.itemId); else quantities.set(c.itemId,quantity);
     }
     commands.push(c); origins.push(origin);
+  }
+  if (partnerBatch) {
+    const { index, command, origin, common, prior } = partnerBatch;
+    const linked = linkPureLoveChanges(command.value, commands);
+    if (collectPartner && !prior && Array.isArray(linked) && linked.length) {
+      collectPartner({ ...common, index: index - systemCommands.length, expectedRevision: context.expectedRevision, changes: linked });
+    } else {
+      const changes = PureLoveChangesSchema.safeParse(linked);
+      if (!changes.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error));
+      const batch: DomainCommand = { ...common, type: 'ApplyPureLoveChanges', expectedRevision: context.expectedRevision, changes: changes.data };
+      if (prior && fingerprint(prior) !== fingerprint(batch)) return failed('duplicate_or_conflicting_command', origin);
+      commands.splice(index, 0, batch);
+      origins.splice(index, 0, origin);
+    }
   }
   // 时间先应用，之后的互动/记忆统一使用本批最终时钟；其他指令保持文本顺序。
   // 不逐条提交或增加中间revision，倒退仍由原领域命令在整批模拟中拒绝。

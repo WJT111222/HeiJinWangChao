@@ -1,4 +1,5 @@
 import { StoryPhoneInput } from '../../domain/phone';
+import { PureLoveChangesSchema, type RelationshipMode } from '../../domain/pureLove/schema';
 import { commandsForPhase } from '../../domain/stageCommands';
 import { describeTimeFormats } from '../../services/validation/catalogCompaction';
 import { HaremChangesSchema } from '../../domain/harem/schema';
@@ -51,10 +52,14 @@ function economyValueSchema(value: z.ZodType) {
   return { type: value === incomeScheduleValue ? ['object', 'null'] : 'object', description: economyValueDescriptions.get(value) };
 }
 interface Entry { operation:VariableOperation; path:string; commandType:DomainCommand['type']; value:z.ZodType }
+// 领域命令需要内部引用。文本输出只描述关系事实，关联由本批次的 NPC 写入生成。
+const partnerInput = z.array(z.union(PureLoveChangesSchema.element.options.map((option: z.ZodObject) =>
+  'relationshipCommandId' in option.shape ? option.omit({ relationshipCommandId: true }) : option))).min(1);
 const slotFields = ['topItemId','bottomItemId','shoesItemId','primaryWeaponItemId','secondaryWeaponItemId','currentVehicleAssetId'];
 const entries:Entry[] = [
   {operation:'push',path:'npc[id].phoneMessages',commandType:'RecordPhoneMessage',value:StoryPhoneInput},
   {operation:'set',path:'harem.changes',commandType:'ApplyHaremChanges',value:HaremChangesSchema},
+  {operation:'set',path:'pureLove.changes',commandType:'ApplyPureLoveChanges',value:partnerInput},
   {operation:'set',path:'opening.initialState',commandType:'InitializeOpeningState',value:OpeningInitialStateSchema},
   {operation:'set',path:'protagonist',commandType:'UpdateProtagonist',value:variableCommandSchemas[0].shape.changes},
   {operation:'push',path:'protagonist.skills',commandType:'UpdateProtagonist',value:TextSchema},
@@ -130,19 +135,23 @@ const entries:Entry[] = [
 const haremValueSchema = describeTimeFormats(z.toJSONSchema(HaremChangesSchema, {
   target: 'draft-7', unrepresentable: 'any', reused: 'ref',
 }));
+const partnerValueSchema = describeTimeFormats(z.toJSONSchema(partnerInput, {
+  target: 'draft-7', unrepresentable: 'any', reused: 'ref',
+}));
 /** 正式及离线文本组装共用的值结构目录；不执行、审批或写入状态。 */
-export function textVariableCatalog(mode: 'opening' | 'regular' = 'regular', phase?: 'entities' | 'scene') {
+export function textVariableCatalog(mode: 'opening' | 'regular' = 'regular', phase?: 'entities' | 'scene', relationship: RelationshipMode = 'harem') {
   const sceneEntries = mode === 'regular' ? SceneDescriptionField.options.map((path): Entry => ({
     operation: 'set', path, commandType: 'SetSceneDescription', value: SaveShape[path],
   })) : [];
-  const allowed = new Set(phase ? commandsForPhase(phase, mode) :
-    [...commandsForPhase('entities', mode), ...commandsForPhase('scene', mode)]);
+  const forPhase = (phase: 'entities' | 'scene') => commandsForPhase(phase, mode, false, false, relationship);
+  const allowed = new Set(phase ? forPhase(phase) : [...forPhase('entities'), ...forPhase('scene')]);
   const activeEntries = [...entries, ...sceneEntries].filter(entry => allowed.has(entry.commandType));
   return { protocol:'VARIABLE_TEXT_V1', valueSchemaDialect:'http://json-schema.org/draft-07/schema#', currencyUnit:'CNY_FEN_INTEGER', limits:variableTextLimits,
     ...(phase !== 'entities' ? { organizationUpdateFields: organizationChangeFields,
     itemDetailsGuide: { categoryGroups: itemCategoryGroup, suggestedStringFields: itemDetailFields } } : {}),
     entries: activeEntries.map(({value, ...entry}) => {
       const schema = value === HaremChangesSchema ? haremValueSchema
+        : value === partnerInput ? partnerValueSchema
         : acquiredAssetSchemas.has(value) ? acquiredAssetSchema(acquiredAssetSchemas.get(value)!)
         : economyValueDescriptions.has(value) ? economyValueSchema(value)
         : describeTimeFormats(z.toJSONSchema(value, {target:'draft-7', unrepresentable:'any'}));

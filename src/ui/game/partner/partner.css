@@ -1,0 +1,205 @@
+/* The surrounding archive owns both the palette and the scroll area on phones. */
+.partner-album {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.archive .partner-album {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.partner-album .partner-pages {
+  display: flex;
+  flex: none;
+  gap: clamp(1rem, 3vw, 2.75rem);
+  border-bottom: 1px solid var(--line-2);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--sheet-solid, var(--sheet));
+}
+.app-shell .partner-album .partner-pages button {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  margin: 0 0 -1px;
+  padding: .9rem .25rem;
+  color: var(--muted);
+  font: 500 .95rem/1.45 var(--font-title);
+  letter-spacing: .09em;
+}
+.app-shell .partner-album .partner-pages button:is(:hover, [aria-pressed=true]) {
+  border-color: var(--gold);
+  color: var(--gold-hi);
+}
+.app-shell .partner-album .partner-pages button[aria-pressed=true] {font-weight: 700}
+.partner-content {min-width: 0; padding: 1rem 0 1.4rem}
+.archive .partner-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.partner-album :is(.partner-life, .partner-history) p {margin: 0; line-height: 1.95; white-space: pre-wrap}
+.partner-life, .partner-history {font-size: .94rem}
+.partner-intro, .partner-episode {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(7rem, .46fr);
+  gap: clamp(1rem, 2vw, 2rem);
+  align-items: center;
+  padding: .7rem 0 1.45rem;
+  border-bottom: 1px solid var(--line-2);
+}
+.app-shell .partner-album button.partner-name {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--muted);
+  text-align: left;
+  line-height: 1.7;
+  min-width: 0;
+  justify-self: start;
+}
+.partner-name > span:last-child {min-width: 0}
+.partner-name strong {
+  display: block;
+  font: 600 1.6rem/1.55 var(--font-title);
+  color: var(--head);
+  letter-spacing: .1em;
+}
+.partner-name:hover strong, .partner-more {color: var(--gold-hi)}
+.partner-more {margin-inline-start: .45rem; font-size: 1.2rem; font-weight: 400}
+.partner-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 4.75rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--gold-lo);
+  box-shadow: inset 0 0 0 4px var(--sheet), inset 0 0 0 5px var(--line-2);
+  color: var(--gold-hi);
+  background: var(--selected);
+  border-radius: 6px;
+  font: 500 2rem/1 var(--font-title);
+}
+.partner-avatar img {width: 100%; height: 100%; object-fit: cover}
+.partner-bond {border-left: 1px solid var(--line-2); padding-inline-start: 1.5rem}
+.partner-bond strong, .partner-period > strong {font: 600 1rem/1.7 var(--font-title); color: var(--gold-hi)}
+.partner-album .partner-bond p {font-size: .89rem; line-height: 1.75}
+.partner-affinity {font-size: .84rem; color: var(--muted)}
+.partner-affinity > div:first-child {display: flex; justify-content: space-between; gap: .25rem; margin-bottom: .55rem}
+.partner-affinity strong {color: var(--head)}
+.partner-columns {
+  display: grid;
+  grid-template-columns: minmax(0, .87fr) minmax(0, 1.13fr);
+  gap: clamp(1.75rem, 3vw, 3.5rem);
+}
+.partner-columns section {padding: 1.35rem 0}
+.partner-columns section + section {border-top: 1px solid var(--line)}
+.app-shell .partner-album .partner-columns h3 {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  margin: 0 0 .8rem;
+  font: 600 1.1rem/1.55 var(--font-title);
+  color: var(--head);
+  letter-spacing: .09em;
+}
+.partner-columns h3::before {content: ''; height: .95em; width: 3px; background: var(--gold)}
+.partner-columns h3 small {font: 400 .78rem/1.6 var(--font-body, sans-serif); color: var(--muted); letter-spacing: normal}
+.partner-columns .partner-stale {display: block; color: var(--gold-hi); margin-block: .6rem .35rem}
+.partner-where {display: flex; gap: .35rem 1rem; align-items: center; flex-wrap: wrap; margin-bottom: .6rem}
+.partner-where > span {color: var(--muted); font-size: .83rem}
+.app-shell .partner-album .partner-where button {
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--gold-hi);
+  font: 600 1rem/1.65 var(--font-title);
+  text-decoration: underline;
+  text-decoration-color: var(--gold-lo);
+  text-underline-offset: .25rem;
+}
+.partner-times {margin: .9rem 0 0; font-size: .85rem}
+.partner-times > div {display: flex; flex-wrap: wrap; justify-content: space-between; padding: .55rem 0; gap: .3rem; border-top: 1px dotted var(--line-2)}
+.partner-times dt, .partner-period > span {color: var(--muted)}
+.partner-times dd {margin: 0; font-variant-numeric: tabular-nums}
+.partner-album p.partner-thought {
+  font: 400 1.03rem/2 var(--font-title);
+  text-align: left;
+  padding: .2rem 0 .2rem 1rem;
+  border-left: 1px solid var(--gold-lo);
+}
+.partner-album .partner-columns ul {padding-left: 1.25rem; margin: 0; line-height: 1.85; list-style: disc}
+.partner-columns li::marker {color: var(--gold)}
+.app-shell .partner-album .partner-columns :is(p,ul) + h3 {margin-top: 1.15rem}
+.partner-episode {grid-template-columns: minmax(0,.9fr) minmax(0,1.25fr) auto; padding-block: 1.5rem}
+.partner-episode .partner-name strong {font-size: 1.25rem}
+.partner-episode .partner-avatar {width: 3.5rem; font-size: 1.45rem}
+.partner-period > span {display: block; font-size: .85rem; margin-block: .4rem}
+.partner-album .partner-return {display: flex; justify-content: space-between; flex-wrap: wrap; gap: .35rem}
+.app-shell .partner-album .partner-return button, .app-shell .partner-album button.partner-open, .app-shell .archive .partner-map-back, .mobile-archive button.partner-map-back {
+  padding: .55rem .8rem;
+  color: var(--gold-hi);
+  border: 1px solid var(--line-2);
+  background: var(--field);
+  font-size: .88rem;
+}
+.app-shell .partner-map-back {align-self: start; margin-block: .6rem}
+.partner-history .partner-shared {margin-top: 1.1rem}
+.partner-past-life {border-bottom: 1px solid var(--line); line-height: 1.9}
+.partner-past-life summary {cursor: pointer; color: var(--gold-hi); padding: .65rem 0}
+.partner-album .partner-past-life > :not(summary) {max-width: 40rem; margin-block: 0 1rem; white-space: pre-wrap}
+.partner-album .partner-history p.partner-past-home {padding-block: 1rem; border-bottom: 1px solid var(--line)}
+.partner-album .partner-blank {margin: 4rem auto; text-align: center; color: var(--muted)}
+.history-reading .partner-album, .mobile-archive .partner-album {--partner-clearance: 3.4rem}
+.partner-album :is(button, input, select, [tabindex]) {scroll-margin-block-start: var(--partner-clearance, .4rem)}
+@media (max-width: 1100px) {
+  .partner-columns {gap: 1.45rem}
+  .partner-intro {grid-template-columns: minmax(0,1fr) minmax(0,.9fr)}
+  .partner-affinity {grid-column: 2; width: 10rem; max-width: 100%}
+  .partner-intro .partner-name {grid-row: span 2}
+  .partner-bond {border: 0; padding: 0}
+  .partner-intro {row-gap: .6rem}
+}
+@container partner (max-width: 42rem) {
+  .partner-album .partner-columns {display: block}
+}
+.partner-album {container: partner / inline-size}
+@media (max-width: 900px) {
+  .partner-album .partner-pages {display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 0}
+  .app-shell .partner-album .partner-pages button {
+    padding: .55rem 0;
+    font-size: clamp(.8rem,3.65vw,.94rem);
+    letter-spacing: .02em;
+    min-height: 44px;
+  }
+  .partner-content {padding: .7rem 0 .5rem}
+  .partner-album .partner-intro, .partner-episode {grid-template-columns: minmax(0,1fr) auto; gap: .7rem; padding: .5rem 0 1.1rem}
+  .partner-album .partner-intro button.partner-name, .partner-album .partner-episode button.partner-name {grid-column: 1 / -1; grid-row: auto; gap: .8rem}
+  .partner-name strong {font-size: 1.35rem}
+  .partner-avatar {width: 3.8rem; font-size: 1.65rem}
+  .partner-intro .partner-affinity {grid-column: auto; align-self: start; width: auto; min-width: 5.2rem}
+  .partner-affinity .meter {display: none}
+  .partner-album .partner-columns {display: block}
+  .partner-columns section {padding: 1rem 0}
+  .partner-columns > div + div section:first-child {border-top: 1px solid var(--line)}
+  .app-shell .partner-album .partner-columns h3 {margin-bottom: .45rem; font-size: 1.05rem}
+  .partner-album p.partner-thought {font-size: 1rem; padding-inline-start: .75rem}
+  .partner-album .partner-columns ul {white-space: pre-wrap}
+  .partner-album .partner-where {margin: 0 0 .2rem}
+  .partner-album .partner-where button {min-height: 44px}
+  .partner-episode .partner-period {grid-column: 1 / -1}
+  .partner-album .partner-return button, .partner-album .partner-open, .app-shell .partner-map-back {min-height: 44px}
+  .partner-episode + .partner-episode {padding-top: 1rem}
+}

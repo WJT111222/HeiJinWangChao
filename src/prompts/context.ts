@@ -26,7 +26,7 @@ import { TurnDraftSchema } from '../domain/drafts';
 import type { TurnDraft } from '../domain/drafts';
 import { authorizeLegacyNotificationRecovery } from '../domain/legacyNotificationRecovery';
 import type { LegacyNotificationRecovery } from '../domain/events/legacyNotification';
-import { fingerprint } from '../domain/commands';
+import { fingerprint, type DomainCommand } from '../domain/commands';
 import { projectTurnCandidates } from '../domain/turnProjection';
 import { SettingsSchema } from '../ui/settings/model';
 import type { Settings } from '../ui/settings/model';
@@ -41,6 +41,7 @@ import { planNpcSummary, npcSummaryInput } from '../domain/memories/npcMemory';
 import { sharedContext, storyForSubsequentStages } from './sharedContext';
 import type { MainWorldview } from '../domain/worldbook/mainWorldbook';
 import { timePreflight, turnTimePolicy, historicalPerspective } from '../domain/timePreflight';
+import { diaryTargets } from '../domain/pureLove/diaryRequest';
 import { markVariableContextFailure, withVariableContext, type VariableContextLocation } from '../services/ai/variableContextDiagnostic';
 
 export interface ComposeInput {
@@ -129,6 +130,11 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
   const { stage, settings, draft } = input;
   const { variableGuideRaw, variableGuideRawTruncated, variableGuideReferences, ...story } = draft?.story ?? {};
   const original = input.state;
+  const worldEnabled = settings.runtime.useWorldStage && draft?.useWorldStage !== false;
+  const allowHarem = original.relationshipMode !== 'pureLove';
+  // Pure-love commands belong to the transaction only. Never replay them as model context.
+  const visibleEntities = (commands: readonly DomainCommand[]) =>
+    commands.filter(command => command.type !== 'ApplyPureLoveChanges' && (allowHarem || command.type !== 'ApplyHaremChanges'));
   const adventure = original.playMode?.kind === 'adventure' ? original.playMode : undefined;
   function cityContext(state: GameState, basis: 'formal' | 'structural' | 'preview' | 'effective') {
     if (!adventure || input.mode !== 'opening' || original.turnNumber !== 0) return {};
@@ -169,7 +175,8 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     const companions = input.mode === 'opening' ? companionProfiles(state, input.companionProfile) : [];
     const preflight = input.mode === 'regular' ? timePreflight(state, input.userInput) : undefined;
     const birthdays = upcomingBirthdays(state);
-    const shared = sharedContext(state, settings.memory.immediateWindowSize, input.userInput, input.mode === 'regular');
+    const shared = sharedContext(state, settings.memory.immediateWindowSize, input.userInput, input.mode === 'regular',
+      { stage, playerInput: input.userInput, worldEnabled });
     return {
       ...shared,
       ...phoneContext(state, 'story', input.userInput, frozenChat),
@@ -249,15 +256,15 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       SELECTED_VARIABLE_DOMAINS: input.domains ?? [],
       ...withVariableContext(stage, 'context.shared', () => sharedContext(selected ? { ...entities, worldClock: selected.endAt } : entities,
         settings.memory.immediateWindowSize, draft!.userInput, input.mode === 'regular', {
-          stage, playerInput: draft!.userInput, storyText: draft!.story!.narrative, variableGuide: draft!.story!.variableGuide,
+          stage, worldEnabled, playerInput: draft!.userInput, storyText: draft!.story!.narrative, variableGuide: draft!.story!.variableGuide,
         })),
       STORY_RESULT: story,
       ...(variableGuideRaw !== undefined ? { VARIABLE_GUIDE_NOTES: variableGuideRaw,
         ...(variableGuideRawTruncated ? { VARIABLE_GUIDE_NOTES_TRUNCATED: true } : {}) } : {}),
       VARIABLE_GUIDE: draft!.story!.variableGuide,
       ...(variableGuideReferences ? { VARIABLE_GUIDE_REFERENCES: variableGuideReferences } : {}),
-      TEXT_COMMAND_CATALOG: textVariableCatalog(input.mode, stage === 'entities' ? 'entities' : 'scene'),
-      ...(stage === 'variables' && draft!.entities ? { ENTITY_CANDIDATE: draft!.entities.result.commands } : {}),
+      TEXT_COMMAND_CATALOG: textVariableCatalog(input.mode, stage === 'entities' ? 'entities' : 'scene', original.relationshipMode),
+      ...(stage === 'variables' && draft!.entities ? { ENTITY_CANDIDATE: visibleEntities(draft!.entities.result.commands) } : {}),
       NPC_IMPORTANCE: Object.values(state.npc).map(npc=>({npcId:npc.id,identityKey:npc.identityKey,kind:npc.kind,playerPreference:npc.importancePreference??'automatic',profilePending:npc.kind==='special'&&Boolean(npc.profilePending),canRestoreProfile:Boolean(state.dormantNpcProfiles?.[npc.id])})),
     };
   }
@@ -292,6 +299,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       ? entityCommands.filter(command => !('npcId' in command && isProtagonistOnly(temporary.npc[command.npcId])))
       : entityCommands;
     const historical = historicalPerspective(state, draft!);
+    const targets = worldEnabled && !historical ? diaryTargets(temporary, draft!.turnId) : [];
     const scheduleEvents = { ...temporary.events };
     if (variablePending && !projection && !historical && draft!.story) {
       const story = presentPendingDecisions(state, draft!.story);
@@ -301,7 +309,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     const worldEvents = Object.fromEntries(Object.entries(temporary.events).filter(([id]) => !waitingDecision(scheduleEvents[id])));
     const moments = settings.phone?.momentsEnabled !== false && !historical;
     const shared = sharedContext({ ...temporary, events: worldEvents, revision: original.revision }, settings.memory.immediateWindowSize, draft!.userInput, input.mode === 'regular', {
-      stage: 'world', playerInput: draft!.userInput, storyText: draft!.story!.narrative, variableGuide: storyForSubsequentStages(draft!.story!).variableGuide,
+      stage: 'world', worldEnabled, playerInput: draft!.userInput, storyText: draft!.story!.narrative, variableGuide: storyForSubsequentStages(draft!.story!).variableGuide,
       validatedVariables: worldVariables?.result, from: state.worldClock,
     });
     return {
@@ -329,10 +337,11 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       variablePending,
       PLAYER_ACTION: draft!.userInput,
       STORY_RESULT: { ...storyForSubsequentStages(draft!.story!), eventInteractions: draft!.story!.variableGuide.filter(guide=>guide.eventInteraction), eventNarrations: draft!.story!.variableGuide.filter(guide=>guide.eventNarration) },
-      ENTITY_CANDIDATE: draft!.entities && worldEntityCommands,
+      ENTITY_CANDIDATE: draft!.entities && worldEntityCommands && visibleEntities(worldEntityCommands),
       VARIABLE_RESULT: worldVariables,
       // 投影提供候选内容，不产生新的正式版本；模型的expectedRevision仍须使用正式基线。
       ...shared,
+      ...(targets.length ? { DIARY_TARGETS: targets } : {}),
       PROTAGONIST_PROFILE: shared.SAVE_STATE.protagonist,
       PROTECTED_SCENE: {
         protagonistId: state.protagonist.id,
@@ -384,7 +393,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
             .slice(0, 12).map(({ npcComments, ...post }) => ({ ...post, npcComments: npcComments.slice(-3) })),
         },
       } : {}),
-      COMMAND_CATALOG: commandCatalog('world', Boolean(historyCatalogReason(state, draft!)), draft!.turnKind === 'regular' && !historical, moments),
+      COMMAND_CATALOG: commandCatalog('world', Boolean(historyCatalogReason(state, draft!)), draft!.turnKind === 'regular' && !historical, moments, allowHarem),
     };
   }
   if (input.memoryTask === 'memory.npc_summarize') {

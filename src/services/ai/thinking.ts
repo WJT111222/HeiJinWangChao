@@ -11,7 +11,7 @@ export function officialDeepseekChat(url: string) {
  * Variables has its own planning envelope and only executes final content.
  * https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/
  */
-export function deepseekVariablesThinking(url: string, model: string, stage: ModelUse | 'theater' | 'imagePrompt') {
+export function deepseekVariablesThinking(url: string, model: string, stage: ModelUse) {
   if (stage !== 'variables' || model !== 'deepseek-v4-pro') return;
   if (officialDeepseekChat(url)) return { type: 'disabled' };
 }

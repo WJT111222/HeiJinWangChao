@@ -302,18 +302,15 @@ for (const mode of ['exploration', 'adventure'] as const) {
 
 test('双标签设置冲突、取消与方案回读均为零请求', async ({ page, context }) => {
   const requests: string[] = [];
-  await context.route('**/*', (route) => {
-    if (route.request().method() === 'POST') {
-      requests.push(route.request().url());
-      return route.abort();
-    }
-    return route.continue();
+  // Both pages have empty channel settings. Observe every POST without proxying
+  // the development server's module graph on every navigation in both tabs.
+  context.on('request', request => {
+    if (request.method() === 'POST') requests.push(request.url());
   });
   await activate(page);
   const other = await context.newPage();
-  await other.goto('/');
-  const first = await control(page),
-    second = await control(other);
+  // Both tabs must have read the same starting version before either one edits.
+  const [first, second] = await Promise.all([control(page), other.goto('/').then(() => control(other))]);
   await first.getByLabel('自定义创作要求').fill('保留屋檐的雨声。');
   await first.getByRole('button', { name: '我的方案', exact: true }).click();
   await first.getByLabel('方案名称').fill('雨夜');

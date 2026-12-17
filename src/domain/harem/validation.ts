@@ -61,14 +61,19 @@ export function householdIssue(h: Harem, people: Record<string, NPC>, clock: str
       return '关系对的身份、次序或时间无效';
     pairs.add(key);
   }
+  return parentageIssue(h.children, people, id => Object.hasOwn(h.members, id), now, pendingClockTurn);
+}
+
+export function parentageIssue(records: Harem['children'], people: Record<string, NPC>,
+  hasParent: (id: string) => boolean, now: number, pendingClockTurn?: string): string | undefined {
   const children = new Map<string, string>();
-  for (const c of h.children) {
+  for (const c of records) {
     const currentSource = c.corrections?.at(-1) ?? c;
     if (
       children.has(c.childNpcId) ||
       c.childNpcId === c.parentNpcId ||
       !Object.hasOwn(people, c.childNpcId) ||
-      !Object.hasOwn(h.members, c.parentNpcId) ||
+      !hasParent(c.parentNpcId) ||
       Date.parse(c.at) > now ||
       Date.parse(currentSource.at) > now ||
       (currentSource.turnId !== pendingClockTurn && c.bornAt && Date.parse(c.bornAt) > Date.parse(currentSource.at))

@@ -1,5 +1,6 @@
 import { expect, test } from './helpers/test';
-import { seedSummary, summaryPage, summaryState, summaryWire, requestTask } from './helpers/memorySummary';
+import { seedSummary, writeSummaryFixture, summaryPage, summaryState, summaryWire, requestTask } from './helpers/memorySummary';
+import { openStoredSave } from './helpers/home';
 
 test('独立默认开关、参数和完整提示词保存、恢复、未保存提醒、刷新与手机输入', async ({ page }, info) => {
   let requests = 0; await page.route('https://summary.mock.invalid/**', async route => { requests++; await route.fulfill({ json: summaryWire(requestTask(route.request().postDataJSON())) }); });
@@ -50,12 +51,25 @@ test('NPC先失败也不阻断公共两类，失败重试仅一次；暂停只�
   await page.route('https://summary.mock.invalid/**', async route => { const task = requestTask(route.request().postDataJSON()); tasks.push(String(task.task));
     if (task.task === 'memory.npc_summarize' && failNpc) { await route.fulfill({ status: 401, json: { error: { message: 'must not expose mock-summary-secret or private raw' } } }); return; }
     await route.fulfill({ json: summaryWire(task) }); });
-  // Start below threshold, then authorize default automatic configurations by saved settings.
-  await seedSummary(page, { count: 90, npcCount: 20, automatic: false, allKinds: true });
-  await page.evaluate(() => { localStorage.setItem('heijin.summary.schedule:save-a', JSON.stringify({ cursor: 2 })); const settings = JSON.parse(localStorage.getItem('heijin.settings.v1')!); for (const value of Object.values(settings.memory.summaries) as { automatic: boolean }[]) value.automatic = true; localStorage.setItem('heijin.settings.v1', JSON.stringify(settings)); });
-  await page.reload(); const failure = page.getByRole('dialog', { name: 'NPC 短期 → 中期总结待确认', exact: true }); await expect(failure).toBeVisible();
+  // Prepare the cursor before entering the game, so the first queue wake already starts with NPC.
+  await page.goto('/');
+  await writeSummaryFixture(page, { count: 90, npcCount: 20, allKinds: true });
+  await page.evaluate(() => localStorage.setItem('heijin.summary.schedule:save-a', JSON.stringify({ cursor: 2 })));
+  await page.reload();
+  const failure = page.getByRole('dialog', { name: 'NPC 短期 → 中期总结待确认', exact: true });
+  const waitForNpcFailure = async (open: () => Promise<unknown>) => {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.url().startsWith('https://summary.mock.invalid/') && r.status() === 401),
+      open(),
+    ]);
+    expect(requestTask(response.request().postDataJSON()).task).toBe('memory.npc_summarize');
+  };
+  await waitForNpcFailure(() => openStoredSave(page));
+  await expect(page.locator('.game-layout')).toBeVisible();
+  // The queue publishes failures after processing all eligible kinds and persisting the result.
   await expect.poll(() => tasks.length).toBe(3); expect(tasks[0]).toBe('memory.npc_summarize');
-  expect((await summaryState(page)).memories.long).toHaveLength(1); await expect(failure).not.toContainText('mock-summary-secret');
+  await expect.poll(async () => (await summaryState(page)).memories.long.length).toBe(1);
+  await expect(failure).toBeVisible(); await expect(failure).not.toContainText('mock-summary-secret');
   await page.screenshot({ path: info.outputPath('memory-summary-failure.png') });
   failNpc = false; await failure.getByRole('button', { name: '重新生成', exact: true }).click(); await expect(failure).toHaveCount(0); expect(tasks).toHaveLength(4);
   await expect.poll(async () => (await summaryState(page)).memories.npcSummaries['npc-a']?.[0]?.npcProvenance.sourceMemoryIds.length).toBe(15);
@@ -66,7 +80,7 @@ test('NPC先失败也不阻断公共两类，失败重试仅一次；暂停只�
     for (let index = 0; index < 15; index++) state.npc['npc-a'].memories.push({ ...state.npc['npc-a'].memories.at(-1), id: `later-${index}`, createdAtGameTime: state.worldClock });
     await new Promise<void>((resolve, reject) => { const r = indexedDB.open('heijinwangchao'); r.onsuccess = () => { const db = r.result, tx = db.transaction('saves', 'readwrite'); tx.objectStore('saves').put(state); tx.oncomplete = () => { db.close(); resolve(); }; tx.onabort = () => reject(tx.error); }; });
   });
-  await page.reload(); await expect(failure).toBeVisible(); await failure.getByRole('button', { name: '暂停自动总结', exact: true }).click(); await expect(failure).toHaveCount(0);
+  await waitForNpcFailure(() => page.reload()); await expect(failure).toBeVisible(); await failure.getByRole('button', { name: '暂停自动总结', exact: true }).click(); await expect(failure).toHaveCount(0);
   await page.reload(); const settings = await summaryPage(page); await expect(settings.getByLabel('自动总结 NPC 短期 → 中期', { exact: true })).not.toBeChecked();
   await expect(settings.getByLabel('自动总结 短期 → 中期', { exact: true })).toBeChecked(); await expect(settings.getByLabel('自动总结 中期 → 长期', { exact: true })).toBeChecked();
 });

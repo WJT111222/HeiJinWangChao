@@ -1972,6 +1972,16 @@
         "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
         "notes": "记录 V1.4.1 新增和扩展的变量写入契约。",
         "sha256": "8f03f102abb8197faa64d5444aef6eabcb6034283ef3240cd71354d1e2e7edd5"
+      },
+      "pureLoveDiary": {
+        "baseCommit": "8f7c454deadcf2c8d6eae23f151855beb89e5ea8",
+        "notes": "记录纯爱场外阶段可选的日记建议及结算后独立生成边界。",
+        "sha256": "c2af39e222c76a839bb1c1f5b63294cbf81fb001345be1824925650973eeb9e7"
+      },
+      "pureLoveFinalAudit": {
+        "baseCommit": "4a28afbf7831d6a933a4d5d4dadb3bbc9b63c879",
+        "notes": "同一人物同回合多次正式变更可共用最终关系描述，保留原来源。",
+        "sha256": "7ebd6d82dee4d3e8b72bbc0bb820fb9ec2dc1823b7d61757ee51b84c588f0b99"
       }
     },
     "docs/ASSEMBLY.md": {
@@ -2526,6 +2536,30 @@
       "origin": "project",
       "sourcePath": "prompts/phone/doll_blackbook.md",
       "sourceSha256": "221cf7244ee26e25633ae1c81ba92ae45bed420b7d78b05580ab6047528a797d",
+      "treatment": "verbatim"
+    },
+    "pureLove/story.md": {
+      "origin": "project",
+      "sourcePath": "prompts/pureLove/story.md",
+      "sourceSha256": "01ff0c14db457cbf60ea9c336d353875d301d6729b2100a00a38da937cc28660",
+      "treatment": "verbatim"
+    },
+    "pureLove/entities.md": {
+      "origin": "project",
+      "sourcePath": "prompts/pureLove/entities.md",
+      "sourceSha256": "72f6e095ea1e0fd9cca6fdabb8c1d1b8542bde5be69320a844e2e060dd91d9d2",
+      "treatment": "verbatim"
+    },
+    "pureLove/world.md": {
+      "origin": "project",
+      "sourcePath": "prompts/pureLove/world.md",
+      "sourceSha256": "c4dd8d731c2b19ec223b4ccc5e463b8cd7ee919dc75afdd254798b364c320844",
+      "treatment": "verbatim"
+    },
+    "pureLove/diary.md": {
+      "origin": "project",
+      "sourcePath": "prompts/pureLove/diary.md",
+      "sourceSha256": "63bdf38e2474a126e92f6605524075852cdf7ed8338aa9f5e031548ebf452c0c",
       "treatment": "verbatim"
     }
   },
