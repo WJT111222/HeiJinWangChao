@@ -46,22 +46,31 @@ test('七章须知与云端公告保留完整隐私提醒、正式版更新及�
   const updateText = info.project.name === 'mobile' ? updates.locator('p') : updates;
   await expect(updates).toHaveCount(releaseNotice.updates.length);
   await expect(updateText).toHaveText(releaseNotice.updates);
-  await expect(updateText.first()).toContainText('【更新须知】存档内容升级至 V16，兼容 V10 至 V15 的存档，无需重新开局。');
+  await expect(updateText.first()).toContainText('【更新须知】旧存档仍按后宫模式继续，无需重新开局。想体验纯爱模式，请另开新档。');
   await expect(updateText.first()).toContainText('到存档馆导出重要存档，并在「历史存档」单独导出要保留的收藏节点。');
   await expect(updateText.first()).toContainText('关闭旧标签页再打开新版');
-  await expect(updateText.filter({ hasText: '主存档库由 14 升至 16' })).toContainText('V1.4.1 无法读取 V16 存档');
-  await expect(updateText.filter({ hasText: '世界书库由 4 升至 5' })).toContainText('另一个空白浏览器配置');
-  await expect(updateText.filter({ hasText: '三名初始同伴' })).toContainText('旧单同伴草稿和开局包');
-  await expect(updateText.filter({ hasText: '本机天赋库' })).toContainText('每个角色最多一种');
-  await expect(updateText.filter({ hasText: '小剧场 V2' })).toContainText('旧作沿用原背景');
-  await expect(updateText.filter({ hasText: '保留已写部分' })).toContainText('番外不会改写主线');
+  await expect(updateText.filter({ hasText: '「情感模式」' })).toContainText('建档后不能切换');
+  await expect(updateText.filter({ hasText: '「指定为伴侣档案」' })).toContainText('开局关系');
+  await expect(updateText.filter({ hasText: '世界资料 → 伴侣' })).toContainText('历史档案');
+  await expect(updateText.filter({ hasText: '「共同记录」' })).toContainText('纪念物、约定、计划和子女资料');
+  await expect(updateText.filter({ hasText: '自动写日记' })).toContainText('手动生成日记');
+  await expect(updateText.filter({ hasText: '日记正文参考回合数' })).toContainText('设置 → 模型分配 → 伴侣日记');
+  await expect(updateText.filter({ hasText: '设置 → 变量管理 → 伴侣' })).toContainText('保存变量修改');
+  await expect(updateText.filter({ hasText: '设置 → 写作 → 私密设置' })).toContainText('不会移除已有成员');
+  await expect(updateText.filter({ hasText: '重要男性人物' })).toContainText('私密档案');
+  await expect(updateText.filter({ hasText: '移除妊娠玩法' })).toContainText('子女系统和已有的子女记录保留');
+  await expect(updateText.filter({ hasText: '文学预设' })).toContainText('自由编辑词条');
+  await expect(updateText.filter({ hasText: 'Google Vertex AI' })).toContainText('Express 模式');
+  await expect(updateText.filter({ hasText: 'V1.4.2 无法再打开升级后的库' })).toContainText('另一个空白浏览器配置');
   await expect(notice).not.toContainText('服务商收取');
   await expect(notice).not.toContainText('收费的第三方');
   const lastUpdate = notice.getByText(/^【API 消耗说明】/);
   await lastUpdate.scrollIntoViewIfNeeded();
   await expect(lastUpdate).toBeInViewport();
   const message = notice.getByText(releaseNotice.message, { exact: true });
-  await expect(message).toContainText('王朝未央，来日方长。');
+  await expect(message).toHaveClass('notice-message');
+  await expect(message).toHaveText(releaseNotice.message);
+  await expect(notice).not.toContainText('进城那天，车票只写了你的名字。');
   if (info.project.name === 'mobile') {
     // Scroll the document to its closing stamp so the whole paragraph clears the footer.
     await notice.getByLabel('公告内容', { exact: true }).evaluate(content =>
