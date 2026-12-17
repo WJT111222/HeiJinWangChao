@@ -218,6 +218,8 @@ UpdateNpc新增phoneContact/usualLocations、特殊人物detailedBackground/habi
 
 **手机消息**：人物阶段的 `RecordPhoneMessage` 从 `push npc[id].phoneMessages` 编译，保留正文消息或通话原话；场外阶段的 `SchedulePhoneMessage` 按稳定消息 ID 排期，正式回合结算时投递到期来信。
 
+**纯爱关系领域协议** 仅纯爱档的人物与实体阶段可提交 `ApplyPureLoveChanges`。关系事实由该阶段的 AI 判断，并与 NPC 关系描述协调更新。程序核对同阶段同一人物的 `CreateNpc` 或 `UpdateNpc` 关系写入、稳定身份、段落和生命周期，不解读正文或关系措辞。变更原因仅供追溯。共同纪念物归属关系段落，独立于背包。开局指定与手动选择走独立的存档操作。此阶段仅提供领域接口，未增加模型输出指令或日记调用。
+
 **后宫家庭事务**：人物与实体阶段的正式文本路径是 `set harem.changes = [...]`，编译为 `ApplyHaremChanges`。子女建档与家庭关系共用结算，现役正宫在整组变更后验证。World 不能写 `ApplyHaremChanges`；它只读家庭事实，并可用 `ApplyHaremBackground`（changes 仅含 plan、pair、overview）推进离场成员的计划、离场成员之间的关系和家庭总体局势，不碰在场成员和本回合 Variables 已写的同一项。地位、加入退出、子女与亲子知情只属于人物与实体。妊娠机制已移除，不再生成或推进；旧存档中的妊娠字段仅作历史兼容，不得影响回合结算。child 按 childNpcId 登记或更正 parentNpcId、kinship、bornAt、visibility，保留首次登记来源并追加更正来源。removeChild 用 childNpcId 和 reason 移除错误记录。
 
 普通回合的场外与网络阶段可通过 `worldCommands` 提交零到五条 `SeedTopic`，参考 `TIME_WINDOW` 的游戏时间跨度决定数量。每条提供公开标题、概要、是否与主角有关、过期时间和可选来源事件 ID。热榜只展示关联现存主事件的有效公开种子。场外阶段根据剧情判断信息是否已经公开；主角私下获知的详情不能据此登榜。同一主事件只展示最新公开种子的标题与概要。开局和回顾往事不加载此命令。帖子、评论与楼中楼在玩家打开话题时按需展开，或由玩家手动刷新另生成一批，两者均存入本机缓存。

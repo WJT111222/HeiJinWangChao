@@ -38,7 +38,7 @@ test(
         source.close();
       }
     });
-    // V16 连接建立后旧版界面会禁用操作。先在旧页仍有写权限时验证草稿的独立边界。
+    // 新版连接建立后旧版界面会禁用操作。先在旧页仍有写权限时验证草稿的独立边界。
     await page.goto('/prompts/manifest.json');
     const draft = () => page.evaluate(() => localStorage.getItem('heijin.creation.v2'));
     const legacy = () => old.evaluate(() => localStorage.getItem('heijin.creation.v1'));
@@ -173,7 +173,7 @@ test(
       'V15_SAVES',
       JSON.stringify({ version: fresh.saveDatabaseVersion, attempts, ids: after.statuses, custom: after.custom })
     );
-    expect(fresh.saveDatabaseVersion).toBe(16);
+    expect(fresh.saveDatabaseVersion).toBe(17);
     expect(attempts).toMatchObject({
       closed: 1,
       write: 'InvalidStateError',

@@ -7,6 +7,7 @@ import { setNpcImportance } from './npc/profiles';
 import { detachNpcReferences } from './npc/removal';
 import { SpecialProfileSchema } from './npc/schema';
 import { pendingOpeningClock } from './openingTime';
+import { resolvePartnerOpeningClock } from './pureLove/apply';
 import { appendGroup, groupAudience, type GroupThread } from './phoneGroup';
 import { eventCacheVersion } from './phoneTopic';
 import { changesBetween, variableRecord } from './playerVariables';
@@ -328,6 +329,7 @@ export function applyPlayerVariableChanges(before: GameState, input: GameState, 
       throw new Error('请填写实际的开局时间。');
     delete state.openingTimePending;
     state = resolveOpeningShopClock(state, pendingOpeningClock);
+    if (state.pureLove) resolvePartnerOpeningClock(state);
   }
   const clock = state.openingTimePending ? undefined : state.worldClock;
   const oldClock = before.openingTimePending ? undefined : before.worldClock;

@@ -1,3 +1,4 @@
+import { assertPartnerSources } from '../../domain/pureLove/validation';
 import { stateForStorage } from '../../domain/updateInspection';
 import { z } from 'zod';
 import { emptyPhone } from '../../domain/phone';
@@ -96,6 +97,9 @@ export function migrateSave(raw: unknown, anchor?: LegacyBirthdayAnchor): GameSt
   const schema = version.data.schemaVersion;
   if (schema > currentSaveVersion) throw new DataError('FUTURE_VERSION', '存档来自更高版本，当前程序不能覆盖');
   if (schema < 10) throw new DataError('UNSUPPORTED_VERSION', `当前版本仅支持 V10 至 V${currentSaveVersion} 存档，原始数据已保留`);
+  // V10–V15 predate relationship modes. Never let extra fields silently opt a legacy save into pure love.
+  if (schema < 16 && raw && typeof raw === 'object' && ('pureLove' in raw || 'relationshipMode' in raw && raw.relationshipMode !== 'harem'))
+    throw new DataError('CORRUPT_SAVE', '旧版存档不能带有纯爱档案，原始数据已保留');
   let candidate = raw;
   if (schema < 12 && (schema === 10 || !currentPhoneVersion.safeParse(raw).success)) {
     const old = (schema === 10 ? legacy : stepTwo).safeParse(raw);
@@ -113,6 +117,7 @@ export function migrateSave(raw: unknown, anchor?: LegacyBirthdayAnchor): GameSt
   const parsed = GameStateSchema.safeParse(candidate);
   if (!parsed.success) throw new DataError('CORRUPT_SAVE', '存档结构或来源引用损坏，原始数据已保留');
   const state = parsed.data;
+  assertPartnerSources(state);
   if (stateForStorage(state) !== state) throw new DataError('CORRUPT_SAVE', '正式存档含不属于此版本的诊断字段，原始数据已保留');
   // V14 already migrated birthdays. Preserve the age handling introduced for V15.
   if (schema < 14) migrateBirthdays(state, anchor);

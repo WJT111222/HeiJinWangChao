@@ -13,6 +13,11 @@ export function npcRemovalReason(state: GameState, id: string, draft?: TurnDraft
   if (!playerEdit && isInitialCompanion(state, id)) return '创角同伴不可删除。';
   if (state.system?.specialFeatures.doll?.npcId === id || (!playerEdit && isProtagonistOnly(person)))
     return '系统绑定人物不可删除。';
+  // 已归档的关系段落、日记和子女仍指向原人物，不能清理引用或改绑同名人物。
+  const love = state.pureLove;
+  if (love && (Object.values(love.segments).some(segment => segment.npcId === id)
+    || love.children.some(child => child.parentNpcId === id || child.childNpcId === id)))
+    return '此人物仍关联存档记录，无法删除。';
 
   const activeSystemTask = state.system?.tasks.some(task => task.status === 'active'
     && (task.npcId === id || task.participantNpcIds?.includes(id)));

@@ -29,7 +29,7 @@ export function markStoryPeople(state:GameState, declared:readonly string[], com
 
 export function checkEntityCommands(state: GameState, draft: TurnDraft, declared: readonly string[], commands: readonly DomainCommand[]) {
   const ids = contactIds(state, [...declared, ...(draft.phoneFreeze ? draft.phonePending ?? [] : []).flatMap(participants)]);
-  const allowed = new Set(commandsForPhase('entities', draft.turnKind));
+  const allowed = new Set(commandsForPhase('entities', draft.turnKind, false, false, state.relationshipMode));
   const people = new Set(Object.keys(state.npc));
   function commandCheck(command: DomainCommand | undefined, valid: boolean, code: string, message: string) {
     if (valid) return;

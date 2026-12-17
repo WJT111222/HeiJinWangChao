@@ -1,4 +1,5 @@
 import { StoryPhoneInput } from '../../domain/phone';
+import type { RelationshipMode } from '../../domain/pureLove/schema';
 import { commandsForPhase } from '../../domain/stageCommands';
 import { describeTimeFormats } from '../../services/validation/catalogCompaction';
 import { HaremChangesSchema } from '../../domain/harem/schema';
@@ -131,12 +132,12 @@ const haremValueSchema = describeTimeFormats(z.toJSONSchema(HaremChangesSchema, 
   target: 'draft-7', unrepresentable: 'any', reused: 'ref',
 }));
 /** 正式及离线文本组装共用的值结构目录；不执行、审批或写入状态。 */
-export function textVariableCatalog(mode: 'opening' | 'regular' = 'regular', phase?: 'entities' | 'scene') {
+export function textVariableCatalog(mode: 'opening' | 'regular' = 'regular', phase?: 'entities' | 'scene', relationship: RelationshipMode = 'harem') {
   const sceneEntries = mode === 'regular' ? SceneDescriptionField.options.map((path): Entry => ({
     operation: 'set', path, commandType: 'SetSceneDescription', value: SaveShape[path],
   })) : [];
-  const allowed = new Set(phase ? commandsForPhase(phase, mode) :
-    [...commandsForPhase('entities', mode), ...commandsForPhase('scene', mode)]);
+  const forPhase = (phase: 'entities' | 'scene') => commandsForPhase(phase, mode, false, false, relationship);
+  const allowed = new Set(phase ? forPhase(phase) : [...forPhase('entities'), ...forPhase('scene')]);
   const activeEntries = [...entries, ...sceneEntries].filter(entry => allowed.has(entry.commandType));
   return { protocol:'VARIABLE_TEXT_V1', valueSchemaDialect:'http://json-schema.org/draft-07/schema#', currencyUnit:'CNY_FEN_INTEGER', limits:variableTextLimits,
     ...(phase !== 'entities' ? { organizationUpdateFields: organizationChangeFields,

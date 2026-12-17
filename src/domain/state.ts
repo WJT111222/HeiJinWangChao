@@ -5,6 +5,8 @@ import { PlayModeSchema } from './playMode';
 import { validMoments } from './phoneMoments';
 import { PhoneSchema, emptyPhone, validPhone } from './phone';
 import { HaremSchema, HaremGenderPreferenceSchema } from './harem/schema';
+import { emptyPureLove, PureLoveSchema, RelationshipModeSchema, type RelationshipMode } from './pureLove/schema';
+import { relationshipIssue } from './pureLove/validation';
 import { householdIssue } from './harem/validation';
 import { JournalSettlementSchema } from './updateSettlement';
 import { z } from 'zod';
@@ -73,6 +75,8 @@ export const SaveShape = {
   organizations: entityTable(OrganizationSchema), locations: entityTable(LocationSchema),
   nearbyAssessment: z.strictObject({ locationId: IdSchema, eventIds: z.array(IdSchema) }).optional(),
   events: entityTable(StoredWorldEventSchema), retiredEvents: entityTable(RetiredEventSchema), tasks: entityTable(StoredWorldTaskSchema), memories: MemoryStateSchema,
+  relationshipMode: RelationshipModeSchema.optional(),
+  pureLove: PureLoveSchema.optional(),
   harem: HaremSchema.optional(),
   /** 私密设置。缺省 female。只限制之后新写的私密档案和之后的后宫加入；不删除已有档案，不移除已在册成员，不影响普通 NPC 生成。 */
   haremGenderPreference: HaremGenderPreferenceSchema.optional(),
@@ -99,6 +103,8 @@ export const GameStateSchema = GameStateFieldsSchema.superRefine((s, ctx) => {
   }
   check(validMoments(s), '朋友圈人物引用、动态 ID 或游戏时间无效', ['phone', 'moments']);
   check(validPhone(s), '手机会话人物引用或消息 ID 无效', ['phone']);
+  const relationship = relationshipIssue(s);
+  if (relationship) check(false, relationship, ['relationshipMode'], 'relationship_mode');
   if (s.harem) {
     const issue = householdIssue(s.harem,s.npc,s.worldClock);
     if (issue) check(false,issue,['harem'],'harem_integrity');
@@ -346,12 +352,15 @@ export function createGameState(input: {
   protagonist: z.infer<typeof ProtagonistSchema>;
   locations: Record<string, z.infer<typeof LocationSchema>>;
   cash?: number | null; onlineBalance?: number | null;
+  relationshipMode?: RelationshipMode;
   companion?: z.infer<typeof SpecialNpcSchema>;
   companions?: readonly z.infer<typeof SpecialNpcSchema>[];
 }, now = new Date().toISOString()): GameState {
   const companions = input.companions ?? (input.companion ? [input.companion] : []);
   return GameStateSchema.parse({
     schemaVersion: currentSaveVersion, phone: emptyPhone(), saveId: input.saveId, title: input.title, worldClock: input.worldClock,
+    ...(input.relationshipMode !== undefined ? { relationshipMode: input.relationshipMode } : {}),
+    ...(input.relationshipMode === 'pureLove' ? { pureLove: emptyPureLove() } : {}),
     openingCityId: input.openingCityId ?? null,
     ...(input.openingCityProfile ? { openingCityProfile: input.openingCityProfile } : {}),
     createdAt: now, updatedAt: now, revision: 0, turnNumber: 0,
