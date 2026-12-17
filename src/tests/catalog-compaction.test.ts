@@ -135,3 +135,23 @@ it('SaveEvent 展示目录的四个分支展开后保留原字段和必填项', 
     expect([...(schema.required ?? []), ...(branch.required ?? [])].sort()).toEqual(expected.required?.sort());
   }
 });
+
+it.each([true, false])('纯爱 World 的目录与实际命令逐字段一致，保留后宫目录及预算（历史 %s）', historical => {
+  const pure = commandCatalog('world', historical, true, true, false);
+  const legacy = commandCatalog('world', historical);
+  const inline = inlineCommandCatalog('world', historical, 'pureLove');
+  expect(resolveCatalogRefs(pure.schema)).toEqual(describeTimeFormats(inline.schema));
+  expect(pure.commandTypes).toEqual(inline.commandTypes);
+  expect(pure.stagePermissions).toEqual(inline.stagePermissions);
+  expect(pure.outputFields).toEqual(inline.outputFields);
+  expect(pure.commandTypes).toContain('ApplyPureLoveBackground');
+  expect(JSON.stringify(pure)).not.toMatch(/ApplyHarem|ApplyPureLoveChanges/);
+  expect(legacy.commandTypes).toContain('ApplyHaremBackground');
+  expect(JSON.stringify(legacy)).not.toContain('ApplyPureLove');
+  expect(size(pure)).toBeLessThan(46000);
+  // Compare like-for-like catalogs. Omitting RecordHistory changes the proportion of shared fields.
+  expect(size(pure)).toBeLessThan(size(legacy));
+  expect(size(pure) / size(inline)).toBeLessThan(size(legacy) / size(inlineCommandCatalog('world', historical)));
+  expect(size(pure.schema) / size(inline.schema)).toBeLessThan(0.6);
+  if (historical) expect(size(pure) / size(inline)).toBeLessThan(0.6);
+});

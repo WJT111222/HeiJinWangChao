@@ -35,7 +35,7 @@ export function variableCommandsForTurn(state: GameState, draft: TurnDraft, comm
 export function prepareVariableProjection(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]) {
   requireData(draft.turnKind === 'opening' || commands.every(c => c.type !== 'InitializeOpeningState'),
     'OPENING_INITIALIZATION', '普通回合不能初始化原有生活状态');
-  requireData(!commands.some(c => c.type === 'ApplyPureLoveChanges'), 'STAGE_PERMISSION', '现场阶段不能确立或结束伴侣关系');
+  requireData(!commands.some(c => c.type === 'ApplyPureLoveChanges' || c.type === 'ApplyPureLoveBackground'), 'STAGE_PERMISSION', '现场阶段不能写入纯爱档案');
   const clock = effectiveTurnClock(state, draft, commands);
   const entities = effectiveEntityCandidate(state, draft, commands, clock.endAt);
   commands = sceneAndEntityCommands(draft, commands, entities);
@@ -84,6 +84,8 @@ export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldC
     if (story !== draft.story) draft = { ...draft, story };
   }
   assertRelationshipCommands(state, draft);
+  requireData(!worldCommands.some(c => c.type === 'ApplyPureLoveBackground') || draft.useWorldStage && !historical,
+    'STAGE_PERMISSION', '伴侣动态只能由启用的当前场外阶段更新');
   draft = effectiveSystemSceneDraft(state, effectiveDollDraft(state, draft));
   const validated = draft.variables?.validation === 'validated';
   const variables = draft.variables?.validation === 'validated' ? draft.variables.result.commands : [];

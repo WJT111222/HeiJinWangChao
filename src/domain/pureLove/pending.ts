@@ -3,12 +3,11 @@ import type { TurnDraft } from '../drafts';
 import { haremGenderPreference, haremJoinGenderAllowed } from '../harem/schema';
 import type { NPC } from '../npc/schema';
 import type { GameState } from '../state';
-import type { PureLoveCommand } from './schema';
+import type { PureLoveChange as Change } from './schema';
 
 export const pureLovePreferenceConflictReason = '确立伴侣关系与当前性别偏好冲突';
 export const pureLoveDependentIsolationReason = '伴侣关系未确立，依赖操作已隔离';
 
-type Change = PureLoveCommand['changes'][number];
 type Person = Pick<NPC, 'identityKey' | 'gender' | 'relationshipText'>;
 
 // 关系命令在普通 NPC 变更之后执行。同回合建档和性别补录也要按结算时的身份复核。
@@ -42,11 +41,18 @@ export function reconcilePendingPureLove(state: GameState, draft: TurnDraft): Tu
   const active = current?.activeSegmentId ? current.segments[current.activeSegmentId] : undefined;
   const blocked = new Map<string, Change>();
   const rejected = new Set<Change>();
+  // A rejected upgrade of an existing unconfirmed archive leaves that archive
+  // available for independent shared records and World observations.
+  const dependsOnNewSegment = ({ segmentId, npcId, identityKey }: Pick<Change, 'segmentId' | 'npcId' | 'identityKey'>) => {
+    const prior = blocked.get(segmentId);
+    return active?.id !== segmentId && prior?.npcId === npcId && prior.identityKey === identityKey;
+  };
   const rejectedSuggestions = [...result.rejectedSuggestions];
   for (const change of changes) {
     const { npcId, identityKey, segmentId } = change;
     const prior = blocked.get(segmentId);
     if (prior?.npcId === npcId && prior.identityKey === identityKey) {
+      if (!('relationshipCommandId' in change) && !dependsOnNewSegment(change)) continue;
       rejectedSuggestions.push({ reason: pureLoveDependentIsolationReason, reference: npcId });
     } else {
       if (change.op !== 'establish') continue;
@@ -63,8 +69,11 @@ export function reconcilePendingPureLove(state: GameState, draft: TurnDraft): Tu
   }
   if (!rejected.size) return draft;
 
-  const links = new Map([...rejected].map(change => [change.relationshipCommandId, change.npcId]));
-  for (const change of changes) if (!rejected.has(change)) links.delete(change.relationshipCommandId);
+  const links = new Map<string, string>();
+  for (const change of rejected)
+    if ('relationshipCommandId' in change) links.set(change.relationshipCommandId, change.npcId);
+  for (const change of changes)
+    if (!rejected.has(change) && 'relationshipCommandId' in change) links.delete(change.relationshipCommandId);
   const descriptions = new Map<string, string>();
   const commands: DomainCommand[] = [];
   for (const command of result.commands) {
@@ -96,5 +105,22 @@ export function reconcilePendingPureLove(state: GameState, draft: TurnDraft): Tu
     next.settlement = { ...result.settlement, accepted: Math.max(0, result.settlement.accepted - removed) };
   }
   const entities = { ...candidate, result: next };
-  return draft.entities ? { ...draft, entities } : { ...draft, inactiveCandidates: { ...draft.inactiveCandidates, entities } };
+  const revised = draft.entities ? { ...draft, entities } : { ...draft, inactiveCandidates: { ...draft.inactiveCandidates, entities } };
+
+  const world = draft.world ?? draft.inactiveCandidates?.world;
+  if (!world) return revised;
+  const worldCommands = world.result.worldCommands.filter(command => {
+    if (command.type !== 'ApplyPureLoveBackground' || !dependsOnNewSegment(command)) return true;
+    rejectedSuggestions.push({ reason: pureLoveDependentIsolationReason, reference: command.npcId });
+    return false;
+  });
+  const removed = world.result.worldCommands.length - worldCommands.length;
+  if (!removed) return revised;
+  const resultAfter = { ...world.result, worldCommands };
+  if (resultAfter.settlement) resultAfter.settlement = {
+    ...resultAfter.settlement, accepted: Math.max(0, resultAfter.settlement.accepted - removed),
+  };
+  const updatedWorld = { ...world, result: resultAfter };
+  return draft.world ? { ...revised, world: updatedWorld }
+    : { ...revised, inactiveCandidates: { ...revised.inactiveCandidates, world: updatedWorld } };
 }

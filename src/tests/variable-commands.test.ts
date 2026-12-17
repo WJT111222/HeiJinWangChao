@@ -72,8 +72,8 @@ function withItem() {
 
 describe('M4-P2 八类严格领域命令', () => {
   it('真实目录包含旧十四类和八类新命令，所有类型均可导出严格 JSON Schema', () => {
-    expect(DomainCommandSchema.options.filter(option => option.shape.type.value !== 'ApplyPureLoveChanges')).toHaveLength(56);
-    expect(DomainCommandSchema.options).toHaveLength(57);
+    expect(DomainCommandSchema.options.filter(option => !['ApplyPureLoveChanges','ApplyPureLoveBackground'].includes(option.shape.type.value))).toHaveLength(56);
+    expect(DomainCommandSchema.options).toHaveLength(58);
     for (const stage of ['variables', 'world'] as const)
       expect(commandCatalog(stage).commandTypes).not.toContain('ApplyPureLoveChanges');
     expect(commandCatalog('world').commandTypes).toEqual(expect.arrayContaining(['PublishMoment', 'LikeMoment', 'CommentMoment']));

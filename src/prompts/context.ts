@@ -129,6 +129,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
   const { stage, settings, draft } = input;
   const { variableGuideRaw, variableGuideRawTruncated, variableGuideReferences, ...story } = draft?.story ?? {};
   const original = input.state;
+  const worldEnabled = settings.runtime.useWorldStage && draft?.useWorldStage !== false;
   const allowHarem = original.relationshipMode !== 'pureLove';
   // Pure-love commands belong to the transaction only. Never replay them as model context.
   const visibleEntities = (commands: readonly DomainCommand[]) =>
@@ -173,7 +174,8 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     const companions = input.mode === 'opening' ? companionProfiles(state, input.companionProfile) : [];
     const preflight = input.mode === 'regular' ? timePreflight(state, input.userInput) : undefined;
     const birthdays = upcomingBirthdays(state);
-    const shared = sharedContext(state, settings.memory.immediateWindowSize, input.userInput, input.mode === 'regular');
+    const shared = sharedContext(state, settings.memory.immediateWindowSize, input.userInput, input.mode === 'regular',
+      { stage, playerInput: input.userInput, worldEnabled });
     return {
       ...shared,
       ...phoneContext(state, 'story', input.userInput, frozenChat),
@@ -253,7 +255,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       SELECTED_VARIABLE_DOMAINS: input.domains ?? [],
       ...withVariableContext(stage, 'context.shared', () => sharedContext(selected ? { ...entities, worldClock: selected.endAt } : entities,
         settings.memory.immediateWindowSize, draft!.userInput, input.mode === 'regular', {
-          stage, playerInput: draft!.userInput, storyText: draft!.story!.narrative, variableGuide: draft!.story!.variableGuide,
+          stage, worldEnabled, playerInput: draft!.userInput, storyText: draft!.story!.narrative, variableGuide: draft!.story!.variableGuide,
         })),
       STORY_RESULT: story,
       ...(variableGuideRaw !== undefined ? { VARIABLE_GUIDE_NOTES: variableGuideRaw,
@@ -305,7 +307,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
     const worldEvents = Object.fromEntries(Object.entries(temporary.events).filter(([id]) => !waitingDecision(scheduleEvents[id])));
     const moments = settings.phone?.momentsEnabled !== false && !historical;
     const shared = sharedContext({ ...temporary, events: worldEvents, revision: original.revision }, settings.memory.immediateWindowSize, draft!.userInput, input.mode === 'regular', {
-      stage: 'world', playerInput: draft!.userInput, storyText: draft!.story!.narrative, variableGuide: storyForSubsequentStages(draft!.story!).variableGuide,
+      stage: 'world', worldEnabled, playerInput: draft!.userInput, storyText: draft!.story!.narrative, variableGuide: storyForSubsequentStages(draft!.story!).variableGuide,
       validatedVariables: worldVariables?.result, from: state.worldClock,
     });
     return {

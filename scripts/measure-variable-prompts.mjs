@@ -19,9 +19,12 @@ try {
     ['adventure-organizations-moments', 'organizations-moments'],
     ['adventure-opening-organizations', 'opening-organizations'],
   ]);
-  for (const scenario of [...scenarios, ...adventureScenarios.keys()]) {
+  const { emptyPureLove } = await load('domain/pureLove/schema');
+  for (const relationship of ['harem', 'pureLove']) for (const scenario of [...scenarios, ...adventureScenarios.keys()]) {
     const fixture = adventureScenarios.get(scenario) ?? scenario;
     const { state, draft, scene } = await comparisonFixture(load, fixture);
+    // Keep legacy fixtures byte-for-byte unchanged, then run the same gate for pure love.
+    if (relationship === 'pureLove') Object.assign(state, { relationshipMode: relationship, pureLove: emptyPureLove() });
     if (adventureScenarios.has(scenario)) {
       state.playMode = { kind: 'adventure', cityWorldview: '旧港的港务局负责码头修缮。',
         ...(draft.turnKind === 'opening' ? { initialScale: { government: 1, business: 1 } } : {}) };
@@ -45,13 +48,13 @@ try {
       const adventureRules = [context.CITY_INITIAL_SCALE?.counting, context.CITY_INITIAL_SCALE?.policy, context.CITY_TIME_BASIS?.policy].filter(Boolean);
       const dedicated = [...special, wireCatalog, ...chatRules, ...adventureRules, ...(context.PHONE_INBOX?.rule ? [context.PHONE_INBOX.rule] : []), ...(context.PHONE_STORY?.rule ? [context.PHONE_STORY.rule] : []), messages.at(-1).content].join('\n');
       const all = messages.map(message => message.content).join('\n');
-      rows.push({ scenario, stage, dedicatedChars: Array.from(dedicated).length, dedicatedTokenEstimate: estimateTokens(dedicated).estimatedTokens,
+      rows.push({ scenario, stage, relationship, dedicatedChars: Array.from(dedicated).length, dedicatedTokenEstimate: estimateTokens(dedicated).estimatedTokens,
         totalChars: Array.from(all).length, totalTokenEstimate: estimateTokens(all).estimatedTokens });
     }
     if (stages.length === 3) {
-      const sizes = rows.filter(row => row.scenario === scenario).map(row => row.dedicatedChars);
+      const sizes = rows.filter(row => row.scenario === scenario && row.relationship === relationship).map(row => row.dedicatedChars);
       exceeded ||= Math.max(...sizes) > 60_000;
-      if (Math.max(...sizes) > Math.min(...sizes) * 1.2) warn(scenario + ' 三段专属字数差异超过 20%');
+      if (Math.max(...sizes) > Math.min(...sizes) * 1.2) warn(relationship + '/' + scenario + ' 三段专属字数差异超过 20%');
     }
   }
   log(JSON.stringify(rows, null, 2));

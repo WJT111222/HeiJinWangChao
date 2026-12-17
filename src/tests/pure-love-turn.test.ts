@@ -13,7 +13,7 @@ import { game, npc } from './fixtures/game';
 import { joinFamily } from './fixtures/harem';
 import { completeDraft, elapsedVariables, submission } from './fixtures/turn';
 
-type Change = PureLoveCommand['changes'][number];
+type Change = Extract<PureLoveCommand['changes'][number], { op: 'establish' | 'end' }>;
 type Establish = Extract<Change, { op: 'establish' }>;
 type End = Extract<Change, { op: 'end' }>;
 const partner = (npcId: string) => ({ npcId, identityKey: 'identity-' + npcId });
