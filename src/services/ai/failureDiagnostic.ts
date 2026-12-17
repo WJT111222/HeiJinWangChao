@@ -71,6 +71,17 @@ const stopNames: Record<(typeof retryStops)[number], string> = {
 };
 
 const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const fieldKind = z.enum(['absent', 'null', 'string', 'array', 'object', 'number', 'boolean']);
+const fieldShape = z.strictObject({ type: fieldKind, length: count.optional() });
+// Only fixed categories, counts and presence flags may leave the parser. No provider strings.
+const wrapperFrame = z.strictObject({
+  eventNumber: count.positive().optional(), choices: count.optional(),
+  role: z.enum(['absent', 'null', 'assistant', 'model', 'system', 'user', 'tool', 'empty', 'other']),
+  content: fieldShape, reasoning: fieldShape, toolCalls: fieldShape.optional(),
+  toolPosition: count.optional(), indexType: fieldKind.optional(),
+  hasId: z.boolean().optional(), hasName: z.boolean().optional(), arguments: fieldShape.optional(),
+  hasFinish: z.boolean(), afterFinish: z.boolean(),
+});
 const sample = z.string().max(80).optional();
 const tagScan = z.strictObject({
   tag: z.enum(storyTagNames),
@@ -150,6 +161,14 @@ export const failureDiagnosticSchema = z.strictObject({
   }).optional(),
   toolParse: z.strictObject({
     reason: z.enum(['wrapper_shape', 'missing_tool', 'ambiguous_tool', 'tool_identity', 'json_syntax', 'schema']),
+    issue: z.enum([
+      'role', 'legacy_call', 'tools_container', 'tool_type', 'index_missing', 'index_type', 'index_range',
+      'duplicate_index', 'id_shape', 'name_shape', 'arguments_shape', 'arguments_size', 'content_size',
+      'post_finish', 'finish_conflict', 'deferred_shape', 'incomplete_delivery',
+      'duplicate_id', 'snapshot_conflict', 'duplicate_anonymous', 'block_type', 'block_state',
+      'block_delta', 'unclosed_block',
+    ]).optional(),
+    frame: wrapperFrame.optional(),
     argumentsSample: sample,
   }).optional(),
   storyTags: z.array(tagScan).max(5).optional(),
@@ -219,7 +238,8 @@ function boundSamples<T extends SampleFields>(diagnostic: T, take: ReturnType<ty
   };
   const tool = next.toolParse;
   // A malformed argument envelope cannot reliably separate prose from thinking fields.
-  if (tool) next.toolParse = { ...tool, argumentsSample: reasoning ? take(tool.argumentsSample && diagnosticSource(tool.argumentsSample, 'tool', secrets)) : undefined };
+  if (tool) next.toolParse = { ...tool, argumentsSample: reasoning && tool.reason !== 'wrapper_shape'
+    ? take(tool.argumentsSample && diagnosticSource(tool.argumentsSample, 'tool', secrets)) : undefined };
   return next;
 }
 type RetryDecision = { action: 'wait'; ms: number; retryIndex: number; max: number; reason: string }
@@ -680,6 +700,7 @@ export function failureDiagnosticSummary(diagnostic: FailureDiagnostic) {
     diagnostic.timeoutKind ? timeoutNames[diagnostic.timeoutKind] + '超时' : undefined,
     diagnostic.variableContext ? `变量上下文：${diagnostic.variableContext.phase} · ${diagnostic.variableContext.location} · ${diagnostic.variableContext.exception}`
       : diagnostic.blackbook ? `失败环节：${blackbookSteps[diagnostic.blackbook.step]}`
+      : diagnostic.toolParse?.reason === 'wrapper_shape' ? '环节：上游响应协议检查'
       : diagnostic.phase ? `环节：${phaseNames[diagnostic.phase]}` : '环节：未知',
     diagnostic.upstreamClass ? `上游：${classNames[diagnostic.upstreamClass]}` : undefined,
     diagnostic.upstreamError?.message ? `上游说明：${diagnostic.upstreamError.message}`

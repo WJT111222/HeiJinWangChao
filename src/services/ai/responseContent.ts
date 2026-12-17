@@ -142,6 +142,9 @@ export function responseDiagnosticFields(value: unknown, protocol: Protocol, str
 /** A whitelist of shapes and public termination signals, never an arbitrary
  * provider object, error message, URL, signature or hidden reasoning block. */
 export interface ResponseDiagnostics {
+  phase?: import('./failureDiagnostic').FailureDiagnostic['phase'];
+  upstreamClass?: import('./failureDiagnostic').FailureDiagnostic['upstreamClass'];
+  toolParse?: Omit<NonNullable<import('./failureDiagnostic').FailureDiagnostic['toolParse']>, 'argumentsSample'>;
   jsonRepaired?: true;
   deliveryRecovery?: string[];
   storyFormatting?: Pick<import('./failureDiagnostic').FailureDiagnostic, 'recovery' | 'removedActionLines' | 'storyEnvelope'>;

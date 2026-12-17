@@ -457,7 +457,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     let storyLayer: 'request' | 'story_validation' | 'upstream' | 'wrapper' = 'request';
     const deadline = diagnostics.tavern?.timeline?.deadlinePhase;
     if (step === 'response') storyLayer = 'story_validation';
-    else if (deadline === 'wrapper_restore') storyLayer = 'wrapper';
+    else if (deadline === 'wrapper_restore' || readFailureDiagnostic(failure)?.phase === 'wrapper_restore') storyLayer = 'wrapper';
     else if (deadline === 'upstream_read' || deadline === 'awaiting_headers' || deadline === 'awaiting_bytes') storyLayer = 'upstream';
     else if (deadline) storyLayer = 'request';
     else if (diagnostics.tavern?.upstreamError || path?.startsWith('tavern.upstream.')) storyLayer = 'upstream';
@@ -495,6 +495,12 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       if (Object.keys(patch).length) attachFailureDiagnostic(failure, patch, secrets);
       if (reasoningText) attachFailureDiagnostic(failure, { reasoningTags: reasoningTagPresence(reasoningText) }, secrets);
       const formatting = readFailureDiagnostic(failure);
+      // The copyable Story report never includes argument excerpts, even for other tool failures.
+      if (formatting) {
+        const { phase, upstreamClass, toolParse } = formatting;
+        diagnostics = { ...diagnostics, phase, upstreamClass,
+          toolParse: toolParse && { reason: toolParse.reason, issue: toolParse.issue, frame: toolParse.frame } };
+      }
       if (formatting?.envelope) diagnostics = { ...diagnostics, envelope: formatting.envelope };
       if (formatting?.recovery || formatting?.storyEnvelope || formatting?.removedActionLines !== undefined)
         diagnostics = { ...diagnostics, storyFormatting: { recovery: formatting.recovery,

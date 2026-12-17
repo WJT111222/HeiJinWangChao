@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { parseStoryEnvelope } from '../services/validation/aiOutputs';
-import { AiError, safeAiError } from '../services/ai/errors';
+import { AiError, manualRetryOnly, postDeliveryUnknown, safeAiError } from '../services/ai/errors';
+import { attachFailureDiagnostic } from '../services/ai/failureDiagnostic';
+import { feedbackSchema } from '../services/feedback/contract';
+import { prepareErrorPayload } from '../services/feedback/report';
 import { defaultSettings } from '../ui/settings/model';
 import type { StoryDiagnostic } from '../domain/storyDiagnostics';
 import { storyFailure } from '../services/validation/storyDiagnostics';
@@ -94,6 +97,57 @@ describe('Story failures report the actual existing rejection branch', () => {
 });
 
 describe('Story diagnostic privacy and compatibility', () => {
+  it('上游工具异常在阶段提示、运行日志和反馈中保留原路径和分类，不改重试标记', () => {
+    const path = 'tavern.upstream.tool';
+    const original = new AiError('invalid_output', undefined, { fieldPath: path });
+    const diagnostic = { phase: 'tool_parse', toolParse: { reason: 'wrapper_shape' }, httpStatus: 200 } as const;
+    attachFailureDiagnostic(original, diagnostic);
+    manualRetryOnly.add(original);
+    // 文学脚本直接传递原异常，王朝内置交付在运行层已重建过异常。
+    const wrapped = storyFailure(original, true);
+    for (const error of [original, wrapped]) {
+      expect(safeAiError(error)).toMatchObject({ details: { fieldPath: path }, message: expect.stringContaining('上游响应协议异常') });
+      const log = runtimeLogEvent(1, 'story', 'failed', error);
+      expect(log.message).toContain('上游响应协议异常');
+      expect(log.message).not.toContain('正文输出结构无法识别');
+      const fields = { stage: 'story', code: 'invalid_output', fieldPath: path, diagnostic };
+      expect(log).toMatchObject(fields);
+      expect(log.storyRule).toBeUndefined();
+      const report = feedbackSchema.parse(prepareErrorPayload([log], [], { content: false, reasoning: false })(''));
+      if (report.kind !== 'error') throw new Error('应为错误报告');
+      expect(report.errors[0]).toMatchObject(fields);
+      expect(report.errors[0].storyRule).toBeUndefined();
+    }
+    expect(manualRetryOnly.has(original)).toBe(true);
+    expect(manualRetryOnly.has(wrapped as AiError)).toBe(false);
+    expect((wrapped as AiError).details?.fieldPath).toBeUndefined();
+  });
+  it.each(['tavern.upstream.format', 'tavern.upstream.finish_reason', 'tavern.wrapper', 'tavern.unhandled_tool', 'tavern.spreset.processor'])(
+    '已定位的交付错误 %s 不归入正文格式错误', fieldPath => {
+      const log = runtimeLogEvent(1, 'story', 'failed', new AiError('invalid_output', undefined, { fieldPath }));
+      expect(log.fieldPath).toBe(fieldPath);
+      expect(log.storyRule).toBeUndefined();
+    },
+  );
+  it('同路径的输出上限和审核错误保留各自的诊断', () => {
+    const path = 'tavern.upstream.finish_reason';
+    const limit = new AiError('output_limit', undefined, { fieldPath: 'tavern.upstream.tool' });
+    expect(runtimeLogEvent(1, 'story', 'failed', limit).message).toContain('模型达到输出上限');
+    const filter = new AiError('content_filter', undefined, { fieldPath: path });
+    expect(runtimeLogEvent(2, 'story', 'failed', filter).message).toContain('内容审核');
+  });
+  it('上游响应头超时、传输中断、正文格式错误分别提示，未知路径不透出', () => {
+    const timeout = runtimeLogEvent(1, 'story', 'failed', postDeliveryUnknown('timeout', false));
+    expect(timeout.message).toContain('请求超时');
+    expect(timeout.message).toContain('上游响应头');
+    expect(timeout.message).toContain('可能已受理或计费');
+    const interrupted = runtimeLogEvent(2, 'story', 'failed', new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.read' }));
+    expect(interrupted.message).toContain('上游响应传输中断');
+    expect(interrupted.fieldPath).toBe('tavern.upstream.read');
+    const unknown = runtimeLogEvent(3, 'story', 'failed', new AiError('invalid_output', undefined, { fieldPath: 'tavern.upstream.private_secret' }));
+    expect(unknown.message).toContain('正文输出结构无法识别');
+    expect(JSON.stringify(unknown)).not.toContain('private_secret');
+  });
   it('unknown Schema keys and supplied values never enter diagnostics', () => {
     const source = '[{"group":"npc","observedFact":"private-game-detail","private-secret-key":42}]';
     const parsed = parseStoryEnvelope(body.replace('[]', source), 'regular', settings());

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { DataError } from '../../domain/common';
 import { StoryValidationError, storyFieldPath } from '../../domain/storyDiagnostics';
 import type { StoryDiagnostic, StoryTag, StoryRule } from '../../domain/storyDiagnostics';
-import { AiError } from '../ai/errors';
+import { AiError, storyDeliveryFailure } from '../ai/errors';
 import { carryFailureDiagnostic } from '../ai/failureDiagnostic';
 
 /** Diagnose only missing REQUIRED tags; an absent project <thinking> is valid. */
@@ -62,7 +62,7 @@ const timeFailureRules: Record<string, StoryRule> = {
 export function storyFailure(error: unknown, knownStoryResponse = false): unknown {
   if (error instanceof AiError) {
     if (knownStoryResponse && error.code === 'invalid_output' && !error.details?.storyRule) {
-      const failure = new AiError(error.code, error.status, { storyRule: 'structure_unrecognized' });
+      const failure = storyDeliveryFailure(error) ?? new AiError(error.code, error.status, { storyRule: 'structure_unrecognized' });
       carryFailureDiagnostic(error, failure);
       return failure;
     }
