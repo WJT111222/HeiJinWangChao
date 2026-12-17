@@ -1924,7 +1924,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 20344,
+      "characters": 20362,
       "version": "1.2.0-variable-source-port",
       "messageRole": null,
       "activation": "never",
@@ -1934,7 +1934,7 @@
       "orderGroup": "reference",
       "reorderable": false,
       "category": "documentation",
-      "contentSha256": "c2af39e222c76a839bb1c1f5b63294cbf81fb001345be1824925650973eeb9e7",
+      "contentSha256": "7ebd6d82dee4d3e8b72bbc0bb820fb9ec2dc1823b7d61757ee51b84c588f0b99",
       "placeholders": [
         "immediateMemoryTurns",
         "maxNarrativeChars",
@@ -3292,7 +3292,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 1351,
+      "characters": 1358,
       "version": "1.0.0",
       "messageRole": "system",
       "activation": "pure-love-mode",
@@ -3302,7 +3302,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "99ebbbd8f989aef4c450299d2a86824c1d87919523d97b84ce5a1d1a4aefa4b4",
+      "contentSha256": "72f6e095ea1e0fd9cca6fdabb8c1d1b8542bde5be69320a844e2e060dd91d9d2",
       "placeholders": []
     },
     {

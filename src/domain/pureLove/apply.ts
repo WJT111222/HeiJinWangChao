@@ -96,7 +96,6 @@ export function applyPureLove(state: GameState, command: PureLoveCommand, turnId
   commands: readonly DomainCommand[], pendingSceneClock = false) {
   const love = archive(state);
   requireData(command.expectedRevision === state.revision, 'REVISION_CONFLICT', '伴侣候选的存档版本已改变');
-  const used = new Set<string>();
   for (const change of command.changes) {
     if (!('relationshipCommandId' in change)) {
       applyPureLoveRecord(love, state, change, { turnId, at: state.worldClock, reason: command.evidence }, pendingSceneClock);
@@ -105,9 +104,8 @@ export function applyPureLove(state: GameState, command: PureLoveCommand, turnId
     const current = active(love);
     const same = current?.npcId === change.npcId;
     checkPerson(state, change, change.op === 'establish' && (!same || current.status === 'unconfirmed'));
-    requireData(hasRelationshipWrite(commands, change) && !used.has(change.relationshipCommandId),
-      'PARTNER_REFERENCE', '关系变更须关联同一人物阶段中对应角色的独立关系写入');
-    used.add(change.relationshipCommandId);
+    requireData(hasRelationshipWrite(commands, change),
+      'PARTNER_REFERENCE', '关系变更须关联同一人物阶段中对应角色的关系写入');
     const source = { turnId, at: state.worldClock, reason: change.quote ?? command.evidence };
     if (change.op === 'end') {
       requireData(same && current.id === change.segmentId, 'PARTNER_CONFLICT', '只能结束当前正式关系段落');

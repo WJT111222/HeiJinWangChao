@@ -56,19 +56,39 @@ function diaryFailure(error: unknown) {
   return new AiError(error.code).message;
 }
 
+const interrupted = '上次请求中断，服务端可能已处理。未自动重发，重试可能再次计费。';
+const diaryLock = (id: string) => 'heijin.diary:' + id;
+
+// Closing a writer tab releases its lock without broadcasting. Observe that release
+// only while a reader is open. A completed or retried ticket needs no write.
+export async function observeDiaryWriter(store: DiaryRepository, saveId: string, instance: string | null,
+  job: Pick<DiaryTask, 'id' | 'attempt'>, signal: AbortSignal) {
+  await navigator.locks.request(diaryLock(job.id), { signal }, async () => {
+    const tasks = await store.list(saveId, instance);
+    const running = tasks.find(row => row.id === job.id && row.attempt === job.attempt && row.status === 'running');
+    if (signal.aborted) return;
+    if (running) {
+      await store.fail(running, interrupted);
+      diaryChanged();
+    } else updates.dispatchEvent(new Event('change'));
+  });
+}
+
 // This lock is per diary, never a turn, memory or save lock. Only a queued job can start automatically.
 // A running ticket without its owner means delivery is uncertain, even if the page just reloaded.
 export async function runDiary(store: DiaryRepository, task: DiaryTask, timeoutSeconds: number, retry = false) {
   if ((task.status === 'failed') !== retry) return;
-  await navigator.locks.request('heijin.diary:' + task.id, { ifAvailable: true }, async lock => {
+  await navigator.locks.request(diaryLock(task.id), { ifAvailable: true }, async lock => {
     if (!lock) return;
     if (task.status === 'running') {
-      await store.fail(task, '上次请求中断，服务端可能已处理。未自动重发，重试可能再次计费。');
+      await store.fail(task, interrupted);
       diaryChanged();
       return;
     }
     const claimed = await store.claim(task);
-    if (!claimed) return;
+    // A claim can consume a stale ticket after a clock correction. Refresh the
+    // directory once even when there is no request (and therefore no finally).
+    if (!claimed) return diaryChanged();
     const controller = new AbortController();
     active.set(task.id, controller);
     diaryChanged();

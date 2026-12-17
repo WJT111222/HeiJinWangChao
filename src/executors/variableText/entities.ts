@@ -19,7 +19,7 @@ export const memoryInputSchema = z.strictObject({ text: textInputSchema, knowled
 export const orgKnowledgeInputSchema = z.strictObject({ category: z.enum(['holding', 'intel']), text: textInputSchema,
   source: textInputSchema, knowledgeKind: z.enum(['observed', 'reported']), locationId: IdSchema.optional(), statusText: z.string().optional() });
 
-/** 文本协议不要求模型猜测程序生成的命令 ID。每次正式变化按顺序关联同一人物的一次关系写入。 */
+/** 文本协议不要求模型猜测程序生成的命令 ID。同一人的多次变化可以共用一条最终关系描述。 */
 export function linkPureLoveChanges(value: JsonValue, commands: readonly DomainCommand[]) {
   if (!Array.isArray(value)) return value;
   const used = new Set<string>();
@@ -30,8 +30,9 @@ export function linkPureLoveChanges(value: JsonValue, commands: readonly DomainC
   return value.map(edit => {
     if (!edit || typeof edit !== 'object' || Array.isArray(edit) ||
       (edit.op !== 'establish' && edit.op !== 'end') || 'relationshipCommandId' in edit) return edit;
-    const link = commands.find(c => !used.has(c.commandId) && (c.type === 'CreateNpc' ? c.npc.id === edit.npcId
-      : c.type === 'UpdateNpc' && c.npcId === edit.npcId && c.changes.relationshipText !== undefined));
+    const writes = commands.filter(c => c.type === 'CreateNpc' ? c.npc.id === edit.npcId
+      : c.type === 'UpdateNpc' && c.npcId === edit.npcId && c.changes.relationshipText !== undefined);
+    const link = writes.find(c => !used.has(c.commandId)) ?? writes.at(-1);
     if (!link) return edit;
     used.add(link.commandId);
     return { ...edit, relationshipCommandId: link.commandId };

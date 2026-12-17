@@ -16,7 +16,9 @@ import {
 import type { SaveRepository, VariableSnapshot } from '../../services/storage/saveRepository';
 import './variable-manager.css';
 
-import { partnerChoices, partnerDate, partnerLabel, partnerVariables, stagePartnerVariables } from './partnerVariables';
+import { blankRecord, PartnerRecordEditor } from './PartnerRecordEditor';
+import { appendPartnerRecord, partnerCollection, partnerObservation } from './partnerRecords';
+import { editableViewPath, partnerChoices, partnerDate, partnerLabel, partnerVariables, stagePartnerVariables, variableDiffView } from './partnerVariables';
 import { VariableTree } from './VariableTree';
 import {
   json,
@@ -34,7 +36,7 @@ type Editor = {
   path: string;
   value: string;
   initial: string;
-  format: 'string' | 'number' | 'boolean' | 'json';
+  format: 'string' | 'number' | 'boolean' | 'json' | 'record';
 };
 type Props = {
   repository: SaveRepository;
@@ -91,16 +93,19 @@ export function VariableManager({
   function read(path: string[]) {
     return path[0] === 'pureLove' ? atPath({ pureLove: partner }, path) : atPath(working, path);
   }
+  const baseline = useMemo(() => base && partnerVariables(base.state), [base]);
+  // Comparing raw arrays could expose the entire hidden family when one public link is removed.
   const changes = useMemo(
-    () => (base && working ? changesBetween(base.state, working) : []),
-    [base, working],
+    () => (base && working
+      ? changesBetween(variableDiffView(base.state, baseline), variableDiffView(working, partner)) : []),
+    [base, working, baseline, partner],
   );
   const changeCount = changes.length + Number(!!known);
   const preview = useMemo(() => {
     if (!base || !working || !changeCount) return undefined;
     try {
-      const { state: next } = preparePlayerVariableSave(base.state, working, base.draft, known);
-      return { effects: changesBetween(working, next).filter(change => change.path[0] !== 'pureLove'), history: relatedVariableHistory(base.state, next) };
+      const { state: next, keepStoryOrigin } = preparePlayerVariableSave(base.state, working, base.draft, known);
+      return { keepStoryOrigin, effects: changesBetween({ ...working, pureLove: undefined }, { ...next, pureLove: undefined }), history: relatedVariableHistory(base.state, next) };
     } catch (error) {
       return { error: error instanceof Error ? error.message : '无法计算修改影响。' };
     }
@@ -151,6 +156,21 @@ export function VariableManager({
       startEditor(target, json(read(parsePointer(target))));
     } else setEditor(undefined);
   }
+  function recordAction(path: string[], action: 'append' | 'delete') {
+    if (!working || !base || !canNavigate()) return;
+    if (action === 'append') {
+      startEditor(pointer(path), JSON.stringify(blankRecord(path, base.state)), 'record');
+      return;
+    }
+    if (partnerObservation(path) && !atPath(working, path)) {
+      setMessage('当前没有可清除的记录。');
+      return;
+    }
+    const changed = revisePath({ pureLove: partner }, pointer(path), 'delete', undefined);
+    setWorking(stagePartnerVariables(working, base.state, partner, changed.pureLove));
+    setEditor(undefined);
+    setMessage((partnerObservation(path) ? '清除' : '删除') + '已加入待保存修改。');
+  }
   function stage() {
     if (!working || !editor || !base) return;
     try {
@@ -179,10 +199,12 @@ export function VariableManager({
         }
       } else {
         const path = parsePointer(editor.path);
-        if (!editableVariablePath(path, base?.state)) throw new Error('此路径由专用事务维护，仅供查看。');
+        if (!editableViewPath(path, base.state, read(path))) throw new Error('此路径由专用事务维护，仅供查看。');
         if (path[0] === 'pureLove') {
-          const changed = revisePath({ pureLove: partner }, editor.path, mode === '路径修订' ? operation : 'set',
-            partnerDate(path) && value === '' ? null : value);
+          const op = editor.format === 'record' ? 'push' : mode === '路径修订' ? operation : 'set';
+          const changed = op === 'push' && partnerCollection(path)
+            ? editAtPath({ pureLove: partner }, editor.path, appendPartnerRecord(read(path), value))
+            : revisePath({ pureLove: partner }, editor.path, op, partnerDate(path) && value === '' ? null : value);
           next = stagePartnerVariables(working, base.state, partner, changed.pureLove);
         } else if (
           mode === '结构树' &&
@@ -243,7 +265,11 @@ export function VariableManager({
   const roots = rootsFor(working, section);
   const choices = editor && mode === '结构树' ? partnerChoices(parsePointer(editor.path), base.state) : undefined;
   const readOnlySection = mode === '分区 JSON' && section !== '伴侣' && !roots.some((key) => editableVariablePath([key], base.state));
-  const changeText = (value: string) => editor && setEditor({ ...editor, value });
+  const changeText = (value: string) => {
+    if (!editor) return;
+    if (editor.format === 'record') setMessage('');
+    setEditor({ ...editor, value });
+  };
   const editForm = editor && (
     <div className="variable-editor">
       {mode === '路径修订' ? (
@@ -271,7 +297,7 @@ export function VariableManager({
             >
               <option value="set">设置值</option>
               <option value="add">数值增减</option>
-              <option value="push">追加数组元素</option>
+              <option value="push">{section === '伴侣' ? '追加记录或数组元素' : '追加数组元素'}</option>
               <option value="delete">删除字段或元素</option>
             </select>
           </label>
@@ -296,9 +322,11 @@ export function VariableManager({
           </button>
         </>
       ) : (
-        mode === '结构树' && <code>{editor.path}</code>
+        mode === '结构树' && editor.format !== 'record' && <code>{editor.path}</code>
       )}
-      {(mode !== '路径修订' || operation !== 'delete') && (
+      {editor.format === 'record' ? (
+        <PartnerRecordEditor path={parsePointer(editor.path)} basis={base.state} value={editor.value} change={changeText} />
+      ) : (mode !== '路径修订' || operation !== 'delete') && (
         <label>
           {mode === '分区 JSON'
             ? '原始分区 JSON'
@@ -383,8 +411,11 @@ export function VariableManager({
           </div>
           {section === '伴侣' && <p className="muted">
             {Object.keys(partner?.segments ?? {}).length
-              ? '此处纠正原档案。改为尚未确立会撤销本段的正式身份变更，保留共同记录和日记。时间可留空或填写带时区的游戏时间，如 2026-11-08T09:00:00+08:00。'
+              ? '改为尚未确立会撤销本段的正式身份变更，保留共同记录和日记。误指定了别人？先将现役改为尚未确立，再在伴侣档案更换对象。已有后续段落时，旧记录仍保留在历史中。时间可留空或填写带时区的游戏时间，如 2026-11-08T09:00:00+08:00。'
               : '尚无伴侣档案。可以先在世界资料中指定联系人。'}
+          </p>}
+          {section === '伴侣' && mode === '分区 JSON' && <p className="muted">
+            共同记录按序号列出，删除时保留其他条目的原序号。新增可另用新键，或在结构树按名称选择人物、填写内容。
           </p>}
           {mode === '结构树' && (
             <ul className="variable-tree" data-partner={section === '伴侣' || undefined}>
@@ -398,6 +429,7 @@ export function VariableManager({
                   editor={editForm}
                   editorPath={editor?.path}
                   choose={choose}
+                  recordAction={recordAction}
                 />
               ))}
             </ul>
@@ -424,7 +456,7 @@ export function VariableManager({
                     <li key={path}>
                       <code>{path}</code>
                       <small>{row.type}</small>
-                      {editableVariablePath(row.path, base.state) ? (
+                      {editableViewPath(row.path, base.state, read(row.path)) ? (
                         <button
                           aria-label={`修订 ${path}`}
                           onClick={() =>
@@ -504,7 +536,8 @@ export function VariableManager({
             </section>
           )}
           <p>
-            保存后保留本轮行动，清除基于旧变量的未结算正文和候选。撤回或恢复历史节点时，将读取该时点的变量。
+            {preview?.keepStoryOrigin ? '保存后保留本轮行动与正文，复核关联候选。' : '保存后保留本轮行动，清除基于旧变量的未结算正文和候选。'}
+            撤回或恢复历史节点时，将读取该时点的变量。
           </p>
         </section>
       )}

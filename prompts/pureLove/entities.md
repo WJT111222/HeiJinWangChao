@@ -4,7 +4,7 @@
 
 有变化时用一条 `set pureLove.changes = [...]`，按事实发生顺序排列操作。每项依据 TEXT_COMMAND_CATALOG 填 op、npcId、identityKey、segmentId 及相应字段。同一现役对象确立或变更身份沿用原段落。自动绑定新对象、结束后复合均新建段落并取全新 ID。新确立的对象须已确认成年且符合 SAVE_STATE.haremGenderPreference。原档案未确立时可与另一人确立关系，原档案将自动归档。正式关系须先结束才能另立。
 
-- establish 按双方实际决定写 dating、engaged 或 married，可直接确立婚约或婚姻。end 按实填写 breakup、divorce 或 bereavement。可用 quote 简述缘由。每次变化在同批为同一 NPC 对应写一次符合剧情的 relationshipText，沿用建档或更新路径，由程序按顺序关联。仅关系描述变化无须改变正式身份。
+- establish 按双方实际决定写 dating、engaged 或 married，可直接确立婚约或婚姻。end 按实填写 breakup、divorce 或 bereavement。可用 quote 简述缘由。正式关系有变化时，同批通过 NPC 建档或更新写明 relationshipText。同一人本轮只需写一次最终关系，若分次写则按顺序关联。仅关系描述变化无须改变正式身份。
 - livingSituation 写实际相处安排。timeline 选值得记住的日常或转折，可据已知经历补录相识往事。已记事件和正式关系历史不用重抄，有据更正用 correctTimeline 和原 id。
 - keepsake 独立记录纪念物的名称、形成时间、描述、共同经历与情感意义、当前状态。按剧情记录保存、赠予、遗失等变化，和背包、资产互不联动。时间线和纪念物日期不详填 null。
 - promise 记录双方已确认的约定及履行、修改、失效或破裂。jointPlan 记录双方认可的共同安排和实际进展。个人行动可提供线索，单方打算不代替共同决定。纪念物、约定和计划新增用新 id，变化时用原 id 写该条完整现状。上述共同记录在段落结束前更新。

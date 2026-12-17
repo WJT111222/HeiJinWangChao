@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from './helpers/test';
 
-// Complete V15 request bodies including the common NPC relationship guidance, without native planning.
+// #414 (4f829beb) V15 bodies, before #420 added the default preference to SAVE_STATE.
 const exploration = {
   'huluhulu-120': '6f4ec161edfa52a271da758c0307749f02423cd847a906585f403558195bbc41',
   'meowssiah': 'edc0732f26a1689c01f3c88d78ed5b17e00b56df0b3f938cec0e9b4cbaa9b1eb',
@@ -98,9 +98,15 @@ for (const { mode, preset, digest } of cases) {
       expect(body).toContain('单恋或长期停滞');
       expect(body).toContain('一见钟情和重大突破');
       expect(body).not.toMatch(/NEARBY_STORY_EVENTS|RECENT_STORY_INTENSITY|playerAction|PA_HISTORY_SENTINEL_2BEC/u);
-      const version = /(\\*"SAVE_STATE\\*":\{\\*"schemaVersion\\*":)15\b/g;
-      expect([...body.matchAll(version)]).toHaveLength(1);
-      expect(createHash('sha256').update(requests[0]).digest('hex')).toBe(digest);
+      const snapshots = [...body.matchAll(/(\\*")SAVE_STATE\1:\{\1schemaVersion\1:15\b/g)];
+      expect(snapshots).toHaveLength(1);
+      // Some presets nest the JSON in a second string. Require exactly the #420 insertion
+      // with the snapshot's escaping, value and position, then check every other byte against #414.
+      const q = snapshots[0][1];
+      const preference = `,${q}haremGenderPreference${q}:${q}female${q}`;
+      expect(body.match(/haremGenderPreference/g)).toHaveLength(1);
+      expect(body).toContain(`${q}tasks${q}:{}${preference},${q}timeline${q}:[]`);
+      expect(createHash('sha256').update(body.replace(preference, '')).digest('hex')).toBe(digest);
     } finally { upstream.closeAllConnections(); await new Promise<void>(resolve => upstream.close(() => resolve())); }
   });
 }

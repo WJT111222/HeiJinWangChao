@@ -210,3 +210,23 @@ it('补录性别后按稳定身份复核，未知身份与普通建档不被当�
   expect(reconcilePendingPureLove({ ...state, haremGenderPreference: 'any' }, draft)).toBe(draft);
   expect(reconcilePendingPureLove(worldState(), draft)).toBe(draft);
 });
+
+it('同人跨段共用最终关系说明，缓存后偏好改变时不留下不成立的说明或半次关系变更', () => {
+  const state = initial();
+  state.pureLove!.activeSegmentId = 'old';
+  state.pureLove!.segments.old = {
+    id: 'old', npcId: 'scene', identityKey: 'identity-scene', origin: 'story', status: 'dating',
+    history: [{ status: 'dating', reason: '确立关系', turnId: 'previous', at: state.worldClock }],
+    timeline: [], keepsakes: [], promises: [], jointPlans: [],
+  };
+  const draft = candidate([update('scene', 'relation', '重新相恋'), relationship({
+    op: 'end', npcId: 'scene', identityKey: 'identity-scene', segmentId: 'old',
+    reason: 'breakup', relationshipCommandId: 'relation',
+  }, establish('scene'))], narrative);
+  expect(settleTurn(state, draft, state.updatedAt).pureLove!.activeSegmentId).toBe('new');
+  state.haremGenderPreference = 'male';
+  const revised = reconcilePendingPureLove(state, draft);
+  const saved = settleTurn(state, revised, state.updatedAt);
+  expect(saved.npc.scene.relationshipText).toBe(state.npc.scene.relationshipText);
+  expect(saved.pureLove).toEqual(state.pureLove);
+});

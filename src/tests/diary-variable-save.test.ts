@@ -66,6 +66,34 @@ it('仅日记变化不触发业务改写，变量先保存也不会丢失在途�
   expect(current.epoch).toBe(saved.epoch);
 });
 
+it.each(['归档', '变量'] as const)('%s先保存，主角、NPC、伴侣关系及共同记录纠错与日记原文同时保留', async first => {
+  const { editor, writer, id, instance, base, edited, running, open } = await tabs();
+  const task = await running();
+  const segment = edited.pureLove!.segments.reunion;
+  edited.protagonist.name = '林平';
+  segment.status = 'engaged';
+  segment.keepsakes[0].meaning = '那天没赶上渡船。';
+  segment.timeline[0].text = '在校门口第一次见面。';
+  await writer.diaries.setAutomatic(id, instance, false);
+  if (first === '归档') expect(await writer.diaries.complete(task, body)).toBe(true);
+  await editor.savePlayerVariables(base, edited);
+  if (first === '变量') {
+    expect(await writer.diaries.list(id, instance)).toEqual([task]);
+    expect(await writer.diaries.complete(task, body)).toBe(true);
+  }
+  const latest = await (await open()).load(id);
+  expect(latest.protagonist.name).toBe(edited.protagonist.name);
+  expect(latest.npc).toEqual(edited.npc);
+  const saved = latest.pureLove!.segments.reunion;
+  expect(saved.status).toBe('engaged');
+  expect(saved.keepsakes[0].meaning).toBe(segment.keepsakes[0].meaning);
+  expect(saved.timeline[0].text).toBe(segment.timeline[0].text);
+  expect(latest.pureLove!.autoDiary).toBe(false);
+  expect(latest.pureLove!.diaries.slice(0, -1)).toEqual(base.state.pureLove!.diaries);
+  expect(latest.pureLove!.diaries.at(-1)).toMatchObject({ id: task.id, body, segmentId: segment.id });
+  expect(await writer.diaries.list(id, instance)).toEqual([]);
+});
+
 it('首回合前首次切换日记开关不改变已捕获的时间线，仍核验过期 epoch', async () => {
   const { editor, writer } = await tabs();
   const { saveId } = await editor.create({ ...game('opening'), relationshipMode: 'pureLove', pureLove: emptyPureLove() });

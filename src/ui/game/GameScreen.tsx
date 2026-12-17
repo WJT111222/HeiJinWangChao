@@ -796,6 +796,18 @@ export function GameScreen({
   }, [repository, state.saveId, inspectionBasis, state.revision, instance, inspectionDraftRevision]);
   const workflowInspection = inspectionView?.repository === repository && inspectionView.basis === inspectionBasis
     ? inspectionView.data : undefined;
+  // Switching archive tabs or typing an action does not change earlier chapters.
+  // Keep the reader mounted and let image controls receive their context updates.
+  const settledContent = useMemo(() => view.journal.map((entry, index) => (
+    <div key={entry.turnId} className="settled-story-content">
+      <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
+      <StoryReading narrative={entry.narrative} protagonistName={state.protagonist.name} presetId={state.journal[index]?.storyPresetId} depth={2 * (view.journal.length - 1 - index)} />
+      <StoryWordCount narrative={entry.narrative} />
+      <SettlementNotice settlement={state.journal[index] && inspectSettlement(state.journal[index], workflowInspection)} />
+      {state.system && <SystemTurnNotice records={systemNotices.get(entry.turnId)} system={state.system} dollName={dollName} />}
+      <ImageEntry kind="story" id={entry.turnId}/>
+    </div>
+  )), [view.journal, state, compactSidebars, workflowInspection, systemNotices, dollName]);
   const reviewDraft = useMemo(() => validDraft && draft ? inspectDraft(draft, workflowInspection?.draft) : undefined,
     [draft, validDraft, workflowInspection]);
   const lastSettled = awaitingAction || !validDraft ? state.journal.at(-1) : undefined;
@@ -1109,14 +1121,7 @@ export function GameScreen({
             <Fragment key={entry.turnId}>
               {showPlayerAction && <PlayerAction action={state.journal[index]?.playerAction} protagonistName={hero.name} />}
               <article data-reading-turn={entry.turnId} className={`story-entry glass ${index < view.journal.length - 1 || draft?.story || streamingPreview || storyRetryWait ? 'past' : 'latest'}`}>
-                <div className="settled-story-content">
-                  <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
-                  <StoryReading narrative={entry.narrative} protagonistName={hero.name} presetId={state.journal[index]?.storyPresetId} depth={2 * (view.journal.length - 1 - index)} />
-                  <StoryWordCount narrative={entry.narrative} />
-                  <SettlementNotice settlement={state.journal[index] && inspectSettlement(state.journal[index], workflowInspection)} />
-                  {state.system && <SystemTurnNotice records={systemNotices.get(entry.turnId)} system={state.system} dollName={dollName} />}
-                  <ImageEntry kind="story" id={entry.turnId}/>
-                </div>
+                {settledContent[index]}
                 {index===view.journal.length-1&&showChanges&&<TurnChanges state={state} comparison={turnComparison} mobile={compactSidebars} onOpen={openChange}/>}
               </article>
             </Fragment>

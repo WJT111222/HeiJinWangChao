@@ -335,7 +335,7 @@ describe('关系命令复核', () => {
     expect(result.npc.a.relationshipText).toBe('已婚');
   });
 
-  it('同名不能替代稳定身份，拒绝缺失、错人、未写关系或重复使用的引用', () => {
+  it('同名不能替代稳定身份，拒绝缺失、错人、未写关系的引用，同人可共享最终描述', () => {
     const state = initial();
     state.npc.b.name = state.npc.a.name;
     const [update, bind] = commands(state, proposal());
@@ -346,12 +346,15 @@ describe('关系命令复核', () => {
       entityTurn(state, dating, [{ ...update, npcId: 'b' }, bind]),
       entityTurn(state, dating, [bind]),
       entityTurn(state, dating, [{ ...update, changes: { identity: '新部门主管' } }, bind]),
-      entityTurn(state, dating, [update, repeated]),
+      entityTurn(state, dating, [update, { ...repeated, changes: [proposal(), { ...proposal('b', 'second'), relationshipCommandId: update.commandId }] }]),
     ]) {
       expect(() => settleTurn(state, draft, state.updatedAt)).toThrow(expect.objectContaining({ code: 'PARTNER_REFERENCE' }));
     }
     expect(state.pureLove).toEqual(emptyPureLove());
     expect(state.npc.a.relationshipText).toBe('工作中相互信任');
+    const result = settleTurn(state, entityTurn(state, dating, [update, repeated]), state.updatedAt);
+    expect(result.pureLove!.segments.first.history.map(row => row.status)).toEqual(['dating', 'engaged']);
+    expect(result.npc.a.relationshipText).toBe(update.changes.relationshipText);
   });
 
   it('独立存档写入不能绕过人物阶段提交关系，NPC 写入一并回滚', async () => {

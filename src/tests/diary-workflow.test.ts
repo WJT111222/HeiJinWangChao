@@ -7,7 +7,7 @@ import { CredentialVault } from '../services/ai/credentials';
 import { AiError } from '../services/ai/errors';
 import { candidateResponseLimits, stageResponses } from '../services/ai/stageResponses';
 import { SaveRepository } from '../services/storage/saveRepository';
-import { cancelDiary, canCancelDiary, resumeDiaries, runDiary } from '../workflows/partnerDiary';
+import { cancelDiary, canCancelDiary, observeDiaryWriter, resumeDiaries, runDiary } from '../workflows/partnerDiary';
 import { game, npc } from './fixtures/game';
 import { completeDraft, elapsedVariables, submission } from './fixtures/turn';
 import { worldResult } from './fixtures/world';
@@ -63,7 +63,7 @@ async function setup(narrative?: string) {
     expect(options.ifAvailable).toBe(true);
     if (held.has(name)) return run(null);
     held.add(name);
-    try { await run({ name }); }
+    try { return await run({ name }); }
     finally { held.delete(name); }
   });
   vi.stubGlobal('navigator', { locks: { request } });
@@ -112,6 +112,28 @@ it('刷新后无人持锁的进行中任务只标为中断，恢复与重入均�
   expect((await repo.load(saveId)).pureLove!.diaries).toMatchObject([{ id: queued.id, turnId: queued.turnId, body: text }]);
 });
 
+it('阅读页关闭后停止等待，只有写作锁释放且仍为原尝试时才能标为中断', async () => {
+  const { send, queued, request } = await setup();
+  const original = (await repo.diaries.claim(queued))!;
+  const reader = new AbortController();
+  request.mockImplementationOnce(async (name, options, run) => {
+    expect(name).toBe('heijin.diary:' + original.id);
+    expect(options.signal).toBe(reader.signal);
+    reader.abort();
+    await run({ name });
+  });
+  await observeDiaryWriter(repo.diaries, saveId, null, original, reader.signal);
+  expect(await jobs()).toEqual([original]);
+  await repo.diaries.fail(original, '中断');
+  const retry = (await repo.diaries.claim((await jobs())[0]))!;
+  request.mockImplementation(async (name, _options, run) => run({ name }));
+  await observeDiaryWriter(repo.diaries, saveId, null, original, new AbortController().signal);
+  expect(await jobs()).toEqual([retry]);
+  await observeDiaryWriter(repo.diaries, saveId, null, retry, new AbortController().signal);
+  expect(await jobs()).toMatchObject([{ ...retry, status: 'failed', error: expect.stringContaining('未自动重发') }]);
+  expect(send).not.toHaveBeenCalled();
+});
+
 it('World 关闭不启动自动队列，自动写作关闭后旧调度失效，手动任务仍可恢复', async () => {
   const { send, queued } = await setup();
   await resume(false);
@@ -124,6 +146,37 @@ it('World 关闭不启动自动队列，自动写作关闭后旧调度失效，�
   await resume(false);
   expect(send).toHaveBeenCalledTimes(1);
   expect((await repo.load(saveId)).pureLove!.diaries).toMatchObject([{ id: manual.id, body: text }]);
+});
+
+it('一篇日记在途时可关闭自动写作并继续结算三回合，旧日记只追加到原来源', async () => {
+  const { send, queued, held } = await setup('方宁收拾好行李。');
+  let release!: (response: Response) => void, started!: () => void;
+  const sent = new Promise<void>(resolve => { started = resolve; });
+  send.mockImplementationOnce(() => new Promise<Response>(resolve => { release = resolve; started(); }));
+  const pending = resume();
+  await Promise.race([sent, pending]);
+  expect(send).toHaveBeenCalledTimes(1);
+  try {
+    await repo.diaries.setAutomatic(saveId, null, false);
+    for (let i = 0; i < 3; i++) {
+      await repo.bindTurnAction((await repo.loadDraft(saveId))!, '继续前行', true, true);
+      const draft = await completeDraft(repo, { variables: await elapsedVariables(repo, '前行一分钟', 60) });
+      const saved = await repo.commitTurn(submission(draft, ''));
+      expect(saved.state.turnNumber).toBe(i + 2);
+      expect(saved.state.pureLove!.diaries).toEqual([]);
+      await resume();
+      expect(held).toEqual(new Set(['heijin.diary:' + queued.id]));
+      expect(send).toHaveBeenCalledTimes(1);
+    }
+  } finally {
+    release(reply(text));
+    await pending;
+  }
+  expect(held.size).toBe(0);
+  expect(await jobs()).toEqual([]);
+  expect((await repo.load(saveId)).pureLove).toMatchObject({
+    autoDiary: false, diaries: [{ id: queued.id, turnId: queued.turnId, at: queued.at, body: text }],
+  });
 });
 
 it('上游上下文超限时保留完整正文并提示玩家，只有手动重试才再次发送原快照', async () => {
@@ -163,6 +216,29 @@ it('HTTP 413 提示请求体过大，保留原任务且不自动重发', async (
   expect(failed).toMatchObject({ ...queued, status: 'failed', error: expect.stringContaining('请求过大') });
   expect(failed.error).not.toContain(key);
   expect(failed.error).not.toContain(text);
+});
+
+it.each(['network', 'rate_limit'] as const)('%s 不重发、不改游戏变量，放弃后可按新设置手动生成', async code => {
+  const { send, queued, held } = await setup('方宁回家了。');
+  const before = await repo.load(saveId);
+  if (code === 'network') send.mockRejectedValueOnce(new TypeError('连接中断'));
+  else send.mockResolvedValueOnce(Response.json({ error: { message: text + key } }, { status: 429 }));
+  await resume();
+  await resume();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(held.size).toBe(0);
+  const [failed] = await jobs();
+  expect(failed).toMatchObject({ ...queued, status: 'failed', error: new AiError(code).message });
+  expect(await repo.load(saveId)).toEqual(before);
+  expect(await repo.diaries.discardFailed(saveId, null, failed)).toBe(true);
+  expect(await repo.diaries.manual(saveId, null, queued, 0)).toBeDefined();
+  send.mockResolvedValueOnce(reply(text));
+  await resume();
+  expect(send).toHaveBeenCalledTimes(2);
+  const body = JSON.parse(String(send.mock.calls[1][1]?.body));
+  expect(JSON.parse(body.messages.at(-1).content)).toMatchObject({ diaryReferenceTurns: 0, narrativeTurns: [] });
+  expect(await jobs()).toEqual([]);
+  expect((await repo.load(saveId)).pureLove!.diaries).toMatchObject([{ body: text }]);
 });
 
 it('普通参数错误不被误报为上下文超限，不展示上游错误原文', async () => {
@@ -214,4 +290,21 @@ it.each([
   expect(failed).toEqual({ ...queued, attempt: expect.any(String), status: 'failed', error: new AiError(code).message });
   expect((await repo.load(saveId)).pureLove!.diaries).toEqual([]);
   expect(stageResponses.getSnapshot()).toEqual([]);
+});
+
+it('修正时钟后失败任务的来源已在未来，重试不发请求并通知目录重读可用操作', async () => {
+  const { send, queued, notify } = await setup();
+  const running = (await repo.diaries.claim(queued))!;
+  await repo.diaries.fail(running, '已中断');
+  const [failed] = await jobs();
+  const base = await repo.loadVariableSnapshot(saveId);
+  await repo.savePlayerVariables(base, { ...base.state, worldClock: game().worldClock });
+  await runDiary(repo.diaries, failed, 10, true);
+  await resume();
+  expect(send).not.toHaveBeenCalled();
+  expect(await jobs()).toEqual([]);
+  expect(await repo.diaries.status(await repo.load(saveId), null, {})).toMatchObject({
+    target: { turnId: queued.turnId, segmentId: queued.segmentId },
+  });
+  expect(notify.mock.calls).toEqual([[null]]);
 });

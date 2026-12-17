@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { GameState } from '../../domain/state';
 import type { DiaryRepository } from '../../services/storage/diaryRepository';
-import { cancelDiary, canCancelDiary, diaryChanged, resumeDiaries, runDiary } from '../../workflows/partnerDiary';
+import { cancelDiary, canCancelDiary, diaryChanged, observeDiaryWriter, resumeDiaries, runDiary } from '../../workflows/partnerDiary';
 import { dateTime } from '../panels/playerView';
 import type { Settings } from '../settings/model';
 
@@ -34,6 +34,17 @@ export function DiaryControls({ diary, status, segmentId, onAutomatic }: {
   const [discarding, setDiscarding] = useState<DiaryJob>();
   const [error, setError] = useState('');
   function unavailable() { setError('日记任务暂时不可用，请检查浏览器存储并重新打开存档。'); }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    for (const job of status.jobs) {
+      if (job.status !== 'running' || canCancelDiary(job.id) || (segmentId && job.segmentId !== segmentId)) continue;
+      void observeDiaryWriter(store, saveId, instance, job, controller.signal).catch(() => {
+        if (!controller.signal.aborted) unavailable();
+      });
+    }
+    return () => controller.abort();
+  }, [store, saveId, instance, segmentId, status.jobs]);
 
   async function generate() {
     if (!status.target) return;
