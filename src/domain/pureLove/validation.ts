@@ -18,7 +18,7 @@ export function canEnd(status: PartnerSegment['status'], reason: PartnerTransiti
   return reason === 'bereavement' || (status === 'married' ? reason === 'divorce' : reason === 'breakup');
 }
 
-function segmentIssue(segment: PartnerSegment, now: number, { items, locations }: Pick<GameState, 'items' | 'locations'>) {
+function segmentIssue(segment: PartnerSegment, now: number, locations: GameState['locations']) {
   const { history, status, origin, activity } = segment;
   if (history.at(-1)?.status !== status || history[0].status === 'ended' ||
     (origin === 'manual' && history[0].status !== 'unconfirmed') ||
@@ -46,8 +46,9 @@ function segmentIssue(segment: PartnerSegment, now: number, { items, locations }
     if (new Set(rows.map(row => row.id)).size !== rows.length) return '伴侣共同记录 ID 重复';
   for (const event of segment.timeline)
     if (!valid(event) || event.occurredAt && Date.parse(event.occurredAt) > Date.parse(event.at)) return '共同经历晚于记录时间';
-  for (const item of segment.keepsakes)
-    if (!valid(item) || item.itemRef && !Object.hasOwn(items, item.itemRef)) return '纪念物引用或记录时间无效';
+  for (const keepsake of segment.keepsakes)
+    if (!valid(keepsake) || keepsake.obtainedAt && Date.parse(keepsake.obtainedAt) > Date.parse(keepsake.at))
+      return '纪念物形成时间或记录时间无效';
   for (const record of [...segment.promises, ...segment.jointPlans])
     for (const [index, entry] of record.history.entries())
       if (!valid(entry) || index && Date.parse(entry.at) < Date.parse(record.history[index - 1].at))
@@ -55,7 +56,7 @@ function segmentIssue(segment: PartnerSegment, now: number, { items, locations }
 }
 
 // No preference check on load: changing the preference never revokes an existing relationship.
-export function relationshipIssue(state: Pick<GameState, 'items' | 'locations' | 'initialCompanionId' | 'initialCompanionProfiles'> & {
+export function relationshipIssue(state: Pick<GameState, 'locations' | 'initialCompanionId' | 'initialCompanionProfiles'> & {
   relationshipMode?: RelationshipMode; harem?: unknown; pureLove?: PureLove;
   worldClock: string; openingTimePending?: true; npc: Record<string, NPC>;
 }) {
@@ -80,7 +81,7 @@ export function relationshipIssue(state: Pick<GameState, 'items' | 'locations' |
     if (active && !eligiblePartner(person, state.openingTimePending ? undefined : state.worldClock)) return '现役伴侣须为已确认成年的男性或女性人物';
     if (segment.origin === 'opening' && (segment !== ordered[0] || !isInitialCompanion(state, segment.npcId)))
       return '开局指定须关联唯一的初始同伴';
-    const issue = segmentIssue(segment, now, state);
+    const issue = segmentIssue(segment, now, state.locations);
     if (issue) return issue;
     end = active ? Infinity : Date.parse(segment.history.at(-1)!.at);
   }

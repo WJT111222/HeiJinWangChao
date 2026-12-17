@@ -19,7 +19,7 @@ type End = Extract<Change, { op: 'end' }>;
 const partner = (npcId: string) => ({ npcId, identityKey: 'identity-' + npcId });
 const dating = '两人明确确认，从今天起正式成为恋人。';
 const proposal = (npcId = 'a', segmentId = 'first'): Establish => ({
-  ...partner(npcId), op: 'establish', status: 'dating', mutual: true, segmentId, quote: dating,
+  ...partner(npcId), op: 'establish', status: 'dating', mutual: true, segmentId,
   relationshipCommandId: 'relationship-' + npcId,
 });
 
@@ -35,7 +35,7 @@ function initial() {
 }
 
 function commands(state: GameState, change: Change, relationshipText = '恋人') {
-  const expectedRevision = state.revision, evidence = change.quote;
+  const expectedRevision = state.revision, evidence = change.quote ?? '双方的选择';
   const update: Extract<DomainCommand, { type: 'UpdateNpc' }> = {
     type: 'UpdateNpc', npcId: change.npcId, commandId: change.relationshipCommandId,
     expectedRevision, evidence, changes: { relationshipText },
@@ -135,7 +135,7 @@ describe('纯爱模式人物阶段与正式回合', () => {
     expect(committed.pureLove!.segments[id].history.map(row => row.status)).toEqual(['unconfirmed', 'dating']);
     expect(Object.keys(committed.pureLove!.segments)).toHaveLength(3);
     expect(committed.npc.a.affinity).toBe(people.a.affinity);
-    const engagement: Establish = { ...proposal('a', id), status: 'engaged', quote: '两人共同宣布订婚。' };
+    const engagement = { ...proposal('a', id), status: 'engaged', quote: '两人共同宣布订婚。' } satisfies Establish;
     const next = await ready(repo, engagement.quote, commands(committed, engagement, '未婚妻'));
     const result = await repo.commitTurn(submission(next));
     expect(result.state.pureLove!.segments[id].history.map(row => row.status)).toEqual(['unconfirmed', 'dating', 'engaged']);
@@ -217,10 +217,10 @@ describe('关系命令复核', () => {
   it('同一游戏时钟下开局指定、正式换人和结束与段落 ID 的字典顺序无关', () => {
     const state = initial();
     state.initialCompanionId = 'a';
-    bindOpeningPartner(state, partner('a'), { turnId: 'opening', evidence: '同事' });
+    bindOpeningPartner(state, partner('a'), { turnId: 'opening' });
     const first = settleTurn(state, entityTurn(state, dating, commands(state, proposal('b', '1'))), state.updatedAt);
-    const end: End = { ...partner('b'), op: 'end', segmentId: '1', reason: 'breakup',
-      relationshipCommandId: 'relationship-b', quote: '两人正式分手。' };
+    const end = { ...partner('b'), op: 'end', segmentId: '1', reason: 'breakup',
+      relationshipCommandId: 'relationship-b', quote: '两人正式分手。' } satisfies End;
     const result = settleTurn(first, entityTurn(first, end.quote, commands(first, end, '前任')), first.updatedAt);
     expect(result.pureLove!.activeSegmentId).toBeUndefined();
     expect(Object.values(result.pureLove!.segments).map(row => row.status)).toEqual(['ended', 'ended']);
@@ -268,102 +268,97 @@ describe('关系命令复核', () => {
     expect(state).toEqual(before);
   });
 
-  it.each(['单方表白，对方未答应。', '两人只是朋友，并没有正式成为恋人。', '双方并未确立恋爱关系。'])(
-    '好感度满值和双方确认标记不能替代剧情证据，%s', quote => {
-      const state = initial();
-      state.npc.a.affinity = 100;
-      const ordinary = entityTurn(state, quote, []);
-      expect(settleTurn(state, ordinary, state.updatedAt).pureLove).toEqual(emptyPureLove());
-      const forged = entityTurn(state, quote, commands(state, { ...proposal(), quote }));
-      expect(() => settleTurn(state, forged, state.updatedAt)).toThrow(expect.objectContaining({ code: 'PARTNER_EVIDENCE' }));
-    },
-  );
-
-  it.each([
-    ['双方并没有正式成为恋人。', '正式成为恋人'],
-    ['陈宁拒绝了他的表白。', '陈宁拒绝了他的表白。'],
-    ['只是一起吃饭。', '只是一起吃饭。'],
-    ['旁人误以为他们是恋人。', '他们是恋人'],
-  ])('不能用片段、拒绝或无关事件确立关系，%s', (text, quote) => {
+  it('好感、称谓和正文都不能替代人物阶段的结构化关系命令', () => {
     const state = initial();
-    const forged = entityTurn(state, text, commands(state, { ...proposal(), quote }));
-    expect(() => settleTurn(state, forged, state.updatedAt)).toThrow(expect.objectContaining({ code: 'PARTNER_EVIDENCE' }));
+    state.npc.a.affinity = 100;
+    const [update] = commands(state, proposal(), '已婚');
+    const result = settleTurn(state, entityTurn(state, dating, [update]), state.updatedAt);
+    expect(result.pureLove).toEqual(emptyPureLove());
+    expect(result.npc.a).toEqual({ ...state.npc.a, relationshipText: '已婚' });
   });
 
   it.each([
-    ['双方没有分手。', '分手', '前任'],
-    ['下雨了。', '下雨了。', '前任'],
-    ['双方正式分手。', '双方正式分手。', '男朋友'],
-  ])('不能以否定、无关或相互矛盾的证据结束 A 后建立 B，%s', (story, quote, description) => {
+    ['dating', '她把另一把钥匙留在了桌上。', '最默契的搭档'],
+    ['engaged', 'On se dit oui.', '同事'],
+    ['married', '旁人还误以为他们只是朋友。', '从前未曾答应表白的人'],
+  ] as const)('允许直接确立 %s，正文、称谓、来源无需包含固定词句', async (status, story, text) => {
+    const repo = await repository(), state = await repo.create(initial());
+    const draft = await ready(repo, story, commands(state, { ...proposal(), status }, text));
+    const result = (await repo.commitTurn(submission(draft))).state;
+    expect(result.pureLove!.segments.first.history).toEqual([
+      { status, reason: '双方的选择', turnId: draft.turnId, at: result.worldClock },
+    ]);
+    expect(result.npc.a).toEqual({ ...state.npc.a, relationshipText: text });
+  });
+
+  it('旧候选的说明只用于追溯，后续 NPC 写入按原顺序独立生效', () => {
+    const state = initial();
+    const [update, bind] = commands(state, { ...proposal(), quote: '旧候选说明，不是正文摘录' });
+    bind.evidence = '阶段来源';
+    const last = { ...update, commandId: 'last', changes: { relationshipText: '一起谱曲的朋友' } };
+    const draft = entityTurn(state, '窗外下起了雨。', [update, bind, last]);
+    const result = settleTurn(state, draft, state.updatedAt);
+    expect(result.pureLove!.segments.first.history[0]).toMatchObject({ reason: '旧候选说明，不是正文摘录', status: 'dating' });
+    expect(result.npc.a).toEqual({ ...state.npc.a, relationshipText: '一起谱曲的朋友' });
+  });
+
+  it('同批先正式结束 A 再确立 B，两段分别关联各自人物，关系描述原样保留', () => {
     const state = initial();
     const first = settleTurn(state, entityTurn(state, dating, commands(state, proposal())), state.updatedAt);
     const [leave, updates] = commands(first, { ...partner('a'), op: 'end', segmentId: 'first', reason: 'breakup',
-      relationshipCommandId: 'relationship-a', quote }, description);
-    const [join, next] = commands(first, proposal('b', 'second'));
+      relationshipCommandId: 'relationship-a' }, '旧时同行的人');
+    const [join, next] = commands(first, proposal('b', 'second'), '与我并肩的人');
     updates.changes.push(...next.changes);
-    const forged = entityTurn(first, story + dating, [leave, join, updates]);
-    expect(() => settleTurn(first, forged, first.updatedAt)).toThrow();
-    expect(first.pureLove?.activeSegmentId).toBe('first');
+    const draft = entityTurn(first, '后来，我们各自踏上新的旅程。', [leave, join, updates]);
+    const result = settleTurn(first, draft, first.updatedAt);
+    expect(result.pureLove?.activeSegmentId).toBe('second');
+    expect(result.pureLove!.segments.first.history.at(-1)).toMatchObject({ status: 'ended', endedBy: 'breakup' });
+    expect(result.pureLove!.segments.second).toMatchObject({ ...partner('b'), status: 'dating' });
+    expect(result.npc.a.relationshipText).toBe('旧时同行的人');
+    expect(result.npc.b.relationshipText).toBe('与我并肩的人');
   });
 
-  it('不能以身份降级绕过婚姻结束，也不能从明确否认结婚的剧情中登记婚姻', () => {
+  it('不能重复确立、降级或使用错误段落和结束类型绕过婚姻结束', () => {
     const state = initial();
-    const quote = '双方已经登记结婚。';
-    const marriage: Establish = { ...proposal(), status: 'married', quote };
-    const denied = '他们并没有结婚。';
-    const forged = entityTurn(state, denied, commands(state, { ...marriage, quote: denied }, '已婚'));
-    expect(() => settleTurn(state, forged, state.updatedAt)).toThrow();
-    const first = settleTurn(state, entityTurn(state, quote, commands(state, marriage, '已婚')), state.updatedAt);
-    const downgrade = entityTurn(first, dating, commands(first, proposal()));
-    expect(() => settleTurn(first, downgrade, first.updatedAt)).toThrow();
-    const divorce: End = { ...partner('a'), op: 'end', reason: 'divorce', quote: '双方离婚。',
+    const marriage: Establish = { ...proposal(), status: 'married' };
+    const first = settleTurn(state, entityTurn(state, '我们签下名字。', commands(state, marriage)), state.updatedAt);
+    const divorce: End = { ...partner('a'), op: 'end', reason: 'divorce',
       segmentId: 'first', relationshipCommandId: 'relationship-a' };
-    const conflict = entityTurn(first, divorce.quote, commands(first, divorce, '已婚'));
-    expect(() => settleTurn(first, conflict, first.updatedAt)).toThrow();
+    const invalid: Change[] = [marriage, proposal(), { ...divorce, segmentId: 'other' }, { ...divorce, reason: 'breakup' }];
+    for (const change of invalid) {
+      const draft = entityTurn(first, '落笔。', commands(first, change));
+      expect(() => settleTurn(first, draft, first.updatedAt)).toThrow(expect.objectContaining({ code: 'PARTNER_CONFLICT' }));
+    }
+    expect(first.pureLove!.segments.first.status).toBe('married');
+    const result = settleTurn(first, entityTurn(first, '各自签好最后一页。', commands(first, divorce, '已婚')), first.updatedAt);
+    expect(result.pureLove!.segments.first.history.at(-1)).toMatchObject({ status: 'ended', endedBy: 'divorce' });
+    expect(result.npc.a.relationshipText).toBe('已婚');
   });
 
-  it.each(['两人明确同意交往，不再只是朋友。', '告别多年的暗恋和暧昧，两人共同决定正式成为恋人。'])(
-    '明确成立恋爱关系的引文可以提及过去的关系，%s', quote => {
-    const state = initial();
-    const start = entityTurn(state, quote, commands(state, { ...proposal(), quote }));
-    const established = settleTurn(state, start, state.updatedAt);
-    expect(established.pureLove!.segments.first.status).toBe('dating');
-  });
-
-  it('不能用正文明确否认的分手来解除正式关系', () => {
-    const state = initial();
-    const established = settleTurn(state, entityTurn(state, dating, commands(state, proposal())), state.updatedAt);
-    const denied: End = {
-      ...partner('a'), op: 'end', segmentId: 'first', reason: 'breakup',
-      quote: '两人并没有分手，仍然是恋人。', relationshipCommandId: 'relationship-a',
-    };
-    const forged = entityTurn(established, denied.quote, commands(established, denied, '前任'));
-    expect(() => settleTurn(established, forged, established.updatedAt)).toThrow();
-    expect(established.pureLove?.activeSegmentId).toBe('first');
-  });
-
-  it('错误身份、引用其他人物的命令、缺少本轮原文、关联描述冲突或被后续命令推翻时不确立', () => {
+  it('同名不能替代稳定身份，拒绝缺失、错人、未写关系或重复使用的引用', () => {
     const state = initial();
     state.npc.b.name = state.npc.a.name;
     const [update, bind] = commands(state, proposal());
-    const wrongPerson = { ...update, npcId: 'b' };
-    const contradict = { ...update, changes: { relationshipText: '只是普通同事，未确立恋爱关系' } };
     const badIdentity = entityTurn(state, dating, commands(state, { ...proposal(), identityKey: state.npc.b.identityKey }));
     expect(() => settleTurn(state, badIdentity, state.updatedAt)).toThrow(expect.objectContaining({ code: 'NPC_IDENTITY' }));
-    const missing = entityTurn(state, '双方约好明天见面。', [update, bind]);
-    missing.story!.summary = dating;
-    const forged = [
-      entityTurn(state, dating, [wrongPerson, bind]),
+    const repeated = { ...bind, changes: [proposal(), { ...proposal(), status: 'engaged' as const }] };
+    for (const draft of [
+      entityTurn(state, dating, [{ ...update, npcId: 'b' }, bind]),
       entityTurn(state, dating, [bind]),
-      missing,
-      entityTurn(state, dating, [contradict, bind]),
-      entityTurn(state, dating, [update, bind, { ...contradict, commandId: 'last' }]),
-    ];
-    for (const draft of forged) {
-      expect(() => settleTurn(state, draft, state.updatedAt)).toThrow(expect.objectContaining({ code: 'PARTNER_EVIDENCE' }));
+      entityTurn(state, dating, [{ ...update, changes: { identity: '新部门主管' } }, bind]),
+      entityTurn(state, dating, [update, repeated]),
+    ]) {
+      expect(() => settleTurn(state, draft, state.updatedAt)).toThrow(expect.objectContaining({ code: 'PARTNER_REFERENCE' }));
     }
     expect(state.pureLove).toEqual(emptyPureLove());
     expect(state.npc.a.relationshipText).toBe('工作中相互信任');
+  });
+
+  it('独立存档写入不能绕过人物阶段提交关系，NPC 写入一并回滚', async () => {
+    const repo = await repository(), state = await repo.create(initial());
+    await expect(repo.save(state.saveId, state.revision, 'standalone', commands(state, proposal())))
+      .rejects.toMatchObject({ code: 'STAGE_PERMISSION' });
+    expect(await repo.load(state.saveId)).toEqual(state);
   });
 
   it('纯爱与后宫的命令互斥，旧档缺省沿用后宫权限', () => {

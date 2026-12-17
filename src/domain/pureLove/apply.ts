@@ -3,7 +3,6 @@ import type { DomainCommand } from '../commands';
 import type { GameState } from '../state';
 import { haremGenderPreference, haremJoinGenderAllowed } from '../harem/schema';
 import { isInitialCompanion } from '../npc/initialCompanions';
-import { checkDeclaration, checkStoryFact, formalDescription } from './evidence';
 import { canEnd, eligiblePartner } from './validation';
 import type { PartnerRef, PartnerSegment, PartnerTransition, PureLove, PureLoveCommand } from './schema';
 
@@ -27,7 +26,6 @@ function checkPerson(state: GameState, target: PartnerRef, checkPreference: bool
   requireData(eligiblePartner(person, state.openingTimePending ? undefined : state.worldClock) &&
     (!checkPreference || haremJoinGenderAllowed(haremGenderPreference(state), person.gender)),
     'PARTNER_ELIGIBILITY', '绑定或确立关系需要符合私密偏好的已确认成年人物');
-  return person;
 }
 
 function begin(love: PureLove, target: PartnerRef, id: string, origin: PartnerSegment['origin'],
@@ -48,17 +46,11 @@ function end(love: PureLove, segment: PartnerSegment, endedBy: PartnerTransition
 }
 
 export function bindOpeningPartner(state: GameState, target: PartnerRef,
-  source: { turnId: string; evidence: string; status?: Formal }) {
+  source: { turnId: string; status?: Formal }) {
   const love = archive(state);
   requireData(state.turnNumber === 0 && state.revision === 0 && isInitialCompanion(state, target.npcId) &&
     !Object.keys(love.segments).length, 'PARTNER_CONFLICT', '仅能在建档时指定一位初始同伴');
-  const person = checkPerson(state, target, true);
-  if (source.status) {
-    requireData(person.relationshipText === source.evidence &&
-      state.initialCompanionProfiles?.[person.id]?.relationshipText === source.evidence,
-      'PARTNER_EVIDENCE', '既有关系需要开局资料佐证');
-    checkDeclaration(source.status, source.evidence, true);
-  }
+  checkPerson(state, target, true);
   begin(love, target, 'opening-partner', 'opening', source.status ?? 'unconfirmed',
     { turnId: source.turnId, at: state.worldClock, reason: source.status ? '开局明确关系' : '开局指定档案' });
 }
@@ -90,36 +82,31 @@ export function changeManualPartner(state: GameState, target: PartnerRef | null)
   if (target) begin(love, target, id, 'manual', 'unconfirmed', { ...source, reason: '手动指定档案' });
 }
 
-function linkedDescription(commands: readonly DomainCommand[], change: PureLoveCommand['changes'][number]) {
+function hasRelationshipWrite(commands: readonly DomainCommand[], change: PureLoveCommand['changes'][number]) {
   const link = commands.find(c => c.commandId === change.relationshipCommandId);
-  if (link?.type === 'UpdateNpc' && link.npcId === change.npcId) return link.changes.relationshipText;
-  if (link?.type === 'CreateNpc' && link.npc.id === change.npcId) return link.npc.relationshipText;
+  if (link?.type === 'CreateNpc') return link.npc.id === change.npcId && link.npc.identityKey === change.identityKey;
+  return link?.type === 'UpdateNpc' && link.npcId === change.npcId && link.changes.relationshipText !== undefined;
 }
 
 // Called after the ordinary NPC writes on a disposable projection. No relationship
 // operation mutates a person's fields, even when replacing an unconfirmed subject.
 export function applyPureLove(state: GameState, command: PureLoveCommand, turnId: string,
-  commands: readonly DomainCommand[], narrative?: string) {
+  commands: readonly DomainCommand[]) {
   const love = archive(state);
   requireData(command.expectedRevision === state.revision, 'REVISION_CONFLICT', '伴侣候选的存档版本已改变');
   const used = new Set<string>();
-  const latest = new Map(command.changes.map(change => [change.npcId, change]));
   for (const change of command.changes) {
     const current = active(love);
     const same = current?.npcId === change.npcId;
-    const person = checkPerson(state, change, change.op === 'establish' && (!same || current.status === 'unconfirmed'));
-    const description = linkedDescription(commands, change);
-    checkStoryFact(narrative, change);
-    requireData(description && !used.has(change.relationshipCommandId),
-      'PARTNER_EVIDENCE', '关系变更需要本轮正文原文及对应人物的关系记录');
+    checkPerson(state, change, change.op === 'establish' && (!same || current.status === 'unconfirmed'));
+    requireData(hasRelationshipWrite(commands, change) && !used.has(change.relationshipCommandId),
+      'PARTNER_REFERENCE', '关系变更须关联同一人物阶段中对应角色的独立关系写入');
     used.add(change.relationshipCommandId);
-    const source = { turnId, at: state.worldClock, reason: change.quote };
+    const source = { turnId, at: state.worldClock, reason: change.quote ?? command.evidence };
     if (change.op === 'end') {
-      requireData(same && current.id === change.segmentId && !formalDescription(description),
-        'PARTNER_CONFLICT', '只能结束当前正式关系，人物关系需一致');
+      requireData(same && current.id === change.segmentId, 'PARTNER_CONFLICT', '只能结束当前正式关系段落');
       end(love, current, change.reason, source);
     } else {
-      checkDeclaration(change.status, description);
       if (same) {
         requireData(current.id === change.segmentId && current.status !== 'married' && current.status !== change.status, 'PARTNER_CONFLICT', '关系段落不符或重复确立');
         current.status = change.status;
@@ -129,7 +116,5 @@ export function applyPureLove(state: GameState, command: PureLoveCommand, turnId
         begin(love, change, change.segmentId, 'story', change.status, source);
       }
     }
-    if (change === latest.get(change.npcId))
-      requireData(person.relationshipText === description, 'PARTNER_EVIDENCE', '当前人物关系与联动指令不一致');
   }
 }

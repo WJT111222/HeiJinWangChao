@@ -38,8 +38,9 @@ const segment = z.strictObject({
   livingSituation: z.strictObject({ ...source, text: TextSchema }).optional(),
   timeline: z.array(z.strictObject({ ...source, id: IdSchema, occurredAt: GameTimeSchema.nullable(), text: TextSchema })),
   keepsakes: z.array(z.strictObject({
-    ...source, id: IdSchema, itemRef: IdSchema.optional(), name: TextSchema.optional(), meaning: TextSchema,
-  }).refine(item => Boolean(item.itemRef) !== Boolean(item.name), '纪念物应引用物品或提供未入库的名称')),
+    ...source, id: IdSchema, name: TextSchema, obtainedAt: GameTimeSchema.nullable(),
+    description: TextSchema, meaning: TextSchema, status: TextSchema,
+  })),
   promises: z.array(agreement(promiseState)),
   jointPlans: z.array(agreement(planState)),
 });
@@ -67,7 +68,8 @@ export function emptyPureLove(): PureLove {
 
 // PR 1 only exposes the domain protocol for an explicit story fact. NPC descriptions
 // remain owned by the cited CreateNpc/UpdateNpc, never by this command.
-const fact = { ...subject, segmentId: IdSchema, quote: TextSchema, relationshipCommandId: IdSchema };
+// Older candidates may supply a per-change note. It is archival text, never a required story excerpt.
+const fact = { ...subject, segmentId: IdSchema, relationshipCommandId: IdSchema, quote: TextSchema.optional() };
 export const PureLoveCommandSchema = z.strictObject({
   type: z.literal('ApplyPureLoveChanges'), commandId: IdSchema, expectedRevision: CountSchema, evidence: TextSchema,
   changes: z.array(z.discriminatedUnion('op', [

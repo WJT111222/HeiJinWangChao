@@ -104,7 +104,7 @@ export function projectTurnCandidates(state: GameState, draft: TurnDraft, worldC
   } : undefined;
   const projected = commitCommands(baseline, draft.turnId, state.revision,
     prepared.commands, state.updatedAt, validated ? storySceneAuthority(state,draft,variables) : undefined,
-    prepared.acknowledgedReceipts, worldCommands, { narrative: draft.story?.narrative, complete: prepared.completeScene, after: settleAfterScene });
+    prepared.acknowledgedReceipts, worldCommands, { entityCommands: prepared.entities?.commands, complete: prepared.completeScene, after: settleAfterScene });
   if (draft.entities && prepared.entities && !historical) markStoryPeople(projected, draft.entities.contactedNpcIds.filter(id => !prepared.entities?.removedIds.has(id)), prepared.entities.commands);
   if(validated) validateNarrationClock(state,draft,projected.worldClock);
   return { state:projected, entities:prepared.entities, systemTaskIssues };

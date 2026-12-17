@@ -88,20 +88,17 @@ it('已知开局时间时按现有生日规则复核成年资格', () => {
   expect(state.npc[active(state).npcId].age).toBe(18);
 });
 
-it('开局绑定条件不符或已有关系矛盾时，不会留下半份存档或草稿', async () => {
+it('开局绑定条件不符或身份枚举无效时，不会留下半份存档或草稿', async () => {
   const repo = await SaveRepository.open('opening-invalid', new IDBFactory());
   try {
-    for (const scenario of ['harem', 'double', 'minor', 'unknown', 'preference', 'contradiction']) {
+    for (const scenario of ['harem', 'double', 'minor', 'unknown', 'preference', 'invalidStatus']) {
       const form = opening();
       if (scenario === 'harem') form.relationshipMode = 'harem';
       if (scenario === 'double') form.companions[0].openingPartner = {};
       if (scenario === 'minor') form.companions[1].fields.age = '17';
       if (scenario === 'unknown') form.companions[1].fields.age = '';
       if (scenario === 'preference') form.companions[1].gender = 'male';
-      if (scenario === 'contradiction') {
-        form.companions[1].openingPartner = { status: 'married' };
-        form.companions[1].fields.relationship = '与主角只是普通同事，并未结婚';
-      }
+      if (scenario === 'invalidStatus') Object.assign(form.companions[1].openingPartner!, { status: 'unknown' });
       await expect(createProfileSave(repo, form, defaultSettings())).rejects.toThrow();
       expect(await repo.list()).toHaveLength(0);
       expect(await repo.loadDraft(form.saveId)).toBeUndefined();
@@ -186,9 +183,14 @@ it('首次写草稿中断仍保留同一份开局人物与绑定，重试和首�
   } finally { draftWrite.mockRestore(); repo.close(); }
 });
 
-it.each(['单方面暗恋主角', '她只是同事，工作关系融洽', '与主角已结婚'])('开局正式身份与原资料冲突时拒绝确立，%s', relationship => {
+it.each(['单方面暗恋主角', '她只是同事，工作关系融洽', '与主角已结婚'])('开局只读取明确指定的正式身份，保留 NPC 原文，%s', relationship => {
   const form = opening();
   form.companions[1].fields.relationship = relationship;
+  const unconfirmed = buildCreationState(form, defaultSettings());
+  expect(active(unconfirmed).status).toBe('unconfirmed');
   form.companions[1].openingPartner = { status: 'dating' };
-  expect(() => buildCreationState(form, defaultSettings())).toThrow(expect.objectContaining({ code: 'PARTNER_EVIDENCE' }));
+  const selected = buildCreationState(form, defaultSettings());
+  expect(active(selected).status).toBe('dating');
+  expect(selected.npc).toEqual(unconfirmed.npc);
+  expect(selected.npc[active(selected).npcId].relationshipText).toBe(relationship);
 });

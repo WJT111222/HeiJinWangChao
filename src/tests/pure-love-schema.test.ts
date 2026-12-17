@@ -30,7 +30,8 @@ function archive(gender: 'female' | 'male' = 'male') {
   segment.longTermGoals = { ...source, goals: ['完成学业', '开一家书店'] };
   segment.livingSituation = { ...source, text: '住在同一栋楼的不同楼层' };
   segment.timeline.push({ ...source, id: 'meeting', occurredAt: null, text: '在老街认识' });
-  segment.keepsakes.push({ ...source, id: 'ticket', name: '老车票', meaning: '第一次同行' });
+  segment.keepsakes.push({ ...source, id: 'ticket', name: '老车票', obtainedAt: null,
+    description: '褪色的纸质车票', meaning: '第一次同行', status: '夹在书中' });
   segment.promises.push({ id: 'visit', history: [
     { ...source, content: '下周回老街', status: 'pending' },
     { ...source, content: '下个月回老街', status: 'renegotiated' },
@@ -71,7 +72,7 @@ it('档案拒绝重复的 NPC 变量和新感情分值，日记只存原文与�
   expect(() => migrateSave(state)).toThrow();
 });
 
-it('存档层拒绝跨段落、错误身份、悬空物品与地点、未来事件和不合法历史', () => {
+it('存档层拒绝跨段落、错误身份、无效纪念物与悬空地点、未来事件和不合法历史', () => {
   const invalid = [
     ({ segment }) => { segment.origin = 'opening'; },
     ({ segment }) => { segment.history.length = 0; },
@@ -80,7 +81,10 @@ it('存档层拒绝跨段落、错误身份、悬空物品与地点、未来事�
     ({ segment }) => { segment.activity!.observedLocationId = 'missing'; },
     ({ segment }) => { segment.timeline[0].occurredAt = later; },
     ({ segment }) => { segment.timeline.push(segment.timeline[0]); },
-    ({ segment }) => { delete segment.keepsakes[0].name; segment.keepsakes[0].itemRef = 'missing'; },
+    ({ segment }) => { segment.keepsakes[0].obtainedAt = later; },
+    ({ segment }) => { segment.keepsakes.push({ ...segment.keepsakes[0] }); },
+    ({ segment }) => { Object.assign(segment.keepsakes[0], { itemRef: 'ticket' }); },
+    ({ segment }) => { Object.assign(segment.keepsakes[0], { quantity: 1 }); },
     ({ segment }) => { segment.promises[0].history[1].at = later; },
     ({ love }) => { love.diaries[0].turnId = 'missing'; },
     ({ segment }) => { segment.timeline[0].turnId = 'missing'; },

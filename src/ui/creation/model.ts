@@ -404,9 +404,9 @@ export function buildCreationState(form: Creation, settings: Settings) {
   const selected = cards.find(row => row.openingPartner);
   if (selected?.openingPartner) {
     // Resolve the issued identity from this card's authored dossier before the single save write.
-    const { npcId, identityKey, relationshipText } = state.initialCompanionProfiles![selected.id];
+    const { npcId, identityKey } = state.initialCompanionProfiles![selected.id];
     bindOpeningPartner(state, { npcId, identityKey }, {
-      turnId: openingTurnId(state.saveId), evidence: relationshipText, status: selected.openingPartner.status,
+      turnId: openingTurnId(state.saveId), status: selected.openingPartner.status,
     });
   }
   return GameStateSchema.parse({

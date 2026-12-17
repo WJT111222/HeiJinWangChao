@@ -39,7 +39,7 @@ export function checkEntityCommands(state: GameState, draft: TurnDraft, declared
   }
   for (const command of commands) commandCheck(command, allowed.has(command.type), 'STAGE_PERMISSION', '人物与实体阶段命令越权');
   const base = draft.phoneFreeze && commands.some(command => command.type === 'RecordPhoneMessage') ? chatBase(state, draft.phonePending ?? [], draft.turnId) : state;
-  const entities = commands.length ? projectEntityChanges(base, draft.turnId, commands, draft.story?.narrative) : declared.length ? structuredClone(state) : state;
+  const entities = commands.length ? projectEntityChanges(base, draft.turnId, commands) : declared.length ? structuredClone(state) : state;
   const checkPerson = (id: string, command?: DomainCommand) =>
     commandCheck(command, Object.hasOwn(entities.npc, id), 'ENTITY_PERSON_MISSING', '人物引用不存在');
   const checkLocation = (id: string, command?: DomainCommand) =>

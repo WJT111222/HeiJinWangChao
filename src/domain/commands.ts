@@ -258,7 +258,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
   }
   assertRelationshipMode(s, c);
   switch (c.type) {
-    case 'ApplyPureLoveChanges': throw new DataError('STAGE_PERMISSION', '关系变更只能随人物阶段与正文一起结算');
+    case 'ApplyPureLoveChanges': throw new DataError('STAGE_PERMISSION', '关系变更只能随人物阶段结算');
     case 'ApplyHaremChanges': applyHarem(s,c,turnId,pendingSceneClock); break;
     case 'ApplyHaremBackground': applyHaremBackground(s,c,turnId); break;
     case 'InitializeOpeningState': initializeOpeningState(s, c.changes, (id) => newEntity(s, id)); break;
@@ -523,14 +523,14 @@ function applyFactionBinding(s: GameState, organizationId: string, binding: z.in
 }
 
 /** Provisional entity state retains the formal revision. The scene supplies the upper time bound at settlement. */
-export function projectEntityChanges(state: GameState, turnId: string, commands: readonly DomainCommand[], narrative?: string) {
+export function projectEntityChanges(state: GameState, turnId: string, commands: readonly DomainCommand[]) {
   const projected = structuredClone(state);
   const receipts = new Set<string>();
   const family = commands.filter(command => command.type === 'ApplyHaremChanges' || command.type === 'ApplyPureLoveChanges');
   requireData(family.length <= 1, 'HAREM_BATCH', '同阶段只能提交一组家庭变更');
   for (const command of [...commands.filter(command => command.type !== 'ApplyHaremChanges' && command.type !== 'ApplyPureLoveChanges'), ...family]) {
     try {
-      if (command.type === 'ApplyPureLoveChanges') applyPureLove(projected, PureLoveCommandSchema.parse(command), turnId, commands, narrative);
+      if (command.type === 'ApplyPureLoveChanges') applyPureLove(projected, PureLoveCommandSchema.parse(command), turnId, commands);
       else apply(projected, structuredClone(command), turnId, receipts, true);
     } catch (error) {
       if (error instanceof DataError) throw new CommandDataError(error, commands.indexOf(command), command.type);
@@ -546,7 +546,7 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   acknowledgedReceipts: ReadonlySet<string> = new Set(),
   worldCommands: readonly DomainCommand[] = [],
   sceneHooks?: {
-    narrative?: string;
+    entityCommands?: readonly DomainCommand[];
     complete?: (projected: Readonly<GameState>) => readonly DomainCommand[];
     after?: (projected: GameState) => void;
   }): GameState {
@@ -580,8 +580,10 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   function execute(command: DomainCommand, worldStart?: string, systemBase?: GameState, location?: string) {
     try {
       if (command.type === 'ApplyPureLoveChanges') {
-        requireData(household.includes(command), 'STAGE_PERMISSION', '伴侣变更须来自动作对应的人物候选');
-        applyPureLove(current, command, turnId, parsed.slice(0, commands.length), sceneHooks?.narrative);
+        const entityIds = new Set(sceneHooks?.entityCommands?.map(c => c.commandId));
+        requireData(household.includes(command) && entityIds.has(command.commandId),
+          'STAGE_PERMISSION', '伴侣变更须来自动作对应的人物候选');
+        applyPureLove(current, command, turnId, scene.filter(c => entityIds.has(c.commandId)));
       } else apply(current, command, turnId, acknowledgedReceipts, false, worldStart, systemBase, location);
     }
     catch (error) {
