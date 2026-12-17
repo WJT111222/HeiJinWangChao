@@ -6,8 +6,9 @@ import { fingerprint } from './commands';
 import { editedMomentConflicts } from './momentActions';
 import { validatePendingChat } from './phone';
 import { systemDollId } from './systemFlow/doll';
-import { editablePartnerPath, initializeObservation, partnerEndingPath, settlePartnerEdits, type KnownChild } from './pureLove/playerEdits';
+import { editablePartnerPath, editObservation, partnerEndingPath, settlePartnerEdits, type KnownChild } from './pureLove/playerEdits';
 import { relationshipMode } from './pureLove/schema';
+import { partnerEditBasis } from './pureLove/playerRecords';
 import { reconcilePendingPureLove } from './pureLove/pending';
 import { applyPlayerVariableChanges, preparePlayerNpcEdits } from './playerVariableEffects';
 
@@ -169,9 +170,10 @@ function checkPermissions(original: GameState, before: unknown, after: unknown, 
   if (Object.is(before, after)) return;
   const name = pointer(path);
   if (path.length === 1 && path[0] === 'pureLove' && original.pureLove) {
-    for (const change of changesBetween(before, after, path)) {
-      if (editablePartnerPath(change.path, original) || partnerEndingPath(change.path, original.pureLove)) continue;
-      if (change.before === undefined && initializeObservation(original, change.path, change.after)) continue;
+    const basis = partnerEditBasis(original, after);
+    for (const change of changesBetween(basis.pureLove, after, path)) {
+      if (editablePartnerPath(change.path, basis) || partnerEndingPath(change.path, original.pureLove)) continue;
+      if (editObservation(original, change.path, change.before, change.after)) continue;
       throw new Error(`只读或由专用事务维护的字段：${pointer(change.path)}。`);
     }
     return;
@@ -251,10 +253,10 @@ export function preparePlayerVariableSave(original: GameState, input: unknown, o
   const state = validateVariableEdit(original, input, old, known);
   const previous = fingerprint(original);
   const changed = previous !== fingerprint(state);
-  // 仅改纯爱私密偏好与在写作设置修改等价。其他变量编辑仍使原生成依据失效。
-  if (old && relationshipMode(state) === 'pureLove' && state.haremGenderPreference !== original.haremGenderPreference
-    && fingerprint({ ...state, haremGenderPreference: original.haremGenderPreference }) === previous) {
-    const draft = TurnDraftSchema.parse({ ...reconcilePendingPureLove(state, old), draftRevision: old.draftRevision + 1 });
+  // Pure-love corrections supersede only competing partner writes. Other save edits still invalidate the draft.
+  if (old && changed && relationshipMode(state) === 'pureLove'
+    && fingerprint({ ...state, pureLove: original.pureLove, haremGenderPreference: original.haremGenderPreference }) === previous) {
+    const draft = TurnDraftSchema.parse({ ...reconcilePendingPureLove(state, old, original.pureLove), draftRevision: old.draftRevision + 1 });
     return { state, draft, changed, keepStoryOrigin: true };
   }
   const draft = old && changed ? TurnDraftSchema.parse({

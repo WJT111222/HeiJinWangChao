@@ -35,13 +35,15 @@ export function privatePartnerRecord(state: GameState, root: string) {
 function separateRecord(state: GameState, root: string) {
   return root === 'legacyBirthdayBaseline' || privatePartnerRecord(state, root);
 }
-export function rootsFor(state: GameState, section: string) {
-  if (section === '伴侣') return state.relationshipMode === 'pureLove' && state.pureLove ? ['pureLove'] : [];
-  if (section === '后宫' && state.pureLove) return [];
+// The editor may contain an invalid, unsaved mode. Resolve section visibility
+// from the loaded save while still listing working values and optional keys.
+export function rootsFor(state: GameState, section: string, basis = state) {
+  if (section === '伴侣') return basis.relationshipMode === 'pureLove' && basis.pureLove ? ['pureLove'] : [];
+  if (section === '后宫' && basis.pureLove) return [];
   const roots: string[] = sectionRoots[section as keyof typeof sectionRoots] ?? [];
   return section === '存档'
-    ? Object.keys(state).filter((k) => !classified.has(k) && !separateRecord(state, k))
-    : roots.filter((k) => !separateRecord(state, k));
+    ? Object.keys(state).filter((k) => !classified.has(k) && !separateRecord(basis, k))
+    : roots.filter((k) => !separateRecord(basis, k));
 }
 
 export const labels: Record<string, string> = {

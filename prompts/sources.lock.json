@@ -1977,6 +1977,11 @@
         "baseCommit": "8f7c454deadcf2c8d6eae23f151855beb89e5ea8",
         "notes": "记录纯爱场外阶段可选的日记建议及结算后独立生成边界。",
         "sha256": "c2af39e222c76a839bb1c1f5b63294cbf81fb001345be1824925650973eeb9e7"
+      },
+      "pureLoveFinalAudit": {
+        "baseCommit": "4a28afbf7831d6a933a4d5d4dadb3bbc9b63c879",
+        "notes": "同一人物同回合多次正式变更可共用最终关系描述，保留原来源。",
+        "sha256": "7ebd6d82dee4d3e8b72bbc0bb820fb9ec2dc1823b7d61757ee51b84c588f0b99"
       }
     },
     "docs/ASSEMBLY.md": {
@@ -2542,7 +2547,7 @@
     "pureLove/entities.md": {
       "origin": "project",
       "sourcePath": "prompts/pureLove/entities.md",
-      "sourceSha256": "99ebbbd8f989aef4c450299d2a86824c1d87919523d97b84ce5a1d1a4aefa4b4",
+      "sourceSha256": "72f6e095ea1e0fd9cca6fdabb8c1d1b8542bde5be69320a844e2e060dd91d9d2",
       "treatment": "verbatim"
     },
     "pureLove/world.md": {

@@ -478,3 +478,30 @@ test('日记阅读中结算和归档保留当前正文，返回时跟随原目�
     await expect(dialog.getByText('2 / 2')).toBeVisible();
   } finally { release(); }
 });
+
+test('写作页关闭后，仍在阅读的另一标签能放弃中断的日记且不会自动重发', async ({ page, context }) => {
+  const { models, requests, release, save } = await setup(page, 'delayed');
+  const reader = await context.newPage();
+  try {
+    await nextTurn(page, 2, '看看修好的书');
+    await expect.poll(() => requests.length).toBe(1);
+    await reader.goto(page.url());
+    await waitForCommittedTurn(reader, 2);
+    const dialog = await diaryDialog(reader);
+    await expect(dialog).toContainText('后台生成中');
+    const observers = () => reader.evaluate(async () =>
+      (await navigator.locks.query()).pending?.filter(lock => lock.name?.startsWith('heijin.diary:')).length);
+    await expect.poll(observers).toBe(1);
+    await dialog.getByRole('button', { name: '人物近况', exact: true }).click();
+    await expect.poll(observers).toBe(0);
+    await dialog.getByRole('button', { name: '伴侣日记', exact: true }).click();
+    await expect.poll(observers).toBe(1);
+    await page.close();
+    await expect(dialog).toContainText('未自动重发');
+    await dialog.getByRole('button', { name: '放弃任务' }).click();
+    await dialog.getByRole('button', { name: '确认放弃' }).click();
+    await expect(dialog.getByRole('button', { name: '手动生成日记' })).toBeEnabled();
+    expect((await state(reader)).pureLove!.diaries).toEqual(save.pureLove!.diaries);
+    expect(models).toEqual([...stages, 'diary']);
+  } finally { release(); }
+});

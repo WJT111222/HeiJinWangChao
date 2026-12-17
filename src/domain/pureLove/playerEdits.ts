@@ -1,5 +1,6 @@
 import type { GameState } from '../state';
-import type { PartnerSegment, PureLove } from './schema';
+import type { PureLove } from './schema';
+import { playerRecordSource as source } from './playerRecords';
 import { correctPartnerStatus } from './correctStatus';
 import { applyPureLoveRecord } from './records';
 import { assertPartnerSources } from './validation';
@@ -50,20 +51,14 @@ export function partnerEndingPath(path: Path, love: PureLove) {
     Object.hasOwn(love.segments, id) && item === String(love.segments[id].history.length - 1);
 }
 
-function source(state: GameState, segment?: PartnerSegment) {
-  const turnId = state.journal.at(-1)?.turnId;
-  if (!turnId) throw new Error('请先结算开局，再补录伴侣动态。');
-  const at = segment?.status === 'ended' ? segment.history.at(-1)!.at : state.worldClock;
-  return { turnId, at, reason: '玩家修正档案' };
-}
-
 // A missing observation has no source fields in the editor. Supply them only
 // for a business-only object, never accept user-supplied observation metadata.
-export function initializeObservation(state: GameState, path: Path, value: unknown) {
+export function editObservation(state: GameState, path: Path, prior: unknown, value: unknown) {
   const [, group, id, field] = path;
   if (path.length !== 4 || group !== 'segments' || !Object.hasOwn(observationFields, field)
     || !state.pureLove || !Object.hasOwn(state.pureLove.segments, id)) return false;
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+  if (value === undefined) return true;
+  if (prior !== undefined || !value || typeof value !== 'object' || Array.isArray(value) ||
     !Object.keys(value).every(key => editablePartnerPath([...path, key], state))) return false;
   Object.assign(value, source(state, state.pureLove.segments[id]));
   return true;
@@ -96,6 +91,12 @@ export function settlePartnerEdits(before: GameState, state: GameState, changed:
       const record = segment[field];
       if (record && !prior[field]) Object.assign(record, source(state, segment));
     }
+    if (segment.status === 'ended' && segment.activity?.startedAt && segment.activity.startedAt !== prior.activity?.startedAt) {
+      // A corrected start may be later than the original observation. Keep its historical location.
+      const start = Date.parse(segment.activity.startedAt);
+      if (start > Date.parse(segment.activity.at) && start <= Date.parse(segment.history.at(-1)!.at))
+        Object.assign(segment.activity, source(state, segment));
+    }
     if (segment.activity && segment.status !== 'ended' &&
       observationFields.activity.some(key => prior.activity?.[key] !== segment.activity?.[key])) {
       const location = state.npc[segment.npcId]?.locationId;
@@ -103,15 +104,29 @@ export function settlePartnerEdits(before: GameState, state: GameState, changed:
       if (location) segment.activity.observedLocationId = location;
       else delete segment.activity.observedLocationId;
     }
-    segment.timeline.forEach((event, i) => {
-      if (changed(prior.timeline[i], event)) event.correction = source(state, segment);
-    });
-    segment.keepsakes.forEach((entry, i) => {
-      if (changed(prior.keepsakes[i], entry)) Object.assign(entry, source(state, segment));
-    });
+    const events = new Map(prior.timeline.map(row => [row.id, row]));
+    for (const event of segment.timeline) {
+      const old = events.get(event.id);
+      if (!old) Object.assign(event, source(state, segment));
+      else if (changed(old, event)) event.correction = source(state, segment);
+    }
+    const keepsakes = new Map(prior.keepsakes.map(row => [row.id, row]));
+    for (const entry of segment.keepsakes)
+      if (changed(keepsakes.get(entry.id), entry)) Object.assign(entry, source(state, segment));
+    for (const key of ['promises', 'jointPlans'] as const) {
+      const ids = new Set(prior[key].map(row => row.id));
+      for (const row of segment[key]) if (!ids.has(row.id))
+        for (const entry of row.history) Object.assign(entry, source(state, segment));
+    }
   }
-  love.children.forEach((child, i) => {
-    if (!changed(original.children[i], child)) return;
+  const children = new Map(original.children.map(row => [row.childNpcId, row]));
+  love.children.forEach(child => {
+    const old = children.get(child.childNpcId);
+    if (!old || child.segmentId !== old.segmentId || child.turnId !== old.turnId) {
+      Object.assign(child, source(state));
+      return;
+    }
+    if (!changed(old, child)) return;
     if (child.visibility === 'internal') delete child.disclosure;
     (child.corrections ??= []).push({ ...source(state), visibility: child.visibility });
   });

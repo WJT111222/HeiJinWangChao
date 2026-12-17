@@ -143,7 +143,7 @@ it('再次绑定同一人不覆盖旧段落。历史子女可按原段落知情�
   expect(removed.npc.kid).toEqual(state.npc.kid);
 });
 
-it('错误身份、段落、重复 ID、缺失引用、未来记录和亲子自引一并拒绝，未遗留已执行的生活变更', () => {
+it('错误身份、段落、重复 ID、缺失引用和亲子自引一并拒绝，未遗留已执行的生活变更', () => {
   const state = initial();
   const ref = { ...target, segmentId: state.pureLove!.activeSegmentId! };
   const before = structuredClone(state);
@@ -152,9 +152,6 @@ it('错误身份、段落、重复 ID、缺失引用、未来记录和亲子自�
     [{ ...ref, ...event, segmentId: 'missing' }],
     [{ ...ref, ...event }, { ...ref, ...event, text: '换种表述' }],
     [{ ...ref, ...event, op: 'correctTimeline' }],
-    [{ ...ref, ...event, occurredAt: later }],
-    [{ ...ref, ...keepsake, obtainedAt: later }],
-    [{ ...ref, ...parentage, bornAt: later }],
     [{ ...ref, ...parentage, childIdentityKey: 'wrong' }],
     [{ ...ref, ...parentage, childNpcId: 'friend', childIdentityKey: target.identityKey }],
     [{ ...ref, ...child, op: 'discloseChild' }],
@@ -164,6 +161,22 @@ it('错误身份、段落、重复 ID、缺失引用、未来记录和亲子自�
     expect(() => settle(state, [{ ...ref, ...living }, ...changes]), JSON.stringify(changes)).toThrow();
     expect(state).toEqual(before);
   }
+});
+
+it('未启用现场阶段仍按有效时钟隔离未来记录及其依赖，保留当下的独立更新', () => {
+  const state = initial(), before = structuredClone(state);
+  const ref = { ...target, segmentId: state.pureLove!.activeSegmentId! };
+  const next = settle(state, [{ ...ref, ...living }, { ...ref, ...event, occurredAt: later },
+    { ...ref, ...event, op: 'correctTimeline' }, { ...ref, ...keepsake, obtainedAt: later },
+    { ...ref, ...parentage, bornAt: later }, { ...ref, ...child, op: 'discloseChild' }]);
+  expect(state).toEqual(before);
+  expect(next.pureLove!.segments[ref.segmentId]).toMatchObject({
+    livingSituation: { text: living.text }, timeline: [], keepsakes: [],
+  });
+  expect(next.pureLove!.children).toEqual([]);
+  expect(next.journal.at(-1)?.settlement?.entities).toMatchObject({
+    accepted: 1, skipped: [{ reason: 'time', detail: { partial: true } }],
+  });
 });
 
 it.each([

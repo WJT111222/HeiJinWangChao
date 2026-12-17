@@ -1,3 +1,5 @@
+import { historicalPerspective } from '../../domain/timePreflight';
+import { partialObservation } from './partnerSuggestions';
 import { jsonCommandReader } from './commandJson';
 import type { JsonRepairOptions } from './jsonSyntax';
 import { dollVariableResult, effectiveDollDraft } from '../../domain/systemFlow/dollCommands';
@@ -95,8 +97,15 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
       if (command.type === 'CreateLocation') existingLocations.add(command.location.id);
   }
   let index = 0;
-  const units = worldGroups.flatMap(group => parsed.data[group].map((input, groupIndex) =>
-    worldUnit(input, group, groupIndex, index++, state, existingLocations, repair?.secrets ?? [])));
+  const partial: SkippedUpdate[] = [];
+  const units = worldGroups.flatMap(group => parsed.data[group].map((input, groupIndex) => {
+    const observation = group === 'worldCommands' && partialObservation(input, state, draft);
+    const unit = worldUnit(observation ? observation.input : input, group, groupIndex, index++, state, existingLocations, repair?.secrets ?? []);
+    if (observation) partial.push({ ...unit.position, reason: observation.reason, detail: {
+      ...unit.position.detail, partial: true, path: 'changes', rule: observation.reason === 'time' ? 'after_scene_clock' : 'invalid_type',
+    } });
+    return unit;
+  }));
   if (draft.entities) {
     const effective = effectiveEntityCandidate(state, draft, draft.variables?.result.commands ?? []);
     for (const unit of units) {
@@ -117,9 +126,9 @@ export async function parsePartialWorld(text: string, state: GameState, draft: T
   });
   const accepted = worldGroups.reduce((total, group) => total + result[group].length, 0);
   const discarded = worldDiscardedWrites.get(result);
-  const report = [...skipped];
+  const rejected = new Set(skipped.map(update => update.commandIndex));
+  const report = [...skipped, ...partial.filter(update => !rejected.has(update.commandIndex))];
   if (discarded?.length) {
-    const rejected = new Set(skipped.map(update => update.commandIndex));
     const world = units.filter(unit => unit.position.group === 'worldCommands' && !rejected.has(unit.position.commandIndex));
     for (const { index, fields, partial } of discarded) {
       const unit = world[index];
@@ -160,7 +169,9 @@ function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBa
   const id = target?.kind === 'id' ? target.id : undefined;
   const economyId = name === 'economy' && target?.kind === 'field' && action?.kind === 'id' ? action.id : undefined;
   const field = nodes.slice(1).filter(node => node.kind === 'field').at(-1);
-  const refs = structuredRefs(ast?.value, field?.name ?? '');
+  // Each partner suggestion is checked against the retained NPCs. Losing one
+  // creator must not discard the entire array (including other people's records).
+  const refs = name === 'pureLove' && state.relationshipMode === 'pureLove' ? [] : structuredRefs(ast?.value, field?.name ?? '');
   // Creators and linked work records bind references. Existing NPC field updates do not
   // force all unrelated changes to the same NPC into one transaction.
   const createsLocation = name === 'locations' && id && !Object.hasOwn(state.locations, id);
@@ -313,6 +324,14 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
     }
   }
   const entityStage = phase === 'entities';
+  // The existing read-only time preflight forbids all current entity writes
+  // during a retrospective. Do not cache them and block every downstream retry.
+  if (entityStage && state.relationshipMode === 'pureLove' && historicalPerspective(state, draft)) {
+    for (const unit of units) if (!unit.invalid) {
+      unit.invalid = 'permission';
+      Object.assign(unit.position.detail!, { rule: 'time_preflight' });
+    }
+  }
   const creations = new Map<UpdateUnit<VariableStatement>, NonNullable<ReturnType<typeof creationTarget>>>();
   if (entityStage) for (const unit of units) {
     const target = creationTarget(unit.input);
@@ -364,7 +383,7 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
     // Unknown declarations with no creator stay in every trial and fail the domain check.
     const declared = contacts.filter(id => !newContacts.has(id) || included.has(id));
     try {
-      const result = entityStage ? await validateEntityStatements(ast, state, draft, declared, declarations)
+      const result = entityStage ? await validateEntityStatements(ast, state, draft, declared, { declarations })
         : await validateVariableStatements(ast, state, draft, envelope.hasDescription, phase === 'scene');
       return { result, contacts: declared };
     } catch (error) {

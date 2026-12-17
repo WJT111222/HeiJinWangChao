@@ -13,7 +13,7 @@ export interface UpdateUnit<T> {
   atomicKeys?: readonly string[];
   atomicRefs?: readonly string[];
   verifyAfter?: readonly number[];
-  invalid?: 'syntax' | 'schema' | 'dependency';
+  invalid?: 'syntax' | 'schema' | 'dependency' | 'permission';
 }
 
 export function settlementField(paths: readonly (string | undefined)[]) {

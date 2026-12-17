@@ -222,7 +222,7 @@ UpdateNpc新增phoneContact/usualLocations、特殊人物detailedBackground/habi
 
 Story 只读 `PURE_LOVE_CONTEXT`，人物与实体读取当前段落和相关共同记录，World 读取本轮有效候选投影。主角与现场沿用原职责。其他阶段关闭时不接管写入。已存日记仅向 World 和独立日记请求提供该人物上次成功写作的游戏时间 `lastDiaryAt`，不提供正文、标题、摘要或片段。
 
-- 人物与实体通过 `set pureLove.changes = [...]` 提交一组有序增量，编译为 `ApplyPureLoveChanges`。每项引用 `npcId`、`identityKey` 和 `segmentId`。关系事实由本阶段的 AI 判断，`establish` 和 `end` 与同一人物的 `CreateNpc` 或 `UpdateNpc` 关系描述写入一一关联。程序按顺序补入命令引用，只核对结构、权限和引用，变更说明仅供追溯。开局指定与手动选择仍走独立存档操作。
+- 人物与实体通过 `set pureLove.changes = [...]` 提交一组有序增量，编译为 `ApplyPureLoveChanges`。每项引用 `npcId`、`identityKey` 和 `segmentId`。关系事实由本阶段的 AI 判断，`establish` 和 `end` 与同一人物的 `CreateNpc` 或 `UpdateNpc` 关系描述写入关联。同一人同回合多次变更可共用最终关系描述。程序按顺序补入命令引用，只核对结构、权限和引用，变更说明仅供追溯。开局指定与手动选择仍走独立存档操作。
 - 同组可写 `livingSituation`、`timeline`、`correctTimeline`、`keepsake`、`promise`、`jointPlan`。纪念物独立于背包。子女用 `child` 登记或更正，`discloseChild` 更新知情，`removeChild` 移除错误关联，均引用原段落和子女稳定身份。完整字段以 `TEXT_COMMAND_CATALOG` 为准。
 - 场外与网络通过 `worldCommands` 提交一条 `ApplyPureLoveBackground` 增量，引用现役段落、人物稳定身份和正式 `BASE_SAVE_REVISION`。只写 `changes.activity`（`text`、`startedAt`、`expectedEndAt`）、`innerThought` 和 `longTermGoals` 中有变化的项。延续同一活动时可省略 `startedAt` 保留原值。观察档案不改变 NPC，也不授予场外阶段任何额外 NPC 写入权限。无变化时省略命令。
 - 仅 World 可在命令 JSON 顶层附一个可选 `diaryRequest`，从 `DIARY_TARGETS` 照填 `npcId`、`identityKey`、`segmentId`，另用 `reason` 简述缘由（最多 200 个字符）。目标为现役对象或本轮分手、离婚的原段落。纯过去视角和自动日记关闭时不提供目标。无效建议单独丢弃，正常命令仍按原规则校验。正常回合成功提交后才释放独立日记任务，日记响应只写原文，不更新游戏变量。

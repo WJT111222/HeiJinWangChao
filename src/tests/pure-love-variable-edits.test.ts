@@ -168,7 +168,7 @@ it('变量编辑禁止篡改隐藏子女、关系归属、记录来源、幂等�
     ['/pureLove/segments/reunion/timeline/0/id', 'other'], ['/pureLove/segments/reunion/timeline/0/turnId', 'river-1'],
     ['/pureLove/segments/reunion/timeline/1/correction/reason', 'forged'],
     ['/pureLove/segments/reunion/promises/0/history/0/at', input.worldClock],
-    ['/pureLove/segments/reunion/keepsakes', []], ['/pureLove/segments/first', undefined],
+    ['/pureLove/segments/reunion/keepsakes/0/at', input.worldClock], ['/pureLove/segments/first', undefined],
     ['/pureLove/diaries/0/body', '改写'], ['/pureLove/autoDiary', false],
   ];
   for (const [path, value] of protectedFields) {

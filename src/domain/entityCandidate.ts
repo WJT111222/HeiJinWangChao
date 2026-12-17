@@ -17,6 +17,7 @@ import type { GameState } from './state';
 import { commandsForPhase } from './stageCommands';
 import { effectiveTurnClock } from './timePreflight';
 import { canEnd } from './pureLove/validation';
+import { withoutRelationshipWrites } from './pureLove/relationshipWrites';
 import type { PartnerSegment, PureLoveCommand } from './pureLove/schema';
 
 export function contactIds(state: GameState, declared: readonly string[]) {
@@ -209,19 +210,40 @@ function assertEntityDependencies(removedIds: ReadonlySet<string>, commands: rea
   }
 }
 
+function latePartnerRecord(change: PureLoveCommand['changes'][number], clock: string) {
+  const at = 'occurredAt' in change ? change.occurredAt : 'obtainedAt' in change ? change.obtainedAt
+    : 'bornAt' in change ? change.bornAt : undefined;
+  return !!at && Date.parse(at) > Date.parse(clock);
+}
+
 // The original batch has already passed checkEntityCommands. Only follow dependencies
 // lost during scene review, never re-link a change to another write for the same NPC.
 function remainingPartnerChanges(state: GameState, command: PureLoveCommand,
-  removedIds: ReadonlySet<string>, skipped: ReadonlyMap<DomainCommand, SkippedUpdate>) {
-  const lostWrites = new Set([...skipped.keys()].map(c => c.commandId));
+  removedIds: ReadonlySet<string>, lostWrites: ReadonlySet<string>, clock: string) {
   const love = state.pureLove;
   let active: Pick<PartnerSegment, 'id' | 'npcId' | 'status'> | undefined =
     love?.activeSegmentId ? love.segments[love.activeSegmentId] : undefined;
   const missing = new Set<string>();
+  const missingEvents = new Set<string>(), missingChildren = new Set<string>();
   return command.changes.filter(change => {
     const { segmentId, npcId } = change;
     if (missing.has(segmentId) || entityDependency(removedIds, change)) return false;
-    if (!('relationshipCommandId' in change)) return true;
+    // Only the effective clock is known here. Ignore a correction or disclosure
+    // if this turn's corresponding initial entry could not be recorded.
+    const late = latePartnerRecord(change, clock);
+    if (change.op === 'timeline' || change.op === 'correctTimeline') {
+      const key = JSON.stringify([segmentId, change.id]);
+      if (change.op === 'timeline' && late) missingEvents.add(key);
+      if (missingEvents.has(key)) return false;
+    }
+    if ('childNpcId' in change) {
+      if (change.op === 'child') {
+        if (late) missingChildren.add(change.childNpcId);
+        else missingChildren.delete(change.childNpcId);
+      }
+      if (missingChildren.has(change.childNpcId)) return false;
+    }
+    if (!('relationshipCommandId' in change)) return !late;
     const lost = lostWrites.has(change.relationshipCommandId);
     if (change.op === 'end') {
       if (lost || active?.id !== segmentId || !canEnd(active.status, change.reason)) return false;
@@ -241,6 +263,23 @@ function remainingPartnerChanges(state: GameState, command: PureLoveCommand,
   });
 }
 
+// Losing the marriage update can also invalidate a later divorce. If any of
+// those transitions share a description, replay without that entire group.
+function reviewPartnerChanges(state: GameState, command: PureLoveCommand,
+  removedIds: ReadonlySet<string>, skipped: ReadonlyMap<DomainCommand, SkippedUpdate>, clock: string) {
+  const lostWrites = new Set([...skipped.keys()].map(c => c.commandId));
+  for (;;) {
+    const changes = remainingPartnerChanges(state, command, removedIds, lostWrites, clock);
+    const kept = new Set(changes);
+    const links = new Map<string, string>();
+    for (const change of command.changes)
+      if ('relationshipCommandId' in change && !kept.has(change)) links.set(change.relationshipCommandId, change.npcId);
+    const shared = changes.find(change => 'relationshipCommandId' in change && links.has(change.relationshipCommandId));
+    if (!shared || !('relationshipCommandId' in shared)) return { changes, links };
+    lostWrites.add(shared.relationshipCommandId);
+  }
+}
+
 /** Recompute from immutable candidates and the formal save. Only attributable entity failures may be isolated. */
 export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, scene: readonly DomainCommand[],
   clock = effectiveTurnClock(state, draft, scene).endAt) {
@@ -257,10 +296,11 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
   if (!original.length) return { commands: original, settlement: result.settlement, removedIds, lostWorldActors };
   const skipped = new Map<DomainCommand, SkippedUpdate>();
   const previous = result.settlement?.skipped ?? [];
-  function isolate(command: DomainCommand, field: SkippedUpdate['field'], reason: SkippedUpdate['reason'], partial = false) {
+  function isolate(command: DomainCommand, field: SkippedUpdate['field'], reason: SkippedUpdate['reason'],
+    partial = false, path: string | undefined = field) {
     const index = sourceIndex(command, original.indexOf(command), previous);
     const rule = reason === 'time' ? 'after_scene_clock' : reason === 'constraint' ? 'npc_scene_location' : 'isolated_reference';
-    const detail = { ...describeDomainUpdate(state, command, command.type), ...(field ? { fields: [field], path: field } : {}), rule, partial };
+    const detail = { ...describeDomainUpdate(state, command, command.type), ...(path ? { fields: [path], path } : {}), rule, partial };
     skipped.set(command, { group: 'entities', commandIndex:index, groupIndex:index, category:'person', field, reason, detail });
     if (command.type === 'CreateNpc') removedIds.add(command.npc.id);
     if (command.type === 'CreateLocation') removedIds.add(command.location.id);
@@ -275,6 +315,8 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
       isolate(command, command.type === 'RecordPhoneMessage' ? 'at' : command.type === 'RecordNpcMemory' ? 'createdAtGameTime' : 'lastInteractionAt', 'time');
   }
   const partner = original.find(command => command.type === 'ApplyPureLoveChanges');
+  const latePartner = partner?.changes.some(change => latePartnerRecord(change, clock));
+  let rejectedLinks: ReadonlyMap<string, string> | undefined;
   let commands: DomainCommand[];
   for (;;) {
     commands = original.filter(command => !skipped.has(command));
@@ -284,8 +326,9 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
       continue;
     }
     assertEntityDependencies(removedIds, scene);
-    if (partner && (skipped.size || removedIds.size)) {
-      const changes = remainingPartnerChanges(state, partner, removedIds, skipped);
+    if (partner && (latePartner || skipped.size || removedIds.size)) {
+      const { changes, links } = reviewPartnerChanges(state, partner, removedIds, skipped, clock);
+      rejectedLinks = links;
       if (changes.length !== partner.changes.length) {
         if (changes.length) commands[commands.indexOf(partner)] = { ...partner, changes };
         else commands = commands.filter(command => command !== partner);
@@ -334,7 +377,17 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
     else throw new EntityDependencyError('unattributed_scene_location');
   }
   if (partner && !commands.includes(partner))
-    isolate(partner, undefined, 'dependency', commands.some(c => c.type === 'ApplyPureLoveChanges'));
+    isolate(partner, undefined, latePartner ? 'time' : 'dependency', commands.some(c => c.type === 'ApplyPureLoveChanges'));
+  // Finish location review on the original command objects so the settlement
+  // can attribute every removed field to its actual source statement.
+  if (rejectedLinks?.size) {
+    const retained = withoutRelationshipWrites(state, commands, rejectedLinks, []);
+    for (const command of commands) {
+      if (command.type !== 'UpdateNpc' || rejectedLinks.get(command.commandId) !== command.npcId) continue;
+      isolate(command, undefined, 'dependency', retained.some(c => c.commandId === command.commandId), 'relationshipText');
+    }
+    commands = retained;
+  }
   const settlement = skipped.size ? { ...result.settlement, accepted: commands.length,
     skipped: [...previous, ...skipped.values()].sort((a,b) => a.commandIndex - b.commandIndex) } : result.settlement;
   return { commands: commands.map(command => command.type === 'RecordNpcMemory'

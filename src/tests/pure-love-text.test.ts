@@ -116,7 +116,7 @@ it.each([
   ['set npc[b].relationshipText = "同行"', edits(start)],
   [relation, edits({ ...start, identityKey: 'identity-b' })],
   [relation, edits({ ...start, relationshipCommandId: 'missing' })],
-  [relation, edits(start, { ...start, status: 'engaged' })],
+  [relation, edits(start, { ...start, status: 'engaged', relationshipCommandId: 'missing' })],
   [relation, edits(start), edits(home)],
   [relation, edits(start, { ...home, segmentId: 'other' })],
   [relation, edits(start, { ...target, op: 'innerThought', text: '旅途顺利' })],

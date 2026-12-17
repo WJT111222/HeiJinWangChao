@@ -224,3 +224,163 @@ test('知情范围可以双向纠错，按人物确认前不展示未公开关�
   await expect(visible.locator('.variable-tree')).toContainText('林禾');
   await expect(visible.locator('.variable-tree')).not.toContainText(before.npc.xing.name);
 });
+
+test('伴侣变量可以用登记表删除、按路径追加和清除，草稿及刷新均不泄漏未公开子女 @ui-webkit', async ({ page }) => {
+  const before = await seedPartnerAlbum(page);
+  const settings = await partnerVariables(page);
+  const current = before.pureLove!.segments.reunion;
+  const prefix = '/pureLove/segments/reunion/';
+  const stage = settings.getByRole('button', { name: '加入待保存修改', exact: true });
+  const action = settings.getByLabel('修订操作');
+  const entry = { name: '油纸伞', description: '竹骨', meaning: '一起听雨', status: '收藏中', obtainedAt: null };
+  await settings.getByRole('button', { name: '变量登记表' }).click();
+  await settings.getByLabel('检索全档路径').fill(prefix + 'keepsakes/0');
+  await settings.getByRole('button', { name: '修订 ' + prefix + 'keepsakes/0', exact: true }).click();
+  await action.selectOption('delete');
+  await stage.click();
+  for (const path of [prefix + 'keepsakes', prefix + 'activity', '/pureLove/children/0']) {
+    await settings.getByRole('button', { name: '路径修订', exact: true }).click();
+    await settings.getByLabel('变量路径').fill(path);
+    const add = path.endsWith('keepsakes');
+    await action.selectOption(add ? 'push' : 'delete');
+    if (add) await settings.getByLabel('变量值（JSON）').fill(JSON.stringify(entry));
+    await stage.click();
+  }
+  const diff = settings.getByLabel('修改差异');
+  await expect(diff).toContainText(entry.meaning);
+  for (const secret of ['未公开的亲属记录', 'childIdentityKey', 'turnId', before.npc.xing.name])
+    await expect(diff).not.toContainText(secret);
+  const saved = await saveAndReload(page, settings, before.turnNumber);
+  const result = saved.pureLove!.segments.reunion;
+  expect(result.keepsakes[0]).toEqual(current.keepsakes[1]);
+  expect(result.keepsakes[1]).toMatchObject(entry);
+  expect(result.activity).toBeUndefined();
+  expect(saved.pureLove!.children).toEqual([before.pureLove!.children[1]]);
+  expect(saved.npc).toEqual(before.npc);
+  expect(saved.pureLove!.diaries).toEqual(before.pureLove!.diaries);
+});
+
+test('结构树用业务表单补录五类记录，清除错误想法，保存前可纠正缺项 @ui-webkit', async ({ page, isMobile }, info) => {
+  const before = await seedPartnerAlbum(page, { theme: isMobile ? 'day' : 'night' });
+  const settings = await partnerVariables(page);
+  const tree = settings.locator('.variable-tree');
+  const form = tree.locator('.variable-editor');
+  const stage = form.getByRole('button', { name: '加入待保存修改', exact: true });
+  async function add(title: string) {
+    await tree.getByRole('button', { name: new RegExp('^' + title + ' ') }).click();
+    await tree.getByRole('button', { name: '新增' + title, exact: true }).click();
+  }
+  await add('共同纪念物');
+  await stage.click();
+  await expect(form.getByRole('status')).toContainText('名称');
+  for (const [label, value] of [['名称', '船票'], ['描述', '两张旧纸票'], ['纪念意义', '头一次一起听雨'], ['状态', '已装裱']])
+    await form.getByLabel(label, { exact: true }).fill(value);
+  await form.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('keepsake.png'), scale: 'css', animations: 'disabled' });
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ ...viewport, width: isMobile ? 360 : 940 });
+  await expect(form).toBeVisible();
+  await form.scrollIntoViewIfNeeded();
+  expect(await form.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath('narrow.png'), scale: 'css', animations: 'disabled' });
+  await stage.click();
+  await page.setViewportSize(viewport);
+  await add('共同时间线');
+  await form.getByLabel('经历正文').fill('乘渡船到对岸买书。');
+  await stage.click();
+  for (const [title, content, status] of [['彼此约定', '保持通信', 'fulfilled'], ['共同计划', '整理船票', 'active']]) {
+    await add(title);
+    await form.getByLabel('内容', { exact: true }).fill(content);
+    await form.getByRole('combobox', { name: '状态', exact: true }).selectOption(status);
+    await stage.click();
+  }
+  await add('子女关系');
+  await form.getByLabel('子女人物').selectOption({ label: '许晴' });
+  await form.getByLabel('亲属类型').selectOption('step');
+  await form.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('child.png'), scale: 'css', animations: 'disabled' });
+  await stage.click();
+  await tree.getByRole('button', { name: /^内心想法 / }).click();
+  await tree.getByRole('button', { name: '清除内心想法' }).click();
+  const saved = await saveAndReload(page, settings, before.turnNumber);
+  const result = saved.pureLove!.segments.reunion;
+  expect(result.keepsakes.at(-1)).toMatchObject({ name: '船票', meaning: '头一次一起听雨', status: '已装裱', obtainedAt: null });
+  expect(result.timeline.at(-1)).toMatchObject({ text: '乘渡船到对岸买书。', occurredAt: null });
+  expect(result.promises.at(-1)!.history[0]).toMatchObject({ content: '保持通信', status: 'fulfilled' });
+  expect(result.jointPlans.at(-1)!.history[0]).toMatchObject({ content: '整理船票', status: 'active' });
+  expect(result.innerThought).toBeUndefined();
+  expect(saved.pureLove!.children.at(-1)).toMatchObject({ childNpcId: 'xu', kinship: 'step', visibility: 'player_known' });
+  expect(saved.pureLove!.children.slice(0, 2)).toEqual(before.pureLove!.children);
+  expect(saved.npc).toEqual(before.npc);
+  expect(saved.pureLove!.diaries).toEqual(before.pureLove!.diaries);
+});
+
+test('分区 JSON 删除五类整条并清空观察，重读保留相邻记录及不可见关系', async ({ page }) => {
+  const before = await seedPartnerAlbum(page);
+  const original = before.pureLove!.segments.reunion;
+  const settings = await partnerVariables(page);
+  await settings.getByRole('button', { name: '分区 JSON' }).click();
+  const raw = settings.getByLabel('原始分区 JSON');
+  const section = JSON.parse(await raw.inputValue());
+  const { children, segments: { reunion } } = section.pureLove;
+  const lists = ['timeline', 'keepsakes', 'promises', 'jointPlans'] as const;
+  const observations = ['activity', 'innerThought', 'livingSituation', 'longTermGoals'] as const;
+  for (const list of lists) delete reunion[list][0];
+  for (const field of observations) delete reunion[field];
+  delete children[0];
+  reunion.timeline.new = { text: '雨过天晴，渡轮靠岸。' };
+  await raw.fill(JSON.stringify(section));
+  await settings.getByRole('button', { name: '加入待保存修改' }).click();
+  await expect(settings.getByLabel('修改差异')).not.toContainText('未公开的亲属记录');
+  const saved = await saveAndReload(page, settings, before.turnNumber);
+  const result = saved.pureLove!.segments.reunion;
+  for (const list of lists)
+    expect(list === 'timeline' ? result[list].slice(0, -1) : result[list]).toEqual(original[list].slice(1));
+  expect(result.timeline.at(-1)).toMatchObject({ text: '雨过天晴，渡轮靠岸。', occurredAt: null });
+  for (const field of observations) expect(result[field]).toBeUndefined();
+  expect(saved.pureLove!.children).toEqual(before.pureLove!.children.slice(1));
+  expect(saved.npc).toEqual(before.npc);
+  expect(saved.pureLove!.diaries).toEqual(before.pureLove!.diaries);
+});
+
+test('只读情感模式被误改时，仍能打开伴侣路径修订、放弃草稿并保存合法修改', async ({ page }) => {
+  const before = await seedPartnerAlbum(page);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const settings = await partnerVariables(page);
+  const sections = settings.getByRole('navigation', { name: '变量分区' });
+  const stage = settings.getByRole('button', { name: '加入待保存修改' });
+  const save = settings.getByRole('button', { name: '保存变量修改' });
+  await sections.getByRole('button', { name: '存档', exact: true }).click();
+  await settings.getByRole('button', { name: '分区 JSON' }).click();
+  const raw = settings.getByLabel('原始分区 JSON');
+  const draft = JSON.parse(await raw.inputValue());
+  expect(draft.relationshipMode).toBe('pureLove');
+  draft.relationshipMode = 'harem';
+  await raw.fill(JSON.stringify(draft));
+  await stage.click();
+  await expect(settings.getByLabel('保存冲突预览')).toContainText('/relationshipMode');
+  await expect(save).toBeDisabled();
+  await sections.getByRole('button', { name: '伴侣', exact: true }).click();
+  await settings.getByRole('button', { name: '路径修订', exact: true }).click();
+  expect(errors).toEqual([]);
+  await expect(settings.getByLabel('变量路径')).toHaveValue('/pureLove');
+  const value = settings.getByLabel('变量值（JSON）');
+  const view = JSON.parse(await value.inputValue());
+  expect(view.segments.reunion.status).toBe('married');
+  expect(Object.keys(view.children)).toEqual(['0']);
+  expect(view).not.toHaveProperty('diaries');
+  await expect(save).toBeDisabled();
+  await settings.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await settings.getByRole('button', { name: '路径修订', exact: true }).click();
+  await settings.getByLabel('变量路径').fill('/pureLove/segments/reunion/innerThought/text');
+  const thought = '明天整理图纸。';
+  await value.fill(JSON.stringify(thought));
+  await stage.click();
+  const saved = await saveAndReload(page, settings, before.turnNumber);
+  expect(saved.relationshipMode).toBe('pureLove');
+  expect(saved.pureLove!.segments.reunion.innerThought!.text).toBe(thought);
+  expect(saved.pureLove!.children).toEqual(before.pureLove!.children);
+  expect(saved.pureLove!.diaries).toEqual(before.pureLove!.diaries);
+  expect(errors).toEqual([]);
+});

@@ -8,7 +8,7 @@ import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 import { button, send, stopped } from './helpers/actionRecovery';
 import { openWorldArchive, waitForCommittedTurn } from './helpers/gameLayout';
 import { replyToModelProbe } from './helpers/modelProbe';
-import { cmd, configure, stages, state } from './helpers/systemFlow';
+import { cmd, configure, mockSystemModel, stages, state } from './helpers/systemFlow';
 import { expect, test } from './helpers/test';
 
 const diary = 'PRIVATE_DIARY_6351_只留在本地的手记';
@@ -20,9 +20,10 @@ const changes = {
   longTermGoals: ['系统学习古籍修复'],
 };
 
-async function seed(page: Page, automatic: boolean) {
+async function seed(page: Page, automatic: boolean, adventure = false) {
   await configure(page, 'day');
   const save = game();
+  if (adventure) save.playMode = { kind: 'adventure', cityWorldview: '各区图书馆负责修复古籍。' };
   save.relationshipMode = 'pureLove';
   save.pureLove = emptyPureLove();
   save.revision = save.turnNumber = 1;
@@ -139,3 +140,49 @@ for (const scenario of ['ordinary', 'retry', 'automatic']) {
       expect(saved.protagonist.locationId).toBe('chongqing');
     });
 }
+
+test('冒险模式单次关系写入支持多次身份变化，坏建议不阻断四阶段结算', async ({ page }) => {
+  const { save, target } = await seed(page, true, true);
+  const fact = { ...target, op: 'establish', mutual: true };
+  const event = { ...target, op: 'timeline', id: 'visit', text: '两人去了书店。', occurredAt: null };
+  const future = '2027-10-18T08:00:00+08:00';
+  const world = { ...target, type: 'ApplyPureLoveBackground', commandId: 'observe',
+    expectedRevision: save.revision, evidence: '图书馆排班', changes: {
+      ...changes, activity: { ...changes.activity, startedAt: future },
+    } };
+  const { calls } = await mockSystemModel(page, {
+    narrative: () => '两人翻完了纪念册，十分钟后，方宁回到分馆。',
+    contacts: () => ['partner'],
+    entities: () => [
+      cmd('npc[partner].relationshipText', '与林舟结为夫妻'),
+      cmd('pureLove.changes', [
+        { ...fact, status: 'engaged' }, { ...fact, status: 'married' },
+        { ...event, segmentId: 'missing' }, { ...event, id: 'later', occurredAt: future },
+        { ...target, op: 'keepsake', name: '缺少字段' }, event, event,
+        { ...target, op: 'livingSituation', text: arrangement },
+      ]),
+    ],
+    scene: () => [cmd('worldClock', end), cmd('pureLove.changes', [{ ...event, id: 'forbidden' }])],
+    world: () => ({ worldCommands: [world], eventCommands: [], taskCommands: [], visibleHooks: [], unresolved: [], diaryRequest: true }),
+  });
+  await send(page, '和方宁一起翻看纪念册');
+  await waitForCommittedTurn(page, 2);
+  await page.reload();
+  await waitForCommittedTurn(page, 2);
+  const saved = await state(page);
+  expect(calls).toEqual(stages);
+  expect(saved.worldClock).toBe(end);
+  expect(saved.npc.partner).toEqual({ ...save.npc.partner, relationshipText: '与林舟结为夫妻' });
+  expect(saved.pureLove!.diaries).toEqual([]);
+  const partner = saved.pureLove!.segments[target.segmentId];
+  expect(partner.history.map(row => row.status)).toEqual(['engaged', 'married']);
+  expect(partner.timeline.map(row => row.id)).toEqual(['visit']);
+  expect(partner.keepsakes).toEqual([]);
+  expect(partner.livingSituation?.text).toBe(arrangement);
+  expect(partner.activity).toBeUndefined();
+  expect(partner.innerThought?.text).toBe(changes.innerThought);
+  expect(partner.longTermGoals?.goals).toEqual(changes.longTermGoals);
+  await openWorldArchive(page);
+  await page.locator('[data-archive-panel="伴侣"]').click();
+  await expect(page.getByRole('dialog', { name: '伴侣档案' })).toContainText('已婚');
+});

@@ -15,6 +15,11 @@ export const PureLoveBackgroundCommandSchema = z.strictObject({
 });
 type Background = z.infer<typeof PureLoveBackgroundCommandSchema>;
 
+export function validActivityTime(startedAt: string | null, expectedEndAt: string | null, recordedAt: string) {
+  return !startedAt || Date.parse(startedAt) <= Date.parse(recordedAt) &&
+    (!expectedEndAt || Date.parse(expectedEndAt) >= Date.parse(startedAt));
+}
+
 // Run last on the disposable turn projection, after both NPC movement and relationship changes.
 export function applyPureLoveBackground(state: GameState, command: Background, turnId: string) {
   const { npcId, identityKey, segmentId, changes } = command;
@@ -33,8 +38,7 @@ export function applyPureLoveBackground(state: GameState, command: Background, t
     // Omitted start means continuation. Explicit null means the actual start is unknown.
     const { text, expectedEndAt } = changes.activity;
     const startedAt = changes.activity.startedAt === undefined ? current.activity?.startedAt ?? null : changes.activity.startedAt;
-    requireData(!startedAt || Date.parse(startedAt) <= Date.parse(source.at) &&
-      (!expectedEndAt || Date.parse(expectedEndAt) >= Date.parse(startedAt)),
+    requireData(validActivityTime(startedAt, expectedEndAt, source.at),
       'PARTNER_ACTIVITY_TIME', '伴侣活动开始时间晚于记录或预计结束时间');
     current.activity = { ...source, text, startedAt, expectedEndAt,
       ...(person.locationId ? { observedLocationId: person.locationId } : {}) };
