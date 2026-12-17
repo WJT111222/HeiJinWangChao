@@ -35,9 +35,9 @@ export async function readLiteraryResponse(response: Response, protocol: Protoco
     const choice = record(array(isOpenAiCompatible(protocol) ? payload.choices : payload.candidates)[0]);
     const message = record(isOpenAiCompatible(protocol) ? (streaming ? choice.delta : choice.message) : choice.content);
     const role = protocol === 'anthropic' ? (streaming ? record(payload.message).role : payload.role) : message.role;
-    if (role !== undefined && role !== (isGeminiCompatible(protocol) ? 'model' : 'assistant')) throw new AiError('invalid_output');
+    if (role !== undefined && role !== (isGeminiCompatible(protocol) ? 'model' : 'assistant')) frames.rejectFrame(value, streaming, 'role');
     if (trace.finish && (Object.keys(message).length || payload.type === 'content_block_start' || payload.type === 'content_block_delta'))
-      throw new AiError('invalid_output');
+      frames.rejectFrame(value, streaming, 'post_finish');
     try { frames.project(value, streaming); }
     finally {
       if (observer.onUnverifiedTool && frames.pendingArguments() !== undefined)

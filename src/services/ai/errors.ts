@@ -122,7 +122,6 @@ const fieldMessages = new Map<string, string>([
   ['tavern.native_delivery.action', '未能核对当前草稿的行动和背景资料，本次未发送。'],
   ['tavern.native_delivery.response', '渠道未返回可核对的正文工具结果，本次未保存。可关闭破甲模式后手动生成。'],
   ['tavern.initialization', '预设脚本初始化失败，可到运行设置查看实例状态。'],
-  ['tavern.wrapper', '预设脚本处理响应时出错。'],
   ['channel.oracle_direct_network', '小猫之神直连失败。请检查网络与地址，并确认渠道允许本站浏览器跨域直连。此次不会自动中转或重发；服务商可能已受理或计费，请核对用量后再手动尝试。'],
   ['channel.confirmed_relay_unavailable', '当前渠道或设置不支持本次中转。断点已保留，请重新选择续写路径。'],
   ['channel.continuation_delivery_unknown', '本次续写确认已失效。模型服务可能已受理请求并计费。已保留原断点；如需再次发送，请重新确认。'],
@@ -140,8 +139,16 @@ const fieldMessages = new Map<string, string>([
   ['channel.parameter', '模型明确拒绝了本次发送的参数，请核对渠道高级设置。'],
   ['channel.retry_after', '服务要求的等待时间过长，已停止自动重试。请稍后再手动继续。'],
   ['tavern.wrapper.http', '预设脚本返回了失败响应。'],
+  ['tavern.upstream.read', '上游响应传输中断，未能读完本次响应。请检查网络或渠道状态。'],
+]);
+// 这些路径只在 invalid_output 时说明交付结构异常，不能覆盖同路径的输出上限或内容审核提示。
+const invalidDeliveryMessages = new Map<string, string>([
+  ['tavern.wrapper', '预设脚本处理响应时出错。'],
+  ['tavern.spreset.processor', '文学预设处理响应时出错。'],
   ['tavern.unhandled_tool', '预设脚本未将工具结果还原为正文。'],
-  ['tavern.upstream.tool', '上游工具数据不完整或结构无效。'],
+  ['tavern.upstream.format', '上游响应协议异常，无法识别渠道返回的数据格式。'],
+  ['tavern.upstream.finish_reason', '上游响应协议异常，渠道报告返回内容或工具调用格式无效。'],
+  ['tavern.upstream.tool', '上游响应协议异常，未能解析响应格式或工具数据。请检查渠道与预设的兼容性。'],
 ]);
 export const manualRetryOnly = new WeakSet<AiError>();
 type GenerationFailureAdvice = 'content_filter' | 'generation_timeout' | 'local_network' | 'public_http';
@@ -150,9 +157,11 @@ const generationFailureAdvice = new WeakMap<AiError, GenerationFailureAdvice>();
 function aiErrorMessage(code: AiErrorCode, details?: AiError['details'], advice?: GenerationFailureAdvice) {
   if (details?.storyRule) return storyDiagnosticMessage(safeStoryDiagnostic(details));
   const fieldPath = details?.fieldPath;
-  const fieldMessage = fieldMessages.get(fieldPath ?? '');
-  const message = fieldPath === 'channel.delivery_unknown' || fieldPath === 'channel.http_delivery_unknown'
-    ? messages[code] + (fieldMessage ?? '') : fieldMessage ?? messages[code];
+  const fieldMessage = fieldMessages.get(fieldPath ?? '') ?? (code === 'invalid_output' ? invalidDeliveryMessages.get(fieldPath ?? '') : undefined);
+  const directUnknown = fieldPath === 'channel.delivery_unknown' || fieldPath === 'channel.http_delivery_unknown';
+  const message = code === 'timeout' && (directUnknown || fieldPath === 'channel.relay_delivery_unknown')
+    ? `请求超时，未能在时限内收到上游响应头。${fieldMessage}`
+    : directUnknown ? messages[code] + (fieldMessage ?? '') : fieldMessage ?? messages[code];
   const advised = advice === 'content_filter' ? contentFilterMessage
     : advice === 'generation_timeout' ? `${message} ${generationTimeoutAdvice}`
     : advice === 'local_network' ? `${message} ${localNetworkAdvice}`
@@ -172,6 +181,17 @@ export class AiError extends Error {
     if (details?.storyRule) this.details = safeStoryDiagnostic(details);
     this.name = 'AiError';
   }
+}
+// 内置交付的 Story 失败会重新包装。保留安全展示路径，不把它写入重试和草稿流程读取的 details。
+const deliveryPresentation = new WeakMap<AiError, string>();
+export function storyDeliveryFailure(error: AiError) {
+  if (deliveryPresentation.has(error)) return error;
+  const fieldPath = error.details?.fieldPath;
+  if (!fieldPath || !invalidDeliveryMessages.has(fieldPath)) return undefined;
+  const failure = new AiError(error.code, error.status);
+  failure.message = aiErrorMessage(error.code, { fieldPath });
+  deliveryPresentation.set(failure, fieldPath);
+  return failure;
 }
 export function setGenerationFailureAdvice(error: AiError, advice: GenerationFailureAdvice) {
   generationFailureAdvice.set(error, advice);
@@ -201,9 +221,12 @@ interface SafeAiFailure {
   exception?: ReturnType<typeof unexpectedException>;
 }
 export function safeAiError(error: unknown): SafeAiFailure {
-  return error instanceof AiError
-    ? { code: error.code, message: error.message, status: error.status, ...(error.details ? { details: error.details } : {}) }
-    : error instanceof DataError && error.code==='EVENT_ENTRY'
+  if (error instanceof AiError) {
+    const fieldPath = deliveryPresentation.get(error);
+    const details = fieldPath ? { fieldPath } : error.details;
+    return { code: error.code, message: error.message, status: error.status, ...(details ? { details } : {}) };
+  }
+  return error instanceof DataError && error.code==='EVENT_ENTRY'
       ? {code:'event_entry',message:messages.event_entry,status:undefined}
     : error instanceof DataError && ['STORY_BUSY', 'REVISION_CONFLICT', 'DRAFT_CONFLICT', 'ENTITY_CONFLICT', 'COMMAND_CONFLICT', 'DUPLICATE_COMMAND'].includes(error.code)
       ? { code: 'candidate_conflict', message: messages.candidate_conflict, status: undefined }

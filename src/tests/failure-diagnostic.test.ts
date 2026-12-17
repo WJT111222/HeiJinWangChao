@@ -436,7 +436,9 @@ it('工具包装失败记录类别，仍对参数片段脱敏', async () => {
   const response = Response.json({ choices: [{ message: { tool_calls: { name: 'deliver', arguments: leak } }, finish_reason: 'tool_calls' }] });
   const error = await fail(normalizeUpstream(response, 'openai', false, new AbortController().signal, trace));
   expect(error).toMatchObject({ code: 'invalid_output', details: { fieldPath: 'tavern.upstream.tool' } });
-  expect(safeFailureDiagnostic(error)).toMatchObject({ phase: 'tool_parse', toolParse: { reason: 'wrapper_shape' } });
+  expect(safeFailureDiagnostic(error)).toMatchObject({ phase: 'tool_parse', toolParse: { reason: 'wrapper_shape',
+    issue: 'tools_container', frame: { toolCalls: { type: 'object' }, arguments: { type: 'string', length: leak.length } } } });
+  expect(safeFailureDiagnostic(error)?.toolParse?.argumentsSample).toBeUndefined();
 });
 
 it('三个失败环节的片段进入反馈预览，成功交付不带同类失败诊断', async () => {

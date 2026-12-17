@@ -13,6 +13,7 @@ import { vertexErrorCode } from '../../services/ai/vertex';
 import { identifyBody, safeMime } from './responseFormat';
 
 import { StoryClock } from './timing';
+import { describeFrame, type WrapperFrame, type WrapperIssue } from './wrapperFrame';
 
 export interface UpstreamTrace {
   clock: StoryClock;
@@ -59,11 +60,14 @@ function normalizedUsage(u?: Usage) {
   return u && { prompt_tokens: u.inputTokens, completion_tokens: u.outputTokens, total_tokens: u.totalTokens,
     prompt_tokens_details: { cached_tokens: u.cacheReadTokens }, completion_tokens_details: { reasoning_tokens: u.reasoningTokens } };
 }
-type TrackedTool = { id: string; name: string; args: string; malformed?: boolean };
+type TrackedTool = { id: string; name: string; args: string; malformed?: boolean; malformedFrame?: WrapperFrame };
 
 export const LITERARY_FINISH_QUIET_MS = 3_000;
 
 export class UpstreamFrames {
+  private eventNumber = 0;
+  private toolPosition?: number;
+  private currentFrame?: Record<string, unknown>;
   private tools = new Map<number, TrackedTool>();
   // A closed index remains reserved for the rest of this message.
   private blocks = new Map<number, { type: string; toolIndex?: number } | null>();
@@ -87,14 +91,27 @@ export class UpstreamFrames {
     private alternateTool?: string,
     private secrets: readonly string[] = [],
   ) {}
-  private toolFailure(error: AiError, reason: ToolReason, args?: unknown) {
+  private toolFailure(error: AiError, reason: ToolReason, args?: unknown, issue?: WrapperIssue, frame?: WrapperFrame) {
     const finish = this.trace.finish?.toLowerCase();
     attachFailureDiagnostic(error, { phase: 'tool_parse', finishReason: finish ? (finishToken.test(finish) ? finish : 'unrecognized') : undefined, toolParse: { reason,
-      ...(typeof args === 'string' && args ? { argumentsSample: args } : {}),
+      ...(issue ? { issue, frame } : {}),
+      ...(reason !== 'wrapper_shape' && typeof args === 'string' && args ? { argumentsSample: args } : {}),
     } }, this.secrets);
     return error;
   }
-  private invalid(reason: ToolReason = 'wrapper_shape', args?: unknown): never {
+  private frameShape() {
+    return this.currentFrame && describeFrame(this.currentFrame, this.protocol, this.eventNumber || undefined,
+      !!this.trace.finish, this.toolPosition);
+  }
+  private invalidShape(issue: WrapperIssue, frame = this.frameShape()): never {
+    const failure = new AiError('invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' });
+    throw this.toolFailure(failure, 'wrapper_shape', undefined, issue, frame);
+  }
+  // Isolated literary sessions check the envelope before projecting it.
+  rejectFrame(value: unknown, streaming: boolean, issue: 'role' | 'post_finish'): never {
+    this.invalidShape(issue, describeFrame(record(value), this.protocol, streaming ? this.eventNumber + 1 : undefined, !!this.trace.finish));
+  }
+  private invalid(reason: Exclude<ToolReason, 'wrapper_shape'>, args?: unknown): never {
     const failure = new AiError('invalid_output', undefined, { fieldPath: 'tavern.upstream.tool' });
     throw this.toolFailure(failure, reason, args);
   }
@@ -118,9 +135,10 @@ export class UpstreamFrames {
     else this.leadingPadding += text;
   }
   private track(index: number, id: unknown, name: unknown, args: unknown) {
-    if (!Number.isSafeInteger(index) || index < 0) this.invalid();
-    if ((id != null && (typeof id !== 'string' || !id.trim())) || (name != null && typeof name !== 'string')
-      || (!this.requiredTextFields && args != null && typeof args !== 'string')) this.invalid('wrapper_shape', args);
+    if (!Number.isSafeInteger(index) || index < 0) this.invalidShape('index_range');
+    if (id != null && (typeof id !== 'string' || !id.trim())) this.invalidShape('id_shape');
+    if (name != null && typeof name !== 'string') this.invalidShape('name_shape');
+    if (!this.requiredTextFields && args != null && typeof args !== 'string') this.invalidShape('arguments_shape');
     const tool: TrackedTool = this.tools.get(index) ?? { id: '', name: '', args: '' };
     if (typeof id === 'string' && id) {
       if (tool.id && tool.id !== id) this.invalid('tool_identity', tool.args);
@@ -128,13 +146,16 @@ export class UpstreamFrames {
     }
     if (typeof name === 'string') tool.name += name;
     if (typeof args === 'string') tool.args += args;
-    else if (args != null) tool.malformed = true;
-    if (tool.args.length > 8_000_000) this.invalid();
+    else if (args != null) {
+      tool.malformed = true;
+      tool.malformedFrame ??= this.frameShape();
+    }
+    if (tool.args.length > 8_000_000) this.invalidShape('arguments_size');
     this.tools.set(index, tool);
     return { index, type: 'function', id, function: { name, arguments: args } };
   }
   private startAnthropicTool(block: Record<string, unknown>, streaming: boolean) {
-    if (!objectArgs(block.input) && !this.requiredTextFields) this.invalid();
+    if (!objectArgs(block.input) && !this.requiredTextFields) this.invalidShape('arguments_shape');
     const hasInput = !streaming || Object.keys(record(block.input)).length > 0;
     if (hasInput) this.trace.clock.progress('firstArgumentsMs');
     return this.track(this.tools.size, block.id, block.name, hasInput && objectArgs(block.input) ? JSON.stringify(block.input) : '');
@@ -142,17 +163,20 @@ export class UpstreamFrames {
   private anthropicBlockEvent(event: Record<string, unknown>) {
     const { type, index } = event;
     if (type !== 'content_block_start' && type !== 'content_block_delta' && type !== 'content_block_stop') return;
-    if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0 || this.trace.finish) this.invalid();
+    if (typeof index !== 'number') this.invalidShape(index === undefined ? 'index_missing' : 'index_type');
+    if (!Number.isSafeInteger(index) || index < 0) this.invalidShape('index_range');
+    if (this.trace.finish) this.invalidShape('post_finish');
 
     if (type === 'content_block_start') {
       const block = record(event.content_block);
-      if (this.blocks.has(index) || typeof block.type !== 'string' || !block.type) this.invalid();
+      if (this.blocks.has(index)) this.invalidShape('duplicate_index');
+      if (typeof block.type !== 'string' || !block.type) this.invalidShape('block_type');
       const call = block.type === 'tool_use' ? this.startAnthropicTool(block, true) : undefined;
       this.blocks.set(index, { type: block.type, toolIndex: call?.index });
       return call;
     }
     const block = this.blocks.get(index);
-    if (!block) this.invalid();
+    if (!block) this.invalidShape('block_state');
     if (type === 'content_block_stop') {
       this.blocks.set(index, null);
       if (block.toolIndex !== undefined && !this.tools.get(block.toolIndex)?.args)
@@ -162,19 +186,19 @@ export class UpstreamFrames {
     const delta = record(event.delta);
     switch (delta.type) {
       case 'input_json_delta':
-        if (block.toolIndex === undefined || typeof delta.partial_json !== 'string') this.invalid();
+        if (block.toolIndex === undefined || typeof delta.partial_json !== 'string') this.invalidShape('block_delta');
         if (delta.partial_json) this.trace.clock.progress('firstArgumentsMs');
         return this.track(block.toolIndex, undefined, undefined, delta.partial_json);
       case 'text_delta':
       case 'citations_delta':
-        if (block.type !== 'text') this.invalid();
+        if (block.type !== 'text') this.invalidShape('block_delta');
         return;
       case 'thinking_delta':
       case 'signature_delta':
-        if (block.type !== 'thinking') this.invalid();
+        if (block.type !== 'thinking') this.invalidShape('block_delta');
         return;
       default:
-        this.invalid();
+        this.invalidShape('block_delta');
     }
   }
   private checkError(payload: unknown, streaming: boolean, errorEvent: boolean) {
@@ -194,7 +218,13 @@ export class UpstreamFrames {
     this.checkError(payload, true, true);
   }
   project(value: unknown, streaming: boolean, allowToolTail = false) {
-    const d = record(value), p = this.protocol;
+    if (streaming) this.eventNumber++;
+    this.currentFrame = record(value);
+    try { return this.projectFrame(this.currentFrame, streaming, allowToolTail); }
+    finally { this.currentFrame = undefined; this.toolPosition = undefined; }
+  }
+  private projectFrame(d: Record<string, unknown>, streaming: boolean, allowToolTail: boolean) {
+    const p = this.protocol;
     const usage = usageFrom(d, p);
     if (usage) this.trace.usage = { ...this.trace.usage, ...usage };
     this.checkError(d, streaming, d.type === 'error');
@@ -216,18 +246,18 @@ export class UpstreamFrames {
     const delta = record(choice.delta);
     const lateToolTail = this.trace.finish && streaming && allowToolTail && this.isToolTail(delta.tool_calls);
     if (this.trace.finish && (delta.content || (!lateToolTail && array(delta.tool_calls).length)
-      || array(record(choice.content).parts).length || d.type === 'content_block_start' || d.type === 'content_block_delta')) this.invalid();
+      || array(record(choice.content).parts).length || d.type === 'content_block_start' || d.type === 'content_block_delta')) this.invalidShape('post_finish');
     if (streaming && isOpenAiCompatible(p) && choice.message !== undefined)
       throw new AiError('unsupported', undefined, { fieldPath: 'tavern.upstream.sse_message' });
     if (choices.length > 1 || (choice.index !== undefined && choice.index !== 0)) throw new AiError('unsupported');
     const msg = record(streaming ? choice.delta : choice.message);
     const role = isOpenAiCompatible(p) ? msg.role : isGeminiCompatible(p) ? record(choice.content).role
       : streaming ? record(d.message).role : d.role;
-    if (role !== undefined && role !== (isGeminiCompatible(p) ? 'model' : 'assistant')) this.invalid();
+    if (role !== undefined && role !== (isGeminiCompatible(p) ? 'model' : 'assistant')) this.invalidShape('role');
     const text = responseContent(d, p, streaming), reasoning = nativeReasoning(d, p, streaming);
     if (this.requiredTextFields) {
       this.companionText += text;
-      if (this.companionText.length > 8_000_000) this.invalid();
+      if (this.companionText.length > 8_000_000) this.invalidShape('content_size');
       if (this.retainPlainDelivery) this.trace.bufferedPlainText = this.companionText;
     } else if (this.retainPlainDelivery && text) {
       const previous = this.trace.bufferedPlainText ?? '';
@@ -239,21 +269,23 @@ export class UpstreamFrames {
     }
     if (reasoning.trim()) this.trace.clock.progress('firstReasoningMs');
     if (streaming && isOpenAiCompatible(p) && this.trace.finish &&
-      (text || reasoning || (!lateToolTail && array(msg.tool_calls).length) || msg.function_call != null)) this.invalid();
+      (text || reasoning || (!lateToolTail && array(msg.tool_calls).length) || msg.function_call != null)) this.invalidShape('post_finish');
     const calls = [];
     if (isOpenAiCompatible(p)) {
-      if (msg.function_call != null || (msg.tool_calls != null && !Array.isArray(msg.tool_calls)))
-        this.invalid('wrapper_shape', record(msg.tool_calls ?? msg.function_call).arguments);
+      if (msg.function_call != null) this.invalidShape('legacy_call');
+      if (msg.tool_calls != null && !Array.isArray(msg.tool_calls)) this.invalidShape('tools_container');
       // content and tool_calls are sibling fields, including when they share a single SSE delta.
       this.observeCompanionText(text, array(msg.tool_calls).length > 0);
       const indexes = new Set<number>();
       for (const [i, item] of array(msg.tool_calls).entries()) {
         const tool = record(item), fn = record(tool.function);
-        if (tool.type !== undefined && tool.type !== 'function') this.invalid();
-        if (streaming && (typeof tool.index !== 'number' || !Number.isSafeInteger(tool.index))) this.invalid();
+        this.toolPosition = i;
+        if (tool.type !== undefined && tool.type !== 'function') this.invalidShape('tool_type');
+        if (streaming && typeof tool.index !== 'number') this.invalidShape(tool.index === undefined ? 'index_missing' : 'index_type');
+        if (streaming && !Number.isSafeInteger(tool.index)) this.invalidShape('index_range');
         if (typeof fn.arguments === 'string' && fn.arguments.length) this.trace.clock.progress('firstArgumentsMs');
         const index = streaming ? Number(tool.index) : i;
-        if (indexes.has(index)) this.invalid();
+        if (indexes.has(index)) this.invalidShape('duplicate_index');
         indexes.add(index);
         const name = lateToolTail && this.tools.get(index)?.name === fn.name ? undefined : fn.name;
         calls.push(this.track(index, tool.id, name, fn.arguments));
@@ -261,30 +293,32 @@ export class UpstreamFrames {
     } else if (isGeminiCompatible(p)) {
       const frameIds = new Set<string>();
       const anonymousThisFrame: string[] = [];
-      for (const part of array(record(choice.content).parts)) {
+      for (const [position, part] of array(record(choice.content).parts).entries()) {
         const call = record(part).functionCall;
         this.observeCompanionText(geminiPartText(part), call !== undefined);
         if (call === undefined) continue;
+        this.toolPosition = position;
         const functionCall = record(call);
         const { id, name } = functionCall;
         if (functionCall.partialArgs !== undefined || functionCall.willContinue === true)
           throw new AiError('unsupported', undefined, { fieldPath: 'tavern.gemini.partialArgs' });
         const args = Object.hasOwn(functionCall, 'args') ? functionCall.args : {};
-        if (!this.requiredTextFields && (typeof name !== 'string' || !objectArgs(args))) this.invalid();
+        if (!this.requiredTextFields && typeof name !== 'string') this.invalidShape('name_shape');
+        if (!this.requiredTextFields && !objectArgs(args)) this.invalidShape('arguments_shape');
         const encoded = objectArgs(args) ? JSON.stringify(args) : '';
-        if (id !== undefined && (typeof id !== 'string' || !id.trim())) this.invalid();
+        if (id !== undefined && (typeof id !== 'string' || !id.trim())) this.invalidShape('id_shape');
         if (typeof id === 'string') {
-          if (frameIds.has(id)) this.invalid();
+          if (frameIds.has(id)) this.invalidShape('duplicate_id');
           frameIds.add(id);
           const previous = this.snapshots.get(id);
           if (previous) {
-            if (!streaming || previous.name !== name || !isEqual(previous.args, args)) this.invalid();
+            if (!streaming || previous.name !== name || !isEqual(previous.args, args)) this.invalidShape('snapshot_conflict');
             continue;
           }
           this.snapshots.set(id, { name, args });
         } else {
           const identity = JSON.stringify([name, encoded]);
-          if (this.anonymousGeminiCalls.has(identity)) this.invalid();
+          if (this.anonymousGeminiCalls.has(identity)) this.invalidShape('duplicate_anonymous');
           anonymousThisFrame.push(identity);
         }
         if (Object.hasOwn(functionCall, 'args')) this.trace.clock.progress('firstArgumentsMs');
@@ -318,7 +352,7 @@ export class UpstreamFrames {
         if (error instanceof AiError) throw new AiError(error.code, error.status, { fieldPath: 'tavern.upstream.finish_reason' });
         throw error;
       }
-      if (this.trace.finish && this.trace.finish !== reason) this.invalid();
+      if (this.trace.finish && this.trace.finish !== reason) this.invalidShape('finish_conflict');
       this.trace.finish = String(reason);
     }
     const finish = reason == null || reason === '' ? null : outputLimit(reason)
@@ -371,10 +405,11 @@ export class UpstreamFrames {
   private selectDelivery(finish: string, required: readonly string[]) {
     const tools = [...this.tools.values()];
     const expected = this.expectedContentTool!;
-    const rejected = new Map<TrackedTool, ToolReason>();
+    const rejected = new Map<TrackedTool, Exclude<ToolReason, 'wrapper_shape'>>();
     const valid = tools.flatMap(tool => {
-      if (tool.malformed || (tools.length > 1 && tool.name !== expected)) {
-        rejected.set(tool, tool.malformed ? 'wrapper_shape' : 'tool_identity');
+      if (tool.malformed) return [];
+      if (tools.length > 1 && tool.name !== expected) {
+        rejected.set(tool, 'tool_identity');
         return [];
       }
       let value: unknown;
@@ -409,6 +444,7 @@ export class UpstreamFrames {
       if (!plainFallback) {
         if (this.hasText || tools.length || (providerToolFinish(this.protocol, finish) && !isGeminiCompatible(this.protocol))) {
           const tool = tools.find(item => item.name === expected) ?? tools[0];
+          if (tool?.malformed) this.invalidShape('deferred_shape', tool.malformedFrame);
           this.invalid(tool ? rejected.get(tool) ?? 'schema' : 'missing_tool', tool?.args);
         }
         return;
@@ -444,7 +480,7 @@ export class UpstreamFrames {
   }
   /** Read only after finish validated the original transport and selected a delivery. */
   singleCompletedCall() {
-    if (!this.trace.complete || this.trace.error) this.invalid();
+    if (!this.trace.complete || this.trace.error) this.invalidShape('incomplete_delivery');
     if (this.requiredTextFields) {
       if (this.deliveryTool) return this.deliveryTool;
       const alternate = this.tools.values().next().value;
@@ -460,7 +496,7 @@ export class UpstreamFrames {
     if (!finish) throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.missing_finish' });
     if (streaming && this.protocol === 'anthropic') {
       if (!this.boundary) throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.message_stop' });
-      for (const block of this.blocks.values()) if (block !== null) this.invalid();
+      for (const block of this.blocks.values()) if (block !== null) this.invalidShape('unclosed_block');
     }
     if (this.requiredTextFields) {
       const alternate = this.tools.size === 1 ? this.tools.values().next().value : undefined;

@@ -31,6 +31,7 @@ function StoryDiagnostics({ record }: { record: StageResponse }) {
   const report = JSON.stringify({
     attempt: record.id, protocol: record.protocol, status: record.status,
     failureLayer: record.failureLayer, code: record.error?.code, fieldPath: details?.fieldPath,
+    phase: record.diagnostics?.phase, upstreamClass: record.diagnostics?.upstreamClass, toolParse: record.diagnostics?.toolParse,
     storyRule: details?.storyRule, storyValidated: record.storyValidated === true, candidateSaved: record.candidateSaved === true,
     validationEndMs: record.validationEndMs, draftSavedMs: record.draftSavedMs,
     httpStatus: record.diagnostics?.httpStatus, transport: record.diagnostics?.transport, tavern: record.diagnostics?.tavern,

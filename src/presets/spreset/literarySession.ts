@@ -1,6 +1,7 @@
 import isEqual from 'lodash/isEqual';
 import { array, record } from '../../services/ai/protocols';
 import { AiError } from '../../services/ai/errors';
+import { attachFailureDiagnostic } from '../../services/ai/failureDiagnostic';
 import type { AiMessage } from '../../services/ai/protocols';
 import type { RequestOptions } from '../../services/ai/client';
 import type { RequestSnapshot } from '../../services/ai/snapshot';
@@ -70,7 +71,9 @@ export class LiterarySession {
     return new Promise<unknown>((resolve, reject) => {
       this.rejectPending = reject;
       const fail = () => {
-        reject(new AiError('invalid_output', undefined, { fieldPath: 'tavern.spreset.processor' }));
+        const error = new AiError('invalid_output', undefined, { fieldPath: 'tavern.spreset.processor' });
+        attachFailureDiagnostic(error, { phase: operation === 'prepare' ? 'request_build' : 'wrapper_restore' });
+        reject(error);
         this.dispose();
       };
       port.onmessageerror = fail;
