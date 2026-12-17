@@ -805,7 +805,7 @@ fieldset label {
 .notice-content .notice-theme { margin-top: 0; font-size: 1.2rem; }
 .notice-content ul { padding-left: 1.25rem; }
 .notice-content li + li { margin-top: .6rem; }
-.notice-content .notice-message { margin-top: 1.5rem; color: var(--gold); }
+.notice-content .notice-message { margin-top: 1.5rem; color: var(--gold); white-space: pre-line; }
 .notice-footer { flex-shrink: 0; border-top: 1px solid var(--line); padding: .85rem 1.5rem; }
 .notice-footer label { display: flex; flex-direction: row; align-items: center; gap: .6rem; width: fit-content; min-height: 2rem; cursor: pointer; }
 .notice-footer input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--gold); }

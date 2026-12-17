@@ -70,6 +70,9 @@ test('七章须知与云端公告保留完整隐私提醒、正式版更新及�
   const message = notice.getByText(releaseNotice.message, { exact: true });
   await expect(message).toHaveClass('notice-message');
   await expect(message).toHaveText(releaseNotice.message);
+  await expect(message).toContainText('王朝未央，来日方长。');
+  expect(await message.textContent()).toMatch(/平静。\n\n王朝未央，来日方长。$/u);
+  await expect(message).toHaveCSS('white-space', 'pre-line');
   await expect(notice).not.toContainText('进城那天，车票只写了你的名字。');
   if (info.project.name === 'mobile') {
     // Scroll the document to its closing stamp so the whole paragraph clears the footer.
