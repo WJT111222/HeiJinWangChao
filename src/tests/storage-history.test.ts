@@ -25,7 +25,7 @@ it.each(storageHistory.filter(item => item.kind === 'saves'))('upgrades save sto
       expect(db.objectStoreNames.contains('workflowInspection')).toBe(true);
       const sources = fixture.stores;
       const tx = db.transaction(sources.map(store => store.name));
-      if (fixture.version === 15 || fixture.version === 16) {
+      if ([15, 16, 17].includes(fixture.version)) {
         expect([...db.objectStoreNames]).toEqual(sources.map(store => store.name));
         for (const source of sources) {
           const store = tx.objectStore(source.name);
@@ -71,7 +71,12 @@ it.each([
     protagonist: { customTalent: { name: '观微' } }, haremGenderPreference: 'any',
     harem: { members: { partner: { identityKey: 'identity-partner', changes: [{ from: null, to: 100 }] } } },
   } },
-])('V$version 主库升级后旧连接不能再写或重连，天赋、后宫、待发送行动、历史与撤回仍可用', async ({ version, label, expected }) => {
+  { version: 17, label: 'saves-8f7c454d', expected: {
+    relationshipMode: 'pureLove', haremGenderPreference: 'any',
+    pureLove: { diaries: [{ id: 'initial-diary', npcId: 'partner', identityKey: 'identity-partner',
+      turnId: 'initial-save-a', at: '2026-10-18T00:01:00.000Z', body: '  早晨的书店很安静。\n\n我捧着书，坐了一会儿。\n' }] },
+  } },
+])('V$version 主库升级后旧连接不能再写或重连，天赋、情感档案、待发送行动、历史与撤回仍可用', async ({ version, label, expected }) => {
   const fixture = storageHistory.find(item => item.label === label)!;
   const factory = new IDBFactory();
   await installHistoricalDatabase(fixture, factory);
@@ -99,8 +104,18 @@ it.each([
     expect(restored.input).toBe('翻阅档案');
     expect(restored.state).toMatchObject({ turnNumber: 1, ...expected });
     for (const saved of [state, preview.state, restored.state]) {
-      expect(saved).not.toHaveProperty('relationshipMode');
-      expect(saved).not.toHaveProperty('pureLove');
+      if (version === 17) {
+        const love = saved.pureLove!;
+        expect(saved).not.toHaveProperty('harem');
+        expect(love).not.toHaveProperty('autoDiary');
+        expect(love.activeSegmentId).toBe(love.diaries[0].segmentId);
+        expect(love.segments[love.diaries[0].segmentId]).toMatchObject({
+          origin: 'manual', status: 'unconfirmed', npcId: 'partner', identityKey: 'identity-partner',
+        });
+      } else {
+        expect(saved).not.toHaveProperty('relationshipMode');
+        expect(saved).not.toHaveProperty('pureLove');
+      }
     }
   } finally { repo.close(); }
 });

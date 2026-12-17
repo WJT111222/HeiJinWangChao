@@ -63,6 +63,7 @@ const diary = z.strictObject({
   body: z.string().refine(value => value.trim().length > 0, '日记原文不能为空'),
 });
 export const PureLoveSchema = z.strictObject({
+  autoDiary: z.boolean().optional(),
   activeSegmentId: IdSchema.optional(), segments: entityTable(segment), children: z.array(child), diaries: z.array(diary),
 });
 export type PureLove = z.infer<typeof PureLoveSchema>;

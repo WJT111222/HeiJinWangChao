@@ -65,16 +65,16 @@ test('纯爱档双标签同时选择联系人仅成功一次，刷新后保留�
   expect(posts).toEqual([]);
 });
 
-test('V16 旧标签在首份纯爱存档写入前关闭，旧数据库连接不能覆盖、删除或重开', async ({ page, context }) => {
-  const name = 'pure-love-upgrade';
+for (const version of [16, 17]) test(`V${version} 旧标签在升级时关闭，旧数据库连接不能覆盖、删除或重开`, async ({ page, context }) => {
+  const name = 'pure-love-upgrade-' + version;
   await page.goto('/');
-  const old = await page.evaluate(async name => {
+  const old = await page.evaluate(async ({ name, version }) => {
     const path = '/src/tests/fixtures/storageHistory.ts';
     const { installHistoricalDatabase, storageHistory } = await import(path);
-    const fixture = storageHistory.find((entry: { kind: string; version: number }) => entry.kind === 'saves' && entry.version === 16);
+    const fixture = storageHistory.find((entry: { kind: string; version: number }) => entry.kind === 'saves' && entry.version === version);
     await installHistoricalDatabase({ ...fixture, name });
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const op = indexedDB.open(name, 16);
+      const op = indexedDB.open(name, version);
       op.onsuccess = () => resolve(op.result);
       op.onerror = () => reject(op.error);
     });
@@ -85,18 +85,25 @@ test('V16 旧标签在首份纯爱存档写入前关闭，旧数据库连接不�
       read.onsuccess = () => resolve(read.result);
       read.onerror = () => reject(read.error);
     });
-  }, name);
+  }, { name, version });
   expect(old.length).toBeGreaterThan(0);
   const modern = await context.newPage();
   await modern.goto('/');
-  const created = await modern.evaluate(async name => {
+  const created = await modern.evaluate(async ({ name, version }) => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/game.ts', '/src/domain/pureLove/schema.ts'];
     const [{ SaveRepository }, { game }, { emptyPureLove }] = await Promise.all(paths.map(path => import(path)));
     const repo = await SaveRepository.open(name);
-    try { return await repo.create({ ...game('pure-new'), relationshipMode: 'pureLove', pureLove: emptyPureLove() }); }
+    try {
+      const created = await repo.create({ ...game('pure-new'), relationshipMode: 'pureLove', pureLove: emptyPureLove() });
+      if (version === 17) {
+        await repo.diaries.setAutomatic(created.saveId, null, false);
+        created.pureLove.autoDiary = false;
+      }
+      return created;
+    }
     finally { repo.close(); }
-  }, name);
-  const results = await page.evaluate(async ({ name, stale }) => {
+  }, { name, version });
+  const results = await page.evaluate(async ({ name, version, stale }) => {
     const db: IDBDatabase = Reflect.get(window, 'oldSaveConnection');
     const attempt = (write: (store: IDBObjectStore) => void) => {
       try { write(db.transaction('saves', 'readwrite').objectStore('saves')); return 'unexpected-success'; }
@@ -105,12 +112,12 @@ test('V16 旧标签在首份纯爱存档写入前关闭，旧数据库连接不�
     const overwrite = attempt(store => store.put({ ...stale, saveId: 'pure-new' }));
     const deletion = attempt(store => store.delete('pure-new'));
     const reopen = await new Promise<string>(resolve => {
-      const op = indexedDB.open(name, 16);
+      const op = indexedDB.open(name, version);
       op.onerror = () => resolve(op.error?.name ?? '');
       op.onsuccess = () => { op.result.close(); resolve('unexpected-success'); };
     });
     return { overwrite, deletion, reopen };
-  }, { name, stale: old[0] });
+  }, { name, version, stale: old[0] });
   expect(results).toEqual({ overwrite: 'InvalidStateError', deletion: 'InvalidStateError', reopen: 'VersionError' });
   const current = await modern.evaluate(async ({ name, ids }) => {
     const path = '/src/services/storage/saveRepository.ts';

@@ -1,5 +1,6 @@
 import { inspectionTransaction, readWorkflowInspection, restoreTurnInspection, workflowInspectionStore } from '../updateInspection';
 import { assertSaveBindings } from '../../../domain/playMode';
+import { mergeRetainedDiaries } from '../../../domain/pureLove/diaryTask';
 import { mergeMomentActions } from '../../../domain/momentActions';
 import { oracleStore } from '../oracleNotes';
 import { z } from 'zod';
@@ -194,6 +195,8 @@ export class HistoryRepository {
         && captured.state.journal[turnNumber]?.turnId === record.turnId
         && same(state.journal, captured.state.journal.slice(0, turnNumber))
         && (!entry.summary || same(entry.summary, historySummary(state))), 'HISTORY_CORRUPT', '自动历史与当前时间线不一致，未修改存档');
+      // Only automatic points belong to the live undo chain. Manual bookmarks are exact snapshots.
+      mergeRetainedDiaries(state, captured.state);
       node = { kind: 'automatic', id: selection.id, name: `第 ${turnNumber} 回合结束`, bytes: entry.bytes,
         summary: historySummary(state), turnNumber, oldTimeline: false, source: controlInstance(captured.control) ?? '原始时间线' };
     } else node = manualNode(manual!, captured.state, controlInstance(captured.control));
@@ -222,6 +225,7 @@ export class HistoryRepository {
           requireData(sameSource(await source(tx, saveId, selection), selected), 'HISTORY_CONFLICT', '历史节点已改变或被删除，请重新预览');
           const state = checkedState(observed.state, saveId), oldDraft = observed.draft === undefined ? undefined : TurnDraftSchema.parse(observed.draft);
           assertSaveBindings(state, restored);
+          if (selection.kind === 'automatic') mergeRetainedDiaries(restored, state);
           const nextState = GameStateSchema.parse({ ...restored, revision: Math.max(state.revision, restored.revision) + 1, updatedAt: new Date().toISOString() });
           const original = selection.kind === 'automatic' ? SnapshotSchema.parse(selected.record).phonePending ?? [] : [];
           const pending = restoreChat(nextState, oldDraft?.phonePending ?? [], chatChoice, original);

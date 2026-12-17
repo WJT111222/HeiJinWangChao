@@ -1,4 +1,8 @@
+import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, expect, it, vi } from 'vitest';
+import { bookSources } from '../domain/blackbook';
+import { recallJournal } from '../domain/memories/recall';
+import { seedTopic } from '../domain/phoneTopic';
 import { GameStateSchema, type GameState } from '../domain/state';
 import { emptyPureLove } from '../domain/pureLove/schema';
 import { projectTurn } from '../domain/turnProjection';
@@ -10,11 +14,16 @@ import { stageResponses } from '../services/ai/stageResponses';
 import { defaultSettings } from '../ui/settings/model';
 import { captureRequest } from './fixtures/promptRequestScenarios';
 import { organizationDomainFixture } from './fixtures/organizationDomainScenarios';
-import { gameTime } from './fixtures/game';
+import { diaryArchive as archive } from './fixtures/diaryArchive';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
 import { requestSnapshot } from '../services/ai/snapshot';
 import { AiClient } from '../services/ai/client';
+import { parseSceneWithClockRepair } from '../services/ai/clockRepair';
+import { SaveRepository } from '../services/storage/saveRepository';
+import { expandBook, refreshBook } from '../workflows/blackbook';
+import { sendGroupChat } from '../workflows/groupChat';
+import { StageGuard } from '../workflows/stageGuard';
 import { compressionState } from './fixtures/compression';
 import { npcMemoryState } from './fixtures/npcMemory';
 import { MemoryMaintenance } from '../workflows/memoryMaintenance';
@@ -54,7 +63,7 @@ it.each([
     expect(await outbound(stage, { ...state, relationshipMode: 'harem' }, draft)).toBe(legacy);
     expect(body).not.toMatch(forbidden);
     expect(body).toContain('haremGenderPreference');
-    expect(legacy).not.toMatch(/PURE_LOVE_CONTEXT|pureLove\.changes|ApplyPureLove/);
+    expect(legacy).not.toMatch(/PURE_LOVE_CONTEXT|pureLove\.changes|ApplyPureLove|DIARY_TARGETS|diaryRequest|lastDiaryAt/);
     if (stage !== 'entities') expect(body).not.toMatch(/pureLove\.changes|ApplyPureLoveChanges|removeChild/);
     if (stage !== 'world') expect(body).not.toContain('ApplyPureLoveBackground');
     if (stage === 'entities') {
@@ -66,6 +75,8 @@ it.each([
     } else if (stage === 'world') {
       expect(legacy).toContain('ApplyHaremBackground');
       expect(body).toContain('ApplyPureLoveBackground');
+      expect(body).toContain('diaryRequest');
+      expect(body).not.toContain('\\"DIARY_TARGETS\\":');
       expect(body.length).toBeLessThan(legacy.length);
       expect(body).toContain('RecordNpcMemory');
     } else if (stage === 'story') {
@@ -86,30 +97,6 @@ it('沿用已保存 NPC 模板时只排除内置后宫段，保留玩家补充',
   expect(body).not.toMatch(forbidden);
 });
 
-function archive() {
-  const { state, draft } = organizationDomainFixture('exploration', 1001, [], []);
-  const npcId = 'npc-a', identityKey = state.npc[npcId].identityKey;
-  Object.assign(state.npc[npcId], { gender: 'female', age: 28 });
-  state.contactNpcIds.push(npcId);
-  const pureLove = emptyPureLove();
-  const segmentId = 'PL_ARCHIVE_segment';
-  pureLove.activeSegmentId = segmentId;
-  pureLove.segments[segmentId] = {
-    id: segmentId, npcId, identityKey, origin: 'manual', status: 'unconfirmed',
-    history: [{ at: gameTime, turnId: state.journal[0].turnId, status: 'unconfirmed', reason: 'PL_ARCHIVE_history' }],
-    timeline: [], keepsakes: [], promises: [], jointPlans: [],
-  };
-  const before = GameStateSchema.parse({ ...state, relationshipMode: 'pureLove', pureLove });
-  const body = '手写纪念'.repeat(200);
-  pureLove.diaries = state.journal.slice(1).map(({ turnId }, index) => ({
-    id: 'PL_ARCHIVE_entry_' + index, segmentId, npcId, identityKey, turnId,
-    at: new Date(Date.parse(gameTime) + (index + 1) * 60000).toISOString(),
-    body: 'PL_ARCHIVE_start_' + index + body + 'PL_ARCHIVE_end_' + index,
-  }));
-  const after = GameStateSchema.parse({ ...state, relationshipMode: 'pureLove', pureLove });
-  return { before, after, draft };
-}
-
 it('纯过去视角的 World 请求说明只读，回顾不改变当前伴侣动态', async () => {
   const { before: state, draft } = archive();
   const segment = state.pureLove!.segments.PL_ARCHIVE_segment;
@@ -121,30 +108,60 @@ it('纯过去视角的 World 请求说明只读，回顾不改变当前伴侣动
   const body = await outbound('world', state, draft);
   expect(body).toContain('纯过去视角不更新当前伴侣动态。');
   expect(body).toContain('past_only');
+  expect(body).not.toContain('\\"DIARY_TARGETS\\":');
   expect(projectTurn(state, draft).pureLove).toEqual(state.pureLove);
   expect(() => projectTurn(state, draft, [{ type: 'ApplyPureLoveBackground', commandId: 'observe',
     npcId: segment.npcId, identityKey: segment.identityKey, segmentId: segment.id, expectedRevision: state.revision,
     evidence: '昨日值班', changes: { innerThought: '准备交班。' } }])).toThrow(expect.objectContaining({ code: 'STAGE_PERMISSION' }));
 });
 
-it('一千篇长日记不改变四阶段实际请求或召回内容', async () => {
+it('一千篇长日记仅使 World 获知最近一次写作时间，其余实际请求及召回内容逐字节不变', async () => {
   const { before, after, draft } = archive();
   expect(after.pureLove?.diaries).toHaveLength(1000);
   for (const stage of stages) {
+    const cues = { stage, playerInput: '蓝色钥匙，手写纪念，PL_ARCHIVE_start_77' };
+    const recall = recallJournal(after, 3, cues);
+    expect(recall).toEqual(recallJournal(before, 3, cues));
+    expect(JSON.stringify(recall.recalledTurns)).toContain('蓝色钥匙');
+    expect(JSON.stringify(recall.recalledTurns)).not.toMatch(/手写纪念|PL_ARCHIVE_/);
     const body = await outbound(stage, after, draft);
     expect(body).not.toMatch(forbidden);
     if (stage === 'variables') expect(body).not.toContain('PL_ARCHIVE_segment');
     else expect(body).toContain('PL_ARCHIVE_segment');
-    expect(body).toBe(await outbound(stage, before, draft));
+    const empty = await outbound(stage, before, draft);
+    if (stage !== 'world') {
+      expect(body).not.toMatch(/DIARY_TARGETS|diaryRequest|lastDiaryAt/);
+      expect(body).toBe(empty);
+      continue;
+    }
+    const latest = after.pureLove!.diaries.at(-1)!;
+    expect(empty).toContain('\\"lastDiaryAt\\":null');
+    expect(body).toBe(empty.replace('\\"lastDiaryAt\\":null', '\\"lastDiaryAt\\":\\"' + latest.at + '\\"'));
+    before.pureLove!.diaries = [latest];
+    expect(await outbound(stage, before, draft)).toBe(body);
   }
 });
 
-async function auxiliaryRequests(state: GameState) {
+it('关闭自动日记后不发送对象或上次写作时间，伴侣常规动态仍可用', async () => {
+  const { before, after, draft } = archive();
+  before.pureLove!.autoDiary = after.pureLove!.autoDiary = false;
+  const body = await outbound('world', after, draft);
+  expect(body).toBe(await outbound('world', before, draft));
+  expect(body).not.toContain('\\"DIARY_TARGETS\\":');
+  expect(body).toContain('ApplyPureLoveBackground');
+  expect(body).toContain('PL_ARCHIVE_segment');
+});
+
+function auxiliaryChannel() {
   const config = defaultAiConfig(), channel = { ...newChannel(), defaultModel: 'test-model' };
   config.channels = [channel];
   config.routes.story = { channelId: channel.id, modelId: '' };
   const store = { getItem: () => 'mock-credential', setItem() {}, removeItem() {} };
-  const vault = new CredentialVault(store, store);
+  return { config, vault: new CredentialVault(store, store) };
+}
+
+async function auxiliaryRequests(state: GameState, draft: Scenario['draft']) {
+  const { config, vault } = auxiliaryChannel();
   const bodies: string[] = [];
   const client = new AiClient(async (_url, init) => {
     bodies.push(String(init?.body));
@@ -158,7 +175,7 @@ async function auxiliaryRequests(state: GameState) {
     saveNpcSummary: async () => { throw Error('unexpected save'); },
   }, client, async (_id, work) => work());
   const failure = { code: 'authorization' };
-  for (const kind of ['short', 'npc'] as const) {
+  for (const kind of ['short', 'medium', 'npc'] as const) {
     await expect(runner.run({ saveId: state.saveId, config, vault, timeoutSeconds: 10, kind,
       npcId: kind === 'npc' ? 'npc-a' : undefined })).rejects.toMatchObject(failure);
   }
@@ -169,19 +186,73 @@ async function auxiliaryRequests(state: GameState) {
   await expect(client.generate(requestSnapshot(config, 'theater', vault), theater)).rejects.toMatchObject(failure);
   const shop = await composeSystemShop({ ...state, system: initializeSystem(createSystemConfig('custom')) });
   await expect(client.generate(requestSnapshot(config, 'variables', vault), shop.messages)).rejects.toMatchObject(failure);
-  expect(bodies).toHaveLength(5);
+  const repairSettings = defaultSettings();
+  repairSettings.runtime.failureAutoRetry = true;
+  await expect(parseSceneWithClockRepair('<命令>\nset worldClock = "半小时后"\n</命令>', {
+    state, draft, settings: repairSettings, client, snapshot: requestSnapshot(config, 'variables', vault),
+    secrets: ['mock-credential'], budgetAvailable: true, originalResponseId: 'fixture-clock', generation: stageResponses.generation(),
+  })).rejects.toMatchObject(failure);
+  expect(bodies).toHaveLength(7);
   expect(bodies.join('')).not.toMatch(forbidden);
-  expect(bodies.join('')).not.toMatch(/PURE_LOVE_CONTEXT|PL_ARCHIVE_|pureLove|ApplyPureLove|removeChild|childNpcId/);
+  expect(bodies.join('')).not.toMatch(/PURE_LOVE_CONTEXT|PL_ARCHIVE_|pureLove|ApplyPureLove|removeChild|childNpcId|lastDiaryAt|diaryRequest|DIARY_TARGETS/);
   return bodies;
 }
 
-it('千篇日记不进入公共与 NPC 记忆总结、私聊、小剧场或系统商城的出站请求', async () => {
-  const { before, after } = archive();
+it('千篇日记不进入短期、中期与 NPC 记忆总结、私聊、小剧场、系统商城或时钟补算的出站请求', async () => {
+  const { before, after, draft } = archive();
   for (const state of [before, after]) {
     state.memories.short = compressionState().memories.short;
+    state.memories.medium = compressionState('medium').memories.medium.map((row, i) => ({
+      ...row, id: 'medium-' + i, sourceTurnIds: [state.journal[50 + i].turnId],
+    }));
     state.npc['npc-a'].memories = npcMemoryState().npc['npc-a'].memories;
   }
-  expect(await auxiliaryRequests(after)).toEqual(await auxiliaryRequests(before));
+  expect(await auxiliaryRequests(after, draft)).toEqual(await auxiliaryRequests(before, draft));
+});
+
+it('千篇日记不进入小黑书刷新及帖子、群聊邀请、调度或独立回复', async () => {
+  const { before, after } = archive();
+  const members = ['npc-a', 'scene-person'];
+  const groupId = crypto.randomUUID();
+  const { config, vault } = auxiliaryChannel();
+  async function capture(state: GameState) {
+    const repo = await SaveRepository.open('diary-phone', new IDBFactory());
+    try {
+      for (const id of members) state.npc[id].phoneContact = { status: 'known' };
+      seedTopic(state, { commandId: 'news', title: '夜市', summary: '渡口开市', related: false,
+        expiresAt: '2099-01-01T00:00:00Z' }, state.journal.at(-1)!.turnId);
+      await repo.importBackup({ state }, (await repo.compareBackup({ state })).confirmation);
+      const input = async () => {
+        const live = await repo.loadGame(state.saveId);
+        return { ...live, instance: live.instance ?? null, config, vault, settings };
+      };
+      const bodies: string[] = [];
+      const client = new AiClient(async (_url, init) => {
+        const body = String(init?.body);
+        bodies.push(body);
+        const data = JSON.parse(JSON.parse(body).messages.at(-1).content);
+        if (!data.group) return Response.json({}, { status: 401 });
+        const result = !data.npc ? members.map(npcId => ({ npcId, status: 'reply' }))
+          : data.group.action.type === 'create' ? { npcId: data.npc.id, status: 'joined' }
+          : { npcId: data.npc.id, status: 'replied', text: '知道了' };
+        return Response.json({ choices: [{ message: { content: JSON.stringify(result) }, finish_reason: 'stop' }] });
+      });
+      const live = await input();
+      const topics = bookSources(live.state, live.instance).topics;
+      await expect(refreshBook(repo, new StageGuard(), live, client)).rejects.toMatchObject({ code: 'authorization' });
+      await expect(expandBook(repo, new StageGuard(), live, topics, client)).rejects.toMatchObject({ code: 'authorization' });
+      await sendGroupChat(repo, new StageGuard(), { ...live, groupId,
+        action: { type: 'create', name: '渡口', category: '工作', invitees: members } }, client);
+      await sendGroupChat(repo, new StageGuard(), { ...await input(), groupId,
+        action: { type: 'message', text: '一起出发' } }, client);
+      expect(bodies).toHaveLength(7);
+      expect(bodies.join('')).not.toMatch(/PL_ARCHIVE_|手写纪念|lastDiaryAt|diaryRequest|DIARY_TARGETS/);
+      return bodies;
+    } finally {
+      repo.close();
+    }
+  }
+  expect(await capture(after)).toEqual(await capture(before));
 });
 
 it('现场与场外不转发纯爱命令，场外读取生效的关系投影，普通 NPC 关系命令继续转发', async () => {
@@ -213,6 +284,8 @@ it('现场与场外不转发纯爱命令，场外读取生效的关系投影，�
   expect(variables).not.toMatch(/PL_ARCHIVE_segment|PURE_LOVE_CONTEXT/);
   expect(world).toContain('PL_ARCHIVE_segment');
   expect(world).toContain('dating');
+  expect(world).toContain('\\"DIARY_TARGETS\\":[{');
+  expect(world).toContain('\\"lastDiaryAt\\":null');
   for (const body of [variables, world]) {
     expect(body).not.toMatch(/ApplyPureLoveChanges|PL_ARCHIVE_transaction/);
     expect(body).toContain(relationshipCommandId);

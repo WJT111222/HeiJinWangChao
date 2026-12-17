@@ -63,6 +63,17 @@ describe('M3-P1 静态资源注册（不是提示词组装或 API 请求）', ()
     duplicatePath.modules[1].path = duplicatePath.modules[0].path;
     expect(PromptManifestSchema.safeParse(duplicatePath).success).toBe(false);
   });
+  it('伴侣日记只供独立请求加载，不能加入常规阶段、记忆或小剧场', () => {
+    const diary = moduleById('pureLove.diary');
+    expect(diary).toMatchObject({
+      activation: 'diary-action', applicableStages: [], modes: [], messageRole: 'system',
+      toggle: null, permanent: false, configurable: false, reorderable: false,
+    });
+    for (const stage of ['story', 'entities', 'variables', 'world', 'memory', 'theater'])
+      expect(PromptManifestSchema.safeParse(
+        altered(diary.id, { applicableStages: [stage], modes: ['opening', 'regular'] }),
+      ).success).toBe(false);
+  });
   it.each([
     '../outside.md',
     '/tmp/outside.md',

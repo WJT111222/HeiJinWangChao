@@ -99,14 +99,18 @@ test('旧配置恢复、换渠道清除旧模型、跟随显示真实继承，�
   const { ids, settings } = await seed(page);
   await settingsCategory(page,'模型分配');
   await selected(page, '正文生成模型', 'legacy-story');
-  await expect(settings.getByText('跟随正文 · 都市渠道 / legacy-story', { exact: true })).toHaveCount(5);
+  const expectStoryFollowers = async (text: string) => {
+    const rows = settings.locator('.ai-use').filter({ has: page.getByText(text, { exact: true }) });
+    await expect(rows.locator('.ai-use-name strong')).toHaveText(['人物与实体', '主角与现场', '场外与网络', '记忆总结', '小剧场', '伴侣日记']);
+  };
+  await expectStoryFollowers('跟随正文 · 都市渠道 / legacy-story');
   await choose(page, '正文生成渠道', ids[1]);
   // 换渠道后旧模型不再沿用，显示新渠道的默认模型。
   await selected(page, '正文生成模型', 'backup-default');
-  await expect(settings.getByText('跟随正文 · 备用渠道 / backup-default', { exact: true })).toHaveCount(5);
+  await expectStoryFollowers('跟随正文 · 备用渠道 / backup-default');
   await expect.poll(() => backup).toBe(1);
   await searchChoose(page, '正文生成模型', 'custom', 'backup-custom');
-  await expect(settings.getByText('跟随正文 · 备用渠道 / backup-custom', { exact: true })).toHaveCount(5);
+  await expectStoryFollowers('跟随正文 · 备用渠道 / backup-custom');
   await saveAi(settings);
   const before = await storedConfig(page);
   fail = true; await settings.getByRole('button', { name: '刷新正文生成模型', exact: true }).click();

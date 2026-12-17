@@ -65,7 +65,10 @@ export function validateTurnCandidates(state: GameState, input: TurnDraft) {
   if (draft.variables) parseVariables(JSON.stringify(draft.variables.result), state, draft);
   if (draft.world) {
     const world = revalidateWorld(state, draft);
-    requireData(fingerprint(world) === fingerprint(draft.world.result), 'WORLD_NORMALIZATION', '世界候选需先保存程序校验后的完整成果元数据');
+    // Optional diary suggestions can expire without invalidating the validated world changes.
+    const saved = { ...draft.world.result };
+    if (!world.diaryRequest) delete saved.diaryRequest;
+    requireData(fingerprint(world) === fingerprint(saved), 'WORLD_NORMALIZATION', '世界候选需先保存程序校验后的完整成果元数据');
   }
   validateCommittedTime(state, draft);
   const projected = projectTurn(state, draft);

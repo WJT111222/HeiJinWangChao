@@ -122,6 +122,12 @@ test('无存档浏览真实模块、过滤与全文，缺少阶段请求时不�
   await expect(page.getByLabel('模块完整原文')).not.toContainText('正在读取');
   await expect(page.getByLabel('模块完整原文')).not.toBeEmpty();
   await source.getByRole('button', { name: /返回列表/ }).click();
+  await page.getByLabel('搜索模块', { exact: true }).fill('pureLove.diary');
+  await page.locator('.pm-list [data-prompt-id="pureLove.diary"] .pm-open').click();
+  await expect(source).toContainText('独立生成日记');
+  await expect(source).toContainText('常规回合不发送');
+  await expect(page.getByLabel('模块完整原文')).toContainText('纯爱模式 · 伴侣日记');
+  await source.getByRole('button', { name: /返回列表/ }).click();
   await page.getByLabel('搜索模块', { exact: true }).fill('');
   await groups.getByRole('button', { name: /^参考资料/ }).click();
   await expect(page.locator('.pm-list [data-prompt-id]')).toHaveCount(

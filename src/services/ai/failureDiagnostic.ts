@@ -19,7 +19,7 @@ import type { Settings } from '../../ui/settings/model';
 
 /** 只记录实际看见的结构化标记。对不上白名单就是无法识别，没有字段就是未知。 */
 export const upstreamClasses = [
-  'overload', 'rate_limit', 'quota', 'authorization', 'model_missing', 'invalid_parameter',
+  'overload', 'rate_limit', 'quota', 'authorization', 'model_missing', 'invalid_parameter', 'context_limit',
   'tool_incompatible', 'content_filter', 'internal', 'relay_timeout_suspected', 'unrecognized', 'unknown',
 ] as const;
 export const failurePhases = [
@@ -59,7 +59,7 @@ const phaseNames: Record<(typeof failurePhases)[number], string> = {
 };
 const classNames: Record<(typeof upstreamClasses)[number], string> = {
   overload: '服务过载', rate_limit: '临时限流', quota: '明确额度不足', authorization: '鉴权失败',
-  model_missing: '模型不存在', invalid_parameter: '请求参数不合法', tool_incompatible: '工具调用不兼容',
+  model_missing: '模型不存在', invalid_parameter: '请求参数不合法', context_limit: '上下文超限', tool_incompatible: '工具调用不兼容',
   content_filter: '内容过滤', internal: '上游内部异常', relay_timeout_suspected: '疑似中转站超时',
   unrecognized: '无法识别的上游错误', unknown: '未知',
 };
@@ -403,6 +403,14 @@ export function presentFailureDiagnostic(diagnostic: FailureDiagnostic | undefin
 function tokenOf(value: unknown) {
   return typeof value === 'string' && token.test(value) ? value : undefined;
 }
+// Some providers report context overflow only in the error message. Never publish the message itself.
+function contextLimitReported(tokens: string[], message?: string) {
+  if (tokens.some(code => ['context_length_exceeded', 'context_window_exceeded', 'prompt_too_long', 'input_too_long'].includes(code.toLowerCase()))) return true;
+  const note = message?.slice(0, 300).toLowerCase() ?? '';
+  return note.includes('maximum context length') || note.includes('context length exceeded') ||
+    note.includes('context window exceeded') || note.includes('prompt is too long') ||
+    (note.includes('input token count') && note.includes('exceeds the maximum number of tokens'));
+}
 function classFromMessage(message: string | undefined): (typeof upstreamClasses)[number] | undefined {
   if (!message) return undefined;
   if (/\b(?:quota|insufficient balance|billing limit|out of credits)\b/i.test(message)) return 'quota';
@@ -437,6 +445,9 @@ export function classifyUpstreamPayload(value: unknown, observed: {
   }
   const errorInBody = Boolean(data?.error || data?.errors || data?.type === 'error' || observed.errorEvent
     || Array.isArray(parsed) && error && !error.plainText);
+  if (observed.metadataOnly && observed.transport !== 'sse' && (errorInBody || observed.transport === 'http') &&
+      (!upstreamClass || upstreamClass === 'invalid_parameter') && contextLimitReported(tokens, error?.message))
+    upstreamClass = 'context_limit';
   if (!upstreamClass && errorInBody) {
     const message = error?.message;
     const textForClassification = message && clipChars(redactDiagnosticLinks(redactInspection(cleanFeedbackText(message), browserCredentials()))

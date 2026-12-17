@@ -6,9 +6,10 @@ import { requestSnapshot, resolveModelRoute, selectedModelRoute } from '../servi
 import { CredentialVault } from '../services/ai/credentials';
 import { AiClient } from '../services/ai/client';
 import { loanReminderDays } from '../ui/phone/phoneView';
-import { defaultSettings, mergeSettingsChanges } from '../ui/settings/model';
+import { readDocument, writeDocument } from '../services/local/documents';
+import { defaultSettings, mergeSettingsChanges, SettingsSchema, settingsKey } from '../ui/settings/model';
 
-const keys = ['phoneGroup', 'blackbook', 'theater', 'imagePrompt'] as const;
+const keys = ['phoneGroup', 'blackbook', 'theater', 'imagePrompt', 'diary'] as const;
 function setup() {
   const config = defaultAiConfig(), main = newChannel(), extra = newChannel();
   config.channels = [main, extra];
@@ -16,7 +17,7 @@ function setup() {
   const independent = { mode: 'independent' as const, channelId: extra.id, modelId: 'specialized' };
   return { config, independent, extra };
 }
-it('读取旧配置自动补四条路由，保留原有独立选择，且读取不写盘', () => {
+it('读取旧配置自动补全辅助路由，保留原有独立选择，且读取不写盘', () => {
   const { config, independent } = setup();
   config.routes.memory = independent;
   const routes = Object.fromEntries(Object.entries(config.routes).filter(([key]) => !keys.some(k => k === key)));
@@ -79,4 +80,36 @@ it('旧偏好保留默认提醒，不同标签的剧场和手机编辑逐项合�
   const edited = {...base, phone:{groupReplyLimit:2 as const,loanReminderDays:3},theater:{length:'six' as const,perspective:'follow' as const}};
   const latest = {...base,phone:{loanReminderDays:7},theater:{length:'eight' as const,perspective:'first' as const}};
   expect(mergeSettingsChanges(base,edited,latest)).toMatchObject({phone:{groupReplyLimit:2,loanReminderDays:7},theater:{length:'six',perspective:'first'}});
+});
+
+it('旧设置缺少日记正文参考回合数时读取为 10，保留其他偏好且不改写存储', () => {
+  const initial = defaultSettings();
+  expect(initial.diaryReferenceTurns).toBe(10);
+  initial.prompts.perspective = 'first';
+  initial.memory.immediateWindowSize = 23;
+  const old = JSON.stringify({ ...initial, diaryReferenceTurns: undefined });
+  const storage = { getItem: () => old, setItem: vi.fn() };
+  expect(readDocument(storage, settingsKey, SettingsSchema)).toEqual(initial);
+  expect(storage.setItem).not.toHaveBeenCalled();
+});
+
+it.each([0, 5, 20, 10001])('日记参考 %i 回合可单独保存、重读，与另一标签的写作偏好独立合并', diaryReferenceTurns => {
+  const base = defaultSettings();
+  const diary = { ...base, diaryReferenceTurns };
+  const other = { ...base, prompts: { ...base.prompts, perspective: 'second' as const } };
+  const expected = { ...other, diaryReferenceTurns };
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+  };
+  writeDocument(storage, settingsKey, SettingsSchema, mergeSettingsChanges(base, diary, other));
+  expect(readDocument(storage, settingsKey, SettingsSchema)).toEqual(expected);
+  expect(mergeSettingsChanges(base, other, diary)).toEqual(expected);
+});
+
+it('日记正文参考回合数不接受负数、非整数及清空后未填的值', () => {
+  for (const diaryReferenceTurns of [-1, 0.5, NaN]) {
+    expect(SettingsSchema.safeParse({ ...defaultSettings(), diaryReferenceTurns }).success).toBe(false);
+  }
 });

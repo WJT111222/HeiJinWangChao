@@ -2,6 +2,7 @@ import { STORY_STYLE_IDS } from './storyStyles';
 import { STORY_DIFFICULTY_IDS } from './storyDifficulty';
 import { z } from 'zod';
 import { SummarySettingsSchema, defaultSummarySettings } from '../../domain/memories/configuration';
+import { defaultDiaryReferenceTurns } from '../../domain/pureLove/diaryRequest';
 export const settingsKey = 'heijin.settings.v1';
 const displayDefaults = { appearance: 'night', weatherEffects: true, timeEffects: true, showPlayerAction: true } as const;
 
@@ -74,6 +75,7 @@ export const SettingsSchema = z.strictObject({
     .transform(runtime => ({ ...runtime, useEntityStage: runtime.useEntityStage ?? runtime.useVariableStage,
       streamEntities: runtime.streamEntities ?? runtime.streamVariables })),
   actionSendShortcut: z.enum(['ctrl-enter', 'enter']).default('ctrl-enter'),
+  diaryReferenceTurns: z.number().int().nonnegative().default(defaultDiaryReferenceTurns),
   // 外观：夜间（原黑金）、日间（档案纸）、跟随系统。旧设置缺字段时为夜间，原样保持现有观感。
   phone: z.strictObject({
     groupReplyLimit: z.union([z.literal(2), z.literal(3), z.literal(5)]).optional(),
@@ -129,6 +131,7 @@ export function defaultSettings(): Settings {
     memory: { immediateWindowSize: 10, automaticMaintenance: true, summaries: defaultSummarySettings() },
     runtime: { useEntityStage: true, streamEntities: false, useVariableStage: true, useWorldStage: true, streamStory: true, streamVariables: false, streamWorld: false, timeoutSeconds: 120, failureAutoRetry: false, maxAutoRetries: 3 },
     actionSendShortcut: 'ctrl-enter',
+    diaryReferenceTurns: defaultDiaryReferenceTurns,
     display: { ...displayDefaults },
     notifications: { completionChime: 'background' },
   };
@@ -154,6 +157,7 @@ export function mergeSettingsChanges(base: Settings, edited: Settings, latest: S
     memory: section(base.memory, edited.memory, latest.memory),
     runtime: section(base.runtime, edited.runtime, latest.runtime),
     actionSendShortcut: base.actionSendShortcut === edited.actionSendShortcut ? latest.actionSendShortcut : edited.actionSendShortcut,
+    diaryReferenceTurns: base.diaryReferenceTurns === edited.diaryReferenceTurns ? latest.diaryReferenceTurns : edited.diaryReferenceTurns,
     display: section(base.display, edited.display, latest.display),
     notifications: section(base.notifications, edited.notifications, latest.notifications),
   };

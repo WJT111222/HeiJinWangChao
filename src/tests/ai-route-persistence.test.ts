@@ -3,7 +3,7 @@ import { AiConfigSchema, defaultAiConfig, newChannel, readAiConfig, removeChanne
 import { requestSnapshot, resolveModelRoute } from '../services/ai/snapshot';
 import { CredentialVault } from '../services/ai/credentials';
 
-const tasks = ['variables', 'world', 'memory'] as const;
+const tasks = ['variables', 'world', 'memory', 'diary'] as const;
 function store() {
   const values = new Map<string, string>();
   return { getItem: (key: string) => values.get(key) ?? null,
