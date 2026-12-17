@@ -12,6 +12,7 @@ export interface DiarySource {
   settings: Settings;
 }
 export type DiaryStatus = Awaited<ReturnType<DiaryRepository['status']>>;
+type DiaryJob = DiaryStatus['jobs'][number];
 
 // Mounted with the game, never with a tab. Leaving the screen does not cancel a writer for the original save.
 export function DiaryBackground({ store, state, instance, settings }: DiarySource) {
@@ -30,6 +31,7 @@ export function DiaryControls({ diary, status, segmentId, onAutomatic }: {
   const { saveId } = state;
   const { useWorldStage, timeoutSeconds } = settings.runtime;
   const [savingAutomatic, setSavingAutomatic] = useState<boolean>();
+  const [discarding, setDiscarding] = useState<DiaryJob>();
   const [error, setError] = useState('');
   function unavailable() { setError('日记任务暂时不可用，请检查浏览器存储并重新打开存档。'); }
 
@@ -41,12 +43,19 @@ export function DiaryControls({ diary, status, segmentId, onAutomatic }: {
     if (task) await runDiary(store, task, timeoutSeconds);
   }
 
-  async function retry(job: DiaryStatus['jobs'][number]) {
+  async function retry(job: DiaryJob) {
     setError('');
     const tasks = await store.list(saveId, instance);
     const original = tasks.find(row => row.id === job.id && row.attempt === job.attempt);
     if (original) await runDiary(store, original, timeoutSeconds, true);
     else diaryChanged();
+  }
+
+  async function discard(job: DiaryJob) {
+    setError('');
+    await store.discardFailed(saveId, instance, job);
+    setDiscarding(undefined);
+    diaryChanged();
   }
 
   const active = state.pureLove?.activeSegmentId;
@@ -66,13 +75,24 @@ export function DiaryControls({ diary, status, segmentId, onAutomatic }: {
         {useWorldStage ? '场外阶段决定何时写日记。' : '场外阶段已关闭，仍可手动生成。'}每篇单独调用一次模型，可继续游玩。</small>
     </div>}
     <div aria-live="polite">
-      {jobs.map(job => <div key={job.id} className="diary-job" data-status={job.status}>
-        <div><strong>{state.npc[job.npcId]?.name}</strong> · {dateTime(job.at)}
-          <p>{job.status === 'failed' ? '生成失败。' + job.error : job.status === 'running' ? '后台生成中' : '等待生成'}</p>
-        </div>
-        {job.status === 'failed' ? <button onClick={() => void retry(job).catch(unavailable)}>重试日记</button>
-          : canCancelDiary(job.id) && <button onClick={() => cancelDiary(job.id)}>取消生成</button>}
-      </div>)}
+      {jobs.map(job => {
+        const confirm = job.status === 'failed' && discarding?.id === job.id && discarding.attempt === job.attempt;
+        return <div key={job.id} className="diary-job" data-status={job.status}>
+          <div><strong>{state.npc[job.npcId]?.name}</strong> · {dateTime(job.at)}
+            <p>{job.status === 'failed' ? '生成失败。' + job.error : job.status === 'running' ? '后台生成中' : '等待生成'}</p>
+            {confirm && <span>放弃后无法再用原资料重试。若本回合仍可写日记，可按最新设置手动生成。</span>}
+          </div>
+          {job.status === 'failed' ? <span className="diary-recovery">
+            {confirm ? <>
+              <button onClick={() => setDiscarding(undefined)}>保留任务</button>
+              <button onClick={() => void discard(job).catch(unavailable)}>确认放弃</button>
+            </> : <>
+              <button onClick={() => void retry(job).catch(unavailable)}>重试日记</button>
+              <button onClick={() => setDiscarding(job)}>放弃任务</button>
+            </>}
+          </span> : canCancelDiary(job.id) && <button onClick={() => cancelDiary(job.id)}>取消生成</button>}
+        </div>;
+      })}
       {error && <p role="alert">{error}</p>}
     </div>
   </>;

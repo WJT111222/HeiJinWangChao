@@ -38,6 +38,7 @@
 .partner-album .diary-book .diary-actions small { flex: 1 1 16rem; line-height: 1.7; font-size: .8rem; color: var(--muted); }
 .partner-album .diary-book .diary-job { border-bottom: 1px dashed var(--line-2); color: var(--muted); font-size: .8rem; }
 .partner-album .diary-book .diary-job > div { flex: 1 1 12rem; }
+.partner-album .diary-book .diary-recovery { display: flex; flex-wrap: wrap; gap: .5rem; }
 .partner-album .diary-book .diary-job p { line-height: 1.7; color: var(--gold-hi); margin: .2rem 0 0; font-size: .9rem; }
 .partner-album .diary-book .diary-job[data-status="failed"] p, .partner-album .diary-book [role="alert"] { color: var(--neg); }
 .partner-album .diary-book .diary-index h3 {

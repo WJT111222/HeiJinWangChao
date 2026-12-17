@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { editableVariablePath, pointer } from '../../domain/playerVariables';
 import type { GameState } from '../../domain/state';
+import { partnerChoices, partnerLabel } from './partnerVariables';
 import { labels, typeName } from './variableSections';
 
 type Props = {
@@ -32,7 +33,8 @@ export function VariableTree({
   const id = pointer(path);
   const key = path.at(-1)!;
   const editable = editableVariablePath(path, basis);
-  const title = (path[0] === 'protagonist' && path[1] === 'customTalent' && path.length === 3
+  const choices = partnerChoices(path, basis);
+  const title = path[0] === 'pureLove' ? partnerLabel(path, basis) : (path[0] === 'protagonist' && path[1] === 'customTalent' && path.length === 3
     ? talentLabels[key] : labels[key]) ?? key;
   const kind = typeName(value);
   const optionalAddress = path[0] === 'npc' && path.length === 3 && key === 'addressing';
@@ -73,6 +75,8 @@ export function VariableTree({
                   editorPath={editorPath}
                   editor={editor}
                   choose={choose}
+                  initialOpen={path[0] === 'pureLove' && (name === 'segments' ||
+                    (path[1] === 'segments' && name === basis.pureLove?.activeSegmentId))}
                 />
               ))}
             </ul>
@@ -97,7 +101,8 @@ export function VariableTree({
         editor
       ) : editable ? (
         <button title={id} aria-label={`编辑 ${title}`} onClick={() => choose(path)}>
-          {String(value ?? '尚未设置')} <span aria-hidden="true">✎</span>
+          {choices && Object.hasOwn(choices, String(value)) ? choices[String(value)]
+            : path[0] === 'pureLove' && value === '' ? '尚未设置' : String(value ?? '尚未设置')} <span aria-hidden="true">✎</span>
         </button>
       ) : (
         <span>{String(value ?? '未设置')}</span>

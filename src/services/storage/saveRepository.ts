@@ -34,7 +34,8 @@ import { CountSchema, DataError, IdSchema, requireData } from '../../domain/comm
 import { commitCommands, fingerprint } from '../../domain/commands';
 import { z } from 'zod';
 import type { DomainCommand } from '../../domain/commands';
-import { preparePlayerVariableSave } from '../../domain/playerVariables';
+import type { KnownChild } from '../../domain/pureLove/playerEdits';
+import { preparePlayerVariableSave, variableRecord } from '../../domain/playerVariables';
 import { currentSaveVersion, GameStateSchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { normalizeOpeningCity } from '../../domain/openingCity';
@@ -216,6 +217,12 @@ export interface VariableSnapshot {
   draft?: TurnDraft;
   instance?: string;
   epoch?: string;
+}
+
+// Diary appends and automatic-writing preferences are independent of the editor's
+// business state. Keep the whole draft, instance and timeline in the comparison.
+function variableBasis(snapshot: VariableSnapshot) {
+  return fingerprint({ ...snapshot, state: withoutDiaryData(snapshot.state) });
 }
 
 async function variableSnapshot(tx: IDBTransaction, saveId: string): Promise<VariableSnapshot> {
@@ -413,22 +420,44 @@ export class SaveRepository {
   /** expectedInstance：载入时拿到的实例身份（原存档省略或 null）；存档被导入替换后，旧页面的管理操作一律拒绝。 */
   loadVariableSnapshot(saveId: string): Promise<VariableSnapshot> {
     IdSchema.parse(saveId);
-    return transaction(this.database, ['saves','drafts','saveControls'], 'readonly', tx => variableSnapshot(tx, saveId));
+    return transaction(this.database, ['saves','drafts','saveControls'], 'readwrite', async tx => {
+      const snapshot = await variableSnapshot(tx, saveId);
+      // Before the first turn, toggling automatic writing can initialize the
+      // control record. Capture that initial epoch now, never waive its check.
+      if (snapshot.state.pureLove && !snapshot.epoch) {
+        const control = newSaveControl(saveId);
+        await writeControl(tx, control);
+        snapshot.epoch = control.epoch;
+      }
+      return snapshot;
+    });
   }
 
-  async savePlayerVariables(expected: VariableSnapshot, edited: unknown): Promise<VariableSnapshot> {
+  async savePlayerVariables(expected: VariableSnapshot, edited: unknown, known?: KnownChild): Promise<VariableSnapshot> {
     const saveId = IdSchema.parse(expected.state.saveId);
     // Capture caller-owned editor data before the first asynchronous boundary.
-    const basedOn = fingerprint(expected);
+    const basedOn = variableBasis(expected);
     const candidate = structuredClone(edited);
+    const disclosure = known && { ...known };
+    const original = expected.state.pureLove;
+    const love = variableRecord(candidate) && variableRecord(candidate.pureLove) ? candidate.pureLove : undefined;
+    if (original && love && (love.autoDiary !== original.autoDiary || !sameValue(love.diaries, original.diaries)))
+      throw new Error('日记原文及自动写作开关在变量管理中只读。');
     const npcIds = Object.keys(expected.state.npc), locationIds = Object.keys(expected.state.locations);
     const session = reserveStageSession(saveId);
     try {
       const result = await withBrowserLock(saveId, () => inspectionTransaction(this.database, ['saves','drafts','saveControls', workflowInspectionStore], 'readwrite', async tx => {
         session.check();
         const current = await variableSnapshot(tx, saveId);
-        requireData(fingerprint(current) === basedOn, 'REVISION_CONFLICT', '存档、时间线或草稿已变化。请先保留修改，再重新读取。');
-        const { state: next, draft, changed, keepStoryOrigin } = preparePlayerVariableSave(current.state, candidate, current.draft);
+        requireData(variableBasis(current) === basedOn, 'REVISION_CONFLICT', '存档、时间线或草稿已变化。请先保留修改，再重新读取。');
+        // Validate the player's changes against the latest committed diary, not
+        // the copy held by the editor when it opened.
+        if (love && current.state.pureLove) {
+          love.diaries = current.state.pureLove.diaries;
+          if (current.state.pureLove.autoDiary === undefined) delete love.autoDiary;
+          else love.autoDiary = current.state.pureLove.autoDiary;
+        }
+        const { state: next, draft, changed, keepStoryOrigin } = preparePlayerVariableSave(current.state, candidate, current.draft, disclosure);
         if (!changed) return current;
         if (fingerprint(current.state.phone.moments) !== fingerprint(next.phone.moments))
           next.phone.momentEditVersion = crypto.randomUUID();

@@ -6,6 +6,7 @@ import { fingerprint } from './commands';
 import { editedMomentConflicts } from './momentActions';
 import { validatePendingChat } from './phone';
 import { systemDollId } from './systemFlow/doll';
+import { editablePartnerPath, initializeObservation, partnerEndingPath, settlePartnerEdits, type KnownChild } from './pureLove/playerEdits';
 import { relationshipMode } from './pureLove/schema';
 import { reconcilePendingPureLove } from './pureLove/pending';
 import { applyPlayerVariableChanges, preparePlayerNpcEdits } from './playerVariableEffects';
@@ -34,7 +35,7 @@ export function atPath(root: unknown, parts: Path): unknown {
   }
   return value;
 }
-export function editAtPath(state: GameState, path: string, value: unknown): GameState {
+export function editAtPath<T extends object>(state: T, path: string, value: unknown): T {
   const parts = parsePointer(path);
   const key = parts.pop()!;
   const next = structuredClone(state);
@@ -73,7 +74,7 @@ export function changesBetween(before: unknown, after: unknown, path: string[] =
 
 const protectedRoots = new Set([
   'schemaVersion', 'saveId', 'createdAt', 'updatedAt', 'revision', 'turnNumber',
-  'relationshipMode', 'pureLove',
+  'relationshipMode',
   'npcManagementRevision', 'openingTimePending', 'openingInitializationPending',
   'initialCompanionId', 'initialCompanionProfiles', 'legacyBirthdayBaseline', 'nearbyAssessment', 'appliedCommands',
 ]);
@@ -111,6 +112,7 @@ const identityPath = (path: Path, name = pointer(path)) =>
 export function editableVariablePath(path: Path, state?: GameState): boolean {
   const [root, key, field] = path;
   if (!root || !Object.hasOwn(GameStateFieldsSchema.shape, root) || protectedRoots.has(root)) return false;
+  if (root === 'pureLove') return editablePartnerPath(path, state);
   if (root === 'harem' && state && relationshipMode(state) === 'pureLove') return false;
   // 已选天赋永久只读。旧档无天赋时保留原有的手动补录官方 ID 流程。
   if (root === 'protagonist' && (key === 'customTalent' ||
@@ -166,6 +168,14 @@ function rowIdentity(row: unknown) {
 function checkPermissions(original: GameState, before: unknown, after: unknown, path: string[] = [], defaults?: Record<string, unknown>) {
   if (Object.is(before, after)) return;
   const name = pointer(path);
+  if (path.length === 1 && path[0] === 'pureLove' && original.pureLove) {
+    for (const change of changesBetween(before, after, path)) {
+      if (editablePartnerPath(change.path, original) || partnerEndingPath(change.path, original.pureLove)) continue;
+      if (change.before === undefined && initializeObservation(original, change.path, change.after)) continue;
+      throw new Error(`只读或由专用事务维护的字段：${pointer(change.path)}。`);
+    }
+    return;
+  }
   if (after === undefined && optionalRow(name)) {
     if (path[0] === 'npc' && path[1] === systemDollId(original)) throw new Error('系统绑定人物不可删除。');
     return;
@@ -215,12 +225,13 @@ function parseState<T>(schema: { safeParse(input: unknown): { success: true; dat
   throw new Error(`存档校验失败（${pointer(issue.path.map(String))}）：${issue.message}`);
 }
 
-export function validateVariableEdit(original: GameState, input: unknown, draft?: TurnDraft): GameState {
+export function validateVariableEdit(original: GameState, input: unknown, draft?: TurnDraft, known?: KnownChild): GameState {
   const candidate = structuredClone(input);
   checkPermissions(original, original, candidate);
   preparePlayerNpcEdits(original, candidate);
-  const state = parseState(GameStateFieldsSchema, candidate);
-  const edited = parseState(GameStateSchema, applyPlayerVariableChanges(original, state, draft));
+  const state = applyPlayerVariableChanges(original, parseState(GameStateFieldsSchema, candidate), draft);
+  settlePartnerEdits(original, state, (before, after) => changesBetween(before, after).length > 0, known);
+  const edited = parseState(GameStateSchema, state);
   const conflicts = editedMomentConflicts(original, edited, draft?.momentPending ?? []);
   try {
     validatePendingChat(edited, draft);
@@ -236,8 +247,8 @@ export function validateVariableEdit(original: GameState, input: unknown, draft?
 }
 
 /** The editor preview and the locked write use the same validated projection. */
-export function preparePlayerVariableSave(original: GameState, input: unknown, old?: TurnDraft) {
-  const state = validateVariableEdit(original, input, old);
+export function preparePlayerVariableSave(original: GameState, input: unknown, old?: TurnDraft, known?: KnownChild) {
+  const state = validateVariableEdit(original, input, old, known);
   const previous = fingerprint(original);
   const changed = previous !== fingerprint(state);
   // 仅改纯爱私密偏好与在写作设置修改等价。其他变量编辑仍使原生成依据失效。

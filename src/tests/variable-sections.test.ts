@@ -3,6 +3,7 @@ import { fingerprint } from '../domain/commands';
 import { parsePointer, validateVariableEdit } from '../domain/playerVariables';
 import { PureLoveCommandSchema } from '../domain/pureLove/schema';
 import { privatePartnerRecord, registeredPaths, revisePath, rootsFor, sections } from '../ui/settings/variableSections';
+import { partnerVariables, stagePartnerVariables } from '../ui/settings/partnerVariables';
 import { partnerAlbum } from './fixtures/partnerAlbum';
 import { worldState } from './fixtures/world';
 
@@ -76,4 +77,24 @@ it('路径操作保留类型与数组顺序，保护规则在同一份候选上�
   expect(() =>
     validateVariableEdit(state, revisePath(state, '/npc/scene/id', 'delete', undefined)),
   ).toThrow();
+});
+
+it('伴侣分区仅在纯爱模式登记可见业务值，拒绝内部身份、原文、技术字段与错误类型', () => {
+  const state = partnerAlbum();
+  expect(rootsFor(state, '伴侣')).toEqual(['pureLove']);
+  expect(rootsFor(state, '后宫')).toEqual([]);
+  expect(rootsFor(worldState(), '伴侣')).toEqual([]);
+  const view = partnerVariables(state)!;
+  const find = (path: string) => registeredPaths(state, '/pureLove/' + path, 40, view);
+  expect(find('segments/reunion/activity/text')).toEqual([{
+    path: ['pureLove', 'segments', 'reunion', 'activity', 'text'], type: 'string',
+  }]);
+  for (const path of ['children/1', 'diaries', 'autoDiary', 'segments/reunion/identityKey', 'segments/reunion/history'])
+    expect(find(path)).toEqual([]);
+  for (const path of ['children/1', 'diaries', 'segments/reunion/history', 'segments/reunion/identityKey',
+    'segments/reunion/activity/text', 'segments/reunion/longTermGoals/goals']) {
+    const next = revisePath(view, '/' + path, 'set', { id: 'forged' });
+    expect(() => stagePartnerVariables(state, state, view, next)).toThrow();
+  }
+  expect(stagePartnerVariables(state, state, view, JSON.parse(JSON.stringify(view)))).toEqual(state);
 });

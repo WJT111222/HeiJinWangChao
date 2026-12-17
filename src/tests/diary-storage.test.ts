@@ -168,6 +168,65 @@ it('失败和刷新保留来源快照，重试只认新尝试，跨回合归档�
   expect(await repo.loadDraft(saveId)).toEqual(later.draft);
 });
 
+it('仅放弃对应失败尝试，旧页的重试和回执不碰同回合按新设置建立的任务', async () => {
+  const target = await create();
+  const prior = await turn({ ...target, reason });
+  await repo.diaries.complete((await repo.diaries.claim((await jobs())[0]))!, body);
+  const draft = await ready({ ...target, reason }, undefined, '林青从书店回家。');
+  const accepted = await repo.commitTurn(submission(draft, ''));
+  const [queued] = await jobs();
+  const second = await tab();
+  expect(await second.diaries.discardFailed(saveId, null, queued)).toBe(false);
+  const running = (await repo.diaries.claim(queued))!;
+  expect(await second.diaries.discardFailed(saveId, null, running)).toBe(false);
+  await repo.diaries.fail(running, '超出模型上下文');
+  const [failed] = await jobs();
+  expect(await second.diaries.discardFailed(saveId, 'other', failed)).toBe(false);
+  expect(await second.diaries.discardFailed(saveId, null, { ...failed, segmentId: 'other' })).toBe(false);
+  expect(await second.diaries.discardFailed(saveId, null, { ...failed, npcId: 'b' })).toBe(false);
+  const retried = (await repo.diaries.claim(failed))!;
+  expect(retried.context).toBe(failed.context);
+  expect(await second.diaries.discardFailed(saveId, null, failed)).toBe(false);
+  await repo.diaries.fail(retried, '再次超限');
+  expect(await second.diaries.discardFailed(saveId, null, failed)).toBe(false);
+  const view = await repo.diaries.status(accepted.state, null, {});
+  expect(view.target).toBeUndefined();
+  expect(view.jobs[0]).not.toHaveProperty('context');
+  expect((await Promise.all([repo, second].map(tab => tab.diaries.discardFailed(saveId, null, view.jobs[0])))).sort())
+    .toEqual([false, true]);
+  expect((await repo.commitTurn(submission(draft, ''))).replayed).toBe(true);
+  expect(await jobs()).toEqual([]);
+  expect(await repo.load(saveId)).toEqual(accepted.state);
+  expect(lastDiaryAt(accepted.state, target)).toBe(prior.state.worldClock);
+  const current = (await repo.diaries.status(accepted.state, null, {})).target;
+  expect(current).toEqual({ turnId: draft.turnId, segmentId: target.segmentId });
+  const replacement = (await repo.diaries.manual(saveId, null, current, 0))!;
+  expect(replacement.id).not.toBe(failed.id);
+  expect(JSON.parse(replacement.context)).toMatchObject({ diaryReferenceTurns: 0, narrativeTurns: [] });
+  expect(await second.diaries.claim(failed)).toBeUndefined();
+  expect(await second.diaries.complete(retried, '迟到的旧响应')).toBe(false);
+  expect(await second.diaries.discardFailed(saveId, null, view.jobs[0])).toBe(false);
+  expect(await jobs()).toEqual([replacement]);
+  expect(await repo.diaries.complete((await repo.diaries.claim(replacement))!, '新的日记')).toBe(true);
+  expect((await repo.load(saveId)).pureLove!.diaries).toEqual([
+    ...accepted.state.pureLove!.diaries, expect.objectContaining({ id: replacement.id, body: '新的日记' }),
+  ]);
+});
+
+it('下一回合放弃旧失败任务不重开历史回合，也不清除新回合任务', async () => {
+  const target = await create();
+  await turn({ ...target, reason });
+  const initial = (await repo.diaries.claim((await jobs())[0]))!;
+  await repo.diaries.fail(initial, '连接中断');
+  const [failed] = await jobs();
+  const later = await turn({ ...target, reason });
+  const current = (await jobs()).find(job => job.id !== failed.id)!;
+  expect(await repo.diaries.discardFailed(saveId, null, failed)).toBe(true);
+  expect(await repo.diaries.manual(saveId, null, failed)).toBeUndefined();
+  expect(await jobs()).toEqual([current]);
+  expect(await repo.load(saveId)).toEqual(later.state);
+});
+
 it('正式结算冻结正文、设置和作者资料，十回合后重试仍用原快照，新手动任务读取新设置', async () => {
   const target = await create();
   const long = '林青离开旧单位。\n\n' + '一路落雨。'.repeat(2500) + '\n最后，林青收好钥匙。';

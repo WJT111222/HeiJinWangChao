@@ -6,6 +6,7 @@ import { request, transaction } from './idb';
 import { controlInstance, newSaveControl, readControl, writeControl, type SaveControl } from './turnUndo';
 
 type ReadState = (raw: unknown, saveId: string) => GameState;
+type TaskRef = Pick<DiaryTask, 'id' | 'attempt' | 'status' | 'npcId' | 'segmentId'>;
 
 export class DiaryRepository {
   constructor(private readonly database: IDBDatabase, private readonly readState: ReadState) {}
@@ -82,12 +83,13 @@ export class DiaryRepository {
   }
 
   // Compare the attempt as well as the job. A late response cannot win over a player's explicit retry.
-  private matching<T>(task: DiaryTask,
+  private matching<T>(task: TaskRef & Pick<DiaryTask, 'saveId' | 'instance'>,
     work: (job: DiaryTask, state: GameState, saves: IDBObjectStore) => Promise<T>) {
     return this.update(task.saveId, task.instance, async (control, state, saves) => {
       const jobs = control.diaryJobs;
       const job = jobs?.find(row => row.id === task.id);
       if (!jobs || !job || job.saveId !== state.saveId || job.instance !== task.instance ||
+          job.segmentId !== task.segmentId || job.npcId !== task.npcId ||
           job.status !== task.status || job.attempt !== task.attempt) return;
       if (!retainedDiarySource(state, job) || state.pureLove!.diaries.some(entry => entry.id === job.id ||
         (entry.turnId === job.turnId && entry.segmentId === job.segmentId))) {
@@ -98,6 +100,12 @@ export class DiaryRepository {
       if (result === true) jobs.splice(jobs.indexOf(job), 1);
       return result;
     });
+  }
+
+  // Consume only this failed attempt. No save write, scheduling or replacement request.
+  async discardFailed(saveId: string, instance: string | null, task: TaskRef): Promise<boolean> {
+    if (task.status !== 'failed') return false;
+    return await this.matching({ ...task, saveId, instance }, async () => true) ?? false;
   }
 
   claim(task: DiaryTask) {

@@ -280,6 +280,45 @@ test('日记上下文超限时保留原十篇正文，修改设置并刷新后�
   expect((await state(page)).pureLove!.diaries[1]).toMatchObject({ turnId: 'book-25', body });
 });
 
+test('超限后可保留或放弃失败任务，刷新不自动发送，当前回合手动新建采用最新参考设置', async ({ page }) => {
+  const { models, requests, save } = await setup(page, 'overflow');
+  const initial = await diaryDialog(page);
+  const manual = initial.getByRole('button', { name: '手动生成日记' });
+  await manual.click();
+  await expect(initial).toContainText('生成失败');
+  await expect(manual).toBeDisabled();
+  await initial.getByRole('button', { name: '放弃任务' }).click();
+  await expect(initial).toContainText('放弃后无法再用原资料重试');
+  await initial.getByRole('button', { name: '保留任务' }).click();
+  await expect(initial.getByRole('button', { name: '重试日记' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await writingSettings(page, 10, 5);
+  const dialog = await diaryDialog(page);
+  await dialog.getByRole('button', { name: '放弃任务' }).click();
+  await dialog.getByRole('button', { name: '确认放弃' }).click();
+  await expect(dialog.locator('.diary-job')).toHaveCount(0);
+  await expect(manual).toBeEnabled();
+  await page.reload();
+  await waitForCommittedTurn(page, save.turnNumber);
+  const restored = await diaryDialog(page);
+  await expect(restored.locator('.diary-job')).toHaveCount(0);
+  expect((await state(page)).pureLove).toEqual(save.pureLove);
+  expect(models).toEqual(['diary']);
+  await manual.click();
+  await expect(restored).toContainText('已归档');
+  await expect(manual).toBeDisabled();
+  expect(models).toEqual(['diary', 'diary']);
+  expect(requests[0].context).toMatchObject({ diaryReferenceTurns: 10 });
+  expect(requests[1].context).toMatchObject({
+    diaryReferenceTurns: 5, narrativeTurns: expectedReferences(save, [17, 19, 21, 23, 25]),
+  });
+  const result = await state(page);
+  expect(result.turnNumber).toBe(save.turnNumber);
+  expect(result.pureLove!.diaries).toEqual([
+    ...save.pureLove!.diaries, expect.objectContaining({ turnId: 'book-25', body }),
+  ]);
+});
+
 test('日记参考数量保存为 20 后关闭游戏标签，重新打开同一存档仍保留且不触发请求', async ({ page, context }) => {
   const { models, save } = await setup(page, 'manual');
   await writingSettings(page, 10, 20);
