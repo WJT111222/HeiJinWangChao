@@ -309,9 +309,8 @@ test('双标签设置冲突、取消与方案回读均为零请求', async ({ pa
   });
   await activate(page);
   const other = await context.newPage();
-  await other.goto('/');
-  const first = await control(page),
-    second = await control(other);
+  // Both tabs must have read the same starting version before either one edits.
+  const [first, second] = await Promise.all([control(page), other.goto('/').then(() => control(other))]);
   await first.getByLabel('自定义创作要求').fill('保留屋檐的雨声。');
   await first.getByRole('button', { name: '我的方案', exact: true }).click();
   await first.getByLabel('方案名称').fill('雨夜');

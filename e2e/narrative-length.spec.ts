@@ -146,12 +146,9 @@ test('文学预设接管篇幅和人称，可打开控制台，停用后恢复�
   await expect(initial.getByRole('button',{name:'第一人称'})).toBeEnabled();
   const preferences = await stored(page);
   async function mode(value: string) {
-    await page.goto('/');
-    await page.getByRole('button', { name: '设置', exact: true }).first().click();
+    // Stay in the open settings panel. Saving the preset itself reloads the page.
+    await settingsCategory(page, '文学预设');
     const dialog = page.getByRole('dialog', { name: '设置', exact: true });
-    const back = dialog.getByRole('button', { name: '返回设置', exact: true });
-    if (await back.isVisible()) await back.click();
-    await dialog.getByRole('button', { name: '文学预设', exact: true }).click();
     await chooseStoryPreset(dialog, value);
     await Promise.all([page.waitForNavigation(), dialog.getByRole('button', { name: '保存预设并刷新' }).click()]);
   }
@@ -171,6 +168,8 @@ test('文学预设接管篇幅和人称，可打开控制台，停用后恢复�
   await managed.getByRole('button', { name: '打开文学预设控制台' }).click();
   await expect(page.getByRole('dialog', { name: '王朝预设设置', exact: true })).toBeVisible();
   expect(await stored(page)).toEqual(preferences);
+  await page.getByRole('button', { name: '关闭预设设置', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '王朝预设设置', exact: true })).toHaveCount(0);
   await mode('');
   const restored = await promptTab(page);
   await expect(restored.getByLabel('正文最低字数')).toBeEnabled();
