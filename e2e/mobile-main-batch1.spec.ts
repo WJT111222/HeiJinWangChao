@@ -59,7 +59,19 @@ test('抽屉：Tab 环、Esc、遮罩、短拉回弹、长拉关闭和取消手�
  await enter(page);const before=await nightSealStored(page);const trigger=page.locator('.mobile-city-pill'),sheet=page.getByRole('dialog',{name:'此时此地',exact:true});
  await trigger.click();await expect(sheet).toBeFocused();await page.keyboard.press('Shift+Tab');await expect(sheet.getByRole('button',{name:'经济与资产',exact:true})).toBeFocused();await page.keyboard.press('Tab');await expect(sheet.getByRole('button',{name:'展开面板',exact:true})).toBeFocused();await page.keyboard.press('Tab');await expect(sheet.getByRole('button',{name:'关闭资料界面',exact:true})).toBeFocused();
  // Test the real header hit target; cancellation is never an implicit close.
- async function drag(distance:number,cancel=false){const box=(await sheet.locator('.mobile-sheet-grab').boundingBox())!;const x=box.x+box.width/2,y=box.y+box.height/2;await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+distance,{steps:5});if(cancel)await sheet.dispatchEvent('pointercancel',{pointerId:1});await page.mouse.up();}
+ async function drag(distance:number,cancel=false){
+  // The sheet stays visible while it enters or springs back after pointercancel.
+  const {x,y}=await sheet.locator('.mobile-sheet-grab').evaluate(async handle=>{
+   const dialog=handle.closest('dialog')!;
+   await Promise.allSettled(dialog.getAnimations().map(animation=>animation.finished));
+   const box=handle.getBoundingClientRect();
+   return {x:box.x+box.width/2,y:box.y+box.height/2};
+  });
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+distance,{steps:5});
+  await expect(sheet).toHaveClass(/sheet-dragging/);
+  if(cancel)await sheet.dispatchEvent('pointercancel',{pointerId:1});
+  await page.mouse.up();
+ }
  await drag(55);await expect(sheet).toBeVisible();await drag(120,true);await expect(sheet).toBeVisible();await drag(125);await expect(sheet).toHaveCount(0);await expect(trigger).toBeFocused();
  await trigger.click();const top=(await sheet.boundingBox())!.y;expect(top).toBeGreaterThan(0);await page.mouse.click(4,Math.max(1,top/2));await expect(sheet).toHaveCount(0);await expect(trigger).toBeFocused();expect(await nightSealStored(page)).toEqual(before);
 });
