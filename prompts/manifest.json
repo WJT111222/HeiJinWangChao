@@ -3319,7 +3319,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 593,
+      "characters": 608,
       "version": "1.0.0",
       "messageRole": "system",
       "activation": "pure-love-mode",
@@ -3329,7 +3329,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "c4f74ef81acc1900e93a0538c405f708f6e0103ca8b2eb9a3f0251923854882f",
+      "contentSha256": "11007c3c4c229f339c167fc9e4a0ee809de28be96b31375cf02a8bbe7a7355ab",
       "placeholders": []
     }
   ]

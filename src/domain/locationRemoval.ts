@@ -66,6 +66,9 @@ export function detachLocationReferences(state: GameState, id: string, { playerE
     if (scene && relocate(scene)) scene.locationAtTurn ??= { id, name };
   // A location-specific assessment does not carry over to a broader area.
   if (state.nearbyAssessment?.locationId === id) delete state.nearbyAssessment;
+  // Observations stay in their original episodes, never relocated to the parent.
+  for (const { activity } of Object.values(state.pureLove?.segments ?? {}))
+    if (activity?.observedLocationId === id) delete activity.observedLocationId;
 
   const relocateDelivery = (delivery: SystemDelivery) => {
     if (delivery.kind === 'asset') relocate(delivery);

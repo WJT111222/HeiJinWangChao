@@ -16,6 +16,8 @@ import type { TurnDraft } from './drafts';
 import type { GameState } from './state';
 import { commandsForPhase } from './stageCommands';
 import { effectiveTurnClock } from './timePreflight';
+import { canEnd } from './pureLove/validation';
+import type { PartnerSegment, PureLoveCommand } from './pureLove/schema';
 
 export function contactIds(state: GameState, declared: readonly string[]) {
   return new Set([...Object.values(state.npc).filter(person => person.onScene).map(person => person.id), ...declared]);
@@ -207,6 +209,38 @@ function assertEntityDependencies(removedIds: ReadonlySet<string>, commands: rea
   }
 }
 
+// The original batch has already passed checkEntityCommands. Only follow dependencies
+// lost during scene review, never re-link a change to another write for the same NPC.
+function remainingPartnerChanges(state: GameState, command: PureLoveCommand,
+  removedIds: ReadonlySet<string>, skipped: ReadonlyMap<DomainCommand, SkippedUpdate>) {
+  const lostWrites = new Set([...skipped.keys()].map(c => c.commandId));
+  const love = state.pureLove;
+  let active: Pick<PartnerSegment, 'id' | 'npcId' | 'status'> | undefined =
+    love?.activeSegmentId ? love.segments[love.activeSegmentId] : undefined;
+  const missing = new Set<string>();
+  return command.changes.filter(change => {
+    const { segmentId, npcId } = change;
+    if (missing.has(segmentId) || entityDependency(removedIds, change)) return false;
+    if (!('relationshipCommandId' in change)) return true;
+    const lost = lostWrites.has(change.relationshipCommandId);
+    if (change.op === 'end') {
+      if (lost || active?.id !== segmentId || !canEnd(active.status, change.reason)) return false;
+      active = undefined;
+    } else {
+      // A failed upgrade leaves an existing archive usable. A failed creation
+      // leaves no segment for its records, and a failed ending may still occupy the slot.
+      const same = active?.id === segmentId;
+      if (lost || (active && (same ? active.status === change.status
+        : active.npcId === npcId || !canEnd(active.status, 'replaced')))) {
+        if (!same) missing.add(segmentId);
+        return false;
+      }
+      active = { id: segmentId, npcId, status: change.status };
+    }
+    return true;
+  });
+}
+
 /** Recompute from immutable candidates and the formal save. Only attributable entity failures may be isolated. */
 export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, scene: readonly DomainCommand[],
   clock = effectiveTurnClock(state, draft, scene).endAt) {
@@ -223,10 +257,10 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
   if (!original.length) return { commands: original, settlement: result.settlement, removedIds, lostWorldActors };
   const skipped = new Map<DomainCommand, SkippedUpdate>();
   const previous = result.settlement?.skipped ?? [];
-  function isolate(command: DomainCommand, field: SkippedUpdate['field'], reason: SkippedUpdate['reason']) {
+  function isolate(command: DomainCommand, field: SkippedUpdate['field'], reason: SkippedUpdate['reason'], partial = false) {
     const index = sourceIndex(command, original.indexOf(command), previous);
     const rule = reason === 'time' ? 'after_scene_clock' : reason === 'constraint' ? 'npc_scene_location' : 'isolated_reference';
-    const detail = { ...describeDomainUpdate(state, command, command.type), ...(field ? { fields: [field], path: field } : {}), rule };
+    const detail = { ...describeDomainUpdate(state, command, command.type), ...(field ? { fields: [field], path: field } : {}), rule, partial };
     skipped.set(command, { group: 'entities', commandIndex:index, groupIndex:index, category:'person', field, reason, detail });
     if (command.type === 'CreateNpc') removedIds.add(command.npc.id);
     if (command.type === 'CreateLocation') removedIds.add(command.location.id);
@@ -240,15 +274,23 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
     if (time && Date.parse(time) > Date.parse(clock))
       isolate(command, command.type === 'RecordPhoneMessage' ? 'at' : command.type === 'RecordNpcMemory' ? 'createdAtGameTime' : 'lastInteractionAt', 'time');
   }
+  const partner = original.find(command => command.type === 'ApplyPureLoveChanges');
   let commands: DomainCommand[];
   for (;;) {
     commands = original.filter(command => !skipped.has(command));
-    const dependent = commands.filter(command => entityDependency(removedIds, command));
+    const dependent = commands.filter(command => command !== partner && entityDependency(removedIds, command));
     if (dependent.length) {
       dependent.forEach(command => isolate(command, undefined, 'dependency'));
       continue;
     }
     assertEntityDependencies(removedIds, scene);
+    if (partner && (skipped.size || removedIds.size)) {
+      const changes = remainingPartnerChanges(state, partner, removedIds, skipped);
+      if (changes.length !== partner.changes.length) {
+        if (changes.length) commands[commands.indexOf(partner)] = { ...partner, changes };
+        else commands = commands.filter(command => command !== partner);
+      }
+    }
     const entities = skipped.size ? checkEntityCommands(state, draft, contactedNpcIds.filter(id => !removedIds.has(id)), commands) : before;
     const projection = { ...entities, protagonist: { ...entities.protagonist, locationId:location }, npc: structuredClone(entities.npc) };
     let invalid: string | undefined;
@@ -291,6 +333,8 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
     else if (sources.length) sources.forEach(command => isolate(command, 'locationId', 'constraint'));
     else throw new EntityDependencyError('unattributed_scene_location');
   }
+  if (partner && !commands.includes(partner))
+    isolate(partner, undefined, 'dependency', commands.some(c => c.type === 'ApplyPureLoveChanges'));
   const settlement = skipped.size ? { ...result.settlement, accepted: commands.length,
     skipped: [...previous, ...skipped.values()].sort((a,b) => a.commandIndex - b.commandIndex) } : result.settlement;
   return { commands: commands.map(command => command.type === 'RecordNpcMemory'

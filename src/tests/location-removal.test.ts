@@ -4,13 +4,73 @@ import { DomainCommandSchema } from '../domain/commands';
 import { createTurnDraft } from '../domain/drafts';
 import { removeListEntry } from '../domain/listRemoval';
 import { locationRemovalReason } from '../domain/locationRemoval';
+import { pureLoveContext } from '../domain/pureLove/projection';
+import { emptyPureLove } from '../domain/pureLove/schema';
 import { GameStateSchema } from '../domain/state';
 import { SystemTaskProposalSchema } from '../domain/systemFlow/schema';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { commitListRemovalTurn } from './fixtures/listRemoval';
 import { locationRemovalGame } from './fixtures/locationRemoval';
+import { completeDraft, elapsedVariables, submission } from './fixtures/turn';
+import { worldResult } from './fixtures/world';
 
 const target = (id: string) => ({ kind: 'location', id } as const);
+
+it.each(['地点列表', '通用变量'])('%s删除地点只清理现役和历史伴侣的对应观察引用，重载后仍可结算', async path => {
+  const factory = new IDBFactory();
+  let repo = await SaveRepository.open('partner-location', factory);
+  const state = locationRemovalGame();
+  delete state.harem;
+  state.relationshipMode = 'pureLove';
+  state.pureLove = emptyPureLove();
+  Object.assign(state.npc.partner, { onScene: false, locationId: 'yard' });
+  Object.assign(state.npc.colleague, { gender: 'female', age: 31 });
+  async function observe(npcId: string) {
+    const person = { npcId, identityKey: state.npc[npcId].identityKey };
+    const live = await repo.setManualPartner(await repo.loadGame(state.saveId), person);
+    const segmentId = live.state.pureLove!.activeSegmentId!;
+    await repo.bindTurnAction(live.draft!, '继续日常', true, true, true, live.instance);
+    const draft = await completeDraft(repo, {
+      variables: await elapsedVariables(repo, '继续日常', 60),
+      world: worldResult([{ type: 'ApplyPureLoveBackground', ...person, segmentId, expectedRevision: live.state.revision,
+        commandId: 'observe-' + segmentId, evidence: '整理书籍', changes: { innerThought: '想添个书架。',
+          activity: { text: '核对旧书目录', startedAt: live.state.worldClock, expectedEndAt: '2026-10-18T23:00:00+08:00' } } }]),
+    });
+    await repo.commitTurn(submission(draft, ''), live.instance);
+    return segmentId;
+  }
+  try {
+    const backup = { state, draft: createTurnDraft(state.saveId, state.revision, 'map-start', 'regular', '') };
+    await repo.importBackup(backup, (await repo.compareBackup(backup)).confirmation);
+    const former = await observe('partner');
+    const other = await observe('colleague');
+    const current = await observe('partner');
+    const before = await repo.loadVariableSnapshot(state.saveId);
+    const expected = structuredClone(before.state.pureLove!);
+    expect(expected.segments[other].activity?.observedLocationId).toBe('village');
+    for (const id of [former, current]) {
+      expect(expected.segments[id].activity?.observedLocationId).toBe('yard');
+      delete expected.segments[id].activity!.observedLocationId;
+    }
+    const lastRecorded = (save: typeof state) => pureLoveContext(save, 'world', new Set())?.active?.activity?.lastRecordedOnly;
+    expect(lastRecorded(before.state)).toBe(false);
+    if (path === '地点列表') await repo.removeListEntry(before, target('yard'));
+    else {
+      const edit = structuredClone(before.state);
+      delete edit.locations.yard;
+      await repo.savePlayerVariables(before, edit);
+    }
+    repo.close();
+    repo = await SaveRepository.open('partner-location', factory);
+    const saved = await repo.load(state.saveId);
+    expect(saved.locations.yard).toBeUndefined();
+    expect(saved.npc.partner.locationId).toBe('chongqing');
+    expect(saved.pureLove).toEqual(expected);
+    expect(lastRecorded(saved)).toBe(true);
+    await commitListRemovalTurn(repo);
+    expect((await repo.load(state.saveId)).pureLove).toEqual(expected);
+  } finally { repo.close(); }
+});
 
 it('删除普通地点，并把直接下级和现行结构化引用移到上级', () => {
   const state = locationRemovalGame();

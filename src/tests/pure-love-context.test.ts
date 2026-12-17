@@ -110,6 +110,23 @@ function archive() {
   return { before, after, draft };
 }
 
+it('纯过去视角的 World 请求说明只读，回顾不改变当前伴侣动态', async () => {
+  const { before: state, draft } = archive();
+  const segment = state.pureLove!.segments.PL_ARCHIVE_segment;
+  const proof = { npcId: segment.npcId, perspectiveRequest: '切换到陈宁的视角', pastRequest: '回顾昨天的值班',
+    temporalScope: 'past_only', currentPlotAdvances: false };
+  draft.userInput = proof.perspectiveRequest + '，' + proof.pastRequest;
+  draft.story!.variableGuide = [{ group: 'time', subjectHint: 'time:retrospective',
+    observedFact: JSON.stringify(proof), textEvidence: '昨天的值班' }];
+  const body = await outbound('world', state, draft);
+  expect(body).toContain('纯过去视角不更新当前伴侣动态。');
+  expect(body).toContain('past_only');
+  expect(projectTurn(state, draft).pureLove).toEqual(state.pureLove);
+  expect(() => projectTurn(state, draft, [{ type: 'ApplyPureLoveBackground', commandId: 'observe',
+    npcId: segment.npcId, identityKey: segment.identityKey, segmentId: segment.id, expectedRevision: state.revision,
+    evidence: '昨日值班', changes: { innerThought: '准备交班。' } }])).toThrow(expect.objectContaining({ code: 'STAGE_PERMISSION' }));
+});
+
 it('一千篇长日记不改变四阶段实际请求或召回内容', async () => {
   const { before, after, draft } = archive();
   expect(after.pureLove?.diaries).toHaveLength(1000);
