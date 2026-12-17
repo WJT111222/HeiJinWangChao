@@ -330,6 +330,7 @@ export class AiClient {
       }
       let parsedProvider: unknown;
       const vertex = snapshot?.channel.protocol === 'vertex';
+      const metadataOnly = snapshot?.stage === 'diary';
       if (snapshot && (snapshot.thinkingCapability !== 'none' || snapshot.channel.protocol === 'openai' || vertex || presetSampling)
         && ([400, 422].includes(status) || (status === 404 && snapshot.channel.protocol === 'openai'))
         && response.headers.get('content-type')?.includes('application/json')) {
@@ -339,7 +340,7 @@ export class AiClient {
           if (!signal.aborted) observe?.({ ...responseDiagnostics(error, snapshot.channel.protocol), transport: 'http', httpStatus: status, complete: true });
           const provider = record(record(error).error);
           const note = (failure: AiError): never => {
-            attachFailureDiagnostic(failure, classifyUpstreamPayload(error, { transport: 'json', httpStatus: status }, secrets), secrets);
+            attachFailureDiagnostic(failure, classifyUpstreamPayload(error, { transport: 'json', httpStatus: status, metadataOnly }, secrets), secrets);
             throw failure;
           };
           if (snapshot.channel.protocol === 'openai' && typeof provider.code === 'string' && ['model_not_found', 'InvalidEndpointOrModel.NotFound', 'ModelNotFound'].includes(provider.code))
@@ -386,7 +387,7 @@ export class AiClient {
         Object.keys(failureDetails).length ? failureDetails : undefined,
       );
       const body = quotaBody ?? parsedProvider;
-      if (body !== undefined) attachFailureDiagnostic(failure, classifyUpstreamPayload(body, { transport: 'http', httpStatus: status }, secrets), secrets);
+      if (body !== undefined) attachFailureDiagnostic(failure, classifyUpstreamPayload(body, { transport: 'http', httpStatus: status, metadataOnly }, secrets), secrets);
       else if (status >= 100 && status <= 599) attachFailureDiagnostic(failure, { httpStatus: status, httpError: true });
       throw failure;
     }
@@ -397,6 +398,10 @@ export class AiClient {
     messages: readonly AiMessage[],
     options: RequestOptions = {},
   ): Promise<AiResponse> {
+    // 私人日记只使用取消与超时控制，避免复用主线选项时带入世界书、调试回调或额外探测。
+    const diary = snapshot.stage === 'diary';
+    if (diary)
+      options = { signal: options.signal, timeoutSeconds: options.timeoutSeconds, stream: false, recordInspection: false };
     const secrets = [...diagnosticSecrets(snapshot), ...browserCredentials()];
     const theater = snapshot.stage === 'theater' || snapshot.stage === 'imagePrompt';
     const prototype = import.meta.env.DEV && options.spresetPrototype && snapshot.stage === 'story';
@@ -592,10 +597,10 @@ export class AiClient {
             attachFailureDiagnostic(failure, { phase: 'upstream_error', upstreamClass: 'content_filter' });
             throw failure;
           }
-          text = responseText(data, protocol, allowOutputLimit, secrets);
+          text = responseText(data, protocol, allowOutputLimit, secrets, diary);
           reasoning = nativeReasoning(data, protocol);
           if (isOpenAiCompatible(protocol)) {
-            const split = splitLeadingThink(text);
+            const split = splitLeadingThink(text, diary);
             text = split.content;
             if (split.reasoning && !signal.aborted) options.onCompatibilityReasoningDelta?.(split.reasoning);
             if (!reasoning) reasoning = split.reasoning;
@@ -619,7 +624,7 @@ export class AiClient {
             onEof: () => { readerEof = true; if (terminal) terminalEvidence = 'eof'; },
             onReadError: () => { readError = true; },
           } : trace ? undefined : { onBytes: receivedBytes })) {
-            if (event.event === 'error') throw rejectedUpstream(protocol, ssePayload(event.data), 'sse', secrets, response.status, true);
+            if (event.event === 'error') throw rejectedUpstream(protocol, ssePayload(event.data), 'sse', secrets, response.status, { errorEvent: true });
             if (event.data === '[DONE]' && isOpenAiCompatible(protocol)) {
               terminal = true;
               if (original) terminalEvidence = 'done';

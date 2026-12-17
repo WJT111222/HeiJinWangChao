@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
+import { diaryTargets } from '../domain/pureLove/diaryRequest';
 import { pureLoveContext } from '../domain/pureLove/projection';
 import { emptyPureLove, type PartnerSegment } from '../domain/pureLove/schema';
 import { GameStateSchema } from '../domain/state';
@@ -49,8 +50,10 @@ it.each(['story', 'entities', 'world', 'variables'] as const)('%s 实际出站�
   const before = structuredClone(input.state);
   const { messages, request } = await captureRequest({ ...input, stage }, 'openai');
   const body = messages.find(row => row.content.startsWith('<GAME_CONTEXT>'))!.content;
-  const { SAVE_STATE, PURE_LOVE_CONTEXT: partner } = JSON.parse(body.split('\n')[1]);
-  expect(request.body).not.toMatch(/绝不外传的日记片段|只应归档的变更原因|diaries|lastDiaryAt/);
+  const { SAVE_STATE, PURE_LOVE_CONTEXT: partner, DIARY_TARGETS } = JSON.parse(body.split('\n')[1]);
+  expect(request.body).not.toMatch(/绝不外传的日记片段|只应归档的变更原因|diaries/);
+  if (stage === 'world') expect(DIARY_TARGETS).toEqual([{ ...target, lastDiaryAt: gameTime }]);
+  else expect(request.body).not.toMatch(/DIARY_TARGETS|lastDiaryAt|diaryRequest/);
   expect(SAVE_STATE).not.toHaveProperty('pureLove');
   expect(input.state).toEqual(before);
   if (stage === 'variables') {
@@ -163,6 +166,7 @@ it('近期记录不能挤掉随原始回合召回的共同经历，更正前后�
 it('World 保留仅主角可见 NPC 的原隔离边界', () => {
   const { state } = fixture();
   state.npc[target.npcId].protagonistOnly = true;
+  expect(diaryTargets(state, 'later')).toEqual([]);
   const world = sharedContext(state, 1, '', false, { stage: 'world', playerInput: '' });
   expect(world.SAVE_STATE.npc).not.toHaveProperty(target.npcId);
   expect(world.PURE_LOVE_CONTEXT).toEqual({ active: null, children: [], previous: [] });

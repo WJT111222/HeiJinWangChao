@@ -8,7 +8,7 @@ type Agreement = PartnerSegment['promises'][number] | PartnerSegment['jointPlans
 
 // Only select by record metadata and the existing journal recall. Keep the
 // latest changes in view even when many older agreements are still open.
-function windowed<T>(rows: T[], source: (row: T) => Source, turns: ReadonlySet<string>,
+export function windowed<T>(rows: T[], source: (row: T) => Source, turns: ReadonlySet<string>,
   priority?: (row: T) => boolean, limit = 6) {
   const latest = rows.slice().reverse().sort((a, b) => Date.parse(source(b).at) - Date.parse(source(a).at));
   const selected = new Set(latest.slice(0, 2));

@@ -479,9 +479,10 @@ describe('内存请求快照、安全边界和 Token 统计', () => {
     const a = setup();
     const snap = requestSnapshot(a.config, 'story', a.vault);
     const store = new RequestInspectionStore();
-    let id = '';
+    let id: string | undefined;
     for (let i = 0; i < 15; i++)
       id = store.start(snap, JSON.stringify({ messages: [{ role: 'user', content: String(i) }] }));
+    if (!id) throw new Error('正文请求应生成检查记录');
     expect(store.getSnapshot()).toHaveLength(12);
     store.clear();
     store.finish(id, { inputTokens: 1 });

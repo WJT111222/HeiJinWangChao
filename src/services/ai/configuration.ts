@@ -14,11 +14,11 @@ export const isGeminiCompatible = (protocol: string | undefined): protocol is 'g
   protocol === 'gemini' || protocol === 'vertex';
 export type AiStage = 'story' | 'entities' | 'variables' | 'world';
 export type AiTask = AiStage | 'memory';
-export type ModelUse = AiTask | 'phone';
+export type ModelUse = AiTask | 'phone' | 'theater' | 'imagePrompt' | 'diary';
 export const routeDefaults = {
   entities: 'follow-story', variables: 'follow-story', world: 'follow-story', memory: 'follow-story',
   phone: 'follow-variables', phoneGroup: 'follow-phone', blackbook: 'follow-phone',
-  theater: 'follow-story', imagePrompt: 'follow-variables',
+  theater: 'follow-story', imagePrompt: 'follow-variables', diary: 'follow-story',
 } as const;
 export type ModelRoute = 'story' | keyof typeof routeDefaults;
 export const followTargets = { 'follow-story': 'story', 'follow-variables': 'variables', 'follow-phone': 'phone' } as const;
@@ -84,6 +84,7 @@ export const AiConfigSchema = z
       blackbook: optionalRoute(routeDefaults.blackbook).default({ mode: routeDefaults.blackbook }),
       theater: optionalRoute(routeDefaults.theater).default({ mode: routeDefaults.theater }),
       imagePrompt: optionalRoute(routeDefaults.imagePrompt).default({ mode: routeDefaults.imagePrompt }),
+      diary: optionalRoute(routeDefaults.diary).default({ mode: routeDefaults.diary }),
     }).transform(routes => ({ ...routes, entities: routes.entities ?? structuredClone(routes.variables) })),
   })
   .superRefine((config, ctx) => {

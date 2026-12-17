@@ -8,7 +8,7 @@ import { AiClient } from '../services/ai/client';
 import { loanReminderDays } from '../ui/phone/phoneView';
 import { defaultSettings, mergeSettingsChanges } from '../ui/settings/model';
 
-const keys = ['phoneGroup', 'blackbook', 'theater', 'imagePrompt'] as const;
+const keys = ['phoneGroup', 'blackbook', 'theater', 'imagePrompt', 'diary'] as const;
 function setup() {
   const config = defaultAiConfig(), main = newChannel(), extra = newChannel();
   config.channels = [main, extra];
@@ -16,7 +16,7 @@ function setup() {
   const independent = { mode: 'independent' as const, channelId: extra.id, modelId: 'specialized' };
   return { config, independent, extra };
 }
-it('读取旧配置自动补四条路由，保留原有独立选择，且读取不写盘', () => {
+it('读取旧配置自动补全辅助路由，保留原有独立选择，且读取不写盘', () => {
   const { config, independent } = setup();
   config.routes.memory = independent;
   const routes = Object.fromEntries(Object.entries(config.routes).filter(([key]) => !keys.some(k => k === key)));

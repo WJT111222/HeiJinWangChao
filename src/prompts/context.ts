@@ -41,6 +41,7 @@ import { planNpcSummary, npcSummaryInput } from '../domain/memories/npcMemory';
 import { sharedContext, storyForSubsequentStages } from './sharedContext';
 import type { MainWorldview } from '../domain/worldbook/mainWorldbook';
 import { timePreflight, turnTimePolicy, historicalPerspective } from '../domain/timePreflight';
+import { diaryTargets } from '../domain/pureLove/diaryRequest';
 import { markVariableContextFailure, withVariableContext, type VariableContextLocation } from '../services/ai/variableContextDiagnostic';
 
 export interface ComposeInput {
@@ -298,6 +299,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       ? entityCommands.filter(command => !('npcId' in command && isProtagonistOnly(temporary.npc[command.npcId])))
       : entityCommands;
     const historical = historicalPerspective(state, draft!);
+    const targets = worldEnabled && !historical ? diaryTargets(temporary, draft!.turnId) : [];
     const scheduleEvents = { ...temporary.events };
     if (variablePending && !projection && !historical && draft!.story) {
       const story = presentPendingDecisions(state, draft!.story);
@@ -339,6 +341,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       VARIABLE_RESULT: worldVariables,
       // 投影提供候选内容，不产生新的正式版本；模型的expectedRevision仍须使用正式基线。
       ...shared,
+      ...(targets.length ? { DIARY_TARGETS: targets } : {}),
       PROTAGONIST_PROFILE: shared.SAVE_STATE.protagonist,
       PROTECTED_SCENE: {
         protagonistId: state.protagonist.id,

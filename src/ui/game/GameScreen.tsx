@@ -66,6 +66,7 @@ import type { CompanionProfile } from '../../services/local/companionProfile';
 import type { TurnDraft } from '../../domain/drafts';
 import type { Settings } from '../settings/model';
 import { Dialog, Detail } from '../Dialog';
+import { DiaryControls } from './DiaryControls';
 import { Panels, panelNames } from '../panels/Panels';
 import { archivePanelHeadings, desktopArchiveHeading } from '../panels/archivePanelHeadings';
 import type { PanelName } from '../panels/Panels';
@@ -231,6 +232,7 @@ export function GameScreen({
     setPanel(target.panel);
   }
   const [worldDirectoryOpen, setWorldDirectoryOpen] = useState(false);
+  const [diaryOpen, setDiaryOpen] = useState(false);
   const [diagnosticsOpen,setDiagnosticsOpen]=useState(false);
   const instructionsButton = (
     <button type="button" className="player-instructions-trigger" data-configured={Boolean(settings.prompts.playerInstructions)}
@@ -325,6 +327,7 @@ export function GameScreen({
     memoryState.revision >= state.revision ? memoryState : state;
   function handleSettled(result: TurnCommitResult) {
     onCommitted(result);
+    if (result.diarySkipped) setUndoNotice('本地空间不足，回合已保存，日记未发起。清理空间后可尝试手动生成。');
     if (!result.replayed) {
       void memory.run(true);
       if(imageConfig().enabled) queueMicrotask(()=>afterSettlement(repository.images,state,result.state,instance));
@@ -747,6 +750,10 @@ export function GameScreen({
         <span className="dock-seal" aria-hidden="true">{archivePanelHeadings[name].seal}{compactSidebars&&Boolean(changeBadges[name])&&<span className="turn-change-badge" data-change-panel={name} aria-hidden="true">{changeBadges[name]}</span>}</span>
         <span>{name}</span>
       </button>)}
+      {state.pureLove && <button aria-haspopup="dialog" onClick={() => outsideSettings(() => {
+        setWorldDirectoryOpen(false);
+        setDiaryOpen(true);
+      })}><span className="dock-seal" aria-hidden="true">记</span><span>伴侣日记</span></button>}
       <button data-archive-panel="小剧场" aria-current={!compactSidebars && panel === '小剧场' ? 'true' : undefined} onClick={() => outsideSettings(() => {
         changeOpener.current = null;
         setArchiveTarget(undefined);
@@ -1390,6 +1397,9 @@ export function GameScreen({
       {compactSidebars && mobileStatusOpen && <Dialog title="此时此地" mobileVariant="sheet" sheetExpandable seal={mobileCitySeal(state)} eyebrow="NOW · HERE" className="mobile-status-sheet" onClose={()=>setMobileStatusOpen(false)} returnFocus={()=>document.querySelector<HTMLElement>('[data-mobile-status]')??mobileReturnFocus('hero')}>
         <MobileStatus state={state} equipment={equipment} onProfile={()=>{setMobileStatusOpen(false);setPanel('人物档案');}} onEconomy={()=>{setMobileStatusOpen(false);setPanel('经济与资产');}}/>
       </Dialog>}
+      {state.pureLove && <DiaryControls key={JSON.stringify([state.saveId, instance])}
+        store={repository.diaries} state={state} instance={instance ?? null} open={diaryOpen}
+        worldEnabled={useWorldStage} timeoutSeconds={settings.runtime.timeoutSeconds} onClose={() => setDiaryOpen(false)} />}
       {compactSidebars && worldDirectoryOpen && <Dialog title="世界资料" tone="paper" paperPalette mobileVariant="sheet" sheetExpandable seal="世" eyebrow="WORLD ARCHIVE" className="world-directory" onClose={() => setWorldDirectoryOpen(false)} returnFocus={()=>mobileReturnFocus('world')}>
         {worldNavigation}
         <p className="muted mobile-world-hint">从身边的人，到更远的城市。</p>

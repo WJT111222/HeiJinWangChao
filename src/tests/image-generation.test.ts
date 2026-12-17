@@ -12,6 +12,7 @@ import { decode, rasterMime, unpack } from '../services/images/raster';
 import { 归一化单段词组转化器输出 } from '../services/images/promptTokens';
 import type { Job } from '../services/images/library';
 import { game, npc, story } from './fixtures/game';
+import { diaryArchive } from './fixtures/diaryArchive';
 const png =
   'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAJUlEQVR4nGMwd/GHo40TwuAIlzjDINRAjCJk8cGoYRAG60iMBwCD3jCQMEj40QAAAABJRU5ErkJggg==';
 const bytes = decode(png);
@@ -471,6 +472,40 @@ describe('任务费用与队列状态（Mock）', () => {
     } finally {
       repo.close();
     }
+  });
+  it('千篇日记不进入伴侣头像与剧情插画的提示词转换或图片后端', async () => {
+    const { enqueue } = await import('../services/images/queue');
+    const { saveConfig } = await import('../services/images/config');
+    vi.stubGlobal('window', new EventTarget());
+    const c = structuredClone(defaults);
+    c.enabled = c.convert = true;
+    textChannel('https://text.example', 'tokenizer');
+    c.connections.openai.base = 'https://image.example/v1';
+    await saveConfig(config(), c);
+    const { before, after } = diaryArchive();
+    async function capture(state: typeof before) {
+      const requests: string[] = [];
+      vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+        requests.push(String(options.body));
+        localStorage.removeItem('heijin.images.next-request');
+        return Response.json(url.startsWith('https://text.example')
+          ? { choices: [{ message: { content: 'river bank' }, finish_reason: 'stop' }] }
+          : { data: [{ b64_json: png }] });
+      });
+      const repo = await SaveRepository.open('diary-images', new IDBFactory());
+      try {
+        await repo.importBackup({ state }, (await repo.compareBackup({ state })).confirmation);
+        const scope = { saveId: state.saveId, createdAt: state.createdAt, instance: (await repo.loadGame(state.saveId)).instance };
+        await enqueue(repo.images, scope, targetFor(state, 'npc', 'npc-a')!, 'avatar');
+        await enqueue(repo.images, scope, targetFor(state, 'story', 'history-3')!, 'illustration');
+        expect(requests).toHaveLength(4);
+        expect(requests.join('')).not.toMatch(/PL_ARCHIVE_|手写纪念|lastDiaryAt|diaryRequest|DIARY_TARGETS/);
+        return requests;
+      } finally {
+        repo.close();
+      }
+    }
+    expect(await capture(after)).toEqual(await capture(before));
   });
   it('缺失同期快照的旧剧情只发送当时正文及场景，不发送当下年龄、外貌和锚点', async () => {
     const { enqueue } = await import('../services/images/queue');

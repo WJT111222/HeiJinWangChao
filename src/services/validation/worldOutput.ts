@@ -9,6 +9,7 @@ import { nearbyEvents, worldEventSoftLimit } from '../../domain/events/nearby';
 import { worldEventSchedule } from '../../domain/events/schedule';
 import { plannedEventSchema, storedEventPlanSchema } from '../../domain/events/schema';
 import { historicalPerspective } from '../../domain/timePreflight';
+import { validDiaryRequest } from '../../domain/pureLove/diaryRequest';
 import { openingTimeBase } from '../../domain/openingTime';
 import { orderWorldCommands } from './worldDependencies';
 import { fingerprint } from '../../domain/commands';
@@ -383,7 +384,10 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
     const successors=result.eventCommands.filter(c=>c.type==='SaveEvent' && c.event.predecessorEventIds?.includes(command.event.id));
     requireWorld(successors.length>0 && (command.event.eventKind==='sub' || successors.every(c=>c.type==='SaveEvent' && !terminalEvent(c.event))), 'invalid_output','event_continuation');
   }
-  if (!historicalPerspective(state, draft)) {
+  const historical = historicalPerspective(state, draft);
+  if (!result.diaryRequest || historical || !draft.useWorldStage || projected.pureLove?.autoDiary === false ||
+    !validDiaryRequest(projected, draft.turnId, result.diaryRequest)) delete result.diaryRequest;
+  if (!historical) {
     const decisionEntries = decisionEntrySchedule(base);
     if (decisionEntries.waiting.length || decisionEntries.unanswered.length)
       decisionEntryDiagnostics.set(result, decisionEntries);

@@ -54,6 +54,7 @@ export class LeadingThink {
   private state: 'start' | 'think' | 'after' | 'content' = 'start';
   private pending = '';
   reasoning = '';
+  constructor(private readonly preserveLeadingWhitespace = false) {}
 
   /** 喂入一段正文增量，返回可以立即交给正文的部分；思考部分进入 reasoning。 */
   push(delta: string): { content: string; reasoning: string } {
@@ -78,7 +79,7 @@ export class LeadingThink {
         reasoning += this.pending.slice(0, end); this.pending = this.pending.slice(end + 8); this.state = 'after'; continue;
       }
       if (this.state === 'after') {
-        this.pending = this.pending.trimStart();
+        if (!this.preserveLeadingWhitespace) this.pending = this.pending.trimStart();
         if (!this.pending) break;
         this.state = 'content'; continue;
       }
@@ -97,8 +98,8 @@ export class LeadingThink {
   }
 }
 
-export function splitLeadingThink(text: string) {
-  const splitter = new LeadingThink(), first = splitter.push(text), last = splitter.end();
+export function splitLeadingThink(text: string, preserveLeadingWhitespace = false) {
+  const splitter = new LeadingThink(preserveLeadingWhitespace), first = splitter.push(text), last = splitter.end();
   return { content: first.content + last.content, reasoning: splitter.reasoning };
 }
 

@@ -173,7 +173,7 @@ test(
       'V15_SAVES',
       JSON.stringify({ version: fresh.saveDatabaseVersion, attempts, ids: after.statuses, custom: after.custom })
     );
-    expect(fresh.saveDatabaseVersion).toBe(17);
+    expect(fresh.saveDatabaseVersion).toBe(18);
     expect(attempts).toMatchObject({
       closed: 1,
       write: 'InvalidStateError',

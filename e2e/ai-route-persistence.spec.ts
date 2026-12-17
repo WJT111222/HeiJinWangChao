@@ -189,7 +189,7 @@ test('私聊回复继承现场模型，独立选择保存后可恢复',async({pa
   expect(posts).toHaveLength(0);
 });
 
-test('四条新增路由共享渠道草稿，恢复默认跟随后仍能找回独立选模', async ({page}) => {
+test('辅助路由共享渠道草稿，恢复默认跟随后仍能找回独立选模', async ({page}) => {
   test.setTimeout(120000);
   const posts = await seed(page,false);
   const root = settingsOf(page);
@@ -198,7 +198,7 @@ test('四条新增路由共享渠道草稿，恢复默认跟随后仍能找回�
   await aiPage(root,'routing');
   const stages = [
     ['phoneGroup','群聊回复','私聊'], ['blackbook','小黑书刷新','私聊'],
-    ['theater','小剧场','正文'], ['imagePrompt','生图提示词','主角与现场'],
+    ['theater','小剧场','正文'], ['imagePrompt','生图提示词','主角与现场'], ['diary','伴侣日记','正文'],
   ] as const;
   for (const [,label,target] of stages) {
     const controls = root.getByRole('group',{name:label+'模型来源'});

@@ -1,3 +1,5 @@
+import { DiaryRepository } from './diaryRepository';
+import { makeDiaryTask, withoutDiaryData } from '../../domain/pureLove/diaryTask';
 import { draftForStorage, inspectDraft, matchInspection, stateForStorage, type WorkflowInspection } from '../../domain/updateInspection';
 import { clearDraftInspection, deleteWorkflowInspection, inspectionTransaction, persistDraft, rawWorkflowInspection, readWorkflowInspection,
   recordTurnInspection, restoreTurnInspection, retainedTurnInspections, safeWorkflowInspection, workflowInspectionStore, writeWorkflowInspection } from './updateInspection';
@@ -81,7 +83,8 @@ import type { LocalSnapshot } from './snapshotComparison';
 // V16 keeps V15 clients from deleting or overwriting saves with custom talents as unreadable.
 // V17 closes V16 clients before they can treat a pure-love save as unreadable and offer to overwrite it.
 // This boundary needs no new store or record rewrite. The save document remains at schemaVersion 16.
-export const saveDatabaseVersion = 17;
+// V18 closes earlier strict readers before a diary job or preference is persisted.
+export const saveDatabaseVersion = 18;
 const workflowTimelineStores = [...timelineStores, workflowInspectionStore];
 
 declare const confirmationBrand: unique symbol;
@@ -129,6 +132,7 @@ export interface TurnCommitResult {
   state: GameState;
   draft: TurnDraft;
   replayed: boolean;
+  diarySkipped?: true;
 }
 export interface TurnUndoResult extends TurnCommitResult { input: string }
 export interface TurnUndoRequest { saveId: string; expectedRevision: number; expectedDraft?: TurnDraft; operationId: string; chatChoice?: 'keep'|'discard' }
@@ -252,11 +256,13 @@ export class SaveRepository {
   readonly books: BookCache;
   readonly images: ImageLibrary;
   readonly theaters: TheaterRepository;
+  readonly diaries: DiaryRepository;
   private constructor(private readonly database: IDBDatabase, readonly upgradedFrom?: number) {
     this.books = new BookCache(database);
     this.images = new ImageLibrary(database);
     this.history = new HistoryRepository(database);
     this.theaters = new TheaterRepository(database, readState);
+    this.diaries = new DiaryRepository(database, readState);
   }
 
   static open(name = 'heijinwangchao', factory: IDBFactory = globalThis.indexedDB, onSuperseded?: () => void,
@@ -632,7 +638,7 @@ export class SaveRepository {
   async recentStoryActions(expected: GameState, windowSize: number): Promise<Record<string, string>> {
     return transaction(this.database, ['saves', 'saveControls', 'turnUndo'], 'readonly', async tx => {
       const state = readState(await request(tx.objectStore('saves').get(expected.saveId)), expected.saveId);
-      requireData(fingerprint(state) === fingerprint(expected), 'DRAFT_CONFLICT', '读取行动历史时存档已变化。');
+      requireData(fingerprint(withoutDiaryData(state)) === fingerprint(withoutDiaryData(expected)), 'DRAFT_CONFLICT', '读取行动历史时存档已变化。');
       const control = await readControl(tx, state.saveId);
       const records = control?.records ?? [];
       const start = state.journal.length - records.length;
@@ -654,7 +660,7 @@ export class SaveRepository {
     IdSchema.parse(expected.saveId);
     return transaction(this.database,['saves','drafts','saveControls','turnUndo'],'readonly',async tx=>{
       const current=readState(await request(tx.objectStore('saves').get(expected.saveId)),expected.saveId);
-      if(fingerprint(current)!==fingerprint(expected))return {available:false,reason:'stale'};
+      if(fingerprint(withoutDiaryData(current))!==fingerprint(withoutDiaryData(expected)))return {available:false,reason:'stale'};
       try{return await readTurnComparison(tx,current);}catch(error){
         if(error instanceof z.ZodError||error instanceof SyntaxError||error instanceof DataError)return {available:false,reason:'corrupt'};
         throw error;
@@ -1088,7 +1094,7 @@ export class SaveRepository {
         if (origin && origin.sourceHash === sourceHash)
           await restoreWorldview(parsed.draft.saveId,origin.owner,origin.generation,origin.worldviewHash);
         const nextTurnId = `turn-${crypto.randomUUID()}`;
-        const commit = (quotaFallback: boolean) => inspectionTransaction(
+        const commit = (quotaFallback: boolean, omitDiary = false) => inspectionTransaction(
           this.database,
           workflowTimelineStores,
           'readwrite',
@@ -1173,13 +1179,19 @@ export class SaveRepository {
               revision: next.revision,
               nextTurnId,
             });
-            await recordUndo(tx, state, current, quotaFallback);
+            // The task and receipt commit together. No model calls or credentials inside this transaction.
+            const suggestion = current.useWorldStage && current.world?.result.diaryRequest;
+            if (!omitDiary && suggestion && !historicalPerspective(state, current)) {
+              const job = makeDiaryTask(next, controlInstance(control), control.diaryJobs ?? [], suggestion, true);
+              if (job) (control.diaryJobs ??= []).push(job);
+            }
+            await recordUndo(tx, state, current, quotaFallback, control);
             await recordTurnInspection(tx, next, inspection);
             next = stateForStorage(next);
             await request(saves.put(next));
             await request(drafts.put(draft));
             await request(receipts.add(receipt));
-            return { state: next, draft, replayed: false };
+            return { state: next, draft, replayed: false, ...(omitDiary ? { diarySkipped: true as const } : {}) };
           },
         );
         let result: TurnCommitResult;
@@ -1187,7 +1199,12 @@ export class SaveRepository {
           if (!(error instanceof DOMException) || error.name !== 'QuotaExceededError') throw error;
           // The entire first transaction aborted. Revalidate everything, keep the formal
           // save first, and explicitly record that this turn has no undo point. No AI retry.
-          result = await commit(true);
+          try { result = await commit(true); } catch (retryError) {
+            // Keep the task if dropping the undo snapshot was enough. Gameplay still wins if both cannot fit.
+            if (!(retryError instanceof DOMException) || retryError.name !== 'QuotaExceededError' ||
+                !parsed.draft.world?.result.diaryRequest) throw retryError;
+            result = await commit(true, true);
+          }
         }
         if (!result.replayed) await this.retireWorldviews(parsed.draft.saveId);
         return result;

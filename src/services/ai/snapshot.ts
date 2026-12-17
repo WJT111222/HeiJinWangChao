@@ -10,7 +10,7 @@ const secrets = new WeakMap<object, string>();
 export interface RequestSnapshot {
   readonly channel: Readonly<Channel>;
   readonly model: string;
-  readonly stage: ModelUse | 'theater' | 'imagePrompt';
+  readonly stage: ModelUse;
   readonly useCot: boolean;
   readonly thinkingCapability: ThinkingCapability;
   readonly diagnostics: readonly string[];
@@ -45,7 +45,7 @@ export function channelSnapshot(
   if (stage === 'story' && compatibility.cotMode === 'prefix') diagnostics.push('COT_PREFIX_FALLBACK_COMPLETE_HISTORY');
   if (compatibility.cotMode !== 'off' && !useCot) diagnostics.push('COT_SKIPPED_PROTOCOL_OR_MODEL');
   const snapshot = freeze({ channel: parsed.data, model, stage, useCot, diagnostics,
-    thinkingCapability: stage === 'imagePrompt' ? 'none' as const : thinkingCapability(parsed.data, model) });
+    thinkingCapability: stage === 'imagePrompt' || stage === 'diary' ? 'none' as const : thinkingCapability(parsed.data, model) });
   secrets.set(snapshot, secret);
   return snapshot;
 }

@@ -41,9 +41,10 @@ const stages: [ModelRoute, string, string, string][] = [
   ['memory', '记忆总结', '短期、中期和人物记忆的定期整理', '达到阈值时每批 1 次'],
   ['theater', '小剧场', '新建小剧场时带入，每篇仍可另选', '每次生成 1 次'],
   ['imagePrompt', '生图提示词', '把剧情写成画面描述，再交给图片接口', '开启转化器时每张图 1 次'],
+  ['diary', '伴侣日记', '纯爱模式下由伴侣记录自己的生活', '每篇 1 次'],
 ];
 const routingGroups = [['主线回合', stages.slice(0, 4)], ['手机', stages.slice(4, 7)], ['记忆', stages.slice(7, 8)], ['扩展功能', stages.slice(8)]] as const;
-const short: Record<ModelRoute, string> = { story: '正文', entities: '人物与实体', variables: '主角与现场', world: '场外与网络', memory: '记忆总结', phone:'私聊', phoneGroup: '群聊', blackbook:'小黑书', theater:'小剧场', imagePrompt:'生图提示词' };
+const short: Record<ModelRoute, string> = { story: '正文', entities: '人物与实体', variables: '主角与现场', world: '场外与网络', memory: '记忆总结', phone:'私聊', phoneGroup: '群聊', blackbook:'小黑书', theater:'小剧场', imagePrompt:'生图提示词', diary:'伴侣日记' };
 type Optional = Exclude<ModelRoute, 'story'>;
 type TestState = { model: string; status: 'loading' | 'ok' | 'err'; text: string };
 

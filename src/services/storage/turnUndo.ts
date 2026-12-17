@@ -11,6 +11,7 @@ import type { GameState } from '../../domain/state';
 import type { TurnDraft } from '../../domain/drafts';
 import { legacyBirthdayAnchor, migrateSave } from './migrations';
 import { request } from './idb';
+import { DiaryTaskSchema, mergeRetainedDiaries, retainedDiarySource } from '../../domain/pureLove/diaryTask';
 
 /** Storage policy, independent of V6 GameState and the snapshot encoding. UTF-8 bytes,
  * not a claim about the browser's physical IndexedDB allocation. */
@@ -28,6 +29,7 @@ const ControlSchema = z.strictObject({
   lastUndo: z.strictObject({ operationId: IdSchema, revision: CountSchema, draftTurnId: IdSchema }).optional(),
   /** 存档实例身份：导入备份或确认历史回溯替换整条时间线时生成；缺省表示原存档。其他写入一律原样保留。 */
   instanceId: IdSchema.optional(),
+  diaryJobs: z.array(DiaryTaskSchema).optional(),
   // Local to this live timeline. Backups and history nodes carry neither this witness nor its snapshot.
   storyOrigin: z.strictObject({
     owner: IdSchema, generation: z.uuid(), instance: IdSchema.nullable(), sourceHash: z.string().regex(/^[0-9a-f]{64}$/),
@@ -99,8 +101,7 @@ export async function inspectUndo(tx: IDBTransaction, state: GameState): Promise
 
 /** Runs inside the formal commit transaction, reading the latest (including summaries)
  * pre-turn state. Metadata lists only a contiguous suffix of the active timeline. */
-export async function recordUndo(tx: IDBTransaction, state: GameState, draft: TurnDraft, quotaFallback: boolean) {
-  const control = await readControl(tx, state.saveId) ?? newSaveControl(state.saveId);
+export async function recordUndo(tx: IDBTransaction, state: GameState, draft: TurnDraft, quotaFallback: boolean, control: SaveControl) {
   const previousTurn = state.journal.at(-1)?.turnId;
   if (control.records.length && (await inspectUndo(tx, state)).unavailable === 'chain') {
     await clearUndoRecords(tx, state.saveId); control.records = [];
@@ -139,6 +140,12 @@ export async function restoreSnapshot(tx: IDBTransaction, state: GameState, cont
     && before.journal.at(-1)?.turnId === record.beforeTurnId
     && before.journal.every((entry, index) => entry.turnId === state.journal[index]?.turnId && entry.revision === state.journal[index]?.revision),
   'UNDO_CORRUPT', '恢复点与当前时间线不一致，未修改存档');
+  // A previous turn's diary can finish after this snapshot was taken. Preserve only surviving sources.
+  if (before.pureLove && state.pureLove) {
+    mergeRetainedDiaries(before, state);
+    if (state.pureLove.autoDiary !== undefined) before.pureLove.autoDiary = state.pureLove.autoDiary;
+    if (control.diaryJobs) control.diaryJobs = control.diaryJobs.filter(job => retainedDiarySource(before, job));
+  }
   // Business time can go back; concurrency revision must never do so (ABA protection).
   const restored = GameStateSchema.parse({ ...retainNpcChoices(before,state), openingCityId: state.openingCityId,
     ...(state.openingCityProfile ? { openingCityProfile: state.openingCityProfile } : {}),
