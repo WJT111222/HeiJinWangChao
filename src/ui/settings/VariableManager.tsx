@@ -142,18 +142,18 @@ export function VariableManager({
     );
   }
   function navigate(nextSection: string, nextMode: Mode, path?: string) {
-    if (!working || !canNavigate()) return;
+    if (!working || !base || !canNavigate()) return;
     setSection(nextSection);
     setMode(nextMode);
     setOperation('set');
     setMessage('');
-    const roots = rootsFor(working, nextSection);
+    const roots = rootsFor(working, nextSection, base.state);
     if (nextMode === '分区 JSON') {
       const sectionValue = Object.fromEntries(roots.map((key) => [key, read([key])]));
       startEditor('', json(sectionValue));
     } else if (nextMode === '路径修订') {
-      const target = path ?? pointer([roots[0]]);
-      startEditor(target, json(read(parsePointer(target))));
+      const target = path ?? pointer(roots.slice(0, 1));
+      startEditor(target, target ? json(read(parsePointer(target))) : '');
     } else setEditor(undefined);
   }
   function recordAction(path: string[], action: 'append' | 'delete') {
@@ -185,7 +185,7 @@ export function VariableManager({
       }
       let next = working;
       if (mode === '分区 JSON') {
-        const roots = rootsFor(working, section);
+        const roots = rootsFor(working, section, base.state);
         if (!value || typeof value !== 'object' || Array.isArray(value)
           || Object.keys(value).some(key => !roots.includes(key)))
           throw new Error('只能修改当前分区的字段。');
@@ -262,7 +262,7 @@ export function VariableManager({
         {readAgain}
       </div>
     );
-  const roots = rootsFor(working, section);
+  const roots = rootsFor(working, section, base.state);
   const choices = editor && mode === '结构树' ? partnerChoices(parsePointer(editor.path), base.state) : undefined;
   const readOnlySection = mode === '分区 JSON' && section !== '伴侣' && !roots.some((key) => editableVariablePath([key], base.state));
   const changeText = (value: string) => {
@@ -462,7 +462,7 @@ export function VariableManager({
                           onClick={() =>
                             navigate(
                               sections.find((name) =>
-                                rootsFor(working, name).includes(row.path[0]),
+                                rootsFor(working, name, base.state).includes(row.path[0]),
                               )!,
                               '路径修订',
                               path,

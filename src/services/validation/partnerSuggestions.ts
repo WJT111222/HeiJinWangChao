@@ -36,7 +36,7 @@ export function partnerSuggestions(state: GameState, projected: GameState, turnI
   ordinary: DomainCommand[], { index, changes: input, ...source }: PartnerBatch) {
   const rejectedSuggestions: { reason: string }[] = [];
   const blocked = new Map<string, string>();
-  let changes: PureLoveChange[] = [];
+  let changes: PureLoveChange[];
   const reject = (i: number, why: string) => {
     rejectedSuggestions.push({ reason: `伴侣变更第${i + 1}项未采用，${why}` });
     const edit = input[i];
@@ -48,28 +48,32 @@ export function partnerSuggestions(state: GameState, projected: GameState, turnI
       blocked.set(edit.relationshipCommandId, edit.npcId);
   };
   const parsed = input.map(raw => PureLoveChangesSchema.element.safeParse(raw));
-  for (const [i, item] of parsed.entries()) if (!item.success) reject(i, '字段或关系引用不完整');
+  const conflicts = new Map<number, string>();
+  for (const [i, item] of parsed.entries()) if (!item.success) conflicts.set(i, '字段或关系引用不完整');
 
   // A shared final description and the transitions it describes are one unit.
   // Replay from the unchanged NPC projection if a later transition invalidates it.
-  const failed = new Set<number>();
   const love = projected.pureLove!;
   let restart: boolean;
   do {
     restart = false;
+    // A temporarily closed segment may reopen on replay. Recheck independent
+    // records and discard diagnostics from that provisional history.
+    rejectedSuggestions.length = 0;
+    blocked.clear();
+    for (const [i, reason] of conflicts) reject(i, reason);
     const last = new Map<string, string>();
     const segments = { ...love.segments };
     if (love.activeSegmentId) segments[love.activeSegmentId] = structuredClone(segments[love.activeSegmentId]);
     let archive = { ...love, segments };
     changes = [];
     for (const [i, item] of parsed.entries()) {
-      if (!item.success || failed.has(i)) continue;
+      if (!item.success) continue;
       const change = item.data;
       if ('relationshipCommandId' in change && blocked.get(change.relationshipCommandId) === change.npcId) continue;
       const key = recordKey(change), value = fingerprint(change);
       if (last.get(key) === value) {
         rejectedSuggestions.push({ reason: `伴侣变更第${i + 1}项重复，仅采用一次` });
-        failed.add(i);
         continue;
       }
       try {
@@ -80,13 +84,13 @@ export function partnerSuggestions(state: GameState, projected: GameState, turnI
         last.set(key, value);
       } catch (error) {
         if (!(error instanceof DataError) || error.code === 'REVISION_CONFLICT') throw error;
-        reject(i, error.message);
-        failed.add(i);
         if ('relationshipCommandId' in change && changes.some(row => 'relationshipCommandId' in row &&
           row.relationshipCommandId === change.relationshipCommandId && row.npcId === change.npcId)) {
+          conflicts.set(i, error.message);
           restart = true;
           break;
         }
+        reject(i, error.message);
       }
     }
   } while (restart);

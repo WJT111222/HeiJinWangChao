@@ -11,6 +11,7 @@ import { projectTurn } from '../domain/turnProjection';
 import { inspectSettlement } from '../domain/updateInspection';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { parseEntities } from '../services/validation/aiOutputs';
+import { parsePartialEntities } from '../services/validation/partialOutputs';
 import { game, npc } from './fixtures/game';
 import { completeDraft, elapsedVariables, submission } from './fixtures/turn';
 import { variableTextEnvelope } from './fixtures/variableReply';
@@ -152,6 +153,29 @@ it('文本协议同批记录原对象的经历并新建另一人，建档时间�
   });
 });
 
+it('文本协议中间人物建档被隔离，旧人的现役段落仍在，后续新段的描述不单独生效', async () => {
+  const { repo, state, target } = await seed(true);
+  const story = rerollStory(createTurnDraft(state.saveId, state.revision, 'opening', 'opening', '', true, true, true),
+    { turnKind: 'opening', narrative: evidence, summary: evidence, variableGuide: [] });
+  const { id, ...profile } = { ...npc(other.npcId), age: 26, gender: 'female', ...late };
+  const edits = [{ ...target, op: 'timeline', id: 'bridge', occurredAt: null, text: evidence },
+    together, { ...other, op: 'end', reason: 'breakup' },
+    { ...person, segmentId: 'reunion', op: 'establish', mutual: true, status: 'married' }];
+  const text = '<接触者>["xu","lin"]</接触者>' + variableTextEnvelope([
+    '<命令>', 'set pureLove.changes = ' + JSON.stringify(edits), 'set npc[' + id + '] = ' + JSON.stringify(profile),
+    'set npc[lin].relationshipText = "已婚"', 'set npc[lin].healthText = "已休息"', '</命令>',
+  ].join('\n'));
+  const { commands } = await parsePartialEntities(text, state, story);
+  expect(commands).toMatchObject([{ type: 'ApplyPureLoveChanges', changes: edits }, { type: 'CreateNpc' },
+    { type: 'UpdateNpc', changes: { relationshipText: '已婚' } }, { type: 'UpdateNpc', changes: { healthText: '已休息' } }]);
+  const draft = await ready(repo, commands);
+  const { state: next } = await repo.commitTurn(submission(draft));
+  expect(next.npc.xu).toBeUndefined();
+  expect(next.npc.lin).toEqual({ ...state.npc.lin, healthText: '已休息' });
+  expect(Object.keys(next.pureLove!.segments)).toEqual([target.segmentId]);
+  expect(next.pureLove!.segments[target.segmentId]).toMatchObject({ status: 'unconfirmed', timeline: [{ id: 'bridge' }] });
+});
+
 it('正式结束的关联命令被隔离后不能建立下一段关系，保留现役对象的经历与普通人物更新', async () => {
   const { repo, draft: opening, target } = await candidate({});
   const { state } = await repo.commitTurn(submission(opening));
@@ -181,6 +205,39 @@ it('正式结束的关联命令被隔离后不能建立下一段关系，保留�
     accepted: 3, skipped: [{ commandIndex: 0, reason: 'constraint' }, { commandIndex: 3, ...partial }],
   });
   expect(await repo.load(state.saveId)).toEqual(next);
+});
+
+it.each([false, true])('时钟复核撤销结婚后，同步撤销依赖的离婚描述和共用它的变更（共用 %s）', async shared => {
+  const { repo, draft: opening, target } = await candidate({});
+  const { state } = await repo.commitTurn(submission(opening));
+  const base = { evidence, expectedRevision: state.revision };
+  const update = { ...base, type: 'UpdateNpc', npcId: person.npcId } as const;
+  const establish = { ...target, op: 'establish', mutual: true } as const;
+  const health = shared ? {} : { healthText: '已休息' };
+  const draft = await ready(repo, [
+    { ...update, commandId: 'marriage', changes: { relationshipText: '已婚', lastInteractionAt: '2027-01-01T08:00:00+08:00' } },
+    { ...update, commandId: 'farewell', changes: { relationshipText: '已离婚', ...health } },
+    { ...base, type: 'ApplyPureLoveChanges', commandId: 'switch', changes: [
+      ...(shared ? [{ ...establish, status: 'engaged' as const, relationshipCommandId: 'farewell' }] : []),
+      { ...establish, status: 'married', relationshipCommandId: 'marriage' },
+      { ...target, op: 'timeline', id: 'walk', occurredAt: null, text: '一起散步' },
+      { ...target, op: 'end', reason: 'divorce', relationshipCommandId: 'farewell' },
+    ] },
+  ]);
+  const preview = projectTurn(state, draft);
+  const { state: next } = await repo.commitTurn(submission(draft));
+  expect(next.npc.lin).toEqual({ ...state.npc.lin, ...health });
+  expect(next.pureLove!.segments[target.segmentId]).toMatchObject({
+    status: 'dating', history: state.pureLove!.segments[target.segmentId].history, timeline: [{ id: 'bridge' }, { id: 'walk' }],
+  });
+  expect(preview.npc.lin).toEqual(next.npc.lin);
+  expect(preview.pureLove).toEqual(next.pureLove);
+  expect(await inspectedEntities(repo, next)).toMatchObject({
+    accepted: shared ? 1 : 2, skipped: [{ commandIndex: 0, reason: 'time' },
+      { commandIndex: 1, reason: 'dependency', detail: { partial: !shared, fields: ['relationshipText'] } }, { commandIndex: 2, ...partial }],
+  });
+  expect(await repo.load(state.saveId)).toEqual(next);
+  expect((await repo.commitTurn(submission(draft))).replayed).toBe(true);
 });
 
 it('时空复核通过时保留合法关系，并继续拒绝候选原本就伪造的关系引用', async () => {

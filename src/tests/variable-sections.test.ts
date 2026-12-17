@@ -183,6 +183,8 @@ it('清除已有空目标列表和单独清空开始时间均能进入修改差�
 it('未通过权限检查的模式变更不能令修改差异回退到原始伴侣档案', () => {
   const state = partnerAlbum();
   const pending = { ...state, relationshipMode: 'harem' as const };
+  expect(rootsFor(pending, '伴侣', state)).toEqual(['pureLove']);
+  expect(rootsFor(pending, '后宫', state)).toEqual([]);
   const preview = variableDiffView(pending, partnerVariables(pending, state));
   const visible = JSON.stringify(preview.pureLove ?? {});
   expect(visible).not.toContain(state.pureLove!.diaries[0].body);

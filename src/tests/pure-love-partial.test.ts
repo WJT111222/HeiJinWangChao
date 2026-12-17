@@ -38,7 +38,7 @@ function setup() {
     const next = settleTurn(state, ready, state.updatedAt);
     expect(next.npc['npc-a'].healthText).toBe('精神很好');
     expect(next.worldClock).toBe(projectedTime);
-    return { next, segment: next.pureLove!.segments[target.segmentId] };
+    return { next, segment: next.pureLove!.segments[target.segmentId], rejected: result.rejectedSuggestions };
   };
   return { state, run, target, living, event, marriage };
 }
@@ -98,6 +98,18 @@ it('共享最终描述的末次身份变更失败时整体撤销该组变更，�
   expect(segment.history.map(row => row.status)).toEqual(['unconfirmed']);
   expect(segment.timeline.map(row => row.id)).toEqual(['rail']);
   expect(next.npc['npc-a'].relationshipText).toEqual(state.npc['npc-a'].relationshipText);
+});
+
+it('临时结束的原段落随共用描述回滚后，重新受理中间的独立经历且不留下过期拒绝提示', async () => {
+  const { state, run, event, marriage, target } = setup();
+  const current = state.pureLove!.segments[target.segmentId];
+  current.status = 'dating';
+  current.history.push({ ...current.history[0], status: 'dating' });
+  const { next, segment, rejected } = await run(link, changes({ ...target, op: 'end', reason: 'breakup' }, event, marriage));
+  expect(segment.status).toBe('dating');
+  expect(segment.timeline.map(row => row.id)).toEqual(['rail']);
+  expect(rejected.some(row => row.reason.includes('第2项'))).toBe(false);
+  expect(next.npc['npc-a'].relationshipText).toBe(state.npc['npc-a'].relationshipText);
 });
 
 it('子女自引失败不污染随后独立建议，亲属图不留残项', async () => {

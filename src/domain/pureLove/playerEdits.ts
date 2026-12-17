@@ -91,6 +91,12 @@ export function settlePartnerEdits(before: GameState, state: GameState, changed:
       const record = segment[field];
       if (record && !prior[field]) Object.assign(record, source(state, segment));
     }
+    if (segment.status === 'ended' && segment.activity?.startedAt && segment.activity.startedAt !== prior.activity?.startedAt) {
+      // A corrected start may be later than the original observation. Keep its historical location.
+      const start = Date.parse(segment.activity.startedAt);
+      if (start > Date.parse(segment.activity.at) && start <= Date.parse(segment.history.at(-1)!.at))
+        Object.assign(segment.activity, source(state, segment));
+    }
     if (segment.activity && segment.status !== 'ended' &&
       observationFields.activity.some(key => prior.activity?.[key] !== segment.activity?.[key])) {
       const location = state.npc[segment.npcId]?.locationId;

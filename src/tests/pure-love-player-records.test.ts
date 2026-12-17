@@ -182,6 +182,33 @@ it('同批增删改按原 ID 对齐，新旧段落独立，补录历史使用段
   expect(previous.at).toBe(prior.history.at(-1)!.at);
 });
 
+it('历史活动开始时间可晚于原记录，按需刷新段内来源且不使用人物现在的位置', async () => {
+  const repo = await open();
+  const state = partnerAlbum();
+  const first = state.pureLove!.segments.first;
+  first.activity = { ...first.innerThought!, text: '整理旧照片', startedAt: '2018-09-30T14:30:00+08:00',
+    expectedEndAt: null, observedLocationId: 'school' };
+  expect(state.npc[first.npcId].locationId).toBe('archive');
+  const entry = { state };
+  await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation);
+  const base = await repo.loadVariableSnapshot(state.saveId);
+  const path = '/pureLove/segments/first/activity/startedAt';
+  const earlier = '2018-09-30T15:00:00+08:00';
+  const updated = await repo.savePlayerVariables(base, editAtPath(state, path, earlier));
+  expect(updated.state.pureLove!.segments.first.activity).toEqual({ ...first.activity, startedAt: earlier });
+  const later = '2018-10-01T14:30:00+08:00';
+  const saved = await repo.savePlayerVariables(updated, editAtPath(updated.state, path, later));
+  const loaded = await repo.load(state.saveId);
+  expect(loaded.pureLove!.segments.first.activity).toEqual({ ...first.activity, startedAt: later,
+    at: first.history.at(-1)!.at, turnId: state.journal.at(-1)!.turnId, reason: '玩家修正档案' });
+  expect(loaded.pureLove!.segments.reunion).toEqual(state.pureLove!.segments.reunion);
+  await expect(repo.savePlayerVariables(saved, editAtPath(loaded, path, '2019-06-19T08:00:00+08:00')))
+    .rejects.toThrow(/伴侣活动时间顺序无效/);
+  await expect(repo.savePlayerVariables(saved, editAtPath(loaded, '/pureLove/segments/first/activity/expectedEndAt', earlier)))
+    .rejects.toThrow(/伴侣活动时间顺序无效/);
+  expect(await repo.load(state.saveId)).toEqual(loaded);
+});
+
 it('增删时不允许伪造来源、覆盖隐藏子女、篡改同组保留项，失败不落库', async () => {
   const { repo, base, input, segment, id } = await editor();
   const path = '/pureLove/segments/reunion/';
