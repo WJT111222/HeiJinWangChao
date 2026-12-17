@@ -6,7 +6,7 @@ import { inspectedContext, payloadMessages } from '../src/services/ai/inspection
 import { game, npc } from '../src/tests/fixtures/game';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 import { button, send, stopped } from './helpers/actionRecovery';
-import { waitForCommittedTurn } from './helpers/gameLayout';
+import { openWorldArchive, waitForCommittedTurn } from './helpers/gameLayout';
 import { replyToModelProbe } from './helpers/modelProbe';
 import { cmd, configure, stages, state } from './helpers/systemFlow';
 import { expect, test } from './helpers/test';
@@ -20,7 +20,7 @@ const changes = {
   longTermGoals: ['系统学习古籍修复'],
 };
 
-async function seed(page: Page) {
+async function seed(page: Page, automatic: boolean) {
   await configure(page, 'day');
   const save = game();
   save.relationshipMode = 'pureLove';
@@ -33,9 +33,9 @@ async function seed(page: Page) {
     appearedInStory: true, onScene: false, locationId: 'branch', phoneContact: { status: 'known' } };
   save.contactNpcIds = ['partner'];
   const ref = { npcId: 'partner', identityKey: save.npc.partner.identityKey };
-  changeManualPartner(save, ref);
-  const target = { ...ref, segmentId: save.pureLove.activeSegmentId! };
-  save.pureLove.diaries.push({ ...target, id: 'entry', turnId: 'meeting', at: save.worldClock, body: diary });
+  if (!automatic) changeManualPartner(save, ref);
+  const target = { ...ref, segmentId: automatic ? 'confirmed' : save.pureLove.activeSegmentId! };
+  if (!automatic) save.pureLove.diaries.push({ ...target, id: 'entry', turnId: 'meeting', at: save.worldClock, body: diary });
   const draft = createTurnDraft(save.saveId, save.revision, 'visit', 'regular', '');
   await page.evaluate(async entry => {
     const path = '/src/services/storage/saveRepository.ts';
@@ -48,17 +48,18 @@ async function seed(page: Page) {
   return { save, target };
 }
 
-for (const retry of [false, true]) {
-  test(retry ? '场外失败后刷新，仅重试场外并连同确立关系的候选一次结算' : '未相恋的异地联系人可以同回合记录相处安排与独立生活',
+for (const scenario of ['ordinary', 'retry', 'automatic']) {
+  const retry = scenario === 'retry', automatic = scenario === 'automatic', establish = retry || automatic;
+  test(automatic ? '无伴侣时人物阶段自动确立，结算即显示档案且不新增请求' : retry ? '场外失败后刷新，仅重试场外并连同确立关系的候选一次结算' : '未相恋的异地联系人可以同回合记录相处安排与独立生活',
     async ({ page }) => {
-      const { save, target } = await seed(page);
+      const { save, target } = await seed(page, automatic);
       const calls: { model: string; content: string; context: ReturnType<typeof inspectedContext> }[] = [];
       const relationship = '彼此选择的同行者';
-      const story = retry ? '电话里两人互相确认了心意。' : '方宁在电话里说起了周末的安排。';
+      const story = establish ? '电话里两人互相确认了心意。' : '方宁在电话里说起了周末的安排。';
       const entities = [
-        ...(retry ? [cmd('npc[partner].relationshipText', relationship)] : []),
+        ...(establish ? [cmd('npc[partner].relationshipText', relationship)] : []),
         cmd('pureLove.changes', [
-          ...(retry ? [{ ...target, op: 'establish', status: 'dating', mutual: true }] : []),
+          ...(establish ? [{ ...target, op: 'establish', status: 'dating', mutual: true }] : []),
           { ...target, op: 'livingSituation', text: arrangement },
         ]),
       ];
@@ -94,6 +95,13 @@ for (const retry of [false, true]) {
         await button(page).click();
       }
       await waitForCommittedTurn(page, 2);
+      await openWorldArchive(page);
+      await page.locator('[data-archive-panel="伴侣"]').click();
+      const album = page.getByRole('dialog', { name: '伴侣档案' });
+      await expect(album).toContainText(establish ? '恋爱关系' : '尚未确立');
+      await expect(album).toContainText(changes.activity.text);
+      await expect(album).toContainText(arrangement);
+      await expect(album).toContainText('图书馆分馆');
       await page.reload();
       await waitForCommittedTurn(page, 2);
       const saved = await state(page);
@@ -101,14 +109,15 @@ for (const retry of [false, true]) {
       for (const { model, content, context } of calls) {
         expect(content).not.toContain(diary);
         expect(content).not.toMatch(/ApplyHarem|harem\.changes/);
-        if (model === 'story' || model === 'entities')
-          expect(context?.PURE_LOVE_CONTEXT).toMatchObject({ active: { ...target, status: 'unconfirmed' } });
+        if (model === 'story' || model === 'entities') {
+          expect(context?.PURE_LOVE_CONTEXT).toMatchObject({ active: automatic ? null : { ...target, status: 'unconfirmed' } });
+        }
         if (model === 'entities') expect(content).toContain('pureLove.changes');
         if (model === 'world') {
           expect(content).toContain('ApplyPureLoveBackground');
           expect(context?.worldClock).toBe(end);
           expect(context?.PURE_LOVE_CONTEXT).toMatchObject({ active: {
-            ...target, status: retry ? 'dating' : 'unconfirmed', livingSituation: { text: arrangement, at: end },
+            ...target, status: establish ? 'dating' : 'unconfirmed', livingSituation: { text: arrangement, at: end },
           } });
         }
       }
@@ -116,13 +125,17 @@ for (const retry of [false, true]) {
       expect(saved.pureLove!.diaries).toEqual(save.pureLove!.diaries);
       expect(saved.pureLove!.activeSegmentId).toBe(target.segmentId);
       const segment = saved.pureLove!.segments[target.segmentId];
-      expect(segment.history.map(h => h.status)).toEqual(retry ? ['unconfirmed', 'dating'] : ['unconfirmed']);
+      expect(segment.history.map(h => h.status)).toEqual(automatic ? ['dating'] : retry ? ['unconfirmed', 'dating'] : ['unconfirmed']);
+      if (automatic) {
+        expect(segment.origin).toBe('story');
+        expect(Object.keys(saved.pureLove!.segments)).toEqual([target.segmentId]);
+      }
       const source = { at: end, turnId: saved.journal.at(-1)!.turnId };
       expect(segment.livingSituation).toMatchObject({ ...source, text: arrangement });
       expect(segment.activity).toMatchObject({ ...source, ...changes.activity, observedLocationId: 'branch' });
       expect(segment.innerThought).toMatchObject({ ...source, text: changes.innerThought });
       expect(segment.longTermGoals).toMatchObject({ ...source, goals: changes.longTermGoals });
-      expect(saved.npc.partner).toEqual({ ...save.npc.partner, ...(retry ? { relationshipText: relationship } : {}) });
+      expect(saved.npc.partner).toEqual({ ...save.npc.partner, ...(establish ? { relationshipText: relationship } : {}) });
       expect(saved.protagonist.locationId).toBe('chongqing');
     });
 }

@@ -22,16 +22,26 @@ export const sectionRoots = {
   记忆: ['memories'],
   历史: ['timeline', 'journal', 'appliedCommands'],
   后宫: ['harem'],
+  伴侣: ['pureLove'],
   手机: ['phone'],
   系统与冒险: ['system', 'playMode'],
 } satisfies Record<string, (keyof GameState)[]>;
 export const sections = [...Object.keys(sectionRoots), '存档'] as const;
 const classified = new Set<string>(Object.values(sectionRoots).flat());
+// 幂等指纹含完整命令（包括未公开的亲子事实），与伴侣原档一起隔离，避免逐条解析或改写存档。
+export function privatePartnerRecord(state: GameState, root: string) {
+  return root === 'pureLove' || (root === 'appliedCommands' && !!state.pureLove);
+}
+function separateRecord(state: GameState, root: string) {
+  return root === 'legacyBirthdayBaseline' || privatePartnerRecord(state, root);
+}
 export function rootsFor(state: GameState, section: string) {
+  if (section === '伴侣') return state.relationshipMode === 'pureLove' && state.pureLove ? ['pureLove'] : [];
+  if (section === '后宫' && state.pureLove) return [];
   const roots: string[] = sectionRoots[section as keyof typeof sectionRoots] ?? [];
   return section === '存档'
-    ? Object.keys(state).filter((k) => !classified.has(k) && k !== 'legacyBirthdayBaseline')
-    : roots;
+    ? Object.keys(state).filter((k) => !classified.has(k) && !separateRecord(state, k))
+    : roots.filter((k) => !separateRecord(state, k));
 }
 
 export const labels: Record<string, string> = {
@@ -82,7 +92,7 @@ export const typeName = (v: unknown) =>
   v === undefined ? '未设置' : v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
 
 export type Operation = 'set' | 'add' | 'push' | 'delete';
-export function revisePath(state: GameState, path: string, operation: Operation, value: unknown) {
+export function revisePath<T extends object>(state: T, path: string, operation: Operation, value: unknown) {
   const parts = parsePointer(path);
   const current = atPath(state, parts);
   if (operation === 'add') {
@@ -121,7 +131,7 @@ export function revisePath(state: GameState, path: string, operation: Operation,
 }
 
 // Only retain one page of matches, even for a long journal.
-export function registeredPaths(state: GameState, search: string, limit: number) {
+export function registeredPaths(state: GameState, search: string, limit: number, partner?: object) {
   const rows: { path: string[]; type: string }[] = [];
   const needle = search.trim().toLowerCase();
   function visit(path: string[], value: unknown) {
@@ -132,9 +142,10 @@ export function registeredPaths(state: GameState, search: string, limit: number)
       visit([...path, key], (value as Record<string, unknown>)[key]);
     }
   }
+  if (partner && state.pureLove) visit(['pureLove'], partner);
   for (const key of Object.keys(state)) {
     if (rows.length > limit) break;
-    if (key === 'legacyBirthdayBaseline') continue;
+    if (separateRecord(state, key)) continue;
     visit([key], atPath(state, [key]));
   }
   return rows;

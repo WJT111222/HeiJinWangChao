@@ -14,8 +14,8 @@ import { useCreationCompletion, type CompletionField } from './useCreationComple
 import './creation-completion.css';
 import './mobile-creation.css';
 import { creationCityName, creationStep, editCreationAge, editCreationBirthday, professions, professionCategories, professionProfile, validateStep, selectProfession } from './model';
-import { CompanionEditor } from './CompanionEditor';
-import { blankCompanion, creationCompanions, maxInitialCompanions, newCompanionDraft, type CompanionDraft } from './model';
+import { CompanionEditor, CompanionPreference } from './CompanionEditor';
+import { blankCompanion, creationCompanions, maxInitialCompanions, newCompanionDraft, selectOpeningPartner, type CompanionDraft } from './model';
 import type { Creation } from './model';
 import { dateTime } from '../panels/playerView';
 import { TalentPicker } from './TalentPicker';
@@ -82,8 +82,10 @@ export function CreationWizard({
   const { changeForm: onChange, statuses, generate, cancelPending } = useCreationCompletion(form, saveForm, busy, timeoutSeconds);
   const change = (patch: Partial<Creation>) => onChange({ ...form, ...patch });
   const companions = creationCompanions(form);
-  const changeCompanion = (id: string, patch: Partial<CompanionDraft>) =>
+  const changeCompanion = (id: string, patch: Partial<CompanionDraft>) => {
+    setError('');
     change({ companions: companions.map(row => row.id === id ? { ...row, ...patch } : row) });
+  };
   // 另一标签页或设置面板后来选定的难度优先；确认创建前只编辑本地草稿。
   useEffect(() => {
     if (!pendingDifficulty || pendingDifficulty.basedOn === savedDifficulty) return;
@@ -273,6 +275,16 @@ export function CreationWizard({
                     onChange={() => change({ playMode: id })}/> {name}</span><small>{intro}</small></label>)}
                 {form.playMode === 'adventure' && <small>正式开局后可分别开关三个阶段。关闭「场外与网络」会暂停后台组织、任务和事件的自主更新。</small>}
               </fieldset>
+              <fieldset className="creation-mode"><legend>情感模式</legend>
+                {([['harem', '后宫模式', '可以发展多段伴侣关系，体验不同人物之间的情感互动与家庭发展。'],
+                  ['pureLove', '纯爱模式', '同一时期只保留一位正式伴侣档案，记录彼此的人生、共同经历与独立生活。']] as const).map(([id, name, intro]) =>
+                  <label key={id} className="creation-mode-choice"><span><input type="radio" name="relationship-mode"
+                    checked={(form.relationshipMode ?? 'harem') === id}
+                    onChange={() => change({ relationshipMode: id,
+                      ...(id === 'harem' && form.companions && { companions: selectOpeningPartner(companions) }) })} /> {name}</span>
+                    <small>{intro}</small></label>)}
+                <small className="muted">建档后不能切换情感模式。</small>
+              </fieldset>
               <fieldset className="creation-gender creation-difficulty">
                 <legend>剧情难度</legend>
                 <div className="creation-options" role="radiogroup" aria-label="剧情难度">
@@ -459,11 +471,17 @@ export function CreationWizard({
           {form.step === creationStep.companion && (
             <div className="creation-companions">
               <p className="muted">可跳过，也可创建最多三名同伴。同伴会以特殊 NPC 身份保存。</p>
-              {companions.map((row, index) => <CompanionEditor key={row.id} row={row} index={index} mobile={mobile}
+              {(form.relationshipMode === 'pureLove' || form.haremGenderPreference) && <CompanionPreference form={form}
+                onChange={haremGenderPreference => { setError(''); change({ haremGenderPreference }); }} />}
+              {companions.map((row, index) => <CompanionEditor key={row.id} row={row} index={index} mobile={mobile} form={form}
                 briefField={completionField('companion', '同伴梗概', row.brief ?? '', brief => changeCompanion(row.id, { brief }), 3,
                   { showLabel: true, placeholder: '例如：青梅竹马，开修车铺的，嘴硬心软', companionId: row.id })}
-                onChange={fields => changeCompanion(row.id, { fields: { ...row.fields, ...fields } })}
-                onRemove={() => change({ companions: companions.filter(other => other.id !== row.id) })} />)}
+                onChange={patch => changeCompanion(row.id, patch)}
+                onSelect={enabled => {
+                  setError('');
+                  change({ companions: selectOpeningPartner(companions, enabled ? row.id : undefined) });
+                }}
+                onRemove={() => { setError(''); change({ companions: companions.filter(other => other.id !== row.id) }); }} />)}
               <div className="creation-companion-actions">
                 <button type="button" disabled={companions.length >= maxInitialCompanions} onClick={() => {
                   const oldDraft = !form.companions && !form.hasCompanion;

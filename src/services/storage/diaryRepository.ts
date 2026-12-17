@@ -1,26 +1,35 @@
 import { requireData } from '../../domain/common';
+import { diaryPage, type DiaryQuery } from '../../domain/pureLove/diaryPage';
 import { makeDiaryTask, retainedDiarySource, type DiaryTask } from '../../domain/pureLove/diaryTask';
 import { GameStateSchema, type GameState } from '../../domain/state';
 import { request, transaction } from './idb';
 import { controlInstance, newSaveControl, readControl, writeControl, type SaveControl } from './turnUndo';
 
 type ReadState = (raw: unknown, saveId: string) => GameState;
+type TaskRef = Pick<DiaryTask, 'id' | 'attempt' | 'status' | 'npcId' | 'segmentId'>;
 
 export class DiaryRepository {
   constructor(private readonly database: IDBDatabase, private readonly readState: ReadState) {}
 
-  async status(saveId: string, instance: string | null, revision: number) {
+  async status(expected: Pick<GameState, 'saveId' | 'createdAt' | 'revision' | 'npcManagementRevision'>,
+    instance: string | null, query: DiaryQuery) {
+    const { saveId, revision } = expected;
     return transaction(this.database, ['saves', 'saveControls'], 'readonly', async tx => {
       const control = await readControl(tx, saveId);
       const state = this.readState(await request(tx.objectStore('saves').get(saveId)), saveId);
       const love = state.pureLove;
-      requireData(love && controlInstance(control) === instance && state.revision === revision,
+      requireData(love && controlInstance(control) === instance && state.revision === revision &&
+        state.createdAt === expected.createdAt && state.npcManagementRevision === expected.npcManagementRevision,
         'DIARY_CONFLICT', '存档已变化，请重新打开。');
       const turnId = state.journal.at(-1)?.turnId, segmentId = love.activeSegmentId;
       const jobs = control?.diaryJobs ?? [];
       const same = (row: { turnId: string; segmentId: string }) => row.turnId === turnId && row.segmentId === segmentId;
       const archived = love.diaries.some(same);
-      return { jobs, automatic: love.autoDiary !== false, archived,
+      // Never retain the frozen writing context in a view. Retry reopens the original ticket by id.
+      const tasks = jobs.map(({ id, npcId, segmentId, attempt, at, status, error }) =>
+        ({ id, npcId, segmentId, attempt, at, status, error }));
+      return { revision, npcManagementRevision: state.npcManagementRevision,
+        jobs: tasks, book: diaryPage(state, query), automatic: love.autoDiary !== false, archived,
         target: turnId && segmentId && !archived && !jobs.some(same) ? { turnId, segmentId } : undefined };
     });
   }
@@ -74,12 +83,13 @@ export class DiaryRepository {
   }
 
   // Compare the attempt as well as the job. A late response cannot win over a player's explicit retry.
-  private matching<T>(task: DiaryTask,
+  private matching<T>(task: TaskRef & Pick<DiaryTask, 'saveId' | 'instance'>,
     work: (job: DiaryTask, state: GameState, saves: IDBObjectStore) => Promise<T>) {
     return this.update(task.saveId, task.instance, async (control, state, saves) => {
       const jobs = control.diaryJobs;
       const job = jobs?.find(row => row.id === task.id);
       if (!jobs || !job || job.saveId !== state.saveId || job.instance !== task.instance ||
+          job.segmentId !== task.segmentId || job.npcId !== task.npcId ||
           job.status !== task.status || job.attempt !== task.attempt) return;
       if (!retainedDiarySource(state, job) || state.pureLove!.diaries.some(entry => entry.id === job.id ||
         (entry.turnId === job.turnId && entry.segmentId === job.segmentId))) {
@@ -90,6 +100,12 @@ export class DiaryRepository {
       if (result === true) jobs.splice(jobs.indexOf(job), 1);
       return result;
     });
+  }
+
+  // Consume only this failed attempt. No save write, scheduling or replacement request.
+  async discardFailed(saveId: string, instance: string | null, task: TaskRef): Promise<boolean> {
+    if (task.status !== 'failed') return false;
+    return await this.matching({ ...task, saveId, instance }, async () => true) ?? false;
   }
 
   claim(task: DiaryTask) {

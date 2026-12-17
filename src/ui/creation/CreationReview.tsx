@@ -9,6 +9,9 @@ import { cities, creationBirthday, creationCityName, creationCompanions, creatio
 import { BirthDateSchema, personAge } from '../../domain/birthdays';
 import type { BirthDate } from '../../domain/birthdays';
 import { CreationReviewCard } from './MobileCreation';
+import { partnerStatus } from '../panels/partnerLabels';
+import { haremGenderPreference } from '../../domain/harem/schema';
+import { preferenceLabels } from './CompanionEditor';
 
 const months = Array.from({ length: 12 }, (_, index) => index + 1);
 
@@ -55,6 +58,8 @@ export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayCha
   const scale = scaleKeys.filter(key => form.initialScale?.[key] !== undefined)
     .map(key => `${scaleLabels[key]} ${form.initialScale?.[key]}`).join(' · ');
   const companions = creationCompanions(form);
+  const partner = companions.find(row => row.openingPartner);
+  const pureLove = form.relationshipMode === 'pureLove';
   const card = (step: number, title: string, details: ReactNode) => (
     <CreationReviewCard mobile={mobile} title={title} index={step}>
       <div className="section-heading">
@@ -67,6 +72,10 @@ export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayCha
   return <div className="two-grid creation-review" data-custom-talent={form.customTalent ? "" : undefined}>
     {card(creationStep.playMode, '玩法', <dl>
       <Detail label="游玩模式">{form.playMode === 'adventure' ? '冒险模式' : '探索模式'}</Detail>
+      <Detail label="情感模式">{pureLove ? '纯爱模式' : '后宫模式'}</Detail>
+      {(pureLove || form.haremGenderPreference) && <Detail label="性别偏好">{preferenceLabels[haremGenderPreference(form)]}</Detail>}
+      {pureLove && <Detail label="伴侣档案">{partner
+        ? `${partner.fields.name} · ${partnerStatus[partner.openingPartner?.status ?? 'unconfirmed']}` : '未指定'}</Detail>}
       <Detail label="剧情难度">{STORY_DIFFICULTIES.find(item => item.id === difficulty)?.name}</Detail>
       <Detail label="开局系统">{config ? config.name.trim() || createSystemConfig(config.templateId).name : '不绑定系统'}</Detail>
       {config?.personality && <Detail label="系统人格">{config.personality}</Detail>}
@@ -116,10 +125,11 @@ export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayCha
       </details>
     </>)}
     {card(creationStep.companion, '同伴', companions.length
-      ? companions.map(({ id, fields }, index) => <section key={id}>
+      ? companions.map(({ id, fields, gender }, index) => <section key={id}>
         <h4>同伴 {index + 1} · {fields.name}</h4>
         <dl>{Object.entries({
-          姓名: fields.name, 年龄: fields.age, 身份: fields.identity, 外貌: fields.appearance,
+          姓名: fields.name, 年龄: fields.age, ...(gender && { 性别: gender === 'male' ? '男性' : gender === 'female' ? '女性' : '未知' }),
+          身份: fields.identity, 外貌: fields.appearance,
           性格: fields.personality, 能力: fields.skills, 个人经历: fields.background, 与主角的关系: fields.relationship,
         }).map(([label, value]) => <Detail key={label} label={label}>{value}</Detail>)}</dl>
       </section>)

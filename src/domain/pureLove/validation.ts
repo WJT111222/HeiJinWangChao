@@ -8,7 +8,7 @@ import { isInitialCompanion } from '../npc/initialCompanions';
 import type { GameState } from '../state';
 import { relationshipMode, type PartnerSegment, type PartnerTransition, type PureLove, type RelationshipMode } from './schema';
 
-export function eligiblePartner(person: NPC, clock?: string) {
+export function eligiblePartner(person: Pick<NPC, 'gender' | 'age' | 'birthDate'>, clock?: string) {
   return (person.gender === 'female' || person.gender === 'male') && (personAge(person, clock) ?? -1) >= 18;
 }
 

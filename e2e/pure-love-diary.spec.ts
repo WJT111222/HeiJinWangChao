@@ -6,11 +6,12 @@ import { inspectedContext, payloadMessages } from '../src/services/ai/inspection
 import { game, npc } from '../src/tests/fixtures/game';
 import { settingsCategory } from './helpers/aiSettings';
 import { openSettings, openWorldArchive, waitForCommittedTurn } from './helpers/gameLayout';
+import { seedPartnerAlbum } from './helpers/partnerAlbum';
 import { replyToModelProbe } from './helpers/modelProbe';
 import { clock, cmd, configure, mockSystemModel, nextTurn, stages, state } from './helpers/systemFlow';
 import { expect, test } from './helpers/test';
 
-const oldEntry = '私人旧手记_PRIVATE_ARCHIVE_8132';
+const oldEntry = '私人旧手记_PRIVATE_ARCHIVE_8132 <em>保留原文</em> <script>document.title="不应执行"</script>';
 const privateThought = '没有对任何人说起的打算_HERO_ONLY_9235';
 const reason = '第一本自己修复的旧书终于装订好了。';
 const innerThought = '我还想多练练线装书的穿线。';
@@ -106,9 +107,11 @@ async function setup(page: Page, mode: 'delayed' | 'retry' | 'manual' | 'referen
 
 async function diaryDialog(page: Page) {
   await openWorldArchive(page);
-  await page.getByRole('button', { name: '伴侣日记', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '伴侣日记', exact: true });
+  await page.getByRole('button', { name: '伴侣', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '伴侣档案', exact: true });
   await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '伴侣日记', exact: true }).click();
+  await expect(dialog.getByRole('region', { name: '日记目录' })).toBeVisible();
   return dialog;
 }
 
@@ -172,6 +175,14 @@ test('第二个标签页能观察正在生成的原任务及归档结果，不�
     await expect(dialog.getByRole('button', { name: '手动生成日记' })).toBeDisabled();
   } finally { release(); }
   await expect(dialog).toContainText('已归档');
+  await expect(dialog.locator('.diary-row')).toHaveCount(2);
+  await dialog.locator('.diary-row').first().click();
+  const article = dialog.getByRole('article', { name: '日记原文' });
+  await expect(article).toBeVisible();
+  expect(await article.textContent()).toBe(body);
+  await dialog.getByRole('button', { name: '上一篇', exact: true }).click();
+  await expect(article).toHaveText(oldEntry);
+  await expect(article.locator('em, script')).toHaveCount(0);
   expect((await state(other)).pureLove!.diaries).toHaveLength(2);
   expect(models).toEqual([...stages, 'diary']);
 });
@@ -269,6 +280,45 @@ test('日记上下文超限时保留原十篇正文，修改设置并刷新后�
   expect((await state(page)).pureLove!.diaries[1]).toMatchObject({ turnId: 'book-25', body });
 });
 
+test('超限后可保留或放弃失败任务，刷新不自动发送，当前回合手动新建采用最新参考设置', async ({ page }) => {
+  const { models, requests, save } = await setup(page, 'overflow');
+  const initial = await diaryDialog(page);
+  const manual = initial.getByRole('button', { name: '手动生成日记' });
+  await manual.click();
+  await expect(initial).toContainText('生成失败');
+  await expect(manual).toBeDisabled();
+  await initial.getByRole('button', { name: '放弃任务' }).click();
+  await expect(initial).toContainText('放弃后无法再用原资料重试');
+  await initial.getByRole('button', { name: '保留任务' }).click();
+  await expect(initial.getByRole('button', { name: '重试日记' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await writingSettings(page, 10, 5);
+  const dialog = await diaryDialog(page);
+  await dialog.getByRole('button', { name: '放弃任务' }).click();
+  await dialog.getByRole('button', { name: '确认放弃' }).click();
+  await expect(dialog.locator('.diary-job')).toHaveCount(0);
+  await expect(manual).toBeEnabled();
+  await page.reload();
+  await waitForCommittedTurn(page, save.turnNumber);
+  const restored = await diaryDialog(page);
+  await expect(restored.locator('.diary-job')).toHaveCount(0);
+  expect((await state(page)).pureLove).toEqual(save.pureLove);
+  expect(models).toEqual(['diary']);
+  await manual.click();
+  await expect(restored).toContainText('已归档');
+  await expect(manual).toBeDisabled();
+  expect(models).toEqual(['diary', 'diary']);
+  expect(requests[0].context).toMatchObject({ diaryReferenceTurns: 10 });
+  expect(requests[1].context).toMatchObject({
+    diaryReferenceTurns: 5, narrativeTurns: expectedReferences(save, [17, 19, 21, 23, 25]),
+  });
+  const result = await state(page);
+  expect(result.turnNumber).toBe(save.turnNumber);
+  expect(result.pureLove!.diaries).toEqual([
+    ...save.pureLove!.diaries, expect.objectContaining({ turnId: 'book-25', body }),
+  ]);
+});
+
 test('日记参考数量保存为 20 后关闭游戏标签，重新打开同一存档仍保留且不触发请求', async ({ page, context }) => {
   const { models, save } = await setup(page, 'manual');
   await writingSettings(page, 10, 20);
@@ -279,4 +329,152 @@ test('日记参考数量保存为 20 后关闭游戏标签，重新打开同一�
   await waitForCommittedTurn(reopened, save.turnNumber);
   await writingSettings(reopened, 20);
   expect(models).toEqual([]);
+});
+
+test('日记的分段、排序、全文复制与目录返回只读且保留原有排版', { tag: '@ui-webkit' }, async ({
+  page, context, browserName, isMobile,
+}, info) => {
+  if (browserName === 'webkit') {
+    await context.addInitScript(() => {
+      let content = '';
+      Object.defineProperty(navigator, 'clipboard', { value: {
+        writeText: async (value: string) => { content = value; }, readText: async () => content,
+      } });
+    });
+  } else await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const posts: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
+  const save = await seedPartnerAlbum(page, { diaryCount: 28 });
+  const original = save.pureLove!.diaries.find(entry => entry.id === 'note-0')!.body;
+  const dialog = await diaryDialog(page);
+  const entries = dialog.locator('.diary-row');
+  await expect(entries).toHaveCount(12);
+  await expect(dialog).toContainText('共 30 篇');
+  await expect(entries.first()).toHaveAttribute('value', 'note-0');
+  await expect(entries.first()).toContainText(original.trimStart().slice(0, 12));
+  await page.screenshot({ path: info.outputPath('diary-list.png'), animations: 'disabled' });
+  await entries.first().click();
+  const article = dialog.getByRole('article', { name: '日记原文' });
+  await expect(article).toBeVisible();
+  expect(await article.textContent()).toBe(original);
+  expect(await article.evaluate(el => getComputedStyle(el).whiteSpace)).toBe('pre-wrap');
+  await page.screenshot({ path: info.outputPath('diary-reader.png'), animations: 'disabled' });
+  await dialog.getByRole('button', { name: '复制全文' }).click();
+  await expect(dialog.getByText('已复制全文。')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(original);
+  await expect(dialog.getByRole('button', { name: '下一篇', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: '上一篇', exact: true }).click();
+  await expect(article).toHaveText(save.pureLove!.diaries.find(entry => entry.id === 'note-1')!.body);
+  await dialog.getByRole('button', { name: '下一篇', exact: true }).click();
+  await expect(article).toHaveText(original);
+  await page.keyboard.press('Escape');
+  await expect(entries.first()).toBeFocused();
+  await dialog.getByRole('button', { name: '下一页', exact: true }).click();
+  await expect(entries.first()).toHaveAttribute('value', 'note-12');
+  await entries.last().scrollIntoViewIfNeeded();
+  const viewport = dialog.locator(isMobile ? '.modal-body' : '.partner-content');
+  const top = await viewport.evaluate(element => element.scrollTop);
+  expect(top).toBeGreaterThan(0);
+  await entries.last().click();
+  await dialog.getByRole('button', { name: '返回日记目录' }).click();
+  await expect(entries.last()).toBeFocused();
+  expect(Math.abs(await viewport.evaluate(element => element.scrollTop) - top)).toBeLessThan(3);
+  await dialog.getByRole('button', { name: '最新在前', exact: false }).click();
+  await expect(entries.first()).toHaveAttribute('value', 'campus');
+  const filter = dialog.getByRole('combobox', { name: '筛选日记档案' });
+  const generate = dialog.getByRole('button', { name: '手动生成日记' });
+  await filter.selectOption('second');
+  await expect(entries).toHaveCount(1);
+  await expect(entries.first()).toContainText('周闻');
+  await expect(generate).toHaveCount(0);
+  await expect(dialog.getByRole('checkbox', { name: '自动写日记' })).toHaveCount(0);
+  await filter.selectOption('reunion');
+  await expect(entries).toHaveCount(12);
+  await expect(generate).toBeEnabled();
+  await filter.selectOption('first');
+  await expect(entries).toHaveCount(1);
+  await expect(entries.first()).toContainText('沈知微 · 2018/05/13 17:00 起');
+  await expect(generate).toHaveCount(0);
+  await entries.first().click();
+  await expect(article).toHaveText(save.pureLove!.diaries.find(entry => entry.id === 'campus')!.body);
+  await expect(dialog.getByRole('button', { name: '下一篇', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: '上一篇', exact: true })).toBeDisabled();
+  expect(posts).toEqual([]);
+});
+
+test('千篇归档打开时仅呈现一页，切换至最早的日记可正常阅读', async ({ page, isMobile }) => {
+  const save = await seedPartnerAlbum(page, { diaryCount: 1000 });
+  // Scope queries to the archive: the main reader contains more than one thousand unrelated turns.
+  if (isMobile) await page.locator('[data-mobile-tab="world"]').click();
+  await page.locator('[data-archive-panel="伴侣"]').click();
+  const panel = page.locator('.partner-album');
+  await panel.locator('.partner-pages').getByText('伴侣日记', { exact: true }).click();
+  const rows = panel.locator('.diary-row');
+  await expect(rows).toHaveCount(12);
+  await expect(panel.locator('.diary-index')).toContainText('共 1002 篇');
+  await expect(rows.first()).toHaveAttribute('value', 'note-0');
+  await panel.locator('.diary-index button').click();
+  await expect(rows.first()).toHaveAttribute('value', 'campus');
+  await rows.first().click();
+  await expect(panel.getByRole('article', { name: '日记原文' }))
+    .toHaveText(save.pureLove!.diaries.find(entry => entry.id === 'campus')!.body);
+});
+
+test('当前页面可以取消后台写作，取消后保留失败任务并能单独重试', async ({ page }) => {
+  const { release, models, requests, save } = await setup(page, 'delayed');
+  try {
+    await nextTurn(page, 2, '等方宁收好今天的书');
+    await expect.poll(() => requests.length).toBe(1);
+    const dialog = await diaryDialog(page);
+    await dialog.getByRole('button', { name: '取消生成', exact: true }).click();
+    await expect(dialog).toContainText('生成失败');
+    expect((await state(page)).pureLove!.diaries).toEqual(save.pureLove!.diaries);
+    release();
+    await dialog.getByRole('button', { name: '重试日记', exact: true }).click();
+    await expect(dialog).toContainText('已归档');
+    await expect(dialog.locator('.diary-row')).toHaveCount(2);
+    expect(models).toEqual([...stages, 'diary', 'diary']);
+  } finally { release(); }
+});
+
+test('日记阅读中结算和归档保留当前正文，返回时跟随原目录入口跨页定位', async ({ page }) => {
+  const save = await seedPartnerAlbum(page, { diaryCount: 12 });
+  const target = { segmentId: 'reunion', npcId: 'partner', identityKey: save.npc.partner.identityKey };
+  await mockSystemModel(page, {
+    narrative: () => '晨雾渐渐散去，学生们把旧图铺在桌面上。',
+    scene: () => [cmd('worldClock', clock(1))],
+    world: () => ({ worldCommands: [], eventCommands: [], taskCommands: [], visibleHooks: [], unresolved: [],
+      diaryRequest: { ...target, reason: '记下早晨看到的旧图。' } }),
+  });
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  let waiting = false;
+  await page.route('https://system-flow.mock.invalid/**', async route => {
+    if (await replyToModelProbe(route)) return;
+    const { model } = route.request().postDataJSON();
+    if (model === 'world') { waiting = true; await hold; }
+    if (model !== 'diary') return route.fallback();
+    await route.fulfill({ json: { choices: [{ message: { content: body }, finish_reason: 'stop' }] } });
+  });
+  try {
+    await page.getByLabel('你的行动', { exact: true }).fill('和学生们一起看旧图');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await expect.poll(() => waiting).toBe(true);
+    const dialog = await diaryDialog(page);
+    const entries = dialog.locator('.diary-row');
+    await expect(entries.last()).toHaveAttribute('value', 'note-11');
+    await entries.last().click();
+    await dialog.getByRole('button', { name: '下一篇', exact: true }).click();
+    const reading = dialog.getByRole('article', { name: '日记原文' });
+    const expected = save.pureLove!.diaries.find(entry => entry.id === 'note-10')!.body;
+    await expect(reading).toHaveText(expected);
+    release();
+    await expect.poll(async () => (await state(page)).pureLove!.diaries.length).toBe(15);
+    await expect(reading).toHaveText(expected);
+    await dialog.getByRole('button', { name: '返回日记目录' }).click();
+    await expect(entries.first()).toHaveAttribute('value', 'note-11');
+    await expect(entries.first()).toBeFocused();
+    await expect(entries.first()).toBeInViewport();
+    await expect(dialog.getByText('2 / 2')).toBeVisible();
+  } finally { release(); }
 });

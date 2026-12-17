@@ -84,7 +84,7 @@ export function SettingsPanel({
   storageDiagnostics?: ReactNode;
   onOpenPlayerInstructions: () => void;
   onSave: (settings: Settings, base?: Settings) => Settings | void;
-  haremPreference?: { value: HaremGenderPreference; onChange: (preference: HaremGenderPreference) => Promise<void> };
+  haremPreference?: { pureLove: boolean; value: HaremGenderPreference; onChange: (preference: HaremGenderPreference) => Promise<void> };
 }) {
   const desktop=useDesktopFeedback();
   const displayEffectsId = useId();
@@ -268,6 +268,8 @@ export function SettingsPanel({
     if (draftGroup(next) !== group && categoryDirty) setPendingTab(next);
     else showCategory(next);
   }
+  const describe = (id: SettingsPage, description: string) => id === 'harem' && haremPreference?.pureLove
+    ? '私密档案与伴侣资格的性别偏好' : description;
   const page = (settingsGroups.flatMap(([, items]) => [...items] as PageInfo[])).find(([id]) => id === tab)!;
   const subject = group === 'ai' ? undefined : group === 'local' ? '本地偏好'
     : tab === 'variables' ? '存档变量' : tab === 'memory' ? '记忆设置' : page[2];
@@ -292,7 +294,7 @@ export function SettingsPanel({
           <div className="settings-group-name">{groupName}</div>
           {(items as readonly PageInfo[]).filter(([id]) => (id !== 'variables' && id !== 'harem') || Boolean(variableSaveId)).map(([id, seal, name, description]) => <button key={id} data-page={id} data-settings-category={name} aria-label={name}
             aria-pressed={desktop && tab === id} onClick={() => navigate(id)}>
-            <i aria-hidden="true">{seal}</i>{desktop ? <span>{name}</span> : <span className="settings-row-text"><strong>{name}</strong><small>{description}</small></span>}
+            <i aria-hidden="true">{seal}</i>{desktop ? <span>{name}</span> : <span className="settings-row-text"><strong>{name}</strong><small>{describe(id, description)}</small></span>}
             {dirtyPages[id] && <span className="dirty" aria-hidden="true" title="有未保存的修改"/>}{!desktop && <span aria-hidden="true">›</span>}
           </button>)}
         </Fragment>)}
@@ -304,7 +306,7 @@ export function SettingsPanel({
           aria-label={channelDetail ? '返回渠道列表' : '返回设置'} onClick={back}>{channelDetail ? '‹ 渠道列表' : '‹ 设置'}</button>}
         {tab === 'music' ? <DialogHeading title={page[2]} seal={page[1]} eyebrow="CITY SOUNDTRACK" level={3}
           headingRef={categoryHeading} tabIndex={desktop ? undefined : -1} subtitle={page[3]} /> : (
-          <h3 aria-label={!desktop && channelDetail ? channelName : page[2]} ref={categoryHeading} tabIndex={!desktop?-1:undefined}>{!desktop && channelDetail ? channelName : page[2]}{desktop && <small>{page[3]}</small>}</h3>
+          <h3 aria-label={!desktop && channelDetail ? channelName : page[2]} ref={categoryHeading} tabIndex={!desktop?-1:undefined}>{!desktop && channelDetail ? channelName : page[2]}{desktop && <small>{describe(page[0], page[3])}</small>}</h3>
         )}
         {tab === 'variables' && !variableSaveId && <p>打开存档后可在这里查看并修正变量。</p>}
         {tab === 'variables' && variableSaveId && repository && onVariablesSaved && <VariableManager key={variableSaveId} saveId={variableSaveId} instance={variableInstance} companion={companion} repository={repository} onSaved={onVariablesSaved} onDirtyChange={variablesDirtyChanged}/>}
@@ -372,7 +374,7 @@ export function SettingsPanel({
           </>
         )}
         {tab === 'harem' && (haremPreference
-          ? <HaremPreferenceField value={haremPreference.value} onChange={haremPreference.onChange} />
+          ? <HaremPreferenceField {...haremPreference} />
           : <p>打开存档后可设置当前存档的私密性别。</p>)}
         {tab === 'prompts' && <><p>逐项开关正文提示词里的可选模块；每个模块的完整原文可以在 <button className="ai-link" onClick={() => navigate('promptmgr')} aria-label="前往提示词管理">提示词管理</button> 里查看。</p><div className="settings-fields">
               {(
@@ -595,7 +597,7 @@ function LengthField({ disabled, min, max, custom, minInput, onTier, onCustom, o
 }
 
 /** 私密性别只写当前存档，选中后立即保存；不走本地设置草稿。 */
-function HaremPreferenceField({ value, onChange }: { value: HaremGenderPreference; onChange: (preference: HaremGenderPreference) => Promise<void> }) {
+function HaremPreferenceField({ value, onChange, pureLove }: { pureLove: boolean; value: HaremGenderPreference; onChange: (preference: HaremGenderPreference) => Promise<void> }) {
   const [pending, setPending] = useState<HaremGenderPreference | null>(null);
   const [notice, setNotice] = useState('');
   async function choose(next: HaremGenderPreference) {
@@ -607,14 +609,15 @@ function HaremPreferenceField({ value, onChange }: { value: HaremGenderPreferenc
     finally { setPending(null); }
   }
   return <>
-    <p className="muted">同时管两件事：之后新写的重要角色私密档案，以及之后谁能加入后宫。仅女性、仅男性时两边都只收这一性；都接受则不限制。不删除已有档案，也不移除已在册的人。缺省仅女性。选择后立即写入当前存档。</p>
+    {pureLove ? <p className="muted">这项偏好适用于此后新写的重要角色私密档案和新指定或由剧情确立的伴侣。更改后立即保存到当前存档，已建立的伴侣档案和历史记录都会保留。</p> :
+    <p className="muted">同时管两件事：之后新写的重要角色私密档案，以及之后谁能加入后宫。仅女性、仅男性时两边都只收这一性；都接受则不限制。不删除已有档案，也不移除已在册的人。缺省仅女性。选择后立即写入当前存档。</p>}
     <div className="settings-fields">
       <label>私密性别
         <select aria-label="私密性别" value={pending ?? value} disabled={Boolean(pending)}
           onChange={event => void choose(event.target.value as HaremGenderPreference)}>
           <option value="female">仅女性</option>
           <option value="male">仅男性</option>
-          <option value="any">都接受</option>
+          <option value="any">{pureLove ? '不限性别' : '都接受'}</option>
         </select>
       </label>
     </div>

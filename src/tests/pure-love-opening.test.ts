@@ -5,7 +5,8 @@ import { emptyPureLove, relationshipMode } from '../domain/pureLove/schema';
 import type { GameState } from '../domain/state';
 import { SaveRepository } from '../services/storage/saveRepository';
 import {
-  buildCreationState, createProfileSave, CreationDraftSchema, type CompanionDraft, type Creation,
+  buildCreationState, createProfileSave, CreationDraftSchema, openingPartnerIssue, selectOpeningPartner, validateStep,
+  type CompanionDraft, type Creation,
 } from '../ui/creation/model';
 import { applyOpeningPack, OpeningPackSchema, openingSettings } from '../ui/creation/openingPacks';
 import { defaultSettings } from '../ui/settings/model';
@@ -82,10 +83,48 @@ it('已知开局时间时按现有生日规则复核成年资格', () => {
   const card = form.companions[1];
   // 已确认的完整生日优先于表单中的年龄，开局日为 2026-10-18。
   card.fields.background = '生日为2008年10月19日';
+  expect(openingPartnerIssue(form, card)).toContain('18 岁');
   expect(() => buildCreationState(form, defaultSettings())).toThrow();
   card.fields.background = '生日为2008年10月18日';
+  expect(openingPartnerIssue(form, card)).toBeUndefined();
   const state = buildCreationState(form, defaultSettings());
   expect(state.npc[active(state).npcId].age).toBe(18);
+});
+
+it('同名同伴按卡片身份改选，返回后宫或取消指定只清除标记', () => {
+  const form = opening();
+  form.companions[1].openingPartner = { status: 'married' };
+  const before = structuredClone(form);
+  const cards = selectOpeningPartner(form.companions, form.companions[0].id);
+  expect(cards[0].openingPartner).toEqual({});
+  expect(cards[1]).not.toHaveProperty('openingPartner');
+  const unmarked = selectOpeningPartner(cards);
+  expect(unmarked).toEqual(selectOpeningPartner(form.companions));
+  expect(unmarked.map(card => card.fields)).toEqual(form.companions.map(card => card.fields));
+  expect(form).toEqual(before);
+  expect(buildCreationState({ ...form, companions: unmarked, relationshipMode: 'harem' }, defaultSettings()).npc)
+    .toEqual(buildCreationState(form, defaultSettings()).npc);
+});
+
+it('同伴步骤即时提示资料缺失与偏好冲突，未指定的人物照常保留', () => {
+  const form = opening();
+  const row = form.companions[1];
+  form.openingTimePending = true;
+  row.gender = undefined;
+  expect(() => validateStep(form)).toThrow('选择同伴性别');
+  row.gender = 'male';
+  row.fields.age = '';
+  expect(() => validateStep(form)).toThrow('18 岁');
+  row.fields.age = '17';
+  expect(() => validateStep(form)).toThrow('18 岁');
+  row.fields.age = '18';
+  expect(() => validateStep(form)).toThrow('偏好不符');
+  form.haremGenderPreference = 'male';
+  expect(() => validateStep(form)).not.toThrow();
+  delete row.openingPartner;
+  row.fields.age = '';
+  delete row.gender;
+  expect(() => validateStep(form)).not.toThrow();
 });
 
 it('开局绑定条件不符或身份枚举无效时，不会留下半份存档或草稿', async () => {

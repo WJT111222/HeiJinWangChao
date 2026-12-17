@@ -71,11 +71,11 @@ export function PrivateProfile({ person }: { person: Person }) {
   </section>;
 }
 
-function RosterPerson({ id, name, selected, select, description, children }: {
-  id: string; name: string; selected: boolean; select: () => void; description?: string; children: ReactNode;
+export function RosterPerson({ id, name, selected, select, description, action = '查看人物', children }: {
+  id: string; name: string; selected: boolean; select: () => void; description?: string; action?: string; children: ReactNode;
 }) {
   const view = useImages();
-  const props = { 'data-npc-id': id, 'aria-label': '查看人物：' + name, 'aria-description': description, 'aria-pressed': selected, onClick: select };
+  const props = { 'data-npc-id': id, 'aria-label': action + '：' + name, 'aria-description': description, 'aria-pressed': selected, onClick: select };
   const letter = Array.from(name)[0];
   if (!view?.current('npc', id, 'avatar')) return <button className="person-row" {...props}>
     <span className="avatar" aria-hidden="true">{letter}</span>{children}</button>;
@@ -168,7 +168,7 @@ export function NpcPanel({ view, management, removal, initialId, onOpenOrganizat
             <div className="nd-rel"><div className="top">关系倾向 <b className={selected.affinity === null ? 'null' : selected.affinity < 0 ? 'neg' : undefined}>{selected.affinity === null ? '尚未确认' : selected.affinity}</b></div><AffinityMeter value={selected.affinity} /><div className="scale" aria-hidden="true"><span>-100</span><span>0</span><span>+100</span></div><p>与主角关系：{selected.relationshipText}</p></div><div className="npc-management-actions"><Star person={selected} management={management} />{deleteButton(selected)}</div></div>
             <nav className="nd-tabs" aria-label="人物资料分节">{[['profile','人物档案'],['contact','联系与地点'],...(selected.kind === 'special' ? [['special','特殊人物资料']] : []),['known','已知信息'],['memory','记忆与总结']].map(([key,label]) => <button key={key} aria-current={activeSection === key ? 'true' : undefined} aria-controls={`${anchorId}-${key}`} onClick={() => { const pane=detail.current, target=document.getElementById(`${anchorId}-${key}`); if(pane && target) { pane.scrollTo({top:pane.scrollTop+target.getBoundingClientRect().top-pane.getBoundingClientRect().top-(heading.current?.dataset.longHeading === 'true' ? 0 : heading.current?.offsetHeight ?? 0)-12,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'}); setActiveSection(key); } }}>{label}</button>)}</nav>
           </header> : <header className="npc-detail-heading">
-            <button className="npc-back" ref={backButton} onClick={onBack ?? (() => setPersonId(undefined))}>← {onBack ? '返回后宫' : '返回人物名录'}</button>
+            <button className="npc-back" ref={backButton} onClick={onBack ?? (() => setPersonId(undefined))}>← {onBack ? view.pureLove ? '返回伴侣档案' : '返回后宫' : '返回人物名录'}</button>
             <div className="npc-detail-title"><div><span className="avatar"><ImageAvatar kind="npc" id={selected.id}>{Array.from(selected.name)[0]}</ImageAvatar></span><span className="tag">{selected.kind === 'special' ? '特殊人物' : '普通人物'}</span>{isProtagonistOnly(selected) && <span className="tag">{dollVisibility}</span>}<h3 ref={detailTitle} tabIndex={-1}>{selected.name}</h3></div><div className="npc-management-actions"><Star person={selected} management={management} />{deleteButton(selected)}</div></div>
           </header>}
           {!desktop&&<nav className="paper-section-nav" aria-label="人物资料分节" ref={mobileNav}>{[['profile','人物档案'],['contact','联系与地点'],...(selected.kind==='special'?[['special','特殊人物资料']]:[]),['known','已知信息'],['memory','记忆与总结']].map(([key,label])=><button key={key} aria-current={activeSection===key?'true':undefined} aria-controls={`${anchorId}-${key}`} onClick={()=>{const pane=detail.current?.closest<HTMLElement>('.modal-body'),target=document.getElementById(`${anchorId}-${key}`);if(pane&&target)pane.scrollTo({top:pane.scrollTop+target.getBoundingClientRect().top-pane.getBoundingClientRect().top-(mobileNav.current?.offsetHeight??0)-8,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});setActiveSection(key);}}>{label}</button>)}</nav>}
@@ -222,4 +222,4 @@ export function NpcPanel({ view, management, removal, initialId, onOpenOrganizat
   </div>;
 }
 
-function AffinityMeter({value}: {value: number | null}) { const v = value === null ? null : Math.max(-100,Math.min(100,value)); return <div className={`meter ${v === null ? 'null' : v < 0 ? 'neg' : ''}`} aria-hidden="true">{v !== null && <i style={{left:`${v < 0 ? 50 + v / 2 : 50}%`,width:`${Math.abs(v)/2}%`}} />}</div>; }
+export function AffinityMeter({value}: {value: number | null}) { const v = value === null ? null : Math.max(-100,Math.min(100,value)); return <div className={`meter ${v === null ? 'null' : v < 0 ? 'neg' : ''}`} aria-hidden="true">{v !== null && <i style={{left:`${v < 0 ? 50 + v / 2 : 50}%`,width:`${Math.abs(v)/2}%`}} />}</div>; }

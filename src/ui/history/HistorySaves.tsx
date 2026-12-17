@@ -9,7 +9,7 @@ import { historyError } from '../../services/storage/history/repository';
 import { PRODUCT_VERSION } from '../../app/product';
 import { Dialog } from '../Dialog';
 import { playerView, dateTime } from '../panels/playerView';
-import { Panels, panelNames } from '../panels/Panels';
+import { Panels, panelsFor } from '../panels/Panels';
 import type { PanelName } from '../panels/Panels';
 import { ProfilePanel } from '../panels/ProfilePanel';
 import { EconomyPanel } from '../panels/EconomyPanel';
@@ -19,7 +19,6 @@ import './history-saves.css';
 
 type Restored = Awaited<ReturnType<SaveRepository['history']['restore']>>;
 const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / 1024 / 1024).toFixed(2)} MiB`;
-const historyPanels = ['正文', '人物档案', '经济与资产', ...panelNames] as const;
 const historyKinds = { automatic: '自动历史', manual: '手动收藏', old: '旧时间线收藏' } as const;
 import { ChatTimelineChoice } from '../phone/ChatTimelineChoice';
 const legend = { automatic: '系统自动保留的恢复点', manual: '你手动保存的重要节点', old: '来自旧时间线的收藏' } as const;
@@ -31,12 +30,13 @@ function HistoryTurn({ turn, kind }: { turn?: number; kind: keyof typeof history
   </div>;
 }
 
-function HistoryWorld({ preview, actions, showPlayerAction }: { preview: HistoryPreview; actions: ReactNode; showPlayerAction: boolean }) {
+function HistoryWorld({ preview, actions, settings }: { preview: HistoryPreview; actions: ReactNode; settings: Settings }) {
+  const historyPanels = ['正文', '人物档案', '经济与资产', ...panelsFor(preview.state)] as const;
   type ReadingPanel = typeof historyPanels[number];
   const [reading, setReading] = useState<{ panel: ReadingPanel; id?: string }>({ panel: '正文' });
   const { panel } = reading;
   const setPanel = (panel: ReadingPanel, id?: string) => setReading({ panel, id });
-  const state = preview.state, view = useMemo(() => playerView(state), [state]);
+  const state = preview.state, view = useMemo(() => playerView(state, undefined, undefined, settings.runtime.useWorldStage), [state, settings.runtime.useWorldStage]);
   const wear = state.protagonist.currentWear, item = (id?: string) => id ? state.items[id]?.name ?? '无' : '无';
   const equipment: [string, string][] = [['上衣', item(wear.topItemId)], ['下装', item(wear.bottomItemId)], ['鞋子', item(wear.shoesItemId)],
     ['饰品', wear.accessoryItemIds.map(item).join('、') || '无'], ['主武器', item(wear.primaryWeaponItemId)], ['副武器', item(wear.secondaryWeaponItemId)],
@@ -57,7 +57,7 @@ function HistoryWorld({ preview, actions, showPlayerAction }: { preview: History
         <span className="history-badge">只读</span>
       </div>
       {panel === '正文' ? <>
-        {showPlayerAction && <PlayerAction action={entry?.playerAction} protagonistName={state.protagonist.name} />}
+        {settings.display.showPlayerAction && <PlayerAction action={entry?.playerAction} protagonistName={state.protagonist.name} />}
         <article className="history-story">{story && <>
           <StoryReading narrative={story.narrative} protagonistName={state.protagonist.name} presetId={entry.storyPresetId} depth={2 * (state.journal.length - 1 - chapter)} />
           <StoryWordCount narrative={story.narrative} />
@@ -65,7 +65,9 @@ function HistoryWorld({ preview, actions, showPlayerAction }: { preview: History
       </>
         : panel === '人物档案' ? <ProfilePanel state={state} equipment={equipment} onEconomy={() => setPanel('经济与资产')} onNpc={() => setPanel('NPC')} onSaves={() => setPanel('正文')}/>
           : panel === '经济与资产' ? <EconomyPanel view={view}/> : <Panels name={panel as PanelName} view={view} initialId={reading.id}
-            links={panel === '地图' ? {
+            partner={panel === '伴侣' ? { snapshot: state, display: settings.display } : undefined}
+            links={panel === '地图' || panel === '伴侣' ? {
+              location: id => setPanel('地图', id),
               npc: id => setPanel('NPC', id), event: id => setPanel('世界事件', id), organization: id => setPanel('势力组织', id),
             } : undefined}/>}
     </div>
@@ -204,7 +206,7 @@ export function HistorySaves({ repository, saveId, settings, summary, onClose, o
         </div>
         <button aria-label="导出此节点" disabled={busy} onClick={() => void run(() => download(preview.node))}>导出</button>
       </header>
-      <HistoryWorld key={`${preview.node.kind}:${preview.node.id}`} preview={preview} showPlayerAction={settings.display.showPlayerAction} actions={
+      <HistoryWorld key={`${preview.node.kind}:${preview.node.id}`} preview={preview} settings={settings} actions={
         confirm ? <section className="history-warning" aria-label="覆盖时间线确认">
           <h3>确认覆盖并继续？</h3>
           <p>从第 {preview.state.turnNumber} 回合继续，将覆盖{preview.currentTurn > preview.state.turnNumber ? `第 ${preview.state.turnNumber + 1}～${preview.currentTurn} 回合的剧情与状态` : '当前进度'}，并清除现有恢复点和未结算内容。无法撤销，手动收藏会保留。</p>

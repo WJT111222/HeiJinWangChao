@@ -589,7 +589,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
         }}
         activeSaveId={loaded?.state.saveId ?? active?.saveId} memoryMaintenance={memoryMaintenance}
         haremPreference={gameRoute && loaded && repository ? {
-          value: loaded.state.haremGenderPreference ?? 'female',
+          value: loaded.state.haremGenderPreference ?? 'female', pureLove: loaded.state.relationshipMode === 'pureLove',
           onChange: async (preference: HaremGenderPreference) => {
             const result = await repository.setHaremGenderPreference({
               saveId: loaded.state.saveId, expectedRevision: loaded.state.revision,
