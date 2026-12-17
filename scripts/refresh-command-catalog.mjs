@@ -9,10 +9,29 @@ import { createServer } from 'vite';
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
 try {
   const { inlineCommandCatalog } = await server.ssrLoadModule('/src/services/validation/commandCatalog.ts');
-  const { describeTimeFormats, factorRepeatedSchemas } = await server.ssrLoadModule('/src/services/validation/catalogCompaction.ts');
-  const schemas = Object.fromEntries(['world', 'variables', 'regularWorld'].map(stage => [stage,
-    factorRepeatedSchemas(describeTimeFormats(inlineCommandCatalog(stage === 'regularWorld' ? 'world' : stage, stage !== 'regularWorld').schema), true),
-  ]));
+  const { describeTimeFormats, factorRepeatedSchemas, resolveCatalogRefs } = await server.ssrLoadModule('/src/services/validation/catalogCompaction.ts');
+  const schemas = Object.fromEntries(['world', 'variables', 'regularWorld'].map(stage => {
+    const channel = stage === 'regularWorld' ? 'world' : stage;
+    const historical = stage !== 'regularWorld';
+    const catalog = inlineCommandCatalog(channel, historical);
+    const compact = factorRepeatedSchemas(describeTimeFormats(catalog.schema), true);
+    if (channel === 'world') {
+      // Reuse existing definitions without changing their order or the legacy request bytes.
+      const { definitions } = compact;
+      const expanded = resolveCatalogRefs({ definitions, values: definitions }).values;
+      const refs = new Map(Object.entries(expanded).map(([key, value]) => [JSON.stringify(value), '#/definitions/' + key]));
+      const all = inlineCommandCatalog(channel, historical, 'all');
+      compact.oneOf = all.commandTypes.map((type, index) => {
+        const legacy = catalog.commandTypes.indexOf(type);
+        if (legacy >= 0) return compact.oneOf[legacy];
+        return JSON.parse(JSON.stringify(describeTimeFormats(all.schema.oneOf[index]), (_, value) => {
+          const ref = value && typeof value === 'object' && refs.get(JSON.stringify(value));
+          return ref ? { $ref: ref } : value;
+        }));
+      });
+    }
+    return [stage, compact];
+  }));
   const output = new URL('../src/services/validation/commandCatalogSchemas.json', import.meta.url);
   const expected = JSON.stringify(schemas) + '\n';
   if (argv.includes('--check')) {

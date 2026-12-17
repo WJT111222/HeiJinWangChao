@@ -286,6 +286,11 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
           break;
         }
         case 'RecordHistory': break; // 只记录，不广播知识；引用/日期/ID由同一领域投影验证。
+        case 'ApplyPureLoveBackground':
+          // Only an observation of the projected partner. Ordinary NPC writes still require actorAllowed.
+          requireWorld(base.relationshipMode === 'pureLove' && draft.useWorldStage && !historicalPerspective(state, draft),
+            'permission', 'actor_permission', 'type');
+          break;
         case 'ApplyHaremBackground': {
           // 场外推进：只碰离场成员；Variables 本回合已写的同一计划、成员对或总体局势不得覆盖。
           const variableEdits = (draft.entities?.result.commands ?? [])

@@ -44,8 +44,11 @@ function segmentIssue(segment: PartnerSegment, now: number, locations: GameState
     return '伴侣活动时间顺序无效';
   for (const rows of [segment.timeline, segment.keepsakes, segment.promises, segment.jointPlans])
     if (new Set(rows.map(row => row.id)).size !== rows.length) return '伴侣共同记录 ID 重复';
-  for (const event of segment.timeline)
-    if (!valid(event) || event.occurredAt && Date.parse(event.occurredAt) > Date.parse(event.at)) return '共同经历晚于记录时间';
+  for (const event of segment.timeline) {
+    const latest = event.correction ?? event;
+    if (!valid(event) || !valid(latest) || Date.parse(latest.at) < Date.parse(event.at) ||
+      event.occurredAt && Date.parse(event.occurredAt) > Date.parse(latest.at)) return '共同经历的记录或更正时间无效';
+  }
   for (const keepsake of segment.keepsakes)
     if (!valid(keepsake) || keepsake.obtainedAt && Date.parse(keepsake.obtainedAt) > Date.parse(keepsake.at))
       return '纪念物形成时间或记录时间无效';
@@ -102,19 +105,24 @@ export function relationshipIssue(state: Pick<GameState, 'locations' | 'initialC
 export function assertRelationshipMode(state: GameState, command: DomainCommand) {
   const pure = relationshipMode(state) === 'pureLove';
   requireData(pure ? command.type !== 'ApplyHaremChanges' && command.type !== 'ApplyHaremBackground'
-    : command.type !== 'ApplyPureLoveChanges', 'RELATIONSHIP_MODE_CONFLICT', '该命令与存档情感模式不符');
+    : command.type !== 'ApplyPureLoveChanges' && command.type !== 'ApplyPureLoveBackground', 'RELATIONSHIP_MODE_CONFLICT', '该命令与存档情感模式不符');
 }
 
 export function assertRelationshipCommands(state: GameState, draft: TurnDraft) {
   for (const scope of [draft, draft.inactiveCandidates]) {
     if (!scope) continue;
-    for (const command of scope.entities?.result.commands ?? []) assertRelationshipMode(state, command);
     const world = scope.world?.result;
-    for (const group of [scope.variables?.result.commands, world?.worldCommands, world?.taskCommands, world?.eventCommands])
-      for (const command of group ?? []) {
-        assertRelationshipMode(state, command);
-        requireData(command.type !== 'ApplyPureLoveChanges', 'STAGE_PERMISSION', '只有人物与实体阶段可确立或结束伴侣关系');
-      }
+    const groups = {
+      entities: scope.entities?.result.commands, variables: scope.variables?.result.commands,
+      world: world?.worldCommands, tasks: world?.taskCommands, events: world?.eventCommands,
+    };
+    for (const [stage, commands] of Object.entries(groups)) for (const command of commands ?? []) {
+      assertRelationshipMode(state, command);
+      requireData(command.type !== 'ApplyPureLoveChanges' || stage === 'entities',
+        'STAGE_PERMISSION', '只有人物与实体阶段可更新伴侣关系和共同记录');
+      requireData(command.type !== 'ApplyPureLoveBackground' || stage === 'world',
+        'STAGE_PERMISSION', '只有场外阶段可更新伴侣的个人动态');
+    }
   }
 }
 
@@ -132,7 +140,10 @@ export function assertPartnerSources({ pureLove, journal }: GameState) {
     }
     for (const record of [segment.activity, segment.innerThought, segment.longTermGoals, segment.livingSituation])
       if (record) check(record);
-    segment.timeline.forEach(check);
+    for (const event of segment.timeline) {
+      check(event);
+      if (event.correction) check(event.correction);
+    }
     segment.keepsakes.forEach(check);
     for (const agreement of [...segment.promises, ...segment.jointPlans]) agreement.history.forEach(check);
   }

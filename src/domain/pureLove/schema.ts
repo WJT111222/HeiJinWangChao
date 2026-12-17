@@ -24,6 +24,12 @@ function agreement<S extends typeof promiseState | typeof planState>(stage: S) {
     history: z.array(z.strictObject({ ...source, content: TextSchema, status: stage })).min(1) });
 }
 
+const timelineEntry = { id: IdSchema, occurredAt: GameTimeSchema.nullable(), text: TextSchema };
+const keepsake = {
+  id: IdSchema, name: TextSchema, obtainedAt: GameTimeSchema.nullable(),
+  description: TextSchema, meaning: TextSchema, status: TextSchema,
+};
+
 const segment = z.strictObject({
   id: IdSchema, ...subject,
   origin: z.enum(['opening', 'manual', 'story']),
@@ -36,11 +42,9 @@ const segment = z.strictObject({
   innerThought: z.strictObject({ ...source, text: TextSchema }).optional(),
   longTermGoals: z.strictObject({ ...source, goals: z.array(TextSchema) }).optional(),
   livingSituation: z.strictObject({ ...source, text: TextSchema }).optional(),
-  timeline: z.array(z.strictObject({ ...source, id: IdSchema, occurredAt: GameTimeSchema.nullable(), text: TextSchema })),
-  keepsakes: z.array(z.strictObject({
-    ...source, id: IdSchema, name: TextSchema, obtainedAt: GameTimeSchema.nullable(),
-    description: TextSchema, meaning: TextSchema, status: TextSchema,
-  })),
+  // Corrections preserve the original entry's stable ID and source turn.
+  timeline: z.array(z.strictObject({ ...source, ...timelineEntry, correction: z.strictObject(source).optional() })),
+  keepsakes: z.array(z.strictObject({ ...source, ...keepsake })),
   promises: z.array(agreement(promiseState)),
   jointPlans: z.array(agreement(planState)),
 });
@@ -66,15 +70,28 @@ export function emptyPureLove(): PureLove {
   return { segments: {}, children: [], diaries: [] };
 }
 
-// PR 1 only exposes the domain protocol for an explicit story fact. NPC descriptions
-// remain owned by the cited CreateNpc/UpdateNpc, never by this command.
-// Older candidates may supply a per-change note. It is archival text, never a required story excerpt.
-const fact = { ...subject, segmentId: IdSchema, relationshipCommandId: IdSchema, quote: TextSchema.optional() };
+// Only relationship changes cite an ordinary NPC write. Older candidates may
+// supply a per-change note for the archive, never a required story excerpt.
+const target = { ...subject, segmentId: IdSchema };
+const fact = { ...target, relationshipCommandId: IdSchema, quote: TextSchema.optional() };
+const childTarget = { ...target, childNpcId: IdSchema, childIdentityKey: TextSchema };
+export const PureLoveChangesSchema = z.array(z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('establish'), ...fact, mutual: z.literal(true), status: FormalStatusSchema }),
+  z.strictObject({ op: z.literal('end'), ...fact, reason: ending }),
+  z.strictObject({ op: z.literal('livingSituation'), ...target, text: TextSchema }),
+  z.strictObject({ op: z.literal('timeline'), ...target, ...timelineEntry }),
+  z.strictObject({ op: z.literal('correctTimeline'), ...target, ...timelineEntry }),
+  z.strictObject({ op: z.literal('keepsake'), ...target, ...keepsake }),
+  z.strictObject({ op: z.literal('promise'), ...target, id: IdSchema, content: TextSchema, status: promiseState }),
+  z.strictObject({ op: z.literal('jointPlan'), ...target, id: IdSchema, content: TextSchema, status: planState }),
+  z.strictObject({ op: z.literal('child'), ...childTarget, kinship: parentage.shape.kinship,
+    bornAt: parentage.shape.bornAt, visibility: parentage.shape.visibility }),
+  z.strictObject({ op: z.literal('removeChild'), ...childTarget }),
+  z.strictObject({ op: z.literal('discloseChild'), ...childTarget }),
+])).min(1);
 export const PureLoveCommandSchema = z.strictObject({
   type: z.literal('ApplyPureLoveChanges'), commandId: IdSchema, expectedRevision: CountSchema, evidence: TextSchema,
-  changes: z.array(z.discriminatedUnion('op', [
-    z.strictObject({ op: z.literal('establish'), ...fact, mutual: z.literal(true), status: FormalStatusSchema }),
-    z.strictObject({ op: z.literal('end'), ...fact, reason: ending }),
-  ])).min(1),
+  changes: PureLoveChangesSchema,
 });
 export type PureLoveCommand = z.infer<typeof PureLoveCommandSchema>;
+export type PureLoveChange = PureLoveCommand['changes'][number];

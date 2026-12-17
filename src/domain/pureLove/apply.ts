@@ -2,9 +2,11 @@ import { requireData } from '../common';
 import type { DomainCommand } from '../commands';
 import type { GameState } from '../state';
 import { haremGenderPreference, haremJoinGenderAllowed } from '../harem/schema';
+import { parentageIssue } from '../harem/validation';
 import { isInitialCompanion } from '../npc/initialCompanions';
+import { applyPureLoveRecord } from './records';
 import { canEnd, eligiblePartner } from './validation';
-import type { PartnerRef, PartnerSegment, PartnerTransition, PureLove, PureLoveCommand } from './schema';
+import type { PartnerRef, PartnerSegment, PartnerTransition, PureLove, PureLoveChange, PureLoveCommand } from './schema';
 
 type Source = Pick<PartnerTransition, 'turnId' | 'at' | 'reason'>;
 type Formal = Exclude<PartnerSegment['status'], 'ended' | 'unconfirmed'>;
@@ -82,7 +84,7 @@ export function changeManualPartner(state: GameState, target: PartnerRef | null)
   if (target) begin(love, target, id, 'manual', 'unconfirmed', { ...source, reason: '手动指定档案' });
 }
 
-function hasRelationshipWrite(commands: readonly DomainCommand[], change: PureLoveCommand['changes'][number]) {
+function hasRelationshipWrite(commands: readonly DomainCommand[], change: Extract<PureLoveChange, { relationshipCommandId: string }>) {
   const link = commands.find(c => c.commandId === change.relationshipCommandId);
   if (link?.type === 'CreateNpc') return link.npc.id === change.npcId && link.npc.identityKey === change.identityKey;
   return link?.type === 'UpdateNpc' && link.npcId === change.npcId && link.changes.relationshipText !== undefined;
@@ -91,11 +93,15 @@ function hasRelationshipWrite(commands: readonly DomainCommand[], change: PureLo
 // Called after the ordinary NPC writes on a disposable projection. No relationship
 // operation mutates a person's fields, even when replacing an unconfirmed subject.
 export function applyPureLove(state: GameState, command: PureLoveCommand, turnId: string,
-  commands: readonly DomainCommand[]) {
+  commands: readonly DomainCommand[], pendingSceneClock = false) {
   const love = archive(state);
   requireData(command.expectedRevision === state.revision, 'REVISION_CONFLICT', '伴侣候选的存档版本已改变');
   const used = new Set<string>();
   for (const change of command.changes) {
+    if (!('relationshipCommandId' in change)) {
+      applyPureLoveRecord(love, state, change, { turnId, at: state.worldClock, reason: command.evidence }, pendingSceneClock);
+      continue;
+    }
     const current = active(love);
     const same = current?.npcId === change.npcId;
     checkPerson(state, change, change.op === 'establish' && (!same || current.status === 'unconfirmed'));
@@ -116,5 +122,11 @@ export function applyPureLove(state: GameState, command: PureLoveCommand, turnId
         begin(love, change, change.segmentId, 'story', change.status, source);
       }
     }
+  }
+  if (command.changes.some(change => 'childNpcId' in change)) {
+    const parents = new Set(Object.values(love.segments).map(segment => segment.npcId));
+    const issue = parentageIssue(love.children, state.npc, id => parents.has(id),
+      Date.parse(state.worldClock), pendingSceneClock ? turnId : undefined);
+    requireData(!issue, 'PARTNER_REFERENCE', issue ?? '');
   }
 }

@@ -27,6 +27,7 @@ const ModuleSchema = z.strictObject({
     'memory-task',
     'protocol-compatibility',
     'adventure-mode',
+    'pure-love-mode',
     'creation-action',
     'phone-action',
     'system-bound',

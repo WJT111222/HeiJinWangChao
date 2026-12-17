@@ -25,7 +25,7 @@ import { createSystemConfig, initializeSystem } from '../domain/systemFlow/templ
 
 const settings = defaultSettings();
 const stages = ['story', 'entities', 'variables', 'world'] as const;
-const forbidden = /ApplyHarem|HAREM_WORLD_POLICY|harem\.changes|后宫专属事实|removeChild|childNpcId|家庭总体局势|ApplyPureLove|pureLove|relationshipMode|diaries|PL_ARCHIVE_/;
+const forbidden = /ApplyHarem|HAREM_WORLD_POLICY|harem\.changes|后宫专属事实|家庭总体局势|relationshipMode|diaries|PL_ARCHIVE_(?!segment)/;
 type Scenario = ReturnType<typeof organizationDomainFixture>;
 
 afterEach(() => {
@@ -54,15 +54,23 @@ it.each([
     expect(await outbound(stage, { ...state, relationshipMode: 'harem' }, draft)).toBe(legacy);
     expect(body).not.toMatch(forbidden);
     expect(body).toContain('haremGenderPreference');
-    if (stage === 'entities' || stage === 'world') expect(body.length).toBeLessThan(legacy.length);
+    expect(legacy).not.toMatch(/PURE_LOVE_CONTEXT|pureLove\.changes|ApplyPureLove/);
+    if (stage !== 'entities') expect(body).not.toMatch(/pureLove\.changes|ApplyPureLoveChanges|removeChild/);
+    if (stage !== 'world') expect(body).not.toContain('ApplyPureLoveBackground');
     if (stage === 'entities') {
       expect(legacy).toContain('后宫专属事实');
       expect(legacy).toContain('ApplyHaremChanges');
+      expect(body).toContain('pureLove.changes');
       expect(body).toContain('privateProfile');
       expect(body).toContain('affinityChange');
     } else if (stage === 'world') {
       expect(legacy).toContain('ApplyHaremBackground');
+      expect(body).toContain('ApplyPureLoveBackground');
+      expect(body.length).toBeLessThan(legacy.length);
       expect(body).toContain('RecordNpcMemory');
+    } else if (stage === 'story') {
+      expect(body).toContain('PURE_LOVE_CONTEXT');
+      expect(body).not.toContain('ApplyPureLove');
     } else expect(body).toBe(legacy);
   }
 });
@@ -102,12 +110,31 @@ function archive() {
   return { before, after, draft };
 }
 
+it('纯过去视角的 World 请求说明只读，回顾不改变当前伴侣动态', async () => {
+  const { before: state, draft } = archive();
+  const segment = state.pureLove!.segments.PL_ARCHIVE_segment;
+  const proof = { npcId: segment.npcId, perspectiveRequest: '切换到陈宁的视角', pastRequest: '回顾昨天的值班',
+    temporalScope: 'past_only', currentPlotAdvances: false };
+  draft.userInput = proof.perspectiveRequest + '，' + proof.pastRequest;
+  draft.story!.variableGuide = [{ group: 'time', subjectHint: 'time:retrospective',
+    observedFact: JSON.stringify(proof), textEvidence: '昨天的值班' }];
+  const body = await outbound('world', state, draft);
+  expect(body).toContain('纯过去视角不更新当前伴侣动态。');
+  expect(body).toContain('past_only');
+  expect(projectTurn(state, draft).pureLove).toEqual(state.pureLove);
+  expect(() => projectTurn(state, draft, [{ type: 'ApplyPureLoveBackground', commandId: 'observe',
+    npcId: segment.npcId, identityKey: segment.identityKey, segmentId: segment.id, expectedRevision: state.revision,
+    evidence: '昨日值班', changes: { innerThought: '准备交班。' } }])).toThrow(expect.objectContaining({ code: 'STAGE_PERMISSION' }));
+});
+
 it('一千篇长日记不改变四阶段实际请求或召回内容', async () => {
   const { before, after, draft } = archive();
   expect(after.pureLove?.diaries).toHaveLength(1000);
   for (const stage of stages) {
     const body = await outbound(stage, after, draft);
     expect(body).not.toMatch(forbidden);
+    if (stage === 'variables') expect(body).not.toContain('PL_ARCHIVE_segment');
+    else expect(body).toContain('PL_ARCHIVE_segment');
     expect(body).toBe(await outbound(stage, before, draft));
   }
 });
@@ -144,6 +171,7 @@ async function auxiliaryRequests(state: GameState) {
   await expect(client.generate(requestSnapshot(config, 'variables', vault), shop.messages)).rejects.toMatchObject(failure);
   expect(bodies).toHaveLength(5);
   expect(bodies.join('')).not.toMatch(forbidden);
+  expect(bodies.join('')).not.toMatch(/PURE_LOVE_CONTEXT|PL_ARCHIVE_|pureLove|ApplyPureLove|removeChild|childNpcId/);
   return bodies;
 }
 
@@ -156,7 +184,7 @@ it('千篇日记不进入公共与 NPC 记忆总结、私聊、小剧场或系�
   expect(await auxiliaryRequests(after)).toEqual(await auxiliaryRequests(before));
 });
 
-it('人物候选中的纯爱事务不向现场及场外转发，普通 NPC 关系命令继续转发', async () => {
+it('现场与场外不转发纯爱命令，场外读取生效的关系投影，普通 NPC 关系命令继续转发', async () => {
   const { state, draft } = organizationDomainFixture('exploration', 2, [], []);
   const npcId = 'npc-a', identityKey = state.npc[npcId].identityKey;
   Object.assign(state.npc[npcId], { gender: 'female', age: 28 });
@@ -181,7 +209,12 @@ it('人物候选中的纯爱事务不向现场及场外转发，普通 NPC 关�
   draft.variables = { ...candidate, validation: 'validated', basedOnEntityRevision: 1, result: { commands: [], rejectedSuggestions: [], unresolved: [] } };
   draft.stageStatus.variables = 'ready';
   expect(projectTurn(state, draft).pureLove?.activeSegmentId).toBe('PL_ARCHIVE_segment');
-  for (const body of [variables, await outbound('world', state, draft)]) {
+  const world = await outbound('world', state, draft);
+  expect(variables).not.toMatch(/PL_ARCHIVE_segment|PURE_LOVE_CONTEXT/);
+  expect(world).toContain('PL_ARCHIVE_segment');
+  expect(world).toContain('dating');
+  for (const body of [variables, world]) {
+    expect(body).not.toMatch(/ApplyPureLoveChanges|PL_ARCHIVE_transaction/);
     expect(body).toContain(relationshipCommandId);
     expect(body).not.toMatch(forbidden);
   }

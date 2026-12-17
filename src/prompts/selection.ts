@@ -32,6 +32,10 @@ export function moduleActivation(module: PromptModule, input: SelectionInput) {
     enabled = input.state?.playMode?.kind === 'adventure';
     reason = '当前存档的冒险模式';
   }
+  if (module.activation === 'pure-love-mode') {
+    enabled = input.state?.relationshipMode === 'pureLove';
+    reason = '仅纯爱存档按阶段加载';
+  }
   if (module.activation === 'always') {
     enabled = true;
     reason = '在所属阶段常驻，无关闭开关';

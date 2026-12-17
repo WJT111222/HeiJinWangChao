@@ -1924,7 +1924,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 19452,
+      "characters": 20067,
       "version": "1.2.0-variable-source-port",
       "messageRole": null,
       "activation": "never",
@@ -1934,7 +1934,7 @@
       "orderGroup": "reference",
       "reorderable": false,
       "category": "documentation",
-      "contentSha256": "291ba0f7503d52cb805803624f31de047e25609249f3ed29a25e14bdf6f0fb55",
+      "contentSha256": "d184f28f83dc44d8be0a9382adb11f0927afd7dd8d17eab5eac3561ee640b0c1",
       "placeholders": [
         "immediateMemoryTurns",
         "maxNarrativeChars",
@@ -3250,6 +3250,87 @@
       "contentSha256": "221cf7244ee26e25633ae1c81ba92ae45bed420b7d78b05580ab6047528a797d",
       "placeholders": [],
       "templateId": "doll"
+    },
+    {
+      "id": "pureLove.story",
+      "path": "pureLove/story.md",
+      "title": "纯爱模式 · 两个人的生活",
+      "kind": "prompt",
+      "applicableStages": [
+        "story"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 337,
+      "version": "1.0.0",
+      "messageRole": "system",
+      "activation": "pure-love-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 306,
+      "orderGroup": "planning",
+      "reorderable": false,
+      "category": "planning",
+      "contentSha256": "01ff0c14db457cbf60ea9c336d353875d301d6729b2100a00a38da937cc28660",
+      "placeholders": []
+    },
+    {
+      "id": "pureLove.entities",
+      "path": "pureLove/entities.md",
+      "title": "纯爱模式 · 关系与共同经历",
+      "kind": "prompt",
+      "applicableStages": [
+        "entities"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 1351,
+      "version": "1.0.0",
+      "messageRole": "system",
+      "activation": "pure-love-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 306,
+      "orderGroup": "output",
+      "reorderable": false,
+      "category": "output",
+      "contentSha256": "99ebbbd8f989aef4c450299d2a86824c1d87919523d97b84ce5a1d1a4aefa4b4",
+      "placeholders": []
+    },
+    {
+      "id": "pureLove.world",
+      "path": "pureLove/world.md",
+      "title": "纯爱模式 · 独立生活",
+      "kind": "prompt",
+      "applicableStages": [
+        "world"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 608,
+      "version": "1.0.0",
+      "messageRole": "system",
+      "activation": "pure-love-mode",
+      "permanent": false,
+      "configurable": false,
+      "defaultOrder": 306,
+      "orderGroup": "output",
+      "reorderable": false,
+      "category": "output",
+      "contentSha256": "11007c3c4c229f339c167fc9e4a0ee809de28be96b31375cf02a8bbe7a7355ab",
+      "placeholders": []
     }
   ]
 }

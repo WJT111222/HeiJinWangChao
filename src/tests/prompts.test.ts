@@ -111,7 +111,7 @@ describe('M3-P1 静态资源注册（不是提示词组装或 API 请求）', ()
         ).toEqual(
           stage === 'story'
             ? ['shared.06_story_output', 'shared.09_dialogue_labels']
-            : stage === 'variables' ? ['shared.07_command_output'] : ['shared.08_world_output','shared.history_output','shared.phone_moments'],
+            : stage === 'variables' ? ['shared.07_command_output'] : ['pureLove.world','shared.08_world_output','shared.history_output','shared.phone_moments'],
         );
         if (stage !== 'story')
           expect(
@@ -473,8 +473,8 @@ describe('M3-P1 审阅修订与 P2 协议差异记录', () => {
     const todo = text('docs/OUTPUT_CONTRACT.md');
     expect(todo).toContain('M3-P2 待办');
     const baseCommands = DomainCommandSchema.options.filter(option => !isSystemCommandType(option.shape.type.value));
-    expect(baseCommands.filter(option => option.shape.type.value !== 'ApplyPureLoveChanges')).toHaveLength(51);
-    expect(baseCommands).toHaveLength(52);
+    expect(baseCommands.filter(option => !['ApplyPureLoveChanges','ApplyPureLoveBackground'].includes(option.shape.type.value))).toHaveLength(51);
+    expect(baseCommands).toHaveLength(53);
     expect(DomainCommandSchema.options).toHaveLength(baseCommands.length + systemFlowCommandTypes.length);
     for (const option of baseCommands)
       expect(todo).toContain(option.shape.type.value);

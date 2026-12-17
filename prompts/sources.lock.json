@@ -2527,6 +2527,24 @@
       "sourcePath": "prompts/phone/doll_blackbook.md",
       "sourceSha256": "221cf7244ee26e25633ae1c81ba92ae45bed420b7d78b05580ab6047528a797d",
       "treatment": "verbatim"
+    },
+    "pureLove/story.md": {
+      "origin": "project",
+      "sourcePath": "prompts/pureLove/story.md",
+      "sourceSha256": "01ff0c14db457cbf60ea9c336d353875d301d6729b2100a00a38da937cc28660",
+      "treatment": "verbatim"
+    },
+    "pureLove/entities.md": {
+      "origin": "project",
+      "sourcePath": "prompts/pureLove/entities.md",
+      "sourceSha256": "99ebbbd8f989aef4c450299d2a86824c1d87919523d97b84ce5a1d1a4aefa4b4",
+      "treatment": "verbatim"
+    },
+    "pureLove/world.md": {
+      "origin": "project",
+      "sourcePath": "prompts/pureLove/world.md",
+      "sourceSha256": "11007c3c4c229f339c167fc9e4a0ee809de28be96b31375cf02a8bbe7a7355ab",
+      "treatment": "verbatim"
     }
   },
   "m5P6": {

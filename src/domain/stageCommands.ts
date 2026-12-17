@@ -9,7 +9,7 @@ type CommandType = DomainCommand['type'];
 export const offscreenGroups = {
   worldCommands: [
     'CreateNpc', 'UpdateNpc', 'RecordNpcMemory', 'CreateLocation', 'CreateOrganization',
-    'UpdateOrganization', 'RecordOrgRelation', 'RecordHistory', 'SchedulePhoneMessage', 'SeedTopic', 'ApplyHaremBackground',
+    'UpdateOrganization', 'RecordOrgRelation', 'RecordHistory', 'SchedulePhoneMessage', 'SeedTopic', 'ApplyHaremBackground', 'ApplyPureLoveBackground',
     ...momentCommandTypes,
   ],
   taskCommands: ['SaveTask'],
@@ -40,7 +40,7 @@ export type VariablePhase = keyof typeof stageCommands;
 export function commandsForPhase(phase: VariablePhase, mode: 'opening' | 'regular', historical = false, systemBound = false, relationship: RelationshipMode = 'harem') {
   const registered: readonly CommandType[] = stageCommands[phase];
   return registered.filter(type =>
-    (relationship === 'pureLove' ? type !== 'ApplyHaremChanges' && type !== 'ApplyHaremBackground' : type !== 'ApplyPureLoveChanges') &&
+    (relationship === 'pureLove' ? type !== 'ApplyHaremChanges' && type !== 'ApplyHaremBackground' : type !== 'ApplyPureLoveChanges' && type !== 'ApplyPureLoveBackground') &&
     (systemBound || !isSystemCommandType(type)) &&
     (!['SchedulePhoneMessage','SeedTopic'].includes(type) || mode === 'regular') &&
     (type !== 'InitializeOpeningState' || mode === 'opening') &&
