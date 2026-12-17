@@ -18,6 +18,7 @@ import './variable-manager.css';
 import { VariableTree } from './VariableTree';
 import {
   json,
+  privatePartnerRecord,
   registeredPaths,
   revisePath,
   rootsFor,
@@ -262,7 +263,14 @@ export function VariableManager({
             disabled={typing || operation !== 'set'}
             onClick={() => {
               try {
-                startEditor(editor.path, json(atPath(working, parsePointer(editor.path))));
+                const path = parsePointer(editor.path);
+                if (working.pureLove && privatePartnerRecord(working, path[0])) {
+                  setMessage(path[0] === 'pureLove'
+                    ? '请在世界资料的伴侣档案中查阅。'
+                    : '已执行命令可能包含未公开的亲子记录，无法直接查阅。');
+                  return;
+                }
+                startEditor(editor.path, json(atPath(working, path)));
               } catch {
                 setMessage('变量路径无效。');
               }
@@ -334,7 +342,7 @@ export function VariableManager({
       </header>
       <fieldset disabled={saving} className="vm-workspace">
         <nav className="vm-domains" aria-label="变量分区">
-          {sections.map((name) => (
+          {sections.filter(name => name !== '后宫' || !base.state.pureLove).map((name) => (
             <button key={name} aria-pressed={section === name} onClick={() => navigate(name, mode)}>
               {name}
             </button>

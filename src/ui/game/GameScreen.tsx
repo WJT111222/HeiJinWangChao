@@ -66,8 +66,10 @@ import type { CompanionProfile } from '../../services/local/companionProfile';
 import type { TurnDraft } from '../../domain/drafts';
 import type { Settings } from '../settings/model';
 import { Dialog, Detail } from '../Dialog';
-import { DiaryControls } from './DiaryControls';
-import { Panels, panelNames } from '../panels/Panels';
+import { DiaryBackground } from './DiaryControls';
+import { usePartnerSelection } from './partner/usePartnerSelection';
+import { PartnerPanel } from './partner/PartnerPanel';
+import { Panels, panelsFor } from '../panels/Panels';
 import { archivePanelHeadings, desktopArchiveHeading } from '../panels/archivePanelHeadings';
 import type { PanelName } from '../panels/Panels';
 import { playerView, dateTime } from '../panels/playerView';
@@ -182,7 +184,7 @@ export function GameScreen({
   instance?: string;
   renderSettings?: (maintenance: ReactNode) => ReactNode;
 }) {
-  const [archiveTarget, setArchiveTarget] = useState<{panel: 'NPC' | '势力组织' | '世界事件' | '地图' | '物品栏'; id: string}>();
+  const [archiveTarget, setArchiveTarget] = useState<{panel: 'NPC' | '势力组织' | '世界事件' | '地图' | '物品栏'; id: string; fromPartner?: boolean}>();
   const archiveReading=useRef<{events?:WorldEventsUiState;history?:HistoryUiState;memory?:MemoryUiState;map?:MapUiState}>({});
   const changeOpener=useRef<HTMLElement|null>(null);
   const archiveSelection = useRef<Partial<Record<'NPC' | '势力组织' | '物品栏', string>>>({});
@@ -211,8 +213,16 @@ export function GameScreen({
   const phoneButton = (mobile: boolean) => <PhoneEntry mobile={mobile} count={phone.unreadCount} open={phoneOpen}
     onClick={() => outsideSettings(() => setPanel(phoneOpen ? undefined : '手机'))}/>;
   const theaterActive = panel === '小剧场' && !desktopSettings;
-  const desktopArchive = !compactSidebars && !desktopSettings && (panel === 'NPC' || panel === '势力组织' || panel === '我的势力' || panel === '人物档案' || panel === '物品栏' || panel === '经济与资产' || panel === '世界事件' || panel === '历史时间轴' || panel === '记忆' || panel === '地图' || panel === '后宫') ? panel : undefined;
-  function openChange(target:ChangeTarget){
+  const panelNames = panelsFor(state);
+  const titleOf = (name: string) => name === '伴侣' ? '伴侣档案' : name;
+  const fromPartner = panel === '地图' && archiveTarget?.fromPartner;
+  function closeArchive() {
+    setPanel(fromPartner ? '伴侣' : undefined);
+    setArchiveTarget(undefined);
+  }
+  const backToPartner = fromPartner && <button type="button" className="partner-map-back" onClick={closeArchive}>← 返回伴侣档案</button>;
+  const desktopArchive = !compactSidebars && !desktopSettings && (panel === 'NPC' || panel === '势力组织' || panel === '我的势力' || panel === '人物档案' || panel === '物品栏' || panel === '经济与资产' || panel === '世界事件' || panel === '历史时间轴' || panel === '记忆' || panel === '地图' || panel === '后宫' || panel === '伴侣') ? panel : undefined;
+  function openChange(target:ChangeTarget, partnerMap = false){
     changeOpener.current=compactSidebars?document.querySelector<HTMLButtonElement>('.chg-btn'):document.activeElement as HTMLElement|null;
     if(target.panel==='NPC'||target.panel==='势力组织'||target.panel==='世界事件'){
       if(target.id){openArchive(target.panel,target.id);return;}
@@ -225,14 +235,14 @@ export function GameScreen({
     if(target.panel==='地图'&&target.id){
       const projection=mapProjection(view.locations,hero.locationId),path=projection.path(target.id),limits:Record<string,number>={};
       for(const place of path){const up=projection.parent.get(place.id),siblings=up?projection.children.get(up)??[]:projection.roots;limits[up??'__roots__']=Math.max(50,siblings.findIndex(p=>p.id===place.id)+1);}
-      archiveReading.current.map={selected:target.id,expanded:path.map(p=>p.id),query:'',limits};setArchiveTarget({panel:'地图',id:target.id});
+      archiveReading.current.map={selected:target.id,expanded:path.map(p=>p.id),query:'',limits};setArchiveTarget({panel:'地图',id:target.id,fromPartner:partnerMap});
+      if (partnerMap) changeOpener.current = null;
     }
     if(target.panel==='历史时间轴')archiveReading.current.history={tab:target.id?'chronicles':'records',selected:target.id,query:'',year:'all',page:0,groupPages:{}};
     if(target.panel==='记忆')archiveReading.current.memory={level:target.level??'immediate',query:'',memoryQuery:'',page:0,sourceIds:[],sourcePage:0};
     setPanel(target.panel);
   }
   const [worldDirectoryOpen, setWorldDirectoryOpen] = useState(false);
-  const [diaryOpen, setDiaryOpen] = useState(false);
   const [diagnosticsOpen,setDiagnosticsOpen]=useState(false);
   const instructionsButton = (
     <button type="button" className="player-instructions-trigger" data-configured={Boolean(settings.prompts.playerInstructions)}
@@ -352,7 +362,8 @@ export function GameScreen({
     onNpcManaged(result);
     if (target?.kind === 'contact' || target?.kind === 'npc') privateChat.contactRemoved(target.id);
   });
-  const busy = otherOperationsBusy || listRemoval.pending;
+  const selection = usePartnerSelection(repository, { state, draft, instance }, otherOperationsBusy || listRemoval.pending, onNpcManaged);
+  const busy = otherOperationsBusy || listRemoval.pending || selection.pending;
   useEffect(() => { enterTavernChat(state.saveId, instance); }, [state.saveId, instance]);
   useEffect(() => () => invalidatePresetRetry(), []);
   const recentActions = useRef<{ state: GameState; actions: Record<string, string> }>(undefined);
@@ -607,7 +618,11 @@ export function GameScreen({
   const systemNotices = useMemo(() => systemTurnNotices(state.system?.records, state.journal), [state.system, state.journal]);
   const doll = state.system?.specialFeatures.doll;
   const dollName = (doll?.npcId && state.npc[doll.npcId]?.name) || doll?.name;
-  const view = useMemo(() => playerView(state, companionProfile, settings.memory.immediateWindowSize), [state, companionProfile, settings.memory.immediateWindowSize]);
+  const view = useMemo(() => playerView(state, companionProfile, settings.memory.immediateWindowSize, useWorldStage), [state, companionProfile, settings.memory.immediateWindowSize, useWorldStage]);
+  const diary = { store: repository.diaries, state, instance: instance ?? null, settings };
+  const partnerPanel = panel === '伴侣' && view.pureLove &&
+    <PartnerPanel key={JSON.stringify([state.saveId, instance])} view={view} access={{ diary, selection }}
+      management={npcManagement} onLocation={id => openChange({ panel:'地图', id }, true)} />;
   const showChanges=Boolean(view.journal.length)&&!workflowBusy&&!draft?.story&&(!draft||awaitingAction);
   const turnComparison=useTurnComparison(state,repository,showChanges);
   const changeBadges=useMemo(()=>turnChangeBadges(turnComparison.groups),[turnComparison.groups]);
@@ -750,10 +765,6 @@ export function GameScreen({
         <span className="dock-seal" aria-hidden="true">{archivePanelHeadings[name].seal}{compactSidebars&&Boolean(changeBadges[name])&&<span className="turn-change-badge" data-change-panel={name} aria-hidden="true">{changeBadges[name]}</span>}</span>
         <span>{name}</span>
       </button>)}
-      {state.pureLove && <button aria-haspopup="dialog" onClick={() => outsideSettings(() => {
-        setWorldDirectoryOpen(false);
-        setDiaryOpen(true);
-      })}><span className="dock-seal" aria-hidden="true">记</span><span>伴侣日记</span></button>}
       <button data-archive-panel="小剧场" aria-current={!compactSidebars && panel === '小剧场' ? 'true' : undefined} onClick={() => outsideSettings(() => {
         changeOpener.current = null;
         setArchiveTarget(undefined);
@@ -1397,18 +1408,17 @@ export function GameScreen({
       {compactSidebars && mobileStatusOpen && <Dialog title="此时此地" mobileVariant="sheet" sheetExpandable seal={mobileCitySeal(state)} eyebrow="NOW · HERE" className="mobile-status-sheet" onClose={()=>setMobileStatusOpen(false)} returnFocus={()=>document.querySelector<HTMLElement>('[data-mobile-status]')??mobileReturnFocus('hero')}>
         <MobileStatus state={state} equipment={equipment} onProfile={()=>{setMobileStatusOpen(false);setPanel('人物档案');}} onEconomy={()=>{setMobileStatusOpen(false);setPanel('经济与资产');}}/>
       </Dialog>}
-      {state.pureLove && <DiaryControls key={JSON.stringify([state.saveId, instance])}
-        store={repository.diaries} state={state} instance={instance ?? null} open={diaryOpen}
-        worldEnabled={useWorldStage} timeoutSeconds={settings.runtime.timeoutSeconds}
-        diaryReferenceTurns={settings.diaryReferenceTurns} onClose={() => setDiaryOpen(false)} />}
+      {state.pureLove && <DiaryBackground key={JSON.stringify([state.saveId, instance])} {...diary} />}
       {compactSidebars && worldDirectoryOpen && <Dialog title="世界资料" tone="paper" paperPalette mobileVariant="sheet" sheetExpandable seal="世" eyebrow="WORLD ARCHIVE" className="world-directory" onClose={() => setWorldDirectoryOpen(false)} returnFocus={()=>mobileReturnFocus('world')}>
         {worldNavigation}
         <p className="muted mobile-world-hint">从身边的人，到更远的城市。</p>
       </Dialog>}
-      {desktopArchive && <ArchivePanel key={desktopArchive} title={desktopArchive} className={desktopArchive === '世界事件' ? 'world-events-dialog' : desktopArchive === '历史时间轴' ? 'history-dialog' : undefined} {...desktopArchiveHeading(desktopArchive, hero.name)} total={panelNames.length + 1} index={(panelNames as readonly string[]).indexOf(desktopArchive) + 1 || 1}
+      {desktopArchive && <ArchivePanel key={desktopArchive} title={titleOf(desktopArchive)} className={desktopArchive === '世界事件' ? 'world-events-dialog' : desktopArchive === '历史时间轴' ? 'history-dialog' : undefined} {...desktopArchiveHeading(desktopArchive, hero.name)} total={panelNames.length + 1} index={(panelNames as readonly string[]).indexOf(desktopArchive) + 1 || 1}
         eyebrow={desktopArchive === '人物档案' || desktopArchive === '经济与资产' ? 'PROTAGONIST · 主角档案' : undefined}
-        onClose={() => { setPanel(undefined); setArchiveTarget(undefined); }} returnFocus={() => changeOpener.current?.isConnected?changeOpener.current:document.querySelector<HTMLButtonElement>(`[data-archive-panel="${desktopArchive}"]`)}>
-        {desktopArchive === '人物档案' ? <ProfilePanel state={state} equipment={equipment} candidateTime={openingTime?.endAt} onEconomy={() => setPanel('经济与资产')} onNpc={() => { setArchiveTarget(undefined); setPanel('NPC'); }} onSaves={onSaves} />
+        onClose={closeArchive} returnFocus={() => changeOpener.current?.isConnected?changeOpener.current:document.querySelector<HTMLButtonElement>(`[data-archive-panel="${desktopArchive}"]`)}>
+        {backToPartner}
+        {desktopArchive === '伴侣' ? partnerPanel
+          : desktopArchive === '人物档案' ? <ProfilePanel state={state} equipment={equipment} candidateTime={openingTime?.endAt} onEconomy={() => setPanel('经济与资产')} onNpc={() => { setArchiveTarget(undefined); setPanel('NPC'); }} onSaves={onSaves} />
           : desktopArchive === '后宫' ? <HaremPanel view={view} management={npcManagement}/>
           : desktopArchive === 'NPC' ? <NpcPanel view={view} management={npcManagement} removal={listRemoval.controls} initialId={archiveTarget?.panel === 'NPC' ? archiveTarget.id : archiveSelection.current.NPC} onOpenOrganization={id => openArchive('势力组织', id)} onSelect={id => { archiveSelection.current.NPC = id; }} desktop />
           : desktopArchive === '物品栏' ? <InventoryPanel view={view} removal={listRemoval.controls} desktop initialId={archiveSelection.current['物品栏']} onSelect={id=>{archiveSelection.current['物品栏']=id;}} onOpenProfile={id=>{if(id===hero.id){setArchiveTarget(undefined);setPanel('人物档案');}}} />
@@ -1434,8 +1444,9 @@ export function GameScreen({
         <SystemFlowPanel system={state.system} state={state} shop={shop} busy={busy} sceneEnabled={settings.runtime.useVariableStage} onClose={() => setPanel(undefined)} />
       )}
       {panel && panel !== '系统' && panel !== '手机' && panel !== '小剧场' && !desktopArchive && !desktopSettings && (
-        <Dialog title={panel} tone="paper" paperPalette mobileVariant="sheet" sheetFull seal={archivePanelHeadings[panel].seal} eyebrow="WORLD · ARCHIVE" returnFocus={()=>changeOpener.current?.isConnected?changeOpener.current:mobileReturnFocus(panel==='人物档案'||panel==='经济与资产'?'hero':'world')} className={`mobile-archive ${panel === 'NPC' ? 'npc-dialog' : panel === '物品栏' ? 'inventory-dialog' : panel === '历史时间轴' ? 'history-dialog' : panel === '世界事件' ? 'world-events-dialog' : panel === '势力组织' ? 'organization-dialog' : panel === '我的势力' ? 'faction-dialog' : ''}`} onClose={() => { setPanel(undefined); setArchiveTarget(undefined); }}>
-          {panel === '人物档案' ? (
+        <Dialog title={titleOf(panel)} tone="paper" paperPalette mobileVariant="sheet" sheetFull sheetExpandable={panel === '伴侣'} seal={archivePanelHeadings[panel].seal} eyebrow="WORLD · ARCHIVE" returnFocus={()=>changeOpener.current?.isConnected?changeOpener.current:mobileReturnFocus(panel==='人物档案'||panel==='经济与资产'?'hero':'world')} className={`mobile-archive ${panel === 'NPC' ? 'npc-dialog' : panel === '物品栏' ? 'inventory-dialog' : panel === '历史时间轴' ? 'history-dialog' : panel === '世界事件' ? 'world-events-dialog' : panel === '势力组织' ? 'organization-dialog' : panel === '我的势力' ? 'faction-dialog' : ''}`} onClose={closeArchive}>
+          {backToPartner}
+          {panel === '伴侣' ? partnerPanel : panel === '人物档案' ? (
             <>
             <p>游玩模式 · {state.playMode?.kind === 'adventure' ? '冒险模式' : '探索模式'}</p>
             <ImageAvatar kind="player" id={hero.id}/><Portraits kind="player" id={hero.id}/>

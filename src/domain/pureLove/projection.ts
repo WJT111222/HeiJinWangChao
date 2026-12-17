@@ -32,18 +32,21 @@ function agreements(rows: Agreement[], turns: ReadonlySet<string>) {
     });
 }
 
-function current(state: GameState, segment: PartnerSegment, turns: ReadonlySet<string>, worldEnabled: boolean) {
-  const { npcId, identityKey, status, origin, history, activity, innerThought, longTermGoals, livingSituation } = segment;
+export function isPartnerActivityStale(state: GameState, { npcId, activity }: PartnerSegment, worldEnabled: boolean) {
   // A changed observation site or elapsed estimate only asks for a fresh
   // assessment. Neither implies that an activity has stopped.
-  const stale = !worldEnabled || !activity?.observedLocationId ||
+  return !worldEnabled || !activity?.observedLocationId ||
     activity.observedLocationId !== state.npc[npcId].locationId ||
     (activity.expectedEndAt !== null && Date.parse(activity.expectedEndAt) <= Date.parse(state.worldClock));
+}
+
+function current(state: GameState, segment: PartnerSegment, turns: ReadonlySet<string>, worldEnabled: boolean) {
+  const { npcId, identityKey, status, origin, history, activity, innerThought, longTermGoals, livingSituation } = segment;
   return {
     npcId, identityKey, segmentId: segment.id, status, origin,
     history: history.slice(-4).map(change => ({ status: change.status, at: state.openingTimePending ? null : change.at })),
     activity: activity && { text: activity.text, startedAt: activity.startedAt, expectedEndAt: activity.expectedEndAt,
-      at: activity.at, lastRecordedOnly: stale },
+      at: activity.at, lastRecordedOnly: isPartnerActivityStale(state, segment, worldEnabled) },
     innerThought: innerThought && { text: innerThought.text, at: innerThought.at, lastRecordedOnly: !worldEnabled },
     longTermGoals: longTermGoals && { goals: longTermGoals.goals.slice(0, 4), at: longTermGoals.at, lastRecordedOnly: !worldEnabled },
     livingSituation: livingSituation && { text: livingSituation.text, at: livingSituation.at },

@@ -9,8 +9,9 @@ import type { BirthDate } from '../../domain/birthdays';
 import { IdSchema, GameTimeSchema, requireData, DataError } from '../../domain/common';
 import { createGameState, GameStateSchema } from '../../domain/state';
 import { SpecialNpcSchema } from '../../domain/npc/schema';
-import { HaremGenderPreferenceSchema } from '../../domain/harem/schema';
+import { haremGenderPreference, HaremGenderPreferenceSchema, haremJoinGenderAllowed } from '../../domain/harem/schema';
 import { bindOpeningPartner } from '../../domain/pureLove/apply';
+import { eligiblePartner } from '../../domain/pureLove/validation';
 import { FormalStatusSchema, relationshipMode, RelationshipModeSchema } from '../../domain/pureLove/schema';
 import { TalentIdSchema } from '../../domain/protagonist/talents';
 import { CustomTalentSchema, singleTalent } from '../../domain/protagonist/customTalent';
@@ -119,6 +120,15 @@ export function creationCompanions(form: Creation): CompanionDraft[] {
   return form.companions ?? (form.hasCompanion
     ? [{ id: 'companion', fields: form.companion, brief: form.companionBrief }]
     : []);
+}
+export function selectOpeningPartner(cards: CompanionDraft[], id?: string): CompanionDraft[] {
+  return cards.map(row => {
+    if (row.id === id) return row.openingPartner ? row : { ...row, openingPartner: {} };
+    if (!row.openingPartner) return row;
+    const next = { ...row };
+    delete next.openingPartner;
+    return next;
+  });
 }
 export function newCompanionDraft(fields: CompanionDraft['fields'], brief?: string, first = false): CompanionDraft {
   return { id: first ? 'companion' : 'companion-' + crypto.randomUUID(), fields: { ...fields }, brief };
@@ -236,6 +246,16 @@ function authoredBirthday(text: string, name: string, firstPerson = false): Birt
 function specifiedCreationBirthday(form: Creation) {
   return form.person.birthDate ?? authoredBirthday(form.background, form.person.name, true);
 }
+// Check the same age and preference as bindOpeningPartner before the player leaves the card.
+export function openingPartnerIssue(form: Creation, { fields, gender }: CompanionDraft) {
+  if (!gender || gender === 'unknown') return '请先选择同伴性别。';
+  const clock = form.openingTimePending ? undefined : form.worldClock;
+  const birthDate = clock ? authoredBirthday(fields.background, fields.name) : undefined;
+  if (!eligiblePartner({ gender, age: readAge(fields.age), birthDate }, clock))
+    return '请核对同伴年龄，只有已确认满 18 岁的同伴才能指定。';
+  if (!haremJoinGenderAllowed(haremGenderPreference(form), gender))
+    return '同伴性别与当前偏好不符，可在本页调整性别偏好。';
+}
 export function creationBirthday(form: Creation) {
   const date = specifiedCreationBirthday(form);
   const clock = form.openingTimePending ? undefined : form.worldClock;
@@ -286,6 +306,8 @@ export function validateStep(form: Creation, step = form.step) {
     if (selected.length) {
       requireData(form.relationshipMode === 'pureLove', 'COMPANION', '只有纯爱模式可以指定开局伴侣');
       requireData(selected.length === 1, 'COMPANION', '开局只能指定一位伴侣');
+      const issue = openingPartnerIssue(form, selected[0]);
+      if (issue) throw new DataError('PARTNER_ELIGIBILITY', issue);
     }
     for (const { fields } of companions) {
       requireData(fields.name.trim() && fields.relationship.trim(), 'COMPANION', '请填写同伴姓名及与主角的关系');

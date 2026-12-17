@@ -1,4 +1,5 @@
 import { requireData } from '../../domain/common';
+import { diaryPage, type DiaryQuery } from '../../domain/pureLove/diaryPage';
 import { makeDiaryTask, retainedDiarySource, type DiaryTask } from '../../domain/pureLove/diaryTask';
 import { GameStateSchema, type GameState } from '../../domain/state';
 import { request, transaction } from './idb';
@@ -9,18 +10,25 @@ type ReadState = (raw: unknown, saveId: string) => GameState;
 export class DiaryRepository {
   constructor(private readonly database: IDBDatabase, private readonly readState: ReadState) {}
 
-  async status(saveId: string, instance: string | null, revision: number) {
+  async status(expected: Pick<GameState, 'saveId' | 'createdAt' | 'revision' | 'npcManagementRevision'>,
+    instance: string | null, query: DiaryQuery) {
+    const { saveId, revision } = expected;
     return transaction(this.database, ['saves', 'saveControls'], 'readonly', async tx => {
       const control = await readControl(tx, saveId);
       const state = this.readState(await request(tx.objectStore('saves').get(saveId)), saveId);
       const love = state.pureLove;
-      requireData(love && controlInstance(control) === instance && state.revision === revision,
+      requireData(love && controlInstance(control) === instance && state.revision === revision &&
+        state.createdAt === expected.createdAt && state.npcManagementRevision === expected.npcManagementRevision,
         'DIARY_CONFLICT', '存档已变化，请重新打开。');
       const turnId = state.journal.at(-1)?.turnId, segmentId = love.activeSegmentId;
       const jobs = control?.diaryJobs ?? [];
       const same = (row: { turnId: string; segmentId: string }) => row.turnId === turnId && row.segmentId === segmentId;
       const archived = love.diaries.some(same);
-      return { jobs, automatic: love.autoDiary !== false, archived,
+      // Never retain the frozen writing context in a view. Retry reopens the original ticket by id.
+      const tasks = jobs.map(({ id, npcId, segmentId, attempt, at, status, error }) =>
+        ({ id, npcId, segmentId, attempt, at, status, error }));
+      return { revision, npcManagementRevision: state.npcManagementRevision,
+        jobs: tasks, book: diaryPage(state, query), automatic: love.autoDiary !== false, archived,
         target: turnId && segmentId && !archived && !jobs.some(same) ? { turnId, segmentId } : undefined };
     });
   }

@@ -11,6 +11,7 @@ export const archivePanelHeadings: Record<ArchivePanelName, {
   势力组织: { seal: '势', subtitle: '势力与机构' },
   我的势力: { seal: '盟', subtitle: '主角的主势力' },
   后宫: { seal: '家', subtitle: '成员与家庭' },
+  伴侣: { seal: '伴', subtitle: '相处与生活' },
   地图: { seal: '图', subtitle: '地点层级' },
   物品栏: { seal: '物', subtitle: '随身与仓储' },
   世界事件: { seal: '事', subtitle: '进行中的事' },

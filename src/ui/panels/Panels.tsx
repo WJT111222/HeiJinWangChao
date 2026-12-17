@@ -1,4 +1,5 @@
 import type { ListRemovalControls } from '../game/useListRemoval';
+import { PartnerPanel, type PartnerAccess } from '../game/partner/PartnerPanel';
 import { HaremPanel } from './HaremPanel';
 import { WorldEventsPanel } from './WorldEventsPanel';
 import { MapPanel } from './MapPanel';
@@ -24,9 +25,15 @@ export const panelNames = [
   '历史时间轴',
   '记忆',
 ] as const;
-export type PanelName = (typeof panelNames)[number];
-export function Panels({ name, view, onOpenHistory, npcManagement, initialId, links, removal }: { name: PanelName; view: PlayerView; onOpenHistory?:()=>void; npcManagement?: NpcManagement; removal?: ListRemovalControls; initialId?: string; links?: ArchiveLinks }) {
-  if (name === '后宫') return <HaremPanel view={view} management={npcManagement}/>;
+export type PanelName = (typeof panelNames)[number] | '伴侣';
+const partnerPanels = panelNames.map((name): PanelName => name === '后宫' ? '伴侣' : name);
+export function panelsFor(state: { relationshipMode?: string }) {
+  return state.relationshipMode === 'pureLove' ? partnerPanels : panelNames;
+}
+export function Panels({ name, view, partner, onOpenHistory, npcManagement, initialId, links, removal }: { name: PanelName; view: PlayerView; partner?: PartnerAccess; onOpenHistory?:()=>void; npcManagement?: NpcManagement; removal?: ListRemovalControls; initialId?: string; links?: ArchiveLinks }) {
+  if (name === '伴侣') return partner && view.pureLove
+    ? <PartnerPanel view={view} access={partner} management={npcManagement} onLocation={links?.location} /> : null;
+  if (name === '后宫') return view.pureLove ? null : <HaremPanel view={view} management={npcManagement}/>;
   if (name === 'NPC') return <NpcPanel view={view} management={npcManagement} removal={removal} initialId={initialId} onOpenOrganization={links?.organization} />;
   if (name === '势力组织') return <OrganizationPanel view={view} initialId={initialId} links={links}/>;
   if (name === '我的势力') return <FactionPanel view={view} links={links}/>;

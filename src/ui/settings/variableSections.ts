@@ -27,11 +27,18 @@ export const sectionRoots = {
 } satisfies Record<string, (keyof GameState)[]>;
 export const sections = [...Object.keys(sectionRoots), '存档'] as const;
 const classified = new Set<string>(Object.values(sectionRoots).flat());
+// 幂等指纹含完整命令（包括未公开的亲子事实），与伴侣原档一起隔离，避免逐条解析或改写存档。
+export function privatePartnerRecord(state: GameState, root: string) {
+  return root === 'pureLove' || (root === 'appliedCommands' && !!state.pureLove);
+}
+function separateRecord(state: GameState, root: string) {
+  return root === 'legacyBirthdayBaseline' || privatePartnerRecord(state, root);
+}
 export function rootsFor(state: GameState, section: string) {
   const roots: string[] = sectionRoots[section as keyof typeof sectionRoots] ?? [];
   return section === '存档'
-    ? Object.keys(state).filter((k) => !classified.has(k) && k !== 'legacyBirthdayBaseline')
-    : roots;
+    ? Object.keys(state).filter((k) => !classified.has(k) && !separateRecord(state, k))
+    : roots.filter((k) => !separateRecord(state, k));
 }
 
 export const labels: Record<string, string> = {
@@ -134,7 +141,7 @@ export function registeredPaths(state: GameState, search: string, limit: number)
   }
   for (const key of Object.keys(state)) {
     if (rows.length > limit) break;
-    if (key === 'legacyBirthdayBaseline') continue;
+    if (separateRecord(state, key)) continue;
     visit([key], atPath(state, [key]));
   }
   return rows;
