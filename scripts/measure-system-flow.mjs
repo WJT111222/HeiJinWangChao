@@ -18,8 +18,8 @@ const content = messages => messages.map(m => m.content).join('\n');
 const baselineHashes = {
   "opening/story": "82ca8a8335471cdd06fd35803123d40c1d47f3d125630cabe5435596fbe7087d",
   "regular/story": "fd0f0b85ef08d46d3a1c337df20f7047e2442dbc35cb1742c97cdba3e3dc4595",
-  "opening/entities": "7f204ff249bdf58ffed14e9ffbd7660e217a40b5acfb76824fe97c92481009a9",
-  "regular/entities": "aaf7999d4fde15209d1f6a86b0a80e1c4231efe5fef2fc6ff3449496e3859990",
+  "opening/entities": "59ee78f4f2932bc09dacca6ed1daa082984292fbddf098b573de7c69105c9cc7",
+  "regular/entities": "109467dfab07a84a996faafe68fcc9b653884e762c338998d93fe78123b51d7f",
   "opening/variables": "d04993d7c116c1a5d14aff68955f59285fab89ed5c8268d62d404c0e477b04c5",
   "regular/variables": "32efe759ef889fcde1aadd8608b12ce213c334c32be4a3f83442b6dec54a088a",
   "opening/world": "a6293b2178c66c4690cac257ad4903a923fa7025e875cb35538c897c502aacde",

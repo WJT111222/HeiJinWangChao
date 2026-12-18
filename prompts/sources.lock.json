@@ -304,6 +304,10 @@
       "haremGenderOpen": {
         "notes": "私密设置同时限制新写私密档案与后宫加入。",
         "sha256": "9a972cfc27b91ad81106397eb081d90ca5e79caa9be670832865619ede602f8d"
+      },
+      "pregnancyRestore": {
+        "notes": "恢复女性成员妊娠操作，沿用现有知情与亲子结算。",
+        "sha256": "befbd0f5bdd698e5668de164805389b059383dc03a1a71f784a2c77eef3a7b4a"
       }
     },
     "variableGroups/npc_ordinary/update.md": {
@@ -386,6 +390,10 @@
       "haremGenderOpen": {
         "notes": "私密设置同时限制新写私密档案与后宫加入。",
         "sha256": "6a45c8459f6b299d5d5f90ed4a1516f5918b6f7b4a56d1405fa45f618ae785ef"
+      },
+      "pregnancyRestore": {
+        "notes": "恢复女性成员妊娠操作，沿用现有知情与亲子结算。",
+        "sha256": "10c483a122b9f43e404cce27379fb055c82d59e39aea308cd46870c2724eb274"
       }
     },
     "variableGroups/npc_ordinary/offscreen.md": {
@@ -2602,13 +2610,13 @@
     "pureLove/entities.md": {
       "origin": "project",
       "sourcePath": "prompts/pureLove/entities.md",
-      "sourceSha256": "72f6e095ea1e0fd9cca6fdabb8c1d1b8542bde5be69320a844e2e060dd91d9d2",
+      "sourceSha256": "570644094f3622aa568af20d953e29da1cf72ea42faabec388b183a02f771de1",
       "treatment": "verbatim"
     },
     "pureLove/world.md": {
       "origin": "project",
       "sourcePath": "prompts/pureLove/world.md",
-      "sourceSha256": "c4dd8d731c2b19ec223b4ccc5e463b8cd7ee919dc75afdd254798b364c320844",
+      "sourceSha256": "71570238725b7c532486b91134cb1a0194ae11926df94d836cc592c0ff075a6a",
       "treatment": "verbatim"
     },
     "pureLove/diary.md": {

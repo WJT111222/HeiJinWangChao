@@ -1,6 +1,7 @@
 import { activeMembers, currentStanding, haremGenderPreference, type HaremGenderPreference } from './schema';
 import type { Harem } from './schema';
 import type { NPC } from '../npc/schema';
+import { pregnancyFacts } from '../pregnancy';
 import type { GameState } from '../state';
 
 // Story only receives current public facts. Source histories remain in the save.
@@ -35,7 +36,7 @@ export function householdContext(h: Harem, people: Record<string, NPC>, variable
               visibility: m.plan.visibility,
             }
           : undefined,
-      // pregnancy stripped from runtime context
+      pregnancy: people[m.id]?.gender === 'female' && m.pregnancy && visible(m.pregnancy) ? pregnancyFacts(m.pregnancy) : undefined,
     })),
     pairs: h.pairs
       .filter((p) => visible(p) && (variables || (ids.has(p.leftNpcId) && ids.has(p.rightNpcId))))
@@ -61,15 +62,15 @@ export function householdContext(h: Harem, people: Record<string, NPC>, variable
 }
 
 /** The dossier consumes known facts only, leaving private records in the formal state. */
-export function playerHousehold(h: Harem): Harem {
+export function playerHousehold(h: Harem, people: Record<string, NPC>): Harem {
   return {
     members: Object.fromEntries(
-      Object.entries(h.members).map(([id, { plan, ...member }]) => [
+      Object.entries(h.members).map(([id, { plan, pregnancy, ...member }]) => [
         id,
         {
           ...member,
           ...(plan?.visibility === 'player_known' ? { plan } : {}),
-          // pregnancy not exposed in player view
+          ...(people[id]?.gender === 'female' && pregnancy?.visibility === 'player_known' ? { pregnancy } : {}),
         },
       ]),
     ),

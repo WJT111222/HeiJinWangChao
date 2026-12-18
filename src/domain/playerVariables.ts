@@ -7,8 +7,9 @@ import { editedMomentConflicts } from './momentActions';
 import { validatePendingChat } from './phone';
 import { systemDollId } from './systemFlow/doll';
 import { editablePartnerPath, editObservation, partnerEndingPath, settlePartnerEdits, type KnownChild } from './pureLove/playerEdits';
+import { preparePregnancyEdit } from './pregnancy';
 import { relationshipMode } from './pureLove/schema';
-import { partnerEditBasis } from './pureLove/playerRecords';
+import { pregnancyEditSource, partnerEditBasis } from './pureLove/playerRecords';
 import { reconcilePendingPureLove } from './pureLove/pending';
 import { applyPlayerVariableChanges, preparePlayerNpcEdits } from './playerVariableEffects';
 
@@ -113,6 +114,9 @@ const identityPath = (path: Path, name = pointer(path)) =>
 
 export function editableVariablePath(path: Path, state?: GameState): boolean {
   const [root, key, field] = path;
+  if (root === 'harem' && key === 'members' && path[3] === 'pregnancy' && state)
+    return relationshipMode(state) === 'harem' && state.npc[field]?.gender === 'female' &&
+      !!state.harem?.members[field] && !['at', 'reason', 'turnId'].includes(path[4]);
   if (!root || !Object.hasOwn(GameStateFieldsSchema.shape, root) || protectedRoots.has(root)) return false;
   if (root === 'pureLove') return editablePartnerPath(path, state);
   if (root === 'harem' && state && relationshipMode(state) === 'pureLove') return false;
@@ -154,7 +158,7 @@ function newRowDefaults(path: string, row?: Record<string, unknown>): Record<str
   const directThread = path.match(/^\/phone\/threads\/([^/]+)$/);
   if (directThread) return { npcId: directThread[1], createdTurnId: playerEditSource };
   if (/^\/phone\/formerDirectThreads\/[^/]+$/.test(path)) return { createdTurnId: playerEditSource };
-  if (/^\/(?:memories\/formerNpcMemories\/[^/]+\/relationshipNotes\/[^/]+|harem\/(?:overview|pairs\/[^/]+|children\/[^/]+(?:\/disclosure|\/corrections\/[^/]+)?|members\/[^/]+\/(?:changes\/[^/]+|plan|pregnancy)))$/.test(path))
+  if (/^\/(?:memories\/formerNpcMemories\/[^/]+\/relationshipNotes\/[^/]+|harem\/(?:overview|pairs\/[^/]+|children\/[^/]+(?:\/disclosure|\/corrections\/[^/]+)?|members\/[^/]+\/(?:changes\/[^/]+|plan)))$/.test(path))
     return { turnId: playerEditSource };
   return {};
 }
@@ -172,11 +176,26 @@ function checkPermissions(original: GameState, before: unknown, after: unknown, 
   const name = pointer(path);
   if (path.length === 1 && path[0] === 'pureLove' && original.pureLove) {
     const basis = partnerEditBasis(original, after);
+    const candidate = after as GameState['pureLove'];
+    for (const segment of Object.values(original.pureLove.segments)) {
+      const row = candidate?.segments?.[segment.id];
+      if (!row || !changesBetween(segment.pregnancy, row.pregnancy).length) continue;
+      if (original.npc[segment.npcId]?.gender !== 'female') throw new Error('只有女性伴侣可以修正妊娠记录。');
+      row.pregnancy = row.pregnancy == null ? undefined
+        : preparePregnancyEdit(segment.pregnancy, row.pregnancy, pregnancyEditSource(original, segment));
+    }
     for (const change of changesBetween(basis.pureLove, after, path)) {
+      if (change.path[1] === 'segments' && change.path[3] === 'pregnancy' &&
+        editablePartnerPath(change.path.slice(0, 4), basis)) continue;
       if (editablePartnerPath(change.path, basis) || partnerEndingPath(change.path, original.pureLove)) continue;
       if (editObservation(original, change.path, change.before, change.after)) continue;
       throw new Error(`只读或由专用事务维护的字段：${pointer(change.path)}。`);
     }
+    return;
+  }
+  if (path[0] === 'harem' && path[1] === 'members' && path[3] === 'pregnancy' && path.length === 4) {
+    if (!changesBetween(before, after).length) return;
+    if (!editableVariablePath(path, original)) throw new Error('只有女性成员可以修正妊娠记录。');
     return;
   }
   if (after === undefined && optionalRow(name)) {
@@ -232,6 +251,17 @@ export function validateVariableEdit(original: GameState, input: unknown, draft?
   const candidate = structuredClone(input);
   checkPermissions(original, original, candidate);
   preparePlayerNpcEdits(original, candidate);
+  if (variableRecord(candidate) && variableRecord(candidate.harem) && variableRecord(candidate.harem.members)) {
+    for (const [id, previous] of Object.entries(original.harem?.members ?? {})) {
+      const row = candidate.harem.members?.[id];
+      if (!variableRecord(row) || !changesBetween(previous.pregnancy, row.pregnancy).length) continue;
+      if (row.pregnancy != null && atPath(candidate, ['npc', id, 'gender']) !== 'female')
+        throw new Error('只有女性成员可以修正妊娠记录。');
+      row.pregnancy = preparePregnancyEdit(previous.pregnancy, row.pregnancy, {
+        at: original.worldClock, turnId: playerEditSource, reason: '玩家修正档案',
+      });
+    }
+  }
   const state = applyPlayerVariableChanges(original, parseState(GameStateFieldsSchema, candidate), draft);
   settlePartnerEdits(original, state, (before, after) => changesBetween(before, after).length > 0, known);
   const edited = parseState(GameStateSchema, state);

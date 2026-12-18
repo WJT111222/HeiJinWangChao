@@ -1,6 +1,8 @@
 import { atPath, changesBetween, editableVariablePath, pointer, variableRecord } from '../../domain/playerVariables';
+import { pregnancyFacts, PregnancyValueSchema } from '../../domain/pregnancy';
 import type { GameState } from '../../domain/state';
 import { canEnd } from '../../domain/pureLove/validation';
+import { pregnancyLabels, pregnancyOutcomes } from '../panels/pregnancyLabels';
 import { partnerEnding, partnerStatus } from '../panels/partnerLabels';
 import { dateTime } from '../panels/playerView';
 import { childView, partnerCollection, partnerObservation, rowView, stageCollection, visibleChildren } from './partnerRecords';
@@ -25,6 +27,7 @@ export function partnerVariables(state: GameState, basis = state) {
     ({ history: history.map(({ content, status }) => ({ content, status })) });
   return {
     segments: Object.fromEntries(segments.map(row => [row.id, {
+      ...(basis.npc[row.npcId]?.gender === 'female' ? { pregnancy: row.pregnancy ? pregnancyFacts(row.pregnancy) : null } : {}),
       status: row.status === 'ended' ? row.history.at(-1)!.endedBy : row.status,
       activity: { text: row.activity?.text ?? '', startedAt: row.activity?.startedAt ?? null,
         expectedEndAt: row.activity?.expectedEndAt ?? null },
@@ -67,6 +70,8 @@ export function partnerChoices(path: string[], basis: GameState): Record<string,
     if (field === 'visibility' && path[2]?.startsWith('new')) return { player_known: visibility.player_known };
     return field === 'kinship' ? kinships : field === 'visibility' ? visibility : undefined;
   }
+  if (path[3] === 'pregnancy') return field === 'visibility' ? visibility : field === 'status' ? pregnancyLabels
+    : field === 'outcome' ? pregnancyOutcomes : undefined;
   if (field !== 'status') return;
   if (path[3] === 'promises') return agreementStates;
   if (path[3] === 'jointPlans') return planStates;
@@ -85,6 +90,7 @@ export function partnerChoices(path: string[], basis: GameState): Record<string,
 const labels: Record<string, string> = {
   pureLove: '伴侣档案', segments: '关系段落', activity: '当前行为', startedAt: '开始时间',
   expectedEndAt: '预计结束时间', innerThought: '内心想法', longTermGoals: '长期目标', goals: '目标列表',
+  pregnancy: '妊娠', confirmedAt: '确认时间', estimatedDueAt: '预产时间', endedAt: '结束时间', outcome: '结果',
   livingSituation: '共同生活', timeline: '共同时间线', occurredAt: '发生时间', keepsakes: '共同纪念物',
   name: '名称', obtainedAt: '形成时间', description: '描述', meaning: '纪念意义', promises: '彼此约定',
   jointPlans: '共同计划', history: '变更记录', content: '内容', children: '子女关系', kinship: '亲属类型',
@@ -115,6 +121,7 @@ export function editableViewPath(path: string[], basis: GameState, value: unknow
   if (path[0] === 'pureLove') {
     if (value === undefined) return false;
     if (path[1] === 'children' && path[2]?.startsWith('new') && path[3] === 'visibility') return false;
+    if (path[3] === 'pregnancy') return editableVariablePath(path, basis);
     if (partnerCollection(path) || partnerCollection(path.slice(0, -1)) || partnerObservation(path)) return true;
     if (path[1] === 'children' || partnerCollection(path.slice(0, 4)))
       return value === null || typeof value === 'string';
@@ -131,6 +138,20 @@ export function stagePartnerVariables(state: GameState, basis: GameState, view: 
     const path = change.path;
     const after = partnerDate(path) && change.after === undefined ? null : change.after;
     const [, group, id, field] = path;
+    if (group === 'segments' && field === 'pregnancy' && editableVariablePath(path.slice(0, 4), basis)) {
+      if (handled.has(pointer(path.slice(0, 4)))) continue;
+      const record = atPath(input, ['segments', id, 'pregnancy']);
+      const row = next.pureLove!.segments[id];
+      if (record == null) delete row.pregnancy;
+      else {
+        const parsed = PregnancyValueSchema.safeParse(record);
+        if (!parsed.success) throw new Error('请检查妊娠状态、知情范围和带时区的游戏日期。');
+        const original = basis.pureLove!.segments[id].pregnancy;
+        Object.assign(row, { pregnancy: { ...(original && { at: original.at, turnId: original.turnId, reason: original.reason }), ...parsed.data } });
+      }
+      handled.add(pointer(path.slice(0, 4)));
+      continue;
+    }
     const list = path.slice(0, group === 'children' ? 2 : 4);
     if (partnerCollection(list)) {
       if (!handled.has(pointer(list))) {

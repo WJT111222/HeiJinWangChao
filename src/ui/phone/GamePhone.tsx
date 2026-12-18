@@ -1,4 +1,3 @@
-import { readCnyBalance } from '../../domain/economy/accounts';
 import type { ListRemovalControls } from '../game/useListRemoval';
 import { hasPhoneContact } from '../../domain/npc/contacts';
 import { DialogHeading } from '../DialogHeading';
@@ -17,9 +16,9 @@ import { isPrivate, type PhoneOperation } from '../../domain/phoneChat';
 import { PrivateChatComposer, type PrivateChatControls } from './PrivateChatComposer';
 import { PhoneChats, PhoneThread } from './PhoneChats';
 import { PhoneContactMenu } from './PhoneContactMenu';
-import { PhoneAssets } from './PhoneAssets';
+import { PhoneAssets, PhoneBalances } from './PhoneAssets';
 import { PhoneGenerationStatus, type PhoneOperationKind } from './PhoneGenerationStatus';
-import { contactGroups, phoneDate, phoneDateTime, phoneMoney, phoneRecordMoney } from './phoneView';
+import { contactGroups, phoneDate, phoneDateTime, phoneRecordMoney } from './phoneView';
 import type { usePhoneReminders } from './usePhoneReminders';
 import './phone.css';
 
@@ -410,7 +409,7 @@ export function GamePhone({
               </div>
               <section className="ph-widget">
                 <small>存款</small>
-                <strong className="ph-money">{phoneMoney(readCnyBalance(state.economy, 'onlineBalance'))}</strong>
+                <PhoneBalances economy={state.economy} />
                 <small>
                   {nearest
                     ? (nearest.debt.source || nearest.debt.creditor) +

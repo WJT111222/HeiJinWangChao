@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { requireData } from '../common';
 import { AccountSchema, CurrencyIdSchema, CurrencyRegistrySchema, MinorUnitsSchema, adjustMinor, currencyFor,
-  type AccountKind, type AccountRef, type Amount } from './money';
+  type AccountRef, type Amount } from './money';
 
 export const AccountsSchema = z.strictObject({
   currencies: CurrencyRegistrySchema,
@@ -46,6 +46,3 @@ export function transferAmount(accounts: Accounts, from: AccountRef, to: Account
   setBalance(accounts, from, debit);
   setBalance(accounts, to, credit);
 }
-
-// The compact legacy panels retain a read-only RMB summary through phase three.
-export const readCnyBalance = (accounts: Accounts, kind: AccountKind) => accounts.balances.CNY?.[kind] ?? null;

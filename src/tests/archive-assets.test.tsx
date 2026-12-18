@@ -28,11 +28,30 @@ test('资产只算主角，债务仅算偿还中；未知合计显式说明，�
  for(const label of ['自动还款授权','抵押资产','来源','记录 ID','预计到账时间','实际到账时间','车型','车牌','所有权','抵押债务'])expect(html).toContain(label);
  expect(state).toEqual(before);
 });
-test('全未知资产/余额不显示零；全空账户列表保持旧降级文案',()=>{
- const state=archiveAssetsState();for(const a of ownedAssets(playerView(state)))a.estimatedValue=null;for(const d of Object.values(state.economy.debts))if(d.status==='active')d.outstanding=null;
- let html=renderToStaticMarkup(<EconomyPanel view={playerView(state)}/>);expect(html.match(/无法计算合计/g)).toHaveLength(2);
- state.economy.incomes={};state.economy.debts={};state.economy.properties={};state.economy.vehicles={};state.economy.otherAssets={};delete state.protagonist.currentWear.currentVehicleAssetId;
- html=renderToStaticMarkup(<EconomyPanel view={playerView(state)}/>);for(const text of ['暂无收入记录','暂无债务记录','暂无记录'])expect(html).toContain(text);
+test('全未知资产和账户不显示零，空账目保留原有提示', () => {
+ const state = archiveAssetsState();
+ for (const asset of ownedAssets(playerView(state))) asset.estimatedValue = null;
+ for (const debt of Object.values(state.economy.debts)) if (debt.status === 'active') debt.outstanding = null;
+ state.economy.balances.CNY = { cash: null, onlineBalance: null };
+
+ let html = renderToStaticMarkup(<EconomyPanel view={playerView(state)} />);
+ for (const name of ['资产估值合计', '未偿金额合计', '流动资金合计']) {
+  const total = html.split(`aria-label="${name}">`)[1]?.split('</section>')[0];
+  expect(total).toContain('无法计算合计');
+  expect(total).toContain('未确认');
+  expect(total).not.toContain('0.00');
+ }
+ for (const category of ['房产', '车辆', '其他资产'])
+  expect(html.split(`<small>${category}估值合计</small>`)[1]?.split('</div>')[0]).toContain('无法计算合计');
+
+ state.economy.incomes = {};
+ state.economy.debts = {};
+ state.economy.properties = {};
+ state.economy.vehicles = {};
+ state.economy.otherAssets = {};
+ delete state.protagonist.currentWear.currentVehicleAssetId;
+ html = renderToStaticMarkup(<EconomyPanel view={playerView(state)} />);
+ for (const text of ['暂无收入记录', '暂无债务记录', '暂无记录']) expect(html).toContain(text);
 });
 test('背包详情完整投影，原属性可见性与装备引用保持，禁止世界物品泄露',()=>{
  const state=archiveAssetsState(),before=structuredClone(state),view=playerView(state);
@@ -41,6 +60,15 @@ test('背包详情完整投影，原属性可见性与装备引用保持，禁�
  for(const text of ['不适用字段不可见','他人物品不应显示','无主物品不应显示'])expect(html).not.toContain(text);
  state.protagonist.currentWear.accessoryItemIds=['watch','watch'];const inventory=protagonistInventory(view.items,state.protagonist);expect([...inventory.equipped].filter(id=>id==='watch')).toHaveLength(1);
  state.protagonist.currentWear.accessoryItemIds=before.protagonist.currentWear.accessoryItemIds;expect(state).toEqual(before);
+});
+test('背包沿用待估价提示，已知的外币计价以原币标注', () => {
+ const state = archiveAssetsState();
+ const watch = state.items.watch;
+ watch.referenceValue = null;
+ watch.referenceCurrencyId = 'CNY';
+ expect(renderToStaticMarkup(<InventoryPanel view={playerView(state)} desktop initialId="watch" />)).toContain('待估价');
+ watch.referenceCurrencyId = 'USD';
+ expect(renderToStaticMarkup(<InventoryPanel view={playerView(state)} desktop initialId="watch" />)).toContain('待估价 · USD');
 });
 test('大量物品和经济列表每页最多20，不排序或重写原集合',()=>{
  const state=archiveAssetsState(120),before=structuredClone(state),view=playerView(state);

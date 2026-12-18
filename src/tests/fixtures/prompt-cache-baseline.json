@@ -2,265 +2,2103 @@
   {
     "stage": "story",
     "sample": "ordinary-1",
+    "modules": [
+      "identity.fusheng",
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "writing.conflict_pacing",
+      "writing.emotion_guard",
+      "writing.action_feasibility",
+      "writing.min_length",
+      "writing.perspective_third",
+      "writing.style_general",
+      "writing.no_control",
+      "writing.natural_prose",
+      "writing.action_options",
+      "writing.real_world",
+      "writing.nsfw",
+      "writing.intimacy_boundaries",
+      "stages.regular.story",
+      "planning.regular",
+      "shared.06_story_output",
+      "shared.09_dialogue_labels"
+    ],
     "prefixChars": 0,
     "totalChars": 42113,
     "prefixTokens": 0,
     "totalTokens": 46111,
-    "digest": "549446e87d9332c1cbb615c6a1c5d8fe09d3e05da66b45ebe4aa19893e7398a2",
     "sharedCharRatio": 0,
-    "sharedTokenRatio": 0
+    "sharedTokenRatio": 0,
+    "text": {
+      "prefixChars": 0,
+      "totalChars": 41930,
+      "prefixTokens": 0,
+      "totalTokens": 46065,
+      "sharedCharRatio": 0,
+      "sharedTokenRatio": 0
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 0,
+        "totalChars": 42113,
+        "prefixTokens": 0,
+        "totalTokens": 46111,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0
+      },
+      "deepseek": {
+        "prefixChars": 0,
+        "totalChars": 42113,
+        "prefixTokens": 0,
+        "totalTokens": 46111,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0
+      },
+      "gemini": {
+        "prefixChars": 0,
+        "totalChars": 41975,
+        "prefixTokens": 0,
+        "totalTokens": 46077,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0
+      },
+      "anthropic": {
+        "prefixChars": 0,
+        "totalChars": 41975,
+        "prefixTokens": 0,
+        "totalTokens": 46077,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 35635
+          },
+          {
+            "location": "message-0",
+            "characters": 36827
+          }
+        ]
+      }
+    },
+    "digest": "549446e87d9332c1cbb615c6a1c5d8fe09d3e05da66b45ebe4aa19893e7398a2"
   },
   {
     "stage": "entities",
     "sample": "ordinary-1",
+    "domains": [
+      "npc_ordinary",
+      "npc_special"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.entities",
+      "shared.entity_output",
+      "variableGroups.npc_ordinary.update",
+      "variableGroups.npc_special.update"
+    ],
     "prefixChars": 0,
-    "totalChars": 62081,
+    "totalChars": 62996,
     "prefixTokens": 0,
-    "totalTokens": 42657,
-    "digest": "303cfe44abd063da378e5607560ad0fba727c7523f30ac121cab4872071d77e3",
+    "totalTokens": 42913,
     "sharedCharRatio": 0,
-    "sharedTokenRatio": 0
+    "sharedTokenRatio": 0,
+    "text": {
+      "prefixChars": 0,
+      "totalChars": 62904,
+      "prefixTokens": 0,
+      "totalTokens": 42890,
+      "sharedCharRatio": 0,
+      "sharedTokenRatio": 0
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 0,
+        "totalChars": 62996,
+        "prefixTokens": 0,
+        "totalTokens": 42913,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0
+      },
+      "deepseek": {
+        "prefixChars": 0,
+        "totalChars": 62996,
+        "prefixTokens": 0,
+        "totalTokens": 42913,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0
+      },
+      "gemini": {
+        "prefixChars": 0,
+        "totalChars": 62936,
+        "prefixTokens": 0,
+        "totalTokens": 42898,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0
+      },
+      "anthropic": {
+        "prefixChars": 0,
+        "totalChars": 62936,
+        "prefixTokens": 0,
+        "totalTokens": 42898,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 21912
+          },
+          {
+            "location": "system",
+            "characters": 27704
+          },
+          {
+            "location": "message-0",
+            "characters": 58216
+          }
+        ]
+      }
+    },
+    "digest": "6b6a974fed84c5d84207958dd34116a74511692e7177a0918c87d81ccb626bdb"
   },
   {
     "stage": "variables",
     "sample": "ordinary-1",
+    "domains": [
+      "protagonist",
+      "items",
+      "economy"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.variables",
+      "shared.07_command_output",
+      "variableGroups.protagonist.update",
+      "variableGroups.items.update",
+      "variableGroups.economy.update"
+    ],
     "prefixChars": 0,
     "totalChars": 69257,
     "prefixTokens": 0,
     "totalTokens": 44318,
-    "digest": "1ec0e541ea998cafc644d301f1b875658cd3b52cee3674aeb3330893b822ce9b",
     "sharedCharRatio": 0,
-    "sharedTokenRatio": 0
+    "sharedTokenRatio": 0,
+    "text": {
+      "prefixChars": 0,
+      "totalChars": 69158,
+      "prefixTokens": 0,
+      "totalTokens": 44294,
+      "sharedCharRatio": 0,
+      "sharedTokenRatio": 0
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 0,
+        "totalChars": 69257,
+        "prefixTokens": 0,
+        "totalTokens": 44318,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0
+      },
+      "deepseek": {
+        "prefixChars": 0,
+        "totalChars": 69257,
+        "prefixTokens": 0,
+        "totalTokens": 44318,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0
+      },
+      "gemini": {
+        "prefixChars": 0,
+        "totalChars": 69191,
+        "prefixTokens": 0,
+        "totalTokens": 44302,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0
+      },
+      "anthropic": {
+        "prefixChars": 0,
+        "totalChars": 69191,
+        "prefixTokens": 0,
+        "totalTokens": 44302,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 22718
+          },
+          {
+            "location": "system",
+            "characters": 28372
+          },
+          {
+            "location": "message-0",
+            "characters": 64497
+          }
+        ]
+      }
+    },
+    "digest": "1ec0e541ea998cafc644d301f1b875658cd3b52cee3674aeb3330893b822ce9b"
   },
   {
     "stage": "world",
     "sample": "ordinary-1",
+    "domains": [
+      "npc_ordinary",
+      "npc_special"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.world",
+      "shared.08_world_output",
+      "shared.phone_moments",
+      "shared.history_output",
+      "variableGroups.npc_ordinary.offscreen",
+      "variableGroups.npc_special.offscreen"
+    ],
     "prefixChars": 0,
     "totalChars": 77995,
     "prefixTokens": 0,
     "totalTokens": 51003,
-    "digest": "ee0f4387829380759db64827ede9e577753f1ef900c98fe1410a53713f560d19",
     "sharedCharRatio": 0,
-    "sharedTokenRatio": 0
+    "sharedTokenRatio": 0,
+    "text": {
+      "prefixChars": 0,
+      "totalChars": 77889,
+      "prefixTokens": 0,
+      "totalTokens": 50976,
+      "sharedCharRatio": 0,
+      "sharedTokenRatio": 0
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 0,
+        "totalChars": 77995,
+        "prefixTokens": 0,
+        "totalTokens": 51003,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0
+      },
+      "deepseek": {
+        "prefixChars": 0,
+        "totalChars": 77995,
+        "prefixTokens": 0,
+        "totalTokens": 51003,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0
+      },
+      "gemini": {
+        "prefixChars": 0,
+        "totalChars": 77923,
+        "prefixTokens": 0,
+        "totalTokens": 50985,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0
+      },
+      "anthropic": {
+        "prefixChars": 0,
+        "totalChars": 77923,
+        "prefixTokens": 0,
+        "totalTokens": 50985,
+        "sharedCharRatio": 0,
+        "sharedTokenRatio": 0,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 25311
+          },
+          {
+            "location": "system",
+            "characters": 29209
+          },
+          {
+            "location": "message-0",
+            "characters": 71406
+          }
+        ]
+      }
+    },
+    "digest": "ee0f4387829380759db64827ede9e577753f1ef900c98fe1410a53713f560d19"
   },
   {
     "stage": "story",
     "sample": "ordinary-2",
+    "modules": [
+      "identity.fusheng",
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "writing.conflict_pacing",
+      "writing.emotion_guard",
+      "writing.action_feasibility",
+      "writing.min_length",
+      "writing.perspective_third",
+      "writing.style_general",
+      "writing.no_control",
+      "writing.natural_prose",
+      "writing.action_options",
+      "writing.real_world",
+      "writing.nsfw",
+      "writing.intimacy_boundaries",
+      "stages.regular.story",
+      "planning.regular",
+      "shared.06_story_output",
+      "shared.09_dialogue_labels"
+    ],
     "prefixChars": 37044,
     "totalChars": 42372,
     "prefixTokens": 43648,
     "totalTokens": 46212,
-    "digest": "9c02684b9563584c36089c930169a248e45619114d6b9a42cb375225ddc70ac2",
     "sharedCharRatio": 0.8742565845369583,
-    "sharedTokenRatio": 0.9445165757811824
+    "sharedTokenRatio": 0.9445165757811824,
+    "text": {
+      "prefixChars": 36866,
+      "totalChars": 42189,
+      "prefixTokens": 43603,
+      "totalTokens": 46166,
+      "sharedCharRatio": 0.8738296712413188,
+      "sharedTokenRatio": 0.9444829528224234
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 37044,
+        "totalChars": 42372,
+        "prefixTokens": 43648,
+        "totalTokens": 46212,
+        "sharedCharRatio": 0.8742565845369583,
+        "sharedTokenRatio": 0.9445165757811824
+      },
+      "deepseek": {
+        "prefixChars": 37044,
+        "totalChars": 42372,
+        "prefixTokens": 43648,
+        "totalTokens": 46212,
+        "sharedCharRatio": 0.8742565845369583,
+        "sharedTokenRatio": 0.9445165757811824
+      },
+      "gemini": {
+        "prefixChars": 36906,
+        "totalChars": 42234,
+        "prefixTokens": 43613,
+        "totalTokens": 46178,
+        "sharedCharRatio": 0.8738457167211252,
+        "sharedTokenRatio": 0.9444540690372039
+      },
+      "anthropic": {
+        "prefixChars": 36906,
+        "totalChars": 42234,
+        "prefixTokens": 43613,
+        "totalTokens": 46178,
+        "sharedCharRatio": 0.8738457167211252,
+        "sharedTokenRatio": 0.9444540690372039,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 35635
+          },
+          {
+            "location": "message-0",
+            "characters": 36827
+          }
+        ]
+      }
+    },
+    "digest": "9c02684b9563584c36089c930169a248e45619114d6b9a42cb375225ddc70ac2"
   },
   {
     "stage": "entities",
     "sample": "ordinary-2",
-    "prefixChars": 57440,
-    "totalChars": 62251,
-    "prefixTokens": 40745,
-    "totalTokens": 42728,
-    "digest": "7cbad9a040d0060a6c1f86911bb53b5f5e55f438bd7ca3c505311cb75ef85d92",
-    "sharedCharRatio": 0.9227161009461695,
-    "sharedTokenRatio": 0.9535901516569931
+    "domains": [
+      "npc_ordinary",
+      "npc_special"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.entities",
+      "shared.entity_output",
+      "variableGroups.npc_ordinary.update",
+      "variableGroups.npc_special.update"
+    ],
+    "prefixChars": 58355,
+    "totalChars": 63166,
+    "prefixTokens": 41002,
+    "totalTokens": 42984,
+    "sharedCharRatio": 0.9238356077636704,
+    "sharedTokenRatio": 0.9538898194677089,
+    "text": {
+      "prefixChars": 58268,
+      "totalChars": 63074,
+      "prefixTokens": 40980,
+      "totalTokens": 42961,
+      "sharedCharRatio": 0.9238037860291086,
+      "sharedTokenRatio": 0.9538884104187519
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 58355,
+        "totalChars": 63166,
+        "prefixTokens": 41002,
+        "totalTokens": 42984,
+        "sharedCharRatio": 0.9238356077636704,
+        "sharedTokenRatio": 0.9538898194677089
+      },
+      "deepseek": {
+        "prefixChars": 58355,
+        "totalChars": 63166,
+        "prefixTokens": 41002,
+        "totalTokens": 42984,
+        "sharedCharRatio": 0.9238356077636704,
+        "sharedTokenRatio": 0.9538898194677089
+      },
+      "gemini": {
+        "prefixChars": 58295,
+        "totalChars": 63106,
+        "prefixTokens": 40987,
+        "totalTokens": 42969,
+        "sharedCharRatio": 0.9237631920895002,
+        "sharedTokenRatio": 0.9538737229165212
+      },
+      "anthropic": {
+        "prefixChars": 58295,
+        "totalChars": 63106,
+        "prefixTokens": 40987,
+        "totalTokens": 42969,
+        "sharedCharRatio": 0.9237631920895002,
+        "sharedTokenRatio": 0.9538737229165212,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 21912
+          },
+          {
+            "location": "system",
+            "characters": 27704
+          },
+          {
+            "location": "message-0",
+            "characters": 58216
+          }
+        ]
+      }
+    },
+    "digest": "ac2a432c6d238ad33adcafc16313092e9e1138c4d13d7e1e45b3f65bdfe4ddab"
   },
   {
     "stage": "variables",
     "sample": "ordinary-2",
+    "domains": [
+      "protagonist",
+      "items",
+      "economy"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.variables",
+      "shared.07_command_output",
+      "variableGroups.protagonist.update",
+      "variableGroups.items.update",
+      "variableGroups.economy.update"
+    ],
     "prefixChars": 64642,
     "totalChars": 69427,
     "prefixTokens": 42438,
     "totalTokens": 44390,
-    "digest": "13ac0fe8405a8829c8b36fb8beb3a0628bcc41aefddba2ef9ffce1ce5b4fa4c4",
     "sharedCharRatio": 0.9310786869661659,
-    "sharedTokenRatio": 0.9560261320117144
+    "sharedTokenRatio": 0.9560261320117144,
+    "text": {
+      "prefixChars": 64548,
+      "totalChars": 69328,
+      "prefixTokens": 42415,
+      "totalTokens": 44365,
+      "sharedCharRatio": 0.9310523886452804,
+      "sharedTokenRatio": 0.9560464329989857
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 64642,
+        "totalChars": 69427,
+        "prefixTokens": 42438,
+        "totalTokens": 44390,
+        "sharedCharRatio": 0.9310786869661659,
+        "sharedTokenRatio": 0.9560261320117144
+      },
+      "deepseek": {
+        "prefixChars": 64642,
+        "totalChars": 69427,
+        "prefixTokens": 42438,
+        "totalTokens": 44390,
+        "sharedCharRatio": 0.9310786869661659,
+        "sharedTokenRatio": 0.9560261320117144
+      },
+      "gemini": {
+        "prefixChars": 64576,
+        "totalChars": 69361,
+        "prefixTokens": 42422,
+        "totalTokens": 44373,
+        "sharedCharRatio": 0.9310131053473855,
+        "sharedTokenRatio": 0.9560318211525026
+      },
+      "anthropic": {
+        "prefixChars": 64576,
+        "totalChars": 69361,
+        "prefixTokens": 42422,
+        "totalTokens": 44373,
+        "sharedCharRatio": 0.9310131053473855,
+        "sharedTokenRatio": 0.9560318211525026,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 22718
+          },
+          {
+            "location": "system",
+            "characters": 28372
+          },
+          {
+            "location": "message-0",
+            "characters": 64497
+          }
+        ]
+      }
+    },
+    "digest": "13ac0fe8405a8829c8b36fb8beb3a0628bcc41aefddba2ef9ffce1ce5b4fa4c4"
   },
   {
     "stage": "world",
     "sample": "ordinary-2",
+    "domains": [
+      "npc_ordinary",
+      "npc_special"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.world",
+      "shared.08_world_output",
+      "shared.phone_moments",
+      "shared.history_output",
+      "variableGroups.npc_ordinary.offscreen",
+      "variableGroups.npc_special.offscreen"
+    ],
     "prefixChars": 71557,
     "totalChars": 78165,
     "prefixTokens": 48255,
     "totalTokens": 51074,
-    "digest": "c95114cb1d8a7a1ef63b1a347a9d0c1dd1ea875c628f81b253d1a3e105c00e4f",
     "sharedCharRatio": 0.915460884027378,
-    "sharedTokenRatio": 0.9448055762227356
+    "sharedTokenRatio": 0.9448055762227356,
+    "text": {
+      "prefixChars": 71456,
+      "totalChars": 78059,
+      "prefixTokens": 48229,
+      "totalTokens": 51048,
+      "sharedCharRatio": 0.9154101384849921,
+      "sharedTokenRatio": 0.9447774643472809
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 71557,
+        "totalChars": 78165,
+        "prefixTokens": 48255,
+        "totalTokens": 51074,
+        "sharedCharRatio": 0.915460884027378,
+        "sharedTokenRatio": 0.9448055762227356
+      },
+      "deepseek": {
+        "prefixChars": 71557,
+        "totalChars": 78165,
+        "prefixTokens": 48255,
+        "totalTokens": 51074,
+        "sharedCharRatio": 0.915460884027378,
+        "sharedTokenRatio": 0.9448055762227356
+      },
+      "gemini": {
+        "prefixChars": 71485,
+        "totalChars": 78093,
+        "prefixTokens": 48237,
+        "totalTokens": 51056,
+        "sharedCharRatio": 0.9153829408525732,
+        "sharedTokenRatio": 0.944786117204638
+      },
+      "anthropic": {
+        "prefixChars": 71485,
+        "totalChars": 78093,
+        "prefixTokens": 48237,
+        "totalTokens": 51056,
+        "sharedCharRatio": 0.9153829408525732,
+        "sharedTokenRatio": 0.944786117204638,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 25311
+          },
+          {
+            "location": "system",
+            "characters": 29209
+          },
+          {
+            "location": "message-0",
+            "characters": 71406
+          }
+        ]
+      }
+    },
+    "digest": "c95114cb1d8a7a1ef63b1a347a9d0c1dd1ea875c628f81b253d1a3e105c00e4f"
   },
   {
     "stage": "story",
     "sample": "moment",
+    "modules": [
+      "identity.fusheng",
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "writing.conflict_pacing",
+      "writing.emotion_guard",
+      "writing.action_feasibility",
+      "writing.min_length",
+      "writing.perspective_third",
+      "writing.style_general",
+      "writing.no_control",
+      "writing.natural_prose",
+      "writing.action_options",
+      "writing.real_world",
+      "writing.nsfw",
+      "writing.intimacy_boundaries",
+      "stages.regular.story",
+      "planning.regular",
+      "shared.06_story_output",
+      "shared.09_dialogue_labels",
+      "shared.moment_actions"
+    ],
     "prefixChars": 36979,
     "totalChars": 42981,
     "prefixTokens": 43631,
     "totalTokens": 46676,
-    "digest": "d0811bde45dc604011a164667cd742eb4b003f827650a18ada515b4f7bc0b091",
     "sharedCharRatio": 0.8603569018868803,
-    "sharedTokenRatio": 0.9347630473905219
+    "sharedTokenRatio": 0.9347630473905219,
+    "text": {
+      "prefixChars": 36806,
+      "totalChars": 42791,
+      "prefixTokens": 43588,
+      "totalTokens": 46628,
+      "sharedCharRatio": 0.8601341403566171,
+      "sharedTokenRatio": 0.9348031225872866
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 36979,
+        "totalChars": 42981,
+        "prefixTokens": 43631,
+        "totalTokens": 46676,
+        "sharedCharRatio": 0.8603569018868803,
+        "sharedTokenRatio": 0.9347630473905219
+      },
+      "deepseek": {
+        "prefixChars": 36979,
+        "totalChars": 42981,
+        "prefixTokens": 43631,
+        "totalTokens": 46676,
+        "sharedCharRatio": 0.8603569018868803,
+        "sharedTokenRatio": 0.9347630473905219
+      },
+      "gemini": {
+        "prefixChars": 35643,
+        "totalChars": 42837,
+        "prefixTokens": 42592,
+        "totalTokens": 46640,
+        "sharedCharRatio": 0.8320610687022901,
+        "sharedTokenRatio": 0.9132075471698113
+      },
+      "anthropic": {
+        "prefixChars": 35643,
+        "totalChars": 42837,
+        "prefixTokens": 42592,
+        "totalTokens": 46640,
+        "sharedCharRatio": 0.8320610687022901,
+        "sharedTokenRatio": 0.9132075471698113,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 35635
+          },
+          {
+            "location": "system",
+            "characters": 35831
+          },
+          {
+            "location": "message-0",
+            "characters": 37023
+          }
+        ]
+      }
+    },
+    "digest": "d0811bde45dc604011a164667cd742eb4b003f827650a18ada515b4f7bc0b091"
   },
   {
     "stage": "entities",
     "sample": "moment",
-    "prefixChars": 51610,
-    "totalChars": 62757,
-    "prefixTokens": 35613,
-    "totalTokens": 43137,
-    "digest": "eb4bcd35bb0f78f5c4223d4b19a55697fa88c235685cd9c74b1254fc2fec87a2",
-    "sharedCharRatio": 0.8223783801010246,
-    "sharedTokenRatio": 0.8255789693302733
+    "domains": [
+      "npc_ordinary",
+      "npc_special"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.entities",
+      "shared.entity_output",
+      "shared.moment_actions",
+      "variableGroups.npc_ordinary.update",
+      "variableGroups.npc_special.update"
+    ],
+    "prefixChars": 52493,
+    "totalChars": 63672,
+    "prefixTokens": 35834,
+    "totalTokens": 43393,
+    "sharedCharRatio": 0.8244283201407212,
+    "sharedTokenRatio": 0.8258013965386122,
+    "text": {
+      "prefixChars": 52418,
+      "totalChars": 63573,
+      "prefixTokens": 35815,
+      "totalTokens": 43369,
+      "sharedCharRatio": 0.8245324272883142,
+      "sharedTokenRatio": 0.8258202863796721
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 52493,
+        "totalChars": 63672,
+        "prefixTokens": 35834,
+        "totalTokens": 43393,
+        "sharedCharRatio": 0.8244283201407212,
+        "sharedTokenRatio": 0.8258013965386122
+      },
+      "deepseek": {
+        "prefixChars": 52493,
+        "totalChars": 63672,
+        "prefixTokens": 35834,
+        "totalTokens": 43393,
+        "sharedCharRatio": 0.8244283201407212,
+        "sharedTokenRatio": 0.8258013965386122
+      },
+      "gemini": {
+        "prefixChars": 21921,
+        "totalChars": 63606,
+        "prefixTokens": 26161,
+        "totalTokens": 43377,
+        "sharedCharRatio": 0.3446372983680785,
+        "sharedTokenRatio": 0.6031076376881758
+      },
+      "anthropic": {
+        "prefixChars": 21921,
+        "totalChars": 63606,
+        "prefixTokens": 26161,
+        "totalTokens": 43377,
+        "sharedCharRatio": 0.3446372983680785,
+        "sharedTokenRatio": 0.6031076376881758,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 21912
+          },
+          {
+            "location": "system",
+            "characters": 27900
+          },
+          {
+            "location": "message-0",
+            "characters": 58412
+          }
+        ]
+      }
+    },
+    "digest": "52e636c5c859893208b2e0991a19c43b3cbd1166f0bac2ccfa2dfc0c2ce130f7"
   },
   {
     "stage": "variables",
     "sample": "moment",
+    "domains": [
+      "protagonist",
+      "items",
+      "economy"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.variables",
+      "shared.07_command_output",
+      "shared.moment_actions",
+      "variableGroups.protagonist.update",
+      "variableGroups.items.update",
+      "variableGroups.economy.update"
+    ],
     "prefixChars": 58912,
     "totalChars": 69933,
     "prefixTokens": 38196,
     "totalTokens": 44799,
-    "digest": "45d3a4336d89642083714ab258d3c8d5e7f05eac761e16f653b76b27c0b294c7",
     "sharedCharRatio": 0.8424063031758969,
-    "sharedTokenRatio": 0.8526083171499363
+    "sharedTokenRatio": 0.8526083171499363,
+    "text": {
+      "prefixChars": 58837,
+      "totalChars": 69827,
+      "prefixTokens": 38177,
+      "totalTokens": 44772,
+      "sharedCharRatio": 0.8426110243888467,
+      "sharedTokenRatio": 0.8526981148932369
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 58912,
+        "totalChars": 69933,
+        "prefixTokens": 38196,
+        "totalTokens": 44799,
+        "sharedCharRatio": 0.8424063031758969,
+        "sharedTokenRatio": 0.8526083171499363
+      },
+      "deepseek": {
+        "prefixChars": 58912,
+        "totalChars": 69933,
+        "prefixTokens": 38196,
+        "totalTokens": 44799,
+        "sharedCharRatio": 0.8424063031758969,
+        "sharedTokenRatio": 0.8526083171499363
+      },
+      "gemini": {
+        "prefixChars": 22727,
+        "totalChars": 69861,
+        "prefixTokens": 26635,
+        "totalTokens": 44781,
+        "sharedCharRatio": 0.32531741601179487,
+        "sharedTokenRatio": 0.5947835019316228
+      },
+      "anthropic": {
+        "prefixChars": 22727,
+        "totalChars": 69861,
+        "prefixTokens": 26635,
+        "totalTokens": 44781,
+        "sharedCharRatio": 0.32531741601179487,
+        "sharedTokenRatio": 0.5947835019316228,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 22718
+          },
+          {
+            "location": "system",
+            "characters": 28568
+          },
+          {
+            "location": "message-0",
+            "characters": 64693
+          }
+        ]
+      }
+    },
+    "digest": "45d3a4336d89642083714ab258d3c8d5e7f05eac761e16f653b76b27c0b294c7"
   },
   {
     "stage": "world",
     "sample": "moment",
+    "domains": [
+      "npc_ordinary",
+      "npc_special"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.world",
+      "shared.08_world_output",
+      "shared.phone_moments",
+      "shared.moment_actions",
+      "shared.history_output",
+      "variableGroups.npc_ordinary.offscreen",
+      "variableGroups.npc_special.offscreen"
+    ],
     "prefixChars": 67787,
     "totalChars": 78822,
     "prefixTokens": 44557,
     "totalTokens": 51537,
-    "digest": "5d099bdb7b6a965450a8f25d2a94fbb80536ec8a9f1c8cf839403757da1e3371",
     "sharedCharRatio": 0.8600010149450661,
-    "sharedTokenRatio": 0.8645633234375303
+    "sharedTokenRatio": 0.8645633234375303,
+    "text": {
+      "prefixChars": 67705,
+      "totalChars": 78709,
+      "prefixTokens": 44537,
+      "totalTokens": 51509,
+      "sharedCharRatio": 0.8601938787178086,
+      "sharedTokenRatio": 0.8646450134927877
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 67787,
+        "totalChars": 78822,
+        "prefixTokens": 44557,
+        "totalTokens": 51537,
+        "sharedCharRatio": 0.8600010149450661,
+        "sharedTokenRatio": 0.8645633234375303
+      },
+      "deepseek": {
+        "prefixChars": 67787,
+        "totalChars": 78822,
+        "prefixTokens": 44557,
+        "totalTokens": 51537,
+        "sharedCharRatio": 0.8600010149450661,
+        "sharedTokenRatio": 0.8645633234375303
+      },
+      "gemini": {
+        "prefixChars": 25524,
+        "totalChars": 78744,
+        "prefixTokens": 29274,
+        "totalTokens": 51518,
+        "sharedCharRatio": 0.32413898201767755,
+        "sharedTokenRatio": 0.5682285803020304
+      },
+      "anthropic": {
+        "prefixChars": 25524,
+        "totalChars": 78744,
+        "prefixTokens": 29274,
+        "totalTokens": 51518,
+        "sharedCharRatio": 0.32413898201767755,
+        "sharedTokenRatio": 0.5682285803020304,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 25311
+          },
+          {
+            "location": "system",
+            "characters": 29405
+          },
+          {
+            "location": "message-0",
+            "characters": 71602
+          }
+        ]
+      }
+    },
+    "digest": "5d099bdb7b6a965450a8f25d2a94fbb80536ec8a9f1c8cf839403757da1e3371"
   },
   {
     "stage": "story",
     "sample": "after-moment",
+    "modules": [
+      "identity.fusheng",
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "writing.conflict_pacing",
+      "writing.emotion_guard",
+      "writing.action_feasibility",
+      "writing.min_length",
+      "writing.perspective_third",
+      "writing.style_general",
+      "writing.no_control",
+      "writing.natural_prose",
+      "writing.action_options",
+      "writing.real_world",
+      "writing.nsfw",
+      "writing.intimacy_boundaries",
+      "stages.regular.story",
+      "planning.regular",
+      "shared.06_story_output",
+      "shared.09_dialogue_labels"
+    ],
     "prefixChars": 36979,
     "totalChars": 42868,
     "prefixTokens": 43631,
     "totalTokens": 46462,
-    "digest": "5ee16166a6837f8c9ea861642eb9d5b1f9a8fea349529f0efe523d791b3532d4",
     "sharedCharRatio": 0.8626248017168984,
-    "sharedTokenRatio": 0.9390684860746417
+    "sharedTokenRatio": 0.9390684860746417,
+    "text": {
+      "prefixChars": 36806,
+      "totalChars": 42685,
+      "prefixTokens": 43588,
+      "totalTokens": 46417,
+      "sharedCharRatio": 0.8622701183085393,
+      "sharedTokenRatio": 0.9390525023159618
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 36979,
+        "totalChars": 42868,
+        "prefixTokens": 43631,
+        "totalTokens": 46462,
+        "sharedCharRatio": 0.8626248017168984,
+        "sharedTokenRatio": 0.9390684860746417
+      },
+      "deepseek": {
+        "prefixChars": 36979,
+        "totalChars": 42868,
+        "prefixTokens": 43631,
+        "totalTokens": 46462,
+        "sharedCharRatio": 0.8626248017168984,
+        "sharedTokenRatio": 0.9390684860746417
+      },
+      "gemini": {
+        "prefixChars": 35643,
+        "totalChars": 42730,
+        "prefixTokens": 42592,
+        "totalTokens": 46428,
+        "sharedCharRatio": 0.8341446290662298,
+        "sharedTokenRatio": 0.9173774446454726
+      },
+      "anthropic": {
+        "prefixChars": 35643,
+        "totalChars": 42730,
+        "prefixTokens": 42592,
+        "totalTokens": 46428,
+        "sharedCharRatio": 0.8341446290662298,
+        "sharedTokenRatio": 0.9173774446454726,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 35635
+          },
+          {
+            "location": "message-0",
+            "characters": 36827
+          }
+        ]
+      }
+    },
+    "digest": "5ee16166a6837f8c9ea861642eb9d5b1f9a8fea349529f0efe523d791b3532d4"
   },
   {
     "stage": "entities",
     "sample": "after-moment",
-    "prefixChars": 51610,
-    "totalChars": 62644,
-    "prefixTokens": 35613,
-    "totalTokens": 42924,
-    "digest": "04585fda1c1b943541664de7c2232b18b51c287dafe06796b400e3b9da9babe2",
-    "sharedCharRatio": 0.8238618223612796,
-    "sharedTokenRatio": 0.8296757058987979
+    "domains": [
+      "npc_ordinary",
+      "npc_special"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.entities",
+      "shared.entity_output",
+      "variableGroups.npc_ordinary.update",
+      "variableGroups.npc_special.update"
+    ],
+    "prefixChars": 52493,
+    "totalChars": 63559,
+    "prefixTokens": 35834,
+    "totalTokens": 43180,
+    "sharedCharRatio": 0.825894051196526,
+    "sharedTokenRatio": 0.8298749421028254,
+    "text": {
+      "prefixChars": 52418,
+      "totalChars": 63467,
+      "prefixTokens": 35815,
+      "totalTokens": 43157,
+      "sharedCharRatio": 0.8259095277860936,
+      "sharedTokenRatio": 0.8298769608638228
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 52493,
+        "totalChars": 63559,
+        "prefixTokens": 35834,
+        "totalTokens": 43180,
+        "sharedCharRatio": 0.825894051196526,
+        "sharedTokenRatio": 0.8298749421028254
+      },
+      "deepseek": {
+        "prefixChars": 52493,
+        "totalChars": 63559,
+        "prefixTokens": 35834,
+        "totalTokens": 43180,
+        "sharedCharRatio": 0.825894051196526,
+        "sharedTokenRatio": 0.8298749421028254
+      },
+      "gemini": {
+        "prefixChars": 21921,
+        "totalChars": 63499,
+        "prefixTokens": 26161,
+        "totalTokens": 43165,
+        "sharedCharRatio": 0.34521803492968395,
+        "sharedTokenRatio": 0.6060697324221013
+      },
+      "anthropic": {
+        "prefixChars": 21921,
+        "totalChars": 63499,
+        "prefixTokens": 26161,
+        "totalTokens": 43165,
+        "sharedCharRatio": 0.34521803492968395,
+        "sharedTokenRatio": 0.6060697324221013,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 21912
+          },
+          {
+            "location": "system",
+            "characters": 27704
+          },
+          {
+            "location": "message-0",
+            "characters": 58216
+          }
+        ]
+      }
+    },
+    "digest": "34c699c254a269dd22682e410aa8550d3e9ea2d33d33ff0d6333dd3b30e9e027"
   },
   {
     "stage": "variables",
     "sample": "after-moment",
+    "domains": [
+      "protagonist",
+      "items",
+      "economy"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.variables",
+      "shared.07_command_output",
+      "variableGroups.protagonist.update",
+      "variableGroups.items.update",
+      "variableGroups.economy.update"
+    ],
     "prefixChars": 58912,
     "totalChars": 69820,
     "prefixTokens": 38196,
     "totalTokens": 44585,
-    "digest": "9b31274acb87b7202d99a356f97a529d98534054ee5c5f8d50e69ab584fd09d8",
     "sharedCharRatio": 0.8437696934975651,
-    "sharedTokenRatio": 0.8567006840865762
+    "sharedTokenRatio": 0.8567006840865762,
+    "text": {
+      "prefixChars": 58837,
+      "totalChars": 69721,
+      "prefixTokens": 38177,
+      "totalTokens": 44561,
+      "sharedCharRatio": 0.8438920841640252,
+      "sharedTokenRatio": 0.8567357105989543
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 58912,
+        "totalChars": 69820,
+        "prefixTokens": 38196,
+        "totalTokens": 44585,
+        "sharedCharRatio": 0.8437696934975651,
+        "sharedTokenRatio": 0.8567006840865762
+      },
+      "deepseek": {
+        "prefixChars": 58912,
+        "totalChars": 69820,
+        "prefixTokens": 38196,
+        "totalTokens": 44585,
+        "sharedCharRatio": 0.8437696934975651,
+        "sharedTokenRatio": 0.8567006840865762
+      },
+      "gemini": {
+        "prefixChars": 22727,
+        "totalChars": 69754,
+        "prefixTokens": 26635,
+        "totalTokens": 44569,
+        "sharedCharRatio": 0.3258164406342289,
+        "sharedTokenRatio": 0.5976126904350557
+      },
+      "anthropic": {
+        "prefixChars": 22727,
+        "totalChars": 69754,
+        "prefixTokens": 26635,
+        "totalTokens": 44569,
+        "sharedCharRatio": 0.3258164406342289,
+        "sharedTokenRatio": 0.5976126904350557,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 22718
+          },
+          {
+            "location": "system",
+            "characters": 28372
+          },
+          {
+            "location": "message-0",
+            "characters": 64497
+          }
+        ]
+      }
+    },
+    "digest": "9b31274acb87b7202d99a356f97a529d98534054ee5c5f8d50e69ab584fd09d8"
   },
   {
     "stage": "world",
     "sample": "after-moment",
+    "domains": [
+      "npc_ordinary",
+      "npc_special"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.world",
+      "shared.08_world_output",
+      "shared.phone_moments",
+      "shared.history_output",
+      "variableGroups.npc_ordinary.offscreen",
+      "variableGroups.npc_special.offscreen"
+    ],
     "prefixChars": 67787,
     "totalChars": 78558,
     "prefixTokens": 44557,
     "totalTokens": 51270,
-    "digest": "db83596258d367a38ee949489121b439359dc7046d0ea8a7c4e9ecf865d5de73",
     "sharedCharRatio": 0.8628911122991929,
-    "sharedTokenRatio": 0.8690657304466549
+    "sharedTokenRatio": 0.8690657304466549,
+    "text": {
+      "prefixChars": 67705,
+      "totalChars": 78452,
+      "prefixTokens": 44537,
+      "totalTokens": 51243,
+      "sharedCharRatio": 0.8630117779024117,
+      "sharedTokenRatio": 0.8691333450422497
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 67787,
+        "totalChars": 78558,
+        "prefixTokens": 44557,
+        "totalTokens": 51270,
+        "sharedCharRatio": 0.8628911122991929,
+        "sharedTokenRatio": 0.8690657304466549
+      },
+      "deepseek": {
+        "prefixChars": 67787,
+        "totalChars": 78558,
+        "prefixTokens": 44557,
+        "totalTokens": 51270,
+        "sharedCharRatio": 0.8628911122991929,
+        "sharedTokenRatio": 0.8690657304466549
+      },
+      "gemini": {
+        "prefixChars": 25524,
+        "totalChars": 78486,
+        "prefixTokens": 29274,
+        "totalTokens": 51252,
+        "sharedCharRatio": 0.3252044950691843,
+        "sharedTokenRatio": 0.571177710138141
+      },
+      "anthropic": {
+        "prefixChars": 25524,
+        "totalChars": 78486,
+        "prefixTokens": 29274,
+        "totalTokens": 51252,
+        "sharedCharRatio": 0.3252044950691843,
+        "sharedTokenRatio": 0.571177710138141,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 25311
+          },
+          {
+            "location": "system",
+            "characters": 29209
+          },
+          {
+            "location": "message-0",
+            "characters": 71406
+          }
+        ]
+      }
+    },
+    "digest": "db83596258d367a38ee949489121b439359dc7046d0ea8a7c4e9ecf865d5de73"
   },
   {
     "stage": "story",
     "sample": "organizations",
+    "modules": [
+      "identity.fusheng",
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "writing.conflict_pacing",
+      "writing.emotion_guard",
+      "writing.action_feasibility",
+      "writing.min_length",
+      "writing.perspective_third",
+      "writing.style_general",
+      "writing.no_control",
+      "writing.natural_prose",
+      "writing.action_options",
+      "writing.real_world",
+      "writing.nsfw",
+      "writing.intimacy_boundaries",
+      "stages.regular.story",
+      "planning.regular",
+      "shared.06_story_output",
+      "shared.09_dialogue_labels"
+    ],
     "prefixChars": 37044,
     "totalChars": 43916,
     "prefixTokens": 43648,
     "totalTokens": 46848,
-    "digest": "7a0c63ea98f7d3b338365d8e1fc55204aab5e27c71863d7ca852bf41e470922c",
     "sharedCharRatio": 0.8435194462155023,
-    "sharedTokenRatio": 0.9316939890710383
+    "sharedTokenRatio": 0.9316939890710383,
+    "text": {
+      "prefixChars": 36866,
+      "totalChars": 43733,
+      "prefixTokens": 43603,
+      "totalTokens": 46802,
+      "sharedCharRatio": 0.8429789861203211,
+      "sharedTokenRatio": 0.9316482201615316
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 37044,
+        "totalChars": 43916,
+        "prefixTokens": 43648,
+        "totalTokens": 46848,
+        "sharedCharRatio": 0.8435194462155023,
+        "sharedTokenRatio": 0.9316939890710383
+      },
+      "deepseek": {
+        "prefixChars": 37044,
+        "totalChars": 43916,
+        "prefixTokens": 43648,
+        "totalTokens": 46848,
+        "sharedCharRatio": 0.8435194462155023,
+        "sharedTokenRatio": 0.9316939890710383
+      },
+      "gemini": {
+        "prefixChars": 36906,
+        "totalChars": 43778,
+        "prefixTokens": 43613,
+        "totalTokens": 46814,
+        "sharedCharRatio": 0.8430261775320937,
+        "sharedTokenRatio": 0.9316230187550733
+      },
+      "anthropic": {
+        "prefixChars": 36906,
+        "totalChars": 43778,
+        "prefixTokens": 43613,
+        "totalTokens": 46814,
+        "sharedCharRatio": 0.8430261775320937,
+        "sharedTokenRatio": 0.9316230187550733,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 35635
+          },
+          {
+            "location": "message-0",
+            "characters": 36827
+          }
+        ]
+      }
+    },
+    "digest": "7a0c63ea98f7d3b338365d8e1fc55204aab5e27c71863d7ca852bf41e470922c"
   },
   {
     "stage": "entities",
     "sample": "organizations",
-    "prefixChars": 57375,
-    "totalChars": 67124,
-    "prefixTokens": 40729,
-    "totalTokens": 46100,
-    "digest": "6b9f23eb9e3010b3d87decf6e1ec1d8086c1f74a5df93848e076e6f5d1a0d3df",
-    "sharedCharRatio": 0.8547613372266254,
-    "sharedTokenRatio": 0.8834924078091106
+    "domains": [
+      "npc_ordinary",
+      "npc_special",
+      "org_gang",
+      "org_government",
+      "org_civil",
+      "org_business"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.entities",
+      "shared.entity_output",
+      "variableGroups.npc_ordinary.update",
+      "variableGroups.npc_special.update",
+      "variableGroups.org_gang.update",
+      "variableGroups.org_government.update",
+      "variableGroups.org_civil.update",
+      "variableGroups.org_business.update"
+    ],
+    "prefixChars": 58290,
+    "totalChars": 68039,
+    "prefixTokens": 40985,
+    "totalTokens": 46356,
+    "sharedCharRatio": 0.8567145313717133,
+    "sharedTokenRatio": 0.8841358184485287,
+    "text": {
+      "prefixChars": 58208,
+      "totalChars": 67919,
+      "prefixTokens": 40965,
+      "totalTokens": 46326,
+      "sharedCharRatio": 0.8570208630869124,
+      "sharedTokenRatio": 0.8842766481025773
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 58290,
+        "totalChars": 68039,
+        "prefixTokens": 40985,
+        "totalTokens": 46356,
+        "sharedCharRatio": 0.8567145313717133,
+        "sharedTokenRatio": 0.8841358184485287
+      },
+      "deepseek": {
+        "prefixChars": 58290,
+        "totalChars": 68039,
+        "prefixTokens": 40985,
+        "totalTokens": 46356,
+        "sharedCharRatio": 0.8567145313717133,
+        "sharedTokenRatio": 0.8841358184485287
+      },
+      "gemini": {
+        "prefixChars": 27712,
+        "totalChars": 67955,
+        "prefixTokens": 31311,
+        "totalTokens": 46335,
+        "sharedCharRatio": 0.40779927893458906,
+        "sharedTokenRatio": 0.6757526707672386
+      },
+      "anthropic": {
+        "prefixChars": 27712,
+        "totalChars": 67955,
+        "prefixTokens": 31311,
+        "totalTokens": 46335,
+        "sharedCharRatio": 0.40779927893458906,
+        "sharedTokenRatio": 0.6757526707672386,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 21912
+          },
+          {
+            "location": "system",
+            "characters": 31057
+          },
+          {
+            "location": "message-0",
+            "characters": 61569
+          }
+        ]
+      }
+    },
+    "digest": "64a7cbbb62feed62ce29c9c4f3b1a1e3545a473d5e8b4d7e2ebc2bc682c81575"
   },
   {
     "stage": "variables",
     "sample": "organizations",
+    "domains": [
+      "protagonist",
+      "items",
+      "economy",
+      "org_gang",
+      "org_government",
+      "org_civil",
+      "org_business"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.variables",
+      "shared.07_command_output",
+      "variableGroups.protagonist.update",
+      "variableGroups.items.update",
+      "variableGroups.economy.update",
+      "variableGroups.org_gang.update",
+      "variableGroups.org_government.update",
+      "variableGroups.org_civil.update",
+      "variableGroups.org_business.update"
+    ],
     "prefixChars": 64577,
     "totalChars": 74300,
     "prefixTokens": 42422,
     "totalTokens": 47762,
-    "digest": "87bfdf809c1f32a20390d1c98cab6963fc2ed03b37910f47d87893a5764bf91f",
     "sharedCharRatio": 0.8691386271870795,
-    "sharedTokenRatio": 0.8881956366986307
+    "sharedTokenRatio": 0.8881956366986307,
+    "text": {
+      "prefixChars": 64488,
+      "totalChars": 74173,
+      "prefixTokens": 42400,
+      "totalTokens": 47730,
+      "sharedCharRatio": 0.8694268804012242,
+      "sharedTokenRatio": 0.888330190655772
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 64577,
+        "totalChars": 74300,
+        "prefixTokens": 42422,
+        "totalTokens": 47762,
+        "sharedCharRatio": 0.8691386271870795,
+        "sharedTokenRatio": 0.8881956366986307
+      },
+      "deepseek": {
+        "prefixChars": 64577,
+        "totalChars": 74300,
+        "prefixTokens": 42422,
+        "totalTokens": 47762,
+        "sharedCharRatio": 0.8691386271870795,
+        "sharedTokenRatio": 0.8881956366986307
+      },
+      "gemini": {
+        "prefixChars": 28380,
+        "totalChars": 74210,
+        "prefixTokens": 30858,
+        "totalTokens": 47739,
+        "sharedCharRatio": 0.3824282441719445,
+        "sharedTokenRatio": 0.6463897442342739
+      },
+      "anthropic": {
+        "prefixChars": 28380,
+        "totalChars": 74210,
+        "prefixTokens": 30858,
+        "totalTokens": 47739,
+        "sharedCharRatio": 0.3824282441719445,
+        "sharedTokenRatio": 0.6463897442342739,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 22718
+          },
+          {
+            "location": "system",
+            "characters": 31725
+          },
+          {
+            "location": "message-0",
+            "characters": 67850
+          }
+        ]
+      }
+    },
+    "digest": "87bfdf809c1f32a20390d1c98cab6963fc2ed03b37910f47d87893a5764bf91f"
   },
   {
     "stage": "world",
     "sample": "organizations",
+    "domains": [
+      "npc_ordinary",
+      "npc_special",
+      "org_gang",
+      "org_government",
+      "org_civil",
+      "org_business"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.world",
+      "shared.08_world_output",
+      "shared.phone_moments",
+      "shared.history_output",
+      "variableGroups.npc_ordinary.offscreen",
+      "variableGroups.npc_special.offscreen",
+      "variableGroups.org_gang.offscreen",
+      "variableGroups.org_government.offscreen",
+      "variableGroups.org_civil.offscreen",
+      "variableGroups.org_business.offscreen"
+    ],
     "prefixChars": 71492,
     "totalChars": 83056,
     "prefixTokens": 48238,
     "totalTokens": 54976,
-    "digest": "425ce8a146da37e15acfff515fef8312e3e505544e9474f4cf4c1cc7c88f3d47",
     "sharedCharRatio": 0.860768638027355,
-    "sharedTokenRatio": 0.8774374272409778
+    "sharedTokenRatio": 0.8774374272409778,
+    "text": {
+      "prefixChars": 71396,
+      "totalChars": 82922,
+      "prefixTokens": 48214,
+      "totalTokens": 54942,
+      "sharedCharRatio": 0.8610019054050795,
+      "sharedTokenRatio": 0.8775435914236832
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 71492,
+        "totalChars": 83056,
+        "prefixTokens": 48238,
+        "totalTokens": 54976,
+        "sharedCharRatio": 0.860768638027355,
+        "sharedTokenRatio": 0.8774374272409778
+      },
+      "deepseek": {
+        "prefixChars": 71492,
+        "totalChars": 83056,
+        "prefixTokens": 48238,
+        "totalTokens": 54976,
+        "sharedCharRatio": 0.860768638027355,
+        "sharedTokenRatio": 0.8774374272409778
+      },
+      "gemini": {
+        "prefixChars": 29217,
+        "totalChars": 82960,
+        "prefixTokens": 32952,
+        "totalTokens": 54952,
+        "sharedCharRatio": 0.3521817743490839,
+        "sharedTokenRatio": 0.5996506041636337
+      },
+      "anthropic": {
+        "prefixChars": 29217,
+        "totalChars": 82960,
+        "prefixTokens": 32952,
+        "totalTokens": 54952,
+        "sharedCharRatio": 0.3521817743490839,
+        "sharedTokenRatio": 0.5996506041636337,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 25311
+          },
+          {
+            "location": "system",
+            "characters": 31757
+          },
+          {
+            "location": "message-0",
+            "characters": 73954
+          }
+        ]
+      }
+    },
+    "digest": "425ce8a146da37e15acfff515fef8312e3e505544e9474f4cf4c1cc7c88f3d47"
   },
   {
     "stage": "story",
     "sample": "scene-closure",
+    "modules": [
+      "identity.fusheng",
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "writing.conflict_pacing",
+      "writing.emotion_guard",
+      "writing.action_feasibility",
+      "writing.min_length",
+      "writing.perspective_third",
+      "writing.style_general",
+      "writing.no_control",
+      "writing.natural_prose",
+      "writing.action_options",
+      "writing.real_world",
+      "writing.nsfw",
+      "writing.intimacy_boundaries",
+      "stages.regular.story",
+      "planning.regular",
+      "shared.06_story_output",
+      "shared.09_dialogue_labels"
+    ],
     "prefixChars": 37044,
     "totalChars": 43760,
     "prefixTokens": 43648,
     "totalTokens": 46739,
-    "digest": "93c3cea7706de267847ae517bf3e6f8455deffd2d79182ea57a76f5969ee3cf4",
     "sharedCharRatio": 0.8465265082266911,
-    "sharedTokenRatio": 0.9338667921863968
+    "sharedTokenRatio": 0.9338667921863968,
+    "text": {
+      "prefixChars": 36866,
+      "totalChars": 43577,
+      "prefixTokens": 43603,
+      "totalTokens": 46693,
+      "sharedCharRatio": 0.8459967414002799,
+      "sharedTokenRatio": 0.9338230569892704
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 37044,
+        "totalChars": 43760,
+        "prefixTokens": 43648,
+        "totalTokens": 46739,
+        "sharedCharRatio": 0.8465265082266911,
+        "sharedTokenRatio": 0.9338667921863968
+      },
+      "deepseek": {
+        "prefixChars": 37044,
+        "totalChars": 43760,
+        "prefixTokens": 43648,
+        "totalTokens": 46739,
+        "sharedCharRatio": 0.8465265082266911,
+        "sharedTokenRatio": 0.9338667921863968
+      },
+      "gemini": {
+        "prefixChars": 36906,
+        "totalChars": 43622,
+        "prefixTokens": 43613,
+        "totalTokens": 46705,
+        "sharedCharRatio": 0.8460409884920453,
+        "sharedTokenRatio": 0.9337972379830853
+      },
+      "anthropic": {
+        "prefixChars": 36906,
+        "totalChars": 43622,
+        "prefixTokens": 43613,
+        "totalTokens": 46705,
+        "sharedCharRatio": 0.8460409884920453,
+        "sharedTokenRatio": 0.9337972379830853,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 35635
+          },
+          {
+            "location": "message-0",
+            "characters": 36827
+          }
+        ]
+      }
+    },
+    "digest": "93c3cea7706de267847ae517bf3e6f8455deffd2d79182ea57a76f5969ee3cf4"
   },
   {
     "stage": "entities",
     "sample": "scene-closure",
-    "prefixChars": 57375,
-    "totalChars": 63372,
-    "prefixTokens": 40729,
-    "totalTokens": 43208,
-    "digest": "991e93e57b96f3fa01fbf1fa83e3f07779b3bb0984887e75d4f92928a5062e56",
-    "sharedCharRatio": 0.9053683014580571,
-    "sharedTokenRatio": 0.9426263654878726
+    "domains": [
+      "npc_ordinary",
+      "npc_special"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.entities",
+      "shared.entity_output",
+      "variableGroups.npc_ordinary.update",
+      "variableGroups.npc_special.update"
+    ],
+    "prefixChars": 58290,
+    "totalChars": 64287,
+    "prefixTokens": 40985,
+    "totalTokens": 43465,
+    "sharedCharRatio": 0.9067151990293527,
+    "sharedTokenRatio": 0.9429425974922351,
+    "text": {
+      "prefixChars": 58208,
+      "totalChars": 64195,
+      "prefixTokens": 40965,
+      "totalTokens": 43442,
+      "sharedCharRatio": 0.9067372848352675,
+      "sharedTokenRatio": 0.942981446526403
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 58290,
+        "totalChars": 64287,
+        "prefixTokens": 40985,
+        "totalTokens": 43465,
+        "sharedCharRatio": 0.9067151990293527,
+        "sharedTokenRatio": 0.9429425974922351
+      },
+      "deepseek": {
+        "prefixChars": 58290,
+        "totalChars": 64287,
+        "prefixTokens": 40985,
+        "totalTokens": 43465,
+        "sharedCharRatio": 0.9067151990293527,
+        "sharedTokenRatio": 0.9429425974922351
+      },
+      "gemini": {
+        "prefixChars": 27712,
+        "totalChars": 64227,
+        "prefixTokens": 31311,
+        "totalTokens": 43450,
+        "sharedCharRatio": 0.4314696311520077,
+        "sharedTokenRatio": 0.7206214039125431
+      },
+      "anthropic": {
+        "prefixChars": 27712,
+        "totalChars": 64227,
+        "prefixTokens": 31311,
+        "totalTokens": 43450,
+        "sharedCharRatio": 0.4314696311520077,
+        "sharedTokenRatio": 0.7206214039125431,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 21912
+          },
+          {
+            "location": "system",
+            "characters": 27704
+          },
+          {
+            "location": "message-0",
+            "characters": 58216
+          }
+        ]
+      }
+    },
+    "digest": "5899e75e3da555513772404ebde6a5dbdb8712a4b1c5e5e4f4b9e1754eff5373"
   },
   {
     "stage": "variables",
     "sample": "scene-closure",
+    "domains": [
+      "protagonist",
+      "items",
+      "economy"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.variables",
+      "shared.07_command_output",
+      "variableGroups.protagonist.update",
+      "variableGroups.items.update",
+      "variableGroups.economy.update"
+    ],
     "prefixChars": 64577,
     "totalChars": 70548,
     "prefixTokens": 42422,
     "totalTokens": 44870,
-    "digest": "ca32d3ae6b24aa23e958c0c92b08f32ae2a19cfb8d5397e73bb14b3c801a2321",
     "sharedCharRatio": 0.9153625900096388,
-    "sharedTokenRatio": 0.9454423891241364
+    "sharedTokenRatio": 0.9454423891241364,
+    "text": {
+      "prefixChars": 64488,
+      "totalChars": 70449,
+      "prefixTokens": 42400,
+      "totalTokens": 44845,
+      "sharedCharRatio": 0.915385598092237,
+      "sharedTokenRatio": 0.9454788716690824
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 64577,
+        "totalChars": 70548,
+        "prefixTokens": 42422,
+        "totalTokens": 44870,
+        "sharedCharRatio": 0.9153625900096388,
+        "sharedTokenRatio": 0.9454423891241364
+      },
+      "deepseek": {
+        "prefixChars": 64577,
+        "totalChars": 70548,
+        "prefixTokens": 42422,
+        "totalTokens": 44870,
+        "sharedCharRatio": 0.9153625900096388,
+        "sharedTokenRatio": 0.9454423891241364
+      },
+      "gemini": {
+        "prefixChars": 28380,
+        "totalChars": 70482,
+        "prefixTokens": 30858,
+        "totalTokens": 44853,
+        "sharedCharRatio": 0.40265599727590023,
+        "sharedTokenRatio": 0.6879807370744432
+      },
+      "anthropic": {
+        "prefixChars": 28380,
+        "totalChars": 70482,
+        "prefixTokens": 30858,
+        "totalTokens": 44853,
+        "sharedCharRatio": 0.40265599727590023,
+        "sharedTokenRatio": 0.6879807370744432,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 22718
+          },
+          {
+            "location": "system",
+            "characters": 28372
+          },
+          {
+            "location": "message-0",
+            "characters": 64497
+          }
+        ]
+      }
+    },
+    "digest": "ca32d3ae6b24aa23e958c0c92b08f32ae2a19cfb8d5397e73bb14b3c801a2321"
   },
   {
     "stage": "world",
     "sample": "scene-closure",
+    "domains": [
+      "npc_ordinary",
+      "npc_special"
+    ],
+    "modules": [
+      "worldbooks.heijin.worldview",
+      "worldbooks.heijin.modern_underworld",
+      "shared.01_agency",
+      "shared.02_knowledge",
+      "shared.03_time_events",
+      "shared.04_state_authority",
+      "shared.05_context_protocol",
+      "stages.regular.world",
+      "shared.08_world_output",
+      "shared.phone_moments",
+      "shared.history_output",
+      "variableGroups.npc_ordinary.offscreen",
+      "variableGroups.npc_special.offscreen"
+    ],
     "prefixChars": 71492,
     "totalChars": 80322,
     "prefixTokens": 48238,
     "totalTokens": 51868,
-    "digest": "c1dd6fdc3939a7054d3c3c67e7f6e80644b418873fdc931f6c4c442e5884d5ef",
     "sharedCharRatio": 0.8900674783994422,
-    "sharedTokenRatio": 0.9300146525796252
+    "sharedTokenRatio": 0.9300146525796252,
+    "text": {
+      "prefixChars": 71396,
+      "totalChars": 80216,
+      "prefixTokens": 48214,
+      "totalTokens": 51842,
+      "sharedCharRatio": 0.8900468734417074,
+      "sharedTokenRatio": 0.9300181320165117
+    },
+    "wire": {
+      "openai": {
+        "prefixChars": 71492,
+        "totalChars": 80322,
+        "prefixTokens": 48238,
+        "totalTokens": 51868,
+        "sharedCharRatio": 0.8900674783994422,
+        "sharedTokenRatio": 0.9300146525796252
+      },
+      "deepseek": {
+        "prefixChars": 71492,
+        "totalChars": 80322,
+        "prefixTokens": 48238,
+        "totalTokens": 51868,
+        "sharedCharRatio": 0.8900674783994422,
+        "sharedTokenRatio": 0.9300146525796252
+      },
+      "gemini": {
+        "prefixChars": 29217,
+        "totalChars": 80250,
+        "prefixTokens": 32952,
+        "totalTokens": 51850,
+        "sharedCharRatio": 0.3640747663551402,
+        "sharedTokenRatio": 0.6355255544840888
+      },
+      "anthropic": {
+        "prefixChars": 29217,
+        "totalChars": 80250,
+        "prefixTokens": 32952,
+        "totalTokens": 51850,
+        "sharedCharRatio": 0.3640747663551402,
+        "sharedTokenRatio": 0.6355255544840888,
+        "cacheBreakpoints": [
+          {
+            "location": "system",
+            "characters": 25311
+          },
+          {
+            "location": "system",
+            "characters": 29209
+          },
+          {
+            "location": "message-0",
+            "characters": 71406
+          }
+        ]
+      }
+    },
+    "digest": "c1dd6fdc3939a7054d3c3c67e7f6e80644b418873fdc931f6c4c442e5884d5ef"
   }
 ]

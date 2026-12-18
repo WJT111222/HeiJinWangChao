@@ -21,7 +21,7 @@ import { SaveRepository } from '../../services/storage/saveRepository';
 import type { Settings } from '../settings/model';
 import { STORY_DIFFICULTY_IDS } from '../settings/storyDifficulty';
 import professions from './professions.json';
-import { cityIntroTooLong, officialCityForCode, officialCityIds, openingCities, openingCityIntroLimit } from '../../domain/openingCity';
+import { cityIntroTooLong, officialCityForCode, officialCityIds, openingCities, openingCityIntroLimit, openingCurrencySuggestion } from '../../domain/openingCity';
 import type { OfficialCityId } from '../../domain/openingCity';
 import { cnCityRegion, customCityIdPattern, findCnCity } from '../../domain/cities/catalog';
 
@@ -380,6 +380,7 @@ export function buildCreationState(form: Creation, settings: Settings) {
     relationshipMode: form.relationshipMode,
     title: `${form.person.name.trim()} · ${city.name}`,
     openingCityId: city.id,
+    ...(openingCurrencySuggestion(city.id) ? { balances: {} } : {}),
     ...(city.profile ? { openingCityProfile: city.profile } : {}),
     worldClock: form.worldClock,
     protagonist: {

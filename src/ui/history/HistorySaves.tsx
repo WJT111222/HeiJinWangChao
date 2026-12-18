@@ -64,7 +64,7 @@ function HistoryWorld({ preview, actions, settings }: { preview: HistoryPreview;
         </>}</article>
       </>
         : panel === '人物档案' ? <ProfilePanel state={state} equipment={equipment} onEconomy={() => setPanel('经济与资产')} onNpc={() => setPanel('NPC')} onSaves={() => setPanel('正文')}/>
-          : panel === '经济与资产' ? <EconomyPanel view={view}/> : <Panels name={panel as PanelName} view={view} initialId={reading.id}
+          : panel === '经济与资产' ? <EconomyPanel state={state} view={view}/> : <Panels name={panel as PanelName} view={view} initialId={reading.id}
             partner={panel === '伴侣' ? { snapshot: state, display: settings.display } : undefined}
             links={panel === '地图' || panel === '伴侣' ? {
               location: id => setPanel('地图', id),

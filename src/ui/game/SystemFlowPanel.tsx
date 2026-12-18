@@ -75,7 +75,9 @@ export function SystemTurnNotice({ records, system, dollName }: { records?: Syst
 function deliveryText(delivery: Delivery, state: GameState) {
   if (delivery.kind === 'money') return formatAmount({ minor: delivery.amount, currencyId: delivery.currencyId ?? state.system!.currencyId }, state.economy.currencies);
   if (delivery.kind === 'item') return `${delivery.name} × ${delivery.quantity}`;
-  return `资产 · ${delivery.name}`;
+  const estimate = delivery.value === undefined ? ''
+    : ' · 估值 ' + formatAmount({ minor: delivery.value, currencyId: delivery.currencyId ?? state.system!.currencyId }, state.economy.currencies);
+  return `资产 · ${delivery.name}${estimate}`;
 }
 function taskPersonName(state: GameState, id: string) {
   const npc = state.npc[id];

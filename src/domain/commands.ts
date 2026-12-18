@@ -282,7 +282,8 @@ export function applySystemDelivery(state: GameState, command: SystemDeliveryCom
 }
 
 function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedReceipts: ReadonlySet<string>,
-  pendingSceneClock = false, worldStart?: string, systemBase?: GameState, sceneLocation = s.protagonist.locationId) {
+  pendingSceneClock = false, worldStart?: string, systemBase?: GameState, sceneLocation = s.protagonist.locationId,
+  rejectPregnancy?: Parameters<typeof applyHarem>[4]) {
   if (s.system?.templateId === 'doll') {
     const allowed = dollCommand(s, c, 'variables', pendingSceneClock ? null : sceneLocation);
     requireData(allowed, 'STAGE_PERMISSION', '仅主角可见的人物不能写入他人认知或独立更改所在位置');
@@ -297,7 +298,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
   switch (c.type) {
     case 'ApplyPureLoveBackground': throw new DataError('STAGE_PERMISSION', '伴侣动态只能随场外阶段结算');
     case 'ApplyPureLoveChanges': throw new DataError('STAGE_PERMISSION', '关系变更只能随人物阶段结算');
-    case 'ApplyHaremChanges': applyHarem(s,c,turnId,pendingSceneClock); break;
+    case 'ApplyHaremChanges': applyHarem(s,c,turnId,pendingSceneClock,rejectPregnancy); break;
     case 'ApplyHaremBackground': applyHaremBackground(s,c,turnId); break;
     case 'RegisterCurrency': s.economy.currencies = registerCurrency(s.economy.currencies, c.currency); break;
     case 'ExchangeFunds': {
@@ -576,7 +577,8 @@ function applyFactionBinding(s: GameState, organizationId: string, binding: z.in
 }
 
 /** Provisional entity state retains the formal revision. The scene supplies the upper time bound at settlement. */
-export function projectEntityChanges(state: GameState, turnId: string, commands: readonly DomainCommand[]) {
+export function projectEntityChanges(state: GameState, turnId: string, commands: readonly DomainCommand[],
+  rejectPregnancy?: Parameters<typeof applyHarem>[4]) {
   const projected = structuredClone(state);
   const receipts = new Set<string>();
   const family = commands.filter(command => command.type === 'ApplyHaremChanges' || command.type === 'ApplyPureLoveChanges');
@@ -584,7 +586,7 @@ export function projectEntityChanges(state: GameState, turnId: string, commands:
   for (const command of [...commands.filter(command => command.type !== 'ApplyHaremChanges' && command.type !== 'ApplyPureLoveChanges'), ...family]) {
     try {
       if (command.type === 'ApplyPureLoveChanges') applyPureLove(projected, PureLoveCommandSchema.parse(command), turnId, commands, true);
-      else apply(projected, structuredClone(command), turnId, receipts, true);
+      else apply(projected, structuredClone(command), turnId, receipts, true, undefined, undefined, undefined, rejectPregnancy);
     } catch (error) {
       if (error instanceof DataError) throw new CommandDataError(error, commands.indexOf(command), command.type);
       throw error;

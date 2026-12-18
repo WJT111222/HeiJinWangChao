@@ -1,4 +1,5 @@
 import type { RecallCues } from '../memories/recall';
+import { pregnancyFacts } from '../pregnancy';
 import type { GameState } from '../state';
 import { isProtagonistOnly } from '../systemFlow/publicity';
 import type { PartnerSegment } from './schema';
@@ -40,7 +41,7 @@ export function isPartnerActivityStale(state: GameState, { npcId, activity }: Pa
     (activity.expectedEndAt !== null && Date.parse(activity.expectedEndAt) <= Date.parse(state.worldClock));
 }
 
-function current(state: GameState, segment: PartnerSegment, turns: ReadonlySet<string>, worldEnabled: boolean) {
+function current(state: GameState, segment: PartnerSegment, turns: ReadonlySet<string>, worldEnabled: boolean, playerKnownOnly: boolean) {
   const { npcId, identityKey, status, origin, history, activity, innerThought, longTermGoals, livingSituation } = segment;
   return {
     npcId, identityKey, segmentId: segment.id, status, origin,
@@ -49,6 +50,8 @@ function current(state: GameState, segment: PartnerSegment, turns: ReadonlySet<s
       at: activity.at, lastRecordedOnly: isPartnerActivityStale(state, segment, worldEnabled) },
     innerThought: innerThought && { text: innerThought.text, at: innerThought.at, lastRecordedOnly: !worldEnabled },
     longTermGoals: longTermGoals && { goals: longTermGoals.goals.slice(0, 4), at: longTermGoals.at, lastRecordedOnly: !worldEnabled },
+    pregnancy: state.npc[npcId].gender === 'female' && segment.pregnancy &&
+      (!playerKnownOnly || segment.pregnancy.visibility === 'player_known') ? pregnancyFacts(segment.pregnancy) : undefined,
     livingSituation: livingSituation && { text: livingSituation.text, at: livingSituation.at },
     timeline: windowed(segment.timeline, entry => entry.correction ?? entry, turns, entry => turns.has(entry.turnId))
       .map(({ id, occurredAt, text }) => ({ id, occurredAt, text })),
@@ -70,7 +73,7 @@ export function pureLoveContext(state: GameState, stage: RecallCues['stage'], tu
   const children = love.children.filter(row => visible(row.parentNpcId) && visible(row.childNpcId) &&
     (stage !== 'story' || row.visibility === 'player_known'));
   return {
-    active: active && visible(active.npcId) ? current(state, active, turns, worldEnabled) : null,
+    active: active && visible(active.npcId) ? current(state, active, turns, worldEnabled, stage === 'story') : null,
     previous: windowed(ended, row => row.history.at(-1)!, turns, row => row.npcId === active?.npcId, 3)
       .map(({ id, npcId, history }) => ({
         segmentId: id, npcId, statusBeforeEnd: history.at(-2)?.status,

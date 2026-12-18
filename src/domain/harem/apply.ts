@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { requireData } from '../common';
+import { pregnancyIssue } from '../pregnancy';
 import type { GameState } from '../state';
 import { currentStanding, haremGenderPreference, haremJoinGenderAllowed, type Harem, type HaremBackgroundCommandSchema, type HaremCommandSchema } from './schema';
 import { householdIssue } from './validation';
@@ -101,7 +102,7 @@ function blockedNewMembers(state: GameState, pending: Map<string, PendingPerson>
 
 function blockedDependent(change: LooseChange, blocked: ReadonlySet<string>, orphans: ReadonlyMap<string, string>) {
   if (change.op === 'pair') return [change.value?.leftNpcId, change.value?.rightNpcId].find((id) => id && blocked.has(id));
-  if ((change.op === 'plan' || change.op === 'score' || change.op === 'leave') && change.npcId && blocked.has(change.npcId)) return change.npcId;
+  if ((change.op === 'plan' || change.op === 'score' || change.op === 'leave' || change.op === 'pregnancy') && change.npcId && blocked.has(change.npcId)) return change.npcId;
   if (change.op === 'child' && change.value?.parentNpcId && blocked.has(change.value.parentNpcId)) return change.value.parentNpcId;
   const childId = change.childNpcId ?? change.value?.childNpcId;
   if ((change.op === 'discloseChild' || change.op === 'removeChild') && childId) return orphans.get(childId);
@@ -208,9 +209,12 @@ export function reconcilePendingHaremJoins<T>(state: GameState, draft: T): T {
   return changed ? next : draft;
 }
 
-export function applyHarem(state: GameState, command: z.infer<typeof HaremCommandSchema>, turnId: string, pendingSceneClock = false) {
+type RejectPregnancy = (index: number, reason: string) => void;
+
+export function applyHarem(state: GameState, command: z.infer<typeof HaremCommandSchema>, turnId: string,
+  pendingSceneClock = false, rejectPregnancy?: RejectPregnancy) {
   requireData(command.expectedRevision === state.revision, 'REVISION_CONFLICT', '后宫候选的存档版本已改变');
-  applyHouseholdEdits(state, command.changes, turnId, pendingSceneClock);
+  applyHouseholdEdits(state, command.changes, turnId, pendingSceneClock, rejectPregnancy);
 }
 
 /** World 的场外推进：只接受计划、成员关系与总体局势，且必须已有现役成员。 */
@@ -220,13 +224,33 @@ export function applyHaremBackground(state: GameState, command: z.infer<typeof H
   applyHouseholdEdits(state, command.changes, turnId);
 }
 
-function applyHouseholdEdits(state: GameState, changes: z.infer<typeof HaremCommandSchema>['changes'], turnId: string, pendingSceneClock = false) {
+function applyHouseholdEdits(state: GameState, changes: z.infer<typeof HaremCommandSchema>['changes'], turnId: string,
+  pendingSceneClock = false, rejectPregnancy?: RejectPregnancy) {
   requireData(state.relationshipMode !== 'pureLove', 'RELATIONSHIP_MODE_CONFLICT', '纯爱模式不能写入后宫记录');
   const h: Harem = state.harem ?? { members: {}, pairs: [], children: [] };
   const editedPairs = new Set<string>();
   const pref = haremGenderPreference(state);
-  for (const edit of changes) {
+  let applied = false;
+  for (const [index, edit] of changes.entries()) {
     const source = { turnId, at: state.worldClock, reason: edit.reason };
+    if (edit.op === 'pregnancy') {
+      const member = Object.hasOwn(h.members, edit.npcId) ? h.members[edit.npcId] : undefined;
+      const person = state.npc[edit.npcId];
+      if (!member || !person || person.identityKey !== member.identityKey || person.gender !== 'female') {
+        rejectPregnancy?.(index, '妊娠记录须引用有效的女性成员');
+        continue;
+      }
+      const record = { ...edit.value, ...source };
+      const issue = pregnancyIssue(record, Date.parse(source.at), pendingSceneClock ? turnId : undefined);
+      if (issue) {
+        rejectPregnancy?.(index, issue);
+        continue;
+      }
+      member.pregnancy = record;
+      applied = true;
+      continue;
+    }
+    applied = true;
     if (edit.op === 'overview') {
       h.overview = { ...edit.value, ...source };
       continue;
@@ -297,7 +321,6 @@ function applyHouseholdEdits(state: GameState, changes: z.infer<typeof HaremComm
       continue;
     }
     requireData(member, 'HAREM_MEMBER', '人物没有正式成员记录');
-    // pregnancy op removed
     requireData(from !== null, 'HAREM_MEMBER', '操作需要现役成员');
     if (edit.op === 'plan') {
       if (edit.value) member.plan = { ...edit.value, ...source };
@@ -310,5 +333,5 @@ function applyHouseholdEdits(state: GameState, changes: z.infer<typeof HaremComm
   }
   const issue = householdIssue(h, state.npc, state.worldClock, pendingSceneClock ? turnId : undefined);
   requireData(!issue, 'HAREM_STATE', issue ?? '');
-  state.harem = h;
+  if (applied) state.harem = h;
 }

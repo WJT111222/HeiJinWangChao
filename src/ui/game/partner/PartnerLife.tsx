@@ -1,6 +1,7 @@
 import { ImageAvatar } from '../../images/ImageGallery';
 import { AffinityMeter } from '../../panels/NpcPanel';
 import { dateTime, type PlayerPartner, type PlayerView } from '../../panels/playerView';
+import { pregnancyLabels, pregnancyOutcomes } from '../../panels/pregnancyLabels';
 import { partnerStatus } from '../../panels/partnerLabels';
 
 export function PartnerName({ partner: { person }, onPerson }: {
@@ -31,6 +32,23 @@ function ActivityRecord({ partner: { activity, timePending } }: { partner: Playe
       <div><dt>最近观察</dt><dd>{when(activity?.at)}</dd></div>
     </dl>
   </>;
+}
+
+export function PartnerPregnancy({ partner, archived = false }: { partner: PlayerPartner; archived?: boolean }) {
+  const { person, pregnancy, timePending } = partner;
+  if (person.gender !== 'female' || (archived && !pregnancy)) return null;
+  const times = pregnancy ? [
+    ['开始时间', pregnancy.startedAt], ['确认时间', pregnancy.confirmedAt],
+    ['预产时间', pregnancy.estimatedDueAt], ['结束时间', pregnancy.endedAt],
+  ] : [];
+  return <section aria-label="妊娠">
+    <h3>妊娠</h3>
+    <p>{pregnancy ? pregnancyLabels[pregnancy.status] : '暂无记录'}
+      {pregnancy?.outcome && ' · ' + pregnancyOutcomes[pregnancy.outcome]}</p>
+    {!timePending && times.some(([, value]) => value) && <dl className="partner-times">
+      {times.map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{dateTime(value)}</dd></div>)}
+    </dl>}
+  </section>;
 }
 
 // Never combine archived observations with the NPC's present location or current goals.
@@ -74,6 +92,7 @@ export function PartnerLife({ partner, view, onPerson, onLocation }: {
           {activity?.lastRecordedOnly && <small className="partner-stale">上次记录 · 等待后续更新</small>}
           <ActivityRecord partner={partner} />
         </section>
+        <PartnerPregnancy partner={partner} />
         <section aria-label="共同生活">
           <h3>共同生活</h3>
           <p>{livingSituation?.text || '暂无记录'}</p>

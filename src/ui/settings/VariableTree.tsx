@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { monetaryField } from '../panels/moneyFields';
 import { pointer } from '../../domain/playerVariables';
 import type { GameState } from '../../domain/state';
 import { partnerCollection, partnerObservation } from './partnerRecords';
@@ -14,6 +15,7 @@ type Props = {
   choose: (path: string[]) => void;
   recordAction: (path: string[], action: 'append' | 'delete') => void;
   initialOpen?: boolean;
+  parent?: unknown;
 };
 
 const talentLabels: Record<string, string> = {
@@ -30,6 +32,7 @@ export function VariableTree({
   choose,
   recordAction,
   initialOpen = false,
+  parent,
 }: Props) {
   const [open, setOpen] = useState(initialOpen);
   const [limit, setLimit] = useState(24);
@@ -43,13 +46,20 @@ export function VariableTree({
   const title = path[0] === 'pureLove' ? partnerLabel(path, basis) : (path[0] === 'protagonist' && path[1] === 'customTalent' && path.length === 3
     ? talentLabels[key] : labels[key]) ?? key;
   const kind = typeName(value);
+  const balanceId = path[0] === 'economy' && path[1] === 'balances' && path.length === 4 ? path[2] : undefined;
+  const amount = monetaryField(key, value, parent, basis.economy.currencies, balanceId);
   const optionalAddress = path[0] === 'npc' && path.length === 3 && key === 'addressing';
+  const pregnancy = key === 'pregnancy' && (path[0] === 'pureLove' || path[0] === 'harem');
   if ((value !== null && typeof value === 'object') || optionalAddress) {
     const fields = value as Record<string, unknown> | undefined;
     const actualKeys = Object.keys(fields ?? {});
     const keys = optionalAddress ? ['playerToNpc', 'npcToPlayer'] : [...actualKeys];
     if (path[0] === 'npc' && path.length === 2 && !actualKeys.includes('addressing'))
       keys.unshift('addressing');
+    if (path[0] === 'harem' && path[1] === 'members' && path.length === 3) {
+      if (basis.npc[path[2]]?.gender === 'female' && !keys.includes('pregnancy')) keys.unshift('pregnancy');
+      else if (basis.npc[path[2]]?.gender !== 'female' && keys.includes('pregnancy')) keys.splice(keys.indexOf('pregnancy'), 1);
+    }
     return (
       <li>
         <button
@@ -76,7 +86,7 @@ export function VariableTree({
             {observation && (
               <button onClick={() => recordAction(path, 'delete')}>清除{title}</button>
             )}
-            {editable && !collection && !entry && !observation && (
+            {editable && !collection && !entry && (!observation || pregnancy) && (
               <button className="vm-edit-object" onClick={() => choose(path)}>
                 编辑 {title} JSON
               </button>
@@ -89,6 +99,7 @@ export function VariableTree({
                   basis={basis}
                   path={[...path, name]}
                   value={fields?.[name]}
+                  parent={fields}
                   editorPath={editorPath}
                   editor={editor}
                   choose={choose}
@@ -112,6 +123,7 @@ export function VariableTree({
         <strong title={id}>{title}</strong>{' '}
         <small>
           {kind}
+          {amount && ' · 金额编辑使用整数最小单位'}
           {!editable && ' · 只读'}
         </small>
       </div>
@@ -119,11 +131,11 @@ export function VariableTree({
         editor
       ) : editable ? (
         <button title={id} aria-label={`编辑 ${title}`} onClick={() => choose(path)}>
-          {choices && Object.hasOwn(choices, String(value)) ? choices[String(value)]
-            : path[0] === 'pureLove' && value === '' ? '尚未设置' : String(value ?? '尚未设置')} <span aria-hidden="true">✎</span>
+          {amount ?? (choices && Object.hasOwn(choices, String(value)) ? choices[String(value)]
+            : path[0] === 'pureLove' && value === '' ? '尚未设置' : String(value ?? '尚未设置'))} <span aria-hidden="true">✎</span>
         </button>
       ) : (
-        <span>{choices?.[String(value)] ?? String(value ?? '未设置')}</span>
+        <span>{amount ?? choices?.[String(value)] ?? String(value ?? '未设置')}</span>
       )}
     </li>
   );
