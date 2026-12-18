@@ -71,10 +71,14 @@ describe('货币最小单位与账户', () => {
     expect(() => parseAmount('1.0', economy.currencies.JPY)).toThrow();
     expect(() => setBalance(economy, usdCash, 1.1)).toThrow();
     expect(() => setBalance(economy, usdCash, -1)).toThrow();
+    expect(() => registerCurrency(economy.currencies, { ...currency, id: 'CUSTOM_01', name: '长'.repeat(129) })).toThrow();
+    expect(() => registerCurrency(economy.currencies, { ...currency, id: 'CUSTOM_02', symbol: '两'.repeat(17) })).toThrow();
     setBalance(economy, usdCash, Number.MAX_SAFE_INTEGER);
     setBalance(economy, usdOnline, 2);
     expect(() => transferAmount(economy, usdOnline, usdCash, { currencyId: 'USD', minor: 1 })).toThrow();
     expect(() => postAmount(economy, usdOnline, { currencyId: 'USD', minor: 3 }, -1)).toThrow();
+    expect(() => transferAmount(economy, usdOnline, usdCash, { currencyId: 'USD', minor: 0 }))
+      .toThrow(expect.objectContaining({ code: 'MONEY_RANGE' }));
     expect(readBalance(economy, usdOnline)).toBe(2);
     expect(readBalance(economy, usdCash)).toBe(Number.MAX_SAFE_INTEGER);
     expect(GameStateSchema.safeParse({ ...state, economy: { ...economy, balances: { UNREGISTERED: { cash: 0 } } } }).success).toBe(false);

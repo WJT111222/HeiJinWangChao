@@ -6,7 +6,7 @@ export const IdSchema = z.string().min(1).max(128)
   .refine((id) => !['__proto__', 'prototype', 'constructor'].includes(id));
 export const TextSchema = z.string().trim().min(1);
 export const CountSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-// 所有金额、余额和估值均为人民币分，避免浮点累计误差。未知金额不猜测为零。
+// 旧人民币指令和 V10–V16 存档使用整数分。新记录在经济领域绑定币种。
 export const MoneySchema = CountSchema;
 export const GameTimeSchema = z.iso.datetime({ offset: true }).refine(
   (time) => Number.isFinite(Date.parse(time)), '无效游戏时间',

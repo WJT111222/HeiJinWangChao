@@ -27,7 +27,9 @@ function nextBalance(accounts: Accounts, ref: AccountRef, amount: Amount, direct
   requireData(ref.currencyId === amount.currencyId, 'CURRENCY_MISMATCH', '金额与账户币种不一致');
   const current = readBalance(accounts, ref);
   requireData(current != null, 'UNKNOWN_BALANCE', '余额未定，不能执行交易');
-  const delta = MinorUnitsSchema.parse(amount.minor) * direction;
+  const minor = MinorUnitsSchema.parse(amount.minor);
+  requireData(minor > 0, 'MONEY_RANGE', '资金变动金额必须为正');
+  const delta = minor * direction;
   requireData(delta >= -current && (delta < 0 || delta <= Number.MAX_SAFE_INTEGER - current),
     'INSUFFICIENT_FUNDS', '资金不足或金额超出安全范围');
   return adjustMinor(current, delta);

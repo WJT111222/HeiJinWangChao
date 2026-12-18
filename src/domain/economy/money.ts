@@ -3,7 +3,7 @@ import { DataError, requireData } from '../common';
 
 export const CurrencyIdSchema = z.string().regex(/^[A-Z][A-Z0-9_-]{2,31}$/u);
 export const CurrencySchema = z.strictObject({
-  id: CurrencyIdSchema, name: z.string().min(1), symbol: z.string().min(1),
+  id: CurrencyIdSchema, name: z.string().trim().min(1).max(128), symbol: z.string().trim().min(1).max(16),
   precision: z.int().min(0).max(9),
 });
 export type Currency = Readonly<z.infer<typeof CurrencySchema>>;
