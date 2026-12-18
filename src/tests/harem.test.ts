@@ -269,15 +269,17 @@ describe('后宫性别偏好', () => {
     expect(haremGenderPreference(s)).toBe('male');
   });
 
-  it('旧存档妊娠字段保留但不参与新结算', () => {
+  it('旧存档妊娠记录可继续结算，即使偏好已切换', () => {
     const s = base();
-    s.harem = { members: { a: { id: 'a', identityKey: 'a', changes: [{ turnId: 't', from: null, to: 100, reason: '加入', at: '2026-01-01T00:00:00Z' }], pregnancy: { status: 'confirmed', confirmedAt: '2026-01-01T00:00:00Z', at: '2026-01-01T00:00:00Z', turnId: 't', visibility: 'player_known', reason: '历史记录' } } }, pairs: [], children: [] };
-    // pregnancy op no longer accepted
-    expect(DomainCommandSchema.safeParse({
+    s.harem = { members: { a: { id: 'a', identityKey: 'identity-a', changes: [{ turnId: 't', from: null, to: 100, reason: '加入', at: '2026-01-01T00:00:00Z' }], pregnancy: { status: 'confirmed', confirmedAt: '2026-01-01T00:00:00Z', at: '2026-01-01T00:00:00Z', turnId: 't', visibility: 'player_known', reason: '历史记录' } } }, pairs: [], children: [] };
+    s.haremGenderPreference = 'male';
+    const command = DomainCommandSchema.parse({
       type: 'ApplyHaremChanges', commandId: 'legacy-pregnancy', evidence: '旧指令', expectedRevision: s.revision,
-      changes: [{ op: 'pregnancy', npcId: 'a', reason: '推进', value: { status: 'confirmed', visibility: 'player_known' } }],
-    }).success).toBe(false);
-    // legacy field remains but is not advanced by new commands
+      changes: [{ op: 'pregnancy', npcId: 'a', reason: '推进', value: { status: 'ended', outcome: 'birth', visibility: 'player_known' } }],
+    });
+    const updated = commitCommands(s, 'next', s.revision, [command]);
+    expect(updated.harem!.members.a.pregnancy).toMatchObject({ status: 'ended', outcome: 'birth' });
+    expect(updated.harem!.children).toEqual([]);
     expect(s.harem!.members.a.pregnancy?.status).toBe('confirmed');
   });
 });

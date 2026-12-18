@@ -1,3 +1,4 @@
+import { pregnancyIssue } from '../pregnancy';
 import type { NPC } from '../npc/schema';
 import { currentStanding } from './schema';
 import type { Harem } from './schema';
@@ -29,22 +30,8 @@ export function householdIssue(h: Harem, people: Record<string, NPC>, clock: str
     if (m.plan && Date.parse(m.plan.at) > now) return '规划记录晚于存档时间';
     const p = m.pregnancy;
     if (!p) continue;
-    // Legacy pregnancy records are retained but no longer advanced; basic consistency still checked for old saves.
-    const at = Date.parse(p.at),
-      start = p.startedAt && Date.parse(p.startedAt),
-      confirmed = p.confirmedAt && Date.parse(p.confirmedAt);
-    const end = p.endedAt && Date.parse(p.endedAt),
-      due = p.estimatedDueAt && Date.parse(p.estimatedDueAt);
-    if (
-      at > now ||
-      (p.turnId !== pendingClockTurn && [start, confirmed, end].some((t) => typeof t === 'number' && t > at)) ||
-      (typeof start === 'number' && [confirmed, end, due].some((t) => typeof t === 'number' && t < start)) ||
-      (typeof confirmed === 'number' && typeof end === 'number' && end < confirmed) ||
-      (p.status !== 'ended' && (p.endedAt || p.outcome)) ||
-      (p.confirmedAt && p.status !== 'confirmed' && p.status !== 'ended') ||
-      (['unknown', 'not_pregnant'].includes(p.status) && (p.startedAt || p.estimatedDueAt))
-    )
-      return '妊娠状态与记录日期不一致';
+    const issue = pregnancyIssue(p, now, pendingClockTurn);
+    if (issue) return issue;
   }
   if (primary !== (active ? 1 : 0)) return '非空现役后宫必须恰有一位地位为100的正宫';
   if (h.overview && Date.parse(h.overview.at) > now) return '总览记录晚于存档时间';

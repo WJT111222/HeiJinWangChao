@@ -81,7 +81,7 @@ describe('World 场外推进后宫：只限计划、成员关系与总体局势'
     const state = offstage();
     const prompt = await composePrompt({ stage: 'world', mode: 'opening', state, draft: selected(state), userInput: '', settings: defaultSettings() });
     expect(prompt.context).toHaveProperty('HAREM_WORLD_POLICY');
-    expect(String(prompt.context.HAREM_WORLD_POLICY)).not.toContain('妊娠');
+    expect(String(prompt.context.HAREM_WORLD_POLICY)).toContain('妊娠及亲子由人物与实体写入');
     expect(prompt.context.SAVE_STATE).toHaveProperty('harem.members');
     expect(prompt.context.SAVE_STATE).toMatchObject({ haremGenderPreference: 'female', harem: { preference: 'female' } });
     const maleState = { ...state, haremGenderPreference: 'male' as const };

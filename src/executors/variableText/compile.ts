@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { entityDeclarationOrder } from './declarationOrder';
 import { projectStoredEntities } from '../../domain/entityCandidate';
 import { HaremChangesSchema } from '../../domain/harem/schema';
+import { isPregnancyChange } from '../../domain/pregnancy';
 import { PureLoveChangesSchema } from '../../domain/pureLove/schema';
 import { compileSourceOperation, normalizeSourcePath, sourceValues, trackSourceValues } from './sourceSemantics';
 import { SceneEventCreationSchema, SceneEventStateSchema } from '../../domain/events/schema';
@@ -82,16 +83,19 @@ function priorCommand(state: GameState, turnId: string, commandId: string) {
 export type PartnerBatch = {
   index: number; commandId: string; evidence: string; expectedRevision: number; changes: JsonValue[];
 };
-type CollectPartner = (batch: PartnerBatch) => void;
+type EntityPartial = {
+  collectPartner: (batch: PartnerBatch) => void;
+  rejectHaremPregnancy: () => void;
+};
 
 export async function compileVariableCommands(input: readonly ParsedVariableCommand[], state: GameState,
-  context: VariableExecutionContext, collectPartner?: CollectPartner): Promise<ExecutionResult<VariableExecutionPlan>> {
-  try { return await compileChecked(input, state, context, collectPartner); }
+  context: VariableExecutionContext, partial?: EntityPartial): Promise<ExecutionResult<VariableExecutionPlan>> {
+  try { return await compileChecked(input, state, context, partial); }
   catch { return failed('transaction_failed'); }
 }
 
 async function compileChecked(input: readonly ParsedVariableCommand[], state: GameState,
-  inputContext: VariableExecutionContext, collectPartner?: CollectPartner): Promise<ExecutionResult<VariableExecutionPlan>> {
+  inputContext: VariableExecutionContext, partial?: EntityPartial): Promise<ExecutionResult<VariableExecutionPlan>> {
   const checkedAst = validateAst(input);
   if (!checkedAst.ok) return checkedAst;
   const stateCheck = GameStateSchema.safeParse(state), contextCheck = ExecutionContextSchema.safeParse(inputContext);
@@ -208,10 +212,16 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
       continue;
     } else if (command.path.nodes.length === 2 && root.name === 'harem' && node?.kind === 'field' && node.name === 'changes') {
       if (command.operation !== 'set') return failed('unsupported_operation', origin);
-      // 旧未完成回合中的妊娠指令仅作兼容：剥离 pregnancy op，保留其他合法候选
-      const raw = Array.isArray(command.value) ? command.value.filter((item: unknown) => !(item && typeof item === 'object' && (item as {op?:string}).op === 'pregnancy')) : command.value;
-      if (Array.isArray(raw) && raw.length === 0) return failed('type_mismatch', origin); // 仅妊娠时视为无有效变更
-      const changes = HaremChangesSchema.safeParse(raw);
+      let value = command.value;
+      if (partial && current.relationshipMode !== 'pureLove' && !prior && Array.isArray(value) && value.length) {
+        value = value.filter(edit => {
+          if (!isPregnancyChange(edit) || HaremChangesSchema.element.safeParse(edit).success) return true;
+          partial.rejectHaremPregnancy();
+          return false;
+        });
+        if (!value.length) continue;
+      }
+      const changes = HaremChangesSchema.safeParse(value);
       if (!changes.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error));
       if (commands.some(c => c.type === 'ApplyHaremChanges')) return failed('duplicate_or_conflicting_command', origin);
       mapped = {...common,type:'ApplyHaremChanges',expectedRevision:context.expectedRevision,changes:changes.data};
@@ -340,8 +350,8 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
   if (partnerBatch) {
     const { index, command, origin, common, prior } = partnerBatch;
     const linked = linkPureLoveChanges(command.value, commands);
-    if (collectPartner && !prior && Array.isArray(linked) && linked.length) {
-      collectPartner({ ...common, index: index - systemCommands.length, expectedRevision: context.expectedRevision, changes: linked });
+    if (partial && !prior && Array.isArray(linked) && linked.length) {
+      partial.collectPartner({ ...common, index: index - systemCommands.length, expectedRevision: context.expectedRevision, changes: linked });
     } else {
       const changes = PureLoveChangesSchema.safeParse(linked);
       if (!changes.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error));

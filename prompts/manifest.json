@@ -647,7 +647,7 @@
       ],
       "toggle": null,
       "domain": "npc_ordinary",
-      "characters": 2218,
+      "characters": 2250,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -657,7 +657,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "9a972cfc27b91ad81106397eb081d90ca5e79caa9be670832865619ede602f8d",
+      "contentSha256": "befbd0f5bdd698e5668de164805389b059383dc03a1a71f784a2c77eef3a7b4a",
       "placeholders": []
     },
     {
@@ -673,7 +673,7 @@
       ],
       "toggle": null,
       "domain": "npc_ordinary",
-      "characters": 2209,
+      "characters": 2241,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -683,7 +683,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "6a45c8459f6b299d5d5f90ed4a1516f5918b6f7b4a56d1405fa45f618ae785ef",
+      "contentSha256": "10c483a122b9f43e404cce27379fb055c82d59e39aea308cd46870c2724eb274",
       "placeholders": []
     },
     {
@@ -1924,7 +1924,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 20362,
+      "characters": 20435,
       "version": "1.2.0-variable-source-port",
       "messageRole": null,
       "activation": "never",
@@ -1934,7 +1934,7 @@
       "orderGroup": "reference",
       "reorderable": false,
       "category": "documentation",
-      "contentSha256": "7ebd6d82dee4d3e8b72bbc0bb820fb9ec2dc1823b7d61757ee51b84c588f0b99",
+      "contentSha256": "33204282dc61616fd26b2d6626b5769f889d9283122dfc6b01a2165bd0562eb0",
       "placeholders": [
         "immediateMemoryTurns",
         "maxNarrativeChars",
@@ -3292,7 +3292,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 1358,
+      "characters": 1452,
       "version": "1.0.0",
       "messageRole": "system",
       "activation": "pure-love-mode",
@@ -3302,7 +3302,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "72f6e095ea1e0fd9cca6fdabb8c1d1b8542bde5be69320a844e2e060dd91d9d2",
+      "contentSha256": "570644094f3622aa568af20d953e29da1cf72ea42faabec388b183a02f771de1",
       "placeholders": []
     },
     {
@@ -3319,7 +3319,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 816,
+      "characters": 812,
       "version": "1.0.0",
       "messageRole": "system",
       "activation": "pure-love-mode",
@@ -3329,7 +3329,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "c4dd8d731c2b19ec223b4ccc5e463b8cd7ee919dc75afdd254798b364c320844",
+      "contentSha256": "71570238725b7c532486b91134cb1a0194ae11926df94d836cc592c0ff075a6a",
       "placeholders": []
     },
     {

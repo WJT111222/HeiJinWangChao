@@ -44,12 +44,17 @@ export function VariableTree({
     ? talentLabels[key] : labels[key]) ?? key;
   const kind = typeName(value);
   const optionalAddress = path[0] === 'npc' && path.length === 3 && key === 'addressing';
+  const pregnancy = key === 'pregnancy' && (path[0] === 'pureLove' || path[0] === 'harem');
   if ((value !== null && typeof value === 'object') || optionalAddress) {
     const fields = value as Record<string, unknown> | undefined;
     const actualKeys = Object.keys(fields ?? {});
     const keys = optionalAddress ? ['playerToNpc', 'npcToPlayer'] : [...actualKeys];
     if (path[0] === 'npc' && path.length === 2 && !actualKeys.includes('addressing'))
       keys.unshift('addressing');
+    if (path[0] === 'harem' && path[1] === 'members' && path.length === 3) {
+      if (basis.npc[path[2]]?.gender === 'female' && !keys.includes('pregnancy')) keys.unshift('pregnancy');
+      else if (basis.npc[path[2]]?.gender !== 'female' && keys.includes('pregnancy')) keys.splice(keys.indexOf('pregnancy'), 1);
+    }
     return (
       <li>
         <button
@@ -76,7 +81,7 @@ export function VariableTree({
             {observation && (
               <button onClick={() => recordAction(path, 'delete')}>清除{title}</button>
             )}
-            {editable && !collection && !entry && !observation && (
+            {editable && !collection && !entry && (!observation || pregnancy) && (
               <button className="vm-edit-object" onClick={() => choose(path)}>
                 编辑 {title} JSON
               </button>

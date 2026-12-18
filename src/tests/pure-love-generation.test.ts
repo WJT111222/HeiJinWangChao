@@ -96,12 +96,15 @@ it.each(['female', 'male'] as const)('开局指定 %s 后未确立也能记录�
   const { state, person } = await create(gender, true);
   const segmentId = state.pureLove!.activeSegmentId!, target = { ...person, segmentId };
   const { draft, calls, worldContext, clock } = await generate(state, {
-    entities: [updates({ ...target, op: 'livingSituation', text: sharedLife }, { ...target, ...timeline('boat') })],
+    entities: [updates({ ...target, op: 'livingSituation', text: sharedLife }, { ...target, ...timeline('boat') },
+      { ...target, op: 'pregnancy', value: { status: 'confirmed', visibility: 'player_known' } })],
     world: observe(state, segmentId),
   });
   expect(calls).toEqual(stages);
   expect(worldContext).toMatchObject({ worldClock: clock, BASE_SAVE_REVISION: state.revision,
     PURE_LOVE_CONTEXT: { active: { ...target, status: 'unconfirmed', livingSituation: { text: sharedLife } } } });
+  const pregnancy = gender === 'female' ? { status: 'confirmed', visibility: 'player_known' } : undefined;
+  expect(record(record(record(worldContext).PURE_LOVE_CONTEXT).active).pregnancy).toEqual(pregnancy);
   expect(draft.entities!.result.commands.map(c => c.type)).toEqual(['ApplyPureLoveChanges']);
   expect(draft.world!.result.worldCommands.map(c => c.type)).toEqual(['ApplyPureLoveBackground']);
   const candidate = projectTurn(state, draft);
@@ -109,6 +112,9 @@ it.each(['female', 'male'] as const)('开局指定 %s 后未确立也能记录�
   const preview = projectTurn(state, draft, draft.world!.result.worldCommands);
   const committed = await repo.commitTurn(submission(draft));
   expect(committed.state.pureLove).toEqual(preview.pureLove);
+  const savedPregnancy = committed.state.pureLove!.segments[segmentId].pregnancy;
+  if (pregnancy) expect(savedPregnancy).toMatchObject({ ...pregnancy, turnId: draft.turnId, at: clock });
+  else expect(savedPregnancy).toBeUndefined();
   expect(committed.state.pureLove!.segments[segmentId]).toMatchObject({
     ...person, origin: 'opening', status: 'unconfirmed',
     livingSituation: { text: sharedLife, turnId: draft.turnId, at: clock },
@@ -194,6 +200,35 @@ it('人物文本增量登记与更正共同事务，子女独立建档，场外�
   expect(next.npc.jo).toEqual(saved.npc.jo);
   expect(next.items).toEqual(state.items);
   expect(next.economy).toEqual(state.economy);
+});
+
+it('纯爱只隔离无效妊娠，正式关系、共同生活和正文仍正常保存', async () => {
+  const { state, person } = await create('female', false);
+  const target = { ...person, segmentId: 'first' };
+  const valid = { status: 'suspected', visibility: 'player_known' };
+  const pregnancy = (value: object, identityKey = person.identityKey) => ({ ...target, identityKey, op: 'pregnancy', value });
+  const narrative = '两人在船厂停下手里的活，约好从今天起以恋人的身份相处。';
+  const { draft, calls, worldContext } = await generate(state, {
+    narrative,
+    entities: ['set npc[companion].relationshipText = "恋人"', updates(
+      { ...target, op: 'establish', status: 'dating', mutual: true },
+      pregnancy({ ...valid, status: 'unsupported' }),
+      pregnancy(valid, 'wrong-identity'),
+      pregnancy(valid),
+      pregnancy({ ...valid, status: 'confirmed', confirmedAt: '2099-10-18T08:10:00+08:00' }),
+      { ...target, op: 'livingSituation', text: sharedLife },
+    )],
+  });
+  expect(calls).toEqual(stages);
+  expect(draft.entities?.result.rejectedSuggestions).toHaveLength(2);
+  expect(worldContext?.PURE_LOVE_CONTEXT).toMatchObject({ active: { status: 'dating', pregnancy: valid } });
+  const { state: next } = await repo.commitTurn(submission(draft));
+  expect(next.pureLove?.segments.first).toMatchObject({ status: 'dating', pregnancy: valid,
+    livingSituation: { text: sharedLife } });
+  expect(next.pureLove?.segments.first.pregnancy?.confirmedAt).toBeUndefined();
+  expect(next.npc.companion.relationshipText).toBe('恋人');
+  expect(next.journal.at(-1)?.story.narrative).toBe(narrative);
+  expect(await repo.load(saveId)).toEqual(next);
 });
 
 it('同回合自动建立档案并记录场外动态，正式结束后再相恋使用新段落，旧档不会串写', async () => {

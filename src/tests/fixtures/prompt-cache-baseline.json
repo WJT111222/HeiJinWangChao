@@ -17,7 +17,7 @@
     "totalChars": 61770,
     "prefixTokens": 0,
     "totalTokens": 42575,
-    "digest": "9463313771ef5eaed6ce040883c0824b8192fbee6381489c39ee756041dd8a62",
+    "digest": "2a1292aeb384ae8d1daace3bb4a28c4fcbcf106eced3e7e0d946eafbc9344d33",
     "sharedCharRatio": 0,
     "sharedTokenRatio": 0
   },
@@ -61,7 +61,7 @@
     "totalChars": 61940,
     "prefixTokens": 40685,
     "totalTokens": 42647,
-    "digest": "0ca1aba0f8f743befbaaddb3d1837a279b83f647fd9715fc60a1c6e8d6669e7b",
+    "digest": "c52ed5cecd9caae3b774cc3c103b2c2b97812188dda101a78b19d9c687bdc02c",
     "sharedCharRatio": 0.923474329996771,
     "sharedTokenRatio": 0.9539944193026473
   },
@@ -105,7 +105,7 @@
     "totalChars": 62446,
     "prefixTokens": 35553,
     "totalTokens": 43056,
-    "digest": "a032df53efeac512cd1f98609645f18791f1fab09afa57b021ececab2f872973",
+    "digest": "37742467ff9f77ec21eb0733aa547b494f75115f91a0adb5b458aa904c2f5adf",
     "sharedCharRatio": 0.8226307529705665,
     "sharedTokenRatio": 0.8257385730211817
   },
@@ -149,7 +149,7 @@
     "totalChars": 62333,
     "prefixTokens": 35553,
     "totalTokens": 42842,
-    "digest": "85c30bd26a3a390434eafd2aa9260375e44f04fe886b770cd6ddb853d9bc2c71",
+    "digest": "fb90cc46cfefe9f6bbd78ece8abc2b900ca87b4a2fa976309e4d9e68321c2a21",
     "sharedCharRatio": 0.8241220541286317,
     "sharedTokenRatio": 0.8298632183371458
   },
@@ -193,7 +193,7 @@
     "totalChars": 66813,
     "prefixTokens": 40669,
     "totalTokens": 46019,
-    "digest": "21d5b5f07fddef5fe0774be6a3b37da2148b273f72e4fbc9becee752cea5530f",
+    "digest": "b4faa22862ff0d50b1aa86a8c82fb885ca2c59a7a62ac42c2ff5f7035a66b25f",
     "sharedCharRatio": 0.855147950249203,
     "sharedTokenRatio": 0.8837436710923748
   },
@@ -237,7 +237,7 @@
     "totalChars": 63061,
     "prefixTokens": 40669,
     "totalTokens": 43127,
-    "digest": "95b9222e18dcb5648204df7320bf62c6b0378be519f5e5729a8cd82a96461613",
+    "digest": "744b091f629da4e0187f4527d86788b45f8691a802ecc15bcf95ff31698d8b0a",
     "sharedCharRatio": 0.9060274971852651,
     "sharedTokenRatio": 0.9430055417719758
   },
