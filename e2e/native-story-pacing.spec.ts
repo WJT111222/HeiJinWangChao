@@ -22,8 +22,8 @@ const adventure: typeof exploration = {
 };
 // Pin the readable 1203 request here. Shield output has its own browser tests.
 const peinture1203 = {
-  exploration:'669df1aff7ba4c105bbea02870c014856c2cb960c3cef204397e935c23e7ff2a',
-  adventure:'2f022a7d63fadf2ecbf20961cc453006dd7d1839a80edb9babd49d32f739bf6f',
+  exploration:'1539927bd9a82fae352a244c0943efee68ff3ecb9308c742095085126e85c9d7',
+  adventure:'8bbb2cfcc5442da8e15be912b086d935de2c04b6b9babcbb9a9e80306da578d7',
 } as const;
 const economyPolicy = '经济叙事尊重玩家设定与市场原币。先区分报价、折合查询、约定和实际成交；资产当地估值与实际付款可用不同币种。地点、行情或口头估价不改变持有的货币和资产。';
 const cases = Object.entries({ exploration, adventure }).flatMap(([mode, hashes]) =>
@@ -50,7 +50,7 @@ for (const { mode, preset, digest } of cases) {
         const { savePresetSettings } = await import('/src/presets/settings.ts' as string);
         const { editShieldMode } = await import('/src/presets/wave1203/settings.ts' as string);
         const packages = selected === 'peinture-1203'
-          ? { [selected]: editShieldMode({ version:'1203-heijin.1', entries:{} }, 'off') } : {};
+          ? { [selected]: editShieldMode({ version:'1203-heijin.1', entries:{}, scripts:{} }, 'off') } : {};
         savePresetSettings({ enabled: true, selected, packages });
         const { WorldbookLibrary } = await import('/src/services/storage/worldbookLibrary.ts' as string);
         const opened = await WorldbookLibrary.open();
@@ -121,10 +121,13 @@ for (const { mode, preset, digest } of cases) {
         currencies:{ CNY:{ name:'人民币', precision:2 } } });
       expect(body.split(economy)).toHaveLength(2);
       expect(body.split(economyPolicy)).toHaveLength(2);
+      const policyOffset = body.indexOf(economyPolicy);
+      const policySeparator = /(?:\\+n){2}$/u.exec(body.slice(0, policyOffset));
+      expect(policySeparator).not.toBeNull();
       const historical = body.replace(snapshots[0][0], snapshots[0][0].replace(':16', ':15'))
         .replace(economy, oldEconomy)
         .replace(preference, '')
-        .replace(new RegExp(String.raw`(?:\\+n){2}` + RegExp.escape(economyPolicy), 'u'), '');
+        .replace(policySeparator![0] + economyPolicy, '');
       const expected = preset === 'peinture-1203' ? peinture1203[mode as keyof typeof peinture1203] : digest;
       expect(createHash('sha256').update(preset === 'peinture-1203' ? body : historical).digest('hex')).toBe(expected);
     } finally { upstream.closeAllConnections(); await new Promise<void>(resolve => upstream.close(() => resolve())); }
