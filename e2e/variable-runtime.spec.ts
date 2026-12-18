@@ -381,7 +381,7 @@ for (const scenario of [
               type: 'SpendFunds',
               commandId: 'meal',
               evidence: corrected ? '线上支付30元吃饭' : '现金支付30元吃饭',
-              account: corrected ? 'onlineBalance' : 'cash',
+              account: { currencyId: 'CNY', kind: corrected ? 'onlineBalance' : 'cash' },
               amount: corrected ? 3000 : 999999,
               purpose: '午餐',
             },
@@ -403,7 +403,7 @@ for (const scenario of [
     expect(accepted.formal).toBe(before);
     expect(accepted.draft.story.narrative).toBe(text);
     expect((scene ? accepted.draft.entities : accepted.draft.variables).result.commands[0]).toMatchObject(
-      scene ? { changes: { onScene: false } } : { account: 'onlineBalance' },
+      scene ? { changes: { onScene: false } } : { account: { currencyId: 'CNY', kind: 'onlineBalance' }, amount: 3000 },
     );
   });
 }
