@@ -13,6 +13,14 @@ export const PregnancyValueSchema = z.strictObject({
 export const PregnancySchema = PregnancyValueSchema.extend({ turnId: IdSchema, at: GameTimeSchema, reason: TextSchema });
 export type Pregnancy = z.infer<typeof PregnancySchema>;
 
+export function isPregnancyChange(value: unknown): value is { op: 'pregnancy' } {
+  return !!value && typeof value === 'object' && 'op' in value && value.op === 'pregnancy';
+}
+
+export function pregnancyAfterClock(p: Pick<Pregnancy, 'startedAt' | 'confirmedAt' | 'endedAt'>, clock: number) {
+  return [p.startedAt, p.confirmedAt, p.endedAt].some(at => at !== undefined && Date.parse(at) > clock);
+}
+
 export function pregnancyFacts(record: Pregnancy) {
   const { status, startedAt, confirmedAt, estimatedDueAt, endedAt, outcome, visibility } = record;
   return { status, startedAt, confirmedAt, estimatedDueAt, endedAt, outcome, visibility };
@@ -27,7 +35,7 @@ export function pregnancyIssue(p: Pregnancy, now: number, pendingClockTurn?: str
     due = p.estimatedDueAt && Date.parse(p.estimatedDueAt);
   if (
     at > now ||
-    (p.turnId !== pendingClockTurn && [start, confirmed, end].some((t) => typeof t === 'number' && t > at)) ||
+    (p.turnId !== pendingClockTurn && pregnancyAfterClock(p, at)) ||
     (typeof start === 'number' && [confirmed, end, due].some((t) => typeof t === 'number' && t < start)) ||
     (typeof confirmed === 'number' && typeof end === 'number' && end < confirmed) ||
     (p.status !== 'ended' && (p.endedAt || p.outcome)) ||

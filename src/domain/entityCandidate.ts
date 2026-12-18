@@ -16,6 +16,7 @@ import type { TurnDraft } from './drafts';
 import type { GameState } from './state';
 import { commandsForPhase } from './stageCommands';
 import { effectiveTurnClock } from './timePreflight';
+import { isPregnancyChange, pregnancyAfterClock } from './pregnancy';
 import { canEnd } from './pureLove/validation';
 import { withoutRelationshipWrites } from './pureLove/relationshipWrites';
 import type { PartnerSegment, PureLoveCommand } from './pureLove/schema';
@@ -30,7 +31,8 @@ export function markStoryPeople(state:GameState, declared:readonly string[], com
   }
 }
 
-export function checkEntityCommands(state: GameState, draft: TurnDraft, declared: readonly string[], commands: readonly DomainCommand[]) {
+export function checkEntityCommands(state: GameState, draft: TurnDraft, declared: readonly string[], commands: readonly DomainCommand[],
+  rejectPregnancy?: Parameters<typeof projectEntityChanges>[3]) {
   const ids = contactIds(state, [...declared, ...(draft.phoneFreeze ? draft.phonePending ?? [] : []).flatMap(participants)]);
   const allowed = new Set(commandsForPhase('entities', draft.turnKind, false, false, state.relationshipMode));
   const people = new Set(Object.keys(state.npc));
@@ -42,7 +44,7 @@ export function checkEntityCommands(state: GameState, draft: TurnDraft, declared
   }
   for (const command of commands) commandCheck(command, allowed.has(command.type), 'STAGE_PERMISSION', '人物与实体阶段命令越权');
   const base = draft.phoneFreeze && commands.some(command => command.type === 'RecordPhoneMessage') ? chatBase(state, draft.phonePending ?? [], draft.turnId) : state;
-  const entities = commands.length ? projectEntityChanges(base, draft.turnId, commands) : declared.length ? structuredClone(state) : state;
+  const entities = commands.length ? projectEntityChanges(base, draft.turnId, commands, rejectPregnancy) : declared.length ? structuredClone(state) : state;
   const checkPerson = (id: string, command?: DomainCommand) =>
     commandCheck(command, Object.hasOwn(entities.npc, id), 'ENTITY_PERSON_MISSING', '人物引用不存在');
   const checkLocation = (id: string, command?: DomainCommand) =>
@@ -110,7 +112,7 @@ export function checkEntityCommands(state: GameState, draft: TurnDraft, declared
       commandCheck(command, ref.npcId !== command.npcId, 'ENTITY_RELATION_SELF', '人物关系不能引用自身');
     }
     if (command.type === 'ApplyHaremChanges') for (const edit of command.changes) {
-      if ('npcId' in edit) checkPerson(edit.npcId);
+      if ('npcId' in edit && edit.op !== 'pregnancy') checkPerson(edit.npcId);
       if (edit.op === 'pair') { checkPerson(edit.value.leftNpcId); checkPerson(edit.value.rightNpcId); }
       if (edit.op === 'child') { checkPerson(edit.value.parentNpcId); checkPerson(edit.value.childNpcId); }
       if (edit.op === 'discloseChild') checkPerson(edit.childNpcId);
@@ -195,7 +197,9 @@ export function assertWorldEntityDependencies(effective: ReturnType<typeof effec
 
 function entityDependency(removedIds: ReadonlySet<string>, command: unknown): EntityDependencyReason | undefined {
   if (!removedIds.size || !command || typeof command !== 'object') return;
-  if (structuredRefs(command).some(id => removedIds.has(id))) return 'isolated_reference';
+  const required = 'type' in command && command.type === 'ApplyHaremChanges' && 'changes' in command && Array.isArray(command.changes)
+    ? { ...command, changes: command.changes.filter(edit => !isPregnancyChange(edit)) } : command;
+  if (structuredRefs(required).some(id => removedIds.has(id))) return 'isolated_reference';
   for (const [field, value] of Object.entries(command)) {
     if (['npc','location','organization','memory','event','task'].includes(field) && value && typeof value === 'object' &&
         'id' in value && typeof value.id === 'string' && removedIds.has(value.id)) return 'isolated_identity';
@@ -211,6 +215,7 @@ function assertEntityDependencies(removedIds: ReadonlySet<string>, commands: rea
 }
 
 function latePartnerRecord(change: PureLoveCommand['changes'][number], clock: string) {
+  if (change.op === 'pregnancy') return pregnancyAfterClock(change.value, Date.parse(clock));
   const at = 'occurredAt' in change ? change.occurredAt : 'obtainedAt' in change ? change.obtainedAt
     : 'bornAt' in change ? change.bornAt : undefined;
   return !!at && Date.parse(at) > Date.parse(clock);
@@ -291,7 +296,8 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
   const result = dollVariableResult(state, candidate.result, 'entities', location);
   const { contactedNpcIds } = candidate;
   const original = result.commands;
-  const before = checkEntityCommands(state, draft, contactedNpcIds, original);
+  const rejectedHaremPregnancies = new Set<number>();
+  const before = checkEntityCommands(state, draft, contactedNpcIds, original, index => rejectedHaremPregnancies.add(index));
   assertEntityDependencies(removedIds, scene);
   if (!original.length) return { commands: original, settlement: result.settlement, removedIds, lostWorldActors };
   const skipped = new Map<DomainCommand, SkippedUpdate>();
@@ -378,6 +384,17 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
   }
   if (partner && !commands.includes(partner))
     isolate(partner, undefined, latePartner ? 'time' : 'dependency', commands.some(c => c.type === 'ApplyPureLoveChanges'));
+  const harem = commands.find(command => command.type === 'ApplyHaremChanges');
+  if (harem) {
+    const now = Date.parse(clock);
+    const late = harem.changes.some(edit => edit.op === 'pregnancy' && pregnancyAfterClock(edit.value, now));
+    const changes = harem.changes.filter((edit, index) => edit.op !== 'pregnancy' ||
+      (!rejectedHaremPregnancies.has(index) && !removedIds.has(edit.npcId) && !pregnancyAfterClock(edit.value, now)));
+    if (changes.length !== harem.changes.length) {
+      isolate(harem, undefined, late ? 'time' : 'dependency', changes.length > 0, 'pregnancy');
+      commands = commands.flatMap(command => command !== harem ? [command] : changes.length ? [{ ...harem, changes }] : []);
+    }
+  }
   // Finish location review on the original command objects so the settlement
   // can attribute every removed field to its actual source statement.
   if (rejectedLinks?.size) {

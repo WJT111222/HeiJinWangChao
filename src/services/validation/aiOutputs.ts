@@ -23,7 +23,7 @@ import { StorySchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { VariableResultSchema } from '../../domain/drafts';
 import type { TurnDraft } from '../../domain/drafts';
-import { commitCommands, fingerprint } from '../../domain/commands';
+import { commitCommands, fingerprint, type DomainCommand } from '../../domain/commands';
 import { AiError } from '../ai/errors';
 import { validateWorldOutput } from './worldOutput';
 import { worldValidationError } from './worldDiagnostics';
@@ -92,15 +92,31 @@ export async function parseEntities(text: string, state: GameState, draft: TurnD
 export async function validateEntityStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, contactedNpcIds: string[],
   partial?: { declarations: ReadonlySet<string> }) {
   let partner: PartnerBatch | undefined;
+  const rejectedSuggestions: { reason: string }[] = [];
+  const rejectHaremPregnancy = (reason: string) => rejectedSuggestions.push({ reason: `后宫妊娠记录已隔离：${reason}` });
   const plan = await compileVariableCommands(ast, state, { draft, expectedRevision: state.revision, phase: 'entities',
     ...(partial?.declarations.size ? { adjacentDeclarations: [...partial.declarations] } : {}) },
-    partial ? batch => { partner = batch; } : undefined);
+    partial ? {
+      collectPartner: batch => { partner = batch; },
+      rejectHaremPregnancy: () => rejectHaremPregnancy('数据格式不符'),
+    } : undefined);
   if (!plan.ok) throw textExecutionError(plan.error, 'mapping');
   // System opening clocks belong to the scene/Story path, never to this candidate.
   const origins = plan.value.origins.filter(origin => origin !== null);
-  const commands = plan.value.commands.filter((_, index) => plan.value.origins[index] !== null);
+  let commands = plan.value.commands.filter((_, index) => plan.value.origins[index] !== null);
   try {
-    const projected = checkEntityCommands(state, draft, contactedNpcIds, commands);
+    const rejected = new Set<number>();
+    const projected = checkEntityCommands(state, draft, contactedNpcIds, commands, (index, reason) => {
+      rejected.add(index);
+      rejectHaremPregnancy(reason);
+    });
+    if (rejected.size) {
+      commands = commands.flatMap<DomainCommand>(command => {
+        if (command.type !== 'ApplyHaremChanges') return [command];
+        const changes = command.changes.filter((_, index) => !rejected.has(index));
+        return changes.length ? [{ ...command, changes }] : [];
+      });
+    }
     if (partner) {
       const result = partnerSuggestions(state, projected, draft.turnId, commands, partner);
       return VariableResultSchema.parse({ ...result, unresolved: [] });
@@ -113,7 +129,7 @@ export async function validateEntityStatements(ast: readonly ParsedVariableComma
     throw new AiError(failure.code, failure.status, { ...failure.details, commandIndex: index,
       commandType: error.commandType, valuePath: index === undefined ? undefined : safeVariablePath(ast[index]) });
   }
-  return VariableResultSchema.parse({ commands, rejectedSuggestions: [], unresolved: [] });
+  return VariableResultSchema.parse({ commands, rejectedSuggestions, unresolved: [] });
 }
 
 export async function validateVariableStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, hasDescription: boolean, sceneOnly = false) {

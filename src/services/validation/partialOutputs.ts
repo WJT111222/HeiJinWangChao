@@ -9,6 +9,7 @@ import { assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntity
 import { z } from 'zod';
 import { GameTimeSchema, IdSchema } from '../../domain/common';
 import { allEntityIds, DomainCommandSchema } from '../../domain/commands';
+import { isPregnancyChange } from '../../domain/pregnancy';
 import { WorldResultSchema } from '../../domain/drafts';
 import type { TurnDraft } from '../../domain/drafts';
 import type { GameState } from '../../domain/state';
@@ -169,9 +170,11 @@ function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBa
   const id = target?.kind === 'id' ? target.id : undefined;
   const economyId = name === 'economy' && target?.kind === 'field' && action?.kind === 'id' ? action.id : undefined;
   const field = nodes.slice(1).filter(node => node.kind === 'field').at(-1);
+  const value = name === 'harem' && target?.kind === 'field' && target.name === 'changes' && Array.isArray(ast?.value)
+    ? ast.value.filter(edit => !isPregnancyChange(edit)) : ast?.value;
   // Each partner suggestion is checked against the retained NPCs. Losing one
   // creator must not discard the entire array (including other people's records).
-  const refs = name === 'pureLove' && state.relationshipMode === 'pureLove' ? [] : structuredRefs(ast?.value, field?.name ?? '');
+  const refs = name === 'pureLove' && state.relationshipMode === 'pureLove' ? [] : structuredRefs(value, field?.name ?? '');
   // Creators and linked work records bind references. Existing NPC field updates do not
   // force all unrelated changes to the same NPC into one transaction.
   const createsLocation = name === 'locations' && id && !Object.hasOwn(state.locations, id);
@@ -192,7 +195,7 @@ function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBa
   if (name === 'harem') {
     atomicKeys.push('harem-transaction');
     // Link a new person's creation to their registration even if a different field is invalid.
-    for (const edit of Array.isArray(ast?.value) ? ast.value : []) {
+    for (const edit of Array.isArray(value) ? value : []) {
       if (!edit || typeof edit !== 'object' || Array.isArray(edit)) continue;
       const raw = edit.value;
       const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : undefined;
