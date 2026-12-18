@@ -11,7 +11,7 @@ import { GameStateSchema } from '../domain/state';
 import { buildCreationState, newCreation } from '../ui/creation/model';
 import { defaultSettings } from '../ui/settings/model';
 import { playerView } from '../ui/panels/playerView';
-import { parseBackup, serializeBackup } from '../services/storage/backup';
+import { backupSummary, parseBackup, serializeBackup } from '../services/storage/backup';
 import { householdFixture } from './fixtures/harem';
 import { npc } from './fixtures/game';
 import { initialCompanionCreation } from './fixtures/initialCompanions';
@@ -81,7 +81,7 @@ it('伴侣妊娠结束由单独命令登记子女，历史段落可随备份恢�
     status: 'ended', endedBy: 'divorce', reason: '关系结束' });
   delete historical.pureLove!.activeSegmentId;
   expect(playerView(historical).pureLove?.previous.find(row => row.id === saved.id)?.pregnancy).toMatchObject(ended);
-  const exported = await serializeBackup([{ state: historical }], '妊娠测试');
+  const exported = await serializeBackup([{ state: historical, summary: backupSummary(historical) }], '妊娠测试');
   const { entries: [restored] } = await parseBackup(exported);
   expect(restored.ok && restored.state.pureLove).toEqual(historical.pureLove);
 });
