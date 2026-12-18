@@ -60,6 +60,7 @@ export const labels: Record<string, string> = {
   memories: '记忆',
   phone: '手机',
   harem: '后宫',
+  pregnancy: '妊娠',
   system: '系统',
   playMode: '游玩模式',
   talentId: '天赋',

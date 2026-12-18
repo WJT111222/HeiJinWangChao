@@ -29,6 +29,9 @@ export function editablePartnerPath(path: Path, state?: GameState) {
   if (group !== 'segments' || !Object.hasOwn(love.segments, key)) return false;
   const segment = love.segments[key];
   if (field === 'status') return path.length === 4;
+  if (field === 'pregnancy' && state.npc[segment.npcId]?.gender === 'female')
+    return path.length === 4 || path.length === 5 && ['status', 'startedAt', 'confirmedAt', 'estimatedDueAt', 'endedAt', 'outcome', 'visibility'].includes(item);
+
   if (Object.hasOwn(observationFields, field)) {
     const fields: readonly string[] = observationFields[field as Observation];
     return (path.length === 5 && fields.includes(item)) ||
@@ -87,6 +90,8 @@ export function settlePartnerEdits(before: GameState, state: GameState, changed:
       else delete last.endedBy;
       correctPartnerStatus(state, segment.id, status, status === 'ended' ? ending : undefined);
     }
+    if (state.npc[segment.npcId]?.gender !== 'female' && changed(prior.pregnancy, segment.pregnancy))
+      throw new Error('只有女性伴侣可以修正妊娠记录。');
     for (const field of ['innerThought', 'longTermGoals', 'livingSituation'] as const) {
       const record = segment[field];
       if (record && !prior[field]) Object.assign(record, source(state, segment));

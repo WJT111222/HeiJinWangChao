@@ -373,7 +373,7 @@ it('家庭确认使用现场结束时钟，经三段请求在场外提示词和�
   runners.push(runner);
   const result = await generateAndSettleTurn(runner,repo,{...setup(),draft},{check:()=>undefined,onSettling:()=>undefined});
   expect(stages).toEqual(['entities','variables','world']);
-  expect(worldContext).toMatchObject({worldClock:end,SAVE_STATE:{harem:{members:[{npcId:'scene'}]}}});
-  expect(result.committed?.state.harem?.members.scene.pregnancy).toBeUndefined();
+  expect(worldContext).toMatchObject({worldClock:end,SAVE_STATE:{harem:{members:[{npcId:'scene',pregnancy:{status:'confirmed',confirmedAt}}]}}});
+  expect(result.committed?.state.harem?.members.scene.pregnancy).toMatchObject({ status: 'confirmed', confirmedAt, at: end });
   expect(result.outcome.draft.entities?.result.commands.map(c=>c.type)).toEqual(['ApplyHaremChanges']);
 });

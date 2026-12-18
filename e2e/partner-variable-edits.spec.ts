@@ -54,6 +54,7 @@ test('伴侣分区修正误判的婚姻后，仍通过联系人换绑，既有 N
   await panel.getByRole('button', { name: '选择联系人：周闻' }).click();
   await panel.getByRole('button', { name: '确认更换' }).click();
   await expect(panel.getByRole('button', { name: '查看周闻的人物档案' })).toBeVisible();
+  await expect(panel.getByRole('region', { name: '妊娠', exact: true })).toHaveCount(0);
   const changed = await state(page);
   expect(changed.npc).toEqual(before.npc);
   const result = changed.pureLove!;
@@ -383,4 +384,28 @@ test('只读情感模式被误改时，仍能打开伴侣路径修订、放弃�
   expect(saved.pureLove!.children).toEqual(before.pureLove!.children);
   expect(saved.pureLove!.diaries).toEqual(before.pureLove!.diaries);
   expect(errors).toEqual([]);
+});
+
+test('伴侣分区补录、修正和清除妊娠，刷新后同步档案', async ({ page }) => {
+  const before = await seedPartnerAlbum(page);
+  const id = before.pureLove!.activeSegmentId!;
+  const edit = async (value: object | null) => {
+    const settings = await partnerVariables(page);
+    await settings.getByRole('button', { name: '分区 JSON', exact: true }).click();
+    const raw = settings.getByLabel('原始分区 JSON');
+    const section = JSON.parse(await raw.inputValue());
+    section.pureLove.segments[id].pregnancy = value;
+    await raw.fill(JSON.stringify(section));
+    await settings.getByRole('button', { name: '加入待保存修改' }).click();
+    return saveAndReload(page, settings, before.turnNumber);
+  };
+  const created = await edit({ status: 'suspected', visibility: 'player_known' });
+  expect(created.pureLove!.segments[id].pregnancy).toMatchObject({ status: 'suspected', at: before.worldClock });
+  const corrected = await edit({ status: 'confirmed', visibility: 'player_known', confirmedAt: before.worldClock });
+  expect(corrected.pureLove!.segments[id].pregnancy).toMatchObject({ status: 'confirmed', confirmedAt: before.worldClock });
+  const panel = await openPartner(page);
+  await expect(panel.getByRole('region', { name: '妊娠', exact: true })).toContainText('已确认妊娠');
+  await panel.getByRole('button', { name: '关闭资料界面' }).click();
+  const cleared = await edit(null);
+  expect(cleared.pureLove).toEqual(before.pureLove);
 });

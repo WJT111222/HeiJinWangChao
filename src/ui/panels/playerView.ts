@@ -87,7 +87,7 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
   }));
   const pureLove = playerPartners(state, npc, worldEnabled);
   return {
-    ...(state.harem ? {harem:playerHousehold(state.harem)} : {}),
+    ...(state.harem ? {harem:playerHousehold(state.harem, state.npc)} : {}),
     ...(pureLove ? { pureLove } : {}),
     playMode: state.playMode,
     worldClock:state.worldClock,

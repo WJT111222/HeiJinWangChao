@@ -284,22 +284,35 @@ describe('第一轮复审的跨阶段反例', () => {
     expect(world.eventCommands.length).toBe(status==='blocked'?1:0);
     expect(world.settlement?.skipped.length??0).toBe(status==='blocked'?0:1);
   });
-  it('家庭候选保留内部日期顺序校验，最终时钟未到时整组不能落库', async()=>{
+  it('后宫只隔离无效妊娠，保留同批加入、人物关系和正文', async()=>{
     const {state,draft}=turn();
     state.npc.scene={...state.npc.scene,age:28,gender:'female'};
     const join={op:'join',npcId:'scene',identityKey:state.npc.scene.identityKey,to:100,reason:'加入家庭'};
-    const pregnancy=(startedAt:string)=>({op:'pregnancy',npcId:'scene',reason:'已确认',value:{
-      status:'confirmed',visibility:'player_known',startedAt,confirmedAt:projectedTime}});
-    const family=(start:string)=>envelope('set harem.changes = '+JSON.stringify([join,pregnancy(start)]));
-    expect((await parsePartialEntities(family('2026-10-19T08:00:00+08:00'),state,draft)).commands).toHaveLength(1); // pregnancy stripped, join remains
-    const {contactedNpcIds,...result}=await parsePartialEntities(family(actionTime),state,draft);
-    expect(result.commands.map(c=>c.type)).toEqual(['ApplyHaremChanges']);
+    const valid={status:'suspected',visibility:'player_known'};
+    const pregnancy=(value:object,npcId='scene')=>({op:'pregnancy',npcId,reason:'妊娠记录',value});
+    const body=envelope('set npc[scene].relationshipText = "家人"\nset harem.changes = '+JSON.stringify([
+      join, pregnancy(valid), pregnancy({...valid,status:'unsupported'}), pregnancy(valid,'missing'),
+      pregnancy({...valid,status:'confirmed',startedAt:'2026-10-19T08:00:00+08:00',confirmedAt:projectedTime}),
+      pregnancy({...valid,status:'confirmed',startedAt:actionTime,confirmedAt:projectedTime}),
+    ]));
+    const {contactedNpcIds,...result}=await parsePartialEntities(body,state,draft);
+    expect(result.rejectedSuggestions).toHaveLength(3);
+    expect(result.commands).toMatchObject([{type:'UpdateNpc'}, {type:'ApplyHaremChanges',changes:[
+      {op:'join'}, {op:'pregnancy',value:valid}, {op:'pregnancy',value:{confirmedAt:projectedTime}},
+    ]}]);
     const first=TurnDraftSchema.parse({...draft,entities:{storyRevision:1,candidateRevision:1,validation:'structural',contactedNpcIds,result},stageStatus:{...draft.stageStatus,entities:'ready'}});
     const scene=configureTurnStages(first,{useVariableStage:false,useWorldStage:false});
-    expect(()=>settleTurn(state,scene,state.updatedAt)).not.toThrow();
-    // pregnancy stripped; join candidate retained
-    expect(first.entities?.result.commands).toHaveLength(1);
-    });
+    validateTurnCandidates(state,scene);
+    const next=settleTurn(state,scene,state.updatedAt);
+    expect(next.harem?.members.scene).toMatchObject({changes:[{to:100}],pregnancy:valid});
+    expect(next.harem?.members.scene.pregnancy?.confirmedAt).toBeUndefined();
+    expect(next.npc.scene.relationshipText).toBe('家人');
+    expect(next.journal.at(-1)?.story.narrative).toBe(draft.story?.narrative);
+    expect(next.journal.at(-1)?.settlement?.entities?.skipped).toMatchObject([
+      {reason:'time',detail:{path:'pregnancy',partial:true}},
+    ]);
+    expect(state.harem).toBeUndefined();
+  });
   it('新目录和发送提示不推荐旧联系人登记，旧文本仍可解析', async()=>{
     const {state,draft}=turn();
     const prompt=await composePrompt({stage:'entities',state,draft,mode:'regular',settings:defaultSettings(),userInput:'交换电话号码',domains:['npc_ordinary','npc_special']});

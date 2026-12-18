@@ -132,7 +132,7 @@ describe('候选来源与版本控制', () => {
     expect(parsed).toEqual(withCandidates());
     expect(() => startStageAttempt(parsed, ['world'])).not.toThrow();
   });
-  it('已持久化草稿里的妊娠指令在读取时剥离，同组其他命令保留', () => {
+  it('已持久化草稿读取保留原妊娠操作和同组的其他操作', () => {
     const draft = withCandidates();
     const raw = {
       ...draft,
@@ -159,9 +159,9 @@ describe('候选来源与版本控制', () => {
     };
     const parsed = TurnDraftSchema.parse(raw);
     const family = parsed.variables!.result.commands.filter(command => command.type === 'ApplyHaremChanges');
-    expect(family).toHaveLength(1);
-    expect(family[0]).toMatchObject({ commandId: 'legacy-family', changes: [{ op: 'overview' }] });
-    expect(JSON.stringify(parsed)).not.toContain('pregnancy');
+    expect(family).toHaveLength(2);
+    expect(family[0]).toMatchObject({ commandId: 'legacy-family', changes: [{ op: 'pregnancy' }, { op: 'overview' }] });
+    expect(family[1]).toMatchObject({ commandId: 'legacy-only', changes: [{ op: 'pregnancy' }] });
   });
   it('空操作不推进版本，部分重放只执行新命令', () => {
     const state = game(); expect(commitCommands(state, 'turn-a', 0, [])).toEqual(state);

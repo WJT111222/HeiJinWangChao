@@ -58,7 +58,7 @@ test('七章须知与云端公告保留完整隐私提醒、正式版更新及�
   await expect(updateText.filter({ hasText: '设置 → 变量管理 → 伴侣' })).toContainText('保存变量修改');
   await expect(updateText.filter({ hasText: '设置 → 写作 → 私密设置' })).toContainText('不会移除已有成员');
   await expect(updateText.filter({ hasText: '重要男性人物' })).toContainText('私密档案');
-  await expect(updateText.filter({ hasText: '移除妊娠玩法' })).toContainText('子女系统和已有的子女记录保留');
+  await expect(updateText.filter({ hasText: '女性后宫成员和女性伴侣可记录妊娠' })).toContainText('子女仍按实际剧情登记');
   await expect(updateText.filter({ hasText: '文学预设' })).toContainText('自由编辑词条');
   await expect(updateText.filter({ hasText: 'Google Vertex AI' })).toContainText('Express 模式');
   await expect(updateText.filter({ hasText: 'V1.4.2 无法再打开升级后的库' })).toContainText('另一个空白浏览器配置');

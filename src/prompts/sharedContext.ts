@@ -4,8 +4,8 @@ import { pureLoveContext } from '../domain/pureLove/projection';
 import { householdContext } from '../domain/harem/projection';
 import { currentStanding, haremGenderPreference } from '../domain/harem/schema';
 
-// 只在存在现役成员时注入场外边界。地位、加入退出与子女仍只属于 Variables。妊娠不再生成或推进。
-const HAREM_WORLD_POLICY = '后宫成员也是世界里的人：场外安排其行动时须符合其后宫身份、地位与子女状况，不写与之矛盾的后台剧情。World只能用ApplyHaremBackground推进离场成员的重要计划（plan）、离场成员之间的关系（pair）和家庭总体局势（overview）；在场成员与本回合Variables已写的同一项不碰。地位、加入退出、子女与亲子知情只由Variables在剧情中写入。没有实质场外变化就不写。';
+// 只在存在现役成员时注入场外边界。地位、加入退出、妊娠和子女只由人物阶段写入。
+const HAREM_WORLD_POLICY = '后宫成员也是世界里的人：场外安排其行动时须符合其后宫身份、地位、妊娠及子女状况，不写与之矛盾的后台剧情。World只能用ApplyHaremBackground推进离场成员的重要计划（plan）、离场成员之间的关系（pair）和家庭总体局势（overview）；在场成员与本回合Variables已写的同一项不碰。地位、加入退出、妊娠及亲子由人物与实体写入。没有实质场外变化就不写。';
 import type { GameState } from '../domain/state';
 import { npcContext } from './npcContext';
 import { recallJournal } from '../domain/memories/recall';
