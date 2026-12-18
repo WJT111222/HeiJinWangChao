@@ -64,7 +64,10 @@ export function resolvePartnerOpeningClock(state: GameState) {
   const partner = active(love);
   if (partner?.origin !== 'opening') return;
   const history = partner.history.map((change, i) => i === 0 ? { ...change, at: state.worldClock } : change);
-  state.pureLove = { ...love, segments: { ...love.segments, [partner.id]: { ...partner, history } } };
+  const pregnancy = partner.pregnancy && partner.pregnancy.turnId === partner.history[0].turnId
+    ? { ...partner.pregnancy, at: state.worldClock } : partner.pregnancy;
+  state.pureLove = { ...love, segments: { ...love.segments, [partner.id]: { ...partner, history,
+    ...(pregnancy ? { pregnancy } : {}) } } };
 }
 
 // Only invoked on a private working copy after the repository checks draft and save versions.

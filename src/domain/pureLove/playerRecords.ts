@@ -11,6 +11,14 @@ export function playerRecordSource(state: GameState, segment?: PartnerSegment) {
   return { turnId, at, reason: '玩家修正档案' };
 }
 
+export function pregnancyEditSource(state: GameState, segment: PartnerSegment) {
+  if (!state.journal.length && segment.origin === 'opening') {
+    const { at, turnId } = segment.history[0];
+    return { at, turnId, reason: '玩家修正档案' };
+  }
+  return playerRecordSource(state, segment);
+}
+
 const lists = ['timeline', 'keepsakes', 'promises', 'jointPlans'] as const;
 type List = typeof lists[number];
 const fields = PureLoveSchema.shape.segments.valueType.shape;

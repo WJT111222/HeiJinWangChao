@@ -19,7 +19,7 @@ export function canEnd(status: PartnerSegment['status'], reason: PartnerTransiti
   return reason === 'bereavement' || (status === 'married' ? reason === 'divorce' : reason === 'breakup');
 }
 
-function segmentIssue(segment: PartnerSegment, now: number, locations: GameState['locations']) {
+function segmentIssue(segment: PartnerSegment, now: number, locations: GameState['locations'], openingTimePending?: true) {
   const { history, status, origin, activity } = segment;
   if (history.at(-1)?.status !== status || history[0].status === 'ended' ||
     (origin === 'manual' && history[0].status !== 'unconfirmed') ||
@@ -41,7 +41,8 @@ function segmentIssue(segment: PartnerSegment, now: number, locations: GameState
     if (observation && !valid(observation)) return '伴侣档案更新不在所属段落内';
   if (segment.pregnancy) {
     if (!valid(segment.pregnancy)) return '妊娠记录不在所属伴侣段落内';
-    const issue = pregnancyIssue(segment.pregnancy, now);
+    const pendingTurn = openingTimePending && origin === 'opening' ? history[0].turnId : undefined;
+    const issue = pregnancyIssue(segment.pregnancy, now, pendingTurn);
     if (issue) return issue;
   }
   if (activity?.observedLocationId && !Object.hasOwn(locations, activity.observedLocationId)) return '活动记录的地点引用无效';
@@ -90,7 +91,7 @@ export function relationshipIssue(state: Pick<GameState, 'locations' | 'initialC
     if (active && !eligiblePartner(person, state.openingTimePending ? undefined : state.worldClock)) return '现役伴侣须为已确认成年的男性或女性人物';
     if (segment.origin === 'opening' && (segment !== ordered[0] || !isInitialCompanion(state, segment.npcId)))
       return '开局指定须关联唯一的初始同伴';
-    const issue = segmentIssue(segment, now, state.locations);
+    const issue = segmentIssue(segment, now, state.locations, state.openingTimePending);
     if (issue) return issue;
     end = active ? Infinity : Date.parse(segment.history.at(-1)!.at);
   }
@@ -144,8 +145,10 @@ export function assertPartnerSources({ pureLove, journal }: GameState) {
       if ((change.endedBy === 'unbound' || change.endedBy === 'replaced') && change.turnId.startsWith('manual:')) continue;
       check(change);
     }
-    for (const record of [segment.activity, segment.innerThought, segment.longTermGoals, segment.livingSituation, segment.pregnancy])
+    for (const record of [segment.activity, segment.innerThought, segment.longTermGoals, segment.livingSituation])
       if (record) check(record);
+    if (segment.pregnancy && (journal.length || segment.origin !== 'opening' ||
+      segment.pregnancy.turnId !== segment.history[0].turnId)) check(segment.pregnancy);
     for (const event of segment.timeline) {
       check(event);
       if (event.correction) check(event.correction);

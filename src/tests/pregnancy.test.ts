@@ -3,13 +3,18 @@ import { expect, it } from 'vitest';
 import { commitCommands, DomainCommandSchema } from '../domain/commands';
 import { householdContext, playerHousehold } from '../domain/harem/projection';
 import { validateVariableEdit } from '../domain/playerVariables';
+import { resolvePartnerOpeningClock } from '../domain/pureLove/apply';
+import { assertPartnerSources } from '../domain/pureLove/validation';
 import { diaryContext } from '../domain/pureLove/diaryContext';
 import { pureLoveContext } from '../domain/pureLove/projection';
 import { GameStateSchema } from '../domain/state';
+import { buildCreationState, newCreation } from '../ui/creation/model';
+import { defaultSettings } from '../ui/settings/model';
 import { playerView } from '../ui/panels/playerView';
 import { parseBackup, serializeBackup } from '../services/storage/backup';
 import { householdFixture } from './fixtures/harem';
 import { npc } from './fixtures/game';
+import { initialCompanionCreation } from './fixtures/initialCompanions';
 import { partnerAlbum } from './fixtures/partnerAlbum';
 
 const confirmed = { status: 'confirmed', visibility: 'player_known' } as const;
@@ -79,4 +84,24 @@ it('伴侣妊娠结束由单独命令登记子女，历史段落可随备份恢�
   const exported = await serializeBackup([{ state: historical }], '妊娠测试');
   const { entries: [restored] } = await parseBackup(exported);
   expect(restored.ok && restored.state.pureLove).toEqual(historical.pureLove);
+});
+
+it('开局未结算也能补录妊娠，确认开局时间后沿用原来源回合', () => {
+  const form = initialCompanionCreation(1);
+  const opening = buildCreationState({
+    ...form, relationshipMode: 'pureLove', openingTimePending: true, worldClock: newCreation().worldClock,
+    companions: [{ ...form.companions[0], gender: 'female', openingPartner: {} }],
+  }, defaultSettings());
+  const input = structuredClone(opening);
+  const id = input.pureLove!.activeSegmentId!;
+  const start = '2026-10-18T08:00:00+08:00';
+  Object.assign(input.pureLove!.segments[id], { pregnancy: { ...confirmed, confirmedAt: start } });
+  const edited = validateVariableEdit(opening, input);
+  expect(edited.pureLove!.segments[id].pregnancy?.at).toBe(opening.worldClock);
+  const projected = { ...edited, worldClock: start, openingTimePending: undefined };
+  resolvePartnerOpeningClock(projected);
+  expect(GameStateSchema.parse(projected).pureLove!.segments[id].pregnancy).toMatchObject({
+    ...confirmed, at: start, confirmedAt: start, turnId: projected.pureLove!.segments[id].history[0].turnId,
+  });
+  expect(() => assertPartnerSources(projected)).not.toThrow();
 });

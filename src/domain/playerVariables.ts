@@ -9,7 +9,7 @@ import { systemDollId } from './systemFlow/doll';
 import { editablePartnerPath, editObservation, partnerEndingPath, settlePartnerEdits, type KnownChild } from './pureLove/playerEdits';
 import { preparePregnancyEdit } from './pregnancy';
 import { relationshipMode } from './pureLove/schema';
-import { playerRecordSource, partnerEditBasis } from './pureLove/playerRecords';
+import { pregnancyEditSource, partnerEditBasis } from './pureLove/playerRecords';
 import { reconcilePendingPureLove } from './pureLove/pending';
 import { applyPlayerVariableChanges, preparePlayerNpcEdits } from './playerVariableEffects';
 
@@ -181,7 +181,7 @@ function checkPermissions(original: GameState, before: unknown, after: unknown, 
       if (!row || !changesBetween(segment.pregnancy, row.pregnancy).length) continue;
       if (original.npc[segment.npcId]?.gender !== 'female') throw new Error('只有女性伴侣可以修正妊娠记录。');
       row.pregnancy = row.pregnancy == null ? undefined
-        : preparePregnancyEdit(segment.pregnancy, row.pregnancy, playerRecordSource(original, segment));
+        : preparePregnancyEdit(segment.pregnancy, row.pregnancy, pregnancyEditSource(original, segment));
     }
     for (const change of changesBetween(basis.pureLove, after, path)) {
       if (change.path[1] === 'segments' && change.path[3] === 'pregnancy' &&
