@@ -61,6 +61,15 @@ test('背包详情完整投影，原属性可见性与装备引用保持，禁�
  state.protagonist.currentWear.accessoryItemIds=['watch','watch'];const inventory=protagonistInventory(view.items,state.protagonist);expect([...inventory.equipped].filter(id=>id==='watch')).toHaveLength(1);
  state.protagonist.currentWear.accessoryItemIds=before.protagonist.currentWear.accessoryItemIds;expect(state).toEqual(before);
 });
+test('背包沿用待估价提示，已知的外币计价以原币标注', () => {
+ const state = archiveAssetsState();
+ const watch = state.items.watch;
+ watch.referenceValue = null;
+ watch.referenceCurrencyId = 'CNY';
+ expect(renderToStaticMarkup(<InventoryPanel view={playerView(state)} desktop initialId="watch" />)).toContain('待估价');
+ watch.referenceCurrencyId = 'USD';
+ expect(renderToStaticMarkup(<InventoryPanel view={playerView(state)} desktop initialId="watch" />)).toContain('待估价 · USD');
+});
 test('大量物品和经济列表每页最多20，不排序或重写原集合',()=>{
  const state=archiveAssetsState(120),before=structuredClone(state),view=playerView(state);
  const inventory=renderToStaticMarkup(<InventoryPanel view={view} desktop/>);expect(inventory.match(/data-item-id=/g)).toHaveLength(20);expect(inventory).toContain('下一页物品');
