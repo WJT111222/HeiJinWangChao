@@ -1,6 +1,38 @@
-import type { PlayerView } from './playerView';
+import type { Accounts } from '../../domain/economy/accounts';
+import type { AccountKind } from '../../domain/economy/money';
+import { recordMoney, type PlayerView } from './playerView';
 
-/** Read-only cents. BigInt is UI-local, never part of a save or settlement. */
+export function accountBalances(accounts: Accounts) {
+  return Object.entries(accounts.balances)
+    .filter(([, balance]) => balance.cash !== undefined || balance.onlineBalance !== undefined)
+    .map(([id, balance]) => ({ id, ...balance }));
+}
+
+export function balanceText(value: number | null | undefined, id: string, accounts: Accounts) {
+  return value === undefined ? '未建立' : recordMoney(value, id, accounts.currencies);
+}
+
+export function balanceFields(accounts: Accounts) {
+  return accountBalances(accounts).flatMap(({ id, ...balances }) => {
+    const kinds: AccountKind[] = ['cash', 'onlineBalance'];
+    return kinds.map(kind => ({
+      id, kind, value: balances[kind], text: balanceText(balances[kind], id, accounts),
+      label: id === 'CNY' ? accountLabels[kind] : `${id} ${accountLabels[kind]}`,
+    }));
+  });
+}
+
+export function amountSummaries<T extends { currencyId: string }>(rows: readonly T[], value: (row: T) => number | null) {
+  const amounts = new Map<string, Array<number | null>>();
+  for (const row of rows) {
+    const bucket = amounts.get(row.currencyId) ?? [];
+    bucket.push(value(row));
+    amounts.set(row.currencyId, bucket);
+  }
+  return Array.from(amounts, ([id, bucket]) => ({ id, summary: amountSummary(bucket) }));
+}
+
+/** Read-only amounts in one currency's minor unit. BigInt is UI-local, never part of a save or settlement. */
 export function amountSummary(values: readonly (number | null)[]) {
   let known = 0n, knownCount = 0;
   for (const value of values) if (value !== null) { known += BigInt(value); knownCount++; }

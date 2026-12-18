@@ -1,3 +1,5 @@
+import { readBalance } from '../economy/accounts';
+import { currencyFor, formatAmount } from '../economy/money';
 import { allEntityIds } from '../commands';
 import { isSystemCommandType } from './protocol';
 import type { DomainCommand } from '../commands';
@@ -44,11 +46,14 @@ function paysTaskPoints(system: SystemState, kind: SystemTask['kind']) {
 function cappedReward(system: SystemState, reward: SystemReward, kind: SystemTask['kind']): SystemReward {
   const left = { ...system.rewardCaps };
   const deliveries: SystemDelivery[] = [];
+  const moneyRemaining = new Map<string, number>();
   for (const delivery of reward.deliveries) {
     if (delivery.kind === 'money') {
-      const amount = Math.min(left.money, delivery.amount);
+      const id = delivery.currencyId ?? system.currencyId;
+      const remaining = moneyRemaining.get(id) ?? left.money;
+      const amount = Math.min(remaining, delivery.amount);
       if (amount > 0) deliveries.push({ ...delivery, amount });
-      left.money -= amount;
+      moneyRemaining.set(id, remaining - amount);
     } else if (delivery.kind === 'item') {
       const quantity = Math.min(left.items, delivery.quantity);
       if (quantity > 0) deliveries.push({ ...delivery, quantity });
@@ -66,10 +71,13 @@ function deliveryCommand(state: GameState, id: string, delivery: SystemDelivery,
   const fields = { commandId: id, evidence: reason };
   const source = '系统：' + boundSystem(state).name;
   if (delivery.kind === 'money') {
-    requireData(!state.openingTimePending || state.economy.onlineBalance !== null || state.economy.cash !== null,
+    const currencyId = delivery.currencyId ?? boundSystem(state).currencyId;
+    const online = readBalance(state.economy, { currencyId, kind: 'onlineBalance' });
+    const cash = readBalance(state.economy, { currencyId, kind: 'cash' });
+    requireData(delivery.account || !state.openingTimePending || online != null || cash != null,
       'UNKNOWN_BALANCE', '账户余额尚未确定，请在开局结算确定余额后兑换现金。');
     return { ...fields, type: 'ReceiveIncome', income: {
-      id, amount: delivery.amount, account: state.economy.onlineBalance !== null ? 'onlineBalance' : 'cash',
+      id, amount: delivery.amount, currencyId, account: delivery.account ?? (online != null ? 'onlineBalance' : 'cash'),
       status: 'received', receivedAt: at, source,
     } };
   }
@@ -77,7 +85,7 @@ function deliveryCommand(state: GameState, id: string, delivery: SystemDelivery,
     id, ownerRef, name: delivery.name, category: delivery.category ?? 'other', quantity: delivery.quantity,
     conditionText: '', description: delivery.description,
   } };
-  const common = { id, ownerRef, name: delivery.name, estimatedValue: delivery.value ?? null,
+  const common = { id, ownerRef, name: delivery.name, currencyId: delivery.currencyId ?? boundSystem(state).currencyId, estimatedValue: delivery.value ?? null,
     statusText: delivery.description ?? '', source, acquiredAt: at };
   if (delivery.assetKind === 'property' || delivery.assetKind === 'vehicle') {
     const locationId = delivery.locationId ?? state.protagonist.locationId;
@@ -124,7 +132,7 @@ function grant(state: GameState, origin: GrantOrigin, deliveries: readonly Syste
       delivered.push({ id, type: command.type });
     } catch (error) {
       if (!(error instanceof DataError) || !('taskId' in origin)) throw error;
-      const label = delivery.kind === 'money' ? `${(delivery.amount / 100).toFixed(2)} 元` : delivery.name;
+      const label = delivery.kind === 'money' ? formatAmount({ minor: delivery.amount, currencyId: delivery.currencyId ?? boundSystem(state).currencyId }, state.economy.currencies) : delivery.name;
       addRecord(state, 'reward_undelivered', `${reason}，第 ${index + 1} 项「${label}」：${error.message}`,
         { turnId, taskId: origin.taskId, deliveryIndex: index, reason: error.code });
     }
@@ -150,9 +158,22 @@ function resolve(state: GameState, task: SystemTask, outcome: Exclude<SystemTask
   if (outcome === 'completed') grant(state, { taskId: task.id }, task.reward.deliveries, turnId, '系统任务完成：' + task.goal, deliver);
 }
 
+function validateDeliveries(state: GameState, deliveries: readonly SystemDelivery[]) {
+  for (const delivery of deliveries)
+    if (delivery.kind !== 'item' && delivery.currencyId !== undefined)
+      currencyFor(state.economy.currencies, delivery.currencyId);
+}
+
+export function validateSystemCurrencies(state: GameState, command: SystemCommand) {
+  if (command.type === 'ProposeSystemTask') validateDeliveries(state, command.task.reward.deliveries);
+  if (command.type === 'UpdateSystemTask' && command.changes.reward) validateDeliveries(state, command.changes.reward.deliveries);
+  if (command.type === 'RestockSystemShop') validateDeliveries(state, command.products.map(product => product.delivery));
+}
+
 function stock(state: GameState, products: readonly SystemProduct[], origin: { turnId?: string; operationId?: string }) {
   const system = boundSystem(state);
   requireData(products.length && new Set(products.map(p => p.id)).size === products.length, 'SYSTEM_STOCK', '商品列表为空或商品 ID 重复');
+  validateDeliveries(state, products.map(product => product.delivery));
   const ceiling = systemPoints(system).max;
   system.shop = { products: products.map(p => ({ ...p, delivery: { ...p.delivery }, price: Math.min(ceiling, p.price) })), lastStockAt: state.worldClock };
   addRecord(state, 'restocked', '商城进货：' + products.map(p => p.name).join('、'), origin);

@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { configureTurnStages, createTurnDraft, rerollStory, TurnDraftSchema } from '../domain/drafts';
@@ -69,7 +70,7 @@ it('旧版后宫备份迁移、结算、再次备份保留成员、旧妊娠及�
   legacy.harem!.children.push({ ...source, childNpcId: 'child', parentNpcId: member.id,
     protagonistParentage: 'confirmed', kinship: 'biological', visibility: 'player_known' });
   const entry = await readBackup(JSON.stringify({ format: 'heijin-backup', version: 1,
-    saves: [{ state: { ...legacy, schemaVersion: 15 } }] }));
+    saves: [{ state: legacyMoneyFixture({ ...legacy, schemaVersion: 15 }) }] }));
   await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation);
   await turn();
   const result = await readBackup(await serializeBackup(await repo.exportBackup([saveId]), 'test'));

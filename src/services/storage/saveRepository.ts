@@ -85,7 +85,8 @@ import type { LocalSnapshot } from './snapshotComparison';
 // V17 closes V16 clients before they can treat a pure-love save as unreadable and offer to overwrite it.
 // This boundary needs no new store or record rewrite. The save document remains at schemaVersion 16.
 // V18 closes earlier strict readers before a diary job or preference is persisted.
-export const saveDatabaseVersion = 18;
+// V19 excludes V16-save writers before the first V17 monetary snapshot is saved.
+export const saveDatabaseVersion = 19;
 const workflowTimelineStores = [...timelineStores, workflowInspectionStore];
 
 declare const confirmationBrand: unique symbol;

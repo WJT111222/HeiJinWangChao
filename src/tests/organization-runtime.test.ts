@@ -48,7 +48,7 @@ it('三轮真实Runtime：创建/推进/收购结案→组织状态与估值更�
     const now=(context.SAVE_STATE as {worldClock:string}).worldClock,old=current.events.acquisition;
     const event:WorldEvent={...(old??{id:'acquisition',title:'澄川工贸业务收购',eventKind:'main',startAt:now,estimatedEndAt:new Date(Date.parse(now)+3600000).toISOString(),actorRefs:[{kind:'organization',id:'org-business'}],linkedTaskIds:[],prerequisites:[],blockers:[],visibility:'hidden',impact:'significant',backgroundText:'企业拟整合独立维修业务',goalText:'完成业务整合',sourceTurnIds:[]}),status:round===2?'resolved':'active',sourceTurnIds:[...(old?.sourceTurnIds??[]),draft.turnId],
       ...(round===2?{resolvedAt:now,resolutionText:'业务整合完成，原维修业务继续，资产与流动资金重新估计。',outcome:'success',continuation:{direction:'end',reason:'本次收购阶段结束'}}:{})};
-    const world=organizationWorld(round===2?[{...organizationUpdate('org-business',{operatingStatus:'完成维修业务整合',ownershipText:'控制新业务，原主体稳定',assetsEstimate:80000000,liquidityEstimate:600000,leadership:[{position:'总经理',publicName:'沈向南'}]},current.revision),financialBasis:{at:now,note:'本轮收购结案后的现有资产与流动资金估计'}}]:[]);
+    const world=organizationWorld(round===2?[{...organizationUpdate('org-business',{operatingStatus:'完成维修业务整合',ownershipText:'控制新业务，原主体稳定',assetsEstimate:80000000,assetsCurrencyId:'CNY',liquidityEstimate:600000,liquidityCurrencyId:'CNY',leadership:[{position:'总经理',publicName:'沈向南'}]},current.revision),financialBasis:{at:now,note:'本轮收购结案后的现有资产与流动资金估计'}}]:[]);
     world.eventCommands.push({type:'SaveEvent',commandId:'acquisition-state',evidence:'业务整合的实际进展',event});
     return success(JSON.stringify(world));
   });

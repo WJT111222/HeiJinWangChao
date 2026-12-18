@@ -1,0 +1,909 @@
+{
+  "kind": "saves",
+  "revision": "b3c640c1971c8c44494a60501c7812f3d4a37e81",
+  "name": "heijinwangchao",
+  "version": 18,
+  "label": "money-v1.4.5",
+  "stores": [
+    {
+      "name": "drafts",
+      "keyPath": "saveId",
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": [
+        {
+          "key": "save-a",
+          "value": {
+            "saveId": "save-a",
+            "turnId": "turn-1aee35f2-9cca-4973-ba5e-0454642a4005",
+            "baseSaveRevision": 3,
+            "draftRevision": 4,
+            "storyRevision": 1,
+            "turnKind": "regular",
+            "userInput": "购买另一本书",
+            "useEntityStage": true,
+            "useVariableStage": true,
+            "useWorldStage": true,
+            "story": {
+              "turnKind": "regular",
+              "narrative": "经过两分钟。用现金购买书籍。",
+              "summary": "已完成用餐",
+              "variableGuide": []
+            },
+            "executionRevision": 0,
+            "requestedStages": [],
+            "stageRequestRevisions": {
+              "entities": 0,
+              "variables": 0,
+              "world": 0
+            },
+            "entities": {
+              "storyRevision": 1,
+              "candidateRevision": 1,
+              "requestRevision": 0,
+              "validation": "structural",
+              "contactedNpcIds": [],
+              "result": {
+                "commands": [],
+                "rejectedSuggestions": [],
+                "unresolved": []
+              }
+            },
+            "variables": {
+              "storyRevision": 1,
+              "candidateRevision": 1,
+              "requestRevision": 0,
+              "validation": "validated",
+              "basedOnEntityRevision": 1,
+              "result": {
+                "commands": [
+                  {
+                    "commandId": "clock-3",
+                    "evidence": "用现金购买书籍。",
+                    "type": "SetWorldClock",
+                    "worldClock": "2026-10-18T00:06:00.000Z"
+                  },
+                  {
+                    "commandId": "old-incomplete-payment",
+                    "evidence": "用现金购买书籍。",
+                    "type": "SpendFunds",
+                    "account": "cash",
+                    "amount": 377,
+                    "purpose": "购买书籍"
+                  }
+                ],
+                "rejectedSuggestions": [],
+                "unresolved": []
+              }
+            },
+            "world": {
+              "storyRevision": 1,
+              "candidateRevision": 1,
+              "requestRevision": 0,
+              "validation": "validated",
+              "basedOnEntityRevision": 1,
+              "basedOnVariableRevision": 1,
+              "result": {
+                "worldCommands": [],
+                "taskCommands": [],
+                "eventCommands": [],
+                "visibleHooks": [
+                  {
+                    "text": "内部候选线索：诊室整理完毕",
+                    "revealAfter": "2026-10-18T08:00:00+08:00"
+                  }
+                ],
+                "unresolved": [
+                  "财务与物品经营变化尚无场外授权命令，不结算。"
+                ]
+              }
+            },
+            "stageStatus": {
+              "story": "ready",
+              "entities": "ready",
+              "variables": "ready",
+              "world": "ready"
+            },
+            "failures": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "historyMetadata",
+      "keyPath": [
+        "saveId",
+        "id"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "historyPayloads",
+      "keyPath": [
+        "saveId",
+        "id"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "imageCollections",
+      "keyPath": null,
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": []
+    },
+    {
+      "name": "imageFiles",
+      "keyPath": [
+        "saveId",
+        "id"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "imageJobs",
+      "keyPath": [
+        "saveId",
+        "id"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        },
+        {
+          "name": "subject",
+          "keyPath": [
+            "saveId",
+            "target.kind",
+            "target.id",
+            "slot"
+          ],
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "imageVersions",
+      "keyPath": null,
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": []
+    },
+    {
+      "name": "oracleNotes",
+      "keyPath": "saveId",
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": []
+    },
+    {
+      "name": "phoneBookPosts",
+      "keyPath": null,
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": []
+    },
+    {
+      "name": "saveControls",
+      "keyPath": "saveId",
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": [
+        {
+          "key": "save-a",
+          "value": {
+            "saveId": "save-a",
+            "epoch": "epoch-owner-64044627-6bed-4dea-9ac3-f03d5d38631a-7a89e45f-184f-4829-8a6e-c5690e304456",
+            "records": [
+              {
+                "turnId": "turn-b7527aae-9146-42ac-883e-f4910594013e",
+                "beforeTurnId": "initial-save-a",
+                "bytes": 3573,
+                "summary": {
+                  "turnNumber": 1,
+                  "worldClock": "2026-10-18T00:01:00.000Z",
+                  "savedAt": "2026-12-17T03:02:16.738Z",
+                  "protagonistName": "林舟",
+                  "title": "测试存档",
+                  "lastTurnId": "initial-save-a"
+                }
+              },
+              {
+                "turnId": "turn-0291987d-a131-4281-b3ee-743f6274990b",
+                "beforeTurnId": "turn-b7527aae-9146-42ac-883e-f4910594013e",
+                "bytes": 4643,
+                "summary": {
+                  "turnNumber": 2,
+                  "worldClock": "2026-10-18T00:02:00.000Z",
+                  "savedAt": "2026-12-17T03:02:16.790Z",
+                  "protagonistName": "林舟",
+                  "title": "测试存档",
+                  "lastTurnId": "turn-b7527aae-9146-42ac-883e-f4910594013e"
+                }
+              }
+            ],
+            "input": "",
+            "memoryPaused": false,
+            "instanceId": "instance-1359603b-f6a8-45f1-a8af-e4c05be9611d",
+            "storyOrigin": {
+              "owner": "heijinwangchao",
+              "generation": "28dbf88b-514d-444c-871a-0379283da6aa",
+              "instance": "instance-1359603b-f6a8-45f1-a8af-e4c05be9611d",
+              "sourceHash": "92f2f75d4eee82994dfb2cb544f3b1c688a535b1a86739ca4be1b6016980341b",
+              "worldviewHash": "22d1483c6b77a7c550fd2ca64a5a377f37afea2ee6a3c48f5665028da91a8725"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "saves",
+      "keyPath": "saveId",
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": [
+        {
+          "key": "save-a",
+          "value": {
+            "schemaVersion": 16,
+            "phone": {
+              "version": 1,
+              "threads": {},
+              "scheduled": [],
+              "topics": []
+            },
+            "saveId": "save-a",
+            "title": "测试存档",
+            "openingCityId": null,
+            "createdAt": "2026-12-17T03:02:16.224Z",
+            "updatedAt": "2026-12-18T03:59:24.455Z",
+            "revision": 3,
+            "turnNumber": 3,
+            "worldClock": "2026-10-18T00:04:00.000Z",
+            "weatherText": "",
+            "environmentText": "",
+            "protagonist": {
+              "id": "hero",
+              "name": "林舟",
+              "age": 30,
+              "gender": "男",
+              "appearance": "",
+              "personality": "",
+              "profession": "教师",
+              "background": "自由背景",
+              "skills": [
+                "教学"
+              ],
+              "healthText": "健康",
+              "emotionText": "平静",
+              "locationId": "chongqing",
+              "currentWear": {
+                "accessoryItemIds": []
+              }
+            },
+            "contactNpcIds": [
+              "partner"
+            ],
+            "npc": {
+              "partner": {
+                "id": "partner",
+                "identityKey": "identity-partner",
+                "aliases": [],
+                "name": "方宁",
+                "age": 30,
+                "gender": "female",
+                "skills": [],
+                "locationId": "chongqing",
+                "onScene": true,
+                "affinity": 30,
+                "relationshipText": "工作中相互信任",
+                "memories": [],
+                "knownInformation": [],
+                "appearedInStory": true,
+                "phoneContact": {
+                  "status": "known"
+                },
+                "kind": "ordinary"
+              }
+            },
+            "items": {},
+            "economy": {
+              "cash": 9877,
+              "onlineBalance": 20000,
+              "incomes": {},
+              "debts": {},
+              "properties": {},
+              "vehicles": {},
+              "otherAssets": {}
+            },
+            "organizations": {},
+            "locations": {
+              "chongqing": {
+                "id": "chongqing",
+                "name": "重庆"
+              }
+            },
+            "events": {},
+            "retiredEvents": {},
+            "tasks": {},
+            "memories": {
+              "immediateWindowSize": 10,
+              "short": [
+                {
+                  "id": "initial-save-a",
+                  "text": "到书店见了方宁",
+                  "sourceTurnIds": [
+                    "initial-save-a"
+                  ],
+                  "affectedEntityRefs": [],
+                  "visibility": "player_known",
+                  "createdAtGameTime": "2026-10-18T00:01:00.000Z"
+                },
+                {
+                  "id": "turn-b7527aae-9146-42ac-883e-f4910594013e",
+                  "text": "翻阅档案",
+                  "sourceTurnIds": [
+                    "turn-b7527aae-9146-42ac-883e-f4910594013e"
+                  ],
+                  "affectedEntityRefs": [],
+                  "visibility": "player_known",
+                  "createdAtGameTime": "2026-10-18T00:02:00.000Z"
+                },
+                {
+                  "id": "turn-0291987d-a131-4281-b3ee-743f6274990b",
+                  "text": "已完成用餐",
+                  "sourceTurnIds": [
+                    "turn-0291987d-a131-4281-b3ee-743f6274990b"
+                  ],
+                  "affectedEntityRefs": [],
+                  "visibility": "player_known",
+                  "createdAtGameTime": "2026-10-18T00:04:00.000Z"
+                }
+              ],
+              "medium": [],
+              "long": [],
+              "npcSummaries": {}
+            },
+            "relationshipMode": "pureLove",
+            "pureLove": {
+              "activeSegmentId": "874799ae-6df1-498b-9c75-bef6ea080a98",
+              "segments": {
+                "874799ae-6df1-498b-9c75-bef6ea080a98": {
+                  "id": "874799ae-6df1-498b-9c75-bef6ea080a98",
+                  "npcId": "partner",
+                  "identityKey": "identity-partner",
+                  "origin": "manual",
+                  "status": "unconfirmed",
+                  "history": [
+                    {
+                      "turnId": "manual:874799ae-6df1-498b-9c75-bef6ea080a98",
+                      "at": "2026-10-18T08:00:00+08:00",
+                      "reason": "手动指定档案",
+                      "status": "unconfirmed"
+                    }
+                  ],
+                  "timeline": [],
+                  "keepsakes": [],
+                  "promises": [],
+                  "jointPlans": []
+                }
+              },
+              "children": [],
+              "diaries": [
+                {
+                  "id": "initial-diary",
+                  "segmentId": "874799ae-6df1-498b-9c75-bef6ea080a98",
+                  "npcId": "partner",
+                  "identityKey": "identity-partner",
+                  "turnId": "initial-save-a",
+                  "at": "2026-10-18T00:01:00.000Z",
+                  "body": "  早晨的书店很安静。\n\n我捧着书，坐了一会儿。\n"
+                }
+              ]
+            },
+            "haremGenderPreference": "any",
+            "timeline": [],
+            "journal": [
+              {
+                "turnId": "initial-save-a",
+                "revision": 1,
+                "story": {
+                  "turnKind": "opening",
+                  "narrative": "经过一分钟，林舟到书店见了方宁。",
+                  "summary": "到书店见了方宁",
+                  "variableGuide": []
+                },
+                "relatedActorRefs": [],
+                "scene": {
+                  "worldClock": "2026-10-18T08:00:00+08:00",
+                  "locationId": "chongqing"
+                },
+                "settlement": {
+                  "entities": {
+                    "skipped": [],
+                    "accepted": 0
+                  },
+                  "variables": {
+                    "skipped": [],
+                    "accepted": 1
+                  },
+                  "world": {
+                    "skipped": [],
+                    "accepted": 0
+                  }
+                }
+              },
+              {
+                "turnId": "turn-b7527aae-9146-42ac-883e-f4910594013e",
+                "revision": 2,
+                "story": {
+                  "turnKind": "regular",
+                  "narrative": "经过一分钟，林舟翻阅档案。",
+                  "summary": "翻阅档案",
+                  "variableGuide": []
+                },
+                "relatedActorRefs": [],
+                "playerAction": "翻阅档案",
+                "scene": {
+                  "worldClock": "2026-10-18T00:01:00.000Z",
+                  "locationId": "chongqing"
+                },
+                "settlement": {
+                  "entities": {
+                    "skipped": [],
+                    "accepted": 0
+                  },
+                  "variables": {
+                    "skipped": [],
+                    "accepted": 1
+                  },
+                  "world": {
+                    "skipped": [],
+                    "accepted": 0
+                  }
+                }
+              },
+              {
+                "turnId": "turn-0291987d-a131-4281-b3ee-743f6274990b",
+                "revision": 3,
+                "story": {
+                  "turnKind": "regular",
+                  "narrative": "经过两分钟。用现金购买书籍。",
+                  "summary": "已完成用餐",
+                  "variableGuide": []
+                },
+                "relatedActorRefs": [],
+                "playerAction": "核对早间日程",
+                "scene": {
+                  "worldClock": "2026-10-18T00:02:00.000Z",
+                  "locationId": "chongqing"
+                },
+                "settlement": {
+                  "entities": {
+                    "skipped": [],
+                    "accepted": 0
+                  },
+                  "variables": {
+                    "skipped": [],
+                    "accepted": 2
+                  },
+                  "world": {
+                    "skipped": [],
+                    "accepted": 0
+                  }
+                }
+              }
+            ],
+            "appliedCommands": [
+              {
+                "turnId": "initial-save-a",
+                "commandId": "clock-0",
+                "fingerprint": "{\"commandId\":\"clock-0\",\"evidence\":\"经过一分钟\",\"type\":\"SetWorldClock\",\"worldClock\":\"2026-10-18T00:01:00.000Z\"}"
+              },
+              {
+                "turnId": "turn-b7527aae-9146-42ac-883e-f4910594013e",
+                "commandId": "clock-1",
+                "fingerprint": "{\"commandId\":\"clock-1\",\"evidence\":\"经过一分钟\",\"type\":\"SetWorldClock\",\"worldClock\":\"2026-10-18T00:02:00.000Z\"}"
+              },
+              {
+                "turnId": "turn-0291987d-a131-4281-b3ee-743f6274990b",
+                "commandId": "clock-2",
+                "fingerprint": "{\"commandId\":\"clock-2\",\"evidence\":\"用现金购买书籍。\",\"type\":\"SetWorldClock\",\"worldClock\":\"2026-10-18T00:04:00.000Z\"}"
+              },
+              {
+                "turnId": "turn-0291987d-a131-4281-b3ee-743f6274990b",
+                "commandId": "old-payment",
+                "fingerprint": "{\"account\":\"cash\",\"amount\":123,\"commandId\":\"old-payment\",\"evidence\":\"用现金购买书籍。\",\"purpose\":\"购买书籍\",\"type\":\"SpendFunds\"}"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "theaterBodies",
+      "keyPath": [
+        "saveId",
+        "id"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "theaterIndex",
+      "keyPath": [
+        "saveId",
+        "id"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "recent",
+          "keyPath": [
+            "saveId",
+            "updatedAt",
+            "id"
+          ],
+          "unique": false,
+          "multiEntry": false
+        },
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "theaterVersions",
+      "keyPath": null,
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": [
+        {
+          "key": "save-a",
+          "value": "e042af6c-71bb-4f60-8959-48a6b176792c"
+        }
+      ]
+    },
+    {
+      "name": "turnReceipts",
+      "keyPath": [
+        "saveId",
+        "turnId"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": [
+        {
+          "key": [
+            "save-a",
+            "turn-0291987d-a131-4281-b3ee-743f6274990b"
+          ],
+          "value": {
+            "saveId": "save-a",
+            "turnId": "turn-0291987d-a131-4281-b3ee-743f6274990b",
+            "requestHash": "4de201f3859ea253713842f3750a414837f5b0e4019b048f2ed58c2ae74052c4",
+            "revision": 3,
+            "nextTurnId": "turn-1aee35f2-9cca-4973-ba5e-0454642a4005"
+          }
+        },
+        {
+          "key": [
+            "save-a",
+            "turn-b7527aae-9146-42ac-883e-f4910594013e"
+          ],
+          "value": {
+            "saveId": "save-a",
+            "turnId": "turn-b7527aae-9146-42ac-883e-f4910594013e",
+            "requestHash": "77c953ae32b098f592869ab8106be5ec54e1f74804ff11d4a171196ce081fb2d",
+            "revision": 2,
+            "nextTurnId": "turn-0291987d-a131-4281-b3ee-743f6274990b"
+          }
+        }
+      ]
+    },
+    {
+      "name": "turnUndo",
+      "keyPath": [
+        "saveId",
+        "turnId"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": [
+        {
+          "key": [
+            "save-a",
+            "turn-0291987d-a131-4281-b3ee-743f6274990b"
+          ],
+          "value": {
+            "version": 1,
+            "saveId": "save-a",
+            "turnId": "turn-0291987d-a131-4281-b3ee-743f6274990b",
+            "beforeTurnId": "turn-b7527aae-9146-42ac-883e-f4910594013e",
+            "input": "核对早间日程",
+            "stateJSON": "{\"schemaVersion\":16,\"phone\":{\"version\":1,\"threads\":{},\"scheduled\":[],\"topics\":[]},\"saveId\":\"save-a\",\"title\":\"测试存档\",\"openingCityId\":null,\"createdAt\":\"2026-12-17T03:02:16.224Z\",\"updatedAt\":\"2026-12-17T03:02:16.790Z\",\"revision\":2,\"turnNumber\":2,\"worldClock\":\"2026-10-18T00:02:00.000Z\",\"weatherText\":\"\",\"environmentText\":\"\",\"protagonist\":{\"id\":\"hero\",\"name\":\"林舟\",\"age\":30,\"gender\":\"男\",\"appearance\":\"\",\"personality\":\"\",\"profession\":\"教师\",\"background\":\"自由背景\",\"skills\":[\"教学\"],\"healthText\":\"健康\",\"emotionText\":\"平静\",\"locationId\":\"chongqing\",\"currentWear\":{\"accessoryItemIds\":[]}},\"contactNpcIds\":[\"partner\"],\"npc\":{\"partner\":{\"id\":\"partner\",\"identityKey\":\"identity-partner\",\"aliases\":[],\"name\":\"方宁\",\"age\":30,\"gender\":\"female\",\"skills\":[],\"locationId\":\"chongqing\",\"onScene\":true,\"affinity\":30,\"relationshipText\":\"工作中相互信任\",\"memories\":[],\"knownInformation\":[],\"appearedInStory\":true,\"phoneContact\":{\"status\":\"known\"},\"kind\":\"ordinary\"}},\"items\":{},\"economy\":{\"cash\":10000,\"onlineBalance\":20000,\"incomes\":{},\"debts\":{},\"properties\":{},\"vehicles\":{},\"otherAssets\":{}},\"organizations\":{},\"locations\":{\"chongqing\":{\"id\":\"chongqing\",\"name\":\"重庆\"}},\"events\":{},\"retiredEvents\":{},\"tasks\":{},\"memories\":{\"immediateWindowSize\":10,\"short\":[{\"id\":\"initial-save-a\",\"text\":\"到书店见了方宁\",\"sourceTurnIds\":[\"initial-save-a\"],\"affectedEntityRefs\":[],\"visibility\":\"player_known\",\"createdAtGameTime\":\"2026-10-18T00:01:00.000Z\"},{\"id\":\"turn-b7527aae-9146-42ac-883e-f4910594013e\",\"text\":\"翻阅档案\",\"sourceTurnIds\":[\"turn-b7527aae-9146-42ac-883e-f4910594013e\"],\"affectedEntityRefs\":[],\"visibility\":\"player_known\",\"createdAtGameTime\":\"2026-10-18T00:02:00.000Z\"}],\"medium\":[],\"long\":[],\"npcSummaries\":{}},\"relationshipMode\":\"pureLove\",\"pureLove\":{\"activeSegmentId\":\"874799ae-6df1-498b-9c75-bef6ea080a98\",\"segments\":{\"874799ae-6df1-498b-9c75-bef6ea080a98\":{\"id\":\"874799ae-6df1-498b-9c75-bef6ea080a98\",\"npcId\":\"partner\",\"identityKey\":\"identity-partner\",\"origin\":\"manual\",\"status\":\"unconfirmed\",\"history\":[{\"turnId\":\"manual:874799ae-6df1-498b-9c75-bef6ea080a98\",\"at\":\"2026-10-18T08:00:00+08:00\",\"reason\":\"手动指定档案\",\"status\":\"unconfirmed\"}],\"timeline\":[],\"keepsakes\":[],\"promises\":[],\"jointPlans\":[]}},\"children\":[],\"diaries\":[{\"id\":\"initial-diary\",\"segmentId\":\"874799ae-6df1-498b-9c75-bef6ea080a98\",\"npcId\":\"partner\",\"identityKey\":\"identity-partner\",\"turnId\":\"initial-save-a\",\"at\":\"2026-10-18T00:01:00.000Z\",\"body\":\"  早晨的书店很安静。\\n\\n我捧着书，坐了一会儿。\\n\"}]},\"haremGenderPreference\":\"any\",\"timeline\":[],\"journal\":[{\"turnId\":\"initial-save-a\",\"revision\":1,\"story\":{\"turnKind\":\"opening\",\"narrative\":\"经过一分钟，林舟到书店见了方宁。\",\"summary\":\"到书店见了方宁\",\"variableGuide\":[]},\"relatedActorRefs\":[],\"scene\":{\"worldClock\":\"2026-10-18T08:00:00+08:00\",\"locationId\":\"chongqing\"},\"settlement\":{\"entities\":{\"skipped\":[],\"accepted\":0},\"variables\":{\"skipped\":[],\"accepted\":1},\"world\":{\"skipped\":[],\"accepted\":0}}},{\"turnId\":\"turn-b7527aae-9146-42ac-883e-f4910594013e\",\"revision\":2,\"story\":{\"turnKind\":\"regular\",\"narrative\":\"经过一分钟，林舟翻阅档案。\",\"summary\":\"翻阅档案\",\"variableGuide\":[]},\"relatedActorRefs\":[],\"playerAction\":\"翻阅档案\",\"scene\":{\"worldClock\":\"2026-10-18T00:01:00.000Z\",\"locationId\":\"chongqing\"},\"settlement\":{\"entities\":{\"skipped\":[],\"accepted\":0},\"variables\":{\"skipped\":[],\"accepted\":1},\"world\":{\"skipped\":[],\"accepted\":0}}}],\"appliedCommands\":[{\"turnId\":\"initial-save-a\",\"commandId\":\"clock-0\",\"fingerprint\":\"{\\\"commandId\\\":\\\"clock-0\\\",\\\"evidence\\\":\\\"经过一分钟\\\",\\\"type\\\":\\\"SetWorldClock\\\",\\\"worldClock\\\":\\\"2026-10-18T00:01:00.000Z\\\"}\"},{\"turnId\":\"turn-b7527aae-9146-42ac-883e-f4910594013e\",\"commandId\":\"clock-1\",\"fingerprint\":\"{\\\"commandId\\\":\\\"clock-1\\\",\\\"evidence\\\":\\\"经过一分钟\\\",\\\"type\\\":\\\"SetWorldClock\\\",\\\"worldClock\\\":\\\"2026-10-18T00:02:00.000Z\\\"}\"}]}"
+          }
+        },
+        {
+          "key": [
+            "save-a",
+            "turn-b7527aae-9146-42ac-883e-f4910594013e"
+          ],
+          "value": {
+            "version": 1,
+            "saveId": "save-a",
+            "turnId": "turn-b7527aae-9146-42ac-883e-f4910594013e",
+            "beforeTurnId": "initial-save-a",
+            "input": "翻阅档案",
+            "stateJSON": "{\"schemaVersion\":16,\"phone\":{\"version\":1,\"threads\":{},\"scheduled\":[],\"topics\":[]},\"saveId\":\"save-a\",\"title\":\"测试存档\",\"openingCityId\":null,\"createdAt\":\"2026-12-17T03:02:16.224Z\",\"updatedAt\":\"2026-12-17T03:02:16.738Z\",\"revision\":1,\"turnNumber\":1,\"worldClock\":\"2026-10-18T00:01:00.000Z\",\"weatherText\":\"\",\"environmentText\":\"\",\"protagonist\":{\"id\":\"hero\",\"name\":\"林舟\",\"age\":30,\"gender\":\"男\",\"appearance\":\"\",\"personality\":\"\",\"profession\":\"教师\",\"background\":\"自由背景\",\"skills\":[\"教学\"],\"healthText\":\"健康\",\"emotionText\":\"平静\",\"locationId\":\"chongqing\",\"currentWear\":{\"accessoryItemIds\":[]}},\"contactNpcIds\":[\"partner\"],\"npc\":{\"partner\":{\"id\":\"partner\",\"identityKey\":\"identity-partner\",\"aliases\":[],\"name\":\"方宁\",\"age\":30,\"gender\":\"female\",\"skills\":[],\"locationId\":\"chongqing\",\"onScene\":true,\"affinity\":30,\"relationshipText\":\"工作中相互信任\",\"memories\":[],\"knownInformation\":[],\"appearedInStory\":true,\"phoneContact\":{\"status\":\"known\"},\"kind\":\"ordinary\"}},\"items\":{},\"economy\":{\"cash\":10000,\"onlineBalance\":20000,\"incomes\":{},\"debts\":{},\"properties\":{},\"vehicles\":{},\"otherAssets\":{}},\"organizations\":{},\"locations\":{\"chongqing\":{\"id\":\"chongqing\",\"name\":\"重庆\"}},\"events\":{},\"retiredEvents\":{},\"tasks\":{},\"memories\":{\"immediateWindowSize\":10,\"short\":[{\"id\":\"initial-save-a\",\"text\":\"到书店见了方宁\",\"sourceTurnIds\":[\"initial-save-a\"],\"affectedEntityRefs\":[],\"visibility\":\"player_known\",\"createdAtGameTime\":\"2026-10-18T00:01:00.000Z\"}],\"medium\":[],\"long\":[],\"npcSummaries\":{}},\"relationshipMode\":\"pureLove\",\"pureLove\":{\"activeSegmentId\":\"874799ae-6df1-498b-9c75-bef6ea080a98\",\"segments\":{\"874799ae-6df1-498b-9c75-bef6ea080a98\":{\"id\":\"874799ae-6df1-498b-9c75-bef6ea080a98\",\"npcId\":\"partner\",\"identityKey\":\"identity-partner\",\"origin\":\"manual\",\"status\":\"unconfirmed\",\"history\":[{\"turnId\":\"manual:874799ae-6df1-498b-9c75-bef6ea080a98\",\"at\":\"2026-10-18T08:00:00+08:00\",\"reason\":\"手动指定档案\",\"status\":\"unconfirmed\"}],\"timeline\":[],\"keepsakes\":[],\"promises\":[],\"jointPlans\":[]}},\"children\":[],\"diaries\":[{\"id\":\"initial-diary\",\"segmentId\":\"874799ae-6df1-498b-9c75-bef6ea080a98\",\"npcId\":\"partner\",\"identityKey\":\"identity-partner\",\"turnId\":\"initial-save-a\",\"at\":\"2026-10-18T00:01:00.000Z\",\"body\":\"  早晨的书店很安静。\\n\\n我捧着书，坐了一会儿。\\n\"}]},\"haremGenderPreference\":\"any\",\"timeline\":[],\"journal\":[{\"turnId\":\"initial-save-a\",\"revision\":1,\"story\":{\"turnKind\":\"opening\",\"narrative\":\"经过一分钟，林舟到书店见了方宁。\",\"summary\":\"到书店见了方宁\",\"variableGuide\":[]},\"relatedActorRefs\":[],\"scene\":{\"worldClock\":\"2026-10-18T08:00:00+08:00\",\"locationId\":\"chongqing\"},\"settlement\":{\"entities\":{\"skipped\":[],\"accepted\":0},\"variables\":{\"skipped\":[],\"accepted\":1},\"world\":{\"skipped\":[],\"accepted\":0}}}],\"appliedCommands\":[{\"turnId\":\"initial-save-a\",\"commandId\":\"clock-0\",\"fingerprint\":\"{\\\"commandId\\\":\\\"clock-0\\\",\\\"evidence\\\":\\\"经过一分钟\\\",\\\"type\\\":\\\"SetWorldClock\\\",\\\"worldClock\\\":\\\"2026-10-18T00:01:00.000Z\\\"}\"}]}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "workflowInspection",
+      "keyPath": null,
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": []
+    }
+  ],
+  "request": {
+    "draft": {
+      "saveId": "save-a",
+      "turnId": "turn-0291987d-a131-4281-b3ee-743f6274990b",
+      "baseSaveRevision": 2,
+      "draftRevision": 5,
+      "storyRevision": 1,
+      "turnKind": "regular",
+      "userInput": "核对早间日程",
+      "useEntityStage": true,
+      "useVariableStage": true,
+      "useWorldStage": true,
+      "story": {
+        "turnKind": "regular",
+        "narrative": "经过两分钟。用现金购买书籍。",
+        "summary": "已完成用餐",
+        "variableGuide": []
+      },
+      "executionRevision": 0,
+      "requestedStages": [],
+      "stageRequestRevisions": {
+        "entities": 0,
+        "variables": 0,
+        "world": 0
+      },
+      "entities": {
+        "storyRevision": 1,
+        "candidateRevision": 1,
+        "requestRevision": 0,
+        "validation": "structural",
+        "contactedNpcIds": [],
+        "result": {
+          "commands": [],
+          "rejectedSuggestions": [],
+          "unresolved": []
+        }
+      },
+      "variables": {
+        "storyRevision": 1,
+        "candidateRevision": 1,
+        "requestRevision": 0,
+        "validation": "validated",
+        "basedOnEntityRevision": 1,
+        "result": {
+          "commands": [
+            {
+              "commandId": "clock-2",
+              "evidence": "用现金购买书籍。",
+              "type": "SetWorldClock",
+              "worldClock": "2026-10-18T00:04:00.000Z"
+            },
+            {
+              "commandId": "old-payment",
+              "evidence": "用现金购买书籍。",
+              "type": "SpendFunds",
+              "account": "cash",
+              "amount": 123,
+              "purpose": "购买书籍"
+            }
+          ],
+          "rejectedSuggestions": [],
+          "unresolved": []
+        }
+      },
+      "world": {
+        "storyRevision": 1,
+        "candidateRevision": 1,
+        "requestRevision": 0,
+        "validation": "validated",
+        "basedOnEntityRevision": 1,
+        "basedOnVariableRevision": 1,
+        "result": {
+          "worldCommands": [],
+          "taskCommands": [],
+          "eventCommands": [],
+          "visibleHooks": [
+            {
+              "text": "内部候选线索：诊室整理完毕",
+              "revealAfter": "2026-10-18T08:00:00+08:00"
+            }
+          ],
+          "unresolved": [
+            "财务与物品经营变化尚无场外授权命令，不结算。"
+          ]
+        }
+      },
+      "stageStatus": {
+        "story": "ready",
+        "entities": "ready",
+        "variables": "ready",
+        "world": "ready"
+      },
+      "failures": []
+    },
+    "nextAction": "购买另一本书",
+    "useVariableStage": true,
+    "useWorldStage": true
+  },
+  "worldview": {
+    "kind": "worldbook",
+    "name": "heijinwangchao-worldbooks",
+    "version": 5,
+    "revision": "b3c640c1971c8c44494a60501c7812f3d4a37e81",
+    "label": "money-worldview-v1.4.5",
+    "stores": [
+      {
+        "name": "books",
+        "keyPath": "bookId",
+        "autoIncrement": false,
+        "indexes": [],
+        "rows": []
+      },
+      {
+        "name": "enabled",
+        "keyPath": "bookId",
+        "autoIncrement": false,
+        "indexes": [],
+        "rows": []
+      },
+      {
+        "name": "mainSettings",
+        "keyPath": null,
+        "autoIncrement": false,
+        "indexes": [],
+        "rows": [
+          {
+            "key": "worldbooks.heijin.modern_underworld",
+            "value": true
+          },
+          {
+            "key": "worldbooks.heijin.worldview",
+            "value": true
+          }
+        ]
+      },
+      {
+        "name": "releases",
+        "keyPath": [
+          "bookId",
+          "versionId"
+        ],
+        "autoIncrement": false,
+        "indexes": [
+          {
+            "name": "bookId",
+            "keyPath": "bookId",
+            "unique": false,
+            "multiEntry": false
+          },
+          {
+            "name": "contentHash",
+            "keyPath": "contentHash",
+            "unique": false,
+            "multiEntry": false
+          }
+        ],
+        "rows": []
+      },
+      {
+        "name": "summaries",
+        "keyPath": [
+          "bookId",
+          "versionId"
+        ],
+        "autoIncrement": false,
+        "indexes": [
+          {
+            "name": "bookId",
+            "keyPath": "bookId",
+            "unique": false,
+            "multiEntry": false
+          }
+        ],
+        "rows": []
+      },
+      {
+        "name": "turnWorldviews",
+        "keyPath": null,
+        "autoIncrement": false,
+        "indexes": [],
+        "rows": [
+          {
+            "key": [
+              "save-a",
+              "heijinwangchao",
+              "28dbf88b-514d-444c-871a-0379283da6aa"
+            ],
+            "value": {
+              "official": {
+                "worldbooks.heijin.worldview": true,
+                "worldbooks.heijin.modern_underworld": true
+              },
+              "books": []
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

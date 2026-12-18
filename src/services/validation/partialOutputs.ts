@@ -8,6 +8,7 @@ import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntityReason, rejectedEntityIds } from '../../domain/entityCandidate';
 import { z } from 'zod';
 import { GameTimeSchema, IdSchema } from '../../domain/common';
+import { hasExplicitMoney } from '../../domain/economy/commandContract';
 import { allEntityIds, DomainCommandSchema } from '../../domain/commands';
 import { isPregnancyChange } from '../../domain/pregnancy';
 import { WorldResultSchema } from '../../domain/drafts';
@@ -64,6 +65,11 @@ function worldUnit(
   const field = checked.success ? undefined : settlementField(checked.error.issues.map(issue => issue.path.join('.')));
   const issue = checked.success ? undefined : checked.error.issues[0];
   const detail = worldUpdateDetails(state, input, secrets, issue?.path);
+  const explicit = checked.success && hasExplicitMoney(checked.data);
+  if (checked.success && !explicit) {
+    detail.code = 'schema_fields';
+    detail.rule = 'explicit_currency_required';
+  }
   if (issue) {
     detail.code = 'schema_fields';
     if (issue.code === 'invalid_type') {
@@ -79,7 +85,7 @@ function worldUnit(
     }
   }
   return { input, writes, refs, atomicRefs, position: { group, commandIndex, groupIndex, category, ...(field ? { field } : {}), detail: { ...detail, partial: false } },
-    invalid: checked.success ? undefined : 'schema' };
+    invalid: explicit ? undefined : 'schema' };
 }
 
 export async function parsePartialWorld(text: string, state: GameState, draft: TurnDraft, allowMoments = true, repair?: WorldResponseOptions) {
@@ -185,13 +191,31 @@ function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBa
     ['incomes', 'debts', 'properties', 'vehicles', 'otherAssets'].includes(target.name) && !nestedAction
     || ['properties', 'vehicles', 'otherAssets'].includes(target.name) && nestedAction?.kind === 'field' && nestedAction.name === 'purchase'
   )) writes.push(economyId);
-  const subject = id ?? economyId;
+  const currencyPath = name === 'economy' && target?.kind === 'field' && ['balances','currencies'].includes(target.name);
+  const subject = currencyPath ? undefined : id ?? economyId;
   if (subject && !writes.length) refs.push(subject);
   const atomicRefs = name === 'tasks' || name === 'events'
     ? workLinks(ast?.value) : mortgageLink(name, target, ast?.value);
   const category: SkippedUpdate['category'] = name === 'items' ? 'item' : name === 'economy' ? 'economy'
     : name === 'npc' ? 'person' : name === 'tasks' ? 'task' : name === 'events' ? 'event' : 'state';
   const atomicKeys: string[] = [];
+  const inputValue = ast?.value;
+  const tradeId = inputValue && typeof inputValue === 'object' && 'tradeId' in inputValue ? inputValue.tradeId : undefined;
+  if (typeof tradeId === 'string' && field && ['exchanges', 'purchase'].includes(field.name))
+    atomicKeys.push(JSON.stringify(['exchange-purchase', tradeId]));
+  if (economyId && target?.kind === 'field' && target.name === 'currencies') {
+    writes.push('\0currency:' + economyId);
+  } else if (ast) {
+    const scan = (value: unknown) => {
+      if (Array.isArray(value)) value.forEach(scan);
+      else if (value && typeof value === 'object') for (const [key, part] of Object.entries(value)) {
+        if (typeof part === 'string' && (key === 'currencyId' || key.endsWith('CurrencyId'))) refs.push('\0currency:' + part);
+        else if (part && typeof part === 'object') scan(part);
+      }
+    };
+    scan(ast.value);
+    if (economyId && target?.kind === 'field' && target.name === 'balances') refs.push('\0currency:' + economyId);
+  }
   if (name === 'harem') {
     atomicKeys.push('harem-transaction');
     // Link a new person's creation to their registration even if a different field is invalid.
@@ -283,8 +307,8 @@ export async function parsePartialVariables(text: string, state: GameState, draf
 }
 
 export async function parseVariableBatch(text: string, state: GameState, draft: TurnDraft, phase: 'combined' | 'scene' | readonly string[]) {
-  const batch = typeof phase === 'string' ? await isolateVariableBatch(text, state, draft, phase)
-    : await isolateVariableBatch(text, state, draft, 'entities', phase);
+  const batch = typeof phase === 'string' ? await isolateVariableBatch(text, state, draft, phase, [], undefined, false)
+    : await isolateVariableBatch(text, state, draft, 'entities', phase, undefined, false);
   return batch.result;
 }
 
@@ -299,13 +323,13 @@ function creationTarget(input: VariableStatement) {
 }
 
 async function isolateVariableBatch(text: string, state: GameState, draft: TurnDraft,
-  phase: 'combined' | 'scene' | 'entities', contacts: readonly string[] = [], repair?: JsonRepairOptions) {
+  phase: 'combined' | 'scene' | 'entities', contacts: readonly string[] = [], repair?: JsonRepairOptions, explicitMoney = true) {
   const envelope = commandEnvelope(text);
   if (!envelope) throw new AiError('variable_text_syntax', undefined, { variableStep: 'envelope', fieldPath: 'text.block_structure' });
   const statements = variableStatements(envelope.text, jsonCommandReader(repair ?? {}));
   if (!statements.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands', fieldPath: `text.${statements.error.code}` });
   const hasLooseBalanceChange = statements.value.some(unit =>
-    /^\s*[^\s=]+\s+(?:gameState\.)?economy\.(?:cash|onlineBalance)\s*=/iu.test(unit.text));
+    /^\s*[^\s=]+\s+(?:gameState\.)?economy\.(?:(?:balances\[[^\]\s]+\]\.)?(?:cash|onlineBalance))\s*=/iu.test(unit.text));
   const units = statements.value.map((statement,index) => variableUnit(statement,index,hasLooseBalanceChange,state,repair?.secrets ?? []));
   // An unreadable household operation cannot identify its newborns. Keep same-batch
   // new NPCs with that failed operation instead of persisting an unlinked birth.
@@ -386,8 +410,8 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
     // Unknown declarations with no creator stay in every trial and fail the domain check.
     const declared = contacts.filter(id => !newContacts.has(id) || included.has(id));
     try {
-      const result = entityStage ? await validateEntityStatements(ast, state, draft, declared, { declarations })
-        : await validateVariableStatements(ast, state, draft, envelope.hasDescription, phase === 'scene');
+      const result = entityStage ? await validateEntityStatements(ast, state, draft, declared, { declarations }, explicitMoney)
+        : await validateVariableStatements(ast, state, draft, envelope.hasDescription, phase === 'scene', explicitMoney);
       return { result, contacts: declared };
     } catch (error) {
       if (!(error instanceof AiError)) throw error;

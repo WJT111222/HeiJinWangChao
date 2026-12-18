@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, it } from 'vitest';
 import { BirthDateSchema, birthdayForAge, daysUntilBirthday, personAge } from '../domain/birthdays';
@@ -72,11 +73,11 @@ it('保留玩家编辑年龄的功能，改年龄时重算出生年份', () => {
 });
 
 it('V13 读取后补生日并保留年龄，多次读取一致；待定开局留到正式时间再补年份', () => {
-  const old = { ...current(), schemaVersion: 13 };
+  const old = legacyMoneyFixture({ ...current(), schemaVersion: 13 });
   delete old.protagonist.birthDate;
   delete old.npc.colleague.birthDate;
   const migrated = migrateSave(old);
-  expect(migrated.schemaVersion).toBe(16);
+  expect(migrated.schemaVersion).toBe(17);
   expect(migrated.protagonist.birthDate).toEqual(birthdayForAge('save-a:protagonist', 29, old.worldClock));
   expect(personAge(migrated.protagonist, old.worldClock)).toBe(29);
   expect(personAge(migrated.npc.colleague, old.worldClock)).toBe(29);
@@ -130,7 +131,7 @@ it('旧日年龄修订和已有生日优先于估算，V14 更正不覆盖旧快
   active.npc.colleague.age = 45;
   delete active.protagonist.birthDate;
   delete active.npc.colleague.birthDate;
-  const migrated = migrateSave({ ...active, schemaVersion: 13 });
+  const migrated = migrateSave(legacyMoneyFixture({ ...active, schemaVersion: 13 }));
   const originalAnchor = structuredClone(migrated.legacyBirthdayBaseline);
   const corrected = structuredClone(migrated);
   corrected.protagonist.birthDate = { year: 1983, month: 9, day: 29 };
@@ -140,7 +141,7 @@ it('旧日年龄修订和已有生日优先于估算，V14 更正不覆盖旧快
 
   delete prior.protagonist.birthDate;
   prior.protagonist.age = 30;
-  const restored = migrateSave({ ...prior, schemaVersion: 13 }, legacyBirthdayAnchor(corrected));
+  const restored = migrateSave(legacyMoneyFixture({ ...prior, schemaVersion: 13 }), legacyBirthdayAnchor(corrected));
   expect(restored.protagonist).toMatchObject({ age: 30,
     birthDate: birthdayForAge('save-a:protagonist', 30, prior.worldClock) });
   expect(restored.npc.colleague).toMatchObject({ birthDate: birthday, age: 29 });
@@ -148,12 +149,12 @@ it('旧日年龄修订和已有生日优先于估算，V14 更正不覆盖旧快
 
   delete prior.npc.colleague.birthDate;
   prior.npc.colleague.age = 45;
-  const returned = migrateSave({ ...prior, schemaVersion: 13 }, legacyBirthdayAnchor(corrected));
+  const returned = migrateSave(legacyMoneyFixture({ ...prior, schemaVersion: 13 }), legacyBirthdayAnchor(corrected));
   expect(returned.npc.colleague.birthDate).toEqual(migrated.npc.colleague.birthDate);
   expect(returned.npc.colleague.age).toBe(personAge(migrated.npc.colleague, prior.worldClock));
 
   prior.npc.colleague.identityKey = 'different-colleague';
-  const different = migrateSave({ ...prior, schemaVersion: 13 }, legacyBirthdayAnchor(corrected));
+  const different = migrateSave(legacyMoneyFixture({ ...prior, schemaVersion: 13 }), legacyBirthdayAnchor(corrected));
   expect(different.npc.colleague).toMatchObject({ age: 45,
     birthDate: birthdayForAge('save-a:different-colleague', 45, prior.worldClock) });
 });

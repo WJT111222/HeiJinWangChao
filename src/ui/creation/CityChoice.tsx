@@ -2,7 +2,8 @@ import { DialogHeading } from '../DialogHeading';
 // 创角第 3 步的城市选择：官方八城卡片 + 自定义城市入口，以及下方的城市详情。
 import { useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { officialCityForCode, openingCities } from '../../domain/openingCity';
+import { officialCityForCode, openingCities, openingCurrencySuggestion } from '../../domain/openingCity';
+import { builtInCurrencies } from '../../domain/economy/money';
 import { cnCitiesIn, cnCityLevelName, cnProvinces, searchCnCities } from '../../domain/cities/catalog';
 import type { CnCity } from '../../domain/cities/catalog';
 import { customCityVisual, officialCityVisual, citySkyline } from '../home/cityVisual';
@@ -19,7 +20,7 @@ export function creationCityVisual(form: Pick<Creation, 'city' | 'customCity'>):
   if (form.city !== 'custom') return officialCityVisual(openingCities[form.city].key);
   const chosen = creationCustomCity(form);
   return chosen ? customCityVisual(chosen.name, chosen.region, Number(chosen.id.slice(3)))
-    : { ...customCityVisual('自定义', '中国大陆', 7), seal: '自', line: 'CUSTOM · 中国大陆', meta: '中国大陆' };
+    : { ...customCityVisual('自定义', '中国城市', 7), seal: '自', line: 'CUSTOM · 中国城市', meta: '中国城市' };
 }
 
 export function CreationGuilloche({ city }: { city: CityVisual }) {
@@ -58,7 +59,7 @@ export function CityCards({ form, mobile, onPick }: { form: Creation; mobile: bo
     <legend className="sr-only">初始城市</legend>
     {cities.map(city => card(city.id, officialCityVisual(openingCities[city.id].key), city.label, city.name, city.description,
       !['chongqing', 'shanghai', 'harbin', 'guangzhou'].includes(city.id)))}
-    {card('custom', custom, customChoice ? `${customChoice.region} · 自定义` : '中国大陆任一城市', customChoice?.name ?? '自定义城市')}
+    {card('custom', custom, customChoice ? `${customChoice.region} · 自定义` : '中国大陆及港澳城市', customChoice?.name ?? '自定义城市')}
   </fieldset>;
 }
 
@@ -79,14 +80,16 @@ export function CityDetail({ form, mobile, onCustomCity, introField }: {
     </section>;
   }
   const chosen = creationCustomCity(form);
+  const suggestion = openingCurrencySuggestion(chosen?.id);
   return <section className="creation-city-detail custom" style={{ '--c': city.tint } as CSSProperties} aria-label="自定义城市">
-    <header><strong>{chosen?.name ?? '自定义城市'}</strong><small>{chosen ? chosen.region : '中国大陆真实城市 · 直辖市 / 地级市 / 县级市'}</small><em>CUSTOM START</em></header>
+    <header><strong>{chosen?.name ?? '自定义城市'}</strong><small>{chosen ? chosen.region : '直辖市、地级市、县级市及特别行政区'}</small><em>CUSTOM START</em></header>
     {chosen && !picking ? <>
       <div className="creation-city-chosen">
         <span className="creation-city-chosen-seal" aria-hidden="true">{city.seal}</span>
         <span><b>{chosen.name}</b><small>{chosen.region} · 区划 {chosen.id.slice(3)}</small></span>
         <button type="button" onClick={() => setPicking(true)}>更换城市</button>
       </div>
+      {suggestion && <p className="creation-city-note">开局币种建议为{builtInCurrencies[suggestion].name}（{suggestion}）。以你明确指定的币种和资产设定为准。</p>}
       {introField}
     </> : <CityPicker mobile={mobile} selectedId={chosen?.id} intro={form.cityIntro?.trim() ?? ''}
       onCancel={chosen ? () => setPicking(false) : undefined}
@@ -117,17 +120,17 @@ function CityPicker({ mobile, selectedId, intro, onPick, onCancel }: {
   return <div className={`creation-city-picker${query.trim() ? ' searching' : ''}`}>
     <label className="creation-city-search">
       <span className="sr-only">搜索城市</span>
-      <input type="search" value={query} placeholder="搜索城市或省份，如：苏州、江苏" maxLength={20} onChange={event => setQuery(event.target.value)} />
+      <input type="search" value={query} placeholder="搜索城市或省份，如：苏州、香港" maxLength={20} onChange={event => setQuery(event.target.value)} />
     </label>
     {!query.trim() && (mobile
-      ? <label className="creation-city-province">省份<select value={province} onChange={event => setProvince(event.target.value)}>
+      ? <label className="creation-city-province">地区<select value={province} onChange={event => setProvince(event.target.value)}>
         {provinces.map(item => <option key={item}>{item}</option>)}</select></label>
-      : <ul className="creation-city-provinces" aria-label="省份">{provinces.map(item =>
+      : <ul className="creation-city-provinces" aria-label="地区">{provinces.map(item =>
         <li key={item}><button type="button" aria-pressed={item === province} onClick={() => setProvince(item)}>{item}</button></li>)}</ul>)}
     <div className="creation-city-results">
       <p className="creation-city-results-head">{query.trim() ? `「${query.trim()}」· ${results.length} 个结果` : `${province} · ${results.length} 座城市`}</p>
       {results.length ? <ul aria-label="城市">{results.map(row)}</ul>
-        : <p className="creation-city-empty">没有找到。本期支持中国大陆的直辖市、地级市和县级市，自治州、地区、盟和县暂不支持。</p>}
+        : <p className="creation-city-empty">没有找到。支持直辖市、地级市、县级市及香港、澳门。</p>}
     </div>
     {pending && <div className="creation-city-confirm" role="alertdialog" aria-label="更换城市" data-tone="paper">
       <DialogHeading title="更换城市" seal="城" eyebrow="CITY SELECTION" level={3}>

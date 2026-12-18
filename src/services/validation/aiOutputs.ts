@@ -23,7 +23,8 @@ import { StorySchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { VariableResultSchema } from '../../domain/drafts';
 import type { TurnDraft } from '../../domain/drafts';
-import { commitCommands, fingerprint, type DomainCommand } from '../../domain/commands';
+import { DomainCommandSchema, commitCommands, fingerprint, type DomainCommand } from '../../domain/commands';
+import { hasExplicitMoney } from '../../domain/economy/commandContract';
 import { AiError } from '../ai/errors';
 import { validateWorldOutput } from './worldOutput';
 import { worldValidationError } from './worldDiagnostics';
@@ -90,11 +91,11 @@ export async function parseEntities(text: string, state: GameState, draft: TurnD
 }
 
 export async function validateEntityStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, contactedNpcIds: string[],
-  partial?: { declarations: ReadonlySet<string> }) {
+  partial?: { declarations: ReadonlySet<string> }, explicitMoney = true) {
   let partner: PartnerBatch | undefined;
   const rejectedSuggestions: { reason: string }[] = [];
   const rejectHaremPregnancy = (reason: string) => rejectedSuggestions.push({ reason: `后宫妊娠记录已隔离：${reason}` });
-  const plan = await compileVariableCommands(ast, state, { draft, expectedRevision: state.revision, phase: 'entities',
+  const plan = await compileVariableCommands(ast, state, { draft, expectedRevision: state.revision, phase: 'entities', explicitMoney,
     ...(partial?.declarations.size ? { adjacentDeclarations: [...partial.declarations] } : {}) },
     partial ? {
       collectPartner: batch => { partner = batch; },
@@ -132,8 +133,8 @@ export async function validateEntityStatements(ast: readonly ParsedVariableComma
   return VariableResultSchema.parse({ commands, rejectedSuggestions, unresolved: [] });
 }
 
-export async function validateVariableStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, hasDescription: boolean, sceneOnly = false) {
-  const context = { draft, expectedRevision: state.revision };
+export async function validateVariableStatements(ast: readonly ParsedVariableCommand[], state: GameState, draft: TurnDraft, hasDescription: boolean, sceneOnly = false, explicitMoney = true) {
+  const context = { draft, expectedRevision: state.revision, explicitMoney };
   const compiled = await compileVariableCommands(ast, state, context);
   if (!compiled.ok) throw textExecutionError(compiled.error, 'mapping');
   if (sceneOnly || draft.requestedStages.includes('variables')) {
@@ -305,6 +306,11 @@ export function parseWorld(text: string, state: GameState, draft: TurnDraft, rep
   if (raw && typeof raw === 'object' && ('settlement' in raw || 'deferredEvents' in raw))
     throw new AiError('invalid_output', undefined, { worldRule: 'command_structure' });
   try {
+    if (raw && typeof raw === 'object' && 'worldCommands' in raw && Array.isArray(raw.worldCommands))
+      for (const input of raw.worldCommands) {
+        const command = DomainCommandSchema.safeParse(input);
+        if (command.success && !hasExplicitMoney(command.data)) throw new AiError('schema_fields', undefined, { fieldPath: 'currencyId' });
+      }
     const result = validateWorldCandidate(raw, state, draft);
     if (response.recovered) repair?.onWorldRecovered?.(response.recovered);
     return result;

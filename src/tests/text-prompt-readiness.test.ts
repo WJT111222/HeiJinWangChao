@@ -7,7 +7,7 @@ import { composePrompt, composeTextVariablesPrompt } from '../prompts/composer';
 import { readPromptResource } from '../prompts/loader';
 import { promptManifest, PromptManifestSchema } from '../prompts/manifest';
 import { selectPromptModules } from '../prompts/selection';
-import { textVariableCatalog } from '../executors/variableText/catalog';
+import { sceneTextCatalog, textVariableCatalog } from '../executors/variableText/catalog';
 import { parseVariableText } from '../parsers/variableText';
 import { compileVariableCommands, simulateVariablePlan } from '../executors/variableText';
 import { createTurnDraft, rerollStory } from '../domain/drafts';
@@ -25,7 +25,7 @@ const textModules=promptManifest.modules.filter(m=>m.applicableStages.join()==='
 describe('文本协议真实资源与离线组装',()=>{
   it('普通回合目录含开局初始化、现场任务事件和 NPC 年龄补全入口',()=>{
     const catalog=textVariableCatalog();
-    expect(catalog.entries).toHaveLength(118);
+    expect(catalog.entries).toHaveLength(120);
     expect(catalog.entries).toContainEqual(expect.objectContaining({
       operation: 'set', path: 'npc[id].age', commandType: 'UpdateNpcProfile',
     }));
@@ -39,7 +39,7 @@ describe('文本协议真实资源与离线组装',()=>{
     expect(new Set(catalog.entries.map(e=>`${e.operation}:${e.path}`)).size).toBe(catalog.entries.length);
     for (const field of ['name', 'aliases', 'identity', 'addressing'])
       expect(catalog.entries).toContainEqual(expect.objectContaining({ operation: 'set', path: `npc[id].${field}`, commandType: 'UpdateNpc' }));
-    expect(new Set(catalog.entries.map(e=>e.commandType)).size).toBe(41);
+    expect(new Set(catalog.entries.map(e=>e.commandType)).size).toBe(43);
     expect(catalog.entries.some(entry => entry.commandType === 'RegisterContact')).toBe(false);
     expect(catalog.entries.some(entry => entry.path === 'npc[id].phoneContact')).toBe(true);
     expect(catalog.valueSchemaDialect).toBe('http://json-schema.org/draft-07/schema#');
@@ -49,7 +49,7 @@ describe('文本协议真实资源与离线组装',()=>{
     expect(catalog.entries.filter(e=>e.path.startsWith('npc[id].affinity')).map(e=>`${e.operation}:${e.path}`)).toEqual(['set:npc[id].affinityChange']);
     expect(catalog.entries.find(e=>e.path==='npc[id].affinityChange')?.valueSchema).toMatchObject({required:expect.arrayContaining(['to','reason','relationshipText'])});
     expect(Object.keys((catalog.entries.find(e=>e.path==='npc[id].affinityChange')?.valueSchema as {properties:object}).properties)).not.toContain('from');
-    expect(catalog.entries.filter(e => e.path === 'economy.cash').map(e => e.commandType)).toEqual(['EstablishBalance', 'SpendFunds']);
+    expect(catalog.entries.filter(e => e.path === 'economy.balances[id].cash').map(e => e.commandType)).toEqual(['EstablishBalance', 'SpendFunds']);
   });
   it.each(['opening','regular'] as const)('%s文本组装只加载相应主模板/九组',async(mode)=>{
     const a=input(mode),before=structuredClone(a),r=await composeTextVariablesPrompt(a);
@@ -59,7 +59,7 @@ describe('文本协议真实资源与离线组装',()=>{
     expect(ids.filter(id=>id.startsWith('variableGroups.'))).toHaveLength(7);
     for(const group of domains.filter(domain=>!domain.startsWith('npc_')))expect(ids).toContain(`variableGroups.${group}.${mode==='opening'?'init':'update'}`);
     expect(ids).toContain('shared.07_command_output');
-    expect(r.context).not.toHaveProperty('COMMAND_CATALOG');expect(r.context).toHaveProperty('TEXT_COMMAND_CATALOG',textVariableCatalog(mode,'scene'));
+    expect(r.context).not.toHaveProperty('COMMAND_CATALOG');expect(r.context).toHaveProperty('TEXT_COMMAND_CATALOG',sceneTextCatalog(mode));
     for(const m of textModules)expect(m.title).not.toMatch(/严格JSON|协议准备/);
     const systems=r.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n');
     expect(systems).not.toContain('输出严格JSON {commands,rejectedSuggestions,unresolved}');
@@ -116,7 +116,7 @@ describe('真实模块示例经解析器/编译器/领域执行',()=>{
       const opening = _id.endsWith('.init'), a=input(opening ? 'opening' : 'regular');
       if (opening) a.state.openingInitializationPending = true;
       else { a.state.turnNumber=1; a.state.journal=[{turnId:'past',revision:0,story,relatedActorRefs:[]}]; }
-      if (_id === 'variableGroups.economy.init') { a.state.economy.cash=null; a.state.economy.onlineBalance=null; }
+      if (_id === 'variableGroups.economy.init') { a.state.economy.balances.CNY.cash=null; a.state.economy.balances.CNY.onlineBalance=null; }
       a.state.npc.lin={...npc('lin'),affinity:0,kind:'special',onScene:false,detailedBackground:'社区工作者',activeGoals:[],habits:[],longTermMemories:[],offscreenTaskIds:[]};
       const parsed=parseVariableText(block);if(!parsed.ok)throw new Error(parsed.error.code);
       const context={draft:a.draft,expectedRevision:0},before=structuredClone(a.state);

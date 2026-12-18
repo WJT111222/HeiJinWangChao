@@ -1,8 +1,9 @@
+import type { Accounts } from '../../domain/economy/accounts';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { GameState } from '../../domain/state';
-import { debtLabels, ownedAssets } from '../panels/economyView';
-import { phoneDate, phoneMoney } from './phoneView';
+import { accountBalances, debtLabels, ownedAssets } from '../panels/economyView';
+import { phoneDate, phoneRecordMoney } from './phoneView';
 
 function Card({ title, children }: { title: string; children: ReactNode[] }) {
   return (
@@ -11,6 +12,21 @@ function Card({ title, children }: { title: string; children: ReactNode[] }) {
       {children.length ? children : <small>暂无</small>}
     </section>
   );
+}
+
+export function PhoneBalances({ economy, includeCash = false }: { economy: Accounts; includeCash?: boolean }) {
+  const balances = accountBalances(economy);
+  const compact = balances.length === 1 && balances[0].id === 'CNY';
+  const visible = includeCash && !compact ? balances : balances.filter(row => row.onlineBalance !== undefined);
+  if (compact && visible.length)
+    return <strong className="ph-money">{phoneRecordMoney(visible[0].onlineBalance ?? null, 'CNY', economy.currencies)}</strong>;
+  return <div className="ph-money-currencies">
+    {!visible.length && <small>尚未建立线上账户</small>}
+    {visible.map(row => <div key={row.id} aria-label={row.id + ' 资金'}>
+      <strong className="ph-money">{row.id} · 线上 {row.onlineBalance === undefined ? '未建立' : phoneRecordMoney(row.onlineBalance, row.id, economy.currencies)}</strong>
+      {includeCash && <div>现金 {row.cash === undefined ? '未建立' : phoneRecordMoney(row.cash, row.id, economy.currencies)}</div>}
+    </div>)}
+  </div>;
 }
 
 export function PhoneAssets({
@@ -33,13 +49,15 @@ export function PhoneAssets({
   }, [selected]);
   const economy = state.economy,
     assets = ownedAssets(state);
+  const show = (minor: number | null, id: string) => phoneRecordMoney(minor, id, economy.currencies);
   const incoming = Object.values(economy.incomes).filter((item) => item.status === 'expected');
   return (
     <>
       <section className="ph-card">
         <h4>存款</h4>
-        <strong className="ph-money">{phoneMoney(economy.onlineBalance)}</strong>
-        <small>现金不在手机里显示</small>
+        <PhoneBalances economy={economy} includeCash />
+        {accountBalances(economy).length === 1 && accountBalances(economy)[0].id === 'CNY'
+          && <small>现金可在主角的经济与资产中查看</small>}
       </section>
       <Card title="贷款">
         {Object.values(economy.debts).map((debt) => {
@@ -68,7 +86,7 @@ export function PhoneAssets({
                 </small>
               </span>
               <span className="ph-value" data-due={soon.has(debt.id) || undefined}>
-                {phoneMoney(debt.outstanding)}
+                {show(debt.outstanding,debt.currencyId)}
                 <small>{debt.dueAt ? phoneDate(debt.dueAt) + '到期' : '未约定期限'}</small>
               </span>
             </div>
@@ -89,7 +107,7 @@ export function PhoneAssets({
               {a.mortgageDebtId && economy.debts[a.mortgageDebtId] ? (
                 <button onClick={() => select(a.mortgageDebtId!)}>查看房贷 ›</button>
               ) : (
-                <span className="ph-value">{phoneMoney(a.estimatedValue)}</span>
+                <span className="ph-value">{show(a.estimatedValue,a.currencyId)}</span>
               )}
             </div>
           ))}
@@ -118,7 +136,7 @@ export function PhoneAssets({
                 {a.name}
                 <small>{a.details}</small>
               </span>
-              <span className="ph-value">{phoneMoney(a.estimatedValue)}</span>
+              <span className="ph-value">{show(a.estimatedValue,a.currencyId)}</span>
             </div>
           ))}
       </Card>
@@ -129,7 +147,7 @@ export function PhoneAssets({
               {i.source}
               <small>{i.expectedAt ? '预计 ' + phoneDate(i.expectedAt) : i.scheduleText}</small>
             </span>
-            <span className="ph-value">{phoneMoney(i.amount)}</span>
+            <span className="ph-value">{show(i.amount,i.currencyId)}</span>
           </div>
         ))}
       </Card>

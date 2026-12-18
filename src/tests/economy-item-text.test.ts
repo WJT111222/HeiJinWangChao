@@ -38,27 +38,27 @@ async function execute(body: string) {
 describe('M8-P0C-3C2 资金与物品流转',()=>{
   it('收入到账并创建完整记录',async()=>{
     const r=await execute(set('economy.incomes[pay]',income()));
-    expect(r.after.economy.cash).toBe(11000); expect(r.after.economy.incomes.pay).toEqual({id:'pay',...income()});
+    expect(r.after.economy.balances.CNY.cash).toBe(11000); expect(r.after.economy.incomes.pay).toEqual({currencyId:'CNY',id:'pay',...income()});
   });
   it('收到收入后可以立即消费，不再只检查初始余额',async()=>{
     const r=await execute(set('economy.incomes[pay]',income({amount:10000}))+'\nadd economy.cash = -15000');
-    expect(r.after.economy.cash).toBe(5000);
+    expect(r.after.economy.balances.CNY.cash).toBe(5000);
   });
   it('现金线上双向转账不生成收入',async()=>{
     const r=await execute(push('economy.transfers',{from:'cash',to:'onlineBalance',amount:1000})+'\n'+push('economy.transfers',{from:'onlineBalance',to:'cash',amount:500}));
-    expect(r.after.economy.cash).toBe(9500); expect(r.after.economy.onlineBalance).toBe(20500); expect(r.after.economy.incomes).toEqual({});
+    expect(r.after.economy.balances.CNY.cash).toBe(9500); expect(r.after.economy.balances.CNY.onlineBalance).toBe(20500); expect(r.after.economy.incomes).toEqual({});
   });
   it('借款、部分还款及还清',async()=>{
     const r=await execute(set('economy.debts[loan]',{account:'cash',debt:debt()})+'\n'+push('economy.debts[loan].repayments',{account:'cash',amount:300})+'\n'+push('economy.debts[loan].repayments',{account:'cash',amount:700}));
-    expect(r.after.economy.cash).toBe(10000); expect(r.after.economy.debts.loan).toMatchObject({outstanding:0,status:'repaid',principal:1000});
+    expect(r.after.economy.balances.CNY.cash).toBe(10000); expect(r.after.economy.debts.loan).toMatchObject({outstanding:0,status:'repaid',principal:1000});
   });
   it('获得新物品后可立即增减数量、状态和位置',async()=>{
     const r=await execute(set('items[phone]',item())+'\nadd items[phone].quantity = 2\nadd items[phone].quantity = -1\n'+set('items[phone].conditionText','划痕')+'\n'+set('items[phone].locationId','chongqing'));
-    expect(r.after.items.phone).toMatchObject({quantity:2,conditionText:'划痕',locationId:'chongqing'}); expect(r.after.economy.cash).toBe(10000);
+    expect(r.after.items.phone).toMatchObject({quantity:2,conditionText:'划痕',locationId:'chongqing'}); expect(r.after.economy.balances.CNY.cash).toBe(10000);
   });
   it('购买物品同时扣款与入库',async()=>{
     const r=await execute(set('items[phone].purchase',{account:'cash',price:3000,item:item()}));
-    expect(r.after.economy.cash).toBe(7000); expect(r.after.items.phone.ownerRef).toEqual(hero);
+    expect(r.after.economy.balances.CNY.cash).toBe(7000); expect(r.after.items.phone.ownerRef).toEqual(hero);
   });
   it('多人物品转移和遗失保留真实状态',async()=>{
     const r=await execute(set('items[old_phone].transfer',{from:hero,to:person()})+'\n'+set('items[old_phone].transfer',{from:person(),to:person('b')})+'\n'+set('items[old_phone].loss',{expectedOwner:person('b'),locationId:'chongqing',conditionText:'遗落'}));
@@ -70,16 +70,16 @@ describe('M8-P0C-3C2 资金与物品流转',()=>{
   });
   it('车辆购买同时扣款和登记资产，可设为当前载具',async()=>{
     const r=await execute(set('economy.vehicles[car].purchase',{account:'onlineBalance',price:2000,vehicle:vehicle()})+'\n'+set('protagonist.currentWear',{currentVehicleAssetId:'car',accessoryItemIds:[]}));
-    expect(r.after.economy.onlineBalance).toBe(18000); expect(r.after.economy.vehicles.car.ownerRef).toEqual(hero); expect(r.after.items.car).toBeUndefined();
+    expect(r.after.economy.balances.CNY.onlineBalance).toBe(18000); expect(r.after.economy.vehicles.car.ownerRef).toEqual(hero); expect(r.after.items.car).toBeUndefined();
   });
   it('全款购房同时扣款和登记房产，不进重要物品表',async()=>{
     const r=await execute(set('economy.properties[villa].purchase',{account:'onlineBalance',price:15000,property:property()}));
-    expect(r.after.economy.onlineBalance).toBe(5000); expect(r.after.economy.properties.villa).toEqual({id:'villa',...property()}); expect(r.after.items.villa).toBeUndefined();
+    expect(r.after.economy.balances.CNY.onlineBalance).toBe(5000); expect(r.after.economy.properties.villa).toEqual({currencyId:'CNY',id:'villa',...property()}); expect(r.after.items.villa).toBeUndefined();
   });
   it('按揭购房：房贷先到账再按总价付款，房产与房贷互相关联',async()=>{
     const r=await execute(set('economy.debts[mortgage]',{account:'onlineBalance',debt:debt({creditor:'银行',principal:100000,outstanding:100000,repaymentTerms:'按月还款',collateralAssetIds:['villa'],source:'购房按揭'})})
       +'\n'+set('economy.properties[villa].purchase',{account:'onlineBalance',price:110000,property:property({mortgageDebtId:'mortgage',ownershipText:'主角名下，抵押给银行'})}));
-    expect(r.after.economy.onlineBalance).toBe(10000);
+    expect(r.after.economy.balances.CNY.onlineBalance).toBe(10000);
     expect(r.after.economy.properties.villa.mortgageDebtId).toBe('mortgage'); expect(r.after.economy.debts.mortgage.collateralAssetIds).toEqual(['villa']);
   });
   it('房贷漏写抵押物时，程序把新登记的房产补进该房贷，不拒绝购房',async()=>{
@@ -89,13 +89,13 @@ describe('M8-P0C-3C2 资金与物品流转',()=>{
   });
   it('购入其他资产同时扣款和登记',async()=>{
     const r=await execute(set('economy.otherAssets[shares].purchase',{account:'cash',price:5000,asset:other()}));
-    expect(r.after.economy.cash).toBe(5000); expect(r.after.economy.otherAssets.shares).toEqual({id:'shares',...other()});
+    expect(r.after.economy.balances.CNY.cash).toBe(5000); expect(r.after.economy.otherAssets.shares).toEqual({currencyId:'CNY',id:'shares',...other()});
   });
   it('继承、受赠的资产直接登记，不改余额；kind 可由路径补齐',async()=>{
     const noKind=(asset:Record<string,unknown>)=>Object.fromEntries(Object.entries(asset).filter(([key])=>key!=='kind'));
     const house=noKind(property({source:'继承'})),car=noKind(vehicle({source:'受赠'}));
     const r=await execute(set('economy.properties[old_house]',house)+'\n'+set('economy.vehicles[gift_car]',car)+'\n'+set('economy.otherAssets[stamps]',other({source:'祖传'})));
-    expect(r.after.economy.cash).toBe(10000); expect(r.after.economy.onlineBalance).toBe(20000);
+    expect(r.after.economy.balances.CNY.cash).toBe(10000); expect(r.after.economy.balances.CNY.onlineBalance).toBe(20000);
     expect(r.after.economy.properties.old_house).toMatchObject({id:'old_house',kind:'property',source:'继承'});
     expect(r.after.economy.vehicles.gift_car).toMatchObject({id:'gift_car',kind:'vehicle'}); expect(r.after.economy.otherAssets.stamps.kind).toBe('other');
   });
@@ -117,7 +117,7 @@ const chain = [
 describe('连续交易、顺序和精确重放',()=>{
   it('报酬→购买→赠送→借还款→消费依次执行',async()=>{
     const r=await execute(chain);
-    expect(r.after.economy.cash).toBe(8000); expect(r.after.items.phone.ownerRef).toEqual(hero);
+    expect(r.after.economy.balances.CNY.cash).toBe(8000); expect(r.after.items.phone.ownerRef).toEqual(hero);
     expect(r.after.items.old_phone.ownerRef).toEqual(person('b')); expect(r.after.economy.debts.loan.outstanding).toBe(2000);
     expect(r.after.revision).toBe(1); expect(r.plan.commands.map(c=>c.type)).toEqual(['ReceiveIncome','PurchaseItem','TransferItem','Borrow','RepayDebt','SpendFunds']);
     expect(r.plan.commands.map(c=>c.commandId)).toEqual([1,2,3,4,5,6].map(i=>`text-v1:s1:c${i}`));
@@ -141,17 +141,17 @@ describe('连续交易、顺序和精确重放',()=>{
   });
   it('借款可供同批后续消费；收入与转账后余额真实可用',async()=>{
     const r=await execute(set('economy.debts[loan]',{account:'cash',debt:debt({principal:20000,outstanding:20000})})+'\nadd economy.cash = -25000');
-    expect(r.after.economy.cash).toBe(5000); expect(r.after.economy.debts.loan.outstanding).toBe(20000);
+    expect(r.after.economy.balances.CNY.cash).toBe(5000); expect(r.after.economy.debts.loan.outstanding).toBe(20000);
     const t=await execute(set('economy.incomes[pay]',income({account:'onlineBalance',amount:10000}))+'\n'+push('economy.transfers',{from:'onlineBalance',to:'cash',amount:25000})+'\nadd economy.cash = -30000');
-    expect(t.after.economy.cash).toBe(5000); expect(t.after.economy.onlineBalance).toBe(5000);
+    expect(t.after.economy.balances.CNY.cash).toBe(5000); expect(t.after.economy.balances.CNY.onlineBalance).toBe(5000);
   });
   it('同金额不同稳定收入ID可分别入账',async()=>{
     const r=await execute(set('economy.incomes[one]',income())+'\n'+set('economy.incomes[two]',income()));
-    expect(r.after.economy.cash).toBe(12000); expect(Object.keys(r.after.economy.incomes)).toEqual(['one','two']);
+    expect(r.after.economy.balances.CNY.cash).toBe(12000); expect(Object.keys(r.after.economy.incomes)).toEqual(['one','two']);
   });
   it('时间仍按原规则前置，收入必须在实际本轮时钟范围内',async()=>{
     const r=await execute(set('economy.incomes[pay]',income({receivedAt:'2026-10-18T08:05:00+08:00'}))+'\nset worldClock = "2026-10-18T08:05:00+08:00"');
-    expect(r.after.economy.cash).toBe(11000); expect(r.after.worldClock).toBe('2026-10-18T08:05:00+08:00');
+    expect(r.after.economy.balances.CNY.cash).toBe(11000); expect(r.after.worldClock).toBe('2026-10-18T08:05:00+08:00');
     expect(r.plan.origins.map(o=>o?.commandIndex)).toEqual([2,1]);
   });
 });
@@ -180,8 +180,8 @@ describe('物品归属、数量与装备',()=>{
   });
   it('已有债务可以部分偿还而不改变本金',async()=>{
     const d=setup(push('economy.debts[old].repayments',{account:'onlineBalance',amount:200}));
-    d.state.economy.debts.old={...debt(),id:'old',status:'active'};
-    const r=unwrap(await run(d)); expect(r.economy.debts.old).toMatchObject({principal:1000,outstanding:800,status:'active'}); expect(r.economy.onlineBalance).toBe(19800);
+    d.state.economy.debts.old={ currencyId: 'CNY',...debt(),id:'old',status:'active'};
+    const r=unwrap(await run(d)); expect(r.economy.debts.old).toMatchObject({principal:1000,outstanding:800,status:'active'}); expect(r.economy.balances.CNY.onlineBalance).toBe(19800);
   });
 });
 
@@ -223,7 +223,7 @@ describe('原数据规则的整批拒绝',()=>{
     const r=await run(d); expect(r.ok).toBe(false); expect(r).not.toHaveProperty('value'); expect(d).toEqual(before);
   });
   it.each(['cash','onlineBalance'] as const)('未知%s余额不是0，也不能入账推算余额',async(account)=>{
-    const d=setup(set('economy.incomes[pay]',income({account})));d.state.economy[account]=null;
+    const d=setup(set('economy.incomes[pay]',income({account})));d.state.economy.balances.CNY[account]=null;
     const before=structuredClone(d);expect((await run(d)).ok).toBe(false);expect(d).toEqual(before);
   });
   it('不能把未来收入挪到前面来完成购买',async()=>{
@@ -239,7 +239,7 @@ describe('原数据规则的整批拒绝',()=>{
   });
   it('两笔已到账收入ID重复或跨记录类型ID重复不会重复入账',async()=>{
     for (const body of [set('economy.incomes[pay]',income())+'\n'+set('economy.incomes[pay]',income()),set('items[same]',item())+'\n'+set('economy.debts[same]',{account:'cash',debt:debt()})]) {
-      const d=setup(body);expect((await run(d)).ok).toBe(false);expect(d.state.economy.cash).toBe(10000);
+      const d=setup(body);expect((await run(d)).ok).toBe(false);expect(d.state.economy.balances.CNY.cash).toBe(10000);
     }
   });
   it('创建→耗尽→同ID再创建不产生两个实体身份',async()=>{
@@ -278,11 +278,11 @@ describe('输入结构与既有版本机制',()=>{
   it('编译计划不允许篡改交易金额',async()=>{
     const d=setup(push('economy.transfers',{from:'cash',to:'onlineBalance',amount:1000})),plan=unwrap(await compileVariableCommands(d.ast,d.state,d.context));
     const changed={...plan,commands:plan.commands.map(c=>c.type==='TransferFunds'?{...c,amount:1}:c)};
-    expect((await simulateVariablePlan(changed,d.state,d.context)).ok).toBe(false);expect(d.state.economy.cash).toBe(10000);
+    expect((await simulateVariablePlan(changed,d.state,d.context)).ok).toBe(false);expect(d.state.economy.balances.CNY.cash).toBe(10000);
   });
   it('没有网络、AI和数据库调用',async()=>{
     const {vi}=await import('vitest'),fetch=vi.fn(),indexedDB={open:vi.fn()};vi.stubGlobal('fetch',fetch);vi.stubGlobal('indexedDB',indexedDB);
-    try{expect((await execute(chain)).after.economy.cash).toBe(8000);expect(fetch).not.toHaveBeenCalled();expect(indexedDB.open).not.toHaveBeenCalled();}finally{vi.unstubAllGlobals();}
+    try{expect((await execute(chain)).after.economy.balances.CNY.cash).toBe(8000);expect(fetch).not.toHaveBeenCalled();expect(indexedDB.open).not.toHaveBeenCalled();}finally{vi.unstubAllGlobals();}
   });
   it('旧JSON变量入口和领域模拟使用同样的交易语义',async()=>{
     const {parseVariables}=await import('../services/validation/aiOutputs'),r=await execute(chain);

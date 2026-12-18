@@ -60,5 +60,5 @@ export function createSystemConfig(id: SystemTemplateId): SystemConfig {
 }
 
 export function initializeSystem(config: SystemConfig): SystemState {
-  return SystemStateSchema.parse({ ...SystemConfigSchema.parse(config), tasks: [], shop: { products: [] }, records: [], conversionRemainders: {} });
+  return SystemStateSchema.parse({ ...SystemConfigSchema.parse(config), currencyId: 'CNY', tasks: [], shop: { products: [] }, records: [], conversionRemainders: {} });
 }

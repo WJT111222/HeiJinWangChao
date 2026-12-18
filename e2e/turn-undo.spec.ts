@@ -67,7 +67,7 @@ async function mock(page: Page) {
     const clock = stage === 'variables' ? new Date(Date.parse((await read(page)).state.worldClock) + 60000).toISOString() : '';
     const text = stage === 'story'
       ? '<thinking>继续当前行动。</thinking><正文>【旁白】主角来到公园，沿着小路慢慢散步。</正文><短期记忆>在公园散步。</短期记忆><变量规划>[]</变量规划>'
-      : stage === 'entities' ? '<接触者>[]</接触者><thinking>没有人物变更。</thinking><说明></说明><命令></命令>' : stage === 'variables' ? `<thinking>记录时间与支出。</thinking><说明>更新现场。</说明><命令>\nset worldClock = "${clock}"\nadd economy.cash = -100\n</命令>`
+      : stage === 'entities' ? '<接触者>[]</接触者><thinking>没有人物变更。</thinking><说明></说明><命令></命令>' : stage === 'variables' ? `<thinking>记录时间与支出。</thinking><说明>更新现场。</说明><命令>\nset worldClock = "${clock}"\nadd economy.balances[CNY].cash = -100\n</命令>`
         : control.failWorld ? '{broken' : JSON.stringify({ worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [] });
     if (control.hold) await control.hold;
     await route.fulfill({ contentType: stage === 'story' ? 'text/event-stream' : 'application/json', body: stage === 'story'
@@ -139,7 +139,7 @@ test('撤回后编辑发送才开始三阶段，失败可恢复且只保存新�
   server.control.failWorld = false; await openWorkflow(page);
   await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click();
   await expect.poll(async () => (await read(page)).state.turnNumber).toBe(3);
-  const fresh = await read(page); expect(fresh.state.economy.cash).toBe(original.state.economy.cash - 100);
+  const fresh = await read(page); expect(fresh.state.economy.balances.CNY.cash).toBe(original.state.economy.balances.CNY.cash! - 100);
   expect(fresh.state.journal.at(-1).turnId).not.toBe(original.state.journal.at(-1).turnId);
   expect(fresh.state.journal.at(-1).playerAction).toBe(action);
   await expect(shownAction.locator('xpath=preceding-sibling::*[1]')).toHaveClass(/\bstory-entry\b/);
@@ -190,7 +190,7 @@ test('@core 未完成回合可舍弃，保留正式剧情和待结算手机操�
   const before = await read(page);
   expect(before.draft.story?.narrative).toContain('主角来到公园');
   expect(before.draft.entities).toBeDefined();
-  expect(before.draft.variables.result.commands).toContainEqual(expect.objectContaining({ type: 'SpendFunds', account: 'cash', amount: 100 }));
+  expect(before.draft.variables.result.commands).toContainEqual(expect.objectContaining({ type: 'SpendFunds', account: { currencyId:'CNY', kind:'cash' }, amount: 100 }));
   expect(before.state).toEqual(initial.state);
   const dialog = await discardDialog(page);
   await expect(dialog).toContainText('已结算的剧情和状态保持不变');
@@ -219,7 +219,7 @@ test('@core 未完成回合可舍弃，保留正式剧情和待结算手机操�
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect.poll(async () => (await read(page)).state.turnNumber).toBe(3);
   const committed = await read(page);
-  expect(committed.state.economy.cash).toBe(before.state.economy.cash - 100);
+  expect(committed.state.economy.balances.CNY.cash).toBe(before.state.economy.balances.CNY.cash! - 100);
   expect(committed.state.journal.slice(0, -1)).toEqual(before.state.journal);
   await undo(page, 2);
   await expect(input).toHaveValue('修改行动后重新发送');

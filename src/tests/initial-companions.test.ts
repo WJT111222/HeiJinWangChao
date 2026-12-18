@@ -122,7 +122,7 @@ it.each(['旧单人草稿', '旧单人开局包', '新版多同伴开局包'])('
   const fresh = await SaveRepository.open('legacy-companion-import', new IDBFactory());
   try {
     const state = await createProfileSave(repository, form, settings);
-    expect(state.schemaVersion).toBe(16);
+    expect(state.schemaVersion).toBe(17);
     const [entry] = (await parseBackup(await serializeBackup(await repository.exportBackup([state.saveId]), 'test'))).entries;
     if (!entry.ok) throw new Error(entry.code);
     await fresh.importBackup(entry, (await fresh.compareBackup(entry)).confirmation);

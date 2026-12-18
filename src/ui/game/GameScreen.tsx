@@ -1427,7 +1427,7 @@ export function GameScreen({
           : desktopArchive === '后宫' ? <HaremPanel view={view} management={npcManagement}/>
           : desktopArchive === 'NPC' ? <NpcPanel view={view} management={npcManagement} removal={listRemoval.controls} initialId={archiveTarget?.panel === 'NPC' ? archiveTarget.id : archiveSelection.current.NPC} onOpenOrganization={id => openArchive('势力组织', id)} onSelect={id => { archiveSelection.current.NPC = id; }} desktop />
           : desktopArchive === '物品栏' ? <InventoryPanel view={view} removal={listRemoval.controls} desktop initialId={archiveSelection.current['物品栏']} onSelect={id=>{archiveSelection.current['物品栏']=id;}} onOpenProfile={id=>{if(id===hero.id){setArchiveTarget(undefined);setPanel('人物档案');}}} />
-          : desktopArchive === '经济与资产' ? <EconomyPanel view={view} />
+          : desktopArchive === '经济与资产' ? <EconomyPanel state={state} view={view} />
           : desktopArchive === '世界事件' ? <WorldEventsPanel view={view} desktop initialId={archiveTarget?.panel === '世界事件' ? archiveTarget.id : undefined} uiState={archiveReading.current.events} onUiStateChange={value=>{archiveReading.current.events=value;}} onOpenHistory={()=>{archiveReading.current.history=undefined;setArchiveTarget(undefined);setPanel('历史时间轴');}} />
           : desktopArchive === '历史时间轴' ? <HistoryPanel view={view} desktop uiState={archiveReading.current.history} onUiStateChange={value=>{archiveReading.current.history=value;}} />
           : desktopArchive === '地图' ? <MapPanel view={view} initialId={archiveTarget?.panel==='地图'?archiveTarget.id:undefined} uiState={archiveReading.current.map} onUiStateChange={value=>{archiveReading.current.map=value;}} removal={listRemoval.controls} onNpc={id=>openArchive('NPC',id)} onEvent={id=>openArchive('世界事件',id)}/>
@@ -1492,7 +1492,7 @@ export function GameScreen({
             </div>
             </>
           ) : panel === '经济与资产' ? (
-            <EconomyPanel view={view} mobile />
+            <EconomyPanel state={state} view={view} mobile />
           ) : panel === '历史时间轴' ? (
             <HistoryPanel view={view} uiState={archiveReading.current.history} onUiStateChange={value=>{archiveReading.current.history=value;}} />
           ) : panel === '记忆' ? (

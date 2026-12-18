@@ -34,7 +34,7 @@ import { companionProfiles } from '../services/local/companionProfile';
 import type { CompanionProfile } from '../services/local/companionProfile';
 import { commandCatalog } from '../services/validation/commandCatalog';
 import { variableFailure } from '../services/validation/variableDiagnostics';
-import { textVariableCatalog } from '../executors/variableText/catalog';
+import { sceneTextCatalog, textVariableCatalog } from '../executors/variableText/catalog';
 import { AiError } from '../services/ai/errors';
 import type { AiStage } from '../services/ai/configuration';
 import { planNpcSummary, npcSummaryInput } from '../domain/memories/npcMemory';
@@ -263,7 +263,8 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
         ...(variableGuideRawTruncated ? { VARIABLE_GUIDE_NOTES_TRUNCATED: true } : {}) } : {}),
       VARIABLE_GUIDE: draft!.story!.variableGuide,
       ...(variableGuideReferences ? { VARIABLE_GUIDE_REFERENCES: variableGuideReferences } : {}),
-      TEXT_COMMAND_CATALOG: textVariableCatalog(input.mode, stage === 'entities' ? 'entities' : 'scene', original.relationshipMode),
+      TEXT_COMMAND_CATALOG: stage === 'entities' ? textVariableCatalog(input.mode, 'entities', original.relationshipMode)
+        : sceneTextCatalog(input.mode, original.relationshipMode),
       ...(stage === 'variables' && draft!.entities ? { ENTITY_CANDIDATE: visibleEntities(draft!.entities.result.commands) } : {}),
       NPC_IMPORTANCE: Object.values(state.npc).map(npc=>({npcId:npc.id,identityKey:npc.identityKey,kind:npc.kind,playerPreference:npc.importancePreference??'automatic',profilePending:npc.kind==='special'&&Boolean(npc.profilePending),canRestoreProfile:Boolean(state.dormantNpcProfiles?.[npc.id])})),
     };

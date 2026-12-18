@@ -24,7 +24,8 @@ const allowedPaths = new Set([
   'protagonist', 'worldClock', 'protagonist.healthText', 'protagonist.emotionText',
   'protagonist.locationId', 'protagonist.profession', 'protagonist.professionDescription', 'protagonist.professionLongTermImpact', 'protagonist.publicStatus',
   'protagonist.legalStatus', 'protagonist.skills', 'protagonist.currentWear',
-  'economy.cash', 'economy.onlineBalance', 'economy.transfers',
+  'economy.cash', 'economy.onlineBalance', 'economy.transfers', 'economy.exchanges', 'economy.currencies[id]',
+  'economy.balances[id].cash', 'economy.balances[id].onlineBalance',
 ]);
 const allowedPatterns = [
   /^protagonist\.skills\[index\]$/,

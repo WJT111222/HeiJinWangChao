@@ -30,7 +30,7 @@ afterEach(() => repo.close());
 
 it('Variables 文本命令可从剧情更新未逐字出现的称呼，保留另一方向及其他 NPC 的设置', async () => {
   const snap = await repo.loadVariableSnapshot(id);
-  expect(snap.state.schemaVersion).toBe(16);
+  expect(snap.state.schemaVersion).toBe(17);
   expect(snap.state.npc.scene).not.toHaveProperty('addressing');
   const documents = new Map<string,string>();
   const storage = {getItem:(key:string)=>documents.get(key) ?? null, setItem:(key:string,data:string)=>{documents.set(key,data);}};
@@ -177,7 +177,7 @@ it.each([
   ['/protagonist/age', '二十'],
   ['/protagonist/locationId', 'missing'],
   ['/npc/scene/id', 'new-id'],
-  ['/economy/cash', '错误金额'],
+  ['/economy/balances/CNY/cash', '错误金额'],
   ['/journal', [{}]],
   ['/npc', []],
   ['/protagonist/newField', true],
@@ -261,7 +261,7 @@ it('跨分区编辑天赋、好感、余额、装备、世界时钟和身份，�
   const base = await repo.loadVariableSnapshot(id);
   let working = editAtPath(base.state, '/protagonist/birthDate', { year: 1996, month: 10, day: 18 });
   working = editAtPath(working, '/protagonist/talentId', 'golden_edict');
-  working = editAtPath(working, '/economy/cash', 999999999);
+  working = editAtPath(working, '/economy/balances/CNY/cash', 999999999);
   working = editAtPath(working, '/worldClock', '2028-10-18T08:00:00+08:00');
   working = editAtPath(working, '/npc/scene/affinity', 98);
   working = editAtPath(working, '/npc/scene/kind', 'special');
@@ -356,7 +356,7 @@ it('事件、任务、手机、记忆、后宫和资产可在一批修订并正�
     actorRef: { kind: 'npc', id: 'scene' }, goal: '布置市集', startAt: now,
     linkedEventId: 'market', status: 'active', prerequisites: [], blockers: [],
   });
-  next = editAtPath(next, '/economy/otherAssets/plot', {
+  next = editAtPath(next, '/economy/otherAssets/plot', { currencyId: 'CNY',
     kind: 'other', name: '摊位', ownerRef: { kind: 'npc', id: 'scene' },
     estimatedValue: 3000, source: '玩家设定', statusText: '使用中', category: '经营', details: '',
   });
@@ -434,7 +434,7 @@ it('同时删除相互引用的人物，清理正式和归档引用，结果不�
   }]));
   state.phone.moments = [{ id: 'post', author: actor(first.id), at: state.worldClock, text: '今日值班',
     npcLikes: [second.id], npcComments: [{ npcId: second.id, at: state.worldClock, text: '我也在。' }] }];
-  state.economy.otherAssets.desk = { id: 'desk', name: '诊室办公桌', ownerRef: actor(second.id),
+  state.economy.otherAssets.desk = { currencyId: 'CNY', id: 'desk', name: '诊室办公桌', ownerRef: actor(second.id),
     kind: 'other', source: '诊室资产', estimatedValue: 500, statusText: '', category: '办公', details: '' };
   const history = historyState(1);
   state.revision = history.revision;
@@ -484,9 +484,9 @@ it('同批删除地点层级、组织、事件、任务和债务时，保留其�
   base.tasks.removed = { ...task('removed'), linkedEventId: 'kept-event' };
   base.events['old-event'] = { ...event('old-event'), linkedTaskIds: ['assigned'] };
   base.events['kept-event'] = { ...event('kept-event'), linkedTaskIds: ['removed'], locationId: 'building' };
-  base.economy.debts.loan = { id: 'loan', creditor: '银行', principal: 100, outstanding: 100, status: 'active',
+  base.economy.debts.loan = { currencyId: 'CNY', id: 'loan', creditor: '银行', principal: 100, outstanding: 100, status: 'active',
     repaymentTerms: '', collateralAssetIds: ['property'], autoPaymentAuthorized: false, source: '契约' };
-  base.economy.properties.property = { id: 'property', kind: 'property', name: '旧铺子',
+  base.economy.properties.property = { currencyId: 'CNY', id: 'property', kind: 'property', name: '旧铺子',
     ownerRef: { kind: 'organization', id: 'org-a' }, source: '买卖', estimatedValue: 200,
     statusText: '', ownershipText: '', locationId: 'building', mortgageDebtId: 'loan' };
   const edit = structuredClone(base);

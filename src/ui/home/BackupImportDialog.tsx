@@ -6,6 +6,7 @@ import type { ParsedBackup, ParsedBackupEntry } from '../../services/storage/bac
 import type { BackupComparison, SaveRepository } from '../../services/storage/saveRepository';
 import { Dialog } from '../Dialog';
 import { Feedback, useDesktopFeedback } from '../Feedback';
+import { balanceFields } from '../panels/economyView';
 import { dateTime } from '../panels/playerView';
 import { CITY_TICKET_META, saveCity } from './skyline';
 import './backup.css';
@@ -229,6 +230,14 @@ function SingleView({ row, exportedAt, app }: { row: Row; exportedAt: string; ap
       <div><b>{entry.state.title}</b><small>第 {entry.state.turnNumber} 回合 · 保存于 {dateTime(entry.state.updatedAt)}</small><small>备份于 {day(exportedAt)} · 来自 {app}</small></div>
       <span className={`bk-tag ${status.tone}`}>{status.tag}</span>
     </div>}
+    <details className="backup-balances">
+      <summary>备份资金预览</summary>
+      <ul aria-label="备份资金账户">
+        {balanceFields(entry.state.economy).map(account =>
+          <li key={account.id + account.kind}><b>{account.label}</b> {account.text}</li>)}
+        {!balanceFields(entry.state.economy).length && <li>尚未建立资金账户</li>}
+      </ul>
+    </details>
     {row.problem && <Feedback role="alert" level="err" mobileAs="p">{row.problem}</Feedback>}
     {row.done && <Feedback role="status" level="ok" mobileAs="p">已导入「{entry.state.title}」，它已出现在存档馆里。</Feedback>}
     {!row.done && c?.kind === 'same' && <Feedback role="note" level="ok" mobileAs="p">这份备份和本机完全相同，不需要导入。</Feedback>}

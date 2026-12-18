@@ -2,13 +2,13 @@ import { z } from 'zod';
 import { DomainCommandSchema } from '../../domain/commands';
 import type { DomainCommand } from '../../domain/commands';
 import { IdSchema } from '../../domain/common';
-import { AccountSchema } from '../../domain/economy/schema';
+import { AccountSchema, CurrencyIdSchema, type AccountRef } from '../../domain/economy/money';
 import type { ParsedVariableCommand } from '../../parsers/variableText';
 import { failed } from './model';
 import { diagnosticForObject, diagnosticForRule, safeVariablePath } from './diagnostics';
 import type { ExecutionResult } from './model';
 
-type TransactionType = 'ReceiveIncome' | 'Borrow' | 'TransferFunds' | 'RepayDebt'
+type TransactionType = 'RegisterCurrency' | 'ExchangeFunds' | 'SpendFunds' | 'ReceiveIncome' | 'Borrow' | 'TransferFunds' | 'RepayDebt'
   | 'AcquireItem' | 'PurchaseItem' | 'TransferItem' | 'LoseItem' | 'PurchaseVehicle' | 'SetEquipment'
   | 'PurchaseProperty' | 'PurchaseOtherAsset' | 'AcquireAsset' | 'UpdateAssetValuation'
   | 'UpdateAssetDetails' | 'DisposeAsset' | 'ReacquireAsset' | 'SetExpectedIncome' | 'UpdateDebtTerms' | 'IncreaseDebt' | 'EstablishBalance';
@@ -16,7 +16,7 @@ type TransactionType = 'ReceiveIncome' | 'Borrow' | 'TransferFunds' | 'RepayDebt
 const assetTables = { properties: 'property', vehicles: 'vehicle', otherAssets: 'other' } as const;
 type AssetTable = keyof typeof assetTables;
 const isAssetTable = (name: string): name is AssetTable => Object.hasOwn(assetTables, name);
-interface Target { type: TransactionType; operation: 'set' | 'push'; id?: string; table?: AssetTable; account?: z.infer<typeof AccountSchema> }
+interface Target { type: TransactionType; operation: 'set' | 'push' | 'add'; id?: string; table?: AssetTable; account?: AccountRef | z.infer<typeof AccountSchema> }
 const object = z.record(z.string(), z.unknown());
 function target(command: ParsedVariableCommand): Target | undefined {
   const [root, second, third, fourth] = command.path.nodes, length = command.path.nodes.length;
@@ -33,6 +33,18 @@ function target(command: ParsedVariableCommand): Target | undefined {
   if (root.name !== 'economy' || second?.kind !== 'field') return;
   if (length === 2 && command.operation === 'set' && (second.name === 'cash' || second.name === 'onlineBalance'))
     return {type:'EstablishBalance',operation:'set',account:second.name};
+  if (length === 2 && second.name === 'exchanges') return {type:'ExchangeFunds',operation:'push'};
+  if (third?.kind === 'id' && CurrencyIdSchema.safeParse(third.id).success) {
+    if (length === 3 && second.name === 'currencies') return {type:'RegisterCurrency',operation:'set',id:third.id};
+    if (length === 4 && second.name === 'balances' && fourth?.kind === 'field') {
+      const kind = AccountSchema.safeParse(fourth.name);
+      if (kind.success) {
+        const spending = command.operation === 'add';
+        return {type:spending?'SpendFunds':'EstablishBalance',operation:spending?'add':'set',
+          account:{currencyId:third.id,kind:kind.data}};
+      }
+    }
+  }
   if (length === 2 && second.name === 'transfers') return {type:'TransferFunds',operation:'push'};
   if (third?.kind !== 'id' || !IdSchema.safeParse(third.id).success) return;
   if (length === 3 && second.name === 'incomes') return {type:'ReceiveIncome',operation:'set',id:third.id};
@@ -62,8 +74,11 @@ export function compileTransaction(command: ParsedVariableCommand, common: {comm
   const path = target(command);
   if (!path) return;
   if (command.operation !== path.operation) return failed('unsupported_operation');
-  if (path.type === 'EstablishBalance') {
-    const parsed = DomainCommandSchema.safeParse({...common,type:path.type,account:path.account,amount:command.value});
+  if (path.type === 'EstablishBalance' || path.type === 'SpendFunds') {
+    const spend = path.type === 'SpendFunds';
+    const amount = spend && typeof command.value === 'number' ? -command.value : command.value;
+    const parsed = DomainCommandSchema.safeParse({...common,type:path.type,account:path.account,amount,
+      ...(spend ? {purpose:'剧情消费'} : {})});
     return parsed.success ? {ok:true,value:parsed.data} : failed('invalid_amount');
   }
   const cancellingIncome = path.type === 'SetExpectedIncome' && command.value === null;
@@ -74,6 +89,10 @@ export function compileTransaction(command: ParsedVariableCommand, common: {comm
   if (['commandId','type','evidence','expectedRevision'].some((key) => Object.hasOwn(data,key))) return failed('type_mismatch', null, [], diagnosticForRule(command, 'reserved_field'));
   let raw: unknown;
   switch (path.type) {
+    case 'RegisterCurrency':
+      if (Object.hasOwn(data, 'id')) return failed('type_mismatch', null, [], diagnosticForRule(command, 'path_identity'));
+      raw = {...common,type:path.type,currency:{...data,id:path.id}}; break;
+    case 'ExchangeFunds': raw = {...data,...common,type:path.type}; break;
     case 'ReceiveIncome': {
       const income = identified(data,path.id); if (!income) return failed('type_mismatch', null, [], diagnosticForRule(command, 'path_identity'));
       raw = {...common,type:path.type,income}; break;

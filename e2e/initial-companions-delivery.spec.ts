@@ -70,7 +70,7 @@ for (const { preset, count } of cases) {
       const records = reference ? JSON.parse(reference.slice(reference.lastIndexOf('\n') + 1)) as typeof messages : [];
       const wire = [...messages, ...records].map(message => message.content).join('\n');
       const encoding = (json: string) => preset === 'meowssiah-219' ? JSON.stringify(json).slice(1, -1) : json;
-      expect(wire).toContain(encoding('"schemaVersion":15'));
+      expect(wire).toContain(encoding('"schemaVersion":16'));
       if (count > 1) {
         expect(wire).toContain(encoding('"companions":' + JSON.stringify(expected)));
         expect(wire).toContain('根据玩家设定与剧情安排各自是否在本幕出场');

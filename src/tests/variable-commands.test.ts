@@ -72,13 +72,13 @@ function withItem() {
 
 describe('M4-P2 八类严格领域命令', () => {
   it('真实目录包含旧十四类和八类新命令，所有类型均可导出严格 JSON Schema', () => {
-    expect(DomainCommandSchema.options.filter(option => !['ApplyPureLoveChanges','ApplyPureLoveBackground'].includes(option.shape.type.value))).toHaveLength(56);
-    expect(DomainCommandSchema.options).toHaveLength(58);
+    expect(DomainCommandSchema.options.filter(option => !['ApplyPureLoveChanges','ApplyPureLoveBackground'].includes(option.shape.type.value))).toHaveLength(58);
+    expect(DomainCommandSchema.options).toHaveLength(60);
     for (const stage of ['variables', 'world'] as const)
       expect(commandCatalog(stage).commandTypes).not.toContain('ApplyPureLoveChanges');
     expect(commandCatalog('world').commandTypes).toEqual(expect.arrayContaining(['PublishMoment', 'LikeMoment', 'CommentMoment']));
     expect(commandCatalog('variables').commandTypes).toContain('UpdateOrganization');
-    expect(commandCatalog('variables').schema.oneOf).toHaveLength(41);
+    expect(commandCatalog('variables').schema.oneOf).toHaveLength(43);
     for (const type of [
       'SetSceneDescription',
       'UpdateProtagonist',
@@ -112,15 +112,17 @@ describe('M4-P2 八类严格领域命令', () => {
       before = structuredClone(state);
     expect(parsed([spend], paid, state).commands).toHaveLength(1);
     const after = apply([spend], state);
-    expect(after.economy.cash).toBe(7000);
+    expect(after.economy.balances.CNY.cash).toBe(7000);
     expect(after.economy.incomes).toEqual({});
     expect(after.items).toEqual({});
     expect(state).toEqual(before);
   });
   it.each([null, 2000])('余额 %s 时不允许猜零或透支，整批回滚', (cash) => {
-    const state = GameStateSchema.parse({ ...game(), economy: { ...game().economy, cash } });
+    const input = game();
+    input.economy.balances.CNY.cash = cash;
+    const state = GameStateSchema.parse(input);
     expect(() => apply([spend], state)).toThrow();
-    expect(state.economy.cash).toBe(cash);
+    expect(state.economy.balances.CNY.cash).toBe(cash);
   });
   it('命令重放幂等，复用 ID 却改内容拒绝冲突', () => {
     const once = apply([spend]);

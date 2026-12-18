@@ -68,7 +68,7 @@
 | RecordOrgKnowledge | organizationId、entry（主角已知的据点或内情；id 与 learnedAt 由程序填写，仅 Variables 逐条追加） |
 
 - [ ] 禁止把提示词旧名称当作已支持：NpcCreated/NpcPatched/NpcMemoryAppended、WorldClockSet、EquipmentSet、BalanceChanged、OrgCreated/OrgPatched、EventPatched/TaskPatched 等均不能直接通过当前 Schema。CreateNpc 不是 NPC 更新；CreateOrganization 不是组织补丁，不能盲目改名来模拟更新。当前没有通用主角补丁、位置/天气更新、NPC 关系/记忆更新、物品数量/状态补丁或房产/其他资产 upsert 命令；需先明确不支持时的 unresolved/拒绝路径，未来扩充命令须单独实现和验证。
-- [ ] 以 PurchaseItem/PurchaseVehicle 等领域操作表达交易，不把旧 BalanceChanged 与 ItemCreated 任意拼成等价购买。金额使用**整数人民币分**；price/amount 等要求正值，账户只允许 cash/onlineBalance。提示词当前的 account/oldValue/newValue/reason 通用余额提案不是实际可执行命令。未知余额仍为 null，不猜零；借贷、还款、收入与内部转账须保留各自业务语义。
+- [ ] 以 PurchaseItem/PurchaseVehicle 等领域操作表达交易，不把旧 BalanceChanged 与 ItemCreated 任意拼成等价购买。金额使用**原币整数最小单位**；price/amount等要求正值，付款账户为{currencyId,kind}。提示词当前的 account/oldValue/newValue/reason 通用余额提案不是实际可执行命令。未知余额仍为 null，不猜零；借贷、还款、收入与内部转账须保留各自业务语义。
 
 ### 2. 结果、事件、任务与阶段权限
 
@@ -91,7 +91,7 @@
 
 正文解析严格检查标签顺序、行动选项开关/3～5 条，以及正文移除空白后的 Unicode code point 最低数量（标点和对白标签计数，摘要及其它块不计数）。未知附加顶层标签/内部思考不接受。
 
-金额必须为整数分；证据只有一处明确“元/分”金额时，校验其与命令数值一致。多金额、折扣、税费或缺少数字的证据不能仅靠字符串推断单位/交易真实性，仍需后续更强的事实校验与人工审查，不能声称已自动识别所有语义错误。
+金额必须为明确币种的整数最小单位。正文与evidence保留原始叙事，程序不从名称、符号或证据字符串猜测币种。
 
 候选通过 M1 commitCommands 在脱离仓库的副本上模拟，检查归属、余额、引用、时间和整批回滚，不写 SaveRepository；世界变量 pending 时只读旧快照，不冒充正式结算。正文上下文保守选择现场与主角已知资料，不把 NPC 后台知识注入正文；玩家只读观察另行开放，不改变模型认知。
 
@@ -175,7 +175,7 @@ WorldEvent.resultKnowledge?沿用任务现有严格分类，不新增AI阶段。
 
 ## M8-P0A 变量候选最小必要校验
 
-evidence保持原字符串Schema，作为来源说明，不是逐字引用证明。AI负责计划/否定/事实、关系及技能变化的语义判断；程序不使用factEvidence/completedPayment或金额文本正则拒绝变量候选。严格JSON、命令白名单、整数分金额、余额、归属、引用、场景一致性、NPC知识类型与权限、生命周期和时间完整性、CAS、幂等及原子提交继续保留。可隔离的非法命令及依赖组被拒绝，无关操作可以在同一原子事务中保存。空命令与全跳过使用不同的程序结算摘要。
+evidence保持原字符串Schema，作为来源说明，不是逐字引用证明。AI负责计划/否定/事实、关系及技能变化的语义判断；程序不使用factEvidence/completedPayment或金额文本正则拒绝变量候选。严格JSON、命令白名单、原币整数最小单位、余额、归属、引用、场景一致性、NPC知识类型与权限、生命周期和时间完整性、CAS、幂等及原子提交继续保留。可隔离的非法命令及依赖组被拒绝，无关操作可以在同一原子事务中保存。空命令与全跳过使用不同的程序结算摘要。
 
 失败安全分类：invalid_json、schema_fields、data_integrity、amount_balance、time_data、candidate_conflict，以及既有permission。可查看白名单字段路径/命令类型/序号，不包含值、原始校验异常、NPC私有内容或供应商响应。World同样不做自然语言来源审批；角色上下文按身份与可见性隔离。
 
@@ -191,7 +191,7 @@ Variables只通过TEXT_COMMAND_CATALOG的`set events[id].sceneState`更新已有
 
 `set opening.initialState = {weatherText?,environmentText?,cash?,onlineBalance?,expectedIncomes?}` 映射 `InitializeOpeningState(changes)`。仅新创角显式持有 `openingInitializationPending=true` 的未结算开局可使用一次，普通回合、旧档无标记和World均禁用。首次正式结算关闭该入口，即使模型没有输出初始化命令也不增加审批门槛。
 
-只填空环境及null余额，已有明确值（包括0）不能覆盖。expectedIncomes复用IncomeRecord，每条含稳定id、source、整数分amount、status=expected、account、scheduleText，可选合法expectedAt不早于本轮候选时间；禁止receivedAt/sourceTurnId。预期记录不会入账，原有资金不是本幕收入。实际到账继续ReceiveIncome并使用新的记录ID；当前没有自动发薪或预期收入核销功能。初始化与普通命令同批模拟、同事务提交，不另存中间状态。
+只填空环境及null余额，已有明确值（包括0）不能覆盖。expectedIncomes复用IncomeRecord，每条含稳定id、source、整数amount、currencyId、status=expected、account、scheduleText，可选合法expectedAt不早于本轮候选时间；禁止receivedAt/sourceTurnId。预期记录不会入账，原有资金不是本幕收入。实际到账继续ReceiveIncome并使用新的记录ID；当前没有自动发薪或预期收入核销功能。初始化与普通命令同批模拟、同事务提交，不另存中间状态。
 
 ## 当前独立历史协议（V6）
 
@@ -241,7 +241,7 @@ Story 只读 `PURE_LOVE_CONTEXT`，人物与实体读取当前段落和相关共
 | `set economy.assets[id].reacquisition` | 编译为 `ReacquireAsset`，依据处置历史，沿用原资产 ID 并恢复主角所有权。已售或转让资产可用 `{action:"purchased",from,account,price,reason,statusText}` 买回，按原购入规则扣款一次。返还用 `{action:"returned",from,reason,statusText}`。买回和返还的 from 均须匹配当前持有的 NPC 或组织，档案无所有者时用 null。找回用 `{action:"found",reason,statusText}`，适用已遗失资产。返还和找回均无交易，原取得、抵押和处置历史保留。 |
 | `set economy.assets[id].details` | 编译为 `UpdateAssetDetails`，值为 `{kind,changes}`。所有类型可改 name，房产可改 ownershipText，车辆可改 model、plate 和 locationId（后两项可用 null 清除），其他资产可改 category 和 details。实际字段详见目录。 |
 | `set economy.properties[id].valuation`、`set economy.vehicles[id].valuation`、`set economy.otherAssets[id].valuation` | 将 `{estimatedValue,statusText}` 编译为 UpdateAssetValuation，更新主角已有资产的整数分估值和说明。经营收益留在说明，实际到账走原收入命令。 |
-| `set economy.incomes[id].expected` | 编译为 `SetExpectedIncome`，用 `{source,amount,account,scheduleText,expectedAt?}` 登记或修改预期收入，结构沿用开局 expectedIncomes，由程序管理 ID 和状态。将值设为 null 终止计划并保留记录。实际收款用新的到账记录 ID，计划本身不入账。 |
+| `set economy.incomes[id].expected` | 编译为 `SetExpectedIncome`，用 `{source,amount,currencyId,account,scheduleText,expectedAt?}` 登记或修改预期收入，结构沿用开局 expectedIncomes，由程序管理 ID 和状态。将值设为 null 终止计划并保留记录。实际收款用新的到账记录 ID，计划本身不入账。 |
 | `set economy.cash`、`set economy.onlineBalance` | `EstablishBalance` 用非负整数分补填仍为 null 的账户，在开局、普通回合和旧档都可用。已知金额（含零）走交易命令。 |
 | `push economy.debts[id].increases` | `IncreaseDebt` 接收 `{amount,kind,reason,account?}`。利息、罚息和其他增加只加未偿金额。追加借款同时增加本金，指定账户时同时入账。未偿金额可高于本金。 |
 | `set economy.debts[id].terms` | 编译为 `UpdateDebtTerms`，只更新既有 active 或 disputed 债务的 creditor、dueAt（可用 null 清除）、repaymentTerms、collateralAssetIds、mortgagePropertyIds、autoPaymentAuthorized 或 status。collateralAssetIds 可含普通房产抵押。明确设置 mortgagePropertyIds 时，以该列表同步属于此债务的双向房贷链接，所列房产必须在更新后的抵押清单中。换挂时，active 或 disputed 的旧房贷须先解除房产链接，repaid 或 cancelled 的旧房贷及其抵押历史保留。省略 mortgagePropertyIds 时仅移除不再抵押的房产链接。可记录 active、disputed、cancelled；principal 和 outstanding 仅在对应金额为 null 时各补填一次，保留原历史和来源。借款、实际偿还和还清沿用原结算权限。 |
@@ -257,3 +257,6 @@ Story 只读 `PURE_LOVE_CONTEXT`，人物与实体读取当前段落和相关共
 主角与现场阶段也可在剧情确立变化时更新主角的 `appearance`、`personality`，以及已有 NPC 的 `appearance`、`temperament`、`skills`。
 
 新地点可带 `description`。主角与现场阶段用 `set locations[id].state = {name?, description?, parentId?}` 修改已存在地点，省略字段保持原值，`parentId: null` 清除上级位置。沿用地点 ID 与已有引用。
+
+## 多币种结算
+RegisterCurrency由主角与现场登记币种定义，同一候选先登记再引用。ExchangeFunds结算一次实际兑换，程序按方向、原币整数最小单位、报价与明确费用计算，查询折合仅用于只读计算。

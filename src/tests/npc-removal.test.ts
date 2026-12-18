@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { createTurnDraft, rerollStory } from '../domain/drafts';
@@ -244,10 +245,10 @@ it('V12 在用和休眠长期记忆迁入统一层，删除后保留有效总结
     npcProvenance: { npcId: 'core', identityKey: core.identityKey, sourceMemoryIds: [source.id],
       knowledgeKind: 'unknown', sourceVisibility: source.visibility },
   }];
-  const raw = { ...state, schemaVersion: 12 };
+  const raw = legacyMoneyFixture({ ...state, schemaVersion: 12 });
   const original = structuredClone(raw);
   const migrated = migrateSave(raw);
-  expect(migrated.schemaVersion).toBe(16);
+  expect(migrated.schemaVersion).toBe(17);
   expect(raw).toEqual(original);
   const deleted = removeListEntry(migrated, target);
   expect(deleted.npc.core.memories.map(memory => memory.affectedEntityRefs)).toEqual([[{ kind: 'npc', id: 'core' }]]);
@@ -261,7 +262,7 @@ it('V12 在用和休眠长期记忆迁入统一层，删除后保留有效总结
 
 it('V12 备份迁移可回读，V14 删除档导出后可恢复归档和已取消任务', async () => {
   const old = npcRemovalGame();
-  const raw = { ...old, schemaVersion: 12 };
+  const raw = legacyMoneyFixture({ ...old, schemaVersion: 12 });
   const repo = await SaveRepository.open('npc-version-roundtrip', new IDBFactory());
   const imported = await SaveRepository.open('npc-restored-roundtrip', new IDBFactory());
   try {

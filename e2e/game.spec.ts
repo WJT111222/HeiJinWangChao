@@ -145,8 +145,8 @@ test('六步完整创建、返回修改及刷新恢复，保存特殊同伴和�
   await expect(page.getByRole('button', { name: '继续未完成阶段', exact: true })).toBeEnabled();
   await expect(page.getByRole('button', { name: '生成开局正文', exact: true })).toBeEnabled();
   const { state, draft } = await readSave(page);
-  expect(state.economy.cash).toBeNull();
-  expect(state.economy.onlineBalance).toBeNull();
+  expect(state.economy.balances.CNY.cash).toBeNull();
+  expect(state.economy.balances.CNY.onlineBalance).toBeNull();
   expect(state.items).toEqual({});
   expect(state.journal).toEqual([]);
   expect(state.npc.companion.kind).toBe('special');

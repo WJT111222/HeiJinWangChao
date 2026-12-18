@@ -53,7 +53,7 @@ describe('动态世界权限与同基线投影', () => {
     const result = parse(worldResult([npcUpdate()]), state, draft);
     const projected = projectTurn(state, draft, result.worldCommands);
     expect(projected.npc['npc-a'].healthText).toBe('稍感疲倦');
-    expect(projected.economy.cash).toBe(7000);
+    expect(projected.economy.balances.CNY.cash).toBe(7000);
     expect(projected.revision).toBe(1);
     expect(projected.worldClock).toBe(projectedTime);
     expect(state).toEqual(before);

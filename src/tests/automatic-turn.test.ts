@@ -80,7 +80,7 @@ describe('真实协调器→自动正式结算→等待玩家', () => {
     expect(value.calls).toEqual(['story','entities','variables','world','world']);
     expect(recovered.outcome.draft.entities).toEqual(saved.entities);
     expect(recovered.outcome.draft.variables).toEqual(saved.variables);
-    expect(recovered.committed?.state).toMatchObject({turnNumber:1,playMode,economy:{cash:7000},organizations:{}});
+    expect(recovered.committed?.state).toMatchObject({turnNumber:1,playMode,economy:{balances: { CNY: { cash:7000 } }},organizations:{}});
     expect(captured.get('story')).not.toContain(playMode.cityWorldview);
     for(const stage of ['entities','variables','world']) expect(captured.get(stage)).toContain(playMode.cityWorldview);
     for(const stage of ['variables','world']) expect(captured.get(stage)).toContain('在场人物无变化');
@@ -99,7 +99,7 @@ describe('真实协调器→自动正式结算→等待玩家', () => {
     ));
     const done = await run(value, setup());
     expect(value.calls).toEqual(['story','entities','variables','world']);
-    expect(done.committed?.state).toMatchObject({turnNumber:1,playMode,economy:{cash:7000}});
+    expect(done.committed?.state).toMatchObject({turnNumber:1,playMode,economy:{balances: { CNY: { cash:7000 } }}});
     expect(done.committed?.state.journal).toHaveLength(1);
     expect(Object.keys(done.committed!.state.organizations)).toHaveLength(actual);
     expect(done.committed!.state.npc['npc-a'].kind).toBe('special');
@@ -175,7 +175,7 @@ describe('真实协调器→自动正式结算→等待玩家', () => {
       const done=await run(next,options);
       expect(next.calls).toEqual(stages.slice(index));
       expect(done.committed?.state.journal).toHaveLength(1);
-      expect(done.committed?.state.economy.cash).toBe(state.economy.cash!-3000);
+      expect(done.committed?.state.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash!-3000);
       expect(done.committed?.state.organizations.port).toBeDefined();
       for(const upstream of stages.slice(0,index)) expect(done.outcome.draft[upstream]).toEqual(failed.draft?.[upstream]);
     } finally {retryDelays.scale=original;requestInspections.clear();}
@@ -206,7 +206,7 @@ describe('真实协调器→自动正式结算→等待玩家', () => {
     const {committed,outcome}=await run(value,options);
     expect(value.calls).toEqual(['story',...['entities','variables','world'].filter((_,i)=>mask & (1<<i))]);
     expect(Boolean(committed?.state.organizations.market)).toBe(Boolean(mask&4));
-    expect(committed!.state.economy.cash).toBe((mask&2)?7000:state.economy.cash);
+    expect(committed!.state.economy.balances.CNY.cash).toBe((mask&2)?7000:state.economy.balances.CNY.cash);
     expect(committed!.state.worldClock===state.worldClock).toBe(!(mask&2));
     expect(Boolean(outcome.draft.entities?.cityPlan)).toBe(Boolean(mask&1));
     expect(committed!.state.journal.map(row=>row.turnId)).toEqual(['history-1','adventure-turn']);
@@ -214,7 +214,7 @@ describe('真实协调器→自动正式结算→等待玩家', () => {
   it('开局三阶段各一次，自动原子保存并停在空输入草稿，不继续收费', async () => {
     const value = server(), result = await run(value);
     expect(value.calls).toEqual(['story','entities','variables','world']); expect(result.committed?.state.turnNumber).toBe(1);
-    expect(result.committed?.state.economy.cash).toBe(7000); expect(result.committed?.draft.userInput).toBe('');
+    expect(result.committed?.state.economy.balances.CNY.cash).toBe(7000); expect(result.committed?.draft.userInput).toBe('');
     expect(awaitingPlayerAction((await repo.loadGame('save-a')).state, result.committed?.draft)).toBe(true);
     expect(stageResponses.getSnapshot().find(item => item.stage === 'variables')?.text).toContain('<命令>');
     expect(stageResponses.getSnapshot().every(item => item.status === 'validated')).toBe(true);
@@ -224,7 +224,7 @@ describe('真实协调器→自动正式结算→等待玩家', () => {
     const bound = await repo.bindTurnAction(first.draft, '在街边吃饭', true, true);
     expect(bound.userInput).toBe('在街边吃饭'); expect((await repo.load('save-a')).revision).toBe(1);
     const second = (await run(value)).committed!;
-    expect(second.state.turnNumber).toBe(2); expect(second.state.economy.cash).toBe(4000);
+    expect(second.state.turnNumber).toBe(2); expect(second.state.economy.balances.CNY.cash).toBe(4000);
     expect(second.state.journal).toHaveLength(2); expect(second.state.memories.short).toHaveLength(2); expect(second.draft.userInput).toBe('');
     expect(value.calls).toEqual(['story','entities','variables','world','story','entities','variables','world']);
   });
@@ -244,7 +244,7 @@ describe('真实协调器→自动正式结算→等待玩家', () => {
   it('关闭World按新规则自动提交Story与合法Variables；下一回合恢复全部阶段', async () => {
     const value = server(), config = setup(); config.settings.runtime.useWorldStage = false;
     const first = (await run(value, config)).committed!;
-    expect(first.state.turnNumber).toBe(1); expect(first.state.economy.cash).toBe(7000);
+    expect(first.state.turnNumber).toBe(1); expect(first.state.economy.balances.CNY.cash).toBe(7000);
     expect(value.calls).toEqual(['story','entities','variables']); expect(first.draft.userInput).toBe('');
     await repo.bindTurnAction(first.draft, '继续用餐', true, true);
     expect((await run(value)).committed?.state.turnNumber).toBe(2);
@@ -317,7 +317,7 @@ describe('真实协调器→自动正式结算→等待玩家', () => {
       return original(input);
     });
     await expect(run(value)).rejects.toThrow();
-    const state = await repo.load('save-a'); expect(state.protagonist.emotionText).toBe('来自另一标签'); expect(state.turnNumber).toBe(0); expect(state.economy.cash).toBe(10000); expect(value.calls).toHaveLength(4);
+    const state = await repo.load('save-a'); expect(state.protagonist.emotionText).toBe('来自另一标签'); expect(state.turnNumber).toBe(0); expect(state.economy.balances.CNY.cash).toBe(10000); expect(value.calls).toHaveLength(4);
   });
 });
 
@@ -330,7 +330,7 @@ it('关闭后重载可零请求恢复三段成功候选，缓存不能写入正�
   expect(disabled.stageStatus).toEqual({story:'ready', entities:'skipped', variables:'skipped', world:'skipped'});
   expect(disabled.entities ?? disabled.variables ?? disabled.world).toBeUndefined();
   expect(disabled.inactiveCandidates).toEqual({entities:original.entities,variables:original.variables,world:original.world});
-  expect((await repo.load('save-a')).economy.cash).toBe(10000);
+  expect((await repo.load('save-a')).economy.balances.CNY.cash).toBe(10000);
   await expect(repo.saveDraft({...original,draftRevision:original.draftRevision+1},original.draftRevision)).rejects.toThrow();
   const restored = (await value.runner.generate({...setup(),draft:(await repo.loadDraft('save-a'))!})).draft;
   expect(restored.entities).toEqual(original.entities);

@@ -19,7 +19,7 @@ test('开局未确认时不显示设备日期、虚构时段或晴天',()=>{
  expect(html).toContain('--:--');expect(html).toContain('开局时间待确认');expect(html).toContain('天气待确认');expect(html).not.toContain('0001/');expect(html).not.toContain('深夜');expect(html).not.toContain('>晴<');
 });
 test.each([null,123456,Number.MAX_SAFE_INTEGER])('状态抽屉完整保留长文本、装备与金额 %s',amount=>{
- const state=worldState();state.economy.cash=amount;state.economy.onlineBalance=amount;state.protagonist.healthText='长身体说明。'.repeat(200);state.protagonist.emotionText='完整情绪说明。'.repeat(200);const before=structuredClone(state);
+ const state=worldState();state.economy.balances.CNY.cash=amount;state.economy.balances.CNY.onlineBalance=amount;state.protagonist.healthText='长身体说明。'.repeat(200);state.protagonist.emotionText='完整情绪说明。'.repeat(200);const before=structuredClone(state);
  const equipment:[string,string][]=[['上衣','长装备名称'.repeat(80)],['下装','无'],['鞋子','无'],['饰品','无'],['主武器','无'],['副武器','无'],['载具','无']];
  const html=renderToStaticMarkup(<MobileStatus state={state} equipment={equipment} onProfile={noop} onEconomy={noop}/>);
  expect(html).toContain(state.protagonist.healthText);expect(html).toContain(state.protagonist.emotionText);expect(html).toContain(equipment[0][1]);expect(html.split(money(amount))).toHaveLength(3);for(const [label]of equipment)expect(html).toContain(`<dt>${label}</dt>`);expect(state).toEqual(before);

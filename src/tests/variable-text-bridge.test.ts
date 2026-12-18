@@ -241,7 +241,7 @@ describe('开局、旧档及原工作流隔离', () => {
     expect(parseWorld(JSON.stringify(result), state, draft)).toEqual(result);
     const complete = TurnDraftSchema.parse({ ...draft, world: { storyRevision: 1, candidateRevision: 1, requestRevision: 0, basedOnVariableRevision: 1, validation: 'validated', result }, stageStatus: { ...draft.stageStatus, world: 'ready' } });
     const settled = settleTurn(state, complete, state.updatedAt);
-    expect(settled.turnNumber).toBe(1); expect(settled.economy.cash).toBe(7000); expect(state).toEqual(before);
+    expect(settled.turnNumber).toBe(1); expect(settled.economy.balances.CNY.cash).toBe(7000); expect(state).toEqual(before);
   });
   it('已有旧变量候选不被当作新的预演授权，不修改旧草稿或叠加消费', async () => {
     const { worldDraft } = await import('./fixtures/world'); const data = fixture(); data.draft = worldDraft(true, 'opening');
@@ -251,7 +251,7 @@ describe('开局、旧档及原工作流隔离', () => {
       const before = structuredClone(data), result = await preview('set protagonist.emotionText = "平静"', data);
       expect(result.ok).toBe(true); expect(data).toEqual(before);
       const internal = await simulate.mock.results[0].value;
-      expect(internal.ok).toBe(true); if (internal.ok) expect(internal.value.economy.cash).toBe(data.state.economy.cash);
+      expect(internal.ok).toBe(true); if (internal.ok) expect(internal.value.economy.balances.CNY.cash).toBe(data.state.economy.balances.CNY.cash);
     } finally { simulate.mockRestore(); }
   });
   it('无有效state/draft输入时返回安全错误而不抛异常', async () => {

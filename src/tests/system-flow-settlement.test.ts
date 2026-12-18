@@ -1,3 +1,4 @@
+import { explicitMoneyFixture } from './fixtures/moneyReply';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, it } from 'vitest';
 import { createTurnDraft, rerollStory, TurnDraftSchema, type TurnDraft } from '../domain/drafts';
@@ -21,7 +22,7 @@ const task = { id: 'job', kind: 'normal' as const, goal: '签收样货', conditi
   reward: { points: 7, deliveries: [{ kind: 'money' as const, amount: 500 }, { kind: 'item' as const, name: '凭条', quantity: 1 }] } };
 const story = (state: GameState, scene = true) => rerollStory(createTurnDraft(state.saveId, state.revision, 'system-turn',
   'opening', '去车站', scene, false, false), { turnKind: 'opening', narrative: '主角提着样货走进站台又来到码头。', summary: '送货。', variableGuide: [] });
-const wrap = (...lines: string[]) => `<说明>本回合的实际变化。</说明><命令>\n${lines.join('\n')}\n</命令>`;
+const wrap = (...lines: string[]) => explicitMoneyFixture(`<说明>本回合的实际变化。</说明><命令>\n${lines.join('\n')}\n</命令>`);
 const set = (path: string, value: unknown) => `set ${path} = ${JSON.stringify(value)}`;
 function candidate(draft: TurnDraft, result: NonNullable<TurnDraft['variables']>['result']) {
   return TurnDraftSchema.parse({ ...draft, stageStatus: { ...draft.stageStatus, variables: 'ready' }, variables: {
@@ -117,7 +118,7 @@ it('重做正文、刷新恢复、重复提交及撤回不会重复发积分或�
     expect(systemPoints(current.state.system!).value).toBe(37);
     expect(Object.values(current.state.economy.incomes)).toHaveLength(1);
     expect(Object.values(current.state.items)).toHaveLength(1);
-    expect(current.state.economy.onlineBalance).toBe(20500);
+    expect(current.state.economy.balances.CNY.onlineBalance).toBe(20500);
     const undone = await repo.undoTurn({ saveId: 'save-a', expectedRevision: current.state.revision, expectedDraft: current.draft, operationId: 'undo-system' });
     expect(undone.state.system).toEqual(issued.state.system);
     expect(undone.state.economy).toEqual(issued.state.economy);
@@ -196,7 +197,7 @@ it.each(['money', 'item'] as const)('候选就绪后兑换 %s 不阻断同批普
     const actual = committed.state;
     expect(actual.system?.records.map(record => record.kind)).toEqual(['redeemed', 'completed']);
     expect(systemPoints(actual.system!).value).toBe(33);
-    expect(actual.economy.onlineBalance).toBe(kind === 'money' ? 20600 : 20500);
+    expect(actual.economy.balances.CNY.onlineBalance).toBe(kind === 'money' ? 20600 : 20500);
     expect(Object.values(actual.items)).toHaveLength(kind === 'item' ? 2 : 1);
     for (const [id, item] of Object.entries(predicted.items)) expect(actual.items[id]).toEqual(item);
     for (const [id, income] of Object.entries(predicted.economy.incomes)) expect(actual.economy.incomes[id]).toEqual(income);

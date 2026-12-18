@@ -55,3 +55,5 @@
 .mobile-home .mh-secondary .mh-export { color:var(--info); border-color:color-mix(in srgb,var(--info) 45%,transparent); }
 .mobile-home .mh-status .mh-share { display:block; margin-top:.45rem; min-height:40px; width:100%; border-radius:10px; border:1px solid color-mix(in srgb,var(--success) 45%,transparent); background:none; color:var(--success); font-size:.78rem; }
 .mobile-home .mh-reminder { margin:.5rem 16px 0; padding:.45rem .8rem; border-radius:10px; border:1px solid var(--line-selected); background:var(--selected); color:var(--gold); font-size:.72rem; line-height:1.6; }
+
+.backup-balances { margin-block: .6rem; overflow-wrap: anywhere; }

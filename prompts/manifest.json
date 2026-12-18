@@ -243,7 +243,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 3467,
+      "characters": 3544,
       "version": "1.0.0-world-freedom-story-tags",
       "messageRole": "system",
       "activation": "always",
@@ -253,7 +253,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "9e164e941a92569ff49e793703de5c09bdb12306b06a162b8c53a50eaeef166d",
+      "contentSha256": "bdbeca2fc3658ca49c7eb22465ce7ba4f623678e2d56f52712c2c3045ca752ec",
       "placeholders": [
         "minNarrativeChars"
       ]
@@ -272,7 +272,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 6277,
+      "characters": 6558,
       "version": "0.8.0-m8-p0a",
       "messageRole": "system",
       "activation": "always",
@@ -282,7 +282,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "6285b9e6c646dd7419671861fa8b179061cd056c28cd385d1f5bf515502de0eb",
+      "contentSha256": "08b37bed4af915a0a044e5f6f00bf2f3ede09d0b32ae52a3b2b7c797e5d7c823",
       "placeholders": []
     },
     {
@@ -299,7 +299,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 8248,
+      "characters": 7294,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -309,7 +309,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "387bc936d816d5046af29698b3d41b2de578cdead0bf55ce2065b07b007d067f",
+      "contentSha256": "254b0f057dd6d384e9fd08c897ccac272e197113b446d4efdfbbce8298245999",
       "placeholders": []
     },
     {
@@ -805,7 +805,7 @@
       ],
       "toggle": null,
       "domain": "items",
-      "characters": 1953,
+      "characters": 1979,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -815,7 +815,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "7d1677ce434a3508ebf97e08d8b37d7718a996fa8da43b36d53e70c2486bb706",
+      "contentSha256": "8bb6c63dee3e58e1a67300112eb9448e518c4ed456770f673dbefa235f0445fe",
       "placeholders": []
     },
     {
@@ -831,7 +831,7 @@
       ],
       "toggle": null,
       "domain": "items",
-      "characters": 1944,
+      "characters": 1970,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -841,7 +841,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "ad76cb01912c15e5504b15356299b46e58b452e5ada0c26751f10e91a7e4e0f8",
+      "contentSha256": "6063747201d366c310f3e4b7291bb563d74c13bbc9c3116af3ec5f95b711153e",
       "placeholders": []
     },
     {
@@ -884,7 +884,7 @@
       ],
       "toggle": null,
       "domain": "economy",
-      "characters": 1488,
+      "characters": 1635,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -894,7 +894,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "6ede2acf9e7fce956831684f3f1393316032a5a11bcb5c5575d5951c6e02b323",
+      "contentSha256": "edae3b9229ac5c398fdde8f4c248753d471e7b1c2b20d840c654e5748d5fcd49",
       "placeholders": []
     },
     {
@@ -910,7 +910,7 @@
       ],
       "toggle": null,
       "domain": "economy",
-      "characters": 1941,
+      "characters": 2245,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -920,7 +920,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "7c9f3a0b38f5f74f70dfa24986815237348f62b7bed305451fe67ffc6f564344",
+      "contentSha256": "d640c3e668b16e2849f307fb5bff99811641f4c1a0f26f230dc4d0acadaf9eb0",
       "placeholders": []
     },
     {
@@ -937,7 +937,7 @@
       ],
       "toggle": null,
       "domain": "economy",
-      "characters": 383,
+      "characters": 330,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -947,7 +947,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "594ce4c6260dbbd77b7349f6b90af96b29da72db33c3ad0b352490c72a12107e",
+      "contentSha256": "3149cae2ea4cd2ba44e2441a337db3532baed3ae219952a2fbe15044fb283bf6",
       "placeholders": []
     },
     {
@@ -1924,7 +1924,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 20435,
+      "characters": 20518,
       "version": "1.2.0-variable-source-port",
       "messageRole": null,
       "activation": "never",
@@ -1934,7 +1934,7 @@
       "orderGroup": "reference",
       "reorderable": false,
       "category": "documentation",
-      "contentSha256": "33204282dc61616fd26b2d6626b5769f889d9283122dfc6b01a2165bd0562eb0",
+      "contentSha256": "dd0ea5d7133948915fecef09ac7db9573502c72b7b46778ba0eefd37697dffa3",
       "placeholders": [
         "immediateMemoryTurns",
         "maxNarrativeChars",
@@ -3005,7 +3005,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 285,
+      "characters": 416,
       "version": "1.0.0",
       "messageRole": "system",
       "activation": "system-shop-action",
@@ -3015,7 +3015,7 @@
       "orderGroup": "shared",
       "reorderable": false,
       "category": "system_flow",
-      "contentSha256": "c72d6bb1ce8b8b8d97294dc9abe9e953f8fc056d872d8f10160b97616ae4e441",
+      "contentSha256": "1375d979aba3250cf8c63a703ef835f419e6b48647ee396749180a50d3fa9718",
       "placeholders": []
     },
     {
@@ -3027,7 +3027,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 675,
+      "characters": 687,
       "version": "2",
       "messageRole": "system",
       "activation": "creation-action",
@@ -3037,7 +3037,7 @@
       "orderGroup": "creation",
       "reorderable": false,
       "category": "creation",
-      "contentSha256": "b4f9246252177440eaa040ffcaf3d9e51e96cd9a4624fa070a4b4467cb51a536",
+      "contentSha256": "d2bfdf79758469cb16a5be871d8fc1756692888ce84b14ba17c165ef4ed613a9",
       "placeholders": []
     },
     {

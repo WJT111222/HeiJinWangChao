@@ -171,7 +171,7 @@ it.each(['复用正文时间', '只重试变量', '手动启用变量', '纯小�
   input.settings.runtime.maxAutoRetries = 3;
   const state = buildCreationState({ ...newCreation(), systemConfig: createSystemConfig('faction'),
     person: { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' }, profession: '教师' }, input.settings);
-  state.economy.onlineBalance = 500; // 有已知余额的开局允许商城现金发货。
+  state.economy.balances.CNY.onlineBalance = 500; // 有已知余额的开局允许商城现金发货。
   await repo.create(state);
   await repo.saveDraft(createTurnDraft(state.saveId, state.revision, 'shop-opening', 'opening', '', input.settings.runtime.useVariableStage, false), null);
   const stocked = await repo.updateSystemShop(systemShopBasis(await repo.loadGame(state.saveId)), {
@@ -180,7 +180,7 @@ it.each(['复用正文时间', '只重试变量', '手动启用变量', '纯小�
   const bought = await repo.updateSystemShop(systemShopBasis(stocked), { kind: 'redeem', productId: 'travel-money' }, 'buy');
   const [income] = Object.values(bought.state.economy.incomes);
   expect(bought.state.openingTimePending).toBe(true);
-  expect(bought.state.economy.onlineBalance).toBe(550);
+  expect(bought.state.economy.balances.CNY.onlineBalance).toBe(550);
   expect(bought.state.system!.records).toMatchObject([
     { operationId: 'stock', at: state.worldClock }, { operationId: 'buy', at: state.worldClock, openingDelivery: { id: income.id } },
   ]);
@@ -215,7 +215,7 @@ it.each(['复用正文时间', '只重试变量', '手动启用变量', '纯小�
   expect(await repo.load(state.saveId)).toEqual(bought.state);
   const committed = await repo.commitTurn(request(ready));
   expect(committed.state.journal).toMatchObject([{ story: ready.story, scene: { worldClock: startAt } }]);
-  expect(committed.state).toMatchObject({ revision: 1, turnNumber: 1, worldClock: endAt, economy: { onlineBalance: 550 } });
+  expect(committed.state).toMatchObject({ revision: 1, turnNumber: 1, worldClock: endAt, economy: { balances: { CNY: { onlineBalance: 550 } }} });
   expect(committed.state.system).toEqual(preview.system);
   expect(committed.state.economy).toEqual(preview.economy);
   expect(committed.state.system!.records.map(r => [r.operationId, r.at])).toEqual([['stock', startAt], ['buy', startAt]]);
@@ -412,7 +412,7 @@ it('Variables-only跳过越权命令，正文及安全结果仍可提交', async
   expect(commit).toHaveBeenCalledTimes(1);
   expect(saved.state.protagonist).toEqual(state.protagonist);
   expect(saved.state.journal.at(-1)?.settlement?.variables?.skipped).toHaveLength(1);
-  expect(saved.state.economy.cash).toBe(state.economy.cash! - 100);
+  expect(saved.state.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash! - 100);
 });
 
 it('已定钟后普通回合继承时钟；历史回溯恢复节点时钟并保留普通草稿身份', async () => {

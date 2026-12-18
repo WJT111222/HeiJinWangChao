@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { GameState } from './state';
 import { customCityIdPattern } from './cities/catalog';
+import { specialAdministrativeRegions } from './cities/specialAdministrativeRegions';
 
 /**
  * 官方开局城市。键是存档身份（openingCityId），key 是美术资源键；二者都不能改名。
@@ -76,8 +77,15 @@ export function openingCityIdentity(state: { openingCityId?: string | null; open
 }
 
 /** 生成上下文里的开局城市资料：只读背景，不是当前位置，也不是指令。 */
-export function openingCityContext(state: Parameters<typeof openingCityIdentity>[0]) {
+export function openingCurrencySuggestion(id: string | null | undefined) {
+  return specialAdministrativeRegions.find(region => `cn-${region.code}` === id)?.currencyId;
+}
+
+export function openingCityContext(state: Parameters<typeof openingCityIdentity>[0] & { openingInitializationPending?: boolean }) {
   const city = openingCityIdentity(state);
   if (!city) return undefined;
-  return { name: city.name, region: city.region, source: city.kind === 'official' ? '官方城市' : '玩家自选城市', ...(city.intro ? { intro: city.intro } : {}) };
+  const currencyId = state.openingInitializationPending ? openingCurrencySuggestion(city.id) : undefined;
+  return { name: city.name, region: city.region, source: city.kind === 'official' ? '官方城市' : '玩家自选城市',
+    ...(city.intro ? { intro: city.intro } : {}),
+    ...(currencyId ? { currencySuggestion: `未指定币种的当地开局金额可用 ${currencyId}；玩家明确的币种和资产设定优先。按已确认的事实初始化账户。` } : {}) };
 }

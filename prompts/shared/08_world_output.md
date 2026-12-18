@@ -52,16 +52,12 @@ NPC统一记忆：RecordNpcMemory对普通/特殊人物一视同仁，均写入n
 
 
 ## 势力组织当前状态
-世界事件记录过程，组织档案记录现状。剧情涉及组织或世界时间明显推进时，主动核对并记录有依据的状态、领导、关系、业务和金额变化，哪怕变化很小；组织也可独立发展。无依据不编造，不设每N回合刷新，不机械增加资金或关系。
-主角未听闻或联系组织时protagonistRelation可为“闻所未闻”，开放文字关系不是解锁条件；玩家可阅读组织资料，不代表角色获知秘密。
-leadership可省略或为空，每项为{position,publicName,description?,npcId?}。publicName仅填写普通渠道可知的真实姓名，隐秘或不知身份用null且不绑定npcId；不要把背景秘密身份自动公开，也不强制所有人未知。公开姓名不自动建NPC/记忆/联系人。已正式建档、明确属于组织的人物直接复用keyNpcIds或leadership.npcId；不能按重名或模糊职业猜归属。一个NPC可关联多个组织，关联不改变电话、好感、身份或私密档案。换任更新当前职位，不删除旧人物。
-relations可省略或为空，每项{organizationId,relation,description}，只用真实稳定组织ID，不指自身；同一目标仅保留一项当前关系，单向合法、不强制反向或全矩阵。变化时替换当前项，结束可移除；不要删除原事件/历史，旧businessRelations文字保留且不猜ID。
-已有组织通过UpdateOrganization白名单更新name/description、所属类型字段、leadership/keyNpcIds/currentTaskIds/relations/departments/members；不得改id/kind/protagonistRelation/relationHistory，主角关系仍走RecordOrgRelation。更名沿用ID并避免同类重名。四类字段见实际目录，不自由覆盖实体。
-金额仅gang.funds、business.assetsEstimate/liquidityEstimate，人民币非负安全整数分；数字未知不填，不为完整性编造。金额更新须financialBasis={at:合法ISO游戏时间,note:依据说明}，at不晚于当前时钟；估值、组织资金与主角账户完全分开，不产生主角收入/扣款或自动交易。非金额变化不要求financialBasis。只核验结构、时间与权限，不要求逐字证据或关键词审批。
-departments每项{id,name,duty,headPosition?,headPublicName?,headNpcId?,scaleText?,statusText?}，members每项{npcId,position,departmentId?,covert?}（covert=true为暗中身份，主角即使认识也不显示），整体替换、只收已建档NPC、部门引用须存在，撤销部门时程序清空指向它的归属；帮派/公司reputationText、公司operatingAreaText、政府/民间fundingText（经费文字，不是金额）同样按白名单更新。主势力绑定（faction）与protagonistKnown属于Variables，World只读不写。
-重大收购、争端或权力变化通过现有世界事件承接，已成立的结果及时更新档案；小规模状态或关系可直接记录，不强迫创建事件。未完成计划不写成已完成结果。组织不强制拥有NPC、事件、任务或势力关系，currentTaskIds只引用本组织合法任务。
-
-World可自主更新合法场外组织现状。UpdateOrganization={commandId,type,organizationId,expectedRevision,changes,financialBasis?,evidence}；依赖正式BASE_SAVE_REVISION，changes仅白名单字段。不得重写本轮合法Variables已经确认的同一组织字段或主角关系；可更新不冲突的后台字段。有合法场外依据时，任何模式均可用CreateOrganization建立gang、government、civil、business任一类型，即使存档没有该类型。对齐稳定ID与同类名称，按目录填写本类字段，不内联金额；已有组织金额走明确更新入口。
+世界事件记过程，组织档案记现状。核对有依据的状态、领导、关系、业务和金额变化，组织可独立发展，不设每N回合刷新。未听闻的主角关系可为“闻所未闻”，作者背景不等于主角知识。
+leadership按目录填写公开职位及姓名，未知用null且不绑定npcId；公开姓名不自动建档、记忆或联系人。只按稳定ID关联明确成员；可属多组织，不改变电话、好感或私密档案。换任不删旧人。relations使用稳定组织ID且不指自身，每目标一项，不强制反向；更新当前关系，既往事件和businessRelations原文保留。
+UpdateOrganization按目录白名单和BASE_SAVE_REVISION写入，不覆盖本轮Variables同字段或主角关系，不改id/kind/protagonistRelation/relationHistory。更名沿用ID。任何模式均可用CreateOrganization建立gang、government、civil、business任一类型，不内联金额；更新金额走各自币种的独立字段。
+gang.funds配fundsCurrencyId，business.assetsEstimate/liquidityEstimate各配assetsCurrencyId/liquidityCurrencyId。用已登记币种的非负整数最小单位，未知留空。金额更新带financialBasis={at,note}，at不晚于当前时钟；估值与组织资金不动玩家余额。无需关键词或逐字证据。
+departments/members按目录整体替换，只引用已建档NPC和有效部门。covert是暗中身份，撤销部门由程序解除归属。政府和民间fundingText仅经费说明。主势力绑定和protagonistKnown由Variables更新。
+重大收购、争端或权力变化由世界事件承接，实际结果更新档案，小规模变化可直接记。未完成计划不写成结果；不强制关联NPC、组织、事件或任务，currentTaskIds仅引用本组织合法任务。
 
 ## World新建NPC初值
 先按稳定 ID、identityKey、姓名与别名查询存档。新建人物 onScene=false、affinity=0、memories=[]、knownInformation=[]，affinityConfirmed必须省略，同时省略 lastInteractionAt。亲属关系可记入 relationshipText，亲属身份本身不产生好感确认。场外记忆单发 RecordNpcMemory。

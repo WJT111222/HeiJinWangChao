@@ -1,7 +1,8 @@
+import { balanceFields } from '../panels/economyView';
 import { personAge } from '../../domain/birthdays';
 import { ImageAvatar } from '../images/ImageGallery';
 import type { GameState } from '../../domain/state';
-import { dateTime, money } from '../panels/playerView';
+import { dateTime } from '../panels/playerView';
 import type { CSSProperties, ReactNode } from 'react';
 import { SceneDetails } from './SceneDetails';
 
@@ -19,6 +20,7 @@ export function PlayerStatus({ state, equipment, onProfile, onEconomy, activePan
   const hero = state.protagonist;
   const age = personAge(hero, state.openingTimePending ? undefined : state.worldClock);
   const clock = state.openingTimePending ? '开局时间待确认' : dateTime(state.worldClock);
+  const funds = balanceFields(state.economy);
   const place = state.locations[hero.locationId]?.name || '地点未确认';
   return <aside className="player-status" aria-label="主角信息">
     {systemEntry}
@@ -35,8 +37,11 @@ export function PlayerStatus({ state, equipment, onProfile, onEconomy, activePan
     </div>
     <p className="status-section-title">资金</p>
     <div className="status-funds">
-      <span style={fundStyle(money(state.economy.cash))}><small>现金</small><strong>{money(state.economy.cash)}</strong></span>
-      <span className="status-online" style={fundStyle(money(state.economy.onlineBalance))}><small>线上资金</small><strong>{money(state.economy.onlineBalance)}</strong></span>
+      {funds.map(row =>
+        <span key={row.id + row.kind} data-foreign-currency={row.id !== 'CNY' || undefined} className={row.kind === 'onlineBalance' ? 'status-online' : undefined} style={fundStyle(row.text)}>
+          <small>{row.label}</small><strong>{row.text}</strong>
+        </span>)}
+      {!funds.length && <small>尚未建立资金账户</small>}
     </div>
     <p className="status-section-title">状态</p>
     <div className="status-condition">

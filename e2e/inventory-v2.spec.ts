@@ -22,7 +22,10 @@ async function seed(page: Page, empty = false) {
         { id: 'gift', name: '纪念手册', category: 'other', quantity: 1, description: Array.from({ length: 55 }, (_, i) => `第${i + 1}页：与朋友出行时留下的手写记录，保存日常相处与旅途见闻。`).join('\n'), itemDetails: { 纪念文字: '留作纪念' } },
         { id: 'legacy', name: '工具包（旧档）', category: 'other', quantity: 1, itemDetails: { 描述: '旧记录未细分类的工具包' } },
       ];
-      for (const item of items) state.items[item.id] = { conditionText: '保存完好', ownerRef, ...item };
+      for (const item of items) state.items[item.id] = {
+        conditionText: '保存完好', ownerRef, ...item,
+        ...(item.referenceValue !== undefined ? { referenceCurrencyId: 'CNY' } : {}),
+      };
       state.protagonist.currentWear = { topItemId: 'coat', shoesItemId: 'shoes', accessoryItemIds: [] };
     }
     state.items.npcItem = { id: 'npcItem', name: '同事私人物品', category: 'device', quantity: 1, ownerRef: { kind: 'npc', id: 'friend' }, conditionText: '完好' };

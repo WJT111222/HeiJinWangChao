@@ -1,3 +1,4 @@
+import { builtInCurrencies, currencyFor, formatMinor, type CurrencyRegistry } from '../../domain/economy/money';
 import { isInitialCompanion } from '../../domain/npc/initialCompanions';
 import { hasPhoneContact } from '../../domain/npc/contacts';
 import { personAge } from '../../domain/birthdays';
@@ -111,13 +112,7 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
 }
 export type PlayerView = ReturnType<typeof playerView>;
 export type PlayerPartner = NonNullable<PlayerView['pureLove']>['previous'][number];
-// Keep integer cents exact even at MAX_SAFE_INTEGER; derived UI sums may use BigInt.
-export const money = (value: number | bigint | null) => {
-  if (value === null) return '未确认';
-  const cents = BigInt(value), absolute = cents < 0n ? -cents : cents;
-  const integer = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 }).format(absolute / 100n);
-  return `${cents < 0n ? '-' : ''}${integer}.${String(absolute % 100n).padStart(2,'0')} 元`;
-};
+export const money = (value: number | bigint | null) => recordMoney(value, 'CNY', builtInCurrencies);
 export const dateTime = (time: string) =>
   new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Etc/GMT-8',
@@ -145,3 +140,11 @@ export const orgLabels = {
   civil: '民间组织',
   business: '企业与资本',
 };
+
+export function recordMoney(value: number | bigint | null, id: string | undefined, currencies: CurrencyRegistry): string {
+  if (!id) return '未确认';
+  if (value === null) return id === 'CNY' ? '未确认' : `未确认 · ${id}`;
+  const minor = BigInt(value);
+  return (minor < 0n ? '-' : '') + formatMinor(minor < 0n ? -minor : minor, currencyFor(currencies, id))
+    + ' ' + (id === 'CNY' ? '元' : id);
+}

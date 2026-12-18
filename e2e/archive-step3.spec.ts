@@ -78,14 +78,24 @@ test('大量物品收入资产债务分页、独立滚动，原集合顺序和�
 test('极端金额、超安全范围合计、未知/零债务以及长文本边界',async({page},info)=>{
  test.skip(info.project.name!=='desktop','桌面金额排版；共用money精度由单元覆盖');await seed(page);const verify=await readonly(page);
  await page.evaluate(async()=>{
-  const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p),r=await SaveRepository.open(),s=await r.load('save-a');r.close();s.economy.cash=Number.MAX_SAFE_INTEGER;s.economy.onlineBalance=1234567890123;
+  const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p),r=await SaveRepository.open(),s=await r.load('save-a');r.close();s.economy.balances.CNY.cash=Number.MAX_SAFE_INTEGER;s.economy.balances.CNY.onlineBalance=1234567890123;
   s.economy.properties['asset-home'].estimatedValue=Number.MAX_SAFE_INTEGER;s.economy.vehicles.car.estimatedValue=Number.MAX_SAFE_INTEGER;delete s.economy.otherAssets.equipment;
   s.economy.debts.loan.principal=0;s.economy.debts.loan.outstanding=0;s.economy.debts.dispute.principal=100;s.economy.debts.dispute.outstanding=100;
   s.items.coat.name='长期保存的棉布衣物'.repeat(30);s.items.coat.quantity=Number.MAX_SAFE_INTEGER;s.items.coat.description='完整描述，不删除任何文字。'.repeat(180)+'W'.repeat(600);s.items.coat.referenceValue=Number.MAX_SAFE_INTEGER;
   await new Promise<void>((resolve,reject)=>{const q=indexedDB.open('heijinwangchao');q.onsuccess=()=>{const db=q.result,t=db.transaction('saves','readwrite');t.objectStore('saves').put(s);t.oncomplete=()=>{db.close();resolve();};t.onabort=()=>reject(t.error);};});
  });await page.reload();await expect(page.locator('.game-layout')).toBeVisible();const before=await rosterGame(page);let dialog=await economy(page);
  await expect(dialog.getByRole('region',{name:'现金',exact:true})).toContainText('90,071,992,547,409.91 元');await expect(dialog.getByRole('region',{name:'资产估值合计',exact:true})).toContainText('180,143,985,094,819.82 元');await expect(dialog.locator('[data-debt-id="loan"] [role="progressbar"]')).toHaveCount(0);await expect(dialog.locator('[data-debt-id="dispute"] [role="progressbar"]')).toHaveAttribute('aria-valuenow','100');
- const measurements=[];for(const size of sizes){await page.setViewportSize(size);await fit(page);await expectSingleLineText(dialog.locator('.metric-amount, .amt, .debt-amount, .asset-amount'),'.metric, article');measurements.push(await dialog.locator('.metric-amount').evaluateAll(nodes=>nodes.map(e=>({text:e.textContent,font:getComputedStyle(e).fontSize,width:e.clientWidth,scrollWidth:e.scrollWidth}))));await page.screenshot({animations:'disabled',path:`docs/desktop-archive-step3/screenshots/economy-extreme-${size.width}.png`});}
+ const measurements=[];
+ const amounts=dialog.locator('.metric-amount, .amt, .debt-amount, .asset-amount');
+ const amountContainers='.metric, article, .economy-tools > section, .category-currency-totals > div';
+ await expect(dialog.locator('.economy-tools .metric-amount')).toHaveCount(1);
+ await expect(dialog.locator('.category-currency-totals .metric-amount')).not.toHaveCount(0);
+ for(const size of sizes){
+  await page.setViewportSize(size);await fit(page);
+  await expectSingleLineText(amounts,amountContainers);
+  measurements.push(await dialog.locator('.metric-amount').evaluateAll(nodes=>nodes.map(e=>({text:e.textContent,font:getComputedStyle(e).fontSize,width:e.clientWidth,scrollWidth:e.scrollWidth}))));
+  await page.screenshot({animations:'disabled',path:`docs/desktop-archive-step3/screenshots/economy-extreme-${size.width}.png`});
+ }
  writeFileSync('docs/desktop-archive-step3/validation/amount-layout.json',JSON.stringify(measurements,null,2)+'\n');
  await page.keyboard.press('Escape');dialog=await inventory(page);await dialog.locator('[data-item-id="coat"]').click();const detail=dialog.getByRole('region',{name:'物品详情',exact:true});await expect(detail.locator('.inventory-description')).toHaveText(before.state.items.coat.description!);await expect(detail).toContainText('9007199254740991');await expect(detail).toContainText('90,071,992,547,409.91 元');await detail.evaluate(e=>{e.scrollTop=e.scrollHeight;});await fit(page);await page.screenshot({animations:'disabled',path:'docs/desktop-archive-step3/screenshots/inventory-long-901.png'});
  expect(await rosterGame(page)).toEqual(before);verify();

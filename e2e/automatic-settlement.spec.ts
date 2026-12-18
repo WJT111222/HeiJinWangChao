@@ -63,7 +63,7 @@ async function mock(page: Page) {
     const stage = String(request.model); calls.push(stage);
     if (stage === 'variables') variableStreaming.push(request.stream === true);
     const turn = calls.filter(stage => stage === 'story').length;
-    const variables = variableTextEnvelope(control.variables ?? `<说明>原始说明：第${turn}轮消费，保留换行。🟡</说明>\n<命令>\nset worldClock = "2026-10-18T08:${turn === 1 ? '10' : '20'}:00+08:00"\nadd economy.cash = -3000\n</命令>`);
+    const variables = variableTextEnvelope(control.variables ?? `<说明>原始说明：第${turn}轮消费，保留换行。🟡</说明>\n<命令>\nset worldClock = "2026-10-18T08:${turn === 1 ? '10' : '20'}:00+08:00"\nadd economy.balances[CNY].cash = -3000\n</命令>`);
     const world = control.world ?? (control.bad ? '{\n "worldCommands": [], "taskCommands": [], "eventCommands": [ {"type":"SaveEvent","commandId":"missing-end","evidence":"{}","event":{"id":"review","title":"清点","status":"scheduled","startAt":"2026-10-19T08:00:00+08:00","actorRefs":[{"kind":"npc","id":"npc-a"}],"linkedTaskIds":[],"prerequisites":[],"blockers":[],"visibility":"hidden","impact":"minor","sourceTurnIds":["auto-opening"],"backgroundText":"值班清点","goalText":"完成清点"}} ], "visibleHooks": [], "unresolved": []\n}'
       : '{\n "worldCommands": [], "taskCommands": [], "eventCommands": [], "visibleHooks": [], "unresolved": []\n}');
     const worldText = world.replace('"evidence":"{}"', `"evidence":${JSON.stringify(JSON.stringify({ version: 1, kind: 'planned', at: '2026-10-18T08:05:00+08:00', sources: ['npc:npc-a'], fact: '计划进行内部清点。', rationale: '根据日常工作安排准备清点。' }))}`);
@@ -207,14 +207,14 @@ test('完整原文可读，开局与下一条行动各自动结算一次，刷�
   test.skip(isMobile, '电脑端流程测试，手机界面由 mobile-* 专项覆盖');
   await seed(page); const server = await mock(page);
   await page.getByRole('button', { name: '自动生成开局', exact: true }).click(); await settled(page);
-  let data = await stored(page); expect(data.state.turnNumber).toBe(1); expect(data.state.economy.cash).toBe(7000); expect(data.draft.userInput).toBe(''); expect(server.calls).toEqual(['story','entities','variables','world']);
+  let data = await stored(page); expect(data.state.turnNumber).toBe(1); expect(data.state.economy.balances.CNY.cash).toBe(7000); expect(data.draft.userInput).toBe(''); expect(server.calls).toEqual(['story','entities','variables','world']);
   await openStageRaw(page, 'variables');
   await expect(page.getByLabel('主角与现场模型完整原文')).toHaveText(server.responses.variables, { useInnerText: false });
   expect(await page.getByLabel('主角与现场模型完整原文').textContent()).toBe(server.responses.variables);
   await openStageRaw(page, 'world'); expect(await page.getByLabel('场外与网络模型完整原文').textContent()).toBe(server.responses.world);
   await page.getByLabel('你的行动', { exact: true }).fill('继续在街边用餐'); await page.getByRole('button', { name: '发送', exact: true }).evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
   await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(2);
-  await settled(page); data = await stored(page); expect(data.state.turnNumber).toBe(2); expect(data.state.economy.cash).toBe(4000); expect(data.state.journal).toHaveLength(2); expect(data.draft.userInput).toBe(''); expect(server.calls).toHaveLength(8);
+  await settled(page); data = await stored(page); expect(data.state.turnNumber).toBe(2); expect(data.state.economy.balances.CNY.cash).toBe(4000); expect(data.state.journal).toHaveLength(2); expect(data.draft.userInput).toBe(''); expect(server.calls).toHaveLength(8);
   await page.reload(); await openGameTools(page); await settled(page); expect(await stored(page)).toEqual(data); expect(server.calls).toHaveLength(8);
   await openStageRaw(page, 'variables'); await expect(page.locator('.stage-responses')).toContainText('本页面没有可恢复的模型原文');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -357,7 +357,7 @@ for (const stream of [false, true]) {
     expect(saved.state.locations['private-place']).toBeUndefined();
     expect(saved.state.protagonist.locationId).toBe(first.state.protagonist.locationId);
     expect(saved.state.protagonist.emotionText).toBe('安心');
-    expect(saved.state.economy.cash).toBe(first.state.economy.cash);
+    expect(saved.state.economy.balances.CNY.cash).toBe(first.state.economy.balances.CNY.cash);
     expect(saved.state.journal.at(-1).settlement).toMatchObject({
       entities: { accepted: 0, skipped: [{ commandIndex: 0 }] },
       variables: { accepted: 1, skipped: [{ commandIndex: 1, reason: 'dependency' }] },
@@ -410,9 +410,9 @@ test('源三标签截断保留正文；明确恢复后四操作自动结算并�
   expect(failed.draft.variables).toBeUndefined(); expect(failed.draft.world).toBeUndefined();
   expect(await openingReceipts(page)).toEqual([]);
   expect(server.calls).toEqual(['story','entities','variables']);
-  server.control.scene = '<thinking>本轮变量变化分析结果。</thinking>\n<说明>\n- 用餐并更新技能记录。\n</说明>\n<命令>\nset worldClock = "2026-10-18T08:10:00+08:00"\nset protagonist = {"emotionText":"安心","skills":["驾驶","急救"]}\nadd economy.cash = -3000\npush protagonist.skills = "烹饪"\ndelete protagonist.skills[0]\n</命令>';
+  server.control.scene = '<thinking>本轮变量变化分析结果。</thinking>\n<说明>\n- 用餐并更新技能记录。\n</说明>\n<命令>\nset worldClock = "2026-10-18T08:10:00+08:00"\nset protagonist = {"emotionText":"安心","skills":["驾驶","急救"]}\nadd economy.balances[CNY].cash = -3000\npush protagonist.skills = "烹饪"\ndelete protagonist.skills[0]\n</命令>';
   await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click(); await settled(page);
-  const data = await stored(page); expect(data.state.turnNumber).toBe(1); expect(data.state.economy.cash).toBe(7000); expect(data.state.protagonist.skills).toEqual(['急救','烹饪']);
+  const data = await stored(page); expect(data.state.turnNumber).toBe(1); expect(data.state.economy.balances.CNY.cash).toBe(7000); expect(data.state.protagonist.skills).toEqual(['急救','烹饪']);
   expect(data.state.worldClock).toBe(projectedTime);
   expect(data.state.protagonist.emotionText).toBe('安心');
   expect(data.state.revision).toBe(before.state.revision + 1);
@@ -471,7 +471,7 @@ test('候选写库配额失败显示具体步骤而非unknown，保留正文后�
   expect(server.calls).toEqual(['story','entities','variables']);
   await page.evaluate(() => Reflect.set(window, '__failSourceSave', false));
   await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click(); await settled(page);
-  const committed = await stored(page); expect(committed.state.turnNumber).toBe(1); expect(committed.state.economy.cash).toBe(7000);
+  const committed = await stored(page); expect(committed.state.turnNumber).toBe(1); expect(committed.state.economy.balances.CNY.cash).toBe(7000);
   expect(server.calls).toEqual(['story','entities','variables','variables','world']);
 });
 
@@ -786,7 +786,7 @@ test('文生图等待不阻断正式结算，跨标签重复通知和关闭开�
     const saved = await stored(page);
     expect(saved.state.journal).toHaveLength(1);
     expect(saved.state.revision).toBe(before.state.revision + 1);
-    expect(saved.state.economy.cash).toBe(before.state.economy.cash - 3000);
+    expect(saved.state.economy.balances.CNY.cash).toBe(before.state.economy.balances.CNY.cash! - 3000);
     expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
     const second=await context.newPage();await second.goto('/#game/save-a');await expect(second.locator('.game-layout')).toBeVisible();
     await second.evaluate(async()=>{
@@ -829,7 +829,7 @@ for (const scenario of ['自主空开局','指定规模不足','指定规模超�
     expect(completed.state.turnNumber).toBe(1);
     expect(completed.state.journal).toHaveLength(1);
     expect(completed.state.revision).toBe(before.state.revision+1);
-    expect(completed.state.economy.cash).toBe(before.state.economy.cash-3000);
+    expect(completed.state.economy.balances.CNY.cash).toBe(before.state.economy.balances.CNY.cash!-3000);
     expect(Object.keys(completed.state.organizations)).toEqual(extra?['port-office']:[]);
     expect(server.calls).toEqual(['story','entities','variables','world']);
     expect(requests.get('story')).not.toContain('CITY_WORLDVIEW');

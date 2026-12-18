@@ -4,11 +4,16 @@ import { daysUntilBirthday } from '../../domain/birthdays';
 import { hasPhoneContact } from '../../domain/npc/contacts';
 import { activeMembers } from '../../domain/harem/schema';
 import { factionView } from '../panels/factionView';
-import { money } from '../panels/playerView';
+import type { CurrencyRegistry } from '../../domain/economy/money';
+import { money, recordMoney } from '../panels/playerView';
 import type { PlayerView } from '../panels/playerView';
 
 export function phoneMoney(cents: number | null) {
   return cents === null ? money(null) : '¥' + money(cents).replace(/ 元$/, '');
+}
+
+export function phoneRecordMoney(minor: number | null, currencyId: string, currencies: CurrencyRegistry) {
+  return currencyId === 'CNY' ? phoneMoney(minor) : recordMoney(minor, currencyId, currencies);
 }
 
 export function phoneDate(time: string) {

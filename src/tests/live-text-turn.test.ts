@@ -293,7 +293,7 @@ describe('正式协调器 → 文本编译 → World JSON → 原子Commit → �
     expect(t.calls[2].body).not.toHaveProperty('response_format');expect(t.calls[3].body).not.toHaveProperty('response_format');
     expect(await a.repo.load('save-a')).toEqual(before);
     const projection=projectTurn(before,completed.draft);
-    expect(projection.economy.cash).toBe(9000);expect(projection.protagonist.locationId).toBe('clinic');
+    expect(projection.economy.balances.CNY.cash).toBe(9000);expect(projection.protagonist.locationId).toBe('clinic');
     expect(projection.npc['new-person']).toMatchObject({affinity:5,memories:[expect.objectContaining({text:'今天在社区收到手机',createdAtGameTime:end})]});
     const result=await a.repo.commitTurn(submission(completed.draft,'离开诊所'));
     expect(result.state.worldClock).toBe(end);expect(result.state.economy.incomes.pay.amount).toBe(4500);
@@ -382,7 +382,7 @@ describe('正式协调器 → 文本编译 → World JSON → 原子Commit → �
     const spy=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(function(this:IDBObjectStore,...args:Parameters<IDBObjectStore['put']>){if(this.name==='saves')throw new Error('mock database failure');return put.apply(this,args);});
     await expect(a.repo.commitTurn(submission(done.draft))).rejects.toThrow();spy.mockRestore();
     expect(await a.repo.loadGame('save-a')).toEqual(before);
-    const committed=await a.repo.commitTurn(submission(done.draft));expect(committed.state.economy.cash).toBe(7000);expect(committed.state.memories.short.filter(m=>m.sourceTurnIds.includes(done.draft.turnId))).toHaveLength(1);
+    const committed=await a.repo.commitTurn(submission(done.draft));expect(committed.state.economy.balances.CNY.cash).toBe(7000);expect(committed.state.memories.short.filter(m=>m.sourceTurnIds.includes(done.draft.turnId))).toHaveLength(1);
   });
   it('十个模拟模型四阶段回合逐次提交、重载和精确重放，时钟连续且每回合仅四次Mock请求',async()=>{
     const a=await fixture();let draft=a.draft,lastClock=initialAt,total=0;
@@ -624,7 +624,7 @@ it.each(['opening', 'regular'] as const)('背包V2 %s：真实请求创建/更�
   expect(await a.repo.load('save-a')).toEqual(before);
   const projected = projectTurn(before, completed.draft);
   const committed = await a.repo.commitTurn(submission(completed.draft, '把外套送给同事'));
-  expect(committed.state.items).toEqual(projected.items); expect(committed.state.economy.cash).toBe(before.economy.cash! - 2500);
+  expect(committed.state.items).toEqual(projected.items); expect(committed.state.economy.balances.CNY.cash).toBe(before.economy.balances.CNY.cash! - 2500);
   expect(committed.state.items.coat).toMatchObject({ description: '黑色加厚外套', referenceValue: 16000, questItem: true, itemDetails: { material: '棉布', size: 'L' } });
   expect((await a.repo.commitTurn(submission(completed.draft, '把外套送给同事'))).replayed).toBe(true);
   expect(await a.repo.load('save-a')).toEqual(committed.state);

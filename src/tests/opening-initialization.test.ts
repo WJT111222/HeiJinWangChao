@@ -34,7 +34,7 @@ describe('新游戏开局基础生活初始化', () => {
     const { state, draft } = setup(), before = structuredClone(state);
     const result = await parseTextVariables(block(initial), state, draft);
     const next = projectTurn(state, { ...draft, variables: { storyRevision: 1, candidateRevision: 1, requestRevision: 0, validation: 'validated', result } });
-    expect(next).toMatchObject({ weatherText: initial.weatherText, environmentText: initial.environmentText, economy: { cash: 30000, onlineBalance: 3200000, incomes: { salary: income } } });
+    expect(next).toMatchObject({ weatherText: initial.weatherText, environmentText: initial.environmentText, economy: { balances: { CNY: { cash: 30000, onlineBalance: 3200000 } }, incomes: { salary: income } } });
     expect(result.commands.map(c => c.type)).toEqual(['SetWorldClock', 'InitializeOpeningState']);
     expect(next.economy.debts).toEqual({}); expect(next.economy.incomes.salary.receivedAt).toBeUndefined();
     expect(state).toEqual(before);
@@ -69,18 +69,18 @@ describe('初始化严格数据与一次性边界', () => {
   });
   it.each(['cash', 'onlineBalance', 'weatherText', 'environmentText'] as const)('已明确%s不能被覆盖；相同值或省略可保留', async field => {
     const { state, draft } = setup();
-    if (field === 'cash' || field === 'onlineBalance') state.economy[field] = 0;
+    if (field === 'cash' || field === 'onlineBalance') state.economy.balances.CNY[field] = 0;
     else state[field] = '玩家明确设定';
     const before = structuredClone(state);
     await expect(parseTextVariables(block(initial), state, draft)).rejects.toMatchObject({ details: expect.objectContaining({ domainRule: 'initial_value_conflict' }) });
     const value = { ...initial, [field]: field === 'cash' || field === 'onlineBalance' ? 0 : '玩家明确设定' };
     const result = await parseTextVariables(block(value), state, draft);
     const after = projectTurn(state, normalized(draft, result));
-    expect(field === 'cash' || field === 'onlineBalance' ? after.economy[field] : after[field]).toEqual(value[field]);
+    expect(field === 'cash' || field === 'onlineBalance' ? after.economy.balances.CNY[field] : after[field]).toEqual(value[field]);
     const omitted = { ...value }; delete (omitted as Record<string, unknown>)[field];
     const partial = await parseTextVariables(block(omitted), state, draft);
     const kept = projectTurn(state, normalized(draft, partial));
-    expect(field === 'cash' || field === 'onlineBalance' ? kept.economy[field] : kept[field]).toEqual(value[field]);
+    expect(field === 'cash' || field === 'onlineBalance' ? kept.economy.balances.CNY[field] : kept[field]).toEqual(value[field]);
     expect(state).toEqual(before);
   });
   it('预期收入ID必须唯一且不可碰撞主角或地点，不可写入过去安排', async () => {
@@ -92,14 +92,14 @@ describe('初始化严格数据与一次性边界', () => {
   });
   it('预期收入不占用未来到账记录，原有记录不可覆盖', async () => {
     const { state, draft } = setup(); delete state.openingTimePending; state.worldClock = startAt;
-    state.economy.incomes.salary = { ...income, status: 'expected', account: 'onlineBalance' };
+    state.economy.incomes.salary = { currencyId: 'CNY', ...income, status: 'expected', account: 'onlineBalance' };
     await expect(parseTextVariables(block(initial), state, draft)).rejects.toThrow();
     const result = await parseTextVariables(block({ ...initial, expectedIncomes: [] }), state, draft);
     expect(projectTurn(state, normalized(draft, result)).economy.incomes.salary).toEqual(state.economy.incomes.salary);
   });
   it('先初始化再消费；未来预期工资不提供余额，任一失败不产生部分修改', async () => {
     const r = await simulate(initial, 'add economy.cash = -1000');
-    expect(r.next.economy.cash).toBe(29000); expect(r.next.openingInitializationPending).toBeUndefined();
+    expect(r.next.economy.balances.CNY.cash).toBe(29000); expect(r.next.openingInitializationPending).toBeUndefined();
     const { state, draft } = setup(), before = structuredClone(state);
     await expect(parseTextVariables(block({ ...initial, cash: 0 }, 'add economy.cash = -100'), state, draft)).rejects.toThrow();
     await expect(parseTextVariables(block(initial, 'set protagonist.locationId = "missing"'), state, draft)).rejects.toThrow();

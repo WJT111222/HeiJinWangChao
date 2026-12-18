@@ -80,7 +80,7 @@ describe('200回合共享召回：真实Coordinator、Runtime与Mock网络', () 
       if (call.stage === 'variables') return response(variableReply(a.draft.variables!.result));
       expect(call.context.variablePending).toBe(false);
       expect(call.context.VARIABLE_RESULT).toEqual(draft.variables);
-      expect(record(record(call.context.SAVE_STATE).economy).cash).toBe(7000);
+      expect(record(record(record(record(call.context.SAVE_STATE).economy).balances).CNY).cash).toBe(7000);
       expect(recalled.map(entry => entry.turnId)).toEqual(expect.arrayContaining(['history-30', 'history-90', 'history-160']));
       expect(record(call.context.SAVE_STATE).revision).toBe(200);
       const world = worldResult([{ type: 'RecordHistory', commandId: 'current-history', evidence: '本轮谈话',
@@ -101,7 +101,7 @@ describe('200回合共享召回：真实Coordinator、Runtime与Mock网络', () 
     const committed = await a.repo.commitTurn(submission(outcome.draft, '下一步'));
     expect(committed.state.revision).toBe(201); expect(committed.state.journal).toHaveLength(201);
     expect(committed.state.journal.slice(0, 200)).toEqual(a.state.journal);
-    expect(committed.state.schemaVersion).toBe(16); expect(committed.state.economy.cash).toBe(7000);
+    expect(committed.state.schemaVersion).toBe(17); expect(committed.state.economy.balances.CNY.cash).toBe(7000);
     expect(committed.state.economy.debts).toEqual(a.state.economy.debts);
     expect(committed.state.npc).toEqual(a.state.npc);
     const second = await SaveRepository.open('recall-v2-runtime', a.factory); resources.push({ dispose: () => second.close() });

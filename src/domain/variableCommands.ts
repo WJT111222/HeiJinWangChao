@@ -1,3 +1,4 @@
+import { commandCurrencyId, commandItem } from './economy/legacy';
 import { isInitialCompanion } from './npc/initialCompanions';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { z } from 'zod';
@@ -9,12 +10,12 @@ import {
   TextSchema,
   requireData,
 } from './common';
-import { AccountSchema } from './economy/schema';
+import { CommandAccountSchema } from './economy/schema';
 import { ProtagonistSchema } from './protagonist/schema';
 import { CompleteBirthDateSchema, correctBirthday, fillBirthday, personAge } from './birthdays';
 import { OrdinaryNpcSchema, SpecialProfileSchema, PromotionProfileSchema } from './npc/schema';
 import { NpcMemorySchema } from './memories/schema';
-import { ImportantItemSchema, OwnedItemInputSchema } from './items/schema';
+import { ImportantItemSchema, OwnedItemCommandSchema, StoredItemSchema } from './items/schema';
 import { LocationSchema } from './state';
 import { haremGenderPreference, haremJoinGenderAllowed } from './harem/schema';
 import type { GameState } from './state';
@@ -78,7 +79,7 @@ export const NpcProfileChangesSchema = OrdinaryNpcSchema.pick({
 export const LocationChangesSchema = LocationSchema.pick({ name: true, description: true })
   .extend({ parentId: IdSchema.nullable().optional() }).partial()
   .refine((value) => Object.keys(value).length > 0, '没有变化字段');
-const itemChanges = ImportantItemSchema.pick({ name: true, description: true, referenceValue: true, itemDetails: true, category: true, questItem: true }).partial().extend({
+const itemChanges = StoredItemSchema.pick({ name: true, description: true, referenceValue: true, referenceCurrencyId: true, itemDetails: true, category: true, questItem: true }).partial().extend({
   quantity: CountSchema.optional(),
   conditionText: z.string().optional(),
   locationId: IdSchema.nullable().optional(),
@@ -121,11 +122,11 @@ export const variableCommandSchemas = [
   z.strictObject({
     ...base,
     type: z.literal('SpendFunds'),
-    account: AccountSchema,
+    account: CommandAccountSchema,
     amount: MoneySchema.refine((n) => n > 0),
     purpose: TextSchema,
   }),
-  z.strictObject({ ...base, type: z.literal('AcquireItem'), item: OwnedItemInputSchema }),
+  z.strictObject({ ...base, type: z.literal('AcquireItem'), item: OwnedItemCommandSchema }),
   z
     .strictObject({
       ...base,
@@ -183,7 +184,7 @@ export function applyVariableCommand(
   command: VariableCommand,
   turnId: string,
   newEntity: (id: string) => void,
-  debit: (account: 'cash' | 'onlineBalance', amount: number) => void,
+  debit: (account: z.infer<typeof CommandAccountSchema>, amount: number) => void,
   pendingSceneClock = false,
 ) {
   if ('expectedRevision' in command)
@@ -386,7 +387,7 @@ export function applyVariableCommand(
       newEntity(command.item.id);
       assertImportantItem(state, command.item);
       requireData(command.item.ownerRef, 'OWNERSHIP', '获得物品需明确归属');
-      state.items[command.item.id] = command.item;
+      state.items[command.item.id] = commandItem(state.economy.currencies, command.item);
       break;
     case 'UpdateItem': {
       const item = state.items[command.itemId];
@@ -413,7 +414,13 @@ export function applyVariableCommand(
       if (command.changes.locationId === null) delete item.locationId;
       else if (command.changes.locationId !== undefined)
         item.locationId = command.changes.locationId;
-      for (const field of ['name', 'description', 'referenceValue', 'itemDetails', 'category', 'questItem'] as const)
+      const { referenceValue, referenceCurrencyId } = command.changes;
+      requireData(referenceValue !== undefined || referenceCurrencyId === undefined, 'CURRENCY_MISMATCH', '物品参考币种须与参考值同时提供');
+      if (referenceValue !== undefined) {
+        item.referenceCurrencyId = commandCurrencyId(state.economy.currencies, referenceCurrencyId, item.referenceCurrencyId);
+        item.referenceValue = referenceValue;
+      }
+      for (const field of ['name', 'description', 'itemDetails', 'category', 'questItem'] as const)
         if (command.changes[field] !== undefined) Object.assign(item, { [field]: command.changes[field] });
       break;
     }

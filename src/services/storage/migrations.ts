@@ -9,6 +9,10 @@ import { StoredWorldTaskSchema } from '../../domain/events/schema';
 import { NpcMemorySchema } from '../../domain/memories/schema';
 import { cancelUnassignedTask } from '../../domain/npc/lifecycle';
 import type { GameState } from '../../domain/state';
+import { LegacyEconomySchema } from '../../domain/economy/schema';
+import { cnyItem, cnyOrganization, LEGACY_CURRENCY, mapRows, migrateLegacyEconomy } from '../../domain/economy/legacy';
+import { ImportantItemSchema } from '../../domain/items/schema';
+import { OrganizationSchema } from '../../domain/organizations/schema';
 
 // Validate legacy input before adding the V11 phone fields.
 const legacy = z.looseObject({
@@ -46,7 +50,7 @@ function upgradeNpcArchives(raw: unknown) {
   }
   // The first NPC-removal implementation could write an ownerless active task.
   Object.values(state.tasks).forEach(cancelUnassignedTask);
-  return { ...state, schemaVersion: currentSaveVersion };
+  return state;
 }
 
 export type LegacyBirthdayAnchor = Pick<GameState, 'saveId' | 'createdAt' | 'legacyBirthdayBaseline'>;
@@ -91,6 +95,24 @@ function migrateBirthdays(state: GameState, anchor?: LegacyBirthdayAnchor) {
   };
 }
 
+const legacyMoneyFields = z.looseObject({
+  economy: LegacyEconomySchema,
+  items: z.record(z.string(), ImportantItemSchema),
+  organizations: z.record(z.string(), OrganizationSchema),
+  system: z.looseObject({ currencyId: z.never().optional() }).optional(),
+});
+
+function upgradeMoney(raw: unknown) {
+  const parsed = legacyMoneyFields.safeParse(raw);
+  if (!parsed.success) throw new DataError('CORRUPT_SAVE', '旧存档的金额或实体结构无法读取，原始数据已保留');
+  const state = parsed.data;
+  return {
+    ...state, schemaVersion: currentSaveVersion, economy: migrateLegacyEconomy(state.economy),
+    items: mapRows(state.items, cnyItem), organizations: mapRows(state.organizations, cnyOrganization),
+    ...(state.system ? { system: { ...state.system, currencyId: LEGACY_CURRENCY } } : {}),
+  };
+}
+
 export function migrateSave(raw: unknown, anchor?: LegacyBirthdayAnchor): GameState {
   const version = z.object({ schemaVersion: z.number().int() }).safeParse(raw);
   if (!version.success) throw new DataError('CORRUPT_SAVE', '存档缺少合法版本，原始数据已保留');
@@ -113,7 +135,7 @@ export function migrateSave(raw: unknown, anchor?: LegacyBirthdayAnchor): GameSt
     };
   }
   if (schema < 13) candidate = upgradeNpcArchives(candidate);
-  else if (schema < currentSaveVersion) candidate = { ...(candidate as Record<string, unknown>), schemaVersion: currentSaveVersion };
+  if (schema < 17) candidate = upgradeMoney(candidate);
   const parsed = GameStateSchema.safeParse(candidate);
   if (!parsed.success) throw new DataError('CORRUPT_SAVE', '存档结构或来源引用损坏，原始数据已保留');
   const state = parsed.data;

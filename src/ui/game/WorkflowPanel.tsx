@@ -1,4 +1,6 @@
 import type { GameState } from '../../domain/state';
+import type { CurrencyRegistry } from '../../domain/economy/money';
+import { monetaryField } from '../panels/moneyFields';
 import { effectiveEntityCandidate, isolatedEntityReason } from '../../domain/entityCandidate';
 import { settlementDraft } from '../../domain/turnCommit';
 import { SkippedUpdates, updateFieldLabel } from './RejectedUpdates';
@@ -260,8 +262,8 @@ function StageDetail(props: Parameters<typeof DesktopWorkflowPanel>[0] & { stage
               skipped={review.skipped} settled={Boolean(props.settledTurn)} />
           </>
               : stage === 'story' ? <StoryOverview {...props} state={state} step={step} />
-                : stage === 'entities' || stage === 'variables' ? (draft && variables ? (tab === 'candidates' ? <VariableList stage={stage} result={variables} pending={review?.pending} /> : <VariableOverview stage={stage} draft={draft} result={variables} onAll={() => selectTab('candidates')} saveId={props.saveId} review={review} />) : <StageEmpty step={step} state={state} />)
-                  : draft && world ? (tab === 'candidates' ? <WorldList result={world} pending={review?.pending} /> : <WorldOverview draft={draft} result={world} review={review} onAll={() => selectTab('candidates')} saveId={props.saveId} />)
+                : stage === 'entities' || stage === 'variables' ? (draft && variables ? (tab === 'candidates' ? <VariableList currencies={props.formalState.economy.currencies} stage={stage} result={variables} pending={review?.pending} /> : <VariableOverview stage={stage} draft={draft} result={variables} onAll={() => selectTab('candidates')} saveId={props.saveId} review={review} />) : <StageEmpty step={step} state={state} />)
+                  : draft && world ? (tab === 'candidates' ? <WorldList currencies={props.formalState.economy.currencies} result={world} pending={review?.pending} /> : <WorldOverview draft={draft} result={world} review={review} onAll={() => selectTab('candidates')} saveId={props.saveId} />)
                     : <StageEmpty step={step} state={state} />}
       </div>
     </section>
@@ -432,29 +434,34 @@ const candidateLabels: Readonly<Record<string,string>> = {
   commands: '候选命令', worldCommands: '场外命令', taskCommands: '任务命令', eventCommands: '事件命令',
   visibleHooks: '线索候选', unresolved: '未解决事项', type: '命令类型', evidence: '依据',
 };
-function CandidateData({ value }: { value: unknown }): ReactNode {
-  if (Array.isArray(value)) return value.length ? <ol>{value.map((item, index) => <li key={index}><CandidateData value={item} /></li>)}</ol> : '无';
+function CandidateData({ value, currencies }: { value: unknown; currencies: CurrencyRegistry }): ReactNode {
+  if (Array.isArray(value)) return value.length ? <ol>{value.map((item, index) => <li key={index}><CandidateData value={item} currencies={currencies} /></li>)}</ol> : '无';
   if (value && typeof value === 'object') {
     const entries = Object.entries(value).filter(([, item]) => item !== undefined);
     return entries.length ? <dl>{entries.map(([key, item]) => <div key={key} style={{ display: 'contents' }}>
-      <dt>{updateFieldLabel(key) ?? (Object.hasOwn(candidateLabels, key) ? candidateLabels[key] : key)}</dt><dd><CandidateData value={item} /></dd>
+      <dt>{updateFieldLabel(key) ?? (Object.hasOwn(candidateLabels, key) ? candidateLabels[key] : key)}</dt><dd>{monetaryField(key, item, value, currencies) ?? <CandidateData value={item} currencies={currencies} />}</dd>
     </div>)}</dl> : '无';
   }
   return typeof value === 'boolean' ? value ? '是' : '否' : String(value ?? '无');
 }
-function CandidateDetails({ value, name }: { value: unknown; name: '变量' | '世界' }) {
+function CandidateDetails({ value, name, currencies }: { value: unknown; name: '变量' | '世界'; currencies: CurrencyRegistry }) {
   const [revealed, setRevealed] = useState(false);
   return <>
     <button className="raw-toggle" aria-expanded={revealed} onClick={() => setRevealed(!revealed)}>
       {revealed ? `隐藏完整${name}候选` : `主动查看完整${name}候选`}
     </button>
     {revealed && <section className="wf-candidate-data" aria-label={`完整${name}候选`}>
-      <CandidateData value={redactInspection(value, credentials())} />
+      <CandidateData value={redactInspection(value, credentials())} currencies={currencies} />
     </section>}
   </>;
 }
 
-function VariableList({ stage, result, pending }: { stage: 'entities' | 'variables'; result: VariableResult; pending?: string }) {
+function VariableList({ stage, result, pending, currencies }: {
+  stage: 'entities' | 'variables'; result: VariableResult; pending?: string; currencies: CurrencyRegistry;
+}) {
+  const displayCurrencies = { ...currencies };
+  for (const command of result.commands) if (command.type === 'RegisterCurrency')
+    displayCurrencies[command.currency.id] ??= command.currency;
   return <>
     <SectionTitle>{pending ? '待确认的候选' : '程序编译和校验后的候选'}</SectionTitle>
     {pending && <Note>{pending}</Note>}
@@ -463,7 +470,7 @@ function VariableList({ stage, result, pending }: { stage: 'entities' | 'variabl
     </section>}
     <VariableRows result={result} />
     <Note>{variableNotice}</Note>
-    <CandidateDetails value={{ commands: result.commands, unresolved: result.unresolved }} name="变量" />
+    <CandidateDetails currencies={displayCurrencies} value={{ commands: result.commands, unresolved: result.unresolved }} name="变量" />
   </>;
 }
 
@@ -504,13 +511,13 @@ function WorldOverview({ draft, result, review, onAll, saveId }: { draft: TurnDr
   </>;
 }
 
-function WorldList({ result, pending }: { result: WorldResult; pending?: string }) {
+function WorldList({ result, pending, currencies }: { result: WorldResult; pending?: string; currencies: CurrencyRegistry }) {
   return <>
     <SectionTitle>{pending ? '待确认的候选' : '程序校验后的候选'}</SectionTitle>
     {pending && <Note>{pending}</Note>}
     <WorldRows result={result} />
     <Note>{worldNotice}</Note>
-    <CandidateDetails name="世界" value={{ worldCommands: result.worldCommands, taskCommands: result.taskCommands,
+    <CandidateDetails currencies={currencies} name="世界" value={{ worldCommands: result.worldCommands, taskCommands: result.taskCommands,
       eventCommands: result.eventCommands, visibleHooks: result.visibleHooks, unresolved: result.unresolved }} />
   </>;
 }

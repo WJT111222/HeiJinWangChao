@@ -14,7 +14,7 @@ type JsonObject = { [key: string]: Json };
 
 const GAME_TIME_NOTE = 'ISO 8601 游戏时间，必须带时区偏移，例如 2026-10-18T09:00:00+08:00；不使用设备日期。';
 const DATE_NOTE = 'YYYY-MM-DD 格式的日历日期，例如 2026-10-18。';
-const MIN_SAVING = 20;
+const MIN_SAVING = 2;
 
 const isObject = (value: Json | undefined): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -143,6 +143,16 @@ export function factorRepeatedSchemas<T>(schema: { $schema?: string; oneOf: T[] 
   return { ...(schema.$schema ? { $schema: schema.$schema } : {}), definitions: ordered as Record<string, T>, oneOf: options as T[] };
 }
 
+/** Draft-07 names independent definitions with fragment identifiers. */
+export function useCatalogAnchors<T>(schema: { $schema?: string; definitions: Record<string,T>; oneOf: T[] }) {
+  const shorten = (value: T) => mapJson(value as Json, node =>
+    typeof node.$ref === 'string' && node.$ref.startsWith('#/definitions/')
+      ? { $ref: '#' + node.$ref.slice('#/definitions/'.length) } : undefined) as T;
+  return { ...schema, oneOf: schema.oneOf.map(shorten), definitions: Object.fromEntries(
+    Object.entries(schema.definitions).map(([name, value]) => [name, { $id: '#' + name, ...shorten(value) }]),
+  ) };
+}
+
 /** 把 {"$ref":"#/definitions/名称"} 展开回内联写法；用于测试与需要逐字段检查目录的代码。 */
 export function resolveCatalogRefs<T>(schema: T): T {
   const root = schema as Json;
@@ -150,9 +160,15 @@ export function resolveCatalogRefs<T>(schema: T): T {
   const definitions = root.definitions;
   const expand = (value: Json, seen: Set<string>): Json => mapJson(value, (node) => {
     if (typeof node.$ref !== 'string') return undefined;
-    const name = node.$ref.replace('#/definitions/', '');
+    const named = node.$ref.startsWith('#/definitions/');
+    const name = named ? node.$ref.slice('#/definitions/'.length) : node.$ref.slice(1);
     if (seen.has(name) || !(name in definitions)) throw new Error(`无法展开目录引用：${node.$ref}`);
-    return expand(definitions[name], new Set([...seen, name]));
+    const definition = definitions[name];
+    if (named || !isObject(definition)) return expand(definition, new Set([...seen, name]));
+    if (definition.$id !== node.$ref) throw new Error(`无法展开目录引用：${node.$ref}`);
+    const { $id: anchor, ...content } = definition;
+    void anchor;
+    return expand(content, new Set([...seen, name]));
   });
   const { definitions: _definitions, ...rest } = root;
   void _definitions;

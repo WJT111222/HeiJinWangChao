@@ -16,9 +16,10 @@ import { OpeningCityProfileSchema, isCustomCityId } from './openingCity';
 import { ActorRefSchema, IdsSchema, CountSchema, GameTimeSchema, IdSchema, TextSchema, entityTable } from './common';
 import { ProtagonistSchema } from './protagonist/schema';
 import { NpcSchema, SpecialNpcSchema, DormantNpcProfileSchema, SpecialProfileSchema } from './npc/schema';
-import { ImportantItemSchema } from './items/schema';
+import { StoredItemSchema } from './items/schema';
 import { EconomySchema } from './economy/schema';
-import { OrganizationSchema, ProtagonistFactionSchema } from './organizations/schema';
+import { builtInCurrencies, MinorUnitsSchema } from './economy/money';
+import { StoredOrganizationSchema, ProtagonistFactionSchema } from './organizations/schema';
 import { TimelineEntrySchema, StoredWorldEventSchema, StoredWorldTaskSchema, RetiredEventSchema, EventInteractionSchema } from './events/schema';
 import { eventById, validateEventLinks } from './events/lifecycle';
 import { MemoryStateSchema, npcKnowledgeKind } from './memories/schema';
@@ -44,7 +45,7 @@ export const StorySchema = z.strictObject({
   })).min(1).max(storyGuideReferenceLimit).optional(),
   actionOptions: z.array(TextSchema).optional(),
 });
-export const currentSaveVersion = 16;
+export const currentSaveVersion = 17;
 const legacyBirthdayEntry = z.strictObject({ birthDate: BirthDateSchema, recordedAge: CountSchema.optional() });
 export const SaveShape = {
   playMode: PlayModeSchema.optional(), system: SystemStateSchema.optional(),
@@ -70,9 +71,9 @@ export const SaveShape = {
   openingFaction: z.strictObject({ name: TextSchema, position: z.string() }).optional(),
   // 主角唯一的主势力绑定。只能由 Variables 依玩家指定或已确立的归属写入。
   protagonistFaction: ProtagonistFactionSchema.optional(),
-  npc: entityTable(NpcSchema), items: entityTable(ImportantItemSchema), economy: EconomySchema,
+  npc: entityTable(NpcSchema), items: entityTable(StoredItemSchema), economy: EconomySchema,
   dormantNpcProfiles: entityTable(DormantNpcProfileSchema).optional(),
-  organizations: entityTable(OrganizationSchema), locations: entityTable(LocationSchema),
+  organizations: entityTable(StoredOrganizationSchema), locations: entityTable(LocationSchema),
   nearbyAssessment: z.strictObject({ locationId: IdSchema, eventIds: z.array(IdSchema) }).optional(),
   events: entityTable(StoredWorldEventSchema), retiredEvents: entityTable(RetiredEventSchema), tasks: entityTable(StoredWorldTaskSchema), memories: MemoryStateSchema,
   relationshipMode: RelationshipModeSchema.optional(),
@@ -93,6 +94,7 @@ export const SaveShape = {
   })),
   appliedCommands: z.array(z.strictObject({
     turnId: IdSchema, commandId: IdSchema, fingerprint: TextSchema,
+    exchange: z.strictObject({ at: GameTimeSchema, netTargetMinor: MinorUnitsSchema.positive() }).optional(),
   })),
 };
 
@@ -202,6 +204,29 @@ export const GameStateSchema = GameStateFieldsSchema.superRefine((s, ctx) => {
     if (asset.ownerRef) actor(asset.ownerRef);
     if ('locationId' in asset) location(asset.locationId);
     if (asset.kind === 'property' && asset.mortgageDebtId) check(Object.hasOwn(s.economy.debts, asset.mortgageDebtId), '房贷不存在');
+  }
+  // Monetary fields are checked by their explicit IDs. A missing amount never
+  // contributes zero to another currency's balance or valuation.
+  const registered = (id: string) => Object.hasOwn(s.economy.currencies, id);
+  for (const id of Object.keys(s.economy.balances)) check(registered(id), '账户引用未登记币种');
+  for (const table of [s.economy.incomes, s.economy.debts, s.economy.properties, s.economy.vehicles, s.economy.otherAssets])
+    for (const row of Object.values(table)) check(registered(row.currencyId), '经济记录引用未登记币种');
+  function checkValueCurrency(value: number | null | undefined, id: string | undefined) {
+    check(value === undefined ? id === undefined : id !== undefined && registered(id), '货币估值缺少已登记币种或与金额不符');
+  }
+  for (const item of Object.values(s.items)) checkValueCurrency(item.referenceValue, item.referenceCurrencyId);
+  for (const org of Object.values(s.organizations)) {
+    if (org.kind === 'gang') checkValueCurrency(org.funds, org.fundsCurrencyId);
+    if (org.kind === 'business') {
+      checkValueCurrency(org.assetsEstimate, org.assetsCurrencyId);
+      checkValueCurrency(org.liquidityEstimate, org.liquidityCurrencyId);
+    }
+  }
+  if (s.system) {
+    check(registered(s.system.currencyId), '系统交付引用未登记币种');
+    for (const delivery of [...s.system.tasks.flatMap(task => task.reward.deliveries), ...s.system.shop.products.map(product => product.delivery)])
+      if (delivery.kind !== 'item' && delivery.currencyId !== undefined)
+        check(registered(delivery.currencyId), '系统交付引用未登记币种');
   }
   for (const debt of Object.values(s.economy.debts)) {
     for (const id of debt.collateralAssetIds) check(assets.some((a) => a.id === id), '抵押资产不存在');
@@ -352,6 +377,7 @@ export function createGameState(input: {
   protagonist: z.infer<typeof ProtagonistSchema>;
   locations: Record<string, z.infer<typeof LocationSchema>>;
   cash?: number | null; onlineBalance?: number | null;
+  balances?: GameState['economy']['balances'];
   relationshipMode?: RelationshipMode;
   companion?: z.infer<typeof SpecialNpcSchema>;
   companions?: readonly z.infer<typeof SpecialNpcSchema>[];
@@ -372,7 +398,7 @@ export function createGameState(input: {
     contactNpcIds: companions.map(npc => npc.id),
     npc: Object.fromEntries(companions.map(npc => [npc.id, { ...npc, phoneContact: npc.phoneContact ?? { status: 'known' } }])),
     locations: input.locations, items: {}, organizations: {}, events: {}, retiredEvents: {}, tasks: {},
-    economy: { cash: input.cash ?? null, onlineBalance: input.onlineBalance ?? null,
+    economy: { currencies: { ...builtInCurrencies }, balances: input.balances ?? { CNY: { cash: input.cash ?? null, onlineBalance: input.onlineBalance ?? null } },
       incomes: {}, debts: {}, properties: {}, vehicles: {}, otherAssets: {} },
     memories: { immediateWindowSize: 10, short: [], medium: [], long: [], npcSummaries: {} },
     timeline: [], journal: [], appliedCommands: [],

@@ -1,3 +1,5 @@
+import { explicitMoneyFixture } from './fixtures/moneyReply';
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { describe, expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { commitCommands, DomainCommandSchema, type DomainCommand } from '../domain/commands';
@@ -18,7 +20,7 @@ const narrative = '资产手续办理完成，各方确认了这次变更。';
 const story = { turnKind: 'regular' as const, narrative, summary: '完成本轮手续', variableGuide: [] };
 const write = (path: string, value: unknown) => `set economy.${path} = ${JSON.stringify(value)}`;
 function commandText(rows: readonly string[]) {
-  return ['<thinking>核对本轮发生的资产与财务变更。</thinking><说明>登记已经完成的事项。</说明><命令>', ...rows, '</命令>'].join('\n');
+  return explicitMoneyFixture(['<thinking>核对本轮发生的资产与财务变更。</thinking><说明>登记已经完成的事项。</说明><命令>', ...rows, '</命令>'].join('\n'));
 }
 function fixture() {
   const state = phoneGame();
@@ -41,9 +43,9 @@ describe('资产处置和原账目', () => {
     const sale = { action: 'sold', reason: '旧车已交割', to, income: receipt };
     const result = await parseTextVariables(commandText([write('assets[car].disposition', sale)]), state, draft);
     const next = commitCommands(state, draft.turnId, state.revision, result.commands);
-    expect(next.economy.cash).toBe(state.economy.cash! + receipt.amount);
-    expect(next.economy.onlineBalance).toBe(state.economy.onlineBalance);
-    expect(next.economy.incomes[receipt.id]).toEqual({ ...receipt, status: 'received', sourceTurnId: draft.turnId });
+    expect(next.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash! + receipt.amount);
+    expect(next.economy.balances.CNY.onlineBalance).toBe(state.economy.balances.CNY.onlineBalance);
+    expect(next.economy.incomes[receipt.id]).toEqual({ ...receipt, currencyId: 'CNY', status: 'received', sourceTurnId: draft.turnId });
     expect(next.economy.vehicles.car).toMatchObject({ id: 'car', ownerRef: to, statusText: '已出售。旧车已交割' });
     expect(next.protagonist.currentWear.currentVehicleAssetId).toBeUndefined();
     expect(ownedAssets(next).some(asset => asset.id === 'car')).toBe(false);
@@ -67,8 +69,8 @@ describe('资产处置和原账目', () => {
     expect(next.timeline.at(-1)?.title).toBe(title + ' · 临江公寓');
     expect(next.economy.debts).toEqual(state.economy.debts);
     expect(next.economy.incomes).toEqual(state.economy.incomes);
-    expect(next.economy.cash).toBe(state.economy.cash);
-    expect(next.economy.onlineBalance).toBe(state.economy.onlineBalance);
+    expect(next.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash);
+    expect(next.economy.balances.CNY.onlineBalance).toBe(state.economy.balances.CNY.onlineBalance);
   });
 
   it.each(['sold', 'transferred', 'lost', 'destroyed'] as const)('%s 拒绝处置他人资产', action => {
@@ -107,7 +109,7 @@ describe('资产处置和原账目', () => {
     expect(commands.map(command => command.type)).toEqual(['ReacquireAsset']);
     expect(next.economy.properties).toEqual({ flat: { ...state.economy.properties.flat, statusText: '主角重新持有' } });
     expect(next.economy.debts).toEqual(state.economy.debts);
-    expect(next.economy.cash).toBe(disposed.economy.cash! - price);
+    expect(next.economy.balances.CNY.cash).toBe(disposed.economy.balances.CNY.cash! - price);
     expect(next.timeline.slice(0, -1)).toEqual(disposed.timeline);
     expect(next.timeline.at(-1)?.title).toBe('回购 · 临江公寓');
     expect(commitCommands(next, nextDraft.turnId, disposed.revision, commands)).toEqual(next);
@@ -143,7 +145,7 @@ describe('资产处置和原账目', () => {
     ]), state, draft);
     expect(result.settlement).toBeUndefined();
     const settled = commitCommands(state, draft.turnId, state.revision, result.commands);
-    expect(settled.economy.cash).toBe(state.economy.cash! + 2000);
+    expect(settled.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash! + 2000);
     expect(settled.economy.vehicles).toEqual(state.economy.vehicles);
     expect(Object.keys(settled.economy.incomes)).toEqual([...Object.keys(state.economy.incomes), income.id]);
     const reacquire = result.commands.find(command => command.type === 'ReacquireAsset')!;
@@ -180,7 +182,7 @@ describe('资产处置和原账目', () => {
     for (const assetId of ['flat', 'studio']) expect(() => commitCommands(disposed, 'next-turn', disposed.revision, [{ ...found, assetId }]))
       .toThrow(expect.objectContaining({ code: 'ASSET_DISPOSITION' }));
     const buy = { ...found, assetId: 'flat', reacquisition: { action: 'purchased', from: null, reason: '回购',
-      statusText: '自住', account: 'cash', price: disposed.economy.cash! + 1 } } as const;
+      statusText: '自住', account: 'cash', price: disposed.economy.balances.CNY.cash! + 1 } } as const;
     expect(() => commitCommands(disposed, 'next-turn', disposed.revision, [buy])).toThrow(expect.objectContaining({ code: 'OWNERSHIP' }));
     expect(() => commitCommands(disposed, 'next-turn', disposed.revision, [{ ...found, assetId: 'flat',
       reacquisition: { ...found.reacquisition, action: 'returned', from: null } }])).toThrow(expect.objectContaining({ code: 'OWNERSHIP' }));
@@ -205,13 +207,13 @@ describe('预期收入与其他经济字段', () => {
     expect(next.economy.properties.flat.mortgageDebtId).toBeUndefined();
     expect(next.economy.properties.replacement.mortgageDebtId).toBe('mortgage');
     expect(next.economy.properties.ordinary.mortgageDebtId).toBeUndefined();
-    expect(next.economy.cash).toBe(state.economy.cash);
-    expect(next.economy.onlineBalance).toBe(state.economy.onlineBalance);
+    expect(next.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash);
+    expect(next.economy.balances.CNY.onlineBalance).toBe(state.economy.balances.CNY.onlineBalance);
   });
 
   it('同批购买的新房产已明确解除房贷时，结算补链不会重新添加', async () => {
     const { state, draft } = fixture();
-    const { id, ...property } = state.economy.properties.flat;
+    const { id, currencyId, ...property } = state.economy.properties.flat; void currencyId;
     const result = await parsePartialVariables(commandText([
       write('properties[replacement].purchase', { account: 'cash', price: 1000, property: { ...property, name: '新购房产' } }),
       write('debts[mortgage].terms', { collateralAssetIds: [id, 'replacement'], mortgagePropertyIds: [id] }),
@@ -221,7 +223,7 @@ describe('预期收入与其他经济字段', () => {
     expect(next.economy.debts.mortgage.collateralAssetIds).toEqual(['flat', 'replacement']);
     expect(next.economy.properties.flat.mortgageDebtId).toBe('mortgage');
     expect(next.economy.properties.replacement.mortgageDebtId).toBeUndefined();
-    expect(next.economy.cash).toBe(state.economy.cash! - 1000);
+    expect(next.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash! - 1000);
   });
 
   it('普通抵押不抢占其他房贷，只有抵押清单里的房产可成为本次房贷关联', () => {
@@ -241,7 +243,7 @@ describe('预期收入与其他经济字段', () => {
     expect(reassigned.economy.properties.flat.mortgageDebtId).toBe('consumer');
     expect(reassigned.economy.debts.consumer.collateralAssetIds).toEqual(['flat', 'car']);
     expect(reassigned.economy.debts.mortgage.collateralAssetIds).toEqual(['flat']);
-    expect(reassigned.economy.cash).toBe(state.economy.cash);
+    expect(reassigned.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash);
   });
 
   it.each(['repaid', 'cancelled'] as const)('原房贷为 %s 时可明确建立新房贷，完整保留旧债资料', async status => {
@@ -254,8 +256,8 @@ describe('预期收入与其他经济字段', () => {
     expect(next.economy.properties.flat.mortgageDebtId).toBe('refinanced');
     expect(next.economy.debts.refinanced.collateralAssetIds).toEqual(['flat']);
     expect(next.economy.debts.mortgage).toEqual(prior);
-    expect(next.economy.cash).toBe(state.economy.cash);
-    expect(next.economy.onlineBalance).toBe(state.economy.onlineBalance);
+    expect(next.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash);
+    expect(next.economy.balances.CNY.onlineBalance).toBe(state.economy.balances.CNY.onlineBalance);
   });
 
   it('新增、修改、终止预期收入，已有到账和后续独立到账保持原语义', async () => {
@@ -268,21 +270,21 @@ describe('预期收入与其他经济字段', () => {
       write('incomes[wage].expected', null),
       write('incomes[salary-receipt]', receipt),
     ], params);
-    expect(next.economy.incomes.wage).toEqual({ id: 'wage', ...schedule, amount: 600000, scheduleText: '改为每月二十日', status: 'cancelled' });
-    expect(next.economy.incomes.paid).toEqual({ id: 'paid', ...schedule, source: '其他佣金', status: 'expected' });
-    expect(next.economy.incomes['salary-receipt']).toEqual({ id: 'salary-receipt', ...receipt });
-    expect(next.economy.cash).toBe(state.economy.cash! + receipt.amount);
-    expect(next.economy.onlineBalance).toBe(state.economy.onlineBalance);
+    expect(next.economy.incomes.wage).toEqual({ id: 'wage', currencyId: 'CNY', ...schedule, amount: 600000, scheduleText: '改为每月二十日', status: 'cancelled' });
+    expect(next.economy.incomes.paid).toEqual({ id: 'paid', currencyId: 'CNY', ...schedule, source: '其他佣金', status: 'expected' });
+    expect(next.economy.incomes['salary-receipt']).toEqual({ id: 'salary-receipt', ...receipt, currencyId: 'CNY' });
+    expect(next.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash! + receipt.amount);
+    expect(next.economy.balances.CNY.onlineBalance).toBe(state.economy.balances.CNY.onlineBalance);
   });
 
   it('已过期但仍有效的安排可调整其他字段，原定日期和实际余额均保留', async () => {
     const { state, draft } = fixture();
     const expectedAt = '2026-10-01T09:00:00+08:00';
-    state.economy.incomes.wage = { id: 'wage', status: 'expected', ...schedule, expectedAt };
+    state.economy.incomes.wage = { currencyId: 'CNY', id: 'wage', status: 'expected', ...schedule, expectedAt };
     const updated = await apply([write('incomes[wage].expected', { ...schedule, expectedAt, amount: 520000 })], { state, draft });
     expect(updated.economy.incomes.wage).toEqual({ ...state.economy.incomes.wage, amount: 520000 });
-    expect(updated.economy.cash).toBe(state.economy.cash);
-    expect(updated.economy.onlineBalance).toBe(state.economy.onlineBalance);
+    expect(updated.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash);
+    expect(updated.economy.balances.CNY.onlineBalance).toBe(state.economy.balances.CNY.onlineBalance);
     expect(() => commitCommands(state, draft.turnId, state.revision, [{
       type: 'SetExpectedIncome', commandId: 'new-past-due', evidence: narrative, incomeId: 'new-wage',
       schedule: { ...schedule, expectedAt },
@@ -323,8 +325,8 @@ describe('预期收入与其他经济字段', () => {
     expect(next.economy.debts.mortgage).toMatchObject({ creditor: '原贷款接管机构', status: 'cancelled',
       principal: state.economy.debts.mortgage.principal, outstanding: state.economy.debts.mortgage.outstanding, collateralAssetIds: ['studio'] });
     expect(next.economy.debts.mortgage).not.toHaveProperty('dueAt');
-    expect(next.economy.cash).toBe(state.economy.cash);
-    expect(next.economy.onlineBalance).toBe(state.economy.onlineBalance);
+    expect(next.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash);
+    expect(next.economy.balances.CNY.onlineBalance).toBe(state.economy.balances.CNY.onlineBalance);
   });
 
   it('资料与债务入口拒绝类型越权、悬空引用或篡改金额', async () => {
@@ -345,7 +347,7 @@ describe('预期收入与其他经济字段', () => {
 
 it('旧档在正式回合处置资产并更新预期收入，读取与撤回完整还原数据', async () => {
   const {state} = fixture();
-  const old = migrateSave({ ...state, schemaVersion: 12 });
+  const old = migrateSave(legacyMoneyFixture({ ...state, schemaVersion: 12 }));
   const repo = await SaveRepository.open('asset-lifecycle-undo', new IDBFactory());
   try {
     const entry = { state: old, draft: createTurnDraft(old.saveId, old.revision, 'undo-finances', 'regular', '') };
@@ -406,14 +408,14 @@ describe('可更正的资料及未定账目', () => {
 
   it('旧档普通回合可以补两个余额，已确定为零也不能重新设定', async () => {
     const { state, draft } = fixture();
-    state.economy.cash = state.economy.onlineBalance = null;
-    const legacy = migrateSave({ ...state, schemaVersion: 13 });
+    state.economy.balances.CNY.cash = state.economy.balances.CNY.onlineBalance = null;
+    const legacy = migrateSave(legacyMoneyFixture({ ...state, schemaVersion: 13 }));
     const result = await parseTextVariables(commandText([
       write('cash', 0), write('onlineBalance', 23100),
     ]), legacy, draft);
     expect(result.commands.map(command => command.type)).toEqual(['EstablishBalance', 'EstablishBalance']);
     const next = commitCommands(legacy, draft.turnId, legacy.revision, result.commands);
-    expect(next.economy).toEqual({ ...legacy.economy, cash: 0, onlineBalance: 23100 });
+    expect(next.economy).toEqual({ ...legacy.economy, balances: { CNY: { cash: 0, onlineBalance: 23100 } } });
     expect(diffTurn(legacy, next).flatMap(group => group.rows).filter(row => row.value === '确定余额').map(row => row.subject))
       .toEqual(['现金', '线上资金']);
     for (const command of result.commands) expect(() => commitCommands(next, 'another-turn', next.revision, [command]))
@@ -432,8 +434,8 @@ describe('可更正的资料及未定账目', () => {
       'push economy.debts[mortgage].increases = {"kind":"additional","amount":1000,"reason":"新增借款已到账","account":"cash"}',
     ], params);
     expect(next.economy.debts.mortgage).toMatchObject({ principal: 11200, outstanding: 11700 });
-    expect(next.economy.cash).toBe(state.economy.cash! + 1000);
-    expect(next.economy.onlineBalance).toBe(state.economy.onlineBalance);
+    expect(next.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash! + 1000);
+    expect(next.economy.balances.CNY.onlineBalance).toBe(state.economy.balances.CNY.onlineBalance);
     expect(next.economy.incomes).toEqual(state.economy.incomes);
     expect(migrateSave(JSON.parse(JSON.stringify(next)))).toEqual(next);
     expect(playerView(next).debtIncreases.map(row => [row.kind, row.amount])).toEqual([

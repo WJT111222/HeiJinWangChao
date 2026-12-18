@@ -6,6 +6,8 @@ export const LeadershipSchema = z.strictObject({
   position: TextSchema, publicName: TextSchema.nullable(), description: z.string().optional(), npcId: IdSchema.optional(),
 }).refine(row => row.publicName !== null || row.npcId === undefined,
   '身份未公开的职位不绑定公开人物入口');
+import { CurrencyIdSchema } from '../economy/money';
+
 export const OrganizationRelationSchema = z.strictObject({
   organizationId: IdSchema, relation: TextSchema, description: z.string(),
 });
@@ -60,17 +62,23 @@ export const BusinessOrgSchema = z.strictObject({
 export const OrganizationSchema = z.discriminatedUnion('kind', [
   GangOrgSchema, GovernmentOrgSchema, CivilOrgSchema, BusinessOrgSchema,
 ]);
-export type Organization = z.infer<typeof OrganizationSchema>;
+export const StoredOrganizationSchema = z.discriminatedUnion('kind', [
+  GangOrgSchema.extend({ fundsCurrencyId: CurrencyIdSchema.optional() }),
+  GovernmentOrgSchema, CivilOrgSchema,
+  BusinessOrgSchema.extend({ assetsCurrencyId: CurrencyIdSchema.optional(), liquidityCurrencyId: CurrencyIdSchema.optional() }),
+]);
+export type Organization = z.infer<typeof StoredOrganizationSchema>;
 
 // Immutable identity and protagonist relation history are deliberately omitted.
 const commonChanges = { name: TextSchema, description: z.string(), keyNpcIds: IdsSchema, currentTaskIds: IdsSchema,
   leadership: z.array(LeadershipSchema), relations, departments, members };
-const gangChanges = { territoryText: z.string(), funds: MoneySchema, powerText: z.string(), industries: StringsSchema, internalStatus: z.string(), reputationText: z.string() };
+const gangChanges = { territoryText: z.string(), funds: MoneySchema, fundsCurrencyId: CurrencyIdSchema, powerText: z.string(), industries: StringsSchema, internalStatus: z.string(), reputationText: z.string() };
 const governmentChanges = { jurisdictionText: z.string(), lawfulPowers: StringsSchema, cases: StringsSchema, administrativeAffairs: StringsSchema,
   enforcementCapacityText: z.string(), publicTrustText: z.string(), internalStatus: z.string(), fundingText: z.string() };
 const civilChanges = { missionText: z.string(), supportersText: z.string(), membershipText: z.string(), activities: StringsSchema,
   activityAreaText: z.string(), publicInfluenceText: z.string(), fundingText: z.string() };
 const businessChanges = { sectors: StringsSchema, assetsEstimate: MoneySchema, liquidityEstimate: MoneySchema,
+  assetsCurrencyId: CurrencyIdSchema, liquidityCurrencyId: CurrencyIdSchema,
   ownershipText: z.string(), operatingStatus: z.string(), businessRelations: StringsSchema, reputationText: z.string(), operatingAreaText: z.string() };
 export const OrganizationChangesSchema = z.strictObject({ ...commonChanges, ...gangChanges, ...governmentChanges, ...civilChanges, ...businessChanges }).partial()
   .refine(value => Object.keys(value).length > 0, '组织更新不能为空');

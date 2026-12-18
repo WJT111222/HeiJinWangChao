@@ -33,7 +33,7 @@ it('正式签到结算将款项、物品及三类资产发到既有账本，主�
   expect(Object.values(settled.economy.incomes)).toMatchObject([
     { amount: 12345, account: 'onlineBalance', status: 'received', receivedAt: gameTime, source: '系统：打卡签到系统' },
   ]);
-  expect(settled.economy.onlineBalance).toBe(32345);
+  expect(settled.economy.balances.CNY.onlineBalance).toBe(32345);
   const ownerRef = { kind: 'protagonist', id: state.protagonist.id };
   expect(Object.values(settled.items)).toMatchObject([{ name: '活动证件', quantity: 1, ownerRef }]);
   expect(Object.values(settled.economy.properties)).toMatchObject([{ name: '签约工作室', ownerRef, locationId: state.protagonist.locationId }]);

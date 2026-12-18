@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { SaveRepository, saveDatabaseVersion } from '../services/storage/saveRepository';
@@ -166,7 +167,7 @@ it('完整性校验通过的同一时间线 V13 收藏，用同一基线预览�
   after.worldClock = '2029-04-28T00:00:00+08:00';
   await edit('saves', store => store.put(before));
   const meta = await repo.history.create(before.saveId, '旧版收藏');
-  const bytes = new TextEncoder().encode(JSON.stringify({ ...before, schemaVersion: 13 }));
+  const bytes = new TextEncoder().encode(JSON.stringify(legacyMoneyFixture({ ...before, schemaVersion: 13 })));
   const payload = { version: 1, digest: await digestBytes(bytes), rawBytes: bytes.byteLength, encoding: 'json', data: bytes.buffer };
   const selected = { saveId: before.saveId, id: meta.id, payload };
   const legacyMeta = { ...meta, digest: payload.digest, encoding: payload.encoding, rawBytes: payload.rawBytes };
@@ -175,7 +176,7 @@ it('完整性校验通过的同一时间线 V13 收藏，用同一基线预览�
   do { legacyMeta.bytes = byteCount(); } while (legacyMeta.bytes !== byteCount());
   await edit('historyMetadata', store => store.put(legacyMeta));
   await edit('historyPayloads', store => store.put(selected));
-  await edit('saves', store => store.put({ ...after, schemaVersion: 13 }));
+  await edit('saves', store => store.put(legacyMoneyFixture({ ...after, schemaVersion: 13 })));
 
   const storedRecord = async (name: string) => {
     let read!: IDBRequest<unknown>;
@@ -217,9 +218,9 @@ it('完整性校验通过的同一时间线 V13 收藏，用同一基线预览�
 });
 it('开局不能制造正式历史；预览状态被调用方改写不能改变恢复权威数据', async () => {
   await expect(repo.history.create('save-a', '未开局')).rejects.toMatchObject({ code: 'HISTORY_OPENING' });
-  await turns(3); const preview = await repo.history.preview('save-a', await oldest()), cash = preview.state.economy.cash;
-  preview.state.economy.cash = 999999;
-  const result = await repo.history.restore(preview.confirmation, '继续', true, true); expect(result.state.economy.cash).toBe(cash);
+  await turns(3); const preview = await repo.history.preview('save-a', await oldest()), cash = preview.state.economy.balances.CNY.cash;
+  preview.state.economy.balances.CNY.cash = 999999;
+  const result = await repo.history.restore(preview.confirmation, '继续', true, true); expect(result.state.economy.balances.CNY.cash).toBe(cash);
 });
 it('同页已有请求或浏览器没有 Web Locks，拒绝覆盖且不改任何数据', async () => {
   await turns(3); const preview = await repo.history.preview('save-a', await oldest()), before = await raw();
@@ -234,7 +235,7 @@ it('旧自动描述符无新摘要仍可读，当前数据库版本保留历史�
   await turns(3); const before = await raw(), control = before.records.saveControls![0].value as { records: object[] };
   await edit('saveControls', s => s.put({ ...control, records: control.records.map(entry => { const row = { ...entry } as { summary?: unknown }; delete row.summary; return row; }) }));
   const preview = await repo.history.preview('save-a', await oldest()); expect(preview.state.turnNumber).toBe(1);
-  expect(saveDatabaseVersion).toBe(18);
+  expect(saveDatabaseVersion).toBe(19);
 });
 it('删除正式存档原子删除关联收藏；导入同 ID 备份保留收藏但标记旧时间线', async () => {
   await turns(3); await repo.history.create('save-a', '收藏');

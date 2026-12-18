@@ -11,25 +11,25 @@ describe('领域命令与不变量', () => {
   it('购买同时扣款并建立唯一物品，原快照保持不变', () => {
     const before = game();
     const after = commitCommands(before, 'turn-a', 0, [purchase()]);
-    expect(after.economy.cash).toBe(7500);
+    expect(after.economy.balances.CNY.cash).toBe(7500);
     expect(after.items.shirt.ownerRef).toEqual({ kind: 'protagonist', id: 'hero' });
     expect(after.revision).toBe(1);
-    expect(before.economy.cash).toBe(10000);
+    expect(before.economy.balances.CNY.cash).toBe(10000);
     expect(before.items).toEqual({});
   });
   it('资金不足时整个命令批次失败', () => {
     const before = game();
     expect(() => commitCommands(before, 'turn-a', 0, [purchase(), purchase('buy2', 99999, 'shirt2')])).toThrow();
-    expect(before.economy.cash).toBe(10000);
+    expect(before.economy.balances.CNY.cash).toBe(10000);
     expect(before.items).toEqual({});
   });
   it('未知余额不能当作零或免费购买', () => {
-    const before = game(); before.economy.cash = null;
+    const before = game(); before.economy.balances.CNY.cash = null;
     expect(() => commitCommands(before, 'turn-a', 0, [purchase()])).toThrow('余额未定');
   });
   it('内部转账一增一减，不创建收入', () => {
     const after = commit([{ commandId: 'transfer', type: 'TransferFunds', evidence: '现金存入银行', from: 'cash', to: 'onlineBalance', amount: 2000 }]);
-    expect(after.economy.cash).toBe(8000); expect(after.economy.onlineBalance).toBe(22000);
+    expect(after.economy.balances.CNY.cash).toBe(8000); expect(after.economy.balances.CNY.onlineBalance).toBe(22000);
     expect(after.economy.incomes).toEqual({});
   });
   it('工资入账建立明细，借款只增加余额和债务，还款同步减债', () => {
@@ -41,7 +41,7 @@ describe('领域命令与不变量', () => {
         collateralAssetIds: [], autoPaymentAuthorized: false, source: '借款约定' } },
       { commandId: 'repay', type: 'RepayDebt', evidence: '已还款', account: 'cash', debtId: 'debt', amount: 2000 },
     ]);
-    expect(after.economy.cash).toBe(13000); expect(after.economy.onlineBalance).toBe(21000);
+    expect(after.economy.balances.CNY.cash).toBe(13000); expect(after.economy.balances.CNY.onlineBalance).toBe(21000);
     expect(after.economy.debts.debt.outstanding).toBe(3000);
     expect(Object.keys(after.economy.incomes)).toEqual(['salary']);
   });

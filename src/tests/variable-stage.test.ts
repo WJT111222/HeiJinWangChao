@@ -7,7 +7,7 @@ import { VariableStage } from '../workflows/variableStage';
 import { StoryStage } from '../workflows/storyStage';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { AiClient } from '../services/ai/client';
-import { CredentialVault } from '../services/ai/credentials';
+import { credentialId, CredentialVault } from '../services/ai/credentials';
 import { newChannel, defaultAiConfig } from '../services/ai/configuration';
 import type { Protocol } from '../services/ai/configuration';
 import { rerollStory, TurnDraftSchema, startStageAttempt } from '../domain/drafts';
@@ -24,7 +24,7 @@ const result = {
       commandId: 'text-v1:s1:c1',
       type: 'SpendFunds',
       evidence: '文本变量指令第1条',
-      account: 'cash',
+      account: { currencyId: 'CNY', kind: 'cash' },
       amount: 3000,
       purpose: '剧情消费',
     },
@@ -34,6 +34,7 @@ const result = {
 };
 function setup(protocol: Protocol = 'openai') {
   const channel = { ...newChannel(protocol), defaultModel: 'variables-only' };
+  if (channel.vertex) channel.vertex.auth = 'apiKey';
   const storyChannel = { ...newChannel(), defaultModel: 'story-only' };
   const config = defaultAiConfig();
   config.channels = [storyChannel, channel];
@@ -50,18 +51,18 @@ function setup(protocol: Protocol = 'openai') {
     },
   };
   const vault = new CredentialVault(store, store);
-  config.channels.forEach((item) => vault.set(item.id, 'mock-variable-key'));
+  config.channels.forEach((item) => vault.set(credentialId(item), 'mock-variable-key'));
   return { config, vault, settings: defaultSettings() };
 }
 function wire(value: unknown = result, protocol: Protocol = 'openai') {
   const text = typeof value === 'string' ? value.includes('<命令>') ? variableTextEnvelope(value) : value : variableReply(value);
   return Response.json(
-    protocol === 'openai'
+    protocol === 'openai' || protocol === 'deepseek'
       ? {
           choices: [{ message: { content: text }, finish_reason: 'stop' }],
           usage: { prompt_tokens: 23, completion_tokens: 9, total_tokens: 32 },
         }
-      : protocol === 'gemini'
+      : protocol === 'gemini' || protocol === 'vertex'
         ? {
             candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }],
             usageMetadata: { promptTokenCount: 23 },
@@ -164,8 +165,8 @@ describe('DeepSeek V4 Pro 官方 Variables', () => {
       expect(await repo.loadDraft('save-a')).toEqual(saved);
       expect(await repo.load('save-a')).toEqual(before);
       const committed = await repo.commitTurn({ ...submission(saved), useWorldStage: false });
-      expect(before.economy.cash).toBe(10000);
-      expect(committed.state.economy.cash).toBe(7000);
+      expect(before.economy.balances.CNY.cash).toBe(10000);
+      expect(committed.state.economy.balances.CNY.cash).toBe(7000);
       expect(committed.state.revision).toBe(before.revision + 1);
       expect(await repo.load('save-a')).toEqual(committed.state);
       expect(transport).toHaveBeenCalledTimes(1);
@@ -216,6 +217,35 @@ describe('DeepSeek V4 Pro 官方 Variables', () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each(['openai', 'deepseek', 'gemini', 'vertex', 'anthropic'] as const)(
+  '%s 用一次 Mock 变量请求完成港币收入及实际兑换', async protocol => {
+    const before = await repo.load('save-a');
+    const selected = rerollStory(draft, { ...draft.story!, narrative:'工作报酬收到150港币，其中100港币兑换成人民币92元。' });
+    await saveFixtureStory(repo, selected, draft.draftRevision);
+    const reply = '<命令>\n' + [
+      'set economy.incomes[pay-hkd] = ' + JSON.stringify({
+        source:'实际报酬', amount:15000, account:'cash', currencyId:'HKD', status:'received', receivedAt:gameTime,
+      }),
+      'push economy.exchanges = ' + JSON.stringify({
+        from:{currencyId:'HKD',kind:'cash'}, to:{currencyId:'CNY',kind:'onlineBalance'}, sourceMinor:10000,
+        quote:{fromCurrencyId:'HKD',toCurrencyId:'CNY',rate:'0.92',asOf:gameTime,source:'story',note:'实际成交'},
+      }),
+    ].join('\n') + '\n</命令>';
+    const transport = vi.fn<typeof fetch>(async () => wire(reply, protocol));
+    const input = setup(protocol);
+    input.settings.runtime.useWorldStage = false;
+    const saved = await runner(transport).generate({ ...input, draft:selected });
+    expect(saved.variables?.result.commands.map(command => command.type)).toEqual(['ReceiveIncome','ExchangeFunds']);
+    expect(await repo.load('save-a')).toEqual(before);
+    const settled = await repo.commitTurn({draft:saved,nextAction:'',useVariableStage:true,useWorldStage:false});
+    expect(settled.state.economy.balances.HKD).toEqual({cash:5000});
+    expect(settled.state.economy.balances.CNY).toEqual({cash:10000,onlineBalance:29200});
+    expect(Object.keys(settled.state.economy.incomes)).toEqual(['pay-hkd']);
+    expect(settled.state.appliedCommands.at(-1)?.exchange).toMatchObject({netTargetMinor:9200});
+    expect(transport).toHaveBeenCalledTimes(1);
+  },
+);
 
 describe('变量阶段真实请求到草稿保存', () => {
   it.each(['openai', 'gemini', 'anthropic'] as const)(

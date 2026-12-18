@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { IdSchema, IdsSchema, MoneySchema, TextSchema, GameTimeSchema, ActorRefSchema, entityTable } from '../common';
 
-export const AccountSchema = z.enum(['cash', 'onlineBalance']);
+import { AccountRefSchema, AccountSchema, CurrencyIdSchema } from './money';
+import { AccountsSchema } from './accounts';
+export { AccountSchema } from './money';
+// Saved candidates can contain the original RMB-only account string.
+export const CommandAccountSchema = z.union([AccountRefSchema, AccountSchema]);
+export const commandCurrency = { currencyId: CurrencyIdSchema.optional() };
+
 export const IncomeRecordSchema = z.strictObject({
   id: IdSchema, source: TextSchema, amount: MoneySchema.nullable(),
   status: z.enum(['expected', 'received', 'cancelled']),
@@ -18,18 +24,18 @@ export const DebtRecordSchema = z.strictObject({
 export const ExpectedIncomeSchema = IncomeRecordSchema.omit({ receivedAt: true, sourceTurnId: true }).extend({
   amount: MoneySchema, status: z.literal('expected'), scheduleText: TextSchema,
 });
-export const ExpectedIncomeChangesSchema = ExpectedIncomeSchema.omit({ id: true, status: true });
+export const ExpectedIncomeChangesSchema = ExpectedIncomeSchema.omit({ id: true, status: true }).extend(commandCurrency);
 
 export const DebtTermsSchema = DebtRecordSchema.pick({
   creditor: true, repaymentTerms: true, collateralAssetIds: true, autoPaymentAuthorized: true,
 }).partial().extend({
-  principal: MoneySchema.optional(), outstanding: MoneySchema.optional(),
+  principal: MoneySchema.optional(), outstanding: MoneySchema.optional(), ...commandCurrency,
   dueAt: GameTimeSchema.nullable().optional(), status: z.enum(['active', 'disputed', 'cancelled']).optional(),
   mortgagePropertyIds: IdsSchema.optional(),
 }).refine(value => Object.keys(value).length > 0, '至少提供一项债务变更');
 export const DebtIncreaseSchema = z.strictObject({
   amount: MoneySchema.positive(), kind: z.enum(['interest', 'penalty', 'additional', 'other']),
-  reason: TextSchema, account: AccountSchema.optional(),
+  reason: TextSchema, account: CommandAccountSchema.optional(), ...commandCurrency,
 }).refine(value => value.account === undefined || value.kind === 'additional', '仅实际到账的追加借款指定账户');
 export const IncreaseDebtCommandSchema = DebtIncreaseSchema.safeExtend({
   type: z.literal('IncreaseDebt'), commandId: IdSchema, evidence: TextSchema, debtId: IdSchema,
@@ -49,7 +55,7 @@ export const OtherAssetSchema = z.strictObject({
   ...assetBase, kind: z.literal('other'), category: TextSchema, details: z.string(),
 });
 export const assetTables = ['properties', 'vehicles', 'otherAssets'] as const;
-export const AssetValuationSchema = z.strictObject({ estimatedValue: MoneySchema, statusText: TextSchema });
+export const AssetValuationSchema = z.strictObject({ estimatedValue: MoneySchema, statusText: TextSchema, ...commandCurrency });
 const assetNameChange = { name: TextSchema.optional() };
 export const AssetDetailsSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('property'), changes: z.strictObject({ ...assetNameChange, ownershipText: z.string().optional() }) }),
@@ -61,22 +67,23 @@ export const AssetDetailsSchema = z.discriminatedUnion('kind', [
 export const ReceivedIncomeSchema = IncomeRecordSchema.extend({
   amount: MoneySchema.refine(amount => amount > 0, '金额必须为正'), status: z.literal('received'), receivedAt: GameTimeSchema,
 });
+export const CommandIncomeSchema = ReceivedIncomeSchema.extend(commandCurrency);
 const recipient = ActorRefSchema.extend({ kind: z.enum(['npc', 'organization']) });
 export const AssetDispositionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('sold'), reason: TextSchema, to: recipient.optional(),
-    income: ReceivedIncomeSchema.omit({ status: true, sourceTurnId: true, expectedAt: true, scheduleText: true }).optional() }),
+    income: CommandIncomeSchema.omit({ status: true, sourceTurnId: true, expectedAt: true, scheduleText: true }).optional() }),
   z.strictObject({ action: z.literal('transferred'), reason: TextSchema, to: recipient }),
   z.strictObject({ action: z.literal('lost'), reason: TextSchema }),
   z.strictObject({ action: z.literal('destroyed'), reason: TextSchema }),
 ]);
 const reacquisition = { reason: TextSchema, statusText: TextSchema };
 export const AssetReacquisitionSchema = z.discriminatedUnion('action', [
-  z.strictObject({ ...reacquisition, action: z.literal('purchased'), from: recipient.nullable(), account: AccountSchema,
+  z.strictObject({ ...reacquisition, action: z.literal('purchased'), from: recipient.nullable(), account: CommandAccountSchema,
     price: MoneySchema.refine(amount => amount > 0, '金额必须为正') }),
   z.strictObject({ ...reacquisition, action: z.literal('returned'), from: recipient.nullable() }),
   z.strictObject({ ...reacquisition, action: z.literal('found') }),
 ]);
-export const EconomySchema = z.strictObject({
+export const LegacyEconomySchema = z.strictObject({
   cash: MoneySchema.nullable(), onlineBalance: MoneySchema.nullable(),
   incomes: entityTable(IncomeRecordSchema), debts: entityTable(DebtRecordSchema),
   // A saved property can outlive its map location. New acquisitions still
@@ -84,5 +91,12 @@ export const EconomySchema = z.strictObject({
   properties: entityTable(PropertyAssetSchema.partial({ ownerRef: true, locationId: true })),
   vehicles: entityTable(VehicleAssetSchema.partial({ ownerRef: true })),
   otherAssets: entityTable(OtherAssetSchema.partial({ ownerRef: true })),
+});
+export const EconomySchema = AccountsSchema.extend({
+  incomes: entityTable(IncomeRecordSchema.extend({ currencyId: CurrencyIdSchema })),
+  debts: entityTable(DebtRecordSchema.extend({ currencyId: CurrencyIdSchema })),
+  properties: entityTable(PropertyAssetSchema.partial({ ownerRef: true, locationId: true }).extend({ currencyId: CurrencyIdSchema })),
+  vehicles: entityTable(VehicleAssetSchema.partial({ ownerRef: true }).extend({ currencyId: CurrencyIdSchema })),
+  otherAssets: entityTable(OtherAssetSchema.partial({ ownerRef: true }).extend({ currencyId: CurrencyIdSchema })),
 });
 export type Economy = z.infer<typeof EconomySchema>;

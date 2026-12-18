@@ -2,7 +2,7 @@ import { isInitialCompanion } from './npc/initialCompanions';
 import { dollCommand } from './systemFlow/dollCommands';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { systemCommandSchemas } from './systemFlow/schema';
-import { applySystemCommand, isSystemCommand, type SystemDeliveryCommand } from './systemFlow/rules';
+import { applySystemCommand, isSystemCommand, validateSystemCurrencies, type SystemDeliveryCommand } from './systemFlow/rules';
 import { applyMomentCommand, MomentCommentInput, MomentLikeInput, MomentPublishInput, isMomentCommand, retainRecentMoments } from './phoneMoments';
 import { TopicInput, seedTopic } from './phoneTopic';
 import { PureLoveCommandSchema } from './pureLove/schema';
@@ -14,15 +14,18 @@ import { applyHarem, applyHaremBackground } from './harem/apply';
 import type { SceneIntervention } from './events/narration';
 import { decisionConsequenceTime, validateStageWrite } from './events/stages';
 import { z } from 'zod';
-import { AccountSchema, assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetReacquisitionSchema, AssetValuationSchema,
+import { postAmount, readBalance, setBalance, transferAmount } from './economy/accounts';
+import { commandAccount, commandCurrencyId, commandItem, commandOrganization, organizationMoneyFields } from './economy/legacy';
+import { adjustMinor, CurrencySchema, registerCurrency, type AccountKind, type AccountRef } from './economy/money';
+import { commandCurrency, CommandAccountSchema, assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetReacquisitionSchema, AssetValuationSchema,
   DebtRecordSchema, DebtTermsSchema, ExpectedIncomeChangesSchema, IncreaseDebtCommandSchema, OtherAssetSchema, PropertyAssetSchema,
-  ReceivedIncomeSchema, VehicleAssetSchema } from './economy/schema';
+  CommandIncomeSchema, VehicleAssetSchema } from './economy/schema';
 import { ActorRefSchema, CommandDataError, DataError, CountSchema, IdSchema, MoneySchema, TextSchema, GameTimeSchema, requireData } from './common';
 import { EquipmentSchema } from './protagonist/schema';
-import { OwnedItemInputSchema } from './items/schema';
+import { OwnedItemCommandSchema } from './items/schema';
 import { NpcCreationSchema, NpcSchema } from './npc/schema';
 import { fillBirthday, refreshBirthday } from './birthdays';
-import { FactionBindingSchema, FinancialBasisSchema, OrganizationChangesSchema, OrganizationSchema, ProtagonistOrgKnowledgeSchema, organizationChangeFields } from './organizations/schema';
+import { FactionBindingSchema, FinancialBasisSchema, OrganizationChangesSchema, StoredOrganizationSchema, ProtagonistOrgKnowledgeSchema, organizationChangeFields } from './organizations/schema';
 import { StoredWorldEventSchema, WorldTaskSchema, HistoryRecordSchema } from './events/schema';
 import { GameStateSchema } from './state';
 import type { GameState } from './state';
@@ -31,22 +34,30 @@ import { validateTaskTransitions } from './npc/lifecycle';
 import { deleteEvent, validateEventLinks, validateEventWrite } from './events/lifecycle';
 import { maintainSceneTransition, sceneProtagonistLocation } from './sceneTransitions';
 import { completeTaskEventLinks } from './events/taskLinks';
+import { playerMoneyCommandTypes } from './economy/commandContract';
+import { ExchangeSchema, settleExchange } from './economy/exchange';
 import { OpeningInitialStateSchema, initializeOpeningState } from './openingInitialization';
 
 import { recordPhone, schedulePhone, ScheduledPhoneInput, StoryPhoneInput } from './phone';
 
 const base = { commandId: IdSchema, evidence: TextSchema };
+const trade = { tradeId: IdSchema.optional() };
 const positiveMoney = MoneySchema.refine((amount) => amount > 0, '金额必须为正');
 const DisposeAssetCommandSchema = z.strictObject({ ...base, type: z.literal('DisposeAsset'), assetId: IdSchema, disposition: AssetDispositionSchema });
 export const SceneDescriptionField = z.enum(['weatherText', 'environmentText']);
+const CommandPropertySchema = PropertyAssetSchema.extend(commandCurrency);
+const CommandVehicleSchema = VehicleAssetSchema.extend(commandCurrency);
+const CommandOtherAssetSchema = OtherAssetSchema.extend(commandCurrency);
 export const DomainCommandSchema = z.discriminatedUnion('type', [
+  z.strictObject({ ...base, type: z.literal('RegisterCurrency'), currency: CurrencySchema }),
+  ExchangeSchema.extend({ ...base, ...trade, type: z.literal('ExchangeFunds') }),
   z.strictObject({ ...base, type: z.literal('InitializeOpeningState'), changes: OpeningInitialStateSchema }),
-  z.strictObject({ ...base, type: z.literal('PurchaseItem'), account: AccountSchema, price: positiveMoney, item: OwnedItemInputSchema }),
-  z.strictObject({ ...base, type: z.literal('PurchaseVehicle'), account: AccountSchema, price: positiveMoney, vehicle: VehicleAssetSchema }),
-  z.strictObject({ ...base, type: z.literal('PurchaseProperty'), account: AccountSchema, price: positiveMoney, property: PropertyAssetSchema }),
-  z.strictObject({ ...base, type: z.literal('PurchaseOtherAsset'), account: AccountSchema, price: positiveMoney, asset: OtherAssetSchema }),
+  z.strictObject({ ...base, ...trade, type: z.literal('PurchaseItem'), account: CommandAccountSchema, price: positiveMoney, item: OwnedItemCommandSchema }),
+  z.strictObject({ ...base, ...trade, type: z.literal('PurchaseVehicle'), account: CommandAccountSchema, price: positiveMoney, vehicle: CommandVehicleSchema }),
+  z.strictObject({ ...base, ...trade, type: z.literal('PurchaseProperty'), account: CommandAccountSchema, price: positiveMoney, property: CommandPropertySchema }),
+  z.strictObject({ ...base, ...trade, type: z.literal('PurchaseOtherAsset'), account: CommandAccountSchema, price: positiveMoney, asset: CommandOtherAssetSchema }),
   // 原本持有、继承、受赠等不经本回合付款的资产登记；不改变余额。
-  z.strictObject({ ...base, type: z.literal('AcquireAsset'), asset: z.discriminatedUnion('kind', [PropertyAssetSchema, VehicleAssetSchema, OtherAssetSchema]) }),
+  z.strictObject({ ...base, type: z.literal('AcquireAsset'), asset: z.discriminatedUnion('kind', [CommandPropertySchema, CommandVehicleSchema, CommandOtherAssetSchema]) }),
   z.strictObject({ ...base, type: z.literal('UpdateAssetValuation'), table: z.enum(assetTables), assetId: IdSchema, valuation: AssetValuationSchema }),
   z.strictObject({ ...base, type: z.literal('UpdateAssetDetails'), assetId: IdSchema, details: AssetDetailsSchema }),
   DisposeAssetCommandSchema,
@@ -54,11 +65,11 @@ export const DomainCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...base, type: z.literal('SetExpectedIncome'), incomeId: IdSchema, schedule: ExpectedIncomeChangesSchema.nullable() }),
   z.strictObject({ ...base, type: z.literal('UpdateDebtTerms'), debtId: IdSchema, terms: DebtTermsSchema }),
   IncreaseDebtCommandSchema,
-  z.strictObject({ ...base, type: z.literal('EstablishBalance'), account: AccountSchema, amount: MoneySchema }),
-  z.strictObject({ ...base, type: z.literal('TransferFunds'), from: AccountSchema, to: AccountSchema, amount: positiveMoney }),
-  z.strictObject({ ...base, type: z.literal('ReceiveIncome'), income: ReceivedIncomeSchema }),
-  z.strictObject({ ...base, type: z.literal('Borrow'), account: AccountSchema, debt: DebtRecordSchema.extend({ principal: positiveMoney, outstanding: positiveMoney, status: z.literal('active') }) }),
-  z.strictObject({ ...base, type: z.literal('RepayDebt'), account: AccountSchema, debtId: IdSchema, amount: positiveMoney }),
+  z.strictObject({ ...base, type: z.literal('EstablishBalance'), account: CommandAccountSchema, amount: MoneySchema }),
+  z.strictObject({ ...base, type: z.literal('TransferFunds'), from: CommandAccountSchema, to: CommandAccountSchema, amount: positiveMoney }),
+  z.strictObject({ ...base, type: z.literal('ReceiveIncome'), income: CommandIncomeSchema }),
+  z.strictObject({ ...base, type: z.literal('Borrow'), account: CommandAccountSchema, debt: DebtRecordSchema.extend({ ...commandCurrency, principal: positiveMoney, outstanding: positiveMoney, status: z.literal('active') }) }),
+  z.strictObject({ ...base, type: z.literal('RepayDebt'), account: CommandAccountSchema, debtId: IdSchema, amount: positiveMoney }),
   z.strictObject({ ...base, type: z.literal('CreateNpc'), npc: NpcCreationSchema }),
   z.strictObject({ ...base, type: z.literal('SetEquipment'), equipment: EquipmentSchema }),
   z.strictObject({ ...base, type: z.literal('TransferItem'), itemId: IdSchema, from: ActorRefSchema.nullable(), to: ActorRefSchema }),
@@ -68,7 +79,7 @@ export const DomainCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...base, type: z.literal('DeleteEvent'), eventId: IdSchema, expectedStatus: z.enum(['resolved','cancelled']), reason: TextSchema }),
   z.strictObject({ ...base, type: z.literal('RecordHistory'), entry: HistoryRecordSchema }),
   z.strictObject({ ...base, type: z.literal('SaveTask'), task: WorldTaskSchema }),
-  z.strictObject({ ...base, type: z.literal('CreateOrganization'), organization: OrganizationSchema }),
+  z.strictObject({ ...base, type: z.literal('CreateOrganization'), organization: StoredOrganizationSchema }),
   z.strictObject({ ...base, type: z.literal('UpdateOrganization'), organizationId: IdSchema, expectedRevision: CountSchema, changes: OrganizationChangesSchema, financialBasis: FinancialBasisSchema.optional() }),
   z.strictObject({ ...base, type: z.literal('RecordOrgRelation'), organizationId: IdSchema, relation: TextSchema, reason: TextSchema, faction: FactionBindingSchema.optional() }),
   z.strictObject({ ...base, type: z.literal('RecordOrgKnowledge'), organizationId: IdSchema, entry: ProtagonistOrgKnowledgeSchema }),
@@ -105,21 +116,22 @@ export function allEntityIds(s: GameState): string[] {
 function newEntity(s: GameState, id: string) {
   requireData(!allEntityIds(s).includes(id), 'DUPLICATE_ID', `实体 ID 已存在：${id}`);
 }
-function balance(s: GameState, account: 'cash' | 'onlineBalance', change: number) {
-  const old = s.economy[account];
-  requireData(old !== null, 'UNKNOWN_BALANCE', '余额未定，不能执行交易');
-  const next = old + change;
-  requireData(Number.isSafeInteger(next) && next >= 0, 'INSUFFICIENT_FUNDS', '资金不足或金额超出安全范围');
-  s.economy[account] = next;
+function balance(s: GameState, account: AccountRef | AccountKind, change: number, currencyId?: string) {
+  const ref = commandAccount(account);
+  postAmount(s.economy, ref, { currencyId: currencyId ?? ref.currencyId, minor: Math.abs(change) }, change < 0 ? -1 : 1);
+}
+function valued<T extends { currencyId?: string }>(s: GameState, record: T) {
+  return { ...record, currencyId: commandCurrencyId(s.economy.currencies, record.currencyId) };
 }
 function ownedByProtagonist(s: GameState, ref: z.infer<typeof ActorRefSchema> | undefined) {
   requireData(ref?.kind === 'protagonist' && ref.id === s.protagonist.id, 'OWNERSHIP', '购买对象必须归主角持有');
 }
-function receiveIncome(s: GameState, income: z.infer<typeof ReceivedIncomeSchema>) {
+function receiveIncome(s: GameState, income: z.infer<typeof CommandIncomeSchema>) {
   newEntity(s, income.id);
   requireData(Date.parse(income.receivedAt) <= Date.parse(s.worldClock), 'FUTURE_INCOME', '未来收入不能提前入账');
-  balance(s, income.account, income.amount);
-  s.economy.incomes[income.id] = income;
+  const record = valued(s, income);
+  balance(s, { kind: record.account, currencyId: record.currencyId }, record.amount);
+  s.economy.incomes[record.id] = record;
 }
 function assetById(s: GameState, id: string) {
   const table = [s.economy.properties, s.economy.vehicles, s.economy.otherAssets].find(assets => Object.hasOwn(assets, id));
@@ -207,7 +219,9 @@ function updateDebtTerms(s: GameState, command: Extract<DomainCommand, { type: '
   const debt = s.economy.debts[command.debtId];
   requireData(debt && (debt.status === 'active' || debt.status === 'disputed'),
     'DEBT_STATUS', '只能变更尚未结清或取消的债务');
-  const { dueAt, mortgagePropertyIds, ...terms } = command.terms;
+  const { dueAt, mortgagePropertyIds, currencyId, ...terms } = command.terms;
+  if (currencyId !== undefined || terms.principal !== undefined || terms.outstanding !== undefined)
+    requireData(debt.currencyId === (currencyId ?? 'CNY'), 'CURRENCY_MISMATCH', '条款金额须采用债务币种');
   requireData((terms.principal === undefined || debt.principal === null) &&
     (terms.outstanding === undefined || debt.outstanding === null), 'DEBT_AMOUNT', '只能补填尚未确定的债务金额');
   const collateral = terms.collateralAssetIds ?? debt.collateralAssetIds;
@@ -239,6 +253,27 @@ function linkMortgages(s: GameState, commands: readonly DomainCommand[]) {
     if (property && debt && !debt.collateralAssetIds.includes(property.id)) debt.collateralAssetIds.push(property.id);
   }
 }
+// A declared exchange-for-purchase is one scene operation. Existing batch
+// isolation groups its two source statements, and commit also checks the link.
+function checkLinkedTrades(scene: readonly DomainCommand[]) {
+  const exchanges = new Map<string, Extract<DomainCommand, { type: 'ExchangeFunds' }>>();
+  const purchases = new Set<string>();
+  for (const command of scene) {
+    if (!('tradeId' in command) || !command.tradeId) continue;
+    if (command.type === 'ExchangeFunds') {
+      requireData(!exchanges.has(command.tradeId), 'FX_TRADE', '一个组合交易只能指定一笔兑换');
+      exchanges.set(command.tradeId, command);
+    } else {
+      const exchange = exchanges.get(command.tradeId);
+      const account = commandAccount(command.account);
+      requireData(exchange && exchange.to.currencyId === account.currencyId && exchange.to.kind === account.kind
+        && !purchases.has(command.tradeId), 'FX_TRADE', '组合购买须在指定到账账户完成兑换后结算');
+      purchases.add(command.tradeId);
+    }
+  }
+  requireData(exchanges.size === purchases.size, 'FX_TRADE', '组合兑换缺少对应购买');
+}
+
 export function applySystemDelivery(state: GameState, command: SystemDeliveryCommand, turnId: string) {
   const parsed = DomainCommandSchema.safeParse(command);
   requireData(parsed.success && ['ReceiveIncome', 'AcquireItem', 'AcquireAsset'].includes(parsed.data.type),
@@ -265,30 +300,36 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
     case 'ApplyPureLoveChanges': throw new DataError('STAGE_PERMISSION', '关系变更只能随人物阶段结算');
     case 'ApplyHaremChanges': applyHarem(s,c,turnId,pendingSceneClock,rejectPregnancy); break;
     case 'ApplyHaremBackground': applyHaremBackground(s,c,turnId); break;
+    case 'RegisterCurrency': s.economy.currencies = registerCurrency(s.economy.currencies, c.currency); break;
+    case 'ExchangeFunds': {
+      const { from, to, sourceMinor, quote, fee, targetMinor } = c;
+      return settleExchange(s.economy, { from, to, sourceMinor, quote, fee, targetMinor }, s.worldClock);
+    }
     case 'InitializeOpeningState': initializeOpeningState(s, c.changes, (id) => newEntity(s, id)); break;
     case 'PurchaseItem':
       newEntity(s, c.item.id); ownedByProtagonist(s, c.item.ownerRef); assertImportantItem(s, c.item);
-      balance(s, c.account, -c.price); s.items[c.item.id] = c.item; break;
+      balance(s, c.account, -c.price); s.items[c.item.id] = commandItem(s.economy.currencies, c.item); break;
     case 'PurchaseVehicle':
       newEntity(s, c.vehicle.id); ownedByProtagonist(s, c.vehicle.ownerRef);
-      balance(s, c.account, -c.price); s.economy.vehicles[c.vehicle.id] = c.vehicle; break;
+      balance(s, c.account, -c.price); s.economy.vehicles[c.vehicle.id] = valued(s, c.vehicle); break;
     case 'PurchaseProperty':
       newEntity(s, c.property.id); ownedByProtagonist(s, c.property.ownerRef);
-      balance(s, c.account, -c.price); s.economy.properties[c.property.id] = c.property; break;
+      balance(s, c.account, -c.price); s.economy.properties[c.property.id] = valued(s, c.property); break;
     case 'PurchaseOtherAsset':
       newEntity(s, c.asset.id); ownedByProtagonist(s, c.asset.ownerRef);
-      balance(s, c.account, -c.price); s.economy.otherAssets[c.asset.id] = c.asset; break;
+      balance(s, c.account, -c.price); s.economy.otherAssets[c.asset.id] = valued(s, c.asset); break;
     case 'AcquireAsset':
       newEntity(s, c.asset.id); ownedByProtagonist(s, c.asset.ownerRef);
-      if (c.asset.kind === 'property') s.economy.properties[c.asset.id] = c.asset;
-      else if (c.asset.kind === 'vehicle') s.economy.vehicles[c.asset.id] = c.asset;
-      else s.economy.otherAssets[c.asset.id] = c.asset;
+      if (c.asset.kind === 'property') s.economy.properties[c.asset.id] = valued(s, c.asset);
+      else if (c.asset.kind === 'vehicle') s.economy.vehicles[c.asset.id] = valued(s, c.asset);
+      else s.economy.otherAssets[c.asset.id] = valued(s, c.asset);
       break;
     case 'UpdateAssetValuation': {
       const asset = s.economy[c.table][c.assetId];
       requireData(asset, 'NOT_FOUND', '资产不存在');
       ownedByProtagonist(s, asset.ownerRef);
-      Object.assign(asset, c.valuation);
+      const currencyId = commandCurrencyId(s.economy.currencies, c.valuation.currencyId, asset.currencyId);
+      Object.assign(asset, c.valuation, { currencyId });
       break;
     }
     case 'DisposeAsset': disposeAsset(s, c, turnId); break;
@@ -324,43 +365,52 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
           requireData(due === previousDue || due >= Date.parse(s.worldClock),
             'INCOME_TIME', '新设的预期收入日期不能早于当前游戏时间');
         }
-        s.economy.incomes[c.incomeId] = { id: c.incomeId, status: 'expected', ...c.schedule };
+        const currencyId = commandCurrencyId(s.economy.currencies, c.schedule.currencyId, prior?.currencyId);
+        requireData(!prior || prior.currencyId === currencyId, 'CURRENCY_MISMATCH', '预期收入币种不能改变');
+        s.economy.incomes[c.incomeId] = { id: c.incomeId, status: 'expected', ...c.schedule, currencyId };
       }
       break;
     }
     case 'UpdateDebtTerms': updateDebtTerms(s, c); break;
-    case 'EstablishBalance':
-      requireData(s.economy[c.account] === null, 'BALANCE_EXISTS', '余额已经确定，不能重新设定');
-      s.economy[c.account] = c.amount;
+    case 'EstablishBalance': {
+      const account = commandAccount(c.account);
+      requireData(readBalance(s.economy, account) == null, 'BALANCE_EXISTS', '余额已经确定，不能重新设定');
+      setBalance(s.economy, account, c.amount);
       break;
+    }
     case 'IncreaseDebt': {
       const debt = s.economy.debts[c.debtId];
       requireData(debt && (debt.status === 'active' || debt.status === 'disputed') && debt.outstanding !== null,
         'DEBT_AMOUNT', '只能增加尚未结清且金额已确定的债务');
-      const outstanding = debt.outstanding + c.amount;
-      requireData(Number.isSafeInteger(outstanding), 'DEBT_AMOUNT', '未偿金额超出安全范围');
+      requireData(debt.currencyId === (c.currencyId ?? 'CNY'), 'CURRENCY_MISMATCH', '应以债务币种追加本金或利息');
+      requireData(c.amount <= Number.MAX_SAFE_INTEGER - debt.outstanding, 'DEBT_AMOUNT', '未偿金额超出安全范围');
       if (c.kind === 'additional') {
-        requireData(debt.principal !== null && Number.isSafeInteger(debt.principal + c.amount),
+        requireData(debt.principal !== null && c.amount <= Number.MAX_SAFE_INTEGER - debt.principal,
           'DEBT_AMOUNT', '追加借款需要已确定且有效的本金');
-        if (c.account !== undefined) balance(s, c.account, c.amount);
-        debt.principal += c.amount;
+        if (c.account !== undefined) balance(s, c.account, c.amount, debt.currencyId);
+        debt.principal = adjustMinor(debt.principal, c.amount);
       }
-      debt.outstanding = outstanding;
+      debt.outstanding = adjustMinor(debt.outstanding, c.amount);
       break;
     }
-    case 'TransferFunds':
-      requireData(c.from !== c.to, 'SAME_ACCOUNT', '内部转账需要两个不同账户');
-      balance(s, c.from, -c.amount); balance(s, c.to, c.amount); break;
+    case 'TransferFunds': {
+      const from = commandAccount(c.from);
+      transferAmount(s.economy, from, commandAccount(c.to), { currencyId: from.currencyId, minor: c.amount });
+      break;
+    }
     case 'ReceiveIncome': receiveIncome(s, c.income); break;
-    case 'Borrow':
+    case 'Borrow': {
       newEntity(s, c.debt.id);
       requireData(c.debt.principal === c.debt.outstanding, 'DEBT_AMOUNT', '新借款本金与未偿金额不一致');
-      balance(s, c.account, c.debt.principal); s.economy.debts[c.debt.id] = c.debt; break;
+      const record = valued(s, c.debt);
+      balance(s, c.account, record.principal, record.currencyId);
+      s.economy.debts[record.id] = record; break;
+    }
     case 'RepayDebt': {
       const debt = s.economy.debts[c.debtId];
       requireData(debt && debt.status === 'active' && debt.outstanding !== null
         && debt.outstanding >= c.amount, 'DEBT_AMOUNT', '债务不存在、未定或还款金额过大');
-      balance(s, c.account, -c.amount); debt.outstanding -= c.amount;
+      balance(s, c.account, -c.amount, debt.currencyId); debt.outstanding = adjustMinor(debt.outstanding, -c.amount);
       if (debt.outstanding === 0) debt.status = 'repaid';
       break;
     }
@@ -459,14 +509,14 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       newEntity(s, c.organization.id);
       requireData(!c.organization.protagonistKnown?.length, 'ORGANIZATION_KNOWLEDGE', '主角已知条目只能用RecordOrgKnowledge逐条记录');
       requireData(!Object.values(s.organizations).some(org => org.kind === c.organization.kind && org.name === c.organization.name), 'DUPLICATE_ORGANIZATION', '同类组织名称已存在，应复用稳定ID');
-      s.organizations[c.organization.id] = c.organization; break;
+      s.organizations[c.organization.id] = commandOrganization(s.economy.currencies, c.organization); break;
     case 'UpdateOrganization': {
       const old = s.organizations[c.organizationId];
       requireData(old, 'NOT_FOUND', '组织不存在');
       requireData(s.revision === c.expectedRevision, 'ENTITY_CONFLICT', '组织更新版本冲突');
       requireData(Object.keys(c.changes).every(key => organizationChangeFields[old.kind].includes(key)), 'ORGANIZATION_FIELD', '字段不属于该类组织');
       if (c.changes.name !== undefined) requireData(!Object.values(s.organizations).some(org => org.id !== old.id && org.kind === old.kind && org.name === c.changes.name), 'DUPLICATE_ORGANIZATION', '同类组织名称已存在');
-      const financial = ['funds', 'assetsEstimate', 'liquidityEstimate'].some(key => Object.hasOwn(c.changes, key));
+      const financial = organizationMoneyFields.some(([key]) => Object.hasOwn(c.changes, key));
       requireData(!financial || c.financialBasis, 'ORGANIZATION_FINANCE', '组织金额更新需要结构化时间与依据说明');
       if (c.financialBasis) requireData(Date.parse(c.financialBasis.at) <= Date.parse(s.worldClock), 'FUTURE_ORGANIZATION_FINANCE', '组织财务依据时间不能晚于当前游戏时间');
       // These are organization-owned figures, never player transactions or income.
@@ -484,7 +534,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
           s.protagonistFaction = rest;
         }
       }
-      s.organizations[old.id] = OrganizationSchema.parse({ ...old, ...changes });
+      s.organizations[old.id] = StoredOrganizationSchema.parse({ ...old, ...commandOrganization(s.economy.currencies, changes, old) });
       break;
     }
     case 'RecordOrgRelation': {
@@ -584,6 +634,7 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   const scene = parsed.slice(0, commands.length).filter(c => ordinary.has(c));
   const sceneLocation = sceneProtagonistLocation(current, scene);
   function execute(command: DomainCommand, worldStart?: string, systemBase?: GameState, location?: string) {
+    let netTargetMinor: number | undefined;
     try {
       if (command.type === 'ApplyPureLoveChanges') {
         const entityIds = new Set(sceneHooks?.entityCommands?.map(c => c.commandId));
@@ -593,15 +644,26 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
       } else if (command.type === 'ApplyPureLoveBackground') {
         requireData(background.includes(command), 'STAGE_PERMISSION', '伴侣动态须来自场外候选');
         applyPureLoveBackground(current, command, turnId);
-      } else apply(current, command, turnId, acknowledgedReceipts, false, worldStart, systemBase, location);
+      } else netTargetMinor = apply(current, command, turnId, acknowledgedReceipts, false, worldStart, systemBase, location);
     }
     catch (error) {
       if (error instanceof DataError) throw new CommandDataError(error, parsed.indexOf(command), command.type);
       throw error;
     }
-    current.appliedCommands.push({ turnId, commandId: command.commandId, fingerprint: fingerprint(command) });
+    current.appliedCommands.push({ turnId, commandId: command.commandId, fingerprint: fingerprint(command),
+      ...(netTargetMinor === undefined ? {} : { exchange: { at: current.worldClock, netTargetMinor } }),
+    });
   }
-  scene.filter(c => !isSystemCommand(c)).forEach(c => execute(c, undefined, undefined, sceneLocation));
+  checkLinkedTrades(scene);
+  for (const command of scene) {
+    if (isSystemCommand(command)) {
+      try { validateSystemCurrencies(current, command); }
+      catch (error) {
+        if (error instanceof DataError) throw new CommandDataError(error, parsed.indexOf(command), command.type);
+        throw error;
+      }
+    } else execute(command, undefined, undefined, sceneLocation);
+  }
   // 发货和任务时间以本回合有效现场为准，开放标记仍来自请求时的正式快照。
   scene.filter(isSystemCommand).forEach(c => execute(c, undefined, state));
   // Program-authored follow-ups see the already-applied scene. Keep the original
@@ -617,6 +679,8 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   sceneHooks?.after?.(current);
   if (fresh.length === 0) return current;
   const world = parsed.slice(commands.length).filter(c => ordinary.has(c));
+  for (const command of world) if (playerMoneyCommandTypes.has(command.type))
+    throw new CommandDataError(new DataError('STAGE_PERMISSION', '场外阶段不能结算主角资金'), parsed.indexOf(command), command.type);
   // 排期须看到场外提示词使用的现场状态。仍在本次私有投影内，后续命令照原顺序校验和记账。
   if (world.some(c => c.type === 'SchedulePhoneMessage')) maintainSceneTransition(state, current, scene);
   for (const command of parsed.slice(commands.length)) {

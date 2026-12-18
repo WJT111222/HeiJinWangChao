@@ -9,6 +9,8 @@ import { SceneEventCreationSchema, SceneEventStateSchema } from '../../domain/ev
 import { OpeningInitialStateSchema } from '../../domain/openingInitialization';
 import { DomainCommandSchema, fingerprint } from '../../domain/commands';
 import type { DomainCommand } from '../../domain/commands';
+import { hasExplicitMoney } from '../../domain/economy/commandContract';
+import { CurrencyIdSchema, MinorUnitsSchema } from '../../domain/economy/money';
 import { DataError, GameTimeSchema, IdSchema } from '../../domain/common';
 import { aggregateDomainDiagnostic } from './aggregateDiagnostics';
 import { LocationChangesSchema, NpcProfileChangesSchema, variableCommandSchemas } from '../../domain/variableCommands';
@@ -304,7 +306,11 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
           mapped = { ...common, type: 'UpdateItem', itemId: id, expectedRevision: context.expectedRevision,
             expectedQuantity: old, changes: { quantity: old + command.value }, quantityReason: command.value > 0 ? 'gain' : 'consumption' };
         } else {
-          const changes = variableCommandSchemas[6].shape.changes.safeParse({[mapping.field]:command.value});
+          const reference = mapping.field === 'referenceValue' && typeof command.value === 'object' && command.value !== null;
+          const valuation = reference ? z.strictObject({ currencyId: CurrencyIdSchema, minor: MinorUnitsSchema.nullable() }).safeParse(command.value) : undefined;
+          if (valuation && !valuation.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, valuation.error));
+          const changes = variableCommandSchemas[6].shape.changes.safeParse(valuation
+            ? { referenceValue: valuation.data.minor, referenceCurrencyId: valuation.data.currencyId } : { [mapping.field]: command.value });
           if (!changes.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error, mapping.field));
           mapped = {...common,type:'UpdateItem',itemId:id,expectedRevision:context.expectedRevision,expectedQuantity:old,changes:changes.data};
         }
@@ -326,6 +332,9 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     if (!parsed.success) return failed('domain_validation_failed', origin, [], diagnosticForRule(command, 'domain_schema'));
     if (prior && fingerprint(prior) !== fingerprint(parsed.data)) return failed('duplicate_or_conflicting_command', origin);
     const c = parsed.data;
+    if (context.explicitMoney && !prior && !hasExplicitMoney(c))
+      return failed('type_mismatch', origin, [], { ...diagnosticForRule(command, 'domain_schema'),
+        domainRule: 'explicit_currency_required', commandType: c.type });
     const created = c.type === 'AcquireItem' || c.type === 'PurchaseItem' ? c.item.id
       : c.type === 'PurchaseVehicle' ? c.vehicle.id : c.type === 'PurchaseProperty' ? c.property.id
       : c.type === 'PurchaseOtherAsset' || c.type === 'AcquireAsset' ? c.asset.id : c.type === 'ReceiveIncome' ? c.income.id

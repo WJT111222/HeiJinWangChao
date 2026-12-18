@@ -1,9 +1,11 @@
+import { formatAmount } from '../../domain/economy/money';
 import type { GameState } from '../../domain/state';
-import { fingerprint } from '../../domain/commands';
+import { DomainCommandSchema, fingerprint } from '../../domain/commands';
 import { npcKnowledgeKind } from '../../domain/memories/schema';
 import { appliedDebtIncreases } from '../../domain/economy/increases';
-import { accountLabels, debtIncreaseLabels } from '../panels/economyView';
-import { playerView,money,dateTime } from '../panels/playerView';
+import { balanceText, accountLabels, debtIncreaseLabels, ownedAssets } from '../panels/economyView';
+import { playerView,recordMoney,dateTime } from '../panels/playerView';
+import { monetaryField } from '../panels/moneyFields';
 import { protagonistInventory,itemDescription } from '../panels/inventory';
 import { eventArchive,eventStatusLabels } from '../panels/eventArchive';
 import { locationText } from './atmosphere';
@@ -40,7 +42,8 @@ function update(rows: ChangeRow[], key: string, subject: string, a: string, b: s
 
 type Inventory = ReturnType<typeof protagonistInventory>;
 
-function appendInventoryChanges(rows: ChangeRow[], before: Inventory, after: Inventory) {
+function appendInventoryChanges(rows: ChangeRow[], before: Inventory, after: Inventory,
+  oldState: GameState, newState: GameState) {
  const oldItems = new Map(before.items.map(item => [item.id, item]));
  const newItems = new Map(after.items.map(item => [item.id, item]));
  for (const item of after.items) {
@@ -58,6 +61,11 @@ function appendInventoryChanges(rows: ChangeRow[], before: Inventory, after: Inv
    });
   }
   update(rows, `condition:${item.id}`, item.name, text(old.conditionText), text(item.conditionText), target, '状态');
+  if (old.referenceValue !== item.referenceValue || old.referenceCurrencyId !== item.referenceCurrencyId) {
+   update(rows, `reference:${item.id}`, item.name,
+    recordMoney(old.referenceValue ?? null, old.referenceCurrencyId, oldState.economy.currencies),
+    recordMoney(item.referenceValue ?? null, item.referenceCurrencyId, newState.economy.currencies), target, '参考价值');
+  }
   const equipped = after.equipped.has(item.id);
   if (before.equipped.has(item.id) !== equipped) {
    rows.push({ key: `equipped:${item.id}`, subject: item.name, value: equipped ? '已装备' : '卸下装备', tone: 'mod', target });
@@ -74,7 +82,8 @@ function appendInventoryChanges(rows: ChangeRow[], before: Inventory, after: Inv
 
 type Organizations = GameState['organizations'];
 
-function appendOrganizationChanges(rows: ChangeRow[], visible: readonly Organizations[string][], before: Organizations, after: Organizations) {
+function appendOrganizationChanges(rows: ChangeRow[], visible: readonly Organizations[string][], oldState: GameState, newState: GameState) {
+ const before = oldState.organizations, after = newState.organizations;
  for (const org of visible) {
   const old = before[org.id];
   const target: ChangeTarget = { panel: '势力组织', id: org.id };
@@ -83,6 +92,11 @@ function appendOrganizationChanges(rows: ChangeRow[], visible: readonly Organiza
    continue;
   }
   update(rows, `org-relation:${org.id}`, org.name, old.protagonistRelation, org.protagonistRelation, target, '与主角关系');
+  for (const [key, heading] of [['funds','组织资金'], ['assetsEstimate','资产估值'], ['liquidityEstimate','流动资金估值']] as const) {
+   const previous = monetaryField(key, Reflect.get(old, key), old, oldState.economy.currencies) ?? '未记录';
+   const current = monetaryField(key, Reflect.get(org, key), org, newState.economy.currencies) ?? '未记录';
+   update(rows, `org-amount:${org.id}:${key}`, org.name, previous, current, target, heading);
+  }
   for (const relation of org.relations ?? []) {
    const was = old.relations?.find(entry => entry.organizationId === relation.organizationId);
    if (!changed(was, relation)) continue;
@@ -105,6 +119,35 @@ function appendOrganizationChanges(rows: ChangeRow[], visible: readonly Organiza
  }
 }
 
+const economyTarget = { panel: '经济与资产' } as const;
+function appendEconomyChanges(rows: ChangeRow[], before: GameState, after: GameState) {
+ const { economy: previous } = before, { economy: current } = after;
+ const oldAssets = new Map(ownedAssets(before).map(asset => [asset.id, asset]));
+ const assets = new Map(ownedAssets(after).map(asset => [asset.id, asset]));
+ for (const id of new Set([...oldAssets.keys(), ...assets.keys()])) {
+  const old = oldAssets.get(id), asset = assets.get(id);
+  if (old?.estimatedValue == null && asset?.estimatedValue == null) continue;
+  update(rows, `asset-value:${id}`, asset?.name ?? old!.name,
+   old ? recordMoney(old.estimatedValue, old.currencyId, previous.currencies) : '未持有',
+   asset ? recordMoney(asset.estimatedValue, asset.currencyId, current.currencies) : '已不持有',
+   economyTarget, '资产估值');
+ }
+ for (const income of Object.values(current.incomes)) {
+  const old = previous.incomes[income.id];
+  if (old?.amount === income.amount && old.currencyId === income.currencyId && old.status === income.status) continue;
+  const label = { expected: '预期收入', received: '已到账收入', cancelled: '已取消收入' };
+  update(rows, `income-amount:${income.id}`, income.source,
+   old ? label[old.status] + ' · ' + recordMoney(old.amount, old.currencyId, previous.currencies) : '未记录',
+   label[income.status] + ' · ' + recordMoney(income.amount, income.currencyId, current.currencies), economyTarget, '收入');
+ }
+ for (const debt of Object.values(current.debts)) {
+  const old = previous.debts[debt.id];
+  update(rows, `debt-amount:${debt.id}`, debt.creditor,
+   old ? recordMoney(old.outstanding, old.currencyId, previous.currencies) : '未记录',
+   recordMoney(debt.outstanding, debt.currencyId, current.currencies), economyTarget, '未偿债务');
+ }
+}
+
 function elapsed(a:string,b:string){const ms=Date.parse(b)-Date.parse(a),absolute=Math.abs(ms);
  const units=[['天',86400000],['小时',3600000],['分钟',60000],['秒',1000]] as const;let remaining=absolute;const parts:string[]=[];
  for(const [label,size] of units){const count=size===1000?remaining/1000:Math.floor(remaining/size);if(count){parts.push(`${count}${label}`);remaining-=count*size;}}
@@ -120,14 +163,39 @@ export function diffTurn(before:GameState,after:GameState):ChangeGroup[]{
  if(before.protagonist.locationId!==after.protagonist.locationId)update(time,'place','地点',location(before,before.protagonist.locationId),location(after,after.protagonist.locationId),map,undefined,true);
  update(time,'weather','天气',text(before.weatherText),text(after.weatherText),profile);
  update(time,'environment','环境',text(before.environmentText),text(after.environmentText),profile);
- for(const [key,label] of [['cash','现金'],['onlineBalance','线上资金']] as const){const a=before.economy[key],b=after.economy[key];if(a===b)continue;
-  const delta=a!==null&&b!==null?BigInt(b)-BigInt(a):undefined;
-  me.push({key,subject:label,value:a===null&&b!==null?'确定余额':delta===undefined?'变更':`${delta>0n?'+':''}${money(delta)}`,detail:`${money(a)} → ${money(b)}`,tone:delta===undefined?'mod':delta>0n?'up':'down',target:{panel:'经济与资产'}});
+ const balanceCurrencies = new Set([...Object.keys(before.economy.balances), ...Object.keys(after.economy.balances)]);
+ for (const id of balanceCurrencies) {
+  for (const kind of ['cash', 'onlineBalance'] as const) {
+   const previous = before.economy.balances[id]?.[kind], current = after.economy.balances[id]?.[kind];
+   if (previous === current) continue;
+   const accounts = Object.hasOwn(after.economy.currencies, id) ? after.economy : before.economy;
+   const delta = previous != null && current != null ? BigInt(current) - BigInt(previous) : undefined;
+   const amount = delta === undefined ? (current != null ? '确定余额' : '变更')
+     : (delta > 0n ? '+' : '') + recordMoney(delta, id, accounts.currencies);
+   me.push({key:id === 'CNY' ? kind : `balance:${id}:${kind}`,
+     subject:id === 'CNY' ? accountLabels[kind] : `${id} ${accountLabels[kind]}`,value:amount,
+     detail:`${balanceText(previous,id,accounts)} → ${balanceText(current,id,accounts)}`,
+     tone:delta===undefined?'mod':delta>0n?'up':'down',target:{panel:'经济与资产'}});
+  }
  }
+ appendEconomyChanges(me,before,after);
  const receipts=added(before.appliedCommands,after.appliedCommands,receipt=>JSON.stringify([receipt.turnId,receipt.commandId]));
+ for (const receipt of receipts) {
+  if (!receipt.exchange) continue;
+  let command: ReturnType<typeof DomainCommandSchema.safeParse>;
+  try { command = DomainCommandSchema.safeParse(JSON.parse(receipt.fingerprint)); }
+  catch { continue; }
+  if (!command.success || command.data.type !== 'ExchangeFunds') continue;
+  const fx = command.data;
+  const out = formatAmount({currencyId:fx.from.currencyId,minor:fx.sourceMinor},after.economy.currencies);
+  const received = formatAmount({currencyId:fx.to.currencyId,minor:receipt.exchange.netTargetMinor},after.economy.currencies);
+  const fee = fx.fee ? ' · 手续费 ' + formatAmount(fx.fee,after.economy.currencies) : '';
+  me.push({key:`exchange:${receipt.turnId}:${receipt.commandId}`,subject:'货币兑换',value:`${out} → ${received}`,
+    detail:`1 ${fx.from.currencyId} = ${fx.quote.rate} ${fx.to.currencyId}${fee}`,tone:'mod',target:{panel:'经济与资产'}});
+ }
  for(const entry of appliedDebtIncreases(receipts))me.push({key:`debt:${entry.turnId}:${entry.commandId}`,
-  subject:after.economy.debts[entry.debtId]?.creditor??'债务',field:debtIncreaseLabels[entry.kind],value:`+${money(entry.amount)}`,
-  detail:entry.reason+(entry.account?` · 到账 ${accountLabels[entry.account]}`:''),tone:'up',target:{panel:'经济与资产'}});
+  subject:after.economy.debts[entry.debtId]?.creditor??'债务',field:debtIncreaseLabels[entry.kind],value:`+${formatAmount({ minor: entry.amount, currencyId: entry.currencyId ?? 'CNY' }, after.economy.currencies)}`,
+  detail:entry.reason+(entry.account?` · 到账 ${accountLabels[typeof entry.account === 'string' ? entry.account : entry.account.kind]}`:''),tone:'up',target:{panel:'经济与资产'}});
  for(const [key,label] of [['healthText','身体'],['emotionText','情绪'],['publicStatus','社会状态'],['legalStatus','法律状态']] as const)update(me,key,label,text(before.protagonist[key]),text(after.protagonist[key]),profile);
  const wearNames=(state:GameState,key:keyof GameState['protagonist']['currentWear'])=>{
   const value=state.protagonist.currentWear[key],ids=Array.isArray(value)?value:value?[value]:[];
@@ -154,8 +222,8 @@ export function diffTurn(before:GameState,after:GameState):ChangeGroup[]{
  }
  const oldInventory = protagonistInventory(previousView.items, before.protagonist);
  const newInventory = protagonistInventory(currentView.items, after.protagonist);
- appendInventoryChanges(items, oldInventory, newInventory);
- appendOrganizationChanges(world, currentView.organizations, before.organizations, after.organizations);
+ appendInventoryChanges(items, oldInventory, newInventory, before, after);
+ appendOrganizationChanges(world, currentView.organizations, before, after);
  const priorEvents=eventArchive(previousView),events=eventArchive(currentView),worldNote='客观世界档案 · 不代表主角新增知情';
  for(const event of events.records.values()){const old=priorEvents.records.get(event.id),title=event.detail?.title??old?.detail?.title??'历史事件',target:ChangeTarget={panel:'世界事件',id:event.id};
   if(!old)world.push({key:`event:${event.id}`,subject:title,value:event.eventKind==='sub'?'新阶段':'新事件',detail:`${worldNote} · ${eventStatusLabels[event.status]}${event.fixedEndAt?` · 固定结束：${dateTime(event.fixedEndAt)}`:''}`,tone:event.eventKind==='sub'?'mod':'add',target});

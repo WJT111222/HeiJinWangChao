@@ -85,7 +85,7 @@ async function setup(page: Page, marker?: string, bodies: unknown[] = [], contro
               unresolved: [],
             });
     if (body.model === 'variables' && control.registerProperty) {
-      const property = { name: '月港旧居', ownerRef: { kind: 'protagonist', id: 'hero' }, estimatedValue: 10000,
+      const property = { name: '月港旧居', ownerRef: { kind: 'protagonist', id: 'hero' }, estimatedValue: 10000, currencyId: 'CNY',
         source: '继承', statusText: '可入住', locationId: 'chongqing', ownershipText: '主角名下' };
       content = content.replace('</命令>', 'set economy.properties[old_house] = ' + JSON.stringify(property) + '\n</命令>');
     }
@@ -449,8 +449,8 @@ for (const mode of ['native', 'native-delivery', 'peinture-1118', 'peinture-1124
     expect(state.revision).toBe(before.revision + 1);
     expect(state.turnNumber).toBe(before.turnNumber + 1);
     expect(state.journal.at(-1).story.narrative).toBe(candidate.story.narrative);
-    expect(state.economy.properties.old_house).toMatchObject({ kind: 'property', name: '月港旧居', source: '继承' });
-    expect(state.economy.cash).toBe(before.economy.cash);
+    expect(state.economy.properties.old_house).toMatchObject({ kind: 'property', name: '月港旧居', source: '继承', estimatedValue: 10000, currencyId: 'CNY' });
+    expect(state.economy.balances.CNY.cash).toBe(before.economy.balances.CNY.cash);
     expect(await snapshots(page, 'read')).toEqual([]);
   });
 }

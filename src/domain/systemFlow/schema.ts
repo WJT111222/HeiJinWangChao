@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CountSchema, GameTimeSchema, IdSchema, TextSchema } from '../common';
+import { AccountSchema, CurrencyIdSchema } from '../economy/money';
 import { ItemCategorySchema } from '../items/schema';
 
 export const systemTemplateIds = ['faction', 'checkin', 'clown', 'red', 'doll', 'custom'] as const;
@@ -48,18 +49,18 @@ export const SystemDraftConfigSchema = SystemConfigSchema.safeExtend({
 });
 
 export const SystemDeliverySchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('money'), amount: CountSchema }),
+  z.strictObject({ kind: z.literal('money'), amount: CountSchema, currencyId: CurrencyIdSchema.optional(), account: AccountSchema.optional() }),
   z.strictObject({ kind: z.literal('item'), name: TextSchema, quantity: z.int().positive(),
     category: ItemCategorySchema.optional(), description: z.string().optional() }),
   z.strictObject({ kind: z.literal('asset'), name: TextSchema, description: z.string().optional(),
-    assetKind: z.enum(['property','vehicle','other']).optional(), locationId: IdSchema.optional(), value: CountSchema.optional() }),
+    assetKind: z.enum(['property','vehicle','other']).optional(), locationId: IdSchema.optional(), value: CountSchema.optional(), currencyId: CurrencyIdSchema.optional() }),
 ]);
 export type SystemDelivery = z.infer<typeof SystemDeliverySchema>;
 export const SystemProductSchema = z.strictObject({
   id: IdSchema, name: TextSchema, description: z.string(), price: CountSchema, delivery: SystemDeliverySchema,
 });
 export type SystemProduct = z.infer<typeof SystemProductSchema>;
-export const systemDeliveryFormat = 'delivery 三选一：{kind:"money",amount:分}、{kind:"item",name,quantity:正整数,category?,description?}、{kind:"asset",name,assetKind?:"property"|"vehicle"|"other",value?:分,locationId?,description?}。';
+export const systemDeliveryFormat = 'delivery 三选一：{kind:"money",amount:整数最小单位,currencyId,account:"cash"|"onlineBalance"}、{kind:"item",name,quantity:正整数,category?,description?}、{kind:"asset",name,assetKind?:"property"|"vehicle"|"other",value?:整数最小单位,currencyId,locationId?,description?}。';
 
 const RewardSchema = z.strictObject({ points: CountSchema, deliveries: z.array(SystemDeliverySchema) });
 export type SystemReward = z.infer<typeof RewardSchema>;
@@ -89,6 +90,8 @@ const SystemRecord = z.strictObject({
   openingDelivery: z.strictObject({ id: IdSchema, type: z.enum(['ReceiveIncome','AcquireItem','AcquireAsset']) }).optional(),
 });
 export const SystemStateSchema = SystemConfigSchema.safeExtend({
+  // Phase-one reward currency also supplies the historical default and cap denomination.
+  currencyId: z.literal('CNY'),
   tasks: z.array(SystemTaskSchema), lastIssuedAt: GameTimeSchema.optional(),
   shop: z.strictObject({ products: z.array(SystemProductSchema), lastStockAt: GameTimeSchema.optional() }),
   records: z.array(SystemRecord), conversionRemainders: z.record(IdSchema, CountSchema),

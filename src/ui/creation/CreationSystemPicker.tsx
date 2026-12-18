@@ -52,8 +52,8 @@ export function CreationSystemPicker({ config, onChange, idea, onIdea, onComplet
         <SystemStatEditor config={config} update={update} />
         <NumberField label="同时进行的任务上限" value={rules.maxActive} max={systemLimits.activeTasks} change={maxActive => task({ maxActive })} />
         <NumberField label="发任务间隔（游戏小时）" value={rules.intervalHours} step="any" max={systemLimits.intervalHours} change={intervalHours => task({ intervalHours })} />
-        <NumberField label="每个任务的金钱奖励上限（元）" value={config.rewardCaps.money / 100} max={systemLimits.money / 100}
-          step={0.01} change={value => caps({ money: Math.round(value * 100) })} />
+        <NumberField label="每个任务各币种的奖励上限（最小单位）" value={config.rewardCaps.money} max={systemLimits.money}
+          change={money => caps({ money })} />
         <NumberField label="每个任务的物品奖励上限（件）" value={config.rewardCaps.items} max={systemLimits.items} change={items => caps({ items })} />
         <NumberField label="每个任务的资产奖励上限（项）" value={config.rewardCaps.assets} max={systemLimits.assets} change={assets => caps({ assets })} />
       </div></fieldset>

@@ -167,7 +167,7 @@ describe('候选来源与版本控制', () => {
     const state = game(); expect(commitCommands(state, 'turn-a', 0, [])).toEqual(state);
     const once = commitCommands(state, 'turn-a', 0, [purchase()]);
     const twice = commitCommands(once, 'turn-a', 1, [purchase(), purchase('second', 1000, 'second-shirt')]);
-    expect(twice.economy.cash).toBe(6500); expect(twice.appliedCommands).toHaveLength(2);
+    expect(twice.economy.balances.CNY.cash).toBe(6500); expect(twice.appliedCommands).toHaveLength(2);
   });
   it.each(['2026-02-30T12:00:00+08:00', '2026-10-18T12:00:00', 'yesterday'])('拒绝无效或无时区时间 %s', (time) => {
     expect(GameTimeSchema.safeParse(time).success).toBe(false);
