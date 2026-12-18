@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { describe, expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { migrateSave } from '../services/storage/migrations';
@@ -68,7 +69,7 @@ describe('只读手机', () => {
   it('V10 原档与 v1/v2/v3 旧包迁移不补号码；V11 正式数据和历史节点均可恢复', async () => {
     const { phone, ...fields } = phoneGame();
     delete fields.npc.partner.phoneContact;
-    const old = { ...fields, schemaVersion: 10 };
+    const old = legacyMoneyFixture({ ...fields, schemaVersion: 10 });
     const before = structuredClone(old),
       state = migrateSave(old);
     expect(old).toEqual(before);

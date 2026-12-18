@@ -92,6 +92,7 @@ const protectedPaths = [
   /^\/phone\/groups\/[^/]+\/(members|playerLeft|history\/[^/]+\/(groupId|baseTurnId|audience|detached))(\/|$)/,
   /^\/phone\/threads\/[^/]+\/npcId$/,
   /^\/phone\/topics\/[^/]+\/eventVersion$/,
+  /^\/economy\/currencies(\/|$)/,
   /^\/economy\/incomes\/[^/]+\/sourceTurnId$/,
   /^\/items\/[^/]+\/createdByTurnId$/,
   /^\/(?:events|retiredEvents)\/[^/]+\/(?:sourceTurnIds|(?:detail\/)?protagonistKnowledge\/worldUpdateTurnId|protagonistEntry\/(id|sourceTurnId|handledTurnId|recoverySource|status|queuedAt))(\/|$)/,

@@ -70,14 +70,14 @@ it('登记麻将馆并用后来确认的价格修正估算，账目和持有身�
     statusText: '估算：北京海淀临街小店同类转让约9万元，月净收益约6000元。' };
   const register = await parseTextVariables('<thinking></thinking><说明></说明><命令>\nset economy.otherAssets[mahjong] = ' + JSON.stringify(asset) + '\n</命令>', state, draft);
   const next = commitCommands(state, draft.turnId, state.revision, register.commands);
-  expect(next.economy).toEqual({ ...state.economy, otherAssets: { mahjong: { ...asset, id: 'mahjong' } } });
+  expect(next.economy).toEqual({ ...state.economy, otherAssets: { mahjong: { ...asset, id: 'mahjong', currencyId: 'CNY' } } });
 
   const confirmed = { estimatedValue: 8000000, statusText: '正式交割单8万元，已核实月净收益5500元。' };
   const nextDraft = rerollStory(createTurnDraft(next.saveId, next.revision, 'confirmation-turn', 'regular', '核对交割单'),
     { turnKind: 'regular', narrative: '交割单写明8万元，月净收益5500元。', summary: '确认资产金额', variableGuide: [] });
   const update = await parseTextVariables('<thinking></thinking><说明></说明><命令>\nset economy.otherAssets[mahjong].valuation = ' + JSON.stringify(confirmed) + '\n</命令>', next, nextDraft);
   const after = commitCommands(next, nextDraft.turnId, next.revision, update.commands);
-  expect(after.economy).toEqual({ ...state.economy, otherAssets: { mahjong: { ...asset, ...confirmed, id: 'mahjong' } } });
+  expect(after.economy).toEqual({ ...state.economy, otherAssets: { mahjong: { ...asset, ...confirmed, id: 'mahjong', currencyId: 'CNY' } } });
   await expect(parseTextVariables('<thinking></thinking><说明></说明><命令>\nset economy.vehicles[mahjong].valuation = ' +
     JSON.stringify(confirmed) + '\n</命令>', next, nextDraft)).rejects.toBeDefined();
 });

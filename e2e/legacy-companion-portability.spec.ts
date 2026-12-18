@@ -64,7 +64,7 @@ for (const source of ['旧创角草稿', '旧单同伴开局包'] as const) {
             archive: state.initialCompanionProfiles?.companion, visible: companionProfiles(state) };
         } finally { repository.close(); }
       }, exported);
-      expect(imported).toEqual({ before: [], kind: 'new', version: 16, id: 'companion', localProfile: null,
+      expect(imported).toEqual({ before: [], kind: 'new', version: 17, id: 'companion', localProfile: null,
         archive: imported.visible[0], visible: [{
           version: 1, saveId: exported.saveId, npcId: 'companion',
           identityKey: exported.saveId + ':initial-companion', name: authored.name, identity: authored.identity,

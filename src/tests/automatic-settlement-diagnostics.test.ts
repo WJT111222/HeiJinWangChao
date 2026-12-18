@@ -44,6 +44,6 @@ describe('自动提交的等待输入边界先复现', () => {
     const committed = await repo.commitTurn(input);
     expect(committed.state.turnNumber).toBe(1); expect(committed.draft.userInput).toBe(''); expect(committed.draft.story).toBeUndefined();
     expect((await repo.commitTurn(input)).replayed).toBe(true);
-    expect((await repo.load('save-a')).economy.cash).toBe(committed.state.economy.cash);
+    expect((await repo.load('save-a')).economy.balances.CNY.cash).toBe(committed.state.economy.balances.CNY.cash);
   });
 });

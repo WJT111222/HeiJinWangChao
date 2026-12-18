@@ -206,10 +206,10 @@ describe('明确资金支出', () => {
     const data = expenseSetup(-300, account), plan = unwrap(await compileVariableCommands(data.ast, data.state, data.context));
     expect(plan.commands[0]).toMatchObject({ type: 'SpendFunds', amount: 300, purpose: '剧情消费', account });
     const result = unwrap(await simulateVariablePlan(plan, data.state, data.context));
-    expect(result.economy[account]).toBe(data.state.economy[account]! - 300); expect(result.economy.incomes).toEqual({});
+    expect(result.economy.balances.CNY[account]).toBe(data.state.economy.balances.CNY[account]! - 300); expect(result.economy.incomes).toEqual({});
   });
   it('未知余额不作零处理', async () => {
-    const data = expenseSetup(); data.state.economy.cash = null; expectCode(await run(data), 'invalid_amount');
+    const data = expenseSetup(); data.state.economy.balances.CNY.cash = null; expectCode(await run(data), 'invalid_amount');
   });
   it('余额不足整批拒绝，即使之前的状态更新合法', async () => {
     const data = setup('set protagonist.emotionText = "轻松"\nadd economy.cash = -10001');
@@ -219,7 +219,7 @@ describe('明确资金支出', () => {
   it('正向收入不自动构造IncomeRecord', async () => expectCode((await compile('add economy.cash = 100')).result, 'unsupported_operation'));
   it('多笔消费整体核对余额而不是只核对单笔', async () => {
     const data = setup('add economy.cash = -6000\nadd economy.cash = -6000');
-    expectCode(await run(data), 'invalid_amount'); expect(data.state.economy.cash).toBe(10000);
+    expectCode(await run(data), 'invalid_amount'); expect(data.state.economy.balances.CNY.cash).toBe(10000);
   });
 });
 
@@ -266,7 +266,7 @@ describe('确定性、重放、正文重Roll和计划防篡改', () => {
   it('同回合同commandId改内容拒绝，不覆盖已有状态', async () => {
     const data = expenseSetup(), first = unwrap(await run(data)), changed = expenseSetup(-400);
     expectCode(await compileVariableCommands(changed.ast, first, changed.context), 'duplicate_or_conflicting_command');
-    expect(first.economy.cash).toBe(9700);
+    expect(first.economy.balances.CNY.cash).toBe(9700);
   });
   it('同回合重放删去已执行命令或追加新命令拒绝', async () => {
     const data = setup('set protagonist.healthText = "健康"\nset protagonist.emotionText = "轻松"'), first = unwrap(await run(data));

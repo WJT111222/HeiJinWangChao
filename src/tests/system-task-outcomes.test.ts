@@ -93,7 +93,7 @@ it('完成任务后按奖励项发放，连续结算、重开、重复提交、�
       const { state } = await repo.commitTurn(submission(saved, '继续营业'));
       expect(state.system?.tasks[0].status).toBe('completed');
       expect(systemPoints(state.system!).value).toBe(37);
-      expect(state.economy.onlineBalance).toBe(20500);
+      expect(state.economy.balances.CNY.onlineBalance).toBe(20500);
       expect(Object.values(state.economy.incomes)).toHaveLength(1);
       expect(Object.values(state.items).map(item => item.name)).toEqual(['回执']);
       expect(state.economy.properties).toEqual({});

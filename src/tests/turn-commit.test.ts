@@ -62,7 +62,7 @@ describe('真实 Repository → 候选重验 → 单事务正式结算', () => {
       revision: 1,
       turnNumber: 1,
       worldClock: '2026-10-18T08:10:00+08:00',
-      economy: { cash: 7000 },
+      economy: { balances: { CNY: { cash: 7000 } }},
       npc: { 'npc-a': { healthText: '稍感疲倦' } },
     });
     expect(result.state.journal).toEqual([
@@ -145,7 +145,7 @@ describe('真实 Repository → 候选重验 → 单事务正式结算', () => {
       },
     });
     const result = await repo.commitTurn(submission(draft));
-    expect(result.state.economy.cash).toBe(7500);
+    expect(result.state.economy.balances.CNY.cash).toBe(7500);
     expect(result.state.items.shirt.ownerRef).toEqual({ kind: 'protagonist', id: 'hero' });
     expect(result.state.protagonist.currentWear.topItemId).toBe('shirt');
   });
@@ -283,7 +283,7 @@ describe('真实 Repository → 候选重验 → 单事务正式结算', () => {
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect((await repo.loadGame('save-a')).state.turnNumber).toBe(1);
       expect((await repo.load('save-a')).memories.short).toHaveLength(1);
-      expect((await repo.load('save-a')).economy.cash).toBe(7000);
+      expect((await repo.load('save-a')).economy.balances.CNY.cash).toBe(7000);
     } finally {
       second.close();
     }
@@ -641,7 +641,7 @@ describe('最终重验与存储兼容', () => {
     legacy.close();
     repo = await SaveRepository.open('legacy', legacyFactory);
     expect(await repo.loadGame('save-a')).toEqual({ state, draft });
-    expect((await repo.load('save-a')).schemaVersion).toBe(16);
+    expect((await repo.load('save-a')).schemaVersion).toBe(17);
   });
   it('删除存档时回执一并删除，不污染同 ID 的新游戏', async () => {
     const draft = await completeDraft(repo);

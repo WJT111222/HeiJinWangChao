@@ -921,10 +921,64 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
     "contactNpcIds": [],
     "createdAt": "2026-10-18T00:30:00.000Z",
     "economy": {
-      "cash": 7000,
+      "balances": {
+        "CNY": {
+          "cash": 7000,
+          "onlineBalance": 20000,
+        },
+      },
+      "currencies": {
+        "CNY": {
+          "id": "CNY",
+          "name": "人民币",
+          "precision": 2,
+          "symbol": "¥",
+        },
+        "EUR": {
+          "id": "EUR",
+          "name": "欧元",
+          "precision": 2,
+          "symbol": "€",
+        },
+        "GBP": {
+          "id": "GBP",
+          "name": "英镑",
+          "precision": 2,
+          "symbol": "£",
+        },
+        "HKD": {
+          "id": "HKD",
+          "name": "港币",
+          "precision": 2,
+          "symbol": "HK$",
+        },
+        "JPY": {
+          "id": "JPY",
+          "name": "日元",
+          "precision": 0,
+          "symbol": "JP¥",
+        },
+        "KWD": {
+          "id": "KWD",
+          "name": "科威特第纳尔",
+          "precision": 3,
+          "symbol": "KD",
+        },
+        "MOP": {
+          "id": "MOP",
+          "name": "澳门元",
+          "precision": 2,
+          "symbol": "MOP$",
+        },
+        "USD": {
+          "id": "USD",
+          "name": "美元",
+          "precision": 2,
+          "symbol": "US$",
+        },
+      },
       "debts": {},
       "incomes": {},
-      "onlineBalance": 20000,
       "otherAssets": {},
       "properties": {},
       "vehicles": {},
@@ -1197,7 +1251,7 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
     "retiredEvents": {},
     "revision": 2,
     "saveId": "save-a",
-    "schemaVersion": 16,
+    "schemaVersion": 17,
     "tasks": {
       "active-task": {
         "actorRef": {
@@ -1247,10 +1301,64 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
     "contactNpcIds": [],
     "createdAt": "2026-10-18T00:30:00.000Z",
     "economy": {
-      "cash": 10000,
+      "balances": {
+        "CNY": {
+          "cash": 10000,
+          "onlineBalance": 20000,
+        },
+      },
+      "currencies": {
+        "CNY": {
+          "id": "CNY",
+          "name": "人民币",
+          "precision": 2,
+          "symbol": "¥",
+        },
+        "EUR": {
+          "id": "EUR",
+          "name": "欧元",
+          "precision": 2,
+          "symbol": "€",
+        },
+        "GBP": {
+          "id": "GBP",
+          "name": "英镑",
+          "precision": 2,
+          "symbol": "£",
+        },
+        "HKD": {
+          "id": "HKD",
+          "name": "港币",
+          "precision": 2,
+          "symbol": "HK$",
+        },
+        "JPY": {
+          "id": "JPY",
+          "name": "日元",
+          "precision": 0,
+          "symbol": "JP¥",
+        },
+        "KWD": {
+          "id": "KWD",
+          "name": "科威特第纳尔",
+          "precision": 3,
+          "symbol": "KD",
+        },
+        "MOP": {
+          "id": "MOP",
+          "name": "澳门元",
+          "precision": 2,
+          "symbol": "MOP$",
+        },
+        "USD": {
+          "id": "USD",
+          "name": "美元",
+          "precision": 2,
+          "symbol": "US$",
+        },
+      },
       "debts": {},
       "incomes": {},
-      "onlineBalance": 20000,
       "otherAssets": {},
       "properties": {},
       "vehicles": {},
@@ -1455,7 +1563,7 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
     "retiredEvents": {},
     "revision": 3,
     "saveId": "save-a",
-    "schemaVersion": 16,
+    "schemaVersion": 17,
     "tasks": {
       "active-task": {
         "actorRef": {
@@ -1503,10 +1611,64 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
     "contactNpcIds": [],
     "createdAt": "2026-10-18T00:30:00.000Z",
     "economy": {
-      "cash": 10000,
+      "balances": {
+        "CNY": {
+          "cash": 10000,
+          "onlineBalance": 20000,
+        },
+      },
+      "currencies": {
+        "CNY": {
+          "id": "CNY",
+          "name": "人民币",
+          "precision": 2,
+          "symbol": "¥",
+        },
+        "EUR": {
+          "id": "EUR",
+          "name": "欧元",
+          "precision": 2,
+          "symbol": "€",
+        },
+        "GBP": {
+          "id": "GBP",
+          "name": "英镑",
+          "precision": 2,
+          "symbol": "£",
+        },
+        "HKD": {
+          "id": "HKD",
+          "name": "港币",
+          "precision": 2,
+          "symbol": "HK$",
+        },
+        "JPY": {
+          "id": "JPY",
+          "name": "日元",
+          "precision": 0,
+          "symbol": "JP¥",
+        },
+        "KWD": {
+          "id": "KWD",
+          "name": "科威特第纳尔",
+          "precision": 3,
+          "symbol": "KD",
+        },
+        "MOP": {
+          "id": "MOP",
+          "name": "澳门元",
+          "precision": 2,
+          "symbol": "MOP$",
+        },
+        "USD": {
+          "id": "USD",
+          "name": "美元",
+          "precision": 2,
+          "symbol": "US$",
+        },
+      },
       "debts": {},
       "incomes": {},
-      "onlineBalance": 20000,
       "otherAssets": {},
       "properties": {},
       "vehicles": {},
@@ -1712,7 +1874,7 @@ exports[`真实 World 请求、接受与隔离、延后、正式提交与撤回�
     "retiredEvents": {},
     "revision": 1,
     "saveId": "save-a",
-    "schemaVersion": 16,
+    "schemaVersion": 17,
     "tasks": {
       "active-task": {
         "actorRef": {

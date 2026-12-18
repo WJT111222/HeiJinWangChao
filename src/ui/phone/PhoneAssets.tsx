@@ -1,8 +1,9 @@
+import { readCnyBalance } from '../../domain/economy/accounts';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { GameState } from '../../domain/state';
 import { debtLabels, ownedAssets } from '../panels/economyView';
-import { phoneDate, phoneMoney } from './phoneView';
+import { phoneDate, phoneMoney, phoneRecordMoney } from './phoneView';
 
 function Card({ title, children }: { title: string; children: ReactNode[] }) {
   return (
@@ -33,12 +34,13 @@ export function PhoneAssets({
   }, [selected]);
   const economy = state.economy,
     assets = ownedAssets(state);
+  const show = (minor: number | null, id: string) => phoneRecordMoney(minor, id, economy.currencies);
   const incoming = Object.values(economy.incomes).filter((item) => item.status === 'expected');
   return (
     <>
       <section className="ph-card">
         <h4>存款</h4>
-        <strong className="ph-money">{phoneMoney(economy.onlineBalance)}</strong>
+        <strong className="ph-money">{phoneMoney(readCnyBalance(economy, 'onlineBalance'))}</strong>
         <small>现金不在手机里显示</small>
       </section>
       <Card title="贷款">
@@ -68,7 +70,7 @@ export function PhoneAssets({
                 </small>
               </span>
               <span className="ph-value" data-due={soon.has(debt.id) || undefined}>
-                {phoneMoney(debt.outstanding)}
+                {show(debt.outstanding,debt.currencyId)}
                 <small>{debt.dueAt ? phoneDate(debt.dueAt) + '到期' : '未约定期限'}</small>
               </span>
             </div>
@@ -89,7 +91,7 @@ export function PhoneAssets({
               {a.mortgageDebtId && economy.debts[a.mortgageDebtId] ? (
                 <button onClick={() => select(a.mortgageDebtId!)}>查看房贷 ›</button>
               ) : (
-                <span className="ph-value">{phoneMoney(a.estimatedValue)}</span>
+                <span className="ph-value">{show(a.estimatedValue,a.currencyId)}</span>
               )}
             </div>
           ))}
@@ -118,7 +120,7 @@ export function PhoneAssets({
                 {a.name}
                 <small>{a.details}</small>
               </span>
-              <span className="ph-value">{phoneMoney(a.estimatedValue)}</span>
+              <span className="ph-value">{show(a.estimatedValue,a.currencyId)}</span>
             </div>
           ))}
       </Card>
@@ -129,7 +131,7 @@ export function PhoneAssets({
               {i.source}
               <small>{i.expectedAt ? '预计 ' + phoneDate(i.expectedAt) : i.scheduleText}</small>
             </span>
-            <span className="ph-value">{phoneMoney(i.amount)}</span>
+            <span className="ph-value">{show(i.amount,i.currencyId)}</span>
           </div>
         ))}
       </Card>

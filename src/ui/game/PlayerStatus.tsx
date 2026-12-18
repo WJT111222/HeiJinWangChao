@@ -1,3 +1,4 @@
+import { readCnyBalance } from '../../domain/economy/accounts';
 import { personAge } from '../../domain/birthdays';
 import { ImageAvatar } from '../images/ImageGallery';
 import type { GameState } from '../../domain/state';
@@ -35,8 +36,8 @@ export function PlayerStatus({ state, equipment, onProfile, onEconomy, activePan
     </div>
     <p className="status-section-title">资金</p>
     <div className="status-funds">
-      <span style={fundStyle(money(state.economy.cash))}><small>现金</small><strong>{money(state.economy.cash)}</strong></span>
-      <span className="status-online" style={fundStyle(money(state.economy.onlineBalance))}><small>线上资金</small><strong>{money(state.economy.onlineBalance)}</strong></span>
+      <span style={fundStyle(money(readCnyBalance(state.economy, 'cash')))}><small>现金</small><strong>{money(readCnyBalance(state.economy, 'cash'))}</strong></span>
+      <span className="status-online" style={fundStyle(money(readCnyBalance(state.economy, 'onlineBalance')))}><small>线上资金</small><strong>{money(readCnyBalance(state.economy, 'onlineBalance'))}</strong></span>
     </div>
     <p className="status-section-title">状态</p>
     <div className="status-condition">

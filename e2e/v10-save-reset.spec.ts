@@ -3,7 +3,7 @@ import { test, expect } from './helpers/test';
 import { openLibrary } from './helpers/home';
 
 // Save document version, independently of the IndexedDB version.
-const currentSaveContentVersion = 16;
+const currentSaveContentVersion = 17;
 
 for (const version of [6, 7, 8, 9]) test(`V${version}旧档重置：列表拒绝、下载原文保留、旧备份不能覆盖当前存档，五仓库不变`, async ({ page }, info) => {
   let posts = 0;
@@ -73,7 +73,7 @@ for (const version of [6, 7, 8, 9]) test(`V${version}旧档重置：列表拒绝
     } finally { repo.close(); }
   }, version);
   expect(refused).toMatchObject({ parsed: { ok: false, code: 'UNSUPPORTED_VERSION' }, compareRejected: true, importRejected: true, loadCode: 'UNSUPPORTED_VERSION', schemaVersion: currentSaveContentVersion });
-  expect(refused.loadMessage).toBe('当前版本仅支持 V10 至 V16 存档，原始数据已保留');
+  expect(refused.loadMessage).toBe('当前版本仅支持 V10 至 V17 存档，原始数据已保留');
   expect(await snapshot()).toEqual(before); expect(posts).toBe(0);
   await card.scrollIntoViewIfNeeded();
   await info.attach(`${info.project.name}-v${version}-raw-kept`, { body: await page.screenshot(), contentType: 'image/png' });

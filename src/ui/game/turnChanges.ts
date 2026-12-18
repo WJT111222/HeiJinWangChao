@@ -1,3 +1,4 @@
+import { readCnyBalance } from '../../domain/economy/accounts';
 import type { GameState } from '../../domain/state';
 import { fingerprint } from '../../domain/commands';
 import { npcKnowledgeKind } from '../../domain/memories/schema';
@@ -120,7 +121,7 @@ export function diffTurn(before:GameState,after:GameState):ChangeGroup[]{
  if(before.protagonist.locationId!==after.protagonist.locationId)update(time,'place','地点',location(before,before.protagonist.locationId),location(after,after.protagonist.locationId),map,undefined,true);
  update(time,'weather','天气',text(before.weatherText),text(after.weatherText),profile);
  update(time,'environment','环境',text(before.environmentText),text(after.environmentText),profile);
- for(const [key,label] of [['cash','现金'],['onlineBalance','线上资金']] as const){const a=before.economy[key],b=after.economy[key];if(a===b)continue;
+ for(const [key,label] of [['cash','现金'],['onlineBalance','线上资金']] as const){const a=readCnyBalance(before.economy,key),b=readCnyBalance(after.economy,key);if(a===b)continue;
   const delta=a!==null&&b!==null?BigInt(b)-BigInt(a):undefined;
   me.push({key,subject:label,value:a===null&&b!==null?'确定余额':delta===undefined?'变更':`${delta>0n?'+':''}${money(delta)}`,detail:`${money(a)} → ${money(b)}`,tone:delta===undefined?'mod':delta>0n?'up':'down',target:{panel:'经济与资产'}});
  }

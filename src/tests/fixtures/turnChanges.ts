@@ -25,7 +25,7 @@ export function turnChangesPair(extra=0,none=false){
   after.weatherText='小雨，风势渐缓';after.environmentText='资料室窗边的灯已亮起，走廊仍有交谈声。';
   after.locations.readingRoom={id:'readingRoom',name:'南桥资料室',parentId:'chongqing'};after.protagonist.locationId='readingRoom';
   after.protagonist.healthText='右肩稍感疲倦，需要短暂休息。';after.protagonist.emotionText='心绪安定，仍有疑问。';after.protagonist.publicStatus='资料整理的参与者';after.protagonist.legalStatus='无新增法律事项';after.protagonist.currentWear.topItemId='jacket';
-  after.economy.cash=7200;after.economy.onlineBalance=25000;
+  after.economy.balances.CNY.cash=7200;after.economy.balances.CNY.onlineBalance=25000;
   for(const n of Object.values(after.npc))n.onScene=false;
   const person=after.npc['npc-a'];person.onScene=true;person.locationId='readingRoom';person.affinity=34;person.relationshipText='彼此信任，保持独立判断';person.knownInformation=[{text:'南桥将保留原始资料，待进一步核对。',source:'当面确认',learnedAt:after.worldClock}];
   person.memories=[{...baseMemory,id:'npc-report',text:'[转述]来访者说有一份补充记录，尚待核实。',visibility:'npc_private',createdAtGameTime:after.worldClock,knowledgeSource:'来访者转述',knowledgeKind:'reported'}];

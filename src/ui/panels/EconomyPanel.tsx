@@ -1,8 +1,9 @@
+import { readCnyBalance } from '../../domain/economy/accounts';
 import { ImageEntry } from '../images/ImageGallery';
 import type { CSSProperties, ReactNode } from 'react';
 import { useState } from 'react';
 import type { PlayerView } from './playerView';
-import { money, dateTime } from './playerView';
+import { money, recordMoney, dateTime } from './playerView';
 import { Empty } from '../Dialog';
 import { RecordList, WorldRecord } from './WorldRecord';
 import { accountLabels, amountSummary, debtIncreaseLabels, debtLabels, debtProgress, incomeLabels, ownedAssets } from './economyView';
@@ -28,20 +29,24 @@ function AssetIcon({ kind }: {kind:'property'|'vehicle'|'other'}) {
 export function EconomyPanel({ view,mobile=false }: { view:PlayerView;mobile?:boolean }) {
   const [tab,setTab]=useState('income');
   const assets=ownedAssets(view),incomes=Object.values(view.economy.incomes),debts=Object.values(view.economy.debts);
+  const show = (minor: number | null, currencyId: string) => recordMoney(minor, currencyId, view.economy.currencies);
   const active=debts.filter(d=>d.status==='active');
-  const assetSummary=amountSummary(assets.map(a=>a.estimatedValue)),debtSummary=amountSummary(active.map(d=>d.outstanding));
+  const cnyAssets = assets.filter(asset => asset.currencyId === 'CNY');
+  const cnyDebts = active.filter(debt => debt.currencyId === 'CNY');
+  const assetSummary = amountSummary(cnyAssets.map(asset => asset.estimatedValue));
+  const debtSummary = amountSummary(cnyDebts.map(debt => debt.outstanding));
   const location=(id:string)=>view.locations.find(p=>p.id===id)?.name || '地点未确认';
   return <div className="eco" data-mobile={mobile||undefined}>
     <div className="metric-row" aria-label="资金与派生合计">
-      <section className="metric m-cash" aria-label="现金"><small><i aria-hidden="true">现</i>现金</small><Amount value={view.economy.cash}/></section>
-      <section className="metric m-online" aria-label="线上资金"><small><i aria-hidden="true">线</i>线上资金</small><Amount value={view.economy.onlineBalance}/></section>
-      <section className="metric m-debt derived" aria-label="未偿金额合计"><small><i aria-hidden="true">债</i>未偿金额合计</small><Summary value={debtSummary} noun="笔债务"/><p>{active.length} 笔偿还中 · 仅统计偿还中债务</p></section>
-      <section className="metric m-asset derived" aria-label="资产估值合计"><small><i aria-hidden="true">资</i>资产估值合计</small><Summary value={assetSummary} noun="项资产"/></section>
+      <section className="metric m-cash" aria-label="现金"><small><i aria-hidden="true">现</i>现金</small><Amount value={readCnyBalance(view.economy, 'cash')}/></section>
+      <section className="metric m-online" aria-label="线上资金"><small><i aria-hidden="true">线</i>线上资金</small><Amount value={readCnyBalance(view.economy, 'onlineBalance')}/></section>
+      <section className="metric m-debt derived" aria-label="未偿金额合计"><small><i aria-hidden="true">债</i>未偿金额合计</small><Summary value={debtSummary} noun="笔债务"/><p>{active.length} 笔偿还中 · 仅统计{cnyDebts.length < active.length ? '人民币' : ''}偿还中债务</p></section>
+      <section className="metric m-asset derived" aria-label="资产估值合计"><small><i aria-hidden="true">资</i>资产估值合计</small><Summary value={assetSummary} noun="项资产"/>{cnyAssets.length < assets.length && <p>仅统计人民币估值。</p>}</section>
     </div>
     {mobile&&<nav className="paper-segments economy-tabs" aria-label="经济分类">{[['income','收入',incomes.length],['debt','债务',debts.length],['assets','资产',assets.length]].map(([id,label,count])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(String(id))}>{label} {count}</button>)}</nav>}
     <div className="eco-grid"><div>
       <section className="sec" hidden={mobile&&tab!=='income'}><h3>收入</h3>{incomes.length ? <Records label="收入记录" entries={incomes} text={i=>`${i.source} ${i.scheduleText||''} ${incomeLabels[i.status]}`} render={income=><article className={`ledger-row ${income.status}`}>
-        <h4>{income.source}</h4><span className="amt" data-known={income.amount!==null}>{money(income.amount)}</span>
+        <h4>{income.source}</h4><span className="amt" data-known={income.amount!==null}>{show(income.amount,income.currencyId)}</span>
         <div className="sub"><span className={`st ${income.status}`}>{incomeLabels[income.status]}</span><span>入账账户：{accountLabels[income.account]}</span>
           {income.expectedAt&&<span>预计 {dateTime(income.expectedAt)}</span>}{income.receivedAt&&<span>到账 {dateTime(income.receivedAt)}</span>}<span>{income.scheduleText}</span></div>
         <WorldRecord title="收入完整记录" value={income}/>
@@ -50,8 +55,8 @@ export function EconomyPanel({ view,mobile=false }: { view:PlayerView;mobile?:bo
         const progress=debtProgress(debt.principal,debt.outstanding);
         return <article className="debt" data-debt-id={debt.id}>
           <div className="hd"><h4>{debt.creditor}</h4><span className={`st ${debt.status}`}>{debtLabels[debt.status]}</span></div>
-          <div className="nums"><span>本金 <b className="debt-amount">{money(debt.principal)}</b></span><span>未偿金额 <b className="debt-amount">{money(debt.outstanding)}</b></span>{debt.dueAt&&<span>到期 <b>{dateTime(debt.dueAt)}</b></span>}</div>
-          {progress.width!==undefined&&<div className="debt-bar" role="progressbar" aria-label="未偿金额与本金比例" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.width} aria-valuetext={`本金 ${money(debt.principal)}，未偿金额 ${money(debt.outstanding)}`}><i style={{width:`${progress.width}%`}}/></div>}
+          <div className="nums"><span>本金 <b className="debt-amount">{show(debt.principal,debt.currencyId)}</b></span><span>未偿金额 <b className="debt-amount">{show(debt.outstanding,debt.currencyId)}</b></span>{debt.dueAt&&<span>到期 <b>{dateTime(debt.dueAt)}</b></span>}</div>
+          {progress.width!==undefined&&<div className="debt-bar" role="progressbar" aria-label="未偿金额与本金比例" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.width} aria-valuetext={`本金 ${show(debt.principal,debt.currencyId)}，未偿金额 ${show(debt.outstanding,debt.currencyId)}`}><i style={{width:`${progress.width}%`}}/></div>}
           {progress.note&&<p className="debt-progress-note">{progress.note}</p>}<p>{debt.repaymentTerms}</p>
           <DebtIncreases entries={view.debtIncreases.filter(entry => entry.debtId === debt.id)}/>
           <WorldRecord title="债务完整记录" value={debt}/>
@@ -62,7 +67,7 @@ export function EconomyPanel({ view,mobile=false }: { view:PlayerView;mobile?:bo
         const entries=assets.filter(a=>a.kind===kind),label=['房产','车辆','其他资产'][index];
         return <section key={kind}><div className="asset-k"><h4>{label}</h4><span>{entries.length}</span></div>
           {entries.length ? <Records label={`${label}记录`} entries={entries} text={a=>`${a.name} ${a.statusText} ${a.source}`} render={asset=><article className="asset" data-asset-id={asset.id}>
-            <span className="ic"><AssetIcon kind={asset.kind}/></span><h4>{asset.name}</h4><span className={`val ${asset.estimatedValue===null?'null':''}`}>估值 <span className="asset-amount">{money(asset.estimatedValue)}</span></span>
+            <span className="ic"><AssetIcon kind={asset.kind}/></span><h4>{asset.name}</h4><span className={`val ${asset.estimatedValue===null?'null':''}`}>估值 <span className="asset-amount">{show(asset.estimatedValue,asset.currencyId)}</span></span>
             {asset.kind==='vehicle'&&<ImageEntry kind="vehicle" id={asset.id}/>}
           {asset.kind==='vehicle'&&<span className="src">{asset.model}{asset.plate?` · ${asset.plate}`:''}{asset.id===view.protagonist.currentWear.currentVehicleAssetId?' · 当前载具':''}</span>}
             <span className="st">{asset.statusText}</span><span className="src">来源：{asset.source}</span>

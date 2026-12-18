@@ -107,7 +107,7 @@ async function sha256(text: string): Promise<string | undefined> {
 /** An obsolete candidate can be skipped. A draft containing player chat must stay with its save. */
 export function compatibleDraft(state: GameState, raw: unknown, exportLocalRecovery = false): { draft?: TurnDraft; dropped?: string } {
   if (raw === undefined || raw === null) return {};
-  function incompatible(reason: string, notice = '已跳过草稿。') {
+  function incompatible(reason: string, notice = '已跳过草稿。原始草稿仍在原备份里。请保留原文件，可用原版本尝试在独立浏览器配置中恢复。') {
     if (raw && typeof raw === 'object') {
       if ('momentPending' in raw && raw.momentPending) throw new DataError('MOMENT_DRAFT_CONFLICT', `无法完整恢复待结算朋友圈：${reason}。`);
       const pending = 'phonePending' in raw && raw.phonePending;

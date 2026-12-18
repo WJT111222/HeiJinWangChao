@@ -259,7 +259,7 @@ describe('M8-P0A：否定与计划的语义判断交由模型', () => {
   ])('否定语义由模型判断，程序不扫描上下文：%s', (text) => {
     const before = game();
     expect(() => parse([{ ...spend, evidence: '现金支付30元吃饭' }], text, before)).not.toThrow();
-    expect(before.economy.cash).toBe(10000);
+    expect(before.economy.balances.CNY.cash).toBe(10000);
   });
   it.each(['主角没用现金支付30元吃饭。', '不是主角已经用现金支付30元吃饭。'])(
     '完整来源文本不触发否定词黑名单：%s',

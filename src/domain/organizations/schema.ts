@@ -6,6 +6,8 @@ export const LeadershipSchema = z.strictObject({
   position: TextSchema, publicName: TextSchema.nullable(), description: z.string().optional(), npcId: IdSchema.optional(),
 }).refine(row => row.publicName !== null || row.npcId === undefined,
   '身份未公开的职位不绑定公开人物入口');
+import { CurrencyIdSchema } from '../economy/money';
+
 export const OrganizationRelationSchema = z.strictObject({
   organizationId: IdSchema, relation: TextSchema, description: z.string(),
 });
@@ -60,7 +62,12 @@ export const BusinessOrgSchema = z.strictObject({
 export const OrganizationSchema = z.discriminatedUnion('kind', [
   GangOrgSchema, GovernmentOrgSchema, CivilOrgSchema, BusinessOrgSchema,
 ]);
-export type Organization = z.infer<typeof OrganizationSchema>;
+export const StoredOrganizationSchema = z.discriminatedUnion('kind', [
+  GangOrgSchema.extend({ fundsCurrencyId: CurrencyIdSchema.optional() }),
+  GovernmentOrgSchema, CivilOrgSchema,
+  BusinessOrgSchema.extend({ assetsCurrencyId: CurrencyIdSchema.optional(), liquidityCurrencyId: CurrencyIdSchema.optional() }),
+]);
+export type Organization = z.infer<typeof StoredOrganizationSchema>;
 
 // Immutable identity and protagonist relation history are deliberately omitted.
 const commonChanges = { name: TextSchema, description: z.string(), keyNpcIds: IdsSchema, currentTaskIds: IdsSchema,

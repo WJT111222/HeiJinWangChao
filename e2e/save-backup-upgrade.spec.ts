@@ -124,7 +124,7 @@ test('真实双标签：数据库 V14 的缓存连接和重开均无法覆盖 V1
     } finally { repo.close(); }
   }, name);
   expect(imported.old).toEqual(stale);
-  expect(imported.version).toBe(16);
+  expect(imported.version).toBe(17);
   expect(imported.archive.companion.profile.background).toBe('北桥上修木船');
   const oldErrors = await page.evaluate(async ({ name, stale }) => {
     const db: IDBDatabase = Reflect.get(window, 'companionOldConnection');

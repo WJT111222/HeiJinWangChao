@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { WorldTaskSchema } from '../domain/events/schema';
 import { history } from './fixtures/historyRecord';
 import { worldResultForTurn } from './fixtures/world';
@@ -192,7 +193,7 @@ describe('联系人与最小身份历史，严格引用边界', () => {
   });
   it('V10 原样读取；一切旧版本拒绝且不改原文',()=>{
  const state=handoffState();expect(migrateSave(state)).toEqual(state);
- for(const version of [1,2,3,4,5,6,7,8,9])expect(()=>migrateSave({...state,schemaVersion:version})).toThrow(/只支持 V10|原始数据已保留/);
+ for(const version of [1,2,3,4,5,6,7,8,9])expect(()=>migrateSave(legacyMoneyFixture({...state,schemaVersion:version}))).toThrow(/只支持 V10|原始数据已保留/);
 });
 });
 
@@ -238,7 +239,7 @@ describe('真实WorldStage、候选保存和原子正式结算', () => {
     const next = await repo.commitTurn(submission(finished));
     expect(next.state.tasks.next.status).toBe('completed'); expect(Object.keys(next.state.tasks).sort()).toEqual(['next', 'work']);
     expect(next.state.journal).toHaveLength(2); expect(next.state.npc['npc-a']).toBeDefined(); expect(next.state.npc['npc-b']).toBeDefined();
-    expect(next.state.economy.cash).toBe(7000); // 只有首回合正文中的一次真实消费，交接没有发放任何资金。
+    expect(next.state.economy.balances.CNY.cash).toBe(7000); // 只有首回合正文中的一次真实消费，交接没有发放任何资金。
     expect(JSON.stringify(playerView(next.state))).toContain(resultText);
   });
   it('联系人正式登记、刷新、完成任务后仍完整保留；世界不能注册联系人', async () => {
@@ -390,7 +391,7 @@ describe('历史只读回合的生命周期边界', () => {
 describe('真实IndexedDB存档与回执', () => {
   it('存档和回执重载后可重放并继续，正式revision和原文不变',async()=>{
  const repo=await SaveRepository.open('new-v6',new IDBFactory());resources.push(repo);await repo.create(handoffState());
- const draft=await completeDraft(repo),first=await repo.commitTurn(submission(draft));expect(await repo.load('save-a')).toEqual(first.state);expect(first.state.schemaVersion).toBe(16);
+ const draft=await completeDraft(repo),first=await repo.commitTurn(submission(draft));expect(await repo.load('save-a')).toEqual(first.state);expect(first.state.schemaVersion).toBe(17);
  expect((await repo.commitTurn(submission(draft))).replayed).toBe(true);const next=await completeDraft(repo,{variables:await elapsedVariables(repo,worldDraft().story!.narrative,600)});expect((await repo.commitTurn(submission(next))).state.turnNumber).toBe(2);
 });
 });

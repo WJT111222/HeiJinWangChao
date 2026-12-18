@@ -46,7 +46,7 @@ describe('状态、资金和详情使用原始 GameState 全文', () => {
     const state=game(),before=structuredClone(state);
     state.protagonist.healthText='第一段身体描述。\n第二段'+ '长中文内容。'.repeat(80);
     state.protagonist.emotionText='异常长文本'+ 'A'.repeat(1000);
-    state.economy.cash=123456789;state.economy.onlineBalance=12345678901;
+    state.economy.balances.CNY.cash=123456789;state.economy.balances.CNY.onlineBalance=12345678901;
     const snapshot=structuredClone(state),equipment:[string,string][]=[['上衣','外套'],['下装','长裤'],['鞋子','布鞋'],['饰品','无'],['主武器','无'],['副武器','无'],['载具','无']];
     const html=renderToStaticMarkup(<PlayerStatus state={state} equipment={equipment} onProfile={()=>{}} onEconomy={()=>{}}/>);
     expect(html).toContain('</small>'+state.protagonist.healthText+'</span>');expect(html).toContain('</small>'+state.protagonist.emotionText+'</span>');

@@ -89,6 +89,8 @@ const SystemRecord = z.strictObject({
   openingDelivery: z.strictObject({ id: IdSchema, type: z.enum(['ReceiveIncome','AcquireItem','AcquireAsset']) }).optional(),
 });
 export const SystemStateSchema = SystemConfigSchema.safeExtend({
+  // This generation and shop protocol uses CNY cents; price in points is independent.
+  currencyId: z.literal('CNY'),
   tasks: z.array(SystemTaskSchema), lastIssuedAt: GameTimeSchema.optional(),
   shop: z.strictObject({ products: z.array(SystemProductSchema), lastStockAt: GameTimeSchema.optional() }),
   records: z.array(SystemRecord), conversionRemainders: z.record(IdSchema, CountSchema),

@@ -75,6 +75,7 @@ async function seed(page: Page, mobile: boolean, turns = 1) {
         source: '购入',
         statusText: '在用',
         estimatedValue: null,
+        currencyId: 'CNY',
         ownerRef: { kind: 'protagonist', id: 'hero' },
       };
       const narrative =

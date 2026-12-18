@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -54,8 +55,8 @@ it('V11 预设来源日志可升级至 V14；旧版按未来版本保护而非�
   current.journal.push({ turnId: 'turn-a', revision: 1,
     story: { turnKind: 'regular', narrative: '正文', summary: '摘要', variableGuide: [] },
     relatedActorRefs: [], storyPresetId: manifest.id });
-  const legacy = { ...current, schemaVersion: 11 };
-  expect(migrateSave(legacy)).toMatchObject({ schemaVersion: 16, saveId: current.saveId,
+  const legacy = legacyMoneyFixture({ ...current, schemaVersion: 11 });
+  expect(migrateSave(legacy)).toMatchObject({ schemaVersion: 17, saveId: current.saveId,
     journal: [{ storyPresetId: manifest.id }] });
   expect(legacy.schemaVersion).toBe(11);
 });

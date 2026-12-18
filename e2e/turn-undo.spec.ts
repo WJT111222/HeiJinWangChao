@@ -139,7 +139,7 @@ test('撤回后编辑发送才开始三阶段，失败可恢复且只保存新�
   server.control.failWorld = false; await openWorkflow(page);
   await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click();
   await expect.poll(async () => (await read(page)).state.turnNumber).toBe(3);
-  const fresh = await read(page); expect(fresh.state.economy.cash).toBe(original.state.economy.cash - 100);
+  const fresh = await read(page); expect(fresh.state.economy.balances.CNY.cash).toBe(original.state.economy.balances.CNY.cash! - 100);
   expect(fresh.state.journal.at(-1).turnId).not.toBe(original.state.journal.at(-1).turnId);
   expect(fresh.state.journal.at(-1).playerAction).toBe(action);
   await expect(shownAction.locator('xpath=preceding-sibling::*[1]')).toHaveClass(/\bstory-entry\b/);
@@ -219,7 +219,7 @@ test('@core 未完成回合可舍弃，保留正式剧情和待结算手机操�
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect.poll(async () => (await read(page)).state.turnNumber).toBe(3);
   const committed = await read(page);
-  expect(committed.state.economy.cash).toBe(before.state.economy.cash - 100);
+  expect(committed.state.economy.balances.CNY.cash).toBe(before.state.economy.balances.CNY.cash! - 100);
   expect(committed.state.journal.slice(0, -1)).toEqual(before.state.journal);
   await undo(page, 2);
   await expect(input).toHaveValue('修改行动后重新发送');

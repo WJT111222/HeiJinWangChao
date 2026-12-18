@@ -1,3 +1,4 @@
+import { readCnyBalance } from '../../domain/economy/accounts';
 import type { ListRemovalControls } from '../game/useListRemoval';
 import { hasPhoneContact } from '../../domain/npc/contacts';
 import { DialogHeading } from '../DialogHeading';
@@ -18,7 +19,7 @@ import { PhoneChats, PhoneThread } from './PhoneChats';
 import { PhoneContactMenu } from './PhoneContactMenu';
 import { PhoneAssets } from './PhoneAssets';
 import { PhoneGenerationStatus, type PhoneOperationKind } from './PhoneGenerationStatus';
-import { contactGroups, phoneDate, phoneDateTime, phoneMoney } from './phoneView';
+import { contactGroups, phoneDate, phoneDateTime, phoneMoney, phoneRecordMoney } from './phoneView';
 import type { usePhoneReminders } from './usePhoneReminders';
 import './phone.css';
 
@@ -199,7 +200,7 @@ export function GamePhone({
           {loan.debt.source || loan.debt.creditor} · {loan.deadline}
         </b>
         <small>
-          {phoneDate(loan.dueAt)}应还 {phoneMoney(loan.debt.outstanding)}
+          {phoneDate(loan.dueAt)}应还 {phoneRecordMoney(loan.debt.outstanding, loan.debt.currencyId, state.economy.currencies)}
           {loan.debt.autoPaymentAuthorized && '，自动扣款'}
         </small>
       </span>
@@ -409,14 +410,14 @@ export function GamePhone({
               </div>
               <section className="ph-widget">
                 <small>存款</small>
-                <strong className="ph-money">{phoneMoney(state.economy.onlineBalance)}</strong>
+                <strong className="ph-money">{phoneMoney(readCnyBalance(state.economy, 'onlineBalance'))}</strong>
                 <small>
                   {nearest
                     ? (nearest.debt.source || nearest.debt.creditor) +
                       ' · ' +
                       phoneDate(nearest.dueAt) +
                       '到期 · ' +
-                      phoneMoney(nearest.debt.outstanding)
+                      phoneRecordMoney(nearest.debt.outstanding, nearest.debt.currencyId, state.economy.currencies)
                     : '暂无到期贷款'}
                 </small>
               </section>

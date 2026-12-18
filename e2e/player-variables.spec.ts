@@ -282,7 +282,7 @@ test('存档编辑跨分区保存，生日联动预览、历史正文和资金�
   await panel.getByRole('button', { name: '分区 JSON' }).click();
   const raw = panel.getByLabel('原始分区 JSON');
   const economy = JSON.parse(await raw.inputValue());
-  await raw.fill(JSON.stringify({ economy: { ...economy.economy, cash: 76543210 } }));
+  await raw.fill(JSON.stringify({ economy: { ...economy.economy, balances: { ...economy.economy.balances, CNY: { ...economy.economy.balances.CNY, cash: 76543210 } } } }));
   await stage.click();
 
   await domains.getByRole('button', { name: '历史', exact: true }).click();
@@ -305,7 +305,7 @@ test('存档编辑跨分区保存，生日联动预览、历史正文和资金�
   const saved = await summaryState(page);
   expect(saved.protagonist.age).toBe(before.protagonist.age + 2);
   expect(saved.protagonist.birthDate.year).toBe(before.protagonist.birthDate.year - 2);
-  expect(saved.economy.cash).toBe(76543210);
+  expect(saved.economy.balances.CNY.cash).toBe(76543210);
   expect(saved.journal[latest].turnId).toBe(before.journal[latest].turnId);
   expect(saved.journal.slice(0, latest)).toEqual(before.journal.slice(0, latest));
   expect(bodies).toHaveLength(0);

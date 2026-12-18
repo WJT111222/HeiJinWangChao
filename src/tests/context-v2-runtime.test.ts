@@ -138,12 +138,12 @@ describe('上下文 V2经真实Coordinator、Runtime、Mock传输与原子提交
     expect(await a.repo.load(a.state.saveId)).toEqual(a.state);
     expect(result.draft.world!.validation).toBe('validated');
     const committed = await a.repo.commitTurn(submission(result.draft, '下一步'));
-    expect(committed.state.schemaVersion).toBe(16);
+    expect(committed.state.schemaVersion).toBe(17);
     expect(committed.state.revision).toBe(a.state.revision + 1);
     expect(committed.state.journal).toHaveLength(9);
     expect(committed.state.journal.at(-1)!.story).toEqual(result.draft.story);
     expect(committed.state.npc).toEqual(a.state.npc);
-    expect(committed.state.economy.cash).toBe(7000);
+    expect(committed.state.economy.balances.CNY.cash).toBe(7000);
     expect(committed.state.timeline.at(-1)!.id).toBe('new-history');
     const second = await SaveRepository.open('context-v2-runtime', a.factory); resources.push({ dispose: () => second.close() });
     expect((await second.loadGame(a.state.saveId)).state).toEqual(committed.state);

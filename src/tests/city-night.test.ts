@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { GameStateSchema } from '../domain/state';
@@ -43,14 +44,14 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
   it('缺少开局城市的 V10 档按标题恢复一次，移动、标题和重载不再影响身份', async () => {
     const state = legacyWithoutCity('人物 · 上海');
     const { phone, ...legacy } = state; void phone;
-    const original = { ...legacy, schemaVersion: 10 };
+    const original = legacyMoneyFixture({ ...legacy, schemaVersion: 10 });
     await put(original);
     const loaded = await repo.load('save-a');
-    expect(loaded.openingCityId).toBe('shanghai'); expect(loaded.schemaVersion).toBe(16);
+    expect(loaded.openingCityId).toBe('shanghai'); expect(loaded.schemaVersion).toBe(17);
     expect(await raw()).toEqual(original); expect(loaded.revision).toBe(0);
     const saved = await repo.save('save-a', 0, 'next', [{ type: 'SetWorldClock', commandId: 'clock',
       worldClock: '2026-10-18T08:01:00+08:00', evidence: '过了一分钟' }]);
-    expect(saved).toMatchObject({ openingCityId: 'shanghai', schemaVersion: 16, revision: 1 });
+    expect(saved).toMatchObject({ openingCityId: 'shanghai', schemaVersion: 17, revision: 1 });
     expect(await raw()).toEqual(saved);
     await put({ ...saved, title: '改名 · 广州' });
     expect((await repo.loadGame('save-a')).state.openingCityId).toBe('shanghai');
@@ -95,7 +96,7 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
   });
   it.each([13, 14])('在写入受限时仍可打开 V%s 存档，读取前后原文完全一致', async schemaVersion => {
     const state = game(); delete state.openingCityId; state.title = '人物 · 重庆';
-    const original = { ...state, schemaVersion };
+    const original = legacyMoneyFixture({ ...state, schemaVersion });
     await put(original);
     const before = await repo.exportRaw('save-a');
     const transport = vi.fn<typeof fetch>();
@@ -103,9 +104,9 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     const writes = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
       throw new DOMException('mock quota', 'QuotaExceededError');
     });
-    expect(await repo.list()).toEqual([expect.objectContaining({ status: 'readable', saveId: 'save-a', schemaVersion: 16 })]);
+    expect(await repo.list()).toEqual([expect.objectContaining({ status: 'readable', saveId: 'save-a', schemaVersion: 17 })]);
     const projected = (await repo.loadGame('save-a')).state;
-    expect(projected).toMatchObject({ schemaVersion: 16, openingCityId: 'chongqing', revision: 0 });
+    expect(projected).toMatchObject({ schemaVersion: 17, openingCityId: 'chongqing', revision: 0 });
     expect(await repo.load('save-a')).toEqual(projected);
     expect(await repo.loadMemoryStatus('save-a')).toEqual({ state: projected, paused: false });
     await maintenance.reconcile('save-a', { getItem: () => null, setItem: vi.fn() });
@@ -126,7 +127,7 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     state.title = '旧档 · 重庆';
     if (schemaVersion === 14) state.protagonist.birthDate = { year: 1996, month: 10, day: 18 };
     else delete state.protagonist.birthDate;
-    const original = { ...state, schemaVersion };
+    const original = legacyMoneyFixture({ ...state, schemaVersion });
     await put(original);
     const projected = await repo.load('save-a');
     const prepared = await completeDraft(repo, { variables: await elapsedVariables(repo, '等待一小时', 3600) });
@@ -146,7 +147,7 @@ describe('固定城市身份：创建、兼容、原子补齐、并发和撤回'
     receiptFailure.mockRestore();
 
     const first = await repo.commitTurn(submission(prepared, ''));
-    expect(first.state).toMatchObject({ schemaVersion: 16, revision: 1, turnNumber: 1, openingCityId: 'chongqing',
+    expect(first.state).toMatchObject({ schemaVersion: 17, revision: 1, turnNumber: 1, openingCityId: 'chongqing',
       protagonist: { birthDate: projected.protagonist.birthDate } });
     expect(first.state.protagonist.birthDate?.year).toBeDefined();
     const committed = await repo.exportRaw('save-a');

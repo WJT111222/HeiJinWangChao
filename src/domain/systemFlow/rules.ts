@@ -1,3 +1,5 @@
+import { readCnyBalance } from '../economy/accounts';
+import { builtInCurrencies, formatMinor } from '../economy/money';
 import { allEntityIds } from '../commands';
 import { isSystemCommandType } from './protocol';
 import type { DomainCommand } from '../commands';
@@ -66,10 +68,10 @@ function deliveryCommand(state: GameState, id: string, delivery: SystemDelivery,
   const fields = { commandId: id, evidence: reason };
   const source = '系统：' + boundSystem(state).name;
   if (delivery.kind === 'money') {
-    requireData(!state.openingTimePending || state.economy.onlineBalance !== null || state.economy.cash !== null,
+    requireData(!state.openingTimePending || readCnyBalance(state.economy, 'onlineBalance') !== null || readCnyBalance(state.economy, 'cash') !== null,
       'UNKNOWN_BALANCE', '账户余额尚未确定，请在开局结算确定余额后兑换现金。');
     return { ...fields, type: 'ReceiveIncome', income: {
-      id, amount: delivery.amount, account: state.economy.onlineBalance !== null ? 'onlineBalance' : 'cash',
+      id, amount: delivery.amount, account: readCnyBalance(state.economy, 'onlineBalance') !== null ? 'onlineBalance' : 'cash',
       status: 'received', receivedAt: at, source,
     } };
   }
@@ -124,7 +126,7 @@ function grant(state: GameState, origin: GrantOrigin, deliveries: readonly Syste
       delivered.push({ id, type: command.type });
     } catch (error) {
       if (!(error instanceof DataError) || !('taskId' in origin)) throw error;
-      const label = delivery.kind === 'money' ? `${(delivery.amount / 100).toFixed(2)} 元` : delivery.name;
+      const label = delivery.kind === 'money' ? `${formatMinor(delivery.amount, builtInCurrencies.CNY, false)} 元` : delivery.name;
       addRecord(state, 'reward_undelivered', `${reason}，第 ${index + 1} 项「${label}」：${error.message}`,
         { turnId, taskId: origin.taskId, deliveryIndex: index, reason: error.code });
     }

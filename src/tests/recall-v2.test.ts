@@ -29,7 +29,10 @@ describe('共享召回V2：200回合最终messages', () => {
       expect(result).toMatchObject({ source: 'journal', status: 'committed', revision: original.revision });
     }
     expectWorldWithNpcProjection(context, stage === 'world' ? projectTurn(a.state, a.draft) : a.state, a.state.revision);
-    expect(record(record(context.SAVE_STATE).economy).debts).toEqual(a.state.economy.debts);
+    expect(record(record(context.SAVE_STATE).economy).debts).toEqual(Object.fromEntries(Object.entries(a.state.economy.debts).map(([id, { currencyId, ...row }]) => {
+      expect(currencyId).toBe('CNY');
+      return [id, row];
+    })));
     expect(record(context.MEMORY_CONTEXT).recallPolicy).toContain('以正式状态为准');
     expect(record(context.MEMORY_CONTEXT).summaries).toEqual([]);
     expect(JSON.stringify(record(context.MEMORY_CONTEXT))).not.toContain(a.state.npc.zhang.memories[0].text);

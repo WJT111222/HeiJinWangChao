@@ -74,31 +74,31 @@ describe('IndexedDB 正式存档', () => {
   });
   it('房产、房贷、其他资产及未定收入独立明细可完整读回', async () => {
     const state = game();
-    state.economy.debts.mortgage = { id: 'mortgage', creditor: '银行', principal: 10000000, outstanding: 8000000,
+    state.economy.debts.mortgage = { currencyId: 'CNY', id: 'mortgage', creditor: '银行', principal: 10000000, outstanding: 8000000,
       status: 'active', repaymentTerms: '按月偿还', collateralAssetIds: ['home'], autoPaymentAuthorized: false, source: '购房贷款合同' };
-    state.economy.properties.home = { id: 'home', kind: 'property', name: '住宅', locationId: 'chongqing',
+    state.economy.properties.home = { currencyId: 'CNY', id: 'home', kind: 'property', name: '住宅', locationId: 'chongqing',
       ownerRef: { kind: 'protagonist', id: 'hero' }, estimatedValue: null, ownershipText: '本人所有',
       mortgageDebtId: 'mortgage', source: '既有产权', statusText: '自住' };
-    state.economy.otherAssets.deposit = { id: 'deposit', kind: 'other', name: '保证金权益', category: '保证金',
+    state.economy.otherAssets.deposit = { currencyId: 'CNY', id: 'deposit', kind: 'other', name: '保证金权益', category: '保证金',
       ownerRef: { kind: 'protagonist', id: 'hero' }, estimatedValue: 100000, details: '合同终止后返还', source: '合同', statusText: '待返还' };
-    state.economy.incomes.nextSalary = { id: 'nextSalary', source: '下月工资', amount: null, status: 'expected', account: 'onlineBalance', scheduleText: '金额未确定' };
+    state.economy.incomes.nextSalary = { currencyId: 'CNY', id: 'nextSalary', source: '下月工资', amount: null, status: 'expected', account: 'onlineBalance', scheduleText: '金额未确定' };
     const before = await repository.create(state);
     expect(await repository.load('save-a')).toEqual(before);
-    expect((await repository.load('save-a')).economy.cash).toBe(10000);
+    expect((await repository.load('save-a')).economy.balances.CNY.cash).toBe(10000);
   });
   it('不同存档独立使用相同实体/命令 ID，状态与草稿互不污染', async () => {
     await repository.create(game()); await repository.create(game('save-b'));
     await repository.save('save-a', 0, 'turn-a', [purchase()]);
     await repository.saveDraft(createTurnDraft('save-a', 1, 'turn-a', 'regular', '输入'), null);
-    expect((await repository.load('save-b')).economy.cash).toBe(10000);
+    expect((await repository.load('save-b')).economy.balances.CNY.cash).toBe(10000);
     expect(await repository.loadDraft('save-b')).toBeUndefined();
-    expect((await repository.save('save-b', 0, 'turn-a', [purchase()])).economy.cash).toBe(7500);
+    expect((await repository.save('save-b', 0, 'turn-a', [purchase()])).economy.balances.CNY.cash).toBe(7500);
   });
   it('调用方修改读回对象不会修改数据库', async () => {
-    const created = await repository.create(game()); created.economy.cash = 0;
+    const created = await repository.create(game()); created.economy.balances.CNY.cash = 0;
     const read = await repository.load('save-a'); read.items.fake = { id: 'fake', name: '假物品', category: 'other', quantity: 1, conditionText: '' };
     expect((await repository.load('save-a')).items).toEqual({});
-    expect((await repository.load('save-a')).economy.cash).toBe(10000);
+    expect((await repository.load('save-a')).economy.balances.CNY.cash).toBe(10000);
   });
   it('多对象命令批次失败整体回滚，包括之前的合法购买和幂等凭据', async () => {
     const before = await repository.create(game());
@@ -124,7 +124,7 @@ describe('IndexedDB 正式存档', () => {
       const results = await Promise.all([
         repository.save('save-a', 0, 'turn-a', [purchase()]), second.save('save-a', 0, 'turn-a', [purchase()]),
       ]);
-      expect(results.map((s) => s.economy.cash)).toEqual([7500, 7500]);
+      expect(results.map((s) => s.economy.balances.CNY.cash)).toEqual([7500, 7500]);
     } finally { second.close(); }
     repository.close(); repository = await SaveRepository.open(name, factory);
     expect((await repository.save('save-a', 0, 'turn-a', [purchase()])).revision).toBe(1);
@@ -143,7 +143,7 @@ describe('IndexedDB 正式存档', () => {
     await repository.create(game()); await repository.save('save-a', 0, 'turn-a', [purchase()]);
     await expect(repository.save('save-a', 1, 'turn-a', [purchase('buy-shirt', 500)])).rejects.toMatchObject({ code: 'COMMAND_CONFLICT' });
     await expect(repository.delete('save-a', 0)).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
-    expect((await repository.load('save-a')).economy.cash).toBe(7500);
+    expect((await repository.load('save-a')).economy.balances.CNY.cash).toBe(7500);
   });
   it('删除存档与草稿在同一事务中，第二步失败也恢复已删除草稿', async () => {
     await repository.create(game()); await repository.saveDraft(createTurnDraft('save-a', 0, 'turn-a', 'regular', '输入'), null);

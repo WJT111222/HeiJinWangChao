@@ -46,13 +46,13 @@ export function contextV2Fixture() {
   const ownerRef = { kind: 'protagonist' as const, id: 'hero' };
   state.items.bag = { id: 'bag', name: '背包标记', category: 'other', quantity: 1, ownerRef, conditionText: '完整' };
   state.items.offscreenItem = { id: 'offscreenItem', name: '场外人物物品标记', category: 'other', quantity: 1, ownerRef: { kind: 'npc', id: 'off-ordinary' }, conditionText: '完整' };
-  state.economy.incomes.salary = { id: 'salary', source: '工资标记', amount: 800000, status: 'expected', account: 'onlineBalance', scheduleText: '每月月底' };
-  state.economy.debts.loan = { id: 'loan', creditor: '债权标记', principal: 500000, outstanding: 250000, status: 'active', repaymentTerms: '分期', collateralAssetIds: ['house'], autoPaymentAuthorized: false, source: '既有借款' };
+  state.economy.incomes.salary = { currencyId: 'CNY', id: 'salary', source: '工资标记', amount: 800000, status: 'expected', account: 'onlineBalance', scheduleText: '每月月底' };
+  state.economy.debts.loan = { currencyId: 'CNY', id: 'loan', creditor: '债权标记', principal: 500000, outstanding: 250000, status: 'active', repaymentTerms: '分期', collateralAssetIds: ['house'], autoPaymentAuthorized: false, source: '既有借款' };
   const asset = { ownerRef, estimatedValue: 1000000, source: '既有财产标记', statusText: '可用' };
-  state.economy.properties.house = { ...asset, id: 'house', name: '房产标记', kind: 'property', locationId: 'chongqing', ownershipText: '独有', mortgageDebtId: 'loan' };
-  state.economy.vehicles.car = { ...asset, id: 'car', name: '车辆标记', kind: 'vehicle', model: '轿车', locationId: 'chongqing' };
-  state.economy.otherAssets.shares = { ...asset, id: 'shares', name: '其他资产标记', kind: 'other', category: '份额', details: '已有份额' };
-  state.economy.otherAssets.remoteAsset = { ...asset, id: 'remoteAsset', name: '场外资产标记', ownerRef: { kind: 'npc', id: 'off-ordinary' }, kind: 'other', category: '资料', details: '独有资料' };
+  state.economy.properties.house = { currencyId: 'CNY', ...asset, id: 'house', name: '房产标记', kind: 'property', locationId: 'chongqing', ownershipText: '独有', mortgageDebtId: 'loan' };
+  state.economy.vehicles.car = { currencyId: 'CNY', ...asset, id: 'car', name: '车辆标记', kind: 'vehicle', model: '轿车', locationId: 'chongqing' };
+  state.economy.otherAssets.shares = { currencyId: 'CNY', ...asset, id: 'shares', name: '其他资产标记', kind: 'other', category: '份额', details: '已有份额' };
+  state.economy.otherAssets.remoteAsset = { currencyId: 'CNY', ...asset, id: 'remoteAsset', name: '场外资产标记', ownerRef: { kind: 'npc', id: 'off-ordinary' }, kind: 'other', category: '资料', details: '独有资料' };
   state.protagonist.currentWear.currentVehicleAssetId = 'car';
   organizations.forEach((org, index) => { const id = `organization-${index}`; state.organizations[id] = { ...org, id, name: `组织${index}完整标记` }; });
   for (const [id, actorRef] of [

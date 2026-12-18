@@ -22,7 +22,7 @@ export function npcRemovalGame(saveId = 'save-a') {
     predecessorEventIds: [], detail: { title: '许舟交接', startAt: time, actorRefs: [ref], visibility: 'known',
       impact: 'minor', resolutionText: '许舟此前完成了交接。' } };
   state.items.spare.ownerRef = ref;
-  state.economy.otherAssets.shop = { id: 'shop', name: '旧工坊', kind: 'other', category: '经营权',
+  state.economy.otherAssets.shop = { currencyId: 'CNY', id: 'shop', name: '旧工坊', kind: 'other', category: '经营权',
     ownerRef: ref, estimatedValue: 50000, source: '历史记录', statusText: '仍保留', details: '原场地' };
   state.memories.long.push({ id: 'long-colleague', text: '许舟过去的事。', sourceTurnIds: ['evening'],
     affectedEntityRefs: [ref], visibility: 'player_known', createdAtGameTime: time });

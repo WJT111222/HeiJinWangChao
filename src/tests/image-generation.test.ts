@@ -405,7 +405,7 @@ describe('任务费用与队列状态（Mock）', () => {
         quantity: 1,
         conditionText: '银质',
       };
-      s.economy.vehicles.car = {
+      s.economy.vehicles.car = { currencyId: 'CNY',
         id: 'car',
         name: '黑色轿车',
         kind: 'vehicle',

@@ -19,9 +19,9 @@ export function phoneGame() {
     },
   ];
   state.worldClock = '2026-10-18T21:40:00+08:00';
-  state.economy.onlineBalance = 8642035;
+  state.economy.balances.CNY.onlineBalance = 8642035;
   const ownerRef = { kind: 'protagonist' as const, id: state.protagonist.id };
-  state.economy.properties.flat = {
+  state.economy.properties.flat = { currencyId: 'CNY',
     kind: 'property',
     id: 'flat',
     name: '临江公寓',
@@ -33,7 +33,7 @@ export function phoneGame() {
     ownershipText: '本人产权',
     mortgageDebtId: 'mortgage',
   };
-  state.economy.debts.mortgage = {
+  state.economy.debts.mortgage = { currencyId: 'CNY',
     id: 'mortgage',
     creditor: '城市银行',
     principal: 50000000,
@@ -45,7 +45,7 @@ export function phoneGame() {
     autoPaymentAuthorized: true,
     repaymentTerms: '按月还款',
   };
-  state.economy.vehicles.car = {
+  state.economy.vehicles.car = { currencyId: 'CNY',
     kind: 'vehicle',
     id: 'car',
     name: '银色轿车',
@@ -57,7 +57,7 @@ export function phoneGame() {
     plate: '渝A·20367',
     locationId: 'chongqing',
   };
-  state.economy.otherAssets.studio = {
+  state.economy.otherAssets.studio = { currencyId: 'CNY',
     kind: 'other',
     id: 'studio',
     name: '工作室份额',
@@ -68,7 +68,7 @@ export function phoneGame() {
     category: '股权',
     details: '持有两成份额',
   };
-  state.economy.incomes.royalty = {
+  state.economy.incomes.royalty = { currencyId: 'CNY',
     id: 'royalty',
     source: '九月稿酬',
     status: 'expected',

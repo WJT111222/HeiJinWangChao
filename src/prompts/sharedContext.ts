@@ -1,3 +1,4 @@
+import { cnyModelEconomy } from '../domain/economy/cnyProjection';
 import { initialCompanionIds } from '../domain/npc/initialCompanions';
 import { pureLoveContext } from '../domain/pureLove/projection';
 import { householdContext } from '../domain/harem/projection';
@@ -96,7 +97,7 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
     ...(faction ? { PROTAGONIST_FACTION: faction } : {}),
     ...(householdPolicy ? { HAREM_WORLD_POLICY: householdPolicy } : {}),
     ...(partner ? { PURE_LOVE_CONTEXT: partner } : {}),
-    SAVE_STATE: { ...snapshot, schemaVersion: modelSnapshotVersion, haremGenderPreference: preference, ...cityArchive,
+    SAVE_STATE: { ...snapshot, ...cnyModelEconomy(state), schemaVersion: modelSnapshotVersion, haremGenderPreference: preference, ...cityArchive,
       ...(!state.initialCompanionId && initialCompanionProfiles ? { initialCompanionIds: initialCompanionIds(state) } : {}), ...(household ? { harem: household } : {}), npc:people.npc, memories:{ immediateWindowSize: memories.immediateWindowSize, short: memories.short, medium: memories.medium,
       long: memories.long, npcSummaries: people.npcSummaries }, worldClock: state.openingTimePending ? null : state.worldClock },
     MEMORY_CONTEXT: {

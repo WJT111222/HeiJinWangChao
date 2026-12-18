@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { contextNpcId, contextStory, variableContextMemoryState } from './fixtures/variableContextMemory';
@@ -20,7 +21,7 @@ import { prepareErrorPayload } from '../services/feedback/report';
 
 describe('Variables from a V15 archive with an off-scene NPC and no owned summary entry', () => {
   it.each([false, true])('keeps all memories and settles once after reload (Entities enabled: %s)', async useEntities => {
-    const state = migrateSave({ ...variableContextMemoryState(), schemaVersion: 15 });
+    const state = migrateSave(legacyMoneyFixture({ ...variableContextMemoryState(), schemaVersion: 15 }));
     expect(GameStateSchema.safeParse(state).success).toBe(true);
     expect(Object.hasOwn(state.memories.npcSummaries, contextNpcId)).toBe(false);
     const factory = new IDBFactory();

@@ -14,6 +14,9 @@ import { applyHarem, applyHaremBackground } from './harem/apply';
 import type { SceneIntervention } from './events/narration';
 import { decisionConsequenceTime, validateStageWrite } from './events/stages';
 import { z } from 'zod';
+import { cnyAccount, cnyAmount, postCnyAmount, readCnyBalance, setCnyBalance, transferAmount } from './economy/accounts';
+import { cnyItem, cnyOrganization, inCny, assertCny } from './economy/legacy';
+import { adjustMinor } from './economy/money';
 import { AccountSchema, assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetReacquisitionSchema, AssetValuationSchema,
   DebtRecordSchema, DebtTermsSchema, ExpectedIncomeChangesSchema, IncreaseDebtCommandSchema, OtherAssetSchema, PropertyAssetSchema,
   ReceivedIncomeSchema, VehicleAssetSchema } from './economy/schema';
@@ -22,7 +25,7 @@ import { EquipmentSchema } from './protagonist/schema';
 import { OwnedItemInputSchema } from './items/schema';
 import { NpcCreationSchema, NpcSchema } from './npc/schema';
 import { fillBirthday, refreshBirthday } from './birthdays';
-import { FactionBindingSchema, FinancialBasisSchema, OrganizationChangesSchema, OrganizationSchema, ProtagonistOrgKnowledgeSchema, organizationChangeFields } from './organizations/schema';
+import { FactionBindingSchema, FinancialBasisSchema, OrganizationChangesSchema, OrganizationSchema, StoredOrganizationSchema, ProtagonistOrgKnowledgeSchema, organizationChangeFields } from './organizations/schema';
 import { StoredWorldEventSchema, WorldTaskSchema, HistoryRecordSchema } from './events/schema';
 import { GameStateSchema } from './state';
 import type { GameState } from './state';
@@ -106,11 +109,7 @@ function newEntity(s: GameState, id: string) {
   requireData(!allEntityIds(s).includes(id), 'DUPLICATE_ID', `实体 ID 已存在：${id}`);
 }
 function balance(s: GameState, account: 'cash' | 'onlineBalance', change: number) {
-  const old = s.economy[account];
-  requireData(old !== null, 'UNKNOWN_BALANCE', '余额未定，不能执行交易');
-  const next = old + change;
-  requireData(Number.isSafeInteger(next) && next >= 0, 'INSUFFICIENT_FUNDS', '资金不足或金额超出安全范围');
-  s.economy[account] = next;
+  postCnyAmount(s.economy, account, change);
 }
 function ownedByProtagonist(s: GameState, ref: z.infer<typeof ActorRefSchema> | undefined) {
   requireData(ref?.kind === 'protagonist' && ref.id === s.protagonist.id, 'OWNERSHIP', '购买对象必须归主角持有');
@@ -119,7 +118,7 @@ function receiveIncome(s: GameState, income: z.infer<typeof ReceivedIncomeSchema
   newEntity(s, income.id);
   requireData(Date.parse(income.receivedAt) <= Date.parse(s.worldClock), 'FUTURE_INCOME', '未来收入不能提前入账');
   balance(s, income.account, income.amount);
-  s.economy.incomes[income.id] = income;
+  s.economy.incomes[income.id] = inCny(income);
 }
 function assetById(s: GameState, id: string) {
   const table = [s.economy.properties, s.economy.vehicles, s.economy.otherAssets].find(assets => Object.hasOwn(assets, id));
@@ -208,6 +207,7 @@ function updateDebtTerms(s: GameState, command: Extract<DomainCommand, { type: '
   requireData(debt && (debt.status === 'active' || debt.status === 'disputed'),
     'DEBT_STATUS', '只能变更尚未结清或取消的债务');
   const { dueAt, mortgagePropertyIds, ...terms } = command.terms;
+  if (terms.principal !== undefined || terms.outstanding !== undefined) assertCny(debt.currencyId);
   requireData((terms.principal === undefined || debt.principal === null) &&
     (terms.outstanding === undefined || debt.outstanding === null), 'DEBT_AMOUNT', '只能补填尚未确定的债务金额');
   const collateral = terms.collateralAssetIds ?? debt.collateralAssetIds;
@@ -267,26 +267,27 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
     case 'InitializeOpeningState': initializeOpeningState(s, c.changes, (id) => newEntity(s, id)); break;
     case 'PurchaseItem':
       newEntity(s, c.item.id); ownedByProtagonist(s, c.item.ownerRef); assertImportantItem(s, c.item);
-      balance(s, c.account, -c.price); s.items[c.item.id] = c.item; break;
+      balance(s, c.account, -c.price); s.items[c.item.id] = cnyItem(c.item); break;
     case 'PurchaseVehicle':
       newEntity(s, c.vehicle.id); ownedByProtagonist(s, c.vehicle.ownerRef);
-      balance(s, c.account, -c.price); s.economy.vehicles[c.vehicle.id] = c.vehicle; break;
+      balance(s, c.account, -c.price); s.economy.vehicles[c.vehicle.id] = inCny(c.vehicle); break;
     case 'PurchaseProperty':
       newEntity(s, c.property.id); ownedByProtagonist(s, c.property.ownerRef);
-      balance(s, c.account, -c.price); s.economy.properties[c.property.id] = c.property; break;
+      balance(s, c.account, -c.price); s.economy.properties[c.property.id] = inCny(c.property); break;
     case 'PurchaseOtherAsset':
       newEntity(s, c.asset.id); ownedByProtagonist(s, c.asset.ownerRef);
-      balance(s, c.account, -c.price); s.economy.otherAssets[c.asset.id] = c.asset; break;
+      balance(s, c.account, -c.price); s.economy.otherAssets[c.asset.id] = inCny(c.asset); break;
     case 'AcquireAsset':
       newEntity(s, c.asset.id); ownedByProtagonist(s, c.asset.ownerRef);
-      if (c.asset.kind === 'property') s.economy.properties[c.asset.id] = c.asset;
-      else if (c.asset.kind === 'vehicle') s.economy.vehicles[c.asset.id] = c.asset;
-      else s.economy.otherAssets[c.asset.id] = c.asset;
+      if (c.asset.kind === 'property') s.economy.properties[c.asset.id] = inCny(c.asset);
+      else if (c.asset.kind === 'vehicle') s.economy.vehicles[c.asset.id] = inCny(c.asset);
+      else s.economy.otherAssets[c.asset.id] = inCny(c.asset);
       break;
     case 'UpdateAssetValuation': {
       const asset = s.economy[c.table][c.assetId];
       requireData(asset, 'NOT_FOUND', '资产不存在');
       ownedByProtagonist(s, asset.ownerRef);
+      assertCny(asset.currencyId);
       Object.assign(asset, c.valuation);
       break;
     }
@@ -323,43 +324,44 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
           requireData(due === previousDue || due >= Date.parse(s.worldClock),
             'INCOME_TIME', '新设的预期收入日期不能早于当前游戏时间');
         }
-        s.economy.incomes[c.incomeId] = { id: c.incomeId, status: 'expected', ...c.schedule };
+        if (prior) assertCny(prior.currencyId);
+        s.economy.incomes[c.incomeId] = inCny({ id: c.incomeId, status: 'expected', ...c.schedule });
       }
       break;
     }
     case 'UpdateDebtTerms': updateDebtTerms(s, c); break;
     case 'EstablishBalance':
-      requireData(s.economy[c.account] === null, 'BALANCE_EXISTS', '余额已经确定，不能重新设定');
-      s.economy[c.account] = c.amount;
+      requireData(readCnyBalance(s.economy, c.account) === null, 'BALANCE_EXISTS', '余额已经确定，不能重新设定');
+      setCnyBalance(s.economy, c.account, c.amount);
       break;
     case 'IncreaseDebt': {
       const debt = s.economy.debts[c.debtId];
       requireData(debt && (debt.status === 'active' || debt.status === 'disputed') && debt.outstanding !== null,
         'DEBT_AMOUNT', '只能增加尚未结清且金额已确定的债务');
-      const outstanding = debt.outstanding + c.amount;
-      requireData(Number.isSafeInteger(outstanding), 'DEBT_AMOUNT', '未偿金额超出安全范围');
+      assertCny(debt.currencyId);
+      requireData(c.amount <= Number.MAX_SAFE_INTEGER - debt.outstanding, 'DEBT_AMOUNT', '未偿金额超出安全范围');
       if (c.kind === 'additional') {
-        requireData(debt.principal !== null && Number.isSafeInteger(debt.principal + c.amount),
+        requireData(debt.principal !== null && c.amount <= Number.MAX_SAFE_INTEGER - debt.principal,
           'DEBT_AMOUNT', '追加借款需要已确定且有效的本金');
         if (c.account !== undefined) balance(s, c.account, c.amount);
-        debt.principal += c.amount;
+        debt.principal = adjustMinor(debt.principal, c.amount);
       }
-      debt.outstanding = outstanding;
+      debt.outstanding = adjustMinor(debt.outstanding, c.amount);
       break;
     }
     case 'TransferFunds':
-      requireData(c.from !== c.to, 'SAME_ACCOUNT', '内部转账需要两个不同账户');
-      balance(s, c.from, -c.amount); balance(s, c.to, c.amount); break;
+      transferAmount(s.economy, cnyAccount(c.from), cnyAccount(c.to), cnyAmount(c.amount)); break;
     case 'ReceiveIncome': receiveIncome(s, c.income); break;
     case 'Borrow':
       newEntity(s, c.debt.id);
       requireData(c.debt.principal === c.debt.outstanding, 'DEBT_AMOUNT', '新借款本金与未偿金额不一致');
-      balance(s, c.account, c.debt.principal); s.economy.debts[c.debt.id] = c.debt; break;
+      balance(s, c.account, c.debt.principal); s.economy.debts[c.debt.id] = inCny(c.debt); break;
     case 'RepayDebt': {
       const debt = s.economy.debts[c.debtId];
       requireData(debt && debt.status === 'active' && debt.outstanding !== null
         && debt.outstanding >= c.amount, 'DEBT_AMOUNT', '债务不存在、未定或还款金额过大');
-      balance(s, c.account, -c.amount); debt.outstanding -= c.amount;
+      assertCny(debt.currencyId);
+      balance(s, c.account, -c.amount); debt.outstanding = adjustMinor(debt.outstanding, -c.amount);
       if (debt.outstanding === 0) debt.status = 'repaid';
       break;
     }
@@ -458,7 +460,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       newEntity(s, c.organization.id);
       requireData(!c.organization.protagonistKnown?.length, 'ORGANIZATION_KNOWLEDGE', '主角已知条目只能用RecordOrgKnowledge逐条记录');
       requireData(!Object.values(s.organizations).some(org => org.kind === c.organization.kind && org.name === c.organization.name), 'DUPLICATE_ORGANIZATION', '同类组织名称已存在，应复用稳定ID');
-      s.organizations[c.organization.id] = c.organization; break;
+      s.organizations[c.organization.id] = cnyOrganization(c.organization); break;
     case 'UpdateOrganization': {
       const old = s.organizations[c.organizationId];
       requireData(old, 'NOT_FOUND', '组织不存在');
@@ -483,7 +485,12 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
           s.protagonistFaction = rest;
         }
       }
-      s.organizations[old.id] = OrganizationSchema.parse({ ...old, ...changes });
+      if (old.kind === 'gang' && changes.funds !== undefined && old.fundsCurrencyId) assertCny(old.fundsCurrencyId);
+      if (old.kind === 'business') {
+        if (changes.assetsEstimate !== undefined && old.assetsCurrencyId) assertCny(old.assetsCurrencyId);
+        if (changes.liquidityEstimate !== undefined && old.liquidityCurrencyId) assertCny(old.liquidityCurrencyId);
+      }
+      s.organizations[old.id] = StoredOrganizationSchema.parse({ ...old, ...cnyOrganization(changes) });
       break;
     }
     case 'RecordOrgRelation': {

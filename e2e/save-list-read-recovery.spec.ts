@@ -15,7 +15,9 @@ async function seed(page: Page, schemaVersion = 13) {
     const { createTurnDraft } = await import(draftPath);
     const repo = await SaveRepository.open(); repo.close();
     const { openingCityId, ...state } = game(); void openingCityId;
-    const legacy = { ...state, title: '可恢复的旧档 · 重庆', schemaVersion };
+    const legacyMoneyPath = '/src/tests/fixtures/legacyMoney.ts';
+    const { legacyMoneyFixture } = await import(legacyMoneyPath);
+    const legacy = legacyMoneyFixture({ ...state, title: '可恢复的旧档 · 重庆', schemaVersion });
     if (schemaVersion === 14) legacy.protagonist.birthDate = { year: 1996, month: 10, day: 18 };
     const legacyDraft = createTurnDraft(legacy.saveId, legacy.revision, 'legacy-opening', 'opening', '');
     await new Promise<void>((resolve, reject) => {

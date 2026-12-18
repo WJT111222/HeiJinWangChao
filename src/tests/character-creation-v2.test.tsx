@@ -61,7 +61,7 @@ describe('创角 V2 正式人物资料', () => {
     expect(new Set(job.skills).size).toBe(job.skills.length);
     const state = buildCreationState(selectProfession(filled(), job.name), defaultSettings());
     expect(state.protagonist).toMatchObject({ profession: job.name, professionDescription: job.description, professionLongTermImpact: job.longTermImpact, skills: job.skills });
-    expect(state.economy.cash).toBeNull(); expect(state.economy.onlineBalance).toBeNull();
+    expect(state.economy.balances.CNY.cash).toBeNull(); expect(state.economy.balances.CNY.onlineBalance).toBeNull();
     expect(state.items).toEqual({}); expect(state.organizations).toEqual({});
     expect(state.protagonist.publicStatus).toBeUndefined(); expect(state.protagonist.legalStatus).toBeUndefined();
   });

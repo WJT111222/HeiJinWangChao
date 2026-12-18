@@ -1,27 +1,28 @@
+import { builtInCurrencies, type CurrencyRegistry } from '../../domain/economy/money';
 import type { Organization } from '../../domain/organizations/schema';
 import type { ActorRef } from '../../domain/common';
 import { protagonistKnownEvent } from '../../domain/events/knowledge';
 import { eventArchive, eventFamily } from './eventArchive';
 import type { ArchiveEvent } from './eventArchive';
-import { money, orgLabels } from './playerView';
+import { recordMoney, orgLabels } from './playerView';
 import type { PlayerView } from './playerView';
 
 type Row = { label: string; value: string };
 const text = (value: string | readonly string[] | undefined) => Array.isArray(value) ? value.join('；') : (value as string | undefined)?.trim() ?? '';
 
 /** 四类组织统一为七项公开信息；缺失或空白的项不显示。 */
-export function factionPublicRows(org: Organization): Row[] {
+export function factionPublicRows(org: Organization, currencies: CurrencyRegistry = builtInCurrencies): Row[] {
   // 管理层没有约定“第一位即首脑”，只列出公开的职位与姓名，不替玩家猜谁是头。
   const leaders = (org.leadership ?? []).flatMap(row => row.publicName ? [`${row.position} · ${row.publicName}`] : []).join('；');
   const fields = (() => {
     switch (org.kind) {
-      case 'gang': return { scope: org.territoryText, power: org.powerText, funds: org.funds === undefined ? '' : money(org.funds),
+      case 'gang': return { scope: org.territoryText, power: org.powerText, funds: org.funds === undefined ? '' : recordMoney(org.funds, org.fundsCurrencyId, currencies),
         business: text(org.industries), reputation: org.reputationText, intro: org.description };
       case 'government': return { scope: org.jurisdictionText, power: org.enforcementCapacityText, funds: org.fundingText,
         business: text(org.lawfulPowers), reputation: org.publicTrustText, intro: org.description };
       case 'civil': return { scope: org.activityAreaText, power: org.membershipText, funds: org.fundingText,
         business: text(org.activities), reputation: org.publicInfluenceText, intro: org.missionText?.trim() || org.description };
-      case 'business': return { scope: org.operatingAreaText, power: org.ownershipText, funds: org.assetsEstimate === undefined ? '' : money(org.assetsEstimate),
+      case 'business': return { scope: org.operatingAreaText, power: org.ownershipText, funds: org.assetsEstimate === undefined ? '' : recordMoney(org.assetsEstimate, org.assetsCurrencyId, currencies),
         business: text(org.sectors), reputation: org.reputationText, intro: org.description };
     }
   })();
@@ -106,7 +107,7 @@ export function factionView(view: PlayerView) {
   return {
     org, faction, kindLabel: orgLabels[org.kind],
     department: departments.find(row => row.mine)?.name,
-    publicRows: factionPublicRows(org),
+    publicRows: factionPublicRows(org, view.economy.currencies),
     relations: (org.relations ?? []).map(row => ({ ...row, name: view.organizations.find(other => other.id === row.organizationId)?.name ?? row.organizationId })),
     departments, otherPeople,
     holdings: knownRows.filter(row => row.category === 'holding'),

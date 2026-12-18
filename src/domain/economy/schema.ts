@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { IdSchema, IdsSchema, MoneySchema, TextSchema, GameTimeSchema, ActorRefSchema, entityTable } from '../common';
 
-export const AccountSchema = z.enum(['cash', 'onlineBalance']);
+import { AccountSchema, CurrencyIdSchema } from './money';
+import { AccountsSchema } from './accounts';
+export { AccountSchema } from './money';
 export const IncomeRecordSchema = z.strictObject({
   id: IdSchema, source: TextSchema, amount: MoneySchema.nullable(),
   status: z.enum(['expected', 'received', 'cancelled']),
@@ -76,7 +78,7 @@ export const AssetReacquisitionSchema = z.discriminatedUnion('action', [
   z.strictObject({ ...reacquisition, action: z.literal('returned'), from: recipient.nullable() }),
   z.strictObject({ ...reacquisition, action: z.literal('found') }),
 ]);
-export const EconomySchema = z.strictObject({
+export const LegacyEconomySchema = z.strictObject({
   cash: MoneySchema.nullable(), onlineBalance: MoneySchema.nullable(),
   incomes: entityTable(IncomeRecordSchema), debts: entityTable(DebtRecordSchema),
   // A saved property can outlive its map location. New acquisitions still
@@ -84,5 +86,12 @@ export const EconomySchema = z.strictObject({
   properties: entityTable(PropertyAssetSchema.partial({ ownerRef: true, locationId: true })),
   vehicles: entityTable(VehicleAssetSchema.partial({ ownerRef: true })),
   otherAssets: entityTable(OtherAssetSchema.partial({ ownerRef: true })),
+});
+export const EconomySchema = AccountsSchema.extend({
+  incomes: entityTable(IncomeRecordSchema.extend({ currencyId: CurrencyIdSchema })),
+  debts: entityTable(DebtRecordSchema.extend({ currencyId: CurrencyIdSchema })),
+  properties: entityTable(PropertyAssetSchema.partial({ ownerRef: true, locationId: true }).extend({ currencyId: CurrencyIdSchema })),
+  vehicles: entityTable(VehicleAssetSchema.partial({ ownerRef: true }).extend({ currencyId: CurrencyIdSchema })),
+  otherAssets: entityTable(OtherAssetSchema.partial({ ownerRef: true }).extend({ currencyId: CurrencyIdSchema })),
 });
 export type Economy = z.infer<typeof EconomySchema>;

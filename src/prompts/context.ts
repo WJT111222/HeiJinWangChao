@@ -1,3 +1,4 @@
+import { cnyModelOrganizations } from '../domain/economy/cnyProjection';
 import { initialCompanionIds, isInitialCompanion } from '../domain/npc/initialCompanions';
 import { waitingDecision } from '../domain/events/decisionEntries';
 import { openingPopulation, scaleCountingRule } from '../domain/openingScale';
@@ -372,7 +373,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
           taskIds: Object.values(temporary.tasks).filter(task => task.actorRef?.kind === 'organization' ||
             (task.actorRef?.kind === 'npc' && worldTaskNpcAllowed(temporary,draft!,task.actorRef.id))).map(task => task.id),
         } : {
-        organizations: temporary.organizations,
+        organizations: cnyModelOrganizations(temporary),
         tasks: Object.values(temporary.tasks).filter(
           (task) =>
             (task.actorRef?.kind === 'organization' ||

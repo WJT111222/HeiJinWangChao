@@ -1,3 +1,5 @@
+import { readCnyBalance, setCnyBalance } from './economy/accounts';
+import { inCny } from './economy/legacy';
 import { z } from 'zod';
 import { MoneySchema, TextSchema, requireData } from './common';
 import { ExpectedIncomeSchema } from './economy/schema';
@@ -18,15 +20,15 @@ export function initializeOpeningState(state: GameState, changes: z.infer<typeof
     state[field] = changes[field];
   }
   for (const account of ['cash', 'onlineBalance'] as const) if (changes[account] !== undefined) {
-    requireData(state.economy[account] === null || state.economy[account] === changes[account],
+    requireData(readCnyBalance(state.economy, account) === null || readCnyBalance(state.economy, account) === changes[account],
       'INITIAL_VALUE_CONFLICT', '不能覆盖已有明确初始数据');
-    state.economy[account] = changes[account];
+    setCnyBalance(state.economy, account, changes[account]);
   }
   for (const income of changes.expectedIncomes ?? []) {
     newEntity(income.id);
     requireData(!income.expectedAt || Date.parse(income.expectedAt) >= Date.parse(state.worldClock),
       'INCOME_TIME', '初始预期收入日期不能早于当前游戏时间');
-    state.economy.incomes[income.id] = income;
+    state.economy.incomes[income.id] = inCny(income);
   }
   delete state.openingInitializationPending;
 }
