@@ -182,6 +182,11 @@ test('港币兑换与美元置产按原币结算，刷新和撤回保留完整�
   expect(verification.receipts).toMatchObject([{ exchange:{netTargetMinor:9200} }]);
 
   await page.goto('/#game/save-a');
+  await page.reload();
+  await expect(page.getByText('柜台兑换了100港币，人民币92元到账。他又用50美元买下标价以港币计算的房产。', { exact: true })).toBeVisible();
+  if (isMobile) {
+    await expect(page.getByRole('navigation', { name: '底部导航' }).getByRole('button', { name: '人物', exact: true })).toBeVisible();
+  }
   const economy = await openEconomy(page);
   if (isMobile) await economy.getByRole('button', { name:/^资产 / }).click();
   await expect(economy.locator('[data-asset-id="hk-house"]')).toContainText('1,200,000.00 HKD');
