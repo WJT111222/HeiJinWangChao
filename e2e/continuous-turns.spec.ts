@@ -122,7 +122,8 @@ async function mock(page: Page, preset1124 = false) {
       const action = preset1124 ? string(recent.reverse().find(message => message.role === 'user')?.content)
         : string(ctx.PLAYER_ACTION);
       stories.push({ number, action, context: JSON.stringify(ctx) });
-      const paid = typeof record(state.economy).cash === 'number';
+      const balances = record(record(state.economy).balances);
+      const paid = typeof record(balances.CNY).cash === 'number';
       const pending = Boolean(ctx.OPENING_TIME && record(ctx.OPENING_TIME).status === 'pending');
       const anchor = pending ? '2015年7月8日14:00，重庆街头。' : '';
       const narrative = `${anchor}第${number}幕。${number === 1 ? '主角收到了公司寄出的解雇通知。' : '主角仍保留着此前收到的通知。'}经过一分钟，主角在街边休息。主角心情趋于平静。${paid ? '主角已经用现金支付30元吃饭。' : ''}`;
