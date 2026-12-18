@@ -1,3 +1,4 @@
+import { explicitMoneyFixture } from './moneyReply';
 /** 仅用于把旧测试的数据场景写成新模型协议；生产代码从不导入，不解析真实模型回复。 */
 function object(value:unknown):Record<string,unknown>{
   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('invalid variable fixture');
@@ -11,7 +12,11 @@ function commandText(value:unknown):string[]{
     case 'SetWorldClock':return[line('set','worldClock',c.worldClock)];
     case 'SaveEvent':{const e=nested('event');return[line('set',`events[${e.id}].sceneState`,Object.fromEntries(Object.entries(e).filter(([key])=>['status','resolvedAt','resolutionText','outcome','resultKnowledge'].includes(key))))];}
     case 'SaveTask':return[line('set',`tasks[${nested('task').id}]`,withoutId(c.task))];
-    case 'SpendFunds':return[line('add',`economy.${c.account}`,typeof c.amount==='number'?-c.amount:c.amount)];
+    case 'SpendFunds': {
+      const path = typeof c.account === 'string' ? `economy.${c.account}`
+        : `economy.balances[${nested('account').currencyId}].${nested('account').kind}`;
+      return [line('add', path, typeof c.amount === 'number' ? -c.amount : c.amount)];
+    }
     case 'UpdateProtagonist':return Object.entries(nested('changes')).map(([key,v])=>line('set',`protagonist.${key}`,v));
     case 'UpdateNpc':return [...Object.entries(nested('changes')).filter(([key])=>!c.affinityChange||key!=='relationshipText').map(([key,v])=>line('set',`npc[${c.npcId}].${key}`,v)),
       ...(c.affinityChange?[line('set',`npc[${c.npcId}].affinityChange`,{to:object(c.affinityChange).to,reason:object(c.affinityChange).reason,relationshipText:nested('changes').relationshipText})]:[]),
@@ -49,6 +54,7 @@ export function variableReply(value:unknown):string{
 
 /** 仅升级旧Mock为源仓库三标签协议；生产入口不会导入或宽容补标签。 */
 export function variableTextEnvelope(text: string): string {
+  text = explicitMoneyFixture(text);
   return text.trimStart().startsWith('<thinking>') ? text : `<thinking>变量分析结果：保持未变化字段。</thinking>\n${text.trimStart().startsWith('<说明>') ? '' : '<说明></说明>\n'}${text}`;
 }
 
@@ -57,7 +63,7 @@ export function stageFixtureReply(stage: 'entities' | 'variables', text: string)
   const lines = /<命令>([\s\S]*?)<\/命令>/.exec(text)?.[1].split('\n') ?? [];
   const entityLine = (line: string) => /^(?:set|push|delete|add) (?:npc\[|locations\[|organizations\[[^\]]+\] =|harem\.)/.test(line.trim());
   const entities = lines.filter(entityLine);
-  if (stage === 'variables' && !entities.length) return text;
+  if (stage === 'variables' && !entities.length) return explicitMoneyFixture(text);
   const selected = stage === 'entities' ? entities : lines.filter(line => !entityLine(line));
   const contacts = [...new Set(entities.flatMap(line => /npc\[([^\]]+)\]/.exec(line)?.slice(1,2) ?? []))];
   const declaration = stage === 'entities' ? '<接触者>'+JSON.stringify(contacts)+'</接触者>' : '';

@@ -18,7 +18,7 @@ import { ProtagonistSchema } from './protagonist/schema';
 import { NpcSchema, SpecialNpcSchema, DormantNpcProfileSchema, SpecialProfileSchema } from './npc/schema';
 import { StoredItemSchema } from './items/schema';
 import { EconomySchema } from './economy/schema';
-import { builtInCurrencies } from './economy/money';
+import { builtInCurrencies, MinorUnitsSchema } from './economy/money';
 import { StoredOrganizationSchema, ProtagonistFactionSchema } from './organizations/schema';
 import { TimelineEntrySchema, StoredWorldEventSchema, StoredWorldTaskSchema, RetiredEventSchema, EventInteractionSchema } from './events/schema';
 import { eventById, validateEventLinks } from './events/lifecycle';
@@ -94,6 +94,7 @@ export const SaveShape = {
   })),
   appliedCommands: z.array(z.strictObject({
     turnId: IdSchema, commandId: IdSchema, fingerprint: TextSchema,
+    exchange: z.strictObject({ at: GameTimeSchema, netTargetMinor: MinorUnitsSchema.positive() }).optional(),
   })),
 };
 
@@ -221,7 +222,12 @@ export const GameStateSchema = GameStateFieldsSchema.superRefine((s, ctx) => {
       checkValueCurrency(org.liquidityEstimate, org.liquidityCurrencyId);
     }
   }
-  if (s.system) check(registered(s.system.currencyId), '系统交付引用未登记币种');
+  if (s.system) {
+    check(registered(s.system.currencyId), '系统交付引用未登记币种');
+    for (const delivery of [...s.system.tasks.flatMap(task => task.reward.deliveries), ...s.system.shop.products.map(product => product.delivery)])
+      if (delivery.kind !== 'item' && delivery.currencyId !== undefined)
+        check(registered(delivery.currencyId), '系统交付引用未登记币种');
+  }
   for (const debt of Object.values(s.economy.debts)) {
     for (const id of debt.collateralAssetIds) check(assets.some((a) => a.id === id), '抵押资产不存在');
     if (debt.status === 'repaid') check(debt.outstanding === 0, '已还清债务余额必须为零');
@@ -371,6 +377,7 @@ export function createGameState(input: {
   protagonist: z.infer<typeof ProtagonistSchema>;
   locations: Record<string, z.infer<typeof LocationSchema>>;
   cash?: number | null; onlineBalance?: number | null;
+  balances?: GameState['economy']['balances'];
   relationshipMode?: RelationshipMode;
   companion?: z.infer<typeof SpecialNpcSchema>;
   companions?: readonly z.infer<typeof SpecialNpcSchema>[];
@@ -391,7 +398,7 @@ export function createGameState(input: {
     contactNpcIds: companions.map(npc => npc.id),
     npc: Object.fromEntries(companions.map(npc => [npc.id, { ...npc, phoneContact: npc.phoneContact ?? { status: 'known' } }])),
     locations: input.locations, items: {}, organizations: {}, events: {}, retiredEvents: {}, tasks: {},
-    economy: { currencies: { ...builtInCurrencies }, balances: { CNY: { cash: input.cash ?? null, onlineBalance: input.onlineBalance ?? null } },
+    economy: { currencies: { ...builtInCurrencies }, balances: input.balances ?? { CNY: { cash: input.cash ?? null, onlineBalance: input.onlineBalance ?? null } },
       incomes: {}, debts: {}, properties: {}, vehicles: {}, otherAssets: {} },
     memories: { immediateWindowSize: 10, short: [], medium: [], long: [], npcSummaries: {} },
     timeline: [], journal: [], appliedCommands: [],

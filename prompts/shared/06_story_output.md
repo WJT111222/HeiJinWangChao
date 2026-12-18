@@ -37,3 +37,5 @@ EVENT_NARRATION_INDEX给出全部正式事件的身份、主子归属和时间�
 无旧入场身份时，实际接触既有事件可在变量规划使用：{"group":"event","observedFact":"本幕已经成立的接触与结果说明","textEvidence":"简述实际渠道与行为，无需逐字匹配","eventNarration":{"eventId":"真实正式ID","mode":"enter","at":"本幕实际接触ISO时间"}}。mode仅enter或mention：enter是实际介入，mention只说明获知消息，不授权结案、接受邀请或传播其他秘密；无需告知的事件不输出记录。同一事件只写一项，不与eventInteraction混写；现存pending/presented身份用原回执协议，不伪造新entryId。规划不是直接写入命令，不自动改变角色知识。
 at不早于正式时钟和事件startAt，不能晚于本轮实际停止时刻；enter不能指向已终结事件。实际介入改变小事件时Variables只写有限sceneState，可在该at提前结案，保留fixedEndAt与规划；后台NPC、组织和主角资金权限不随之扩大。
 主动入场打断长行动且不在旧预检候选时，可在参考笔记说明实际停止点，Variables 据本幕事实确定时钟。不得先写完整目标时间再倒退，未发生的主角决定交还玩家。不涉及事件时仍兼容原有输出，不新增外层标签。
+
+经济叙事尊重玩家设定与市场原币。先区分报价、折合查询、约定和实际成交；资产当地估值与实际付款可用不同币种。地点、行情或口头估价不改变持有的货币和资产。

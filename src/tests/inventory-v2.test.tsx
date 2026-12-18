@@ -1,3 +1,4 @@
+import { explicitMoneyFixture } from './fixtures/moneyReply';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ImportantItemSchema } from '../domain/items/schema';
@@ -17,7 +18,7 @@ import { game, npc, story } from './fixtures/game';
 const owner = { kind: 'protagonist', id: 'hero' } as const;
 const item = { name: '保温外套', category: 'top', quantity: 1, conditionText: '袖口轻微磨损', ownerRef: owner };
 const set = (path: string, value: unknown) => `set ${path} = ${JSON.stringify(value)}`;
-const response = (text: string) => `<thinking>维护本回合物品。</thinking><说明>记录物品资料。</说明><命令>\n${text}\n</命令>`;
+const response = (text: string) => explicitMoneyFixture(`<thinking>维护本回合物品。</thinking><说明>记录物品资料。</说明><命令>\n${text}\n</命令>`);
 function setup() {
   const state = game();
   const draft = rerollStory(createTurnDraft(state.saveId, 0, 'inventory-turn', 'opening', ''), { ...story, turnKind: 'opening' });

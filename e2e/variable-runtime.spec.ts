@@ -12,7 +12,7 @@ const result = {
       type: 'SpendFunds',
       commandId: 'meal',
       evidence: narrative,
-      account: 'cash',
+      account: { currencyId: 'CNY', kind: 'cash' },
       amount: 3000,
       purpose: '午餐',
     },
@@ -381,7 +381,7 @@ for (const scenario of [
               type: 'SpendFunds',
               commandId: 'meal',
               evidence: corrected ? '线上支付30元吃饭' : '现金支付30元吃饭',
-              account: corrected ? 'onlineBalance' : 'cash',
+              account: { currencyId: 'CNY', kind: corrected ? 'onlineBalance' : 'cash' },
               amount: corrected ? 3000 : 999999,
               purpose: '午餐',
             },
@@ -403,7 +403,7 @@ for (const scenario of [
     expect(accepted.formal).toBe(before);
     expect(accepted.draft.story.narrative).toBe(text);
     expect((scene ? accepted.draft.entities : accepted.draft.variables).result.commands[0]).toMatchObject(
-      scene ? { changes: { onScene: false } } : { account: 'onlineBalance' },
+      scene ? { changes: { onScene: false } } : { account: { currencyId: 'CNY', kind: 'onlineBalance' }, amount: 3000 },
     );
   });
 }
@@ -416,7 +416,7 @@ test('正式文本命令映射NPC状态、私人记忆与消费；已启用JSON 
     await route.fulfill({contentType:'application/json',body:response(`<thinking>当前变化整理。</thinking><说明>说明不是执行结果。</说明><命令>
 set npc[npc-a].healthText = "略感疲倦"
 push npc[npc-a].memories = {"text":"本轮一起吃过午饭","knowledgeKind":"observed","knowledgeSource":"亲历","visibility":"npc_private"}
-add economy.cash = -3000
+add economy.balances[CNY].cash = -3000
 </命令>`, route.request().postDataJSON().model)});
   });
   await stageCandidates(page, true);

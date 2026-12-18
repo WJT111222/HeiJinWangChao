@@ -1,3 +1,4 @@
+import { organizationMoneyFields } from '../../domain/economy/legacy';
 import { fingerprint } from '../../domain/commands';
 import type { z } from 'zod';
 import type { TurnDraft, WorldResultSchema } from '../../domain/drafts';
@@ -21,7 +22,7 @@ const worldForbiddenNpcFields = ['name','aliases','identity','addressing','phone
 export function worldForbiddenNpcChange(key: string, value: unknown) {
   return worldForbiddenNpcFields.includes(key) || key === 'onScene' && value === true;
 }
-const moneyFields = ['funds', 'assetsEstimate', 'liquidityEstimate'];
+
 
 function describe(command: string, id: string, same: string[], changed: string[], dropped: boolean) {
   const fields = [...same, ...changed].join('、');
@@ -41,12 +42,19 @@ export function stripVariableSceneWrites(result: WorldResult, state: GameState, 
     for (const [key, value] of entries) fields.set(key, value);
     map.set(id, fields);
   };
+  function rememberOrg(id: string, row: object) {
+    const values = Object.entries(row);
+    for (const [amount, currency] of organizationMoneyFields)
+      if (Object.hasOwn(row, amount) && !Object.hasOwn(row, currency))
+        values.push([currency, 'CNY']);
+    remember(orgWrites, id, values);
+  }
   for (const c of prior) {
     if (c.type === 'CreateOrganization') {
-      remember(orgWrites, c.organization.id, Object.entries(c.organization));
+      rememberOrg(c.organization.id, c.organization);
       relationOrgs.add(c.organization.id);
     }
-    if (c.type === 'UpdateOrganization') remember(orgWrites, c.organizationId, Object.entries(c.changes));
+    if (c.type === 'UpdateOrganization') rememberOrg(c.organizationId, c.changes);
     if (c.type === 'RecordOrgRelation') relationOrgs.add(c.organizationId);
     if (c.type === 'UpdateNpc') remember(npcWrites, c.npcId, Object.entries(c.changes));
   }
@@ -65,7 +73,7 @@ export function stripVariableSceneWrites(result: WorldResult, state: GameState, 
     if (command.type === 'UpdateOrganization') {
       const { same, changed } = strip(command.changes as Record<string, unknown>, orgWrites.get(command.organizationId));
       if (!same.length && !changed.length) return true;
-      if (command.financialBasis && !moneyFields.some((key) => Object.hasOwn(command.changes, key))) delete command.financialBasis;
+      if (command.financialBasis && !organizationMoneyFields.some(([key]) => Object.hasOwn(command.changes, key))) delete command.financialBasis;
       const dropped = Object.keys(command.changes).length === 0;
       notes.push(describe('UpdateOrganization', command.organizationId, same, changed, dropped));
       if (changed.length) discarded.push({ index, fields: changed, partial: !dropped });

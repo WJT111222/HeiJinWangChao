@@ -27,6 +27,7 @@ const fieldNames: Readonly<Record<string, string>> = {
   detailedBackground: '详细背景', description: '说明', habits: '习惯', profession: '职业', skills: '技能', currentWear: '装备',
   weatherText: '天气', environmentText: '环境', worldClock: '游戏时钟', funds: '资金', amount: '金额', price: '价格',
   assetsEstimate: '资产估值', liquidityEstimate: '流动资金估值', receivedAt: '到账时间', expectedAt: '预计收入时间',
+  currencyId: '币种', currencies: '货币登记', exchanges: '货币兑换', quote: '报价', fee: '手续费',
   cash: '现金', onlineBalance: '线上余额', ownerRef: '所有权', quantity: '数量', conditionText: '物品状态',
   itemDetails: '物品资料', referenceValue: '参考价值', outstanding: '未偿金额', repaymentTerms: '还款安排',
   actorRefs: '参与者', actorRef: '执行者', linkedEventId: '关联事件', linkedTaskIds: '关联任务',

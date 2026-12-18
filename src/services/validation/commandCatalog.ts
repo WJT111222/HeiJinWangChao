@@ -50,7 +50,8 @@ function compactCatalog(stage: CatalogStage, historical: boolean, allowLetters: 
     if (typeof inline.stagePermissions === 'object') inline.stagePermissions.worldCommands = available;
     if (inline.outputFields) inline.outputFields.worldCommands.commandTypes = available;
   }
-  return { ...inline, schema, rules: [...inline.rules, CATALOG_REF_RULE] };
+  return { ...inline, schema, rules: [...inline.rules, stage === 'variables'
+    ? '$ref中的锚点指向schema.definitions中同名$id。展开后使用完整字段校验。' : CATALOG_REF_RULE] };
 }
 /** 发给模型的命令目录：重复结构只写一次（见 catalogCompaction）。程序校验不读取本目录。 */
 export function commandCatalog(stage: CatalogStage, historical = true, allowLetters = true, allowMoments = true, allowHarem = true) {
@@ -69,7 +70,7 @@ export function inlineCommandCatalog(stage: CatalogStage, historical = true, rel
   const worldCommands = worldTypes.filter(type => types.has(type));
   const options = DomainCommandSchema.options.filter(option => types.has(option.shape.type.value));
   return {
-    currencyUnit: 'CNY_FEN_INTEGER',
+    currencyUnit: 'INTEGER_MINOR_UNITS_BY_CURRENCY_ID',
     commandTypes: options.map((option) => option.shape.type.value),
     schema: {
       $schema: 'http://json-schema.org/draft-07/schema#',
@@ -127,12 +128,46 @@ export function inlineCommandCatalog(stage: CatalogStage, historical = true, rel
               const history = variant.properties.relationHistory;
               if (history && typeof history === 'object') history.maxItems = 0;
               // 仅描述既有 World 创建权限，不改变正式 OrganizationSchema。
-              for (const field of ['funds', 'assetsEstimate', 'liquidityEstimate'])
+              for (const field of ['funds', 'assetsEstimate', 'liquidityEstimate', 'fundsCurrencyId', 'assetsCurrencyId', 'liquidityCurrencyId'])
                 if (field in variant.properties) variant.properties[field] = false;
               // 部门、成员创建后经UpdateOrganization补充；主角已知不属于World。只精简展示，不改变正式Schema。
               for (const field of ['departments', 'members', 'protagonistKnown']) delete variant.properties[field];
             }
           }
+        }
+        // Historical candidates accept the account-kind string. The current
+        // model-facing JSON catalog shows only the explicit funding account.
+        function explicitAccounts(node: unknown): void {
+          if (!node || typeof node !== 'object') return;
+          if (Array.isArray(node)) { node.forEach(explicitAccounts); return; }
+          const row = node as Record<string, unknown>;
+          if (Array.isArray(row.anyOf)) {
+            const account = row.anyOf.find((variant: {properties?: Record<string, unknown>}) => {
+              const keys = Object.keys(variant.properties ?? {});
+              return keys.length === 2 && keys.includes('currencyId') && keys.includes('kind');
+            });
+            if (account && row.anyOf.some(variant => JSON.stringify(variant.enum) === '["cash","onlineBalance"]')) {
+              delete row.anyOf;
+              Object.assign(row, account);
+            }
+          }
+          Object.values(row).forEach(explicitAccounts);
+        }
+        explicitAccounts(schema);
+        if (option.shape.type.value === 'InitializeOpeningState') {
+          const changes = schema.properties?.changes;
+          if (changes && typeof changes === 'object' && changes.properties) {
+            delete changes.properties.cash;
+            delete changes.properties.onlineBalance;
+          }
+        }
+        if (option.shape.type.value === 'UpdateOrganization') {
+          const changes = schema.properties?.changes;
+          if (changes && typeof changes === 'object') changes.dependencies = {
+            funds: ['fundsCurrencyId'], fundsCurrencyId: ['funds'],
+            assetsEstimate: ['assetsCurrencyId'], assetsCurrencyId: ['assetsEstimate'],
+            liquidityEstimate: ['liquidityCurrencyId'], liquidityCurrencyId: ['liquidityEstimate'],
+          };
         }
         // The containing catalog declares the same draft-07 meta-schema once.
         delete schema.$schema;
@@ -154,8 +189,8 @@ export function inlineCommandCatalog(stage: CatalogStage, historical = true, rel
       'NPC V2：正式人物由AI依据姓名与持续追踪价值建档，不为临时路人编造姓名。Variables可PromoteNpc升级或补齐待完善资料，不能降级或违背玩家ordinary选择；World不修改重要性及新增人物管理字段。休眠档案不可读取。',
       stage === 'world'
         ? 'evidence为非执行的简洁说明，可自然概括；程序不解析证据JSON或审批叙述事实。'
-        : 'evidence为简洁来源说明，可概括而不必逐字引用或包含关键词；金额为整数人民币分，price/amount等正值限制以Schema为准。',
-      '组织UpdateOrganization按organizationUpdateFields白名单合并当前字段，id/kind/主角关系历史不可覆盖。金额更新需financialBasis={at,note}，只更新组织自己的人民币分整数估计，不是主角交易。无变化不更新，管理层公开姓名不自动建NPC，组织间关系稀疏可选且可单向。',
+        : 'evidence为简洁来源说明，可概括而不必逐字引用或包含关键词；每笔金额明确币种，数字为该币种整数最小单位。',
+      'UpdateOrganization按organizationUpdateFields，只写有依据的现状变化。金额须配同项币种及financialBasis={at,note}，与主角账户无关。',
       '不存在的更新操作列入 unresolved；CreateNpc/CreateOrganization 不是更新命令。RegisterContact仅保留旧联系人登记协议，不代表已掌握电话号码。所有正式NPC永久保留档案；离场、死亡、失联不删除人物。',
       'Schema描述严格结构；程序校验权限、引用、归属、金额、时间、版本与幂等。剧情及世界演化由AI判断。角色知识按人物提供，命令仅写指定对象，不自动传播。',
       '遵守TURN_TIME_POLICY：待定开局由 Variables 确定起止时间。普通回合按实际行动估时，可零耗时，不固定步长，不要求正文时间词；禁止日期非法或倒退。有效HISTORICAL_PERSPECTIVE不更新当前变量或推演当前世界，World可以RecordHistory记录回顾内容，保持当前时钟。',

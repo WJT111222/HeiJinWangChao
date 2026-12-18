@@ -762,6 +762,11 @@
         "baseCommit": "be8bcde2c2fc5bd1a16623bf4e7006fc2a79bd69",
         "notes": "补齐人物出生日期、外貌、能力与地点写入说明，保留原来源和既有适配记录。",
         "sha256": "9e164e941a92569ff49e793703de5c09bdb12306b06a162b8c53a50eaeef166d"
+      },
+      "multiCurrencySettlement": {
+        "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
+        "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
+        "sha256": "bdbeca2fc3658ca49c7eb22465ce7ba4f623678e2d56f52712c2c3045ca752ec"
       }
     },
     "shared/07_command_output.md": {
@@ -883,6 +888,11 @@
         "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
         "notes": "补齐主角、人物背景、物品名称、车辆型号和未定余额入口。",
         "sha256": "6285b9e6c646dd7419671861fa8b179061cd056c28cd385d1f5bf515502de0eb"
+      },
+      "multiCurrencySettlement": {
+        "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
+        "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
+        "sha256": "08b37bed4af915a0a044e5f6f00bf2f3ede09d0b32ae52a3b2b7c797e5d7c823"
       }
     },
     "shared/08_world_output.md": {
@@ -1071,6 +1081,11 @@
       "haremGenderOpen": {
         "notes": "私密设置同时限制新写私密档案与后宫加入。",
         "sha256": "387bc936d816d5046af29698b3d41b2de578cdead0bf55ce2065b07b007d067f"
+      },
+      "multiCurrencySettlement": {
+        "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
+        "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
+        "sha256": "254b0f057dd6d384e9fd08c897ccac272e197113b446d4efdfbbce8298245999"
       }
     },
     "stages/opening/variables.md": {
@@ -1350,6 +1365,11 @@
         "reference": "variableProtocolReference",
         "sha256": "fdb761ecc3d2bc0b7cc71e40a120d9e29bd4aa2b32f5a8f6a5c120308c8e9315",
         "notes": "沿用源三标签及四操作体例，按现有域的实际目录列明能力，后台规则不变。"
+      },
+      "multiCurrencySettlement": {
+        "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
+        "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
+        "sha256": "8bb6c63dee3e58e1a67300112eb9448e518c4ed456770f673dbefa235f0445fe"
       }
     },
     "variableGroups/items/update.md": {
@@ -1366,6 +1386,11 @@
         "reference": "variableProtocolReference",
         "sha256": "13367d6064216cc232a4221ec874c5eb64a20b66b986de4ed4e0d4a22d9be542",
         "notes": "沿用源三标签及四操作体例，按现有域的实际目录列明能力，后台规则不变。"
+      },
+      "multiCurrencySettlement": {
+        "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
+        "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
+        "sha256": "6063747201d366c310f3e4b7291bb563d74c13bbc9c3116af3ec5f95b711153e"
       }
     },
     "variableGroups/items/offscreen.md": {
@@ -1415,6 +1440,11 @@
         "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
         "notes": "说明债务补填、利息、罚息和追加借款。",
         "sha256": "6ede2acf9e7fce956831684f3f1393316032a5a11bcb5c5575d5951c6e02b323"
+      },
+      "multiCurrencySettlement": {
+        "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
+        "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
+        "sha256": "edae3b9229ac5c398fdde8f4c248753d471e7b1c2b20d840c654e5748d5fcd49"
       }
     },
     "variableGroups/economy/update.md": {
@@ -1455,12 +1485,22 @@
         "baseCommit": "df531fb650203dfcf167f76a0839ec82e6fb3946",
         "notes": "说明债务补填、利息、罚息和追加借款。",
         "sha256": "7c9f3a0b38f5f74f70dfa24986815237348f62b7bed305451fe67ffc6f564344"
+      },
+      "multiCurrencySettlement": {
+        "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
+        "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
+        "sha256": "d640c3e668b16e2849f307fb5bff99811641f4c1a0f26f230dc4d0acadaf9eb0"
       }
     },
     "variableGroups/economy/offscreen.md": {
       "origin": "baseline",
       "sourceSha256": "594ce4c6260dbbd77b7349f6b90af96b29da72db33c3ad0b352490c72a12107e",
-      "treatment": "verbatim"
+      "treatment": "multi-currency-settlement",
+      "multiCurrencySettlement": {
+        "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
+        "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
+        "sha256": "3149cae2ea4cd2ba44e2441a337db3532baed3ae219952a2fbe15044fb283bf6"
+      }
     },
     "variableGroups/org_gang/init.md": {
       "origin": "baseline",
@@ -1982,6 +2022,11 @@
         "baseCommit": "4a28afbf7831d6a933a4d5d4dadb3bbc9b63c879",
         "notes": "同一人物同回合多次正式变更可共用最终关系描述，保留原来源。",
         "sha256": "7ebd6d82dee4d3e8b72bbc0bb820fb9ec2dc1823b7d61757ee51b84c588f0b99"
+      },
+      "multiCurrencySettlement": {
+        "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
+        "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
+        "sha256": "34ea5fd357c047f5b4d435679c22deb27d0553beecaa7aa99edfd747c782fc30"
       }
     },
     "docs/ASSEMBLY.md": {
@@ -2482,13 +2527,23 @@
       "origin": "project",
       "sourcePath": "prompts/system_flow/shop_refresh.md",
       "sourceSha256": "c72d6bb1ce8b8b8d97294dc9abe9e953f8fc056d872d8f10160b97616ae4e441",
-      "treatment": "verbatim"
+      "treatment": "multi-currency-settlement",
+      "multiCurrencySettlement": {
+        "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
+        "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
+        "sha256": "1375d979aba3250cf8c63a703ef835f419e6b48647ee396749180a50d3fa9718"
+      }
     },
     "creation/system.md": {
       "origin": "project",
       "sourcePath": "prompts/creation/system.md",
       "sourceSha256": "b4f9246252177440eaa040ffcaf3d9e51e96cd9a4624fa070a4b4467cb51a536",
-      "treatment": "verbatim"
+      "treatment": "multi-currency-settlement",
+      "multiCurrencySettlement": {
+        "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
+        "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
+        "sha256": "d2bfdf79758469cb16a5be871d8fc1756692888ce84b14ba17c165ef4ed613a9"
+      }
     },
     "creation/talent.md": {
       "origin": "project",

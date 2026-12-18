@@ -1,3 +1,4 @@
+import generatedSchemas from '../../services/validation/commandCatalogSchemas.json';
 import { StoryPhoneInput } from '../../domain/phone';
 import { PureLoveChangesSchema, type RelationshipMode } from '../../domain/pureLove/schema';
 import { commandsForPhase } from '../../domain/stageCommands';
@@ -8,10 +9,12 @@ import { z } from 'zod';
 import { OpeningInitialStateSchema } from '../../domain/openingInitialization';
 import { ActorRefSchema, GameTimeSchema, MoneySchema, TextSchema } from '../../domain/common';
 import { OrdinaryNpcCreationSchema, SpecialNpcCreationSchema } from '../../domain/npc/schema';
-import { GangOrgSchema, GovernmentOrgSchema, CivilOrgSchema, BusinessOrgSchema, OrganizationChangesSchema, FinancialBasisSchema, organizationChangeFields } from '../../domain/organizations/schema';
-import { AccountSchema, assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetReacquisitionSchema, AssetValuationSchema, IncomeRecordSchema,
+import { GovernmentOrgSchema, CivilOrgSchema, OrganizationChangesSchema, FinancialBasisSchema, StoredOrganizationSchema, organizationChangeFields } from '../../domain/organizations/schema';
+import { AccountSchema, AccountRefSchema, CurrencyIdSchema, CurrencySchema, MinorUnitsSchema } from '../../domain/economy/money';
+import { ExchangeSchema } from '../../domain/economy/exchange';
+import { assetTables, AssetDetailsSchema, AssetDispositionSchema, AssetReacquisitionSchema, AssetValuationSchema, IncomeRecordSchema,
   DebtIncreaseSchema, DebtRecordSchema, DebtTermsSchema, ExpectedIncomeChangesSchema, OtherAssetSchema, PropertyAssetSchema, VehicleAssetSchema } from '../../domain/economy/schema';
-import { OwnedItemInputSchema } from '../../domain/items/schema';
+import { OwnedItemCommandSchema } from '../../domain/items/schema';
 import { itemDetailFields, itemCategoryGroup } from '../../domain/items/details';
 import { EquipmentSchema } from '../../domain/protagonist/schema';
 import { LocationSchema, SaveShape } from '../../domain/state';
@@ -29,7 +32,11 @@ const factionDisplay = z.strictObject({action:z.enum(['bind','update','unbind'])
 const npcChanges = variableCommandSchemas[1].shape.changes.shape;
 const heroChanges = variableCommandSchemas[0].shape.changes.shape;
 // 直接登记资产与对应购买命令里的资产值结构完全相同；目录只写一次完整结构，这里给出指向说明，控制主角与现场的目录字数。
-const acquiredProperty = PropertyAssetSchema.omit({id:true}), acquiredVehicle = VehicleAssetSchema.omit({id:true}), acquiredOther = OtherAssetSchema.omit({id:true});
+const currencyField = { currencyId: CurrencyIdSchema };
+const tradeId = ActorRefSchema.shape.id.optional();
+const acquiredProperty = PropertyAssetSchema.omit({id:true}).extend(currencyField);
+const acquiredVehicle = VehicleAssetSchema.omit({id:true}).extend(currencyField);
+const acquiredOther = OtherAssetSchema.omit({id:true}).extend(currencyField);
 const acquiredAssetSchemas = new Map<z.ZodType, string>([
   [acquiredProperty, 'economy.properties[id].purchase 的 property'],
   [acquiredVehicle, 'economy.vehicles[id].purchase 的 vehicle'],
@@ -37,16 +44,16 @@ const acquiredAssetSchemas = new Map<z.ZodType, string>([
 ]);
 const acquiredAssetSchema = (source: string) => ({ type: 'object',
   description: `结构与 ${source} 完全相同（完整资产去掉 id）；原本持有或无偿得到，不扣款、不加余额。` });
-const incomeScheduleValue = ExpectedIncomeChangesSchema.nullable();
+const incomeScheduleValue = ExpectedIncomeChangesSchema.required({currencyId:true}).nullable();
 // The same field specifications are expanded in the economy group; compact display
 // schemas keep the dedicated-stage budget while the compiler uses the strict schemas.
 const economyValueDescriptions = new Map<z.ZodType, string>([
-  [incomeScheduleValue, '开局expectedIncomes单条减去id/status；null终止。'],
+  [incomeScheduleValue, '{source,amount,currencyId,account,scheduleText,expectedAt?}；null终止。'],
   [AssetDetailsSchema, '{kind,changes}。房产name/ownershipText，车辆name/model/plate/locationId，其他name/category/details。'],
-  [AssetDispositionSchema, '{action,reason,to?,income?}。sold可有接收方及实际到账；transferred必须有接收方；lost/destroyed仅有原因。'],
+  [AssetDispositionSchema, '{action,reason,to?,income?}。sold的income为{id,source,amount,currencyId,account,receivedAt}，只填实际到账；transferred需to。'],
   [AssetReacquisitionSchema, '{action,reason,statusText}；purchased需from/account/price，returned需from，found无额外字段。'],
-  [DebtTermsSchema, '{creditor?,dueAt?,repaymentTerms?,collateralAssetIds?,mortgagePropertyIds?,autoPaymentAuthorized?,status?,principal?,outstanding?}；金额仅补null。'],
-  [DebtIncreaseSchema, '{amount:正整数分,kind:"interest"|"penalty"|"additional"|"other",reason,account?}；仅追加且实际到账时填账户。'],
+  [DebtTermsSchema, '{creditor?,dueAt?,repaymentTerms?,collateralAssetIds?,mortgagePropertyIds?,autoPaymentAuthorized?,status?,principal?,outstanding?,currencyId?}；补null金额须填债务币种。'],
+  [DebtIncreaseSchema, '{currencyId,amount,kind:"interest"|"penalty"|"additional"|"other",reason,account?}；仅追加且实际到账时填账户对象。'],
 ]);
 function economyValueSchema(value: z.ZodType) {
   return { type: value === incomeScheduleValue ? ['object', 'null'] : 'object', description: economyValueDescriptions.get(value) };
@@ -60,7 +67,11 @@ const entries:Entry[] = [
   {operation:'push',path:'npc[id].phoneMessages',commandType:'RecordPhoneMessage',value:StoryPhoneInput},
   {operation:'set',path:'harem.changes',commandType:'ApplyHaremChanges',value:HaremChangesSchema},
   {operation:'set',path:'pureLove.changes',commandType:'ApplyPureLoveChanges',value:partnerInput},
-  {operation:'set',path:'opening.initialState',commandType:'InitializeOpeningState',value:OpeningInitialStateSchema},
+  {operation:'set',path:'opening.initialState',commandType:'InitializeOpeningState',value:z.strictObject({
+    weatherText: OpeningInitialStateSchema.shape.weatherText, environmentText: OpeningInitialStateSchema.shape.environmentText,
+    balances: OpeningInitialStateSchema.shape.balances,
+    expectedIncomes: OpeningInitialStateSchema.shape.expectedIncomes.unwrap().element.required({currencyId:true}).array().max(30).optional(),
+  })},
   {operation:'set',path:'protagonist',commandType:'UpdateProtagonist',value:variableCommandSchemas[0].shape.changes},
   {operation:'push',path:'protagonist.skills',commandType:'UpdateProtagonist',value:TextSchema},
   {operation:'set',path:'protagonist.skills[index]',commandType:'UpdateProtagonist',value:TextSchema},
@@ -95,39 +106,42 @@ const entries:Entry[] = [
   {operation:'set',path:'npc[id].specialProfile',commandType:'PromoteNpc',value:z.union([PromotionProfileSchema,z.strictObject({})])},
   // 创建只展示基础字段；部门、成员在创建后用state补充，主角已知只能逐条push，避免四类结构重复展示。
   {operation:'set',path:'organizations[id]',commandType:'CreateOrganization',value:z.union([
-    GangOrgSchema.omit(creationOmit),GovernmentOrgSchema.omit(creationOmit),CivilOrgSchema.omit(creationOmit),BusinessOrgSchema.omit(creationOmit)])},
+    StoredOrganizationSchema.options[0].omit(creationOmit),GovernmentOrgSchema.omit(creationOmit),CivilOrgSchema.omit(creationOmit),StoredOrganizationSchema.options[3].omit(creationOmit)])},
   {operation:'set',path:'organizations[id].state',commandType:'UpdateOrganization',value:OrganizationChangesSchema.safeExtend({financialBasis:FinancialBasisSchema.optional()})},
   {operation:'set',path:'organizations[id].protagonistRelation',commandType:'RecordOrgRelation',value:z.strictObject({relation:TextSchema,reason:TextSchema,faction:factionDisplay.optional()})},
   {operation:'push',path:'organizations[id].protagonistKnown',commandType:'RecordOrgKnowledge',value:orgKnowledgeInputSchema},
-  ...(['cash','onlineBalance'] as const).flatMap((field):Entry[]=>[
-    {operation:'set',path:`economy.${field}`,commandType:'EstablishBalance',value:MoneySchema.describe('仅填补为 null 的余额，非负整数分。')},
-    {operation:'add',path:`economy.${field}`,commandType:'SpendFunds',value:z.number().int().negative()},
+  {operation:'set',path:'economy.currencies[id]',commandType:'RegisterCurrency',value:CurrencySchema.omit({id:true})},
+  {operation:'push',path:'economy.exchanges',commandType:'ExchangeFunds',value:ExchangeSchema.extend({tradeId})},
+  ...AccountSchema.options.flatMap((field): Entry[]=>[
+    {operation:'set',path:`economy.balances[id].${field}`,commandType:'EstablishBalance',value:MoneySchema.describe('补足已确认的未知或未建立余额。')},
+    {operation:'add',path:`economy.balances[id].${field}`,commandType:'SpendFunds',value:z.int().negative()},
   ]),
-  {operation:'set',path:'economy.incomes[id]',commandType:'ReceiveIncome',value:IncomeRecordSchema.omit({id:true}).extend({amount:positive,status:z.literal('received'),receivedAt:GameTimeSchema})},
+  {operation:'set',path:'economy.incomes[id]',commandType:'ReceiveIncome',value:IncomeRecordSchema.omit({id:true}).extend({...currencyField,amount:positive,status:z.literal('received'),receivedAt:GameTimeSchema})},
   {operation:'set',path:'economy.incomes[id].expected',commandType:'SetExpectedIncome',value:incomeScheduleValue},
   {operation:'set',path:'economy.debts[id].terms',commandType:'UpdateDebtTerms',value:DebtTermsSchema},
   {operation:'push',path:'economy.debts[id].increases',commandType:'IncreaseDebt',value:DebtIncreaseSchema},
   {operation:'set',path:'economy.assets[id].details',commandType:'UpdateAssetDetails',value:AssetDetailsSchema},
   {operation:'set',path:'economy.assets[id].disposition',commandType:'DisposeAsset',value:AssetDispositionSchema},
   {operation:'set',path:'economy.assets[id].reacquisition',commandType:'ReacquireAsset',value:AssetReacquisitionSchema},
-  {operation:'push',path:'economy.transfers',commandType:'TransferFunds',value:z.strictObject({from:AccountSchema,to:AccountSchema,amount:positive})},
-  {operation:'set',path:'economy.debts[id]',commandType:'Borrow',value:z.strictObject({account:AccountSchema,debt:DebtRecordSchema.omit({id:true}).extend({principal:positive,outstanding:positive,status:z.literal('active')})})},
-  {operation:'push',path:'economy.debts[id].repayments',commandType:'RepayDebt',value:z.strictObject({account:AccountSchema,amount:positive})},
-  {operation:'set',path:'items[id]',commandType:'AcquireItem',value:OwnedItemInputSchema.omit({id:true})},
-  {operation:'set',path:'items[id].purchase',commandType:'PurchaseItem',value:z.strictObject({account:AccountSchema,price:positive,item:OwnedItemInputSchema.omit({id:true})})},
+  {operation:'push',path:'economy.transfers',commandType:'TransferFunds',value:z.strictObject({from:AccountRefSchema,to:AccountRefSchema,amount:positive})},
+  {operation:'set',path:'economy.debts[id]',commandType:'Borrow',value:z.strictObject({account:AccountRefSchema,debt:DebtRecordSchema.omit({id:true}).extend({...currencyField,principal:positive,outstanding:positive,status:z.literal('active')})})},
+  {operation:'push',path:'economy.debts[id].repayments',commandType:'RepayDebt',value:z.strictObject({account:AccountRefSchema,amount:positive})},
+  {operation:'set',path:'items[id]',commandType:'AcquireItem',value:OwnedItemCommandSchema.omit({id:true})},
+  {operation:'set',path:'items[id].purchase',commandType:'PurchaseItem',value:z.strictObject({account:AccountRefSchema,price:positive,tradeId,item:OwnedItemCommandSchema.omit({id:true})})},
   {operation:'set',path:'items[id].transfer',commandType:'TransferItem',value:z.strictObject({from:ActorRefSchema.nullable(),to:ActorRefSchema})},
   {operation:'set',path:'items[id].loss',commandType:'LoseItem',value:variableCommandSchemas[7].omit({type:true,commandId:true,evidence:true,expectedRevision:true,itemId:true})},
   {operation:'add',path:'items[id].quantity',commandType:'UpdateItem',value:z.number().int().refine(n=>n!==0)},
-  ...(['name','conditionText','locationId','description','referenceValue','itemDetails','category','questItem'] as const).map((field):Entry=>({operation:'set',path:`items[id].${field}`,commandType:'UpdateItem',value:variableCommandSchemas[6].shape.changes.shape[field].unwrap()})),
+  ...(['name','conditionText','locationId','description','itemDetails','category','questItem'] as const).map((field):Entry=>({operation:'set',path:`items[id].${field}`,commandType:'UpdateItem',value:variableCommandSchemas[6].shape.changes.shape[field].unwrap()})),
+  {operation:'set',path:'items[id].referenceValue',commandType:'UpdateItem',value:z.strictObject({...currencyField,minor:MinorUnitsSchema.nullable()})},
   {operation:'set',path:'protagonist.currentWear',commandType:'SetEquipment',value:EquipmentSchema},
-  {operation:'set',path:'economy.vehicles[id].purchase',commandType:'PurchaseVehicle',value:z.strictObject({account:AccountSchema,price:positive,vehicle:VehicleAssetSchema.omit({id:true})})},
-  {operation:'set',path:'economy.properties[id].purchase',commandType:'PurchaseProperty',value:z.strictObject({account:AccountSchema,price:positive,property:PropertyAssetSchema.omit({id:true})})},
-  {operation:'set',path:'economy.otherAssets[id].purchase',commandType:'PurchaseOtherAsset',value:z.strictObject({account:AccountSchema,price:positive,asset:OtherAssetSchema.omit({id:true})})},
+  {operation:'set',path:'economy.vehicles[id].purchase',commandType:'PurchaseVehicle',value:z.strictObject({account:AccountRefSchema,price:positive,tradeId,vehicle:acquiredVehicle})},
+  {operation:'set',path:'economy.properties[id].purchase',commandType:'PurchaseProperty',value:z.strictObject({account:AccountRefSchema,price:positive,tradeId,property:acquiredProperty})},
+  {operation:'set',path:'economy.otherAssets[id].purchase',commandType:'PurchaseOtherAsset',value:z.strictObject({account:AccountRefSchema,price:positive,tradeId,asset:acquiredOther})},
   {operation:'set',path:'economy.properties[id]',commandType:'AcquireAsset',value:acquiredProperty},
   {operation:'set',path:'economy.vehicles[id]',commandType:'AcquireAsset',value:acquiredVehicle},
   {operation:'set',path:'economy.otherAssets[id]',commandType:'AcquireAsset',value:acquiredOther},
   ...assetTables.map((table): Entry => ({
-    operation:'set', path:`economy.${table}[id].valuation`, commandType:'UpdateAssetValuation', value:AssetValuationSchema,
+    operation:'set', path:`economy.${table}[id].valuation`, commandType:'UpdateAssetValuation', value:AssetValuationSchema.required({currencyId:true}),
   })),
 ];
 // The nine operations share IDs, timestamps and reasons. Keep the wire schema
@@ -146,7 +160,7 @@ export function textVariableCatalog(mode: 'opening' | 'regular' = 'regular', pha
   const forPhase = (phase: 'entities' | 'scene') => commandsForPhase(phase, mode, false, false, relationship);
   const allowed = new Set(phase ? forPhase(phase) : [...forPhase('entities'), ...forPhase('scene')]);
   const activeEntries = [...entries, ...sceneEntries].filter(entry => allowed.has(entry.commandType));
-  return { protocol:'VARIABLE_TEXT_V1', valueSchemaDialect:'http://json-schema.org/draft-07/schema#', currencyUnit:'CNY_FEN_INTEGER', limits:variableTextLimits,
+  return { protocol:'VARIABLE_TEXT_V1', valueSchemaDialect:'http://json-schema.org/draft-07/schema#', currencyUnit:'INTEGER_MINOR_UNITS_BY_CURRENCY_ID', limits:variableTextLimits,
     ...(phase !== 'entities' ? { organizationUpdateFields: organizationChangeFields,
     itemDetailsGuide: { categoryGroups: itemCategoryGroup, suggestedStringFields: itemDetailFields } } : {}),
     entries: activeEntries.map(({value, ...entry}) => {
@@ -169,26 +183,38 @@ export function textVariableCatalog(mode: 'opening' | 'regular' = 'regular', pha
       affinityChange: 'set npc[example-npc].affinityChange = {"to":35,"reason":"共同核对材料后彼此更信任","relationshipText":"愿意继续协作"}',
       memory: 'push npc[example-npc].memories = {"text":"自己与对方核对材料并约定继续合作，尚有问题待确认。","knowledgeKind":"observed","knowledgeSource":"本人参与本轮交谈","visibility":"npc_private"}',
       } : {}),
+      ...(phase !== 'entities' ? {exchange: 'push economy.exchanges = {"from":{"currencyId":"HKD","kind":"cash"},"to":{"currencyId":"CNY","kind":"cash"},"sourceMinor":10000,"quote":{"fromCurrencyId":"HKD","toCurrencyId":"CNY","rate":"0.92","asOf":"2026-03-01T12:00:00+08:00","source":"player","note":"玩家明确成交报价"}}'} : {}),
       ...(phase !== 'entities' ? {faction: 'set organizations[example-org].protagonistRelation = {"relation":"正式成员","reason":"拜码头入会","faction":{"action":"bind","position":"看场","bondText":"经引荐入会看场"}}；bind需position与bondText。',} : {}),
       ...(phase !== 'scene' ? {caution: '示例只说明结构，替换人物ID、数值和剧情。好感只用set npc[id].affinityChange={to,reason,relationshipText}：to为变化后的好感终值（-100～100），reason写本回合具体剧情原因，relationshipText写当前关系与态度，三项都不可省略；前值由程序读取正式状态（同批连续更新按上一笔结果），不要填写from。可与healthText、lastInteractionAt及四字段记忆同批写入。记忆ID、来源回合、时间和人物引用由程序生成。',} : {}),
     },
     rules:[
       ...(phase !== 'entities' ? ['events[id].sceneState只写本轮Story实际成立且满足现场权限的变化；active仍为active不是变化，提及、讨论风险、等待发展均不授予介入权限。eventNarration.mode=enter与既有eventInteraction沿用正式语义，mention不授权，不得靠改状态绕过权限。没有合法事件变化省略此命令，其他合法人物、情绪、好感和记忆仍完整记录。合法现场更新和提前结案不禁用；后台推进属于World。无经济变化不生成经济命令。'] : []),
       ...(phase !== 'entities' ? ['新增物品和购买的item都必须明确填写ownerRef。购买和转账使用完整复合命令，不另写扣款，不从说明推导交易。'] : []),
-      ...(phase !== 'entities' ? ['物品description是稳定外观/功能/背景，conditionText是当前状态；referenceValue为单件参考价值（人民币非负整数分），未知省略或null，不用0代替未知，不代表购买price，不生成交易。不可交易证件不编造市价。itemDetails复用字符串附加资料，按itemDetailsGuide选适用字段，未知省略；set items[id].itemDetails替换该记录，保留仍有效的旧属性，不支持任意深层赋值。tool为工具类，weapon仍为武器；旧other不按名称猜类。questItem仅在确有任务用途时标true。'] : []),
+      ...(phase !== 'entities' ? ['物品description是稳定外观/功能/背景，conditionText是当前状态；referenceValue为单件最小单位整数，伴随referenceCurrencyId；未知省略或null，不用0代替未知，独立于付款price；改参考价用{currencyId,minor}。不可交易证件不编造市价。itemDetails复用字符串附加资料，按itemDetailsGuide选适用字段，未知省略；set items[id].itemDetails替换该记录，保留仍有效的旧属性，不支持任意深层赋值。tool为工具类，weapon仍为武器；旧other不按名称猜类。questItem仅在确有任务用途时标true。'] : []),
       '同一次响应依次输出完整<thinking>、<说明>、<命令>。只执行命令块；set/add/push 路径 = JSON值；delete 路径，无操作数。以换行分隔，值可多行。不输出DomainCommand JSON、commandId、evidence、expectedRevision。',
       '可选gameState.前缀与源仓库一致，根和字段仍以本目录为准；[index]仅用于列明的普通数组，NPC/实体表必须用稳定ID。[id]替换为真实稳定ID；创建对象省略id，由路径注入。条目是有限操作入口，不是任意深层赋值。',
       ...(phase !== 'scene' ? ['建档须有Story/正式设定明确姓名及持续关系/事件追踪价值，由AI判断；不编造无名路人姓名，不以角色称呼建档，不按次数或职业地位机械升级。specialProfile为PromoteNpc入口：升级或完善profilePending，已有休眠档案用空对象恢复；AI不得降级或覆盖玩家ordinary选择。电话/常驻地点/专属关系字段仅Variables更新，私密档案仍按原privateProfile路径和初次经历保护。'] : []),
       ...(phase !== 'scene' ? ['记忆内容遵守共享协议的人物原始记忆内容质量：以本人认知保留背景、经过、自身行动、结果与持续影响，不写成事件标题，不补造事实；长度仅为弹性参考，普通/特殊同标，不强迫每回合写入。'] : []),
       ...(phase !== 'scene' ? ['内联NPC初始记忆保持空；用push记忆路径新增，由程序填充当前回合、人物引用和游戏时间。knownInformation同时记录一条个人记忆。'] : []),
       ...(phase !== 'scene' ? ['所有普通/特殊NPC统一push npc[id].memories；不选择记忆层，不因special强制增加条目，无值得保存的新经历时可不写。knownInformation仍是知晓状态入口，push会同时建立唯一原始记忆，同一事实不要再重复push memories。两入口使用{text,knowledgeKind,knowledgeSource,visibility}四项。存档中的source/learnedAt只读，不是命令格式；不填id/sourceTurnIds/createdAtGameTime/affectedEntityRefs。亲历、转述和推测由模型区分，不由程序猜测补全。'] : []),
-      ...(phase !== 'entities' ? ['组织state仅合并白名单当前字段，id/kind及关系历史只读；按组织类型使用organizationUpdateFields。金额仅gang.funds、business.assetsEstimate/liquidityEstimate，需同值内financialBasis={at,note}且不晚于当前时钟；不改变主角余额。leadership公开姓名或null，关联须稳定NPC ID；relations每目标唯一、可空、可单向。无变化不输出更新，不自动创建NPC。'] : []),
+      ...(phase !== 'entities' ? ['组织state仅合并白名单当前字段，id/kind及关系历史只读；按组织类型使用organizationUpdateFields。金额仅gang.funds、business.assetsEstimate/liquidityEstimate，分别配fundsCurrencyId/assetsCurrencyId/liquidityCurrencyId，需同值内financialBasis={at,note}且不晚于当前时钟；不改变主角余额。leadership公开姓名或null，关联须稳定NPC ID；relations每目标唯一、可空、可单向。无变化不输出更新，不自动创建NPC。'] : []),
       ...(phase !== 'entities' ? ['只能更新目录内字段。历史债务无到账登记仍写说明，不伪造交易。events[id].sceneState仅更新已存在现场事件的实际状态和结果；所选Story的eventNarration.enter可明确授权该事件实际介入，mention无此权限，提前结案用实际at且保留fixedEndAt，程序保留旧规划并填写来源；set events[id]可记录当场新事件；后台排期、延期、承接及清理由场外阶段处理。tasks仍须截止时间或非空完成条件，不套用事件新规。'] : []),
-      ...(phase !== 'entities' && mode === 'opening' ? ['opening.initialState仅供带openingInitializationPending=true的新游戏开局，一批最多一条set。填写缺失weatherText/environmentText、原有cash/onlineBalance及expectedIncomes，不覆盖明确数据。expectedIncomes内每条需稳定id、source、整数分amount、status=expected、account、scheduleText，可选expectedAt不早于当前候选游戏时间；不是到账，不填receivedAt/sourceTurnId，不增加余额。普通回合及无标记旧档禁用。先初始化再处理真实交易。'] : []),
+      ...(phase !== 'entities' && mode === 'opening' ? ['opening.initialState仅供带openingInitializationPending=true的新游戏开局，一批最多一条set。填写缺失weatherText/environmentText、原有balances[{account:{currencyId,kind},amount}]及expectedIncomes，不覆盖明确数据。expectedIncomes内每条需稳定id、source、整数amount、currencyId、status=expected、account、scheduleText，可选expectedAt不早于当前候选游戏时间；不是到账，不填receivedAt/sourceTurnId，不增加余额。普通回合及无标记旧档禁用。先初始化再处理真实交易。'] : []),
       '数组set替换、push追加一个元素、delete按当前索引删除；同一数组多个delete按索引从大到小输出，程序按文本顺序执行，不静默重排。NPC整体/原始记忆、账目记录、地点和组织整体删除没有安全领域命令，明确拒绝；不采用任意深合并。',
       ...(phase !== 'entities' ? ['开局程序统一注入Story时间，不重复计时。普通回合set worldClock为合法ISO时间且不倒退；需要推进时明确输出set worldClock，程序会将时钟优先应用，互动、记忆和实际到账使用本批最终时钟；其他命令保持文本顺序。lastInteractionAt不晚于执行时钟且不早于本人已有互动时间；receivedAt不晚于执行时钟。'] : []),
       ...(phase !== 'entities' && mode === 'regular' ? [
         '结合本回合玩家行动、正文和当前存档，在天气或环境有实质变化时按需分别 set weatherText、set environmentText；没有变化就省略。天气约10个汉字，写清可辨认的天气，如“小雨，微风，略有凉意”；环境约30个汉字，概括场景、人流、光线或持续影响，避免重复天气和铺陈无关物件。字数仅供参考，不按现实天气、设备时间、季节或固定回合数强制更新。',
       ] : []),
     ] };
+}
+
+/** Model wire form. The shared definitions are generated by catalog:refresh. */
+export function sceneTextCatalog(mode: 'opening' | 'regular', relationship?: RelationshipMode) {
+  const catalog = textVariableCatalog(mode, 'scene', relationship);
+  const generated = (generatedSchemas as Record<string, unknown>)['scene-' + mode] as
+    { oneOf: typeof catalog.entries[number]['valueSchema'][]; definitions: object };
+  return { ...catalog, definitions: generated.definitions,
+    entries: catalog.entries.map((entry, index) => ({ ...entry, valueSchema: generated.oneOf[index] })),
+    rules: [...catalog.rules, 'valueSchema中的$ref引用本目录definitions。'],
+  };
 }

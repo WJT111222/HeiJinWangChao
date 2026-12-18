@@ -1,4 +1,4 @@
-import { cnyModelEconomy } from '../domain/economy/cnyProjection';
+import { economyForModel } from './economyContext';
 import { initialCompanionIds } from '../domain/npc/initialCompanions';
 import { pureLoveContext } from '../domain/pureLove/projection';
 import { householdContext } from '../domain/harem/projection';
@@ -16,7 +16,7 @@ import { factionContext } from './factionContext';
 import { withVariableContext } from '../services/ai/variableContextDiagnostic';
 
 // Model-facing snapshot revision is independent of the IndexedDB and backup formats.
-const modelSnapshotVersion = 15;
+const modelSnapshotVersion = 16;
 
 /** 普通笔记只供当轮 Variables。旧草稿保留原有结构化上下文。 */
 export function storyForSubsequentStages(story: GameState['journal'][number]['story']) {
@@ -97,7 +97,7 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
     ...(faction ? { PROTAGONIST_FACTION: faction } : {}),
     ...(householdPolicy ? { HAREM_WORLD_POLICY: householdPolicy } : {}),
     ...(partner ? { PURE_LOVE_CONTEXT: partner } : {}),
-    SAVE_STATE: { ...snapshot, ...cnyModelEconomy(state), schemaVersion: modelSnapshotVersion, haremGenderPreference: preference, ...cityArchive,
+    SAVE_STATE: { ...snapshot, economy: economyForModel(state, [query, cues.storyText, JSON.stringify(cues.validatedVariables)].join('\n')), schemaVersion: modelSnapshotVersion, haremGenderPreference: preference, ...cityArchive,
       ...(!state.initialCompanionId && initialCompanionProfiles ? { initialCompanionIds: initialCompanionIds(state) } : {}), ...(household ? { harem: household } : {}), npc:people.npc, memories:{ immediateWindowSize: memories.immediateWindowSize, short: memories.short, medium: memories.medium,
       long: memories.long, npcSummaries: people.npcSummaries }, worldClock: state.openingTimePending ? null : state.worldClock },
     MEMORY_CONTEXT: {

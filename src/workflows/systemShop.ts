@@ -1,3 +1,5 @@
+import { explicitSystemDelivery } from '../domain/economy/commandContract';
+import { economyForModel } from '../prompts/economyContext';
 import { sha256Hex } from '../domain/worldbook/canonical';
 import type { ModuleRecord } from '../prompts/composer';
 import { promptManifest } from '../prompts/manifest';
@@ -39,7 +41,7 @@ export async function composeSystemShop(state: GameState): Promise<{ messages: A
       name: system.name, personality: system.personality, restrictions: system.restrictions,
       at: state.openingTimePending ? null : state.worldClock,
       points: system.stats.find(stat => stat.id === 'points'), suggestedPrices: systemPriceRanges[system.templateId],
-      rewardCaps: system.rewardCaps, currentProducts: system.shop.products.map(product => product.name),
+      rewardCaps: system.rewardCaps, currencies: economyForModel(state).currencies, currentProducts: system.shop.products.map(product => product.name),
       locationId: state.protagonist.locationId,
     }) },
   ] };
@@ -82,7 +84,9 @@ export async function refreshSystemShop(repository: SaveRepository, guard: Stage
         const ids = new Set<string>();
         for (const row of rows) {
           const product = SystemProductSchema.safeParse(row);
-          if (product.success && !ids.has(product.data.id)) {
+          if (product.success && explicitSystemDelivery(product.data.delivery) &&
+            (product.data.delivery.kind === 'item' || Object.hasOwn(live.state.economy.currencies, product.data.delivery.currencyId!)) &&
+            !ids.has(product.data.id)) {
             products.push(product.data);
             ids.add(product.data.id);
           }

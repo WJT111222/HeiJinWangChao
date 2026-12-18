@@ -10,6 +10,7 @@ export const ExecutionContextSchema = z.strictObject({
   phase: z.literal('entities').optional(),
   adjacentDeclarations: z.array(IdSchema).max(128).optional(),
   expectedRevision: CountSchema,
+  explicitMoney: z.boolean().optional(),
 });
 export type VariableExecutionContext = z.infer<typeof ExecutionContextSchema>;
 export interface CommandOrigin { commandIndex: number; source: SourceSpan }
@@ -39,7 +40,7 @@ const messages: Record<ExecutionErrorCode, string> = {
   unsupported_path: '此路径未注册，或实体路径未使用稳定ID。',
   unsupported_operation: '此路径不支持该操作。', entity_not_found: '目标实体不存在。',
   permission_denied: '领域归属或记忆元数据不合法。', type_mismatch: '值或输入结构不符合要求。',
-  invalid_amount: '资金金额、余额或人民币分精度不合法。', invalid_quantity: '物品数量、前值或安全整数范围不合法。',
+  invalid_amount: '资金金额、余额或币种精度不合法。', invalid_quantity: '物品数量、前值或安全整数范围不合法。',
   revision_conflict: '正式版本、草稿或正文版本已变化。',
   duplicate_or_conflicting_command: '命令重放内容冲突或出现重复身份。',
   domain_validation_failed: '领域Schema或整体状态一致性校验失败。', transaction_failed: '整批内存模拟失败，未返回部分状态。',

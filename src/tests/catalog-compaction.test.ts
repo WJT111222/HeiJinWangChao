@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { StoredWorldEventSchema, WorldEventSchema } from '../domain/events/schema';
 import { describe, expect, it } from 'vitest';
 import { commandCatalog, inlineCommandCatalog } from '../services/validation/commandCatalog';
-import { compactCommandSchema, describeTimeFormats, factorRepeatedSchemas, resolveCatalogRefs } from '../services/validation/catalogCompaction';
+import { compactCommandSchema, describeTimeFormats, factorRepeatedSchemas, resolveCatalogRefs, useCatalogAnchors } from '../services/validation/catalogCompaction';
 import { composePrompt } from '../prompts/composer';
 import { defaultSettings } from '../ui/settings/model';
 import { worldDraft, worldState } from './fixtures/world';
@@ -29,7 +29,8 @@ describe.each(['world', 'variables'] as const)('%s 命令目录只合并重复�
   it('展开公共定义后与原内联目录逐字段一致（时间格式除外）', () => {
     const compact = commandCatalog(stage), inline = inlineCommandCatalog(stage);
     expect(resolveCatalogRefs(compact.schema)).toEqual(describeTimeFormats(inline.schema));
-    expect(compact.schema).toEqual(factorRepeatedSchemas(describeTimeFormats(inline.schema), true)); // generated snapshot must be fresh
+    const generated = factorRepeatedSchemas(describeTimeFormats(inline.schema), true);
+    expect(compact.schema).toEqual(stage === 'variables' ? useCatalogAnchors(generated) : generated); // generated snapshot must be fresh
     expect(withoutTimeNotes(describeTimeFormats(inline.schema))).toEqual(withoutTimeNotes(inline.schema));
   });
   it('根目录声明 draft-07，子命令不重复声明相同元模式', () => {
@@ -52,9 +53,11 @@ describe.each(['world', 'variables'] as const)('%s 命令目录只合并重复�
     expect(refs.length).toBeGreaterThan(0);
     for (const ref of refs) {
       expect(Object.keys(ref)).toEqual(['$ref']);
-      expect(defined.has(String(ref.$ref).replace('#/definitions/', ''))).toBe(true);
+      expect(defined.has(String(ref.$ref).replace(/^#(?:\/definitions\/)?/u, ''))).toBe(true);
     }
-    const used = new Set(refs.map(ref => String(ref.$ref).replace('#/definitions/', '')));
+    if (stage === 'variables') for (const [name, definition] of Object.entries(schema.definitions))
+      expect(definition).toHaveProperty('$id', '#' + name);
+    const used = new Set(refs.map(ref => String(ref.$ref).replace(/^#(?:\/definitions\/)?/u, '')));
     for (const name of defined) expect(used.has(name)).toBe(true);
   });
   it('时间与日期只给写法说明，不再发送内部校验正则', () => {

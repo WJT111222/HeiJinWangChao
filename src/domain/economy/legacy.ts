@@ -1,6 +1,6 @@
 import { requireData } from '../common';
 import type { z } from 'zod';
-import { builtInCurrencies } from './money';
+import { builtInCurrencies, currencyFor, type AccountKind, type AccountRef, type CurrencyRegistry } from './money';
 import { LegacyEconomySchema, type Economy } from './schema';
 
 export const LEGACY_CURRENCY = 'CNY' as const;
@@ -29,4 +29,40 @@ export function migrateLegacyEconomy(economy: z.infer<typeof LegacyEconomySchema
 
 export function assertCny(id: string) {
   requireData(id === LEGACY_CURRENCY, 'CURRENCY_MISMATCH', '此人民币指令不能结算或重估其他币种');
+}
+
+/** Legacy candidate and receipt decoding only. Live commands supply these identities. */
+export function commandAccount(account: AccountRef | AccountKind): AccountRef {
+  return typeof account === 'string' ? { currencyId: LEGACY_CURRENCY, kind: account } : account;
+}
+export function commandCurrencyId(currencies: CurrencyRegistry, currencyId?: string, previous?: string): string {
+  if (currencyId === undefined && previous !== undefined) assertCny(previous);
+  return currencyFor(currencies, currencyId ?? LEGACY_CURRENCY).id;
+}
+export function commandItem<T extends { referenceValue?: number | null; referenceCurrencyId?: string }>(
+  currencies: CurrencyRegistry, item: T,
+) {
+  if (item.referenceValue !== undefined)
+    return { ...item, referenceCurrencyId: commandCurrencyId(currencies, item.referenceCurrencyId) };
+  requireData(item.referenceCurrencyId === undefined, 'CURRENCY_MISMATCH', '物品参考币种须与参考值同时提供');
+  return item;
+}
+
+export const organizationMoneyFields = [
+  ['funds', 'fundsCurrencyId'], ['assetsEstimate', 'assetsCurrencyId'], ['liquidityEstimate', 'liquidityCurrencyId'],
+] as const;
+
+export function commandOrganization<T extends object>(currencies: CurrencyRegistry, organization: T, previous?: object): T {
+  const result = { ...organization };
+  for (const [amount, currency] of organizationMoneyFields) {
+    const value: unknown = Reflect.get(organization, amount);
+    const id: unknown = Reflect.get(organization, currency);
+    requireData(value !== undefined || id === undefined, 'CURRENCY_MISMATCH', '组织金额和币种须同时提供');
+    if (value !== undefined) {
+      const previousId: unknown = previous && Reflect.get(previous, currency);
+      Reflect.set(result, currency, commandCurrencyId(currencies, typeof id === 'string' ? id : undefined,
+        typeof previousId === 'string' ? previousId : undefined));
+    }
+  }
+  return result;
 }

@@ -2,12 +2,13 @@ import { isInitialCompanion } from '../../domain/npc/initialCompanions';
 import { useId, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { GameState } from '../../domain/state';
+import { formatAmount } from '../../domain/economy/money';
 import { pendingOpeningClock } from '../../domain/openingTime';
 import { systemDollId } from '../../domain/systemFlow/doll';
 import { attentionConversion, systemPoints } from '../../domain/systemFlow/rules';
 import { stageResponses } from '../../services/ai/stageResponses';
 import { Dialog } from '../Dialog';
-import { dateTime, money } from '../panels/playerView';
+import { dateTime } from '../panels/playerView';
 import { FailedBookResponse } from './FailedBookResponse';
 import type { useSystemShop } from './useSystemShop';
 import './system-flow.css';
@@ -71,8 +72,8 @@ export function SystemTurnNotice({ records, system, dollName }: { records?: Syst
   </section>;
 }
 
-function deliveryText(delivery: Delivery) {
-  if (delivery.kind === 'money') return money(delivery.amount);
+function deliveryText(delivery: Delivery, state: GameState) {
+  if (delivery.kind === 'money') return formatAmount({ minor: delivery.amount, currencyId: delivery.currencyId ?? state.system!.currencyId }, state.economy.currencies);
   if (delivery.kind === 'item') return `${delivery.name} × ${delivery.quantity}`;
   return `资产 · ${delivery.name}`;
 }
@@ -84,7 +85,7 @@ function taskPersonName(state: GameState, id: string) {
   return familiar ? npc.name : '姓名待确认';
 }
 function SystemTask({ task, state }: { task: Task; state: GameState }) {
-  const rewards = [task.reward.points > 0 ? `${task.reward.points} 积分` : '', ...task.reward.deliveries.map(deliveryText)].filter(Boolean);
+  const rewards = [task.reward.points > 0 ? `${task.reward.points} 积分` : '', ...task.reward.deliveries.map(delivery => deliveryText(delivery, state))].filter(Boolean);
   return <li className="system-task" data-status={task.status}>
     <header><strong>{task.goal}</strong><span className="system-task-status">{taskStatus[task.status]}</span></header>
     <p>{task.condition}</p>
@@ -170,7 +171,7 @@ export function SystemFlowPanel({ system, state, shop, busy, sceneEnabled, onClo
             const shortfall = product.price - balance;
             return <li key={product.id}>
               <header><strong>{product.name}</strong><span className="system-points">{product.price} 积分</span></header>
-              <p>{product.description}</p><small>发放 {deliveryText(product.delivery)}</small>
+              <p>{product.description}</p><small>发放 {deliveryText(product.delivery, state)}</small>
               <div className="system-exchange"><button type="button" disabled={busy || shortfall > 0}
                 onClick={() => void shop.redeem(product.id)}>兑换</button>{shortfall > 0 && <small>还差 {shortfall} 积分</small>}</div>
             </li>;

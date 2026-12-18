@@ -126,7 +126,7 @@ describe('上下文 V2经真实Coordinator、Runtime、Mock传输与原子提交
       if (call.stage === 'variables') return response(variableReply(a.draft.variables!.result));
       expect(call.context.variablePending).toBe(false);
       expect(call.context.VARIABLE_RESULT).toEqual(draft.variables);
-      expect(record(record(call.context.SAVE_STATE).economy).cash).toBe(7000);
+      expect(record(record(record(record(call.context.SAVE_STATE).economy).balances).CNY).cash).toBe(7000);
       return response(JSON.stringify(worldResult([{ type: 'RecordHistory', commandId: 'world-history', evidence: '本幕谈话',
         entry: { id: 'new-history', title: '本幕谈话', summary: '现场人物讲述旧日经历', knowledgeKind: 'reported', sourceRef: { kind: 'npc', id: 'scene-ordinary' }, actorRefs: [], relatedEntryIds: [] } }])));
     });

@@ -316,7 +316,7 @@ test('存档编辑跨分区保存，生日联动预览、历史正文和资金�
   expect(bodies[0].model).toBe('story');
   const message = bodies[0].messages.find(row => row.content.startsWith('<GAME_CONTEXT>'))!;
   const context = JSON.parse(message.content.slice('<GAME_CONTEXT>\n'.length, -'\n</GAME_CONTEXT>'.length));
-  expect(context.SAVE_STATE.economy.cash).toBe(76543210);
+  expect(context.SAVE_STATE.economy.balances.CNY.cash).toBe(76543210);
   expect(context.SAVE_STATE.protagonist.age).toBe(before.protagonist.age + 2);
   expect(context.MEMORY_CONTEXT.recentTurns.at(-1).narrative).toBe('存档编辑器修订的上一回剧情。');
 });

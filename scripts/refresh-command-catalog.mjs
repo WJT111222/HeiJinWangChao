@@ -9,7 +9,7 @@ import { createServer } from 'vite';
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
 try {
   const { inlineCommandCatalog } = await server.ssrLoadModule('/src/services/validation/commandCatalog.ts');
-  const { describeTimeFormats, factorRepeatedSchemas, resolveCatalogRefs } = await server.ssrLoadModule('/src/services/validation/catalogCompaction.ts');
+  const { describeTimeFormats, factorRepeatedSchemas, resolveCatalogRefs, useCatalogAnchors } = await server.ssrLoadModule('/src/services/validation/catalogCompaction.ts');
   const schemas = Object.fromEntries(['world', 'variables', 'regularWorld'].map(stage => {
     const channel = stage === 'regularWorld' ? 'world' : stage;
     const historical = stage !== 'regularWorld';
@@ -30,8 +30,13 @@ try {
         }));
       });
     }
-    return [stage, compact];
+    return [stage, channel === 'variables' ? useCatalogAnchors(compact) : compact];
   }));
+  const { textVariableCatalog } = await server.ssrLoadModule('/src/executors/variableText/catalog.ts');
+  for (const mode of ['opening', 'regular']) {
+    const catalog = textVariableCatalog(mode, 'scene');
+    schemas['scene-' + mode] = factorRepeatedSchemas({ oneOf: catalog.entries.map(entry => entry.valueSchema) }, true);
+  }
   const output = new URL('../src/services/validation/commandCatalogSchemas.json', import.meta.url);
   const expected = JSON.stringify(schemas) + '\n';
   if (argv.includes('--check')) {

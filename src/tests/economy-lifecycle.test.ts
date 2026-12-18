@@ -1,3 +1,4 @@
+import { explicitMoneyFixture } from './fixtures/moneyReply';
 import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { describe, expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
@@ -19,7 +20,7 @@ const narrative = '资产手续办理完成，各方确认了这次变更。';
 const story = { turnKind: 'regular' as const, narrative, summary: '完成本轮手续', variableGuide: [] };
 const write = (path: string, value: unknown) => `set economy.${path} = ${JSON.stringify(value)}`;
 function commandText(rows: readonly string[]) {
-  return ['<thinking>核对本轮发生的资产与财务变更。</thinking><说明>登记已经完成的事项。</说明><命令>', ...rows, '</命令>'].join('\n');
+  return explicitMoneyFixture(['<thinking>核对本轮发生的资产与财务变更。</thinking><说明>登记已经完成的事项。</说明><命令>', ...rows, '</命令>'].join('\n'));
 }
 function fixture() {
   const state = phoneGame();

@@ -1,6 +1,7 @@
+import { formatAmount, formatMinor } from '../../domain/economy/money';
 import { readCnyBalance } from '../../domain/economy/accounts';
 import type { GameState } from '../../domain/state';
-import { fingerprint } from '../../domain/commands';
+import { DomainCommandSchema, fingerprint } from '../../domain/commands';
 import { npcKnowledgeKind } from '../../domain/memories/schema';
 import { appliedDebtIncreases } from '../../domain/economy/increases';
 import { accountLabels, debtIncreaseLabels } from '../panels/economyView';
@@ -125,10 +126,39 @@ export function diffTurn(before:GameState,after:GameState):ChangeGroup[]{
   const delta=a!==null&&b!==null?BigInt(b)-BigInt(a):undefined;
   me.push({key,subject:label,value:a===null&&b!==null?'确定余额':delta===undefined?'变更':`${delta>0n?'+':''}${money(delta)}`,detail:`${money(a)} → ${money(b)}`,tone:delta===undefined?'mod':delta>0n?'up':'down',target:{panel:'经济与资产'}});
  }
+ const balanceCurrencies = new Set([...Object.keys(before.economy.balances), ...Object.keys(after.economy.balances)]);
+ balanceCurrencies.delete('CNY');
+ for (const id of balanceCurrencies) {
+  const currency = after.economy.currencies[id] ?? before.economy.currencies[id];
+  for (const kind of ['cash', 'onlineBalance'] as const) {
+   const previous = before.economy.balances[id]?.[kind], current = after.economy.balances[id]?.[kind];
+   if (previous === current) continue;
+   const display = (value: number | null | undefined) => value === undefined ? '未建立'
+     : value === null ? '余额未确认' : formatMinor(value, currency) + ' ' + id;
+   const delta = previous != null && current != null ? BigInt(current) - BigInt(previous) : undefined;
+   const amount = delta === undefined ? '变更' : (delta > 0n ? '+' : '−') + formatMinor(delta > 0n ? delta : -delta, currency) + ' ' + id;
+   me.push({key:`balance:${id}:${kind}`,subject:`${id} ${accountLabels[kind]}`,value:amount,
+     detail:`${display(previous)} → ${display(current)}`,tone:delta === undefined ? 'mod' : delta > 0n ? 'up' : 'down',
+     target:{panel:'经济与资产'}});
+  }
+ }
  const receipts=added(before.appliedCommands,after.appliedCommands,receipt=>JSON.stringify([receipt.turnId,receipt.commandId]));
+ for (const receipt of receipts) {
+  if (!receipt.exchange) continue;
+  let command: ReturnType<typeof DomainCommandSchema.safeParse>;
+  try { command = DomainCommandSchema.safeParse(JSON.parse(receipt.fingerprint)); }
+  catch { continue; }
+  if (!command.success || command.data.type !== 'ExchangeFunds') continue;
+  const fx = command.data;
+  const out = formatAmount({currencyId:fx.from.currencyId,minor:fx.sourceMinor},after.economy.currencies);
+  const received = formatAmount({currencyId:fx.to.currencyId,minor:receipt.exchange.netTargetMinor},after.economy.currencies);
+  const fee = fx.fee ? ' · 手续费 ' + formatAmount(fx.fee,after.economy.currencies) : '';
+  me.push({key:`exchange:${receipt.turnId}:${receipt.commandId}`,subject:'货币兑换',value:`${out} → ${received}`,
+    detail:`1 ${fx.from.currencyId} = ${fx.quote.rate} ${fx.to.currencyId}${fee}`,tone:'mod',target:{panel:'经济与资产'}});
+ }
  for(const entry of appliedDebtIncreases(receipts))me.push({key:`debt:${entry.turnId}:${entry.commandId}`,
-  subject:after.economy.debts[entry.debtId]?.creditor??'债务',field:debtIncreaseLabels[entry.kind],value:`+${money(entry.amount)}`,
-  detail:entry.reason+(entry.account?` · 到账 ${accountLabels[entry.account]}`:''),tone:'up',target:{panel:'经济与资产'}});
+  subject:after.economy.debts[entry.debtId]?.creditor??'债务',field:debtIncreaseLabels[entry.kind],value:`+${formatAmount({ minor: entry.amount, currencyId: entry.currencyId ?? 'CNY' }, after.economy.currencies)}`,
+  detail:entry.reason+(entry.account?` · 到账 ${accountLabels[typeof entry.account === 'string' ? entry.account : entry.account.kind]}`:''),tone:'up',target:{panel:'经济与资产'}});
  for(const [key,label] of [['healthText','身体'],['emotionText','情绪'],['publicStatus','社会状态'],['legalStatus','法律状态']] as const)update(me,key,label,text(before.protagonist[key]),text(after.protagonist[key]),profile);
  const wearNames=(state:GameState,key:keyof GameState['protagonist']['currentWear'])=>{
   const value=state.protagonist.currentWear[key],ids=Array.isArray(value)?value:value?[value]:[];

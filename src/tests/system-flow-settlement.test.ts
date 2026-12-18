@@ -1,3 +1,4 @@
+import { explicitMoneyFixture } from './fixtures/moneyReply';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, it } from 'vitest';
 import { createTurnDraft, rerollStory, TurnDraftSchema, type TurnDraft } from '../domain/drafts';
@@ -21,7 +22,7 @@ const task = { id: 'job', kind: 'normal' as const, goal: '签收样货', conditi
   reward: { points: 7, deliveries: [{ kind: 'money' as const, amount: 500 }, { kind: 'item' as const, name: '凭条', quantity: 1 }] } };
 const story = (state: GameState, scene = true) => rerollStory(createTurnDraft(state.saveId, state.revision, 'system-turn',
   'opening', '去车站', scene, false, false), { turnKind: 'opening', narrative: '主角提着样货走进站台又来到码头。', summary: '送货。', variableGuide: [] });
-const wrap = (...lines: string[]) => `<说明>本回合的实际变化。</说明><命令>\n${lines.join('\n')}\n</命令>`;
+const wrap = (...lines: string[]) => explicitMoneyFixture(`<说明>本回合的实际变化。</说明><命令>\n${lines.join('\n')}\n</命令>`);
 const set = (path: string, value: unknown) => `set ${path} = ${JSON.stringify(value)}`;
 function candidate(draft: TurnDraft, result: NonNullable<TurnDraft['variables']>['result']) {
   return TurnDraftSchema.parse({ ...draft, stageStatus: { ...draft.stageStatus, variables: 'ready' }, variables: {

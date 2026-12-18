@@ -96,7 +96,7 @@ function payload(stage: Stage, bad = false) {
                   {
                     type: 'SpendFunds',
                     commandId: 'meal',
-                    account: 'cash',
+                    account: { currencyId: 'CNY', kind: 'cash' },
                     amount: 3000,
                     purpose: '用餐',
                     evidence: '主角已经用现金支付30元吃饭。',
