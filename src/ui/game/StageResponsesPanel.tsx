@@ -37,6 +37,7 @@ function StoryDiagnostics({ record }: { record: StageResponse }) {
     httpStatus: record.diagnostics?.httpStatus, transport: record.diagnostics?.transport, tavern: record.diagnostics?.tavern,
     envelope: record.diagnostics?.envelope,
     storyFormatting: record.diagnostics?.storyFormatting,
+    storyStreamRecovery: record.diagnostics?.storyStreamRecovery,
     deliveryRecovery: record.diagnostics?.deliveryRecovery,
   }, null, 2);
   async function copy() {

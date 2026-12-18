@@ -1,0 +1,157 @@
+import { createServer } from 'node:http';
+import type { Socket } from 'node:net';
+import { createTurnDraft } from '../src/domain/drafts';
+import { partnerAlbum } from '../src/tests/fixtures/partnerAlbum';
+import { recoveryActions, recoveryGuide, recoveryNarrative, recoverySummary, recoveryTail } from '../src/tests/fixtures/storyRecovery';
+import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
+import { waitForCommittedTurn } from './helpers/gameLayout';
+import { clock, cmd, nextTurn, stages, state } from './helpers/systemFlow';
+import { expect, test } from './helpers/test';
+
+const narrative = recoveryNarrative.replace(/^【旁白】/u, '');
+const complete = `<thinking>独立的创作规划。</thinking>\n<正文>${narrative}</正文>${recoveryTail}`;
+const withoutOpenings = complete.replace(/<(?:正文|短期记忆|变量规划|行动选项)>/gu, '');
+const replies: Record<string, string> = {
+  entities: '<接触者>[]</接触者>' + variableTextEnvelope('<命令>\n</命令>'),
+  variables: variableTextEnvelope('<命令>\n' + cmd('worldClock', clock(1)) + '\n</命令>'),
+  world: JSON.stringify({ worldCommands: [], eventCommands: [], taskCommands: [], visibleHooks: [], unresolved: [] }),
+};
+const frame = (delta: object, finish_reason?: string) => 'data: ' + JSON.stringify({ choices: [{ delta, finish_reason }] }) + '\n\n';
+
+for (const mode of ['正常传输', '原生断流', '防截断模式断流'] as const) {
+  const interrupted = mode !== '正常传输', wrapped = mode === '防截断模式断流';
+  test(mode + '只请求一次正文并结算一次，刷新仍保留四个区块', { tag: wrapped ? '@core' : [] }, async ({ page }, info) => {
+    const requests: { model: string; stream: boolean; tools: string[] }[] = [];
+    let disconnect: Socket | undefined;
+    const server = createServer(async (request, response) => {
+      response.setHeader('Access-Control-Allow-Origin', '*');
+      response.setHeader('Access-Control-Allow-Headers', 'content-type,authorization');
+      if (request.method === 'OPTIONS') { response.writeHead(204).end(); return; }
+      if (request.method === 'GET') { response.setHeader('Content-Type', 'application/json'); response.end('{"data":[]}'); return; }
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString());
+      requests.push({ model: body.model, stream: body.stream, tools: body.tools?.map((tool: { function: { name: string } }) => tool.function.name) ?? [] });
+      if (body.model !== 'story') {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(JSON.stringify({ choices: [{ message: { content: replies[body.model] }, finish_reason: 'stop' }] }));
+        return;
+      }
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      const text = interrupted ? withoutOpenings : complete;
+      response.write(frame({ reasoning_content: '供应商原生推理。' }));
+      const boundary = text.indexOf('</正文>') + '</正文>'.length;
+      response.write(frame({ content: text.slice(0, boundary) }));
+      if (interrupted) {
+        disconnect = response.socket ?? undefined;
+        response.write(frame({ content: text.slice(boundary) }));
+      } else response.end(frame({ content: text.slice(boundary) }, 'stop') + 'data: [DONE]\n\n');
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Mock server has no address');
+      const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+      if (interrupted) {
+        // Disconnect only once the real fetch reader has received the last SSE
+        // frame. A TCP close before that point can discard Chromium's queued bytes.
+        await page.exposeFunction('disconnectMockStory', () => { disconnect?.end(); });
+        await page.addInitScript(url => {
+          const originalFetch = globalThis.fetch.bind(globalThis);
+          globalThis.fetch = async (...args) => {
+            const response = await originalFetch(...args);
+            const stream = response.body;
+            if (response.url !== url || !stream || !response.headers.get('content-type')?.includes('text/event-stream'))
+              return response;
+            const getReader = stream.getReader.bind(stream);
+            Object.defineProperty(stream, 'getReader', { value: () => {
+              const reader = getReader(), read = reader.read.bind(reader), decoder = new TextDecoder();
+              let received = '', ended = false;
+              reader.read = async () => {
+                const chunk = await read();
+                if (!ended && !chunk.done) {
+                  received += decoder.decode(chunk.value, { stream: true });
+                  if (received.includes('</行动选项>') && received.endsWith('\n\n')) {
+                    ended = true;
+                    void (globalThis as typeof globalThis & { disconnectMockStory: () => Promise<void> }).disconnectMockStory();
+                  }
+                }
+                return chunk;
+              };
+              return reader;
+            } });
+            return response;
+          };
+        }, baseUrl + '/chat/completions');
+      }
+      const original = partnerAlbum({ empty: true });
+      original.relationshipMode = 'harem';
+      delete original.pureLove;
+      const draft = createTurnDraft(original.saveId, original.revision, 'stream-recovery', 'regular', '');
+      await page.goto('/prompts/manifest.json');
+      await page.evaluate(async ({ baseUrl, wrapped, entry }) => {
+        const paths = ['/src/services/storage/saveRepository.ts', '/src/ui/settings/model.ts', '/src/services/ai/configuration.ts',
+          '/src/services/ai/credentials.ts', '/src/presets/settings.ts'];
+        const [{ SaveRepository }, { defaultSettings, settingsKey }, { defaultAiConfig, newChannel, saveAiConfig },
+          { CredentialVault }, { enableNativeDelivery, savePresetSettings }] = await Promise.all(paths.map(path => import(path)));
+        const settings = defaultSettings();
+        settings.prompts.minNarrativeChars = 5;
+        settings.prompts.actionOptions = true;
+        settings.runtime.failureAutoRetry = true;
+        settings.runtime.streamStory = true;
+        localStorage.setItem(settingsKey, JSON.stringify(settings));
+        if (wrapped) {
+          const selection = { enabled: false, selected: null, packages: {} };
+          enableNativeDelivery(selection);
+          savePresetSettings(selection);
+        }
+        const config = defaultAiConfig(), channel = newChannel('openai');
+        channel.baseUrl = baseUrl;
+        config.channels = [channel];
+        config.routes.story = { channelId: channel.id, modelId: 'story' };
+        for (const stage of ['entities', 'variables', 'world'])
+          config.routes[stage] = { mode: 'independent', channelId: channel.id, modelId: stage };
+        saveAiConfig(localStorage, config);
+        new CredentialVault(sessionStorage, localStorage).set(channel.id, 'mock-stream-recovery');
+        const repo = await SaveRepository.open();
+        try { await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation); }
+        finally { repo.close(); }
+      }, { wrapped, entry: { state: original, draft }, baseUrl });
+      await page.goto('/#game/' + original.saveId);
+      await waitForCommittedTurn(page, 1);
+      await nextTurn(page, 2, '在站台核对笔记。');
+      const committed = await state(page);
+      expect(committed.turnNumber).toBe(2);
+      expect(committed.revision).toBe(original.revision + 1);
+      expect(committed.journal).toHaveLength(original.journal.length + 1);
+      expect(committed.journal.at(-1)?.story).toMatchObject({
+        narrative, summary: recoverySummary, variableGuide: recoveryGuide, actionOptions: recoveryActions,
+      });
+      expect(committed.worldClock).toBe(clock(1));
+      const inspections = await page.evaluate(async () => {
+        const { stageResponses } = await import('/src/services/ai/stageResponses.ts' as string);
+        return stageResponses.getSnapshot().filter((record: { stage: string }) => record.stage === 'story');
+      });
+      expect(inspections).toHaveLength(1);
+      expect(inspections[0]).toMatchObject({ status: 'validated', storyValidated: true, candidateSaved: true });
+      const diagnostic = inspections[0].diagnostics?.storyStreamRecovery;
+      if (interrupted) expect(diagnostic).toMatchObject({
+        code: 'stream_interrupted', succeeded: true, phase: 'upstream_read', httpStatus: 200, readError: true, readerEof: false, complete: false,
+        ...(wrapped ? { fieldPath: 'tavern.upstream.read' } : {}),
+      });
+      else expect(diagnostic).toBeUndefined();
+      expect(diagnostic?.finishReason).toBeUndefined();
+      expect(requests.map(request => request.model)).toEqual(stages);
+      expect(requests[0]).toMatchObject({ stream: true, tools: wrapped ? ['wave_context_reference', 'actual_content'] : [] });
+      await expect(page.getByTestId('story-reader')).toContainText('站台边的雨声渐渐小了');
+      await page.reload();
+      await waitForCommittedTurn(page, 2);
+      expect(await state(page)).toEqual(committed);
+      expect(requests.map(request => request.model)).toEqual(stages);
+      await info.attach('实际生成请求与断流诊断', { contentType: 'application/json', body: JSON.stringify({ requests, diagnostic }) });
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+}

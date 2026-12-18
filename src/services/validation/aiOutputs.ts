@@ -183,9 +183,10 @@ export function parseStoryEnvelope(
   text: string, mode: 'opening' | 'regular', settings: Settings,
   minimum: number | null = settings.prompts.minNarrativeChars, completeTransport?: boolean, openingTimePending = false,
   normalFinish = completeTransport === true, diagnosticSecrets: readonly string[] = [],
+  interrupted = false,
 ) {
   const actions = settings.prompts.actionOptions;
-  const { envelope, diagnostic } = splitStoryEnvelope(text, actions, completeTransport, normalFinish);
+  const { envelope, diagnostic } = splitStoryEnvelope(text, actions, completeTransport, normalFinish, interrupted);
   const storyEnvelope = envelope?.storyEnvelope ?? [];
   const missingBody = storyEnvelope.includes('missing_body_delimiters');
   const unclosed = storyEnvelope.includes('unclosed_blocks');

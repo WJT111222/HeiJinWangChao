@@ -76,6 +76,8 @@ export interface RequestOptions {
   storyDeliveryTool?: string;
   /** Internal Story-only handoff: caller must strictly validate received content. */
   validateStoryOutputLimit?: boolean;
+  /** Expose received plain Story text on a transport failure for strict parsing by the runtime. */
+  recoverInterruptedStory?: boolean;
   playerWorldbook?: PlayerWorldbook;
   onResponseDiagnostics?: (diagnostics: ResponseDiagnostics) => void;
   onResponseBody?: (observation: ResponseBodyObservation) => void;
@@ -281,6 +283,7 @@ function theaterResidualTool(data: unknown, protocol: Protocol, delta: boolean) 
 }
 /** Request-local provider text buffered by the literary wrapper when its upstream fails. */
 export const interruptedTavernText = new WeakMap<AiError, string>();
+export const interruptedStoryResponse = new WeakMap<AiError, { response: AiResponse; rawText?: string }>();
 
 export class AiClient {
   constructor(private transport: typeof fetch = nativeFetch) {}
@@ -415,6 +418,10 @@ export class AiClient {
     const canProbe = options.automaticRelay === true && !options.confirmedTransmission &&
       !snapshot.channel.generationRoute && relay.origin;
     const allowOutputLimit = options.validateStoryOutputLimit === true || theater;
+    const recoverInterruptedStory = options.recoverInterruptedStory === true
+      && snapshot.stage === 'story' && snapshot.channel.protocol === 'openai' && options.stream === true;
+    let directStoryText: string | undefined;
+    let directStoryReasoning: string | undefined;
     const relayEnabled = relay.enabled;
     const started = performance.now();
     const compat = options.tavernType !== undefined &&
@@ -713,6 +720,10 @@ export class AiClient {
             }
             text += delta;
             if (text.length > 8_000_000) throw new AiError('invalid_output');
+            if (recoverInterruptedStory && original) {
+              directStoryText = text;
+              directStoryReasoning = reasoning;
+            }
             if (delta && !signal.aborted) options.onDelta?.(delta);
             if (original && protocol === 'anthropic' && data.type === 'message_stop') break;
           }
@@ -805,11 +816,13 @@ export class AiClient {
       if (trace && !trace.complete && failure instanceof AiError) {
         const timeoutText = failure.code === 'timeout' && !options.signal?.aborted &&
           (!trace.error || trace.error.code === 'cancelled') ? trace.readInterruptedToolText?.() : undefined;
-        const partial = trace.bufferedPlainText?.trim() ? trace.bufferedPlainText : trace.interruptedToolText ?? timeoutText;
+        const partial = trace.bufferedPlainText?.trim() ? trace.bufferedPlainText
+          : trace.interruptedToolText ?? timeoutText ?? trace.interruptedStoryText;
         if (partial) interruptedTavernText.set(failure, partial);
       }
       observeLifecycle(failure);
-      const status = failure instanceof AiError && typeof failure.status === 'number' && failure.status >= 100 ? failure.status : lastHttp;
+      const status = failure instanceof AiError && typeof failure.status === 'number' && failure.status >= 100
+        ? failure.status : recoverInterruptedStory && trace?.interruptedStoryText ? trace.status : lastHttp;
       const field = failure instanceof AiError ? failure.details?.fieldPath : undefined;
       const headersSeen = trace?.clock.marks.headersMs !== undefined || lastHttp !== undefined;
       const phase = failurePhase(field, clock?.marks.deadlinePhase)
@@ -832,6 +845,20 @@ export class AiClient {
         phase,
         ...(typeof seen.errorPresent === 'boolean' ? { errorInBody: seen.errorPresent } : {}),
       }, secrets);
+      if (recoverInterruptedStory && !options.signal?.aborted && failure instanceof AiError && failure.code === 'stream_interrupted') {
+        const finish = seen.finishReasons?.[0];
+        const rawText = trace?.calls === 1 ? trace.interruptedStoryText : undefined;
+        const direct = !trace && !outputLimited && (readError || readerEof) && (!finish || normalTextFinish(finish));
+        const payload = rawText ? splitLeadingThink(rawText) : direct
+          ? { content: directStoryText, reasoning: directStoryReasoning } : undefined;
+        if (payload?.content?.trim()) {
+          const response: AiResponse = { text: payload.content, nativeReasoning: payload.reasoning,
+            diagnostics, usage: trace?.usage ?? observedUsage, protocol: snapshot.channel.protocol, model: snapshot.model };
+          carryFailureDiagnostic(failure, response);
+          if (inspectionId) requestInspections.bindResponse(response, inspectionId);
+          interruptedStoryResponse.set(failure, { response, rawText });
+        }
+      }
       const upstreamClass = readFailureDiagnostic(failure)?.upstreamClass;
       if (failure instanceof AiError && failure.code === 'rejected' && !field && upstreamClass === 'content_filter') {
         setGenerationFailureAdvice(failure, 'content_filter');
