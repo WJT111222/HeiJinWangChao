@@ -1,0 +1,99 @@
+.city-night .story-reader-frame {
+  position: relative;
+  z-index: 1;
+  grid-area: 1 / 1;
+  flex: 1 1 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.story-scroll-end {
+  height: var(--story-jump-space, 0px);
+  overflow-anchor: none;
+}
+
+.app-shell-game .city-night .story-reader-frame .reader {
+  padding-inline-end: max(56px, calc((100% - var(--read)) / 2));
+}
+
+.story-navigation {
+  --story-nav-size: 36px;
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 10px;
+  inset-block-end: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 3px;
+  max-block-size: calc(100% - 22px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.app-shell-game .city-night .story-navigation button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--story-nav-size);
+  height: var(--story-nav-size);
+  min-height: var(--story-nav-size);
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--gold);
+  box-shadow: 0 3px 9px -6px var(--scrim);
+  transition: background .15s, border-color .15s, color .15s;
+}
+
+.story-navigation button svg { width: 18px; height: 18px; }
+.app-shell-game .city-night .story-navigation button:disabled { color: var(--dim); opacity: .55; }
+.app-shell-game .city-night .story-navigation button:enabled:is(:hover, :focus-visible, :active) {
+  border-color: var(--line-selected);
+  background: var(--selected);
+  color: var(--gold-hi);
+}
+
+@media (max-width: 900px) {
+  .app-shell-game .city-night .story-reader-frame .reader { padding-inline-end: 60px; }
+  .city-night .story-reader-frame .mobile-actions-rail { margin-inline-end: 0; }
+  .story-navigation {
+    --story-nav-size: 44px;
+    gap: 5px;
+    inset-inline-end: 4px;
+    inset-block-end: 5px;
+    max-block-size: calc(100% - env(safe-area-inset-top, 0px) - 58px);
+  }
+
+  /* The keyboard reduces the visible shell, while its CSS media-query height
+     may stay the same. Share the gutter with the action area in this case. */
+  @container game-viewport (max-height: 430px) {
+    .app-shell-game:not([data-immersive]) .city-night .story-column { position: relative; }
+    .app-shell-game:not([data-immersive]) .story-reader-frame { position: static; z-index: auto; }
+    .app-shell-game:not([data-immersive]) .city-night .story-column > .composer { padding-inline-end: 60px; }
+  }
+}
+
+@media (min-width: 901px) and (pointer: coarse) {
+  .story-navigation { --story-nav-size: 44px; }
+  .app-shell-game .city-night .story-reader-frame .reader {
+    padding-inline-end: max(64px, calc((100% - var(--read)) / 2));
+  }
+}
+
+@container game-viewport (max-height: 460px) {
+  .story-navigation {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-2) transparent;
+  }
+}
+
+.app-shell-game[data-immersive] .city-night .story-column .story-reader-frame .reader { padding-inline-end: 60px; }
+.app-shell-game[data-immersive] .story-navigation {
+  --story-nav-size: 44px;
+  max-block-size: calc(100% - 55px);
+}

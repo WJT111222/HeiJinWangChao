@@ -407,7 +407,6 @@
 
 .app-shell-game .city-night .composer:not(:where(.modal, .modal *)) {grid-area:2 / 1;padding:.8rem max(28px,calc((100% - var(--read))/2)) 1.1rem;position:relative}
 
-.app-shell-game .city-night .follow:not(:where(.modal, .modal *)) {position:absolute;left:50%;top:-2.6rem;transform:translateX(-50%);font-size:.78rem;padding:.3rem .9rem;border-radius:999px;background:var(--glass-2)}
 
 .app-shell-game .city-night .workflow:not(:where(.modal, .modal *)) {display:flex;align-items:center;gap:1rem;margin-bottom:.7rem}
 
