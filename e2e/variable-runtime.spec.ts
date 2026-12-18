@@ -12,7 +12,7 @@ const result = {
       type: 'SpendFunds',
       commandId: 'meal',
       evidence: narrative,
-      account: 'cash',
+      account: { currencyId: 'CNY', kind: 'cash' },
       amount: 3000,
       purpose: '午餐',
     },
