@@ -31,14 +31,17 @@ export function EconomyPanel({ view,mobile=false }: { view:PlayerView;mobile?:bo
   const assets=ownedAssets(view),incomes=Object.values(view.economy.incomes),debts=Object.values(view.economy.debts);
   const show = (minor: number | null, currencyId: string) => recordMoney(minor, currencyId, view.economy.currencies);
   const active=debts.filter(d=>d.status==='active');
-  const assetSummary=amountSummary(assets.map(a=>a.currencyId === 'CNY' ? a.estimatedValue : null)),debtSummary=amountSummary(active.map(d=>d.currencyId === 'CNY' ? d.outstanding : null));
+  const cnyAssets = assets.filter(asset => asset.currencyId === 'CNY');
+  const cnyDebts = active.filter(debt => debt.currencyId === 'CNY');
+  const assetSummary = amountSummary(cnyAssets.map(asset => asset.estimatedValue));
+  const debtSummary = amountSummary(cnyDebts.map(debt => debt.outstanding));
   const location=(id:string)=>view.locations.find(p=>p.id===id)?.name || '地点未确认';
   return <div className="eco" data-mobile={mobile||undefined}>
     <div className="metric-row" aria-label="资金与派生合计">
       <section className="metric m-cash" aria-label="现金"><small><i aria-hidden="true">现</i>现金</small><Amount value={readCnyBalance(view.economy, 'cash')}/></section>
       <section className="metric m-online" aria-label="线上资金"><small><i aria-hidden="true">线</i>线上资金</small><Amount value={readCnyBalance(view.economy, 'onlineBalance')}/></section>
-      <section className="metric m-debt derived" aria-label="未偿金额合计"><small><i aria-hidden="true">债</i>未偿金额合计</small><Summary value={debtSummary} noun="笔债务"/><p>{active.length} 笔偿还中 · 仅统计偿还中债务</p></section>
-      <section className="metric m-asset derived" aria-label="资产估值合计"><small><i aria-hidden="true">资</i>资产估值合计</small><Summary value={assetSummary} noun="项资产"/></section>
+      <section className="metric m-debt derived" aria-label="未偿金额合计"><small><i aria-hidden="true">债</i>未偿金额合计</small><Summary value={debtSummary} noun="笔债务"/><p>{active.length} 笔偿还中 · 仅统计{cnyDebts.length < active.length ? '人民币' : ''}偿还中债务</p></section>
+      <section className="metric m-asset derived" aria-label="资产估值合计"><small><i aria-hidden="true">资</i>资产估值合计</small><Summary value={assetSummary} noun="项资产"/>{cnyAssets.length < assets.length && <p>仅统计人民币估值。</p>}</section>
     </div>
     {mobile&&<nav className="paper-segments economy-tabs" aria-label="经济分类">{[['income','收入',incomes.length],['debt','债务',debts.length],['assets','资产',assets.length]].map(([id,label,count])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(String(id))}>{label} {count}</button>)}</nav>}
     <div className="eco-grid"><div>

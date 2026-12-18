@@ -1,5 +1,6 @@
 import { expect,test } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { archiveAssetsState } from './fixtures/archiveAssets';
 import { mobileArchivesState } from './fixtures/mobileArchives';
 import { playerView,money } from '../ui/panels/playerView';
 import { MapPanel } from '../ui/panels/MapPanel';
@@ -36,6 +37,22 @@ test('手机经济复用已知/未知合计和正式分值；取消收入仍是�
  view.economy={...view.economy,balances:{...view.economy.balances,CNY:{...view.economy.balances.CNY,cash:null}}};
  const html=renderToStaticMarkup(<EconomyPanel view={view} mobile/>),total=amountSummary(ownedAssets(view).map(a=>a.estimatedValue));
  expect(html).toContain('经济分类');expect(html).toContain('未偿金额合计');expect(html.replace(/<[^>]+>/g,'')).toContain(money(total.amount));expect(html).toContain('合计不完整');expect(html).toContain(money(null));expect(html).toContain('已取消');expect(html).not.toContain('他人资产不应显示');expect(state).toEqual(before);
+});
+test('人民币合计排除已知外币，外币估值仍以原币种显示', () => {
+ const state = archiveAssetsState();
+ state.economy.vehicles.car.currencyId = 'USD';
+ state.economy.vehicles.car.estimatedValue = 12345;
+ state.economy.debts.loan.currencyId = 'JPY';
+ state.economy.debts.loan.outstanding = 456;
+ delete state.economy.debts.unknown;
+ delete state.economy.otherAssets.equipment;
+ const html = renderToStaticMarkup(<EconomyPanel view={playerView(state)}/>);
+ expect(html).toContain('仅统计人民币估值');
+ expect(html).toContain('仅统计人民币偿还中债务');
+ expect(html).toContain('123.45 USD');
+ expect(html).toContain('456 JPY');
+ expect(html).not.toContain('合计不完整');
+ expect(html).toContain('50,000.00<em> 元</em>');
 });
 test('物品仍仅属主角；旧物品估值、同组历史及史料不因手机展示改变',()=>{
  const state=mobileArchivesState(),before=structuredClone(state),view=playerView(state);
