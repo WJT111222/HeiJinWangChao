@@ -1,3 +1,4 @@
+import { assertCny, cnyItem } from './economy/legacy';
 import { isInitialCompanion } from './npc/initialCompanions';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { z } from 'zod';
@@ -386,7 +387,7 @@ export function applyVariableCommand(
       newEntity(command.item.id);
       assertImportantItem(state, command.item);
       requireData(command.item.ownerRef, 'OWNERSHIP', '获得物品需明确归属');
-      state.items[command.item.id] = command.item;
+      state.items[command.item.id] = cnyItem(command.item);
       break;
     case 'UpdateItem': {
       const item = state.items[command.itemId];
@@ -413,7 +414,12 @@ export function applyVariableCommand(
       if (command.changes.locationId === null) delete item.locationId;
       else if (command.changes.locationId !== undefined)
         item.locationId = command.changes.locationId;
-      for (const field of ['name', 'description', 'referenceValue', 'itemDetails', 'category', 'questItem'] as const)
+      if (command.changes.referenceValue !== undefined) {
+        if (item.referenceCurrencyId) assertCny(item.referenceCurrencyId);
+        item.referenceValue = command.changes.referenceValue;
+        item.referenceCurrencyId = 'CNY';
+      }
+      for (const field of ['name', 'description', 'itemDetails', 'category', 'questItem'] as const)
         if (command.changes[field] !== undefined) Object.assign(item, { [field]: command.changes[field] });
       break;
     }

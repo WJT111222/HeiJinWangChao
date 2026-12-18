@@ -17,7 +17,7 @@ export async function seedNightSeal(page: Page, longValues = false) {
     state.protagonist.healthText = longValues ? '身体状态保持稳定，需要适时休息。'.repeat(50) : '略感疲倦';
     state.protagonist.emotionText = '平静，心有所虑';
     state.protagonist.background = '他从熟悉的街巷开始记录这座城市。每一次采访都带来新的线索，也留下需要自己判断的问题。\n'.repeat(24);
-    state.economy.cash = longValues ? Number.MAX_SAFE_INTEGER : 138600;
+    state.economy.balances.CNY.cash = longValues ? Number.MAX_SAFE_INTEGER : 138600;
     state.weatherText = '小雨初歇'; state.environmentText = '路灯初亮，江边的晚风吹过街巷。';
     state.npc['npc-a'].name = longValues ? '来自很远地方并有许多故事的朋友'.repeat(10) : '许知遥';
     await repo.create(state);

@@ -116,12 +116,12 @@ it('购买价与参考价独立，赠送及遗失后保留资料并正确卸装�
     set('items[coat].loss', { expectedOwner: { kind: 'npc', id: 'a' }, locationId: 'chongqing', conditionText: '遗落' }),
   ].join('\n')), state, draft);
   const projected = projectTurn(state, { ...draft, variables: { storyRevision: 1, candidateRevision: 1, requestRevision: 0, validation: 'validated', result } });
-  expect(projected.economy.cash).toBe(7500); expect(projected.items.coat).toMatchObject({ referenceValue: 9000, description: '棉布衣物', conditionText: '遗落' });
+  expect(projected.economy.balances.CNY.cash).toBe(7500); expect(projected.items.coat).toMatchObject({ referenceValue: 9000, description: '棉布衣物', conditionText: '遗落' });
   expect(projected.items.coat.ownerRef).toBeUndefined(); expect(projected.protagonist.currentWear.topItemId).toBeUndefined();
   expect(protagonistInventory(Object.values(projected.items), projected.protagonist).items).toEqual([]);
 });
 it('归零删除及卸装备不被新增资料影响，错误分类/引用整批回滚', async () => {
-  const { state, draft } = setup(); state.items.coat = ImportantItemSchema.parse({ ...item, id: 'coat', referenceValue: 10000 });
+  const { state, draft } = setup(); state.items.coat = { ...ImportantItemSchema.parse({ ...item, id: 'coat', referenceValue: 10000 }), referenceCurrencyId: 'CNY' };
   state.protagonist.currentWear.topItemId = 'coat'; const before = structuredClone(state);
   for (const text of [set('items[coat].category', 'tool'), set('items[coat].locationId', 'missing'), set('items[coat].transfer', { from: { kind: 'npc', id: 'missing' }, to: owner })])
     await expect(parseTextVariables(response(set('items[coat].description', '更新后描述') + '\n' + text), state, draft)).rejects.toBeDefined();

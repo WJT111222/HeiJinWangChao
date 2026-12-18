@@ -33,7 +33,7 @@ test('深层和大量地点展示不递归展开整棵树，真实森林保持�
 });
 test('手机经济复用已知/未知合计和正式分值；取消收入仍是取消',()=>{
  const state=mobileArchivesState(),before=structuredClone(state),view=playerView(state);
- view.economy={...view.economy,cash:null};
+ view.economy={...view.economy,balances:{...view.economy.balances,CNY:{...view.economy.balances.CNY,cash:null}}};
  const html=renderToStaticMarkup(<EconomyPanel view={view} mobile/>),total=amountSummary(ownedAssets(view).map(a=>a.estimatedValue));
  expect(html).toContain('经济分类');expect(html).toContain('未偿金额合计');expect(html.replace(/<[^>]+>/g,'')).toContain(money(total.amount));expect(html).toContain('合计不完整');expect(html).toContain(money(null));expect(html).toContain('已取消');expect(html).not.toContain('他人资产不应显示');expect(state).toEqual(before);
 });

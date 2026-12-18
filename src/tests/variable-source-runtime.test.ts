@@ -46,7 +46,7 @@ describe('正式单请求、完整性与协议隔离', () => {
     expect(transport).toHaveBeenCalledTimes(1); const body = record(JSON.parse(String(transport.mock.calls[0][1]?.body)));
     expect(body).not.toHaveProperty('response_format'); expect(record(body.generationConfig)).not.toHaveProperty('responseMimeType');
     expect(stageResponses.getSnapshot().find(entry => entry.stage === 'variables')?.text).toBe(text);
-    expect(state.economy.cash).toBe(10000);
+    expect(state.economy.balances.CNY.cash).toBe(10000);
   });
   it('流有完整三个标签但缺少终态时，整体拒绝并保留原文，不自动再付费', async () => {
     const a = setup(), state = worldState(), draft = rerollStory(createTurnDraft(state.saveId, 0, 'cut-source', 'opening', ''), { ...story, turnKind: 'opening' });
@@ -54,7 +54,7 @@ describe('正式单请求、完整性与协议隔离', () => {
     const transport = vi.fn<typeof fetch>(async () => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`, { headers: { 'content-type': 'text/event-stream' } }));
     await expect(requestFixtureStage({ settings: a.settings, state, draft, stage: 'variables', mode: 'opening', userInput: '' }, a.config, a.vault, { stream: true }, new AiClient(transport)))
       .rejects.toMatchObject({ code: 'stream_interrupted', details: { variableStep: 'response' } });
-    expect(transport).toHaveBeenCalledTimes(1); expect(state.economy.cash).toBe(10000);
+    expect(transport).toHaveBeenCalledTimes(1); expect(state.economy.balances.CNY.cash).toBe(10000);
     expect(stageResponses.getSnapshot().find(entry => entry.stage === 'variables')).toMatchObject({ status: 'failed', text });
   });
   it.each(['openai', 'gemini', 'anthropic'] as const)('%s输出Token截断不接纳合法命令子集', async protocol => {
@@ -62,7 +62,7 @@ describe('正式单请求、完整性与协议隔离', () => {
     const transport = vi.fn<typeof fetch>(async () => response(variableText('add economy.cash = -3000'), protocol, 'length'));
     await expect(requestFixtureStage({ settings: a.settings, state, draft, stage: 'variables', mode: 'opening', userInput: '' }, a.config, a.vault, {}, new AiClient(transport)))
       .rejects.toMatchObject({ code: 'output_limit', details: { variableStep: 'response' } });
-    expect(transport).toHaveBeenCalledTimes(1); expect(state.economy.cash).toBe(10000);
+    expect(transport).toHaveBeenCalledTimes(1); expect(state.economy.balances.CNY.cash).toBe(10000);
   });
 });
 
@@ -92,7 +92,7 @@ it('真实协调器开局→变量四操作→World投影→原子结算→刷�
       const draft = await repo.loadDraft(state.saveId); if (!draft) throw Error('draft');
       const generated = await generateAndSettleTurn(runner, repo, { ...a, draft }, { check: () => undefined, onSettling: () => undefined });
       expect(generated.committed?.state.turnNumber).toBe(turn);
-      const loaded = await repo.loadGame(state.saveId); expect(loaded.state.economy.cash).toBe(10000 - turn * 3000);
+      const loaded = await repo.loadGame(state.saveId); expect(loaded.state.economy.balances.CNY.cash).toBe(10000 - turn * 3000);
       expect(loaded.state.protagonist.skills).toEqual(['急救', '烹饪']); expect(loaded.state.npc.scene.memories).toHaveLength(turn);
       expect(loaded.draft?.userInput).toBe('');
       // Commit advances the save revision and creates a new draft; the actual

@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { history } from './fixtures/historyRecord';
 import { describe, expect, it } from 'vitest';
 import { playerView } from '../ui/panels/playerView';
@@ -77,7 +78,7 @@ describe('玩家全量观察与角色认知分离', () => {
  expect(after.retiredEvents.followup.predecessorEventIds).toEqual(['prior']);expect(after.events.prior).toBeDefined();
 });
   it.each([1,2,3,4,5,6,7,8,9])('V%s旧档不迁移且原始数据保持不变',version=>{
- const raw={...worldState(),schemaVersion:version},before=structuredClone(raw);
+ const raw=legacyMoneyFixture({...worldState(),schemaVersion:version}),before=structuredClone(raw);
  expect(()=>migrateSave(raw)).toThrow(expect.objectContaining({code:'UNSUPPORTED_VERSION'}));expect(raw).toEqual(before);
 });
   it('新历史可引用已清理的事件身份，不重建完整事件也不污染认知',()=>{

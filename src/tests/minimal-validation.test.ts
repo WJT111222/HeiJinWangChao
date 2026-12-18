@@ -15,7 +15,7 @@ const empty = { commands: [], rejectedSuggestions: [], unresolved: [] };
 const world = { worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [] };
 function opening() {
   const state = buildCreationState({ ...newCreation(), person: { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' }, profession: '教师' }, defaultSettings());
-  state.economy.cash = 10000;
+  state.economy.balances.CNY.cash = 10000;
   const draft = rerollStory(createTurnDraft(state.saveId, 0, 'opening', 'opening', ''), {
     turnKind: 'opening', narrative: '夜色渐浓，你端起水杯。', summary: '你端起水杯。',
     variableGuide: [{ group: 'time', subjectHint: 'time:opening', observedFact: JSON.stringify({ startAt: start, endAt: end }), textEvidence: '按场景安排的开局时间，无需逐字引用。' }],
@@ -112,9 +112,9 @@ describe('M8-P0A 安全底线与兼容', () => {
     expect(state).toEqual(before);
   });
   it('未知余额仍不能消费，不猜测零或初始财富', () => {
-    const { state, draft } = opening(); state.economy.cash = null;
+    const { state, draft } = opening(); state.economy.balances.CNY.cash = null;
     expect(() => parseVariables(JSON.stringify({ ...empty, commands: [{ type: 'SpendFunds', commandId: 'meal', evidence: '用餐', account: 'cash', amount: 1, purpose: '餐食' }] }), state, draft)).toThrowError(expect.objectContaining({ code: 'amount_balance' }));
-    expect(state.economy.cash).toBeNull();
+    expect(state.economy.balances.CNY.cash).toBeNull();
   });
   it('白名单诊断只含字段/类型/序号，不含值、非法键或完整响应', () => {
     const { state, draft } = regular(), secret = 'API-Key-PRIVATE-NPC-CONTENT';

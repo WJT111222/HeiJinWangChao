@@ -78,7 +78,7 @@ test('大量物品收入资产债务分页、独立滚动，原集合顺序和�
 test('极端金额、超安全范围合计、未知/零债务以及长文本边界',async({page},info)=>{
  test.skip(info.project.name!=='desktop','桌面金额排版；共用money精度由单元覆盖');await seed(page);const verify=await readonly(page);
  await page.evaluate(async()=>{
-  const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p),r=await SaveRepository.open(),s=await r.load('save-a');r.close();s.economy.cash=Number.MAX_SAFE_INTEGER;s.economy.onlineBalance=1234567890123;
+  const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p),r=await SaveRepository.open(),s=await r.load('save-a');r.close();s.economy.balances.CNY.cash=Number.MAX_SAFE_INTEGER;s.economy.balances.CNY.onlineBalance=1234567890123;
   s.economy.properties['asset-home'].estimatedValue=Number.MAX_SAFE_INTEGER;s.economy.vehicles.car.estimatedValue=Number.MAX_SAFE_INTEGER;delete s.economy.otherAssets.equipment;
   s.economy.debts.loan.principal=0;s.economy.debts.loan.outstanding=0;s.economy.debts.dispute.principal=100;s.economy.debts.dispute.outstanding=100;
   s.items.coat.name='长期保存的棉布衣物'.repeat(30);s.items.coat.quantity=Number.MAX_SAFE_INTEGER;s.items.coat.description='完整描述，不删除任何文字。'.repeat(180)+'W'.repeat(600);s.items.coat.referenceValue=Number.MAX_SAFE_INTEGER;

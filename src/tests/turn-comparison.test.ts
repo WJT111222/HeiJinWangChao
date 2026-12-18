@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import {afterEach,beforeEach,expect,test} from 'vitest';
 import {IDBFactory,IDBObjectStore} from 'fake-indexeddb';
 import {SaveRepository} from '../services/storage/saveRepository';
@@ -76,7 +77,7 @@ test('只读事务不能发起 put；读取异常不会作为可靠数据返回'
 
 test('缺少可选字段的恢复点只读规范化，不回写存储或开局身份',async()=>{
  const p=await seed();
- const old=(state:GameState)=>{const {npcManagementRevision:management,openingCityId:city,phone,...rest}=structuredClone(state);void management;void city;void phone;return {...rest,schemaVersion:10 as const};};
+ const old=(state:GameState)=>{const {npcManagementRevision:management,openingCityId:city,phone,...rest}=structuredClone(state);void management;void city;void phone;return legacyMoneyFixture({...rest,schemaVersion:10 as const});};
  const before=old(p.before),after=old(p.after),snapshot={...p.snapshot,stateJSON:JSON.stringify(before)};p.control.records[0].bytes=new TextEncoder().encode(JSON.stringify(snapshot)).byteLength;
  await raw(tx=>{tx.objectStore('saves').put(after);tx.objectStore('turnUndo').put(snapshot);tx.objectStore('saveControls').put(p.control);});const original=await repo.exportRaw('save-a');
  const current=normalizeOpeningCity(migrateSave(after));
@@ -91,9 +92,9 @@ test.each([10, 11, 12, 13])('V%s 旧档跨年跨生日时，比较、预览及�
   after.journal.at(-1)!.scene!.worldClock = before.worldClock;
   before.npc['npc-a'].age = after.npc['npc-a'].age = 27;
   const legacyState = (state: GameState) => {
-    if (schemaVersion !== 10) return { ...state, schemaVersion };
+    if (schemaVersion !== 10) return legacyMoneyFixture({ ...state, schemaVersion });
     const { phone, ...rest } = state; void phone;
-    return { ...rest, schemaVersion };
+    return legacyMoneyFixture({ ...rest, schemaVersion });
   };
   const point = comparisonCheckpoint(before, after);
   point.snapshot.stateJSON = JSON.stringify(legacyState(before));

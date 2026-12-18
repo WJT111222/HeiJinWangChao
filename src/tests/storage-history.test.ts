@@ -25,7 +25,7 @@ it.each(storageHistory.filter(item => item.kind === 'saves'))('upgrades save sto
       expect(db.objectStoreNames.contains('workflowInspection')).toBe(true);
       const sources = fixture.stores;
       const tx = db.transaction(sources.map(store => store.name));
-      if ([15, 16, 17].includes(fixture.version)) {
+      if ([15, 16, 17, 18].includes(fixture.version)) {
         expect([...db.objectStoreNames]).toEqual(sources.map(store => store.name));
         for (const source of sources) {
           const store = tx.objectStore(source.name);
@@ -91,7 +91,7 @@ it.each([
     await expect(request(factory.open(fixture.name, version))).rejects.toMatchObject({ name: 'VersionError' });
 
     const { state, draft } = await repo.loadGame('save-a');
-    expect(state).toMatchObject({ schemaVersion: 16, turnNumber: 2, ...expected });
+    expect(state).toMatchObject({ schemaVersion: 17, turnNumber: 2, ...expected });
     expect(draft?.userInput).toBe('核对早间日程');
     const { nodes } = await repo.history.list('save-a');
     expect(nodes).toMatchObject([{ kind: 'automatic', turnNumber: 1 }]);

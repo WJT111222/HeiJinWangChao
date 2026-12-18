@@ -69,7 +69,7 @@ describe('开局人生 → 正式文本Variables → World投影 → 原子提�
     expect(await a.repo.load('save-a')).toEqual(a.state);
     const committed = await a.repo.commitTurn(submission(done.draft, ''));
     expect(committed.state).toMatchObject({
-      turnNumber: 1, worldClock: openingEnd, economy: { cash: life.cash, onlineBalance: life.onlineBalance },
+      turnNumber: 1, worldClock: openingEnd, economy: { balances: { CNY: { cash: life.cash, onlineBalance: life.onlineBalance } }},
     });
     expect(committed.state.openingTimePending).toBeUndefined();
     expect(committed.state.openingInitializationPending).toBeUndefined();
@@ -93,8 +93,8 @@ describe('开局人生 → 正式文本Variables → World投影 → 原子提�
     expect(t.calls[2].context.worldClock).toBe(openingEnd);
     expect(t.calls[2].prompt).toContain('InitializeOpeningState');
     const projected = projectTurn(a.state, done.draft);
-    expect(projected.economy).toMatchObject({ cash: life.cash, onlineBalance: life.onlineBalance, debts: {} });
-    expect(projected.economy.incomes).toEqual(Object.fromEntries(openingValues(life).expectedIncomes.map(v => [v.id, v])));
+    expect(projected.economy).toMatchObject({ balances: { CNY: { cash: life.cash, onlineBalance: life.onlineBalance } }, debts: {} });
+    expect(projected.economy.incomes).toEqual(Object.fromEntries(openingValues(life).expectedIncomes.map(v => [v.id, { ...v, currencyId: 'CNY' }])));
     expect(projected.items.coat.ownerRef).toEqual({ kind: 'protagonist', id: 'protagonist' });
     expect(await a.repo.load('save-a')).toEqual(a.state);
     const input = submission(done.draft, ''), saved = await a.repo.commitTurn(input);
@@ -113,7 +113,7 @@ describe('开局人生 → 正式文本Variables → World投影 → 原子提�
     const normal = await r.generate({ ...a, draft: next });
     expect(normal.status).toBe('complete'); expect(t.calls).toHaveLength(6);
     const second = await a.repo.commitTurn(submission(normal.draft, ''));
-    expect(second.state.economy.cash).toBe(life.cash + 800); expect(second.state.economy.onlineBalance).toBe(life.onlineBalance);
+    expect(second.state.economy.balances.CNY.cash).toBe(life.cash + 800); expect(second.state.economy.balances.CNY.onlineBalance).toBe(life.onlineBalance);
     expect(second.state.economy.incomes.paid.status).toBe('received');
     expect(second.state.worldClock).toBe('2015-07-08T08:15:00+08:00'); expect(second.state.journal).toHaveLength(2);
     expect(await a.repo.load('save-a')).toEqual(second.state);
@@ -126,7 +126,7 @@ describe('开局人生 → 正式文本Variables → World投影 → 原子提�
     const failed = await a.repo.loadDraft('save-a'); expect(failed?.variables?.validation).toBe('validated');
     options.failWorld = false;
     const done = await r.generate({ ...a, draft: failed! }); expect(t.calls.map(c => c.stage)).toEqual(['story', 'variables', 'world', 'world']);
-    const saved = await a.repo.commitTurn(submission(done.draft, '')); expect(saved.state.economy.cash).toBe(30000);
+    const saved = await a.repo.commitTurn(submission(done.draft, '')); expect(saved.state.economy.balances.CNY.cash).toBe(30000);
   });
   it('IDB事务失败回滚余额、预期收入、标记与journal，重试仅提交一次', async () => {
     const a = await setup(), t = transport(openingLives[0]), done = await runner(a.repo, t.fetcher).generate(a), before = await a.repo.loadGame('save-a');
@@ -142,7 +142,7 @@ describe('开局人生 → 正式文本Variables → World投影 → 原子提�
   it('没有初始化命令也不增加审批门槛；空开局结算后关闭初始化入口', async () => {
     const a = await setup(), t = transport(openingLives[0], { omitInitialization: true });
     const done = await runner(a.repo, t.fetcher).generate(a), saved = await a.repo.commitTurn(submission(done.draft, ''));
-    expect(saved.state.economy.cash).toBeNull(); expect(saved.state.economy.incomes).toEqual({});
+    expect(saved.state.economy.balances.CNY.cash).toBeNull(); expect(saved.state.economy.incomes).toEqual({});
     expect(saved.state).not.toHaveProperty('openingInitializationPending');
   });
   it('新提示词只用于开局，不向普通正文注入人生补写指令', async () => {

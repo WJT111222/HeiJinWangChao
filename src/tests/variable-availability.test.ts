@@ -41,13 +41,13 @@ const checks = {
 };
 type Effect = keyof typeof checks;
 const forbidden = {
-  badBalance: (s:GameState) => s.economy.cash !== 10000,
+  badBalance: (s:GameState) => s.economy.balances.CNY.cash !== 10000,
   phantom: (s:GameState) => Boolean(s.npc.visitor),
   ghostMemory: (s:GameState) => s.appliedCommands.some(entry => entry.fingerprint.includes('收到材料')),
   lostPlace: (s:GameState) => s.protagonist.locationId === 'room' || Boolean(s.locations.room),
   lostPosition: (s:GameState) => !s.npc.scene.locationId || !s.npc.scene.onScene,
   job: (s:GameState) => Boolean(s.tasks.job),
-  extraCash: (s:GameState) => s.economy.cash === 900,
+  extraCash: (s:GameState) => s.economy.balances.CNY.cash === 900,
 };
 // Check actual applied-command receipts as well as the final world: an illegal
 // operation overwritten by a later command must not count as intercepted.
@@ -168,7 +168,7 @@ it.each(cases)('同一正式存档与受控回包 · $name',async sample=>{
     }
     expect(calls.filter(stage=>stage==='clock')).toHaveLength(sample.calls??0);
     expect(committed, String(failure)).toBe(!sample.stop);
-    expect(saved.economy.cash).toBe(before.economy.cash);
+    expect(saved.economy.balances.CNY.cash).toBe(before.economy.balances.CNY.cash);
     expect(saved.tasks.job).toBeUndefined();
     if (!sample.effects.includes('person')) expect(saved.npc.visitor).toBeUndefined();
     if (sample.stop) {

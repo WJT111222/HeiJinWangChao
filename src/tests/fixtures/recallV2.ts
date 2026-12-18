@@ -52,7 +52,7 @@ export function recallV2Fixture(count = 200) {
   state.timeline = [{ id: 'plan-change', title: '航运计划修正', summary: '船夫远行，旧约需要重新商量。',
     knowledgeKind: 'established', sourceTurnId: 'history-130', recordedAt: gameTime,
     actorRefs: [{ kind: 'npc', id: 'zhang' }], relatedEntryIds: [] }];
-  state.economy.debts.oldLoan = { id: 'oldLoan', creditor: '主角', principal: 50000, outstanding: 0, status: 'repaid',
+  state.economy.debts.oldLoan = { currencyId: 'CNY', id: 'oldLoan', creditor: '主角', principal: 50000, outstanding: 0, status: 'repaid',
     repaymentTerms: '已全额结清', collateralAssetIds: [], autoPaymentAuthorized: false, source: 'history-199收据' };
   const base = worldDraft();
   const draft = stagedFixture({ ...base, saveId: state.saveId, baseSaveRevision: state.revision, userInput: '去找张三聊聊。',

@@ -69,7 +69,7 @@ test('创角自动四阶段初始化生活基础，刷新不重复，下一回�
   await prepare(page); const server = await mock(page);
   await Promise.all([worldReply(page), create(page)]); await settled(page);
   const first = await stored(page);
-  expect(first.state).toMatchObject({ turnNumber: 1, revision: 1, worldClock: openingEnd, economy: { cash: 30000, onlineBalance: 3200000, debts: {} } });
+  expect(first.state).toMatchObject({ turnNumber: 1, revision: 1, worldClock: openingEnd, economy: { balances: { CNY: { cash: 30000, onlineBalance: 3200000 } }, debts: {} } });
   expect(first.state.economy.incomes['income-teacher']).toMatchObject({ status: 'expected', amount: 580000, scheduleText: '每月15日发薪' });
   expect(first.state.economy.incomes['income-teacher'].receivedAt).toBeUndefined(); expect(first.state.openingInitializationPending).toBeUndefined();
   expect(first.state.weatherText).toBe(openingValues(openingLives[0]).weatherText);
@@ -78,7 +78,7 @@ test('创角自动四阶段初始化生活基础，刷新不重复，下一回�
   await page.getByLabel('你的行动', { exact: true }).fill('去买早餐');
   await Promise.all([worldReply(page), page.getByRole('button', { name: '发送', exact: true }).click()]);
   await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(2); await settled(page);
-  const second = await stored(page); expect(second.state.economy.cash).toBe(28800); expect(second.state.worldClock).toBe('2015-07-08T08:15:00+08:00');
+  const second = await stored(page); expect(second.state.economy.balances.CNY.cash).toBe(28800); expect(second.state.worldClock).toBe('2015-07-08T08:15:00+08:00');
   expect(second.state.economy.incomes).toEqual(first.state.economy.incomes);
   expect(server.calls).toEqual(['story', 'entities', 'variables', 'world', 'story', 'entities', 'variables', 'world']);
 });
@@ -126,10 +126,10 @@ test('World失败不提前初始化，刷新后明确恢复只请求World', asyn
   await Promise.all([worldReply(page), create(page)]);
   const workflow = page.getByRole('region', { name: '四阶段工作流' });
   await expect(workflow.getByRole('status')).toHaveText('四阶段 · 场外与网络生成失败 · 查看详情');
-  const before = await stored(page); expect(before.state.economy.cash).toBeNull(); expect(before.state.openingInitializationPending).toBe(true);
+  const before = await stored(page); expect(before.state.economy.balances.CNY.cash).toBeNull(); expect(before.state.openingInitializationPending).toBe(true);
   expect(before.draft.variables.validation).toBe('validated'); expect(server.calls).toEqual(['story', 'entities', 'variables', 'world']);
   await page.reload(); await expect(workflow.getByRole('status')).toHaveText('四阶段 · 场外与网络生成失败 · 查看详情'); expect(await stored(page)).toEqual(before); expect(server.calls).toHaveLength(4);
   server.control.badWorld = false; await openWorkflow(page);
   await Promise.all([worldReply(page), page.getByRole('button', { name: '继续未完成阶段', exact: true }).click()]); await settled(page);
-  expect((await stored(page)).state.economy.cash).toBe(30000); expect(server.calls).toEqual(['story', 'entities', 'variables', 'world', 'world']);
+  expect((await stored(page)).state.economy.balances.CNY.cash).toBe(30000); expect(server.calls).toEqual(['story', 'entities', 'variables', 'world', 'world']);
 });

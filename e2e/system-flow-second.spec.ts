@@ -181,7 +181,7 @@ test('已过期的新任务被跳过，混合奖励只记录未发项并继续�
   const opened = await state(page);
   const issued = opened.system!.tasks.find(row => row.goal === goal)!;
   expect(issued).toMatchObject({ status: 'active' });
-  expect(opened.economy).toMatchObject({ cash: 1000, onlineBalance: 0 });
+  expect(opened.economy.balances.CNY).toEqual({ cash: 1000, onlineBalance: 0 });
   expect.soft(opened.system!.tasks.map(row => row.goal)).toEqual([goal]);
   expect.soft(await points(page)).toBe(30);
   expect.soft(opened.journal[0].settlement?.variables?.skipped).toContainEqual(expect.objectContaining({ reason: 'system_task_deadline' }));
@@ -191,7 +191,7 @@ test('已过期的新任务被跳过，混合奖励只记录未发项并继续�
   expect.soft(saved.system!.tasks.find(row => row.id === issued.id)?.status).toBe('completed');
   expect.soft(await points(page)).toBe(37);
   expect.soft(Object.values(saved.items).filter(item => item.name === title)).toHaveLength(1);
-  expect.soft(saved.economy.onlineBalance).toBe(350);
+  expect.soft(saved.economy.balances.CNY.onlineBalance).toBe(350);
   expect.soft(Object.values(saved.economy.incomes).filter(income => income.amount === 350 && income.source.includes('系统'))).toHaveLength(1);
   const notice = page.getByRole('region', { name: '系统提示' }).last();
   await expect.soft(notice).toContainText('奖励未发放');

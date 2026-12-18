@@ -44,7 +44,7 @@ test('仅库存和组织变化时保留两组的顺序并过滤空组', () => {
  ]);
 });
 test('极大金额差值先转 BigInt；未知余额不当零',()=>{
- const {before,after}=turnChangesPair(0,true);before.economy.cash=Number.MAX_SAFE_INTEGER;after.economy.cash=0;before.economy.onlineBalance=null;after.economy.onlineBalance=100;
+ const {before,after}=turnChangesPair(0,true);before.economy.balances.CNY.cash=Number.MAX_SAFE_INTEGER;after.economy.balances.CNY.cash=0;before.economy.balances.CNY.onlineBalance=null;after.economy.balances.CNY.onlineBalance=100;
  const text=visible(diffTurn(before,after));expect(text).toContain('-90,071,992,547,409.91 元');expect(text).toContain('未确认 → 1.00 元');expect(text).not.toContain('NaN');expect(text).not.toContain('Infinity');
  const online=rows(diffTurn(before,after)).find(r=>r.subject==='线上资金')!;expect(online.value).toBe('确定余额');expect(online.tone).toBe('mod');
 });
@@ -87,7 +87,7 @@ test('无ID的已知信息按实际记录数比较，不擅自合并相同文本
 test('七个装备槽都解析正式名称，卸下同样完整比较，不修改穿戴引用',()=>{
  const {before,after}=turnChangesPair(0,true),ownerRef={kind:'protagonist' as const,id:after.protagonist.id};
  for(const [id,category,name] of [['t','top','棉上衣'],['b','bottom','长裤'],['s','shoes','布鞋'],['a','accessory','腕表'],['p','weapon','折伞'],['q','weapon','备用工具']] as const)after.items[id]={id,category,name,quantity:1,conditionText:'可用',ownerRef};
- after.economy.vehicles.van={id:'van',kind:'vehicle',name:'小型客车',model:'小型车',ownerRef,estimatedValue:null,source:'既有车辆记录',statusText:'正常'};
+ after.economy.vehicles.van={ currencyId: 'CNY',id:'van',kind:'vehicle',name:'小型客车',model:'小型车',ownerRef,estimatedValue:null,source:'既有车辆记录',statusText:'正常'};
  after.protagonist.currentWear={topItemId:'t',bottomItemId:'b',shoesItemId:'s',accessoryItemIds:['a'],primaryWeaponItemId:'p',secondaryWeaponItemId:'q',currentVehicleAssetId:'van'};
  const saved=structuredClone(after.protagonist.currentWear),names=['上衣','下装','鞋子','饰品','主武器','副武器','载具'];expect(GameStateSchema.safeParse(after).success).toBe(true);
  for(const [a,b] of [[before,after],[after,before]]){const group=diffTurn(a,b).find(g=>g.key==='me')!;expect(group.rows.map(r=>r.subject)).toEqual(names);expect(group.rows.find(r=>r.subject==='载具')?.detail).toContain('小型客车');}

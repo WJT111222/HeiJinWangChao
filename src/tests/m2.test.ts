@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import {
@@ -104,8 +105,8 @@ describe('M2 创角资料与真实存档', () => {
     );
     expect(GameStateSchema.safeParse(state).success).toBe(true);
     expect(state.protagonist.profession).toBe(profession.name);
-    expect(state.economy.cash).toBeNull();
-    expect(state.economy.onlineBalance).toBeNull();
+    expect(state.economy.balances.CNY.cash).toBeNull();
+    expect(state.economy.balances.CNY.onlineBalance).toBeNull();
     expect(state.items).toEqual({});
   });
   it.each(cities)('$name 使用真实地点关联，背景及技能不变', (city) => {
@@ -284,7 +285,7 @@ describe('玩家可见资料投影', () => {
   it('旧存档仅在未提交的创角状态回填档案；缺失来源、串档及损坏数据保守隐藏', () => {
     const { initialCompanionProfiles, ...created } = buildCreationState(withCompanion(), defaultSettings());
     expect(initialCompanionProfiles).toBeDefined();
-    const state = migrateSave({ ...created, schemaVersion: 15 });
+    const state = migrateSave(legacyMoneyFixture({ ...created, schemaVersion: 15 }));
     const storage = storageFixture();
     const profile = loadCompanionProfile(storage, state)!;
     const later = { ...state, turnNumber: 2, revision: 2 };
@@ -306,7 +307,7 @@ describe('玩家可见资料投影', () => {
     const { initialCompanionProfiles, ...legacy } = buildCreationState(form, defaultSettings());
     expect(initialCompanionProfiles).toBeDefined();
     try {
-      const saved = await repo.create(migrateSave({ ...legacy, schemaVersion: 15 }));
+      const saved = await repo.create(migrateSave(legacyMoneyFixture({ ...legacy, schemaVersion: 15 })));
       expect(await repo.loadDraft(form.saveId)).toBeUndefined();
       const resumed = await createProfileSave(repo, form, defaultSettings());
       expect(resumed).toEqual(saved);

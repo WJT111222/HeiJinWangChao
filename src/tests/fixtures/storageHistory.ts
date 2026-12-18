@@ -1,3 +1,4 @@
+import previousRelease from './storage-v18.json' with { type: 'json' };
 import captured from './storage-history.json' with { type: 'json' };
 
 // The captured JSON uses scalar keys and compound array keys.
@@ -21,7 +22,8 @@ export interface HistoricalDatabase {
 
 // Schema and records were captured from the repository APIs at the listed commits.
 // The fixture characters, drafts, small theater, worldbooks and preferences are synthetic.
-export const storageHistory = captured as HistoricalDatabase[];
+export const storageHistory = [...captured.filter(db => db.kind === 'saves'), previousRelease,
+  ...captured.filter(db => db.kind !== 'saves')] as HistoricalDatabase[];
 
 export function installHistoricalDatabase(fixture: HistoricalDatabase, factory = indexedDB) {
   return new Promise<void>((resolve, reject) => {

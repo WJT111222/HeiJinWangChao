@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { expect, it } from 'vitest';
 import { changeManualPartner } from '../domain/pureLove/apply';
 import { emptyPureLove, relationshipMode } from '../domain/pureLove/schema';
@@ -105,12 +106,12 @@ it('存档层拒绝跨段落、错误身份、无效纪念物与悬空地点、�
 it('旧存档按后宫读取，无新字段持久化；伪装成旧版本的纯爱档案不能被迁移', () => {
   const legacy = game();
   for (const schemaVersion of [15, 16]) {
-    const migrated = migrateSave({ ...legacy, schemaVersion });
+    const migrated = migrateSave(legacyMoneyFixture({ ...legacy, schemaVersion }));
     expect(relationshipMode(migrated)).toBe('harem');
     expect(migrated).not.toHaveProperty('relationshipMode');
     expect(migrated).not.toHaveProperty('pureLove');
   }
   const { state } = archive();
   for (const schemaVersion of [10, 12, 14, 15])
-    expect(() => migrateSave({ ...state, schemaVersion })).toThrow(expect.objectContaining({ code: 'CORRUPT_SAVE' }));
+    expect(() => migrateSave(legacyMoneyFixture({ ...state, schemaVersion }))).toThrow(expect.objectContaining({ code: 'CORRUPT_SAVE' }));
 });

@@ -68,7 +68,7 @@ const saveDeleted = '存档及关联草稿、提交回执已删除。';
 const listFailureAfterDelete = '存档已删除，存档列表暂时无法刷新，请检查浏览器存储权限后重试。';
 const staleListDelete = '请先刷新存档列表，读取成功后才能删除存档。';
 const staleDeleteConfirmation = '此删除确认已失效。请关闭确认框，再从最新列表选择要删除的存档。';
-const loadFailure = '无法读取此存档。存档可能已删除、版本较新或数据损坏，原始数据未被修改。';
+const loadFailure = '无法读取此存档。存档可能已删除、版本较新或数据损坏，原始数据未被修改。可用「导出原始数据」保留存档和草稿，供恢复使用。';
 
 function SaveReadFailureActions({ repository, saveId, onReport }: { repository: SaveRepository; saveId: string; onReport: () => void }) {
   const { exporting, notice, exportRaw } = useRawSaveExport(repository, saveId);

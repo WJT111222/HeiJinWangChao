@@ -96,7 +96,7 @@ try {
     report.settlement = next.journal.at(-1).settlement ?? {};
     report.executedCommands = next.appliedCommands.filter(receipt => receipt.turnId === draft.turnId)
       .map(receipt => JSON.parse(receipt.fingerprint));
-    report.finalState = {cash: next.economy.cash, worldClock: next.worldClock};
+    report.finalState = {cash: next.economy.balances.CNY.cash, worldClock: next.worldClock};
     report.finalSave = next;
   } catch (error) {
     report.failure = {code:error.code ?? error.name, details:error.details};

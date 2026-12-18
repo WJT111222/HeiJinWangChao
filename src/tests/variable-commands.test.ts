@@ -112,15 +112,17 @@ describe('M4-P2 八类严格领域命令', () => {
       before = structuredClone(state);
     expect(parsed([spend], paid, state).commands).toHaveLength(1);
     const after = apply([spend], state);
-    expect(after.economy.cash).toBe(7000);
+    expect(after.economy.balances.CNY.cash).toBe(7000);
     expect(after.economy.incomes).toEqual({});
     expect(after.items).toEqual({});
     expect(state).toEqual(before);
   });
   it.each([null, 2000])('余额 %s 时不允许猜零或透支，整批回滚', (cash) => {
-    const state = GameStateSchema.parse({ ...game(), economy: { ...game().economy, cash } });
+    const input = game();
+    input.economy.balances.CNY.cash = cash;
+    const state = GameStateSchema.parse(input);
     expect(() => apply([spend], state)).toThrow();
-    expect(state.economy.cash).toBe(cash);
+    expect(state.economy.balances.CNY.cash).toBe(cash);
   });
   it('命令重放幂等，复用 ID 却改内容拒绝冲突', () => {
     const once = apply([spend]);

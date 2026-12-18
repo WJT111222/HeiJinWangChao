@@ -21,7 +21,7 @@ afterEach(() => { vi.restoreAllMocks(); stageResponses.clear(); requestInspectio
 
 async function setup(id: TalentId = 'cyber_tyrant', action = talentScenario, stake = false, failure?: 'variables' | 'world') {
   const repo = await SaveRepository.open('talent-workflow', new IDBFactory()), options = talentAi();
-  const input = talentPromptInput('story', 'opening', id); input.state.economy.cash = 1_000_000;
+  const input = talentPromptInput('story', 'opening', id); input.state.economy.balances.CNY.cash = 1_000_000;
   await repo.create(input.state);
   const draft = createTurnDraft('save-a', 0, 'talent-pipeline', 'opening', action); await repo.saveDraft(draft, null);
   const narrative = `经过一分钟，主角保持审慎。${stake ? '你按照自己的明确选择支付8000元保证金；失败可能失去这笔钱，潜在收益仍未实现，罕见的重组谈判机会尚无确定结局。' : talentRoutes[id].narrative}`;
@@ -88,7 +88,7 @@ it('绝命赌徒主动押上真实筹码：只记录已支付保证金，不保�
     const paid = outcome.draft.variables!.result.commands.filter(c => c.type === 'SpendFunds');
     expect(paid).toHaveLength(1); expect(paid[0]).toHaveProperty('amount', 800000);
     const result = await test.repo.commitTurn({ draft: outcome.draft, nextAction: '', useVariableStage: true, useWorldStage: true });
-    expect(result.state.economy.cash).toBe(before.economy.cash! - 800000); expect(result.state.economy.incomes).toEqual(before.economy.incomes);
+    expect(result.state.economy.balances.CNY.cash).toBe(before.economy.balances.CNY.cash! - 800000); expect(result.state.economy.incomes).toEqual(before.economy.incomes);
     expect(result.state.items).toEqual(before.items); expect(result.state.protagonist.talentId).toBe('desperate_gambler'); expect(test.fetcher).toHaveBeenCalledTimes(4);
     expect(test.narrative).not.toMatch(/\d+%/);
   } finally { await dispose(test); }

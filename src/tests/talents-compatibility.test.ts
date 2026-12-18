@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameStateSchema } from '../domain/state';
@@ -51,7 +52,7 @@ describe('创角数据、旧草稿、开局包 T03–T08', () => {
     expect(newCreation()).not.toHaveProperty('talentId');
     const form = talentForm();
     const state = buildCreationState(form, defaultSettings());
-    expect(state.schemaVersion).toBe(16); expectTalent(state.protagonist);
+    expect(state.schemaVersion).toBe(17); expectTalent(state.protagonist);
     const pending = { ...form, worldClock: newCreation().worldClock, openingTimePending: true as const };
     expect(buildCreationState(pending, defaultSettings()).openingTimePending).toBe(true);
   });
@@ -179,7 +180,7 @@ describe('V10 读取、备份和正式回合 T06、T09–T10', () => {
   });
 
   it.each([6, 7, 8, 9])('V%i 仍拒绝迁移，不恢复既有不支持版本', version => {
-    expect(() => migrateSave({ ...buildCreationState(talentForm(), defaultSettings()), schemaVersion: version }))
+    expect(() => migrateSave(legacyMoneyFixture({ ...buildCreationState(talentForm(), defaultSettings()), schemaVersion: version })))
       .toThrow(expect.objectContaining({ code: 'UNSUPPORTED_VERSION' }));
   });
 

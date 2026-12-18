@@ -27,7 +27,7 @@ async function execute(text: string) {
 describe('删除额外变量审查后的执行回归', () => {
   it('消费不需要额外交易凭据', async () => {
     const result = await execute('add economy.cash = -300');
-    expect(result.state.economy.cash).toBe(9700);
+    expect(result.state.economy.balances.CNY.cash).toBe(9700);
     expect(result.state.economy.incomes).toEqual(result.before.economy.incomes);
   });
   it('离场NPC的健康更新不需要独立互动授权', async () => {
@@ -45,7 +45,7 @@ describe('删除额外变量审查后的执行回归', () => {
     const { state, draft } = setup(), basis = await captureVariableTextPreviewBasis(state, draft);
     if (!basis.ok) throw new Error('基线错误');
     const result = await previewVariableTextReply(block('add economy.cash = -300'), state, draft, basis.value);
-    expect(result.ok).toBe(true); expect(state.economy.cash).toBe(10000);
+    expect(result.ok).toBe(true); expect(state.economy.balances.CNY.cash).toBe(10000);
   });
   it('现有JSON变量入口不再要求离场NPC互动许可', () => {
     const { state, draft } = setup();

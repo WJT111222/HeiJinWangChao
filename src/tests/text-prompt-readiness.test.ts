@@ -116,7 +116,7 @@ describe('真实模块示例经解析器/编译器/领域执行',()=>{
       const opening = _id.endsWith('.init'), a=input(opening ? 'opening' : 'regular');
       if (opening) a.state.openingInitializationPending = true;
       else { a.state.turnNumber=1; a.state.journal=[{turnId:'past',revision:0,story,relatedActorRefs:[]}]; }
-      if (_id === 'variableGroups.economy.init') { a.state.economy.cash=null; a.state.economy.onlineBalance=null; }
+      if (_id === 'variableGroups.economy.init') { a.state.economy.balances.CNY.cash=null; a.state.economy.balances.CNY.onlineBalance=null; }
       a.state.npc.lin={...npc('lin'),affinity:0,kind:'special',onScene:false,detailedBackground:'社区工作者',activeGoals:[],habits:[],longTermMemories:[],offscreenTaskIds:[]};
       const parsed=parseVariableText(block);if(!parsed.ok)throw new Error(parsed.error.code);
       const context={draft:a.draft,expectedRevision:0},before=structuredClone(a.state);

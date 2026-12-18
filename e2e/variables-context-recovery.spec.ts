@@ -1,3 +1,4 @@
+import { migrateSave } from '../src/services/storage/migrations';
 import { test, expect } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { closeWorkflowSheet, openWorkflowDiagnostics, openWorkflowStage } from './helpers/gameLayout';
@@ -74,7 +75,9 @@ test('旧存档的 Variables 上下文失败安全上报，刷新后恢复同一
         await repository.saveDraft(initial, null);
         const story = await saveFixtureStory(repository, rerollStory(initial, contextStory), initial.draftRevision);
         // The existing draft write migrates its save. Seed the historical format last.
-        await put({ ...await repository.load(state.saveId), schemaVersion: 15 });
+        const legacyMoneyPath = '/src/tests/fixtures/legacyMoney.ts';
+        const { legacyMoneyFixture } = await import(legacyMoneyPath);
+        await put(legacyMoneyFixture({ ...await repository.load(state.saveId), schemaVersion: 15 }));
         return story.story;
       } finally { database.close(); }
     } finally { repository.close(); }
@@ -106,7 +109,7 @@ test('旧存档的 Variables 上下文失败安全上报，刷新后恢复同一
   await expect(log).toContainText('serialization · composer.dynamic_json · TypeError');
   expect(posts).toBe(0);
   const failed = await snapshot(page);
-  const migrated = before.raw.map((row: { value: Record<string, unknown> }) => ({ ...row, value: { ...row.value, schemaVersion: 16 } }));
+  const migrated = before.raw.map((row: { value: Record<string, unknown> }) => ({ ...row, value: migrateSave(row.value) }));
   expect(failed.raw).toEqual(migrated);
   expect(failed.draft).toMatchObject({ story, stageStatus: { variables: 'failed' } });
   expect(failed.draft.variables).toBeUndefined();

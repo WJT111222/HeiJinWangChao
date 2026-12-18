@@ -120,6 +120,6 @@ test('自定义四项跨预设保存、确认、正式档案与重载；纯UI无
     try { return await repo.load(location.hash.slice(6)); } finally { repo.close(); }
   });
   expect(saved.protagonist).toMatchObject({ profession: custom.name, professionDescription: custom.description, professionLongTermImpact: custom.impact, skills: custom.skills.split('\n'), gender: '女性' });
-  expect(saved.economy.cash).toBeNull(); expect(saved.items).toEqual({}); expect(saved.organizations).toEqual({});
+  expect(saved.economy.balances.CNY.cash).toBeNull(); expect(saved.items).toEqual({}); expect(saved.organizations).toEqual({});
   expect(requests).toEqual([]);
 });

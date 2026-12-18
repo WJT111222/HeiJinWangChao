@@ -29,7 +29,7 @@ async function seed(page:Page){
   await update(page,{
     worldClock:'2026-11-12T07:50:00+08:00',weatherText:weather,environmentText:environment,
     protagonist:{...before.state.protagonist,healthText:health,emotionText:emotion},
-    economy:{...before.state.economy,cash:123456789,onlineBalance:12345678901},
+    economy:{...before.state.economy,balances:{...before.state.economy.balances,CNY:{cash:123456789,onlineBalance:12345678901}}},
   });
 }
 function details(page:Page){return page.getByRole('dialog',{name:'天气与环境详情',exact:true});}
@@ -115,7 +115,7 @@ test('PC 普通/百万/亿级/极大金额随容器调整字号，数字与单�
   test.skip(info.project.name!=='desktop');test.setTimeout(120000);await seed(page);
   const state=(await nightSealStored(page)).state,measurements=[];
   for(const [amount,expected] of [[4691520,'46,915.20 元'],[138600,'1,386.00 元'],[123456789,'1,234,567.89 元'],[12345678901,'123,456,789.01 元'],[Number.MAX_SAFE_INTEGER,'90,071,992,547,409.91 元']] as const){
-    await update(page,{economy:{...state.economy,cash:amount,onlineBalance:amount}});
+    await update(page,{economy:{...state.economy,balances:{...state.economy.balances,CNY:{cash:amount,onlineBalance:amount}}}});
     const before=await nightSealStored(page);
     for(const width of [1920,1440,1280,1100,901]){
       await page.setViewportSize({width,height:900});

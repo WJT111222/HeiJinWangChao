@@ -261,7 +261,7 @@ async function playConsecutiveTurns(page: Page, isMobile: boolean, info: TestInf
   expect(initial.state.playMode?.kind).toBe(playMode);
   expect(initial.state.openingTimePending).toBeUndefined(); // 开局自动正式结算，待下一条行动。
   expect(initial.state.turnNumber).toBe(1);
-  expect(initial.state.economy.cash).toBeNull();
+  expect(initial.state.economy.balances.CNY.cash).toBeNull();
   if (isMobile) {
     await page.getByRole('navigation', { name: '底部导航' }).getByRole('button', { name: '人物', exact: true }).click();
     const status = page.getByRole('dialog', { name: '此时此地' });
@@ -519,7 +519,7 @@ test('正式资金与时间显示新版本，结算后刷新不重复扣款', as
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await ready(page, 2);
   const state = (await stored(page)).state;
-  expect(state.economy.cash).toBe(4000);
+  expect(state.economy.balances.CNY.cash).toBe(4000);
   expect(state.worldClock).not.toBe('2026-10-18T08:00:00+08:00');
   await expect(page.getByRole('complementary', { name: '主角信息' })).toContainText('40.00 元');
   await page.reload(); await openGameTools(page);

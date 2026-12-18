@@ -450,7 +450,7 @@ for (const mode of ['native', 'native-delivery', 'peinture-1118', 'peinture-1124
     expect(state.turnNumber).toBe(before.turnNumber + 1);
     expect(state.journal.at(-1).story.narrative).toBe(candidate.story.narrative);
     expect(state.economy.properties.old_house).toMatchObject({ kind: 'property', name: '月港旧居', source: '继承' });
-    expect(state.economy.cash).toBe(before.economy.cash);
+    expect(state.economy.balances.CNY.cash).toBe(before.economy.balances.CNY.cash);
     expect(await snapshots(page, 'read')).toEqual([]);
   });
 }

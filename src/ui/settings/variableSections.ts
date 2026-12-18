@@ -66,7 +66,7 @@ export const labels: Record<string, string> = {
   customTalent: '自定义天赋',
   birthDate: '生日',
   affinity: '好感度',
-  cash: '现金（分）',
+  cash: '现金（最小单位）',
   onlineBalance: '线上余额（分）',
   quantity: '数量',
   contactNpcIds: '联系人',

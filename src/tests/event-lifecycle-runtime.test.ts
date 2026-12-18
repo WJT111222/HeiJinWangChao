@@ -1,3 +1,4 @@
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { history } from './fixtures/historyRecord';
 import { variableTextEnvelope } from './fixtures/variableReply';
 import { describe, expect, it } from 'vitest';
@@ -145,7 +146,7 @@ describe('真实World验证与同一正式基线的事件处理',()=>{
     expect(after.events[e.id].status).toBe('resolved');expect(playerView(after).timeline[0]).toMatchObject({title:'诊室检查结束',summary:'清点工作已经结束'});
   });
   it.each([1,2,3,4,5])('V%s旧测试档明确拒绝读取且原始对象不改写',version=>{
- const raw={...prepared().state,schemaVersion:version},before=structuredClone(raw);
+ const raw=legacyMoneyFixture({...prepared().state,schemaVersion:version}),before=structuredClone(raw);
  expect(()=>migrateSave(raw)).toThrow(expect.objectContaining({code:'UNSUPPORTED_VERSION'}));expect(raw).toEqual(before);
 });
 });

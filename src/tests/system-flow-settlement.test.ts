@@ -117,7 +117,7 @@ it('重做正文、刷新恢复、重复提交及撤回不会重复发积分或�
     expect(systemPoints(current.state.system!).value).toBe(37);
     expect(Object.values(current.state.economy.incomes)).toHaveLength(1);
     expect(Object.values(current.state.items)).toHaveLength(1);
-    expect(current.state.economy.onlineBalance).toBe(20500);
+    expect(current.state.economy.balances.CNY.onlineBalance).toBe(20500);
     const undone = await repo.undoTurn({ saveId: 'save-a', expectedRevision: current.state.revision, expectedDraft: current.draft, operationId: 'undo-system' });
     expect(undone.state.system).toEqual(issued.state.system);
     expect(undone.state.economy).toEqual(issued.state.economy);
@@ -196,7 +196,7 @@ it.each(['money', 'item'] as const)('候选就绪后兑换 %s 不阻断同批普
     const actual = committed.state;
     expect(actual.system?.records.map(record => record.kind)).toEqual(['redeemed', 'completed']);
     expect(systemPoints(actual.system!).value).toBe(33);
-    expect(actual.economy.onlineBalance).toBe(kind === 'money' ? 20600 : 20500);
+    expect(actual.economy.balances.CNY.onlineBalance).toBe(kind === 'money' ? 20600 : 20500);
     expect(Object.values(actual.items)).toHaveLength(kind === 'item' ? 2 : 1);
     for (const [id, item] of Object.entries(predicted.items)) expect(actual.items[id]).toEqual(item);
     for (const [id, income] of Object.entries(predicted.economy.incomes)) expect(actual.economy.incomes[id]).toEqual(income);

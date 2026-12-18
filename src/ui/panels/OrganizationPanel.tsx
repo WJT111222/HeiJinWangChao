@@ -1,9 +1,10 @@
+import type { CurrencyRegistry } from '../../domain/economy/money';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Organization } from '../../domain/organizations/schema';
 import { Detail, Empty } from '../Dialog';
 import { RecordList, WorldRecord } from './WorldRecord';
-import { money, orgLabels } from './playerView';
+import { recordMoney, orgLabels } from './playerView';
 import type { PlayerView } from './playerView';
 import { organizationDynamics, organizationNpcIds } from './organizationView';
 import { eventStatusLabels } from './eventArchive';
@@ -17,14 +18,16 @@ export interface ArchiveLinks {
 function CompactRecords<T>({label,entries,render}:{label:string;entries:readonly T[];render:(entry:T,index:number)=>ReactNode}) {
   return entries.length>20?<RecordList label={label} entries={entries} render={render}/>:<div role="region" aria-label={label}>{entries.length?entries.map((entry,index)=><div key={index}>{render(entry,index)}</div>):<Empty>暂无记录</Empty>}</div>;
 }
-function CurrentState({ org, desktop }: { org: Organization; desktop: boolean }) {
-  const fields: [string, string | number | string[] | undefined][] = org.kind === 'gang'
-    ? [['活动与控制范围',org.territoryText],['主要产业',org.industries],['人员与实力',org.powerText],['内部现状',org.internalStatus],['组织持有资金（非主角账户）',org.funds],['名声',org.reputationText]]
+function CurrentState({ org, desktop, currencies }: { org: Organization; desktop: boolean; currencies: CurrencyRegistry }) {
+  const formatted = (value: number | undefined, id: string | undefined) => value === undefined ? undefined :
+    <span className={desktop ? 'money' : undefined}>{recordMoney(value, id, currencies)}</span>;
+  const fields: [string, ReactNode | string[]][] = org.kind === 'gang'
+    ? [['活动与控制范围',org.territoryText],['主要产业',org.industries],['人员与实力',org.powerText],['内部现状',org.internalStatus],['组织持有资金（非主角账户）',formatted(org.funds, org.fundsCurrencyId)],['名声',org.reputationText]]
     : org.kind === 'government' ? [['管辖范围',org.jurisdictionText],['法定职权',org.lawfulPowers],['主要案件',org.cases],['行政事务',org.administrativeAffairs],['执行能力',org.enforcementCapacityText],['公众信任',org.publicTrustText],['经费',org.fundingText],['内部现状',org.internalStatus]]
       : org.kind === 'civil' ? [['组织宗旨',org.missionText],['成员与参与者',org.membershipText],['支持者',org.supportersText],['主要活动',org.activities],['活动范围',org.activityAreaText],['社会影响',org.publicInfluenceText],['经费',org.fundingText]]
-        : [['行业与业务',org.sectors],['股权与控制',org.ownershipText],['经营与内部现状',org.operatingStatus],['经营范围',org.operatingAreaText],['名声',org.reputationText],['资产估值',org.assetsEstimate],['流动资金估计',org.liquidityEstimate]];
+        : [['行业与业务',org.sectors],['股权与控制',org.ownershipText],['经营与内部现状',org.operatingStatus],['经营范围',org.operatingAreaText],['名声',org.reputationText],['资产估值',formatted(org.assetsEstimate, org.assetsCurrencyId)],['流动资金估计',formatted(org.liquidityEstimate, org.liquidityCurrencyId)]];
   const present=fields.filter(([,value])=>Array.isArray(value)?value.length:value!==undefined && value!=='');
-  return present.length?<dl className={desktop ? 'dl org-state' : undefined}>{present.map(([label,value])=><Detail key={label} label={label}>{typeof value==='number'?(desktop ? <span className="money">{money(value)}</span> : money(value)):Array.isArray(value)?value.join('；'):value}</Detail>)}</dl>:<Empty>暂无补充的当前状况</Empty>;
+  return present.length?<dl className={desktop ? 'dl org-state' : undefined}>{present.map(([label,value])=><Detail key={label} label={label}>{Array.isArray(value)?value.join('；'):value}</Detail>)}</dl>:<Empty>暂无补充的当前状况</Empty>;
 }
 export function OrganizationPanel({ view, initialId, links, desktop = false, onSelect }: { view: PlayerView; initialId?: string; links?: ArchiveLinks; desktop?: boolean; onSelect?: (id: string) => void }) {
   const anchorId = useId(), heading = useRef<HTMLElement>(null);
@@ -89,7 +92,7 @@ export function OrganizationPanel({ view, initialId, links, desktop = false, onS
           </header>:<header><span className="tag">{orgLabels[selected.kind]}</span><h3 ref={title} tabIndex={-1}>{selected.name}</h3></header>}
           {!desktop&&<nav className="paper-section-nav" aria-label="组织资料分节">{[['summary','组织概况'],['state','当前状况'],['leadership','管理层'],['relations','势力关系'],['dynamics','当前动态'],['protagonist','与主角关系']].map(([key,label])=><button key={key} aria-current={activeSection===key?'true':undefined} aria-controls={`${anchorId}-${key}`} onClick={()=>jump(key)}>{label}</button>)}</nav>}
           <section className={desktop?'sec':undefined} data-org-section="summary" id={`${anchorId}-summary`}><h4>组织概况</h4>{selected.description.length>500?<><p className="prose">{selected.description.slice(0,260)}…</p><details><summary>阅读完整组织概况</summary><p className="prose">{selected.description}</p></details></>:<p className="prose">{selected.description||'未记录'}</p>}</section>
-          <section className={desktop?'sec':undefined} data-org-section="state" id={`${anchorId}-state`}><h4>当前状况</h4><CurrentState org={selected} desktop={desktop}/></section>
+          <section className={desktop?'sec':undefined} data-org-section="state" id={`${anchorId}-state`}><h4>当前状况</h4><CurrentState org={selected} desktop={desktop} currencies={view.economy.currencies}/></section>
           <section className={desktop?'sec':undefined} data-org-section="leadership" id={`${anchorId}-leadership`}><h4>管理层与关键人物</h4>
             {selected.leadership?.length?<ul className={desktop?'roster':undefined}>{selected.leadership.map((row,i)=><li key={i}>
               <strong className={desktop?'pos':undefined}>{row.position}：</strong>{row.npcId && row.publicName && links?<button className={desktop?'who link-btn':undefined} onClick={()=>links.npc(row.npcId!)}>{row.publicName}</button>:<span className={desktop?`who ${row.publicName===null?'unknown':''}`:undefined}>{row.publicName??'未知'}</span>}

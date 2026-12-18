@@ -72,10 +72,10 @@ describe('系统流规则与正式账本', () => {
     ] } });
     const promised = structuredClone(s.system.tasks[0].reward);
     expect(promised.deliveries).toHaveLength(4);
-    expect(s.economy.onlineBalance).toBe(20000);
+    expect(s.economy.balances.CNY.onlineBalance).toBe(20000);
     run(s, { type: 'ResolveSystemTask', taskId: normal.id, outcome: 'completed' });
     expect(s.system.tasks[0].reward).toEqual(promised);
-    expect(s.economy.onlineBalance).toBe(20100);
+    expect(s.economy.balances.CNY.onlineBalance).toBe(20100);
     expect(Object.values(s.economy.incomes).map(i => [i.amount, i.source])).toEqual([[50, '系统：黑道养成系统'], [50, '系统：黑道养成系统']]);
     expect(Object.values(s.items)).toMatchObject([{ name: '车票', quantity: 2 }]);
     expect(Object.values(s.economy.vehicles)).toMatchObject([{ name: '面包车', ownerRef: { kind: 'protagonist', id: 'hero' } }]);
@@ -136,13 +136,13 @@ describe('系统流规则与正式账本', () => {
     const s = bound(); s.worldClock = pendingOpeningClock; s.openingTimePending = true;
     const cash: SystemProduct = { ...product, id: 'cash', price: 2, delivery: { kind: 'money', amount: 50 } };
     const car: SystemProduct = { ...product, id: 'car', price: 3, delivery: { kind: 'asset', name: '车', assetKind: 'vehicle' } };
-    s.economy.vehicles['existing-car'] = { id: 'existing-car', name: '自有车辆', kind: 'vehicle', model: '轿车',
+    s.economy.vehicles['existing-car'] = { currencyId: 'CNY', id: 'existing-car', name: '自有车辆', kind: 'vehicle', model: '轿车',
       ownerRef: { kind: 'protagonist', id: s.protagonist.id }, estimatedValue: null, acquiredAt: pendingOpeningClock, source: '原有资产', statusText: '' };
     restockSystemShop(s, [cash, car], 'first-stock');
     redeemSystemProduct(s, 'cash', 'first-money', applySystemDelivery);
     redeemSystemProduct(s, 'car', 'first-car', applySystemDelivery);
     const before = GameStateSchema.parse(JSON.parse(JSON.stringify(s)));
-    expect(s.economy.onlineBalance).toBe(20050);
+    expect(s.economy.balances.CNY.onlineBalance).toBe(20050);
     const base = openingTimeBase(s, { turnKind: 'opening', userInput: '', story: {
       turnKind: 'opening', narrative: '正文', summary: '摘要',
       variableGuide: [{ group: 'time', subjectHint: 'time:opening', observedFact: JSON.stringify({ startAt: gameTime, endAt: gameTime }) }],
@@ -150,7 +150,7 @@ describe('系统流规则与正式账本', () => {
     expect(s).toEqual(before);
     expect(systemFlags(base.system!, gameTime).needsStock).toBe(false);
     expect(base.system?.records.map(r => r.at)).toEqual([gameTime, gameTime, gameTime]);
-    expect(base.economy.onlineBalance).toBe(20050);
+    expect(base.economy.balances.CNY.onlineBalance).toBe(20050);
     expect(Object.values(base.economy.incomes).map(i => i.receivedAt)).toEqual([gameTime]);
     expect(Object.values(base.economy.vehicles).map(v => v.acquiredAt)).toEqual([pendingOpeningClock, gameTime]);
     expect(GameStateSchema.safeParse(base).success).toBe(true);
@@ -160,7 +160,7 @@ describe('系统流规则与正式账本', () => {
   });
   it('开局未定的现金账户不能记账时仅该兑换失败，物品仍可照常购买', () => {
     const s = bound(); s.worldClock = pendingOpeningClock; s.openingTimePending = true;
-    s.economy.cash = null; s.economy.onlineBalance = null;
+    s.economy.balances.CNY.cash = null; s.economy.balances.CNY.onlineBalance = null;
     restockSystemShop(s, [{ ...product, id: 'cash', delivery: { kind: 'money', amount: 10 } }, product], 'first-stock');
     const before = structuredClone(s);
     expect(() => redeemSystemProduct(s, 'cash', 'money', applySystemDelivery)).toThrow('开局结算确定余额');
@@ -249,7 +249,7 @@ describe('系统流规则与正式账本', () => {
     issue(s, { ...arrival, id: 'second' });
     s.worldClock = clock(2);
     settleSystemTasks(s, 'visit', applySystemDelivery);
-    expect(s.economy.onlineBalance).toBe(20050);
+    expect(s.economy.balances.CNY.onlineBalance).toBe(20050);
     expect(Object.values(s.economy.incomes)).toHaveLength(1);
     expect(s.economy.properties).toEqual({});
     expect(Object.values(s.items)).toMatchObject([{ name: '办公凭条', id: expect.stringMatching(/-3$/) }]);
@@ -279,7 +279,7 @@ describe('系统流规则与正式账本', () => {
       commandId: 'complete', evidence: '签收' }, 'turn', failIncome);
     expect(s.system.tasks[0].status).toBe('completed');
     expect(systemPoints(s.system).value).toBe(37);
-    expect(s.economy.onlineBalance).toBe(20000);
+    expect(s.economy.balances.CNY.onlineBalance).toBe(20000);
     expect(s.economy.incomes).toEqual({});
     expect(Object.values(s.items)).toMatchObject([{ name: '签收单', id: expect.stringMatching(/-2$/) }]);
     expect(s.system.records.filter(r => r.kind === 'reward_undelivered')).toMatchObject([{ reason: 'INCOME_FAILURE', deliveryIndex: 0 }]);

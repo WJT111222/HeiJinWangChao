@@ -1,3 +1,4 @@
+import { builtInCurrencies, formatMinor, formatAmount, type CurrencyRegistry } from '../../domain/economy/money';
 import { isInitialCompanion } from '../../domain/npc/initialCompanions';
 import { hasPhoneContact } from '../../domain/npc/contacts';
 import { personAge } from '../../domain/birthdays';
@@ -115,8 +116,7 @@ export type PlayerPartner = NonNullable<PlayerView['pureLove']>['previous'][numb
 export const money = (value: number | bigint | null) => {
   if (value === null) return '未确认';
   const cents = BigInt(value), absolute = cents < 0n ? -cents : cents;
-  const integer = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 }).format(absolute / 100n);
-  return `${cents < 0n ? '-' : ''}${integer}.${String(absolute % 100n).padStart(2,'0')} 元`;
+  return (cents < 0n ? '-' : '') + formatMinor(absolute, builtInCurrencies.CNY) + ' 元';
 };
 export const dateTime = (time: string) =>
   new Intl.DateTimeFormat('zh-CN', {
@@ -145,3 +145,8 @@ export const orgLabels = {
   civil: '民间组织',
   business: '企业与资本',
 };
+
+export function recordMoney(value: number | null, id: string | undefined, currencies: CurrencyRegistry) {
+  if (value === null || !id) return '未确认';
+  return formatAmount({ currencyId: id, minor: value }, currencies);
+}
