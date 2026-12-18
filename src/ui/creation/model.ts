@@ -8,6 +8,7 @@ import { BirthDateSchema, birthdayForAge, fillBirthday, personAge, withBirthYear
 import type { BirthDate } from '../../domain/birthdays';
 import { IdSchema, GameTimeSchema, requireData, DataError } from '../../domain/common';
 import { createGameState, GameStateSchema } from '../../domain/state';
+import { registerCurrency } from '../../domain/economy/money';
 import { SpecialNpcSchema } from '../../domain/npc/schema';
 import { haremGenderPreference, HaremGenderPreferenceSchema, haremJoinGenderAllowed } from '../../domain/harem/schema';
 import { bindOpeningPartner } from '../../domain/pureLove/apply';
@@ -340,6 +341,7 @@ export const creationCityName = (form: Pick<Creation, 'city' | 'customCity'>) =>
 export function buildCreationState(form: Creation, settings: Settings) {
   validateCreation(form);
   const city = creationCityChoice(form);
+  const suggestedCurrency = openingCurrencySuggestion(city.id);
   const clock = form.openingTimePending ? undefined : form.worldClock;
   const protagonistBirthday = { age: age(form.person.age), birthDate: creationBirthday(form) };
   fillBirthday(protagonistBirthday, `${form.saveId}:protagonist`, clock);
@@ -380,7 +382,7 @@ export function buildCreationState(form: Creation, settings: Settings) {
     relationshipMode: form.relationshipMode,
     title: `${form.person.name.trim()} · ${city.name}`,
     openingCityId: city.id,
-    ...(openingCurrencySuggestion(city.id) ? { balances: {} } : {}),
+    ...(suggestedCurrency ? { balances: {} } : {}),
     ...(city.profile ? { openingCityProfile: city.profile } : {}),
     worldClock: form.worldClock,
     protagonist: {
@@ -408,6 +410,8 @@ export function buildCreationState(form: Creation, settings: Settings) {
     },
     companions,
   });
+  if (suggestedCurrency)
+    state.economy.currencies = registerCurrency(state.economy.currencies, suggestedCurrency);
   const config = form.systemConfig;
   if (config) {
     const template = createSystemConfig(config.templateId);

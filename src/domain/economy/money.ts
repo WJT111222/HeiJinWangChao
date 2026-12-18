@@ -7,6 +7,8 @@ export const CurrencySchema = z.strictObject({
   precision: z.int().min(0).max(9),
 });
 export type Currency = Readonly<z.infer<typeof CurrencySchema>>;
+/** 为台湾开局登记 ISO 4217 的 TWD 定义，已存档的自定义币种仍沿用其原定义。 */
+export const taiwanDollar = { id: 'TWD', name: '新台币', symbol: 'NT$', precision: 2 } as const satisfies Currency;
 export const MinorUnitsSchema = z.int().nonnegative();
 export const AmountSchema = z.strictObject({ currencyId: CurrencyIdSchema, minor: MinorUnitsSchema });
 export type Amount = z.infer<typeof AmountSchema>;

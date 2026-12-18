@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { cnCitiesIn, cnCityRegion, cnProvinces, findCnCity, searchCnCities } from '../domain/cities/catalog';
 import { cnCitySource } from '../domain/cities/cnCitySource';
+import { CurrencyRegistrySchema, formatAmount, parseAmount, taiwanDollar } from '../domain/economy/money';
+import { playerValuationEntries, valueHoldings } from '../domain/economy/exchange';
 import { OpeningCityProfileSchema, cityIntroLength, officialCityForCode, officialCityIds, openingCities, openingCityContext, openingCityIdentity } from '../domain/openingCity';
 import { backupSummary, parseBackup, serializeBackup } from '../services/storage/backup';
 import { GameStateSchema } from '../domain/state';
@@ -28,15 +30,45 @@ function form(patch: Partial<Creation> = {}): Creation {
 const suzhou = { id: 'cn-320500', name: '苏州', region: '江苏' };
 
 describe('行政区划城市目录', () => {
-  it('目录保留大陆 31 个地区并加入港澳；代码唯一，同名靠代码区分', () => {
+  it('目录保留大陆 31 个地区及港澳，台湾独立列出；代码唯一', () => {
     const all = cnProvinces().flatMap(cnCitiesIn);
     expect(all.length).toBeGreaterThan(650);
     expect(new Set(all.map(city => city.id)).size).toBe(all.length);
     expect(all.every(city => /^cn-\d{6}$/u.test(city.id) && !/自治|盟$|地区$/u.test(city.name))).toBe(true);
-    expect(cnProvinces().filter(province => province !== '香港' && province !== '澳门')).toHaveLength(31);
-    expect(cnProvinces().slice(-2)).toEqual(['香港', '澳门']);
+    expect(cnProvinces().slice(0, -3)).toEqual(cnCitySource.map(([province]) => province));
+    expect(cnCitySource).toHaveLength(31);
+    expect(cnProvinces().slice(-3)).toEqual(['香港', '澳门', '台湾']);
     expect(all.filter(city => city.level === 3).map(city => city.id)).toEqual(['cn-810000', 'cn-820000']);
     expect(cnCitySource.some(([province]) => /香港|澳门|台湾/u.test(province))).toBe(false);
+  });
+  it('完整收录台湾 22 县市，简繁可查，并区分同名的县和市', () => {
+    const cities = cnCitiesIn('台湾');
+    expect(cities.map(city => city.name)).toEqual([
+      '臺北市', '新北市', '桃園市', '臺中市', '臺南市', '高雄市', '基隆市', '新竹市', '嘉義市',
+      '宜蘭縣', '新竹縣', '苗栗縣', '彰化縣', '南投縣', '雲林縣', '嘉義縣', '屏東縣',
+      '臺東縣', '花蓮縣', '澎湖縣', '金門縣', '連江縣',
+    ]);
+    expect(cities.map(city => city.id)).toEqual([
+      'cn-963000', 'cn-965000', 'cn-968000', 'cn-966000', 'cn-967000', 'cn-964000',
+      'cn-910017', 'cn-910018', 'cn-910020', 'cn-910002', 'cn-910004', 'cn-910005',
+      'cn-910007', 'cn-910008', 'cn-910009', 'cn-910010', 'cn-910013', 'cn-910014',
+      'cn-910015', 'cn-910016', 'cn-909020', 'cn-909007',
+    ]);
+    expect(cities.map(cnCityRegion)).toEqual([
+      ...Array(6).fill('台湾 · 直辖市'), ...Array(3).fill('台湾 · 市'), ...Array(13).fill('台湾 · 县'),
+    ]);
+    for (const city of cities) {
+      const region = cnCityRegion(city);
+      expect(searchCnCities(city.name)).toContain(city);
+      expect(creationCityChoice(form({ city: 'custom', customCity: { id: city.id, name: city.name, region } })))
+        .toEqual({ id: city.id, name: city.name, profile: { name: city.name, region } });
+    }
+    expect(searchCnCities('臺灣地區')).toEqual(cities);
+    expect(searchCnCities('台北')).toEqual([findCnCity('cn-963000')]);
+    expect(searchCnCities('连江县')).toContain(findCnCity('cn-909007'));
+    expect(searchCnCities('嘉义市')).toEqual([findCnCity('cn-910020')]);
+    expect(searchCnCities('嘉义县')).toEqual([findCnCity('cn-910010')]);
+    expect(searchCnCities('新竹')).toEqual([findCnCity('cn-910018'), findCnCity('cn-910004')]);
   });
   it('地区文字：直辖市、地级市写省份、县级市带上级', () => {
     expect(cnCityRegion(findCnCity('cn-110000')!)).toBe('直辖市');
@@ -81,25 +113,64 @@ describe('创角写入城市身份', () => {
       .toEqual({ name: '苏州', region: '江苏' });
   });
   it.each([
-    ['香港', 'cn-810000', 'HKD'],
-    ['澳门', 'cn-820000', 'MOP'],
-  ])('%s 从自选目录到开局包与备份，仅推荐本地货币', async (name, id, currencyId) => {
-    const customCity = { id, name, region: '特别行政区' };
+    ['香港', 'cn-810000', 'HKD', '特别行政区', '香港特别行政区'],
+    ['澳门', 'cn-820000', 'MOP', '特别行政区', '澳门特别行政区'],
+    ['連江縣', 'cn-909007', 'TWD', '台湾 · 县', '連江縣'],
+  ])('%s 从自选目录到开局包与备份，仅推荐本地货币', async (name, id, currencyId, region, query) => {
+    const customCity = { id, name, region };
     const original = form({ step: creationStep.confirm, city: 'custom', customCity, cityIntro: '玩家自己的城市资料。',
       openingPreference: '请保留已实际持有的美元，不要兑换。' });
-    expect(searchCnCities(name + '特别行政区')).toEqual([findCnCity(id)]);
+    expect(searchCnCities(query)).toEqual([findCnCity(id)]);
     const pack = JSON.parse(JSON.stringify({ version: 1, id: crypto.randomUUID(), name, settings: openingSettings(original) }));
     const applied = applyOpeningPack(pack);
     expect(applied).toMatchObject({ customCity, cityIntro: original.cityIntro, openingPreference: original.openingPreference });
     const state = buildCreationState(applied, defaultSettings());
     expect(state.openingCityId).toBe(id);
     expect(state.economy.balances).toEqual({});
+    expect(state.economy.currencies[currencyId]?.id).toBe(currencyId);
     expect(openingCityContext(state)?.currencySuggestion).toContain(currencyId);
     expect(openingCityContext({ ...state, openingInitializationPending: false })).not.toHaveProperty('currencySuggestion');
     const backup = await serializeBackup([{ state, summary: backupSummary(state) }], '城市测试');
     const { entries } = await parseBackup(backup);
     expect(entries[0].ok && entries[0].state.openingCityProfile).toEqual(state.openingCityProfile);
     expect(entries[0].ok && entries[0].state.openingCityId).toBe(id);
+    expect(entries[0].ok && entries[0].state.economy).toEqual(state.economy);
+  });
+  it('台湾新档以两位小数登记新台币，旧档已登记的自定义 TWD 可原样读取', () => {
+    const state = buildCreationState(form({ city: 'custom',
+      customCity: { id: 'cn-963000', name: '臺北市', region: '台湾 · 直辖市' },
+    }), defaultSettings());
+    expect(state.economy.currencies.TWD).toEqual({ id: 'TWD', name: '新台币', symbol: 'NT$', precision: 2 });
+    const amount = parseAmount('1250.75', taiwanDollar);
+    expect(amount).toEqual({ currencyId: 'TWD', minor: 125075 });
+    expect(formatAmount(amount, state.economy.currencies)).toBe('1,250.75 TWD');
+    const old = { TWD: { id: 'TWD', name: '新台幣', symbol: 'NT$', precision: 0 } };
+    const prior = buildCreationState(form(), defaultSettings());
+    const legacy = { ...prior.economy, currencies: { ...prior.economy.currencies, ...old }, balances: { TWD: { cash: 1250 } } };
+    expect(CurrencyRegistrySchema.parse(old)).toEqual(old);
+    expect(GameStateSchema.parse({ ...prior, economy: legacy }).economy).toEqual(legacy);
+  });
+  it('不同币种支持原币估值及只读折合，改换地点不会重估新台币资产', () => {
+    const state = buildCreationState(form({ city: 'custom',
+      customCity: { id: 'cn-963000', name: '臺北市', region: '台湾 · 直辖市' },
+    }), defaultSettings());
+    state.economy.balances = { TWD: { cash: 32000 }, USD: { onlineBalance: 8000 } };
+    state.economy.properties.home = {
+      id: 'home', name: '臺北市公寓', kind: 'property', ownerRef: { kind: 'protagonist', id: state.protagonist.id },
+      locationId: 'cn-963000', estimatedValue: 320000, currencyId: 'TWD',
+      source: '自有房产', statusText: '持有', ownershipText: '个人所有',
+    };
+    const economy = structuredClone(state.economy);
+    state.locations['cn-810000'] = { id: 'cn-810000', name: '香港' };
+    state.protagonist.locationId = 'cn-810000';
+    const entries = playerValuationEntries(state);
+    expect(entries.find(entry => entry.id === 'home')).toMatchObject({ currencyId: 'TWD', minor: 320000 });
+    expect(valueHoldings(state.economy.currencies, entries, 'USD', [{
+      fromCurrencyId: 'TWD', toCurrencyId: 'USD', rate: '0.03125',
+      asOf: state.worldClock, source: 'player', note: '玩家提供的报价',
+    }])).toMatchObject({ complete: true, totalMinor: '19000' });
+    expect(state.economy).toEqual(economy);
+    expect(state.openingCityId).toBe('cn-963000');
   });
   it('未选城市、目录外代码、超长介绍都不能通过城市步骤', () => {
     expect(() => validateStep(form({ city: 'custom' }), creationStep.city)).toThrow('请选择一座自定义城市');
@@ -232,14 +303,18 @@ describe('城市介绍 AI 补全', () => {
     return { config, vault, transport };
   }
   const input = { kind: 'city' as const, person: { name: '林舟', age: '30', gender: '男性' }, cityName: '苏州', cityRegion: '江苏', cityIntro: '' };
-  it('一次请求，使用城市补全提示词，发送城市与基础世界观资料，不带人物信息', async () => {
-    const { config, vault, transport } = setup('江南水乡与工业园区并存的城市。');
-    const result = await completeCreation(input, config, vault, { signal: new AbortController().signal }, new AiClient(transport));
-    expect(result).toEqual({ kind: 'city', text: '江南水乡与工业园区并存的城市。' });
+  it.each([
+    ['苏州', '江苏', '江南水乡与工业园区并存的城市。'],
+    ['澎湖縣', '台湾 · 县', '港口、岛间交通与沿海聚落交织。'],
+  ])('%s 城市补全只发送一次城市与基础世界观资料，不带人物信息', async (cityName, cityRegion, text) => {
+    const { config, vault, transport } = setup(text);
+    const result = await completeCreation({ ...input, cityName, cityRegion }, config, vault,
+      { signal: new AbortController().signal }, new AiClient(transport));
+    expect(result).toEqual({ kind: 'city', text });
     expect(transport).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String(transport.mock.calls[0][1]?.body));
     expect(body.messages[0].content).toBe(await readPromptResource('creation.city'));
-    expect(JSON.parse(body.messages[1].content)).toEqual({ foundation:{official:[expect.any(String),expect.any(String)],books:[]}, cityName: '苏州', cityRegion: '江苏', cityIntro: '' });
+    expect(JSON.parse(body.messages[1].content)).toEqual({ foundation:{official:[expect.any(String),expect.any(String)],books:[]}, cityName, cityRegion, cityIntro: '' });
     expect(promptManifest.modules.find(module => module.id === 'creation.city')).toMatchObject({ activation: 'creation-action', category: 'creation' });
   });
   it('没有城市名不发请求；带围栏的城市介绍正常回填', async () => {
