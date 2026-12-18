@@ -38,7 +38,7 @@ test('手机经济复用已知/未知合计和正式分值；取消收入仍是�
  const html=renderToStaticMarkup(<EconomyPanel view={view} mobile/>),total=amountSummary(ownedAssets(view).map(a=>a.estimatedValue));
  expect(html).toContain('经济分类');expect(html).toContain('未偿金额合计');expect(html.replace(/<[^>]+>/g,'')).toContain(money(total.amount));expect(html).toContain('合计不完整');expect(html).toContain(money(null));expect(html).toContain('已取消');expect(html).not.toContain('他人资产不应显示');expect(state).toEqual(before);
 });
-test('人民币合计排除已知外币，外币估值仍以原币种显示', () => {
+test('资产与债务合计各按币种显示，原币金额独立统计', () => {
  const state = archiveAssetsState();
  state.economy.vehicles.car.currencyId = 'USD';
  state.economy.vehicles.car.estimatedValue = 12345;
@@ -47,12 +47,15 @@ test('人民币合计排除已知外币，外币估值仍以原币种显示', ()
  delete state.economy.debts.unknown;
  delete state.economy.otherAssets.equipment;
  const html = renderToStaticMarkup(<EconomyPanel view={playerView(state)}/>);
- expect(html).toContain('仅统计人民币估值');
- expect(html).toContain('仅统计人民币偿还中债务');
- expect(html).toContain('123.45 USD');
- expect(html).toContain('456 JPY');
+ const assets = html.split('aria-label="资产估值合计">')[1]?.split('</section>')[0];
+ const debts = html.split('aria-label="未偿金额合计">')[1]?.split('</section>')[0];
+ expect(assets?.match(/class="metric-amount"/g)).toHaveLength(2);
+ expect(assets).toContain('50,000.00<em> 元</em>');
+ expect(assets).toContain('123.45 USD');
+ expect(debts?.match(/class="metric-amount"/g)).toHaveLength(1);
+ expect(debts).toContain('456 JPY');
+ expect(debts).not.toContain('<em> 元</em>');
  expect(html).not.toContain('合计不完整');
- expect(html).toContain('50,000.00<em> 元</em>');
 });
 test('物品仍仅属主角；旧物品估值、同组历史及史料不因手机展示改变',()=>{
  const state=mobileArchivesState(),before=structuredClone(state),view=playerView(state);
