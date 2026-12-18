@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from './helpers/test';
 
-// #414 (4f829beb) V15 bodies, before #420 added the default preference to SAVE_STATE.
+// #414 V15 source bodies. Verify the approved V16 differences and all remaining bytes.
 const exploration = {
   'huluhulu-120': '6f4ec161edfa52a271da758c0307749f02423cd847a906585f403558195bbc41',
   'meowssiah': 'edc0732f26a1689c01f3c88d78ed5b17e00b56df0b3f938cec0e9b4cbaa9b1eb',
@@ -20,6 +20,12 @@ const adventure: typeof exploration = {
   'peinture-1124': 'c3821cd64c10dcb732229b8a62389cd3dc719e2e138c7319602edfe25250ef21',
   'peinture-1203': 'de32bd42a08e64244569a68eb5ed7a1076549018d9f6a87fbf2d260b81a4c068',
 };
+// Pin the readable 1203 request here. Shield output has its own browser tests.
+const peinture1203 = {
+  exploration:'669df1aff7ba4c105bbea02870c014856c2cb960c3cef204397e935c23e7ff2a',
+  adventure:'2f022a7d63fadf2ecbf20961cc453006dd7d1839a80edb9babd49d32f739bf6f',
+} as const;
+const economyPolicy = '经济叙事尊重玩家设定与市场原币。先区分报价、折合查询、约定和实际成交；资产当地估值与实际付款可用不同币种。地点、行情或口头估价不改变持有的货币和资产。';
 const cases = Object.entries({ exploration, adventure }).flatMap(([mode, hashes]) =>
   Object.entries(hashes).map(([preset, digest]) => ({ mode, preset, digest })));
 for (const { mode, preset, digest } of cases) {
@@ -42,7 +48,10 @@ for (const { mode, preset, digest } of cases) {
       await page.goto('/');
       await page.evaluate(async selected => {
         const { savePresetSettings } = await import('/src/presets/settings.ts' as string);
-        savePresetSettings({ enabled: true, selected, packages: {} });
+        const { editShieldMode } = await import('/src/presets/wave1203/settings.ts' as string);
+        const packages = selected === 'peinture-1203'
+          ? { [selected]: editShieldMode({ version:'1203-heijin.1', entries:{} }, 'off') } : {};
+        savePresetSettings({ enabled: true, selected, packages });
         const { WorldbookLibrary } = await import('/src/services/storage/worldbookLibrary.ts' as string);
         const opened = await WorldbookLibrary.open();
         if (!opened.ok) throw Error(opened.code);
@@ -98,15 +107,26 @@ for (const { mode, preset, digest } of cases) {
       expect(body).toContain('单恋或长期停滞');
       expect(body).toContain('一见钟情和重大突破');
       expect(body).not.toMatch(/NEARBY_STORY_EVENTS|RECENT_STORY_INTENSITY|playerAction|PA_HISTORY_SENTINEL_2BEC/u);
-      const snapshots = [...body.matchAll(/(\\*")SAVE_STATE\1:\{\1schemaVersion\1:15\b/g)];
+      const snapshots = [...body.matchAll(/(\\*")SAVE_STATE\1:\{\1schemaVersion\1:16\b/g)];
       expect(snapshots).toHaveLength(1);
-      // Some presets nest the JSON in a second string. Require exactly the #420 insertion
-      // with the snapshot's escaping, value and position, then check every other byte against #414.
+      // Some presets nest the JSON in a second string. Verify the projection in either representation.
       const q = snapshots[0][1];
       const preference = `,${q}haremGenderPreference${q}:${q}female${q}`;
       expect(body.match(/haremGenderPreference/g)).toHaveLength(1);
       expect(body).toContain(`${q}tasks${q}:{}${preference},${q}timeline${q}:[]`);
-      expect(createHash('sha256').update(body.replace(preference, '')).digest('hex')).toBe(digest);
+      const encode = (data: object) => JSON.stringify(data).replaceAll('"', () => q);
+      const rows = { incomes:{}, debts:{}, properties:{}, vehicles:{}, otherAssets:{} };
+      const oldEconomy = encode({ cash:10000, onlineBalance:20000, ...rows });
+      const economy = encode({ balances:{ CNY:{ cash:10000, onlineBalance:20000 } }, ...rows,
+        currencies:{ CNY:{ name:'人民币', precision:2 } } });
+      expect(body.split(economy)).toHaveLength(2);
+      expect(body.split(economyPolicy)).toHaveLength(2);
+      const historical = body.replace(snapshots[0][0], snapshots[0][0].replace(':16', ':15'))
+        .replace(economy, oldEconomy)
+        .replace(preference, '')
+        .replace(new RegExp(String.raw`(?:\\+n){2}` + RegExp.escape(economyPolicy), 'u'), '');
+      const expected = preset === 'peinture-1203' ? peinture1203[mode as keyof typeof peinture1203] : digest;
+      expect(createHash('sha256').update(preset === 'peinture-1203' ? body : historical).digest('hex')).toBe(expected);
     } finally { upstream.closeAllConnections(); await new Promise<void>(resolve => upstream.close(() => resolve())); }
   });
 }

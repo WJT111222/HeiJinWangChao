@@ -1,3 +1,4 @@
+import { explicitMoneyFixture } from './fixtures/moneyReply';
 import { sceneWorldSettings as defaultSettings, sceneWorldDraft as createTurnDraft } from './fixtures/stageScope';
 import { saveFixtureStory } from './fixtures/turn';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +16,7 @@ import { CredentialVault } from '../services/ai/credentials';
 import { worldState } from './fixtures/world';
 import { story } from './fixtures/game';
 
-const reply = (commands = '') => `<thinking>本轮变量变化分析结果：保持未变字段。</thinking>\n<说明>\n- 按已选正文更新状态。\n</说明>\n<命令>\n${commands}\n</命令>`;
+const reply = (commands = '') => explicitMoneyFixture(`<thinking>本轮变量变化分析结果：保持未变字段。</thinking>\n<说明>\n- 按已选正文更新状态。\n</说明>\n<命令>\n${commands}\n</命令>`);
 function fixture() {
   const state = worldState(); state.protagonist.skills = ['急救', '驾驶', '烹饪'];
   const draft = rerollStory(createTurnDraft(state.saveId, state.revision, 'source-port', 'opening', '观察周围'), { ...story, turnKind: 'opening' });

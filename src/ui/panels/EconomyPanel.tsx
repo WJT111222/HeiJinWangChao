@@ -58,7 +58,7 @@ export function EconomyPanel({ view,mobile=false }: { view:PlayerView;mobile?:bo
           <div className="nums"><span>本金 <b className="debt-amount">{show(debt.principal,debt.currencyId)}</b></span><span>未偿金额 <b className="debt-amount">{show(debt.outstanding,debt.currencyId)}</b></span>{debt.dueAt&&<span>到期 <b>{dateTime(debt.dueAt)}</b></span>}</div>
           {progress.width!==undefined&&<div className="debt-bar" role="progressbar" aria-label="未偿金额与本金比例" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.width} aria-valuetext={`本金 ${show(debt.principal,debt.currencyId)}，未偿金额 ${show(debt.outstanding,debt.currencyId)}`}><i style={{width:`${progress.width}%`}}/></div>}
           {progress.note&&<p className="debt-progress-note">{progress.note}</p>}<p>{debt.repaymentTerms}</p>
-          <DebtIncreases entries={view.debtIncreases.filter(entry => entry.debtId === debt.id)}/>
+          <DebtIncreases entries={view.debtIncreases.filter(entry => entry.debtId === debt.id)} show={show}/>
           <WorldRecord title="债务完整记录" value={debt}/>
         </article>;
       }}/> : <Empty>暂无债务记录</Empty>}</section>
@@ -83,9 +83,9 @@ export function EconomyPanel({ view,mobile=false }: { view:PlayerView;mobile?:bo
   </div>;
 }
 
-function DebtIncreases({ entries }: { entries: PlayerView['debtIncreases'] }) {
+function DebtIncreases({ entries, show }: { entries: PlayerView['debtIncreases']; show: (amount: number, currencyId: string) => string }) {
   if (!entries.length) return null;
   return <Records label="债务增加记录" entries={entries} text={entry => `${debtIncreaseLabels[entry.kind]} ${entry.reason}`}
-    render={entry => <p>{debtIncreaseLabels[entry.kind]} +{money(entry.amount)} · {entry.reason}
-      {entry.account && ` · 到账 ${accountLabels[entry.account]}`}</p>}/>;
+    render={entry => <p>{debtIncreaseLabels[entry.kind]} +{show(entry.amount, entry.currencyId ?? 'CNY')} · {entry.reason}
+      {entry.account && ` · 到账 ${accountLabels[typeof entry.account === 'string' ? entry.account : entry.account.kind]}`}</p>}/>;
 }

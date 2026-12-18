@@ -80,7 +80,7 @@ describe('200回合共享召回：真实Coordinator、Runtime与Mock网络', () 
       if (call.stage === 'variables') return response(variableReply(a.draft.variables!.result));
       expect(call.context.variablePending).toBe(false);
       expect(call.context.VARIABLE_RESULT).toEqual(draft.variables);
-      expect(record(record(call.context.SAVE_STATE).economy).cash).toBe(7000);
+      expect(record(record(record(record(call.context.SAVE_STATE).economy).balances).CNY).cash).toBe(7000);
       expect(recalled.map(entry => entry.turnId)).toEqual(expect.arrayContaining(['history-30', 'history-90', 'history-160']));
       expect(record(call.context.SAVE_STATE).revision).toBe(200);
       const world = worldResult([{ type: 'RecordHistory', commandId: 'current-history', evidence: '本轮谈话',

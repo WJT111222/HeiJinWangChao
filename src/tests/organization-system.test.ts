@@ -55,7 +55,7 @@ it.each([{funds:100},{id:'other'},{kind:'gang'},{protagonistRelation:'认识'},{
 
 it('组织金额独立白名单需要依据和合法时间，不影响主角经济',()=>{
   const state=organizationState(),command={...organizationUpdate('org-business',{assetsEstimate:80000000,liquidityEstimate:600000}),financialBasis:{at:state.worldClock,note:'收购结案后的资产和流动资金估计'}};
-  expect(()=>commitCommands(state,'no-basis',10,[organizationUpdate('org-business',{assetsEstimate:80000000})])).toThrow();
+  expect(()=>commitCommands(state,'no-basis',10,[organizationUpdate('org-business',{assetsEstimate:80000000,assetsCurrencyId:'CNY'})])).toThrow();
   const next=commitCommands(state,'estimate',10,[command]);expect(next.organizations['org-business']).toMatchObject(command.changes);expect(next.economy).toEqual(state.economy);
   expect(()=>commitCommands(state,'future',10,[{...command,financialBasis:{...command.financialBasis,at:'2099-01-01T00:00:00+08:00'}}])).toThrow();
   for(const invalid of [-1,1.5,Number.MAX_SAFE_INTEGER+1]) expect(DomainCommandSchema.safeParse({...command,changes:{assetsEstimate:invalid}}).success).toBe(false);
@@ -102,9 +102,9 @@ it('#186 Variables新建组织或记录关系后，World重复字段与关系记
 
 it('#186 剔除金额字段后不保留孤立的财务依据',()=>{
   const state=organizationState(),selected=draft(state);
-  const prior={...organizationUpdate('org-business',{assetsEstimate:80000000}),financialBasis:{at:state.worldClock,note:'正文确认'}};
+  const prior={...organizationUpdate('org-business',{assetsEstimate:80000000,assetsCurrencyId:'CNY'}),financialBasis:{at:state.worldClock,note:'正文确认'}};
   selected.variables={result:{commands:[prior],rejectedSuggestions:[],unresolved:[]},storyRevision:selected.storyRevision,candidateRevision:1,requestRevision:0,validation:'validated'};selected.stageStatus.variables='ready';
-  const world={...organizationUpdate('org-business',{assetsEstimate:90000000,ownershipText:'股权不变'}),commandId:'w',financialBasis:{at:state.worldClock,note:'模型估计'}};
+  const world={...organizationUpdate('org-business',{assetsEstimate:90000000,assetsCurrencyId:'USD',ownershipText:'股权不变'}),commandId:'w',financialBasis:{at:state.worldClock,note:'模型估计'}};
   const result=parseWorld(JSON.stringify(organizationWorld([world])),state,selected);
   expect(result.worldCommands).toEqual([{...organizationUpdate('org-business',{ownershipText:'股权不变'}),commandId:'w'}]);
 });

@@ -98,7 +98,7 @@ for (const stage of ['variables', 'world'] as const) {
 
 for (const stream of [false, true]) {
   test(`官方 DeepSeek V4 Pro 变量从 content 保存候选（stream=${stream}）`, async ({ page }, info) => {
-    const envelope = '<thinking>核对本回合支出。</thinking>\n<说明>记录已经支付的午餐。</说明>\n<命令>\nadd economy.cash = -3000\n</命令>';
+    const envelope = '<thinking>核对本回合支出。</thinking>\n<说明>记录已经支付的午餐。</说明>\n<命令>\nadd economy.balances[CNY].cash = -3000\n</命令>';
     const payloads: Record<string, unknown>[] = [];
     await page.route('https://**', route => route.abort());
     await page.route('https://api.deepseek.com/chat/completions', async route => {
@@ -121,7 +121,7 @@ for (const stream of [false, true]) {
     expect(payloads[0]).not.toHaveProperty('response_format');
     const saved = await stored(page);
     expect(saved.state).toEqual(before.state);
-    expect(saved.draft?.variables?.result.commands).toMatchObject([{ type: 'SpendFunds', account: 'cash', amount: 3000 }]);
+    expect(saved.draft?.variables?.result.commands).toMatchObject([{ type: 'SpendFunds', account: { currencyId:'CNY', kind:'cash' }, amount: 3000 }]);
     const panel = await openStageRaw(page, 'variables');
     await expect(panel.getByRole('textbox', { name: '主角与现场模型完整原文', exact: true })).toHaveValue(envelope);
     await panel.getByLabel('主角与现场原文内容', { exact: true }).selectOption('reasoning');

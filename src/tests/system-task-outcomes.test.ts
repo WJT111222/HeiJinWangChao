@@ -1,3 +1,4 @@
+import { explicitMoneyFixture } from './fixtures/moneyReply';
 import { inspectSettlement, plainUpdate } from '../domain/updateInspection';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, it } from 'vitest';
@@ -18,7 +19,7 @@ const proposal = (id: string, deadline: string): Omit<SystemTask, 'issuedAt' | '
   reward: { points: 7, deliveries: [{ kind: 'money', amount: 500 }, { kind: 'asset', name: '无址仓库', assetKind: 'property', locationId: 'missing' },
     { kind: 'item', name: '回执', quantity: 1 }] } });
 const set = (path: string, value: unknown) => `set ${path} = ${JSON.stringify(value)}`;
-const output = (...lines: string[]) => `<说明>送达样货并签收。</说明><命令>\n${lines.join('\n')}\n</命令>`;
+const output = (...lines: string[]) => explicitMoneyFixture(`<说明>送达样货并签收。</说明><命令>\n${lines.join('\n')}\n</命令>`);
 
 it('现场对早于或等于实际发布时间的提案逐条说明原因，不占用名额或收取罚分', async () => {
   const state = bound();

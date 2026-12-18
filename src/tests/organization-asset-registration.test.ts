@@ -65,14 +65,14 @@ describe('组织建档权限与实际提示词', () => {
 
 it('登记麻将馆并用后来确认的价格修正估算，账目和持有身份保持原样', async () => {
   const { state, draft } = current();
-  const asset = { kind: 'other', name: '街角麻将馆', category: '店铺经营权', details: '承接的社区麻将馆经营权',
+  const asset = { currencyId: 'CNY', kind: 'other', name: '街角麻将馆', category: '店铺经营权', details: '承接的社区麻将馆经营权',
     ownerRef: { kind: 'protagonist', id: state.protagonist.id }, estimatedValue: 9000000, source: '玩家明确要求登记',
     statusText: '估算：北京海淀临街小店同类转让约9万元，月净收益约6000元。' };
   const register = await parseTextVariables('<thinking></thinking><说明></说明><命令>\nset economy.otherAssets[mahjong] = ' + JSON.stringify(asset) + '\n</命令>', state, draft);
   const next = commitCommands(state, draft.turnId, state.revision, register.commands);
   expect(next.economy).toEqual({ ...state.economy, otherAssets: { mahjong: { ...asset, id: 'mahjong', currencyId: 'CNY' } } });
 
-  const confirmed = { estimatedValue: 8000000, statusText: '正式交割单8万元，已核实月净收益5500元。' };
+  const confirmed = { currencyId: 'CNY', estimatedValue: 8000000, statusText: '正式交割单8万元，已核实月净收益5500元。' };
   const nextDraft = rerollStory(createTurnDraft(next.saveId, next.revision, 'confirmation-turn', 'regular', '核对交割单'),
     { turnKind: 'regular', narrative: '交割单写明8万元，月净收益5500元。', summary: '确认资产金额', variableGuide: [] });
   const update = await parseTextVariables('<thinking></thinking><说明></说明><命令>\nset economy.otherAssets[mahjong].valuation = ' + JSON.stringify(confirmed) + '\n</命令>', next, nextDraft);

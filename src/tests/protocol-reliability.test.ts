@@ -1,3 +1,4 @@
+import { explicitMoneyFixture } from './fixtures/moneyReply';
 import { describe, expect, it } from 'vitest';
 import { composePrompt } from '../prompts/composer';
 import { parseTextVariables, parseWorld } from '../services/validation/aiOutputs';
@@ -9,7 +10,7 @@ import { gameTime, event, story, task, organizations } from './fixtures/game';
 import { worldState, worldDraft, worldResult, projectedTime } from './fixtures/world';
 
 // 根据用户确认的错误形态构造的中性案例，不是原始输出，也不与实机日志 ID 配对。
-const block = (commands: string) => `<thinking>处理已选正文。</thinking><说明>本轮状态变化。</说明><命令>\n${commands}\n</命令>`;
+const block = (commands: string) => explicitMoneyFixture(`<thinking>处理已选正文。</thinking><说明>本轮状态变化。</说明><命令>\n${commands}\n</命令>`);
 const set = (path: string, value: unknown) => `set ${path} = ${JSON.stringify(value)}`;
 const push = (path: string, value: unknown) => `push ${path} = ${JSON.stringify(value)}`;
 function variables() {

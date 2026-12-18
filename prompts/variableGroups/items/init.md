@@ -1,7 +1,7 @@
 变量组：items / init
 初始化：只在开局所选现场建立必要记录，保留创角已有数据和同伴，Story时钟由程序注入，不重复计时。
 
-重要物品完整值采用原ImportantItem：name、category、quantity正整数、conditionText；可选description描述外观/特性/功能/背景，referenceValue是单件参考价值（人民币非负整数分），未知省略或null；ownerRef/位置及按类附加字段以目录为准；id来自路径，车辆房产不在此表复制。
+重要物品完整值采用原ImportantItem：name、category、quantity正整数、conditionText；可选description描述外观/特性/功能/背景，referenceValue是单件参考价值（原币非负整数最小单位），与referenceCurrencyId成对，未知可省略或null；ownerRef/位置及按类附加字段以目录为准；id来自路径，车辆房产不在此表复制。
 获得set items[id]=完整物品，购买set items[id].purchase={account,price,item:完整物品}，一次扣款入库。赠送set items[id].transfer={from,to}，from=null仅当前无主物品；遗失set items[id].loss={expectedOwner,conditionText,locationId?}。
 add items[id].quantity为非零整数增减，归零由原引擎删除并卸装备；set items[id].conditionText为字符串、locationId为合法ID或null。装备set protagonist.currentWear为完整Equipment（必有accessoryItemIds数组），不是任意深层槽位赋值。部分堆叠拆分转送不支持，写说明。set items[id].description/referenceValue/category/questItem分别更新单个字段；set items[id].itemDetails替换字符串属性记录，保留仍有效的旧属性，不支持items[id].itemDetails.xxx任意深层赋值。
 示例：

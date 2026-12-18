@@ -53,7 +53,7 @@ async function mock(page: Page) {
     const guide = opening ? [{ group: 'time', subjectHint: 'time:opening', observedFact: JSON.stringify({ startAt: openingStart, endAt: openingEnd }) }] : [];
     const commands = opening
       ? [`set worldClock = "${openingStart}"`, `set worldClock = "${openingEnd}"`, `set opening.initialState = ${JSON.stringify(openingValues(openingLives[0]))}`]
-      : ['set worldClock = "2015-07-08T08:15:00+08:00"', 'add economy.cash = -1200'];
+      : ['set worldClock = "2015-07-08T08:15:00+08:00"', 'add economy.balances[CNY].cash = -1200'];
     const text = stage === 'story' ? `<thinking>保留背景，用日常细节展开。</thinking><正文>${opening ? openingLives[0].narrative : '【旁白】林舟走进早餐店，买了一份早餐。'}</正文><短期记忆>建立日常生活，了解新的机会。</短期记忆><变量规划>${JSON.stringify(guide)}</变量规划>`
       : stage === 'entities' ? '<接触者>[]</接触者><thinking>本幕没有新增实体。</thinking><说明>沿用现有场景。</说明><命令></命令>'
       : stage === 'variables' ? variableTextEnvelope(`<命令>\n${commands.join('\n')}\n</命令>`)

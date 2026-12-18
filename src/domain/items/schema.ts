@@ -15,4 +15,5 @@ export const ImportantItemSchema = z.strictObject({
 });
 export const OwnedItemInputSchema = ImportantItemSchema.required({ ownerRef: true });
 export const StoredItemSchema = ImportantItemSchema.extend({ referenceCurrencyId: CurrencyIdSchema.optional() });
+export const OwnedItemCommandSchema = StoredItemSchema.required({ ownerRef: true });
 export type ImportantItem = z.infer<typeof StoredItemSchema>;

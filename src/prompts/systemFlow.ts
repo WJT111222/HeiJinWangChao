@@ -47,7 +47,7 @@ export function systemFlowBlock(input: ComposeInput, rule: string): string {
       rule,
       ...data, pointSources, taskRules, rewardCaps, canIssue, needsStock,
       commands: entries, ...(needsStock ? { suggestedPriceRange: systemPriceRanges[system.templateId] } : {}),
-      ...(canIssue || needsStock || activeTasks.length ? { delivery: systemDeliveryFormat } : {}),
+      ...(canIssue || needsStock || activeTasks.length ? { delivery: systemDeliveryFormat, moneyCapUnit: '每种货币单独累计该币种的整数最小单位额度' } : {}),
     };
   }
   // Keep freeform player text literal through template and literary-preset processing.

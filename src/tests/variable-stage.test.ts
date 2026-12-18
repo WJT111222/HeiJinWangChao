@@ -24,7 +24,7 @@ const result = {
       commandId: 'text-v1:s1:c1',
       type: 'SpendFunds',
       evidence: '文本变量指令第1条',
-      account: 'cash',
+      account: { currencyId: 'CNY', kind: 'cash' },
       amount: 3000,
       purpose: '剧情消费',
     },

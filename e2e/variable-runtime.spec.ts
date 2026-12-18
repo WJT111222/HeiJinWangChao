@@ -416,7 +416,7 @@ test('正式文本命令映射NPC状态、私人记忆与消费；已启用JSON 
     await route.fulfill({contentType:'application/json',body:response(`<thinking>当前变化整理。</thinking><说明>说明不是执行结果。</说明><命令>
 set npc[npc-a].healthText = "略感疲倦"
 push npc[npc-a].memories = {"text":"本轮一起吃过午饭","knowledgeKind":"observed","knowledgeSource":"亲历","visibility":"npc_private"}
-add economy.cash = -3000
+add economy.balances[CNY].cash = -3000
 </命令>`, route.request().postDataJSON().model)});
   });
   await stageCandidates(page, true);

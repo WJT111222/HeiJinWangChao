@@ -31,9 +31,9 @@ async function settleSaleAndIncome(page: Page) {
         '<thinking>登记已到账车款及新的稿酬安排。</thinking><说明></说明><命令>',
         'set worldClock = ' + JSON.stringify(at),
         'set economy.assets[car].disposition = ' + JSON.stringify({ action: 'sold', reason: '本幕已完成车辆交割', to: { kind: 'npc', id: 'colleague' },
-          income: { id: 'actual-car-sale', source: '轿车实收款', amount: 6000000, account: 'cash', receivedAt: at } }),
+          income: { id: 'actual-car-sale', source: '轿车实收款', currencyId:'CNY', amount: 6000000, account: 'cash', receivedAt: at } }),
         'set economy.incomes[royalty].expected = ' + JSON.stringify({
-          source: '每月稿酬', amount: 180000, account: 'onlineBalance', scheduleText: '每月五日支付',
+          source: '每月稿酬', currencyId:'CNY', amount: 180000, account: 'onlineBalance', scheduleText: '每月五日支付',
         }),
         '</命令>',
       ].join('\n');
@@ -62,7 +62,7 @@ async function settleBuyback(page: Page) {
       const selected = rerollStory(await repo.loadDraft(live.state.saveId),
         { turnKind: 'regular', narrative, summary: '原车已经买回。', variableGuide: [] });
       const at = new Date(Date.parse(live.state.worldClock) + 60_000).toISOString();
-      const buyback = { action: 'purchased', from: { kind: 'npc', id: 'colleague' }, account: 'cash',
+      const buyback = { action: 'purchased', from: { kind: 'npc', id: 'colleague' }, account: {currencyId:'CNY',kind:'cash'},
         price: 4500000, reason: '交割款已付清', statusText: '原车已交还' };
       const reply = `<thinking></thinking><说明></说明><命令>\nset worldClock = ${JSON.stringify(at)}\nset economy.assets[car].reacquisition = ${JSON.stringify(buyback)}\n</命令>`;
       const variables = await parseTextVariables(reply, live.state, selected);
@@ -132,4 +132,71 @@ test('出售和回购沿用同一资产，款项和预期稿酬可逐回合撤�
   if (isMobile) await economy.getByRole('button', { name: /^资产 / }).click();
   await expect(economy.locator('[data-asset-id="car"]')).toContainText('当前载具');
   expect(posts).toEqual([]);
+});
+
+test('港币兑换与美元置产按原币结算，刷新和撤回保留完整账目', { tag: '@core' }, async ({ page, isMobile }) => {
+  await page.goto('/');
+  const verification = await page.evaluate(async () => {
+    const paths = ['/src/tests/fixtures/phone.ts', '/src/tests/fixtures/turn.ts',
+      '/src/services/storage/saveRepository.ts', '/src/services/validation/aiOutputs.ts', '/src/domain/drafts.ts'];
+    const [{ phoneGame }, { completeDraft, submission }, { SaveRepository }, { parseTextVariables },
+      { rerollStory, createTurnDraft }] = await Promise.all(paths.map(path => import(path)));
+    const state = phoneGame();
+    state.saveId = 'save-a';
+    state.economy.balances.HKD = { cash:15000 };
+    state.economy.balances.CNY.onlineBalance = 0;
+    state.economy.balances.USD = { cash:10000 };
+    state.locations['hong-kong'] = { id:'hong-kong',name:'香港' };
+    const repo = await SaveRepository.open();
+    try {
+      const draft = createTurnDraft(state.saveId,state.revision,'test-fx','regular','实际兑换港币并用美元支付房款',true,true,false);
+      const entry = { state,draft };
+      await repo.importBackup(entry,(await repo.compareBackup(entry)).confirmation);
+      const at = new Date(Date.parse(state.worldClock) + 60000).toISOString();
+      const narrative = '柜台兑换了100港币，人民币92元到账。他又用50美元买下标价以港币计算的房产。';
+      const selected = rerollStory(await repo.loadDraft(state.saveId),{
+        turnKind:'regular',narrative,summary:'已兑换港币并完成美元付款，房产仍以港币估值。',variableGuide:[],
+      });
+      const reply = [
+        '<thinking>按原币登记实际交易。</thinking><说明></说明><命令>',
+        'set worldClock = ' + JSON.stringify(at),
+        'push economy.exchanges = ' + JSON.stringify({
+          from:{currencyId:'HKD',kind:'cash'},to:{currencyId:'CNY',kind:'onlineBalance'},sourceMinor:10000,
+          quote:{fromCurrencyId:'HKD',toCurrencyId:'CNY',rate:'0.92',asOf:at,source:'story',note:'柜台成交单'},
+        }),
+        'set economy.properties[hk-house].purchase = ' + JSON.stringify({
+          account:{currencyId:'USD',kind:'cash'},price:5000,
+          property:{kind:'property',name:'香港住所',locationId:'hong-kong',ownerRef:{kind:'protagonist',id:state.protagonist.id},
+            estimatedValue:120000000,currencyId:'HKD',source:'本轮购置',statusText:'当地估值',ownershipText:'个人持有'},
+        }),
+        '</命令>',
+      ].join('\n');
+      const variables = await parseTextVariables(reply,state,selected);
+      const ready = await completeDraft(repo,{useEntityStage:false,variables,narrative,
+        world:{worldCommands:[],taskCommands:[],eventCommands:[],visibleHooks:[],unresolved:[]}});
+      const result = await repo.commitTurn(submission(ready,''));
+      return { balances:result.state.economy.balances, receipts:result.state.appliedCommands.filter((row:{exchange?:object})=>row.exchange) };
+    } finally { repo.close(); }
+  });
+  expect(verification.balances).toMatchObject({ HKD:{cash:5000}, CNY:{onlineBalance:9200}, USD:{cash:5000} });
+  expect(verification.receipts).toMatchObject([{ exchange:{netTargetMinor:9200} }]);
+
+  await page.goto('/#game/save-a');
+  const economy = await openEconomy(page);
+  if (isMobile) await economy.getByRole('button', { name:/^资产 / }).click();
+  await expect(economy.locator('[data-asset-id="hk-house"]')).toContainText('1,200,000.00 HKD');
+  const after = await page.evaluate(async () => {
+    const { SaveRepository } = await import('/src/services/storage/saveRepository.ts' as string);
+    const repo = await SaveRepository.open();
+    try {
+      const {state,draft} = await repo.loadGame('save-a');
+      const restored = await repo.undoTurn({saveId:'save-a',expectedRevision:state.revision,expectedDraft:draft,operationId:'undo-fx-browser'});
+      return { beforeUndo:state.economy.balances, afterUndo:restored.state.economy.balances,
+        house:restored.state.economy.properties['hk-house'], receipts:restored.state.appliedCommands.filter((row:{exchange?:object})=>row.exchange) };
+    } finally { repo.close(); }
+  });
+  expect(after.beforeUndo).toEqual(verification.balances);
+  expect(after.afterUndo).toMatchObject({ HKD:{cash:15000}, CNY:{onlineBalance:0}, USD:{cash:10000} });
+  expect(after.house).toBeUndefined();
+  expect(after.receipts).toEqual([]);
 });

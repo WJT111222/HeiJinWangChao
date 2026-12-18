@@ -3,7 +3,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { commitCommands, fingerprint } from '../domain/commands';
 import { postAmount, readBalance, setBalance, transferAmount } from '../domain/economy/accounts';
-import { cnyModelEconomy } from '../domain/economy/cnyProjection';
+import { economyForModel } from '../prompts/economyContext';
 import { addAmounts, builtInCurrencies, formatAmount, parseAmount, registerCurrency, totalsByCurrency } from '../domain/economy/money';
 import { GameStateSchema } from '../domain/state';
 import { TurnSubmissionSchema } from '../domain/turnCommit';
@@ -162,7 +162,7 @@ describe('历史数据迁移', () => {
     expect(entry.state).toEqual(JSON.parse(JSON.stringify(validCity)));
     expect(entry.state.economy.otherAssets.desk).toMatchObject({ currencyId: 'USD', estimatedValue: 12345 });
     expect(entry.state.appliedCommands.at(-1)?.fingerprint).toBe(fingerprint(purchase));
-    expect(cnyModelEconomy(entry.state).economy.otherAssets).not.toHaveProperty('desk');
+    expect(economyForModel(entry.state).otherAssets.desk).toMatchObject({ currencyId: 'USD', estimatedValue: 12345 });
   });
 
   it('旧 V18 写入连接关闭；带原 CNY 指令的草稿、历史回执和撤回不会重复结算', async () => {
