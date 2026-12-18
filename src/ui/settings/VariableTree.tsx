@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { monetaryField } from '../panels/moneyFields';
 import { pointer } from '../../domain/playerVariables';
 import type { GameState } from '../../domain/state';
 import { partnerCollection, partnerObservation } from './partnerRecords';
@@ -14,6 +15,7 @@ type Props = {
   choose: (path: string[]) => void;
   recordAction: (path: string[], action: 'append' | 'delete') => void;
   initialOpen?: boolean;
+  parent?: unknown;
 };
 
 const talentLabels: Record<string, string> = {
@@ -30,6 +32,7 @@ export function VariableTree({
   choose,
   recordAction,
   initialOpen = false,
+  parent,
 }: Props) {
   const [open, setOpen] = useState(initialOpen);
   const [limit, setLimit] = useState(24);
@@ -43,6 +46,8 @@ export function VariableTree({
   const title = path[0] === 'pureLove' ? partnerLabel(path, basis) : (path[0] === 'protagonist' && path[1] === 'customTalent' && path.length === 3
     ? talentLabels[key] : labels[key]) ?? key;
   const kind = typeName(value);
+  const balanceId = path[0] === 'economy' && path[1] === 'balances' && path.length === 4 ? path[2] : undefined;
+  const amount = monetaryField(key, value, parent, basis.economy.currencies, balanceId);
   const optionalAddress = path[0] === 'npc' && path.length === 3 && key === 'addressing';
   const pregnancy = key === 'pregnancy' && (path[0] === 'pureLove' || path[0] === 'harem');
   if ((value !== null && typeof value === 'object') || optionalAddress) {
@@ -94,6 +99,7 @@ export function VariableTree({
                   basis={basis}
                   path={[...path, name]}
                   value={fields?.[name]}
+                  parent={fields}
                   editorPath={editorPath}
                   editor={editor}
                   choose={choose}
@@ -117,6 +123,7 @@ export function VariableTree({
         <strong title={id}>{title}</strong>{' '}
         <small>
           {kind}
+          {amount && ' · 金额编辑使用整数最小单位'}
           {!editable && ' · 只读'}
         </small>
       </div>
@@ -124,11 +131,11 @@ export function VariableTree({
         editor
       ) : editable ? (
         <button title={id} aria-label={`编辑 ${title}`} onClick={() => choose(path)}>
-          {choices && Object.hasOwn(choices, String(value)) ? choices[String(value)]
-            : path[0] === 'pureLove' && value === '' ? '尚未设置' : String(value ?? '尚未设置')} <span aria-hidden="true">✎</span>
+          {amount ?? (choices && Object.hasOwn(choices, String(value)) ? choices[String(value)]
+            : path[0] === 'pureLove' && value === '' ? '尚未设置' : String(value ?? '尚未设置'))} <span aria-hidden="true">✎</span>
         </button>
       ) : (
-        <span>{choices?.[String(value)] ?? String(value ?? '未设置')}</span>
+        <span>{amount ?? choices?.[String(value)] ?? String(value ?? '未设置')}</span>
       )}
     </li>
   );

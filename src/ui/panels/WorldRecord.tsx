@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import type { CurrencyRegistry } from '../../domain/economy/money';
+import { monetaryField } from './moneyFields';
 import { Empty } from '../Dialog';
 
 const labels: Record<string, string> = {
@@ -38,18 +40,22 @@ const labels: Record<string, string> = {
   category: '类别', details: '详情', parentId: '上级地点',
   storedAffinity: '存储好感值（未确认时仅为占位）',
 };
-function valueView(value: unknown): ReactNode {
+function valueView(value: unknown, currencies?: CurrencyRegistry): ReactNode {
   if (value === undefined || value === null) return <span className="muted">未记录</span>;
   if (typeof value === 'boolean') return value ? '是' : '否';
-  if (Array.isArray(value)) return value.length ? <ol>{value.map((entry, index) => <li key={index}>{valueView(entry)}</li>)}</ol> : '无';
-  if (typeof value === 'object') return <dl>{Object.entries(value).map(([key, entry]) => <div className="world-record-field" key={key}>
-    <dt>{labels[key] ?? key}</dt><dd>{valueView(entry)}</dd>
-  </div>)}</dl>;
+  if (Array.isArray(value)) return value.length ? <ol>{value.map((entry, index) => <li key={index}>{valueView(entry, currencies)}</li>)}</ol> : '无';
+  if (typeof value === 'object') return <dl>{Object.entries(value).map(([key, entry]) => {
+    const formatted = monetaryField(key, entry, value, currencies);
+    const label = labels[key] ?? key;
+    return <div className="world-record-field" key={key}>
+      <dt>{formatted ? label.replace('（最小单位）', '') : label}</dt><dd>{formatted ?? valueView(entry, currencies)}</dd>
+    </div>;
+  })}</dl>;
   return String(value);
 }
 /** 仅传入领域记录；不接收设置、凭证、请求快照或命令账本。React按文本转义。 */
-export function WorldRecord({ value, title = '完整记录' }: { value: unknown; title?: string }) {
-  return <details className="world-record"><summary>{title}</summary>{valueView(value)}</details>;
+export function WorldRecord({ value, title = '完整记录', currencies }: { value: unknown; title?: string; currencies?: CurrencyRegistry }) {
+  return <details className="world-record"><summary>{title}</summary>{valueView(value, currencies)}</details>;
 }
 export function RecordList<T>({ label, entries, render, text = entry => JSON.stringify(entry) }: {
   label: string; entries: readonly T[]; render: (entry: T, index: number) => ReactNode; text?: (entry: T) => string;

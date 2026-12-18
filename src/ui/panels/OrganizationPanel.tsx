@@ -116,7 +116,7 @@ export function OrganizationPanel({ view, initialId, links, desktop = false, onS
           <section className={desktop?'sec':undefined} data-org-section="protagonist" id={`${anchorId}-protagonist`}><h4>与主角关系</h4><p>{selected.protagonistRelation}</p>
             <details><summary>关系历史 · {selected.relationHistory.length}</summary>{desktop&&selected.relationHistory.length>20?<RecordList label="组织关系历史" entries={selected.relationHistory} text={text=>text} render={text=><p className="prose history-entry">{text}</p>}/>:selected.relationHistory.length?<ul className={desktop?'hist':undefined}>{selected.relationHistory.map((text,i)=><li key={i} className="prose">{text}</li>)}</ul>:<Empty>暂无关系变更记录</Empty>}</details>
           </section>
-          <WorldRecord title="组织技术记录" value={selected}/>
+          <WorldRecord title="组织技术记录" value={selected} currencies={view.economy.currencies}/>
         </>:<Empty>选择组织，阅读势力档案</Empty>}
       </section>
     </div>

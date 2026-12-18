@@ -409,6 +409,9 @@ export function VariableManager({
               </button>
             ))}
           </div>
+          {['经济', '物品', '组织'].includes(section) && <p className="muted">
+            金额按币种显示。编辑时填写该币种的整数最小单位，例如港币 1.25 元填 125，日元 125 円填 125。
+          </p>}
           {section === '伴侣' && <p className="muted">
             {Object.keys(partner?.segments ?? {}).length
               ? '改为尚未确立会撤销本段的正式身份变更，保留共同记录和日记。误指定了别人？先将现役改为尚未确立，再在伴侣档案更换对象。已有后续段落时，旧记录仍保留在历史中。时间可留空或填写带时区的游戏时间，如 2026-11-08T09:00:00+08:00。'

@@ -60,7 +60,8 @@ export function InventoryPanel({ view, desktop = false, initialId, onSelect, onO
           <p className="inventory-description">{itemDescription(selected)}</p>
       <dl className={desktop ? 'dl' : undefined}>
         <Detail label="数量">{selected.quantity}</Detail>
-        <Detail label="单件参考价值">{selected.referenceValue == null ? '待估价' : recordMoney(selected.referenceValue, selected.referenceCurrencyId, view.economy.currencies)}</Detail>
+        <Detail label="单件参考价值">{selected.referenceValue === undefined || (selected.referenceValue === null && !selected.referenceCurrencyId)
+          ? '待估价' : recordMoney(selected.referenceValue, selected.referenceCurrencyId, view.economy.currencies)}</Detail>
         <Detail label="当前状态">{selected.conditionText || '未记录'}</Detail>
         {attributes.map(attribute => <Detail key={attribute.key} label={attribute.label}>{attribute.value}</Detail>)}
       </dl>

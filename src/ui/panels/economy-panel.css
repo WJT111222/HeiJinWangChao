@@ -1,0 +1,39 @@
+.eco .currency-accounts { display: grid; gap: .8rem; margin-bottom: .9rem; }
+.eco .currency-account { min-width: 0; }
+.eco .currency-account h3 { margin: .2rem 0 .45rem; font: 600 .95rem var(--font-title); overflow-wrap: anywhere; }
+.eco .currency-account h3 small { margin-inline-start: .4rem; color: var(--muted); }
+.eco .currency-account .metric-row,
+.app-shell-game .city-night .archive .eco .currency-account .metric-row,
+.mobile-archive .eco .currency-account .metric-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+.app-shell-game .city-night .status-funds > span[data-foreign-currency] strong,
+.mobile-status-content .money > div[data-foreign-currency] b {
+  min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+}
+.eco .currency-account .metric-amount { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.eco .currency-account .metric.derived { --c: var(--info); }
+.eco .metric > div + div { margin-top: .65rem; }
+.eco .economy-tools { display: flex; align-items: start; flex-wrap: wrap; gap: .6rem 1.25rem; margin: .85rem 0; }
+.eco .economy-tools .metric-amount { display: inline; margin: 0 .55rem; }
+.eco .economy-tools p { display: inline; color: var(--muted); font-size: .8rem; }
+.eco .category-currency-totals { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .65rem; margin: .35rem 0; }
+.eco .category-currency-totals > div { min-width: 0; }
+.eco .category-currency-totals p { font-size: .76rem; color: var(--muted); margin: 0; }
+.eco .category-currency-totals .metric-amount { font-size: .9rem; overflow-wrap: anywhere; }
+.eco .economy-valuation { padding: .8rem; margin-bottom: 1rem; border: 1px solid var(--line-2, currentColor); border-radius: 8px; }
+.eco .economy-valuation h3 { margin: 0 0 .6rem; font: 600 1rem var(--font-title); }
+.eco .economy-valuation form { margin-top: .6rem; }
+.eco .economy-valuation label { display: grid; min-width: 0; gap: .25rem; }
+.eco .economy-valuation input, .eco .economy-valuation select { max-width: 100%; min-width: 0; }
+.eco .valuation-rate { display: flex; flex-wrap: wrap; align-items: end; gap: .4rem .6rem; margin: .55rem 0; }
+.eco .valuation-rate label { flex: 0 1 14rem; }
+.eco .valuation-rate small { flex-basis: 100%; overflow-wrap: anywhere; }
+.eco .valuation-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .5rem; }
+.eco .valuation-totals > div { padding: .35rem .5rem; border-left: 2px solid var(--gold-lo, currentColor); min-width: 0; }
+.eco .valuation-totals dd { margin: 0; font-family: var(--font-mono); overflow-wrap: anywhere; }
+.eco .valuation-entries { padding: 0; list-style: none; }
+.eco .valuation-entries li { display: flex; gap: .2rem .65rem; flex-wrap: wrap; padding: .45rem 0; border-bottom: 1px dashed var(--line, currentColor); overflow-wrap: anywhere; }
+.eco .valuation-entries small { flex-basis: 100%; color: var(--dim); }
+.ph-money-currencies { display: grid; gap: .25rem; min-width: 0; overflow-wrap: anywhere; }
+.ph-money-currencies .ph-money { overflow-wrap: anywhere; white-space: normal; }

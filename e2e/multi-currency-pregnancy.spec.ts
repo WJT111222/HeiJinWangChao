@@ -69,6 +69,8 @@ for (const mode of ['harem', 'pureLove'] as const) {
         expect(pregnancy(saved)).toBeUndefined();
         expect(saved.appliedCommands.filter(row => row.exchange)).toHaveLength(1);
       }
+      if (mode === 'harem') expect(saved.harem?.members.partner?.changes.at(-1)?.to).toBe(100);
+      else expect(saved.pureLove?.segments[target.segmentId]?.status).toBe('dating');
       expect(saved.npc.partner.relationshipText).toBe('恋人');
       expect(saved.journal.at(-1)?.story.narrative).toBe(narrative);
       expect(saved.protagonist.emotionText).toBe('踏实');

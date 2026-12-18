@@ -3,6 +3,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { cnCitiesIn, cnCityRegion, cnProvinces, findCnCity, searchCnCities } from '../domain/cities/catalog';
 import { cnCitySource } from '../domain/cities/cnCitySource';
 import { OpeningCityProfileSchema, cityIntroLength, officialCityForCode, officialCityIds, openingCities, openingCityContext, openingCityIdentity } from '../domain/openingCity';
+import { backupSummary, parseBackup, serializeBackup } from '../services/storage/backup';
 import { GameStateSchema } from '../domain/state';
 import { CreationSchema, buildCreationState, creationCityChoice, creationCityName, creationStep, newCreation, validateStep } from '../ui/creation/model';
 import type { Creation } from '../ui/creation/model';
@@ -27,12 +28,14 @@ function form(patch: Partial<Creation> = {}): Creation {
 const suzhou = { id: 'cn-320500', name: '苏州', region: '江苏' };
 
 describe('行政区划城市目录', () => {
-  it('只含直辖市、地级市、县级市；代码唯一，同名靠代码区分', () => {
+  it('目录保留大陆 31 个地区并加入港澳；代码唯一，同名靠代码区分', () => {
     const all = cnProvinces().flatMap(cnCitiesIn);
     expect(all.length).toBeGreaterThan(650);
     expect(new Set(all.map(city => city.id)).size).toBe(all.length);
     expect(all.every(city => /^cn-\d{6}$/u.test(city.id) && !/自治|盟$|地区$/u.test(city.name))).toBe(true);
-    expect(cnProvinces()).toHaveLength(31);
+    expect(cnProvinces().filter(province => province !== '香港' && province !== '澳门')).toHaveLength(31);
+    expect(cnProvinces().slice(-2)).toEqual(['香港', '澳门']);
+    expect(all.filter(city => city.level === 3).map(city => city.id)).toEqual(['cn-810000', 'cn-820000']);
     expect(cnCitySource.some(([province]) => /香港|澳门|台湾/u.test(province))).toBe(false);
   });
   it('地区文字：直辖市、地级市写省份、县级市带上级', () => {
@@ -76,6 +79,27 @@ describe('创角写入城市身份', () => {
     expect(state.locations['cn-320500']).toEqual({ id: 'cn-320500', name: '苏州', parentId: 'china' });
     expect(buildCreationState(form({ city: 'custom', customCity: suzhou, cityIntro: ' ' }), defaultSettings()).openingCityProfile)
       .toEqual({ name: '苏州', region: '江苏' });
+  });
+  it.each([
+    ['香港', 'cn-810000', 'HKD'],
+    ['澳门', 'cn-820000', 'MOP'],
+  ])('%s 从自选目录到开局包与备份，仅推荐本地货币', async (name, id, currencyId) => {
+    const customCity = { id, name, region: '特别行政区' };
+    const original = form({ step: creationStep.confirm, city: 'custom', customCity, cityIntro: '玩家自己的城市资料。',
+      openingPreference: '请保留已实际持有的美元，不要兑换。' });
+    expect(searchCnCities(name + '特别行政区')).toEqual([findCnCity(id)]);
+    const pack = JSON.parse(JSON.stringify({ version: 1, id: crypto.randomUUID(), name, settings: openingSettings(original) }));
+    const applied = applyOpeningPack(pack);
+    expect(applied).toMatchObject({ customCity, cityIntro: original.cityIntro, openingPreference: original.openingPreference });
+    const state = buildCreationState(applied, defaultSettings());
+    expect(state.openingCityId).toBe(id);
+    expect(state.economy.balances).toEqual({});
+    expect(openingCityContext(state)?.currencySuggestion).toContain(currencyId);
+    expect(openingCityContext({ ...state, openingInitializationPending: false })).not.toHaveProperty('currencySuggestion');
+    const backup = await serializeBackup([{ state, summary: backupSummary(state) }], '城市测试');
+    const { entries } = await parseBackup(backup);
+    expect(entries[0].ok && entries[0].state.openingCityProfile).toEqual(state.openingCityProfile);
+    expect(entries[0].ok && entries[0].state.openingCityId).toBe(id);
   });
   it('未选城市、目录外代码、超长介绍都不能通过城市步骤', () => {
     expect(() => validateStep(form({ city: 'custom' }), creationStep.city)).toThrow('请选择一座自定义城市');
