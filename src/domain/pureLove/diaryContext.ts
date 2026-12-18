@@ -1,5 +1,6 @@
 import { requireData } from '../common';
 import { isInitialCompanion } from '../npc/initialCompanions';
+import { pregnancyFacts } from '../pregnancy';
 import type { GameState } from '../state';
 import { diaryAuthor } from './diaryAuthor';
 import { defaultDiaryReferenceTurns, lastDiaryAt, validDiaryRequest, type DiaryRequest } from './diaryRequest';
@@ -60,6 +61,7 @@ export function diaryContext(state: GameState, request: DiaryRequest, diaryRefer
       expectedEndAt: activity.expectedEndAt },
     innerThought: innerThought && { text: innerThought.text, at: innerThought.at },
     longTermGoals: longTermGoals && { goals: longTermGoals.goals, at: longTermGoals.at },
+    pregnancy: npc.gender === 'female' && segment.pregnancy ? pregnancyFacts(segment.pregnancy) : undefined,
     livingSituation: livingSituation && { text: livingSituation.text, at: livingSituation.at },
     timeline: windowed(segment.timeline, row => row.correction ?? row, turns, row => turns.has(row.turnId))
       .map(({ text, occurredAt }) => ({ text: recordText(text), occurredAt })),

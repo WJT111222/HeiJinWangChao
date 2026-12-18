@@ -1,4 +1,5 @@
 import { requireData } from '../common';
+import { pregnancyIssue } from '../pregnancy';
 import type { GameState } from '../state';
 import type { PartnerSegment, PartnerTransition, PureLove, PureLoveChange } from './schema';
 
@@ -54,6 +55,14 @@ export function applyPureLoveRecord(love: PureLove, state: GameState, edit: Reco
 
   requireData(love.activeSegmentId === edit.segmentId, 'PARTNER_REFERENCE', '不能更新已归档的共同记录');
   switch (edit.op) {
+    case 'pregnancy': {
+      requireData(state.npc[edit.npcId].gender === 'female', 'PARTNER_ELIGIBILITY', '只有女性伴侣可更新妊娠记录');
+      const record = { ...edit.value, ...source };
+      const issue = pregnancyIssue(record, Date.parse(state.worldClock), pendingSceneClock ? source.turnId : undefined);
+      requireData(!issue, 'PARTNER_TIME', issue ?? '');
+      segment.pregnancy = record;
+      break;
+    }
     case 'livingSituation':
       segment.livingSituation = { ...source, text: edit.text };
       break;

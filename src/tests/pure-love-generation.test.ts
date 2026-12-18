@@ -96,12 +96,15 @@ it.each(['female', 'male'] as const)('开局指定 %s 后未确立也能记录�
   const { state, person } = await create(gender, true);
   const segmentId = state.pureLove!.activeSegmentId!, target = { ...person, segmentId };
   const { draft, calls, worldContext, clock } = await generate(state, {
-    entities: [updates({ ...target, op: 'livingSituation', text: sharedLife }, { ...target, ...timeline('boat') })],
+    entities: [updates({ ...target, op: 'livingSituation', text: sharedLife }, { ...target, ...timeline('boat') },
+      { ...target, op: 'pregnancy', value: { status: 'confirmed', visibility: 'player_known' } })],
     world: observe(state, segmentId),
   });
   expect(calls).toEqual(stages);
   expect(worldContext).toMatchObject({ worldClock: clock, BASE_SAVE_REVISION: state.revision,
     PURE_LOVE_CONTEXT: { active: { ...target, status: 'unconfirmed', livingSituation: { text: sharedLife } } } });
+  const pregnancy = gender === 'female' ? { status: 'confirmed', visibility: 'player_known' } : undefined;
+  expect(record(record(record(worldContext).PURE_LOVE_CONTEXT).active).pregnancy).toEqual(pregnancy);
   expect(draft.entities!.result.commands.map(c => c.type)).toEqual(['ApplyPureLoveChanges']);
   expect(draft.world!.result.worldCommands.map(c => c.type)).toEqual(['ApplyPureLoveBackground']);
   const candidate = projectTurn(state, draft);
@@ -109,6 +112,9 @@ it.each(['female', 'male'] as const)('开局指定 %s 后未确立也能记录�
   const preview = projectTurn(state, draft, draft.world!.result.worldCommands);
   const committed = await repo.commitTurn(submission(draft));
   expect(committed.state.pureLove).toEqual(preview.pureLove);
+  const savedPregnancy = committed.state.pureLove!.segments[segmentId].pregnancy;
+  if (pregnancy) expect(savedPregnancy).toMatchObject({ ...pregnancy, turnId: draft.turnId, at: clock });
+  else expect(savedPregnancy).toBeUndefined();
   expect(committed.state.pureLove!.segments[segmentId]).toMatchObject({
     ...person, origin: 'opening', status: 'unconfirmed',
     livingSituation: { text: sharedLife, turnId: draft.turnId, at: clock },

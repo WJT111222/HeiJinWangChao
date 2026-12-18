@@ -43,7 +43,8 @@ function playerCorrections(before: PureLove, after: PureLove) {
     }
     if (inactive(id)) return true;
     const prior = before.segments[id], current = after.segments[id];
-    if (change.op === 'livingSituation') return fingerprint(prior?.livingSituation) !== fingerprint(current?.livingSituation);
+    if (change.op === 'livingSituation' || change.op === 'pregnancy')
+      return fingerprint(prior?.[change.op]) !== fingerprint(current?.[change.op]);
     const group = change.op === 'keepsake' ? 'keepsakes' : change.op === 'promise' ? 'promises'
       : change.op === 'jointPlan' ? 'jointPlans' : 'timeline';
     const item = (love: PureLove) => love.segments[id]?.[group].find(row => row.id === change.id);

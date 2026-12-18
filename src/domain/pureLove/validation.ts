@@ -3,6 +3,7 @@ import { requireData } from '../common';
 import type { DomainCommand } from '../commands';
 import type { TurnDraft } from '../drafts';
 import { parentageIssue } from '../harem/validation';
+import { pregnancyIssue } from '../pregnancy';
 import type { NPC } from '../npc/schema';
 import { isInitialCompanion } from '../npc/initialCompanions';
 import type { GameState } from '../state';
@@ -38,6 +39,11 @@ function segmentIssue(segment: PartnerSegment, now: number, locations: GameState
   const valid = ({ at }: { at: string }) => Date.parse(at) >= from && Date.parse(at) <= until;
   for (const observation of [activity, segment.innerThought, segment.longTermGoals, segment.livingSituation])
     if (observation && !valid(observation)) return '伴侣档案更新不在所属段落内';
+  if (segment.pregnancy) {
+    if (!valid(segment.pregnancy)) return '妊娠记录不在所属伴侣段落内';
+    const issue = pregnancyIssue(segment.pregnancy, now);
+    if (issue) return issue;
+  }
   if (activity?.observedLocationId && !Object.hasOwn(locations, activity.observedLocationId)) return '活动记录的地点引用无效';
   if (activity?.startedAt && (Date.parse(activity.startedAt) > Date.parse(activity.at) ||
     activity.expectedEndAt && Date.parse(activity.expectedEndAt) < Date.parse(activity.startedAt)))
@@ -138,7 +144,7 @@ export function assertPartnerSources({ pureLove, journal }: GameState) {
       if ((change.endedBy === 'unbound' || change.endedBy === 'replaced') && change.turnId.startsWith('manual:')) continue;
       check(change);
     }
-    for (const record of [segment.activity, segment.innerThought, segment.longTermGoals, segment.livingSituation])
+    for (const record of [segment.activity, segment.innerThought, segment.longTermGoals, segment.livingSituation, segment.pregnancy])
       if (record) check(record);
     for (const event of segment.timeline) {
       check(event);

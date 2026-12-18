@@ -160,3 +160,43 @@ test('旧 V10 空家庭只展示占位，不生成候选或写入家庭字段', 
   expect(await storedArchives(page)).toEqual(before);
   expect(before.state).not.toHaveProperty('harem');
 });
+
+test('混合后宫只展示女性的妊娠，变量修正后刷新可见', async ({ page }) => {
+  await page.goto('/prompts/manifest.json');
+  await page.evaluate(async () => {
+    const [{ householdFixture }, { SaveRepository }] = await Promise.all(
+      ['/src/tests/fixtures/harem.ts', '/src/services/storage/saveRepository.ts'].map(path => import(path)),
+    );
+    const state = householdFixture(2);
+    state.npc['family-1'].gender = 'male';
+    state.haremGenderPreference = 'male';
+    const pregnancy = { status: 'confirmed', visibility: 'player_known', turnId: 'family-fixture',
+      at: state.worldClock, confirmedAt: state.worldClock, reason: '旧档记录' };
+    state.harem.members['family-0'].pregnancy = pregnancy;
+    const repo = await SaveRepository.open();
+    try { await repo.importBackup({ state }, (await repo.compareBackup({ state })).confirmation); }
+    finally { repo.close(); }
+  });
+  await enterArchiveGame(page);
+  let panel = await openArchive(page, '后宫');
+  const cards = () => panel.locator('.household-card');
+  await expect(cards().first()).toContainText('已确认妊娠');
+  await expect(cards().nth(1)).not.toContainText('妊娠');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  const settings = await openPaperSettings(page);
+  await settings.getByRole('button', { name: '变量管理', exact: true }).click();
+  await settings.getByRole('navigation', { name: '变量分区' }).getByRole('button', { name: '后宫', exact: true }).click();
+  await settings.getByRole('button', { name: '分区 JSON', exact: true }).click();
+  const raw = settings.getByLabel('原始分区 JSON');
+  const section = JSON.parse(await raw.inputValue());
+  section.harem.members['family-0'].pregnancy.status = 'ended';
+  await raw.fill(JSON.stringify(section));
+  await settings.getByRole('button', { name: '加入待保存修改' }).click();
+  await settings.getByRole('button', { name: '保存变量修改' }).click();
+  await expect(settings.getByRole('status').filter({ hasText: '已保存' })).toBeVisible();
+  await page.reload();
+  panel = await openArchive(page, '后宫');
+  await expect(cards().first()).toContainText('妊娠已结束');
+  await expect(cards().nth(1)).not.toContainText('妊娠');
+});

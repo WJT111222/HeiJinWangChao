@@ -61,6 +61,7 @@ export function playerPartners<T extends Person>(state: GameState, people: T[], 
     const live = worldEnabled && segment.status !== 'ended';
     return [{
       ...visibleRecords(segment, privateNotes),
+      pregnancy: person.gender === 'female' && segment.pregnancy?.visibility === 'player_known' ? segment.pregnancy : undefined,
       person, children: children.get(segment.id) ?? [], timePending: Boolean(state.openingTimePending),
       activity: activity && { ...activity, lastRecordedOnly: isPartnerActivityStale(state, segment, live) },
       innerThought: innerThought && { ...innerThought, lastRecordedOnly: !live },

@@ -208,10 +208,7 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
       continue;
     } else if (command.path.nodes.length === 2 && root.name === 'harem' && node?.kind === 'field' && node.name === 'changes') {
       if (command.operation !== 'set') return failed('unsupported_operation', origin);
-      // 旧未完成回合中的妊娠指令仅作兼容：剥离 pregnancy op，保留其他合法候选
-      const raw = Array.isArray(command.value) ? command.value.filter((item: unknown) => !(item && typeof item === 'object' && (item as {op?:string}).op === 'pregnancy')) : command.value;
-      if (Array.isArray(raw) && raw.length === 0) return failed('type_mismatch', origin); // 仅妊娠时视为无有效变更
-      const changes = HaremChangesSchema.safeParse(raw);
+      const changes = HaremChangesSchema.safeParse(command.value);
       if (!changes.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error));
       if (commands.some(c => c.type === 'ApplyHaremChanges')) return failed('duplicate_or_conflicting_command', origin);
       mapped = {...common,type:'ApplyHaremChanges',expectedRevision:context.expectedRevision,changes:changes.data};

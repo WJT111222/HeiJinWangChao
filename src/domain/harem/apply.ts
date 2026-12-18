@@ -101,7 +101,7 @@ function blockedNewMembers(state: GameState, pending: Map<string, PendingPerson>
 
 function blockedDependent(change: LooseChange, blocked: ReadonlySet<string>, orphans: ReadonlyMap<string, string>) {
   if (change.op === 'pair') return [change.value?.leftNpcId, change.value?.rightNpcId].find((id) => id && blocked.has(id));
-  if ((change.op === 'plan' || change.op === 'score' || change.op === 'leave') && change.npcId && blocked.has(change.npcId)) return change.npcId;
+  if ((change.op === 'plan' || change.op === 'score' || change.op === 'leave' || change.op === 'pregnancy') && change.npcId && blocked.has(change.npcId)) return change.npcId;
   if (change.op === 'child' && change.value?.parentNpcId && blocked.has(change.value.parentNpcId)) return change.value.parentNpcId;
   const childId = change.childNpcId ?? change.value?.childNpcId;
   if ((change.op === 'discloseChild' || change.op === 'removeChild') && childId) return orphans.get(childId);
@@ -297,7 +297,11 @@ function applyHouseholdEdits(state: GameState, changes: z.infer<typeof HaremComm
       continue;
     }
     requireData(member, 'HAREM_MEMBER', '人物没有正式成员记录');
-    // pregnancy op removed
+    if (edit.op === 'pregnancy') {
+      // Ignore an inapplicable suggestion while keeping the rest of the household batch.
+      if (state.npc[edit.npcId]?.gender === 'female') member.pregnancy = { ...edit.value, ...source };
+      continue;
+    }
     requireData(from !== null, 'HAREM_MEMBER', '操作需要现役成员');
     if (edit.op === 'plan') {
       if (edit.value) member.plan = { ...edit.value, ...source };

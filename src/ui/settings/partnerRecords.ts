@@ -13,7 +13,7 @@ export function partnerCollection(path: string[]): Collection | undefined {
 
 export function partnerObservation(path: string[]) {
   return path[0] === 'pureLove' && path[1] === 'segments' && path.length === 4 &&
-    ['activity', 'innerThought', 'longTermGoals', 'livingSituation'].includes(path[3]);
+    ['activity', 'innerThought', 'longTermGoals', 'livingSituation', 'pregnancy'].includes(path[3]);
 }
 
 // These are keys in a private editing view, never IDs supplied to the save.

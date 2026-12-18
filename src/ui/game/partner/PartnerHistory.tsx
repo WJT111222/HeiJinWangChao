@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { partnerEnding, partnerStatus } from '../../panels/partnerLabels';
 import { dateTime, type PlayerPartner } from '../../panels/playerView';
-import { PartnerName, PastLife } from './PartnerLife';
+import { PartnerName, PartnerPregnancy, PastLife } from './PartnerLife';
 import { SharedRecords } from './SharedRecords';
 
 function Period({ partner }: { partner: PlayerPartner }) {
@@ -54,6 +54,7 @@ export function PartnerHistory({ previous, onPerson, diaries }: {
       {reading ? diaries(partner.id) : <>
         {partner.livingSituation && <p className="partner-past-home">共同生活 {partner.livingSituation.text}</p>}
         <PastLife partner={partner} />
+        <PartnerPregnancy partner={partner} archived />
         <SharedRecords partner={partner} onPerson={onPerson} />
       </>}
     </> : previous.map(row => <section key={row.id} className="partner-episode" aria-label={row.person.name + '的历史档案'}>

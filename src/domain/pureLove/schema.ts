@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CountSchema, GameTimeSchema, IdSchema, TextSchema, entityTable } from '../common';
+import { PregnancySchema, PregnancyValueSchema } from '../pregnancy';
 import { parentage } from '../harem/schema';
 
 export const RelationshipModeSchema = z.enum(['harem', 'pureLove']);
@@ -41,6 +42,7 @@ const segment = z.strictObject({
   }).optional(),
   innerThought: z.strictObject({ ...source, text: TextSchema }).optional(),
   longTermGoals: z.strictObject({ ...source, goals: z.array(TextSchema) }).optional(),
+  pregnancy: PregnancySchema.optional(),
   livingSituation: z.strictObject({ ...source, text: TextSchema }).optional(),
   // Corrections preserve the original entry's stable ID and source turn.
   timeline: z.array(z.strictObject({ ...source, ...timelineEntry, correction: z.strictObject(source).optional() })),
@@ -79,6 +81,7 @@ const childTarget = { ...target, childNpcId: IdSchema, childIdentityKey: TextSch
 export const PureLoveChangesSchema = z.array(z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('establish'), ...fact, mutual: z.literal(true), status: FormalStatusSchema }),
   z.strictObject({ op: z.literal('end'), ...fact, reason: ending }),
+  z.strictObject({ op: z.literal('pregnancy'), ...target, value: PregnancyValueSchema }),
   z.strictObject({ op: z.literal('livingSituation'), ...target, text: TextSchema }),
   z.strictObject({ op: z.literal('timeline'), ...target, ...timelineEntry }),
   z.strictObject({ op: z.literal('correctTimeline'), ...target, ...timelineEntry }),

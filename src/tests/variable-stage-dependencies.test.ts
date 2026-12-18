@@ -291,13 +291,13 @@ describe('第一轮复审的跨阶段反例', () => {
     const pregnancy=(startedAt:string)=>({op:'pregnancy',npcId:'scene',reason:'已确认',value:{
       status:'confirmed',visibility:'player_known',startedAt,confirmedAt:projectedTime}});
     const family=(start:string)=>envelope('set harem.changes = '+JSON.stringify([join,pregnancy(start)]));
-    expect((await parsePartialEntities(family('2026-10-19T08:00:00+08:00'),state,draft)).commands).toHaveLength(1); // pregnancy stripped, join remains
+    expect((await parsePartialEntities(family('2026-10-19T08:00:00+08:00'),state,draft)).commands).toHaveLength(0);
     const {contactedNpcIds,...result}=await parsePartialEntities(family(actionTime),state,draft);
     expect(result.commands.map(c=>c.type)).toEqual(['ApplyHaremChanges']);
     const first=TurnDraftSchema.parse({...draft,entities:{storyRevision:1,candidateRevision:1,validation:'structural',contactedNpcIds,result},stageStatus:{...draft.stageStatus,entities:'ready'}});
     const scene=configureTurnStages(first,{useVariableStage:false,useWorldStage:false});
-    expect(()=>settleTurn(state,scene,state.updatedAt)).not.toThrow();
-    // pregnancy stripped; join candidate retained
+    expect(()=>settleTurn(state,scene,state.updatedAt)).toThrow();
+    expect(state.harem).toBeUndefined();
     expect(first.entities?.result.commands).toHaveLength(1);
     });
   it('新目录和发送提示不推荐旧联系人登记，旧文本仍可解析', async()=>{
