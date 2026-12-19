@@ -21,17 +21,20 @@ const replies: Record<string, string> = {
 };
 const frame = (delta: object, finish_reason?: string) => 'data: ' + JSON.stringify({ choices: [{ delta, finish_reason }] }) + '\n\n';
 
-for (const [mode, interrupted, wrapped, withTail] of [
-  ['正常传输', false, false, false],
-  ['原生断流', true, false, false],
-  ['防截断模式断流', true, true, false],
-  ['思考含示例且正常传输附带尾部', false, false, true],
-  ['思考含示例、缺标签、附带尾部并防截断模式断流', true, true, true],
+for (const [mode, interrupted, wrapped, withTail, toolDelivery] of [
+  ['正常传输', false, false, false, null],
+  ['原生断流', true, false, false, null],
+  ['防截断模式断流', true, true, false, null],
+  ['思考含示例且正常传输附带尾部', false, false, true, null],
+  ['思考含示例、缺标签、附带尾部并防截断模式断流', true, true, true, null],
+  ['OpenAI 标准流式工具', false, true, false, 'standard'],
+  ['OpenAI 流式工具后续身份字段为 null', false, true, false, 'nullable'],
 ] as const) {
+  const deliveredNarrative = toolDelivery ? narrative + '街灯照着雨后的石阶。'.repeat(360) : narrative;
   const text = withTail
     ? (interrupted ? withoutOpenings : complete).replace('独立的创作规划。', planningWithExamples) + extra
-    : interrupted ? withoutOpenings : complete;
-  test(mode + '只请求一次正文并结算一次，刷新仍保留四个区块', { tag: wrapped ? '@core' : [] }, async ({ page }, info) => {
+    : interrupted ? withoutOpenings : complete.replace(narrative, deliveredNarrative);
+  test(mode + '只请求一次正文并结算一次，刷新仍保留四个区块', { tag: wrapped && toolDelivery !== 'standard' ? '@core' : [] }, async ({ page }, info) => {
     const requests: { model: string; stream: boolean; tools: string[] }[] = [];
     let disconnect: Socket | undefined;
     const server = createServer(async (request, response) => {
@@ -49,6 +52,18 @@ for (const [mode, interrupted, wrapped, withTail] of [
         return;
       }
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (toolDelivery) {
+        const args = JSON.stringify({ content: text });
+        const secondEnd = 19 + 3349;
+        response.write(frame({ tool_calls: [{ index: 0, id: 'call_story', type: 'function',
+          function: { name: 'actual_content', arguments: args.slice(0, 19) } }] }));
+        response.write(frame({ tool_calls: [{ index: 0,
+          ...(toolDelivery === 'nullable' ? { id: null, type: null } : {}),
+          function: { ...(toolDelivery === 'nullable' ? { name: null } : {}), arguments: args.slice(19, secondEnd) } }] }));
+        response.write(frame({ tool_calls: [{ index: 0, function: { arguments: args.slice(secondEnd) } }] }));
+        response.end(frame({}, 'tool_calls') + 'data: [DONE]\n\n');
+        return;
+      }
       response.write(frame({ reasoning_content: '供应商原生推理。' }));
       const boundary = text.indexOf('</正文>', text.indexOf('</thinking>')) + '</正文>'.length;
       response.write(frame({ content: text.slice(0, boundary) }));
@@ -99,13 +114,14 @@ for (const [mode, interrupted, wrapped, withTail] of [
       delete original.pureLove;
       const draft = createTurnDraft(original.saveId, original.revision, 'stream-recovery', 'regular', '');
       await page.goto('/prompts/manifest.json');
-      await page.evaluate(async ({ baseUrl, wrapped, entry }) => {
+      await page.evaluate(async ({ baseUrl, wrapped, toolDelivery, entry }) => {
         const paths = ['/src/services/storage/saveRepository.ts', '/src/ui/settings/model.ts', '/src/services/ai/configuration.ts',
           '/src/services/ai/credentials.ts', '/src/presets/settings.ts'];
         const [{ SaveRepository }, { defaultSettings, settingsKey }, { defaultAiConfig, newChannel, saveAiConfig },
           { CredentialVault }, { enableNativeDelivery, savePresetSettings }] = await Promise.all(paths.map(path => import(path)));
         const settings = defaultSettings();
         settings.prompts.minNarrativeChars = 5;
+        if (toolDelivery) settings.prompts.maxNarrativeChars = 4200;
         settings.prompts.actionOptions = true;
         settings.runtime.failureAutoRetry = true;
         settings.runtime.streamStory = true;
@@ -126,7 +142,7 @@ for (const [mode, interrupted, wrapped, withTail] of [
         const repo = await SaveRepository.open();
         try { await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation); }
         finally { repo.close(); }
-      }, { wrapped, entry: { state: original, draft }, baseUrl });
+      }, { wrapped, toolDelivery, entry: { state: original, draft }, baseUrl });
       await page.goto('/#game/' + original.saveId);
       await waitForCommittedTurn(page, 1);
       await nextTurn(page, 2, '在站台核对笔记。');
@@ -135,7 +151,7 @@ for (const [mode, interrupted, wrapped, withTail] of [
       expect(committed.revision).toBe(original.revision + 1);
       expect(committed.journal).toHaveLength(original.journal.length + 1);
       expect(committed.journal.at(-1)?.story).toMatchObject({
-        narrative, summary: recoverySummary, variableGuide: recoveryGuide, actionOptions: recoveryActions,
+        narrative: deliveredNarrative, summary: recoverySummary, variableGuide: recoveryGuide, actionOptions: recoveryActions,
       });
       expect(committed.worldClock).toBe(clock(1));
       const inspections = await page.evaluate(async () => {
@@ -146,6 +162,9 @@ for (const [mode, interrupted, wrapped, withTail] of [
       expect(inspections[0]).toMatchObject({ status: 'validated', storyValidated: true, candidateSaved: true });
       expect(inspections[0].text).toBe(text);
       const diagnostic = inspections[0].diagnostics?.storyStreamRecovery;
+      if (toolDelivery) expect(inspections[0].diagnostics?.tavern).toMatchObject({
+        calls: 1, complete: true, normalized: 'sse', rawFinish: 'tool_calls',
+      });
       if (interrupted) expect(diagnostic).toMatchObject({
         code: 'stream_interrupted', succeeded: true, phase: 'upstream_read', httpStatus: 200, readError: true, readerEof: false, complete: false,
         ...(wrapped ? { fieldPath: 'tavern.upstream.read' } : {}),
@@ -159,7 +178,11 @@ for (const [mode, interrupted, wrapped, withTail] of [
       await waitForCommittedTurn(page, 2);
       expect(await state(page)).toEqual(committed);
       expect(requests.map(request => request.model)).toEqual(stages);
-      await info.attach('实际生成请求与断流诊断', { contentType: 'application/json', body: JSON.stringify({ requests, diagnostic }) });
+      await info.attach('实际生成请求与断流诊断', { contentType: 'application/json', body: JSON.stringify({
+        requests, diagnostic, ...(toolDelivery ? { tavern: inspections[0].diagnostics?.tavern,
+          savedStoryCandidates: inspections.length, turnsCommitted: committed.turnNumber - original.turnNumber,
+          revisionDelta: committed.revision - original.revision } : {}),
+      }) });
     } finally {
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));
