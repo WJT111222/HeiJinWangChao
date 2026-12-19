@@ -109,6 +109,7 @@ import './workflow-feedback.css';
 import './mobile-game.css';
 import './immersive-reading.css';
 import { useReadingPosition } from './useReadingPosition';
+import { StoryNavigation } from './StoryNavigation';
 import { readingStyle } from '../settings/ReadingPreferences';
 import './day-appearance.css';
 import './city-atmosphere.css';
@@ -460,8 +461,6 @@ export function GameScreen({
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
   }, [workflowOpen, compactSidebars]);
-  const follow = useRef(true);
-  const [following, setFollowing] = useState(true);
   const validDraft =
     draft &&
     draft.baseSaveRevision === state.revision &&
@@ -612,9 +611,6 @@ export function GameScreen({
       }
     }
   }
-  useEffect(() => {
-    if (follow.current && reader.current) reader.current.scrollTop = reader.current.scrollHeight;
-  }, [progress?.narrative, progress?.nativeReasoning, progress?.compatibilityReasoning, progress?.planning, progress?.readingPhase, draft?.storyRevision]);
   const systemNotices = useMemo(() => systemTurnNotices(state.system?.records, state.journal), [state.system, state.journal]);
   const doll = state.system?.specialFeatures.doll;
   const dollName = (doll?.npcId && state.npc[doll.npcId]?.name) || doll?.name;
@@ -819,11 +815,6 @@ export function GameScreen({
   const staleDraftMessage = draft ? '当前草稿已过期，请重新读取存档。' : '没有可执行的回合草稿。请重新读取存档；暂时无法生成或结算。';
   const setStageEnabled = (key: 'useEntityStage' | 'useVariableStage' | 'useWorldStage', checked: boolean) =>
     onSettings({ ...settings, runtime: { ...settings.runtime, [key]: checked } });
-  const followLatest = () => {
-    follow.current = true;
-    setFollowing(true);
-    scrollToEnd();
-  };
   const stageActions: Record<'entities' | 'variables' | 'world', StageAction> = {
     entities: { label: entities.phase ? '取消人物与实体生成' : draft?.entities ? '重新生成人物与实体' : '生成人物与实体',
       cancel: Boolean(entities.phase), disabled: entities.phase ? entities.phase === 'saving' : !validDraft || !draft?.story || !useEntityStage || busy,
@@ -961,8 +952,16 @@ export function GameScreen({
   const { readingSize, readingMargin, readingSpacing } = settings.display;
   // Landscape phones can switch to the wide layout when leaving the reader.
   const touchReader = compactSidebars || window.matchMedia('(pointer: coarse)').matches;
-  const { adjusted: adjustedScroll, scrollToEnd } = useReadingPosition(reader, touchReader,
-    [immersive, compactSidebars, readingSize, readingMargin, readingSpacing, Boolean(streamingPreview), draft?.storyRevision, state.turnNumber].join('/'), draft);
+  const readableDraftId = streamingPreview ? (streamingPreview.narrative?.trim() ? draft?.turnId : undefined)
+    : partialNarrative !== undefined ? (partialNarrative ? draft?.turnId : undefined)
+    : draft?.story ? draft.turnId : undefined;
+  const readingPosition = useReadingPosition(reader, touchReader,
+    [immersive, compactSidebars, readingSize, readingMargin, readingSpacing, Boolean(streamingPreview),
+      readableDraftId, draft?.storyRevision, state.turnNumber].join('/'), draft);
+  const { follow } = readingPosition;
+  useEffect(() => {
+    if (follow.current && reader.current) reader.current.scrollTop = reader.current.scrollHeight;
+  }, [follow, progress?.narrative, progress?.nativeReasoning, progress?.compatibilityReasoning, progress?.planning, progress?.readingPhase, draft?.storyRevision]);
 
   const errorMessages = [automatic.error, error, submitError, entities.error, variables.error, world.error].filter((message): message is string => Boolean(message));
   const diagnosticRecovery = busy ? '当前仍在处理，请等待结束或使用原有取消操作。'
@@ -1039,7 +1038,6 @@ export function GameScreen({
                         label={workflowLabel}
                         state={workflowState}
                         onClose={closeWorkflow}
-                        onFollow={progress && !following ? followLatest : undefined}
                         notices={layout === 'sheet' && workflowView === 'diagnostics' ? <>{desktopNotices}<button type="button" onClick={() => setDiagnosticsOpen(true)}>重试与变更详情</button></> : desktopNotices}
                         primary={desktopPrimary}
                         feeHint={layout === 'sheet' && retryWorldOnly && !busy ? worldRetryHint : undefined}
@@ -1086,130 +1084,141 @@ export function GameScreen({
       {!compactSidebars&&<PlayerStatus state={state} systemEntry={systemEntry} equipment={equipment} activePanel={compactSidebars || desktopSettings || panel === '手机' ? undefined : panel} onProfile={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined); setPanel(desktopArchive === '人物档案' ? undefined : '人物档案'); })} onEconomy={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined);setPanel(desktopArchive === '经济与资产' ? undefined : '经济与资产'); })} />}
       <section inert={Boolean(desktopArchive || desktopSettings || theaterActive)} className="story-column" aria-label="剧情与行动">
         {!compactSidebars && <CitySkyline state={state} sky={sky} hour={hour} day={appearance === 'day'} timeEffects={timeEffects} />}
-        <div
-          className={`reader ${!view.journal.length && !draft?.story && !streamingPreview && !storyRetryWait ? 'reader-empty' : ''}`}
-          ref={reader}
-          {...compactSidebars && readingStyle(settings.display)}
-          onScroll={() => {
-            const element = reader.current!;
-            if(compactSidebars){setMobileMini(element.scrollTop>60&&element.scrollTop>=readerY.current-2);readerY.current=element.scrollTop;}
-            if (adjustedScroll.current === element.scrollTop) return;
-            follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 64;
-            setFollowing(follow.current);
-          }}
-          data-testid="story-reader"
-          tabIndex={0}
-          aria-label="正文阅读区域"
-        >
-          <div className="reader-heading">
-            <span className="eyebrow">THE STORY</span>
-            {!compactSidebars && <ScriptButtons/>}
-            <span className="tag">
-              {streamingPreview
-                ? streamingPreview.readingPhase === 'waiting' ? '完整响应 · 尚未保存' : '生成预览 · 尚未保存'
-                : storyRetryWait
-                  ? '自动重试 · 已写内容保留'
-                  : draft?.story
-                  ? '已保存草稿'
-                  : state.journal.length
-                    ? '已结算历史'
-                    : '等待开局'}
-            </span>
-          </div>
-          {state.system && <SystemTurnNotice records={systemNotices.get(undefined)} system={state.system} dollName={dollName} />}
-          {view.journal.map((entry, index) => (
-            <Fragment key={entry.turnId}>
-              {showPlayerAction && <PlayerAction action={state.journal[index]?.playerAction} protagonistName={hero.name} />}
-              <article data-reading-turn={entry.turnId} className={`story-entry glass ${index < view.journal.length - 1 || draft?.story || streamingPreview || storyRetryWait ? 'past' : 'latest'}`}>
-                {settledContent[index]}
-                {index===view.journal.length-1&&showChanges&&<TurnChanges state={state} comparison={turnComparison} mobile={compactSidebars} onOpen={openChange}/>}
+        <div className="story-reader-frame">
+          <div
+            className={`reader ${!view.journal.length && !draft?.story && !streamingPreview && !storyRetryWait ? 'reader-empty' : ''}`}
+            id="story-reader"
+            ref={reader}
+            {...compactSidebars && readingStyle(settings.display)}
+            onScroll={() => {
+              const element = reader.current!;
+              if(compactSidebars){setMobileMini(element.scrollTop>60&&element.scrollTop>=readerY.current-2);readerY.current=element.scrollTop;}
+              readingPosition.onScroll(element);
+            }}
+            onWheel={readingPosition.manualScroll}
+            onTouchMove={readingPosition.manualScroll}
+            onPointerDown={event => { if (event.target === event.currentTarget) readingPosition.manualScroll(); }}
+            onKeyDown={event => {
+              if (event.target === event.currentTarget && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key))
+                readingPosition.manualScroll();
+            }}
+            data-testid="story-reader"
+            tabIndex={0}
+            aria-label="正文阅读区域"
+          >
+            <div className="reader-heading">
+              <span className="eyebrow">THE STORY</span>
+              {!compactSidebars && <ScriptButtons/>}
+              <span className="tag">
+                {streamingPreview
+                  ? streamingPreview.readingPhase === 'waiting' ? '完整响应 · 尚未保存' : '生成预览 · 尚未保存'
+                  : storyRetryWait
+                    ? '自动重试 · 已写内容保留'
+                    : draft?.story
+                    ? '已保存草稿'
+                    : state.journal.length
+                      ? '已结算历史'
+                      : '等待开局'}
+              </span>
+            </div>
+            {state.system && <SystemTurnNotice records={systemNotices.get(undefined)} system={state.system} dollName={dollName} />}
+            {view.journal.map((entry, index) => (
+              <Fragment key={entry.turnId}>
+                {showPlayerAction && <PlayerAction action={state.journal[index]?.playerAction} protagonistName={hero.name} />}
+                <article data-reading-turn={entry.turnId} className={`story-entry glass ${index < view.journal.length - 1 || draft?.story || streamingPreview || storyRetryWait ? 'past' : 'latest'}`}>
+                  {settledContent[index]}
+                  {index===view.journal.length-1&&showChanges&&<TurnChanges state={state} comparison={turnComparison} mobile={compactSidebars} onOpen={openChange}/>}
+                </article>
+              </Fragment>
+            ))}
+            <PlayerAction action={previewAction} protagonistName={hero.name} />
+            {streamingPreview ? (
+              <article data-reading-turn={readableDraftId} className="story-entry glass latest" aria-label={streamingPreview.readingPhase === 'waiting' ? '完整正文等待' : '流式正文预览'} aria-busy="true">
+                <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="preview" desktop={!compactSidebars} />
+                <span className="tag preview-tag">{streamingPreview.readingPhase === 'waiting' ? '完整响应模式 · 校验保存后展示' : '临时预览 · 完整校验前不保存'}</span>
+                <StoryStreamReading progress={streamingPreview} caret={!compactSidebars} />
               </article>
-            </Fragment>
-          ))}
-          <PlayerAction action={previewAction} protagonistName={hero.name} />
-          {streamingPreview ? (
-            <article data-reading-turn={draft?.turnId} className="story-entry glass latest" aria-label={streamingPreview.readingPhase === 'waiting' ? '完整正文等待' : '流式正文预览'} aria-busy="true">
-              <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="preview" desktop={!compactSidebars} />
-              <span className="tag preview-tag">{streamingPreview.readingPhase === 'waiting' ? '完整响应模式 · 校验保存后展示' : '临时预览 · 完整校验前不保存'}</span>
-              <StoryStreamReading progress={streamingPreview} caret={!compactSidebars} />
-            </article>
-          ) : partialNarrative !== undefined ? (
-            <article data-reading-turn={draft?.turnId} className="story-entry glass latest story-partial" aria-label="未完成的正文">
-              <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
-              <span className="tag preview-tag">未完成 · {storyRetryWait
-                ? '正在自动重试 · 已写出的内容先留在这里'
-                : partialBlock === 'used_up'
-                ? `正文未写完 · 已续写 ${STORY_CONTINUATION_LIMIT} 次，不能再续写；可复制已写内容，按「发送」重新生成`
-                : partialBlock === 'closed_short'
-                  ? `正文已结束但只有 ${partialCount?.chars ?? 0} 字，低于最低 ${partialMinimum} 字，续写无法补足 · 可复制已写内容，按「发送」重新生成`
-                  : !draft?.storyPartial?.writing
-                    ? (confirmationError && confirmationError.draft === draft ? confirmationError.message : undefined) ?? '旧版断点的文学来源未知。点「续写正文」确认新续写的来源，也可保留行动并重新生成正文。'
-                  : partialCount?.closed
-                    ? '正文已写完，只差结尾的记录标签 · 点「续写正文」补齐，或按「发送」重新生成'
-                    : '正文未写完 · 点「续写正文」从断点接着写，或按「发送」重新生成'}</span>
-              {partialNarrative ? <StoryReading narrative={partialNarrative} protagonistName={hero.name} presetId={draft?.storyPartial?.writing?.source === 'preset' ? draft.storyPartial.writing.id : undefined} />
-                : <p className="field-hint">模型还在写创作提纲时就中断了，{storyContinuable ? '续写会从提纲处接着往下写。' : '没有可阅读的正文。'}</p>}
-              {!partialCount?.closed && <p className="story-partial-end" aria-hidden="true">……</p>}
-              <div className="story-partial-actions" role="group" aria-label="未写完的正文">
-                <span className="story-partial-meta">已写 <b>{partialCount?.chars ?? 0}</b> 字{partialMinimum !== undefined && ` · 最低 ${partialMinimum} 字`}</span>
-                {partialNarrative && <button type="button" className={`partial-action partial-copy${partialCopy?.text === partialNarrative ? (partialCopy.ok ? ' is-done' : ' is-failed') : ''}`}
-                  onClick={() => void copyPartial(partialNarrative)} title="把已写出的正文复制到剪贴板">
-                  <span className="partial-seal" aria-hidden="true">{partialCopy?.text === partialNarrative && partialCopy.ok ? '✓' : '抄'}</span>
-                  {partialCopy?.text !== partialNarrative ? '复制已写内容' : partialCopy.ok ? '已复制' : '复制失败，请手动选中'}</button>}
-                {storyContinuable && <button type="button" className="partial-action" disabled={!validDraft || busy}
-                  onClick={() => void continueWorkflow()}>继续写这段</button>}
-                {storyContinuable && !draft?.storyPartial?.writing && canRelayLegacyStory() &&
-                  <button type="button" className="partial-action" disabled={busy}
-                    onClick={() => void continueWorkflow('relay')}>通过本站中转续写</button>}
-                <button type="button" className="partial-action" disabled={!validDraft || busy}
-                  onClick={() => void generate(undefined, 'worldview')} title="使用当前文学设置重新生成。成功前仍可读取这段正文。">重新生成正文</button>
-                <button type="button" className="partial-action partial-discard" disabled={busy} onClick={() => void discardPartial()}
-                  title="只丢掉这段没写完的正文，不调用 AI，也不会撤回上一回合；原行动留在输入框里">
-                  <span className="partial-seal" aria-hidden="true">弃</span>放弃这段</button>
-              </div>
-            </article>
-          ) : draft?.story ? (
-            <article data-reading-turn={draft.turnId} className="story-entry glass latest">
-              <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
-              <span className="tag preview-tag">正文草稿 · 世界状态尚未确认</span>
-              <StoryReading narrative={draft.story.narrative} protagonistName={hero.name} presetId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
-              <PresetThinking saveId={draft.saveId} turnId={draft.turnId} writingId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
-              <StoryWordCount narrative={draft.story.narrative} minimum={draft.storyWriting?.source === 'native' ? draft.storyWriting.min : undefined} />
-            </article>
-          ) : (
-            !view.journal.length && (
-              <div className="opening-empty">
-                <span className="opening-mark" aria-hidden="true">
-                  序
-                </span>
-                <p className="eyebrow">A CITY. A TURNING POINT.</p>
-                <h1>故事，尚未落笔。</h1>
-                <p>
-                  你的资料已保存。
-                  <br />
-                  配置 AI 渠道后，即可生成这座城市中的第一幕。
-                </p>
-              </div>
-            )
-          )}
-          {automaticRelaySaved && <p className="field-hint" role="status">此渠道不允许网页直连，已自动改为通过本站中转，可在渠道设置中修改。</p>}
-          {settings.prompts.actionOptions &&
-            (!progress && options ? (
-              compactSidebars?<MobileActions options={options} value={input} onChoose={(option) => setInput((current) => appendActionOption(current, option))} source={suggestions!.label} referenceOnly={referenceOptions}/>:<div className="action-options" aria-label="行动建议">
-                <p><span>{suggestions!.label}</span></p>
-                {referenceOptions && <p className="field-hint">仅供参考；请先完成当前回合，不能替换已绑定行动。</p>}
-                {options.map((option, index) => (
-                  <button key={option} disabled={referenceOptions} aria-pressed={includesActionOption(input, option)} onClick={() => setInput((current) => appendActionOption(current, option))}>
-                    <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><span>{option}</span><span aria-hidden="true">→</span>
-                  </button>
+            ) : partialNarrative !== undefined ? (
+              <article data-reading-turn={readableDraftId} className="story-entry glass latest story-partial" aria-label="未完成的正文">
+                <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
+                <span className="tag preview-tag">未完成 · {storyRetryWait
+                  ? '正在自动重试 · 已写出的内容先留在这里'
+                  : partialBlock === 'used_up'
+                  ? `正文未写完 · 已续写 ${STORY_CONTINUATION_LIMIT} 次，不能再续写；可复制已写内容，按「发送」重新生成`
+                  : partialBlock === 'closed_short'
+                    ? `正文已结束但只有 ${partialCount?.chars ?? 0} 字，低于最低 ${partialMinimum} 字，续写无法补足 · 可复制已写内容，按「发送」重新生成`
+                    : !draft?.storyPartial?.writing
+                      ? (confirmationError && confirmationError.draft === draft ? confirmationError.message : undefined) ?? '旧版断点的文学来源未知。点「续写正文」确认新续写的来源，也可保留行动并重新生成正文。'
+                    : partialCount?.closed
+                      ? '正文已写完，只差结尾的记录标签 · 点「续写正文」补齐，或按「发送」重新生成'
+                      : '正文未写完 · 点「续写正文」从断点接着写，或按「发送」重新生成'}</span>
+                {partialNarrative ? <StoryReading narrative={partialNarrative} protagonistName={hero.name} presetId={draft?.storyPartial?.writing?.source === 'preset' ? draft.storyPartial.writing.id : undefined} />
+                  : <p className="field-hint">模型还在写创作提纲时就中断了，{storyContinuable ? '续写会从提纲处接着往下写。' : '没有可阅读的正文。'}</p>}
+                {!partialCount?.closed && <p className="story-partial-end" aria-hidden="true">……</p>}
+                <div className="story-partial-actions" role="group" aria-label="未写完的正文">
+                  <span className="story-partial-meta">已写 <b>{partialCount?.chars ?? 0}</b> 字{partialMinimum !== undefined && ` · 最低 ${partialMinimum} 字`}</span>
+                  {partialNarrative && <button type="button" className={`partial-action partial-copy${partialCopy?.text === partialNarrative ? (partialCopy.ok ? ' is-done' : ' is-failed') : ''}`}
+                    onClick={() => void copyPartial(partialNarrative)} title="把已写出的正文复制到剪贴板">
+                    <span className="partial-seal" aria-hidden="true">{partialCopy?.text === partialNarrative && partialCopy.ok ? '✓' : '抄'}</span>
+                    {partialCopy?.text !== partialNarrative ? '复制已写内容' : partialCopy.ok ? '已复制' : '复制失败，请手动选中'}</button>}
+                  {storyContinuable && <button type="button" className="partial-action" disabled={!validDraft || busy}
+                    onClick={() => void continueWorkflow()}>继续写这段</button>}
+                  {storyContinuable && !draft?.storyPartial?.writing && canRelayLegacyStory() &&
+                    <button type="button" className="partial-action" disabled={busy}
+                      onClick={() => void continueWorkflow('relay')}>通过本站中转续写</button>}
+                  <button type="button" className="partial-action" disabled={!validDraft || busy}
+                    onClick={() => void generate(undefined, 'worldview')} title="使用当前文学设置重新生成。成功前仍可读取这段正文。">重新生成正文</button>
+                  <button type="button" className="partial-action partial-discard" disabled={busy} onClick={() => void discardPartial()}
+                    title="只丢掉这段没写完的正文，不调用 AI，也不会撤回上一回合；原行动留在输入框里">
+                    <span className="partial-seal" aria-hidden="true">弃</span>放弃这段</button>
+                </div>
+              </article>
+            ) : draft?.story ? (
+              <article data-reading-turn={draft.turnId} className="story-entry glass latest">
+                <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
+                <span className="tag preview-tag">正文草稿 · 世界状态尚未确认</span>
+                <StoryReading narrative={draft.story.narrative} protagonistName={hero.name} presetId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
+                <PresetThinking saveId={draft.saveId} turnId={draft.turnId} writingId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
+                <StoryWordCount narrative={draft.story.narrative} minimum={draft.storyWriting?.source === 'native' ? draft.storyWriting.min : undefined} />
+              </article>
+            ) : (
+              !view.journal.length && (
+                <div className="opening-empty">
+                  <span className="opening-mark" aria-hidden="true">
+                    序
+                  </span>
+                  <p className="eyebrow">A CITY. A TURNING POINT.</p>
+                  <h1>故事，尚未落笔。</h1>
+                  <p>
+                    你的资料已保存。
+                    <br />
+                    配置 AI 渠道后，即可生成这座城市中的第一幕。
+                  </p>
+                </div>
+              )
+            )}
+            {automaticRelaySaved && <p className="field-hint" role="status">此渠道不允许网页直连，已自动改为通过本站中转，可在渠道设置中修改。</p>}
+            {settings.prompts.actionOptions &&
+              (!progress && options ? (
+                compactSidebars?<MobileActions options={options} value={input} onChoose={(option) => setInput((current) => appendActionOption(current, option))} source={suggestions!.label} referenceOnly={referenceOptions}/>:<div className="action-options" aria-label="行动建议">
+                  <p><span>{suggestions!.label}</span></p>
+                  {referenceOptions && <p className="field-hint">仅供参考；请先完成当前回合，不能替换已绑定行动。</p>}
+                  {options.map((option, index) => (
+                    <button key={option} disabled={referenceOptions} aria-pressed={includesActionOption(input, option)} onClick={() => setInput((current) => appendActionOption(current, option))}>
+                      <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><span>{option}</span><span aria-hidden="true">→</span>
+                    </button>
+                  ))}
+                </div>
+              ) : progress ? (
+                <p className="field-hint">正文生成中暂时隐藏行动建议；停止后可查看已有建议。</p>
+              ) : (validDraft ? draft?.story?.actionOptions : undefined) === undefined &&
+                state.journal.at(-1)?.story.actionOptions === undefined && (
+                  <p className="field-hint">行动建议将在正文生成后显示。</p>
                 ))}
-              </div>
-            ) : progress ? (
-              <p className="field-hint">正文生成中暂时隐藏行动建议；停止后可查看已有建议。</p>
-            ) : (validDraft ? draft?.story?.actionOptions : undefined) === undefined &&
-              state.journal.at(-1)?.story.actionOptions === undefined && (
-                <p className="field-hint">行动建议将在正文生成后显示。</p>
-              ))}
+            <div className="story-scroll-end" aria-hidden="true" />
+          </div>
+          <StoryNavigation hasTurns={readingPosition.hasTurns} hasPrevious={readingPosition.hasPrevious}
+            navigate={readingPosition.navigate} scrollToEnd={readingPosition.scrollToEnd} />
         </div>
         {!compactSidebars && <CityAtmosphere atmosphere={atmosphere} weather={sky.weather} compact={false} />}
         {immersive && <>
@@ -1223,11 +1232,6 @@ export function GameScreen({
         <div className="composer">
           {compactSidebars && sky.weather === 'rain' && <div className="atmosphere-wet" aria-hidden="true" />}
           <div className="composer-tools">
-            {progress && !following && (compactSidebars || !workflowOpen) && (
-              <button className="follow" onClick={followLatest}>
-                跟随最新正文 ↓
-              </button>
-            )}
             <section
               className="workflow"
               aria-label="四阶段工作流"

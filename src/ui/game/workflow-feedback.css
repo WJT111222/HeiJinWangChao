@@ -157,13 +157,6 @@
     font-size: 1.05rem;
     line-height: 1;
   }
-  .app-shell-game .city-night .wf-hd .wf-follow {
-    border: 1px solid var(--line-2);
-    border-radius: 999px;
-    font-size: .72rem;
-    padding: .22rem .65rem;
-    color: var(--muted);
-  }
 
   /* 横幅：错误 / 阶段设置提示 / 草稿过期，统一位置 */
   .app-shell-game .city-night .wf-notices:empty {

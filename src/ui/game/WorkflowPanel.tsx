@@ -47,7 +47,6 @@ export function DesktopWorkflowPanel(props: {
   label: string;
   state: string;
   onClose: () => void;
-  onFollow?: () => void;
   notices: ReactNode;
   primary: ReactNode;
   feeHint?: string;
@@ -97,7 +96,6 @@ export function DesktopWorkflowPanel(props: {
           <span className="wf-eyebrow eyebrow">{inner ? viewEyebrows[view as Exclude<WorkflowView, 'home'>] : 'FOUR STAGES · 四阶段'}</span>
           <h3>{inner ? viewTitles[view as Exclude<WorkflowView, 'home'>] : props.label}</h3>
         </div>
-        {props.onFollow && <button className="wf-follow" onClick={props.onFollow}>跟随最新正文 ↓</button>}
         <button className="wf-close" onClick={props.onClose} aria-label="收起四阶段详情">×</button>
       </header>
       <div className="wf-notices">{props.notices}</div>

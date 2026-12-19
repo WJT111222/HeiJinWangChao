@@ -123,7 +123,6 @@
     mask-image: linear-gradient(transparent, #000 45%);
   }
 
-  .city-night .story-column > .reader { z-index: 1; }
   .city-night .story-column > .composer { z-index: 2; }
 
   /* The suggestion label can scroll over either a bright or a dark horizon. */

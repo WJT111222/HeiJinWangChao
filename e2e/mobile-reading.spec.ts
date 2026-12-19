@@ -384,7 +384,7 @@ test('真实流式传输、变量和场外阶段都能切换，读历史时继�
         navigator.serviceWorker?.dispatchEvent(new Event('controllerchange'));
       });
       await button(page, '退出沉浸阅读').click();
-      await button(page, '跟随最新正文 ↓').click();
+      await button(page, '回到底部').click();
       const distanceFromEnd = () => reader(page).evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
       await expect.poll(distanceFromEnd).toBeLessThan(2);
       await enter(page);
@@ -489,7 +489,7 @@ for (const { kind, preset, narrative } of anchorCases) {
         if (preset === 'peinture-1203') await expect(page.getByTestId('stream-narrative')).toContainText('昨日的约定');
         if (preset === 'creation-corridor-086') await expect(page.getByTestId('stream-narrative')).toContainText('极其');
         await align();
-        await expect(button(page, '跟随最新正文 ↓')).toBeVisible();
+        await expect(button(page, '回到底部')).toBeEnabled();
         await checkPosition();
       },
       async draft(stage) {
@@ -525,7 +525,7 @@ test('阅读锚点在主动跟随时让位于最新字符，草稿和历史都�
   await runReadingTurn(page, longText, {
     async stream() {
       await marker(page, true);
-      await button(page, '跟随最新正文 ↓').click();
+      await button(page, '回到底部').click();
       await atEnd();
       await enter(page);
       await atEnd();
