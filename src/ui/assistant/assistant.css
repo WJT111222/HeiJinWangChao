@@ -1,0 +1,120 @@
+.modal.assistant-dialog {
+  width: min(840px, 94vw);
+  height: min(810px, 90dvh);
+  --assistant-padding: clamp(16px, 3vw, 30px);
+}
+.modal.assistant-dialog > .modal-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.assistant-dialog :is(button, select, textarea) { font-family: inherit; }
+.assistant-dialog :is(select, textarea) {
+  min-width: 0;
+  padding: .55rem .7rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+}
+.assistant-toolbar, .assistant-actions, .assistant-controls {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+.assistant-toolbar {
+  flex: none;
+  padding: .65rem var(--assistant-padding);
+  border-bottom: 1px solid var(--line);
+}
+.assistant-toolbar select, .assistant-actions small, .assistant-controls > span { flex: 1; min-width: 0; }
+.assistant-toolbar select, .assistant-controls > span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.assistant-dialog .modal-body button { min-height: 38px; padding: .5rem .85rem; font-size: .86rem; }
+.assistant-dialog .modal-body button.primary { padding-inline: 1.35rem; }
+.assistant-transcript {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 1rem var(--assistant-padding);
+  line-height: 1.8;
+}
+.assistant-intro {
+  width: min(100%, 36rem);
+  margin: 0 auto;
+  padding: clamp(.5rem, 6vh, 3.5rem) 0 1rem;
+}
+.assistant-intro span, .assistant-byline { font-size: .81rem; letter-spacing: .06em; color: var(--gold); }
+.assistant-intro h3 { font: 600 clamp(1.25rem, 3vw, 1.65rem)/1.5 var(--font-title); margin: .6rem 0; }
+.assistant-intro p { margin: 0 0 1.2rem; color: var(--muted); font-size: .92rem; }
+.assistant-intro div { display: flex; flex-wrap: wrap; gap: .65rem; }
+.assistant-intro button { color: var(--gold); border-color: var(--line-selected); }
+.assistant-dialog .assistant-turn { margin-bottom: 1.5rem; }
+.assistant-turn p { margin: .3rem 0; white-space: pre-wrap; }
+.assistant-turn .assistant-question {
+  max-width: 84%;
+  width: fit-content;
+  margin: 0 0 1rem auto;
+  background: var(--selected);
+  border: 1px solid var(--line-selected);
+  border-radius: 12px 12px 2px 12px;
+  padding: .5rem .9rem;
+}
+.assistant-reply { color: var(--prose); }
+.assistant-byline span { color: var(--muted); letter-spacing: 0; }
+.assistant-stats, .assistant-reply [role=status], .assistant-actions small, .assistant-controls {
+  font-size: .78rem;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.assistant-stats { margin-top: .65rem; }
+.assistant-dialog [role=alert], .assistant-source[data-kind=missing] summary span { color: var(--warning-text); }
+.assistant-dialog .modal-body > [role=alert] { margin: .4rem var(--assistant-padding); }
+.assistant-source { font-size: .85rem; margin: .45rem 0; }
+.assistant-source summary { cursor: pointer; color: var(--muted); }
+.assistant-source summary span { color: var(--gold); }
+.assistant-source > div {
+  background: var(--surface);
+  border-left: 2px solid var(--line-selected);
+  padding: .45rem .85rem;
+  max-height: 19rem;
+  overflow: auto;
+}
+.assistant-source code, .assistant-source small { display: block; color: var(--muted); }
+.assistant-compose {
+  border-top: 1px solid var(--line);
+  flex: none;
+  padding: .65rem var(--assistant-padding) 1.1rem;
+}
+.assistant-dialog .assistant-controls label { display: inline-flex; flex: none; flex-direction: row; white-space: nowrap; align-items: center; gap: .35rem; }
+.assistant-controls input[type=checkbox] { width: 1rem; height: 1rem; accent-color: var(--gold); }
+.assistant-dialog .assistant-controls select { width: auto; flex: none; padding: .32rem; }
+.assistant-dialog textarea {
+  width: 100%;
+  margin: .55rem 0;
+  display: block;
+  font-size: 1rem;
+  line-height: 1.6;
+  resize: vertical;
+  max-height: 16dvh;
+}
+.assistant-actions small { max-width: 26rem; margin-right: auto; }
+@media (max-width: 900px) {
+  .assistant-dialog.mobile-sheet .assistant-compose { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .assistant-dialog.mobile-sheet .modal-body button { padding: .45rem .6rem; min-height: 40px; }
+  .assistant-toolbar, .assistant-actions, .assistant-controls { gap: .38rem; }
+  .assistant-actions small { font-size: .72rem; line-height: 1.45; }
+  .assistant-dialog .assistant-controls select { max-width: 40%; }
+  .assistant-dialog .assistant-intro { padding: .25rem 0; }
+  .assistant-intro h3 { margin: .3rem 0; }
+  .assistant-intro p { margin-bottom: .7rem; }
+  .assistant-dialog.mobile-sheet .assistant-transcript { font-size: .96rem; }
+}
+@media (max-height: 500px) {
+  .assistant-dialog .assistant-toolbar { padding-block: .15rem; }
+  .assistant-dialog .assistant-actions small { display: none; }
+  .assistant-dialog .assistant-actions { justify-content: flex-end; }
+  .assistant-dialog textarea { margin-block: .25rem; height: 2.5rem; }
+}

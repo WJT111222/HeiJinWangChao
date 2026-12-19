@@ -7,6 +7,7 @@ import type { HaremGenderPreference } from '../domain/harem/schema';
 import type { TheaterLeaveGuard } from '../ui/game/TheaterPanel';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import type { AssistantScope } from '../assistant/threads';
 import { DataError, IdSchema } from '../domain/common';
 import type { GameState } from '../domain/state';
 import type { TurnDraft } from '../domain/drafts';
@@ -54,6 +55,25 @@ import { authorizeOpening } from '../ui/game/openingStart';
 import type { OpeningStart } from '../ui/game/openingStart';
 import { NoticeDialog, NoticeLinks } from '../ui/notices/Notices';
 import { useNotices } from '../ui/notices/useNotices';
+
+type AssistantPanel = typeof import('../ui/assistant/AssistantDialog').AssistantDialog;
+
+// Keep a missing assistant chunk local to this launch. Reopening can load it again.
+function AssistantHost(props: Parameters<AssistantPanel>[0]) {
+  const [Panel, setPanel] = useState<AssistantPanel | null>();
+  useEffect(() => {
+    let active = true;
+    void import('../ui/assistant/AssistantDialog').then(
+      module => { if (active) setPanel(() => module.AssistantDialog); },
+      () => { if (active) setPanel(null); },
+    );
+    return () => { active = false; };
+  }, []);
+  if (Panel) return <Panel {...props} />;
+  return <Dialog title="智能助手" closeLabel="关闭智能助手" small mobileVariant="sheet" onClose={props.onClose}>
+    <p role="status">{Panel === null ? '助手暂时无法加载，请检查网络后重新打开。' : '正在打开助手…'}</p>
+  </Dialog>;
+}
 
 const HistorySaves = lazy(() => import('../ui/history/HistorySaves').then(module => ({ default: module.HistorySaves })));
 const GameScreen = lazy(() =>
@@ -179,6 +199,22 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
   const navigationRevision = useRef(0);
   const theaterLeave = useRef<TheaterLeaveGuard | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Capture only the owner at launch. A route or instance change unmounts the old
+  // dialog immediately, even if its code is still loading or a reply is streaming.
+  const [assistant, setAssistant] = useState<AssistantScope>();
+  const assistantVisible = assistant === null
+    ? !gameRoute && route !== '#create'
+    : assistant && loaded && gameRoute && assistant.saveId === loaded.state.saveId &&
+      assistant.createdAt === loaded.state.createdAt && assistant.instance === loaded.instance;
+  useEffect(() => {
+    if (assistant !== undefined && !assistantVisible) setAssistant(undefined);
+  }, [assistant, assistantVisible]);
+  function openAssistant() {
+    setMenuOpen(false);
+    setAssistant(gameRoute && loaded
+      ? { saveId: loaded.state.saveId, createdAt: loaded.state.createdAt, instance: loaded.instance }
+      : null);
+  }
   const [immersive, setImmersive] = useState(false);
   useEffect(() => {
     setImmersive(false);
@@ -633,6 +669,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
             setMenuOpen(false);
             setImmersive(true);
           }} />}
+          {loaded && <button aria-haspopup="dialog" onClick={openAssistant}><span className="mobile-seal" aria-hidden="true">助</span>智能助手</button>}
           <button onClick={() => { setMenuOpen(false); navigate(); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">首</span>}游戏首页</button>
           <button onClick={() => { setMenuOpen(false); navigate(); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">票</span>}切换存档</button>
           <button onClick={() => { setMenuOpen(false); openSettings(true); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">设</span>}设置</button>
@@ -675,6 +712,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
               immersive={immersive}
               onExitReading={leaveReading}
               openingStart={openingStart.current}
+              onOpenAssistant={openAssistant}
               onOpenSettings={() => settingsOpen?requestSettingsClose():openSettings()}
               theaterLeave={theaterLeave}
               onCloseSettings={requestSettingsClose}
@@ -724,15 +762,15 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           </main>
         )
       ) : (
-        !desktopUi ? <MobileHomeScreen saves={saves} active={active?.saveId} repository={repository}
-          loading={homeLoading} busy={busy || backupExport.exporting} blocked={settingsOpen || Boolean(deleting) || Boolean(notices.kind) || Boolean(importing) || saveReportOpen}
+        !desktopUi ? <MobileHomeScreen onOpenAssistant={openAssistant} saves={saves} active={active?.saveId} repository={repository}
+          loading={homeLoading} busy={busy || backupExport.exporting} blocked={assistant === null || settingsOpen || Boolean(deleting) || Boolean(notices.kind) || Boolean(importing) || saveReportOpen}
           onHistory={setHistorySaveId} onImport={openImport} onExport={save => save.status === 'readable' && void exportBackups([save.saveId])} backupExporting={backupExport.exporting}
           backupOf={backupOf} noticeAction={shareAction} backupReminder={loading ? undefined : backupReminder}
           hasDraft={hasDraft} notice={saveNotice} listError={databaseOpenError ?? listWarning} deleteDisabled={!listReady || !repository} storageOpenNotice={storageOpenNotice} notices={<NoticeLinks onOpen={notices.open}/>}
           deletion={deletedTicket} onVoidShown={()=>setDeletedTicket(undefined)}
           onCreate={()=>{changeForm(form);navigate('create');}} onOpen={openSave} onSelect={selectSave}
           onDelete={requestDelete} onReport={() => setSaveReportOpen(true)} onSettings={()=>setSettingsOpen(true)} music={<MusicToggle/>} onRefresh={refreshSaves}/> :
-        <HomeScreen appearance={appearance} count={saves.length} loading={homeLoading} canCreate={!!repository} storageOpenNotice={storageOpenNotice}
+        <HomeScreen onOpenAssistant={openAssistant} appearance={appearance} count={saves.length} loading={homeLoading} canCreate={!!repository} storageOpenNotice={storageOpenNotice}
           active={active ? `${active.title} · 保存于 ${dateTime(active.updatedAt)}` : undefined}
           hasDraft={hasDraft} notice={saveNotice} notices={<NoticeLinks onOpen={notices.open} />}
           onCreate={() => { changeForm(form); navigate('create'); }} onContinue={() => active && openSave(active.saveId)}
@@ -754,6 +792,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           </>}
         </HomeScreen>
       )}
+      {assistant !== undefined && assistantVisible && <AssistantHost scope={assistant} settings={settings} onClose={() => setAssistant(undefined)} />}
       {saveReportOpen && <Dialog paperPalette tone="paper" title="上报读档问题" small mobileVariant="sheet" onClose={() => setSaveReportOpen(false)}>
         {persistence !== undefined && <SaveDatabaseOpenDiagnostics persistence={persistence}/>}
         <SuggestionFeedback initialCategory="problem" />

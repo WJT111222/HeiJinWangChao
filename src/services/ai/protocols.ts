@@ -7,7 +7,7 @@ import { secretFor } from './snapshot';
 import { AiError } from './errors';
 import { attachFailureDiagnostic, classifyUpstreamPayload } from './failureDiagnostic';
 import { deepseekVariablesThinking, thinkingParameters } from './thinking';
-import { checkFinish, knownSamplingLimit, samplingFields, skipsPresetSampling, skipsTemperature, usesCompletionTokens } from './compat';
+import { checkFinish, providerToolFinish, knownSamplingLimit, samplingFields, skipsPresetSampling, skipsTemperature, usesCompletionTokens } from './compat';
 import type { PresetSamplingInspection } from './compat';
 import { isGeminiCompatible, isOpenAiCompatible } from './configuration';
 export interface AiMessage {
@@ -83,6 +83,7 @@ export function wireRequest(
   messages: readonly AiMessage[],
   stream: boolean,
   presetSampling?: Sampling,
+  prepareAssistant?: (body: Record<string, unknown>) => void,
 ) {
   if (!messages.length || !snapshot.model) throw new AiError('configuration');
   const sampling = (snapshot.stage === 'story' || snapshot.stage === 'theater') ? presetSampling : undefined;
@@ -105,13 +106,14 @@ export function wireRequest(
   const max = cap.maxOutputTokens ? params.maxOutputTokens : undefined;
   const thinking = thinkingParameters(snapshot.thinkingCapability, protocol === 'anthropic' ? max ?? 4096 : max);
   const desiredTemperature = sampling ? sampling.temperature : params.temperature;
-  const rememberedTemperature = protocol === 'openai' && skipsTemperature(snapshot.channel, snapshot.model);
+  const assistant = snapshot.stage === 'assistant';
+  const rememberedTemperature = protocol === 'openai' && skipsTemperature(snapshot.channel, snapshot.model, assistant);
   const temperature =
     cap.temperature && !thinking.anthropic && !(protocol === 'anthropic' && (desiredTemperature ?? 0) > 1)
       && !rememberedTemperature
       ? desiredTemperature
       : undefined;
-  const completionTokens = protocol === 'openai' && usesCompletionTokens(snapshot.channel, snapshot.model);
+  const completionTokens = protocol === 'openai' && usesCompletionTokens(snapshot.channel, snapshot.model, assistant);
   if (completionTokens && max !== undefined) diagnostics.push('MAX_COMPLETION_TOKENS_FIELD');
   if (desiredTemperature !== undefined && temperature === undefined)
     diagnostics.push('TEMPERATURE_SKIPPED_UNSUPPORTED');
@@ -206,6 +208,12 @@ export function wireRequest(
       if (sampling.frequency_penalty !== undefined || sampling.presence_penalty !== undefined) diagnostics.push('PRESET_PENALTIES_UNSUPPORTED');
     }
   }
+  if (assistant) {
+    // Request stream usage from known providers without imposing an extra field on compatibility gateways.
+    if (stream && isOpenAiCompatible(protocol) && ['api.openai.com', 'api.deepseek.com'].includes(new URL(url).hostname))
+      body.stream_options = { include_usage: true };
+    prepareAssistant?.(body);
+  }
   return {
     url,
     init: {
@@ -269,13 +277,13 @@ export function rejectedUpstream(protocol: RequestSnapshot['channel']['protocol'
   return failure;
 }
 export function responseText(value: unknown, protocol: RequestSnapshot['channel']['protocol'], allowOutputLimit = false,
-  diagnosticSecrets: readonly string[] = [], metadataOnly = false) {
+  diagnosticSecrets: readonly string[] = [], metadataOnly = false, hasToolCalls = false) {
   const data = record(value);
   if (data.error || (protocol === 'vertex' && vertexErrorCode(data)))
     throw rejectedUpstream(protocol, data, 'json', diagnosticSecrets, undefined, { metadataOnly });
   if (isOpenAiCompatible(protocol)) {
     const choice = record(array(data.choices)[0]);
-    checkFinish(choice.finish_reason, allowOutputLimit);
+    if (!hasToolCalls || !providerToolFinish(protocol, choice.finish_reason)) checkFinish(choice.finish_reason, allowOutputLimit);
     const content = record(choice.message).content;
     return typeof content === 'string'
       ? content
@@ -293,7 +301,7 @@ export function responseText(value: unknown, protocol: RequestSnapshot['channel'
       .map((p) => string(record(p).text))
       .join('');
   }
-  checkFinish(data.stop_reason, allowOutputLimit);
+  if (!hasToolCalls || !providerToolFinish(protocol, data.stop_reason)) checkFinish(data.stop_reason, allowOutputLimit);
   return array(data.content)
     .filter((part) => record(part).type === 'text')
     .map((part) => string(record(part).text))

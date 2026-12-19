@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer, type Plugin, type ViteDevServer } from 'vite';
 import { catalogFormat, type Catalog, type Capability, type Knowledge, type Shard } from '../src/assistant/types';
 
@@ -8,7 +8,7 @@ function digest(data: unknown) {
 
 export function knowledgeAssets({ version, knowledge, capabilities }: {
   version: string; knowledge: Knowledge[]; capabilities: Capability[];
-}) {
+}, buildId: string) {
   const assets = new Map<string, string>();
   const groups = new Map<string, Knowledge[]>();
   const entries = knowledge.map(item => {
@@ -19,26 +19,35 @@ export function knowledgeAssets({ version, knowledge, capabilities }: {
   });
   const shards: Record<string, string> = {};
   for (const [domain, rows] of groups) {
-    const hash = digest([catalogFormat, version, domain, rows]);
+    const hash = digest([catalogFormat, version, buildId, domain, rows]);
     shards[domain] = hash;
-    const shard: Shard = { version, domain, digest: hash, knowledge: rows };
+    const shard: Shard = { version, buildId, domain, digest: hash, knowledge: rows };
     assets.set(`${hash}.json`, JSON.stringify(shard));
   }
-  const index = { format: catalogFormat, version, entries, capabilities, shards };
+  const index = { format: catalogFormat, version, buildId, entries, capabilities, shards };
   const catalog: Catalog = { ...index, revision: digest(index) };
   assets.set('catalog.json', JSON.stringify(catalog));
   return assets;
 }
 
-async function generate(server: ViteDevServer) {
-  const { official } = await server.ssrLoadModule('/src/assistant/official.ts');
-  return knowledgeAssets(official);
-}
-
 /** HMR invalidates the SSR module graph. The game entry never imports these definitions. */
 export function assistantKnowledge(): Plugin {
+  // Scope even two builds of the same release (or a source archive without Git) to their own client.
+  const buildId = randomUUID();
+  const generated = new WeakMap<object, Map<string, string>>();
+  async function generate(server: ViteDevServer) {
+    const { official } = await server.ssrLoadModule('/src/assistant/official.ts');
+    const cached = generated.get(official);
+    if (cached) return cached;
+    const assets = knowledgeAssets(official, buildId);
+    generated.set(official, assets);
+    return assets;
+  }
   return {
     name: 'assistant-knowledge',
+    config() {
+      return { define: { 'import.meta.env.VITE_ASSISTANT_BUILD': JSON.stringify(buildId) } };
+    },
     configureServer(server) {
       server.middlewares.use('/assistant-knowledge', async (request, response) => {
         try {

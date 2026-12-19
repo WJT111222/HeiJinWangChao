@@ -32,7 +32,7 @@ import { stages } from './modelStages';
 import './ai-connections.css';
 
 const routingGroups = [['主线回合', stages.slice(0, 4)], ['手机', stages.slice(4, 7)], ['记忆', stages.slice(7, 8)], ['扩展功能', stages.slice(8)]] as const;
-const short: Record<ModelRoute, string> = { story: '正文', entities: '人物与实体', variables: '主角与现场', world: '场外与网络', memory: '记忆总结', phone:'私聊', phoneGroup: '群聊', blackbook:'小黑书', theater:'小剧场', imagePrompt:'生图提示词', diary:'伴侣日记' };
+const short: Record<ModelRoute, string> = { story: '正文', entities: '人物与实体', variables: '主角与现场', world: '场外与网络', memory: '记忆总结', phone:'私聊', phoneGroup: '群聊', blackbook:'小黑书', theater:'小剧场', imagePrompt:'生图提示词', diary:'伴侣日记', assistant:'智能助手' };
 type Optional = Exclude<ModelRoute, 'story'>;
 type TestState = { model: string; status: 'loading' | 'ok' | 'err'; text: string };
 

@@ -4,6 +4,7 @@ import { stageCommands } from '../domain/stageCommands';
 import { systemFlowTextOperations } from '../domain/systemFlow/protocol';
 import { systemTemplateIds } from '../domain/systemFlow/schema';
 import { createSystemConfig } from '../domain/systemFlow/templates';
+import { worldRuleNames } from '../services/validation/worldDiagnostics';
 import { domainRuleNames } from '../executors/variableText/aggregateDiagnostics';
 import { textVariableCatalog } from '../executors/variableText/catalog';
 import { registrations, type PresetRegistration } from '../presets/registrations';
@@ -133,6 +134,11 @@ export const definitionKnowledge: Knowledge[] = [
       sources: [`src/services/ai/errors.ts#messages.${code}`], conditions: ['通用提示，具体原因需结合请求与失败阶段'],
     };
   }),
+  ...Object.entries(worldRuleNames).map(([code, title]) => ({
+    domain: 'errors', id: `worldRule:${code}`, title, aliases: [code], summary: '场外与网络诊断 · ' + title,
+    sources: [`src/services/validation/worldDiagnostics.ts#worldRuleNames.${code}`],
+    conditions: ['适用于场外与网络的 worldRule，需结合实际诊断信息'],
+  })),
   ...Object.entries(domainRuleNames).map(([code, title]) => ({
     domain: 'errors', id: `rule:${code}`, title, aliases: [code], summary: '变量结算诊断 · ' + title,
     sources: [`src/executors/variableText/aggregateDiagnostics.ts#domainRuleNames.${code}`],

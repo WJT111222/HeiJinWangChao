@@ -13,11 +13,12 @@ async function loadAsset(file: string) {
 type AssetLoader = (file: string) => Promise<unknown>;
 
 function openCatalog(index: Catalog, load: AssetLoader) {
-  if (index.format !== catalogFormat || !index.revision || !index.version || !index.shards ||
+  if (index.format !== catalogFormat || !index.buildId || index.buildId !== import.meta.env.VITE_ASSISTANT_BUILD ||
+    !index.revision || !index.version || !index.shards ||
     !Array.isArray(index.capabilities) || index.capabilities.some(item => !item?.id)) throw new Error('Unsupported assistant catalog');
   const search = createSearch(index.entries);
   const cache = new Map<string, Promise<unknown>>();
-  const version = { version: index.version, revision: index.revision };
+  const version = { version: index.version, buildId: index.buildId, revision: index.revision };
   return {
     ...version,
     search,
@@ -36,7 +37,8 @@ function openCatalog(index: Catalog, load: AssetLoader) {
       }
       try {
         const shard = await pending as Shard;
-        if (shard.version === index.version && shard.digest === hash && shard.domain === entry.domain) {
+        if (shard.version === index.version && shard.buildId === index.buildId &&
+          shard.digest === hash && shard.domain === entry.domain) {
           const detail = shard.knowledge.find(row => row.id === id && row.domain === entry.domain);
           if (detail) return { ...version, detail };
         }
@@ -76,7 +78,7 @@ export function createLibrary(load: AssetLoader = loadAsset) {
       const snapshot = await promise;
       if (!snapshot || current !== promise) return;
       try {
-        return { version: snapshot.version, revision: snapshot.revision, hits: snapshot.search(query, options) };
+        return { version: snapshot.version, buildId: snapshot.buildId, revision: snapshot.revision, hits: snapshot.search(query, options) };
       } catch {
         return undefined;
       }

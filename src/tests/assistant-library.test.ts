@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
+import { version as gameVersion } from '../../package.json';
 import { knowledgeAssets } from '../../scripts/assistantKnowledge';
 import { createLibrary } from '../assistant/library';
 import { official } from '../assistant/official';
@@ -18,10 +19,10 @@ const feature: Contribution = {
   ],
 };
 
-function fixture(summary = '潮汐信息', version = '1.0') {
+function fixture(summary = '潮汐信息', version = '1.0', build = import.meta.env.VITE_ASSISTANT_BUILD) {
   const registered = registerKnowledge([feature]);
   const knowledge = registered.knowledge.map(row => ({ ...row, summary }));
-  return knowledgeAssets({ ...registered, version, knowledge });
+  return knowledgeAssets({ ...registered, version, knowledge }, build);
 }
 function parse(assets: Map<string, string>, name: string) {
   return JSON.parse(assets.get(name)!);
@@ -149,4 +150,19 @@ it('默认读取器区分游戏版本，不把旧站点缓存当作本版官方�
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('正式版本号相同也区分不同构建的目录和分片', async () => {
+  const local = fixture('潮汐信息', gameVersion);
+  const other = fixture('潮汐信息', gameVersion, 'other-build');
+  const index = parse(local, 'catalog.json');
+  const stale = parse(other, 'catalog.json');
+  expect(index.version).toBe(stale.version);
+  expect(index.revision).not.toBe(stale.revision);
+  expect(index.shards.harbor).not.toBe(stale.shards.harbor);
+  const foreign = createLibrary(async name => parse(other, name));
+  expect(await foreign.search('潮汐')).toBeUndefined();
+  const library = createLibrary(async name => name === 'catalog.json' ? index : { ...parse(local, name), buildId: stale.buildId });
+  expect((await library.search('潮汐'))?.buildId).toBe(index.buildId);
+  expect(await library.read('feature:tide')).toBeUndefined();
 });

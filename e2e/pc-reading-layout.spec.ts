@@ -73,7 +73,7 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
       expect(brand.x + brand.width).toBeLessThan(row.x);
       await expect(page.getByRole('navigation', { name: '世界资料分类' }).getByRole('button')).toHaveCount(10);
       const system = page.getByRole('navigation', { name: '系统操作' });
-      await expect(system.locator('button > span:last-child')).toHaveText(['设置', '返回首页']);
+      await expect(system.locator('button > span:last-child')).toHaveText(['智能助手', '设置', '返回首页']);
       await system.getByRole('button', { name: '返回首页', exact: true }).scrollIntoViewIfNeeded();
       await expect(system.getByRole('button', { name: '返回首页', exact: true })).toBeInViewport({ ratio: .99 });
       if (size.height === 520) await capture(`after-short-dock`);
