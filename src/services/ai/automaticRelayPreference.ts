@@ -1,4 +1,4 @@
-import { aiConfigKey, readAiConfig, saveAiConfig } from './configuration';
+import { captureAiConfigUndo, readAiConfig, saveAiConfig } from './configuration';
 import { CredentialVault } from './credentials';
 import { withAiSaveLock } from './settingsWriteLock';
 import { secretFor, type RequestSnapshot } from './snapshot';
@@ -16,14 +16,9 @@ export async function persistAutomaticRelay(snapshot: RequestSnapshot): Promise<
       const vault = new CredentialVault(sessionStorage, localStorage);
       if (vault.get(channel.id) !== secretFor(snapshot)) return false;
 
-      const original = localStorage.getItem(aiConfigKey);
-      if (original === null) return false;
+      const restoreConfig = captureAiConfigUndo(localStorage);
       registerUndo(() => {
-        try {
-          if (localStorage.getItem(aiConfigKey) !== original) localStorage.setItem(aiConfigKey, original);
-          if (localStorage.getItem(aiConfigKey) === original) return;
-        } catch { /* The shared fence reports unverified restoration. */ }
-        return '保存失败：浏览器无法恢复原配置。';
+        if (!restoreConfig()) return '保存失败：浏览器无法恢复原配置。';
       });
       saveAiConfig(localStorage, {
         ...latest,

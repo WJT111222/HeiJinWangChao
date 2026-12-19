@@ -189,9 +189,11 @@ test('私聊回复继承现场模型，独立选择保存后可恢复',async({pa
   expect(posts).toHaveLength(0);
 });
 
-test('辅助路由共享渠道草稿，恢复默认跟随后仍能找回独立选模', async ({page}) => {
+test('辅助路由共享渠道草稿，恢复默认跟随和旧标签保存后仍能找回独立选模', async ({page, context}) => {
   test.setTimeout(120000);
   const posts = await seed(page,false);
+  const old = await context.newPage();
+  await old.goto('/');
   const root = settingsOf(page);
   await openChannel(root,'story渠道');
   await root.getByLabel('渠道名称',{exact:true}).fill('本页未保存渠道');
@@ -220,10 +222,33 @@ test('辅助路由共享渠道草稿，恢复默认跟随后仍能找回独立�
   await openChannel(root,'本页未保存渠道');
   await expect(root.getByLabel('渠道名称',{exact:true})).toHaveValue('本页未保存渠道');
   await saveAi(root);
-  const stored = await page.evaluate(()=>JSON.parse(localStorage.getItem('heijin.ai.v1')!));
-  for (const [key] of stages) expect(stored.routes[key]).toMatchObject({mode:'independent',channelId:'world'});
-  expect(stored.routes.assistant.modelId).toBe('help-model');
+  const { stored, assistant } = await page.evaluate(() => ({
+    stored: JSON.parse(localStorage.getItem('heijin.ai.v1')!),
+    assistant: JSON.parse(localStorage.getItem('heijin.ai.assistant-route.v1')!),
+  }));
+  expect(stored.routes).not.toHaveProperty('assistant');
+  for (const [key] of stages) expect(key === 'assistant' ? assistant : stored.routes[key]).toMatchObject({mode:'independent',channelId:'world'});
+  expect(assistant.modelId).toBe('help-model');
   expect(stored.routes.story).toEqual({channelId:'story',modelId:'story-model'});
   expect(stored.channels[0].name).toBe('本页未保存渠道');
+  // 另一页沿用主线严格 Schema，在原有设置锁内读取并保存正文模型。
+  const legacy = await old.evaluate(async () => {
+    const path = '/src/tests/fixtures/aiMainConfig.ts', lock = '/src/services/ai/settingsWriteLock.ts';
+    const { readAiConfig, saveAiConfig } = await import(path);
+    const { withAiSaveLock } = await import(lock);
+    return withAiSaveLock((publish: () => void) => {
+      const config = readAiConfig(localStorage);
+      saveAiConfig(localStorage, { ...config, routes: { ...config.routes, story: { ...config.routes.story, modelId: 'legacy-edit' } } });
+      publish();
+      return config;
+    });
+  });
+  expect(legacy).toEqual(stored);
+  await old.close();
+  await page.reload();
+  await open(page);
+  await selected(page,'正文生成模型','legacy-edit');
+  await selected(page,'智能助手渠道','world');
+  await selected(page,'智能助手模型','help-model');
   expect(posts).toHaveLength(0);
 });

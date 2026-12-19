@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { waitForCommittedTurn } from './helpers/gameLayout';
+import { openWorkflow, waitForCommittedTurn } from './helpers/gameLayout';
 import { replyToModelProbe } from './helpers/modelProbe';
 import { expect, test } from './helpers/test';
 
@@ -151,16 +151,7 @@ test('使用原备份覆盖同名同 ID 存档后，新实例不继承旧助手�
   await closeAssistant(page);
   const original = await game(page);
   await page.goto('/?assistant-isolation');
-  await page.evaluate(async () => {
-    const path = '/src/services/storage/saveRepository.ts';
-    const { SaveRepository } = await import(path);
-    const repo = await SaveRepository.open();
-    try {
-      const { state, draft } = await repo.loadGame('save-a');
-      const entry = { state, draft };
-      await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation, { overwrite: true });
-    } finally { repo.close(); }
-  });
+  await overwriteWithSameBackup(page);
   const replaced = await game(page);
   expect(replaced.state.createdAt).toBe(original.state.createdAt);
   expect(replaced.instance).not.toBe(original.instance);
@@ -171,4 +162,173 @@ test('使用原备份覆盖同名同 ID 存档后，新实例不继承旧助手�
   expect(wires).toHaveLength(2);
   expect(JSON.stringify(wires[1])).not.toContain('覆盖前的远航计划');
   expect(JSON.stringify(wires[1])).not.toContain(answer(1));
+});
+
+async function overwriteWithSameBackup(page: Page) {
+  await page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open();
+    try {
+      const { state, draft } = await repo.loadGame('save-a');
+      const entry = { state, draft };
+      await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation, { overwrite: true });
+    } finally { repo.close(); }
+  });
+}
+
+const oldQuestion = '请从存档确认甲档当前回合';
+const partial = '已经查到原先的回合';
+const lateAnswer = '迟到的旧资料结论';
+const freshAnswer = '新档会话已就绪';
+type PendingWindow = typeof window & {
+  heldReply: {
+    requests: { stream: boolean; messages: { content: string }[] }[];
+    finish?: () => void;
+    aborted: boolean;
+  };
+};
+
+// Keep just the final model stream open. The query, read transaction, result packing,
+// page switch and thread persistence all run through the normal application.
+async function beginRead(page: Page, mobile: boolean, turn: 1 | 2) {
+  await page.addInitScript(({ partial, lateAnswer, freshAnswer }) => {
+    const original = fetch.bind(window);
+    const held: PendingWindow['heldReply'] = { requests: [], aborted: false };
+    Object.assign(window, { heldReply: held });
+    window.fetch = async (input, init) => {
+      if (!String(input).startsWith('https://chat-isolation.mock.invalid/') || init?.method !== 'POST')
+        return original(input, init);
+      const body = JSON.parse(String(init.body));
+      if (body.model !== 'mock-assistant') return original(input, init);
+      held.requests.push(body);
+      const headers = { 'Content-Type': 'text/event-stream' };
+      const frame = (content: string, done = false) => 'data: ' + JSON.stringify({
+        choices: [{ index: 0, delta: { content }, finish_reason: done ? 'stop' : null }],
+      }) + '\n\n' + (done ? 'data: [DONE]\n\n' : '');
+      if (held.requests.length === 1) {
+        const calls = [{ id: 'read-turn', name: 'save_query', args: { path: '/turnNumber' } }];
+        return new Response(frame(JSON.stringify({ kind: 'calls', calls }), true), { headers });
+      }
+      if (held.requests.length !== 2) return body.stream
+        ? new Response(frame(freshAnswer, true), { headers })
+        : Response.json({ choices: [{ message: { content: freshAnswer }, finish_reason: 'stop' }] });
+      const encoder = new TextEncoder();
+      let cancelled = false;
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(frame(partial)));
+          init.signal?.addEventListener('abort', () => { held.aborted = true; });
+          held.finish = () => {
+            if (cancelled) return;
+            controller.enqueue(encoder.encode(frame(lateAnswer, true)));
+            controller.close();
+          };
+        },
+        cancel() { cancelled = true; },
+      }), { headers });
+    };
+  }, { partial, lateAnswer, freshAnswer });
+  await seed(page);
+  if (turn === 2) {
+    await page.getByRole('textbox', { name: '你的行动', exact: true }).fill('走到渡口');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await waitForCommittedTurn(page, 2);
+  }
+  await openAssistant(page, mobile);
+  const chat = assistant(page);
+  await chat.getByRole('checkbox', { name: '流式' }).check();
+  await question(page).fill(oldQuestion);
+  await chat.getByRole('button', { name: '发送', exact: true }).click();
+  await expect(chat.locator('.assistant-answer')).toHaveText(partial);
+  const requests = await page.evaluate(() => (window as PendingWindow).heldReply.requests);
+  expect(requests).toHaveLength(2);
+  expect(requests[1].stream).toBe(true);
+  const result = JSON.parse(requests[1].messages.at(-1)!.content).results[0];
+  expect(result.name).toBe('save_query');
+  const output = JSON.parse(result.content);
+  expect(output).toMatchObject({
+    kind: 'live', layer: 'save', owner: { saveId: 'save-a', turn }, data: { path: '/turnNumber', value: turn },
+  });
+  const { state, instance } = await game(page);
+  expect(output.owner.instance).toBe(instance);
+  return { saveId: state.saveId, createdAt: state.createdAt, instance };
+}
+
+async function finishRead(page: Page) {
+  await page.evaluate(() => (window as PendingWindow).heldReply.finish!());
+}
+
+async function verifyStopped(page: Page, scope: Awaited<ReturnType<typeof beginRead>>) {
+  const chat = assistant(page);
+  await expect(chat).toContainText(/数据已变化|已停止/);
+  await expect(chat).not.toContainText(lateAnswer);
+  const last = await page.evaluate(async scope => {
+    const path = '/src/assistant/threads.ts';
+    const { createThreads } = await import(path);
+    return (await createThreads(scope).list())[0].turns.at(-1);
+  }, scope);
+  expect(last).toMatchObject({ question: oldQuestion, status: 'stopped', requests: 2 });
+  expect(last.answer).not.toContain(lateAnswer);
+}
+
+test('助手读档后跨标签撤回回合，迟到的完整答复不会保存在本地或显示为有效答案', async ({ page, context, isMobile }) => {
+  const scope = await beginRead(page, isMobile, 2);
+  const other = await context.newPage();
+  await other.goto('/?assistant-isolation#game/save-a');
+  await waitForCommittedTurn(other, 2);
+  await openWorkflow(other);
+  await other.getByRole('button', { name: /^撤回（/ }).click();
+  const confirm = other.getByRole('dialog', { name: '撤回上一回合', exact: true });
+  await confirm.getByRole('button', { name: '确认撤回', exact: true }).click();
+  await expect(confirm).toBeHidden();
+  const restored = await game(other);
+  expect(restored.state.turnNumber).toBe(1);
+  expect(restored.instance).toBe(scope.instance);
+  await page.bringToFront();
+  await finishRead(page);
+  await verifyStopped(page, scope);
+  await expect(assistant(page).locator('.assistant-answer')).toHaveCount(0);
+  expect(await game(page)).toEqual(restored);
+});
+
+test('助手流式答复中另一标签用原备份覆盖同 ID 存档，不保留旧结果或继承旧线程', async ({ page, context, isMobile }) => {
+  const scope = await beginRead(page, isMobile, 1);
+  const other = await context.newPage();
+  await other.goto('/?assistant-isolation');
+  await overwriteWithSameBackup(other);
+  const replaced = await game(other);
+  expect(replaced.state.createdAt).toBe(scope.createdAt);
+  expect(replaced.instance).not.toBe(scope.instance);
+  await page.bringToFront();
+  await finishRead(page);
+  await verifyStopped(page, scope);
+  await expect(assistant(page).locator('.assistant-answer')).toHaveCount(0);
+  await page.reload();
+  await openAssistant(page, isMobile);
+  await expect(assistant(page).locator('.assistant-turn')).toHaveCount(0);
+});
+
+test('助手读取后切换存档会中止原流，晚到回答和旧档查询不进入新档会话', async ({ page, isMobile }) => {
+  const scope = await beginRead(page, isMobile, 1);
+  await page.evaluate(() => { location.hash = '#game/save-b'; });
+  await expect(assistant(page)).toBeHidden();
+  await openAssistant(page, isMobile);
+  await expect.poll(() => page.evaluate(() => (window as PendingWindow).heldReply.aborted)).toBe(true);
+  await finishRead(page);
+  await question(page).fill('这是乙档的问题');
+  await assistant(page).getByRole('button', { name: '发送', exact: true }).click();
+  await expect(assistant(page).locator('.assistant-answer')).toHaveText(freshAnswer);
+  const requests = await page.evaluate(() => (window as PendingWindow).heldReply.requests);
+  expect(requests).toHaveLength(3);
+  expect(requests[2].stream).toBe(false);
+  for (const text of [oldQuestion, partial, lateAnswer, 'read-turn']) {
+    expect(JSON.stringify(requests[2])).not.toContain(text);
+    await expect(assistant(page)).not.toContainText(text);
+  }
+  await page.evaluate(() => { location.hash = '#game/save-a'; });
+  await expect(assistant(page)).toBeHidden();
+  await openAssistant(page, isMobile);
+  await verifyStopped(page, scope);
+  await expect(assistant(page)).not.toContainText(freshAnswer);
 });

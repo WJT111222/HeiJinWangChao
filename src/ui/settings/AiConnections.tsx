@@ -2,7 +2,7 @@ import { compatibleBase, credentialScope } from '../../services/ai/compatibleEnd
 import { classifyAiAddress, isDirectOnlyAiAddress } from '../../services/ai/address';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  aiConfigKey, AiConfigSchema,
+  AiConfigSchema, captureAiConfigUndo,
   defaultAiConfig, defaultMaxOutputTokens,
   newChannel,
   readAiConfig,
@@ -348,17 +348,10 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
         // Snapshot both physical locations before touching either. Other channels need no write or rollback.
         const touched = new Set([...remove, ...write.map(item => item.id)]);
         const before = credentials.filter(item => touched.has(item.id));
-        const originalConfig = localStorage.getItem(aiConfigKey);
+        const restoreConfig = captureAiConfigUndo(localStorage);
         registerUndo(() => {
           const result = vault.restore(before);
-          let configRestored = false;
-          try {
-            if (localStorage.getItem(aiConfigKey) !== originalConfig) {
-              if (originalConfig === null) localStorage.removeItem(aiConfigKey);
-              else localStorage.setItem(aiConfigKey, originalConfig);
-            }
-            configRestored = localStorage.getItem(aiConfigKey) === originalConfig;
-          } catch { /* Report an unreadable or partially restored configuration below. */ }
+          const configRestored = restoreConfig();
           if (!result.restored) {
             const affected = result.failedIds.map(id => candidates.find(item => credentialId(item) === id)?.name || '未命名渠道');
             return `保存失败：浏览器存储没能完全恢复或核验，请检查密钥存储状态（${affected.join('、')}）${configRestored ? '' : '及渠道配置'}。`;

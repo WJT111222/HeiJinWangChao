@@ -10,7 +10,18 @@ import { browserCredentials } from './credentials';
 import { contextStatistics } from '../../prompts/statistics';
 import { cancelBudgetAnalyses } from '../../prompts/budgetAnalysis';
 
+// Local attribution only. Neither the save instance nor these settings enter request bodies.
+export interface InspectionBasis {
+  createdAt: string;
+  instance: string | null;
+  turnId: string;
+  stream: boolean;
+  timeoutSeconds: number;
+  writing?: import('../../domain/storyWriting').StoryWriting;
+}
+
 export interface InspectionScope {
+  basis?: InspectionBasis;
   /** Joins the temporary response by exact request, without storing response values here. */
   responseId?: string;
   kind: 'stage' | 'memory' | 'blackbook' | 'system-shop';

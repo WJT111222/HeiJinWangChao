@@ -118,3 +118,13 @@
   .assistant-dialog .assistant-actions { justify-content: flex-end; }
   .assistant-dialog textarea { margin-block: .25rem; height: 2.5rem; }
 }
+.assistant-repeat {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  color: var(--gold);
+  font-size: .85rem;
+  margin-bottom: .4rem;
+}
+.assistant-repeat > span { flex: 1; }
+.assistant-repeat > button { flex: none; }

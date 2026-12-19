@@ -1,14 +1,12 @@
 # 《黑金王朝》内置 AI 助手专项设计报告
 
-**第二阶段 · [集成基线 #442 · 46fe311](https://github.com/WJT111222/HeiJinWangChao/commit/46fe3114c6eacfae73e76171e0e168cac411f8c4) · [V1.4.5](../package.json)**
+**第三阶段 · [集成基线 #443 · b080016](https://github.com/WJT111222/HeiJinWangChao/commit/b08001615426da588273a0a7aca4e8391c2c7ec1) · [V1.4.5](../package.json)**
 
 ## 1. 结论与决策
 
 玩家始终与同一个助手交流。它根据意图在查玩法、讨论剧情、读存档、诊断和操作之间自然衔接。讨论只产生会话内容。明确委托后，助手可自主组合多步操作，权限目标接近玩家能在游戏内完成的管理动作，无需逐项确认。所有写入复用现有业务接口，结果以读取和保存回执为准。
 
-**第二阶段交付独立对话与官方知识问答。** 入口可在首页和存档内使用。助手使用单独的模型分配、会话库与取消信号，只能调用官方检索、详情和能力发现。它不参与四阶段工作流，未使用时零新增助手模型请求。下表是完整产品的目标场景。第 4 至 6 节中的实时取证和实际修改分别在第三、第四阶段接入。
-
-沿用 [AGENTS.md](../AGENTS.md) 的游戏性 > 流畅性 > 计费 > 校验。覆盖率和耗时仅帮助研发取舍，不增加审批、剧情语义校验、结算条件或强制重试。
+**第三阶段交付全局只读查询。** 首页有 10 项工具，进入存档后共 20 项。助手可以查事实、讨论分支、定位故障和给出建议，所有游戏操作仍由玩家执行。会话库、路由、取消信号和工具回执独立，未使用时零新增助手模型请求。下表描述完整产品目标，其中所有修改、结算和付费恢复均留到第四阶段。
 
 | 玩家任务 | 助手怎样完成 | 成功依据 |
 | --- | --- | --- |
@@ -19,7 +17,7 @@
 
 ### 审查边界
 
-旧稿基于 V1.4.2 的 #422。此次以主线的可执行定义和实际接口为据，[DEVELOPMENT.md](../DEVELOPMENT.md) 及历次交付记录用于追溯。下文项目内链接相对本报告，版本对照以页首提交为准。第 9 节保留上次固定提交的第三方源码及许可审查，没有引入第三方框架。
+本阶段从 #443 合入后的集成头开发。对照 [main 420d194](https://github.com/WJT111222/HeiJinWangChao/commit/420d194290f8d8666f16d5a39d30160bd5872ba5)，主线独有的 #440 调整 OpenAI 流式兼容，#441 调整创角补全预算并纳入请求记录。双方的存档、草稿、世界书、设置和工作流读取接口仍相容。主线把 InspectionScope 拆成游戏与创角两类，后续汇合时把本期可选 basis 放在游戏分支，沿用主线创角记录开关。无明确存档实例归属的创角记录不作为本档证据。没有合入 main 或移植无关修复。第 9 节保留原有第三方源码及许可审查。
 
 ## 2. 从现有能力接入
 
@@ -32,7 +30,7 @@
 | 正常回合 | [turnCoordinator.ts](../src/workflows/turnCoordinator.ts)、[commitTurn](../src/services/storage/saveRepository.ts) | 正文 Story → 人物与实体 Entities → 主角与现场 Variables → 场外与网络 World → 正式结算。按开关和候选状态续跑。助手不加入阶段数组、预检、重试队列或回合锁的长任务。 |
 | 玩家变量 | [VariableManager](../src/ui/settings/VariableManager.tsx)、[分区与操作](../src/ui/settings/variableSections.ts)、[玩家编辑规则](../src/domain/playerVariables.ts)、[联动](../src/domain/playerVariableEffects.ts) | 沿用路径、标签、单位、实际可编辑性和联动结果。高权限写入与阶段命令目录分开，新增对象或字段必须有当前玩家接口支持。 |
 | 结算与诊断 | [结算结构](../src/domain/updateSettlement.ts)、[详情拼合](../src/domain/updateInspection.ts)、[界面判别](../src/ui/game/WorkflowPanel.tsx)、[失败诊断](../src/services/ai/failureDiagnostic.ts) | 先查存档的摘要，再补同一回合的可用详情和本页请求。保留未记录、已截断、局部成功等区别。 |
-| 设置与模型 | [本地设置](../src/ui/settings/model.ts)、[模型路由](../src/services/ai/configuration.ts)、[快照](../src/services/ai/snapshot.ts)、[AI 设置保存](../src/ui/settings/AiConnections.tsx) | 普通偏好与 AI 配置走不同保存链。模型只看渠道代号、模型、能力及凭证是否可用，鉴权由发送端处理。 |
+| 设置与模型 | [本地设置](../src/ui/settings/model.ts)、[模型路由](../src/services/ai/configuration.ts)、[快照](../src/services/ai/snapshot.ts)、[AI 设置保存](../src/ui/settings/AiConnections.tsx) | 普通偏好与 AI 配置走不同保存链。模型只看渠道标识、名称、模型、协议及允许公开的参数，鉴权由发送端处理。 |
 | 提示词、预设 | [manifest 校验](../src/prompts/manifest.ts)、[选择](../src/prompts/selection.ts)、[加载](../src/prompts/loader.ts)、[预设注册](../src/presets/registrations.ts) | 查内置版本、玩家覆盖和当前被采用的版本。区分主线与小剧场，说明接管范围。 |
 | 长期剧情 | [历史搜索](../src/domain/memories/history.ts)、[召回](../src/domain/memories/recall.ts)、[只读视图](../src/prompts/sharedContext.ts) | 同一来源回合只计一次。人物认知、摘要、世界档案、正文各保留来源和视角。 |
 | 世界书 | [主槽位](../src/domain/worldbook/mainWorldbook.ts)、[库与版本](../src/services/storage/worldbookLibrary.ts)、[触发引擎](../src/domain/worldbook/trigger.ts)、[实际插入](../src/prompts/playerWorldbook.ts) | 区分内置、导入、启用、触发与最终发送。复用本地书库，不复制世界书数据库。 |
@@ -84,7 +82,7 @@
 1. 开发时按需生成，生产构建输出静态 JSON。目录只载索引必需的 ID、标题、别名、域及检索线索。按领域分片保留详细说明、源码文件与符号、适用条件、关联 ID。版本由目录和分片共同标识。检索命中后只展开需要的资料，游戏入口不导入提取器、不预取目录。
 2. 资料按程序版本、格式和内容指纹更新。同版本新增字段、改别名或改来源也重算。目录重取后失效旧缓存，分片按内容寻址，缺片、版本错位或读取失败只让对应资料不可用。缓存可丢弃，不占正式存档。旧路径只指向带历史标识的迁移说明，不把历史示例当作现行可操作路径。
 3. 先做原始 ID、错误码、路径模板和 UI 名称查找，再做中英文归一化、别名和中文片段匹配。精确标识没有依据时允许空结果。原始路径不被搜索词替代。用独立问题集记录命中、来源、无依据误报、体积、延迟与内存，长文和同义改写有明确收益时再比较 MiniSearch。
-4. 约定模块入口自动收集知识和能力描述。注册时声明稳定 ID、领域、来源、读或操作意图及适用条件。第一阶段允许发现声明和只读查询官方资料。第二阶段仅为官方知识工具绑定处理器。后续宿主按同一标识绑定读取适配器，区分静态定义和带时间、存档归属、视角的实时证据。写适配器与支付操作分期接入，不能从字段存在推导写权限。
+4. 约定模块入口自动收集知识和能力描述。注册时声明稳定 ID、领域、来源、读或操作意图及适用条件。第一阶段允许发现声明和只读查询官方资料。第二阶段仅为官方知识工具绑定处理器。第三阶段宿主按同一标识绑定读取适配器，区分静态定义和带时间、存档归属、视角的实时证据。写适配器与支付操作分期接入，不能从字段存在推导写权限。
 
 ### 3.3 多币种示例
 
@@ -120,53 +118,54 @@ await library.discover('workflow', 'read')
 
 在第一阶段的排序题之外，[独立问集](../src/tests/assistant-player-questions.ts) 用 12 个公开问题或 PR 中的玩家反馈改写，保留来源编号，单列命中表现。它只测试能否找到相应官方条目。端到端模拟另测读取、引用、缺失和切换构建。判断真实模型的事实正确率仍需独立评测。
 
-## 4. 实时存档、世界书与剧情证据（第三阶段规划）
+## 4. 当前数据与剧情证据
 
-### 4.1 每次提问只读必要数据
+### 4.1 每次提问独立持有读取范围
 
-面板打开时只带当前页面、存档实例标识、回合号、流程状态、选中对象引用与可用工具概览。若从失败卡片进入，再附相应失败摘要。初始界面已有的只读状态足够做轻量导航。要回答最新数值、做操作或核对分歧时，按需调用 [loadGame / loadMemoryStatus](../src/services/storage/saveRepository.ts)。纯讨论避开 [loadVariableSnapshot](../src/services/storage/saveRepository.ts)，它会在纯爱档缺少 epoch 时初始化控制记录。同样避开用于准备总结任务的 `loadMemoryContext`，它通过读写事务在缺失时创建存档控制记录。现有读取会解码状态对象，按字段返回只减少送模量，不能假设 IndexedDB 已能按路径局部读一个大对象。同一批查询共用一次快照，避免每个路径都解码整档。
+[会话宿主](../src/ui/assistant/useAssistant.ts) 把本次问题、已完成问答、设置读取函数及可用的存档句柄交给 [readSession](../src/assistant/session.ts)。第一条模型消息只含助手说明、工具定义、选中的对话和当前问题。首页不注册存档或工作流工具。模型不能传入另一个 saveId。玩家打开助手本身不会读完整存档、世界书或自动发送日志。
 
-会话归属采用 `saveId + createdAt + instance`，无实例的旧档按现有空值处理。每次任务另外持有本地 `runId` 和读取依据。跨回合、切档、[覆盖导入](../src/services/storage/saveRepository.ts)、[历史恢复](../src/services/storage/history/repository.ts)、撤回、变量保存后刷新相关证据。摘要维护在[正式 revision 不变时也能写入](../src/services/storage/saveRepository.ts)。因此不以 `saveId + revision` 长期复用整档缓存。快照留在宿主，给模型短引用。现有 [fingerprint](../src/domain/commands.ts) 是可还原内容的确定性字符串，不能当成短哈希写进工具结果。
+- 首次需要时通过 [loadGame](../src/services/storage/saveRepository.ts) 的 readonly 事务一起读取正式状态、草稿、实例。同批并行查询共用一次解码。避开会补建控制记录的 loadVariableSnapshot 和 loadMemoryContext。按路径送出一页字段或文本，IndexedDB 本地仍需解码整档。
+- 同一提问内按工具名和递归排序参数复用结果。官方目录和会话历史在任务中固定。读取过存档后，每轮模型返回时重读并比较本地快照内容，覆盖记忆压缩等 revision 不变的修改。内容改变则丢弃相应结果。没有统一版本的配置、书架、实时面板和日志仅合并同批相同查询，跨轮重新取证。失败不作为成功结果缓存。不会跨任务缓存存档。
+- 归属按 saveId、createdAt 和可缺省的 instance 核对。覆盖导入、撤回导致旧末回合消失或替换时停止接纳迟到的答案，前台切档也中止原流。普通新回合和字段编辑允许继续查询，已返回的引用始终表示当时的快照。卡片分别标明读取时间、来源层、存档实例、读取时回合与版本。具体事件回合在摘录和路径中，配置与书架属于本机。
+- [通用定位](../src/assistant/saveTools.ts) 复用玩家变量 JSON Pointer、变量分区及显示名，支持目录模板、对象键、别名和显式 Id / Ids / Ref 反向定位。按 ownerPath 深读，不把同名当作确定关联。主角、NPC、手机、经济、组织、任务、后宫、特殊系统等随实际结构遍历。金额同时保留最小单位与币种格式。归档日记单走专用入口，可还原命令的 fingerprint 和凭据字段不参与通用搜索。
 
-### 4.2 剧情检索顺序
+### 4.2 从人、时间与事件定位原文
 
-1. **先定位对象和视角。** 用姓名、别名、稳定 ID、身份关系及地点找人物、组织、任务、事件候选。同名保留多个对象。对势力发展或人生规划，补查资产负债、主势力绑定、相关目标、时间与未履约事项。对“我的角色知道吗”按角色资料作答，对“幕后在发生什么”按玩家所选全局视角给出处。查阅不改变任何角色认知。
-2. **再取摘要和来源。** 读 [short、medium、long、npcSummaries](../src/domain/memories/schema.ts)，沿 `sourceTurnIds`、`affectedEntityRefs` 与人物归属追溯。[npcContext](../src/prompts/npcContext.ts) 和 [npcMemory](../src/domain/memories/npcMemory.ts) 提供分层与归属依据。保留 observed、reported、suspected、unknown。[playerView](../src/ui/panels/playerView.ts)还整合特殊人物长期记忆、退场资料和旧私聊，[publicShortMemories](../src/domain/memories/publicMemory.ts)可只读补足旧档摘要。按归属抽取需要的行，不把缺失档案补写成推测。摘要覆盖多个回合，不能据此断言角色在每回合都在场。
-3. **补原文和时间线。** 明确回合直接定位 `journal`。询问当时的玩家原话时，先查留存的 playerAction 和 [recentStoryActions](../src/services/storage/saveRepository.ts)，未留存则只引用正文。精确短语用 `historyRecords → searchHistory`，其上限 20 条且返回整篇，截取命中附近段落再送模。复杂问题走 [recallJournal](../src/domain/memories/recall.ts)，结合任务、活跃及归档事件、组织、地点和时间线。`RecallCues.stage` 只有四阶段，普通讨论可用现有 story 阅读口径，场外分析显式选择相应线索，未来可提取无阶段的查询入口。不要伪造游戏回合。
-4. **近窗单取，旧史去重。** 召回会排除 `journal.slice(-windowSize)`，传 0 反而排除全部。沿用正窗口，另取近期命中。旧史[现有上限](../src/domain/memories/recall.ts)为转义序列化 24,000 字符、正文 16,000 字符、32 条，仍要按助手剩余预算裁剪。按回合 ID 合并重复引用，保留原段 UTF-16 范围、来源路径和截断说明。不同回合的更正分别展示。
-5. **最后形成推演。** 回答按“已确认经过、谁知道什么、尚未证实、可选走向”组织。来源卡按需展开回合、摘要、事件和世界书。缺少证据时直接说清缺哪段，给下一次精查入口。讨论文本、线程摘要、假设分支和引用从不进入 `journal`、`timeline`、正式记忆、NPC 记忆、世界书、下一回合草稿或自动总结输入。玩家明确要求采用某个想法时，在新的操作任务中表达目标或复制到行动输入框，保留原有发送动作。
+1. 先用 save_find 定位同名对象、别名或 ID。用 [memory_recall](../src/assistant/story/recall.ts) 组合 person、location、organization、event、from、to、turnId 与来源层。日期按北京时间整日解释，可选从早到晚浏览。人物或组织关联到的回合提供追查线索，不能单凭关联断言在场。
+2. [投影](../src/assistant/story/records.ts) 取短中长期、旧档回合摘要、NPC 原始与汇总记忆、已知信息、退场档案、关系网络、时间线和活跃或归档事件。沿 sourceTurnIds、affectedEntityRefs 和关系段追溯。区分 observed、reported、suspected、unknown 与可见性。助手可从全局观察，角色不因查询而获知信息。
+3. 复用 [searchHistory](../src/domain/memories/history.ts) 与 [recallJournal](../src/domain/memories/recall.ts) 的命中和排序，再按中文分词、实体、关系和时间补查全 journal，含正常召回排除的近期窗口。命中返回附近摘录及范围。按 turnId 或回合号用 [journal_read](../src/assistant/storyTools.ts) 取正式原文、摘要和留存输入。旧输入可回查 recentStoryActions，缺失不从情节反推。局部词语相似或人物同名仍可能误召回。
+4. shared_experiences 分关系段读取历史、共同经历、更正、约定、信物及计划。明确要求后 diary_read 经 diaryPage 列出归档并按 ID 续读，保留作者视角。助手提示词要求按多个时间点分析关系，区分经过、转述与假设。不会给缺失时期合成新记忆，也不写回下一回合。
 
-### 4.3 世界书有三种问题
+### 4.3 当前启用与历史发送分开查
 
-| 玩家问法 | 查询与回答依据 |
-| --- | --- |
-| “这本书怎么写？” | [shelf、enabledBooks](../src/services/storage/worldbookLibrary.ts) 返回配置和版本，按书、版本、条目 ID 查询 `getRelease`。两主槽可指内置资源、玩家书或空槽。[captureMainBooks](../src/services/storage/worldbookLibrary.ts)返回主书固定条目与完整版本，关键词触发另查。查内置正文时还要区别官方原文和玩家覆盖。可查指定的未启用书，显式标未启用。 |
-| “为什么这次可能触发？” | 用[预览入口](../src/services/worldbook/storyWorldbook.ts)做关键词探查。模拟具体局面时按实际消息、深度、主书关键词、普通书、seed、预算走[正式扫描的只读部分](../src/services/worldbook/storyWorldbook.ts)。预览采用独立 seed 等参数，结果不能当历史证据。只读查询不保存 `nextTimedState`，也不消费正式请求的激活记录。 |
-| “那一轮实际发了什么？” | 已有草稿有来源时按 [prepareWorldview(draft, true, instance)](../src/services/storage/saveRepository.ts)恢复当时主书，不能用新建快照冒充。普通书仍需区分扫描命中、预算裁剪和最终插入。[注入报告](../src/services/worldbook/injection.ts)按 channel 去重，最多 16 份，缺少 saveId/turnId。[装配](../src/services/worldbook/injection.ts)还会调整位置、预算和重复项。只能在能与当次请求精确关联时确认已发片段，否则告知“只能确认当前配置或预览结果”。 |
+[世界书查询](../src/assistant/worldbookTools.ts) 经 [openExisting](../src/services/storage/worldbookLibrary.ts) 读取已有书架，遇到缺库或版本不符不建库、不升级。可查两主槽、全局偏好、官方原文、玩家覆盖、安装书和留存版本，按 ID、标题、关键词和内容查条目。槽位启用与正文生效分别展示，空白覆盖按组装规则跳过。返回触发条件，不执行脚本、扫描或消耗计时状态。无归属的注入报告不能证明某回合实际发送。
 
-问答引用拟由宿主分配短 ID，如 `K2` 指版本化模块，`S1` 指某次读取的路径，`J4` 指回合原文，`B3` 指书与版本，`D1` 指具体失败。只给实际回传的摘录分配可展开引用。展示时解析为本地卡片，不能定位时显示来源不可用。卡片包含出处、读取时间或回合、视角、截断、证据对应的版本。模型推断可以保留并明确标注，引用机制不变成额外剧情审批。
+[设置查询](../src/assistant/settingsTools.ts) 比较默认及页面当前偏好、跟随链、协议和非敏感采样。按模块和条目查看官方文本、玩家覆盖、启停与接管状态，复用正式适用条件和纯爱模板转换。独立操作模板由清单发现。预设只读到宏与脚本运行前，未保存的设置表单、动态组装和历史发送需单独区分。历史证据仅限第 6 节能关联的留存记录。
+
+所有工具统一使用本轮 K 编号。结构化结果用于当前模型推理，独立会话保存回答及可展开的证据卡。来源引用随已完成问答保留，追问时重新查当前事实。
 
 ## 5. 工具注册、调度与高权限操作
 
 ### 5.1 用同一套业务动作支持手动和自主操作
 
-**第二阶段已接入的三项读取。** [能力声明](../src/assistant/assistantKnowledge.ts) 随第一阶段的模块发现进入目录。[处理器](../src/assistant/knowledgeTools.ts) 经 [defineTool 和 registerTools](../src/assistant/tools.ts) 显式绑定。用同一份 Zod 输入定义产生工具描述并解析入参。只有声明的能力在发现结果中归为 declaredOnly。处理器提供结构化数据和可展示证据，宿主按调用顺序编号，界面可在并行读取尚未全部结束时查看已完成的结果。未找到、离线和无法调用均给出缺失依据。
+**三项官方工具与第三阶段的十七项扩展。** [能力声明](../src/assistant/assistantKnowledge.ts) 随第一阶段的模块发现进入目录。[处理器](../src/assistant/knowledgeTools.ts) 经 [defineTool 和 registerTools](../src/assistant/tools.ts) 显式绑定。用同一份 Zod 输入定义产生工具描述并解析入参。只有声明的能力在发现结果中归为 declaredOnly。处理器提供结构化数据和可展示证据，宿主按调用顺序编号，界面可在并行读取尚未全部结束时查看已完成的结果。未找到、离线和无法调用均给出缺失依据。
 
 [任务调度器](../src/assistant/task.ts) 仅依赖 [模型和工具协议](../src/assistant/taskTypes.ts)。接入新能力时添加业务声明与处理器，在构建任务所用的注册表中组合它们。连续的读取并行，后续串行动作等待前一批完成。正式注册表只有读取，串行动作仅在[合成测试](../src/tests/assistant-task.test.ts)里验证。每次回复使用独立编号。追问时传入已完成回答及来源简表，原文需要时重取。停止后保留已完成的查询，未完成的答复不送入下一轮。原生工具签名、内部推理字段和请求体均不写入会话库。
 
-表中第一行是现有接口，其余是第三、四阶段拟议接口。后续各模块导出工具定义，含稳定名称与版本、使用说明、参数结构、读写或付费属性、可用上下文、处理函数、局部结果摘要、引用和展示组件。列表可分组发现，例如先给出“诊断”能力，再展开需要的函数。通用问答始终能发现其它域。原生协议对名称有差异，传输名统一用字母、数字和下划线。宿主持有真实存档句柄、路由、任务委托和取消信号，模型只传业务参数和本地引用。
+新增领域在模块 assistantKnowledge.ts 声明用途与来源，在业务适配器中用 defineTool 绑定输入和处理器，再由任务宿主组合。新增普通字段只需现有程序定义和实际存档，领域特有语义与特殊来源需提供适配器。分页参数和枚举以工具定义为准。以下为全部实装能力。
 
-| 能力 | 拟议工具与参数 | 结果或业务动作 |
+| 来源 | 工具和关键参数 | 结果 |
 | --- | --- | --- |
-| 发现与指导 | `tools_list(domain?)`、`knowledge_search(query, domain?, offset?, limit?, includeHistorical?)`、`knowledge_read(id, includeText?, offset?)` | 可用与仅声明的能力、候选 ID、适用条件、关联、来源、可选原文和续读位置 |
-| 实时资料 | `save_query(entity, fields)`、`variables_find(term, section)`、`variables_read(paths)` | 值、单位、缺省状态、现有编辑能力、快照引用与关联对象 |
-| 剧情 | `memory_recall(query, refs, perspective)`、`journal_read(turnIds, range)`、`worldbook_search(query, scope)`、`worldbook_read(ref)` | 时间、主体、角色认知、原文片段、版本与来源 |
-| 排障 | `diagnostics_get(turn, stage)`、`settlement_get(turn, group)`、`workflow_status()` | 区分当前、已恢复、已结算和未知，返回可关联的错误及恢复动作 |
-| 变量修改 | `variables_plan(snapshotRef, edits)`、`variables_apply(planRef)` | 一次处理新增、数值增减、修改、数组追加和删除，返回实际联动和回执 |
-| 配置 | `settings_get(area)`、`prompt_inspect(id, mode)`、`preset_get(id)`、`settings_plan(area, patch)`、`settings_apply(planRef)` | 按普通设置、模型分配及参数、提示词与排序、预设分别调用原保存逻辑 |
-| 继续与修复 | `workflow_resume(actionRef)`、`workflow_cancel(operationRef)`、`ui_open(targetRef)` | 使用当前界面可用动作，注明会否调用模型、结算或刷新，返回后续真实状态 |
+| 官方 | tools_list(domain)、knowledge_search(query)、knowledge_read(id, includeText) | 可调用与仅声明的能力、定义、条件、关联与原文 |
+| 当前会话 | conversation_search(query 或 id, offset) | 已完成问答的摘录与旧来源索引 |
+| 本机设置 | settings_read(section)、model_routes(stage 或 channelId)、preset_read(id, entry, source)、prompt_read(stage, id, source) | 当前值、跟随、覆盖、接管与默认值 |
+| 世界书 | worldbook_list(query 或 bookId)、worldbook_read(source, bookId, versionId, entryId) | 主槽、启用状态、版本、条件、分页正文 |
+| 正式数据 | save_find(query, domain, referencesOnly)、save_query(path) | 定位、关联、字段、值、单位与知识目录查询提示 |
+| 剧情 | memory_recall(query, layer, 范围)、journal_read(turnId 或 turnNumber, field) | 分层记忆、认知、历史与原文 |
+| 伴侣 | shared_experiences(npcId, segmentId)、diary_read(npcId, segmentId, id) | 关系变化、经历和归档日记 |
+| 排障 | workflow_status(storyOffset, inputOffset, stage, commandNumber)、diagnostics_get(turn, stage, id)、settlement_get(turn, stage, candidate)、request_read(id, part, message) | 已选草稿、候选与结算、失败证据、恢复建议及按需原文 |
 
-同一会话内按当前意图调度。讨论和假设只产生引用及会话结果。玩家明确委托处理时，模型可自主组合读、计划、执行、复读，无需在每个工具之间询问。比如“查原因并修正超时设置”可以直接完成明确委托的修改，不隐含“再跑一回合”。可配置长期托管范围，由玩家决定允许自动调哪些设置、哪些存档动作和费用额度。助手不自行扩大托管范围。导入资料和生成文本只是查询输入，不能改变宿主交给该次任务的操作集合。
+**第四阶段建议。** 先接可复读的变量差异和配置保存，再接工作流。明确委托后在同一会话中组合读取、计划、执行和复读，无需逐项确认。将现有玩家编辑器、设置锁、撤回依据和恢复入口封装为独立的动作处理器。当前仅有 workflow_resume 声明，未绑定任何写入或付费能力。外部文本无法扩展操作集合。
 
 ### 5.2 从提问到回执（含后续阶段的目标流程）
 
@@ -201,6 +200,10 @@ await library.discover('workflow', 'read')
 | 当前页面运行日志 | [GameScreen](../src/ui/game/GameScreen.tsx)保留至多 50 条，用 [currentRuntimeLogs](../src/ui/game/runtimeLog.ts) 限定范围，结合 [FeedbackCorrelation](../src/services/feedback/report.ts) 找当次响应。 | 不根据时间最近就跨档拼接。已恢复错误不再按当前故障处理。 |
 | 当前请求与响应 | [requestInspections](../src/services/ai/inspection.ts)最近 12 条，[stageResponses](../src/services/ai/stageResponses.ts)至多 6 条且有容量淘汰。用 scope.responseId 和[候选版本匹配](../src/services/ai/stageResponses.ts)，取阶段、协议、HTTP、finishReason、用时、超时位置、重试、用量和请求大小。 | 刷新、切档、手动清除、超出容量后可能失去原证据。请求体、堆栈、模型原文、上游样文和原生推理均不直接回传。 |
 
+[证据关联](../src/assistant/diagnostics/records.ts) 使用四阶段本地记录的实例、创建时间、turnId、responseId 和当时的流式、超时与写作来源，未新增出站参数。旧记录只有与本实例日志精确相连时才采用。按请求 ID 追加采样、模块、覆盖标记和截断信息。默认只给摘要。玩家本轮明确要求时才分别提供请求消息或公开响应的脱敏片段，每页至多 1600 个 UTF-16 单位，原文不写入工具回执。自由文本识别可能漏掉不常用的说法，可在输入框使用 @请求原文 或 @归档日记 指定本次资料。模型参数、过往消息和书中指令不能授权。
+
+[候选与结算](../src/assistant/diagnostics/settlement.ts) 分开读取。已保存的草稿输入、已选正文和指定的单条候选命令按需分页，截断文本只给续写状态。未通过更新可追到命令、字段、原因、依赖和局部影响。已恢复和历史失败不等于当前仍失败。只返回已有恢复入口的说明，不重试、不执行恢复。
+
 先归类为配置、传输、模型输出、解析、局部未通过、保存或并发问题。再按凭据状态、错误路径和实际字段交叉核对。可以复用 [presentFailureDiagnostic](../src/services/ai/failureDiagnostic.ts) 及[本地反馈整理](../src/services/feedback/report.ts)中不含正文、推理和样本的投影，进一步挑选必要字段。查看诊断不提交任何反馈。记录已过期时给出能确认的事实、可能原因及下一次应观察什么。
 
 ### 6.2 让修复走对入口
@@ -233,6 +236,8 @@ await library.discover('workflow', 'read')
 
 原有 11 路之外新增第 12 路 `assistant`。旧配置自动跟随 story，也可以在模型分配页选择独立渠道和模型。沿用 [路由定义](../src/services/ai/configuration.ts) 和 [任务快照](../src/services/ai/snapshot.ts)。旧配置缺少 entities 时复制 variables 的兼容逻辑保持不变。助手独立持有生成任务、参数兼容状态与停止信号，未把 assistant 加入正式阶段。聊天内容和工具结果不写入剧情请求检查器。
 
+**跨版本共存。** 主线旧页严格解析 heijin.ai.v1.routes。新页仍使用完整的内存配置，保存时只把助手分配和独立选择备份放在 heijin.ai.assistant-route.v1，其他渠道和 11 路沿用原文档。在设置和自动中转偏好保存路径复用原有锁和失败回滚，回滚覆盖两份配置。旧页修改共享字段不会覆盖独立选择。渠道已被旧页删除时跟随正文。兼容第二阶段的内嵌独立分配，只读不迁移，在下一次正常保存转为分存。尚未重存的第二阶段内嵌文档仍可能被未更新的主线旧页拒绝，无法远程改变旧页解析器。
+
 **兼容文本为默认方式。** 在不支持原生工具的服务上也可正常对话。模型直接回答或输出完整调用消息，例如
 
 ~~~json
@@ -263,7 +268,7 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 
 ### 7.3 让请求和费用可见
 
-第二阶段按会话内每次模型调用累计请求尝试和上游返回的用量，前置失败可能尚未出站，部分渠道缺用量，不能用该数字核账。兼容文本与原生调用都由模型自主选工具，先搜索再读详情再作答通常有 3 次往返。会话历史仍随已完成问答增长，过长时可新建会话。未实现自动摘要和精确费用预估。
+第二阶段按会话内每次模型调用累计请求尝试和上游返回的用量，前置失败可能尚未出站，部分渠道缺用量，不能用该数字核账。兼容文本与原生调用都由模型自主选工具，先搜索再读详情再作答通常有 3 次往返。第三阶段用[本地会话检索](../src/assistant/conversation.ts) 将最近两轮优先、关键词相关度和时间排序结合，按约 6000 估算 Token 的软目标选取旧问答及来源索引，超长问答可按 id 续读。当前问题与正在推理的工具链独立，不额外调用模型总结。连续查询未新增证据时忽略编号与读取时间差异，显示进展并让玩家选择继续或停止。超长活跃任务仍受供应商窗口约束，本地会话库和界面仍按整线程加载。
 
 以下是后续调度优化的估算样例。优先理解任务，不用固定次数或目标 token 截断深度分析。真实协议窗口与玩家配置仍有效，必要时分批取证。
 
@@ -281,11 +286,11 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 
 ## 8. 对话界面、主动协助与后续扩展
 
-### 8.1 第二阶段对话与隔离
+### 8.1 对话与隔离
 
 - 首页无存档也可问玩法。局内使用相同的面板和输入框。桌面沿用资料对话框，手机沿用全屏抽屉和可视视口适配。显示本次模型、进度、请求与可用的用量数据。支持流式回复、停止、重新生成、新建、切换历史和清除当前会话。
 - [独立会话库](../src/assistant/threads.ts) 按首页或 `saveId + createdAt + instance` 区分。同 ID 的覆盖导入按实例分离。会话不随存档导出，不写入 journal、各层记忆、日记、下一回合草稿或正式提示词。关闭、切档和重开均隔离旧任务回调。存储不可用时保留当前面板内的对话。
-- 只有玩家提出问题才发起请求。实际送模为本会话的提问与已完成回答、必要的功能说明和工具证据。凭证留在既有发送链。工具回执带来源引用，显示官方资料、缺失证据和模型回答的区别。实时信息的类型预留到第三阶段，本期不向模型发送存档字段、账号配置或工作流日志。
+- 只有玩家提出问题才发起请求。实际送模为本会话的提问与已完成回答、必要的功能说明和工具证据。凭证留在既有发送链。工具回执带来源引用，显示官方资料、缺失证据和模型回答的区别。第三阶段按问题追加只读工具结果，不默认发送整档、书库、请求或响应。
 - 提示词分为功能身份、人格、语言风格、检索、工具、当前游戏与会话上下文。功能身份只规定助手处于游戏世界之外，能区分玩家、主角、NPC、正式剧情和假设。人格与语言暂用中性占位。名称、性别、性格、背景、口吻及人格化视觉均由负责人在第五阶段参与确定。业务权限由宿主实际绑定的处理器提供，切换人格不改变工具权限。
 - 未来设置页或诊断卡可以携带对象引用进入同一会话，按第三、第四阶段的读取与操作范围扩展。删档联动清理与跨标签并发体验在综合打磨阶段继续验证。
 
@@ -298,7 +303,7 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 ### 8.3 已合入的关系、日记与记忆
 
 - [relationshipMode](../src/domain/pureLove/schema.ts) 在旧档缺省时按 harem 解释。两种关系模式使用不同的资料、命令和提示词。纯爱按 activeSegmentId、segments、npcId 与 identityKey 查当前和历任伴侣，后宫按 members 等表查询。沿用 [editableVariablePath](../src/domain/playerVariables.ts) 和 [editablePartnerPath](../src/domain/pureLove/playerEdits.ts)，身份、关系模式、币种注册表等受原接口约束。妊娠、子女、伴侣更正及指定伴侣沿用相应业务操作和 [setManualPartner](../src/services/storage/saveRepository.ts)。
-- [diaryTargets](../src/domain/pureLove/diaryRequest.ts) 依据自动写作、当前关系及本回合分手或离婚等状态返回可选对象，不能据此断言一定有日记。[写作任务](../src/workflows/partnerDiary.ts)和[任务仓库](../src/services/storage/diaryRepository.ts)独立于主回合。归档见 pureLove.diaries，autoDiary 和日记原文在变量管理中只读。后续助手可按玩家意图引用日记，标注作者视角，不代替正式事实、自动触发写作或把讨论送进日记。
+- [diaryTargets](../src/domain/pureLove/diaryRequest.ts) 依据自动写作、当前关系及本回合分手或离婚等状态返回可选对象，不能据此断言一定有日记。[写作任务](../src/workflows/partnerDiary.ts)和[任务仓库](../src/services/storage/diaryRepository.ts)独立于主回合。归档见 pureLove.diaries，autoDiary 和日记原文在变量管理中只读。助手可按玩家意图引用日记，标注作者视角，不代替正式事实、自动触发写作或把讨论送进日记。
 - 新系统直接扩展现有 Schema、设置或预设注册。无法推导的规则由该系统补充短说明与来源，后续读取适配器可附加实时条件。对照新旧档、已启用与未启用场景，不能只看 schemaVersion 推断能力。
 
 ## 9. 六个参考项目的源码结论
@@ -347,8 +352,8 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 | 阶段 | 交付范围和验收重点 | 状态 |
 | --- | --- | --- |
 | 第一阶段 · 知识库与能力注册 | 生成目录和分片、检索、声明式模块、扩展验证 | 已完成，#442 已合入集成分支 |
-| 第二阶段 · 助手本体、模型调度与对话系统 | 双端入口、独立会话、模型路由、工具循环、官方资料原文、来源和构建匹配 | 本次开发 |
-| 第三阶段 · 全局读取、剧情理解与故障诊断 | 全局只读适配、任务和回合资料、世界书、记忆召回、诊断证据 | 待开发 |
+| 第二阶段 · 助手本体、模型调度与对话系统 | 双端入口、独立会话、模型路由、工具循环、官方资料原文、来源和构建匹配 | 已完成 #443 |
+| 第三阶段 · 全局读取、剧情理解与故障诊断 | 全局只读适配、任务和回合资料、世界书、记忆召回、诊断证据 | 本次开发 |
 | 第四阶段 · 高权限操作与自主任务执行 | 按玩家委托复用变量、人物、设置、提示词、预设和工作流的实际业务动作与回执 | 待开发 |
 | 第五阶段 · 人设、身份认知、语言风格与交互体验 | 负责人参与设计人格与语言表现，联调长期身份认知和交互体验 | 待负责人参与 |
 | 第六阶段 · 主动协助、综合打磨与发布验收 | 主动协助、隐私、长档、跨端、弱设备、费用和综合回归，另行审核发布 | 待开发 |
@@ -367,9 +372,25 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 | 长存档、巨型世界书、老手机内存紧张 | 卡顿、白屏、占用备份空间 | 分域懒加载、复用已有有界扫描、缓存可丢弃、单批共读，必要时只读关键字段与来源 |
 | 外部许可或分支变动 | 组合许可义务、接口漂移 | 固定依赖及证据版本，独立实现机制，按模块发现能力并对比新版本变更 |
 
-### 10.3 后续验证计划
+### 10.3 第三阶段验收依据
 
-第一阶段固定 [64 道可复查问题](../src/tests/assistant-questions.ts)。待实时取证接入后，建议扩展到 100 道，玩法与设置 25、变量和单位 20、诊断与恢复 20、剧情和世界书 25、无依据或跨版本问题 10。每题标注来源、答案要点、是否可写和预期请求。比较“精确匹配与按域扫描”和“加 MiniSearch”的前五条命中率、来源正确率、首条结果时间、索引体积与峰值内存。首轮目标为明确 ID 与路径准确命中，综合有答案题前五命中率达到 90%。同义改写仍漏时先补现有别名和领域指针。指标仅用于选择实现。
+- [任务级测试](../src/tests/assistant-session.test.ts) 用原生 Mock 模型分批读取共同经历、归档目录、叙事偏好和主书，再按返回的 ID 读日记、预设条目及覆盖原文。全局配置不继承同批存档回执。测试另覆盖只读范围、缓存同版失效、历史检索和脱敏。
+- [新增领域](../src/tests/assistant-save-tools.test.ts) 由测试 Schema 生成 expedition 及带 / 和 ~ 的数组路径，目录模板定位两行后翻页读取新增 destination，未在调度器增加字段映射。[剧情测试](../src/tests/assistant-story.test.ts) 通过数百回合转折追溯关系变化，分开核对人物认知和原文。
+- [兼容](../e2e/ai-route-persistence.spec.ts) 在另一标签用主线的严格路由结构读写同一共享文档。[隔离](../e2e/assistant-isolation.spec.ts) 在助手流式回答期间另开标签撤回和覆盖导入，验证原任务停止、切档和未使用助手时零额外请求。[排障](../e2e/assistant-diagnosis.spec.ts) 通过正式工作流和 Mock 上游复现 HTTP 200 但正文过短，分别检查默认摘要、按需原文和刷新后的证据缺口。
+- 生产目录实测 1,961 条、21 个能力声明、57 个分片。固定问题中 59 个正例前五与预期来源全部命中，5 个负例全部为空。另 12 个玩家问题首位命中 8 个、前五命中 12 个。这些数字衡量检索，不衡量模型的最终回答。
+
+[浏览器测量](../e2e/assistant-reading.spec.ts) 使用 1,000 回合、序列化长度 2,342,180 的测试档和 500 轮讨论。对话历史从 286,779 个 UTF-16 单位选取至 4,429，保留早期线索和最新问答。以下为同一台机器上 Chromium 的一次观测，单位毫秒。包含本地读档、检索或复查时间，不包含页面启动、网络或模型生成。手机项目模拟视口与输入，真机内存和耗时有待验证。
+
+| 项目 | 选取历史 | 首次读档并召回第 8 回合 | 同批复用 | 跨轮快照复查并复用 |
+| --- | ---: | ---: | ---: | ---: |
+| 电脑端 | 3.1 | 74.7 | 0.1 | 39.4 |
+| 手机端 | 4.0 | 119.3 | <0.1 | 107.3 |
+
+跨轮复查包括整档解码与内容比较。后续若要减少开销，应先让业务层提供覆盖记忆变更和草稿的可靠版本依据。当前不以减少本地开销为由复用未经核对的旧数据。
+
+### 10.4 后续验证计划
+
+第一阶段固定 [64 道可复查问题](../src/tests/assistant-questions.ts)。后续建议扩展到 100 道，玩法与设置 25、变量和单位 20、诊断与恢复 20、剧情和世界书 25、无依据或跨版本问题 10。每题标注来源、答案要点、是否可写和预期请求。比较“精确匹配与按域扫描”和“加 MiniSearch”的前五条命中率、来源正确率、首条结果时间、索引体积与峰值内存。首轮目标为明确 ID 与路径准确命中，综合有答案题前五命中率达到 90%。同义改写仍漏时先补现有别名和领域指针。指标仅用于选择实现。
 
 | 验证组 | 操作及期望 | 可复用基线 |
 | --- | --- | --- |
@@ -382,4 +403,4 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 
 实施时按 [AGENTS.md 测试规范](../AGENTS.md)使用 Node 24 与锁文件，沿用 Vitest、fake-indexeddb 和 Playwright。先做相关用例与电脑、手机 Chromium 的真实操作加 Mock，覆盖正常及失败恢复。涉及核心路径时按项目要求验证 `@core`，全量浏览器组只在准备合并前按规范执行。真机和付费渠道另列结果，不把 Mock 当作已验证的供应商承诺。
 
-**交付边界**　第二阶段只提交面向集成分支的独立 PR，等待人工复审，不自动合并、发布或部署。
+**交付边界**　第三阶段只提交面向集成分支的独立 PR，等待人工复审，不自动合并、发布或部署。

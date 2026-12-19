@@ -58,7 +58,7 @@ import type { StoryFailureText } from '../../domain/storyContinuation';
 import { normalTextFinish, splitLeadingThink } from './compat';
 
 /** 正文续写：已写出的截断原文（已隐藏凭证）。只用于正文阶段。 */
-export interface StageRequestOptions extends Omit<RequestOptions, 'tavernType' | 'playerWorldbook'> { candidateFailure?: unknown; allowClockRepair?: boolean; frozenStoryChannel?: RequestSnapshot; presetSelection?: AssistantSelection; continuation?: { partial: string; consent?: LegacyContinuationConsent } }
+export interface StageRequestOptions extends Omit<RequestOptions, 'tavernType' | 'playerWorldbook'> { saveInstance?: string | null; candidateFailure?: unknown; allowClockRepair?: boolean; frozenStoryChannel?: RequestSnapshot; presetSelection?: AssistantSelection; continuation?: { partial: string; consent?: LegacyContinuationConsent } }
 /**
  * 正文请求失败时收到的内容（去掉前导 <think> 推理；续写时为与已写部分拼接后的全文），供上层保存为可续写的截断正文。
  * 以失败对象为键，不进入错误消息或诊断展示。
@@ -158,7 +158,7 @@ async function runStageRequestUnchecked(input: ComposeInput & { stage: AiStage }
 async function executePrepared(captured: ComposeInput & { stage: AiStage }, snapshot: RequestSnapshot,
   presetSelection: AssistantSelection | undefined, type: GenerationType, config: AiConfig, vault: CredentialVault,
   stageOptions: StageRequestOptions, requestedContinuation: StageRequestOptions['continuation'], client: AiClient, generation: number, writing?: StoryWriting, prepared?: () => void) {
-  const { allowClockRepair = true, candidateFailure, ...options } = stageOptions;
+  const { allowClockRepair = true, candidateFailure, saveInstance, ...options } = stageOptions;
   const prompt = captured.stage === 'variables'
     ? await composeTextVariablesPrompt({ ...captured, stage: 'variables', cotAllowed: snapshot.useCot })
     : await composePrompt({ ...captured, cotAllowed: snapshot.useCot }, presetSelection);
@@ -179,7 +179,12 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   const merged = (text: string) => continuation ? mergeContinuation(continuation.partial, text) : text;
   if (options.signal?.aborted) throw new AiError('cancelled');
   const secrets = [...new Set([...diagnosticSecrets(snapshot), ...channelCredentials(config, vault)])];
-  const responseId = stageResponses.begin({ saveId: captured.state.saveId, turnId: captured.draft?.turnId, stage: captured.stage, storyRevision: captured.draft?.storyRevision, protocol: snapshot.channel.protocol, baseSaveRevision: captured.state.revision,
+  const stream = options.stream ?? captured.stage === 'story';
+  const timeoutSeconds = options.timeoutSeconds ?? captured.settings.runtime.timeoutSeconds;
+  const basis = captured.draft && saveInstance !== undefined ? {
+    instance: saveInstance, createdAt: captured.state.createdAt, turnId: captured.draft.turnId, stream, timeoutSeconds, writing,
+  } : undefined;
+  const responseId = stageResponses.begin({ basis, saveId: captured.state.saveId, turnId: captured.draft?.turnId, stage: captured.stage, storyRevision: captured.draft?.storyRevision, protocol: snapshot.channel.protocol, baseSaveRevision: captured.state.revision,
     draftRevision: captured.draft?.draftRevision, executionRevision: captured.draft?.executionRevision,
     stageRequestRevision: captured.stage === 'story' ? undefined : captured.draft?.stageRequestRevisions[captured.stage],
     ...(captured.stage === 'world' ? { model: publishDiagnosticModel(snapshot.model, undefined, secrets) } : {}),
@@ -289,15 +294,14 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     },
     inspection: {
       kind: 'stage',
-      responseId,
+      basis, responseId,
       mode: captured.mode,
       saveId: captured.state.saveId,
       revision: captured.state.revision,
       storyRevision: captured.draft?.storyRevision,
       modules: prompt.modules,
     },
-    timeoutSeconds: options.timeoutSeconds ?? captured.settings.runtime.timeoutSeconds,
-    stream: options.stream ?? captured.stage === 'story',
+    timeoutSeconds, stream,
   }).catch(error => {
     const interrupted = error instanceof AiError && interruptedStoryResponse.get(error);
     if (!interrupted || writing?.source !== 'native') throw error;
@@ -397,7 +401,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   }
   const scene = captured.stage === 'variables' ? await parseSceneWithClockRepair(candidateText, {
     state: captured.state, draft: captured.draft!, settings: captured.settings, snapshot, client, secrets,
-    signal: options.signal, budgetAvailable: allowClockRepair, generation, originalResponseId: responseId, jsonRepair }) : undefined;
+    signal: options.signal, budgetAvailable: allowClockRepair, generation, originalResponseId: responseId, basis, jsonRepair }) : undefined;
   const result = story ?? scene?.result ?? (captured.stage === 'entities'
     ? await parsePartialEntities(candidateText, captured.state, captured.draft!, jsonRepair)
     : await parsePartialWorld(candidateText, captured.state, captured.draft!, captured.settings.phone?.momentsEnabled !== false, {

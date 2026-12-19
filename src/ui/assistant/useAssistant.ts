@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Thread, Turn } from '../../assistant/chatTypes';
 import { createThreads, type AssistantScope } from '../../assistant/threads';
-import { knowledgeTools } from '../../assistant/knowledgeTools';
-import { cleanText, runTask } from '../../assistant/task';
+import { createLibrary } from '../../assistant/library';
+import { readSession, type ReadHost } from '../../assistant/session';
+import { cleanText } from '../../assistant/privacy';
+import { runTask } from '../../assistant/task';
 import { createAssistantModel } from '../../assistant/transport';
 import { readAiConfig } from '../../services/ai/configuration';
 import { browserCredentials, CredentialVault } from '../../services/ai/credentials';
@@ -27,10 +29,13 @@ interface Active {
   thread: Thread;
 }
 
-export function useAssistant(scope: AssistantScope, settings: Settings) {
+export function useAssistant(scope: AssistantScope, settings: Settings, host: Omit<ReadHost, 'scope' | 'settings'>) {
   // The app remounts the dialog whenever its save instance changes.
   const [store] = useState(() => createThreads(scope));
-  const [tools] = useState(() => knowledgeTools());
+  const [library] = useState(() => createLibrary());
+  const latest = useRef(settings);
+  useEffect(() => { latest.current = settings; }, [settings]);
+  const [resume, setResume] = useState<(() => void) | undefined>();
   const [threads, setThreads] = useState<Thread[]>([]);
   const [selected, setSelected] = useState('');
   const [ready, setReady] = useState(false);
@@ -76,6 +81,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings) {
     active.current = null;
     if (!running) return;
     running.controller.abort();
+    setResume(undefined);
     const stopped = interrupted(running.thread);
     display(stopped);
     save(stopped);
@@ -134,11 +140,22 @@ export function useAssistant(scope: AssistantScope, settings: Settings) {
       const snapshot = requestSnapshot(readAiConfig(localStorage), 'assistant', new CredentialVault(sessionStorage, localStorage));
       setModel(cleanText(snapshot.model, secrets));
       const runtime = settings.runtime;
+      const session = readSession({
+        scope, settings: () => latest.current, repository: host.repository,
+        get workflow() { return scope ? host.workflow : undefined; },
+      }, previous, text, secrets, library);
       await runTask({
+        ...session,
+        onRepeat: () => new Promise<void>(resolve => {
+          setResume(() => () => {
+            setResume(undefined);
+            resolve();
+          });
+        }),
         model: createAssistantModel(snapshot, {
           stream, timeoutSeconds: runtime.timeoutSeconds, streamTimeouts: storyStreamLimits(runtime),
         }),
-        tools, native, inGame: !!scope, previous, question: text, label: snapshot.model,
+        native, inGame: !!scope, previous, question: text, label: snapshot.model,
         secrets, signal: running.controller.signal, update,
       });
     } catch (error) {
@@ -154,7 +171,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings) {
     }
   }
   return {
-    threads, current, busy, ready, memoryOnly, clearError, model, input, setInput,
+    threads, current, busy, resume, ready, memoryOnly, clearError, model, input, setInput,
     stream, setStream, native, setNative, select, clear, stop, send,
   };
 }

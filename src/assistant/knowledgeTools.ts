@@ -2,12 +2,13 @@ import { z } from 'zod';
 import { search, detail, discover } from './assistantKnowledge';
 import { createLibrary } from './library';
 import { readOfficialResource } from './resources';
-import { defineTool, registerTools, unavailable } from './tools';
+import { defineTool, registerTools, unavailable, type AssistantTool } from './tools';
 
 const offset = z.int().nonnegative().optional();
 const domain = z.string().optional();
 
-export function knowledgeTools(library = createLibrary()) {
+export function knowledgeTools(library = createLibrary(), extensions: readonly AssistantTool[] = [],
+  wrap: (tool: AssistantTool) => AssistantTool = tool => tool) {
   const tools = [
     defineTool(search, z.object({
       query: z.string(), domain, offset, limit: z.int().positive().optional(), includeHistorical: z.boolean().optional(),
@@ -47,9 +48,9 @@ export function knowledgeTools(library = createLibrary()) {
   const list = defineTool(discover, z.object({ domain }), async ({ domain }) => {
     const declarations = await library.discover(domain);
     if (!declarations) return unavailable('能力目录暂不可用。');
-    const bound = [...tools.map(tool => tool.spec.name), discover.id];
-    const available = bound.filter(name => !domain || declarations.some(item => item.id === name));
-    const declaredOnly = declarations.filter(item => !bound.includes(item.id));
+    const bound = [...tools, ...extensions].map(tool => tool.capability).concat(discover);
+    const available = bound.filter(item => !domain || item.domain === domain).map(item => item.id);
+    const declaredOnly = declarations.filter(item => !available.includes(item.id));
     return {
       data: { available, declaredOnly },
       evidence: {
@@ -58,5 +59,5 @@ export function knowledgeTools(library = createLibrary()) {
       },
     };
   });
-  return registerTools([...tools, list]);
+  return registerTools([...tools.map(wrap), wrap(list), ...extensions]);
 }
