@@ -11,6 +11,9 @@ import { expect, test } from './helpers/test';
 const narrative = recoveryNarrative.replace(/^【旁白】/u, '');
 const complete = `<thinking>独立的创作规划。</thinking>\n<正文>${narrative}</正文>${recoveryTail}`;
 const withoutOpenings = complete.replace(/<(?:正文|短期记忆|变量规划|行动选项)>/gu, '');
+const planningWithExamples = '独立规划：`<正文>`。<正文>内部示例</正文><短期记忆>内部摘要</短期记忆>。';
+const extra = '<短期记忆>另一份摘要</短期记忆><变量规划>{坏 JSON}</变量规划><行动选项>另一份选项</行动选项>'
+  + '<变量规划>游离的残尾';
 const replies: Record<string, string> = {
   entities: '<接触者>[]</接触者>' + variableTextEnvelope('<命令>\n</命令>'),
   variables: variableTextEnvelope('<命令>\n' + cmd('worldClock', clock(1)) + '\n</命令>'),
@@ -18,8 +21,16 @@ const replies: Record<string, string> = {
 };
 const frame = (delta: object, finish_reason?: string) => 'data: ' + JSON.stringify({ choices: [{ delta, finish_reason }] }) + '\n\n';
 
-for (const mode of ['正常传输', '原生断流', '防截断模式断流'] as const) {
-  const interrupted = mode !== '正常传输', wrapped = mode === '防截断模式断流';
+for (const [mode, interrupted, wrapped, withTail] of [
+  ['正常传输', false, false, false],
+  ['原生断流', true, false, false],
+  ['防截断模式断流', true, true, false],
+  ['思考含示例且正常传输附带尾部', false, false, true],
+  ['思考含示例、缺标签、附带尾部并防截断模式断流', true, true, true],
+] as const) {
+  const text = withTail
+    ? (interrupted ? withoutOpenings : complete).replace('独立的创作规划。', planningWithExamples) + extra
+    : interrupted ? withoutOpenings : complete;
   test(mode + '只请求一次正文并结算一次，刷新仍保留四个区块', { tag: wrapped ? '@core' : [] }, async ({ page }, info) => {
     const requests: { model: string; stream: boolean; tools: string[] }[] = [];
     let disconnect: Socket | undefined;
@@ -38,9 +49,8 @@ for (const mode of ['正常传输', '原生断流', '防截断模式断流'] as 
         return;
       }
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      const text = interrupted ? withoutOpenings : complete;
       response.write(frame({ reasoning_content: '供应商原生推理。' }));
-      const boundary = text.indexOf('</正文>') + '</正文>'.length;
+      const boundary = text.indexOf('</正文>', text.indexOf('</thinking>')) + '</正文>'.length;
       response.write(frame({ content: text.slice(0, boundary) }));
       if (interrupted) {
         disconnect = response.socket ?? undefined;
@@ -56,7 +66,7 @@ for (const mode of ['正常传输', '原生断流', '防截断模式断流'] as 
         // Disconnect only once the real fetch reader has received the last SSE
         // frame. A TCP close before that point can discard Chromium's queued bytes.
         await page.exposeFunction('disconnectMockStory', () => { disconnect?.end(); });
-        await page.addInitScript(url => {
+        await page.addInitScript(({ url, lastText }) => {
           const originalFetch = globalThis.fetch.bind(globalThis);
           globalThis.fetch = async (...args) => {
             const response = await originalFetch(...args);
@@ -71,7 +81,7 @@ for (const mode of ['正常传输', '原生断流', '防截断模式断流'] as 
                 const chunk = await read();
                 if (!ended && !chunk.done) {
                   received += decoder.decode(chunk.value, { stream: true });
-                  if (received.includes('</行动选项>') && received.endsWith('\n\n')) {
+                  if (received.includes(lastText) && received.endsWith('\n\n')) {
                     ended = true;
                     void (globalThis as typeof globalThis & { disconnectMockStory: () => Promise<void> }).disconnectMockStory();
                   }
@@ -82,7 +92,7 @@ for (const mode of ['正常传输', '原生断流', '防截断模式断流'] as 
             } });
             return response;
           };
-        }, baseUrl + '/chat/completions');
+        }, { url: baseUrl + '/chat/completions', lastText: withTail ? '游离的残尾' : '</行动选项>' });
       }
       const original = partnerAlbum({ empty: true });
       original.relationshipMode = 'harem';
@@ -134,6 +144,7 @@ for (const mode of ['正常传输', '原生断流', '防截断模式断流'] as 
       });
       expect(inspections).toHaveLength(1);
       expect(inspections[0]).toMatchObject({ status: 'validated', storyValidated: true, candidateSaved: true });
+      expect(inspections[0].text).toBe(text);
       const diagnostic = inspections[0].diagnostics?.storyStreamRecovery;
       if (interrupted) expect(diagnostic).toMatchObject({
         code: 'stream_interrupted', succeeded: true, phase: 'upstream_read', httpStatus: 200, readError: true, readerEof: false, complete: false,

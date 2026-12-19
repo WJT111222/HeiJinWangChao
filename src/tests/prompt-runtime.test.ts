@@ -717,17 +717,16 @@ describe('真实命令目录、解析与安全候选验证', () => {
       expect(() => parseWorld(JSON.stringify(value), a.state, a.draft)).toThrow();
     expect(parseWorld(JSON.stringify(emptyWorld), a.state, a.draft)).toEqual(emptyWorld);
   });
-  it('正文严格处理最低字数、可选行动块和 JSON，禁止额外标签/非法 JSON', () => {
+  it('正文关闭行动选项时忽略封套尾部，首套的嵌套错误与变量 JSON 错误照旧拒绝', () => {
     const settings = defaultSettings();
     settings.prompts.minNarrativeChars = 1;
     const valid =
       '<thinking>本轮创作提纲：保持人物与场景连续，按行动呈现事实。</thinking><正文>【旁白】继续工作。</正文><短期记忆>工作</短期记忆><变量规划>[]</变量规划><行动选项>观察\n询问\n离开</行动选项>';
     expect(parseStory(valid, 'regular', settings).actionOptions).toHaveLength(3);
     settings.prompts.actionOptions = false;
-    expect(() => parseStory(valid, 'regular', settings)).toThrow();
-    expect(
-      parseStory(valid.split('<行动选项>')[0], 'regular', settings).actionOptions,
-    ).toBeUndefined();
+    const withoutActions = parseStory(valid.split('<行动选项>')[0], 'regular', settings);
+    expect(parseStory(valid, 'regular', settings)).toEqual(withoutActions);
+    expect(withoutActions.actionOptions).toBeUndefined();
     expect(() => parseStory('<thinking>推理</thinking>' + valid, 'regular', settings)).toThrow();
     expect(() =>
       parseStory(

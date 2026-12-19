@@ -1,6 +1,7 @@
 import type { EnvelopeTreatment } from '../../domain/envelopeDiagnostics';
 import type { StoryDiagnostic, StoryTag } from '../../domain/storyDiagnostics';
 import { envelopeScanner, insertEnvelopeOpen, splitTopLevelBlocks, tagMarkup } from './topLevelEnvelope';
+import type { Scanned } from './topLevelEnvelope';
 
 const stepHeadings = (value: string) => [...value.matchAll(/(?:^|\r?\n)[ \t]*(?:(?:#{1,6}|[-*+])[ \t]+)?(?:\*\*|__)?Step[ \t]+\d+/giu)];
 function completeStepPrefix(value: string) {
@@ -60,7 +61,7 @@ function untaggedNarrative(beforeBody: string, wrappedPlanning: boolean) {
 }
 
 const order: readonly StoryTag[] = ['thinking', '正文', '短期记忆', '变量规划', '行动选项'];
-const scanStory = envelopeScanner<StoryTag>([...order, 'think', 'judge'], { reserved: ['think', 'judge'] });
+const scanStory = envelopeScanner<StoryTag>([...order, 'think', 'judge'], { reserved: ['think', 'judge'], opaque: 'thinking' });
 const rules = { nested: 'tag_nested', unexpected: 'tag_unexpected', order: 'tag_order' } as const;
 type Envelope = { blocks: Partial<Record<StoryTag, string>>; storyEnvelope: EnvelopeTreatment[]; tailUnclosed: boolean };
 
@@ -68,8 +69,44 @@ export function splitStoryEnvelope(
   text: string, actions: boolean, completeTransport?: boolean, normalFinish = completeTransport === true,
   interrupted = false,
 ): { envelope?: Envelope; diagnostic?: StoryDiagnostic } {
-  const { scan, issue } = scanStory(text, completeTransport === true);
+  const read = (scan: Scanned<StoryTag>) => readStoryBlocks(scan, actions, completeTransport, normalFinish, interrupted);
+  let checkpoint: { position: number; end: number; scan: Scanned<StoryTag> } | undefined;
+  const lastAllowed = order.indexOf(actions ? '行动选项' : '变量规划');
+  const { scan, issue } = scanStory(text, completeTransport === true, {
+    afterTag(scanned) {
+      checkpoint = undefined;
+      const last = scanned.tags.at(-1)!;
+      const position = order.indexOf(last.name);
+      if (!last.close || position < order.indexOf('短期记忆')) return false;
+      const prefix = { ...scanned, input: scanned.input.slice(0, last.end), tags: [...scanned.tags],
+        treatments: new Set(scanned.treatments) };
+      const { envelope } = read(prefix);
+      if (!envelope) return false;
+      checkpoint = { position, end: last.end, scan: scanned };
+      return position === lastAllowed && !envelope.storyEnvelope.includes('unclosed_blocks');
+    },
+    beforeTag(next) {
+      if (!checkpoint) return false;
+      if (!next) return true;
+      // Only an unused later slot can still belong to this Story. A closing
+      // tag may finish a missing opener, using the same recovery as before.
+      const position = order.indexOf(next.name);
+      // A real close for an inferred boundary still belongs to the first
+      // envelope. Let the existing parser handle that boundary.
+      if (next.close && position <= checkpoint.position
+        && checkpoint.scan.tags.some((tag, i, tags) => !tag.close && tag.name === next.name
+          && !(tags[i + 1]?.close && tags[i + 1]?.name === tag.name))) return false;
+      if (position <= checkpoint.position || position > lastAllowed) return true;
+      const gap = checkpoint.scan.input.slice(checkpoint.end, next.start).trim();
+      return next.close ? !gap : Boolean(gap);
+    },
+  });
   if (!scan) return issue ? { diagnostic: { storyRule: rules[issue.rule], storyTag: issue.tag } } : {};
+  return read(scan);
+}
+
+function readStoryBlocks(scan: Scanned<StoryTag>, actions: boolean, completeTransport: boolean | undefined,
+  normalFinish: boolean, interrupted: boolean): { envelope?: Envelope; diagnostic?: StoryDiagnostic } {
   const { input, tags, treatments } = scan;
 
   if (completeTransport !== false || interrupted) {

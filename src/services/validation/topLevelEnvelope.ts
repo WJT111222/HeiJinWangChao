@@ -3,11 +3,15 @@ import { unwrapCodeFence } from './codeFence';
 
 type Tag<Name> = { name: Name; close: boolean; start: number; end: number };
 type Issue<Name> = { rule: 'nested' | 'unexpected' | 'order'; tag: Name };
-type Scanned<Name> = {
+export type Scanned<Name> = {
   input: string;
   tags: Tag<Name>[];
   treatments: Set<EnvelopeTreatment>;
   partial: string | undefined;
+};
+type ScanBoundary<Name> = {
+  afterTag: (scan: Scanned<Name>) => boolean;
+  beforeTag: (next?: { name: Name; start: number; close: boolean }) => boolean;
 };
 
 const quotedBy: Record<string, string> = { '“': '”', '‘': '’', '「': '」', '『': '』', '"': '"', "'": "'", '`': '`' };
@@ -16,40 +20,64 @@ export const tagMarkup = /[<＜][\s/／]*[\p{L}_][^<>＜＞]*[>＞]/u;
 export function envelopeScanner<Name extends string>(names: readonly Name[], options: {
   reserved?: readonly Name[];
   jsonStrings?: readonly Name[];
+  opaque?: Name;
 } = {}) {
   const alternatives = names.join('|');
   // Probe damaged spellings as well so reserved tags cannot disappear into prose.
   const probe = new RegExp(`[<＜][^<>＜＞\\p{L}\\p{N}]*(${alternatives})`, 'giu');
   const shape = new RegExp(`^([<＜])(\\s*)([/／]?)(\\s*)(${alternatives})(\\s*)([>＞])`, 'iu');
-  return (text: string, allowPartialClose = false): { scan?: Scanned<Name>; issue?: Issue<Name> } => {
+  const quoted = (input: string, start: number, end: number) =>
+    input[end] !== undefined && quotedBy[input[start - 1]] === input[end];
+  const opaqueEnd = (input: string, from: number) => {
+    const ahead = new RegExp(probe);
+    ahead.lastIndex = from;
+    for (const match of input.matchAll(ahead)) {
+      if (match[1].toLowerCase() !== options.opaque) continue;
+      const tag = shape.exec(input.slice(match.index));
+      if (!tag || quoted(input, match.index, match.index + tag[0].length)) continue;
+      return tag[3] ? match.index : from;
+    }
+    return from;
+  };
+  return (text: string, allowPartialClose = false, boundary?: ScanBoundary<Name>): { scan?: Scanned<Name>; issue?: Issue<Name> } => {
     const treatments = new Set<EnvelopeTreatment>();
-    const source = unwrapCodeFence(text);
+    const source = unwrapCodeFence(text, Boolean(boundary));
     if (source !== text) treatments.add('code_fence');
     else if (/^\s*(?:`{3,}|~{3,})/u.test(text)) return {};
 
-    const end = source.trimEnd();
-    const partial = /<\/[^<>\r\n]*$/u.exec(end);
+    const partialClose = () => /<\/[^<>\r\n]*$/u.exec(source.trimEnd());
+    let partial = boundary ? undefined : partialClose();
     if (partial && (!allowPartialClose || partial[0].length <= 2)) return {};
-    const input = partial ? end.slice(0, partial.index) : source;
-    const tags: Tag<Name>[] = [];
+    const input = partial ? source.slice(0, partial.index) : source;
+    const scan: Scanned<Name> = { input, tags: [], treatments, partial: undefined };
+    const stop = () => ({ scan: { ...scan, input: input.slice(0, scan.tags.at(-1)?.end) } });
+    let resumeAt = 0;
     let strings: RegExpStringIterator<RegExpMatchArray> | undefined;
     let literal: RegExpMatchArray | undefined;
     for (const match of input.matchAll(probe)) {
       const start = match.index;
+      if (start < resumeAt) continue;
       while (literal && literal.index! + literal[0].length <= start) literal = strings?.next().value;
       if (literal && literal.index! < start) continue;
 
+      if (boundary?.beforeTag({ name: match[1].toLowerCase() as Name, start,
+        close: match[0].includes('/') || match[0].includes('／') })) return stop();
       const tag = shape.exec(input.slice(start));
-      if (!tag) return {};
+      if (!tag) {
+        partial = boundary ? partialClose() : partial;
+        if (partial && start >= partial.index) break;
+        return {};
+      }
       const [spelling, left, beforeSlash, slash, afterSlash, rawName, beforeEnd, right] = tag;
       const name = rawName.toLowerCase() as Name;
       const end = start + spelling.length;
-      const quoted = input[end] !== undefined && quotedBy[input[start - 1]] === input[end];
-      if (options.reserved?.includes(name) || quoted) return { issue: { rule: 'nested', tag: name } };
+      if (options.reserved?.includes(name) || quoted(input, start, end)) return { issue: { rule: 'nested', tag: name } };
       if (left === '＜' || right === '＞' || slash === '／') treatments.add('fullwidth_brackets');
       if (beforeSlash || afterSlash || beforeEnd) treatments.add('tag_whitespace');
       if (name !== rawName) treatments.add('thinking_case');
-      tags.push({ name, close: Boolean(slash), start, end });
+      scan.tags.push({ name, close: Boolean(slash), start, end });
+      if (boundary?.afterTag(scan)) return stop();
+      if (!slash && name === options.opaque) resumeAt = opaqueEnd(input, end);
 
       strings = undefined;
       if (!slash && options.jsonStrings?.includes(name)) {
@@ -59,7 +87,10 @@ export function envelopeScanner<Name extends string>(names: readonly Name[], opt
       }
       literal = strings?.next().value;
     }
-    return { scan: { input, tags, treatments, partial: partial?.[0] } };
+    if (boundary?.beforeTag()) return stop();
+    if (boundary) partial ??= partialClose();
+    if (partial && (!allowPartialClose || partial[0].length <= 2)) return {};
+    return { scan: { ...scan, input: partial ? input.slice(0, partial.index) : input, partial: partial?.[0] } };
   };
 }
 
