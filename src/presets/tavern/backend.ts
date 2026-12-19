@@ -45,7 +45,8 @@ export async function sendTavern(snapshot: RequestSnapshot, type: GenerationType
         const expected = deliveryTool && !wire.declaredTools.has(deliveryTool) ? null : deliveryTool;
         const required = expected && nativeReference === undefined ? wire.requiredToolFields.get(expected) : undefined;
         return await normalizeUpstream(response, snapshot.channel.protocol, wire.stream, actual, trace, expected, required,
-          onLiteraryPreview, nativeReference === undefined, onUnverifiedTool, secrets, expected === corridorTool);
+          onLiteraryPreview, nativeReference === undefined, onUnverifiedTool, secrets, expected === corridorTool,
+          snapshot.stage === 'story' && nativeReference !== undefined && snapshot.channel.protocol === 'openai' && wire.stream);
       } catch (error) {
         trace.error = actual.aborted ? new AiError('cancelled') : error instanceof AiError ? error : new AiError('network');
         trace.status ??= trace.error.status;

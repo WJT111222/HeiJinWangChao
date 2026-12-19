@@ -451,6 +451,40 @@ describe('正文只有结尾标签', () => {
   });
 });
 
+describe('已有顶层结束标签可确定缺失的开始标签', () => {
+  const blocks = {
+    thinking: '\n策划与正文分别保留。\n',
+    正文: '\n没有旁白前缀。\r\n\r\n下一个自然段原样保留。\n',
+    短期记忆: '\n两人沿石阶返回。\n',
+    变量规划: '\n[]\n',
+    行动选项: '\n走向街口\n留在原地\n',
+  };
+  const tags = Object.keys(blocks);
+  const wrap = (missing: string[]) => Object.entries(blocks)
+    .map(([tag, content]) => (missing.includes(tag) ? '' : `<${tag}>`) + content + `</${tag}>`).join('');
+  const strict = parseStoryEnvelope(wrap([]), 'regular', settings(true));
+
+  it.each([...tags.map(tag => [[tag]]), [tags.slice(1)], [['正文', '变量规划']]])('补齐 %j，区块文本逐字相同', missing => {
+    const raw = wrap(missing);
+    expect(splitStoryEnvelope(raw, true).envelope).toMatchObject({ blocks, storyEnvelope: ['missing_open_tag'] });
+    expect(parseStoryEnvelope(raw, 'regular', settings(true))).toMatchObject({ story: strict.story, planning: strict.planning });
+  });
+  it('可选区块缺省，摘要起点仍由正文结尾确定', () => {
+    const raw = `<正文>${blocks.正文}</正文>${blocks.短期记忆}</短期记忆>`;
+    expect(splitStoryEnvelope(raw, false).envelope?.blocks).toEqual({ 正文: blocks.正文, 短期记忆: blocks.短期记忆 });
+  });
+  it.each([
+    '<正文>段内引用「</短期记忆>」</正文>摘要</短期记忆>',
+    '<正文>嵌套<短期记忆>非顶层摘要</短期记忆></正文>',
+    '<thinking>已闭思考</thinking>前一段</短期记忆>正文错序</正文>',
+    '<thinking>未闭思考 正文无法分开</正文><短期记忆>摘要</短期记忆>',
+    '<正文>已闭正文</正文>摘要</短期记忆>游离尾部',
+    '<正文>已闭正文</正文><短期记忆>已闭摘要</短期记忆><错误标签>[]</变量规划>',
+  ])('保留无法唯一识别的边界 %s', raw => {
+    expect(splitStoryEnvelope(raw, true).envelope).toBeUndefined();
+  });
+});
+
 describe('正文格式误判回归', () => {
   const actions = ['继续讨论', '准备晚饭', '查看课表', '询问账本', '走到窗边'];
   const envelope = (lines: string[], close = '</行动选项>') =>

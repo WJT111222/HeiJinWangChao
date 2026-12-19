@@ -32,6 +32,8 @@ export interface UpstreamTrace {
   deliveryRecovery?: string[];
   /** For an interrupted buffered delivery. Contains provider text only, never tool arguments. */
   bufferedPlainText?: string;
+  /** Exact plain text from verified SSE frames of an interrupted native Story request. */
+  interruptedStoryText?: string;
   /** Optional, request-local reader for an interrupted theater operation. Never reads arguments. */
   onTheaterPlain?: (read: () => string) => void;
   /** Readable text from a cut literary tool call, without its argument envelope. */
@@ -544,7 +546,7 @@ export class UpstreamFrames {
 }
 export async function normalizeUpstream(response: Response, protocol: Protocol, stream: boolean, signal: AbortSignal, trace: UpstreamTrace, expectedContentTool?: string | null,
   requiredTextFields?: readonly string[], onLiteraryPreview?: LiteraryProgress, waitForStreamEnd = requiredTextFields !== undefined,
-  onUnverifiedTool?: (read: () => string) => void, secrets: readonly string[] = [], restoreTool = false) {
+  onUnverifiedTool?: (read: () => string) => void, secrets: readonly string[] = [], restoreTool = false, captureInterruptedStory = false) {
   trace.status = response.status;
   trace.contentType = safeMime(response.headers);
   trace.requestedStream = stream;
@@ -584,6 +586,7 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
   const encoder = new TextEncoder();
   const done = encoder.encode('data: [DONE]\n\n');
   let downstreamCancelled = false;
+  let storyText = captureInterruptedStory ? '' : undefined;
   const preview = requiredTextFields && onLiteraryPreview ? new LiteraryPreview('content', onLiteraryPreview) : undefined;
   return new Response(new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -609,6 +612,14 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
               throw error;
             }
             const frame = frames.project(payload, true, quietTail);
+            if (storyText !== undefined) {
+              const delta = record(frame.choices[0].delta);
+              const content = typeof delta.content === 'string' ? delta.content : '';
+              // Never recover the companion prose of an unverified tool call,
+              // nor use a size-limited prefix as the formal result.
+              storyText = delta.tool_calls || storyText.length + content.length > 8_000_000
+                ? undefined : storyText + content;
+            }
             if (onUnverifiedTool && frames.pendingArguments() !== undefined)
               onUnverifiedTool(() => trace.complete ? '' : observedToolString(frames.pendingArguments() ?? '', 'content'));
             if (preview) frames.previewLiteraryDelivery(preview);
@@ -643,6 +654,9 @@ export async function normalizeUpstream(response: Response, protocol: Protocol, 
       } catch (error) {
         trace.error = error instanceof AiError ? error : new AiError('stream_interrupted');
         if (trace.readerEof) trace.boundary ??= 'eof';
+        if (!reading.aborted && storyText && trace.error.code === 'stream_interrupted' &&
+          (trace.readError || trace.error.details?.fieldPath === 'tavern.upstream.missing_finish') &&
+          (!trace.rawFinish || normalTextFinish(trace.rawFinish))) trace.interruptedStoryText = storyText;
         if (trace.error.code === 'stream_interrupted' && trace.error.details?.fieldPath !== 'tavern.upstream.finish_reason' &&
           (trace.boundary === 'quiet_after_finish' || trace.boundary === 'eof'))
           trace.interruptedToolText ??= frames.interruptedTool(trace.boundary === 'quiet_after_finish')?.text;

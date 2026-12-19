@@ -12,7 +12,7 @@ import { AiClient } from '../services/ai/client';
 import { readFailureDiagnostic, type FailureDiagnostic } from '../services/ai/failureDiagnostic';
 import { deepSeekUntagged, missingNarrativeOpenOutput, recoveryActions, recoveryNarrative, recoveryTail } from './fixtures/storyRecovery';
 import { playerUnclosedReply } from './fixtures/storyUnclosedPlayerReply';
-import { runStageRequest } from '../services/ai/runtime';
+import { runStageRequest, storyFailureText } from '../services/ai/runtime';
 import * as runtime from '../services/ai/runtime';
 import { stageResponses } from '../services/ai/stageResponses';
 import { defaultAiConfig, newChannel } from '../services/ai/configuration';
@@ -329,5 +329,72 @@ describe('正文封套按原始渠道的结束方式恢复', () => {
     expect(readFailureDiagnostic(error)).toMatchObject({ readerEof: true });
     expect(readFailureDiagnostic(error)?.finishReason).toBeUndefined();
     expect(stageResponses.getSnapshot()[0].diagnostics?.storyFormatting?.recovery).toBeUndefined();
+  });
+});
+
+describe('OpenAI 原生正文断流后使用本请求的完整区块', () => {
+  const options = ['回到站台', '去看路标'];
+  const narrative = '电车进站，雨点连成一线。\n\n站台对面的窗亮了。';
+  const summary = '电车已进站。';
+  const complete = envelope([], narrative).replace('在街边等候。', summary)
+    + `<行动选项>${options.join('\n')}</行动选项>`;
+  const chunk = (content: string) => new TextEncoder().encode('data: ' + JSON.stringify({
+    choices: [{ delta: { content, reasoning_content: '独立推理，不得并入正文' } }],
+  }) + '\n\n');
+  function interrupted(text: string, end: 'error' | 'eof') {
+    let delivered = false;
+    return new Response(new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (!delivered) { delivered = true; controller.enqueue(chunk(text)); }
+        else if (end === 'error') controller.error(new TypeError('fixture disconnected'));
+        else controller.close();
+      },
+    }), { headers: { 'content-type': 'text/event-stream' } });
+  }
+  function run(response: Response, options: runtime.StageRequestOptions = {}) {
+    const r = route(''), state = game();
+    r.settings.prompts.actionOptions = true;
+    r.fetcher.mockResolvedValueOnce(response);
+    const draft = createTurnDraft(state.saveId, state.revision, 'interrupted', 'regular', '');
+    const result = runStageRequest({ stage: 'story', mode: 'regular', state, draft, userInput: '', settings: r.settings },
+      r.config, r.vault, { presetSelection: null, ...options }, r.client);
+    return { result, fetcher: r.fetcher };
+  }
+  it.each([
+    ['完整后断开', complete, 'error'],
+    ['完整后 EOF 无结束信号', complete, 'eof'],
+    ['缺正文开始标签后断开', complete.replace('<正文>', ''), 'error'],
+    ['连续缺多个开始标签后断开', complete.replace(/<(?:正文|短期记忆|变量规划|行动选项)>/gu, ''), 'error'],
+  ] as const)('%s', async (_case, text, end) => {
+    const raw = '<think>兼容推理</think>' + text;
+    const { result, fetcher } = run(interrupted(raw, end));
+    expect(await result).toMatchObject({
+      result: { narrative, summary, variableGuide: [], actionOptions: options },
+      storyInspection: { planning: '保持场景。' },
+    });
+    expect(stageResponses.getSnapshot()[0]).toMatchObject({
+      text: raw, status: 'validated', diagnostics: { storyStreamRecovery: {
+        succeeded: true, code: 'stream_interrupted', phase: 'upstream_read', httpStatus: 200,
+        readError: end === 'error', readerEof: end === 'eof', complete: false,
+      } },
+    });
+    expect(stageResponses.getSnapshot()[0].diagnostics?.storyStreamRecovery?.finishReason).toBeUndefined();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('正文截断仍上交原始断流错误和已收正文供原有续写', async () => {
+    const partial = '<thinking>场景</thinking><正文>电车正缓缓';
+    const { result, fetcher } = run(interrupted(partial, 'error'));
+    const failure = await result.catch(error => error);
+    expect(failure).toMatchObject({ code: 'stream_interrupted' });
+    expect(storyFailureText.get(failure)).toMatchObject({ text: partial, produced: true });
+    expect(stageResponses.getSnapshot()[0].diagnostics?.storyStreamRecovery).toBeUndefined();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('收到完整区块后用户主动取消依然拒绝候选', async () => {
+    const abort = new AbortController();
+    const { result, fetcher } = run(interrupted(complete, 'error'), { signal: abort.signal, onDelta: () => abort.abort() });
+    await expect(result).rejects.toMatchObject({ code: 'cancelled' });
+    expect(stageResponses.getSnapshot()[0].diagnostics?.storyStreamRecovery).toBeUndefined();
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });

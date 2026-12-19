@@ -42,7 +42,7 @@ import type { AiConfig, AiStage } from './configuration';
 import { channelCredentials, type CredentialVault } from './credentials';
 import { requestSnapshot, type RequestSnapshot } from './snapshot';
 import { markVariableContextFailure, withVariableContext } from './variableContextDiagnostic';
-import { AiClient, interruptedTavernText } from './client';
+import { AiClient, interruptedStoryResponse, interruptedTavernText } from './client';
 import { persistAutomaticRelay } from './automaticRelayPreference';
 import type { RequestOptions } from './client';
 import { variableFailure } from '../validation/variableDiagnostics';
@@ -232,6 +232,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   if (storyNotes.length) stageResponses.update(responseId, { notes: storyNotes }, secrets);
   if (options.signal?.aborted) throw new AiError('cancelled');
   prepared?.();
+  let recoveredStory: ReturnType<typeof parseStoryEnvelope> | undefined;
   const responseResult = await client.generate(snapshot, outbound, {
     ...options,
     automaticRelay: !requestedContinuation,
@@ -253,6 +254,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     storyDeliveryTool: writingId === corridor.id ? corridorTool : writingId && isPeinture(writingId) ? nativeOutputTool : undefined,
     // Only Story may evaluate a complete limit response; other stages remain strict.
     validateStoryOutputLimit: captured.stage === 'story',
+    recoverInterruptedStory: captured.stage === 'story' && writing?.source === 'native' && !continuation,
     onResponseDiagnostics: (value) => {
       if (sealed || (options.signal?.aborted && !value.tavern)) return;
       diagnostics = mergeResponseDiagnostics(diagnostics, value); observe();
@@ -296,6 +298,28 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     },
     timeoutSeconds: options.timeoutSeconds ?? captured.settings.runtime.timeoutSeconds,
     stream: options.stream ?? captured.stage === 'story',
+  }).catch(error => {
+    const interrupted = error instanceof AiError && interruptedStoryResponse.get(error);
+    if (!interrupted || writing?.source !== 'native') throw error;
+    if (options.signal?.aborted) throw new AiError('cancelled');
+    try {
+      recoveredStory = parseStoryEnvelope(interrupted.response.text, captured.mode, captured.settings, writing.min,
+        false, captured.state.openingTimePending, false, secrets, true);
+    } catch {
+      // Keep the original failure and its continuation path when any received
+      // block is incomplete or the normal Story parser cannot use it.
+      throw error;
+    }
+    if (interrupted.rawText !== undefined) {
+      rawObserved = true;
+      received = append('', interrupted.rawText, responseLimits.text);
+    }
+    const { phase, httpStatus, readError, readerEof, terminalEvidence, finishReason, complete } = readFailureDiagnostic(error) ?? {};
+    diagnostics = { ...diagnostics, storyStreamRecovery: {
+      code: 'stream_interrupted', fieldPath: error.details?.fieldPath, succeeded: true,
+      phase, httpStatus, readError, readerEof, terminalEvidence, finishReason, complete,
+    } };
+    return interrupted.response;
   });
   response = responseResult;
   modelText = response.text;
@@ -329,6 +353,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   if (candidateEnvelope) diagnostics = { ...diagnostics, envelope: candidateEnvelope.envelope };
   const envelope = (() => {
     if (captured.stage !== 'story') return undefined;
+    if (recoveredStory) return recoveredStory;
     // false：明确截断，关闭封套恢复。true：stop 加完整 [DONE] 帧，可补末段。
     // 非 [DONE] 的正常结束也可按完整的顶层块边界恢复。既有恢复仍区分尾帧证据。
     const completeTransport = incomplete ? false : finishReason === 'stop' && terminalEvidence === 'done' ? true : undefined;
