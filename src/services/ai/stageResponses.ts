@@ -20,6 +20,7 @@ export function responseSize(record: StageResponse) {
     + (record.wireBody?.length ?? 0) + (record.normalized?.length ?? 0) + (record.diagnostics ? JSON.stringify(record.diagnostics).length : 0);
 }
 export interface StageResponse {
+  basis?: import('./inspection').InspectionBasis;
   id: string; saveId: string; turnId?: string; storyRevision?: number; stage: AiTask | AuxiliaryModelOperation;
   memoryTask?: SummaryKind;
   memoryDiagnostic?: MemoryDiagnostic;
@@ -98,7 +99,7 @@ export class StageResponseStore {
   }
   clear = () => { this.epoch++; this.publish([]); };
   clearSave = (saveId: string) => { this.epoch++; this.publish(this.records.filter(item => item.saveId !== saveId)); };
-  begin(scope: Pick<StageResponse, 'saveId' | 'turnId' | 'stage' | 'storyRevision' | 'protocol' | 'baseSaveRevision' | 'draftRevision' | 'executionRevision' | 'stageRequestRevision' | 'basedOnEntityRevision' | 'basedOnVariableRevision' | 'memoryTask' | 'memoryRetryId' | 'repairOf' | 'model' | 'requestedAt'>, generation = this.epoch) {
+  begin(scope: Pick<StageResponse, 'basis' | 'saveId' | 'turnId' | 'stage' | 'storyRevision' | 'protocol' | 'baseSaveRevision' | 'draftRevision' | 'executionRevision' | 'stageRequestRevision' | 'basedOnEntityRevision' | 'basedOnVariableRevision' | 'memoryTask' | 'memoryRetryId' | 'repairOf' | 'model' | 'requestedAt'>, generation = this.epoch) {
     const id = crypto.randomUUID();
     if (generation !== this.epoch) return id; // A cleared/unmounted request cannot resurrect its record.
     this.publish([freeze({ ...scope, id, status: 'pending' as const }), ...this.records].slice(0, 6));

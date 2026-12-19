@@ -11,7 +11,7 @@ export default {
     related: ['page:stages', 'page:timing', 'route:world'],
   }],
   capabilities: [{
-    id: 'workflow_status', domain: 'workflow', kind: 'read', description: '查询当前候选、未通过记录与结算详情',
+    id: 'workflow_status', domain: 'workflow', kind: 'read', description: '查询当前工作流、未结算候选与已有恢复入口。按需传 storyOffset 或 inputOffset 读取已选草稿正文或已保存输入。按 stage 和 commandNumber（从 1 起）核对候选命令，commandOffset 续读。偏移从 0 起，按 nextOffset 翻页。',
     sources: ['src/services/storage/saveRepository.ts#loadWorkflowInspection'],
   }, {
     id: 'workflow_resume', domain: 'workflow', kind: 'action', description: '继续未完成阶段，可能产生模型费用',

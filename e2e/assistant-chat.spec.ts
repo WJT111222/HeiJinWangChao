@@ -74,7 +74,7 @@ test('@core 智能助手按需检索、读取原文、流式回答并在刷新�
   await expect(source.locator('code')).toHaveText([
     'prompts/manifest.json#writing.no_control', 'prompts/writing/no_control.md', 'src/prompts/selection.ts#moduleActivation',
   ]);
-  await expect(source.locator('small')).toContainText('构建');
+  await expect(source.locator('small')).toHaveText([/读取于/, /构建.*目录/]);
   expect(bodies).toHaveLength(3);
 });
 
@@ -96,7 +96,10 @@ test('原生工具拒绝后由玩家主动改用兼容文本，新建、切回�
   await expect(chat.getByRole('alert')).toContainText('兼容文本');
   await expect(chat).not.toContainText(secret);
   expect(bodies).toHaveLength(1);
-  expect(bodies[0].tools?.map(tool => tool.function.name)).toEqual(['knowledge_search', 'knowledge_read', 'tools_list']);
+  expect(bodies[0].tools?.map(tool => tool.function.name)).toEqual([
+    'knowledge_search', 'knowledge_read', 'tools_list', 'conversation_search', 'settings_read', 'model_routes',
+    'preset_read', 'prompt_read', 'worldbook_list', 'worldbook_read',
+  ]);
   await mode.selectOption('text');
   await button(page, '重新生成').click();
   await expect(chat.locator('.assistant-answer')).toHaveText('模型推断 · 答复2');

@@ -225,7 +225,7 @@ export class StoryStage {
           config,
           input.vault,
           {
-            stream: streaming, storyClock: clock,
+            saveInstance: lease.instance, stream: streaming, storyClock: clock,
             presetSelection, frozenStoryChannel,
             signal: attempt.signal,
             ...(continuation ? { continuation: { partial, consent } } : {}),

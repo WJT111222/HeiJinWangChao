@@ -1,18 +1,13 @@
 import { z } from 'zod';
 import { AiError, safeAiError } from '../services/ai/errors';
-import { redactInspection } from '../services/ai/inspection';
-import { safeResponseText, safeStreamResponseText } from '../services/ai/stageResponses';
-import { redactFeedbackCredentials } from '../services/feedback/textSafety';
+import { cleanText, protectData } from './privacy';
+import { conversationHistory } from './conversation';
+import { StaleRead } from './readContext';
 import type { AiMessage, Usage } from '../services/ai/protocols';
 import type { Receipt, Turn } from './chatTypes';
 import type { AssistantModel, ToolCall, ToolResult } from './taskTypes';
 import { assistantPrompt } from './prompts';
 import { unavailable, type ToolRegistry } from './tools';
-
-export function cleanText(text: string, secrets: readonly string[], partial = false) {
-  const safe = partial ? safeStreamResponseText : safeResponseText;
-  return redactFeedbackCredentials(safe(text, secrets));
-}
 
 // Never scan prose or quoted examples for executable substrings.
 const envelope = z.object({
@@ -55,6 +50,8 @@ export interface AssistantTask {
   secrets: readonly string[];
   signal: AbortSignal;
   update(turn: Turn): void;
+  refresh?(): Promise<void>;
+  onRepeat?(turn: Turn): Promise<void>;
 }
 
 // The catalog can be shared by several lookups. Stop waiting without cancelling other consumers.
@@ -80,15 +77,13 @@ async function dispatch(calls: ToolCall[], task: AssistantTask, publish: (receip
     let output;
     try {
       output = tool ? await tool.run(call.args, signal) : unavailable('此能力当前不可调用。');
-    } catch {
+    } catch (error) {
+      if (error instanceof StaleRead) throw error;
       output = unavailable('查询失败，当前无法取得依据。');
     }
     signal.throwIfAborted();
     const ref = 'K' + (start + index + 1);
-    const { evidence, data } = redactInspection(output, secrets);
-    evidence.title = redactFeedbackCredentials(evidence.title);
-    evidence.excerpt = redactFeedbackCredentials(evidence.excerpt);
-    evidence.references = evidence.references.map(redactFeedbackCredentials);
+    const { evidence, data } = protectData(output, secrets);
     publish({ ref, tool: cleanText(call.name, secrets), evidence });
     return { id: cleanText(call.id, secrets), name: cleanText(call.name, secrets), content: JSON.stringify({ ref, ...evidence, data }) };
   }
@@ -115,14 +110,8 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
   const messages: AiMessage[] = [
     { role: 'system', content: assistantPrompt(task.inGame, native, tools.specs) },
   ];
-  for (const prior of task.previous) {
-    if (prior.status !== 'done') continue;
-    // Reference numbers are scoped to one answer. Reopen details on demand, without replaying full shards.
-    const refs = prior.receipts.map(({ ref, evidence: { title, kind, knowledgeId, references, buildId } }) =>
-      ({ ref, title, kind, knowledgeId, references, buildId }));
-    const index = refs.length ? '\n这次答复的来源索引 ' + JSON.stringify(refs) : '';
-    messages.push({ role: 'user', content: clean(prior.question) }, { role: 'assistant', content: clean(prior.answer + index) });
-  }
+  messages.push(...conversationHistory(task.previous, turn.question, secrets));
+  const seen = new Set<string>();
   messages.push({ role: 'user', content: turn.question });
   let results: ToolResult[] = [];
   try {
@@ -140,6 +129,9 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       }), signal);
       signal.throwIfAborted();
       update({ usage: addUsage(turn.usage, reply.usage) });
+      // Drop late completions after an undo or a same-ID replacement, even across tabs.
+      if (task.refresh) await interruptible(task.refresh(), signal);
+      signal.throwIfAborted();
       if (reply.outputLimited) throw new AiError('output_limit');
       const calls = native ? reply.calls : textCalls(reply.text);
       if (!calls?.length) {
@@ -151,6 +143,21 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       results = await dispatch(calls, task, receipt => {
         update({ receipts: [...turn.receipts, receipt] });
       }, turn.receipts.length);
+      if (task.onRepeat && calls.every(call => tools.find(call.name)?.capability.kind !== 'action')) {
+        let novel = false;
+        for (const result of results) {
+          const payload = JSON.parse(result.content);
+          delete payload.ref;
+          delete payload.readAt;
+          const fingerprint = result.name + JSON.stringify(payload);
+          if (!seen.has(fingerprint)) novel = true;
+          seen.add(fingerprint);
+        }
+        if (!novel) {
+          await interruptible(task.onRepeat(turn), signal);
+          signal.throwIfAborted();
+        }
+      }
       if (!native) {
         messages.push(
           { role: 'assistant', content: clean(reply.text) },
@@ -160,6 +167,10 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
     }
   } catch (error) {
     if (signal.aborted) return { ...turn, status: 'stopped' };
+    if (error instanceof StaleRead) {
+      update({ status: 'stopped', answer: '', error: '存档实例或时间线数据已变化，请在最新存档中重新提问。' });
+      return turn;
+    }
     const failure = safeAiError(error);
     const hint = native && ['unsupported', 'rejected', 'invalid_output'].includes(failure.code)
       ? ' 可改用兼容文本后重新生成。' : '';

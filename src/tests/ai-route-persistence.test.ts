@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { AiConfigSchema, defaultAiConfig, newChannel, ProtocolSchema, readAiConfig, removeChannel, saveAiConfig, setModelRouteFollow } from '../services/ai/configuration';
+import { aiConfigKey, AiConfigSchema, assistantRouteKey, defaultAiConfig, newChannel, ProtocolSchema, readAiConfig, removeChannel, saveAiConfig, setModelRouteFollow } from '../services/ai/configuration';
 import { requestSnapshot, resolveModelRoute } from '../services/ai/snapshot';
 import { credentialId, CredentialVault } from '../services/ai/credentials';
 import { RequestInspectionStore } from '../services/ai/inspection';
+import * as main from './fixtures/aiMainConfig';
 
 const tasks = ['variables', 'world', 'memory', 'diary', 'assistant'] as const;
 function store() {
@@ -93,6 +94,83 @@ describe('per-stage independent selection while following Story', () => {
   ])('strictly rejects malformed remembered selections: %j', independent => {
     const a=fixture();
     expect(AiConfigSchema.safeParse({...a.config,routes:{...a.config.routes,world:{mode:'follow-story',independent}}}).success).toBe(false);
+  });
+});
+
+describe('主线严格配置与助手页交替使用', () => {
+  it('旧配置读取不写盘，新页保存后原有渠道、每项独立选模和跟随备份仍能在旧页读回', () => {
+    const storage = store(), old = main.defaultAiConfig();
+    old.channels = [{ ...newChannel(), id: 'one' }, { ...newChannel('gemini'), id: 'two' }];
+    old.routes.story = { channelId: 'one', modelId: 'original' };
+    for (const stage of Object.keys(main.routeDefaults) as (keyof typeof main.routeDefaults)[])
+      old.routes[stage] = { mode: 'independent', channelId: 'two', modelId: stage + '-model' };
+    old.routes.phone = { mode: 'follow-variables', independent: { channelId: 'one', modelId: 'phone-backup' } };
+    main.saveAiConfig(storage, old);
+    const original = storage.getItem(aiConfigKey);
+    const current = readAiConfig(storage);
+    expect(current.routes.assistant).toEqual({ mode: 'follow-story' });
+    expect(storage.getItem(aiConfigKey)).toBe(original);
+    expect(storage.getItem(assistantRouteKey)).toBeNull();
+    // 第二阶段曾把新字段写入同一文档，主线严格解析器因此连正文渠道也读不出。
+    expect(main.AiConfigSchema.safeParse(current).success).toBe(false);
+    saveAiConfig(storage, current);
+    expect(storage.getItem(aiConfigKey)).toBe(original);
+    expect(storage.getItem(assistantRouteKey)).toBeNull();
+    current.routes.assistant = { mode: 'independent', channelId: 'two', modelId: 'special' };
+    const vault = new CredentialVault(store(), storage);
+    vault.set('two', 'mock-credential', true);
+    saveAiConfig(storage, current);
+    expect(main.readAiConfig(storage)).toEqual(old);
+    expect(storage.getItem(aiConfigKey)).toBe(original);
+    expect(JSON.parse(storage.getItem(assistantRouteKey)!)).toEqual(current.routes.assistant);
+    expect(vault.get('two')).toBe('mock-credential');
+    const legacyEdit = main.readAiConfig(storage);
+    legacyEdit.routes.story.modelId = 'older-page-edit';
+    legacyEdit.channels[1].parameters.temperature = 0.3;
+    main.saveAiConfig(storage, legacyEdit);
+    expect(readAiConfig(storage)).toEqual({ ...legacyEdit, routes: { ...legacyEdit.routes, assistant: current.routes.assistant } });
+  });
+
+  it.each([false, true])('第二阶段内嵌分配在下次保存时迁出，跟随备份=%s', follow => {
+    const { config, storage } = fixture();
+    const embedded = setModelRouteFollow(config, 'assistant', follow);
+    const raw = JSON.stringify(embedded);
+    storage.setItem(aiConfigKey, raw);
+    expect(() => main.readAiConfig(storage)).toThrow();
+    const current = readAiConfig(storage);
+    expect(current).toEqual(embedded);
+    expect(storage.getItem(aiConfigKey)).toBe(raw);
+    saveAiConfig(storage, current);
+    const legacy = main.readAiConfig(storage);
+    expect(legacy.routes).not.toHaveProperty('assistant');
+    expect(legacy.channels).toEqual(config.channels);
+    main.saveAiConfig(storage, legacy);
+    expect(readAiConfig(storage)).toEqual(embedded);
+    // 没有独立选择的第二阶段页保存时自动补出的跟随值不覆盖已保存的助手选模。
+    storage.setItem(aiConfigKey, JSON.stringify(AiConfigSchema.parse(legacy)));
+    expect(readAiConfig(storage)).toEqual(embedded);
+  });
+
+  it.each([false, true])('旧页删除助手所用渠道后仅该分配回到默认，跟随备份=%s', follow => {
+    const { config, storage } = fixture();
+    saveAiConfig(storage, setModelRouteFollow(config, 'assistant', follow));
+    const legacy = main.readAiConfig(storage);
+    legacy.channels = legacy.channels.filter(channel => channel.id !== 'assistant');
+    main.saveAiConfig(storage, legacy);
+    const before = storage.getItem(assistantRouteKey);
+    expect(readAiConfig(storage)).toEqual(removeChannel(config, 'assistant'));
+    expect(storage.getItem(assistantRouteKey)).toBe(before);
+  });
+
+  it('助手偏好损坏不影响主线，仍严格解析共享配置', () => {
+    const { config, storage } = fixture();
+    saveAiConfig(storage, config);
+    storage.setItem(assistantRouteKey, '{');
+    const legacy = main.readAiConfig(storage);
+    expect(readAiConfig(storage)).toEqual({ ...legacy, routes: { ...legacy.routes, assistant: { mode: 'follow-story' } } });
+    expect(storage.getItem(assistantRouteKey)).toBe('{');
+    storage.setItem(aiConfigKey, JSON.stringify({ ...legacy, routes: { ...legacy.routes, unknown: {} } }));
+    expect(() => readAiConfig(storage)).toThrow();
   });
 });
 

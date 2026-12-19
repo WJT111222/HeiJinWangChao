@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { VertexConfigSchema, defaultVertex, vertexBaseUrl, vertexRoot } from './vertex';
 import { IdSchema } from '../../domain/common';
-import { readDocument, writeDocument } from '../local/documents';
+import { readDocument } from '../local/documents';
 import { classifyAiAddress, isDirectOnlyAiAddress } from './address';
 
 export const aiConfigKey = 'heijin.ai.v1';
+// 主线旧页严格解析 routes，不能把它不认识的键写入共享文档。
+export const assistantRouteKey = 'heijin.ai.assistant-route.v1';
 export const ProtocolSchema = z.enum(['openai', 'gemini', 'vertex', 'anthropic', 'deepseek']);
 export type Protocol = z.infer<typeof ProtocolSchema>;
 /** DeepSeek 官方 Chat Completions 兼容 OpenAI 的传输与响应结构，保留独立协议标识。 */
@@ -69,6 +71,7 @@ function optionalRoute<M extends keyof typeof followTargets>(mode: M) {
     direct.extend({ mode: z.literal('independent') }),
   ]);
 }
+const AssistantRouteSchema = optionalRoute(routeDefaults.assistant);
 export const AiConfigSchema = z
   .strictObject({
     version: z.literal(1),
@@ -85,7 +88,7 @@ export const AiConfigSchema = z
       theater: optionalRoute(routeDefaults.theater).default({ mode: routeDefaults.theater }),
       imagePrompt: optionalRoute(routeDefaults.imagePrompt).default({ mode: routeDefaults.imagePrompt }),
       diary: optionalRoute(routeDefaults.diary).default({ mode: routeDefaults.diary }),
-      assistant: optionalRoute(routeDefaults.assistant).default({ mode: routeDefaults.assistant }),
+      assistant: AssistantRouteSchema.default({ mode: routeDefaults.assistant }),
     }).transform(routes => ({ ...routes, entities: routes.entities ?? structuredClone(routes.variables) })),
   })
   .superRefine((config, ctx) => {
@@ -135,11 +138,51 @@ export function newChannel(protocol: Protocol = 'openai'): Channel {
     },
   };
 }
-export function readAiConfig(storage: Pick<Storage, 'getItem'>) {
-  return readDocument(storage, aiConfigKey, AiConfigSchema) ?? defaultAiConfig();
+function readAssistantRoute(storage: Pick<Storage, 'getItem'>) {
+  try { return readDocument(storage, assistantRouteKey, AssistantRouteSchema); }
+  catch { return undefined; } // 助手偏好不可读时仍能用原有渠道和模型分配。
 }
-export function saveAiConfig(storage: Pick<Storage, 'setItem'>, config: AiConfig) {
-  return writeDocument(storage, aiConfigKey, AiConfigSchema, config);
+
+export function readAiConfig(storage: Pick<Storage, 'getItem'>) {
+  const config = readDocument(storage, aiConfigKey, AiConfigSchema);
+  if (!config) return defaultAiConfig();
+  // 第二阶段集成页会内嵌独立选择或备份。它自动补出的默认跟随不应覆盖新页的选择。
+  const inline = config.routes.assistant;
+  if (inline.mode === 'independent' || inline.independent) return config;
+  const route = readAssistantRoute(storage);
+  if (!route) return config;
+  // 旧页可能已删除独立渠道。与 removeChannel 保持一致，去掉失效引用，读取不写盘。
+  const id = route.mode === 'independent' ? route.channelId : route.independent?.channelId;
+  if (!id || config.channels.some(item => item.id === id)) config.routes.assistant = route;
+  return config;
+}
+
+export function saveAiConfig(storage: Pick<Storage, 'getItem' | 'setItem'>, config: AiConfig) {
+  const parsed = AiConfigSchema.parse(config);
+  const { assistant, ...routes } = parsed.routes;
+  const stored = readAssistantRoute(storage);
+  if ((stored || assistant.mode === 'independent' || assistant.independent)
+    && JSON.stringify(stored) !== JSON.stringify(assistant))
+    storage.setItem(assistantRouteKey, JSON.stringify(assistant));
+  storage.setItem(aiConfigKey, JSON.stringify({ ...parsed, routes }));
+  return parsed;
+}
+
+/** Capture both physical documents under the existing settings lock, before any credential changes. */
+export function captureAiConfigUndo(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>) {
+  const before = [aiConfigKey, assistantRouteKey].map(key => [key, storage.getItem(key)] as const);
+  return () => {
+    let restored = true;
+    for (const [key, value] of before) {
+      try {
+        if (storage.getItem(key) === value) continue;
+        if (value === null) storage.removeItem(key);
+        else storage.setItem(key, value);
+        if (storage.getItem(key) !== value) restored = false;
+      } catch { restored = false; }
+    }
+    return restored;
+  };
 }
 export function setModelRouteFollow(config: AiConfig, stage: Exclude<ModelRoute, 'story'>, follow: boolean): AiConfig {
   const route = config.routes[stage];

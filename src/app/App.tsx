@@ -7,6 +7,7 @@ import type { HaremGenderPreference } from '../domain/harem/schema';
 import type { TheaterLeaveGuard } from '../ui/game/TheaterPanel';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import type { WorkflowView } from '../assistant/readContext';
 import type { AssistantScope } from '../assistant/threads';
 import { DataError, IdSchema } from '../domain/common';
 import type { GameState } from '../domain/state';
@@ -201,6 +202,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
   const [menuOpen, setMenuOpen] = useState(false);
   // Capture only the owner at launch. A route or instance change unmounts the old
   // dialog immediately, even if its code is still loading or a reply is streaming.
+  const workflowView = useRef<WorkflowView | undefined>(undefined);
   const [assistant, setAssistant] = useState<AssistantScope>();
   const assistantVisible = assistant === null
     ? !gameRoute && route !== '#create'
@@ -712,6 +714,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
               immersive={immersive}
               onExitReading={leaveReading}
               openingStart={openingStart.current}
+              assistantRuntime={assistantVisible ? workflowView : undefined}
               onOpenAssistant={openAssistant}
               onOpenSettings={() => settingsOpen?requestSettingsClose():openSettings()}
               theaterLeave={theaterLeave}
@@ -792,7 +795,9 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           </>}
         </HomeScreen>
       )}
-      {assistant !== undefined && assistantVisible && <AssistantHost scope={assistant} settings={settings} onClose={() => setAssistant(undefined)} />}
+      {assistant !== undefined && assistantVisible && <AssistantHost
+        key={assistant ? loaded?.undoGeneration : 'home'} scope={assistant} repository={repository}
+        workflow={workflowView} settings={settings} onClose={() => setAssistant(undefined)} />}
       {saveReportOpen && <Dialog paperPalette tone="paper" title="上报读档问题" small mobileVariant="sheet" onClose={() => setSaveReportOpen(false)}>
         {persistence !== undefined && <SaveDatabaseOpenDiagnostics persistence={persistence}/>}
         <SuggestionFeedback initialCategory="problem" />

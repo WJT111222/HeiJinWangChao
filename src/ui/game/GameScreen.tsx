@@ -60,6 +60,7 @@ import { storyRuleNames } from '../../domain/storyDiagnostics';
 import { openingSettlementIssue } from '../../services/validation/turnCommit';
 import { configureTurnStages, stageSwitch, workflowStages } from '../../domain/drafts';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { WorkflowView as AssistantRuntime } from '../../assistant/readContext';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import type { GameState } from '../../domain/state';
 import type { CompanionProfile } from '../../services/local/companionProfile';
@@ -143,6 +144,7 @@ export function GameScreen({
   appearance,
   openingStart,
   onOpenSettings,
+  assistantRuntime,
   onOpenAssistant,
   theaterLeave,
   onCloseSettings,
@@ -167,6 +169,7 @@ export function GameScreen({
   appearance: 'day' | 'night';
   openingStart?: OpeningStart;
   onOpenSettings: () => void;
+  assistantRuntime?: RefObject<AssistantRuntime | undefined>;
   onOpenAssistant: () => void;
   theaterLeave: RefObject<TheaterLeaveGuard | null>;
   onCloseSettings?: (afterClose?:()=>void)=>void;
@@ -974,6 +977,13 @@ export function GameScreen({
     : retryWorldOnly ? `点击「继续未完成阶段」恢复本回合。${worldRetryHint}`
     : workflowAction.kind === 'continue' && !workflowAction.disabled ? `当前可主动${workflowAction.label}；生成可能产生费用，查看诊断不会发起请求。`
     : '当前暂不可继续，请检查阶段开关与现有操作按钮。';
+  useLayoutEffect(() => {
+    if (!assistantRuntime) return;
+    assistantRuntime.current = {
+      entries: runtimeEntries, diagnosticScope, workflowLabel, diagnosticRecovery, activeStage, busy,
+    };
+    return () => { assistantRuntime.current = undefined; };
+  }, [assistantRuntime, runtimeEntries, diagnosticScope, workflowLabel, diagnosticRecovery, activeStage, busy]);
   const errorFailures = draft?.failures.filter(failure => failure.storyRevision === draft.storyRevision).slice(-6) ?? [];
   const errorSignature = hasWorkflowError && workflowError
     ? errorBannerKey({ saveId: state.saveId, turnId: draft?.turnId, storyRevision: draft?.storyRevision, failureSeq }, errorMessages, errorFailures)

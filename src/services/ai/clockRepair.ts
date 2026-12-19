@@ -27,6 +27,7 @@ interface ClockRepairContext {
   budgetAvailable: boolean;
   generation: number;
   originalResponseId: string;
+  basis?: import('./inspection').InspectionBasis;
   jsonRepair?: JsonRepairOptions;
 }
 
@@ -65,14 +66,16 @@ export async function parseSceneWithClockRepair(text: string, context: ClockRepa
     const channel = snapshot.channel;
     const capped = cappedSnapshot(snapshot, maxRepairTokens);
     const note = '仅补算第 ' + ((error.details?.commandIndex ?? 0) + 1) + ' 条命令的 worldClock，其他命令沿用原始候选。';
-    const responseId = stageResponses.begin({ saveId: state.saveId, turnId: draft.turnId, stage: 'variables', repairOf: context.originalResponseId,
+    const timeoutSeconds = Math.min(settings.runtime.timeoutSeconds, 30);
+    const basis = context.basis && { ...context.basis, stream: false, timeoutSeconds };
+    const responseId = stageResponses.begin({ basis, saveId: state.saveId, turnId: draft.turnId, stage: 'variables', repairOf: context.originalResponseId,
       protocol: channel.protocol, storyRevision: draft.storyRevision, baseSaveRevision: state.revision,
       draftRevision: draft.draftRevision, executionRevision: draft.executionRevision,
       stageRequestRevision: draft.stageRequestRevisions.variables, basedOnEntityRevision: draft.entities?.candidateRevision }, generation);
     try {
       const reply = await client.generate(capped, [{ role:'system', content:instruction }, { role:'user', content:material }], {
-        signal, stream: false, timeoutSeconds: Math.min(settings.runtime.timeoutSeconds, 30),
-        inspection:{ kind:'stage', responseId, mode:draft.turnKind, saveId:state.saveId, revision:state.revision, storyRevision:draft.storyRevision, modules:[] },
+        signal, stream: false, timeoutSeconds,
+        inspection:{ kind:'stage', basis, responseId, mode:draft.turnKind, saveId:state.saveId, revision:state.revision, storyRevision:draft.storyRevision, modules:[] },
       });
       stageResponses.update(responseId, { text:reply.text, status:'received', notes:[note] }, secrets);
       if (signal?.aborted) throw new AiError('cancelled');
