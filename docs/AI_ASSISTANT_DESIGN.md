@@ -53,7 +53,7 @@
        本地完整结果 → 玩家界面     精简、脱敏结果 → 下一次推理
 ~~~
 
-建议将调度与适配放在 `src/services/assistant/`，面板放在 `src/ui/assistant/`，构建提取放在 `scripts/`，领域规则仍归原模块。以上是拟议位置。只从现有 React 回调抽取可直接调用的动作，避免模拟点击、另写一套设置存储或让模型遍历 IndexedDB。一次助手任务从开始到结束只由一个调度器发起后续请求。
+本期目录和发现接口在 [src/assistant](../src/assistant)，构建入口在 [scripts/assistantKnowledge.ts](../scripts/assistantKnowledge.ts)，领域规则仍归原模块。后续调度与适配可放在 `src/services/assistant/`，面板放在 `src/ui/assistant/`。只从现有 React 回调抽取可直接调用的动作，避免模拟点击、另写一套设置存储或让模型遍历 IndexedDB。一次助手任务从开始到结束只由一个调度器发起后续请求。
 
 | 路线 | 适用性与代价 | 决策 |
 | --- | --- | --- |
@@ -88,11 +88,33 @@
 
 [EconomySchema](../src/domain/economy/schema.ts) 继承 [AccountsSchema](../src/domain/economy/accounts.ts)。余额是 `/economy/balances/{currencyId}/cash` 或同层 `onlineBalance`，单位由 `/economy/currencies/{currencyId}/precision` 决定。八个内置定义外还有台湾开局 TWD，实档以自己的注册表为准。JPY 精度 0、CNY 为 2、KWD 为 3。账户未建立、余额未定（null）、余额为零是三种情况。债务、收入和资产还要读取各自的 currencyId。旧 `/economy/cash` 由[迁移](../src/domain/economy/legacy.ts)归入 CNY，不能直接用在 V17。
 
+### 3.4 第一阶段接入方式
+
+[官方集合](../src/assistant/official.ts) 只在 Vite 开发服务和构建侧装配。开发时首次请求才通过 SSR 求值，生产环境由构建插件直接输出 `dist/assistant-knowledge/catalog.json` 和以内容摘要命名的分片。无需维护提交到仓库的索引快照。具体提取边界如下。
+
+- [结构提取](../src/assistant/schema.ts) 遍历 Zod 输入端的 JSON Schema，合并联合分支，保留可省略、可空、部分取值范围和标签。数组和记录键用 `*` 占一段，枚举键可展开，斜线和波浪号沿用 JSON Pointer 的转义。可选字段与联合分支需回到原定义确认适用条件。不会执行玩家提供的转换或从结构推断可写性。
+- [注册表提取](../src/assistant/definitions.ts) 投影正式预设、提示词清单、路由、协议、命令、AI 错误及结算诊断等。命令按关系模式和阶段目录查询，记录文本路径或场外命令字段。只读元数据，既不调用预设的 read，也不把资源全文当作当前实际发送内容。
+- 新增业务模块可在 `src` 内就近导出名为 `assistantKnowledge.ts` 的默认 [Contribution](../src/assistant/types.ts)，示例见[伴侣日记](../src/domain/pureLove/assistantKnowledge.ts)和[工作流](../src/workflows/assistantKnowledge.ts)。文件只依赖纯定义。稳定 ID、检索名和来源在同一处提供，使用 `related` 关联自动条目。读取与动作仅描述意图，注册项不含执行入口。新增同类型定义无需单独写模块。
+- [浏览器库](../src/assistant/library.ts) 由调用者按需导入。首次查询共用一次目录请求，`search` 返回版本、修订号与轻量候选，`read` 用同一修订号展开详情，`discover` 按领域与类型列出能力。空命中与资料不可用分别返回空列表和 undefined。没有后台轮询、持久缓存或自动重试。新会话创建独立实例，同一会话更新资料调用 `refresh`，旧请求即使稍后完成也不冒充当前结果。
+
+~~~ts
+const { createLibrary } = await import('./assistant/library')
+const library = createLibrary()
+const result = await library.search('/economy/balances/JPY/cash')
+const item = result?.hits[0]
+if (result && item) await library.read(item.id, result.revision)
+await library.discover('workflow', 'read')
+~~~
+
+[本地检索](../src/assistant/search.ts) 默认展示前五项，可按 domain、offset 和 limit 继续查。NFKC 和大小写规整只用于检索。完整 ID 优先，路径模板逐段匹配，明确的未知标识不按相似度改投别处。中文比较标题、别名、连续短语与相邻字对。历史或非注入资料带 historical，定向查询旧路径、引用标识或开启 includeHistorical 可取回。提供给后续模型的证据须来自分片中的来源和条件。
+
+运行 `npm run build` 后用 `node --expose-gc scripts/measure-assistant.mjs` 复测生产 JSON。正例独立指定目标 ID 和来源文件，统计首位、前五和前五同时命中来源的数量。负例单列空结果。延迟为 Node 中已加载目录的查询时间，冷启动单列 JSON 解析与索引准备。内存为强制回收后目录和索引的堆增量，未计入所有分片、浏览器或游戏进程。性能和覆盖数字不接入玩家运行逻辑。
+
 ## 4. 实时存档、世界书与剧情证据
 
 ### 4.1 每次提问只读必要数据
 
-面板打开时只带当前页面、存档实例标识、回合号、流程状态、选中对象引用与可用工具概览。若从失败卡片进入，再附相应失败摘要。初始界面已有的只读状态足够做轻量导航。要回答最新数值、做操作或核对分歧时，按需调用 [loadGame / loadMemoryStatus](../src/services/storage/saveRepository.ts)(../src/services/storage/saveRepository.ts)。纯讨论避开 [loadVariableSnapshot](../src/services/storage/saveRepository.ts)，它会在纯爱档缺少 epoch 时初始化控制记录。同样避开用于准备总结任务的 `loadMemoryContext`，它通过读写事务在缺失时创建存档控制记录。现有读取会解码状态对象，按字段返回只减少送模量，不能假设 IndexedDB 已能按路径局部读一个大对象。同一批查询共用一次快照，避免每个路径都解码整档。
+面板打开时只带当前页面、存档实例标识、回合号、流程状态、选中对象引用与可用工具概览。若从失败卡片进入，再附相应失败摘要。初始界面已有的只读状态足够做轻量导航。要回答最新数值、做操作或核对分歧时，按需调用 [loadGame / loadMemoryStatus](../src/services/storage/saveRepository.ts)。纯讨论避开 [loadVariableSnapshot](../src/services/storage/saveRepository.ts)，它会在纯爱档缺少 epoch 时初始化控制记录。同样避开用于准备总结任务的 `loadMemoryContext`，它通过读写事务在缺失时创建存档控制记录。现有读取会解码状态对象，按字段返回只减少送模量，不能假设 IndexedDB 已能按路径局部读一个大对象。同一批查询共用一次快照，避免每个路径都解码整档。
 
 会话归属采用 `saveId + createdAt + instance`，无实例的旧档按现有空值处理。每次任务另外持有本地 `runId` 和读取依据。跨回合、切档、[覆盖导入](../src/services/storage/saveRepository.ts)、[历史恢复](../src/services/storage/history/repository.ts)、撤回、变量保存后刷新相关证据。摘要维护在[正式 revision 不变时也能写入](../src/services/storage/saveRepository.ts)。因此不以 `saveId + revision` 长期复用整档缓存。快照留在宿主，给模型短引用。现有 [fingerprint](../src/domain/commands.ts) 是可还原内容的确定性字符串，不能当成短哈希写进工具结果。
 
@@ -195,7 +217,7 @@
 
 ### 7.1 路由独立，协议分两步接入
 
-当前五协议对应 11 个模型路由。story 独立，entities、variables、world、memory、theater、diary 默认跟随 story，phone、imagePrompt 跟随 variables，phoneGroup、blackbook 跟随 phone。第二阶段新增单独的 `assistant` 模型分配，允许指定独立渠道和模型，旧配置默认跟随正文。沿用 [routeDefaults 和严格路由结构](../src/services/ai/configuration.ts)补缺省、独立选择记忆、删除渠道和跟随解析，同时更新 UI 标签、快照用途与类型穷举。它属于辅助任务，不加入 `AiStage`，也不要求未使用助手的玩家配置新模型。可参考[非回合调用](../src/workflows/auxiliaryModelResponse.ts)。助手路由不可用时，仍可本地查目录、看诊断、打开手动工具。每次任务固定路由和凭据快照，改模型从下一次任务生效，避免把同一段敏感对话意外移交其它渠道。
+当前五协议对应 11 个模型路由。story 独立，entities、variables、world、memory、theater、diary 默认跟随 story，phone、imagePrompt 跟随 variables，phoneGroup、blackbook 跟随 phone。缺少 entities 的旧配置通过 AiConfigSchema 复制 variables 的路由，可能为独立分配。第二阶段新增单独的 `assistant` 模型分配，允许指定独立渠道和模型，旧配置默认跟随正文。沿用 [routeDefaults 和严格路由结构](../src/services/ai/configuration.ts)补缺省、独立选择记忆、删除渠道和跟随解析，同时更新 UI 标签、快照用途与类型穷举。它属于辅助任务，不加入 `AiStage`，也不要求未使用助手的玩家配置新模型。可参考[非回合调用](../src/workflows/auxiliaryModelResponse.ts)。助手路由不可用时，仍可本地查目录、看诊断、打开手动工具。每次任务固定路由和凭据快照，改模型从下一次任务生效，避免把同一段敏感对话意外移交其它渠道。
 
 现在的 [AiMessage](../src/services/ai/protocols.ts)只有 system、user、assistant 三种文本角色，[结构化输出](../src/services/ai/protocols.ts)只针对部分任务，[通用客户端](../src/services/ai/client.ts)按文本结果处理。已有[酒馆工具声明](../src/presets/tavern/wire.ts)、[帧归一化](../src/presets/tavern/upstream.ts)和[专用多轮编码](../src/presets/meowssiah219/wire.ts)，但 [continueContext](../src/presets/spreset/literarySession.ts)只处理特定 context 回放。不能把 TavernAssistant 脚本环境当作玩家助手，也不能假设任意渠道的工具结果已经可用。
 
@@ -229,7 +251,7 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 
 ### 7.3 让请求和费用可见
 
-以下是早期观测样例。优先理解任务，不用固定次数或目标 token 截断深度分析。真实协议窗口与玩家配置仍有效，必要时分批取证。
+以下是调度估算样例。优先理解任务，不用固定次数或目标 token 截断深度分析。真实协议窗口与玩家配置仍有效，必要时分批取证。
 
 | 场景 | 助手模型请求目标 | 执行方式 |
 | --- | --- | --- |
@@ -343,7 +365,7 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 
 ### 10.3 后续验证计划
 
-建议先建立 100 道可复查问题，玩法与设置 25、变量和单位 20、诊断与恢复 20、剧情和世界书 25、无依据或跨版本问题 10。每题标注来源、答案要点、是否可写和预期请求。比较“精确匹配与按域扫描”和“加 MiniSearch”的前五条命中率、来源正确率、首条结果时间、索引体积与峰值内存。首轮目标为明确 ID 与路径准确命中，综合有答案题前五命中率达到 90%。同义改写仍漏时先补现有别名和领域指针。指标仅用于选择实现。
+第一阶段固定 [64 道可复查问题](../src/tests/assistant-questions.ts)。待实时取证接入后，建议扩展到 100 道，玩法与设置 25、变量和单位 20、诊断与恢复 20、剧情和世界书 25、无依据或跨版本问题 10。每题标注来源、答案要点、是否可写和预期请求。比较“精确匹配与按域扫描”和“加 MiniSearch”的前五条命中率、来源正确率、首条结果时间、索引体积与峰值内存。首轮目标为明确 ID 与路径准确命中，综合有答案题前五命中率达到 90%。同义改写仍漏时先补现有别名和领域指针。指标仅用于选择实现。
 
 | 验证组 | 操作及期望 | 可复用基线 |
 | --- | --- | --- |
