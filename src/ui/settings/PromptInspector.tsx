@@ -17,7 +17,10 @@ import { estimateTokens } from '../../prompts/statistics';
 import { readPromptResource } from '../../prompts/loader';
 import { buildStagePreviews, inspectionStages, previewRoute } from '../../prompts/preview';
 import type { StagePreview } from '../../prompts/preview';
-import { requestInspections, redactInspection } from '../../services/ai/inspection';
+import { creationInspectionEnabled, requestInspections, redactInspection, setCreationInspectionEnabled } from '../../services/ai/inspection';
+import { creationCompletionNames } from '../../services/ai/creationObservation';
+import { stageResponses } from '../../services/ai/stageResponses';
+import { StageResponseContent } from '../game/StageResponsesPanel';
 import { browserCredentials } from '../../services/ai/credentials';
 import { defaultAiConfig, readAiConfig } from '../../services/ai/configuration';
 import type { AiStage, AiTask } from '../../services/ai/configuration';
@@ -42,6 +45,15 @@ const stages: Record<AiTask, string> = {
   world: '场外与网络',
   memory: '记忆维护（独立任务）',
 };
+
+function CreationResponse({ id, label }: { id: string; label: string }) {
+  const responses = useSyncExternalStore(stageResponses.subscribe, stageResponses.getSnapshot);
+  const record = responses.find(item => item.stage === 'creation' && item.id === id);
+  return <details>
+    <summary>查看创角补全响应</summary>
+    {record ? <StageResponseContent record={record} label={label} /> : <p>本次响应已从临时缓存移除。</p>}
+  </details>;
+}
 const categories: Record<string, string> = {
   identity: '身份',
   worldbook: '世界书',
@@ -226,6 +238,7 @@ export function PromptInspector({
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState('preview');
   const [requestId, setRequestId] = useState('');
+  const [recordCreation, setRecordCreation] = useState(creationInspectionEnabled);
   const generation = useRef(0);
   const records = useSyncExternalStore(
     requestInspections.subscribe,
@@ -280,8 +293,9 @@ export function PromptInspector({
   const selectedShop = shopSelected && !!shopPreview && currentSaveId === shopPreview.saveId;
   const shopRecords = records.filter(record => record.scope?.kind === 'system-shop' && record.scope.saveId === (page === 'assembled' ? currentSaveId : saveId));
   const memoryRecords = records.filter((record) => record.scope?.kind === 'memory' && (!saveId || record.scope.saveId === saveId));
-  const availableRecords = [...stageRecords, ...shopRecords, ...memoryRecords, ...connectionRecords];
-  const actual = availableRecords.find((record) => record.id === requestId) ?? stageRecords[0];
+  const creationRecords = records.filter(record => record.scope?.kind === 'creation');
+  const availableRecords = [...stageRecords, ...shopRecords, ...memoryRecords, ...creationRecords, ...connectionRecords];
+  const actual = availableRecords.find((record) => record.id === requestId) ?? stageRecords[0] ?? creationRecords[0];
   const safe = <T,>(value: T) => redactInspection(value, secrets);
   useEffect(() => {
     let disposed = false;
@@ -1041,12 +1055,21 @@ export function PromptInspector({
                   只记录客户端真实发送尝试的脱敏副本，不代表服务已收到或游戏已结算。最多保留本会话内存中的
                   12 条，刷新即清空。
                 </p>
-                {!stageRecords.length && actual?.scope?.kind !== 'system-shop' && (
+                {!stageRecords.length && actual?.scope?.kind !== 'system-shop' && actual?.scope?.kind !== 'creation' && (
                   <p className="notice">
                     此阶段/模式没有实际请求快照。正文、变量和世界支持手动生成；不会用组装预览冒充发送。
                   </p>
                 )}
                 <p>记忆维护快照在选择请求中独立标识，不属于四阶段或开局/普通回合预览。</p>
+                <label><input type="checkbox" checked={recordCreation} onChange={event => {
+                  const enabled = event.target.checked;
+                  try { setCreationInspectionEnabled(enabled); } catch { return; }
+                  setRecordCreation(enabled);
+                  if (!enabled) {
+                    requestInspections.clearCreation();
+                    stageResponses.clearCreation();
+                  }
+                }} />记录创角补全请求与响应</label>
                 <label>
                   选择请求
                   <select
@@ -1057,7 +1080,8 @@ export function PromptInspector({
                     {availableRecords.map((record) => (
                       <option key={record.id} value={record.id}>
                         {record.scope
-                          ? record.scope.kind === 'system-shop' ? '系统商城刷新' : record.scope.kind === 'memory' ? `记忆维护 ${record.scope.memoryTask}` : `${record.scope.mode} ${record.stage === 'imagePrompt' ? '生图提示词' : record.stage === 'theater' ? '小剧场' : record.stage === 'phone' ? '手机私聊' : stages[record.stage]}`
+                          ? record.scope.kind === 'creation' ? `创角补全 · ${creationCompletionNames[record.scope.creationKind]}`
+                            : record.scope.kind === 'system-shop' ? '系统商城刷新' : record.scope.kind === 'memory' ? `记忆维护 ${record.scope.memoryTask}` : `${record.scope.mode} ${record.stage === 'imagePrompt' ? '生图提示词' : record.stage === 'theater' ? '小剧场' : record.stage === 'phone' ? '手机私聊' : stages[record.stage]}`
                           : '连接测试（非游戏阶段）'}{' '}
                         · {record.createdAt} · {record.status}
                       </option>
@@ -1067,6 +1091,7 @@ export function PromptInspector({
                 <button
                   onClick={() => {
                     requestInspections.clear();
+                    stageResponses.clearCreation();
                     setRequestId('');
                   }}
                 >
@@ -1081,7 +1106,8 @@ export function PromptInspector({
                     </p>
                     <p>
                       {actual.scope
-                        ? actual.scope.kind === 'system-shop' ? `系统商城刷新 / 存档版本 ${actual.scope.revision}` : actual.scope.kind === 'memory' ? `记忆维护 / ${actual.scope.memoryTask} / 存档版本 ${actual.scope.revision}` : `${actual.scope.mode} / ${actual.stage === 'imagePrompt' ? '生图提示词' : actual.stage === 'theater' ? '小剧场' : actual.stage === 'phone' ? '手机私聊' : stages[actual.stage]} / 存档版本 ${actual.scope.revision}`
+                        ? actual.scope.kind === 'creation' ? `创角补全 · ${creationCompletionNames[actual.scope.creationKind]}`
+                          : actual.scope.kind === 'system-shop' ? `系统商城刷新 / 存档版本 ${actual.scope.revision}` : actual.scope.kind === 'memory' ? `记忆维护 / ${actual.scope.memoryTask} / 存档版本 ${actual.scope.revision}` : `${actual.scope.mode} / ${actual.stage === 'imagePrompt' ? '生图提示词' : actual.stage === 'theater' ? '小剧场' : actual.stage === 'phone' ? '手机私聊' : stages[actual.stage]} / 存档版本 ${actual.scope.revision}`
                         : '连接测试；没有游戏阶段或模块组装'}
                     </p>
                     <p>
@@ -1116,6 +1142,8 @@ export function PromptInspector({
                       statistics={actual.statistics}
                       contentRedacted={actual.contentRedacted}
                     />}
+                    {actual.scope?.kind === 'creation' && <CreationResponse key={actual.id} id={actual.scope.responseId}
+                      label={creationCompletionNames[actual.scope.creationKind]} />}
                   </div>
                 )}
               </>

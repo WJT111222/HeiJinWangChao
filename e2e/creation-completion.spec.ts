@@ -1,6 +1,7 @@
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { goToCreationStep, mobileCreation, showCreationReview } from './helpers/creation';
+import { settingsCategory } from './helpers/aiSettings';
 
 const url = 'https://creation-completion.mock.invalid/v1';
 const appearanceText = '身形高大，站姿挺拔。方形眼镜下目光专注，衣着素净，偏爱深色外套和轻便皮鞋。';
@@ -18,18 +19,18 @@ const person = (page:Page,label:string)=>page.getByLabel(label,{exact:true});
 const button = (page:Page,label:string)=>page.getByRole('button',{name:'AI补全'+label.replace('（可选）',''),exact:true});
 const next = (page:Page)=>page.getByRole('button',{name:/下一步/}).click();
 
-async function configure(page: Page) {
-  await page.addInitScript((baseUrl)=>{
+async function configure(page: Page, maxOutputTokens = 9000) {
+  await page.addInitScript(({ baseUrl, maxOutputTokens })=>{
     const channel={id:'creation-story',name:'正文测试渠道',baseUrl,protocol:'openai',defaultModel:'wrong-default',
-      parameters:{temperature:0.68,maxOutputTokens:9000},compatibility:{temperature:true,maxOutputTokens:true,jsonMode:true,cotMode:'confirmation',cotModels:[]}};
+      parameters:{temperature:0.68,maxOutputTokens},compatibility:{temperature:true,maxOutputTokens:true,jsonMode:true,cotMode:'confirmation',cotModels:[]}};
     localStorage.setItem('heijin.ai.v1',JSON.stringify({version:1,channels:[channel],
       routes:{story:{channelId:channel.id,modelId:'story-creation-mock'},variables:{mode:'follow-story'},world:{mode:'follow-story'},memory:{mode:'follow-story'}}}));
     sessionStorage.setItem('heijin.credential.v1:'+channel.id,'fixture-browser-creation-key');
-  },url);
+  },{ baseUrl: url, maxOutputTokens });
 }
 
-async function start(page:Page, fillBasics = true) {
-  await configure(page);
+async function start(page:Page, fillBasics = true, maxOutputTokens = 9000) {
+  await configure(page, maxOutputTokens);
   await page.goto('/');
   await page.getByRole('button',{name:/开始新游戏/}).click();
   await goToCreationStep(page, 3);
@@ -55,6 +56,74 @@ async function checkPlacement(page:Page,label:string) {
 function reply(content:string) {
   return {choices:[{message:{content},finish_reason:'stop'}]};
 }
+
+test('创角思考耗尽保留背景，按渠道预算重做并查看和关闭临时记录', { tag: ['@core', '@ui-webkit'] }, async ({ page }) => {
+  const budgets: number[] = [];
+  await page.route(url + '/**', async route => {
+    const body = route.request().postDataJSON();
+    expect(body.stream).toBe(false);
+    budgets.push(body.max_tokens);
+    if (budgets.length === 1) {
+      await route.fulfill({ json: {
+        choices: [{ finish_reason: 'length', message: { content: null, reasoning_content: '供应商公开思考 fixture-browser-creation-key' } }],
+        usage: { completion_tokens: 4096, completion_tokens_details: { reasoning_tokens: 4096 } },
+      } });
+    } else {
+      await route.fulfill({ json: { ...reply(backgroundText), usage: {
+        completion_tokens: 5170, completion_tokens_details: { reasoning_tokens: 5000 },
+      } } });
+    }
+  });
+  await start(page, true, 4096);
+  const field = '人物背景（可选）';
+  await person(page, field).fill('原有背景，扩写到 2000 字。');
+  await button(page, field).click();
+  await expect(page.getByRole('alert').filter({ hasText: '模型思考耗尽了输出预算' })).toBeVisible();
+  await expect(person(page, field)).toHaveValue('原有背景，扩写到 2000 字。');
+  await page.evaluate(() => {
+    const key = 'heijin.ai.v1';
+    const config = JSON.parse(localStorage.getItem(key)!);
+    config.channels[0].parameters.maxOutputTokens = 8192;
+    localStorage.setItem(key, JSON.stringify(config));
+  });
+  await button(page, field).click();
+  await expect(person(page, field)).toHaveValue(backgroundText);
+
+  async function records() {
+    await page.getByRole('button', { name: mobileCreation(page) ? '设置快捷入口' : '设置', exact: true }).click();
+    await settingsCategory(page, '提示词管理');
+    const panel = page.getByRole('dialog', { name: '设置', exact: true });
+    await panel.getByRole('button', { name: '高级', exact: true }).click();
+    await panel.getByLabel('数据来源').selectOption('actual');
+    return panel;
+  }
+  const panel = await records();
+  const selection = panel.getByLabel('选择请求');
+  await expect(selection.locator('option').filter({ hasText: /创角补全 · 人物背景/ })).toHaveCount(2);
+  await panel.getByRole('button', { name: '主动查看完整内部上下文' }).click();
+  await panel.getByLabel('内部内容视图').selectOption('body');
+  await expect(panel.getByLabel('完整内部上下文')).toContainText('"max_tokens": 8192');
+  await panel.getByText('查看创角补全响应', { exact: true }).click();
+  await expect(panel.getByLabel('人物背景模型完整原文')).toHaveValue(backgroundText);
+  const failed = selection.locator('option').filter({ hasText: /创角补全 · 人物背景.*failed/ });
+  await selection.selectOption(await failed.getAttribute('value') ?? '');
+  await panel.getByText('查看创角补全响应', { exact: true }).click();
+  await panel.getByLabel('人物背景原文内容').selectOption('reasoning');
+  await expect(panel.getByLabel('人物背景公开思考原文')).toHaveValue('供应商公开思考 [密钥已隐藏]');
+  await panel.getByLabel('人物背景原文内容').selectOption('diagnostics');
+  await expect(panel.getByLabel('人物背景安全响应诊断')).toHaveValue(/creation\.reasoning_output_limit/);
+
+  await panel.getByRole('checkbox', { name: '记录创角补全请求与响应' }).uncheck();
+  await expect(selection.locator('option').filter({ hasText: /创角补全/ })).toHaveCount(0);
+  await panel.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+  await person(page, field).fill('关闭记录后补全。');
+  await button(page, field).click();
+  await expect(person(page, field)).toHaveValue(backgroundText);
+  const disabled = await records();
+  await expect(disabled.getByRole('checkbox', { name: '记录创角补全请求与响应' })).not.toBeChecked();
+  await expect(disabled.getByLabel('选择请求').locator('option').filter({ hasText: /创角补全/ })).toHaveCount(0);
+  expect(budgets).toEqual([4096, 8192, 8192]);
+});
 
 test('同伴梗概逐项补全、保留已填值并沿用失败反馈', { tag: '@core' }, async ({ page }) => {
   const profile = {

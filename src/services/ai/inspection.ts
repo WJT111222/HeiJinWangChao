@@ -9,8 +9,10 @@ import { freeze, secretFor } from './snapshot';
 import { browserCredentials } from './credentials';
 import { contextStatistics } from '../../prompts/statistics';
 import { cancelBudgetAnalyses } from '../../prompts/budgetAnalysis';
+import { redactFeedbackCredentials } from '../feedback/textSafety';
+import type { CreationCompletionInput } from './creationCompletion';
 
-export interface InspectionScope {
+interface GameInspectionScope {
   /** Joins the temporary response by exact request, without storing response values here. */
   responseId?: string;
   kind: 'stage' | 'memory' | 'blackbook' | 'system-shop';
@@ -21,6 +23,19 @@ export interface InspectionScope {
   revision: number;
   storyRevision?: number;
   modules: ModuleRecord[];
+}
+
+export type InspectionScope = (GameInspectionScope & { creationKind?: never }) |
+  { kind: 'creation'; creationKind: CreationCompletionInput['kind']; responseId: string; mode: 'opening';
+    modules: ModuleRecord[]; saveId?: never; revision?: never; storyRevision?: never; memoryTask?: never; bookOperation?: never };
+
+const creationInspectionKey = 'heijin.creation-inspection.v1';
+export function creationInspectionEnabled() {
+  try { return typeof localStorage === 'undefined' || localStorage.getItem(creationInspectionKey) !== 'off'; }
+  catch { return false; }
+}
+export function setCreationInspectionEnabled(enabled: boolean) {
+  localStorage.setItem(creationInspectionKey, enabled ? 'on' : 'off');
 }
 // 不保留请求头、URL、供应商响应正文、推理或凭证对象。
 export interface RequestInspection {
@@ -60,11 +75,13 @@ function hideKnownCredentials(text: string, candidates: readonly string[]) {
 export function redactKnownCredentials(text: string, secrets: readonly string[]) {
   return hideKnownCredentials(text, credentialForms(secrets));
 }
-export function redactInspection<T>(value: T, secrets: readonly string[] = []): T {
+export function redactInspection<T>(value: T, secrets: readonly string[] = [], redactFreeText = false): T {
   const candidates = credentialForms(secrets);
   function visit(item: unknown): unknown {
-    if (typeof item === 'string')
-      return hideKnownCredentials(item.replace(/\b(?:Bearer|Basic)\s+[^\s"<>]+/gi, '[凭证已隐藏]'), candidates);
+    if (typeof item === 'string') {
+      const safe = hideKnownCredentials(item.replace(/\b(?:Bearer|Basic)\s+[^\s"<>]+/gi, '[凭证已隐藏]'), candidates);
+      return redactFreeText ? redactFeedbackCredentials(safe) : safe;
+    }
     if (Array.isArray(item)) return item.map(visit);
     if (item && typeof item === 'object')
       return Object.fromEntries(
@@ -149,7 +166,14 @@ export class RequestInspectionStore {
     for (const listener of this.listeners) listener();
   }
   clear = () => { cancelBudgetAnalyses(); this.publish([]); };
+  clearCreation = () => this.publish(this.records.filter(item => item.scope?.kind !== 'creation'));
   bindResponse(response: object, id: string) { this.responseIds.set(response, id); }
+
+  failCreationResponse(response: object, errorCode: string) {
+    const id = this.responseIds.get(response);
+    if (id) this.publish(this.records.map(item => item.id === id && item.scope?.kind === 'creation'
+      ? freeze({ ...item, status: 'failed' as const, errorCode }) : item));
+  }
 
   recordJsonRepair(response: object) {
     const id = this.responseIds.get(response);
@@ -161,7 +185,7 @@ export class RequestInspectionStore {
     snapshot: RequestSnapshot, serializedBody: string, scope?: InspectionScope,
     presetSampling?: readonly PresetSamplingInspection[],
   ) {
-    if (snapshot.stage === 'diary') return;
+    if (snapshot.stage === 'diary' || (scope?.kind === 'creation' && !creationInspectionEnabled())) return;
     const original = JSON.parse(serializedBody) as Record<string, unknown>;
     // A tool continuation can replay native reasoning. Keep it transport-only.
     for (const message of array(original.messages)) {
@@ -197,7 +221,7 @@ export class RequestInspectionStore {
               ? Number(record(original.generationConfig).maxOutputTokens) : undefined,
         statistics,
       },
-      [secretFor(snapshot), ...browserCredentials()],
+      [secretFor(snapshot), ...browserCredentials()], scope?.kind === 'creation',
     );
     const contentRedacted = value.messages.some((message, index) => message.content !== messages[index].content);
     this.publish([freeze({ ...value, contentRedacted }), ...this.records].slice(0, 12));

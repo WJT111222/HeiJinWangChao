@@ -79,14 +79,18 @@ function ObservedResponse({ record, label }: { record: StageResponse; label: str
       element.scrollTop = element.scrollHeight;
   }, [record.text, record.nativeReasoning, record.status]);
   const text = view === 'reasoning' ? record.nativeReasoning : view === 'diagnostics'
-    ? JSON.stringify({ protocol: record.protocol, status: record.status, ...diagnostic }, null, 2) : record.text;
+    ? JSON.stringify({ protocol: record.protocol, status: record.status, ...diagnostic,
+      ...(record.stage === 'creation' ? { code: record.error?.code, fieldPath: record.error?.details?.fieldPath,
+        wireState: record.wireState, wireBytes: record.wireBytes } : {}),
+    }, null, 2) : view === 'wire' ? record.wireBody : record.text;
   return <>
     <label>查看响应内容<select aria-label={`${label}原文内容`} value={view} onChange={event => { following.current = true; setView(event.target.value); }}>
       <option value="content">供应商 content</option><option value="reasoning">供应商公开思考</option><option value="diagnostics">安全响应诊断</option>
+      {record.stage === 'creation' && <option value="wire">脱敏上游响应</option>}
     </select></label>
     {!record.text?.trim() && record.nativeReasoning && <p role="note">供应商未返回可展示的正文；已收到公开思考。</p>}
     {record.status === 'pending' && <p role="status">响应接收中 · 未完成；尚未通过完整校验，不是候选或正式结果。</p>}
-    {text ? <textarea ref={box} onScroll={event => { const e = event.currentTarget; following.current = e.scrollHeight - e.clientHeight - e.scrollTop < 24; }} key={view} className="response-code candidate-json story-raw-text" aria-label={`${label}${view === 'content' ? '模型完整原文' : view === 'reasoning' ? '公开思考原文' : '安全响应诊断'}`} readOnly spellCheck={false} value={text} />
+    {text ? <textarea ref={box} onScroll={event => { const e = event.currentTarget; following.current = e.scrollHeight - e.clientHeight - e.scrollTop < 24; }} key={view} className="response-code candidate-json story-raw-text" aria-label={`${label}${view === 'content' ? '模型完整原文' : view === 'reasoning' ? '公开思考原文' : view === 'wire' ? '脱敏上游响应' : '安全响应诊断'}`} readOnly spellCheck={false} value={text} />
       : <p>{record.status === 'pending' ? '请求尚未返回完整内容。' : view === 'reasoning' ? '未收到供应商独立公开的思考。' : '供应商未返回当前提取器可展示的正文；可查看安全响应诊断。'}</p>}
     {diagnostic && <p className="field-hint">{diagnostic.complete ? '响应传输已结束；是否可用仍以正式校验为准。' : record.status === 'pending' ? '响应接收中。' : '响应未完整接收或完整性未确认。'}{diagnostic.filtered ? ' 供应商明确返回过滤标识。' : ''}{diagnostic.refusal ? ' 供应商明确返回拒绝标识。' : ''}</p>}
     <p className="field-hint">content 与公开思考按来源分别查看，不代表两者的生成先后。最近最多保留六次，容量超限会提前淘汰旧响应。安全诊断仅保留白名单结构，不展示任意供应商错误文字。</p>
