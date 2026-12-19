@@ -7,9 +7,9 @@ import './home.css';
 import '../city-art.css';
 import './backup.css';
 
-export function HomeScreen({ appearance, count, loading, canCreate, active, hasDraft, notice, noticeAction, children, onCreate, onContinue, onSettings, music, onRefresh, notices, onImport, onExportAll, exportAllDisabled = true, backupReminder, storageOpenNotice }: {
+export function HomeScreen({ appearance, count, loading, canCreate, active, hasDraft, notice, noticeAction, children, onCreate, onContinue, onSettings, onOpenAssistant, music, onRefresh, notices, onImport, onExportAll, exportAllDisabled = true, backupReminder, storageOpenNotice }: {
   appearance: 'day' | 'night'; count: number; loading: boolean; canCreate: boolean; active?: string; hasDraft: boolean; notice: string; noticeAction?: ReactNode; children: ReactNode;
-  onCreate: () => void; onContinue: () => void; onSettings: () => void; music?: ReactNode; onRefresh: () => void; notices: ReactNode;
+  onCreate: () => void; onContinue: () => void; onSettings: () => void; onOpenAssistant: () => void; music?: ReactNode; onRefresh: () => void; notices: ReactNode;
   onImport?: () => void; onExportAll?: () => void; exportAllDisabled?: boolean; backupReminder?: string; storageOpenNotice?: ReactNode;
 }) {
   const [library, setLibrary] = useState(false), [city, setCity] = useState<City>('cq');
@@ -60,7 +60,7 @@ export function HomeScreen({ appearance, count, loading, canCreate, active, hasD
       <div className={`city-ghost ${label !== current ? 'swap' : ''}`} aria-hidden="true">{CITY[label][0]}</div>
       <div className="skyline" aria-hidden="true">{coverSkylines.map(({ key, svg }) => <div key={key} className={`skyline-layer ${key === current ? 'on' : ''}`} dangerouslySetInnerHTML={{ __html: svg }} />)}</div>
       <div className="grain" />
-      <header className="topbar">{brand('HEIJINWANGCHAO')}<span className="spacer" /><button className="ghost-btn" data-go="library" onClick={() => showLibrary(true)}>存档馆</button><button className="ghost-btn" onClick={onSettings}>设置</button>{music}<span className="ver">{PRODUCT_VERSION}</span></header>
+      <header className="topbar">{brand('HEIJINWANGCHAO')}<span className="spacer" /><button className="ghost-btn" data-go="library" onClick={() => showLibrary(true)}>存档馆</button><button className="ghost-btn" aria-haspopup="dialog" onClick={onOpenAssistant}>智能助手</button><button className="ghost-btn" onClick={onSettings}>设置</button>{music}<span className="ver">{PRODUCT_VERSION}</span></header>
       <div className="hero">
         <p className="eyebrow">MODERN CITY / OPEN WORLD</p><h1 className="title">黑金王朝</h1>
         <p className="tagline">没有既定的终点，只有不断延续的人生。</p>

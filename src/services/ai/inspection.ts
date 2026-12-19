@@ -26,7 +26,7 @@ export interface InspectionScope {
 export interface RequestInspection {
   id: string;
   createdAt: string;
-  stage: Exclude<RequestSnapshot['stage'], 'diary'>;
+  stage: Exclude<RequestSnapshot['stage'], 'diary' | 'assistant'>;
   route: {
     channelId: string;
     channelName: string;
@@ -161,7 +161,7 @@ export class RequestInspectionStore {
     snapshot: RequestSnapshot, serializedBody: string, scope?: InspectionScope,
     presetSampling?: readonly PresetSamplingInspection[],
   ) {
-    if (snapshot.stage === 'diary') return;
+    if (snapshot.stage === 'diary' || snapshot.stage === 'assistant') return;
     const original = JSON.parse(serializedBody) as Record<string, unknown>;
     // A tool continuation can replay native reasoning. Keep it transport-only.
     for (const message of array(original.messages)) {

@@ -6,6 +6,7 @@ import { memoryUsage, version } from 'node:process';
 import { gzipSync } from 'node:zlib';
 import { createSearch } from '../src/assistant/search.ts';
 import { questions } from '../src/tests/assistant-questions.ts';
+import { playerQuestions } from '../src/tests/assistant-player-questions.ts';
 
 const read = name => readFileSync('dist/assistant-knowledge/' + name + '.json');
 const bytes = read('catalog');
@@ -44,7 +45,7 @@ for (let round = 0; round < 10; round++) {
 samples.sort((a, b) => a - b);
 const percentile = p => samples[Math.ceil(samples.length * p) - 1];
 log({
-  node: version, game: catalog.version, revision: catalog.revision,
+  node: version, game: catalog.version, buildId: catalog.buildId, revision: catalog.revision,
   entries: catalog.entries.length, historical: catalog.entries.filter(item => item.historical).length,
   capabilities: catalog.capabilities.length, shards: Object.keys(catalog.shards).length,
   catalogBytes: bytes.length, gzipBytes: gzipSync(bytes).length, shardBytes, largestShard,
@@ -56,3 +57,13 @@ log({
     .map(kind => [kind, catalog.entries.filter(item => item.id.startsWith(kind + ':')).length])),
 });
 log('Review', results.filter(item => item.id ? item.rank !== 1 || !item.sourced : item.first));
+
+const heldOut = playerQuestions.map(({ query, id, report }) => ({
+  report, id, rank: search(query).findIndex(hit => hit.id === id) + 1,
+}));
+log('Player questions', {
+  count: heldOut.length,
+  top1: heldOut.filter(row => row.rank === 1).length,
+  top5: heldOut.filter(row => row.rank > 0).length,
+  review: heldOut.filter(row => row.rank !== 1),
+});

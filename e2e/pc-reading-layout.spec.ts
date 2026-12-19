@@ -63,9 +63,19 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
       expect(measurements.at(-1)!.status.y).toBe(0);
       const left = size.width >= 1200 ? Math.max(232, Math.min(280, size.width * .17)) : 220;
       const rootFontSize = await page.locator('html').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
-      const expected = Math.min(1120, size.width - left - Math.max(76, 5.4 * rootFontSize) - 56);
-      expect(measurements.at(-1)!.story.width).toBeCloseTo(expected, 0);
-      expect(Math.abs(measurements.at(-1)!.story.width - measurements.at(-1)!.composer.width)).toBeLessThan(2);
+      const column = size.width - left - Math.max(76, 5.4 * rootFontSize);
+      const expected = Math.min(1120, column - 56);
+      // The reader alone reserves the story navigation gutter (story-navigation.css).
+      // The assistant lives in the existing dock and must not shrink either column.
+      const inset = await page.evaluate(() => matchMedia('(pointer: coarse)').matches ? 64 : 56);
+      const extra = Math.max(0, inset - (column - expected) / 2);
+      const { story, composer } = measurements.at(-1)!;
+      expect(composer.width).toBeCloseTo(expected, 0);
+      expect(story.width).toBeCloseTo(expected - extra, 0);
+      expect(composer.width - story.width).toBeCloseTo(extra, 0);
+      const shortcuts = page.getByRole('navigation', { name: '正文快捷导航', exact: true });
+      await expect(shortcuts).toBeInViewport({ ratio: 1 });
+      expect((await shortcuts.boundingBox())!.x).toBeGreaterThanOrEqual(story.x + story.width);
       expect(Math.abs(measurements.at(-1)!.story.x - measurements.at(-1)!.composer.x)).toBeLessThan(2);
       await expect(page.locator('.bar-city')).toBeInViewport({ ratio: 1 });
       const brand = (await page.locator('.bar-city').boundingBox())!;
@@ -73,7 +83,8 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
       expect(brand.x + brand.width).toBeLessThan(row.x);
       await expect(page.getByRole('navigation', { name: '世界资料分类' }).getByRole('button')).toHaveCount(10);
       const system = page.getByRole('navigation', { name: '系统操作' });
-      await expect(system.locator('button > span:last-child')).toHaveText(['设置', '返回首页']);
+      await expect(system.locator('button > span:last-child')).toHaveText(['智能助手', '设置', '返回首页']);
+      await expect(system.getByRole('button', { name: '智能助手', exact: true })).toBeInViewport({ ratio: 1 });
       await system.getByRole('button', { name: '返回首页', exact: true }).scrollIntoViewIfNeeded();
       await expect(system.getByRole('button', { name: '返回首页', exact: true })).toBeInViewport({ ratio: .99 });
       if (size.height === 520) await capture(`after-short-dock`);
@@ -91,10 +102,10 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
         await expect(options).toBeInViewport({ ratio: 1 });
       }
       await capture(`after-options-${size.width}x${size.height}`);
-      const alignments = await page.locator('.reader-heading, .story-entry, .action-options, .workflow, .composer-action-row').evaluateAll(elements => elements.map(el => ({ className: el.className, x: el.getBoundingClientRect().x, width: el.getBoundingClientRect().width })));
+      const alignments = await page.locator('.reader-heading, .story-entry, .action-options, .workflow, .composer-action-row').evaluateAll(elements => elements.map(el => ({ className: el.className, inComposer: !!el.closest('.composer'), x: el.getBoundingClientRect().x, width: el.getBoundingClientRect().width })));
       for (const rect of alignments) {
         expect(Math.abs(rect.x - measurements.at(-1)!.story.x), rect.className).toBeLessThan(2);
-        expect(Math.abs(rect.width - measurements.at(-1)!.story.width), rect.className).toBeLessThan(2);
+        expect(Math.abs(rect.width - (rect.inComposer ? composer.width : story.width)), rect.className).toBeLessThan(2);
       }
       for (const bubble of await page.locator('.story-bubble').all()) {
         const box = (await bubble.boundingBox())!;

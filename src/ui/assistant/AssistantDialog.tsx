@@ -1,0 +1,117 @@
+import { useLayoutEffect, useRef } from 'react';
+import type { Receipt, Turn } from '../../assistant/chatTypes';
+import type { AssistantScope } from '../../assistant/threads';
+import type { Settings } from '../settings/model';
+import { Dialog } from '../Dialog';
+import { useAssistant } from './useAssistant';
+import './assistant.css';
+
+const suggestions = ['怎样调整正文篇幅？', '不同币种的余额怎么看？', '伴侣日记何时生成？'];
+
+function Source({ receipt }: { receipt: Receipt }) {
+  const { evidence, ref } = receipt;
+  const label = evidence.kind === 'missing' ? '缺少证据' : evidence.kind === 'live' ? '实时信息'
+    : evidence.historical ? '历史或参考资料' : '官方资料';
+  return <details className="assistant-source" data-kind={evidence.kind}>
+    <summary><span>[{ref}] {label}</span> {evidence.title}</summary>
+    <div>
+      <p>{evidence.excerpt}</p>
+      {evidence.references.map((reference, i) => <code key={i}>{reference}</code>)}
+      {evidence.version && <small>V{evidence.version} · 构建 {evidence.buildId} · 目录 {evidence.revision}</small>}
+    </div>
+  </details>;
+}
+
+function Exchange({ turn }: { turn: Turn }) {
+  const { answer, question, receipts, requests, usage, status } = turn;
+  return <article className="assistant-turn">
+    <p className="assistant-question">{question}</p>
+    <div className="assistant-reply">
+      <div className="assistant-byline">{status === 'done' && !receipts.some(r => r.evidence.kind !== 'missing') ? '模型推断 · 无可核实来源' : '模型回答'}{turn.model && <span> · {turn.model}</span>}</div>
+      {receipts.map(receipt => <Source key={receipt.ref} receipt={receipt} />)}
+      {answer && <p className="assistant-answer">{answer}</p>}
+      {status === 'failed' && <p role="alert">{turn.error}</p>}
+      {status === 'stopped' && <p role="status">已停止{answer && '，仅保留部分回复'}</p>}
+      {status === 'running' && <span role="status">{answer ? '正在回复…' : receipts.length ? '正在整理资料…' : '正在查询…'}</span>}
+      {requests > 0 && <div className="assistant-stats">
+        {requests} 次模型请求{usage?.inputTokens != null && ` · 输入 ${usage.inputTokens}`}
+        {usage?.outputTokens != null && ` · 输出 ${usage.outputTokens}`}
+        {usage?.totalTokens != null && ` · 共 ${usage.totalTokens} Token`}
+      </div>}
+    </div>
+  </article>;
+}
+
+export function AssistantDialog({ scope, settings, onClose }: {
+  scope: AssistantScope; settings: Settings; onClose: () => void;
+}) {
+  const chat = useAssistant(scope, settings);
+  const list = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const follow = useRef(true);
+  const id = chat.current?.id;
+  useLayoutEffect(() => { follow.current = true; }, [id]);
+  useLayoutEffect(() => {
+    if (follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [chat.current]);
+
+  return <Dialog title="智能助手" seal="助" eyebrow={scope ? '当前存档 · 独立会话' : '游戏首页 · 独立会话'}
+    className="assistant-dialog" mobileVariant="sheet" sheetFull fitVisualViewport
+    closeLabel="关闭智能助手" onClose={onClose}>
+    <nav aria-label="助手会话" className="assistant-toolbar">
+      <select aria-label="历史会话" value={id ?? ''} disabled={!chat.ready} onChange={event => chat.select(event.target.value)}>
+        <option value="">新会话</option>
+        {chat.threads.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
+      </select>
+      <button disabled={!chat.ready} onClick={() => chat.select('')}>新建会话</button>
+      <button disabled={!id} onClick={chat.clear}>清除会话</button>
+    </nav>
+    {chat.clearError && <p role="alert">未能清除本地记录，可以从历史会话中再次选择清除。</p>}
+    {chat.memoryOnly && <p role="alert">会话存储不可用，部分更改可能无法在刷新后保留。</p>}
+    <div className="assistant-transcript" ref={list} aria-label="对话记录" onScroll={event => {
+      const node = event.currentTarget;
+      follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 50;
+    }}>
+      {!chat.ready ? <p role="status">正在读取会话…</p> : !chat.current ? <section className="assistant-intro">
+        <span>《黑金王朝》 · 游戏指南</span>
+        <h3>想了解哪项玩法？</h3>
+        <p>可以查阅官方定义和提示词，也可以讨论假设。当前无法读取或修改存档，讨论不会进入正式剧情。</p>
+        <div>{suggestions.map(text => <button key={text} onClick={() => {
+          chat.setInput(text);
+          input.current?.focus();
+        }}>{text}</button>)}</div>
+      </section> : chat.current.turns.map(turn => <Exchange key={turn.id} turn={turn} />)}
+    </div>
+    <div className="assistant-compose">
+      <div className="assistant-controls">
+        <span title={chat.model}>{chat.model}</span>
+        <label><input type="checkbox" checked={chat.stream} disabled={chat.busy}
+          onChange={event => chat.setStream(event.target.checked)} />流式</label>
+        <select aria-label="工具协议" value={chat.native ? 'native' : 'text'} disabled={chat.busy}
+          onChange={event => chat.setNative(event.target.value === 'native')}>
+          <option value="text">兼容文本</option>
+          <option value="native">原生工具</option>
+        </select>
+      </div>
+      <textarea aria-label="向助手提问" placeholder="输入问题，或继续上一段讨论…" rows={2}
+        disabled={!chat.ready} ref={input} value={chat.input} onChange={event => chat.setInput(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            follow.current = true;
+            void chat.send();
+          }
+        }} />
+      <div className="assistant-actions">
+        <small>问答和所查资料会发给所选模型，可能多次计费。请勿输入密钥。</small>
+        {chat.busy ? <button className="primary" onClick={chat.stop}>停止生成</button> : <>
+          {chat.current && <button onClick={() => { follow.current = true; void chat.send(true); }}>重新生成</button>}
+          <button className="primary" disabled={!chat.input.trim()} onClick={() => {
+            follow.current = true;
+            void chat.send();
+          }}>发送</button>
+        </>}
+      </div>
+    </div>
+  </Dialog>;
+}

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { AiConfigSchema, defaultAiConfig, newChannel, readAiConfig, removeChannel, saveAiConfig, setModelRouteFollow } from '../services/ai/configuration';
+import { AiConfigSchema, defaultAiConfig, newChannel, ProtocolSchema, readAiConfig, removeChannel, saveAiConfig, setModelRouteFollow } from '../services/ai/configuration';
 import { requestSnapshot, resolveModelRoute } from '../services/ai/snapshot';
-import { CredentialVault } from '../services/ai/credentials';
+import { credentialId, CredentialVault } from '../services/ai/credentials';
+import { RequestInspectionStore } from '../services/ai/inspection';
 
-const tasks = ['variables', 'world', 'memory', 'diary'] as const;
+const tasks = ['variables', 'world', 'memory', 'diary', 'assistant'] as const;
 function store() {
   const values = new Map<string, string>();
   return { getItem: (key: string) => values.get(key) ?? null,
@@ -76,12 +77,13 @@ describe('per-stage independent selection while following Story', () => {
     expect(setModelRouteFollow(removed,'variables',false).routes.variables).toEqual(a.config.routes.variables);
     expect(resolveModelRoute(removed,'world').model).toBe('world-override');
   });
-  it('reads old V1 configurations without migration, only defaulting the originally optional memory route', () => {
+  it('reads old V1 configurations without migration, defaulting missing memory and assistant routes', () => {
     const a=fixture(),raw={...a.config,routes:{story:a.config.routes.story,variables:{mode:'follow-story'},world:a.config.routes.world}};
     const json=JSON.stringify(raw);a.storage.setItem('heijin.ai.v1',json);
     const read=readAiConfig(a.storage);
     expect(read.routes.variables).toEqual({mode:'follow-story'});expect(read.routes.world).toEqual(raw.routes.world);
-    expect(read.routes.memory).toEqual({mode:'follow-story'});expect(a.storage.getItem('heijin.ai.v1')).toBe(json);
+    expect(read.routes.memory).toEqual({mode:'follow-story'});
+    expect(read.routes.assistant).toEqual({mode:'follow-story'});expect(a.storage.getItem('heijin.ai.v1')).toBe(json);
   });
   it.each([
     {channelId:'missing',modelId:'model'},
@@ -91,5 +93,34 @@ describe('per-stage independent selection while following Story', () => {
   ])('strictly rejects malformed remembered selections: %j', independent => {
     const a=fixture();
     expect(AiConfigSchema.safeParse({...a.config,routes:{...a.config.routes,world:{mode:'follow-story',independent}}}).success).toBe(false);
+  });
+});
+
+describe('智能助手模型分配', () => {
+  it.each(ProtocolSchema.options)('%s 独立模型与跟随正文使用同一渠道快照机制，助手请求不进入游戏检查器', protocol => {
+    const config = defaultAiConfig(), vault = new CredentialVault(store(), store()), storage = store();
+    const story = newChannel(), channel = newChannel(protocol);
+    if (protocol === 'vertex') channel.vertex = { auth: 'oauth', projectId: 'example-project', location: 'global' };
+    channel.parameters = { temperature: 0.6, maxOutputTokens: 8192 };
+    config.channels = [story, channel];
+    config.routes.story = { channelId: story.id, modelId: 'original' };
+    vault.set(credentialId(story), 'test-story-key');
+    const following = requestSnapshot(config, 'assistant', vault);
+    expect(following).toMatchObject({ stage: 'assistant', model: 'original', useCot: false });
+    config.routes.assistant = { mode: 'independent', channelId: channel.id, modelId: 'dedicated' };
+    saveAiConfig(storage, config);
+    const restored = readAiConfig(storage);
+    expect(() => requestSnapshot(restored, 'assistant', vault)).toThrow(expect.objectContaining({ code: 'credentials' }));
+    expect(requestSnapshot(restored, 'story', vault)).toMatchObject({ model: 'original', useCot: true });
+    vault.set(credentialId(channel), 'test-assistant-key');
+    const independent = requestSnapshot(restored, 'assistant', vault);
+    expect(independent).toMatchObject({
+      stage: 'assistant', model: 'dedicated', channel: { id: channel.id, protocol, parameters: channel.parameters },
+    });
+    expect(following.model).toBe('original');
+    expect(JSON.stringify([independent, restored])).not.toContain('test-assistant-key');
+    const inspections = new RequestInspectionStore();
+    inspections.start(independent, JSON.stringify({ messages: [{ role: 'user', content: '独立会话' }] }));
+    expect(inspections.getSnapshot()).toHaveLength(0);
   });
 });

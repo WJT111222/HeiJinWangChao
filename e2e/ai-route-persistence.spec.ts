@@ -198,7 +198,7 @@ test('辅助路由共享渠道草稿，恢复默认跟随后仍能找回独立�
   await aiPage(root,'routing');
   const stages = [
     ['phoneGroup','群聊回复','私聊'], ['blackbook','小黑书刷新','私聊'],
-    ['theater','小剧场','正文'], ['imagePrompt','生图提示词','主角与现场'], ['diary','伴侣日记','正文'],
+    ['theater','小剧场','正文'], ['imagePrompt','生图提示词','主角与现场'], ['diary','伴侣日记','正文'], ['assistant','智能助手','正文'],
   ] as const;
   for (const [,label,target] of stages) {
     const controls = root.getByRole('group',{name:label+'模型来源'});
@@ -214,12 +214,16 @@ test('辅助路由共享渠道草稿，恢复默认跟随后仍能找回独立�
     await controls.getByRole('button',{name:'单独指定'}).click();
     await selected(page,label+'渠道','world');
   }
+  await root.getByRole('button',{name:'列表里没有？手动填写智能助手模型 ID',exact:true}).click();
+  await root.getByLabel('智能助手模型 ID',{exact:true}).fill('help-model');
   await aiPage(root,'channels');
   await openChannel(root,'本页未保存渠道');
   await expect(root.getByLabel('渠道名称',{exact:true})).toHaveValue('本页未保存渠道');
   await saveAi(root);
   const stored = await page.evaluate(()=>JSON.parse(localStorage.getItem('heijin.ai.v1')!));
   for (const [key] of stages) expect(stored.routes[key]).toMatchObject({mode:'independent',channelId:'world'});
+  expect(stored.routes.assistant.modelId).toBe('help-model');
+  expect(stored.routes.story).toEqual({channelId:'story',modelId:'story-model'});
   expect(stored.channels[0].name).toBe('本页未保存渠道');
   expect(posts).toHaveLength(0);
 });

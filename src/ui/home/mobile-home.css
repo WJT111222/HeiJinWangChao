@@ -18,6 +18,8 @@
  .mh-version{font: .58rem var(--font-mono);color:var(--muted);}
  .mh-hero{flex:none;padding:1rem 22px 0;}
  .mh-hero>p:first-child{font: .58rem/1.7 var(--font-mono);letter-spacing:.3em;color:var(--gold);}
+ .mh-heading{display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap;}
+ .mobile-home .mh-heading button{min-height:44px;padding:.35rem .75rem;border-radius:999px;color:var(--gold);border-color:var(--line-selected);background:var(--selected);font-size:.76rem;}
  .mh-hero h1{font:600 2.35rem/1.15 var(--font-title);letter-spacing:.16em;margin:.35rem 0 .15rem;background:linear-gradient(180deg,var(--gold-hover),var(--gold) 70%);background-clip:text;color:transparent;}
  .mh-hero p{font-size:.78rem;color:var(--muted);letter-spacing:.04em;}
  .mh-board{flex:none;margin:.95rem 16px 0;padding:.55rem .65rem;border-radius:10px;background:var(--panel);border:1px solid var(--line);box-shadow:inset 0 2px 10px var(--line);display:grid;grid-template-columns:auto 1fr auto auto;gap:.6rem;align-items:center;}

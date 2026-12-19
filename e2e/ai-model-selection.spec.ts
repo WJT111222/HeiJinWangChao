@@ -101,7 +101,7 @@ test('旧配置恢复、换渠道清除旧模型、跟随显示真实继承，�
   await selected(page, '正文生成模型', 'legacy-story');
   const expectStoryFollowers = async (text: string) => {
     const rows = settings.locator('.ai-use').filter({ has: page.getByText(text, { exact: true }) });
-    await expect(rows.locator('.ai-use-name strong')).toHaveText(['人物与实体', '主角与现场', '场外与网络', '记忆总结', '小剧场', '伴侣日记']);
+    await expect(rows.locator('.ai-use-name strong')).toHaveText(['人物与实体', '主角与现场', '场外与网络', '记忆总结', '小剧场', '伴侣日记', '智能助手']);
   };
   await expectStoryFollowers('跟随正文 · 都市渠道 / legacy-story');
   await choose(page, '正文生成渠道', ids[1]);

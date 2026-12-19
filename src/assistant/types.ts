@@ -28,11 +28,12 @@ export interface Contribution {
 
 export type Entry = Pick<Knowledge, 'id' | 'domain' | 'title' | 'aliases' | 'historical'>;
 
-export const catalogFormat = 1;
+export const catalogFormat = 2;
 
 export interface Catalog {
   format: number;
   version: string;
+  buildId: string;
   revision: string;
   shards: Record<string, string>;
   entries: Entry[];
@@ -41,6 +42,7 @@ export interface Catalog {
 
 export interface Shard {
   version: string;
+  buildId: string;
   domain: string;
   digest: string;
   knowledge: Knowledge[];
