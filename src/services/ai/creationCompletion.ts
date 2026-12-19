@@ -4,7 +4,6 @@ import { carryFailureDiagnostic } from './failureDiagnostic';
 import { customStatIds } from '../../domain/systemFlow/configEditing';
 import { CustomTalentFieldsSchema, talentFieldLimits, type CustomTalentFields } from '../../domain/protagonist/customTalent';
 import { systemLimits, type SystemConfig } from '../../domain/systemFlow/schema';
-import { conservativeTokens } from '../../domain/worldbook/triggerSupport';
 import { scaleCountingRule, type OpeningScale } from '../../domain/openingScale';
 import { officialTexts, prepareWorldbookRequest, settingText } from '../worldbook/injection';
 import { loadMainWorldview } from '../worldbook/mainWorldview';
@@ -12,9 +11,10 @@ import { z } from 'zod';
 import { readEffectivePrompt } from '../../prompts/loader';
 import { readModelJson } from '../validation/embeddedJson';
 import { unwrapCodeFence } from '../validation/codeFence';
-import { AiClient } from './client';
+import { AiClient, type AiResponse } from './client';
+import { observeCreation } from './creationObservation';
 import type { AiConfig } from './configuration';
-import { responseCredentialCheck, type CredentialVault } from './credentials';
+import { channelCredentials, responseCredentialCheck, type CredentialVault } from './credentials';
 import { AiError } from './errors';
 import { channelSnapshot, resolveModelRoute } from './snapshot';
 
@@ -56,28 +56,6 @@ const companionResult = z.object({
   background: companionText,
 }).refine(fields => Object.values(fields).some(value => value !== undefined));
 
-const defaultBudget = { talent: 4096, appearance: 2048, personality: 2048, profession: 4096, background: 4096, city: 2048, system: 4096, companion: 4096 };
-function outputBudget(kind: keyof typeof defaultBudget, fields: Record<string, unknown>) {
-  const relevantField = { talent: 'idea', background: 'background', city: 'cityIntro', companion: 'brief' } as const;
-  const briefField = kind in relevantField ? relevantField[kind as keyof typeof relevantField] : undefined;
-  const briefs = Object.entries(fields).filter(([key]) => !briefField || key === briefField);
-  let characters = 0, skills = 0;
-  for (const [, text] of briefs) {
-    if (typeof text !== 'string') continue;
-    for (const match of text.matchAll(/(\d{1,6})\s*(?:个\s*)?(?:汉字|字)(?![\p{N}])/gu))
-      characters += Number(match[1]);
-    if (kind === 'profession') {
-      for (const match of text.matchAll(/(?:技能\s*(?:数量|共|为|[:：])?\s*(\d{1,5})\s*项|(\d{1,5})\s*项\s*(?:职业)?技能)/gu))
-        skills = Math.max(skills, Number(match[1] ?? match[2]));
-    }
-  }
-  // Budget units allow for CJK tokenization, JSON overhead and provider reasoning.
-  // The existing channel limit remains the upper bound if one was set.
-  // 天赋填空仍需返回七字段完整对象，为长篇手稿的原文和待补内容一起预留空间。
-  const copyBudget = kind === 'talent' && fields.action === 'fill' ? conservativeTokens(JSON.stringify(fields.draft)) + 2048 : 0;
-  return Math.min(1_000_000, Math.max(defaultBudget[kind], characters * 4 + skills * 96 + 768, copyBudget));
-}
-
 function parseProfession(text: string, repair: JsonRepairOptions) {
   const checked = readModelJson(text, professionResult, repair);
   if (checked.kind !== 'valid') throw new AiError('invalid_output');
@@ -103,11 +81,7 @@ export async function completeCreation(
   if (input.kind === 'profession' && !input.profession.trim()) throw new AiError('configuration');
   if (input.kind === 'city' && !input.cityName.trim()) throw new AiError('configuration');
   const { channel, model } = resolveModelRoute(config, 'story');
-  const budget = kind === 'worldview' ? undefined : outputBudget(kind, fields);
-  const snapshot = channelSnapshot(budget === undefined ? channel : {
-    ...channel,
-    parameters: { ...channel.parameters, maxOutputTokens: Math.min(channel.parameters.maxOutputTokens ?? budget, budget) },
-  }, vault, model, 'story');
+  const snapshot = channelSnapshot(channel, vault, model, 'story');
   const containsCredential = responseCredentialCheck(config, vault);
   if ([...Object.values(person), ...Object.values(fields)].some(value => typeof value === 'string' && containsCredential(value))) throw new AiError('credentials');
 
@@ -134,57 +108,70 @@ export async function completeCreation(
     output:snapshot.channel.parameters.maxOutputTokens,
     scan:{messages:[textToScan],messageCount:1,seed:'creation:' + kind + ':' + textToScan.length},
   });
-  const response = await client.generate(snapshot, messages, { ...requestOptions, stream: false, recordInspection: false, playerWorldbook });
-  const text = response.text.trim();
-  if (!text || containsCredential(text)) throw new AiError('invalid_output');
+  const observation = observeCreation(kind, snapshot, channelCredentials(config, vault));
+  let response: AiResponse | undefined;
   let jsonRepaired: true | undefined;
-  const repair = modelJsonOptions(response, () => { jsonRepaired = true; });
-  const observation = () => jsonRepaired ? { jsonRepaired } : {};
   try {
-    if (kind === 'system') {
-      const { applySystemCompletion } = await import('./systemCreationCompletion');
-      const completed = applySystemCompletion(text, input.config, repair);
-      if (containsCredential(JSON.stringify(completed))) throw new AiError('invalid_output');
-      return { kind: input.kind, config: completed, ...observation() };
-    }
-    if (kind === 'talent') {
-      // 验证完整回复后再填空。即使模型改写已填内容，也始终保留玩家原文与段落。
-      const checked = readModelJson(text, CustomTalentFieldsSchema, repair);
-      if (checked.kind !== 'valid' || Object.values(checked.data).some(containsCredential))
-        throw new AiError('invalid_output');
-      const fields = checked.data;
-      if (input.action === 'fill') {
-        for (const key of Object.keys(fields) as (keyof CustomTalentFields)[])
-          if (input.draft[key].trim()) fields[key] = input.draft[key];
-      }
-      return { kind, fields, ...observation() };
-    }
-    if (kind === 'profession') {
-      const fields = parseProfession(text, repair);
-      if (containsCredential(fields.professionDescription) || containsCredential(fields.professionLongTermImpact)
-        || fields.professionSkills.some(containsCredential))
-        throw new AiError('invalid_output');
-      return { kind, fields, ...observation() };
-    }
-    if (kind === 'companion') {
-      const checked = readModelJson(text, companionResult, repair);
-      if (checked.kind !== 'valid' || Object.values(checked.data).some(value => value !== undefined && containsCredential(value)))
-        throw new AiError('invalid_output');
-      return { kind, fields: checked.data, ...observation() };
-    }
-    if (kind === 'worldview') return { kind, text };
-    const unwrapped = unwrapCodeFence(text);
-    if (unwrapped !== text) {
-      const body = unwrapped.trim();
-      if (!body) throw new AiError('invalid_output');
-      try { JSON.parse(body); }
-      catch { return { kind, text: body }; }
-      throw new AiError('invalid_output');
-    }
-    if (text.startsWith('```') || text.startsWith('{') || text.startsWith('[')) throw new AiError('invalid_output');
-    return { kind, text };
+    response = await client.generate(snapshot, messages, {
+      ...requestOptions, ...observation?.options, stream: false, creationCompletion: true,
+      recordInspection: Boolean(observation), playerWorldbook,
+    });
+    const text = response.text.trim();
+    if (!text) throw new AiError('empty');
+    if (containsCredential(text)) throw new AiError('invalid_output');
+    const result = await readCompletion(input, text, containsCredential, modelJsonOptions(response, () => { jsonRepaired = true; }));
+    observation?.validated(response, jsonRepaired);
+    return jsonRepaired ? { ...result, jsonRepaired } : result;
   } catch (error) {
-    carryFailureDiagnostic(response, error);
+    if (response) carryFailureDiagnostic(response, error);
+    observation?.failed(error, response);
     throw error;
   }
+}
+
+async function readCompletion(input: CreationCompletionInput, text: string, containsCredential: (text: string) => boolean,
+  repair: JsonRepairOptions): Promise<CreationCompletionOutput> {
+  const { kind } = input;
+  if (kind === 'system') {
+    const { applySystemCompletion } = await import('./systemCreationCompletion');
+    const completed = applySystemCompletion(text, input.config, repair);
+    if (containsCredential(JSON.stringify(completed))) throw new AiError('invalid_output');
+    return { kind: input.kind, config: completed };
+  }
+  if (kind === 'talent') {
+    // 验证完整回复后再填空。即使模型改写已填内容，也始终保留玩家原文与段落。
+    const checked = readModelJson(text, CustomTalentFieldsSchema, repair);
+    if (checked.kind !== 'valid' || Object.values(checked.data).some(containsCredential))
+      throw new AiError('invalid_output');
+    const fields = checked.data;
+    if (input.action === 'fill') {
+      for (const key of Object.keys(fields) as (keyof CustomTalentFields)[])
+        if (input.draft[key].trim()) fields[key] = input.draft[key];
+    }
+    return { kind, fields };
+  }
+  if (kind === 'profession') {
+    const fields = parseProfession(text, repair);
+    if (containsCredential(fields.professionDescription) || containsCredential(fields.professionLongTermImpact)
+      || fields.professionSkills.some(containsCredential))
+      throw new AiError('invalid_output');
+    return { kind, fields };
+  }
+  if (kind === 'companion') {
+    const checked = readModelJson(text, companionResult, repair);
+    if (checked.kind !== 'valid' || Object.values(checked.data).some(value => value !== undefined && containsCredential(value)))
+      throw new AiError('invalid_output');
+    return { kind, fields: checked.data };
+  }
+  if (kind === 'worldview') return { kind, text };
+  const unwrapped = unwrapCodeFence(text);
+  if (unwrapped !== text) {
+    const body = unwrapped.trim();
+    if (!body) throw new AiError('invalid_output');
+    try { JSON.parse(body); }
+    catch { return { kind, text: body }; }
+    throw new AiError('invalid_output');
+  }
+  if (text.startsWith('```') || text.startsWith('{') || text.startsWith('[')) throw new AiError('invalid_output');
+  return { kind, text };
 }

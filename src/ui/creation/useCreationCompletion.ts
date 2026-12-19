@@ -85,8 +85,14 @@ function failureMessage(error: unknown) {
     if (error.code === 'configuration' || error.code === 'credentials')
       return '请检查正文模型设置和凭证。';
     if (error.code === 'timeout') return '生成超时，请重试。';
-    if (error.code === 'output_limit') return '生成未完成，请检查正文渠道的输出上限。';
-    if (['invalid_output', 'invalid_json', 'empty'].includes(error.code)) return '返回内容格式不正确，请重试。';
+    if (error.code === 'output_limit') return error.details?.fieldPath === 'creation.reasoning_output_limit'
+      ? '模型思考耗尽了输出预算，未返回有效补全内容。请检查正文渠道的输出上限。'
+      : '生成达到正文渠道的输出上限，补全未完成。';
+    if (error.code === 'empty') return '上游没有返回可用的补全内容。';
+    if (error.details?.fieldPath === 'creation.protocol_finish' || error.code === 'invalid_json')
+      return '上游响应协议异常，请检查渠道与模型。';
+    if (error.code === 'invalid_output') return '返回内容格式不正确，请重试。';
+    if (error.code === 'network' || error.code === 'stream_interrupted') return '补全响应传输失败，请检查连接后重试。';
     if (error.code === 'authorization') return '正文模型授权失败，请检查凭证。';
   }
   return 'AI 补全失败，请重试。';
