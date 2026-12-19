@@ -50,7 +50,8 @@ describe('Story failures report the actual existing rejection branch', () => {
     });
     expect(failure(wrap(body.replace('已到站。', ' '))).details?.storyRule).toBe('summary_empty');
     expect(failure(wrap(body.replace('一二三四五六七八九十', '短'))).details?.storyRule).toBe('narrative_short');
-    expect(failure(wrap(body) + '\n额外小说').code).toBe('invalid_output');
+    expect(parseStoryEnvelope(wrap(body) + '\n额外小说', 'regular', settings()))
+      .toEqual(parseStoryEnvelope(wrap(body), 'regular', settings()));
     expect(failure('```xml\n' + body).code).toBe('invalid_output');
   });
   it.each([0, 1, 2, 6])('accepts %i action options and keeps the first five in order', count => {
@@ -91,8 +92,9 @@ describe('Story failures report the actual existing rejection branch', () => {
       turnKind: 'regular', narrative: '一二三四五六七八九十', summary: '已到站。', variableGuideRaw: '[]', variableGuide: [], actionOptions: ['等候', '离开', '询问'],
     } });
     const noOptions = settings(); noOptions.prompts.actionOptions = false;
-    expect(parseStoryEnvelope(body.split('<行动选项>')[0], 'regular', noOptions).story.actionOptions).toBeUndefined();
-    expect(() => parseStoryEnvelope(body, 'regular', noOptions)).toThrow();
+    const withoutActions = parseStoryEnvelope(body.split('<行动选项>')[0], 'regular', noOptions);
+    expect(parseStoryEnvelope(body, 'regular', noOptions)).toEqual(withoutActions);
+    expect(withoutActions.story.actionOptions).toBeUndefined();
   });
 });
 

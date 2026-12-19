@@ -406,17 +406,17 @@ describe('真实正文入口与草稿原子替换', () => {
     ).rejects.toMatchObject({ code: 'invalid_output' });
     expect(await repo.loadDraft(draft.saveId)).toEqual(draft);
   });
-  it('关闭行动选项不接受额外选项块；合法正文不持久化任何选项', async () => {
+  it('关闭行动选项时忽略第一套内容之后的选项，已保存正文与无尾部一致', async () => {
     const settings = setup();
     settings.settings.prompts.actionOptions = false;
-    await expect(
-      runner(async () => sse(output())).generate({ ...settings, draft }),
-    ).rejects.toBeDefined();
-    const saved = await runner(async () => sse(output(narrative, false))).generate({
+    const saved = await runner(async () => sse(output())).generate({
       ...settings,
       draft,
     });
     expect(saved.story?.actionOptions).toBeUndefined();
+    expect(saved.story?.narrative).toBe(narrative);
+    expect(saved.story?.summary).toBe('等车');
+    expect(await repo.loadDraft(draft.saveId)).toEqual(saved);
   });
   it.each([401, 403, 429, 500])(
     'HTTP %s 安全提示不回显供应商原始秘密，草稿不变',

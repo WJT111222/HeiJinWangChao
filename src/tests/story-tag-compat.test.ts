@@ -119,7 +119,7 @@ describe('Story optional project planning, without relaxing mandatory payloads',
       .toMatchObject({ storyRule: 'tag_missing', storyTag: '短期记忆' });
     expect(parseStoryEnvelope(`<正文>${narrative}</正文><短期记忆>已核对。</短期记忆>${choices}`, 'regular', settings(true)).story.variableGuideRaw).toBe('');
     expect(parseStoryEnvelope(`<正文>${narrative}</正文>${tail}`, 'regular', settings(true)).story.actionOptions).toEqual([]);
-    expect(fails(`<正文>${narrative}</正文>${tail}${choices}`, false).details)
+    expect(fails(`<正文>${narrative}</正文>${choices}${tail}`, false).details)
       .toMatchObject({ storyRule: 'tag_unexpected', storyTag: '行动选项' });
   });
 
@@ -478,10 +478,82 @@ describe('已有顶层结束标签可确定缺失的开始标签', () => {
     '<正文>嵌套<短期记忆>非顶层摘要</短期记忆></正文>',
     '<thinking>已闭思考</thinking>前一段</短期记忆>正文错序</正文>',
     '<thinking>未闭思考 正文无法分开</正文><短期记忆>摘要</短期记忆>',
-    '<正文>已闭正文</正文>摘要</短期记忆>游离尾部',
     '<正文>已闭正文</正文><短期记忆>已闭摘要</短期记忆><错误标签>[]</变量规划>',
   ])('保留无法唯一识别的边界 %s', raw => {
     expect(splitStoryEnvelope(raw, true).envelope).toBeUndefined();
+  });
+});
+
+describe('首套 Story 内容与封套之外的尾部', () => {
+  const opening = `<正文>${narrative}</正文>`;
+  const first = plan + opening + tail + choices;
+  const different = '<短期记忆>另一份摘要。</短期记忆>'
+    + '<变量规划>[{"group":"protagonist","observedFact":"另一份事实"}]</变量规划>'
+    + '<行动选项>另一份选项</行动选项>';
+  const expected = parseStoryEnvelope(first, 'regular', settings(true));
+
+  it.each([
+    ['正常完整', ''],
+    ['一套重复尾部', tail + choices],
+    ['多套重复尾部', (tail + choices).repeat(3)],
+    ['重复整套', first],
+    ['不同规划、摘要和选项', different],
+    ['尾部错序', '<行动选项>另一项</行动选项>' + tail],
+    ['尾部未闭合', '<短期记忆>另一份<变量规划>残缺</变量'],
+    ['尾部 JSON 损坏', '<变量规划>{坏 JSON}</变量规划>'],
+    ['尾部含保留标签与无关文字', '另起一段。<judge>残缺\n<正文!>'],
+  ])('%s 均保持首套结果', (_name, suffix) => {
+    expect(parseStoryEnvelope(first + suffix, 'regular', settings(true))).toEqual(expected);
+  });
+
+  it.each([true, false])('可选区块依实际顺序读取，行动开关 %s', actions => {
+    const normal = (raw: string) => parseStoryEnvelope(raw, 'regular', settings(actions));
+    const summary = '<短期记忆>首份摘要。</短期记忆>';
+    const plan = '<变量规划>[{"group":"protagonist","observedFact":"首份规划。"}]</变量规划>';
+    const partial = opening + summary;
+    const configured = partial + plan + (actions ? choices : '');
+    expect(normal(configured + different)).toEqual(normal(configured));
+    expect(normal(partial + summary + plan + choices)).toEqual(normal(partial));
+    expect(normal(partial + '游离尾部</')).toEqual(normal(partial));
+    expect(normal(partial + '</变量规划>')).toEqual(normal(partial));
+    if (actions) expect(normal(partial + choices + different)).toEqual(normal(partial + choices));
+    else expect(normal(configured + choices)).toEqual(normal(configured));
+  });
+
+  it('围栏内首套可读，围栏关闭后保留不相干的原文', () => {
+    const fenced = '\x60\x60\x60xml\n' + first + '\n\x60\x60\x60';
+    expect(parseStoryEnvelope(fenced + '\n' + different, 'regular', settings(true)))
+      .toEqual(parseStoryEnvelope(fenced, 'regular', settings(true)));
+  });
+
+  it('首套摘要为空时仍报告原错误，后续一套不能替换', () => {
+    const invalid = first.replace('两人一起核对本周生活费。', '');
+    expect(fails(invalid + first).details).toMatchObject({ storyRule: 'summary_empty' });
+  });
+});
+
+describe('明确闭合的 thinking 保持内部标签原文', () => {
+  const actual = `<正文>${narrative}</正文>` + tail + choices;
+  it.each([
+    '单个开始标签 <正文>',
+    '引号“<正文>”、反引号`</正文>`与无引号<短期记忆>、<行动选项>',
+    '示例还在撰写 <正文?示例、<judge>，这些都是思考原文。',
+    '<正文>内部的小说示例。</正文><短期记忆>示例摘要</短期记忆>'
+      + '<变量规划>[{"group":"protagonist","observedFact":"内部示例。"}]</变量规划><行动选项>示例选项</行动选项>',
+  ])('内部标签 %s 保留为思考', thinking => {
+    const parsed = parseStoryEnvelope(`<thinking>\r\n${thinking}\r\n</thinking>` + actual, 'regular', settings(true));
+    expect(parsed.planning).toBe(thinking);
+    expect(parsed.story).toEqual(parseStoryEnvelope(actual, 'regular', settings(true)).story);
+  });
+
+  it('thinking 引用、多处缺失开始标签、断流和任意尾部可同时恢复', () => {
+    const thought = '`<正文>`示例</正文>，再填写<短期记忆>。';
+    const damaged = actual.replace(/<(?:正文|短期记忆|变量规划|行动选项)>/gu, '');
+    const parsed = parseStoryEnvelope(`<thinking>${thought}</thinking>` + damaged + '<短期记忆>残缺</',
+      'regular', settings(true), undefined, false, false, false, [], true);
+    expect(parsed.planning).toBe(thought);
+    expect(parsed.story).toEqual(parseStoryEnvelope(actual, 'regular', settings(true)).story);
+    expect(parsed.formatting?.storyEnvelope).toContain('missing_open_tag');
   });
 });
 
