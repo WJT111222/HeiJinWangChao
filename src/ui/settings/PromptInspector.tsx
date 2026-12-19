@@ -1142,7 +1142,7 @@ export function PromptInspector({
                       statistics={actual.statistics}
                       contentRedacted={actual.contentRedacted}
                     />}
-                    {actual.scope?.kind === 'creation' && <CreationResponse key={actual.id} id={actual.scope.responseId}
+                    {actual.scope?.kind === 'creation' && <CreationResponse key={`creation-response-${actual.id}`} id={actual.scope.responseId}
                       label={creationCompletionNames[actual.scope.creationKind]} />}
                   </div>
                 )}
