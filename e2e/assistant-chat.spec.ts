@@ -149,3 +149,43 @@ test('流式回复中途停止，保留已查依据与部分回复，随后能�
   await button(page, '重新生成').click();
   await expect(chat.locator('.assistant-answer')).toHaveText('重新生成完毕');
 });
+
+test('原生工具按调用 ID 回传缺失依据，追问不重放签名、工具历史或凭证', async ({ page }) => {
+  const bodies: { messages: { role: string; content: string; tool_call_id?: string }[] }[] = [];
+  const signature = 'transient-test-signature';
+  await page.route(endpoint + '/**', async route => {
+    if (await replyToModelProbe(route)) return;
+    bodies.push(route.request().postDataJSON());
+    const first = bodies.length === 1;
+    const message = first ? {
+      role: 'assistant', content: null, reasoning_content: signature,
+      tool_calls: [{ type: 'function', id: 'read-missing', function: {
+        name: 'knowledge_read', arguments: JSON.stringify({ id: 'feature:fixtureDoesNotExist' }),
+      } }],
+    } : { content: bodies.length === 2 ? '缺少官方依据 [K1]。' : '还不能确认。' };
+    await route.fulfill({ json: { choices: [{ message, finish_reason: first ? 'tool_calls' : 'stop' }] } });
+  });
+  await setup(page);
+  const chat = dialog(page);
+  await chat.getByRole('checkbox', { name: '流式' }).uncheck();
+  await chat.getByLabel('工具协议').selectOption('native');
+  await send(page, '这个功能是否存在？ ' + secret);
+  await expect(chat.locator('.assistant-answer')).toHaveText('缺少官方依据 [K1]。');
+  await expect(chat.locator('.assistant-source summary')).toContainText('[K1] 缺少证据');
+  const result = bodies[1].messages.at(-1)!;
+  expect(result).toMatchObject({ role: 'tool', tool_call_id: 'read-missing' });
+  expect(JSON.parse(result.content)).toMatchObject({ ref: 'K1', kind: 'missing' });
+  await send(page, '刚才那个呢？');
+  await expect(chat.locator('.assistant-answer').last()).toHaveText('还不能确认。');
+  expect(bodies).toHaveLength(3);
+  expect(JSON.stringify(bodies)).not.toContain(secret);
+  expect(JSON.stringify(bodies[1])).toContain(signature);
+  expect(JSON.stringify(bodies[2])).not.toContain(signature);
+  expect(bodies[2].messages.map(row => row.role)).toEqual(['system', 'user', 'assistant', 'user']);
+  expect(bodies[2].messages[2].content).toContain('资料不足');
+  await page.reload();
+  await open(page);
+  await expect(chat.locator('.assistant-answer')).toHaveCount(2);
+  await expect(chat).not.toContainText(secret);
+  await expect(chat).not.toContainText(signature);
+});
