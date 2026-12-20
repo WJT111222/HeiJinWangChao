@@ -2124,6 +2124,66 @@
       "placeholders": []
     },
     {
+      "id": "worldbooks.heijin.global_worldview",
+      "path": "worldbooks/heijin/03_global_worldview.md",
+      "title": "黑金王朝·世界观 V3.0",
+      "kind": "prompt",
+      "applicableStages": [
+        "story",
+        "entities",
+        "variables",
+        "world"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 2555,
+      "version": "3.0.0",
+      "messageRole": "system",
+      "activation": "main-worldbook",
+      "permanent": false,
+      "configurable": true,
+      "defaultOrder": 10,
+      "orderGroup": "worldbooks",
+      "reorderable": false,
+      "category": "worldbook",
+      "contentSha256": "808bf514346393bae690423ff596c76a7477973471ac01954e200cc5f379ad51",
+      "placeholders": []
+    },
+    {
+      "id": "worldbooks.heijin.global_modern_underworld",
+      "path": "worldbooks/heijin/04_global_modern_underworld.md",
+      "title": "现代现实基本逻辑与地下社会生态 V3.0",
+      "kind": "prompt",
+      "applicableStages": [
+        "story",
+        "entities",
+        "variables",
+        "world"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 4197,
+      "version": "3.0.0",
+      "messageRole": "system",
+      "activation": "main-worldbook",
+      "permanent": false,
+      "configurable": true,
+      "defaultOrder": 20,
+      "orderGroup": "worldbooks",
+      "reorderable": false,
+      "category": "worldbook",
+      "contentSha256": "f1746f6b95ba27d825b9c6b4b1494aa6a6f9e560b5577c14b92ed3ef732e8201",
+      "placeholders": []
+    },
+    {
       "id": "writing.conflict_pacing",
       "path": "writing/conflict_pacing.md",
       "title": "现代现实冲突节奏",

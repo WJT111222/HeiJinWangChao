@@ -2624,6 +2624,22 @@
       "sourcePath": "prompts/pureLove/diary.md",
       "sourceSha256": "63bdf38e2474a126e92f6605524075852cdf7ed8338aa9f5e031548ebf452c0c",
       "treatment": "verbatim"
+    },
+    "worldbooks/heijin/03_global_worldview.md": {
+      "origin": "globalization-worldbooks-v3",
+      "sourcePath": "prompts/worldbooks/heijin/03_global_worldview.md",
+      "sourceSha256": "808bf514346393bae690423ff596c76a7477973471ac01954e200cc5f379ad51",
+      "treatment": "verbatim",
+      "adaptedFrom": "worldbooks/heijin/01_worldview.md",
+      "baseCommit": "059a1564cfbc730d472d9df52d214295e16c3ca9"
+    },
+    "worldbooks/heijin/04_global_modern_underworld.md": {
+      "origin": "globalization-worldbooks-v3",
+      "sourcePath": "prompts/worldbooks/heijin/04_global_modern_underworld.md",
+      "sourceSha256": "f1746f6b95ba27d825b9c6b4b1494aa6a6f9e560b5577c14b92ed3ef732e8201",
+      "treatment": "verbatim",
+      "adaptedFrom": "worldbooks/heijin/02_modern_underworld.md",
+      "baseCommit": "059a1564cfbc730d472d9df52d214295e16c3ca9"
     }
   },
   "m5P6": {

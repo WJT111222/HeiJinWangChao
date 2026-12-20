@@ -13,7 +13,7 @@ import { storyTriggerInput } from '../worldbook/storyWorldbook';
 import { loadMainWorldview, missingWorldview } from '../worldbook/mainWorldview';
 import { isPeinture } from '../../presets/peintureSettings';
 import { nativeOutputTool, nativeReferenceRecords } from '../../presets/nativeDelivery';
-import { captureAssistantPreferences, ensureNativeDeliveryHost, withTavernRequest } from '../../presets/tavern/hostState';
+import { captureAssistantPreferences, ensureNativeDeliveryHost, withTavernRequest, type StoryContext } from '../../presets/tavern/hostState';
 import { presetResponseText } from '../../presets/tavern/responsePostprocess';
 import corridor from '../../presets/corridor/manifest.json';
 import { corridorTool } from '../../presets/corridor/config';
@@ -541,11 +541,11 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
 }
 
 /** Run the same preset composer and preview events without a channel, transport or repository write. */
-export async function previewTavernStory(input: ComposeInput & { stage: 'story' }, type: GenerationType = 'normal') {
+export async function previewTavernStory({ readEdition, ...input }: StoryContext, type: GenerationType = 'normal') {
   const selected = captureAssistantPreferences();
   if (!selected) throw new AiError('configuration');
   const captured = checkedInput(input);
-  captured.worldview = await loadMainWorldview();
+  captured.worldview ??= await loadMainWorldview(await readEdition?.());
   const { previewStoryMessages } = await import('../../prompts/preview');
   return previewStoryMessages(captured, await composePrompt(captured, selected), type, !usesSpreset(selected));
 }

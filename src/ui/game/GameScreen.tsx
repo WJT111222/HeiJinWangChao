@@ -377,6 +377,7 @@ export function GameScreen({
     return () => { alive = false; };
   }, [repository, state, settings.memory.immediateWindowSize]);
   useEffect(() => bindTavernPage(() => ({
+    readEdition: () => repository.readOfficialEdition(state.saveId, instance ?? null),
     stage: 'story', saveInstance: instance, historyActions: recentActions.current?.state === state ? recentActions.current.actions : undefined, mode: draft?.turnKind ?? 'regular', state, draft, userInput: input || draft?.userInput || '', settings, companionProfile,
   }), () => {
     if (busy) throw new Error('请先完成或取消当前操作。');
@@ -396,7 +397,7 @@ export function GameScreen({
     } else if (command.trim() === '/trigger') await requestPresetRetry(false, lease);
     else if (command.trim() === '/preset-retry-force') await requestPresetRetry(true);
     else throw new Error('预设命令不受支持');
-  }), [state,draft,input,settings,companionProfile,busy,inputKey,instance,requestPresetRetry]);
+  }), [repository,state,draft,input,settings,companionProfile,busy,inputKey,instance,requestPresetRetry]);
   const reader = useRef<HTMLDivElement>(null);
   const readerBeforeSettings = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {

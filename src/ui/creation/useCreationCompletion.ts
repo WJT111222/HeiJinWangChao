@@ -1,3 +1,4 @@
+import { openingEdition } from '../../domain/worldbook/mainWorldbook';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { CustomTalentFields } from '../../domain/protagonist/customTalent';
 import { completeCreation } from '../../services/ai/creationCompletion';
@@ -8,6 +9,11 @@ import { AiError } from '../../services/ai/errors';
 import { creationCompanions, creationCityName, creationCustomCity, creationStep, cities, professionName } from './model';
 import { cityIntroTooLong, openingCityIntroLimit } from '../../domain/openingCity';
 import type { CompanionDraft, Creation } from './model';
+
+export function creationEdition(form: Creation) {
+  const city = form.city === 'custom' ? creationCustomCity(form) : undefined;
+  return openingEdition(city && 'geography' in city ? 'international' : 'china', form.officialEdition);
+}
 
 export type CompletionField = Exclude<CreationCompletionInput['kind'], 'talent'>;
 type CompletionKey = CompletionField | `companion:${string}`;
@@ -76,7 +82,7 @@ export function creationCompletionInput(field: CompletionField, form: Creation, 
 function basisFor(form: Creation, input: CreationCompletionInput | undefined) {
   const template = input?.kind === 'appearance' ? form.appearanceTemplate
     : input?.kind === 'personality' ? form.personalityTemplate : undefined;
-  return JSON.stringify([form.saveId, form.step, template, input]);
+  return JSON.stringify([form.saveId, form.step, template, input, creationEdition(form)]);
 }
 
 function failureMessage(error: unknown) {
@@ -158,6 +164,7 @@ export function useCreationCompletion(
       const request = input.kind === 'worldview' && regenerate ? { ...input, action:'regenerate' as const } : input;
       const result = await completeCreation(request, readAiConfig(localStorage), new CredentialVault(sessionStorage, localStorage), {
         signal: controller.signal, timeoutSeconds,
+        officialEdition: creationEdition(latest.current),
         worldbookContext: [
           latest.current.playMode === 'adventure' ? latest.current.cityWorldview : undefined,
           latest.current.cityConfirmed ? creationCityName(latest.current) : undefined,
@@ -247,7 +254,7 @@ export function useTalentCompletion({ form, fields, idea, editorKey, onApply, bu
   const worldbookContext = [form.city === 'custom' && form.cityIntro, form.openingPreference]
     .filter((text): text is string => !!text && text !== input.era);
   const basisForDraft = (draft: CustomTalentFields) => JSON.stringify([
-    form.saveId, form.step, form.talentId, form.customTalent?.id, editorKey, { ...input, draft }, worldbookContext,
+    form.saveId, form.step, form.talentId, form.customTalent?.id, editorKey, { ...input, draft }, worldbookContext, creationEdition(form),
   ]);
   const basis = basisForDraft(input.draft);
 
@@ -272,7 +279,7 @@ export function useTalentCompletion({ form, fields, idea, editorKey, onApply, bu
     try {
       const request = regenerate ? { ...input, action: 'regenerate' as const } : input;
       const result = await completeCreation(request, readAiConfig(localStorage), new CredentialVault(sessionStorage, localStorage), {
-        signal: controller.signal, timeoutSeconds, worldbookContext,
+        signal: controller.signal, timeoutSeconds, worldbookContext, officialEdition: creationEdition(form),
       });
       if (controller.signal.aborted) return;
       if (result.kind !== 'talent') throw new AiError('invalid_output');

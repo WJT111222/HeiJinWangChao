@@ -1,3 +1,5 @@
+import { loadMainWorldview } from '../services/worldbook/mainWorldview';
+import { globalOfficialIds, officialIds } from '../domain/worldbook/mainWorldbook';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { promptManifest } from '../prompts/manifest';
@@ -488,4 +490,23 @@ describe('内存请求快照、安全边界和 Token 统计', () => {
     store.finish(id, { inputTokens: 1 });
     expect(store.getSnapshot()).toEqual([]);
   });
+});
+
+it('检查器分别读取新正文偏好和旧正文的下游来源，不在缺失快照时改用新书', async () => {
+  const frozen = vi.fn(() => loadMainWorldview('v2'));
+  const current = vi.fn(() => loadMainWorldview('v3'));
+  const preview = await buildStagePreviews(input(), defaultAiConfig(), frozen, current);
+  expect(frozen).toHaveBeenCalledTimes(1);
+  expect(current).toHaveBeenCalledTimes(1);
+  for (const stage of ['story', 'variables', 'world'] as const) {
+    const result = preview[stage];
+    if (!result.ok) throw Error(result.reason);
+    const ids = result.prompt.modules.map(m => m.id).filter(id => id.startsWith('worldbooks.'));
+    expect(ids).toEqual(stage === 'story' ? globalOfficialIds : officialIds);
+    expect(result.injection?.slots.join()).toContain(stage === 'story' ? 'V3.0' : 'V2.0');
+  }
+  const missing = await buildStagePreviews(input(), defaultAiConfig(), async () => { throw new Error(); }, current);
+  expect(missing.variables.ok).toBe(false);
+  expect(missing.world.ok).toBe(false);
+  expect(current).toHaveBeenCalledTimes(2);
 });

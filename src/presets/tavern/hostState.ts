@@ -8,8 +8,9 @@ import { builtInPresets, captureAssistantSelection, type AssistantSelection } fr
 import { enableNativeDelivery, nativeDeliveryId, readPresetSettings, savePresetSettings, storyMode } from '../settings';
 import type { GenerationType } from './events';
 import { tavernEvents } from './events';
+import type { OfficialEdition } from '../../domain/worldbook/mainWorldbook';
 
-export type StoryContext = ComposeInput & { stage: 'story'; saveInstance?: string };
+export type StoryContext = ComposeInput & { readEdition?: () => Promise<OfficialEdition>; stage: 'story'; saveInstance?: string };
 export interface ScriptButton { name: string; visible: boolean }
 export interface ScriptInstance {
   id: string;

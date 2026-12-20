@@ -253,6 +253,7 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
     foundation,
     ...(talent && { talent }),
     official: input.worldview?.official,
+    edition: input.worldview?.edition,
     modules: useCacheOrder ? messageSources.flatMap(ids => ids.flatMap(id => recordsById.get(id) ?? [])) : records,
     ...(preset && assembled ? { preset: {
       id: preset.definition.id, version: preset.definition.version,

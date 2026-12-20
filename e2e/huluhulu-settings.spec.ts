@@ -1,5 +1,6 @@
 import { expect, test } from './helpers/test';
 import { closeWorkflowSheet, openGameTools, workflowTrigger } from './helpers/gameLayout';
+import { loadGameReader } from './helpers/gameReader';
 import fixture from './fixtures/peinture-game.json' with { type: 'json' };
 import manifest from '../src/presets/huluhulu/manifest.json' with { type: 'json' };
 import type { Page } from '@playwright/test';
@@ -42,7 +43,7 @@ async function enterSeededGame(page: Page, thinking = false, actionOptions = fal
     sessionStorage.setItem('heijin.credential.v1:fixture-channel', 'fixture-only');
   }, { sample: { ...fixture, manifest }, thinking, actionOptions, action, options });
   await page.reload();
-  await page.goto('/#game/peinture-smoke');
+  await loadGameReader(page, () => page.goto('/#game/peinture-smoke'));
   await openGameTools(page);
 }
 
@@ -112,11 +113,15 @@ test('呼噜呼噜预设在双端可启用、编辑缝合槽并保存', async ({
 test('空回复触发原脚本副请求并在当前回合自愈重试', async ({ page }) => {
   test.setTimeout(45_000);
   const sent: Array<{ model: string }> = [];
-  await page.route('**/*', route => {
+  let scannerStarted!: () => void, releaseScanner!: () => void;
+  const started = new Promise<void>(resolve => { scannerStarted = resolve; });
+  const released = new Promise<void>(resolve => { releaseScanner = resolve; });
+  await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.hostname === 'peinture.mock.invalid') {
       const body = route.request().postDataJSON() as { model: string };
       sent.push(body);
+      if (sent.length === 2) { scannerStarted(); await released; }
       const content = sent.length === 1 ? '' : sent.length === 2 ? '{"terms":[]}'
         : '<正文>船靠岸了，林舟沿着石阶往上走。</正文><短期记忆>林舟上岸</短期记忆><变量规划>[]</变量规划>';
       return route.fulfill({ json: { choices: [{ message: { content }, finish_reason: 'stop' }] } });
@@ -126,9 +131,37 @@ test('空回复触发原脚本副请求并在当前回合自愈重试', async ({
   });
   await enterSeededGame(page, false, false, '我去码头查收船只。');
   await page.getByRole('button', { name: '生成开局正文', exact: true }).click();
+  await started;
+  const source = () => page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open();
+    try {
+      const draft = await repo.loadDraft('peinture-smoke');
+      if (draft.stageStatus.story === 'pending') return;
+      const { generation, worldviewHash } = await repo.prepareWorldview(draft, true);
+      return { generation, worldviewHash, status: draft.stageStatus.story, current: await repo.readOfficialEdition(draft.saveId) };
+    } finally { repo.close(); }
+  });
+  await expect.poll(source).toMatchObject({ status: 'failed', current: 'v2' });
+  const failed = await source();
+  // Simulate another tab changing this save while the original scanner is still pending.
+  await page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open();
+    try { await repo.setOfficialEdition('peinture-smoke', null, 'v2', 'v3'); }
+    finally { repo.close(); }
+  });
+  releaseScanner();
   await expect(page.locator('.story-entry.latest .story-reading')).toContainText('船靠岸了', { timeout: 20_000 });
   expect(sent).toHaveLength(3);
   expect(sent[1].model).toBe('pg/gemini-3.5-flash-lite');
+  for (const request of [sent[0], sent[2]]) {
+    const wire = JSON.stringify(request).replaceAll('\u2800', '');
+    expect(wire.match(/｜V[23]\.0/g)).toEqual(['｜V2.0', '｜V2.0']);
+  }
+  expect(await source()).toEqual({ ...failed, status: 'ready', current: 'v3' });
 });
 
 test('A 存档自愈诊断晚到时不会对 B 存档启动正文', async ({ page }) => {

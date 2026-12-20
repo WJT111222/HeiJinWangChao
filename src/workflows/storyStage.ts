@@ -62,6 +62,8 @@ interface StoryInput {
   consent?: LegacyContinuationConsent;
   /** Explicit replacement starts from current settings, including recovery of an unbound draft. */
   freshWorldview?: boolean;
+  /** Self-heal runs after the original stage has exited and must resume its failed Story source. */
+  presetRetry?: boolean;
   automaticRetry?: boolean;
   /** Shared only by the attempts of one explicit replacement while its stage lock is held. */
   replacementRetry?: { pending?: StoryWorldview };
@@ -158,7 +160,7 @@ export class StoryStage {
         ? { ...draft, storyPartial: { ...draft.storyPartial, writing: confirmedWriting } } : draft;
       if (continuation && !canContinueStory(continuationDraft, settings.prompts.minNarrativeChars))
         throw new DataError('DRAFT_CONFLICT', '这段正文已不能续写，请重新生成。');
-      const retry = !input.freshWorldview && draft.stageStatus.story === 'failed';
+      const retry = input.presetRetry || (!input.freshWorldview && draft.stageStatus.story === 'failed');
       const partial = continuation ? trimIncompleteTag(draft.storyPartial!.text) : '';
       const streamTags = presetStreamTags(typeof presetSelection === 'object' ? presetSelection?.definition.id : undefined);
       let stream = new StoryStream(streamTags);
@@ -182,7 +184,7 @@ export class StoryStage {
       } catch (error) {
         // Discarding the only fragment can leave an outdated source hash. A new manual
         // request with no reusable Story text can start afresh after that mismatch.
-        if (!retry || continuation || input.automaticRetry || draft.story || draft.storyPartial ||
+        if (!retry || continuation || input.automaticRetry || input.presetRetry || draft.story || draft.storyPartial ||
             !(error instanceof AiError) || error.details?.fieldPath !== 'worldbook.unbound') throw error;
         current();
         resume = false;

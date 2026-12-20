@@ -19,7 +19,7 @@ interface Row {
   /** 比较失败、文件内重复、导入失败等，显示在该行。 */
   problem?: string; done?: boolean;
 }
-export interface ImportedBackup { saveId: string; revision: number; turnNumber: number; npcManagementRevision?: number; theaterVersion?: string; imageVersion?:string; title: string; momentEditVersion?: string }
+export interface ImportedBackup { saveId: string; revision: number; turnNumber: number; npcManagementRevision?: number; theaterVersion?: string; imageVersion?:string; title: string; momentEditVersion?: string; officialEdition?: Readable['officialEdition'] }
 type Stage = 'pick' | 'reading' | 'review' | 'confirm' | 'importing';
 
 const importable = (row: Row) => row.entry.ok && !row.done && !row.problem && row.comparison !== undefined && row.comparison.kind !== 'same';
@@ -56,6 +56,8 @@ function overwriteNote(entry: Readable, comparison: BackupComparison): { level: 
   const localTurn = comparison.local.turnNumber;
   if (comparison.differences.images) return {level:'warn',text:'覆盖会替换本机图片、形象锚点及备份中不同的进度。请先导出要保留的内容。'};
   if (comparison.differences.theaters) return { level: 'warn', text: '覆盖会按备份替换本机的小剧场及可能不同的主线进度和草稿。请先备份想保留的本机内容。' };
+  if (comparison.differences.officialEdition && !comparison.differences.state)
+    return { level: 'warn', text: '两边的正式进度相同，官方世界书版本不同。覆盖会使用备份中的版本和草稿，并清除本机撤回记录。' };
   if (comparison.differences.inspection && !comparison.differences.state && !comparison.differences.draft)
     return { level: 'info', text: '两边的进度和草稿相同，工作流诊断记录不同。覆盖会使用备份中的记录。' };
   if (!comparison.differences.state) return { level: 'info', text: '两边的正式进度相同，只有未结算的草稿不同。覆盖会用备份里的草稿替换本机草稿。' };
@@ -72,7 +74,7 @@ function rowStatus(row: Row): { tag: string; tone: string; detail: string } {
   if (!c) return { tag: '比较中', tone: 'none', detail: '' };
   if (c.kind === 'new') return { tag: '新存档', tone: 'ok', detail: '' };
   if (c.kind === 'same') return { tag: '已是最新', tone: 'none', detail: '和本机完全相同' };
-  if (c.kind === 'overwrite') return { tag: '将覆盖本机', tone: 'warn', detail: c.differences.state ? `本机是第 ${c.local.turnNumber} 回合` : c.differences.images ? '图片资源不同' : c.differences.theaters ? '小剧场或草稿不同' : c.differences.inspection && !c.differences.draft ? '诊断记录不同' : '只有草稿不同' };
+  if (c.kind === 'overwrite') return { tag: '将覆盖本机', tone: 'warn', detail: c.differences.state ? `本机是第 ${c.local.turnNumber} 回合` : c.differences.images ? '图片资源不同' : c.differences.theaters ? '小剧场或草稿不同' : c.differences.officialEdition ? '官方世界书版本不同' : c.differences.inspection && !c.differences.draft ? '诊断记录不同' : '只有草稿不同' };
   if (c.kind === 'overwrite-unreadable') return { tag: '将覆盖本机', tone: 'warn', detail: '本机记录无法读取' };
   return { tag: '将覆盖本机', tone: 'warn', detail: '本机有残留记录' };
 }
@@ -128,7 +130,7 @@ export function BackupImportDialog({ repository, file, onClose, onImported }: {
       let patch: Partial<Row>;
       try {
         const { state, theaterVersion,imageVersion } = await repository.importBackupWithVersion(entry, comparison.confirmation, { overwrite: comparison.kind !== 'new' });
-        imported.push({ saveId: state.saveId, revision: state.revision, turnNumber: state.turnNumber,
+        imported.push({ saveId: state.saveId, revision: state.revision, turnNumber: state.turnNumber, officialEdition: entry.officialEdition,
           npcManagementRevision: state.npcManagementRevision, theaterVersion,imageVersion, title: state.title, momentEditVersion: state.phone.momentEditVersion });
         patch = { done: true, checked: false };
       } catch (reason) { patch = { problem: importError(reason), checked: false }; }
@@ -249,6 +251,8 @@ function SingleView({ row, exportedAt, app }: { row: Row; exportedAt: string; ap
     {!row.done && c?.kind === 'same' && <Feedback role="note" level="ok" mobileAs="p">这份备份和本机完全相同，不需要导入。</Feedback>}
     {!row.done && c && c.kind !== 'same' && <ul className="dialog-consequences">
       {c.kind === 'new' && <li>本机没有这份存档，会作为新存档加入存档馆。</li>}
+      {(entry.officialEdition || (c.kind === 'overwrite' && c.differences.officialEdition)) &&
+        <li>导入后使用官方世界书 {(entry.officialEdition ?? 'v2').toUpperCase()}.0，沿用本机书库的启停和替换设置。</li>}
       {entry.draft && <li>备份里有一份未结算的草稿，会一起恢复。</li>}
       {entry.draftDropped && <li>备份里的草稿无法使用（{entry.draftDropped}），只导入存档本身。</li>}
       <li>撤回记录不随备份迁移，导入后要从下一回合开始才能撤回。</li>

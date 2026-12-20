@@ -1,6 +1,6 @@
 import { historicalPerspective } from '../domain/timePreflight';
 import { historyCatalogReason } from './historyCatalog';
-import { type OfficialId } from '../domain/worldbook/mainWorldbook';
+import { activeOfficialIds } from '../domain/worldbook/mainWorldbook';
 import { promptManifest } from './manifest';
 import type { PromptModule } from './manifest';
 import type { ComposeInput } from './context';
@@ -58,7 +58,7 @@ export function moduleActivation(module: PromptModule, input: SelectionInput) {
     reason = use || '需要回合上下文';
   }
   if (module.activation === 'main-worldbook') {
-    enabled = input.worldview?.official[module.id as OfficialId] ?? true;
+    enabled = activeOfficialIds(input.worldview).some(id => id === module.id);
     reason = '设置 → 世界书 → 内置主世界书';
   }
   if (module.activation === 'relevant-domain') {

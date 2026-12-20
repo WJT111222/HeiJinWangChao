@@ -1,5 +1,7 @@
 import previousRelease from './storage-v18.json' with { type: 'json' };
 import geographyBaseline from './storage-v19.json' with { type: 'json' };
+import beforeEditions from './storage-v20.json' with { type: 'json' };
+import pairedLibrary from './worldbook-v5.json' with { type: 'json' };
 import captured from './storage-history.json' with { type: 'json' };
 
 // The captured JSON uses scalar keys and compound array keys.
@@ -23,8 +25,11 @@ export interface HistoricalDatabase {
 
 // Schema and records were captured from the repository APIs at the listed commits.
 // The fixture characters, drafts, small theater, worldbooks and preferences are synthetic.
-export const storageHistory = [...captured.filter(db => db.kind === 'saves'), previousRelease, geographyBaseline,
+export const storageHistory = [...captured.filter(db => db.kind === 'saves'), previousRelease, geographyBaseline, beforeEditions,
   ...captured.filter(db => db.kind !== 'saves')] as HistoricalDatabase[];
+
+// This library is still V5. Its frozen Story is paired with the V20 save above.
+export const worldbookBaseline = pairedLibrary as HistoricalDatabase;
 
 export function installHistoricalDatabase(fixture: HistoricalDatabase, factory = indexedDB) {
   return new Promise<void>((resolve, reject) => {

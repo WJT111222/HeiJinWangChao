@@ -1,5 +1,5 @@
 import type { TheaterRecord } from '../../domain/theater/record';
-import { officialIds } from '../../domain/worldbook/mainWorldbook';
+import { activeOfficialIds, officialIds, officialResources, type OfficialEdition } from '../../domain/worldbook/mainWorldbook';
 import type { TheaterWorldbook } from '../../domain/worldbook/theater';
 import { contextMessage } from '../../prompts/contextMessage';
 import type { PlayerWorldbook } from '../../prompts/playerWorldbook';
@@ -10,18 +10,18 @@ import { withWorldbookLibrary } from './mainWorldview';
 
 const scope = '仅作小说素材，世界观、人物和规则均可依本篇创作要求改写。';
 
-export async function freezeTheaterWorldbook(): Promise<TheaterWorldbook | undefined> {
+export async function freezeTheaterWorldbook(edition?: OfficialEdition): Promise<TheaterWorldbook | undefined> {
   if (typeof indexedDB === 'undefined') return;
   // A blocked or outdated auxiliary database must not prevent novel creation.
   // Leave the snapshot absent, as for legacy works, rather than guessing slots.
-  const capture = await withWorldbookLibrary(lib => lib.captureMainBooks()).catch(error => {
+  const capture = await withWorldbookLibrary(lib => lib.captureMainBooks(edition)).catch(error => {
     if (error instanceof AiError && error.code === 'storage') return undefined;
     throw error;
   });
   if (!capture) return;
   const { view, releases } = capture;
   const texts = await officialTexts(view);
-  const ids = officialIds.filter(id => view.official[id]);
+  const ids = activeOfficialIds(view);
   return {
     ...view,
     officialOverrides: Object.fromEntries(ids.map((id, index) => [id, texts[index]])),
@@ -40,7 +40,7 @@ function theaterFoundation(view: TheaterWorldbook): AiMessage | undefined {
   const slots = view.slots ?? officialIds.map(id => view.official[id]);
   const materials = slots.flatMap((slot, index) => {
     if (!slot) return [];
-    if (slot === true) return [view.officialOverrides?.[officialIds[index]] ?? ''];
+    if (slot === true) return [view.officialOverrides?.[officialResources(view.edition)[index]] ?? ''];
     return view.books.find(book => book.bookId === slot)?.entries.map(entry => entry.content) ?? [];
   });
   if (materials.length) return { role: 'user', content: contextMessage({ scope, materials }, 'MAIN_WORLDBOOK') };
