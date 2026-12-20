@@ -1,8 +1,9 @@
+import { assistantName, type CustomAssistant } from '../../assistant/character';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Thread, Turn } from '../../assistant/chatTypes';
 import { createThreads, type AssistantScope } from '../../assistant/threads';
 import { createLibrary } from '../../assistant/library';
-import { readSession, type ReadHost } from '../../assistant/session';
+import type { ReadHost } from '../../assistant/session';
 import { cleanText } from '../../assistant/privacy';
 import { runTask } from '../../assistant/task';
 import { createAssistantModel } from '../../assistant/transport';
@@ -15,7 +16,7 @@ import { storyStreamLimits, type Settings } from '../settings/model';
 function selectedModel() {
   try {
     const { mode, model } = assistantRoute(localStorage);
-    return (mode === 'dedicated' ? '浮生专属 · ' : '') + cleanText(model, browserCredentials());
+    return (mode === 'dedicated' ? '助手专属 · ' : '') + cleanText(model, browserCredentials());
   } catch {
     return '请在 API 设置中选择渠道';
   }
@@ -34,12 +35,14 @@ function interrupted(thread: Thread): Thread {
 
 interface Active {
   controller: AbortController;
-  thread: Thread;
+  draft: string;
+  thread?: Thread;
 }
 
-export function useAssistant(scope: AssistantScope, settings: Settings, host: Omit<ReadHost, 'scope' | 'settings'>) {
+export function useAssistant(scope: AssistantScope, settings: Settings,
+  host: Omit<ReadHost, 'scope' | 'settings'> & { isCurrent(): Promise<boolean> }, custom?: CustomAssistant) {
   // The app remounts the dialog whenever its save instance changes.
-  const [store] = useState(() => createThreads(scope));
+  const [store] = useState(() => createThreads(scope, custom?.id));
   const [library] = useState(() => createLibrary());
   const latest = useRef(settings);
   useLayoutEffect(() => { latest.current = settings; }, [settings]);
@@ -72,7 +75,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
     void store.save(thread).catch(() => setMemoryOnly(true));
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let mounted = true;
     void store.list().then(rows => {
       if (!mounted) return;
@@ -86,7 +89,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
       active.current = null;
       if (running) {
         running.controller.abort();
-        void store.save(interrupted(running.thread)).catch(() => undefined);
+        if (running.thread) void store.save(interrupted(running.thread)).catch(() => undefined);
       }
     };
   }, [store]);
@@ -101,11 +104,18 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
     if (!running) return;
     running.controller.abort();
     setResume(undefined);
-    const stopped = interrupted(running.thread);
-    display(stopped);
-    save(stopped);
+    if (running.thread) {
+      const stopped = interrupted(running.thread);
+      display(stopped);
+      save(stopped);
+    } else {
+      // Stopped before the first model call. Don't persist a blank or truncated thread.
+      setInput(draft => draft || running.draft);
+    }
     setBusy(false);
   }
+  // Another tab may have saved new instructions for this same assistant.
+  useLayoutEffect(() => { if (active.current) stop(); }, [custom?.revision]);
   function select(id: string) {
     stop();
     setSelected(id);
@@ -140,7 +150,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
       id: current?.id ?? crypto.randomUUID(), title: current?.title ?? Array.from(text).slice(0, 36).join(''),
       updatedAt: Date.now(), turns: previous,
     };
-    const running: Active = { controller: new AbortController(), thread: base };
+    const running: Active = { controller: new AbortController(), draft: regenerate ? '' : input };
     active.current = running;
     if (!regenerate) setInput('');
     setBusy(true);
@@ -156,7 +166,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
         }
         return;
       }
-      const last = running.thread.turns.at(-1);
+      const last = running.thread?.turns.at(-1);
       const keep = original && turn.status !== 'done';
       const history = previous.map(old => {
         const receipts = completed.current.get(old.id);
@@ -173,12 +183,20 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
     try {
       const snapshot = assistantSnapshot(sessionStorage, localStorage);
       const runtime = settings.runtime;
+      // Opening a large save or editing a character does not require the tool graph.
+      const { readSession } = await import('../../assistant/session');
+      if (active.current !== running) return;
       const session = readSession({
         scope, actions: previousRun ? undefined : host.actions, settings: () => latest.current, repository: host.repository,
         get workflow() { return scope ? host.workflow : undefined; },
       }, previous, text, secrets, library);
       await runTask({
-        ...session, previousRun,
+        ...session, previousRun, custom,
+        async refresh() {
+          await session.refresh();
+          // A different tab may have switched or deleted this character without a broadcast.
+          if (!await host.isCurrent() && active.current === running) stop();
+        },
         onRepeat: () => new Promise<void>(resolve => {
           setResume(() => () => {
             setResume(undefined);
@@ -205,7 +223,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
     }
   }
   return {
-    threads, current, busy, resume, ready, memoryOnly, clearError, model, refreshModel, input, setInput,
+    custom, name: assistantName(custom), threads, current, busy, resume, ready, memoryOnly, clearError, model, refreshModel, input, setInput,
     stream, setStream, native, setNative, select, clear, stop, send,
   };
 }

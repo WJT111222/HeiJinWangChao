@@ -24,7 +24,7 @@ afterEach(() => {
 it('首页、旧档、同 ID 不同创建时间或实例、不同存档分别保存和清除同名会话', async () => {
   const scopes: Parameters<typeof createThreads>[0][] = [null, save, { ...save, createdAt: '2026-02-01T00:00:00Z' },
     { ...save, instance: 'new' }, { ...save, instance: 'restored' }, { ...save, saveId: 'slot-2' }];
-  const handles = scopes.map(createThreads);
+  const handles = scopes.map(scope => createThreads(scope));
   expect(await indexedDB.databases()).toEqual([]);
   await Promise.all(handles.map((handle, index) => handle.save(thread(String(index)))));
   await createThreads({ ...save, instance: 'new' }).remove('thread');

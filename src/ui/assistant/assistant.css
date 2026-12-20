@@ -3,7 +3,7 @@
 @import './history.css';
 
 /* Gold accents on the game's ink palette. Keep the native dialog's focus and sheet lifecycle. */
-:root .app-shell dialog.modal:is(.assistant-dialog, .assistant-api, .fs-history-dialog)[data-tone=ink] {
+:root .app-shell dialog.modal:is(.assistant-dialog, .assistant-api, .fs-history-dialog, .fs-character-editor, .fs-picker)[data-tone=ink] {
   --fs-pad: clamp(16px, 3vw, 32px);
   --fs-line: #dbbb7b40;
   --fs-ink: #111614;
@@ -26,7 +26,7 @@
   gap: .85rem;
   background-image: linear-gradient(105deg, #c19d5710, transparent 55%);
 }
-.app-shell .modal:is(.assistant-dialog, .assistant-api) .dialog-heading .dialog-close {
+.app-shell .modal:is(.assistant-dialog, .assistant-api, .fs-character-editor, .fs-picker) .dialog-heading .dialog-close {
   align-self: center;
   margin: 0;
   width: 40px;
@@ -37,7 +37,7 @@
   border-color: transparent;
   color: var(--muted);
 }
-.modal:is(.assistant-dialog, .assistant-api) .dialog-heading .dialog-close span { display: inline; font: 300 1.55rem/1 sans-serif; }
+.modal:is(.assistant-dialog, .assistant-api, .fs-character-editor, .fs-picker) .dialog-heading .dialog-close span { display: inline; font: 300 1.55rem/1 sans-serif; }
 .modal.assistant-dialog .fs-writing button.primary, .modal.assistant-api .api-workspace > footer .primary {
   background: linear-gradient(115deg, #f2d594, #d9b36c);
   color: #241e13;
@@ -128,7 +128,7 @@
   gap: .75rem;
   color: var(--muted);
 }
-.fs-location svg { color: var(--gold); }
+
 .fs-location i { height: 3px; width: 3px; background: var(--gold); transform: rotate(45deg); }
 :root .app-shell dialog.modal.assistant-dialog .dialog-heading > button,
 .modal.assistant-dialog :is(.fs-tools, .fs-writing, .assistant-repeat) button,
@@ -221,19 +221,19 @@
   .fs-open-history span { display: none; }
 }
 .fs-phone :is(.fs-open-history,.fs-quick-new) svg { width: 22px; height: 22px; color: var(--fs-accent); }
-.fs-phone .fs-compact-title { display: grid; gap: 2px; line-height: 1.3; }
-.fs-compact-title b { color: var(--head); font: 600 1.2rem/1.3 var(--font-title); letter-spacing: .12em; }
-.fs-compact-title span { font-size: .68rem; color: var(--muted); }
+
+.fs-switch b { color: var(--head); font: 600 1.2rem/1.3 var(--font-title); letter-spacing: .12em; }
+.fs-switch span { font-size: .68rem; color: var(--muted); }
 .fs-phone .assistant-transcript { padding-block: 1.2rem; }
 .fs-phone.fs-welcome .assistant-transcript { padding: 0; }
 @container assistant (max-width: 374px) {
   :root .app-shell dialog.modal.fs-phone .dialog-heading { padding-inline: 6px; gap: 2px; }
   :root .app-shell dialog.modal.fs-phone .dialog-heading > .assistant-api-open { width: 78px; }
   .fs-phone .assistant-api-open svg { display: none; }
-  .fs-compact-title span { font-size: .62rem; }
+  .fs-switch span { font-size: .62rem; }
 }
 @container assistant (max-height: 700px) {
   .fs-page, .fs-desktop .dialog-heading { --fs-header: 60px; }
   .fs-phone .fs-page, .fs-phone .dialog-heading { --fs-header: calc(48px + env(safe-area-inset-top,0px)); }
-  .fs-compact-title b { font-size: 1rem; }
+  .fs-switch b { font-size: 1rem; }
 }

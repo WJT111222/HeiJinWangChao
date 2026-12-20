@@ -4,6 +4,7 @@ import { cleanText, protectData } from './privacy';
 import { conversationHistory } from './conversation';
 import { StaleRead } from './readContext';
 import type { AiMessage, Usage } from '../services/ai/protocols';
+import type { CustomAssistant } from './character';
 import type { Receipt, Turn } from './chatTypes';
 import type { AssistantModel, ToolCall, ToolResult } from './taskTypes';
 import { operation } from './actions';
@@ -41,6 +42,7 @@ function addUsage(before?: Usage, next?: Usage) {
 }
 
 export interface AssistantTask {
+  custom?: CustomAssistant;
   model: AssistantModel;
   tools: ToolRegistry;
   native: boolean;
@@ -145,7 +147,7 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
     else if (patch.receipts) task.update({ ...turn, status: 'stopped' });
   }
   const messages: AiMessage[] = [
-    { role: 'system', content: assistantPrompt(task.inGame, native, specs) },
+    { role: 'system', content: assistantPrompt(task.inGame, native, specs, task.custom, secrets) },
   ];
   messages.push(...conversationHistory(task.previous, turn.question, secrets));
   const seen = new Set<string>();

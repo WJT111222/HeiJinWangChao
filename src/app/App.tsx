@@ -59,22 +59,29 @@ import type { OpeningStart } from '../ui/game/openingStart';
 import { NoticeDialog, NoticeLinks } from '../ui/notices/Notices';
 import { useNotices } from '../ui/notices/useNotices';
 
-type AssistantPanel = typeof import('../ui/assistant/AssistantDialog').AssistantDialog;
+// Start both reads at the click, before rendering the game underneath the dialog.
+// A failed chunk is local to this launch. An unavailable local database still allows chat.
+async function loadAssistant() {
+  try {
+    const [ui, initialProfile] = await Promise.all([
+      import('../ui/assistant/AssistantDialog'),
+      import('../assistant/threads').then(module => module.readAssistantProfile()).catch(() => ({ active: false })),
+    ]);
+    return { Panel: ui.AssistantDialog, initialProfile };
+  } catch { return null; }
+}
 
-// Keep a missing assistant chunk local to this launch. Reopening can load it again.
-function AssistantHost(props: Parameters<AssistantPanel>[0]) {
-  const [Panel, setPanel] = useState<AssistantPanel | null>();
+type AssistantLaunch = ReturnType<typeof loadAssistant>;
+function AssistantHost({ launch, ...props }: import('../ui/assistant/AssistantDialog').DialogProps & { launch: AssistantLaunch }) {
+  const [view, setView] = useState<Awaited<AssistantLaunch>>();
   useEffect(() => {
     let active = true;
-    void import('../ui/assistant/AssistantDialog').then(
-      module => { if (active) setPanel(() => module.AssistantDialog); },
-      () => { if (active) setPanel(null); },
-    );
+    void launch.then(result => { if (active) setView(result); });
     return () => { active = false; };
-  }, []);
-  if (Panel) return <Panel {...props} />;
+  }, [launch]);
+  if (view) return <view.Panel {...props} initialProfile={view.initialProfile} />;
   return <Dialog title="智能助手" closeLabel="关闭智能助手" small mobileVariant="sheet" onClose={props.onClose}>
-    <p role="status">{Panel === null ? '助手暂时无法加载，请检查网络后重新打开。' : '正在打开助手…'}</p>
+    <p role="status">{view === null ? '助手暂时无法加载，请检查网络后重新打开。' : '正在打开助手…'}</p>
   </Dialog>;
 }
 
@@ -205,7 +212,8 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
   // Capture only the owner at launch. A route or instance change unmounts the old
   // dialog immediately, even if its code is still loading or a reply is streaming.
   const workflowView = useRef<WorkflowView | undefined>(undefined);
-  const [assistant, setAssistant] = useState<AssistantScope>();
+  const [panel, setAssistant] = useState<{ scope: AssistantScope; launch: AssistantLaunch }>();
+  const assistant = panel?.scope;
   const assistantVisible = assistant === null
     ? !gameRoute && route !== '#create'
     : assistant && loaded && gameRoute && assistant.saveId === loaded.state.saveId &&
@@ -215,9 +223,10 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
   }, [assistant, assistantVisible]);
   function openAssistant() {
     setMenuOpen(false);
-    setAssistant(gameRoute && loaded
+    const scope = gameRoute && loaded
       ? { saveId: loaded.state.saveId, createdAt: loaded.state.createdAt, instance: loaded.instance }
-      : null);
+      : null;
+    setAssistant({ scope, launch: loadAssistant() });
   }
   const [immersive, setImmersive] = useState(false);
   useEffect(() => {
@@ -802,8 +811,8 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           </>}
         </HomeScreen>
       )}
-      {assistant !== undefined && assistantVisible && <AssistantHost
-        key={JSON.stringify(assistant)} scope={assistant} repository={repository}
+      {panel && assistantVisible && <AssistantHost launch={panel.launch}
+        key={JSON.stringify(assistant)} scope={panel.scope} repository={repository}
         actions={{
           onVariablesSaved: result => flushSync(() => variablesSaved(result)),
           saveSettings: (next, base) => flushSync(() => saveSettings(next, base)),

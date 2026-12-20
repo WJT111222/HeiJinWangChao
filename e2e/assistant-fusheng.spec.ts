@@ -57,7 +57,10 @@ test('首页入口显示透明的浮生，介绍可直接填入问题，窄屏�
   await fits(page);
   const ideas = chat(page).locator('.assistant-ideas');
   await expect(ideas).toBeInViewport({ ratio: 1 });
-  // The native sheet slides in. Sample both edges during one layout pass.
+  // Translated rectangles can round opposite ways while the sheet slides in.
+  // Measure both edges at rest, without an overlap tolerance.
+  await expect.poll(() => chat(page).evaluate(el =>
+    el.getAnimations().some(animation => animation.playState === 'running'))).toBe(false);
   const layout = await chat(page).evaluate(el => {
     const portrait = el.querySelector('.assistant-portrait')!.getBoundingClientRect();
     const prompts = el.querySelector('.assistant-ideas')!.getBoundingClientRect();

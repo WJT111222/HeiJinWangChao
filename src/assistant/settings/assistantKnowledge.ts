@@ -13,8 +13,14 @@ export default {
   knowledge: [{
     id: 'feature:assistantApi', domain: 'settings', title: '浮生专属 API 设置',
     aliases: ['智能助手的 API 设置', '浮生单独配置模型', '助手独立渠道', '浮生连接测试', '浮生专属渠道'],
-    summary: '从浮生聊天窗口右上角打开「API 设置」。默认使用游戏「模型分配」里的智能助手渠道。切到专属后可单独选服务商、模型和参数，测试回复可能产生费用。「保存并使用」从下一次提问生效。切回游戏渠道保留专属配置。配置和凭据不随存档导出。',
+    summary: '从助手聊天窗口右上角打开「API 设置」。官方助手与自定义助手共用同一份配置。默认使用游戏「模型分配」里的智能助手渠道。切到专属后可单独选服务商、模型和参数，测试回复可能产生费用。「保存并使用」从下一次提问生效。切回游戏渠道保留专属配置。配置和凭据不随存档导出。',
     sources: ['src/ui/assistant/AssistantApiSettings.tsx#AssistantApiSettings', 'src/assistant/api.ts#assistantSnapshot'],
-    related: ['route:assistant'],
+    related: ['route:assistant', 'feature:customAssistant'],
+  }, {
+    id: 'feature:customAssistant', domain: 'settings', title: '自定义助手与角色切换',
+    aliases: ['创建自己的助手', '切换助手', '助手与形象', '修改助手头像', '助手人格提示词', '助手改名', '恢复默认配置'],
+    summary: '在智能助手窗口点顶部助手名，打开「助手与形象」。可创建一位自定义助手，编辑名称、头像、初始问候语、身份认知、人格设定和语言习惯，留空也能保存。点「保存并使用」后生效。两位助手共享 API 配置和游戏能力，各自按存档实例保留会话。恢复默认后保存仍保留历史。确认删除会清除本机该助手及其在首页和所有存档的会话，不删除游戏存档。助手配置与会话不随存档导出。',
+    sources: ['src/ui/assistant/CharacterPicker.tsx#CharacterPicker', 'src/ui/assistant/CharacterEditor.tsx#CharacterEditor', 'src/assistant/threads.ts#writeAssistantProfile'],
+    related: ['feature:assistantApi'],
   }],
 } satisfies Contribution;

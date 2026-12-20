@@ -54,7 +54,7 @@ export function saveAssistantApi(start: ReturnType<typeof openAssistantApi>, cho
     const original = old && credentialId(old);
     if (localStorage.getItem(assistantApiKey) !== raw ||
       (original && JSON.stringify(vault.snapshot([original])) !== JSON.stringify(credentials)))
-      throw new AiConfigConflict('浮生 API 设置');
+      throw new AiConfigConflict('助手 API 设置');
     const channel = choice.mode === 'game' ? choice.clear ? undefined : old : { ...choice.channel };
     if (choice.mode === 'dedicated' && channel) {
       if (!channel.defaultModel) throw new AiError('configuration');
@@ -70,7 +70,7 @@ export function saveAssistantApi(start: ReturnType<typeof openAssistantApi>, cho
       const restored = vault.restore(before).restored;
       if (raw === null) localStorage.removeItem(assistantApiKey);
       else localStorage.setItem(assistantApiKey, raw);
-      if (!restored || localStorage.getItem(assistantApiKey) !== raw) return '请检查浮生专属渠道及凭据的保存状态。';
+      if (!restored || localStorage.getItem(assistantApiKey) !== raw) return '请检查助手专属渠道及凭据的保存状态。';
     });
     if (original && original !== next) vault.delete(original);
     if (choice.mode === 'dedicated' && next) {

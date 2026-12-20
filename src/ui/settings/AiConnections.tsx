@@ -106,7 +106,7 @@ export function useAiSettingsDraft(create: () => ReturnType<typeof initial> = in
 export function AiConnections(props: {
   timeoutSeconds: number;
   workspace: ReturnType<typeof useAiSettingsDraft>;
-} & ({ page: 'dedicated'; onClear: () => void } | {
+} & ({ page: 'dedicated'; modelLabel: string; onClear: () => void } | {
   page: 'channels' | 'routing';
   navigate: (page: SettingsPage) => void;
   onChannelName: (name: string) => void;
@@ -116,6 +116,7 @@ export function AiConnections(props: {
 })) {
   const { timeoutSeconds, workspace, page } = props;
   const dedicated = page === 'dedicated';
+  const modelLabel = dedicated ? props.modelLabel : '默认模型 ID';
   const { onDirtyChange, editing, onEditingChange, onChannelName, navigate } = dedicated ? {} : props;
   const desktop = useDesktopFeedback();
   const { start, draft, setDraft, saved, setSaved, saving, setSaving, reloadReason, setReloadReason } = workspace;
@@ -586,8 +587,8 @@ export function AiConnections(props: {
         {vertex && <VertexAuth config={vertex} patch={values => patchVertex(channel, values)} />}
         <div className="ai-grid2">
           {vertex ? <div>
-            <div className="ai-lbl">默认模型 ID</div>
-            <div className="ai-field"><input aria-label={dedicated ? '浮生模型 ID' : '默认模型 ID'} value={channel.defaultModel} spellCheck={false}
+            <div className="ai-lbl">{modelLabel}</div>
+            <div className="ai-field"><input aria-label={modelLabel} value={channel.defaultModel} spellCheck={false}
               placeholder="例如 gemini-2.5-flash" onChange={event => patchChannel(channel.id, { defaultModel: event.target.value.trim() })} /></div>
             <p className="ai-hint">填写可用的模型 ID。{!dedicated && '各任务也可在「模型分配」中单独指定。'}</p>
           </div> : <div>
@@ -628,8 +629,8 @@ export function AiConnections(props: {
         </div>
         {dedicated && !vertex && <div className="assistant-model">
           <div>
-            <div className="ai-lbl">浮生模型 ID</div>
-            <div className="ai-field"><input aria-label="浮生模型 ID" value={channel.defaultModel} spellCheck={false}
+            <div className="ai-lbl">{modelLabel}</div>
+            <div className="ai-field"><input aria-label={modelLabel} value={channel.defaultModel} spellCheck={false}
               placeholder="输入模型 ID 或从列表选择" onChange={event => patchChannel(channel.id, { defaultModel: event.target.value.trim() })} /></div>
           </div>
           {Boolean(listCount(channel.id)) && <ThemedSelect label="可用模型" searchable value={channel.defaultModel}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { openAssistantApi, saveAssistantApi, type AssistantApi } from '../../assistant/api';
+import { officialAssistant } from '../../assistant/character';
 import { cleanText } from '../../assistant/privacy';
 import { ChannelSchema, defaultAiConfig, newChannel, readAiConfig } from '../../services/ai/configuration';
 import { browserCredentials, CredentialVault } from '../../services/ai/credentials';
@@ -27,7 +28,7 @@ function GameChannel({ timeoutSeconds }: { timeoutSeconds: number }) {
   if (!route) return <section className="api-current">
     <div className="api-kicker"><Icon name="model" />智能助手模型</div>
     <h3>尚未分配游戏模型</h3>
-    <p>可在游戏设置的「渠道与密钥」添加渠道，也可以直接为浮生配置专属渠道。</p>
+    <p>可在游戏设置的「渠道与密钥」添加渠道，也可以直接为助手配置专属渠道。</p>
   </section>;
   async function test() {
     const controller = new AbortController();
@@ -62,8 +63,8 @@ function GameChannel({ timeoutSeconds }: { timeoutSeconds: number }) {
   </section>;
 }
 
-function ApiEditor({ start, timeoutSeconds, onClose }: {
-  start: ReturnType<typeof openAssistantApi>; timeoutSeconds: number; onClose: () => void;
+function ApiEditor({ start, label, timeoutSeconds, onClose }: {
+  label: string; start: ReturnType<typeof openAssistantApi>; timeoutSeconds: number; onClose: () => void;
 }) {
   const desktop = useDesktopFeedback();
   const [mode, setMode] = useState<AssistantApi['mode']>(start.profile.mode);
@@ -72,7 +73,7 @@ function ApiEditor({ start, timeoutSeconds, onClose }: {
   const workspace = useAiSettingsDraft(() => {
     // Only the editor needs a full draft. The stored profile contains one channel and no game routes.
     const config = defaultAiConfig();
-    const channel = start.profile.channel ?? { ...newChannel(), name: '浮生专属', baseUrl: '' };
+    const channel = start.profile.channel ?? { ...newChannel(), name: label + '专属', baseUrl: '' };
     config.channels = [channel];
     const draft = storedDraft(config, start.credentials);
     if (!start.profile.channel) draft.presets[channel.id] = '';
@@ -107,7 +108,7 @@ function ApiEditor({ start, timeoutSeconds, onClose }: {
         : { mode: 'game', clear });
       onClose();
     } catch (error) {
-      setNotice(error instanceof AiConfigConflict ? '其他页面已修改浮生配置。请关闭后重新打开 API 设置。'
+      setNotice(error instanceof AiConfigConflict ? '其他页面已修改助手配置。请关闭后重新打开 API 设置。'
         : error instanceof AiSaveFailure ? error.message : '未能保存，请检查本机存储空间与权限。');
     } finally { setSaving(false); }
   }
@@ -134,12 +135,12 @@ function ApiEditor({ start, timeoutSeconds, onClose }: {
     {desktop && <button type="button" onClick={() => jump('.ai-adv')}>高级设置</button>}
   </nav>;
   const modes = (
-    <div className="api-modes" role="group" aria-label="浮生渠道来源">
+    <div className="api-modes" role="group" aria-label={label + '渠道来源'}>
       <button type="button" aria-pressed={!dedicated} aria-label="使用游戏已有 API 渠道" onClick={() => choose('game', clear)}>
         <Icon name="link" /><span>游戏已有渠道{desktop && <small>沿用游戏中的模型分配</small>}</span>
       </button>
-      <button type="button" aria-pressed={dedicated} aria-label="使用浮生专属 API 渠道" onClick={() => choose('dedicated')}>
-        <Icon name="star" /><span>浮生专属渠道{desktop && <small>独立设置服务商与模型</small>}</span>
+      <button type="button" aria-pressed={dedicated} aria-label={'使用' + label + '专属 API 渠道'} onClick={() => choose('dedicated')}>
+        <Icon name="star" /><span>{label}专属渠道{desktop && <small>独立设置服务商与模型</small>}</span>
       </button>
     </div>
   );
@@ -150,26 +151,29 @@ function ApiEditor({ start, timeoutSeconds, onClose }: {
       {navigation}
     </aside> : modes}
     <div className="api-panel" ref={panel}>
-      {dedicated ? <AiConnections page="dedicated" workspace={workspace} timeoutSeconds={timeoutSeconds}
+      {dedicated ? <AiConnections page="dedicated" modelLabel={label + '模型 ID'} workspace={workspace} timeoutSeconds={timeoutSeconds}
         onClear={() => choose('game', true)} /> : <GameChannel timeoutSeconds={timeoutSeconds} />}
-      {!desktop && hasProvider && <p className="api-local">专属配置保存在本机，不随存档导出。</p>}
+      {!desktop && hasProvider && <p className="api-local">专属配置由所有助手共用，保存在本机，不随存档导出。</p>}
     </div>
     <footer>
       {notice ? <span role="alert">{notice}</span> : clear
         ? <span role="status">保存后清除专属渠道和本机密钥。<button onClick={() => choose('dedicated')}>撤销</button></span>
-        : !desktop && navigation ? navigation : <span>仅对浮生后续对话生效。配置保存在本机，不随存档导出。</span>}
+        : !desktop && navigation ? navigation : <span>所有助手共用该配置。仅保存在本机，不随存档导出。</span>}
       <button type="button" className="primary" onClick={save}>{saving ? '正在保存…' : '保存并使用'}</button>
     </footer>
   </div>;
 }
 
-export function AssistantApiSettings({ timeoutSeconds, onClose }: { timeoutSeconds: number; onClose: () => void }) {
+export function AssistantApiSettings({ custom, timeoutSeconds, onClose }: {
+  custom?: boolean; timeoutSeconds: number; onClose: () => void;
+}) {
+  const label = custom ? '助手' : officialAssistant.name;
   const [start] = useState(() => {
     try { return openAssistantApi(); } catch { return undefined; }
   });
-  return <Dialog title="浮生 API 设置" seal="浮" eyebrow="智能助手 · 模型连接" onClose={onClose}
+  return <Dialog title={label + ' API 设置'} seal={label[0]} eyebrow="官方与自定义助手共用" onClose={onClose}
     className="assistant-api" closeLabel="关闭 API 设置" mobileVariant="sheet" sheetFull fitVisualViewport>
-    {start ? <ApiEditor start={start} timeoutSeconds={timeoutSeconds} onClose={onClose} />
-      : <p role="alert">浮生配置或浏览器存储无法读取。原配置已保留，请检查存储权限。</p>}
+    {start ? <ApiEditor start={start} label={label} timeoutSeconds={timeoutSeconds} onClose={onClose} />
+      : <p role="alert">助手配置或浏览器存储无法读取。原配置已保留，请检查存储权限。</p>}
   </Dialog>;
 }

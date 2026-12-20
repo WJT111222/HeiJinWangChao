@@ -143,7 +143,7 @@ function readRoutes({ stage, channelId }: z.output<typeof routesInput>) {
   const api = !stage || stage === 'assistant' || channelId ? readAssistantApi(localStorage) : undefined;
   const dedicated = api?.mode === 'dedicated' ? api.channel : undefined;
   if (dedicated) refs.push('src/assistant/api.ts#assistantRoute');
-  const note = (dedicated ? '浮生正在使用专属渠道，游戏中的助手分配保留，切回游戏渠道后生效。' : '') + '当前分配。预设采样、协议兼容和任务参数仍会影响出站值，实际发送以对应请求记录为准。';
+  const note = (dedicated ? '助手正在使用专属渠道，游戏中的助手分配保留，切回游戏渠道后生效。' : '') + '当前分配。预设采样、协议兼容和任务参数仍会影响出站值，实际发送以对应请求记录为准。';
   if (channelId) {
     const channel = dedicated?.id === channelId ? dedicated : gameConfig().channels.find(item => item.id === channelId);
     return channel ? live('模型渠道 · ' + channel.name, note, refs, channelInfo(channel, true)) : unavailable('未找到该渠道。');
