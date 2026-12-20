@@ -86,7 +86,8 @@ import type { LocalSnapshot } from './snapshotComparison';
 // This boundary needs no new store or record rewrite. The save document remains at schemaVersion 16.
 // V18 closes earlier strict readers before a diary job or preference is persisted.
 // V19 excludes V16-save writers before the first V17 monetary snapshot is saved.
-export const saveDatabaseVersion = 19;
+// V20 closes older strict readers before international city snapshots can be written.
+export const saveDatabaseVersion = 20;
 const workflowTimelineStores = [...timelineStores, workflowInspectionStore];
 
 declare const confirmationBrand: unique symbol;

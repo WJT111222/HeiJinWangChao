@@ -25,7 +25,7 @@ it.each(storageHistory.filter(item => item.kind === 'saves'))('upgrades save sto
       expect(db.objectStoreNames.contains('workflowInspection')).toBe(true);
       const sources = fixture.stores;
       const tx = db.transaction(sources.map(store => store.name));
-      if ([15, 16, 17, 18].includes(fixture.version)) {
+      if ([15, 16, 17, 18, 19].includes(fixture.version)) {
         expect([...db.objectStoreNames]).toEqual(sources.map(store => store.name));
         for (const source of sources) {
           const store = tx.objectStore(source.name);
@@ -76,7 +76,11 @@ it.each([
     pureLove: { diaries: [{ id: 'initial-diary', npcId: 'partner', identityKey: 'identity-partner',
       turnId: 'initial-save-a', at: '2026-10-18T00:01:00.000Z', body: '  早晨的书店很安静。\n\n我捧着书，坐了一会儿。\n' }] },
   } },
-])('V$version 主库升级后旧连接不能再写或重连，天赋、情感档案、待发送行动、历史与撤回仍可用', async ({ version, label, expected }) => {
+  { version: 19, label: 'saves-a4ab99fa', expected: {
+    openingCityId: 'cn-810000', openingCityProfile: { name: '香港', region: '特别行政区', intro: '在维港附近长大。' },
+    protagonist: { locationId: 'chongqing' },
+  } },
+])('V$version 升级后旧连接不能再写或重连，开局资料、情感档案、待发送行动、历史与撤回仍可用', async ({ version, label, expected }) => {
   const fixture = storageHistory.find(item => item.label === label)!;
   const factory = new IDBFactory();
   await installHistoricalDatabase(fixture, factory);
@@ -118,6 +122,23 @@ it.each([
       }
     }
   } finally { repo.close(); }
+});
+
+it('V19 原库结构异常时中止升级，物理版本、存档、草稿、回执和撤回链不变', async () => {
+  const fixture = structuredClone(storageHistory.find(item => item.label === 'saves-a4ab99fa')!);
+  const jobs = fixture.stores.find(store => store.name === 'imageJobs')!;
+  jobs.indexes = jobs.indexes.filter(index => index.name !== 'subject');
+  const factory = new IDBFactory();
+  await installHistoricalDatabase(fixture, factory);
+  await expect(SaveRepository.open(fixture.name, factory)).rejects.toMatchObject({ code: 'STORAGE_SCHEMA' });
+  const db = await request(factory.open(fixture.name, fixture.version));
+  try {
+    expect(db.version).toBe(19);
+    const tx = db.transaction(fixture.stores.map(store => store.name));
+    await Promise.all(fixture.stores.map(async ({ name, rows }) => {
+      expect(await request(tx.objectStore(name).getAll())).toEqual(rows.map(row => row.value));
+    }));
+  } finally { db.close(); }
 });
 
 it.each(storageHistory.filter(item => item.kind === 'worldbook'))('upgrades worldbook storage $label and keeps its installed release', async fixture => {

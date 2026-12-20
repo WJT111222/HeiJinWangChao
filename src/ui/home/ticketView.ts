@@ -27,7 +27,7 @@ export function departure(save: SaveSummary | undefined, active: string | undefi
 }
 
 // The supplied design's seeded, decorative guilloche. No save data enters paths.
-/** seed 来自城市视觉身份（官方城市固定种子，自定义城市为区划代码）；缺省按重庆。 */
+/** seed 来自城市视觉身份（官方城市固定种子，自定义城市按稳定 ID 派生）；缺省按重庆。 */
 export function guilloche(citySeed = 7): string[] {
   let seed = (citySeed % 99991 || 7) * 7;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;

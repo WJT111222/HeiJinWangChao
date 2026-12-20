@@ -58,6 +58,13 @@
 /* 手机：九张城市卡竖排，选中的卡展开介绍；自定义城市在卡片下方展开详情。 */
 @media (max-width: 900px) {
   .mobile-creation .city-card.custom { border-style: dashed; }
+  .mobile-creation .city-card.custom > :is(small,strong) { max-width: calc(100% - 5rem); }
+  .mobile-creation .city-card.custom > :is(small,strong), .creation-ticket-band > :is(small,b), .creation-ticket-mid > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .creation-ticket-band > span { white-space: nowrap; }
+  .creation-full-ticket[data-long-city] .creation-ticket-route { grid-template-columns: minmax(0,1fr) auto minmax(0,2fr); align-items: start; }
+  .creation-full-ticket[data-long-city] .creation-ticket-route > span:last-child b { font-size: 1rem; }
+  .creation-full-ticket[data-long-city] .creation-ticket-band > small { flex-shrink: 0; max-width: 35%; color: inherit; }
+  .creation-ticket-mid > span { max-width: calc(100% - 110px); }
   .mobile-creation .creation-city-new { margin-left: .4rem; padding: 0 .3rem; border-radius: 2px; background: #c9a961; color: #15120c; font: 600 .5rem var(--font-mono); letter-spacing: .1em; vertical-align: .35em; }
   .mobile-creation .creation-city-detail { display: grid; gap: .65rem; margin-top: .6rem; padding: .8rem; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 14px; background: #ffffff04; }
   .mobile-creation .creation-city-detail:not(.custom) { display: none; }

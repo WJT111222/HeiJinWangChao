@@ -287,6 +287,7 @@
   .desktop-creation .creation-city-detail .creation-city-note { margin: 0; font-size: 12px; color: var(--cr-dim); }
 }
 /* 自定义城市：选省市、已选城市、确认换城（电脑与手机共用） */
+.desktop-creation .city-card.custom > strong, .creation-city-detail.custom { overflow-wrap: anywhere; }
 .creation-city-chosen { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--c) 9%, transparent); }
 .creation-city-chosen-seal { width: 32px; height: 32px; display: grid; place-items: center; flex: none; border: 1px solid var(--c); color: var(--c); font: 600 16px var(--font-title); }
 .creation-city-chosen > span:nth-child(2) { display: grid; min-width: 0; }

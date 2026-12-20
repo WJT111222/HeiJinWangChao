@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { DataError } from '../../domain/common';
+import { openingCityScope } from '../../domain/openingCity';
 import { readBackupFile } from '../../services/storage/backup';
 import type { ParsedBackup, ParsedBackupEntry } from '../../services/storage/backup';
 import type { BackupComparison, SaveRepository } from '../../services/storage/saveRepository';
@@ -9,6 +10,7 @@ import { Feedback, useDesktopFeedback } from '../Feedback';
 import { balanceFields } from '../panels/economyView';
 import { dateTime } from '../panels/playerView';
 import { CITY_TICKET_META, saveCity } from './skyline';
+import { cityVisual } from './cityVisual';
 import './backup.css';
 
 type Readable = Extract<ParsedBackupEntry, { ok: true }>;
@@ -22,7 +24,11 @@ type Stage = 'pick' | 'reading' | 'review' | 'confirm' | 'importing';
 
 const importable = (row: Row) => row.entry.ok && !row.done && !row.problem && row.comparison !== undefined && row.comparison.kind !== 'same';
 const overwrites = (row: Row) => row.comparison !== undefined && row.comparison.kind !== 'new' && row.comparison.kind !== 'same';
-const seal = (title: string) => { const city = saveCity(title); return city ? CITY_TICKET_META[city].seal : '档'; };
+function seal(entry: ParsedBackupEntry) {
+  if (entry.ok && openingCityScope(entry.state) === 'international') return cityVisual(entry.state)?.seal ?? '档';
+  const city = saveCity(entry.ok ? entry.state.title : entry.title);
+  return city ? CITY_TICKET_META[city].seal : '档';
+}
 const day = (iso: string) => { const at = new Date(iso); return Number.isNaN(at.getTime()) ? '' : `${at.getFullYear()}/${String(at.getMonth() + 1).padStart(2, '0')}/${String(at.getDate()).padStart(2, '0')}`; };
 const short = (iso: string) => dateTime(iso).replace(/^\d{4}\//, '');
 
@@ -191,7 +197,7 @@ export function BackupImportDialog({ repository, file, onClose, onImported }: {
             <label>
               <input type="checkbox" checked={row.checked} disabled={busy || !importable(row)}
                 onChange={event => { const value = event.currentTarget.checked; setRows(rows.map(item => item.key === row.key ? { ...item, checked: value } : item)); }} />
-              <span className="bk-seal" aria-hidden="true">{seal(name)}</span>
+              <span className="bk-seal" aria-hidden="true">{seal(entry)}</span>
               <span className="bk-name"><b>{name}</b><small>{[sub, status.detail].filter(Boolean).join(' · ')}</small></span>
               <span className={`bk-tag ${status.tone}`}>{status.tag}</span>
             </label>
@@ -226,7 +232,7 @@ function SingleView({ row, exportedAt, app }: { row: Row; exportedAt: string; ap
         <tr><th scope="row">保存于</th><td>{dateTime(c.local.updatedAt)}</td><td>{dateTime(entry.state.updatedAt)}</td></tr>
       </tbody>
     </table> : <div className="bk-card">
-      <span className="bk-seal" aria-hidden="true">{seal(entry.state.title)}</span>
+      <span className="bk-seal" aria-hidden="true">{seal(entry)}</span>
       <div><b>{entry.state.title}</b><small>第 {entry.state.turnNumber} 回合 · 保存于 {dateTime(entry.state.updatedAt)}</small><small>备份于 {day(exportedAt)} · 来自 {app}</small></div>
       <span className={`bk-tag ${status.tone}`}>{status.tag}</span>
     </div>}
