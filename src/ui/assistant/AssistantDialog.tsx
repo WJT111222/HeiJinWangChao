@@ -60,7 +60,7 @@ function Exchange({ turn }: { turn: Turn }) {
       {receipts.map(receipt => <Source key={receipt.ref} receipt={receipt} />)}
       {ops.length > 0 && status !== 'running' && <p className="assistant-outcome">
         已核实完成或无需变更 {done} / {ops.length} 项
-        {ops.length > done && '，其余请查看操作回执'}
+        {ops.length > done && '，其余请查看操作回执，实际结果以回执为准'}
         {status === 'stopped' && '。后续步骤已停止'}
       </p>}
       {answer && <p className="assistant-answer">{answer}</p>}

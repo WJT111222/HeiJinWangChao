@@ -54,6 +54,7 @@ export interface AssistantTask {
   beforeModel?(): Promise<void>;
   refresh?(): Promise<void>;
   previousRun?: Turn;
+  knownAction?(name: string): boolean;
   onRepeat?(turn: Turn): Promise<void>;
 }
 
@@ -89,6 +90,12 @@ async function dispatch(calls: ToolCall[], task: AssistantTask, publish: (receip
     let output;
     try {
       output = tool ? await tool.run(call.args, signal) : unavailable('此能力当前不可调用。');
+      if (!tool && (candidate?.capability.kind === 'action' || task.knownAction?.(call.name))) {
+        // A model may still claim a withheld operation succeeded. Give the player
+        // a local result even when the following model summary is incorrect.
+        output.evidence = { ...output.evidence, title: call.name, layer: 'operation',
+          operation: { status: 'skipped', detail: output.evidence.excerpt, changes: [] } };
+      }
     } catch (error) {
       if (error instanceof StaleRead) {
         if (writing) milestone(index, 'skipped', '存档实例或时间线已变，已停止。');

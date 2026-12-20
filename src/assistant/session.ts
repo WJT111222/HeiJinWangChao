@@ -11,7 +11,7 @@ import { StaleRead, type ReadContext, type ReadGame } from './readContext';
 import type { AssistantTool, ToolOutput } from './tools';
 
 import type { ActionContext, ActionHost } from './actions';
-import { bindActions, keyOf } from './execution';
+import { bindActions, keyOf, knownAction } from './execution';
 import { requestedSources } from './requestedSources';
 
 export { requestedSources };
@@ -138,6 +138,7 @@ export function readSession(host: ReadHost, previous: readonly Turn[], question:
   ];
   return {
     tools: knowledgeTools(library, extensions, tool => cached(tool, fixed)),
+    knownAction,
     async beforeModel() {
       if (!writes.length || !scope) return;
       if (!pending) await game();

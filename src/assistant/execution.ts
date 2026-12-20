@@ -1,3 +1,8 @@
+import { resume } from '../workflows/assistantKnowledge';
+import variableModule from './actions/variables/assistantKnowledge';
+import settingsModule from './actions/settings/assistantKnowledge';
+import writingModule from './actions/writing/assistantKnowledge';
+import undoModule from './actions/workflow/assistantKnowledge';
 import { operation, type ActionContext } from './actions';
 import { settingsActions } from './actions/settings';
 import { variableActions } from './actions/variables';
@@ -9,6 +14,17 @@ import { protectData } from './privacy';
 import { StaleRead, type ReadGame } from './readContext';
 import { workflowBasis } from './workflowBasis';
 import type { AssistantTool, ToolOutput } from './tools';
+
+const groups = [
+  { actions: variableModule.capabilities, bind: variableActions, needsSave: true },
+  { actions: [...undoModule.capabilities, resume], bind: workflowActions, needsSave: true },
+  { actions: settingsModule.capabilities, bind: settingsActions },
+  { actions: writingModule.capabilities, bind: writingActions },
+];
+
+export function knownAction(name: string) {
+  return groups.some(group => group.actions.some(action => action.id === name));
+}
 
 export function keyOf(args: unknown) {
   return JSON.stringify(args, (_, item) => item && typeof item === 'object' && !Array.isArray(item)
@@ -124,11 +140,8 @@ export function bindActions(ctx: ActionContext, snapshot: Snapshot) {
     } };
   }
 
-  const all = [
-    ...(ctx.scope && grant.allows('variables_edit') ? variableActions(ctx) : []),
-    ...(ctx.scope && grant.allows('workflow_resume', 'workflow_undo') ? workflowActions(ctx) : []),
-    ...(grant.allows('settings_update', 'model_route_set', 'channel_parameters_set') ? settingsActions(ctx) : []),
-    ...(grant.allows('prompt_edit', 'preset_edit') ? writingActions(ctx) : []),
-  ];
-  return all.filter(tool => grant.allows(tool.spec.name)).map(bind);
+  return groups.flatMap(group => {
+    if (group.needsSave && !ctx.scope || !group.actions.some(action => grant.allows(action.id))) return [];
+    return group.bind(ctx).filter(tool => grant.allows(tool.spec.name)).map(bind);
+  });
 }

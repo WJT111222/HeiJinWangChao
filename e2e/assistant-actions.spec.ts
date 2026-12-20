@@ -80,6 +80,8 @@ test('假设性讨论中模型提出实际写入也不改变当前存档', async
   expect(wires).toHaveLength(2);
   expect(results(wires[1])[0]).toMatchObject({ kind: 'missing', excerpt: '此能力当前不可调用。' });
   await expect(chat(page).locator('.assistant-source[data-operation="applied"]')).toHaveCount(0);
+  await expect(chat(page).locator('.assistant-source[data-operation="skipped"] summary')).toContainText('未执行');
+  await expect(chat(page).locator('.assistant-outcome')).toContainText('0 / 1');
   expect(await data(page)).toEqual(before);
   expect(await calls(page)).toEqual([]);
 });

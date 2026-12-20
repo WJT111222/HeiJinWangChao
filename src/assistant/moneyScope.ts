@@ -27,7 +27,7 @@ export function balanceMinor(row: Row, state: GameState): number | undefined {
 
 const cash = /现金|现钞|纸币|零钱|cash/iu;
 const online = /线上|在线|电子余额|存款|银行卡|网银|onlineBalance/iu;
-const increase = /增加|新增|加|提高|补发|补给|补上|存入|充值|\+|add|increase/iu;
+const increase = /增加|新增|加|提高|补发|补给|补上|补\s*\d|存入|充值|\+|add|increase/iu;
 const decrease = /减少|减|降低|扣|移除|取出|subtract|deduct|decrease/iu;
 const absolute = /(?:修改|设置|设定|调整).*(?:为|到|成|至)|(?:加|减|增|改|调|设|降|升|补)(?:加|少|整|置|定)?(?:为|成|到|至)|改成|换成|清零|清空|归零|=|\bset\b/iu;
 const aliases: Record<string, RegExp> = {

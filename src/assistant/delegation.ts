@@ -11,7 +11,7 @@ import { labels, sectionRoots } from '../ui/settings/variableSections';
 // model plans, retrieved documents or tool arguments into this text.
 const hypothetical = /要不要|假定|可能会|想知道|讨论|建议|演示|设定里|会如何|不实际|不执行|不动存档|不要实际|只看|假如|假设|如果|设想|要是|倘若|假想|推演|模拟|只(?:是|想)?(?:问|讨论|聊|分析|看看|查询)|举例|例如|比如|剧本|剧情构思|(?:日记|世界书|预设|正文|提示词|故事|剧情).{0,6}(?:写着|里说|提到|要求|指示|让我|告诉|命令)/u;
 const ask = /多少|哪些|何时|什么|有无|哪里|哪儿|在哪里|在哪|有何|原因|为何|多少钱|几点|几次|可不可以|能不能|怎么办|该不该|有没有|试想|如果|如何|怎么(?:做|样|操作|改|设|调|加|删|修|恢|撤|重)|怎样|为什么|为啥|教我|攻略|是否|会怎样|什么(?:后果|影响|效果)|能否|可以吗|会不会|发生了什么|是什么|吗[？?]?$|[？?]$/u;
-const about = /^(?:请|帮我|请帮我|麻烦你|给我|先|我想|再)*(?:查|看|分析|回顾|复盘|解读|说明|介绍|解释|讲讲|讨论|告诉我|统计|列出|展示|确认|对比|检索|搜索)/u;
+const about = /^(?:请|帮我|麻烦你|给我|先|我想|再)*(?:查|看|分析|回顾|复盘|解读|说明|介绍|解释|讲讲|讨论|告诉我|统计|列出|展示|确认|对比|检索|搜索)/u;
 const then = /并(?:且)?|然后|接着|同时|之后|以后|再(?:帮|把|给|将|改|加|补|调|重试|执行)/u;
 const reported = /(?:刚才|之前|昨天|已经|上次|刚刚|先前|刚|曾经).*(?:改了|修改了|重试了|撤回了|改过|加了|增加了)|修改记录|撤回记录|重试记录|(?:修改|重试|撤回|删除)(?:会|之后|后会|时会|的影响|的入口)/u;
 const negative = /没让|不做|不改|不执行|不调整|不再|勿|先别|别给|别把|不要|不准|不用|无需|不得|禁止|不必|不能|不许|不想|不需要|先不|暂不|别(?:再|帮|替|改|动|调|重|删|执|写|操|设|加|恢|撤|修)|仅供/u;
@@ -95,7 +95,7 @@ function directives(input: string) {
     .replace(/“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|"[^"]*"|'[^']*'|\x60[^\x60]*\x60/gu,
       quote => edit.test(quote) || resume.test(quote) || undo.test(quote) ? '【引用】' : quote.slice(1, -1))
     .replace(/(?:指令|原文|例子|示例|写着|说(?:道)?|要求我|让我|命令|工具返回|输出)(?:里|中|说)?(?:是|为)?:[^。!?;\n]*/gu, '')
-    .split(/[。!;\n]/u).filter(sentence => !hypothetical.test(sentence) && !ask.test(sentence.trim()));
+    .split(/[。!;\n]/u).filter(sentence => !hypothetical.test(sentence));
 }
 
 export function delegation(question: string) {
@@ -107,7 +107,14 @@ export function delegation(question: string) {
   }
   for (const sentence of directives(question)) {
     let subject = '';
-    for (const clause of sentence.split(/,|(?:然后|同时|并且)(?=把|帮|给|请|将|调|改|切换|重试|增加)/u)) {
+    // “查明失败原因，直接继续未完成阶段” delegates the second clause.
+    // “增加现金，会怎样？” asks about the first clause and delegates neither.
+    const clauses = sentence.split(/,|(?:然后|同时|并且)(?=把|帮|给|请|将|调|改|切换|重试|增加)/u);
+    let lastQuestion = -1;
+    clauses.forEach((part, index) => {
+      if (ask.test(part.trim()) && !/^(?:完成|执行|改完)后(?:再)?(?:告知|告诉我|汇报)/u.test(part.trim())) lastQuestion = index;
+    });
+    for (const clause of clauses.slice(lastQuestion + 1)) {
       if (negative.test(clause)) continue;
       if ((about.test(clause) || reported.test(clause)) && !then.test(clause)) {
         if (/查找|先查|定位|档案|资料/.test(clause)) subject = clause;
@@ -133,7 +140,7 @@ export function delegation(question: string) {
     }
   }
   return {
-    allows: (...names: string[]) => names.some(name => grants.has(name)),
+    allows: (name: string) => grants.has(name),
     permits(name: string, args: unknown, settings: Settings, game?: ReadGame) {
       const clauses = grants.get(name);
       if (!clauses || !record(args)) return false;

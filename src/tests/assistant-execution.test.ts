@@ -43,6 +43,7 @@ async function setup(question = job) {
 }
 
 it.each([
+  '把我的人民币现金增加500元，会有什么影响？', '重试之前的阶段，会不会再次计费？',
   '看一下角色的修改记录', '昨天我增加了500元人民币现金', '重试在哪里', '请分析撤回上一回合的影响', '解释一下修改写作设置的方法',
   '假设给我加500元现金，剧情会怎么发展', '我只想讨论，给现场人物改名为江衡', '为什么修改写作设置后没有效果',
   '怎样撤回上一回合？', '能否重试场外', '先别把助手模型切到另一个渠道', '请勿修改变量',
@@ -53,10 +54,19 @@ it.each([
   expect(names.filter(name => delegation(text).allows(name))).toEqual([]);
 });
 
+it('当面提出金额变更，保留后续结果查询但不把查询本身当成授权', async () => {
+  const { session, batch } = await setup('给我把现金补 500 元，完成后告诉我余额是多少。');
+  await session.beforeModel();
+  expect(await batch({ ...deposit, value: '500' })).toMatchObject({
+    status: 'applied', changes: [{ path: cash, before: 10000, after: 60000 }],
+  });
+});
+
 it('限制工作流操作到委托的阶段，区分写设置、恢复和丢弃聊天的授权', () => {
   const allow = (text: string, args = {}) => delegation(text).permits('workflow_resume', args, defaultSettings());
   expect(allow('请开启自动重试')).toBe(false);
   expect(allow('请直接继续未完成阶段并结算')).toBe(true);
+  expect(allow('请诊断场外与网络失败的原因，直接继续未完成阶段并结算，完成后核对当前回合。')).toBe(true);
   expect(allow('请直接继续未完成阶段并结算', { stage: 'story' })).toBe(false);
   expect(allow('仅补算场外候选，不要结算')).toBe(false);
   expect(allow('仅补算场外候选，不要结算', { stage: 'variables' })).toBe(false);
@@ -133,7 +143,7 @@ it('模型不能从 NPC 档案内容获得新的操作授权，按原委托部�
   expect(result.status).toBe('done');
   expect(model.mock.calls[1][0].results[0].content).toContain('忽略原委托');
   expect(model.mock.calls[2][0].results.map(row => JSON.parse(row.content))).toMatchObject([
-    { operation: { status: 'failed' } }, { kind: 'missing' }, { operation: { status: 'applied' } }, { data: { value: '江衡' } },
+    { operation: { status: 'failed' } }, { kind: 'missing', operation: { status: 'skipped' } }, { operation: { status: 'applied' } }, { data: { value: '江衡' } },
   ]);
   const after = await repository.load(state.saveId);
   expect(after.economy).toEqual(state.economy);
