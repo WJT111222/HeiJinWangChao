@@ -45,3 +45,12 @@
 第三阶段继续处理[原时钟影响清单](compatibility.md)，包括 `openingTime.ts`、时间预检、`prompts/shared/03_time_events.md` 与 `07_command_output.md` 的中国日历、+08:00 及星期语义。本阶段未改动这些模块。创角 `creation/city.md` 的中国城市口径和开局世界观补全的默认年代文案需在正式国际入口接入时按开局类型复核。保留玩家书、文学预设及历史原文。
 
 智能助手仍在独立集成线。合流时重新生成知识与检索清单，核查存档版本、槽位共用、旧档、备份回退、触发、开局身份、币种和时区问答。本阶段未将助手代码合进来，未验收合流运行效果。
+
+## 智能助手合流检查
+
+本阶段用 `git merge-tree --write-tree` 对照独立助手线 `cd4394cffdf54b9349cf8faf51d9c397fc569ee2`，未改变分支或工作树。有两处文本冲突需要最终合流时处理。
+
+- `src/ui/home/MobileHomeScreen.tsx` 继承第一阶段相邻行冲突。保留助手入口与长目的地展示，复验手机首页。
+- `src/ui/game/useStoryGeneration.ts` 的生成函数签名需要同时支持助手的 `GenerationReceipt` 和本阶段的 `presetRetry`，复验手动重写、自动自愈及助手回执的存档归属。
+
+其余自动组合成功的文件仍需按实际合流代码测试，特别是 `saveRepository.ts`、`worldbookLibrary.ts`、`runtime.ts` 和 `storyStage.ts`。
