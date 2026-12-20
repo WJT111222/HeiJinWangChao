@@ -26,3 +26,19 @@
 | [Unicode CLDR 49.0.0](https://www.npmjs.com/package/cldr-localenames-full/v/49.0.0) | Unicode-3.0，提供简繁中文国家与地区名，行政区和城市仅用有据可查的名称。时区使用上述 GeoNames 记录，不运行经纬度推算。货币数据独立按地区和游戏日期查询。 |
 
 构建前预算为首页及普通国内流程额外请求 0 次，静态目录总量低于 32 MiB，单个压缩分片低于 512 KiB，首次搜索 20 条的本机冷查询目标 2 秒内，受限移动浏览器测试目标 4 秒内、JS 堆增量低于 64 MiB。按地区分片，另建规范化前缀索引；只读取命中分片，页面查询允许显式取消和过期隔离。HTTP、截断、缓存版本或摘要异常仅由目录调用方处理。升级需锁定新来源版本与校验和、比较覆盖及缺项，整体替换对应版本分片，保留档案快照。第四阶段在现有城市页消费查询接口并提供来源署名。
+
+## 复验索引
+
+- [目录构建、来源链接、覆盖和查询 API](catalog.md)，[逐国数量和分片 SHA-256](catalog-checksums.json)
+- [开局币种的来源、历史日期和精度边界](currency.md)
+- [桌面与受限移动浏览器的请求量、性能及故障试验](performance.md)
+- [存档与主库升级，以及旧环境恢复](storage.md)
+- [原版世界书、历史时间、移动与独立助手分支影响](compatibility.md)
+
+国际创角未设正式入口。用下列命令运行内部地理回归，默认零重试。视觉专项在浏览器内写入合成草稿，以独立数据库结算五个模拟回合后，用真实文件导入、选择与刷新核对名称和背景。设置 `GEO_VISUAL_EVIDENCE=1` 可在 Playwright 各用例输出目录保留首轮截图。受限移动端另按性能报告的配置执行。
+
+```sh
+npx vitest run src/tests/global-geography-catalog.test.ts src/tests/global-geography-storage.test.ts src/tests/globalization-currency.test.ts
+GEO_VISUAL_EVIDENCE=1 npx playwright test e2e/geography-visual.spec.ts --repeat-each=5
+npx playwright test e2e/geography-catalog.spec.ts --repeat-each=5
+```

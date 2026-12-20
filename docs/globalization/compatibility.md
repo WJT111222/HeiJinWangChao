@@ -75,3 +75,7 @@ git grep -nIE '现代中国|中国大陆|公安|人民币|北京时间|openingCi
 git show a4ab99fa:prompts/worldbooks/heijin/01_worldview.md | sha256sum
 git show a4ab99fa:prompts/worldbooks/heijin/02_modern_underworld.md | sha256sum
 ```
+
+## 分支复核
+
+在本期功能实现后，用 `git merge-tree --write-tree` 对比，不检出或合并其他分支。基准 main 可直接包含本期改动。与独立助手集成线 `cd4394cf` 比较时，`src/ui/home/MobileHomeScreen.tsx` 存在一处相邻行文本冲突。助手更改 mh-hero 的标题和 AssistantEntry，地理分支更改下一行 mh-board 的长目的地展示。最终合流应同时保留两行各自的功能，并复验小屏排版、设置、助手入口与国内外目的地。其余交集（主库、手机样式）在此对照中可自动合成文本，仍需组合测试。本期没有把助手代码引入全球化，也没有修改助手分支。
