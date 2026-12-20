@@ -102,7 +102,8 @@ test('UI-2：城市贴图对齐输入区，紧凑布局只保留天气层', asyn
 
   const column = page.locator('.story-column');
   const skyline = column.locator(':scope > .city-skyline');
-  const reader = column.locator(':scope > .reader');
+  const frame = column.locator(':scope > .story-reader-frame');
+  const reader = frame.getByTestId('story-reader');
   const composer = column.locator(':scope > .composer');
   const rain = page.locator('.atmo .wx-rain');
   await expect(rain).toHaveCSS('opacity', '0.22');
@@ -114,10 +115,12 @@ test('UI-2：城市贴图对齐输入区，紧凑布局只保留天气层', asyn
   await expect(svg).toHaveAttribute('preserveAspectRatio', 'xMidYMax meet');
   await expect(skyline).toHaveCSS('pointer-events', 'none');
   await expect(reader.locator('.city-skyline')).toHaveCount(0);
+  await expect(frame.getByRole('navigation', { name: '正文快捷导航', exact: true })).toBeVisible();
 
   async function measure() {
     const [clip, story, input] = await Promise.all([skyline.boundingBox(), reader.boundingBox(), composer.boundingBox()]);
     if (!clip || !story || !input) throw new Error('游戏正文、城市贴图或输入区不可见');
+    expect(await frame.boundingBox()).toEqual(story);
     expect(clip.x).toBeCloseTo(story.x, 0);
     expect(clip.width).toBeCloseTo(story.width, 0);
     expect(clip.y + clip.height).toBeCloseTo(input.y, 0);

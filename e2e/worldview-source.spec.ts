@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
+import { openStoredSave } from './helpers/home';
 import { openGameTools } from './helpers/gameLayout';
 import type { Page } from '@playwright/test';
 import { test, expect } from './helpers/test';
@@ -205,9 +206,11 @@ for (const scenario of ['overwrite', 'default'] as const) {
         }
         const start = local.length;
         await action(page, 'configure');
-        await page.goto('/#game/save-a');
+        // Reload the newly configured client, then open the restored game once.
+        // Changing the hash before reloading starts two competing game imports.
         await page.reload();
-        await openGameTools(page);
+        await openStoredSave(page);
+        await openGameTools(page, true);
         await page.getByRole('button', { name: '完成本回合结算', exact: true }).last().click();
         const recovery = page.getByRole('button', { name: '按当前世界观重新生成正文' });
         await expect(recovery).toBeAttached();

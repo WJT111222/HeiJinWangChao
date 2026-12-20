@@ -1,0 +1,9 @@
+.creation-page .creation-review .creation-review-city dd {
+  min-width: 0;
+  max-height: none;
+  overflow-wrap: anywhere;
+}
+
+.mobile-creation .creation-review .section-heading > button {
+  min-height: 44px;
+}

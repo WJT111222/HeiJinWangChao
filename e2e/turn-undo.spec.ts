@@ -59,12 +59,24 @@ async function read(page: Page) {
     finally { repo.close(); }
   });
 }
+// Poll and calculate mock time from the same read-only game snapshot.
+// Inspect undo records and raw exports only at the full-state assertions.
+async function progress(page: Page) {
+  return page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open();
+    try {
+      const { state, draft } = await repo.loadGame('save-a');
+      return { turn: state.turnNumber, clock: state.worldClock, world: draft?.stageStatus.world };
+    } finally { repo.close(); }
+  });
+}
 async function mock(page: Page) {
   const calls: string[] = [], control = { failWorld: false, hold: undefined as Promise<void> | undefined };
   await page.route('https://undo.mock.invalid/**', async route => {
     if (await replyToModelProbe(route)) return;
     const stage = String(route.request().postDataJSON().model); calls.push(stage);
-    const clock = stage === 'variables' ? new Date(Date.parse((await read(page)).state.worldClock) + 60000).toISOString() : '';
+    const clock = stage === 'variables' ? new Date(Date.parse((await progress(page)).clock) + 60000).toISOString() : '';
     const text = stage === 'story'
       ? '<thinking>继续当前行动。</thinking><正文>【旁白】主角来到公园，沿着小路慢慢散步。</正文><短期记忆>在公园散步。</短期记忆><变量规划>[]</变量规划>'
       : stage === 'entities' ? '<接触者>[]</接触者><thinking>没有人物变更。</thinking><说明></说明><命令></命令>' : stage === 'variables' ? `<thinking>记录时间与支出。</thinking><说明>更新现场。</说明><命令>\nset worldClock = "${clock}"\nadd economy.balances[CNY].cash = -100\n</命令>`
@@ -185,9 +197,10 @@ test('@core 未完成回合可舍弃，保留正式剧情和待结算手机操�
   server.control.failWorld = true;
   await input.fill('尚未完成的下一回合');
   await page.getByRole('button', { name: '发送', exact: true }).click();
-  await expect.poll(async () => (await read(page)).draft.stageStatus.world).toBe('failed');
+  await expect.poll(async () => (await progress(page)).world).toBe('failed');
   await dismissFailureDetails(page, isMobile);
   const before = await read(page);
+  expect(before.draft.stageStatus.world).toBe('failed');
   expect(before.draft.story?.narrative).toContain('主角来到公园');
   expect(before.draft.entities).toBeDefined();
   expect(before.draft.variables.result.commands).toContainEqual(expect.objectContaining({ type: 'SpendFunds', account: { currencyId:'CNY', kind:'cash' }, amount: 100 }));
@@ -217,8 +230,11 @@ test('@core 未完成回合可舍弃，保留正式剧情和待结算手机操�
   server.control.failWorld = false;
   await input.fill('修改行动后重新发送');
   await page.getByRole('button', { name: '发送', exact: true }).click();
-  await expect.poll(async () => (await read(page)).state.turnNumber).toBe(3);
+  await expect.poll(async () => (await progress(page)).turn).toBe(3);
   const committed = await read(page);
+  expect(committed.state.turnNumber).toBe(3);
+  expect(committed.undo.available).toBe(2);
+  expect(committed.raw.records.turnUndo).toHaveLength(2);
   expect(committed.state.economy.balances.CNY.cash).toBe(before.state.economy.balances.CNY.cash! - 100);
   expect(committed.state.journal.slice(0, -1)).toEqual(before.state.journal);
   await undo(page, 2);

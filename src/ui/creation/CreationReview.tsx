@@ -4,16 +4,53 @@ import { TalentProfile } from '../components/TalentProfile';
 import { ProfessionProfile } from '../components/ProfessionProfile';
 import { STORY_DIFFICULTIES, type StoryDifficulty } from '../settings/storyDifficulty';
 import { createSystemConfig } from '../../domain/systemFlow/templates';
+import { officialCityForCode, openingCities, openingCityTimeZone } from '../../domain/openingCity';
 import { scaleKeys, scaleLabels } from '../../domain/openingScale';
-import { cities, creationBirthday, creationCityName, creationClock, creationCompanions, creationStep, professionProfile, type Creation } from './model';
+import { openingEdition } from '../../domain/worldbook/mainWorldbook';
+import { creationBirthday, creationClock, creationCompanions, creationCustomCity, creationStep, professionProfile, type Creation } from './model';
+import { creationCurrencyLabel, creationScope, internationalCityIssue } from './cityDraft';
 import { BirthDateSchema, personAge } from '../../domain/birthdays';
 import type { BirthDate } from '../../domain/birthdays';
 import { CreationReviewCard } from './MobileCreation';
 import { partnerStatus } from '../panels/partnerLabels';
 import { haremGenderPreference } from '../../domain/harem/schema';
 import { preferenceLabels } from './CompanionEditor';
+import './creation-review.css';
 
 const months = Array.from({ length: 12 }, (_, index) => index + 1);
+
+function CityReview({ form }: { form: Creation }) {
+  const scope = creationScope(form);
+  const edition = openingEdition(scope, form.officialEdition);
+  const city = form.city === 'custom' ? creationCustomCity(form) : undefined;
+  const id = form.city !== 'custom' ? form.city : city && 'code' in city ? officialCityForCode(city.code) : undefined;
+  const official = id && openingCities[id];
+  const name = official?.name ?? city?.name;
+  const localName = city && 'geography' in city ? city.geography.localName : undefined;
+  const zone = openingCityTimeZone(id ?? city?.id, city);
+  const intro = official?.intro ?? (city && form.cityIntro?.trim());
+  const issue = internationalCityIssue(form);
+  const scale = scaleKeys.filter(key => form.initialScale?.[key] !== undefined)
+    .map(key => `${scaleLabels[key]} ${form.initialScale?.[key]}`).join(' · ');
+  return <>
+    <dl className="creation-review-city">
+      <Detail label="开局地域">{scope === 'international' ? '国际开局' : '中国开局'}</Detail>
+      <Detail label="城市">{name || '未选择'}</Detail>
+      {localName && localName !== name && <Detail label="当地名称">{localName}</Detail>}
+      {city && !official && <Detail label="所属地区">{city.region}</Detail>}
+      <Detail label="城市时区">{zone || '待确认'}</Detail>
+      {!form.clockMode && !form.openingTimePending && <Detail label="开局日历">UTC+08:00（旧草稿）</Detail>}
+      <Detail label="建议币种">{creationCurrencyLabel(form)}</Detail>
+      <Detail label="官方世界书">{edition === 'v3' ? 'V3.0 · 全球篇' : 'V2.0 · 现代中国'}</Detail>
+      {intro && <Detail label="城市介绍">{intro}</Detail>}
+      {form.playMode === 'adventure' && <>
+        <Detail label="城市世界观">{form.cityWorldview?.trim() || '未填写'}</Detail>
+        <Detail label="初始世界规模">{scale || 'AI 自主决定'}</Detail>
+      </>}
+    </dl>
+    {issue && <p className="muted" role="status">{issue} 选择“修改城市与世界”继续。</p>}
+  </>;
+}
 
 function BirthdayFields({ value, pendingTime, onChange }: {
   value: BirthDate; pendingTime?: boolean; onChange: (birthday: BirthDate) => void;
@@ -54,9 +91,6 @@ export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayCha
   const age = birthday && !form.openingTimePending
     ? personAge({ birthDate: birthday }, creationClock(form)) ?? form.person.age : form.person.age;
   const config = form.systemConfig;
-  const cityIntro = form.city === 'custom' ? form.cityIntro?.trim() : cities.find(city => city.id === form.city)?.description;
-  const scale = scaleKeys.filter(key => form.initialScale?.[key] !== undefined)
-    .map(key => `${scaleLabels[key]} ${form.initialScale?.[key]}`).join(' · ');
   const companions = creationCompanions(form);
   const partner = companions.find(row => row.openingPartner);
   const pureLove = form.relationshipMode === 'pureLove';
@@ -80,14 +114,7 @@ export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayCha
       <Detail label="开局系统">{config ? config.name.trim() || createSystemConfig(config.templateId).name : '不绑定系统'}</Detail>
       {config?.personality && <Detail label="系统人格">{config.personality}</Detail>}
     </dl>)}
-    {card(creationStep.city, '城市与世界', <dl>
-      <Detail label="城市">{creationCityName(form) || '未选择'}</Detail>
-      {cityIntro && <Detail label="城市介绍">{cityIntro}</Detail>}
-      {form.playMode === 'adventure' && <>
-        <Detail label="城市世界观">{form.cityWorldview?.trim() || '未填写'}</Detail>
-        <Detail label="初始世界规模">{scale || 'AI 自主决定'}</Detail>
-      </>}
-    </dl>)}
+    {card(creationStep.city, '城市与世界', <CityReview form={form} />)}
     {card(creationStep.protagonist, '主角', <dl>
         <Detail label="姓名">{form.person.name}</Detail>
         <Detail label="年龄">{age}</Detail>

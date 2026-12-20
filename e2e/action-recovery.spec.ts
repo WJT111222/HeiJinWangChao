@@ -9,7 +9,7 @@ const cases = [
     ['429', ['rate_limit']],
     ['invalid', ['invalid_output']],
     ['incomplete', ['invalid_output']],
-    ['missing-done', ['stream_interrupted']],
+    ['missing-done-truncated', ['stream_interrupted']],
     ['partial', ['stream_interrupted']],
     ['silence', ['timeout']],
     ['timeout', ['timeout']],
@@ -56,6 +56,12 @@ for (const [mode, errorCodes] of cases)
         expect(failed.state.journal.at(-1)?.story.actionOptions).toEqual(oldOptions);
         expect(failed.draft?.story).toBeUndefined();
         expect(failed.draft?.failures.map((failure: TurnDraft['failures'][number]) => failure.errorCode)).toEqual(errorCodes);
+        if (mode === 'missing-done-truncated') {
+            expect(failed.draft?.storyPartial).toMatchObject({
+                text: '<thinking>按本轮行动继续</thinking><正文>主角在街边观察，', continuations: 0,
+            });
+            await expect(page.getByRole('article', { name: '未完成的正文' })).toContainText('主角在街边观察，');
+        }
         await expect(page.getByText('上一已结算回合建议 · 第1回合', { exact: false })).toBeVisible();
         await expect(page.getByRole('button', { name: /去书店看看/ })).toBeEnabled();
         await expect(page.locator('#action-recovery-guidance')).toContainText('尚无正文候选');
@@ -75,6 +81,56 @@ for (const [mode, errorCodes] of cases)
         expect((await calls(page)).map(c => c.stage)).toEqual([...(directHttp500 ? ['story', 'story'] : ['story']), 'story', 'entities', 'variables', 'world']);
         expect(relayRequests).toEqual([]);
     });
+test('A missing-done: complete blocks at EOF recover once and preserve the interruption diagnostic', async ({ page }, info) => {
+    await setup(page);
+    const before = await data(page);
+    const relays: string[] = [];
+    page.on('request', request => {
+        if (new URL(request.url()).pathname === '/api/ai-relay') relays.push(request.method());
+    });
+    await plan(page, 'missing-done');
+    await send(page);
+    // A preview can also show the turn number. Observe the committed article
+    // without repeatedly opening the whole repository during settlement.
+    const entries = page.getByTestId('story-reader').locator('article.story-entry:not(:has(.preview-tag))');
+    await expect(entries.getByRole('heading', { name: '第 2 回合', exact: true })).toBeVisible();
+    await expect(button(page)).toHaveAttribute('data-kind', 'idle');
+    const after = await data(page);
+    expect(after.state.turnNumber).toBe(2);
+    const narrative = '主角在街边观察，经过一分钟后继续等候。';
+    const options = ['去公园等候', '去码头问路', '去社区走走'];
+    expect(after.state.revision).toBe(before.state.revision + 1);
+    expect(after.state.journal.slice(0, -1)).toEqual(before.state.journal);
+    expect(after.state.journal.at(-1)?.story).toMatchObject({
+        narrative, summary: '观察街道。', variableGuide: [], actionOptions: options,
+    });
+    expect(Date.parse(after.state.worldClock) - Date.parse(before.state.worldClock)).toBe(60_000);
+    expect(after.draft?.turnId).not.toBe(before.draft?.turnId);
+    expect(after.draft?.stageStatus.story).toBe('pending');
+    expect(after.draft?.failures).toEqual([]);
+    expect(after.draft?.storyPartial).toBeUndefined();
+    const records = await page.evaluate(async () => {
+        const { stageResponses } = await import('/src/services/ai/stageResponses.ts' as string);
+        return stageResponses.getSnapshot().filter((r: { stage: string }) => r.stage === 'story');
+    });
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ status: 'validated', candidateSaved: true, storyValidated: true });
+    const recovery = records[0].diagnostics?.storyStreamRecovery;
+    expect(recovery).toMatchObject({
+        succeeded: true, code: 'stream_interrupted', phase: 'upstream_read', httpStatus: 200,
+        readerEof: true, readError: false, complete: false,
+    });
+    expect(recovery.finishReason).toBeUndefined();
+    const stages = (await calls(page)).map(c => c.stage);
+    expect(stages).toEqual(['story', 'entities', 'variables', 'world']);
+    await page.reload();
+    await expect(page.getByTestId('story-reader')).toContainText(narrative);
+    expect(await data(page)).toEqual(after);
+    expect(await calls(page)).toEqual([]);
+    expect(relays).toEqual([]);
+    await info.attach('完整正文在 EOF 后的恢复', { contentType: 'application/json',
+        body: JSON.stringify({ recovery, stages, turn: after.state.turnNumber, next: after.draft.stageStatus }) });
+});
 for (const stage of ['variables', 'world'])
     test(`B ${stage}: disabled send versus legal stage continuation`, async ({ page }, info) => {
         await setup(page);

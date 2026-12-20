@@ -17,7 +17,9 @@ export function mobileCitySeal(state:GameState){const city=openingCityIdentity(s
 export function MobileCityBar({state,mini,onStatus,systemEntry}:{state:GameState;mini:boolean;onStatus:()=>void;systemEntry?:ReactNode}){
  const id=useId(),{place,clock,date}=scene(state),weather=deriveAtmosphere(state).weatherSeal;
  return <header className={`mobile-city-top${mini?' mini':''}`} aria-label="城市与当前场景">
-  <button className="mobile-city-pill" data-mobile-status aria-label="此时此地与主角状态" aria-haspopup="dialog" aria-describedby={id} onClick={onStatus} title={[place.path,place.name,date,clock].filter(Boolean).join(' · ')}>
+  <button className="mobile-city-pill" data-mobile-status
+   data-international={state.openingCityProfile && 'geography' in state.openingCityProfile || undefined}
+   aria-label="此时此地与主角状态" aria-haspopup="dialog" aria-describedby={id} onClick={onStatus} title={[place.path,place.name,date,clock].filter(Boolean).join(' · ')}>
    <span className="mobile-seal" aria-hidden="true">{mobileCitySeal(state)}</span><span className="where"><small>{place.path||openingCityIdentity(state)?.name||'当前地点'}</small><b>{place.name}</b></span>
    <time dateTime={state.openingTimePending?undefined:state.worldClock}>{clock}</time><span className="mobile-weather" aria-label={`天气：${state.weatherText||'天气待确认'}`}>{state.weatherText.trim()?weather:"—"}</span>
   </button><span id={id} className="sr-only">{place.path} {place.name}，{date} {clock}，天气：{state.weatherText||'天气待确认'}</span>

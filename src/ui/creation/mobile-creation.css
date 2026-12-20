@@ -55,12 +55,27 @@
  .mobile-opening-pack .modal-body>button.opening-pack-confirm-cancel{min-height:2.8rem;border:1px solid var(--line-2,#ffffff22);border-radius:12px;background:#ffffff06;color:var(--muted);font-weight:400;}
 }
 
+@media (max-width: 375px) {
+  .creation-mobile-bar:has(.opening-packs > button) { gap: .25rem; }
+  .creation-mobile-bar:has(.opening-packs > button) > span { font-size: .76rem; letter-spacing: 0; }
+  .creation-mobile-bar:has(.opening-packs > button) > span small { letter-spacing: .08em; }
+  .creation-mobile-bar > .opening-packs > button { min-height: 44px; padding-inline: .3rem; }
+  .mobile-creation .wizard-footer > .primary { padding-inline: .4rem; font-size: .92rem; line-height: 1.4; letter-spacing: .06em; }
+}
+
 /* 手机：九张城市卡竖排，选中的卡展开介绍；自定义城市在卡片下方展开详情。 */
 @media (max-width: 900px) {
   .mobile-creation .city-card.custom { border-style: dashed; }
   .mobile-creation .city-card.custom > :is(small,strong) { max-width: calc(100% - 5rem); }
   .mobile-creation .city-card.custom > :is(small,strong), .creation-ticket-band > :is(small,b), .creation-ticket-mid > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .creation-ticket-band > span { white-space: nowrap; }
+  .creation-mini-ticket[data-long-city] .mini-route { gap: .25rem; }
+  .creation-mini-ticket[data-long-city] .mini-route > span:first-child {
+    flex: none; min-width: 2rem; max-width: 36%;
+  }
+  .creation-mini-ticket[data-long-city] .mini-route > span:last-child b {
+    max-width: none; font-size: 1rem; letter-spacing: normal; line-height: 1.5;
+  }
   .creation-full-ticket[data-long-city] .creation-ticket-route { grid-template-columns: minmax(0,1fr) auto minmax(0,2fr); align-items: start; }
   .creation-full-ticket[data-long-city] .creation-ticket-route > span:last-child b { font-size: 1rem; }
   .creation-full-ticket[data-long-city] .creation-ticket-band > small { flex-shrink: 0; max-width: 35%; color: inherit; }

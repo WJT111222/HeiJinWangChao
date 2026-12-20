@@ -8,14 +8,16 @@ import type { Page } from '@playwright/test';
 import manifest from '../prompts/manifest.json' with { type: 'json' };
 
 async function seed(page: Page, ready = true) {
-  await page.goto('/');
-  return page.evaluate(async (ready) => {
+  // Prepare IndexedDB on this origin before the app reads the save list.
+  // The real reload after saving the new module order still exercises persistence.
+  await page.goto('/prompts/manifest.json');
+  const before = await page.evaluate(async (ready) => {
     const fixturePath = '/src/tests/fixtures/ui.ts';
     const repoPath = '/src/services/storage/saveRepository.ts';
     const draftsPath = '/src/domain/drafts.ts';
-    const { uiFixture } = await import(fixturePath);
-    const { SaveRepository } = await import(repoPath);
-    const { createTurnDraft, rerollStory } = await import(draftsPath);
+    const [{ uiFixture }, { SaveRepository }, { createTurnDraft, rerollStory }] = await Promise.all([
+      import(fixturePath), import(repoPath), import(draftsPath),
+    ]);
     const state = uiFixture();
     const repo = await SaveRepository.open();
     repo.close();
@@ -56,6 +58,8 @@ async function seed(page: Page, ready = true) {
     opened.close();
     return JSON.stringify(state);
   }, ready);
+  await page.goto('/');
+  return before;
 }
 async function inspector(page: Page, advanced = true) {
   await page.getByRole('button', { name: '设置', exact: true }).click();
@@ -226,7 +230,6 @@ test('真实存档六种模式预览、内部内容主动揭示、合法排序�
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const before = await seed(page);
-  await page.reload();
   await inspector(page);
   await page.getByRole('combobox', { name: '回合模式', exact: true }).selectOption('regular');
   await page.getByRole('button', { name: '下移 writing.conflict_pacing', exact: true }).click();
@@ -309,7 +312,6 @@ test('已发送阶段快照保留原请求数据与真实 usage，默认隐藏�
   page,
 }, testInfo) => {
   const before = await seed(page);
-  await page.reload();
   let transmitted = '';
   await page.route('https://inspector.mock.invalid/**', async (route) => {
     if (await replyToModelProbe(route)) return;
@@ -428,7 +430,6 @@ test('已发送阶段快照保留原请求数据与真实 usage，默认隐藏�
 
 test('无正文草稿的阶段预览诚实失败，七项写作偏好不因管理中心改变', async ({ page }) => {
   await seed(page, false);
-  await page.reload();
   await inspector(page);
   await page.getByRole('button', { name: '生成四阶段组装预览（不联网）' }).click();
   await expect(
@@ -451,7 +452,6 @@ test('无正文草稿的阶段预览诚实失败，七项写作偏好不因管�
 
 for (const count of [300, 1000]) test(`${count} NPC 真实快照按需 Worker 分析、动画帧继续、结果与原算法一致且复用缓存`, async ({ page }, testInfo) => {
   await seed(page);
-  await page.reload();
   let workers = 0;
   page.on('worker', () => workers++);
   const capture = await page.evaluate(async count => {
@@ -651,7 +651,6 @@ export async function buildStagePreviews(...args) {
     });
     await page.route('https://**', route => route.abort());
     const before = await seed(page);
-    await page.reload();
     await inspector(page);
     await page.getByRole('combobox', { name: '预览存档', exact: true }).selectOption('ui-test');
     const assemble = page.getByRole('button', { name: '生成四阶段组装预览（不联网）', exact: true });

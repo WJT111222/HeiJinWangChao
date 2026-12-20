@@ -2,6 +2,9 @@
 @media(max-width:900px){
  .app-shell dialog.modal.mobile-sheet{position:fixed;top:auto;left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);bottom:max(0px,calc(100dvh - var(--game-viewport-height,100dvh) - var(--game-viewport-top,0px)));margin:0 auto;width:calc(100% - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));max-width:none;max-height:calc(var(--game-viewport-height,100dvh) - env(safe-area-inset-top,0px) - 18px);padding:0;border:0;border-top:1px solid var(--line-2,#ffffff22);border-radius:22px 22px 0 0;background:#111513;color:var(--text,#ECE7DA);box-shadow:0 -20px 60px -20px #000;transform:translateY(var(--sheet-drag,0px));transition:transform .2s var(--ease);overflow:hidden;color-scheme:dark;}
  .app-shell dialog.modal.mobile-sheet[open]{display:flex;flex-direction:column;animation:mobile-sheet-enter .36s var(--ease);}
+ /* Keep the handle still while a player aims. Sliding it up puts a model option under the pointer. */
+ .app-shell dialog.modal.mobile-select-sheet[open]{animation-name:mobile-select-enter;}
+ @keyframes mobile-select-enter{from{opacity:0}to{opacity:1}}
  .app-shell dialog.modal.mobile-sheet.sheet-full{height:calc(var(--game-viewport-height,100dvh) - env(safe-area-inset-top,0px) - 18px);}
  .app-shell dialog.modal.mobile-sheet::backdrop{background:#0000008c;backdrop-filter:none;}
  .app-shell dialog.modal.mobile-sheet:focus{outline:none;}

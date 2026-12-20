@@ -36,7 +36,7 @@ test('八座官方城市与自定义城市：选省市、AI补全介绍一次、
     await route.fulfill({ json: { choices: [{ message: { content: intro }, finish_reason: 'stop' }] } });
   });
   await start(page);
-  await expect(page.getByRole('radio')).toHaveCount(9);
+  await expect(page.getByRole('group', { name: '初始城市' }).getByRole('radio')).toHaveCount(9);
   for (const name of ['北京', '杭州', '长沙', '三亚']) {
     await page.getByRole('radio', { name, exact: true }).check();
     await expect(page.getByRole('radio', { name, exact: true })).toBeChecked();

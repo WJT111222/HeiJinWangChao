@@ -73,15 +73,18 @@ function setup(protocol: Protocol) {
   return { config, vault, settings, capture };
 }
 
-it('官方双本 Unicode 长度、Token 预算及 V2 原文哈希', async () => {
+it('官方双本 Unicode 长度、Token 预算及 V2、V3 原文哈希', async () => {
   const china = await Promise.all(officialIds.map(readPromptResource));
   const global = await Promise.all(globalOfficialIds.map(readPromptResource));
   const hashes = [
     'e7df81630ac6a085ef46bae9daeb47bb316f0ccf0594e8b410969498b781b4b1',
     '6654a1c2aba68aef34789e4b9934130e81703c63a46688e7f9ad8252619b011f',
+    '808bf514346393bae690423ff596c76a7477973471ac01954e200cc5f379ad51',
+    'f1746f6b95ba27d825b9c6b4b1494aa6a6f9e560b5577c14b92ed3ef732e8201',
   ];
   for (const [slot, book] of global.entries()) {
     expect(createHash('sha256').update(china[slot]).digest('hex')).toBe(hashes[slot]);
+    expect(createHash('sha256').update(book).digest('hex')).toBe(hashes[china.length + slot]);
     const length = characterCount(book);
     expect(length).toBeGreaterThanOrEqual([2500, 4100][slot]);
     expect(length).toBeLessThanOrEqual([2900, 4700][slot]);
