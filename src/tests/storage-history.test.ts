@@ -5,7 +5,7 @@ import { request } from '../services/storage/idb';
 import { SaveRepository, saveDatabaseVersion } from '../services/storage/saveRepository';
 import { LibraryReader } from '../services/worldbook/libraryReader';
 import { WORLDBOOK_LIBRARY_VERSION, WorldbookLibrary } from '../services/storage/worldbookLibrary';
-import { installHistoricalDatabase, storageHistory } from './fixtures/storageHistory';
+import { installHistoricalDatabase, storageHistory, worldbookBaseline } from './fixtures/storageHistory';
 
 it('covers every recorded historical structure version in the captured database history', () => {
   expect([...new Set(storageHistory.filter(item => item.kind === 'saves').map(item => item.version))])
@@ -25,7 +25,7 @@ it.each(storageHistory.filter(item => item.kind === 'saves'))('upgrades save sto
       expect(db.objectStoreNames.contains('workflowInspection')).toBe(true);
       const sources = fixture.stores;
       const tx = db.transaction(sources.map(store => store.name));
-      if ([15, 16, 17, 18, 19].includes(fixture.version)) {
+      if ([15, 16, 17, 18, 19, 20].includes(fixture.version)) {
         expect([...db.objectStoreNames]).toEqual(sources.map(store => store.name));
         for (const source of sources) {
           const store = tx.objectStore(source.name);
@@ -80,6 +80,10 @@ it.each([
     openingCityId: 'cn-810000', openingCityProfile: { name: '香港', region: '特别行政区', intro: '在维港附近长大。' },
     protagonist: { locationId: 'chongqing' },
   } },
+  { version: 20, label: 'saves-059a1564', expected: {
+    openingCityId: 'geo-gn-1850147', openingCityProfile: { name: 'Tokyo', geography: { country: { code: 'JP' } } },
+    protagonist: { locationId: 'chongqing' },
+  } },
 ])('V$version 升级后旧连接不能再写或重连，开局资料、情感档案、待发送行动、历史与撤回仍可用', async ({ version, label, expected }) => {
   const fixture = storageHistory.find(item => item.label === label)!;
   const factory = new IDBFactory();
@@ -124,8 +128,8 @@ it.each([
   } finally { repo.close(); }
 });
 
-it('V19 原库结构异常时中止升级，物理版本、存档、草稿、回执和撤回链不变', async () => {
-  const fixture = structuredClone(storageHistory.find(item => item.label === 'saves-a4ab99fa')!);
+it.each([19, 20])('V%i 原库结构异常时中止升级，物理版本、存档、草稿、回执和撤回链不变', async version => {
+  const fixture = structuredClone(storageHistory.find(item => item.kind === 'saves' && item.version === version)!);
   const jobs = fixture.stores.find(store => store.name === 'imageJobs')!;
   jobs.indexes = jobs.indexes.filter(index => index.name !== 'subject');
   const factory = new IDBFactory();
@@ -133,7 +137,7 @@ it('V19 原库结构异常时中止升级，物理版本、存档、草稿、回
   await expect(SaveRepository.open(fixture.name, factory)).rejects.toMatchObject({ code: 'STORAGE_SCHEMA' });
   const db = await request(factory.open(fixture.name, fixture.version));
   try {
-    expect(db.version).toBe(19);
+    expect(db.version).toBe(version);
     const tx = db.transaction(fixture.stores.map(store => store.name));
     await Promise.all(fixture.stores.map(async ({ name, rows }) => {
       expect(await request(tx.objectStore(name).getAll())).toEqual(rows.map(row => row.value));
@@ -141,7 +145,7 @@ it('V19 原库结构异常时中止升级，物理版本、存档、草稿、回
   } finally { db.close(); }
 });
 
-it.each(storageHistory.filter(item => item.kind === 'worldbook'))('upgrades worldbook storage $label and keeps its installed release', async fixture => {
+it.each([...storageHistory.filter(item => item.kind === 'worldbook'), worldbookBaseline])('opens worldbook storage $label and keeps its installed release', async fixture => {
   const factory = new IDBFactory();
   await installHistoricalDatabase(fixture, factory);
   const reader = new LibraryReader({ name: fixture.name, factory });
@@ -172,6 +176,33 @@ it.each(storageHistory.filter(item => item.kind === 'worldbook'))('upgrades worl
   } finally {
     opened.library.close();
   }
+});
+
+it('V20 国际旧档沿用 V2，切版后 V5 玩家主书、当前停用槽和原 Story 的官方来源各自保留', async () => {
+  const fixture = storageHistory.find(item => item.label === 'saves-059a1564')!;
+  const factory = new IDBFactory();
+  await installHistoricalDatabase(fixture, factory);
+  await installHistoricalDatabase(worldbookBaseline, factory);
+  const repo = await SaveRepository.open(fixture.name, factory);
+  vi.stubGlobal('indexedDB', factory);
+  try {
+    const { draft, instance } = await repo.loadGame('save-a');
+    expect(await repo.readOfficialEdition('save-a', instance)).toBe('v2');
+    const frozen = await repo.prepareWorldview(draft!, true);
+    const historical = worldbookBaseline.stores.find(store => store.name === 'turnWorldviews')!.rows[0];
+    expect(frozen.worldview).toStrictEqual(historical.value);
+    expect(frozen.worldviewHash).toBe('0ecf69cca91e3d06b4f561ce68c2ddd42d1b7ba199162ed91f46c1f9154fdf0d');
+    const [book] = frozen.worldview.books;
+    expect(frozen.worldview.slots).toEqual([book.bookId, true]);
+    await repo.setOfficialEdition('save-a', instance, 'v2', 'v3');
+    expect(await repo.prepareWorldview(draft!, true)).toEqual(frozen);
+    const fresh = await repo.prepareWorldview(draft!, false);
+    expect(fresh.worldview).toStrictEqual({
+      edition: 'v3', books: [book], slots: [book.bookId, null],
+      official: { 'worldbooks.heijin.worldview': false, 'worldbooks.heijin.modern_underworld': false },
+    });
+    expect(await repo.prepareWorldview(draft!, true)).toEqual(frozen);
+  } finally { repo.close(); vi.unstubAllGlobals(); }
 });
 
 it('reads preferences written by the original image preferences writer', async () => {

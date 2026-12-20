@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { ReadableSaveSummary } from '../../services/storage/saveManagement';
+import { officialEditionSchema, type OfficialEdition } from '../../domain/worldbook/mainWorldbook';
 
 /**
  * 备份状态只记在本机 localStorage，记录导出或导入时的主线版本和小剧场集合版本。
@@ -10,7 +11,7 @@ export const backupStatusKey = 'heijin.backup.status.v1';
 /** 从未备份且已玩到这个回合数，存档馆顶部才提示，不弹窗。 */
 export const backupReminderTurns = 5;
 
-type Stored = Record<string, { revision: number; turnNumber: number; managementRevision: number; imageVersion?:string; theaterVersion?: string; momentEditVersion?: string; at: string }>;
+type Stored = Record<string, { revision: number; turnNumber: number; managementRevision: number; imageVersion?:string; theaterVersion?: string; momentEditVersion?: string; officialEdition?: OfficialEdition; at: string }>;
 type StorageAccess = () => Pick<Storage, 'getItem' | 'setItem'>;
 const browserStorage: StorageAccess = () => localStorage;
 export type BackupTone = 'ok' | 'warn' | 'none';
@@ -26,11 +27,12 @@ function read(storage: StorageAccess): Stored {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
     const result: Stored = {};
     for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
-      const item = value as { revision?: unknown; turnNumber?: unknown; managementRevision?: unknown; imageVersion?:unknown; theaterVersion?: unknown; momentEditVersion?: unknown; at?: unknown } | null;
+      const item = value as Partial<Record<keyof Stored[string], unknown>> | null;
       const count = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
       if (item && count(item.revision) && count(item.turnNumber) && (item.managementRevision === undefined || count(item.managementRevision))
         && typeof item.at === 'string' && !Number.isNaN(Date.parse(item.at)))
         result[id] = { revision: item.revision, turnNumber: item.turnNumber, managementRevision: item.managementRevision ?? 0,
+          officialEdition: item.officialEdition === undefined ? undefined : officialEditionSchema.safeParse(item.officialEdition).data,
           momentEditVersion: typeof item.momentEditVersion === 'string' ? item.momentEditVersion : undefined,
           imageVersion: typeof item.imageVersion==='string'?item.imageVersion:undefined, theaterVersion: typeof item.theaterVersion === 'string' ? item.theaterVersion : undefined, at: item.at };
     }
@@ -44,10 +46,11 @@ function write(storage: StorageAccess, update: (stored: Stored) => void) {
 }
 
 /** 导出或导入成功后记录：这些存档在这个正式版本上已有备份文件。at 为备份文件的生成时间。 */
-type Version = Pick<ReadableSaveSummary, 'saveId' | 'revision' | 'turnNumber' | 'npcManagementRevision' | 'theaterVersion' | 'imageVersion' | 'momentEditVersion'>;
+type Version = Pick<ReadableSaveSummary, 'saveId' | 'revision' | 'turnNumber' | 'npcManagementRevision' | 'theaterVersion' | 'imageVersion' | 'momentEditVersion' | 'officialEdition'>;
 export function recordBackup(saves: ReadonlyArray<Version>, at = new Date(), storage = browserStorage) {
   write(storage, stored => {
     for (const save of saves) stored[save.saveId] = { revision: save.revision, turnNumber: save.turnNumber,
+      officialEdition: save.officialEdition,
       managementRevision: save.npcManagementRevision ?? 0, momentEditVersion: save.momentEditVersion, imageVersion:save.imageVersion, theaterVersion: save.theaterVersion, at: at.toISOString() };
   });
 }
@@ -69,6 +72,7 @@ export function backupStatus(save: Version, now = new Date(), storage = browserS
   if (record.imageVersion !== save.imageVersion) return {tone:'warn',text:'图片资源尚未备份或已变动'};
   if (record.theaterVersion !== save.theaterVersion) return { tone: 'warn', text: '备份后小剧场有变动' };
   if (record.momentEditVersion !== save.momentEditVersion) return { tone: 'warn', text: '备份后朋友圈有变动' };
+  if ((record.officialEdition ?? 'v2') !== (save.officialEdition ?? 'v2')) return { tone: 'warn', text: '备份后官方世界书版本有变动' };
   if (record.revision === save.revision && record.managementRevision === (save.npcManagementRevision ?? 0)) return { tone: 'ok', text: `已备份 · ${dayLabel(new Date(record.at), now)}` };
   if (save.revision > record.revision && save.turnNumber > record.turnNumber)
     return { tone: 'warn', text: `备份后又玩了 ${save.turnNumber - record.turnNumber} 回合` };

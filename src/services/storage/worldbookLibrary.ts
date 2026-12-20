@@ -2,7 +2,7 @@ import { pins, readVersion, retireVersions, releasePins } from './worldbookPins'
 import { worldbookPreferences, type WorldbookPreferences } from '../../domain/worldbook/preferences';
 import { resolveSlots, type SlotState, type MainSlot, type MainSlots } from '../../domain/worldbook/mainWorldbook';
 import { promptOverride, promptOverrides } from '../../prompts/overrides';
-import { officialIds, officialSchema, worldviewSchema, type MainWorldview, type OfficialId, type OfficialSelection } from '../../domain/worldbook/mainWorldbook';
+import { activeOfficialIds, officialIds, officialSchema, worldviewSchema, type MainWorldview, type OfficialEdition, type OfficialId, type OfficialSelection } from '../../domain/worldbook/mainWorldbook';
 import { canonicalJson, sha256Hex } from '../../domain/worldbook/canonical';
 import { WORLDBOOK_LIMITS, WorldbookReleaseSchema, type ImportNotice, type WorldbookRelease } from '../../domain/worldbook/schema';
 import { TRIGGER_RESOURCE_LIMITS, type BookRef } from '../../domain/worldbook/triggerRequest';
@@ -423,12 +423,12 @@ export class WorldbookLibrary {
   }
 
   /** One consistent read of flags and enabled releases. Ordinary books stay on the existing Worker path. */
-  async worldview(): Promise<MainWorldview> {
-    return (await this.captureMainBooks()).view;
+  async worldview(edition?: OfficialEdition): Promise<MainWorldview> {
+    return (await this.captureMainBooks(edition)).view;
   }
 
   /** Reuse this same verified read when a novel also needs the keyword rules. */
-  async captureMainBooks(): Promise<{ view: MainWorldview; releases: WorldbookRelease[] }> {
+  async captureMainBooks(edition?: OfficialEdition): Promise<{ view: MainWorldview; releases: WorldbookRelease[] }> {
     const overrides = promptOverrides();
     const captured = await transaction(this.database, [MAIN_SETTINGS, ENABLED, BOOKS, SUMMARIES, RELEASES], 'readonly', async tx => {
       const official = await readOfficial(tx);
@@ -462,19 +462,19 @@ export class WorldbookLibrary {
       const entries = release.entries.filter(entry => entry.constant && !entry.disabled).map(({entryId, content}) => ({entryId, content}));
       books.push({ bookId: release.bookId, versionId: release.versionId, contentHash: release.contentHash, title: release.metadata.title, entries });
     }
-    const officialOverrides = Object.fromEntries(officialIds.flatMap(id => {
-      const text = captured.official[id] ? promptOverride(id, overrides) : undefined;
+    const officialOverrides = Object.fromEntries(activeOfficialIds({ official: captured.official, edition }).flatMap(id => {
+      const text = promptOverride(id, overrides);
       return text === undefined ? [] : [[id, text]];
     }));
-    const view = { official: captured.official, books, ...(books.length ? { slots: captured.slots } : {}),
+    const view = { ...(edition && edition !== 'v2' ? { edition } : {}), official: captured.official, books, ...(books.length ? { slots: captured.slots } : {}),
       ...(Object.keys(officialOverrides).length ? { officialOverrides } : {}) };
     return { view, releases: captured.releases };
   }
 
   /** The workflow lock serializes captures for this save. Keep the accepted candidate intact
    * until its replacement passes the draft CAS; a cancelled capture can leave one unused row. */
-  async captureWorldview(saveId: string, owner: string, generation: string, retain?: string) {
-    const worldview = await this.worldview();
+  async captureWorldview(saveId: string, owner: string, generation: string, retain?: string, edition?: OfficialEdition) {
+    const worldview = await this.worldview(edition);
     await transaction(this.database,[TURN_WORLDS,MAIN_SETTINGS,RELEASES],'readwrite',async tx => {
       const store = tx.objectStore(TURN_WORLDS);
       const range = IDBKeyRange.bound([saveId],[saveId,[]]);

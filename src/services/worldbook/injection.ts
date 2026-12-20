@@ -1,5 +1,5 @@
 import uniqBy from 'lodash/uniqBy';
-import { officialIds, type MainWorldview } from '../../domain/worldbook/mainWorldbook';
+import { activeOfficialIds, officialIds, officialResources, type MainWorldview } from '../../domain/worldbook/mainWorldbook';
 import { triggerSettings } from '../../domain/worldbook/preferences';
 import { DECISION_TEXT, planForEntries, type InjectionPlan } from '../../domain/worldbook/trigger';
 import { conservativeTokens } from '../../domain/worldbook/triggerSupport';
@@ -14,7 +14,7 @@ import { prepareStoryWorldbook, type StoryWorldbookInput } from './storyWorldboo
 
 export async function officialTexts(view: MainWorldview) {
   return Promise.all(
-    officialIds.filter((id) => view.official[id]).map((id) => readEffectivePrompt(id, view.officialOverrides ?? {}))
+    activeOfficialIds(view).map((id) => readEffectivePrompt(id, view.officialOverrides ?? {}))
   );
 }
 
@@ -98,12 +98,13 @@ function describeSlots(view: MainWorldview, frozen = false) {
     ...slots.map((slot, index) => {
       if (!slot) return '停用';
       if (slot === true) {
-        const module = promptManifest.modules.find((m) => m.id === officialIds[index])!;
+        const resourceId = officialResources(view.edition)[index];
+        const module = promptManifest.modules.find((m) => m.id === resourceId)!;
         if (frozen) return module.title + ' · 本篇冻结';
         return (
           module.title +
           ' · ' +
-          (view.officialOverrides?.[officialIds[index]] === undefined ? '官方' : '本地修改') +
+          (view.officialOverrides?.[resourceId] === undefined ? '官方' : '本地修改') +
           ' v' +
           module.version
         );

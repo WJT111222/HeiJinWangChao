@@ -3,6 +3,7 @@ import { CountSchema, DataError, IdSchema, requireData } from '../../domain/comm
 import { TheaterRecordSchema, TheaterRoute, TheaterTitle } from '../../domain/theater/record';
 import type { TheaterRecord } from '../../domain/theater/record';
 import type { GameState } from '../../domain/state';
+import { readControl } from './turnUndo';
 import { request, transaction } from './idb';
 
 export const theaterStores = ['theaterIndex', 'theaterBodies'] as const;
@@ -164,6 +165,13 @@ export class TheaterRepository {
       await putTheater(tx, record);
       return { record, owner: current };
     }, signal);
+  }
+
+  readOfficialEdition(expected: TheaterOwner) {
+    return transaction(this.database, ['saves', 'saveControls'], 'readonly', async tx => {
+      await owner(tx, expected.saveId, expected);
+      return (await readControl(tx, expected.saveId))?.officialEdition ?? 'v2';
+    });
   }
 
   getOwner(saveId: string) {

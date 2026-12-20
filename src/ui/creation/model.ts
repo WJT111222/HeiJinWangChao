@@ -1,3 +1,4 @@
+import { officialEditionSchema } from '../../domain/worldbook/mainWorldbook';
 import { initializeSystemDoll } from '../../domain/systemFlow/doll';
 import { SystemDraftConfigSchema } from '../../domain/systemFlow/schema';
 import { createSystemConfig, initializeSystem } from '../../domain/systemFlow/templates';
@@ -72,6 +73,7 @@ export const CompanionDraftSchema = z.strictObject({
 });
 export type CompanionDraft = z.infer<typeof CompanionDraftSchema>;
 export const CreationSchema = z.strictObject({
+  officialEdition: officialEditionSchema.optional(),
   version: z.literal(2),
   // 难度仍在确认建档时写入全局设置；此前只保留本次表单的选择和依据。
   pendingDifficulty: z.strictObject({
@@ -464,7 +466,7 @@ export async function createProfileSave(
   const expected = buildCreationState(form, settings);
   let state;
   try {
-    state = await repository.create(expected);
+    state = await repository.create(expected, form.officialEdition);
   } catch (error) {
     // 同一创角草稿重试只补齐开局草稿，不重复建档，也不覆盖已存在的状态。
     if (!(error instanceof DataError) || error.code !== 'DUPLICATE_SAVE') throw error;

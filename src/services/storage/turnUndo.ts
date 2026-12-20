@@ -7,6 +7,7 @@ import { retainNpcChoices } from '../../domain/npc/profiles';
 import { z } from 'zod';
 import { CountSchema, IdSchema, requireData } from '../../domain/common';
 import { GameStateSchema } from '../../domain/state';
+import { officialEditionSchema } from '../../domain/worldbook/mainWorldbook';
 import type { GameState } from '../../domain/state';
 import type { TurnDraft } from '../../domain/drafts';
 import { legacyBirthdayAnchor, migrateSave } from './migrations';
@@ -29,6 +30,8 @@ const ControlSchema = z.strictObject({
   lastUndo: z.strictObject({ operationId: IdSchema, revision: CountSchema, draftTurnId: IdSchema }).optional(),
   /** 存档实例身份：导入备份或确认历史回溯替换整条时间线时生成；缺省表示原存档。其他写入一律原样保留。 */
   instanceId: IdSchema.optional(),
+  // Current preference only. Absence always means V2, including old international saves.
+  officialEdition: officialEditionSchema.optional(),
   diaryJobs: z.array(DiaryTaskSchema).optional(),
   // Local to this live timeline. Backups and history nodes carry neither this witness nor its snapshot.
   storyOrigin: z.strictObject({

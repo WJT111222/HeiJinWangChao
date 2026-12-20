@@ -21,6 +21,7 @@ import { readDocument, writeDocument } from '../services/local/documents';
 import { loadCompanionProfile, companionProfileKey } from '../services/local/companionProfile';
 import type { CompanionProfile } from '../services/local/companionProfile';
 import { CreationWizard } from '../ui/creation/CreationWizard';
+import { creationEdition } from '../ui/creation/useCreationCompletion';
 import { clearCreationDraft, copyLegacyDraft, readCreationDraft } from '../ui/creation/draftStorage';
 import { CreationSchema, creationKey, newCreation, createProfileSave } from '../ui/creation/model';
 import type { Creation } from '../ui/creation/model';
@@ -579,6 +580,9 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           <SaveDatabaseOpenDiagnostics entries={databaseOpenDiagnostics} persistence={persistence}/>}
         variableInstance={loaded?.instance} companion={loaded?.companionProfile}
         variableSaveId={gameRoute ? loaded?.state.saveId : undefined}
+        creationWorldbook={route === '#create' ? {
+          edition: creationEdition(form), change: officialEdition => changeForm({ ...form, officialEdition }),
+        } : undefined}
         currentPromptRevision={gameRoute && loaded ? JSON.stringify([loaded.instance, loaded.state.revision, loaded.draft?.draftRevision, loaded.state.npcManagementRevision]) : undefined}
         onVariablesDirtyChange={setVariablesDirty}
         onWorldbookDirtyChange={setWorldbookDirty}

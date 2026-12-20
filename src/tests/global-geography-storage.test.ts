@@ -1,3 +1,4 @@
+import { creationEdition } from '../ui/creation/useCreationCompletion';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, it } from 'vitest';
 import { confirmManualCity, type InternationalCity } from '../domain/cities/international';
@@ -53,6 +54,7 @@ it('旧版国内自选草稿和开局包继续按区划码还原，不补写国�
   const store = new OpeningPackStore(storage);
   store.save('苏州', readCreationDraft(storage)!.form);
   const restored = applyOpeningPack(store.list().packs[0]);
+  expect(creationEdition(restored)).toBe('v2');
   expect(creationCityChoice(restored)).toEqual({
     id: 'cn-320500', name: '苏州', profile: { name: '苏州', region: '江苏', intro: '水巷' },
   });
@@ -69,6 +71,7 @@ it.each([tokyo, manual])('$name 的草稿、开局包和建档重试保留同一
   expect(applied).toMatchObject({ customCity: city, cityIntro: intro, openingTimePending: true });
   expect(applied.saveId).not.toBe(original.saveId);
   expect(creationCityChoice(applied)).toEqual(creationCityChoice(original));
+  expect(creationEdition(applied)).toBe('v3');
   expect(buildCreationState(applied, defaultSettings())).not.toHaveProperty('openingCityProfile.geography.currencySuggestion');
   expect(() => buildCreationState({ ...applied, cityIntro: intro + '字' }, defaultSettings())).toThrow('400');
   const factory = new IDBFactory(), repo = await SaveRepository.open('creation', factory);
@@ -185,4 +188,21 @@ it('国内外快照不能换用 ID，未知地理字段仅隔离对应备份条�
     expect(second.state).toStrictEqual(JSON.parse(JSON.stringify(domestic)));
     expect(await repo.load(state.saveId)).toEqual(state);
   } finally { repo.close(); }
+});
+
+it('创角补全、草稿和开局包遵循手动版本，换城市也只更新未指定版本的推荐值', () => {
+  const storage = documents(), store = new OpeningPackStore(storage);
+  for (const city of [tokyo, manual]) {
+    const initial = form(city);
+    expect(creationEdition({ ...initial, city: 'shanghai' })).toBe('v2');
+    const selected = { ...initial, officialEdition: 'v2' as const };
+    writeDocument(storage, creationKey, CreationSchema, selected);
+    const draft = readCreationDraft(storage)!.form;
+    expect(creationEdition(draft)).toBe('v2');
+    store.save(city.id, draft);
+    const applied = applyOpeningPack(store.list().packs.find(pack => pack.name === city.id)!);
+    expect(applied.officialEdition).toBe('v2');
+    expect(creationEdition({ ...applied, customCity: manual })).toBe('v2');
+    expect(creationEdition({ ...applied, city: 'shanghai', officialEdition: 'v3' })).toBe('v3');
+  }
 });

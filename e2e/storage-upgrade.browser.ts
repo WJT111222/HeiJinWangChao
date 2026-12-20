@@ -1,7 +1,7 @@
 import { type Page, test as firstVisit } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import { saveDatabaseVersion } from '../src/services/storage/saveRepository';
-import { installHistoricalDatabase, storageHistory, type HistoricalDatabase, type HistoricalKey } from '../src/tests/fixtures/storageHistory';
+import { installHistoricalDatabase, storageHistory, worldbookBaseline, type HistoricalDatabase, type HistoricalKey } from '../src/tests/fixtures/storageHistory';
 
 const saveName = 'heijinwangchao';
 const worldbookName = 'heijinwangchao-worldbooks';
@@ -82,7 +82,7 @@ test('首次打开世界书时建库不读取刚创建的版本仓库', async ({
   expect(await upgradeReads(page)).toEqual([]);
 });
 
-for (const fixture of storageHistory) {
+for (const fixture of [...storageHistory, worldbookBaseline]) {
   test(`启动历史数据库 ${fixture.label} (V${fixture.version})`, async ({ page }) => {
     if (fixture.kind === 'saves') await recordUpgradeReads(page, fixture.name);
     await seedDatabase(page, fixture);
@@ -119,6 +119,14 @@ for (const fixture of storageHistory) {
       const books = fixture.stores.find(store => store.name === 'books')!;
       expect(await readDatabase(page, { name: fixture.name, store: books.name, key: books.rows[0].key }))
         .toMatchObject({ version: 5, value: { title: '历史书库' } });
+      if (fixture === worldbookBaseline) {
+        await expect(page.getByLabel('主世界书槽位 1')).toHaveValue('book:' + books.rows[0].key);
+        await expect(page.getByLabel('主世界书槽位 2')).toHaveValue('off');
+        for (const store of fixture.stores) for (const row of store.rows) {
+          expect(await readDatabase(page, { name: fixture.name, store: store.name, key: row.key }))
+            .toEqual({ version: fixture.version, value: row.value });
+        }
+      }
     } else {
       await page.getByRole('button', { name: '文生图', exact: true }).click();
       await expect(page.getByLabel('启用文生图')).toBeChecked();
@@ -129,8 +137,8 @@ for (const fixture of storageHistory) {
   });
 }
 
-test('V19 跨标签升级后旧连接不能再写或重连，原有回执和撤回链保留', async ({ page, context }) => {
-  const fixture = storageHistory.find(item => item.label === 'saves-a4ab99fa')!;
+for (const version of [19, 20]) test(`V${version} 跨标签升级后旧连接不能再写或重连，原有回执和撤回链保留`, async ({ page, context }) => {
+  const fixture = storageHistory.find(item => item.kind === 'saves' && item.version === version)!;
   const old = await context.newPage();
   await seedDatabase(old, fixture);
   const client = await old.evaluateHandle(({ name, version }) => new Promise<{ db: IDBDatabase; upgrades: (number | null)[] }>((resolve, reject) => {

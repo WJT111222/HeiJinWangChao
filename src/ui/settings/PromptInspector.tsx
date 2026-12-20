@@ -3,7 +3,8 @@ import { nativeLiteraryModule } from '../../prompts/literaryStory';
 import { narrativeRange } from './model';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { editablePrompt, promptManifest } from '../../prompts/manifest';
-import type { OfficialId, OfficialSelection } from '../../domain/worldbook/mainWorldbook';
+import { loadMainWorldview } from '../../services/worldbook/mainWorldview';
+import { activeOfficialIds, type MainWorldview } from '../../domain/worldbook/mainWorldbook';
 import { WorldbookLibrary } from '../../services/storage/worldbookLibrary';
 import { watchWorldbookChanges } from './worldbookChanges';
 import { moduleActivation, selectPromptModules, comparePromptModes } from '../../prompts/selection';
@@ -95,10 +96,10 @@ const switchFields = ['noControl', 'naturalProse', 'actionOptions', 'realWorld']
 type SwitchField = (typeof switchFields)[number];
 type PromptSettings = Settings['prompts'];
 /* 状态只看 manifest 和当前写作偏好，不依赖「高级」里选的阶段与模式。 */
-function moduleState(item: PromptModule, prompts: PromptSettings, presetOwnsWriting: boolean, flags?: OfficialSelection): { kind: 'switch'; field: SwitchField } | { kind: 'always' | 'ondemand' | 'never' | 'current' | 'unused'; label: string } {
+function moduleState(item: PromptModule, prompts: PromptSettings, presetOwnsWriting: boolean, flags?: Pick<MainWorldview, 'edition' | 'official'>): { kind: 'switch'; field: SwitchField } | { kind: 'always' | 'ondemand' | 'never' | 'current' | 'unused'; label: string } {
   if (item.activation === 'main-worldbook') {
     if (!flags) return { kind: 'ondemand', label: '待读取开关' };
-    return flags[item.id as OfficialId] ? { kind:'current', label:'已启用' } : { kind:'unused', label:'已关闭' };
+    return activeOfficialIds(flags).some(id => id === item.id) ? { kind:'current', label:'已启用' } : { kind:'unused', label:'已关闭' };
   }
   if (presetOwnsWriting && nativeLiteraryModule(item.id)) return { kind: 'unused', label: '由当前文学预设接管' };
   if (item.toggle) {
@@ -247,7 +248,8 @@ export function PromptInspector({
   const secrets = browserCredentials();
   const config = configuration();
   const route = previewRoute(config, stage);
-  const [flags, setFlags] = useState<OfficialSelection>();
+  const [flags, setFlags] = useState<Pick<MainWorldview, 'edition' | 'official'>>();
+  const selectedSave = page === 'assembled' ? currentSaveId : saveId;
   useEffect(() => {
     let ticket = 0;
     async function refresh() {
@@ -262,19 +264,26 @@ export function PromptInspector({
       }
       try {
         const result = await opened.library.shelf();
+        const edition = selectedSave && repository ? await repository.readOfficialEdition(selectedSave) : undefined;
         if (current === ticket) {
-          setFlags(result.ok ? result.official : undefined);
+          setFlags(result.ok ? { official: result.official, edition } : undefined);
           if (!result.ok) setNotice(result.code === 'outdated' ? result.message : '世界书配置读取失败，请在世界书页面检查书库。');
+        }
+      } catch {
+        if (current === ticket) {
+          setFlags(undefined);
+          setNotice('当前存档的世界书版本读取失败，请重新选择存档。');
         }
       } finally { opened.library.close(); }
     }
     void refresh();
     const stop = watchWorldbookChanges(() => { generation.current++; setBusy(false); setPreviews({}); setWorldbookRevision(value => value + 1); void refresh(); });
     return () => { ticket++; stop(); };
-  }, []);
+  }, [repository, selectedSave]);
   const preview = previews[stage];
-  const official = preview?.ok ? preview.prompt.official : flags;
-  const selectionInput = { worldview: official && { official, books: [] }, stage, mode, settings, domains, cotAllowed: route.cotAllowed };
+  const selectedBooks = preview?.ok && preview.prompt.official
+    ? { official: preview.prompt.official, edition: preview.prompt.edition } : flags;
+  const selectionInput = { worldview: selectedBooks && { ...selectedBooks, books: [] }, stage, mode, settings, domains, cotAllowed: route.cotAllowed };
   const selected = selectPromptModules(selectionInput);
   const modeDifference = comparePromptModes(selectionInput);
   const effective = projectPromptOrder(orders, selected);
@@ -361,7 +370,7 @@ export function PromptInspector({
     setNotice('正在读取存档并组装预览，不发送模型请求。');
     const captured = structuredClone({ settings: live ? savedSettings : settings, mode, domains, orders, config: configuration() });
     try {
-      const { state, draft } = await repository.loadGame(target);
+      const { state, draft, instance } = await repository.loadGame(target);
       if (live && state.system) {
         const result = await shopPromptPreview(state).catch(() => undefined);
         if (ticket !== generation.current) return;
@@ -389,7 +398,8 @@ export function PromptInspector({
           oracleNote: oracle?.note?.text,
         },
         captured.config,
-        draft && (() => repository.prepareWorldview(draft,true).then(source => source.worldview)),
+        draft && (() => repository.prepareWorldview(draft, true, instance ?? null).then(source => source.worldview)),
+        async () => loadMainWorldview(await repository.readOfficialEdition(target, instance ?? null)),
       );
       if (ticket !== generation.current) return;
       if (live) setMode(actualMode);

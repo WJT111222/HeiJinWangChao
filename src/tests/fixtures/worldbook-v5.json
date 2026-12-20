@@ -1,0 +1,232 @@
+{
+  "kind": "worldbook",
+  "revision": "059a1564cfbc730d472d9df52d214295e16c3ca9",
+  "name": "heijinwangchao-worldbooks",
+  "version": 5,
+  "label": "worldbook-059a1564",
+  "stores": [
+    {
+      "name": "books",
+      "keyPath": "bookId",
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": [
+        {
+          "key": "7c5164e3-6fa3-4e67-9537-ebef0a9b9dfc",
+          "value": {
+            "bookId": "7c5164e3-6fa3-4e67-9537-ebef0a9b9dfc",
+            "title": "历史书库",
+            "latestVersionId": "fd6db4b0-8b86-4a6f-8bee-3af5408ff981",
+            "versionCount": 1,
+            "installedAt": 1797769056338,
+            "updatedAt": 1797769056345,
+            "purpose": "main"
+          }
+        }
+      ]
+    },
+    {
+      "name": "enabled",
+      "keyPath": "bookId",
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": [
+        {
+          "key": "7c5164e3-6fa3-4e67-9537-ebef0a9b9dfc",
+          "value": {
+            "bookId": "7c5164e3-6fa3-4e67-9537-ebef0a9b9dfc",
+            "main": true,
+            "slot": 0,
+            "enabledAt": 1797769056353
+          }
+        }
+      ]
+    },
+    {
+      "name": "mainSettings",
+      "keyPath": null,
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": [
+        {
+          "key": "worldbooks.heijin.modern_underworld",
+          "value": false
+        },
+        {
+          "key": "worldbooks.heijin.worldview",
+          "value": false
+        }
+      ]
+    },
+    {
+      "name": "releases",
+      "keyPath": [
+        "bookId",
+        "versionId"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "bookId",
+          "keyPath": "bookId",
+          "unique": false,
+          "multiEntry": false
+        },
+        {
+          "name": "contentHash",
+          "keyPath": "contentHash",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": [
+        {
+          "key": [
+            "7c5164e3-6fa3-4e67-9537-ebef0a9b9dfc",
+            "fd6db4b0-8b86-4a6f-8bee-3af5408ff981"
+          ],
+          "value": {
+            "release": {
+              "formatVersion": 1,
+              "bookId": "7c5164e3-6fa3-4e67-9537-ebef0a9b9dfc",
+              "versionId": "fd6db4b0-8b86-4a6f-8bee-3af5408ff981",
+              "versionLabel": "本地修改",
+              "contentHash": "cc2f65925a3102a43c8c15c20187436932f173abec5162803234079d32496881",
+              "origin": "local",
+              "metadata": {
+                "purpose": "main",
+                "title": "历史书库"
+              },
+              "entries": [
+                {
+                  "entryId": "opening",
+                  "sourceUid": null,
+                  "sourceKey": null,
+                  "keys": [],
+                  "secondaryKeys": [],
+                  "comment": "",
+                  "content": "旧城图书馆仍保留着往日的开馆习惯。",
+                  "constant": true,
+                  "selective": true,
+                  "selectiveLogic": 0,
+                  "order": 100,
+                  "position": 0,
+                  "disabled": false,
+                  "ignoreBudget": false,
+                  "excludeRecursion": false,
+                  "preventRecursion": false,
+                  "delayUntilRecursion": 0,
+                  "probability": 100,
+                  "useProbability": true,
+                  "depth": 6,
+                  "outletName": "",
+                  "group": "",
+                  "groupOverride": false,
+                  "groupWeight": 100,
+                  "scanDepth": null,
+                  "caseSensitive": null,
+                  "matchWholeWords": null,
+                  "useGroupScoring": null,
+                  "role": 0,
+                  "sticky": null,
+                  "cooldown": null,
+                  "delay": null,
+                  "triggers": [],
+                  "inert": {},
+                  "extensions": {}
+                }
+              ],
+              "source": {
+                "format": "heijin",
+                "payload": null
+              },
+              "compatibility": []
+            },
+            "bookId": "7c5164e3-6fa3-4e67-9537-ebef0a9b9dfc",
+            "versionId": "fd6db4b0-8b86-4a6f-8bee-3af5408ff981",
+            "contentHash": "cc2f65925a3102a43c8c15c20187436932f173abec5162803234079d32496881",
+            "installedAt": 1797769056345
+          }
+        }
+      ]
+    },
+    {
+      "name": "summaries",
+      "keyPath": [
+        "bookId",
+        "versionId"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "bookId",
+          "keyPath": "bookId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": [
+        {
+          "key": [
+            "7c5164e3-6fa3-4e67-9537-ebef0a9b9dfc",
+            "fd6db4b0-8b86-4a6f-8bee-3af5408ff981"
+          ],
+          "value": {
+            "bookId": "7c5164e3-6fa3-4e67-9537-ebef0a9b9dfc",
+            "versionId": "fd6db4b0-8b86-4a6f-8bee-3af5408ff981",
+            "versionLabel": "本地修改",
+            "contentHash": "cc2f65925a3102a43c8c15c20187436932f173abec5162803234079d32496881",
+            "purpose": "main",
+            "title": "历史书库",
+            "entryCount": 1,
+            "maxScanDepth": 0,
+            "keyCount": 0,
+            "keyChars": 0,
+            "contentChars": 17,
+            "canonicalChars": 713,
+            "installedAt": 1797769056345
+          }
+        }
+      ]
+    },
+    {
+      "name": "turnWorldviews",
+      "keyPath": null,
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": [
+        {
+          "key": [
+            "save-a",
+            "heijinwangchao",
+            "873f23ff-625c-4251-9d65-c4ed68a6f3c2"
+          ],
+          "value": {
+            "official": {
+              "worldbooks.heijin.worldview": false,
+              "worldbooks.heijin.modern_underworld": true
+            },
+            "books": [
+              {
+                "bookId": "7c5164e3-6fa3-4e67-9537-ebef0a9b9dfc",
+                "versionId": "fd6db4b0-8b86-4a6f-8bee-3af5408ff981",
+                "contentHash": "cc2f65925a3102a43c8c15c20187436932f173abec5162803234079d32496881",
+                "title": "历史书库",
+                "entries": [
+                  {
+                    "entryId": "opening",
+                    "content": "旧城图书馆仍保留着往日的开馆习惯。"
+                  }
+                ]
+              }
+            ],
+            "slots": [
+              "7c5164e3-6fa3-4e67-9537-ebef0a9b9dfc",
+              true
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

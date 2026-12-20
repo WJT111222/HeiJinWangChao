@@ -1,3 +1,4 @@
+import { officialEditionSchema, officialResources } from '../domain/worldbook/mainWorldbook';
 import { STORY_STYLE_IDS } from '../ui/settings/storyStyles';
 import { z } from 'zod';
 import source from '../../prompts/manifest.json';
@@ -161,7 +162,7 @@ export const PromptManifestSchema = z
         module.permanent === (module.activation === 'always'),
         `${module.id} 常驻与加载策略不一致`,
       );
-      check((module.activation === 'main-worldbook') === manifest.ordering.lockedPrefix.slice(1).some(id => id === module.id), '主世界书开关只适用于两本内置世界书');
+      check((module.activation === 'main-worldbook') === officialEditionSchema.options.some(edition => officialResources(edition).some(id => id === module.id)), '主世界书开关只适用于已登记的官方资源');
       if (module.activation === 'never') {
         check(
           !module.messageRole &&
@@ -233,27 +234,30 @@ export const PromptManifestSchema = z
         );
       }
     }
-    const prefix = manifest.ordering.lockedPrefix.map((id) => byId.get(id));
-    check(
-      prefix.every(
-        (m, index) =>
-          !!m && (index === 0 ? m.permanent && !m.configurable : m.activation === 'main-worldbook' && m.configurable && m.applicableStages.join() === 'story,entities,variables,world') &&
-          m.messageRole === 'system' &&
-          !m.reorderable &&
-          m.modes.length === 2,
-      ),
-      '身份与世界书的角色、适用阶段及顺序必须锁定',
-    );
-    check(
-      prefix.every((m, i) => m?.defaultOrder === i * 10),
-      '身份与双世界书顺序错误',
-    );
-    const first = modules
-      .filter((m) => (m.permanent || m.activation === 'main-worldbook') && m.applicableStages.includes('story'))
-      .sort((a, b) => a.defaultOrder - b.defaultOrder)
-      .slice(0, 3)
-      .map((m) => m.id);
-    check(first.join() === manifest.ordering.lockedPrefix.join(), '正文常驻前缀不能插入其他模块');
+    for (const edition of officialEditionSchema.options) {
+      const locked = [manifest.ordering.lockedPrefix[0], ...officialResources(edition)];
+      const prefix = locked.map((id) => byId.get(id));
+      check(
+        prefix.every(
+          (m, index) =>
+            !!m && (index === 0 ? m.permanent && !m.configurable : m.activation === 'main-worldbook' && m.configurable && m.applicableStages.join() === 'story,entities,variables,world') &&
+            m.messageRole === 'system' &&
+            !m.reorderable &&
+            m.modes.length === 2,
+        ),
+        '身份与世界书的角色、适用阶段及顺序必须锁定',
+      );
+      check(
+        prefix.every((m, i) => m?.defaultOrder === i * 10),
+        '身份与双世界书顺序错误',
+      );
+      const first = modules
+        .filter((m) => (m.permanent || locked.some(id => id === m.id)) && m.applicableStages.includes('story'))
+        .sort((a, b) => a.defaultOrder - b.defaultOrder)
+        .slice(0, 3)
+        .map((m) => m.id);
+      check(first.join() === locked.join(), '正文常驻前缀不能插入其他模块');
+    }
     for (const id of [
       'identity.fusheng',
       'writing.nsfw',
