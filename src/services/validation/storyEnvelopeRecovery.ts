@@ -1,7 +1,8 @@
 import type { EnvelopeTreatment } from '../../domain/envelopeDiagnostics';
 import type { StoryDiagnostic, StoryTag } from '../../domain/storyDiagnostics';
+import { hasVisibleNarrative } from '../../domain/storyContent';
 import { envelopeScanner, insertEnvelopeOpen, splitTopLevelBlocks, tagMarkup } from './topLevelEnvelope';
-import type { Scanned } from './topLevelEnvelope';
+import type { Scanned, SelectOpaqueEnd } from './topLevelEnvelope';
 
 const stepHeadings = (value: string) => [...value.matchAll(/(?:^|\r?\n)[ \t]*(?:(?:#{1,6}|[-*+])[ \t]+)?(?:\*\*|__)?Step[ \t]+\d+/giu)];
 function completeStepPrefix(value: string) {
@@ -64,15 +65,52 @@ const order: readonly StoryTag[] = ['thinking', '正文', '短期记忆', '变�
 const scanStory = envelopeScanner<StoryTag>([...order, 'think', 'judge'], { reserved: ['think', 'judge'], opaque: 'thinking' });
 const rules = { nested: 'tag_nested', unexpected: 'tag_unexpected', order: 'tag_order' } as const;
 type Envelope = { blocks: Partial<Record<StoryTag, string>>; storyEnvelope: EnvelopeTreatment[]; tailUnclosed: boolean };
+type EnvelopeResult = { envelope?: Envelope; diagnostic?: StoryDiagnostic };
 
 export function splitStoryEnvelope(
   text: string, actions: boolean, completeTransport?: boolean, normalFinish = completeTransport === true,
   interrupted = false,
-): { envelope?: Envelope; diagnostic?: StoryDiagnostic } {
+): EnvelopeResult {
   const read = (scan: Scanned<StoryTag>) => readStoryBlocks(scan, actions, completeTransport, normalFinish, interrupted);
+  const scan = (leadingOpaqueEnd?: SelectOpaqueEnd) => scanStoryEnvelope(text, actions, completeTransport, read, leadingOpaqueEnd);
+  const hasNarrative = (result: EnvelopeResult) => hasVisibleNarrative(result.envelope?.blocks['正文'] ?? '');
+  let alternative: ((initial: ReturnType<typeof scan>) => EnvelopeResult | undefined) | undefined;
+  const initial = scan((input, from, tags) => {
+    const first = tags.next().value;
+    if (!first) return;
+    alternative = previous => {
+      // Keep the existing diagnostic for two distinct top-level thinking
+      // blocks. A later, independent close can still bound a literal example.
+      const [, , , secondClose] = previous.scan?.tags ?? [];
+      const duplicateClose = first.close && previous.result.diagnostic?.storyRule === 'tag_nested'
+        && previous.result.diagnostic.storyTag === 'thinking' && secondClose?.name === 'thinking' && secondClose.close
+        ? secondClose.start : undefined;
+      for (const tag of tags) {
+        if (!tag.close) {
+          // A new thinking block immediately after an already delimited Story
+          // begins another suite, even when the first body was empty.
+          if (previous.result.envelope && tag.start >= previous.end && !input.slice(previous.end, tag.start).trim()) break;
+          continue;
+        }
+        if (tag.start === duplicateClose) continue;
+        previous = scan((_source, openingEnd) => openingEnd === from ? tag.start : undefined);
+        // Use the existing visible-body rule so an empty example cannot claim
+        // a boundary. The selected envelope still goes through normal parsing.
+        if (hasNarrative(previous.result)) return previous.result;
+      }
+    };
+    return first.close ? first.start : undefined;
+  });
+  return (hasNarrative(initial.result) ? undefined : alternative?.(initial)) ?? initial.result;
+}
+
+function scanStoryEnvelope(text: string, actions: boolean, completeTransport: boolean | undefined,
+  read: (scan: Scanned<StoryTag>) => EnvelopeResult, leadingOpaqueEnd?: SelectOpaqueEnd,
+) {
   let checkpoint: { position: number; end: number; scan: Scanned<StoryTag> } | undefined;
   const lastAllowed = order.indexOf(actions ? '行动选项' : '变量规划');
   const { scan, issue } = scanStory(text, completeTransport === true, {
+    leadingOpaqueEnd,
     afterTag(scanned) {
       checkpoint = undefined;
       const last = scanned.tags.at(-1)!;
@@ -101,8 +139,8 @@ export function splitStoryEnvelope(
       return next.close ? !gap : Boolean(gap);
     },
   });
-  if (!scan) return issue ? { diagnostic: { storyRule: rules[issue.rule], storyTag: issue.tag } } : {};
-  return read(scan);
+  const result: EnvelopeResult = scan ? read(scan) : issue ? { diagnostic: { storyRule: rules[issue.rule], storyTag: issue.tag } } : {};
+  return { result, scan, end: scan?.input.length ?? 0 };
 }
 
 function readStoryBlocks(scan: Scanned<StoryTag>, actions: boolean, completeTransport: boolean | undefined,

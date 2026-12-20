@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import type { Socket } from 'node:net';
 import { createTurnDraft } from '../src/domain/drafts';
 import { partnerAlbum } from '../src/tests/fixtures/partnerAlbum';
-import { recoveryActions, recoveryGuide, recoveryNarrative, recoverySummary, recoveryTail } from '../src/tests/fixtures/storyRecovery';
+import { recoveryActions, recoveryGuide, recoveryNarrative, recoverySummary, recoveryTail, thinkingSelfReferences } from '../src/tests/fixtures/storyRecovery';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 import { waitForCommittedTurn } from './helpers/gameLayout';
 import { clock, cmd, nextTurn, stages, state } from './helpers/systemFlow';
@@ -21,7 +21,7 @@ const replies: Record<string, string> = {
 };
 const frame = (delta: object, finish_reason?: string) => 'data: ' + JSON.stringify({ choices: [{ delta, finish_reason }] }) + '\n\n';
 
-for (const [mode, interrupted, wrapped, withTail, toolDelivery] of [
+for (const [mode, interrupted, wrapped, withTail, toolDelivery, selfReferences = false] of [
   ['正常传输', false, false, false, null],
   ['原生断流', true, false, false, null],
   ['防截断模式断流', true, true, false, null],
@@ -29,11 +29,15 @@ for (const [mode, interrupted, wrapped, withTail, toolDelivery] of [
   ['思考含示例、缺标签、附带尾部并防截断模式断流', true, true, true, null],
   ['OpenAI 标准流式工具', false, true, false, 'standard'],
   ['OpenAI 流式工具后续身份字段为 null', false, true, false, 'nullable'],
+  ['思考引用自身标签且正常传输', false, false, false, null, true],
+  ['思考引用自身标签、缺标签、重复整套并断流', true, true, true, null, true],
 ] as const) {
   const deliveredNarrative = toolDelivery ? narrative + '街灯照着雨后的石阶。'.repeat(360) : narrative;
-  const text = withTail
-    ? (interrupted ? withoutOpenings : complete).replace('独立的创作规划。', planningWithExamples) + extra
-    : interrupted ? withoutOpenings : complete.replace(narrative, deliveredNarrative);
+  const normal = interrupted ? withoutOpenings : complete.replace(narrative, deliveredNarrative);
+  const body = normal.replace('独立的创作规划。',
+    selfReferences ? '\n' + thinkingSelfReferences + '\n' : withTail ? planningWithExamples : '独立的创作规划。');
+  const repeated = selfReferences && withTail ? complete.replace(narrative, '第二套不同的正文。') : '';
+  const text = body + repeated + (withTail ? extra : '');
   test(mode + '只请求一次正文并结算一次，刷新仍保留四个区块', { tag: wrapped && toolDelivery !== 'standard' ? '@core' : [] }, async ({ page }, info) => {
     const requests: { model: string; stream: boolean; tools: string[] }[] = [];
     let disconnect: Socket | undefined;
@@ -65,7 +69,7 @@ for (const [mode, interrupted, wrapped, withTail, toolDelivery] of [
         return;
       }
       response.write(frame({ reasoning_content: '供应商原生推理。' }));
-      const boundary = text.indexOf('</正文>', text.indexOf('</thinking>')) + '</正文>'.length;
+      const boundary = text.indexOf('</正文>', text.indexOf(deliveredNarrative)) + '</正文>'.length;
       response.write(frame({ content: text.slice(0, boundary) }));
       if (interrupted) {
         disconnect = response.socket ?? undefined;
@@ -161,6 +165,14 @@ for (const [mode, interrupted, wrapped, withTail, toolDelivery] of [
       expect(inspections).toHaveLength(1);
       expect(inspections[0]).toMatchObject({ status: 'validated', storyValidated: true, candidateSaved: true });
       expect(inspections[0].text).toBe(text);
+      if (selfReferences) {
+        const thoughts = await page.evaluate(async () => {
+          const { storyInspections } = await import('/src/services/ai/storyInspection.ts' as string);
+          return storyInspections.getSnapshot();
+        });
+        expect(thoughts).toHaveLength(1);
+        expect(thoughts[0]).toMatchObject({ status: 'saved', planning: thinkingSelfReferences });
+      }
       const diagnostic = inspections[0].diagnostics?.storyStreamRecovery;
       if (toolDelivery) expect(inspections[0].diagnostics?.tavern).toMatchObject({
         calls: 1, complete: true, normalized: 'sse', rawFinish: 'tool_calls',
@@ -179,7 +191,7 @@ for (const [mode, interrupted, wrapped, withTail, toolDelivery] of [
       expect(await state(page)).toEqual(committed);
       expect(requests.map(request => request.model)).toEqual(stages);
       await info.attach('实际生成请求与断流诊断', { contentType: 'application/json', body: JSON.stringify({
-        requests, diagnostic, ...(toolDelivery ? { tavern: inspections[0].diagnostics?.tavern,
+        requests, diagnostic, ...(toolDelivery || selfReferences ? { tavern: inspections[0].diagnostics?.tavern,
           savedStoryCandidates: inspections.length, turnsCommitted: committed.turnNumber - original.turnNumber,
           revisionDelta: committed.revision - original.revision } : {}),
       }) });

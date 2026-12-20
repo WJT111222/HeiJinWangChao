@@ -9,9 +9,11 @@ export type Scanned<Name> = {
   treatments: Set<EnvelopeTreatment>;
   partial: string | undefined;
 };
+export type SelectOpaqueEnd = (input: string, from: number, tags: IterableIterator<{ start: number; close: boolean }>) => number | undefined;
 type ScanBoundary<Name> = {
   afterTag: (scan: Scanned<Name>) => boolean;
   beforeTag: (next?: { name: Name; start: number; close: boolean }) => boolean;
+  leadingOpaqueEnd?: SelectOpaqueEnd;
 };
 
 const quotedBy: Record<string, string> = { '“': '”', '‘': '’', '「': '」', '『': '』', '"': '"', "'": "'", '`': '`' };
@@ -28,17 +30,16 @@ export function envelopeScanner<Name extends string>(names: readonly Name[], opt
   const shape = new RegExp(`^([<＜])(\\s*)([/／]?)(\\s*)(${alternatives})(\\s*)([>＞])`, 'iu');
   const quoted = (input: string, start: number, end: number) =>
     input[end] !== undefined && quotedBy[input[start - 1]] === input[end];
-  const opaqueEnd = (input: string, from: number) => {
+  function* opaqueTags(input: string, from: number) {
     const ahead = new RegExp(probe);
     ahead.lastIndex = from;
     for (const match of input.matchAll(ahead)) {
       if (match[1].toLowerCase() !== options.opaque) continue;
       const tag = shape.exec(input.slice(match.index));
       if (!tag || quoted(input, match.index, match.index + tag[0].length)) continue;
-      return tag[3] ? match.index : from;
+      yield { start: match.index, close: Boolean(tag[3]) };
     }
-    return from;
-  };
+  }
   return (text: string, allowPartialClose = false, boundary?: ScanBoundary<Name>): { scan?: Scanned<Name>; issue?: Issue<Name> } => {
     const treatments = new Set<EnvelopeTreatment>();
     const source = unwrapCodeFence(text, Boolean(boundary));
@@ -51,12 +52,11 @@ export function envelopeScanner<Name extends string>(names: readonly Name[], opt
     const input = partial ? source.slice(0, partial.index) : source;
     const scan: Scanned<Name> = { input, tags: [], treatments, partial: undefined };
     const stop = () => ({ scan: { ...scan, input: input.slice(0, scan.tags.at(-1)?.end) } });
-    let resumeAt = 0;
+    const tokens = new RegExp(probe);
     let strings: RegExpStringIterator<RegExpMatchArray> | undefined;
     let literal: RegExpMatchArray | undefined;
-    for (const match of input.matchAll(probe)) {
+    for (let match = tokens.exec(input); match; match = tokens.exec(input)) {
       const start = match.index;
-      if (start < resumeAt) continue;
       while (literal && literal.index! + literal[0].length <= start) literal = strings?.next().value;
       if (literal && literal.index! < start) continue;
 
@@ -77,7 +77,15 @@ export function envelopeScanner<Name extends string>(names: readonly Name[], opt
       if (name !== rawName) treatments.add('thinking_case');
       scan.tags.push({ name, close: Boolean(slash), start, end });
       if (boundary?.afterTag(scan)) return stop();
-      if (!slash && name === options.opaque) resumeAt = opaqueEnd(input, end);
+      if (!slash && name === options.opaque) {
+        const tags = opaqueTags(input, end);
+        const select = scan.tags.length === 1 ? boundary?.leadingOpaqueEnd : undefined;
+        if (select) tokens.lastIndex = select(input, end, tags) ?? end;
+        else {
+          const first = tags.next().value;
+          if (first?.close) tokens.lastIndex = first.start;
+        }
+      }
 
       strings = undefined;
       if (!slash && options.jsonStrings?.includes(name)) {

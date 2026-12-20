@@ -202,7 +202,6 @@ describe('结构隔离、流式与事务', () => {
   });
   it.each([
     `<thinking>重复</thinking>${output()}`,
-    output().replace(planning, '<thinking>嵌套</thinking>'),
     output().replace(narrative, '<thinking>伪装</thinking>'),
     output().replace(narrative, '<think>伪装</think>'),
     output().replace(narrative, '<judge>判定</judge>'),
@@ -210,6 +209,13 @@ describe('结构隔离、流式与事务', () => {
     output().replace('</变量规划>', ''),
   ])('缺失/重复/嵌套/截断输出不得保存（%#）', (text) => {
     expect(() => parseStory(text, 'regular', setup().settings)).toThrow();
+  });
+  it('思考内部的同名标签按思考原文读取，外部正文仍按原样解析', () => {
+    const reference = '<thinking>嵌套示例</thinking>';
+    const settings = setup().settings;
+    const parsed = parseStoryEnvelope(output().replace(planning, reference), 'regular', settings);
+    expect(parsed.planning).toBe(reference);
+    expect(parsed.story).toEqual(parseStory(output(), 'regular', settings));
   });
   it('漏写</thinking>但<正文>已出现：按下一个开标签补回边界，规划不混入正文', () => {
     const parsed = parseStoryEnvelope(output().replace('</thinking>', ''), 'regular', setup().settings);
