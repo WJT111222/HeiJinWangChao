@@ -217,8 +217,17 @@ test('@core 未完成回合可舍弃，保留正式剧情和待结算手机操�
   server.control.failWorld = false;
   await input.fill('修改行动后重新发送');
   await page.getByRole('button', { name: '发送', exact: true }).click();
-  await expect.poll(async () => (await read(page)).state.turnNumber).toBe(3);
+  // Poll the persisted turn in one transaction. Read the undo chain and raw archive once after commit.
+  await expect.poll(() => page.evaluate(async () => {
+    const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open();
+    try { return (await repo.loadGame('save-a')).state.turnNumber; }
+    finally { repo.close(); }
+  })).toBe(3);
   const committed = await read(page);
+  expect(committed.state.turnNumber).toBe(3);
+  expect(committed.undo.available).toBe(2);
+  expect(committed.raw.records.turnUndo).toHaveLength(2);
   expect(committed.state.economy.balances.CNY.cash).toBe(before.state.economy.balances.CNY.cash! - 100);
   expect(committed.state.journal.slice(0, -1)).toEqual(before.state.journal);
   await undo(page, 2);
