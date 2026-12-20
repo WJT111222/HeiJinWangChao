@@ -46,7 +46,8 @@
   display: flex;
   align-items: center;
   gap: .85rem;
-  min-height: clamp(46px, 6.8cqh, 58px);
+  min-height: 46px;
+  min-height: clamp(46px, round(nearest, 6.8cqh, 1px), 58px);
   padding: .55rem .4rem;
   color: var(--prose);
   background: transparent;
@@ -66,6 +67,7 @@
     align-items: center;
     gap: .4rem;
     padding: 0 5% 1rem;
+    padding-inline: round(nearest, 5%, 1px);
   }
   .assistant-greeting { grid-row: 1; align-self: center; text-shadow: 0 1px 7px #141715; }
   .assistant-portrait {
@@ -100,7 +102,7 @@
   .assistant-portrait { grid-column: 2 / 3; grid-row: 1 / 2; width: 115%; height: 104%; top: -2%; right: -7.5%; object-position: center 6%; mask-image: linear-gradient(90deg, transparent, #000 32% 70%, transparent), linear-gradient(#000 76%,transparent); }
   .assistant-greeting h3 { font-size: 1.6rem; }
   .assistant-greeting p { font-size: .84rem; line-height: 1.65; }
-  .assistant-ideas { grid-column: 3; grid-row: 1; }
+  .assistant-ideas { grid-column: 3; grid-row: 1; width: round(down, 100%, 1px); }
   .modal.assistant-dialog .assistant-ideas button { padding-inline: .4rem; gap: .45rem; font-size: .84rem; }
   .assistant-ideas svg:last-child { display: none; }
 }
