@@ -48,6 +48,7 @@ it.each([
   expect(saved).toMatchObject({ worldClock, openingCityId: 'chongqing', protagonist: { birthDate, age } });
   expect(saved).not.toHaveProperty('timeZone');
   expect(dateTime(saved.worldClock, saved.timeZone)).toBe(display);
+  if (!worldClock.endsWith('Z')) expect(promptTime(saved).worldClock).toBe(worldClock);
   expect(personAge(saved.protagonist, saved.worldClock, saved)).toBe(age);
 });
 
@@ -63,7 +64,9 @@ it.each(['2025-12-31T15:30:00Z', '2025-12-31T23:30:00+08:00', '2026-01-01T00:30:
         protagonist: { age: 25, birthDate: birthday } });
       expect(saved).not.toHaveProperty('timeZone');
       expect(saved.economy.balances).toEqual({});
-      expect(promptTime(saved)).toEqual({ worldClock: '2025-12-31T23:30:00+08:00', worldWeekday: '星期三' });
+      const sent = worldClock.endsWith('Z') ? '2025-12-31T23:30:00+08:00' : worldClock;
+    expect(promptTime(saved)).toEqual({ worldClock: sent, worldWeekday: '星期三' });
+    expect(dateTime(saved.worldClock, saved.timeZone)).toBe('2025/12/31 23:30');
       const next = timePreflight(saved, '等一分钟').targetAt!;
       expect(next).toBe('2025-12-31T23:31:00+08:00');
       expect(() => confirmedClock(saved, '2026-01-01T12:00:00+07:00')).toThrow(/偏移/);

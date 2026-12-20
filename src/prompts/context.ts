@@ -20,7 +20,7 @@ import { nearbySchedule } from '../domain/events/nearby';
 import { worldEventSchedule } from '../domain/events/schedule';
 import { protagonistKnownEvent } from '../domain/events/knowledge';
 import { openingTimeBase, openingTimeContext, openingTimeSelection } from '../domain/openingTime';
-import { worldCalendarClock, localCalendar, offsetOf } from '../domain/localTime';
+import { calendarClock, localCalendar, offsetOf, worldCalendarClock } from '../domain/localTime';
 import { GameStateSchema } from '../domain/state';
 import type { GameState } from '../domain/state';
 import { TurnDraftSchema } from '../domain/drafts';
@@ -72,10 +72,12 @@ export function worldWeekday(worldClock: string, timeZone?: string) {
 
 /** Use the same stage snapshot for the clock, zone and offset, including a projected arrival. */
 export function promptTime({ worldClock, timeZone }: { worldClock: string | null; timeZone?: string }) {
-  const clock = worldClock && worldCalendarClock(worldClock, timeZone);
+  // Preserve explicit ISO offsets on the wire. Legacy saves still derive the
+  // weekday from their fixed calendar, just as V2 did before named zones.
+  const clock = worldClock && calendarClock(worldClock, timeZone);
   return {
     worldClock: clock,
-    worldWeekday: clock ? localCalendar(clock).weekday : undefined,
+    worldWeekday: clock ? worldWeekday(clock, timeZone) : undefined,
     ...(timeZone && { timeZone, ...(clock && { utcOffset: offsetOf(clock) }) }),
   };
 }
