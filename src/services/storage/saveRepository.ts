@@ -434,9 +434,9 @@ export class SaveRepository {
     IdSchema.parse(saveId);
     return transaction(this.database, ['saves','drafts','saveControls'], 'readwrite', async tx => {
       const snapshot = await variableSnapshot(tx, saveId);
-      // Before the first turn, toggling automatic writing can initialize the
-      // control record. Capture that initial epoch now, never waive its check.
-      if (snapshot.state.pureLove && !snapshot.epoch) {
+      // Before Story, switching editions or toggling diary writing may initialize
+      // the control record. Capture its epoch now and keep the full CAS check.
+      if (!snapshot.epoch) {
         const control = newSaveControl(saveId);
         await writeControl(tx, control);
         snapshot.epoch = control.epoch;

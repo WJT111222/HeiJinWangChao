@@ -143,3 +143,20 @@ it.each(['manual', 'automatic'] as const)('%s 回溯保留当前选择，旧实�
   await expect(repo.setOfficialEdition(saveId, null, 'v3', 'v2')).rejects.toMatchObject({ code: 'DRAFT_CONFLICT' });
   expect((await repo.prepareWorldview(restored.draft, false, restored.instance)).worldview).toMatchObject({ edition: 'v3' });
 });
+
+it('首次生成前另一标签切版不让后宫档的变量修改过期，实际修改仍受时间线保护', async () => {
+  const tab = await SaveRepository.open('local', factory);
+  try {
+    const { saveId } = await repo.create(game());
+    expect((await repo.exportRaw(saveId)).records.saveControls).toEqual([]);
+    const base = await repo.loadVariableSnapshot(saveId);
+    const edited = structuredClone(base.state);
+    edited.protagonist.profession = '翻译';
+    await tab.setOfficialEdition(saveId, null, 'v2', 'v3');
+    const saved = await repo.savePlayerVariables(base, edited);
+    expect(saved.state.protagonist.profession).toBe('翻译');
+    expect(await tab.readOfficialEdition(saveId)).toBe('v3');
+    await expect(tab.savePlayerVariables(base, base.state)).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
+    expect((await tab.load(saveId)).protagonist.profession).toBe('翻译');
+  } finally { tab.close(); }
+});
