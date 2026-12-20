@@ -1,3 +1,4 @@
+import { AssistantEntry } from '../assistant/AssistantEntry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PRODUCT_VERSION } from '../../app/product';
@@ -60,7 +61,7 @@ export function HomeScreen({ appearance, count, loading, canCreate, active, hasD
       <div className={`city-ghost ${label !== current ? 'swap' : ''}`} aria-hidden="true">{CITY[label][0]}</div>
       <div className="skyline" aria-hidden="true">{coverSkylines.map(({ key, svg }) => <div key={key} className={`skyline-layer ${key === current ? 'on' : ''}`} dangerouslySetInnerHTML={{ __html: svg }} />)}</div>
       <div className="grain" />
-      <header className="topbar">{brand('HEIJINWANGCHAO')}<span className="spacer" /><button className="ghost-btn" data-go="library" onClick={() => showLibrary(true)}>存档馆</button><button className="ghost-btn" aria-haspopup="dialog" onClick={onOpenAssistant}>智能助手</button><button className="ghost-btn" onClick={onSettings}>设置</button>{music}<span className="ver">{PRODUCT_VERSION}</span></header>
+      <header className="topbar">{brand('HEIJINWANGCHAO')}<span className="spacer" /><button className="ghost-btn" data-go="library" onClick={() => showLibrary(true)}>存档馆</button><AssistantEntry className="ghost-btn" onOpen={onOpenAssistant} /><button className="ghost-btn" onClick={onSettings}>设置</button>{music}<span className="ver">{PRODUCT_VERSION}</span></header>
       <div className="hero">
         <p className="eyebrow">MODERN CITY / OPEN WORLD</p><h1 className="title">黑金王朝</h1>
         <p className="tagline">没有既定的终点，只有不断延续的人生。</p>

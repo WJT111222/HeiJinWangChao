@@ -1,3 +1,4 @@
+import { AssistantEntry } from '../ui/assistant/AssistantEntry';
 import { MusicProvider } from '../ui/music/MusicProvider';
 import { MusicHeaderActions, MusicToggle } from '../ui/music/MusicToggle';
 import { authorizeHistoryStart } from '../ui/history/authorize';
@@ -673,7 +674,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
             setMenuOpen(false);
             setImmersive(true);
           }} />}
-          {loaded && <button aria-haspopup="dialog" onClick={openAssistant}><span className="mobile-seal" aria-hidden="true">助</span>智能助手</button>}
+          {loaded && <AssistantEntry onOpen={openAssistant} />}
           <button onClick={() => { setMenuOpen(false); navigate(); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">首</span>}游戏首页</button>
           <button onClick={() => { setMenuOpen(false); navigate(); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">票</span>}切换存档</button>
           <button onClick={() => { setMenuOpen(false); openSettings(true); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">设</span>}设置</button>

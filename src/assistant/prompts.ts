@@ -1,8 +1,8 @@
+import identity from './fusheng/identity.txt?raw';
+import language from './fusheng/language.txt?raw';
+import persona from './fusheng/persona.txt?raw';
 import type { ToolSpec } from './taskTypes';
 
-const identity = '你是《黑金王朝》游戏世界之外的智能助手。玩家、主角与 NPC 是不同主体。讨论和假设不会写入游戏。';
-const persona = '';
-const language = '暂用中性表述。';
 const retrieval = [
   '先按问题选择证据。游戏规则、变量和错误码先查官方目录，再按需要取条件、关联项与原文。目录只是线索。查实际值时可用定义中的路径，替换 * 为具体键或索引。',
   '你可从全局视角分析。区分正式存档、未结算草稿和候选、历史原文、角色认知与临时日志。分析关系变化、人生经历或动机时，结合人物 ID、多个时间点的事件和记忆，核对正文。区分亲历、转述、猜测与未知。讨论分支、规划和局势时标出假设及推断。',
@@ -29,5 +29,5 @@ function toolRules(native: boolean, specs: readonly ToolSpec[]) {
 export function assistantPrompt(inGame: boolean, native: boolean, specs: readonly ToolSpec[]) {
   const context = inGame ? '当前位于存档内。可按需查询本实例，旧引用仅对应当时读取的版本。'
     : '当前位于首页，未选择存档。可查官方资料、本机设置及世界书。';
-  return [identity, persona, language, retrieval, toolRules(native, specs), context].filter(Boolean).join('\n\n');
+  return [identity, persona, language, retrieval, toolRules(native, specs), context].join('\n\n');
 }
