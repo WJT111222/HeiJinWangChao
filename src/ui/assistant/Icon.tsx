@@ -1,4 +1,13 @@
 const strokes = {
+  arrow: 'M3 12h17m-7-7 7 7-7 7',
+  feather: 'M3 21 15 9M7 17l-.5-3Q5 7 21 3q-1 7-5 11h-4l1 2q-2 2-6 1',
+  book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+  quotes: 'M4 5h16v12H9l-5 4zM8 9h8m-8 4h5',
+  right: 'm9 5 7 7-7 7',
+  tick: 'm4 12 5 5L20 6',
+  warning: 'M12 3 2 20h20zM12 9v4m0 3v.4',
+  rise: 'M12 20V4m-7 7 7-7 7 7',
+  files: 'M7 3h13v14H7zM4 7v14h12M11 8h5m-5 4h3',
   history: 'M3 5v5h5M3.5 10a9 9 0 1 1 .75 6M12 7v5l3 2',
   down: 'm6 9 6 6 6-6',
   plus: 'M12 5v14M5 12h14',

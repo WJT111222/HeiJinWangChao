@@ -1,0 +1,144 @@
+.assistant-compose { flex: none; padding: 8px var(--fs-gutter) 18px; }
+.fs-writing {
+  padding: 13px 14px 10px 18px;
+  border-radius: 12px;
+  border: 1px solid #e2c28a55;
+  background: linear-gradient(110deg, #222721, #1c221f);
+  box-shadow: 0 5px 22px #0002;
+}
+.fs-writing:focus-within { border-color: #d9b87ca6; box-shadow: 0 0 0 3px #d9b87c0c; }
+.fs-tools, .assistant-controls, .modal.assistant-dialog .assistant-controls label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: .5rem;
+  margin: 0;
+  white-space: nowrap;
+  color: var(--muted);
+  line-height: 1.5;
+  font-size: .84rem;
+}
+.fs-tools { margin-top: 4px; }
+.assistant-controls { margin-right: auto; }
+.fs-format .fs-icon { position: absolute; pointer-events: none; right: .45rem; }
+.modal.assistant-dialog .fs-writing textarea {
+  display: block;
+  width: 100%;
+  min-height: 2.6rem;
+  max-height: 17cqh;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--prose);
+  caret-color: var(--gold);
+  border: none;
+  border-radius: 0;
+  resize: vertical;
+  outline: none;
+  box-shadow: none;
+  font-size: 1rem;
+  line-height: 1.65;
+}
+.modal.assistant-dialog .fs-writing textarea::placeholder { color: #a7a99c; opacity: 1; }
+.assistant-controls label { flex: none; cursor: pointer; height: 40px; }
+.assistant-controls input[type=checkbox] {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  background: #101411;
+  width: 1.75rem;
+  height: 1rem;
+  border-radius: 1rem;
+  cursor: pointer;
+}
+.assistant-controls input[type=checkbox]::before {
+  content: '';
+  display: block;
+  margin: 2px;
+  width: calc(1rem - 6px);
+  height: calc(1rem - 6px);
+  border-radius: 50%;
+  background: var(--muted);
+}
+.assistant-controls input[type=checkbox]:checked { background: var(--gold); }
+.assistant-controls input[type=checkbox]:checked::before { transform: translateX(.75rem); background: var(--fs-ink); }
+.fs-format { position: relative; }
+.modal.assistant-dialog .fs-writing .primary:disabled { opacity: .63; }
+.modal.assistant-dialog .fs-writing .primary:enabled:hover { background: #f9dfab; color: var(--fs-ink); }
+.fs-notice {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: .38rem;
+  margin-top: .6rem;
+  font-size: .73rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+  color: var(--muted);
+}
+.fs-notice svg { margin-top: .14rem; color: var(--gold); }
+.modal.assistant-dialog .fs-format select {
+  appearance: none;
+  width: auto;
+  height: 40px;
+  padding: 0 1.65rem 0 .55rem;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  color: inherit;
+}
+.modal.assistant-dialog .fs-format select option { background: var(--fs-ink); }
+.modal.assistant-dialog .fs-inkwell .primary { min-width: 106px; }
+.modal.assistant-dialog .fs-pocket .fs-tools button { padding: 0; min-width: 84px; }
+.fs-pocket {
+  padding: 0 var(--fs-gutter) max(10px, env(safe-area-inset-bottom));
+  background: #141917;
+  box-shadow: inset 0 1px var(--line);
+}
+.fs-pocket .fs-tools { margin: 0; }
+.fs-pocket .fs-writing {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(0,1fr) 44px;
+  padding: 5px 5px 5px 14px;
+  gap: 8px;
+  border-radius: 24px;
+}
+.modal.assistant-dialog .fs-pocket textarea {
+  min-height: 44px;
+  padding: 10px 0;
+  line-height: 24px;
+  field-sizing: content;
+  height: 44px;
+  resize: none;
+  font-size: 16px;
+}
+@supports (field-sizing: content) {
+  .modal.assistant-dialog .fs-pocket textarea { height: auto; }
+}
+.modal.assistant-dialog .fs-pocket .fs-writing button.primary {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1.1rem;
+}
+.fs-pocket .primary span { display: none; }
+.fs-pocket .fs-notice { font-size: .69rem; margin-top: 6px; line-height: 1.5; }
+@container assistant (max-height: 700px) {
+  .fs-inkwell { padding-block: 6px 10px; }
+  .fs-inkwell .fs-writing { padding-block: 8px; }
+}
+@container assistant (max-height: 500px) {
+  .fs-pocket .fs-notice { display: none; }
+  .fs-pocket { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+}
+@container assistant (min-width: 550px) and (max-height: 500px) {
+  .fs-pocket { display: grid; grid-template-columns: auto 1fr; padding-top: 6px; gap: 10px; }
+  .fs-pocket .assistant-repeat { grid-column: 1 / -1; }
+}
+@container assistant (max-width: 360px) {
+  .fs-pocket .fs-latest + .fs-retry span { display: none; }
+  .modal.assistant-dialog .fs-pocket .fs-tools .fs-latest + .fs-retry { min-width: 40px; }
+}

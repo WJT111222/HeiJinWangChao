@@ -49,10 +49,29 @@ async function fits(page: Page) {
 
 test('首页入口显示透明的浮生，介绍可直接填入问题，窄屏也能编辑和发送', async ({ page, isMobile }) => {
   await page.goto('/');
+  const mascot = page.locator('.assistant-entry .assistant-mascot');
+  await expect(mascot).toBeVisible();
+  const size = (await mascot.boundingBox())!;
+  expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(isMobile ? 90 : 136);
   await meet(page);
   await fits(page);
   const ideas = chat(page).locator('.assistant-ideas');
   await expect(ideas).toBeInViewport({ ratio: 1 });
+  // The native sheet slides in. Sample both edges during one layout pass.
+  const layout = await chat(page).evaluate(el => {
+    const portrait = el.querySelector('.assistant-portrait')!.getBoundingClientRect();
+    const prompts = el.querySelector('.assistant-ideas')!.getBoundingClientRect();
+    return { width: portrait.width, right: portrait.right, bottom: portrait.bottom, top: prompts.top, left: prompts.left };
+  });
+  if (isMobile) {
+    const frame = (await chat(page).boundingBox())!;
+    expect(frame.width).toBe(page.viewportSize()!.width);
+    expect(frame.height).toBeCloseTo(page.viewportSize()!.height, 0);
+    expect(layout.bottom).toBeLessThanOrEqual(layout.top);
+  } else {
+    expect(layout.width).toBeGreaterThan(page.viewportSize()!.width * .4);
+    expect(layout.right).toBeLessThanOrEqual(layout.left);
+  }
   if (isMobile) {
     await page.setViewportSize({ width: 320, height: 568 });
     await fits(page);

@@ -12,7 +12,7 @@ export default defineConfig({
   ],
   grep: [
     /assistant-(?:api|fusheng|ui)\.spec\.ts/,
-    /流式回答并在刷新后保留来源|流式回复中途停止/,
+    /流式回答并在刷新后保留来源|流式回复中途停止|新建、切回与清除会话/,
     /未使用助手时只有正文请求|首页和两个存档的对话相互独立|助手读取后切换存档会中止原流/,
   ],
   use: { ...base.use, launchOptions: {}, screenshot: 'only-on-failure' },

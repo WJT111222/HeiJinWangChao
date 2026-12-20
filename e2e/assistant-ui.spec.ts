@@ -14,7 +14,12 @@ test('浮生长回复可回看并跳到折叠的存档引用，只链接当前�
     );
     return round === 2 ? answer : followUp;
   });
-  await open(page, isMobile);
+  // Use the direct in-game entry. The original menu route is covered by assistant-fusheng.
+  const entry = page.getByRole('button', { name: '智能助手', exact: true });
+  await unobstructed(entry);
+  const mascot = (await entry.locator('img').boundingBox())!;
+  expect(Math.min(mascot.width, mascot.height)).toBeGreaterThanOrEqual(isMobile ? 58 : 74);
+  await open(page, false);
   await ask(page, '请核对主角和人物资料、回合、账户，再回顾这次行动。');
   const dialog = chat(page);
   const history = dialog.getByRole('region', { name: '对话记录' });
@@ -22,6 +27,11 @@ test('浮生长回复可回看并跳到折叠的存档引用，只链接当前�
   await expect(response).toHaveText(answer);
   await expect(response.locator('b')).toHaveCount(0);
   await expect(response.getByRole('button')).toHaveText(['[K5]']);
+  const sources = history.getByRole('complementary', { name: '来源与回执' });
+  const column = (await response.boundingBox())!;
+  const notes = (await sources.boundingBox())!;
+  if (isMobile) expect(notes.y).toBeGreaterThanOrEqual(column.y + column.height);
+  else expect(notes.x).toBeGreaterThanOrEqual(column.x + column.width);
   expect(results(wires[1])[4]).toMatchObject({ ref: 'K5', layer: 'save', references: [cash] });
   await expect(history.locator('.assistant-source:visible')).toHaveCount(3);
   await expect(history.locator('.fs-more > summary')).toHaveText('另有 2 条来源与回执');
@@ -33,6 +43,10 @@ test('浮生长回复可回看并跳到折叠的存档引用，只链接当前�
   await expect(stats).toBeInViewport({ ratio: 1 });
   await history.evaluate(el => { el.scrollTop = 0; });
   await expect(latest).toBeInViewport({ ratio: 1 });
+  const latestBox = (await latest.boundingBox())!;
+  const reading = (await history.boundingBox())!;
+  if (isMobile) expect(latestBox.y).toBeGreaterThanOrEqual(reading.y + reading.height);
+  else expect(latestBox.y + latestBox.height).toBeLessThanOrEqual(reading.y);
   await expect(stats).not.toBeInViewport();
   await latest.click();
   await expect(latest).toBeHidden();
@@ -104,6 +118,13 @@ test('浮生窄屏键盘收放和横屏切换保留输入，专属 API 草稿可
   const api = page.getByRole('dialog', { name: '浮生 API 设置' });
   await api.getByRole('button', { name: '使用浮生专属 API 渠道' }).click();
   await api.getByRole('button', { name: 'OpenAI 兼容' }).click();
+  const nav = api.getByRole('navigation', { name: '专属渠道表单导航' });
+  await nav.getByRole('button', { name: '测试与输出' }).click();
+  await expect(api.locator('.ai-connect')).toBeFocused();
+  await expect(api.locator('.ai-connect')).toBeInViewport();
+  await nav.getByRole('button', { name: '服务商' }).click();
+  await expect(api.locator('.ai-ed-hd')).toBeFocused();
+  await expect(api.locator('.ai-ed-hd')).toBeInViewport();
   const model = api.getByLabel('浮生模型 ID', { exact: true });
   const save = api.getByRole('button', { name: '保存并使用' });
   await model.click();
@@ -118,6 +139,7 @@ test('浮生窄屏键盘收放和横屏切换保留输入，专属 API 草稿可
   await expect(model).toHaveValue(name);
   await unobstructed(save);
   expect(await api.locator('.modal-body').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(await api.locator('.api-panel').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
   await api.getByRole('button', { name: '关闭 API 设置' }).click();
   await expect(input).toHaveValue(draft);
   await unobstructed(input);

@@ -7,6 +7,7 @@ import { safeAiError } from '../../services/ai/errors';
 import { AiConfigConflict, AiSaveFailure } from '../../services/ai/settingsWriteLock';
 import { resolveModelRoute } from '../../services/ai/snapshot';
 import { Dialog } from '../Dialog';
+import { useDesktopFeedback } from '../Feedback';
 import { AiConnections, testChannel, useAiSettingsDraft } from '../settings/AiConnections';
 import { protocolNames } from '../settings/aiPresets';
 import { storedDraft } from '../settings/aiDraftMerge';
@@ -24,6 +25,7 @@ function GameChannel({ timeoutSeconds }: { timeoutSeconds: number }) {
   const active = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => active.current?.abort(), []);
   if (!route) return <section className="api-current">
+    <div className="api-kicker"><Icon name="model" />智能助手模型</div>
     <h3>尚未分配游戏模型</h3>
     <p>可在游戏设置的「渠道与密钥」添加渠道，也可以直接为浮生配置专属渠道。</p>
   </section>;
@@ -45,10 +47,15 @@ function GameChannel({ timeoutSeconds }: { timeoutSeconds: number }) {
   }
   const secrets = browserCredentials();
   return <section className="api-current">
-    <div className="api-provider">{cleanText(route.channel.name, secrets)} · {protocolNames[route.channel.protocol]}</div>
+    <div className="api-kicker"><Icon name="model" />智能助手模型</div>
     <h3>{cleanText(route.model, secrets)}</h3>
-    <p>使用游戏设置中「模型分配」的智能助手选项，默认跟随正文。切回此模式会保留已保存的专属渠道。</p>
+    <dl>
+      <div><dt>游戏渠道</dt><dd>{cleanText(route.channel.name, secrets)}</dd></div>
+      <div><dt>接口格式</dt><dd>{protocolNames[route.channel.protocol]}</dd></div>
+    </dl>
+    <p>在游戏设置的「模型分配」中更换智能助手模型，默认跟随正文。切回游戏渠道会保留已保存的专属配置。</p>
     <button type="button" onClick={() => active.current ? active.current.abort() : void test()}>
+      <Icon name="link" />
       {active.current ? '取消测试' : '测试回复（可能产生少量费用）'}
     </button>
     {status && <p role="status">{status}</p>}
@@ -58,6 +65,7 @@ function GameChannel({ timeoutSeconds }: { timeoutSeconds: number }) {
 function ApiEditor({ start, timeoutSeconds, onClose }: {
   start: ReturnType<typeof openAssistantApi>; timeoutSeconds: number; onClose: () => void;
 }) {
+  const desktop = useDesktopFeedback();
   const [mode, setMode] = useState<AssistantApi['mode']>(start.profile.mode);
   const [clear, setClear] = useState(false);
   const [notice, setNotice] = useState('');
@@ -73,13 +81,14 @@ function ApiEditor({ start, timeoutSeconds, onClose }: {
   const { draft, saving, setSaving } = workspace;
   const channel = draft.config.channels[0];
   const dedicated = mode === 'dedicated';
-  const editor = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const hasProvider = dedicated && Boolean(draft.presets[channel.id]);
   useEffect(() => {
-    const body = editor.current?.parentElement;
+    const body = panel.current;
     if (!body) return;
     // The sheet shrinks when the keyboard appears. Keep the focused field above the save bar.
     const observer = new ResizeObserver(() => {
-      const field = editor.current?.querySelector('input:focus,textarea:focus');
+      const field = body.querySelector('input:focus,textarea:focus');
       if (field) field.scrollIntoView({ block: 'center', inline: 'nearest' });
     });
     observer.observe(body);
@@ -103,25 +112,52 @@ function ApiEditor({ start, timeoutSeconds, onClose }: {
     } finally { setSaving(false); }
   }
   function choose(next: AssistantApi['mode'], remove = false) {
+    if (next !== mode) panel.current?.scrollTo(0, 0);
     setMode(next);
     setClear(remove);
     setNotice('');
   }
-  return <div className="api-workspace" ref={editor} inert={saving || undefined}>
+  // Move keyboard focus with the viewport, without activating a test or opening the soft keyboard.
+  function jump(selector: string) {
+    const section = panel.current?.querySelector<HTMLElement>(selector);
+    if (!section) return;
+    if (section instanceof HTMLDetailsElement) section.open = true;
+    section.tabIndex = -1;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ block: 'start' });
+  }
+  const navigation = hasProvider && <nav aria-label="专属渠道表单导航">
+    {desktop && <h3>快速定位</h3>}
+    <button type="button" onClick={() => jump('.ai-ed-hd')}>服务商</button>
+    {desktop && <button type="button" onClick={() => jump('.ai-grid2')}>连接与认证</button>}
+    <button type="button" onClick={() => jump('.ai-connect')}>测试与输出</button>
+    {desktop && <button type="button" onClick={() => jump('.ai-adv')}>高级设置</button>}
+  </nav>;
+  const modes = (
     <div className="api-modes" role="group" aria-label="浮生渠道来源">
       <button type="button" aria-pressed={!dedicated} aria-label="使用游戏已有 API 渠道" onClick={() => choose('game', clear)}>
-        <Icon name="link" />游戏已有渠道
+        <Icon name="link" /><span>游戏已有渠道{desktop && <small>沿用游戏中的模型分配</small>}</span>
       </button>
       <button type="button" aria-pressed={dedicated} aria-label="使用浮生专属 API 渠道" onClick={() => choose('dedicated')}>
-        <Icon name="star" />浮生专属渠道
+        <Icon name="star" /><span>浮生专属渠道{desktop && <small>独立设置服务商与模型</small>}</span>
       </button>
     </div>
-    {dedicated ? <AiConnections page="dedicated" workspace={workspace} timeoutSeconds={timeoutSeconds}
-      onClear={() => choose('game', true)} /> : <GameChannel timeoutSeconds={timeoutSeconds} />}
+  );
+  return <div className="api-workspace" inert={saving || undefined}>
+    {desktop ? <aside className="api-rail">
+      <h3>渠道来源</h3>
+      {modes}
+      {navigation}
+    </aside> : modes}
+    <div className="api-panel" ref={panel}>
+      {dedicated ? <AiConnections page="dedicated" workspace={workspace} timeoutSeconds={timeoutSeconds}
+        onClear={() => choose('game', true)} /> : <GameChannel timeoutSeconds={timeoutSeconds} />}
+      {!desktop && hasProvider && <p className="api-local">专属配置保存在本机，不随存档导出。</p>}
+    </div>
     <footer>
       {notice ? <span role="alert">{notice}</span> : clear
         ? <span role="status">保存后清除专属渠道和本机密钥。<button onClick={() => choose('dedicated')}>撤销</button></span>
-        : <span>仅影响浮生的下一次对话请求。配置保存在本机，不随存档导出。</span>}
+        : !desktop && navigation ? navigation : <span>仅对浮生后续对话生效。配置保存在本机，不随存档导出。</span>}
       <button type="button" className="primary" onClick={save}>{saving ? '正在保存…' : '保存并使用'}</button>
     </footer>
   </div>;

@@ -1,4 +1,5 @@
 import portrait from './art/fusheng.webp';
+import { Icon } from './Icon';
 
 const suggestions = [
   ['怎样调整正文篇幅？', '不同币种的余额怎么看？', '伴侣日记何时生成？'],
@@ -12,28 +13,53 @@ const icons = [
   'M12 3l9 17H3z M12 9v4m0 3v.3',
 ];
 
-export function Introduction({ inGame, onPick }: { inGame: boolean; onPick: (text: string) => void }) {
-  return <section className="assistant-intro">
+export function Emblem() {
+  return <svg aria-hidden="true" className="fs-emblem" viewBox="0 0 40 40" fill="none" stroke="currentColor">
+    <path d="M20 2 35 20 20 38 5 20Z M1 20h38M20 0v40" strokeWidth=".8" />
+    <path fill="currentColor" d="M20 6Q21 19 31 20Q21 21 20 34Q19 21 9 20Q19 19 20 6" />
+    <circle cx="20" cy="20" r="16" strokeWidth=".5" strokeDasharray="1 3" />
+  </svg>;
+}
+
+export function Portrait() {
+  return <figure className="fs-portrait">
     <img src={portrait} alt="浮生" className="assistant-portrait" width="1024" height="1536" />
-    <div className="assistant-greeting">
-      <div className="assistant-signature">
-        <svg aria-hidden="true" viewBox="0 0 24 28" fill="none" stroke="currentColor">
-          <path d="M12 1 23 14 12 27 1 14Z M12 1v26M1 14h22" />
-          <path fill="currentColor" d="M12 6Q12 14 19 14Q12 14 12 22Q12 14 5 14Q12 14 12 6Z" />
-        </svg>
-        万界叙事官
-      </div>
-      <h3>我是<em>浮生</em>。</h3>
-      <p>想聊剧情、查玩法，还是让我帮你<span>处理存档？</span>都行。你说吧。</p>
-    </div>
-    <div className="assistant-ideas">
-      {suggestions[Number(inGame)].map((text, i) => <button key={text} onClick={() => onPick(text)}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
-          <path d={icons[i + Number(inGame)]} />
-        </svg>
-        {text}
-        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor"><path d="M3 10h14m-5-5 5 5-5 5" /></svg>
-      </button>)}
-    </div>
-  </section>;
+    <figcaption aria-hidden="true"><Emblem />黑金王朝</figcaption>
+  </figure>;
+}
+
+type Intro = { inGame: boolean; onPick: (text: string) => void };
+
+function Ideas({ inGame, onPick }: Intro) {
+  return <div className="assistant-ideas">
+    {suggestions[Number(inGame)].map((text, i) => <button type="button" key={text} onClick={() => onPick(text)}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
+        <path d={icons[i + Number(inGame)]} />
+      </svg>
+      {text}
+      <Icon name="arrow" />
+    </button>)}
+  </div>;
+}
+
+function Greeting() {
+  return <div className="assistant-greeting">
+    <div className="assistant-signature"><Emblem />万界叙事官</div>
+    <h3>我是<em>浮生</em>。</h3>
+    <p>想聊剧情、查玩法，还是让我帮你<span>处理存档？</span>都行。你说吧。</p>
+  </div>;
+}
+
+export function DesktopIntroduction(props: Intro) {
+  return <div className="fs-preface">
+    <Greeting />
+    <Ideas {...props} />
+  </div>;
+}
+
+export function PhoneIntroduction(props: Intro) {
+  return <div className="fs-first-meeting">
+    <div className="fs-cover"><Portrait /><Greeting /></div>
+    <Ideas {...props} />
+  </div>;
 }

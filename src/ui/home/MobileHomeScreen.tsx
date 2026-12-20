@@ -127,7 +127,7 @@ export function MobileHomeScreen(props: Props) {
   },[sequence,loading]);
   return <main className="mobile-home" aria-label="游戏首页与存档馆" data-city={city?.key??'neutral'} style={{'--tint':city?.tint??'#c9a961'} as CSSProperties}>
     <header className="mh-top"><span className="mh-seal" aria-hidden="true">黑</span><span className="mh-brand">黑金王朝<small>HEIJINWANGCHAO</small></span><span className="mh-spacer"/><button data-settings-open onClick={onSettings}>设置</button>{music}<span className="mh-version">{PRODUCT_VERSION}</span></header>
-    <div className="mh-hero"><p>MODERN CITY / OPEN WORLD</p><div className="mh-heading"><h1>黑金王朝</h1><AssistantEntry onOpen={props.onOpenAssistant} /></div><p>没有既定的终点，只有不断延续的人生。</p></div>
+    <div className="mh-hero"><p>MODERN CITY / OPEN WORLD</p><h1>黑金王朝</h1><p>没有既定的终点，<span>只有不断延续的人生。</span></p><AssistantEntry onOpen={props.onOpenAssistant} /></div>
     <div className="mh-board" role="status" aria-live="polite" aria-label={`终点 ${board.dest}，时刻 ${board.time}，${board.status}`}><span className="mh-board-label">终点<b>DEST</b></span><Flaps text={board.dest.padEnd(3,'　')}/><Flaps text={board.time} mono/><span className={`mh-board-status ${board.tone}`}>{board.status}</span></div>
     <div className="mh-meta"><span>车票 <b>{String(saves.length).padStart(2,'0')}</b></span><span>本地保存 · 无需账号</span><span className="mh-spacer"/>{onImport&&<button className="mh-import" disabled={!repository||loading||busy||blocked} onClick={()=>{tear.reset();onImport();}}><span aria-hidden="true">⤓ </span>导入备份</button>}<button disabled={!repository||loading||busy} onClick={()=>{tear.reset();onRefresh();}}>刷新列表</button></div>
     {!loading&&(storageOpenNotice || (listError&&<p className="mh-error">{listError}</p>))}

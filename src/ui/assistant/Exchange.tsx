@@ -53,20 +53,21 @@ function Source({ receipt }: { receipt: Receipt }) {
 function EvidenceList({ receipts }: { receipts: Receipt[] }) {
   if (!receipts.length) return null;
   const rows = receipts.map(row => <Source key={row.ref} receipt={row} />);
-  return <div className="fs-sources">
+  return <aside className="fs-sources" aria-label="来源与回执">
+    <div className="fs-sources-heading"><Icon name="files" />来源与回执<span>{rows.length}</span></div>
     {rows.slice(0, 3)}
     {rows.length > 3 && <details className="fs-more">
       <summary>另有 {rows.length - 3} 条来源与回执 <Icon name="down" /></summary>
       {rows.slice(3)}
     </details>}
-  </div>;
+  </aside>;
 }
 
-export const Exchange = memo(function Exchange({ turn }: { turn: Turn }) {
+export const Exchange = memo(function Exchange({ turn, phone }: { turn: Turn; phone: boolean }) {
   const { answer, question, receipts, requests, usage, status } = turn;
   const ops = receipts.map(row => row.evidence.operation).filter(op => op && !op.replayed);
   const done = ops.filter(op => op?.status === 'applied' || op?.status === 'unchanged').length;
-  const reply = useRef<HTMLDivElement>(null);
+  const reply = useRef<HTMLElement>(null);
   const references = new Set(receipts.map(item => item.ref));
   // A reference is meaningful only within this turn. Never render arbitrary model markup.
   function openSource(ref: string) {
@@ -78,9 +79,10 @@ export const Exchange = memo(function Exchange({ turn }: { turn: Turn }) {
     source.querySelector('summary')?.focus({ preventScroll: true });
     source.scrollIntoView({ block: 'nearest' });
   }
-  return <article className="assistant-turn">
+  const sources = <EvidenceList receipts={receipts} />;
+  return <article className="assistant-turn" ref={reply} data-sources={receipts.length > 0}>
     <p className="assistant-question">{question}</p>
-    <div className="assistant-reply" ref={reply}>
+    <div className="assistant-reply">
       <div className="assistant-byline">
         <span className="assistant-avatar"><img src={portrait} alt="" width="1024" height="1536" /></span>
         <strong>浮生</strong>
@@ -97,13 +99,13 @@ export const Exchange = memo(function Exchange({ turn }: { turn: Turn }) {
           {receipts.length > 0 && ' · 已收到 ' + receipts.length + ' 条记录'}…
         </span>}
         {ops.length > 0 && status !== 'running' && <p className="assistant-outcome" data-complete={done === ops.length}>
-          <Icon name="seal" />已核实完成或无需变更 {done} / {ops.length} 项
+          <Icon name={done === ops.length ? 'tick' : 'warning'} />已核实完成或无需变更 {done} / {ops.length} 项
           {ops.length > done && '，其余请查看操作回执，实际结果以回执为准'}
           {status === 'stopped' && '。后续步骤已停止'}
         </p>}
-        {status === 'failed' && <p role="alert">{turn.error}</p>}
+        {status === 'failed' && <p role="alert"><Icon name="warning" />{turn.error}</p>}
         {status === 'stopped' && <p role="status">已停止{answer && '，仅保留部分回复'}{turn.error && ' · ' + turn.error}</p>}
-        <EvidenceList receipts={receipts} />
+        {phone && sources}
         {requests > 0 && <details className="assistant-stats">
           <summary>{requests} 次模型请求<Icon name="down" /></summary>
           <div>{usage?.inputTokens != null && ` · 输入 ${usage.inputTokens}`}
@@ -114,5 +116,6 @@ export const Exchange = memo(function Exchange({ turn }: { turn: Turn }) {
         </details>}
       </div>
     </div>
+    {!phone && sources}
   </article>;
 });

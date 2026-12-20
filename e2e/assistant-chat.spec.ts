@@ -78,7 +78,7 @@ test('@core 智能助手按需检索、读取原文、流式回答并在刷新�
   expect(bodies).toHaveLength(3);
 });
 
-test('原生工具拒绝后由玩家主动改用兼容文本，新建、切回与清除会话', async ({ page }) => {
+test('原生工具拒绝后由玩家主动改用兼容文本，新建、切回与清除会话', async ({ page, isMobile }) => {
   const bodies: { tools?: { function: { name: string } }[] }[] = [];
   await page.route(endpoint + '/**', async route => {
     if (await replyToModelProbe(route)) return;
@@ -104,17 +104,47 @@ test('原生工具拒绝后由玩家主动改用兼容文本，新建、切回�
   await button(page, '重新生成').click();
   await expect(chat.locator('.assistant-answer')).toHaveText('模型推断 · 答复2');
   await button(page, '新建会话').click();
+  await expect(chat.locator('.assistant-intro')).toBeVisible();
   await send(page, '第二个会话');
   await expect(chat.locator('.assistant-answer')).toHaveText('模型推断 · 答复3');
   expect(JSON.stringify(bodies[2])).not.toContain(question);
-  await chat.getByLabel('历史会话').selectOption({ label: question });
+
+  const manager = page.getByRole('dialog', { name: '会话管理', exact: true });
+  const history = page.getByRole('navigation', { name: '历史会话', exact: true });
+  const threads = history.locator('.fs-thread-list');
+  const first = threads.getByRole('button', { name: question, exact: true });
+  const second = threads.getByRole('button', { name: '第二个会话', exact: true });
+  const clear = history.getByRole('button', { name: '清除会话', exact: true });
+  if (isMobile) await button(page, '会话管理').click();
+  await expect(threads.getByRole('button')).toHaveCount(2);
+  await expect(first).toHaveAttribute('aria-current', 'false');
+  await expect(second).toHaveAttribute('aria-current', 'true');
+  await first.click();
+  await expect(manager).toBeHidden();
   await expect(chat.locator('.assistant-answer')).toHaveText('模型推断 · 答复2');
-  await button(page, '清除会话').click();
+  if (isMobile) await button(page, '会话管理').click();
+  await expect(first).toHaveAttribute('aria-current', 'true');
+  await expect(second).toHaveAttribute('aria-current', 'false');
+  await clear.click();
+  await expect(manager).toBeHidden();
+  await expect(chat.locator('.assistant-intro')).toBeVisible();
   await expect(chat.locator('.assistant-turn')).toHaveCount(0);
+  await button(page, '会话管理').click();
+  await expect(manager).toBeVisible();
+  await expect(threads.getByRole('button')).toHaveCount(1);
+  await expect(first).toHaveCount(0);
+  await expect(second).toHaveAttribute('aria-current', 'false');
+  await expect(clear).toHaveCount(0);
+  await manager.getByRole('button', { name: '关闭会话管理' }).click();
   await page.reload();
   await open(page);
   await expect(chat.locator('.assistant-answer')).toHaveText('模型推断 · 答复3');
-  await expect(chat.getByLabel('历史会话').locator('option')).toHaveCount(2);
+  if (isMobile) await button(page, '会话管理').click();
+  await expect(threads.getByRole('button')).toHaveCount(1);
+  await expect(first).toHaveCount(0);
+  await expect(second).toHaveAttribute('aria-current', 'true');
+  await expect(second).toContainText('第二个会话');
+  if (isMobile) await manager.getByRole('button', { name: '关闭会话管理' }).click();
   expect(bodies).toHaveLength(3);
   await mode.selectOption('native');
   await button(page, '重新生成').click();
