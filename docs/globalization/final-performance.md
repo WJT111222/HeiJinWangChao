@@ -180,3 +180,20 @@ main 取 `a4ab99fa`，三期集成基准取 `e28745f0`，四期候选取 `98f005
 - 本地复查目录为 `/workspace/international-final/perf/`，不随产品分发。`main`、`p3`、`final` 分别是三份代码归档。`candidate-pilot*` 为隔离实验，`candidate-*batch*` 和 `*-errors.*` 为未采用的提示词并发实验。归档第一次启动漏带文学预设作者文件，`main-first.log` 和 `p3-first.log` 均停在配置加载，补全同版本资料后另记 `*-exact`。隔离改动第一组开发采样与其他浏览器重叠，首轮游戏耗时桌面 6406、手机 5789 ms，保留 `candidate-pilot-dev`。表内取单独执行的两浏览器组 `candidate-pilotClean-dev`。
 - `run.mjs`、`turn.mjs` 分别记录导航和回合，保留逐条 `.json.gz` 及 `measure.csv`、`turns.csv`、`turn-phase.csv`、`waterfall.csv`。首个 POST 的生产资源比较见 `prod-compare.log`。`graph-final.log` 为实际资源和相对路径 import 的交叉核查，不能代替完整打包器图。`*-gesture.json`、`*-cover.json`、`final-migration.json` 为独立交互和升级探针。夹具修订后的定向对照见 `paired*.diff` 和 `paired.log`。历史日志见 `/workspace/globalization-time/{trace-analysis,core-failures}.md` 与 `/workspace/globalization-compat/PR.md`。本轮每组保留 `final-{old21,extra6,extra2}` 的清单、列表日志、JSON 和失败附件。
 - 这组抽样不等于完整分片或最终发布验收。国际目录预算、真实创角操作和固定九项的契约复核分开记录。受限手机、弱网与 CDN 的表现不能从这里的 Pixel 7 模拟外推。本次性能修订没有改动生产超时、测试重试、等待阈值或业务判断。
+
+## 追加对照 · 首次模拟失败期间的整档读取
+
+在 `8ff7098d` 上，[PR 核心](https://github.com/WJT111222/HeiJinWangChao/actions/runs/50669427578) 158/158，[全量八分片](https://github.com/WJT111222/HeiJinWangChao/actions/runs/50669450228) 2,897 通过、307 跳过、0 失败。另一次本机双进程核心连续执行 158 项，157 通过、1 失败。桌面撤回原第 188 行在第一次模拟故障尚未发到 World 时，已耗尽 5 秒轮询窗口。最后观察到 pending，页面显示场外生成中，尚未触及前面分析过的第二次重发。前 3 次 POST 分别在 +734、+2374、+3364 ms 发出，最后一次断言在 +4708 ms 结束。
+
+这段等待每次都读游戏、撤回链并导出原始档案。6 次读取合计 1769 ms，变量模拟回复仅为取得游戏时钟又完整读取 187 ms。二者有重叠，含线程等待、对象序列化和传输，不能直接相加或全部归到 IndexedDB。
+
+在两份同提交归档上固定桌面撤回和相邻手机发送快捷键用例。双进程、同样 5 秒、零重试，按 A、B、B、A 交错，各两组。A 保留原夹具，B 仅用一次 `loadGame` 取得等待和模拟时钟所需字段。下表记录毫秒，四组 8 项均通过。
+
+| 样本 | 等到 World 失败 | 6 次读取累计 | World 请求发出 | 重发等到入账 |
+| --- | ---: | ---: | ---: | ---: |
+| A1 | 4439 | 1555 | 3711 | 3627 |
+| B1 | 3750 | 849 | 3182 | 3519 |
+| B2 | 3659 | 778 | 3293 | 2878 |
+| A2 | 4620 | 1637 | 3667 | 4154 |
+
+采用 B。失败和重发后均再完整读取并核对正式状态、撤回和原始记录，补充完整读取后的 World 失败断言。仅减少测试夹具的额外工作，不改变游戏结算、恢复、生成、存储、时限和重试。小样本支持这些读取会贡献等待开销，不能证明这是首次失败的唯一因素。
