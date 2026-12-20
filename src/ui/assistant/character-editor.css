@@ -54,15 +54,18 @@
   color: var(--muted);
   white-space: nowrap;
 }
-.fs-character-editor .fs-photo-actions label { position: relative; color: var(--fs-accent); }
+.fs-character-editor .fs-photo-actions label { position: relative; overflow: hidden; cursor: pointer; color: var(--fs-accent); }
 .fs-photo-actions label:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
-.fs-photo-actions input {
+/* Let the native label open the chooser. WebKit's file control can otherwise
+   extend over the adjacent remove button even with a percentage width. */
+.fs-photo-actions input[type=file] {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 .fs-character-editor p { margin: 0; color: var(--muted); font: .82rem/1.8 var(--font-body); }
 .fs-character-editor p[role=alert], .fs-character-editor button.fs-editor-delete { color: var(--neg); }

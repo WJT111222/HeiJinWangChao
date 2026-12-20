@@ -24,7 +24,10 @@ test('自定义助手使用自己的姓名、头像与三层设定，能检索�
   for (const [label, value] of Object.entries({ ...fields, 初始问候语: greeting }))
     await editor(page).getByLabel(label, { exact: true }).fill(value);
   const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]);
-  await editor(page).getByLabel('上传头像').setInputFiles({ name: 'local.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'), editor(page).getByText('上传头像', { exact: true }).click(),
+  ]);
+  await chooser.setFiles({ name: 'local.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await expect(editor(page).locator('.fs-custom-avatar img')).toHaveJSProperty('naturalWidth', 300);
   await saveCharacter(page, '听澜');
   await expect(dialog.locator('.assistant-portrait')).toHaveCount(0);
