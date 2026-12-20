@@ -124,6 +124,29 @@ test('创世回廊流式读取原版 draft，保存后草稿和正文分别可�
   await expect(reader.getByText(draft, { exact: true })).toBeVisible();
 });
 
+async function scrollUpToStart(page: Page, isMobile: boolean) {
+  const reader = page.getByTestId('story-reader');
+  const distance = await reader.evaluate(el => el.scrollHeight);
+  if (!isMobile) {
+    await reader.hover();
+    await page.mouse.wheel(0, -distance);
+  } else {
+    // Move a finger down through the reader, away from the navigation rail.
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      const box = (await reader.boundingBox())!;
+      const x = box.x + box.width / 2, y = box.y + box.height / 4, travel = box.height / 2;
+      for (let moved = 0; moved < distance && await reader.evaluate(el => el.scrollTop > 0); moved += travel) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        for (let step = 1; step <= 6; step++)
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + travel * step / 6 }] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+    } finally { await cdp.detach(); }
+  }
+  await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBe(0);
+}
+
 for (const mode of ['project', 'native', 'both', 'none'] as const) {
   test(`流式阅读 ${mode}：实时思考→清空→仅正文，原文统一且严格验收`, async ({ page, isMobile }, info) => {
     const before = await seed(page); await start(page);
@@ -156,11 +179,14 @@ for (const mode of ['project', 'native', 'both', 'none'] as const) {
       await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
       const atBottom = () => expect.poll(() => reader.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
       await atBottom();
-      await reader.press('Home');
-      await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBe(0);
+      if (isMobile) await scrollUpToStart(page, true);
+      else {
+        await reader.press('Home');
+        await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBe(0);
+      }
       const resume = page.getByRole('navigation', { name: '正文快捷导航', exact: true })
         .getByRole('button', { name: '回到底部', exact: true });
-      await expect(resume).toBeVisible();
+      await expect(resume).toBeInViewport({ ratio: 1 });
       await expect(resume).toBeEnabled();
       text('小说末尾标记。'); await expect(novel).toContainText('小说末尾标记。');
       expect(await reader.evaluate(el => el.scrollTop)).toBe(0);

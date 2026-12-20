@@ -101,9 +101,11 @@ test('A missing-done: complete blocks at EOF recover once and preserve the inter
     const options = ['去公园等候', '去码头问路', '去社区走走'];
     expect(after.state.revision).toBe(before.state.revision + 1);
     expect(after.state.journal.slice(0, -1)).toEqual(before.state.journal);
-    expect(after.state.journal.at(-1)?.story).toMatchObject({
-        narrative, summary: '观察街道。', variableGuide: [], actionOptions: options,
+    expect(after.state.journal.at(-1)).toMatchObject({
+        turnId: before.draft.turnId, playerAction: oldOptions[0],
+        story: { narrative, summary: '观察街道。', variableGuide: [], actionOptions: options },
     });
+    await expect(page.getByRole('button', { name: /去公园等候/ })).toBeEnabled();
     expect(Date.parse(after.state.worldClock) - Date.parse(before.state.worldClock)).toBe(60_000);
     expect(after.draft?.turnId).not.toBe(before.draft?.turnId);
     expect(after.draft?.stageStatus.story).toBe('pending');
@@ -114,7 +116,11 @@ test('A missing-done: complete blocks at EOF recover once and preserve the inter
         return stageResponses.getSnapshot().filter((r: { stage: string }) => r.stage === 'story');
     });
     expect(records).toHaveLength(1);
-    expect(records[0]).toMatchObject({ status: 'validated', candidateSaved: true, storyValidated: true });
+    expect(records[0]).toMatchObject({
+        saveId: before.state.saveId, turnId: before.draft.turnId, protocol: 'openai',
+        status: 'validated', candidateSaved: true, storyValidated: true,
+        text: `<thinking>按本轮行动继续</thinking><正文>${narrative}</正文><短期记忆>观察街道。</短期记忆><变量规划>[]</变量规划><行动选项>${options.join('\n')}</行动选项>`,
+    });
     const recovery = records[0].diagnostics?.storyStreamRecovery;
     expect(recovery).toMatchObject({
         succeeded: true, code: 'stream_interrupted', phase: 'upstream_read', httpStatus: 200,

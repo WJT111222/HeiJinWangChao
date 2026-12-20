@@ -2,8 +2,21 @@ name: 手机界面 WebKit 验收
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, integration/ai-assistant]
     paths:
+      - 'src/assistant/**'
+      - 'src/ui/assistant/**'
+      - 'src/ui/settings/AiConnections.tsx'
+      - 'src/services/ai/credentials.ts'
+      - 'e2e/assistant-api.spec.ts'
+      - 'e2e/assistant-fusheng.spec.ts'
+      - 'e2e/assistant-ui.spec.ts'
+      - 'e2e/assistant-custom*.spec.ts'
+      - 'e2e/helpers/customAssistant.ts'
+      - 'e2e/assistant-chat.spec.ts'
+      - 'e2e/assistant-isolation.spec.ts'
+      - 'e2e/helpers/assistantActions.ts'
+      - 'playwright.assistant-webkit.config.ts'
       - 'src/ui/Dialog*'
       - 'src/ui/dialog-heading.css'
       - 'src/ui/game/SceneDetails.tsx'
@@ -39,12 +52,17 @@ on:
         description: 同时验证国际创角双端五轮和世界书实际请求
         type: boolean
         default: false
+      assistant_only:
+        description: 仅运行浮生与 API 设置的 WebKit 验收
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   ui-webkit:
+    if: github.event_name != 'workflow_dispatch' || !inputs.assistant_only || inputs.globalization
     name: ${{ matrix.name }}（iPhone WebKit）
     strategy:
       fail-fast: false
@@ -125,4 +143,24 @@ jobs:
         with:
           name: international-${{ matrix.project }}
           path: artifacts/
+          retention-days: 7
+
+  assistant-webkit:
+    name: 浮生、API 设置与会话隔离（iPhone WebKit）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npx playwright test -c playwright.assistant-webkit.config.ts --workers=1 --retries=0 --forbid-only
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: assistant-webkit-failures
+          path: test-results/
           retention-days: 7

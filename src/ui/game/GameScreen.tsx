@@ -1,3 +1,4 @@
+import { AssistantEntry } from '../assistant/AssistantEntry';
 import { inspectDraft, inspectSettlement, type WorkflowInspection } from '../../domain/updateInspection';
 import { formatBirthDate, personAge } from '../../domain/birthdays';
 import { ListRemovalDialog } from '../ListRemoval';
@@ -60,6 +61,7 @@ import { storyRuleNames } from '../../domain/storyDiagnostics';
 import { openingSettlementIssue } from '../../services/validation/turnCommit';
 import { configureTurnStages, stageSwitch, workflowStages } from '../../domain/drafts';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { WorkflowView as AssistantRuntime } from '../../assistant/readContext';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import type { GameState } from '../../domain/state';
 import type { CompanionProfile } from '../../services/local/companionProfile';
@@ -143,6 +145,8 @@ export function GameScreen({
   appearance,
   openingStart,
   onOpenSettings,
+  assistantRuntime,
+  onOpenAssistant,
   theaterLeave,
   onCloseSettings,
   state,
@@ -166,6 +170,8 @@ export function GameScreen({
   appearance: 'day' | 'night';
   openingStart?: OpeningStart;
   onOpenSettings: () => void;
+  assistantRuntime?: RefObject<AssistantRuntime | undefined>;
+  onOpenAssistant: () => void;
   theaterLeave: RefObject<TheaterLeaveGuard | null>;
   onCloseSettings?: (afterClose?:()=>void)=>void;
   state: GameState;
@@ -770,6 +776,7 @@ export function GameScreen({
       })}><span className="dock-seal" aria-hidden="true">剧</span><span>小剧场</span></button>
     </nav>
     {!compactSidebars && <nav className="dock-system" aria-label="系统操作">
+      <AssistantEntry onOpen={onOpenAssistant} />
       <button data-settings-open aria-current={desktopSettings?'true':undefined} onClick={onOpenSettings}><span className="dock-seal" aria-hidden="true">设</span><span>设置</span></button>
       <button onClick={()=>outsideSettings(onSaves)}><span className="dock-seal" aria-hidden="true">归</span><span>返回首页</span></button>
     </nav>}
@@ -972,6 +979,31 @@ export function GameScreen({
     : retryWorldOnly ? `点击「继续未完成阶段」恢复本回合。${worldRetryHint}`
     : workflowAction.kind === 'continue' && !workflowAction.disabled ? `当前可主动${workflowAction.label}；生成可能产生费用，查看诊断不会发起请求。`
     : '当前暂不可继续，请检查阶段开关与现有操作按钮。';
+  useLayoutEffect(() => {
+    if (!assistantRuntime) return;
+    const legacyContinuation = storyContinuable && !draft?.storyPartial?.writing;
+    const replace = openingIssue || unresolvedOpening ? 'openingTime'
+      : storyPartialVisible(draft) || currentFailure?.fieldPath === 'worldbook.unbound' ? 'worldview' : undefined;
+    assistantRuntime.current = {
+      entries: runtimeEntries, diagnosticScope, workflowLabel, diagnosticRecovery, activeStage, busy,
+      actions: {
+        state, draft, instance,
+        undo: !busy && !(draft?.turnKind === 'regular' && !awaitingAction)
+          ? { cancelMemory: memory.cancel, onUndone } : undefined,
+        resume: !busy && !legacyContinuation && (canGenerate || canCommit)
+          ? { start: receipt => automatic.generate(draft, undefined, receipt), cancel: automatic.cancel } : undefined,
+        reason: legacyContinuation ? '旧断点没有文学来源，请在原续写入口选择来源。' : diagnosticRecovery,
+        stages: {
+          story: !busy && validDraft && !awaitingAction && (mayStartStory(draft) || replace)
+            ? { start: receipt => generate(undefined, replace, receipt), cancel } : undefined,
+          entities: !busy && !stageActions.entities.disabled ? { start: entities.generate, cancel: entities.cancel } : undefined,
+          variables: !busy && !stageActions.variables.disabled ? { start: variables.generate, cancel: variables.cancel } : undefined,
+          world: !busy && !stageActions.world.disabled ? { start: world.generate, cancel: world.cancel } : undefined,
+        },
+      },
+    };
+    return () => { assistantRuntime.current = undefined; };
+  });
   const errorFailures = draft?.failures.filter(failure => failure.storyRevision === draft.storyRevision).slice(-6) ?? [];
   const errorSignature = hasWorkflowError && workflowError
     ? errorBannerKey({ saveId: state.saveId, turnId: draft?.turnId, storyRevision: draft?.storyRevision, failureSeq }, errorMessages, errorFailures)
@@ -1364,6 +1396,7 @@ export function GameScreen({
         {compactSidebars && phoneButton(true)}
         <button data-settings-open aria-current={renderSettings?'page':undefined} onClick={onOpenSettings}><span className="mobile-seal" aria-hidden="true">设</span>设置</button>
       </nav>
+      {compactSidebars && !immersive && <AssistantEntry className="assistant-mobile-dock" onOpen={onOpenAssistant} />}
       {phoneOpen && <GamePhone key={JSON.stringify([state.saveId,state.createdAt,instance])} state={state} view={view} mobile={compactSidebars} instance={instance ?? null} data={phone} pending={draft?.phonePending ?? []} removal={listRemoval.controls}
         blackbookAutoGenerate={settings.phone?.blackbookAutoGenerate !== false}
         moments={{

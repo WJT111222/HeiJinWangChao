@@ -47,7 +47,7 @@ import { preparationSeconds } from './storyPreparation';
 import { StoryClock, type TimeoutKind } from '../../presets/tavern/timing';
 import { FINISH_TAIL_MS, readSse } from './sse';
 import { rememberThinkingCapability, unsupportedThinkingParameter, blockThinkingCapability } from './thinking';
-import { checkFinish, normalTextFinish, LeadingThink, rememberPresetSamplingRejection, rememberUnsupported, splitLeadingThink, unsupportedParameter } from './compat';
+import { checkFinish, normalTextFinish, providerToolFinish, LeadingThink, rememberPresetSamplingRejection, rememberUnsupported, splitLeadingThink, unsupportedParameter } from './compat';
 import { isGeminiCompatible, isOpenAiCompatible } from './configuration';
 import type { Protocol } from './configuration';
 import { vertexErrorCode } from './vertex';
@@ -56,6 +56,12 @@ import type { RawResponseObservation, ResponseDiagnostics } from './responseCont
 import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, classifyUpstreamPayload, diagnosticSecrets, failurePhase, readFailureDiagnostic } from './failureDiagnostic';
 
 export interface RequestOptions {
+  /** Assistant only. Native frames stay in the current task, outside Story delivery and inspection. */
+  assistantTools?: {
+    prepare: (body: Record<string, unknown>) => void;
+    capture: (value: unknown, streaming: boolean) => boolean;
+    readonly hasCalls: boolean;
+  };
   /** In the formal workflow, a free model-list probe chooses the route before sending generation. */
   automaticRelay?: boolean;
   /** A player-authorized single POST must not be replayed on an ambiguous network failure. */
@@ -334,7 +340,7 @@ export class AiClient {
       }
       let parsedProvider: unknown;
       const vertex = snapshot?.channel.protocol === 'vertex';
-      const metadataOnly = snapshot?.stage === 'diary';
+      const metadataOnly = snapshot?.stage === 'diary' || snapshot?.stage === 'assistant';
       // Diary providers may return JSON without a JSON content type. Keep only the error category.
       if (snapshot && ([400, 422].includes(status) || (status === 404 && snapshot.channel.protocol === 'openai'))
         && (metadataOnly || ((snapshot.thinkingCapability !== 'none' || snapshot.channel.protocol === 'openai' || vertex || presetSampling)
@@ -351,7 +357,7 @@ export class AiClient {
           if (snapshot.channel.protocol === 'openai' && typeof provider.code === 'string' && ['model_not_found', 'InvalidEndpointOrModel.NotFound', 'ModelNotFound'].includes(provider.code))
             note(new AiError('not_found', status, {fieldPath:'channel.model'}));
           if (status === 404) note(new AiError('not_found', status));
-          if (!signal.aborted && snapshot.thinkingCapability !== 'none' && unsupportedThinkingParameter(error)) blockThinkingCapability(snapshot.channel, snapshot.model);
+          if (!signal.aborted && snapshot.thinkingCapability !== 'none' && unsupportedThinkingParameter(error)) blockThinkingCapability(snapshot.channel, snapshot.model, snapshot.stage === 'assistant');
           const sentBody = record(typeof init.body === 'string' ? JSON.parse(init.body) : undefined);
           if (!signal.aborted && presetSampling && rememberPresetSamplingRejection(snapshot.channel, url, snapshot.model, error, sentBody))
             note(new AiError('parameter_adjusted', status));
@@ -360,7 +366,7 @@ export class AiClient {
             temperature: !presetSampling && Object.hasOwn(sentBody, 'temperature'),
           }) : undefined;
           if (!signal.aborted && parameter) {
-            rememberUnsupported(snapshot.channel, snapshot.model, parameter);
+            rememberUnsupported(snapshot.channel, snapshot.model, parameter, snapshot.stage === 'assistant');
             note(new AiError('parameter_adjusted', status));
           }
           if (provider.code === 'unsupported_parameter' && typeof provider.param === 'string' && Object.hasOwn(sentBody, provider.param))
@@ -405,6 +411,8 @@ export class AiClient {
   ): Promise<AiResponse> {
     // 私人日记只使用取消与超时控制，避免复用主线选项时带入世界书、调试回调或额外探测。
     const diary = snapshot.stage === 'diary';
+    const assistant = snapshot.stage === 'assistant';
+    const assistantTools = assistant ? options.assistantTools : undefined;
     if (diary)
       options = { signal: options.signal, timeoutSeconds: options.timeoutSeconds, stream: false, recordInspection: false };
     const secrets = [...diagnosticSecrets(snapshot), ...browserCredentials()];
@@ -415,7 +423,7 @@ export class AiClient {
     // These operations keep their existing direct-only route.
     const directOnly = options.singleTransport || theater || snapshot.stage === 'phone' || ((prototype || oracle) && !options.confirmedTransmission);
     const relay = relayAttempt(snapshot.channel, snapshot.channel.generationRoute, directOnly);
-    observeGenerationRelayAddress(snapshot.channel);
+    observeGenerationRelayAddress(snapshot.channel, assistant);
     const canProbe = options.automaticRelay === true && !options.confirmedTransmission &&
       !snapshot.channel.generationRoute && relay.origin;
     const allowOutputLimit = options.validateStoryOutputLimit === true || theater;
@@ -428,7 +436,7 @@ export class AiClient {
     const compat = options.tavernType !== undefined &&
       (snapshot.stage === 'story' || (snapshot.stage === 'theater' && !!options.theaterHost));
     // 神域文学处理器和原型会话自行读取上游，不向本次时钟报告进度；沿用单一总时限，避免被无输出时限误判。
-    const limits = snapshot.stage === 'story' && options.stream && !prototype && !oracle ? options.streamTimeouts : undefined;
+    const limits = (snapshot.stage === 'story' || assistant) && options.stream && !prototype && !oracle ? options.streamTimeouts : undefined;
     const clock = options.storyClock ?? (compat || limits ? new StoryClock() : undefined);
     const elapsedMs = () => clock?.elapsed() ?? Math.max(0, Math.round(performance.now() - started));
     const trace = compat ? newTrace(clock) : undefined;
@@ -470,6 +478,7 @@ export class AiClient {
     const finish = (reason: unknown) => {
       if (allowOutputLimit && typeof reason === 'string' && ['length', 'max_tokens'].includes(reason.toLowerCase())) outputLimited = true;
       if (trace && reason === 'tool_calls') return true;
+      if (assistantTools?.hasCalls && providerToolFinish(snapshot.channel.protocol, reason)) return true;
       return checkFinish(reason, allowOutputLimit, snapshot.channel.protocol);
     };
     const observe = (value: ResponseDiagnostics) => {
@@ -533,7 +542,7 @@ export class AiClient {
             AbortSignal.any([signal, cleanup.signal]), trace, send, options.nativeDeliveryReference, playerWorldbook, options.storyDeliveryTool, options.retryableTavernHost,
             options.onLiteraryPreview, options.onUnverifiedTool, secrets, options.theaterHost)
           : await send(worldbookWire(playerWorldbook, selection =>
-              wireRequest(snapshot, insertPlayerWorldbook(messages, selection), options.stream === true, options.presetSampling)), signal);
+              wireRequest(snapshot, insertPlayerWorldbook(messages, selection), options.stream === true, options.presetSampling, assistantTools?.prepare)), signal);
         const protocol = trace ? 'openai' : snapshot.channel.protocol;
         clock?.first('headersMs');
         lastHttp = response.status;
@@ -611,10 +620,11 @@ export class AiClient {
             attachFailureDiagnostic(failure, { phase: 'upstream_error', upstreamClass: 'content_filter' });
             throw failure;
           }
+          assistantTools?.capture(data, false);
           const creationFinish = options.creationCompletion && diagnostic.finishReasons?.[0];
           const creationLimited = Boolean(creationFinish && ['length', 'max_tokens', 'output_limit'].includes(creationFinish.toLowerCase()));
           try {
-            text = responseText(data, protocol, creationLimited ? 'creation' : allowOutputLimit, secrets, diary);
+            text = responseText(data, protocol, creationLimited ? 'creation' : allowOutputLimit, secrets, diary || assistant, assistantTools?.hasCalls);
           } catch (error) {
             if (creationFinish && error instanceof AiError && ['stream_interrupted', 'invalid_output'].includes(error.code))
               throw new AiError(error.code, error.status, { fieldPath: 'creation.protocol_finish' });
@@ -647,17 +657,18 @@ export class AiClient {
           let tailDeadline: number | undefined;
           let providerEnd: unknown;
           const original = !trace && snapshot.stage === 'story';
-          for await (const event of readSse(response.body, signal, original ? {
+          const timedReader = original || assistant;
+          for await (const event of readSse(response.body, signal, timedReader ? {
             tailDeadline: () => tailDeadline,
             onTail: incomplete => { if (!incomplete) terminalEvidence = 'finish_reason'; },
             onBytes: bytes => { clock?.bytes(); receivedBytes(bytes); },
             onEof: () => { readerEof = true; if (terminal) terminalEvidence = 'eof'; },
             onReadError: () => { readError = true; },
           } : trace ? undefined : { onBytes: receivedBytes })) {
-            if (event.event === 'error') throw rejectedUpstream(protocol, ssePayload(event.data), 'sse', secrets, response.status, { errorEvent: true });
+            if (event.event === 'error') throw rejectedUpstream(protocol, ssePayload(event.data), 'sse', secrets, response.status, { errorEvent: true, metadataOnly: assistant });
             if (event.data === '[DONE]' && isOpenAiCompatible(protocol)) {
               terminal = true;
-              if (original) terminalEvidence = 'done';
+              if (timedReader) terminalEvidence = 'done';
               break;
             }
             let data: Record<string, unknown>;
@@ -668,7 +679,8 @@ export class AiClient {
             }
             if (!signal.aborted) observe({ ...responseDiagnostics(data, protocol, true), httpStatus: response.status, complete: false });
             if (data.error || data.type === 'error' || (protocol === 'vertex' && vertexErrorCode(data)))
-              throw rejectedUpstream(protocol, data, 'sse', secrets, response.status);
+              throw rejectedUpstream(protocol, data, 'sse', secrets, response.status, { metadataOnly: assistant });
+            if (assistantTools?.capture(data, true)) clock?.progress('firstArgumentsMs');
             if (theater && theaterResidualTool(data, protocol, true)) throw new AiError('invalid_output');
             if (trace && residualTool(data, true)) unhandledTool = true;
             const { raw: rawDelta, native } = responseObservationText(data, protocol, true);
@@ -695,7 +707,7 @@ export class AiClient {
               if (finish(choice.finish_reason)) {
                 terminal = true;
                 providerEnd = choice.finish_reason;
-                if (original && normalTextFinish(providerEnd) && tailDeadline === undefined) {
+                if (timedReader && (normalTextFinish(providerEnd) || (assistant && providerToolFinish(protocol, providerEnd))) && tailDeadline === undefined) {
                   tailDeadline = performance.now() + FINISH_TAIL_MS;
                   clock?.beginTail();
                 }
@@ -722,11 +734,11 @@ export class AiClient {
               finish(record(data.delta).stop_reason);
               if (data.type === 'message_stop') {
                 terminal = true;
-                if (original) terminalEvidence = 'message_stop';
+                if (timedReader) terminalEvidence = 'message_stop';
                 if (theater) break;
               }
             }
-            if (original) {
+            if (timedReader) {
               if (rawDelta.trim()) clock?.progress('firstContentMs');
               if (native.trim()) clock?.progress('firstReasoningMs');
             }
@@ -747,7 +759,7 @@ export class AiClient {
               directStoryReasoning = reasoning;
             }
             if (delta && !signal.aborted) options.onDelta?.(delta);
-            if (original && protocol === 'anthropic' && data.type === 'message_stop') break;
+            if (timedReader && protocol === 'anthropic' && data.type === 'message_stop') break;
           }
           if (think) {
             const rest = think.end();
@@ -770,7 +782,7 @@ export class AiClient {
             throw new AiError(outputLimited ? 'output_limit' : 'unsupported', undefined,
               outputLimited ? undefined : { fieldPath: 'tavern.native_delivery.response' });
         }
-        if (!text.trim()) throw new AiError('empty');
+        if (!text.trim() && !assistantTools?.hasCalls) throw new AiError('empty');
         if (missingTheaterFinish) throw new AiError('stream_interrupted');
         if (trace) {
           trace.restored = true;
@@ -953,7 +965,7 @@ export class AiClient {
       for (let number = 1; number <= 20; number++) {
         rawEntries += page.rawEntries; validEntries += page.entries.length;
         for (const item of page.entries) {
-          ids.add(item.id); rememberThinkingCapability(snapshot.channel, item.id, item.source);
+          ids.add(item.id); rememberThinkingCapability(snapshot.channel, item.id, item.source, snapshot.stage === 'assistant');
         }
         if (page.next && page.next.key !== paginationKey) throw new AiError('model_list_pagination');
         const next = new URL(selected);

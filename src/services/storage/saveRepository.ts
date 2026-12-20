@@ -143,7 +143,16 @@ export interface TurnCommitResult {
   diarySkipped?: true;
 }
 export interface TurnUndoResult extends TurnCommitResult { input: string }
-export interface TurnUndoRequest { saveId: string; expectedRevision: number; expectedDraft?: TurnDraft; operationId: string; chatChoice?: 'keep'|'discard' }
+export interface TurnUndoRequest {
+  saveId: string;
+  expectedRevision: number;
+  expectedDraft?: TurnDraft;
+  operationId: string;
+  chatChoice?: 'keep' | 'discard';
+  expectedInstance?: string | null;
+  expectedManagementRevision?: number;
+  signal?: AbortSignal;
+}
 
 
 function readState(raw: unknown, saveId: string): GameState {
@@ -447,7 +456,7 @@ export class SaveRepository {
     });
   }
 
-  async savePlayerVariables(expected: VariableSnapshot, edited: unknown, known?: KnownChild): Promise<VariableSnapshot> {
+  async savePlayerVariables(expected: VariableSnapshot, edited: unknown, known?: KnownChild, signal?: AbortSignal): Promise<VariableSnapshot> {
     const saveId = IdSchema.parse(expected.state.saveId);
     // Capture caller-owned editor data before the first asynchronous boundary.
     const basedOn = variableBasis(expected);
@@ -461,6 +470,7 @@ export class SaveRepository {
     const session = reserveStageSession(saveId);
     try {
       const result = await withBrowserLock(saveId, () => inspectionTransaction(this.database, ['saves','drafts','saveControls', workflowInspectionStore], 'readwrite', async tx => {
+        signal?.throwIfAborted();
         session.check();
         const current = await variableSnapshot(tx, saveId);
         requireData(variableBasis(current) === basedOn, 'REVISION_CONFLICT', '存档、时间线或草稿已变化。请先保留修改，再重新读取。');
@@ -487,7 +497,7 @@ export class SaveRepository {
         if (draft) await persistDraft(tx, draft);
         await writeControl(tx,control);
         return {state, draft, instance:control.instanceId, epoch:control.epoch};
-      }), {required:true});
+      }, signal), {required:true});
       if (npcIds.some(id => !Object.hasOwn(result.state.npc, id))
         || locationIds.some(id => !Object.hasOwn(result.state.locations, id))) notifyImages(imageTimelineChange);
       return result;
@@ -725,6 +735,7 @@ export class SaveRepository {
   }
 
   async undoTurn(input: TurnUndoRequest): Promise<TurnUndoResult> {
+    input.signal?.throwIfAborted();
     const { saveId, expectedRevision, operationId } = input;
     IdSchema.parse(saveId); CountSchema.parse(expectedRevision); IdSchema.parse(operationId);
     const session = reserveStageSession(saveId);
@@ -735,12 +746,16 @@ export class SaveRepository {
         const raw: unknown = await request(tx.objectStore('drafts').get(saveId));
         const draft = raw === undefined ? undefined : TurnDraftSchema.parse(raw);
         const control = await readControl(tx, saveId);
+        input.signal?.throwIfAborted();
+        requireData(input.expectedInstance === undefined || input.expectedInstance === controlInstance(control), 'REVISION_CONFLICT', replacedMessage);
         if (control?.lastUndo?.operationId === operationId) {
           requireData(state.revision === control.lastUndo.revision && draft?.turnId === control.lastUndo.draftTurnId,
             'REVISION_CONFLICT', '撤回结果之后已有新操作');
           return { state, draft: draft!, input: control.input, replayed: true };
         }
         requireData(state.revision === expectedRevision, 'REVISION_CONFLICT', '存档已在另一页面改变，请重新读取');
+        requireData(input.expectedManagementRevision === undefined || input.expectedManagementRevision === (state.npcManagementRevision ?? 0),
+          'REVISION_CONFLICT', '存档已在另一页面改变，请重新读取');
         requireData(fingerprint(draft) === fingerprint(input.expectedDraft), 'DRAFT_CONFLICT', '草稿已改变，请重新确认撤回');
         requireData(Boolean(control), 'UNDO_UNAVAILABLE', '此存档没有可靠恢复点');
         const restored = await restoreSnapshot(tx, state, control!);
@@ -762,7 +777,7 @@ export class SaveRepository {
         await request(tx.objectStore('drafts').put(next));
         await restoreTurnInspection(tx, restored.state);
         return { ...restored, draft: next, replayed: false };
-      }));
+      }, input.signal));
       if (!result.replayed) notifyImages(imageTimelineChange);
       return result;
     } finally { session.release(); }

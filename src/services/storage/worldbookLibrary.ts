@@ -278,6 +278,17 @@ export class WorldbookLibrary {
 
   /** 打开（必要时创建）附属书库。从不抛出；失败时返回原因。 */
   static open(options: OpenLibraryOptions = {}): Promise<{ ok: true; library: WorldbookLibrary } | LibraryFailure> {
+    return WorldbookLibrary.connect(options, false);
+  }
+
+  /** 只读查询不能初始化开关、创建书库或升级旧库。 */
+  static openExisting(options: OpenLibraryOptions = {}): Promise<
+    { ok: true; library: Pick<WorldbookLibrary, 'shelf' | 'listVersions' | 'getRelease' | 'close'> } | LibraryFailure
+  > {
+    return WorldbookLibrary.connect(options, true);
+  }
+
+  private static connect(options: OpenLibraryOptions, existingOnly: boolean): Promise<{ ok: true; library: WorldbookLibrary } | LibraryFailure> {
     const factory = 'factory' in options ? options.factory : globalThis.indexedDB;
     if (!factory) return Promise.resolve(fail('unavailable', MESSAGES.unavailable));
     return new Promise((resolve) => {
@@ -295,10 +306,16 @@ export class WorldbookLibrary {
         else settle(fail('unavailable', MESSAGES.unavailable));
       }, options.timeoutMs ?? DEFAULT_OPEN_TIMEOUT_MS);
       let operation: IDBOpenDBRequest;
+      let absent = false;
       pendingOpens.add(pending);
-      try { operation = factory.open(name, WORLDBOOK_LIBRARY_VERSION); }
+      try { operation = existingOnly ? factory.open(name) : factory.open(name, WORLDBOOK_LIBRARY_VERSION); }
       catch (error) { settle(openFailure(error)); return; }
       operation.onupgradeneeded = () => {
+        if (existingOnly) {
+          absent = true;
+          operation.transaction!.abort();
+          return;
+        }
         if (pending.upgradeBlocked) pendingOpens.delete(pending);
         const db = operation.result, tx = operation.transaction!;
         const hasLegacyReleases = db.objectStoreNames.contains(RELEASES);
@@ -333,7 +350,7 @@ export class WorldbookLibrary {
       };
       operation.onerror = () => {
         pendingOpens.delete(pending);
-        settle(openFailure(operation.error));
+        settle(absent ? fail('not_found', '尚未建立世界书库。') : openFailure(operation.error));
       };
       operation.onblocked = () => {
         pending.upgradeBlocked = true;
@@ -341,6 +358,11 @@ export class WorldbookLibrary {
       };
       operation.onsuccess = () => {
         const db = operation.result;
+        if (existingOnly && db.version !== WORLDBOOK_LIBRARY_VERSION) {
+          db.close();
+          settle(fail('unavailable', '书库结构版本不符，无法确认当前配置。'));
+          return;
+        }
         // 超时或被阻塞后才到达的连接：立即关闭，不留下占用。
         if (settled) { db.close(); return; }
         settle({ ok: true, library: new WorldbookLibrary(db, { ...LIBRARY_LIMITS, ...options.limits }) });

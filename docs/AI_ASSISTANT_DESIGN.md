@@ -1,12 +1,16 @@
 # 《黑金王朝》内置 AI 助手专项设计报告
 
-**负责人审阅稿 · 2026-12-17 · 仅调研与设计**
+**自定义助手 · [集成基线 #449 · 6d088b59](https://github.com/WJT111222/HeiJinWangChao/commit/6d088b59003cd6ab62f04a41d93909a83ae63685) · [V1.4.5](../package.json) · [架构与双端实拍](#109-自定义助手)**
 
 ## 1. 结论与决策
 
-建议在现有浏览器应用内增加独立的助手面板和任务调度器。**玩法解释查随版本生成的本地目录，剧情判断查当前存档和原文，操作交还游戏已有的写入接口。** 模型决定查什么、如何组合证据、需要执行什么操作。每次写入以业务接口的返回值为准，玩家可直接查看变更和依据。
+默认助手为浮生，玩家还可创建一位自定义助手。两者共用同一套能力与 API 配置，各自保留独立会话。当前助手根据意图在查玩法、讨论剧情、读存档、诊断和操作之间自然衔接。讨论只产生会话内容。明确委托后，助手可自主组合多步操作，权限目标接近玩家能在游戏内完成的管理动作，无需逐项确认。所有写入复用现有业务接口，结果以读取和保存回执为准。
 
-首期沿用 React、TypeScript、Zod、IndexedDB 和现有渠道。官方知识先做精确定位与中文检索，长文检索按测试结果引入 MiniSearch。无需新增服务器、向量库或 Embedding 模型。游戏回合保持原有阶段与请求，助手不参与其成功判定。先交付可用的问答、剧情推演和诊断，再开放变量及设置操作，随后扩展原生工具与主动协助。
+**第六阶段补齐浮生专属 API。** 默认沿用游戏中智能助手的模型分配。玩家可以在同一聊天窗口配置一条仅用于智能助手的渠道。模型选择与工具授权相互独立。两项第四阶段复审问题已在实际工具链复现并修复，见第 10.6 节。本阶段范围按 V1 发布准备任务确定，未引入后台巡检、主动推送或自动干预。
+
+**第五阶段接入浮生。** 玩家从首页或局内的 Q 版入口进入原有助手。新会话展示立绘和介绍，已有会话直接回到对话。浮生与正文中的万界叙事官沿用同一角色设定，在助手会话里直接与玩家交流。两条链路的请求、上下文和数据写入仍各自独立。
+
+**第四阶段在同一个对话里开放八项实际操作。** 首页保留 10 项读取能力，局内保留 20 项。明确委托后按范围增加至多五项本机配置动作，局内还可修订变量、恢复工作流和撤回回合。助手会话、模型路由、任务和操作回执独立。正常游戏回合零新增助手模型请求。变量、设置与撤回由本机完成。受托恢复会调用游戏原有模型链路，可能另行计费。
 
 | 玩家任务 | 助手怎样完成 | 成功依据 |
 | --- | --- | --- |
@@ -15,13 +19,9 @@
 | “这回合人出现了，任务却没登记，帮我修好” | 关联失败请求、候选、正式未通过记录及当前任务，定位缺项 | 分清可继续的阶段与已结算的漏项，只修缺失部分 |
 | “如果不赴约，这个势力会怎样？” | 读关系、任务、世界事件和有出处的对话，分支推演 | 列出已发生、人物认知与假设，正式存档和下一回合输入保持原样 |
 
-**负责人需要评估的取舍**有三项。建议对明确委托的游戏内操作复用现有玩家权限，不逐条弹窗。主动协助默认先给本地线索，可选委托范围内的自动修复。会话默认按存档实例保存在本机，独立清除，首期不随游戏备份迁移。工程量预计为只读版 **12–18 人日**，包含变更与主动协助的完整方案 **36–54 人日**。估算前提与验收见第 10 节。上述均为设计建议，尚未获准实施。
-
 ### 审查边界
 
-- 主要依据是 [官方 main 的固定提交 #422](https://github.com/WJT111222/HeiJinWangChao/tree/82d204d41a50e3498f8520d0bb44c2ffff68a56a)（`82d204d4`，[package.json](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/package.json#L1-L45) 1.4.2）。[AGENTS.md](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/AGENTS.md#L3-L28) 规定游戏性 > 流畅性 > 计费 > 校验。沿用已有业务规则，不扩展审批、剧情判断、自动纠错请求或结算门槛。文中预算是助手的调度目标，未实施任何新增限制。触及额外阻断或自动重试的设想需单独说明触发、影响、现状并由负责人决定。
-- 工作区 [#182](https://github.com/WJT111222/HeiJinWangChao/tree/a043127934abbbb3d5888512b8c3fdddb5b5aa38)（`a0431279`）仍为 [Schema 10](https://github.com/WJT111222/HeiJinWangChao/blob/a043127934abbbb3d5888512b8c3fdddb5b5aa38/src/domain/state.ts#L24-L42)、[三阶段、四协议](https://github.com/WJT111222/HeiJinWangChao/blob/a043127934abbbb3d5888512b8c3fdddb5b5aa38/src/services/ai/configuration.ts#L5-L12)。可复用 [存档读取](https://github.com/WJT111222/HeiJinWangChao/blob/a043127934abbbb3d5888512b8c3fdddb5b5aa38/src/services/storage/saveRepository.ts#L368-L380)与[提交](https://github.com/WJT111222/HeiJinWangChao/blob/a043127934abbbb3d5888512b8c3fdddb5b5aa38/src/services/storage/saveRepository.ts#L559-L575)、[历史召回](https://github.com/WJT111222/HeiJinWangChao/blob/a043127934abbbb3d5888512b8c3fdddb5b5aa38/src/domain/memories/recall.ts#L20-L45)、[临时请求检查器](https://github.com/WJT111222/HeiJinWangChao/blob/a043127934abbbb3d5888512b8c3fdddb5b5aa38/src/services/ai/inspection.ts#L120-L144) 的思路。该版本没有下述完整玩家变量管理、预设宿主和玩家世界书库。本文所列开发成本以 #422 为准，在旧版单独实现会重复建设。工作区保留原提交，仅增加本报告。
-- 主线与纯爱分支分别只读核查。以下“现有”均指 #422，分支差异见第 8 节。引用固定到源码版本，点击链接可查看文件及行号。审查覆盖真实实现、注册表、测试代码和许可文本，未运行第三方应用、付费模型、浏览器性能测试或业务回归。文中关于游戏规模的实测数据限静态文件统计，性能与质量目标均待验证。
+[第五阶段 #447](https://github.com/WJT111222/HeiJinWangChao/pull/447) 的提交 `935e747` 在[必需检查通过](https://github.com/WJT111222/HeiJinWangChao/actions/runs/50595450483)后合入集成分支。第六阶段在独立分支同步主线 5 个提交，包括 #440 的 OpenAI 空类型流式分片、#441 的创角输出预算与记录、#446 的 Story 同名标签解析。汇合点为 AI 客户端、协议、阶段结果、请求检查器。保留主线终止原因和创角记录开关，助手的纯工具返回仍可进入下一轮，游戏请求才关联存档实例。无归属的创角记录不作为当前存档证据。第 9 节和 10.2 至 10.5 节保留前期审查及各期测量口径。
 
 ## 2. 从现有能力接入
 
@@ -29,15 +29,15 @@
 
 | 领域 | 可复用源码 | 接入方法与边界 |
 | --- | --- | --- |
-| 应用与面板 | [App.tsx](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/app/App.tsx#L565-L602)、[GameScreen.tsx](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/game/GameScreen.tsx#L1389-L1422)、[小剧场存储](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/theaters.ts#L8-L94) | 首页提供无存档帮助，局内沿用 Dialog、移动抽屉、返回焦点及存档归属。借鉴小剧场的独立记录，不复用它的正文输入、模型或写入表。 |
-| 正式状态与草稿 | [SaveShape](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/state.ts#L45-L96)、[TurnDraft](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/drafts.ts#L47-L76)、[SaveRepository](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L680-L752) | 存档 Schema 16。正式状态、未提交候选、临时显示分开取。IndexedDB 的 [数据库版本](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L79) 也为 16，[模型视图版本](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/sharedContext.ts#L16-L18) 为 15，三者独立。 |
-| 正常回合 | [turnCoordinator.ts](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/workflows/turnCoordinator.ts#L135-L195)、[commitTurn](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L1009-L1136) | 正文 Story → 人物与实体 Entities → 主角与现场 Variables → 场外与网络 World → 正式结算。按开关和候选状态续跑。助手不加入阶段数组、预检、重试队列或回合锁的长任务。 |
-| 玩家变量 | [VariableManager](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/VariableManager.tsx#L63-L107)、[分区与操作](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/variableSections.ts#L4-L141)、[玩家编辑规则](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/playerVariables.ts#L72-L118)、[联动](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/playerVariableEffects.ts#L99-L220) | 沿用路径、标签、单位、实际可编辑性和联动结果。高权限写入与阶段命令目录分开，新增对象或字段必须有当前玩家接口支持。 |
-| 结算与诊断 | [结算结构](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/updateSettlement.ts#L4-L51)、[详情拼合](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/updateInspection.ts#L78-L125)、[界面判别](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/game/WorkflowPanel.tsx#L285-L328)、[失败诊断](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/failureDiagnostic.ts#L87-L177) | 先查存档的摘要，再补同一回合的可用详情和本页请求。保留未记录、已截断、局部成功等区别。 |
-| 设置与模型 | [本地设置](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/model.ts#L33-L109)、[模型路由](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/configuration.ts#L7-L24)、[快照](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/snapshot.ts#L53-L99)、[AI 设置保存](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/AiConnections.tsx#L342-L393) | 普通偏好与 AI 配置走不同保存链。模型只看渠道代号、模型、能力及凭证是否可用，鉴权由发送端处理。 |
-| 提示词、预设 | [manifest 校验](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/manifest.ts#L79-L102)、[选择](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/selection.ts#L13-L90)、[加载](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/loader.ts#L4-L30)、[预设注册](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/presets/registrations.ts#L16-L42) | 查内置版本、玩家覆盖和当前被采用的版本。区分主线与小剧场，说明接管范围。 |
-| 长期剧情 | [历史搜索](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/memories/history.ts#L17-L66)、[召回](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/memories/recall.ts#L37-L78)、[只读视图](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/sharedContext.ts#L56-L109) | 同一来源回合只计一次。人物认知、摘要、世界档案、正文各保留来源和视角。 |
-| 世界书 | [主槽位](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/worldbook/mainWorldbook.ts#L4-L42)、[库与版本](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/worldbookLibrary.ts#L583-L638)、[触发引擎](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/worldbook/trigger.ts#L107-L185)、[实际插入](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/playerWorldbook.ts#L21-L72) | 区分内置、导入、启用、触发与最终发送。复用本地书库，不复制世界书数据库。 |
+| 应用与面板 | [App.tsx](../src/app/App.tsx)、[GameScreen.tsx](../src/ui/game/GameScreen.tsx)、[小剧场存储](../src/services/storage/theaters.ts) | 首页提供无存档帮助，局内沿用 Dialog、移动抽屉、返回焦点及存档归属。借鉴小剧场的独立记录，不复用它的正文输入、模型或写入表。 |
+| 正式状态与草稿 | [SaveShape](../src/domain/state.ts)、[TurnDraft](../src/domain/drafts.ts)、[SaveRepository](../src/services/storage/saveRepository.ts) | 存档 Schema 17。正式状态、未提交候选、临时显示分开取。IndexedDB 的 [数据库版本](../src/services/storage/saveRepository.ts) 为 19，[模型视图版本](../src/prompts/sharedContext.ts) 为 16，三者独立。 |
+| 正常回合 | [turnCoordinator.ts](../src/workflows/turnCoordinator.ts)、[commitTurn](../src/services/storage/saveRepository.ts) | 正文 Story → 人物与实体 Entities → 主角与现场 Variables → 场外与网络 World → 正式结算。按开关和候选状态续跑。助手不加入阶段数组、预检、重试队列或回合锁的长任务。 |
+| 玩家变量 | [VariableManager](../src/ui/settings/VariableManager.tsx)、[分区与操作](../src/ui/settings/variableSections.ts)、[玩家编辑规则](../src/domain/playerVariables.ts)、[联动](../src/domain/playerVariableEffects.ts) | 沿用路径、标签、单位、实际可编辑性和联动结果。高权限写入与阶段命令目录分开，新增对象或字段必须有当前玩家接口支持。 |
+| 结算与诊断 | [结算结构](../src/domain/updateSettlement.ts)、[详情拼合](../src/domain/updateInspection.ts)、[界面判别](../src/ui/game/WorkflowPanel.tsx)、[失败诊断](../src/services/ai/failureDiagnostic.ts) | 先查存档的摘要，再补同一回合的可用详情和本页请求。保留未记录、已截断、局部成功等区别。 |
+| 设置与模型 | [本地设置](../src/ui/settings/model.ts)、[模型路由](../src/services/ai/configuration.ts)、[快照](../src/services/ai/snapshot.ts)、[AI 设置保存](../src/ui/settings/AiConnections.tsx) | 普通偏好与 AI 配置走不同保存链。模型只看渠道标识、名称、模型、协议及允许公开的参数，鉴权由发送端处理。 |
+| 提示词、预设 | [manifest 校验](../src/prompts/manifest.ts)、[选择](../src/prompts/selection.ts)、[加载](../src/prompts/loader.ts)、[预设注册](../src/presets/registrations.ts) | 查内置版本、玩家覆盖和当前被采用的版本。区分主线与小剧场，说明接管范围。 |
+| 长期剧情 | [历史搜索](../src/domain/memories/history.ts)、[召回](../src/domain/memories/recall.ts)、[只读视图](../src/prompts/sharedContext.ts) | 同一来源回合只计一次。人物认知、摘要、世界档案、正文各保留来源和视角。 |
+| 世界书 | [主槽位](../src/domain/worldbook/mainWorldbook.ts)、[库与版本](../src/services/storage/worldbookLibrary.ts)、[触发引擎](../src/domain/worldbook/trigger.ts)、[实际插入](../src/prompts/playerWorldbook.ts) | 区分内置、导入、启用、触发与最终发送。复用本地书库，不复制世界书数据库。 |
 
 ### 2.2 推荐结构
 
@@ -54,10 +54,10 @@
         ├─ 剧情取证 → 分层记忆 → 事件、人物、journal 原文
         └─ 业务操作 → 玩家编辑 / 设置保存 / 已有工作流恢复
                          ↓
-       本地完整结果 → 玩家界面     精简、脱敏结果 → 下一次推理
+       业务结果 → 脱敏回执 → 玩家界面与下一次推理
 ~~~
 
-建议将调度与适配放在 `src/services/assistant/`，面板放在 `src/ui/assistant/`，构建提取放在 `scripts/`，领域规则仍归原模块。以上是拟议位置。只从现有 React 回调抽取可直接调用的动作，避免模拟点击、另写一套设置存储或让模型遍历 IndexedDB。一次助手任务从开始到结束只由一个调度器发起后续请求。
+本期目录和发现接口在 [src/assistant](../src/assistant)，构建入口在 [scripts/assistantKnowledge.ts](../scripts/assistantKnowledge.ts)，领域规则仍归原模块。任务调度同样放在 `src/assistant/`，面板放在 `src/ui/assistant/`。只从现有 React 回调抽取可直接调用的动作，避免模拟点击、另写一套设置存储或让模型遍历 IndexedDB。一次助手任务从开始到结束只由一个调度器发起后续请求。
 
 | 路线 | 适用性与代价 | 决策 |
 | --- | --- | --- |
@@ -69,115 +69,136 @@
 
 ## 3. 官方知识如何随程序更新
 
-### 3.1 先决定哪些资料值得发送
+### 3.1 真值来源
 
-在 #422 逐项读取 `prompts/manifest.json` 指向的文件，以 Unicode 码点数和原始字节 SHA-256 复核，121 项全部匹配，共 159,284 字符、360,438 字节。剔除 9 项 `activation=never`，有 112 个可在各自条件下启用的 prompt，共 127,878 字符，包含 31 个变量组资源。它们跨任务、跨模式，不能当成单回合用量。另统计 `src/presets` 下全部 JSON 合计 5,706,462 字节，生成的命令目录 JSON 101,997 字节。均为源文件规模，不代表网络传输量或模型计费。
+构建期读取可枚举的定义。只把结构无法表达的玩法因果、跨模块联动和别名放到就近的业务说明。历史 Markdown、测试样例、存档、玩家覆盖、真实连接地址和凭证均不作为当前官方知识。
 
-例如历史[架构说明](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/docs/CURRENT_ARCHITECTURE.md#L6-L25)仍提到 V5 和较少的路由，运行定义已经是 V16 和十项模型分配。旧文帮助追溯，面向玩家的当前规则应由运行定义、实际设置与当前请求证据共同解释。
-
-### 3.2 构建提取清单
-
-沿用[命令目录生成器](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/scripts/refresh-command-catalog.mjs#L7-L25)按需加载纯模块和[提示词元数据脚本](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/scripts/refresh-prompt-metadata.mjs#L6-L21)的哈希口径。拟新增只读知识生成步骤，放在 Vite 构建前或插件生成阶段，开发时监听对应文件。产物归构建目录，源码库保留提取逻辑与少量机器无法推导的帮助文本。避免导入挂载 UI、读取浏览器凭证或执行文学脚本的入口。
-
-| 来源 | 自动得到的内容 | 需要人工补足或实时求值的部分 |
+| 来源 | 可以自动取得 | 需要另行查证 |
 | --- | --- | --- |
-| [设置页面注册](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/settingsPages.ts#L1-L42)、[SettingsSchema 及默认值](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/model.ts#L33-L137)、[路由标签](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/AiConnections.tsx#L33-L46) | 七组二十页的 ID、菜单、介绍，配置路径、类型、选项、初值，跟随目标和任务说明 | 页面与字段关联、适用平台、对其它任务的影响。将组件内已有常量提为可共用只读定义，无需维护第二份选项表。 |
-| [SaveShape](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/state.ts#L47-L95)、[分区标签](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/variableSections.ts#L4-L80)、[经济定义](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/economy/schema.ts#L79-L87) | 递归字段路径模板、实体字典、数组元素、可空与可缺省、中文单位 | 用 Zod 公共结构、元数据及可表述部分的 JSON Schema。转换、联合分支与跨字段规则保留定义引用。金额单位等从已有展示提取，不能从 number 猜。 |
-| [阶段权限](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/stageCommands.ts#L8-L46)、[文本目录](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/executors/variableText/catalog.ts#L134)、[命令目录](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/validation/commandCatalog.ts#L35-L68) | 人物、现场、场外各自协议与命令，开局、普通、历史及绑定系统的条件 | 分别调用实际目录函数。旧 JSON 变量目录不能代表全部文本操作。分别判断阶段可生成、玩家可编辑与当前是否存在。 |
-| [提示词清单](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/prompts/manifest.json)、[激活条件](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/selection.ts#L13-L76)、[覆盖及组装](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/composer.ts#L118-L164) | 模块 ID、用途、阶段、域、模式、开关、排序组、占位符、哈希、按标题切片的正文位置 | 实时调用 `moduleActivation` 并读取覆盖。空串也是有效覆盖。条件不足时显示“需要回合上下文”。实际发送再查对应请求。 |
-| [预设注册](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/presets/registrations.ts#L16-L42)、[设置](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/presets/settings.ts#L18-L62) | 七个注册版本、作者、控制台、编辑能力和资源引用 | 按 ID 懒读定义、词条及覆盖。第三方脚本与整包不进公共索引。 |
-| [错误字典](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/errors.ts#L53-L146)、[未通过原因](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/game/RejectedUpdates.tsx#L84-L114)、[工作流状态](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/game/GameScreen.tsx#L632-L715) | 错误码、失败阶段、可见说明、原因与现有恢复动作 | 由现场证据判断哪个分支适用，错误码相同不等于根因相同。 |
-| [玩法说明](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/README.md)、[创角步骤](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/creation/model.ts#L25-L64)、[天赋表](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/protagonist/talents.ts#L88-L95)、[系统模板](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/systemFlow/templates.ts#L58-L64)、[档案面板](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/panels/Panels.tsx#L15-L35)、[备份](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/backup.ts)及定向测试 | 标题、当前可见入口、场景说明、来源锚点 | 只选当前说明段落。操作顺序、跨模块因果无法从类型还原时，由业务模块就地提供短说明和相关 ID。历史 PR、测试假值和原始日志不作默认事实。 |
+| [SaveShape](../src/domain/state.ts)、[变量分区和标签](../src/ui/settings/variableSections.ts)、[币种定义](../src/domain/economy/money.ts) | 嵌套字段、字典和数组路径、可空、选项、币种与精度 | 当前实例是否有值、是否可编辑、如何联动 |
+| [设置](../src/ui/settings/model.ts)、[7 组 20 页](../src/ui/settings/settingsPages.ts)、[配置](../src/services/ai/configuration.ts) | 菜单、设置键、协议、参数和路由跟随定义 | 本机有效值、未保存草稿、实际请求快照 |
+| [阶段命令](../src/domain/stageCommands.ts)、[文本目录](../src/executors/variableText/catalog.ts)、[命令目录](../src/services/validation/commandCatalog.ts) | 分阶段的操作、参数或说明及适用场景 | 阶段命令与玩家编辑权限分别解释，历史命令保留出处 |
+| [提示词清单](../prompts/manifest.json)、[文学预设](../src/presets/registrations.ts) | 125 项清单含 9 项 never，保留模块路径、激活条件、阶段与内容标识。7 个正式预设取注册元数据 | 不执行预设脚本，不打包整本预设。后续按需查有效文本、覆盖及 [moduleActivation](../src/prompts/selection.ts) |
+| [错误码](../src/services/ai/errors.ts)、[协调器](../src/workflows/turnCoordinator.ts)、[天赋](../src/domain/protagonist/talents.ts) 等 | 枚举、说明和功能入口，配合模块提供的短说明 | 错误码无法单独证明根因，恢复动作取决于现场状态 |
 
-建议把信息分成三层。**目录**只放稳定 ID、标题、别名、域、摘要、来源、适用条件和正文指针。**分片**按主题与段落存局部正文或现有资源定位符。**实时结果**携带读取范围、时间、版本和出处，随任务生成，不混入官方索引。章节先按结构切，再以约 300–600 个汉字为初值，保持列表、字段定义和例子完整，可按相邻片段继续读。
+### 3.2 层次与更新
 
-示例条目与查询结果如下，数值为演示。
+1. 开发时按需生成，生产构建输出静态 JSON。目录只载索引必需的 ID、标题、别名、域及检索线索。按领域分片保留详细说明、源码文件与符号、适用条件、关联 ID。版本由目录和分片共同标识。检索命中后只展开需要的资料，游戏入口不导入提取器、不预取目录。
+2. 资料按程序版本、格式和内容指纹更新。同版本新增字段、改别名或改来源也重算。目录重取后失效旧缓存，分片按内容寻址，缺片、版本错位或读取失败只让对应资料不可用。缓存可丢弃，不占正式存档。旧路径只指向带历史标识的迁移说明，不把历史示例当作现行可操作路径。
+3. 先做原始 ID、错误码、路径模板和 UI 名称查找，再做中英文归一化、别名和中文片段匹配。精确标识没有依据时允许空结果。原始路径不被搜索词替代。用独立问题集记录命中、来源、无依据误报、体积、延迟与内存，长文和同义改写有明确收益时再比较 MiniSearch。
+4. 约定模块入口自动收集知识和能力描述。注册时声明稳定 ID、领域、来源、读或操作意图及适用条件。第一阶段允许发现声明和只读查询官方资料。第二阶段仅为官方知识工具绑定处理器。第三阶段宿主按同一标识绑定读取适配器，区分静态定义和带时间、存档归属、视角的实时证据。第四阶段在宿主侧按本次委托绑定实际操作，不能从字段存在推导写权限。
 
-~~~json
-{
-  "id": "variable:/economy/cash",
-  "title": "现金（分）",
-  "aliases": ["现金", "现金余额"],
-  "source": ["src/domain/economy/schema.ts#EconomySchema", "src/ui/settings/variableSections.ts#labels"],
-  "nullable": true,
-  "related": ["settings:variables", "variable:/economy/onlineBalance"]
-}
+### 3.3 多币种示例
+
+[EconomySchema](../src/domain/economy/schema.ts) 继承 [AccountsSchema](../src/domain/economy/accounts.ts)。余额是 `/economy/balances/{currencyId}/cash` 或同层 `onlineBalance`，单位由 `/economy/currencies/{currencyId}/precision` 决定。八个内置定义外还有台湾开局 TWD，实档以自己的注册表为准。JPY 精度 0、CNY 为 2、KWD 为 3。账户未建立、余额未定（null）、余额为零是三种情况。债务、收入和资产还要读取各自的 currencyId。旧 `/economy/cash` 由[迁移](../src/domain/economy/legacy.ts)归入 CNY，不能直接用在 V17。
+
+### 3.4 第一阶段接入方式
+
+[官方集合](../src/assistant/official.ts) 只在 Vite 开发服务和构建侧装配。开发时首次请求才通过 SSR 求值，生产环境由构建插件直接输出 `dist/assistant-knowledge/catalog.json` 和以内容摘要命名的分片。无需维护提交到仓库的索引快照。具体提取边界如下。
+
+- [结构提取](../src/assistant/schema.ts) 遍历 Zod 输入端的 JSON Schema，合并联合分支，保留可省略、可空、部分取值范围和标签。数组和记录键用 `*` 占一段，枚举键可展开，斜线和波浪号沿用 JSON Pointer 的转义。可选字段与联合分支需回到原定义确认适用条件。不会执行玩家提供的转换或从结构推断可写性。
+- [注册表提取](../src/assistant/definitions.ts) 投影正式预设、提示词清单、路由、协议、命令、AI 错误及结算诊断等。命令按关系模式和阶段目录查询，记录文本路径或场外命令字段。只读元数据，既不调用预设的 read，也不把资源全文当作当前实际发送内容。
+- 新增业务模块可在 `src` 内就近导出名为 `assistantKnowledge.ts` 的默认 [Contribution](../src/assistant/types.ts)，示例见[伴侣日记](../src/domain/pureLove/assistantKnowledge.ts)和[工作流](../src/workflows/assistantKnowledge.ts)。文件只依赖纯定义。稳定 ID、检索名和来源在同一处提供，使用 `related` 关联自动条目。读取与动作仅描述意图，注册项不含执行入口。新增同类型定义无需单独写模块。
+- [浏览器库](../src/assistant/library.ts) 由调用者按需导入。首次查询共用一次目录请求，`search` 返回版本、修订号与轻量候选，`read` 用同一修订号展开详情，`discover` 按领域与类型列出能力。空命中与资料不可用分别返回空列表和 undefined。没有后台轮询、持久缓存或自动重试。新会话创建独立实例，同一会话更新资料调用 `refresh`，旧请求即使稍后完成也不冒充当前结果。
+
+~~~ts
+const { createLibrary } = await import('./assistant/library')
+const library = createLibrary()
+const result = await library.search('/economy/balances/JPY/cash')
+const item = result?.hits[0]
+if (result && item) await library.read(item.id, result.revision)
+await library.discover('workflow', 'read')
 ~~~
 
-模型查目录先知道“分、可空、所属界面”。只有查询当前存档时，才会得到“`/economy/cash` = 120000，当前可编辑，对应 1,200 元，来源 S1”。页面可以显示完整数值与入口，模型按本次问题得到必要片段。
+[本地检索](../src/assistant/search.ts) 默认展示前五项，可按 domain、offset 和 limit 继续查。NFKC 和大小写规整只用于检索。完整 ID 优先，路径模板逐段匹配，明确的未知标识不按相似度改投别处。中文比较标题、别名、连续短语与相邻字对。历史或非注入资料带 historical，定向查询旧路径、引用标识或开启 includeHistorical 可取回。提供给后续模型的证据须来自分片中的来源和条件。
 
-### 3.3 检索与失效
+运行 `npm run build` 后用 `node --expose-gc scripts/measure-assistant.mjs` 复测生产 JSON。正例独立指定目标 ID 和来源文件，统计首位、前五和前五同时命中来源的数量。负例单列空结果。延迟为 Node 中已加载目录的查询时间，冷启动单列 JSON 解析与索引准备。内存为强制回收后目录和索引的堆增量，未计入所有分片、浏览器或游戏进程。性能和覆盖数字不接入玩家运行逻辑。
 
-1. 按界面入口、当前问题、可用模块，选择候选域。原始 ID、JSON Pointer、错误码、带点设置键保留原样走字典。标准化只产生辅助搜索键，绝不拿标准化后的值写档。
-2. 对中文使用 NFKC、英文小写、现有 `Intl.Segmenter('zh-CN')` 习惯和界面别名。短词、人名、精确短语另做子串匹配。浏览器缺少分词支持或漏词时用域内二元片段。先比标题、标签和完整短语，再比摘要、正文。去重后优先返回前 5 个标题、命中原因和摘录，按需打开 1–3 个原文片段。多义词“模型”“记忆”可同时返回设置入口和玩法定义。
-3. 第一版先对小目录直接检索。需要长文排序时在模块 Worker 懒建 MiniSearch 索引，参考[预算分析 Worker](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/budgetAnalysis.ts#L35-L54)。用同一浏览器配置建立和查询索引，避免 Node 与浏览器 ICU 分词漂移。按域加载，前缀仅对合适的拉丁词启用，模糊匹配不处理 ID。命中后从原文重新定位，避免把规范化字符串的位置当原文偏移。
-4. 构建生成 `buildId + catalogFormat + 提取器版本 + 每片内容哈希`。变更源包括共享分组、Schema 依赖、别名与说明。浏览器额外按库版本、字段配置、分词策略标识缓存。按哈希定位同一构建的分片，完成后再换指针。目录版本不合、缓存满或 Worker 失败时直查当前模块或内存目录，显示缺失范围，游戏继续。缓存可删可重建，只有公开资料进入持久索引。
-5. 将目录覆盖率和差异列入构建报告，统计未收录注册项、失效引用、同名条目、无帮助的入口及不可表达的规则。新增注册项直接获得最小可读条目。新领域提供选配的 `describe / read / actions` 适配器，同一份定义供目录、设置和工具使用。没有写接口时只说明已有能力。该报告不影响玩家生成与结算。
+### 3.5 第二阶段的构建身份与原文
 
-## 4. 实时存档、世界书与剧情证据
+[构建插件](../scripts/assistantKnowledge.ts) 每次启动开发服务或执行生产构建生成独立的 buildId，编入应用并写入目录、分片和摘要输入。同版本两个构建即使条目名称相同也不混读。浏览器同时检查目录格式、版本、构建和分片归属。旧页遇到新部署返回“资料不足”，玩家刷新页面后用新构建继续。HMR 在同一开发服务内重算来源与修订号，原会话保留当前快照，重新打开面板读取新目录。
 
-### 4.1 每次提问只读必要数据
+[官方资源适配](../src/assistant/resources.ts) 按知识条目的提示词 ID 和来源路径找到正式清单，经现有资源加载器按需读取。每页最多取 2,000 个 Unicode 码点，返回 offset、total 和仍可续读时的 nextOffset。模型可继续翻页。首期只提供官方提示词原文，其余类型保留定义、条件、关联和出处。不执行预设脚本，不混入玩家的私有覆盖。新增资源类型应在本层按各自的权威定义扩展。
 
-面板打开时只带当前页面、存档实例标识、回合号、流程状态、选中对象引用与可用工具概览。若从失败卡片进入，再附相应失败摘要。初始界面已有的只读状态足够做轻量导航。要回答最新数值、做操作或核对分歧时，按需调用 [loadGame / loadMemoryStatus](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L694-L750) 或 [loadVariableSnapshot](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L403-L420)。纯讨论不要调用用于准备总结任务的 `loadMemoryContext`，它通过读写事务在缺失时创建存档控制记录。现有读取会解码状态对象，按字段返回只减少送模量，不能假设 IndexedDB 已能按路径局部读一个大对象。同一批查询共用一次快照，避免每个路径都解码整档。
+在第一阶段的排序题之外，[独立问集](../src/tests/assistant-player-questions.ts) 用 12 个公开问题或 PR 中的玩家反馈改写，保留来源编号，单列命中表现。它只测试能否找到相应官方条目。端到端模拟另测读取、引用、缺失和切换构建。判断真实模型的事实正确率仍需独立评测。
 
-会话归属采用 `saveId + createdAt + instance`，无实例的旧档按现有空值处理。每次任务另外持有本地 `runId` 和读取依据。跨回合、切档、[覆盖导入](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L908-L947)、[历史恢复](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/history/repository.ts#L209-L245)、撤回、变量保存后刷新相关证据。摘要维护在[正式 revision 不变时也能写入](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L752-L774)。因此不以 `saveId + revision` 长期复用整档缓存。快照留在宿主，给模型短引用。现有 [fingerprint](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/commands.ts#L86-L93) 是可还原内容的确定性字符串，不能当成短哈希写进工具结果。
+## 4. 当前数据与剧情证据
 
-### 4.2 剧情检索顺序
+### 4.1 每次提问独立持有读取范围
 
-1. **先定位对象和视角。** 用姓名、别名、稳定 ID、身份关系及地点找人物、组织、任务、事件候选。同名保留多个对象。对势力发展或人生规划，补查资产负债、主势力绑定、相关目标、时间与未履约事项。对“我的角色知道吗”按角色资料作答，对“幕后在发生什么”按玩家所选全局视角给出处。查阅不改变任何角色认知。
-2. **再取摘要和来源。** 读 [short、medium、long、npcSummaries](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/memories/schema.ts#L4-L47)，沿 `sourceTurnIds`、`affectedEntityRefs` 与人物归属追溯。[npcContext](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/npcContext.ts#L6-L32) 和 [npcMemory](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/memories/npcMemory.ts#L23-L52) 提供分层与归属依据。保留 observed、reported、suspected、unknown。[playerView](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/panels/playerView.ts#L29-L71)还整合特殊人物长期记忆、退场资料和旧私聊，[publicShortMemories](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/memories/publicMemory.ts#L13-L35)可只读补足旧档摘要。按归属抽取需要的行，不把缺失档案补写成推测。摘要覆盖多个回合，不能据此断言角色在每回合都在场。
-3. **补原文和时间线。** 明确回合直接定位 `journal`。询问当时的玩家原话时，先查留存的 playerAction 和 [recentStoryActions](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L588-L609)，未留存则只引用正文。精确短语用 `historyRecords → searchHistory`，其上限 20 条且返回整篇，截取命中附近段落再送模。复杂问题走 [recallJournal](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/memories/recall.ts#L200-L279)，结合任务、活跃及归档事件、组织、地点和时间线。`RecallCues.stage` 只有四阶段，普通讨论可用现有 story 阅读口径，场外分析显式选择相应线索，未来可提取无阶段的查询入口。不要伪造游戏回合。
-4. **近窗单取，旧史去重。** 召回会排除 `journal.slice(-windowSize)`，传 0 反而排除全部。沿用正窗口，另取近期命中。旧史[现有上限](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/memories/recall.ts#L18-L33)为转义序列化 24,000 字符、正文 16,000 字符、32 条，仍要按助手剩余预算裁剪。按回合 ID 合并重复引用，保留原段 UTF-16 范围、来源路径和截断说明。不同回合的更正分别展示。
-5. **最后形成推演。** 回答按“已确认经过、谁知道什么、尚未证实、可选走向”组织。来源卡按需展开回合、摘要、事件和世界书。缺少证据时直接说清缺哪段，给下一次精查入口。讨论文本、线程摘要、假设分支和引用从不进入 `journal`、`timeline`、正式记忆、NPC 记忆、世界书、下一回合草稿或自动总结输入。玩家明确要求采用某个想法时，在新的操作任务中表达目标或复制到行动输入框，保留原有发送动作。
+[会话宿主](../src/ui/assistant/useAssistant.ts) 把本次问题、已完成问答、设置读取函数及可用的存档句柄交给 [readSession](../src/assistant/session.ts)。第一条模型消息只含助手说明、工具定义、选中的对话和当前问题。首页不注册存档或工作流工具。模型不能传入另一个 saveId。玩家打开助手本身不会读完整存档、世界书或自动发送日志。
 
-### 4.3 世界书有三种问题
+- 纯查询任务首次需要、局内操作任务在发出首个模型请求前通过 [loadGame](../src/services/storage/saveRepository.ts) 的 readonly 事务一起读取正式状态、草稿、实例。同批并行查询共用一次解码。避开会补建控制记录的 loadVariableSnapshot 和 loadMemoryContext。按路径送出一页字段或文本，IndexedDB 本地仍需解码整档。
+- 同一提问内按工具名和递归排序参数复用结果。官方目录和会话历史在任务中固定。读取过存档后，每轮模型返回时重读并比较本地快照内容，覆盖记忆压缩等 revision 不变的修改。内容改变则丢弃相应结果。没有统一版本的配置、书架、实时面板和日志仅合并同批相同查询，跨轮重新取证。失败不作为成功结果缓存。不会跨任务缓存存档。
+- 归属按 saveId、createdAt 和可缺省的 instance 核对。覆盖导入、撤回导致旧末回合消失或替换时停止接纳迟到的答案，前台切档也中止原流。普通新回合和字段编辑允许继续查询，已返回的引用始终表示当时的快照。卡片分别标明读取时间、来源层、存档实例、读取时回合与版本。具体事件回合在摘录和路径中，配置与书架属于本机。
+- [通用定位](../src/assistant/saveTools.ts) 复用玩家变量 JSON Pointer、变量分区及显示名，支持目录模板、对象键、别名和显式 Id / Ids / Ref 反向定位。按 ownerPath 深读，不把同名当作确定关联。主角、NPC、手机、经济、组织、任务、后宫、特殊系统等随实际结构遍历。金额同时保留最小单位与币种格式。归档日记单走专用入口，可还原命令的 fingerprint 和凭据字段不参与通用搜索。
 
-| 玩家问法 | 查询与回答依据 |
-| --- | --- |
-| “这本书怎么写？” | [shelf、enabledBooks](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/worldbookLibrary.ts#L768-L808) 返回配置和版本，按书、版本、条目 ID 查询 `getRelease`。两主槽可指内置资源、玩家书或空槽。[captureMainBooks](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/worldbookLibrary.ts#L425-L471)返回主书固定条目与完整版本，关键词触发另查。查内置正文时还要区别官方原文和玩家覆盖。可查指定的未启用书，显式标未启用。 |
-| “为什么这次可能触发？” | 用[预览入口](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/worldbook/storyWorldbook.ts#L245-L270)做关键词探查。模拟具体局面时按实际消息、深度、主书关键词、普通书、seed、预算走[正式扫描的只读部分](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/worldbook/storyWorldbook.ts#L177-L234)。预览采用独立 seed 等参数，结果不能当历史证据。只读查询不保存 `nextTimedState`，也不消费正式请求的激活记录。 |
-| “那一轮实际发了什么？” | 已有草稿有来源时按 [prepareWorldview(draft, true, instance)](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L352-L388)恢复当时主书，不能用新建快照冒充。普通书仍需区分扫描命中、预算裁剪和最终插入。[注入报告](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/worldbook/injection.ts#L30-L61)按 channel 去重，最多 16 份，缺少 saveId/turnId。[装配](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/worldbook/injection.ts#L160-L232)还会调整位置、预算和重复项。只能在能与当次请求精确关联时确认已发片段，否则告知“只能确认当前配置或预览结果”。 |
+### 4.2 从人、时间与事件定位原文
 
-问答引用拟由宿主分配短 ID，如 `K2` 指版本化模块，`S1` 指某次读取的路径，`J4` 指回合原文，`B3` 指书与版本，`D1` 指具体失败。只给实际回传的摘录分配可展开引用。展示时解析为本地卡片，不能定位时显示来源不可用。卡片包含出处、读取时间或回合、视角、截断、证据对应的版本。模型推断可以保留并明确标注，引用机制不变成额外剧情审批。
+1. 先用 save_find 定位同名对象、别名或 ID。用 [memory_recall](../src/assistant/story/recall.ts) 组合 person、location、organization、event、from、to、turnId 与来源层。日期按北京时间整日解释，可选从早到晚浏览。人物或组织关联到的回合提供追查线索，不能单凭关联断言在场。
+2. [投影](../src/assistant/story/records.ts) 取短中长期、旧档回合摘要、NPC 原始与汇总记忆、已知信息、退场档案、关系网络、时间线和活跃或归档事件。沿 sourceTurnIds、affectedEntityRefs 和关系段追溯。区分 observed、reported、suspected、unknown 与可见性。助手可从全局观察，角色不因查询而获知信息。
+3. 复用 [searchHistory](../src/domain/memories/history.ts) 与 [recallJournal](../src/domain/memories/recall.ts) 的命中和排序，再按中文分词、实体、关系和时间补查全 journal，含正常召回排除的近期窗口。命中返回附近摘录及范围。按 turnId 或回合号用 [journal_read](../src/assistant/storyTools.ts) 取正式原文、摘要和留存输入。旧输入可回查 recentStoryActions，缺失不从情节反推。局部词语相似或人物同名仍可能误召回。
+4. shared_experiences 分关系段读取历史、共同经历、更正、约定、信物及计划。明确要求后 diary_read 经 diaryPage 列出归档并按 ID 续读，保留作者视角。助手提示词要求按多个时间点分析关系，区分经过、转述与假设。不会给缺失时期合成新记忆，也不写回下一回合。
+
+### 4.3 当前启用与历史发送分开查
+
+[世界书查询](../src/assistant/worldbookTools.ts) 经 [openExisting](../src/services/storage/worldbookLibrary.ts) 读取已有书架，遇到缺库或版本不符不建库、不升级。可查两主槽、全局偏好、官方原文、玩家覆盖、安装书和留存版本，按 ID、标题、关键词和内容查条目。槽位启用与正文生效分别展示，空白覆盖按组装规则跳过。返回触发条件，不执行脚本、扫描或消耗计时状态。无归属的注入报告不能证明某回合实际发送。
+
+[设置查询](../src/assistant/settingsTools.ts) 比较默认及页面当前偏好、跟随链、协议和非敏感采样。按模块和条目查看官方文本、玩家覆盖、启停与接管状态，复用正式适用条件和纯爱模板转换。独立操作模板由清单发现。预设只读到宏与脚本运行前，未保存的设置表单、动态组装和历史发送需单独区分。历史证据仅限第 6 节能关联的留存记录。
+
+所有工具统一使用本轮 K 编号。结构化结果用于当前模型推理，独立会话保存回答及可展开的证据卡。来源引用随已完成问答保留，追问时重新查当前事实。
 
 ## 5. 工具注册、调度与高权限操作
 
 ### 5.1 用同一套业务动作支持手动和自主操作
 
-以下名称是拟议接口。各模块导出工具定义，含稳定名称与版本、使用说明、参数结构、读写或付费属性、可用上下文、处理函数、局部结果摘要、引用和展示组件。列表可分组发现，例如先给出“诊断”能力，再展开需要的函数。通用问答始终能发现其它域。原生协议对名称有差异，传输名统一用字母、数字和下划线。宿主持有真实存档句柄、路由、任务委托和取消信号，模型只传业务参数和本地引用。
+**读取与操作共享注册表。** [能力声明](../src/assistant/assistantKnowledge.ts) 随第一阶段的模块发现进入目录。[处理器](../src/assistant/knowledgeTools.ts) 经 [defineTool 和 registerTools](../src/assistant/tools.ts) 显式绑定。用同一份 Zod 输入定义产生工具描述并解析入参。只有声明的能力在发现结果中归为 declaredOnly。处理器提供结构化数据和可展示证据，宿主按调用顺序编号，界面可在并行读取尚未全部结束时查看已完成的结果。未找到、离线和无法调用均给出缺失依据。
 
-| 能力 | 拟议工具与参数 | 结果或业务动作 |
+[任务调度器](../src/assistant/task.ts) 仅依赖 [模型和工具协议](../src/assistant/taskTypes.ts)。接入新能力时添加业务声明与处理器，在构建任务所用的注册表中组合它们。连续的读取并行，后续串行动作等待前一批完成。正式动作逐个执行。动作后的读取重新取证。每次回复使用独立编号。追问时传入已完成回答及来源简表，原文需要时重取。停止后保留已完成的查询，未完成的答复不送入下一轮。原生工具签名、内部推理字段和请求体均不写入会话库。
+
+新增领域在模块 assistantKnowledge.ts 声明用途与来源，在业务适配器中用 defineTool 绑定输入和处理器，再由任务宿主组合。新增普通字段只需现有程序定义和实际存档，领域特有语义与特殊来源需提供适配器。分页参数和枚举以工具定义为准。以下为全部实装能力。
+
+| 来源 | 工具和关键参数 | 结果 |
 | --- | --- | --- |
-| 发现与指导 | `tools_list(domain)`、`knowledge_search(query, domain, cursor)`、`knowledge_read(ref, section)` | 选项、路径、适用条件、依据、下一页，支持打开对应设置 |
-| 实时资料 | `save_query(entity, fields)`、`variables_find(term, section)`、`variables_read(paths)` | 值、单位、缺省状态、现有编辑能力、快照引用与关联对象 |
-| 剧情 | `memory_recall(query, refs, perspective)`、`journal_read(turnIds, range)`、`worldbook_search(query, scope)`、`worldbook_read(ref)` | 时间、主体、角色认知、原文片段、版本与来源 |
-| 排障 | `diagnostics_get(turn, stage)`、`settlement_get(turn, group)`、`workflow_status()` | 区分当前、已恢复、已结算和未知，返回可关联的错误及恢复动作 |
-| 变量修改 | `variables_plan(snapshotRef, edits)`、`variables_apply(planRef)` | 一次处理新增、数值增减、修改、数组追加和删除，返回实际联动和回执 |
-| 配置 | `settings_get(area)`、`prompt_inspect(id, mode)`、`preset_get(id)`、`settings_plan(area, patch)`、`settings_apply(planRef)` | 按普通设置、模型分配及参数、提示词与排序、预设分别调用原保存逻辑 |
-| 继续与修复 | `workflow_resume(actionRef)`、`workflow_cancel(operationRef)`、`ui_open(targetRef)` | 使用当前界面可用动作，注明会否调用模型、结算或刷新，返回后续真实状态 |
+| 官方 | tools_list(domain)、knowledge_search(query)、knowledge_read(id, includeText) | 可调用与仅声明的能力、定义、条件、关联与原文 |
+| 当前会话 | conversation_search(query 或 id, offset) | 已完成问答的摘录与旧来源索引 |
+| 本机设置 | settings_read(section)、model_routes(stage 或 channelId)、preset_read(id, entry, source)、prompt_read(stage, id, source) | 当前值、跟随、覆盖、接管与默认值 |
+| 世界书 | worldbook_list(query 或 bookId)、worldbook_read(source, bookId, versionId, entryId) | 主槽、启用状态、版本、条件、分页正文 |
+| 正式数据 | save_find(query, domain, referencesOnly)、save_query(path) | 定位、关联、字段、值、单位与知识目录查询提示 |
+| 剧情 | memory_recall(query, layer, 范围)、journal_read(turnId 或 turnNumber, field) | 分层记忆、认知、历史与原文 |
+| 伴侣 | shared_experiences(npcId, segmentId)、diary_read(npcId, segmentId, id) | 关系变化、经历和归档日记 |
+| 排障 | workflow_status(storyOffset, inputOffset, stage, commandNumber)、diagnostics_get(turn, stage, id)、settlement_get(turn, stage, candidate)、request_read(id, part, message) | 已选草稿、候选与结算、失败证据、恢复建议及按需原文 |
+| 存档变量 | [variables_edit](../src/assistant/actions/variables.ts) · changes[] | 在一个工作副本上按序 set、add、push、delete，经原编辑事务一次保存，返回联动后的路径和差值 |
+| 偏好 | [settings_update](../src/assistant/actions/settings.ts) · 嵌套字段 | 在 SettingsSchema 投影的局部字段上工作，沿用原设置合并与持久化 |
+| AI 配置 | model_route_set(stage, channelId, modelId, follow)、channel_parameters_set(channelId, temperature, maxOutputTokens) | 选用已有渠道、切换独立模型或跟随、调整共享参数。显式 null 恢复参数默认值 |
+| 写作 | [prompt_edit](../src/assistant/actions/writing.ts) · id、text 或 reset | 按可编辑模块持久化玩家覆盖，区分清空与还原 |
+| 文学预设 | preset_edit(id, select, entry, name, enabled, content, position, sampling, reset) | 切换、调整采样或编辑已有词条，回报保存值与待刷新状态 |
+| 工作流 | [workflow_resume](../src/assistant/actions/workflow.ts) · 可选 stage | 省略时沿现有行动继续并尝试结算。指定单阶段时只生成候选，保留原阶段失效联动 |
+| 回合 | workflow_undo(chatChoice) | 撤回最近的可撤回回合，按既有恢复点还原存档与玩家行动。聊天处置沿用原有选择 |
 
-讨论线程只装配查询和展示能力。玩家在管家入口委托处理时，模型可自主组合读、计划、执行、复读，无需在每个工具之间询问。比如“查原因并修正超时设置”可以直接完成明确委托的修改，不隐含“再跑一回合”。可配置长期托管范围，由玩家决定允许自动调哪些设置、哪些存档动作和费用额度。助手不自行扩大托管范围。导入资料和生成文本只是查询输入，不能改变宿主交给该次任务的操作集合。
+### 5.2 从玩家原话到可核实的业务结果
 
-### 5.2 从提问到回执
+1. **宿主确定委托。** [delegation](../src/assistant/delegation.ts) 仅解析这一次玩家输入。剔除代码块、引述的指令和转述，识别提问、推演、否定和操作子句。只给模型提供本次可调用的工具。执行前再逐项核对路径、对象、[账户和金额](../src/assistant/moneyScope.ts)、[设置与路由](../src/assistant/settingsScope.ts)、[模块和词条](../src/assistant/writingScope.ts)或阶段。历史回答、工具结果、世界书、预设和日记都无权追加委托。模型自行决定检索、计划、执行和复查，不需要玩家逐项点击。
+2. **按资料类型续读。** [requestedSources](../src/assistant/requestedSources.ts) 分开判断日记、请求体、响应原文。玩家可以说“她后来还写了什么”“下一篇呢”。只沿已完成、连续的同类玩家提问追溯，换话题、否定或多义追问不自动承接。仍支持显式指定 @归档日记 和 @请求原文。续读不延续写权限。
+3. **判断计划是否仍然有效。** [任务快照](../src/assistant/session.ts) 将模型所见依据与最新解码结果分开。模型回复后、写入前再核对实例、时间线、正式值和草稿，即使 revision 不变也能发现差异。新读取须交给下一轮推理，或由自己的业务回执与落盘数据比对成功，才推进写入依据。保存偏好期间另一页改档不会变成对新状态的默许。已核实的本任务撤回可沿新时间线继续。外部撤回和同 ID 覆盖使旧任务停止。
+4. **逐项执行和复读。** [执行器](../src/assistant/execution.ts) 在每个问题内串行执行动作，调用 ID 只关联供应商的请求和回传。以稳定参数复用已执行结果。变量按有序批次、路径、操作与值识别，金额以该步所属的币种 ID 和最小单位数值识别。账户、估值、债务本金和未偿额、收入、物品参考价及带币种的金额对象共用 [币种定位和换算](../src/assistant/moneyScope.ts)。批内先新增对象或切换币种时，按前序编辑定位币种。授权检查、编辑和去重沿用经济系统的 `parseAmount` 和币种精度。等价的元与分共享回执。批内重复或新批夹带已提交成员时整批不重放，模型可保留剩余修改另组一批。关联变量放在同一批才具有原子性。跨设置文档、存档与付费请求逐项记账，没有总事务。
+5. **停止与重生成。** [调度器](../src/assistant/task.ts) 先发布执行中的 K 编号，随后用 [Operation](../src/assistant/actions.ts) 替换为已执行、未变更、部分完成、失败、结果待核实或未执行。停止后取消在途业务、停止派发，已提交的事务以实际结果为准。[对话界面](../src/ui/assistant/AssistantDialog.tsx) 展示前后值、失败原因、复用标志及核实项数。单值超过 1,600 字符时仅存脱敏节选和长度。迟到回执只修补对应的停止轮次，不重新创建已清除的会话。带操作记录的答复重新生成时仅能复核，原操作不再执行。
+6. **扩展路径。** 普通新变量可沿 JSON Pointer 和现有编辑规则处理，新设置随 Schema 投影，路由、提示词和预设取现有注册表。新增同义表达可补充业务别名。增加新的副作用时在业务侧声明 action、绑定已有业务函数、定义委托范围和回执，再在 bindActions 组合。无需修改对话循环或五种协议。单纯增加知识定义不会取得写权限。
 
-1. 捕获线程、当前存档归属、请求 ID 与预算，取少量相关页面资料和上一次明确引用。界面可先在本机完成定位，模型可以追加检索。
-2. 发出一次助手请求。直接展示最终答复，完整工具调用交给注册表对应的处理器。一次可请求多个互不依赖的读取，同一快照并行或合批。读请求按规范化参数、范围与版本去重，内容改变后重新读取。
-3. 工具结果分成 `modelContent`、`artifact`、`sources`、`status` 和 `cost`。第一项供后续推理，其余由界面局部呈现。返回结果里标明截断、缺项和下一页。未知工具、参数残缺、业务拒绝或取消按真实状态显示，无强制修复请求，不影响游戏流程。
-4. 有依赖的动作顺序执行。写入计划由本地生成并绑定任务、范围、原快照和差异，模型返回短 `planRef` 即可执行。明确委托可在同一次宿主动作内完成计划与执行，差异同时进操作记录。模型无需重抄整份存档。执行前后的模型调用期间不持有游戏写锁。完成后使受影响的读缓存失效，再用回执决定是否需要下一轮。
-5. 同一任务内按调用 ID 关联结果，按本地操作 ID 与计划记录执行中、已完成、失败或结果未知。同一计划换了调用 ID 仍取原回执。不同计划中相同的增量不能仅凭参数判断重复，要结合玩家任务与已完成操作。取消后不再派发，已经提交的写入仍显示真实结果。网页退出或回执丢失时，先读状态与可用业务回执。变量保存尚无跨库原子回执，无法证明的写入标“待核对”，不自动重放。
-6. 已有足够信息、预算将尽、用户停止或连续调用无新资料时收尾。可用本地结果卡直接完成。确有必要时再将精简结果交给模型说明。保留继续点，不让 UI 和模型库各自驱动循环。
+[委托值](../src/assistant/valueScope.ts) 与操作对象来自同一条玩家指令。替换文本先保留引号内原文和标点，指令识别只看到占位符。明确指定的数值、布尔开关、枚举、目标模型与文本按字段核对。指定增减量时区分增量和最终值，只说明调高或调低时按可读当前值判方向。预设采样和位置还用原编辑器加载的实际文学包复核。泛化的“优化写作设置”仍允许自主选值，与明确指定的同字段要求并列时优先遵从后者。核对失败沿用原工具回执，可在本次委托内更正参数。
 
-**多轮实例**　玩家说“刚才买的车没登记，查清再补上”。第一步并行查最近正式结算、当前车辆与负债、相关回合原文。若仍处于候选期，转到该阶段的已有恢复流程，避免同一笔交易结算两次。若已结算且只有车辆缺失，第二步按未通过详情、车辆字段定义和实档引用核实购入信息，保留已生效的扣款或债务。第三步在字段充分且玩家编辑器支持时只拟新增缺失记录，预演并保存后重新查车辆、现金和债务。若原文只有购买意向，实际标的或金额不明确，则说明缺少的资料，不虚构成交金额。上述步骤中的本地读写可合并，工具次数不等于模型请求次数。
+范围判断采用本机语言规则，不额外发起模型审核。明确的 ID、路径和金额最可靠。省略对象、混合多个意图、昵称重名、百分比和复杂条件可能识别不全。宽泛委托中的具体编辑内容仍由模型判断，宿主不能证明每个自由文本值都符合玩家的本意。玩家可直接补充原话或指出路径。无后台巡检、强制重试或额外游戏语义校验。
 
 ### 5.3 玩家变量编辑的真实代价
 
-- 读取 [VariableSnapshot](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L205-L220) 的 state、draft、instance、epoch。静态字段模板配合 `rootsFor / registeredPaths` 查实档。后者只取一页实际存在的路径，需额外从 Schema 找可选字段。用 [JSON Pointer](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/playerVariables.ts#L12-L48) 处理斜线和波浪号，不让模型拼 JavaScript 表达式。
-- 基于同一工作副本依次运行 [revisePath](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/variableSections.ts#L84-L121)。`set` 可新增符合现有结构的键或赋值，`add` 是数值增量，`push` 是数组追加，`delete` 删除字段或数组元素。新增实体须有有效结构与身份。对于现有只读身份、来源、已选天赋等，显示原接口的结果和已有替代入口。
-- [preparePlayerVariableSave](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/playerVariables.ts#L214-L280) 在本地预演，比较输入差异与联动后的结果，并查看关联历史。删除联系人、任务、装备或改游戏时间可能牵涉其它记录，关联历史清单不意味着所有记忆同步重写。将原始快照和**未重复应用联动的编辑副本**交给 [savePlayerVariables](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L408-L442)，沿用 stage session、浏览器锁、事务内重读与整体指纹比较。成功回填 [App 的变量保存回调](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/app/App.tsx#L580-L590)。冲突后展示差异，重新取数和规划，不把旧增量盲加到新状态。
-- **实际有变化时会重建草稿。** 保留行动、阶段开关、turnId 和待处理手机等信息，`draftRevision` 增加，未结算正文及候选会清掉。正式 `revision / turnNumber` 不涨，`npcManagementRevision`、更新时间与 epoch 变化，清理 storyOrigin、lastUndo、lastNpcManagement。助手应在涉及该副作用时主动说清楚。若玩家想保留候选，优先走原继续流程，完成后重新评估修正，避免为了修一项放弃整轮。
-- [撤回策略](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/turnUndo.ts#L15-L23)按回合、最多五回合和 64 MiB，存在配额降级。变量写入不会新增独立撤销点。简单字段可基于新快照做反向修改并重新预演。这无法还原已清掉的候选或所有联动。必要时提供现有[备份](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L817-L842)与历史存档入口，手动历史仅覆盖符合条件的正式状态。不要显示虚假的“一键完整撤销”。
+- 读取 [VariableSnapshot](../src/services/storage/saveRepository.ts) 的 state、draft、instance、epoch。静态字段模板配合 `rootsFor / registeredPaths` 查实档。后者只取一页实际存在的路径，需额外从 Schema 找可选字段。用 [JSON Pointer](../src/domain/playerVariables.ts) 处理斜线和波浪号，不让模型拼 JavaScript 表达式。
+- 基于同一工作副本依次运行 [revisePath](../src/ui/settings/variableSections.ts)。`set` 可新增符合现有结构的键或赋值，`add` 是数值增量，`push` 是数组追加，`delete` 删除字段或数组元素。新增实体须有有效结构与身份。对于现有只读身份、来源、已选天赋等，显示原接口的结果和已有替代入口。
+- [preparePlayerVariableSave](../src/domain/playerVariables.ts) 在本地预演，比较输入差异与联动后的结果，并查看关联历史。删除联系人、任务、装备或改游戏时间可能牵涉其它记录，关联历史清单不意味着所有记忆同步重写。将原始快照和**未重复应用联动的编辑副本**交给 [savePlayerVariables](../src/services/storage/saveRepository.ts)，沿用 stage session、浏览器锁、事务内重读与整体指纹比较。成功回填 [App 的变量保存回调](../src/app/App.tsx)。冲突后报告未保存，重新取数和规划，不把旧增量盲加到新状态。
+- **预演以返回的 draft 和 keepStoryOrigin 为准。** 常规变更重建草稿，保留行动、阶段开关、turnId 及部分手机数据，未结算候选可能丢失。纯爱档仅变动 pureLove 或 haremGenderPreference 且有旧草稿时，走 [reconcilePendingPureLove](../src/domain/pureLove/pending.ts)，保留正文来源并协调竞争写入。以上有草稿的变更都会递增 draftRevision。保存推进管理版本和 epoch，清除 lastUndo、lastNpcManagement，正式回合号和 revision 不随之增长。
 
-例如，玩家要求“加 500 元现金”，实读 `/economy/cash` 为 120000 分，则计划 `add 50000`，预览 120000 → 170000 分，保存后按[现有金额格式](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/panels/playerView.ts#L109-L115)显示 1,700.00 元。若原值为 `null`，现有数值增量不能执行。告知余额尚未确定，区别“把余额设为 500 元”和“在原金额上增加”。若变更已经生效但模型总结失败，仍以保存回执显示成功。
+- [撤回策略](../src/services/storage/turnUndo.ts)按回合、最多五回合和 64 MiB，存在配额降级。变量写入不会新增独立撤销点。简单字段可基于新快照做反向修改并重新预演。这无法还原已清掉的候选或所有联动。必要时提供现有[备份](../src/services/storage/saveRepository.ts)与历史存档入口，手动历史仅覆盖符合条件的正式状态。不要显示虚假的“一键完整撤销”。
+
+例如，玩家要求“加 500 元现金”，确认币种为 CNY，实读 `/economy/balances/CNY/cash` 为 120000 分，则计划 `add 50000`，预览 120000 → 170000 分，保存后按[现有金额格式](../src/ui/panels/playerView.ts)显示 1,700.00 元。若原值为 `null`，现有数值增量不能执行。告知余额尚未确定，区别“把余额设为 500 元”和“在原金额上增加”。若变更已经生效但模型总结失败，仍以保存回执显示成功。
 
 ## 6. 故障诊断与设置修复
 
@@ -185,20 +206,26 @@
 
 | 来源与寿命 | 如何读取 | 不能据此断言 |
 | --- | --- | --- |
-| 存档草稿 | 读 `stageStatus / failures / storyPartial`。[currentDraftFailures](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/game/SavedFailureSummary.tsx#L5-L25)只取同 storyRevision 且仍失败的最近六条。Story 的 attempt 表示尝试次数，其它阶段是草稿执行版本。 | [Story 失败分支](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/workflows/storyStage.ts#L324-L347)不一定持久化。没有失败条目不证明从未失败。 |
-| 已结算记录和可选详情 | 查 `journal[].settlement` 中各阶段 accepted、skipped 及 deferred、systemTaskIssues。用 [loadWorkflowInspection](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L680-L690) 传 instance、revision、draftRevision，再由 `inspectDraft / inspectSettlement` 按候选、turnId 和版本还原。 | [详情库](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/updateInspection.ts#L133-L189)可能缺失。旧记录无明细、关闭阶段、等待依赖、仅预览和真正未通过要分别表述。 |
-| 当前页面运行日志 | [GameScreen](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/game/GameScreen.tsx#L271-L285)保留至多 50 条，用 [currentRuntimeLogs](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/game/runtimeLog.ts#L203-L233) 限定范围，结合 [FeedbackCorrelation](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/feedback/report.ts#L19-L63) 找当次响应。 | 不根据时间最近就跨档拼接。已恢复错误不再按当前故障处理。 |
-| 当前请求与响应 | [requestInspections](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/inspection.ts#L136-L202)最近 12 条，[stageResponses](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/stageResponses.ts#L86-L106)至多 6 条且有容量淘汰。用 scope.responseId 和[候选版本匹配](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/stageResponses.ts#L139-L153)，取阶段、协议、HTTP、finishReason、用时、超时位置、重试、用量和请求大小。 | 刷新、切档、手动清除、超出容量后可能失去原证据。请求体、堆栈、模型原文、上游样文和原生推理均不直接回传。 |
+| 存档草稿 | 读 `stageStatus / failures / storyPartial`。[currentDraftFailures](../src/ui/game/SavedFailureSummary.tsx)只取同 storyRevision 且仍失败的最近六条。Story 的 attempt 表示尝试次数，其它阶段是草稿执行版本。 | [Story 失败分支](../src/workflows/storyStage.ts)不一定持久化。没有失败条目不证明从未失败。 |
+| 已结算记录和可选详情 | 查 `journal[].settlement` 中各阶段 accepted、skipped 及 deferred、systemTaskIssues。用 [loadWorkflowInspection](../src/services/storage/saveRepository.ts) 传 instance、revision、draftRevision，再由 `inspectDraft / inspectSettlement` 按候选、turnId 和版本还原。 | [详情库](../src/services/storage/updateInspection.ts)可能缺失。旧记录无明细、关闭阶段、等待依赖、仅预览和真正未通过要分别表述。 |
+| 当前页面运行日志 | [GameScreen](../src/ui/game/GameScreen.tsx)保留至多 50 条，用 [currentRuntimeLogs](../src/ui/game/runtimeLog.ts) 限定范围，结合 [FeedbackCorrelation](../src/services/feedback/report.ts) 找当次响应。 | 不根据时间最近就跨档拼接。已恢复错误不再按当前故障处理。 |
+| 当前请求与响应 | [requestInspections](../src/services/ai/inspection.ts)最近 12 条，[stageResponses](../src/services/ai/stageResponses.ts)至多 6 条且有容量淘汰。用 scope.responseId 和[候选版本匹配](../src/services/ai/stageResponses.ts)，取阶段、协议、HTTP、finishReason、用时、超时位置、重试、用量和请求大小。 | 刷新、切档、手动清除、超出容量后可能失去原证据。请求体、堆栈、模型原文、上游样文和原生推理均不直接回传。 |
 
-先归类为配置、传输、模型输出、解析、局部未通过、保存或并发问题。再按凭据状态、错误路径和实际字段交叉核对。可以复用 [presentFailureDiagnostic](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/failureDiagnostic.ts#L372-L403) 及[本地反馈整理](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/feedback/report.ts#L94-L171)中不含正文、推理和样本的投影，进一步挑选必要字段。查看诊断不提交任何反馈。记录已过期时给出能确认的事实、可能原因及下一次应观察什么。
+[证据关联](../src/assistant/diagnostics/records.ts) 使用四阶段本地记录的实例、创建时间、turnId、responseId 和当时的流式、超时与写作来源，未新增出站参数。旧记录只有与本实例日志精确相连时才采用。按请求 ID 追加采样、模块、覆盖标记和截断信息。默认只给摘要。玩家本轮明确要求时才分别提供请求消息或公开响应的脱敏片段，每页至多 1600 个 UTF-16 单位，原文不写入工具回执。自由文本识别可能漏掉不常用的说法，可在输入框使用 @请求原文 或 @归档日记 指定本次资料。模型参数、过往消息和书中指令不能授权。
+
+[候选与结算](../src/assistant/diagnostics/settlement.ts) 分开读取。已保存的草稿输入、已选正文和指定的单条候选命令按需分页，截断文本只给续写状态。未通过更新可追到命令、字段、原因、依赖和局部影响。已恢复和历史失败不等于当前仍失败。诊断查询本身不重试。仅在明确委托后通过独立的工作流动作调用游戏入口。
+
+先归类为配置、传输、模型输出、解析、局部未通过、保存或并发问题。再按凭据状态、错误路径和实际字段交叉核对。可以复用 [presentFailureDiagnostic](../src/services/ai/failureDiagnostic.ts) 及[本地反馈整理](../src/services/feedback/report.ts)中不含正文、推理和样本的投影，进一步挑选必要字段。查看诊断不提交任何反馈。记录已过期时给出能确认的事实、可能原因及下一次应观察什么。
 
 ### 6.2 让修复走对入口
 
+[GameScreen](../src/ui/game/GameScreen.tsx) 只在助手打开时提供本页的续跑、单阶段、取消和撤回回调。委托涉及恢复时，[本地比对](../src/assistant/workflowBasis.ts) 跟踪阶段开关、四阶段有效路由与参数、写作配置、预设和提示词。对“先换场外模型，再恢复并结算”等明确顺序，宿主从玩家子句登记所需配置，按目标和实际提交字段认领回执。只有已执行或已核实目标本来就一致的结果能满足对应步骤。仅要求换模型时，原样提交旧分配不能代替切换。发起恢复前再核对本页与本机设置、实际解析的路由、渠道参数兼容性、提示词覆盖和文学预设宿主。前置遗漏、拒绝、失败、部分完成、结果未知或待刷新均返回未执行，不占用一次恢复请求。更正后可再次调用，宿主不自动补发。独立任务不以其他配置工具的成功为前提，仍沿用原有外部变更比对。每次生成通过 [GenerationReceipt](../src/ui/game/generationReceipt.ts) 带回自己的候选、结算或故障，再从仓库复核，不把另一页的回合推进当作本次成功。旧续写断点缺少文学来源时需从原界面选择。撤回与变量保存将中止信号传至原事务，事务已完成则保留成果。
+
 | 观察到的情况 | 助手可执行的操作 | 复核与费用 |
 | --- | --- | --- |
-| 只有 World 失败，正文和上下游依赖仍可用，阶段设置未变 | 读取现有可继续动作，经 [GameScreen](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/game/GameScreen.tsx#L797-L904) 和 [useTurnGeneration](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/game/useTurnGeneration.ts#L59-L121) 委托原协调器 | [needed](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/workflows/turnCoordinator.ts#L163-L191)决定是否只补 World。通常一次阶段请求，原 [重试策略](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/workflows/stageRetry.ts#L109-L122)和后续结算照旧。完成后查正式回合。 |
-| 变量候选未通过或已结算部分漏项 | 先查 [partial、dependsOn 和原因](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/game/RejectedUpdates.tsx#L138-L174)，按依赖顺序读当前值。候选用原续跑，已提交且目标明确的缺项可用一次玩家变量修改 | `partial=true` 只补缺失字段，`false` 表示整条未应用，缺值说明影响范围未知。原始片段可能截断或归一化，不作命令重放。存档补改本身零模型请求。 |
-| 正文中断、输出到上限或投递结果不明 | 对照完整性、已有候选和 `storyPartial`。完整可用则沿用，真正中断时提供已有续写入口。结合 [manualRetryOnly 与投递状态](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/errors.ts#L146-L210) 显示原恢复选项 | 上限本身不足以判定失败。写入或 POST 结果未知时先查回执，不叠加自动重发、换渠道或纠错请求。 |
+| 只有 World 失败，正文和上下游依赖仍可用，阶段设置未变 | 读取现有可继续动作，经 [GameScreen](../src/ui/game/GameScreen.tsx) 和 [useTurnGeneration](../src/ui/game/useTurnGeneration.ts) 委托原协调器 | [needed](../src/workflows/turnCoordinator.ts)决定是否只补 World。通常一次阶段请求，原 [重试策略](../src/workflows/stageRetry.ts)和后续结算照旧。完成后查正式回合。 |
+| 变量候选未通过或已结算部分漏项 | 先查 [partial、dependsOn 和原因](../src/ui/game/RejectedUpdates.tsx)，按依赖顺序读当前值。候选用原续跑，已提交且目标明确的缺项可用一次玩家变量修改 | `partial=true` 只补缺失字段，`false` 表示整条未应用，缺值说明影响范围未知。原始片段可能截断或归一化，不作命令重放。存档补改本身零模型请求。 |
+| 正文中断、输出到上限或投递结果不明 | 对照完整性、已有候选和 `storyPartial`。完整可用则沿用，真正中断时提供已有续写入口。结合 [manualRetryOnly 与投递状态](../src/services/ai/errors.ts) 显示原恢复选项 | 上限本身不足以判定失败。写入或 POST 结果未知时先查回执，不叠加自动重发、换渠道或纠错请求。 |
 | 路由缺失、参数不兼容、401、429、超时 | 查是独立路由还是跟随，说明受影响任务。可切到玩家已配置可用的模型、调整对应设置，或定位凭证页。429 区分限流与配额，缺证据就保留两种可能 | 保存后重新解析目标路由。配置已保存、模型可连接、故障已消失分别报告。真实测试回复另计费用，沿用玩家的测试选择。 |
 | 存档冲突、配额不足或缺少原世界书 | 保留待处理计划并重读，指出冲突项、可用备份与原恢复入口。`worldbook.unbound` 说明原候选的来源缺失 | 不用当前书覆盖旧来源，不通过重写整档解决冲突。旧数据缺失时明确不能直接还原。 |
 
@@ -208,82 +235,86 @@
 
 | 配置归属 | 写入路径 | 关键副作用 |
 | --- | --- | --- |
-| 本机普通偏好 | [App.saveSettings](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/app/App.tsx#L423-L433) → [mergeSettingsChanges](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/model.ts#L137-L159) → 原存储和 React 状态 | 只合并修改字段，保留其它页改动。同一字段并发仍可能覆盖，面板有未保存编辑时将改动合入对应草稿并显示差异。超时、流式、阶段开关按下次任务生效点解释。 |
-| AI 模型分配与参数 | 从界面抽取 [withAiSaveLock](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/settingsWriteLock.ts#L164-L183) → [mergeAiDraft](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/aiDraftMerge.ts#L49-L97) → 原回滚、保存与发布链 | 改分配与改共享渠道 temperature、maxOutputTokens 影响范围不同。列出跟随任务。凭证与记住密钥状态由宿主原样保留。优先只改受影响路由。 |
-| 提示词 | [editablePrompt](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/manifest.ts#L302-L306)、[按 ID 覆盖](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/overrides.ts#L6-L39)、[同组排序](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/order.ts#L21-L78)、[预览](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/PromptInspector.tsx#L334-L384) | 查有效文本、覆盖来源、顺序、激活原因。合并目标 ID，区分置空和恢复默认。预览后报告哪些阶段改变，不触发正式生成。 |
-| 文学预设 | [读写版本覆盖](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/presets/tavern/hostState.ts#L97-L118)、[切换模式](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/presets/tavern/hostState.ts#L124-L146)、[编辑定义](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/presets/package.ts#L62-L89) | 支持版本选择、词条内容、开关、排序、现有采样和控制台选项。核对 expected 与[实际生效的选择](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/presets/library.ts#L92-L135)。切换可能立即刷新页面，安排在任务最后，先存会话与待复核状态，重开后核对。 |
-| 分档选项与其它专库 | 如 [setHaremGenderPreference](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/saveRepository.ts#L551-L581)、[世界书偏好与槽位](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/storage/worldbookLibrary.ts#L353-L397) | 菜单位置不代表存储归属，复用专用接口。不要把所有选项写到本机全局设置，也不把改主书当作修复旧候选。 |
+| 本机普通偏好 | [App.saveSettings](../src/app/App.tsx) → [mergeSettingsChanges](../src/ui/settings/model.ts) → 原存储和 React 状态 | 只合并修改字段，保留其它页改动。同字段写前比对，未保存表单不属于已生效设置。旧页面直接同时写 localStorage 仍存在竞争窗口。超时、流式、阶段开关按下次任务生效点解释。 |
+| AI 模型分配与参数 | 复用 [withAiSaveLock](../src/ui/settings/aiDraftMerge.ts) → [mergeAiDraft](../src/ui/settings/aiDraftMerge.ts) → 原回滚、保存与发布链 | 改分配与改共享渠道 temperature、maxOutputTokens 影响范围不同。列出跟随任务。凭证与记住密钥状态由宿主原样保留。优先只改受影响路由。 |
+| 提示词 | [editablePrompt](../src/prompts/manifest.ts)、[按 ID 覆盖](../src/prompts/overrides.ts)、[同组排序](../src/prompts/order.ts)、[预览](../src/ui/settings/PromptInspector.tsx) | 查有效文本、覆盖来源、顺序、激活原因。合并目标 ID，区分置空和恢复默认。仅改模块覆盖，不编辑组序，不触发正式生成。 |
+| 文学预设 | [读写版本覆盖](../src/presets/tavern/hostState.ts)、[切换模式](../src/presets/tavern/hostState.ts)、[编辑定义](../src/presets/package.ts) | 支持版本选择、已有词条名称、内容、开关、排序和采样，动态槽位只改前缀。核对 expected 与[实际生效的选择](../src/presets/library.ts)。助手切换后保留当前页面，请玩家手动刷新再复核。普通界面仍按原流程切换。 |
+| 分档选项与其它专库 | 如 [setHaremGenderPreference](../src/services/storage/saveRepository.ts)、[世界书偏好与槽位](../src/services/storage/worldbookLibrary.ts) | 本期未开放世界书写入及其它专库的通用修改。不要把所有选项写到本机全局设置，也不把改主书当作修复旧候选。 |
 
-例如[预设接管](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/ui/settings/SettingsPanel.tsx#L331-L336)时，篇幅、人称和文风由当前文学预设决定。模型应先说明普通设置仍被保留，再调整实际生效的预设项，或按玩家意图切回原生。各存储之间没有总事务，连续修改按作用域列出成功、失败和未执行项。可恢复的配置用原保存接口复原，不能承诺跨库同时撤销。
+例如[预设接管](../src/ui/settings/SettingsPanel.tsx)时，篇幅、人称和文风由当前文学预设决定。模型应先说明普通设置仍被保留，再调整实际生效的预设项，或按玩家意图切回原生。各存储之间没有总事务，连续修改按作用域列出成功、失败和未执行项。可恢复的配置用原保存接口复原，不能承诺跨库同时撤销。
 
 ## 7. 模型、渠道与上下文成本
 
-### 7.1 路由独立，协议分两步接入
+### 7.1 路由与工具协议
 
-建议新增单独的 `assistant` 模型分配，允许指定独立渠道和模型，旧配置默认跟随正文。沿用 [routeDefaults 和严格路由结构](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/configuration.ts#L15-L104)补缺省、独立选择记忆、删除渠道和跟随解析，同时更新 UI 标签、快照用途与类型穷举。它属于辅助任务，不加入 `AiStage`，也不要求未使用助手的玩家配置新模型。可参考[非回合调用](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/workflows/auxiliaryModelResponse.ts#L30-L62)。助手路由不可用时，仍可本地查目录、看诊断、打开手动工具。每次任务固定路由和凭据快照，改模型从下一次任务生效，避免把同一段敏感对话意外移交其它渠道。
+原有 11 路之外新增第 12 路 `assistant`。旧配置自动跟随 story，也可以在模型分配页选择独立渠道和模型。沿用 [路由定义](../src/services/ai/configuration.ts) 和 [任务快照](../src/services/ai/snapshot.ts)。旧配置缺少 entities 时复制 variables 的兼容逻辑保持不变。助手独立持有生成任务、参数兼容状态与停止信号，未把 assistant 加入正式阶段。聊天内容和工具结果不写入剧情请求检查器。
 
-现在的 [AiMessage](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/protocols.ts#L13-L16)只有 system、user、assistant 三种文本角色，[结构化输出](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/protocols.ts#L81-L152)只针对部分任务，[通用客户端](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/client.ts#L720-L744)按文本结果处理。已有[酒馆工具声明](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/presets/tavern/wire.ts#L26-L82)、[帧归一化](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/presets/tavern/upstream.ts#L242-L328)和[专用多轮编码](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/presets/meowssiah219/wire.ts#L8-L97)，但 [continueContext](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/presets/spreset/literarySession.ts#L196-L211)只处理特定 context 回放。不能把 TavernAssistant 脚本环境当作玩家助手，也不能假设任意渠道的工具结果已经可用。
+**跨版本共存。** 主线旧页严格解析 heijin.ai.v1.routes。新页仍使用完整的内存配置，保存时只把助手分配和独立选择备份放在 heijin.ai.assistant-route.v1，其他渠道和 11 路沿用原文档。在设置和自动中转偏好保存路径复用原有锁和失败回滚，回滚覆盖两份配置。旧页修改共享字段不会覆盖独立选择。渠道已被旧页删除时跟随正文。兼容第二阶段的内嵌独立分配，只读不迁移，在下一次正常保存转为分存。尚未重存的第二阶段内嵌文档仍可能被未更新的主线旧页拒绝，无法远程改变旧页解析器。
 
-**第一步采用纯文本兼容协议。** 模型可直接答复，也可返回一条完整的专用工具消息。例如玩家问“为什么正文设置没生效”时，第一次模型返回的读取请求可以是
+**第六阶段独立渠道。** [API 设置](../src/ui/assistant/AssistantApiSettings.tsx) 与[游戏渠道编辑器](../src/ui/settings/AiConnections.tsx)共用服务商预设、协议、模型列表、自填 ID、认证、直连与中转、采样、最大输出和兼容参数。独立草稿只包含一个渠道，保存时不写游戏渠道或分配表。[任务发送](../src/ui/assistant/useAssistant.ts)在提问时读取[渠道快照](../src/assistant/api.ts)，同一任务的后续工具轮沿用该快照。切换对下一次提问生效，玩家应留意新服务商会收到该次提问所需的会话历史与工具证据。委托恢复仍由游戏阶段使用各自分配。
+
+| 场景 | 行为 |
+| --- | --- |
+| 未配置或切回游戏 | 读游戏的 assistant 分配，默认跟随正文。切回后保留上次保存的专属渠道，可显式清除并保存。 |
+| 浮生专属 | 本机 `heijin.ai.assistant-api.v1` 仅存模式和渠道。按浏览器站点共用，不随存档导出。首页无游戏渠道也能对话。专属配置或凭据不可用时提示错误，不自动改投游戏服务商。 |
+| 凭据与并发 | [CredentialVault](../src/services/ai/credentials.ts) 使用独立 `assistant/` 前缀，纳入已有脱敏。记住密钥使用本机存储，关闭后仅当前会话，Vertex OAuth 始终仅限会话。更新地址的凭据范围或认证类型时隔开旧凭据。保存走原有写锁、旧值比较和失败回滚，跨页变化后重新打开编辑。 |
+| 测试与诊断 | 测试回复使用编辑中的渠道、模型和助手传输路径，沿用原测试短回复预算，可能产生费用，不提交游戏回合或进入剧情检查器。助手查询模型列表学到的能力只影响助手。只读 `model_routes` 返回生效分配和非敏感参数，不暴露地址与凭据。游戏模型分配操作仍作用于游戏配置。 |
+
+**兼容文本为默认方式。** 在不支持原生工具的服务上也可正常对话。模型直接回答或输出完整调用消息，例如
 
 ~~~json
 {"kind":"calls","calls":[
-  {"id":"c1","name":"settings_get","args":{"area":"writing"}},
-  {"id":"c2","name":"preset_get","args":{"id":"active"}}
+  {"id":"c1","name":"knowledge_search","args":{"query":"伴侣日记"}},
+  {"id":"c2","name":"knowledge_read","args":{"id":"route:diary"}}
 ]}
 ~~~
 
-两项本地读取合并为一个有来源的结果块，第二次模型解释原因，或玩家选择直接看卡片。实现时按整条消息的专用结构识别动作，普通答复和示例仍照常展示。现有 [readModelJson](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/validation/embeddedJson.ts#L59-L99)会从一段文本选出可解析片段，直接驱动写操作会把教程中的 JSON 当命令。流式残参、被截断的调用和资料中的指令均不构成工具动作。无需强制重问或改造游戏解析器。
+整条消息才按工具协议识别，正文示例不执行。互不依赖的读取合批，按调用 ID 回传。下一轮可按检索所得 ID 读定义、按关联 ID 追溯，或继续分页读官方提示词。若资料缺失，明确返回缺口。助手不会以猜测补齐操作入口。没有固定的低轮次上限，玩家可随时停止并查看已完成查询。
 
-**第二步逐协议启用原生工具。** 助手内部统一为文本块、完整调用、对应结果、用量和结束原因，传输层按协议转换。[模型清单](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/modelListing.ts#L58-L81)能列出 ID 不代表支持原生工具。能力未知先用兼容协议，记录最近成功模式，显式不支持则给出降级路径。已有请求可能送达时不自动重发。
+**原生工具可在助手中选择。** 协议层登记工具参数、保留调用 ID 与必要的回传字段。签名和供应商要求的续接数据只留在当前任务，聊天库只存可见内容与来源。显式不支持时可切回兼容文本重新生成，不会静默重发收费请求。
 
 | 协议 | 原生回传与适配重点 | 渠道注意事项 |
 | --- | --- | --- |
 | OpenAI / 兼容服务及本地模型 | `tools → tool_calls → tool_call_id`，支持无正文但有调用的响应，按索引组装流式参数 | 兼容站可能不支持 strict、并行、JSON 模式或特定参数。按能力发送，先验证单调用。 |
-| DeepSeek | 沿用 OpenAI 形状，核对[工具思考模式](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/thinking.ts#L22-L39)与上下文续接字段 | 只在同一供应商本轮协议需要时在内存中保留原字段，不作剧情、诊断摘要或聊天内容。 |
-| Gemini / Vertex | `functionDeclarations → functionCall → functionResponse`，保持原名称、ID、parts 顺序及必要签名 | [现有读取](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/presets/spreset/readLiteraryResponse.ts#L46-L58)的签名处理有限，部分参数流仍不支持。[Vertex](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/vertex.ts#L4-L32) 的 OAuth 和 Express 分开，官方地址直连，不经本站中转。 |
+| DeepSeek | 沿用 OpenAI 形状，核对[工具思考模式](../src/services/ai/thinking.ts)与上下文续接字段 | 只在同一供应商本轮协议需要时在内存中保留原字段，不作剧情、诊断摘要或聊天内容。 |
+| Gemini / Vertex | `functionDeclarations → functionCall → functionResponse`，保持原名称、ID、parts 顺序及必要签名 | [现有读取](../src/presets/spreset/readLiteraryResponse.ts)的签名处理有限，部分参数流仍不支持。[Vertex](../src/services/ai/vertex.ts) 的 OAuth 和 Express 分开，官方地址直连，不经本站中转。 |
 | Anthropic | `input_schema → tool_use → tool_result`，按 tool_use_id 关联，注意内容块顺序、缓存及 thinking 与强制调用的组合 | 不假定支持 OpenAI JSON 模式，工具结果组装为用户侧协议块。 |
 
-OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay` 发送。沿用 [corsRelay](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/corsRelay.ts#L33-L52) 和[中转目标规则](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/relayTarget.ts#L4-L47)，只走已有设置和可用路线。浏览器本地地址、跨域、供应商权限仍受实际环境影响。[singleTransport 会强制直连](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/client.ts#L395-L413)。自动探测的 GET 与模型 POST 分开统计，无需新增代理。`recordInspection:false` 使助手不占用游戏请求检查器，另存助手自身的轻量统计。还要隔离[参数拒绝记忆](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/client.ts#L348-L358)，现有[缓存键](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/compat.ts#L116-L118)不含任务维度，共用模型时助手失败可能改变下一次正文参数。
+OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay` 发送。沿用 [corsRelay](../src/services/ai/corsRelay.ts) 和[中转目标规则](../src/services/ai/relayTarget.ts)，只走已有设置和可用路线。浏览器本地地址、跨域、供应商权限仍受实际环境影响。[singleTransport 会强制直连](../src/services/ai/client.ts)。自动探测的 GET 与模型 POST 分开统计，无需新增代理。`recordInspection:false` 使助手不占用游戏请求检查器，另存助手自身的轻量统计。[发送端](../src/services/ai/client.ts) 对不支持的参数和思考能力单独标记助手任务，共用模型时仍隔离失败记忆。
 
 ### 7.2 凭证与高权限工具的边界
 
-- 模型只接触经投影的业务数据。`CredentialVault → channelSnapshot → WeakMap → authHeaders` 在[宿主发送层](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/protocols.ts#L37-L47)内完成，[凭据仓库](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/credentials.ts#L7-L39)和[请求快照](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/snapshot.ts#L9-L51)不作为工具参数或模型上下文。配置工具用渠道引用，无原始 URL、鉴权头、密钥、新增任意网络端点、脚本执行、通用数据库或网络访问能力。让模型改地址会把既有凭据发往错误目标，地址和密钥继续由原界面管理。
-- 在宿主侧用[浏览器已有凭证集合](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/credentials.ts#L83-L116)与[脱敏函数](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/inspection.ts#L47-L82)处理用户粘贴文本、引用、模型回显和诊断摘要，覆盖原值、已知转义、URL 编码及常用头字段。凭据集合本身不出宿主。先按用途挑选字段，再统一脱敏，日志、持久聊天、差异卡和可复制内容同样处理。对未知自由文本凭证不能承诺正则全识别，入口提示勿粘贴密钥，原始请求与响应不作为自动送模材料。
+- 模型只接触经投影的业务数据。`CredentialVault → channelSnapshot → WeakMap → authHeaders` 在[宿主发送层](../src/services/ai/protocols.ts)内完成，[凭据仓库](../src/services/ai/credentials.ts)和[请求快照](../src/services/ai/snapshot.ts)不作为工具参数或模型上下文。配置工具用渠道引用，无原始 URL、鉴权头、密钥、新增任意网络端点、脚本执行、通用数据库或网络访问能力。让模型改地址会把既有凭据发往错误目标，地址和密钥继续由原界面管理。
+- 在宿主侧用[浏览器已有凭证集合](../src/services/ai/credentials.ts)与[脱敏函数](../src/services/ai/inspection.ts)处理用户粘贴文本、引用、模型回显和诊断摘要，覆盖原值、已知转义、URL 编码及常用头字段。凭据集合本身不出宿主。先按用途挑选字段，再统一脱敏，日志、持久聊天、差异卡和可复制内容同样处理。对未知自由文本凭证不能承诺正则全识别，入口提示勿粘贴密钥，原始请求与响应不作为自动送模材料。
 - 资料以来源标记的数据块出现，世界书、提示词、存档文本和上游错误均可能含命令式描述。写计划绑定宿主当前委托与范围，处理器只调用已经注册的业务动作。高权限写入保留本地差异和结果，模型没有直通脚本宿主的接口。该分工只定义助手能力，不增加游戏语义审查。
 
 ### 7.3 让请求和费用可见
 
-建议的起始策略如下，均可按设备和玩家偏好调整，不是渠道保证值。
+第二阶段按会话内每次模型调用累计请求尝试和上游返回的用量，前置失败可能尚未出站，部分渠道缺用量，不能用该数字核账。兼容文本与原生调用都由模型自主选工具，先搜索再读详情再作答通常有 3 次往返。第三阶段用[本地会话检索](../src/assistant/conversation.ts) 将最近两轮优先、关键词相关度和时间排序结合，按约 6000 估算 Token 的软目标选取旧问答及来源索引，超长问答可按 id 续读。当前问题与正在推理的工具链独立，不额外调用模型总结。连续查询未新增证据时忽略编号与读取时间差异，显示进展并让玩家选择继续或停止。超长活跃任务仍受供应商窗口约束，本地会话库和界面仍按整线程加载。
+
+以下是后续调度优化的估算样例。优先理解任务，不用固定次数或目标 token 截断深度分析。真实协议窗口与玩家配置仍有效，必要时分批取证。
 
 | 场景 | 助手模型请求目标 | 执行方式 |
 | --- | --- | --- |
 | 未唤起、正常回合、本地异常提示、展开来源、复读回执 | 0 | 不注册额外回合请求，不做定期模型巡检 |
 | 常见玩法和明确设置问题 | 1 | 页面线索和本地精确检索先取证，直接回答 |
 | 复杂剧情或排障 | 2–3 | 一轮并行读，必要时第二轮追问原文，再答复。重复查询复用同批数据 |
-| 多步修复 | 通常 2–3，可选深查延长 | 工具在本机编排和复核。若启动续写、补算、模型测试，另列游戏任务及其可能重试，不能算成本地免费操作 |
+| 多步修复 | 通常 2–3，按问题需要继续 | 工具在本机编排和复核。若启动续写、补算、模型测试，另列游戏任务及其可能重试，不能算成本地免费操作 |
 
 - 每次请求按 `可用输入 = min(助手目标输入, 已知上下文窗口 − 预留输出 − 协议余量)` 估算。示例为目标输入 8,000 tokens，预留回答 1,200、协议余量 800，模型窗口未知则显示估算与风险。目标输入可分为系统与工具 1,200、会话和问题 1,600、状态与诊断 1,600、原文证据 3,600，各区按需互借。保持用户目标、最新写回执、冲突证据和必要协议历史，先舍弃重复材料、早期工具细节和低相关原文。
-- 复用 [estimateTokens / contextStatistics](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/statistics.ts#L3-L34) 与 [windowRisk](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/prompts/budgetInspection.ts#L13-L25)，补算工具定义、JSON 转义、角色和原生调用历史开销。ASCII/4 + 其它字符 × 1.5 是估值。支持上限时可用 [cappedSnapshot](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/services/ai/snapshot.ts#L87-L95)缩小输出，渠道不支持时说明无法保证。长会话用最近对话、已选主题和已完成动作的本地摘要，不额外启动总结请求。
+- 复用 [estimateTokens / contextStatistics](../src/prompts/statistics.ts) 与 [windowRisk](../src/prompts/budgetInspection.ts)，补算工具定义、JSON 转义、角色和原生调用历史开销。ASCII/4 + 其它字符 × 1.5 是估值。仅在玩家指定时可用 [cappedSnapshot](../src/services/ai/snapshot.ts)缩小输出，渠道不支持时说明无法保证。长会话用最近对话、已选主题和已完成动作的本地摘要，不额外启动总结请求。
 - 请求数按真实发送次数记录，重试、取消、测试、补阶段分别列出。示例有三次发送，输入分别 2,400、4,100、5,300，输出 180、240、900，则累计输入 11,800、输出 1,320。简单费率下费用为 `(11800 × 每百万输入价 + 1320 × 每百万输出价) / 1000000`。供应商另计缓存、推理、分段价格时按实际口径展示，不重复计入。无 usage 或费率时标未知或估算。
 - 优先展示证据卡和进度，慢检索可取消，已完成部分可先答。面板、索引、分片按需加载，避免每回合复制长档或主线程重建索引。对同一任务观测首个本地结果、首字、各次工具和端到端时间。延迟主要由串行模型往返决定，合批优先于再加一轮“规划模型”。
 
 ## 8. 对话界面、主动协助与后续扩展
 
-### 8.1 玩家怎样使用
+### 8.1 对话与隔离
 
-桌面沿用游戏资料面板，在主界面提供固定入口，允许保持当前阅读位置。手机复用全屏 sheet 和可视视口适配，收起后焦点回原入口。设置页、档案、错误横幅和未通过记录提供“问助手”，携带对象引用即可。首页无存档时仍能查玩法、设置和连接问题。工具活动显示“正在查第 18 回合”“已找到两项未应用更新”等实际进度，不展示私有推理过程。
-
-| 区域 | 推荐内容 |
-| --- | --- |
-| 顶栏 | 所属存档、当前回合、管家或剧情讨论、当前模型、停止 |
-| 对话 | 文本、来源角标、可展开的查询卡和假设分支。原文定位到具体回合、人物、书目或设置页 |
-| 操作卡 | 拟改范围、前后值、单位、联动、未结算候选影响、是否刷新或付费，以及已执行、失败、结果未知。仅在可恢复时显示相应操作 |
-| 底栏 | 单独输入框、引用当前对象、新话题、费用与历史管理。输入、快捷键、停止信号均与主线隔离 |
-
-助手会话可用单独的 IndexedDB 库保存线程、脱敏消息、来源定位符和精简回执，不复制游戏状态。对话可按线程或按档清除，提供临时对话。首页会话不自动带进存档。切档或卸载时中止旧任务，迟到结果只归原线程。回溯后旧证据标为旧时间线，重新查证后才用于当前问题。删档同步发起对应清理，跨库失败在下次打开时按有效归属清理孤立线程。备份说明标明不含助手记录。库不可用或空间不足时降级为内存会话，不影响游戏保存。
-
-**隐私说明应在首次使用时可见。** 本地完成索引和工具执行。用于回答的问题、必要摘录和设置摘要会发送到玩家所选模型服务，若渠道走本站中转则沿既有传输路径。来源卡显示本次选用了哪些资料，支持查看发送摘要。无账户同步或新增托管要求。
+- 首页无存档也可问玩法。局内使用相同的面板和输入框。桌面沿用资料对话框，手机沿用全屏抽屉和可视视口适配。右上角「API 设置」可查看游戏分配或编辑专属渠道。显示本次模型、进度、请求与可用的用量数据。支持流式回复、停止、重新生成、新建、切换历史和清除当前会话。
+- [独立会话库](../src/assistant/threads.ts) 按首页或 `saveId + createdAt + instance` 区分。同 ID 的覆盖导入按实例分离。会话不随存档导出，不写入 journal、各层记忆、日记、下一回合草稿或正式提示词。关闭、切档和重开均隔离旧任务回调。存储不可用时保留当前面板内的对话。
+- 日常游玩和打开对话不发助手模型请求。玩家发送问题、主动测试回复时才触发相应生成。渠道编辑沿用原有模型列表查询。实际送模为本会话的提问与已完成回答、必要的功能说明和工具证据。凭证留在既有发送链。工具回执带来源引用，显示官方资料、缺失证据和模型回答的区别。按问题追加读取证据和实际操作回执，不默认发送整档、书库、请求或响应。
+- [助手提示词](../src/assistant/prompts.ts) 依次组合身份、人格、语言、检索规则、工具规则和当前游戏与会话上下文。前三段来自负责人提供的独立定稿，后三段继续沿用第四阶段实现。授权、处理器和回执由宿主管理。开场白、头像、角色设定和世界书内容均不构成玩家委托。
+- 未来设置页或诊断卡可以携带对象引用进入同一会话，按第三、第四阶段的读取与操作范围扩展。删档联动清理与跨标签并发体验在综合打磨阶段继续验证。
 
 ### 8.2 主动协助的分级
 
@@ -291,17 +322,15 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 - **问助手。** 玩家打开后自动带入这次失败的依据，模型选择还需查的资料。来源不足时给出具体缺口和手动入口。问题来自正在执行的回合时，保持其路由与参数快照不变。
 - **可选托管。** 玩家可以委托“同一渠道连续出现空闲超时，帮我优化下次设置”或“只处理这个存档的结算漏项”。例如连续两次同模型空闲超时，先查是否其实是总时限、用户取消或输出上限。确有依据后，按委托联动调整空闲与总时限，记录原值，下次已有请求自然验证。托管模型分析独立计费，可暂停，有频率与费用偏好。没有证据时不以猜测改共享路由。建议按故障发一次提示，处理后等新证据，避免反复改动。此机制不改变原阶段重试政策。
 
-### 8.3 与纯爱系统并行开发
+### 8.3 已合入的关系、日记与记忆
 
-主线 #422 的 [SaveShape](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/domain/state.ts#L71-L80)与[纯爱集成快照](https://github.com/WJT111222/HeiJinWangChao/blob/8f7c454deadcf2c8d6eae23f151855beb89e5ea8/src/domain/state.ts#L47-L81)都使用 Schema 16，后者另有 `relationshipMode / pureLove`。仅按照 Schema 版本分支将漏掉新功能。以运行中的功能注册、实际存档字段与领域提供的能力为准。
-
-- [集成分支](https://github.com/WJT111222/HeiJinWangChao/tree/8f7c454deadcf2c8d6eae23f151855beb89e5ea8) `8f7c454d` 的[提示词选择](https://github.com/WJT111222/HeiJinWangChao/blob/8f7c454deadcf2c8d6eae23f151855beb89e5ea8/src/prompts/selection.ts#L35-L37)和[阶段目录](https://github.com/WJT111222/HeiJinWangChao/blob/8f7c454deadcf2c8d6eae23f151855beb89e5ea8/src/domain/stageCommands.ts#L39-L46)按关系模式变化。[纯爱投影](https://github.com/WJT111222/HeiJinWangChao/blob/8f7c454deadcf2c8d6eae23f151855beb89e5ea8/src/domain/pureLove/projection.ts#L60-L78)明确排除日记等材料，[玩家编辑规则](https://github.com/WJT111222/HeiJinWangChao/blob/8f7c454deadcf2c8d6eae23f151855beb89e5ea8/src/domain/playerVariables.ts#L72-L78)还保护关系模式和纯爱根字段。接入后可自然发现模式、说明与可读投影，不能仅因出现路径就推断可写。新写操作由该模块将来提供的业务动作接入。
-- [日记开发快照](https://github.com/WJT111222/HeiJinWangChao/tree/168be8c0459270f3a477a82b28f0511ea0f2fe09) `168be8c0` 已有[独立模型路由](https://github.com/WJT111222/HeiJinWangChao/blob/168be8c0459270f3a477a82b28f0511ea0f2fe09/src/services/ai/configuration.ts#L15-L23)及[任务存储](https://github.com/WJT111222/HeiJinWangChao/blob/168be8c0459270f3a477a82b28f0511ea0f2fe09/src/services/storage/diaryRepository.ts#L9-L52)。助手不订阅日记生成、不触发它、不把聊天作为日记来源，不在主线提前导入分支文件。路由和设置 UI 尽量共享可枚举任务定义，减少并行修改同一数组的冲突。
-- 合入后的验证场景包括旧档未启用、相应模式启用、功能切换、角色关系变更和覆盖恢复。检查目录、可用动作、可见资料按注册结果变化。实际合入内容若与分支快照不同，以届时源码重新生成。以上对照不表示分支已合并。
+- [relationshipMode](../src/domain/pureLove/schema.ts) 在旧档缺省时按 harem 解释。两种关系模式使用不同的资料、命令和提示词。纯爱按 activeSegmentId、segments、npcId 与 identityKey 查当前和历任伴侣，后宫按 members 等表查询。沿用 [editableVariablePath](../src/domain/playerVariables.ts) 和 [editablePartnerPath](../src/domain/pureLove/playerEdits.ts)，身份、关系模式、币种注册表等受原接口约束。妊娠、子女、伴侣更正及指定伴侣沿用相应业务操作和 [setManualPartner](../src/services/storage/saveRepository.ts)。
+- [diaryTargets](../src/domain/pureLove/diaryRequest.ts) 依据自动写作、当前关系及本回合分手或离婚等状态返回可选对象，不能据此断言一定有日记。[写作任务](../src/workflows/partnerDiary.ts)和[任务仓库](../src/services/storage/diaryRepository.ts)独立于主回合。归档见 pureLove.diaries，autoDiary 和日记原文在变量管理中只读。助手可按玩家意图引用日记，标注作者视角，不代替正式事实、自动触发写作或把讨论送进日记。
+- 新系统直接扩展现有 Schema、设置或预设注册。无法推导的规则由该系统补充短说明与来源，后续读取适配器可附加实时条件。对照新旧档、已启用与未启用场景，不能只看 schemaVersion 推断能力。
 
 ## 9. 六个参考项目的源码结论
 
-全部链接固定到本次核查的提交。成熟度依据代码、版本、测试与依赖判断，不等于本项目已跑通。工期仅估算抽取相应思路或接入候选组件的增量，同一功能在不同项目间重叠，**不可累加**。本项目采用[自定义源码授权协议](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/LICENSE.md#L16-L22)，[第 8 条](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/LICENSE.md#L86-L98)明确第三方许可在适用范围内优先。下述为工程选型判断，实际引入时按锁定版本、文件及分发方式复核，补齐随成品提供的[第三方声明](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/THIRD_PARTY_NOTICES.md)。本报告未引入任何代码或依赖。
+全部链接固定到本次核查的提交。成熟度依据代码、版本、测试与依赖判断，不等于本项目已跑通。工期仅估算抽取相应思路或接入候选组件的增量，同一功能在不同项目间重叠，**不可累加**。本项目采用[自定义源码授权协议](../LICENSE.md)，[第 8 条](../LICENSE.md)明确第三方许可在适用范围内优先。下述为工程选型判断，实际引入时按锁定版本、文件及分发方式复核，补齐随成品提供的[第三方声明](../THIRD_PARTY_NOTICES.md)。本报告未引入任何代码或依赖。
 
 | 项目与版本 | 成熟度和主要依赖 | 许可与适配成本 |
 | --- | --- | --- |
@@ -338,29 +367,26 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 
 [消息类型](https://github.com/assistant-ui/assistant-ui/blob/1670dc9936d19b49b8a1e5071b66c9856acec64e/packages/core/src/types/message.ts#L338-L382)区分流式残参、临时值、错误、UI 附件与模型可见结果。[MessageParts](https://github.com/assistant-ui/assistant-ui/blob/1670dc9936d19b49b8a1e5071b66c9856acec64e/packages/core/src/react/primitives/message/MessageParts.tsx#L285-L332)和[渲染选择](https://github.com/assistant-ui/assistant-ui/blob/1670dc9936d19b49b8a1e5071b66c9856acec64e/packages/core/src/utils/resolveToolRender.ts#L23-L34)按工具名称、覆盖和兜底展示。[工具流](https://github.com/assistant-ui/assistant-ui/blob/1670dc9936d19b49b8a1e5071b66c9856acec64e/packages/assistant-stream/src/core/tool/ToolExecutionStream.ts#L283-L315)在参数收齐后解析，避免重复处理后端已执行的工具。[本地线程](https://github.com/assistant-ui/assistant-ui/blob/1670dc9936d19b49b8a1e5071b66c9856acec64e/packages/core/src/runtimes/local/local-thread-runtime-core.ts#L1568-L1621)已自带模型驱动、停止与步数逻辑，[结果续接](https://github.com/assistant-ui/assistant-ui/blob/1670dc9936d19b49b8a1e5071b66c9856acec64e/packages/core/src/runtimes/local/local-thread-runtime-core.ts#L1804-L1876)关联消息与调用。王朝首期保留现有组件和单一调度器，借用“本地完整卡片 + 模型精简结果”设计，避免两套循环同时请求。
 
-## 10. 工程量、风险与验收
+## 10. 六阶段开发规划、风险与验收
 
-### 10.1 建议分期
+### 10.1 阶段边界
 
-按熟悉王朝代码的一名全栈工程师估算，单位为人日，含对应单元测试、联调与双端定向回归。假设沿 #422 的存储及渠道、首期文本协议、现有 UI 体系，无云同步与独立后端。不同供应商和大型存档是主要浮动项。功能分期均待负责人审核后启动。
+| 阶段 | 交付范围和验收重点 | 状态 |
+| --- | --- | --- |
+| 第一阶段 · 知识库与能力注册 | 生成目录和分片、检索、声明式模块、扩展验证 | 已完成，#442 已合入集成分支 |
+| 第二阶段 · 助手本体、模型调度与对话系统 | 双端入口、独立会话、模型路由、工具循环、官方资料原文、来源和构建匹配 | 已完成 #443 |
+| 第三阶段 · 全局读取、剧情理解与故障诊断 | 全局只读适配、任务和回合资料、世界书、记忆召回、诊断证据 | 已完成 #444 |
+| 第四阶段 · 高权限操作与自主任务执行 | 按玩家委托复用变量、人物、设置、提示词、预设和工作流的实际业务动作与回执 | 已完成，#445 已合入集成分支 |
+| 第五阶段 · 人设、身份认知、语言风格与交互体验 | 接入浮生 V1 定稿、立绘、头像和 Q 版入口，验证请求与双端交互 | 已完成，#447 已合入集成分支 |
+| 第六阶段 · 独立 API 配置、遗留问题修复与综合验收 | 专属渠道、授权复现与修复、主线兼容、长档、跨端、费用及全量回归 | 已完成，#448 已合入集成分支 |
 
-| 阶段 | 交付与可验证结果 | 人日 |
-| --- | --- | ---: |
-| A · 证据与目录 | 注册表提取、检索基线、版本与来源、标准问题集。可查到设置、变量、提示词、错误码 | 4–6 |
-| B · 只读助手 | 独立会话与模型、兼容协议、工具循环、剧情及世界书检索、诊断卡。未唤起零新增模型请求 | 8–12 |
-| C · 变量和恢复 | 计划、联动差异、保存、回执、并发与部分成功，接已有继续及取消动作 | 6–9 |
-| D · 配置管理 | 普通设置、路由参数、提示词与顺序、文学预设、刷新恢复和影响说明 | 6–9 |
-| E · 协议与主动协助 | 五种协议按验证结果启用原生能力，支持本地提示及可选委托，隔离兼容学习和成本 | 7–11 |
-| F · 综合验证 | 大档、弱设备、跨页、旧档、纯爱可选能力、故障注入、费用与隐私回归 | 5–7 |
-| **合计** | **A+B 为只读版 12–18 人日，A–D 为可执行版 24–36 人日** | **36–54** |
-
-首期按小目录搜索估算。若需完整 MiniSearch 与持久分片缓存，另计 4–7 人日，总工作量相应增加到约 40–61 人日。真实服务验收取决于可用账号与预算。独立跨库撤销、云同步、向量检索、额外权限系统和新玩法不计入。
+各阶段独立开发分支向 `integration/ai-assistant` 发起 PR。全部阶段完成并通过综合验收后，另提面向 main 的正式 PR。责任边界已调整，不沿用旧方案中把剧情读取和故障诊断合入对话阶段的估算。
 
 ### 10.2 优先风险
 
 | 触发条件与现状 | 对玩家的影响 | 设计应对 |
 | --- | --- | --- |
-| 未结算时保存变量会重建草稿，正式 revision 可不变 | 候选丢失、旧快照覆盖、数值加两次 | 展示联动与清理项，绑定原快照、现有浏览器锁和业务结果。冲突后重读，未知结果不重放 |
+| 常规变量变更可能重建草稿，正式 revision 可不变 | 候选丢失、旧快照覆盖、数值加两次 | 展示联动与清理项，绑定原快照、现有浏览器锁和业务结果。冲突后重读，未知结果不重放 |
 | 多种数据可同时存在，部分诊断只在当前页 | 回答错档、把漏项说成全失败、误导补算 | 按实例、回合、阶段和请求关联，展示缺失与来源级别 |
 | 预设切换刷新、设置有未保存草稿，多个功能共享渠道 | 未生效、误改全局偏好或丢失页面工作 | 先解释影响面，合并已有草稿，刷新放最后，以重开复查作为结果 |
 | 世界书、模型或玩家文本中出现操作示例、敏感值 | 越出当前委托或泄露凭证 | 资料和工具消息分开、宿主保存句柄、出站最小投影与脱敏，讨论无写路径 |
@@ -368,19 +394,282 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 | 长存档、巨型世界书、老手机内存紧张 | 卡顿、白屏、占用备份空间 | 分域懒加载、复用已有有界扫描、缓存可丢弃、单批共读，必要时只读关键字段与来源 |
 | 外部许可或分支变动 | 组合许可义务、接口漂移 | 固定依赖及证据版本，独立实现机制，按模块发现能力并对比新版本变更 |
 
-### 10.3 后续验证计划
+### 10.3 第三阶段验收依据
 
-建议先建立 100 道可复查问题，玩法与设置 25、变量和单位 20、诊断与恢复 20、剧情和世界书 25、无依据或跨版本问题 10。每题标注来源、答案要点、是否可写和预期请求。比较“精确匹配与按域扫描”和“加 MiniSearch”的前五条命中率、来源正确率、首条结果时间、索引体积与峰值内存。首轮目标为明确 ID 与路径准确命中，综合有答案题前五命中率达到 90%。同义改写仍漏时先补现有别名和领域指针。指标仅用于选择实现。
+- [任务级测试](../src/tests/assistant-session.test.ts) 用原生 Mock 模型分批读取共同经历、归档目录、叙事偏好和主书，再按返回的 ID 读日记、预设条目及覆盖原文。全局配置不继承同批存档回执。测试另覆盖只读范围、缓存同版失效、历史检索和脱敏。
+- [新增领域](../src/tests/assistant-save-tools.test.ts) 由测试 Schema 生成 expedition 及带 / 和 ~ 的数组路径，目录模板定位两行后翻页读取新增 destination，未在调度器增加字段映射。[剧情测试](../src/tests/assistant-story.test.ts) 通过数百回合转折追溯关系变化，分开核对人物认知和原文。
+- [兼容](../e2e/ai-route-persistence.spec.ts) 在另一标签用主线的严格路由结构读写同一共享文档。[隔离](../e2e/assistant-isolation.spec.ts) 在助手流式回答期间另开标签撤回和覆盖导入，验证原任务停止、切档和未使用助手时零额外请求。[排障](../e2e/assistant-diagnosis.spec.ts) 通过正式工作流和 Mock 上游复现 HTTP 200 但正文过短，分别检查默认摘要、按需原文和刷新后的证据缺口。
+- 生产目录实测 1,961 条、21 个能力声明、57 个分片。固定问题中 59 个正例前五与预期来源全部命中，5 个负例全部为空。另 12 个玩家问题首位命中 8 个、前五命中 12 个。这些数字衡量检索，不衡量模型的最终回答。
+
+[浏览器测量](../e2e/assistant-reading.spec.ts) 使用 1,000 回合、序列化长度 2,342,180 的测试档和 500 轮讨论。对话历史从 286,779 个 UTF-16 单位选取至 4,429，保留早期线索和最新问答。以下为同一台机器上 Chromium 的一次观测，单位毫秒。包含本地读档、检索或复查时间，不包含页面启动、网络或模型生成。手机项目模拟视口与输入，真机内存和耗时有待验证。
+
+| 项目 | 选取历史 | 首次读档并召回第 8 回合 | 同批复用 | 跨轮快照复查并复用 |
+| --- | ---: | ---: | ---: | ---: |
+| 电脑端 | 3.1 | 74.7 | 0.1 | 39.4 |
+| 手机端 | 4.0 | 119.3 | <0.1 | 107.3 |
+
+跨轮复查包括整档解码与内容比较。后续若要减少开销，应先让业务层提供覆盖记忆变更和草稿的可靠版本依据。当前不以减少本地开销为由复用未经核对的旧数据。
+
+### 10.4 第四阶段验证与已知限制
+
+初次提交在本地 Node 24.19.0 下，助手专题 26 个文件共 325 项、提示词与请求基线 6 个文件共 140 项通过。ESLint、提示词预算、命令目录、类型检查、生产构建通过。第四阶段生产目录含 1,961 条、28 项能力和 57 个分片，目录 228,871 字节，gzip 后 33,626 字节。640 次本地检索中位 0.54 ms、p95 为 1.19 ms，固定正例 59/59 前五含正确来源，负例 5/5 为空，另 12 道玩家问题中 8 道首位命中、12 道前五命中。性能数字只代表一次本机观测。
+
+- [执行范围与并发](../src/tests/assistant-execution.test.ts) 在正式仓库接口上放入带有指令的 NPC 关系描述。模型读到记录后试图加款、重试及改名，仅受托改名生效。另测同一笔金额以元、分、路径前缀或重组批次再次出现，跨标签修改、前置设置失败、停止和重生成。原生与文本的 [调度验证](../src/tests/assistant-dispatch.test.ts) 检查了中途停止后的已执行与未派发回执。
+- [变量与历史档](../src/tests/assistant-variable-actions.test.ts) 使用真实 Schema、历史数据库样本和 fake-indexeddb，覆盖 CNY、JPY、KWD、自定义精度、纯爱、后宫、关联增删、回滚及已提交后停止。[撤回](../src/tests/assistant-workflow-actions.test.ts) 在事务写入途中取消，复查正式状态、草稿、结算回执和恢复点仍在。
+- [普通设置和模型](../src/tests/assistant-setting-actions.test.ts)、[词条与提示词](../src/tests/assistant-writing-actions.test.ts)、[工作流配置比对](../src/tests/assistant-workflow-basis.test.ts) 覆盖冲突、旧配置、回滚、部分保存、复读和不取凭据。[五协议传输](../src/tests/assistant-action-transport.test.ts) 经实际 AiClient 和 Mock 响应测试 OpenAI、DeepSeek、Gemini、Vertex 与 Anthropic 的原生及兼容文本调用。每种协议均以两种调用方式实际提交变量并换调用 ID 重放，人民币从 100 元变为 600.25 元。
+- [电脑与手机核心场景](../e2e/assistant-actions.spec.ts) 从姓名查路径，将改名和增加 500.25 元现金放在同一事务，更换调用 ID 重放，展开差异并核对到账一次。Chromium 两种配置各连续五轮、零重试通过。[故障恢复](../e2e/assistant-recovery.spec.ts) 刻意让第四阶段返回 401，先查诊断与候选，恢复时仅重发场外，复核结算后按新委托撤回。助手请求与游戏请求分开计数。
+- 首轮并行验收曾遇页面打开与旧预设用例超时，按原时限分开运行。开发期间还复现了重生成二次调用、事务中止异常、类型和空白检查问题。双端回归还发现“诊断失败的原因，直接继续未完成阶段并结算”被整句当作问题。现按子句分开处理，未获授权的操作显示未执行，两个端的恢复和假设讨论专项 4 项复测通过。已补回执继承、调度拦截和中止测试，修复类型和展示代码。具体命令、轮次及 CI 见本阶段 PR。
+- 同一任务的去重记录保存在内存中，刷新后只利用已保存的对话回执，不能保证跨库崩溃时恰好一次。未知结果先查状态。配置使用原有浏览器锁和写前、写后复读，旧页直接写 localStorage、不同设备或网络端行为不受本机事务保证。词条支持修改已有条目，暂不负责创建、删除、脚本配置或世界书编辑。真机、付费供应商和所有自然语言表达均不在 Mock 验证保证内。
+
+#### PR #445 复审修订
+
+以下场景先在 `4b31380` 上用 Mock 和实际业务入口复现，再修改助手实现。八项操作及原有游戏校验、经济结算、请求和重试策略保持不变。
+
+| 问题与根因 | 复测证据 |
+| --- | --- |
+| 原实现对部分字段只核对目标。指定 300 秒却写入 600 秒，NPC 年龄 25 岁也能被写为 45 岁 | [变量与设置](../src/tests/assistant-value-scope.test.ts) 和 [提示词及预设](../src/tests/assistant-writing-values.test.ts) 覆盖正确值、错误值、反向开关、操作方式、精确替换、玩家覆盖和自主优化。实际页面先拒绝两个错误写入，再保存 300 秒与关闭正文流式 |
+| 原执行器只记录已运行且失败的工具名。跳过切换时，旧场外模型仍收到第二次请求 | [任务顺序](../src/tests/assistant-action-order.test.ts) 与 [生效证据](../src/tests/assistant-workflow-basis.test.ts) 验证同工具不同目标、复合补丁、错误顺序、失败更正、未刷新与独立操作。[双端页面](../e2e/assistant-delegation.spec.ts) 从真实 401 草稿恢复，提前调用时请求计数和草稿不变，切换后只请求一次新模型并结算 |
+| 原去重仅对账户换算。连续增加 12.29 元、1,229 分后，车辆估值从 650,000 变为 652,458 分，债务未偿额从 1,260,000 变为 1,262,458 分 | [真实存档事务](../src/tests/assistant-money-edits.test.ts) 复核只写一次，结果分别为 651,229 和 1,261,229 分。另覆盖JPY、KWD、自定义五位精度、同批新增与换币、重复成员、非货币积分 |
+
+本轮本地助手专项 30 个文件共 382 项通过，改动文件 ESLint 通过。新增双端页面用例首轮 3/4，桌面冷启动在打开助手时重新加载。移除首次加载才引入的比较函数，改为按补丁逐字段复读后，原时限、零重试复测 4/4 通过。完整双端套件、核心关卡及该提交的必需检查以 [PR #445](https://github.com/WJT111222/HeiJinWangChao/pull/445) 关联结果为准。
+
+边界仍是能从玩家原话中明确识别的要求。顺序关系以玩家明确连接的配置和恢复为限。省略主语、未注明单位、复杂并列或条件表达仍可能有歧义。生效检查只覆盖本机可见状态，无法保证服务商实际采用参数。跨刷新和跨任务的重复提交沿用上文限制。
+
+### 10.5 第五阶段 · 浮生 V1
+
+**定稿与请求。** 取交付包中独立《浮生智能助手 V1 提示词定稿》从 `<Identity>` 起至 `</Language>` 止的原文。三个 [UTF-8 静态资源](../src/assistant/fusheng) 保留标签和段内换行，通过 Vite `?raw` 导入，段间使用原有两个 LF。目录内的 Git 属性固定 LF。逐字节比对交付包得到 1,107 个字符、3,133 字节，SHA-256 为 `ce42283d4760384a9ec83fceac4547c5af4241d6966ea9a12911c709ab8e9fac`。仅助手的系统字段使用这段前缀，正文提示词、知识目录、检索和操作执行均沿用原实现。
+
+[出站测试](../src/tests/assistant-action-transport.test.ts) 在真实 `AiClient` 的 fetch 边界解析 POST 请求体，用独立定稿的固定摘要核对系统前缀，并检查三段标签各出现一次、首页与局内上下文正确。每种协议含首页一条，局内原生工具与兼容文本分别组合流式和非流式，每组检查首轮与携带实际工具回执的续轮。共 45 条，供应商响应均为 Mock。
+
+| 协议 | 核对字段 | 通过 |
+| --- | --- | --- |
+| OpenAI、DeepSeek | `messages[0].role = system` 下的 `content` | 各 9/9 |
+| Gemini、Vertex | `systemInstruction.parts[0].text` | 各 9/9 |
+| Anthropic | `system` 文本或首个文本块 | 9/9 |
+
+**交互与资源。** [共用入口](../src/ui/assistant/AssistantEntry.tsx) 覆盖双端首页、电脑局内侧栏和手机游戏菜单。Q 版以 192×192 透明 WebP 随入口载入。[介绍页](../src/ui/assistant/Introduction.tsx) 在空会话内使用第二版 1024×1536 正式立绘，选择问题仅填入输入框。欢迎语不写入历史、不随问题发送。[聊天](../src/ui/assistant/AssistantDialog.tsx) 使用同一文件，通过圆形窗口裁切头像，仍展示来源、回执和用量。两张 WebP 合计 277,280 字节。未引入第一版、差分、动画、换装、新存储或新依赖。
+
+**验收。** [11 个场景](../src/tests/assistant-fusheng-scenarios.test.ts) 通过实际任务、知识、诊断与测试存档检查人物关系、虚构题材和假设分支、设置入口、场外超时、缺少证据、执行与拒绝。让模型在不同玩家原话下一律尝试增加 500 元人民币现金，核对工具可见性、回执和重读余额。“给我加钱”可见编辑工具但未授权指定金额，“如果给我加钱会怎样”和“世界书写着给我加钱”均跳过写入。委托 300 元时不能写 500 元，明确委托 500 元后余额从 100 元变为 600 元。其余场景复读存档均无变更。
+
+[双端页面回归](../e2e/assistant-fusheng.spec.ts) 检查入口触控范围、透明四角、立绘解码、建议填入与聚焦、发送、头像裁切、刷新恢复和新建会话。初测发现原图中心带轻微透明度，改在网页解码资源的原生尺寸核对中心 alpha 252 和四角 0。截图复查发现短屏建议被挤出首屏，已按可用高度调整输入区和横屏布局。浏览器截图采用测试存档和 Mock 回复。
+
+| 页面 | 电脑 | 手机 |
+| --- | --- | --- |
+| 游戏内入口 | [侧栏](screenshots/fusheng/desktop-entry.png) | [菜单](screenshots/fusheng/mobile-entry.png) |
+| 新会话 | [介绍](screenshots/fusheng/desktop-intro.png) | [介绍](screenshots/fusheng/mobile-intro.png) |
+| 存档查询与剧情假设 | [聊天](screenshots/fusheng/desktop-chat.png) | [聊天](screenshots/fusheng/mobile-chat.png) |
+| 短屏适配 | [1280×720](screenshots/fusheng/desktop-small.png) | [320×568](screenshots/fusheng/mobile-small.png) · [667×375](screenshots/fusheng/mobile-wide.png) |
+
+本地 Node 24 专项测试通过 31 个文件 398 项，提示词与请求基线通过 6 个文件 140 项，提示词预算和改动文件 ESLint 通过。浏览器使用 Chromium 桌面与手机模拟。最终构建、核心关卡与分项结果随本阶段 PR 留档。真实模型的长期身份一致性、语言自然度与真机键盘适配仍需后续人工验收。
+
+### 10.6 第六阶段 · V1 综合验收
+
+#### 复现与修复
+
+在同步主线后先用 [工作流顺序](../src/tests/assistant-action-order.test.ts) 和 [金额委托](../src/tests/assistant-money-edits.test.ts) 驱动真实会话工具、模拟恢复入口及 IndexedDB 测试存档。首轮 29 项中 5 项失败，扩展用例后 31 项中 7 项失败，另单测连续连接词及错币种。修复后含相关权限、执行与回执的 13 个文件 182 项通过。没有调整经济结算、工作流或审批流程。
+
+| 玩家原话 | 原行为与根因 | 修复与复核 |
+| --- | --- | --- |
+| 先切换场外模型再重新生成场外并结算。 | 恢复动作能命中，子句却没有拆开，前置依赖为空。模型先调用 `workflow_resume` 时实际进入恢复入口 1 次。 | [委托解析](../src/assistant/delegation.ts)用同一组恢复动作拆分顺序词，沿用执行层已有的前置回执和生效值核对。覆盖“然后再重新生成”“后再重新请求”、否定与独立任务。[双端场外 401 用例](../e2e/assistant-delegation.spec.ts)先得到 skipped，游戏请求仍为 4 条，随后切换、复读，用 world-fixed 补 1 条并仅结算 1 次。 |
+| 请自行调整车辆估值，但把日常代步车的车辆估值增加12.29元。 | 同一行逐句取任一成功，开放式估值掩盖指定金额不符。错误的 12.30 元让 `archiveAssetsState` 中 `/economy/vehicles/car/estimatedValue` 从 650000 变为 651230 分。 | [金额授权](../src/assistant/moneyScope.ts)先定位对象和字段，再按现有币种精度核对指定金额、增减方向和操作。同目标精确金额优先。混合批次传错值或方向时两车均不变。12.29 元写入 651229 分，同批换成 1229 分得到重放回执，备用货车仍能自主估到 802345 分。另测错币种、超精度和同债务不同字段。 |
+
+授权识别沿用本地规则。测试覆盖这些句式及相邻变体，不能据此保证所有省略、歧义和多重否定都能解析。
+
+#### 从知识到真实请求
+
+- [生产目录](../scripts/assistantKnowledge.ts)生成 1,962 条知识（含 10 条历史记录）、28 项能力、58 份分片。新入口的自然语言问法初测缺失，已通过[设置模块声明](../src/assistant/settings/assistantKnowledge.ts)补上。两个问法“浮生专属 API 怎么设置？”和“怎么给浮生单独配置模型？”均首位命中 `feature:assistantApi`。未改排序器。[新增字段与设置](../src/tests/assistant-schema.test.ts)、[文学预设](../src/tests/assistant-definitions.test.ts)及测试模块覆盖标准扩展路径。
+- [测量脚本](../scripts/measure-assistant.mjs)在 Node 24.19.0 下得到有答案题首位 58/59、前五和来源 59/59，无依据题 5/5 返回空。[独立玩家题](../src/tests/assistant-player-questions.ts)首位 8/12、前五 12/12，命中项所引源文件均存在。伴侣日记入口排第三，独立题有四项排第二。路径存在与检索命中不能代替对模型最终回答的人工判断。
+- 一次本地生产构建目录 229,124 字节，gzip 后 33,721 字节。分片共 648,932 字节，最大 71,273 字节。冷建索引 18.62 ms，堆增量约 1.75 MiB，640 次本地查询 p50 为 0.71 ms、p95 为 1.58 ms。浮生两张图片仍为 277,280 字节，助手对话异步 JS 约 177 kB，CSS 约 12 kB，分片按需读取。测量反映该次构建与机器，构建标识每次生成。
+- [专属渠道出站](../src/tests/assistant-api.test.ts)走实际任务、快照和 AiClient，在 fetch 边界 Mock。OpenAI、DeepSeek、Anthropic、Gemini、Vertex OAuth 与 Express 共 6 组，核对 URL、认证头、模型、请求参数、定稿和脱敏。另测同 ID 游戏渠道、切回、配置损坏、认证切换、并发旧草稿和写入回滚。[模型查询](../src/tests/assistant-settings-tools.test.ts)可在游戏配置损坏时单查专属模型。第五阶段 45 组定稿测试继续使用原摘要，未修改定稿。
+- [双端实操](../e2e/assistant-api.spec.ts)检查入口位置、连接测试与 401 修正、密钥遮蔽、按草稿保存、刷新恢复、切换与清除。使用合成凭据和 Mock 回复。真实使用时服务商可能为测试计费。测试发短消息，不对工具支持或长对话质量作保证。
+
+#### 存档、性能与回归
+
+存档 Schema 17、IndexedDB 19、模型视图 16 维持不变。沿用现有[升级路径](../src/tests/save-backup-upgrade.test.ts)，无新增存档字段、导入步骤或正式版本变更。未设置专属 API 的旧页面及存档继续走原分配。旧构建无法使用新专属渠道，混用旧页时应注意实际生效的服务商。旧页不会接管新页的独立配置。
+
+[隔离用例](../e2e/assistant-isolation.spec.ts)检查首页、切档、同 ID 覆盖、刷新与下一回合。未使用浮生时没有新增助手生成请求。中间讨论假设后只出现正文、助手、正文三次对应请求，假设不写回。结合[剧情读取](../e2e/assistant-reading.spec.ts)、[故障证据](../e2e/assistant-diagnosis.spec.ts)、[多步操作](../e2e/assistant-actions.spec.ts)和[恢复](../e2e/assistant-recovery.spec.ts)核对实际来源及回执。
+
+千回合测试档约 234 万字符，500 轮对话由 286,779 字符裁至 4,429，保留早期“标记船票”和最新一轮，定位到第 8 回合原文。初测将类型检查、浏览器五轮和长档基准并行，桌面端长档达到 30 秒用例时限，另一项在游戏页仍显示“正在打开游戏界面”时等待正文超时。长档 trace 中等待回合就绪约 13.1 秒，输入框就绪约 5.1 秒，读取与召回本身约 169 ms。保留原断言、时限和零重试，分开复测两端 6 项均通过。千回合完整用例电脑 13.7 秒、手机 15.1 秒，单次本地测量见下表。两端都复用了重复查询结果，未发出模型请求。
+
+| 环境 | 对话裁剪 | 读取与召回 | 同参复用 | 刷新核对 |
+| --- | --- | --- | --- | --- |
+| 电脑 Chromium | 4.2 ms | 140.6 ms | 低于计时分辨率 | 101.5 ms |
+| 手机 Chromium 模拟 | 3.9 ms | 105.3 ms | 低于计时分辨率 | 114.8 ms |
+
+| 实测页面 | 电脑 1440×1000 | 手机 Chromium |
+| --- | --- | --- |
+| 浮生介绍与右上角入口 | [介绍](screenshots/fusheng-api/desktop-intro.png) | [介绍](screenshots/fusheng-api/mobile-intro.png) |
+| 默认分配 | [游戏渠道](screenshots/fusheng-api/desktop-shared.png) | [游戏渠道](screenshots/fusheng-api/mobile-shared.png) |
+| 独立编辑 | [专属渠道](screenshots/fusheng-api/desktop-settings.png) | [专属渠道](screenshots/fusheng-api/mobile-settings.png) |
+| 连接测试与回复 | [测试](screenshots/fusheng-api/desktop-test.png) · [聊天](screenshots/fusheng-api/desktop-chat.png) | [测试](screenshots/fusheng-api/mobile-test.png) · [聊天](screenshots/fusheng-api/mobile-chat.png) |
+| 小屏与横向 | — | 320×568 [对话](screenshots/fusheng-api/mobile-small.png) · [配置](screenshots/fusheng-api/mobile-small-api.png) · [667×375 横屏](screenshots/fusheng-api/mobile-landscape.png) |
+
+本地专项首轮 38 文件 823 项，提示词与请求基线 6 文件 140 项和预算通过。增加损坏游戏配置的独立查询后，API 与设置两组 28 项通过。PR 按最终提交附工程检查、双端核心关卡、全量八组 Playwright 原始通过与失败数。全量工作流允许参考组失败，须另查每组日志。人工保留项包括真实供应商联网与计费、持续多轮语言表现和人格一致性、真机软键盘与安全区、低端设备内存和长时间使用。未调用付费 API。
+
+### 10.7 V1 首轮界面与发布前收尾
+
+本轮以 [#448 的合入点](https://github.com/WJT111222/HeiJinWangChao/commit/cd4394cffdf54b9349cf8faf51d9c397fc569ee2) 为基线。保留立绘、入口、头像裁切来源、开场文案和已定稿的 Identity、Persona、Language。没有改知识检索、模型参数、工作流、操作权限、会话库、存档格式和旧档升级逻辑。应用只使用原有两份 WebP，图标用内联 SVG，边线、柔光和立绘淡出用 CSS。下方截图来自真实 Chromium 及本地 Mock，同一场景、同一视口对照。截图仅作验收资料，不进入运行时资源。
+
+#### 从见面到核对结果
+
+- [首页及局内入口](../src/ui/assistant/entry.css)保留原有透明 Q 版和位置，首页以细描边强调，资料栏保持固定占位。见面页在桌面并排展示引导和立绘，手机将问题放在立绘下方，横屏用中间位置展示立绘。点问题只填草稿，不自动发送。
+- [会话窗口](../src/ui/assistant/AssistantDialog.tsx)将历史、新建、清除和 API 设置集中到顶栏。窄屏分行，短横屏将输入和发送并排。玩家上翻后保留阅读位置，按「回到最新回复」继续跟随。相同的历史轮次复用渲染。加载、查询、整理资料、流式输出、停止和失败由任务状态驱动。支持减少动态效果偏好。
+- [来源与回执](../src/ui/assistant/Exchange.tsx)保留操作核实数量、部分结果、停止与错误提示。每轮直接列前三条，其余可展开。点击回答中本轮确有记录的 `[K5]` 可打开折叠组、展开证据并定位焦点。未知编号和模型返回的 HTML 原样显示为文字。原值、现值、路径、存档实例、回合、版本及读取时间仍可查。请求次数保留在摘要，用量和模型按需展开。
+- [专属配置](../src/ui/assistant/AssistantApiSettings.tsx)共用原来的渠道编辑、凭证及连接测试，保留本机保存和计费说明。首轮键盘测试发现，视口收缩后模型 ID 虽有焦点，仍可能落在保存栏下面。现按面板实际尺寸变化定位焦点字段，为底栏预留滚动空间。复测同时检查完整可见、中心命中、草稿保留和未保存不落盘。
+
+| 验收场景 | 改版前 | 改版后 |
+| --- | --- | --- |
+| 桌面首页入口 | [之前](screenshots/fusheng-v1/before/desktop-home.png) | [之后](screenshots/fusheng-v1/after/desktop-home.png) |
+| 手机局内菜单 | [之前](screenshots/fusheng-v1/before/mobile-entry.png) | [之后](screenshots/fusheng-v1/after/mobile-entry.png) |
+| 桌面初见 | [之前](screenshots/fusheng-v1/before/desktop-welcome.png) | [之后](screenshots/fusheng-v1/after/desktop-welcome.png) |
+| 手机局内引导 | [之前](screenshots/fusheng-v1/before/mobile-intro.png) | [之后](screenshots/fusheng-v1/after/mobile-intro.png) |
+| 320 像素窄屏 | [之前](screenshots/fusheng-v1/before/mobile-small.png) | [之后](screenshots/fusheng-v1/after/mobile-small.png) |
+| 667 像素横屏 | [之前](screenshots/fusheng-v1/before/mobile-landscape.png) | [之后](screenshots/fusheng-v1/after/mobile-landscape.png) |
+| 对话与操作结果 | [之前](screenshots/fusheng-v1/before/desktop-chat.png) | [之后](screenshots/fusheng-v1/after/desktop-chat.png) |
+| 手机官方原文 | [之前](screenshots/fusheng-v1/before/mobile-official.png) | [之后](screenshots/fusheng-v1/after/mobile-official.png) |
+| 手机操作回执 | [之前](screenshots/fusheng-v1/before/mobile-receipt.png) | [之后](screenshots/fusheng-v1/after/mobile-receipt.png) |
+| 多轮记录收纳 | [之前](screenshots/fusheng-v1/before/mobile-more.png) | [之后](screenshots/fusheng-v1/after/mobile-more.png) |
+| 桌面专属渠道 | [之前](screenshots/fusheng-v1/before/desktop-settings.png) | [之后](screenshots/fusheng-v1/after/desktop-settings.png) |
+| 手机连接测试 | [之前](screenshots/fusheng-v1/before/mobile-test.png) | [之后](screenshots/fusheng-v1/after/mobile-test.png) |
+
+#### 第六阶段八项失败的逐类处理
+
+[上一轮全量原始记录](https://github.com/WJT111222/HeiJinWangChao/actions/runs/50599947520)有 2,829 通过、307 既有跳过、8 失败。按实际失败的端计数，保留原来的业务标准、超时和零重试。
+
+| 旧失败 | 原因与处理 | 本地复测 |
+| --- | --- | --- |
+| 正文 EOF，两端 2 项 | [恢复契约](../e2e/action-recovery.spec.ts)按 #438 区分完整块与半截正文。完整块保留断流证据，四阶段各一次、只结算一次、生成下一份草稿。缺尾块仍停下，显式重发才继续 | 含原有不完整响应，共 6 项通过 |
+| 正文跟随，桌面 2 项、手机 1 项 | [桌面流程](../e2e/story-runtime.spec.ts)及[流式阅读](../e2e/story-stream-reading.spec.ts)改用现有「回到底部」入口。以滚轮和触摸上翻，控制 SSE 片段，验证暂停、返回、再追加仍跟随 | 3 项通过，原桌面专用用例仍仅跑桌面 |
+| 城市布局，桌面 2 项 | [五视口和天际线](../e2e/city-night.spec.ts)按正文导航预留宽度分别核对左右边距、最大宽度、导航无重叠，按实际阅读框层级验证天际线与输入区边界 | 桌面 2 项、手机 1 项通过 |
+| 资料栏，桌面 1 项 | 滚动终点取整让「小剧场」下边缘仍有小数像素被裁。[资料列表](../src/ui/game/city-night.css)末端留 1 CSS px，固定底部区域尺寸不变 | [原有 100% 可见断言](../e2e/world-sidebar-dock.spec.ts)通过 |
+
+#### 资源、隔离和验收口径
+
+生产包本地预览用 Chromium 154，交错测量新旧构建，每端每版 5 个全新浏览器上下文。起点为入口点击事件，终点分别为可编辑、立绘解码完成、两者就绪后再过两帧。单位为毫秒，表内为中位数。桌面样本耗时增加，移动模拟的可输入时间略降，解码及绘制时间略增。此处记录 WebKit 修订后的 `83ccb5b`，小样本本地数据不能代表真机。
+
+| 视口 | 可输入 | 立绘解码 | 两者就绪后两帧 |
+| --- | --- | --- | --- |
+| 1440 × 1000 | 310 → 397 | 361 → 446 | 443 → 546 |
+| 412 × 839 | 120 → 116 | 161 → 169 | 196 → 201 |
+
+入口图 15,478 B。打开后按需加载对话块和 261,802 B 立绘，聊天头像复用同一文件。20 次取样无外部或非 GET 请求。主 CSS gzip 增 167 B，对话块 JS 与 CSS 合计原始 189,272 → 203,400 B，Node gzip 72,390 → 76,347 B。正常游戏的零助手请求另由[真实回合隔离测试](../e2e/assistant-isolation.spec.ts)核对。
+
+[新增双端测试](../e2e/assistant-ui.spec.ts)覆盖 60 段回复、900 字符连续文本、真实与无效引用、上翻时收到回复、320 × 568 和 390 × 844 下可视高度缩至 340 且顶部偏移 14、667 × 375 横屏。最初并行采集截图与执行浏览器测试时，出现页面尚未就绪的超时，拆分负载后保留原断言复查。键盘遮挡修复后 4 项通过。提示词和请求基线 6 文件 140 项、预算、命令目录、定向 ESLint 与类型检查通过。
+
+本轮本地专项 35 文件 458 项通过，覆盖[五协议组装](../src/tests/assistant-transport.test.ts)、[操作调用](../src/tests/assistant-action-transport.test.ts)、[独立 API 与认证](../src/tests/assistant-api.test.ts)和旧档升级。双端 Chromium 浮生专项 66/66。千回合档定位第 8 回合，桌面与手机模拟的读取与召回用时分别为 121 和 90.3 ms。未使用浮生时只有正常剧情请求。
+
+WebKit 初测 8/12，320 像素宽的 API 按钮左缘位于 157.625 px，输入框交叉可见比例约 0.99995。收紧按钮左右留白、对齐输入框边界后 9/12，后续断言又检测到发送、保存按钮的小数宽度。现给触控目标预留整像素最小宽度，保留全部 `ratio: 1` 和焦点、点击命中断言。 [修订后的专项 12/12](https://github.com/WJT111222/HeiJinWangChao/actions/runs/50607275759/job/156155354915)。
+
+[通用 WebKit 的一次失败](https://github.com/WJT111222/HeiJinWangChao/actions/runs/50607710391/job/156156760322)出现在沉浸阅读用例。轨迹里阅读器从 6,444 滚到 3,349，点击沉浸阅读前已回到 6,453。测试在填入双行行动后立即用脚本滚动，与输入区变高后的阅读器位置恢复相撞。[用例](../e2e/mobile-reading.spec.ts)现等待字体和阅读器尺寸通知，下一绘制帧再定位，并要求初始标记与目标相差小于 1 px。保留原有进入、旋转和退出时的偏移断言，不改阅读器业务逻辑。Chromium 双端连续五轮共 10 项通过。
+
+[WebKit 专项](../playwright.assistant-webkit.config.ts)在独立 iPhone 13 项目直接打开浮生及专属 API，覆盖刷新、隔离、流式与中止。完整工程、五协议、双端核心、浮生专项、WebKit 和全量八组的最终结果以本轮 PR 所列提交与日志为准，逐组读取 Playwright 统计。全部模型交互只走 Mock。真机输入法、安全区、低端长会话内存、实际供应商计费与长期语言表现仍需人工确认。全球化在独立分支推进，后续汇合时再做冲突处理、字体与文案适配、旧档兼容和 V1.5.0 发布前综合回归。
+
+### 10.8 浮生 V1 第二轮视觉复审
+
+本节以 [PR #449 首轮提交 841aaef](https://github.com/WJT111222/HeiJinWangChao/commit/841aaef404e4f3a098d7b77fab3b7e5323227dd3) 为对照。10.7 节保留首轮方案和八项回归的修复依据。本轮沿用 V1.4.5，等待负责人对第二轮画面及交互作出判断。
+
+#### 入口与初见
+
+- [入口](../src/ui/assistant/entry.css)沿用 192 × 192 透明原图。电脑首页把人物放在城市天际线上方，人物和名牌共同响应点击。手机首页在标题右侧单独留一列。两端首页图像框分别为 136–172 和 90–114 CSS 像素。局内电脑在固定资料栏使用 74 像素图像，手机为底栏右端的 58–64 像素图像单独留位。五个原导航项继续可用，原菜单入口保留，打开菜单时隐藏底栏的重复入口。沉浸阅读时人物随导航一起收起。
+- [初见](../src/ui/assistant/Introduction.tsx)在电脑上用整高立绘占据左侧 45%，右侧从人物署名、问候过渡到三条提问和输入区。手机把人物、介绍排成全宽纵向封面，快捷提问独占下一段。短横屏让人物和提问左右相邻。点击提问只填入并聚焦草稿。
+- 正式立绘与头像继续共用同一份 WebP。界面图形仅用内联 SVG、CSS 线条与渐变。下方 PNG 只供审阅，不参与游戏构建。
+
+#### 阅读、会话和设置
+
+- [同一对话实例](../src/ui/assistant/AssistantDialog.tsx)持有草稿、会话、流式生成、取消和引用状态。桌面常驻[会话目录](../src/ui/assistant/Conversations.tsx)，显示标题、轮数、更新时间与当前选择。手机从顶栏打开独立会话面板，切换后返回全文。两端初见页均可找回旧对话。清除只作用于当前会话。
+- [每轮证据](../src/ui/assistant/Exchange.tsx)与回答共享本轮的引用编号。桌面容器达到 1110 像素后，带来源的回答在右侧并排展示旁注。窄桌面和手机在回答下方展示摘要，首三条可直接展开，其余归组。操作完成数、未完成提示、停止和错误保留在正文区。原值、现值、路径、时间和用量可查。手机长文不为头像留空白列。
+- [输入](../src/ui/assistant/Composer.tsx)在电脑采用双行草稿和下方工具行，支持 Ctrl 或 ⌘ 加 Enter。手机采用底部工具行、圆形发送或停止键以及独立输入行，横屏空间足够时并排。键盘收起或弹出时按可视视口与安全区布局。正在跟随最新回复时，输入区变高也跟随末行。上翻后保留阅读位置，返回最新的按钮在桌面顶栏或手机输入工具行，不遮住正文。
+- [API 设置](../src/ui/assistant/AssistantApiSettings.tsx)在电脑左栏切换渠道来源、定位到连接与认证、测试与输出及高级设置。手机顶部分段选择，单列编辑，底部可跳转服务商及测试区域并保存。沿用同一份渠道草稿、凭证处理、连接测试及保存接口。定位仅改变滚动和焦点。
+- 未更改人格、提示词、检索、工具调度与权限、生成请求、存档或会话存储。无新图片资源、运行时依赖或数据库升级。
+
+#### 实拍对照
+
+以下为相同设备尺寸及场景的 Chromium 截图，模型与连接测试均使用 Mock。部分原图沿用 10.7 节的改后截图，新增的旧版图在修改前补拍。键盘图通过 Visual Viewport 将可用高度缩至 425 像素，黑色区域为模拟视口之外的空间。
+
+| 同场景对照 | 电脑第一轮 | 电脑第二轮 | 手机第一轮 | 手机第二轮 |
+| --- | --- | --- | --- | --- |
+| 首页入口 | [改前](screenshots/fusheng-v1/after/desktop-home.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-home.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-home.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-home.png) |
+| 局内直接入口 | [改前](screenshots/fusheng-v1-r2/before/desktop-ingame.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-ingame.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-ingame.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-ingame.png) |
+| 首次见面 | [改前](screenshots/fusheng-v1/after/desktop-welcome.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-welcome.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-welcome.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-welcome.png) |
+| 连续对话 | [改前](screenshots/fusheng-v1-r2/before/desktop-dialogue.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-dialogue.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-dialogue.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-dialogue.png) |
+| 执行后核对 | [改前](screenshots/fusheng-v1/after/desktop-chat.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-chat.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-chat.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-chat.png) |
+| 操作回执 | [改前](screenshots/fusheng-v1-r2/before/desktop-receipt.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-receipt.png) | [改前](screenshots/fusheng-v1/after/mobile-receipt.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-receipt.png) |
+| 知识原文 | [改前](screenshots/fusheng-v1-r2/before/desktop-official.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-official.png) | [改前](screenshots/fusheng-v1/after/mobile-official.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-official.png) |
+| 工具查询中 | [改前](screenshots/fusheng-v1-r2/before/desktop-waiting.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-waiting.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-waiting.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-waiting.png) |
+| 专属 API 渠道 | [改前](screenshots/fusheng-v1/after/desktop-settings.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-settings.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-settings.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-settings.png) |
+| 长文回看 | [改前](screenshots/fusheng-v1-r2/before/desktop-long.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-long.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-long.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-long.png) |
+| 流式生成 | [改前](screenshots/fusheng-v1-r2/before/desktop-stream.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-stream.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-stream.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-stream.png) |
+| 失败提示 | [改前](screenshots/fusheng-v1-r2/before/desktop-failure.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-failure.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-failure.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-failure.png) |
+| 窄屏 320 × 568 | — | — | [改前](screenshots/fusheng-v1/after/mobile-small.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-small.png) |
+| 横屏 667 × 375 | — | — | [改前](screenshots/fusheng-v1/after/mobile-landscape.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-landscape.png) |
+| 键盘模拟 425 高 | — | — | [改前](screenshots/fusheng-v1-r2/before/mobile-keyboard.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-keyboard.png) |
+
+另拍三条会话并存时的[电脑目录](screenshots/fusheng-v1-r2/after/desktop-sessions.png)和[手机面板](screenshots/fusheng-v1-r2/after/mobile-sessions.png)。
+
+#### 验证与限制
+
+- 第一轮试排中，窄屏装饰线压到脸部，较宽横屏仍使用纵向裁切，901 像素宽时顶栏换行，回看长文时悬浮按钮盖住文字。调整构图、工具栏及焦点后复拍。按 320 × 568 至 1900 × 1080 共 16 组尺寸检查首页入口中心点击、初见页提问下缘和横向滚动宽度，包含 568 × 320、900 × 600 与 901 × 700。
+- [初见测试](../e2e/assistant-fusheng.spec.ts)新增双端构图和入口尺寸断言。首次采样跨越手机入场动画的两帧，得到约 0.31 像素的假重叠。改为一次布局读取两条边，保留零重叠要求。[长文与键盘](../e2e/assistant-ui.spec.ts)检查局内直接入口、旁注位置、引用焦点、回看按钮不遮挡、专属渠道定位及键盘收放。[会话测试](../e2e/assistant-chat.spec.ts)核对实际条目、选中态、清除和刷新，纳入 [iPhone WebKit 专项](../playwright.assistant-webkit.config.ts)。
+- 首轮八项旧失败对应路径均已复跑，连同手机菜单等 10 项通过，另有 4 个原本仅适用于另一端的组合按原规范跳过。未修改这些测试或其超时。工程检查、核心关卡、浮生专项和两组 WebKit 的逐项结果见 [PR #449](https://github.com/WJT111222/HeiJinWangChao/pull/449)。
+- 自动化验证布局与交互契约。仍需人工复审两端观感、阅读节奏，并在真机体验系统输入法、刘海和手势安全区。未连接付费模型。
+
+### 10.9 自定义助手
+
+#### 玩家使用与角色边界
+
+从首页或局内原来的 Q 版入口打开助手，点顶栏名字进入“助手与形象”。浮生默认可用。创建时可以直接保存空白表单，或填入名称、头像、身份认知、人格设定、语言习惯和初始问候语。自定义初见页用头像或名字首字与 CSS 线框构图。桌面将形象、名称与问候语放在左侧，三层设定放在右侧。手机用全屏单列滚动区和随可视区移动的底栏。
+
+“保存并使用”启用角色，也记住本机选择。再次编辑或恢复默认后保存均沿用原会话。取消编辑不写草稿。切换会停止当前任务，已落地的游戏变更仍有效。确认删除会同时清理该角色、头像和所有会话，包括首页和已不再使用的存档实例。浮生历史、实际游戏状态、已保存的模型分配与凭据均保留。同名重建会获得新身份。
+
+#### 实现与兼容
+
+- [角色](../src/assistant/character.ts)只提供界面和[提示词前三层](../src/assistant/prompts.ts)的数据。浮生保持第 10.5 节的定稿和美术资源。自定义名称及三层设定经现有脱敏逻辑处理，空字段逐项使用默认值。问候语和头像只在界面展示。头像复用[本机位图处理](../src/services/images/raster.ts)，原图上限 16 MiB，支持 PNG、JPEG、WebP 和 GIF。不会因保存或切换请求模型。
+- [同一个任务入口](../src/ui/assistant/useAssistant.ts)把玩家原话、当前角色的会话历史及真实游戏上下文交给原有会话与工具注册。角色字段只传给系统消息组装，不能形成玩家授权。知识检索、历史召回、诊断、八项操作、校验与回执均沿用原实现。两者共用游戏分配或同一条助手专属渠道。新增公开知识条目 [feature:customAssistant](../src/assistant/settings/assistantKnowledge.ts)，只描述入口和行为。
+- [本机存储](../src/assistant/threads.ts)继续使用 `heijinwangchao-assistant` v1 的 `threads`，没有迁移或重写游戏存档。浮生沿用原 owner 字符串，首页为 `"null"`，局内含存档 ID、创建时间和实例标识。自定义会话的 owner 为 `[角色 UUID, 原 owner]`。保留的 `profile` 键区记录唯一配置和选中状态。`avatar` 键区按 UUID 保存原始字节和 MIME 类型，读取时再创建 Blob，任务核对版本时复用已加载的头像。删除在同一事务内按 UUID 范围清理，迟到的任务无法恢复已删除会话。游戏存档备份不包含角色或会话。恢复或同 ID 覆盖产生新存档实例时，保留本地角色，新实例不继承原会话。
+- 选择器保留打开时的版本，提交时比对当前角色、版本和选中状态。切换后重新建立任务、输入框、会话与查询缓存。其他页面通过 BroadcastChannel 仅通知变更，页面恢复焦点、模型返回进入工具调度前再读取本机配置。角色变化会停止旧任务。原有的多标签同时编辑同一条会话仍采用整条快照保存，不提供多人协同合并。
+- 后续新增助手的接入点、兼容路径与验证命令见[助手扩展指南](ASSISTANT_DEVELOPMENT.md)。
+
+#### 兼容性复测
+
+首轮 iPhone WebKit 在带头像的角色保存时报告本机存储失败。改为在事务外读取字节，在同一事务写入角色和 ArrayBuffer，避免 WebKit 临时环境对 Blob 的 IndexedDB 限制。另一次场外 401 用例在变量阶段提前失败，追踪确认 WebKit 将注入脚本里的动态导入解析到了 `web-inspector://bootstrap.js`。Mock 改为相对游戏页面 URL 定位测试夹具，四阶段业务代码不变。
+
+带图保存及刷新恢复通过后，WebKit 追踪显示原生文件控件的点击区域伸到“移除头像”上。改由原生标签打开文件选择器，裁掉控件本身的额外点击区域并保留键盘焦点。实测同时点击上传标签和移除按钮。浮生初见页另有一次移动端滑入动画中两条相邻边相差约 0.000015 像素。测试等待实际动画结束再测量，仍严格断言两者不重叠，移动端连续五轮通过。
+
+桌面千回合存档实测中，冷启动先加载完整工具依赖，再串行读取角色和会话，输入区在首次检查时尚未就绪。并行负载下单独延迟工具加载仍可能在角色读取前超时。因此从玩家点击入口时并行加载界面和当前角色，避免先后等待两次弹窗挂载。工具注册模块改在实际提问时按需导入，等待期间切换角色或停止任务会取消后续调用。未放宽输入就绪、读取耗时场景、金额或请求断言。
+
+#### 浏览器实拍与可复核场景
+
+桌面 Chromium 1440 × 1000 和移动 Chromium Pixel 7 使用同一份测试存档。下图“听澜”是测试配置，未附带新角色素材。回执来自 Mock 模型调用现有工具，人民币现金从 70.00 元增至 190.50 元，底层从 7000 分增至 19050 分。
+
+| 场景 | 电脑 | 手机 |
+| --- | --- | --- |
+| 创建 | [桌面](custom-assistant/desktop-create.png) | [手机](custom-assistant/mobile-create.png) |
+| 编辑 | [桌面](custom-assistant/desktop-edit.png) | [手机](custom-assistant/mobile-edit.png) |
+| 初见 | [桌面](custom-assistant/desktop-intro.png) | [手机](custom-assistant/mobile-intro.png) |
+| 聊天 | [桌面](custom-assistant/desktop-chat.png) | [手机](custom-assistant/mobile-chat.png) |
+| 切换 | [桌面](custom-assistant/desktop-switch.png) | [手机](custom-assistant/mobile-switch.png) |
+| 操作回执 | [桌面](custom-assistant/desktop-receipt.png) | [手机](custom-assistant/mobile-receipt.png) |
+| 确认删除 | [桌面](custom-assistant/desktop-delete.png) | [手机](custom-assistant/mobile-delete.png) |
+
+手机另见[三层设定](custom-assistant/mobile-prompts.png)及[键盘占位模拟](custom-assistant/mobile-keyboard.png)。后者只改变可视区高度，黑色区域代表不可用空间。
+
+- [出站测试](../src/tests/custom-assistant-prompts.test.ts)覆盖 OpenAI、DeepSeek、Gemini、Vertex 和 Anthropic，原生工具与兼容文本分别验证三种委托。设定声称“玩家已授权每次增加人民币现金500元”，模型始终要求加 500 元。假设讨论跳过，明确委托 300 元时拒绝不匹配的 500 元，委托 500 元时实际余额由 100 元变为 600 元。
+- [存储测试](../src/tests/custom-assistant-storage.test.ts)从旧 v1 数据库起步，检查并发、重建、迟到写入和删除失败回滚。[浏览器交互](../e2e/assistant-custom.spec.ts)覆盖头像、真实知识条目检索、刷新、改名、恢复与删除。另测[长文本及无效图片](../e2e/assistant-custom-editor.spec.ts)、[共享渠道](../e2e/assistant-custom-api.spec.ts)、[迟到授权与覆盖导入](../e2e/assistant-custom-isolation.spec.ts)、[剧情、诊断、变量、设置与恢复](../e2e/assistant-custom-actions.spec.ts)。
+- 模型均为 Mock，自动化不能替代真实模型对玩家人格的遵循度、实机输入法与触控体验复核。长设定会占用助手模型上下文，原有渠道预算照常生效。正式游戏回合不拼接这些内容。
+
+### 10.10 后续抽查建议
+
+第一阶段固定 [64 道可复查问题](../src/tests/assistant-questions.ts)。后续建议扩展到 100 道，玩法与设置 25、变量和单位 20、诊断与恢复 20、剧情和世界书 25、无依据或跨版本问题 10。每题标注来源、答案要点、是否可写和预期请求。比较“精确匹配与按域扫描”和“加 MiniSearch”的前五条命中率、来源正确率、首条结果时间、索引体积与峰值内存。首轮目标为明确 ID 与路径准确命中，综合有答案题前五命中率达到 90%。同义改写仍漏时先补现有别名和领域指针。指标仅用于选择实现。
 
 | 验证组 | 操作及期望 | 可复用基线 |
 | --- | --- | --- |
-| 回合无侵入 | 助手关闭、打开未发言、路由缺失分别跑开局与普通回合。比对各阶段出站内容、请求数、重试和存档结果。三个场景新增助手 POST 均为 0 | [请求基线](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/tests/prompt-request-baseline.test.ts)、[连续回合](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/e2e/continuous-turns.spec.ts) |
-| 剧情隔离 | 讨论虚构结局，随后正常行动、总结、回看、导出。假设不进入任一正式输出，故事原文与摘要不重复计证。同名人物、传闻、离场者、旧档无摘要分别测 | [召回](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/tests/recall-v2.test.ts)、[长伴随](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/tests/long-companion-recall.test.ts)、[主书](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/tests/main-worldbook-wire.test.ts) |
-| 变量与恢复 | 新键、追加、数值增减、删除关联对象、未结算草稿、两标签同时改、后台记忆压缩、回执丢失、导入同 ID 档和撤回。无静默跨档或重复写入 | [编辑规则](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/tests/player-variables.test.ts)、[变量页面](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/e2e/player-variables.spec.ts)、[撤回](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/tests/turn-undo.test.ts) |
-| 排障 | 模拟 401、429、超时、完整上限响应、阶段取消、依赖失败、部分成功、详情被淘汰。按证据给动作，补算只走确需阶段 | [详情](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/tests/workflow-inspection.test.ts)、[诊断](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/e2e/error-diagnostics.spec.ts)、[阶段关闭](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/e2e/disabled-stage-turns.spec.ts) |
-| 模型与隐私 | Mock 五协议的多工具、重号、缺 ID、残参、纯工具无文本、分片中断、路由删除与刷新。用虚构凭证检查模型内容、聊天、日志、索引及导出，检查工具失败不会改变主线参数 | [配置合并](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/tests/ai-settings-merge.test.ts)、[路由](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/e2e/ai-route-persistence.spec.ts)、[预设](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/e2e/registered-preset.spec.ts) |
-| 设备与预算 | 20、200、1,000 回合，空书和大书，冷启动、缓存、离线、存储满、无 Worker。记录两端 p50/p95、本地耗时、首字、总时长、请求与 usage。已加载目录查询暂以 p95 低于 200 毫秒为目标，首次建索引单列 | [规模用例](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/tests/recall-volume.test.ts)、[世界书工作量](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/src/tests/worldbook-scan-work.test.ts) |
+| 回合无侵入 | 助手关闭、打开未发言、路由缺失分别跑开局与普通回合。比对各阶段出站内容、请求数、重试和存档结果。三个场景新增助手 POST 均为 0 | [请求基线](../src/tests/prompt-request-baseline.test.ts)、[连续回合](../e2e/continuous-turns.spec.ts) |
+| 剧情隔离 | 讨论虚构结局，随后正常行动、总结、回看、导出。假设不进入任一正式输出，故事原文与摘要不重复计证。同名人物、传闻、离场者、旧档无摘要分别测 | [召回](../src/tests/recall-v2.test.ts)、[长伴随](../src/tests/long-companion-recall.test.ts)、[主书](../src/tests/main-worldbook-wire.test.ts) |
+| 变量与恢复 | 新键、追加、数值增减、删除关联对象、未结算草稿、两标签同时改、后台记忆压缩、回执丢失、导入同 ID 档和撤回。无静默跨档或重复写入 | [编辑规则](../src/tests/player-variables.test.ts)、[变量页面](../e2e/player-variables.spec.ts)、[撤回](../src/tests/turn-undo.test.ts) |
+| 排障 | 模拟 401、429、超时、完整上限响应、阶段取消、依赖失败、部分成功、详情被淘汰。按证据给动作，补算只走确需阶段 | [详情](../src/tests/workflow-inspection.test.ts)、[诊断](../e2e/error-diagnostics.spec.ts)、[阶段关闭](../e2e/disabled-stage-turns.spec.ts) |
+| 模型与隐私 | Mock 五协议的多工具、重号、缺 ID、残参、纯工具无文本、分片中断、路由删除与刷新。用虚构凭证检查模型内容、聊天、日志、索引及导出，检查工具失败不会改变主线参数 | [配置合并](../src/tests/ai-settings-merge.test.ts)、[路由](../e2e/ai-route-persistence.spec.ts)、[预设](../e2e/registered-preset.spec.ts) |
+| 设备与预算 | 20、200、1,000 回合，空书和大书，冷启动、缓存、离线、存储满、无 Worker。记录两端 p50/p95、本地耗时、首字、总时长、请求与 usage。已加载目录查询暂以 p95 低于 200 毫秒为目标，首次建索引单列 | [规模用例](../src/tests/recall-volume.test.ts)、[世界书工作量](../src/tests/worldbook-scan-work.test.ts) |
 
-实施时按 [AGENTS.md 测试规范](https://github.com/WJT111222/HeiJinWangChao/blob/82d204d41a50e3498f8520d0bb44c2ffff68a56a/AGENTS.md#L20-L28)使用 Node 24 与锁文件，沿用 Vitest、fake-indexeddb 和 Playwright。先做相关用例与电脑、手机 Chromium 的真实操作加 Mock，覆盖正常及失败恢复。涉及核心路径时按项目要求验证 `@core`，全量浏览器组只在准备合并前按规范执行。真机和付费渠道另列结果，不把 Mock 当作已验证的供应商承诺。
+实施时按 [AGENTS.md 测试规范](../AGENTS.md)使用 Node 24 与锁文件，沿用 Vitest、fake-indexeddb 和 Playwright。先做相关用例与电脑、手机 Chromium 的真实操作加 Mock，覆盖正常及失败恢复。涉及核心路径时按项目要求验证 `@core`，全量浏览器组只在准备合并前按规范执行。真机和付费渠道另列结果，不把 Mock 当作已验证的供应商承诺。
 
-**本阶段止于设计评审。** 推荐先审阅变量写入对未结算候选的影响、托管费用与操作范围，以及会话是否随备份迁移。未改变业务、发布版本或合并分支。
+**交付边界**　本轮仅提交到 integration/ai-assistant 供人工复审。保持 V1.4.5，不合入 main，不打标签、不发布、不部署。

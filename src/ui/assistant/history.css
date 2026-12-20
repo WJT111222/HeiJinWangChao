@@ -1,0 +1,39 @@
+.fs-sessions {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 12px;
+  padding: 0 18px;
+  border-right: 1px solid var(--line);
+  background: linear-gradient(135deg,#28271c66,transparent 45%), #101311;
+}
+.fs-autograph, .fs-section-name, .fs-current-model { display: flex; align-items: center; gap: 10px; }
+.fs-autograph { height: var(--fs-header); padding-left: 6px; }
+.fs-autograph strong { font: 600 1.45rem var(--font-title); color: var(--head); letter-spacing: .12em; }
+.fs-autograph span { color: var(--gold); font-size: .74rem; letter-spacing: .09em; }
+.modal .fs-sessions button.fs-new { min-height: 46px; border-color: var(--fs-line); background: var(--fs-wash); color: var(--fs-accent); }
+.fs-section-name { font-size: .8rem; color: var(--muted); padding: 12px 10px 0; letter-spacing: .1em; }
+.fs-section-name span { margin-left: auto; }
+.fs-thread-list { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.fs-thread-list p { margin: 2rem 0; font-size: .9rem; line-height: 2; text-align: center; color: var(--muted); }
+.modal .fs-sessions .fs-thread-list button {
+  width: 100%;
+  padding: 12px 10px;
+  flex-direction: column;
+  align-items: start;
+  color: var(--prose);
+  font-size: .93rem;
+}
+.modal .fs-thread-list button[aria-current=true] { background: #edc57816; box-shadow: inset 2px 0 var(--gold); }
+.fs-thread-list button span, .fs-current-model span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fs-thread-list small { font-size: .74rem; color: var(--muted); }
+.fs-current-model { padding: 20px 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: .8rem; }
+.fs-current-model svg { color: var(--gold); }
+.app-shell dialog.modal.fs-history-dialog { width: min(440px, 100%); height: min(660px, 86dvh); }
+.app-shell dialog.fs-history-dialog > .modal-body { min-height: 0; padding: 0; height: 100%; }
+.fs-history-dialog .fs-sessions { height: 100%; padding-top: 14px; border: none; }
+@media (max-height: 480px) {
+  .fs-history-dialog .fs-sessions { gap: 4px; padding-top: 6px; }
+  .fs-history-dialog .fs-section-name { padding-top: 2px; }
+  .fs-history-dialog .fs-current-model { padding-block: 6px; }
+}

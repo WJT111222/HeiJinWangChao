@@ -9,7 +9,7 @@ import { loanReminderDays } from '../ui/phone/phoneView';
 import { readDocument, writeDocument } from '../services/local/documents';
 import { defaultSettings, mergeSettingsChanges, SettingsSchema, settingsKey } from '../ui/settings/model';
 
-const keys = ['phoneGroup', 'blackbook', 'theater', 'imagePrompt', 'diary'] as const;
+const keys = ['phoneGroup', 'blackbook', 'theater', 'imagePrompt', 'diary', 'assistant'] as const;
 function setup() {
   const config = defaultAiConfig(), main = newChannel(), extra = newChannel();
   config.channels = [main, extra];

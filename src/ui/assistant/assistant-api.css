@@ -1,0 +1,290 @@
+/* One scroll surface for the shared channel editor, independent of source selection and save. */
+.modal.assistant-api {
+  --api-pad: clamp(20px, 2.3vw, 34px);
+  width: min(1136px, 94vw);
+  max-height: 92dvh;
+}
+.app-shell-game .modal.assistant-api:not(.mobile-sheet) { inset-block: 0; margin-block: auto; }
+.modal.assistant-api > .modal-body { display: flex; min-height: 0; padding: 0; overflow: hidden; }
+.modal.assistant-api > .modal-body > [role=alert] { margin: var(--api-pad); color: #ffa48c; overflow: auto; }
+.assistant-api .api-workspace {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: clamp(230px, 23vw, 286px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.assistant-api .api-rail,
+.assistant-api .api-panel {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--line-2) transparent;
+  padding: var(--api-pad);
+  scroll-padding-block: var(--api-pad);
+}
+.assistant-api .api-rail {
+  padding-inline: clamp(14px, 1.5vw, 22px);
+  background: linear-gradient(150deg, #dbb4660a, transparent 55%), #0c1210;
+  border-right: 1px solid var(--line);
+}
+.assistant-api .api-rail h3 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 6px 18px;
+  font: 500 .8rem var(--font-title);
+  color: var(--fs-accent);
+  letter-spacing: .2em;
+}
+.api-rail h3::after { content: ''; flex: 1; height: 1px; background: var(--line-2); }
+.assistant-api .api-modes { display: grid; gap: 8px; }
+.assistant-api .api-modes button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 16px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  border-radius: 7px;
+  font: 600 1rem/1.5 var(--font-title);
+}
+.assistant-api .api-modes button[aria-pressed=true] {
+  color: var(--fs-accent);
+  background: linear-gradient(115deg, #ecc3731c, var(--fs-wash));
+  border-color: var(--line-2);
+  box-shadow: inset 3px 0 var(--fs-accent);
+}
+.assistant-api .api-modes small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font: 400 .76rem/1.5 var(--font-body);
+}
+.assistant-api .api-rail nav { margin-top: 32px; }
+.assistant-api nav button {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  font-size: .88rem;
+  min-height: 44px;
+}
+.assistant-api .api-rail nav button { width: 100%; gap: 14px; padding: 8px 18px; }
+.assistant-api .api-panel :is(.ai-ed-hd, .ai-grid2, .ai-connect, .ai-adv):focus {
+  outline: 1px solid var(--gold);
+  outline-offset: 4px;
+}
+.api-rail nav button::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  border: 1px solid var(--line-2);
+}
+@media (hover: hover) {
+  .assistant-api :is(nav, .api-modes) button:hover { color: var(--fs-accent); background-color: var(--fs-wash); }
+  .api-rail nav button:hover::before { background: var(--gold); }
+}
+
+/* Game routing is a read-only summary, not another copy of the channel fields. */
+.assistant-api .api-current {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  min-height: 100%;
+  padding: 20px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  line-height: 1.8;
+  font-size: .9rem;
+}
+.api-current .api-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fs-accent);
+  letter-spacing: .15em;
+  font: 500 .86rem var(--font-title);
+}
+.api-current h3 { color: var(--head); font: 600 1.85rem/1.4 var(--font-title); margin: 10px 0 0; }
+.api-current dl {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr 1fr;
+  border-block: 1px solid var(--line-2);
+  margin: 26px 0 0;
+  padding: 18px 0;
+}
+.api-current dl > div { padding-inline: 0 20px; }
+.api-current dl > div + div { padding: 0 0 0 24px; border-left: 1px solid var(--line); }
+.api-current dt { font-size: .78rem; }
+.api-current dd { color: var(--head); margin: 0; font-size: 1rem; }
+.api-current p { margin: 18px 0 0; }
+.api-current p[role=status] { color: var(--fs-accent); }
+.assistant-api .api-current button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 22px;
+  border-color: var(--line-2);
+  background: var(--fs-wash);
+  color: var(--fs-accent);
+  font-size: .85rem;
+}
+.assistant-api .api-workspace > footer {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px var(--api-pad) max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line-2);
+  background: #181d1a;
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.6;
+}
+.api-workspace > footer > span { flex: 1; }
+.api-workspace > footer [role=alert] { color: #ffa48c; }
+.api-workspace > footer button { font-size: .87rem; min-height: 44px; }
+.api-workspace > footer [role=status] button { color: var(--fs-accent); border: 0; background: transparent; }
+.modal.assistant-api .api-workspace > footer .primary { flex: none; margin-left: auto; height: 46px; }
+
+.assistant-api .ai-conn {
+  --ac-dim: var(--muted);
+  --ac-field: #0b110f;
+  --ac-info: #98c6c2;
+  --ac-ok: #95d2ae;
+  --ac-err: #ffa48c;
+}
+.assistant-api .ai-conn .ai-editor { padding: 0; border: 0; background: none; }
+.assistant-api .ai-conn .ai-ed-hd .ai-name { font: 600 1.2rem var(--font-title); }
+.assistant-api .ai-conn .ai-lbl { font-size: .83rem; color: var(--head); }
+.assistant-api .ai-conn .ai-field input { min-height: 40px; }
+.assistant-api .ai-conn .ai-presets > .ai-preset {
+  background: #19201d;
+  border-color: var(--line);
+  padding: 9px 12px;
+  border-radius: 6px;
+}
+.assistant-api .ai-conn .ai-presets > .ai-preset[aria-pressed=true] {
+  background: var(--fs-wash);
+  border-color: var(--gold);
+}
+.assistant-api .ai-conn .ai-preset[aria-pressed=true] b { color: var(--fs-accent); }
+@media (hover:hover) {
+  .assistant-api .ai-conn .ai-presets > .ai-preset:hover { border-color: var(--gold); }
+}
+.assistant-api .ai-conn .ai-connect { padding: 14px; background: #18201d; border-radius: 7px; }
+.assistant-api .ai-conn .ai-connect.is-ok { border-color: #95d2ae55; background: #95d2ae0a; }
+.assistant-api .ai-conn .ai-connect.is-err { border-color: #ffa48c55; background: #ffa48c0a; }
+.assistant-api .ai-conn .ai-connect + .ai-lbl { margin-top: 24px; }
+.assistant-api .assistant-model {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.assistant-model > * { min-width: 0; }
+.assistant-api .assistant-model .themed-select { display: grid; }
+.app-shell .assistant-api .themed-select .select-trigger {
+  color: var(--head);
+  background: var(--ac-field);
+  border-color: var(--line-2);
+}
+.app-shell .assistant-api .select-trigger > span:last-child { color: var(--gold); background: var(--fs-wash); }
+
+/* Phone: full-height sheet, source switch above a single-column form and thumb shortcuts below. */
+.app-shell dialog.modal.mobile-sheet.assistant-api {
+  --api-pad: 16px;
+  container: api-sheet / size;
+  height: calc(var(--game-viewport-height, 100dvh) - env(safe-area-inset-top));
+  max-height: none;
+  border-radius: 0;
+}
+.assistant-api.mobile-sheet > .mobile-sheet-grab { display: none; }
+.app-shell .modal.assistant-api.mobile-sheet .modal-heading { padding: 10px var(--api-pad); }
+.assistant-api.mobile-sheet .api-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+.assistant-api.mobile-sheet .api-modes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  padding-inline: var(--api-pad);
+  background: #0c1210;
+  border-bottom: 1px solid var(--line);
+}
+.assistant-api.mobile-sheet .api-modes button {
+  gap: 6px;
+  justify-content: center;
+  padding: 6px 0;
+  min-height: 46px;
+  font-size: .88rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.assistant-api.mobile-sheet .api-modes button[aria-pressed=true] { box-shadow: inset 0 -2px var(--fs-accent); }
+.assistant-api.mobile-sheet .api-current { justify-content: start; padding: 20px 4px; }
+.assistant-api.mobile-sheet .api-current dl { grid-template-columns: 1fr; padding: 0; }
+.assistant-api.mobile-sheet .api-current dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 0;
+  border-left: 0;
+}
+.assistant-api.mobile-sheet .api-current dl > div + div { border-top: 1px solid var(--line); }
+.assistant-api.mobile-sheet .api-current dt { flex: none; }
+.assistant-api.mobile-sheet .api-current dd { text-align: right; }
+.assistant-api.mobile-sheet .api-current button { width: 100%; justify-content: center; }
+.assistant-api.mobile-sheet .api-workspace > footer {
+  gap: 6px;
+  padding-block: 10px max(10px, env(safe-area-inset-bottom));
+  font-size: .75rem;
+}
+.assistant-api.mobile-sheet .api-local { color: var(--muted); font-size: .75rem; text-align: center; }
+.assistant-api.mobile-sheet footer nav { display: flex; align-items: center; }
+.assistant-api.mobile-sheet footer nav button { font-size: .8rem; padding: 4px 9px; color: var(--fs-accent); }
+.assistant-api.mobile-sheet footer nav button:first-child { padding-left: 0; }
+.assistant-api.mobile-sheet footer nav button + button::before {
+  content: '';
+  height: 14px;
+  border-left: 1px solid var(--line-2);
+  margin-right: 14px;
+}
+.assistant-api.mobile-sheet .ai-conn .ai-presets {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr));
+  grid-auto-rows: auto;
+  gap: 6px;
+}
+.assistant-api.mobile-sheet .ai-conn .ai-presets > .ai-preset { padding: 6px 8px; min-height: 48px; align-items: center; }
+.assistant-api.mobile-sheet .ai-conn .ai-preset b { font-size: .78rem; }
+.assistant-api.mobile-sheet .ai-conn .ai-preset-note { font-size: .68rem; }
+.assistant-api.mobile-sheet .ai-conn .ai-preset[aria-pressed=false] .ai-preset-note { padding-right: 0; }
+.assistant-api.mobile-sheet .ai-conn :is(.ai-field input, .ai-temp, .ai-custom-tokens input) { font-size: 16px; }
+.assistant-api.mobile-sheet .ai-conn :is(.ai-switch, .ai-btn, .ai-show, .ai-del, .ai-chip, .ai-format .select-trigger) { min-height: 40px; }
+.assistant-api.mobile-sheet .ai-conn .ai-connect-acts { margin: 0; width: 100%; }
+.assistant-api.mobile-sheet .ai-conn .ai-connect-acts button { flex: 1 0 auto; }
+@media (max-width: 370px) {
+  .app-shell dialog.modal.mobile-sheet.assistant-api { --api-pad: 12px; }
+  .assistant-api.mobile-sheet .api-modes button { font-size: .8rem; }
+  .assistant-api.mobile-sheet .ai-conn .ai-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .assistant-api.mobile-sheet .ai-conn .ai-presets > .ai-preset { padding-inline: 6px; }
+}
+@media (max-height: 760px) {
+  .assistant-api .api-rail .api-modes button { padding-block: 10px; }
+  .assistant-api .api-rail nav { margin-top: 20px; }
+  .assistant-api .api-rail h3 { margin-bottom: 10px; }
+}
+@container api-sheet (max-height: 500px) {
+  .app-shell .modal.assistant-api.mobile-sheet .modal-heading { padding-block: 4px; }
+  .assistant-api.mobile-sheet .modal-heading .eyebrow { display: none; }
+  .assistant-api.mobile-sheet .api-workspace > footer { padding-block: 5px max(5px, env(safe-area-inset-bottom)); }
+  .assistant-api.mobile-sheet .api-modes button { min-height: 40px; }
+}

@@ -1,3 +1,4 @@
+import { AssistantEntry } from '../assistant/AssistantEntry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PRODUCT_VERSION } from '../../app/product';
@@ -23,9 +24,9 @@ function CoverSkyline({ city, active, day, reduced }: { city: City; active: bool
   }} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-export function HomeScreen({ appearance, count, loading, canCreate, active, hasDraft, notice, noticeAction, children, onCreate, onContinue, onSettings, music, onRefresh, notices, onImport, onExportAll, exportAllDisabled = true, backupReminder, storageOpenNotice }: {
+export function HomeScreen({ appearance, count, loading, canCreate, active, hasDraft, notice, noticeAction, children, onCreate, onContinue, onSettings, onOpenAssistant, music, onRefresh, notices, onImport, onExportAll, exportAllDisabled = true, backupReminder, storageOpenNotice }: {
   appearance: 'day' | 'night'; count: number; loading: boolean; canCreate: boolean; active?: string; hasDraft: boolean; notice: string; noticeAction?: ReactNode; children: ReactNode;
-  onCreate: () => void; onContinue: () => void; onSettings: () => void; music?: ReactNode; onRefresh: () => void; notices: ReactNode;
+  onCreate: () => void; onContinue: () => void; onSettings: () => void; onOpenAssistant: () => void; music?: ReactNode; onRefresh: () => void; notices: ReactNode;
   onImport?: () => void; onExportAll?: () => void; exportAllDisabled?: boolean; backupReminder?: string; storageOpenNotice?: ReactNode;
 }) {
   const [library, setLibrary] = useState(false), [city, setCity] = useState<City>('cq');
@@ -85,6 +86,7 @@ export function HomeScreen({ appearance, count, loading, canCreate, active, hasD
         {!library && storageOpenNotice}
         {notices}{hasDraft && <p className="hint">有尚未完成的创角资料，开始新游戏可继续填写。</p>}
       </div>
+      <AssistantEntry onOpen={onOpenAssistant} />
       <footer className="cover-foot"><div className="notes"><span>八座城市 · 自定义起点 · 开放人生</span><span>四阶段生成 · 原子结算 · 连续回合</span></div><nav className="cities" aria-label="封面城市">{ORDER.map(c => <button key={c} aria-pressed={current === c} disabled={reduced && c !== 'cq'} onClick={() => { setCity(c); restart(); }}>{CITY[c][0]}</button>)}</nav></footer>
     </section>
     <section id="library" className={`screen library ${library ? 'on' : ''}`} hidden={!library} inert={!library} aria-label="已有存档">

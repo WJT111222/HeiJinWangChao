@@ -12,7 +12,18 @@ import { cancelBudgetAnalyses } from '../../prompts/budgetAnalysis';
 import { redactFeedbackCredentials } from '../feedback/textSafety';
 import type { CreationCompletionInput } from './creationCompletion';
 
+// Local attribution only. Neither the save instance nor these settings enter request bodies.
+export interface InspectionBasis {
+  createdAt: string;
+  instance: string | null;
+  turnId: string;
+  stream: boolean;
+  timeoutSeconds: number;
+  writing?: import('../../domain/storyWriting').StoryWriting;
+}
+
 interface GameInspectionScope {
+  basis?: InspectionBasis;
   /** Joins the temporary response by exact request, without storing response values here. */
   responseId?: string;
   kind: 'stage' | 'memory' | 'blackbook' | 'system-shop';
@@ -41,7 +52,7 @@ export function setCreationInspectionEnabled(enabled: boolean) {
 export interface RequestInspection {
   id: string;
   createdAt: string;
-  stage: Exclude<RequestSnapshot['stage'], 'diary'>;
+  stage: Exclude<RequestSnapshot['stage'], 'diary' | 'assistant'>;
   route: {
     channelId: string;
     channelName: string;
@@ -185,7 +196,7 @@ export class RequestInspectionStore {
     snapshot: RequestSnapshot, serializedBody: string, scope?: InspectionScope,
     presetSampling?: readonly PresetSamplingInspection[],
   ) {
-    if (snapshot.stage === 'diary' || (scope?.kind === 'creation' && !creationInspectionEnabled())) return;
+    if (snapshot.stage === 'diary' || snapshot.stage === 'assistant' || (scope?.kind === 'creation' && !creationInspectionEnabled())) return;
     const original = JSON.parse(serializedBody) as Record<string, unknown>;
     // A tool continuation can replay native reasoning. Keep it transport-only.
     for (const message of array(original.messages)) {

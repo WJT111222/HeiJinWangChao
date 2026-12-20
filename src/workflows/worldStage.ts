@@ -97,7 +97,7 @@ export class WorldStage {
           },
           config,
           input.vault,
-          { candidateFailure: input.candidateFailure, signal: attempt.signal, stream: settings.runtime.streamWorld },
+          { saveInstance: lease.instance, candidateFailure: input.candidateFailure, signal: attempt.signal, stream: settings.runtime.streamWorld },
           this.client,
         );
         responseInspectionId = response.responseInspectionId;

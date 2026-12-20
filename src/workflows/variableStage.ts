@@ -121,7 +121,7 @@ export class VariableStage {
           },
           config,
           input.vault,
-          { candidateFailure: input.candidateFailure, allowClockRepair: input.allowClockRepair, signal: attempt.signal, stream: stage === 'entities' ? settings.runtime.streamEntities : settings.runtime.streamVariables },
+          { saveInstance: lease.instance, candidateFailure: input.candidateFailure, allowClockRepair: input.allowClockRepair, signal: attempt.signal, stream: stage === 'entities' ? settings.runtime.streamEntities : settings.runtime.streamVariables },
           this.client,
         );
         responseInspectionId = response.responseInspectionId;

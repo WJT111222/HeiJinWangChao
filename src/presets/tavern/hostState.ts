@@ -122,20 +122,31 @@ export function registerRuntimeSettings(flush: () => boolean, apply: (override: 
   syncSaved = sync;
   savePending = flush; snapshotChanges = apply; baseSettings = defaults;
 }
-export function switchPreset(id: string | null, resetCorrupt = false, expectedMode?: string | null) {
-  const apply = () => applyMode(id, resetCorrupt, expectedMode);
-  // Two tabs may confirm different choices from the same displayed state.
-  return navigator.locks ? navigator.locks.request('heijin.story-presets.mode', apply) : apply();
+// Two tabs may confirm different choices from the same displayed state.
+export function withStoryModeLock<T>(apply: () => T) {
+  return globalThis.navigator?.locks ? navigator.locks.request('heijin.story-presets.mode', apply) : apply();
 }
-function applyMode(id: string | null, resetCorrupt: boolean, expectedMode?: string | null) {
+export function switchPreset(id: string | null, resetCorrupt = false, expectedMode?: string | null) {
+  return withStoryModeLock(() => applyMode(id, resetCorrupt, expectedMode));
+}
+interface DeferredEdit { expected?: PackageOverride; next?: PackageOverride }
+// Called under the editor lock. Keep the current page and store mode + entry edits in one document write.
+export function selectPresetOnRefresh(id: string | null, expectedMode: string | null, edit: DeferredEdit) {
+  applyMode(id, false, expectedMode, edit);
+}
+function applyMode(id: string | null, resetCorrupt: boolean, expectedMode?: string | null, deferred?: DeferredEdit) {
   if (request) throw new Error('请先完成或取消当前生成。');
   if (id && id !== nativeDeliveryId && !builtInPresets.some(p => p.id === id)) throw new Error('所选内置预设不存在。');
-  const rollbackInput = preparePageRefresh?.();
+  const rollbackInput = deferred ? undefined : preparePageRefresh?.();
   try {
     savePending?.();
     const settings = resetCorrupt && new URLSearchParams(location.search).get('safe') === '1' ? { enabled: false, selected: null, packages: {} } : readPresetSettings();
     if (expectedMode !== undefined && storyMode(settings) !== expectedMode) throw new Error('设置已在其他页面更改，请刷新后重试。');
     if (id === nativeDeliveryId && settings.enabled) throw new Error('请先关闭文学预设。');
+    if (deferred && id) {
+      if (!isEqual(settings.packages[id], deferred.expected)) throw new Error('词条配置已在另一处更新，请重新读取。');
+      if (deferred.next) settings.packages[id] = deferred.next;
+    }
     const native = id === nativeDeliveryId;
     if (native) enableNativeDelivery(settings);
     else delete settings.packages[nativeDeliveryId];
@@ -144,7 +155,8 @@ function applyMode(id: string | null, resetCorrupt: boolean, expectedMode?: stri
     rollbackInput?.();
     throw error;
   }
-  location.reload();
+  if (!deferred) location.reload();
+  else if (id && id === pageMode) syncSaved?.(deferred.next);
 }
 let initialized = false;
 let startup: Promise<void> | undefined;

@@ -108,7 +108,8 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page, ha
       expect(brand.x + brand.width).toBeLessThan(row.x);
       await expect(page.getByRole('navigation', { name: '世界资料分类' }).getByRole('button')).toHaveCount(10);
       const system = page.getByRole('navigation', { name: '系统操作' });
-      await expect(system.locator('button > span:last-child')).toHaveText(['设置', '返回首页']);
+      await expect(system.locator('button > span:last-child')).toHaveText(['智能助手', '设置', '返回首页']);
+      await expect(system.getByRole('button', { name: '智能助手', exact: true })).toBeInViewport({ ratio: 1 });
       await system.getByRole('button', { name: '返回首页', exact: true }).scrollIntoViewIfNeeded();
       await expect(system.getByRole('button', { name: '返回首页', exact: true })).toBeInViewport({ ratio: .99 });
       if (size.height === 520) await capture(`after-short-dock`);
@@ -126,10 +127,10 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page, ha
         await expect(options).toBeInViewport({ ratio: 1 });
       }
       await capture(`after-options-${size.width}x${size.height}`);
-      const alignments = await page.locator('.reader-heading, .story-entry, .action-options, .workflow, .composer-action-row').evaluateAll(elements => elements.map(el => ({ className: el.className, x: el.getBoundingClientRect().x, width: el.getBoundingClientRect().width })));
+      const alignments = await page.locator('.reader-heading, .story-entry, .action-options, .workflow, .composer-action-row').evaluateAll(elements => elements.map(el => ({ className: el.className, inComposer: !!el.closest('.composer'), x: el.getBoundingClientRect().x, width: el.getBoundingClientRect().width })));
       for (const rect of alignments) {
         expect(Math.abs(rect.x - measurements.at(-1)!.story.x), rect.className).toBeLessThan(2);
-        expect(Math.abs(rect.width - measurements.at(-1)!.story.width), rect.className).toBeLessThan(2);
+        expect(Math.abs(rect.width - (rect.inComposer ? composer.width : story.width)), rect.className).toBeLessThan(2);
       }
       for (const bubble of await page.locator('.story-bubble').all()) {
         const box = (await bubble.boundingBox())!;

@@ -1,7 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { persistAutomaticRelay } from '../services/ai/automaticRelayPreference';
-import { aiConfigKey, defaultAiConfig, newChannel, readAiConfig, removeChannel, saveAiConfig, type AiConfig } from '../services/ai/configuration';
+import { aiConfigKey, assistantRouteKey, captureAiConfigUndo, defaultAiConfig, newChannel, readAiConfig, removeChannel, saveAiConfig, type AiConfig } from '../services/ai/configuration';
 import { CredentialVault } from '../services/ai/credentials';
 import { withAiSaveLock } from '../services/ai/settingsWriteLock';
 import { channelSnapshot } from '../services/ai/snapshot';
@@ -115,6 +115,48 @@ describe('自动中转渠道偏好', () => {
     expect(saved.sort()).toEqual([false, true]);
     expect(readAiConfig(local).channels[0].generationRoute).toBe('relay');
     expect(local.setItem.mock.calls.filter(([key]) => key === aiConfigKey)).toHaveLength(1);
+  });
+
+  it('自动中转迁出旧版内嵌路由时，发布失败仍能恢复两处原值', async () => {
+    const { local, snapshot, config } = setup();
+    config.routes.assistant = { mode: 'independent', channelId: 'two', modelId: 'assistant-model' };
+    const inline = JSON.stringify(config);
+    local.setItem(aiConfigKey, inline);
+    const write = local.setItem.getMockImplementation()!;
+    local.setItem.mockImplementation((key, value) => {
+      if (key === receiptKey && local.getItem(assistantRouteKey) !== null)
+        throw new DOMException('fixture storage denied', 'QuotaExceededError');
+      write(key, value);
+    });
+    await expect(persistAutomaticRelay(snapshot)).resolves.toBe(false);
+    expect(local.getItem(aiConfigKey)).toBe(inline);
+    expect(local.getItem(assistantRouteKey)).toBeNull();
+    local.setItem.mockImplementation(write);
+    await expect(persistAutomaticRelay(snapshot)).resolves.toBe(true);
+    expect(JSON.parse(local.getItem(aiConfigKey)!).routes).not.toHaveProperty('assistant');
+    expect(readAiConfig(local).routes.assistant).toEqual(config.routes.assistant);
+    expect(readAiConfig(local).channels[0].generationRoute).toBe('relay');
+  });
+
+  it('共享文档写入失败时，同一把设置锁恢复原助手选模', async () => {
+    const { local, config } = setup();
+    config.routes.assistant = { mode: 'independent', channelId: 'two', modelId: 'initial' };
+    saveAiConfig(local, config);
+    const write = local.setItem.getMockImplementation()!;
+    local.setItem.mockImplementation((key, value) => {
+      if (key === aiConfigKey) throw new DOMException('fixture storage denied', 'QuotaExceededError');
+      write(key, value);
+    });
+    await expect(withAiSaveLock((publish, registerUndo) => {
+      const restore = captureAiConfigUndo(local);
+      registerUndo(() => restore() ? undefined : '未能恢复原配置');
+      const edit = readAiConfig(local);
+      edit.routes.assistant = { mode: 'independent', channelId: 'one', modelId: 'edited' };
+      edit.routes.story.modelId = 'changed';
+      saveAiConfig(local, edit);
+      publish();
+    })).rejects.toThrow('密钥和配置都保持原样');
+    expect(readAiConfig(local)).toEqual(config);
   });
 
   it('发布失败时恢复原始配置，之后仍可在同一锁内正常保存', async () => {

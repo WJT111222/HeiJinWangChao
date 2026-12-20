@@ -53,8 +53,20 @@ test('手机沉浸阅读保留历史段落、台词、文学草稿和未发行�
       expect(await stored(page)).toEqual(before);
       return;
     }
+    // Filling two lines resizes the composer. Let the reader finish restoring its
+    // initial bottom anchor for that resize before scrolling to the history marker.
+    const height = await reader(page).evaluate(async el => {
+      await document.fonts.ready;
+      return new Promise<number>(resolve => {
+        const observer = new ResizeObserver(() => {
+          observer.disconnect();
+          requestAnimationFrame(() => resolve(el.clientHeight));
+        });
+        observer.observe(el);
+      });
+    });
     const original = await marker(page, true);
-    const height = await reader(page).evaluate(el => el.clientHeight);
+    expect(Math.abs(original - 18)).toBeLessThan(1);
     const content = await reader(page).innerText();
     await enter(page);
     await expect(input).toBeHidden();

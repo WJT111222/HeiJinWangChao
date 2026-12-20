@@ -13,15 +13,18 @@ interface Probe {
   waiters: number;
 }
 
-const probes = new Map<string, Probe>();
+const gameProbes = new Map<string, Probe>();
+const assistantProbes = new Map<string, Probe>();
 
 export function clearGenerationRelayProbe(channelId: string) {
-  probes.delete(channelId);
+  gameProbes.delete(channelId);
+  assistantProbes.delete(channelId);
 }
 
-export function observeGenerationRelayAddress({ id, baseUrl }: RequestSnapshot['channel']) {
+export function observeGenerationRelayAddress({ id, baseUrl }: RequestSnapshot['channel'], assistant = false) {
+  const probes = assistant ? assistantProbes : gameProbes;
   const previous = probes.get(id);
-  if (previous && previous.baseUrl !== baseUrl) clearGenerationRelayProbe(id);
+  if (previous && previous.baseUrl !== baseUrl) probes.delete(id);
 }
 
 async function checkModelList(send: typeof fetch, snapshot: RequestSnapshot, controller: AbortController) {
@@ -65,7 +68,9 @@ async function checkModelList(send: typeof fetch, snapshot: RequestSnapshot, con
 export async function probeGenerationRelay(send: typeof fetch, snapshot: RequestSnapshot, signal: AbortSignal) {
   signal.throwIfAborted();
   const { id, baseUrl } = snapshot.channel;
-  observeGenerationRelayAddress(snapshot.channel);
+  const assistant = snapshot.stage === 'assistant';
+  const probes = assistant ? assistantProbes : gameProbes;
+  observeGenerationRelayAddress(snapshot.channel, assistant);
   let probe = probes.get(id);
   const cached = probe?.outcome !== undefined;
   if (!probe) {
@@ -73,7 +78,7 @@ export async function probeGenerationRelay(send: typeof fetch, snapshot: Request
     const started: Probe = { baseUrl, controller, result: checkModelList(send, snapshot, controller), waiters: 0 };
     started.result = started.result.then(outcome => {
       started.outcome = outcome;
-      if (outcome === undefined && probes.get(id) === started) clearGenerationRelayProbe(id);
+      if (outcome === undefined && probes.get(id) === started) probes.delete(id);
       return outcome;
     });
     probes.set(id, started);
@@ -94,7 +99,7 @@ export async function probeGenerationRelay(send: typeof fetch, snapshot: Request
     signal.removeEventListener('abort', cancel);
     probe.waiters--;
     if (!probe.waiters && probe.outcome === undefined) {
-      if (probes.get(id) === probe) clearGenerationRelayProbe(id);
+      if (probes.get(id) === probe) probes.delete(id);
       probe.controller.abort();
     }
   }

@@ -71,7 +71,17 @@ test('UI-2：真实 React 双端截图、五视口对齐与 HTML 对照', async 
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight)).toBe(true);
     if(width>900){
       const reader=(await page.locator('.reader-heading').boundingBox())!, composer=(await page.locator('.composer-action-row').boundingBox())!;
-      expect(Math.abs(reader.x-composer.x)).toBeLessThan(2);expect(Math.abs(reader.width-composer.width)).toBeLessThan(2);
+      // Both start on the same margin. Only the reader reserves space for story navigation.
+      const column = (await page.locator('.story-column').boundingBox())!;
+      const margin = Math.max(28, (column.width - 1120) / 2);
+      const gutter = await page.evaluate(() => matchMedia('(pointer: coarse)').matches ? 64 : 56);
+      expect(reader.x).toBeCloseTo(column.x + margin, 0);
+      expect(composer.x).toBeCloseTo(reader.x, 0);
+      expect(composer.width).toBeCloseTo(column.width - 2 * margin, 0);
+      expect(reader.width).toBeCloseTo(column.width - margin - Math.max(margin, gutter), 0);
+      const shortcuts = page.getByRole('navigation', { name: '正文快捷导航', exact: true });
+      await expect(shortcuts).toBeInViewport({ ratio: 1 });
+      expect((await shortcuts.boundingBox())!.x).toBeGreaterThanOrEqual(reader.x + reader.width);
       // Match the reader width in whole CSS pixels across fractional sidebar tracks.
       expect(Math.round(reader.width)).toBeLessThanOrEqual(1120);
       await expect(page.locator('.bar')).toBeVisible();await expect(page.locator('.status-wear dd')).toHaveCount(7);
@@ -123,6 +133,8 @@ test('UI-2：城市贴图对齐输入区，紧凑布局只保留天气层', asyn
     expect(await frame.boundingBox()).toEqual(story);
     expect(clip.x).toBeCloseTo(story.x, 0);
     expect(clip.width).toBeCloseTo(story.width, 0);
+    expect(clip.height).toBeCloseTo(Math.min(320, story.height), 0);
+    expect(story.y + story.height).toBeCloseTo(input.y, 0);
     expect(clip.y + clip.height).toBeCloseTo(input.y, 0);
     return { clip, input };
   }
