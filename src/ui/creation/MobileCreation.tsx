@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { creationCityName, creationCompanions, creationStep, professionProfile } from './model';
 import type { Creation } from './model';
 import { selectedTalent } from '../../domain/protagonist/customTalent';
+import { compactCityLabel } from '../home/cityVisual';
 import { CreationGuilloche, creationCityVisual, ticketBand } from './CityChoice';
 
 function ticketCompanions(form: Creation) {
@@ -20,7 +21,7 @@ export function MiniCreationTicket({form,onPreview}:{form:Creation;onPreview:()=
 export function FullCreationTicket({form,stub}:{form:Creation;stub:ReactNode}) {
  const city=creationCityVisual(form),band=ticketBand[city.key],cityName=creationCityName(form)||'？',on=form.step >= creationStep.city,profile=professionProfile(form),talent=selectedTalent(form);
  const companions = ticketCompanions(form);
- return <article className="creation-full-ticket" data-tone="paper" data-paper-palette="" aria-label="人生车票" style={{'--band':on?band:'var(--gold)','--tint':on?city.tint:'var(--gold)'} as CSSProperties}>
+ return <article className="creation-full-ticket" data-long-city={on&&city.key==='custom'?compactCityLabel(form.customCity):undefined} data-tone="paper" data-paper-palette="" aria-label="人生车票" style={{'--band':on?band:'var(--gold)','--tint':on?city.tint:'var(--gold)'} as CSSProperties}>
   <div className="creation-ticket-paper"><div className="creation-ticket-band"><b>{on?cityName:'空白车票'}</b><small>{on?city.line.split(' · ')[1]:'NEW LIFE'}</small><span>NEW LIFE</span></div>
   <div className="creation-ticket-route"><span><small>FROM</small><b>{form.person.name||'？'}</b></span><i aria-hidden="true">单程</i><span><small>TO</small><b>{on?cityName:'？'}</b></span></div>
   <dl><div><dt>年龄</dt><dd>{form.person.age||'—'}</dd></div><div><dt>性别</dt><dd>{form.person.gender||'—'}</dd></div><div><dt>职业</dt><dd>{profile.name||'—'}</dd></div>{talent&&<div className="creation-ticket-talent"><dt>开局天赋</dt><dd>{talent.name} · {talent.mechanismName}</dd></div>}{companions && <div className="creation-ticket-companions"><dt>初始同伴</dt><dd>{companions}</dd></div>}</dl>

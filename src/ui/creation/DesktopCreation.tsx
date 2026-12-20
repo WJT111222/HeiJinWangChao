@@ -24,12 +24,14 @@ export function creationTint(form: Creation) {
 export function CreationDossier({ form, busy }: { form: Creation; busy: boolean }) {
   const profile = professionProfile(form), talent = selectedTalent(form);
   const meta = creationCityVisual(form), cityOn = form.step >= creationStep.city;
+  const countryCode = form.customCity && 'geography' in form.customCity ? form.customCity.geography.country.code : 'CN';
+  const cityCode = meta.key === 'custom' ? countryCode : meta.key.toUpperCase();
   const companions = creationCompanions(form);
   const text = (value: string, pending = '（待填）') => value.trim() ? <dd>{value}</dd> : <dd className="pending">{pending}</dd>;
   const para = (value: string, pending = '（待填）') => <p className={`dz-text${value.trim() ? '' : ' pending'}`}>{value.trim() || pending}</p>;
   return <aside className="creation-dossier" data-tone="paper" data-paper-palette="" aria-hidden="true">
     <div className="dz-band"><b>人物档案</b><small>黑金王朝 · 立档处</small>
-      <span className="dz-no">No. {form.saveId.replace(/[^0-9a-z]/gi, '').slice(-4).toUpperCase() || '0000'}-{cityOn ? (meta.key === 'custom' ? 'CN' : meta.key.toUpperCase()) : '—'}</span></div>
+      <span className="dz-no">No. {form.saveId.replace(/[^0-9a-z]/gi, '').slice(-4).toUpperCase() || '0000'}-{cityOn ? cityCode : '—'}</span></div>
     <div className="dz-body">
       <div className="dz-top">
         <div className={`dz-photo${form.person.name.trim() ? '' : ' empty'}`}>{[...form.person.name.trim()][0] ?? '人'}

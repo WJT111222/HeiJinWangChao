@@ -132,6 +132,8 @@
 .app-shell-home .home-experience .thumb{position:relative;height:6.4rem;border-bottom:1px solid var(--line-soft);background:linear-gradient(180deg,color-mix(in srgb,var(--tint) 22%,var(--panel)),var(--panel))}
 .app-shell-home .home-experience .thumb svg{position:absolute;inset:0;width:100%;height:100%}
 .app-shell-home .home-experience .thumb .city{position:absolute;left:1rem;top:.7rem;z-index:1;font-family:var(--font-title);font-size:.86rem;letter-spacing:.32em;color:var(--tint);text-shadow:0 1px 8px #000}
+.app-shell-home .home-experience [data-city=custom] .thumb .city{max-width:min(7.5rem, 100% - 8rem);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app-shell-home .home-experience .thumb .city[data-long-city]{letter-spacing:.16em}
 .app-shell-home .home-experience .thumb .tag{position:absolute;right:.8rem;top:.7rem;z-index:1;background:var(--surface)}
 .app-shell-home .home-experience .dossier.sel .thumb .tag{color:var(--gold-hi);border-color:var(--line-sel)}
 .app-shell-home .home-experience .info{padding:1rem 1.15rem 1.1rem}

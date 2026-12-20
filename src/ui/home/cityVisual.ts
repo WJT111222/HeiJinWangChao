@@ -3,7 +3,7 @@ import type { OpeningCityProfile } from '../../domain/openingCity';
 import { CITY, CITY_TICKET_META, CUSTOM_CITY_TINT, customSkyline, saveCity, skyline } from './skyline';
 import type { City } from './skyline';
 
-/** 一座开局城市在界面上的全部装饰身份。官方城市取美术配置，自定义城市统一暖铜色、城市首字印、按区划代码生成剪影。 */
+/** 一座开局城市在界面上的全部装饰身份。官方城市取美术配置，自定义城市统一暖铜色、城市首字印、按稳定 ID 生成剪影。 */
 export interface CityVisual {
   key: City | 'custom';
   name: string;
@@ -25,6 +25,10 @@ export function officialCityVisual(key: City): CityVisual {
 export function customCityVisual(name: string, region: string, seed: number): CityVisual {
   return { key: 'custom', name, seal: Array.from(name)[0] ?? '城', tint: CUSTOM_CITY_TINT, line: `CUSTOM · ${region}`, keywords: '自定义起点', meta: region, seed };
 }
+
+// 只改变长地名的票面排版，存档、读屏标签和详情仍使用完整名称。
+export const compactCityLabel = (profile?: OpeningCityProfile, capacity = 7) =>
+  profile && 'geography' in profile && Array.from(profile.name).length > capacity || undefined;
 
 /** 优先按存档身份解析；身份缺失或无法识别时（旧存档）回退到标题后缀识别。 */
 export function cityVisual(source: { title?: string; openingCityId?: string | null; openingCityProfile?: OpeningCityProfile }): CityVisual | undefined {

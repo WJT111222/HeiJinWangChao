@@ -1,4 +1,4 @@
-import { cityVisual, citySkyline } from './home/cityVisual';
+import { cityVisual, citySkyline, compactCityLabel } from './home/cityVisual';
 import { skyline } from './home/skyline';
 import type { CSSProperties } from 'react';
 import { useRawSaveExport } from './home/useRawSaveExport';
@@ -22,7 +22,7 @@ export function SaveCard({ save, index, selected, repository, backup, exporting:
     <div className="tabline"><span className="tab">ARCHIVE {String(index + 1).padStart(2,'0')}</span><span className="clip" aria-hidden="true" /></div>
     <div className="body"><div className={`thumb ${!city ? 'neutral' : ''}`}>
       {save.status === 'unreadable' ? <span className="city">未知</span> : <>
-        {city && <span className="city">{city.name}</span>}
+        {city && <span className="city" data-long-city={compactCityLabel(save.openingCityProfile)} title={city.name}>{city.name}</span>}
         <div aria-hidden="true" dangerouslySetInnerHTML={{__html:city ? citySkyline(city,'aria-hidden="true"') : skyline('cq','aria-hidden="true"')}} />
       </>}
       <span className="tag">{save.status === 'unreadable' ? '无法读取' : selected ? '已选择' : '本地存档'}</span>
