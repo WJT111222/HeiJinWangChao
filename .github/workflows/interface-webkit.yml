@@ -33,6 +33,11 @@ on:
       - 'playwright.interface.config.ts'
       - '.github/workflows/interface-webkit.yml'
   workflow_dispatch:
+    inputs:
+      globalization:
+        description: 同时验证国际创角双端五轮和世界书实际请求
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -65,4 +70,43 @@ jobs:
         with:
           name: interface-webkit-failures
           path: test-results/
+          retention-days: 7
+
+  international-creation:
+    if: github.event_name == 'workflow_dispatch' && inputs.globalization
+    name: 国际创角与跨回合验收（${{ matrix.project }}）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: 真实选城、手填、开局包与跨境旅行连续五轮
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: artifacts/five.json
+          GLOBAL_UI_SHOTS: artifacts/images
+        run: |
+          npx playwright test e2e/international-selector.spec.ts e2e/international-journey.spec.ts e2e/opening-packs.spec.ts \
+            --project=${{ matrix.project }} --workers=1 --retries=0 --repeat-each=5 --forbid-only \
+            --grep '@core|跨地区同名|手填同名地点|国际手填开局包' --reporter=list,json --output=artifacts/five
+      - name: 七套文学预设与五种协议出站矩阵
+        if: success() || failure()
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: artifacts/literary.json
+        run: |
+          npx playwright test e2e/global-worldbook-literary.spec.ts \
+            --project=${{ matrix.project }} --workers=1 --retries=0 --forbid-only --reporter=list,json --output=artifacts/literary
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: international-${{ matrix.project }}
+          path: artifacts/
           retention-days: 7
