@@ -43,7 +43,7 @@ const object = (value: unknown): Record<string, unknown> => value !== null && ty
 
 // 只在已有、用户触发的免费Models查询中读取官方字段，不为能力探测另发请求。
 // 原生中转与官方端点同规则；服务器明确不支持时优先于型号契约。
-export function rememberThinkingCapability(route: Route, model: string, raw: unknown) {
+export function rememberThinkingCapability(route: Route, model: string, raw: unknown, assistantOnly = false) {
   const item = object(raw);
   let capability: ThinkingCapability | undefined;
   if (route.protocol === 'gemini' && typeof item.thinking === 'boolean') {
@@ -61,7 +61,7 @@ export function rememberThinkingCapability(route: Route, model: string, raw: unk
   }
   if (capability !== undefined) {
     // 用户查询的官方能力声明适用于两者。随后各自请求产生的兼容性拒绝只覆盖自己的记录。
-    for (const learned of [advertised, assistantCapabilities]) {
+    for (const learned of assistantOnly ? [assistantCapabilities] : [advertised, assistantCapabilities]) {
       if (learned.size >= 500) learned.delete(learned.keys().next().value ?? '');
       learned.set(keyFor(route, model), capability);
     }

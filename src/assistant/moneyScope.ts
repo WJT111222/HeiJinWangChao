@@ -148,7 +148,8 @@ function subject(clause: string, parts: string[], state: GameState) {
   return named || fields[key]?.test(clause);
 }
 
-/** Match an individual instruction. A number, account or currency in another clause cannot expand this one. */
+/** Match each instruction against this amount path before comparing prices.
+ * Another asset or another field cannot grant or override a price for this row. */
 export function permitsMoney(text: string, row: Row, state: GameState, rows: Batch = [], index = rows.length): boolean | undefined {
   const path = pathOf(row);
   const balance = path.startsWith('/economy/balances/');
@@ -161,7 +162,8 @@ export function permitsMoney(text: string, row: Row, state: GameState, rows: Bat
   const clauses = text.normalize('NFKC').replace(/(\d),(?=\d{3}(?:\D|$))/gu, '$1')
     .replace(/([元钱块\d])(?:再|并|和)/gu, '$1,')
     .split(/[,;。\n]|然后|并且|同时|\band\b/iu);
-  return clauses.some(clause => {
+  let open = false, specifiedAmount = false;
+  const matched = clauses.some(clause => {
     const specified = clause.match(/\/[\w~-]+(?:\/[\w~-]+)*/gu);
     const explicit = !!specified?.includes(path);
     if (specified && !explicit) return false;
@@ -170,27 +172,33 @@ export function permitsMoney(text: string, row: Row, state: GameState, rows: Bat
         && (!/余额|资金|钱|币|元|块|账户/iu.test(clause) || /债务|收入|资产|估值|物品|本金|未偿|参考价/u.test(clause))) return false;
       if (parts[3] === 'cash' ? online.test(clause) && !cash.test(clause) : !online.test(clause)) return false;
     } else if (!explicit && !subject(clause, parts, state)) return false;
-    if (!currencyIn(clause.replace(path, ''), state, balance && !explicit ? undefined : id).includes(id)) return false;
-    if (row.op === 'delete') return /删除|移除|去掉|删掉|delete|remove/iu.test(clause);
-    if (row.op === 'set' && row.value === null) return /未知|未确定|未设定|null/iu.test(clause);
-    if (minor === undefined) return false;
     const instruction = clause.replace(path, '');
+    const sameCurrency = currencyIn(instruction, state, balance && !explicit ? undefined : id).includes(id);
+    if (row.op === 'delete') return sameCurrency && /删除|移除|去掉|删掉|delete|remove/iu.test(clause);
+    if (row.op === 'set' && row.value === null) return sameCurrency && /未知|未确定|未设定|null/iu.test(clause);
+    if (minor === undefined) return false;
     const denominated = instruction.includes(currency.name) || instruction.toUpperCase().includes(id)
       || instruction.includes(currency.symbol);
     const request = instruction.replace(currency.name, '');
     const amount = requestedMinor(request, currency, explicit && !denominated);
     if (amount === undefined) {
       // A delegated appraisal need not state a price. Never fall back here for a malformed explicit amount.
-      if (balance || /\d/u.test(request)) return false;
-      if (increase.test(request) || decrease.test(request))
-        return row.op === 'add' && (decrease.test(request) ? minor < 0 : minor > 0);
-      return /调整|修改|修正|更新|重估|校正|自行|酌情/u.test(request);
+      if (!sameCurrency || balance || /\d/u.test(request)) return false;
+      open ||= increase.test(request) || decrease.test(request)
+        ? row.op === 'add' && (decrease.test(request) ? minor < 0 : minor > 0)
+        : /调整|修改|修正|更新|重估|校正|自行|酌情/u.test(request);
+      return false;
     }
+    specifiedAmount = true;
+    if (!sameCurrency) return false;
     if (absolute.test(request)) return row.op === 'set' && amount === minor;
     if (row.op !== 'add') return false;
     if (decrease.test(request)) return minor === -Math.abs(amount);
     return (increase.test(request) || amount < 0) && minor === amount;
   });
+  // Multiple explicit changes may target the same field. Keep each match,
+  // and consult a general instruction only if there was no specified amount.
+  return matched || open && !specifiedAmount;
 }
 
 export function permitsBalance(text: string, row: Row, state: GameState) {

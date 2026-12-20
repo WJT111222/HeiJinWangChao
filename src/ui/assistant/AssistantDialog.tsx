@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { SaveRepository } from '../../services/storage/saveRepository';
 import type { WorkflowView } from '../../assistant/readContext';
@@ -7,6 +7,7 @@ import type { AssistantScope } from '../../assistant/threads';
 import type { Settings } from '../settings/model';
 import { Dialog } from '../Dialog';
 import { useAssistant } from './useAssistant';
+import { AssistantApiSettings } from './AssistantApiSettings';
 import { Introduction } from './Introduction';
 import portrait from './art/fusheng.webp';
 import './assistant.css';
@@ -85,6 +86,7 @@ export function AssistantDialog({ scope, settings, repository, workflow, actions
   actions: import('../../assistant/actions').ActionHost; repository?: SaveRepository; workflow: RefObject<WorkflowView | undefined>;
   scope: AssistantScope; settings: Settings; onClose: () => void;
 }) {
+  const [apiOpen, setApiOpen] = useState(false);
   const chat = useAssistant(scope, settings, { repository, actions, get workflow() { return workflow.current; } });
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -96,8 +98,10 @@ export function AssistantDialog({ scope, settings, repository, workflow, actions
     else if (follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [chat.current]);
 
-  return <Dialog title="智能助手" seal="浮" eyebrow={scope ? '当前存档 · 独立会话' : '游戏首页 · 独立会话'}
+  return <><Dialog title="智能助手" seal="浮" eyebrow={scope ? '当前存档 · 独立会话' : '游戏首页 · 独立会话'}
     className="assistant-dialog" mobileVariant="sheet" sheetFull fitVisualViewport
+    headerAction={<button type="button" className="assistant-api-open" aria-haspopup="dialog"
+      onClick={() => setApiOpen(true)}>API 设置</button>}
     closeLabel="关闭智能助手" onClose={onClose}>
     <nav aria-label="助手会话" className="assistant-toolbar">
       <select aria-label="历史会话" value={id ?? ''} disabled={!chat.ready} onChange={event => chat.select(event.target.value)}>
@@ -153,5 +157,8 @@ export function AssistantDialog({ scope, settings, repository, workflow, actions
         </>}
       </div>
     </div>
-  </Dialog>;
+  </Dialog>
+  {apiOpen && <AssistantApiSettings timeoutSeconds={settings.runtime.timeoutSeconds}
+    onClose={() => { setApiOpen(false); chat.refreshModel(); }} />}
+  </>;
 }

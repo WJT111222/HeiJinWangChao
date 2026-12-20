@@ -205,3 +205,23 @@ it('“切换到…后再继续”也须核实指定路由，不能把顺序词�
   expect((await call(resume)).status).toBe('applied');
   expect(requests).toMatchObject([{ world: 'world-v2' }]);
 });
+
+it.each([
+  '先切换场外模型再重新生成场外并结算。',
+  '先把场外模型切换到 world-v2 后再重新请求场外并结算。',
+  '先切换场外模型然后重跑场外并结算。',
+  '先将场外模型改为 world-v2 然后再重新生成场外并结算。',
+])('无标点连续委托先核实新路由，早到的恢复不计费 · %s', async question => {
+  const { call, blocked, requests, start } = await setup(question);
+  await blocked();
+  expect((await call(route, world)).status).toBe('applied');
+  expect((await call(resume)).status).toBe('applied');
+  expect(start).toHaveBeenCalledOnce();
+  expect(requests).toMatchObject([{ world: 'world-v2' }]);
+});
+
+it('无标点的否定请求未委托恢复，不能拆出单独的正向委托', async () => {
+  const { session, requests } = await setup('请切换场外模型，不要再重新生成场外并结算。');
+  expect(session.tools.find(resume)).toBeUndefined();
+  expect(requests).toEqual([]);
+});

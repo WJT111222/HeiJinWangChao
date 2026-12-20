@@ -6,17 +6,18 @@ import { readSession, type ReadHost } from '../../assistant/session';
 import { cleanText } from '../../assistant/privacy';
 import { runTask } from '../../assistant/task';
 import { createAssistantModel } from '../../assistant/transport';
-import { readAiConfig } from '../../services/ai/configuration';
-import { browserCredentials, CredentialVault } from '../../services/ai/credentials';
+import { aiConfigKey, assistantRouteKey } from '../../services/ai/configuration';
+import { assistantApiKey, assistantRoute, assistantSnapshot } from '../../assistant/api';
+import { browserCredentials } from '../../services/ai/credentials';
 import { safeAiError } from '../../services/ai/errors';
-import { requestSnapshot, resolveModelRoute } from '../../services/ai/snapshot';
 import { storyStreamLimits, type Settings } from '../settings/model';
 
 function selectedModel() {
   try {
-    return cleanText(resolveModelRoute(readAiConfig(localStorage), 'assistant').model, browserCredentials());
+    const { mode, model } = assistantRoute(localStorage);
+    return (mode === 'dedicated' ? '浮生专属 · ' : '') + cleanText(model, browserCredentials());
   } catch {
-    return '请在设置中分配模型';
+    return '请在 API 设置中选择渠道';
   }
 }
 
@@ -54,6 +55,14 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
   const [native, setNative] = useState(false);
   const [stream, setStream] = useState(settings.runtime.streamStory);
   const [model, setModel] = useState(selectedModel);
+  const refreshModel = () => setModel(selectedModel());
+  useEffect(() => {
+    function refresh(event: StorageEvent) {
+      if (!event.key || [assistantApiKey, assistantRouteKey, aiConfigKey].includes(event.key)) refreshModel();
+    }
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, []);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const active = useRef<Active | null>(null);
@@ -162,8 +171,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
       if (turn.status !== 'running' || turn.id !== last?.id || turn.receipts !== last.receipts) save(thread);
     }
     try {
-      const snapshot = requestSnapshot(readAiConfig(localStorage), 'assistant', new CredentialVault(sessionStorage, localStorage));
-      setModel(cleanText(snapshot.model, secrets));
+      const snapshot = assistantSnapshot(sessionStorage, localStorage);
       const runtime = settings.runtime;
       const session = readSession({
         scope, actions: previousRun ? undefined : host.actions, settings: () => latest.current, repository: host.repository,
@@ -192,11 +200,12 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
       if (active.current === running) {
         active.current = null;
         setBusy(false);
+        refreshModel();
       }
     }
   }
   return {
-    threads, current, busy, resume, ready, memoryOnly, clearError, model, input, setInput,
+    threads, current, busy, resume, ready, memoryOnly, clearError, model, refreshModel, input, setInput,
     stream, setStream, native, setNative, select, clear, stop, send,
   };
 }

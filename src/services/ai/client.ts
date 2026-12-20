@@ -965,7 +965,7 @@ export class AiClient {
       for (let number = 1; number <= 20; number++) {
         rawEntries += page.rawEntries; validEntries += page.entries.length;
         for (const item of page.entries) {
-          ids.add(item.id); rememberThinkingCapability(snapshot.channel, item.id, item.source);
+          ids.add(item.id); rememberThinkingCapability(snapshot.channel, item.id, item.source, snapshot.stage === 'assistant');
         }
         if (page.next && page.next.key !== paginationKey) throw new AiError('model_list_pagination');
         const next = new URL(selected);

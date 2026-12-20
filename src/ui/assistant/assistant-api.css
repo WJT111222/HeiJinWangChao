@@ -1,0 +1,90 @@
+.assistant-dialog .modal-heading > button.assistant-api-open {
+  width: auto;
+  min-height: 42px;
+  padding: .4rem .85rem;
+  margin: 0;
+  font: 500 .86rem var(--font-body, sans-serif);
+  color: var(--gold);
+  white-space: nowrap;
+  background: var(--selected);
+  border: 1px solid var(--line-selected);
+  border-radius: 7px;
+}
+.assistant-dialog .modal-heading > .assistant-api-open + .dialog-close { margin-inline-start: 0; }
+.modal.assistant-api { width: min(820px, 94vw); max-height: 92dvh; }
+.app-shell-game .modal.assistant-api:not(.mobile-sheet) { inset-block: 0; margin-block: auto; }
+.assistant-api > .modal-body {
+  --api-pad: clamp(14px, 3vw, 28px);
+  padding: var(--api-pad) var(--api-pad) 0;
+  overscroll-behavior: contain;
+}
+.assistant-api .api-workspace { display: flex; flex-direction: column; gap: 1rem; min-height: 100%; }
+.assistant-api .api-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4rem;
+  padding: .3rem;
+  background: var(--selected);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.assistant-api .api-modes button {
+  min-height: 44px;
+  color: var(--muted);
+  padding: .55rem;
+  font-weight: 500;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+.assistant-api .api-modes button[aria-pressed=true] {
+  color: var(--gold);
+  font-weight: 700;
+  border-color: var(--gold);
+  background: var(--card);
+  box-shadow: 0 2px 6px #2716060c;
+}
+.api-current {
+  padding: clamp(1rem, 4vw, 2rem);
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  line-height: 1.8;
+  font-size: .9rem;
+}
+.api-current .api-provider { color: var(--gold); font-weight: 600; }
+.api-current h3 { color: var(--head); font: 600 1.4rem var(--font-title); margin: .5rem 0; }
+.api-current p { margin: .8rem 0; }
+.assistant-api .assistant-model { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .8rem; align-items: end; }
+.assistant-model > * { min-width: 0; }
+.assistant-api .assistant-model .themed-select { display: grid; }
+.assistant-api .api-workspace > footer {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  position: sticky;
+  z-index: 5;
+  bottom: 0;
+  margin-top: auto;
+  padding: .8rem 0 max(.8rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line-2);
+  background: var(--sheet-solid);
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.6;
+}
+.api-workspace > footer span { flex: 1; }
+.api-workspace > footer [role=alert] { color: var(--neg); }
+.api-workspace > footer button { font-size: .87rem; min-height: 44px; }
+@media (max-width: 900px) {
+  .assistant-dialog.mobile-sheet .modal-heading > button.assistant-api-open { padding: .4rem .55rem; font-size: .82rem; }
+  .assistant-api .api-modes button { font-size: .85rem; line-height: 1.55; text-wrap: balance; padding: .35rem; }
+  .assistant-api .api-workspace > footer { font-size: .75rem; }
+}
+@media (max-width: 370px) {
+  .assistant-dialog.mobile-sheet .modal-heading { gap: .35rem; padding-inline: 10px; }
+  .assistant-dialog.mobile-sheet .modal-heading .eyebrow { letter-spacing: 0; }
+  .assistant-api .api-modes { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { assistantApiKey } from '../assistant/api';
 import { StaleRead, type ReadContext } from '../assistant/readContext';
 import { settingsTools } from '../assistant/settingsTools';
 import { registerTools } from '../assistant/tools';
@@ -29,7 +30,7 @@ afterEach(() => {
   expect(write).not.toHaveBeenCalled();
   expect(network).not.toHaveBeenCalled();
   expect(getItem.mock.calls.map(([key]) => key).every(key =>
-    [aiConfigKey, assistantRouteKey, presetSettingsKey, promptOverridesKey, 'heijin.prompt-order.v1'].includes(key))).toBe(true);
+    [aiConfigKey, assistantRouteKey, assistantApiKey, presetSettingsKey, promptOverridesKey, 'heijin.prompt-order.v1'].includes(key))).toBe(true);
   vi.clearAllMocks();
 });
 
@@ -221,4 +222,28 @@ it('防截断破甲保留原生写作，缺失或损坏的配置只返回证据�
     expect(result.evidence.kind).toBe('missing');
     expect(JSON.stringify(result)).not.toContain(secret);
   }
+});
+
+it('专属启用时只读工具返回实际浮生模型，既不读取凭据也不泄露服务地址', async () => {
+  const { run } = setup();
+  const channel = { ...newChannel(), name: '专属 ' + secret, baseUrl: 'https://example.org/private-endpoint', defaultModel: 'dedicated' };
+  docs.set(assistantApiKey, JSON.stringify({ mode: 'dedicated', channel }));
+  expect(await run('model_routes', { stage: 'story' })).toMatchObject({ data: { routes: [{ configured: false }] } });
+  expect(getItem).not.toHaveBeenCalledWith(assistantApiKey);
+  const result = await run('model_routes', { stage: 'assistant' });
+  expect(result).toMatchObject({ data: { routes: [{ mode: 'dedicated', model: 'dedicated', channel: { id: channel.id } }] } });
+  expect(JSON.stringify([result, await run('model_routes'), await run('model_routes', { channelId: channel.id })]))
+    .not.toMatch(/secret-test-only|example\.org|private-endpoint|baseUrl/i);
+  docs.set(assistantApiKey, JSON.stringify({ mode: 'game', channel }));
+  expect(JSON.stringify(await run('model_routes'))).not.toContain(channel.id);
+});
+
+it('游戏渠道文档损坏时仍可查询浮生专属渠道及当前分配', async () => {
+  const { run } = setup();
+  const channel = { ...newChannel(), defaultModel: 'dedicated' };
+  docs.set(aiConfigKey, 'corrupt');
+  docs.set(assistantApiKey, JSON.stringify({ mode: 'dedicated', channel }));
+  expect(await run('model_routes', { stage: 'assistant' })).toMatchObject({ data: { routes: [{ model: 'dedicated' }] } });
+  expect(await run('model_routes', { channelId: channel.id })).toMatchObject({ data: { id: channel.id } });
+  expect(getItem).not.toHaveBeenCalledWith(aiConfigKey);
 });

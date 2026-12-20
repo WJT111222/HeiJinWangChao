@@ -15,7 +15,7 @@ export class ModelCatalog {
   private entries = new Map<string, Entry>();
   private state: Readonly<Record<string, ModelList>> = {};
   private listeners = new Set<() => void>();
-  constructor(private client = new AiClient()) {}
+  constructor(private client = new AiClient(), private stage: 'story' | 'assistant' = 'story') {}
   getSnapshot = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish(id: string, value: ModelList) {
@@ -23,7 +23,7 @@ export class ModelCatalog {
   }
   load(channel: Channel, vault: CredentialVault, timeoutSeconds: number, force = false): Promise<void> {
     let snapshot: RequestSnapshot;
-    try { snapshot = channelSnapshot(channel, vault); }
+    try { snapshot = channelSnapshot(channel, vault, channel.defaultModel, this.stage); }
     catch (error) { this.remove(channel.id); this.publish(channel.id, { status: 'error', models: [], message: safeAiError(error).message }); return Promise.resolve(); }
     const previous = this.entries.get(channel.id);
     const same = previous && previous.snapshot.channel.protocol === channel.protocol && previous.snapshot.channel.baseUrl === channel.baseUrl
