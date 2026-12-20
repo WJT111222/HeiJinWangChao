@@ -198,7 +198,7 @@ export async function readTurnComparison(tx:IDBTransaction,state:GameState):Prom
     ||before.revision+1!==latest.revision||state.revision<latest.revision
     ||before.journal.at(-1)?.turnId!==record.beforeTurnId
     ||!journalMatchesComparison(before,state)
-    ||(scene&&(scene.worldClock!==before.worldClock||(scene.locationAtTurn?.id??scene.locationId)!==before.protagonist.locationId)))return {available:false,reason:'corrupt'};
+    ||(scene&&(Date.parse(scene.worldClock)!==Date.parse(before.worldClock)||scene.timeZone!==before.timeZone||(scene.locationAtTurn?.id??scene.locationId)!==before.protagonist.locationId)))return {available:false,reason:'corrupt'};
   // Undo deliberately advances concurrency revision without rewriting old journal revisions.
   if(state.revision!==latest.revision){
     const draft=TurnDraftSchema.safeParse(await request(tx.objectStore('drafts').get(state.saveId)));

@@ -66,7 +66,7 @@ M3-P1 仅提供静态注册契约。M3-P2 已在 `src/prompts/loader.ts`、`cont
 
 ## 7. 星期与占位符接入（P2）
 
-`worldClock` 仍是正式存档唯一时间真值。`{{worldWeekday}}` 是新增的只读上下文占位符，当前仅登记，P2 根据 worldClock 在 Asia/Shanghai 的游戏日期计算星期一至星期日，禁止使用系统日期、无时区 getDay 或 AI 可写星期。测试应覆盖跨日、跨月、跨年、闰年及 UTC 与中国日期边界。工作日/休息日影响日程，但不是所有职业双休。P1 不改 Schema、UI 或 SetWorldClock 命令。
+`worldClock` 仍是正式存档唯一时间真值。`{{worldWeekday}}` 是新增的只读上下文占位符，根据当前阶段 worldClock 的当地日期计算星期一至星期日，旧无时区 Z 按固定 +08:00 解释，禁止使用系统日期、无时区 getDay 或 AI 可写星期。测试应覆盖跨日、跨月、跨年、闰年及 跨时区日期边界。工作日/休息日影响日程，但不是所有职业双休。新档的 `CURRENT_TIME` 同时提供 `timeZone` 及已确定时刻的 `utcOffset`。World 读取已验证的现场投影。待定开局没有真实偏移或星期，变量阶段按开局地和正式起点当地日期读取 `OPENING_CITY.currencyWindows`。
 
 P2 须从当前正式存档替换 playerName、worldClock、派生 worldWeekday、minNarrativeChars、maxNarrativeChars、immediateMemoryTurns 及按任务需要的 npcId/npcSummaryThreshold；缺值或残留花括号应阻止发送，切档不得沿用旧缓存。已开始的游戏只读取正式主角背景，不注入任何出身/天赋候选池。
 

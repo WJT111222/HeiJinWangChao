@@ -3,7 +3,7 @@ import base from './playwright.config';
 
 export default defineConfig({
   ...base,
-  testMatch: ['**/geography-visual.spec.ts', '**/geography-catalog.spec.ts',
+  testMatch: ['**/geography-visual.spec.ts', '**/geography-catalog.spec.ts', '**/global-travel.spec.ts',
     '**/partner-variable-edits.spec.ts', '**/pure-love-creation.spec.ts', '**/pure-love-diary.spec.ts', '**/pure-love-archive.spec.ts',
     '**/dynasty-theater.spec.ts', '**/theater-literary.spec.ts', '**/theater-host.spec.ts',
     '**/city-night-followups.spec.ts', '**/system-flow.spec.ts', '**/prompt-manager-v2.spec.ts',

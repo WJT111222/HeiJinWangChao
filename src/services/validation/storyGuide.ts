@@ -143,7 +143,7 @@ function checkLegacyControlKeys(value: unknown) {
     new GuideReader(value).object();
 }
 
-function parseLegacyHints(source: string) {
+function parseLegacyHints(source: string, timeZone?: string) {
   const reader = new GuideReader(source), notes = new Set<string>();
   if (!reader.take('[')) invalidJson();
   const variableGuide: Story['variableGuide'] = [], references: NonNullable<Story['variableGuideReferences']> = [];
@@ -165,7 +165,7 @@ function parseLegacyHints(source: string) {
         // Reject repeated keys instead of letting JSON.parse pick an arbitrary
         // occurrence. Both inputs use the same calendar/time validator as commit.
         new GuideReader(factObject).object();
-        try { value.observedFact = JSON.stringify(parseOpeningTimeFact(parseJson(factObject))); }
+        try { value.observedFact = JSON.stringify(parseOpeningTimeFact(parseJson(factObject), timeZone)); }
         catch (error) { throw storyFailure(error); }
         notes.add(wrapped ? '变量规划：已恢复开局时间对象外多余的引号。' : '变量规划：已规范化开局时间对象。');
       } else if (opening || (value.group === 'time' && value.subjectHint === 'time:retrospective'))
@@ -195,7 +195,7 @@ function parseLegacyHints(source: string) {
 
 /** Raw notes are data for the current Variables request. Only complete, validated
  * legacy hints can participate in the narrowly scoped legacy protocols. */
-export function parseStoryGuide(source: string): {
+export function parseStoryGuide(source: string, timeZone?: string): {
   guide: Pick<Story, 'variableGuide' | 'variableGuideRaw' | 'variableGuideRawTruncated' | 'variableGuideReferences'>;
   notes: string[];
   failureRule?: StoryRule;
@@ -204,7 +204,7 @@ export function parseStoryGuide(source: string): {
     return { guide: { variableGuideRaw: source.slice(0, storyGuideRawLimit), variableGuideRawTruncated: true as const,
       variableGuide: [] }, notes: ['变量参考笔记过长，仅保留开头部分。'] };
   try {
-    const { notes, ...guide } = parseLegacyHints(source);
+    const { notes, ...guide } = parseLegacyHints(source, timeZone);
     return { guide: { variableGuideRaw: source, ...guide }, notes };
   }
   catch (error) {

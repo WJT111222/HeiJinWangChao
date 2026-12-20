@@ -4,7 +4,8 @@ import { SystemDraftConfigSchema } from '../../domain/systemFlow/schema';
 import { createSystemConfig, initializeSystem } from '../../domain/systemFlow/templates';
 import { OpeningScaleSchema } from '../../domain/openingScale';
 import { z } from 'zod';
-import { pendingOpeningClock } from '../../domain/openingTime';
+import { openingTimeZone, pendingOpeningClock } from '../../domain/openingTime';
+import { isSupportedTimeZone, matchesTimeZone } from '../../domain/localTime';
 import { BirthDateSchema, birthdayForAge, fillBirthday, personAge, withBirthYear } from '../../domain/birthdays';
 import type { BirthDate } from '../../domain/birthdays';
 import { IdSchema, GameTimeSchema, requireData, DataError } from '../../domain/common';
@@ -23,7 +24,7 @@ import { SaveRepository } from '../../services/storage/saveRepository';
 import type { Settings } from '../settings/model';
 import { STORY_DIFFICULTY_IDS } from '../settings/storyDifficulty';
 import professions from './professions.json';
-import { cityIntroTooLong, officialCityForCode, officialCityIds, openingCities, openingCityIntroLimit, openingCurrencySuggestion } from '../../domain/openingCity';
+import { cityIntroTooLong, officialCityForCode, officialCityIds, openingCities, openingCityIntroLimit, openingCurrencySuggestion, openingCityTimeZone } from '../../domain/openingCity';
 import type { OfficialCityId, OpeningCityProfile } from '../../domain/openingCity';
 import { InternationalCitySchema } from '../../domain/cities/international';
 import { internationalCurrencySuggestion } from '../../domain/cities/currency';
@@ -251,10 +252,14 @@ function authoredBirthday(text: string, name: string, firstPerson = false): Birt
 function specifiedCreationBirthday(form: Creation) {
   return form.person.birthDate ?? authoredBirthday(form.background, form.person.name, true);
 }
+function creationClock(form: Creation) {
+  if (form.openingTimePending || Date.parse(form.worldClock) === Date.parse(pendingOpeningClock)) return;
+  return form.worldClock.replace(/Z$/, '+00:00');
+}
 // Check the same age and preference as bindOpeningPartner before the player leaves the card.
 export function openingPartnerIssue(form: Creation, { fields, gender }: CompanionDraft) {
   if (!gender || gender === 'unknown') return '请先选择同伴性别。';
-  const clock = form.openingTimePending ? undefined : form.worldClock;
+  const clock = creationClock(form);
   const birthDate = clock ? authoredBirthday(fields.background, fields.name) : undefined;
   if (!eligiblePartner({ gender, age: readAge(fields.age), birthDate }, clock))
     return '请核对同伴年龄，只有已确认满 18 岁的同伴才能指定。';
@@ -263,7 +268,7 @@ export function openingPartnerIssue(form: Creation, { fields, gender }: Companio
 }
 export function creationBirthday(form: Creation) {
   const date = specifiedCreationBirthday(form);
-  const clock = form.openingTimePending ? undefined : form.worldClock;
+  const clock = creationClock(form);
   const knownAge = readAge(form.person.age);
   if (date) return withBirthYear(date, knownAge, clock);
   if (knownAge !== undefined) return birthdayForAge(`${form.saveId}:protagonist`, knownAge, clock);
@@ -279,7 +284,7 @@ export function editCreationAge(form: Creation, value: string): Creation['person
 }
 
 export function editCreationBirthday(form: Creation, birthDate: BirthDate): Creation['person'] {
-  const clock = form.openingTimePending ? undefined : form.worldClock;
+  const clock = creationClock(form);
   const years = personAge({ birthDate }, clock);
   return { ...form.person, birthDate, ...(years !== undefined && years >= 0 ? { age: String(years) } : {}) };
 }
@@ -350,7 +355,16 @@ export function buildCreationState(form: Creation, settings: Settings) {
   const city = creationCityChoice(form);
   const geography = city.profile && 'geography' in city.profile ? city.profile.geography : undefined;
   const countryId = geography ? `geo-country-${geography.country.code}` : 'china';
-  const clock = form.openingTimePending ? undefined : form.worldClock;
+  const clock = creationClock(form);
+  requireData(form.openingTimePending || clock, 'OPENING_TIME', '请填写实际的开局时间。');
+  // V2 already-dated drafts were authored on the fixed +08 clock, including
+  // international fixtures. Never reinterpret an existing instant on import.
+  const legacyClock = form.version === 2 && clock?.endsWith('+08:00');
+  const timeZone = legacyClock ? undefined : openingCityTimeZone(city.id, city.profile);
+  requireData(timeZone === undefined || isSupportedTimeZone(timeZone), 'TIME_ZONE',
+    '当前浏览器不支持开局城市的时区，请核对所选地区或更新浏览器。');
+  requireData(!clock || legacyClock || (timeZone && matchesTimeZone(clock, timeZone)), 'TIME_ZONE',
+    '开局时间与当地偏移不符，请确认城市时区与故事日期。');
   const suggestedCurrency = geography
     ? internationalCurrencySuggestion(geography.country.code, clock)
     : openingCurrencySuggestion(city.id);
@@ -396,7 +410,8 @@ export function buildCreationState(form: Creation, settings: Settings) {
     openingCityId: city.id,
     ...(geography || suggestedCurrency ? { balances: {} } : {}),
     ...(city.profile ? { openingCityProfile: city.profile } : {}),
-    worldClock: form.worldClock,
+    worldClock: clock ?? form.worldClock,
+    timeZone,
     protagonist: {
       id: 'protagonist',
       name: form.person.name,
@@ -464,6 +479,9 @@ export async function createProfileSave(
   settings: Settings,
 ) {
   const expected = buildCreationState(form, settings);
+  // Drafts and packs may retain a manual city while its zone is still unknown.
+  // Confirm it before creating the save, so the player can edit the same draft.
+  openingTimeZone(expected);
   let state;
   try {
     state = await repository.create(expected, form.officialEdition);
@@ -473,6 +491,7 @@ export async function createProfileSave(
     state = await repository.load(form.saveId);
     // 旧版可能已建档但还未写入开局草稿。重试时沿用原存档。
     const comparable = { ...expected };
+    if (state.timeZone === undefined) delete comparable.timeZone;
     if (!state.initialCompanionProfiles) delete comparable.initialCompanionProfiles;
     if (relationshipMode(comparable) === relationshipMode(state)) comparable.relationshipMode = state.relationshipMode;
     requireData(

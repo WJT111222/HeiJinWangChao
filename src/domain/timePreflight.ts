@@ -2,13 +2,14 @@ import { requireStoryData } from './storyDiagnostics';
 import { z } from 'zod';
 import { openingTimeSelection, variablesChooseOpening } from './openingTime';
 import { GameTimeSchema, requireData } from './common';
+import { projectedClock } from './travelTime';
+import { calendarClock, matchesTimeZone, preflightClock, resolveWallTime, wallDate } from './localTime';
 import type { GameState } from './state';
 import type { TurnDraft } from './drafts';
 import type { DomainCommand } from './commands';
 import { isNegatedFact } from './factPolarity';
 
-const hour = 3600000, day = 24 * hour, china = 8 * hour;
-const stamp = (ms: number) => new Date(ms + china).toISOString().replace(/\.000Z$/, '+08:00').replace(/Z$/, '+08:00');
+const hour = 3600000, day = 24 * hour;
 const digits = '[零〇一二两三四五六七八九十百0-9.]+';
 function number(text: string): number | undefined {
   if (/^\d+(?:\.\d+)?$/.test(text)) return Number(text);
@@ -29,23 +30,29 @@ interface Intent {
   targetAt?: string;
   endWindow?: { from: string; to: string };
 }
+// Resolve each boundary separately. A local day can span 23 or 25 hours, or be skipped entirely.
+function calendarWindow(actionKind: ActionKind, start: number, end: number, zone?: string): Intent {
+  const from = resolveWallTime(start, zone), to = resolveWallTime(end, zone);
+  if (!from || !to) return { actionKind, resolution: 'unknown' };
+  return { actionKind, resolution: 'estimated', endWindow: { from, to } };
+}
 // Calendar spans are advisory date windows, never fixed 30-day months or invented stop instants.
-function calendarIntent(clock:string,action:string):Intent|undefined {
+function calendarIntent(local: Date, action: string, zone?: string): Intent | undefined {
   const match=action.trim().match(new RegExp(`^(?:直接)?(?:跳过|过|等待|等|休息|工作)?\\s*(${digits}|半)\\s*(?:个)?(月|年)(?:后)?(?:再回来|再说|再继续)?[。！!]?\\s*$`));
   if(!match)return undefined;
   const amount=match[1]==='半'?0.5:number(match[1]),months=amount===undefined?NaN:amount*(match[2]==='年'?12:1);
   const unknown:Intent={actionKind:'wait',resolution:'unknown'};
   if(!Number.isSafeInteger(months)||months<=0)return unknown;
-  const local=new Date(Date.parse(clock)+china),year=local.getUTCFullYear(),month=local.getUTCMonth()+months;
-  const targetYear=year+Math.floor(month/12),targetMonth=month%12;
-  if(targetYear>9999)return unknown;
-  const last=new Date(Date.UTC(targetYear,targetMonth+1,0)).getUTCDate();
-  const start=Date.UTC(targetYear,targetMonth,Math.min(local.getUTCDate(),last))-china;
-  return {actionKind:'wait',resolution:'estimated',endWindow:{from:stamp(start),to:stamp(start+day-1)}};
+  const target = new Date(local);
+  target.setUTCMonth(local.getUTCMonth() + months + 1, 0);
+  target.setUTCDate(Math.min(local.getUTCDate(), target.getUTCDate()));
+  const start = target.setUTCHours(0, 0, 0, 0);
+  return calendarWindow('wait', start, start + day - 1, zone);
 }
-function timeIntent(clock: string, action: string): Intent {
-  const calendar=calendarIntent(clock,action);if(calendar)return calendar;
-  const now = Date.parse(clock), local = new Date(now + china);
+function timeIntent(clock: string, action: string, zone?: string): Intent {
+  const now = Date.parse(clock), local = wallDate(calendarClock(clock, zone));
+  const calendar = calendarIntent(local, action, zone);
+  if (calendar) return calendar;
   const matches = [...action.matchAll(/睡觉|睡眠|睡|休息|休养|等候|等待|等|旅行|乘车|坐车|开车|行驶|坐火车|乘火车|步行|赶路|飞行|工作|上班/g)];
   const live = matches.filter((m) => !isNegatedFact(action, m.index, m.index + m[0].length) &&
     !/(?:不|别|不要|不能|不会|不想|不愿|取消)(?:再|继续)?\s*$/.test(action.slice(0, m.index)) &&
@@ -56,9 +63,10 @@ function timeIntent(clock: string, action: string): Intent {
   if (/[吗么呢？?]\s*$/.test(action)) return unknown;
   if (new Set(live.map((m) => kind(m[0]))).size !== 1) return unknown; // 多段行动不擅自相加。
   const finish = (at: number, estimated = false): Intent => {
-    if (!Number.isFinite(at) || at < now || !Number.isSafeInteger(at) || at + china > 253402300799000) return unknown;
-    return estimated ? { actionKind, resolution: 'estimated', endWindow: { from: clock, to: stamp(at) } }
-      : { actionKind, resolution: 'exact', targetAt: stamp(at) };
+    const targetAt = at >= now && preflightClock(at, zone);
+    if (!targetAt) return unknown;
+    return estimated ? { actionKind, resolution: 'estimated', endWindow: { from: clock, to: targetAt } }
+      : { actionKind, resolution: 'exact', targetAt };
   };
   const untilMatch = action.match(/(?:直到|到|至)([\s\S]+)$/);
   if (untilMatch?.index !== undefined && untilMatch.index < live[0].index) return unknown;
@@ -74,35 +82,42 @@ function timeIntent(clock: string, action: string): Intent {
   if (duration.length) return unknown;
   if (!until) return unknown;
   const iso = until.trim().match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/);
-  if (iso) return GameTimeSchema.safeParse(iso[0]).success ? finish(Date.parse(iso[0])) : unknown;
+  if (iso) {
+    const time = iso[0];
+    if (!GameTimeSchema.safeParse(time).success) return unknown;
+    if (zone !== undefined && !time.endsWith('Z') && !matchesTimeZone(time, zone)) return unknown;
+    return finish(Date.parse(time));
+  }
   const absolute = until.match(/^(\d{4})[-年](\d{1,2})[-月](\d{1,2})(?:日|号)?[T\s]*(\d{1,2}):(\d{2})/);
   if (absolute) {
     const [, y, m, d, h, min] = absolute;
-    const value = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}T${h.padStart(2, '0')}:${min}:00+08:00`;
-    return GameTimeSchema.safeParse(value).success ? finish(Date.parse(value)) : unknown;
+    const value = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}T${h.padStart(2, '0')}:${min}:00Z`;
+    const target = GameTimeSchema.safeParse(value).success && resolveWallTime(Date.parse(value), zone);
+    return target ? finish(Date.parse(target)) : unknown;
   }
   const days = /后天/.test(until) ? 2 : /明天|明早|次日|次晨|翌日|第二天/.test(until) ? 1 : 0;
-  const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - china;
+  const midnight = new Date(local).setUTCHours(0, 0, 0, 0);
   const clockMatch = until.match(new RegExp(`(${digits})(?::([0-9]{2})|点(?:(半)|(${digits})分)?)`));
   if (clockMatch) {
     let h = number(clockMatch[1]); const min = clockMatch[2] ? Number(clockMatch[2]) : clockMatch[3] ? 30 : clockMatch[4] ? number(clockMatch[4]) : 0;
     if (h === undefined || min === undefined || !Number.isInteger(h) || !Number.isInteger(min) || min < 0 || min > 59 || h > 23 || h < 0) return unknown;
     if (/下午|晚上|今晚|傍晚/.test(until) && h < 12) h += 12;
     if (/凌晨/.test(until) && h === 12) h = 0;
-    let at = midnight + days * day + h * hour + min * 60000;
-    if (!days && at < now && !/今天|今日/.test(until)) at += day;
-    return finish(at);
+    const wall = midnight + days * day + h * hour + min * 60000;
+    let target = resolveWallTime(wall, zone);
+    if (target && !days && Date.parse(target) < now && !/今天|今日/.test(until)) target = resolveWallTime(wall + day, zone);
+    return target ? finish(Date.parse(target)) : unknown;
   }
   if (/早上|早晨|明早|次晨/.test(until)) {
     const offset = days || (local.getUTCHours() >= 6 ? 1 : 0);
-    return { actionKind, resolution: 'estimated', endWindow: { from: stamp(midnight + offset * day + 6 * hour), to: stamp(midnight + offset * day + 12 * hour) } };
+    return calendarWindow(actionKind, midnight + offset * day + 6 * hour, midnight + offset * day + 12 * hour, zone);
   }
   return unknown;
 }
 export interface TimeCandidate { id: string; at: string; title: string; channel: 'door' | 'communication' | 'obstruction' | 'appointment'; conditional: true }
 export function timePreflight(state: GameState, action: string) {
   requireData(!state.openingTimePending, 'OPENING_TIME', '尚未确定开局时间，不能执行普通时间预检');
-  const intent = timeIntent(state.worldClock, action), end = intent.targetAt ?? intent.endWindow?.to;
+  const intent = timeIntent(state.worldClock, action, state.timeZone), end = intent.targetAt ?? intent.endWindow?.to;
   const candidates: TimeCandidate[] = [];
   if (end) for (const event of Object.values(state.events)) {
     // sceneState被观察不代表World的其他新规划已告知；不把旧known当作新排程的公开依据。
@@ -163,8 +178,8 @@ export function historicalPerspective(state: GameState, draft: Pick<TurnDraft, '
   return proof;
 }
 export const turnTimePolicy = {
-  normal: '世界时钟采用合法结构化候选。待定开局由 Variables 根据已选正文及玩家设定给出开局窗口。普通回合由变量AI根据实际行动合理估时，允许零耗时，无固定步长，不要求正文写出时间或逐字证据。只能前进或保持，不能倒退。明确中断不能越过实际停止点；预计时间不证明事件已经发生。',
-  retrospective: '纯历史视角属于只读当前世界的特殊语义，并非零耗时的必要条件：玩家明确要求其他已有NPC视角，且只回顾此前发生的事。正文在变量规划用group=time、subjectHint=time:retrospective，observedFact为JSON：{npcId,perspectiveRequest,pastRequest,temporalScope:"past_only",currentPlotAdvances:false}。两段Request分别完整引用玩家要求切换人物和回顾过去的不同原文，不能引用AI自插回忆；textEvidence可概括回顾内容，无需逐字引用。当前人物视角、NPC讲往事、现在的其他人物视角、过去与现在混合均不适用；不明确时按普通时间规则处理，可零耗时但不可倒退。纯回顾不更新任何当前事实或推演当前世界，World可以RecordHistory记录历史披露而不改变当前时钟；仍遵守既有事实和NPC认知边界，不授予私有知识。',
+  normal: '世界时钟采用合法结构化候选。待定开局由 Variables 根据已选正文及玩家设定给出开局窗口。普通回合由变量AI根据实际行动合理估时，允许零耗时，无固定步长，不要求正文写出时间或逐字证据。按偏移比较实际时刻，只能前进或保持，不能倒退。跨区抵达或夏令时切换时当地钟面可倒退。明确中断不能越过实际停止点；预计时间不证明事件已经发生。',
+  retrospective: '纯历史视角属于只读当前世界的特殊语义，并非零耗时的必要条件：玩家明确要求其他已有NPC视角，且只回顾此前发生的事。正文在变量规划用group=time、subjectHint=time:retrospective，observedFact为JSON：{npcId,perspectiveRequest,pastRequest,temporalScope:"past_only",currentPlotAdvances:false}。两段Request分别完整引用玩家要求切换人物和回顾过去的不同原文，不能引用AI自插回忆；textEvidence可概括回顾内容，无需逐字引用。当前人物视角、NPC讲往事、现在的其他人物视角、过去与现在混合均不适用；不明确时按普通时间规则处理，实际时间可零耗时但不可倒退。纯回顾不更新任何当前事实或推演当前世界，World可以RecordHistory记录历史披露而不改变当前时钟；仍遵守既有事实和NPC认知边界，不授予私有知识。',
 };
 export function timeOutcome(state: GameState, draft: Pick<TurnDraft, 'userInput' | 'turnKind' | 'story'>, _required = false) {
   void _required;
@@ -189,15 +204,16 @@ export function timeOutcome(state: GameState, draft: Pick<TurnDraft, 'userInput'
   return { at: guide.observedFact, evidence };
 }
 export function effectiveTurnClock(state: GameState, draft: TurnDraft, scene: readonly DomainCommand[]) {
+  const clocks = draft.useVariableStage ? scene.filter(command => command.type === 'SetWorldClock') : [];
+  const final = clocks.at(-1);
   if (draft.useVariableStage && draft.turnKind === 'regular' && draft.story?.variableGuideRaw === undefined
       && draft.story?.variableGuide.some(guide => guide.group === 'time' && guide.subjectHint === 'time:pause')) {
     const pause = timeOutcome(state, draft)!;
-    return { endAt: pause.at, pause };
+    return { endAt: projectedClock(final?.arrival ? final.worldClock : pause.at, state.timeZone, final?.arrival), pause };
   }
   const authorized = draft.useVariableStage ? scene : [];
   const opening = openingTimeSelection(state, draft, authorized);
-  const clocks = authorized.filter(command => command.type === 'SetWorldClock');
-  return { endAt: opening?.endAt ?? clocks.at(-1)?.worldClock ?? state.worldClock };
+  return { endAt: opening?.endAt ?? (final ? projectedClock(final.worldClock, state.timeZone, final.arrival) : state.worldClock) };
 }
 
 export function validateTimeCommands(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]) {

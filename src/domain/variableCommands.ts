@@ -118,7 +118,7 @@ export const variableCommandSchemas = [
     layer: z.enum(['personal', 'longTerm']).optional(), // legacy input only; both write npc.memories
     addToKnownInformation: z.boolean(),
   }),
-  z.strictObject({ ...base, type: z.literal('CreateLocation'), location: LocationSchema }),
+  z.strictObject({ ...base, type: z.literal('CreateLocation'), location: LocationSchema.omit({ timeZone: true }) }),
   z.strictObject({
     ...base,
     type: z.literal('SpendFunds'),
@@ -203,7 +203,7 @@ export function applyVariableCommand(
         state.protagonist.professionLongTermImpact = '';
       }
       const { birthDate, ...changes } = command.changes;
-      if (birthDate) correctBirthday(state.protagonist, birthDate, state.worldClock);
+      if (birthDate) correctBirthday(state.protagonist, birthDate, state.worldClock, state);
       Object.assign(state.protagonist, changes);
       break;
     }
@@ -304,9 +304,9 @@ export function applyVariableCommand(
       requireData(Object.hasOwn(state.npc, command.npcId), 'NOT_FOUND', 'NPC 不存在');
       const npc = state.npc[command.npcId];
       const { age, birthDate, ...changes } = command.changes;
-      if (birthDate) correctBirthday(npc, birthDate, state.worldClock);
+      if (birthDate) correctBirthday(npc, birthDate, state.worldClock, state);
       // Age is an input for a missing record. A known age or complete date takes priority.
-      const fillAge = age !== undefined && personAge(npc, state.worldClock) === undefined;
+      const fillAge = age !== undefined && personAge(npc, state.worldClock, state) === undefined;
       if (fillAge) {
         npc.age = age;
         fillBirthday(npc, `${state.saveId}:${npc.identityKey}`, state.worldClock);

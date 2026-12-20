@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CurrencySchema } from '../economy/money';
+import { isSupportedTimeZone } from '../localTime';
 import { manualRegions } from './manualRegions';
 
 const displayName = z.string().trim().min(1).max(256).refine(value => !value.includes('\uFFFD'));
@@ -8,13 +9,13 @@ const country = z.strictObject({
   name: displayName,
 });
 const admin1 = z.strictObject({ code: z.string().trim().min(1).max(32), name: displayName });
-const timeZone = z.string().max(128).regex(/^(?:UTC|[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)+)$/);
+export const TimeZoneIdSchema = z.string().max(128).regex(/^(?:UTC|[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)+)$/);
 
 const geography = z.strictObject({
   country, admin1: admin1.optional(), localName: displayName.optional(),
   source: z.enum(['geonames', 'manual']),
   dataVersion: z.string().trim().min(1).max(64),
-  timeZone: timeZone.optional(),
+  timeZone: TimeZoneIdSchema.optional(),
   coordinates: z.strictObject({
     latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180),
   }).optional(),
@@ -54,7 +55,8 @@ export function confirmManualCity(input: { name: string } &
     ...(timeZone !== undefined ? { timeZone } : {}),
   });
   if (!manualRegions.has(details.country.code)) throw new RangeError('请选择已知的国家或地区');
-  if (details.timeZone) new Intl.DateTimeFormat('en', { timeZone: details.timeZone });
+  if (details.timeZone && !isSupportedTimeZone(details.timeZone))
+    throw new RangeError('当前环境无法识别此时区，请核对 IANA 标识或更新浏览器。');
   return InternationalCitySchema.parse({
     id: `geo-local-${crypto.randomUUID()}`, name, region: cityRegion(details), geography: details,
   });

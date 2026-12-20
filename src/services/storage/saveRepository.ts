@@ -89,7 +89,9 @@ import type { LocalSnapshot } from './snapshotComparison';
 // V19 excludes V16-save writers before the first V17 monetary snapshot is saved.
 // V20 closes older strict readers before international city snapshots can be written.
 // V21 excludes V20's strict saveControls reader before storing an edition. No rows are rewritten.
-export const saveDatabaseVersion = 21;
+// V22 closes V21 clients before saves, locations, scenes or drafts carry local time data.
+// The upgrade does not reinterpret historical offsets or rewrite any records.
+export const saveDatabaseVersion = 22;
 const workflowTimelineStores = [...timelineStores, workflowInspectionStore];
 
 declare const confirmationBrand: unique symbol;
@@ -1326,7 +1328,7 @@ export class SaveRepository {
         : 'invitees' in exchange.action ? exchange.action.invitees : [];
       requireData(current.turnNumber > 0 && (!draft || awaitingPlayerAction(current,draft)) &&
         contacts.every(id => !isProtagonistOnly(current.npc[id]) && current.npc[id]?.phoneContact?.status === 'known') &&
-        exchange.baseTurnId === current.journal.at(-1)?.turnId && exchange.at === current.worldClock,
+        exchange.baseTurnId === current.journal.at(-1)?.turnId && Date.parse(exchange.at) === Date.parse(current.worldClock),
         'PHONE_TARGET','当前回合或号码不能发送消息');
       const next = TurnDraftSchema.parse({ ...(draft ?? createTurnDraft(state.saveId,state.revision,'turn-'+crypto.randomUUID(),'regular','')),
         draftRevision:(draft?.draftRevision ?? 0)+1, phonePending:[...(draft?.phonePending ?? []),exchange] });

@@ -24,9 +24,9 @@ export function formatTailMessage(
     const openingTimeRequired = options.openingTime === 'required';
     const guideSkeleton = options.openingTime ? '<变量规划>[{"group":"time","subjectHint":"time:opening","observedFact":{"startAt":"","endAt":""}}]</变量规划>' : '<变量规划>[]</变量规划>';
     const guideRule = options.openingTime === 'reference'
-      ? '开局时间只作参考。已知本幕起止时间时按骨架填写唯一 time:opening，observedFact 为 JSON 对象。两个空字符串须替换为本幕实际 ISO 8601 时间（+08:00），结束不得早于开始。未能提供合法参考时由主角与现场确立。'
+      ? '开局时间只作参考。已知本幕起止时间时按骨架填写唯一 time:opening，observedFact 为 JSON 对象。两个空字符串须替换为开局地实际 ISO 8601 时间（各带当时 UTC 偏移），实际结束不得早于开始。未能提供合法参考时由主角与现场确立。'
       : openingTimeRequired
-      ? '<变量规划>必填，须为 JSON 数组，含唯一一条 time:opening，不能混用其他 time: 协议。该项 group 为 time，subjectHint 为 time:opening，observedFact 直接填 JSON 对象，包含 startAt、endAt。把两个空字符串换成本幕实际起止时间。起止均为合法公历日期时间（ISO 8601，+08:00），结束不得早于开始。'
+      ? '<变量规划>必填，须为 JSON 数组，含唯一一条 time:opening，不能混用其他 time: 协议。该项 group 为 time，subjectHint 为 time:opening，observedFact 直接填 JSON 对象，包含 startAt、endAt。把两个空字符串换成本幕实际起止时间。起止均为开局地合法公历日期时间（ISO 8601，各带当时 UTC 偏移），实际结束不得早于开始。'
       : '<变量规划>只作参考，可用文字或数组，也可留空或省略。';
     const lengthRule = options.minNarrativeChars === undefined ? '' : `<正文>纯文本不少于 ${options.minNarrativeChars} 字${options.maxNarrativeChars && options.maxNarrativeChars > options.minNarrativeChars ? `（目标约 ${options.minNarrativeChars}～${options.maxNarrativeChars} 字，写到自然收束点即可）` : ''}；`;
     return [

@@ -1,5 +1,6 @@
 import { isInitialCompanion } from '../npc/initialCompanions';
 import { requireData } from '../common';
+import { preflightClock } from '../localTime';
 import type { DomainCommand } from '../commands';
 import { pendingOpeningClock } from '../openingTime';
 import type { GameState } from '../state';
@@ -18,11 +19,16 @@ export function checkRedParticipants(state: GameState, task: Pick<SystemTask, 'n
 }
 
 const hourMs = 3_600_000;
-function elapsed(start: string, end: string, hours: number) {
+function elapsed(start: string, end: string, hours: number, zone?: string) {
   const interval = Math.max(1, Math.round(hours * hourMs));
   const startMs = Date.parse(start);
   const periods = Math.max(0, Math.floor((Date.parse(end) - startMs) / interval));
-  return { periods, anchor: periods ? new Date(startMs + periods * interval).toISOString() : start };
+  if (!periods) return { periods, anchor: start };
+  const at = startMs + periods * interval;
+  // This is an internal last-paid boundary. Do not relabel old cursors or lose
+  // fractional progress when the current runtime lacks a historical offset.
+  const local = zone ? preflightClock(at, zone) : undefined;
+  return { periods, anchor: local ?? new Date(at).toISOString() };
 }
 
 export function settleAttentionDecay(state: GameState, start: string, turnId: string) {
@@ -31,7 +37,7 @@ export function settleAttentionDecay(state: GameState, start: string, turnId: st
   const stat = system.stats.find(s => s.id === 'attention');
   if (!stat) return;
   const progress = system.sourceProgress ??= {};
-  const { periods, anchor } = elapsed(progress.decayAt ?? start, state.worldClock, 24);
+  const { periods, anchor } = elapsed(progress.decayAt ?? start, state.worldClock, 24, state.timeZone);
   progress.decayAt = anchor;
   const previous = stat.value;
   // Daily integer rounding is the same whether one turn covers a day or a whole year.
@@ -82,7 +88,7 @@ export function settleSystemSources(state: GameState, before: GameState, turnId:
     if (source.kind !== 'periodic') return;
     const progress = system.sourceProgress ??= {};
     const cursors = progress.periodic ??= {};
-    const { periods, anchor } = elapsed(cursors[index] ?? before.worldClock, state.worldClock, source.intervalHours);
+    const { periods, anchor } = elapsed(cursors[index] ?? before.worldClock, state.worldClock, source.intervalHours, state.timeZone);
     cursors[index] = anchor;
     if (periods) {
       const amount = credit(system, periods * source.points);

@@ -5,6 +5,7 @@ import { normalizeStageEntryHandoffs } from './stageEntryHandoff';
 import { decisionConsequenceTime, deferredStageIds, validateStageSettlement } from '../../domain/events/stages';
 import { normalizeEventContinuation } from './worldEventContinuation';
 import { historicalEvent, terminalEvent } from '../../domain/events/lifecycle';
+import { keepRecordedTimes } from '../../domain/events/recordedTimes';
 import { nearbyEvents, worldEventSoftLimit } from '../../domain/events/nearby';
 import { worldEventSchedule } from '../../domain/events/schedule';
 import { plannedEventSchema, storedEventPlanSchema } from '../../domain/events/schema';
@@ -64,6 +65,7 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
       requireWorld(dollCommand(base, command, 'world'), 'permission', 'actor_permission');
       if (command.type === 'SaveEvent') {
         const previous = base.events[command.event.id];
+        command.event = keepRecordedTimes(previous, command.event);
         requireWorld(!waitingDecision(previous) || fingerprint(previous) === fingerprint(command.event),
           'permission', 'event_entry', 'event.protagonistEntry');
       }
@@ -187,7 +189,7 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
         case 'CreateLocation': break; // Domain validation enforces hierarchy and references.
         case 'SaveTask': {
           const task = command.task, old = base.tasks[task.id], formal = state.tasks[task.id];
-          const conflictPath = taskSceneConflictPath(formal, draft.variables?.result.commands, task);
+          const conflictPath = taskSceneConflictPath(formal, draft.variables?.result.commands, keepRecordedTimes(old, task));
           requireWorld(!conflictPath, 'permission', 'actor_permission', conflictPath);
           requireWorld(!formal || sameActor(formal.actorRef, task.actorRef), 'permission','actor_permission','task.actorRef');
           requireWorld(taskActorAllowed(task.actorRef) && (!old || sameActor(old.actorRef, task.actorRef)), 'permission', 'actor_permission', 'task.actorRef');
@@ -203,6 +205,7 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
             // 只差空白、全半角或时间写法时沿用存档原值；内容确有改写仍拒绝（#193）。
             const identityNote = keepTaskIdentity(old, task);
             if (identityNote) taskNotes.push(identityNote);
+            Object.assign(task, keepRecordedTimes(old, task));
             if (['completed','cancelled'].includes(old.status) && fingerprint(old) !== fingerprint(task))
               requireWorld(false, 'invalid_output', 'task_state',changedRecordField('task',old,task));
             if (['active','blocked'].includes(old.status)) requireWorld(task.status !== 'planned', 'invalid_output', 'task_state', 'task.status');
@@ -253,7 +256,7 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
               requireWorld(false, 'invalid_output','event_transition',changedRecordField('event',old,event));
             if (['active','blocked'].includes(old.status)) requireWorld(event.status !== 'scheduled', 'invalid_output','event_transition', 'event.status');
           } else requireWorld(!Object.values(base.events).some(known => known.title === event.title
-            && known.startAt === event.startAt && fingerprint(known.actorRefs) === fingerprint(event.actorRefs)),
+            && sameTaskInstant(known.startAt, event.startAt) && fingerprint(known.actorRefs) === fingerprint(event.actorRefs)),
           'invalid_output','entity_id','event.id');
           for (const [index,id] of (event.predecessorEventIds ?? []).entries()) {
             const prior = historicalEvent(causal,id);

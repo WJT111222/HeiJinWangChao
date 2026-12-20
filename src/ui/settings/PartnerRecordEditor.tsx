@@ -36,7 +36,7 @@ export function PartnerRecordEditor({ path, basis, value, change }: {
             {Object.entries(choices).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
           </select>
         ) : date ? (
-          <input placeholder="2026-11-08T09:00:00+08:00" value={current ?? ''} onChange={e => update(e.target.value)} />
+          <input placeholder={basis.openingTimePending ? '带 UTC 偏移的游戏时间' : basis.worldClock} value={current ?? ''} onChange={e => update(e.target.value)} />
         ) : (
           <textarea rows={2} value={current ?? ''} onChange={e => update(e.target.value)} />
         )}

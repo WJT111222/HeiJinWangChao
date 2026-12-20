@@ -1,3 +1,4 @@
+import { confirmSceneZone } from './travelTime';
 import { GameStateFieldsSchema, GameStateSchema, type GameState } from './state';
 import { hash53 } from './worldbook/triggerSupport';
 import { createTurnDraft, TurnDraftSchema, type TurnDraft } from './drafts';
@@ -76,12 +77,14 @@ export function changesBetween(before: unknown, after: unknown, path: string[] =
 
 const protectedRoots = new Set([
   'schemaVersion', 'saveId', 'createdAt', 'updatedAt', 'revision', 'turnNumber',
-  'relationshipMode',
+  'relationshipMode', 'timeZone',
   'npcManagementRevision', 'openingTimePending', 'openingInitializationPending',
   'initialCompanionId', 'initialCompanionProfiles', 'legacyBirthdayBaseline', 'nearbyAssessment', 'appliedCommands',
 ]);
 
 const protectedPaths = [
+  /^\/locations\/[^/]+\/timeZone$/,
+  /^\/journal\/[^/]+\/scene\/timeZone$/,
   /^\/protagonist\/id$/,
   /^\/npc\/[^/]+\/(identityKey|longTermMemories)(\/|$)/,
   /^\/dormantNpcProfiles\/[^/]+\/(identityKey|profile\/longTermMemories)(\/|$)/,
@@ -263,6 +266,8 @@ export function validateVariableEdit(original: GameState, input: unknown, draft?
     }
   }
   const state = applyPlayerVariableChanges(original, parseState(GameStateFieldsSchema, candidate), draft);
+  if (state.protagonist.locationId !== original.protagonist.locationId)
+    confirmSceneZone(original, state, []);
   settlePartnerEdits(original, state, (before, after) => changesBetween(before, after).length > 0, known);
   const edited = parseState(GameStateSchema, state);
   const conflicts = editedMomentConflicts(original, edited, draft?.momentPending ?? []);

@@ -1,6 +1,6 @@
 import type { GameState } from '../state';
 import type { HistoryTime } from './time';
-import { historyBounds, historyTimeKey } from './time';
+import { historyTimeKey, possibleHistoryOrder } from './time';
 
 type Check = (ok: unknown, message: string, path?: (string | number)[], rule?: string) => void;
 /** Runs on the entire final projection (also on reload). Never judges prose/significance.
@@ -18,15 +18,18 @@ export function validateChronicles(state: GameState, check: Check) {
     const knowledge = c.nature === 'fact' ? 'established' : c.nature === 'statement' ? 'reported' : 'suspected';
     check(entry.knowledgeKind === knowledge, '纪事信息性质与原历史认知分类冲突', path('nature'), 'history_structure');
     check(entry.title.length <= 120 && entry.summary.length <= 600, '重大纪事标题或简述超出长度上限', ['timeline', index], 'history_structure');
+    const legacy = state.timeZone === undefined;
     const time = (value: HistoryTime, field: string) => {
-      const bounds = historyBounds(value);
-      check(!bounds || bounds.earliest <= Date.parse(entry.recordedAt), '历史发生时间在记录时间之后', path(field), 'event_time');
-      if (value.precision === 'range') check(historyBounds(value.from)!.earliest <= historyBounds(value.to)!.latest,
+      check(possibleHistoryOrder(value, { precision: 'instant', at: entry.recordedAt }, legacy),
+        '历史发生时间在记录时间之后', path(field), 'event_time');
+      if (value.precision === 'range') check(possibleHistoryOrder(value.from, value.to, legacy),
         '历史时间范围倒置', path(field), 'event_time');
-      return bounds;
     };
-    const start = time(c.time, 'time'), end = c.endTime && time(c.endTime, 'endTime');
-    check(!start || !end || start.earliest <= end.latest, '历史开始晚于结束', path('endTime'), 'event_time');
+    time(c.time, 'time');
+    if (c.endTime) {
+      time(c.endTime, 'endTime');
+      check(possibleHistoryOrder(c.time, c.endTime, legacy), '历史开始晚于结束', path('endTime'), 'event_time');
+    }
     if (entry.occurredAt) check(c.time.precision === 'instant' && Date.parse(entry.occurredAt) === Date.parse(c.time.at),
       '历史发生时间与结构化时间冲突', path('time'), 'event_time');
     const prior = milestones.get(c.milestoneId), key = historyTimeKey(c.time);

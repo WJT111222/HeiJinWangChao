@@ -1,12 +1,13 @@
 import { personAge, refreshBirthday, withBirthYear, type BirthDate } from './birthdays';
-import { GameTimeSchema } from './common';
+import { resolveOpeningCurrency } from './economy/opening';
 import type { TurnDraft } from './drafts';
 import { detachLocationReferences } from './locationRemoval';
 import { cancelUnassignedTask } from './npc/lifecycle';
 import { setNpcImportance } from './npc/profiles';
 import { detachNpcReferences } from './npc/removal';
 import { SpecialProfileSchema } from './npc/schema';
-import { pendingOpeningClock } from './openingTime';
+import { openingTimeZone, parseOpeningTimeFact, pendingOpeningClock } from './openingTime';
+import { correctedClock } from './travelTime';
 import { resolvePartnerOpeningClock } from './pureLove/apply';
 import { appendGroup, groupAudience, type GroupThread } from './phoneGroup';
 import { eventCacheVersion } from './phoneTopic';
@@ -78,7 +79,7 @@ export function preparePlayerNpcEdits(before: GameState, candidate: unknown) {
 }
 
 type BirthFields = { age?: number; birthDate?: BirthDate };
-function adjustBirth(previous: BirthFields | undefined, person: BirthFields, clock?: string, oldClock?: string) {
+function adjustBirth(previous: BirthFields | undefined, person: BirthFields, history: GameState, clock?: string, oldClock?: string) {
   const ageChanged = previous?.age !== person.age;
   const birthdayChanged = !same(previous?.birthDate, person.birthDate);
   const birthday = person.birthDate;
@@ -88,9 +89,9 @@ function adjustBirth(previous: BirthFields | undefined, person: BirthFields, clo
     return;
   }
   if (!clock) return;
-  if (ageChanged && birthdayChanged && birthday.year !== undefined && person.age !== undefined && personAge(person, clock) !== person.age)
+  if (ageChanged && birthdayChanged && birthday.year !== undefined && person.age !== undefined && personAge({ birthDate: birthday }, clock) !== person.age)
     throw new Error('年龄与完整生日在当前游戏时间下不一致。请调整两者，或省略出生年以按年龄推算。');
-  refreshBirthday(person, clock, !ageChanged && !birthdayChanged ? oldClock : undefined);
+  refreshBirthday(person, clock, !ageChanged && !birthdayChanged ? oldClock : undefined, history);
 }
 
 function removed<T>(before: Record<string, T>, after: Record<string, T>) {
@@ -325,18 +326,20 @@ export function applyPlayerVariableChanges(before: GameState, input: GameState, 
   let state = input;
   const clockChanged = state.worldClock !== before.worldClock;
   if (clockChanged && state.openingTimePending) {
-    if (Date.parse(GameTimeSchema.parse(state.worldClock)) === Date.parse(pendingOpeningClock))
-      throw new Error('请填写实际的开局时间。');
+    const zone = openingTimeZone(state);
+    state.worldClock = parseOpeningTimeFact({ startAt: state.worldClock, endAt: state.worldClock }, zone).startAt;
+    if (zone) state.timeZone = zone;
     delete state.openingTimePending;
+    resolveOpeningCurrency(state, []);
     state = resolveOpeningShopClock(state, pendingOpeningClock);
     if (state.pureLove) resolvePartnerOpeningClock(state);
-  }
+  } else if (clockChanged) state.worldClock = correctedClock(before, state.worldClock);
   const clock = state.openingTimePending ? undefined : state.worldClock;
   const oldClock = before.openingTimePending ? undefined : before.worldClock;
-  adjustBirth(before.protagonist, state.protagonist, clock, oldClock);
+  adjustBirth(before.protagonist, state.protagonist, before, clock, oldClock);
   for (const [id, person] of Object.entries(state.npc)) {
     const old = before.npc[id];
-    adjustBirth(old, person, clock, oldClock);
+    adjustBirth(old, person, before, clock, oldClock);
     if (old && person.affinity !== old.affinity && person.affinityConfirmed === old.affinityConfirmed) person.affinityConfirmed = true;
     if (before.protagonist.locationId !== state.protagonist.locationId && old?.onScene
       && person.locationId === old.locationId && !isProtagonistOnly(person)) person.onScene = false;

@@ -24,9 +24,10 @@ function context() {
   return {state,draft};
 }
 function repair(protocol:Protocol, fetcher:typeof fetch, input = section(invalid), options: {
-  aborted?: boolean; budget?: boolean; canCap?: boolean; story?: string; fixed?: 'pause' | 'past';
+  timeZone?: string; aborted?: boolean; budget?: boolean; canCap?: boolean; story?: string; fixed?: 'pause' | 'past';
 } = {}) {
   const {state,draft}=context(), settings=defaultSettings();
+  if (options.timeZone) state.timeZone = options.timeZone;
   if (options.story) draft.story!.narrative=options.story;
   if (options.fixed === 'pause') draft.story!.variableGuide=[{group:'time',subjectHint:'time:pause',observedFact:projectedTime,textEvidence:'停下'}];
   if (options.fixed === 'past') {
@@ -128,4 +129,25 @@ it('时钟单字段补算接受完整 JSON 围栏，保留时间、凭证与单�
     await expect(repair('openai', send)).rejects.toBeInstanceOf(AiError);
     expect(send).toHaveBeenCalledTimes(1);
   }
+});
+
+it('时钟补算携带可信时区，错误偏移或损坏的抵达对象不能触发第二次补算', async () => {
+  const options = { timeZone: 'Asia/Shanghai' };
+  const answer = (at: string) => Response.json({ choices: [{ message: { content: JSON.stringify(at) }, finish_reason: 'stop' }] });
+  const good = vi.fn<typeof fetch>(async (_url, init) => {
+    const messages = JSON.parse(String(init?.body)).messages;
+    expect(JSON.parse(messages.at(-1).content)).toMatchObject({ ...options, start: context().state.worldClock });
+    return answer(projectedTime);
+  });
+  expect((await repair('openai', good, section(invalid), options)).result.commands)
+    .toMatchObject([{ type: 'SetWorldClock', worldClock: projectedTime }]);
+  expect(good).toHaveBeenCalledTimes(1);
+  const wrong = vi.fn<typeof fetch>(async () => answer('2026-10-18T02:10:00+02:00'));
+  await expect(repair('openai', wrong, section(invalid), options)).rejects.toMatchObject({
+    code: 'time_data', details: { domainRule: 'clock_offset' },
+  });
+  expect(wrong).toHaveBeenCalledTimes(1);
+  const broken = section('set worldClock = {"at":"十分钟后","timeZone":"Europe/London","locationId":"airport"}');
+  await expect(repair('openai', wrong, broken, options)).rejects.toMatchObject({ code: 'time_data' });
+  expect(wrong).toHaveBeenCalledTimes(1);
 });

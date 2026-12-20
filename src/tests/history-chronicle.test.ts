@@ -258,3 +258,27 @@ it('已知精确occurredAt不能被新纪事模糊time降级或重新定位，�
  delete cmd.entry.chronicle;
  expect(()=>parseWorld(JSON.stringify(result([cmd])),worldState(),worldDraft())).not.toThrow();
 });
+
+it('跨日期变更线不把无时区的日历日期或无半球的季节误判为未来，精确倒置照常拒绝', () => {
+  const state = { ...worldState(), worldClock: '2027-01-01T00:15:00+14:00', timeZone: 'Pacific/Kiritimati' };
+  const stored = (time: HistoryTime) => GameStateSchema.safeParse({ ...state, timeline: [
+    { ...historyEntry('dated', chronicle('dated', time)), recordedAt: state.worldClock },
+  ] });
+  for (const time of [
+    { precision: 'day', date: '2027-01-01' },
+    { precision: 'month', year: 2027, month: 1 },
+    { precision: 'season', year: 2027, season: 'summer' },
+    { precision: 'year', year: 2027 },
+    { precision: 'range', from: { precision: 'year', year: 2026 }, to: { precision: 'day', date: '2027-01-01' } },
+  ] satisfies HistoryTime[]) {
+    const read = stored(time);
+    expect(read.success).toBe(true);
+    expect(read.data?.timeline[0].chronicle?.time).toEqual(time);
+    expect(read.data?.timeline[0]).not.toHaveProperty('occurredAt');
+  }
+  expect(stored({ precision: 'instant', at: '2026-12-31T02:15:00-08:00' }).success).toBe(true);
+  expect(stored({ precision: 'instant', at: '2026-12-31T02:15:00.001-08:00' }).success).toBe(false);
+  expect(stored({ precision: 'day', date: '2027-01-03' }).success).toBe(false);
+  expect(stored({ precision: 'range', from: { precision: 'day', date: '2026-05-02' },
+    to: { precision: 'day', date: '2026-05-01' } }).success).toBe(false);
+});

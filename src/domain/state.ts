@@ -1,3 +1,4 @@
+import { TimeZoneIdSchema } from './cities/international';
 import { CompanionProfileSchema, captureCompanionProfile } from './npc/initialCompanions';
 import { SystemStateSchema } from './systemFlow/schema';
 import { validPendingShopIncome } from './systemFlow/openingClock';
@@ -25,7 +26,7 @@ import { eventById, validateEventLinks } from './events/lifecycle';
 import { MemoryStateSchema, npcKnowledgeKind } from './memories/schema';
 import { BirthDateSchema } from './birthdays';
 
-export const LocationSchema = z.strictObject({ id: IdSchema, name: TextSchema, description: z.string().optional(), parentId: IdSchema.optional() });
+export const LocationSchema = z.strictObject({ id: IdSchema, name: TextSchema, description: z.string().optional(), parentId: IdSchema.optional(), timeZone: TimeZoneIdSchema.optional() });
 export const ordinaryGuideGroup = z.enum(['protagonist', 'npc', 'items', 'economy', 'organization']);
 export const storyGuideReferenceLimit = 12;
 export const storyGuideReferenceChars = 4000;
@@ -55,7 +56,7 @@ export const SaveShape = {
   /** 自定义开局城市的名称、地区与可选介绍快照；官方城市不写。 */
   openingCityProfile: OpeningCityProfileSchema.optional(),
   createdAt: GameTimeSchema, updatedAt: GameTimeSchema, revision: CountSchema, turnNumber: CountSchema,
-  worldClock: GameTimeSchema, openingTimePending: z.literal(true).optional(), weatherText: z.string(), environmentText: z.string(),
+  worldClock: GameTimeSchema, timeZone: TimeZoneIdSchema.optional(), openingTimePending: z.literal(true).optional(), weatherText: z.string(), environmentText: z.string(),
   openingInitializationPending: z.literal(true).optional(),
   npcManagementRevision: CountSchema.optional(),
   protagonist: ProtagonistSchema, initialCompanionId: IdSchema.optional(),
@@ -86,7 +87,7 @@ export const SaveShape = {
     turnId: IdSchema, revision: CountSchema, story: StorySchema, relatedActorRefs: z.array(ActorRefSchema),
     playerAction: z.string().optional(),
     storyPresetId: z.string().optional(),
-    scene: z.strictObject({ worldClock: GameTimeSchema, locationId: IdSchema.optional(),
+    scene: z.strictObject({ worldClock: GameTimeSchema, timeZone: TimeZoneIdSchema.optional(), locationId: IdSchema.optional(),
       // Original scene identity is historical evidence, not a current map link.
       locationAtTurn: z.strictObject({ id: IdSchema, name: TextSchema }).optional(),
     }).refine(scene => scene.locationId || scene.locationAtTurn).optional(),
@@ -136,6 +137,8 @@ export const GameStateSchema = GameStateFieldsSchema.superRefine((s, ctx) => {
   }
   timeRange(s.createdAt, s.updatedAt);
   location(s.protagonist.locationId, ['protagonist', 'locationId']);
+  const placeZone = s.locations[s.protagonist.locationId]?.timeZone;
+  check(!placeZone || placeZone === s.timeZone, '当前地点与已确认的时区不一致', ['timeZone']);
   if (s.initialCompanionId) check(Boolean(s.npc[s.initialCompanionId]), '初始同伴必须保留正式身份');
   for (const [id, profile] of Object.entries(s.initialCompanionProfiles ?? {}))
     check(profile.npcId === id && profile.saveId === s.saveId && s.npc[id]?.identityKey === profile.identityKey,
@@ -372,7 +375,7 @@ export const GameStateSchema = GameStateFieldsSchema.superRefine((s, ctx) => {
 export type GameState = z.infer<typeof GameStateSchema>;
 
 export function createGameState(input: {
-  saveId: string; title: string; worldClock: string; openingCityId?: string | null;
+  saveId: string; title: string; worldClock: string; timeZone?: string; openingCityId?: string | null;
   openingCityProfile?: z.infer<typeof OpeningCityProfileSchema>;
   protagonist: z.infer<typeof ProtagonistSchema>;
   locations: Record<string, z.infer<typeof LocationSchema>>;
@@ -385,6 +388,7 @@ export function createGameState(input: {
   const companions = input.companions ?? (input.companion ? [input.companion] : []);
   return GameStateSchema.parse({
     schemaVersion: currentSaveVersion, phone: emptyPhone(), saveId: input.saveId, title: input.title, worldClock: input.worldClock,
+    ...(input.timeZone !== undefined ? { timeZone: input.timeZone } : {}),
     ...(input.relationshipMode !== undefined ? { relationshipMode: input.relationshipMode } : {}),
     ...(input.relationshipMode === 'pureLove' ? { pureLove: emptyPureLove() } : {}),
     openingCityId: input.openingCityId ?? null,

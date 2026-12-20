@@ -13,16 +13,23 @@ export function systemTaskVisits(base: GameState, projected: GameState, commands
   const ordered = sourceIndices.every(index => index !== undefined)
     ? route.map((command, i) => ({ command, index: Number(sourceIndices[i]) })).sort((a, b) => a.index - b.index).map(row => row.command)
     : route;
+  // Structured arrival is one observation at the endpoint, regardless of the
+  // source order. Travel time alone proves no stay at either end of the trip.
+  const arrival = commands.find(command => command.type === 'SetWorldClock' && command.arrival);
+  const destination = arrival?.type === 'SetWorldClock' ? arrival.arrival?.locationId : undefined;
   let clock = base.worldClock;
   const visits: SystemVisit[] = [{ locationId: base.protagonist.locationId, from: clock, until: clock }];
   for (const command of ordered) {
     if (command.type === 'SetWorldClock') {
+      if (command.arrival) continue;
       clock = command.worldClock;
       visits[visits.length - 1].until = clock;
     } else if (command.type === 'UpdateProtagonist' && command.changes.locationId) {
+      if (command.changes.locationId === destination) continue;
       visits.push({ locationId: command.changes.locationId, from: clock, until: clock });
     }
   }
+  if (destination) visits.push({ locationId: destination, from: projected.worldClock, until: projected.worldClock });
   // A transient invalid location cannot satisfy a check-in even if the final location is valid.
   return visits.filter(visit => Object.hasOwn(projected.locations, visit.locationId));
 }
