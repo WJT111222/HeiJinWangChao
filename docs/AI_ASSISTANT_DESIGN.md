@@ -1,6 +1,6 @@
 # 《黑金王朝》内置 AI 助手专项设计报告
 
-**第六阶段 · [集成基线 #447 · bff1113](https://github.com/WJT111222/HeiJinWangChao/commit/bff1113d04ed715a30b322a16f82d705c1689703) · [同步 main · a4ab99f](https://github.com/WJT111222/HeiJinWangChao/commit/a4ab99fa33a904587c5493ea39c051164453a56e) · [V1.4.5](../package.json)**
+**浮生 V1 第二轮视觉复审 · [集成基线 #448 · cd4394c](https://github.com/WJT111222/HeiJinWangChao/commit/cd4394cffdf54b9349cf8faf51d9c397fc569ee2) · [V1.4.5](../package.json) · [双端对照及验收](#108-浮生-v1-第二轮视觉复审)**
 
 ## 1. 结论与决策
 
@@ -378,7 +378,7 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 | 第三阶段 · 全局读取、剧情理解与故障诊断 | 全局只读适配、任务和回合资料、世界书、记忆召回、诊断证据 | 已完成 #444 |
 | 第四阶段 · 高权限操作与自主任务执行 | 按玩家委托复用变量、人物、设置、提示词、预设和工作流的实际业务动作与回执 | 已完成，#445 已合入集成分支 |
 | 第五阶段 · 人设、身份认知、语言风格与交互体验 | 接入浮生 V1 定稿、立绘、头像和 Q 版入口，验证请求与双端交互 | 已完成，#447 已合入集成分支 |
-| 第六阶段 · 独立 API 配置、遗留问题修复与综合验收 | 专属渠道、授权复现与修复、主线兼容、长档、跨端、费用及全量回归 | 本次开发，待人工复审 |
+| 第六阶段 · 独立 API 配置、遗留问题修复与综合验收 | 专属渠道、授权复现与修复、主线兼容、长档、跨端、费用及全量回归 | 已完成，#448 已合入集成分支 |
 
 各阶段独立开发分支向 `integration/ai-assistant` 发起 PR。全部阶段完成并通过综合验收后，另提面向 main 的正式 PR。责任边界已调整，不沿用旧方案中把剧情读取和故障诊断合入对话阶段的估算。
 
@@ -506,7 +506,114 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 
 本地专项首轮 38 文件 823 项，提示词与请求基线 6 文件 140 项和预算通过。增加损坏游戏配置的独立查询后，API 与设置两组 28 项通过。PR 按最终提交附工程检查、双端核心关卡、全量八组 Playwright 原始通过与失败数。全量工作流允许参考组失败，须另查每组日志。人工保留项包括真实供应商联网与计费、持续多轮语言表现和人格一致性、真机软键盘与安全区、低端设备内存和长时间使用。未调用付费 API。
 
-### 10.7 后续抽查建议
+### 10.7 V1 首轮界面与发布前收尾
+
+本轮以 [#448 的合入点](https://github.com/WJT111222/HeiJinWangChao/commit/cd4394cffdf54b9349cf8faf51d9c397fc569ee2) 为基线。保留立绘、入口、头像裁切来源、开场文案和已定稿的 Identity、Persona、Language。没有改知识检索、模型参数、工作流、操作权限、会话库、存档格式和旧档升级逻辑。应用只使用原有两份 WebP，图标用内联 SVG，边线、柔光和立绘淡出用 CSS。下方截图来自真实 Chromium 及本地 Mock，同一场景、同一视口对照。截图仅作验收资料，不进入运行时资源。
+
+#### 从见面到核对结果
+
+- [首页及局内入口](../src/ui/assistant/entry.css)保留原有透明 Q 版和位置，首页以细描边强调，资料栏保持固定占位。见面页在桌面并排展示引导和立绘，手机将问题放在立绘下方，横屏用中间位置展示立绘。点问题只填草稿，不自动发送。
+- [会话窗口](../src/ui/assistant/AssistantDialog.tsx)将历史、新建、清除和 API 设置集中到顶栏。窄屏分行，短横屏将输入和发送并排。玩家上翻后保留阅读位置，按「回到最新回复」继续跟随。相同的历史轮次复用渲染。加载、查询、整理资料、流式输出、停止和失败由任务状态驱动。支持减少动态效果偏好。
+- [来源与回执](../src/ui/assistant/Exchange.tsx)保留操作核实数量、部分结果、停止与错误提示。每轮直接列前三条，其余可展开。点击回答中本轮确有记录的 `[K5]` 可打开折叠组、展开证据并定位焦点。未知编号和模型返回的 HTML 原样显示为文字。原值、现值、路径、存档实例、回合、版本及读取时间仍可查。请求次数保留在摘要，用量和模型按需展开。
+- [专属配置](../src/ui/assistant/AssistantApiSettings.tsx)共用原来的渠道编辑、凭证及连接测试，保留本机保存和计费说明。首轮键盘测试发现，视口收缩后模型 ID 虽有焦点，仍可能落在保存栏下面。现按面板实际尺寸变化定位焦点字段，为底栏预留滚动空间。复测同时检查完整可见、中心命中、草稿保留和未保存不落盘。
+
+| 验收场景 | 改版前 | 改版后 |
+| --- | --- | --- |
+| 桌面首页入口 | [之前](screenshots/fusheng-v1/before/desktop-home.png) | [之后](screenshots/fusheng-v1/after/desktop-home.png) |
+| 手机局内菜单 | [之前](screenshots/fusheng-v1/before/mobile-entry.png) | [之后](screenshots/fusheng-v1/after/mobile-entry.png) |
+| 桌面初见 | [之前](screenshots/fusheng-v1/before/desktop-welcome.png) | [之后](screenshots/fusheng-v1/after/desktop-welcome.png) |
+| 手机局内引导 | [之前](screenshots/fusheng-v1/before/mobile-intro.png) | [之后](screenshots/fusheng-v1/after/mobile-intro.png) |
+| 320 像素窄屏 | [之前](screenshots/fusheng-v1/before/mobile-small.png) | [之后](screenshots/fusheng-v1/after/mobile-small.png) |
+| 667 像素横屏 | [之前](screenshots/fusheng-v1/before/mobile-landscape.png) | [之后](screenshots/fusheng-v1/after/mobile-landscape.png) |
+| 对话与操作结果 | [之前](screenshots/fusheng-v1/before/desktop-chat.png) | [之后](screenshots/fusheng-v1/after/desktop-chat.png) |
+| 手机官方原文 | [之前](screenshots/fusheng-v1/before/mobile-official.png) | [之后](screenshots/fusheng-v1/after/mobile-official.png) |
+| 手机操作回执 | [之前](screenshots/fusheng-v1/before/mobile-receipt.png) | [之后](screenshots/fusheng-v1/after/mobile-receipt.png) |
+| 多轮记录收纳 | [之前](screenshots/fusheng-v1/before/mobile-more.png) | [之后](screenshots/fusheng-v1/after/mobile-more.png) |
+| 桌面专属渠道 | [之前](screenshots/fusheng-v1/before/desktop-settings.png) | [之后](screenshots/fusheng-v1/after/desktop-settings.png) |
+| 手机连接测试 | [之前](screenshots/fusheng-v1/before/mobile-test.png) | [之后](screenshots/fusheng-v1/after/mobile-test.png) |
+
+#### 第六阶段八项失败的逐类处理
+
+[上一轮全量原始记录](https://github.com/WJT111222/HeiJinWangChao/actions/runs/50599947520)有 2,829 通过、307 既有跳过、8 失败。按实际失败的端计数，保留原来的业务标准、超时和零重试。
+
+| 旧失败 | 原因与处理 | 本地复测 |
+| --- | --- | --- |
+| 正文 EOF，两端 2 项 | [恢复契约](../e2e/action-recovery.spec.ts)按 #438 区分完整块与半截正文。完整块保留断流证据，四阶段各一次、只结算一次、生成下一份草稿。缺尾块仍停下，显式重发才继续 | 含原有不完整响应，共 6 项通过 |
+| 正文跟随，桌面 2 项、手机 1 项 | [桌面流程](../e2e/story-runtime.spec.ts)及[流式阅读](../e2e/story-stream-reading.spec.ts)改用现有「回到底部」入口。以滚轮和触摸上翻，控制 SSE 片段，验证暂停、返回、再追加仍跟随 | 3 项通过，原桌面专用用例仍仅跑桌面 |
+| 城市布局，桌面 2 项 | [五视口和天际线](../e2e/city-night.spec.ts)按正文导航预留宽度分别核对左右边距、最大宽度、导航无重叠，按实际阅读框层级验证天际线与输入区边界 | 桌面 2 项、手机 1 项通过 |
+| 资料栏，桌面 1 项 | 滚动终点取整让「小剧场」下边缘仍有小数像素被裁。[资料列表](../src/ui/game/city-night.css)末端留 1 CSS px，固定底部区域尺寸不变 | [原有 100% 可见断言](../e2e/world-sidebar-dock.spec.ts)通过 |
+
+#### 资源、隔离和验收口径
+
+生产包本地预览用 Chromium 154，交错测量新旧构建，每端每版 5 个全新浏览器上下文。起点为入口点击事件，终点分别为可编辑、立绘解码完成、两者就绪后再过两帧。单位为毫秒，表内为中位数。桌面样本耗时增加，移动模拟的可输入时间略降，解码及绘制时间略增。此处记录 WebKit 修订后的 `83ccb5b`，小样本本地数据不能代表真机。
+
+| 视口 | 可输入 | 立绘解码 | 两者就绪后两帧 |
+| --- | --- | --- | --- |
+| 1440 × 1000 | 310 → 397 | 361 → 446 | 443 → 546 |
+| 412 × 839 | 120 → 116 | 161 → 169 | 196 → 201 |
+
+入口图 15,478 B。打开后按需加载对话块和 261,802 B 立绘，聊天头像复用同一文件。20 次取样无外部或非 GET 请求。主 CSS gzip 增 167 B，对话块 JS 与 CSS 合计原始 189,272 → 203,400 B，Node gzip 72,390 → 76,347 B。正常游戏的零助手请求另由[真实回合隔离测试](../e2e/assistant-isolation.spec.ts)核对。
+
+[新增双端测试](../e2e/assistant-ui.spec.ts)覆盖 60 段回复、900 字符连续文本、真实与无效引用、上翻时收到回复、320 × 568 和 390 × 844 下可视高度缩至 340 且顶部偏移 14、667 × 375 横屏。最初并行采集截图与执行浏览器测试时，出现页面尚未就绪的超时，拆分负载后保留原断言复查。键盘遮挡修复后 4 项通过。提示词和请求基线 6 文件 140 项、预算、命令目录、定向 ESLint 与类型检查通过。
+
+本轮本地专项 35 文件 458 项通过，覆盖[五协议组装](../src/tests/assistant-transport.test.ts)、[操作调用](../src/tests/assistant-action-transport.test.ts)、[独立 API 与认证](../src/tests/assistant-api.test.ts)和旧档升级。双端 Chromium 浮生专项 66/66。千回合档定位第 8 回合，桌面与手机模拟的读取与召回用时分别为 121 和 90.3 ms。未使用浮生时只有正常剧情请求。
+
+WebKit 初测 8/12，320 像素宽的 API 按钮左缘位于 157.625 px，输入框交叉可见比例约 0.99995。收紧按钮左右留白、对齐输入框边界后 9/12，后续断言又检测到发送、保存按钮的小数宽度。现给触控目标预留整像素最小宽度，保留全部 `ratio: 1` 和焦点、点击命中断言。 [修订后的专项 12/12](https://github.com/WJT111222/HeiJinWangChao/actions/runs/50607275759/job/156155354915)。
+
+[通用 WebKit 的一次失败](https://github.com/WJT111222/HeiJinWangChao/actions/runs/50607710391/job/156156760322)出现在沉浸阅读用例。轨迹里阅读器从 6,444 滚到 3,349，点击沉浸阅读前已回到 6,453。测试在填入双行行动后立即用脚本滚动，与输入区变高后的阅读器位置恢复相撞。[用例](../e2e/mobile-reading.spec.ts)现等待字体和阅读器尺寸通知，下一绘制帧再定位，并要求初始标记与目标相差小于 1 px。保留原有进入、旋转和退出时的偏移断言，不改阅读器业务逻辑。Chromium 双端连续五轮共 10 项通过。
+
+[WebKit 专项](../playwright.assistant-webkit.config.ts)在独立 iPhone 13 项目直接打开浮生及专属 API，覆盖刷新、隔离、流式与中止。完整工程、五协议、双端核心、浮生专项、WebKit 和全量八组的最终结果以本轮 PR 所列提交与日志为准，逐组读取 Playwright 统计。全部模型交互只走 Mock。真机输入法、安全区、低端长会话内存、实际供应商计费与长期语言表现仍需人工确认。全球化在独立分支推进，后续汇合时再做冲突处理、字体与文案适配、旧档兼容和 V1.5.0 发布前综合回归。
+
+### 10.8 浮生 V1 第二轮视觉复审
+
+本节以 [PR #449 首轮提交 841aaef](https://github.com/WJT111222/HeiJinWangChao/commit/841aaef404e4f3a098d7b77fab3b7e5323227dd3) 为对照。10.7 节保留首轮方案和八项回归的修复依据。本轮沿用 V1.4.5，等待负责人对第二轮画面及交互作出判断。
+
+#### 入口与初见
+
+- [入口](../src/ui/assistant/entry.css)沿用 192 × 192 透明原图。电脑首页把人物放在城市天际线上方，人物和名牌共同响应点击。手机首页在标题右侧单独留一列。两端首页图像框分别为 136–172 和 90–114 CSS 像素。局内电脑在固定资料栏使用 74 像素图像，手机为底栏右端的 58–64 像素图像单独留位。五个原导航项继续可用，原菜单入口保留，打开菜单时隐藏底栏的重复入口。沉浸阅读时人物随导航一起收起。
+- [初见](../src/ui/assistant/Introduction.tsx)在电脑上用整高立绘占据左侧 45%，右侧从人物署名、问候过渡到三条提问和输入区。手机把人物、介绍排成全宽纵向封面，快捷提问独占下一段。短横屏让人物和提问左右相邻。点击提问只填入并聚焦草稿。
+- 正式立绘与头像继续共用同一份 WebP。界面图形仅用内联 SVG、CSS 线条与渐变。下方 PNG 只供审阅，不参与游戏构建。
+
+#### 阅读、会话和设置
+
+- [同一对话实例](../src/ui/assistant/AssistantDialog.tsx)持有草稿、会话、流式生成、取消和引用状态。桌面常驻[会话目录](../src/ui/assistant/Conversations.tsx)，显示标题、轮数、更新时间与当前选择。手机从顶栏打开独立会话面板，切换后返回全文。两端初见页均可找回旧对话。清除只作用于当前会话。
+- [每轮证据](../src/ui/assistant/Exchange.tsx)与回答共享本轮的引用编号。桌面容器达到 1110 像素后，带来源的回答在右侧并排展示旁注。窄桌面和手机在回答下方展示摘要，首三条可直接展开，其余归组。操作完成数、未完成提示、停止和错误保留在正文区。原值、现值、路径、时间和用量可查。手机长文不为头像留空白列。
+- [输入](../src/ui/assistant/Composer.tsx)在电脑采用双行草稿和下方工具行，支持 Ctrl 或 ⌘ 加 Enter。手机采用底部工具行、圆形发送或停止键以及独立输入行，横屏空间足够时并排。键盘收起或弹出时按可视视口与安全区布局。正在跟随最新回复时，输入区变高也跟随末行。上翻后保留阅读位置，返回最新的按钮在桌面顶栏或手机输入工具行，不遮住正文。
+- [API 设置](../src/ui/assistant/AssistantApiSettings.tsx)在电脑左栏切换渠道来源、定位到连接与认证、测试与输出及高级设置。手机顶部分段选择，单列编辑，底部可跳转服务商及测试区域并保存。沿用同一份渠道草稿、凭证处理、连接测试及保存接口。定位仅改变滚动和焦点。
+- 未更改人格、提示词、检索、工具调度与权限、生成请求、存档或会话存储。无新图片资源、运行时依赖或数据库升级。
+
+#### 实拍对照
+
+以下为相同设备尺寸及场景的 Chromium 截图，模型与连接测试均使用 Mock。部分原图沿用 10.7 节的改后截图，新增的旧版图在修改前补拍。键盘图通过 Visual Viewport 将可用高度缩至 425 像素，黑色区域为模拟视口之外的空间。
+
+| 同场景对照 | 电脑第一轮 | 电脑第二轮 | 手机第一轮 | 手机第二轮 |
+| --- | --- | --- | --- | --- |
+| 首页入口 | [改前](screenshots/fusheng-v1/after/desktop-home.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-home.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-home.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-home.png) |
+| 局内直接入口 | [改前](screenshots/fusheng-v1-r2/before/desktop-ingame.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-ingame.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-ingame.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-ingame.png) |
+| 首次见面 | [改前](screenshots/fusheng-v1/after/desktop-welcome.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-welcome.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-welcome.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-welcome.png) |
+| 连续对话 | [改前](screenshots/fusheng-v1-r2/before/desktop-dialogue.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-dialogue.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-dialogue.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-dialogue.png) |
+| 执行后核对 | [改前](screenshots/fusheng-v1/after/desktop-chat.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-chat.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-chat.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-chat.png) |
+| 操作回执 | [改前](screenshots/fusheng-v1-r2/before/desktop-receipt.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-receipt.png) | [改前](screenshots/fusheng-v1/after/mobile-receipt.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-receipt.png) |
+| 知识原文 | [改前](screenshots/fusheng-v1-r2/before/desktop-official.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-official.png) | [改前](screenshots/fusheng-v1/after/mobile-official.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-official.png) |
+| 工具查询中 | [改前](screenshots/fusheng-v1-r2/before/desktop-waiting.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-waiting.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-waiting.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-waiting.png) |
+| 专属 API 渠道 | [改前](screenshots/fusheng-v1/after/desktop-settings.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-settings.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-settings.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-settings.png) |
+| 长文回看 | [改前](screenshots/fusheng-v1-r2/before/desktop-long.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-long.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-long.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-long.png) |
+| 流式生成 | [改前](screenshots/fusheng-v1-r2/before/desktop-stream.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-stream.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-stream.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-stream.png) |
+| 失败提示 | [改前](screenshots/fusheng-v1-r2/before/desktop-failure.png) | [改后](screenshots/fusheng-v1-r2/after/desktop-failure.png) | [改前](screenshots/fusheng-v1-r2/before/mobile-failure.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-failure.png) |
+| 窄屏 320 × 568 | — | — | [改前](screenshots/fusheng-v1/after/mobile-small.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-small.png) |
+| 横屏 667 × 375 | — | — | [改前](screenshots/fusheng-v1/after/mobile-landscape.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-landscape.png) |
+| 键盘模拟 425 高 | — | — | [改前](screenshots/fusheng-v1-r2/before/mobile-keyboard.png) | [改后](screenshots/fusheng-v1-r2/after/mobile-keyboard.png) |
+
+另拍三条会话并存时的[电脑目录](screenshots/fusheng-v1-r2/after/desktop-sessions.png)和[手机面板](screenshots/fusheng-v1-r2/after/mobile-sessions.png)。
+
+#### 验证与限制
+
+- 第一轮试排中，窄屏装饰线压到脸部，较宽横屏仍使用纵向裁切，901 像素宽时顶栏换行，回看长文时悬浮按钮盖住文字。调整构图、工具栏及焦点后复拍。按 320 × 568 至 1900 × 1080 共 16 组尺寸检查首页入口中心点击、初见页提问下缘和横向滚动宽度，包含 568 × 320、900 × 600 与 901 × 700。
+- [初见测试](../e2e/assistant-fusheng.spec.ts)新增双端构图和入口尺寸断言。首次采样跨越手机入场动画的两帧，得到约 0.31 像素的假重叠。改为一次布局读取两条边，保留零重叠要求。[长文与键盘](../e2e/assistant-ui.spec.ts)检查局内直接入口、旁注位置、引用焦点、回看按钮不遮挡、专属渠道定位及键盘收放。[会话测试](../e2e/assistant-chat.spec.ts)核对实际条目、选中态、清除和刷新，纳入 [iPhone WebKit 专项](../playwright.assistant-webkit.config.ts)。
+- 首轮八项旧失败对应路径均已复跑，连同手机菜单等 10 项通过，另有 4 个原本仅适用于另一端的组合按原规范跳过。未修改这些测试或其超时。工程检查、核心关卡、浮生专项和两组 WebKit 的逐项结果见 [PR #449](https://github.com/WJT111222/HeiJinWangChao/pull/449)。
+- 自动化验证布局与交互契约。仍需人工复审两端观感、阅读节奏，并在真机体验系统输入法、刘海和手势安全区。未连接付费模型。
+
+### 10.9 后续抽查建议
 
 第一阶段固定 [64 道可复查问题](../src/tests/assistant-questions.ts)。后续建议扩展到 100 道，玩法与设置 25、变量和单位 20、诊断与恢复 20、剧情和世界书 25、无依据或跨版本问题 10。每题标注来源、答案要点、是否可写和预期请求。比较“精确匹配与按域扫描”和“加 MiniSearch”的前五条命中率、来源正确率、首条结果时间、索引体积与峰值内存。首轮目标为明确 ID 与路径准确命中，综合有答案题前五命中率达到 90%。同义改写仍漏时先补现有别名和领域指针。指标仅用于选择实现。
 
@@ -521,4 +628,4 @@ OpenAI 兼容服务和 DeepSeek 在符合条件时可通过已有 `/api/ai-relay
 
 实施时按 [AGENTS.md 测试规范](../AGENTS.md)使用 Node 24 与锁文件，沿用 Vitest、fake-indexeddb 和 Playwright。先做相关用例与电脑、手机 Chromium 的真实操作加 Mock，覆盖正常及失败恢复。涉及核心路径时按项目要求验证 `@core`，全量浏览器组只在准备合并前按规范执行。真机和付费渠道另列结果，不把 Mock 当作已验证的供应商承诺。
 
-**交付边界**　第六阶段只提交面向 integration/ai-assistant 的独立 PR，等待人工复审，不自动合并、发布或部署。
+**交付边界**　本轮仅提交到 integration/ai-assistant 供人工复审。保持 V1.4.5，不合入 main，不打标签、不发布、不部署。

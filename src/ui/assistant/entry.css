@@ -1,45 +1,162 @@
 .assistant-entry {
+  --mascot-size: 48px;
+  --entry-glow: #f2bf7438;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: .3rem;
   min-height: 44px;
   white-space: nowrap;
+  touch-action: manipulation;
 }
 
 .assistant-mascot {
   display: block;
   flex: none;
+  width: var(--mascot-size);
+  height: var(--mascot-size);
   object-fit: contain;
   pointer-events: none;
-  filter: drop-shadow(0 2px 5px #b98f482e);
+  filter: drop-shadow(0 2px 6px var(--entry-glow));
 }
 
-.app-shell-home .home-experience .topbar .assistant-entry {
-  padding-block: 0;
-  color: var(--gold-hi);
+.assistant-nameplate {
+  display: none;
+  font: 600 .8rem/1.5 var(--font-title);
+  letter-spacing: .2em;
+  padding-left: .2em;
 }
 
-.mobile-home .mh-heading .assistant-entry {
-  padding: 0 .8rem 0 .15rem;
-  gap: .05rem;
+.mobile-home .assistant-entry span { display: none; }
+
+/* 以封面夜空为留白，浮生与铭牌共同构成单一按钮。 */
+.app-shell-home .home-experience .cover .assistant-entry {
+  --mascot-size: clamp(136px, min(14vw, 21vh), 172px);
+  position: absolute;
+  z-index: 3;
+  bottom: 27%;
+  right: clamp(32px, 16vw, calc(100% - 8vw - 40rem - var(--mascot-size)));
+  padding: 0;
+  flex-direction: column;
+  border: none;
+  background: none;
 }
 
-.mobile-home .assistant-mascot { margin-block: -3px; }
-.app-shell-game .city-night .world-sidebar .dock-system .assistant-entry {
+.home-experience .assistant-entry::before,
+.mobile-home .assistant-entry::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--mascot-size) * .06);
+  left: 6%;
+  width: 88%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #e5c78352;
+  background: radial-gradient(closest-side, #e8b26340, #dfa14e12 84%, transparent);
+  box-shadow: 0 0 34px var(--entry-glow), inset 0 0 0 5px #d6bb7410;
+}
+
+.home-experience .assistant-nameplate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .85em;
+  margin-top: -.2em;
+  padding: .16em .9em;
+  border: 1px solid #c09d5f;
+  border-radius: 3px;
+  background: linear-gradient(150deg, #352c1b, #181914 64%);
+  box-shadow: inset 0 0 0 2px #1a1a11, inset 0 0 0 3px #c8ab685c, 0 5px 12px #09090454;
+  color: #f4d89a;
+  font-size: 1.08rem;
+  text-indent: .2em;
+}
+
+.home-experience .assistant-nameplate::before,
+.home-experience .assistant-nameplate::after {
+  content: '';
+  width: 4px;
+  height: 4px;
+  background: #cba968;
+  transform: rotate(45deg);
+}
+
+.home-experience .assistant-entry span {
+  margin-top: .36rem;
+  color: var(--text);
+  font-size: .74rem;
+  letter-spacing: .24em;
+  text-indent: .24em;
+}
+
+/* 手机封面为人物和竖签预留独立一列。 */
+.mobile-home .mh-hero .assistant-entry {
+  --mascot-size: clamp(90px, 25vw, 114px);
+  position: relative;
+  grid-row: 1 / 4;
+  grid-column: 2;
+  align-self: center;
+  border: none;
+  background: none;
+  padding: 0;
+}
+.mobile-home .assistant-entry::before {
+  width: calc(var(--mascot-size) * .86);
+  left: calc(var(--mascot-size) * .07);
+}
+.mobile-home .assistant-nameplate {
+  display: block;
+  position: relative;
+  writing-mode: vertical-rl;
+  margin-left: -.4em;
+  padding: .5em .16em .32em;
+  border: 1px solid var(--gold);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px var(--selected);
   color: var(--gold);
-  gap: .12rem;
-  padding-block: .25rem .5rem;
+  border-radius: 3px;
+}
+
+/* 局内资料栏底部始终可见，保留资料列表独立滚动。 */
+.app-shell-game .city-night .world-sidebar .dock-system .assistant-entry {
+  --mascot-size: 74px;
+  color: var(--gold);
+  gap: 0;
+  padding: .15rem 0 .5rem;
+  background-image: radial-gradient(ellipse closest-side at 50% 40%, #dba85731, transparent);
+}
+
+/* 手机底部导航旁的独立触点，保留原五个导航项和安全区。 */
+@media (max-width: 900px) {
+  .app-shell-game .game-layout { --assistant-slot: clamp(58px, 18vw, 88px); }
+  .app-shell-game .game-layout .mobile-game-nav { padding-inline: 4px var(--assistant-slot); }
+  .app-shell-game .game-layout .assistant-mobile-dock {
+    --mascot-size: min(64px, var(--assistant-slot));
+    grid-area: 2 / 1;
+    z-index: 21;
+    justify-self: end;
+    align-self: stretch;
+    width: var(--assistant-slot);
+    padding: 0 0 env(safe-area-inset-bottom, 0px);
+    border: 0;
+    border-radius: 0;
+    background: radial-gradient(ellipse closest-side at 50% 42%, #dbab563d, transparent);
+  }
+  .assistant-mobile-dock span { display: none; }
+  .app-shell-game:has(.mobile-game-menu[open]) .assistant-mobile-dock { visibility: hidden; }
 }
 
 .mobile-game-menu .game-menu .assistant-entry {
   justify-content: flex-start;
   padding-block: .35rem;
+  background-image: linear-gradient(100deg, #c9a25c1a, transparent);
   color: var(--gold);
 }
 
 .mobile-game-menu .assistant-mascot { margin-inline: calc((1.9rem - 48px) / 2); }
-@media (max-width: 360px) {
-  .mobile-home .mh-heading .assistant-entry { padding-inline: 0; }
-  .mobile-home .assistant-entry span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.assistant-entry:is(:hover, :focus-visible) { --entry-glow: #f8c06b88; }
+.assistant-entry:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .assistant-mascot { transition: transform .25s var(--ease), filter .25s; }
+  .assistant-entry:hover .assistant-mascot { transform: translateY(-3px); }
 }

@@ -61,7 +61,7 @@ export function HomeScreen({ appearance, count, loading, canCreate, active, hasD
       <div className={`city-ghost ${label !== current ? 'swap' : ''}`} aria-hidden="true">{CITY[label][0]}</div>
       <div className="skyline" aria-hidden="true">{coverSkylines.map(({ key, svg }) => <div key={key} className={`skyline-layer ${key === current ? 'on' : ''}`} dangerouslySetInnerHTML={{ __html: svg }} />)}</div>
       <div className="grain" />
-      <header className="topbar">{brand('HEIJINWANGCHAO')}<span className="spacer" /><button className="ghost-btn" data-go="library" onClick={() => showLibrary(true)}>存档馆</button><AssistantEntry className="ghost-btn" onOpen={onOpenAssistant} /><button className="ghost-btn" onClick={onSettings}>设置</button>{music}<span className="ver">{PRODUCT_VERSION}</span></header>
+      <header className="topbar">{brand('HEIJINWANGCHAO')}<span className="spacer" /><button className="ghost-btn" data-go="library" onClick={() => showLibrary(true)}>存档馆</button><button className="ghost-btn" onClick={onSettings}>设置</button>{music}<span className="ver">{PRODUCT_VERSION}</span></header>
       <div className="hero">
         <p className="eyebrow">MODERN CITY / OPEN WORLD</p><h1 className="title">黑金王朝</h1>
         <p className="tagline">没有既定的终点，只有不断延续的人生。</p>
@@ -74,6 +74,7 @@ export function HomeScreen({ appearance, count, loading, canCreate, active, hasD
         {!library && storageOpenNotice}
         {notices}{hasDraft && <p className="hint">有尚未完成的创角资料，开始新游戏可继续填写。</p>}
       </div>
+      <AssistantEntry onOpen={onOpenAssistant} />
       <footer className="cover-foot"><div className="notes"><span>八座城市 · 自定义起点 · 开放人生</span><span>四阶段生成 · 原子结算 · 连续回合</span></div><nav className="cities" aria-label="封面城市">{ORDER.map(c => <button key={c} aria-pressed={current === c} disabled={reduced && c !== 'cq'} onClick={() => { setCity(c); restart(); }}>{CITY[c][0]}</button>)}</nav></footer>
     </section>
     <section id="library" className={`screen library ${library ? 'on' : ''}`} hidden={!library} inert={!library} aria-label="已有存档">

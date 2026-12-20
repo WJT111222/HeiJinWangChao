@@ -9,7 +9,7 @@ import type { Page } from '@playwright/test';
 // 电脑端流程测试：只在 desktop 项目运行。三阶段、存档、校验等逻辑两端共用，手机界面由 mobile-* 专项覆盖。
 test.skip(({ isMobile }) => isMobile, '电脑端流程测试，手机界面由 mobile-* 专项覆盖');
 
-type Plan = { chunks?: string[]; status?: number; gap?: number; delay?: number; reasoning?: string; finishReason?: string };
+type Plan = { chunks?: string[]; onNextChunk?: (send: () => void) => void; status?: number; gap?: number; delay?: number; reasoning?: string; finishReason?: string };
 const story = '【旁白】公交车在街边缓缓停下。\n\n行人沿着站台散开，你仍站在原地。';
 const displayedStory = '公交车在街边缓缓停下。\n\n行人沿着站台散开，你仍站在原地。';
 const result = (narrative = story) =>
@@ -69,7 +69,8 @@ test.beforeEach(async () => {
             JSON.stringify({ choices: [{ delta: { content: chunks[index++] } }] }) +
             '\n\n',
         );
-        later(send, plan.gap ?? 15);
+        if (plan.onNextChunk && index < chunks.length) plan.onNextChunk(send);
+        else later(send, plan.gap ?? 15);
       }
       send();
     }, plan.delay ?? 0);
@@ -319,27 +320,45 @@ test('已有 regular 草稿生成正确模式，没有草稿时不自动创建�
 test('长篇流式阅读自动跟随、手动上滚暂停、恢复跟随，移动端无横向溢出', async ({ page }) => {
   await seed(page);
   const long = '【旁白】雨落在站台上，行人安静等候。\n\n'.repeat(140);
+  // Release each SSE chunk after the corresponding scroll has actually finished.
+  let nextChunk!: () => void;
   plans.push({
     chunks: [
       '<thinking>本轮创作提纲：保持人物与场景连续，按行动呈现事实。</thinking><正文>' + long,
       '新到的车辆停在站台旁。',
+      '\n\n' + '站台上的行人依次上车。\n'.repeat(8) + '最后一位乘客上了车。',
       '</正文><短期记忆>等候</短期记忆><变量规划>[]</变量规划><行动选项>看看站台\n留在原地\n询问路线</行动选项>',
     ],
-    gap: 900,
+    onNextChunk: send => { nextChunk = send; },
   });
   await page.getByRole('button', { name: '生成开局正文', exact: true }).click();
+  await workflowTrigger(page).click();
   const reader = page.getByTestId('story-reader');
-  await expect(reader).toContainText('雨落在站台');
-  await expect.poll(() => reader.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  await reader.evaluate((el) => {
-    el.scrollTop = 0;
-    el.dispatchEvent(new Event('scroll'));
-  });
-  await expect(page.getByRole('button', { name: '跟随最新正文 ↓', exact: true })).toBeVisible();
-  await expect(reader).toContainText('新到的车辆');
-  expect(await reader.evaluate((el) => el.scrollTop)).toBe(0);
-  await page.getByRole('button', { name: '跟随最新正文 ↓', exact: true }).click();
-  await expect.poll(() => reader.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  const preview = reader.getByTestId('stream-narrative');
+  const atEnd = () => expect.poll(() => reader.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
+  await expect(preview).toContainText('雨落在站台');
+  await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await atEnd();
+  await reader.hover();
+  await page.mouse.wheel(0, -await reader.evaluate(el => el.scrollHeight));
+  await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBe(0);
+  const bottom = page.getByRole('navigation', { name: '正文快捷导航', exact: true })
+    .getByRole('button', { name: '回到底部', exact: true });
+  await expect(bottom).toBeInViewport({ ratio: 1 });
+  await expect(bottom).toBeEnabled();
+  nextChunk();
+  await expect(preview).toContainText('新到的车辆');
+  expect(await reader.evaluate(el => el.scrollTop)).toBe(0);
+  await bottom.click();
+  await atEnd();
+  const position = await reader.evaluate(el => el.scrollTop);
+  expect(position).toBeGreaterThan(0);
+  nextChunk();
+  await expect(preview).toContainText('最后一位乘客上了车。');
+  await atEnd();
+  expect(await reader.evaluate(el => el.scrollTop)).toBeGreaterThan(position);
+  nextChunk();
+  await openGameTools(page);
   await generated(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(reader).not.toContainText('变量规划');

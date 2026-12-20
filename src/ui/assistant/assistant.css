@@ -1,297 +1,239 @@
-.modal.assistant-dialog {
-  width: min(840px, 94vw);
-  height: min(840px, 93dvh);
-  container: assistant / size;
-  --assistant-padding: clamp(16px, 3vw, 30px);
+@import './introduction.css';
+@import './composer.css';
+@import './history.css';
+
+/* Gold accents on the game's ink palette. Keep the native dialog's focus and sheet lifecycle. */
+:root .app-shell dialog.modal:is(.assistant-dialog, .assistant-api, .fs-history-dialog)[data-tone=ink] {
+  --fs-pad: clamp(16px, 3vw, 32px);
+  --fs-line: #dbbb7b40;
+  --fs-ink: #111614;
+  --fs-accent: #edcd89;
+  --fs-wash: #e6bb6712;
+  --panel: var(--fs-ink);
+  --status-bg: #181d1a;
+  --gold: #e2bd75;
+  --muted: #b6b3a7;
+  --head: #f9f0d9;
+  --line: #e4d9b922;
+  --line-2: #c6b38952;
+  background: var(--fs-ink);
+  border-color: #b5945a80;
+  box-shadow: 0 22px 96px #0009, 0 0 0 4px #1418158c;
 }
-.app-shell-game .modal.assistant-dialog:not(.mobile-sheet) { inset-block: 0; margin-block: auto; }
-.modal.assistant-dialog > .modal-body {
-  display: flex;
-  flex-direction: column;
+.fs-icon { width: 1.18em; height: 1.18em; flex: none; vertical-align: -.2em; }
+.app-shell .modal.assistant-api .modal-heading {
+  padding: 1.05rem var(--fs-pad);
+  gap: .85rem;
+  background-image: linear-gradient(105deg, #c19d5710, transparent 55%);
+}
+.app-shell .modal:is(.assistant-dialog, .assistant-api) .dialog-heading .dialog-close {
+  align-self: center;
+  margin: 0;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  font-size: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.modal:is(.assistant-dialog, .assistant-api) .dialog-heading .dialog-close span { display: inline; font: 300 1.55rem/1 sans-serif; }
+.modal.assistant-dialog .fs-writing button.primary, .modal.assistant-api .api-workspace > footer .primary {
+  background: linear-gradient(115deg, #f2d594, #d9b36c);
+  color: #241e13;
+  border: 1px solid #ffdf9f99;
+  padding-inline: 1.28rem;
+  font-weight: 650;
+  letter-spacing: .06em;
+  box-shadow: inset 0 1px 0 #fff2;
+}
+.modal.assistant-api .api-workspace > footer .primary { min-width: 120px; }
+/* The desktop painting and the session rail extend the full height of the window. */
+.app-shell dialog.modal.assistant-dialog {
+  --fs-gutter: clamp(24px, 3.5vw, 56px);
+  --fs-rail: clamp(228px, 19vw, 288px);
+  --fs-header: 74px;
+  width: min(1380px, 95vw);
+  max-width: none;
+  height: min(960px, 93dvh);
+  max-height: none;
+  margin: auto;
+  inset: 0;
   padding: 0;
   overflow: hidden;
+  border-radius: 14px;
+  container: assistant / size;
 }
-.assistant-dialog :is(button, select, textarea) { font-family: inherit; }
-.assistant-dialog :is(select, textarea) {
-  min-width: 0;
-  padding: .55rem .7rem;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--line-2);
-  border-radius: 7px;
-}
-.assistant-toolbar, .assistant-actions, .assistant-controls {
-  display: flex;
-  align-items: center;
-  gap: .6rem;
-}
-.assistant-toolbar {
-  flex: none;
-  padding: .65rem var(--assistant-padding);
-  border-bottom: 1px solid var(--line);
-}
-.assistant-toolbar select, .assistant-actions small, .assistant-controls > span { flex: 1; min-width: 0; }
-.assistant-toolbar select, .assistant-controls > span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
-.assistant-dialog .modal-body button { min-height: 38px; padding: .5rem .85rem; font-size: .86rem; }
-.assistant-dialog .modal-body button.primary { padding-inline: 1.35rem; }
-.assistant-transcript {
-  min-height: 0;
-  flex: 1;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  overflow-wrap: anywhere;
-  padding: 1rem var(--assistant-padding);
-  line-height: 1.8;
-}
-.assistant-transcript:has(.assistant-intro) { padding: 0; }
-.assistant-intro {
-  position: relative;
-  isolation: isolate;
-  min-height: 100%;
+.app-shell dialog.assistant-dialog.fs-welcome { --fs-rail: 45%; }
+.app-shell dialog.assistant-dialog > .modal-body { height: 100%; max-height: none; min-height: 0; padding: 0; overflow: hidden; }
+.fs-spread {
   display: grid;
-  grid-template-columns: 50% 1fr;
-  align-content: center;
-  gap: clamp(1rem, 3dvh, 2rem);
-  padding: clamp(1.4rem, 3dvh, 2rem) max(var(--assistant-padding), 6%);
-  background: radial-gradient(ellipse at 35% 40%, var(--selected), transparent 70%), var(--panel);
-}
-.assistant-portrait {
-  position: absolute;
-  z-index: -1;
-  right: 0;
-  top: 0;
-  width: 55%;
+  grid-template-columns: var(--fs-rail) minmax(0,1fr);
+  grid-template-rows: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: 50% 3%;
-  mask-image: linear-gradient(to right, transparent, #000 36%);
+  background: radial-gradient(ellipse at 40% 0, #37301e47, transparent 64%), var(--fs-ink);
 }
-.assistant-greeting, .assistant-ideas { grid-column: 1; }
-.assistant-signature {
-  display: flex;
-  gap: .7rem;
-  align-items: center;
-  font: 500 .8rem/1.4 var(--font-title);
-  letter-spacing: .26em;
-  color: var(--gold);
+.fs-desktop .fs-spread.assistant-intro {
+  background: radial-gradient(ellipse at 55% 15%, #614b2b38, transparent 65%), linear-gradient(145deg,#161d1b,#101513);
 }
-.assistant-signature svg { width: 1.1rem; }
-.assistant-signature::after {
-  content: '';
-  height: 1px;
-  width: 5rem;
-  background: linear-gradient(to right, var(--gold), transparent);
-}
-.assistant-greeting h3 {
-  margin: .75rem 0;
-  font: 600 clamp(1.8rem, 4.8dvh, 2.8rem)/1.4 var(--font-title);
-  letter-spacing: .08em;
-  color: var(--gold-hover);
-}
-.assistant-greeting p span { white-space: nowrap; }
-.assistant-greeting p {
-  max-width: 19em;
-  text-wrap: balance;
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.85;
+.fs-page { display: flex; min-width: 0; flex-direction: column; padding-top: var(--fs-header); }
+.fs-reading { flex: 1; min-height: 0; position: relative; }
+.assistant-transcript {
+  height: 100%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+  padding: 2rem var(--fs-gutter);
   color: var(--prose);
 }
-.assistant-ideas {
-  display: grid;
-  width: min(100%, 19rem);
-  gap: .45rem;
+.assistant-intro .assistant-transcript { padding-block: 0; }
+.fs-emblem { color: var(--fs-accent); width: 28px; flex: none; }
+.modal.assistant-dialog :is(select, textarea, button) { font-family: inherit; }
+:is(.assistant-dialog, .fs-history-dialog) :is(button, select, summary, .assistant-transcript):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
 }
-.assistant-dialog .assistant-ideas button {
-  display: flex;
-  align-items: center;
-  gap: .75rem;
-  min-height: 44px;
-  background: color-mix(in srgb, var(--panel) 84%, var(--selected));
-  border: 1px solid color-mix(in srgb, var(--line-selected) 64%, transparent);
-  border-radius: 7px;
-  text-align: left;
-  color: var(--prose);
+:root .app-shell dialog.modal.assistant-dialog > .dialog-heading {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto var(--fs-rail);
+  height: var(--fs-header);
+  padding: 0 var(--fs-gutter);
+  gap: 12px;
+  background: transparent;
+  border: none;
 }
-.assistant-dialog .assistant-ideas button:hover,
-.assistant-dialog .assistant-ideas button:focus-visible {
-  background: var(--surface);
-  border-color: var(--gold);
-}
-.assistant-ideas svg { width: 1.12rem; flex: none; color: var(--gold); }
-.assistant-ideas svg:last-child { margin-inline-start: auto; }
-.assistant-byline {
-  display: flex;
-  gap: .65rem;
-  align-items: center;
-  margin-bottom: .5rem;
-  font-size: .8rem;
-}
-.assistant-byline strong { font: 600 1.05rem var(--font-title); letter-spacing: .12em; color: var(--gold); flex: none; }
-.assistant-avatar {
-  flex: none;
-  width: 2.75rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 1px solid var(--gold);
+:root .app-shell .modal.assistant-dialog > .dialog-heading :is(.dialog-seal, .dialog-title) {
+  position: absolute;
+  clip-path: inset(50%);
   overflow: hidden;
-  background: var(--surface);
+  width: 1px;
+  height: 1px;
 }
-/* Crop the face from the same portrait. No second image or network request for each reply. */
-.assistant-avatar img {
-  display: block;
-  max-width: none;
-  width: 154%;
-  height: auto;
-  transform: translate(-15%, -4%);
+.fs-desktop .modal-heading::after {
+  content: '';
+  position: absolute;
+  inset: auto var(--fs-gutter) 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--fs-line),var(--line));
 }
-@media (max-width: 640px) {
-  .assistant-intro {
-    grid-template-columns: 54% 1fr;
-    grid-template-rows: minmax(12.5rem, 1fr) auto;
-    padding: 0 5% 1rem;
-    gap: .6rem;
-  }
-  .assistant-greeting { align-self: center; padding-block: 1rem; }
-  .assistant-portrait {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    right: -5.55%;
-    width: 65%;
-    mask-image: linear-gradient(to right, transparent, black 42%), linear-gradient(black 70%, transparent);
-    mask-composite: intersect;
-  }
-  .assistant-signature { gap: .4rem; font-size: .7rem; }
-  .assistant-signature::after { width: 2.1rem; }
-  .assistant-greeting h3 { font-size: clamp(1.45rem, 6.8vw, 2rem); letter-spacing: .03em; }
-  .assistant-greeting p { font-size: .88rem; line-height: 1.75; }
-  .assistant-ideas { grid-column: 1/-1; width: 100%; gap: .4rem; }
-  .assistant-dialog.mobile-sheet .modal-body .assistant-ideas button { min-height: 44px; padding-inline: .9rem; }
-}
-.assistant-dialog .assistant-turn:not(:last-child) { margin-bottom: 1.5rem; }
-.assistant-turn p { margin: .3rem 0; white-space: pre-wrap; }
-.assistant-turn .assistant-question {
-  max-width: 84%;
-  width: fit-content;
-  margin: 0 0 1rem auto;
-  background: var(--selected);
-  border: 1px solid var(--line-selected);
-  border-radius: 12px 12px 2px 12px;
-  padding: .5rem .9rem;
-}
-.assistant-reply { color: var(--prose); }
-.assistant-byline span { color: var(--muted); letter-spacing: 0; }
-.assistant-stats, .assistant-reply [role=status], .assistant-actions small, .assistant-controls {
-  font-size: .78rem;
+.fs-location {
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+  font-size: .82rem;
+  letter-spacing: .08em;
+  gap: .75rem;
   color: var(--muted);
-  line-height: 1.6;
 }
-.assistant-stats { margin-top: .65rem; }
-.assistant-dialog [role=alert], .assistant-source[data-kind=missing] summary span { color: var(--warning-text); }
-.assistant-dialog .modal-body > [role=alert] { margin: .4rem var(--assistant-padding); }
-.assistant-source { font-size: .85rem; margin: .45rem 0; }
-.assistant-source summary { cursor: pointer; color: var(--muted); }
-.assistant-source summary span { color: var(--gold); }
-.assistant-source > div {
-  background: var(--surface);
-  border-left: 2px solid var(--line-selected);
-  padding: .45rem .85rem;
-  max-height: 19rem;
-  overflow: auto;
+.fs-location svg { color: var(--gold); }
+.fs-location i { height: 3px; width: 3px; background: var(--gold); transform: rotate(45deg); }
+:root .app-shell dialog.modal.assistant-dialog .dialog-heading > button,
+.modal.assistant-dialog :is(.fs-tools, .fs-writing, .assistant-repeat) button,
+.modal.assistant-dialog .fs-latest, .modal .fs-sessions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  gap: .48rem;
+  margin: 0;
+  padding: .42rem .8rem;
+  height: auto;
+  width: auto;
+  min-height: 42px;
+  line-height: 1.4;
+  font-size: .86rem;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
 }
-.assistant-source code, .assistant-source small { display: block; color: var(--muted); }
-.assistant-compose {
-  border-top: 1px solid var(--line);
-  flex: none;
-  padding: .65rem var(--assistant-padding) 1.1rem;
+:root .app-shell dialog.modal.assistant-dialog .dialog-heading > .dialog-close {
+  width: 42px;
+  padding: 0;
+  font-size: 0;
+  gap: 0;
 }
-.assistant-dialog .assistant-controls label { display: inline-flex; flex: none; flex-direction: row; white-space: nowrap; align-items: center; gap: .35rem; }
-.assistant-controls input[type=checkbox] { width: 1rem; height: 1rem; accent-color: var(--gold); }
-.assistant-dialog .assistant-controls select { width: auto; flex: none; padding: .32rem; }
-.assistant-dialog textarea {
-  width: 100%;
-  margin: .55rem 0;
-  display: block;
-  font-size: 1rem;
-  line-height: 1.6;
-  resize: vertical;
-  max-height: 16dvh;
+:root .app-shell dialog.modal.assistant-dialog .dialog-heading > .assistant-api-open,
+.modal.assistant-dialog .assistant-repeat button {
+  border-color: var(--fs-line);
+  background: var(--fs-wash);
+  color: var(--fs-accent);
 }
-.assistant-actions small { max-width: 26rem; margin-right: auto; }
-@media (max-width: 900px) {
-  .assistant-dialog.mobile-sheet .assistant-compose { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
-  .assistant-dialog.mobile-sheet .modal-body button { padding: .45rem .6rem; min-height: 40px; }
-  .assistant-toolbar, .assistant-actions, .assistant-controls { gap: .38rem; }
-  .assistant-actions small { font-size: .72rem; line-height: 1.45; }
-  .assistant-dialog .assistant-controls select { max-width: 40%; }
-  .assistant-dialog.mobile-sheet .assistant-transcript { font-size: .96rem; }
+:root .app-shell dialog.modal.assistant-dialog .dialog-heading > button:hover,
+.modal.assistant-dialog .fs-tools button:not(.primary):hover, .modal .fs-sessions button:hover {
+  color: var(--gold-hi);
+  background: var(--fs-wash);
 }
-/* Fit the sheet itself, including when a phone keyboard reduces the visual viewport. */
-@container assistant (max-height: 760px) {
-  .assistant-dialog:not(.mobile-sheet) .modal-heading { padding-block: .65rem; }
-  .assistant-toolbar { padding-block: .4rem; }
-  .assistant-compose { padding-block: .5rem; }
-  .assistant-dialog textarea { min-height: 2.75rem; height: 4rem; padding-block: .32rem; }
-  .assistant-greeting h3 { margin-block: .4rem; }
-  .assistant-intro { padding-block: .8rem; gap: .75rem; }
+:root .app-shell dialog.modal.assistant-dialog .dialog-heading > .fs-latest,
+.modal.assistant-dialog .fs-pocket .fs-tools button.fs-latest {
+  background: var(--fs-wash);
+  border: 1px solid var(--fs-line);
+  color: var(--fs-accent);
 }
-@container assistant (max-height: 640px) and (max-width: 640px) {
-  .assistant-dialog .mobile-sheet-grab { padding-block: .3rem; }
-  .assistant-greeting h3 { margin-block: .15rem; }
-  .assistant-compose { padding-top: .3rem; }
-  .assistant-dialog .modal-heading, .assistant-toolbar { padding-block: .15rem; }
-  .assistant-dialog textarea { margin-block: .35rem; height: 2.75rem; }
-  .assistant-intro { grid-template-rows: auto auto; align-content: space-evenly; padding-block: .25rem; gap: .35rem; }
-  .assistant-greeting { padding-block: 0; }
-  .assistant-greeting p { font-size: .84rem; line-height: 1.55; }
-  .assistant-ideas { gap: .25rem; }
+.modal.assistant-dialog .fs-pocket .fs-tools button.fs-latest {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 50%;
 }
-@container assistant (max-height: 500px) {
-  .assistant-dialog .modal-heading { padding-block: .15rem; }
-  .assistant-toolbar { padding-block: .15rem; }
-  .assistant-dialog textarea { margin-block: 0; height: 2.75rem; }
-  .assistant-compose { display: grid; grid-template-columns: 1fr auto; gap: .4rem; }
-  .assistant-controls, .assistant-repeat { grid-column: 1/-1; }
-  .assistant-actions small { display: none; }
-  .assistant-intro { padding-block: .4rem; grid-template-rows: auto auto; }
-  .assistant-greeting { padding-block: .4rem; }
-}
-@container assistant (max-height: 500px) and (min-width: 560px) {
-  .assistant-compose { grid-template-columns: 36% 1fr auto; }
-  .assistant-controls { grid-column: 1; }
-  .assistant-intro { grid-template-columns: 34% 1fr 36%; grid-template-rows: 1fr; padding: 0 3%; align-items: center; }
-  .assistant-portrait {
-    grid-column: 2 / 3;
-    grid-row: 1 / 2;
-    width: 125%;
-    right: -12.5%;
-    object-position: 50% 12%;
-    mask-image: linear-gradient(to right, transparent, black 28% 72%, transparent);
-  }
-  .assistant-greeting h3 { font-size: 1.4rem; }
-  .assistant-greeting p { font-size: .83rem; line-height: 1.55; }
-  .assistant-ideas { grid-column: 3; gap: .25rem; }
-  .assistant-dialog .modal-body .assistant-ideas button { padding-inline: .4rem; gap: .4rem; }
-  .assistant-ideas svg:last-child { display: none; }
-}
-.assistant-repeat {
+.fs-page > [role=alert], .assistant-repeat {
   display: flex;
   align-items: center;
   gap: .6rem;
-  color: var(--gold);
   font-size: .85rem;
-  margin-bottom: .4rem;
+  color: var(--gold);
 }
+.assistant-repeat { margin-bottom: .4rem; max-height: 24cqh; overflow: auto; }
 .assistant-repeat > span { flex: 1; }
-.assistant-repeat > button { flex: none; }
-.assistant-source[data-operation] { border-inline-start: 3px solid var(--gold); }
-.assistant-source[data-operation="failed"], .assistant-source[data-operation="partial"],
-.assistant-source[data-operation="unknown"] { border-inline-start-color: #c47c57; }
-.assistant-change {
-  display: grid;
-  gap: .18rem;
-  margin: .45rem 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.fs-page > [role=alert] { margin: .4rem var(--fs-gutter); color: var(--warn); }
+
+/* A page on phones, including the portion above the sheet's usual grabber. */
+:root .app-shell dialog.modal.assistant-dialog.fs-phone {
+  --fs-header: calc(64px + env(safe-area-inset-top,0px));
+  --fs-rail: 0px;
+  --fs-gutter: 18px;
+  inset: auto 0 max(0px,calc(100dvh - var(--game-viewport-height,100dvh) - var(--game-viewport-top,0px)));
+  width: 100%;
+  height: var(--game-viewport-height,100dvh);
+  border: none;
+  border-radius: 0;
+  padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
 }
-.assistant-outcome { font-size: .85rem; color: var(--gold); }
+.fs-phone .fs-spread { display: flex; flex-direction: column; }
+.fs-phone .fs-page { height: 100%; }
+.modal.fs-phone .mobile-sheet-grab { display: none; }
+:root .app-shell dialog.modal.fs-phone .dialog-heading {
+  padding: env(safe-area-inset-top,0px) calc(12px + env(safe-area-inset-right,0px)) 0 calc(12px + env(safe-area-inset-left,0px));
+  gap: 6px;
+  background: #141a17;
+  box-shadow: inset 0 -1px var(--line);
+}
+:root .app-shell dialog.modal.fs-phone .dialog-heading > button {
+  min-width: 42px;
+  min-height: 44px;
+  padding: 0;
+  font-size: .83rem;
+}
+:root .app-shell dialog.modal.fs-phone .dialog-heading > .assistant-api-open { width: 96px; }
+@container assistant (max-width: 960px) {
+  .fs-open-history span { display: none; }
+}
+.fs-phone :is(.fs-open-history,.fs-quick-new) svg { width: 22px; height: 22px; color: var(--fs-accent); }
+.fs-phone .fs-compact-title { display: grid; gap: 2px; line-height: 1.3; }
+.fs-compact-title b { color: var(--head); font: 600 1.2rem/1.3 var(--font-title); letter-spacing: .12em; }
+.fs-compact-title span { font-size: .68rem; color: var(--muted); }
+.fs-phone .assistant-transcript { padding-block: 1.2rem; }
+.fs-phone.fs-welcome .assistant-transcript { padding: 0; }
+@container assistant (max-width: 374px) {
+  :root .app-shell dialog.modal.fs-phone .dialog-heading { padding-inline: 6px; gap: 2px; }
+  :root .app-shell dialog.modal.fs-phone .dialog-heading > .assistant-api-open { width: 78px; }
+  .fs-phone .assistant-api-open svg { display: none; }
+  .fs-compact-title span { font-size: .62rem; }
+}
+@container assistant (max-height: 700px) {
+  .fs-page, .fs-desktop .dialog-heading { --fs-header: 60px; }
+  .fs-phone .fs-page, .fs-phone .dialog-heading { --fs-header: calc(48px + env(safe-area-inset-top,0px)); }
+  .fs-compact-title b { font-size: 1rem; }
+}

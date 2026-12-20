@@ -77,8 +77,12 @@ async function installTransport(page: Page) {
             if (mode === 'partial' || mode === 'silence')
                 return new Response(new ReadableStream({ start(controller) { controller.enqueue(encoder.encode(frame('<thinking>计划</thinking><正文>主角在街边等候，'))); control.breakStream = () => controller.error(new TypeError('synthetic-disconnection')); } }), { headers: { 'content-type': 'text/event-stream' } });
             if (stage === 'story') {
-                const content = mode === 'incomplete' ? '<thinking>计划</thinking><正文>这份正文还没有结束' : text(mode === 'invalid' ? '短' : '主角在街边观察，经过一分钟后继续等候。');
-                return new Response(frame(content) + (mode === 'missing-done' ? '' : 'data: [DONE]\n\n'), { headers: { 'content-type': 'text/event-stream' } });
+                // EOF and Story block completeness are independent. Keep the same truncated
+                // payload both with and without a normal SSE terminator.
+                const incomplete = mode === 'incomplete' || mode === 'missing-done-truncated';
+                const eof = mode === 'missing-done' || mode === 'missing-done-truncated';
+                const content = incomplete ? '<thinking>计划</thinking><正文>这份正文还没有结束' : text(mode === 'invalid' ? '短' : '主角在街边观察，经过一分钟后继续等候。');
+                return new Response(frame(content) + (eof ? '' : 'data: [DONE]\n\n'), { headers: { 'content-type': 'text/event-stream' } });
             }
             let content: string;
             if (stage === 'entities') {
