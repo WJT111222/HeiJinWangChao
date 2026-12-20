@@ -88,13 +88,17 @@ it('手填同名地点须各自确认，缺项保持未知，不猜测坐标、�
   const city = confirmManualCity(entry);
   expect(city.id).toMatch(/^geo-local-/);
   expect(city.id).not.toBe(confirmManualCity(entry).id);
+  const previous = { ...entry, coordinates: { latitude: 57.813, longitude: -21.113 } };
+  expect(confirmManualCity(previous).geography).not.toHaveProperty('coordinates');
+  expect(confirmManualCity({ country: { code: 'AQ', name: 'Antarctica' }, name: 'McMurdo Station' })
+    .geography.country.code).toBe('AQ');
   expect(city.geography).toStrictEqual({ country: entry.country, localName: '東京', source: 'manual', dataVersion: '1' });
   expect(InternationalCitySchema.parse(JSON.parse(JSON.stringify(city)))).toStrictEqual(city);
   expect(() => confirmManualCity({ ...entry, timeZone: 'Unknown/Zone' })).toThrow();
   for (const name of ['', ' ', '失效\uFFFD名', '城'.repeat(257)]) {
     expect(() => confirmManualCity({ ...entry, name })).toThrow();
   }
-  for (const code of ['CN', 'TW', 'HK', 'MO']) {
+  for (const code of ['CN', 'TW', 'HK', 'MO', 'ZZ', 'XX']) {
     expect(() => confirmManualCity({ ...entry, country: { code, name: '国内' } })).toThrow();
   }
 });

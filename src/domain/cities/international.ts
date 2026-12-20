@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CurrencySchema } from '../economy/money';
+import { manualRegions } from './manualRegions';
 
 const displayName = z.string().trim().min(1).max(256).refine(value => !value.includes('\uFFFD'));
 const country = z.strictObject({
@@ -44,8 +45,15 @@ export function cityRegion({ country, admin1 }: Pick<InternationalCity['geograph
 /** Call once on confirmation. Reuse the returned choice for edits, packs and drafts. */
 export function confirmManualCity(input: { name: string } &
   Pick<InternationalCity['geography'], 'country' | 'admin1' | 'localName' | 'timeZone'>): InternationalCity {
-  const { name, ...fields } = input;
-  const details = geography.parse({ ...fields, source: 'manual', dataVersion: '1' });
+  const { name, country, admin1, localName, timeZone } = input;
+  // Do not copy incidental properties (in particular coordinates) from a previous catalog selection.
+  const details = geography.parse({
+    source: 'manual', dataVersion: '1', country,
+    ...(admin1 !== undefined ? { admin1 } : {}),
+    ...(localName !== undefined ? { localName } : {}),
+    ...(timeZone !== undefined ? { timeZone } : {}),
+  });
+  if (!manualRegions.has(details.country.code)) throw new RangeError('请选择已知的国家或地区');
   if (details.timeZone) new Intl.DateTimeFormat('en', { timeZone: details.timeZone });
   return InternationalCitySchema.parse({
     id: `geo-local-${crypto.randomUUID()}`, name, region: cityRegion(details), geography: details,
