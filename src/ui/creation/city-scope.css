@@ -87,3 +87,9 @@
   .scope-edition > span { display: none; }
   .creation-card .scope-edition label { padding: 0; font-size: clamp(11px, 3.16vw, 13px); }
 }
+@media (max-width: 350px) {
+  .mobile-creation .creation-card:has(.city-scope) > .section-heading h2 {
+    font-size: 1.1rem;
+    letter-spacing: .04em;
+  }
+}
