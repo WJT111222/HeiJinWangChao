@@ -19,6 +19,11 @@ export const thinkingSelfReferences = [
   '可以将背景动态融入<thinking>里。',
   '继续进行正常创作规划。',
 ].join('\n');
+export const thinkingNonemptyExample = '正常规划，然后举例：<thinking>示例里的思考。</thinking>'
+  + '<正文>这是一个有内容的正文格式示例，不属于真实剧情。</正文>'
+  + '<短期记忆>示例摘要。</短期记忆>'
+  + '<变量规划>[{"group":"protagonist","observedFact":"示例里的行为。"}]</变量规划>'
+  + '<行动选项>示例里的选项。</行动选项>';
 export const deepSeekUntagged = `${recoveryPlanning}\n\n${recoveryTransition}\n\n${recoveryNarrative}\n${recoveryTail}`;
 
 // Review-reported layout: the instruction contains one narrator label, then

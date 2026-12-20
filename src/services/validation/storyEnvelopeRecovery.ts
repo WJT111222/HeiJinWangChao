@@ -1,8 +1,7 @@
 import type { EnvelopeTreatment } from '../../domain/envelopeDiagnostics';
 import type { StoryDiagnostic, StoryTag } from '../../domain/storyDiagnostics';
-import { hasVisibleNarrative } from '../../domain/storyContent';
 import { envelopeScanner, insertEnvelopeOpen, splitTopLevelBlocks, tagMarkup } from './topLevelEnvelope';
-import type { Scanned, SelectOpaqueEnd } from './topLevelEnvelope';
+import type { Scanned, Tag } from './topLevelEnvelope';
 
 const stepHeadings = (value: string) => [...value.matchAll(/(?:^|\r?\n)[ \t]*(?:(?:#{1,6}|[-*+])[ \t]+)?(?:\*\*|__)?Step[ \t]+\d+/giu)];
 function completeStepPrefix(value: string) {
@@ -67,50 +66,80 @@ const rules = { nested: 'tag_nested', unexpected: 'tag_unexpected', order: 'tag_
 type Envelope = { blocks: Partial<Record<StoryTag, string>>; storyEnvelope: EnvelopeTreatment[]; tailUnclosed: boolean };
 type EnvelopeResult = { envelope?: Envelope; diagnostic?: StoryDiagnostic };
 
+function leadingThinkingEnd(input: string, tags: Iterable<Tag<StoryTag>>): number | undefined {
+  type Close = { tag: Tag<StoryTag>; nested: boolean; separate: boolean };
+  let previous: Tag<StoryTag> | undefined;
+  let firstThinking: Tag<StoryTag> | undefined;
+  let innerOpenings = 0;
+  let separateDepth = -1;
+  let close: Close | undefined;
+  let body: { boundary: Close; openedAt?: number; closed: boolean; empty: boolean; insideBody: boolean } | undefined;
+  let selected: number | undefined;
+  let sawBodyEnd = false;
+  const fallback = () => selected ?? (firstThinking?.close ? firstThinking.start : undefined);
+
+  for (const tag of tags) {
+    const before = previous;
+    previous = tag;
+    const gap = before ? input.slice(before.end, tag.start).trim() : '';
+    if (tag.name === 'thinking') {
+      firstThinking ??= tag;
+      if (tag.close) {
+        close = { tag, nested: innerOpenings > 0, separate: innerOpenings === separateDepth };
+        if (close.separate) separateDepth = -1;
+        innerOpenings = Math.max(0, innerOpenings - 1);
+      } else {
+        // A new suite after the already delimited body is outside this search.
+        if (sawBodyEnd && before?.name !== 'thinking' && (!gap || (body?.closed && !body.empty))) return fallback();
+        if (!body && close && before === close.tag && !close.nested) separateDepth = innerOpenings + 1;
+        innerOpenings++;
+        close = undefined;
+      }
+      continue;
+    }
+
+    const narrative = tag.name === '正文';
+    const startsBody = close && before === close.tag && (
+      narrative ? (tag.close ? Boolean(gap) && !tagMarkup.test(gap) : !gap)
+        : order.indexOf(tag.name) > 0 && !gap
+    );
+    if (startsBody && close) {
+      const openedAt = narrative && !tag.close ? tag.end : undefined;
+      if (!body || body.closed) {
+        body = { boundary: close, openedAt, closed: false, empty: false, insideBody: false };
+        if (!close.separate) selected = close.tag.start;
+      } else if (narrative && !tag.close && close.nested) {
+        // An explicit body inside a paired example can follow a literal
+        // <正文> reference. Keep the prior boundary unless we find its outer close.
+        body = { boundary: close, openedAt, closed: false, empty: false, insideBody: true };
+      }
+    } else if (body?.closed && narrative && !tag.close) return fallback();
+    close = undefined;
+
+    if (narrative && tag.close) sawBodyEnd = true;
+    if (body && (tag.close || !narrative)) {
+      if (narrative && !body.closed && body.openedAt !== undefined)
+        body.empty = !input.slice(body.openedAt, tag.start).trim();
+      body.closed = true;
+      // Commit an unpaired close at the body's own boundary. Later fields
+      // cannot move it, even if the regular Story parser rejects the suite.
+      // A second body opened inside that body can only disambiguate the
+      // literal-opening case when it is a structurally empty template.
+      if (!body.boundary.nested || (body.insideBody && !body.empty)) return fallback();
+    }
+  }
+  return fallback();
+}
+
 export function splitStoryEnvelope(
   text: string, actions: boolean, completeTransport?: boolean, normalFinish = completeTransport === true,
   interrupted = false,
 ): EnvelopeResult {
   const read = (scan: Scanned<StoryTag>) => readStoryBlocks(scan, actions, completeTransport, normalFinish, interrupted);
-  const scan = (leadingOpaqueEnd?: SelectOpaqueEnd) => scanStoryEnvelope(text, actions, completeTransport, read, leadingOpaqueEnd);
-  const hasNarrative = (result: EnvelopeResult) => hasVisibleNarrative(result.envelope?.blocks['正文'] ?? '');
-  let alternative: ((initial: ReturnType<typeof scan>) => EnvelopeResult | undefined) | undefined;
-  const initial = scan((input, from, tags) => {
-    const first = tags.next().value;
-    if (!first) return;
-    alternative = previous => {
-      // Keep the existing diagnostic for two distinct top-level thinking
-      // blocks. A later, independent close can still bound a literal example.
-      const [, , , secondClose] = previous.scan?.tags ?? [];
-      const duplicateClose = first.close && previous.result.diagnostic?.storyRule === 'tag_nested'
-        && previous.result.diagnostic.storyTag === 'thinking' && secondClose?.name === 'thinking' && secondClose.close
-        ? secondClose.start : undefined;
-      for (const tag of tags) {
-        if (!tag.close) {
-          // A new thinking block immediately after an already delimited Story
-          // begins another suite, even when the first body was empty.
-          if (previous.result.envelope && tag.start >= previous.end && !input.slice(previous.end, tag.start).trim()) break;
-          continue;
-        }
-        if (tag.start === duplicateClose) continue;
-        previous = scan((_source, openingEnd) => openingEnd === from ? tag.start : undefined);
-        // Use the existing visible-body rule so an empty example cannot claim
-        // a boundary. The selected envelope still goes through normal parsing.
-        if (hasNarrative(previous.result)) return previous.result;
-      }
-    };
-    return first.close ? first.start : undefined;
-  });
-  return (hasNarrative(initial.result) ? undefined : alternative?.(initial)) ?? initial.result;
-}
-
-function scanStoryEnvelope(text: string, actions: boolean, completeTransport: boolean | undefined,
-  read: (scan: Scanned<StoryTag>) => EnvelopeResult, leadingOpaqueEnd?: SelectOpaqueEnd,
-) {
   let checkpoint: { position: number; end: number; scan: Scanned<StoryTag> } | undefined;
   const lastAllowed = order.indexOf(actions ? '行动选项' : '变量规划');
   const { scan, issue } = scanStory(text, completeTransport === true, {
-    leadingOpaqueEnd,
+    leadingOpaqueEnd: leadingThinkingEnd,
     afterTag(scanned) {
       checkpoint = undefined;
       const last = scanned.tags.at(-1)!;
@@ -139,8 +168,7 @@ function scanStoryEnvelope(text: string, actions: boolean, completeTransport: bo
       return next.close ? !gap : Boolean(gap);
     },
   });
-  const result: EnvelopeResult = scan ? read(scan) : issue ? { diagnostic: { storyRule: rules[issue.rule], storyTag: issue.tag } } : {};
-  return { result, scan, end: scan?.input.length ?? 0 };
+  return scan ? read(scan) : issue ? { diagnostic: { storyRule: rules[issue.rule], storyTag: issue.tag } } : {};
 }
 
 function readStoryBlocks(scan: Scanned<StoryTag>, actions: boolean, completeTransport: boolean | undefined,

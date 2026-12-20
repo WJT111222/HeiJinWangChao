@@ -1,7 +1,7 @@
 import type { EnvelopeTreatment } from '../../domain/envelopeDiagnostics';
 import { unwrapCodeFence } from './codeFence';
 
-type Tag<Name> = { name: Name; close: boolean; start: number; end: number };
+export type Tag<Name> = { name: Name; close: boolean; start: number; end: number };
 type Issue<Name> = { rule: 'nested' | 'unexpected' | 'order'; tag: Name };
 export type Scanned<Name> = {
   input: string;
@@ -9,11 +9,10 @@ export type Scanned<Name> = {
   treatments: Set<EnvelopeTreatment>;
   partial: string | undefined;
 };
-export type SelectOpaqueEnd = (input: string, from: number, tags: IterableIterator<{ start: number; close: boolean }>) => number | undefined;
 type ScanBoundary<Name> = {
   afterTag: (scan: Scanned<Name>) => boolean;
   beforeTag: (next?: { name: Name; start: number; close: boolean }) => boolean;
-  leadingOpaqueEnd?: SelectOpaqueEnd;
+  leadingOpaqueEnd?: (input: string, tags: IterableIterator<Tag<Name>>) => number | undefined;
 };
 
 const quotedBy: Record<string, string> = { '“': '”', '‘': '’', '「': '」', '『': '』', '"': '"', "'": "'", '`': '`' };
@@ -30,14 +29,14 @@ export function envelopeScanner<Name extends string>(names: readonly Name[], opt
   const shape = new RegExp(`^([<＜])(\\s*)([/／]?)(\\s*)(${alternatives})(\\s*)([>＞])`, 'iu');
   const quoted = (input: string, start: number, end: number) =>
     input[end] !== undefined && quotedBy[input[start - 1]] === input[end];
-  function* opaqueTags(input: string, from: number) {
+  function* structuralTags(input: string, from: number): IterableIterator<Tag<Name>> {
     const ahead = new RegExp(probe);
     ahead.lastIndex = from;
     for (const match of input.matchAll(ahead)) {
-      if (match[1].toLowerCase() !== options.opaque) continue;
       const tag = shape.exec(input.slice(match.index));
       if (!tag || quoted(input, match.index, match.index + tag[0].length)) continue;
-      yield { start: match.index, close: Boolean(tag[3]) };
+      const [spelling, , , slash, , name] = tag;
+      yield { name: name.toLowerCase() as Name, start: match.index, end: match.index + spelling.length, close: Boolean(slash) };
     }
   }
   return (text: string, allowPartialClose = false, boundary?: ScanBoundary<Name>): { scan?: Scanned<Name>; issue?: Issue<Name> } => {
@@ -78,12 +77,14 @@ export function envelopeScanner<Name extends string>(names: readonly Name[], opt
       scan.tags.push({ name, close: Boolean(slash), start, end });
       if (boundary?.afterTag(scan)) return stop();
       if (!slash && name === options.opaque) {
-        const tags = opaqueTags(input, end);
         const select = scan.tags.length === 1 ? boundary?.leadingOpaqueEnd : undefined;
-        if (select) tokens.lastIndex = select(input, end, tags) ?? end;
+        if (select) tokens.lastIndex = select(input, structuralTags(input, end)) ?? end;
         else {
-          const first = tags.next().value;
-          if (first?.close) tokens.lastIndex = first.start;
+          for (const tag of structuralTags(input, end)) {
+            if (tag.name !== options.opaque) continue;
+            if (tag.close) tokens.lastIndex = tag.start;
+            break;
+          }
         }
       }
 
