@@ -3,6 +3,7 @@ import { stateForStorage } from '../../domain/updateInspection';
 import { z } from 'zod';
 import { emptyPhone } from '../../domain/phone';
 import { DataError } from '../../domain/common';
+import { worldCalendarClock } from '../../domain/localTime';
 import { fillBirthday, personAge, type BirthDate } from '../../domain/birthdays';
 import { currentSaveVersion, GameStateSchema } from '../../domain/state';
 import { StoredWorldTaskSchema } from '../../domain/events/schema';
@@ -64,7 +65,7 @@ export function legacyBirthdayAnchor(state: GameState): LegacyBirthdayAnchor | u
 function migrateBirthdays(state: GameState, anchor?: LegacyBirthdayAnchor) {
   const baseline = anchor?.saveId === state.saveId && anchor.createdAt === state.createdAt
     ? structuredClone(anchor.legacyBirthdayBaseline) : undefined;
-  const clock = state.openingTimePending ? undefined : state.worldClock;
+  const clock = state.openingTimePending ? undefined : worldCalendarClock(state.worldClock, state.timeZone);
   const fit = (person: { age?: number; birthDate?: BirthDate }, seed: string, saved?: LegacyBirthdayEntry): LegacyBirthdayEntry => {
     const recordedAge = person.age;
     const hadBirthDate = person.birthDate !== undefined;
@@ -146,7 +147,7 @@ export function migrateSave(raw: unknown, anchor?: LegacyBirthdayAnchor): GameSt
   else if (schema >= 15 && !state.openingTimePending) {
     for (const npc of Object.values(state.npc)) {
       if (npc.age !== undefined) continue;
-      const age = personAge(npc, state.worldClock);
+      const age = personAge(npc, state.worldClock, state);
       if (age !== undefined && age >= 0) npc.age = age;
     }
   }

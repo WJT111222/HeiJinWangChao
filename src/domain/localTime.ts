@@ -64,10 +64,16 @@ function atOffset(ms: number, offset: string) {
   return stamp && stamp + offset;
 }
 
-/** Before named zones, a Z instant represented a fixed +08 clock. Project it for calendar use only. */
-export function calendarClock(time: string, timeZone?: string): string {
-  if (timeZone !== undefined || !time.endsWith('Z')) return time;
+/** The old world clock accepted any ISO offset but used a fixed +08 calendar.
+ * Only a world clock with known provenance can be interpreted this way. */
+export function worldCalendarClock(time: string, timeZone?: string): string {
+  if (timeZone !== undefined || time.endsWith(legacyOffset)) return time;
   return atOffset(Date.parse(time), legacyOffset) ?? time;
+}
+
+/** Standalone records carry their own offsets. Only legacy Z needs a projection. */
+export function calendarClock(time: string, timeZone?: string): string {
+  return time.endsWith('Z') ? worldCalendarClock(time, timeZone) : time;
 }
 
 /** Missing zone is the legacy save path only. Failed projections leave the advisory target unknown. */

@@ -13,7 +13,7 @@ import { useCreationTear } from './useCreationTear';
 import { useCreationCompletion, type CompletionField } from './useCreationCompletion';
 import './creation-completion.css';
 import './mobile-creation.css';
-import { creationCityName, creationStep, editCreationAge, editCreationBirthday, professions, professionCategories, professionProfile, validateStep, selectProfession } from './model';
+import { creationCityName, creationClock, creationStep, editCreationAge, editCreationBirthday, professions, professionCategories, professionProfile, validateStep, selectProfession } from './model';
 import { CompanionEditor, CompanionPreference } from './CompanionEditor';
 import { blankCompanion, creationCompanions, maxInitialCompanions, newCompanionDraft, selectOpeningPartner, type CompanionDraft } from './model';
 import type { Creation } from './model';
@@ -502,7 +502,7 @@ export function CreationWizard({
                 onBirthdayChange={birthDate => change({ person: editCreationBirthday(form, birthDate) })} />
               <section aria-label="开局准备">
                 <h3>开局准备</h3>
-                <p>{form.openingTimePending ? '开局时间待确认' : `初始游戏时间：${dateTime(form.worldClock)}`}</p>
+                <p>{form.openingTimePending ? '开局时间待确认' : `初始游戏时间：${dateTime(creationClock(form) ?? form.worldClock)}`}</p>
                 <p className="muted">
                   可以在开局偏好中指定故事年份、季节或日期；未指定时由 AI 在开局正文中根据剧情安排。请用明确年份，不以设备日期解释“今年”。首次正式结算后时间成为存档事实。资产、健康与天气等待开局确认，同伴关系倾向暂不作推断。
                 </p>

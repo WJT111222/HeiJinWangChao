@@ -96,7 +96,7 @@ describe('开局时区由已确认身份提供', () => {
 
   it('无时区的已定旧国际草稿保留 +08，未定旧国际档在正式确认时采用原地理快照', () => {
     const old = '2026-12-20T23:50:00+08:00';
-    const state = buildCreationState({ ...form(), openingTimePending: undefined, worldClock: old }, defaultSettings());
+    const state = buildCreationState({ ...form(), clockMode: undefined, openingTimePending: undefined, worldClock: old }, defaultSettings());
     expect(state).not.toHaveProperty('timeZone');
     expect(openingTimeBase(state, opening(guide(old)))).toBe(state);
     const initial = pending(tokyo);

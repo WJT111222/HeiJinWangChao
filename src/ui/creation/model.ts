@@ -5,7 +5,7 @@ import { createSystemConfig, initializeSystem } from '../../domain/systemFlow/te
 import { OpeningScaleSchema } from '../../domain/openingScale';
 import { z } from 'zod';
 import { openingTimeZone, pendingOpeningClock } from '../../domain/openingTime';
-import { isSupportedTimeZone, matchesTimeZone } from '../../domain/localTime';
+import { isSupportedTimeZone, matchesTimeZone, worldCalendarClock } from '../../domain/localTime';
 import { BirthDateSchema, birthdayForAge, fillBirthday, personAge, withBirthYear } from '../../domain/birthdays';
 import type { BirthDate } from '../../domain/birthdays';
 import { IdSchema, GameTimeSchema, requireData, DataError } from '../../domain/common';
@@ -90,6 +90,8 @@ export const CreationSchema = z.strictObject({
   worldviewConfirmed: z.boolean().optional(),
   saveId: IdSchema,
   worldClock: GameTimeSchema,
+  // V2 只标识导航格式。三期以前已定时刻的草稿没有当地日历标记。
+  clockMode: z.literal('local').optional(),
   openingTimePending: z.literal(true).optional(),
   step: z.number().int().min(creationStep.playMode).max(creationStep.confirm),
   person: PersonFormSchema,
@@ -155,13 +157,15 @@ export const CreationDraftSchema = z.strictObject(CreationSchema.shape).extend({
     if (version === 2) restoredStep = index.data;
   }
   // 旧草稿允许跳站；步号不能证明玩家选过默认城市，非默认城市本身可以证明。
-  return { ...fields, version: 2, step: restoredStep, cityConfirmed: fields.cityConfirmed ?? fields.city !== defaultCity };
+  return { ...fields, ...(fields.openingTimePending && { clockMode: 'local' }),
+    version: 2, step: restoredStep, cityConfirmed: fields.cityConfirmed ?? fields.city !== defaultCity };
 });
 export function newCreation(): Creation {
   return {
     version: 2,
     saveId: crypto.randomUUID(),
     worldClock: pendingOpeningClock,
+    clockMode: 'local',
     openingTimePending: true,
     step: creationStep.playMode,
     person: { name: '', age: '', gender: '', appearance: '', personality: '' },
@@ -252,9 +256,10 @@ function authoredBirthday(text: string, name: string, firstPerson = false): Birt
 function specifiedCreationBirthday(form: Creation) {
   return form.person.birthDate ?? authoredBirthday(form.background, form.person.name, true);
 }
-function creationClock(form: Creation) {
+// 仅用于确认页和生日计算。旧时钟原串仍用于建档和原有币种建议。
+export function creationClock(form: Creation) {
   if (form.openingTimePending || Date.parse(form.worldClock) === Date.parse(pendingOpeningClock)) return;
-  return form.worldClock.replace(/Z$/, '+00:00');
+  return form.clockMode === 'local' ? form.worldClock.replace(/Z$/, '+00:00') : worldCalendarClock(form.worldClock);
 }
 // Check the same age and preference as bindOpeningPartner before the player leaves the card.
 export function openingPartnerIssue(form: Creation, { fields, gender }: CompanionDraft) {
@@ -357,16 +362,15 @@ export function buildCreationState(form: Creation, settings: Settings) {
   const countryId = geography ? `geo-country-${geography.country.code}` : 'china';
   const clock = creationClock(form);
   requireData(form.openingTimePending || clock, 'OPENING_TIME', '请填写实际的开局时间。');
-  // V2 already-dated drafts were authored on the fixed +08 clock, including
-  // international fixtures. Never reinterpret an existing instant on import.
-  const legacyClock = form.version === 2 && clock?.endsWith('+08:00');
+  const legacyClock = clock !== undefined && form.clockMode === undefined;
+  const worldClock = legacyClock ? form.worldClock : clock;
   const timeZone = legacyClock ? undefined : openingCityTimeZone(city.id, city.profile);
   requireData(timeZone === undefined || isSupportedTimeZone(timeZone), 'TIME_ZONE',
     '当前浏览器不支持开局城市的时区，请核对所选地区或更新浏览器。');
   requireData(!clock || legacyClock || (timeZone && matchesTimeZone(clock, timeZone)), 'TIME_ZONE',
     '开局时间与当地偏移不符，请确认城市时区与故事日期。');
   const suggestedCurrency = geography
-    ? internationalCurrencySuggestion(geography.country.code, clock)
+    ? internationalCurrencySuggestion(geography.country.code, worldClock)
     : openingCurrencySuggestion(city.id);
   if (geography && suggestedCurrency) geography.currencySuggestion = suggestedCurrency;
   const protagonistBirthday = { age: age(form.person.age), birthDate: creationBirthday(form) };
@@ -410,7 +414,7 @@ export function buildCreationState(form: Creation, settings: Settings) {
     openingCityId: city.id,
     ...(geography || suggestedCurrency ? { balances: {} } : {}),
     ...(city.profile ? { openingCityProfile: city.profile } : {}),
-    worldClock: clock ?? form.worldClock,
+    worldClock: worldClock ?? form.worldClock,
     timeZone,
     protagonist: {
       id: 'protagonist',

@@ -1,6 +1,6 @@
 import type { GameState } from '../../domain/state';
 import { gameCalendar, offsetLabel } from '../timeDisplay';
-import { calendarClock, preflightClock, wallDate } from '../../domain/localTime';
+import { worldCalendarClock, preflightClock, wallDate } from '../../domain/localTime';
 import { daysUntilBirthday } from '../../domain/birthdays';
 import { hasPhoneContact } from '../../domain/npc/contacts';
 import { activeMembers } from '../../domain/harem/schema';
@@ -17,8 +17,8 @@ export function phoneRecordMoney(minor: number | null, currencyId: string, curre
   return currencyId === 'CNY' ? phoneMoney(minor) : recordMoney(minor, currencyId, currencies);
 }
 
-export function phoneDate(time: string, timeZone?: string) {
-  const date = gameCalendar(time, timeZone);
+export function phoneDate(time: string, ...basis: [] | [timeZone: string | undefined]) {
+  const date = gameCalendar(time, ...basis);
   return date.month + '月' + date.day + '日';
 }
 
@@ -32,7 +32,7 @@ export function phoneDateTime(at: string) {
 const gameDay = (time: string) => Math.floor(wallDate(time).getTime() / 86_400_000);
 
 export function loanDate(dueAt: string, zone?: string) {
-  return zone ? preflightClock(Date.parse(dueAt), zone) : calendarClock(dueAt);
+  return zone ? preflightClock(Date.parse(dueAt), zone) : worldCalendarClock(dueAt);
 }
 
 export function loanReminderDays(settings?: import('../settings/model').Settings['phone']) {
@@ -41,7 +41,7 @@ export function loanReminderDays(settings?: import('../settings/model').Settings
 
 export function upcomingLoans(state: GameState) {
   if (state.openingTimePending) return [];
-  const today = gameDay(calendarClock(state.worldClock, state.timeZone));
+  const today = gameDay(worldCalendarClock(state.worldClock, state.timeZone));
   return Object.values(state.economy.debts)
     .flatMap((debt) => {
       if (debt.status !== 'active' || !debt.dueAt || debt.outstanding === 0) return [];

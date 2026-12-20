@@ -1,5 +1,7 @@
 import { ArrivalSchema, confirmedClock, confirmSceneZone } from './travelTime';
+import { worldCalendarClock } from './localTime';
 import { keepRecordedTimes } from './events/recordedTimes';
+import { appendHistory } from './history/recording';
 import { isInitialCompanion } from './npc/initialCompanions';
 import { dollCommand } from './systemFlow/dollCommands';
 import { isProtagonistOnly } from './systemFlow/publicity';
@@ -175,7 +177,7 @@ function recordAssetChange(s: GameState, asset: ReturnType<typeof assetById>, tu
   let recordIndex = s.timeline.length;
   let id = `asset-${change}:${s.revision}:${recordIndex}`;
   while (occupied.has(id)) id = `asset-${change}:${s.revision}:${++recordIndex}`;
-  s.timeline.push({
+  appendHistory(s, {
     id, title: label + ' · ' + asset.name,
     summary: [reason, participantText, priorStatus ? (change === 'disposition' ? '处置前状态：' : '取回前状态：') + priorStatus : ''].filter(Boolean).join('。'),
     occurredAt: s.worldClock, recordedAt: s.worldClock, sourceTurnId: turnId,
@@ -419,7 +421,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
     case 'CreateNpc': {
       const npc = NpcSchema.parse(c.npc.kind === 'special'
         ? { ...c.npc, memories: [...c.npc.memories, ...(c.npc.longTermMemories ?? [])], longTermMemories: [] } : c.npc);
-      fillBirthday(npc, `${s.saveId}:${npc.identityKey}`, pendingSceneClock ? undefined : s.worldClock);
+      fillBirthday(npc, `${s.saveId}:${npc.identityKey}`, pendingSceneClock ? undefined : worldCalendarClock(s.worldClock, s.timeZone));
       // 重要成年男性或女性特殊 NPC 可携带私密档案
       if (npc.kind === 'special' && npc.privateProfile) {
         const adult = npc.age === undefined || npc.age >= 18;
@@ -470,7 +472,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       s[c.field] = c.value;
       break;
     case 'SetWorldClock': {
-      const previousClock = s.worldClock;
+      const previousClock = worldCalendarClock(s.worldClock, s.timeZone);
       s.worldClock = confirmedClock(s, c.worldClock, c.arrival);
       if (c.arrival) s.timeZone = c.arrival.timeZone;
       refreshBirthday(s.protagonist, s.worldClock, previousClock, s);
@@ -499,7 +501,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
     case 'DeleteEvent': deleteEvent(s,c.eventId,c.expectedStatus,turnId); break;
     case 'RecordHistory':
       newEntity(s, c.entry.id);
-      s.timeline.push({ ...c.entry, recordedAt: s.worldClock, sourceTurnId: turnId }); break;
+      appendHistory(s, { ...c.entry, recordedAt: s.worldClock, sourceTurnId: turnId }); break;
     case 'SaveTask': {
       requireData(c.task.dueAt || c.task.completionCondition?.trim(),'TASK_PLAN','任务新写入需要截止时间或完成条件');
       const old = s.tasks[c.task.id];

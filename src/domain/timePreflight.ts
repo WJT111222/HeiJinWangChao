@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { openingTimeSelection, variablesChooseOpening } from './openingTime';
 import { GameTimeSchema, requireData } from './common';
 import { projectedClock } from './travelTime';
-import { calendarClock, matchesTimeZone, preflightClock, resolveWallTime, wallDate } from './localTime';
+import { worldCalendarClock, matchesTimeZone, preflightClock, resolveWallTime, wallDate } from './localTime';
 import type { GameState } from './state';
 import type { TurnDraft } from './drafts';
 import type { DomainCommand } from './commands';
@@ -50,7 +50,7 @@ function calendarIntent(local: Date, action: string, zone?: string): Intent | un
   return calendarWindow('wait', start, start + day - 1, zone);
 }
 function timeIntent(clock: string, action: string, zone?: string): Intent {
-  const now = Date.parse(clock), local = wallDate(calendarClock(clock, zone));
+  const now = Date.parse(clock), local = wallDate(worldCalendarClock(clock, zone));
   const calendar = calendarIntent(local, action, zone);
   if (calendar) return calendar;
   const matches = [...action.matchAll(/睡觉|睡眠|睡|休息|休养|等候|等待|等|旅行|乘车|坐车|开车|行驶|坐火车|乘火车|步行|赶路|飞行|工作|上班/g)];

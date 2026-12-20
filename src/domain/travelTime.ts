@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TimeZoneIdSchema } from './cities/international';
 import { CountSchema, GameTimeSchema, IdSchema, requireData } from './common';
 import { openingCityTimeZone } from './openingCity';
-import { calendarClock, formatInstant, isSupportedTimeZone, matchesTimeZone, offsetOf, preflightClock } from './localTime';
+import { formatInstant, isSupportedTimeZone, matchesTimeZone, offsetOf, preflightClock } from './localTime';
 import type { DomainCommand } from './commands';
 import type { GameState } from './state';
 
@@ -52,9 +52,9 @@ function localClockValue(state: GameState, at: string, arrival?: Clock['arrival'
   const zone = arrival?.timeZone ?? state.timeZone;
   if (!arrival && at === state.worldClock) return at;
   if (!zone) {
-    // Existing saves have no named rule set. Keep their recorded offset (or
-    // their original UTC instant protocol) until a confirmed arrival.
-    requireData(at.endsWith('Z') || offsetOf(at) === offsetOf(calendarClock(state.worldClock)),
+    // Old drafts can retain an arbitrary ISO suffix. Their calendar and preflight
+    // use +08, while legacy clients can also advance with Z or the original offset.
+    requireData(at.endsWith('Z') || at.endsWith('+08:00') || (!state.worldClock.endsWith('Z') && offsetOf(at) === offsetOf(state.worldClock)),
       'TIME_OFFSET', '旧档请沿用已确认的偏移，跨区需同时提供实际抵达地点和时区。');
     return at;
   }

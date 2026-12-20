@@ -20,7 +20,7 @@ import { nearbySchedule } from '../domain/events/nearby';
 import { worldEventSchedule } from '../domain/events/schedule';
 import { protagonistKnownEvent } from '../domain/events/knowledge';
 import { openingTimeBase, openingTimeContext, openingTimeSelection } from '../domain/openingTime';
-import { calendarClock, localCalendar, offsetOf } from '../domain/localTime';
+import { worldCalendarClock, localCalendar, offsetOf } from '../domain/localTime';
 import { GameStateSchema } from '../domain/state';
 import type { GameState } from '../domain/state';
 import { TurnDraftSchema } from '../domain/drafts';
@@ -67,12 +67,12 @@ export interface ComposeInput {
   cotAllowed?: boolean;
 }
 export function worldWeekday(worldClock: string, timeZone?: string) {
-  return localCalendar(calendarClock(worldClock, timeZone)).weekday;
+  return localCalendar(worldCalendarClock(worldClock, timeZone)).weekday;
 }
 
 /** Use the same stage snapshot for the clock, zone and offset, including a projected arrival. */
 export function promptTime({ worldClock, timeZone }: { worldClock: string | null; timeZone?: string }) {
-  const clock = worldClock && calendarClock(worldClock, timeZone);
+  const clock = worldClock && worldCalendarClock(worldClock, timeZone);
   return {
     worldClock: clock,
     worldWeekday: clock ? localCalendar(clock).weekday : undefined,

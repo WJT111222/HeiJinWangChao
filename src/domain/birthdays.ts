@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { GameTimeSchema, requireData } from './common';
-import { calendarClock, localCalendar, preflightClock, wallDate } from './localTime';
+import { calendarClock, localCalendar, preflightClock, wallDate, worldCalendarClock } from './localTime';
 import type { GameState } from './state';
 
 const dayMs = 24 * 60 * 60 * 1000;
@@ -68,7 +68,7 @@ function recent(clock: string, history: History): Recent {
     if (!scene) break;
     origins.set(turnId, scene.timeZone);
     if (now - Date.parse(scene.worldClock) >= 2 * dayMs) break;
-    observe(calendarClock(scene.worldClock, scene.timeZone));
+    observe(worldCalendarClock(scene.worldClock, scene.timeZone));
   }
 
   // Only an arrival turn can lose an intermediate birthday from its scene.
@@ -86,8 +86,9 @@ function recent(clock: string, history: History): Recent {
       arrivalTurn = turnId;
       // During the private projection the turn's origin has not been journaled.
       if (!origins.has(turnId)) result.projectingArrival = true;
-    } else if (!at.endsWith('Z')) observe(at);
-    else if (origins.has(turnId)) {
+    } else if (!at.endsWith('Z')) {
+      observe(origins.has(turnId) ? worldCalendarClock(at, origins.get(turnId)) : at);
+    } else if (origins.has(turnId)) {
       // A Z command was an instant input, not the origin's wall time.
       const local = preflightClock(Date.parse(at), origins.get(turnId));
       if (local) observe(local);
@@ -109,6 +110,7 @@ function observedBirthday(birthday: BirthDate, clock: string, history?: History)
 }
 
 export function personAge(person: Person, worldClock?: string, history?: History) {
+  if (history && worldClock) worldClock = worldCalendarClock(worldClock, history.timeZone);
   const age = birthAge(person.birthDate, worldClock);
   if (age !== undefined && person.age === age + 1 && observedBirthday(person.birthDate!, worldClock!, history))
     return person.age;
@@ -146,6 +148,10 @@ export function fillBirthday(person: Person, seed: string, worldClock?: string) 
 export function refreshBirthday(person: Person, worldClock: string, previousClock?: string, history?: History) {
   const birthday = person.birthDate;
   if (!birthday) return;
+  if (history) {
+    worldClock = worldCalendarClock(worldClock, history.timeZone);
+    if (previousClock) previousClock = worldCalendarClock(previousClock, history.timeZone);
+  }
   if (previousClock && person.age !== undefined && Date.parse(worldClock) >= Date.parse(previousClock)) {
     const current = anniversaryYear(birthday, worldClock);
     if (birthday.year === undefined) {
@@ -166,6 +172,7 @@ export function refreshBirthday(person: Person, worldClock: string, previousCloc
 }
 
 export function correctBirthday(person: Person, birthday: BirthDate, worldClock: string, history?: History) {
+  if (history) worldClock = worldCalendarClock(worldClock, history.timeZone);
   const previousAge = personAge(person, worldClock, history);
   if (person.birthDate?.year === birthday.year && person.birthDate?.month === birthday.month &&
       person.birthDate.day === birthday.day && birthday.year !== undefined && person.age === previousAge) return;
@@ -180,6 +187,7 @@ export function correctBirthday(person: Person, birthday: BirthDate, worldClock:
 
 /** In non-leap years February 29 is observed on March 1. */
 export function daysUntilBirthday(birthday: BirthDate, worldClock: string, history?: History): number {
+  if (history) worldClock = worldCalendarClock(worldClock, history.timeZone);
   const { year, month, day } = civilDate(worldClock);
   const today = utcDate(year, month, day).getTime();
   const anniversary = utcDate(year, birthday.month, birthday.day).getTime();

@@ -7,6 +7,7 @@ import { setNpcImportance } from './npc/profiles';
 import { detachNpcReferences } from './npc/removal';
 import { SpecialProfileSchema } from './npc/schema';
 import { openingTimeZone, parseOpeningTimeFact, pendingOpeningClock } from './openingTime';
+import { worldCalendarClock } from './localTime';
 import { correctedClock } from './travelTime';
 import { resolvePartnerOpeningClock } from './pureLove/apply';
 import { appendGroup, groupAudience, type GroupThread } from './phoneGroup';
@@ -334,12 +335,12 @@ export function applyPlayerVariableChanges(before: GameState, input: GameState, 
     state = resolveOpeningShopClock(state, pendingOpeningClock);
     if (state.pureLove) resolvePartnerOpeningClock(state);
   } else if (clockChanged) state.worldClock = correctedClock(before, state.worldClock);
-  const clock = state.openingTimePending ? undefined : state.worldClock;
-  const oldClock = before.openingTimePending ? undefined : before.worldClock;
-  adjustBirth(before.protagonist, state.protagonist, before, clock, oldClock);
+  const clock = state.openingTimePending ? undefined : worldCalendarClock(state.worldClock, state.timeZone);
+  const oldClock = before.openingTimePending ? undefined : worldCalendarClock(before.worldClock, before.timeZone);
+  adjustBirth(before.protagonist, state.protagonist, state, clock, oldClock);
   for (const [id, person] of Object.entries(state.npc)) {
     const old = before.npc[id];
-    adjustBirth(old, person, before, clock, oldClock);
+    adjustBirth(old, person, state, clock, oldClock);
     if (old && person.affinity !== old.affinity && person.affinityConfirmed === old.affinityConfirmed) person.affinityConfirmed = true;
     if (before.protagonist.locationId !== state.protagonist.locationId && old?.onScene
       && person.locationId === old.locationId && !isProtagonistOnly(person)) person.onScene = false;

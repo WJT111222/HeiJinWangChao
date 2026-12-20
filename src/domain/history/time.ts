@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { GameTimeSchema, TextSchema } from '../common';
-import { offsetOf } from '../localTime';
+import { calendarClock, offsetOf } from '../localTime';
 
 const year = z.number().int().min(1).max(9999);
 const text = TextSchema.max(200).optional();
@@ -61,18 +61,18 @@ export function possibleHistoryOrder(start: HistoryTime, end: HistoryTime, legac
 export function historyYear(time: HistoryTime) {
   const point = time.precision === 'range' ? time.to : time;
   if (point.precision === 'unknown') return undefined;
-  if (point.precision === 'instant') return Number(point.at.slice(0, 4));
+  if (point.precision === 'instant') return Number(calendarClock(point.at).slice(0, 4));
   return point.precision === 'day' ? Number(point.date.slice(0, 4)) : point.year;
 }
 
-/** Only instants have an absolute ordering. For mixed precision use UTC
- * calendar columns for the instant and the original ordinal slots for fuzzy
- * dates. These are filing conventions, never proof of a time relationship. */
+/** Mixed precision keeps the original filing positions relative to fuzzy
+ * dates. One shared frame puts equal instants in the same position regardless
+ * of their local years. Labels and filters use the record's own calendar. */
 export function historyOrder(time: HistoryTime): number[] {
   if (time.precision === 'unknown') return [Infinity];
   if (time.precision === 'range') return [...historyOrder(time.to), 1, ...historyOrder(time.from)];
   if (time.precision === 'instant') {
-    const date = new Date(time.at);
+    const date = new Date(Date.parse(time.at) + legacyOffset);
     return [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), date.getUTCHours(),
       date.getUTCMinutes(), date.getUTCSeconds(), date.getUTCMilliseconds(), 0];
   }
@@ -100,7 +100,8 @@ export function historyTimeKey(time: HistoryTime): string {
   if (time.precision === 'season') return `season:${time.year}:${time.season}`;
   return `year:${time.year}`;
 }
-export function historyInstantLabel(at: string) {
+export function historyInstantLabel(recorded: string) {
+  const at = calendarClock(recorded);
   const [y, m, d] = at.slice(0, 10).split('-').map(Number);
   const clock = at.slice(11, at.endsWith('Z') ? -1 : -6).replace(/^(\d{2}:\d{2}):00(?:\.0+)?$/, '$1');
   return `${y}年${m}月${d}日 ${clock} UTC${offsetOf(at)}`;

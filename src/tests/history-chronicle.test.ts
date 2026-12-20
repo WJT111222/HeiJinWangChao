@@ -1,10 +1,13 @@
 import { afterEach, expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { commitCommands, DomainCommandSchema } from '../domain/commands';
+import { commitCommands, DomainCommandSchema, fingerprint } from '../domain/commands';
+import { validateVariableEdit } from '../domain/playerVariables';
 import type { DomainCommand } from '../domain/commands';
 import { GameStateSchema } from '../domain/state';
 import { TimelineEntrySchema } from '../domain/events/schema';
 import type { HistoryPoint, HistoryTime } from '../domain/history/time';
+import { historyInstantLabel } from '../domain/history/time';
+import { backupSummary, parseBackup, serializeBackup } from '../services/storage/backup';
 import { projectTurn } from '../domain/turnProjection';
 import { parseWorld, parseVariables } from '../services/validation/aiOutputs';
 import { SaveRepository } from '../services/storage/saveRepository';
@@ -281,4 +284,54 @@ it('跨日期变更线不把无时区的日历日期或无半球的季节误判�
   expect(stored({ precision: 'day', date: '2027-01-03' }).success).toBe(false);
   expect(stored({ precision: 'range', from: { precision: 'day', date: '2026-05-02' },
     to: { precision: 'day', date: '2026-05-01' } }).success).toBe(false);
+});
+
+it('旧 Z 旅行后不变，新纪事的 Z 明确保存为零偏移，回执按原命令重放且备份保留两者', async () => {
+  const at = '2021-12-31T16:30:00.125Z', utc = '2021-12-31T16:30:00.125+00:00';
+  const make = (id: string) => {
+    const start = { precision: 'instant', at } as const;
+    const cmd = historyCommand(id, { ...chronicle(id, start), endTime: { precision: 'range', from: start, to: start } });
+    cmd.entry.occurredAt = at;
+    return cmd;
+  };
+  const state = worldState(), first = make('old'), second = make('new');
+  state.worldClock = '2026-10-18T00:00:00Z';
+  state.locations.la = { id: 'la', name: '洛杉矶' };
+  const old = commitCommands(state, 'first', 0, [first]);
+  expect(old.timeline[0]).toMatchObject({ ...first.entry, recordedAt: state.worldClock });
+  const receipt = fingerprint(second);
+  const next = commitCommands(old, 'travel', 1, [
+    { type: 'UpdateProtagonist', protagonistId: 'hero', expectedRevision: 1, commandId: 'move', evidence: '已抵达', changes: { locationId: 'la' } },
+    { type: 'SetWorldClock', commandId: 'clock', evidence: '飞行十二小时', worldClock: '2026-10-18T05:00:00-07:00',
+      arrival: { locationId: 'la', timeZone: 'America/Los_Angeles', elapsedSeconds: 43_200 } },
+  ], undefined, undefined, undefined, [second]);
+  expect(next.timeline[0]).toEqual(old.timeline[0]);
+  expect(historyInstantLabel(next.timeline[0].recordedAt)).toBe('2026年10月18日 08:00 UTC+08:00');
+  expect(next.timeline[1]).toMatchObject({ recordedAt: next.worldClock, occurredAt: utc,
+    chronicle: { time: { at: utc }, endTime: { from: { at: utc }, to: { at: utc } } } });
+  expect(fingerprint(second)).toBe(receipt);
+  expect(next.appliedCommands.at(-1)?.fingerprint).toBe(receipt);
+  expect(commitCommands(next, 'travel', 1, [], undefined, undefined, undefined, [second])).toEqual(next);
+  const text = await serializeBackup([{ state: next, summary: backupSummary(next) }], 'test');
+  const { entries: [restored] } = await parseBackup(text);
+  if (!restored.ok) throw new Error(restored.error);
+  expect(restored.state).toEqual(next);
+});
+
+it('历史编辑按条目 ID 和时间字段保留旧 Z，仅对新增史料和主动改动的端点标注 UTC', () => {
+  const at = '2021-12-31T16:30:00Z', point = { precision: 'instant', at } as const;
+  const old = { ...historyEntry('old', chronicle('old', { precision: 'range', from: point, to: point })), recordedAt: at };
+  const state = GameStateSchema.parse({ ...worldState(), timeZone: 'Asia/Shanghai', timeline: [old] });
+  const edit = structuredClone(state);
+  edit.timeline[0].title = '修订的标题';
+  expect(validateVariableEdit(state, edit).timeline).toEqual(edit.timeline);
+  const range = edit.timeline[0].chronicle!.time;
+  if (range.precision !== 'range') throw new Error('缺少时间范围');
+  range.from = { precision: 'instant', at: '2021-12-31T16:00:00Z' };
+  edit.timeline.unshift({ ...historyEntry('added'), sourceTurnId: 'player-edit', chronicle: undefined, recordedAt: at, occurredAt: at });
+  const changed = validateVariableEdit(state, edit);
+  expect(changed.timeline[0]).toMatchObject({ recordedAt: '2021-12-31T16:30:00+00:00', occurredAt: '2021-12-31T16:30:00+00:00' });
+  expect(changed.timeline[1]).toMatchObject({ id: 'old', recordedAt: at,
+    chronicle: { time: { from: { at: '2021-12-31T16:00:00+00:00' }, to: point } } });
+  expect(state.timeline).toEqual([old]);
 });

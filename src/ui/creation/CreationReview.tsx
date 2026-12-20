@@ -5,7 +5,7 @@ import { ProfessionProfile } from '../components/ProfessionProfile';
 import { STORY_DIFFICULTIES, type StoryDifficulty } from '../settings/storyDifficulty';
 import { createSystemConfig } from '../../domain/systemFlow/templates';
 import { scaleKeys, scaleLabels } from '../../domain/openingScale';
-import { cities, creationBirthday, creationCityName, creationCompanions, creationStep, professionProfile, type Creation } from './model';
+import { cities, creationBirthday, creationCityName, creationClock, creationCompanions, creationStep, professionProfile, type Creation } from './model';
 import { BirthDateSchema, personAge } from '../../domain/birthdays';
 import type { BirthDate } from '../../domain/birthdays';
 import { CreationReviewCard } from './MobileCreation';
@@ -52,7 +52,7 @@ export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayCha
   const profile = professionProfile(form);
   const birthday = creationBirthday(form);
   const age = birthday && !form.openingTimePending
-    ? personAge({ birthDate: birthday }, form.worldClock) ?? form.person.age : form.person.age;
+    ? personAge({ birthDate: birthday }, creationClock(form)) ?? form.person.age : form.person.age;
   const config = form.systemConfig;
   const cityIntro = form.city === 'custom' ? form.cityIntro?.trim() : cities.find(city => city.id === form.city)?.description;
   const scale = scaleKeys.filter(key => form.initialScale?.[key] !== undefined)

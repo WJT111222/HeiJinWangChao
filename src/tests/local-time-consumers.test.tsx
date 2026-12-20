@@ -208,6 +208,24 @@ describe('生日与关系', () => {
     expect(next.protagonist.birthDate).toEqual({ month: 2, day: 29 });
   });
 
+  it('旧非东八偏移档在跨区前过生日，落地后的中间回执仍依据出发地旧日历', () => {
+    const state = inBeijing();
+    delete state.timeZone;
+    state.worldClock = '2026-12-31T10:00:00-05:00';
+    state.protagonist.birthDate = { year: 1996, month: 1, day: 1 };
+    state.protagonist.age = 30;
+    const west = commitCommands(state, 'west', 0, [
+      { type: 'SetWorldClock', commandId: 'midnight', worldClock: '2026-12-31T11:30:00-05:00', evidence: '起飞' },
+      ...arrive(state, false, '2026-12-31T19:00:00-08:00'),
+    ]);
+    west.turnNumber++;
+    west.journal.push({ turnId: 'west', revision: west.revision, story, relatedActorRefs: [],
+      scene: { worldClock: state.worldClock, locationId: 'beijing' } });
+    expect(west.protagonist.age).toBe(31);
+    expect(personAge(west.protagonist, west.worldClock, west)).toBe(31);
+    expect(daysUntilBirthday(west.protagonist.birthDate!, west.worldClock, west)).toBeGreaterThan(360);
+  });
+
   it('妊娠、子女及伴侣日记沿用绝对时刻与原来源，后写入的早期日记不覆盖最新日记', () => {
     const state = inBeijing(partnerAlbum({ diaryCount: 2 }));
     const love = state.pureLove!, segment = love.segments.reunion;

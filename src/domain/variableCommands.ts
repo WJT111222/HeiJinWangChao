@@ -1,4 +1,5 @@
 import { commandCurrencyId, commandItem } from './economy/legacy';
+import { worldCalendarClock } from './localTime';
 import { isInitialCompanion } from './npc/initialCompanions';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { z } from 'zod';
@@ -309,7 +310,7 @@ export function applyVariableCommand(
       const fillAge = age !== undefined && personAge(npc, state.worldClock, state) === undefined;
       if (fillAge) {
         npc.age = age;
-        fillBirthday(npc, `${state.saveId}:${npc.identityKey}`, state.worldClock);
+        fillBirthday(npc, `${state.saveId}:${npc.identityKey}`, worldCalendarClock(state.worldClock, state.timeZone));
       }
       if (birthDate || fillAge) {
         const privateProfile = (npc.kind === 'special' ? npc.privateProfile : undefined)
