@@ -5,7 +5,8 @@ import type { TurnDraft } from '../src/domain/drafts';
 import { inspectedContext } from '../src/services/ai/inspection';
 import { departure, arrival } from '../src/tests/fixtures/globalTravel';
 import { joinFamily } from '../src/tests/fixtures/harem';
-import { goHome, openSettings, waitForCommittedTurn } from './helpers/gameLayout';
+import { goToCreationStep } from './helpers/creation';
+import { goHome, openSettings, openWorkflow, waitForCommittedTurn } from './helpers/gameLayout';
 import { loadGameReader } from './helpers/gameReader';
 import { openLibrary, openStoredSave } from './helpers/home';
 import { confirmCity, openInternational, searchCity } from './helpers/international';
@@ -20,19 +21,21 @@ const tags = { tag: ['@core', '@ui-webkit'] };
 const tokyo = 'geo-gn-1850147';
 const books = ['01_worldview.md', '02_modern_underworld.md', '03_global_worldview.md', '04_global_modern_underworld.md']
   .map(file => readFileSync('prompts/worldbooks/heijin/' + file, 'utf8').trim());
-type Snapshot = { state: GameState; draft: TurnDraft; instance?: string; edition: string };
+type Snapshot<Draft = TurnDraft> = { state: GameState; draft: Draft; instance?: string; edition: string };
 
-async function read(page: Page): Promise<Snapshot> {
-  return page.evaluate(async () => {
+async function read(page: Page): Promise<Snapshot>;
+async function read(page: Page, saveId: string): Promise<Snapshot<TurnDraft | undefined>>;
+async function read(page: Page, saveId?: string) {
+  return page.evaluate(async saveId => {
     const { SaveRepository } = await import('/src/services/storage/saveRepository.ts' as string);
-    const repo = await SaveRepository.open(), id = location.hash.slice('#game/'.length);
+    const repo = await SaveRepository.open(), id = saveId ?? location.hash.slice('#game/'.length);
     try {
       const saves = await repo.list();
       if (saves.length !== 1 || saves[0].saveId !== id) throw Error('创角未产生唯一存档');
       const { state, draft, instance } = await repo.loadGame(id);
       return { state, draft, instance, edition: await repo.readOfficialEdition(id, instance) };
     } finally { repo.close(); }
-  });
+  }, saveId);
 }
 
 function trackGeography(page: Page) {
@@ -150,6 +153,60 @@ test('中国开局从北京赴洛杉矶，后宫档案、开局背景和 V2.0 �
   expect(world.TIME_WINDOW).toMatchObject({ from: departure, to: arrival.at });
   await scene(page, landed.state);
   expect(requests).toEqual([]);
+});
+
+test('首次开局草稿写入失败后改选 V3.0，重试只打开原 V2.0 档，主动切换后才生成', tags, async ({ page }) => {
+  // Two confirmations, a settings change and a full workflow, as in action-workflow.spec.ts.
+  test.setTimeout(60000);
+  const mock = await setupJourney(page, 'day', {
+    story: '北京站的钟指向下午两点，林舟翻开了旅行手册。',
+    variables: [cmd('worldClock', '2026-12-20T13:50:00+08:00'), cmd('worldClock', departure)],
+  });
+  await beginCityChoice(page);
+  await page.getByRole('radio', { name: '北京', exact: true }).check();
+  await finishCityChoice(page);
+  const saveId = await review(page, '北京', 'Asia/Shanghai', 'V2.0');
+  // Fail only the first draft write. The save and control record use the real database.
+  await page.evaluate(async () => {
+    const { SaveRepository } = await import('/src/services/storage/saveRepository.ts' as string);
+    const prototype = SaveRepository.prototype, saveDraft = prototype.saveDraft;
+    prototype.saveDraft = async function () {
+      prototype.saveDraft = saveDraft;
+      throw Error('模拟首次开局草稿写失败');
+    };
+  });
+  const confirm = page.getByRole('button', { name: '确认并创建存档', exact: true });
+  await confirm.click();
+  await expect(page.getByText(/模拟首次开局草稿写失败/)).toBeVisible();
+  const interrupted = await read(page, saveId);
+  expect(interrupted).toMatchObject({ edition: 'v2', state: { saveId, turnNumber: 0, journal: [] } });
+  expect(interrupted.draft).toBeUndefined();
+  expect(mock.calls).toEqual([]);
+
+  await page.getByRole('button', { name: '修改城市与世界', exact: true }).click();
+  await page.getByRole('radio', { name: '全球版 V3.0', exact: true }).check();
+  await goToCreationStep(page, 6);
+  expect(await review(page, '北京', 'Asia/Shanghai', 'V3.0')).toBe(saveId);
+  await confirm.click();
+  await expect(page.getByText(/当前存档已绑定 V2\.0/)).toBeVisible();
+  await expect(page.getByTestId('story-reader')).toBeVisible();
+  const opened = await read(page);
+  expect(opened.state).toEqual(interrupted.state);
+  expect(opened).toMatchObject({ edition: 'v2', instance: interrupted.instance,
+    draft: { turnKind: 'opening', draftRevision: 0, storyRevision: 0, stageStatus: { story: 'pending' } } });
+  expect(mock.calls).toEqual([]);
+
+  await selectBook(page, 'v2', 'v3');
+  await openWorkflow(page);
+  const generate = page.getByRole('button', { name: '自动生成开局', exact: true });
+  await expect(generate).toBeEnabled();
+  expect(mock.calls).toEqual([]);
+  await generate.click();
+  await waitForCommittedTurn(page, 1);
+  const settled = await read(page);
+  expect(settled).toMatchObject({ edition: 'v3', instance: interrupted.instance, state: { saveId, turnNumber: 1,
+    openingCityId: 'beijing', worldClock: departure, journal: [{ story: { narrative: mock.turn.story } }] } });
+  outbound(mock.calls, '北京', 'v3');
 });
 
 async function verifyBackup(page: Page, browser: Browser, isMobile: boolean, original: Snapshot) {
