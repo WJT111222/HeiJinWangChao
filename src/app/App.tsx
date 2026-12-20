@@ -13,7 +13,8 @@ import { DataError, IdSchema } from '../domain/common';
 import type { GameState } from '../domain/state';
 import type { TurnDraft } from '../domain/drafts';
 import { maxBackupEntries } from '../services/storage/backup';
-import { SaveRepository } from '../services/storage/saveRepository';
+import { flushSync } from 'react-dom';
+import { SaveRepository, type VariableSnapshot } from '../services/storage/saveRepository';
 import { openSaveDatabase, saveDatabaseOpenMessage } from '../services/storage/saveDatabaseOpen';
 import type { SaveDatabaseOpenDiagnostic, SaveDatabaseUpgradeDiagnostic } from '../services/storage/saveDatabaseOpen';
 import type { StoragePersistence } from '../services/storage/storagePersistence';
@@ -458,6 +459,11 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     setError('');
     return true;
   }
+  function variablesSaved(result: VariableSnapshot) {
+    openingStart.current?.revoke();
+    setLoaded(current => current && current.instance === result.instance && current.state.createdAt === result.state.createdAt
+      && canAcceptNpcView(current, result) ? { ...current, state: result.state, draft: result.draft } : current);
+  }
   function saveSettings(next: Settings, base = settings) {
     const latest = readDocument(localStorage, settingsKey, SettingsSchema) ?? settings;
     const merged = mergeSettingsChanges(base, next, latest);
@@ -620,11 +626,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
         currentPromptRevision={gameRoute && loaded ? JSON.stringify([loaded.instance, loaded.state.revision, loaded.draft?.draftRevision, loaded.state.npcManagementRevision]) : undefined}
         onVariablesDirtyChange={setVariablesDirty}
         onWorldbookDirtyChange={setWorldbookDirty}
-        onVariablesSaved={result=>{
-          openingStart.current?.revoke();
-          setLoaded(current=>current && current.instance === result.instance && canAcceptNpcView(current,result)
-            ? {...current,state:result.state,draft:result.draft} : current);
-        }}
+        onVariablesSaved={variablesSaved}
         activeSaveId={loaded?.state.saveId ?? active?.saveId} memoryMaintenance={memoryMaintenance}
         haremPreference={gameRoute && loaded && repository ? {
           value: loaded.state.haremGenderPreference ?? 'female', pureLove: loaded.state.relationshipMode === 'pureLove',
@@ -724,13 +726,15 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
               repository={repository!}
               onDraftSaved={(draft) =>
                 setLoaded((current) =>
-                  current?.state.saveId === draft.saveId && current.state.revision === draft.baseSaveRevision && (!current.draft || current.draft.turnId !== draft.turnId || current.draft.baseSaveRevision !== draft.baseSaveRevision || current.draft.draftRevision <= draft.draftRevision)
+                  current?.state.saveId === draft.saveId && current.instance === loaded.instance && current.state.createdAt === loaded.state.createdAt
+                  && current.state.revision === draft.baseSaveRevision && (!current.draft || current.draft.turnId !== draft.turnId || current.draft.baseSaveRevision !== draft.baseSaveRevision || current.draft.draftRevision <= draft.draftRevision)
                     ? { ...current, draft } : current,
                 )
               }
               onCommitted={({ state, draft }) =>
                 setLoaded((current) =>
-                  current?.state.saveId === state.saveId && current.state.revision <= state.revision
+                  current?.state.saveId === state.saveId && current.instance === loaded.instance && current.state.createdAt === loaded.state.createdAt
+                  && current.state.revision <= state.revision
                     ? { ...current, state, draft }
                     : current,
                 )
@@ -738,10 +742,12 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
               instance={loaded.instance}
               onNpcManaged={result => setLoaded(current => current && canAcceptNpcView(current, result) ? { ...current, state: result.state, draft: result.draft, instance: result.instance } : current)}
               onMemorySaved={(state) => setLoaded((current) =>
-                current?.state.saveId === state.saveId && current.state.revision === state.revision && (current.state.npcManagementRevision ?? 0) === (state.npcManagementRevision ?? 0)
+                current?.state.saveId === state.saveId && current.instance === loaded.instance && current.state.createdAt === loaded.state.createdAt
+                  && current.state.revision === state.revision && (current.state.npcManagementRevision ?? 0) === (state.npcManagementRevision ?? 0)
                   ? { ...current, state } : current)}
               onUndone={({ state, draft }) => setLoaded(current =>
-                current?.state.saveId === state.saveId && current.state.revision < state.revision
+                current?.state.saveId === state.saveId && current.instance === loaded.instance && current.state.createdAt === loaded.state.createdAt
+                  && current.state.revision < state.revision
                   ? { ...current, state, draft, undoGeneration: (current.undoGeneration ?? 0) + 1 } : current)}
               renderSettings={settingsOpen ? renderSettings : undefined}
               onOpenPlayerInstructions={() => setPlayerInstructionsOpen(true)}
@@ -796,7 +802,11 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
         </HomeScreen>
       )}
       {assistant !== undefined && assistantVisible && <AssistantHost
-        key={assistant ? loaded?.undoGeneration : 'home'} scope={assistant} repository={repository}
+        key={JSON.stringify(assistant)} scope={assistant} repository={repository}
+        actions={{
+          onVariablesSaved: result => flushSync(() => variablesSaved(result)),
+          saveSettings: (next, base) => flushSync(() => saveSettings(next, base)),
+        }}
         workflow={workflowView} settings={settings} onClose={() => setAssistant(undefined)} />}
       {saveReportOpen && <Dialog paperPalette tone="paper" title="上报读档问题" small mobileVariant="sheet" onClose={() => setSaveReportOpen(false)}>
         {persistence !== undefined && <SaveDatabaseOpenDiagnostics persistence={persistence}/>}

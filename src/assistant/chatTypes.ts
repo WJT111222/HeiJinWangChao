@@ -1,10 +1,11 @@
 import type { Usage } from '../services/ai/protocols';
 
 export type SourceLayer = 'save' | 'history' | 'memory' | 'diary' | 'candidate' | 'diagnostic' | 'request'
-  | 'worldbook' | 'settings' | 'conversation';
+  | 'operation' | 'worldbook' | 'settings' | 'conversation';
 
 export interface Evidence {
   layer?: SourceLayer;
+  operation?: import('./actions').Operation;
   readAt?: string;
   owner?: { saveId: string; instance?: string; createdAt: string; turn: number; revision: number; draftRevision?: number };
   kind: 'official' | 'live' | 'missing';

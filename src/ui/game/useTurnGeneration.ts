@@ -1,3 +1,4 @@
+import type { GenerationReceipt } from './generationReceipt';
 import type { LegacyContinuationConsent } from '../../workflows/legacyContinuation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { TurnDraft } from '../../domain/drafts';
@@ -56,7 +57,7 @@ export function useTurnGeneration(
       clearTimeout(timer.current);
     };
   }, [runner]);
-  async function generate(expected = draft, consent?: LegacyContinuationConsent) {
+  async function generate(expected = draft, consent?: LegacyContinuationConsent, receipt?: GenerationReceipt) {
     if (!mounted.current || !expected || active.current) return;
     active.current = true;
     // 开始生成多由玩家点击触发：此时启用声音，之后异步完成才能出声；关闭提示音时不初始化音频。
@@ -84,6 +85,7 @@ export function useTurnGeneration(
           if (token.current === id) onRuntimeEvent?.(stage, 'failed', error, expected.turnId, { retain: true });
         },
         onDraft: (next) => {
+          if (receipt) receipt.saved = next;
           if (token.current === id) {
             // Only a newly saved ready stage retires its earlier diagnostic errors.
             // A ready candidate by itself must not hide a later failed preflight.
@@ -93,6 +95,9 @@ export function useTurnGeneration(
             observed = next;
             onSaved(next);
           }
+          // A stop during an uninterruptible save still publishes that candidate,
+          // but must not start another stage or settlement.
+          if (receipt?.signal.aborted) throw new AiError('cancelled');
         },
         onProgress: (next) => {
           if (token.current !== id) return;
@@ -113,9 +118,13 @@ export function useTurnGeneration(
             }, 50);
           }
         },
-      }, { check: () => { if (token.current !== id) throw new AiError('cancelled'); },
+      }, { check: () => { if (receipt?.signal.aborted || token.current !== id) throw new AiError('cancelled'); },
         diaryReferenceTurns: () => latestSettings.current.diaryReferenceTurns,
         onSettling: () => { saving.current = true; setSettling(true); onRuntimeEvent?.('commit', 'started'); } });
+      if (receipt) {
+        receipt.saved = result.outcome.draft;
+        receipt.committed = result.committed;
+      }
       if (token.current === id) {
         setOutcome(result.outcome);
         if (result.committed) { onRuntimeEvent?.('commit', 'completed'); onSettled?.(result.committed); }
@@ -123,6 +132,7 @@ export function useTurnGeneration(
         chimeIfWanted(chimeMode(), chimeForTurn(result));
       }
     } catch (failure) {
+      if (receipt) receipt.failure = storyError(failure);
       if (token.current === id) {
         errorTurn.current = turnKey(observed);
         const diagnostic = readFailureDiagnostic(failure);

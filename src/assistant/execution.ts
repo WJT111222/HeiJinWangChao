@@ -1,0 +1,134 @@
+import { operation, type ActionContext } from './actions';
+import { settingsActions } from './actions/settings';
+import { variableActions } from './actions/variables';
+import { workflowActions } from './actions/workflow';
+import { writingActions } from './actions/writing';
+import { delegation } from './delegation';
+import { balanceMinor } from './moneyScope';
+import { protectData } from './privacy';
+import { StaleRead, type ReadGame } from './readContext';
+import { workflowBasis } from './workflowBasis';
+import type { AssistantTool, ToolOutput } from './tools';
+
+export function keyOf(args: unknown) {
+  return JSON.stringify(args, (_, item) => item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map(k => [k, item[k]])) : item);
+}
+
+function summary(value: unknown) {
+  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  return text && text.length > 1600 ? { excerpt: text.slice(0, 1600), length: text.length, truncated: true } : value;
+}
+
+function project(result: ToolOutput, secrets: readonly string[]) {
+  const safe = protectData(result, secrets);
+  const receipt = safe.evidence.operation;
+  if (receipt) receipt.changes = receipt.changes.map(({ path, before, after }) =>
+    ({ path, before: summary(before), after: summary(after) }));
+  return safe;
+}
+
+function replay(result: ToolOutput): ToolOutput {
+  const { evidence } = result;
+  return { ...result, evidence: { ...evidence, operation: evidence.operation && { ...evidence.operation, replayed: true } } };
+}
+
+// A provider may change its call ID on every attempt. Use the business payload within
+// this delegation, including the batch order. An expected value is not a new edit.
+function edits(args: unknown, basis?: ReadGame): string[] {
+  if (!args || typeof args !== 'object' || !('changes' in args) || !Array.isArray(args.changes)) return [];
+  return args.changes.map(row => {
+    const path = typeof row?.path === 'string' ? row.path.replace(/^variable:/u, '') : undefined;
+    const amount = basis && row && balanceMinor(row, basis.state);
+    return keyOf({ path, op: row?.op, value: amount ?? row?.value, unit: amount == null ? row?.unit : 'minor' });
+  });
+}
+
+interface Snapshot {
+  before(): Promise<ReadGame | undefined>;
+  after(undo: boolean): Promise<ReadGame | undefined>;
+}
+
+/** Per-question capability set. Read caches never own an action or a live database transaction. */
+export function bindActions(ctx: ActionContext, snapshot: Snapshot) {
+  const grant = delegation(ctx.question);
+  const ledger = new Map<string, ToolOutput>();
+  const committed = new Set<string>();
+  let queue = Promise.resolve();
+  let generation = ctx.scope && grant.allows('workflow_resume') ? workflowBasis(ctx) : undefined;
+  const unresolved = new Set<string>();
+
+  function bind(tool: AssistantTool): AssistantTool {
+    const name = tool.spec.name;
+    async function execute(args: unknown, signal: AbortSignal) {
+      signal.throwIfAborted();
+      const basis = await snapshot.before();
+      if (ctx.scope && !basis) return operation(name, 'failed', [], '读取后存档或草稿已变化，未执行旧操作。请重新查询。');
+      const rows = name === 'variables_edit' ? edits(args, basis) : [];
+      const key = name === 'workflow_undo' ? name : name + keyOf(rows.length ? rows : args);
+      const prior = ledger.get(key);
+      if (prior) return replay(prior);
+      if (!grant.permits(name, args, ctx.settings(), basis)) return operation(name, 'failed', [], '操作目标超出本次委托，未执行。');
+      if (name === 'workflow_resume') {
+        if (unresolved.size) return operation(name, 'skipped', [], '前置配置尚未保存或未核实，未发起恢复请求。');
+        if (generation !== workflowBasis(ctx)) return operation(name, 'failed', [],
+          '阶段开关、生成配置或提示词已变化，未按旧计划发起请求，请重新核对。');
+      }
+      const configuring = tool.capability.domain === 'settings' && generation !== undefined;
+      const unchanged = configuring && generation === workflowBasis(ctx) ? workflowBasis(ctx, name) : undefined;
+      signal.throwIfAborted();
+      if (new Set(rows).size !== rows.length || rows.some(row => committed.has(row)))
+        return operation(name, 'failed', [], '本批含重复或已执行的修改，整批未再次提交。请先核对原回执。');
+      let output: ToolOutput;
+      try {
+        output = await tool.run(args, signal);
+        if (!output.evidence.operation) output = operation(name, 'failed', [], output.evidence.excerpt);
+      } catch (error) {
+        if (error instanceof StaleRead) throw error;
+        output = operation(name, 'unknown', [], '操作中断，未核实实际结果。请复查当前状态，勿重复提交。');
+      }
+      const { evidence } = output;
+      if (configuring) {
+        if (evidence.operation?.status === 'applied' || evidence.operation?.status === 'unchanged') {
+          unresolved.delete(name);
+          if (unchanged !== undefined && unchanged === workflowBasis(ctx, name)) generation = workflowBasis(ctx);
+        } else unresolved.add(name);
+      }
+      evidence.readAt = new Date().toISOString();
+      if (ctx.scope && basis && tool.capability.domain !== 'settings') {
+        evidence.owner = { ...ctx.scope, turn: basis.state.turnNumber, revision: basis.state.revision,
+          draftRevision: basis.draft?.draftRevision };
+      }
+      if (evidence.operation?.status !== 'failed' || evidence.operation.changes.length) {
+        try { await snapshot.after(name === 'workflow_undo' && evidence.operation?.status === 'applied'); }
+        catch {
+          const receipt = evidence.operation!;
+          if (receipt.status === 'applied') receipt.status = 'partial';
+          receipt.detail = evidence.excerpt = receipt.detail + ' 后续复查未完成，请核对最新状态。';
+        }
+      }
+      const safe = project(output, ctx.secrets);
+      // Keep uncertain and paid attempts too. A failed precondition before a
+      // variable edit can be corrected from new evidence without replaying it.
+      if (evidence.operation?.status !== 'failed' || evidence.operation.changes.length || name === 'workflow_resume') {
+        ledger.set(key, safe);
+        rows.forEach(row => committed.add(row));
+      }
+      return safe;
+    }
+    return { ...tool, run(args, signal) {
+      // Also serialize callers outside the model dispatcher.
+      const pending = queue.then(() => execute(args, signal));
+      queue = pending.then(() => undefined, () => undefined);
+      return pending;
+    } };
+  }
+
+  const all = [
+    ...(ctx.scope && grant.allows('variables_edit') ? variableActions(ctx) : []),
+    ...(ctx.scope && grant.allows('workflow_resume', 'workflow_undo') ? workflowActions(ctx) : []),
+    ...(grant.allows('settings_update', 'model_route_set', 'channel_parameters_set') ? settingsActions(ctx) : []),
+    ...(grant.allows('prompt_edit', 'preset_edit') ? writingActions(ctx) : []),
+  ];
+  return all.filter(tool => grant.allows(tool.spec.name)).map(bind);
+}

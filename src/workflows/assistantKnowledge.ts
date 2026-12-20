@@ -1,6 +1,12 @@
 import type { Contribution } from '../assistant/types';
 
 const coordinator = 'src/workflows/turnCoordinator.ts#TurnCoordinator';
+export const resume = {
+  id: 'workflow_resume', domain: 'workflow', kind: 'action',
+  description: '恢复工作流，可能产生模型费用。省略 stage，沿已绑定行动继续未完成阶段并尝试正式结算，保留已有可用候选。仅要求重算单阶段候选时传 stage，可能替换该阶段并使后续候选失效，不结算。story 会从头生成，断点续写请省略 stage。',
+  conditions: ['存在可继续的草稿'], sources: [coordinator, 'src/ui/game/GameScreen.tsx#GameScreen'], related: ['feature:resumeWorld'],
+} as const;
+
 export default {
   knowledge: [{
     id: 'feature:resumeWorld', domain: 'workflow', title: '场外与网络失败后继续未完成阶段',
@@ -13,8 +19,5 @@ export default {
   capabilities: [{
     id: 'workflow_status', domain: 'workflow', kind: 'read', description: '查询当前工作流、未结算候选与已有恢复入口。按需传 storyOffset 或 inputOffset 读取已选草稿正文或已保存输入。按 stage 和 commandNumber（从 1 起）核对候选命令，commandOffset 续读。偏移从 0 起，按 nextOffset 翻页。',
     sources: ['src/services/storage/saveRepository.ts#loadWorkflowInspection'],
-  }, {
-    id: 'workflow_resume', domain: 'workflow', kind: 'action', description: '继续未完成阶段，可能产生模型费用',
-    conditions: ['存在可继续的草稿'], sources: [coordinator], related: ['feature:resumeWorld'],
-  }],
+  }, resume],
 } satisfies Contribution;
