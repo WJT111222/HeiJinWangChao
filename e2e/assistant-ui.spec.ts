@@ -111,6 +111,22 @@ test('浮生窄屏键盘收放和横屏切换保留输入，专属 API 草稿可
   await input.fill(draft);
   await keyboard(page, 340);
   await expect(input).toBeFocused();
+  const context = dialog.getByText('游戏首页 · 独立会话', { exact: true });
+  const span = await context.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const right = range.getBoundingClientRect().right;
+    return { right, controlRight: element.closest('button')!.getBoundingClientRect().right };
+  });
+  const apiButton = dialog.getByRole('button', { name: 'API 设置' });
+  const closeButton = dialog.getByRole('button', { name: '关闭智能助手', exact: true });
+  expect(span.right).toBeLessThanOrEqual(span.controlRight);
+  expect(span.right).toBeLessThan((await apiButton.boundingBox())!.x);
+  for (const control of [apiButton, closeButton, dialog.getByRole('button', { name: '会话管理', exact: true })]) {
+    await unobstructed(control);
+    const { width, height } = (await control.boundingBox())!;
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+  }
   await unobstructed(input);
   await unobstructed(dialog.getByRole('button', { name: '发送', exact: true }));
   await keyboard(page);
