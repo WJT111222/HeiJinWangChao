@@ -14,12 +14,18 @@
   overflow-anchor: none;
 }
 
-.app-shell-game .city-night .story-reader-frame .reader {
-  padding-inline-end: max(56px, calc((100% - var(--read)) / 2));
+@media (min-width: 901px) {
+  .city-night .story-column { --story-nav-size: 36px; }
+
+  /* Keep the input and manuscript on the same edges. The rail needs its
+     button, 6px of padding, a 10px outer inset and 4px clear of the prose. */
+  .app-shell-game .city-night .story-reader-frame .reader,
+  .app-shell-game .city-night .story-column > .composer {
+    padding-inline-end: max(calc(var(--story-nav-size) + 20px), calc((100% - var(--read)) / 2));
+  }
 }
 
 .story-navigation {
-  --story-nav-size: 36px;
   position: absolute;
   z-index: 2;
   inset-inline-end: 10px;
@@ -79,10 +85,7 @@
 }
 
 @media (min-width: 901px) and (pointer: coarse) {
-  .story-navigation { --story-nav-size: 44px; }
-  .app-shell-game .city-night .story-reader-frame .reader {
-    padding-inline-end: max(64px, calc((100% - var(--read)) / 2));
-  }
+  .city-night .story-column { --story-nav-size: 44px; }
 }
 
 @container game-viewport (max-height: 460px) {

@@ -77,6 +77,8 @@ async function installTransport(page: Page) {
             if (mode === 'partial' || mode === 'silence')
                 return new Response(new ReadableStream({ start(controller) { controller.enqueue(encoder.encode(frame('<thinking>计划</thinking><正文>主角在街边等候，'))); control.breakStream = () => controller.error(new TypeError('synthetic-disconnection')); } }), { headers: { 'content-type': 'text/event-stream' } });
             if (stage === 'story') {
+                if (mode === 'missing-done-truncated')
+                    return new Response(frame('<thinking>按本轮行动继续</thinking><正文>主角在街边观察，'), { headers: { 'content-type': 'text/event-stream' } });
                 const content = mode === 'incomplete' ? '<thinking>计划</thinking><正文>这份正文还没有结束' : text(mode === 'invalid' ? '短' : '主角在街边观察，经过一分钟后继续等候。');
                 return new Response(frame(content) + (mode === 'missing-done' ? '' : 'data: [DONE]\n\n'), { headers: { 'content-type': 'text/event-stream' } });
             }
