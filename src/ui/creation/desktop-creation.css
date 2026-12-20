@@ -35,7 +35,8 @@
   .desktop-creation .dz-city-seal.on { opacity: .92; }
   .desktop-creation .dz-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 0; }
   .desktop-creation .dz-fields > div { min-width: 0; }
-  .desktop-creation .dz-fields > .wide { grid-column: 1 / -1; }
+  .desktop-creation .dz-fields > :is(.wide, [data-long-city]) { grid-column: 1 / -1; }
+  .desktop-creation .dz-fields > [data-long-city] dd { white-space: normal; overflow-wrap: anywhere; }
   .desktop-creation .dz-fields dt { font-size: 10px; letter-spacing: .12em; color: var(--dim); }
   .desktop-creation .dz-fields dd { margin: 0; padding: 1px 0 3px; border-bottom: 1px dotted var(--line-2); font: 500 15px var(--font-title); color: var(--text); min-height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .desktop-creation .dz-fields dd.pending { color: var(--dim); font-weight: 400; }

@@ -40,6 +40,26 @@ const DomesticCityChoiceSchema = z.strictObject({
 });
 const CustomCityChoiceSchema = z.union([DomesticCityChoiceSchema, InternationalCitySchema]);
 export type CustomCityChoice = z.infer<typeof CustomCityChoiceSchema>;
+const placeLabel = z.strictObject({ code: z.string(), name: z.string() });
+// 草稿允许空名称、尚未选定的国家和输入到一半的 IANA 标识。确认后才有城市身份。
+const ManualCityDraftSchema = z.strictObject({
+  name: z.string(), country: placeLabel.optional(), admin1: placeLabel.optional(),
+  localName: z.string().optional(), timeZone: z.string().optional(),
+});
+const cityFields = {
+  city: z.enum(['chongqing', 'shanghai', 'harbin', 'guangzhou', 'beijing', 'hangzhou', 'changsha', 'sanya', 'custom']),
+  cityConfirmed: z.boolean().optional(),
+  customCity: CustomCityChoiceSchema.optional(),
+  // 介绍在离开城市步骤时检查长度，超长输入也应能恢复。
+  cityIntro: z.string().optional(),
+  cityWorldview: z.string().optional(),
+  worldviewConfirmed: z.boolean().optional(),
+  manualCityDraft: ManualCityDraftSchema.optional(),
+  cityTimeZoneDraft: z.string().optional(),
+  internationalBeforeEdit: z.strictObject({
+    customCity: InternationalCitySchema.optional(), cityIntro: z.string().optional(), cityConfirmed: z.boolean().optional(),
+  }).optional(),
+};
 const PersonFormSchema = z.strictObject({
   name: z.string(),
   age: z.string(),
@@ -51,7 +71,7 @@ const PersonFormSchema = z.strictObject({
 export const creationStep = {
   playMode: 1, city: 2, protagonist: 3, profession: 4, companion: 5, confirm: 6,
 } as const;
-const defaultCity = 'chongqing';
+export const defaultCity = 'chongqing';
 export const maxInitialCompanions = 3;
 const openingTurnId = (saveId: string) => `opening-${saveId}`;
 const CompanionFieldsSchema = z.strictObject({
@@ -85,9 +105,7 @@ export const CreationSchema = z.strictObject({
   haremGenderPreference: HaremGenderPreferenceSchema.removeDefault().optional(),
   systemConfig: SystemDraftConfigSchema.optional(),
   systemIdea: z.string().optional(),
-  cityWorldview: z.string().optional(),
   initialScale: OpeningScaleSchema.optional(),
-  worldviewConfirmed: z.boolean().optional(),
   saveId: IdSchema,
   worldClock: GameTimeSchema,
   // V2 只标识导航格式。三期以前已定时刻的草稿没有当地日历标记。
@@ -109,11 +127,11 @@ export const CreationSchema = z.strictObject({
   customProfile: z.strictObject({
     name: z.string(), description: z.string(), skills: z.string(), longTermImpact: z.string(),
   }).optional(),
-  city: z.enum(['chongqing', 'shanghai', 'harbin', 'guangzhou', 'beijing', 'hangzhou', 'changsha', 'sanya', 'custom']),
-  cityConfirmed: z.boolean().optional(),
-  customCity: CustomCityChoiceSchema.optional(),
-  /** 自定义城市的可选介绍（玩家手填或 AI 补全）；官方城市不使用。草稿不设上限，超长只在城市步骤提示，避免草稿存不下。 */
-  cityIntro: z.string().optional(),
+  ...cityFields,
+  // 当前地域沿用原有表单字段。仅在切换地域时保留另一页，不复制其余创角资料。
+  cityDraft: z.strictObject({
+    scope: z.enum(['china', 'international']), inactive: z.strictObject(cityFields),
+  }).optional(),
   background: z.string(),
   openingFaction: z.strictObject({ name: z.string(), position: z.string() }).optional(),
   hasCompanion: z.boolean(),
@@ -145,6 +163,17 @@ export function blankCompanion(): CompanionDraft['fields'] {
   return { name: '', age: '', identity: '', appearance: '', personality: '', skills: '', background: '', relationship: '' };
 }
 export const creationKey = 'heijin.creation.v2';
+// 二、三期可以从国际测试草稿改选国内官方卡。原界面会把上次自选值留在同一张表中。
+// 恢复时仍以官方卡为当前选择，只把具有国际身份的备用资料移到另一入口。
+export function restoreCityDraft(form: Creation): Creation {
+  const { customCity, cityIntro } = form;
+  if (form.cityDraft || form.city === 'custom' || !customCity || !('geography' in customCity)) return form;
+  const restored = { ...form };
+  delete restored.customCity;
+  delete restored.cityIntro;
+  restored.cityDraft = { scope: 'china', inactive: { city: 'custom', cityConfirmed: true, customCity, cityIntro } };
+  return restored;
+}
 // 草稿内的版本表示导航格式，与隔离旧页面写入的存储键独立。
 const legacySteps = [creationStep.protagonist, creationStep.profession, creationStep.city, creationStep.companion, creationStep.confirm];
 export const CreationDraftSchema = z.strictObject(CreationSchema.shape).extend({
@@ -157,8 +186,8 @@ export const CreationDraftSchema = z.strictObject(CreationSchema.shape).extend({
     if (version === 2) restoredStep = index.data;
   }
   // 旧草稿允许跳站；步号不能证明玩家选过默认城市，非默认城市本身可以证明。
-  return { ...fields, ...(fields.openingTimePending && { clockMode: 'local' }),
-    version: 2, step: restoredStep, cityConfirmed: fields.cityConfirmed ?? fields.city !== defaultCity };
+  return restoreCityDraft({ ...fields, ...(fields.openingTimePending && { clockMode: 'local' }),
+    version: 2, step: restoredStep, cityConfirmed: fields.cityConfirmed ?? fields.city !== defaultCity });
 });
 export function newCreation(): Creation {
   return {
@@ -195,9 +224,12 @@ export function professionName(form: Creation) {
 }
 export function professionProfile(form: Creation) {
   const preset = professions.find((job) => job.name === form.profession);
+  const international = form.city === 'custom' && form.customCity && 'geography' in form.customCity;
   return {
     name: professionName(form),
-    description: preset?.description ?? form.professionDescription ?? '',
+    description: international && preset?.name === '刑警'
+      ? preset.description.replace('公安机关', '当地警务机构')
+      : preset?.description ?? form.professionDescription ?? '',
     skills: lines(form.skills),
     longTermImpact: preset?.longTermImpact ?? form.professionLongTermImpact ?? '',
   };
@@ -311,7 +343,9 @@ export function validateStep(form: Creation, step = form.step) {
       '请选择职业或填写自定义职业',
     );
   if (step === creationStep.city && form.city === 'custom') {
-    requireData(creationCustomCity(form), 'CITY', '请选择一座自定义城市');
+    requireData(!form.internationalBeforeEdit && !form.manualCityDraft, 'CITY', '请确认国际开局的起点，或取消本次更换。');
+    requireData(creationCustomCity(form), 'CITY',
+      form.cityDraft?.scope === 'international' ? '请选择一座国际城市或手动填写。' : '请选择一座自定义城市');
     requireData(!cityIntroTooLong(form.cityIntro ?? ''), 'CITY', `城市介绍请控制在 ${openingCityIntroLimit} 字以内`);
   }
   if (step === creationStep.companion) {

@@ -26,10 +26,10 @@ export type CreationCompletionInput = { person: Readonly<{ name: string; age: st
   | { kind: 'appearance'; appearance: string }
   | { kind: 'personality'; personality: string }
   | { kind: 'background'; background: string; profession: string; personality: string; city?: string }
-  | { kind: 'profession'; profession: string; professionDescription: string; professionSkills: string; professionLongTermImpact: string }
+  | { kind: 'profession'; profession: string; professionDescription: string; professionSkills: string; professionLongTermImpact: string; city?: string }
   | { kind: 'companion'; brief: string; companion: Readonly<Record<keyof typeof companionResult.shape, string>>; city: string; profession: string; background: string }
-  /** 自定义开局城市的地域介绍；城市身份已由本地行政区划目录确认，模型只写介绍。 */
   | { kind: 'worldview'; initialScale?: OpeningScale; action: 'draft' | 'expand' | 'regenerate'; cityName: string; cityDescription: string; era: string; profession: string; background: string; opening: string; companion: string; brief: string }
+  /** 只写介绍。城市名和地区取自当前目录项或手填草稿，补全不确认城市身份。 */
   | { kind: 'city'; cityName: string; cityRegion: string; cityIntro: string }
 );
 

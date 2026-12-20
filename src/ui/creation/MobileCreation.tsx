@@ -13,7 +13,8 @@ function ticketCompanions(form: Creation) {
 export function MiniCreationTicket({form,onPreview}:{form:Creation;onPreview:()=>void}) {
  const profile=professionProfile(form),city=creationCityVisual(form),band=ticketBand[city.key],cityName=creationCityName(form)||'？',talent=selectedTalent(form);
  const companions = ticketCompanions(form);
- return <button type="button" className="creation-mini-ticket" data-tone="paper" data-paper-palette="" onClick={onPreview} aria-label="展开完整车票预览" style={{'--band':form.step >= creationStep.city?band:'var(--gold)'} as CSSProperties}>
+ const longCity = form.step >= creationStep.city && city.key === 'custom' ? compactCityLabel(form.customCity) : undefined;
+ return <button type="button" className="creation-mini-ticket" data-long-city={longCity} data-tone="paper" data-paper-palette="" onClick={onPreview} aria-label={longCity ? `展开完整车票预览，目的地 ${cityName}` : '展开完整车票预览'} style={{'--band':form.step >= creationStep.city?band:'var(--gold)'} as CSSProperties}>
   <span className="creation-color-strip"/><span className="mini-ticket-body"><span className="mini-route"><span><small>FROM</small><b title={form.person.name}>{form.person.name||'？'}</b></span><i aria-hidden="true"/><span><small>TO</small><b>{form.step >= creationStep.city?cityName:'？'}</b></span></span><span className="mini-info" title={`${form.person.age} · ${form.person.gender} · ${profile.name}${talent?` · 天赋 ${talent.name}`:''}`}>{form.person.age?`${form.person.age} 岁`:'年龄'} · {form.person.gender||'性别'} · {profile.name||'职业'}{talent?` · ${talent.name}`:''}</span>{companions && <span className="mini-companions">同伴 · {companions}</span>}</span>
   <span className="mini-station"><small>STATION</small><b>0{form.step}</b><span><i style={{width:`${100 * form.step / creationStep.confirm}%`}}/></span></span><span className="mini-expand" aria-hidden="true">展开 ›</span>
  </button>;
@@ -36,5 +37,5 @@ export function TemplateChips({label,value,options,onChange}:{label:string;value
  return <div className="creation-template-chips" role="radiogroup" aria-label={label} ref={ref}>{items.map((option,i)=><button type="button" role="radio" aria-checked={value===option.value} tabIndex={value===option.value?0:-1} key={option.value} onClick={()=>onChange(option.value)} onKeyDown={event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?items.length-1:(i+(event.key==='ArrowLeft'?-1:1)+items.length)%items.length;onChange(items[next].value);ref.current?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();}}}>{option.name}</button>)}</div>;
 }
 export function CreationReviewCard({mobile,title,index,children}:{mobile:boolean;title:string;index:number;children:ReactNode}) {
- return mobile?<details className="card creation-review-fold" open={index===1||undefined}><summary><small>0{index}</small><b>{title}</b></summary>{children}</details>:<section className="card">{children}</section>;
+ return mobile?<details className="card creation-review-fold" open={index===creationStep.playMode||index===creationStep.city||undefined}><summary><small>0{index}</small><b>{title}</b></summary>{children}</details>:<section className="card">{children}</section>;
 }
