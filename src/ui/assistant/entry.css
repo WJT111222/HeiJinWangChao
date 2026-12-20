@@ -1,0 +1,45 @@
+.assistant-entry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.assistant-mascot {
+  display: block;
+  flex: none;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 5px #b98f482e);
+}
+
+.app-shell-home .home-experience .topbar .assistant-entry {
+  padding-block: 0;
+  color: var(--gold-hi);
+}
+
+.mobile-home .mh-heading .assistant-entry {
+  padding: 0 .8rem 0 .15rem;
+  gap: .05rem;
+}
+
+.mobile-home .assistant-mascot { margin-block: -3px; }
+.app-shell-game .city-night .world-sidebar .dock-system .assistant-entry {
+  color: var(--gold);
+  gap: .12rem;
+  padding-block: .25rem .5rem;
+}
+
+.mobile-game-menu .game-menu .assistant-entry {
+  justify-content: flex-start;
+  padding-block: .35rem;
+  color: var(--gold);
+}
+
+.mobile-game-menu .assistant-mascot { margin-inline: calc((1.9rem - 48px) / 2); }
+@media (max-width: 360px) {
+  .mobile-home .mh-heading .assistant-entry { padding-inline: 0; }
+  .mobile-home .assistant-entry span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}

@@ -1,3 +1,4 @@
+import { AssistantEntry } from '../assistant/AssistantEntry';
 import { inspectDraft, inspectSettlement, type WorkflowInspection } from '../../domain/updateInspection';
 import { formatBirthDate, personAge } from '../../domain/birthdays';
 import { ListRemovalDialog } from '../ListRemoval';
@@ -774,7 +775,7 @@ export function GameScreen({
       })}><span className="dock-seal" aria-hidden="true">剧</span><span>小剧场</span></button>
     </nav>
     {!compactSidebars && <nav className="dock-system" aria-label="系统操作">
-      <button aria-haspopup="dialog" onClick={onOpenAssistant}><span className="dock-seal" aria-hidden="true">助</span><span>智能助手</span></button>
+      <AssistantEntry onOpen={onOpenAssistant} />
       <button data-settings-open aria-current={desktopSettings?'true':undefined} onClick={onOpenSettings}><span className="dock-seal" aria-hidden="true">设</span><span>设置</span></button>
       <button onClick={()=>outsideSettings(onSaves)}><span className="dock-seal" aria-hidden="true">归</span><span>返回首页</span></button>
     </nav>}

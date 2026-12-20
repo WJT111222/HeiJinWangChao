@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { z } from 'zod';
@@ -19,6 +20,23 @@ const credential = 'synthetic-action-credential';
 const action = { id: 'action-1', name: 'adjust_counter', args: { delta: 3 } };
 const answer = '计数器已经改为 23。';
 const { name, id } = action;
+
+// V1 提示词定稿原文从 <Identity> 到 </Language>（含标签及全部段间空行）。
+// 直接核对 fetch 收到的系统字段，不用运行时资源重新生成基准。
+function expectFusheng(protocol: Protocol, raw: string, inGame: boolean) {
+  const body = JSON.parse(raw);
+  if (isOpenAiCompatible(protocol)) expect(body.messages[0].role).toBe('system');
+  const system: string = isOpenAiCompatible(protocol) ? body.messages[0].content
+    : isGeminiCompatible(protocol) ? body.systemInstruction.parts[0].text
+      : typeof body.system === 'string' ? body.system : body.system[0].text;
+  const closing = '</Language>';
+  const prefix = system.slice(0, system.indexOf(closing) + closing.length);
+  expect(createHash('sha256').update(prefix).digest('hex')).toBe(
+    'ce42283d4760384a9ec83fceac4547c5af4241d6966ea9a12911c709ab8e9fac');
+  for (const tag of ['Identity', 'Persona', 'Language']) expect(raw.split('<' + tag + '>').length).toBe(2);
+  expect(system.includes(inGame ? '当前位于存档内' : '当前位于首页，未选择存档')).toBe(true);
+  return body;
+}
 
 function sse(...frames: unknown[]) {
   return new Response(frames.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join(''),
@@ -79,6 +97,19 @@ function setup(protocol: Protocol, native: boolean, stream: boolean) {
 }
 
 describe.each(['openai', 'deepseek', 'gemini', 'vertex', 'anthropic'] as const)('助手操作 · %s', protocol => {
+  it('首页无存档时，浮生三层定稿原样出站', async () => {
+    const { send, model } = client(protocol, false);
+    const reply = '我是浮生。';
+    send.mockResolvedValueOnce(response(protocol, false, false, reply));
+    const turn = await runTask({
+      model, tools: registerTools([]), native: false, inGame: false, previous: [], question: '你是谁？',
+      label: '离线测试', signal: new AbortController().signal, secrets: [credential], update: vi.fn(),
+    });
+    expect(turn).toMatchObject({ status: 'done', answer: reply, requests: 1 });
+    expect(send).toHaveBeenCalledTimes(1);
+    expectFusheng(protocol, String(send.mock.calls[0][1]?.body), false);
+  });
+
   describe.each([true, false])('native=%s', native => {
     it.each([true, false])('从出站工具定义到执行一次和回执续轮，stream=%s', async stream => {
       const { send, adjust, run } = setup(protocol, native, stream);
@@ -92,7 +123,7 @@ describe.each(['openai', 'deepseek', 'gemini', 'vertex', 'anthropic'] as const)(
       const [initial, next] = send.mock.calls.map(([, init]) => {
         expect(init?.method).toBe('POST');
         expect(init?.body).not.toContain(credential);
-        return JSON.parse(String(init?.body));
+        return expectFusheng(protocol, String(init?.body), true);
       });
       expect(JSON.stringify(initial)).toContain(name);
       const last = (next.contents ?? next.messages).at(-1);

@@ -7,9 +7,9 @@ import type { AssistantScope } from '../../assistant/threads';
 import type { Settings } from '../settings/model';
 import { Dialog } from '../Dialog';
 import { useAssistant } from './useAssistant';
+import { Introduction } from './Introduction';
+import portrait from './art/fusheng.webp';
 import './assistant.css';
-
-const suggestions = ['怎样调整正文篇幅？', '不同币种的余额怎么看？', '伴侣日记何时生成？'];
 
 const layers: Record<SourceLayer, string> = {
   operation: '操作记录', save: '正式存档', history: '历史剧情', memory: '记忆', diary: '归档日记', candidate: '未结算候选',
@@ -30,8 +30,9 @@ function Source({ receipt }: { receipt: Receipt }) {
   const op = evidence.operation;
   const label = op ? (op.replayed ? '复用回执 · ' : '') + statuses[op.status] : evidence.kind === 'missing' ? '缺少证据' : evidence.kind === 'live' ? (evidence.layer ? layers[evidence.layer] : '实时信息')
     : evidence.historical ? '历史或参考资料' : '官方资料';
+  const title = evidence.title.startsWith(label + ' · ') ? evidence.title.slice(label.length) : ' ' + evidence.title;
   return <details className="assistant-source" data-kind={evidence.kind} data-operation={op?.status}>
-    <summary><span>[{ref}] {label}</span> {evidence.title}</summary>
+    <summary><span>[{ref}] {label}</span>{title}</summary>
     <div>
       <p>{evidence.excerpt}</p>
       {op?.changes.map(({ path, before, after }, index) => <div className="assistant-change" key={index}>
@@ -56,7 +57,11 @@ function Exchange({ turn }: { turn: Turn }) {
   return <article className="assistant-turn">
     <p className="assistant-question">{question}</p>
     <div className="assistant-reply">
-      <div className="assistant-byline">{status === 'done' && !receipts.some(r => r.evidence.kind !== 'missing') ? '模型推断 · 无可核实来源' : '模型回答'}{turn.model && <span> · {turn.model}</span>}</div>
+      <div className="assistant-byline">
+        <span className="assistant-avatar"><img src={portrait} alt="" width="1024" height="1536" /></span>
+        <strong>浮生</strong>
+        <span>{status === 'done' && !receipts.some(r => r.evidence.kind !== 'missing') ? '模型推断 · 无可核实来源' : '模型回答'}{turn.model && ' · ' + turn.model}</span>
+      </div>
       {receipts.map(receipt => <Source key={receipt.ref} receipt={receipt} />)}
       {ops.length > 0 && status !== 'running' && <p className="assistant-outcome">
         已核实完成或无需变更 {done} / {ops.length} 项
@@ -87,10 +92,11 @@ export function AssistantDialog({ scope, settings, repository, workflow, actions
   const id = chat.current?.id;
   useLayoutEffect(() => { follow.current = true; }, [id]);
   useLayoutEffect(() => {
-    if (follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
+    if (list.current && !chat.current) list.current.scrollTop = 0;
+    else if (follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [chat.current]);
 
-  return <Dialog title="智能助手" seal="助" eyebrow={scope ? '当前存档 · 独立会话' : '游戏首页 · 独立会话'}
+  return <Dialog title="智能助手" seal="浮" eyebrow={scope ? '当前存档 · 独立会话' : '游戏首页 · 独立会话'}
     className="assistant-dialog" mobileVariant="sheet" sheetFull fitVisualViewport
     closeLabel="关闭智能助手" onClose={onClose}>
     <nav aria-label="助手会话" className="assistant-toolbar">
@@ -107,16 +113,10 @@ export function AssistantDialog({ scope, settings, repository, workflow, actions
       const node = event.currentTarget;
       follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 50;
     }}>
-      {!chat.ready ? <p role="status">正在读取会话…</p> : !chat.current ? <section className="assistant-intro">
-        <span>《黑金王朝》 · 游戏指南</span>
-        <h3>想了解哪项玩法？</h3>
-        <p>{scope ? '可回顾剧情、排查故障。明确委托后可修改存档和设置，或继续未完成阶段。讨论与推演不会写入剧情。' :
-          '可查玩法、提示词和世界书。明确委托后可调整设置，进入存档后可管理变量和恢复游戏。'}</p>
-        <div>{(scope ? ['我有哪些资产和债务？', '回顾近期人物关系的变化', '上次生成为什么失败？'] : suggestions).map(text => <button key={text} onClick={() => {
-          chat.setInput(text);
-          input.current?.focus();
-        }}>{text}</button>)}</div>
-      </section> : chat.current.turns.map(turn => <Exchange key={turn.id} turn={turn} />)}
+      {!chat.ready ? <p role="status">正在读取会话…</p> : !chat.current ? <Introduction inGame={!!scope} onPick={text => {
+        chat.setInput(text);
+        input.current?.focus();
+      }} /> : chat.current.turns.map(turn => <Exchange key={turn.id} turn={turn} />)}
     </div>
     <div className="assistant-compose">
       {chat.resume && <div className="assistant-repeat" role="status">
@@ -133,7 +133,7 @@ export function AssistantDialog({ scope, settings, repository, workflow, actions
           <option value="native">原生工具</option>
         </select>
       </div>
-      <textarea aria-label="向助手提问" placeholder={scope ? "输入问题。可用 @归档日记 或 @请求原文 指定本次资料" : "输入问题，或继续上一段讨论…"} rows={2}
+      <textarea aria-label="向助手提问" placeholder={scope ? "问问浮生… 可用 @归档日记 或 @请求原文 指定本次资料" : "问问浮生，或继续上一段讨论…"} rows={2}
         disabled={!chat.ready} ref={input} value={chat.input} onChange={event => chat.setInput(event.target.value)}
         onKeyDown={event => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
@@ -143,7 +143,7 @@ export function AssistantDialog({ scope, settings, repository, workflow, actions
           }
         }} />
       <div className="assistant-actions">
-        <small>明确委托可直接执行。问答和所查资料将发给模型，生成与恢复可能计费。勿输入密钥。</small>
+        <small>讨论不会写入剧情，明确委托可直接执行。问答和所查资料将发给模型，生成与恢复可能计费。勿输入密钥。</small>
         {chat.busy ? <button className="primary" onClick={chat.stop}>停止生成</button> : <>
           {chat.current && <button onClick={() => { follow.current = true; void chat.send(true); }}>重新生成</button>}
           <button className="primary" disabled={!chat.input.trim()} onClick={() => {
