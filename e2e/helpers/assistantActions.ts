@@ -3,7 +3,7 @@ import { setup } from './actionRecovery';
 import { replyToModelProbe } from './modelProbe';
 import { expect } from './test';
 
-const endpoint = 'https://assistant-actions.mock.invalid';
+export const assistantEndpoint = 'https://assistant-actions.mock.invalid';
 export const channelId = 'assistant-action-channel';
 export const credential = 'synthetic-assistant-action-secret';
 export const chat = (page: Page) => page.getByRole('dialog', { name: '智能助手', exact: true });
@@ -31,8 +31,13 @@ export async function ask(page: Page, question: string) {
 // The existing fixture handles all four game stages. The assistant has a different
 // host so extra game requests cannot be mistaken for tool results.
 export async function prepare(page: Page, reply: (body: Wire, round: number) => string | Promise<string>) {
-  const wires: Wire[] = [];
   await setup(page);
+  return mockAssistant(page, reply);
+}
+
+export async function mockAssistant(page: Page, reply: (body: Wire, round: number) => string | Promise<string>) {
+  const wires: Wire[] = [];
+  const endpoint = assistantEndpoint;
   await page.route(endpoint + '/**', async route => {
     if (await replyToModelProbe(route)) return;
     const body: Wire = route.request().postDataJSON();

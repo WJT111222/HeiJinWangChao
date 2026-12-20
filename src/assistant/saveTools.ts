@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { formatAmount } from '../domain/economy/money';
+import { worldCalendarClock } from '../domain/localTime';
+import { matchesCityProfile, openingCityIdentity, openingCityScope } from '../domain/openingCity';
 import { atPath, parsePointer, pointer, variableRecord } from '../domain/playerVariables';
 import type { GameState } from '../domain/state';
 import { labels, sectionRoots, typeName } from '../ui/settings/variableSections';
-import { cleanText, sensitive } from './privacy';
+import { cleanText, protectData, sensitive } from './privacy';
 import type { ReadContext } from './readContext';
 import { findSave, querySave } from './save/assistantKnowledge';
 import { defineTool, unavailable, type AssistantTool, type ToolOutput } from './tools';
@@ -71,6 +73,46 @@ function describe({ state, secrets }: View, parts: string[], value: unknown, mat
 
 function evidence(title: string, references: string[], excerpt: string, data: unknown): ToolOutput {
   return { evidence: { kind: 'live', layer: 'save', title: '正式存档 · ' + title, references, excerpt }, data };
+}
+
+function geography({ state, secrets }: View) {
+  const city = openingCityIdentity(state);
+  const profile = state.openingCityProfile;
+  const snapshot = profile && 'geography' in profile && matchesCityProfile(state.openingCityId, profile) ? profile.geography : undefined;
+  const chain = [];
+  const seen = new Set<string>();
+  for (let node: GameState['locations'][string] | undefined = state.locations[state.protagonist.locationId];
+    node && !seen.has(node.id); node = node.parentId ? state.locations[node.parentId] : undefined) {
+    seen.add(node.id);
+    chain.unshift({ id: node.id, name: node.name });
+  }
+  const country = chain.find(node => node.id === 'china' || node.id.startsWith('geo-country-')) ?? null;
+  const current = chain.at(-1) ?? null;
+  const clock = state.openingTimePending ? null : worldCalendarClock(state.worldClock, state.timeZone);
+  return protectData(evidence('开局与当前位置', ['/openingCityId', '/openingCityProfile', '/protagonist/locationId', '/locations', '/worldClock', '/timeZone'],
+    `开局城市 ${city?.name ?? '未确认'}。当前地点 ${current?.name ?? '未确认'}。当地时间 ${clock ?? '待确认'}。`,
+    { opening: { scope: openingCityScope(state) ?? null, city: city && { id: city.id, name: city.name, region: city.region },
+      confirmedGeography: snapshot, background: state.protagonist.background },
+    current: { location: current, country, path: chain, timeZone: state.timeZone ?? null, localTime: clock,
+      recordedClock: state.openingTimePending ? null : state.worldClock, calendar: state.timeZone ? 'local' : 'legacy-east-eight' },
+    }), secrets);
+}
+
+function balances({ state, secrets }: View, offset: number, limit?: number) {
+  const { currencies, balances } = state.economy;
+  const all = Object.values(currencies).sort((a, b) => Number(Object.hasOwn(balances, b.id)) - Number(Object.hasOwn(balances, a.id)));
+  const rows = all.slice(offset, offset + pageSize(limit)).map(currency => ({
+    currencyId: currency.id, name: currency.name, symbol: currency.symbol, precision: currency.precision,
+    accounts: (['cash', 'onlineBalance'] as const).map(kind => {
+      const minor = balances[currency.id]?.[kind];
+      return minor === undefined ? { kind, status: 'not-established' }
+        : minor === null ? { kind, status: 'unknown' }
+        : { kind, status: 'known', minor, display: formatAmount({ currencyId: currency.id, minor }, currencies) };
+    }),
+  }));
+  const next = offset + rows.length;
+  return protectData(evidence('分币种余额', ['/economy/balances', '/economy/currencies'], '各账户按原币显示。未建立、未知和零余额分别列出。',
+    { rows, offset, total: all.length, ...(next < all.length && { nextOffset: next }) }), secrets);
 }
 
 type Row = ReturnType<typeof describe> & { match?: string; ownerPath?: string };
@@ -183,8 +225,13 @@ function find(view: View, query: string, domain: string | undefined, offset: num
 export function saveTools(ctx: ReadContext): AssistantTool[] {
   const view = async () => ({ state: (await ctx.game()).state, secrets: ctx.secrets });
   return [
-    defineTool(querySave, z.object({ path: z.string().optional(), ...paging }),
-      async ({ path = '', offset = 0, limit }) => read(await view(), path, offset, limit)),
+    defineTool(querySave, z.object({ path: z.string().optional(), view: z.enum(['geography', 'balances']).optional(), ...paging }),
+      async ({ path = '', offset = 0, limit, view: projection }) => {
+        const current = await view();
+        if (projection === 'geography') return geography(current);
+        if (projection === 'balances') return balances(current, offset, limit);
+        return read(current, path, offset, limit);
+      }),
     defineTool(findSave, z.object({
       query: z.string().trim().min(1), domain: z.string().optional(), referencesOnly: z.boolean().optional(), ...paging,
     }), async ({ query, domain, offset = 0, limit, referencesOnly = false }, signal) =>

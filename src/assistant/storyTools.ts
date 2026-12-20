@@ -6,7 +6,7 @@ import type { GameState } from '../domain/state';
 import { cleanText, protectData } from './privacy';
 import type { ReadContext } from './readContext';
 import { journal, shared } from './story/assistantKnowledge';
-import { paging, recall, recallInput, type Hit } from './story/recall';
+import { paging, recall, recallDateScope, recallInput, type Hit } from './story/recall';
 import { sharedRecords } from './story/records';
 import { defineTool, unavailable, type AssistantTool, type ToolOutput } from './tools';
 
@@ -84,7 +84,9 @@ export function storyTools(ctx: ReadContext): AssistantTool[] {
   return [
     defineTool(memory.capabilities.find(item => item.id === 'memory_recall')!, recallInput, async args => {
       const { state } = await ctx.game();
-      return excerpts(ctx, args, recall(state, args), '剧情召回');
+      const scope = recallDateScope(state, args);
+      if ('clarification' in scope) return unavailable(scope.clarification);
+      return excerpts(ctx, args, recall(state, scope.filters), '剧情召回');
     }),
     defineTool(journal, z.object({
       turnId: z.string().optional(), turnNumber: z.int().positive().optional(),

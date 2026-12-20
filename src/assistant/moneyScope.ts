@@ -82,19 +82,23 @@ const aliases: Record<string, RegExp> = {
   CNY: /RMB|人民币|块钱/iu, USD: /美金|美刀/iu, JPY: /日币/iu, HKD: /港元/iu, TWD: /台币/iu,
 };
 
-function currencyIn(clause: string, state: GameState, fallback?: string) {
+function currencyIn(clause: string, state: GameState, fallback?: string, account?: string) {
   const currencies = Object.values(state.economy.currencies);
   const upper = clause.toUpperCase();
-  const named = currencies.filter(c => upper.includes(c.id) || upper.includes(c.name.toUpperCase())
+  const named = currencies.filter(c => new RegExp(`(?:^|[^A-Z0-9_-])${c.id}(?![A-Z0-9_-])`, 'u').test(upper) || upper.includes(c.name.toUpperCase())
     || (Object.hasOwn(aliases, c.id) && aliases[c.id].test(clause)));
-  if (named.length) return named.map(c => c.id);
+  if (named.length) return named.length === 1 ? [named[0].id] : [];
   // Prefer HK$ / JP¥ over their single-character suffixes.
-  const symbol = currencies.filter(c => upper.includes(c.symbol.normalize('NFKC').toUpperCase()))
-    .sort((a, b) => b.symbol.length - a.symbol.length)[0];
-  if (symbol) return [symbol.id];
+  const symbols = currencies.map(c => ({ id: c.id, value: c.symbol.normalize('NFKC').toUpperCase() }))
+    .filter(c => upper.includes(c.value)).sort((a, b) => b.value.length - a.value.length);
+  if (symbols.length) return symbols[0].value.length > (symbols[1]?.value.length ?? 0) ? [symbols[0].id] : [];
+  if (/\p{Sc}/u.test(clause)) return [];
   if (fallback) return [fallback];
-  const existing = Object.keys(state.economy.balances);
-  return [existing.length === 1 && !/元|块/u.test(clause) ? existing[0] : 'CNY'];
+  // A requested account can supply its unit only when exactly one live balance
+  // matches. Null is an existing balance; a missing account is not a candidate.
+  const existing = Object.entries(state.economy.balances).filter(([, balance]) =>
+    account !== undefined && Object.hasOwn(balance, account));
+  return existing.length === 1 ? [existing[0][0]] : [];
 }
 
 function requestedMinor(clause: string, currency: Currency, explicitPath: boolean) {
@@ -173,7 +177,8 @@ export function permitsMoney(text: string, row: Row, state: GameState, rows: Bat
       if (parts[3] === 'cash' ? online.test(clause) && !cash.test(clause) : !online.test(clause)) return false;
     } else if (!explicit && !subject(clause, parts, state)) return false;
     const instruction = clause.replace(path, '');
-    const sameCurrency = currencyIn(instruction, state, balance && !explicit ? undefined : id).includes(id);
+    const sameCurrency = currencyIn(instruction, state, balance && !explicit ? undefined : id,
+      balance && (cash.test(clause) || online.test(clause)) ? parts[3] : undefined).includes(id);
     if (row.op === 'delete') return sameCurrency && /删除|移除|去掉|删掉|delete|remove/iu.test(clause);
     if (row.op === 'set' && row.value === null) return sameCurrency && /未知|未确定|未设定|null/iu.test(clause);
     if (minor === undefined) return false;

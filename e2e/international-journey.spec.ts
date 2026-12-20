@@ -2,9 +2,12 @@ import { readFileSync } from 'node:fs';
 import type { Browser, Page } from '@playwright/test';
 import type { GameState } from '../src/domain/state';
 import type { TurnDraft } from '../src/domain/drafts';
+import { officialResources } from '../src/domain/worldbook/mainWorldbook';
 import { inspectedContext } from '../src/services/ai/inspection';
 import { departure, arrival } from '../src/tests/fixtures/globalTravel';
 import { joinFamily } from '../src/tests/fixtures/harem';
+import { ask, askTools, chat, mockAssistant, open as openAssistant, results } from './helpers/assistantActions';
+import { choose, createCustom } from './helpers/customAssistant';
 import { goToCreationStep } from './helpers/creation';
 import { goHome, openSettings, openWorkflow, waitForCommittedTurn } from './helpers/gameLayout';
 import { loadGameReader } from './helpers/gameReader';
@@ -291,6 +294,44 @@ test('东京创角五回合，经洛杉矶返京，冻结重试、生日与家�
     test.setTimeout(120000);
     const requests = trackGeography(page);
     const mock = await setupJourney(page);
+    let resumeByAssistant = false;
+    const answer = '已核对正式存档和世界书。';
+    const assistant = await mockAssistant(page, (_, round) => {
+      if (round % 2 === 0) return answer;
+      if (resumeByAssistant) return askTools({ id: 'resume', name: 'workflow_resume', args: {} });
+      return askTools({ id: 'where', name: 'save_query', args: { view: 'geography' } },
+        { id: 'books', name: 'worldbook_list', args: {} }, { id: 'balances', name: 'save_query', args: { view: 'balances' } });
+    });
+    async function queryAssistant(question = '请读取开局城市、当前位置、当地时间、世界书及各币种余额。') {
+      const before = assistant.length;
+      await openAssistant(page, isMobile);
+      const answers = chat(page).locator('.assistant-answer');
+      const answerCount = await answers.count();
+      await ask(page, question);
+      await expect(answers).toHaveCount(answerCount + 1);
+      await expect(chat(page).locator('.assistant-answer').last()).toHaveText(answer);
+      expect(assistant).toHaveLength(before + 2);
+      if (process.env.GLOBAL_UI_SHOTS && !info.repeatEachIndex && [0, 4, 6, 8].includes(before)) {
+        await page.screenshot({ path: process.env.GLOBAL_UI_SHOTS + '/' + info.project.name + '-assistant-journey-' + before + '.png',
+          animations: 'disabled', scale: 'css' });
+      }
+      const data = results(assistant.at(-1)!);
+      await chat(page).getByRole('button', { name: '关闭智能助手', exact: true }).click();
+      return data;
+    }
+    async function assistantScene(state: GameState, edition: 'v2' | 'v3', country: string | null, frozen?: 'v2' | 'v3') {
+      const [where, books, balances] = await queryAssistant();
+      expect(where).toMatchObject({ owner: { saveId: state.saveId, revision: state.revision },
+        data: { opening: { scope: 'international', city: { id: tokyo, name: 'Tokyo' }, confirmedGeography: { country: { code: 'JP' } } },
+          current: { location: { id: state.protagonist.locationId }, country: country ? { id: country } : null,
+            recordedClock: state.worldClock, timeZone: state.timeZone } } });
+      expect(books.data).toMatchObject({ boundEdition: edition, books: officialResources(edition).map(bookId => ({ bookId, edition })) });
+      if (frozen) expect(books.data.frozenStory).toMatchObject({ edition: frozen });
+      expect(balances.data.rows.find((row: { currencyId: string }) => row.currencyId === 'JPY')).toMatchObject({
+        precision: 0, accounts: [{ kind: 'cash', status: 'known', minor: state.economy.balances.JPY.cash },
+          { kind: 'onlineBalance', status: 'not-established' }],
+      });
+    }
     await beginCityChoice(page, 'pureLove');
     expect(requests).toEqual([]);
     await openInternational(page);
@@ -322,6 +363,21 @@ test('东京创角五回合，经洛杉矶返京，冻结重试、生日与家�
     expect(story.OPENING_CITY).not.toHaveProperty('currencySuggestion');
     expect(variables.OPENING_CITY).toMatchObject({ currencyWindows: [{ id: 'JPY', precision: 0 }] });
     await scene(page, initial.state);
+    await assistantScene(initial.state, 'v3', 'geo-country-JP');
+    await openAssistant(page, isMobile);
+    await createCustom(page, '旅途记录员', '以存档记录为准。');
+    const dialog = chat(page);
+    await expect(dialog.locator('.assistant-turn')).toHaveCount(0);
+    await dialog.getByRole('button', { name: '关闭智能助手', exact: true }).click();
+    await assistantScene(initial.state, 'v3', 'geo-country-JP');
+    expect(JSON.stringify(assistant[2])).not.toContain(answer);
+    await openAssistant(page, isMobile);
+    await choose(page, '使用浮生');
+    await expect(dialog.locator('.assistant-answer')).toHaveText(answer);
+    await dialog.getByRole('button', { name: '关闭智能助手', exact: true }).click();
+    expect(await read(page)).toEqual(initial);
+    expect(mock.calls).toHaveLength(4);
+
 
     const states = [initial.state];
     async function settled(turn: number, at: string, zone: string, locationId: string, seconds: number, edition = 'v3') {
@@ -353,10 +409,11 @@ test('东京创角五回合，经洛杉矶返京，冻结重试、生日与家�
     expect(flight.state.npc.jo).toMatchObject({ identityKey: 'jo-identity', name: '小乔' });
     expect(flight.state.economy).toEqual(initial.state.economy);
     outbound(mock.calls.slice(4), 'Tokyo', 'v3');
+    await assistantScene(flight.state, 'v3', null);
 
     mock.turn = {
       story: '飞行十一小时后，林舟抵达洛杉矶。当地还是周日傍晚，他用现金付了两美元五十美分车费。',
-      entities: [cmd('locations[la]', { name: '洛杉矶' })],
+      entities: [cmd('locations[geo-country-US]', { name: '美国' }), cmd('locations[la]', { name: '洛杉矶', parentId: 'geo-country-US' })],
       variables: [cmd('worldClock', landing), cmd('protagonist.locationId', 'la'), 'add economy.balances[USD].cash = -250'],
       failWorld: true,
     };
@@ -374,13 +431,20 @@ test('东京创角五回合，经洛杉矶返京，冻结重试、生日与家�
     expect(await read(page)).toEqual(pending);
     // Switch the save preference while Story is frozen. Only the next new turn may use V2.
     await selectBook(page, 'v3', 'v2');
+    await assistantScene(flight.state, 'v2', null, 'v3');
     mock.turn.failWorld = false;
-    await resume.click();
+    resumeByAssistant = true;
+    const [operation] = await queryAssistant('现在请继续未完成阶段并结算。');
+    expect(operation.operation).toMatchObject({ status: 'applied', changes: expect.arrayContaining([
+      { path: '/turnNumber', before: 2, after: 3 },
+    ]) });
+    resumeByAssistant = false;
     await waitForCommittedTurn(page, 3);
     const landed = await settled(3, landing.at, landing.timeZone, landing.locationId, 39600, 'v2');
     expect(landed.state.economy.balances).toEqual({ JPY: { cash: 10000 }, USD: { cash: 4750 } });
     expect(landed.state.journal.at(-1)?.story).toEqual(pending.draft.story);
     expect(outbound(mock.calls.slice(12), 'Tokyo', 'v3', ['world'])[0].TIME_WINDOW).toEqual(failed.TIME_WINDOW);
+    await assistantScene(landed.state, 'v2', 'geo-country-US');
 
     mock.turn = {
       story: '六小时后已过午夜。林舟收到十美元现金稿费，并在柜台用一千日元兑换了七美元。',
@@ -397,6 +461,7 @@ test('东京创角五回合，经洛杉矶返京，冻结重试、生日与家�
     expect(local.state.economy.balances).toEqual({ JPY: { cash: 9000 }, USD: { cash: 6450 } });
     expect(Object.values(local.state.economy.incomes)).toMatchObject([{ receivedAt: overnight, currencyId: 'USD', amount: 1000 }]);
     expect(local.state.appliedCommands.filter(row => row.exchange)).toMatchObject([{ exchange: { at: overnight, netTargetMinor: 700 } }]);
+    await assistantScene(local.state, 'v2', 'geo-country-US');
 
     await selectBook(page, 'v2', 'v3');
     mock.turn = {
@@ -409,6 +474,7 @@ test('东京创角五回合，经洛杉矶返京，冻结重试、生日与家�
     const home = await settled(5, beijing.at, beijing.timeZone, beijing.locationId, 43200);
     expect(home.state.economy).toEqual(local.state.economy);
     expect(outbound(mock.calls.slice(17), 'Tokyo', 'v3')[3].TIME_WINDOW).toMatchObject({ from: overnight, to: beijing.at });
+    await assistantScene(home.state, 'v3', 'china');
     await verifyBackup(page, browser, isMobile, home);
     expect(requests).toEqual(catalogRequests);
 

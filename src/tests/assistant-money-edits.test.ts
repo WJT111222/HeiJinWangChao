@@ -190,3 +190,21 @@ it.each(['12.29美元', '12.291元'])('同一车辆指定的金额 %s 不适用�
   expect(await value(asset)).toBe(650000);
   expect(onVariablesSaved).not.toHaveBeenCalled();
 });
+
+it('多币种现金同符号、未知和零余额时不猜币种，明确日元修正仅按原币写入一次', async () => {
+  const state = archiveAssetsState();
+  state.economy.currencies.STORY_YEN = { id: 'STORY_YEN', name: '旧港银', symbol: '¥', precision: 3 };
+  state.economy.balances = { JPY: { cash: 100 }, USD: { cash: null }, CNY: { cash: 0 }, STORY_YEN: { cash: 3500 } };
+  const cny = '/economy/balances/CNY/cash', yen = '/economy/balances/JPY/cash';
+  for (const instruction of ['请把现金增加100元', '请把现金增加¥100']) {
+    const { load, run, onVariablesSaved } = await delegation(instruction, state);
+    expect(await run(add(cny, 100))).toMatchObject({ status: 'failed' });
+    expect((await load()).state.economy.balances).toEqual(state.economy.balances);
+    expect(onVariablesSaved).not.toHaveBeenCalled();
+  }
+  const { run, load, onVariablesSaved } = await delegation('请把日元现金增加100日元', state);
+  expect(await run(add(yen, 100))).toMatchObject({ status: 'applied' });
+  expect(await run(add(yen, 100, 'minor'))).toMatchObject({ status: 'applied', replayed: true });
+  expect(onVariablesSaved).toHaveBeenCalledTimes(1);
+  expect((await load()).state.economy.balances).toEqual({ ...state.economy.balances, JPY: { cash: 200 } });
+});

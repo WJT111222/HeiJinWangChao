@@ -4,6 +4,7 @@ import type { Turn } from '../assistant/chatTypes';
 import { conversationHistory } from '../assistant/conversation';
 import { cleanText, protectData } from '../assistant/privacy';
 import { readSession, requestedSources } from '../assistant/session';
+import { recall, recallDateScope } from '../assistant/story/recall';
 import { runTask } from '../assistant/task';
 import type { AssistantModel, ModelInput } from '../assistant/taskTypes';
 import { officialIds } from '../domain/worldbook/mainWorldbook';
@@ -21,7 +22,7 @@ function context() {
   const { after: state } = diaryArchive(3);
   const scope = { saveId: state.saveId, createdAt: state.createdAt };
   const loadGame = vi.fn(async () => structuredClone({ state }));
-  const repository = { loadGame } as unknown as SaveRepository;
+  const repository = { loadGame, readWorldbookBinding: async () => ({ edition: 'v2' }) } as unknown as SaveRepository;
   return { state, loadGame, host: { scope, repository, settings: defaultSettings } };
 }
 
@@ -71,7 +72,7 @@ it('同一原生任务从共同经历和世界书目录追到日记、实际预�
   expect(history.excerpt).toContain('PL_ARCHIVE_history');
   expect(archive.owner).toMatchObject({ ...host.scope, turn: state.turnNumber, revision: state.revision });
   expect(settings.owner).toBeUndefined();
-  expect(books.owner).toBeUndefined();
+  expect(books.owner).toMatchObject({ ...host.scope, revision: state.revision });
   expect(settings.data.writingSource).toBe(id);
   expect(books.data.books[0]).toMatchObject({ enabled: true, activeSource: 'override' });
   const [diary, entry, book] = inputs[2].results.map(row => JSON.parse(row.content));
@@ -146,4 +147,31 @@ it('正文、嵌套对象及模型回复中的认证信息都应脱敏', () => {
     expect(cleanText(key + '=' + raw, []), key).not.toContain(raw);
     expect(JSON.stringify(protectData({ inner: { [key]: raw } }, [])), key).not.toContain(raw);
   }
+});
+
+it('跨越日期线后相对日期需明确地区，查询保留当地记录的偏移及两次夏令时重复小时', () => {
+  const { state } = context();
+  const entry = state.journal.at(-1)!;
+  const sample = (turnId: string, worldClock: string, timeZone: string) => ({
+    ...entry, turnId, scene: { ...entry.scene!, worldClock, timeZone },
+  });
+  state.worldClock = '2026-12-20T17:30:00-08:00';
+  state.timeZone = 'America/Los_Angeles';
+  state.journal = [sample('tokyo', '2026-12-21T06:30:00+09:00', 'Asia/Tokyo')];
+  expect(recallDateScope(state, { relativeDay: 'yesterday' })).toHaveProperty('clarification');
+  expect(recallDateScope(state, { relativeDay: 'yesterday', timeZone: 'Asia/Tokyo' })).toEqual({
+    filters: { relativeDay: 'yesterday', timeZone: 'Asia/Tokyo', from: '2026-12-20', to: '2026-12-20' },
+  });
+  const asRecorded = recall(state, { layer: 'journal', from: '2026-12-21', to: '2026-12-21', dateBasis: 'recorded' });
+  expect(asRecorded).toMatchObject([{ at: '2026-12-21T06:30:00+09:00', sourceTurnIds: ['tokyo'] }]);
+  expect(recall(state, { layer: 'journal', from: '2026-12-21', to: '2026-12-21' })).toEqual([]);
+  state.journal = [sample('before-fold', '2026-11-01T01:30:00-07:00', state.timeZone),
+    sample('after-fold', '2026-11-01T01:30:00-08:00', state.timeZone)];
+  expect(recall(state, { layer: 'journal', from: '2026-11-01T09:00:00Z', to: '2026-11-01T10:00:00Z' })).toMatchObject([
+    { at: '2026-11-01T01:30:00-08:00', sourceTurnIds: ['after-fold'] },
+  ]);
+  state.timeZone = undefined;
+  state.worldClock = '2026-12-20T17:30:00Z';
+  state.journal = [];
+  expect(recallDateScope(state, { relativeDay: 'today' })).toEqual({ filters: { relativeDay: 'today', from: '2026-12-21', to: '2026-12-21' } });
 });

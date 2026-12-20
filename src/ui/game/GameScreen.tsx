@@ -982,8 +982,7 @@ export function GameScreen({
   useLayoutEffect(() => {
     if (!assistantRuntime) return;
     const legacyContinuation = storyContinuable && !draft?.storyPartial?.writing;
-    const replace = openingIssue || unresolvedOpening ? 'openingTime'
-      : storyPartialVisible(draft) || currentFailure?.fieldPath === 'worldbook.unbound' ? 'worldview' : undefined;
+    const replace = openingIssue || unresolvedOpening ? 'openingTime' : undefined;
     assistantRuntime.current = {
       entries: runtimeEntries, diagnosticScope, workflowLabel, diagnosticRecovery, activeStage, busy,
       actions: {
@@ -992,6 +991,8 @@ export function GameScreen({
           ? { cancelMemory: memory.cancel, onUndone } : undefined,
         resume: !busy && !legacyContinuation && (canGenerate || canCommit)
           ? { start: receipt => automatic.generate(draft, undefined, receipt), cancel: automatic.cancel } : undefined,
+        rewriteStory: !busy && validDraft && !awaitingAction && draft
+          ? { start: receipt => generate(undefined, 'worldview', receipt), cancel } : undefined,
         reason: legacyContinuation ? '旧断点没有文学来源，请在原续写入口选择来源。' : diagnosticRecovery,
         stages: {
           story: !busy && validDraft && !awaitingAction && (mayStartStory(draft) || replace)

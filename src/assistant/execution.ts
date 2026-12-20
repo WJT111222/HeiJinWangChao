@@ -86,7 +86,13 @@ export function bindActions(ctx: ActionContext, snapshot: Snapshot) {
       const key = name === 'workflow_undo' ? name : name + keyOf(rows.length ? rows : args);
       const prior = ledger.get(key);
       if (prior) return replay(prior);
-      if (!grant.permits(name, args, ctx.settings(), basis)) return operation(name, 'failed', [], '操作目标超出本次委托，未执行。');
+      if (!grant.permits(name, args, ctx.settings(), basis)) {
+        const monetary = name === 'variables_edit' && basis && args && typeof args === 'object' && 'changes' in args
+          && Array.isArray(args.changes) && args.changes.some((row, index, batch) => row && typeof row.path === 'string'
+            && (moneyCurrencyId(row, basis.state, batch, index) || row.path.replace(/^variable:/u, '').startsWith('/economy/balances')));
+        return operation(name, 'failed', [], '操作目标超出本次委托，未执行。'
+          + (monetary ? '请确认金额、币种及具体账户或资产。' : ''));
+      }
       if (name === 'workflow_resume') {
         // An early call is not a paid attempt. Leave it retryable after the actual prerequisites succeed.
         const ready = grant.prerequisites.every(step => {

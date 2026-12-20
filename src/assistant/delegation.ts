@@ -89,6 +89,7 @@ function variableTarget(clause: Directive, change: Record<string, unknown>, stat
 
 const stages = { story: /正文|story/, entities: /接触|实体|人物|entities/, variables: /变量|variables/, world: /场外|网络|世界|world/ };
 function recovery(text: string, args: Record<string, unknown>, game?: ReadGame) {
+  if (args.regenerate === true) return args.stage === 'story' && /(?:重新生成|重写|从头生成)(?:本回合|本轮)?正文|正文(?:重新生成|重写|从头生成)/u.test(text);
   const selected = Object.entries(stages).filter(([, re]) => re.test(text));
   if (!args.stage) return /结算|未完成|继续本|继续当前|继续工作流/.test(text) || (!selected.length && !/补算|候选/.test(text));
   if (!selected.length) return Object.entries(game?.draft?.stageStatus ?? {})

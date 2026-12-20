@@ -850,6 +850,22 @@ export class SaveRepository {
     });
   }
 
+  /** Describe the exact saved draft binding without capturing or opening a book library. */
+  async readWorldbookBinding(saveId: string, instance: string | null, draft?: TurnDraft) {
+    const sourceHash = draft && await storySourceHash(draft);
+    return transaction(this.database, ['saves', 'drafts', 'saveControls'], 'readonly', async tx => {
+      requireData(await request(tx.objectStore('saves').getKey(saveId)) !== undefined, 'NOT_FOUND', '存档不存在');
+      const control = await readControl(tx, saveId);
+      requireData(instance === controlInstance(control), 'DRAFT_CONFLICT', replacedMessage);
+      const current = await request(tx.objectStore('drafts').get(saveId));
+      const origin = control?.storyOrigin;
+      const frozen = sourceHash && origin && origin.sourceHash === sourceHash && origin.instance === instance &&
+        origin.owner === this.database.name && fingerprint(TurnDraftSchema.safeParse(current).data) === fingerprint(draft)
+        ? origin : undefined;
+      return { edition: control?.officialEdition ?? 'v2' as const, frozen };
+    });
+  }
+
   /** Serialized with publication by IndexedDB, without acquiring or interrupting the generation lock. */
   async setOfficialEdition(saveId: string, instance: string | null | undefined, expected: OfficialEdition, edition: OfficialEdition): Promise<void> {
     IdSchema.parse(saveId);

@@ -19,6 +19,7 @@ interface WorkflowRun {
 /** Bound by the game screen using the same handlers and availability as the player controls. */
 export interface WorkflowActions extends ReadGame {
   resume?: WorkflowRun;
+  rewriteStory?: WorkflowRun;
   reason?: string;
   stages: Partial<Record<Stage, WorkflowRun>>;
   undo?: { cancelMemory(): void; onUndone(result: TurnUndoResult): void };
@@ -60,12 +61,12 @@ export function workflowActions(ctx: ActionContext): AssistantTool[] {
   const belongs = (game: ReadGame) => game.state.saveId === scope.saveId && game.state.createdAt === scope.createdAt
     && game.instance === scope.instance;
   return [
-    defineTool(resume, z.strictObject({ stage: z.enum(stageNames).optional() }), async ({ stage }, signal) => {
-      const title = stage ? '补算阶段候选 · ' + stage : '继续未完成阶段';
+    defineTool(resume, z.strictObject({ stage: z.enum(stageNames).optional(), regenerate: z.literal(true).optional() }), async ({ stage, regenerate }, signal) => {
+      const title = regenerate ? '从头重新生成正文候选' : stage ? '补算阶段候选 · ' + stage : '继续未完成阶段';
       const basis = await ctx.game();
       const page = currentActions(ctx, basis);
       if (!page || !belongs(basis)) return operation(title, 'failed', [], stale);
-      const run = stage ? page.stages[stage] : page.resume;
+      const run = regenerate ? page.rewriteStory : stage ? page.stages[stage] : page.resume;
       if (!run || !basis.draft) return operation(title, 'failed', [], '当前没有此操作入口。' + (page.reason ?? ''));
 
       const receipt: GenerationReceipt = { signal };

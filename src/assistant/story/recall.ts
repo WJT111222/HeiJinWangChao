@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { historyRecords, searchHistory } from '../../domain/memories/history';
 import { recallJournal } from '../../domain/memories/recall';
+import { calendarClock, isSupportedTimeZone, preflightClock } from '../../domain/localTime';
 import type { GameState } from '../../domain/state';
 import { layers, storyRecords, type StoryRecord } from './records';
 
@@ -10,8 +11,11 @@ const words = new Intl.Segmenter('zh-CN', { granularity: 'word' });
 export const recallInput = z.object({
   query: z.string().optional().describe('自然语言线索或原文短语。可配合其他条件定位，默认为按时间浏览'),
   person: selector, location: selector, organization: selector, event: selector,
-  from: z.string().optional().describe('游戏时间 ISO 或北京时间日期 YYYY-MM-DD，含起点'),
+  from: z.string().optional().describe('带偏移的游戏时间 ISO，或当地日期 YYYY-MM-DD，含起点'),
   to: z.string().optional().describe('含终点'), turnId: z.string().optional(),
+  timeZone: z.string().optional().describe('玩家明确指定的 IANA 时区。省略使用当前当地日历，旧档固定东八区'),
+  dateBasis: z.literal('recorded').optional().describe('按事件当时记录的当地日期查找'),
+  relativeDay: z.enum(['today', 'yesterday']).optional().describe('相对游戏日期；跨时区产生歧义时请再明确日期和时区'),
   layer: z.enum(layers).optional().describe('journal 仅正文，relationship 关系变化，npc 人物独立记忆'),
   oldestFirst: z.boolean().optional(), ...paging,
 });
@@ -23,9 +27,25 @@ export interface Hit extends StoryRecord {
   linkedBy?: string;
 }
 
-function timestamp(value: string, end: boolean) {
-  const time = end ? 'T23:59:59.999+08:00' : 'T00:00:00+08:00';
-  return Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + time : value);
+const dateOnly = /^\d{4}-\d{2}-\d{2}$/u;
+const isoInstant = /T.*(?:Z|[+-]\d{2}:\d{2})$/u;
+const oneDay = 86_400_000;
+
+export function recallDateScope(state: GameState, args: Filters): { filters: Filters } | { clarification: string } {
+  if (args.timeZone && !isSupportedTimeZone(args.timeZone))
+    return { clarification: '无法识别指定的时区，请提供明确的 IANA 时区或带偏移的游戏时间。' };
+  if (!args.relativeDay) return { filters: args };
+  if (state.openingTimePending) return { clarification: '开局时间还未确认，请提供明确的日期。' };
+  const at = Date.parse(state.worldClock), zone = args.timeZone ?? state.timeZone;
+  const local = preflightClock(at, zone)?.slice(0, 10);
+  if (!local) return { clarification: '无法确定当前当地日期，请给出明确的日期或时区。' };
+  const last = state.journal.at(-1)?.scene;
+  if (!args.timeZone && last && last.timeZone !== state.timeZone
+    && preflightClock(at, last.timeZone)?.slice(0, 10) !== local)
+    return { clarification: '跨区前后此刻对应不同日期。请说明按原所在地还是当前所在地的日期查询。' };
+  const day = args.relativeDay === 'today' ? local
+    : new Date(Date.parse(local + 'T00:00:00Z') - oneDay).toISOString().slice(0, 10);
+  return { filters: { ...args, from: day, to: day } };
 }
 
 function filtersFor(state: GameState, args: Filters) {
@@ -52,8 +72,19 @@ function filtersFor(state: GameState, args: Filters) {
     select(row => row.event === title || (row.event !== undefined &&
       (state.events[row.event]?.title === title || state.retiredEvents[row.event]?.detail?.title === title)));
   }
-  const from = args.from ? timestamp(args.from, false) : -Infinity;
-  const to = args.to ? timestamp(args.to, true) : Infinity;
+  const recordedZones = args.dateBasis === 'recorded'
+    ? new Map(state.journal.map(entry => [entry.turnId, entry.scene?.timeZone])) : undefined;
+  function within(value: string | undefined, row: StoryRecord, at: number, end: boolean) {
+    if (!value) return true;
+    if (dateOnly.test(value)) {
+      const date = (recordedZones && !args.timeZone
+        ? calendarClock(row.at!, recordedZones.get(row.sourceTurnIds[0]))
+        : preflightClock(at, args.timeZone ?? state.timeZone))?.slice(0, 10);
+      return date !== undefined && (end ? date <= value : date >= value);
+    }
+    const bound = isoInstant.test(value) ? Date.parse(value) : NaN;
+    return end ? at <= bound : at >= bound;
+  }
   return {
     link(row: StoryRecord) {
       for (const filter of selectors) if (filter.match(row)) {
@@ -65,7 +96,7 @@ function filtersFor(state: GameState, args: Filters) {
       if (args.turnId && !row.sourceTurnIds.includes(args.turnId)) return false;
       if (args.from || args.to) {
         const at = Date.parse(row.at ?? '');
-        if (!(at >= from && at <= to)) return false;
+        if (!Number.isFinite(at) || !within(args.from, row, at, false) || !within(args.to, row, at, true)) return false;
       }
       return selectors.every(filter => filter.match(row) || (row.layer === 'journal' && filter.turns.has(row.sourceTurnIds[0])));
     },

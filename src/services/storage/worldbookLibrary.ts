@@ -283,7 +283,7 @@ export class WorldbookLibrary {
 
   /** 只读查询不能初始化开关、创建书库或升级旧库。 */
   static openExisting(options: OpenLibraryOptions = {}): Promise<
-    { ok: true; library: Pick<WorldbookLibrary, 'shelf' | 'listVersions' | 'getRelease' | 'close'> } | LibraryFailure
+    { ok: true; library: Pick<WorldbookLibrary, 'shelf' | 'listVersions' | 'getRelease' | 'readWorldview' | 'close'> } | LibraryFailure
   > {
     return WorldbookLibrary.connect(options, true);
   }

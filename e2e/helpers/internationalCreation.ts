@@ -4,6 +4,7 @@ import type { AiMessage } from '../../src/services/ai/protocols';
 import { talentAi } from '../../src/tests/fixtures/talentAi';
 import { variableTextEnvelope } from '../../src/tests/fixtures/variableReply';
 import { defaultSettings, settingsKey } from '../../src/ui/settings/model';
+import { assistantEndpoint } from './assistantActions';
 import { waitForCommittedTurn } from './gameLayout';
 import { cmd } from './systemFlow';
 
@@ -47,11 +48,11 @@ export async function setupJourney(page: Page, theme: 'day' | 'night' = 'night',
       default: throw Error('意外的生成请求 ' + request.model);
     }
   });
-  await page.context().addInitScript(() => {
+  await page.context().addInitScript(assistantEndpoint => {
     const native = window.fetch.bind(window);
     window.fetch = async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-      if (url.origin === location.origin) return native(input, init);
+      if (url.origin === location.origin || url.origin === assistantEndpoint) return native(input, init);
       if (url.origin !== 'https://system-flow.mock.invalid') throw Error('不允许外部请求');
       if (init?.method === 'GET') return Response.json({ data: [] });
       const body = String(init?.body);
@@ -61,7 +62,7 @@ export async function setupJourney(page: Page, theme: 'day' | 'night' = 'night',
       const frame = JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] });
       return new Response('data: ' + frame + '\n\ndata: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
     };
-  });
+  }, assistantEndpoint);
   const { config } = talentAi('openai');
   config.channels[0].baseUrl = 'https://system-flow.mock.invalid/v1';
   const settings = defaultSettings();

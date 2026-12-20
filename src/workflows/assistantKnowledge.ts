@@ -3,7 +3,7 @@ import type { Contribution } from '../assistant/types';
 const coordinator = 'src/workflows/turnCoordinator.ts#TurnCoordinator';
 export const resume = {
   id: 'workflow_resume', domain: 'workflow', kind: 'action',
-  description: '恢复工作流，可能产生模型费用。省略 stage，沿已绑定行动继续未完成阶段并尝试正式结算，保留已有可用候选。仅要求重算单阶段候选时传 stage，可能替换该阶段并使后续候选失效，不结算。story 会从头生成，断点续写请省略 stage。',
+  description: '恢复工作流，可能产生费用。省略 stage 可沿已绑定行动和冻结世界书继续断点或未完成阶段并尝试结算。补算单阶段只保存候选。仅当玩家明确要求从头重写正文时传 stage=story 和 regenerate=true，从当前世界书版本建立新请求依据，不结算。',
   conditions: ['存在可继续的草稿'], sources: [coordinator, 'src/ui/game/GameScreen.tsx#GameScreen'], related: ['feature:resumeWorld'],
 } as const;
 

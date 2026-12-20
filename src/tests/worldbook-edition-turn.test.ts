@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { readSession } from '../assistant/session';
 import { createTurnDraft, rerollStory } from '../domain/drafts';
 import { globalOfficialIds, officialIds, type OfficialEdition } from '../domain/worldbook/mainWorldbook';
 import { createBlankRelease, reviseRelease } from '../domain/worldbook/release';
@@ -9,6 +10,7 @@ import { promptOverridesKey } from '../prompts/overrides';
 import { AiClient } from '../services/ai/client';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { restoreWorldview, withWorldbookLibrary, worldviewDigest } from '../services/worldbook/mainWorldview';
+import { defaultSettings } from '../ui/settings/model';
 import { StoryStage } from '../workflows/storyStage';
 import { VariableStage } from '../workflows/variableStage';
 import { WorldStage } from '../workflows/worldStage';
@@ -134,6 +136,17 @@ it('全球版截断后切回原版，续写和续写重试保留旧来源，明�
   expect(interrupted.storyPartial?.text).toBe(partial);
   const lease = await repo.prepareWorldview(interrupted, true);
   await switchTo('v2');
+  const { state, instance } = await repo.loadGame(saveId);
+  const session = readSession({ scope: { saveId, createdAt: state.createdAt, instance }, repository: repo,
+    settings: defaultSettings }, [], '核对当前官方世界书和冻结来源', []);
+  const signal = new AbortController().signal;
+  const list = await session.tools.find('worldbook_list')!.run({}, signal);
+  expect(list.evidence.owner).toMatchObject({ saveId, revision: state.revision });
+  expect(list.data).toMatchObject({ boundEdition: 'v2', books: officialIds.map(bookId => ({ bookId, edition: 'v2' })),
+    frozenStory: { edition: 'v3', turnId: interrupted.turnId, activeOfficialResources: [...globalOfficialIds] } });
+  const historical = await session.tools.find('worldbook_read')!.run({ source: 'official', bookId: officialIds[0], edition: 'v3' }, signal);
+  expect(historical.data).toMatchObject({ bookId: globalOfficialIds[0], slotId: officialIds[0], edition: 'v3' });
+  expect(await repo.loadDraft(saveId)).toEqual(interrupted);
   await expect(run.story.generate({ ...await input(), continuation: true, onFailureSaved() {} })).rejects.toThrow();
   const finished = await run.story.generate({ ...await input(), continuation: true });
   expect(finished.story?.narrative).toContain('他来到码头。');
