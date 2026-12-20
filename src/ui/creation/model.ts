@@ -46,18 +46,19 @@ const ManualCityDraftSchema = z.strictObject({
   name: z.string(), country: placeLabel.optional(), admin1: placeLabel.optional(),
   localName: z.string().optional(), timeZone: z.string().optional(),
 });
+const worldviewFields = { cityWorldview: z.string().optional(), worldviewConfirmed: z.boolean().optional() };
 const cityFields = {
   city: z.enum(['chongqing', 'shanghai', 'harbin', 'guangzhou', 'beijing', 'hangzhou', 'changsha', 'sanya', 'custom']),
   cityConfirmed: z.boolean().optional(),
   customCity: CustomCityChoiceSchema.optional(),
   // 介绍在离开城市步骤时检查长度，超长输入也应能恢复。
   cityIntro: z.string().optional(),
-  cityWorldview: z.string().optional(),
-  worldviewConfirmed: z.boolean().optional(),
+  ...worldviewFields,
   manualCityDraft: ManualCityDraftSchema.optional(),
   cityTimeZoneDraft: z.string().optional(),
   internationalBeforeEdit: z.strictObject({
     customCity: InternationalCitySchema.optional(), cityIntro: z.string().optional(), cityConfirmed: z.boolean().optional(),
+    worldview: z.strictObject(worldviewFields).optional(),
   }).optional(),
 };
 const PersonFormSchema = z.strictObject({

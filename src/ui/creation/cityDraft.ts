@@ -31,11 +31,14 @@ export function switchCreationScope(form: Creation, scope: Scope): Creation {
   return { ...shared, ...next, cityDraft: { scope, inactive } };
 }
 
-function beforeEdit(form: Creation) {
+function beforeEdit(form: Creation, nextId?: string) {
   const { customCity, cityIntro, cityConfirmed } = form;
-  return form.internationalBeforeEdit ?? {
+  const original: NonNullable<Creation['internationalBeforeEdit']> = form.internationalBeforeEdit ?? {
     customCity: customCity && 'geography' in customCity ? customCity : undefined, cityIntro, cityConfirmed,
   };
+  // 第一次换城才记录原稿。同城校时期间改写的世界观也属于原城。
+  if (!original.customCity || original.worldview || original.customCity.id === nextId) return original;
+  return { ...original, worldview: { cityWorldview: form.cityWorldview, worldviewConfirmed: form.worldviewConfirmed } };
 }
 
 function introFor(form: Creation, city: InternationalCity) {
@@ -47,7 +50,7 @@ function introFor(form: Creation, city: InternationalCity) {
 /** 连续浏览只替换候选。取消时始终回到这轮编辑前，不把上一座城市的介绍附到下一座。 */
 export function beginInternationalCity(form: Creation, city: InternationalCity): Creation {
   const current = switchCreationScope(form, 'international');
-  const original = beforeEdit(current);
+  const original = beforeEdit(current, city.id);
   return {
     ...current, city: 'custom', cityConfirmed: false, internationalBeforeEdit: original, manualCityDraft: undefined,
     customCity: original.customCity?.id === city.id ? original.customCity : city, cityIntro: introFor(current, city),
@@ -74,11 +77,18 @@ export function confirmInternationalCity(form: Creation, city: InternationalCity
   };
 }
 
-export function cancelInternationalCity(form: Creation): Creation {
+export function hasCandidateWorldviewEdit(form: Creation): boolean {
+  const saved = form.internationalBeforeEdit?.worldview;
+  return !!saved && (saved.cityWorldview ?? '') !== (form.cityWorldview ?? '');
+}
+
+export function cancelInternationalCity(form: Creation, worldview: 'restore' | 'keep' = 'restore'): Creation {
   const original = form.internationalBeforeEdit;
   if (!original) return form;
+  const saved = worldview === 'restore' && original.worldview;
   return {
     ...form, customCity: original.customCity, cityConfirmed: original.cityConfirmed, cityIntro: original.cityIntro,
+    ...(saved && { cityWorldview: saved.cityWorldview, worldviewConfirmed: saved.worldviewConfirmed }),
     internationalBeforeEdit: undefined, manualCityDraft: undefined, cityTimeZoneDraft: undefined,
   };
 }

@@ -233,6 +233,30 @@ test('不同州同名检索、选择后取消、移动端返回保留查询和�
     id: 'geo-gn-5440032', geography: { admin1: { code: 'CO' }, timeZone: 'America/Denver' } } });
 });
 
+test('冒险模式取消换城时可恢复原城世界观或明确保留改稿 @ui-webkit', async ({ page, isMobile }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /开始新游戏/ }).click();
+  await page.getByRole('radio', { name: /冒险模式/ }).check();
+  await page.getByRole('button', { name: /下一步/ }).click();
+  await openInternational(page);
+  await searchCity(page, 'US', 'Springfield', 'geo-gn-5440032');
+  await confirmCity(page);
+  const worldview = page.getByRole('textbox', { name: '城市世界观', exact: true });
+  await worldview.fill('高原小镇的故事。');
+  for (const choice of ['恢复原稿', '保留改稿']) {
+    if (isMobile) await button(page, '更换城市').click();
+    await row(page, 4173892).click();
+    await worldview.fill('海湾小镇的故事。');
+    if (choice === '保留改稿') await page.reload();
+    await button(page, '取消选择').click();
+    await button(page, choice).click();
+    await expect(travelFile(page)).toHaveAttribute('data-selected-city', 'geo-gn-5440032');
+    const content = choice === '保留改稿' ? '海湾小镇的故事。' : '高原小镇的故事。';
+    await expect(worldview).toHaveValue(content);
+    expect(await draft(page)).toMatchObject({ cityConfirmed: true, cityWorldview: content });
+  }
+});
+
 test('手填同名地点只在时区确认后获得独立身份，刷新和修改后保留 UUID @ui-webkit', async ({ page, isMobile }) => {
   await start(page);
   await openInternational(page);

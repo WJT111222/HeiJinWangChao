@@ -2,11 +2,13 @@ import { IDBFactory } from 'fake-indexeddb';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { confirmManualCity, InternationalCitySchema } from '../domain/cities/international';
+import { AiClient } from '../services/ai/client';
+import { completeCreation } from '../services/ai/creationCompletion';
 import { writeDocument } from '../services/local/documents';
 import { SaveRepository } from '../services/storage/saveRepository';
 import {
   beginInternationalCity, cancelInternationalCity, confirmInternationalCity, creationCurrencyLabel,
-  creationScope, editManualCity, internationalCityIssue, switchCreationScope,
+  creationScope, editManualCity, hasCandidateWorldviewEdit, internationalCityIssue, switchCreationScope,
 } from '../ui/creation/cityDraft';
 import { CreationReview } from '../ui/creation/CreationReview';
 import { readCreationDraft } from '../ui/creation/draftStorage';
@@ -15,9 +17,10 @@ import {
   type Creation,
 } from '../ui/creation/model';
 import { applyOpeningPack, OpeningPackSchema, openingSettings } from '../ui/creation/openingPacks';
-import { creationEdition } from '../ui/creation/useCreationCompletion';
+import { creationCompletionInput, creationEdition } from '../ui/creation/useCreationCompletion';
 import { defaultSettings } from '../ui/settings/model';
 import { authoredCompanions } from './fixtures/initialCompanions';
+import { talentAi, talentJson } from './fixtures/talentAi';
 import phase2 from './fixtures/phase2Creation.json';
 
 const tokyo = InternationalCitySchema.parse(phase2.pack.settings.customCity);
@@ -92,6 +95,50 @@ it('连续预览、更换、切回和取消以身份为准，不串用同名城�
   expect(cancelInternationalCity(reloaded)).toEqual(selected);
   const original = confirmInternationalCity(beginInternationalCity(selected, tokyo), tokyo);
   expect(original.cityIntro).toBe('原介绍');
+});
+
+it('换城时手写或 AI 改写的世界观可随取消恢复，也可明确保留改稿', async () => {
+  const selected = { ...confirmInternationalCity(domestic(), tokyo), cityIntro: '东京介绍',
+    cityWorldview: '东京商店街', worldviewConfirmed: true };
+  const london = InternationalCitySchema.parse({ id: 'geo-gn-2643743', name: '伦敦', region: '英国',
+    geography: { source: 'geonames', dataVersion: '3.0.2', country: { code: 'GB', name: '英国' }, timeZone: 'Europe/London' } });
+  const directory = beginInternationalCity(selected, london);
+  expect(hasCandidateWorldviewEdit(directory)).toBe(false);
+  const manual = editManualCity(selected, { name: london.name, country: london.geography.country });
+  const input = creationCompletionInput('worldview', manual)!;
+  expect(input).toMatchObject({ cityName: london.name });
+  const { config, vault } = talentAi();
+  const result = await completeCreation(input, config, vault, {
+    officialEdition: creationEdition(manual), signal: new AbortController().signal,
+  }, new AiClient(async () => talentJson('deepseek', '伦敦码头')));
+  if (result.kind !== 'worldview') throw new Error('未生成城市世界观');
+  for (const edited of [{ ...directory, cityWorldview: '伦敦旧街' }, { ...manual, cityWorldview: result.text }]) {
+    const china = refresh(switchCreationScope({ ...edited, initialScale: { coreNpc: 7 } }, 'china'));
+    expect(china.cityWorldview).toBe(domestic().cityWorldview);
+    const current = refresh(switchCreationScope(china, 'international'));
+    expect(hasCandidateWorldviewEdit(current)).toBe(true);
+    const restored = cancelInternationalCity(current);
+    expect(restored).toEqual({ ...selected, initialScale: { coreNpc: 7 } });
+    expect(openingSettings(restored).cityWorldview).toBe(selected.cityWorldview);
+    expect(buildCreationState(restored, defaultSettings()).playMode).toMatchObject({ cityWorldview: selected.cityWorldview });
+    expect(cancelInternationalCity(current, 'keep')).toEqual({ ...restored, cityWorldview: edited.cityWorldview });
+  }
+});
+
+it('首次选城与同城校时不撤销世界观，替换已有城市可还原空白原稿', () => {
+  const first = beginInternationalCity(domestic(), tokyo);
+  const selected = confirmInternationalCity(first, tokyo);
+  const zone = beginInternationalCity(selected, tokyo);
+  for (const current of [first, zone]) {
+    const edited = refresh({ ...current, cityWorldview: '东京商店街' });
+    expect(hasCandidateWorldviewEdit(edited)).toBe(false);
+    expect(cancelInternationalCity(edited).cityWorldview).toBe(edited.cityWorldview);
+  }
+  const other = refresh({ ...editManualCity(selected, { name: '京都' }), cityWorldview: '京都旧巷' });
+  expect(hasCandidateWorldviewEdit(other)).toBe(true);
+  expect(cancelInternationalCity(other)).toEqual(selected);
+  expect(confirmInternationalCity(other, confirmManualCity({ name: '京都', country: tokyo.geography.country,
+    timeZone: 'Asia/Tokyo' })).cityWorldview).toBe('京都旧巷');
 });
 
 it('未填完的手填地点不产生 ID，跨入口、刷新后可取消，正式确认及修正时区沿用一个本地身份', async () => {

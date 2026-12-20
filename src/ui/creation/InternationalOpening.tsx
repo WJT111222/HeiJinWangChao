@@ -10,7 +10,7 @@ import { CreationGuilloche, creationCityVisual } from './CityChoice';
 import { ManualFields, ZoneField } from './InternationalCityFields';
 import { InternationalDirectory } from './InternationalDirectory';
 import { beginInternationalCity, cancelInternationalCity, confirmInternationalCity, creationCurrencyLabel,
-  editManualCity, type ManualCityDraft } from './cityDraft';
+  editManualCity, hasCandidateWorldviewEdit, type ManualCityDraft } from './cityDraft';
 import { creationCustomCity, type Creation } from './model';
 import './international-opening.css';
 
@@ -51,6 +51,7 @@ export default function InternationalOpening({ form, mobile, onChange, introFiel
   const [browse, setBrowse] = useState(false);
   const [error, setError] = useState('');
   const [replace, setReplace] = useState<(latest: Creation) => Creation>();
+  const [cancelChoice, setCancelChoice] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const detail = !!(city || fields);
   const showDirectory = !mobile || !detail || browse;
@@ -73,6 +74,7 @@ export default function InternationalOpening({ form, mobile, onChange, introFiel
 
   function apply(next: Creation) {
     setBrowse(false);
+    setCancelChoice(false);
     setError('');
     onChange(next);
   }
@@ -155,13 +157,21 @@ export default function InternationalOpening({ form, mobile, onChange, introFiel
           <p className="journey-notice">确认更换将清除「{original.customCity?.name}」的介绍。取消选择可保留原档案。</p>}
         {error && <p className="journey-notice" role="alert">{error}</p>}
         <div className="journey-actions">
-          {original && <button type="button" onClick={() => apply(cancelInternationalCity(form))}>取消选择</button>}
+          {original && <button type="button" onClick={() => hasCandidateWorldviewEdit(form)
+            ? setCancelChoice(true) : apply(cancelInternationalCity(form))}>取消选择</button>}
           {mobile && !original && <button type="button" onClick={() => setBrowse(true)}>更换城市</button>}
           {editing ? <button type="button" className="primary" onClick={confirm}>确认起点</button>
             : <span role="status">✓ 起点已确认</span>}
         </div>
       </div>}
     </section>
+    {cancelChoice && <Dialog title="保留哪份城市世界观？" small mobileVariant="confirm" onClose={() => setCancelChoice(false)}>
+      <p>你在换城期间修改了世界观。返回「{original?.customCity?.name}」后，只会保留选中的一份。</p>
+      <div className="dialog-actions">
+        <button type="button" onClick={() => apply(cancelInternationalCity(form, 'keep'))}>保留改稿</button>
+        <button type="button" className="primary" onClick={() => apply(cancelInternationalCity(form))}>恢复原稿</button>
+      </div>
+    </Dialog>}
     {replace && <Dialog title="更换城市" small mobileVariant="confirm" onClose={() => setReplace(undefined)}>
       <p>继续选择会清除正在编辑的城市资料与介绍。</p>
       <div className="dialog-actions">
