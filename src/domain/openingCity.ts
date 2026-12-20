@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { GameState } from './state';
 import { customCityIdPattern, findCnCity } from './cities/catalog';
 import { internationalProfileFields, isInternationalCityId } from './cities/international';
+import { internationalCurrencyWindows } from './cities/currency';
 import { specialAdministrativeRegions } from './cities/specialAdministrativeRegions';
 import { taiwanRegion } from './cities/taiwanCountiesAndCities';
 import { builtInCurrencies, sameDefinition, taiwanDollar, type Currency } from './economy/money';
@@ -106,22 +107,39 @@ export function openingCurrencySuggestion(id: string | null | undefined): Curren
   if (findCnCity(id)?.province === taiwanRegion) return taiwanDollar;
 }
 
+/** New openings only. Use a confirmed identity or snapshot, never a display name. */
+export function openingCityTimeZone(id: string | null | undefined, profile?: OpeningCityProfile) {
+  if (openingCity(id)) return 'Asia/Shanghai';
+  if (profile && 'geography' in profile && matchesCityProfile(id, profile)) return profile.geography.timeZone;
+  const city = findCnCity(id);
+  if (!city) return undefined;
+  if (city.code === '810000') return 'Asia/Hong_Kong';
+  if (city.code === '820000') return 'Asia/Macau';
+  if (city.province === taiwanRegion) return 'Asia/Taipei';
+  return 'Asia/Shanghai';
+}
+
 /** 生成上下文只投影只读开局背景，当前位置走地点引用。 */
 export function openingCityContext(state: Parameters<typeof openingCityIdentity>[0] & {
-  openingInitializationPending?: boolean; economy?: Pick<GameState['economy'], 'currencies'>;
-}) {
+  openingInitializationPending?: boolean; openingTimePending?: boolean; economy?: Pick<GameState['economy'], 'currencies'>;
+}, forVariables = false) {
   const city = openingCityIdentity(state);
   if (!city) return undefined;
   const profile = state.openingCityProfile;
-  let currencyId: string | undefined;
+  let currencyHint: string | undefined;
+  let currencyWindows: ReturnType<typeof internationalCurrencyWindows> | undefined;
   if (state.openingInitializationPending) {
     if (profile && 'geography' in profile) {
-      const suggestion = profile.geography.currencySuggestion;
+      const suggestion = !state.openingTimePending && profile.geography.currencySuggestion;
       const existing = suggestion && state.economy?.currencies[suggestion.id];
-      if (suggestion && (!existing || sameDefinition(existing, suggestion))) currencyId = suggestion.id;
-    } else currencyId = openingCurrencySuggestion(city.id)?.id;
+      if (suggestion && (!existing || sameDefinition(existing, suggestion)))
+        currencyHint = `${suggestion.id}（precision=${suggestion.precision}）`;
+      if (state.openingTimePending && forVariables)
+        currencyWindows = internationalCurrencyWindows(profile.geography.country.code, state.economy?.currencies);
+    } else currencyHint = openingCurrencySuggestion(city.id)?.id;
   }
   return { name: city.name, region: city.region, source: city.kind === 'official' ? '官方城市' : '玩家自选城市',
     ...(city.intro ? { intro: city.intro } : {}),
-    ...(currencyId ? { currencySuggestion: `未指定币种的当地开局金额可用 ${currencyId}；玩家明确的币种和资产设定优先。按已确认的事实初始化账户。` } : {}) };
+    ...(currencyWindows ? { currencyWindows } : {}),
+    ...(currencyHint ? { currencySuggestion: `未指定币种的当地开局金额可用 ${currencyHint}。玩家明确的币种和资产设定优先。按已确认的事实初始化账户。` } : {}) };
 }

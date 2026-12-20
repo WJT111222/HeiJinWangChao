@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { GameState } from '../../domain/state';
 import { accountBalances, debtLabels, ownedAssets } from '../panels/economyView';
-import { phoneDate, phoneRecordMoney } from './phoneView';
+import { loanDate, phoneDate, phoneRecordMoney } from './phoneView';
 
 function Card({ title, children }: { title: string; children: ReactNode[] }) {
   return (
@@ -61,6 +61,7 @@ export function PhoneAssets({
       </section>
       <Card title="贷款">
         {Object.values(economy.debts).map((debt) => {
+          const localDue = debt.dueAt && loanDate(debt.dueAt, state.timeZone);
           const collateral = assets.filter((a) => debt.collateralAssetIds.includes(a.id)).map((a) => a.name);
           return (
             <div
@@ -87,7 +88,7 @@ export function PhoneAssets({
               </span>
               <span className="ph-value" data-due={soon.has(debt.id) || undefined}>
                 {show(debt.outstanding,debt.currencyId)}
-                <small>{debt.dueAt ? phoneDate(debt.dueAt) + '到期' : '未约定期限'}</small>
+                <small>{localDue ? phoneDate(localDue) + '到期' : debt.dueAt ? '当地到期日待确认' : '未约定期限'}</small>
               </span>
             </div>
           );

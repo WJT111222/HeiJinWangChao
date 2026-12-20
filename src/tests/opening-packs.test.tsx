@@ -76,8 +76,9 @@ describe('开局包独立本地文档', () => {
     const storage = new MemoryStorage(), store = new OpeningPackStore(storage), form = packForm();
     form.worldClock = '2001-01-01T00:00:00+08:00'; delete form.openingTimePending;
     const pack = store.save('城市生活', form);
+    expect(pack.settings).not.toHaveProperty('clockMode');
     expect(Object.keys(pack.settings).sort()).toEqual(Object.keys(form).filter(key =>
-      !['version', 'saveId', 'worldClock', 'openingTimePending', 'step', 'cityConfirmed'].includes(key)).sort());
+      !['version', 'saveId', 'worldClock', 'clockMode', 'openingTimePending', 'step', 'cityConfirmed'].includes(key)).sort());
     const loaded = store.list().packs[0];
     expect(loaded).toEqual(pack);
     expect(applyOpeningPack(loaded).cityConfirmed).toBe(true);

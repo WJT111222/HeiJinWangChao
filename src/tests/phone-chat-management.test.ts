@@ -197,3 +197,17 @@ it('修改时钟与冻结私聊不相容时，存档编辑的预览和保存给�
   expect(await repo.loadVariableSnapshot(saveId)).toEqual(base);
   expect(base.draft?.phoneFreeze).toEqual(frozen.phoneFreeze);
 });
+
+it('同一私聊基准时刻可用其他偏移，毫秒差仍拒绝，草稿和备份保留原记时间', async () => {
+  const { state, draft, instance } = await repo.loadGame(saveId);
+  const row = { id: crypto.randomUUID(), baseTurnId: state.journal.at(-1)!.turnId, text: '到家报个平安。', reply: receipt };
+  const submit = (at: string) => repo.appendPhoneExchange(state, draft, instance ?? null,
+    { ...row, at }, new AbortController().signal);
+  const ms = Date.parse(state.worldClock);
+  await expect(submit(new Date(ms - 1).toISOString())).rejects.toMatchObject({ code: 'PHONE_TARGET' });
+  const at = new Date(ms).toISOString();
+  expect(at).not.toBe(state.worldClock);
+  expect((await submit(at)).phonePending).toEqual([{ ...row, at }]);
+  const text = await serializeBackup(await repo.exportBackup([saveId]), 'test');
+  expect((await parseBackup(text)).entries[0]).toMatchObject({ ok: true, draft: { phonePending: [{ ...row, at }] } });
+});

@@ -1,5 +1,5 @@
 import { isCustomCityId, openingCity, openingCityIdentity } from '../../domain/openingCity';
-import { chinaCalendar } from '../../domain/openingTime';
+import { gameCalendar, offsetLabel } from '../timeDisplay';
 import type { GameState } from '../../domain/state';
 import type { OfficialCityKey as OfficialKey } from '../../domain/openingCity';
 import { mixHexColor } from '../appearanceColor';
@@ -61,8 +61,8 @@ function classifyWeather(text: string): readonly [weather: AtmosphereWeather, se
   }
 }
 
-export function deriveAtmosphere(state: Pick<GameState, 'openingCityId' | 'openingCityProfile' | 'openingTimePending' | 'worldClock' | 'weatherText'>) {
-  const clock = state.openingTimePending ? undefined : chinaCalendar(state.worldClock);
+export function deriveAtmosphere(state: Pick<GameState, 'openingCityId' | 'openingCityProfile' | 'openingTimePending' | 'worldClock' | 'timeZone' | 'weatherText'>) {
+  const clock = state.openingTimePending ? undefined : gameCalendar(state.worldClock, state.timeZone);
   const hour = clock ? clock.hour + clock.minute / 60 : 21;
   const time = hour < 5 || hour >= 23 ? 'late' : hour < 7 ? 'dawn' : hour < 17 ? 'day' : hour < 19 ? 'dusk' : 'night';
   const [weather, weatherSeal] = classifyWeather(state.weatherText);
@@ -122,9 +122,9 @@ export function deriveSky(
 }
 
 // Keep the scene label tied to the actual clock, regardless of visual settings.
-export function timeOfDayLabel(state: Pick<GameState, 'worldClock' | 'openingTimePending'>) {
+export function timeOfDayLabel(state: Pick<GameState, 'worldClock' | 'timeZone' | 'openingTimePending'>) {
   if (state.openingTimePending) return undefined;
-  const hour = chinaCalendar(state.worldClock).hour;
+  const hour = gameCalendar(state.worldClock, state.timeZone).hour;
   return hour < 5 || hour >= 23 ? '深夜' : hour < 7 ? '黎明' : hour < 9 ? '早晨'
     : hour < 12 ? '上午' : hour < 13 ? '中午' : hour < 17 ? '下午'
     : hour < 19 ? '黄昏' : '夜晚';
@@ -155,7 +155,7 @@ export function dx(n: number) {
   const letters: Record<string, string> = { 一: '壹', 二: '贰', 三: '叁', 四: '肆', 五: '伍', 六: '陆', 七: '柒', 八: '捌', 九: '玖', 十: '拾', 百: '佰', 零: '零' };
   return cn(n).replace(/[一二三四五六七八九十百零]/g, c => letters[c]);
 }
-export function sceneTime(time: string) {
-  const c = chinaCalendar(time);
-  return `${cn(c.month)}月${cn(c.day)}日 · ${c.weekday} · ${cn(c.hour)}时${c.minute ? cn(c.minute) + '分' : '整'}`;
+export function sceneTime(time: string, timeZone?: string) {
+  const c = gameCalendar(time, timeZone);
+  return `${cn(c.month)}月${cn(c.day)}日 · ${c.weekday} · ${cn(c.hour)}时${c.minute ? cn(c.minute) + '分' : '整'}${offsetLabel(time, timeZone)}`;
 }

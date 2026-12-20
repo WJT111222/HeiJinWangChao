@@ -1,4 +1,5 @@
 import { validateSceneEventUpdate } from '../../domain/events/scenePermission';
+import { keepRecordedTimes } from '../../domain/events/recordedTimes';
 import { requireData } from '../../domain/common';
 import { fingerprint } from '../../domain/commands';
 import type { DomainCommand } from '../../domain/commands';
@@ -7,8 +8,8 @@ import type { GameState } from '../../domain/state';
 
 export function validateVariableWork(state: GameState, draft: TurnDraft, projected: GameState, command: DomainCommand) {
   if (command.type !== 'SaveTask' && command.type !== 'SaveEvent') return;
-  const task = command.type === 'SaveTask' ? command.task : undefined;
-  const event = command.type === 'SaveEvent' ? command.event : undefined;
+  const task = command.type === 'SaveTask' ? keepRecordedTimes(state.tasks[command.task.id], command.task) : undefined;
+  const event = command.type === 'SaveEvent' ? keepRecordedTimes(state.events[command.event.id], command.event) : undefined;
   const work = task ?? event!;
   const old = task ? state.tasks[work.id] : state.events[work.id];
   if (event) validateSceneEventUpdate(state, projected, event, draft.turnId,draft.story);

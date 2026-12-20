@@ -1,10 +1,14 @@
+import { TimeZoneIdSchema } from '../../domain/cities/international';
 import { GameTimeSchema } from '../../domain/common';
 import { AiError, manualRetryOnly } from '../ai/errors';
 import type { ParsedVariableCommand } from '../../parsers/variableText';
 
 export class InvalidClockCandidate extends AiError {
   constructor(readonly source: string, readonly statement: ParsedVariableCommand, index: number, readonly unique: boolean) {
-    super('time_data', undefined, { commandIndex: index, fieldPath: 'worldClock', variableStep: 'mapping' });
+    const value = statement.value;
+    const invalidZone = value && typeof value === 'object' && !TimeZoneIdSchema.safeParse(Reflect.get(value, 'timeZone')).success;
+    super('time_data', undefined, { commandIndex: index, fieldPath: 'worldClock', variableStep: 'mapping',
+      ...(invalidZone ? { domainRule: 'clock_time_zone' } : {}) });
     manualRetryOnly.add(this); // Only the bounded single-field repair may retry this failure.
   }
 

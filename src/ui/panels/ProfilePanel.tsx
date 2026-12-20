@@ -15,7 +15,7 @@ export function ProfilePanel({ state, equipment, candidateTime, onEconomy, onNpc
 }) {
   const hero = state.protagonist;
   const place = locationText(state.locations, hero.locationId);
-  const age = personAge(hero, state.openingTimePending ? undefined : state.worldClock);
+  const age = personAge(hero, state.openingTimePending ? undefined : state.worldClock, state);
   const basics = { 姓名: hero.name, 年龄: age, 生日: hero.birthDate && formatBirthDate(hero.birthDate), 性别: hero.gender, 职业: hero.profession,
     外貌: hero.appearance, 性格: hero.personality, 背景: hero.background };
   const conditions = [
@@ -47,7 +47,7 @@ export function ProfilePanel({ state, equipment, candidateTime, onEconomy, onNpc
       <section className="pf-now"><div className="hd"><h4>此时此地</h4>
         <span className="city" aria-hidden="true">{openingCityIdentity(state)?.english.split(' · ')[0]}</span></div>
         <dl className="dl profile-details" data-candidate-time={Boolean(candidateTime)}>
-          <Detail label="当前时间">{state.openingTimePending ? '开局时间待确认' : dateTime(state.worldClock)}</Detail>
+          <Detail label="当前时间">{state.openingTimePending ? '开局时间待确认' : dateTime(state.worldClock, state.timeZone)}</Detail>
           {candidateTime && <Detail label="候选时间">{dateTime(candidateTime)}（未正式结算）</Detail>}
           <Detail label="地点">{state.locations[hero.locationId]?.name || '地点未确认'}</Detail>
           <Detail label="天气">{state.weatherText || '天气待确认'}</Detail>

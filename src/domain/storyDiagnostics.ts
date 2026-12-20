@@ -12,7 +12,7 @@ export const storyRuleNames = {
   opening_context: '待定开局时间与回合状态不一致', opening_protocol: '待定开局混用了普通回合时间声明',
   opening_missing: '开局时间未填写，缺少有效的起止时间', opening_duplicate: '结构化开局时间重复',
   opening_json: '开局时间不是合法 JSON', opening_format: '开局时间字段、格式或日历日期无效',
-  opening_timezone: '开局时间必须使用中国标准时间 +08:00', opening_reversed: '开局结束时间早于开始时间',
+  opening_timezone: '请核对城市时区和故事日期的实际偏移（如中国标准时间 +08:00）', opening_reversed: '开局结束时间早于开始时间',
   opening_year: '开局年份不是合法公历年份', opening_clock_conflict: '变量时钟与正文开局时间不一致',
   time_preflight: '正文时间规划未通过现有时间预检，可检查本页临时模型原文',
   time_duplicate: '正文时间结果不唯一', time_invalid_or_reversed: '正文时间结果无效或早于回合起点',

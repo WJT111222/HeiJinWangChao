@@ -74,7 +74,7 @@ export function playerPartners<T extends Person>(state: GameState, people: T[], 
   const preference = haremGenderPreference(state);
   const candidates = active && !canEnd(active.status, 'replaced') ? [] :
     people.filter(person => person.isContact && person.id !== active?.npcId &&
-      eligiblePartner(person, state.openingTimePending ? undefined : state.worldClock) &&
+      eligiblePartner(person, state.openingTimePending ? undefined : state.worldClock, state) &&
       haremJoinGenderAllowed(preference, person.gender));
   return { active, previous, candidates, autoDiary: love.autoDiary !== false };
 }

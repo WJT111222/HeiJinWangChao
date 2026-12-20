@@ -25,7 +25,7 @@ function checkPerson(state: GameState, target: PartnerRef, checkPreference: bool
   const person = state.npc[target.npcId];
   requireData(Object.hasOwn(state.npc, target.npcId) && person.identityKey === target.identityKey,
     'NPC_IDENTITY', '伴侣的稳定身份不符');
-  requireData(eligiblePartner(person, state.openingTimePending ? undefined : state.worldClock) &&
+  requireData(eligiblePartner(person, state.openingTimePending ? undefined : state.worldClock, state) &&
     (!checkPreference || haremJoinGenderAllowed(haremGenderPreference(state), person.gender)),
     'PARTNER_ELIGIBILITY', '绑定或确立关系需要符合私密偏好的已确认成年人物');
 }

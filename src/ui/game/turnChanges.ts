@@ -159,7 +159,10 @@ export function diffTurn(before:GameState,after:GameState):ChangeGroup[]{
  const [time,me,people,items,world,memories]=groups.map(g=>g.rows);
  const profile:ChangeTarget={panel:'人物档案'},map:ChangeTarget={panel:'地图',id:after.protagonist.locationId};
  const location=(state:GameState,id?:string)=>{if(!id)return '地点未记录';const value=locationText(state.locations,id);return [value.path,value.name].filter(Boolean).join(' › ');};
- if(Date.parse(before.worldClock)!==Date.parse(after.worldClock))time.push({key:'clock',subject:'时间',value:`${dateTime(before.worldClock)} → ${dateTime(after.worldClock)}`,oldValue:dateTime(before.worldClock),newValue:dateTime(after.worldClock),time:true,detail:elapsed(before.worldClock,after.worldClock),tone:'mod',target:profile});
+ if(Date.parse(before.worldClock)!==Date.parse(after.worldClock)) {
+  const oldValue=dateTime(before.worldClock,before.timeZone),newValue=dateTime(after.worldClock,after.timeZone);
+  time.push({key:'clock',subject:'时间',value:`${oldValue} → ${newValue}`,oldValue,newValue,time:true,detail:elapsed(before.worldClock,after.worldClock),tone:'mod',target:profile});
+ }
  if(before.protagonist.locationId!==after.protagonist.locationId)update(time,'place','地点',location(before,before.protagonist.locationId),location(after,after.protagonist.locationId),map,undefined,true);
  update(time,'weather','天气',text(before.weatherText),text(after.weatherText),profile);
  update(time,'environment','环境',text(before.environmentText),text(after.environmentText),profile);

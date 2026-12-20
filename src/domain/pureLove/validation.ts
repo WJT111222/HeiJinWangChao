@@ -9,8 +9,9 @@ import { isInitialCompanion } from '../npc/initialCompanions';
 import type { GameState } from '../state';
 import { relationshipMode, type PartnerSegment, type PartnerTransition, type PureLove, type RelationshipMode } from './schema';
 
-export function eligiblePartner(person: Pick<NPC, 'gender' | 'age' | 'birthDate'>, clock?: string) {
-  return (person.gender === 'female' || person.gender === 'male') && (personAge(person, clock) ?? -1) >= 18;
+export function eligiblePartner(person: Pick<NPC, 'gender' | 'age' | 'birthDate'>, clock?: string,
+  history?: Pick<GameState, 'journal' | 'appliedCommands' | 'timeZone'>) {
+  return (person.gender === 'female' || person.gender === 'male') && (personAge(person, clock, history) ?? -1) >= 18;
 }
 
 export function canEnd(status: PartnerSegment['status'], reason: PartnerTransition['endedBy']) {
@@ -66,7 +67,7 @@ function segmentIssue(segment: PartnerSegment, now: number, locations: GameState
 }
 
 // No preference check on load: changing the preference never revokes an existing relationship.
-export function relationshipIssue(state: Pick<GameState, 'locations' | 'initialCompanionId' | 'initialCompanionProfiles'> & {
+export function relationshipIssue(state: Pick<GameState, 'journal' | 'appliedCommands' | 'timeZone' | 'locations' | 'initialCompanionId' | 'initialCompanionProfiles'> & {
   relationshipMode?: RelationshipMode; harem?: unknown; pureLove?: PureLove;
   worldClock: string; openingTimePending?: true; npc: Record<string, NPC>;
 }) {
@@ -88,7 +89,7 @@ export function relationshipIssue(state: Pick<GameState, 'locations' | 'initialC
     if (!Object.hasOwn(state.npc, segment.npcId) || person.identityKey !== segment.identityKey) return '伴侣稳定身份不符';
     const active = segment.id === activeSegmentId;
     if (active !== (segment.status !== 'ended') || Date.parse(segment.history[0].at) < end) return '伴侣档案不能同时生效';
-    if (active && !eligiblePartner(person, state.openingTimePending ? undefined : state.worldClock)) return '现役伴侣须为已确认成年的男性或女性人物';
+    if (active && !eligiblePartner(person, state.openingTimePending ? undefined : state.worldClock, state)) return '现役伴侣须为已确认成年的男性或女性人物';
     if (segment.origin === 'opening' && (segment !== ordered[0] || !isInitialCompanion(state, segment.npcId)))
       return '开局指定须关联唯一的初始同伴';
     const issue = segmentIssue(segment, now, state.locations, state.openingTimePending);

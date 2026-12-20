@@ -183,7 +183,7 @@ export function parseStoryEnvelope(
   text: string, mode: 'opening' | 'regular', settings: Settings,
   minimum: number | null = settings.prompts.minNarrativeChars, completeTransport?: boolean, openingTimePending = false,
   normalFinish = completeTransport === true, diagnosticSecrets: readonly string[] = [],
-  interrupted = false,
+  interrupted = false, timeZone?: string,
 ) {
   const actions = settings.prompts.actionOptions;
   const { envelope, diagnostic } = splitStoryEnvelope(text, actions, completeTransport, normalFinish, interrupted);
@@ -223,7 +223,7 @@ export function parseStoryEnvelope(
     fail(new AiError('invalid_output', undefined, { storyRule: 'narrative_short', actualCount: narrativeChars, minimumCount: minimum }));
   const actionOptions = choices?.slice(0, storyActionOptionRange.max);
   const rawGuide = blocks['变量规划'] ?? '';
-  const { notes, guide, failureRule } = parseStoryGuide(rawGuide);
+  const { notes, guide, failureRule } = parseStoryGuide(rawGuide, timeZone);
   const parsed = StorySchema.safeParse({
     turnKind: mode,
     narrative,
@@ -233,7 +233,7 @@ export function parseStoryEnvelope(
   });
   if (!parsed.success) fail(storySchemaError(parsed.error));
   if (mode === 'opening' && openingTimePending) {
-    try { storyOpeningWindow(parsed.data.variableGuide); }
+    try { storyOpeningWindow(parsed.data.variableGuide, timeZone); }
     catch (error) {
       if (!(error instanceof StoryValidationError)) throw error;
       const storyRule = discardedOpeningTimeReason(rawGuide, failureRule) ?? error.diagnostic.storyRule;

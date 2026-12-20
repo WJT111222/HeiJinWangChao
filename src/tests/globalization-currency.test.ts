@@ -23,6 +23,7 @@ function opening({ id, name, region, code } = brazil, pending = false) {
     country: { code, name: region }, source: 'geonames', dataVersion: '3.0.2',
   } };
   if (!pending) {
+    delete form.clockMode; // Phase 1 fixed V2 draft without a city time zone.
     delete form.openingTimePending;
     form.worldClock = gameTime;
   }

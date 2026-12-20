@@ -7,7 +7,8 @@ import { readDocument, writeDocument } from '../../services/local/documents';
 // Only editable creation data. Runtime identity and the opening clock never enter a pack.
 export const OpeningSettingsSchema = z.strictObject(CreationSchema.shape).omit({
   companionBrief: true, companions: true,
-  worldviewConfirmed: true, cityConfirmed: true, pendingDifficulty: true, version: true, saveId: true, worldClock: true, openingTimePending: true, step: true,
+  worldviewConfirmed: true, cityConfirmed: true, pendingDifficulty: true, version: true, saveId: true,
+  worldClock: true, clockMode: true, openingTimePending: true, step: true,
 }).extend({ companions: z.array(CompanionDraftSchema.omit({ id: true })).max(maxInitialCompanions).optional() })
   .refine(singleTalent, '只能选择一种开局天赋');
 export const OpeningPackSchema = z.strictObject({

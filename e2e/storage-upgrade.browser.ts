@@ -137,7 +137,7 @@ for (const fixture of [...storageHistory, worldbookBaseline]) {
   });
 }
 
-for (const version of [19, 20]) test(`V${version} 跨标签升级后旧连接不能再写或重连，原有回执和撤回链保留`, async ({ page, context }) => {
+for (const version of [19, 20, 21]) test(`V${version} 跨标签升级后旧连接不能再写或重连，原有回执和撤回链保留`, async ({ page, context }) => {
   const fixture = storageHistory.find(item => item.kind === 'saves' && item.version === version)!;
   const old = await context.newPage();
   await seedDatabase(old, fixture);

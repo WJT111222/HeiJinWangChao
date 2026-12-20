@@ -3,12 +3,19 @@ import { expect, test } from './helpers/test';
 const presets = ['peinture-1118', 'peinture-1124', 'peinture-1203', 'meowssiah', 'meowssiah-219',
   'huluhulu-120', 'creation-corridor-086'];
 
-for (const preset of presets) {
-  test(preset + ' 在实际酒馆脚本执行后保留对应版本双本及玩家世界书', async ({ page }, info) => {
+const scenes = {
+  v2: { worldClock: '2026-12-20T23:40:00-08:00', timeZone: 'America/Los_Angeles', utcOffset: '-08:00',
+    weekday: '星期日', city: '洛杉矶', location: '洛杉矶' },
+  v3: { worldClock: '2027-01-01T00:15:00+05:45', timeZone: 'Asia/Kathmandu', utcOffset: '+05:45',
+    weekday: '星期五', city: '加德满都', location: '加德满都' },
+};
+for (const travel of [false, true]) for (const preset of presets) {
+  const title = travel ? ' 跨区后五协议实际出站当地日期、星期、时区与偏移' : ' 在实际酒馆脚本执行后保留对应版本双本及玩家世界书';
+  test(preset + title, async ({ page }, info) => {
     await page.addInitScript(selected =>
       localStorage.setItem('heijin.story-presets.v1', JSON.stringify({ enabled: true, selected, packages: {} })), preset);
     await page.goto('/');
-    const result = await page.evaluate(async () => {
+    const result = await page.evaluate(async destinations => {
       const paths = [
         '/src/presets/tavern/hostState.ts', '/src/presets/tavern/events.ts', '/src/presets/library.ts',
         '/src/services/ai/runtime.ts', '/src/services/ai/client.ts', '/src/services/ai/credentials.ts',
@@ -43,8 +50,19 @@ for (const preset of presets) {
           const [channel] = config.channels;
           if (channel.vertex) channel.vertex.projectId = 'test-project';
           vault.set(credentialId(channel), 'synthetic-worldbook-key');
-          for (const edition of ['v2', 'v3']) {
+          for (const edition of ['v2', 'v3'] as const) {
             const input = talentPromptInput('story', 'regular');
+            const destination = destinations?.[edition];
+            if (destination) {
+              // Preserve the Chongqing opening, move both the protagonist and the NPC on scene.
+              const { worldClock, timeZone, city } = destination;
+              const code = edition === 'v2' ? 'US' : 'NP';
+              const parentId = 'geo-country-' + code;
+              Object.assign(input.state, { worldClock, timeZone });
+              input.state.locations[parentId] = { id: parentId, name: code };
+              input.state.locations.arrival = { id: 'arrival', name: city, parentId, timeZone };
+              input.state.protagonist.locationId = input.state.npc.scene.locationId = 'arrival';
+            }
             input.draft = createTurnDraft(input.state.saveId, input.state.revision, 'wire', input.mode, input.userInput);
             input.worldview = await lib.worldview(edition);
             const books: string[] = await Promise.all(officialResources(edition).map(readPromptResource));
@@ -64,7 +82,10 @@ for (const preset of presets) {
             const wire = selected === 'huluhulu-120' ? body.replaceAll('\u2800', '') : body;
             const positions = encoded.map(text => wire.indexOf(text));
             const counts = encoded.map(text => wire.split(text).length - 1);
-            samples.push({ protocol, edition, failure, sends: wires.length, positions, counts, marker: body.split(marker).length - 1,
+            // Inspect the compact scenario after the script, including double-quoted tool descriptions.
+            const clocks = destination ? Array.from(wire.replace(/\\+"/gu, '"').matchAll(/\{"worldClock":"[^"]+","timeZone":"[^"]+","utcOffset":"[^"]+","weekday":"[^"]+"[^{}]*\}/gu),
+              match => JSON.parse(match[0])) : [];
+            samples.push({ protocol, edition, clocks, failure, sends: wires.length, positions, counts, marker: body.split(marker).length - 1,
               bytes: new TextEncoder().encode(body).length, versions: body.match(/｜V[23]\.0/g),
               tools: JSON.parse(body || '{}').tools?.length ?? 0 });
           }
@@ -72,8 +93,8 @@ for (const preset of presets) {
       } finally { listener.stop(); lib.close(); }
       return { selected, registered, samples, before, scripts: assistantView.snapshot().map(
         ({ name, status, error }: { name: string; status: string; error?: string }) => ({ name, status, error })) };
-    });
-    await info.attach('worldbook-wires', { contentType: 'application/json', body: JSON.stringify(result) });
+    }, travel ? scenes : undefined);
+    await info.attach(travel ? 'local-time-wires' : 'worldbook-wires', { contentType: 'application/json', body: JSON.stringify(result) });
     expect(result.selected).toBe(preset);
     expect(result.registered).toEqual(presets);
     expect(result.samples).toHaveLength(10);
@@ -89,6 +110,7 @@ for (const preset of presets) {
     for (const row of result.samples) {
       expect(row).toMatchObject({ sends: 1, failure: 'authorization', counts: [1, 1], marker: 1 });
       expect(row.versions).toEqual(Array(2).fill(row.edition === 'v2' ? '｜V2.0' : '｜V3.0'));
+      if (travel) expect(row.clocks).toEqual([scenes[row.edition]]);
       expect(row.positions[0]).toBeLessThan(row.positions[1]);
     }
   });

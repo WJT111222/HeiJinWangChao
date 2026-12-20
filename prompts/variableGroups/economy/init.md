@@ -1,5 +1,5 @@
 变量组：economy / init
-开局经济按玩家年龄、职业、家庭和城市设定，不虚构雇佣或债务。金额为原币整数最小单位。付款和转账账户用{currencyId,kind}，kind为cash或onlineBalance。openingInitializationPending=true 时可用一次 set opening.initialState 补天气、环境、余额和 expectedIncomes，已有值（含零）不覆盖，未知余额不当零。expectedAt 不早于候选 endAt，无安排用空数组，初始化不入账。
+开局经济按玩家年龄、职业、家庭和城市设定，不虚构雇佣或债务。玩家明确的资产和币种优先。未指定时参考 OPENING_CITY.currencySuggestion 或按正式起点当地日期匹配 currencyWindows（from、to 含首尾，缺 to 表示无截止），按 precision 写金额并明确 currencyId。无可靠依据不猜币种，示例不作默认。金额为原币整数最小单位。付款和转账账户用{currencyId,kind}，kind为cash或onlineBalance。openingInitializationPending=true 时可用一次 set opening.initialState 补天气、环境、余额和 expectedIncomes，已有值（含零）不覆盖，未知余额不当零。expectedAt 不早于候选 endAt，无安排用空数组，初始化不入账。
 <命令>
 set opening.initialState = {"balances":[{"account":{"currencyId":"CNY","kind":"cash"},"amount":30000}],"expectedIncomes":[]}
 </命令>

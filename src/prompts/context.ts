@@ -19,7 +19,8 @@ import { eventInteractionCommands, pendingEventEntries, presentPendingDecisions 
 import { nearbySchedule } from '../domain/events/nearby';
 import { worldEventSchedule } from '../domain/events/schedule';
 import { protagonistKnownEvent } from '../domain/events/knowledge';
-import { chinaCalendar, openingTimeBase, openingTimeContext, openingTimeSelection } from '../domain/openingTime';
+import { openingTimeBase, openingTimeContext, openingTimeSelection } from '../domain/openingTime';
+import { calendarClock, localCalendar, offsetOf, worldCalendarClock } from '../domain/localTime';
 import { GameStateSchema } from '../domain/state';
 import type { GameState } from '../domain/state';
 import { TurnDraftSchema } from '../domain/drafts';
@@ -65,8 +66,20 @@ export interface ComposeInput {
   orderPreferences?: Record<string, number>;
   cotAllowed?: boolean;
 }
-export function worldWeekday(worldClock: string) {
-  return chinaCalendar(worldClock).weekday;
+export function worldWeekday(worldClock: string, timeZone?: string) {
+  return localCalendar(worldCalendarClock(worldClock, timeZone)).weekday;
+}
+
+/** Use the same stage snapshot for the clock, zone and offset, including a projected arrival. */
+export function promptTime({ worldClock, timeZone }: { worldClock: string | null; timeZone?: string }) {
+  // Preserve explicit ISO offsets on the wire. Legacy saves still derive the
+  // weekday from their fixed calendar, just as V2 did before named zones.
+  const clock = worldClock && calendarClock(worldClock, timeZone);
+  return {
+    worldClock: clock,
+    worldWeekday: clock ? worldWeekday(clock, timeZone) : undefined,
+    ...(timeZone && { timeZone, ...(clock && { utcOffset: offsetOf(clock) }) }),
+  };
 }
 export function checkedInput(input: ComposeInput): ComposeInput {
   let location: VariableContextLocation = 'input.save';
@@ -120,13 +133,13 @@ function upcomingBirthdays(state: GameState) {
   ));
   return [state.protagonist, ...known].flatMap(person => {
     if (!person.birthDate) return [];
-    const days = daysUntilBirthday(person.birthDate, state.worldClock);
+    const days = daysUntilBirthday(person.birthDate, state.worldClock, state);
     return days >= 0 && days <= 7 ? [{
       id: person.id, name: person.name, month: person.birthDate.month, day: person.birthDate.day, days,
     }] : [];
   }).sort((a, b) => a.days - b.days);
 }
-export function contextFor(input: ComposeInput): Record<string, unknown> {
+export function contextFor(input: ComposeInput): Record<string, unknown> & { SAVE_STATE?: ReturnType<typeof sharedContext>['SAVE_STATE'] } {
   const { stage, settings, draft } = input;
   const { variableGuideRaw, variableGuideRawTruncated, variableGuideReferences, ...story } = draft?.story ?? {};
   const original = input.state;
@@ -213,11 +226,11 @@ export function contextFor(input: ComposeInput): Record<string, unknown> {
       TURN_TIME_POLICY: turnTimePolicy,
       TIME_PREFLIGHT: preflight ? {
         ...preflight,
-        candidates: preflight.candidates.map((candidate) => ({ ...candidate, weekday: worldWeekday(candidate.at) })),
-        calendar: { fromWeekday: worldWeekday(state.worldClock),
-          targetWeekday: preflight.targetAt ? worldWeekday(preflight.targetAt) : undefined,
-          earliestWeekday: preflight.endWindow ? worldWeekday(preflight.endWindow.from) : undefined,
-          latestWeekday: preflight.endWindow ? worldWeekday(preflight.endWindow.to) : undefined },
+        candidates: preflight.candidates.map((candidate) => ({ ...candidate, weekday: worldWeekday(candidate.at, state.timeZone) })),
+        calendar: { fromWeekday: worldWeekday(state.worldClock, state.timeZone),
+          targetWeekday: preflight.targetAt ? worldWeekday(preflight.targetAt, state.timeZone) : undefined,
+          earliestWeekday: preflight.endWindow ? worldWeekday(preflight.endWindow.from, state.timeZone) : undefined,
+          latestWeekday: preflight.endWindow ? worldWeekday(preflight.endWindow.to, state.timeZone) : undefined },
         basis: { saveId: state.saveId, revision: state.revision, turnId: draft?.turnId,
           draftRevision: draft?.draftRevision, storyRevision: draft?.storyRevision,
           worldClock: state.worldClock, locationId: state.protagonist.locationId },

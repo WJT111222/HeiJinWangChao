@@ -1463,14 +1463,14 @@ export function GameScreen({
             <dl className="profile-details">
               {Object.entries({
                 姓名: hero.name,
-                年龄: personAge(hero, state.openingTimePending ? undefined : state.worldClock),
+                年龄: personAge(hero, state.openingTimePending ? undefined : state.worldClock, state),
                 生日: hero.birthDate && formatBirthDate(hero.birthDate),
                 性别: hero.gender,
                 外貌: hero.appearance,
                 性格: hero.personality,
                 背景: hero.background,
                 职业: hero.profession,
-                当前时间: state.openingTimePending ? '开局时间待确认' : dateTime(state.worldClock),
+                当前时间: state.openingTimePending ? '开局时间待确认' : dateTime(state.worldClock, state.timeZone),
                 候选时间: openingTime ? `${dateTime(openingTime.endAt)}（未正式结算）` : undefined,
                 地点: state.locations[hero.locationId]?.name || '地点未确认',
                 天气: state.weatherText || '天气待确认',
