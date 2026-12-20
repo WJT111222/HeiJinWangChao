@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from './helpers/test';
+import localTimeChanges from './fixtures/local-time-wire-changes.json' with { type: 'json' };
 
 // #414 V15 source bodies. Verify the approved V16 differences and all remaining bytes.
 const exploration = {
@@ -131,7 +132,13 @@ for (const { mode, preset, digest } of cases) {
       const original = '2026-10-18T00:01:00.000Z';
       expect(body.split(local)).toHaveLength(2);
       expect(Date.parse(local)).toBe(Date.parse(original));
-      const previousWire = body.replace(local, original);
+      let previousWire = body.replace(local, original);
+      // Shared rules also reach literary requests. Every approved clause is pinned
+      // literally, exactly once. Keep the pre-globalization SHA for all other bytes.
+      for (const { current, prior } of localTimeChanges) {
+        expect(body.split(current)).toHaveLength(2);
+        previousWire = previousWire.replace(current, prior);
+      }
       const historical = previousWire.replace(snapshots[0][0], snapshots[0][0].replace(':16', ':15'))
         .replace(economy, oldEconomy)
         .replace(preference, '')
