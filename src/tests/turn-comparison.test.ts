@@ -152,3 +152,14 @@ test('历史比较只接受已删除人物引用的管理清理，拒绝遗漏�
   await raw(tx => tx.objectStore('saves').put(rewritten));
   expect(await repo.turnComparison(rewritten)).toEqual({ available: false, reason: 'corrupt' });
 });
+
+test('场景和恢复点用不同偏移表达同一时刻，可比较且不回写任何历史字段', async () => {
+  const { before, after } = await seed();
+  const scene = after.journal.at(-1)!.scene!;
+  scene.worldClock = new Date(before.worldClock).toISOString();
+  expect(scene.worldClock).not.toBe(before.worldClock);
+  await raw(tx => tx.objectStore('saves').put(after));
+  const original = await repo.exportRaw('save-a');
+  expect(await repo.turnComparison(after)).toEqual({ available: true, before });
+  expect(await repo.exportRaw('save-a')).toEqual(original);
+});

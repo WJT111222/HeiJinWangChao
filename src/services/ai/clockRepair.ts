@@ -13,7 +13,7 @@ import type { AiClient } from './client';
 import { cappedSnapshot, type RequestSnapshot } from './snapshot';
 import { stageResponses } from './stageResponses';
 
-const instruction = '仅补算本幕实际结束的 worldClock。原命令的值不是带时区的 ISO 日期时间。根据正式起点、已发生的正文和时间规划，返回一个带时区的 ISO 日期时间 JSON 字符串。不能把预计事件当成事实；依据不足返回 null。';
+const instruction = '仅补算本幕实际结束的 worldClock。原命令的值不是带时区的 ISO 日期时间。根据正式起点、已发生的正文和时间规划，按 timeZone 在故事日期的偏移返回当地 ISO 日期时间 JSON 字符串；旧档沿用原偏移。不得更改所在地或猜测抵达。不能把预计事件当成事实；依据不足返回 null。';
 const maxRepairBytes = 8192, maxRepairTokens = 128;
 
 interface ClockRepairContext {
@@ -56,7 +56,7 @@ export async function parseSceneWithClockRepair(text: string, context: ClockRepa
         ? timeOutcome(state, draft)?.at : undefined;
     if (fixed) return { result: await validateReplacement(error, fixed, state, draft, repair), notes:['已使用本幕已核验的固定时钟重新校验原候选。'] };
     if (!settings.runtime.failureAutoRetry || !budgetAvailable || !snapshot.channel.compatibility.maxOutputTokens) throw error;
-    const material = JSON.stringify({ start: state.worldClock, attempted: error.statement.value,
+    const material = JSON.stringify({ start: state.worldClock, timeZone: state.timeZone, attempted: error.statement.value,
       narrative: draft.story.narrative, guide: draft.story.variableGuideRaw ?? draft.story.variableGuide,
       action: draft.userInput });
     if (new TextEncoder().encode(instruction + material).length > maxRepairBytes ||

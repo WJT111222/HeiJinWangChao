@@ -27,7 +27,7 @@ export function openingSettlementIssue(state: GameState, effective: TurnDraft) {
     // The optional notes parser deliberately drops invalid hint batches. On the Story
     // clock path alone, recover its safe failure category without accepting those hints.
     const discarded = !useVariables && story.variableGuide.length === 0 && raw
-      ? discardedOpeningTimeReason(raw, parseStoryGuide(raw).failureRule) : undefined;
+      ? discardedOpeningTimeReason(raw, parseStoryGuide(raw, state.timeZone).failureRule) : undefined;
     const rule = error instanceof StoryValidationError ? error.diagnostic.storyRule : undefined;
     const reason = discarded ?? openingTimeFailureReasons.find(value => value === rule)
       ?? (error.code === 'TIME_PREFLIGHT' ? 'opening_protocol' : 'opening_format');

@@ -1,8 +1,8 @@
 import { DialogHeading } from '../DialogHeading';
-// 创角第 3 步的城市选择：官方八城卡片 + 自定义城市入口，以及下方的城市详情。
+// 创角第 2 步的城市选择：官方八城卡片 + 自定义城市入口，以及下方的城市详情。
 import { useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { officialCityForCode, openingCities, openingCurrencySuggestion } from '../../domain/openingCity';
+import { customCitySeed, officialCityForCode, openingCities, openingCurrencySuggestion } from '../../domain/openingCity';
 import { cnCitiesIn, cnCityLevelName, cnProvinces, searchCnCities } from '../../domain/cities/catalog';
 import type { CnCity } from '../../domain/cities/catalog';
 import { customCityVisual, officialCityVisual, citySkyline } from '../home/cityVisual';
@@ -15,10 +15,13 @@ import type { Creation, CreationCityId } from './model';
 export const ticketBand = { cq: '#2f6f63', sh: '#34468e', hrb: '#6f8fa8', gz: '#a8482c', bj: '#8d2a24', hz: '#3d6a55', cs: '#4c2f6b', sy: '#1b7f8c', custom: '#5b4b35' } as const;
 
 /** 创角中当前城市的视觉身份；自定义城市尚未选定时用「自」字占位。 */
-export function creationCityVisual(form: Pick<Creation, 'city' | 'customCity'>): CityVisual {
+export function creationCityVisual(form: Pick<Creation, 'city' | 'customCity' | 'cityDraft'>): CityVisual {
   if (form.city !== 'custom') return officialCityVisual(openingCities[form.city].key);
   const chosen = creationCustomCity(form);
-  return chosen ? customCityVisual(chosen.name, chosen.region, Number(chosen.id.slice(3)))
+  if (!chosen && form.cityDraft?.scope === 'international') {
+    return { ...customCityVisual('待选', '国际开局', 7), seal: '旅', line: 'WORLD · 国际开局' };
+  }
+  return chosen ? customCityVisual(chosen.name, chosen.region, customCitySeed(chosen.id))
     : { ...customCityVisual('自定义', '中国城市', 7), seal: '自', line: 'CUSTOM · 中国城市', meta: '中国城市' };
 }
 
@@ -85,7 +88,7 @@ export function CityDetail({ form, mobile, onCustomCity, introField }: {
     {chosen && !picking ? <>
       <div className="creation-city-chosen">
         <span className="creation-city-chosen-seal" aria-hidden="true">{city.seal}</span>
-        <span><b>{chosen.name}</b><small>{chosen.region} · 区划 {chosen.id.slice(3)}</small></span>
+        <span><b>{chosen.name}</b><small>{chosen.region}{'code' in chosen && ` · 区划 ${chosen.code}`}</small></span>
         <button type="button" onClick={() => setPicking(true)}>更换城市</button>
       </div>
       {suggestion && <p className="creation-city-note">开局币种建议为{suggestion.name}（{suggestion.id}）。以你明确指定的币种和资产设定为准。</p>}

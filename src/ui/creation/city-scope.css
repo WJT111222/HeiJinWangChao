@@ -1,0 +1,95 @@
+.creation-card .city-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 15px;
+}
+.city-scope .scope-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--line-2);
+  background: var(--bg);
+  padding: 3px;
+  border-radius: 10px;
+}
+.city-scope .scope-switch button {
+  min-height: 36px;
+  border: none;
+  border-radius: 7px;
+  padding: 0 20px;
+  font: 600 15px var(--font-title);
+  letter-spacing: .1em;
+  color: var(--muted);
+  background: transparent;
+  transition: color .18s, background .18s;
+}
+.city-scope .scope-switch button:hover { color: var(--gold); }
+.city-scope .scope-switch button[aria-pressed=true] { color: var(--on-gold); background: var(--gold); }
+.creation-card .city-scope .scope-edition {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.scope-edition > span { margin-right: 5px; }
+.creation-card .scope-edition label {
+  position: relative;
+  cursor: pointer;
+  display: grid;
+  align-items: center;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  margin: 0;
+  color: var(--muted);
+  padding: 0 7px;
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+.creation-card .scope-edition label:has(:checked) {
+  color: var(--gold-hover);
+  background: var(--selected);
+  border-color: var(--line-selected);
+}
+.creation-card .scope-edition label:has(:focus-visible) { outline: 2px solid var(--gold); }
+.creation-card .scope-edition input[type=radio] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  margin: 0;
+  opacity: 0;
+}
+@media (max-width: 900px) {
+  /* 入口是内容高度的独立行，不能继承原有城市卡和详情的 2fr / 1fr。 */
+  .mobile-creation .city-stage { grid-template-rows: auto; grid-template-columns: minmax(0, 1fr); }
+  .mobile-creation .creation-card:has(.city-scope) > .section-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+    align-items: center;
+    margin: 0 0 8px;
+  }
+  .mobile-creation .creation-card:has(.city-scope) .creation-draft-actions .tag { display: none; }
+  .mobile-creation .creation-card:has(.city-scope) .creation-reset-button { min-height: 44px; }
+  .creation-card .city-scope { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 4px; }
+  .city-scope .scope-switch button, .creation-card .scope-edition label { min-height: 44px; }
+  .creation-card .city-scope .scope-edition { display: grid; grid-template-columns: repeat(3,minmax(0, 1fr)); gap: 2px; }
+  .scope-edition > span { display: none; }
+  .creation-card .scope-edition label { padding: 0; font-size: clamp(11px, 3.16vw, 13px); }
+}
+@media (max-width: 350px) {
+  .mobile-creation .creation-card:has(.city-scope) > .section-heading h2 {
+    font-size: 1.1rem;
+    letter-spacing: .04em;
+  }
+}

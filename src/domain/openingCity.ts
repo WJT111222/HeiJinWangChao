@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import type { GameState } from './state';
 import { customCityIdPattern, findCnCity } from './cities/catalog';
+import { internationalProfileFields, isInternationalCityId } from './cities/international';
+import { internationalCurrencyWindows } from './cities/currency';
 import { specialAdministrativeRegions } from './cities/specialAdministrativeRegions';
 import { taiwanRegion } from './cities/taiwanCountiesAndCities';
-import { builtInCurrencies, taiwanDollar, type Currency } from './economy/money';
+import { builtInCurrencies, sameDefinition, taiwanDollar, type Currency } from './economy/money';
 
 /**
  * 官方开局城市。键是存档身份（openingCityId），key 是美术资源键；二者都不能改名。
@@ -34,18 +36,33 @@ export type OfficialCityId = keyof typeof openingCities;
 export const officialCityIds = Object.keys(openingCities) as OfficialCityId[];
 export type OfficialCityKey = (typeof openingCities)[OfficialCityId]['key'];
 
-/** 自定义开局城市的存档快照。身份在 openingCityId（cn-六位代码），这里只存显示与可选介绍。 */
+/** 国内与国际快照共用介绍长度规则。 */
 export const openingCityIntroLimit = 400;
 /** 城市介绍的统一字数：去掉首尾空白后按 Unicode 字符计，一个 Emoji 记 1。存档、创角校验与 AI 补全都只用这一个口径。 */
 export const cityIntroLength = (text: string) => Array.from(text.trim()).length;
 export const cityIntroTooLong = (text: string) => cityIntroLength(text) > openingCityIntroLimit;
-export const OpeningCityProfileSchema = z.strictObject({
+const domesticProfile = z.strictObject({
   name: z.string().trim().min(1).max(20),
   region: z.string().trim().min(1).max(40),
   intro: z.string().trim().min(1).refine(text => !cityIntroTooLong(text), `城市介绍不超过 ${openingCityIntroLimit} 字`).optional(),
 });
+export const OpeningCityProfileSchema = z.union([
+  domesticProfile,
+  z.strictObject({ ...internationalProfileFields, intro: domesticProfile.shape.intro }),
+]);
 export type OpeningCityProfile = z.infer<typeof OpeningCityProfileSchema>;
-export const isCustomCityId = (id: string | null | undefined): id is string => !!id && customCityIdPattern.test(id);
+export const isCustomCityId = (id: string | null | undefined): id is string =>
+  !!id && (customCityIdPattern.test(id) || isInternationalCityId(id));
+export function matchesCityProfile(id: string | null | undefined, profile: OpeningCityProfile): id is string {
+  return !!id && ('geography' in profile ? isInternationalCityId(id, profile.geography.source) : customCityIdPattern.test(id));
+}
+/** v1: FNV-1a over stable ASCII IDs, reduced to the skyline generator's positive seed range. */
+export function customCitySeed(id: string) {
+  if (customCityIdPattern.test(id)) return Number(id.slice(3)) || 7;
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  return 1 + (hash >>> 0) % 2147483645;
+}
 export const officialCityForCode = (code: string) => officialCityIds.find(id => openingCities[id].code === code);
 
 // Same legacy suffix rule as home/saveCity. Never inspect protagonist.locationId.
@@ -72,24 +89,57 @@ export function openingCityIdentity(state: { openingCityId?: string | null; open
   if (official) return { kind: 'official', id: state.openingCityId as OfficialCityId, key: official.key, name: official.name,
     english: official.english, region: official.region, intro: official.intro };
   const profile = state.openingCityProfile;
-  if (!isCustomCityId(state.openingCityId) || !profile) return undefined;
+  if (!profile || !matchesCityProfile(state.openingCityId, profile)) return undefined;
   return { kind: 'custom', id: state.openingCityId, key: 'custom', name: profile.name, english: `CUSTOM · ${profile.region}`,
     region: profile.region, ...(profile.intro ? { intro: profile.intro } : {}), seal: Array.from(profile.name)[0] ?? '城',
-    seed: Number(state.openingCityId.slice(3)) || 7 };
+    seed: customCitySeed(state.openingCityId) };
 }
 
-/** 生成上下文里的开局城市资料：只读背景，不是当前位置，也不是指令。 */
+/** 开局归属由稳定身份派生。未识别的老档继续保留原配置。 */
+export function openingCityScope(state: Parameters<typeof openingCityIdentity>[0]) {
+  const identity = openingCityIdentity(state);
+  if (identity) return isInternationalCityId(identity.id) ? 'international' : 'china';
+}
+
 export function openingCurrencySuggestion(id: string | null | undefined): Currency | undefined {
   const region = specialAdministrativeRegions.find(region => `cn-${region.code}` === id);
   if (region) return builtInCurrencies[region.currencyId];
   if (findCnCity(id)?.province === taiwanRegion) return taiwanDollar;
 }
 
-export function openingCityContext(state: Parameters<typeof openingCityIdentity>[0] & { openingInitializationPending?: boolean }) {
+/** New openings only. Use a confirmed identity or snapshot, never a display name. */
+export function openingCityTimeZone(id: string | null | undefined, profile?: OpeningCityProfile) {
+  if (openingCity(id)) return 'Asia/Shanghai';
+  if (profile && 'geography' in profile && matchesCityProfile(id, profile)) return profile.geography.timeZone;
+  const city = findCnCity(id);
+  if (!city) return undefined;
+  if (city.code === '810000') return 'Asia/Hong_Kong';
+  if (city.code === '820000') return 'Asia/Macau';
+  if (city.province === taiwanRegion) return 'Asia/Taipei';
+  return 'Asia/Shanghai';
+}
+
+/** 生成上下文只投影只读开局背景，当前位置走地点引用。 */
+export function openingCityContext(state: Parameters<typeof openingCityIdentity>[0] & {
+  openingInitializationPending?: boolean; openingTimePending?: boolean; economy?: Pick<GameState['economy'], 'currencies'>;
+}, forVariables = false) {
   const city = openingCityIdentity(state);
   if (!city) return undefined;
-  const currencyId = state.openingInitializationPending ? openingCurrencySuggestion(city.id)?.id : undefined;
+  const profile = state.openingCityProfile;
+  let currencyHint: string | undefined;
+  let currencyWindows: ReturnType<typeof internationalCurrencyWindows> | undefined;
+  if (state.openingInitializationPending) {
+    if (profile && 'geography' in profile) {
+      const suggestion = !state.openingTimePending && profile.geography.currencySuggestion;
+      const existing = suggestion && state.economy?.currencies[suggestion.id];
+      if (suggestion && (!existing || sameDefinition(existing, suggestion)))
+        currencyHint = `${suggestion.id}（precision=${suggestion.precision}）`;
+      if (state.openingTimePending && forVariables)
+        currencyWindows = internationalCurrencyWindows(profile.geography.country.code, state.economy?.currencies);
+    } else currencyHint = openingCurrencySuggestion(city.id)?.id;
+  }
   return { name: city.name, region: city.region, source: city.kind === 'official' ? '官方城市' : '玩家自选城市',
     ...(city.intro ? { intro: city.intro } : {}),
-    ...(currencyId ? { currencySuggestion: `未指定币种的当地开局金额可用 ${currencyId}；玩家明确的币种和资产设定优先。按已确认的事实初始化账户。` } : {}) };
+    ...(currencyWindows ? { currencyWindows } : {}),
+    ...(currencyHint ? { currencySuggestion: `未指定币种的当地开局金额可用 ${currencyHint}。玩家明确的币种和资产设定优先。按已确认的事实初始化账户。` } : {}) };
 }

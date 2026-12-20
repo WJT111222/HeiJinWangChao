@@ -4,6 +4,7 @@ import { allEntityIds } from '../commands';
 import { isSystemCommandType } from './protocol';
 import type { DomainCommand } from '../commands';
 import { DataError, requireData } from '../common';
+import { pendingOpeningClock } from '../openingTime';
 import type { GameState } from '../state';
 import { hash53 } from '../worldbook/triggerSupport';
 import { checkRedParticipants, settleAttentionDecay } from './autonomous';
@@ -26,12 +27,13 @@ export function systemTaskDeadlinePassed(deadline: string, publicationClock: str
 }
 
 export function systemFlags(system: SystemState, clock: string) {
-  const now = Date.parse(clock);
+  const elapsed = (from: string, hours: number) => clock !== pendingOpeningClock &&
+    from !== pendingOpeningClock && Date.parse(clock) - Date.parse(from) >= hours * hour;
   const interval = system.taskRules.intervalHours;
   return {
     canIssue: system.tasks.filter(task => task.status === 'active').length < system.taskRules.maxActive
-      && (!system.lastIssuedAt || interval === 0 || now - Date.parse(system.lastIssuedAt) >= interval * hour),
-    needsStock: !system.shop.lastStockAt || now - Date.parse(system.shop.lastStockAt) >= 24 * hour,
+      && (!system.lastIssuedAt || interval === 0 || elapsed(system.lastIssuedAt, interval)),
+    needsStock: !system.shop.lastStockAt || elapsed(system.shop.lastStockAt, 24),
   };
 }
 

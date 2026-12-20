@@ -53,7 +53,7 @@ export function bookCity(state: GameState) {
   let place = state.locations[state.protagonist.locationId];
   let area: string | undefined;
   while (place && place.id !== 'china' && !seen.has(place.id)) {
-    if (openingCity(place.id) || isCustomCityId(place.id)) return place.name;
+    if (place.timeZone || openingCity(place.id) || isCustomCityId(place.id)) return place.name;
     seen.add(place.id);
     area = place.name;
     if (!place.parentId) break;

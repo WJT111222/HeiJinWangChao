@@ -1,6 +1,7 @@
 import { pendingDecisionConsequence, waitingDecision } from './decisionEntries';
 import type { SceneIntervention } from './narration';
 import { requireData } from '../common';
+import { keepRecordedTimes } from './recordedTimes';
 import type { GameState } from '../state';
 import { isSceneEntryReceipt, StoredWorldEventSchema } from './schema';
 import type { WorldEvent, RetiredEvent } from './schema';
@@ -12,7 +13,7 @@ export function validateStageResult(event: WorldEvent | RetiredEvent) {
   requireData(event.eventKind==='sub' && event.parentEventId && event.startAt && event.fixedEndAt
     && ended(event) && detail?.resolvedAt && detail.resolutionText?.trim() && detail.outcome,
   'STAGE_RESULT','子事件结案必须保留实际时间、结果及阶段经过');
-  if(!('title' in event)) requireData(event.startAt===detail.startAt,'STAGE_RESULT','退役阶段起点与成果记录冲突');
+  if(!('title' in event)) requireData(Date.parse(event.startAt)===Date.parse(detail.startAt),'STAGE_RESULT','退役阶段起点与成果记录冲突');
   requireData(event.status==='cancelled' ? detail.outcome==='cancelled' : detail.outcome!=='cancelled',
     'STAGE_RESULT','子事件终态与结果不一致');
 }
@@ -24,6 +25,7 @@ export function decisionConsequenceTime(event: WorldEvent | undefined, resolvedA
 /** Validate writes after the entire batch, not against the order of clock commands. */
 export function validateStageWrite(old:WorldEvent|undefined,event:WorldEvent,clock:string,turnId:string,intervention?:SceneIntervention, acknowledgedReceipt = false, decisionTimeout = false) {
   if(event.eventKind!=='sub' || (old && ended(old)))return;
+  event = keepRecordedTimes(old, event);
   const receipt=event.protagonistEntry;
   const decisionEntry = waitingDecision(old);
   const entered = intervention?.eventId === event.id && Date.parse(event.resolvedAt!) === Date.parse(intervention.at);

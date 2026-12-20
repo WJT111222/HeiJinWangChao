@@ -156,7 +156,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 3553,
+      "characters": 3525,
       "version": "1.0.0-world-freedom",
       "messageRole": "system",
       "activation": "always",
@@ -166,7 +166,7 @@
       "orderGroup": "shared",
       "reorderable": false,
       "category": "shared",
-      "contentSha256": "c979702a82352de76fdc2796321be5c3035deff5f9303c0acf6476a6063b0d0a",
+      "contentSha256": "c128183a346604768bceecd1646d24140d6983b96edd376ae6cc93df047fc384",
       "placeholders": []
     },
     {
@@ -243,7 +243,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 3544,
+      "characters": 3553,
       "version": "1.0.0-world-freedom-story-tags",
       "messageRole": "system",
       "activation": "always",
@@ -253,7 +253,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "bdbeca2fc3658ca49c7eb22465ce7ba4f623678e2d56f52712c2c3045ca752ec",
+      "contentSha256": "3e14d086eed95a39c3f5e7ce3efb998722cc947d89ce1a178f0cf080183eace5",
       "placeholders": [
         "minNarrativeChars"
       ]
@@ -272,7 +272,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 6558,
+      "characters": 6714,
       "version": "0.8.0-m8-p0a",
       "messageRole": "system",
       "activation": "always",
@@ -282,7 +282,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "08b37bed4af915a0a044e5f6f00bf2f3ede09d0b32ae52a3b2b7c797e5d7c823",
+      "contentSha256": "af5357bb96ac3ca816b306b277c44f3982486ce11b2ec0d51c786995470f2727",
       "placeholders": []
     },
     {
@@ -884,7 +884,7 @@
       ],
       "toggle": null,
       "domain": "economy",
-      "characters": 1635,
+      "characters": 1787,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -894,7 +894,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "edae3b9229ac5c398fdde8f4c248753d471e7b1c2b20d840c654e5748d5fcd49",
+      "contentSha256": "a7d8685fd09436b0fa040f0554d7c25f9a1f74a37a775c4b46e4c5e2dd346953",
       "placeholders": []
     },
     {
@@ -1043,7 +1043,7 @@
       ],
       "toggle": null,
       "domain": "org_government",
-      "characters": 370,
+      "characters": 380,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -1053,7 +1053,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "48c7488dcce2a15662a53959e4c6042e84446e45026756b8de10042634d9c3eb",
+      "contentSha256": "a3c1eb6133e18b193e7818de1e851d22eb0f9376e9e6c070936ce95a6bfae3f1",
       "placeholders": []
     },
     {
@@ -1667,7 +1667,7 @@
       ],
       "toggle": "realWorld:true",
       "domain": null,
-      "characters": 257,
+      "characters": 262,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "setting",
@@ -1677,7 +1677,7 @@
       "orderGroup": "writing",
       "reorderable": true,
       "category": "writing",
-      "contentSha256": "ca8943e8729aff6f7747e166424b4883bb7f455607847edf0cd5faeb25301e60",
+      "contentSha256": "f4fbfd6fd7687ffb4b4bf3a7bb91654884c52af3c953b90009f15f048464a50f",
       "placeholders": []
     },
     {
@@ -1878,7 +1878,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 6644,
+      "characters": 6742,
       "version": "1.2.0-variable-source-port",
       "messageRole": null,
       "activation": "never",
@@ -1888,7 +1888,7 @@
       "orderGroup": "reference",
       "reorderable": false,
       "category": "documentation",
-      "contentSha256": "625c1fffdef2f4610f7405418a20b613b26afaa8b41a92886b3b822e9d21834a",
+      "contentSha256": "79f9bada22b844c7ef58255fc2e8b4000464cad531f12c76efba5d67dd99048f",
       "placeholders": [
         "worldWeekday"
       ]
@@ -1924,7 +1924,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 20518,
+      "characters": 20831,
       "version": "1.2.0-variable-source-port",
       "messageRole": null,
       "activation": "never",
@@ -1934,7 +1934,7 @@
       "orderGroup": "reference",
       "reorderable": false,
       "category": "documentation",
-      "contentSha256": "dd0ea5d7133948915fecef09ac7db9573502c72b7b46778ba0eefd37697dffa3",
+      "contentSha256": "5f56a86f8836c47c351213fd9db2df7a02a50b1e39a68d672ffe137c73c0edc3",
       "placeholders": [
         "immediateMemoryTurns",
         "maxNarrativeChars",
@@ -2121,6 +2121,66 @@
       "reorderable": false,
       "category": "worldbook",
       "contentSha256": "6654a1c2aba68aef34789e4b9934130e81703c63a46688e7f9ad8252619b011f",
+      "placeholders": []
+    },
+    {
+      "id": "worldbooks.heijin.global_worldview",
+      "path": "worldbooks/heijin/03_global_worldview.md",
+      "title": "黑金王朝·世界观 V3.0",
+      "kind": "prompt",
+      "applicableStages": [
+        "story",
+        "entities",
+        "variables",
+        "world"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 2555,
+      "version": "3.0.0",
+      "messageRole": "system",
+      "activation": "main-worldbook",
+      "permanent": false,
+      "configurable": true,
+      "defaultOrder": 10,
+      "orderGroup": "worldbooks",
+      "reorderable": false,
+      "category": "worldbook",
+      "contentSha256": "808bf514346393bae690423ff596c76a7477973471ac01954e200cc5f379ad51",
+      "placeholders": []
+    },
+    {
+      "id": "worldbooks.heijin.global_modern_underworld",
+      "path": "worldbooks/heijin/04_global_modern_underworld.md",
+      "title": "现代现实基本逻辑与地下社会生态 V3.0",
+      "kind": "prompt",
+      "applicableStages": [
+        "story",
+        "entities",
+        "variables",
+        "world"
+      ],
+      "modes": [
+        "opening",
+        "regular"
+      ],
+      "toggle": null,
+      "domain": null,
+      "characters": 4197,
+      "version": "3.0.0",
+      "messageRole": "system",
+      "activation": "main-worldbook",
+      "permanent": false,
+      "configurable": true,
+      "defaultOrder": 20,
+      "orderGroup": "worldbooks",
+      "reorderable": false,
+      "category": "worldbook",
+      "contentSha256": "f1746f6b95ba27d825b9c6b4b1494aa6a6f9e560b5577c14b92ed3ef732e8201",
       "placeholders": []
     },
     {
@@ -2642,7 +2702,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 449,
+      "characters": 433,
       "version": "1",
       "messageRole": "system",
       "activation": "creation-action",
@@ -2652,7 +2712,7 @@
       "orderGroup": "creation",
       "reorderable": false,
       "category": "creation",
-      "contentSha256": "02396732d00f7ff1ba2e7124d2116afab2e3a6a213bcb5b50ba8c20c21a2c7e1",
+      "contentSha256": "901b8396da7d31d3a35ae5baa4d34e8b0d7c18f1738a4297a1cbd9b7809f7de1",
       "placeholders": []
     },
     {
@@ -2860,7 +2920,7 @@
       "orderGroup": "planning",
       "reorderable": false,
       "category": "planning",
-      "contentSha256": "2992b1235f3737e125a27adebcae7a4972f379320ba6148303e527ceb8c3f794",
+      "contentSha256": "f9375a8658a0d8c99b7155aa19347df99b960d9755a31bd038f81f96d1ae54a7",
       "placeholders": []
     },
     {

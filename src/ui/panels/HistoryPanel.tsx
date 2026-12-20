@@ -2,11 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TimelineEntry } from '../../domain/events/schema';
 import { historyPageSize, historyProjection } from '../../domain/history/projection';
 import type { ChronicleEntry, HistorySlot } from '../../domain/history/projection';
-import { historyTimeLabel } from '../../domain/history/time';
+import { historyInstantLabel, historyTimeLabel, historyYear } from '../../domain/history/time';
 import type { ReactNode } from 'react';
 import { Empty } from '../Dialog';
 import { ThemedSelect } from '../components/ThemedSelect';
-import { dateTime } from './playerView';
 import type { PlayerView } from './playerView';
 import { RecordList } from './WorldRecord';
 
@@ -26,6 +25,7 @@ function SlotSide({ slot, category, onSelect,initialPage=0,onPage }: { slot: His
     {entries.slice(current * 3, (current + 1) * 3).map(entry => <button className="history-node" key={entry.id} data-history-id={entry.id}
       onClick={() => onSelect(entry.id)}>
       <span className="tag">{entry.chronicle.category === 'world' ? scopeLabels[entry.chronicle.scope] : '主角重大事件'}</span><h3>{entry.title}</h3><p>{entry.summary}</p>
+      {historyTimeLabel(entry.chronicle.time) !== slot.label && <time>{historyTimeLabel(entry.chronicle.time)}</time>}
     </button>)}
     {entries.length > 3 && <div className="history-group-pages" aria-label={`${categories[category]}同组分页`}>
       <button disabled={!current} aria-label="同组上一页" onClick={() => changePage(current - 1)}>‹</button>
@@ -80,11 +80,11 @@ function HistorySource({ entry, view }: { entry: TimelineEntry; view: PlayerView
       ? view.organizations.find(o => o.id === ref.id)?.name ?? ref.id
       : view.npc.find(p => p.id === ref.id)?.name ?? ref.id}</p>}
     {entry.sourceText && <p>来源说明：{entry.sourceText}</p>}
-    <small>记录于 {dateTime(entry.recordedAt)}</small>
+    <small>记录于 {historyInstantLabel(entry.recordedAt)}</small>
   </>;
 }
 function OrdinaryRecord({ entry, view }: { entry: TimelineEntry; view: PlayerView }) {
-  return <article className="card entry"><time>{entry.occurredAt ? dateTime(entry.occurredAt) : entry.occurredTimeText ?? '发生时间未知'}</time>
+  return <article className="card entry"><time>{entry.occurredAt ? historyInstantLabel(entry.occurredAt) : entry.occurredTimeText ?? '发生时间未知'}</time>
     <h3>{entry.title}</h3><p>{entry.summary}</p><span className="tag">{knowledge[entry.knowledgeKind]}</span>
     <HistorySource entry={entry} view={view} />
   </article>;
@@ -100,9 +100,18 @@ export function HistoryPanel({ view,desktop=false,uiState,onUiStateChange }: { v
   useEffect(()=>{if(desktop)onUiStateChange?.({tab,query,year,page,selected,groupPages:groupPages.current,returnId:returnId.current,listScroll:listScroll.current});},[desktop,tab,query,year,page,selected,onUiStateChange]);
   const root = useRef<HTMLDivElement>(null), opener = useRef<HTMLElement | null>(null);
   const selectedEntry = view.timeline.find(entry => entry.id === selected);
-  const slots = useMemo(() => projection.slots.filter(slot => year === 'all' || String(slot.year ?? 'unknown') === year)
-    .map(slot => ({ ...slot, entries: slot.entries.filter(entry => (desktop||category==='all'||entry.chronicle.category===category)&&`${entry.title}\n${entry.summary}\n${entry.chronicle.narrative}`.includes(query.trim())) }))
-    .filter(slot => slot.entries.length), [projection, query, year,category,desktop]);
+  // A single instant may be New Year's Day for only one side of the same slot.
+  const years = useMemo(() => [...new Set(projection.slots.flatMap(slot =>
+    slot.entries.map(entry => historyYear(entry.chronicle.time))))], [projection]);
+  const slots = useMemo(() => projection.slots.flatMap(slot => {
+    const entries = slot.entries.filter(entry =>
+      (year === 'all' || String(historyYear(entry.chronicle.time) ?? 'unknown') === year)
+      && (desktop || category === 'all' || entry.chronicle.category === category)
+      && `${entry.title}\n${entry.summary}\n${entry.chronicle.narrative}`.includes(query.trim()));
+    if (!entries.length) return [];
+    const label = entries[0] === slot.entries[0] ? slot.label : historyTimeLabel(entries[0].chronicle.time);
+    return [{ ...slot, entries, label }];
+  }), [projection, query, year, category, desktop]);
   const last = Math.max(0, Math.ceil(slots.length / historyPageSize) - 1), current = Math.min(page, last);
   function select(id: string) { if(!selected) {opener.current = document.activeElement as HTMLElement;returnId.current=opener.current?.dataset.historyId;listScroll.current=(desktop?root.current:root.current?.closest<HTMLElement>('.modal-body'))?.scrollTop??0;} setSelected(id);requestAnimationFrame(()=>{const pane=desktop?root.current:root.current?.closest<HTMLElement>('.modal-body');if(pane)pane.scrollTop=0;root.current?.querySelector<HTMLElement>('[data-history-heading]')?.focus({preventScroll:true});}); }
   function back() { setSelected(undefined); requestAnimationFrame(() => {
@@ -123,8 +132,8 @@ export function HistoryPanel({ view,desktop=false,uiState,onUiStateChange }: { v
       {tab === 'records' ? <RecordList label="史料记录" entries={projection.records} render={entry => <OrdinaryRecord entry={entry} view={view} />} /> : <>
         <div className="history-filters"><label>搜索纪事<input value={query} maxLength={400} onChange={e => { setQuery(e.target.value); setPage(0); }} /></label>
           {desktop?<label>年代<select value={year} onChange={e => { setYear(e.target.value); setPage(0); }}><option value="all">全部年代</option>
-            {[...new Set(projection.slots.map(s => s.year))].map(y => <option key={y ?? 'unknown'} value={y ?? 'unknown'}>{y === undefined ? '时间待考' : `${y}年`}</option>)}
-          </select></label>:<ThemedSelect label="年代" value={year} options={[{value:'all',label:'全部年代'},...[...new Set(projection.slots.map(s=>s.year))].map(y=>({value:String(y??'unknown'),label:y===undefined?'时间待考':`${y}年`}))]} onChange={value=>{setYear(value);setPage(0);}}/>}</div>
+            {years.map(y => <option key={y ?? 'unknown'} value={y ?? 'unknown'}>{y === undefined ? '时间待考' : `${y}年`}</option>)}
+          </select></label>:<ThemedSelect label="年代" value={year} options={[{value:'all',label:'全部年代'},...years.map(y=>({value:String(y??'unknown'),label:y===undefined?'时间待考':`${y}年`}))]} onChange={value=>{setYear(value);setPage(0);}}/>}</div>
         {!desktop&&<nav className="paper-chips history-range" aria-label="纪事范围">{[['all','全部'],['world','世界重大纪事'],['protagonist','主角重大纪事']].map(([id,label])=><button key={id} aria-pressed={category===id} onClick={()=>{setCategory(id);setPage(0);}}>{label}</button>)}</nav>}
         <div className="history-legend"><span>世界重大纪事</span>{desktop&&<i aria-hidden="true">TIME</i>}<span>主角重大纪事</span></div>
         <ol className="history-axis" aria-label="统一历史主轴" tabIndex={0}>

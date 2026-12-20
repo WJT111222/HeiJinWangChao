@@ -136,7 +136,7 @@ function renderSkyline(geometry: string, extra: string, ground: number, { fit = 
   return `<svg viewBox="0 0 ${W} 160" preserveAspectRatio="xMidYMax ${fit}" ${extra}>${scene}${snow}</svg>`;
 }
 
-/** 自定义城市的通用剪影：按区划代码种子确定，有无远山、江面与楼群疏密都由种子决定，同一城市每次相同。 */
+/** 自定义城市的通用剪影：按稳定城市种子确定，有无远山、江面与楼群疏密都由种子决定，同一城市每次相同。 */
 export function customSkyline(seed: number, extra = '', options: SkylineOptions = {}) {
   const r = rng(seed % 2147483646 || 7);
   const hasRiver = r() > .35, hasHills = r() > .5;

@@ -18,21 +18,42 @@ on:
       - 'src/ui/settings/Prompt*'
       - 'src/ui/settings/prompt-manager.css'
       - 'src/app/styles.css'
+      - 'src/ui/creation/International*'
+      - 'src/ui/creation/international-opening.css'
+      - 'src/ui/creation/cityDraft.ts'
+      - 'src/ui/creation/CityScope.tsx'
+      - 'src/ui/creation/city-scope.css'
+      - 'e2e/international-*.spec.ts'
+      - 'e2e/helpers/international*.ts'
       - 'e2e/city-night-followups.spec.ts'
       - 'e2e/system-flow.spec.ts'
       - 'e2e/prompt-manager-v2.spec.ts'
       - 'e2e/story-reading.spec.ts'
       - 'e2e/variables-context-recovery.spec.ts'
       - 'playwright.interface.config.ts'
+      - 'playwright.international.config.ts'
       - '.github/workflows/interface-webkit.yml'
   workflow_dispatch:
+    inputs:
+      globalization:
+        description: 同时验证国际创角双端五轮和世界书实际请求
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   ui-webkit:
-    name: 系统面板、提示词编辑与正文阅读（iPhone WebKit）
+    name: ${{ matrix.name }}（iPhone WebKit）
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 系统面板、提示词编辑与正文阅读
+            config: interface
+          - name: 国际创角与跨回合
+            config: international
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -43,10 +64,65 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps webkit
-      - run: npx playwright test -c playwright.interface.config.ts --workers=1 --retries=0
+      - run: npx playwright test -c playwright.${{ matrix.config }}.config.ts --workers=1 --retries=0
+        env:
+          GLOBAL_UI_SHOTS: artifacts/international-webkit
+      - uses: actions/upload-artifact@v6
+        if: always() && matrix.config == 'international'
+        with:
+          name: international-webkit
+          path: artifacts/international-webkit
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        if: always() && matrix.config == 'international' && inputs.globalization
+        with:
+          name: international-gallery
+          path: docs/globalization/gallery/
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
-          name: interface-webkit-failures
+          name: ${{ matrix.config }}-webkit-failures
           path: test-results/
+          retention-days: 7
+
+  international-creation:
+    if: github.event_name == 'workflow_dispatch' && inputs.globalization
+    name: 国际创角与跨回合验收（${{ matrix.project }}）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: 真实选城、手填、开局包与跨境旅行连续五轮
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: artifacts/five.json
+          GLOBAL_UI_SHOTS: artifacts/images
+        run: |
+          npx playwright test e2e/international-selector.spec.ts e2e/international-journey.spec.ts e2e/opening-packs.spec.ts \
+            --project=${{ matrix.project }} --workers=1 --retries=0 --repeat-each=5 --forbid-only \
+            --grep '@core|跨地区同名|冒险模式取消换城|手填同名地点|国际手填开局包' --reporter=list,json --output=artifacts/five
+      - name: 七套文学预设与五种协议出站矩阵
+        if: success() || failure()
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: artifacts/literary.json
+        run: |
+          npx playwright test e2e/global-worldbook-literary.spec.ts \
+            --project=${{ matrix.project }} --workers=1 --retries=0 --forbid-only --reporter=list,json --output=artifacts/literary
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: international-${{ matrix.project }}
+          path: artifacts/
           retention-days: 7

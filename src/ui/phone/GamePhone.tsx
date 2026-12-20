@@ -4,7 +4,7 @@ import { DialogHeading } from '../DialogHeading';
 import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GameState } from '../../domain/state';
-import { chinaCalendar } from '../../domain/openingTime';
+import { gameCalendar, offsetLabel } from '../timeDisplay';
 import { locationText } from '../game/atmosphere';
 import type { PlayerView } from '../panels/playerView';
 import { bookRefreshScope, bookSources } from '../../domain/blackbook';
@@ -175,7 +175,7 @@ export function GamePhone({
     const timeout = window.setTimeout(() => setSelected(undefined), 1600);
     return () => clearTimeout(timeout);
   }, [selected]);
-  const cal = !state.openingTimePending && chinaCalendar(state.worldClock);
+  const cal = !state.openingTimePending && gameCalendar(state.worldClock, state.timeZone);
   const clock = cal
     ? String(cal.hour).padStart(2, '0') + ':' + String(cal.minute).padStart(2, '0')
     : '--:--';
@@ -199,7 +199,7 @@ export function GamePhone({
           {loan.debt.source || loan.debt.creditor} · {loan.deadline}
         </b>
         <small>
-          {phoneDate(loan.dueAt)}应还 {phoneRecordMoney(loan.debt.outstanding, loan.debt.currencyId, state.economy.currencies)}
+          {loan.localDue && phoneDate(loan.localDue)}应还 {phoneRecordMoney(loan.debt.outstanding, loan.debt.currencyId, state.economy.currencies)}
           {loan.debt.autoPaymentAuthorized && '，自动扣款'}
         </small>
       </span>
@@ -360,7 +360,7 @@ export function GamePhone({
                 {clock}
               </h3>
               <p>
-                {cal ? phoneDate(state.worldClock) + ' ' + cal.weekday : '开局时间待确认'} ·{' '}
+                {cal ? phoneDate(state.worldClock, state.timeZone) + ' ' + cal.weekday + offsetLabel(state.worldClock, state.timeZone) : '开局时间待确认'} ·{' '}
                 {location.city || location.name} · 游戏时间
               </p>
               {data.unreadMessages.map(notification)}
@@ -414,8 +414,8 @@ export function GamePhone({
                   {nearest
                     ? (nearest.debt.source || nearest.debt.creditor) +
                       ' · ' +
-                      phoneDate(nearest.dueAt) +
-                      '到期 · ' +
+                      (nearest.localDue ? phoneDate(nearest.localDue) + '到期' : nearest.deadline) +
+                      ' · ' +
                       phoneRecordMoney(nearest.debt.outstanding, nearest.debt.currencyId, state.economy.currencies)
                     : '暂无到期贷款'}
                 </small>

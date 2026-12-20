@@ -125,6 +125,11 @@
         "baseCommit": "801ff4b05e72b293fc4d98185ae1a87d80b22c57",
         "notes": "变量规划为可选参考；Variables 独立核对事实及正式时钟。",
         "sha256": "c979702a82352de76fdc2796321be5c3035deff5f9303c0acf6476a6063b0d0a"
+      },
+      "globalizationLocalTime": {
+        "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
+        "notes": "区分当地日历与实际耗时，按正式所在地处理时区、季节及旅行。",
+        "sha256": "c128183a346604768bceecd1646d24140d6983b96edd376ae6cc93df047fc384"
       }
     },
     "writing/natural_prose.md": {
@@ -775,6 +780,11 @@
         "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
         "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
         "sha256": "bdbeca2fc3658ca49c7eb22465ce7ba4f623678e2d56f52712c2c3045ca752ec"
+      },
+      "globalizationLocalTime": {
+        "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
+        "notes": "开局时间示例的偏移随城市与日期确定。",
+        "sha256": "3e14d086eed95a39c3f5e7ce3efb998722cc947d89ce1a178f0cf080183eace5"
       }
     },
     "shared/07_command_output.md": {
@@ -901,6 +911,11 @@
         "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
         "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
         "sha256": "08b37bed4af915a0a044e5f6f00bf2f3ede09d0b32ae52a3b2b7c797e5d7c823"
+      },
+      "globalizationLocalTime": {
+        "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
+        "notes": "保留既有三段输出，按当地日期定钟，跨区抵达时配对写入时钟和地点。",
+        "sha256": "af5357bb96ac3ca816b306b277c44f3982486ce11b2ec0d51c786995470f2727"
       }
     },
     "shared/08_world_output.md": {
@@ -1453,6 +1468,11 @@
         "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
         "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
         "sha256": "edae3b9229ac5c398fdde8f4c248753d471e7b1c2b20d840c654e5748d5fcd49"
+      },
+      "globalizationLocalTime": {
+        "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
+        "notes": "玩家明确资产与币种优先，按正式开局起点当地日期选择可用的建议币种。",
+        "sha256": "a7d8685fd09436b0fa040f0554d7c25f9a1f74a37a775c4b46e4c5e2dd346953"
       }
     },
     "variableGroups/economy/update.md": {
@@ -1875,7 +1895,12 @@
     "writing/real_world.md": {
       "origin": "baseline",
       "sourceSha256": "ca8943e8729aff6f7747e166424b4883bb7f455607847edf0cd5faeb25301e60",
-      "treatment": "verbatim"
+      "treatment": "globalization-local-time",
+      "globalizationLocalTime": {
+        "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
+        "notes": "采用故事年代及所在地的现实约束。",
+        "sha256": "f4fbfd6fd7687ffb4b4bf3a7bb91654884c52af3c953b90009f15f048464a50f"
+      }
     },
     "memory/short_to_medium.md": {
       "origin": "baseline",
@@ -2035,6 +2060,11 @@
         "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
         "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
         "sha256": "34ea5fd357c047f5b4d435679c22deb27d0553beecaa7aa99edfd747c782fc30"
+      },
+      "globalizationLocalTime": {
+        "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
+        "notes": "说明普通推进、跨时区抵达命令及实际经过时长。",
+        "sha256": "5f56a86f8836c47c351213fd9db2df7a02a50b1e39a68d672ffe137c73c0edc3"
       }
     },
     "docs/ASSEMBLY.md": {
@@ -2054,6 +2084,11 @@
         "reference": "variableProtocolReference",
         "sha256": "d8a590ded67fc1e556e7a7928b20ab79cfd1198a63a06239e074b1df395b7997",
         "notes": "同一次三标签与标准set/add/push/delete；仅白名单领域适配，不复制武侠业务、语义审核、任意深合并或额外请求。"
+      },
+      "globalizationLocalTime": {
+        "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
+        "notes": "按当地日期组装星期，并说明待定时间与币种上下文。",
+        "sha256": "79f9bada22b844c7ef58255fc2e8b4000464cad531f12c76efba5d67dd99048f"
       }
     },
     "planning/opening.md": {
@@ -2129,7 +2164,7 @@
     "variableGroups/org_government/init_world.md": {
       "origin": "baseline",
       "sourceSha256": "48c7488dcce2a15662a53959e4c6042e84446e45026756b8de10042634d9c3eb",
-      "treatment": "verbatim",
+      "treatment": "globalization-local-time",
       "snapshot": {
         "commit": "93f6b2febebf09568f5008f16d2406c5cd3345b9",
         "path": "variableGroups/org_government/init.md",
@@ -2139,6 +2174,11 @@
       "legacyCleanupV10": {
         "notes": "World 建档变体移出 legacy 路径，内容未改；原 Variables JSON 用途随双轨移除。",
         "sha256": "48c7488dcce2a15662a53959e4c6042e84446e45026756b8de10042634d9c3eb"
+      },
+      "globalizationLocalTime": {
+        "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
+        "notes": "按当地制度区分职能，保留中国公安机关作为例子。",
+        "sha256": "a3c1eb6133e18b193e7818de1e851d22eb0f9376e9e6c070936ce95a6bfae3f1"
       }
     },
     "variableGroups/org_civil/init_world.md": {
@@ -2326,6 +2366,11 @@
         "baseCommit": "55cdc6edf84dab533719dbcf6ef907b10058657a",
         "notes": "自定义开局城市的可选地域介绍补全：只写约 50–100 字介绍，不确认城市合法性，不预设人物、势力或剧情。",
         "sha256": "02396732d00f7ff1ba2e7124d2116afab2e3a6a213bcb5b50ba8c20c21a2c7e1"
+      },
+      "globalizationLocalTime": {
+        "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
+        "notes": "依据所属地区区分国内外同名城市，保留中文介绍格式及补全范围。",
+        "sha256": "901b8396da7d31d3a35ae5baa4d34e8b0d7c18f1738a4297a1cbd9b7809f7de1"
       }
     },
     "stages/opening/entities.md": {
@@ -2473,6 +2518,11 @@
         "baseCommit": "a076a6781ccb6f6cc9528d563263f7f72e934012",
         "notes": "以全局八件的软上限取代附近补足三件，引导自然收尾并保留既有结案承接。",
         "sha256": "2992b1235f3737e125a27adebcae7a4972f379320ba6148303e527ceb8c3f794"
+      },
+      "globalizationLocalTime": {
+        "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
+        "notes": "按各地实际警务职能建立官方机构。",
+        "sha256": "f9375a8658a0d8c99b7155aa19347df99b960d9755a31bd038f81f96d1ae54a7"
       }
     },
     "adventure/variables.md": {
@@ -2624,6 +2674,22 @@
       "sourcePath": "prompts/pureLove/diary.md",
       "sourceSha256": "63bdf38e2474a126e92f6605524075852cdf7ed8338aa9f5e031548ebf452c0c",
       "treatment": "verbatim"
+    },
+    "worldbooks/heijin/03_global_worldview.md": {
+      "origin": "globalization-worldbooks-v3",
+      "sourcePath": "prompts/worldbooks/heijin/03_global_worldview.md",
+      "sourceSha256": "808bf514346393bae690423ff596c76a7477973471ac01954e200cc5f379ad51",
+      "treatment": "verbatim",
+      "adaptedFrom": "worldbooks/heijin/01_worldview.md",
+      "baseCommit": "059a1564cfbc730d472d9df52d214295e16c3ca9"
+    },
+    "worldbooks/heijin/04_global_modern_underworld.md": {
+      "origin": "globalization-worldbooks-v3",
+      "sourcePath": "prompts/worldbooks/heijin/04_global_modern_underworld.md",
+      "sourceSha256": "f1746f6b95ba27d825b9c6b4b1494aa6a6f9e560b5577c14b92ed3ef732e8201",
+      "treatment": "verbatim",
+      "adaptedFrom": "worldbooks/heijin/02_modern_underworld.md",
+      "baseCommit": "059a1564cfbc730d472d9df52d214295e16c3ca9"
     }
   },
   "m5P6": {

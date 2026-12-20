@@ -1,10 +1,10 @@
 import { WorldbookControls, WorldbookReports } from './WorldbookControls';
 import type { WorldbookPreferences } from '../../domain/worldbook/preferences';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { OfficialWorldbooks } from './OfficialWorldbooks';
+import { OfficialWorldbooks, type EditionTarget } from './OfficialWorldbooks';
 import { readPromptResource } from '../../prompts/loader';
 import { announceWorldbookChange, watchWorldbookChanges } from './worldbookChanges';
-import type { OfficialId, SlotState, MainSlot, MainSlots } from '../../domain/worldbook/mainWorldbook';
+import type { OfficialResourceId, SlotState, MainSlot, MainSlots } from '../../domain/worldbook/mainWorldbook';
 import { createBlankRelease, reviseRelease, type BookChange } from '../../domain/worldbook/release';
 import type { ImportNotice, WorldbookRelease } from '../../domain/worldbook/schema';
 import { MAX_ENABLED_BOOKS, WorldbookLibrary, worldbookVersionMessages, type LibraryFailureCode, type ShelfBook } from '../../services/storage/worldbookLibrary';
@@ -81,7 +81,10 @@ function ImportResults({ results }: { results: FileResult[] }) {
   );
 }
 
-export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
+export function WorldbookLibraryPanel({ onDirtyChange, target }: {
+  onDirtyChange?: (dirty: boolean) => void;
+  target?: EditionTarget;
+}) {
   const [selection, setSelection] = useState<SlotState | null>(null);
   const [preferences, setPreferences] = useState<WorldbookPreferences>();
   const [editingPreferences, setEditingPreferences] = useState(false);
@@ -253,7 +256,7 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
   function confirm(slots:MainSlots) {
     if (selection) void configure(lib => lib.setSlots(slots,selection));
   }
-  async function copyOfficial(id: OfficialId, title: string) {
+  async function copyOfficial(id: OfficialResourceId, title: string) {
     setBusy(true);
     try {
       const blank = await createBlankRelease(title + '（副本）');
@@ -318,7 +321,9 @@ export function WorldbookLibraryPanel({ onDirtyChange }: { onDirtyChange?: (dirt
         {failureText(openIssue)}
         {openIssue === 'blocked' && <button onClick={() => void refresh()}>重试读取书库</button>}
       </Feedback>}
-      {selection && books && <OfficialWorldbooks selection={selection} books={books} busy={busy}
+      {selection && books && <OfficialWorldbooks target={target}
+        key={target && 'saveId' in target ? JSON.stringify([target.saveId, target.instance]) : 'preview'}
+        selection={selection} books={books} busy={busy}
         change={replace} confirm={confirm} copy={copyOfficial} edit={select}
         create={slot => void createBlank(slot)} upload={index => {
           importTarget.current = {index, expected:selection.slots[index]};

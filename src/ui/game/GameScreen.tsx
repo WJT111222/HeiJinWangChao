@@ -377,6 +377,7 @@ export function GameScreen({
     return () => { alive = false; };
   }, [repository, state, settings.memory.immediateWindowSize]);
   useEffect(() => bindTavernPage(() => ({
+    readEdition: () => repository.readOfficialEdition(state.saveId, instance ?? null),
     stage: 'story', saveInstance: instance, historyActions: recentActions.current?.state === state ? recentActions.current.actions : undefined, mode: draft?.turnKind ?? 'regular', state, draft, userInput: input || draft?.userInput || '', settings, companionProfile,
   }), () => {
     if (busy) throw new Error('请先完成或取消当前操作。');
@@ -396,7 +397,7 @@ export function GameScreen({
     } else if (command.trim() === '/trigger') await requestPresetRetry(false, lease);
     else if (command.trim() === '/preset-retry-force') await requestPresetRetry(true);
     else throw new Error('预设命令不受支持');
-  }), [state,draft,input,settings,companionProfile,busy,inputKey,instance,requestPresetRetry]);
+  }), [repository,state,draft,input,settings,companionProfile,busy,inputKey,instance,requestPresetRetry]);
   const reader = useRef<HTMLDivElement>(null);
   const readerBeforeSettings = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
@@ -1462,14 +1463,14 @@ export function GameScreen({
             <dl className="profile-details">
               {Object.entries({
                 姓名: hero.name,
-                年龄: personAge(hero, state.openingTimePending ? undefined : state.worldClock),
+                年龄: personAge(hero, state.openingTimePending ? undefined : state.worldClock, state),
                 生日: hero.birthDate && formatBirthDate(hero.birthDate),
                 性别: hero.gender,
                 外貌: hero.appearance,
                 性格: hero.personality,
                 背景: hero.background,
                 职业: hero.profession,
-                当前时间: state.openingTimePending ? '开局时间待确认' : dateTime(state.worldClock),
+                当前时间: state.openingTimePending ? '开局时间待确认' : dateTime(state.worldClock, state.timeZone),
                 候选时间: openingTime ? `${dateTime(openingTime.endAt)}（未正式结算）` : undefined,
                 地点: state.locations[hero.locationId]?.name || '地点未确认',
                 天气: state.weatherText || '天气待确认',

@@ -1,3 +1,4 @@
+import { openingEdition } from '../../domain/worldbook/mainWorldbook';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { CustomTalentFields } from '../../domain/protagonist/customTalent';
 import { completeCreation } from '../../services/ai/creationCompletion';
@@ -5,9 +6,15 @@ import type { CreationCompletionInput } from '../../services/ai/creationCompleti
 import { readAiConfig } from '../../services/ai/configuration';
 import { CredentialVault } from '../../services/ai/credentials';
 import { AiError } from '../../services/ai/errors';
+import { cityRegion } from '../../domain/cities/international';
+import { creationScope } from './cityDraft';
 import { creationCompanions, creationCityName, creationCustomCity, creationStep, cities, professionName } from './model';
 import { cityIntroTooLong, openingCityIntroLimit } from '../../domain/openingCity';
 import type { CompanionDraft, Creation } from './model';
+
+export function creationEdition(form: Creation) {
+  return openingEdition(creationScope(form), form.officialEdition);
+}
 
 export type CompletionField = Exclude<CreationCompletionInput['kind'], 'talent'>;
 type CompletionKey = CompletionField | `companion:${string}`;
@@ -27,21 +34,43 @@ const steps: Record<CompletionField, number> = {
 const undetermined = '尚未确定';
 const known = (text: string | undefined) => text?.trim() ? text : undetermined;
 
+// 城市步骤可为正在编辑的候选写介绍或起草世界观，无须为手填地点提前生成 ID。
+function customCityForCompletion(form: Creation) {
+  if (form.city !== 'custom') return;
+  const manual = form.manualCityDraft;
+  if (!manual) return creationCustomCity(form);
+  const name = manual.name.trim();
+  if (name && manual.country) return { name, region: cityRegion({ country: manual.country, admin1: manual.admin1 }) };
+}
+
+function confirmedCity(form: Creation) {
+  if (!form.cityConfirmed) return undetermined;
+  if (form.city !== 'custom') return creationCityName(form);
+  const city = creationCustomCity(form);
+  if (!city) return undetermined;
+  return 'geography' in city ? `${city.name}（${city.region}）` : city.name;
+}
+
 export function creationCompletionInput(field: CompletionField, form: Creation, companionId?: string): CreationCompletionInput | undefined {
   if (steps[field] !== form.step) return;
   const { name, age, gender, appearance, personality } = form.person;
   const person = { name: known(name), age: known(age), gender: known(gender) };
-  const cityName = form.cityConfirmed ? known(creationCityName(form)) : undetermined;
+  const city = confirmedCity(form);
   switch (field) {
     case 'system':
       return form.systemConfig && { kind: field, person, config: form.systemConfig, ...(form.systemIdea?.trim() ? { idea: form.systemIdea } : {}),
-        city: cityName, profession: known(professionName(form)), background: known(form.background) };
+        city, profession: known(professionName(form)), background: known(form.background) };
     case 'worldview': {
       if (form.playMode !== 'adventure') return;
       const companions = creationCompanions(form).map(row => row.fields);
-      return { kind: field, action: form.cityWorldview?.trim() ? 'expand' : 'draft', person, cityName,
-        cityDescription: cityName === undetermined ? undetermined : form.city === 'custom' ? [form.customCity?.region, form.cityIntro].filter(Boolean).join(' · ') : cities.find(city => city.id === form.city)?.description ?? '',
-        era: form.openingTimePending ? '由玩家开局设定决定，默认现代中国' : form.worldClock,
+      const international = creationScope(form) === 'international';
+      const custom = form.cityConfirmed || international ? customCityForCompletion(form) : undefined;
+      const cityName = custom?.name ?? city;
+      const cityDescription = custom ? [custom.region, form.cityIntro].filter(Boolean).join(' · ')
+        : cityName === undetermined ? undetermined : cities.find(row => row.id === form.city)?.description ?? '';
+      const defaultEra = international ? '现代' : '现代中国';
+      return { kind: field, action: form.cityWorldview?.trim() ? 'expand' : 'draft', person, cityName, cityDescription,
+        era: form.openingTimePending ? `由玩家开局设定决定，默认${defaultEra}` : form.worldClock,
         profession: known(professionName(form)), background: known(form.background), opening: known(form.openingPreference),
         initialScale: form.initialScale,
         companion: companions.length ? JSON.stringify(companions.length === 1 ? companions[0] : companions) : undetermined,
@@ -49,23 +78,24 @@ export function creationCompletionInput(field: CompletionField, form: Creation, 
     }
     case 'appearance': return { kind: field, person, appearance };
     case 'personality': return { kind: field, person, personality };
-    case 'background': return { kind: field, person, city: cityName, background: form.background, profession: known(professionName(form)), personality: known(personality) };
+    case 'background': return { kind: field, person, city, background: form.background, profession: known(professionName(form)), personality: known(personality) };
     case 'companion': {
       const companions = creationCompanions(form);
       const row = companionId === undefined ? companions[0] : companions.find(row => row.id === companionId);
       if (!row) return;
       return { kind: field, person, brief: row.brief ?? '', companion: row.fields,
-        city: cityName, profession: known(professionName(form)), background: known(form.background) };
+        city, profession: known(professionName(form)), background: known(form.background) };
     }
-    case 'city':
-      // 绑定城市身份：换城市后旧请求的结果不会写进新城市。
-      { const city = form.city === 'custom' ? creationCustomCity(form) : undefined;
-        return city && { kind: field, person, cityName: city.name, cityRegion: city.region, cityIntro: form.cityIntro ?? '' }; }
+    case 'city': {
+      const custom = customCityForCompletion(form);
+      return custom && { kind: field, person, cityName: custom.name, cityRegion: custom.region, cityIntro: form.cityIntro ?? '' };
+    }
     case 'profession':
       if (form.profession === 'custom' && form.customProfession.trim()) return {
         kind: field,
         person,
         profession: form.customProfession,
+        ...(city !== undetermined && creationScope(form) === 'international' ? { city } : {}),
         professionDescription: form.professionDescription ?? '',
         professionSkills: form.skills,
         professionLongTermImpact: form.professionLongTermImpact ?? '',
@@ -73,10 +103,15 @@ export function creationCompletionInput(field: CompletionField, form: Creation, 
   }
 }
 
+// 两个同名地点的请求内容可能完全相同。取消与结果归属仍按本地身份判定。
+function cityBasis(form: Creation) {
+  return [creationScope(form), form.city === 'custom' ? form.customCity?.id : form.city, form.manualCityDraft, form.cityConfirmed];
+}
+
 function basisFor(form: Creation, input: CreationCompletionInput | undefined) {
   const template = input?.kind === 'appearance' ? form.appearanceTemplate
     : input?.kind === 'personality' ? form.personalityTemplate : undefined;
-  return JSON.stringify([form.saveId, form.step, template, input]);
+  return JSON.stringify([form.saveId, form.step, template, input, cityBasis(form), creationEdition(form)]);
 }
 
 function failureMessage(error: unknown) {
@@ -136,9 +171,12 @@ export function useCreationCompletion(
     // Capture user writes synchronously, including edits that return to the old value before React renders.
     if (statuses.system && 'error' in statuses.system && next.systemConfig !== latest.current.systemConfig)
       setStatuses(current => ({ ...current, system: undefined }));
-    if (statuses.worldview && 'error' in statuses.worldview &&
-        basisFor(latest.current, creationCompletionInput('worldview', latest.current)) !== basisFor(next, creationCompletionInput('worldview', next)))
-      setStatuses(current => ({ ...current, worldview: undefined }));
+    for (const field of ['city', 'worldview'] as const) {
+      const status = statuses[field];
+      if (status && 'error' in status &&
+          basisFor(latest.current, creationCompletionInput(field, latest.current)) !== basisFor(next, creationCompletionInput(field, next)))
+        setStatuses(current => ({ ...current, [field]: undefined }));
+    }
     invalidate(next);
     saveForm(next);
   }
@@ -147,7 +185,12 @@ export function useCreationCompletion(
     const id = field === 'companion' ? companionId ?? creationCompanions(latest.current)[0]?.id : undefined;
     const key: CompletionKey = id ? `companion:${id}` : field;
     const input = creationCompletionInput(field, latest.current, id);
-    if (!input || busy || attempts.current.has(key)) return;
+    if (busy || attempts.current.has(key)) return;
+    if (!input) {
+      if (field === 'city' && latest.current.manualCityDraft)
+        setStatuses(current => ({ ...current, city: { error: '请先选择国家或地区，并填写城市或聚落名称。' } }));
+      return;
+    }
     const controller = new AbortController();
     const attempt = { controller, basis: basisFor(latest.current, input), field, companionId: id };
     attempts.current.set(key, attempt);
@@ -158,6 +201,7 @@ export function useCreationCompletion(
       const request = input.kind === 'worldview' && regenerate ? { ...input, action:'regenerate' as const } : input;
       const result = await completeCreation(request, readAiConfig(localStorage), new CredentialVault(sessionStorage, localStorage), {
         signal: controller.signal, timeoutSeconds,
+        officialEdition: creationEdition(latest.current),
         worldbookContext: [
           latest.current.playMode === 'adventure' ? latest.current.cityWorldview : undefined,
           latest.current.cityConfirmed ? creationCityName(latest.current) : undefined,
@@ -220,7 +264,7 @@ export function talentCompletionInput(
     draft: { name: fields.name, coreDomain, mechanismName, introduction, mechanism, longTermImpact, boundary },
     idea,
     person: { name: known(name), age: known(age), gender: known(gender) },
-    city: form.cityConfirmed ? known(creationCityName(form)) : undetermined,
+    city: confirmedCity(form),
     profession: known(professionName(form)),
     background: known(form.background),
     era: form.openingTimePending ? known(form.openingPreference) : form.worldClock,
@@ -247,7 +291,7 @@ export function useTalentCompletion({ form, fields, idea, editorKey, onApply, bu
   const worldbookContext = [form.city === 'custom' && form.cityIntro, form.openingPreference]
     .filter((text): text is string => !!text && text !== input.era);
   const basisForDraft = (draft: CustomTalentFields) => JSON.stringify([
-    form.saveId, form.step, form.talentId, form.customTalent?.id, editorKey, { ...input, draft }, worldbookContext,
+    form.saveId, form.step, form.talentId, form.customTalent?.id, editorKey, { ...input, draft }, worldbookContext, cityBasis(form), creationEdition(form),
   ]);
   const basis = basisForDraft(input.draft);
 
@@ -272,7 +316,7 @@ export function useTalentCompletion({ form, fields, idea, editorKey, onApply, bu
     try {
       const request = regenerate ? { ...input, action: 'regenerate' as const } : input;
       const result = await completeCreation(request, readAiConfig(localStorage), new CredentialVault(sessionStorage, localStorage), {
-        signal: controller.signal, timeoutSeconds, worldbookContext,
+        signal: controller.signal, timeoutSeconds, worldbookContext, officialEdition: creationEdition(form),
       });
       if (controller.signal.aborted) return;
       if (result.kind !== 'talent') throw new AiError('invalid_output');

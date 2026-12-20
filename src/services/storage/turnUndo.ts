@@ -7,6 +7,7 @@ import { retainNpcChoices } from '../../domain/npc/profiles';
 import { z } from 'zod';
 import { CountSchema, IdSchema, requireData } from '../../domain/common';
 import { GameStateSchema } from '../../domain/state';
+import { officialEditionSchema } from '../../domain/worldbook/mainWorldbook';
 import type { GameState } from '../../domain/state';
 import type { TurnDraft } from '../../domain/drafts';
 import { legacyBirthdayAnchor, migrateSave } from './migrations';
@@ -29,6 +30,8 @@ const ControlSchema = z.strictObject({
   lastUndo: z.strictObject({ operationId: IdSchema, revision: CountSchema, draftTurnId: IdSchema }).optional(),
   /** 存档实例身份：导入备份或确认历史回溯替换整条时间线时生成；缺省表示原存档。其他写入一律原样保留。 */
   instanceId: IdSchema.optional(),
+  // Current preference only. Absence always means V2, including old international saves.
+  officialEdition: officialEditionSchema.optional(),
   diaryJobs: z.array(DiaryTaskSchema).optional(),
   // Local to this live timeline. Backups and history nodes carry neither this witness nor its snapshot.
   storyOrigin: z.strictObject({
@@ -195,7 +198,7 @@ export async function readTurnComparison(tx:IDBTransaction,state:GameState):Prom
     ||before.revision+1!==latest.revision||state.revision<latest.revision
     ||before.journal.at(-1)?.turnId!==record.beforeTurnId
     ||!journalMatchesComparison(before,state)
-    ||(scene&&(scene.worldClock!==before.worldClock||(scene.locationAtTurn?.id??scene.locationId)!==before.protagonist.locationId)))return {available:false,reason:'corrupt'};
+    ||(scene&&(Date.parse(scene.worldClock)!==Date.parse(before.worldClock)||scene.timeZone!==before.timeZone||(scene.locationAtTurn?.id??scene.locationId)!==before.protagonist.locationId)))return {available:false,reason:'corrupt'};
   // Undo deliberately advances concurrency revision without rewriting old journal revisions.
   if(state.revision!==latest.revision){
     const draft=TurnDraftSchema.safeParse(await request(tx.objectStore('drafts').get(state.saveId)));

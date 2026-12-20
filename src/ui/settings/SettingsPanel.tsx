@@ -24,6 +24,7 @@ import type { StoryStyle } from './storyStyles';
 import { STORY_DIFFICULTIES, storyDifficulty } from './storyDifficulty';
 import type { StoryDifficulty } from './storyDifficulty';
 import type { HaremGenderPreference } from '../../domain/harem/schema';
+import type { OfficialEdition } from '../../domain/worldbook/mainWorldbook';
 import { NoticeLinks } from '../notices/Notices';
 import './settings-paper.css';
 import type { NoticeKind } from '../notices/useNotices';
@@ -57,6 +58,7 @@ export function SettingsPanel({
   onOpenPlayerInstructions,
   repository,
   activeSaveId,
+  creationWorldbook,
   memoryMaintenance, variableSaveId, variableInstance, currentPromptRevision, companion, onVariablesSaved, onVariablesDirtyChange,
   onAiDirtyChange,
   onLocalDirtyChange,
@@ -69,6 +71,7 @@ export function SettingsPanel({
   settings: Settings;
   repository?: SaveRepository;
   activeSaveId?: string;
+  creationWorldbook?: { edition: OfficialEdition; change: (edition: OfficialEdition) => void };
   memoryMaintenance?: ReactNode;
   variableSaveId?: string;
   variableInstance?: string;
@@ -331,7 +334,10 @@ export function SettingsPanel({
         )}
         {tab === 'worldbooks' && (
           <Suspense fallback={<p>正在打开世界书…</p>}>
-            <WorldbookLibraryPanel onDirtyChange={worldbookDirtyChanged} />
+            <WorldbookLibraryPanel onDirtyChange={worldbookDirtyChanged}
+              target={variableSaveId && repository
+                ? { repository, saveId: variableSaveId, instance: variableInstance }
+                : creationWorldbook} />
           </Suspense>
         )}
         {(tab === 'channels' || tab === 'routing') && <AiConnections workspace={aiWorkspace} page={tab} navigate={navigate} onChannelName={setChannelName} timeoutSeconds={settings.runtime.timeoutSeconds} onDirtyChange={aiDirtyChanged}

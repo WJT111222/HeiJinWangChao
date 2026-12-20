@@ -6,6 +6,7 @@ import type { GameState } from '../domain/state';
 import { contextMessage } from '../prompts/contextMessage';
 import { readEffectivePrompt } from '../prompts/loader';
 import { captureTheaterPreset, generateTheaterLiterature, partialTheaterProse, theaterProse } from '../presets/theater';
+import type { OfficialEdition } from '../domain/worldbook/mainWorldbook';
 import { freezeTheaterWorldbook, prepareTheaterWorldbook } from '../services/worldbook/theater';
 import { AiClient, type RequestOptions } from '../services/ai/client';
 import { readAiConfig, modelIdSchema } from '../services/ai/configuration';
@@ -56,7 +57,7 @@ export async function theaterRoute(config: AiConfig, vault: CredentialVault, cho
 }
 
 export async function prepareTheater(input: { title: string; theme: string; target: number; perspective: 'follow' | TheaterRecord['config']['perspective'];
-  stream: boolean; preset?: string; choice?: { channelId: string; model: string } }, settings: Settings, config: AiConfig, vault: CredentialVault) {
+  stream: boolean; preset?: string; officialEdition?: OfficialEdition; choice?: { channelId: string; model: string } }, settings: Settings, config: AiConfig, vault: CredentialVault) {
   const theme = TheaterTheme.parse(input.theme);
   const target = TheaterTarget.parse(input.target);
   const perspective = TheaterPerspective.parse(input.perspective === 'follow' ? settings.prompts.perspective : input.perspective);
@@ -64,7 +65,7 @@ export async function prepareTheater(input: { title: string; theme: string; targ
   const preset = captureTheaterPreset(input.preset);
   const [prompt, worldbook] = await Promise.all([
     readEffectivePrompt('theater.novel', undefined, settings.theaterPrompt),
-    freezeTheaterWorldbook(),
+    freezeTheaterWorldbook(input.officialEdition),
   ]);
   const secrets = channelCredentials(config, vault);
   assertPrivate(JSON.stringify({ title, theme, prompt }), secrets);

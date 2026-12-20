@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useDesktopFeedback } from '../Feedback';
 import { Dialog } from '../Dialog';
 import { MiniCreationTicket, FullCreationTicket, TemplateChips } from './MobileCreation';
 import { CreationReview } from './CreationReview';
 import { CreationSystemPicker } from './CreationSystemPicker';
+import { CityScope } from './CityScope';
+import { creationScope, internationalCityIssue } from './cityDraft';
 import { CityCards, CityDetail, creationCityVisual } from './CityChoice';
 import { scaleKeys, scaleLabels } from '../../domain/openingScale';
 import { officialCityForCode } from '../../domain/openingCity';
@@ -13,7 +15,7 @@ import { useCreationTear } from './useCreationTear';
 import { useCreationCompletion, type CompletionField } from './useCreationCompletion';
 import './creation-completion.css';
 import './mobile-creation.css';
-import { creationCityName, creationStep, editCreationAge, editCreationBirthday, professions, professionCategories, professionProfile, validateStep, selectProfession } from './model';
+import { creationCityName, creationClock, creationStep, editCreationAge, editCreationBirthday, professions, professionCategories, professionProfile, validateStep, selectProfession } from './model';
 import { CompanionEditor, CompanionPreference } from './CompanionEditor';
 import { blankCompanion, creationCompanions, maxInitialCompanions, newCompanionDraft, selectOpeningPartner, type CompanionDraft } from './model';
 import type { Creation } from './model';
@@ -32,6 +34,16 @@ import './creation-difficulty.css';
 import './creation-appearance.css';
 import { OPENING_STORY_DIFFICULTY, STORY_DIFFICULTIES } from '../settings/storyDifficulty';
 import type { StoryDifficulty } from '../settings/storyDifficulty';
+
+const InternationalOpening = lazy(() => import('./InternationalOpening'));
+
+function validateWizardStep(form: Creation, step: number) {
+  if (step === creationStep.city) {
+    const issue = internationalCityIssue(form);
+    if (issue) throw new Error(issue);
+  }
+  validateStep(form, step);
+}
 
 const shortSteps = ['玩法', '城市', '主角', '职业', '同伴', '确认'];
 export function CreationWizard({
@@ -75,7 +87,7 @@ export function CreationWizard({
   useEffect(()=>{if(!busy)submitted.current=false;},[busy]);
   useLayoutEffect(()=>{
     if(!mobile)return;
-    const update=()=>{const viewport=window.visualViewport;if(viewport?.scale!==1)return;main.current?.style.setProperty('--creation-height',`${viewport.height}px`);main.current?.style.setProperty('--creation-top',`${viewport.offsetTop}px`);};
+    const update=()=>{const viewport=window.visualViewport;if(viewport?.scale!==1)return;main.current?.toggleAttribute('data-low-viewport', viewport.height < 550);main.current?.style.setProperty('--creation-height',`${viewport.height}px`);main.current?.style.setProperty('--creation-top',`${viewport.offsetTop}px`);};
     update();window.visualViewport?.addEventListener('resize',update);window.visualViewport?.addEventListener('scroll',update);return()=>{window.visualViewport?.removeEventListener('resize',update);window.visualViewport?.removeEventListener('scroll',update);};
   },[mobile]);
   useLayoutEffect(()=>{if(mobile&&card.current)card.current.scrollTop=0;},[form.step,mobile]);
@@ -105,13 +117,14 @@ export function CreationWizard({
   const nextStep = editingReview ? creationStep.confirm : form.step + 1;
   function move(step: number, fromReview = false) {
     try {
-      if (step > form.step) validateStep(form);
+      if (step > form.step) validateWizardStep(form, form.step);
       setError('');
       setDirection(step<form.step?'back':'forward');
       setEditingReview(fromReview);
       change({ step, ...(form.step === creationStep.city && step > form.step && { cityConfirmed: true }) });
     } catch (e) {
       setError(e instanceof Error ? e.message : '请检查填写内容');
+      if (form.step === creationStep.city) card.current?.scrollTo({ top: 0 });
     }
   }
   const profile = professionProfile(form);
@@ -225,6 +238,13 @@ export function CreationWizard({
     onChange(pendingDifficulty && pendingDifficulty.basedOn === savedDifficulty ? { ...next, pendingDifficulty } : next);
     setEditingReview(false);
   }} />;
+  const international = creationScope(form) === 'international';
+  const cityIntroField = form.step === creationStep.city && completionField(
+    'city', '城市介绍（可选）', form.cityIntro ?? '', value => change({ cityIntro: value }), mobile ? 4 : 3, {
+      showLabel: true,
+      placeholder: international ? '写下街景与生活印象，或交给 AI 补全。'
+        : '可以留空：只写城市名也能开局。也可以自己写几句，或点「AI补全」生成约 50～100 字的地域介绍。',
+    });
   const formElement = (
       <form ref={formRef}
         inert={busy}
@@ -235,7 +255,7 @@ export function CreationWizard({
           else {
             for (let step = 1; step < creationStep.confirm; step++) {
               try {
-                validateStep(form, step);
+                validateWizardStep(form, step);
               } catch (e) {
                 setError(e instanceof Error ? e.message : '请检查填写内容');
                 setEditingReview(true);
@@ -311,7 +331,11 @@ export function CreationWizard({
           )}
           {form.step === creationStep.city && (
             <div className="city-stage">
-              <section>
+              <CityScope form={form} onChange={next => { setError(''); onChange(next); }} />
+              {international ? <Suspense fallback={<p role="status">正在打开全球城市目录…</p>}>
+                <InternationalOpening key={form.saveId} form={form} mobile={mobile} introField={cityIntroField}
+                  onChange={next => { setError(''); onChange(next); }}/>
+              </Suspense> : <section>
                 {mobile&&<p className="muted">选择起点，不限制未来的目的地。</p>}
                 <CityCards form={form} mobile={mobile} onPick={city => change({ city, cityConfirmed: true })} />
                 <CityDetail form={form} mobile={mobile}
@@ -327,10 +351,8 @@ export function CreationWizard({
                     const same = form.customCity?.id === picked.id;
                     change({ city: 'custom', cityConfirmed: true, customCity: { id: picked.id, name: picked.name, region: cnCityRegion(picked) }, cityIntro: same ? form.cityIntro : '' });
                   }}
-                  introField={completionField('city', '城市介绍（可选）', form.cityIntro ?? '', value => change({ cityIntro: value }), mobile ? 4 : 3, {
-                    showLabel: true, placeholder: '可以留空：只写城市名也能开局。也可以自己写几句，或点「AI补全」生成约 50～100 字的地域介绍。',
-                  })} />
-              </section>
+                  introField={cityIntroField} />
+              </section>}
               {form.playMode === 'adventure' && (
                 <section aria-label="世界观" className="creation-worldview">
                   <fieldset className="creation-mode"><legend>初始世界规模</legend>
@@ -502,7 +524,7 @@ export function CreationWizard({
                 onBirthdayChange={birthDate => change({ person: editCreationBirthday(form, birthDate) })} />
               <section aria-label="开局准备">
                 <h3>开局准备</h3>
-                <p>{form.openingTimePending ? '开局时间待确认' : `初始游戏时间：${dateTime(form.worldClock)}`}</p>
+                <p>{form.openingTimePending ? '开局时间待确认' : `初始游戏时间：${dateTime(creationClock(form) ?? form.worldClock)}`}</p>
                 <p className="muted">
                   可以在开局偏好中指定故事年份、季节或日期；未指定时由 AI 在开局正文中根据剧情安排。请用明确年份，不以设备日期解释“今年”。首次正式结算后时间成为存档事实。资产、健康与天气等待开局确认，同伴关系倾向暂不作推断。
                 </p>
@@ -539,7 +561,7 @@ export function CreationWizard({
       </form>
   );
   return (
-    <main ref={main} data-tone="ink" data-profession-view={mobile?(showPreset?'preset':'custom'):undefined}
+    <main ref={main} data-tone="ink" data-international={international && form.step === creationStep.city || undefined} data-profession-view={mobile?(showPreset?'preset':'custom'):undefined}
       className={`creation-page${mobile?' mobile-creation':' desktop-creation'}`}
       style={{'--tint':mobile?(form.step>=creationStep.city?creationCityVisual(form).tint:'#c9a961'):tint} as CSSProperties}>
       {mobile ? <>

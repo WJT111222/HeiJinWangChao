@@ -42,12 +42,12 @@ export function diaryAuthor(state: GameState, segment: PartnerSegment, turns: Re
     row.visibility === 'player_known' && !isProtagonistOnly(state.npc[row.childNpcId]))
     .map(row => {
       const child = state.npc[row.childNpcId];
-      return { name: child.name, age: personAge(child, state.worldClock), gender: child.gender,
+      return { name: child.name, age: personAge(child, state.worldClock, state), gender: child.gender,
         kinship: row.kinship, bornAt: row.bornAt, protagonistParentage: row.protagonistParentage };
     });
   return {
     npc: {
-      name: author.name, aliases: author.aliases, age: personAge(author, state.worldClock), gender: author.gender,
+      name: author.name, aliases: author.aliases, age: personAge(author, state.worldClock, state), gender: author.gender,
       identity: author.identity, appearance: author.appearance, health: author.healthText, skills: author.skills,
       temperament: author.temperament, background: author.background, addressing: author.addressing,
       location: author.locationId && state.locations[author.locationId]?.name,

@@ -1,3 +1,4 @@
+import type { OfficialEdition } from '../../domain/worldbook/mainWorldbook';
 import { modelJsonOptions } from './modelJsonOptions';
 import type { JsonRepairOptions } from '../validation/jsonSyntax';
 import { carryFailureDiagnostic } from './failureDiagnostic';
@@ -25,10 +26,10 @@ export type CreationCompletionInput = { person: Readonly<{ name: string; age: st
   | { kind: 'appearance'; appearance: string }
   | { kind: 'personality'; personality: string }
   | { kind: 'background'; background: string; profession: string; personality: string; city?: string }
-  | { kind: 'profession'; profession: string; professionDescription: string; professionSkills: string; professionLongTermImpact: string }
+  | { kind: 'profession'; profession: string; professionDescription: string; professionSkills: string; professionLongTermImpact: string; city?: string }
   | { kind: 'companion'; brief: string; companion: Readonly<Record<keyof typeof companionResult.shape, string>>; city: string; profession: string; background: string }
-  /** 自定义开局城市的地域介绍；城市身份已由本地行政区划目录确认，模型只写介绍。 */
   | { kind: 'worldview'; initialScale?: OpeningScale; action: 'draft' | 'expand' | 'regenerate'; cityName: string; cityDescription: string; era: string; profession: string; background: string; opening: string; companion: string; brief: string }
+  /** 只写介绍。城市名和地区取自当前目录项或手填草稿，补全不确认城市身份。 */
   | { kind: 'city'; cityName: string; cityRegion: string; cityIntro: string }
 );
 
@@ -74,7 +75,7 @@ export async function completeCreation(
   input: CreationCompletionInput,
   config: AiConfig,
   vault: CredentialVault,
-  options: { signal: AbortSignal; timeoutSeconds?: number; worldbookContext?: readonly string[] },
+  options: { signal: AbortSignal; timeoutSeconds?: number; worldbookContext?: readonly string[]; officialEdition?: OfficialEdition },
   client = new AiClient(),
 ): Promise<CreationCompletionOutput> {
   const { kind, person, ...fields } = input;
@@ -89,7 +90,8 @@ export async function completeCreation(
   if (input.kind === 'system' && containsCredential(JSON.stringify(input.config))) throw new AiError('credentials');
   if (input.kind === 'companion' && Object.values(input.companion).some(containsCredential)) throw new AiError('credentials');
   const prompt = await readEffectivePrompt(`creation.${kind}`);
-  const view = await loadMainWorldview();
+  const { worldbookContext, officialEdition, ...requestOptions } = options;
+  const view = await loadMainWorldview(officialEdition);
   const foundation = { official: await officialTexts(view), books: view.books };
   if (options.signal.aborted) throw new AiError('cancelled');
   const payload = kind === 'city' ? {...fields, foundation} : { person, ...fields, foundation,
@@ -101,7 +103,6 @@ export async function completeCreation(
     { role: 'user' as const, content: JSON.stringify(payload) },
   ];
   // The extra context is for keyword matching only. Keep it out of the request payload.
-  const { worldbookContext, ...requestOptions } = options;
   const textToScan = settingText([input,worldbookContext]);
   const { playerWorldbook } = await prepareWorldbookRequest({
     channel:'creation.' + kind, view, messages, creation:true, signal:options.signal,

@@ -21,6 +21,7 @@ import { readDocument, writeDocument } from '../services/local/documents';
 import { loadCompanionProfile, companionProfileKey } from '../services/local/companionProfile';
 import type { CompanionProfile } from '../services/local/companionProfile';
 import { CreationWizard } from '../ui/creation/CreationWizard';
+import { creationEdition } from '../ui/creation/useCreationCompletion';
 import { clearCreationDraft, copyLegacyDraft, readCreationDraft } from '../ui/creation/draftStorage';
 import { CreationSchema, creationKey, newCreation, createProfileSave } from '../ui/creation/model';
 import type { Creation } from '../ui/creation/model';
@@ -448,6 +449,8 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     setError('');
     try {
       const state = await createProfileSave(repository, form, settings);
+      // 如果首次建档成功、写开局草稿失败，重试会沿用已建档的独立版本。
+      const boundEdition = await repository.readOfficialEdition(state.saveId);
       try {
         clearCreationDraft(localStorage);
       } catch {
@@ -456,8 +459,14 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       setHasDraft(false);
       setForm(newCreation());
       // 创角保存期间离开过页面，不再持有自动开局授权；存档仍可从首页主动读取。
-      if (window.location.hash === '#create' && navigationRevision.current === creationNavigation)
-        openSave(state.saveId, authorizeOpening(state));
+      if (window.location.hash === '#create' && navigationRevision.current === creationNavigation) {
+        const matched = boundEdition === creationEdition(form);
+        openSave(state.saveId, matched ? authorizeOpening(state) : undefined);
+        if (!matched) {
+          const version = boundEdition === 'v3' ? 'V3.0' : 'V2.0';
+          setError(`当前存档已绑定 ${version}，与创角选择不同，未自动生成。请在设置中确认世界书版本后手动生成开局。`);
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : '保存失败，请重试。');
     } finally {
@@ -579,6 +588,9 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           <SaveDatabaseOpenDiagnostics entries={databaseOpenDiagnostics} persistence={persistence}/>}
         variableInstance={loaded?.instance} companion={loaded?.companionProfile}
         variableSaveId={gameRoute ? loaded?.state.saveId : undefined}
+        creationWorldbook={route === '#create' ? {
+          edition: creationEdition(form), change: officialEdition => changeForm({ ...form, officialEdition }),
+        } : undefined}
         currentPromptRevision={gameRoute && loaded ? JSON.stringify([loaded.instance, loaded.state.revision, loaded.draft?.draftRevision, loaded.state.npcManagementRevision]) : undefined}
         onVariablesDirtyChange={setVariablesDirty}
         onWorldbookDirtyChange={setWorldbookDirty}

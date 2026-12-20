@@ -76,7 +76,7 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
   const clock = state.openingTimePending ? undefined : state.worldClock;
   const npc = Object.values(state.npc).map(person => ({
     ...person,
-    age: personAge(person, clock),
+    age: personAge(person, clock, state),
     isContact: state.contactNpcIds.includes(person.id),
     inPhoneContacts: hasPhoneContact(state, person.id),
     affinity: isInitialCompanion(state, person.id) && !person.affinityConfirmed ? null : person.affinity,
@@ -113,16 +113,7 @@ export function playerView(state: GameState, authoredCompanion?: CompanionProfil
 export type PlayerView = ReturnType<typeof playerView>;
 export type PlayerPartner = NonNullable<PlayerView['pureLove']>['previous'][number];
 export const money = (value: number | bigint | null) => recordMoney(value, 'CNY', builtInCurrencies);
-export const dateTime = (time: string) =>
-  new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Etc/GMT-8',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date(time));
+export { dateTime } from '../timeDisplay';
 export const categoryLabels = {
   top: '上衣',
   bottom: '下装',

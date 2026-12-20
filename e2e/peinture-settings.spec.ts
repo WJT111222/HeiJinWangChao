@@ -103,7 +103,8 @@ function routePeinture(page: Page, respond: (route: Route) => Promise<void> | vo
 // Synthetic save and opening draft produced with game() and createTurnDraft(); no production test hooks.
 async function prepare(page: Page, protocol: Protocol, stream: boolean, active: boolean | 'peinture-1124' | 'peinture-1203', actionOptions = false, action?: string, regular = false, tideMaterials = false) {
   const sent: string[] = [];
-  await page.route('**/*', async (route) => {
+  // Bypass the Playwright callback for local modules that already passed through unchanged.
+  await page.route(/^(?!https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/)/, async (route) => {
     const u = new URL(route.request().url());
     if (u.hostname === 'peinture.mock.invalid') {
       if (await replyToModelProbe(route)) return;

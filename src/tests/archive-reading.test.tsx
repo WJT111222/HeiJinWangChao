@@ -1,6 +1,7 @@
 import { expect,test } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { archiveReadingState } from './fixtures/archiveReading';
+import { historyEntry, chronicle } from './fixtures/historyV2';
 import { playerView } from '../ui/panels/playerView';
 import { WorldEventsPanel } from '../ui/panels/WorldEventsPanel';
 import { HistoryPanel } from '../ui/panels/HistoryPanel';
@@ -55,4 +56,22 @@ test('多来源原文选择、正式归属与未知时间不伪造，分页有�
  const large=renderToStaticMarkup(<WorldEventsPanel view={view} desktop uiState={{query:'',page:0,selection:{id:'main-stage',origin:'active'}}}/>);
  expect(large).toContain('每页 20 条');expect((large.match(/aria-label="查看主事件/g)??[])).toHaveLength(20);
  expect(state).toEqual(before);
+});
+
+test.each([true, false])('同一时刻跨年时每条纪事以原偏移显示，并能按各自年份筛选，桌面 %s', desktop => {
+  const instant = (id: string, at: string) => historyEntry(id, chronicle(id, { precision: 'instant', at }));
+  const view = playerView(archiveReadingState());
+  view.timeline = [instant('east', '2026-01-01T00:30:00+14:00'), instant('west', '2025-12-31T00:30:00-10:00')];
+  const panel = (year: string) => renderToStaticMarkup(<HistoryPanel view={view} desktop={desktop}
+    uiState={{ tab: 'chronicles', query: '', year, page: 0, groupPages: {} }} />);
+  const both = panel('all');
+  expect(both.match(/data-time-key=/g)).toHaveLength(1);
+  expect(both).toContain('2026年1月1日 00:30 UTC+14:00');
+  expect(both).toContain('2025年12月31日 00:30 UTC-10:00');
+  for (const [year, id, offset, other] of [['2026', 'east', '+14:00', 'west'], ['2025', 'west', '-10:00', 'east']]) {
+    const filtered = panel(year);
+    expect(filtered).toContain(`data-history-id="${id}"`);
+    expect(filtered).toContain(`UTC${offset}`);
+    expect(filtered).not.toContain(`data-history-id="${other}"`);
+  }
 });

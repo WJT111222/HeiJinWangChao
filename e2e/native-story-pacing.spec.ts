@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from './helpers/test';
+import localTimeChanges from './fixtures/local-time-wire-changes.json' with { type: 'json' };
 
 // #414 V15 source bodies. Verify the approved V16 differences and all remaining bytes.
 const exploration = {
@@ -124,12 +125,26 @@ for (const { mode, preset, digest } of cases) {
       const policyOffset = body.indexOf(economyPolicy);
       const policySeparator = /(?:\\+n){2}$/u.exec(body.slice(0, policyOffset));
       expect(policySeparator).not.toBeNull();
-      const historical = body.replace(snapshots[0][0], snapshots[0][0].replace(':16', ':15'))
+      // The fixture is a legacy save with a Z clock and no named zone. The scenario
+      // must now show the same instant on its +08 clock. Reconstruct exactly that
+      // one field for the original hashes, including the nested tool payloads.
+      const local = '2026-10-18T08:01:00+08:00';
+      const original = '2026-10-18T00:01:00.000Z';
+      expect(body.split(local)).toHaveLength(2);
+      expect(Date.parse(local)).toBe(Date.parse(original));
+      let previousWire = body.replace(local, original);
+      // Shared rules also reach literary requests. Every approved clause is pinned
+      // literally, exactly once. Keep the pre-globalization SHA for all other bytes.
+      for (const { current, prior } of localTimeChanges) {
+        expect(body.split(current)).toHaveLength(2);
+        previousWire = previousWire.replace(current, prior);
+      }
+      const historical = previousWire.replace(snapshots[0][0], snapshots[0][0].replace(':16', ':15'))
         .replace(economy, oldEconomy)
         .replace(preference, '')
         .replace(policySeparator![0] + economyPolicy, '');
       const expected = preset === 'peinture-1203' ? peinture1203[mode as keyof typeof peinture1203] : digest;
-      expect(createHash('sha256').update(preset === 'peinture-1203' ? body : historical).digest('hex')).toBe(expected);
+      expect(createHash('sha256').update(preset === 'peinture-1203' ? previousWire : historical).digest('hex')).toBe(expected);
     } finally { upstream.closeAllConnections(); await new Promise<void>(resolve => upstream.close(() => resolve())); }
   });
 }

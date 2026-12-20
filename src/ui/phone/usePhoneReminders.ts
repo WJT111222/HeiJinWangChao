@@ -77,7 +77,7 @@ export function usePhoneReminders(state: GameState, instance: string | null = nu
       window.removeEventListener(changed, refresh);
     };
   }, []);
-  const reminders = loans.filter((row) => row.days <= loanReminderDays(preferences));
+  const reminders = loans.filter((row) => row.days !== undefined && row.days <= loanReminderDays(preferences));
   const unread = reminders.filter((row) => !seen(prefix + row.key));
   const unreadBirthdays = birthdays.filter((row) => !seen(prefix + row.key));
   // Storage events invalidate the local read index even when the formal save is unchanged.

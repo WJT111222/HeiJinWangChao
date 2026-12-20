@@ -1,3 +1,4 @@
+import { ClockInputSchema } from '../../domain/travelTime';
 import generatedSchemas from '../../services/validation/commandCatalogSchemas.json';
 import { StoryPhoneInput } from '../../domain/phone';
 import { PureLoveChangesSchema, type RelationshipMode } from '../../domain/pureLove/schema';
@@ -92,8 +93,8 @@ const entries:Entry[] = [
   {operation:'set',path:'tasks[id]',commandType:'SaveTask',value:WorldTaskSchema.omit({id:true})},
   ...Object.entries(heroChanges).map(([field,value]):Entry=>({operation:'set',path:`protagonist.${field}`,commandType:'UpdateProtagonist',
     value:['healthText','emotionText'].includes(field)?textInputSchema:value.unwrap()})),
-  {operation:'set',path:'worldClock',commandType:'SetWorldClock',value:GameTimeSchema},
-  {operation:'set',path:'locations[id]',commandType:'CreateLocation',value:LocationSchema.omit({id:true})},
+  {operation:'set',path:'worldClock',commandType:'SetWorldClock',value:ClockInputSchema},
+  {operation:'set',path:'locations[id]',commandType:'CreateLocation',value:LocationSchema.omit({id:true,timeZone:true})},
   {operation:'set',path:'locations[id].state',commandType:'UpdateLocation',value:LocationChangesSchema},
   ...Object.entries(NpcProfileChangesSchema.shape).map(([field,value]):Entry=>({
     operation:'set',path:`npc[id].${field}`,commandType:'UpdateNpcProfile',value:value.unwrap(),
@@ -201,7 +202,7 @@ export function textVariableCatalog(mode: 'opening' | 'regular' = 'regular', pha
       ...(phase !== 'entities' ? ['只能更新目录内字段。历史债务无到账登记仍写说明，不伪造交易。events[id].sceneState仅更新已存在现场事件的实际状态和结果；所选Story的eventNarration.enter可明确授权该事件实际介入，mention无此权限，提前结案用实际at且保留fixedEndAt，程序保留旧规划并填写来源；set events[id]可记录当场新事件；后台排期、延期、承接及清理由场外阶段处理。tasks仍须截止时间或非空完成条件，不套用事件新规。'] : []),
       ...(phase !== 'entities' && mode === 'opening' ? ['opening.initialState仅供带openingInitializationPending=true的新游戏开局，一批最多一条set。填写缺失weatherText/environmentText、原有balances[{account:{currencyId,kind},amount}]及expectedIncomes，不覆盖明确数据。expectedIncomes内每条需稳定id、source、整数amount、currencyId、status=expected、account、scheduleText，可选expectedAt不早于当前候选游戏时间；不是到账，不填receivedAt/sourceTurnId，不增加余额。普通回合及无标记旧档禁用。先初始化再处理真实交易。'] : []),
       '数组set替换、push追加一个元素、delete按当前索引删除；同一数组多个delete按索引从大到小输出，程序按文本顺序执行，不静默重排。NPC整体/原始记忆、账目记录、地点和组织整体删除没有安全领域命令，明确拒绝；不采用任意深合并。',
-      ...(phase !== 'entities' ? ['开局程序统一注入Story时间，不重复计时。普通回合set worldClock为合法ISO时间且不倒退；需要推进时明确输出set worldClock，程序会将时钟优先应用，互动、记忆和实际到账使用本批最终时钟；其他命令保持文本顺序。lastInteractionAt不晚于执行时钟且不早于本人已有互动时间；receivedAt不晚于执行时钟。'] : []),
+      ...(phase !== 'entities' ? ['开局待定时按当地时间写本幕起止时钟，已确定的 Story 时间不重复计时。普通回合set worldClock为当地ISO时间，跨区抵达用对象且同步地点，实际时间不倒退；需要推进时明确输出set worldClock，程序会将时钟优先应用，互动、记忆和实际到账使用本批最终时钟；其他命令保持文本顺序。lastInteractionAt不晚于执行时钟且不早于本人已有互动时间；receivedAt不晚于执行时钟。'] : []),
       ...(phase !== 'entities' && mode === 'regular' ? [
         '结合本回合玩家行动、正文和当前存档，在天气或环境有实质变化时按需分别 set weatherText、set environmentText；没有变化就省略。天气约10个汉字，写清可辨认的天气，如“小雨，微风，略有凉意”；环境约30个汉字，概括场景、人流、光线或持续影响，避免重复天气和铺陈无关物件。字数仅供参考，不按现实天气、设备时间、季节或固定回合数强制更新。',
       ] : []),

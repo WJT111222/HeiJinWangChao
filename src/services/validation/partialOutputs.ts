@@ -7,7 +7,8 @@ import { InvalidClockCandidate, normalizeClockCandidate } from './clockCandidate
 import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntityReason, rejectedEntityIds } from '../../domain/entityCandidate';
 import { z } from 'zod';
-import { GameTimeSchema, IdSchema } from '../../domain/common';
+import { ClockInputSchema, locationZone } from '../../domain/travelTime';
+import { IdSchema } from '../../domain/common';
 import { hasExplicitMoney } from '../../domain/economy/commandContract';
 import { allEntityIds, DomainCommandSchema } from '../../domain/commands';
 import { isPregnancyChange } from '../../domain/pregnancy';
@@ -18,7 +19,7 @@ import type { SkippedUpdate } from '../../domain/updateSettlement';
 import { parseVariablePath } from '../../parsers/variableText';
 import { variableStatements } from '../../parsers/variableText/isolation';
 import type { VariableStatement } from '../../parsers/variableText/isolation';
-import { AiError } from '../ai/errors';
+import { AiError, manualRetryOnly } from '../ai/errors';
 import { cityPlanFor, entityEnvelope, validateEntityStatements, revalidateVariables, validateVariableStatements, validateWorldCandidate } from './aiOutputs';
 import { worldValidationError } from './worldDiagnostics';
 import { diagnoseWorldSchema, missingWorldBlock, readWorldResponse } from './worldResponse';
@@ -294,6 +295,7 @@ function addSceneDependencies(state: GameState, units: UpdateUnit<VariableStatem
       && (location.value === null || destination === oldHero && location.value !== destination))
       tryAfter(location.unit, presence.unit);
   }
+  return hero;
 }
 
 export async function parsePartialEntities(text: string, state: GameState, draft: TurnDraft, repair?: JsonRepairOptions) {
@@ -386,22 +388,54 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
       }
     }
   }
-  addSceneDependencies(state, units);
+  const hero = addSceneDependencies(state, units);
   // A world-clock statement is the temporal basis shared by application groups.
   const clocks = entityStage ? [] : units.filter(unit => {
     const path = variablePath(unit.input);
-    return path.length === 1 && 'name' in path[0] && path[0].name === 'worldClock';
+    if (!path.length || !('name' in path[0])) return false;
+    if (path[0].name === 'timeZone' || path[0].name === 'worldClock' && path.length !== 1) {
+      const error = new AiError('time_data', undefined, { commandIndex: unit.position.commandIndex,
+        fieldPath: 'worldClock', domainRule: 'travel_location' });
+      manualRetryOnly.add(error);
+      throw error;
+    }
+    return path[0].name === 'worldClock';
   });
+  const required = new Set(clocks);
   for (const unit of clocks) {
     const ast = unit.input.ast;
     if (!ast || ast.operation !== 'set') throw new AiError('variable_text_syntax', undefined, { fieldPath:'worldClock', commandIndex:unit.position.commandIndex });
     normalizeClockCandidate(ast);
-    if (!GameTimeSchema.safeParse(ast.value).success)
-      throw new InvalidClockCandidate(envelope.text, ast, unit.position.commandIndex, clocks.length === 1);
+    const parsed = ClockInputSchema.safeParse(ast.value);
+    if (!parsed.success) throw new InvalidClockCandidate(envelope.text, ast, unit.position.commandIndex, clocks.length === 1);
+    if (typeof parsed.data === 'string') continue;
+    // Isolation may retry a bare basis before re-adding unrelated updates.
+    // Keep the actual move and newly declared destination (including parents)
+    // with the arrival clock on every trial, including the final projection.
+    if (hero) required.add(hero.unit);
+    const needed = new Set([parsed.data.locationId]);
+    for (const id of needed) for (const target of units) {
+      const declaration = creationTarget(target.input);
+      if (declaration?.root !== 'locations' || declaration.id !== id) continue;
+      required.add(target);
+      const value = target.input.ast?.value;
+      if (value && typeof value === 'object' && 'parentId' in value && typeof value.parentId === 'string')
+        needed.add(value.parentId);
+    }
   }
-  const optional = units.filter(unit => !clocks.includes(unit));
+  if (!entityStage && hero?.value) {
+    const destination = locationZone(state, hero.value);
+    if (destination && destination !== state.timeZone) required.add(hero.unit);
+  }
+  const invalid = [...required].find(unit => unit.invalid || !unit.input.ast);
+  if (invalid) {
+    const cause = new AiError('time_data', undefined, { domainRule: 'travel_location', commandIndex: invalid.position.commandIndex });
+    manualRetryOnly.add(cause);
+    throw cause;
+  }
+  const optional = units.filter(unit => !required.has(unit));
   const { result: verified, skipped } = await isolateUpdates(optional, async selected => {
-    const basis = units.filter(unit => clocks.includes(unit) || selected.includes(unit));
+    const basis = units.filter(unit => required.has(unit) || selected.includes(unit));
     const ast = basis.map(unit => unit.input.ast!);
     const included = new Set(basis.flatMap(unit => {
       const target = creations.get(unit);
@@ -417,7 +451,13 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
       if (!(error instanceof AiError)) throw error;
       const offset = error.details?.commandIndex;
       const failed = offset === undefined ? undefined : basis[offset];
-      if (failed && clocks.includes(failed)) throw new BatchBasisFailure(new AiError(error.code, error.status, { ...error.details, commandIndex: failed.position.commandIndex }));
+      const rule = error.details?.domainRule;
+      const travel = rule === 'clock_time_zone' || rule === 'clock_offset' || rule === 'travel_location' || rule === 'travel_duration';
+      if (travel || failed && required.has(failed)) {
+        const cause = new AiError(error.code, error.status, { ...error.details, commandIndex: failed?.position.commandIndex });
+        if (travel || required.size > clocks.length) manualRetryOnly.add(cause);
+        throw new BatchBasisFailure(cause);
+      }
       const local = failed ? selected.indexOf(failed) : undefined;
       throw new AiError(error.code, error.status, { ...error.details, commandIndex: local });
     }

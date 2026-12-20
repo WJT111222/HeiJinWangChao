@@ -1,3 +1,4 @@
+import { globalOfficialIds } from '../domain/worldbook/mainWorldbook';
 import { isSystemCommandType, systemFlowCommandTypes } from '../domain/systemFlow/protocol';
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -87,6 +88,11 @@ describe('M3-P1 静态资源注册（不是提示词组装或 API 请求）', ()
   });
   it('身份/双世界书顺序固定且现代逻辑早于其它核心/共享规则', () => {
     const [identity, world, logic] = promptManifest.ordering.lockedPrefix.map(moduleById);
+    expect(globalOfficialIds.map(id => moduleById(id).defaultOrder)).toEqual([10, 20]);
+    for (const id of globalOfficialIds) {
+      expect(PromptManifestSchema.safeParse(altered(id, { defaultOrder: 0 })).success).toBe(false);
+      expect(PromptManifestSchema.safeParse(altered(id, { applicableStages: ['story'] })).success).toBe(false);
+    }
     expect([identity.defaultOrder, world.defaultOrder, logic.defaultOrder]).toEqual([0, 10, 20]);
     for (const module of promptManifest.modules.filter(
       (m) => m.activation !== 'never' && ['shared', 'narrative_core'].includes(m.category),
@@ -303,7 +309,7 @@ describe('正式文本来源与旧架构保留', () => {
     for (const module of promptManifest.modules.filter((m) => m.kind === 'prompt')) {
       const record = sources.resources[module.path as keyof typeof sources.resources];
       expect(record, module.path).toBeDefined();
-      const latest = ['multiCurrencySettlement','pregnancyRestore','haremGenderOpen','npcAffinityPacing','decisionEntryWait','worldEventSoftLimit','storyVariableWrites','variableStageRoleDocx','nativeStoryPacing','nearbyWorldEvents','npcAgeRecords','economyAssetRecovery','economyWriteCoverage','peopleWriteCoverage','organizationAssetRegistration','playerFaction','adventureValidationRectification','release11Budget','entityDependencyAudit','entityContactIsolation','phoneStoryInbox','propertyAssetsV1','phoneReadonlyV1','threeStageVariables','literaryOwnership','cityExpansionV1','protagonistFactionV1','haremV1','storyDifficultyV1','variableGuideNotes','storyGuideOpeningTime','partialSettlement','issue194LegacyRecovery','issue194NotificationReceipt','issue194EntryHandoff','antiTemplateV1','narrativeLengthTiers','promptCacheOrderingV1','legacyCleanupV10','storyTagCompatibilityV1','openingNpcEligibility','variablesContractStability','worldCommandStability','worldNpcCreationContract','organizationFinalAcceptance','npcMemoryContentQuality','npcContextTiersV2','npcImportanceV2','npcUnifiedMemoryV2','npcV2Foundation','storyEventArbitrationV2','worldEventStagesV2','worldNarrativeConditions','historyTimelineV2','contextV2','memorySummaryV2']
+      const latest = ['globalizationLocalTime','multiCurrencySettlement','pregnancyRestore','haremGenderOpen','npcAffinityPacing','decisionEntryWait','worldEventSoftLimit','storyVariableWrites','variableStageRoleDocx','nativeStoryPacing','nearbyWorldEvents','npcAgeRecords','economyAssetRecovery','economyWriteCoverage','peopleWriteCoverage','organizationAssetRegistration','playerFaction','adventureValidationRectification','release11Budget','entityDependencyAudit','entityContactIsolation','phoneStoryInbox','propertyAssetsV1','phoneReadonlyV1','threeStageVariables','literaryOwnership','cityExpansionV1','protagonistFactionV1','haremV1','storyDifficultyV1','variableGuideNotes','storyGuideOpeningTime','partialSettlement','issue194LegacyRecovery','issue194NotificationReceipt','issue194EntryHandoff','antiTemplateV1','narrativeLengthTiers','promptCacheOrderingV1','legacyCleanupV10','storyTagCompatibilityV1','openingNpcEligibility','variablesContractStability','worldCommandStability','worldNpcCreationContract','organizationFinalAcceptance','npcMemoryContentQuality','npcContextTiersV2','npcImportanceV2','npcUnifiedMemoryV2','npcV2Foundation','storyEventArbitrationV2','worldEventStagesV2','worldNarrativeConditions','historyTimelineV2','contextV2','memorySummaryV2']
         .map(key=>Reflect.get(record,key)).find(value=>value && typeof value==='object' && 'sha256' in value);
       if(latest) expect(sha(text(module.path)),module.path).toBe(Reflect.get(latest,'sha256'));
       if (record.treatment === 'verbatim')

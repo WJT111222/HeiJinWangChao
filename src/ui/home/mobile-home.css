@@ -27,6 +27,9 @@
  .mh-flap{position:relative;width:1.35rem;height:1.75rem;border-radius:3px;background:linear-gradient(180deg,var(--surface) 50%,var(--bg) 50%);display:grid;place-items:center;font:600 1rem var(--font-title);color:var(--gold);box-shadow:inset 0 1px 0 var(--line);}
  .mh-flap::after{content:'';position:absolute;left:0;right:0;top:50%;height:1px;background:var(--line-2);}
  .mh-flaps.mono .mh-flap{font:500 .9rem var(--font-mono);width:1rem;}
+ .mh-flap.mh-destination{display:block;width:auto;min-width:0;line-height:1.75rem;padding:0 .35rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .mh-ticket[data-city=custom] .mh-band b,.mh-ticket[data-city=custom] .mh-co{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .mh-ticket[data-city=custom] .mh-co{max-width:calc(100% - 6rem);}
  .mh-flap.flipping{animation:mh-flap .32s steps(3) 1;}
  @keyframes mh-flap{0%{transform:rotateX(0)}50%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
  .mh-board-status{font-size:.62rem;letter-spacing:.14em;padding:.2rem .5rem;border-radius:4px;color:var(--bg);background:var(--success);font-weight:600;white-space:nowrap;}
@@ -55,6 +58,13 @@
  .mh-route{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;padding:.85rem .95rem .25rem;min-height:83px;}
  .mh-route small{display:block;font: .52rem var(--font-mono);letter-spacing:.22em;color:var(--dim);}
  .mh-route span{display:block;font:600 1.75rem/1.2 var(--font-title);letter-spacing:.1em;color:var(--head);overflow-wrap:anywhere;}
+ /* 国际地名按完整目的地排版，320px 下仍给两字姓名留出空间。 */
+ .mh-ticket[data-long-city] .mh-route{grid-template-columns:minmax(4rem,1fr) auto minmax(0,1.7fr);align-items:start;align-content:center;min-height:71px;}
+ .mh-ticket[data-long-city] .mh-to span{font-size:clamp(1rem,4.8vw,1.2rem);letter-spacing:.02em;text-wrap:balance;}
+ .mh-ticket[data-long-city] .mh-band b{letter-spacing:.06em;}
+ .mh-ticket[data-long-city] .mh-mid{height:60px;}
+ .mh-ticket[data-long-city] .mh-co{top:.3rem;}
+ .mh-ticket[data-long-city] .mh-im{bottom:.3rem;}
  .mh-to{text-align:right;}.mh-arrow{padding:0 .5rem .55rem;font-size:.58rem;letter-spacing:.3em;color:var(--dim);text-align:center;}
  .mh-arrow i{display:block;width:3rem;height:6px;margin-top:.15rem;background:linear-gradient(var(--dim),var(--dim)) 0 50%/100% 1px no-repeat,linear-gradient(135deg,transparent 50%,var(--dim) 50%) 100% 50%/6px 6px no-repeat;}
  .mobile-home .mh-info{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);margin:.35rem .95rem 0;padding:.5rem 0;border-top:1px dashed var(--line-2);min-height:61px;gap:.3rem;}
@@ -125,3 +135,9 @@
  }
 }
 @media(max-width:900px) and (prefers-reduced-motion:reduce){.mobile-home *,.mobile-home *::before,.mobile-home *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}}
+
+@media (max-width: 375px) {
+ .mobile-home:has(.mh-destination) .mh-meta { gap: .4rem; padding-inline: 14px; letter-spacing: 0; }
+ .mobile-home:has(.mh-destination) .mh-meta > * { white-space: nowrap; }
+ .mobile-home:has(.mh-destination) .mh-meta button { min-height: 44px; }
+}

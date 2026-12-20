@@ -13,7 +13,7 @@ import { storyTriggerInput } from '../worldbook/storyWorldbook';
 import { loadMainWorldview, missingWorldview } from '../worldbook/mainWorldview';
 import { isPeinture } from '../../presets/peintureSettings';
 import { nativeOutputTool, nativeReferenceRecords } from '../../presets/nativeDelivery';
-import { captureAssistantPreferences, ensureNativeDeliveryHost, withTavernRequest } from '../../presets/tavern/hostState';
+import { captureAssistantPreferences, ensureNativeDeliveryHost, withTavernRequest, type StoryContext } from '../../presets/tavern/hostState';
 import { presetResponseText } from '../../presets/tavern/responsePostprocess';
 import corridor from '../../presets/corridor/manifest.json';
 import { corridorTool } from '../../presets/corridor/config';
@@ -29,6 +29,7 @@ import type { LegacyContinuationConsent } from '../../workflows/legacyContinuati
 import type { StoryWriting } from '../../domain/storyWriting';
 import { storyStreamLimits } from '../../ui/settings/model';
 import { DataError } from '../../domain/common';
+import { openingTimeZone } from '../../domain/openingTime';
 import { historicalPerspective } from '../../domain/timePreflight';
 import { withoutCurrentDecisionGuides } from '../../domain/events/decisionEntries';
 import { presentPendingDecisions, validateStoryEventInteractions } from '../../domain/events/interactions';
@@ -304,7 +305,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     if (options.signal?.aborted) throw new AiError('cancelled');
     try {
       recoveredStory = parseStoryEnvelope(interrupted.response.text, captured.mode, captured.settings, writing.min,
-        false, captured.state.openingTimePending, false, secrets, true);
+        false, captured.state.openingTimePending, false, secrets, true, openingTimeZone(captured.state));
     } catch {
       // Keep the original failure and its continuation path when any received
       // block is incomplete or the normal Story parser cannot use it.
@@ -359,7 +360,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     const completeTransport = incomplete ? false : finishReason === 'stop' && terminalEvidence === 'done' ? true : undefined;
     try {
       return parseStoryEnvelope(responseText, captured.mode, captured.settings, writing?.source === 'native' ? writing.min : null,
-        completeTransport, captured.state.openingTimePending, normalFinish, secrets);
+        completeTransport, captured.state.openingTimePending, normalFinish, secrets, false, openingTimeZone(captured.state));
     }
     catch (error) {
       // Genuine missing tail/body retains the established partial/continuation path.
@@ -541,11 +542,11 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
 }
 
 /** Run the same preset composer and preview events without a channel, transport or repository write. */
-export async function previewTavernStory(input: ComposeInput & { stage: 'story' }, type: GenerationType = 'normal') {
+export async function previewTavernStory({ readEdition, ...input }: StoryContext, type: GenerationType = 'normal') {
   const selected = captureAssistantPreferences();
   if (!selected) throw new AiError('configuration');
   const captured = checkedInput(input);
-  captured.worldview = await loadMainWorldview();
+  captured.worldview ??= await loadMainWorldview(await readEdition?.());
   const { previewStoryMessages } = await import('../../prompts/preview');
   return previewStoryMessages(captured, await composePrompt(captured, selected), type, !usesSpreset(selected));
 }

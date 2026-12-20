@@ -7,6 +7,22 @@ import './home.css';
 import '../city-art.css';
 import './backup.css';
 
+// Keep the layer in place for its CSS crossfade. Only active and fading cities need SVG trees.
+function CoverSkyline({ city, active, day, reduced }: { city: City; active: boolean; day: boolean; reduced: boolean }) {
+  const [fading, setFading] = useState(false);
+  useEffect(() => {
+    if (active) setFading(true);
+    else if (reduced) setFading(false);
+  }, [active, reduced]);
+  const visible = active || (fading && !reduced);
+  const svg = useMemo(() => visible
+    ? skyline(city, 'aria-hidden="true"', true, day ? { daylight: { tint: CITY_TICKET_META[city].tint, windowLight: 0 } } : undefined)
+    : '', [city, day, visible]);
+  return <div className={`skyline-layer ${active ? 'on' : ''}`} onTransitionEnd={event => {
+    if (!active && event.target === event.currentTarget && event.propertyName === 'opacity') setFading(false);
+  }} dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
 export function HomeScreen({ appearance, count, loading, canCreate, active, hasDraft, notice, noticeAction, children, onCreate, onContinue, onSettings, music, onRefresh, notices, onImport, onExportAll, exportAllDisabled = true, backupReminder, storageOpenNotice }: {
   appearance: 'day' | 'night'; count: number; loading: boolean; canCreate: boolean; active?: string; hasDraft: boolean; notice: string; noticeAction?: ReactNode; children: ReactNode;
   onCreate: () => void; onContinue: () => void; onSettings: () => void; music?: ReactNode; onRefresh: () => void; notices: ReactNode;
@@ -46,10 +62,6 @@ export function HomeScreen({ appearance, count, loading, canCreate, active, hasD
   const current = reduced ? 'cq' : city;
   const label = reduced ? 'cq' : labelCity;
   const day = appearance === 'day';
-  const coverSkylines = useMemo(() => ORDER.map(key => ({
-    key,
-    svg: skyline(key, 'aria-hidden="true"', true, day ? { daylight: { tint: CITY_TICKET_META[key].tint, windowLight: 0 } } : undefined),
-  })), [day]);
   useEffect(() => { if (reduced) return; const timer = setTimeout(() => setLabelCity(current), 450); return () => clearTimeout(timer); }, [current, reduced]);
   function showLibrary(value: boolean) { changed.current = true; setLibrary(value); }
   const brand = (subtitle: string) => <div className="brand"><span className="seal" aria-hidden="true">黑</span><span>黑金王朝<small>{subtitle}</small></span></div>;
@@ -58,7 +70,7 @@ export function HomeScreen({ appearance, count, loading, canCreate, active, hasD
       <div className="sky" />{!day && <div className="stars" />}
       <div className={`city-meta ${label !== current ? 'swap' : ''}`}>{CITY[label][1]}<b>{CITY[label][2]}</b></div>
       <div className={`city-ghost ${label !== current ? 'swap' : ''}`} aria-hidden="true">{CITY[label][0]}</div>
-      <div className="skyline" aria-hidden="true">{coverSkylines.map(({ key, svg }) => <div key={key} className={`skyline-layer ${key === current ? 'on' : ''}`} dangerouslySetInnerHTML={{ __html: svg }} />)}</div>
+      <div className="skyline" aria-hidden="true">{ORDER.map(key => <CoverSkyline key={key} city={key} active={key === current} day={day} reduced={reduced} />)}</div>
       <div className="grain" />
       <header className="topbar">{brand('HEIJINWANGCHAO')}<span className="spacer" /><button className="ghost-btn" data-go="library" onClick={() => showLibrary(true)}>存档馆</button><button className="ghost-btn" onClick={onSettings}>设置</button>{music}<span className="ver">{PRODUCT_VERSION}</span></header>
       <div className="hero">

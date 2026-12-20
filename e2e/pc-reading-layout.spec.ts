@@ -11,7 +11,7 @@ const sizes = [
   { width: 1024, height: 520 }, { width: 390, height: 844 },
 ];
 
-test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, info) => {
+test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page, hasTouch }, info) => {
   test.setTimeout(60000);
   const destination = info.outputPath('layout');
   await mkdir(destination, { recursive: true });
@@ -32,7 +32,9 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
     await repo.commitTurn({ draft: candidate, nextAction: '', useVariableStage: true, useWorldStage: true });
     repo.close();
   });
-  await page.goto('/#game/save-a'); await page.reload();
+  // seedNightSeal already opened the library. Enter through the actual
+  // desktop save card or mobile ticket without discarding the loaded app.
+  await openStoredSave(page);
   const reader = page.getByTestId('story-reader');
   await expect(reader).toBeVisible();
   await page.locator('.action-options button').first().click();
@@ -61,9 +63,42 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
     if (size.width > 900) {
       await expect(page.locator('.app-header')).toBeHidden();
       expect(measurements.at(-1)!.status.y).toBe(0);
+      await expect(page.locator('.bar-main .where .name')).toHaveText('重庆');
+      const labels = page.locator('.bar-main .where > span, .workflow-summary > strong, .workflow-summary .rail .lbl');
+      await expect(labels).toHaveCount(7);
+      expect(await labels.evaluateAll(items => items
+        .filter(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
+        .map(el => el.textContent))).toEqual([]);
+      const phone = page.locator('.bar-main [data-phone-entry="desktop"]');
+      await expect(phone).toBeInViewport({ ratio: 1 });
+      expect(await phone.evaluate(el => {
+        const label = [...el.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent?.includes('手机'))!;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return new Set([...range.getClientRects()].map(rect => rect.top)).size;
+      })).toBe(1);
       const left = size.width >= 1200 ? Math.max(232, Math.min(280, size.width * .17)) : 220;
       const rootFontSize = await page.locator('html').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
-      const expected = Math.min(1120, size.width - left - Math.max(76, 5.4 * rootFontSize) - 56);
+      const column = size.width - left - Math.max(76, 5.4 * rootFontSize);
+      const margin = Math.max(28, (column - 1120) / 2);
+      // A touch device can also use the wide layout. Account for the full
+      // button, both 3px rail paddings, the 10px edge inset and 4px gap.
+      const buttonSize = hasTouch ? 44 : 36;
+      const expected = column - margin - Math.max(margin, buttonSize + 2 * 3 + 10 + 4);
+      const nav = page.getByRole('navigation', { name: '正文快捷导航', exact: true });
+      await expect(nav).toBeInViewport({ ratio: 1 });
+      await expect(nav.getByRole('button')).toHaveCount(3);
+      for (const control of await nav.getByRole('button').all()) {
+        const box = (await control.boundingBox())!;
+        expect(box.width).toBe(buttonSize);
+        expect(box.height).toBe(buttonSize);
+      }
+      const rail = (await nav.boundingBox())!;
+      const { story, composer } = measurements.at(-1)!;
+      expect(story.x).toBeCloseTo(left + margin, 0);
+      expect(rail.x - (story.x + story.width)).toBeGreaterThanOrEqual(4);
+      expect(rail.y + rail.height).toBeLessThanOrEqual(composer.y);
+      expect(composer.width).toBeCloseTo(expected, 0);
       expect(measurements.at(-1)!.story.width).toBeCloseTo(expected, 0);
       expect(Math.abs(measurements.at(-1)!.story.width - measurements.at(-1)!.composer.width)).toBeLessThan(2);
       expect(Math.abs(measurements.at(-1)!.story.x - measurements.at(-1)!.composer.x)).toBeLessThan(2);

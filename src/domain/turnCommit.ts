@@ -172,6 +172,7 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
   // The committed journal/receipt already protects replay of this turn.
   // Avoid retaining pruned social text indefinitely in command fingerprints.
   const momentIds = new Set(world?.worldCommands.filter(command => isMomentCommand(command.type)).map(command => command.commandId));
+  const originZone = current.openingTimePending ? projected.timeZone : current.timeZone;
   const next = {
     ...projected,
     appliedCommands: projected.appliedCommands.filter(entry => entry.turnId !== draft.turnId || !momentIds.has(entry.commandId)),
@@ -191,6 +192,7 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
         ...(settlement ? { settlement } : {}),
         scene: {
           worldClock: openingTimeSelection(current, draft)?.startAt ?? current.worldClock,
+          ...(originZone && { timeZone: originZone }),
           // The formal opening origin precedes any movement in this turn, just as in regular turns.
           locationId: current.protagonist.locationId,
         },

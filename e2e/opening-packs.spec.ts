@@ -4,6 +4,9 @@ import type { Creation } from '../src/ui/creation/model';
 import type { OpeningPack } from '../src/ui/creation/openingPacks';
 import { goToCreationStep, chooseCustomProfession, chooseProfession, mobileCreation, showPersonalSkills, showCreationReview } from './helpers/creation';
 import { goHome } from './helpers/gameLayout';
+import { confirmCity, openInternational, selectCountry, travelFile } from './helpers/international';
+import { beginCityChoice, confirmCreation, finishCityChoice, setupJourney } from './helpers/internationalCreation';
+import { stages } from './helpers/systemFlow';
 
 const draft = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v2')!) as Creation);
 const packs = (page: Page) => page.evaluate(() => Object.keys(localStorage)
@@ -141,6 +144,98 @@ test('完整六步保存、再次套用直达确认页、编辑刷新与正式�
   expect(fresh.saveId).not.toBe(applied.saveId); expect(await saves(page)).toHaveLength(1);
   expect(await packs(page)).toEqual(originalPacks);
   expect(requests).toEqual([]);
+});
+
+test('国际手填开局包重进后两次套用，保留同一地点和手选世界书，正式开局只使用当前入口', async ({ page }) => {
+  const mock = await setupJourney(page);
+  await beginCityChoice(page);
+  const intro = page.getByLabel('城市介绍（可选）', { exact: true });
+  const domesticIntro = '苏州草稿里的石板桥。';
+  const manualIntro = '车站旁的旧书店每周有一次书市。';
+  await page.getByRole('radio', { name: '自定义城市', exact: true }).check();
+  const domestic = page.getByRole('region', { name: '自定义城市' });
+  await domestic.getByRole('searchbox', { name: '搜索城市' }).fill('苏州');
+  await domestic.getByRole('button', { name: /^苏州/ }).click();
+  await intro.fill(domesticIntro);
+  await openInternational(page);
+  await selectCountry(page, 'JP');
+  await page.getByRole('button', { name: '手动填写城市', exact: true }).click();
+  await expect(page.getByLabel('国家或地区', { exact: true })).toHaveValue('JP');
+  await page.getByLabel('城市或聚落名称', { exact: true }).fill('Tokyo');
+  await page.getByLabel('当地名称（可选）', { exact: true }).fill('東京');
+  await page.getByLabel(/IANA 时区/).fill('Asia/Tokyo');
+  await expect(intro).toHaveValue('');
+  await intro.fill(manualIntro);
+  await confirmCity(page);
+  const v2 = page.getByRole('radio', { name: '现代中国 V2.0', exact: true });
+  await v2.check();
+  await finishCityChoice(page);
+  const original = await draft(page);
+  const city = original.customCity!;
+  expect(city.id).toMatch(/^geo-local-[a-f\d-]{36}$/);
+  expect(city).toMatchObject({ name: 'Tokyo', geography: {
+    source: 'manual', localName: '東京', country: { code: 'JP' }, timeZone: 'Asia/Tokyo',
+  } });
+  expect(city).not.toHaveProperty('geography.coordinates');
+  expect(original.cityDraft?.inactive).toMatchObject({ customCity: { id: 'cn-320500' }, cityIntro: domesticIntro });
+  await page.getByRole('button', { name: '保存为开局包', exact: true }).click();
+  await page.getByLabel('开局包名称').fill('东京书市');
+  await page.getByRole('button', { name: '保存开局包', exact: true }).click();
+  await expect(page.getByText('开局包已保存', { exact: true })).toBeVisible();
+  const stored = await packs(page);
+  expect(stored).toHaveLength(1);
+  const { settings } = stored[0];
+  expect(settings).toMatchObject({ city: 'custom', customCity: city, cityIntro: manualIntro, officialEdition: 'v2' });
+  for (const key of ['saveId', 'worldClock', 'clockMode', 'openingTimePending', 'cityDraft', 'cityTimeZoneDraft',
+    'manualCityDraft', 'internationalBeforeEdit']) expect(settings).not.toHaveProperty(key);
+  expect(JSON.stringify(settings)).not.toMatch(/cn-320500|苏州草稿/);
+
+  await page.getByRole('button', { name: mobileCreation(page) ? '‹ 首页' : '返回首页', exact: true }).click();
+  await page.getByRole('button', { name: /开始新游戏/ }).click();
+  async function apply() {
+    await goToCreationStep(page, 1);
+    await page.getByRole('button', { name: '我的开局包', exact: true }).click();
+    await page.getByRole('radio', { name: /东京书市/ }).check();
+    await page.getByRole('button', { name: '套用开局包', exact: true }).click();
+    await page.getByRole('button', { name: '确认替换并套用', exact: true }).click();
+    const card = page.locator('.creation-review-city');
+    await expect(card).toBeVisible();
+    for (const text of ['国际开局', 'Tokyo', '東京', 'Asia/Tokyo', 'V2.0', manualIntro]) await expect(card).toContainText(text);
+    const applied = await draft(page);
+    expect(applied).toMatchObject({ ...settings, step: 6, cityConfirmed: true, openingTimePending: true, clockMode: 'local' });
+    expect(applied).not.toHaveProperty('cityDraft');
+    return applied.saveId;
+  }
+  const first = await apply();
+  await page.getByRole('button', { name: '修改城市与世界', exact: true }).click();
+  await expect(page.getByRole('button', { name: '国际开局', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(travelFile(page)).toHaveAttribute('data-selected-city', city.id);
+  await expect(v2).toBeChecked();
+  await intro.fill('只在第一份草稿改写的介绍。');
+  await page.getByRole('radio', { name: '全球版 V3.0', exact: true }).check();
+  const second = await apply();
+  expect(new Set([original.saveId, first, second]).size).toBe(3);
+  expect(await saves(page)).toEqual([]);
+  expect(mock.calls).toEqual([]);
+  await confirmCreation(page);
+  expect(mock.calls.map(call => call.model)).toEqual(stages);
+  const story = mock.calls[0].messages.map(message => message.content).join('\n');
+  expect(story).toContain(manualIntro);
+  expect(story).toContain('世界观｜V2.0');
+  expect(story).toContain('地下社会生态｜V2.0');
+  expect(story).not.toMatch(/｜V3\.0|苏州草稿|第一份草稿/);
+  expect(await saves(page)).toHaveLength(1);
+  const saved = await page.evaluate(async id => {
+    const { SaveRepository } = await import('/src/services/storage/saveRepository.ts' as string);
+    const repo = await SaveRepository.open();
+    try { return { state: await repo.load(id), edition: await repo.readOfficialEdition(id) }; } finally { repo.close(); }
+  }, second);
+  expect(saved).toMatchObject({ edition: 'v2', state: { saveId: second, turnNumber: 1, openingCityId: city.id,
+    openingCityProfile: { name: city.name, intro: manualIntro, geography: { source: 'manual', currencySuggestion: { id: 'JPY' } } },
+    timeZone: 'Asia/Tokyo', protagonist: { locationId: city.id } } });
+  expect(saved.state).not.toHaveProperty('clockMode');
+  expect(JSON.stringify(saved.state)).not.toMatch(/cityDraft|cn-320500|苏州草稿|第一份草稿/);
+  expect(await packs(page)).toEqual(stored);
 });
 
 test('同名包独立管理：重命名、取消删除、明确覆盖及确认删除', async ({ page }) => {

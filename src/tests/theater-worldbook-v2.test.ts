@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, expect, it, vi } from 'vitest';
-import { officialIds } from '../domain/worldbook/mainWorldbook';
+import { globalOfficialIds, officialIds } from '../domain/worldbook/mainWorldbook';
 import { defaultWorldbookPreferences } from '../domain/worldbook/preferences';
 import type { BookChange } from '../domain/worldbook/release';
 import { conservativeTokens } from '../domain/worldbook/triggerSupport';
@@ -59,13 +59,14 @@ async function fixture() {
   const store = { getItem: () => 'fixture-credential', setItem() {}, removeItem() {} };
   const vault = new CredentialVault(store, store);
   const create = async (repo: SaveRepository, legacy = false) => {
-    const project = await prepareTheater({ title: '试演', theme: '修仙世界的归舟', target: 8000,
+    const owner = await repo.theaters.getOwner('save-a');
+    const project = await prepareTheater({ officialEdition: await repo.theaters.readOfficialEdition(owner), title: '试演', theme: '修仙世界的归舟', target: 8000,
       perspective: 'third', stream: false }, defaultSettings(), config, vault);
     return repo.theaters.create('save-a', state => {
       const record = project(state);
       if (legacy) delete record.background.worldbook;
       return record;
-    }, await repo.theaters.getOwner('save-a'));
+    }, owner);
   };
   const generate = async (repo: SaveRepository, opened: OpenTheater, action: TheaterAction, continuation?: string) => {
     const before = requests.length;
@@ -198,4 +199,23 @@ it('跨库备份后仍使用冻结主书常驻及关键词，按续写与重写�
       expect(await target.loadGame('save-a')).toEqual(mainline);
     } finally { target.close(); lib.close(); }
   } finally { http.close(); source.close(); sourceLibrary.close(); }
+});
+
+it('小剧场按所属档冻结创作时的版本，切回原版后仅新作跟随', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  const repo = await SaveRepository.open('edition-theater');
+  const http = await fixture();
+  try {
+    await repo.create(game(), 'v3');
+    const captured = await http.create(repo);
+    await repo.setOfficialEdition('save-a', null, 'v3', 'v2');
+    const global = await http.generate(repo, captured, 'initial');
+    const continued = await http.generate(repo, global.opened, 'continue', '渡口的傍晚');
+    const domestic = await http.generate(repo, await http.create(repo), 'initial');
+    for (const [wire, resources] of [[global.wire, globalOfficialIds], [continued.wire, globalOfficialIds],
+      [domestic.wire, officialIds]] as const) {
+      const materials = JSON.parse(JSON.parse(wire).messages[1].content.split('\n')[1]).materials;
+      expect(materials).toEqual(await Promise.all(resources.map(readPromptResource)));
+    }
+  } finally { http.close(); repo.close(); }
 });
