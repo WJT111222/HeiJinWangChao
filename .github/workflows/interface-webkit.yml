@@ -75,6 +75,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v6
+        if: always() && matrix.config == 'international' && inputs.globalization
+        with:
+          name: international-gallery
+          path: docs/globalization/gallery/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: ${{ matrix.config }}-webkit-failures
@@ -105,7 +112,7 @@ jobs:
         run: |
           npx playwright test e2e/international-selector.spec.ts e2e/international-journey.spec.ts e2e/opening-packs.spec.ts \
             --project=${{ matrix.project }} --workers=1 --retries=0 --repeat-each=5 --forbid-only \
-            --grep '@core|跨地区同名|手填同名地点|国际手填开局包' --reporter=list,json --output=artifacts/five
+            --grep '@core|跨地区同名|冒险模式取消换城|手填同名地点|国际手填开局包' --reporter=list,json --output=artifacts/five
       - name: 七套文学预设与五种协议出站矩阵
         if: success() || failure()
         env:
