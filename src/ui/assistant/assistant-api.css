@@ -1,17 +1,4 @@
-.assistant-dialog .modal-heading > button.assistant-api-open {
-  width: auto;
-  min-height: 42px;
-  padding: .4rem .85rem;
-  margin: 0;
-  font: 500 .86rem var(--font-body, sans-serif);
-  color: var(--gold);
-  white-space: nowrap;
-  background: var(--selected);
-  border: 1px solid var(--line-selected);
-  border-radius: 7px;
-}
-.assistant-dialog .modal-heading > .assistant-api-open + .dialog-close { margin-inline-start: 0; }
-.modal.assistant-api { width: min(820px, 94vw); max-height: 92dvh; }
+.modal.assistant-api { width: min(856px, 94vw); max-height: 92dvh; }
 .app-shell-game .modal.assistant-api:not(.mobile-sheet) { inset-block: 0; margin-block: auto; }
 .assistant-api > .modal-body {
   --api-pad: clamp(14px, 3vw, 28px);
@@ -24,12 +11,16 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .4rem;
   padding: .3rem;
-  background: var(--selected);
+  background: #0a100e;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
 .assistant-api .api-modes button {
-  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 46px;
   color: var(--muted);
   padding: .55rem;
   font-weight: 500;
@@ -38,15 +29,15 @@
   border-radius: 7px;
 }
 .assistant-api .api-modes button[aria-pressed=true] {
-  color: var(--gold);
-  font-weight: 700;
+  color: var(--fs-accent);
+  font-weight: 600;
   border-color: var(--gold);
-  background: var(--card);
+  background: var(--fs-wash);
   box-shadow: 0 2px 6px #2716060c;
 }
 .api-current {
   padding: clamp(1rem, 4vw, 2rem);
-  background: var(--card);
+  background: linear-gradient(115deg,#e7ba6810,transparent);
   border: 1px solid var(--line-2);
   border-radius: 10px;
   overflow-wrap: anywhere;
@@ -70,7 +61,7 @@
   margin-top: auto;
   padding: .8rem 0 max(.8rem, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line-2);
-  background: var(--sheet-solid);
+  background: var(--fs-ink);
   color: var(--muted);
   font-size: .8rem;
   line-height: 1.6;
@@ -79,12 +70,50 @@
 .api-workspace > footer [role=alert] { color: var(--neg); }
 .api-workspace > footer button { font-size: .87rem; min-height: 44px; }
 @media (max-width: 900px) {
-  .assistant-dialog.mobile-sheet .modal-heading > button.assistant-api-open { padding: .4rem .55rem; font-size: .82rem; }
   .assistant-api .api-modes button { font-size: .85rem; line-height: 1.55; text-wrap: balance; padding: .35rem; }
   .assistant-api .api-workspace > footer { font-size: .75rem; }
 }
 @media (max-width: 370px) {
-  .assistant-dialog.mobile-sheet .modal-heading { gap: .35rem; padding-inline: 10px; }
-  .assistant-dialog.mobile-sheet .modal-heading .eyebrow { letter-spacing: 0; }
-  .assistant-api .api-modes { grid-template-columns: minmax(0, 1fr); }
+  .assistant-api .api-modes button { gap: .3rem; padding-inline: 0; font-size: .8rem; }
 }
+
+.assistant-api .ai-conn {
+  --ac-dim: var(--muted);
+  --ac-field: #0e1513;
+  --ac-info: #98c6c2;
+  --ac-ok: #95d2ae;
+  --ac-err: #ffa48c;
+}
+.assistant-api .ai-conn .ai-editor { padding: 0; border: 0; background: none; }
+.assistant-api .ai-conn .ai-presets { gap: .5rem; }
+.assistant-api .ai-conn .ai-preset {
+  background: #1a201d;
+  border-color: var(--line);
+  padding: .65rem .8rem;
+  border-radius: 7px;
+}
+.assistant-api .ai-conn .ai-preset:is([aria-pressed=true],:hover) {
+  background: var(--fs-wash);
+  border-color: var(--gold);
+}
+.assistant-api .ai-conn .ai-preset[aria-pressed=true] b { color: var(--fs-accent); }
+.assistant-api .ai-conn .ai-connect.is-ok { border-color: #95d2ae55; background: #95d2ae0a; }
+.assistant-api > .modal-body { scroll-padding-bottom: 6rem; }
+.assistant-api .api-workspace > footer { box-shadow: 0 -6px 10px var(--fs-ink); }
+@media (max-width: 600px) {
+  .assistant-api .ai-conn .ai-presets { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .assistant-api .ai-conn .ai-preset { padding: .5rem; }
+  .assistant-api .ai-conn .ai-field input { font-size: 1rem; }
+  .modal.assistant-api .api-workspace > footer .primary { flex: none; padding-inline: .8rem; }
+}
+@media (max-height: 500px) {
+  .assistant-api .api-workspace > footer { padding-block: .35rem; }
+  .app-shell .modal.assistant-api .modal-heading { padding-block: .25rem; }
+}
+
+.app-shell .assistant-api .themed-select .select-trigger {
+  color: var(--head);
+  background: var(--ac-field);
+  border-color: var(--line-2);
+}
+.app-shell .assistant-api .select-trigger > span:last-child { color: var(--gold); background: var(--fs-wash); }

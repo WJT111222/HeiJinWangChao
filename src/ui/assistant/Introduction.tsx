@@ -23,7 +23,7 @@ export function Introduction({ inGame, onPick }: { inGame: boolean; onPick: (tex
         </svg>
         万界叙事官
       </div>
-      <h3>我是浮生。</h3>
+      <h3>我是<em>浮生</em>。</h3>
       <p>想聊剧情、查玩法，还是让我帮你<span>处理存档？</span>都行。你说吧。</p>
     </div>
     <div className="assistant-ideas">

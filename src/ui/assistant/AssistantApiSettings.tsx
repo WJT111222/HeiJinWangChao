@@ -10,6 +10,7 @@ import { Dialog } from '../Dialog';
 import { AiConnections, testChannel, useAiSettingsDraft } from '../settings/AiConnections';
 import { protocolNames } from '../settings/aiPresets';
 import { storedDraft } from '../settings/aiDraftMerge';
+import { Icon } from './Icon';
 import './assistant-api.css';
 
 function gameRoute() {
@@ -72,6 +73,18 @@ function ApiEditor({ start, timeoutSeconds, onClose }: {
   const { draft, saving, setSaving } = workspace;
   const channel = draft.config.channels[0];
   const dedicated = mode === 'dedicated';
+  const editor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const body = editor.current?.parentElement;
+    if (!body) return;
+    // The sheet shrinks when the keyboard appears. Keep the focused field above the save bar.
+    const observer = new ResizeObserver(() => {
+      const field = editor.current?.querySelector('input:focus,textarea:focus');
+      if (field) field.scrollIntoView({ block: 'center', inline: 'nearest' });
+    });
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, []);
   async function save() {
     setNotice('');
     if (dedicated && (!channel.defaultModel || !ChannelSchema.safeParse(channel).success)) {
@@ -94,10 +107,14 @@ function ApiEditor({ start, timeoutSeconds, onClose }: {
     setClear(remove);
     setNotice('');
   }
-  return <div className="api-workspace" inert={saving || undefined}>
+  return <div className="api-workspace" ref={editor} inert={saving || undefined}>
     <div className="api-modes" role="group" aria-label="浮生渠道来源">
-      <button type="button" aria-pressed={!dedicated} onClick={() => choose('game', clear)}>使用游戏已有 API 渠道</button>
-      <button type="button" aria-pressed={dedicated} onClick={() => choose('dedicated')}>使用浮生专属 API 渠道</button>
+      <button type="button" aria-pressed={!dedicated} aria-label="使用游戏已有 API 渠道" onClick={() => choose('game', clear)}>
+        <Icon name="link" />游戏已有渠道
+      </button>
+      <button type="button" aria-pressed={dedicated} aria-label="使用浮生专属 API 渠道" onClick={() => choose('dedicated')}>
+        <Icon name="star" />浮生专属渠道
+      </button>
     </div>
     {dedicated ? <AiConnections page="dedicated" workspace={workspace} timeoutSeconds={timeoutSeconds}
       onClear={() => choose('game', true)} /> : <GameChannel timeoutSeconds={timeoutSeconds} />}
@@ -115,7 +132,7 @@ export function AssistantApiSettings({ timeoutSeconds, onClose }: { timeoutSecon
     try { return openAssistantApi(); } catch { return undefined; }
   });
   return <Dialog title="浮生 API 设置" seal="浮" eyebrow="智能助手 · 模型连接" onClose={onClose}
-    className="assistant-api" closeLabel="关闭 API 设置" tone="paper" paperPalette mobileVariant="sheet" sheetFull fitVisualViewport>
+    className="assistant-api" closeLabel="关闭 API 设置" mobileVariant="sheet" sheetFull fitVisualViewport>
     {start ? <ApiEditor start={start} timeoutSeconds={timeoutSeconds} onClose={onClose} />
       : <p role="alert">浮生配置或浏览器存储无法读取。原配置已保留，请检查存储权限。</p>}
   </Dialog>;
