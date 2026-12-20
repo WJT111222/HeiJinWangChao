@@ -1,7 +1,10 @@
 import { readAiConfig, type AiConfig, type ModelRoute } from '../services/ai/configuration';
 import { selectedModelRoute } from '../services/ai/snapshot';
-import type { Settings } from '../ui/settings/model';
+import { defaultSettings, type Settings } from '../ui/settings/model';
 import { stages } from '../ui/settings/modelStages';
+import { STORY_DIFFICULTIES } from '../ui/settings/storyDifficulty';
+import { STORY_STYLES } from '../ui/settings/storyStyles';
+import { assignment, destination, matchesValue, type Directive } from './valueScope';
 
 // Aliases describe scope only. The settings schema and the editor remain authoritative
 // for values, defaults and migrations. New keys can also be addressed by path.
@@ -32,14 +35,16 @@ const any = (names: Record<string, RegExp>, text: string) => Object.values(names
 const named = (text: string, key: string) => /^[\w.-]+$/.test(key)
   ? text.toLowerCase().match(/[\w.-]+/g)?.includes(key.toLowerCase())
   : text.toLowerCase().includes(key.toLowerCase());
-const assign = /改成|改为|设为|换为|设置为|换成|替换为|切到|切换到|改用|内容是/;
+const reset = /恢复默认|重置|还原默认|清除覆盖/;
 
 function permitsField(path: string[], text: string) {
   const [section, group, layer] = path;
   const key = path.at(-1)!;
-  if (fields.playerInstructions.test(text)) text = text.split(assign)[0];
+  if (fields.playerInstructions.test(text)) text = text.split(assignment)[0];
   const paths = text.match(/[a-z]\w*(?:\.[a-z]\w*)+/gi);
   if (paths) return paths.some(token => token.replace(/^settings\./i, '').toLowerCase() === path.join('.').toLowerCase());
+  if (!any(fields, text) && !any(sections, text) && !/流式/.test(text)
+    && /(?:全部|所有|本机|游戏|全局)设置|优化设置/.test(text)) return true;
   if (group === 'summaries') {
     if (!Object.hasOwn(summary, layer)) return false;
     if (summary.npc.test(text) ? layer !== 'npc' : any(summary, text) && !summary[layer].test(text)) return false;
@@ -63,11 +68,36 @@ function permitsField(path: string[], text: string) {
 }
 
 type Fields = Record<string, unknown>;
-function preferences(patch: Fields, base: Fields, clauses: string[], path: string[] = []): boolean {
+const choices: Record<string, Record<string, string>> = {
+  perspective: { 第一人称: 'first', 第二人称: 'second', 第三人称: 'third', 跟随正文: 'follow' },
+  difficulty: Object.fromEntries(STORY_DIFFICULTIES.map(({ name, id }) => [name, id])),
+  style: Object.fromEntries(STORY_STYLES.map(({ name, id }) => [name, id])),
+  readingSize: { 小号: 'small', 标准: 'normal', 大号: 'large', 特大号: 'larger' },
+  readingSpacing: { 紧凑: 'compact', 标准: 'normal', 宽松: 'loose' },
+  readingMargin: { 窄: 'narrow', 标准: 'normal', 宽: 'wide' },
+  appearance: { 日间: 'day', 夜间: 'night', 跟随系统: 'system' },
+};
+
+function preference(clause: Directive, path: string[], value: unknown, current: unknown) {
+  const key = path.at(-1)!;
+  if (reset.test(clause.text))
+    return path.reduce<unknown>((base, k) => (base as Fields | undefined)?.[k], defaultSettings()) === value;
+  const requested = destination(clause);
+  if (requested && Object.hasOwn(choices, key)) return value === (choices[key][requested] ?? requested);
+  if (requested && key.endsWith('NarrativeChars')) {
+    const range = requested.match(/^(\d+)\s*字?\s*(?:到|至|~|-)\s*(\d+)/u);
+    if (range) return value === Number(range[key === 'minNarrativeChars' ? 1 : 2]);
+  }
+  return matchesValue(clause, value, current);
+}
+
+function preferences(patch: Fields, base: Fields, clauses: Directive[], path: string[] = []): boolean {
   return Object.entries(patch).every(([key, value]) => {
     const current = base[key], next = [...path, key];
     if (value && typeof value === 'object') return preferences(value as Fields, (current ?? {}) as Fields, clauses, next);
-    return value === current || clauses.some(text => permitsField(next, text));
+    const applicable = clauses.filter(({ text }) => permitsField(next, text));
+    // A general request to optimise must not erase a precise instruction for the same field.
+    return applicable.length ? applicable.every(clause => preference(clause, next, value, current) !== false) : value === current;
   });
 }
 
@@ -88,35 +118,80 @@ function channelMatches(config: AiConfig, channelId: unknown, text: string, requ
   return config.channels.some(c => c.id === channelId);
 }
 
-function route(config: AiConfig, args: Fields, text: string) {
+function route(config: AiConfig, args: Fields, clause: Directive) {
+  const { text } = clause;
   const [subject, origin] = text.split(/跟随|跟着|沿用/);
-  const [target, value] = subject.split(assign);
+  const target = subject.split(assignment)[0];
+  const value = destination({ ...clause, text: subject });
   const requested = targets(target);
   const stage = stages.find(([id]) => id === args.stage)?.[0];
-  if (!stage || requested.length && !requested.includes(stage)) return false;
-  if (!requested.length && !all.test(subject) && !/模型分配|路由/.test(subject) && stage !== 'story') return false;
+  if (!stage || requested.length && !requested.includes(stage)) return;
+  if (!requested.length && !all.test(subject) && !/模型分配|路由/.test(subject) && stage !== 'story') return;
   if (origin !== undefined && args.follow !== !/取消|不再|停止|解除|关闭/.test(subject)) return false;
   if (origin === undefined && args.follow && !/一致|相同|同步|优化|自动|分配|路由/.test(subject)) return false;
   // A literal assignment such as “助手模型改为当前渠道的 next-assistant”
   // names the destination. A model ID resembling a stage does not designate another route.
-  const model = value?.trim().match(/^(?:当前渠道的?\s*)?([a-z0-9][\w.\-/:+]*)$/i)?.[1];
-  if (model && !config.channels.some(c => c.name === model || c.id === model) && args.modelId !== model) return false;
   const selected = selectedModelRoute(config, stage);
-  return channelMatches(config, args.channelId ?? selected.channelId, subject, [stage]);
+  const channelId = args.channelId ?? selected.channelId;
+  if (!channelMatches(config, channelId, clause.literal ? target + ' ' + value : subject, [stage])) return false;
+  if (!value) return true;
+  if (args.follow) return false;
+  const channel = config.channels.find(c => c.id === channelId);
+  const prefix = [channel?.name, channel?.id, '当前渠道'].find(label => label && value.startsWith(label));
+  const model = prefix ? value.slice(prefix.length).trim().replace(/^的\s*/u, '') : value;
+  if (!model || /^(?:自行|合适)/u.test(model)) return true;
+  if (/^(?:渠道)?默认(?:模型)?$/u.test(model)) return args.modelId === '' || args.modelId === channel?.defaultModel;
+  return args.modelId === model;
 }
 
 /** Authorize each changed leaf from a player directive, never from a tool result. */
-export function permitsSetting(name: string, args: Fields, text: string, settings: Settings): boolean {
-  const clauses = text.split(/[,，]/).filter(Boolean);
+export function permitsSetting(name: string, args: Fields, text: string | Directive[], settings: Settings): boolean {
+  const clauses = typeof text === 'string' ? text.split(/[,，]/).filter(Boolean).map(text => ({ text })) : text;
   if (name === 'settings_update') return preferences(args, settings, clauses);
   if (name !== 'model_route_set' && name !== 'channel_parameters_set') return false;
   let config: AiConfig;
   try { config = readAiConfig(localStorage); } catch { return false; }
-  if (name === 'model_route_set') return clauses.some(clause => route(config, args, clause));
-  return ['temperature', 'maxOutputTokens'].every(key => !(key in args) || clauses.some(clause => {
-    const temperature = /温度|temperature/iu.test(clause);
-    const limit = /输出|token/iu.test(clause);
-    return (key === 'temperature' ? temperature || !limit : limit || !temperature)
-      && channelMatches(config, args.channelId, clause, targets(clause));
-  }));
+  if (name === 'model_route_set') {
+    const applicable = clauses.map(clause => route(config, args, clause)).filter(result => result !== undefined);
+    return applicable.length > 0 && applicable.every(Boolean);
+  }
+  const channel = config.channels.find(c => c.id === args.channelId);
+  if (!channel) return false;
+  return (['temperature', 'maxOutputTokens'] as const).every(key => {
+    if (!(key in args)) return true;
+    const applicable = clauses.filter(({ text }) => {
+      const temperature = /温度|temperature/iu.test(text);
+      const limit = /输出|token/iu.test(text);
+      return (key === 'temperature' ? temperature || !limit : limit || !temperature)
+        && channelMatches(config, args.channelId, text, targets(text));
+    });
+    return applicable.length > 0 && applicable.every(clause => reset.test(clause.text)
+      ? args[key] === null : matchesValue(clause, args[key], channel.parameters[key]) !== false);
+  });
+}
+
+// One tool call can carry several independently delegated fields. Attribute the receipt
+// to the fields it actually supplied, never to an empty patch or an unrelated no-op.
+export function settingPart(name: string, args: Fields, clause: Directive, settings: Settings): Fields | undefined {
+  if (name === 'model_route_set') return permitsSetting(name, args, [clause], settings) ? args : undefined;
+  if (name === 'channel_parameters_set') {
+    const patch: Fields = { channelId: args.channelId };
+    for (const key of ['temperature', 'maxOutputTokens']) {
+      const part = { channelId: args.channelId, [key]: args[key] };
+      if (args[key] !== undefined && permitsSetting(name, part, [clause], settings)) patch[key] = args[key];
+    }
+    return Object.keys(patch).length > 1 ? patch : undefined;
+  }
+  function select(values: Fields, path: string[]): Fields | undefined {
+    const patch: Fields = {};
+    for (const [key, value] of Object.entries(values)) {
+      const next = [...path, key];
+      if (value && typeof value === 'object') {
+        const child = select(value as Fields, next);
+        if (child) patch[key] = child;
+      } else if (value !== undefined && permitsField(next, clause.text)) patch[key] = value;
+    }
+    return Object.keys(patch).length ? patch : undefined;
+  }
+  return select(args, []);
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DataError } from '../../domain/common';
-import { currencyFor, formatAmount, parseAmount } from '../../domain/economy/money';
+import { formatAmount } from '../../domain/economy/money';
 import {
   atPath, changesBetween, editAtPath, parsePointer, pointer, preparePlayerVariableSave, variableRecord,
 } from '../../domain/playerVariables';
@@ -11,6 +11,7 @@ import {
 } from '../../ui/settings/partnerVariables';
 import { revisePath } from '../../ui/settings/variableSections';
 import { type ActionContext, operation } from '../actions';
+import { currencyAtPath, majorToMinor } from '../moneyScope';
 import { StaleRead } from '../readContext';
 import { defineTool, type AssistantTool } from '../tools';
 import { editVariables } from './variables/assistantKnowledge';
@@ -22,26 +23,10 @@ const changeSchema = z.object({
 type Change = z.infer<typeof changeSchema>;
 const title = '修订存档变量';
 
-function currencyId(state: GameState, path: string[]) {
-  const [root, table, id, field] = path;
-  if (root === 'economy' && table === 'balances' && path.length === 4 && ['cash', 'onlineBalance'].includes(field)) return id;
-  const row = atPath(state, path.slice(0, -1));
-  if (!variableRecord(row)) return;
-  const key = path.at(-1)!;
-  if (key === 'referenceValue' && typeof row.referenceCurrencyId === 'string') return row.referenceCurrencyId;
-  if (['amount', 'principal', 'outstanding', 'estimatedValue', 'minor'].includes(key) && typeof row.currencyId === 'string')
-    return row.currencyId;
-}
-
 function inputValue(work: GameState, path: string[], { op, value, unit }: Change) {
   if (op === 'delete') return;
   if (value === undefined) throw new Error('缺少需要写入的 value。');
-  if (unit !== 'major') return value;
-  const id = currencyId(work, path);
-  if (!id || (typeof value !== 'string' && typeof value !== 'number')) throw new Error('需要明确的金额路径、币种和金额。');
-  const text = String(value).trim();
-  const amount = parseAmount(text.replace(/^[+-]/u, ''), currencyFor(work.economy.currencies, id));
-  return text.startsWith('-') ? -amount.minor : amount.minor;
+  return unit === 'major' ? majorToMinor(value, currencyAtPath(work, path), work) : value;
 }
 
 function stage(work: GameState, basis: GameState, change: Change): GameState {
@@ -91,9 +76,9 @@ function receipt(before: GameState, after: GameState) {
     }
     const path = pointer(change.path);
     if (['/updatedAt', '/npcManagementRevision', '/phone/momentEditVersion'].includes(path)) return [];
-    const id = currencyId(after, change.path);
+    const id = currencyAtPath(after, change.path);
     if (id && typeof change.before === 'number' && typeof change.after === 'number'
-      && id === currencyId(before, change.path) && Object.hasOwn(after.economy.currencies, id)) {
+      && id === currencyAtPath(before, change.path) && Object.hasOwn(after.economy.currencies, id)) {
       const show = (minor: number) => formatAmount({ currencyId: id, minor }, after.economy.currencies);
       amounts.push(path + ' ' + show(change.before) + ' → ' + show(change.after));
     }

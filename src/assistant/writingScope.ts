@@ -1,8 +1,10 @@
 import { builtInPresets } from '../presets/library';
+import type { LoadedPreset } from '../presets/package';
 import { samplingFields } from '../presets/peintureSettings';
 import { readPresetSettings } from '../presets/settings';
 import { editablePrompt, promptManifest } from '../prompts/manifest';
 import type { Settings } from '../ui/settings/model';
+import { destination, matchesValue, type Directive } from './valueScope';
 
 const modules = promptManifest.modules.filter(editablePrompt);
 const normalize = (value: string) => value.normalize('NFKC').toLowerCase();
@@ -95,4 +97,45 @@ export function permitsWriting(name: string, args: Record<string, unknown>, text
     if (name === 'prompt_edit') return !!args.reset === restore.test(subject(clause)) && promptTarget(normalize(subject(clause)), id, settings);
     return name === 'preset_edit' && presetScope(clause, id, args);
   });
+}
+
+type Patch = Record<string, unknown>;
+
+function matchesEdit(args: Patch, clause: Directive, before?: LoadedPreset) {
+  const target = destination(clause) ?? (clause.text.includes('清空') ? '' : undefined);
+  if (target !== undefined && [args.text, args.name, args.content].some(value => value !== undefined && value !== target))
+    return false;
+  if (args.enabled !== undefined && matchesValue(clause, args.enabled) === false) return false;
+  if (args.position !== undefined) {
+    if (clause.text.includes('置顶')) return args.position === 1;
+    if (clause.text.includes('置底')) return !before || args.position === before.entries.length;
+    const index = before?.entries.findIndex(item => item.identifier === args.entry);
+    const position = index !== undefined && index >= 0 ? index + 1 : undefined;
+    // The entry editor numbers positions from one, so a move up decreases the number.
+    const text = clause.text.replace('上移', '减少').replace('下移', '增加');
+    if (matchesValue({ ...clause, text }, args.position, position) === false) return false;
+  }
+  if (args.sampling && typeof args.sampling === 'object') {
+    for (const { key } of samplingFields) {
+      const value = Reflect.get(args.sampling, key);
+      if (value !== undefined && matchesValue(clause, value, before?.sampling[key]) === false) return false;
+    }
+  }
+  return true;
+}
+
+export function permitsWritingEdit(name: string, args: Patch, clause: Directive, settings: Settings) {
+  return permitsWriting(name, args, clause.text, settings) && matchesEdit(args, clause);
+}
+
+// An open-ended directive may cover a whole sampling patch. A more specific directive
+// still applies to its own field. Recheck relative changes against the loaded package.
+export function matchesWritingValues(name: string, args: Patch, clauses: readonly Directive[], settings: Settings, before?: LoadedPreset) {
+  const check = (patch: Patch) => clauses.every(clause =>
+    !permitsWriting(name, patch, clause.text, settings) || matchesEdit(patch, clause, before));
+  if (args.sampling && typeof args.sampling === 'object') {
+    for (const [key, value] of Object.entries(args.sampling))
+      if (!check({ id: args.id, sampling: { [key]: value } })) return false;
+  }
+  return check({ ...args, sampling: undefined });
 }

@@ -8,11 +8,11 @@ import { settingsActions } from './actions/settings';
 import { variableActions } from './actions/variables';
 import { workflowActions } from './actions/workflow';
 import { writingActions } from './actions/writing';
-import { delegation } from './delegation';
-import { balanceMinor } from './moneyScope';
+import { delegation, type Prerequisite } from './delegation';
+import { moneyMinor, moneyCurrencyId } from './moneyScope';
 import { protectData } from './privacy';
 import { StaleRead, type ReadGame } from './readContext';
-import { workflowBasis } from './workflowBasis';
+import { effectiveConfiguration, workflowBasis } from './workflowBasis';
 import type { AssistantTool, ToolOutput } from './tools';
 
 const groups = [
@@ -53,10 +53,12 @@ function replay(result: ToolOutput): ToolOutput {
 // this delegation, including the batch order. An expected value is not a new edit.
 function edits(args: unknown, basis?: ReadGame): string[] {
   if (!args || typeof args !== 'object' || !('changes' in args) || !Array.isArray(args.changes)) return [];
-  return args.changes.map(row => {
+  const rows = args.changes;
+  return rows.map((row, index) => {
     const path = typeof row?.path === 'string' ? row.path.replace(/^variable:/u, '') : undefined;
-    const amount = basis && row && balanceMinor(row, basis.state);
-    return keyOf({ path, op: row?.op, value: amount ?? row?.value, unit: amount == null ? row?.unit : 'minor' });
+    const amount = basis && row && moneyMinor(row, basis.state, rows, index);
+    const currency = amount != null && basis ? moneyCurrencyId(row, basis.state, rows, index) : undefined;
+    return keyOf({ path, currency, op: row?.op, value: amount ?? row?.value, unit: amount == null ? row?.unit : 'minor' });
   });
 }
 
@@ -72,7 +74,7 @@ export function bindActions(ctx: ActionContext, snapshot: Snapshot) {
   const committed = new Set<string>();
   let queue = Promise.resolve();
   let generation = ctx.scope && grant.allows('workflow_resume') ? workflowBasis(ctx) : undefined;
-  const unresolved = new Set<string>();
+  const verified = new Map<Prerequisite, Record<string, unknown>>();
 
   function bind(tool: AssistantTool): AssistantTool {
     const name = tool.spec.name;
@@ -86,11 +88,17 @@ export function bindActions(ctx: ActionContext, snapshot: Snapshot) {
       if (prior) return replay(prior);
       if (!grant.permits(name, args, ctx.settings(), basis)) return operation(name, 'failed', [], '操作目标超出本次委托，未执行。');
       if (name === 'workflow_resume') {
-        if (unresolved.size) return operation(name, 'skipped', [], '前置配置尚未保存或未核实，未发起恢复请求。');
+        // An early call is not a paid attempt. Leave it retryable after the actual prerequisites succeed.
+        const ready = grant.prerequisites.every(step => {
+          const saved = verified.get(step);
+          return saved && effectiveConfiguration(ctx, step.name, saved);
+        });
+        if (!ready) return operation(name, 'skipped', [], '前置配置尚未完成或未核实生效，未发起恢复请求。');
         if (generation !== workflowBasis(ctx)) return operation(name, 'failed', [],
           '阶段开关、生成配置或提示词已变化，未按旧计划发起请求，请重新核对。');
       }
       const configuring = tool.capability.domain === 'settings' && generation !== undefined;
+      const steps = configuring ? grant.prerequisitesFor(name, args, ctx.settings()) : undefined;
       const unchanged = configuring && generation === workflowBasis(ctx) ? workflowBasis(ctx, name) : undefined;
       signal.throwIfAborted();
       if (new Set(rows).size !== rows.length || rows.some(row => committed.has(row)))
@@ -104,12 +112,6 @@ export function bindActions(ctx: ActionContext, snapshot: Snapshot) {
         output = operation(name, 'unknown', [], '操作中断，未核实实际结果。请复查当前状态，勿重复提交。');
       }
       const { evidence } = output;
-      if (configuring) {
-        if (evidence.operation?.status === 'applied' || evidence.operation?.status === 'unchanged') {
-          unresolved.delete(name);
-          if (unchanged !== undefined && unchanged === workflowBasis(ctx, name)) generation = workflowBasis(ctx);
-        } else unresolved.add(name);
-      }
       evidence.readAt = new Date().toISOString();
       if (ctx.scope && basis && tool.capability.domain !== 'settings') {
         evidence.owner = { ...ctx.scope, turn: basis.state.turnNumber, revision: basis.state.revision,
@@ -122,6 +124,15 @@ export function bindActions(ctx: ActionContext, snapshot: Snapshot) {
           if (receipt.status === 'applied') receipt.status = 'partial';
           receipt.detail = evidence.excerpt = receipt.detail + ' 后续复查未完成，请核对最新状态。';
         }
+      }
+      if (steps) {
+        const status = evidence.operation?.status;
+        for (const [step, part] of steps) {
+          if (status === 'applied' || status === 'unchanged' && !grant.needsChange(step)) verified.set(step, part);
+          else verified.delete(step);
+        }
+        if ((status === 'applied' || status === 'unchanged') && unchanged !== undefined && unchanged === workflowBasis(ctx, name))
+          generation = workflowBasis(ctx);
       }
       const safe = project(output, ctx.secrets);
       // Keep uncertain and paid attempts too. A failed precondition before a
@@ -142,6 +153,6 @@ export function bindActions(ctx: ActionContext, snapshot: Snapshot) {
 
   return groups.flatMap(group => {
     if (group.needsSave && !ctx.scope || !group.actions.some(action => grant.allows(action.id))) return [];
-    return group.bind(ctx).filter(tool => grant.allows(tool.spec.name)).map(bind);
+    return group.bind(ctx, grant).filter(tool => grant.allows(tool.spec.name)).map(bind);
   });
 }

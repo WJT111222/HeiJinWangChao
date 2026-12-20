@@ -21,7 +21,10 @@ import { parsePromptScheme, promptOverride, promptOverridesKey, savePromptOverri
 import { readDocument } from '../../services/local/documents';
 import { settingsKey, SettingsSchema } from '../../ui/settings/model';
 import { type ActionContext, type Change, operation } from '../actions';
+import { delegation } from '../delegation';
 import { defineTool, type AssistantTool } from '../tools';
+import type { Directive } from '../valueScope';
+import { matchesWritingValues } from '../writingScope';
 import { presetEdit, promptEdit } from './writing/assistantKnowledge';
 
 const promptInput = z.strictObject({ id: z.string(), text: z.string().optional(), reset: z.boolean().optional() });
@@ -40,7 +43,7 @@ function overrides() {
   return parsePromptScheme(JSON.parse(localStorage.getItem(promptOverridesKey) ?? 'null'));
 }
 
-function promptWriter(ctx: ActionContext) {
+function promptWriter(ctx: ActionContext, clauses: readonly Directive[]) {
   const baseline = capture(overrides);
   let legacy = ctx.settings().theaterPrompt;
   return defineTool(promptEdit, promptInput, async (args, signal) => {
@@ -50,6 +53,7 @@ function promptWriter(ctx: ActionContext) {
     const fail = (detail: string) => operation(title, 'failed', [], detail);
     if (!meta || !baseline) return fail('模块不可编辑或原覆盖配置无法读取。');
     if (!!args.reset === (args.text !== undefined)) return fail('请指定新文本或恢复默认。');
+    if (!matchesWritingValues(promptEdit.id, args, clauses, ctx.settings())) return fail('提示词内容与玩家指定的文本不一致。');
     const changes: Change[] = [];
     let written = false;
     try {
@@ -182,7 +186,7 @@ function packageDiff(before: LoadedPreset, after: LoadedPreset, entry?: string) 
   return changes;
 }
 
-function presetWriter() {
+function presetWriter(ctx: ActionContext, clauses: readonly Directive[]) {
   const baseline = capture(readPresetSettings);
   return defineTool(presetEdit, presetInput, async (args, signal) => {
     const id = args.id.replace(/^preset:/, '');
@@ -208,6 +212,8 @@ function presetWriter() {
         const stock = await resolveStoryPreset({ definition });
         signal.throwIfAborted();
         const before = expected ? applyPresetOverrides(stock, expected) : stock;
+        if (!matchesWritingValues(presetEdit.id, args, clauses, ctx.settings(), before))
+          return fail('词条或采样参数与玩家指定的目标值或调整方向不一致。');
         next = editedPackage(stock, before, expected, args);
         const after = await resolveStoryPreset({ definition, overrides: next });
         const diff = packageDiff(before, after, args.entry);
@@ -257,6 +263,6 @@ function presetWriter() {
   });
 }
 
-export function writingActions(ctx: ActionContext): AssistantTool[] {
-  return [promptWriter(ctx), presetWriter()];
+export function writingActions(ctx: ActionContext, grant = delegation(ctx.question)): AssistantTool[] {
+  return [promptWriter(ctx, grant.writingClauses(promptEdit.id)), presetWriter(ctx, grant.writingClauses(presetEdit.id))];
 }

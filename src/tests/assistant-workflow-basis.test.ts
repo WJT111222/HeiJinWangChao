@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ActionContext } from '../assistant/actions';
-import { workflowBasis } from '../assistant/workflowBasis';
+import { effectiveConfiguration, workflowBasis } from '../assistant/workflowBasis';
 import { builtInPresets } from '../presets/library';
 import { presetSettingsKey, savePresetSettings } from '../presets/settings';
 import { movePromptOrder, promptOrderKey, savePromptOrder } from '../prompts/order';
@@ -25,7 +25,7 @@ function setup() {
     scope: null, game: vi.fn(), question: '继续本回合', secrets: [], settings: () => settings,
     saveSettings: vi.fn(), onVariablesSaved: vi.fn(), allowDiary: false, allowRequestContent: false,
   };
-  return { settings, storage, stamp: () => workflowBasis(ctx) };
+  return { settings, storage, stamp: () => workflowBasis(ctx), ctx };
 }
 
 it('另一页先关闭场外阶段时即失效，也能发现仅修改当前工作流运行参数', () => {
@@ -105,4 +105,81 @@ it('无本机存储时仍跟踪可用的界面设置', () => {
   expect(stamp()).toBe(before);
   settings.prompts.perspective = 'first';
   expect(stamp()).not.toBe(before);
+});
+
+it('工作流前置设置必须在存储及当前页面同时生效，且只比较委托涉及的字段', () => {
+  const { settings, storage, ctx } = setup();
+  const applies = () => effectiveConfiguration(ctx, 'settings_update', { runtime: { timeoutSeconds: 300 } });
+  settings.runtime.timeoutSeconds = 300;
+  expect(applies()).toBe(false);
+  writeDocument(storage, settingsKey, SettingsSchema, settings);
+  settings.display.readingSize = 'larger';
+  expect(applies()).toBe(true);
+  settings.runtime.timeoutSeconds = 120;
+  expect(applies()).toBe(false);
+});
+
+it('旧的独立路由备份不代表当前选择，跟随时也必须能解析模型和渠道', () => {
+  const { storage, ctx } = setup();
+  const config = defaultAiConfig();
+  const story = { ...newChannel(), defaultModel: 'story-v1' };
+  const world = { ...newChannel(), defaultModel: 'world-v1' };
+  config.channels.push(story, world);
+  config.routes.story = { channelId: story.id, modelId: '' };
+  const independent = { channelId: world.id, modelId: 'world-v2' };
+  config.routes.world = { mode: 'follow-story', independent };
+  saveAiConfig(storage, config);
+  const matches = (args: object) => effectiveConfiguration(ctx, 'model_route_set', { stage: 'world', ...args });
+  expect(matches(independent)).toBe(false);
+  expect(matches({ follow: true })).toBe(true);
+  story.defaultModel = '';
+  saveAiConfig(storage, config);
+  expect(matches({ follow: true })).toBe(false);
+  config.routes.world = { mode: 'independent', ...independent };
+  saveAiConfig(storage, config);
+  expect(matches(independent)).toBe(true);
+  expect(matches({ follow: false })).toBe(true);
+  expect(matches({ follow: true })).toBe(false);
+  expect(matches({ modelId: '' })).toBe(false);
+  config.routes.world.modelId = '';
+  saveAiConfig(storage, config);
+  expect(matches({ modelId: '' })).toBe(true);
+});
+
+it('渠道采样需为实际渠道的有效字段，清除自定义值按渠道默认处理', () => {
+  const { storage, ctx } = setup();
+  const config = defaultAiConfig();
+  const channel = { ...newChannel(), defaultModel: 'story-v1' };
+  config.channels.push(channel);
+  config.routes.story = { channelId: channel.id, modelId: '' };
+  const matches = (args: object) => effectiveConfiguration(ctx, 'channel_parameters_set', { channelId: channel.id, ...args });
+  channel.parameters.temperature = 0.4;
+  saveAiConfig(storage, config);
+  expect(matches({ temperature: 0.4 })).toBe(true);
+  expect(matches({ temperature: 0.9 })).toBe(false);
+  expect(matches({ temperature: null })).toBe(false);
+  channel.compatibility.temperature = false;
+  saveAiConfig(storage, config);
+  expect(matches({ temperature: 0.4 })).toBe(false);
+  delete channel.parameters.temperature;
+  saveAiConfig(storage, config);
+  expect(matches({ temperature: null })).toBe(true);
+});
+
+it('重新读取提示词与预设条目，不能将未启用的文学包或被接管的原生文风当作生效', () => {
+  const { storage, ctx } = setup();
+  const prompt = { id: 'prompt:writing.natural_prose', text: '新的行文要求' };
+  storage.setItem(promptOverridesKey, JSON.stringify({ overrides: { 'writing.natural_prose': prompt.text } }));
+  expect(effectiveConfiguration(ctx, 'prompt_edit', prompt)).toBe(true);
+  expect(effectiveConfiguration(ctx, 'prompt_edit', { ...prompt, text: '旧要求' })).toBe(false);
+  const { id, version } = builtInPresets[0];
+  const edit = { id, entry: 'wave-usage', content: '修改后的说明' };
+  const packages = { [id]: { version, entries: { 'wave-usage': { content: edit.content } }, scripts: {} } };
+  savePresetSettings({ enabled: false, selected: null, packages }, storage);
+  expect(effectiveConfiguration(ctx, 'preset_edit', edit)).toBe(false);
+  savePresetSettings({ enabled: true, selected: id, packages }, storage);
+  expect(effectiveConfiguration(ctx, 'preset_edit', edit)).toBe(true);
+  expect(effectiveConfiguration(ctx, 'preset_edit', { ...edit, content: '旧说明' })).toBe(false);
+  expect(effectiveConfiguration(ctx, 'prompt_edit', prompt)).toBe(false);
+  expect(effectiveConfiguration(ctx, 'settings_update', { prompts: { style: ctx.settings().prompts.style } })).toBe(false);
 });
