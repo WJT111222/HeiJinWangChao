@@ -124,12 +124,20 @@ for (const { mode, preset, digest } of cases) {
       const policyOffset = body.indexOf(economyPolicy);
       const policySeparator = /(?:\\+n){2}$/u.exec(body.slice(0, policyOffset));
       expect(policySeparator).not.toBeNull();
-      const historical = body.replace(snapshots[0][0], snapshots[0][0].replace(':16', ':15'))
+      // The fixture is a legacy save with a Z clock and no named zone. The scenario
+      // must now show the same instant on its +08 clock. Reconstruct exactly that
+      // one field for the original hashes, including the nested tool payloads.
+      const local = '2026-10-18T08:01:00+08:00';
+      const original = '2026-10-18T00:01:00.000Z';
+      expect(body.split(local)).toHaveLength(2);
+      expect(Date.parse(local)).toBe(Date.parse(original));
+      const previousWire = body.replace(local, original);
+      const historical = previousWire.replace(snapshots[0][0], snapshots[0][0].replace(':16', ':15'))
         .replace(economy, oldEconomy)
         .replace(preference, '')
         .replace(policySeparator![0] + economyPolicy, '');
       const expected = preset === 'peinture-1203' ? peinture1203[mode as keyof typeof peinture1203] : digest;
-      expect(createHash('sha256').update(preset === 'peinture-1203' ? body : historical).digest('hex')).toBe(expected);
+      expect(createHash('sha256').update(preset === 'peinture-1203' ? previousWire : historical).digest('hex')).toBe(expected);
     } finally { upstream.closeAllConnections(); await new Promise<void>(resolve => upstream.close(() => resolve())); }
   });
 }
