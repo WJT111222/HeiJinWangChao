@@ -130,3 +130,30 @@ test('另一个标签页切换助手即使没有广播，旧任务也不能消�
   expect(wires).toHaveLength(2);
   expect(await data(page)).toEqual(before);
 });
+
+test('加载工具时停止提问保留草稿，不产生空白会话或模型请求', async ({ page, isMobile }) => {
+  const wires = await prepare(page, () => '只应有一次回复');
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const url = /\/src\/assistant\/session\.ts(?:\?|$)/;
+  await page.route(url, async route => { await pending; await route.continue(); });
+  await open(page, isMobile);
+  await createCustom(page, '晚晴');
+  const loading = page.waitForRequest(url);
+  const question = '以后的局势会如何？';
+  await ask(page, question);
+  await loading;
+  await chat(page).getByRole('button', { name: '停止生成' }).click();
+  release();
+  await expect(chat(page).getByLabel('向助手提问')).toHaveValue(question);
+  await expect(chat(page).locator('.assistant-turn')).toHaveCount(0);
+  await choose(page, '使用浮生');
+  await choose(page, '使用自定义助手');
+  await expect(chat(page).locator('.assistant-greeting')).toBeVisible();
+  await expect(chat(page).getByLabel('向助手提问')).toHaveValue('');
+  await chat(page).getByRole('checkbox', { name: '流式' }).uncheck();
+  await ask(page, '重新讨论。');
+  await expect(chat(page).locator('.assistant-answer')).toHaveText('只应有一次回复');
+  expect(wires).toHaveLength(1);
+  expect(JSON.stringify(wires)).not.toContain(question);
+});

@@ -8,6 +8,7 @@ export type AssistantProfileState = { custom?: CustomAssistant; active: boolean 
 const databaseName = 'heijinwangchao-assistant';
 const storeName = 'threads';
 const profileOwner = 'profile';
+const avatarOwner = 'avatar';
 const pending = new Map<string, Promise<unknown>>();
 
 // Opening the dialog again can create a second handle before the first has finished saving.
@@ -44,25 +45,43 @@ async function profile(store: IDBObjectStore): Promise<AssistantProfileState> {
   return row?.state ?? { active: false };
 }
 
-export function readAssistantProfile() {
-  return access(profileOwner, 'readonly', profile);
+export function readAssistantProfile(known?: CustomAssistant) {
+  return access(profileOwner, 'readonly', async store => {
+    const state = await profile(store);
+    if (!state.custom) return state;
+    // A task checking its revision doesn't need to fetch the image again.
+    if (known?.id === state.custom.id && known.revision === state.custom.revision)
+      return { ...state, custom: known };
+    const row = await request<{ bytes: ArrayBuffer; type: string } | undefined>(store.get([avatarOwner, state.custom.id]));
+    if (row) state.custom.avatar = new Blob([row.bytes], { type: row.type });
+    return state;
+  });
 }
 
-export function writeAssistantProfile(previous: AssistantProfileState, next: AssistantProfileState) {
+export async function writeAssistantProfile(previous: AssistantProfileState, next: AssistantProfileState) {
   const { id, revision } = previous.custom ?? {};
   const active = previous.active;
-  const state = structuredClone(next);
+  const avatar = next.custom?.avatar;
+  const state = { active: next.active, custom: next.custom && { ...next.custom, avatar: undefined } };
+  // WebKit private contexts may reject Blob values in IndexedDB. Convert before
+  // opening the transaction and keep the bytes out of ordinary profile checks.
+  const changed = avatar !== previous.custom?.avatar;
+  const bytes = changed && avatar ? await avatar.arrayBuffer() : undefined;
   return access(profileOwner, 'readwrite', async store => {
     const current = await profile(store);
     if (current.custom?.id !== id || current.custom?.revision !== revision || current.active !== active ||
       (id !== undefined && state.custom && state.custom.id !== id))
       throw new Error('助手配置已在其他页面更改，请重新打开后再试。');
     if (state.custom) {
-      await request(store.put({ owner: profileOwner, thread: { id: state.custom.id }, state }));
+      const thread = { id: state.custom.id };
+      await request(store.put({ owner: profileOwner, thread, state }));
+      if (bytes && avatar) await request(store.put({ owner: avatarOwner, thread, bytes, type: avatar.type }));
+      else if (changed) await request(store.delete([avatarOwner, thread.id]));
     } else if (id !== undefined) {
       // Every custom owner is [id, scopeString]. IDB sorts strings before
       // arrays, so this range covers all of its saves without loading any turns.
       await request(store.delete(IDBKeyRange.bound([[id]], [[id, []]])));
+      await request(store.delete([avatarOwner, id]));
       await request(store.delete([profileOwner, id]));
     }
   });

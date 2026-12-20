@@ -18,16 +18,13 @@ import { useAssistantProfile } from './useAssistantProfile';
 import './assistant.css';
 import './character.css';
 
-type DialogProps = {
+export type DialogProps = {
   actions: import('../../assistant/actions').ActionHost; repository?: SaveRepository; workflow: RefObject<WorkflowView | undefined>;
   scope: AssistantScope; settings: Settings; onClose: () => void;
 };
 
-export function AssistantDialog(props: DialogProps) {
-  const { profile, commit, isCurrent } = useAssistantProfile();
-  if (!profile) return <Dialog title="智能助手" closeLabel="关闭智能助手" small mobileVariant="sheet" onClose={props.onClose}>
-    <p role="status">正在打开助手…</p>
-  </Dialog>;
+export function AssistantDialog({ initialProfile, ...props }: DialogProps & { initialProfile: AssistantProfileState }) {
+  const { profile, commit, isCurrent } = useAssistantProfile(initialProfile);
   // A different character needs a fresh controller, conversation history and task authorization.
   return <AssistantChat key={profile.active ? profile.custom?.id : 'official'} {...props} profile={profile} commit={commit} isCurrent={isCurrent} />;
 }

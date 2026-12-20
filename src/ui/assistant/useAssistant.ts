@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Thread, Turn } from '../../assistant/chatTypes';
 import { createThreads, type AssistantScope } from '../../assistant/threads';
 import { createLibrary } from '../../assistant/library';
-import { readSession, type ReadHost } from '../../assistant/session';
+import type { ReadHost } from '../../assistant/session';
 import { cleanText } from '../../assistant/privacy';
 import { runTask } from '../../assistant/task';
 import { createAssistantModel } from '../../assistant/transport';
@@ -35,7 +35,8 @@ function interrupted(thread: Thread): Thread {
 
 interface Active {
   controller: AbortController;
-  thread: Thread;
+  draft: string;
+  thread?: Thread;
 }
 
 export function useAssistant(scope: AssistantScope, settings: Settings,
@@ -88,7 +89,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
       active.current = null;
       if (running) {
         running.controller.abort();
-        void store.save(interrupted(running.thread)).catch(() => undefined);
+        if (running.thread) void store.save(interrupted(running.thread)).catch(() => undefined);
       }
     };
   }, [store]);
@@ -103,9 +104,14 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
     if (!running) return;
     running.controller.abort();
     setResume(undefined);
-    const stopped = interrupted(running.thread);
-    display(stopped);
-    save(stopped);
+    if (running.thread) {
+      const stopped = interrupted(running.thread);
+      display(stopped);
+      save(stopped);
+    } else {
+      // Stopped before the first model call. Don't persist a blank or truncated thread.
+      setInput(draft => draft || running.draft);
+    }
     setBusy(false);
   }
   // Another tab may have saved new instructions for this same assistant.
@@ -144,7 +150,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
       id: current?.id ?? crypto.randomUUID(), title: current?.title ?? Array.from(text).slice(0, 36).join(''),
       updatedAt: Date.now(), turns: previous,
     };
-    const running: Active = { controller: new AbortController(), thread: base };
+    const running: Active = { controller: new AbortController(), draft: regenerate ? '' : input };
     active.current = running;
     if (!regenerate) setInput('');
     setBusy(true);
@@ -160,7 +166,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
         }
         return;
       }
-      const last = running.thread.turns.at(-1);
+      const last = running.thread?.turns.at(-1);
       const keep = original && turn.status !== 'done';
       const history = previous.map(old => {
         const receipts = completed.current.get(old.id);
@@ -177,6 +183,9 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
     try {
       const snapshot = assistantSnapshot(sessionStorage, localStorage);
       const runtime = settings.runtime;
+      // Opening a large save or editing a character does not require the tool graph.
+      const { readSession } = await import('../../assistant/session');
+      if (active.current !== running) return;
       const session = readSession({
         scope, actions: previousRun ? undefined : host.actions, settings: () => latest.current, repository: host.repository,
         get workflow() { return scope ? host.workflow : undefined; },

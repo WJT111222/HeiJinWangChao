@@ -88,7 +88,9 @@ async function installTransport(page: Page) {
             if (stage === 'entities') {
                 content = '<接触者>[]</接触者><thinking>本轮没有人物变化</thinking><说明></说明><命令></命令>';
             } else if (stage === 'variables') {
-                const p = '/src/tests/fixtures/variableReply.ts', { variableReply } = await import(p);
+                // In WebKit an init script resolves relative imports against web-inspector://bootstrap.js.
+                const p = new URL('/src/tests/fixtures/variableReply.ts', window.location.href).href;
+                const { variableReply } = await import(p);
                 content = variableReply({ commands: [{ type: 'SetWorldClock', commandId: 'clock', worldClock: new Date(Date.parse(ctx.SAVE_STATE.worldClock) + 60000).toISOString(), evidence: '经过一分钟' }], rejectedSuggestions: [], unresolved: [] });
             }
             else

@@ -44,6 +44,34 @@ it('直接读取升级前的首页与存档会话，角色配置和头像在同�
   expect(await indexedDB.databases()).toEqual([{ name: 'heijinwangchao-assistant', version: 1 }]);
 });
 
+it('WebKit 头像使用原始字节持久化，切换不重写图片，移除与删除均清理独立记录', async () => {
+  const custom = { ...emptyAssistant(), avatar: new Blob(['原图'], { type: 'image/png' }) };
+  const first = { active: true, custom };
+  const writes = vi.spyOn(IDBObjectStore.prototype, 'put');
+  await writeAssistantProfile(initial, first);
+  const db = await request(indexedDB.open('heijinwangchao-assistant', 1));
+  const avatar = () => transaction(db, ['threads'], 'readonly', tx =>
+    request(tx.objectStore('threads').get(['avatar', custom.id])));
+  try {
+    const row = await avatar();
+    expect(row.bytes).toBeInstanceOf(ArrayBuffer);
+    expect(row.type).toBe('image/png');
+    expect(new TextDecoder().decode(row.bytes)).toBe('原图');
+    const switched = { active: false, custom };
+    await writeAssistantProfile(first, switched);
+    expect(writes.mock.calls.filter(([entry]) => entry.owner === 'avatar')).toHaveLength(1);
+    expect((await readAssistantProfile(custom)).custom).toBe(custom);
+    expect((await readAssistantProfile()).custom?.avatar?.type).toBe('image/png');
+    const reset = { active: true, custom: emptyAssistant(custom.id) };
+    await writeAssistantProfile(switched, reset);
+    expect(await avatar()).toBeUndefined();
+    await writeAssistantProfile(reset, first);
+    expect(await avatar()).toBeDefined();
+    await writeAssistantProfile(first, initial);
+    expect(await avatar()).toBeUndefined();
+  } finally { db.close(); }
+});
+
 it('双助手与存档实例分别保存，改名、切换和恢复默认保留历史，删除后迟到写入与旧回执不能复活历史', async () => {
   const first = { active: true, custom: { ...emptyAssistant(), name: '墨', persona: '旧人格' } };
   await writeAssistantProfile(initial, first);
