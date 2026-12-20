@@ -203,11 +203,6 @@
   .mobile-creation[data-international][data-low-viewport] .creation-card > .section-heading { display: none; }
   .mobile-creation[data-international][data-low-viewport] .journey-results { height: max(150px, 40dvh); }
 }
-@media (max-width: 900px) {
-  .mobile-creation[data-international] .creation-card > .section-heading .tag { display: none; }
-  .mobile-creation[data-international] .creation-card > .section-heading { align-items: center; margin: 0 0 8px; }
-  .mobile-creation[data-international] .creation-reset-button { min-height: 44px; }
-}
 @media (max-width: 900px) and (max-height: 680px) {
   .mobile-creation[data-international] .creation-mini-ticket { height: 56px; }
   .mobile-creation[data-international] :is(.mini-info, .mini-companions, .mini-expand) { display: none; }

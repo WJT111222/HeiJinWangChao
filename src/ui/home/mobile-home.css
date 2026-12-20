@@ -59,10 +59,9 @@
  .mh-route small{display:block;font: .52rem var(--font-mono);letter-spacing:.22em;color:var(--dim);}
  .mh-route span{display:block;font:600 1.75rem/1.2 var(--font-title);letter-spacing:.1em;color:var(--head);overflow-wrap:anywhere;}
  /* 国际地名按完整目的地排版，320px 下仍给两字姓名留出空间。 */
- .mh-ticket[data-long-city] .mh-route{grid-template-columns:minmax(4rem,1fr) auto minmax(0,1.7fr);align-items:start;align-content:center;}
+ .mh-ticket[data-long-city] .mh-route{grid-template-columns:minmax(4rem,1fr) auto minmax(0,1.7fr);align-items:start;align-content:center;min-height:71px;}
  .mh-ticket[data-long-city] .mh-to span{font-size:clamp(1rem,4.8vw,1.2rem);letter-spacing:.02em;text-wrap:balance;}
  .mh-ticket[data-long-city] .mh-band b{letter-spacing:.06em;}
- .mh-ticket[data-long-city] .mh-route{min-height:71px;}
  .mh-ticket[data-long-city] .mh-mid{height:60px;}
  .mh-ticket[data-long-city] .mh-co{top:.3rem;}
  .mh-ticket[data-long-city] .mh-im{bottom:.3rem;}

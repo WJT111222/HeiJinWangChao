@@ -69,6 +69,10 @@
   .mobile-creation .city-card.custom > :is(small,strong) { max-width: calc(100% - 5rem); }
   .mobile-creation .city-card.custom > :is(small,strong), .creation-ticket-band > :is(small,b), .creation-ticket-mid > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .creation-ticket-band > span { white-space: nowrap; }
+  .creation-mini-ticket[data-long-city] .mini-route { gap: .25rem; }
+  .creation-mini-ticket[data-long-city] .mini-route > span:first-child {
+    flex: none; min-width: 2rem; max-width: 36%;
+  }
   .creation-mini-ticket[data-long-city] .mini-route > span:last-child b {
     max-width: none; font-size: 1rem; letter-spacing: normal; line-height: 1.5;
   }

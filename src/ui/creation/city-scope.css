@@ -72,6 +72,15 @@
 @media (max-width: 900px) {
   /* 入口是内容高度的独立行，不能继承原有城市卡和详情的 2fr / 1fr。 */
   .mobile-creation .city-stage { grid-template-rows: auto; grid-template-columns: minmax(0, 1fr); }
+  .mobile-creation .creation-card:has(.city-scope) > .section-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+    align-items: center;
+    margin: 0 0 8px;
+  }
+  .mobile-creation .creation-card:has(.city-scope) .creation-draft-actions .tag { display: none; }
+  .mobile-creation .creation-card:has(.city-scope) .creation-reset-button { min-height: 44px; }
   .creation-card .city-scope { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 4px; }
   .city-scope .scope-switch button, .creation-card .scope-edition label { min-height: 44px; }
   .creation-card .city-scope .scope-edition { display: grid; grid-template-columns: repeat(3,minmax(0, 1fr)); gap: 2px; }

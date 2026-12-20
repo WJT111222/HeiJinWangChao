@@ -176,3 +176,9 @@
 }
 @media(max-width:900px){.app-shell-game .mobile-menu-toggle[aria-expanded=true]{border-color:var(--gold);color:var(--gold-hi)}}
 @media(max-width:900px){.city-night .composer-roll .composer-workflow-action[data-kind=continue]:not(:disabled){color:var(--gold-hi);background:var(--selected)}.city-night .composer-roll .composer-workflow-action[data-kind=cancel]:not(:disabled){color:var(--warning-text);background:color-mix(in srgb,var(--warning) 10%,transparent)}}
+
+@media (max-width: 375px) {
+  .mobile-city-top .mobile-city-pill[data-international] { gap: .25rem; padding-inline: .3rem; }
+  .mobile-city-pill[data-international] .where b { letter-spacing: 0; font-size: .86rem; }
+  .mobile-city-pill[data-international] time { font-size: .94rem; }
+}
