@@ -31,6 +31,7 @@ on:
       - 'e2e/story-reading.spec.ts'
       - 'e2e/variables-context-recovery.spec.ts'
       - 'playwright.interface.config.ts'
+      - 'playwright.international.config.ts'
       - '.github/workflows/interface-webkit.yml'
   workflow_dispatch:
     inputs:
@@ -44,7 +45,15 @@ permissions:
 
 jobs:
   ui-webkit:
-    name: 系统面板、提示词编辑与正文阅读（iPhone WebKit）
+    name: ${{ matrix.name }}（iPhone WebKit）
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 系统面板、提示词编辑与正文阅读
+            config: interface
+          - name: 国际创角与跨回合
+            config: international
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -55,11 +64,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps webkit
-      - run: npx playwright test -c playwright.interface.config.ts --workers=1 --retries=0
+      - run: npx playwright test -c playwright.${{ matrix.config }}.config.ts --workers=1 --retries=0
         env:
           GLOBAL_UI_SHOTS: artifacts/international-webkit
       - uses: actions/upload-artifact@v6
-        if: always()
+        if: always() && matrix.config == 'international'
         with:
           name: international-webkit
           path: artifacts/international-webkit
@@ -68,7 +77,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
-          name: interface-webkit-failures
+          name: ${{ matrix.config }}-webkit-failures
           path: test-results/
           retention-days: 7
 
