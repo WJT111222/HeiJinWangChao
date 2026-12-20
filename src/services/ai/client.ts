@@ -109,7 +109,8 @@ export interface RequestOptions {
   onCompatibilityReasoningDelta?: (text: string) => void;
   onActivity?: (kind: 'content' | 'reasoning') => void;
   inspection?: InspectionScope;
-  /** Form completions are transient and are not turn or connection-test inspections. */
+  /** Use creation-specific diagnostics without changing turn generation. */
+  creationCompletion?: true;
   recordInspection?: boolean;
 }
 export interface ModelListOptions extends RequestOptions {
@@ -586,14 +587,19 @@ export class AiClient {
           try {
             data = await readStoryJson(response, signal, trace ? undefined : receivedBytes);
             if (trace) trace.wrapperBodyRead = true;
-          } catch {
+          } catch (error) {
             const diagnostic = await observedSse;
             if (diagnostic && !signal.aborted) observe(diagnostic);
-            const failure = new AiError('invalid_json');
+            let failure = new AiError('invalid_json');
+            if (options.creationCompletion && !signal.aborted) {
+              if (!(error instanceof SyntaxError)) failure = new AiError('stream_interrupted', undefined, { fieldPath: 'creation.transport' });
+              else if (!responseBytes) failure = new AiError('empty');
+            }
             carryFailureDiagnostic(response, failure);
             throw failure;
           }
-          if (!signal.aborted) observe({ ...responseDiagnostics(data, protocol), httpStatus: response.status, complete: true });
+          const diagnostic = responseDiagnostics(data, protocol, false, options.creationCompletion);
+          if (!signal.aborted) observe({ ...diagnostic, httpStatus: response.status, complete: true });
           if (theater && responseDiagnostics(data, protocol).errorPresent) throw rejectedUpstream(protocol, record(data), 'json', secrets, response.status);
           if (theater && theaterResidualTool(data, protocol, false)) throw new AiError('invalid_output');
           if (trace && residualTool(data, false)) throw new AiError('invalid_output', undefined, { fieldPath: 'tavern.unhandled_tool' });
@@ -615,13 +621,29 @@ export class AiClient {
             throw failure;
           }
           assistantTools?.capture(data, false);
-          text = responseText(data, protocol, allowOutputLimit, secrets, diary || assistant, assistantTools?.hasCalls);
+          const creationFinish = options.creationCompletion && diagnostic.finishReasons?.[0];
+          const creationLimited = Boolean(creationFinish && ['length', 'max_tokens', 'output_limit'].includes(creationFinish.toLowerCase()));
+          try {
+            text = responseText(data, protocol, creationLimited ? 'creation' : allowOutputLimit, secrets, diary || assistant, assistantTools?.hasCalls);
+          } catch (error) {
+            if (creationFinish && error instanceof AiError && ['stream_interrupted', 'invalid_output'].includes(error.code))
+              throw new AiError(error.code, error.status, { fieldPath: 'creation.protocol_finish' });
+            throw error;
+          }
           reasoning = nativeReasoning(data, protocol);
-          if (isOpenAiCompatible(protocol)) {
+          if (isOpenAiCompatible(protocol) || options.creationCompletion) {
             const split = splitLeadingThink(text, diary);
             text = split.content;
             if (split.reasoning && !signal.aborted) options.onCompatibilityReasoningDelta?.(split.reasoning);
             if (!reasoning) reasoning = split.reasoning;
+          }
+          if (options.creationCompletion) {
+            const envelope = isOpenAiCompatible(protocol) ? 'choices' : isGeminiCompatible(protocol) ? 'candidates' : 'content';
+            if (diagnostic.refusal) throw new AiError('content_filter');
+            if (creationLimited) throw new AiError('output_limit', undefined,
+              !text.trim() && (reasoning.trim() || (usage?.reasoningTokens ?? 0) > 0)
+                ? { fieldPath: 'creation.reasoning_output_limit' } : undefined);
+            if (diagnostic.structure?.[envelope] !== 'array') throw new AiError('invalid_json', undefined, { fieldPath: 'creation.protocol_response' });
           }
           if ((wholeJson || theater) && !signal.aborted) {
             if (reasoning) { options.onActivity?.('reasoning'); options.onReasoningDelta?.(reasoning); }
@@ -837,7 +859,8 @@ export class AiClient {
         ? failure.status : recoverInterruptedStory && trace?.interruptedStoryText ? trace.status : lastHttp;
       const field = failure instanceof AiError ? failure.details?.fieldPath : undefined;
       const headersSeen = trace?.clock.marks.headersMs !== undefined || lastHttp !== undefined;
-      const phase = failurePhase(field, clock?.marks.deadlinePhase)
+      const phase = (options.creationCompletion && field === 'creation.protocol_finish' ? 'upstream_error' as const : undefined)
+        ?? failurePhase(field, clock?.marks.deadlinePhase)
         ?? (failure instanceof AiError && failure.code === 'network' && !headersSeen ? 'upstream_connect' as const : undefined)
         ?? (failure instanceof AiError && failure.code === 'stream_interrupted' ? 'upstream_read' as const : undefined);
       attachObservedRequest(failure, {

@@ -9,7 +9,7 @@ import { attachFailureDiagnostic, classifyUpstreamPayload } from './failureDiagn
 import { deepseekVariablesThinking, thinkingParameters } from './thinking';
 import { checkFinish, providerToolFinish, knownSamplingLimit, samplingFields, skipsPresetSampling, skipsTemperature, usesCompletionTokens } from './compat';
 import type { PresetSamplingInspection } from './compat';
-import { isGeminiCompatible, isOpenAiCompatible } from './configuration';
+import { isGeminiCompatible, isOpenAiCompatible, type Protocol } from './configuration';
 export interface AiMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
@@ -276,14 +276,18 @@ export function rejectedUpstream(protocol: RequestSnapshot['channel']['protocol'
   attachFailureDiagnostic(failure, classifyUpstreamPayload(payload, { transport, httpStatus, ...options }, secrets), secrets);
   return failure;
 }
-export function responseText(value: unknown, protocol: RequestSnapshot['channel']['protocol'], allowOutputLimit = false,
+export function responseText(value: unknown, protocol: RequestSnapshot['channel']['protocol'], allowOutputLimit: boolean | 'creation' = false,
   diagnosticSecrets: readonly string[] = [], metadataOnly = false, hasToolCalls = false) {
   const data = record(value);
+  const finish = (reason: unknown, protocol?: Protocol) => {
+    if (allowOutputLimit === 'creation' && typeof reason === 'string' && reason.toLowerCase() === 'output_limit') return;
+    checkFinish(reason, Boolean(allowOutputLimit), protocol);
+  };
   if (data.error || (protocol === 'vertex' && vertexErrorCode(data)))
     throw rejectedUpstream(protocol, data, 'json', diagnosticSecrets, undefined, { metadataOnly });
   if (isOpenAiCompatible(protocol)) {
     const choice = record(array(data.choices)[0]);
-    if (!hasToolCalls || !providerToolFinish(protocol, choice.finish_reason)) checkFinish(choice.finish_reason, allowOutputLimit);
+    if (!hasToolCalls || !providerToolFinish(protocol, choice.finish_reason)) finish(choice.finish_reason);
     const content = record(choice.message).content;
     return typeof content === 'string'
       ? content
@@ -295,13 +299,13 @@ export function responseText(value: unknown, protocol: RequestSnapshot['channel'
   if (isGeminiCompatible(protocol)) {
     if (record(data.promptFeedback).blockReason) throw new AiError('content_filter');
     const candidate = record(array(data.candidates)[0]);
-    checkFinish(candidate.finishReason, allowOutputLimit, protocol);
+    finish(candidate.finishReason, protocol);
     return array(record(candidate.content).parts)
       .filter((p) => record(p).thought !== true)
       .map((p) => string(record(p).text))
       .join('');
   }
-  if (!hasToolCalls || !providerToolFinish(protocol, data.stop_reason)) checkFinish(data.stop_reason, allowOutputLimit);
+  if (!hasToolCalls || !providerToolFinish(protocol, data.stop_reason)) finish(data.stop_reason);
   return array(data.content)
     .filter((part) => record(part).type === 'text')
     .map((part) => string(record(part).text))

@@ -21,7 +21,7 @@ export function responseSize(record: StageResponse) {
 }
 export interface StageResponse {
   basis?: import('./inspection').InspectionBasis;
-  id: string; saveId: string; turnId?: string; storyRevision?: number; stage: AiTask | AuxiliaryModelOperation;
+  id: string; saveId?: string; turnId?: string; storyRevision?: number; stage: AiTask | AuxiliaryModelOperation | 'creation';
   memoryTask?: SummaryKind;
   memoryDiagnostic?: MemoryDiagnostic;
   /** Ledger join key used only in the local response cache. */
@@ -98,6 +98,7 @@ export class StageResponseStore {
     this.records = kept; this.listeners.forEach(listener => listener());
   }
   clear = () => { this.epoch++; this.publish([]); };
+  clearCreation = () => this.publish(this.records.filter(item => item.stage !== 'creation'));
   clearSave = (saveId: string) => { this.epoch++; this.publish(this.records.filter(item => item.saveId !== saveId)); };
   begin(scope: Pick<StageResponse, 'basis' | 'saveId' | 'turnId' | 'stage' | 'storyRevision' | 'protocol' | 'baseSaveRevision' | 'draftRevision' | 'executionRevision' | 'stageRequestRevision' | 'basedOnEntityRevision' | 'basedOnVariableRevision' | 'memoryTask' | 'memoryRetryId' | 'repairOf' | 'model' | 'requestedAt'>, generation = this.epoch) {
     const id = crypto.randomUUID();
@@ -110,7 +111,7 @@ export class StageResponseStore {
     if (!current) return;
     const limits = responseLimitsFor(current.stage);
     const safe = { ...patch };
-    const redact = isAuxiliaryModelOperation(current.stage) ? safeBookResponseText : safeStreamResponseText;
+    const redact = current.stage === 'creation' || isAuxiliaryModelOperation(current.stage) ? safeBookResponseText : safeStreamResponseText;
     for (const field of ['text', 'nativeReasoning', 'displayText', 'normalized'] as const) {
       if (patch[field] === undefined) continue;
       // Bound work before redaction; partial credentials at the clipped edge are also hidden.

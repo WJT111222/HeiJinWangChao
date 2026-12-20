@@ -123,7 +123,6 @@ it('本地 HTTP 验证名称、构思、人物背景与重新生成，独立世�
       ['regenerate', talentCompletionInput(form, { ...example, name: '旧名' }, '重写机制', true), example],
     ] as const;
     const unchanged = structuredClone({ form, manual, cases });
-    const before = requestInspections.getSnapshot();
     const transactions = vi.spyOn(IDBDatabase.prototype, 'transaction');
     const evidence: unknown[] = [];
     for (const [label, input, expected] of cases) {
@@ -133,7 +132,7 @@ it('本地 HTTP 验证名称、构思、人物背景与重新生成，独立世�
       const body = bodies[n];
       const { model, messages, max_tokens, stream } = JSON.parse(body);
       expect({ model, max_tokens, stream }).toEqual({
-        model: 'talent-story-mock', max_tokens: label === 'idea-only' ? 5400 : 4096, stream: false,
+        model: 'talent-story-mock', max_tokens: 5400, stream: false,
       });
       expect(messages[0]).toEqual({ role: 'system', content: await readPromptResource('creation.talent') });
       expect(messages.at(-1).role).toBe('user');
@@ -163,7 +162,7 @@ it('本地 HTTP 验证名称、构思、人物背景与重新生成，独立世�
       });
     }
     expect({ form, manual, cases }).toEqual(unchanged);
-    expect(requestInspections.getSnapshot()).toBe(before);
+    expect(requestInspections.getSnapshot()[0]).toMatchObject({ scope: { kind: 'creation', creationKind: 'talent' } });
     expect(transactions.mock.calls.some(([, mode]) => mode === 'readwrite')).toBe(false);
     if (process.env.TALENT_COMPLETION_EVIDENCE)
       writeFileSync(process.env.TALENT_COMPLETION_EVIDENCE, JSON.stringify(evidence, null, 2) + '\n');
