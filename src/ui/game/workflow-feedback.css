@@ -836,6 +836,27 @@
     }
   }
 }
+@media (min-width: 901px) and (max-width: 1360px) {
+  .app-shell-game .city-night .workflow-summary {
+    gap: .5rem;
+  }
+  .app-shell-game .city-night .workflow-summary .player-instructions-trigger {
+    padding-inline: .55rem;
+    font-size: .8rem;
+  }
+  /* Keep each progress bar on the same baseline when a status needs another line. */
+  .app-shell-game .city-night .workflow-summary .rail > button {
+    align-self: start;
+  }
+  .app-shell-game .city-night .workflow-summary .rail .lbl {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .app-shell-game .city-night .workflow-summary .rail .lbl em {
+    display: inline-block;
+  }
+}
 @media (min-width: 901px) and (max-width: 1199px) {
   .app-shell-game .city-night .wf-main {
     grid-template-columns: 180px minmax(0, 1fr);
@@ -847,12 +868,13 @@
     display: none;
   }
   .app-shell-game .city-night .workflow-summary {
-    gap: 0.5rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: 0;
   }
   .app-shell-game .city-night .workflow-summary > strong {
-    max-width: 12rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    grid-column: 1 / -1;
+    white-space: normal;
   }
   .app-shell-game .city-night .wf-ft {
     gap: 0.6rem;

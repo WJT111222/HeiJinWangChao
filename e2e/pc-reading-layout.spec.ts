@@ -32,7 +32,9 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page, ha
     await repo.commitTurn({ draft: candidate, nextAction: '', useVariableStage: true, useWorldStage: true });
     repo.close();
   });
-  await page.goto('/#game/save-a'); await page.reload();
+  // seedNightSeal already opened the library. Enter through the actual
+  // desktop save card or mobile ticket without discarding the loaded app.
+  await openStoredSave(page);
   const reader = page.getByTestId('story-reader');
   await expect(reader).toBeVisible();
   await page.locator('.action-options button').first().click();
@@ -61,6 +63,20 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page, ha
     if (size.width > 900) {
       await expect(page.locator('.app-header')).toBeHidden();
       expect(measurements.at(-1)!.status.y).toBe(0);
+      await expect(page.locator('.bar-main .where .name')).toHaveText('重庆');
+      const labels = page.locator('.bar-main .where > span, .workflow-summary > strong, .workflow-summary .rail .lbl');
+      await expect(labels).toHaveCount(7);
+      expect(await labels.evaluateAll(items => items
+        .filter(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
+        .map(el => el.textContent))).toEqual([]);
+      const phone = page.locator('.bar-main [data-phone-entry="desktop"]');
+      await expect(phone).toBeInViewport({ ratio: 1 });
+      expect(await phone.evaluate(el => {
+        const label = [...el.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent?.includes('手机'))!;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return new Set([...range.getClientRects()].map(rect => rect.top)).size;
+      })).toBe(1);
       const left = size.width >= 1200 ? Math.max(232, Math.min(280, size.width * .17)) : 220;
       const rootFontSize = await page.locator('html').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
       const column = size.width - left - Math.max(76, 5.4 * rootFontSize);

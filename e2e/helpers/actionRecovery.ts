@@ -1,4 +1,5 @@
 import { expect } from './test';
+import { openStoredSave } from './home';
 import type { Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 const root = 'test-results/action-recovery-evidence';
@@ -8,7 +9,9 @@ async function setup(page: Page, options = true, timeoutSeconds = 30) {
     // every document, including reloads and the second tab in the recovery test.
     await page.context().route('https://actions-recovery.mock.invalid/**', route => route.abort('blockedbyclient'));
     await installTransport(page);
-    await page.goto('/');
+    // Seed the same origin before the app reads its settings. Loading a
+    // second app during a hash navigation races the first game's imports.
+    await page.goto('/prompts/manifest.json');
     await page.evaluate(async ({ options, oldOptions, timeoutSeconds }) => {
         const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/tests/fixtures/turn.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts', '/src/ui/settings/model.ts'];
         const [{ SaveRepository }, { worldState }, { completeDraft }, { defaultAiConfig, newChannel, saveAiConfig }, { CredentialVault }, { defaultSettings, settingsKey }] = await Promise.all(paths.map(p => import(p)));
@@ -38,14 +41,16 @@ async function setup(page: Page, options = true, timeoutSeconds = 30) {
             await r.commitTurn({ draft: d, nextAction: '', useVariableStage: true, useWorldStage: true });
             const other = worldState();
             other.saveId = 'save-b';
+            other.title = '另一存档';
             await r.create(other);
         }
         finally {
             r.close();
         }
     }, { options, oldOptions, timeoutSeconds });
-    await page.goto('/#game/save-a');
-    await page.reload();
+    await page.goto('/');
+    await openStoredSave(page, '测试存档');
+    await expect(page).toHaveURL(/#game\/save-a$/);
     await expect(page.getByTestId('story-reader')).toBeVisible();
 }
 async function installTransport(page: Page) {

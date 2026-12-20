@@ -646,6 +646,13 @@ to {transform:translateX(250%)}
   .city-night .bar-city { min-width: 0; }
   .city-night .bar-city > div { min-width: 0; }
   .city-night .bar-city h1, .city-night .bar-city small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Let the scene summary shrink before the phone label or a short place name. */
+  .app-shell-game .city-night .bar-main > .where { flex-basis: 11rem; min-width: min(6rem, 10vw); }
+  .city-night .bar-main > [data-phone-entry] { flex: none; white-space: nowrap; }
+}
+@media (min-width: 901px) and (max-width: 1360px) {
+  .app-shell-game .city-night .bar .bar-main { gap: 1vw; padding-inline: 1.2vw; }
+  .app-shell-game .city-night .bar-main .clock { padding-inline: .8rem; }
 }
 
 /* Four targeted follow-ups: full status text, full funds and shared scene details. */
