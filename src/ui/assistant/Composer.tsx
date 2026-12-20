@@ -8,7 +8,7 @@ type ComposerProps = {
 };
 
 function Draft({ chat, input, send, inGame }: ComposerProps) {
-  return <textarea aria-label="向助手提问" placeholder={inGame ? '问浮生… @归档日记 / @请求原文' : '和浮生聊聊…'}
+  return <textarea aria-label="向助手提问" placeholder={inGame ? '问' + chat.name + '… @归档日记 / @请求原文' : '和' + chat.name + '聊聊…'}
     rows={2} disabled={!chat.ready} ref={input} value={chat.input} onChange={event => chat.setInput(event.target.value)}
     onKeyDown={event => {
       if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {

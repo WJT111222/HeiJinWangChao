@@ -1,3 +1,5 @@
+import { assistantName, officialAssistant, type CustomAssistant } from '../../assistant/character';
+import { CharacterAvatar } from './CharacterAvatar';
 import portrait from './art/fusheng.webp';
 import { Icon } from './Icon';
 
@@ -21,14 +23,17 @@ export function Emblem() {
   </svg>;
 }
 
-export function Portrait() {
+export function Portrait({ custom }: { custom?: CustomAssistant }) {
+  if (custom) return <div className="fs-medallion">
+    <div className="fs-insignia"><CharacterAvatar custom={custom} /></div>
+  </div>;
   return <figure className="fs-portrait">
-    <img src={portrait} alt="浮生" className="assistant-portrait" width="1024" height="1536" />
+    <img src={portrait} alt={officialAssistant.name} className="assistant-portrait" width="1024" height="1536" />
     <figcaption aria-hidden="true"><Emblem />黑金王朝</figcaption>
   </figure>;
 }
 
-type Intro = { inGame: boolean; onPick: (text: string) => void };
+type Intro = { custom?: CustomAssistant; inGame: boolean; onPick: (text: string) => void };
 
 function Ideas({ inGame, onPick }: Intro) {
   return <div className="assistant-ideas">
@@ -42,24 +47,29 @@ function Ideas({ inGame, onPick }: Intro) {
   </div>;
 }
 
-function Greeting() {
+function Greeting({ custom }: { custom?: CustomAssistant }) {
+  if (custom) return <div className="assistant-greeting fs-personal">
+    <div className="assistant-signature"><Emblem />自定义助手</div>
+    <h3>{assistantName(custom)}</h3>
+    <p>{custom.greeting.trim() ? custom.greeting : '你好，今天想聊些什么？'}</p>
+  </div>;
   return <div className="assistant-greeting">
-    <div className="assistant-signature"><Emblem />万界叙事官</div>
-    <h3>我是<em>浮生</em>。</h3>
+    <div className="assistant-signature"><Emblem />{officialAssistant.title}</div>
+    <h3>我是<em>{officialAssistant.name}</em>。</h3>
     <p>想聊剧情、查玩法，还是让我帮你<span>处理存档？</span>都行。你说吧。</p>
   </div>;
 }
 
 export function DesktopIntroduction(props: Intro) {
   return <div className="fs-preface">
-    <Greeting />
+    <Greeting custom={props.custom} />
     <Ideas {...props} />
   </div>;
 }
 
 export function PhoneIntroduction(props: Intro) {
-  return <div className="fs-first-meeting">
-    <div className="fs-cover"><Portrait /><Greeting /></div>
+  return <div className={props.custom ? 'fs-first-meeting fs-personal-meeting' : 'fs-first-meeting'}>
+    <div className="fs-cover"><Portrait custom={props.custom} /><Greeting custom={props.custom} /></div>
     <Ideas {...props} />
   </div>;
 }

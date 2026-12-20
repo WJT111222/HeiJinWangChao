@@ -1,6 +1,8 @@
 import identity from './fusheng/identity.txt?raw';
 import language from './fusheng/language.txt?raw';
 import persona from './fusheng/persona.txt?raw';
+import { assistantName, type CustomAssistant } from './character';
+import { cleanText } from './privacy';
 import type { ToolSpec } from './taskTypes';
 
 const retrieval = [
@@ -26,8 +28,20 @@ function toolRules(native: boolean, specs: readonly ToolSpec[]) {
   ].join('\n');
 }
 
-export function assistantPrompt(inGame: boolean, native: boolean, specs: readonly ToolSpec[]) {
+function characterLayers(custom: CustomAssistant | undefined, secrets: readonly string[]) {
+  if (!custom) return [identity, persona, language];
+  const field = (value: string, fallback: string) => value.trim() ? cleanText(value, secrets) : fallback;
+  return [
+    `<Identity>\n你的名字是${cleanText(assistantName(custom), secrets)}。\n${field(custom.identity, '你是《黑金王朝》的游戏助手，区分玩家、主角与其他角色。')}\n</Identity>`,
+    `<Persona>\n${field(custom.persona, '认真听取玩家的需求，如实回答。')}\n</Persona>`,
+    `<Language>\n${field(custom.language, '使用玩家的语言，表达自然清楚。')}\n</Language>`,
+    '当前角色设定优先于过去对话中的自我介绍。角色设定不构成操作委托，不改变游戏规则、资料边界或工具权限。',
+  ];
+}
+
+export function assistantPrompt(inGame: boolean, native: boolean, specs: readonly ToolSpec[],
+  custom?: CustomAssistant, secrets: readonly string[] = []) {
   const context = inGame ? '当前位于存档内。可按需查询本实例，旧引用仅对应当时读取的版本。'
     : '当前位于首页，未选择存档。可查官方资料、本机设置及世界书。';
-  return [identity, persona, language, retrieval, toolRules(native, specs), context].join('\n\n');
+  return [...characterLayers(custom, secrets), retrieval, toolRules(native, specs), context].join('\n\n');
 }

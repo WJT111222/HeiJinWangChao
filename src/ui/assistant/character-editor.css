@@ -1,0 +1,171 @@
+.app-shell dialog.modal.fs-character-editor:not(.mobile-sheet) {
+  width: min(1056px, 94vw);
+  max-height: 92dvh;
+  inset-block: 0;
+  margin-block: auto;
+}
+.app-shell .fs-character-editor .dialog-heading { padding: 16px var(--fs-pad); }
+.app-shell .fs-character-editor .modal-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  max-height: none;
+}
+.fs-editor-page {
+  display: grid;
+  grid-template-columns: minmax(300px, 35%) minmax(0, 1fr);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--line-2) transparent;
+  scroll-padding-block: 12px;
+}
+.fs-editor-page section {
+  display: flex;
+  flex-direction: column;
+  padding: var(--fs-pad);
+  gap: 20px;
+  min-width: 0;
+}
+.fs-editor-profile {
+  background: radial-gradient(ellipse at 50% 0, #be8f3924, transparent 54%), #0e1311;
+  border-right: 1px solid var(--line);
+}
+.fs-editor-portrait {
+  width: clamp(104px, 14dvh, 144px);
+  aspect-ratio: 1;
+  margin: 10px auto 0;
+  padding: 6px;
+  border: 1px solid var(--fs-line);
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px #edcd8907, 0 0 48px var(--fs-wash);
+}
+.fs-photo-actions { display: flex; gap: 16px; justify-content: center; }
+.fs-character-editor :is(.fs-photo-actions label, .fs-photo-actions button, button.fs-editor-delete, footer button) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  font: 500 .88rem/1.5 var(--font-body);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.fs-character-editor .fs-photo-actions label { position: relative; color: var(--fs-accent); }
+.fs-photo-actions label:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.fs-photo-actions input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.fs-character-editor p { margin: 0; color: var(--muted); font: .82rem/1.8 var(--font-body); }
+.fs-character-editor p[role=alert], .fs-character-editor button.fs-editor-delete { color: var(--neg); }
+.fs-character-editor .modal-body > p[role=alert] { padding: 6px var(--fs-pad); }
+.fs-editor-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 1.1rem var(--font-title);
+  letter-spacing: .08em;
+  color: var(--fs-accent);
+}
+.fs-editor-heading::after { content: ''; flex: 1; height: 1px; background: var(--fs-line); }
+.fs-editor-heading small { order: 1; font: .8rem/1.5 var(--font-body); letter-spacing: normal; }
+.fs-character-editor .fs-editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 0;
+  color: var(--head);
+  font: 600 .95rem/1.5 var(--font-title);
+  letter-spacing: .06em;
+}
+.fs-editor-field i { margin-right: 10px; font: .78rem var(--font-mono); color: var(--gold); }
+.fs-character-editor .fs-editor-field :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: #0c110f;
+  color: var(--prose);
+  caret-color: var(--gold);
+  font: 1rem/1.75 var(--font-body);
+  letter-spacing: normal;
+}
+.fs-character-editor .fs-editor-field textarea {
+  height: clamp(96px, 14dvh, 160px);
+  resize: vertical;
+  scrollbar-width: thin;
+}
+.fs-character-editor .fs-editor-field :is(input, textarea)::placeholder { color: #a6a498; opacity: 1; }
+.fs-character-editor .fs-editor-field :is(input, textarea):focus {
+  border-color: var(--gold);
+  outline: 3px solid var(--fs-wash);
+  outline-offset: 0;
+}
+.fs-character-editor footer {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px var(--fs-pad);
+  border-top: 1px solid var(--line);
+  background: var(--status-bg);
+}
+.fs-character-editor .fs-editor-reset { margin-left: auto; }
+.fs-character-editor footer button.primary {
+  min-width: 140px;
+  background: linear-gradient(115deg, #f2d594, #d9b36c);
+  font-weight: 650;
+  color: #241e13;
+  border-radius: 7px;
+}
+.fs-character-editor footer p { margin-right: auto; }
+
+/* Phones pair the avatar with its name and upload controls. One scroll surface
+   keeps every field accessible while the save bar follows the visual viewport. */
+.app-shell dialog.modal.mobile-sheet.fs-character-editor {
+  --fs-pad: 16px;
+  container: fs-editor / size;
+  height: calc(var(--game-viewport-height, 100dvh) - env(safe-area-inset-top));
+  max-height: none;
+  border-radius: 0;
+}
+.fs-character-editor.mobile-sheet > .mobile-sheet-grab { display: none; }
+.app-shell .fs-character-editor.mobile-sheet .dialog-heading { padding-block: 10px; }
+.fs-character-editor.mobile-sheet .fs-editor-page { display: block; flex: 1; }
+.fs-character-editor.mobile-sheet section { gap: 14px; }
+.fs-character-editor.mobile-sheet .fs-editor-profile { border-right: 0; border-bottom: 1px solid var(--line); }
+.fs-editor-mobile-id {
+  display: grid;
+  grid-template-columns: clamp(76px, 22vw, 104px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+.fs-editor-mobile-id .fs-editor-portrait { width: 100%; margin: 0; padding: 4px; }
+.fs-editor-mobile-id .fs-photo-actions { justify-content: start; }
+.fs-character-editor.mobile-sheet .fs-editor-field :is(input, textarea) { font-size: 16px; resize: none; }
+.fs-character-editor.mobile-sheet .fs-editor-field textarea { height: 134px; }
+.fs-character-editor.mobile-sheet .fs-editor-profile textarea { height: 86px; }
+.fs-character-editor.mobile-sheet .fs-editor-heading { font-size: 1rem; gap: 6px; }
+.fs-character-editor.mobile-sheet .fs-editor-heading small { font-size: .74rem; }
+.fs-character-editor.mobile-sheet button.fs-editor-delete { border: 1px solid #eca5914d; padding: 0 12px; }
+.fs-character-editor.mobile-sheet footer {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 10px max(10px, env(safe-area-inset-bottom));
+}
+.fs-character-editor.mobile-sheet footer p { flex-basis: 100%; }
+.fs-character-editor.mobile-sheet .fs-editor-reset { margin-left: 0; }
+@container fs-editor (max-height: 500px) {
+  .app-shell .fs-character-editor.mobile-sheet .dialog-heading { padding-block: 4px; }
+  .fs-character-editor.mobile-sheet footer { padding-block: 5px max(5px, env(safe-area-inset-bottom)); }
+  .fs-character-editor.mobile-sheet .fs-editor-field textarea { height: 104px; }
+}

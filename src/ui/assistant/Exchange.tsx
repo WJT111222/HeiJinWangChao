@@ -1,7 +1,8 @@
 import type { Receipt, Turn, SourceLayer } from '../../assistant/chatTypes';
 import { memo, useRef } from 'react';
 import { Icon } from './Icon';
-import portrait from './art/fusheng.webp';
+import { assistantName, type CustomAssistant } from '../../assistant/character';
+import { ChatAvatar } from './CharacterAvatar';
 import './exchange.css';
 
 const layers: Record<SourceLayer, string> = {
@@ -63,7 +64,7 @@ function EvidenceList({ receipts }: { receipts: Receipt[] }) {
   </aside>;
 }
 
-export const Exchange = memo(function Exchange({ turn, phone }: { turn: Turn; phone: boolean }) {
+export const Exchange = memo(function Exchange({ turn, phone, custom }: { turn: Turn; phone: boolean; custom?: CustomAssistant }) {
   const { answer, question, receipts, requests, usage, status } = turn;
   const ops = receipts.map(row => row.evidence.operation).filter(op => op && !op.replayed);
   const done = ops.filter(op => op?.status === 'applied' || op?.status === 'unchanged').length;
@@ -84,8 +85,8 @@ export const Exchange = memo(function Exchange({ turn, phone }: { turn: Turn; ph
     <p className="assistant-question">{question}</p>
     <div className="assistant-reply">
       <div className="assistant-byline">
-        <span className="assistant-avatar"><img src={portrait} alt="" width="1024" height="1536" /></span>
-        <strong>浮生</strong>
+        <ChatAvatar custom={custom} />
+        <strong title={assistantName(custom)}>{assistantName(custom)}</strong>
         <span>{status === 'done' && !receipts.some(r => r.evidence.kind !== 'missing') ? '模型推断 · 无可核实来源' : '模型回答'}</span>
       </div>
       <div className="fs-answer-body">

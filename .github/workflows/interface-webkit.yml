@@ -11,6 +11,8 @@ on:
       - 'e2e/assistant-api.spec.ts'
       - 'e2e/assistant-fusheng.spec.ts'
       - 'e2e/assistant-ui.spec.ts'
+      - 'e2e/assistant-custom*.spec.ts'
+      - 'e2e/helpers/customAssistant.ts'
       - 'e2e/assistant-chat.spec.ts'
       - 'e2e/assistant-isolation.spec.ts'
       - 'e2e/helpers/assistantActions.ts'
