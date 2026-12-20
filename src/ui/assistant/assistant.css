@@ -252,11 +252,12 @@
   .modal.assistant-dialog .assistant-actions { gap: .1rem; }
   .modal.assistant-dialog .fs-retry { padding: 0; }
   .assistant-transcript { padding-block: 1rem; font-size: .96rem; }
-  .fs-writing { padding: .6rem .5rem .4rem .8rem; gap: .2rem; }
+  /* Whole-pixel insets keep the textarea inside the WebKit sheet after keyboard resizing. */
+  .fs-writing { padding: 10px 8px 6px 12px; gap: 3px; }
   .modal.assistant-dialog .assistant-controls { gap: .4rem; font-size: .8rem; }
   .modal.assistant-dialog .assistant-actions .primary { padding-inline: .75rem; }
   .modal.assistant-dialog .assistant-controls > span { display: none; }
-  .modal.assistant-dialog .fs-writing textarea { resize: none; height: 3.45rem; }
+  .modal.assistant-dialog .fs-writing textarea { resize: none; height: 56px; }
   .fs-notice { font-size: .69rem; line-height: 1.45; margin-top: .45rem; }
 }
 @container assistant (max-width: 379px) {
@@ -264,7 +265,7 @@
   .modal.assistant-dialog .assistant-toolbar button span, .modal.assistant-dialog .assistant-actions .primary svg { display: none; }
   .modal.assistant-dialog .dialog-title h2 { font-size: 1.1rem; }
   .modal.assistant-dialog .dialog-title .eyebrow { font-size: .55rem; letter-spacing: .04em; }
-  .modal.assistant-dialog .assistant-api-open { padding-inline: .4rem; }
+  .modal.assistant-dialog .modal-heading > .assistant-api-open { padding-inline: 6px; gap: 4px; }
   .modal.assistant-dialog .assistant-controls { gap: .25rem; }
   .modal.assistant-dialog .assistant-actions .primary { padding-inline: .6rem; }
 }
@@ -283,12 +284,12 @@
   .fs-notice { display: none; }
   .fs-writing { padding-block: .25rem; }
   .modal.assistant-dialog .assistant-controls > span { display: none; }
-  .modal.assistant-dialog .fs-writing textarea { height: 2.65rem; }
+  .modal.assistant-dialog .fs-writing textarea { height: 42px; }
   .modal.assistant-dialog .assistant-toolbar button { min-height: 38px; }
 }
 @container assistant (max-height: 490px) and (min-width: 580px) {
   .fs-writing { align-items: center; grid-template-columns: 1fr auto auto; gap: .35rem; }
-  .modal.assistant-dialog .fs-writing textarea { grid-column: 1; line-height: 1.3; }
+  .modal.assistant-dialog .fs-writing textarea { grid-column: 1; width: round(down, 100%, 1px); line-height: 1.3; }
   .modal.assistant-dialog .fs-retry span { display: none; }
   .modal.assistant-dialog .assistant-toolbar { order: 0; flex: 0 1 auto; border: 0; margin-top: 0; }
   .modal.assistant-dialog .assistant-toolbar button span { display: none; }
