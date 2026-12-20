@@ -71,14 +71,16 @@ test('UI-2：真实 React 双端截图、五视口对齐与 HTML 对照', async 
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight)).toBe(true);
     if(width>900){
       const reader=(await page.locator('.reader-heading').boundingBox())!, composer=(await page.locator('.composer-action-row').boundingBox())!;
-      // Both start on the same margin. Only the reader reserves space for story navigation.
+      // The reader and composer share the margin and navigation gutter.
       const column = (await page.locator('.story-column').boundingBox())!;
       const margin = Math.max(28, (column.width - 1120) / 2);
       const gutter = await page.evaluate(() => matchMedia('(pointer: coarse)').matches ? 64 : 56);
+      const widthWithNavigation = column.width - margin - Math.max(margin, gutter);
       expect(reader.x).toBeCloseTo(column.x + margin, 0);
       expect(composer.x).toBeCloseTo(reader.x, 0);
-      expect(composer.width).toBeCloseTo(column.width - 2 * margin, 0);
-      expect(reader.width).toBeCloseTo(column.width - margin - Math.max(margin, gutter), 0);
+      expect(reader.width).toBeCloseTo(widthWithNavigation, 0);
+      expect(composer.width).toBeCloseTo(widthWithNavigation, 0);
+      expect(composer.width).toBeCloseTo(reader.width, 0);
       const shortcuts = page.getByRole('navigation', { name: '正文快捷导航', exact: true });
       await expect(shortcuts).toBeInViewport({ ratio: 1 });
       expect((await shortcuts.boundingBox())!.x).toBeGreaterThanOrEqual(reader.x + reader.width);
