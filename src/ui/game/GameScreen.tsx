@@ -979,11 +979,29 @@ export function GameScreen({
     : '当前暂不可继续，请检查阶段开关与现有操作按钮。';
   useLayoutEffect(() => {
     if (!assistantRuntime) return;
+    const legacyContinuation = storyContinuable && !draft?.storyPartial?.writing;
+    const replace = openingIssue || unresolvedOpening ? 'openingTime'
+      : storyPartialVisible(draft) || currentFailure?.fieldPath === 'worldbook.unbound' ? 'worldview' : undefined;
     assistantRuntime.current = {
       entries: runtimeEntries, diagnosticScope, workflowLabel, diagnosticRecovery, activeStage, busy,
+      actions: {
+        state, draft, instance,
+        undo: !busy && !(draft?.turnKind === 'regular' && !awaitingAction)
+          ? { cancelMemory: memory.cancel, onUndone } : undefined,
+        resume: !busy && !legacyContinuation && (canGenerate || canCommit)
+          ? { start: receipt => automatic.generate(draft, undefined, receipt), cancel: automatic.cancel } : undefined,
+        reason: legacyContinuation ? '旧断点没有文学来源，请在原续写入口选择来源。' : diagnosticRecovery,
+        stages: {
+          story: !busy && validDraft && !awaitingAction && (mayStartStory(draft) || replace)
+            ? { start: receipt => generate(undefined, replace, receipt), cancel } : undefined,
+          entities: !busy && !stageActions.entities.disabled ? { start: entities.generate, cancel: entities.cancel } : undefined,
+          variables: !busy && !stageActions.variables.disabled ? { start: variables.generate, cancel: variables.cancel } : undefined,
+          world: !busy && !stageActions.world.disabled ? { start: world.generate, cancel: world.cancel } : undefined,
+        },
+      },
     };
     return () => { assistantRuntime.current = undefined; };
-  }, [assistantRuntime, runtimeEntries, diagnosticScope, workflowLabel, diagnosticRecovery, activeStage, busy]);
+  });
   const errorFailures = draft?.failures.filter(failure => failure.storyRevision === draft.storyRevision).slice(-6) ?? [];
   const errorSignature = hasWorkflowError && workflowError
     ? errorBannerKey({ saveId: state.saveId, turnId: draft?.turnId, storyRevision: draft?.storyRevision, failureSeq }, errorMessages, errorFailures)

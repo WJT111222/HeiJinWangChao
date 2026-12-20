@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Thread, Turn } from '../../assistant/chatTypes';
 import { createThreads, type AssistantScope } from '../../assistant/threads';
 import { createLibrary } from '../../assistant/library';
@@ -21,7 +21,14 @@ function selectedModel() {
 }
 
 function interrupted(thread: Thread): Thread {
-  return { ...thread, turns: thread.turns.map(turn => turn.status === 'running' ? { ...turn, status: 'stopped' } : turn) };
+  return { ...thread, turns: thread.turns.map(turn => turn.status === 'running' ? {
+    ...turn, status: 'stopped', receipts: turn.receipts.map(row => {
+      const op = row.evidence.operation;
+      if (op?.status !== 'pending') return row;
+      const detail = '任务已停止，保存结果仍待核实。请重新查询，勿重复提交。';
+      return { ...row, evidence: { ...row.evidence, excerpt: detail, operation: { ...op, status: 'unknown' as const, detail } } };
+    }),
+  } : turn) };
 }
 
 interface Active {
@@ -34,7 +41,10 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
   const [store] = useState(() => createThreads(scope));
   const [library] = useState(() => createLibrary());
   const latest = useRef(settings);
-  useEffect(() => { latest.current = settings; }, [settings]);
+  useLayoutEffect(() => { latest.current = settings; }, [settings]);
+  // A stopped transaction can settle while a later answer is streaming.
+  // Its final receipts must survive every subsequent save of that same thread.
+  const completed = useRef(new Map<string, Turn['receipts']>());
   const [resume, setResume] = useState<(() => void) | undefined>();
   const [threads, setThreads] = useState<Thread[]>([]);
   const [selected, setSelected] = useState('');
@@ -115,6 +125,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
     const turns = current?.turns ?? [];
     const retry = regenerate ? turns.at(-1) : undefined;
     const original = retry?.status === 'done' ? retry : turns.find(turn => turn.id === retry?.replaces);
+    const previousRun = [retry, original].find(row => row?.receipts.some(r => r.evidence.operation));
     const previous = turns.slice(0, original ? turns.indexOf(original) : retry ? -1 : undefined);
     const base = {
       id: current?.id ?? crypto.randomUUID(), title: current?.title ?? Array.from(text).slice(0, 36).join(''),
@@ -125,27 +136,41 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
     if (!regenerate) setInput('');
     setBusy(true);
     function update(turn: Turn) {
-      if (active.current !== running) return;
+      if (active.current !== running) {
+        if (turn.status === 'stopped' && turn.receipts.some(r => r.evidence.operation)) {
+          completed.current.set(turn.id, turn.receipts);
+          void store.finishStopped(base.id, turn).catch(() => setMemoryOnly(true));
+          setThreads(rows => rows.map(thread => thread.id !== base.id ? thread : {
+            ...thread, turns: thread.turns.map(row => row.id === turn.id && row.status === 'stopped'
+              ? { ...row, receipts: turn.receipts } : row),
+          }));
+        }
+        return;
+      }
       const last = running.thread.turns.at(-1);
       const keep = original && turn.status !== 'done';
+      const history = previous.map(old => {
+        const receipts = completed.current.get(old.id);
+        return receipts ? { ...old, receipts } : old;
+      });
       const thread = { ...base, turns: keep
-        ? [...previous, original, { ...turn, replaces: original.id }]
-        : [...previous, turn] };
+        ? [...history, original, { ...turn, replaces: original.id }]
+        : [...history, turn] };
       running.thread = thread;
       display(thread);
       // Persist milestones, never a separate transaction per stream fragment.
-      if (turn.status !== 'running' || turn.id !== last?.id || turn.receipts.length !== last.receipts.length) save(thread);
+      if (turn.status !== 'running' || turn.id !== last?.id || turn.receipts !== last.receipts) save(thread);
     }
     try {
       const snapshot = requestSnapshot(readAiConfig(localStorage), 'assistant', new CredentialVault(sessionStorage, localStorage));
       setModel(cleanText(snapshot.model, secrets));
       const runtime = settings.runtime;
       const session = readSession({
-        scope, settings: () => latest.current, repository: host.repository,
+        scope, actions: previousRun ? undefined : host.actions, settings: () => latest.current, repository: host.repository,
         get workflow() { return scope ? host.workflow : undefined; },
       }, previous, text, secrets, library);
       await runTask({
-        ...session,
+        ...session, previousRun,
         onRepeat: () => new Promise<void>(resolve => {
           setResume(() => () => {
             setResume(undefined);
@@ -161,7 +186,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings, host: Om
     } catch (error) {
       update({
         id: crypto.randomUUID(), status: 'failed', question: text,
-        answer: '', requests: 0, receipts: [], error: cleanText(safeAiError(error).message, secrets),
+        answer: '', requests: 0, receipts: previousRun?.receipts ?? [], error: cleanText(safeAiError(error).message, secrets),
       });
     } finally {
       if (active.current === running) {

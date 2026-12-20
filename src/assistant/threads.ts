@@ -1,5 +1,5 @@
 import { request, transaction } from '../services/storage/idb';
-import type { Thread } from './chatTypes';
+import type { Thread, Turn } from './chatTypes';
 
 export type AssistantScope = { saveId: string; createdAt: string; instance?: string } | null;
 
@@ -44,7 +44,32 @@ export function createThreads(scope: AssistantScope) {
     },
     async save(thread: Thread) {
       const snapshot = structuredClone(thread);
-      await access(owner, 'readwrite', store => request(store.put({ owner, thread: snapshot })));
+      await access(owner, 'readwrite', async store => {
+        // The dialog may have been reopened while a stopped transaction was
+        // settling. Never restore a pending result over its final receipt.
+        const unresolved = snapshot.turns.filter(turn => turn.status === 'stopped'
+          && turn.receipts.some(r => r.evidence.operation?.status === 'unknown'));
+        if (unresolved.length) {
+          const prior = await request<{ thread: Thread } | undefined>(store.get([owner, snapshot.id]));
+          for (const turn of unresolved) {
+            const old = prior?.thread.turns.find(row => row.id === turn.id);
+            if (old?.status === 'stopped' && !old.receipts.some(r => r.evidence.operation?.status === 'pending'))
+              turn.receipts = old.receipts;
+          }
+        }
+        await request(store.put({ owner, thread: snapshot }));
+      });
+    },
+    // An in-flight transaction can finish after stop, switching threads or closing
+    // the dialog. Patch only its original turn. Never resurrect a cleared thread.
+    async finishStopped(threadId: string, turn: Turn) {
+      await access(owner, 'readwrite', async store => {
+        const row = await request<{ thread: Thread } | undefined>(store.get([owner, threadId]));
+        const old = row?.thread.turns.find(item => item.id === turn.id);
+        if (!row || old?.status !== 'stopped') return;
+        old.receipts = turn.receipts;
+        await request(store.put(row));
+      });
     },
     remove(id: string) {
       return access(owner, 'readwrite', store => request(store.delete([owner, id])));

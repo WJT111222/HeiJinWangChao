@@ -6,6 +6,7 @@ import { StaleRead } from './readContext';
 import type { AiMessage, Usage } from '../services/ai/protocols';
 import type { Receipt, Turn } from './chatTypes';
 import type { AssistantModel, ToolCall, ToolResult } from './taskTypes';
+import { operation } from './actions';
 import { assistantPrompt } from './prompts';
 import { unavailable, type ToolRegistry } from './tools';
 
@@ -50,7 +51,10 @@ export interface AssistantTask {
   secrets: readonly string[];
   signal: AbortSignal;
   update(turn: Turn): void;
+  beforeModel?(): Promise<void>;
   refresh?(): Promise<void>;
+  previousRun?: Turn;
+  knownAction?(name: string): boolean;
   onRepeat?(turn: Turn): Promise<void>;
 }
 
@@ -66,61 +70,98 @@ async function interruptible<T>(pending: Promise<T>, signal: AbortSignal) {
   finally { signal.removeEventListener('abort', cancel!); }
 }
 
-/** Execute adjacent reads together. A dependent action, if bound in a later phase, runs alone. */
+// Cancellation can abandon a read. A write may already have committed. Wait for
+// its business receipt even when the player has stopped further dispatch.
 async function dispatch(calls: ToolCall[], task: AssistantTask, publish: (receipt: Receipt) => void, start: number) {
   const { tools, signal, secrets } = task;
   const results: ToolResult[] = [];
-  const read = (call: ToolCall) => tools.find(call.name)?.capability.kind === 'read';
+  const action = (call: ToolCall) => !task.previousRun && tools.find(call.name)?.capability.kind === 'action';
+  const refFor = (i: number) => 'K' + (start + i + 1);
+  function milestone(index: number, status: 'pending' | 'skipped', detail: string) {
+    const name = cleanText(calls[index].name, secrets);
+    publish({ ref: refFor(index), tool: name, evidence: operation(name, status, [], detail).evidence });
+  }
   async function run(call: ToolCall, index: number) {
     signal.throwIfAborted();
-    const tool = tools.find(call.name);
+    const candidate = tools.find(call.name);
+    const tool = task.previousRun && candidate?.capability.kind === 'action' ? undefined : candidate;
+    const writing = action(call);
+    if (writing) milestone(index, 'pending', '等待业务结果。');
     let output;
     try {
       output = tool ? await tool.run(call.args, signal) : unavailable('此能力当前不可调用。');
+      if (!tool && (candidate?.capability.kind === 'action' || task.knownAction?.(call.name))) {
+        // A model may still claim a withheld operation succeeded. Give the player
+        // a local result even when the following model summary is incorrect.
+        output.evidence = { ...output.evidence, title: call.name, layer: 'operation',
+          operation: { status: 'skipped', detail: output.evidence.excerpt, changes: [] } };
+      }
     } catch (error) {
-      if (error instanceof StaleRead) throw error;
-      output = unavailable('查询失败，当前无法取得依据。');
+      if (error instanceof StaleRead) {
+        if (writing) milestone(index, 'skipped', '存档实例或时间线已变，已停止。');
+        throw error;
+      }
+      output = writing ? operation(call.name, 'unknown', [], '未能核实操作结果，请重新查询。')
+        : unavailable('查询失败，当前无法取得依据。');
     }
-    signal.throwIfAborted();
-    const ref = 'K' + (start + index + 1);
+    if (!writing) signal.throwIfAborted();
+    const ref = refFor(index);
     const { evidence, data } = protectData(output, secrets);
     publish({ ref, tool: cleanText(call.name, secrets), evidence });
     return { id: cleanText(call.id, secrets), name: cleanText(call.name, secrets), content: JSON.stringify({ ref, ...evidence, data }) };
   }
-  for (let i = 0; i < calls.length;) {
-    const from = i++;
-    if (read(calls[from])) while (i < calls.length && read(calls[i])) i++;
-    const batch = calls.slice(from, i).map((call, index) => run(call, from + index));
-    results.push(...await interruptible(Promise.all(batch), signal));
+  let i = 0;
+  try {
+    while (i < calls.length) {
+      signal.throwIfAborted();
+      const from = i++;
+      if (action(calls[from])) {
+        results.push(await run(calls[from], from));
+      } else {
+        while (i < calls.length && !action(calls[i])) i++;
+        const batch = calls.slice(from, i).map((call, index) => run(call, from + index));
+        results.push(...await interruptible(Promise.all(batch), signal));
+      }
+    }
+  } finally {
+    for (; i < calls.length; i++) if (action(calls[i])) milestone(i, 'skipped', '任务已停止，此操作未发起。');
   }
+  signal.throwIfAborted();
   return results;
 }
 
 export async function runTask(task: AssistantTask): Promise<Turn> {
   const { model, signal, tools, native, secrets } = task;
+  const specs = task.previousRun
+    ? tools.specs.filter(spec => tools.find(spec.name)?.capability.kind !== 'action') : tools.specs;
   const clean = (value: string) => cleanText(value, secrets);
   let turn: Turn = {
-    id: crypto.randomUUID(), question: clean(task.question), answer: '', receipts: [],
+    id: crypto.randomUUID(), question: clean(task.question), answer: '', receipts: task.previousRun?.receipts ?? [],
     requests: 0, status: 'running', model: clean(task.label),
   };
   function update(patch: Partial<Turn>) {
     turn = { ...turn, ...patch };
     if (!signal.aborted) task.update(turn);
+    else if (patch.receipts) task.update({ ...turn, status: 'stopped' });
   }
   const messages: AiMessage[] = [
-    { role: 'system', content: assistantPrompt(task.inGame, native, tools.specs) },
+    { role: 'system', content: assistantPrompt(task.inGame, native, specs) },
   ];
   messages.push(...conversationHistory(task.previous, turn.question, secrets));
   const seen = new Set<string>();
+  if (task.previousRun) messages.push({ role: 'user', content: '仅重新整理上次答复，保留原操作回执，不再执行。' +
+    JSON.stringify(protectData(task.previousRun.receipts.filter(r => r.evidence.operation), secrets)) });
   messages.push({ role: 'user', content: turn.question });
   let results: ToolResult[] = [];
   try {
     for (;;) {
       signal.throwIfAborted();
+      if (task.beforeModel) await interruptible(task.beforeModel(), signal);
+      signal.throwIfAborted();
       update({ requests: turn.requests + 1, answer: '' });
       let partial = '';
       const reply = await interruptible(model({
-        messages: [...messages], tools: native ? tools.specs : [], results: native ? results : [], signal,
+        messages: [...messages], tools: native ? specs : [], results: native ? results : [], signal,
         onDelta(delta) {
           if (signal.aborted) return;
           partial += delta;
@@ -141,9 +182,10 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       }
       update({ answer: '' });
       results = await dispatch(calls, task, receipt => {
-        update({ receipts: [...turn.receipts, receipt] });
+        const receipts = turn.receipts.filter(row => row.ref !== receipt.ref);
+        update({ receipts: [...receipts, receipt] });
       }, turn.receipts.length);
-      if (task.onRepeat && calls.every(call => tools.find(call.name)?.capability.kind !== 'action')) {
+      if (task.onRepeat) {
         let novel = false;
         for (const result of results) {
           const payload = JSON.parse(result.content);

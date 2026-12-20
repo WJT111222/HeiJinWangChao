@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { summaryKinds } from '../domain/memories/configuration';
 import { builtInPresets, literaryPreset, resolveStoryPreset } from '../presets/library';
 import { loadPreset } from '../presets/package';
-import { nativeDeliveryId, readPresetSettings } from '../presets/settings';
-import { captureAssistantPreferences } from '../presets/tavern/hostState';
+import { nativeDeliveryId, readPresetSettings, storyMode } from '../presets/settings';
+import { captureAssistantPreferences, hostNeedsRefresh } from '../presets/tavern/hostState';
 import { pureLoveNpcModule, pureLoveNpcText } from '../prompts/pureLoveText';
 import { adventureText } from '../prompts/adventureText';
 import { nativeLiteraryModule, storyModuleText } from '../prompts/literaryStory';
@@ -106,6 +106,10 @@ function readSettings(ctx: ReadContext, { section }: z.output<typeof settingsInp
     const diff = changed.length ? '与默认值不同：' + changed.join('、') + '。' : '与默认值一致。';
     return live('游戏设置 · ' + section, diff + effects[section], refs, comparison);
   }
+  const saved = storyMode(readPresetSettings());
+  if (hostNeedsRefresh(saved)) return live('游戏设置 · 叙事偏好', writing + '预设已切换，请刷新后核对实际生效状态。', refs, {
+    ...comparison, pendingRefresh: true, saved, writingSource: null, style, difficulty,
+  });
   const selection = captureAssistantPreferences();
   const preset = literaryPreset(selection);
   const impact = preset
@@ -160,18 +164,19 @@ const presetInput = z.object({ id: z.string().optional(), entry: z.string().opti
 async function readPreset(ctx: ReadContext, { id, entry, offset = 0, source = 'current', modifiedOnly }: z.output<typeof presetInput>) {
   // Snapshot the same host preferences as a new Story. Never await/flush the script host or run macros.
   const saved = readPresetSettings();
-  const selection = captureAssistantPreferences();
+  const pendingRefresh = hostNeedsRefresh(storyMode(saved));
+  const selection = pendingRefresh ? null : captureAssistantPreferences();
   const active = literaryPreset(selection);
   const activeId = active?.definition.id ?? null;
   const refs = ['src/presets/settings.ts#readPresetSettings', 'src/presets/tavern/hostState.ts#captureAssistantPreferences'];
   const info = {
-    saved: { enabled: saved.enabled, selected: saved.selected }, activeId,
-    delivery: selection === nativeDeliveryId ? nativeDeliveryId : activeId ?? 'native',
+    saved: { enabled: saved.enabled, selected: saved.selected }, activeId, pendingRefresh,
+    delivery: pendingRefresh ? null : selection === nativeDeliveryId ? nativeDeliveryId : activeId ?? 'native',
   };
-  const wanted = id?.replace(/^preset:/, '') ?? activeId;
+  const wanted = id?.replace(/^preset:/, '') ?? (pendingRefresh && saved.enabled ? saved.selected : activeId);
   if (!wanted) {
     if (entry) return unavailable('当前未启用文学预设，查其它预设的条目请传入 id。');
-    return live('正文 · 原生写作', selection === nativeDeliveryId
+    return live('正文 · 原生写作', pendingRefresh ? '已保存原生写作设置，请刷新后核对实际生效状态。' : selection === nativeDeliveryId
       ? '已启用防截断破甲模式，保留原生写作，不附加长期指令。'
       : '未使用文学预设，正文采用原生写作设置。', refs, {
       ...info, available: builtInPresets.map(({ id, title }) => ({ id, title })),
@@ -185,14 +190,14 @@ async function readPreset(ctx: ReadContext, { id, entry, offset = 0, source = 'c
   const original = loadPreset(pack.raw, definition);
   const selected = source === 'default' ? original : pack;
   const title = builtInPresets.find(item => item.id === wanted)?.title ?? wanted;
-  const summary = current
+  const summary = pendingRefresh ? '以下为保存的预设配置，请刷新后核对实际生效状态。' : current
     ? '正文由该预设接管人称、篇幅、文风和自然行文。小剧场单独选择。'
     : '该预设当前未接管正文。';
   refs.push('src/presets/registrations.ts#registrations.' + wanted);
   const identity = { ...info, id: wanted, version: definition.version, active: Boolean(current), source };
   if (!entry) {
-    const entries = selected.entries.map(item => ({
-      id: item.identifier, name: typeof item.name === 'string' ? item.name : undefined, enabled: item.enabled,
+    const entries = selected.entries.map((item, index) => ({
+      id: item.identifier, name: typeof item.name === 'string' ? item.name : undefined, enabled: item.enabled, position: index + 1,
       modified: Object.hasOwn(overrides?.entries ?? {}, item.identifier),
     })).filter(item => !modifiedOnly || item.modified);
     return live('文学预设 · ' + title, summary, refs, {
@@ -210,6 +215,7 @@ async function readPreset(ctx: ReadContext, { id, entry, offset = 0, source = 'c
   const status = (applied?.enabled ? '条目开启' : '条目关闭') + (modified ? '，有玩家覆盖。' : '。');
   return live('文学条目 · ' + title, summary + status + '仅查看宏展开和脚本处理前的条目。', [...refs, wanted + '#' + entry], {
     ...identity, entry, role: item.role, marker: item.marker, enabled: applied?.enabled ?? false,
+    name: typeof item.name === 'string' ? item.name : undefined, position: selected.entries.indexOf(item) + 1,
     defaultEnabled: stock?.enabled, modified,
     prefix: item.prefix && textPage(ctx, item.prefix, offset), ...textPage(ctx, item.content, offset),
   });
@@ -262,8 +268,10 @@ async function readPrompt(ctx: ReadContext, request: z.output<typeof promptInput
   }
   if (id === 'player-instructions') {
     const instructions = settings.prompts.playerInstructions;
-    const enabled = Boolean(instructions && !captureAssistantPreferences());
-    return live('玩家长期指令', enabled ? '原生正文末尾附加。' : '未填写或当前模式不附加长期指令。', ['settings.prompts.playerInstructions'], {
+    const pending = hostNeedsRefresh(storyMode(readPresetSettings()));
+    const enabled = pending ? null : Boolean(instructions && !captureAssistantPreferences());
+    const note = pending ? '预设已切换，请刷新后核对启用状态。' : enabled ? '原生正文末尾附加。' : '未填写或当前模式不附加长期指令。';
+    return live('玩家长期指令', note, ['settings.prompts.playerInstructions'], {
       id, source, enabled, ...textPage(ctx, source === 'default' ? '' : instructions, offset),
     });
   }
@@ -301,6 +309,8 @@ async function readPrompt(ctx: ReadContext, request: z.output<typeof promptInput
     domains: game && draft?.story && (stage === 'entities' || stage === 'variables')
       ? selectVariableDomains(game.state, draft, stage).domains : undefined,
     cotAllowed: stage === 'story' ? storyConfirmation() : undefined };
+  if (stage === 'story' && hostNeedsRefresh(storyMode(readPresetSettings())))
+    return unavailable('正文预设已切换，请刷新后再核对实际生效的正文模板。');
   const literary = stage === 'story' && Boolean(literaryPreset(captureAssistantPreferences()));
   const describe = (item: PromptModule) => ({
     id: item.id, title: item.title, modified: saved(item) !== undefined, ...activation(item, input, literary, saved(item)),

@@ -12,18 +12,33 @@ import './assistant.css';
 const suggestions = ['怎样调整正文篇幅？', '不同币种的余额怎么看？', '伴侣日记何时生成？'];
 
 const layers: Record<SourceLayer, string> = {
-  save: '正式存档', history: '历史剧情', memory: '记忆', diary: '归档日记', candidate: '未结算候选',
+  operation: '操作记录', save: '正式存档', history: '历史剧情', memory: '记忆', diary: '归档日记', candidate: '未结算候选',
   diagnostic: '运行诊断', request: '请求记录', worldbook: '世界书', settings: '当前配置', conversation: '以往讨论',
 };
 
+const statuses = {
+  applied: '已执行', unchanged: '未变更', partial: '部分完成', failed: '未完成',
+  unknown: '结果待核实', pending: '执行中', skipped: '未执行',
+};
+
+function show(value: unknown) {
+  return value === undefined ? '未设置' : typeof value === 'string' && value ? value : JSON.stringify(value);
+}
+
 function Source({ receipt }: { receipt: Receipt }) {
   const { evidence, ref } = receipt;
-  const label = evidence.kind === 'missing' ? '缺少证据' : evidence.kind === 'live' ? (evidence.layer ? layers[evidence.layer] : '实时信息')
+  const op = evidence.operation;
+  const label = op ? (op.replayed ? '复用回执 · ' : '') + statuses[op.status] : evidence.kind === 'missing' ? '缺少证据' : evidence.kind === 'live' ? (evidence.layer ? layers[evidence.layer] : '实时信息')
     : evidence.historical ? '历史或参考资料' : '官方资料';
-  return <details className="assistant-source" data-kind={evidence.kind}>
+  return <details className="assistant-source" data-kind={evidence.kind} data-operation={op?.status}>
     <summary><span>[{ref}] {label}</span> {evidence.title}</summary>
     <div>
       <p>{evidence.excerpt}</p>
+      {op?.changes.map(({ path, before, after }, index) => <div className="assistant-change" key={index}>
+        <code>{path}</code>
+        <span>原值 {show(before)}</span>
+        <span>现值 {show(after)}</span>
+      </div>)}
       {evidence.references.map((reference, i) => <code key={i}>{reference}</code>)}
       {evidence.owner && <small>存档 {evidence.owner.saveId} · 第 {evidence.owner.turn} 回合 · 版本 {evidence.owner.revision}
         {evidence.owner.draftRevision != null && ' · 草稿 ' + evidence.owner.draftRevision}
@@ -36,11 +51,18 @@ function Source({ receipt }: { receipt: Receipt }) {
 
 function Exchange({ turn }: { turn: Turn }) {
   const { answer, question, receipts, requests, usage, status } = turn;
+  const ops = receipts.map(row => row.evidence.operation).filter(op => op && !op.replayed);
+  const done = ops.filter(op => op?.status === 'applied' || op?.status === 'unchanged').length;
   return <article className="assistant-turn">
     <p className="assistant-question">{question}</p>
     <div className="assistant-reply">
       <div className="assistant-byline">{status === 'done' && !receipts.some(r => r.evidence.kind !== 'missing') ? '模型推断 · 无可核实来源' : '模型回答'}{turn.model && <span> · {turn.model}</span>}</div>
       {receipts.map(receipt => <Source key={receipt.ref} receipt={receipt} />)}
+      {ops.length > 0 && status !== 'running' && <p className="assistant-outcome">
+        已核实完成或无需变更 {done} / {ops.length} 项
+        {ops.length > done && '，其余请查看操作回执，实际结果以回执为准'}
+        {status === 'stopped' && '。后续步骤已停止'}
+      </p>}
       {answer && <p className="assistant-answer">{answer}</p>}
       {status === 'failed' && <p role="alert">{turn.error}</p>}
       {status === 'stopped' && <p role="status">已停止{answer && '，仅保留部分回复'}{turn.error && ' · ' + turn.error}</p>}
@@ -54,11 +76,11 @@ function Exchange({ turn }: { turn: Turn }) {
   </article>;
 }
 
-export function AssistantDialog({ scope, settings, repository, workflow, onClose }: {
-  repository?: SaveRepository; workflow: RefObject<WorkflowView | undefined>;
+export function AssistantDialog({ scope, settings, repository, workflow, actions, onClose }: {
+  actions: import('../../assistant/actions').ActionHost; repository?: SaveRepository; workflow: RefObject<WorkflowView | undefined>;
   scope: AssistantScope; settings: Settings; onClose: () => void;
 }) {
-  const chat = useAssistant(scope, settings, { repository, get workflow() { return workflow.current; } });
+  const chat = useAssistant(scope, settings, { repository, actions, get workflow() { return workflow.current; } });
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
@@ -88,8 +110,8 @@ export function AssistantDialog({ scope, settings, repository, workflow, onClose
       {!chat.ready ? <p role="status">正在读取会话…</p> : !chat.current ? <section className="assistant-intro">
         <span>《黑金王朝》 · 游戏指南</span>
         <h3>想了解哪项玩法？</h3>
-        <p>{scope ? '可查当前存档、历史剧情、人物关系和故障依据。讨论与推演不会写入剧情。' :
-          '可查玩法、当前设置、提示词和世界书。进入存档后还可以回顾剧情和排查故障。'}</p>
+        <p>{scope ? '可回顾剧情、排查故障。明确委托后可修改存档和设置，或继续未完成阶段。讨论与推演不会写入剧情。' :
+          '可查玩法、提示词和世界书。明确委托后可调整设置，进入存档后可管理变量和恢复游戏。'}</p>
         <div>{(scope ? ['我有哪些资产和债务？', '回顾近期人物关系的变化', '上次生成为什么失败？'] : suggestions).map(text => <button key={text} onClick={() => {
           chat.setInput(text);
           input.current?.focus();
@@ -98,7 +120,7 @@ export function AssistantDialog({ scope, settings, repository, workflow, onClose
     </div>
     <div className="assistant-compose">
       {chat.resume && <div className="assistant-repeat" role="status">
-        <span>已查 {chat.current?.turns.at(-1)?.receipts.length} 项，重复查询没有新资料。继续会再次调用模型。</span>
+        <span>已查 {chat.current?.turns.at(-1)?.receipts.length} 项，重复调用没有新结果。继续会再次调用模型。</span>
         <button onClick={chat.resume}>继续分析</button>
       </div>}
       <div className="assistant-controls">
@@ -121,7 +143,7 @@ export function AssistantDialog({ scope, settings, repository, workflow, onClose
           }
         }} />
       <div className="assistant-actions">
-        <small>问答及所查资料会发给所选模型，可能多次计费。请勿输入密钥。</small>
+        <small>明确委托可直接执行。问答和所查资料将发给模型，生成与恢复可能计费。勿输入密钥。</small>
         {chat.busy ? <button className="primary" onClick={chat.stop}>停止生成</button> : <>
           {chat.current && <button onClick={() => { follow.current = true; void chat.send(true); }}>重新生成</button>}
           <button className="primary" disabled={!chat.input.trim()} onClick={() => {

@@ -1,3 +1,4 @@
+import type { GenerationReceipt } from './generationReceipt';
 import { useEffect, useRef, useState } from 'react';
 import type { TurnDraft } from '../../domain/drafts';
 import type { LegacyNotificationSelection } from '../../domain/events/legacyNotification';
@@ -51,7 +52,7 @@ export function useStoryGeneration(
     [],
   );
   // openingTime：开局时间异常时重新 Roll 开局正文；worldview：按当前世界观重新生成正文。
-  async function generate(selection?: LegacyNotificationSelection, replace?: 'openingTime' | 'worldview') {
+  async function generate(selection?: LegacyNotificationSelection, replace?: 'openingTime' | 'worldview', receipt?: GenerationReceipt) {
     if (!draft || running.current || (!selection && replace !== 'worldview' && !mayStartStory(draft)
       && !(replace === 'openingTime' && draft.turnKind === 'opening'))) return;
     running.current = true;
@@ -110,6 +111,8 @@ export function useStoryGeneration(
               orderPreferences: frozen.orderPreferences,
               onFailureSaved: (savedDraft) => {
                 current = savedDraft;
+                if (receipt) receipt.saved = savedDraft;
+                if (receipt?.signal.aborted) controller.abort();
                 failedRevision.current = { turnId: savedDraft.turnId, revision: savedDraft.draftRevision };
                 if (token.current === id) onSaved(savedDraft);
               },
@@ -138,11 +141,13 @@ export function useStoryGeneration(
           if (activeStage.current === stage) activeStage.current = undefined;
         }
       });
+      if (receipt) receipt.saved = saved;
       if (token.current === id) {
         onSaved(saved);
         onRuntimeEvent?.('story', 'completed');
       }
     } catch (failure) {
+      if (receipt) receipt.failure = storyError(failure);
       if (token.current === id) {
         setError(storyError(failure));
         if (failure !== reported) onRuntimeEvent?.('story', 'failed', failure);

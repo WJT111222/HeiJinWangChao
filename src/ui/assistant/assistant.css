@@ -128,3 +128,14 @@
 }
 .assistant-repeat > span { flex: 1; }
 .assistant-repeat > button { flex: none; }
+.assistant-source[data-operation] { border-inline-start: 3px solid var(--gold); }
+.assistant-source[data-operation="failed"], .assistant-source[data-operation="partial"],
+.assistant-source[data-operation="unknown"] { border-inline-start-color: #c47c57; }
+.assistant-change {
+  display: grid;
+  gap: .18rem;
+  margin: .45rem 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.assistant-outcome { font-size: .85rem; color: var(--gold); }

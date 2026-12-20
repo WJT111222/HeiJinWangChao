@@ -1,3 +1,4 @@
+import type { GenerationReceipt } from './generationReceipt';
 import { useEffect, useRef, useState } from 'react';
 import type { TurnDraft } from '../../domain/drafts';
 import type { SaveRepository } from '../../services/storage/saveRepository';
@@ -38,7 +39,7 @@ export function useWorldGeneration(
     },
     [],
   );
-  async function generate() {
+  async function generate(receipt?: GenerationReceipt) {
     if (!draft || running.current) return;
     running.current = true;
     errorTurn.current = turnKey(draft);
@@ -83,6 +84,8 @@ export function useWorldGeneration(
               orderPreferences: frozen.orderPreferences,
               onDraft: (next) => {
                 current = next;
+                if (receipt) receipt.saved = next;
+                if (receipt?.signal.aborted) controller.abort();
                 if (token.current === id) onSaved(next);
               },
               onProgress: (next) => {
@@ -97,11 +100,13 @@ export function useWorldGeneration(
           if (activeStage.current === stage) activeStage.current = undefined;
         }
       });
+      if (receipt) receipt.saved = saved;
       if (token.current === id) {
         onSaved(saved);
         onRuntimeEvent?.('world', 'completed');
       }
     } catch (failure) {
+      if (receipt) receipt.failure = storyError(failure);
       if (token.current === id) {
         setError(storyError(failure));
         if (failure !== reported) onRuntimeEvent?.('world', 'failed', failure);

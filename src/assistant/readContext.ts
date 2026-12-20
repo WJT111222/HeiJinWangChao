@@ -8,6 +8,7 @@ export class StaleRead extends Error {}
 export type ReadGame = Awaited<ReturnType<SaveRepository['loadGame']>>;
 
 export interface WorkflowView {
+  actions?: import('./actions/workflow').WorkflowActions;
   entries: readonly RuntimeLogEntry[];
   diagnosticScope: RuntimeLogScope;
   workflowLabel: string;
