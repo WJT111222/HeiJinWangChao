@@ -90,9 +90,13 @@ test('A missing-done: complete blocks at EOF recover once and preserve the inter
     });
     await plan(page, 'missing-done');
     await send(page);
-    await expect.poll(async () => (await data(page)).state.turnNumber).toBe(2);
+    // A preview can also show the turn number. Observe the committed article
+    // without repeatedly opening the whole repository during settlement.
+    const entries = page.getByTestId('story-reader').locator('article.story-entry:not(:has(.preview-tag))');
+    await expect(entries.getByRole('heading', { name: '第 2 回合', exact: true })).toBeVisible();
     await expect(button(page)).toHaveAttribute('data-kind', 'idle');
     const after = await data(page);
+    expect(after.state.turnNumber).toBe(2);
     const narrative = '主角在街边观察，经过一分钟后继续等候。';
     const options = ['去公园等候', '去码头问路', '去社区走走'];
     expect(after.state.revision).toBe(before.state.revision + 1);
