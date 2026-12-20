@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
+import { TextEncoder } from 'node:util';
 import { gzip } from 'pako';
 import { geographySearchKey } from '../../src/services/geography/normalize.ts';
 
@@ -126,4 +127,4 @@ if (bytes > 32 * 1024 * 1024) throw new Error('Catalog budget exceeded');
 if (readdirSync(destination).some(file => !Object.hasOwn(reports.files, file))) throw new Error('Obsolete files in ' + destination);
 const summary = { ...reports, countries: regions.length, files: sizes.length, bytes, largest: Math.max(...sizes), postings: postings.length };
 emit('docs/globalization/catalog-checksums.json', JSON.stringify({ summary, countries: reports.countries, files: reports.files }, null, 2) + '\n');
-console.log(JSON.stringify(summary, null, 2));
+process.stdout.write(JSON.stringify(summary, null, 2) + '\n');

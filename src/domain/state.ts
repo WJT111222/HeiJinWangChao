@@ -12,7 +12,7 @@ import { JournalSettlementSchema } from './updateSettlement';
 import { z } from 'zod';
 import { validateChronicles } from './history/validation';
 import { pendingOpeningClock } from './openingTime';
-import { OpeningCityProfileSchema, isCustomCityId } from './openingCity';
+import { OpeningCityProfileSchema, matchesCityProfile } from './openingCity';
 import { ActorRefSchema, IdsSchema, CountSchema, GameTimeSchema, IdSchema, TextSchema, entityTable } from './common';
 import { ProtagonistSchema } from './protagonist/schema';
 import { NpcSchema, SpecialNpcSchema, DormantNpcProfileSchema, SpecialProfileSchema } from './npc/schema';
@@ -365,7 +365,7 @@ export const GameStateSchema = GameStateFieldsSchema.superRefine((s, ctx) => {
   for (const memory of [...s.memories.short, ...s.memories.medium, ...s.memories.long, ...Object.values(s.memories.npcSummaries).flat(), ...formerNpcMemories]) memory.affectedEntityRefs.forEach((ref) => actor(ref));
   check(new Set(s.journal.map((entry) => entry.turnId)).size === s.journal.length, '回合原文重复');
   check(s.turnNumber === s.journal.length, '已提交回合数与永久原文数量不一致');
-  check(!s.openingCityProfile || isCustomCityId(s.openingCityId), '自定义开局城市资料缺少城市身份', ['openingCityProfile']);
+  check(!s.openingCityProfile || matchesCityProfile(s.openingCityId, s.openingCityProfile), '自定义开局城市资料缺少城市身份', ['openingCityProfile']);
   for (const entry of s.journal) { check(entry.revision <= s.revision, '回合版本超前'); entry.relatedActorRefs.forEach((ref) => actor(ref)); }
   check(new Set(s.appliedCommands.map((c) => JSON.stringify([c.turnId, c.commandId]))).size === s.appliedCommands.length, '幂等凭据重复');
 });

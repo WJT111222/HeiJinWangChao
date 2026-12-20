@@ -23,7 +23,9 @@ import type { Settings } from '../settings/model';
 import { STORY_DIFFICULTY_IDS } from '../settings/storyDifficulty';
 import professions from './professions.json';
 import { cityIntroTooLong, officialCityForCode, officialCityIds, openingCities, openingCityIntroLimit, openingCurrencySuggestion } from '../../domain/openingCity';
-import type { OfficialCityId } from '../../domain/openingCity';
+import type { OfficialCityId, OpeningCityProfile } from '../../domain/openingCity';
+import { InternationalCitySchema } from '../../domain/cities/international';
+import { internationalCurrencySuggestion } from '../../domain/cities/currency';
 import { cnCityRegion, customCityIdPattern, findCnCity } from '../../domain/cities/catalog';
 
 export { professions };
@@ -31,10 +33,10 @@ export const professionCategories = [...new Set(professions.map((job) => job.cat
 /** 创角城市卡：官方八城沿用存档身份（重庆、上海、哈尔滨、广州在前，新四城在后）。介绍来自领域配置。 */
 export const cities = officialCityIds.map(id => ({ id, name: openingCities[id].name, label: openingCities[id].label, description: openingCities[id].intro }));
 export type CreationCityId = OfficialCityId | 'custom';
-/** 自定义城市：身份来自本地行政区划目录（cn-六位代码），存显示名与地区，供离线显示与存档快照。 */
-const CustomCityChoiceSchema = z.strictObject({
+const DomesticCityChoiceSchema = z.strictObject({
   id: z.string().regex(customCityIdPattern), name: z.string().trim().min(1).max(20), region: z.string().trim().min(1).max(40),
 });
+const CustomCityChoiceSchema = z.union([DomesticCityChoiceSchema, InternationalCitySchema]);
 export type CustomCityChoice = z.infer<typeof CustomCityChoiceSchema>;
 const PersonFormSchema = z.strictObject({
   name: z.string(),
@@ -319,21 +321,24 @@ export function validateStep(form: Creation, step = form.step) {
 export function validateCreation(form: Creation) {
   for (let step: number = creationStep.playMode; step < creationStep.confirm; step++) validateStep(form, step);
 }
-/** 草稿里的自定义城市以本地目录为准：只认区划代码，名称与地区从目录取，不信任草稿或开局包里存的文字。 */
+/** 国内选择仍用目录中的权威名称。国际选择可脱离目录版本恢复。 */
 export function creationCustomCity(form: Pick<Creation, 'customCity'>) {
+  if (form.customCity && 'geography' in form.customCity) return InternationalCitySchema.safeParse(form.customCity).data;
   const known = form.customCity && findCnCity(form.customCity.id);
   return known && { id: known.id, code: known.code, name: known.name, region: cnCityRegion(known) };
 }
-/** 创角选定城市的存档身份与名称。自定义城市只接受本地目录中的有效代码；目录里的官方八城映射回官方身份，不写自定义快照。 */
-export function creationCityChoice(form: Pick<Creation, 'city' | 'customCity' | 'cityIntro'>) {
+/** 国内目录中的官方八城映射回官方身份，国际自选保留独立快照。 */
+export function creationCityChoice(form: Pick<Creation, 'city' | 'customCity' | 'cityIntro'>):
+  { id: string; name: string; profile?: OpeningCityProfile } {
   if (form.city !== 'custom') return { id: form.city as string, name: openingCities[form.city].name, profile: undefined };
   const known = creationCustomCity(form);
   requireData(known, 'CITY', '请选择一座自定义城市');
-  const official = officialCityForCode(known.code);
+  const official = 'code' in known ? officialCityForCode(known.code) : undefined;
   if (official) return { id: official as string, name: openingCities[official].name, profile: undefined };
   const intro = form.cityIntro?.trim();
   requireData(!intro || !cityIntroTooLong(intro), 'CITY', `城市介绍请控制在 ${openingCityIntroLimit} 字以内`);
-  return { id: known.id, name: known.name, profile: { name: known.name, region: known.region, ...(intro ? { intro } : {}) } };
+  const profile = { name: known.name, region: known.region, ...(intro ? { intro } : {}) };
+  return { id: known.id, name: known.name, profile: 'geography' in known ? { ...profile, geography: known.geography } : profile };
 }
 /** 创角各处显示用的城市名；自定义城市按目录取名，未选定时为空。 */
 export const creationCityName = (form: Pick<Creation, 'city' | 'customCity'>) =>
@@ -341,8 +346,13 @@ export const creationCityName = (form: Pick<Creation, 'city' | 'customCity'>) =>
 export function buildCreationState(form: Creation, settings: Settings) {
   validateCreation(form);
   const city = creationCityChoice(form);
-  const suggestedCurrency = openingCurrencySuggestion(city.id);
+  const geography = city.profile && 'geography' in city.profile ? city.profile.geography : undefined;
+  const countryId = geography ? `geo-country-${geography.country.code}` : 'china';
   const clock = form.openingTimePending ? undefined : form.worldClock;
+  const suggestedCurrency = geography
+    ? internationalCurrencySuggestion(geography.country.code, clock)
+    : openingCurrencySuggestion(city.id);
+  if (geography && suggestedCurrency) geography.currencySuggestion = suggestedCurrency;
   const protagonistBirthday = { age: age(form.person.age), birthDate: creationBirthday(form) };
   fillBirthday(protagonistBirthday, `${form.saveId}:protagonist`, clock);
   const cards = creationCompanions(form);
@@ -382,7 +392,7 @@ export function buildCreationState(form: Creation, settings: Settings) {
     relationshipMode: form.relationshipMode,
     title: `${form.person.name.trim()} · ${city.name}`,
     openingCityId: city.id,
-    ...(suggestedCurrency ? { balances: {} } : {}),
+    ...(geography || suggestedCurrency ? { balances: {} } : {}),
     ...(city.profile ? { openingCityProfile: city.profile } : {}),
     worldClock: form.worldClock,
     protagonist: {
@@ -405,8 +415,8 @@ export function buildCreationState(form: Creation, settings: Settings) {
       currentWear: { accessoryItemIds: [] },
     },
     locations: {
-      china: { id: 'china', name: '中国' },
-      [city.id]: { id: city.id, name: city.name, parentId: 'china' },
+      [countryId]: { id: countryId, name: geography?.country.name ?? '中国' },
+      [city.id]: { id: city.id, name: city.name, parentId: countryId },
     },
     companions,
   });

@@ -129,6 +129,40 @@ for (const fixture of storageHistory) {
   });
 }
 
+test('V19 跨标签升级后旧连接不能再写或重连，原有回执和撤回链保留', async ({ page, context }) => {
+  const fixture = storageHistory.find(item => item.label === 'saves-a4ab99fa')!;
+  const old = await context.newPage();
+  await seedDatabase(old, fixture);
+  const client = await old.evaluateHandle(({ name, version }) => new Promise<{ db: IDBDatabase; upgrades: (number | null)[] }>((resolve, reject) => {
+    const open = indexedDB.open(name, version);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result, upgrades: (number | null)[] = [];
+      db.onversionchange = event => { upgrades.push(event.newVersion); db.close(); };
+      resolve({ db, upgrades });
+    };
+  }), { name: fixture.name, version: fixture.version });
+  await page.goto('/');
+  await expectOpenHome(page);
+  const attempts = await client.evaluate(async ({ db, upgrades }) => {
+    let writeError;
+    try { db.transaction('saves', 'readwrite'); }
+    catch (error) { if (error instanceof DOMException) writeError = error.name; else throw error; }
+    const reopenError = await new Promise(resolve => {
+      const open = indexedDB.open(db.name, db.version);
+      open.onerror = () => resolve(open.error?.name);
+      open.onsuccess = () => { open.result.close(); resolve('opened'); };
+    });
+    return { upgrades, writeError, reopenError };
+  });
+  expect(attempts).toEqual({ upgrades: [saveDatabaseVersion], writeError: 'InvalidStateError', reopenError: 'VersionError' });
+  await old.close();
+  for (const store of fixture.stores) for (const row of store.rows) {
+    expect(await readDatabase(page, { name: fixture.name, store: store.name, key: row.key }))
+      .toEqual({ version: saveDatabaseVersion, value: row.value });
+  }
+});
+
 test('旧纸条的未知格式不会中止整库升级', async ({ page }) => {
   const fixture = structuredClone(storageHistory.find(item => item.label === 'saves-234641d2')!);
   const row = fixture.stores.find(store => store.name === 'saveControls')!.rows[0];
