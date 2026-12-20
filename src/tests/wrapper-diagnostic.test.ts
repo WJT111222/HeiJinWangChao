@@ -90,6 +90,35 @@ it('结束后追加推理和冲突结束原因可区分，合法跨帧工具分�
   expect(valid.matchesDelivery?.('成功')).toBe(true);
 });
 
+it.each([
+  ['function', { type: 'function' }, {}],
+  ['省略字段', {}, {}],
+  ['type 为 null', { type: null }, {}],
+  ['type、id、name 均为 null', { type: null, id: null }, { name: null }],
+] as const)('OpenAI SSE 后续分片%s保留首帧身份并拼接参数', async (_label, metadata, functionMetadata) => {
+  const id = 'call_story', name = 'actual_content';
+  const content = '<正文>' + '街灯照着雨后的石阶。'.repeat(360) + '</正文>';
+  const args = JSON.stringify({ content });
+  const first = args.slice(0, 19), second = args.slice(19, 19 + 3349), last = args.slice(19 + 3349);
+  expect(second).toHaveLength(3349);
+  expect(last.length).toBeGreaterThan(0);
+  const trace = newTrace();
+  const response = await normalizeUpstream(sse([
+    tools({ index: 0, id, type: 'function', function: { name, arguments: first } }),
+    tools({ index: 0, ...metadata, function: { ...functionMetadata, arguments: second } }),
+    tools({ index: 0, function: { arguments: last } }),
+    end,
+  ]), 'openai', true, new AbortController().signal, trace, name, ['content']);
+  const wire = await response.text();
+  expect(safeFailureDiagnostic(trace.error)).toBeUndefined();
+  expect(trace).toMatchObject({ status: 200, complete: true, boundary: 'done', finish: 'tool_calls' });
+  expect(trace.deliveryRecovery).toBeUndefined();
+  expect(trace.matchesDelivery?.(content)).toBe(true);
+  const delivered = wire.split('\n').filter(line => line.startsWith('data: {'))
+    .flatMap(line => JSON.parse(line.slice(6)).choices[0].delta.tool_calls ?? []);
+  expect(delivered).toEqual([{ index: 0, type: 'function', id, function: { name, arguments: args } }]);
+});
+
 it('整包与独立文学会话的角色错误不泄露未知值，整包没有 SSE 序号', async () => {
   for (const streaming of [true, false]) {
     const invalid = { role: hidden, content: 'https://example.invalid/' + hidden };

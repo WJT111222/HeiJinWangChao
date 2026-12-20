@@ -53,7 +53,10 @@ test('助手拒绝错误超时和相反的流式开关，按原委托修正后�
   expect(await calls(page)).toEqual([]);
 });
 
-test('先换场外模型再继续，模型跳过前置步骤时不请求旧模型，修正后仅用新模型恢复一次', async ({ page, isMobile }) => {
+for (const request of [
+  '请先把场外与网络模型改为 world-fixed，再继续未完成阶段并结算。',
+  '先切换场外模型再重新生成场外并结算。',
+]) test('先换场外模型再继续，模型跳过前置步骤时不请求旧模型，修正后仅用新模型恢复一次 · ' + request, async ({ page, isMobile }) => {
   const answer = '已换用指定的场外模型，核对结算完毕。';
   const resume = (id: string) => ({ id, name: 'workflow_resume', args: {} });
   const target = 'world-fixed';
@@ -87,7 +90,7 @@ test('先换场外模型再继续，模型跳过前置步骤时不请求旧模�
   // The old model can respond again. Any premature recovery would actually commit here.
   await plan(page, 'ok', 'world');
   await open(page, isMobile);
-  await ask(page, '请先把场外与网络模型改为 world-fixed，再继续未完成阶段并结算。');
+  await ask(page, request);
   await expect(chat(page).locator('.assistant-answer')).toHaveText(answer);
   expect(wires).toHaveLength(4);
   expect(earlyCalls).toEqual(stages);

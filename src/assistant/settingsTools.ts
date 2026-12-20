@@ -19,6 +19,7 @@ import { defaultSettings, narrativeRange, storyStreamLimits, type Settings } fro
 import { stages } from '../ui/settings/modelStages';
 import { STORY_DIFFICULTIES, storyDifficulty } from '../ui/settings/storyDifficulty';
 import { STORY_STYLES } from '../ui/settings/storyStyles';
+import { readAssistantApi } from './api';
 import { cleanText, protectData } from './privacy';
 import { StaleRead, type ReadContext } from './readContext';
 import { models, presets, prompts, settings } from './settings/assistantKnowledge';
@@ -135,14 +136,27 @@ function channelInfo(channel: Channel, details: boolean) {
 }
 
 function readRoutes({ stage, channelId }: z.output<typeof routesInput>) {
-  const config = readAiConfig(localStorage);
+  // A dedicated route remains usable even when the game configuration cannot be parsed.
+  let game: ReturnType<typeof readAiConfig> | undefined;
+  const gameConfig = () => game ??= readAiConfig(localStorage);
   const refs = ['src/services/ai/configuration.ts#readAiConfig', 'src/services/ai/snapshot.ts#resolveModelRoute'];
-  const note = '当前分配。预设采样、协议兼容和任务参数仍会影响出站值，实际发送以对应请求记录为准。';
+  const api = !stage || stage === 'assistant' || channelId ? readAssistantApi(localStorage) : undefined;
+  const dedicated = api?.mode === 'dedicated' ? api.channel : undefined;
+  if (dedicated) refs.push('src/assistant/api.ts#assistantRoute');
+  const note = (dedicated ? '浮生正在使用专属渠道，游戏中的助手分配保留，切回游戏渠道后生效。' : '') + '当前分配。预设采样、协议兼容和任务参数仍会影响出站值，实际发送以对应请求记录为准。';
   if (channelId) {
-    const channel = config.channels.find(item => item.id === channelId);
+    const channel = dedicated?.id === channelId ? dedicated : gameConfig().channels.find(item => item.id === channelId);
     return channel ? live('模型渠道 · ' + channel.name, note, refs, channelInfo(channel, true)) : unavailable('未找到该渠道。');
   }
   const routes = stages.filter(([id]) => !stage || stage === id).map(([id, label, use]) => {
+    if (id === 'assistant' && dedicated) {
+      return {
+        stage: id, label, mode: 'dedicated', defaultMode: routeDefaults.assistant, model: dedicated.defaultModel,
+        configured: Boolean(dedicated.defaultModel), channel: channelInfo(dedicated, Boolean(stage)),
+        ...(stage && { use, modelSource: 'channel-default' }),
+      };
+    }
+    const config = gameConfig();
     const route = config.routes[id];
     const selected = selectedModelRoute(config, id);
     const channel = config.channels.find(item => item.id === selected.channelId);
@@ -156,7 +170,7 @@ function readRoutes({ stage, channelId }: z.output<typeof routesInput>) {
   });
   const summary = routes.map(row => row.label + ' · ' + (row.configured ? row.channel?.protocol + ' / ' + row.model : '未配置')).join('\n');
   return live('模型分配 · ' + (stage ? routes[0].label : '当前路由'), summary + '\n' + note, refs, {
-    routes, ...(!stage && { channels: config.channels.map(item => channelInfo(item, false)) }),
+    routes, ...(!stage && { channels: gameConfig().channels.map(item => channelInfo(item, false)) }),
   });
 }
 

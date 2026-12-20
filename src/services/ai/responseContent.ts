@@ -178,7 +178,10 @@ const valueType = (value: unknown) => value === undefined ? 'absent' : value ===
 const finishes = new Set(['stop', 'end_turn', 'stop_sequence', 'eos', 'eos_token', 'length', 'output_limit', 'max_tokens',
   'content_filter', 'sensitive', 'safety', 'refusal', 'prohibited_content', 'blocklist', 'spii', 'recitation', 'image_safety']);
 const filters = new Set(['content_filter', 'sensitive', 'safety', 'prohibited_content', 'blocklist', 'spii', 'recitation', 'image_safety']);
-export function responseDiagnostics(value: unknown, protocol: Protocol, streaming = false): ResponseDiagnostics {
+const additionalCreationFinishes = new Set(['function_call', 'tool_calls', 'tool_use', 'pause_turn', 'model_context_window_exceeded',
+  'other', 'language', 'finish_reason_unspecified', 'malformed_function_call', 'unexpected_tool_call', 'too_many_tool_calls',
+  'malformed_response', 'model_armor', 'no_image', 'image_other', 'image_prohibited_content', 'image_recitation', 'insufficient_system_resource']);
+export function responseDiagnostics(value: unknown, protocol: Protocol, streaming = false, creation = false): ResponseDiagnostics {
   const data = record(value);
   let content: unknown[] = [], reasoning: unknown[] = [], reason: unknown, refusal = false, filtered = false;
   if (isOpenAiCompatible(protocol)) {
@@ -211,7 +214,9 @@ export function responseDiagnostics(value: unknown, protocol: Protocol, streamin
     transport: streaming ? 'sse' : 'json',
     contentTypes: [...new Set((content.length ? content : [undefined]).map(valueType))],
     reasoningTypes: [...new Set((reasoning.length ? reasoning : [undefined]).map(valueType))],
-    ...(reason == null || reason === '' ? {} : { finishReasons: [(vertexFailure || finish && finishes.has(finish)) ? String(reason) : 'unrecognized'] }),
+    ...(reason == null || reason === '' ? {} : { finishReasons: [
+      (vertexFailure || finish && (finishes.has(finish) || creation && additionalCreationFinishes.has(finish))) ? String(reason) : 'unrecognized',
+    ] }),
     refusal: refusal || codes.includes('refusal'), filtered: filtered || vertexFailure === 'content_filter' || codes.some(code => filters.has(code)),
     errorPresent: Boolean(data.error || data.type === 'error'),
     structure: Object.fromEntries(['choices', 'candidates', 'content', 'error'].filter(key => Object.hasOwn(data, key)).map(key => [key, valueType(data[key])])),

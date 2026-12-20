@@ -121,3 +121,18 @@ it('同版本异构建的目录不会通过工具暴露旧内容或生成官方�
   expect(results(inputs[1])[0].kind).toBe('missing');
   expect(JSON.stringify(inputs[1])).not.toContain('prompts/shared/06_story_output.md');
 });
+
+it('自然提问能查到浮生专属渠道入口，按需读取当前版本的真实来源', async () => {
+  const inputs: ModelInput[] = [];
+  const { task } = query(async input => {
+    if (inputs.push(input) === 1)
+      return calls({ id: 'search', name: 'knowledge_search', args: { query: '浮生专属 API 怎么设置？' } });
+    if (inputs.length === 2)
+      return calls({ id: 'read', name: 'knowledge_read', args: { id: results(input)[0].data[0].id } });
+    return { text: '点聊天窗口右上角的 API 设置 [K2]。' };
+  });
+  const turn = await task;
+  expect(turn.receipts[1].evidence).toMatchObject({ knowledgeId: 'feature:assistantApi',
+    excerpt: expect.stringContaining('右上角'),
+    references: expect.arrayContaining(['src/ui/assistant/AssistantApiSettings.tsx#AssistantApiSettings']) });
+});

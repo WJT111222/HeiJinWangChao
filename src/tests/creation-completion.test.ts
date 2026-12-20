@@ -49,7 +49,6 @@ describe('创角独立请求',()=>{
     [{kind:'background',person,background:'社区长大，扩写到 800 字',profession:'修复师',personality:'谨慎'} as const,'300–500','背景正文'],
   ])('出站独立模块，保留显式要求及已有内容 %#',async(input,range,marker)=>{
     const {run,transport,sent}=setup('示例纯文本，长度是目标。');
-    const inspected = requestInspections.getSnapshot();
     await expect(run(input)).resolves.toMatchObject({kind:input.kind,text:'示例纯文本，长度是目标。'});
     const {kind,...fields}=input;
     const body=sent();
@@ -64,7 +63,9 @@ describe('创角独立请求',()=>{
     expect(JSON.stringify(body)).not.toContain('fixture-creation-token');
     expect(transport).toHaveBeenCalledExactlyOnceWith('https://creation.mock.invalid/v1/chat/completions',
       expect.objectContaining({credentials:'omit',redirect:'error',headers:expect.objectContaining({Authorization:'Bearer fixture-creation-token'})}));
-    expect(requestInspections.getSnapshot()).toBe(inspected);
+    expect(requestInspections.getSnapshot()[0]).toMatchObject({
+      scope:{ kind:'creation', creationKind:kind }, body, status:'received', outputTokenLimit:18000,
+    });
   });
 
   it('职业空三字段使用默认 4 项，一次返回完整对象，原模型配置保持原样',async()=>{
@@ -88,17 +89,16 @@ describe('创角独立请求',()=>{
     expect(blank.transport).toHaveBeenCalledTimes(1);
     const job = setup(JSON.stringify(validJob));
     await job.run({...freshJob,person:{...person,name:'10000 字，技能 99 项'}});
-    expect(job.sent().max_tokens).toBe(4096);
+    expect(job.sent().max_tokens).toBe(18000);
   });
 
-  it('将介绍字数、技能 6 项、影响字数分别传入，预算适配大篇幅且不超过渠道上限',async()=>{
+  it('将介绍字数、技能 6 项、影响字数分别传入，输出预算独立沿用渠道配置',async()=>{
     const six={...validJob,professionSkills:[...validJob.professionSkills,'谈判支持','合规复核']};
     const explicit={...freshJob,professionDescription:'介绍 1600 字，已有草稿',professionSkills:'技能 6 项',
       professionLongTermImpact:'长期影响写 300 字'};
     const {run,sent,transport}=setup(JSON.stringify(six));
     await expect(run(explicit)).resolves.toEqual({kind:'profession',fields:six});
-    expect(sent().max_tokens).toBeGreaterThan(4096);
-    expect(sent().max_tokens).toBeLessThanOrEqual(18000);
+    expect(sent().max_tokens).toBe(18000);
     expect(sent().messages[0].content).toMatch(/明确指定介绍或长期影响的篇幅时，只调整相应字段。明确指定技能项数时，按该项数输出/u);
     expect(JSON.parse(sent().messages[1].content)).toMatchObject({
       professionDescription:explicit.professionDescription,professionSkills:'技能 6 项',professionLongTermImpact:explicit.professionLongTermImpact,

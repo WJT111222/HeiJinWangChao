@@ -282,7 +282,7 @@ export class UpstreamFrames {
       for (const [i, item] of array(msg.tool_calls).entries()) {
         const tool = record(item), fn = record(tool.function);
         this.toolPosition = i;
-        if (tool.type !== undefined && tool.type !== 'function') this.invalidShape('tool_type');
+        if (tool.type !== undefined && tool.type !== 'function' && !(streaming && tool.type === null)) this.invalidShape('tool_type');
         if (streaming && typeof tool.index !== 'number') this.invalidShape(tool.index === undefined ? 'index_missing' : 'index_type');
         if (streaming && !Number.isSafeInteger(tool.index)) this.invalidShape('index_range');
         if (typeof fn.arguments === 'string' && fn.arguments.length) this.trace.clock.progress('firstArgumentsMs');

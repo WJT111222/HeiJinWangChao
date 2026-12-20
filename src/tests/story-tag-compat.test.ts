@@ -4,7 +4,7 @@ import { parseStoryEnvelope } from '../services/validation/aiOutputs';
 import { splitStoryEnvelope } from '../services/validation/storyEnvelopeRecovery';
 import { defaultSettings } from '../ui/settings/model';
 import { AiError } from '../services/ai/errors';
-import { inlineRecoveryOutput, inlineRecoveryNarrative, inlineRecoveryTransition, missingNarrativeOpenOutput, recoveryNarrative, recoveryPlanning, recoveryTail } from './fixtures/storyRecovery';
+import { inlineRecoveryOutput, inlineRecoveryNarrative, inlineRecoveryTransition, missingNarrativeOpenOutput, recoveryNarrative, recoveryPlanning, recoveryTail, thinkingFormatExample, thinkingNonemptyExample, thinkingSelfReferences } from './fixtures/storyRecovery';
 import { playerActions, playerGuide, playerNarrative, playerPreface, playerSummary, playerUnclosedReply } from './fixtures/storyUnclosedPlayerReply';
 
 const narrative = '【旁白】雨停了，街边的灯亮起来。\n【吴思源】今晚把账本再看一遍。\n【旁白】两人拿起手机，继续核对生活费用。';
@@ -554,6 +554,106 @@ describe('明确闭合的 thinking 保持内部标签原文', () => {
     expect(parsed.planning).toBe(thought);
     expect(parsed.story).toEqual(parseStoryEnvelope(actual, 'regular', settings(true)).story);
     expect(parsed.formatting?.storyEnvelope).toContain('missing_open_tag');
+  });
+});
+
+describe('thinking 自身标签引用', () => {
+  const guide = '[{"group":"protagonist","observedFact":"两人拿出账本。"}]';
+  const formal = `<正文>${narrative}</正文>` + tail.replace('[]', guide) + choices;
+  const repeated = plan + formal.replace('两人一起核对本周生活费。', '第二套摘要。');
+  const expected = parseStoryEnvelope(formal, 'regular', settings(true)).story;
+  const reply = (thought: string, body = formal) => `<thinking>\n${thought}\n</thinking>\n${body}`;
+
+  it.each([
+    ['普通规划', '先核对时间。'],
+    ['单独开始', '先写<thinking>再写正文。'],
+    ['单独结束', '用</thinking>标记结束，之后读正文。'],
+    ['成对引用', '思考块举例 <thinking></thinking>。'],
+    ['完整空骨架', thinkingFormatExample],
+    ['玩家反馈结构（空骨架后跟未配对开始标签）', thinkingSelfReferences],
+    ['相邻的闭合引用与成对示例', '可引用</thinking><thinking>示例</thinking>，然后继续规划。'],
+    ['连续引用', '写 `<thinking>`、</thinking> <正文>，示例' + thinkingFormatExample + '</thinking> <thinking>。'],
+  ])('%s 按原文读取规划和首套四个正式区块', (_label, thought) => {
+    const raw = reply(thought);
+    const parsed = parseStoryEnvelope(raw, 'regular', settings(true));
+    expect(parsed.planning).toBe(thought);
+    expect(parsed.story).toEqual(expected);
+  });
+
+  it.each([
+    ['只缺正文开始标签', formal.replace('<正文>', ''), false],
+    ['连续几个开始标签缺失', formal.replace(/<(?:正文|短期记忆|变量规划|行动选项)>/gu, ''), false],
+    ['首套后有第二套 thinking 和正文', formal + repeated, false],
+    ['完整首套后断流', formal, true],
+    ['缺开始标签、第二套输出和断流同时出现',
+      formal.replace(/<(?:正文|短期记忆|变量规划|行动选项)>/gu, '') + repeated + '</变量', true],
+  ] as const)('%s 时仍只读取首套四个正式区块', (_label, body, interrupted) => {
+    const parsed = parseStoryEnvelope(reply(thinkingSelfReferences, body), 'regular', settings(true),
+      undefined, !interrupted, false, !interrupted, [], interrupted);
+    expect(parsed.planning).toBe(thinkingSelfReferences);
+    expect(parsed.story).toEqual(expected);
+  });
+
+  it('只有空示例时保留原有错误，正式首套为空时也不改读第二套', () => {
+    expect(fails(reply(thinkingSelfReferences, thinkingFormatExample)).code).toBe('invalid_output');
+    expect(fails(reply('普通规划。', formal.replace(narrative, '') + '\n' + repeated)).details)
+      .toMatchObject({ storyRule: 'narrative_empty' });
+  });
+
+  it('首套缺少 thinking 闭合时不借用第二套的闭合标签', () => {
+    const raw = '<thinking>首套规划。' + formal + repeated;
+    const parsed = parseStoryEnvelope(raw, 'regular', settings(true), undefined, true);
+    expect(parsed.planning).toBe('首套规划。');
+    expect(parsed.story).toEqual(expected);
+  });
+
+  it.each([
+    ['示例之后仍有思考', '继续真实规划。'],
+    ['示例直接贴着外层闭合', ''],
+  ])('完整非空五区块示例保持在外层 thinking：%s', (_label, end) => {
+    const thought = thinkingNonemptyExample + end;
+    const output = parseStoryEnvelope(reply(thought, formal + repeated), 'regular', settings(true));
+    expect(output.planning).toBe(thought);
+    expect(output.story).toEqual(expected);
+  });
+
+  const rejectWithRepeatedStory = (first: string, storyTag: string) => {
+    expect(fails(first + repeated).details).toMatchObject({ storyRule: 'tag_order', storyTag });
+    expect(splitStoryEnvelope(first + repeated, true).envelope).toBeUndefined();
+  };
+
+  it('正文内的 thinking 标签不能把前半段正文转为思考', () => {
+    const first = '<thinking>正常规划</thinking><正文>前半段正文<thinking>内部标签</thinking>'
+      + '后半段正文仍然有足够字数。</正文>' + tail.replace('[]', guide) + choices;
+    expect(fails(first).details).toMatchObject({ storyRule: 'tag_order', storyTag: '正文' });
+    expect(splitStoryEnvelope(first, true).envelope).toBeUndefined();
+    rejectWithRepeatedStory(first, '正文');
+  });
+
+  it('正文内出现第二个非空正文开标签与尾部闭合标签时保持首套诊断', () => {
+    const damaged = '<正文>前半段正文<thinking>内部标签</thinking><正文>后半段正文。</正文>' + tail + choices;
+    const first = reply('正常规划。', damaged);
+    expect(fails(first + '</thinking>' + formal).details).toEqual(fails(first).details);
+    expect(splitStoryEnvelope(first + '</thinking>' + formal, true).envelope).toBeUndefined();
+  });
+
+  it('首套已进入正文但标签错序时，原诊断不受完整第二套影响', () => {
+    const first = reply('正常规划', `<正文>${narrative}</正文>` + choices + tail.replace('[]', guide));
+    expect(fails(first).details).toMatchObject({ storyRule: 'tag_order' });
+    rejectWithRepeatedStory(first, '行动选项');
+  });
+
+  it('首套已进入正文但缺少摘要时，原诊断不受完整第二套影响', () => {
+    const first = reply('正常规划', formal.replace(/<短期记忆>.*?<\/短期记忆>/u, ''));
+    expect(fails(first).details).toMatchObject({ storyRule: 'tag_missing', storyTag: '短期记忆' });
+    rejectWithRepeatedStory(first, '行动选项');
+  });
+
+  it('带未配对引用的正常首套正文之后，游离文字和完整第二套仍是尾部', () => {
+    const thought = '在<thinking>里记录方向。';
+    const output = parseStoryEnvelope(reply(thought, formal + '另一段未归属的文字。' + repeated), 'regular', settings(true));
+    expect(output.planning).toBe(thought);
+    expect(output.story).toEqual(expected);
   });
 });
 

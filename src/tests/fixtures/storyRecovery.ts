@@ -11,6 +11,19 @@ export const recoverySummary = '林舟留在原处核对笔记，暂未离开、
 export const recoveryGuide = [{ group: 'protagonist', subjectHint: 'emotionText', observedFact: '林舟留在原处核对笔记。', textEvidence: '先把手边这一页核对清楚。' }];
 export const recoveryActions = ['继续核对笔记', '看看站台周围', '留在原地等候'];
 export const recoveryTail = `<短期记忆>${recoverySummary}</短期记忆><变量规划>${JSON.stringify(recoveryGuide)}</变量规划><行动选项>${recoveryActions.join('\n')}</行动选项>`;
+
+export const thinkingFormatExample = '<thinking></thinking><正文></正文><短期记忆></短期记忆><变量规划>[]</变量规划><行动选项></行动选项>';
+export const thinkingSelfReferences = [
+  '正常创作规划。',
+  '顶层骨架如下：' + thinkingFormatExample,
+  '可以将背景动态融入<thinking>里。',
+  '继续进行正常创作规划。',
+].join('\n');
+export const thinkingNonemptyExample = '正常规划，然后举例：<thinking>示例里的思考。</thinking>'
+  + '<正文>这是一个有内容的正文格式示例，不属于真实剧情。</正文>'
+  + '<短期记忆>示例摘要。</短期记忆>'
+  + '<变量规划>[{"group":"protagonist","observedFact":"示例里的行为。"}]</变量规划>'
+  + '<行动选项>示例里的选项。</行动选项>';
 export const deepSeekUntagged = `${recoveryPlanning}\n\n${recoveryTransition}\n\n${recoveryNarrative}\n${recoveryTail}`;
 
 // Review-reported layout: the instruction contains one narrator label, then

@@ -151,3 +151,42 @@ it('追加新对象后引用其金额字段，重复单位在第一次写入之�
   expect(await value(path)).toBe(1012);
   expect(await value(price)).toBe(12);
 });
+
+it.each([
+  '请自行调整车辆估值，但把日常代步车的车辆估值增加12.29元。',
+  '请把日常代步车的车辆估值增加12.29元，车辆估值可自行调整。',
+  '车辆估值可自行调整并且日常代步车的车辆估值增加12.29元。',
+])('同车同字段的精确金额优先于开放委托，其他车辆仍可自主估值 · %s', async question => {
+  const state = archiveAssetsState();
+  state.economy.vehicles.van = { ...state.economy.vehicles.car, id: 'van', name: '备用货车', plate: '渝A·00002' };
+  const other = '/economy/vehicles/van/estimatedValue';
+  const { run, value, onVariablesSaved } = await delegation(question, state);
+  const chosen = { ...add(other, '8023.45'), op: 'set' };
+  expect(await run(add(asset, '12.30'))).toMatchObject({ status: 'failed', changes: [] });
+  expect(await run(chosen, add(asset, -1229, 'minor'))).toMatchObject({ status: 'failed', changes: [] });
+  expect(await run({ ...add(asset, '12.29'), op: 'set' })).toMatchObject({ status: 'failed', changes: [] });
+  expect(await value(asset)).toBe(650000);
+  expect(await value(other)).toBe(650000);
+  expect(onVariablesSaved).not.toHaveBeenCalled();
+  expect(await run(chosen, add(asset, '12.29'))).toMatchObject({ status: 'applied' });
+  expect(await run(chosen, add(asset, 1229, 'minor'))).toMatchObject({ replayed: true });
+  expect(await value(asset)).toBe(651229);
+  expect(await value(other)).toBe(802345);
+  expect(onVariablesSaved).toHaveBeenCalledTimes(1);
+});
+
+it('同一债务的未偿金额有精确指令时，不限制另一字段本金的自主调整', async () => {
+  const principal = '/economy/debts/loan/principal';
+  const { run, value } = await delegation('请自行调整债务，但把合作贷款机构的未偿金额增加12.29元。');
+  expect(await run(add(debt, 1230, 'minor'))).toMatchObject({ status: 'failed', changes: [] });
+  expect(await run(add(principal, '20'), add(debt, '12.29'))).toMatchObject({ status: 'applied' });
+  expect(await value(principal)).toBe(1802000);
+  expect(await value(debt)).toBe(1261229);
+});
+
+it.each(['12.29美元', '12.291元'])('同一车辆指定的金额 %s 不适用于人民币分时，不能退回自主估值', async amount => {
+  const { run, value, onVariablesSaved } = await delegation('请自行调整车辆估值，但把日常代步车的车辆估值增加' + amount + '。');
+  expect(await run(add(asset, '12.29'))).toMatchObject({ status: 'failed', changes: [] });
+  expect(await value(asset)).toBe(650000);
+  expect(onVariablesSaved).not.toHaveBeenCalled();
+});

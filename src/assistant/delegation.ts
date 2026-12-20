@@ -18,6 +18,11 @@ const reported = /(?:刚才|之前|昨天|已经|上次|刚刚|先前|刚|曾经
 const negative = /没让|不做|不改|不执行|不调整|不再|勿|先别|别给|别把|不要|不准|不用|无需|不得|禁止|不必|不能|不许|不想|不需要|先不|暂不|别(?:再|帮|替|改|动|调|重|删|执|写|操|设|加|恢|撤|修)|仅供/u;
 const edit = /(?:让|使|取消).{0,12}跟随|设置.{1,24}为|移动|移到|移至|上移|下移|排序|置顶|置底|禁用|还原|恢复官方|恢复内置|取消跟随|换用|润色|改写|重写|清零|归零|充值|更名|删掉|改一下|更换|帮我改|给我改|加[一二三四五六七八九十百千万两]|修改|更改|调整|改(?:成|为|到|名|下|掉|回|一下)|设(?:为|成|到|定为)|设置(?:成|为|到|一下)|换(?:成|到|为|回)|切换|延长|缩短|调(?:成|到|为|至|高|低|大|小|整)|添加|新增|创建|删除|清空|移除|去掉|追加|增加|加上|加到|加点|加(?:给|钱|一)|补\s*\d|加\s*\d|补(?:上|足|回|发|给)|减(?:少|掉|去|\d)|扣(?:掉|除|去)|提高|降低|写入|更新|覆盖|替换|启用|停用|打开|关闭|开启|关掉|关上|重置|恢复默认|改为跟随|改用|切到|保存|执行|优化|修复|修好|修正|纠正|处理掉|\+\s*\d|\b(?:set|edit|change|add|remove|delete|update|switch|increase|decrease)\b/iu;
 const resume = /重试|重新(?:请求|生成|执行|运行|补算|跑)|重跑|补算|继续(?:上次|本轮|本回合|这一|当前|未|生成|执行|请求|运行|结算|完成|失败|工作流|正文|场外|这回合)|恢复(?:生成|本轮|当前|失败|工作流|本回合|未完成)|\bretry\b/iu;
+// Split a recovery with the same verbs that authorize it. Keep “后” out of
+// an assigned model ID in “切换到 X 后再…”, and keep negative requests intact.
+const sequence = /然后|再|接着|之后|随后|最后/u;
+const ordered = new RegExp(`^(?:${sequence.source})`, 'u');
+const orderedResume = new RegExp(String.raw`(?:之?后\s*)?((?:${sequence.source})\s*(?:再\s*)?)(?=${resume.source})`, 'giu');
 const undo = /(?:撤回|撤销|回退|回滚|退回|回到).{0,12}(?:回合|上一步|上轮|上一轮|上一幕)|\bundo turn\b/iu;
 const channels = /温度|采样|temperature|token|输出(?:上限|预算|限制)|最大输出|渠道参数/iu;
 const routes = /模型|模型分配|路由|切换渠道|换渠道|更换渠道|跟随正文|model/iu;
@@ -47,16 +52,14 @@ const mentions = (text: string, id: unknown) => typeof id === 'string' && !!id &
 const named = (text: string, key: string) => mentions(text, key) || (Object.hasOwn(labels, key) && mentions(text, labels[key].split('（')[0]))
   || (Object.hasOwn(fields, key) && fields[key].test(text));
 
-function variableTarget(clause: Directive, change: unknown, state: GameState, batch: unknown[], index: number) {
+function variableTarget(clause: Directive, change: Record<string, unknown>, state: GameState) {
   const { text } = clause;
-  if (!record(change) || typeof change.path !== 'string') return false;
+  if (typeof change.path !== 'string') return false;
   const path = change.path.replace(/^variable:/u, '');
   let parts: string[];
   try { parts = parsePointer(path); } catch { return false; }
   const [root, id] = parts;
   if (!root || (change.op === 'delete' && !/删除|移除|清空|去掉|删掉|delete|remove/iu.test(text))) return false;
-  const money = permitsMoney(text, change, state, batch, index);
-  if (money !== undefined) return money;
   const value = () => {
     const allowed = variableValue(clause, change.op, change.value, atPath(state, parts));
     return allowed === undefined ? 'open' : allowed || 'mismatch';
@@ -128,7 +131,9 @@ export function delegation(question: string) {
     let subject = '';
     // “查明失败原因，直接继续未完成阶段” delegates the second clause.
     // “增加现金，会怎样？” asks about the first clause and delegates neither.
-    const clauses = sentence.replace(/\s*(?:之?后)\s*(?=再(?:继续|恢复|重试))/u, '').split(/,|(?=(?:然后|同时|并且|接着|再)(?:把|帮|给|请|将|调|改|切换|重试|增加|恢复|继续))/u);
+    const clauses = sentence.split(',').flatMap(part =>
+      (negative.test(part) ? part : part.replace(orderedResume, ',$1'))
+        .split(/,|(?=(?:然后|同时|并且|接着|再)(?:把|帮|给|请|将|调|改|切换|重试|增加|恢复|继续))/u));
     let lastQuestion = -1;
     clauses.forEach((part, index) => {
       if (ask.test(part.trim()) && !/^(?:完成|执行|改完)后(?:再)?(?:告知|告诉我|汇报)/u.test(part.trim())) lastQuestion = index;
@@ -146,7 +151,7 @@ export function delegation(question: string) {
       const action = resume.test(clause.replace(/自动重试|重试次数|重试设置/g, ''));
       if (action) {
         add('workflow_resume', directive);
-        if (/^(?:然后|再|接着|之后|随后|最后)/u.test(clause)) prerequisites.push(...pending);
+        if (ordered.test(clause)) prerequisites.push(...pending);
         pending.length = 0;
       }
       if (!edit.test(clause)) continue;
@@ -188,12 +193,17 @@ export function delegation(question: string) {
     permits(name: string, args: unknown, settings: Settings, game?: ReadGame) {
       const clauses = grants.get(name);
       if (!clauses || !record(args)) return false;
-      const text = clauses.map(clause => clause.text).join('，');
+      const text = clauses.map(clause => clause.text).join('\n');
       switch (name) {
         case 'variables_edit': {
           const batch = args.changes;
           return !!game && Array.isArray(batch) && batch.every((row, index) => {
-            const results = clauses.map(clause => variableTarget(clause, row, game.state, batch, index));
+            if (!record(row)) return false;
+            // Resolve all monetary instructions for this row together, including
+            // both explicitly priced changes and any discretionary appraisal.
+            const money = permitsMoney(text, row, game.state, batch, index);
+            if (money !== undefined) return money;
+            const results = clauses.map(clause => variableTarget(clause, row, game.state));
             return results.includes(true) || results.includes('open') && !results.includes('mismatch');
           });
         }
