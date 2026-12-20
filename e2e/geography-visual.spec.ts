@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import phase2 from '../src/tests/fixtures/phase2Creation.json' with { type: 'json' };
 import { expect, test } from './helpers/test';
 import { openLibrary, openStoredSave, waitForTicket } from './helpers/home';
 
@@ -17,7 +18,7 @@ async function prepare(page: Page, sample: Sample, theme: Theme) {
   await page.route('**/city-fixture.html', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await page.goto('/city-fixture.html');
   await page.unroute('**/city-fixture.html');
-  return page.evaluate(async ({ sample, theme }) => {
+  return page.evaluate(async ({ sample, theme, legacy }) => {
     const paths = ['/src/ui/creation/model.ts', '/src/ui/settings/model.ts', '/src/domain/cities/international.ts',
       '/src/services/storage/saveRepository.ts', '/src/tests/fixtures/turn.ts', '/src/services/storage/backup.ts',
       '/src/domain/openingCity.ts', '/src/app/product.ts'];
@@ -31,16 +32,19 @@ async function prepare(page: Page, sample: Sample, theme: Theme) {
     settings.display.appearance = theme;
     for (const config of Object.values(settings.memory.summaries) as { automatic: boolean }[]) config.automatic = false;
     localStorage.setItem(settingsKey, JSON.stringify(settings));
-    // 本阶段不设国际选择按钮。经现有草稿入口恢复，使用原建档函数和另一套 IndexedDB 制作跨库备份。
-    const form = creation.newCreation();
-    Object.assign(form, { saveId: 'save-a', step: creation.creationStep.city, city: 'custom', customCity: city,
-      cityConfirmed: true, customProfession: '教师', openingTimePending: undefined,
-      worldClock: theme === 'day' ? '2026-10-18T08:00:00+08:00' : '2026-10-18T20:00:00+08:00' });
-    Object.assign(form.person, { name: '林舟', age: '30', gender: '男性' });
+    // 一、二期样本没有地理时区，使用二期客户端保存的已定 V2 草稿恢复。
+    const fields = { saveId: 'save-a', step: creation.creationStep.city, city: 'custom', customCity: city,
+      cityConfirmed: true, customProfession: '教师', openingTimePending: undefined, openingPreference: '',
+      person: { name: '林舟', age: '30', gender: '男性', appearance: '', personality: '' },
+      worldClock: theme === 'day' ? '2026-10-18T08:00:00+08:00' : '2026-10-18T20:00:00+08:00' };
+    const form = creation.CreationDraftSchema.parse({ ...legacy, ...fields });
     localStorage.setItem(creation.creationKey, JSON.stringify(creation.CreationSchema.parse(form)));
+    let errorCode;
+    try { creation.buildCreationState({ ...creation.newCreation(), ...fields }, settings); }
+    catch (error) { if (error instanceof Error && 'code' in error) errorCode = error.code; else throw error; }
     const repo = await SaveRepository.open('geography-visual-source');
     try {
-      await repo.create(creation.buildCreationState(form, settings));
+      const initial = await repo.create(creation.buildCreationState(form, settings));
       const turns = [];
       for (let i = 1; i <= 5; i++) {
         const variables = await elapsedVariables(repo, '沿着街道走了五分钟', 300);
@@ -54,9 +58,9 @@ async function prepare(page: Page, sample: Sample, theme: Theme) {
         turns.push([state.turnNumber, state.openingCityId, state.weatherText]);
       }
       const file = await serializeBackup(await repo.exportBackup([form.saveId]), PRODUCT_VERSION);
-      return { id: city.id, seed: customCitySeed(city.id), turns, file };
+      return { id: city.id, seed: customCitySeed(city.id), turns, file, errorCode, zone: initial.timeZone, clock: initial.worldClock };
     } finally { repo.close(); }
-  }, { sample, theme });
+  }, { sample, theme, legacy: phase2.draft });
 }
 
 // 日间会重着色，比较所有几何坐标而不比较颜色、缩放或无障碍属性。
@@ -69,7 +73,10 @@ async function geometry(svg: Locator) {
 }
 
 async function verify(page: Page, mobile: boolean, sample: Sample, theme: Theme) {
-  const { id, seed, turns, file } = await prepare(page, sample, theme);
+  const { id, seed, turns, file, errorCode, zone, clock } = await prepare(page, sample, theme);
+  expect(errorCode).toBe('TIME_ZONE');
+  expect(zone).toBeUndefined();
+  expect(clock).toBe(theme === 'day' ? '2026-10-18T08:00:00+08:00' : '2026-10-18T20:00:00+08:00');
   if (sample.id) {
     expect(id).toBe(sample.id);
     expect(seed).toBe(sample.seed);
