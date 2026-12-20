@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import phase2 from '../src/tests/fixtures/phase2Creation.json' with { type: 'json' };
 import { expect, test } from './helpers/test';
 import { openLibrary, openStoredSave, waitForTicket } from './helpers/home';
+import { travelFile } from './helpers/international';
 
 // 固定 GeoNames 身份和 v1 种子。预览、存档馆和正文都应展示同一组楼群或票面纹路。
 const samples = [
@@ -89,19 +90,19 @@ async function verify(page: Page, mobile: boolean, sample: Sample, theme: Theme)
   };
 
   await page.goto('/#create');
-  await page.getByRole('radio', { name: '自定义城市', exact: true }).waitFor();
+  await expect(page.getByRole('button', { name: '国际开局', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('html')).toHaveAttribute('data-appearance', theme);
-  const card = page.locator('.city-card.custom.selected');
-  await expect(card.locator('strong')).toHaveText(sample.name);
+  // 旧草稿按已存国际身份恢复到行旅档案，仍逐项比较印章、地区、种子和完整剪影。
+  const card = travelFile(page);
+  await expect(card).toHaveAttribute('data-selected-city', id);
+  await expect(card).toHaveAttribute('data-seed', String(seed));
+  await expect(card.locator('.journey-name')).toHaveText(sample.name);
   await card.scrollIntoViewIfNeeded();
   const seal = [...sample.name][0];
-  await expect(page.locator('.creation-city-chosen-seal')).toHaveText(seal);
-  await expect(page.locator('.creation-city-chosen small')).toHaveText(sample.country.name);
-  const art = await geometry(card.locator('svg'));
-  if (sample.id) {
-    if (mobile) expect(art[0].startsWith(sample.ticketPrefix)).toBe(true);
-    else expect(art.find(value => value.startsWith('0.0,'))).toBe(sample.firstTower);
-  }
+  await expect(card.locator('.journey-seal')).toHaveText(seal);
+  await expect(card.locator('.journey-region')).toHaveText(sample.country.name);
+  let art = await geometry(card.locator('.journey-art svg'));
+  if (sample.id) expect(art.find(value => value.startsWith('0.0,'))).toBe(sample.firstTower);
   if (!mobile) {
     await expect(page.locator('.dz-no')).toContainText('-' + sample.country.code);
     await expect(page.locator('.dz-city-seal')).toHaveText(seal);
@@ -110,7 +111,13 @@ async function verify(page: Page, mobile: boolean, sample: Sample, theme: Theme)
   if (mobile) {
     await page.getByRole('button', { name: '展开完整车票预览' }).click();
     await expect(page.locator('.creation-ticket-band b')).toHaveText(sample.name);
-    expect(await geometry(page.locator('.creation-ticket-mid svg'))).toEqual(art);
+    art = await geometry(page.locator('.creation-ticket-mid svg'));
+    const pattern = await page.evaluate(async value => {
+      const path = '/src/ui/home/ticketView.ts';
+      return (await import(path)).guilloche(value);
+    }, seed);
+    expect(art).toEqual(pattern);
+    if (sample.id) expect(art[0].startsWith(sample.ticketPrefix)).toBe(true);
     await capture('ticket');
   }
   await page.goto('/');
@@ -140,6 +147,18 @@ async function verify(page: Page, mobile: boolean, sample: Sample, theme: Theme)
     const origin = save.locator('.mh-route > div:first-child span');
     await expect(origin).toHaveText('林舟');
     await expect(origin).toBeInViewport();
+    if (sample.name === 'Tokyo') {
+      const original = page.viewportSize()!;
+      await page.setViewportSize({ width: 320, height: 568 });
+      for (const field of [origin, save.locator('.mh-to span')]) {
+        expect(await field.evaluate(el => {
+          const text = document.createRange();
+          text.selectNodeContents(el);
+          return text.getClientRects().length;
+        })).toBe(1);
+      }
+      await page.setViewportSize(original);
+    }
   } else {
     const label = await save.locator('.thumb .city').boundingBox();
     const clip = await save.locator('.clip').boundingBox();

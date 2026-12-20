@@ -18,6 +18,13 @@ on:
       - 'src/ui/settings/Prompt*'
       - 'src/ui/settings/prompt-manager.css'
       - 'src/app/styles.css'
+      - 'src/ui/creation/International*'
+      - 'src/ui/creation/international-opening.css'
+      - 'src/ui/creation/cityDraft.ts'
+      - 'src/ui/creation/CityScope.tsx'
+      - 'src/ui/creation/city-scope.css'
+      - 'e2e/international-*.spec.ts'
+      - 'e2e/helpers/international*.ts'
       - 'e2e/city-night-followups.spec.ts'
       - 'e2e/system-flow.spec.ts'
       - 'e2e/prompt-manager-v2.spec.ts'
@@ -44,6 +51,15 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps webkit
       - run: npx playwright test -c playwright.interface.config.ts --workers=1 --retries=0
+        env:
+          GLOBAL_UI_SHOTS: artifacts/international-webkit
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: international-webkit
+          path: artifacts/international-webkit
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
