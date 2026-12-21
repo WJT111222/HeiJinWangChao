@@ -34,8 +34,11 @@ try {
   }));
   const { textVariableCatalog } = await server.ssrLoadModule('/src/executors/variableText/catalog.ts');
   for (const mode of ['opening', 'regular']) {
-    const catalog = textVariableCatalog(mode, 'scene');
-    schemas['scene-' + mode] = factorRepeatedSchemas({ oneOf: catalog.entries.map(entry => entry.valueSchema) }, true);
+    for (const relationship of ['pureLove', 'harem']) {
+      const catalog = textVariableCatalog(mode, 'scene', relationship);
+      const key = (relationship === 'harem' ? 'scene-harem-' : 'scene-') + mode;
+      schemas[key] = factorRepeatedSchemas({ oneOf: catalog.entries.map(entry => entry.valueSchema) }, true);
+    }
   }
   const output = new URL('../src/services/validation/commandCatalogSchemas.json', import.meta.url);
   const expected = JSON.stringify(schemas) + '\n';

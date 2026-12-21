@@ -55,7 +55,8 @@ export function HaremPanel({ view, management }: {
     return <button type="button" className={`household-person ${className}`.trim()} data-person-id={id}
       onClick={(event) => { opener.current = event.currentTarget; setPerson(id); }}>{name(id)}</button>;
   }
-  const primary = members[0], primaryPerson = primary && people.get(primary.id);
+  const primaries = members.filter(member => currentStanding(member) === 100);
+  const primary = primaries[0], primaryPerson = primary && people.get(primary.id);
   const harmony = members.length ? h?.overview?.harmony ?? null : null;
   const stats = [
     { label: '现役成员', value: `${members.length}`, note: exited.length ? `历史退出 ${exited.length} 人` : '暂无退出' },
@@ -71,7 +72,7 @@ export function HaremPanel({ view, management }: {
         <div className="hh-primary">
           <span className="hh-crown" aria-hidden="true">宫</span>
           {primary && primaryPerson ? <div className="hh-primary-body">
-            <span className="hh-eyebrow">当前正宫</span>
+            <span className="hh-eyebrow">{primaries.length === 1 ? '当前正宫' : '并列正宫中的首位'}</span>
             <h3>{link(primary.id, 'hh-primary-name')}</h3>
             <p className="hh-sub">{[primaryPerson.age !== undefined ? `${primaryPerson.age} 岁` : '', primaryPerson.identity].filter(Boolean).join(' · ') || '尚未确认'}</p>
             {primaryPerson.relationshipText && <p className="hh-quote">{primaryPerson.relationshipText}</p>}

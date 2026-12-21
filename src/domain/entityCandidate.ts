@@ -297,8 +297,9 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
   const result = dollVariableResult(state, candidate.result, 'entities', location);
   const { contactedNpcIds } = candidate;
   const original = result.commands;
-  const rejectedHaremPregnancies = new Set<number>();
-  const before = checkEntityCommands(state, draft, contactedNpcIds, original, index => rejectedHaremPregnancies.add(index));
+  const rejectedHaremPregnancies = new Set<string>();
+  const before = checkEntityCommands(state, draft, contactedNpcIds, original,
+    (id, index) => rejectedHaremPregnancies.add(`${id}/${index}`));
   assertEntityDependencies(removedIds, scene);
   if (!original.length) return { commands: original, settlement: result.settlement, removedIds, lostWorldActors };
   const skipped = new Map<DomainCommand, SkippedUpdate>();
@@ -385,12 +386,11 @@ export function effectiveEntityCandidate(state: GameState, draft: TurnDraft, sce
   }
   if (partner && !commands.includes(partner))
     isolate(partner, undefined, latePartner ? 'time' : 'dependency', commands.some(c => c.type === 'ApplyPureLoveChanges'));
-  const harem = commands.find(command => command.type === 'ApplyHaremChanges');
-  if (harem) {
+  for (const harem of commands) if (harem.type === 'ApplyHaremChanges') {
     const now = Date.parse(clock);
     const late = harem.changes.some(edit => edit.op === 'pregnancy' && pregnancyAfterClock(edit.value, now));
     const changes = harem.changes.filter((edit, index) => edit.op !== 'pregnancy' ||
-      (!rejectedHaremPregnancies.has(index) && !removedIds.has(edit.npcId) && !pregnancyAfterClock(edit.value, now)));
+      (!rejectedHaremPregnancies.has(`${harem.commandId}/${index}`) && !removedIds.has(edit.npcId) && !pregnancyAfterClock(edit.value, now)));
     if (changes.length !== harem.changes.length) {
       isolate(harem, undefined, late ? 'time' : 'dependency', changes.length > 0, 'pregnancy');
       commands = commands.flatMap(command => command !== harem ? [command] : changes.length ? [{ ...harem, changes }] : []);

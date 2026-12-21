@@ -585,15 +585,16 @@ function applyFactionBinding(s: GameState, organizationId: string, binding: z.in
 
 /** Provisional entity state retains the formal revision. The scene supplies the upper time bound at settlement. */
 export function projectEntityChanges(state: GameState, turnId: string, commands: readonly DomainCommand[],
-  rejectPregnancy?: Parameters<typeof applyHarem>[4]) {
+  rejectPregnancy?: (commandId: string, index: number, reason: string) => void) {
   const projected = structuredClone(state);
   const receipts = new Set<string>();
   const family = commands.filter(command => command.type === 'ApplyHaremChanges' || command.type === 'ApplyPureLoveChanges');
-  requireData(family.length <= 1, 'HAREM_BATCH', '同阶段只能提交一组家庭变更');
+  requireData(family.filter(c => c.type === 'ApplyPureLoveChanges').length <= 1, 'HAREM_BATCH', '同阶段只能提交一组伴侣变更');
   for (const command of [...commands.filter(command => command.type !== 'ApplyHaremChanges' && command.type !== 'ApplyPureLoveChanges'), ...family]) {
     try {
       if (command.type === 'ApplyPureLoveChanges') applyPureLove(projected, PureLoveCommandSchema.parse(command), turnId, commands, true);
-      else apply(projected, structuredClone(command), turnId, receipts, true, undefined, undefined, undefined, rejectPregnancy);
+      else apply(projected, structuredClone(command), turnId, receipts, true, undefined, undefined, undefined,
+        rejectPregnancy && ((index, reason) => rejectPregnancy(command.commandId, index, reason)));
     } catch (error) {
       if (error instanceof DataError) throw new CommandDataError(error, commands.indexOf(command), command.type);
       throw error;
@@ -619,7 +620,7 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   const parsed = z.array(DomainCommandSchema).parse([...commands, ...worldCommands]);
   for (const command of parsed) assertRelationshipMode(current, command);
   requireData(!commands.some(c => c.type === 'ApplyPureLoveBackground'), 'STAGE_PERMISSION', '现场不能更新伴侣动态');
-  requireData(!worldCommands.some(c => c.type === 'ApplyPureLoveChanges'), 'STAGE_PERMISSION', '场外不能确立或结束伴侣关系');
+  requireData(!worldCommands.some(c => c.type === 'ApplyPureLoveChanges' || c.type === 'ApplyHaremChanges'), 'STAGE_PERMISSION', '场外不能直接更新伴侣关系或后宫名单');
   const commandIds = new Set(parsed.map(c => c.commandId));
   requireData(commandIds.size === parsed.length, 'DUPLICATE_COMMAND', '同批命令 ID 重复');
   const unapplied = (command: DomainCommand) => {
@@ -636,7 +637,7 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   // Family references and timestamps use the final NPCs and clock of this batch.
   // Variables 的家庭变更先落地，World 的场外推进在其结果上执行。
   const household = fresh.filter(c => c.type === 'ApplyHaremChanges' || c.type === 'ApplyPureLoveChanges'), background = fresh.filter(c => c.type === 'ApplyHaremBackground' || c.type === 'ApplyPureLoveBackground');
-  requireData(household.length <= 1 && background.length <= 1, 'HAREM_BATCH', '同一批次每个阶段只能提交一组家庭变更');
+  requireData(household.filter(c => c.type === 'ApplyPureLoveChanges').length <= 1 && background.length <= 1, 'HAREM_BATCH', '同一批次每个阶段只能提交一组家庭变更');
   const ordinary = new Set<DomainCommand>(fresh.filter(c => !cleanup(c) && c.type !== 'ApplyPureLoveChanges' && c.type !== 'ApplyHaremChanges' && c.type !== 'ApplyHaremBackground' && c.type !== 'ApplyPureLoveBackground'));
   const scene = parsed.slice(0, commands.length).filter(c => ordinary.has(c));
   const sceneLocation = sceneProtagonistLocation(current, scene);

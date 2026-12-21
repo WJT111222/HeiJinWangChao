@@ -14,6 +14,7 @@ export const domainRuleNames = {
   npc_profile_conflict: '专属档案已有资料，不能用补齐命令覆盖',
   npc_importance_permission: '玩家选择的普通身份不允许模型升级',
   entity_dependency: '后续命令依赖已隔离的实体，或实体来源无法唯一定位',
+  harem_join_required: '地位字段不能登记新成员。请以 set harem.changes 明确提交 join',
   harem_integrity: '后宫身份、地位、家庭引用或时间不符合事务条件',
   scene_event_permission: '现场事件更新缺少合法参与权限，或试图修改规划及来源字段',
   opening_initialization: '此存档已不允许开局初始化',

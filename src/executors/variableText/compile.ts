@@ -2,6 +2,7 @@ import { ClockInputSchema, projectedClock } from '../../domain/travelTime';
 import { z } from 'zod';
 import { entityDeclarationOrder } from './declarationOrder';
 import { projectStoredEntities } from '../../domain/entityCandidate';
+import { haremAlias, haremPath } from './harem';
 import { HaremChangesSchema } from '../../domain/harem/schema';
 import { isPregnancyChange } from '../../domain/pregnancy';
 import { PureLoveChangesSchema } from '../../domain/pureLove/schema';
@@ -193,6 +194,7 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
       return { ...diagnosticForRule(command, 'domain_schema'), commandType,
         domainRule: laterCreation ? 'npc_creation_order' as const : 'missing_person' as const };
     }
+    const household = haremPath(command.path.nodes);
     const sceneEvent=command.path.nodes.length===3 && root.name==='events' && node?.kind==='id' && field?.kind==='field'&&field.name==='sceneState';
     const orgKnown=command.path.nodes.length===3 && root.name==='organizations' && node?.kind==='id' && field?.kind==='field'&&field.name==='protagonistKnown';
     const transaction = await compileSourceOperation(command, values, base, quantities, prior, common, context.expectedRevision)
@@ -218,20 +220,27 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
       // 同一批次的 NPC 写入可以在本行之后。待编译完再关联，仍保留原位置及诊断行号。
       partnerBatch = { index: commands.length, command, origin, common, prior };
       continue;
-    } else if (command.path.nodes.length === 2 && root.name === 'harem' && node?.kind === 'field' && node.name === 'changes') {
-      if (command.operation !== 'set') return failed('unsupported_operation', origin);
-      let value = command.value;
-      if (partial && current.relationshipMode !== 'pureLove' && !prior && Array.isArray(value) && value.length) {
-        value = value.filter(edit => {
+    } else if (household) {
+      if (current.relationshipMode === 'pureLove') return failed('permission_denied', origin);
+      let value: unknown = command.value;
+      if (household.kind === 'changes') {
+        if (command.operation !== 'set') return failed('unsupported_operation', origin);
+      } else {
+        const alias = haremAlias(command, household, base, commands);
+        if (!alias.ok) return failed(alias.error.code, origin, [], alias.error.diagnostic);
+        value = alias.value;
+      }
+      if (partial && !prior && Array.isArray(value) && value.length) {
+        const retained = value.filter(edit => {
           if (!isPregnancyChange(edit) || HaremChangesSchema.element.safeParse(edit).success) return true;
           partial.rejectHaremPregnancy();
           return false;
         });
-        if (!value.length) continue;
+        if (!retained.length) continue;
+        value = retained;
       }
       const changes = HaremChangesSchema.safeParse(value);
       if (!changes.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, changes.error));
-      if (commands.some(c => c.type === 'ApplyHaremChanges')) return failed('duplicate_or_conflicting_command', origin);
       mapped = {...common,type:'ApplyHaremChanges',expectedRevision:context.expectedRevision,changes:changes.data};
     } else if (root.name === 'events' && node?.kind === 'id' && command.path.nodes.length === 2) {
       if (command.operation !== 'set') return failed('unsupported_operation', origin);

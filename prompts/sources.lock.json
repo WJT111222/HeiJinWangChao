@@ -317,6 +317,10 @@
       "phoneContactRegistration": {
         "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
         "sha256": "34e80e279d99c5449c2f96b755441d34e4acbb0774bf12f5a61ebc040af91d30"
+      },
+      "haremVariableCommands": {
+        "notes": "后宫登记、退出与地位更新可由人物阶段或现场阶段写入，明确玩家指令可直接登记。保留妊娠与子女的阶段边界。",
+        "sha256": "b3718334d5f52e8d82e7ce9aec7c897fb16e2a147e5d59f0919c502113a1b997"
       }
     },
     "variableGroups/npc_ordinary/update.md": {
@@ -407,6 +411,10 @@
       "phoneContactRegistration": {
         "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
         "sha256": "bf89f8f1e88b503f0761232179805dffe3a75d26febfb3b42cd06df4e411a848"
+      },
+      "haremVariableCommands": {
+        "notes": "后宫登记、退出与地位更新可由人物阶段或现场阶段写入，明确玩家指令可直接登记。保留妊娠与子女的阶段边界。",
+        "sha256": "230b42925d4f93b6567039190b97140c6841b0ebc2b217807efe874d6a293d3a"
       }
     },
     "variableGroups/npc_ordinary/offscreen.md": {

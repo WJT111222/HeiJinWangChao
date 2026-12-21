@@ -1,3 +1,4 @@
+import { isHaremMembershipEdit } from '../../domain/harem/schema';
 import { readJsonSyntax } from './embeddedJson';
 import type { JsonRepairOptions } from './jsonSyntax';
 import { effectiveSystemSceneDraft } from '../../domain/systemFlow/sceneCandidate';
@@ -107,15 +108,15 @@ export async function validateEntityStatements(ast: readonly ParsedVariableComma
   const origins = plan.value.origins.filter(origin => origin !== null);
   let commands = plan.value.commands.filter((_, index) => plan.value.origins[index] !== null);
   try {
-    const rejected = new Set<number>();
-    const projected = checkEntityCommands(state, draft, contactedNpcIds, commands, (index, reason) => {
-      rejected.add(index);
+    const rejected = new Set<string>();
+    const projected = checkEntityCommands(state, draft, contactedNpcIds, commands, (id, index, reason) => {
+      rejected.add(`${id}/${index}`);
       rejectHaremPregnancy(reason);
     });
     if (rejected.size) {
       commands = commands.flatMap<DomainCommand>(command => {
         if (command.type !== 'ApplyHaremChanges') return [command];
-        const changes = command.changes.filter((_, index) => !rejected.has(index));
+        const changes = command.changes.filter((_, index) => !rejected.has(`${command.commandId}/${index}`));
         return changes.length ? [{ ...command, changes }] : [];
       });
     }
@@ -139,9 +140,10 @@ export async function validateVariableStatements(ast: readonly ParsedVariableCom
   const compiled = await compileVariableCommands(ast, state, context);
   if (!compiled.ok) throw textExecutionError(compiled.error, 'mapping');
   if (sceneOnly || draft.requestedStages.includes('variables')) {
-    const allowed = new Set(commandsForPhase('scene', draft.turnKind, false, Boolean(state.system)));
+    const allowed = new Set(commandsForPhase('scene', draft.turnKind, false, Boolean(state.system), state.relationshipMode));
     for (const [index, command] of compiled.value.commands.entries())
-      if (!allowed.has(command.type) && !isPhoneContactCommand(command)) {
+      if ((!allowed.has(command.type) && !isPhoneContactCommand(command)) ||
+          (command.type === 'ApplyHaremChanges' && !command.changes.every(isHaremMembershipEdit))) {
         const origin = compiled.value.origins[index];
         throw new AiError('permission', undefined, { commandIndex: origin ? origin.commandIndex - 1 : undefined, commandType: command.type });
       }
