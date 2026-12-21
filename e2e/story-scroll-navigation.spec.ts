@@ -92,8 +92,15 @@ async function checkGeometry(page: Page, compact: boolean, keyboard = false) {
     const style = getComputedStyle(el);
     return [style.paddingLeft, style.paddingRight];
   });
-  expect(padding[0]).toBe(padding[1]);
-  if (compact) await expect(rail(page)).toBeHidden();
+  if (compact) {
+    expect(padding[0]).toBe(padding[1]);
+    await expect(rail(page)).toBeHidden();
+  } else {
+    const end = await page.evaluate(() => matchMedia('(pointer: coarse)').matches ? 64 : 56);
+    expect(parseFloat(padding[1])).toBe(Math.max(parseFloat(padding[0]), end));
+    await expect(jump(page)).toHaveCount(0);
+    await expect(page.locator('.story-reader-frame').getByRole('navigation', { name: '正文快捷导航' })).toBeVisible();
+  }
   await openStoryJump(page);
   const box = (await rail(page).boundingBox())!;
   const composer = (await page.locator('.composer').boundingBox())!;
@@ -104,9 +111,8 @@ async function checkGeometry(page: Page, compact: boolean, keyboard = false) {
     expect(box.y + box.height).toBeLessThanOrEqual(tools.y);
     if (keyboard) expect(composer.y + composer.height).toBeLessThan((await page.locator('.mobile-game-nav').boundingBox())!.y);
   } else {
-    const sidebar = (await page.getByRole('complementary', { name: '世界资料' }).boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(sidebar.x);
-    expect(box.x).toBeGreaterThanOrEqual(text.x + text.width);
+    expect(box.x - (text.x + text.width)).toBeGreaterThanOrEqual(4);
+    expect(box.y + box.height).toBeLessThanOrEqual(composer.y);
   }
   await expect(input(page)).toBeInViewport();
   const choices = await rail(page).getByRole('button').all();
@@ -134,7 +140,13 @@ test('长篇和短篇按正文回合定位，双端日夜留白、刷新及存�
   await seed(page, 4);
   const before = await stored(page);
   await input(page).fill('先核对旧照片。');
-  await useJump(page, '最新回合开头');
+  if (isMobile) await useJump(page, '最新回合开头');
+  else {
+    const latest = nav(page, '最新回合开头');
+    await latest.focus();
+    await latest.press('Enter');
+    await expect(latest).toBeFocused();
+  }
   await aligned(page, 'history-4');
   if (isMobile) {
     await useJump(page, '上一回合开头');
@@ -177,6 +189,11 @@ test('长篇和短篇按正文回合定位，双端日夜留白、刷新及存�
       await page.evaluate(() => document.fonts.ready);
       await page.mouse.move(2, 2);
       await page.screenshot({ path: join(destination, `${info.project.name}-${theme}.png`), animations: 'disabled' });
+      if (isMobile && theme === 'day') {
+        await openStoryJump(page);
+        await page.screenshot({ path: join(destination, 'mobile-day-jump.png'), animations: 'disabled' });
+        await jump(page).click();
+      }
     }
   }
   await useJump(page, '回到底部');

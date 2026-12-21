@@ -71,14 +71,15 @@ test('UI-2：真实 React 双端截图、五视口对齐与 HTML 对照', async 
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight)).toBe(true);
     if(width>900){
       const reader=(await page.locator('.reader-heading').boundingBox())!, composer=(await page.locator('.composer-action-row').boundingBox())!;
-      // The reader and composer share the same symmetric margins.
+      // The reader and composer share the margin and navigation gutter.
       const column = (await page.locator('.story-column').boundingBox())!;
       const margin = Math.max(28, (column.width - 1120) / 2);
-      const textWidth = column.width - 2 * margin;
+      const gutter = await page.evaluate(() => matchMedia('(pointer: coarse)').matches ? 64 : 56);
+      const widthWithNavigation = column.width - margin - Math.max(margin, gutter);
       expect(reader.x).toBeCloseTo(column.x + margin, 0);
       expect(composer.x).toBeCloseTo(reader.x, 0);
-      expect(reader.width).toBeCloseTo(textWidth, 0);
-      expect(composer.width).toBeCloseTo(textWidth, 0);
+      expect(reader.width).toBeCloseTo(widthWithNavigation, 0);
+      expect(composer.width).toBeCloseTo(widthWithNavigation, 0);
       expect(composer.width).toBeCloseTo(reader.width, 0);
       const shortcuts = page.getByRole('navigation', { name: '正文快捷导航', exact: true });
       await expect(shortcuts).toBeInViewport({ ratio: 1 });
@@ -126,9 +127,9 @@ test('UI-2：城市贴图对齐输入区，紧凑布局只保留天气层', asyn
   await expect(svg).toHaveAttribute('preserveAspectRatio', 'xMidYMax meet');
   await expect(skyline).toHaveCSS('pointer-events', 'none');
   await expect(reader.locator('.city-skyline')).toHaveCount(0);
-  await expect(frame.getByRole('navigation', { name: '正文快捷导航', exact: true })).toHaveCount(0);
+  await expect(frame.getByRole('navigation', { name: '正文快捷导航', exact: true })).toBeVisible();
   await expect(page.getByRole('complementary', { name: '世界资料' })
-    .getByRole('navigation', { name: '正文快捷导航', exact: true })).toBeVisible();
+    .getByRole('navigation', { name: '正文快捷导航', exact: true })).toHaveCount(0);
 
   async function measure() {
     const [clip, story, input] = await Promise.all([skyline.boundingBox(), reader.boundingBox(), composer.boundingBox()]);

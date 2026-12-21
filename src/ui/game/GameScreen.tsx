@@ -966,7 +966,6 @@ export function GameScreen({
         setPanel(!compactSidebars && panel === '小剧场' ? undefined : '小剧场');
       })}><span className="dock-seal" aria-hidden="true">剧</span><span>小剧场</span></button>
     </nav>
-    {!compactSidebars && <StoryNavigation layout="sidebar" inert={Boolean(desktopArchive || desktopSettings || theaterActive)} {...storyNavigationProps} />}
     {!compactSidebars && <nav className="dock-system" aria-label="系统操作">
       <AssistantEntry onOpen={onOpenAssistant} />
       <button data-settings-open aria-current={desktopSettings?'true':undefined} onClick={onOpenSettings}><span className="dock-seal" aria-hidden="true">设</span><span>设置</span></button>
@@ -1264,6 +1263,7 @@ export function GameScreen({
                 ))}
             <div className="story-scroll-end" aria-hidden="true" />
           </div>
+          {!compactSidebars && <StoryNavigation layout="rail" {...storyNavigationProps} />}
         </div>
         {!compactSidebars && <CityAtmosphere atmosphere={atmosphere} weather={sky.weather} compact={false} />}
         {immersive && readingAlert && <div role="status" className="reading-alert">

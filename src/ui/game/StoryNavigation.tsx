@@ -7,9 +7,8 @@ const controls = [
   { action: 'end', label: '回到底部', short: '回到底部', path: 'M12 5v14m-5-5 5 5 5-5' },
 ] as const;
 
-export function StoryNavigation({ layout, inert, hasTurns, hasPrevious, navigate, scrollToEnd }: {
-  layout: 'sidebar' | 'toolbar' | 'immersive';
-  inert?: boolean;
+export function StoryNavigation({ layout, hasTurns, hasPrevious, navigate, scrollToEnd }: {
+  layout: 'rail' | 'toolbar' | 'immersive';
   hasTurns: boolean;
   hasPrevious: boolean;
   navigate: (direction: 'previous' | 'latest') => void;
@@ -34,10 +33,10 @@ export function StoryNavigation({ layout, inert, hasTurns, hasPrevious, navigate
     trigger.current?.focus({ preventScroll: true });
   };
   const shortcuts = (
-    <nav className="story-navigation" aria-label="正文快捷导航" inert={inert}
-      id={layout === 'sidebar' ? undefined : id} hidden={layout !== 'sidebar' && !open}>
+    <nav className="story-navigation" aria-label="正文快捷导航"
+      id={layout === 'rail' ? undefined : id} hidden={layout !== 'rail' && !open}>
       {controls.map(({ action, label, short, path }) => (
-        <button key={action} type="button" aria-label={label} title={label} aria-controls="story-reader"
+        <button key={action} type="button" aria-label={label} title={layout === 'rail' ? undefined : label} aria-controls="story-reader"
           disabled={action === 'previous' ? !hasPrevious : !hasTurns}
           onClick={() => {
             if (action === 'end') scrollToEnd();
@@ -48,13 +47,13 @@ export function StoryNavigation({ layout, inert, hasTurns, hasPrevious, navigate
             strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             <path d={path} />
           </svg>
-          {layout !== 'sidebar' && <span>{short}</span>}
+          {layout !== 'rail' && <span>{short}</span>}
         </button>
       ))}
     </nav>
   );
 
-  if (layout === 'sidebar') return shortcuts;
+  if (layout === 'rail') return shortcuts;
   return (
     <div ref={popup} className="story-jump" data-layout={layout} onKeyDown={event => {
       if (event.key === 'Escape' && open) {
