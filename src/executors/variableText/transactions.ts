@@ -3,7 +3,7 @@ import { DomainCommandSchema } from '../../domain/commands';
 import type { DomainCommand } from '../../domain/commands';
 import { IdSchema } from '../../domain/common';
 import { AccountSchema, CurrencyIdSchema, type AccountRef } from '../../domain/economy/money';
-import type { ParsedVariableCommand } from '../../parsers/variableText';
+import type { ParsedVariableCommand, PathNode } from '../../parsers/variableText';
 import { failed } from './model';
 import { diagnosticForObject, diagnosticForRule, safeVariablePath } from './diagnostics';
 import type { ExecutionResult } from './model';
@@ -20,10 +20,10 @@ interface Target { type: TransactionType; operation: 'set' | 'push' | 'add'; id?
 const object = z.record(z.string(), z.unknown());
 
 /** 余额的点路径与方括号路径引用同一个账户。 */
-export function balancePathAccount(nodes: ParsedVariableCommand['path']['nodes']): AccountRef | undefined {
+export function balancePathAccount(nodes: readonly PathNode[]): AccountRef | undefined {
   const [root, table, currency, field] = nodes;
-  if (nodes.length !== 4 || root.name !== 'economy' || table?.kind !== 'field' || table.name !== 'balances'
-      || field?.kind !== 'field') return;
+  if (nodes.length !== 4 || (root?.kind !== 'root' && root?.kind !== 'field') || root.name !== 'economy'
+      || table?.kind !== 'field' || table.name !== 'balances' || field?.kind !== 'field') return;
   const currencyId = currency?.kind === 'id' ? currency.id : currency?.kind === 'field' ? currency.name : undefined;
   const id = CurrencyIdSchema.safeParse(currencyId), kind = AccountSchema.safeParse(field.name);
   if (id.success && kind.success) return { currencyId: id.data, kind: kind.data };
