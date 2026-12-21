@@ -26,6 +26,20 @@ export function locationZone(state: GameState, id: string): string | undefined {
   }
 }
 
+/** Same-zone objects may just describe a clock. Keep explicit, valid arrivals
+ * and leave a confirmed change of zone to the existing travel checks. */
+export function normalizeClockInput(state: GameState, input: z.output<typeof ClockInputSchema>, destination: string) {
+  if (typeof input === 'string' || input.timeZone !== state.timeZone) return input;
+  if (destination !== state.protagonist.locationId) {
+    const zone = locationZone(state, destination);
+    if (zone && zone !== state.timeZone) return input;
+    if (input.locationId === destination && matchesTimeZone(input.at, input.timeZone) &&
+        (input.elapsedSeconds === undefined || Date.parse(input.at) - Date.parse(state.worldClock) === input.elapsedSeconds * 1000))
+      return input;
+  }
+  return input.at;
+}
+
 // Project derived records without rewriting the candidate or its replay fingerprint.
 // Unsupported zones still fail the authoritative check below, with the source index.
 export function projectedClock(at: string, zone?: string, arrival?: Clock['arrival']) {

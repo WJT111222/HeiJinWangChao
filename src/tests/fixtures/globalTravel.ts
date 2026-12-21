@@ -1,3 +1,5 @@
+import type { z } from 'zod';
+import type { ClockInputSchema } from '../../domain/travelTime';
 import { createSystemConfig, initializeSystem } from '../../domain/systemFlow/templates';
 import type { SaveRepository } from '../../services/storage/saveRepository';
 import { event, game } from './game';
@@ -46,7 +48,7 @@ export async function seedTravel(repo: SaveRepository, start = departure, editio
   return repo.commitTurn(submission(draft, ''));
 }
 
-export function travelReply(clock: string | typeof arrival, locationId?: string, extra?: string) {
+export function travelReply(clock: z.input<typeof ClockInputSchema>, locationId?: string, extra?: string) {
   const lines = ['set worldClock = ' + JSON.stringify(clock)];
   if (locationId) lines.push('set protagonist.locationId = ' + JSON.stringify(locationId));
   if (extra) lines.push(extra);

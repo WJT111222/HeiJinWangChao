@@ -7,7 +7,7 @@ import { InvalidClockCandidate, normalizeClockCandidate } from './clockCandidate
 import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntityReason, rejectedEntityIds } from '../../domain/entityCandidate';
 import { z } from 'zod';
-import { ClockInputSchema, locationZone } from '../../domain/travelTime';
+import { ClockInputSchema, locationZone, normalizeClockInput } from '../../domain/travelTime';
 import { IdSchema } from '../../domain/common';
 import { hasExplicitMoney } from '../../domain/economy/commandContract';
 import { allEntityIds, DomainCommandSchema } from '../../domain/commands';
@@ -16,6 +16,7 @@ import { WorldResultSchema } from '../../domain/drafts';
 import type { TurnDraft } from '../../domain/drafts';
 import type { GameState } from '../../domain/state';
 import type { SkippedUpdate } from '../../domain/updateSettlement';
+import { clockDestination } from '../../executors/variableText/compile';
 import { balancePathAccount } from '../../executors/variableText/transactions';
 import { parseVariablePath } from '../../parsers/variableText';
 import { variableStatements } from '../../parsers/variableText/isolation';
@@ -410,6 +411,7 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
     return path[0].name === 'worldClock';
   });
   const required = new Set(clocks);
+  let geographicBasis: ReturnType<typeof clockDestination> | undefined;
   for (const unit of clocks) {
     const ast = unit.input.ast;
     if (!ast || ast.operation !== 'set') throw new AiError('variable_text_syntax', undefined, { fieldPath:'worldClock', commandIndex:unit.position.commandIndex });
@@ -417,6 +419,10 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
     const parsed = ClockInputSchema.safeParse(ast.value);
     if (!parsed.success) throw new InvalidClockCandidate(envelope.text, ast, unit.position.commandIndex, clocks.length === 1);
     if (typeof parsed.data === 'string') continue;
+    if (draft.turnKind === 'regular' && parsed.data.timeZone === state.timeZone) {
+      geographicBasis ??= clockDestination(state, units.flatMap(unit => unit.input.ast ? [unit.input.ast] : []));
+      if (typeof normalizeClockInput(geographicBasis.state, parsed.data, geographicBasis.destination) === 'string') continue;
+    }
     // Isolation may retry a bare basis before re-adding unrelated updates.
     // Keep the actual move and newly declared destination (including parents)
     // with the arrival clock on every trial, including the final projection.
