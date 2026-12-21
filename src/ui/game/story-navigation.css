@@ -14,30 +14,60 @@
   overflow-anchor: none;
 }
 
-.app-shell-game .city-night .world-sidebar > .story-navigation {
+@media (min-width: 901px) {
+  .city-night .story-column { --story-nav-size: 36px; }
+
+  /* Keep the input and manuscript on the same edges. The rail needs its
+     button, 6px of padding, a 10px outer inset and 4px clear of the prose. */
+  .app-shell-game:not([data-immersive]) .city-night .story-reader-frame .reader,
+  .app-shell-game:not([data-immersive]) .city-night .story-column > .composer {
+    padding-inline-end: max(calc(var(--story-nav-size) + 20px), calc((100% - var(--read)) / 2));
+  }
+}
+
+.story-reader-frame > .story-navigation {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 10px;
+  inset-block-end: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 3px;
+  max-block-size: calc(100% - 22px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.app-shell-game .city-night .story-reader-frame > .story-navigation button {
+  display: grid;
   flex: none;
-  align-items: center;
-  gap: 4px;
-  padding-block: .5rem;
-  border-top: 1px solid var(--line);
+  place-items: center;
+  width: var(--story-nav-size);
+  height: var(--story-nav-size);
+  min-height: var(--story-nav-size);
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--gold);
+  box-shadow: 0 3px 9px -6px var(--scrim);
+  transition: background .15s, border-color .15s, color .15s;
 }
 
-@media (min-width: 901px) and (max-height: 600px) {
-  .app-shell-game .city-night .world-sidebar > .story-navigation {
-    gap: 2px;
-    padding-block: 2px;
-  }
+@media (min-width: 901px) and (pointer: coarse) {
+  .city-night .story-column { --story-nav-size: 44px; }
+}
 
-  .app-shell-game .city-night .world-sidebar .world-categories button {
-    min-height: 44px;
-    padding-block: .2rem;
-  }
-
-  .world-sidebar .world-categories .dock-seal {
-    width: 1.8rem;
-    height: 1.8rem;
+@container game-viewport (max-height: 460px) {
+  .story-reader-frame > .story-navigation {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-2) transparent;
   }
 }
+
+.app-shell-game .city-night .story-reader-frame > .story-navigation button:disabled { color: var(--dim); }
 
 .story-navigation button {
   display: grid;
@@ -46,27 +76,6 @@
   background: var(--surface);
   color: var(--gold);
   transition: background .15s, border-color .15s, color .15s;
-}
-
-.app-shell-game .city-night .world-sidebar > .story-navigation button {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  min-height: 36px;
-  padding: 0;
-  border: 1px solid var(--line-2);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--gold);
-}
-
-@media (pointer: coarse) {
-  .app-shell-game .city-night .world-sidebar > .story-navigation button {
-    width: 44px;
-    height: 44px;
-    min-height: 44px;
-  }
 }
 
 .story-navigation button svg { width: 18px; height: 18px; }

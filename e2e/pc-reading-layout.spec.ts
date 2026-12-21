@@ -82,23 +82,37 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page, ha
       const column = size.width - left - Math.max(76, 5.4 * rootFontSize);
       const margin = Math.max(28, (column - 1120) / 2);
       const buttonSize = hasTouch ? 44 : 36;
-      const expected = column - 2 * margin;
-      const sidebar = page.getByRole('complementary', { name: '世界资料' });
-      const nav = sidebar.getByRole('navigation', { name: '正文快捷导航', exact: true });
+      // The original gutter reserves the icon, 6px of rail padding, the
+      // 10px outer inset and a 4px gap between the rail and the manuscript.
+      const expected = column - margin - Math.max(margin, buttonSize + 2 * 3 + 10 + 4);
+      const frame = page.locator('.story-reader-frame');
+      const nav = frame.getByRole('navigation', { name: '正文快捷导航', exact: true });
+      await expect(page.getByRole('complementary', { name: '世界资料' })
+        .getByRole('navigation', { name: '正文快捷导航', exact: true })).toHaveCount(0);
       await expect(nav).toBeInViewport({ ratio: 1 });
       await expect(nav.getByRole('button')).toHaveCount(3);
-      for (const control of await nav.getByRole('button').all()) {
+      const controls = await nav.getByRole('button').all();
+      for (const [index, label] of ['上一回合开头', '最新回合开头', '回到底部'].entries()) {
+        const control = controls[index];
+        await expect(control).toHaveAccessibleName(label);
+        await expect(control).toHaveCSS('border-radius', '50%');
         const box = (await control.boundingBox())!;
         expect(box.width).toBe(buttonSize);
         expect(box.height).toBe(buttonSize);
+        if (index) {
+          const above = (await controls[index - 1].boundingBox())!;
+          expect(box.x).toBe(above.x);
+          expect(box.y - (above.y + above.height)).toBe(6);
+        }
       }
       const rail = (await nav.boundingBox())!;
       const { story, composer } = measurements.at(-1)!;
       expect(story.x).toBeCloseTo(left + margin, 0);
       expect(rail.x - (story.x + story.width)).toBeGreaterThanOrEqual(4);
-      const dock = (await sidebar.boundingBox())!;
-      expect(rail.x).toBeGreaterThanOrEqual(dock.x);
-      expect(rail.x + rail.width).toBeLessThanOrEqual(dock.x + dock.width);
+      const readingArea = (await frame.boundingBox())!;
+      expect(readingArea.x + readingArea.width - (rail.x + rail.width)).toBeCloseTo(10, 1);
+      expect(readingArea.y + readingArea.height - (rail.y + rail.height)).toBeCloseTo(14, 1);
+      expect(rail.y + rail.height).toBeLessThanOrEqual(composer.y);
       expect(composer.width).toBeCloseTo(expected, 0);
       expect(measurements.at(-1)!.story.width).toBeCloseTo(expected, 0);
       expect(Math.abs(measurements.at(-1)!.story.width - measurements.at(-1)!.composer.width)).toBeLessThan(2);
