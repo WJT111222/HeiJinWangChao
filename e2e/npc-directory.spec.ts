@@ -1,5 +1,4 @@
 import { test, expect } from './helpers/test';
-import { mkdirSync } from 'node:fs';
 import { seedRoster, openNpcRoster, closeNpcRoster, selectNpc, rosterGame, mockRosterTurn } from './helpers/npcRoster';
 import { fullPrivateProfile } from '../src/tests/fixtures/npcUnified';
 
@@ -14,18 +13,17 @@ test('统一名录搜索筛选、详情、联系与单向关系、来源无技�
   await dialog.getByLabel('人物筛选', { exact: true }).selectOption('special'); await expect(list.locator(':scope > li')).toHaveCount(1);
   await dialog.getByLabel('人物筛选', { exact: true }).selectOption('ordinary'); await expect(list.locator(':scope > li')).toHaveCount(2);
   await dialog.getByLabel('人物筛选', { exact: true }).selectOption('all');
-  mkdirSync('docs/assets/npc-v2-batch5', { recursive: true });
-  await page.screenshot({ path: `docs/assets/npc-v2-batch5/${info.project.name}-roster.png` });
+  await page.screenshot({ path: info.outputPath('roster.png') });
   let detail = await selectNpc(page, '林澄');
   for (const text of ['设计师', '阿澄', '身体良好', '未添加联系人', '当前位置', '测试住宅', '测试工作室', '世界记录／主角未知', '主角已知']) await expect(detail).toContainText(text);
-  await expect(detail).not.toContainText('联系人'); await expect(detail).not.toContainText('香闺秘档');
-  detail = await selectNpc(page, '周闻'); await expect(detail).toContainText('已失效');
+  await expect(detail.getByText('已添加联系人', { exact: true })).toHaveCount(0); await expect(detail).not.toContainText('香闺秘档');
+  detail = await selectNpc(page, '周闻'); await expect(detail).toContainText('联系方式失效');
   detail = await selectNpc(page, '许岸');
-  for (const text of ['尚未确认', '已掌握联系途径', '好感：-12', '好感：未知', '未建档的旧同学', '人物原始记忆', '人物总结', '维护正式合作记录与工作室安排', '许岸对林澄的好感：-12']) await expect(detail).toContainText(text);
-  await page.screenshot({ path: `docs/assets/npc-v2-batch5/${info.project.name}-profile.png` });
+  for (const text of ['尚未确认', '已添加联系人', '好感：-12', '好感：未知', '未建档的旧同学', '人物原始记忆', '人物总结', '维护正式合作记录与工作室安排', '许岸对林澄的好感：-12']) await expect(detail).toContainText(text);
+  await page.screenshot({ path: info.outputPath('profile.png') });
   for (const id of [before.state.npc.special.identityKey, 'roster-memory-', 'roster-turn-', 'npcManagementRevision', 'importancePreference']) expect(await detail.innerText()).not.toContain(id);
   await detail.getByText('来源与认知', { exact: true }).first().click(); await expect(detail).toContainText('第 1 回合');
-  await page.screenshot({ path: `docs/assets/npc-v2-batch5/${info.project.name}-detail.png` });
+  await page.screenshot({ path: info.outputPath('detail.png') });
   await detail.getByRole('button', { name: '林澄', exact: true }).click(); await expect(detail.getByRole('heading', { name: '林澄', exact: true })).toBeVisible();
   await expect(detail).not.toContainText('好感：-12');
   if (info.project.name === 'desktop') await expect(detail.getByRole('heading', { name: '林澄', exact: true })).toBeFocused();
