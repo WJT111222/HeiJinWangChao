@@ -39,7 +39,7 @@ describe('announcements/current.json', () => {
     expect(update('国际开局默认采用 V3.0 全球篇')).toContain('官方世界书版本随存档绑定');
     expect(update('存档内容由 V16 升至 V17，主存档库由 18 升至 22')).toContain('V1.4.5 无法再打开升级后的库');
     expect(update('另一个空白浏览器配置')).toContain('导入升级前的备份');
-    expect(current?.message).toMatch(/窗外，去往另一座城的车也快开了。\n\n王朝未央，来日方长。$/u);
+    expect(current?.message).toBe("这世间有绵延万里的山河，有隔海相望的国度，有无数座在不同的时刻迎来日出与黄昏的城市。百年间多少兴衰更迭，多少人来去匆匆，又有多少不为世人所知的故事，散落在漫长的岁月里。如今，世界已徐徐展开，浮生亦将与你同行。或许有朝一日，你会踏遍山川湖海，见证一个时代的落幕；又或许，你只是择一座喜欢的城市住下，在某个寻常的傍晚买些酒菜，沿着走过无数次的街道慢慢回家。\n\n王朝未央，来日方长。");
   });
   it('archives the V1.4.5 companion and rollback instructions separately', () => {
     const previous = parseAnnouncement(release145);
